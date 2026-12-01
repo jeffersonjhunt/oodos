@@ -122,7 +122,8 @@ sizes: $(BUILD)/gwbasic.res $(BLOCKS:%=$(BUILD)/%.bin)
 FLAT_SRC    = test/harness.s test/flatp4.s test/flatp5.s test/flatp6.s test/flatp7.s $(RES_SRC) \
               $(filter-out p4/% p5/% p6/% p7/% p8/far4.s p8/chain.s,$(sort $(wildcard p[1-8]/*.s)))
 FLAT_OBJ    = $(FLAT_SRC:%.s=$(BUILD)/flat/%.o)
-EMU         = ../../emulator/components
+# The emulator's components/, the ooe-6502 repository's since the split: make test EMU=<ooe-6502>/components
+EMU        ?= ../../emulator/components
 CHECK      ?=
 
 $(BUILD)/flat/%.o: %.s $(INCS)

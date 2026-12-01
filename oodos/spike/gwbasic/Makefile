@@ -10,7 +10,8 @@
 
 AFLAGS  = -g
 OBJS    = harness.o gwmain.o gweval.o bimisc.o math1.o math2.o tables.o stubs.o farcall.o
-EMU     = ../../../emulator/components
+# The emulator's components/, the ooe-6502 repository's since the split: make test EMU=<ooe-6502>/components
+EMU     ?= ../../../emulator/components
 RUNNER  = run6502
 PYTHON  = python3 -I
 RULES   = ../../tools/rules.py --load 0x0300 --map spike.map --lbl spike.lbl --inline SYNCHR \

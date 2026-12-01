@@ -103,15 +103,15 @@ $(BUILD)/oolib.lib: $(LIBS:%=$(BUILD)/lib-%.o) tools/libzp.py
 
 $(OOLIB_USERS:%=$(BUILD)/%.o): include/oolib.inc
 
-# oohw, the hardware library SYSINFO shares with the ROM's diagnostics (../backplane/oohw/,
+# oohw, the hardware library SYSINFO shares with the ROM's diagnostics (../oo1/oohw/, the frozen copy of oo-1 v1.0's,
 # oohw.inc; hw/diag.md, "The library: oohw.lib"): each module assembled with OOHW_OS into build/oohw.lib,
 # of which ld65 takes the modules a program uses. Its modules include backplane.inc. A utility in
 # OOHW_USERS is assembled with backplane.inc and oohw.inc on its include path and linked with the
 # library, through the same rules gate (its code and the library's).
-OOHW_DIR = ../backplane/oohw
+OOHW_DIR = ../oo1/oohw
 OOHW_SRC = $(patsubst $(OOHW_DIR)/%.s,%,$(wildcard $(OOHW_DIR)/*.s))
-OOHW_INCS = $(OOHW_DIR)/oohw.inc ../backplane/bios/backplane.inc
-OOHW_AFLAGS = -I ../backplane/bios -I $(OOHW_DIR)
+OOHW_INCS = $(OOHW_DIR)/oohw.inc ../oo1/backplane.inc
+OOHW_AFLAGS = -I ../oo1 -I $(OOHW_DIR)
 OOHW_USERS = sysinfo
 
 $(OOHW_SRC:%=$(BUILD)/hw-%.o): $(BUILD)/hw-%.o: $(OOHW_DIR)/%.s $(OOHW_INCS) | $(BUILD)

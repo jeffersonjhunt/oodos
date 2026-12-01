@@ -8,8 +8,8 @@
 # them on the test card. As in ../Makefile, an ld65 warning fails the build.
 
 BUILD  ?= build
-AFLAGS = -g -I ../include -I ../../backplane/bios
-INCS   = ../include/system.inc ../../backplane/bios/backplane.inc
+AFLAGS = -g -I ../include -I ../../oo1
+INCS   = ../include/system.inc ../../oo1/backplane.inc
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]

@@ -27,8 +27,8 @@ QS       = q01 q02 q03 q04 q05 q06 q07 q08 q09 q10 q11 q12 q13 q14 q15
 GENCOMS  = rqa rqab rqc rqd rqbe rqn rqs rq15 iota iotab iots iotn iotx
 IMAGES   = trsxa.bf trsxb.be trsxb.bf ovl.6000 ovl.7100
 GENCOM   = $(PYTHON) ../tools/gencom.py
-AFLAGS   = -g -I . -I ../include -I ../../backplane/bios $(if $(DEBUG),-D OOLIB_DEBUG)
-PFLAGS   = -g -I test -I ../include -I ../../backplane/bios
+AFLAGS   = -g -I . -I ../include -I ../../oo1 $(if $(DEBUG),-D OOLIB_DEBUG)
+PFLAGS   = -g -I test -I ../include -I ../../oo1
 
 # Where each part goes: block 60, 61, then block 62 from $C800 and $F800; then
 # the Disk II's block, 30, the media block, 58, and the CCP's, 59.
@@ -40,7 +40,7 @@ PARTS = 0xF0000:$(BUILD)/oodos.bdos 0xF4000:$(BUILD)/oodos.bios \
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
-INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../../backplane/bios/backplane.inc
+INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../../oo1/backplane.inc
 
 all: $(BUILD)/OODOS.SYS $(PROGRAMS:%=$(BUILD)/%.com) $(RSXS:%=$(BUILD)/%.rsx) $(OVLS:%=$(BUILD)/%.prl) \
      $(GENCOMS:%=$(BUILD)/%.com) $(IMAGES:%=$(BUILD)/%.img)
