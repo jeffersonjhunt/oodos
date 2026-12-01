@@ -1,0 +1,7 @@
+# Build outputs (each Makefile builds into build/ by default)
+build/
+*.o
+__pycache__/
+.DS_Store
+.env
+.sdlc-state.json
