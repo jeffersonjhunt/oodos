@@ -1,0 +1,82 @@
+One Off DOS (OODOS)
+===================
+
+OODOS is the OO-1's operating system: a CP/M 3 of our own for the OO-1's W65C02S, with OOLIB (the services for
+games and devices: the screen, sound, timing, input, DMA), OOUI (windows and controls), GW-BASIC (translated from
+Microsoft's source) and the books that describe them, the OODOS Programmer's Guide and User's Guide.
+
+Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [docs/](docs/README.md).
+
+## What's here
+
+| Path | What |
+|---|---|
+| [`oodos/sys/`](oodos/sys/) | OODOS.SYS: common memory, the BDOS, the CCP, the BIOS |
+| [`oodos/ldr/`](oodos/ldr/) | OOLDR, the loader (`/BOOT.BIN` on the card) |
+| [`oodos/utils/`](oodos/utils/), [`oodos/rsx/`](oodos/rsx/) | the transient utilities (`DIR`, `PIP`, `SYSINFO`, ...) and the RSXs |
+| [`oodos/lib/`](oodos/lib/) | OOLIB's linked library |
+| [`oodos/ui/`](oodos/ui/), [`oodos/uiprog/`](oodos/uiprog/) | OOUI: `OOUI.BNK` and its program part |
+| [`oodos/gwbasic/`](oodos/gwbasic/) | GW-BASIC for OODOS (Microsoft's MIT licence, [its LICENSE](oodos/gwbasic/LICENSE)) |
+| [`oodos/include/`](oodos/include/), [`oodos/cfg/`](oodos/cfg/), [`oodos/tools/`](oodos/tools/) | what a program builds with: `oodos.inc`, the link configs, the 65C816 rules gate, `make_card.sh` |
+| [`oodos/test/`](oodos/test/) | the tools' tests and the BDOS's model test |
+| [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
+| [`test/`](test/) | the emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
+| [`basic/`](basic/) | BASIC programs for the demo card |
+| [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
+| [`hw/`](hw/) | the design record: [oodos.md](hw/oodos.md), [oolib.md](hw/oolib.md), [ooui.md](hw/ooui.md), GW-BASIC's pass against IBM's manual, the memory map, the file system to come |
+
+## Building
+
+Needs cc65 (ca65, ld65, ar65; 1.0 was built with ca65 V2.18) and Python 3.
+
+```sh
+make -C oodos all utils     # the utilities, the RSXs, OOLIB, OOUI and the examples, through the 65C816 rules gate
+make -C oodos/sys           # oodos/sys/build/OODOS.SYS and the system's test programs
+make -C oodos/ldr           # oodos/ldr/build/BOOT.BIN
+make -C oodos/gwbasic       # GWBASIC.COM and GWBASIC.OVL, with the size gate and the translation ledger
+```
+
+Each takes `BUILD=dir`. Any ld65 warning fails the build, and so does a program that breaks the 65C816 rules.
+`oodos/tools/make_card.sh` builds a bootable card (it needs Docker and cpmtools in its container); a program of
+your own builds as [AGENTS.md](AGENTS.md#building-and-testing-a-program) says.
+
+## Checking it
+
+```sh
+tools/check.sh
+```
+
+runs the checks that need nothing but cc65 and Python, and fails if any fails: the builds above, `make -C oodos/sys
+check`, GW-BASIC's images the same under any locale (`tools/gwlocale.sh`), the BDOS model's own tests with its RAM
+card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`) and `tools/clock_literals.py`.
+
+Some checks need the emulator's sources, which are now the ooe-6502 repository's, and aren't run here yet: `make
+-C oodos check` (its `run6502` case), GW-BASIC's `make test`, and the books' examples on the emulator
+(`test/test_docs_examples.cpp`, with `test/oodos_rig.h`). They come back when oodos takes ooe-6502's test API.
+
+## Status: 1.0
+
+This is OODOS 1.0, tagged `v1.0` (and `oodos-1.0`, the release as it was made in the 6502 repository): the
+interfaces programs use are frozen, and from 1.0 they only grow ([AGENTS.md](AGENTS.md)). OODOS 1.x runs on the
+OO-1; OODOS 2.x, for the OO-2, will develop on main.
+
+## Where the rest lives
+
+Until 2026-12-01 the OO-1 project was one repository, [6502](https://github.com/jeffersonjhunt/6502), now an
+archive. It was split four ways, each with the history of its own files:
+
+- **oodos** (here): One Off DOS.
+- **[oo-1](https://github.com/jeffersonjhunt/oo-1)**: the One Off One computer: its hardware design, ROM BIOS and
+  the OO-1 Technical Reference. `oo1/` here is a frozen copy of its v1.0 register map.
+- **[ooe-6502](https://github.com/jeffersonjhunt/ooe-6502)**: the One Off Emulator for 6502: the emulator that runs
+  the OO-1 and OODOS, its WebAssembly build and the web app.
+- **[oo-2](https://github.com/jeffersonjhunt/oo-2)**: the One Off Two, the next machine.
+
+There are no links between the repositories' builds. A 6502 commit cited in a message here resolves in the
+archive; [split/6502-commit-map.txt](split/6502-commit-map.txt) maps each 6502 commit to its counterpart here (or
+its nearest kept ancestor).
+
+## Licence
+
+MIT ([LICENSE](LICENSE)). GW-BASIC is Microsoft's, under its own MIT licence
+([oodos/gwbasic/LICENSE](oodos/gwbasic/LICENSE)).
