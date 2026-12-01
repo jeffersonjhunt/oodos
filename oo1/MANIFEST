@@ -1,0 +1,22 @@
+# The OO-1's register map for the OODOS 1.x line: a frozen copy, not edited here.
+#
+# Source: the oo-1 repository (https://github.com/jeffersonjhunt/oo-1), tag v1.0, commit
+# 6fc7fdc (6fc7fdc6cf4cbf3bd07ea6784b595d59a8d883f2), the same files as 6502 836e0a05 (tag oodos-1.0) had:
+#   backplane/bios/backplane.inc  ->  oo1/backplane.inc
+#   backplane/oohw/*              ->  oo1/oohw/*
+# oodos/Makefile, oodos/sys/Makefile, oodos/ldr/Makefile and oodos/tools/make_card.sh build against them.
+# A change to the OO-1's registers is oo-1's; OODOS 2.x takes the OO-2's register map from oo-2.
+#
+# sha256                                                            file
+f1685cb25617a7ed3b5def49cd1db7d8aa2bd52bcd9956361a970abf56d29a24  backplane.inc
+74e33f0a0e26e24fd2e8edbcd180e48562552db64b6f632c745db64b0c8c6325  oohw/hwclock.s
+11f16a713cb3cdaebf002cdfa31377836a4c7c393ec9ab6428ab9e27b6fff900  oohw/hwfmt.s
+4ed98a5add10f57af82c34b9478daa5be4c67547c007de09943c270a9b3ea997  oohw/hwline.s
+bf57ee3853f0ff9a436f6de6fc96839b115bd06c832a942b60411cc151d806cd  oohw/hwmem.s
+b481e920e76af696d116dd0039725ef3edbddfbbf1639c4f3cae5bbec3151172  oohw/hwname.s
+93fdbebc4ab2e89bdcc814191d6ffaaf830c2ed88d3050c04cd9803b798a5dec  oohw/hwport.s
+38d11a741629bf0706c366cabb2efd957f26fd26ebb998fb1e72628c36a21c41  oohw/hwprobe.s
+596d30b40d637da820334f17994be932e4608bce3647d7b3a1a9e844d8439ac1  oohw/hwrtc.s
+1b35e6983507589604641db1dec11695b2ff205ba357226260d6cad277e81d56  oohw/hwsdid.s
+08cc477ea14376d5c73328650ca90c25768df4d2ba03afa772f7d615089d3c33  oohw/hwzp.s
+d4bb53024f63f4f625d005af49f9ea8297b29249e4f2b812994dc6151f6ec5ef  oohw/oohw.inc
