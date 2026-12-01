@@ -1,10 +1,9 @@
 #!/bin/sh
-# GW-BASIC's images the same under any locale (hw/testing.md, the gate's steps): oodos/gwbasic built twice, under
+# GW-BASIC's images the same under any locale (tools/check.sh's gwlocale step): oodos/gwbasic built twice, under
 # LC_ALL=C and under en_US.UTF-8, each into a directory of its own, and GWBASIC.COM and GWBASIC.OVL compared byte
 # for byte. $(wildcard) lists in the locale's collation and the link's order is the images' layout, so a source
 # list left unsorted (the Makefile's $(sort ...)) shows here. Skipped, with a message, where en_US.UTF-8 isn't
-# installed. `tools/check.sh changed` runs it when oodos/gwbasic/ or oodos/lib/ changes (tools/test-map.txt,
-# gwlocale); quick and full always.
+# installed.
 repo=$(cd "$(dirname "$0")/.." && pwd)
 if ! locale -a 2>/dev/null | grep -qiE '^en_US\.utf-?8$'; then
     echo "gwlocale: en_US.UTF-8 isn't installed here, so there is nothing to compare: skipped"
