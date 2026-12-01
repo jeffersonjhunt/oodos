@@ -305,7 +305,7 @@ held?" (usage `$2C`) is `LDA area + EV_KEYS + 5`, `AND #$10`. The modifiers are 
 and in +24 as a byte. A key held when the area was opened isn't in the map until it is let go and pressed again; its release is still
 queued.
 
-Raw events never repeat. The console's **key repeat** (the card's REPEAT: [the Technical Reference](../oo1-technical-reference/08-usb.md#reg-c586))
+Raw events never repeat. The console's **key repeat** (the card's REPEAT: [the Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/08-usb.md#reg-c586))
 is for the cooked keys, and function 81's `IN_REPEAT` sets it; the card has no "off", but a game that reads the
 queue has no repeats to turn off. `IN_LEDS` sets the keyboard's three lights.
 
@@ -328,7 +328,7 @@ Four **controllers**, 4 bytes each (`EC_LEN`) from +40, so a game asks for contr
 | +3 | `EC_HW` | the hardware it is: `CH_STICK1` 1, `CH_STICK2` 2, `CH_GAMEPORT` 3, `CH_GAMEPAD` 4 |
 
 - **Controllers 1 and 2** are the DE-9 joysticks on the serial card's VIA, ports A and B
-  ([the Technical Reference](../oo1-technical-reference/09-serial-and-via.md#the-joysticks)), with one fire
+  ([the Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/09-serial-and-via.md#the-joysticks)), with one fire
   button. OODOS samples them at every tick, so a press shorter than a frame is seen, and a change is an event.
 - **Controller 3** is the USB card's game port: its X and Y are paddles 0 and 1, its directions where they are past
   64 and 192 (below 64 left or up, 192 or more right or down: `GP_LOW`, `GP_HIGH`), its three buttons fire bits
@@ -369,7 +369,7 @@ also reads the VIA's port B at every tick, which clears its CB1 and CB2 flags.
 
 ## Sound
 
-The sound card ([the Technical Reference, chapter 7](../oo1-technical-reference/07-sound.md)) is revision 3, a
+The sound card ([the Technical Reference, chapter 7](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/07-sound.md)) is revision 3, a
 device: two SIDs, a 6510 of its own for `.sid` tunes, an ES5503 for samples, a stream decoder for raw PCM and MP3, a
 tone generator, and a store of 2 to 8 MB, all run by the card's firmware. A program never writes the card's
 registers. It asks OODOS, through function 82, and OODOS sends the card command records and reads its replies and
@@ -600,7 +600,7 @@ a stream. None of it needs a claim.
   each a length in ms, the waveform's bits, a frequency, a pulse width, the ADSR and a sweep of the frequency and the
   pulse width over it, with a step to loop back to or none. A **sample effect** names a sample slot, the rate to play
   it at, whether it loops, and an attack, a hold and a release in ms. The Technical Reference has the bytes
-  ([chapter 7](../oo1-technical-reference/07-sound.md#the-commands)).
+  ([chapter 7](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/07-sound.md#the-commands)).
 - `SN_EFFECT` plays one: +1 the effect, +2 the volume, +3 the pan, +4 the priority (0–3), +5–6 a pitch offset in
   cents, +7 the chip (0 any, 1 a SID, 2 the ES5503). A is the voice handle. When every voice is busy, one of a lower
   priority is taken (`SK_VOICE_STOLEN`); one of a higher is never. `SK_VOICE_DONE` says an effect ended.
@@ -796,13 +796,13 @@ L4's graphics are in two parts. What needs a DMA channel, the vertical blank or 
 the vertical blank, the mouse's pointer sprite, and the console's screen back. What a program draws with is
 register and memory work with nothing to share, so it is **OOLIB's linked library**: `oodos/lib/gx*.s`, linked from
 `build/oolib.lib`, its calls in `include/oolib.inc`. The video card itself, its layers, sprites and registers, is
-the [Technical Reference's chapter 6](../oo1-technical-reference/06-video.md).
+the [Technical Reference's chapter 6](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/06-video.md).
 
 ### Video memory
 
 Since OODOS 0.9, from interface version 8: video memory is the video card's own, revision 2's 2 MB, not system RAM
 ([chapter 5](05-memory-and-banking.md#video-memory-on-revision-2); the card itself is the [Technical Reference's
-chapter 6](../oo1-technical-reference/06-video.md#revision-2-card-memory)). Its addresses are **card addresses**, 24
+chapter 6](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/06-video.md#revision-2-card-memory)). Its addresses are **card addresses**, 24
 bits, and the library names it in **card pages**, a card address ÷ 256, a word, which is what the card's base
 registers hold: PALBASE, SPRBASE, a layer's MAPBASE and TILEBASE, and a sprite's image.
 
@@ -841,7 +841,7 @@ as before. A program that loads card memory by DMA through physical `$84000` (sl
 it: that address is then RAM, and a DMA address can't name `$E04000`.
 
 **A screen** of the 640×480 colour layers (since OODOS 0.12, interface version 13,
-[hw/video640.md](../../hw/video640.md)): a bitmap 640 is 1,920 card pages (480 KB, rows of 1,024 bytes), a direct
+[hw/video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)): a bitmap 640 is 1,920 card pages (480 KB, rows of 1,024 bytes), a direct
 640 2,400 (600 KB, rows of 1,280); the program's part holds three bitmap 640 screens or two direct 640 ones, a
 double buffer. Take them on 16 KB (an alignment of 64) and a bitmap 640 row never crosses a slot. A direct 640 row
 does, at 4 rows in every 64 (rows 12, 25, 38 and 51 of each 64 from a base on 16 KB): the library maps each pixel
@@ -944,7 +944,7 @@ the sprite's other bytes, and puts the mouse in absolute mode with limits 319 an
 81's](07-function-reference.md#bdos-81) `IN_MOUSE`), since sprites live in a 320 × 240 space.
 
 Since OODOS 0.13 (interface version 14) the pointer can be a full-resolution sprite, one screen pixel a sprite pixel
-([the Technical Reference](../oo1-technical-reference/06-video.md#full-resolution-sprites)), so a paint program on a
+([the Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/06-video.md#full-resolution-sprites)), so a paint program on a
 640 × 480 bitmap points at the pixel: the program turns full-resolution sprites on (`GX_SPRFULL` with A = 1, below),
 puts the mouse's limits at 639 and 479, and asks `DM_POINTER` for `DM_PTRFULL` (64) + its sprite. OODOS then sets
 the entry's byte 3 bit 7 with X and Y each frame. Without the 64 the pointer stays doubled, in 320 × 240, whatever
@@ -1014,7 +1014,7 @@ card memory all free. Then:
 
 **The sprite shadow, `GX_SPR`** (`gxspr.s`). The library keeps the card's sprite table in the program's memory:
 512 bytes, the 64 sprites' entries of 8 bytes each, sprite n's at `GX_SPR` + n × 8, laid out as the card's table is
-([the Technical Reference](../oo1-technical-reference/06-video.md)): +0–1 the image (`GX_SPRIMG`'s word: bits 0–14
+([the Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/06-video.md)): +0–1 the image (`GX_SPRIMG`'s word: bits 0–14
 its card page, bit 15 8 bits a pixel), +2–3 X and +4–5 Y (`GX_SPRPOS`, `GX_SPRFPOS`: bits 0–9, and +3's bit 7 full
 resolution), +6 the flags and +7 the size (`GX_SPRATTR`'s X and Y). `GX_SPRINIT` clears it (every sprite off, depth
 0); `GX_SPRPOS`, `GX_SPRFPOS`, `GX_SPRIMG` and `GX_SPRATTR` write one entry each and nothing else; OODOS copies the
@@ -1112,7 +1112,7 @@ copies take half the cycles and a frame with a 512-byte slot about 953 cycles, a
 recorded with their source in [hw/oolib.md, "Video card revision 2"](../../hw/oolib.md#the-plan).
 
 The 640×480 colour layers (since OODOS 0.12; measured in test_oodos_gfx, recorded in
-[hw/video640.md](../../hw/video640.md)): a whole direct 640 screen filled by `GX_FRECT` takes 0.116 s (`DM_VFILLW`,
+[hw/video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)): a whole direct 640 screen filled by `GX_FRECT` takes 0.116 s (`DM_VFILLW`,
 ten calls) or 0.113 s (`DM_VFILL`, for black or clear), a whole bitmap 640 0.092 s, a bitmap 640's 640 shown
 columns 0.213 s (a fill a row); a 600 KB part loaded by `GX_ASSET` from an `oodos-8m` drive 0.67 s. `GX_PLOT`,
 from its first instruction to its return: 406 cycles on a bitmap 256, 443 on a bitmap 640, 498 on a direct 640,

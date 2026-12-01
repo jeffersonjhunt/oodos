@@ -1344,7 +1344,7 @@ says it was made; a sprite table turns the sprites on. Any key ends it. Ending a
 console's screen back too: the warm boot does.
 
 Since OODOS 0.12, VIEW also shows the video card's two full-screen colour pictures
-([hw/video640.md](../../hw/video640.md)), which `mkasset.py` makes with `bitmap640` and `direct640`:
+([hw/video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)), which `mkasset.py` makes with `bitmap640` and `direct640`:
 
 | Kind | What it is | The file | Loading it from the SD card |
 |---|---|---|---|
@@ -1356,7 +1356,7 @@ console's palette entry 0, black.
 
 Since OODOS 0.13, a sprite table made with `mkasset.py sprites --table --full` shows its sprites at full resolution,
 one screen pixel for each of a sprite's pixels, at places across the whole 640×480
-([hw/sprites640.md](../../hw/sprites640.md)); a table made without `--full` shows as before, each sprite pixel 2×2.
+([hw/sprites640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sprites640.md)); a table made without `--full` shows as before, each sprite pixel 2×2.
 
 #### Errors
 
@@ -1390,7 +1390,7 @@ OODOS's own: CP/M 3 has no such utility.
 SYSINFO lists what is installed: the cards and their revisions, the memory, the CPU's clock measured, the video and
 sound cards' parts, the SD card and the drives, what is plugged into the USB card, the clock chip and the front
 panel's switches. It changes nothing, so it is always safe to run. It reads some of the cards' status registers
-itself, as the owner allows the system tools ([hw/diag.md](../../hw/diag.md#sysinfo)); the rest comes from OODOS.
+itself, as the owner allows the system tools ([hw/diag.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md#sysinfo)); the rest comes from OODOS.
 
 #### Forms
 

@@ -2986,10 +2986,10 @@ OODOS's own: CP/M 3 has no function 74. It does what the loader does for each li
 - A = 0: the ROM BIOS's Woz Monitor, as Break goes there. A = 1: Apple II mode, through the ROM's `$C806`.
 - A = 2 (since OODOS 0.10, interface version 10): the ROM's diagnostics, through the ROM's `$C815`, with no question
   asked (the program asks first: they overwrite all of memory, and the machine boots again at their end;
-  [the Technical Reference, chapter 15](../oo1-technical-reference/15-diagnostics.md)). X = the options: bit 0 a full
+  [the Technical Reference, chapter 15](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/15-diagnostics.md)). X = the options: bit 0 a full
   run, bit 1 the interactive tests; the other bits 0. The front panel's switches don't count.
 - A = 3 (since OODOS 0.11, interface version 11): Apple II mode with ROM A's image X, 0–3, through the ROM's
-  dispatching entry `$C818`, function `$A1` ([the Technical Reference, chapter 3](../oo1-technical-reference/03-boot.md#the-bioss-entry-points)).
+  dispatching entry `$C818`, function `$A1` ([the Technical Reference, chapter 3](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/03-boot.md#the-bioss-entry-points)).
   A = 1 takes the first good image of the four, as the ROM's `$C806` does.
 
 #### Exit
@@ -3188,7 +3188,7 @@ None but the refusal above.
 #### Side effects
 
 The bytes come from a pool of 32 that the north bridge keeps filled from the ATECC608B on its I²C bus
-([the Technical Reference, chapter 11](../oo1-technical-reference/11-north-bridge-and-rtc.md#reg-c699)). Taking the
+([the Technical Reference, chapter 11](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/11-north-bridge-and-rtc.md#reg-c699)). Taking the
 pool's last byte starts the bridge's next draw, about 26 ms for 32 bytes, and `RN_FILL` waits for it with interrupts
 on, at most 400 ms a byte. If the bridge reports a draw's failure (three tries), the call asks it once for a fresh
 draw; a second failure refuses the call.
@@ -3553,7 +3553,7 @@ OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's sec
 #### Exit
 
 - `SN_INFO`: A = the card's revision (3; 0 with no revision 3 card OODOS drives), X = its FEATURES
-  ([the Technical Reference](../oo1-technical-reference/07-sound.md#reg-c50f): two SIDs, tunes, the ES5503, raw PCM,
+  ([the Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/07-sound.md#reg-c50f): two SIDs, tunes, the ES5503, raw PCM,
   MP3, the EQ, the vis page, more in IDENTIFY). With a block: +1 and +2 the same, +3 the parts no one has claimed.
 - `SN_IDENTIFY`: +1–32 the card's 32 bytes: +1 the card type (`$A3`), +2–3 the firmware's version (major, minor),
   +4–5 its build, +6 MEMSIZE, +7 FEATURES, +8 FEATURES2 (bit 0 the tone generator, bit 1 the SIDs' model set per
@@ -3610,7 +3610,7 @@ A = `$FD` (`SN_REFUSED`), X = the card's error, and nothing done, when the card 
 parameter out of range: a slot, a pitch, a source), 3 SLOT (nothing loaded there), 4 MEMORY (no room in the store),
 5 BUSY (the chips in use: a tune while music holds them), 6 DATA (a file or block that doesn't parse), 8 STATE (not
 in the state the command needs: a pause with nothing playing), 11 FIRMWARE (a bad image), and the rest of the
-Technical Reference's list ([chapter 7](../oo1-technical-reference/07-sound.md#the-events-and-the-errors)). A load the card
+Technical Reference's list ([chapter 7](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/07-sound.md#the-events-and-the-errors)). A load the card
 takes and then finds bad says so at its end, the same way. A load refused at its command changes nothing; one
 refused at its end leaves its slot empty.
 
@@ -3742,7 +3742,7 @@ OODOS's own: CP/M 3 has no function 82 (OODOS's range, 72 on). It is OOLIB's thi
   version 8; [chapter 5](05-memory-and-banking.md#video-memory-on-revision-2)). Operation 11 is since OODOS 0.11
   (interface version 12, B7), for the north bridge's MAP; a program asks for it through OOLIB's
   `GX_BANK8` ([chapter 8](08-game-services.md#video-memory)) rather than by itself. Operation 12 is since OODOS
-  0.12 (interface version 13, [hw/video640.md](../../hw/video640.md)), for the direct 640 layer, whose pixels are
+  0.12 (interface version 13, [hw/video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)), for the direct 640 layer, whose pixels are
   words; OOLIB's `GX_FRECT` uses it on a `GB_DIRECT` bitmap. Operation 13 is since OODOS 0.22 (interface version
   21): `DM_LOAD`, `DM_COPY`, `DM_VWRITE`, `DM_VREAD` and `DM_VCOPY` keep their blocks and are its shorthands, each
   entering the engine's path for its two endpoints.
@@ -3847,7 +3847,7 @@ isn't the program's (the I/O hole, flash), and:
   ([function 81's](#bdos-81) `IN_MOUSE`): the sprites' space is 320 × 240. Since OODOS 0.13 (interface version
   14), +1 = `DM_PTRFULL` (64) + the sprite is the same sprite with its byte 3's bit 7 set each frame too: a
   full-resolution sprite once the program sets the card's SPRCTL ([the Technical
-  Reference](../oo1-technical-reference/06-video.md#full-resolution-sprites)), in the screen's 640 × 480, the mouse's
+  Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/06-video.md#full-resolution-sprites)), in the screen's 640 × 480, the mouse's
   limits then 639 and 479. `DM_INFO`'s +4 says the sprite, 0–63, either way.
 - `DM_CONSOLE` sets the video card's registers as the cold boot set them for the console (CTRL, BORDER, PALBASE,
   SPRBASE, the layers; since OODOS 0.13 SPRCTL 0, every sprite doubled): its text, font and palette are where they were, so what was printed meanwhile shows.

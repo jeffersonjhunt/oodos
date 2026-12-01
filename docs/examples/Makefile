@@ -4,7 +4,7 @@
 # is a C program, built by its C target's (cfg/c.cfg, oodosc.lib, cc65's
 # warnings fatal too). NAME.out
 # beside it is what it prints when run from the CCP: test_docs_examples
-# (emulator/test/host) runs each one and compares.
+# (../../test/test_docs_examples.cpp) runs each one and compares.
 #
 #   make                 # build/NAME.com for each NAME.s
 #   make BUILD=dir       # somewhere else

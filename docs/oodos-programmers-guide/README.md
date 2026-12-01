@@ -3,7 +3,7 @@
 For anyone writing a program for OODOS: a `.COM` or `.PRL` file on the card, in ca65 or cc65, that calls the BDOS.
 It follows the outline of CP/M 3's Programmer's Guide and keeps the meaning of every function number, in our own
 words, with what the 6502 and the OO-1 change. The machine underneath, without OODOS, is the
-[OO-1 Technical Reference](../oo1-technical-reference/README.md); the commands at the prompt are the
+[OO-1 Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/README.md); the commands at the prompt are the
 [User's Guide](../oodos-users-guide/README.md). How the books are kept is in [docs/README.md](../README.md).
 
 1. [Introduction](01-introduction.md): what OODOS is, its CP/M 3 heritage, what's ours, the memory a program sees

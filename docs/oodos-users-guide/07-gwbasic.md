@@ -137,7 +137,7 @@ The manual's SCREEN takes 0 to 2 (p. 312). SCREEN 10, 11, 12 and 13 are the OO-1
 **SCREEN 13 isn't later BASICs' SCREEN 13.** Microsoft's later BASICs (QuickBASIC, QBasic) used SCREEN 13 for 320 x
 200 in 256 colours. Here it is 640 x 480, so a program written for them draws in the screen's top left quarter.
 SCREEN 13 needs the video card's bitmap 640 layer, which is proposed: it runs on the emulator
-([Technical Reference, chapter 6](../oo1-technical-reference/06-video.md#bitmap-640-and-direct-640)).
+([Technical Reference, chapter 6](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/06-video.md#bitmap-640-and-direct-640)).
 
 ## Memory: DEF SEG, PEEK, POKE, BLOAD and BSAVE
 

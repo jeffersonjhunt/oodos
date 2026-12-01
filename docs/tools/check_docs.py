@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The books' drift check (docs/README.md, "Checking the books").
+"""The Guides' drift check (docs/README.md, "Checking the books").
 
     python3 -I -B docs/tools/check_docs.py              # check; exit 1 on any failure
     python3 -I -B docs/tools/check_docs.py --coverage   # and list what isn't written yet
@@ -10,10 +10,6 @@ Checks, against the sources the books describe:
 
   - every BDOS function number in oodos/include/oodos.inc has an entry in the
     Programmer's Guide, and every entry's number and name are there;
-  - every I/O register equate in backplane/bios/backplane.inc (an address in
-    $C000-$C7FF) has an entry in the Technical Reference, and every register
-    entry's address and equates are an equate's, and its Module the module's
-    ID and name (MODULES);
   - every utility (oodos/utils/NAME.s), every built-in command (ccp.s's
     BINAMES, by its long name) and each command PLANNED has a util- entry,
     and every util- entry is one of them; a line among oodos.inc's functions
@@ -23,16 +19,15 @@ Checks, against the sources the books describe:
   - entries follow their template's headings (docs/templates/), in order;
   - every anchor the indexes name exists; no anchor twice; every relative link
     in docs/ and AGENTS.md, and every one in hw/*.md and README.md into docs/,
-    resolves, to a file and to its anchor;
+    resolves, to a file and to its anchor (a link to another repository is an
+    absolute URL, and isn't followed);
   - a listing marked <!-- listing: path --> is that file, byte for byte, and
     a listed example under docs/examples has its expected output beside it;
     a marker that isn't one fails, and so does a code block under an entry's
     #### Example (or a deeper heading under it) with no marker before it;
     no example has a utility's name (oodos/Makefile would build the utility)
     or a name longer than 8 characters;
-  - every section of the Technical Reference carries a status tag, and it
-    examined some;
-  - docs/index/*.json are what the entries generate;
+  - docs/index/functions.json and ooui.json are what the entries generate;
   - appendices A and D list the function numbers OODOS hasn't: their
     unassigned numbers are 0-152 less oodos.inc's functions and the reserved
     79 and 84, which they name apart; and chapter 5's table of function
@@ -50,8 +45,10 @@ Checks, against the sources the books describe:
   - chapter 9's line "The current `UI_IFACE` is N" says ooui.inc's UI_IFACE
     (guard D5).
 
-It says how many of each it examined, and fails if it examined none of the
-sources, files or entries. Python 3's standard library only.
+The OO-1 Technical Reference, and its checks of backplane.inc's registers,
+are in the oo-1 repository: nothing here reads backplane.inc. It says how
+many of each it examined, and fails if it examined none of the sources,
+files or entries. Python 3's standard library only.
 """
 
 import argparse
@@ -60,26 +57,21 @@ import os
 import re
 import sys
 
-BOOKS = ("oodos-programmers-guide", "oo1-technical-reference", "oodos-users-guide")
+BOOKS = ("oodos-programmers-guide", "oodos-users-guide")
 SW_STATUS = ("built", "proposed")              # OODOS's functions and utilities
-HW_STATUS = ("built", "emulated", "proposed")  # the machine's registers and sections
 # Commands with no source yet, from the plan (hw/oodos.md, "Phases"): SUBMIT, GET and PUT, phase 5's, as RSXs.
 # (PIP, phase 4b2's, is oodos/utils/pip.s now.)
 PLANNED: tuple = ()
-MODULES = {0x6: "serial", 0x7: "storage", 0x8: "DMA", 0x9: "video", 0xA: "sound", 0xB: "USB",
-           0xC: "Disk II", 0xD: "north bridge", 0xE: "console"}
 
 ANCHOR_LINE = re.compile(r'^<a id="([^"]+)"></a>\s*$')
 ANCHOR_ANY = re.compile(r'<a\s+(?:id|name)="([^"]+)"')
-ENTRY_ID = re.compile(r"^(bdos-\d+|reg-[0-9a-f]{4}|util-[a-z0-9]+|ui-[a-z0-9]+)$")
+ENTRY_ID = re.compile(r"^(bdos-\d+|util-[a-z0-9]+|ui-[a-z0-9]+)$")
 NAME_ID = re.compile(r"^name-([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)$")  # guard D4's lines in unwritten.txt
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|!\[[^\]]*\]\(([^)\s]+)\)")
 LISTING = re.compile(r"^<!--\s*listing:\s*(\S+?)(?::(\d+)-(\d+))?\s*-->\s*$")
 LISTING_ANY = re.compile(r"^\s*<!--\s*listing")
-STATUS_LINE = re.compile(r"^Status: \*\*(\w+)\*\*")
 FN_HEAD = re.compile(r"^### (\d+) ([A-Z][A-Z0-9_]*): \S.*$")
-REG_HEAD = re.compile(r"^### \$([0-9A-F]{4}) ([A-Z][A-Z0-9_]*): \S.*$")
 UTIL_HEAD = re.compile(r"^### ([A-Z][A-Z0-9]*): \S.*$")
 UI_HEAD = re.compile(r"^### (ui_[a-z0-9]+): \S.*$")
 # Function numbers with no function that the books call reserved, not unassigned (chapter 5, "Function numbers"):
@@ -136,23 +128,6 @@ class Check:
                     out[num] = m.group(1)
                 elif line.startswith(".endif"):
                     break
-        return out
-
-    def equates(self):
-        """backplane.inc's equates whose value is an I/O address: {name: address}."""
-        path = os.path.join(self.root, "backplane", "bios", "backplane.inc")
-        values, out = {}, {}
-        for n, line in enumerate(self.read(path).splitlines(), 1):
-            m = re.match(r"^([A-Z][A-Z0-9_]*)\s*=\s*([^;]+?)\s*(?:;.*)?$", line)
-            if not m:
-                continue
-            v = self.value(m.group(2), values)
-            if v is None:
-                self.fail(f"{self.rel(path)}:{n}", f"can't evaluate {m.group(1)} = {m.group(2)}")
-                continue
-            values[m.group(1)] = v
-            if 0xC000 <= v <= 0xC7FF:
-                out[m.group(1)] = v
         return out
 
     @staticmethod
@@ -381,8 +356,7 @@ class Check:
         """Each kind's headings: [(heading, optional)], the #### lines of docs/templates/<kind>.md's skeleton
         (its fenced block)."""
         out = {}
-        for kind, file in (("function", "function"), ("register", "register"), ("utility", "utility"),
-                           ("call", "ooui-call")):
+        for kind, file in (("function", "function"), ("utility", "utility"), ("call", "ooui-call")):
             path = os.path.join(self.docs, "templates", f"{file}.md")
             heads = []
             for _, line, code in self.lines_outside_code(self.read(path)):
@@ -439,10 +413,6 @@ class Check:
     def run(self, coverage=False, write_index=False):
         self._anchor_cache = {}
         fns = self.functions()
-        regs = self.equates()
-        addrs = {}
-        for name, a in regs.items():
-            addrs.setdefault(a, []).append(name)
         self.utils = self.utilities()
         builtins = self.builtins()
         commands = {f"util-{u}": f"oodos/utils/{u}.s" for u in self.utils}
@@ -458,10 +428,10 @@ class Check:
                       if kind == "global" and n.startswith("ui_")}
         templates = self.templates()
         files = self.md_files()
-        self.counts.update(functions=len(fns), equates=len(regs), addresses=len(addrs), files=len(files),
+        self.counts.update(functions=len(fns), files=len(files),
                            utilities=len(self.utils), builtins=len(builtins), calls=len(self.calls),
                            names=sum(len(v) for v in self.names.values()))
-        for what, n in (("function numbers in oodos.inc", len(fns)), ("I/O equates in backplane.inc", len(regs)),
+        for what, n in (("function numbers in oodos.inc", len(fns)),
                         ("utilities in oodos/utils", len(self.utils)), ("built-ins in ccp.s", len(builtins)),
                         ("ui_ calls on ooui.inc's .global lines", len(self.calls)),
                         *((f"names in {inc}", len(self.names[inc])) for inc, _ in NAME_INCS),
@@ -481,18 +451,18 @@ class Check:
                                          f"{written[e['id']]['line']})")
                         continue
                     written[e["id"]] = e
-                    self.entry(e, where, book, templates, fns, regs, addrs)
+                    self.entry(e, where, book, templates, fns)
         n_entries = len(written)
         self.counts["entries"] = n_entries
         if n_entries == 0:
             self.fail("check_docs", "examined no entries")
 
         # What should exist, what is allowlisted
-        expected = {f"bdos-{n}" for n in fns} | {f"reg-{a:04x}" for a in addrs} | set(commands) | set(self.calls)
+        expected = {f"bdos-{n}" for n in fns} | set(commands) | set(self.calls)
         unwritten, unnamed = self.unwritten()
         for anchor in sorted(expected - set(written), key=sort_key):
             if anchor not in unwritten:
-                self.fail("coverage", f"no entry {anchor} ({self.describe(anchor, fns, addrs)}), and it isn't in "
+                self.fail("coverage", f"no entry {anchor} ({self.describe(anchor, fns)}), and it isn't in "
                                       f"docs/tools/unwritten.txt")
         for anchor, n in sorted(unwritten.items(), key=lambda kv: sort_key(kv[0])):
             if anchor in written and self.prune:
@@ -513,15 +483,13 @@ class Check:
         self.counts["unnamed"] = sum(1 for k in unnamed.values() if k not in self.pruned)
 
         self.links_and_listings(files)
-        self.status_tags()
         self.unassigned(fns)
         self.iface_version()
         self.ui_iface_version()
-        self.index(fns, regs, written, write_index)
+        self.index(fns, written, write_index)
 
         if coverage:
-            for kind, prefix in (("functions", "bdos-"), ("registers", "reg-"), ("utilities", "util-"),
-                                 ("OOUI calls", "ui-")):
+            for kind, prefix in (("functions", "bdos-"), ("utilities", "util-"), ("OOUI calls", "ui-")):
                 done = sorted((a for a in written if a.startswith(prefix)), key=sort_key)
                 todo = sorted((a for a in unwritten if a.startswith(prefix)), key=sort_key)
                 print(f"{kind}: {len(done)} written, {len(todo)} to write")
@@ -691,14 +659,14 @@ class Check:
             self.fail(self.rel(path), f"the table of interface versions ends at {rows[-1] if rows else 'nothing'}; "
                                       f"sys.inc's OOLIB_IFACE is {iface}")
 
-    def describe(self, anchor, fns, addrs):
+    def describe(self, anchor, fns):
         if anchor.startswith("bdos-"):
             return fns.get(int(anchor[5:]), "?")
         if anchor.startswith("util-"):
             return self.commands.get(anchor, "?")
         if anchor.startswith("ui-"):
             return f"ooui.inc's {self.calls.get(anchor, '?')}"
-        return ", ".join(addrs.get(int(anchor[4:], 16), ["?"]))
+        return "?"
 
     def unwritten(self):
         """unwritten.txt's entries ({anchor: line}) and guard D4's names ({NAME: line}, from name-NAME)."""
@@ -721,9 +689,9 @@ class Check:
             out[line] = n
         return out, names
 
-    def entry(self, e, where, book, templates, fns, regs, addrs):
-        kind = {"bdos": "function", "reg": "register", "util": "utility", "ui": "call"}[e["id"].split("-")[0]]
-        home = {"function": BOOKS[0], "register": BOOKS[1], "utility": BOOKS[2], "call": BOOKS[0]}[kind]
+    def entry(self, e, where, book, templates, fns):
+        kind = {"bdos": "function", "util": "utility", "ui": "call"}[e["id"].split("-")[0]]
+        home = {"function": BOOKS[0], "utility": BOOKS[1], "call": BOOKS[0]}[kind]
         if book != home:
             self.fail(where, f"{e['id']}: a {kind} entry belongs in {home}")
         elif kind == "call" and os.path.basename(e["file"]) != PG9:
@@ -747,7 +715,7 @@ class Check:
         for head, _ in want:
             if head in e["fields"] and not e["fields"][head]:
                 self.fail(where, f"{e['id']}: '#### {head}' is empty")
-        status = self.status(e, where, HW_STATUS if kind == "register" else SW_STATUS)
+        status = self.status(e, where, SW_STATUS)
         e["status"] = status
         if kind == "function":
             m = FN_HEAD.match(e["heading"])
@@ -767,40 +735,6 @@ class Check:
             if status == "built" and not re.match(r"^(OODOS \d+\.\d+|Interface version \d+)\b", since):
                 self.fail(where, f"{e['id']}: a built function's Since is 'OODOS major.minor' or 'Interface version n'")
             e["since"] = since.split("\n")[0] if since else None
-        elif kind == "register":
-            m = REG_HEAD.match(e["heading"])
-            if not m:
-                self.fail(where, f"{e['id']}: the heading isn't '### $ADDR NAME: what'")
-                return
-            addr, name = int(m.group(1), 16), m.group(2)
-            e["address"] = addr
-            if e["id"] != f"reg-{addr:04x}":
-                self.fail(where, f"{e['id']}: the heading says ${addr:04X}")
-            if addr not in addrs:
-                self.fail(where, f"{e['id']}: no equate in backplane.inc is ${addr:04X}")
-                return
-            named = re.findall(r"`([A-Z][A-Z0-9_]*)`", e["fields"].get("Equates", ""))
-            e["equates"] = named
-            if name not in named:
-                self.fail(where, f"{e['id']}: {name}, the heading's, isn't in its Equates")
-            for q in named:
-                if q not in regs:
-                    self.fail(where, f"{e['id']}: {q} isn't an I/O equate in backplane.inc")
-                elif regs[q] != addr:
-                    self.fail(where, f"{e['id']}: {q} is ${regs[q]:04X} in backplane.inc, not ${addr:04X}")
-            for q in addrs[addr]:
-                if q not in named:
-                    self.fail(where, f"{e['id']}: {q} is ${addr:04X} too, and its Equates don't name it")
-            module = e["fields"].get("Module", "")
-            mod = (addr - 0xC000) >> 7
-            if not re.match(rf"^{mod:X}\b", module):
-                self.fail(where, f"{e['id']}: ${addr:04X} is module {mod:X}'s; its Module says '{module[:20]}'")
-            elif mod not in MODULES:
-                self.fail(where, f"{e['id']}: module {mod:X} has no name in check_docs.py's MODULES")
-            elif MODULES[mod].lower() not in module.lower():
-                self.fail(where, f"{e['id']}: module {mod:X} is the {MODULES[mod]} card; its Module says "
-                                 f"'{module[:30]}'")
-            e["module"] = f"{mod:X}"
         elif kind == "call":
             m = UI_HEAD.match(e["heading"])
             if not m:
@@ -959,36 +893,7 @@ class Check:
         if os.path.dirname(src) == examples and src.endswith((".s", ".c")) and not os.path.exists(src[:-2] + ".out"):
             self.fail(where, f"listing of {m.group(1)}: an example with no expected output isn't tested")
 
-    def status_tags(self):
-        """Every ## and ### section of the Technical Reference starts with 'Status: **tag**'."""
-        book = os.path.join(self.docs, BOOKS[1])
-        sections = 0
-        for name in sorted(os.listdir(book)) if os.path.isdir(book) else []:
-            if not name.endswith(".md") or name == "README.md":
-                continue
-            path = os.path.join(book, name)
-            text = self.read(path)
-            lines = text.splitlines()
-            code = {n: c for n, _, c in self.lines_outside_code(text)}  # the same lines, a trailing blank one too
-            for i, line in enumerate(lines):
-                h = HEADING.match(line)
-                if code[i + 1] or not h or len(h.group(1)) not in (2, 3):
-                    continue
-                before = next((l for l in reversed(lines[:i]) if l.strip()), "")
-                a = ANCHOR_LINE.match(before)
-                if a and ENTRY_ID.match(a.group(1)):
-                    continue  # an entry: its own #### Status
-                sections += 1
-                nxt = next((l for l in lines[i + 1:] if l.strip()), "")
-                m = STATUS_LINE.match(nxt)
-                if not m or m.group(1) not in HW_STATUS:
-                    self.fail(f"{self.rel(path)}:{i + 1}", f"section '{h.group(2)}' doesn't start with "
-                                                           f"'Status: **built**', '**emulated**' or '**proposed**'")
-        self.counts["sections"] = sections
-        if sections == 0:
-            self.fail("check_docs", "examined no Technical Reference sections")
-
-    def index(self, fns, regs, written, write):
+    def index(self, fns, written, write):
         def where(e):
             return os.path.relpath(e["file"], self.docs) if e else None
 
@@ -998,19 +903,13 @@ class Check:
             functions.append({"number": num, "name": fns[num], "documented": e is not None,
                               "anchor": e["id"] if e else None, "file": where(e),
                               "since": e.get("since") if e else None, "status": e.get("status") if e else None})
-        registers = []
-        for name, addr in sorted(regs.items(), key=lambda kv: (kv[1], kv[0])):
-            e = written.get(f"reg-{addr:04x}")
-            registers.append({"equate": name, "address": f"${addr:04X}", "module": f"{(addr - 0xC000) >> 7:X}",
-                              "documented": e is not None, "anchor": e["id"] if e else None, "file": where(e),
-                              "status": e.get("status") if e else None})
         calls = []
         for anchor, name in sorted(self.calls.items(), key=lambda kv: self.names["ooui.inc"][kv[1]][1]):
             e = written.get(anchor)
             calls.append({"name": name, "documented": e is not None, "anchor": e["id"] if e else None,
                           "file": where(e), "since": e.get("since") if e else None,
                           "status": e.get("status") if e else None})
-        for fname, data in (("functions.json", functions), ("registers.json", registers), ("ooui.json", calls)):
+        for fname, data in (("functions.json", functions), ("ooui.json", calls)):
             path = os.path.join(self.docs, "index", fname)
             text = json.dumps(data, indent=1) + "\n"
             if write:
@@ -1036,13 +935,12 @@ class Check:
 
     def report(self):
         c = self.counts
-        print(f"check_docs: {c.get('functions', 0)} function numbers, {c.get('equates', 0)} I/O equates at "
-              f"{c.get('addresses', 0)} addresses, {c.get('utilities', 0)} utilities, {c.get('builtins', 0)} built-ins, "
+        print(f"check_docs: {c.get('functions', 0)} function numbers, "
+              f"{c.get('utilities', 0)} utilities, {c.get('builtins', 0)} built-ins, "
               f"{c.get('calls', 0)} OOUI calls, {c.get('names', 0)} include names; "
               f"{c.get('files', 0)} Markdown files, {c.get('entries', 0)} "
               f"entries, {c.get('unwritten', 0)} unwritten, {c.get('unnamed', 0)} names unwritten, {c.get('links', 0)} "
-              f"links, {c.get('listings', 0)} "
-              f"listings, {c.get('sections', 0)} Technical Reference sections")
+              f"links, {c.get('listings', 0)} listings")
         for f in self.failures:
             print(f"FAIL {f}")
         print("check_docs: " + (f"{len(self.failures)} failures" if self.failures else "OK"))
@@ -1051,7 +949,7 @@ class Check:
 
 def sort_key(anchor):
     kind, _, rest = anchor.partition("-")
-    return (kind, int(rest, 16) if kind == "reg" else int(rest) if rest.isdigit() else 0, rest)
+    return (kind, int(rest) if rest.isdigit() else 0, rest)
 
 
 def main():

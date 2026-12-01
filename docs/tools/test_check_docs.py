@@ -4,8 +4,8 @@
     python3 -I -B docs/tools/test_check_docs.py
 
 Copies what the check reads (docs/, hw/, AGENTS.md, README.md, oodos.inc,
-oolib.inc, ooui.inc and backplane.inc, the utilities' sources, ccp.s and
-the files the books link to) into a scratch directory, checks the copy as
+oolib.inc and ooui.inc, the utilities' sources, ccp.s and the files the
+books link to) into a scratch directory, checks the copy as
 it is (it must pass), then breaks a fresh copy one way at a time and expects the check to fail, saying
 what it found. Python 3's standard library only.
 """
@@ -21,10 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 CHECK = os.path.join(HERE, "check_docs.py")
 PG7 = "docs/oodos-programmers-guide/07-function-reference.md"
-TR12 = "docs/oo1-technical-reference/12-front-panel.md"
-TR10 = "docs/oo1-technical-reference/10-storage.md"
 INC = "oodos/include/oodos.inc"
-BP = "backplane/bios/backplane.inc"
 UNWRITTEN = "docs/tools/unwritten.txt"
 UTILS = "oodos/utils"
 CCP = "oodos/sys/ccp.s"
@@ -141,7 +138,7 @@ def copy_tree(dest):
     ignore = shutil.ignore_patterns("build", "__pycache__")
     for d in ("docs", "hw", UTILS):
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
-    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, BP, CCP, SYSINC} | links_out(REPO)):
+    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, CCP, SYSINC} | links_out(REPO)):
         src = os.path.join(REPO, f)
         if os.path.isdir(src):
             os.makedirs(os.path.join(dest, f), exist_ok=True)  # a link to a directory: it need only exist
@@ -320,32 +317,6 @@ CASES = [
      "oodos.inc calls function 9 C_PRINTSTR, not C_WRITESTR"),
     ("an entry for a function oodos.inc hasn't",
      lambda r: drop_line(r, INC, r"^C_WRITESTR\s*="), "function 9 isn't in oodos.inc"),
-    ("an I/O equate in backplane.inc with no entry",
-     lambda r: edit(r, BP, "NB_ID           = NB + $7F", "NB_ID           = NB + $7F\nNB_NEW          = NB + $27"),
-     "no entry reg-c6a7 (NB_NEW)"),
-    ("a register with no entry, on the unwritten list",
-     lambda r: (drop_entry(r, TR12, "reg-c77f"), append(r, UNWRITTEN, "reg-c77f\n"), run(r, "--write-index")), None),
-    ("a written register put back on unwritten.txt",
-     lambda r: append(r, UNWRITTEN, "reg-c77f\n"), "reg-c77f is written now: take it off the list"),
-    ("a register entry at an address no equate has",
-     lambda r: (edit(r, TR12, '<a id="reg-c77f">', '<a id="reg-c77e">'),
-                edit(r, TR12, "### $C77F CONSOLE_ID", "### $C77E CONSOLE_ID")),
-     "no equate in backplane.inc is $C77E"),
-    ("a register entry naming an equate of another address",
-     lambda r: edit_entry(r, TR12, "reg-c77f", "`CONSOLE_ID`", "`CONSOLE_ID`, `CONSOLE_IEN`"),
-     "CONSOLE_IEN is $C718 in backplane.inc, not $C77F"),
-    ("a register entry leaving out an equate of its address",
-     lambda r: edit(r, BP, "CONSOLE_ID      = $C77F", "CONSOLE_ID      = $C77F\nCONSOLE_TWO     = $C77F"),
-     "CONSOLE_TWO is $C77F too, and its Equates don't name it"),
-    ("a register entry with the wrong module",
-     lambda r: edit_entry(r, TR12, "reg-c77f", "E, the console card", "D, the north bridge"),
-     "$C77F is module E's"),
-    ("a register entry with the wrong module name",
-     lambda r: edit_entry(r, TR12, "reg-c77f", "E, the console card", "E, the north bridge"),
-     "module E is the console card"),
-    ("a Disk II register entry with the wrong module name",
-     lambda r: edit_entry(r, TR10, "reg-c67f", "C, the Disk II card", "C, the video card"),
-     "module C is the Disk II card"),
     ("a written entry still on the unwritten list",
      lambda r: append(r, UNWRITTEN, "bdos-9\n"), "bdos-9 is written now: take it off the list"),
     ("an unwritten name that names nothing",
@@ -437,19 +408,9 @@ CASES = [
     ("an example with a name longer than 8",
      lambda r: (write(r, "docs/examples/longnamed.s", "; LONGNAMED\n"), write(r, "docs/examples/longnamed.out", "")),
      "a name longer than 8 characters"),
-    ("a Technical Reference section with no status tag",
-     lambda r: append(r, "docs/oo1-technical-reference/14-emulator-notes.md", "\n## Untagged\n\nText.\n"),
-     "section 'Untagged' doesn't start with 'Status:"),
-    ("no Technical Reference sections",
-     lambda r: [os.remove(os.path.join(r, "docs/oo1-technical-reference", f))
-                for f in os.listdir(os.path.join(r, "docs/oo1-technical-reference")) if f != "README.md"],
-     "examined no Technical Reference sections"),
     ("an index edited by hand",
      lambda r: edit_re(r, "docs/index/functions.json", r'"since": "OODOS \d+\.\d+"', '"since": "OODOS 9.9"'),
      "docs/index/functions.json: isn't what the entries generate"),
-    ("a register index edited by hand",
-     lambda r: edit(r, "docs/index/registers.json", '"status": "emulated"', '"status": "proposed"'),
-     "docs/index/registers.json: isn't what the entries generate"),
     ("an index naming an anchor that isn't there",
      lambda r: edit(r, "docs/index/functions.json", '"anchor": "bdos-9"', '"anchor": "bdos-999"'),
      "anchor bdos-999 isn't in oodos-programmers-guide/07-function-reference.md"),
@@ -627,8 +588,6 @@ CASES = [
      "no one line '**The current `UI_IFACE` is N**' (guard D5)"),
     ("no function numbers in oodos.inc",
      lambda r: edit(r, INC, "; BDOS functions", "; (no functions)"), "examined no function numbers in oodos.inc"),
-    ("no I/O equates in backplane.inc",
-     lambda r: open(os.path.join(r, BP), "w").close(), "examined no I/O equates in backplane.inc"),
 ]
 
 

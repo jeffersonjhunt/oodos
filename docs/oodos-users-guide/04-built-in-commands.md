@@ -608,7 +608,7 @@ Ours: CP/M 3 has no such command. A program of the name runs only with a drive b
 APPLE2 restarts the machine in Apple II mode, as a IIe starts at power-on, if the flash holds a IIe ROM and the
 DMA controller and video card revision 2 are fitted. The flash has room for four IIe ROMs, images 0–3, which the ROM
 BIOS's flash update writes from the SD card (the
-[Technical Reference, chapter 3](../oo1-technical-reference/03-boot.md#the-flash-update)); in the emulator,
+[Technical Reference, chapter 3](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/03-boot.md#the-flash-update)); in the emulator,
 Settings' IIe ROM is image 0. It doesn't come back; only a reset ends Apple II mode. Changed data is written to the
 card first, but a file a program left open isn't closed.
 
@@ -666,7 +666,7 @@ card. It says what will happen and asks first, since they overwrite all of memor
 and at the end the machine boots again, from the card, as after a power-on. Changed data is written to the card
 before it goes, but a file a program left open isn't closed. The run's report is on the serial line and the screen,
 and its code on the front panel's lamps (the
-[Technical Reference, chapter 15](../oo1-technical-reference/15-diagnostics.md)).
+[Technical Reference, chapter 15](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/15-diagnostics.md)).
 
 #### Forms
 

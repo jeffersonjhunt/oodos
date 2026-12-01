@@ -161,10 +161,10 @@ refuses it.
 
 ## Running it
 
-**In the emulator's tests.** [`emulator/test/host/oodos_rig.h`](../../emulator/test/host/oodos_rig.h)'s `CcpRig`
+**In the emulator's tests.** [`test/oodos_rig.h`](../../test/oodos_rig.h)'s `CcpRig`
 boots OODOS.SYS from the test card. `put_m()` puts a `.COM` on `M:`, the RAM disk, before it is logged in, and
 `cmd("m:name")` types the command at the prompt and returns what it printed, up to the next `A>`.
-[`test_docs_examples.cpp`](../../emulator/test/host/test_docs_examples.cpp) is the smallest suite that does this.
+[`test_docs_examples.cpp`](../../test/test_docs_examples.cpp) is the smallest suite that does this.
 
 **A book's example** goes in [docs/examples/](../examples/) as `NAME.s`, or `NAME.c` in C, with `NAME.out`, what it prints. Its
 [Makefile](../examples/Makefile) builds each through oodos's rules, `test_docs_examples` runs each from the CCP

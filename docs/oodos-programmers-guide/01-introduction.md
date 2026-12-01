@@ -20,7 +20,7 @@ It has three parts, as CP/M 3 has:
 - **the CCP,** which reads the command line, runs its built-in commands, and loads and runs programs.
 
 A program is a `.COM` file on a drive, a 6502 program that calls the BDOS. The machine underneath, without OODOS,
-is the [Technical Reference](../oo1-technical-reference/README.md)'s.
+is the [Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/README.md)'s.
 
 ## Its CP/M 3 heritage
 
