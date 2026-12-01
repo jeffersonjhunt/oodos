@@ -9,7 +9,7 @@
 #       sh /o/test/interop.sh /c/CARD [--written | --ccp | --utils | --pip | --rsx | --submit]
 #
 # CARD is a raw card image or a sparse one (oo1-sparse, as
-# emulator/test/host/sd/oodos.sparse, the card make_card.sh made). With
+# test/sd/oodos.sparse, the card make_card.sh made). With
 # --written it is the card test_oodos_card saved (OODOS_CARD_OUT), and
 # 0:OO1.BIN, the file the OO-1 wrote, is checked too: cpmls -F's stamps and
 # its SFCB slots' bytes: the stamps in its first entry's, 0 in its second's

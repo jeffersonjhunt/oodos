@@ -142,8 +142,8 @@ def formats():
 
 def mkfs():
     print("mkfs: as mkfs.cpm -t, the label's mode 0x31")
-    # sd/oodos-ram.sparse is cpmtools's own, made at 2026-10-27 12:00 (oodos/sys/test/make_mdisk.sh).
-    path = os.path.join(HERE, "..", "..", "emulator", "test", "host", "sd", "oodos-ram.sparse")
+    # test/sd/oodos-ram.sparse is cpmtools's own, made at 2026-10-27 12:00 (oodos/sys/test/make_mdisk.sh).
+    path = os.path.join(HERE, "..", "..", "test", "sd", "oodos-ram.sparse")
     lines = open(path).read().split("\n")
     img = bytearray(int(lines[1].split()[1]) * 512)
     for line in lines[2:]:

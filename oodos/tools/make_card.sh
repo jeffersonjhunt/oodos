@@ -4,8 +4,8 @@
 # emulator's tests read what Linux writes (hw/oodos.md, "Testing"). Needs
 # Docker; everything runs in a throwaway debian:bookworm, pinned by digest,
 # under faketime, so the same sources make the same card; it prints the
-# packages' versions it used. Writes emulator/test/host/sd/oodos.sparse
-# (sd_images.h reads it), and the demo card beside it, demo.sparse:
+# packages' versions it used. Writes test/sd/oodos.sparse, oodos's test card
+# (the rig's sd_images.h reads it), and the demo card beside it, demo.sparse:
 #
 #   oodos/tools/make_card.sh
 #
@@ -90,7 +90,7 @@ set -eu
 # debian:bookworm as of 2026-10-20.
 image=debian:bookworm@sha256:854dd8ab51d62866dbd8f5431d15ce77b12983a2a4a1e1fe43a2395dc7ef9f61
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out="$root/emulator/test/host/sd"
+out="$root/test/sd"
 while [ $# -gt 0 ]; do
     case $1 in
     --out) [ $# -ge 2 ] || { echo "make_card: --out needs a directory" >&2; exit 2; }; out=$(cd "$2" && pwd); shift ;;

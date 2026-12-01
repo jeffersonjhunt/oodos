@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes emulator/test/host/sd/oodos-ram.sparse, what test_oodos_sys checks
+# Makes test/sd/oodos-ram.sparse, what test_oodos_sys checks
 # M:'s format against: the directory (8 KB, its 16 sectors) that
 # `mkfs.cpm -f oodos-ram -t` writes at 2026-10-27 12:00, with the label's
 # mode then set to 0x31, as hw/oodos.md's "Disk format" does. The test sets
@@ -11,7 +11,7 @@
 set -eu
 image=debian:bookworm@sha256:854dd8ab51d62866dbd8f5431d15ce77b12983a2a4a1e1fe43a2395dc7ef9f61
 oodos="$(cd "$(dirname "$0")/../.." && pwd)"
-out="$(cd "$oodos/../emulator/test/host/sd" && pwd)"
+out="$(cd "$oodos/../test/sd" && pwd)"
 docker run --rm -i -v "$(hostpath "$oodos"):/o:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
 apt-get -qq update >/dev/null && apt-get -qq install -y cpmtools faketime >/dev/null
 dpkg-query -W -f '  ${Package} ${Version}\n' cpmtools faketime

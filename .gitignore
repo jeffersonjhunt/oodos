@@ -5,3 +5,5 @@ __pycache__/
 .DS_Store
 .env
 .sdlc-state.json
+# make_card.sh's demo card, written beside the test card; the 1.0 demo card is ooe-6502's
+test/sd/demo.sparse
