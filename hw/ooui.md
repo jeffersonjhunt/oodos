@@ -6,9 +6,9 @@ Nov 10, 2026 · @Jefferson
 **U0 accepted by the owner (2026-11-11):** [the API](#the-api), [what OO-Amp needs](#what-oo-amp-needs-from-ooui)
 and the six recommended answers to the [open questions](#open-questions) stand, and U0's gate is met. U1, the core
 and the text backend, builds the API as it is written here.
-The video memory it allocates from is video card revision 2's ([video-rev2.md](video-rev2.md)): the program's part
+The video memory it allocates from is video card revision 2's ([video-rev2.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video-rev2.md)): the program's part
 of card memory, handed out by OOLIB ([oolib.md](oolib.md), "Video card revision 2"; `oodos/include/vmem.inc`).
-A richer, LVGL-based GPU was considered and parked for a future machine: [future/gpu-lvgl.md](future/gpu-lvgl.md).
+A richer, LVGL-based GPU was considered and parked for a future machine: [future/gpu-lvgl.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/future/gpu-lvgl.md).
 
 
 ## Goal and approach ##
@@ -34,7 +34,7 @@ centrally.
 | Where it runs | Entirely on the 6502, linked into the app. No resident OODOS service is needed at first. *U3a (proposed):* a banked library the program loads and reaches by FARCALL ([below](#u3a-ooui-as-a-banked-library)) |
 | Display | 640×480, existing layer types, palette-based. No new modes |
 | Backends | Text layer first (80×30); bitmap later if needed |
-| Video memory | Card memory of video card revision 2 ([video-rev2.md](video-rev2.md)), allocated through OOLIB (`GX_VALLOC`) |
+| Video memory | Card memory of video card revision 2 ([video-rev2.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video-rev2.md)), allocated through OOLIB (`GX_VALLOC`) |
 | Apple II mode | Unaffected: OOUI runs only under OODOS in native mode |
 | Docs | This design record, and its own Programmer's Guide chapter |
 

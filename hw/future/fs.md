@@ -68,7 +68,7 @@ without a program noticing (the owner, 2026-11-21: "a unified API to OODOS is in
 ### Block devices ###
 
 Read or write N sectors at a 32-bit LBA, by DMA. The storage card's unit 0 is one already
-([docs, chapter 10](../../docs/oo1-technical-reference/10-storage.md)); native raw storage (SD, CF or IDE without a
+([docs, chapter 10](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/10-storage.md)); native raw storage (SD, CF or IDE without a
 translating controller) is the owner's later step and would be another block driver.
 
 ### File system drivers ###
@@ -294,6 +294,6 @@ that knows nothing of it still finds the data intact at the front. Bundles trave
 - **Running programs from a native volume:** the CCP and the loader take paths, and the new executable format for
   native 65C816 programs that span banks.
 - **The 65C816 interfaces that must widen** (block numbers, 20-bit physical addresses), already listed in
-  [hw/design.md, "Future: a 65C816 and 16 MB"](../design.md#future-a-65c816-and-16-mb).
+  [hw/design.md, "Future: a 65C816 and 16 MB"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#future-a-65c816-and-16-mb).
 - **The RP2350's command set** for an offload driver: one command an operation, through the storage card's
   existing registers, or a new mode.

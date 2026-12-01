@@ -1,7 +1,7 @@
 # OODOS: One Off DOS #
 
-Draft, 2026-10-26; OODOS 1.0 since 2026-11-30 (the interfaces programs use frozen: OOLIB interface 24, OOUI `UI_IFACE` 3 and the ROM BIOS 0.26 unchanged, function 72's BIOS interface version 1.0, GW-BASIC on the demo card, [below](#oodos-10-the-interfaces-frozen)); 0.25 since 2026-11-29 (the interface audit before 1.0: OOLIB interface 24, OOUI `UI_IFACE` 3, function 72's BIOS interface version 0.9, [below](#oodos-025-the-interface-audit-before-10)); 0.24 since 2026-11-28 (the CPU at 8.18 MHz, ROM BIOS 0.26, OOLIB interface 23, [below](#oodos-024-the-818-mhz-clock)); 0.23 since 2026-11-28 (the serial card's TL16C552A: COM2, TTY2 and LST: on the LPT, ROM BIOS 0.25, OOLIB interface 22, [below](#oodos-023-the-tl16c552a)); 0.22 since 2026-11-28 (the transfer framework, function 83's `DM_MOVE`, OOLIB interface 21, [below](#oodos-022-the-transfer-framework)); 0.21 since 2026-11-27 (DMA revision 3, a block of registers per channel and the SELECT rule retired, and WIDE in use; ROM BIOS 0.24, OOLIB interface 20 still, [below](#oodos-021-dma-revision-3-and-wide)); 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
-W65C02S and the backplane. As in [design.md](design.md), each section separates what is **decided** from what is
+Draft, 2026-10-26; OODOS 1.0 since 2026-11-30 (the interfaces programs use frozen: OOLIB interface 24, OOUI `UI_IFACE` 3 and the ROM BIOS 0.26 unchanged, function 72's BIOS interface version 1.0, GW-BASIC on the demo card, [below](#oodos-10-the-interfaces-frozen)); 0.25 since 2026-11-29 (the interface audit before 1.0: OOLIB interface 24, OOUI `UI_IFACE` 3, function 72's BIOS interface version 0.9, [below](#oodos-025-the-interface-audit-before-10)); 0.24 since 2026-11-28 (the CPU at 8.18 MHz, ROM BIOS 0.26, OOLIB interface 23, [below](#oodos-024-the-818-mhz-clock)); 0.23 since 2026-11-28 (the serial card's TL16C552A: COM2, TTY2 and LST: on the LPT, ROM BIOS 0.25, OOLIB interface 22, [below](#oodos-023-the-tl16c552a)); 0.22 since 2026-11-28 (the transfer framework, function 83's `DM_MOVE`, OOLIB interface 21, [below](#oodos-022-the-transfer-framework)); 0.21 since 2026-11-27 (DMA revision 3, a block of registers per channel and the SELECT rule retired, and WIDE in use; ROM BIOS 0.24, OOLIB interface 20 still, [below](#oodos-021-dma-revision-3-and-wide)); 0.20 since 2026-11-27 (north bridge revision 4: the millisecond mirror, the tick hook divider and the window shadow, OOLIB interface 20, ROM BIOS 0.23, [below](#oodos-020-north-bridge-revision-4)); 0.19 since 2026-11-27 (the subsystems step: the Disk II, sound and video drivers, the CCP, the loader and cold boot moved into blocks of their own, OOLIB interface 19, [below](#oodos-019-the-subsystems-step)); 0.18 since 2026-11-26 (the cleanup pass: superseded card and bridge revisions and pre-1.0 version gates removed, ROM BIOS 0.22, sound card firmware 1.1); 0.17 since 2026-11-24 (sound card revision 3, the card as a device: function 82 numbered afresh as one table, OOLIB interface 18, ROM BIOS 0.21, [below](#oodos-017-sound-card-revision-3)); 0.16 since 2026-11-22 (north bridge revision 3, the random source and the common hole, OOLIB interface 17, ROM BIOS 0.20, [below](#oodos-016-north-bridge-revision-3)); 0.15 since 2026-11-21 (the serial line's receive buffer and function 85, OOLIB interface 16, [below](#the-serial-receive-buffer)); 0.14 since 2026-11-21 (OOLIB interface 15); 0.13 since 2026-11-20 (full-resolution sprites, function 83's `DM_POINTER` with 64 + the sprite and SPRCTL cleared at the warm boot, OOLIB interface 14, [sprites640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sprites640.md)); 0.12 since 2026-11-20 (the 640×480 colour layers and function 83's `DM_VFILLW`, OOLIB interface 13, [video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)); 0.11 since 2026-11-18 (`APPLE2 n` and ROM A's IIe images, bank 8 as RAM, OOLIB interfaces 11 and 12, [design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#b5-as-built)). The plan for the OO-1's disk operating system: CP/M Plus (CP/M 3) written again for the
+W65C02S and the backplane. As in [design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md), each section separates what is **decided** from what is
 **proposed**; open questions are collected at the end.
 
 
@@ -188,7 +188,7 @@ back in A (low) and X (high), as CP/M 3 returns it in A and HL.
 
 **Common memory is the same whatever block W3 maps.** Since OODOS 0.16 it is north bridge revision 3's common
 hole: HOLE `$BE` maps `$F800–$FFFF` to block 62's top 2 KB whatever W3 holds
-([design.md](design.md#the-common-hole); [OODOS 0.16](#oodos-016-north-bridge-revision-3)). So the BDOS entry, the
+([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-common-hole); [OODOS 0.16](#oodos-016-north-bridge-revision-3)). So the BDOS entry, the
 interrupt entry and FARCALL are always at the same addresses, a far call can swap W3 without losing
 them, and no block needs a copy. *(Before 0.16 each far-called block needed its own copy, which the program made:
 GW-BASIC's loader and OOUI's ui_load did; 0.16 dropped both.)* Common memory keeps no state but FARCALL's operand,
@@ -294,9 +294,9 @@ From 72, a range no Digital Research system uses (CP/Net has 64–71).
 | 72 | OODOS's version, the BIOS's version, the memory fitted and the total for programs (not what is free), and the address of the far call table. *(The interface audit, 2026-11-29: +2-3 is function 50's BIOS interface version, 0.9 before 1.0 (Q2); +8-9 is FARCALL's address alone, no table (row 15).)* |
 | 73 | translate a CPU address in the program's map to a physical address (the paragraph and the offset), for programs that program the DMA controller themselves |
 | 74 | mount an SD image as a drive, or unmount one: a drive and a path, as MOUNT does |
-| 75 | leave OODOS for the ROM BIOS, not to come back: A = 0 its Woz Monitor (as Break goes there); A = 1 Apple II mode (the ROM's `$C806`), if the cartridge holds a IIe ROM (`$FBB3` = `$06`, as the ROM checks; *since B5:* where the running ROM BIOS's `$C806` looks, ROM A's images 0–3 under 0.16 or later, the cartridge before) and the DMA controller is there (`DMA_ID` = `$81`, as the ROM checks too: 2026-11-07; `$82`, revision 2, since B2, 2026-11-15; `$83`, revision 3, `DMA_ID_V3`, since OODOS 0.21), else A = X = `$FF` for no IIe ROM, A = `$FF` and X = `$FE` for no DMA controller (looked at first, before anything is written back), and OODOS goes on. Either way the changed buffers are written back first (as 48), but a file left open isn't closed: a program closes its files first. A = 2 (*since OODOS 0.10, interface version 10, 2026-11-14, the owner: [diag.md](diag.md#plan2-questions), P2-1*) the ROM's diagnostics (the ROM's `$C815`, X the options), if flash block 23 holds the ones linked with the running ROM BIOS, else A = `$FF`, X = `$FC`, nothing written back, and OODOS goes on. A = 3 (*since OODOS 0.11, interface version 11, step B5: [design.md](design.md#b5-as-built)*) Apple II mode with ROM A's image X, 0–3 (the ROM's dispatching entry `$C818`, function `$A1`), with A = 1's card and DMA checks; X of 4 or more A = X = `$FF`, and a ROM BIOS before 0.16 (no `$C818`) A = `$FF`, X = `$FB`, both with nothing written back; image X not a IIe ROM A = X = `$FF` after the write-back. Any other A is A = X = `$FF`, nothing written back (ours). A program can't do it itself: W3 is OODOS's, and the rules let it call only the BDOS. The CCP's WOZMON, APPLE2 and DIAG use it (built-ins since 2026-11-03, DIAG since D3c; `.COM`s from 2026-11-02; `APPLE2 n` A = 3 since B5) |
+| 75 | leave OODOS for the ROM BIOS, not to come back: A = 0 its Woz Monitor (as Break goes there); A = 1 Apple II mode (the ROM's `$C806`), if the cartridge holds a IIe ROM (`$FBB3` = `$06`, as the ROM checks; *since B5:* where the running ROM BIOS's `$C806` looks, ROM A's images 0–3 under 0.16 or later, the cartridge before) and the DMA controller is there (`DMA_ID` = `$81`, as the ROM checks too: 2026-11-07; `$82`, revision 2, since B2, 2026-11-15; `$83`, revision 3, `DMA_ID_V3`, since OODOS 0.21), else A = X = `$FF` for no IIe ROM, A = `$FF` and X = `$FE` for no DMA controller (looked at first, before anything is written back), and OODOS goes on. Either way the changed buffers are written back first (as 48), but a file left open isn't closed: a program closes its files first. A = 2 (*since OODOS 0.10, interface version 10, 2026-11-14, the owner: [diag.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md#plan2-questions), P2-1*) the ROM's diagnostics (the ROM's `$C815`, X the options), if flash block 23 holds the ones linked with the running ROM BIOS, else A = `$FF`, X = `$FC`, nothing written back, and OODOS goes on. A = 3 (*since OODOS 0.11, interface version 11, step B5: [design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#b5-as-built)*) Apple II mode with ROM A's image X, 0–3 (the ROM's dispatching entry `$C818`, function `$A1`), with A = 1's card and DMA checks; X of 4 or more A = X = `$FF`, and a ROM BIOS before 0.16 (no `$C818`) A = `$FF`, X = `$FB`, both with nothing written back; image X not a IIe ROM A = X = `$FF` after the write-back. Any other A is A = X = `$FF`, nothing written back (ours). A program can't do it itself: W3 is OODOS's, and the rules let it call only the BDOS. The CCP's WOZMON, APPLE2 and DIAG use it (built-ins since 2026-11-03, DIAG since D3c; `.COM`s from 2026-11-02; `APPLE2 n` A = 3 since B5) |
 | 76 | an Apple disk's DOS 3.3 sector, read or written: the drive, track, sector, op and a 256-byte buffer; the drive's buffers written back and dropped and it logged out first, as 37 (6d) |
-| 77 | the ROM BIOS's version: A the major, X the minor, `$FF $FF` if the cold boot didn't find its greeting. *Since OODOS 0.10, interface version 9 (2026-11-13, the owner: [diag.md](diag.md#d1-questions), D1-1, EE2), so SYSINFO can show it: a program can't read the ROM's copy in block 63 itself* |
+| 77 | the ROM BIOS's version: A the major, X the minor, `$FF $FF` if the cold boot didn't find its greeting. *Since OODOS 0.10, interface version 9 (2026-11-13, the owner: [diag.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md#d1-questions), D1-1, EE2), so SYSINFO can show it: a program can't read the ROM's copy in block 63 itself* |
 | 78–97 | reserved for OODOS |
 
 *The numbering since (the interface audit, Q7, the owner 2026-11-29):* 78 is the random source; 80–83 and 85 are
@@ -413,7 +413,7 @@ CONOST, AUXIST, AUXOST, DEVTBL, DEVINI, DRVTBL, MULTIO, FLUSH, MOVE, TIME, SELME
 
 **Decided: a DS3231 on the CPU card.** Date stamps need the time.
 
-**Decided (2026-10-26): the north bridge owns it** ([design.md](design.md#real-time-clock)).
+**Decided (2026-10-26): the north bridge owns it** ([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#real-time-clock)).
 
 - The bridge keeps the time in registers, `$C690–$C696`, in the DS3231's BCD; reading the seconds latches them all.
   TIME is a handful of loads, and setting the time is seven stores and SET. No I²C in the BIOS.
@@ -2030,7 +2030,7 @@ apple.s checks before it starts; the character ROM, without one in the cartridge
 tests boot a machine without its `dma` line (OODOS gets to A>, a little slower: its card reads time out) and run
 APPLE2, and a program by GO, there.
 
-*As built (B5, 2026-11-16; proposed, [design.md, "B5: as built"](design.md#b5-as-built)):* the IIe ROM is no longer
+*As built (B5, 2026-11-16; proposed, [design.md, "B5: as built"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#b5-as-built)):* the IIe ROM is no longer
 in the cartridge. ROM BIOS 0.16 takes it from ROM A's images 0–3 (blocks 0–3, a character set each in blocks 4–5),
 which the ROM's flash update writes from the SD card, and has a dispatching entry, `$C818`, whose function `$A1` is
 Apple II mode with image A. So function 75's A = 1 looks where the running ROM BIOS's `$C806` looks (NEWROM, by
@@ -6646,7 +6646,7 @@ the phase's plan, "as recommended", 2026-11-30). Released to the site with R6.
 ## OODOS 0.25: the interface audit before 1.0 ##
 
 **Built (2026-11-29), OODOS 0.25, OOLIB interface 24, OOUI `UI_IFACE` 3** (roadmap phase 2, step 7: item O2 of
-[roadmap-inventory.md](roadmap-inventory.md)). Every BDOS function, every operation of 80-85, FARCALL, function
+[roadmap-inventory.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/roadmap-inventory.md)). Every BDOS function, every operation of 80-85, FARCALL, function
 50's BIOS numbers and OOUI's calls walked once before the freeze, since after 1.0 a mistake can only be added to.
 The owner answered the audit's sixteen questions "as recommended" (2026-11-29), with four additions from the MOD
 review (M1-M4) and the dispositions of its review round (F1-F18). Three branches: `fix/iface-1-0` (the code,
@@ -6706,7 +6706,7 @@ growth rules; chapter 5's numbering, FARCALL without a table, the W1 contract's 
 not the version) and `DM_MOVE` into card memory; chapter 4's four character devices on the TL16C552A, with
 DEVTBL's and the DPHs' layouts; function 85 named for the serial card, `SR_READ`'s A = 0, function 75's
 `DMA_ID` `$83`, function 60's system RSX bytes; appendices A, D and G for 41, 59 and 72-85, the unassigned and
-reserved numbers apart (guard D1); codec 2 retired in [oolib.md](oolib.md) and [design.md](design.md).
+reserved numbers apart (guard D1); codec 2 retired in [oolib.md](oolib.md) and [design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md).
 
 ### Frozen at 1.0: the wording for AGENTS.md (phase 5) ###
 
@@ -6753,7 +6753,7 @@ only grow": its "FARCALL and common memory's table" and "the BIOS's jump table" 
 ## OODOS 0.24: the 8.18 MHz clock ##
 
 **Built (2026-11-28), OODOS 0.24, ROM BIOS 0.26, OOLIB interface 23** (`feat/clock-818`, from main `71eb9d86`: phase
-2, step 6; [clock-8mhz.md](clock-8mhz.md)). Native mode runs at 8,181,818 Hz, the master ÷7, exactly eight times the
+2, step 6; [clock-8mhz.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/clock-8mhz.md)). Native mode runs at 8,181,818 Hz, the master ÷7, exactly eight times the
 Apple II's clock; Apple II mode is as it was.
 
 - **One figure each side.** The emulator's is `oo1_clock.h` (seven OSC clocks in four native cycles: every card, the
@@ -6767,7 +6767,7 @@ Apple II's clock; Apple II mode is as it was.
   and a load's hold, 224, 280 and 28 cycles at 7.16 MHz, 256, 320 and 32 at 8.18 (a step is 4 cycles, whole: no
   drift). Each wait after a hold is the period less the hold and the loop's own cycles; the write-protect sense
   waits `D2_HOLD` + 2. Another clock is an assembly error, not a loop out of step.
-- **`FT_INFO` reports the clock** ([open question 9](clock-8mhz.md#open-questions); the owner's answer 2,
+- **`FT_INFO` reports the clock** ([open question 9](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/clock-8mhz.md#open-questions); the owner's answer 2,
   2026-11-28: the design's figure): with a block, +5-8 are `HZ`, low byte first; the block is 9 bytes with its
   +0. OOLIB's interface version 23. The only callers with a block are L1TEST and L2TEST; OOLIB, OOUI, SYSINFO and
   OO-Amp ask without one.
@@ -6783,7 +6783,7 @@ Apple II's clock; Apple II mode is as it was.
   2,048, 30 4,550, 58 6,113, 59 8,832 (disk2.s's DELAYMS has a turn more at 8.18 MHz; `FT_INFOX` four more `PPUT`s).
 - **Left after it:** the TL16C552A's `set_cpu_hz` (it times its line at the native clock whatever speed the
   emulator runs the CPU at: the owner's answer 5, a small follow-up), and TBSUB's highest reading, 8,182 in the
-  emulator against the design's 0-8,181 ([clock-8mhz.md](clock-8mhz.md#open-questions), question 6).
+  emulator against the design's 0-8,181 ([clock-8mhz.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/clock-8mhz.md#open-questions), question 6).
 
 ## OODOS 0.23: the TL16C552A ##
 
@@ -7003,7 +7003,7 @@ the blank, which runs to about line 524. test_oodos_video's ceiling is 500 (496 
 
 The design record of the DMA campaign's transfer framework (the roadmap's phase 2, step 4: the owner's A1), moved
 here from the spec that proposed it (in hw/future/, removed as built). The spec's controller (revision 3) and
-WIDE are [design.md, "The DMA controller, revision 3"](design.md#the-dma-controller-revision-3) and its "16-bit
+WIDE are [design.md, "The DMA controller, revision 3"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-dma-controller-revision-3) and its "16-bit
 transfers"; this is the framework, as decided, with the differences in building it [above](#oodos-022-the-transfer-framework).
 The SD card's word port (the spec's M6) is still to come, a short branch of its own once the RP2350 card's port is
 designed: channel 0 stays `$07` until then.
@@ -7223,7 +7223,7 @@ them.
    **the BDOS's random write** (as function 34 with a DMA segment), measured. A direct write of whole allocated
    sectors on channel 0 comes only if a measured need arises.
 6. **The OO-AP's channel: 4, or 3 shared with the memory copies?** Decided: **channel 4.** Revision 3 has eight
-   live channels; 4-6 are free, and 7 is the bridge's mirror. [ooap-design.md](expansion/ooap-design.md) says the
+   live channels; 4-6 are free, and 7 is the bridge's mirror. [ooap-design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/expansion/ooap-design.md) says the
    same.
 7. **Where the engine lives: block 62's resident part, block 61's core, or a driver block of its own?** Decided:
    **block 62's resident part**, with `DMAGO` and `SDION` moved there. (Since the subsystems step, OODOS 0.19,
@@ -7243,9 +7243,9 @@ them.
 ## OODOS 0.21: DMA revision 3 and WIDE ##
 
 Built 2026-11-27 (branch feat/dma-rev3, units D1-D4 and D6, the DMA campaign's branch (a); the controller in
-[design.md, "The DMA controller, revision 3"](design.md#the-dma-controller-revision-3), from
+[design.md, "The DMA controller, revision 3"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-dma-controller-revision-3), from
 the DMA campaign's spec, built and removed: [its framework](#the-transfer-framework)). No interface programs use changed: OOLIB's interface stays 20 (no program
-touches the DMA registers). The ROM is BIOS 0.24 ([diag.md](diag.md#the-rom-bios-024-dma-revision-3)).
+touches the DMA registers). The ROM is BIOS 0.24 ([diag.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md#the-rom-bios-024-dma-revision-3)).
 
 ### Revision 3 (D2) ###
 
@@ -7503,7 +7503,7 @@ own, mapped only while they run. OOLIB's interface is 19: functions 51, 82 and 8
     that loads the last record whole by `DM_LOAD` fails it;
   - **a buffer in P4's RAM (V1):** a sequential file written and read back. It fails if the BDOS's record goes to
     the program's CPU address in another block, not through W3.
-- **The test map and labels** ([hw/testing.md](testing.md)):
+- **The test map and labels** ([hw/testing.md](https://github.com/jeffersonjhunt/ooe-6502/blob/v1.0/docs/testing.md)):
   - **A new label, `gwbasic`.** `oodos/gwbasic/` maps to it, in a rule before `oodos/`, so a change to GW-BASIC
     runs its suites without all of OODOS's. `emulator/test/host/gwbasic/` (the expected files and frames) maps to
     `gwbasic` too, and `oodos/gwbasic/tools/oracle.sh` to `none`.
@@ -7677,7 +7677,7 @@ real one overruns about a character after RDRF sets (19,200 baud, 10 bits: **3,7
 byte that came while a program wasn't calling functions 3 or 7 was lost. The emulator lost nothing: its senders
 (the console, the rig's `type()`, the WebUI's Terminal) wait until the chip takes each byte.
 
-The 6551 is a stand-in: the OO-1's serial card is the TL16C552A ([design.md](design.md)), and no real OO-1 has a
+The 6551 is a stand-in: the OO-1's serial card is the TL16C552A ([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md)), and no real OO-1 has a
 6551. The design is the chip's only as far as four routines (below); the TL16C552A gets a back end of its own in
 its card's plan (answer 1).
 
@@ -7815,7 +7815,7 @@ buffer overflow" from `SR_STATUS`; OPEN "COM1:" taking TTY out of CONIN: while i
 ## OODOS 0.16: north bridge revision 3 ##
 
 Status: **built** (2026-11-22, feat/nb-rev3, units N1-N23). OODOS 0.16 needs north bridge revision 3
-([design.md](design.md#the-north-bridge-revision-3)): its tick and millisecond counter are the bridge's, function 78
+([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-north-bridge-revision-3)): its tick and millisecond counter are the bridge's, function 78
 gives the random source, and common memory is the bridge's common hole. OOLIB interface 17. The text below is the
 specs' OODOS parts, moved here as built; the figures measured are in [As built](#revision-3-as-built).
 
@@ -7823,7 +7823,7 @@ specs' OODOS parts, moved here as built; the figures measured are in [As built](
 
 | Area | What | Status |
 |---|---|---|
-| The revision | north bridge revision 3, `$D3`: the random source ([design.md](design.md#the-random-source)) and the timebase | **Decided** |
+| The revision | north bridge revision 3, `$D3`: the random source ([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-random-source)) and the timebase | **Decided** |
 | The tick | 1 kHz, from the master oscillator (OSC, 14.31818 MHz), exact over every 11 ms; its own flag, enable and acknowledge; IRQH bit 5 | **Decided** (the tick on the bridge); the details Proposed |
 | The millisecond counter | 32 bits, free-running, cleared by a hard reset, read through a latch | **Decided** (the counter); the details Proposed |
 | Time to the millisecond | MSS, 0-999, restarted by each of the DS3231's seconds, latched with SEC-YEAR | **Decided** (the count); the details Proposed |
@@ -7834,7 +7834,7 @@ specs' OODOS parts, moved here as built; the figures measured are in [As built](
 | The VIA's timer 1 | the program's under OODOS 0.16, polled only: IER stays OODOS's, timed calls go through the tick hook; AGENTS.md's rule changes | **Decided** (the owner, 2026-11-21: [Q3](#revision-3s-questions)); the exact terms Proposed |
 | OOLIB | interface 17 (with the random source's function 78): `FC_T1`, `FT_CLOCK` | Proposed |
 | The cost | a tick about 139 cycles from 162, estimated; measured in T3 | Proposed |
-| The common hole | HOLE at `$26`: `$F800-$FFFF` mapped to one block's top 2 KB whatever W3 holds, off at every reset; OODOS turns it on (block 62) and off on every way into the ROM | **Decided** (the owner, 2026-11-22: [the common hole](design.md#the-common-hole)) |
+| The common hole | HOLE at `$26`: `$F800-$FFFF` mapped to one block's top 2 KB whatever W3 holds, off at every reset; OODOS turns it on (block 62) and off on every way into the ROM | **Decided** (the owner, 2026-11-22: [the common hole](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-common-hole)) |
 | Versions | as the random source's: north bridge `$D3`, ROM BIOS 0.20, OODOS 0.16, OOLIB interface 17 | Proposed |
 
 ### OODOS 0.16's parts ###
@@ -8161,7 +8161,7 @@ emulator gives the bridge and the DS3231 one crystal; independent crystals are a
 
 Status: **built** (2026-11-24, feat/sound-device-sys, branch B of the sound device's build, units S12-S25:
 [as built](#sound-card-revision-3-as-built)). OODOS 0.17 drives sound card revision 3, the card as a device
-([design.md, "Sound card revision 3"](design.md#sound-card-revision-3)), and no other. **Versions:** OODOS 0.17
+([design.md, "Sound card revision 3"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#sound-card-revision-3)), and no other. **Versions:** OODOS 0.17
 (`SYS_MINOR`), OOLIB interface 18, ROM BIOS 0.21; sound card `$A3`.
 
 - **Function 82** is one table of 34 operations grouped by job (the device, tunes, streams, the sound bank, music,
@@ -8183,15 +8183,15 @@ Status: **built** (2026-11-24, feat/sound-device-sys, branch B of the sound devi
 - **The utilities:** PLAYSID on the card's tune player; SYSINFO's SOUND from `SN_IDENTIFY` (it reads no sound
   register); SNDFW, new, for the card's firmware.
 - **The ROM (BIOS 0.21):** QUIET's CTRL RESET; the splash's BOOTSOUND; `$C818`'s `$A2` BEEP and `$A3` STOPALL; stage 10
-  of the diagnostics on the card's records ([diag.md](diag.md#plan2-card-tests)); the splash's two 6510 players, the
+  of the diagnostics on the card's records ([diag.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md#plan2-card-tests)); the splash's two 6510 players, the
   WAVE image and `card6510.s` removed.
-- **Removed, named for the owner under AGENTS.md's rule:** [design.md's list](design.md#sound-card-revision-3).
-  Revision 2's record is [sound-rev2.md](sound-rev2.md).
+- **Removed, named for the owner under AGENTS.md's rule:** [design.md's list](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#sound-card-revision-3).
+  Revision 2's record is [sound-rev2.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sound-rev2.md).
 
 ### What function 82 became ###
 
 The design, moved here from the card's spec (hw/future/sound-device.md, removed in the cleanup pass, 2026-11-25);
-the card itself is [design.md, "Sound card revision 3"](design.md#sound-card-revision-3).
+the card itself is [design.md, "Sound card revision 3"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#sound-card-revision-3).
 
 - **The raw operations were removed** (decided by the owner under AGENTS.md's interface rule, before 1.0): `SN_LOAD`,
   `SN_START`, `SN_SEND`, `SN_WAVE`, `SN_DOCHOOK`, `SN_HOLD`, `SN_GO` (`SN_NOISE` went before, with the noise seed).
@@ -8202,11 +8202,11 @@ the card itself is [design.md, "Sound card revision 3"](design.md#sound-card-rev
   6510 was stopped, the ES5503's oscillators, the EQ and the vis page). Revision 3 has no such registers, so a claim
   is only an exclusivity among programs and RSXs, and AGENTS.md's rule says to drive the card through function 82
   only.
-- **Also gone, as consequences** (decided: [Q6](design.md#the-drafts-questions-decided)): the 6510's mailbox events
+- **Also gone, as consequences** (decided: [Q6](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-drafts-questions-decided)): the 6510's mailbox events
   (`EK_SOUND` with a mailbox byte), the event area's mailbox stamp (`EV_SMBOX`, `EV_SMMS`, `EV_SMCNT`, +108–114) and
   `ES_NOQUEUE` (+115), all of which only `SN_SEND`'s mailbox fed. Their bytes stayed reserved, 0, until 2026-11-25,
   when +108–112 took NEED's urgent flag and ms buffered.
-- **Typed operations, not a pass-through** ([Q3](design.md#the-drafts-questions-decided)): OODOS checks every address
+- **Typed operations, not a pass-through** ([Q3](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-drafts-questions-decided)): OODOS checks every address
   (as function 51's DMA segment), owns channel 2, keeps the claims and the warm boot's clean-up, and can follow a
   firmware change without the program seeing it.
 - **Each call waits for its REPLY** with a time-out of 100 ms (`SN_BUSY` past it); a load waits for XFERDONE too.
@@ -8227,7 +8227,7 @@ the card itself is [design.md, "Sound card revision 3"](design.md#sound-card-rev
   it loaded stays.
 - **An RSX** may claim parts as a program does; the card's sharing lets an RSX's music play beside a program's
   effects.
-- **OODOS drives revision 3 only** ([Q12](design.md#the-drafts-questions-decided)): with any other card `SN_INFO`
+- **OODOS drives revision 3 only** ([Q12](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-drafts-questions-decided)): with any other card `SN_INFO`
   says there is none and every other operation is refused.
 
 ### Function 82: one clean table ###
@@ -8290,7 +8290,7 @@ card refused the command (decided, the owner, 2026-11-23), so a program can tell
 - **The parts:** `SC_TUNE` `$01`, `SC_STREAM` `$02`, `SC_MUSIC` `$04` (the bit `SC_DOC` had, as the clean table
   reuses numbers; the draft had `$08`). Effects and the beep need no claim.
 - **What went** (no number kept): `SN_LOAD`, `SN_START`, `SN_SEND`, `SN_WAVE`, `SN_DOCHOOK`, `SN_HOLD`, `SN_GO`,
-  `SC_6510` and `SC_DOC`. `SN_STOP` keeps its name ([Q5](design.md#the-drafts-questions-decided)) at its new number.
+  `SC_6510` and `SC_DOC`. `SN_STOP` keeps its name ([Q5](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-drafts-questions-decided)) at its new number.
 - **The event area:** +96-107 the stream's, as before; +108 the stream's last NEED's flags (`EV_SNEED`, bit 0
   `SNF_URGENT`: under 1 s buffered), +109-112 the ms buffered it said (`EV_SBUFMS`); +113-115 reserved, 0 (OODOS
   keeps each stream's last NEED; the urgent bit is cleared by STREAM_END, both at the stream's start and close and
@@ -8405,9 +8405,9 @@ tunes alike on the device against revision 2's register path in the owner's sens
   doesn't have and plays no sound.
 - **The boot sound** is re-expressed by the firmware's sequencer: heard the same, not sample-identical.
 - **The firmware update in the emulator** tests only the path: the model can't change its own C++.
-- **Later, not built:** loading from an open file ([Q14](design.md#the-drafts-questions-decided)), the spec's 6510
+- **Later, not built:** loading from an open file ([Q14](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-drafts-questions-decided)), the spec's 6510
   map and fuller C64 support for RSIDs (each with its own corpus baseline), WIDE on the DATA port, a `fwslots=`
-  machine option ([design.md's open questions](design.md#open-questions)).
+  machine option ([design.md's open questions](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#open-questions)).
 
 ## Multi-record reads: whole sectors straight to the program ##
 

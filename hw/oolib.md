@@ -1,8 +1,8 @@
 # OOLIB: the OO-1's game and device services #
 
-**Status: draft (2026-10-30); the plan and the open questions decided 2026-11-07 ([The plan](#the-plan)); L1–L4, L4a and L4b merged 2026-11-08, OODOS 0.6; L5 merged 2026-11-09, OODOS 0.7; L6 and EV_SFLAGS merged 2026-11-10, OODOS 0.8; video card revision 2 proposed 2026-11-11 and released 2026-11-13, OODOS 0.9 (interface version 8, [below](#the-plan)); function 77 and function 75's A = 2 released 2026-11-14, OODOS 0.10 (interface versions 9 and 10, [diag.md](diag.md)); function 75's A = 3 and bank 8 as RAM released 2026-11-18, OODOS 0.11 (interface versions 11 and 12, [design.md](design.md#b7-as-built)); the 640×480 colour layers built 2026-11-20, OODOS 0.12 (interface version 13, [video640.md](video640.md)); full-resolution sprites built 2026-11-20, OODOS 0.13 (interface version 14, [sprites640.md](sprites640.md)); the serial receive buffer, OODOS 0.15 (interface 16); north bridge revision 3, OODOS 0.16 (interface 17: function 78, `FC_T1`, `FT_CLOCK`, the common hole; [oodos.md](oodos.md#oodos-016-north-bridge-revision-3)); sound card revision 3, the card as a device, OODOS 0.17 (interface 18); blocks 58–63 out of reach, OODOS 0.19 (19); north bridge revision 4's millisecond mirror, OODOS 0.20 (20); the transfer framework and `DM_MOVE`, OODOS 0.22 (21); the TL16C552A and function 85 laid out afresh, OODOS 0.23 (22); the 8.18 MHz clock in `FT_INFO`'s block, OODOS 0.24 (23); the interface audit before 1.0, OODOS 0.25 (24; [oodos.md](oodos.md)). Each version's additions: the Programmer's Guide, [chapter 8, "Interface versions"](../docs/oodos-programmers-guide/08-game-services.md#interface-versions).** This document proposes how OO-1 programs reach the
+**Status: draft (2026-10-30); the plan and the open questions decided 2026-11-07 ([The plan](#the-plan)); L1–L4, L4a and L4b merged 2026-11-08, OODOS 0.6; L5 merged 2026-11-09, OODOS 0.7; L6 and EV_SFLAGS merged 2026-11-10, OODOS 0.8; video card revision 2 proposed 2026-11-11 and released 2026-11-13, OODOS 0.9 (interface version 8, [below](#the-plan)); function 77 and function 75's A = 2 released 2026-11-14, OODOS 0.10 (interface versions 9 and 10, [diag.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md)); function 75's A = 3 and bank 8 as RAM released 2026-11-18, OODOS 0.11 (interface versions 11 and 12, [design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#b7-as-built)); the 640×480 colour layers built 2026-11-20, OODOS 0.12 (interface version 13, [video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)); full-resolution sprites built 2026-11-20, OODOS 0.13 (interface version 14, [sprites640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sprites640.md)); the serial receive buffer, OODOS 0.15 (interface 16); north bridge revision 3, OODOS 0.16 (interface 17: function 78, `FC_T1`, `FT_CLOCK`, the common hole; [oodos.md](oodos.md#oodos-016-north-bridge-revision-3)); sound card revision 3, the card as a device, OODOS 0.17 (interface 18); blocks 58–63 out of reach, OODOS 0.19 (19); north bridge revision 4's millisecond mirror, OODOS 0.20 (20); the transfer framework and `DM_MOVE`, OODOS 0.22 (21); the TL16C552A and function 85 laid out afresh, OODOS 0.23 (22); the 8.18 MHz clock in `FT_INFO`'s block, OODOS 0.24 (23); the interface audit before 1.0, OODOS 0.25 (24; [oodos.md](oodos.md)). Each version's additions: the Programmer's Guide, [chapter 8, "Interface versions"](../docs/oodos-programmers-guide/08-game-services.md#interface-versions).** This document proposes how OO-1 programs reach the
 graphics, sound, timing and input hardware, so that every game and GW-BASIC use the same calls and nobody invents
-their own. The hardware is in [design.md](design.md); OODOS, the operating system these services join, is in
+their own. The hardware is in [design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md); OODOS, the operating system these services join, is in
 [oodos.md](oodos.md). The questions at the end are for the owner to settle, as OODOS's phase 0 settled its own. They
 are settled in the books' phase G3 ([docs/README.md](../docs/README.md#phases)), which writes the Programmer's
 Guide's chapter 8 on what is decided. **A plan for building it is proposed (2026-11-07)** under
@@ -28,10 +28,10 @@ Guide's chapter 8 on what is decided. **A plan for building it is proposed (2026
 
 ## What the hardware gives ##
 
-| Area | Hardware ([design.md](design.md)) | Notes for the services |
+| Area | Hardware ([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md)) | Notes for the services |
 |---|---|---|
 | Video | VGA card `$C480`, ID 9: two layers (text, tile, bitmap 256, bitmap 512, mono) and 64 sprites; palette of 256 12-bit colours; data in banks 8–B, snooped | Base and scroll registers latch at vertical blank. Interrupts: vertical blank, a chosen scan line, sprite collision |
-| Sound | The sound card `$C500`, ID `$A3` (revision 3, the card as a device, OODOS 0.17): two SIDs and a 6510 for `.sid` tunes, an ES5503, raw PCM and MP3 streams, a tone generator, a store of 2–8 MB, the EQ, the volumes, the mix and a vis page, all run by the card's firmware; command records in, data in by DMA channel 2, events out (IRQH bit 2) | A tune, music, an effect and a stream once fed cost the main CPU nothing: the card plays them on its own clock. *(Revisions 1 and 2, a raw 6510, mailbox and FIFO, were never built: [sound-rev2.md](sound-rev2.md).)* |
+| Sound | The sound card `$C500`, ID `$A3` (revision 3, the card as a device, OODOS 0.17): two SIDs and a 6510 for `.sid` tunes, an ES5503, raw PCM and MP3 streams, a tone generator, a store of 2–8 MB, the EQ, the volumes, the mix and a vis page, all run by the card's firmware; command records in, data in by DMA channel 2, events out (IRQH bit 2) | A tune, music, an effect and a stream once fed cost the main CPU nothing: the card plays them on its own clock. *(Revisions 1 and 2, a raw 6510, mailbox and FIFO, were never built: [sound-rev2.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sound-rev2.md).)* |
 | Speaker | USB card `$C5A6` (SPKR) | One bit, toggled per access |
 | Keyboard | USB card `$C580`, ID B: cooked KEY (ASCII, repeat) and a raw event FIFO (HID usage + press/release) | OODOS's console reads only KEY today |
 | Mouse | USB card `$C590`–`$C59A`: buttons, relative or absolute X/Y, wheel | Absolute mode suits a pointer sprite, within the sprites' 320×240 space: limits 319 and 239, not the 639 and 479 of /RESET (corrected, L4's plan) |
@@ -184,7 +184,7 @@ to it through function 82, the card doing the playing: tunes (PSID and RSID) on 
 card asking for data), a sound bank of samples and effects, music from note blocks for SOUND and PLAY, the beep on
 its tone generator, the volumes, the mix, the EQ and what it shows. There is no raw mode, no program code on the card
 and no mailbox, so the music driver, a program's own driver and the SIDs written directly (below) went. Claims are
-per part: the tune player, the stream, music. [design.md, "Sound card revision 3"](design.md#sound-card-revision-3)
+per part: the tune player, the stream, music. [design.md, "Sound card revision 3"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#sound-card-revision-3)
 has the decisions; the Programmer's Guide's [chapter 8](../docs/oodos-programmers-guide/08-game-services.md#sound) what
 a program sees.*
 
@@ -194,7 +194,7 @@ of it, and `sid.s`'s player stub retired; `PB_*` onto the device's status). Move
 
 | Module | On revision 2 | On revision 3 |
 |---|---|---|
-| `mu.s`, `munote.s` | the 6510 driver, a mailbox byte at a time | the `MU_` calls kept ([Q7](design.md#the-drafts-questions-decided)): `MU_NOTE` and `MU_TONE` send a one-entry note block at once, the card's music slots in turn; `MU_BLOCK` (new) sends a whole block a program built; `MU_THRESH` (new) sets the card's threshold. `MU_INIT` claims `SC_MUSIC` and loads nothing. `MU_COUNT` and `MU_EVENT` read the card's counts and events. No `MU_FLUSH` (nothing gathers) |
+| `mu.s`, `munote.s` | the 6510 driver, a mailbox byte at a time | the `MU_` calls kept ([Q7](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-drafts-questions-decided)): `MU_NOTE` and `MU_TONE` send a one-entry note block at once, the card's music slots in turn; `MU_BLOCK` (new) sends a whole block a program built; `MU_THRESH` (new) sets the card's threshold. `MU_INIT` claims `SC_MUSIC` and loads nothing. `MU_COUNT` and `MU_EVENT` read the card's counts and events. No `MU_FLUSH` (nothing gathers) |
 | `mutone.s` | a tone on the driver | arithmetic kept, the send on blocks; GW-BASIC no longer links it (branch C builds its own blocks) |
 | `sid.s` | `SID_PARSE`, `SID_PLAN` (the stub), `SID_PLAY`, `SID_STOP` | `SID_PARSE` kept (the header, for display); `SID_PLAN` a thin call (it checks the song and sets `SID_SONG`: the planning is the card's); `SID_PLAY` is `SN_TUNE` and `SN_PLAY`, RSIDs too; `SID_STOP` is `SN_STOP` |
 | `sidv.s`, `sidnote.s`, `sidenv.s` | reads of the SIDs' registers | `SID_VOICES` from `SN_SIDREGS` (the same 50 bytes); `SID_NOTE` and `SID_ENV` unchanged (arithmetic on sidv's block) |
@@ -647,7 +647,7 @@ queue, block 62 as the handlers' home).
   length; a layout-1 or layout-2 program unaffected. Each suite's fast time stated, and the sanitizer TIMEOUT
   checked (the acceptance case plays the fewest seconds that prove the chaining).
 
-*Revision 3 (2026-11-24, OODOS 0.17, interface 18): what L3 built for revision 2's registers was rebuilt on the sound card as a device, function 82 numbered afresh as one table; [design.md, "Sound card revision 3"](design.md#sound-card-revision-3) and the Programmer's Guide's [function 82](../docs/oodos-programmers-guide/07-function-reference.md#bdos-82). The text below is L3 as it was built.*
+*Revision 3 (2026-11-24, OODOS 0.17, interface 18): what L3 built for revision 2's registers was rebuilt on the sound card as a device, function 82 numbered afresh as one table; [design.md, "Sound card revision 3"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#sound-card-revision-3) and the Programmer's Guide's [function 82](../docs/oodos-programmers-guide/07-function-reference.md#bdos-82). The text below is L3 as it was built.*
 
 **L3, as built (2026-11-08)** (`oodos/sys/sound.s`, new: function 82 in block 60, the handlers in block 61;
 `irq.s`'s `CALL61`, the frame's call, DEAFEN, cold boot's; `input.s`'s IRQOTH branch and WBQUIET's call;
@@ -1190,7 +1190,7 @@ and more in L5:
 - **L4b: hold, go and volume, in function 82.**
   - *Revision 3 (2026-11-24): `SN_HOLD` and `SN_GO` went with revision 2's interface; a tune's pause is `SN_TPAUSE` and `SN_TRESUME` now, done by the card. `SN_VOLUME` stays (operation 28).*
   - `SN_HOLD`: the 6510's CTRL RUN off without RESET, the SIDs silenced through VOLL/VOLR (the firmware applies
-    them at once, [sound-rev2.md](sound-rev2.md)), the volumes before it kept. `SN_GO`: RUN on, those volumes back.
+    them at once, [sound-rev2.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sound-rev2.md)), the volumes before it kept. `SN_GO`: RUN on, those volumes back.
     The 6510's state and the tune's RAM are untouched, so it carries on where it stopped. [SC_6510]
   - `SN_VOLUME`: VOLL and VOLR, which scale the SIDs and the DAC alike, so one call covers every source. It needs no
     claim. This amends [Sound](#sound): volume becomes OODOS's, because the warm boot must put it back to 255
@@ -1423,7 +1423,7 @@ and more in L5:
     `SID_ZP` SIDOVL's) by 59 and plays a tune of ours as `plan_sid` plans it; SIDPLUGZ, the same linked without
     the names, has 2 bytes and 59 refuses it (`$FE02`).
 
-- **Video card revision 2** (*proposed 2026-11-11, released 2026-11-13 in OODOS 0.9*; [video-rev2.md](video-rev2.md), whose register map and card
+- **Video card revision 2** (*proposed 2026-11-11, released 2026-11-13 in OODOS 0.9*; [video-rev2.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video-rev2.md), whose register map and card
   memory layout are frozen; interface version 8). The card draws from 2 MB of its own memory, reached through a
   64 KB aperture of four 16 KB slots at physical bank 8 and a data port fed by DMA channel 1. Banks 9–B are RAM
   again. OODOS and OOLIB are built for revision 2 only: no compatibility mode.
@@ -1494,7 +1494,7 @@ and more in L5:
     under 64 KB loads (22 to spare). And `DM_VWRITE` of 61,440 bytes: 17 ms in the test's round trip (its command
     line included), about 61,500 cycles of it DMA, a cycle a byte.
   - **Measured again on DMA revision 2** (2026-11-15, the bus work's B2: `test_oodos_video` and `test_oodos_load` on
-    feat/bus-b2 after its switch, 2db1504; [design.md, B2: as built](design.md#b2-as-built)). Each copy now saves
+    feat/bus-b2 after its switch, 2db1504; [design.md, B2: as built](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#b2-as-built)). Each copy now saves
     the controller's CONTROL, selects channel 1 and puts CONTROL back, and each card transfer begins with a poll of
     the cards. Cycles a frame: no area 199 and layout 2 with no slot 396, as before; a slot set, no bit 518; a 512-byte
     slot each frame 1,302; the pointer on 736; four slots of 256 bytes, the pointer and the stream 2,769. The latest
@@ -1522,7 +1522,7 @@ and more in L5:
     Break cases of `test_oodos_video` and `test_oodos_clock` pass. (3) `DM_LOAD` straight to card memory (a load to
     RAM, then the port) would save the program the staging buffer; left to OOLIB for now.
 - **Bank 8 as RAM, interface version 12** (*proposed 2026-11-17 and released 2026-11-18, OODOS 0.11*, the bus
-  work's B7: [design.md, B7: as built](design.md#b7-as-built)). On a revision 2 north bridge (ID `$D2`) the aperture's own place is `$E00000`,
+  work's B7: [design.md, B7: as built](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#b7-as-built)). On a revision 2 north bridge (ID `$D2`) the aperture's own place is `$E00000`,
   which a window reaches with WIN*n*H `$0E`, and bank 8 is the aperture only while MAP's AP8 is set. OODOS keeps
   AP8 set, so every program runs as before.
   - **Function 83's `DM_BANK8`** (operation 11, `DM_OPS` 12): clears AP8 for the running program, so blocks 32–47
@@ -1568,7 +1568,7 @@ and more in L5:
     cycles (was 7).
   - **OOUI** (`UI_IFACE` 1) is unchanged: it maps through `GX_VMAP`.
 - **640×480 colour layers, interface version 13** (*proposed 2026-11-20, built on feat/video-640, OODOS 0.12*;
-  [video640.md](video640.md), the owner's answers 0-23): video card revision 2's layer types 6 (bitmap 640: 1,024 ×
+  [video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md), the owner's answers 0-23): video card revision 2's layer types 6 (bitmap 640: 1,024 ×
   480 at a byte through the palette, 640 shown) and 7 (direct 640: 640 × 480 of `$0RGB` words, bit 15
   transparent), beside the frozen video-rev2.md.
   - **Function 83's `DM_VFILLW`** (operation 12, `DM_OPS` 13): a word's fill of card memory, two passes through the
@@ -1586,10 +1586,10 @@ and more in L5:
   - **`GX_ASSET`** takes a part of 1 to 1,572,864 bytes (was 131,072), every part type; its record counter carries
     past record 65,535 (answer 23). Nothing it took before loads differently.
   - **mkasset.py's `bitmap640` and `direct640`**; VIEW shows both, relinked with no code change.
-  - **Costs** are [video640.md's "As built"](video640.md): a whole direct 640 fill 0.116 s, a 600 KB part loaded in
+  - **Costs** are [video640.md's "As built"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md): a whole direct 640 fill 0.116 s, a 600 KB part loaded in
     0.67 s, `GX_PLOT` 443 cycles on bitmap 640 and 498 on direct 640 (406 on bitmap 256).
 - **Full-resolution sprites, interface version 14** (*proposed 2026-11-20, built on feat/sprites640, OODOS 0.13*;
-  [sprites640.md](sprites640.md), the owner's answers 0-11): video card revision 2's SPRCTL (`$C48E`, bit 0 FULL)
+  [sprites640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sprites640.md), the owner's answers 0-11): video card revision 2's SPRCTL (`$C48E`, bit 0 FULL)
   and a sprite entry's byte 3 bit 7, so a sprite is drawn a pixel a pixel at 640 × 480 places, beside doubled ones.
   - **OODOS:** the warm boot and `DM_CONSOLE` write SPRCTL 0 (CRTREGS), so no program's setting reaches the next;
     function 83's `DM_POINTER` takes +1 = `DM_PTRFULL` (64) + the sprite for a full-resolution pointer, its entry's
@@ -1606,7 +1606,7 @@ and more in L5:
     had put gxsprf before gxspr locally and after it in make_card.sh's container.
   - **Costs:** OODOS 13 bytes of code and 1 of BSS; `gxsctl` 31 bytes of code (VIEW.COM 6,313 → 6,349 bytes);
     `gxsprf` 56, which takes in gxspr.s's 222 and its 514-byte shadow; `GX_SPRFPOS` is
-    `GX_SPRPOS` and an `ORA`, 2 cycles more. The card's frame times are [sprites640.md's "As built"](sprites640.md).
+    `GX_SPRPOS` and an `ORA`, 2 cycles more. The card's frame times are [sprites640.md's "As built"](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/sprites640.md).
 
 **The books:** the Programmer's Guide's chapter 8 (phase G3) and each new function's entry, written step by step
 as each part is decided; the Technical Reference's interrupts chapter says who owns the IRQ. **The version:**
@@ -1660,10 +1660,10 @@ question 15.
    through the stream and wave-RAM services, so OODOS starts and stops it. Channel 3 is shared through
    OODOS's copy queue.
 7. **A hardware timer.** *Answered (proposed 2026-10-30): a W65C22S on the serial card*
-   ([design.md](design.md#the-via-and-the-joystick-ports)): timer 1 is OODOS's system tick, timer 2 and the ports are
+   ([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-via-and-the-joystick-ports)): timer 1 is OODOS's system tick, timer 2 and the ports are
    the program's, and programs may hook the tick (with question 3's rules). The rate is question 11.
    *Changed (OODOS 0.16, 2026-11-22, the owner):* the tick is north bridge revision 3's
-   ([design.md](design.md#the-timebase)), and timer 1 goes back to programs, polled: interface 17's `FC_T1`.
+   ([design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md#the-timebase)), and timer 1 goes back to programs, polled: interface 17's `FC_T1`.
 8. **Asset formats and tools.** Which formats, and which Linux tools (a PNG to tiles converter, a palette tool, a
    map editor's export) come with OOLIB?
    **Recommended:** one small header (a magic, a type, a version, the sizes) for tiles, maps, palettes and
