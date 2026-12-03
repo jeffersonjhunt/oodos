@@ -13,7 +13,8 @@ interface; CP/M volumes are mounted one user area at a time, as mtools and cpmto
 the OO-2 kickoff's ([oo-2's hw/kickoff.md](https://github.com/jeffersonjhunt/oo-2/blob/main/hw/kickoff.md),
 2026-12-02), and a new section, [the FUSE driver](#the-fuse-driver), with which development starts. Then the
 owner's of 2026-12-03: the name OOFS, its own repository, and the format's sizes, character set and folding
-([names](#names), [sizes](#block-and-node-sizes)).
+([names](#names), [sizes](#block-and-node-sizes)); and that OOFS's library and FUSE driver deal with OOFS volumes
+only, the CP/M driver and the sector cache being OODOS 2.x's ([where it lives](#where-it-lives)).
 
 ## Why ##
 
@@ -81,9 +82,9 @@ without a program noticing (the owner, 2026-11-21: "a unified API to OODOS is in
         (sectors by DMA)
 ```
 
-The same C library that is the format's reference ([below](#one-implementation-in-c)) has a host-side frontend
-as well: [the FUSE driver](#the-fuse-driver) mounts a volume on Linux over a file or a block device, with the
-same file system code where OODOS has the BDOS.
+The native driver's C library, OOFS's reference ([below](#one-implementation-in-c)), has a host-side frontend as
+well: [the FUSE driver](#the-fuse-driver) mounts an OOFS volume on Linux over a file or a block device, with the
+same file system code where OODOS has the BDOS. The CP/M driver and the sector cache are OODOS's, not the library's.
 
 ### Block devices ###
 
@@ -97,7 +98,8 @@ translating controller) is the owner's later step and would be another block dri
 good one (32 buffers of 512 bytes, least recently used, a failed write kept marked so that a close never points at
 a sector never written: `bdosdisk.s`'s GETBUF), but it is tangled with the CP/M directory hash and allocation
 vectors. 2.x lifts its rules out into a cache of its own, sized by memory rather than by a 16 KB block, which the
-native and CP/M drivers share.
+native and CP/M drivers share. The cache is OODOS's: OOFS's library reads and writes through the block device
+callbacks it is given, so on Linux it needs none ([rules for the C](#rules-for-the-c)).
 
 ### File system drivers ###
 
@@ -141,15 +143,16 @@ calls:
 
 ### One implementation in C ###
 
-**Proposed.** The file system is written once in portable C, and that code is the format's reference. It runs in
+**Proposed.** The native file system is written once in portable C, and that code is the format's reference. It runs in
 the Linux FUSE driver and the host tools first ([below](#the-fuse-driver)), in the emulator (C++, WASM), in the
 RP2350's firmware (where it is the 6502's offload driver, if 1.x gets one), and in OODOS 2.x itself, compiled for
 the 65C816, now that 2.x is the 65C816's alone and C is a fair fit there. Hand-written 65C816 assembly replaces it
 only where profiling says so, tested against the C volume for volume. A B-tree's bugs are far easier to find in C,
 with a fuzzer, than in assembly.
 
-The CP/M driver is in the same library, so the FUSE driver mounts CP/M images too, and the per-user-area mount
-rules below are tested on Linux before OODOS has them.
+**Decided (the owner, 2026-12-03): the CP/M driver is not in OOFS's library.** It is OODOS 2.x's, in oodos, written
+to the same [rules for the C](#rules-for-the-c) and tested there against cpmtools and 1.x's test cards. On Linux,
+cpmtools stays the tool for CP/M images (`make_card.sh` keeps it); OOFS's FUSE driver mounts OOFS volumes only.
 
 ## CP/M volumes ##
 
@@ -191,7 +194,7 @@ by the first mount and dropped by the last unmount; a directory scan for one mou
 | R/O, SYS, ARC (t1'-t3') | shown as the locked, system and hidden flags, and an archive flag; written back |
 | f1'-f4' | kept as they are, shown as an attribute (opaque) |
 | Passwords, XFCBs | not checked, kept on disk untouched, as cpmtools does; a protected file reads as a plain one |
-| Directory labels | read for the stamp mode; made and changed only by a CP/M tool (`mkfs`, the FUSE driver's options) |
+| Directory labels | read for the stamp mode; made and changed only by a CP/M tool (cpmtools's `mkfs.cpm`) |
 | Exact length | CP/M 3's byte count of the last record when the file has one (S1), else whole records |
 | Types | from the extension, by the same table the native driver uses |
 
@@ -440,8 +443,8 @@ that knows nothing of it still finds the data intact at the front. Bundles trave
 
 **Proposed: development starts here, on Linux, now.** The file system is built first as the portable C library
 ([above](#one-implementation-in-c)) with a FUSE frontend that mounts a volume as an ordinary Linux directory. None
-of it waits for the 65C816 core, the OO-2's ROM or OODOS 2.x: the format, the B-trees, the CP/M driver and the
-crash-safety rules are all proved on a PC, where a bug costs a rebuild and a debugger rather than a card. The
+of it waits for the 65C816 core, the OO-2's ROM or OODOS 2.x: the format, the B-trees and the crash-safety rules
+are all proved on a PC, where a bug costs a rebuild and a debugger rather than a card. The
 format and its tools are **OOFS**, the One Off FileSystem.
 
 Why FUSE and not only a cpmtools-style command set: a mounted volume can be worked with by every Linux tool (`cp`,
@@ -452,8 +455,8 @@ is exercised by programs nobody wrote for it. The command set comes too, for mac
 
 | Piece | What |
 |---|---|
-| `liboofs` | the C library: block devices, the sector cache, the native driver, the CP/M driver. No FUSE in it |
-| `oofs-fuse` | mounts a native volume, or a CP/M image's user area, through libfuse 3 |
+| `liboofs` | the C library: the OOFS driver over block device callbacks. No FUSE, no CP/M and no sector cache in it |
+| `oofs-fuse` | mounts an OOFS volume through libfuse 3 |
 | `mkfs.oofs`, `fsck.oofs` | makes a volume; checks one and, asked, repairs it |
 | `oofs` | the command set, with no FUSE: `ls`, `cp`, `info`, `settype`, `pack`/`unpack` (OO-Single), `bundle` |
 
@@ -463,8 +466,7 @@ reader), so a card made on Linux goes straight into the machine. Until the parti
 native volume's image file from its FAT card as a unit, as it serves CP/M images now, before raw access exists.
 
 ```
-oofs-fuse work.oofs ~/mnt/work                            # a native volume
-oofs-fuse -o cpm,format=oodos-8m,user=3 A.IMG ~/mnt/a3     # one user area of a CP/M image, as MOUNT /U:3 does
+oofs-fuse work.oofs ~/mnt/work                            # an OOFS volume
 ```
 
 ### The libfuse 3 mapping ###
@@ -476,7 +478,7 @@ parent.
 
 **One thread to begin with** (`-s`): the library is written for a single-threaded OS, and a lock around it comes
 only if a workload needs it. The image is locked (`flock`) while mounted, so two mounts of one image can't corrupt
-it; two user areas of one CP/M image are two mounts of one process, sharing one driver instance, as OODOS's are.
+it.
 
 | Linux sees | The volume has |
 |---|---|
@@ -489,15 +491,13 @@ it; two user areas of one CP/M image are two mounts of one process, sharing one 
 | Finder info | `user.oofs.finder` (its bytes, as they are) |
 | the attribute stream | one attribute an item: `user.oofs.a.TAG` |
 | the change counter | `user.oofs.change`, on folders and the root (read only) |
-| a CP/M file's extras | `user.cpm.attr` (f1'-f4'), and the user area, read only, as `user.cpm.user` |
 
 **What a volume refuses,** with the error a Linux program expects: hard links and symbolic links (`EPERM`; aliases
 may come later as a file type), device files and FIFOs (`EPERM`), a name that the character set can't hold
 (`EILSEQ`: outside Latin-1, or a control character or `:`), a name over 255 characters or 255 UTF-8 bytes
 (`ENAMETOOLONG`), a name that differs only by case from one already there (`EEXIST`: names are case-preserving and
 case-insensitive), and `RENAME_EXCHANGE` (`EINVAL`). A plain rename over an existing file replaces it as POSIX asks,
-which is one of the operations the intent log must cover. A CP/M mount also refuses directories (`EPERM`) and long
-names (`ENAMETOOLONG`, or `EINVAL` for characters 8.3 can't have).
+which is one of the operations the intent log must cover.
 
 **On a Mac** the same driver should build against macFUSE or FUSE-T; whether each passes extended attributes
 through as Linux does is to check, not assume. The `oofs` command set needs neither, and `make_card.sh`'s Docker
@@ -532,8 +532,6 @@ So that the code that runs on Linux is the code that runs on the 65C816 and the 
   get alone, and what the intent log has to add.
 - **Through FUSE:** pjdfstest (with the expected failures for links and ownership listed), fsx for read, write and
   truncate consistency, and real workloads: a `git clone`, unpacking a tarball, building cc65 on the volume.
-- **CP/M against cpmtools:** the same images listed and copied by `cpmls`/`cpmcp` and by the FUSE driver, and
-  OODOS 1.x's own test cards, so the C driver agrees with the tool 1.x's cards are made with.
 - **Golden images** kept in the repository, one for each format version, read by every build.
 
 ### Stages ###
@@ -545,8 +543,8 @@ mismatch rather than reading it wrongly.
 1. **F0, the format, version 0:** a byte-level spec of the volume header, the bitmap, nodes, records and extents,
    and the fold and order table. Its sizes and names are decided ([above](#block-and-node-sizes)); crash safety
    only needs room reserved for a log.
-2. **F1, the library's base:** the block devices (file, RAM), the sector cache, the volume header and its copy, the
-   bitmap, `mkfs.oofs`, and `fsck.oofs` for those.
+2. **F1, the library's base:** the block devices (file, RAM, as the frontends' callbacks), the volume header and its
+   copy, the bitmap, `mkfs.oofs`, and `fsck.oofs` for those.
 3. **F2, the catalog:** the B-tree (insert, delete, split, merge), threads, lookup by path and by ID. The model
    test and the fuzzer start here.
 4. **F3, files:** extents in the record and the overflow tree; read, write, truncate, delete.
@@ -556,18 +554,17 @@ mismatch rather than reading it wrongly.
    attributes.
 7. **F6, crash safety:** the power-cut harness first, then ordered writes, and the intent log if the harness shows
    it is needed.
-8. **F7, the CP/M driver:** `diskdefs`, one instance an image, one user a mount; tested against cpmtools and 1.x's
-   cards. It can then replace cpmtools in `make_card.sh`.
-9. **F8, the rest of `oofs`:** OO-Single's pack and unpack, and bundle and manifest checks.
+8. **F7, the rest of `oofs`:** OO-Single's pack and unpack, and bundle and manifest checks.
 
-After F4 a volume can be used for real work on Linux; after F7 the whole of this document but the GUI's parts can
-be tried there before an OO-2 exists.
+After F4 a volume can be used for real work on Linux; after F7 the whole of OOFS can be tried there before an OO-2
+exists. The CP/M driver is OODOS 2.x's work, not a stage here.
 
 ### Where it lives ###
 
 **Decided (the owner, 2026-12-03): OOFS has a repository of its own,** `oofs`: the library, the FUSE driver, the
-tools, the tests and golden images, and the format's byte-level spec. Three others take the library: oodos (OODOS
-2.x's driver), ooe-6502 (the emulator) and the storage card's firmware. How they take it (a submodule, or a copy
+tools, the tests and golden images, and the format's byte-level spec, for OOFS volumes only. Three others take the
+library: oodos (OODOS 2.x's native driver, beside its own CP/M driver and sector cache), ooe-6502 (the emulator) and
+the storage card's firmware. How they take it (a submodule, or a copy
 pinned to a tag) is theirs to choose. This document stays oodos's design record; the byte-level spec is oofs's.
 
 ## Open Questions ##
