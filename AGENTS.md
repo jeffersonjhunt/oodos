@@ -23,6 +23,9 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
   register that an equate in [`backplane.inc`](oo1/backplane.inc) names is in its
   [docs/index/registers.json](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/index/registers.json).
 - **What a user types at `A>`:** the [OODOS User's Guide](docs/oodos-users-guide/README.md).
+- **A native program for OODOS 2.x on the OO-2:** the
+  [OODOS 2.x Programmer's Guide](docs/oodos2-programmers-guide/README.md), begun at stage S4; its interface is
+  2.0's development series' and may change until 2.0 ([hw/future/oodos2.md](hw/future/oodos2.md)).
 - **Why something is the way it is:** [hw/oodos.md](hw/oodos.md), [hw/oolib.md](hw/oolib.md),
   [hw/ooui.md](hw/ooui.md); for the hardware, oo-1's [hw/design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md).
 

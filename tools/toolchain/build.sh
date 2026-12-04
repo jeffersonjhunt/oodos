@@ -1,9 +1,12 @@
 #!/bin/sh
-# build.sh: stage S1's toolchain trial (hw/future/s1-toolchain.md): the compilers' images, and the trial built in them.
+# build.sh: stage S1's toolchain trial (hw/future/s1-toolchain.md): the compilers' images, and the trial built in them;
+# and (stage S4, hw/future/s4-oscall.md) an OODOS 2.x program in C, built with oodos2/lib's wrappers.
 #
 #   build.sh images                          build oodos-s1-vbcc:dev (native) and oodos-s1-calypsi:dev (linux/amd64)
 #   build.sh vbcc|calypsi OOFS OUT [OPT]     build test/s1 with liboofs from OOFS (a tree holding lib/ and include/,
 #                                            e.g. `git archive` of oofs main) into OUT: s1.bin, the map, warnings.txt
+#   build.sh prog OUT NAME SOURCE.c...       an S4 program, by vbcc at -O0 with oodos2/lib (its Makefile), into OUT:
+#                                            NAME.BIN (loaded at $020000), NAME.map, NAME.sym, make.log
 #
 # Docker here may be Docker-out-of-Docker, so nothing is bind-mounted: the sources go into the container on stdin as
 # a tar and the outputs come back the same way. The containers have no network and are removed when they end.
@@ -25,8 +28,35 @@ if [ "${1:-}" = images ]; then
     exit 0
 fi
 
+if [ "${1:-}" = prog ] && [ $# -ge 4 ]; then
+    out=$2
+    name=$3
+    shift 3
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/src" "$out"
+    srcs=""
+    for f in "$@"; do
+        cp "$f" "$tmp/src/"
+        srcs="$srcs /work/src/$(basename "$f")"
+    done
+    (cd "$root" && tar cf - oodos2/include oodos2/lib) > "$tmp/in.tar"
+    tar rf "$tmp/in.tar" -C "$tmp" src
+    docker run --rm -i --network none oodos-s1-vbcc:dev sh -c "
+        mkdir -p /work && tar xf - -C /work &&
+        make -C /work/oodos2/lib SRC='$srcs' NAME='$name' OUT=/work/out > /work/make.log 2>&1
+        echo \"make exit \$?\" >> /work/make.log
+        mkdir -p /work/out && cp /work/make.log /work/out/ && tar cf - -C /work/out ." < "$tmp/in.tar" | tar xf - -C "$out"
+    if ! tail -1 "$out/make.log" | grep -q '^make exit 0$'; then
+        cat "$out/make.log" >&2
+        exit 1
+    fi
+    [ -f "$out/$name.BIN" ]
+    exit 0
+fi
+
 if [ $# -lt 3 ] || { [ "$1" != vbcc ] && [ "$1" != calypsi ]; }; then
-    echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT]" >&2
+    echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT] | build.sh prog OUT NAME SOURCE.c..." >&2
     exit 2
 fi
 cc=$1

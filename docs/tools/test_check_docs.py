@@ -4,8 +4,8 @@
     python3 -I -B docs/tools/test_check_docs.py
 
 Copies what the check reads (docs/, hw/, AGENTS.md, README.md, oodos.inc,
-oolib.inc and ooui.inc, the utilities' sources, ccp.s and the files the
-books link to) into a scratch directory, checks the copy as
+oolib.inc and ooui.inc, OODOS 2.x's os.inc, the utilities' sources, ccp.s and
+the files the books link to) into a scratch directory, checks the copy as
 it is (it must pass), then breaks a fresh copy one way at a time and expects the check to fail, saying
 what it found. Python 3's standard library only.
 """
@@ -36,6 +36,8 @@ OOLIB = "oodos/include/oolib.inc"
 OOUI = "oodos/include/ooui.inc"
 VMEM = "oodos/include/vmem.inc"
 BIOSFN = "oodos/include/biosfn.inc"
+OS_INC = "oodos2/include/os.inc"
+PG2_3 = "docs/oodos2-programmers-guide/03-function-reference.md"
 
 # An OOUI call's entry as its template has it (guard D3).
 UILOAD = """
@@ -138,7 +140,7 @@ def copy_tree(dest):
     ignore = shutil.ignore_patterns("build", "__pycache__")
     for d in ("docs", "hw", UTILS):
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
-    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, CCP, SYSINC} | links_out(REPO)):
+    for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, CCP, SYSINC, OS_INC} | links_out(REPO)):
         src = os.path.join(REPO, f)
         if os.path.isdir(src):
             os.makedirs(os.path.join(dest, f), exist_ok=True)  # a link to a directory: it need only exist
@@ -586,6 +588,21 @@ CASES = [
     ("chapter 9 with no UI_IFACE line (guard D5)",
      lambda r: edit_re(r, PG9, r"\*\*The current `UI_IFACE` is (\d+)\*\*", r"The current `UI_IFACE` is \1"),
      "no one line '**The current `UI_IFACE` is N**' (guard D5)"),
+    # OODOS 2.x's book (stage S4): os.inc's functions and their os- entries
+    ("a function in os.inc with no entry",
+     lambda r: edit(r, OS_INC, "CON_WRITE       = $0103", "CON_WRITE       = $0103\nCON_FROB        = $0104"),
+     "no entry os-0104 (os.inc's CON_FROB)"),
+    ("os.inc renames a function an entry names",
+     lambda r: edit(r, OS_INC, "CON_WRITE       = $0103", "CON_PUTS        = $0103"),
+     "os.inc calls function $0103 CON_PUTS, not CON_WRITE"),
+    ("a line among os.inc's functions the check can't read",
+     lambda r: edit(r, OS_INC, "CON_WRITE       = $0103", "CON_WRITE       = $0103\nCON_FROB        = $01O4"),
+     "can't read 'CON_FROB        = $01O4"),
+    ("a 2.x entry missing a template heading",
+     lambda r: edit_entry(r, PG2_3, "os-0102", "#### C\n", ""), "os-0102: no '#### C'"),
+    ("no function numbers in os.inc",
+     lambda r: edit(r, OS_INC, "; --- functions", "; --- (none)"),
+     "examined no function numbers in oodos2/include/os.inc"),
     ("no function numbers in oodos.inc",
      lambda r: edit(r, INC, "; BDOS functions", "; (no functions)"), "examined no function numbers in oodos.inc"),
 ]

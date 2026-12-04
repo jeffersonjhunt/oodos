@@ -11,6 +11,9 @@
 # S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
 # BOOT.BIN (make, with ca65 and ld65) and the card holding it (tools/mkcard.py, with Python 3), into this build tree.
 # S3's allocator test (test_oo2_mem) runs BOOT.BIN's own allocator in the package's 65816 core, with no machine.
+# S4's test (test_oo2_call) runs two programs under the kernel: one in ca65 (progs/hello.s, with cc65) and one in C
+# (progs/ctest.c with oodos2/lib's wrappers, by vbcc in the toolchain's image: tools/toolchain/build.sh prog, which
+# needs Docker and the image oodos-s1-vbcc:dev, `build.sh images`).
 
 cmake_minimum_required(VERSION 3.18)
 project(oodos_oo2_tests LANGUAGES CXX)
@@ -55,7 +58,8 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(OODOS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(KERNEL_DIR "${OODOS_ROOT}/oodos2/kernel")
 set(KERNEL_BUILD "${CMAKE_CURRENT_BINARY_DIR}/kernel")
-file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS "${KERNEL_DIR}/*.s" "${KERNEL_DIR}/*.inc" "${KERNEL_DIR}/*.cfg")
+file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS "${KERNEL_DIR}/*.s" "${KERNEL_DIR}/*.inc" "${KERNEL_DIR}/*.cfg"
+     "${OODOS_ROOT}/oodos2/include/os.inc")
 add_custom_command(
     OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl"
     COMMAND "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
@@ -94,3 +98,37 @@ target_compile_options(test_oo2_mem PRIVATE -Wall -Wextra)
 target_compile_definitions(test_oo2_mem PRIVATE OODOS_BOOT_BIN="${KERNEL_BUILD}/BOOT.BIN"
                            OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_mem COMMAND test_oo2_mem)
+
+# S4: the system call and the console, with a program in ca65 and one in C, each started by the kernel.
+find_program(OODOS_CA65 ca65 REQUIRED)
+find_program(OODOS_LD65 ld65 REQUIRED)
+find_program(OODOS_DOCKER docker REQUIRED)
+set(PROGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/progs")
+set(PROGS_BUILD "${CMAKE_CURRENT_BINARY_DIR}/progs")
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/HELLO.BIN" "${PROGS_BUILD}/HELLO.lbl"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}"
+    COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" "${PROGS_DIR}/hello.s"
+            -o "${PROGS_BUILD}/hello.o"
+    COMMAND "${OODOS_LD65}" -C "${PROGS_DIR}/prog.cfg" "${PROGS_BUILD}/hello.o" -o "${PROGS_BUILD}/HELLO.BIN"
+            -Ln "${PROGS_BUILD}/HELLO.lbl"
+    DEPENDS "${PROGS_DIR}/hello.s" "${PROGS_DIR}/prog.cfg" "${OODOS_ROOT}/oodos2/include/os.inc"
+    COMMENT "HELLO.BIN, S4's program in ca65")
+file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_ROOT}/oodos2/include/os.h")
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/CTEST.BIN"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" prog "${PROGS_BUILD}/ctest" CTEST "${PROGS_DIR}/ctest.c"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/ctest/CTEST.BIN" "${PROGS_BUILD}/CTEST.BIN"
+    DEPENDS "${PROGS_DIR}/ctest.c" ${OSLIB_SOURCES} "${OODOS_ROOT}/tools/toolchain/build.sh"
+    COMMENT "CTEST.BIN, S4's program in C (vbcc -O0, in Docker)")
+add_custom_target(oo2_progs ALL DEPENDS "${PROGS_BUILD}/HELLO.BIN" "${PROGS_BUILD}/CTEST.BIN")
+
+add_executable(test_oo2_call test_oo2_call.cpp)
+add_dependencies(test_oo2_call oo2_card oo2_progs)
+target_link_libraries(test_oo2_call PRIVATE ooe::test_api)
+target_compile_options(test_oo2_call PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_call PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
+                           OODOS_HELLO_BIN="${PROGS_BUILD}/HELLO.BIN" OODOS_HELLO_LBL="${PROGS_BUILD}/HELLO.lbl"
+                           OODOS_CTEST_BIN="${PROGS_BUILD}/CTEST.BIN")
+add_test(NAME oo2_call COMMAND test_oo2_call)

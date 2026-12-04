@@ -16,13 +16,15 @@
 ;      interrupts, the timebase's tick, DMA's, and each protocol card's in the record), the DMA channels stopped;
 ;      its own stack (OS_KSTACK_TOP, in the record's room now that it is read); the system area's image copied into
 ;      bank 0; D = OS_DP; IVBASE at its table; then (S3) memory (mem_init: the RAM from the record, the fixed regions
-;      held), a pool page for its interrupt handlers' direct page, its own process record, the handler table (every
+;      held), a pool page for its interrupt handlers' direct page, its own stack from the pool (S4: OS_KSTACK_PAGES,
+;      room for C), its own process record, the handler table (every
 ;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on;
 ;   5. starts its console (console.s): COM1, then the video card's text surface;
 ;   6. prints the banner, the ROM, the RAM and the card table from the record, the memory free, the time-base and
 ;      its own process, on both;
 ;   7. idles: what comes in on COM1 is echoed to the console, but ^T, which gives a status line (the time, the
-;      ticks, the memory free, the interrupts counted); an unclaimed IRQ irq.s silenced is said here.
+;      ticks, the memory free, the interrupts counted), and ^R, which starts the program at $020000 (S4: oscall.s's
+;      prog_run, back here when it ends); an unclaimed IRQ irq.s silenced, and a Break, are dealt with here.
 
         .include "kernel.inc"
 
@@ -167,6 +169,24 @@ start:
         lda     #OWN_KERNEL
         jsr     b0_alloc               ; the kernel's handlers' direct page, a page of the pool
         stx     k_idp
+        ldx     #OS_KSTACK_PAGES       ; S4: the kernel's own stack, deeper, from the pool (S3's P8)
+        lda     #OWN_KERNEL
+        jsr     b0_alloc
+        A16
+        bcs     :+
+        stx     k_kstk
+        lda     #OS_KSTACK_PAGES * $100
+        sta     k_kstksz
+        clc
+        adc     k_kstk
+        dec     a
+        tcs                            ; (nothing on the boot's stack is wanted: start isn't a subroutine)
+        bra     :++
+:       lda     #OS_KSTACK             ; (the pool is empty here, so this can't happen: the boot's stack, kept)
+        sta     k_kstk
+        lda     #OS_KSTACK_SIZE
+        sta     k_kstksz
+:       A8
         jsr     proc_init              ; the kernel's process record
         jsr     irq_init               ; every ID to irq_unclaimed
         jsr     time_init              ; the mirror, the tick
@@ -184,6 +204,9 @@ idle:   lda     f:k_unc_new
         ora     f:k_unc_new + 1
         beq     :+
         jsr     irq_report             ; an unclaimed IRQ silenced: said here, not in its handler
+:       bit     k_brk
+        bpl     :+
+        jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
 :       lda     f:COM1 + UART_LSR
         and     #UART_LSR_DR
         beq     idle
@@ -191,6 +214,10 @@ idle:   lda     f:k_unc_new
         cmp     #$14                   ; ^T: the status
         bne     :+
         jsr     status
+        bra     idle
+:       cmp     #$12                   ; ^R: the program at $020000 (S4), back here when it ends
+        bne     :+
+        jsr     prog_run
         bra     idle
 :       cmp     #$0D
         bne     :+
@@ -643,11 +670,6 @@ k_halt:
         beq     :-
         stp
 
-; --- OS_CALL until S4 (D1): every call fails, carry set, A and X as they came ---------------------------------------
-os_call_none:
-        sec
-        rtl
-
         .rodata
 s_refused:      .byte   $0D, $0A, "OODOS: the boot record is refused: ", 0
 s_short:        .byte   "it is shorter than its header", 0
@@ -669,7 +691,7 @@ s_class:        .byte   " (protocol class ", 0
 s_fw:           .byte   ", firmware ", 0
 s_mem:          .byte   ", ", 0
 s_mem2:         .byte   " x 64 KB)", 0
-s_idle:         .byte   "Idle: what comes in on COM1 is echoed; ^T gives the status.", $0D, $0A, 0
+s_idle:         .byte   "Idle: what comes in on COM1 is echoed; ^T gives the status, ^R runs 02:0000.", $0D, $0A, 0
 s_mem_a:        .byte   "Memory: ", 0
 s_mem_b:        .byte   " KB free; bank 0's pool ", 0
 s_mem_c:        .byte   " bytes free", $0D, $0A, 0

@@ -6,8 +6,8 @@
 ; layout is kernel.inc's PR_ names, PR_SIZE bytes, its length first so that it grows only at its end.
 ;
 ; k_procs holds K_PROCS records; k_cur is the running one's address (in bank 1). At S3 one process runs, the kernel
-; itself: proc_init makes its record at boot, ID OWN_KERNEL, with the stack mem_init held for it ($F000-$F7FF) and
-; its direct page OS_DP. S4's OS_CALL saves a caller's S, D and data bank in the current record (PR_SAVES-PR_SAVEB);
+; itself: proc_init makes its record at boot, ID OWN_KERNEL, with its stack (S4: the pool's pages boot.s took for it,
+; k_kstk and k_kstksz) and its direct page OS_DP. S4's OS_CALL saves a caller's S, D and data bank in the current record (PR_SAVES-PR_SAVEB);
 ; S7's loader makes a program's record, and its end frees what its ID holds (k_owner_free).
 
         .include "kernel.inc"
@@ -15,6 +15,8 @@
         .bss
 k_procs:        .res    K_PROCS * PR_SIZE
 k_cur:          .res    2              ; the running process's record
+k_kstk:         .res    2              ; the kernel's stack: its lowest address (boot.s sets it before proc_init)
+k_kstksz:       .res    2              ;   and its size
 
         .code
         .a8
@@ -30,9 +32,9 @@ proc_init:
         A16
         lda     #PR_SIZE
         sta     k_procs + PR_LEN
-        lda     #OS_KSTACK
+        lda     k_kstk
         sta     k_procs + PR_STACK
-        lda     #OS_KSTACK_SIZE
+        lda     k_kstksz
         sta     k_procs + PR_STKSZ
         lda     #OS_DP
         sta     k_procs + PR_DP

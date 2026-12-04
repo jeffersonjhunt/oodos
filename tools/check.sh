@@ -15,11 +15,14 @@
 #   6. the Guides against the sources they describe, then the check's own tests (make -C docs check);
 #   7. no clock figure written as a number where HZ should be (tools/clock_literals.py);
 #   8. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check);
-#   9. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
-#      card tools/mkcard.py makes: only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built
-#      (README.md, "The OO-2's tests"); else said, and skipped.
+#   9. OODOS 2.x's system call names, oodos2/include's os.inc and os.h, the same (tools/os_names.py);
+#  10. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
+#      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog):
+#      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
+#      tests"); else said, and skipped.
 #
-# Needs cc65 (ca65, ld65, ar65) and Python 3; step 9 CMake and a C++17 compiler too. Not here yet, as they need
+# Needs cc65 (ca65, ld65, ar65) and Python 3; step 10 CMake, a C++17 compiler, Docker and the toolchain's image
+# oodos-s1-vbcc:dev (tools/toolchain/build.sh images) too. Not here yet, as they need
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case),
 # GW-BASIC's make test, and the books' examples on the emulator (test/test_docs_examples.cpp with
 # test/oodos_rig.h).
@@ -62,6 +65,7 @@ step model python3 -I "$root/oodos/test/test_model.py"
 step docs make -s -C "$root/docs" check
 step clock python3 -I "$root/tools/clock_literals.py"
 step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
+step os-names python3 -I "$root/tools/os_names.py"
 
 oo2_tests() {
     cmake -S "$root/test/oo2" -B "$build/oo2" -Dooe-6502_DIR="$OOE_6502_BUILD" >"$build/oo2-configure.log" 2>&1 ||
