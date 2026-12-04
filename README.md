@@ -21,9 +21,9 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oodos/test/`](oodos/test/) | the tools' tests and the BDOS's model test |
 | [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
 | [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: copies of oo-2's `backplane.inc` and its ROM's `bios.inc` (the boot record's names), refreshed by `tools/oo2_refresh.py` |
-| [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot (stage S2, [hw/future/s2-boot.md](hw/future/s2-boot.md)); `tools/mkcard.py` puts it on a test card |
+| [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot (stages S2, [hw/future/s2-boot.md](hw/future/s2-boot.md), and S3, interrupts, time and memory, [hw/future/s3-irq-mem.md](hw/future/s3-irq-mem.md)); `tools/mkcard.py` puts it on a test card |
 | [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
-| [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API |
+| [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API; the kernel's allocator run on the host in the API's 65816 core |
 | [`basic/`](basic/) | BASIC programs for the demo card |
 | [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
 | [`hw/`](hw/) | the design record: [oodos.md](hw/oodos.md), [oolib.md](hw/oolib.md), [ooui.md](hw/ooui.md), GW-BASIC's pass against IBM's manual, the memory map, the file system to come |

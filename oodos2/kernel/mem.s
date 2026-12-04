@@ -1,0 +1,596 @@
+; mem.s: the kernel's memory, with owners (stage S3, D3: hw/future/s3-irq-mem.md, "The allocator").
+;
+; Two allocators, as D3 has them:
+;
+;   - **the page allocator,** for the CPU's RAM above bank 0: runs of 256-byte pages, each tagged with its owner and
+;     the flags it was asked with. A run never moves, so a 24-bit pointer into it stays good. The runs are a table
+;     sorted by their first page (m_runs, K_RUNS entries of RUN_SIZE bytes); the free space is what lies between
+;     them, found first fit. A page is named by its number, its address / 256: page $0123 is $012300, bank $01.
+;   - **the bank 0 pool,** $0000-$F7FF, for stacks and direct pages (which the 65C816 keeps in bank 0): a page at a
+;     time, a byte a page saying its owner (b0_own) and, at a run's first page, its length (b0_len).
+;
+; The fixed regions are held at mem_init, owner OWN_FIXED, which no call frees: bank 0 (the pool's and the system
+; area's: the page allocator never hands it out) and bank 1 (the kernel: its code, data and BSS, s2-boot.md's P2) in
+; the page allocator; the kernel's stack, $F000-$F7FF, in the pool. The RAM's size is the boot record's (RB_RAM),
+; 15 MB at most.
+;
+; Every call is the kernel's main line (never an interrupt handler's), by JSR from bank 1, A 8 bits and X and Y 16,
+; D the kernel's (OS_DP) and the data bank the kernel's; each returns carry clear, or carry set with the error in A
+; (K_E_). An owner is a byte: 1-254 (OWN_KERNEL or a process's ID); 0 and OWN_FIXED are refused.
+
+        .include "kernel.inc"
+
+        .zeropage
+m_req:          .res    2              ; the pages asked for, or the page named
+m_own:          .res    1              ; the owner
+m_flg:          .res    2              ; the flags
+m_cand:         .res    2              ; first fit: the gap's first page,
+m_gap:          .res    2              ;   the page after it,
+m_s:            .res    2              ;   and the run's first page in it
+m_end:          .res    2              ; the table's end: m_n x RUN_SIZE
+m_at:           .res    2              ; a slot's offset
+m_cnt:          .res    2              ; a move's length - 1
+m_w:            .res    2              ; mem_free_owner: the offset written
+
+        .bss
+m_pages:        .res    2              ; the CPU RAM's pages (RB_RAM / 256, at most K_PAGES_MAX)
+m_used:         .res    2              ; pages in runs, the fixed ones too
+m_n:            .res    2              ; runs in the table
+m_runs:         .res    K_RUNS * RUN_SIZE
+b0_own:         .res    B0_PAGES       ; the pool: each page's owner, 0 free
+b0_len:         .res    B0_PAGES       ;   and at a run's first page its pages, else 0
+b0_used:        .res    2              ; pool pages held, the fixed ones too
+
+        .code
+        .a8
+        .i16
+
+; mem_init: both allocators empty, then the fixed regions held. The RAM's size from the boot record's copy
+; (kr_hdr's RB_RAM, bytes). A, X and Y changed.
+mem_init:
+        .a8
+        .i16
+        lda     kr_hdr + RB_RAM + 3    ; 16 MB or more (it can't be: the top megabyte isn't RAM to the CPU)
+        A16
+        bne     @max
+        lda     kr_hdr + RB_RAM + 1    ; bytes 1-2: the pages
+        cmp     #K_PAGES_MAX
+        bcc     :+
+@max:   lda     #K_PAGES_MAX
+:       sta     m_pages
+        ;  Bank 0 (the pool and the system area) and bank 1 (the kernel): two fixed runs, or less of a small RAM.
+        stz     m_n
+        stz     m_used
+        ldx     #0                     ; X: the run's offset
+        lda     #$0000                 ; its first page
+@fix:   cmp     m_pages
+        bcs     @pool
+        sta     m_runs + RUN_START,x
+        eor     #$FFFF
+        sec
+        adc     m_pages                ; the pages left: m_pages - start
+        cmp     #$0100
+        bcc     :+
+        lda     #$0100                 ; a bank
+:       sta     m_runs + RUN_COUNT,x
+        clc
+        adc     m_used
+        sta     m_used
+        lda     #OWN_FIXED             ; the owner, and no flags
+        sta     m_runs + RUN_OWNER,x
+        stz     m_runs + RUN_OWNER + 2,x
+        inc     m_n
+        lda     m_runs + RUN_START,x
+        clc
+        adc     #$0100
+        pha
+        txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        pla
+        cmp     #$0200
+        bcc     @fix
+@pool:  ;  The pool: every page free, then the kernel's stack held.
+        ldx     #0
+:       stz     b0_own,x               ; (two bytes at once: B0_PAGES is even)
+        stz     b0_len,x
+        inx
+        inx
+        cpx     #B0_PAGES
+        bcc     :-
+        stz     b0_used
+        A8
+        ldx     #.loword(OS_KSTACK) >> 8
+        ldy     #OS_KSTACK_SIZE >> 8
+        lda     #OWN_FIXED
+        jmp     b0_take
+
+; --- the page allocator ----------------------------------------------------------------------------------------------
+
+; mem_alloc: X pages (1 or more) for owner A, Y the MF_ flags. Carry clear: X the run's first page. Carry set, A the
+; error: K_E_BADARG (owner 0 or OWN_FIXED, 0 pages, MF_NOCROSS over 256 pages), K_E_FULL (the table), K_E_NOMEM.
+; A, X and Y changed.
+mem_alloc:
+        .a8
+        .i16
+        sta     m_own
+        stx     m_req
+        sty     m_flg
+        jsr     own_ok
+        bcs     @ret
+        A16
+        lda     m_req
+        beq     @badarg
+        lda     m_flg
+        and     #MF_NOCROSS
+        beq     :+
+        lda     m_req
+        cmp     #$0101
+        bcs     @badarg
+:       lda     m_n
+        cmp     #K_RUNS
+        bcs     @full
+        jsr     ends
+        stz     m_cand                 ; first fit, from page 0 (bank 0's run is always the first)
+        ldx     #0
+@gap:   cpx     m_end                  ; the gap ends at run X's start, or at the RAM's end past the last
+        bcc     :+
+        lda     m_pages
+        bra     :++
+:       lda     m_runs + RUN_START,x
+:       sta     m_gap
+        jsr     fit
+        bcc     @found
+        cpx     m_end
+        bcs     @nomem
+        lda     m_runs + RUN_START,x
+        clc
+        adc     m_runs + RUN_COUNT,x
+        sta     m_cand                 ; the next gap starts after run X
+        txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        bra     @gap
+@found: jsr     open_slot              ; run X's place, the table above it moved up
+        lda     m_s
+        sta     m_runs + RUN_START,x
+        lda     m_req
+        sta     m_runs + RUN_COUNT,x
+        A8
+        lda     m_flg
+        xba
+        lda     m_own
+        A16                            ; the flags above the owner
+        sta     m_runs + RUN_OWNER,x
+        stz     m_runs + RUN_OWNER + 2,x
+        inc     m_n
+        lda     m_used
+        clc
+        adc     m_req
+        sta     m_used
+        ldx     m_s
+        A8
+        clc
+        rts
+@badarg:
+        A8
+        lda     #K_E_BADARG
+        sec
+@ret:   rts
+@full:  A8
+        lda     #K_E_FULL
+        sec
+        rts
+@nomem: A8
+        lda     #K_E_NOMEM
+        sec
+        rts
+
+; fit (A16): in the gap m_cand to m_gap, m_req pages as m_flg asks. Carry clear: m_s their first page.
+fit:
+        .a16
+        lda     m_cand
+        sta     m_s
+        lda     m_flg
+        and     #MF_BANK
+        beq     @cross
+        lda     m_s                    ; up to a bank's start
+        clc
+        adc     #$00FF
+        bcs     @no
+        and     #$FF00
+        sta     m_s
+@cross: lda     m_flg
+        and     #MF_NOCROSS
+        beq     @size
+        lda     m_s                    ; would it cross into the next bank? then from that bank's start
+        and     #$00FF
+        clc
+        adc     m_req
+        cmp     #$0101
+        bcc     @size
+        lda     m_s
+        ora     #$00FF
+        inc     a
+        beq     @no
+        sta     m_s
+@size:  lda     m_s
+        clc
+        adc     m_req
+        bcs     @no
+        cmp     m_gap
+        beq     :+
+        bcs     @no
+:       clc
+        rts
+@no:    sec
+        rts
+
+; mem_free: the run that starts at page X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED),
+; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed.
+mem_free:
+        .a8
+        .i16
+        sta     m_own
+        stx     m_req
+        jsr     own_ok
+        bcs     @ret
+        A16
+        jsr     ends
+        ldx     #0
+@find:  cpx     m_end
+        bcs     @none
+        lda     m_runs + RUN_START,x
+        cmp     m_req
+        beq     @hit
+        bcs     @none                  ; past it: the table is sorted
+        txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        bra     @find
+@hit:   A8
+        lda     m_runs + RUN_OWNER,x
+        cmp     m_own
+        bne     @none8
+        A16
+        lda     m_used
+        sec
+        sbc     m_runs + RUN_COUNT,x
+        sta     m_used
+        jsr     close_slot
+        dec     m_n
+        A8
+        clc
+@ret:   rts
+@none:  A8
+@none8: lda     #K_E_NOTFOUND
+        sec
+        rts
+
+; mem_free_owner: every run owner A holds. X the pages freed. Carry set, A K_E_BADARG: owner 0 or OWN_FIXED. A, X
+; and Y changed.
+mem_free_owner:
+        .a8
+        .i16
+        sta     m_own
+        jsr     own_ok
+        bcs     @ret
+        A16
+        jsr     ends
+        stz     m_req                  ; the pages freed
+        ldx     #0                     ; X: the run read
+        ldy     #0                     ; Y: where the runs kept are written
+@run:   cpx     m_end
+        bcs     @end
+        A8
+        lda     m_runs + RUN_OWNER,x
+        cmp     m_own
+        A16
+        bne     @keep
+        lda     m_runs + RUN_COUNT,x   ; owner A's: dropped
+        clc
+        adc     m_req
+        sta     m_req
+        dec     m_n
+        bra     @next
+@keep:  stx     m_w
+        cpy     m_w
+        beq     @kept
+        lda     m_runs + 0,x
+        sta     m_runs + 0,y
+        lda     m_runs + 2,x
+        sta     m_runs + 2,y
+        lda     m_runs + 4,x
+        sta     m_runs + 4,y
+        lda     m_runs + 6,x
+        sta     m_runs + 6,y
+@kept:  tya
+        clc
+        adc     #RUN_SIZE
+        tay
+@next:  txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        bra     @run
+@end:   lda     m_used
+        sec
+        sbc     m_req
+        sta     m_used
+        ldx     m_req
+        A8
+        clc
+@ret:   rts
+        .assert RUN_SIZE = 8, error, "mem_free_owner: a run is four words"
+
+; mem_avail: X the free pages (some of them in gaps too small for a given request). A kept.
+mem_avail:
+        .a8
+        .i16
+        pha
+        A16
+        lda     m_pages
+        sec
+        sbc     m_used
+        tax
+        A8
+        pla
+        rts
+
+; own_ok: carry set, A K_E_BADARG, for owner A 0 or OWN_FIXED.
+own_ok:
+        .a8
+        cmp     #0
+        beq     :+
+        cmp     #OWN_FIXED
+        beq     :+
+        clc
+        rts
+:       lda     #K_E_BADARG
+        sec
+        rts
+
+; ends (A16): m_end, the table's end, m_n x RUN_SIZE.
+ends:
+        .a16
+        lda     m_n
+        asl     a
+        asl     a
+        asl     a
+        sta     m_end
+        rts
+
+; open_slot (A16): the runs from offset X to the table's end moved up a run, MVP from the top. X kept.
+open_slot:
+        .a16
+        stx     m_at
+        lda     m_end
+        sec
+        sbc     m_at
+        beq     @done
+        dec     a
+        sta     m_cnt
+        lda     #.loword(m_runs) - 1
+        clc
+        adc     m_end
+        tax                            ; the last byte moved,
+        clc
+        adc     #RUN_SIZE
+        tay                            ;   and where it goes
+        lda     m_cnt
+        mvp     #OS_BANK, #OS_BANK
+@done:  ldx     m_at
+        rts
+
+; close_slot (A16): the run at offset X taken out, the runs above it moved down, MVN from the bottom. X kept.
+close_slot:
+        .a16
+        stx     m_at
+        lda     m_end
+        sec
+        sbc     m_at
+        sec
+        sbc     #RUN_SIZE              ; the bytes above the run
+        beq     @done
+        dec     a
+        sta     m_cnt
+        lda     #.loword(m_runs) + RUN_SIZE
+        clc
+        adc     m_at
+        tax                            ; the first byte moved,
+        sec
+        sbc     #RUN_SIZE
+        tay                            ;   and where it goes
+        lda     m_cnt
+        mvn     #OS_BANK, #OS_BANK
+@done:  ldx     m_at
+        rts
+
+; --- the bank 0 pool ---------------------------------------------------------------------------------------------
+
+; b0_alloc: X pages (1 to B0_PAGES) of the pool for owner A, first fit from $0000. Carry clear: X the address
+; (page-aligned, in bank 0). Carry set, A the error: K_E_BADARG, K_E_NOMEM. A, X and Y changed.
+b0_alloc:
+        .a8
+        .i16
+        sta     m_own
+        stx     m_req
+        jsr     own_ok
+        bcs     @ret
+        A16
+        lda     m_req
+        beq     @badarg
+        cmp     #B0_PAGES + 1
+        bcs     @badarg
+        ldx     #0                     ; X: the run's first page tried
+@try:   txa
+        clc
+        adc     m_req
+        cmp     #B0_PAGES + 1
+        bcs     @nomem                 ; not before the pool's end
+        A8
+        txy                            ; Y: each of its pages free?
+:       lda     b0_own,y
+        bne     @used
+        iny
+        A16
+        tya
+        stx     m_s
+        sec
+        sbc     m_s
+        cmp     m_req
+        A8
+        bcc     :-
+        ldy     m_req
+        lda     m_own
+        jsr     b0_take
+        A16
+        txa
+        xba                            ; the page's address
+        tax
+        A8
+        clc
+@ret:   rts
+@used:  A16
+        iny                            ; on from the page after the one in use
+        tyx
+        bra     @try
+@badarg:
+        A8
+        lda     #K_E_BADARG
+        sec
+        rts
+@nomem: A8
+        lda     #K_E_NOMEM
+        sec
+        rts
+
+; b0_take: pool pages X to X + Y - 1 to owner A, a run. X kept; A and Y changed.
+b0_take:
+        .a8
+        phx
+        pha
+        A16
+        tya
+        A8
+        sta     b0_len,x
+        A16
+        clc
+        adc     b0_used
+        sta     b0_used
+        A8
+        pla
+:       sta     b0_own,x
+        inx
+        dey
+        bne     :-
+        plx
+        clc
+        rts
+
+; b0_free: the pool's run at address X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED),
+; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed.
+b0_free:
+        .a8
+        .i16
+        sta     m_own
+        stx     m_req
+        jsr     own_ok
+        bcs     @ret
+        lda     m_req                  ; page-aligned, inside the pool
+        bne     @none
+        lda     m_req + 1
+        cmp     #B0_PAGES
+        bcs     @none
+        A16
+        and     #$00FF
+        tax
+        A8
+        lda     b0_len,x
+        beq     @none                  ; not a run's first page
+        lda     b0_own,x
+        cmp     m_own
+        bne     @none
+        lda     b0_len,x
+        stz     b0_len,x
+        A16
+        and     #$00FF
+        tay
+        eor     #$FFFF
+        sec
+        adc     b0_used
+        sta     b0_used
+        A8
+:       stz     b0_own,x
+        inx
+        dey
+        bne     :-
+        clc
+@ret:   rts
+@none:  lda     #K_E_NOTFOUND
+        sec
+        rts
+
+; b0_free_owner: every pool page owner A holds. X the pages freed. Carry set, A K_E_BADARG: owner 0 or
+; OWN_FIXED. A, X and Y changed.
+b0_free_owner:
+        .a8
+        .i16
+        sta     m_own
+        jsr     own_ok
+        bcs     @ret
+        ldx     #0
+        ldy     #0                     ; Y: the pages freed
+@page:  lda     b0_own,x
+        cmp     m_own
+        bne     :+
+        stz     b0_own,x
+        stz     b0_len,x
+        iny
+:       inx
+        cpx     #B0_PAGES
+        bcc     @page
+        A16
+        tya
+        tax
+        eor     #$FFFF
+        sec
+        adc     b0_used
+        sta     b0_used
+        A8
+        clc
+@ret:   rts
+
+; b0_avail: X the pool's free pages (in runs of any length). A kept.
+b0_avail:
+        .a8
+        .i16
+        pha
+        A16
+        lda     #B0_PAGES
+        sec
+        sbc     b0_used
+        tax
+        A8
+        pla
+        rts
+
+; k_owner_free: everything owner A holds, in both: what a program's end does. X the page allocator's pages freed,
+; Y the pool's. Carry set, A K_E_BADARG: owner 0 or OWN_FIXED. A changed.
+k_owner_free:
+        .a8
+        .i16
+        jsr     own_ok
+        bcs     @ret
+        pha
+        jsr     b0_free_owner          ; X: the pool's pages
+        phx
+        lda     3,s                    ; the owner again
+        jsr     mem_free_owner         ; X: the page allocator's
+        ply
+        pla
+        clc
+@ret:   rts

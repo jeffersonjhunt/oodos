@@ -10,7 +10,8 @@
 BUILD  ?= build
 AFLAGS = --cpu 65816 -g -I ../../oo2 -I .
 INCS   = kernel.inc ../../oo2/backplane.inc ../../oo2/bios.inc
-OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o
+OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o $(BUILD)/irq.o $(BUILD)/time.o $(BUILD)/mem.o \
+         $(BUILD)/proc.o
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]

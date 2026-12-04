@@ -8,8 +8,9 @@
 # README.md, "The OO-2's tests", says how to make one. The kit the tests boot is that build's source tree's
 # oo2/0.7, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
 #
-# S2's test (test_oo2_boot) boots OODOS's kernel from a card: the build makes oodos2/kernel's BOOT.BIN (make, with
-# ca65 and ld65) and the card holding it (tools/mkcard.py, with Python 3), into this build tree.
+# S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
+# BOOT.BIN (make, with ca65 and ld65) and the card holding it (tools/mkcard.py, with Python 3), into this build tree.
+# S3's allocator test (test_oo2_mem) runs BOOT.BIN's own allocator in the package's 65816 core, with no machine.
 
 cmake_minimum_required(VERSION 3.18)
 project(oodos_oo2_tests LANGUAGES CXX)
@@ -76,3 +77,20 @@ target_compile_definitions(test_oo2_boot PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img"
                            OODOS_BOOT_BIN="${KERNEL_BUILD}/BOOT.BIN" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_boot COMMAND test_oo2_boot)
+
+# S3: interrupts and time on the emulator, booted as S2's test is; and the allocator on the host.
+add_executable(test_oo2_irq test_oo2_irq.cpp)
+add_dependencies(test_oo2_irq oo2_card)
+target_link_libraries(test_oo2_irq PRIVATE ooe::test_api)
+target_compile_options(test_oo2_irq PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_irq PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
+add_test(NAME oo2_irq COMMAND test_oo2_irq)
+
+add_executable(test_oo2_mem test_oo2_mem.cpp)
+add_dependencies(test_oo2_mem oo2_card)
+target_link_libraries(test_oo2_mem PRIVATE ooe::test_api)
+target_compile_options(test_oo2_mem PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_mem PRIVATE OODOS_BOOT_BIN="${KERNEL_BUILD}/BOOT.BIN"
+                           OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
+add_test(NAME oo2_mem COMMAND test_oo2_mem)
