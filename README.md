@@ -20,7 +20,9 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oodos/include/`](oodos/include/), [`oodos/cfg/`](oodos/cfg/), [`oodos/tools/`](oodos/tools/) | what a program builds with: `oodos.inc`, the link configs, the 65C816 rules gate, `make_card.sh` |
 | [`oodos/test/`](oodos/test/) | the tools' tests and the BDOS's model test |
 | [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
-| [`test/`](test/) | the emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
+| [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: a copy of oo-2's `backplane.inc`, refreshed by `tools/oo2_refresh.py` |
+| [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
+| [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API |
 | [`basic/`](basic/) | BASIC programs for the demo card |
 | [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
 | [`hw/`](hw/) | the design record: [oodos.md](hw/oodos.md), [oolib.md](hw/oolib.md), [ooui.md](hw/ooui.md), GW-BASIC's pass against IBM's manual, the memory map, the file system to come |
@@ -48,11 +50,43 @@ tools/check.sh
 
 runs the checks that need nothing but cc65 and Python, and fails if any fails: the builds above, `make -C oodos/sys
 check`, GW-BASIC's images the same under any locale (`tools/gwlocale.sh`), the BDOS model's own tests with its RAM
-card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`) and `tools/clock_literals.py`.
+card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, and `oo2/`
+held to its MANIFEST. With `OOE_6502_BUILD` set it runs the OO-2's tests too (below); without it, it says it skipped
+them.
 
 Some checks need the emulator's sources, which are now the ooe-6502 repository's, and aren't run here yet: `make
 -C oodos check` (its `run6502` case), GW-BASIC's `make test`, and the books' examples on the emulator
-(`test/test_docs_examples.cpp`, with `test/oodos_rig.h`). They come back when oodos takes ooe-6502's test API.
+(`test/test_docs_examples.cpp`, with `test/oodos_rig.h`). They come back when the 1.x rig is moved onto ooe-6502's
+test API, which the OO-2's tests already use (below): it still includes ooe-6502's own test sources and models.
+
+## The OO-2's tests
+
+OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](hw/future/oodos2.md), D11 and S0) run on the
+emulator's OO-2 kit through ooe-6502's test API, which they take as a package from an ooe-6502 build tree. They want
+the API at **0.9.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); the API's
+versions only add, so a later one is taken), and boot the kit `oo2/0.5` from that build's source tree (or `OO2_KIT`).
+They need CMake 3.18 and a C++17 compiler.
+
+An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
+library is built):
+
+```sh
+mkdir ooe-src && git -C ~/workspace/ooe-6502 archive main | tar -x -C ooe-src
+cmake -S ooe-src -B ooe-build -DCMAKE_BUILD_TYPE=Release -DEMU_SANITIZE=OFF
+cmake --build ooe-build --target emu_test_api
+```
+
+Then the tests, by themselves or in the check:
+
+```sh
+cmake -S test/oo2 -B build/oo2 -Dooe-6502_DIR=$PWD/ooe-build    # or CMAKE_PREFIX_PATH=...
+cmake --build build/oo2 && ctest --test-dir build/oo2 --output-on-failure
+OOE_6502_BUILD=$PWD/ooe-build tools/check.sh
+```
+
+`oo2/` is refreshed from an oo-2 commit, and checked, by `python3 -I tools/oo2_refresh.py ~/workspace/oo-2 main`
+(any commit git names); `--check` alone is what the check runs. The diff a refresh leaves is reviewed like any
+other: the OO-2 is still being designed.
 
 ## Status: 1.0
 
