@@ -1,0 +1,10 @@
+# The OO-2's register map for OODOS 2.x: a copy of oo-2's, not edited here (hw/future/oodos2.md, S0).
+#
+# Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
+# 524a24c (524a24cc72fc3fc0b14a8114d456bac1493ccae3):
+#   backplane/bios/backplane.inc  ->  oo2/backplane.inc
+# Refreshed from a newer commit by tools/oo2_refresh.py, which rewrites this file; tools/check.sh holds oo2/ to it.
+# A change to the OO-2's registers is oo-2's.
+#
+# sha256                                                            file
+9a38a3cb4d5501bfbf51b455863e3042808edc4ff50ad3192c690769142b59e0  backplane.inc

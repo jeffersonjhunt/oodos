@@ -9,8 +9,8 @@ develop on main**; it won't run on the OO-1, and there are no tests of older OOD
 
 **The OO-1's register map is [`oo1/`](oo1/MANIFEST):** a frozen copy of oo-1 v1.0's `backplane/bios/backplane.inc`
 and `backplane/oohw/` (oo-1 `6fc7fdc`), what OODOS 1.x builds against. It isn't edited here; the hardware, the ROM
-BIOS and the Technical Reference are the [oo-1 repository's](https://github.com/jeffersonjhunt/oo-1/tree/v1.0). OODOS 2.x will take the OO-2's
-register map from oo-2.
+BIOS and the Technical Reference are the [oo-1 repository's](https://github.com/jeffersonjhunt/oo-1/tree/v1.0). OODOS 2.x takes the OO-2's
+register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo2_refresh.py`).
 
 ## Which book
 
