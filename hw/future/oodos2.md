@@ -5,9 +5,9 @@ with its options and a recommendation for the owner to decide point by point, th
 asked for it on 2026-12-04 ("start the OODOS 2.x planning"). This is roadmap phase E1, "the 2.x interface policy",
 widened to the other choices that have to be made with it.
 
-Nothing here is built, and nothing here is decided unless it says **decided** with the owner's name and date. Every
-**recommendation** is a proposal. The decisions are numbered **D1-D14**; D4 and D14 are decided, and the rest can
-be answered point by point ("D1 as recommended, D2 vbcc"). The file system has its own record, [fs.md](fs.md), which
+Nothing here is built yet. **All fourteen decisions are decided** (the owner, 2026-12-04): D4 and D14 as their
+entries say, and D1-D3 and D5-D13 **as recommended**, so each recommendation below is the decision. D2's choice of
+vbcc stands subject to S1's measured trial, as it says. The file system has its own record, [fs.md](fs.md), which
 this one leans on and doesn't repeat; [OOFS](https://github.com/jeffersonjhunt/oofs) is its library.
 
 The sources read for it: this repository's [hw/oodos.md](../oodos.md) (OODOS 1.x), [fs.md](fs.md),
