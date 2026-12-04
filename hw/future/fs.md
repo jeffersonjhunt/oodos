@@ -121,7 +121,7 @@ format, it doesn't translate it to FAT.
 **Decided (the owner, 2026-11-29): OODOS 2.x has no FCB interface.** Its file API is path and handle based, with
 calls for volumes, metadata and directories, and it is the only one 2.x programs have: the shell, the loader,
 OOUI's file dialog and GW-BASIC's disk I/O all use it. Function numbers are 2.x's own, set by its interface policy
-(oodos's phase E1, as the kickoff leaves it).
+(oodos's phase E1, as the kickoff leaves it; its decisions are set out in [oodos2.md](oodos2.md), D1).
 
 Why the FCBs go: no third-party CP/M program ever ran on OODOS (they are 8080 code), so the only FCB callers were
 OODOS's own, and each is better on paths. GW-BASIC gains most: Microsoft's source has CHDIR, MKDIR and RMDIR and
@@ -578,7 +578,8 @@ pinned to a tag) is theirs to choose. This document stays oodos's design record;
 - **Running programs from a native volume:** the shell and the loader take paths, and the new executable format
   for native 65C816 programs that span banks.
 - **OODOS 2.x's file functions:** their numbers and calling convention (oodos's phase E1), and the C ABI the
-  library is compiled with for the 65C816 (which compiler; how it and OODOS share the direct page).
+  library is compiled with for the 65C816 (which compiler; how it and OODOS share the direct page). Set out, with
+  the executable format and the 1.x box, in [oodos2.md](oodos2.md) (D1-D4), for the owner to decide.
 - **The RP2350's command set** for an offload driver: on the OO-2, the kickoff's device protocol (13a); on the
   OO-1, only if the next question is answered yes.
 - **Does OODOS 1.x ever read native volumes,** through the RP2350? Yes is mainly for moving disks between an OO-1
