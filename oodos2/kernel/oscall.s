@@ -303,12 +303,13 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-grp_n:          .word   2, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
+grp_n:          .word   4, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
-g_sys:          .word   .loword(os_version), .loword(os_exit)
+g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
+        .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
@@ -339,8 +340,10 @@ k_oserr:
         .rodata
 k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
                 .word   E_IO, E_NOMEDIA, E_WPROT, E_CHANGED                     ; (S5)
+                .word   E_NOTIME                                                ; (the clock, rtc.s)
         .assert K_E_BADARG = 1 && K_E_NOMEM = 2 && K_E_NOTFOUND = 3 && K_E_FULL = 4 && K_E_BUSY = 5, error, "k_errmap"
         .assert K_E_IO = 6 && K_E_NOMEDIA = 7 && K_E_WPROT = 8 && K_E_CHANGED = 9, error, "k_errmap: S5's"
+        .assert K_E_NOTIME = 10, error, "k_errmap: the clock's"
         .assert (* - k_errmap) / 2 = K_E_LAST + 1, error, "k_errmap: a word for each K_E_ code"
         .code
 

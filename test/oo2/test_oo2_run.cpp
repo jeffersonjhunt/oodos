@@ -247,7 +247,7 @@ TEST(bad_files_are_refused_with_a_code_and_take_nothing)
                                    "run APPS:/BIN/PLAIN\n"
                                    "run APPS:/BIN/ASM.816 " + longline + "\n"
                                    "run APPS:/BIN/ASM.816 " + longline.substr(1) + "\n");
-    const unsigned E_BADARG = 2, E_NOTFOUND = 4, E_ISDIR = 16, E_BADPROG = 21;
+    const unsigned E_BADARG = 2, E_NOTFOUND = 4, E_ISDIR = 16, E_BADPROG = 22;
     const std::string bad = "run: error " + std::to_string(E_BADPROG);
     CHECK(in_order(o, {bad, bad, bad, bad, bad,                    // magic, version, a segment over a bank,
                                                                    // a relocation past its segment, cut short

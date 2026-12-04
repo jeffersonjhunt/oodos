@@ -16,6 +16,8 @@
 /* The functions: group in the high byte, operation in the low. */
 #define OS_VERSION      0x0000u /* the versions, into a struct os_version */
 #define OS_EXIT         0x0001u /* end the program with an exit code */
+#define OS_TIME_GET     0x0002u /* the date and time now, into a struct os_time */
+#define OS_TIME_SET     0x0003u /* set the real-time clock from a struct os_time */
 #define CON_OUT         0x0100u /* a character to the console */
 #define CON_IN          0x0101u /* wait for a key */
 #define CON_STATUS      0x0102u /* is a key waiting? */
@@ -48,7 +50,7 @@
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       5u      /* groups $00-$04: $02 (memory) has no functions yet, its version 0 */
-#define OS_IFACE_SYS    1u
+#define OS_IFACE_SYS    2u      /* 2: OS_TIME_GET and OS_TIME_SET */
 #define OS_IFACE_CON    1u
 #define OS_IFACE_FS     1u      /* group $03's, when OOFS.BIN is loaded (else 0) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
@@ -74,7 +76,8 @@
 #define E_NOSPACE       0x0012u /* the volume is full */
 #define E_BADFS         0x0013u /* no OOFS volume there, or one of a format version OODOS doesn't read */
 #define E_DAMAGED       0x0014u /* the volume breaks the format's rules or is marked damaged: fsck.oofs first */
-#define E_BADPROG       0x0015u /* not a program this OODOS runs: a .816 header, segment or relocation (S7) */
+#define E_NOTIME        0x0015u /* the real-time clock has no time: never set, or its battery failed */
+#define E_BADPROG       0x0016u /* not a program this OODOS runs: a .816 header, segment or relocation (S7) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -88,6 +91,17 @@ struct os_version {
     uint16_t record;            /* the boot record's version */
     uint16_t ngroups;           /* the groups in the table */
     uint16_t group[OS_GROUPS];  /* each group's interface version, from group 0 (0: no such group) */
+};
+
+/* OS_TIME_GET's and OS_TIME_SET's block (os.inc's TMB_): a date and time, local, as the real-time clock keeps it.
+ * Set len to its size before the call; OS_TIME_GET sets it to the bytes it filled. */
+struct os_time {
+    uint16_t len;               /* in: the room (sizeof, 12, at least); out: the bytes filled */
+    uint16_t year;              /* 2000-2199 */
+    uint8_t month, day;         /* 1-12, 1-31 */
+    uint8_t hour, minute, second; /* 0-23, 0-59, 0-59 */
+    uint8_t weekday;            /* out: 1-7, 1 Sunday (OS_TIME_SET works it out) */
+    uint16_t ms;                /* out: 0-999 (OS_TIME_SET starts the second at the call) */
 };
 
 /* Group $03, files (S6): OOFS volumes, paths and handles (hw/future/s6-oofs.md). Every block below starts with its
@@ -225,6 +239,8 @@ unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r);
 /* Group 0, the system. */
 unsigned os_version(struct os_version *v);      /* 0 or the error; v->len set first */
 void os_exit(unsigned code);                    /* never returns */
+unsigned os_time_get(struct os_time *t);        /* 0 or the error (E_NOTIME: the clock isn't set); t->len set */
+unsigned os_time_set(const struct os_time *t);  /* 0 or the error; year to second read, t->len set to sizeof first */
 
 /* Group 1, the console. */
 void con_putc(int c);                           /* c's low 8 bits */

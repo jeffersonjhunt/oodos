@@ -4,8 +4,9 @@ What stage S7 of [OODOS 2.x](oodos2.md#the-staged-plan) built, on branch `feat/s
 said to start it that day). It builds on S6's file group and `OOFS.BIN` ([s6-oofs.md](s6-oofs.md)), S4's system call
 and program start ([s4-oscall.md](s4-oscall.md)) and S3's allocator ([s3-irq-mem.md](s3-irq-mem.md)), and follows D3
 (the format and the loader), D6 (paths, bundles), D8 (single-tasking) and D9 (the loader in C). Each choice D1-D14
-didn't settle is marked **PROPOSED**, with a recommendation; they are gathered at the end. `OS_BUILD` stays 5: the
-book's entries say "Since OODOS 2.0-dev build 6", for the build the merge brings.
+didn't settle is marked **PROPOSED**, with a recommendation; they are gathered at the end. Merged with the real-time
+clock's branch ([s-rtc.md](s-rtc.md), build 6), S7 is `OS_BUILD` 7, and the book's entries say "Since OODOS 2.0-dev
+build 7".
 
 **The short version.**
 
@@ -22,7 +23,7 @@ book's entries say "Since OODOS 2.0-dev build 6", for the build the merge brings
   code and how it ended), `PROC_ARGS`, `PROC_SELF`, `PROC_CWD`. A child nests: its parent waits in the call (P2).
 - **^R** runs S4's `OO2P` image at `$020000` if one is there (the tests'), else `/START.816` on the first mounted
   volume (P5).
-- **Error 21, `E_BADPROG`**, for a file the loader refuses.
+- **Error 22, `E_BADPROG`**, for a file the loader refuses (21 is the clock's `E_NOTIME`, merged first).
 - **A vbcc bug found and worked around:** at `-O0`, `return a[i];` of a far pointer loses its bank (P13).
 
 ## What was built ##
@@ -33,7 +34,7 @@ book's entries say "Since OODOS 2.0-dev build 6", for the build the merge brings
 | `tools/test_mk816.py` | its tests: real ld65 links (each relocation kind found, its stored value, the refusals) and a stand-in linker for what no assembler emits |
 | `oodos2/fs/ld.c` | the loader: `LD_LOAD` (open, check, memory, read, zero, relocate) and `LD_CWD` (`PROC_CWD`'s path) |
 | `oodos2/fs/fs.c` | the loader's file access: `fs_lopen` (a path, or a bundle's `COMMAND.816`), `fs_lread`, `fs_firstvol`, `fs_cwd` |
-| `oodos2/fs/head.s`, `fs.h` | `OOFS.BIN`'s header version 2 (80 bytes): the entry `ld_call` at +28, the import `kf_own` at +64 |
+| `oodos2/fs/head.s`, `fs.h` | `OOFS.BIN`'s header version 3 (80 bytes): the entry `ld_call` at +28, the import `kf_own` at +68, beside the clock's `kt_time` at +64 |
 | `oodos2/kernel/run.s` | group `$04`'s handlers; `run_load` (a record, the C, the bank 0 pieces); `run_start` (^R's `START.816`) |
 | `oodos2/kernel/oscall.s` | `prog_go` and `prog_end` for any record, nesting; `PR_WHY`; group `$04` in the table and `OS_VERSION` |
 | `oodos2/kernel/fs.s` | the shim's fourth entry (`oe_load`) and the import `kf_own` (pages for an owner, the allocator's flags) |
@@ -80,7 +81,10 @@ the file group's own volumes (`fs_lopen`, `fs_lread`), so it needs no handle and
 walk, and it is the same code a module loader will be. The kernel calls it through S6's shim, a fourth entry with
 its argument block `ld_args` (`LDA_`: the op, the owner, the path, the caller's and the child's records, and the
 entry, stack, direct page and data bank filled back); the C asks the kernel for each segment's pages through a new
-import, `kf_own` (an owner, a page count and the allocator's `MF_NOCROSS` and `MF_BANK`).
+import, `kf_own` (an owner, a page count and the allocator's `MF_NOCROSS` and `MF_BANK`). Both made `OOFS.BIN`'s header
+version 3, 80 bytes: the clock's branch had made version 2 (68 bytes, its import `kt_time` at +64) as S7's branch made
+its own version 2 (the entry and `kf_own`); merged, `kt_time` stays at +64 and `kf_own` is at +68, +72 on reserved.
+The kernel loads version 3 only: the image is built with it.
 
 **What it does.** Opens the path (a bundle's `COMMAND.816`, P9); reads the header and the segment table and checks
 them all **before taking any memory**; gives each segment its pages for the child's ID; reads each segment's bytes in
@@ -168,7 +172,7 @@ expected changes: `PR_SIZE` 52, `OS_VERSION`'s fifth group, and ^R's message wit
   load; its `FS_CHDIR` doesn't change its parent's. **Keep.**
 - **P9. A bundle runs by its folder's path:** a folder flagged `BUNDLE` runs its `COMMAND.816`; any other folder is
   `E_ISDIR`. Its `INFO` manifest isn't read yet. **Keep**; the manifest is S8's or the Finder's.
-- **P10. One error, `E_BADPROG` (21),** for every refusal of the file's contents; what was wrong is for `mk816.py
+- **P10. One error, `E_BADPROG` (22),** for every refusal of the file's contents; what was wrong is for `mk816.py
   --dump` on a host. **Recommendation: keep**; a finer code can be added later without changing a caller.
 - **P11. Every reserved field and flag refused if not 0, and every segment entry checked before memory is taken.**
   **Keep.**
@@ -177,7 +181,7 @@ expected changes: `PR_SIZE` 52, `OS_VERSION`'s fifth group, and ^R's message wit
 - **P13. vbcc's `-O0` code for `return far_ptrs[i];`** loads the pointer's high word into A, then reloads X for the
   low word, and the bank is lost (`two_far.c` notes it, and goes through a local, which compiles right). It isn't
   the loader's; it is a vbcc 65816 code generator fault like S1's, for the owner to report or to record in
-  [s1-toolchain.md](s1-toolchain.md). **Recommendation:** record it there with S1's.
+  [s1-toolchain.md](s1-toolchain.md). **Recorded there** with S1's, and in its list for vbcc's author.
 - **P14. Bank alignment is the build's choice** (`align=bank` per segment, `-far`, `-databank`), not automatic: a
   segment never crosses a bank whatever its alignment, so a bank's start is only for code that wants a bank to
   itself, and costs a bank start each. **Keep.**

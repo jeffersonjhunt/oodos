@@ -194,6 +194,7 @@ start:
         jsr     proc_init              ; the kernel's process record
         jsr     irq_init               ; every ID to irq_unclaimed
         jsr     time_init              ; the mirror, the tick
+        jsr     rt_init                ; the real-time clock: its time read, unless it is LOST (s-rtc.md)
         cli                            ; the table is live: interrupts may come
         jsr     blk_init               ; (S5) DMA-only memory, the sector cache, the SD card's driver
 
@@ -202,6 +203,7 @@ start:
         jsr     kbd_init               ; (S4's P9) the keys: COM1's and the USB keyboard's interrupts, one queue
         jsr     vid_init               ; the screen, or why not (said on COM1)
         jsr     banner
+        jsr     rt_banner              ; the clock's line: the date and time, or why there is none
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
         jsr     kbd_banner             ; (P9) where keys come from
         jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not

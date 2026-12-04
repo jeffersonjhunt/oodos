@@ -103,6 +103,13 @@ These summaries are ours. The exact terms are in each tool's own manual or licen
    - vbcc clears the low word instead of the high one: `lda #$FF00 / trb r2 / stz r2`. The index is then always 0,
      and every intent-log CRC came out `FFFFFFFF`.
    - Writing the index as `(uint8_t)(crc ^ *p++)` avoids it.
+3. **A second `-O0` code generator bug, found at S7** ([s7-loader.md](s7-loader.md), P13).
+   - `return far_ptrs[i];`, a 24-bit pointer read from a table by index and returned in A/X, compiles to
+     `lda >2+tbl,x / ldx r31 / lda >0+tbl,x`. The high word (the bank) is loaded into A, then X is reloaded with
+     the index and A with the low word, so the bank is lost: X, the result's high word, holds
+     the scaled index.
+   - Reading the element into a local first (`const char *p = far_ptrs[i]; return p;`) compiles right
+     (`test/oo2/progs/two_far.c` does that, and says why).
 
 **The optimiser is wrong at `-O1` and `-O2`,** in the snapshot built from source and in Release 2's binary alike:
 
@@ -195,11 +202,13 @@ The check was kept short.
 3. **For vbcc's author** (needs the owner's go-ahead to write):
    - the `& 0xFF` bug at `-O0`;
    - the 32-bit `~` and negation bugs;
+   - the returned far-pointer element's lost bank at `-O0` (S7);
    - the 64-bit conversion internal error;
    - the source and terms for vasm and vlink (D14).
 4. **The pointer-call helper's `JMP [abs]`:** decide between one copy of the code per direct page and a helper that
    reads through D.
-5. **o65 relocations of pointers stored in data (D3).**
+5. **o65 relocations of pointers stored in data (D3).** Answered at S7: vlink's `o65-816` refuses them ("Unsupported relocation type
+   R_ABS"), and `.816` is made by linking and comparing instead ([s7-loader.md](s7-loader.md), P1).
 6. **Speed:** a create costs about 0.5 s, mostly in copies and CRCs over 4 KB nodes through 32-bit pointers at
    `-O0`. The first candidates for assembly (D9) are memcpy, memset and CRC-32C.
 7. **The harness folds into S0's rig** (`feat/s0-rig`) when that lands.

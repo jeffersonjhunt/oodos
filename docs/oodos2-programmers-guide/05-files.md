@@ -80,6 +80,21 @@ whenever the power goes; what can be lost is the data written since the last bar
 card** at [`FS_SYNC`](03-function-reference.md#os-0303), at the program's end, or at OOFS's next barrier; a program
 that must know its data is safe calls `FS_SYNC`.
 
+## Dates
+
+An entry's created and modified dates (`FS_INFO`'s `FIB_CREATED` and `FIB_MODIFIED`, FAT's packed form, to two
+seconds) are the real-time clock's when OOFS wrote them: [`OS_TIME_GET`](03-function-reference.md#os-0002)'s time,
+local. A clock that has lost its time (the banner's "Clock: not set") gives none, and the dates written meanwhile
+are 0, until [`OS_TIME_SET`](03-function-reference.md#os-0003) sets it.
+
+## Write-protect
+
+The card's write-protect switch is read when a volume is mounted: a read-write mount on a protected card is refused
+(`E_WPROT`). If the switch is turned on later, under changes OODOS has cached, they can never be written: the call
+whose barrier meets the switch returns `E_WPROT` and the cached changes are lost; what reached the card before is a
+volume OOFS mounts. [`FS_UNMOUNT`](03-function-reference.md#os-0301) then returns `E_WPROT` and drops the volume
+all the same, its image unmounted from the card.
+
 ## A card change
 
 When the card is taken out, or changed, everything OODOS had of it is gone: the cache's sectors and every mounted

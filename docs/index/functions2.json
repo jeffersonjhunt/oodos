@@ -18,6 +18,24 @@
   "status": "built"
  },
  {
+  "number": "$0002",
+  "name": "OS_TIME_GET",
+  "documented": true,
+  "anchor": "os-0002",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 6",
+  "status": "built"
+ },
+ {
+  "number": "$0003",
+  "name": "OS_TIME_SET",
+  "documented": true,
+  "anchor": "os-0003",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 6",
+  "status": "built"
+ },
+ {
   "number": "$0100",
   "name": "CON_OUT",
   "documented": true,
@@ -248,7 +266,7 @@
   "documented": true,
   "anchor": "os-0400",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 6",
+  "since": "OODOS 2.0-dev build 7",
   "status": "built"
  },
  {
@@ -257,7 +275,7 @@
   "documented": true,
   "anchor": "os-0401",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 6",
+  "since": "OODOS 2.0-dev build 7",
   "status": "built"
  },
  {
@@ -266,7 +284,7 @@
   "documented": true,
   "anchor": "os-0402",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 6",
+  "since": "OODOS 2.0-dev build 7",
   "status": "built"
  },
  {
@@ -275,7 +293,7 @@
   "documented": true,
   "anchor": "os-0403",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 6",
+  "since": "OODOS 2.0-dev build 7",
   "status": "built"
  }
 ]

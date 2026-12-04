@@ -6,7 +6,8 @@ OODOS through its one entry, `OS_CALL`. OODOS 1.x's books, for the OO-1, are bes
 them applies here ([hw/future/oodos2.md, D4](../../hw/future/oodos2.md#d4-the-1x-box)).
 
 **Begun at stage S4** (2026-12-04; [hw/future/oodos2.md, D12](../../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
-the system call, its first two groups and the C wrappers; stage S6 added the files (group `$03`), and S7 the loader,
+the system call, its first two groups and the C wrappers; stage S6 added the files (group `$03`), the real-time
+clock the date and time (group `$00`'s `OS_TIME_GET` and `OS_TIME_SET`, and the files' dates), and S7 the loader,
 the `.816` format and the processes (group `$04`). The rest (memory, devices and the shell) comes with the stages
 that build them. **OODOS is in 2.0's development series** (`2.0-dev`): until 2.0 freezes
 the interface, every number, code and layout here may change ([D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).

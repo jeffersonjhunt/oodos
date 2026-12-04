@@ -16,6 +16,23 @@ void os_exit(unsigned code)
         ;
 }
 
+/* ---- the clock, group $00 (s-rtc.md) ---- */
+
+unsigned os_time_get(struct os_time *t)
+{
+    unsigned long p = (unsigned long)t;
+
+    t->len = sizeof *t;
+    return os_call(OS_TIME_GET, (unsigned)p, (unsigned)(p >> 16), 0);
+}
+
+unsigned os_time_set(const struct os_time *t)
+{
+    unsigned long p = (unsigned long)t;
+
+    return os_call(OS_TIME_SET, (unsigned)p, (unsigned)(p >> 16), 0);
+}
+
 void con_putc(int c)
 {
     os_call(CON_OUT, (unsigned)c & 0xFFu, 0, 0);

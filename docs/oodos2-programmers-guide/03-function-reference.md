@@ -6,7 +6,8 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 
 ## Group $00: the system
 
-The versions, and a program's end. Interface version 1.
+The versions, a program's end, and the date and time. Interface version 2 (2 added `OS_TIME_GET` and
+`OS_TIME_SET`).
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -86,6 +87,95 @@ start gives `main`'s value to `os_exit`.
 #### Since
 
 OODOS 2.0-dev build 3
+
+#### Status
+
+**built**
+
+<a id="os-0002"></a>
+### $0002 OS_TIME_GET: the date and time now
+
+#### Entry
+
+X `$0002`. A/Y a pointer to a block, `struct os_time`, whose first word, `TMB_LEN`, is the room the caller made for
+it: `TMB_SIZE`, 12 bytes, at least.
+
+#### Exit
+
+Carry clear, A 0. The block filled with the date and time, local, as the real-time clock keeps it, and its
+`TMB_LEN` set to the bytes filled (12):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `TMB_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `TMB_YEAR` | 2000-2199 |
+| 4 | 1 | `TMB_MONTH` | 1-12 |
+| 5 | 1 | `TMB_DAY` | 1-31 |
+| 6 | 1 | `TMB_HOUR` | 0-23 |
+| 7 | 1 | `TMB_MINUTE` | 0-59 |
+| 8 | 1 | `TMB_SECOND` | 0-59 |
+| 9 | 1 | `TMB_WEEKDAY` | the day of the week, 1-7, 1 for Sunday |
+| 10 | 2 | `TMB_MS` | the milliseconds into the second, 0-999 |
+
+The time is the DS3231's, the clock on the CPU card, which OODOS reads at boot and after every
+[`OS_TIME_SET`](#os-0003), and keeps between reads by its own millisecond count, reading the clock again at least
+once a minute. Every fourth year is a leap year, as the clock counts them (2100's 29 February included). A later
+OODOS may add to the end of the block, never otherwise.
+
+#### Errors
+
+`E_BADARG`: the block's `TMB_LEN` is less than 12. `E_NOTIME`: the clock has no time: it was never set, or its
+battery failed (the banner says "Clock: not set"), until [`OS_TIME_SET`](#os-0003) sets it; or the clock doesn't
+answer. Nothing is written.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned os_time_get(struct os_time *t)`: 0, or the error; `t->len` set to `sizeof *t` for the call.
+
+#### Since
+
+OODOS 2.0-dev build 6
+
+#### Status
+
+**built**
+
+<a id="os-0003"></a>
+### $0003 OS_TIME_SET: set the real-time clock
+
+#### Entry
+
+X `$0003`. A/Y a pointer to a block, `struct os_time`, as [`OS_TIME_GET`](#os-0002) fills it: `TMB_LEN` 12 or
+more, then the year (2000-2199), month, day, hour (0-23), minute and second, local time. `TMB_WEEKDAY` and `TMB_MS`
+aren't read.
+
+#### Exit
+
+Carry clear, A 0. The DS3231 has the time: its second starts at the call, and the day of the week is worked out
+from the date. A clock that had lost its time has it again, and files written from then on are dated.
+
+#### Errors
+
+`E_BADARG`: `TMB_LEN` less than 12, or a field out of range (a month past 12, a day past the month's last, a 29
+February in a year that doesn't divide by 4, an hour past 23, a minute or second past 59, a year outside 2000-2199).
+The clock is left alone. `E_IO`: the clock didn't take it (the north bridge never finished, or the clock still says
+it has lost its time).
+
+#### Side effects
+
+The clock's time, for every program and for the files' dates. Its milliseconds start again from 0.
+
+#### C
+
+`unsigned os_time_set(const struct os_time *t)`: 0, or the error; `t->len` set to `sizeof *t` first.
+
+#### Since
+
+OODOS 2.0-dev build 6
 
 #### Status
 
@@ -308,7 +398,9 @@ Carry clear. A and X not kept.
 #### Errors
 
 `E_BADNAME`; `E_NOTFOUND` (no volume of that name); `E_BUSY` (a handle is open on it); `E_IO`, `E_NOMEDIA`,
-`E_CHANGED` (the volume is dropped, as after any card change).
+`E_CHANGED` (the volume is dropped, as after any card change); `E_WPROT` (the card's write-protect switch was
+turned on while changes were cached: they are lost, and the volume is dropped all the same, its image unmounted
+from the card).
 
 #### Side effects
 
@@ -1074,7 +1166,7 @@ how it ended (either pointer may be 0), or the error.
 
 #### Since
 
-OODOS 2.0-dev build 6
+OODOS 2.0-dev build 7
 
 #### Status
 
@@ -1106,7 +1198,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 6
+OODOS 2.0-dev build 7
 
 #### Status
 
@@ -1138,7 +1230,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 6
+OODOS 2.0-dev build 7
 
 #### Status
 
@@ -1179,7 +1271,7 @@ error.
 
 #### Since
 
-OODOS 2.0-dev build 6
+OODOS 2.0-dev build 7
 
 #### Status
 

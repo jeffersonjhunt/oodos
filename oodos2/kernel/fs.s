@@ -499,10 +499,11 @@ ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end
         .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8 && OFE_LOAD = 12, error, "ofs_calls: X is the entry's offset"
 ; The imports, in head.s's order (OFH_IMPORT + 4 x n): each a far entry's 24-bit address.
 ofs_imports:    .faraddr bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
-                .faraddr kf_own                                          ; (S7)
+                .faraddr ktf_time      ; (the clock, rtc.s)
+                .faraddr kf_own        ; (S7: the loader's pages for a program's owner)
 ofs_imports_end:
-        .assert (ofs_imports_end - ofs_imports) / 3 * 4 = 36, error, "ofs_imports: head.s's nine, +32 to +67"
-        .assert OFH_IMPORT + 36 <= OFH_SIZE, error, "ofs_imports: within the header"
+        .assert (ofs_imports_end - ofs_imports) / 3 * 4 = 40, error, "ofs_imports: head.s's ten, +32 to +71"
+        .assert OFH_IMPORT + 40 <= OFH_SIZE, error, "ofs_imports: within the header"
 s_magic:        .byte   "OOFS"
 s_path:         .byte   "OOFS.BIN", 0
 s_files:        .byte   "Files: ", 0

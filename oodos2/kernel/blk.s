@@ -44,6 +44,11 @@
 ;     eviction. If a barrier fails, its unit is "owed" (bc_owed): its dirty slots stay, and before any later write
 ;     or eviction of that unit the barrier is tried again, so a later write never reaches the card before an
 ;     earlier one.
+;   - **Write-protect** (s-rtc.md's second part, S5's open point): a barrier or an eviction that meets K_E_WPROT
+;     (the card's switch turned on under cached writes) can never write them. The unit's dirty sectors are dropped
+;     and counted lost (bc_lost), the unit made read-only, and nothing of it is owed (bc_wplost); the error is said
+;     once: by the barrier itself, or after an eviction by the unit's next barrier, flush or write (bc_wpn). Its
+;     unmount then succeeds. Any other error (K_E_IO) leaves the unit owed, as above.
 
         .include "kernel.inc"
         .macpack longbranch
@@ -90,7 +95,8 @@ bc_space:       .res    1              ; the slots' DMA space: DMA_SP_RAM (DMA-o
 bc_owed:        .res    1              ; bit u: unit u's last barrier failed: its dirty slots are owed one
 bc_wfl:         .res    1              ; bit u: a sector of unit u went to the card since its last FLUSH
 bc_chg:         .res    1              ; bit u: unit u's next call says K_E_CHANGED (the card was changed)
-bc_lost:        .res    2              ; dirty sectors dropped with a card change, since the boot
+bc_lost:        .res    2              ; dirty sectors dropped (a card change, a write-protected card), since the boot
+bc_wpn:         .res    1              ; bit u: unit u's dirty sectors were dropped (K_E_WPROT), not yet said
 rr_slots:       .res    BLK_RUN * 2    ; bk_fill's run: its slots
 sy_slots:       .res    BLK_RUN * 2    ; bc_sync's run: its slots
 bk_freq:        .res    BR_SIZE        ; a far call's request, copied in and back
@@ -198,6 +204,7 @@ bc_reset:
         stz     bc_owed
         stz     bc_wfl
         stz     bc_chg
+        stz     bc_wpn
         rts
 
 ; --- the calls ------------------------------------------------------------------------------------------------------
@@ -238,15 +245,17 @@ blk_write:
         .a8
         .i16
         jsr     blk_enter
-        bcs     @ret
+        jcs     @ret
         jsr     blk_up
-        bcs     @ret
+        jcs     @ret
         jsr     blk_range
-        bcs     @ret
+        jcs     @ret
         ldx     bk_unit
         lda     sd_uf,x
         and     #SDU_RO
         beq     :+
+        lda     bk_bits,x
+        trb     bc_wpn                 ; (a loss bc_wplost noted is said by this too)
         lda     #K_E_WPROT
         sec
         rts
@@ -267,6 +276,8 @@ blk_write:
         jsr     bc_find
         bcc     @hit
         jsr     bc_take
+        bcs     @err
+        jsr     bk_ro                  ; (taking a slot may have met the card's write-protect: bc_evict)
         bcs     @err
         jsr     bk_key                 ; (taking a slot may have written one, which changes the key)
         lda     fd_ux
@@ -290,6 +301,28 @@ blk_write:
 @done:  A8
         clc
 @ret:   rts
+
+; bk_ro: in blk_write, after a slot was taken: if that made the unit read-only (an eviction met K_E_WPROT and dropped
+; its dirty sectors, this write's among them), the write fails with K_E_WPROT, the loss said. A 16 bits; X kept.
+bk_ro:
+        .a16
+        phx
+        ldx     bk_unit
+        A8
+        lda     sd_uf,x
+        and     #SDU_RO
+        beq     :+
+        lda     bk_bits,x
+        trb     bc_wpn
+        A16
+        plx
+        lda     #K_E_WPROT
+        sec
+        rts
+:       A16
+        plx
+        clc
+        rts
 
 ; blk_barrier: X the request (its unit). Every dirty sector of the unit on the card, then the card's FLUSH.
 blk_barrier:
@@ -319,6 +352,7 @@ blk_flush:
         ldx     bk_unit
         A8
         lda     bc_wfl
+        ora     bc_wpn                 ; (a loss not yet said: the barrier says it)
         and     bk_bits,x
         A16
         beq     @next
@@ -420,11 +454,14 @@ bk_image:
         lda     sd_uf,x
         and     #SDU_UP
         beq     @drop
+        lda     bc_wpn                 ; a loss not yet said: the barrier says it (and the next unmount succeeds)
+        and     bk_bits,x
         A16
+        bne     :+
         lda     bk_unit
         jsr     bc_dirtyp
-        beq     :+
-        lda     bk_unit
+        beq     :++
+:       lda     bk_unit
         jsr     bc_sync
         A8
         bcs     @ret
@@ -437,6 +474,7 @@ bk_image:
         lda     bk_bits,x
         trb     bc_owed
         trb     bc_wfl
+        trb     bc_wpn
         clc
 @ret:   rts
 @bad:   lda     #K_E_BADARG
@@ -986,15 +1024,33 @@ bc_evict:
         rts
 @sync:  lda     sy_u
         jsr     bc_sync
-        bcs     @fail
-        ldx     sy_x
+        bcc     :+
+        cmp     #K_E_WPROT
+        bne     @fail
+        lda     sy_u                   ; (bc_sync dropped them, X too, and said it: said again by the unit's next call,
+        tax                            ;  since this call may be another unit's)
+        A8
+        lda     bk_bits,x
+        tsb     bc_wpn
+        A16
+:       ldx     sy_x
+        clc
         rts
 @fail:  and     #$00FF
+        cmp     #K_E_WPROT
+        beq     @wp
         pha
         ldx     sy_x
         jsr     bc_touch
         pla
         sec
+        rts
+@wp:    ;  The card is write-protected: the unit's dirty sectors (X's too) dropped, and the unit read-only; the slot is
+        ;  free for the caller, and the loss is said by the unit's next call (bc_wpn: bk_ro, or a barrier).
+        lda     sy_u
+        jsr     bc_wplost
+        ldx     sy_x
+        clc
         rts
 
 ; bc_sync: A (16 bits) a unit: its every dirty slot to the card, in runs of consecutive LBAs (each up to BLK_RUN),
@@ -1004,6 +1060,26 @@ bc_sync:
         .a16
         and     #$00FF
         sta     sy_u
+        tax
+        A8
+        lda     sd_uf,x
+        and     #SDU_RO
+        A16
+        beq     @pass
+        ;  A read-only unit has nothing dirty (blk_write refuses it) and sends nothing, not even FLUSH; owed nothing.
+        ;  A loss bc_wplost noted is said here, once.
+        A8
+        lda     bk_bits,x
+        trb     bc_owed
+        trb     bc_wfl
+        trb     bc_wpn                 ; (Z clear: the bit was set)
+        A16
+        beq     :+
+        lda     #K_E_WPROT
+        sec
+        rts
+:       clc
+        rts
 @pass:  stz     sy_prog
         ldx     #0
 @slot:  cpx     bc_end
@@ -1119,6 +1195,8 @@ bc_sync:
         clc
         rts
 @fail:  and     #$00FF
+        cmp     #K_E_WPROT
+        beq     @wp
         pha
         ldx     sy_u
         A8
@@ -1127,6 +1205,48 @@ bc_sync:
         A16
         pla
         sec
+        rts
+@wp:    lda     sy_u                   ; the card is write-protected: nothing of the unit can be written, ever
+        jsr     bc_wplost
+        ldx     sy_u
+        A8
+        lda     bk_bits,x
+        trb     bc_wpn                 ; (said now, by this barrier)
+        A16
+        lda     #K_E_WPROT
+        sec
+        rts
+
+; bc_wplost: A (16 bits) a unit whose writes met K_E_WPROT: its dirty slots emptied and counted lost (bc_lost), its
+; clean ones kept; the unit read-only (sd_uf's SDU_RO, until the card is identified again); nothing of it owed or
+; flushed; the loss noted (bc_wpn) for the unit's next call to say. A, X and Y changed.
+bc_wplost:
+        .a16
+        and     #$00FF
+        sta     bt
+        ldx     #0
+@slot:  cpx     bc_end
+        bcs     @done
+        lda     bc_unit,x
+        cmp     bt
+        bne     :+
+        lda     bc_flg,x
+        and     #BCF_DIRTY
+        beq     :+
+        jsr     bc_drop1
+:       inx
+        inx
+        bra     @slot
+@done:  ldx     bt
+        A8
+        lda     sd_uf,x
+        ora     #SDU_RO
+        sta     sd_uf,x
+        lda     bk_bits,x
+        trb     bc_owed
+        trb     bc_wfl
+        tsb     bc_wpn
+        A16
         rts
 
 ; bc_dirtyp: Z clear if unit A (16 bits) has a dirty slot. A and X changed.
@@ -1204,6 +1324,7 @@ bc_change:
         sta     bc_chg
         stz     bc_owed
         stz     bc_wfl
+        stz     bc_wpn
 @ret:   rts
 
 ; --- the device table ------------------------------------------------------------------------------------------

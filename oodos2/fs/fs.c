@@ -314,6 +314,28 @@ static void vol_drop(struct vol *vl)
     vl->gen++;
 }
 
+/* liboofs's clock (s-rtc.md): the kernel's time of day, local, as the real-time clock keeps it; user is clk, the
+ * record it comes in. No time (the clock LOST, or not answering): an error, and liboofs writes the dates as 0, as
+ * before the clock (S6's P6). */
+static struct os_time clk;
+
+static int fs_clock(void *user, struct oofs_tm *tm)
+{
+    struct os_time *t = (struct os_time *)user;
+
+    memset(t, 0, sizeof *t);
+    t->len = sizeof *t;
+    if (kt_time(t))
+        return OOFS_EIO;
+    tm->year = t->year;
+    tm->month = t->month;
+    tm->day = t->day;
+    tm->hour = t->hour;
+    tm->minute = t->minute;
+    tm->second = t->second;
+    return 0;
+}
+
 /* The unit's image unmounted, after a mount that went wrong. */
 static void unit_release(uint8_t unit)
 {
@@ -410,7 +432,7 @@ static unsigned op_mount(void)
     vl->dev.write = dev_write;
     vl->dev.barrier = dev_barrier;
     vl->dev.sectors = r.lba;
-    oofs_init(vl->v, &vl->dev, 0, 0, vl->mem, NODE_BYTES);
+    oofs_init(vl->v, &vl->dev, fs_clock, &clk, vl->mem, NODE_BYTES);
     memcpy(vl->v->writer, WRITER, 4);
     err = oofs_mount(vl->v, (uint8_t)((b->flags & FSM_RDONLY) ? OOFS_MOUNT_RDONLY : 0));
     if (err) {
@@ -464,6 +486,14 @@ static unsigned op_unmount(void)
             return E_BUSY;
     vl->kerr = 0;
     err = oofs_unmount(vl->v);
+    if (err == OOFS_EIO && vl->kerr == K_E_WPROT) {
+        /* The card was write-protected under cached writes (s-rtc.md, S5's open point): the block layer dropped them
+         * and made the unit read-only, so nothing more of the volume can be written. It goes as after a card change,
+         * its image unmounted from the card; E_WPROT says what was lost. */
+        unit_release(vl->unit);
+        vol_drop(vl);
+        return E_WPROT;
+    }
     if (err)                            /* still mounted, unless the error was a card change (dropped) */
         return fs_err(vl, err);
     unit_release(vl->unit);

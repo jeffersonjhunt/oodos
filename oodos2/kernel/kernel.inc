@@ -21,7 +21,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 5                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5)
+OS_BUILD        = 7                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -95,7 +95,9 @@ K_E_IO          = 6                    ; the device failed a transfer (the card'
 K_E_NOMEDIA     = 7                    ; no card in the slot, no card module, or the card didn't start up
 K_E_WPROT       = 8                    ; a write to a write-protected card or a read-only unit
 K_E_CHANGED     = 9                    ; the card was changed since the unit's last call: its cache was dropped
-K_E_LAST        = K_E_CHANGED
+; The real-time clock's (rtc.s: hw/future/s-rtc.md):
+K_E_NOTIME      = 10                   ; the clock has no time: LOST (never set, or its battery failed), or no answer
+K_E_LAST        = K_E_NOTIME
 
 ; --- DMA-only memory (mem.s, S5: D3's class of its own) -----------------------------------------------------------
 ; The RAM under the top megabyte, $F00000-$FFFFFF, which only DMA reaches (/TOPRAM: a channel's space byte's RAM
@@ -141,9 +143,9 @@ OFH_BASE        = 8                    ; 2: the page it is linked at: OFS_BASE's
 OFH_PAGES       = 10                   ; 2: its pages, the BSS's too
 OFH_BSS         = 12                   ; 2: the BSS's first page, from OFH_BASE's: the file holds no more
 OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
-OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +68 on 0
+OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +72 on 0
 OFH_SIZE        = 80
-OFH_VERSION     = 2                    ; (S7: 2, the loader's entry and kf_own)
+OFH_VERSION     = 3                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68)
 OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
@@ -272,6 +274,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global kbd_init, kbd_banner, k_key, k_keyhit, k_klost
 .global k_irqh, k_idp, k_unclaimed, k_unc_total, k_unc_new
 .global time_init, t_flags, k_tick_late
+.global rt_init, rt_banner, rt_now, rt_rec, rt_ok, ktf_time, os_time_get, os_time_set
 .global mem_init, mem_alloc, mem_take, mem_free, mem_free_owner, mem_avail
 .global b0_alloc, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
@@ -282,7 +285,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
 .global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle
 .global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount
-.global k_copy, bc_n, bc_base, bc_space, bc_lost, bc_chg
+.global k_copy, bc_n, bc_base, bc_space, bc_lost, bc_chg, bc_wpn
 .global sd_init, sd_ident, sd_read, sd_write, sd_flush, sd_mount, sd_unmount, sd_take_change, sr_list
 .global sd_state, sd_chg, sd_wide, sd_swapped, sd_secs, sd_uf, sd_known, sd_lerr
 .globalzp cp_src, cp_dst, cp_len, sr_unit, sr_lba, sr_n, sp_path, sp_flags

@@ -309,6 +309,29 @@ target_compile_definitions(test_oo2_kbd PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_KEYS_BIN="${PROGS_BUILD}/KEYS.BIN" OODOS_KEYS_LBL="${PROGS_BUILD}/KEYS.lbl")
 add_test(NAME oo2_kbd COMMAND test_oo2_kbd)
 
+# The real-time clock (hw/future/s-rtc.md): the kernel's time of day and group $00's OS_TIME_GET and OS_TIME_SET,
+# through progs/clk.s, with the DS3231 set (or stopped) by the test API before the boot.
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/CLK.BIN" "${PROGS_BUILD}/CLK.lbl"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}"
+    COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" "${PROGS_DIR}/clk.s"
+            -o "${PROGS_BUILD}/clk.o"
+    COMMAND "${OODOS_LD65}" -C "${PROGS_DIR}/prog.cfg" "${PROGS_BUILD}/clk.o" -o "${PROGS_BUILD}/CLK.BIN"
+            -Ln "${PROGS_BUILD}/CLK.lbl"
+    DEPENDS "${PROGS_DIR}/clk.s" "${PROGS_DIR}/prog.cfg" "${OODOS_ROOT}/oodos2/include/os.inc"
+    COMMENT "CLK.BIN, the clock's program")
+add_custom_target(oo2_rtc_files ALL DEPENDS "${PROGS_BUILD}/CLK.BIN")
+
+add_executable(test_oo2_rtc test_oo2_rtc.cpp)
+add_dependencies(test_oo2_rtc oo2_card oo2_rtc_files)
+target_link_libraries(test_oo2_rtc PRIVATE ooe::test_api)
+target_include_directories(test_oo2_rtc PRIVATE "${OODOS_ROOT}/oodos2/include")
+target_compile_options(test_oo2_rtc PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_rtc PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
+                           OODOS_CLK_BIN="${PROGS_BUILD}/CLK.BIN" OODOS_CLK_LBL="${PROGS_BUILD}/CLK.lbl")
+add_test(NAME oo2_rtc COMMAND test_oo2_rtc)
+
 # S7: the loader and .816 (hw/future/s7-loader.md). Two .816 programs made by tools/mk816.py from their linker's
 # output: progs/asm816.s by ca65 and ld65 (prog816.cfg), progs/two.c and two_far.c by vbcc and vlink (build.sh
 # prog816, in Docker); oofs's own command (oofs cp) puts them on an OOFS volume, APPS.IMG, with the bad ones

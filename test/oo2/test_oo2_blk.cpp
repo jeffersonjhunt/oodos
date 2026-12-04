@@ -25,6 +25,7 @@
 #include "sd_card.h"
 #include "sd_media.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -69,6 +70,7 @@ namespace
         };
         std::vector<Ev> log;
         uint64_t reads = 0;
+        bool fail_writes = false; ///< each write fails ('x' logged, nothing kept): the card says a time-out, E_IO
         using MemoryMedia::MemoryMedia;
         bool read(uint64_t lba, uint8_t *out) override
         {
@@ -77,6 +79,11 @@ namespace
         }
         bool write(uint64_t lba, const uint8_t *in) override
         {
+            if (fail_writes)
+            {
+                log.push_back({'x', lba, static_cast<uint16_t>(in[0] | in[1] << 8)});
+                return false;
+            }
             log.push_back({'w', lba, static_cast<uint16_t>(in[0] | in[1] << 8)});
             return MemoryMedia::write(lba, in);
         }
@@ -532,6 +539,118 @@ TEST(an_image_file_mounted_as_a_unit_is_read_and_written_where_the_file_is)
     b.rig.write_physical(b.p("path"), p2);
     CHECK(b.call(MOUNT, 4, 0, 0, b.p("path")).a == K_E_NOTFOUND);
     CHECK(b.call(MOUNT, 0, 0, 0, b.p("path")).a == K_E_BADARG);
+}
+
+// ---- write-protect under cached writes, and an E_IO barrier (s-rtc.md's second part, S5's open point) --------------
+
+namespace
+{
+    unsigned count(const LogMedia &m, char kind)
+    {
+        unsigned n = 0;
+        for (const auto &e : m.log)
+            n += e.kind == kind;
+        return n;
+    }
+} // namespace
+
+TEST(write_protect_under_dirty_sectors_the_barrier_says_e_wprot_once_they_are_lost_and_the_unit_unmounts)
+{
+    Blk b;
+    b.start();
+    const std::string name = "DISK.IMG";
+    std::vector<uint8_t> path(name.begin(), name.end());
+    path.push_back(0);
+    b.rig.write_physical(b.p("path"), path);
+    REQUIRE(b.ok(b.call(MOUNT, 2, 0, 0, b.p("path")), "mount"));
+    std::mt19937 g(11);
+    const std::vector<uint8_t> d = Blk::data(20, 5, g);
+    b.rig.write_physical(BUF, d);
+    REQUIRE(b.ok(b.call(WRITE, 2, 8, 20), "write unit 2"));
+    const uint16_t lost0 = b.word(b.k("bc_lost"));
+    const std::vector<uint8_t> card = b.media->bytes();
+    b.media->log.clear();
+    b.media->set_write_protected(true);
+    // The barrier: E_WPROT, the 20 counted lost, the unit read-only, nothing to the card (not even a FLUSH).
+    const Result r = b.call(BARRIER, 2);
+    CHECK(r.carry && r.a == K_E_WPROT);
+    CHECK(b.word(b.k("bc_lost")) == lost0 + 20);
+    std::vector<uint8_t> after;
+    REQUIRE(b.ok(b.call(INFO, 2, 0, 0, BUF, 0, &after), "info"));
+    CHECK((after[1] & BRF_RO) != 0);
+    // Said once: the next barrier has nothing to say; a write is refused as to any read-only unit; and it unmounts.
+    CHECK(b.ok(b.call(BARRIER, 2), "the second barrier"));
+    CHECK(b.call(WRITE, 2, 8, 1).a == K_E_WPROT);
+    CHECK(b.ok(b.call(UNMOUNT, 2), "unmount"));
+    CHECK(b.media->log.empty());
+    CHECK(b.media->bytes() == card);
+}
+
+TEST(write_protect_met_by_an_eviction_drops_the_units_dirty_sectors_and_its_next_barrier_says_it)
+{
+    Blk b;
+    b.start();
+    const uint32_t r = static_cast<uint32_t>(region(b));
+    std::mt19937 g(12);
+    const std::vector<uint8_t> d = Blk::data(8, 6, g);
+    b.rig.write_physical(BUF, d);
+    REQUIRE(b.ok(b.call(WRITE, 0, r, 8), "write"));
+    const uint16_t lost0 = b.word(b.k("bc_lost"));
+    b.media->log.clear();
+    b.media->set_write_protected(true);
+    // Reads of more than the cache holds take every slot, the 8 dirty ones first (the oldest): the evictions meet the
+    // switch, drop them, and the reads go on, right.
+    const unsigned n = b.word(b.k("bc_n")) + 16;
+    bool same = true;
+    for (uint32_t lba = 0; lba < n; lba += 128)
+    {
+        const uint16_t c = static_cast<uint16_t>(std::min<uint32_t>(128, n - lba));
+        REQUIRE(b.ok(b.call(READ, 0, lba, c), "read"));
+        same &= b.buf(c) == b.img(lba, c);
+    }
+    CHECK(same);
+    CHECK(b.word(b.k("bc_lost")) == lost0 + 8);
+    CHECK(count(*b.media, 'w') == 0);
+    // The unit's next barrier says it, once.
+    const Result first = b.call(BARRIER, 0);
+    CHECK(first.carry && first.a == K_E_WPROT);
+    CHECK(b.ok(b.call(BARRIER, 0), "the second barrier"));
+    CHECK(b.media->log.empty());
+    REQUIRE(b.ok(b.call(READ, 0, r, 8), "read the lost sectors' place"));
+    CHECK(b.buf(8) == b.img(r, 8));
+}
+
+TEST(an_e_io_barrier_leaves_its_sectors_owed_and_the_next_write_retries_them_first)
+{
+    Blk b;
+    b.start();
+    const uint32_t r = static_cast<uint32_t>(region(b));
+    std::mt19937 g(13);
+    const std::vector<uint8_t> d = Blk::data(10, 7, g);
+    b.rig.write_physical(BUF, d);
+    REQUIRE(b.ok(b.call(WRITE, 0, r, 10), "write"));
+    const uint16_t lost0 = b.word(b.k("bc_lost"));
+    b.media->fail_writes = true;
+    const Result bad = b.call(BARRIER, 0);
+    CHECK(bad.carry && bad.a == K_E_IO);
+    // Not dropped: nothing lost, the unit still writable, the unit owed.
+    CHECK(b.word(b.k("bc_lost")) == lost0);
+    std::vector<uint8_t> after;
+    REQUIRE(b.ok(b.call(INFO, 0, 0, 0, BUF, 0, &after), "info"));
+    CHECK((after[1] & BRF_RO) == 0);
+    CHECK(b.rig.peek_physical(b.k("bc_owed")) & 1);
+    // The card works again: the next write retries the barrier first (the 10, then a FLUSH), and stays cached itself.
+    b.media->fail_writes = false;
+    b.media->log.clear();
+    const std::vector<uint8_t> one = Blk::data(1, 8, g);
+    b.rig.write_physical(BUF, one);
+    REQUIRE(b.ok(b.call(WRITE, 0, r + 100, 1), "the next write"));
+    CHECK(count(*b.media, 'w') == 10 && count(*b.media, 'x') == 0);
+    REQUIRE(!b.media->log.empty());
+    CHECK(b.media->log.back().kind == 'f');
+    CHECK(b.on_card(r, 10) == d);
+    CHECK(b.on_card(r + 100, 1) == b.img(r + 100, 1));
+    CHECK((b.rig.peek_physical(b.k("bc_owed")) & 1) == 0);
 }
 
 // ---- a seeded random run against a model ---------------------------------------------------------------------------

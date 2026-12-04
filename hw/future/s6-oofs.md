@@ -60,7 +60,9 @@ are one build's, not a budget.
 **The header** (`head.s`, `kernel.inc`'s `OFH_`): `"OOFS"`, its length (64) and version (1), the page it is linked at
 (`$0300`), its pages BSS included, the BSS's first page; three `JML`s at +16 (`fs_init`, `fs_call`, `fs_end`); eight
 `JML`s at +32 the kernel fills (the block layer's `bkf_info`, `read`, `write`, `barrier`, `mount`, `unmount`, and
-`kf_alloc`, `kf_free`).
+`kf_alloc`, `kf_free`). (Since grown: version 2 on the clock's branch added the import `kt_time` at +64, and S7's
+the loader's entry at +28 and the import `kf_own`; merged, they are version 3, 80 bytes, `kt_time` at +64 and
+`kf_own` at +68: [s7-loader.md](s7-loader.md#the-loader), [s-rtc.md](s-rtc.md).)
 
 **Loading** (`ofs_load`, at boot after the banner): `OOFS.BIN` mounted read-only as block unit 7, the header read and
 checked, its pages taken at `$03:0000` for the kernel (`mem_take`, never freed), the file read 128 sectors a call,
@@ -169,7 +171,8 @@ Built from oofs's repository at `OOFS_PIN` by `git archive` into the build tree 
 5. **P5. A card change drops the volume** (nothing written, handles lost until closed); no automatic remount.
    *Recommendation:* as built; a remount by the same path is S8's to offer.
 6. **P6. No clock:** OOFS's dates are written as 0 until OODOS has one (D8's real-time clock). *Recommendation:* the
-   RTC's time in `struct oofs`'s clock callback once the RTC driver exists.
+   RTC's time in `struct oofs`'s clock callback once the RTC driver exists. **Done** (2026-12-04, branch
+   `feat/rtc-wprot`): [s-rtc.md](s-rtc.md).
 7. **P7. The header's writer field is `OOD2`.** *Recommendation:* as built.
 8. **P8. A rename across volumes is `E_BADARG`** (it is a copy, the shell's). *Recommendation:* as built.
 9. **P9. Break waits for the file call to return** (`ofs_busy`). *Recommendation:* as built; a call can't take
@@ -186,7 +189,8 @@ Built from oofs's repository at `OOFS_PIN` by `git archive` into the build tree 
 
 - **A unit whose dirty sectors can never be written** (the card protected after writes were cached) can't be
   unmounted: `blk_unmount` writes them first and fails. P12 stops the case that tests met; a later S5 change might
-  drop them on `K_E_WPROT` (counted as lost, like a card change's).
+  drop them on `K_E_WPROT` (counted as lost, like a card change's). **Done** (2026-12-04, branch `feat/rtc-wprot`):
+  [s-rtc.md](s-rtc.md#write-protect-under-cached-writes).
 - **liboofs's one warning** at -O0: `catalog.c` line 246, "statement has no effect" (harmless; oofs's to look at).
 
 ## What S7 needs to know ##
