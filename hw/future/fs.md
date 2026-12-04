@@ -61,7 +61,8 @@ design is 2.x's; whether 1.x ever reads native volumes through the RP2350 is an 
 So the on-disk format owes the 6502 nothing: fields can be word-aligned for 16-bit loads, nodes can be larger than
 a sector, and caches as large as memory allows. With 2.x's flat 24-bit memory there are no bank windows in the
 driver: its buffers, cache and handles are 24-bit addresses, and block numbers are 32-bit from the start. GUI
-applications are native 65C816 code; OODOS 1.x's `.COM` programs run in the 1.x box ([below](#the-1x-box)).
+applications are native 65C816 code. OODOS 1.x's programs don't run on the OO-2: they are ported, not run (the
+owner, 2026-12-04; [below](#the-1x-box)).
 
 ## Layers ##
 
@@ -70,7 +71,6 @@ without a program noticing (the owner, 2026-11-21: "a unified API to OODOS is in
 
 ```
  2.x programs ──► OODOS file API (volumes, paths, handles, metadata)
- 1.x programs ──► the 1.x box's FCB layer ──┘   (CP/M mounts only)
                        │
         ┌──────────────┼───────────────┬──────────────────┐
    native FS      CP/M FS         offload driver      network driver
@@ -121,7 +121,7 @@ format, it doesn't translate it to FAT.
 **Decided (the owner, 2026-11-29): OODOS 2.x has no FCB interface.** Its file API is path and handle based, with
 calls for volumes, metadata and directories, and it is the only one 2.x programs have: the shell, the loader,
 OOUI's file dialog and GW-BASIC's disk I/O all use it. Function numbers are 2.x's own, set by its interface policy
-(oodos's phase E1, as the kickoff leaves it).
+(oodos's phase E1, as the kickoff leaves it; its decisions are set out in [oodos2.md](oodos2.md), D1).
 
 Why the FCBs go: no third-party CP/M program ever ran on OODOS (they are 8080 code), so the only FCB callers were
 OODOS's own, and each is better on paths. GW-BASIC gains most: Microsoft's source has CHDIR, MKDIR and RMDIR and
@@ -129,17 +129,16 @@ used handles on MS-DOS, which 1.x routes through an OEM hook (DIRHK) because CP/
 
 ### The 1.x box ###
 
-**Proposed, to reconcile two decisions.** The kickoff's decision 12 (2026-12-02) has OODOS 2.x run 1.x's `.COM`
-programs in the 65C816's emulation mode, in a 64 KB bank; those programs call 1.x's FCB functions. They are kept
-by putting them inside that bank's world and nowhere else, as Mac OS X's Classic environment kept the old system's
-calls:
+**Decided (the owner, 2026-12-04): no 1.x box.** The OO-2 doesn't run OO-1 software. This reverses the kickoff's
+decision 12 (2026-12-02), which had OODOS 2.x run 1.x's `.COM` programs in emulation mode, and with it the box this
+section proposed (1.x's BDOS, FCBs included, as a layer over 2.x's file API, seeing only CP/M mounts named by one
+letter; it is in this file's history). The owner's reason: "there really isnt any software for the oo-1 besides the
+ooamp. all the tooling gw-basic, etc... and ooamp can be ported to be native on the oo-2 without all the baggage."
 
-- the 1.x box has 1.x's BDOS interface, FCBs included, as a layer over 2.x's file API;
-- a 1.x program sees only CP/M mounts whose names are single letters (`A:`-`P:`), each as that drive, in the user
-  area it was mounted with ([below](#cpm-volumes)). It never sees a native volume, as decided on 2026-11-21;
-- F_USERNUM (32) reports the mount's user and refuses any other; the password, label and XFCB functions answer as
-  1.x does on a drive without them;
-- 2.x's own interface has none of this.
+So the 2026-11-29 decision (no FCBs in 2.x) no longer needs reconciling with anything: 2.x has no FCB interface
+anywhere. **The CP/M driver stays, for data exchange:** 1.x's disk images and card partitions are mounted as volumes
+and their files read and written, as cpmtools reaches them on Linux; their programs aren't run. What replaces 1.x's
+programs on the OO-2 is set out in [oodos2.md, D4](oodos2.md#d4-the-1x-box).
 
 ### One implementation in C ###
 
@@ -165,13 +164,12 @@ a volume with a flat folder of files, like any other. Drive letters and user num
 system has volumes. So OOUI's file dialog loses its drive and user choices: its top level is the mounted volumes,
 CP/M mounts among them, and a user area the owner wants to reach is mounted as a volume of its own.
 
-**Proposed:** the syntax, with a volume name for each mount (a single letter is a name too, and the one the
-[1.x box](#the-1x-box) sees):
+**Proposed:** the syntax, with a volume name for each mount (a single letter is a name too):
 
 ```
 MOUNT WORK: /disks/work.cpm             ; user 0, the default
 MOUNT WORK3: /disks/work.cpm /U:3       ; the same image's user 3, a second volume
-MOUNT A: /disks/games.cpm               ; a letter: a 1.x program sees it as A:
+MOUNT A: /disks/games.cpm               ; a one-letter name, like any other
 MOUNT OLD: SD0:P2 /F:oodos-32m          ; a raw CP/M partition, its format named
 MOUNT WORK3: /D                         ; unmount
 ```
@@ -578,13 +576,15 @@ pinned to a tag) is theirs to choose. This document stays oodos's design record;
 - **Running programs from a native volume:** the shell and the loader take paths, and the new executable format
   for native 65C816 programs that span banks.
 - **OODOS 2.x's file functions:** their numbers and calling convention (oodos's phase E1), and the C ABI the
-  library is compiled with for the 65C816 (which compiler; how it and OODOS share the direct page).
+  library is compiled with for the 65C816 (which compiler; how it and OODOS share the direct page). Set out, with
+  the executable format, in [oodos2.md](oodos2.md) (D1-D3), for the owner to decide.
 - **The RP2350's command set** for an offload driver: on the OO-2, the kickoff's device protocol (13a); on the
   OO-1, only if the next question is answered yes.
 - **Does OODOS 1.x ever read native volumes,** through the RP2350? Yes is mainly for moving disks between an OO-1
   and an OO-2; no keeps 1.x truly frozen, CP/M only.
-- **The 1.x box** ([above](#the-1x-box)): is it the way to keep both the 2026-11-29 decision (no FCBs in 2.x) and
-  the kickoff's decision 12 (1.x's `.COM` programs run on 2.x)?
-- **Settled, for the record:** volume naming (named volumes; a single letter is a name, the one the 1.x box sees),
+- **The 1.x box** ([above](#the-1x-box)): **decided, no box** (the owner, 2026-12-04). It asked whether the box
+  kept both the 2026-11-29 decision (no FCBs in 2.x) and the kickoff's decision 12 (1.x's `.COM` programs run on
+  2.x); decision 12 is reversed, so there is nothing to reconcile.
+- **Settled, for the record:** volume naming (named volumes; a single letter is a name too),
   by the 2026-11-29 decisions; the format's name, its repository, block and node sizes, the character set, folding
   and the longest name, on 2026-12-03.
