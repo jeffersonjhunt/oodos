@@ -9,8 +9,9 @@ and the commit it came from in oo2/MANIFEST, and tools/check.sh checking them. U
 is still being designed, so a refresh takes a newer commit, and the diff it leaves is reviewed like any other.
 The repository is only read (git show), never changed; COMMIT is any name git takes (main, a tag, a hash).
 
-The check also assembles a file that includes oo2/backplane.inc with ca65 --cpu 65816, so a map that no longer
-assembles on its own is caught here, not at the first program that includes it (skipped, and said, without ca65).
+The check also assembles a file that includes oo2/backplane.inc, and one that includes oo2/bios.inc, with ca65 --cpu
+65816, so a header that no longer assembles on its own is caught here, not at the first program that includes it
+(skipped, and said, without ca65).
 """
 
 import hashlib
@@ -24,13 +25,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OO2 = os.path.join(ROOT, "oo2")
 MANIFEST = os.path.join(OO2, "MANIFEST")
 
-# What oo2/ holds: oo-2's path -> the name here.
+# What oo2/ holds: oo-2's path -> the name here. bios.inc is the ROM BIOS's own header: OODOS 2.x takes from it only
+# the boot record's names (RB_, RC_, RBF_, RCF_, which oo-2's hw/bios.md, "The boot record", says it names) and its
+# width macros; the rest of it is the BIOS's inside, which OODOS never relies on (S2, hw/future/s2-boot.md).
 FILES = [
     ("backplane/bios/backplane.inc", "backplane.inc"),
+    ("backplane/bios/bios.inc", "bios.inc"),
 ]
 
 HEADER = """\
-# The OO-2's register map for OODOS 2.x: a copy of oo-2's, not edited here (hw/future/oodos2.md, S0).
+# The OO-2's register map for OODOS 2.x, and the ROM BIOS's header for the boot record's names: copies of oo-2's, not
+# edited here (hw/future/oodos2.md, S0 and S2).
 #
 # Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
 # {short} ({full}):
@@ -95,14 +100,15 @@ def check():
         print("oo2: no ca65, so backplane.inc not assembled")
         return ok
     with tempfile.TemporaryDirectory() as tmp:
-        src = os.path.join(tmp, "map.s")
-        with open(src, "w") as f:
-            f.write('        .p816\n        .include "backplane.inc"\n')
-        run = subprocess.run(["ca65", "--cpu", "65816", "-I", OO2, src, "-o", os.path.join(tmp, "map.o")],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if run.returncode != 0 or run.stdout.strip():
-            print("oo2: backplane.inc doesn't assemble cleanly:\n" + run.stdout.decode(errors="replace"))
-            ok = False
+        for _, dst in FILES:
+            src = os.path.join(tmp, "map.s")
+            with open(src, "w") as f:
+                f.write(f'        .p816\n        .include "{dst}"\n')
+            run = subprocess.run(["ca65", "--cpu", "65816", "-I", OO2, src, "-o", os.path.join(tmp, "map.o")],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if run.returncode != 0 or run.stdout.strip():
+                print(f"oo2: {dst} doesn't assemble cleanly:\n" + run.stdout.decode(errors="replace"))
+                ok = False
     return ok
 
 

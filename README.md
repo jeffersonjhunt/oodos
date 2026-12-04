@@ -20,7 +20,8 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oodos/include/`](oodos/include/), [`oodos/cfg/`](oodos/cfg/), [`oodos/tools/`](oodos/tools/) | what a program builds with: `oodos.inc`, the link configs, the 65C816 rules gate, `make_card.sh` |
 | [`oodos/test/`](oodos/test/) | the tools' tests and the BDOS's model test |
 | [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
-| [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: a copy of oo-2's `backplane.inc`, refreshed by `tools/oo2_refresh.py` |
+| [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: copies of oo-2's `backplane.inc` and its ROM's `bios.inc` (the boot record's names), refreshed by `tools/oo2_refresh.py` |
+| [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot (stage S2, [hw/future/s2-boot.md](hw/future/s2-boot.md)); `tools/mkcard.py` puts it on a test card |
 | [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
 | [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API |
 | [`basic/`](basic/) | BASIC programs for the demo card |
@@ -63,9 +64,10 @@ test API, which the OO-2's tests already use (below): it still includes ooe-6502
 
 OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](hw/future/oodos2.md), D11 and S0) run on the
 emulator's OO-2 kit through ooe-6502's test API, which they take as a package from an ooe-6502 build tree. They want
-the API at **0.9.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); the API's
-versions only add, so a later one is taken), and boot the kit `oo2/0.5` from that build's source tree (or `OO2_KIT`).
-They need CMake 3.18 and a C++17 compiler.
+the API at **0.10.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); the
+API's versions only add, so a later one is taken), and boot the kit `oo2/0.7` from that build's source tree (or
+`OO2_KIT`). They need CMake 3.18, a C++17 compiler, cc65 and Python 3: the build makes the kernel's `BOOT.BIN` and the
+card it boots from (`tools/mkcard.py`).
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):

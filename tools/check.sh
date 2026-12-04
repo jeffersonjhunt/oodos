@@ -6,7 +6,8 @@
 #   1. oo1/, the frozen register map, is what oo1/MANIFEST says;
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
 #      the RSXs, OOLIB, OOUI, the examples), OODOS.SYS and its test programs (make -C oodos/sys), OOLDR
-#      (make -C oodos/ldr) and the books' examples (make -C docs/examples);
+#      (make -C oodos/ldr) and the books' examples (make -C docs/examples); and OODOS 2.x's kernel, BOOT.BIN
+#      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's);
 #   3. make -C oodos/sys check (mksys.py's tests);
 #   4. GW-BASIC: make -C oodos/gwbasic (the size gate and the translation ledger), then tools/gwlocale.sh (its
 #      images the same under LC_ALL=C and en_US.UTF-8);
@@ -14,8 +15,9 @@
 #   6. the Guides against the sources they describe, then the check's own tests (make -C docs check);
 #   7. no clock figure written as a number where HZ should be (tools/clock_literals.py);
 #   8. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check);
-#   9. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API: only when OOE_6502_BUILD
-#      names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's tests"); else said, and skipped.
+#   9. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
+#      card tools/mkcard.py makes: only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built
+#      (README.md, "The OO-2's tests"); else said, and skipped.
 #
 # Needs cc65 (ca65, ld65, ar65) and Python 3; step 9 CMake and a C++17 compiler too. Not here yet, as they need
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case),
@@ -47,7 +49,8 @@ programs() {
     make -s -C "$root/oodos" BUILD="$build/oodos" all utils &&
         make -s -C "$root/oodos/sys" BUILD="$build/sys" &&
         make -s -C "$root/oodos/ldr" BUILD="$build/ldr" &&
-        make -s -C "$root/docs/examples" BUILD="$build/examples"
+        make -s -C "$root/docs/examples" BUILD="$build/examples" &&
+        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel"
 }
 
 step oo1 manifest
