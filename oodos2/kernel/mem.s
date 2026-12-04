@@ -8,6 +8,10 @@
 ;     them, found first fit. A page is named by its number, its address / 256: page $0123 is $012300, bank $01.
 ;   - **the bank 0 pool,** $0000-$F7FF, for stacks and direct pages (which the 65C816 keeps in bank 0): a page at a
 ;     time, a byte a page saying its owner (b0_own) and, at a run's first page, its length (b0_len).
+;   - (S5) **DMA-only memory,** the RAM under the top megabyte ($F00000-$FFFFFF), which only DMA reaches: D3's class
+;     of its own, for the sector cache first. Units of 4 KB (DM_UNIT), the bank 0 pool's form: a byte a unit for
+;     its owner (dm_own) and, at a run's first unit, its length (dm_len). dm_probe finds whether it is there (the
+;     boot record doesn't say: the ROM counts the CPU's RAM only). Never handed to a program as a pointer (D3).
 ;
 ; The fixed regions are held at mem_init, owner OWN_FIXED, which no call frees: bank 0 (the pool's and the system
 ; area's: the page allocator never hands it out) and bank 1 (the kernel: its code, data and BSS, s2-boot.md's P2) in
@@ -40,6 +44,11 @@ m_runs:         .res    K_RUNS * RUN_SIZE
 b0_own:         .res    B0_PAGES       ; the pool: each page's owner, 0 free
 b0_len:         .res    B0_PAGES       ;   and at a run's first page its pages, else 0
 b0_used:        .res    2              ; pool pages held, the fixed ones too
+dm_units:       .res    2              ; DMA-only memory's units: DM_UNITS if dm_probe found it, else 0
+dm_used:        .res    2              ;   units held
+dm_own:         .res    DM_UNITS       ;   each unit's owner, 0 free
+dm_len:         .res    DM_UNITS       ;   and at a run's first unit its units, else 0
+dm_pat:         .res    8              ; dm_probe: what it wrote, and what came back
 
         .code
         .a8
@@ -578,14 +587,17 @@ b0_avail:
         pla
         rts
 
-; k_owner_free: everything owner A holds, in both: what a program's end does. X the page allocator's pages freed,
-; Y the pool's. Carry set, A K_E_BADARG: owner 0 or OWN_FIXED. A changed.
+; k_owner_free: everything owner A holds, in all three: what a program's end does. X the page allocator's pages
+; freed, Y the pool's (DMA-only memory's freed too, not counted). Carry set, A K_E_BADARG: owner 0 or OWN_FIXED.
+; A changed.
 k_owner_free:
         .a8
         .i16
         jsr     own_ok
         bcs     @ret
         pha
+        jsr     dm_free_owner          ; (S5)
+        lda     1,s
         jsr     b0_free_owner          ; X: the pool's pages
         phx
         lda     3,s                    ; the owner again
@@ -594,3 +606,262 @@ k_owner_free:
         pla
         clc
 @ret:   rts
+
+; --- DMA-only memory (S5) ------------------------------------------------------------------------------------------
+
+; dm_init: DMA-only memory empty, X units of it (DM_UNITS if dm_probe found it, 0 if not). Carry clear. A and X
+; changed.
+dm_init:
+        .a8
+        .i16
+        cpx     #DM_UNITS + 1
+        bcc     :+
+        ldx     #DM_UNITS
+:       stx     dm_units
+        ldx     #0
+        stx     dm_used
+:       stz     dm_own,x
+        stz     dm_len,x
+        inx
+        cpx     #DM_UNITS
+        bcc     :-
+        clc
+        rts
+
+; dm_probe: is the RAM under the top megabyte there? Two patterns written by DMA (channel 3, /TOPRAM) to its first
+; and its last unit, then both read back: X DM_UNITS if both came back, else 0. Interrupts as they are; the main
+; line only. A, X and Y changed.
+dm_probe:
+        .a8
+        .i16
+        A16
+        lda     #$A55A
+        sta     dm_pat
+        lda     #$3CC3
+        sta     dm_pat + 2
+        A8
+        ldx     #0
+        jsr     dmp_put                ; the first unit's first bytes,
+        ldx     #2
+        jsr     dmp_put                ;   and the last unit's
+        ldx     #0
+        jsr     dmp_get
+        bne     @none
+        ldx     #2
+        jsr     dmp_get
+        bne     @none
+        ldx     #DM_UNITS
+        rts
+@none:  ldx     #0
+        rts
+
+; dmp_put: dm_pat's word X/2 (X 0 or 2: the first or the last unit) to its place. dmp_get: back into dm_pat + 4,
+; Z set if it is the same. A, X and Y changed.
+dmp_put:
+        .a8
+        .i16
+        jsr     dmp_at
+        A16
+        txa
+        clc
+        adc     #.loword(dm_pat)
+        sta     cp_src
+        A8
+        lda     #OS_BANK
+        sta     cp_src + 2
+        stz     cp_src + 3             ; the CPU's view
+        lda     #DMA_SP_RAM
+        sta     cp_dst + 3
+        jmp     k_copy
+dmp_get:
+        .a8
+        .i16
+        phx
+        jsr     dmp_at
+        A16
+        lda     cp_dst
+        sta     cp_src
+        lda     cp_dst + 2             ; (the bank)
+        sta     cp_src + 2
+        lda     #.loword(dm_pat + 4)
+        sta     cp_dst
+        A8
+        lda     #DMA_SP_RAM
+        sta     cp_src + 3
+        lda     #OS_BANK
+        sta     cp_dst + 2
+        stz     cp_dst + 3
+        jsr     k_copy
+        plx
+        A16
+        lda     dm_pat,x
+        cmp     dm_pat + 4
+        A8
+        rts
+dmp_at:  ;  cp_dst: the first unit's address (X 0) or the last unit's (X 2); cp_len 2.
+        .a8
+        .i16
+        A16
+        lda     #2
+        sta     cp_len
+        stz     cp_dst
+        lda     #^DM_BASE
+        cpx     #0
+        beq     :+
+        lda     #^(DM_BASE + (DM_UNITS - 1) * DM_UNIT)
+        sta     cp_dst + 2
+        lda     #.loword(DM_BASE + (DM_UNITS - 1) * DM_UNIT)
+        sta     cp_dst
+        A8
+        rts
+:       sta     cp_dst + 2
+        A8
+        rts
+
+; dm_alloc: X units (1 to DM_RUN_MAX) of DMA-only memory for owner A, first fit. Carry clear: X the first unit (its
+; address DM_BASE + X x DM_UNIT). Carry set, A the error: K_E_BADARG, K_E_NOMEM (none there, or no run so long).
+; A, X and Y changed.
+dm_alloc:
+        .a8
+        .i16
+        sta     m_own
+        stx     m_req
+        jsr     own_ok
+        bcs     @ret
+        A16
+        lda     m_req
+        beq     @badarg
+        cmp     #DM_RUN_MAX + 1
+        bcs     @badarg
+        ldx     #0                     ; X: the run's first unit tried
+@try:   txa
+        clc
+        adc     m_req
+        cmp     dm_units
+        beq     :+
+        bcs     @nomem                 ; not before the end
+:       A8
+        txy                            ; Y: each of its units free?
+:       lda     dm_own,y
+        bne     @used
+        iny
+        A16
+        tya
+        stx     m_s
+        sec
+        sbc     m_s
+        cmp     m_req
+        A8
+        bcc     :-
+        ;  Units X to X + m_req - 1: owner A's, a run.
+        lda     m_req
+        sta     dm_len,x
+        A16
+        lda     m_req
+        clc
+        adc     dm_used
+        sta     dm_used
+        A8
+        phx
+        ldy     m_req
+        lda     m_own
+:       sta     dm_own,x
+        inx
+        dey
+        bne     :-
+        plx
+        clc
+@ret:   rts
+@used:  A16
+        iny                            ; on from the unit after the one in use
+        tyx
+        bra     @try
+@badarg:
+        A8
+        lda     #K_E_BADARG
+        sec
+        rts
+@nomem: A8
+        lda     #K_E_NOMEM
+        sec
+        rts
+
+; dm_free: the run at unit X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED), K_E_NOTFOUND (no
+; run starts there, or not A's). A, X and Y changed.
+dm_free:
+        .a8
+        .i16
+        sta     m_own
+        jsr     own_ok
+        bcs     @ret
+        cpx     dm_units
+        bcs     @none
+        lda     dm_len,x
+        beq     @none                  ; not a run's first unit
+        lda     dm_own,x
+        cmp     m_own
+        bne     @none
+        lda     dm_len,x
+        stz     dm_len,x
+        A16
+        and     #$00FF
+        tay
+        eor     #$FFFF
+        sec
+        adc     dm_used
+        sta     dm_used
+        A8
+:       stz     dm_own,x
+        inx
+        dey
+        bne     :-
+        clc
+@ret:   rts
+@none:  lda     #K_E_NOTFOUND
+        sec
+        rts
+
+; dm_free_owner: every unit owner A holds. X the units freed. Carry set, A K_E_BADARG: owner 0 or OWN_FIXED. A, X
+; and Y changed.
+dm_free_owner:
+        .a8
+        .i16
+        sta     m_own
+        jsr     own_ok
+        bcs     @ret
+        ldx     #0
+        ldy     #0                     ; Y: the units freed
+@unit:  cpx     dm_units
+        bcs     @end
+        lda     dm_own,x
+        cmp     m_own
+        bne     :+
+        stz     dm_own,x
+        stz     dm_len,x
+        iny
+:       inx
+        bra     @unit
+@end:   A16
+        tya
+        tax
+        eor     #$FFFF
+        sec
+        adc     dm_used
+        sta     dm_used
+        A8
+        clc
+@ret:   rts
+
+; dm_avail: X DMA-only memory's free units (in runs of any length). A kept.
+dm_avail:
+        .a8
+        .i16
+        pha
+        A16
+        lda     dm_units
+        sec
+        sbc     dm_used
+        tax
+        A8
+        pla
+        rts

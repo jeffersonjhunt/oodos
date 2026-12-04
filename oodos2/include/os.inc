@@ -42,6 +42,11 @@ E_BUSY          = $0006                ; in use by another
 ; A program OODOS ends itself gets one of these as its exit code:
 E_BREAK         = $0007                ; Break (the USB keyboard's Pause) ended it
 E_FAULT         = $0008                ; it ran BRK or COP
+; A device's (S5, the block devices; the file calls give them from S6):
+E_IO            = $0009                ; the device failed (a read or write error, no answer in time)
+E_NOMEDIA       = $000A                ; no card (or disk) in the slot
+E_WPROT         = $000B                ; write-protected, or mounted read-only
+E_CHANGED       = $000C                ; the card was changed since the last call: what was cached of it is gone
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled

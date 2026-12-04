@@ -315,7 +315,7 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
 k_oserr:
         .a8
         .i16
-        cmp     #K_E_BUSY + 1
+        cmp     #K_E_LAST + 1
         bcc     :+
         lda     #0
 :       A16
@@ -329,7 +329,10 @@ k_oserr:
 
         .rodata
 k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
+                .word   E_IO, E_NOMEDIA, E_WPROT, E_CHANGED                     ; (S5)
         .assert K_E_BADARG = 1 && K_E_NOMEM = 2 && K_E_NOTFOUND = 3 && K_E_FULL = 4 && K_E_BUSY = 5, error, "k_errmap"
+        .assert K_E_IO = 6 && K_E_NOMEDIA = 7 && K_E_WPROT = 8 && K_E_CHANGED = 9, error, "k_errmap: S5's"
+        .assert (* - k_errmap) / 2 = K_E_LAST + 1, error, "k_errmap: a word for each K_E_ code"
         .code
 
 ; --- a program: started ---------------------------------------------------------------------------------------------
@@ -544,6 +547,7 @@ prog_end:
         lda     #K_PID
         jsr     k_owner_free
         jsr     k_crlf
+        jsr     k_flush                ; (S5) the cache's writes on the card
         ldx     #.loword(s_end_a)
         jsr     k_puts
         lda     #K_PID
@@ -587,6 +591,21 @@ prog_end:
         stz     k_brk                  ; (a Break that ended it, or came as it ended, is spent)
         plp
         rts
+
+; k_flush: the block layer's blk_flush (every unit's dirty sectors to the card, and the card's FLUSH), and if it
+; failed, a line saying so with D1's code. A, X and Y changed.
+k_flush:
+        .a8
+        .i16
+        jsr     blk_flush
+        bcc     @ret
+        jsr     k_oserr
+        stx     k_num
+        ldx     #.loword(s_flush)
+        jsr     k_puts
+        jsr     k_dec
+        jsr     k_crlf
+@ret:   rts
 
 ; dec8: A (8 bits) in decimal. X and Y kept.
 dec8:
@@ -685,6 +704,7 @@ brk_idle:
         cmp     #BREAK_MS
         bcs     @first16
         A8
+        jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
         ldx     #.loword(s_brk_mon)
         jsr     k_puts
 :       lda     f:COM1 + UART_LSR
@@ -719,4 +739,5 @@ s_by_cop:       .byte   " by COP at ", 0
 s_code:         .byte   ", exit code ", 0
 s_brk_one:      .byte   $0D, $0A, "OODOS: Break (another within a second: the ROM's monitor)", $0D, $0A, 0
 s_brk_mon:      .byte   $0D, $0A, "OODOS: Break twice: to the ROM's monitor", $0D, $0A, 0
+s_flush:        .byte   "OODOS: the sector cache couldn't be written to the card: error ", 0
 s_brk_old:      .byte   $0D, $0A, "OODOS: Break (the ROM is older than BIOS 0.8: no way to its monitor)", $0D, $0A, 0

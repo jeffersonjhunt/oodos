@@ -126,8 +126,9 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
         name += static_cast<char>(m.rig.peek_physical(a));
     CHECK(name == "OODOS");
 
-    // The handlers: the tick's (ID $D) registered; every other ID the kernel's irq_unclaimed. Each runs on a page
-    // of the pool the kernel holds, with the kernel's data bank.
+    // The handlers: the tick's (ID $D) and, from S5, the SD card's (ID 7: a card put in or taken out) registered;
+    // every other ID the kernel's irq_unclaimed. Each runs on a page of the pool the kernel holds, with the kernel's
+    // data bank.
     const uint32_t ih = label(m, "k_irqh"), unclaimed = label(m, "irq_unclaimed");
     const uint16_t idp = word(label(m, "k_idp"));
     CHECK((idp & 0xFF) == 0 && idp < 0xF000);
@@ -136,8 +137,10 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     {
         const uint32_t e = ih + id * IH_SIZE;
         const bool claimed = m.rig.peek_physical(e + IH_FLAGS) & IHF_CLAIMED;
-        CHECK(claimed == (id == 0xD));
-        if (id != 0xD)
+        CHECK(claimed == (id == 0xD || id == 0x7));
+        if (id == 0x7)
+            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "sd_irq"));
+        else if (id != 0xD)
             CHECK((dword(m.rig, e) & 0xFFFFFF) == unclaimed);
         CHECK(word(e + IH_DP) == idp);
         CHECK(m.rig.peek_physical(e + IH_DBR) == 0x01);

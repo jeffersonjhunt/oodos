@@ -35,6 +35,10 @@
 #define E_BUSY          0x0006u /* in use by another */
 #define E_BREAK         0x0007u /* an exit code: Break ended the program */
 #define E_FAULT         0x0008u /* an exit code: the program ran BRK or COP */
+#define E_IO            0x0009u /* a device failed: a read or write error, or no answer in time (S5) */
+#define E_NOMEDIA       0x000Au /* no card in the slot */
+#define E_WPROT         0x000Bu /* write-protected, or mounted read-only */
+#define E_CHANGED       0x000Cu /* the card was changed: what was cached of it is gone */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */

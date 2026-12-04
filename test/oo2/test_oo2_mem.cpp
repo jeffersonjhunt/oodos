@@ -494,9 +494,11 @@ TEST(the_kernels_errors_map_into_os_calls_set)
     // know is E_BADARG.
     Kernel k;
     constexpr uint16_t E_BADARG_D1 = 2, E_NOMEM_D1 = 3, E_NOTFOUND_D1 = 4, E_FULL_D1 = 5, E_BUSY_D1 = 6;
+    // S5's: K_E_IO 6, K_E_NOMEDIA 7, K_E_WPROT 8, K_E_CHANGED 9 into E_IO 9 to E_CHANGED 12.
     const std::pair<uint8_t, uint16_t> map[] = {{E_BADARG, E_BADARG_D1}, {E_NOMEM, E_NOMEM_D1},
                                                 {E_NOTFOUND, E_NOTFOUND_D1}, {E_FULL, E_FULL_D1},
-                                                {5, E_BUSY_D1}, {0, E_BADARG_D1}, {99, E_BADARG_D1}};
+                                                {5, E_BUSY_D1}, {6, 9}, {7, 10}, {8, 11}, {9, 12},
+                                                {0, E_BADARG_D1}, {10, E_BADARG_D1}, {99, E_BADARG_D1}};
     for (const auto &[kernel, d1] : map)
     {
         const Result r = k.call("k_oserr", kernel);
@@ -504,6 +506,46 @@ TEST(the_kernels_errors_map_into_os_calls_set)
             std::printf("  K_E_ %u: %u, wanted %u\n", kernel, r.x, d1);
         CHECK(r.x == d1);
     }
+}
+
+// ---- DMA-only memory (S5) ------------------------------------------------------------------------------------------
+// mem.s's dm_: the RAM under the top megabyte in 4 KB units, which only DMA reaches. dm_probe needs the DMA controller
+// (the emulator's test, test_oo2_blk, sees the cache placed there); the allocator itself runs here.
+
+TEST(dma_only_memory_is_allocated_in_runs_and_freed_by_run_and_by_owner)
+{
+    constexpr uint16_t UNITS = 256;
+    Kernel k;
+    REQUIRE(!k.call("dm_init", 0, UNITS).carry);
+    CHECK(k.call("dm_avail").x == UNITS);
+    const Result a = k.call("dm_alloc", 2, 64);
+    CHECK(!a.carry && a.x == 0);
+    const Result b = k.call("dm_alloc", 3, 100);
+    CHECK(!b.carry && b.x == 64);
+    const Result c = k.call("dm_alloc", 2, 50);
+    CHECK(!c.carry && c.x == 164);
+    CHECK(k.call("dm_avail").x == UNITS - 214);
+    CHECK(k.call("dm_alloc", 4, 43).a == E_NOMEM); // 42 left
+    CHECK(k.call("dm_alloc", 4, 0).a == E_BADARG);
+    CHECK(k.call("dm_alloc", OWN_FIXED, 1).a == E_BADARG);
+    // Freed by run: only its owner's, only at its first unit; the hole is reused first fit.
+    CHECK(k.call("dm_free", 2, 64).a == E_NOTFOUND);
+    CHECK(k.call("dm_free", 3, 65).a == E_NOTFOUND);
+    CHECK(!k.call("dm_free", 3, 64).carry);
+    CHECK(k.call("dm_avail").x == UNITS - 114);
+    const Result d = k.call("dm_alloc", 4, 30);
+    CHECK(!d.carry && d.x == 64);
+    // Freed by owner, and by k_owner_free with the rest of what an owner holds.
+    const Result e = k.call("dm_free_owner", 2);
+    CHECK(!e.carry && e.x == 114);
+    CHECK(k.call("dm_avail").x == UNITS - 30);
+    REQUIRE(!k.alloc(4, 3).carry);
+    const Result f = k.call("k_owner_free", 4);
+    CHECK(!f.carry && f.x == 3);
+    CHECK(k.call("dm_avail").x == UNITS);
+    // None there (dm_probe found none): nothing to give.
+    REQUIRE(!k.call("dm_init", 0, 0).carry);
+    CHECK(k.call("dm_alloc", 2, 1).a == E_NOMEM);
 }
 
 int main()
