@@ -1,10 +1,12 @@
 # 2. Programs
 
 How OODOS starts a native program and how the program ends. **Since stage S7 a program is a `.816` file on an OOFS
-volume** ([chapter 6](06-the-816-format.md)), run by its path: by another program through
-[`$0400 PROC_RUN`](03-function-reference.md#os-0400), or by ^R at the kernel's idle loop, which runs `START.816`
-(below). S4's way, a program put in memory at `$020000` by whoever is testing it, is kept for the tests, and comes
-first for ^R. The ways a program ends, and its memory freed by its owner, are the same for both.
+volume** ([chapter 6](06-the-816-format.md)), run by its path through
+[`$0400 PROC_RUN`](03-function-reference.md#os-0400): since stage S8, by the shell, when its name is typed at the
+prompt ([the OODOS 2.x User's Guide](../oodos2-users-guide/02-volumes-and-programs.md#programs)), or by another
+program. S4's way, a program put in memory at `$020000` by whoever is testing it and started by ^R, is kept for the
+tests in the **debugging kernel** only (below). The ways a program ends, and its memory freed by its owner, are the
+same for both.
 
 ## Programs from a path
 
@@ -15,16 +17,16 @@ exit code and how it ended, and goes on. The child starts with its parent's curr
 own process ID (the next free one: a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.md#os-0402)).
 Programs nest up to seven deep.
 
-**^R** at the idle loop (after the banner, the line "Idle: ... ^R runs 02:0000 or START.816.") runs, in order:
+**The shell is a program too** (stage S8, [hw/future/s8-shell.md](../../hw/future/s8-shell.md)). At boot the
+kernel mounts the card's `SYSTEM.OOF` as `SYSTEM:` and runs `SYSTEM:/System/SHELL.816` as process 2, with the path
+of `SYSTEM:/System/Startup` as its command line; whenever the shell ends (`EXIT`, Break at its prompt), the kernel
+runs it again, with none, in the folder it was in. Every program typed at the prompt is the shell's child, through
+`PROC_RUN`, so it is process 3 or more, its parent 2, and the shell says how it ended. With no `SYSTEM.OOF` or no
+shell the kernel says why and waits at its **console**: Return tries again, ^T gives the status, Break twice leaves
+for the ROM's monitor ([the User's Guide](../oodos2-users-guide/01-starting.md#when-there-is-no-shell)).
 
-1. the S4 program at `$020000`, if an `OO2P` header is there (below);
-2. otherwise **`/START.816` on the first mounted volume**, with no command line, as process 2. With no volume
-   mounted, or no such file, or one the loader refuses, OODOS says why: "OODOS: no OO2P image at 02:0000, and
-   /START.816 on the first volume can't be run: error n" (the code is [chapter 1](01-the-system-call.md#errors)'s),
-   or, without `OOFS.BIN`, "OODOS: no program: no OO2P image at 02:0000, and no file calls for START.816".
-
-A volume is mounted by a program ([`FS_MOUNT`](03-function-reference.md#os-0300)) and stays mounted after it ends;
-the shell (stage S8) will mount the boot volume and run programs by name.
+A volume is mounted by a program ([`FS_MOUNT`](03-function-reference.md#os-0300)), the shell's `MOUNT` among them,
+and stays mounted after it ends.
 
 ## S4's program header
 
@@ -46,8 +48,11 @@ assembly program writes its own.
 
 ## How it starts
 
-At the kernel's idle loop, **^R**, on COM1 or the USB keyboard, starts the program at `$020000` if its `OO2P` header
-is there (otherwise `START.816`, above). The kernel reads its header and refuses one it can't run, saying why:
+**Only the debugging kernel** (`make -C oodos2/kernel DEBUG=1`, which the tests of stages S2-S7 boot) keeps ^R.
+There, at the kernel's console, **^R**, on COM1 or the USB keyboard, starts the program at `$020000` if its `OO2P`
+header is there; without one it says "OODOS: no OO2P image at 02:0000". (S7's `START.816`, which ^R ran when there
+was no header, went with S8: the shell runs programs by name.) The kernel reads the header and refuses one it can't
+run, saying why:
 
 - "OODOS: the program's header at 02:0000 isn't one S4 runs" (a length, pages, stack or entry out of range);
 - "OODOS: the program's pages at 02:0000 aren't free", or "OODOS: no memory for the program".
@@ -69,6 +74,11 @@ The program starts at `PH_ENTRY` with:
 
 ## How a program ends
 
+The kernel speaks for a program it started itself, S4's by ^R; for a program the shell or another program ran, it says
+nothing, and the parent reports the end (the shell's words are in
+[the User's Guide](../oodos2-users-guide/02-volumes-and-programs.md#how-a-program-ended)). What the kernel says for
+S4's:
+
 | How | Its exit code | The kernel says |
 |---|---|---|
 | [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | A | "OODOS: program 2 ended, exit code n" |
@@ -78,21 +88,27 @@ The program starts at `PH_ENTRY` with:
 
 Whichever way it ends, **its files are closed and then everything its ID holds is freed**: its segments or pages,
 its direct page, its stack and its command line, and in later stages whatever else it allocated. Its process record
-keeps its exit code until the next program. Then the kernel's idle loop goes on, or, for a program another ran, its
-parent's `PROC_RUN` returns the code and how it ended (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`), and the kernel says
-nothing: the end is the parent's to report. Break and a fault end only the running program, never its parent.
+keeps its exit code until the next program. Then, for a program another ran, its parent's `PROC_RUN` returns the
+code and how it ended (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`), and the kernel says nothing: the end is the parent's to
+report. Break and a fault end only the running program, never its parent.
 
 **Break** while the program runs its own code ends it at once. While it is inside a call, OODOS ends it when the
 call returns, or while the call waits (a program waiting in [`CON_IN`](03-function-reference.md#os-0101) for a key
-is ended by Break). With no program running, Break is said ("OODOS: Break (another within a second: the ROM's
-monitor)"), and **a second Break within a second leaves OODOS for the ROM's monitor**, with a ROM of BIOS 0.8 or later
-(older ones couldn't be left safely; OODOS then stays and says so).
+is ended by Break). **Break throws away the keys typed ahead**, in the console's queue, so that what was typed for
+the program stopped doesn't reach the shell (S8, PROPOSED). Break at the shell's prompt ends the shell, like any
+program: the kernel says so ("OODOS: Break (another within a second: the ROM's monitor)") and runs the shell again.
+**A second Break within a second of the first leaves OODOS for the ROM's monitor**, whatever each one stopped, with
+a ROM of BIOS 0.8 or later (older ones couldn't be left safely; OODOS then stays and says so). OODOS syncs its
+volumes first. [`$0006 OS_MONITOR`](03-function-reference.md#os-0006) does the same for a program (the shell's
+`MONITOR`).
 
 **^C** isn't read by OODOS: it is a key like any other, for the program to read, from COM1 or the USB keyboard.
 
 ## While it runs
 
-The console's input is the program's: OODOS's idle loop, which reads ^T and ^R, doesn't run. Keys typed while the
-program runs (on COM1 or the USB keyboard) wait in the console's queue for its
-[`CON_IN`](03-function-reference.md#os-0101); any it leaves are the idle loop's when it ends. An interrupt from a
-card no driver claims is still counted and its card silenced, but the report waits for the program's end.
+The console's input is the program's: OODOS reads no control keys of its own while a program runs (the shell reads
+^T at its prompt, by [`$0004 OS_STATUS`](03-function-reference.md#os-0004)). Keys typed while the program runs (on
+COM1 or the USB keyboard) wait in the console's queue for its [`CON_IN`](03-function-reference.md#os-0101); any it
+leaves are the next reader's when it ends (the shell's), unless it ended by Break. An interrupt from a card no driver
+claims is still counted and its card silenced, but the report waits until a program asks for it,
+[`$0005 OS_NOTICE`](03-function-reference.md#os-0005), as the shell does before each prompt.

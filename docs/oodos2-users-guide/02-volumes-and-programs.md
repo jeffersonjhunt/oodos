@@ -1,0 +1,125 @@
+# 2. Volumes and programs
+
+## Volumes and paths
+
+A **volume** is an OOFS file system, held in a file on the card, with a name: `SYSTEM` for the system volume, and
+whatever name it was mounted with for the others. Up to 8 are mounted at once; [`MOUNT`](03-commands.md#sh-mount)
+lists them, mounts one and unmounts one. Volumes hold **folders** and **files**; a name is found in either case
+([the Programmer's Guide, chapter 5](../oodos2-programmers-guide/05-files.md) has the rules for names).
+
+A **path** names a file or folder:
+
+| Path | Names |
+|---|---|
+| `SYSTEM:/System/Startup` | on the volume `SYSTEM:`, from its root |
+| `/System/Startup` | on the current volume, from its root |
+| `System/Startup`, `Startup` | from the current folder |
+| `..` | the folder above (`../Other`) |
+| `.` | the current folder |
+| `APPS:` | the current folder that the volume `APPS:` had last (each volume keeps its own) |
+
+The **current folder** is the prompt's. [`CD`](03-commands.md#sh-cd) changes it; so does a volume's name alone,
+typed as a command: `APPS:` is `CD APPS:`. A program the shell runs starts in the shell's current folder.
+
+The FAT side of the card isn't a volume: its files are named only by `MOUNT`, which takes the name of an image file
+there (`MOUNT WORK: WORK.OOF`).
+
+## Programs
+
+A command that isn't a built-in is a **program**: a `.816` file, or a **bundle** (a folder flagged as one, holding
+its program as `COMMAND.816`). The shell looks for it:
+
+1. in the **current folder**, then
+2. in **`SYSTEM:/System/Commands`**,
+
+and in each, as the name typed, then with `.816` added, then with `.APP` added; the first that is a program is run.
+`ASM` finds `ASM.816`; `TOOL` finds the bundle `TOOL.APP`, or a bundle named `TOOL`. A file is a program if its name
+ends in `.816` or its type is `X816`; a folder, only if it is a bundle. A name with a `:` or a `/` in it is a path,
+and is run as it is (with `.816` or `.APP` tried after it), not searched for: `APPS:/BIN/TWO.816`, `/BIN/TWO`.
+
+The rest of the line, after the name and its spaces, is the program's **command line**: `ASM x4 and more` gives
+`ASM.816` the line `x4 and more`. One program runs at a time; it may run others in turn.
+
+A program not found is said: `FROB: no such command or program`. One found that OODOS won't run is said with the
+reason, in words: `MAGIC.816: not a program OODOS runs`.
+
+## How a program ended
+
+When a program ends, the shell says how, unless it ended well:
+
+| The program | The shell says |
+|---|---|
+| ended with exit code 0 | nothing |
+| ended with another exit code | `NAME: exit code n` |
+| was stopped by Break | `NAME: ended by Break` |
+| ran into `BRK` or `COP` (a fault) | `NAME: ended by a fault (BRK or COP)` |
+
+`NAME` is the name as typed. Whichever way it ended, its files are closed and its memory freed; the shell goes on.
+
+## Startup
+
+At boot the shell runs **`SYSTEM:/System/Startup`**, a text file, before its first prompt: each line as if typed,
+in order. Its format:
+
+- one command a line, as typed at the prompt: a built-in or a program, with its arguments;
+- a line that starts with `;`, or the rest of a line after a space and a `;`, is a comment;
+- blank lines are ignored; lines end with CR, LF or both; a line is 255 characters at most (a longer one is said
+  and skipped);
+- only the first 4095 bytes are read.
+
+The usual use is mounting the card's other volumes:
+
+```
+; Startup: mount the work volume
+MOUNT WORK: WORK.OOF
+CD WORK:/
+```
+
+A line that fails says so and the next runs. `EXIT` in Startup ends the shell, which OODOS then starts again
+without Startup. Startup runs once a boot; when the shell is started again (after Break or `EXIT`), it doesn't.
+Change it with any program that writes files, or on a PC with the `oofs` tool ([chapter 4](04-making-a-card.md)).
+
+## Before each prompt
+
+Before each prompt the shell:
+
+- lets OODOS say what it kept to say: an interrupt from a card with no driver, or a card change;
+- writes everything waiting to the card (so a card taken out at the prompt has all that was written);
+- mounts `SYSTEM.OOF` again as `SYSTEM:` if a card change dropped it, saying
+  `shell: SYSTEM.OOF mounted again as SYSTEM:` (or, once, why not); a folder on a volume that went with the card is
+  left for `SYSTEM:/`.
+
+Other volumes a card change dropped are mounted again by `MOUNT`.
+
+## Errors
+
+The shell says an error in words, after what failed: `TYPE: NOPE: not found`. The words, and OODOS's numbers for
+them (the kernel's console says the number):
+
+| Number | Words |
+|---|---|
+| 1 | no such function |
+| 2 | an argument is out of range |
+| 3 | not enough memory |
+| 4 | not found |
+| 5 | too many open (a table is full) |
+| 6 | in use |
+| 7 | ended by Break |
+| 8 | ended by a fault |
+| 9 | the device failed |
+| 10 | no card in the slot |
+| 11 | write-protected or read-only |
+| 12 | the card was changed |
+| 13 | the name is taken |
+| 14 | the folder isn't empty |
+| 15 | not a folder |
+| 16 | a folder |
+| 17 | a name the rules refuse |
+| 18 | the volume is full |
+| 19 | not an OOFS volume OODOS reads |
+| 20 | the volume is damaged (fsck.oofs it) |
+| 21 | the clock isn't set |
+| 22 | not a program OODOS runs |
+
+A number past these is said as `error n`. The Programmer's Guide names each: `E_NOTFOUND` is 4
+([chapter 1](../oodos2-programmers-guide/01-the-system-call.md#errors)).

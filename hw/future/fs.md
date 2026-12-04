@@ -573,6 +573,10 @@ pinned to a tag) is theirs to choose. This document stays oodos's design record;
   each move, held in the 65C816's cache and written back) or in a small file per folder.
 - **Crash safety:** ordered writes alone, or ordered writes with the intent log.
 - **The partition map** for raw media: native volumes, CP/M partitions, and perhaps a small FAT partition for a PC.
+  **Waits until after 2.0** (the owner, 2026-12-04, with what `SYSTEM:` is: [oodos2.md, D6](oodos2.md#d6-the-shell-the-loader-and-the-users-view)):
+  the SD card stays a FAT card that any PC formats, holding `BOOT.BIN`, `OOFS.BIN` and `SYSTEM.OOF`, an OOFS image
+  the kernel mounts as `SYSTEM:`; further OOFS images on it are further volumes, mounted by Startup. Nothing a
+  program sees changes when a map comes: volumes are named, and a partition would be one more place to mount from.
 - **Running programs from a native volume:** the shell and the loader take paths, and the new executable format
   for native 65C816 programs that span banks.
 - **OODOS 2.x's file functions:** their numbers and calling convention (oodos's phase E1), and the C ABI the

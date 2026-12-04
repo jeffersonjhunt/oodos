@@ -1,0 +1,89 @@
+# 1. Starting
+
+## The card
+
+OODOS 2.x starts from the SD card. The card is an ordinary FAT card, as a PC formats it, and holds three files
+([chapter 4](04-making-a-card.md) makes one):
+
+- `BOOT.BIN`, the kernel, which the ROM loads and runs;
+- `OOFS.BIN`, the file system's code, which the kernel loads;
+- `SYSTEM.OOF`, an OOFS volume in a file: the **system volume**, which holds the shell and its commands.
+
+Further OOFS volumes in files may sit beside them; the shell mounts them (Startup, [chapter 2](02-volumes-and-programs.md#startup)).
+
+## The boot
+
+At power-up the ROM tests the machine, shows its splash and, if the card is in, loads `BOOT.BIN` (a key while it
+says "a key for the monitor" stays in the ROM's monitor instead). The kernel then says what it finds, a line each:
+its version, the ROM's, the memory, the cards, the clock, the SD card, the keyboard, `OOFS.BIN`. Then:
+
+```
+System: SYSTEM.OOF mounted as SYSTEM:
+```
+
+and it runs the shell, `SYSTEM:/System/SHELL.816`. The shell runs the lines of `SYSTEM:/System/Startup` first, then
+shows its prompt:
+
+```
+SYSTEM:/> 
+```
+
+Everything is said on COM1 and on the screen alike, and a key may come from either: the USB keyboard or a terminal
+on COM1.
+
+## The prompt
+
+The prompt is the current folder, the volume's name, a colon and the folder's path, then `> `. `SYSTEM:/` is the
+system volume's root; `APPS:/BIN> ` would be the folder `BIN` on the volume `APPS:`. Type a command and Return:
+a built-in ([chapter 3](03-commands.md)), or the name of a program ([chapter 2](02-volumes-and-programs.md#programs)).
+
+## Typing a line
+
+A line is 255 characters at most.
+
+| Key | What it does |
+|---|---|
+| Backspace (or Delete) | takes back the last character |
+| ^U or ^X | takes back the whole line |
+| ^P, or the up arrow on a terminal | the line before, from the last 8 typed; again for the one before that |
+| ^N, or the down arrow | the next line back toward the newest; past it, an empty line |
+| ^T | the status (as [`STATUS`](03-commands.md#sh-status) says it), then the prompt and the line again |
+| ^C | drops the line, and gives a new prompt |
+| Return | runs the line |
+
+On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held. Names are
+taken in either case.
+
+A word with spaces in it, a name, goes in double quotes: `TYPE "My notes"`. A `;` that starts a line, or follows a
+space, starts a comment: the rest of the line is ignored.
+
+## Break
+
+**Break** (Pause/Break on the USB keyboard) stops whatever is running, at once:
+
+- in a program, the program ends, the shell says so ("`NAME: ended by Break`") and gives its prompt again;
+- at the prompt, or in a built-in command, the shell itself ends: OODOS says
+  "`OODOS: Break (another within a second: the ROM's monitor)`" and starts the shell again, in the folder it was in,
+  without Startup.
+
+Either way, the keys typed ahead are thrown away. **Break twice within a second leaves OODOS for the ROM's
+monitor**, with the volumes synced first: the same as the [`MONITOR`](03-commands.md#sh-monitor) command. From the
+monitor, a reset boots the card again.
+
+## When there is no shell
+
+If the kernel can't mount `SYSTEM.OOF` or can't run the shell, it says why, then waits at its own **console**:
+
+```
+OODOS: no SYSTEM.OOF on the card: no system volume and no shell; error 4
+OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.
+```
+
+Other reasons it gives: no `OOFS.BIN` on the card ("no file calls"), `SYSTEM.OOF` there but not a volume OODOS
+reads ("can't be mounted as SYSTEM:: error n"), or `SHELL.816` missing or refused ("can't be run: error n"); and
+"the shell faulted" if the shell itself ran into `BRK` or `COP`. The error numbers are chapter 2's
+([Errors](02-volumes-and-programs.md#errors)).
+
+At the console the keys typed are echoed and do nothing else, but for three: **Return** tries the system volume and
+the shell again (put the right card in first: a card change is taken), **^T** says the status, and **Break twice**
+within a second goes to the ROM's monitor.

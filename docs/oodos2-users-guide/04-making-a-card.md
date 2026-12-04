@@ -1,0 +1,53 @@
+# 4. Making a card
+
+A card for OODOS 2.x is an SD card formatted FAT, as a PC formats it, holding `BOOT.BIN`, `OOFS.BIN` and
+`SYSTEM.OOF` ([chapter 1](01-starting.md#the-card)). `SYSTEM.OOF` is an OOFS volume made on a host by oofs's own
+tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
+([hw/future/oodos2.md, D6](../../hw/future/oodos2.md#d6-the-shell-the-loader-and-the-users-view)).
+
+## What SYSTEM.OOF holds
+
+| Path | What |
+|---|---|
+| `/System/SHELL.816` | the shell, which OODOS runs at boot (type `X816`) |
+| `/System/Startup` | the shell's commands at boot ([chapter 2](02-volumes-and-programs.md#startup); type `TEXT`) |
+| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere |
+
+## Building one
+
+From a checkout of the oodos repository, with Docker (for the C compiler's image), cc65 and a host C compiler:
+
+```
+make -C oodos2 card
+```
+
+builds each piece and writes **`oodos2/build/card/oodos2.img`**, the whole card, with `SYSTEM.OOF` beside it. It
+takes oofs from its git repository (`OOFS_REPO`, `~/workspace/oofs` unless given) at the version the tests use.
+`STARTUP=file` puts that file as `/System/Startup` (the default has comments only); `SIZE=4M` makes `SYSTEM.OOF`
+bigger than its 2 MB; `OUT=dir` writes elsewhere.
+
+Write the image to a card with any raw writer (on Linux, `dd if=oodos2.img of=/dev/sdX bs=1M`, the card's device),
+or give it to the emulator's SD slot. The card is then an ordinary FAT card: a PC can add files to it.
+
+## Adding commands and volumes
+
+`tools/mksyscard.py` is what `make card` runs, and takes more:
+
+```
+python3 -I tools/mksyscard.py --mkfs mkfs.oofs --oofs oofs --boot BOOT.BIN --oofsbin OOFS.BIN \
+    --shell SHELL.816 [--startup FILE] [--command NAME=PATH ...] [--file NAME=PATH ...] [--size SIZE] OUT.IMG
+```
+
+- `--command NAME=PATH` puts a program in `/System/Commands` as `NAME`: a `.816` file (given the type `X816`), or a
+  folder, which goes in as a bundle with everything in it (`--command TOOL.APP=dir`, run as `TOOL`).
+- `--file NAME=PATH` puts a file on the card's FAT side: another OOFS volume, say, for Startup to mount. Make one
+  with `mkfs.oofs -s 1M -L Work WORK.OOF`, fill it with `oofs WORK.OOF cp file :name`, then give it as
+  `--file WORK.OOF=WORK.OOF` and add `MOUNT WORK: WORK.OOF` to Startup.
+
+A volume's files can also be changed later, on a PC, with the card's `SYSTEM.OOF` copied off and back:
+`oofs SYSTEM.OOF cp prog.816 :System/Commands/prog.816`, then `oofs SYSTEM.OOF settype System/Commands/prog.816
+X816`.
+
+**Partitions** aren't used: the card is one FAT file system, and OODOS's volumes are files in it. A partition map, so
+that an OOFS volume could have a partition of its own, waits until after 2.0 (the owner, 2026-12-04;
+[hw/future/fs.md](../../hw/future/fs.md#open-questions)).

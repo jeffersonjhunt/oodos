@@ -36,6 +36,33 @@
   "status": "built"
  },
  {
+  "number": "$0004",
+  "name": "OS_STATUS",
+  "documented": true,
+  "anchor": "os-0004",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 8",
+  "status": "built"
+ },
+ {
+  "number": "$0005",
+  "name": "OS_NOTICE",
+  "documented": true,
+  "anchor": "os-0005",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 8",
+  "status": "built"
+ },
+ {
+  "number": "$0006",
+  "name": "OS_MONITOR",
+  "documented": true,
+  "anchor": "os-0006",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 8",
+  "status": "built"
+ },
+ {
   "number": "$0100",
   "name": "CON_OUT",
   "documented": true,

@@ -1,7 +1,7 @@
 # 6. The .816 format
 
 A **`.816` file** is a native program on an OOFS volume: what [`$0400 PROC_RUN`](03-function-reference.md#os-0400)
-runs by its path, and what ^R runs as `START.816` ([chapter 2](02-programs.md#how-it-starts)). It holds the
+runs by its path, as the shell does for a name typed at its prompt ([chapter 2](02-programs.md)). It holds the
 program's **segments**, each a run of bytes that goes within one bank wherever OODOS puts it, and the
 **relocations** that patch the addresses in them once OODOS has chosen. So a program's code, constants and data can
 each have a bank, its code more than one, and none of it assumes where it was linked. Stage S7 built it
@@ -85,7 +85,7 @@ its segment's bytes in the file; a segment and a target name a segment in the ta
 
 ## How a program starts
 
-[`PROC_RUN`](03-function-reference.md#os-0400) (or ^R) opens the file by its path, which may name a **bundle**, a
+[`PROC_RUN`](03-function-reference.md#os-0400) opens the file by its path, which may name a **bundle**, a
 folder flagged as one, to run its `COMMAND.816`. The file's type isn't read: what OODOS checks is the header.
 Then, **before taking any memory**, it checks the header and every segment entry as above, and refuses a file that
 breaks a rule with `E_BADPROG`, as it does a relocation out of range when it comes to it. The program's process ID
