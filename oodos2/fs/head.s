@@ -5,10 +5,11 @@
 ; card at boot (kernel/fs.s's ofs_load) and held as the kernel's own memory. Its first 64 bytes, kernel.inc's OFH_:
 ;
 ;   +0   "OOFS"
-;   +4   the header's length (64)        +6  its version (OFH_VERSION: the kernel refuses another)
+;   +4   the header's length (80)        +6  its version (OFH_VERSION: the kernel refuses another)
 ;   +8   the page it is linked at        +10 its pages, BSS included     +12 the BSS's first page, from +8's
-;   +16  the entries: JMLs the kernel calls by JSL (fs_init, fs_call, fs_end; +28 reserved)
+;   +16  the entries: JMLs the kernel calls by JSL (fs_init, fs_call, fs_end; S7's ld_call, the loader)
 ;   +32  the imports: JMLs the kernel fills with its far entries' addresses (the block layer's, the page allocator's)
+;   +68  reserved, 0
 ;
 ; The ABI at the boundary (the kernel's shim, kernel/fs.s's ofs_enter): an entry is called by JSL in native mode, A, X
 ; and Y 16 bits, decimal clear, D a pool page the kernel holds for this image (vbcc's pseudo-registers, linked at 0
@@ -19,8 +20,8 @@
 
         section "OFSHEAD","acrx"
         byte    "OOFS"                  ; +0
-        word    64                      ; +4: the header's length
-        word    1                       ; +6: its version
+        word    80                      ; +4: the header's length
+        word    2                       ; +6: its version (2: S7's loader entry and kf_own)
         word    $0300                   ; +8: the page it is linked at (oofs.cmd)
         word    img_pages               ; +10: every page it takes, the BSS's too
         word    bss_page                ; +12: the BSS's first page, counted from +8's (the kernel zeroes from there)
@@ -28,7 +29,7 @@
         jml     >_fs_init               ; +16: the entries
         jml     >_fs_call               ; +20
         jml     >_fs_end                ; +24
-        byte    0, 0, 0, 0              ; +28: reserved
+        jml     >_ld_call               ; +28: (S7) the loader, ld.c
 imp_info:       jml     >0              ; +32: bkf_info, the kernel fills each of these at load
 imp_read:       jml     >0              ; +36: bkf_read
 imp_write:      jml     >0              ; +40: bkf_write
@@ -37,6 +38,8 @@ imp_mount:      jml     >0              ; +48: bkf_mount
 imp_unmount:    jml     >0              ; +52: bkf_unmount
 imp_alloc:      jml     >0              ; +56: kf_alloc: A pages, MF_NOCROSS, the kernel's; A the first page, 0 none
 imp_free:       jml     >0              ; +60: kf_free: A the first page
+imp_own:        jml     >0              ; +64: (S7) kf_own: A pages, Y the owner and (high byte) MF_ flags; A the first page, 0 none
+        byte    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0      ; +68: reserved
 
         section "text","acrx"
         a16
@@ -95,6 +98,24 @@ _kp_free:
         sta     1,s
         pla
         jsl     >imp_free
+        rtl
+
+; uint32_t kp_own(unsigned pages, unsigned owner): pages in A, owner (and KP_ flags in its high byte) at 4,s; back
+; the first page's address in A/X (page $bbpp is $bbpp00), 0 for none.
+        global  _kp_own
+_kp_own:
+        tax                             ; the pages
+        lda     4,s
+        tay                             ; the owner and the flags
+        txa
+        jsl     >imp_own
+        tay                             ; the page
+        xba
+        and     #$00FF
+        tax                             ; its bank
+        tya
+        xba
+        and     #$FF00                  ; its address in the bank
         rtl
 
 ; The pseudo-registers vbcc's code and its library use: in the direct page, from offset 0 (oofs.cmd).

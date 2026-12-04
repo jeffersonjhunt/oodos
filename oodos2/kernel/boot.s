@@ -27,7 +27,7 @@
 ;   7. idles: what is typed is echoed to the console (S4's P9: the key queue, COM1's and the USB keyboard's: kbd.s),
 ;      but ^T, which gives a status line (the time, the ticks, the interrupts counted, the keys lost, the memory
 ;      free), and ^R, which starts the program at $020000 (S4: oscall.s's
-;      prog_run, back here when it ends); an unclaimed IRQ irq.s silenced, a Break, and (S5) an SD card put in or
+;      prog_run, back here when it ends), or with none there (S7) /START.816 on the first mounted volume (run.s); an unclaimed IRQ irq.s silenced, a Break, and (S5) an SD card put in or
 ;      taken out, are dealt with here.
 
         .include "kernel.inc"
@@ -223,7 +223,7 @@ idle:   lda     f:k_unc_new
         bne     :+
         jsr     status
         bra     idle
-:       cmp     #$12                   ; ^R: the program at $020000 (S4), back here when it ends
+:       cmp     #$12                   ; ^R: the program at $020000 (S4) or START.816 (S7), back here at its end
         bne     :+
         jsr     prog_run
         bra     idle
@@ -706,7 +706,7 @@ s_class:        .byte   " (protocol class ", 0
 s_fw:           .byte   ", firmware ", 0
 s_mem:          .byte   ", ", 0
 s_mem2:         .byte   " x 64 KB)", 0
-s_idle:         .byte   "Idle: keys are echoed; ^T gives the status, ^R runs 02:0000.", $0D, $0A, 0
+s_idle:         .byte   "Idle: keys are echoed; ^T gives the status, ^R runs 02:0000 or START.816.", $0D, $0A, 0
 s_mem_a:        .byte   "Memory: ", 0
 s_mem_b:        .byte   " KB free; bank 0's pool ", 0
 s_mem_c:        .byte   " bytes free", $0D, $0A, 0

@@ -1112,6 +1112,121 @@ static unsigned op_attr(uint16_t op)
     return fs_err(vl, err);
 }
 
+/* ---- the loader's (S7): its file, and the current folder as a path ---- */
+
+static struct fs_args lca;              /* the loader's calls: the caller's record for its paths */
+static struct vol *lvol;                /* the program's file: its volume, generation and stream */
+static uint8_t lgen;
+static struct oofs_file lfile;
+static const uint8_t command816[] = "COMMAND.816";
+
+/* The program at path, for the process whose record is proc: a .816 file, or a bundle (a folder flagged BUNDLE),
+ * whose COMMAND.816 it is. 0 and its length, or the error. */
+unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length)
+{
+    unsigned e;
+    int err;
+
+    lca.proc = proc;
+    ca = &lca;
+    lvol = 0;
+    if ((e = walk_path(path, pbuf, &w1, &ent)) != 0)
+        return e;
+    if (!w1.found)
+        return E_NOTFOUND;
+    if (ent.kind == OOFS_KIND_FOLDER) {
+        if (!(ent.flags & OOFS_FL_BUNDLE))
+            return E_ISDIR;
+        err = oofs_lookup(w1.vl->v, ent.id, command816, (uint16_t)(sizeof command816 - 1), &ent);
+        if (err)
+            return fs_err(w1.vl, err);
+        if (ent.kind != OOFS_KIND_FILE)
+            return E_ISDIR;
+    }
+    err = oofs_open(w1.vl->v, ent.id, &lfile);
+    if (err)
+        return fs_err(w1.vl, err);
+    lvol = w1.vl;
+    lgen = w1.vl->gen;
+    *length = lfile.length;
+    return 0;
+}
+
+/* n bytes of the program's file at pos into buf (one bank): 0, or E_BADPROG if the file ends first. */
+unsigned fs_lread(uint32_t pos, void *buf, uint16_t n)
+{
+    uint32_t got = 0;
+    int err;
+
+    if (!lvol || !lvol->used || lvol->gen != lgen)
+        return E_CHANGED;
+    lvol->kerr = 0;
+    err = oofs_read(lvol->v, &lfile, pos, buf, n, &got);
+    if (err)
+        return fs_err(lvol, err);
+    return got == n ? 0 : E_BADPROG;
+}
+
+/* rec's current volume set to the first one mounted, its root (^R's START.816). 1, or 0 with none mounted. */
+int fs_firstvol(uint8_t *rec)
+{
+    uint8_t i;
+
+    for (i = 0; i < FS_VOLUMES; i++)
+        if (vols[i].used) {
+            rec[FS_PR_VOLUME] = (uint8_t)(i + 1);
+            rec[FS_PR_VOLUME + 1] = vols[i].gen;
+            memset(rec + FS_PR_FOLDER, 0, 4);
+            return 1;
+        }
+    return 0;
+}
+
+/* PROC_CWD: proc's current volume and folder as "NAME:/a/b" into the caller's buf (cap bytes, its 0 included); its
+ * length in *len. E_NOTFOUND with no current volume, E_BADARG if it doesn't fit. Built from the folder up, by
+ * each folder's parent, into pbuf2 from its end. */
+unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
+{
+    uint8_t slot;
+    uint32_t id = 0;
+    struct vol *vl;
+    uint16_t at = PATH_MAX_, n, k;
+    int err;
+
+    lca.proc = proc;
+    ca = &lca;
+    vl = cur_vol(&slot, &id);
+    if (!vl)
+        return E_NOTFOUND;
+    pbuf2[at] = 0;
+    while (id != OOFS_ID_ROOT) {
+        vl->kerr = 0;
+        err = oofs_get(vl->v, id, &ent);
+        if (err)
+            return fs_err(vl, err);
+        if (ent.name_length + 1u > at)
+            return E_BADARG;
+        at = (uint16_t)(at - ent.name_length);
+        memcpy(pbuf2 + at, ent.name, ent.name_length);
+        pbuf2[--at] = '/';
+        id = ent.parent;
+    }
+    if (at == PATH_MAX_)
+        pbuf2[--at] = '/';
+    n = (uint16_t)strlen(vl->name);
+    if (n + 1u > at)
+        return E_BADARG;
+    pbuf2[--at] = ':';
+    at = (uint16_t)(at - n);
+    memcpy(pbuf2 + at, vl->name, n);
+    k = (uint16_t)(PATH_MAX_ - at);
+    if (!buf || k + 1u > cap || crosses(buf, (uint32_t)k + 1))
+        return E_BADARG;
+    memcpy(buf, pbuf2 + at, (size_t)k + 1);
+    *len = k;
+    return 0;
+}
+
 /* ---- the entries ---- */
 
 unsigned fs_init(void)

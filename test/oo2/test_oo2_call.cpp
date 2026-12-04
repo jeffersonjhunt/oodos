@@ -31,7 +31,7 @@ namespace
     const std::string HELLO = OODOS_HELLO_BIN, HELLO_LBL = OODOS_HELLO_LBL, CTEST = OODOS_CTEST_BIN;
     constexpr uint32_t BASE = 0x020000;
     // kernel.inc's and os.inc's layouts and numbers.
-    constexpr unsigned PR_SIZE = 46, PR_ID = 2, PR_STATE = 3, PR_DP = 10, PR_SAVES = 12, PR_SAVED = 14,
+    constexpr unsigned PR_SIZE = 52, PR_ID = 2, PR_STATE = 3, PR_DP = 10, PR_SAVES = 12, PR_SAVED = 14,
                        PR_SAVEB = 16, PR_EXIT = 18, PR_STACK = 6, PR_STKSZ = 8;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8;
     constexpr uint8_t PID = 2;
@@ -119,8 +119,8 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     const std::string want[] = {
         "Hello from C\r\n",
         "OODOS 2.0-dev build 5, ROM 0.8, boot record 1\r\n",
-        "groups: 0=1 1=1 2=0 3=0\r\n", // (S6: group 3, 0 on a card without OOFS.BIN)
-        "block filled: 22\r\n",
+        "groups: 0=1 1=1 2=0 3=0 4=0\r\n", // (S6, S7: groups 3 and 4, 0 on a card without OOFS.BIN)
+        "block filled: 24\r\n",
         "a 4-byte block: error 0, filled 4, 2.0, build left 65535\r\n",
         "function $7F00: error 1\r\n",
         "function $0042: error 1\r\n",
@@ -252,7 +252,8 @@ TEST(no_program_or_a_header_s4_doesnt_run_is_refused)
     Boot m;
     REQUIRE(m.until(IDLE));
     m.rig.type("\x12");
-    REQUIRE(m.until("OODOS: no program at 02:0000 (no OO2P header)\r\n"));
+    // (S7: with no OO2P header, ^R's START.816; on a card without OOFS.BIN, no file calls for it.)
+    REQUIRE(m.until("OODOS: no program: no OO2P image at 02:0000, and no file calls for START.816\r\n"));
     std::vector<uint8_t> img = read_file(HELLO);
     REQUIRE(img.size() > 16);
     img[6] = img[7] = 0; // PH_PAGES 0

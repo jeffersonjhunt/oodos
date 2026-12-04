@@ -41,12 +41,17 @@
 #define FS_ASET         0x0312u /* set an attribute stream item */
 #define FS_ADEL         0x0313u /* remove an attribute stream item */
 #define FS_ANEXT        0x0314u /* the attribute stream item after a tag */
+#define PROC_RUN        0x0400u /* run a .816 program by its path, with a command line; its exit code */
+#define PROC_ARGS       0x0401u /* the running program's command line */
+#define PROC_SELF       0x0402u /* the running program's process ID, and its parent's */
+#define PROC_CWD        0x0403u /* the current volume and folder, as a path */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
-#define OS_GROUPS       4u      /* groups $00-$03: $02 (memory) has no functions yet, its version 0 */
+#define OS_GROUPS       5u      /* groups $00-$04: $02 (memory) has no functions yet, its version 0 */
 #define OS_IFACE_SYS    1u
 #define OS_IFACE_CON    1u
 #define OS_IFACE_FS     1u      /* group $03's, when OOFS.BIN is loaded (else 0) */
+#define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
 
 /* Errors: one set for every group. 0 is success, never an error. */
 #define E_NOFUNC        0x0001u /* no function has that number */
@@ -69,6 +74,7 @@
 #define E_NOSPACE       0x0012u /* the volume is full */
 #define E_BADFS         0x0013u /* no OOFS volume there, or one of a format version OODOS doesn't read */
 #define E_DAMAGED       0x0014u /* the volume breaks the format's rules or is marked damaged: fsck.oofs first */
+#define E_BADPROG       0x0015u /* not a program this OODOS runs: a .816 header, segment or relocation (S7) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -191,6 +197,22 @@ struct fs_attr {                /* FS_AGET, FS_ASET, FS_ADEL, FS_ANEXT */
     uint32_t vlen;              /* out: the value's bytes */
 };
 
+/* Group $04, processes (S7): programs run from a path, in the .816 format (hw/future/s7-loader.md). */
+#define PROC_ARGMAX     255u    /* a command line's characters at most */
+#define PW_EXIT         0x0000u /* proc_run's how: OS_EXIT or RTL, the code the program's */
+#define PW_BREAK        0x0001u /* Break ended it (the code E_BREAK) */
+#define PW_FAULT        0x0002u /* it ran BRK or COP (the code E_FAULT) */
+
+struct proc_run {               /* PROC_RUN: A the exit code, X how it ended (PW_) */
+    uint16_t len, flags;        /* flags: reserved, 0 */
+    const char *path;           /* a .816 file, or a bundle folder (its COMMAND.816) */
+    const char *args;           /* the command line, 0-ended, or 0 for none */
+};
+struct proc_cwd {               /* PROC_CWD: A the path's length */
+    uint16_t len, cap;          /* cap: buf's room, its 0 included */
+    char *buf;
+};
+
 /* What the raw call gives back on success: A, and X for a 32-bit result. */
 struct os_regs {
     uint16_t a, x;
@@ -232,5 +254,11 @@ unsigned fs_aget(struct fs_attr *b);
 unsigned fs_aset(struct fs_attr *b);
 unsigned fs_adel(struct fs_attr *b);
 unsigned fs_anext(struct fs_attr *b);
+
+/* Group 4, processes. Each returns 0 or the error (E_). */
+unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *how);  /* waits for its end */
+const char *proc_args(void);                    /* the command line ("" for none) */
+unsigned proc_self(unsigned *id, unsigned *parent);
+unsigned proc_cwd(char *buf, unsigned cap, unsigned *len);
 
 #endif

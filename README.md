@@ -71,8 +71,9 @@ card it boots from (`tools/mkcard.py`). S4's C program is built by vbcc in Docke
 so they need Docker and the toolchain's image too (`tools/toolchain/build.sh images` makes it). S6's file tests
 take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at the commit `OOFS_PIN`
 names, by `git archive` into the build tree, and build `OOFS.BIN` from it in the same container: `OOFS_REPO` (a CMake
-cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. Nothing of oofs is copied
-into this repository.
+cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
+oofs's `oofs` command from the same tree to put their `.816` programs on a volume. Nothing of oofs is copied into
+this repository.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):

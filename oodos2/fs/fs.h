@@ -61,5 +61,35 @@ unsigned kb_mount(struct kio_req *r);
 unsigned kb_unmount(struct kio_req *r);
 void *kp_alloc(unsigned pages);                 /* pages of the CPU's RAM within one bank, the kernel's; 0 none */
 void kp_free(void *p);
+/* (S7) pages for an owner, KP_ flags in owner's high byte: the address of the first, 0 none. Freed by the owner's
+ * end, never by the image. */
+uint32_t kp_own(unsigned pages, unsigned owner);
+#define KP_NOCROSS      0x0100u /* MF_NOCROSS: within one bank */
+#define KP_BANK         0x0200u /* MF_BANK: from a bank's start */
+
+/* ---- the loader (stage S7, hw/future/s7-loader.md): ld.c, the image's fourth entry ---- */
+
+/* The kernel's call into the loader: kernel/run.s's ld_args, kernel.inc's LDA_. */
+struct ld_args {
+    uint16_t op;                /* LD_ */
+    uint16_t owner;             /* LD_LOAD: the new program's ID, which its memory is given to */
+    void *ptr;                  /* LD_LOAD: the caller's path; LD_CWD: the caller's block */
+    uint8_t *proc;              /* the caller's process record */
+    uint8_t *child;             /* LD_LOAD: the new program's record: its current volume and folder set here */
+    uint32_t entry;             /* out: where it starts */
+    uint16_t stack, dp;         /* out: its stack's and direct page's bytes */
+    uint8_t dbr, flags;         /* out: its data bank; in: LDF_ */
+    uint16_t ra;                /* out: LD_CWD's A */
+};
+#define LD_LOAD         0       /* a program loaded: its segments allocated, read, relocated, its BSS zeroed */
+#define LD_CWD          1       /* PROC_CWD */
+#define LDF_FIRSTVOL    0x01    /* ^R: with no current volume, the first one mounted is it */
+unsigned ld_call(struct ld_args *a);            /* 0 or D1's error */
+
+/* What fs.c gives the loader: one file open at a time, the program's. */
+unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length);   /* a bundle's COMMAND.816 for a bundle */
+unsigned fs_lread(uint32_t pos, void *buf, uint16_t n);                 /* exactly n bytes, or E_BADPROG */
+int fs_firstvol(uint8_t *rec);                  /* rec's volume the first mounted (its root); 0 if none */
+unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len);
 
 #endif

@@ -1,5 +1,6 @@
 ; kernel.inc: what OODOS 2.x's kernel files share (stages S2, the boot: hw/future/s2-boot.md; S3, interrupts, time
-; and memory: hw/future/s3-irq-mem.md; S4, the system call and the console: hw/future/s4-oscall.md).
+; and memory: hw/future/s3-irq-mem.md; S4, the system call and the console: hw/future/s4-oscall.md; S7, the loader:
+; hw/future/s7-loader.md).
 ;
 ; The kernel is BOOT.BIN: the ROM loads it at $010000 and calls it there (oo-2's hw/bios.md, "The OS boot"). It
 ; stays in bank $01, where it was loaded, and runs with the data bank $01, so its own code and data are reached by
@@ -140,12 +141,13 @@ OFH_BASE        = 8                    ; 2: the page it is linked at: OFS_BASE's
 OFH_PAGES       = 10                   ; 2: its pages, the BSS's too
 OFH_BSS         = 12                   ; 2: the BSS's first page, from OFH_BASE's: the file holds no more
 OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
-OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports)
-OFH_SIZE        = 64
-OFH_VERSION     = 1
+OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +68 on 0
+OFH_SIZE        = 80
+OFH_VERSION     = 2                    ; (S7: 2, the loader's entry and kf_own)
 OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
+OFE_LOAD        = 12                   ;   (S7) ld_call, the loader (oodos2/fs/ld.c): a program loaded, PROC_CWD
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -155,6 +157,23 @@ OFA_RA          = 12                   ; 2: out: A
 OFA_RX          = 14                   ;   and X, when the result is 0
 OFA_SIZE        = 16
 FS_OPS          = (FS_ANEXT & $FF) + 1 ; group $03's operations
+; (S7) The loader's arguments (fs.h's struct ld_args), ld_args in the kernel's bank (run.s):
+LDA_OP          = 0                    ; 2: LD_LOAD or LD_CWD
+LDA_OWNER       = 2                    ; 2: LD_LOAD: the new program's ID
+LDA_PTR         = 4                    ; 4: LD_LOAD: the path; LD_CWD: the caller's block (+7 0)
+LDA_PROC        = 8                    ; 4: the caller's process record (+11 0)
+LDA_CHILD       = 12                   ; 4: LD_LOAD: the new program's record (+15 0)
+LDA_ENTRY       = 16                   ; 4: out: where it starts (+19 0)
+LDA_STACK       = 20                   ; 2: out: its stack's bytes
+LDA_DP          = 22                   ; 2: out: its direct page's bytes
+LDA_DBR         = 24                   ; 1: out: its data bank
+LDA_FLAGS       = 25                   ; 1: in: LDF_
+LDA_RA          = 26                   ; 2: out: LD_CWD's A
+LDA_SIZE        = 28
+LD_LOAD         = 0
+LD_CWD          = 1
+LDF_FIRSTVOL    = $01                  ; ^R: the first mounted volume is the caller's current one
+PROC_OPS        = (PROC_CWD & $FF) + 1 ; group $04's operations
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
 ; A block device's table (blk.s's bd_call): each entry's offset.
@@ -201,11 +220,16 @@ PR_ENTRY        = 20                   ; 3: where it started (S7's loader); +23 
 PR_VOLUME       = 24                   ; 2: its current volume (S6: a volume's handle; 0 none yet)
 PR_FOLDER       = 26                   ; 4: its current folder (S6: the folder's node; 0 the volume's root)
 PR_NAME         = 30                   ; 16: its name, ASCII, 0-padded
-PR_SIZE         = 46
+PR_ARGS         = 46                   ; 4: (S7) its command line, 0-ended: a 24-bit pointer (+49 0)
+PR_WHY          = 50                   ; 1: (S7) how it ended, once it has: PW_ (os.inc)
+PR_DBR          = 51                   ; 1: (S7) its data bank at the start
+PR_SIZE         = 52
 PS_FREE         = 0
 PS_RUNNING      = 1
+PS_LOADING      = 2                    ; (S7) taken by the loader, not yet started
 PF_KERNEL       = $01                  ; the kernel's own record
-K_PROCS         = 4                    ; the table's records: the kernel's and room for D8's (b) later
+K_PROCS         = 8                    ; the table's records: the kernel's, and programs (S7: each the one that ran it
+                                       ; waiting, D8 single-tasking) seven deep; room for D8's (b) later
 
 ; --- the ROM's entries the kernel calls while the ROM is still in charge (hw/bios.md, "The jump table") ----------
 ROM_PUTC        = $FF0008              ; A to the ROM's console (COM1 and the screen); A, X, Y 8 bits
@@ -252,8 +276,9 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global b0_alloc, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
 .global proc_init, k_procs, k_cur, k_kstk, k_kstksz
-.global os_entry, os_ret, prog_run, brk_idle, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp, oc_fn
-.global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, ofs_up, ofs_busy, ofs_dp, ofs_pages
+.global os_entry, os_ret, prog_run, brk_idle, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp, oc_fn, prog_go, k_flush
+.global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_pages, ofs_enter, ofs_res
+.global g_proc, run_start, ld_args
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
 .global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle
 .global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount

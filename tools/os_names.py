@@ -7,7 +7,7 @@ oodos2/include/os.inc is the system call's names for ca65 programs and the kerne
 for C (hw/future/s4-oscall.md; D9: "a generated copy ... in the other syntax, made by a script and checked"). Each is
 written by hand, so this checks them: every function number, group, interface version, error code and OSVF_ flag
 (names starting OS_, CON_, E_, OSVF_, and S6's file group's FS_ and its flags' FSM_, FSO_, FSS_, FSK_, FSF_, FSW_
-and FSV_, but OS_CALL and the include guard) is in both, with the same value. The
+and FSV_, and S7's process group's PROC_ and PW_, but OS_CALL and the include guard) is in both, with the same value. The
 layouts (OSV_, PH_) aren't compared: os.h has OS_VERSION's block as a struct, and the C program's test reads it.
 Exit 1, naming each difference.
 """
@@ -19,7 +19,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INC = os.path.join(ROOT, "oodos2", "include", "os.inc")
 HDR = os.path.join(ROOT, "oodos2", "include", "os.h")
-NAME = re.compile(r"^(OS_|CON_|E_|OSVF_|FS[MOSKFWV]?_)")
+NAME = re.compile(r"^(OS_|CON_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PW_)")
 SKIP = {"OS_CALL", "OS_INC"}
 
 
