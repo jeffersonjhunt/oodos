@@ -170,3 +170,25 @@ target_compile_definitions(test_oo2_blk PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_DISK_IMG="${CMAKE_CURRENT_BINARY_DIR}/DISK.IMG"
                            OODOS_BLKT_BIN="${PROGS_BUILD}/BLKT.BIN" OODOS_BLKT_LBL="${PROGS_BUILD}/BLKT.lbl")
 add_test(NAME oo2_blk COMMAND test_oo2_blk)
+
+# S4's P9: the key queue, COM1's and the USB keyboard's (hw/future/s-usbkbd.md), through progs/keys.s, which reads
+# keys by CON_STATUS and CON_IN and says each in hex.
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/KEYS.BIN" "${PROGS_BUILD}/KEYS.lbl"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}"
+    COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" "${PROGS_DIR}/keys.s"
+            -o "${PROGS_BUILD}/keys.o"
+    COMMAND "${OODOS_LD65}" -C "${PROGS_DIR}/prog.cfg" "${PROGS_BUILD}/keys.o" -o "${PROGS_BUILD}/KEYS.BIN"
+            -Ln "${PROGS_BUILD}/KEYS.lbl"
+    DEPENDS "${PROGS_DIR}/keys.s" "${PROGS_DIR}/prog.cfg" "${OODOS_ROOT}/oodos2/include/os.inc"
+    COMMENT "KEYS.BIN, the key queue's program")
+add_custom_target(oo2_kbd_files ALL DEPENDS "${PROGS_BUILD}/KEYS.BIN")
+
+add_executable(test_oo2_kbd test_oo2_kbd.cpp)
+add_dependencies(test_oo2_kbd oo2_card oo2_kbd_files)
+target_link_libraries(test_oo2_kbd PRIVATE ooe::test_api)
+target_compile_options(test_oo2_kbd PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_kbd PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
+                           OODOS_KEYS_BIN="${PROGS_BUILD}/KEYS.BIN" OODOS_KEYS_LBL="${PROGS_BUILD}/KEYS.lbl")
+add_test(NAME oo2_kbd COMMAND test_oo2_kbd)

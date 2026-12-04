@@ -94,7 +94,17 @@ OODOS 2.0-dev build 3
 ## Group $01: the console
 
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
-Output goes to both. Input is COM1's, polled; the USB keyboard's keys aren't read yet. Interface version 1.
+Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
+program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
+version 1.
+
+**Input:** COM1 gives its bytes as they come. The USB keyboard gives the card's cooked characters, `$00-$7F` (the
+card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
+held; Ctrl with a letter gives `$01-$1A`). Neither source's control characters are acted on by OODOS while a program
+runs: ^C, ^T and ^R are keys like any other. **Pause/Break** is never a key: it is Break
+([chapter 2](02-programs.md#how-a-program-ends)). The queue holds 128 keys in this build (a program doesn't rely on
+the number); a key from the USB keyboard that finds it full is lost (and counted: ^T at the kernel's idle loop says
+how many), while COM1's wait in its UART until there is room.
 
 **Control characters:** COM1 is sent every byte as it is. On the screen, CR moves to the line's start, LF down a line
 (the screen scrolls at its foot), backspace back one column (not past the first). The other control characters,
@@ -141,7 +151,8 @@ X `$0101`.
 
 #### Exit
 
-Carry clear. A the character, `$0000-$00FF`, as it came on COM1: not echoed, not translated.
+Carry clear. A the character, `$0000-$00FF`, the next in the console's input queue, from COM1 or the USB keyboard:
+not echoed, not translated.
 
 #### Errors
 
@@ -149,8 +160,8 @@ None.
 
 #### Side effects
 
-Waits with interrupts on until a key comes; they are back as the caller had them when it returns. Break while it
-waits ends the program ([chapter 2](02-programs.md#how-a-program-ends)).
+Takes the key from the queue. Waits with interrupts on until a key comes; they are back as the caller had them when
+it returns. Break while it waits ends the program ([chapter 2](02-programs.md#how-a-program-ends)).
 
 #### C
 
@@ -173,7 +184,8 @@ X `$0102`.
 
 #### Exit
 
-Carry clear. A 1 if a key is waiting (the next [`CON_IN`](#os-0101) returns at once), else 0.
+Carry clear. A 1 if a key is waiting in the queue, from COM1 or the USB keyboard (the next [`CON_IN`](#os-0101)
+returns at once), else 0.
 
 #### Errors
 
@@ -181,7 +193,8 @@ None.
 
 #### Side effects
 
-None: it doesn't wait or take the key.
+None: it doesn't wait or take the key. Called with interrupts off, it reads COM1 and the USB card itself, so a key
+typed meanwhile is still seen.
 
 #### C
 

@@ -143,29 +143,32 @@ irq_unclaimed:
         .a8
         .i16
         sta     iu_id
+        jsr     irq_count              ; counted, and said by irq_report from the idle loop
+        lda     iu_id
+        jsr     k_silence
+        lda     iu_id
+        jsr     k_polled
+        bcs     @stuck
+        rtl
+@stuck: lda     iu_id
+        jml     fault_stuck            ; reported, halted: no return
+
+; irq_count: ID A (0-14) counted as an IRQ no driver serves (k_unclaimed, k_unc_total) and marked for irq_report
+; (k_unc_new). From a handler, interrupts off: irq_unclaimed's, and a driver's for a source on its card it doesn't
+; serve (kbd.s's ser_irq: the serial card's VIA and COM2). A and X changed.
+irq_count:
+        .a8
+        .i16
         A16
         and     #$000F
         asl     a
         tax
         inc     k_unclaimed,x
         inc     k_unc_total
-        A8
-        lda     iu_id
-        jsr     k_silence
-        lda     iu_id
-        jsr     k_polled
-        bcs     @stuck
-        A16
-        lda     iu_id
-        and     #$000F
-        asl     a
-        tax
         lda     id_bit,x
-        tsb     k_unc_new              ; said by irq_report, from the idle loop
+        tsb     k_unc_new
         A8
-        rtl
-@stuck: lda     iu_id
-        jml     fault_stuck            ; reported, halted: no return
+        rts
 
 ; k_polled: carry set while ID A (0-14) interrupts, by the bridge's poll (IRQL or IRQH, an 8-bit read each: one poll
 ; cycle). A and X changed.

@@ -1,0 +1,321 @@
+; kbd.s: the console's input (S4's P9, hw/future/s-usbkbd.md): the USB card's keyboard and COM1, each on its
+; interrupt by S3's dispatcher, feeding one key queue that CON_IN, CON_STATUS and the idle loop read.
+;
+; A register driver (D5): kbd_init registers two handlers, one an ID.
+;
+;   - ID $B, the USB card (usb_irq): its key interrupt (IEN's USB_IRQ_KEY) on; on each, ISR cleared, then KEY read
+;     and, if its strobe is set, KEYCLR touched and the character (bit 7 gone) queued. A release or a key that
+;     cooks to nothing sets ISR with no strobe: nothing queued. KBCFG isn't touched: Pause/Break stays the NMI the
+;     ROM routed and S2's take-over kept, so Break is oscall.s's nmi_k, never a key. The card's ID byte must be the
+;     OO-2's ($B2), as the ROM checks; without it the keyboard isn't read and the banner says so.
+;   - ID 6, the serial card (ser_irq): COM1's receive interrupt (IER's UART_IER_DATA, and OUT2 to let it out); on
+;     each, every byte COM1's FIFO holds is queued while the queue has room. The card's other sources (COM2, the VIA, the LPT) aren't served:
+;     if the line is still held once COM1 is empty, COM2's and the VIA's interrupts are turned off and the IRQ is
+;     counted and said as one no driver claims (irq.s's irq_count), as S3 did for the whole card; one still held
+;     after that is irq.s's stuck card.
+;
+; The queue (PROPOSED, s-usbkbd.md): KQ_SIZE bytes, both sources' keys in the order they came; the interrupt
+; handlers put, the main line (CON_IN, CON_STATUS, the idle loop) takes. kq_head and kq_tail are bytes that only
+; count up (put and taken), so their difference is the keys waiting and neither side writes the other's; no
+; interrupt need be held off to take a key. When it is full:
+;
+;   - the USB keyboard's key is dropped (the newest goes, the keys waiting stay in order) and counted in k_klost, a
+;     word that stops at $FFFF; ^T says it. KEY holds one character and a new one replaces it, so the card can't be
+;     made to wait;
+;   - COM1's bytes are left in its FIFO and its receive interrupt turned off (kb_held), so the sender waits as the
+;     UART fills (and a sender with flow control by RTS, later, can be told to); the first key taken turns it on
+;     again. COM1 loses nothing to a full queue: a paste longer than the queue is echoed whole at the idle loop.
+;
+; With interrupts off, nothing comes into the queue by itself, so k_key and k_keyhit, called so, read the cards
+; themselves (kb_poll) before they look: CON_STATUS from a program that has turned interrupts off still sees a key.
+; The same is done for a source whose handler couldn't be registered (its ID taken: not at boot today).
+
+        .include "kernel.inc"
+
+KB_COM1         = $80                  ; kb_have, kb_on: COM1
+KB_USB          = $40                  ;   the USB card's keyboard
+
+        .bss
+kq_buf:         .res    KQ_SIZE        ; the keys
+kq_head:        .res    1              ; keys put, counting up (mod 256): the next one's slot, masked
+kq_tail:        .res    1              ; keys taken, likewise
+k_klost:        .res    2              ; keys dropped for a full queue; stops at $FFFF
+kb_have:        .res    1              ; KB_ bits: the sources there
+kb_on:          .res    1              ; KB_ bits: the sources on their interrupt
+kb_held:        .res    1              ; KB_COM1: COM1's interrupt turned off for a full queue
+kb_rec:         .res    IH_REC         ; a handler's record, for irq_register (which copies it)
+
+        .code
+        .a8
+        .i16
+
+; kbd_init: at boot, after con_init (COM1 set up, its interrupt off), interrupts on. COM1's and the USB card's
+; handlers registered and their interrupts on. A, X and Y changed.
+kbd_init:
+        .a8
+        .i16
+        lda     #KB_COM1
+        sta     kb_have
+        stz     kb_on
+        stz     kb_held
+        ;  COM1: its receive interrupt, and OUT2, which lets the UART's interrupt out to the card.
+        A16
+        lda     #.loword(ser_irq)
+        ldx     #^ser_irq
+        jsr     kb_record
+        .a8                            ; (kb_record's return)
+        lda     #$06                   ; the serial card's ID
+        ldx     #.loword(kb_rec)
+        jsr     irq_register
+        bcs     :+                     ; (taken: COM1 stays polled, by k_key)
+        lda     #UART_IER_DATA
+        sta     f:COM1 + UART_IER
+        lda     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
+        sta     f:COM1 + UART_MCR
+        lda     #KB_COM1
+        tsb     kb_on
+:       ;  The USB card, if it is the OO-2's: its key interrupt, what was pending and the strobe cleared first.
+        lda     f:USB_ID
+        cmp     #USB_ID_V2
+        bne     @done
+        lda     #KB_USB
+        tsb     kb_have
+        A16
+        lda     #.loword(usb_irq)
+        ldx     #^usb_irq
+        jsr     kb_record
+        .a8                            ; (kb_record's return)
+        lda     #$0B                   ; the USB card's ID
+        ldx     #.loword(kb_rec)
+        jsr     irq_register
+        bcs     @done                  ; (taken: the keyboard polled, by k_key)
+        lda     f:USB_KEYCLR           ; (any access clears the strobe: a key from before the boot isn't queued)
+        lda     #USB_IRQ_ALL
+        sta     f:USB_ISR
+        lda     #USB_IRQ_KEY
+        sta     f:USB_IEN
+        lda     #KB_USB
+        tsb     kb_on
+@done:  rts
+
+; kb_record: kb_rec for the handler at A (its low word, A 16 bits) and X (its bank): the kernel's handlers' direct
+; page and data bank. Back with A 8 bits.
+kb_record:
+        .a16
+        .i16
+        sta     kb_rec + IH_CODE
+        stx     kb_rec + IH_CODE + 2   ; the bank, and the 0 above it
+        lda     k_idp
+        sta     kb_rec + IH_DP
+        A8
+        lda     #OS_BANK
+        sta     kb_rec + IH_DBR
+        rts
+
+; kbd_banner: the banner's line: where keys come from. A and X kept.
+kbd_banner:
+        .a8
+        .i16
+        pha
+        phx
+        ldx     #.loword(s_keys)
+        jsr     k_puts
+        lda     kb_have
+        and     #KB_USB
+        bne     :+
+        ldx     #.loword(s_nousb)
+        bra     :++
+:       ldx     #.loword(s_usb)
+:       jsr     k_puts
+        plx
+        pla
+        rts
+
+; --- the handlers (the dispatcher's: A the ID, D k_idp, the data bank the kernel's, interrupts off) -------------
+; usb_irq: ISR cleared (any of its bits: only the key's is on), then KEY's character, if its strobe is set, queued.
+usb_irq:
+        .a8
+        .i16
+        lda     f:USB_ISR
+        sta     f:USB_ISR              ; 1s written back: cleared, before KEY is read (a key after it interrupts again)
+        jsr     kb_usb
+        rtl
+
+; ser_irq: every byte COM1's FIFO holds, queued. If the card still holds the line, it is a source no driver
+; serves: COM2's and the VIA's interrupts off, the IRQ counted and said as irq_unclaimed's are; still held after
+; that, the card is stuck (fault_stuck).
+ser_irq:
+        .a8
+        .i16
+        jsr     kb_com1
+        lda     #$06
+        jsr     k_polled
+        bcc     @done
+        lda     #0
+        sta     f:COM2 + UART_IER
+        lda     #VIA_IRQ_T1 | VIA_IRQ_OTHERS
+        sta     f:VIA_IER              ; bit 7 clear: these turned off
+        lda     #$06
+        jsr     irq_count
+        jsr     kb_com1                ; (a byte that came meanwhile)
+        lda     #$06
+        jsr     k_polled
+        bcc     @done
+        lda     #$06
+        jml     fault_stuck            ; reported, halted: no return
+@done:  rtl
+
+; kb_com1: every byte COM1's receive FIFO holds, queued, while the queue has room. Full: the rest stay in the FIFO,
+; COM1's receive interrupt off and kb_held set, for k_key to turn it on again. Interrupts off. A and X changed.
+kb_com1:
+        .a8
+        .i16
+@next:  lda     kq_head
+        sec
+        sbc     kq_tail
+        cmp     #KQ_SIZE
+        bcs     @full
+        lda     f:COM1 + UART_LSR
+        and     #UART_LSR_DR
+        beq     @done
+        lda     f:COM1 + UART_RBR
+        jsr     kq_put
+        bra     @next
+@full:  lda     #0
+        sta     f:COM1 + UART_IER      ; (the line let go: the bytes wait in the FIFO)
+        lda     #KB_COM1
+        tsb     kb_held
+@done:  rts
+
+; kb_usb: KEY's character, if its strobe is set, queued and the strobe cleared. A and X changed.
+kb_usb:
+        .a8
+        .i16
+        lda     f:USB_KEY
+        bpl     :+                     ; no strobe: a release, or nothing new
+        sta     f:USB_KEYCLR           ; any access clears it
+        and     #$7F
+        jsr     kq_put
+:       rts
+
+; kq_put: A into the queue; dropped and counted if it is full. Only with interrupts off (a handler, or kb_poll).
+; A and X changed.
+kq_put:
+        .a8
+        .i16
+        pha
+        lda     kq_head
+        sec
+        sbc     kq_tail
+        cmp     #KQ_SIZE
+        bcs     @full
+        A16
+        lda     kq_head                ; (kq_tail above it: masked off)
+        and     #KQ_SIZE - 1
+        tax
+        A8
+        pla
+        sta     kq_buf,x
+        inc     kq_head                ; put after the key is in its slot: the taker reads kq_head first
+        rts
+@full:  pla
+        A16
+        lda     k_klost
+        inc     a
+        beq     :+                     ; stops at $FFFF
+        sta     k_klost
+:       A8
+        rts
+        .assert KQ_SIZE <= 128 && (KQ_SIZE & (KQ_SIZE - 1)) = 0, error, "kq_put: KQ_SIZE a power of 2, 128 at most"
+
+; --- taking keys (the main line) ---------------------------------------------------------------------------------
+; k_key: carry set and A the next key (8 bits), taken; carry clear, none waiting. X and Y kept.
+k_key:
+        .a8
+        .i16
+        jsr     kb_poll
+        lda     kq_tail
+        cmp     kq_head
+        beq     @none
+        phx
+        A16
+        lda     kq_tail                ; (kq_head above it: masked off)
+        and     #KQ_SIZE - 1
+        tax
+        A8
+        lda     kq_buf,x
+        inc     kq_tail                ; taken after it is read: the slot is the putter's again
+        plx
+        pha
+        lda     kb_held
+        beq     :+
+        jsr     kb_resume              ; room again: COM1's interrupt back on
+:       pla
+        sec
+        rts
+@none:  clc
+        rts
+
+; kb_resume: kb_held cleared and, if COM1 is on its interrupt, its receive interrupt turned on again (what waited in
+; its FIFO then comes in). A changed.
+kb_resume:
+        .a8
+        .i16
+        php
+        sei
+        stz     kb_held
+        lda     kb_on
+        and     #KB_COM1
+        beq     :+
+        lda     #UART_IER_DATA
+        sta     f:COM1 + UART_IER
+:       plp
+        rts
+
+; k_keyhit: carry set if a key is waiting; it stays in the queue. A changed; X and Y kept.
+k_keyhit:
+        .a8
+        .i16
+        jsr     kb_poll
+        lda     kq_tail
+        cmp     kq_head
+        beq     :+
+        sec
+        rts
+:       clc
+        rts
+
+; kb_poll: the cards read here, with interrupts held off, for each source that is there but not on its interrupt,
+; or for both if the caller has interrupts off (then nothing comes in by itself). A changed; X and Y kept.
+kb_poll:
+        .a8
+        .i16
+        php
+        pla
+        pha
+        and     #$04                   ; the caller's I
+        beq     :+
+        lda     kb_have                ; off: every source there
+        bra     :++
+:       lda     kb_on
+        eor     #KB_COM1 | KB_USB
+        and     kb_have                ; on: those not on their interrupt
+:       beq     @none
+        phx
+        sei
+        pha
+        and     #KB_COM1
+        beq     :+
+        jsr     kb_com1
+:       pla
+        and     #KB_USB
+        beq     :+
+        jsr     kb_usb
+:       plx
+@none:  plp
+        rts
+
+        .rodata
+s_keys:         .byte   "Keys: COM1", 0
+s_usb:          .byte   " and the USB keyboard, by their interrupts, into one queue", $0D, $0A, 0
+s_nousb:        .byte   " (no USB card: its ID isn't $B2)", $0D, $0A, 0
