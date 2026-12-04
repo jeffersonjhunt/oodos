@@ -44,7 +44,7 @@ ROM_FIXED       = $FF0000              ; always flash page 0: the BIOS core (vec
 FLASH_SIZE      = $200000              ; the CPU card's flash: 2 MB, 32 pages; DMA reads any page directly
 FLASH_PAGE_SIZE = $10000
 BANK0_SYS       = $F800                ; bank 0's $F800-$FFFF: the system's (vectors at $FFE0-$FFFF, native stack,
-                                       ;   interrupt entry); a 1.x program in bank 0 never touches it
+                                       ;   interrupt entry)
 APPLE_ROM       = $0EC000              ; Apple IIe mode: the IIe ROM image, $C000-$FFFF of bank $0E, write-protected
                                        ;   (its main and auxiliary memory are banks $00 and $01, as on the OO-1)
 
@@ -63,7 +63,7 @@ NB              = IO_BASE + $D000      ; $F8D000
 NB_IVBASEL      = NB + $00             ; the IRQ vector table in bank 0: 16 entries of 4 bytes; bits 5-0 read 0
 NB_IVBASEH      = NB + $01             ;   and high; reset $FF80 (the system area)
 NB_IRQWHO       = NB + $02             ; read: the poll's answer, the interrupting ID first in priority (bits 3-0)
-NB_EMUCTL       = NB + $03             ; IOVIEW SYSRO ABORT . . . . .: emulation-mode code's view; $00 at every reset
+                                       ; NB + $03: free (EMUCTL, removed 2026-12-04): reads $FF, drops writes
 NB_BOOTCTL      = NB + $04             ; bit 0 SHADOW: the boot shadow; write 0 to turn it off (1 is ignored)
 NB_MODE         = NB + $05             ; bit 0 APPLE; bit 2 SNES, reserved (reads 0)
 NB_STATUS       = NB + $06             ; BOOTSEL POWERON; bits 7-4 the revision
@@ -104,9 +104,6 @@ NB_ID_V5        = $D5                  ; module D, revision 5: the OO-2's north 
 NB_IV_ENTRY     = 4                    ; IVBASE + NB_IV_ENTRY x ID: an ID's entry in the IRQ vector table
 NB_IV_SPURIOUS  = $0F                  ; the entry given when no card answers the poll (ID F, never a card's)
 NB_IRQWHO_NONE  = $80                  ; IRQWHO: no card interrupting
-NB_EMU_IOVIEW   = $80                  ; EMUCTL: emulation mode's $00C000-$00C7FF is the OO-1's I/O layout
-NB_EMU_SYSRO    = $40                  ; EMUCTL: emulation mode's writes to $00F800-$00FFFF are dropped
-NB_EMU_ABORT    = $20                  ; EMUCTL: a write SYSRO drops pulls ABORTB too
 NB_BOOT_SHADOW  = $01                  ; BOOTCTL: the boot shadow is on
 NB_MODE_APPLE   = $01                  ; MODE: enter Apple IIe mode (only a hard reset leaves)
 NB_STATUS_BOOTSEL = $01                ; STATUS: started from RAM (the bus spy loaded it)
