@@ -150,3 +150,11 @@ void kp_free(void *p)
 {
     free(p);
 }
+
+/* The host has no clock (S6's tests compare its volumes with the OO-2's, run with the clock LOST): no time, so
+ * liboofs dates everything 0 here as there. */
+unsigned kt_time(struct os_time *t)
+{
+    (void)t;
+    return K_E_NOTIME;
+}

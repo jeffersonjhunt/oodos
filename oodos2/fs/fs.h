@@ -3,7 +3,7 @@
  *
  * fs.c is portable C99 to OOFS's rules (fs.md, "Rules for the C"): no malloc, no recursion, no floating point, a
  * small stack. It reaches the kernel only through the imports below: the block layer's far entries (S5's bkf_*,
- * a request each) and the page allocator. Under OODOS the imports are head.s's thunks to JMLs the kernel patches at
+ * a request each), the page allocator, and the real-time clock (s-rtc.md). Under OODOS the imports are head.s's thunks to JMLs the kernel patches at
  * load; in the tests' host build they are a RAM device and malloc. So the same fs.c, over the same liboofs, runs on
  * the OO-2 and on the host, and a test compares the two volume for volume. */
 #ifndef OODOS2_FS_H
@@ -51,6 +51,7 @@ struct kio_req {
 #define K_E_NOMEDIA     7
 #define K_E_WPROT       8
 #define K_E_CHANGED     9
+#define K_E_NOTIME      10      /* the clock has no time (rtc.s) */
 
 /* The imports: 0 or a K_E_ code. */
 unsigned kb_info(struct kio_req *r);
@@ -61,5 +62,6 @@ unsigned kb_mount(struct kio_req *r);
 unsigned kb_unmount(struct kio_req *r);
 void *kp_alloc(unsigned pages);                 /* pages of the CPU's RAM within one bank, the kernel's; 0 none */
 void kp_free(void *p);
+unsigned kt_time(struct os_time *t);            /* the time now, as OS_TIME_GET (t->len set); 0 or K_E_NOTIME */
 
 #endif

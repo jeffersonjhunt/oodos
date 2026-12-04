@@ -20,6 +20,8 @@ OS_CALL         = $00F800              ; the entry: JSL OS_CALL
 ; group $00, the system
 OS_VERSION      = $0000                ; the versions, into a block at A/Y (OSV_ below); A OODOS's version
 OS_EXIT         = $0001                ; end the program, A its exit code; never returns
+OS_TIME_GET     = $0002                ; the date and time now, into a block at A/Y (TMB_ below)
+OS_TIME_SET     = $0003                ; set the real-time clock from a block at A/Y (TMB_)
 ; group $01, the console
 CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
@@ -51,7 +53,7 @@ FS_ANEXT        = $0314                ; the item after a tag (ATB_)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = 4                    ; groups $00-$03 ($02, memory, has no functions yet: its version 0)
-OS_IFACE_SYS    = 1                    ; group $00's
+OS_IFACE_SYS    = 2                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 1                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls)
 
@@ -79,6 +81,8 @@ E_BADNAME       = $0011                ; a name or path the rules refuse
 E_NOSPACE       = $0012                ; the volume is full
 E_BADFS         = $0013                ; no OOFS volume there, or one of a format version OODOS doesn't read
 E_DAMAGED       = $0014                ; the volume breaks the format's rules or is marked damaged: fsck.oofs first
+; The clock's:
+E_NOTIME        = $0015                ; the real-time clock has no time: never set, or its battery failed
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -93,6 +97,18 @@ OSV_NGROUPS     = 12                   ; 2: the groups in the table that follows
 OSV_GROUPS      = 14                   ; 2 a group: group n's interface version (0: no such group), from group 0
 OSV_SIZE        = OSV_GROUPS + 2 * OS_GROUPS
 OSVF_DEV        = $01                  ; OSV_FLAGS: a development build (2.0-dev): the interface isn't frozen yet
+
+; --- OS_TIME_GET's and OS_TIME_SET's block: a date and time, local, as the real-time clock keeps it -------------
+TMB_LEN         = 0                    ; 2: in, the block's room (TMB_SIZE at least); out (OS_TIME_GET), the bytes filled
+TMB_YEAR        = 2                    ; 2: 2000-2199
+TMB_MONTH       = 4                    ; 1: 1-12
+TMB_DAY         = 5                    ; 1: 1-31
+TMB_HOUR        = 6                    ; 1: 0-23
+TMB_MINUTE      = 7                    ; 1: 0-59
+TMB_SECOND      = 8                    ; 1: 0-59
+TMB_WEEKDAY     = 9                    ; 1: out, 1-7, 1 Sunday (OS_TIME_SET works it out)
+TMB_MS          = 10                   ; 2: out, 0-999 (OS_TIME_SET starts the second at the call)
+TMB_SIZE        = 12
 
 ; --- group $03, files: limits, flags and the blocks (os.h's structs, byte for byte) ------------------------------
 FS_HANDLES      = 32                   ; handles open at once, every program's together

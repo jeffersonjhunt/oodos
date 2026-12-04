@@ -168,8 +168,18 @@ namespace
             REQUIRE(!bytes.empty());
             return std::make_shared<ooe::emu::MemoryMedia>(std::move(bytes), "card");
         }
-        explicit Fs(const std::string &card = CARD3) : Fs(make(card)) {}
-        explicit Fs(std::shared_ptr<ooe::emu::MemoryMedia> m) : Boot(m), media(std::move(m)) { REQUIRE(until(IDLE)); }
+        /// `at`: the clock set to it before the boot; none, the clock LOST, so liboofs writes no dates (s-rtc.md) and
+        /// the volumes compare byte for byte with the host's, which has no clock.
+        explicit Fs(const std::string &card = CARD3, const RtcTime *at = nullptr) : Fs(make(card), at) {}
+        explicit Fs(std::shared_ptr<ooe::emu::MemoryMedia> m, const RtcTime *at = nullptr)
+            : Boot(m), media(std::move(m))
+        {
+            if (at)
+                set_clock(rig, *at);
+            else
+                lose_clock(rig);
+            REQUIRE(until(IDLE));
+        }
 
         /// FSTEST.BIN with `script` in place, started by ^R: back once it says it is running.
         void start(const std::string &script)
@@ -625,6 +635,88 @@ TEST(write_protect_a_read_only_mount_and_the_cards_switch_refuse_writes_with_e_w
     CHECK(has(log, "mkdir WORK:/d: " + e(E_WPROT)));
     CHECK(has(log, "umount WORK: e=0"));
     CHECK(m.image("WORK.IMG") == read_file(IMAGES + "/WORK.IMG"));
+}
+
+TEST(the_cards_switch_turned_on_under_cached_writes_loses_them_once_and_the_volume_still_unmounts)
+{
+    // s-rtc.md's second part (S5's open point): writes cached, then the switch on. The barrier that meets it (here
+    // FS_SYNC's) drops them (E_WPROT), the unit goes read-only, and FS_UNMOUNT, which can't write, drops the volume
+    // (E_WPROT) instead of failing for ever. Nothing reaches the card after the switch, and what was there is a volume fsck
+    // accepts once liboofs on the host has mounted it (its intent log replayed) and unmounted it.
+    Fs m;
+    m.start("mount WORK WORK.IMG\nopen 1 rwc WORK:/kept\nwrite 1 3000 1\nclose 1\nsync\nkey\nmkdir WORK:/after\n"
+            "sync\numount WORK\numount WORK\nvols\n");
+    REQUIRE(m.rig.wait_for("fstest: key\r\n", ms(600000)));
+    const std::vector<uint8_t> before = m.image("WORK.IMG");
+    const auto lost0 = m.word(*m.rig.label_long("bc_lost"));
+    m.media->set_write_protected(true);
+    m.rig.type("k");
+    const std::string log = m.finish();
+    CHECK(has(log, "mkdir WORK:/after: e=0")); // (cached: OOFS's transaction waits for a barrier)
+    CHECK(has(log, "sync: " + e(E_WPROT)));    // the barrier: the cached writes lost
+    CHECK(has(log, "umount WORK: " + e(E_WPROT)));
+    CHECK(has(log, "umount WORK: " + e(E_NOTFOUND)));
+    CHECK(has(log, "vols:\n end " + e(E_NOTFOUND)));
+    CHECK(m.word(*m.rig.label_long("bc_lost")) > lost0);
+    CHECK(m.image("WORK.IMG") == before);
+    const Host h("mount WORK WORK.IMG\nopen 1 r WORK:/kept\ncheck 1 3000 1\nclose 1\numount WORK\n",
+                 {{"WORK.IMG", before}});
+    CHECK(has(h.log, "check 1 3000 1: e=0 done=3000 bad=0"));
+    CHECK(fsck(h.images.at("WORK.IMG"), "wprot-late") == 0);
+}
+
+// ---- dates (s-rtc.md) ----------------------------------------------------------------------------------------------
+
+namespace
+{
+    /// A FAT packed date (oofs's spec/format.md: year - 1980, month, day, hour, minute, seconds / 2) in ms since
+    /// 2000-01-01.
+    int64_t fat_ms(uint32_t d)
+    {
+        return ms_of(1980 + (d >> 25), (d >> 21) & 15, (d >> 16) & 31, (d >> 11) & 31, (d >> 5) & 63, (d & 31) * 2,
+                     0);
+    }
+    /// A log line's value for `key` ("c=123"), 0 if it hasn't one.
+    uint32_t value(const std::string &line, const std::string &key)
+    {
+        const size_t at = line.find(" " + key + "=");
+        return at == std::string::npos ? 0 : static_cast<uint32_t>(std::stoul(line.substr(at + key.size() + 2)));
+    }
+    std::string line_of(const std::string &log, const std::string &start)
+    {
+        const size_t at = log.find(start);
+        return at == std::string::npos ? "" : log.substr(at, log.find('\n', at) - at);
+    }
+} // namespace
+
+TEST(a_file_written_gets_the_real_time_clocks_date_which_liboofs_on_the_host_reads_back_from_the_image)
+{
+    const RtcTime at{2026, 12, 4, 13, 45, 20, 6};
+    Fs m(CARD3, &at);
+    CHECK(m.said("Clock: 2026-12-04 13:4"));
+    const int64_t from = ms_of(2026, 12, 4, 13, 45, 20, 0);
+    const std::string log = m.run("mount WORK WORK.IMG\nopen 1 rwc WORK:/dated\nwrite 1 1000 3\nclose 1\n"
+                                  "mkdir WORK:/Folder\ndates WORK:/dated\ndates WORK:/Folder\numount WORK\n");
+    const int64_t to = chip_ms(m.rig);
+    const std::string file = line_of(log, "dates WORK:/dated: e=0"), folder = line_of(log, "dates WORK:/Folder: e=0");
+    REQUIRE(!file.empty() && !folder.empty());
+    // Each date the clock's when it was written: after the set (FAT keeps even seconds) and before now.
+    for (const std::string &l : {file, folder})
+        for (const char *k : {"c", "m"})
+        {
+            const uint32_t d = value(l, k);
+            const bool in = d != 0 && fat_ms(d) >= from - 2000 && fat_ms(d) <= to;
+            if (!in)
+                std::printf("  %s: %s=%u is %lld ms after the set, now %lld\n", l.c_str(), k, d,
+                            static_cast<long long>(fat_ms(d) - from), static_cast<long long>(to - from));
+            CHECK(in);
+        }
+    // The image the OO-2 wrote, read by liboofs on the host: the same dates; and fsck finds it clean.
+    const std::vector<uint8_t> img = m.image("WORK.IMG");
+    const Host h("mount WORK WORK.IMG ro\ndates WORK:/dated\ndates WORK:/Folder\numount WORK\n", {{"WORK.IMG", img}});
+    CHECK(has(h.log, file));
+    CHECK(has(h.log, folder));
+    CHECK(fsck(img, "dated") == 0);
 }
 
 TEST(a_reset_during_writes_leaves_a_volume_fsck_accepts)

@@ -11,6 +11,7 @@
  *   read S N                 N bytes, a hash of them                 check S N SEED       N bytes against the pattern
  *   write S N SEED           N bytes of the pattern, from the handle's position             seek S OFF set|cur|end
  *   trunc S LEN              info PATH       hinfo S                 ls PATH              tree PATH   (every entry under it)
+ *   dates PATH               its created, modified and accessed dates, FAT's packed form (0 none: no clock)
  *   mkdir PATH   rm PATH   mv FROM TO   cd PATH   sync   lock PATH 0|1   hide PATH 0|1
  *   aset PATH TAG TEXT       aget PATH TAG   adel PATH TAG   alist PATH
  *   key                      (the OO-2 only) wait for a key: the test changes the card meanwhile
@@ -430,6 +431,16 @@ static void command(void)
         err(e);
         if (!e)
             info_out(&fi);
+    } else if (same(c, "dates")) {     /* (s-rtc.md) an entry's three dates, FAT's packed form */
+        fi.len = sizeof fi;
+        fi.path = w[1];
+        e = fs_info(&fi);
+        err(e);
+        if (!e) {
+            kv("c", fi.created);
+            kv("m", fi.modified);
+            kv("a", fi.accessed);
+        }
     } else if (same(c, "ls"))
         ls(w[1]);
     else if (same(c, "tree")) {

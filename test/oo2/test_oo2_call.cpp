@@ -119,7 +119,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     const std::string want[] = {
         "Hello from C\r\n",
         "OODOS 2.0-dev build 5, ROM 0.8, boot record 1\r\n",
-        "groups: 0=1 1=1 2=0 3=0\r\n", // (S6: group 3, 0 on a card without OOFS.BIN)
+        "groups: 0=2 1=1 2=0 3=0\r\n", // (S6: group 3, 0 on a card without OOFS.BIN; group 0's 2, the clock's)
         "block filled: 22\r\n",
         "a 4-byte block: error 0, filled 4, 2.0, build left 65535\r\n",
         "function $7F00: error 1\r\n",

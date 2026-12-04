@@ -11,6 +11,8 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 |---|---|---|
 | `unsigned os_version(struct os_version *v)` | [`$0000 OS_VERSION`](03-function-reference.md#os-0000) | 0, or the error; `v->len` set to `sizeof *v` (or less) first |
 | `void os_exit(unsigned code)` | [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | never |
+| `unsigned os_time_get(struct os_time *t)` | [`$0002 OS_TIME_GET`](03-function-reference.md#os-0002) | 0, or the error; `t->len` set for it |
+| `unsigned os_time_set(const struct os_time *t)` | [`$0003 OS_TIME_SET`](03-function-reference.md#os-0003) | 0, or the error; `t->len` set to `sizeof *t` first |
 | `void con_putc(int c)` | [`$0100 CON_OUT`](03-function-reference.md#os-0100) | |
 | `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
