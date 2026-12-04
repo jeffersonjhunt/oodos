@@ -91,6 +91,9 @@ low), which is what 1.x's later rule already said ("a new group is one function 
   isn't kept; D, the data bank and the other flags are. A number with no function: carry set, `E_NOFUNC`.
 - **Error codes:** one 16-bit set for every group, OOFS's return codes mapped into it once in the file group's
   driver layer (fs.md: "OODOS into its own").
+- **The group numbers (decided, the owner, 2026-12-04, S4's P10):** `$00` system, `$01` console, `$02` memory,
+  `$03` files, `$04` processes; the device groups from `$10` (D10). A number not in this list is reserved until a
+  stage assigns it here.
 - **Versions:** group `$00`, operation `$00` returns OODOS's version and a table of each group's interface version.
   A program tests a group's version with `>=`, never `=`, as 1.x and the device protocol do.
 - **The freeze:** the interface is free while OODOS is 2.0's development series (versions `0.x` of 2.x, or
