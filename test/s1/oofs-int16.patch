@@ -1,0 +1,20 @@
+--- a/lib/node.c	2026-12-04 09:41:43.798680209 -0600
++++ b/lib/node.c	2026-12-04 09:41:43.800318334 -0600
+@@ -69,7 +69,7 @@
+     end = oofs_nd_off(b, N, n);
+     memmove(b + start + len, b + start, end - start);
+     memcpy(b + start, rec, len);
+-    for (j = n; j >= i; j--)
++    for (j = n; j >= (int)i; j--)
+         set_off(b, N, (uint16_t)(j + 1), (uint16_t)(oofs_nd_off(b, N, (uint16_t)j) + len));
+     oofs_put16le(b + 10, (uint16_t)(n + 1));
+     return OOFS_OK;
+@@ -106,7 +106,7 @@
+         return;
+     memmove(dst + start + bytes, dst + start, end - start);
+     memcpy(dst + start, src + s0, bytes);
+-    for (j = dn; j >= at; j--)
++    for (j = dn; j >= (int)at; j--)
+         set_off(dst, N, (uint16_t)(j + cnt), (uint16_t)(oofs_nd_off(dst, N, (uint16_t)j) + bytes));
+     for (k = 0; k < cnt; k++)
+         set_off(dst, N, (uint16_t)(at + k), (uint16_t)(start + oofs_nd_off(src, N, (uint16_t)(from + k)) - s0));

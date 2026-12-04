@@ -177,6 +177,16 @@ lcc-816 (last change 2018), JCC816 (experimental), SDCC (6502 family, not the 65
 **Options:** (a) Calypsi; (b) vbcc; (c) both, the library built by each in CI to keep it portable, one chosen for
 OODOS; (d) a home-grown compiler; (e) no C: OOFS translated to assembly by hand.
 
+**Decided (the owner, 2026-12-04, after S1): vbcc, on three conditions.** (1) OODOS's C is built at `-O0` only:
+S1 found vbcc's optimiser wrong on 32-bit `~` and negation. (2) S1's trial, liboofs compared byte for byte with the
+host library on the emulated OO-2, is the guard on every compiler update, and the S1 regressions (32-bit `~`,
+negation, masking a 32-bit value to a byte) stay in it. (3) Bug reports to vbcc's author come from the owner, if
+sent, not from an agent. Calypsi stays the fallback. The interim choice: oocc (the owner's cc65 fork with a 65816
+back end, its own repo, started 2026-12-04) is to be measured against vbcc by the same trial when it can build
+liboofs, and D2 is reopened then. Still open from S1: the indirect-call helper that reads its pointer through D
+(vbcc's goes through `JMP [abs]`, bank 0), and pointers in initialised data, which vlink's `o65-816` refuses to
+relocate (D3).
+
 **Recommendation: (b) vbcc as OODOS 2.x's compiler, decided by a measured trial (stage S1) that builds liboofs with
 both Calypsi and vbcc,** and goes back to the owner if vbcc fails it. Why vbcc first: its source is distributed (so
 arm64 is possible and the tool can't vanish), its relocatable `o65-816` output suits a loader, it has no 64-bit types
@@ -210,6 +220,13 @@ Not (e): fs.md's reason for C, a B-tree's bugs found by a fuzzer on Linux, holds
 **Uncertain:** WDC's exact version (the download says 2.1; the manual is dated 2013); ORCA/C's memory models and
 calling convention (its manual wasn't read); vbcc on arm64 (above); whether vbcc's `o65-816` carries bank-byte
 relocations the way D3 wants (to check at S1); Calypsi's relocation (nothing found, which isn't the same as none).
+
+**S1's trial (2026-12-04): [s1-toolchain.md](s1-toolchain.md).** It reports and doesn't change the decision above,
+which waits for the owner. In short: vbcc builds on arm64 and builds liboofs, and the trial on the emulated OO-2 is
+right, its RAM device byte for byte the host's, **at `-O0` only**. Its optimiser is wrong at `-O1` and `-O2`, and one
+bug at `-O0` needed a workaround. oofs needed a fix for a 16-bit `int`, which any 65C816 compiler would need.
+vbcc's `long long` is partial (contrary to the table above: the arithmetic is there, the conversions aren't). Its
+`o65-816` output refuses only pointers stored in data. Calypsi's results are the owner's alone, under its licence.
 
 ### D3. Memory, the program format and the loader ###
 
@@ -458,6 +475,12 @@ native port and helpers are 2.x additions after it.
 
 ### D14. A native compiler on the OO-2 ###
 
+**Parked (the owner, 2026-12-04, after S1).** S1's self-compile stopped at the 64-bit gap (the back end's CONVERT
+lacks 64-bit integer conversions; 11 of vbcc's 26 objects compile), and the licence needs the author's written consent
+to distribute a ported vbcc, with vasm's and vlink's sources sent only on request. Asking is the owner's to do, if
+at all. A native compiler is now expected from oocc, the owner's cc65 fork (zlib), whose brief carries it as its
+stage C5. The text below is the decision as it was.
+
 **Decided (the owner, 2026-12-04): a goal, after S8.** OODOS is built by cross-compiling (D2), and stays so; a
 native vbcc on the OO-2, compiling its own programs, is a stated goal for after the shell, as stage S8b.
 
@@ -496,7 +519,7 @@ answers given so far; a gap is cheaper than a renaming.
 | S7 | **The loader and `.816`.** The format's tool, the loader, a program run from a path, its memory freed at its end. | programs with two code segments and cross-bank data; a refused bad header | D3 |
 | S8 | **The shell.** Boot to the prompt; built-ins; programs and bundles by name; `SYSTEM:`. | typed commands through `type_usb`, their output by `screen_text` | D6 |
 | S9 | **The CP/M driver, for data exchange.** CP/M mounts by user area, MOUNT, the formats from `diskdefs`: 1.x's disk images and card partitions read and written as files; their programs aren't run (D4). | images made by cpmtools, and 1.x's test cards, read and written; cpmtools' `fsck.cpm` after | fs.md's proposals on CP/M (to decide with it) |
-| S8b | **A native compiler (D14).** A hosted C library for 2.x programs (stdio over the file group, `malloc` over the allocator, `argv`, `exit`, time); vbcc, vasm and vlink built for the 65C816 by the cross-compiler, large code model across banks; then vbcc compiling a test program, and itself, on the OO-2. Not on 2.0's critical path. | the C library's own tests; programs compiled natively and by the cross-compiler, run with the same output; vbcc rebuilt natively | S1's two checks clean; S8; the licence's answer |
+| S8b | **A native compiler (D14). Parked 2026-12-04 (see D14); expected from oocc instead.** A hosted C library for 2.x programs (stdio over the file group, `malloc` over the allocator, `argv`, `exit`, time); vbcc, vasm and vlink built for the 65C816 by the cross-compiler, large code model across banks; then vbcc compiling a test program, and itself, on the OO-2. Not on 2.0's critical path. | the C library's own tests; programs compiled natively and by the cross-compiler, run with the same output; vbcc rebuilt natively | S1's two checks clean; S8; the licence's answer |
 | S12 | **The device groups.** Video surfaces, sound with 82's records, input events and timing for native programs. Then 2.0's freeze (D13). | the protocol cards' calls in the test API | D10 |
 
 **What can start once the owner answers:** **S0** at once (it needs D11 alone), and **S1** as soon as D2 and D9 are
