@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""mksyscard.py: a bootable OODOS 2.x card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
+
+    python3 -I tools/mksyscard.py --mkfs MKFS --oofs OOFS --boot BOOT.BIN --oofsbin OOFS.BIN --shell SHELL.816
+                                  [--startup FILE] [--command NAME=PATH ...] [--size SIZE] [--file NAME=PATH ...]
+                                  [--sysoof OUT.OOF] OUT.IMG
+
+The card is FAT, as a PC formats it (tools/mkcard.py), holding:
+
+    BOOT.BIN        the kernel, which the ROM loads
+    OOFS.BIN        the file group's C, which the kernel loads
+    SYSTEM.OOF      an OOFS volume, which the kernel mounts as SYSTEM:, holding
+                      /System/SHELL.816      the shell, which the kernel runs
+                      /System/Startup        the shell's script at boot (one command a line, ';' comments)
+                      /System/Commands/      the commands beyond the built-ins (--command), each NAME there
+    (--file)        anything else for the FAT root: further OOFS images for Startup to mount, say
+
+SYSTEM.OOF is made by oofs's own tools, as S7's volume was: mkfs.oofs (MKFS), its creation time fixed, then the oofs
+command (OOFS: cp, mkdir, settype, flags), which dates what it writes now: two cards from the same inputs differ in
+those dates only. A --command whose PATH is a folder goes in
+as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup is
+TEXT. --size is SYSTEM.OOF's (default 2M); --sysoof keeps a copy of it.
+
+Making a card from the build: `make -C oodos2 card` (oodos2/Makefile) builds each piece and runs this. Write the
+image to an SD card with any raw writer (dd on Linux), or give it to the emulator's slot.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STAMP = "2026-12-04T12:00:00"           # the volume's creation time, fixed (its files are dated as written)
+
+STARTUP = """\
+; Startup: the commands the shell runs at boot, one a line, before its first prompt.
+; A line that starts with ';' is a comment, and so is the rest of a line after a ' ;'.
+; Mount another OOFS image from the card as a volume, for example:
+;   MOUNT WORK: WORK.OOF
+"""
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="a bootable OODOS 2.x card image")
+    ap.add_argument("--mkfs", required=True, help="mkfs.oofs")
+    ap.add_argument("--oofs", required=True, help="oofs's command")
+    ap.add_argument("--boot", required=True, help="BOOT.BIN, the kernel")
+    ap.add_argument("--oofsbin", required=True, help="OOFS.BIN")
+    ap.add_argument("--shell", required=True, help="SHELL.816")
+    ap.add_argument("--startup", help="/System/Startup's text (default: comments only)")
+    ap.add_argument("--command", action="append", default=[], metavar="NAME=PATH",
+                    help="a command for /System/Commands: a .816 file, or a folder (a bundle)")
+    ap.add_argument("--size", default="2M", help="SYSTEM.OOF's size (default 2M)")
+    ap.add_argument("--file", action="append", default=[], metavar="NAME=PATH", help="another file for the FAT root")
+    ap.add_argument("--sysoof", help="keep SYSTEM.OOF here too")
+    ap.add_argument("out", help="the card image")
+    a = ap.parse_args(argv)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        sysoof = os.path.join(tmp, "SYSTEM.OOF")
+        run = lambda *args: subprocess.run(args, check=True)
+        oofs = lambda *args: run(a.oofs, sysoof, *args)
+        run(a.mkfs, "-q", "-s", a.size, "-b", "1024", "-n", "2048", "-L", "System", "-T", STAMP, sysoof)
+        oofs("mkdir", "-p", "System/Commands")
+        oofs("cp", a.shell, ":System/SHELL.816")
+        oofs("settype", "System/SHELL.816", "X816")
+        startup = os.path.join(tmp, "Startup")
+        if a.startup:
+            shutil.copyfile(a.startup, startup)
+        else:
+            with open(startup, "w", encoding="ascii", newline="\n") as f:
+                f.write(STARTUP)
+        oofs("cp", startup, ":System/Startup")
+        oofs("settype", "System/Startup", "TEXT")
+        for c in a.command:
+            name, path = c.split("=", 1)
+            to = "System/Commands/" + name
+            if os.path.isdir(path):
+                oofs("cp", "-r", path, ":" + to)
+                oofs("flags", to, "+bundle")
+            else:
+                oofs("cp", path, ":" + to)
+                oofs("settype", to, "X816")
+        files = [f"BOOT.BIN={a.boot}", f"OOFS.BIN={a.oofsbin}", f"SYSTEM.OOF={sysoof}"] + a.file
+        run(sys.executable, "-I", os.path.join(HERE, "mkcard.py"), a.out, *files)
+        if a.sysoof:
+            shutil.copyfile(sysoof, a.sysoof)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

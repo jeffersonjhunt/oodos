@@ -1,0 +1,3 @@
+; The test card's Startup (test_oo2_shell.cpp): the shell runs these at boot, one command a line.
+MOUNT APPS: APPS.OOF   ; the second volume, an OOFS image in the card's FAT root
+ECHO Startup ran

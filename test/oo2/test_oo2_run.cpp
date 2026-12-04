@@ -1,7 +1,7 @@
 /**
  * @file test_oo2_run.cpp
  * @brief OODOS 2.x's S7 on the emulator (hw/future/s7-loader.md): .816 programs loaded from an OOFS volume, run by
- * another program (PROC_RUN) and by ^R (START.816), with their command lines, their exit codes, and every byte they
+ * another program (PROC_RUN), with their command lines, their exit codes, and every byte they
  * held freed at their end, a fault's too.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
@@ -9,7 +9,8 @@
  * oofs cp, holding ASM.816 (ca65 and ld65) and TWO.816 (vbcc and vlink), each made by tools/mk816.py from its
  * linker's output, and the bad ones. LAUNCH.BIN (progs/launch.c, an S4 program at $020000, started by ^R) runs them
  * by a script written into its ln_script, as a shell would. The programs' lines are their own: what they were given
- * and what their pointers reached, never an address the allocator chose. S4's programs are test_oo2_call's.
+ * and what their pointers reached, never an address the allocator chose. S4's programs are test_oo2_call's. (S8: ^R's
+ * START.816 went with ^R's move to the debugging kernel; the shell runs programs by name, test_oo2_shell's.)
  */
 
 #include "kernel_rig.h"
@@ -290,24 +291,6 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
         REQUIRE(m.until(ENDED));
         CHECK(in_order(m.out, {"run: code 7 how 1", "after"})); // E_BREAK, PW_BREAK: the launcher went on
     }
-    CHECK(m.none_held());
-    CHECK(m.memory_line() == before);
-}
-
-// ---- ^R -----------------------------------------------------------------------------------------------------------
-
-TEST(ctrl_r_with_no_oo2p_image_runs_start_816_on_the_first_volume)
-{
-    Apps m;
-    m.rig.type("\x12"); // nothing mounted
-    REQUIRE(m.until("can't be run: error 4\r\n"));
-    const std::string before = m.mounted();
-    m.rig.write_physical(BASE, std::vector<uint8_t>(16, 0)); // no OO2P header
-    m.out.clear();
-    m.rig.take_output();
-    m.rig.type("\x12");
-    REQUIRE(m.until("OODOS: program 2 ended, exit code 3\r\n"));
-    CHECK(in_order(m.out, {"asm: args []", "asm: far 1 one", "asm: far 2 two"}));
     CHECK(m.none_held());
     CHECK(m.memory_line() == before);
 }

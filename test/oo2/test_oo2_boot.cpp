@@ -100,9 +100,9 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
 
     // The screen: the kernel's lines, and none of the ROM's (it cleared it).
     const std::string screen = m.rig.screen_text();
-    CHECK(screen.find("OODOS 2.0-dev build 7\n") != std::string::npos);
+    CHECK(screen.find("OODOS 2.0-dev build 8\n") != std::string::npos);
     CHECK(screen.find("ROM: BIOS 0.8, boot record version 1\n") != std::string::npos);
-    CHECK(screen.find("Idle: keys are echoed; ^T gives the status, ^R runs 02:0000 or START.816.\n") !=
+    CHECK(screen.find("OODOS: no shell. Return tries again, ^T gives the status, ^R runs 02:0000.\n") !=
           std::string::npos);
     CHECK(screen.find("boot:") == std::string::npos);
 
@@ -154,6 +154,7 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 
 TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
 {
+    const std::string NOFS = "OODOS: no file calls (no OOFS.BIN): no system volume and no shell\r\n";
     Boot m;
     REQUIRE(m.until(IDLE));
     const auto counter = m.rig.label_long("k_spurious");
@@ -174,10 +175,21 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
     // And on: still echoing, still in bank 1, not stopped.
     m.rig.type("again\r");
     REQUIRE(m.until("again\r\n"));
+    m.rig.run_for(ms(200)); // (S8: Return tries the system again, and says why not)
+    m.out += m.rig.take_output();
+    CHECK(m.said("again\r\n" + NOFS + IDLE));
     CHECK(!m.rig.stopped());
     CHECK(m.rig.regs816().pbr == 0x01);
     CHECK(m.word(*counter) == 1);
-    CHECK(!m.said("OODOS: "));
+    // (S8) Return at the console tries the system again: on this card, with no OOFS.BIN, it says why not and comes
+    // back. Past those lines, nothing from the kernel.
+    {
+        std::string after = m.out.substr(m.out.find(IDLE) + IDLE.size());
+        for (const std::string &l : {IDLE, NOFS})
+            for (size_t at; (at = after.find(l)) != std::string::npos;)
+                after.erase(at, l.size());
+        CHECK(after.find("OODOS: ") == std::string::npos);
+    }
 
     // Past the screen's 30 rows: it scrolls (by the layer's VSCROLL), the banner's title off the top.
     for (int i = 0; i < 30; ++i)

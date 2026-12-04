@@ -7,7 +7,6 @@ Python) for the reason it is meant to have.
     python3 -I mkapps.py MKFS OOFS MK816_DIR OUT.IMG TWO.816 ASM.816 SCRATCH
 
 On the volume:
-    /START.816            ASM.816 (^R's program)
     /BIN/TWO.816          the C program;  /BIN/ASM.816  the assembly one
     /BIN/TOOL             a bundle (a folder flagged bundle) whose COMMAND.816 is ASM.816
     /BIN/PLAIN            a folder, not a bundle
@@ -63,7 +62,6 @@ def main():
         os.remove(out)
     run = lambda *a: subprocess.run(a, check=True)
     run(mkfs, "-q", "-s", "512K", "-b", "1024", "-n", "2048", "-L", "Apps", "-T", "2026-12-04T12:00:00", out)
-    run(oofs, out, "cp", asm, ":START.816")
     run(oofs, out, "mkdir", "-p", "BIN/TOOL")
     run(oofs, out, "mkdir", "BIN/PLAIN")
     run(oofs, out, "cp", two, ":BIN/TWO.816")
@@ -73,7 +71,7 @@ def main():
     run(oofs, out, "mkdir", "BAD")
     for name, path in files.items():
         run(oofs, out, "cp", path, ":BAD/" + name)
-    for p in ("START.816", "BIN/TWO.816", "BIN/ASM.816", "BIN/TOOL/COMMAND.816"):
+    for p in ("BIN/TWO.816", "BIN/ASM.816", "BIN/TOOL/COMMAND.816"):
         run(oofs, out, "settype", p, "X816")
 
 
