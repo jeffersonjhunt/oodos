@@ -211,6 +211,13 @@ Not (e): fs.md's reason for C, a B-tree's bugs found by a fuzzer on Linux, holds
 calling convention (its manual wasn't read); vbcc on arm64 (above); whether vbcc's `o65-816` carries bank-byte
 relocations the way D3 wants (to check at S1); Calypsi's relocation (nothing found, which isn't the same as none).
 
+**S1's trial (2026-12-04): [s1-toolchain.md](s1-toolchain.md).** It reports and doesn't change the decision above,
+which waits for the owner. In short: vbcc builds on arm64 and builds liboofs, and the trial on the emulated OO-2 is
+right, its RAM device byte for byte the host's, **at `-O0` only**. Its optimiser is wrong at `-O1` and `-O2`, and one
+bug at `-O0` needed a workaround. oofs needed a fix for a 16-bit `int`, which any 65C816 compiler would need.
+vbcc's `long long` is partial (contrary to the table above: the arithmetic is there, the conversions aren't). Its
+`o65-816` output refuses only pointers stored in data. Calypsi's results are the owner's alone, under its licence.
+
 ### D3. Memory, the program format and the loader ###
 
 **Already decided:** the flat 24-bit map, 15 MB for the CPU, the top megabyte's RAM by DMA only, bank 0's system area
