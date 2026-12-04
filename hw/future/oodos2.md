@@ -498,6 +498,24 @@ the books for 2.x started at S4 in folders of their own under `docs/`, so 1.x's 
 CP/M volumes, native programs, the 1.x box with sound and input, and the device groups' first forms; the Finder,
 OOUI, GW-BASIC native and helpers are 2.x additions after it.
 
+### D14. A native compiler on the OO-2 ###
+
+**Decided (the owner, 2026-12-04): a goal, after S8.** OODOS is built by cross-compiling (D2), and stays so; a
+native vbcc on the OO-2, compiling its own programs, is a stated goal for after the shell, as stage S8b.
+
+- **Why vbcc can:** it was written on 68000 Amigas and still runs natively on them in a few megabytes; the OO-2's
+  16 MB and its CPU are in that class. vasm and vlink are portable C too.
+- **What it needs of 2.x:** a hosted C library (D2's "nothing beyond `string.h`" holds for OODOS's own code, not for
+  programs like this), the loader's large code model across banks (D3), and S6-S8.
+- **The unknowns, checked at S1:** whether vbcc's constant arithmetic needs 64-bit integers, which the 65C816 back
+  end lacks (a patch or a configuration if so); and vbcc's licence, which as remembered allows non-commercial use
+  but wants its author's permission to distribute a modified or ported build (to read and, if so, to ask).
+- **What to expect:** compiles several times slower than a 68020 Amiga's (24-bit pointers and 32-bit arithmetic are
+  the 65C816's weak spots): seconds to a minute for a small program, minutes for liboofs. Compiling vbcc itself is a
+  hard test of the back end; expect some compiler bugs to find.
+- **Effort:** about two stages after S8: the C library (about S6's size) and the port (about one stage, plus an
+  uncertain share for the 64-bit question and compiler bugs).
+
 ## The staged plan ##
 
 Each stage is a branch, buildable and testable on ooe-6502's OO-2 kit through its test API, with fsck after any stage
@@ -507,7 +525,7 @@ that writes a volume. "Needs" names the decisions it waits for. The roadmap's it
 | Stage | What | Tested by | Needs |
 |---|---|---|---|
 | **S0** | **The rig and the register map.** oodos takes ooe-6502's test API (D11) and the OO-2's register map from oo-2 (roadmap E2: `oo2/` beside `oo1/`, with a MANIFEST of the commit). A first test boots kit `oo2/0.5` to its monitor from oodos's tree. | the rig: the banner on COM1, the monitor's prompt | D11 |
-| **S1** | **The toolchain trial.** The compiler(s) in the build container; liboofs and a C smoke test compiled for the 65C816 (both candidates, D2); loaded by `write_physical` and run by the monitor's `C`, results on COM1. Reports each module's code size, the stack's depth, and a 4 KB node insert's cycles. Ends with the compiler confirmed or a note to the owner. | the rig; a RAM device in RAM, OOFS's own mkfs and lookups run on the emulator, compared byte for byte with the host's | D2, D9 |
+| **S1** | **The toolchain trial.** The compiler(s) in the build container; liboofs and a C smoke test compiled for the 65C816 (both candidates, D2); loaded by `write_physical` and run by the monitor's `C`, results on COM1. Reports each module's code size, the stack's depth, and a 4 KB node insert's cycles. Also two cheap checks for the native compiler (D14): vbcc's own source compiled with its 65C816 back end (its code size, and whether its constant arithmetic needs 64-bit integers the back end lacks), and vbcc's licence terms for a port read. Ends with the compiler confirmed or a note to the owner. | the rig; a RAM device in RAM, OOFS's own mkfs and lookups run on the emulator, compared byte for byte with the host's | D2, D9 |
 | S2 | **The boot.** The ROM's boot step (oo-2's side), `BOOT.BIN`, the boot record, OODOS's kernel image: native mode, the system area, the IVBASE table and stubs, its own console on COM1 and the video card's text surface, a banner. | a test card made by `make_card`'s successor; the banner on COM1 and `screen_text` | D7, D3 (bank 0), D9 |
 | S3 | **Interrupts, time and memory.** The dispatcher, the tick and the mirror, the allocator with owners and the bank 0 pool, the process record. | host tests of the allocator; on the emulator, the tick's count and a fault-injected spurious IRQ | D5, D8, D3 |
 | S4 | **The system call and the console.** `OS_CALL`, group 0 (versions, exit), the console group; the C wrappers; a native test program placed by `write_physical` and started by OODOS. The 2.x books begin. | the program's output; a bad function number's `E_NOFUNC` | D1, D12 |
@@ -518,6 +536,7 @@ that writes a volume. "Needs" names the decisions it waits for. The roadmap's it
 | S9 | **The CP/M driver.** CP/M mounts by user area, MOUNT, the formats from `diskdefs`. | images made by cpmtools, and 1.x's test cards, read and written; cpmtools' `fsck.cpm` after | fs.md's proposals on CP/M (to decide with it) |
 | S10 | **The 1.x box, first.** Emulation mode in bank 0, the BDOS's console and file functions over CP/M mounts, 50, 51-58, 72, 74, 75, 77, 78; SYSRO and ABORT on. | 1.x's own `docs/examples` programs run in the box with their expected output; a write to `$F800` ends its program | D4 |
 | S11 | **The box, second.** 80, 81, 82, 83's moves, 85, the event areas and hooks; FARCALL's cache, measured on GW-BASIC 1.x; `.PRL`s, RSXs, 59 and 60; IOVIEW if oo-2 has answered. | 1.x's sound and input tests carried; GW-BASIC 1.x's text programs | D4 |
+| S8b | **A native compiler (D14).** A hosted C library for 2.x programs (stdio over the file group, `malloc` over the allocator, `argv`, `exit`, time); vbcc, vasm and vlink built for the 65C816 by the cross-compiler, large code model across banks; then vbcc compiling a test program, and itself, on the OO-2. Not on 2.0's critical path. | the C library's own tests; programs compiled natively and by the cross-compiler, run with the same output; vbcc rebuilt natively | S1's two checks clean; S8; the licence's answer |
 | S12 | **The device groups.** Video surfaces, sound with 82's records, input events and timing for native programs. Then 2.0's freeze (D13). | the protocol cards' calls in the test API | D10 |
 
 **What can start once the owner answers:** **S0** at once (it needs D11 alone), and **S1** as soon as D2 and D9 are
