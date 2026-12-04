@@ -1,0 +1,11 @@
+--- a/lib/bytes.c	2026-12-04 09:44:35.703446011 -0600
++++ b/lib/bytes.c	2026-12-04 09:44:35.705285594 -0600
+@@ -85,7 +85,7 @@
+ {
+     crc = ~crc;
+     while (n--)
+-        crc = (crc >> 8) ^ crcc_table[(crc ^ *p++) & 0xFF];
++        crc = (crc >> 8) ^ crcc_table[(uint8_t)(crc ^ *p++)];
+     return ~crc;
+ }
+ 
