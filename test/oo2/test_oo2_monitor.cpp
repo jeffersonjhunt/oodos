@@ -1,6 +1,6 @@
 /**
  * @file test_oo2_monitor.cpp
- * @brief OODOS 2.x's first test (hw/future/oodos2.md, S0): ooe-6502's kit oo2/0.5 booted to its monitor.
+ * @brief OODOS 2.x's first test (hw/future/oodos2.md, S0): ooe-6502's OO-2 kit booted to its monitor.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The seed the later stages build on: the kit loaded on the test API's Rig (D11), the ROM BIOS's banner and the
@@ -25,7 +25,7 @@ using ooe::test_api::ms;
 namespace
 {
     const std::string KIT = OODOS_OO2_KIT;
-    const std::string BANNER = "\r\nOO-2 BIOS 0.5\r\n";            // the kit's BIOS
+    const std::string BANNER = "\r\nOO-2 BIOS 0.7\r\n";            // the kit's BIOS (oo2/0.7, since S2)
     const std::string READY = "monitor: ? for its commands\r\n*"; // the monitor's first prompt
     const std::string PROMPT = "\r\n*";
 
