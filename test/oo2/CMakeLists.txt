@@ -13,7 +13,8 @@
 # S3's allocator test (test_oo2_mem) runs BOOT.BIN's own allocator in the package's 65816 core, with no machine.
 # S4's test (test_oo2_call) runs two programs under the kernel: one in ca65 (progs/hello.s, with cc65) and one in C
 # (progs/ctest.c with oodos2/lib's wrappers, by vbcc in the toolchain's image: tools/toolchain/build.sh prog, which
-# needs Docker and the image oodos-s1-vbcc:dev, `build.sh images`).
+# needs Docker and the image oodos-s1-vbcc:dev, `build.sh images`). S5's (test_oo2_blk) makes the block calls through
+# progs/blkt.s, booting from a second card that holds DISK.IMG too, for a unit to mount.
 
 cmake_minimum_required(VERSION 3.18)
 project(oodos_oo2_tests LANGUAGES CXX)
@@ -132,3 +133,40 @@ target_compile_definitions(test_oo2_call PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_HELLO_BIN="${PROGS_BUILD}/HELLO.BIN" OODOS_HELLO_LBL="${PROGS_BUILD}/HELLO.lbl"
                            OODOS_CTEST_BIN="${PROGS_BUILD}/CTEST.BIN")
 add_test(NAME oo2_call COMMAND test_oo2_call)
+
+# S5: the block devices and the cache, through a program that makes the kernel's block calls (progs/blkt.s), with a
+# second card: BOOT.BIN and DISK.IMG, 256 KB of a pattern, for a unit to mount.
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/BLKT.BIN" "${PROGS_BUILD}/BLKT.lbl"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}"
+    COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" "${PROGS_DIR}/blkt.s"
+            -o "${PROGS_BUILD}/blkt.o"
+    COMMAND "${OODOS_LD65}" -C "${PROGS_DIR}/prog.cfg" "${PROGS_BUILD}/blkt.o" -o "${PROGS_BUILD}/BLKT.BIN"
+            -Ln "${PROGS_BUILD}/BLKT.lbl"
+    DEPENDS "${PROGS_DIR}/blkt.s" "${PROGS_DIR}/prog.cfg" "${OODOS_ROOT}/oodos2/include/os.inc"
+    COMMENT "BLKT.BIN, S5's program: the block calls for the test")
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/DISK.IMG" "${CMAKE_CURRENT_BINARY_DIR}/card2.img"
+    COMMAND "${Python3_EXECUTABLE}" -I -c
+            "import sys; open(sys.argv[1], 'wb').write(bytes((s * 131 + i * 7 + (i >> 8)) & 255 for s in range(512) for i in range(512)))"
+            "${CMAKE_CURRENT_BINARY_DIR}/DISK.IMG"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/card2.img"
+            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "DISK.IMG=${CMAKE_CURRENT_BINARY_DIR}/DISK.IMG"
+    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OODOS_ROOT}/tools/mkcard.py"
+    COMMENT "S5's card: BOOT.BIN and DISK.IMG"
+    VERBATIM)
+add_custom_target(oo2_blk_files ALL DEPENDS "${PROGS_BUILD}/BLKT.BIN" "${CMAKE_CURRENT_BINARY_DIR}/card2.img")
+# card2.img needs BOOT.BIN, which oo2_card builds: without this, a parallel build runs the kernel's make twice at once
+# and ld65 can read a half-written object.
+add_dependencies(oo2_blk_files oo2_card)
+
+add_executable(test_oo2_blk test_oo2_blk.cpp)
+add_dependencies(test_oo2_blk oo2_card oo2_blk_files)
+target_link_libraries(test_oo2_blk PRIVATE ooe::test_api)
+target_compile_options(test_oo2_blk PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_blk PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
+                           OODOS_CARD2="${CMAKE_CURRENT_BINARY_DIR}/card2.img"
+                           OODOS_DISK_IMG="${CMAKE_CURRENT_BINARY_DIR}/DISK.IMG"
+                           OODOS_BLKT_BIN="${PROGS_BUILD}/BLKT.BIN" OODOS_BLKT_LBL="${PROGS_BUILD}/BLKT.lbl")
+add_test(NAME oo2_blk COMMAND test_oo2_blk)

@@ -75,9 +75,15 @@ One set of 16-bit codes for every group, returned in A with carry set. 0 is neve
 | `$0006` | `E_BUSY` | in use by another |
 | `$0007` | `E_BREAK` | an exit code, not a call's error: Break ended the program ([chapter 2](02-programs.md#how-a-program-ends)) |
 | `$0008` | `E_FAULT` | an exit code: the program ran `BRK` or `COP` |
+| `$0009` | `E_IO` | a device failed: a read or write error, or no answer in time |
+| `$000A` | `E_NOMEDIA` | no card in the slot |
+| `$000B` | `E_WPROT` | write-protected, or mounted read-only |
+| `$000C` | `E_CHANGED` | the card was changed since the last call: what OODOS had cached of it is gone |
 
 The kernel's own routines have codes of their own inside OODOS; a call that wraps one maps them into this set, so a
-program only ever sees these. The file group's codes (OOFS's) will be mapped into the same set when it comes.
+program only ever sees these. The file group's codes (OOFS's) will be mapped into the same set when it comes; the
+device codes, 9 to 12, are the block devices' (OODOS 2.0-dev build 4), which no call returns yet: the file group
+will.
 
 ## Versions
 

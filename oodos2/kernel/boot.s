@@ -18,13 +18,15 @@
 ;      bank 0; D = OS_DP; IVBASE at its table; then (S3) memory (mem_init: the RAM from the record, the fixed regions
 ;      held), a pool page for its interrupt handlers' direct page, its own stack from the pool (S4: OS_KSTACK_PAGES,
 ;      room for C), its own process record, the handler table (every
-;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on;
+;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on; then (S5) the
+;      block layer (blk.s): DMA-only memory, the sector cache, the SD card's driver (sd.s) and its interrupt;
 ;   5. starts its console (console.s): COM1, then the video card's text surface;
 ;   6. prints the banner, the ROM, the RAM and the card table from the record, the memory free, the time-base and
-;      its own process, on both;
+;      its own process, then (S5) the cache and the SD card, on both;
 ;   7. idles: what comes in on COM1 is echoed to the console, but ^T, which gives a status line (the time, the
 ;      ticks, the memory free, the interrupts counted), and ^R, which starts the program at $020000 (S4: oscall.s's
-;      prog_run, back here when it ends); an unclaimed IRQ irq.s silenced, and a Break, are dealt with here.
+;      prog_run, back here when it ends); an unclaimed IRQ irq.s silenced, a Break, and (S5) an SD card put in or
+;      taken out, are dealt with here.
 
         .include "kernel.inc"
 
@@ -191,11 +193,13 @@ start:
         jsr     irq_init               ; every ID to irq_unclaimed
         jsr     time_init              ; the mirror, the tick
         cli                            ; the table is live: interrupts may come
+        jsr     blk_init               ; (S5) DMA-only memory, the sector cache, the SD card's driver
 
 ; --- 5-6: the console and the banner ------------------------------------------------------------------------------
         jsr     con_init               ; COM1
         jsr     vid_init               ; the screen, or why not (said on COM1)
         jsr     banner
+        jsr     blk_banner             ; (S5) the cache's line and the SD card's
 
 ; --- 7: idle -------------------------------------------------------------------------------------------------------
         ldx     #.loword(s_idle)
@@ -204,7 +208,8 @@ idle:   lda     f:k_unc_new
         ora     f:k_unc_new + 1
         beq     :+
         jsr     irq_report             ; an unclaimed IRQ silenced: said here, not in its handler
-:       bit     k_brk
+:       jsr     blk_idle               ; (S5) a card put in or taken out: the cache dropped, and said
+        bit     k_brk
         bpl     :+
         jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
 :       lda     f:COM1 + UART_LSR

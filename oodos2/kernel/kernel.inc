@@ -20,7 +20,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 3                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3)
+OS_BUILD        = 4                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -86,6 +86,71 @@ K_E_NOMEM       = 2                    ; no free run large enough
 K_E_NOTFOUND    = 3                    ; no run starts there, or it isn't that owner's
 K_E_FULL        = 4                    ; the run table is full
 K_E_BUSY        = 5                    ; the interrupt ID already has a handler
+; S5's, the block devices' (blk.s, sd.s):
+K_E_IO          = 6                    ; the device failed a transfer (the card's CRC, a time-out, a damaged FAT)
+K_E_NOMEDIA     = 7                    ; no card in the slot, no card module, or the card didn't start up
+K_E_WPROT       = 8                    ; a write to a write-protected card or a read-only unit
+K_E_CHANGED     = 9                    ; the card was changed since the unit's last call: its cache was dropped
+K_E_LAST        = K_E_CHANGED
+
+; --- DMA-only memory (mem.s, S5: D3's class of its own) -----------------------------------------------------------
+; The RAM under the top megabyte, $F00000-$FFFFFF, which only DMA reaches (/TOPRAM: a channel's space byte's RAM
+; bit). Shared out in units of DM_UNIT bytes, a byte a unit for its owner and, at a run's first unit, its length
+; (1-255 units). Never handed to a program as a pointer (D3).
+DM_BASE         = $F00000
+DM_UNIT         = $1000                ; 4 KB
+DM_UNITS        = 256                  ; 1 MB
+DM_RUN_MAX      = 255                  ; a run's units at most (its length is a byte)
+
+; --- the block devices and the sector cache (blk.s, sd.s: S5, hw/future/s5-block.md) -----------------------------
+; A request, BR_SIZE bytes: what the kernel's block calls take (X its address in the kernel's bank), and what the
+; far entries (bkf_) take through a 24-bit pointer in A/Y. Little-endian.
+BR_UNIT         = 0                    ; 1: the block unit: 0-7 the SD card's (0 the whole card, 1-7 its images)
+BR_FLAGS        = 1                    ; 1: BRF_ bits
+BR_LBA          = 2                    ; 4: the first sector; out (blk_info): the unit's sectors
+BR_COUNT        = 6                    ; 2: sectors, 1 to BLK_MAX
+BR_BUF          = 8                    ; 3: the buffer, 24 bits (blk_mount: the path, 0-ended); +11 0
+BR_SIZE         = 16                   ; (+12-15 reserved, 0)
+BRF_TOP         = $01                  ; in: the buffer is in the RAM under the top megabyte (DMA-only memory)
+BRF_RO          = $02                  ; in (blk_mount): mount it read-only; out (blk_info): the unit is read-only
+BLK_UNITS       = 8                    ; block units 0-7: the SD card's (a later device takes the next eight)
+BLK_MAX         = 128                  ; sectors a request: 64 KB
+BLK_RUN         = 16                   ; sectors one device command moves at most (a run of the cache's)
+SECTOR          = 512
+; The cache: BC_SLOTS sectors, its index in the kernel's bank, the sectors in DMA-only memory (else the CPU's RAM).
+BC_SLOTS        = 512                  ; 256 KB (D5: "256 KB to start, so 512 sectors")
+BC_HASH         = 256                  ; hash chains, by the LBA's low byte and the unit
+BC_NONE         = $FFFF                ; no slot (a list's end)
+BCF_VALID       = $01                  ; bc_flg: the slot holds its sector
+BCF_DIRTY       = $02                  ;   written by a caller and not yet to the device
+BCF_NEW         = $04                  ;   taken for a read under way, not yet filled
+
+; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
+; A block device's table (blk.s's bd_call): each entry's offset.
+BD_READ         = 0                    ; sr_n sectors of sr_unit from sr_lba to sr_list's addresses
+BD_WRITE        = 2                    ;   from them
+BD_FLUSH        = 4                    ; the device's own barrier (the card's FLUSH)
+BD_IDENT        = 6                    ; the device identified: its unit records filled
+BD_CHANGE       = 8                    ; carry set (once) if its media changed since the last call
+BD_MOUNT        = 10                   ; unit A an image (sp_path, sp_flags)
+BD_UNMOUNT      = 12                   ; unit A detached
+K_SD_WRITE      = $30                  ; CMD: write COUNT sectors to LBA through DATA
+K_SD_UNMOUNT    = $A1                  ; CMD: detach UNIT
+K_SD_FLUSH      = $E7                  ; CMD: the card's own cached writes out
+K_SD_WP         = $10                  ; STATUS: the write-protect switch
+K_SD_IRQ_CARD   = $02                  ; IEN, ISR: a card put in or taken out (bit 0, a command done, isn't used)
+K_SD_IRQ_ALL    = $03
+K_SD_E_NOCARD   = 1                    ; ERROR: no card, or not started up
+K_SD_E_RANGE    = 2                    ;   out of range
+K_SD_E_WP       = 5                    ;   write-protected
+K_SD_E_UNIT     = 6                    ;   a unit not mounted, or not 1-7
+K_SD_E_NOTFOUND = 8                    ;   MOUNT's file not found
+K_SD_ID_SECTORS = $000                 ; IDENTIFY's sector: the card's sectors (4)
+K_SD_ID_FLAGS   = $005                 ;   its flags: bit 0 write-protected, bit 2 the word port works (SD_IDENT_WORD)
+K_SD_ID_UNITS   = $040                 ;   a 32-byte entry a unit 1-7: sectors (4), flags (bit 0 mounted, bit 1 RO)
+K_SD_ID_UNITSZ  = 32
+SDU_UP          = $01                  ; sd_uf: the unit is there (unit 0: a card; 1-7: mounted)
+SDU_RO          = $02                  ;   it is read-only
 
 ; --- the process record (proc.s: D1, D3, D8) -----------------------------------------------------------------------
 ; One a process, PR_SIZE bytes, in k_procs; k_cur is the running one's. A record grows only at its end (PR_LEN).
@@ -156,3 +221,10 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
 .global proc_init, k_procs, k_cur, k_kstk, k_kstksz
 .global os_entry, os_ret, prog_run, brk_idle, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp
+.global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
+.global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle
+.global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount
+.global k_copy, bc_n, bc_base, bc_space, bc_lost, bc_chg
+.global sd_init, sd_ident, sd_read, sd_write, sd_flush, sd_mount, sd_unmount, sd_take_change, sr_list
+.global sd_state, sd_chg, sd_wide, sd_swapped, sd_secs, sd_uf, sd_known, sd_lerr
+.globalzp cp_src, cp_dst, cp_len, sr_unit, sr_lba, sr_n, sp_path, sp_flags

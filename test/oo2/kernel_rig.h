@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -31,7 +32,7 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.0-dev build 3\r\n";
+    const std::string TITLE = "OODOS 2.0-dev build 4\r\n";
     const std::string IDLE = "Idle: what comes in on COM1 is echoed; ^T gives the status, ^R runs 02:0000.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;
@@ -54,6 +55,15 @@ namespace oodos_rig
             if (card.empty() || !rig.load_kit(KIT) || !rig.insert_sd(card) || !rig.add_labels(LABELS))
             {
                 std::printf("  %s\n", card.empty() ? ("no card at " + CARD).c_str() : rig.error().c_str());
+                REQUIRE(false);
+            }
+        }
+        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it).
+        explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media)
+        {
+            if (!rig.load_kit(KIT) || !rig.insert_sd(std::move(media)) || !rig.add_labels(LABELS))
+            {
+                std::printf("  %s\n", rig.error().c_str());
                 REQUIRE(false);
             }
         }
