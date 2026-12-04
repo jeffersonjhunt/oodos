@@ -1,8 +1,9 @@
 ; console.s: the kernel's console (stage S2): COM1 and the video card's text layer, each written as a character is
 ; printed. The 1 s timeouts its waits use are time.s's (S3: on the millisecond mirror).
 ;
-; COM1 is the serial card's first UART, set up here afresh (19,200 baud, 8N1, the FIFOs on) and polled: S2 takes no
-; serial interrupt. Before the divisor is written the transmitter is let finish what the ROM gave it.
+; COM1 is the serial card's first UART, set up here afresh (19,200 baud, 8N1, the FIFOs on), its interrupt off; its
+; output is polled. Its input is kbd.s's (S4's P9), which then turns its receive interrupt on into the key queue.
+; Before the divisor is written the transmitter is let finish what the ROM gave it.
 ;
 ; The screen is the video card's text layer 0. The ROM leaves its console there: a palette, a font and an 80 x 30
 ; text surface, handles in the card's memory (hw/bios.md, "The call"). D7 has OODOS start each card itself; S2 has no

@@ -58,6 +58,9 @@ IH_REC          = 7
 IHF_CLAIMED     = $80                  ; a driver's handler is registered (else the kernel's irq_unclaimed)
 K_IRQ_IDS       = 15                   ; IDs 0-14 have handlers; 15 is the spurious entry's
 
+; --- the console's input (kbd.s: S4's P9, hw/future/s-usbkbd.md) ---------------------------------------------------
+KQ_SIZE         = 128                  ; the key queue's room, COM1's and the USB keyboard's keys together
+
 ; --- time (time.s) -----------------------------------------------------------------------------------------------
 OS_TICK_MS      = 10                   ; the tick interrupt every 10 ms (TBDIV); the mirror every millisecond
 
@@ -213,7 +216,8 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global kr_hdr, kr_cards, kr_n
 .globalzp kp_str, k_tmp, k_t0, k_num, k_n32
 .global k_spurious, k_ms, k_ticks, k_ijmp
-.global irq_init, irq_register, irq_remove, irq_unclaimed, k_silence, k_quiet, irq_report
+.global irq_init, irq_register, irq_remove, irq_unclaimed, irq_count, k_silence, k_quiet, irq_report, k_polled
+.global kbd_init, kbd_banner, k_key, k_keyhit, k_klost
 .global k_irqh, k_idp, k_unclaimed, k_unc_total, k_unc_new
 .global time_init, t_flags, k_tick_late
 .global mem_init, mem_alloc, mem_free, mem_free_owner, mem_avail

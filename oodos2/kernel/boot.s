@@ -20,11 +20,13 @@
 ;      room for C), its own process record, the handler table (every
 ;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on; then (S5) the
 ;      block layer (blk.s): DMA-only memory, the sector cache, the SD card's driver (sd.s) and its interrupt;
-;   5. starts its console (console.s): COM1, then the video card's text surface;
+;   5. starts its console (console.s): COM1, its input and the USB keyboard's on their interrupts (kbd.s), then the
+;      video card's text surface;
 ;   6. prints the banner, the ROM, the RAM and the card table from the record, the memory free, the time-base and
 ;      its own process, then (S5) the cache and the SD card, on both;
-;   7. idles: what comes in on COM1 is echoed to the console, but ^T, which gives a status line (the time, the
-;      ticks, the memory free, the interrupts counted), and ^R, which starts the program at $020000 (S4: oscall.s's
+;   7. idles: what is typed is echoed to the console (S4's P9: the key queue, COM1's and the USB keyboard's: kbd.s),
+;      but ^T, which gives a status line (the time, the ticks, the interrupts counted, the keys lost, the memory
+;      free), and ^R, which starts the program at $020000 (S4: oscall.s's
 ;      prog_run, back here when it ends); an unclaimed IRQ irq.s silenced, a Break, and (S5) an SD card put in or
 ;      taken out, are dealt with here.
 
@@ -197,9 +199,11 @@ start:
 
 ; --- 5-6: the console and the banner ------------------------------------------------------------------------------
         jsr     con_init               ; COM1
+        jsr     kbd_init               ; (S4's P9) the keys: COM1's and the USB keyboard's interrupts, one queue
         jsr     vid_init               ; the screen, or why not (said on COM1)
         jsr     banner
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
+        jsr     kbd_banner             ; (P9) where keys come from
 
 ; --- 7: idle -------------------------------------------------------------------------------------------------------
         ldx     #.loword(s_idle)
@@ -212,10 +216,8 @@ idle:   lda     f:k_unc_new
         bit     k_brk
         bpl     :+
         jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
-:       lda     f:COM1 + UART_LSR
-        and     #UART_LSR_DR
-        beq     idle
-        lda     f:COM1 + UART_RBR
+:       jsr     k_key                  ; (P9) the key queue: COM1's and the USB keyboard's
+        bcc     idle
         cmp     #$14                   ; ^T: the status
         bne     :+
         jsr     status
@@ -542,6 +544,13 @@ status:
         jsr     k_dec
         ldx     #.loword(s_st_g)
         jsr     k_puts
+        ldx     #.loword(s_st_k)       ; (P9) keys the full queue dropped
+        jsr     k_puts
+        ldx     k_klost
+        stx     k_num
+        jsr     k_dec
+        ldx     #.loword(s_st_l)
+        jsr     k_puts
         jmp     mem_line
 
 ; dec8: A (8 bits) in decimal. X and Y kept.
@@ -696,7 +705,7 @@ s_class:        .byte   " (protocol class ", 0
 s_fw:           .byte   ", firmware ", 0
 s_mem:          .byte   ", ", 0
 s_mem2:         .byte   " x 64 KB)", 0
-s_idle:         .byte   "Idle: what comes in on COM1 is echoed; ^T gives the status, ^R runs 02:0000.", $0D, $0A, 0
+s_idle:         .byte   "Idle: keys are echoed; ^T gives the status, ^R runs 02:0000.", $0D, $0A, 0
 s_mem_a:        .byte   "Memory: ", 0
 s_mem_b:        .byte   " KB free; bank 0's pool ", 0
 s_mem_c:        .byte   " bytes free", $0D, $0A, 0
@@ -711,6 +720,8 @@ s_st_b:         .byte   " ms, ", 0
 s_st_c:         .byte   " ticks; IRQs: ", 0
 s_st_f:         .byte   " spurious, ", 0
 s_st_g:         .byte   " unclaimed", $0D, $0A, 0
+s_st_k:         .byte   "Keys: ", 0
+s_st_l:         .byte   " lost to a full queue", $0D, $0A, 0
 s_mod1:         .byte   " module ", 0
 s_stuck:        .byte   ": not silenced", 0
 s_fault:        .byte   "OODOS: ", 0
