@@ -452,7 +452,8 @@ the books for 2.x started at S4 in folders of their own under `docs/`, so 1.x's 
 
 **Missing from the list.** A freeze needs a scope. **Recommendation:** OODOS 2.0 is S0-S9 and S12 below, plus S8b
 after the shell: the shell, OOFS volumes, CP/M volumes for data exchange, native programs, and the device groups'
-first forms, with the native compiler ([D14](#d14-a-native-compiler-on-the-oo-2)). The Finder, OOUI, GW-BASIC's
+first forms. The native compiler ([D14](#d14-a-native-compiler-on-the-oo-2)) isn't part of it: **2.0 doesn't wait
+for S8b** (the owner, 2026-12-04), which ships when it is ready, before or after the freeze. The Finder, OOUI, GW-BASIC's
 native port and helpers are 2.x additions after it.
 
 ### D14. A native compiler on the OO-2 ###

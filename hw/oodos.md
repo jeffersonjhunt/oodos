@@ -2175,6 +2175,10 @@ anywhere. An OODOS program that keeps these rules would run on it unchanged, in 
 direct page; OODOS's build tools and examples keep them, and the loader may later refuse a program marked as
 breaking them.
 
+*The OO-2 (the owner, 2026-12-04): the OO-2 is that later machine, and it doesn't run OODOS 1.x's programs; they
+are ported to OODOS 2.x instead ([oodos2.md, D4](future/oodos2.md#d4-the-1x-box)). The rules stay true of the
+65C816 and stay frozen with 1.0's formats; they no longer promise a machine that runs these programs.*
+
 1. **No `RMB`, `SMB`, `BBR` or `BBS`.** They are the 65C02's only; on the 65C816 the same opcodes are other
    instructions.
 2. **Zero page variables only through zero page operands:** no absolute-mode access to them (`LDA $0012`), and no
