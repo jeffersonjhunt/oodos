@@ -46,3 +46,168 @@ unsigned con_puts(const char *s)
         return 0;
     return r.a;
 }
+
+/* ---- files, group $03 (stage S6; hw/future/s6-oofs.md) ---- */
+
+/* A call whose A/Y is a pointer: its result A into *ra if ra isn't 0. */
+static unsigned fs_ptr(unsigned fn, const void *p, unsigned *ra)
+{
+    unsigned long a = (unsigned long)p;
+    struct os_regs r;
+    unsigned e = os_call(fn, (unsigned)a, (unsigned)(a >> 16), &r);
+
+    if (!e && ra)
+        *ra = r.a;
+    return e;
+}
+
+unsigned fs_mount(struct fs_mount *b, unsigned *vol)
+{
+    b->len = sizeof *b;
+    return fs_ptr(FS_MOUNT, b, vol);
+}
+
+unsigned fs_unmount(const char *name)
+{
+    return fs_ptr(FS_UNMOUNT, name, 0);
+}
+
+unsigned fs_volinfo(struct fs_volinfo *b)
+{
+    b->len = sizeof *b;
+    return fs_ptr(FS_VOLINFO, b, 0);
+}
+
+unsigned fs_sync(void)
+{
+    return os_call(FS_SYNC, 0, 0, 0);
+}
+
+unsigned fs_open(const char *path, unsigned mode, unsigned *handle)
+{
+    struct fs_open b;
+
+    b.len = sizeof b;
+    b.mode = mode;
+    b.path = path;
+    return fs_ptr(FS_OPEN, &b, handle);
+}
+
+unsigned fs_close(unsigned handle)
+{
+    return os_call(FS_CLOSE, handle, 0, 0);
+}
+
+static unsigned fs_rw(unsigned fn, unsigned handle, const void *buf, unsigned count, unsigned *done)
+{
+    struct fs_rw b;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.handle = handle;
+    b.buf = (void *)buf;
+    b.count = count;
+    b.done = 0;
+    e = fs_ptr(fn, &b, 0);
+    if (done)
+        *done = b.done;
+    return e;
+}
+
+unsigned fs_read(unsigned handle, void *buf, unsigned count, unsigned *done)
+{
+    return fs_rw(FS_READ, handle, buf, count, done);
+}
+
+unsigned fs_write(unsigned handle, const void *buf, unsigned count, unsigned *done)
+{
+    return fs_rw(FS_WRITE, handle, buf, count, done);
+}
+
+unsigned fs_seek(unsigned handle, long offset, unsigned whence, unsigned long *pos)
+{
+    struct fs_seek b;
+    unsigned long a = (unsigned long)&b;
+    struct os_regs r;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.handle = handle;
+    b.offset = offset;
+    b.whence = whence;
+    e = os_call(FS_SEEK, (unsigned)a, (unsigned)(a >> 16), &r);
+    if (!e && pos)
+        *pos = (unsigned long)r.a | (unsigned long)r.x << 16;
+    return e;
+}
+
+unsigned fs_truncate(unsigned handle, unsigned long length)
+{
+    struct fs_trunc b;
+
+    b.len = sizeof b;
+    b.handle = handle;
+    b.length = length;
+    return fs_ptr(FS_TRUNCATE, &b, 0);
+}
+
+unsigned fs_info(struct fs_info *b)
+{
+    return fs_ptr(FS_INFO, b, 0);
+}
+
+unsigned fs_setinfo(struct fs_info *b)
+{
+    return fs_ptr(FS_SETINFO, b, 0);
+}
+
+unsigned fs_readdir(struct fs_info *b)
+{
+    return fs_ptr(FS_READDIR, b, 0);
+}
+
+unsigned fs_mkdir(const char *path)
+{
+    return fs_ptr(FS_MKDIR, path, 0);
+}
+
+unsigned fs_delete(const char *path)
+{
+    return fs_ptr(FS_DELETE, path, 0);
+}
+
+unsigned fs_rename(const char *from, const char *to)
+{
+    struct fs_rename b;
+
+    b.len = sizeof b;
+    b.reserved = 0;
+    b.from = from;
+    b.to = to;
+    return fs_ptr(FS_RENAME, &b, 0);
+}
+
+unsigned fs_chdir(const char *path)
+{
+    return fs_ptr(FS_CHDIR, path, 0);
+}
+
+unsigned fs_aget(struct fs_attr *b)
+{
+    return fs_ptr(FS_AGET, b, 0);
+}
+
+unsigned fs_aset(struct fs_attr *b)
+{
+    return fs_ptr(FS_ASET, b, 0);
+}
+
+unsigned fs_adel(struct fs_attr *b)
+{
+    return fs_ptr(FS_ADEL, b, 0);
+}
+
+unsigned fs_anext(struct fs_attr *b)
+{
+    return fs_ptr(FS_ANEXT, b, 0);
+}

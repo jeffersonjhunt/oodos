@@ -200,6 +200,7 @@ start:
         jsr     vid_init               ; the screen, or why not (said on COM1)
         jsr     banner
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
+        jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not
 
 ; --- 7: idle -------------------------------------------------------------------------------------------------------
         ldx     #.loword(s_idle)

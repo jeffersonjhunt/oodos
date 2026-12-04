@@ -14,10 +14,16 @@
 # S4's test (test_oo2_call) runs two programs under the kernel: one in ca65 (progs/hello.s, with cc65) and one in C
 # (progs/ctest.c with oodos2/lib's wrappers, by vbcc in the toolchain's image: tools/toolchain/build.sh prog, which
 # needs Docker and the image oodos-s1-vbcc:dev, `build.sh images`). S5's (test_oo2_blk) makes the block calls through
-# progs/blkt.s, booting from a second card that holds DISK.IMG too, for a unit to mount.
+# progs/blkt.s, booting from a second card that holds DISK.IMG too, for a unit to mount. S6's (test_oo2_fs) boots a
+# third card with OOFS.BIN (liboofs and oodos2/fs, by vbcc: build.sh oofs) and OOFS volumes on it, runs
+# progs/fstest.c's scripts there and on the host (the same fs.c and liboofs, built here), and compares the two.
+#
+# S6 takes oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at OOFS_PIN, by
+# `git archive` into this build tree (OOFS_REPO, or the environment's OOFS_REPO, default ~/workspace/oofs): read,
+# never changed, and nothing of it committed here.
 
 cmake_minimum_required(VERSION 3.18)
-project(oodos_oo2_tests LANGUAGES CXX)
+project(oodos_oo2_tests LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -170,3 +176,113 @@ target_compile_definitions(test_oo2_blk PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_DISK_IMG="${CMAKE_CURRENT_BINARY_DIR}/DISK.IMG"
                            OODOS_BLKT_BIN="${PROGS_BUILD}/BLKT.BIN" OODOS_BLKT_LBL="${PROGS_BUILD}/BLKT.lbl")
 add_test(NAME oo2_blk COMMAND test_oo2_blk)
+
+# S6: OOFS mounted. oofs at its pin, from its repository into the build tree.
+set(OOFS_PIN 78042e5)
+if(NOT OOFS_REPO)
+    if(DEFINED ENV{OOFS_REPO})
+        set(OOFS_REPO "$ENV{OOFS_REPO}")
+    else()
+        set(OOFS_REPO "$ENV{HOME}/workspace/oofs")
+    endif()
+endif()
+set(OOFS_REPO "${OOFS_REPO}" CACHE PATH "oofs's git repository (S6's tests take liboofs from it at OOFS_PIN)")
+set(OOFS_SRC "${CMAKE_CURRENT_BINARY_DIR}/oofs-${OOFS_PIN}")
+if(NOT EXISTS "${OOFS_SRC}/include/oofs.h")
+    find_program(OODOS_GIT git REQUIRED)
+    file(MAKE_DIRECTORY "${OOFS_SRC}")
+    execute_process(COMMAND "${OODOS_GIT}" -c safe.directory=* -C "${OOFS_REPO}" archive --format=tar "${OOFS_PIN}"
+                    COMMAND tar xf - -C "${OOFS_SRC}"
+                    RESULTS_VARIABLE OOFS_GOT)
+    if(NOT EXISTS "${OOFS_SRC}/include/oofs.h")
+        file(REMOVE_RECURSE "${OOFS_SRC}")
+        message(FATAL_ERROR "no oofs ${OOFS_PIN} from ${OOFS_REPO} (${OOFS_GOT}): set OOFS_REPO")
+    endif()
+endif()
+message(STATUS "oofs ${OOFS_PIN}, from ${OOFS_REPO}")
+
+# The host's liboofs and its block devices, and the two tools the tests use.
+file(GLOB OOFS_LIB_SOURCES "${OOFS_SRC}/lib/*.c" "${OOFS_SRC}/host/*.c")
+add_library(oofs_host STATIC ${OOFS_LIB_SOURCES})
+target_include_directories(oofs_host PUBLIC "${OOFS_SRC}/include" "${OOFS_SRC}/host" PRIVATE "${OOFS_SRC}/lib")
+set_target_properties(oofs_host PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+foreach(tool mkfs fsck)
+    add_executable(${tool}.oofs "${OOFS_SRC}/cmd/${tool}.c")
+    target_include_directories(${tool}.oofs PRIVATE "${OOFS_SRC}/cmd" "${OOFS_SRC}/lib")
+    target_compile_definitions(${tool}.oofs PRIVATE _DEFAULT_SOURCE)
+    target_link_libraries(${tool}.oofs PRIVATE oofs_host)
+    set_target_properties(${tool}.oofs PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+endforeach()
+
+# The file group on the host: oodos2/fs's fs.c over the host's liboofs, the block units in memory (host/), and
+# fstest.c's script runner.
+set(FS_DIR "${OODOS_ROOT}/oodos2/fs")
+add_library(oo2_fs_host STATIC "${FS_DIR}/fs.c" host/host_kio.c host/host_os.c "${PROGS_DIR}/fstest.c")
+target_include_directories(oo2_fs_host PUBLIC host PRIVATE "${OODOS_ROOT}/oodos2/include" "${FS_DIR}")
+target_compile_definitions(oo2_fs_host PRIVATE FST_HOST _DEFAULT_SOURCE)
+target_compile_options(oo2_fs_host PRIVATE -Wall -Wextra)
+target_link_libraries(oo2_fs_host PUBLIC oofs_host)
+set_target_properties(oo2_fs_host PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+
+# OOFS.BIN, by vbcc in Docker (build.sh oofs: liboofs patched as S1's trial is, in a copy), and FSTEST.BIN.
+set(OOFSBIN_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oofsbin")
+file(GLOB FS_SOURCES CONFIGURE_DEPENDS "${FS_DIR}/*")
+add_custom_command(
+    OUTPUT "${OOFSBIN_BUILD}/OOFS.BIN" "${OOFSBIN_BUILD}/OOFS.sym" "${OOFSBIN_BUILD}/OOFS.map"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" oofs "${OOFS_SRC}" "${OOFSBIN_BUILD}"
+    DEPENDS ${FS_SOURCES} ${OSLIB_SOURCES} "${OODOS_ROOT}/oodos2/include/os.h"
+            "${OODOS_ROOT}/tools/toolchain/build.sh" "${OODOS_ROOT}/test/s1/oofs-vbcc.patch"
+            "${OODOS_ROOT}/test/s1/oofs-int16.patch"
+    COMMENT "OOFS.BIN, liboofs and the file group (vbcc -O0, in Docker)")
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/FSTEST.BIN" "${PROGS_BUILD}/FSTEST.sym"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" prog "${PROGS_BUILD}/fstest" FSTEST "${PROGS_DIR}/fstest.c"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/fstest/FSTEST.BIN" "${PROGS_BUILD}/FSTEST.BIN"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/fstest/FSTEST.sym" "${PROGS_BUILD}/FSTEST.sym"
+    DEPENDS "${PROGS_DIR}/fstest.c" ${OSLIB_SOURCES} "${OODOS_ROOT}/tools/toolchain/build.sh"
+    COMMENT "FSTEST.BIN, S6's script runner in C (vbcc -O0, in Docker)")
+
+# The volumes: oofs's three golden images (1 MB each, read only), a work volume and a small one to fill, made by
+# mkfs.oofs at a fixed time, so the same bytes each build. The card: BOOT.BIN, OOFS.BIN and the five images.
+set(FS_IMAGES "${CMAKE_CURRENT_BINARY_DIR}/fsimg")
+add_custom_command(
+    OUTPUT "${FS_IMAGES}/CAT.IMG" "${FS_IMAGES}/FILES.IMG" "${FS_IMAGES}/EMPTY.IMG" "${FS_IMAGES}/WORK.IMG"
+           "${FS_IMAGES}/SMALL.IMG"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${FS_IMAGES}"
+    COMMAND "${Python3_EXECUTABLE}" -I -c
+            "import gzip, sys; [open(o, 'wb').write(gzip.open(i).read()) for i, o in zip(sys.argv[1::2], sys.argv[2::2])]"
+            "${OOFS_SRC}/tests/golden/v0-cat-1m.oofs.gz" "${FS_IMAGES}/CAT.IMG"
+            "${OOFS_SRC}/tests/golden/v0-files-1m.oofs.gz" "${FS_IMAGES}/FILES.IMG"
+            "${OOFS_SRC}/tests/golden/v0-1m.oofs.gz" "${FS_IMAGES}/EMPTY.IMG"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${FS_IMAGES}/WORK.IMG" "${FS_IMAGES}/SMALL.IMG"
+    COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 512K -b 1024 -n 2048 -L Work -T 2026-12-04T12:00:00 "${FS_IMAGES}/WORK.IMG"
+    COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 64K -b 512 -n 2048 -l 0 -L Small -T 2026-12-04T12:00:00
+            "${FS_IMAGES}/SMALL.IMG"
+    DEPENDS mkfs.oofs
+    COMMENT "S6's volumes: oofs's golden images, WORK and SMALL"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card3.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/card3.img"
+            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "OOFS.BIN=${OOFSBIN_BUILD}/OOFS.BIN"
+            "CAT.IMG=${FS_IMAGES}/CAT.IMG" "FILES.IMG=${FS_IMAGES}/FILES.IMG" "EMPTY.IMG=${FS_IMAGES}/EMPTY.IMG"
+            "WORK.IMG=${FS_IMAGES}/WORK.IMG" "SMALL.IMG=${FS_IMAGES}/SMALL.IMG"
+    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OOFSBIN_BUILD}/OOFS.BIN" "${FS_IMAGES}/WORK.IMG"
+            "${OODOS_ROOT}/tools/mkcard.py"
+    COMMENT "S6's card: BOOT.BIN, OOFS.BIN and the volumes")
+add_custom_target(oo2_fs_files ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/card3.img" "${PROGS_BUILD}/FSTEST.BIN")
+# card3.img needs BOOT.BIN, which oo2_card builds (one make of the kernel at a time, as for oo2_blk_files).
+add_dependencies(oo2_fs_files oo2_card)
+
+add_executable(test_oo2_fs test_oo2_fs.cpp)
+add_dependencies(test_oo2_fs oo2_card oo2_progs oo2_fs_files fsck.oofs)
+target_link_libraries(test_oo2_fs PRIVATE ooe::test_api oo2_fs_host)
+target_include_directories(test_oo2_fs PRIVATE "${OODOS_ROOT}/oodos2/include")
+target_compile_options(test_oo2_fs PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_fs PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
+                           OODOS_CARD3="${CMAKE_CURRENT_BINARY_DIR}/card3.img" OODOS_FS_IMAGES="${FS_IMAGES}"
+                           OODOS_FSTEST_BIN="${PROGS_BUILD}/FSTEST.BIN" OODOS_FSTEST_SYM="${PROGS_BUILD}/FSTEST.sym"
+                           OODOS_OOFS_SYM="${OOFSBIN_BUILD}/OOFS.sym" OODOS_FSCK="$<TARGET_FILE:fsck.oofs>"
+                           OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/fsscratch")
+add_test(NAME oo2_fs COMMAND test_oo2_fs)

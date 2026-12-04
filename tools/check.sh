@@ -17,7 +17,8 @@
 #   8. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check);
 #   9. OODOS 2.x's system call names, oodos2/include's os.inc and os.h, the same (tools/os_names.py);
 #  10. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
-#      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog):
+#      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog)
+#      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md):
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped.
 #

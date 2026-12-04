@@ -20,11 +20,33 @@
 #define CON_IN          0x0101u /* wait for a key */
 #define CON_STATUS      0x0102u /* is a key waiting? */
 #define CON_WRITE       0x0103u /* a 0-ended string to the console */
+#define FS_MOUNT        0x0300u /* mount an OOFS volume: an image file on the card, or the whole card */
+#define FS_UNMOUNT      0x0301u /* unmount a volume by its name */
+#define FS_VOLINFO      0x0302u /* the nth mounted volume, into a struct fs_volinfo */
+#define FS_SYNC         0x0303u /* every volume's changes durable on the card */
+#define FS_OPEN         0x0304u /* open a file or a folder by its path; the handle */
+#define FS_CLOSE        0x0305u /* close a handle */
+#define FS_READ         0x0306u /* read from a file at its position */
+#define FS_WRITE        0x0307u /* write to a file at its position */
+#define FS_SEEK         0x0308u /* a handle's new position; the position */
+#define FS_TRUNCATE     0x0309u /* a file's new length */
+#define FS_INFO         0x030Au /* an entry's metadata, by path or handle, into a struct fs_info */
+#define FS_SETINFO      0x030Bu /* change an entry's metadata */
+#define FS_READDIR      0x030Cu /* a folder handle's next entry, into a struct fs_info */
+#define FS_MKDIR        0x030Du /* make a folder */
+#define FS_DELETE       0x030Eu /* delete a file or an empty folder */
+#define FS_RENAME       0x030Fu /* rename or move an entry within its volume */
+#define FS_CHDIR        0x0310u /* the program's current volume and folder */
+#define FS_AGET         0x0311u /* an attribute stream item's value */
+#define FS_ASET         0x0312u /* set an attribute stream item */
+#define FS_ADEL         0x0313u /* remove an attribute stream item */
+#define FS_ANEXT        0x0314u /* the attribute stream item after a tag */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
-#define OS_GROUPS       2u
+#define OS_GROUPS       4u      /* groups $00-$03: $02 (memory) has no functions yet, its version 0 */
 #define OS_IFACE_SYS    1u
 #define OS_IFACE_CON    1u
+#define OS_IFACE_FS     1u      /* group $03's, when OOFS.BIN is loaded (else 0) */
 
 /* Errors: one set for every group. 0 is success, never an error. */
 #define E_NOFUNC        0x0001u /* no function has that number */
@@ -39,6 +61,14 @@
 #define E_NOMEDIA       0x000Au /* no card in the slot */
 #define E_WPROT         0x000Bu /* write-protected, or mounted read-only */
 #define E_CHANGED       0x000Cu /* the card was changed: what was cached of it is gone */
+#define E_EXISTS        0x000Du /* the name is taken, in any case (S6, the file group) */
+#define E_NOTEMPTY      0x000Eu /* the folder has entries */
+#define E_NOTDIR        0x000Fu /* a file where a folder is needed */
+#define E_ISDIR         0x0010u /* a folder where a file is needed */
+#define E_BADNAME       0x0011u /* a name or path the rules refuse */
+#define E_NOSPACE       0x0012u /* the volume is full */
+#define E_BADFS         0x0013u /* no OOFS volume there, or one of a format version OODOS doesn't read */
+#define E_DAMAGED       0x0014u /* the volume breaks the format's rules or is marked damaged: fsck.oofs first */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -52,6 +82,113 @@ struct os_version {
     uint16_t record;            /* the boot record's version */
     uint16_t ngroups;           /* the groups in the table */
     uint16_t group[OS_GROUPS];  /* each group's interface version, from group 0 (0: no such group) */
+};
+
+/* Group $03, files (S6): OOFS volumes, paths and handles (hw/future/s6-oofs.md). Every block below starts with its
+ * length: set len to sizeof the struct (or less, for a shorter block OODOS reads or fills no more of) before the
+ * call. The layouts are os.inc's FS block offsets, byte for byte: vbcc packs structs, and each field is at an even
+ * offset. A pointer is 24 bits in 4 bytes, its top byte 0; a buffer never crosses a bank. */
+#define FS_HANDLES      32u     /* handles open at once, every program's together */
+#define FS_VOLUMES      8u      /* volumes mounted at once */
+#define FS_NAME_MAX     255u    /* an entry's name, in characters (Latin-1) */
+#define FS_VOLNAME_MAX  31u     /* a volume's name as mounted */
+
+/* FS_MOUNT's flags */
+#define FSM_RDONLY      0x0001u /* read-only */
+#define FSM_CARD        0x0002u /* the whole card (unit 0), not an image file on it */
+/* FS_OPEN's modes */
+#define FSO_READ        0x0001u
+#define FSO_WRITE       0x0002u
+#define FSO_CREATE      0x0004u /* a file made if it isn't there */
+#define FSO_TRUNC       0x0008u /* its length set to 0 (with FSO_WRITE) */
+#define FSO_EXCL        0x0010u /* with FSO_CREATE: E_EXISTS if it is there */
+#define FSO_APPEND      0x0020u /* each write at the end */
+/* FS_SEEK's whence */
+#define FSS_SET         0x0000u /* from the start */
+#define FSS_CUR         0x0001u /* from the position (the offset signed) */
+#define FSS_END         0x0002u /* from the end (the offset signed) */
+/* fs_info's kind */
+#define FSK_FOLDER      0x0001u
+#define FSK_FILE        0x0002u
+/* fs_info's flags (the volume's record's) */
+#define FSF_LOCKED      0x0001u /* can't be written, truncated, renamed, moved or deleted */
+#define FSF_HIDDEN      0x0002u
+#define FSF_SYSTEM      0x0004u
+#define FSF_BUNDLE      0x0008u /* a folder's only */
+#define FSF_CUSTOMICON  0x0010u
+#define FSF_ARCHIVED    0x0020u
+/* FS_SETINFO's which */
+#define FSW_FLAGS       0x0001u
+#define FSW_CREATED     0x0002u
+#define FSW_MODIFIED    0x0004u
+#define FSW_ACCESSED    0x0008u
+#define FSW_TYPE        0x0010u
+#define FSW_CREATOR     0x0020u
+#define FSW_FINDER      0x0040u
+/* fs_volinfo's flags */
+#define FSV_RDONLY      0x0001u /* mounted read-only */
+#define FSV_CARD        0x0002u /* the whole card, unit 0 */
+
+struct fs_mount {               /* FS_MOUNT: A the volume's number (0-7) */
+    uint16_t len;
+    uint16_t flags;             /* FSM_ */
+    const char *path;           /* the image file's path on the card's FAT volume (not with FSM_CARD) */
+    const char *name;           /* the name to mount it as (no ':'), or 0 for the volume's own */
+};
+struct fs_volinfo {             /* FS_VOLINFO: in index, the nth mounted volume from 0 */
+    uint16_t len, index;
+    uint16_t flags, unit;       /* FSV_; its block unit */
+    uint32_t blocks, free, block_size;
+    uint32_t files, folders, change;
+    char name[32];              /* as mounted, 0-ended */
+    char label[64];             /* the volume's own name, 0-ended */
+};
+struct fs_open {                /* FS_OPEN: A the handle */
+    uint16_t len, mode;         /* FSO_ */
+    const char *path;
+};
+struct fs_rw {                  /* FS_READ, FS_WRITE: A (and done) the bytes moved */
+    uint16_t len, handle;
+    void *buf;
+    uint16_t count, done;
+};
+struct fs_seek {                /* FS_SEEK: A and X the new position */
+    uint16_t len, handle;
+    int32_t offset;
+    uint16_t whence;            /* FSS_ */
+};
+struct fs_trunc {               /* FS_TRUNCATE */
+    uint16_t len, handle;
+    uint32_t length;
+};
+struct fs_info {                /* FS_INFO, FS_SETINFO, FS_READDIR */
+    uint16_t len;
+    uint16_t handle;            /* in: the handle (FS_READDIR's folder; FS_INFO's and FS_SETINFO's when path is 0) */
+    const char *path;           /* in: the entry's path, or 0 */
+    uint16_t which;             /* in: FS_SETINFO's FSW_ bits */
+    uint16_t reserved;
+    uint32_t id, parent;
+    uint16_t kind, flags;       /* FSK_, FSF_ */
+    uint8_t type[4], creator[4];
+    uint32_t created, modified, accessed;   /* FAT's packed form; 0 none */
+    uint32_t length;            /* a file's data */
+    uint32_t attr_length;       /* its attribute stream's bytes */
+    uint32_t entries, change;   /* a folder's */
+    uint8_t finder[32];
+    uint16_t name_length;
+    char name[256];             /* 0-ended; the root's is "" */
+};
+struct fs_rename {              /* FS_RENAME */
+    uint16_t len, reserved;
+    const char *from, *to;
+};
+struct fs_attr {                /* FS_AGET, FS_ASET, FS_ADEL, FS_ANEXT */
+    uint16_t len, handle;       /* the handle when path is 0 */
+    const char *path;
+    uint8_t tag[4];             /* the item's tag; FS_ANEXT: in the one before (0 for the first), out the next */
+    void *buf;                  /* FS_AGET: where the value goes; FS_ASET: the value */
+    uint32_t cap;               /* FS_AGET: buf's room; FS_ASET: the value's bytes */
+    uint32_t vlen;              /* out: the value's bytes */
 };
 
 /* What the raw call gives back on success: A, and X for a 32-bit result. */
@@ -72,5 +209,28 @@ void con_putc(int c);                           /* c's low 8 bits */
 int con_getc(void);                             /* waits; the character, 0-255 */
 int con_status(void);                           /* 1 if a key is waiting, else 0 */
 unsigned con_puts(const char *s);               /* the characters written */
+
+/* Group 3, files. Each returns 0 or the error (E_); a result goes where its comment says. */
+unsigned fs_mount(struct fs_mount *b, unsigned *vol);
+unsigned fs_unmount(const char *name);
+unsigned fs_volinfo(struct fs_volinfo *b);
+unsigned fs_sync(void);
+unsigned fs_open(const char *path, unsigned mode, unsigned *handle);
+unsigned fs_close(unsigned handle);
+unsigned fs_read(unsigned handle, void *buf, unsigned count, unsigned *done);
+unsigned fs_write(unsigned handle, const void *buf, unsigned count, unsigned *done);
+unsigned fs_seek(unsigned handle, long offset, unsigned whence, unsigned long *pos);
+unsigned fs_truncate(unsigned handle, unsigned long length);
+unsigned fs_info(struct fs_info *b);            /* b->len, and b->path or b->handle, set first */
+unsigned fs_setinfo(struct fs_info *b);         /* b->which too */
+unsigned fs_readdir(struct fs_info *b);         /* b->handle a folder's; E_NOTFOUND past the last */
+unsigned fs_mkdir(const char *path);
+unsigned fs_delete(const char *path);
+unsigned fs_rename(const char *from, const char *to);
+unsigned fs_chdir(const char *path);
+unsigned fs_aget(struct fs_attr *b);
+unsigned fs_aset(struct fs_attr *b);
+unsigned fs_adel(struct fs_attr *b);
+unsigned fs_anext(struct fs_attr *b);
 
 #endif

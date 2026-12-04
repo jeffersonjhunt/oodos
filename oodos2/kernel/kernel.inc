@@ -125,6 +125,34 @@ BCF_VALID       = $01                  ; bc_flg: the slot holds its sector
 BCF_DIRTY       = $02                  ;   written by a caller and not yet to the device
 BCF_NEW         = $04                  ;   taken for a read under way, not yet filled
 
+; --- OOFS.BIN, the file group's C (fs.s: S6, hw/future/s6-oofs.md) -----------------------------------------------
+; liboofs and oodos2/fs's file group, a second image the kernel loads from the card's FAT root at boot and calls
+; through a shim (ofs_enter). Its header, at OFS_BASE (oodos2/fs/head.s):
+OFS_BASE        = $030000              ; where it is linked and loaded: the banks from 3 up, held as the kernel's
+OFS_UNIT        = 7                    ; the block unit the kernel mounts it as while it reads it (then unmounted)
+OFH_MAGIC       = 0                    ; 4: "OOFS"
+OFH_LEN         = 4                    ; 2: the header's length, OFH_SIZE or more
+OFH_VER         = 6                    ; 2: its version: OFH_VERSION (another is refused)
+OFH_BASE        = 8                    ; 2: the page it is linked at: OFS_BASE's
+OFH_PAGES       = 10                   ; 2: its pages, the BSS's too
+OFH_BSS         = 12                   ; 2: the BSS's first page, from OFH_BASE's: the file holds no more
+OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
+OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports)
+OFH_SIZE        = 64
+OFH_VERSION     = 1
+OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
+OFE_CALL        = 4                    ;   fs_call, a call of group $03
+OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
+; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
+OFA_OP          = 0                    ; 2: the operation, the function's low byte
+OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
+OFA_PTR         = 4                    ; 4: A and Y as a pointer (+7 0)
+OFA_PROC        = 8                    ; 4: the caller's process record (+11 0)
+OFA_RA          = 12                   ; 2: out: A
+OFA_RX          = 14                   ;   and X, when the result is 0
+OFA_SIZE        = 16
+FS_OPS          = (FS_ANEXT & $FF) + 1 ; group $03's operations
+
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
 ; A block device's table (blk.s's bd_call): each entry's offset.
 BD_READ         = 0                    ; sr_n sectors of sr_unit from sr_lba to sr_list's addresses
@@ -216,11 +244,12 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global irq_init, irq_register, irq_remove, irq_unclaimed, k_silence, k_quiet, irq_report
 .global k_irqh, k_idp, k_unclaimed, k_unc_total, k_unc_new
 .global time_init, t_flags, k_tick_late
-.global mem_init, mem_alloc, mem_free, mem_free_owner, mem_avail
+.global mem_init, mem_alloc, mem_take, mem_free, mem_free_owner, mem_avail
 .global b0_alloc, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
 .global proc_init, k_procs, k_cur, k_kstk, k_kstksz
-.global os_entry, os_ret, prog_run, brk_idle, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp
+.global os_entry, os_ret, prog_run, brk_idle, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp, oc_fn
+.global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, ofs_up, ofs_busy, ofs_dp, ofs_pages
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
 .global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle
 .global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount

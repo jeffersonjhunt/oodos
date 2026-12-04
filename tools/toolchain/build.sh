@@ -7,6 +7,10 @@
 #                                            e.g. `git archive` of oofs main) into OUT: s1.bin, the map, warnings.txt
 #   build.sh prog OUT NAME SOURCE.c...       an S4 program, by vbcc at -O0 with oodos2/lib (its Makefile), into OUT:
 #                                            NAME.BIN (loaded at $020000), NAME.map, NAME.sym, make.log
+#   build.sh oofs OOFS OUT                   (stage S6, hw/future/s6-oofs.md) OOFS.BIN, liboofs from OOFS (a tree
+#                                            holding lib/ and include/: `git archive` of oofs at its pin) with
+#                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile), into OUT:
+#                                            OOFS.BIN (loaded at $030000), OOFS.map, OOFS.sym, warnings.txt, make.log
 #
 # Docker here may be Docker-out-of-Docker, so nothing is bind-mounted: the sources go into the container on stdin as
 # a tar and the outputs come back the same way. The containers have no network and are removed when they end.
@@ -55,8 +59,35 @@ if [ "${1:-}" = prog ] && [ $# -ge 4 ]; then
     exit 0
 fi
 
+if [ "${1:-}" = oofs ] && [ $# -eq 3 ]; then
+    oofs=$2
+    out=$3
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/oofs" "$out"
+    (cd "$oofs" && tar cf - lib include) | tar xf - -C "$tmp/oofs"
+    # the copy patched as S1's trial is (above): the 16-bit int fix only on an older tree, vbcc's workaround always
+    if ! patch -s -d "$tmp/oofs" -p1 -R --dry-run < "$root/test/s1/oofs-int16.patch" > /dev/null 2>&1; then
+        patch -s -d "$tmp/oofs" -p1 < "$root/test/s1/oofs-int16.patch"
+    fi
+    patch -s -d "$tmp/oofs" -p1 < "$root/test/s1/oofs-vbcc.patch"
+    (cd "$root" && tar cf - oodos2/include oodos2/lib oodos2/fs) > "$tmp/in.tar"
+    tar rf "$tmp/in.tar" -C "$tmp" oofs
+    docker run --rm -i --network none oodos-s1-vbcc:dev sh -c "
+        mkdir -p /work && tar xf - -C /work &&
+        make -C /work/oodos2/fs OOFS=/work/oofs OUT=/work/out > /work/make.log 2>&1
+        echo \"make exit \$?\" >> /work/make.log
+        mkdir -p /work/out && cp /work/make.log /work/out/ && tar cf - -C /work/out OOFS.BIN OOFS.map OOFS.sym warnings.txt make.log" < "$tmp/in.tar" | tar xf - -C "$out" 2>/dev/null
+    if ! tail -1 "$out/make.log" | grep -q '^make exit 0$'; then
+        cat "$out/make.log" >&2
+        exit 1
+    fi
+    [ -f "$out/OOFS.BIN" ]
+    exit 0
+fi
+
 if [ $# -lt 3 ] || { [ "$1" != vbcc ] && [ "$1" != calypsi ]; }; then
-    echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT] | build.sh prog OUT NAME SOURCE.c..." >&2
+    echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT] | build.sh prog OUT NAME SOURCE.c... | build.sh oofs OOFS OUT" >&2
     exit 2
 fi
 cc=$1
