@@ -213,7 +213,8 @@ the interfaces' (`$010000`, the system area's counter, bank 1).
 11. **P11. The test card is FAT16 over the whole card** (no partition table), made by `tools/mkcard.py`.
     *Recommendation:* as built; an MBR card is a flag to add when a test needs one.
 12. **P12. The spurious IRQ is injected through `session()`,** a device of the test's. *Recommendation:* ask
-    ooe-6502 for a test API call (a `fault_spurious_irq()`, or an /IRQ pulled by no module), which S3 needs too.
+    ooe-6502 for a test API call (a `fault_spurious_irq()`, or an /IRQ pulled by no module), which S3 needs too. **Done:** the
+    test API's 0.11.0 has `spurious_irq()`, `module_irq()` and `irq_held()`, and S4's step 0 moved the tests onto them.
 13. **P13. `OS_CALL` is installed but answers every call with carry set** until S4. *Recommendation:* as built.
 
 ## Leaving to the ROM: an open point for oo-2 ##
@@ -226,6 +227,13 @@ never fill). `BIOS_COLD` copies the image afresh, so it works; the diagnostics' 
 S2 never leaves after the take-over (it halts), so nothing here depends on it. *Recommendation:* raise with oo-2 that
 `BIOS_MONITOR` (and `BIOS_APPLE`, which uses the BIOS's direct page) copy the system area's image and set IVBASE
 before they go on, so a booted system can leave by them; until then OODOS leaves by `BIOS_COLD` only.
+
+**Answered by oo-2's BIOS 0.8** (the owner, 2026-12-04; oo-2 `63bc164`, its `hw/bios.md`, "Leaving to the ROM", and
+decision 30): `BIOS_MONITOR` and `BIOS_APPLE` now copy the system area afresh, set IVBASE back, turn off the sources
+the BIOS doesn't serve and set its own stack and direct page before they go on, so a booted system may leave by any
+of the four entries without putting anything back. "`BIOS_COLD` only" above no longer holds from BIOS 0.8; OODOS's
+guard is the ROM's version, 0.8 or later (`RB_ROMMAJ`, `RB_ROMMIN`, `>=`). The tests boot kit `oo2/0.8` since S4,
+which leaves to the monitor on a second Break ([s4-oscall.md](s4-oscall.md)).
 
 ## What S3 needs to know ##
 
@@ -245,6 +253,6 @@ before they go on, so a booted system can leave by them; until then OODOS leaves
 - **The video card's command ring** has had one command (`MEM_HOST`, tag 1) since the kernel's reset; `console.s`
   keeps its head and tail (`vb_head`, `vb_tail`). A later driver either takes them over or resets the card again.
 - **The kernel's width convention** is A 8 bits, X and Y 16 (`kernel.inc`); the stubs enter `fault` 16 bits wide.
-- **Leaving to the ROM** is `BIOS_COLD` only, until oo-2 answers the point above.
+- **Leaving to the ROM** is `BIOS_COLD` only, until oo-2 answers the point above (answered: BIOS 0.8, above).
 - **Tests:** the spurious IRQ's injection is the test's own (P12); `test_oo2_boot.cpp`'s `OneIrq` is the pattern
   until the test API has a call.

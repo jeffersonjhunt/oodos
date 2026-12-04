@@ -1,0 +1,722 @@
+; oscall.s: OS_CALL, the system call (stage S4, D1: hw/future/s4-oscall.md), its groups $00 (the system) and $01 (the
+; console), and how S4 starts and ends a program.
+;
+; The call (D1; oodos2/include/os.inc): JSL OS_CALL ($00F800, sysarea.s's JML to os_entry) in native mode, A, X and
+; Y 16 bits; the function in X, its group in the high byte and its operation in the low; an argument in A, or a
+; pointer's low word in A and its bank in Y's low byte. Back: carry clear and the result in A (and X), or carry set
+; and the error in A. Y isn't kept; D, the data bank and the other flags are. Interrupts as the caller had them, but
+; across a wait (CON_IN), which turns them on.
+;
+; os_entry keeps the caller's S, D and data bank in the running process's record (k_cur: PR_SAVES, PR_SAVED,
+; PR_SAVEB), moves to the kernel's direct page, data bank and stack (below the frames of prog_run, which started the
+; program: k_ksp), and calls the operation's handler by its group's table. A handler is entered by JSR with A, X and
+; Y 16 bits, A the caller's A and Y the caller's Y, D OS_DP and the data bank OS_BANK; it returns carry clear with
+; its result in A (and X), or carry set with D1's error in A. os_ret puts the caller's state back, the carry into
+; the P the caller pushed, and returns by RTL. Nothing of the kernel's is left on the caller's stack: only the P that
+; os_entry pushed under the JSL's return address, which the return pulls.
+;
+; A program (S4, until S7's loader: PROPOSED, s4-oscall.md): its header at PH_BASE ($020000), placed there by
+; whoever (the tests' write_physical), started by ^R at the idle loop (prog_run). It gets process ID K_PID, its pages
+; from $020000 as the page allocator's run, and a direct page and a stack from the bank 0 pool, all owned by its ID;
+; it starts by RTL with A, X and Y 16 bits, A its ID, D its direct page, S its stack, the data bank $02, interrupts
+; on, and a return address on its stack that ends it (prog_ret) if it returns by RTL, A its exit code. It ends by
+; OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or by BRK or COP; then (prog_end) everything its
+; ID holds is freed (k_owner_free), the kernel says how it ended, and the idle loop goes on.
+;
+; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
+; kernel, it is noted (k_brk) and acted on at the next safe place: a call's return or its wait (the program ended
+; there), or the idle loop (brk_idle: a second Break within a second leaves to the ROM's monitor, BIOS 0.8 or later).
+
+        .include "kernel.inc"
+
+K_PID           = 2                    ; S4's program: one at a time, ID 2, in k_procs's second record
+K_PREC          = k_procs + PR_SIZE    ;   its record
+WHY_EXIT        = 0                    ; how a program ended (k_why): OS_EXIT or its RTL,
+WHY_BREAK       = 1                    ;   Break,
+WHY_TRAP        = 2                    ;   BRK or COP (k_tkind, at k_tpbr:k_tpc)
+BREAK_MS        = 1000                 ; a second Break within this, at the idle loop: the ROM's monitor
+
+        .zeropage
+oc_p:           .res    4              ; a caller's pointer (+3 kept 0)
+
+        .bss
+oc_a:           .res    2              ; the call: A, then the result's A
+oc_x:           .res    2              ;   the result's X
+oc_y:           .res    2              ;   Y
+oc_fn:          .res    2              ;   X, the function
+oc_s:           .res    2              ;   the caller's S, D and data bank while os_entry moves them
+oc_d:           .res    2
+oc_b:           .res    1
+oc_c:           .res    1              ;   the result's carry (bit 0)
+oc_n:           .res    2              ; OS_VERSION: the bytes to fill
+ov_buf:         .res    OSV_SIZE       ;   and what it fills them from
+k_ksp:          .res    2              ; the kernel's stack while a program runs: prog_run's S after its PHP
+k_prog:         .res    2              ; the running program's record, 0 for none
+k_why:          .res    1              ; how it ended: WHY_
+k_brk:          .res    1              ; bit 7: a Break came where the kernel couldn't act on it at once
+k_brk_on:       .res    1              ; brk_idle: k_brk_t holds the last Break's time
+k_brk_t:        .res    4              ;   in ms
+k_tkind:        .res    2              ; a program's BRK or COP: FK_BRK or FK_COP,
+k_tpc:          .res    2              ;   the instruction's address,
+k_tpbr:         .res    1              ;   and its bank
+pr_pages:       .res    2              ; prog_run: the header's pages,
+pr_spages:      .res    2              ;   the stack's pages,
+pr_entry:       .res    2              ;   the entry (in bank $02),
+pr_dp:          .res    2              ;   the direct page given,
+pr_stk:         .res    2              ;   and the stack's lowest address
+
+        .code
+
+; --- the entry ($00F800's JML) -------------------------------------------------------------------------------------
+os_entry:
+        php                            ; the caller's P, under the JSL's return address
+        rep     #$38                   ; A, X and Y 16 bits, decimal clear
+        .a16
+        .i16
+        sta     f:oc_a                 ; (by long addresses: D and the data bank are still the caller's)
+        txa
+        sta     f:oc_fn
+        tya
+        sta     f:oc_y
+        tdc
+        sta     f:oc_d
+        tsc
+        sta     f:oc_s
+        phb
+        pea     OS_DP
+        pld                            ; the kernel's direct page
+        phk
+        plb                            ; and data bank
+        A8
+        pla                            ; the caller's, off its stack again
+        sta     oc_b
+        A16
+        ldx     k_cur                  ; kept in the running process's record
+        lda     oc_s
+        sta     a:PR_SAVES,x
+        lda     oc_d
+        sta     a:PR_SAVED,x
+        A8
+        lda     oc_b
+        sta     a:PR_SAVEB,x
+        A16
+        lda     k_prog
+        beq     :+                     ; (no program: the kernel's own call stays on its stack)
+        lda     k_ksp
+        tcs                            ; the kernel's stack, below prog_run's frames
+:       ;  The group, then the operation in it.
+        lda     oc_fn
+        xba
+        and     #$00FF
+        cmp     #OS_GROUPS
+        bcs     @nofunc
+        asl     a
+        tax
+        lda     oc_fn
+        and     #$00FF
+        cmp     grp_n,x
+        bcs     @nofunc
+        asl     a
+        clc
+        adc     grp_tab,x
+        tax                            ; X: the handler's entry in its group's table
+        lda     oc_a
+        ldy     oc_y
+        jsr     (0,x)
+        bra     os_ret
+@nofunc:
+        lda     #E_NOFUNC
+        sec
+        ; (on into os_ret)
+
+; os_ret: the handler's result (carry, A, X) back to the caller. A, X and Y 16 bits, the kernel's D and data bank.
+os_ret:
+        .a16
+        .i16
+        sta     oc_a
+        stx     oc_x
+        A8
+        lda     #0
+        rol     a
+        sta     oc_c
+        bit     k_brk                  ; a Break while the call ran: the program ends here
+        bpl     :+
+        ldx     k_prog
+        beq     :+
+        jmp     prog_break
+:       A16
+        ldx     k_cur
+        lda     a:PR_SAVES,x
+        tcs                            ; the caller's stack: its P on top, then its return address
+        A8
+        lda     a:PR_SAVEB,x
+        pha
+        lda     2,s                    ; the caller's P, its carry the call's
+        and     #$FE
+        ora     oc_c
+        sta     2,s
+        A16
+        lda     a:PR_SAVED,x
+        tcd                            ; the caller's direct page: the kernel's own by long addresses from here
+        lda     f:oc_x
+        tax
+        lda     f:oc_a
+        plb
+        plp
+        rtl
+
+; --- group $00: the system ------------------------------------------------------------------------------------------
+
+; OS_VERSION: A/Y the caller's block, its OSV_LEN the room it has (2 at least). Filled with as much of the record as
+; fits, OSV_LEN then the bytes filled. A OODOS's version, its major in the high byte.
+os_version:
+        .a16
+        .i16
+        sta     oc_p
+        tya
+        and     #$00FF
+        sta     oc_p + 2
+        lda     [oc_p]                 ; OSV_LEN: the room
+        cmp     #2
+        bcs     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       cmp     #OSV_SIZE
+        bcc     :+
+        lda     #OSV_SIZE
+:       sta     oc_n
+        sta     ov_buf + OSV_LEN
+        lda     #OS_MAJOR | OS_MINOR << 8
+        sta     ov_buf + OSV_MAJOR
+        lda     #OS_BUILD
+        sta     ov_buf + OSV_BUILD
+        lda     #OSVF_DEV
+        sta     ov_buf + OSV_FLAGS
+        lda     kr_hdr + RB_ROMMAJ     ; and RB_ROMMIN
+        sta     ov_buf + OSV_ROMMAJ
+        lda     kr_hdr + RB_VER
+        sta     ov_buf + OSV_RECVER
+        lda     #OS_GROUPS
+        sta     ov_buf + OSV_NGROUPS
+        ldx     #0
+:       lda     grp_ver,x
+        sta     ov_buf + OSV_GROUPS,x
+        inx
+        inx
+        cpx     #2 * OS_GROUPS
+        bcc     :-
+        A8
+        ldy     #0
+:       lda     ov_buf,y
+        sta     [oc_p],y
+        iny
+        cpy     oc_n
+        bcc     :-
+        A16
+        lda     #OS_MAJOR << 8 | OS_MINOR
+        clc
+        rts
+
+; OS_EXIT: A the exit code. The program ends (prog_end) and nothing comes back. With no program running (the kernel's
+; own call), E_BADARG.
+os_exit:
+        .a16
+        .i16
+        ldx     k_prog
+        beq     :+
+        jmp     prog_exit
+:       lda     #E_BADARG
+        sec
+        rts
+
+; --- group $01: the console ----------------------------------------------------------------------------------------
+; COM1 and, once it is up, the screen (console.s's k_putc). COM1 is sent every byte as it is; the screen moves its
+; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is COM1's, polled.
+
+; CON_OUT: A's low byte. A 0.
+con_out:
+        .a16
+        .i16
+        A8
+        jsr     k_putc
+        A16
+        lda     #0
+        clc
+        rts
+
+; CON_IN: wait for a key, with interrupts on; A the character (0-255). A Break while it waits ends the program.
+con_in:
+        .a16
+        .i16
+        cli
+        A8
+@wait:  lda     f:COM1 + UART_LSR
+        and     #UART_LSR_DR
+        bne     @got
+        bit     k_brk
+        bpl     @wait
+        ldx     k_prog
+        beq     @wait                  ; (the kernel's own call: the idle loop will see it)
+        jmp     prog_break
+@got:   lda     f:COM1 + UART_RBR
+        A16
+        and     #$00FF
+        clc
+        rts
+
+; CON_STATUS: A 1 if a key is waiting, else 0. Doesn't wait.
+con_status:
+        .a16
+        .i16
+        A8
+        lda     f:COM1 + UART_LSR      ; (8 bits: the register after it is MSR, which a read changes)
+        A16
+        and     #UART_LSR_DR
+        clc
+        rts
+        .assert UART_LSR_DR = 1, error, "con_status: a waiting key is A = 1"
+
+; CON_WRITE: the 0-ended string at A/Y (up to 65,535 characters; it may cross a bank). A the characters written.
+con_write:
+        .a16
+        .i16
+        sta     oc_p
+        tya
+        and     #$00FF
+        sta     oc_p + 2
+        A8
+        ldy     #0
+:       lda     [oc_p],y
+        beq     :+
+        jsr     k_putc
+        iny
+        bne     :-
+:       A16
+        tya
+        clc
+        rts
+
+; --- the groups' tables --------------------------------------------------------------------------------------------
+        .rodata
+grp_n:          .word   2, 4           ; each group's operations
+grp_tab:        .word   .loword(g_sys), .loword(g_con)
+grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON
+g_sys:          .word   .loword(os_version), .loword(os_exit)
+g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
+        .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
+        .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
+        .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
+        .code
+
+; --- the kernel's errors in D1's set ------------------------------------------------------------------------------
+; k_oserr: A (8 bits) a K_E_ code, as mem.s and irq.s return them; X D1's E_ code for it (E_BADARG for a code it
+; doesn't know). A changed. For the calls that wrap the kernel's routines (S5 on).
+k_oserr:
+        .a8
+        .i16
+        cmp     #K_E_BUSY + 1
+        bcc     :+
+        lda     #0
+:       A16
+        and     #$00FF
+        asl     a
+        tax
+        lda     k_errmap,x
+        tax
+        A8
+        rts
+
+        .rodata
+k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
+        .assert K_E_BADARG = 1 && K_E_NOMEM = 2 && K_E_NOTFOUND = 3 && K_E_FULL = 4 && K_E_BUSY = 5, error, "k_errmap"
+        .code
+
+; --- a program: started ---------------------------------------------------------------------------------------------
+; prog_run: ^R at the idle loop. The program whose header is at PH_BASE, started (its end comes back here, by
+; prog_end's RTS); or why not, on the console. A, X and Y changed.
+prog_run:
+        .a8
+        .i16
+        ldx     #0
+:       lda     f:PH_BASE + PH_MAGIC,x
+        cmp     ph_magic,x
+        bne     @none
+        inx
+        cpx     #4
+        bcc     :-
+        A16
+        lda     f:PH_BASE + PH_LEN
+        cmp     #PH_SIZE
+        bcc     @bad
+        lda     f:PH_BASE + PH_PAGES
+        beq     @bad
+        cmp     #$0100 + 1
+        bcs     @bad
+        sta     pr_pages
+        lda     f:PH_BASE + PH_STACK
+        bne     :+
+        lda     #PH_STACK_DEF
+:       cmp     #PH_STACK_MAX + 1
+        bcs     @bad
+        clc
+        adc     #$00FF
+        xba
+        and     #$00FF                 ; pages, rounded up
+        sta     pr_spages
+        lda     f:PH_BASE + PH_ENTRY + 2
+        cmp     #^PH_BASE              ; its bank, and the reserved byte 0
+        bne     @bad
+        lda     f:PH_BASE + PH_ENTRY
+        cmp     #PH_SIZE               ; past the header,
+        bcc     @bad
+        sta     pr_entry
+        xba
+        and     #$00FF
+        cmp     pr_pages               ;   inside its pages
+        bcs     @bad
+        A8
+        bra     @mem
+@none:  ldx     #.loword(s_none)
+        jmp     k_puts
+@bad:   A8
+        ldx     #.loword(s_bad)
+        jmp     k_puts
+@taken: lda     #K_PID
+        jsr     k_owner_free
+        ldx     #.loword(s_taken)
+        jmp     k_puts
+@nomem: lda     #K_PID
+        jsr     k_owner_free
+        ldx     #.loword(s_nomem)
+        jmp     k_puts
+@mem:   ;  Its memory, owned by its ID: the pages from PH_BASE, then a direct page and a stack from the pool.
+        lda     #K_PID
+        ldx     pr_pages
+        ldy     #MF_BANK | MF_NOCROSS
+        jsr     mem_alloc
+        bcs     @nomem
+        cpx     #.loword(PH_BASE >> 8)
+        bne     @taken                 ; (first fit on a bank boundary: bank 2, unless something has it)
+        lda     #K_PID
+        ldx     #1
+        jsr     b0_alloc
+        bcs     @nomem
+        stx     pr_dp
+        lda     #K_PID
+        ldx     pr_spages
+        jsr     b0_alloc
+        bcs     @nomem
+        stx     pr_stk
+        jsr     prog_rec
+        ;  Started: the kernel's stack kept, the program's taken.
+        php
+        A16
+        tsc
+        sta     k_ksp
+        lda     #.loword(K_PREC)
+        sta     k_cur
+        sta     k_prog
+        lda     pr_spages
+        xba
+        clc
+        adc     pr_stk
+        dec     a
+        tcs                            ; its stack's top
+        phk
+        pea     .loword(prog_ret - 1)  ; its RTL ends it
+        A8
+        lda     #^PH_BASE
+        pha
+        A16
+        lda     pr_entry
+        dec     a
+        pha                            ; its entry, for the RTL below
+        ldy     pr_dp
+        A8
+        lda     #^PH_BASE
+        pha
+        plb                            ; its data bank: the kernel's variables are out of reach from here
+        A16
+        tya
+        tcd                            ; its direct page
+        lda     #K_PID
+        ldx     #0
+        ldy     #0
+        cli
+        rtl
+
+; prog_rec: the program's record (K_PREC) from prog_run's figures. A and X changed.
+prog_rec:
+        .a8
+        .i16
+        ldx     #0
+:       stz     K_PREC,x
+        inx
+        cpx     #PR_SIZE
+        bcc     :-
+        A16
+        lda     #PR_SIZE
+        sta     K_PREC + PR_LEN
+        lda     pr_stk
+        sta     K_PREC + PR_STACK
+        lda     pr_spages
+        xba
+        sta     K_PREC + PR_STKSZ
+        lda     pr_dp
+        sta     K_PREC + PR_DP
+        lda     pr_entry
+        sta     K_PREC + PR_ENTRY
+        A8
+        lda     #^PH_BASE
+        sta     K_PREC + PR_ENTRY + 2
+        lda     #K_PID
+        sta     K_PREC + PR_ID
+        lda     #PS_RUNNING
+        sta     K_PREC + PR_STATE
+        lda     #OWN_KERNEL
+        sta     K_PREC + PR_PARENT
+        ldx     #0
+:       lda     s_pname,x
+        sta     K_PREC + PR_NAME,x
+        beq     :+
+        inx
+        bra     :-
+:       rts
+
+; --- a program: ended -----------------------------------------------------------------------------------------------
+; prog_ret: the program returned by RTL (to the address prog_run left on its stack). A its exit code, 16 bits by
+; the convention; any D and data bank.
+prog_ret:
+        rep     #$30
+        .a16
+        .i16
+        sta     f:oc_a
+        pea     OS_DP
+        pld
+        phk
+        plb
+        lda     oc_a
+        ; (on into prog_exit)
+
+; prog_exit: A the exit code. A, X and Y 16 bits, the kernel's D and data bank, any stack.
+prog_exit:
+        .a16
+        .i16
+        ldx     k_prog
+        sta     a:PR_EXIT,x
+        A8
+        lda     #WHY_EXIT
+        sta     k_why
+        A16
+        bra     prog_end
+
+; prog_break: Break ends the program. Any widths, D, data bank and stack: from nmi_k (the program's own code), or
+; from the kernel (a Break noted while a call ran).
+prog_break:
+        rep     #$30
+        .a16
+        .i16
+        pea     OS_DP
+        pld
+        phk
+        plb
+        lda     #E_BREAK
+        ldx     k_prog
+        sta     a:PR_EXIT,x
+        A8
+        lda     #WHY_BREAK
+        sta     k_why
+        A16
+        ; (on into prog_end)
+
+; prog_end: the program is over: the kernel's stack as prog_run left it, everything its ID holds freed, how it ended
+; said, its record free (its PR_EXIT kept), the kernel the running process again; then back to prog_run's caller.
+; A, X and Y 16 bits, the kernel's D and data bank, any stack.
+prog_end:
+        .a16
+        .i16
+        sei
+        lda     k_ksp
+        tcs
+        cli                            ; (prog_run is called with interrupts on: the idle loop)
+        A8
+        lda     #K_PID
+        jsr     k_owner_free
+        jsr     k_crlf
+        ldx     #.loword(s_end_a)
+        jsr     k_puts
+        lda     #K_PID
+        jsr     dec8
+        ldx     #.loword(s_end_b)
+        jsr     k_puts
+        lda     k_why
+        cmp     #WHY_BREAK
+        bne     :+
+        ldx     #.loword(s_by_break)
+        jsr     k_puts
+        bra     @code
+:       cmp     #WHY_TRAP
+        bne     @code
+        ldx     #.loword(s_by_brk)
+        lda     k_tkind
+        cmp     #FK_BRK
+        beq     :+
+        ldx     #.loword(s_by_cop)
+:       jsr     k_puts
+        lda     k_tpbr
+        jsr     k_hex
+        lda     #':'
+        jsr     k_putc
+        lda     k_tpc + 1
+        jsr     k_hex
+        lda     k_tpc
+        jsr     k_hex
+@code:  ldx     #.loword(s_code)
+        jsr     k_puts
+        ldx     K_PREC + PR_EXIT
+        stx     k_num
+        jsr     k_dec
+        jsr     k_crlf
+        lda     #PS_FREE
+        sta     K_PREC + PR_STATE
+        ldx     #.loword(k_procs)
+        stx     k_cur
+        ldx     #0
+        stx     k_prog
+        stz     k_brk                  ; (a Break that ended it, or came as it ended, is spent)
+        plp
+        rts
+
+; dec8: A (8 bits) in decimal. X and Y kept.
+dec8:
+        .a8
+        .i16
+        sta     k_num
+        stz     k_num + 1
+        jmp     k_dec
+
+; --- Break, BRK and COP ---------------------------------------------------------------------------------------------
+; nmi_k: Break (NMI), from sysarea.s's stub: A, X and Y 16 bits, the interrupted A on the stack, then what the CPU
+; pushed (P, the return address, the program bank); D and the data bank the interrupted code's. In a program's own
+; code (bank 2 up) the program ends now; anywhere else (the kernel, its interrupt entries) it is noted for later.
+nmi_k:
+        .a16
+        .i16
+        lda     6,s
+        and     #$00FF
+        cmp     #^PH_BASE
+        bcc     @later
+        lda     f:k_prog
+        beq     @later
+        jmp     prog_break
+@later: A8
+        lda     #$80
+        sta     f:k_brk
+        A16
+        pla
+        rti
+
+; trap_k: BRK or COP, from sysarea.s's stubs: A, X and Y 16 bits, A the kind (FK_BRK, FK_COP), the interrupted A on
+; the stack, then P, the return address and the program bank. A program's ends it (exit code E_FAULT); the kernel's
+; own is a fault, reported and halted, as S2 did (boot.s's fault).
+trap_k:
+        .a16
+        .i16
+        tax
+        lda     6,s
+        and     #$00FF
+        cmp     #^PH_BASE
+        bcc     @halt
+        lda     f:k_prog
+        beq     @halt
+        txa
+        sta     f:k_tkind
+        lda     4,s
+        sec
+        sbc     #2                     ; the instruction itself, before its signature byte
+        sta     f:k_tpc
+        A8
+        lda     6,s
+        sta     f:k_tpbr
+        A16
+        pea     OS_DP
+        pld
+        phk
+        plb
+        lda     #E_FAULT
+        ldx     k_prog
+        sta     a:PR_EXIT,x
+        A8
+        lda     #WHY_TRAP
+        sta     k_why
+        A16
+        jmp     prog_end
+@halt:  pla                            ; the stack as the CPU left it, for fault
+        txa
+        jmp     fault
+
+; brk_idle: from the idle loop, k_brk set and no program running. The first Break is said; a second within
+; BREAK_MS leaves to the ROM's monitor (BIOS_MONITOR), which BIOS 0.8 made safe after a take-over (oo-2's hw/bios.md,
+; "Leaving to the ROM"); an older ROM's isn't, so OODOS stays. A, X and Y changed.
+brk_idle:
+        .a8
+        .i16
+        stz     k_brk
+        lda     kr_hdr + RB_ROMMAJ
+        bne     @new
+        lda     kr_hdr + RB_ROMMIN
+        cmp     #8
+        bcs     @new
+        ldx     #.loword(s_brk_old)
+        jmp     k_puts
+@new:   jsr     k_ms_read              ; X, Y: now
+        lda     k_brk_on
+        beq     @first
+        A16
+        txa
+        sec
+        sbc     k_brk_t
+        sta     k_tmp
+        tya
+        sbc     k_brk_t + 2
+        bne     @first16
+        lda     k_tmp
+        cmp     #BREAK_MS
+        bcs     @first16
+        A8
+        ldx     #.loword(s_brk_mon)
+        jsr     k_puts
+:       lda     f:COM1 + UART_LSR
+        and     #UART_LSR_TEMT
+        beq     :-                     ; said, before the ROM sets COM1 up again
+        sei
+        AXY8
+        jsl     ROM_MONITOR            ; never back
+        XY16
+        jmp     k_halt
+@first16:
+        A8
+@first: stx     k_brk_t
+        sty     k_brk_t + 2
+        lda     #1
+        sta     k_brk_on
+        ldx     #.loword(s_brk_one)
+        jmp     k_puts
+
+        .rodata
+ph_magic:       .byte   "OO2P"
+s_pname:        .byte   "PROGRAM", 0
+s_none:         .byte   $0D, $0A, "OODOS: no program at 02:0000 (no OO2P header)", $0D, $0A, 0
+s_bad:          .byte   $0D, $0A, "OODOS: the program's header at 02:0000 isn't one S4 runs", $0D, $0A, 0
+s_taken:        .byte   $0D, $0A, "OODOS: the program's pages at 02:0000 aren't free", $0D, $0A, 0
+s_nomem:        .byte   $0D, $0A, "OODOS: no memory for the program", $0D, $0A, 0
+s_end_a:        .byte   "OODOS: program ", 0
+s_end_b:        .byte   " ended", 0
+s_by_break:     .byte   " by Break", 0
+s_by_brk:       .byte   " by BRK at ", 0
+s_by_cop:       .byte   " by COP at ", 0
+s_code:         .byte   ", exit code ", 0
+s_brk_one:      .byte   $0D, $0A, "OODOS: Break (another within a second: the ROM's monitor)", $0D, $0A, 0
+s_brk_mon:      .byte   $0D, $0A, "OODOS: Break twice: to the ROM's monitor", $0D, $0A, 0
+s_brk_old:      .byte   $0D, $0A, "OODOS: Break (the ROM is older than BIOS 0.8: no way to its monitor)", $0D, $0A, 0

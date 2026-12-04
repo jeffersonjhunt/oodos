@@ -1,0 +1,56 @@
+[
+ {
+  "number": "$0000",
+  "name": "OS_VERSION",
+  "documented": true,
+  "anchor": "os-0000",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 3",
+  "status": "built"
+ },
+ {
+  "number": "$0001",
+  "name": "OS_EXIT",
+  "documented": true,
+  "anchor": "os-0001",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 3",
+  "status": "built"
+ },
+ {
+  "number": "$0100",
+  "name": "CON_OUT",
+  "documented": true,
+  "anchor": "os-0100",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 3",
+  "status": "built"
+ },
+ {
+  "number": "$0101",
+  "name": "CON_IN",
+  "documented": true,
+  "anchor": "os-0101",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 3",
+  "status": "built"
+ },
+ {
+  "number": "$0102",
+  "name": "CON_STATUS",
+  "documented": true,
+  "anchor": "os-0102",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 3",
+  "status": "built"
+ },
+ {
+  "number": "$0103",
+  "name": "CON_WRITE",
+  "documented": true,
+  "anchor": "os-0103",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 3",
+  "status": "built"
+ }
+]

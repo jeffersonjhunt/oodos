@@ -1,4 +1,5 @@
-# OODOS 2.x's kernel as BOOT.BIN, for the OO-2's ROM to load and call (stage S2, hw/future/s2-boot.md).
+# OODOS 2.x's kernel as BOOT.BIN, for the OO-2's ROM to load and call (stage S2, hw/future/s2-boot.md; S4's system
+# call, oscall.s, takes its names from ../include/os.inc, what programs use).
 # Needs cc65 (ca65, ld65).
 #
 #   make                    # build/BOOT.BIN, with build/BOOT.lbl (ld65 -Ln, the tests' labels) and build/BOOT.map
@@ -8,10 +9,10 @@
 # oo2/'s (backplane.inc and the ROM's bios.inc), copies of oo-2's (oo2/MANIFEST).
 
 BUILD  ?= build
-AFLAGS = --cpu 65816 -g -I ../../oo2 -I .
-INCS   = kernel.inc ../../oo2/backplane.inc ../../oo2/bios.inc
+AFLAGS = --cpu 65816 -g -I ../../oo2 -I ../include -I .
+INCS   = kernel.inc ../include/os.inc ../../oo2/backplane.inc ../../oo2/bios.inc
 OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o $(BUILD)/irq.o $(BUILD)/time.o $(BUILD)/mem.o \
-         $(BUILD)/proc.o
+         $(BUILD)/proc.o $(BUILD)/oscall.o
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]

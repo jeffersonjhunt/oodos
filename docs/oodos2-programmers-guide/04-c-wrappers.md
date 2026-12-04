@@ -1,0 +1,87 @@
+# 4. The C wrappers
+
+A C program never calls `OS_CALL` itself. It includes [`os.h`](../../oodos2/include/os.h) and calls its wrappers,
+which make the call and turn the carry into a return value. So the compiler's own calling convention never becomes
+OODOS's interface: a program in C and one in assembly meet OODOS the same way, and a change of compiler changes no
+program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
+
+## What os.h gives
+
+| Wrapper | Function | Returns |
+|---|---|---|
+| `unsigned os_version(struct os_version *v)` | [`$0000 OS_VERSION`](03-function-reference.md#os-0000) | 0, or the error; `v->len` set to `sizeof *v` (or less) first |
+| `void os_exit(unsigned code)` | [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | never |
+| `void con_putc(int c)` | [`$0100 CON_OUT`](03-function-reference.md#os-0100) | |
+| `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
+| `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
+| `unsigned con_puts(const char *s)` | [`$0103 CON_WRITE`](03-function-reference.md#os-0103) | the characters written |
+| `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
+
+`os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns
+`E_NOFUNC`. The function numbers, the error codes and `struct os_version` (the same bytes as `OS_VERSION`'s block)
+are in `os.h` with `os.inc`'s values.
+
+A program in C, from the test program S4 runs on the emulator (`test/oo2/progs/ctest.c`):
+
+<!-- listing: ../../test/oo2/progs/ctest.c:36-49 -->
+```
+int main(void)
+{
+    struct os_version v, small;
+    unsigned e, i;
+    int c1, c2;
+
+    con_puts("Hello from C\r\n");
+
+    v.len = sizeof v;
+    e = os_version(&v);
+    if (e) {
+        say("os_version: error ", e);
+        return 1;
+    }
+```
+
+Its `main` returns its exit code: the C runtime's start gives it to `os_exit`.
+
+## How a C program is built
+
+OODOS's C is built by vbcc for the 65C816 at `-O0` only, the optimiser being wrong at higher levels
+([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi); [hw/future/s1-toolchain.md](../../hw/future/s1-toolchain.md)).
+vbcc isn't part of this repository: it runs in a Docker image built from its author's distribution
+(`tools/toolchain/build.sh images`), and a program is built there:
+
+```sh
+tools/toolchain/build.sh prog OUT NAME a.c b.c ...    # OUT/NAME.BIN, to load at $020000, with OUT/NAME.map
+```
+
+The build ([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C file to assembly, passes it through
+`dpcall.py` (below), assembles it with vasm, and links with vlink by `oodos2/lib/prog.cmd`:
+
+- **`crt0.s`** first: the [program header](02-programs.md#the-program-header) (all 256 pages of bank `$02`, the
+  default stack, the entry just after the header), then the start, which zeroes the BSS, calls `main` and gives its
+  result to `os_exit`;
+- **`oscall.s`**: `os_call`, the one wrapper in assembly;
+- **`os.c`**: the other wrappers, in C over `os_call`;
+- the program's own files, and vbcc's `libvc` for its integer helpers (a 32-bit multiply, a 16-bit divide).
+
+A compiler warning fails the build. The image is a raw binary of bank `$02`: code, constants and initialised data
+as the file holds them, the BSS after them in the same bank.
+
+## The direct page and calls through a pointer
+
+vbcc keeps its pseudo-registers (`r0`-`r31`, `btmp0`-`btmp3`, 80 bytes) in the direct page, and reaches them
+through D, so they are wherever OODOS put the program's direct page; `prog.cmd` links them at offset 0. One thing
+vbcc does reaches them otherwise: **a call through a function pointer** goes by a stub holding `JMP [btmp3]`, an
+absolute indirect in bank 0, which reads the pointer at `btmp3`'s link address. OODOS gives each program its direct
+page from the pool at run time, so that address is never right.
+
+`oodos2/lib/dpcall.py` rewrites each such stub, in vbcc's assembly before vasm sees it, into one that reads the
+pointer through D and jumps by `RTL`, keeping A and X (a call's arguments). The build fails on a `JMP [` it can't
+read. The test program calls through a pointer with its direct page away from 0, so the rewrite is tested on every
+run.
+
+## Rules for C
+
+The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): `-O0`; no `long long`;
+an object never crosses a bank; no C library but `string.h`'s three and the integer helpers. Avoid masking a 32-bit
+value to a byte with `& 0xFF`: vbcc gets that wrong even at `-O0` (S1); cast to `uint8_t` instead.

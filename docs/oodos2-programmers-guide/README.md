@@ -1,0 +1,29 @@
+# OODOS 2.x Programmer's Guide
+
+For anyone writing a native program for OODOS 2.x on the OO-2: a 65C816 program, in assembly or in C, that calls
+OODOS through its one entry, `OS_CALL`. OODOS 1.x's books, for the OO-1, are beside this one and unchanged
+([the 1.x Programmer's Guide](../oodos-programmers-guide/README.md)); the OO-2 runs no OO-1 software, so nothing in
+them applies here ([hw/future/oodos2.md, D4](../../hw/future/oodos2.md#d4-the-1x-box)).
+
+**Begun at stage S4** (2026-12-04; [hw/future/oodos2.md, D12](../../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
+the system call, its first two groups and the C wrappers. The rest (memory, files, devices, the loader and the
+shell) comes with the stages that build them. **OODOS is in 2.0's development series** (`2.0-dev`): until 2.0 freezes
+the interface, every number, code and layout here may change ([D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
+From 2.0 the book is the reference for what it freezes, as the 1.x books are for 1.0's.
+
+| Chapter | What |
+|---|---|
+| [1. The system call](01-the-system-call.md) | `OS_CALL`: the registers, the function numbers and groups, results and errors, versions |
+| [2. Programs](02-programs.md) | how OODOS starts a program and how it ends, as stage S4 has it until the loader (S7) |
+| [3. Function reference](03-function-reference.md) | an entry for each function: group `$00`, the system; group `$01`, the console |
+| [4. The C wrappers](04-c-wrappers.md) | `os.h`, how a C program is built with vbcc, and what the wrappers do for it |
+
+The names are [`oodos2/include/os.inc`](../../oodos2/include/os.inc)'s for ca65 and
+[`oodos2/include/os.h`](../../oodos2/include/os.h)'s for C; `tools/os_names.py` holds the two to the same values.
+[docs/index/functions2.json](../index/functions2.json) lists every function with its anchor. The design record behind
+the book is [hw/future/oodos2.md](../../hw/future/oodos2.md) and each stage's record, S4's
+[hw/future/s4-oscall.md](../../hw/future/s4-oscall.md).
+
+The conventions are the 1.x books' ([docs/README.md](../README.md#conventions)): hex with a `$`, registers by
+name, a 24-bit address as `bb:aaaa` where the kernel prints one. A function is named by its number in four hex
+digits and os.inc's name: `$0103 CON_WRITE`.

@@ -12,8 +12,11 @@
 ;     with A 8 bits (the ID), X and Y 16, interrupts off; the handler returns by RTL, and the dispatcher puts it all
 ;     back and returns by RTI. An ID no driver has registered goes to the kernel's irq_unclaimed.
 ;   - the spurious entry (IVBASE's 15: the bridge found no card when it polled) counts it and returns;
-;   - BRK, COP, ABORT and NMI (native), and every emulation-mode vector: reported, and the machine halted (boot.s's
-;     fault: interrupts off, the report on COM1 and the screen, then STP, which only a reset ends).
+;   - NMI (Break), BRK and COP (native), S4: to oscall.s, with the interrupted A kept on the stack. Break ends a
+;     running program (or is noted, at the idle loop); BRK and COP end a program that ran them, and are a fault in
+;     the kernel's own code;
+;   - ABORT (native), and every emulation-mode vector: reported, and the machine halted (boot.s's fault: interrupts
+;     off, the report on COM1 and the screen, then STP, which only a reset ends).
 
         .include "kernel.inc"
 
@@ -23,9 +26,9 @@
         .segment "HEAD"
         jml     start
 
-; --- OS_CALL ($00F800, D1): the one entry programs will call. Until S4 every call fails, carry set ----------------
+; --- OS_CALL ($00F800, D1): the one entry programs call (S4: oscall.s) ------------------------------------------
         .segment "OSCALL"
-        jml     os_call_none
+        jml     os_entry
 
 ; --- the kernel's bank 0 words ($00FFC0) --------------------------------------------------------------------------
         .segment "COUNTERS"
@@ -114,11 +117,29 @@ irq_spurious:
         .i8
 .endmacro
 
-brk_n:          FAULT   FK_BRK
-cop_n:          FAULT   FK_COP
 abort_n:        FAULT   FK_ABORT
-nmi_n:          FAULT   FK_NMI
 emu_any:        FAULT   FK_EMU
+
+; Break (S4): the interrupted A kept, then oscall.s's nmi_k, 16 bits wide.
+nmi_n:
+        rep     #$30
+        .a16
+        .i16
+        pha
+        jml     nmi_k
+; BRK and COP (S4): the interrupted A kept, A the kind, then oscall.s's trap_k.
+brk_n:
+        rep     #$30
+        pha
+        lda     #FK_BRK
+        jml     trap_k
+cop_n:
+        rep     #$30
+        pha
+        lda     #FK_COP
+        jml     trap_k
+        .a8
+        .i8
 
 ; --- the IRQ vector table ($00FF80, IVBASE): entry n for module ID n, 15 the spurious one -------------------------
         .segment "IVTABLE"

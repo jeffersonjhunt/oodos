@@ -43,7 +43,14 @@ Checks, against the sources the books describe:
     unwritten.txt as name-NAME, and a listed one that is there now (or names
     nothing) fails (guard D4); a line of theirs it can't read fails;
   - chapter 9's line "The current `UI_IFACE` is N" says ooui.inc's UI_IFACE
-    (guard D5).
+    (guard D5);
+  - OODOS 2.x's Programmer's Guide (docs/oodos2-programmers-guide, begun at
+    stage S4): every function oodos2/include/os.inc numbers, between its
+    "; --- functions" and "; (end of the functions)" lines, has an os- entry
+    (its number in four hex digits) in its function reference, from
+    docs/templates/os-function.md, with os.inc's name, and every os- entry is
+    one of them; a line there it can't read fails; docs/index/functions2.json
+    is what those entries generate.
 
 The OO-1 Technical Reference, and its checks of backplane.inc's registers,
 are in the oo-1 repository: nothing here reads backplane.inc. It says how
@@ -58,6 +65,8 @@ import re
 import sys
 
 BOOKS = ("oodos-programmers-guide", "oodos-users-guide")
+BOOK2 = "oodos2-programmers-guide"            # OODOS 2.x's (S4 on): its entries are os- functions only
+PG2_FNS = "03-function-reference.md"
 SW_STATUS = ("built", "proposed")              # OODOS's functions and utilities
 # Commands with no source yet, from the plan (hw/oodos.md, "Phases"): SUBMIT, GET and PUT, phase 5's, as RSXs.
 # (PIP, phase 4b2's, is oodos/utils/pip.s now.)
@@ -65,7 +74,7 @@ PLANNED: tuple = ()
 
 ANCHOR_LINE = re.compile(r'^<a id="([^"]+)"></a>\s*$')
 ANCHOR_ANY = re.compile(r'<a\s+(?:id|name)="([^"]+)"')
-ENTRY_ID = re.compile(r"^(bdos-\d+|util-[a-z0-9]+|ui-[a-z0-9]+)$")
+ENTRY_ID = re.compile(r"^(bdos-\d+|util-[a-z0-9]+|ui-[a-z0-9]+|os-[0-9a-f]{4})$")
 NAME_ID = re.compile(r"^name-([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)$")  # guard D4's lines in unwritten.txt
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|!\[[^\]]*\]\(([^)\s]+)\)")
@@ -74,6 +83,7 @@ LISTING_ANY = re.compile(r"^\s*<!--\s*listing")
 FN_HEAD = re.compile(r"^### (\d+) ([A-Z][A-Z0-9_]*): \S.*$")
 UTIL_HEAD = re.compile(r"^### ([A-Z][A-Z0-9]*): \S.*$")
 UI_HEAD = re.compile(r"^### (ui_[a-z0-9]+): \S.*$")
+OS_HEAD = re.compile(r"^### \$([0-9A-F]{4}) ([A-Z][A-Z0-9_]*): \S.*$")
 # Function numbers with no function that the books call reserved, not unassigned (chapter 5, "Function numbers"):
 # 84 for the OO-AP, with FT_INFO's bit 4, and 79. The rest of 0-152 that oodos.inc doesn't name is unassigned.
 RESERVED_FNS = frozenset({79, 84})
@@ -128,6 +138,30 @@ class Check:
                     out[num] = m.group(1)
                 elif line.startswith(".endif"):
                     break
+        return out
+
+    def functions2(self):
+        """os.inc's OODOS 2.x function numbers: {number: name}, from its "; --- functions" line to its "; (end of the
+        functions)" line. A line there that isn't a comment, blank or NAME = number fails."""
+        path = os.path.join(self.root, "oodos2", "include", "os.inc")
+        out, on = {}, False
+        if not os.path.exists(path):
+            self.fail("oodos2/include/os.inc", "isn't there")
+            return out
+        for n, line in enumerate(self.read(path).splitlines(), 1):
+            if line.startswith("; --- functions"):
+                on = True
+            elif on and line.startswith("; (end of the functions)"):
+                break
+            elif on and line.strip() and not line.lstrip().startswith(";"):
+                m = re.match(r"^([A-Z][A-Z0-9_]*)\s*=\s*([^;]*?)\s*(?:;.*)?$", line)
+                num = self.value(m.group(2), {}) if m else None
+                if num is None:
+                    self.fail(f"{self.rel(path)}:{n}", f"can't read '{line.strip()}' among the functions")
+                    continue
+                if num in out:
+                    self.fail(f"{self.rel(path)}:{n}", f"function ${num:04X} twice ({out[num]}, {m.group(1)})")
+                out[num] = m.group(1)
         return out
 
     @staticmethod
@@ -356,7 +390,8 @@ class Check:
         """Each kind's headings: [(heading, optional)], the #### lines of docs/templates/<kind>.md's skeleton
         (its fenced block)."""
         out = {}
-        for kind, file in (("function", "function"), ("utility", "utility"), ("call", "ooui-call")):
+        for kind, file in (("function", "function"), ("utility", "utility"), ("call", "ooui-call"),
+                           ("os", "os-function")):
             path = os.path.join(self.docs, "templates", f"{file}.md")
             heads = []
             for _, line, code in self.lines_outside_code(self.read(path)):
@@ -413,6 +448,7 @@ class Check:
     def run(self, coverage=False, write_index=False):
         self._anchor_cache = {}
         fns = self.functions()
+        self.fns2 = self.functions2()
         self.utils = self.utilities()
         builtins = self.builtins()
         commands = {f"util-{u}": f"oodos/utils/{u}.s" for u in self.utils}
@@ -428,10 +464,11 @@ class Check:
                       if kind == "global" and n.startswith("ui_")}
         templates = self.templates()
         files = self.md_files()
-        self.counts.update(functions=len(fns), files=len(files),
+        self.counts.update(functions=len(fns), functions2=len(self.fns2), files=len(files),
                            utilities=len(self.utils), builtins=len(builtins), calls=len(self.calls),
                            names=sum(len(v) for v in self.names.values()))
         for what, n in (("function numbers in oodos.inc", len(fns)),
+                        ("function numbers in oodos2/include/os.inc", len(self.fns2)),
                         ("utilities in oodos/utils", len(self.utils)), ("built-ins in ccp.s", len(builtins)),
                         ("ui_ calls on ooui.inc's .global lines", len(self.calls)),
                         *((f"names in {inc}", len(self.names[inc])) for inc, _ in NAME_INCS),
@@ -441,7 +478,7 @@ class Check:
 
         # Entries, by book
         written = {}
-        for book in BOOKS:
+        for book in BOOKS + (BOOK2,):
             for path in sorted(p for p in files if os.path.dirname(p) == os.path.join(self.docs, book)):
                 for e in self.entries(path):
                     e["file"] = path
@@ -458,7 +495,7 @@ class Check:
             self.fail("check_docs", "examined no entries")
 
         # What should exist, what is allowlisted
-        expected = {f"bdos-{n}" for n in fns} | set(commands) | set(self.calls)
+        expected = {f"bdos-{n}" for n in fns} | set(commands) | set(self.calls) | {f"os-{n:04x}" for n in self.fns2}
         unwritten, unnamed = self.unwritten()
         for anchor in sorted(expected - set(written), key=sort_key):
             if anchor not in unwritten:
@@ -666,6 +703,8 @@ class Check:
             return self.commands.get(anchor, "?")
         if anchor.startswith("ui-"):
             return f"ooui.inc's {self.calls.get(anchor, '?')}"
+        if anchor.startswith("os-"):
+            return f"os.inc's {self.fns2.get(int(anchor[3:], 16), '?')}"
         return "?"
 
     def unwritten(self):
@@ -690,12 +729,14 @@ class Check:
         return out, names
 
     def entry(self, e, where, book, templates, fns):
-        kind = {"bdos": "function", "util": "utility", "ui": "call"}[e["id"].split("-")[0]]
-        home = {"function": BOOKS[0], "utility": BOOKS[1], "call": BOOKS[0]}[kind]
+        kind = {"bdos": "function", "util": "utility", "ui": "call", "os": "os"}[e["id"].split("-")[0]]
+        home = {"function": BOOKS[0], "utility": BOOKS[1], "call": BOOKS[0], "os": BOOK2}[kind]
         if book != home:
             self.fail(where, f"{e['id']}: a {kind} entry belongs in {home}")
         elif kind == "call" and os.path.basename(e["file"]) != PG9:
             self.fail(where, f"{e['id']}: an OOUI call's entry belongs in {home}'s {PG9}")
+        elif kind == "os" and os.path.basename(e["file"]) != PG2_FNS:
+            self.fail(where, f"{e['id']}: an OODOS 2.x function's entry belongs in {home}'s {PG2_FNS}")
         if e["heading"] is None:
             self.fail(where, f"{e['id']}: no ### heading after the anchor")
             return
@@ -734,6 +775,23 @@ class Check:
             # An OODOS version, or (since function 77, hw/diag.md's EE1) the interface version that brought it.
             if status == "built" and not re.match(r"^(OODOS \d+\.\d+|Interface version \d+)\b", since):
                 self.fail(where, f"{e['id']}: a built function's Since is 'OODOS major.minor' or 'Interface version n'")
+            e["since"] = since.split("\n")[0] if since else None
+        elif kind == "os":
+            m = OS_HEAD.match(e["heading"])
+            if not m:
+                self.fail(where, f"{e['id']}: the heading isn't '### $XXXX NAME: what'")
+                return
+            num, name = int(m.group(1), 16), m.group(2)
+            e["number"], e["name"] = num, name
+            if e["id"] != f"os-{num:04x}":
+                self.fail(where, f"{e['id']}: the heading says function ${num:04X}")
+            if num not in self.fns2:
+                self.fail(where, f"{e['id']}: function ${num:04X} isn't in os.inc")
+            elif self.fns2[num] != name:
+                self.fail(where, f"{e['id']}: os.inc calls function ${num:04X} {self.fns2[num]}, not {name}")
+            since = e["fields"].get("Since", "")
+            if status == "built" and not re.match(r"^OODOS 2\.\d+(-dev build \d+)?\b", since):
+                self.fail(where, f"{e['id']}: a built 2.x function's Since is 'OODOS 2.0-dev build n' or 'OODOS 2.n'")
             e["since"] = since.split("\n")[0] if since else None
         elif kind == "call":
             m = UI_HEAD.match(e["heading"])
@@ -909,7 +967,13 @@ class Check:
             calls.append({"name": name, "documented": e is not None, "anchor": e["id"] if e else None,
                           "file": where(e), "since": e.get("since") if e else None,
                           "status": e.get("status") if e else None})
-        for fname, data in (("functions.json", functions), ("ooui.json", calls)):
+        functions2 = []
+        for num in sorted(self.fns2):
+            e = written.get(f"os-{num:04x}")
+            functions2.append({"number": f"${num:04X}", "name": self.fns2[num], "documented": e is not None,
+                               "anchor": e["id"] if e else None, "file": where(e),
+                               "since": e.get("since") if e else None, "status": e.get("status") if e else None})
+        for fname, data in (("functions.json", functions), ("ooui.json", calls), ("functions2.json", functions2)):
             path = os.path.join(self.docs, "index", fname)
             text = json.dumps(data, indent=1) + "\n"
             if write:
@@ -935,7 +999,7 @@ class Check:
 
     def report(self):
         c = self.counts
-        print(f"check_docs: {c.get('functions', 0)} function numbers, "
+        print(f"check_docs: {c.get('functions', 0)} function numbers, {c.get('functions2', 0)} of 2.x's, "
               f"{c.get('utilities', 0)} utilities, {c.get('builtins', 0)} built-ins, "
               f"{c.get('calls', 0)} OOUI calls, {c.get('names', 0)} include names; "
               f"{c.get('files', 0)} Markdown files, {c.get('entries', 0)} "
@@ -949,6 +1013,8 @@ class Check:
 
 def sort_key(anchor):
     kind, _, rest = anchor.partition("-")
+    if kind == "os":
+        return (kind, int(rest, 16), rest)
     return (kind, int(rest) if rest.isdigit() else 0, rest)
 
 

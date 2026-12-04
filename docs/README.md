@@ -14,6 +14,7 @@ book is a bug.
 |---|---|---|
 | [OODOS Programmer's Guide](oodos-programmers-guide/README.md) | anyone writing a `.COM` or `.PRL` program | the BDOS call, the file system, the console and the SCB, memory and banking, the program formats, every function |
 | [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors, GW-BASIC |
+| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | begun at stage S4: the system call, group 0, the console, the C wrappers; the rest with its stages ([hw/future/oodos2.md](../hw/future/oodos2.md)) |
 
 The Programmer's and User's Guides follow the outlines of CP/M 3's two guides and keep the meaning of every
 function number, but every word is ours: no Digital Research text or code goes into them, as none goes into OODOS
@@ -79,6 +80,8 @@ order:
   Since, Status, CP/M 3; Examples optional).
 - [templates/ooui-call.md](templates/ooui-call.md): an OOUI call, in the Programmer's Guide's chapter 9 (Entry,
   Exit, Refusals, Side effects, Since, Status; Example optional).
+- [templates/os-function.md](templates/os-function.md): an OODOS 2.x function, in the 2.x Programmer's Guide's
+  chapter 3 (Entry, Exit, Errors, Side effects, C, Since, Status), each checked against `oodos2/include/os.inc`.
 
 The fields are `####` headings. A field may have its own `#####` headings; they are part of that field.
 

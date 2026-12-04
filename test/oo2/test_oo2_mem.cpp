@@ -14,7 +14,7 @@
  * allocate and free, the owner checked; the flags (within a bank, on a bank boundary); the refusals; exhaustion,
  * with every run inside the RAM and none over the fixed regions; free by owner; the run table full; the bank 0 pool;
  * k_owner_free across both; and a seeded random sequence held to a model's free count and overlap rules
- * (OODOS_SEED to change the seed).
+ * (OODOS_SEED to change the seed). And (S4) k_oserr, the kernel's errors in OS_CALL's set.
  */
 
 #include "check.h"
@@ -32,6 +32,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -485,6 +486,24 @@ TEST(k_owner_free_frees_an_owner_in_both)
     CHECK(k.avail() == all - 7 && k.b0_avail() == b0 - 1);
     const Result bad = k.call("k_owner_free", OWN_FIXED);
     CHECK(bad.carry && bad.a == E_BADARG);
+}
+
+TEST(the_kernels_errors_map_into_os_calls_set)
+{
+    // S4: oscall.s's k_oserr, K_E_ codes (as above) into os.inc's E_ codes, which a call returns; a code it doesn't
+    // know is E_BADARG.
+    Kernel k;
+    constexpr uint16_t E_BADARG_D1 = 2, E_NOMEM_D1 = 3, E_NOTFOUND_D1 = 4, E_FULL_D1 = 5, E_BUSY_D1 = 6;
+    const std::pair<uint8_t, uint16_t> map[] = {{E_BADARG, E_BADARG_D1}, {E_NOMEM, E_NOMEM_D1},
+                                                {E_NOTFOUND, E_NOTFOUND_D1}, {E_FULL, E_FULL_D1},
+                                                {5, E_BUSY_D1}, {0, E_BADARG_D1}, {99, E_BADARG_D1}};
+    for (const auto &[kernel, d1] : map)
+    {
+        const Result r = k.call("k_oserr", kernel);
+        if (r.x != d1)
+            std::printf("  K_E_ %u: %u, wanted %u\n", kernel, r.x, d1);
+        CHECK(r.x == d1);
+    }
 }
 
 int main()

@@ -3,7 +3,7 @@
  * @brief OODOS 2.x's S2, the boot (hw/future/s2-boot.md): the kernel booted from a card by the OO-2's ROM.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The kit (oo2/0.7, BIOS 0.7: the ROM's OS boot) with the test card in its SD slot: tools/mkcard.py's FAT16 card
+ * The kit (oo2/0.8, BIOS 0.8: the ROM's OS boot) with the test card in its SD slot: tools/mkcard.py's FAT16 card
  * with oodos2/kernel's BOOT.BIN in its root (OODOS_CARD, made by test/oo2/CMakeLists.txt). The ROM loads BOOT.BIN at
  * $010000 and calls it with the boot record; the kernel takes the machine and prints its banner on COM1 and the
  * video card's text layer, then idles, echoing COM1.
@@ -11,9 +11,10 @@
  * The cases: the banner on both; the banner's RAM and card lines against the machine as the bus answers (each
  * module's ID byte, and each protocol card's class, firmware and memory from its registers); COM1 echoed, the
  * screen scrolling past its last row; a spurious IRQ (the bridge's entry 15) counted, and the kernel carrying on;
- * Break (the USB keyboard's Pause, an NMI) reported and the machine halted; and a boot record the kernel can't read
- * refused, back to the ROM's monitor. The kit booted with the card, and the spurious /IRQ, are kernel_rig.h's (shared
- * with S3's test_oo2_irq).
+ * Break (the USB keyboard's Pause, an NMI) said, and a second within a second
+ * leaving to the ROM's monitor (S4); and a boot record the kernel can't read
+ * refused, back to the ROM's monitor. The kit booted with the card is kernel_rig.h's (shared with S3's test_oo2_irq);
+ * the spurious /IRQ is the test API's spurious_irq().
  */
 
 #include "kernel_rig.h"
@@ -91,7 +92,7 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
     CHECK(!m.said("boot: BOOT.BIN came back"));
     const std::string k = m.kernel();
     CHECK(k.find("\r\n" + TITLE) != std::string::npos);
-    CHECK(k.find("ROM: BIOS 0.7, boot record version 1\r\n") != std::string::npos);
+    CHECK(k.find("ROM: BIOS 0.8, boot record version 1\r\n") != std::string::npos);
     CHECK(k.find("Cards:\r\n") != std::string::npos);
     if (k.find("video: ") != std::string::npos)
         std::printf("  the kernel said:\n%s\n", k.c_str());
@@ -99,9 +100,10 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
 
     // The screen: the kernel's lines, and none of the ROM's (it cleared it).
     const std::string screen = m.rig.screen_text();
-    CHECK(screen.find("OODOS 2.0-dev build 2\n") != std::string::npos);
-    CHECK(screen.find("ROM: BIOS 0.7, boot record version 1\n") != std::string::npos);
-    CHECK(screen.find("Idle: what comes in on COM1 is echoed; ^T gives the status.\n") != std::string::npos);
+    CHECK(screen.find("OODOS 2.0-dev build 3\n") != std::string::npos);
+    CHECK(screen.find("ROM: BIOS 0.8, boot record version 1\n") != std::string::npos);
+    CHECK(screen.find("Idle: what comes in on COM1 is echoed; ^T gives the status, ^R runs 02:0000.\n") !=
+          std::string::npos);
     CHECK(screen.find("boot:") == std::string::npos);
 
     // The kernel runs in native mode from bank 1, its direct page in the system area.
@@ -152,7 +154,6 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 
 TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
 {
-    OneIrq one; // (before the machine, which maps it, so it outlives it)
     Boot m;
     REQUIRE(m.until(IDLE));
     const auto counter = m.rig.label_long("k_spurious");
@@ -164,17 +165,10 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
     REQUIRE(m.until("hello\r\n"));
     CHECK(m.rig.screen_text().find("\nhello\n") != std::string::npos);
 
-    // One /IRQ that no card answers for: the bridge's entry 15.
-    one.rig = &m.rig;
-    ooe::emu::Mapping map;
-    map.first = ooe::emu::bus_address(ooe::emu::Space::Io, 0xF800);
-    map.last = map.first;
-    map.device = &one;
-    map.irq_wired = true; // its module stays NO_MODULE: the poll never sees it
-    REQUIRE(m.rig.session().machine().bus().map(map));
-    one.armed = true;
+    // One /IRQ that no card answers for (the test API's): the bridge's entry 15.
+    REQUIRE(m.rig.spurious_irq());
     m.rig.run_for(ms(20));
-    CHECK(one.taken == 1);
+    CHECK(!m.rig.irq_held()); // taken
     CHECK(m.word(*counter) == 1);
 
     // And on: still echoing, still in bank 1, not stopped.
@@ -195,17 +189,33 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
     CHECK(screen.find("OODOS 2.0-dev") == std::string::npos);
 }
 
-TEST(break_is_reported_and_the_machine_halts)
+TEST(break_at_idle_is_said_and_a_second_within_a_second_leaves_to_the_roms_monitor)
 {
+    // S4 (hw/future/s4-oscall.md): Break with no program running is said; a second within a second leaves to the
+    // ROM's monitor by BIOS_MONITOR, safe after the kernel's take-over since BIOS 0.8. (S2 halted on it.)
     Boot m;
     REQUIRE(m.until(IDLE));
-    REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI, which the kernel left routed
-    m.rig.usb_key(0x48, false);
-    REQUIRE(m.until("; halted\r\n"));
-    CHECK(m.kernel().find("\r\nOODOS: NMI (Break) at 01:") != std::string::npos);
-    m.rig.run_for(ms(10));
-    CHECK(m.rig.stopped()); // STP: only a reset goes on
-    CHECK(m.rig.screen_text().find("OODOS: NMI (Break) at 01:") != std::string::npos);
+    const auto pause = [&m] {
+        REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI, which the kernel left routed
+        m.rig.usb_key(0x48, false);
+    };
+    const std::string once = "OODOS: Break (another within a second: the ROM's monitor)\r\n";
+    pause();
+    REQUIRE(m.until(once));
+    CHECK(m.rig.screen_text().find("OODOS: Break (another within a second") != std::string::npos);
+    m.rig.run_for(ms(1500));
+    pause(); // more than a second after: said again, and the kernel stays
+    REQUIRE(m.until(once));
+    m.rig.type("still\r");
+    REQUIRE(m.until("still\r\n"));
+    CHECK(!m.rig.stopped());
+    m.rig.run_for(ms(100));
+    pause(); // within a second of the last
+    REQUIRE(m.until("OODOS: Break twice: to the ROM's monitor\r\n"));
+    REQUIRE(m.until(MONITOR));
+    m.rig.type("?\r");
+    REQUIRE(m.until("\r\n*")); // the monitor answers
+    CHECK(!m.rig.stopped());
 }
 
 // ---- a record the kernel can't read -------------------------------------------------------------------------------

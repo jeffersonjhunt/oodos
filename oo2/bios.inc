@@ -33,10 +33,11 @@
 ; oo2/0.3; BIOS 0.4's, with the sound card (the splash's sound, the bell, BEEP and STOP, the diagnostics' stage 10),
 ; is oo2/0.4; BIOS 0.5's, with Apple IIe mode's launcher (stage A2), is oo2/0.5; BIOS 0.6's, with EMUCTL gone (the
 ; OO-2 runs no OO-1 software, the owner, 2026-12-04), is oo2/0.6; BIOS 0.7's, with the OS boot (BOOT.BIN and the
-; boot record, OODOS 2.x's decision D7), is oo2/0.7.
+; boot record, OODOS 2.x's decision D7), is oo2/0.7; BIOS 0.8's, with BIOS_MONITOR and BIOS_APPLE safe after a booted
+; system has taken bank 0 (the system area and the interrupts afresh), is oo2/0.8.
 BIOS_MAJOR      = 0
-BIOS_MINOR      = 7
-.define BIOS_TITLE "OO-2 BIOS 0.7"
+BIOS_MINOR      = 8
+.define BIOS_TITLE "OO-2 BIOS 0.8"
 
 ; --- bank 0's system area, as the BIOS uses it (hw/design.md, "Bank 0"; BANK0_SYS) --------------------------------
 ; The ROM's page 0 holds the whole 2 KB image at $FFF800-$FFFFFF, at the same offsets (bios.cfg), and the boot copies
@@ -206,6 +207,6 @@ DG_BP_ADDR      = $EF5A10
 .global far_call, puts, putc, puthex, crlf, space, getc, keyhit, ms_start, ms_late, monitor_entry, scr_clear
 .global snd_call_l, snd_send_l, snd_wait_l
 .global BIOS_DIAG
-.global apple_find, apple_launch
+.global apple_find, apple_launch, iie_seek, s_anone, s_anoimage
 .global os_boot, boot_call, boot_find, boot_load, card_build
 .globalzp bt_size, bt_secs

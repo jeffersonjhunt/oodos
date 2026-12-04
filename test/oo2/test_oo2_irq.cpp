@@ -93,14 +93,14 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     REQUIRE(ram != std::string::npos);
     const unsigned long kb = std::strtoul(k.c_str() + ram + 5, nullptr, 10);
     // The page allocator: the RAM less bank 0 (the pool and the system area) and bank 1 (the kernel). The pool:
-    // $0000-$F7FF less the kernel's stack ($F000-$F7FF) and its handlers' direct page.
+    // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page and (S4) the kernel's own
+    // stack, 32 pages (kernel.inc's OS_KSTACK_PAGES: 8 KB for its C).
     const std::string mem = "Memory: " + std::to_string(kb - 128) + " KB free; bank 0's pool " +
-                            std::to_string(0xF800 - 0x800 - 0x100) + " bytes free\r\n";
+                            std::to_string(0xF800 - 0x800 - 0x100 - 0x2000) + " bytes free\r\n";
     if (k.find(mem) == std::string::npos)
         std::printf("  wanted \"%s\" in:\n%s\n", mem.c_str(), k.c_str());
     CHECK(k.find(mem) != std::string::npos);
     CHECK(k.find("Time: the tick every 10 ms, the millisecond mirror on\r\n") != std::string::npos);
-    CHECK(k.find("Process 1: OODOS, its stack $F000-$F7FF, its direct page $F900\r\n") != std::string::npos);
     CHECK(m.rig.screen_text().find("Time: the tick every 10 ms") != std::string::npos);
 
     // The process record: the kernel's own, the running one.
@@ -111,7 +111,16 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     CHECK(m.rig.peek_physical(procs + PR_ID) == OWN_KERNEL);
     CHECK(m.rig.peek_physical(procs + PR_STATE) == 1);
     CHECK(m.rig.peek_physical(procs + PR_FLAGS) & 1);
-    CHECK(word(procs + PR_STACK) == 0xF000 && word(procs + PR_STKSZ) == 0x0800 && word(procs + PR_DP) == 0xF900);
+    // Its stack: 8 KB of the pool, the kernel's (S4), as the banner says.
+    const uint16_t stk = word(procs + PR_STACK);
+    CHECK((stk & 0xFF) == 0 && stk < 0xF000 && word(procs + PR_STKSZ) == 0x2000 && word(procs + PR_DP) == 0xF900);
+    for (unsigned p = stk >> 8; p < (stk + 0x2000u) >> 8; ++p)
+        CHECK(m.rig.peek_physical(label(m, "b0_own") + p) == OWN_KERNEL);
+    char line[80];
+    std::snprintf(line, sizeof line, "Process 1: OODOS, its stack $%04X-$%04X, its direct page $F900\r\n", stk,
+                  stk + 0x1FFF);
+    CHECK(k.find(line) != std::string::npos);
+    CHECK(m.rig.regs816().s >= stk && m.rig.regs816().s < stk + 0x2000); // the kernel runs on it
     std::string name;
     for (uint32_t a = procs + PR_NAME; m.rig.peek_physical(a); ++a)
         name += static_cast<char>(m.rig.peek_physical(a));
@@ -175,23 +184,15 @@ TEST(the_tick_and_the_mirror_keep_the_machines_time)
 
 TEST(a_spurious_irq_is_counted_while_the_tick_has_its_handler)
 {
-    OneIrq one; // (before the machine, which maps it, so it outlives it)
     Boot m;
     REQUIRE(m.until(IDLE));
     const uint32_t spurious = label(m, "k_spurious"), ticks = label(m, "k_ticks");
     REQUIRE(m.rig.peek_physical(label(m, "k_irqh") + 0xD * IH_SIZE + IH_FLAGS) & IHF_CLAIMED);
     CHECK(m.word(spurious) == 0);
-    one.rig = &m.rig;
-    ooe::emu::Mapping map;
-    map.first = ooe::emu::bus_address(ooe::emu::Space::Io, 0xF800);
-    map.last = map.first;
-    map.device = &one;
-    map.irq_wired = true; // its module stays NO_MODULE: the poll never sees it
-    REQUIRE(m.rig.session().machine().bus().map(map));
     const uint32_t tk0 = dword(m.rig, ticks);
-    one.armed = true;
+    REQUIRE(m.rig.spurious_irq()); // the test API's: /IRQ with no card in the poll
     m.rig.run_for(ms(50));
-    CHECK(one.taken == 1);
+    CHECK(!m.rig.irq_held());
     CHECK(m.word(spurious) == 1);
     CHECK(dword(m.rig, ticks) - tk0 >= 4); // the tick's handler still served
     CHECK(m.word(label(m, "k_unc_total")) == 0);
