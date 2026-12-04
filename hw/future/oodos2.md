@@ -6,9 +6,9 @@ asked for it on 2026-12-04 ("start the OODOS 2.x planning"). This is roadmap pha
 widened to the other choices that have to be made with it.
 
 Nothing here is built, and nothing here is decided unless it says **decided** with the owner's name and date. Every
-**recommendation** is a proposal. The decisions are numbered **D1-D13**; an answer can be given point by point
-("D1 as recommended, D2 vbcc"). The file system has its own record, [fs.md](fs.md), which this one leans on and
-doesn't repeat; [OOFS](https://github.com/jeffersonjhunt/oofs) is its library.
+**recommendation** is a proposal. The decisions are numbered **D1-D14**; D4 and D14 are decided, and the rest can
+be answered point by point ("D1 as recommended, D2 vbcc"). The file system has its own record, [fs.md](fs.md), which
+this one leans on and doesn't repeat; [OOFS](https://github.com/jeffersonjhunt/oofs) is its library.
 
 The sources read for it: this repository's [hw/oodos.md](../oodos.md) (OODOS 1.x), [fs.md](fs.md),
 [hw/oolib.md](../oolib.md), [hw/ooui.md](../ooui.md), [hw/roadmap-memory.md](../roadmap-memory.md) and
@@ -25,9 +25,9 @@ The decisions OODOS 2.x starts from. Each is the owner's; this record only colle
 |---|---|---|
 | OODOS 2.x runs on the 65C816 only, the OO-2's CPU; OODOS 1.x stays the OO-1's, frozen at 1.0 | the owner, 2026-11-29 | [fs.md, "The CPUs"](fs.md#the-cpus) |
 | The CPU is a W65C816S in native mode at 10.23 MHz, with 16 MB of RAM, the top megabyte set aside for ROM, I/O and the video aperture, so 15 MB for the CPU | the owner, 2026-12-02 (kickoff 1-3, 14) | oo-2 `hw/kickoff.md` |
-| OODOS 2.x runs 1.x's `.COM` programs in emulation mode in a 64 KB bank; its own interface policy is oodos's phase E1 | the owner, 2026-12-02 (kickoff 12) | oo-2 `hw/kickoff.md` |
-| That bank is bank 0; one 1.x program at a time; bank 0's top 2 KB (`$00F800-$00FFFF`) is the system's | the owner, 2026-12-02 (spec batch 1) | oo-2 `hw/design.md`, "Bank 0" |
-| EMUCTL's IOVIEW, SYSRO and ABORT exist in the north bridge; whether and when OODOS sets them is E1's | the owner, 2026-12-02 (batch 2) | oo-2 `hw/design.md`, "Emulation mode" and Open Questions 3 |
+| OODOS 2.x's own interface policy is oodos's phase E1. The same decision had 2.x run 1.x's `.COM` programs in emulation mode in a 64 KB bank: **reversed,** the OO-2 doesn't run OO-1 software, and 1.x programs are ported, not run | the owner, 2026-12-02 (kickoff 12); reversed by the owner, 2026-12-04 | oo-2 `hw/kickoff.md`; [D4](#d4-the-1x-box) |
+| Bank 0's top 2 KB (`$00F800-$00FFFF`) is the system's (the same decision put one 1.x program at a time in bank 0, which the reversal above makes moot) | the owner, 2026-12-02 (spec batch 1) | oo-2 `hw/design.md`, "Bank 0" |
+| EMUCTL's IOVIEW, SYSRO and ABORT, which existed for 1.x programs, go with them: oo-2 is removing them from its spec, ROM and emulator | the owner, 2026-12-02 (batch 2); removal 2026-12-04 | oo-2 `hw/design.md` |
 | One device protocol for the smart cards (video, sound, later Ethernet and the OO-AP); OODOS owns the cards and their handles | the owner, 2026-12-02 (kickoff 13a, batch 3) | oo-2 `hw/design.md`, "The device protocol" |
 | Interrupts are vectored: the bridge gives IVBASE + 4 × ID in native mode; emulation-mode code reads IRQWHO | the owner, 2026-12-02 (kickoff 6, batch 2) | oo-2 `hw/design.md`, "Interrupts" |
 | The ROM's jump table is PROVISIONAL until OODOS 2.x's interface policy freezes it | the owner, 2026-12-03 (BIOS R0-R1, decision 3) | oo-2 `hw/bios.md`, "The jump table" |
@@ -47,8 +47,8 @@ ROM (bios.md's decision 2), and the house's way of answering ("as recommended").
 
 ### D1. The interface: how a native program calls OODOS ###
 
-**Already decided:** that 2.x has its own numbers and convention (the kickoff's 12; fs.md, 2026-11-29). Nothing about
-the form.
+**Already decided:** that 2.x has its own numbers and convention (the kickoff's 12; fs.md, 2026-11-29), and since
+2026-12-04 that it is the only interface OODOS 2.x has (no 1.x box: [D4](#d4-the-1x-box)). Nothing about the form.
 
 **The question:** how a 65C816 program enters OODOS, in what mode and register widths, how results and errors come
 back, how functions are numbered, and how the interface is versioned and frozen.
@@ -58,15 +58,15 @@ back, how functions are numbered, and how the interface is versioned and frozen.
 | | How | For | Against |
 |---|---|---|---|
 | a | `JSL` to a fixed long address in bank 0's system area, which holds a `JML` into OODOS | the cheapest call (8 cycles in, 6 out, plus the JML's 4); position-free for the caller; an extension can chain by rewriting the `JML`, as 1.x's RSXs chained on `$0203`; the same shape as the ROM's jump table | one address frozen for good; a chain is only as safe as every link in it |
-| b | `COP` with a signature byte | no address to freeze; the CPU pushes the bank, so the caller can be anywhere; the signature can carry a group | slower: the interrupt entry, a long read of the signature through the stacked address, `RTI`; COP's vector is bank 0's anyway, so chaining needs the same `JML` trick as (a); debuggers and the 1.x box's interrupt entry must tell COP from an IRQ |
+| b | `COP` with a signature byte | no address to freeze; the CPU pushes the bank, so the caller can be anywhere; the signature can carry a group | slower: the interrupt entry, a long read of the signature through the stacked address, `RTI`; COP's vector is bank 0's anyway, so chaining needs the same `JML` trick as (a); debuggers must tell COP from an IRQ |
 | c | `JSL` to a table of entries, one a group (as the ROM's jump table) | each group's entry can move to its own code | many addresses to freeze; a group added later needs a new slot |
 | d | a vector read from a fixed place (`JSL [OSVEC]` style, through a pointer the program loads) | relocatable OODOS | every call pays an indirect, and every program carries the load |
 
 The Apple IIgs did the same as (a) (a single long entry in its system bank, with the function in X), which is
 evidence it works on this CPU, nothing more.
 
-**Registers.** Native mode always; emulation-mode callers are the 1.x box's ([D4](#d4-the-1x-box)) and go through
-1.x's `$0203`. The options: 8-bit A, X and Y as the ROM's entries take them; or 16-bit A and index, which is what C
+**Registers.** Native mode always: with no 1.x box ([D4](#d4-the-1x-box)), OODOS has no emulation-mode callers. The
+options: 8-bit A, X and Y as the ROM's entries take them; or 16-bit A and index, which is what C
 code runs in and what a 24-bit pointer needs.
 
 **Errors.** Carry set with a code in A (the 65C816 tests it in one branch, and C wrappers turn it into a return
@@ -219,14 +219,16 @@ previews and translators loaded "into a bank of their own and called by `JSL`" (
 oofs `spec/single.md`). fs.md defers the executable format to here.
 
 **Bank 0.** The 65C816 keeps every stack and every direct page in bank 0, in both modes. So bank 0 holds what every
-running thing needs at once, and must be shared out:
+running thing needs at once, and must be shared out. With no 1.x program in it ([D4](#d4-the-1x-box)), all of it
+but the system area is OODOS's to share, and the system area holds only what must be at fixed addresses:
 
-| Bank 0 | Native (no 1.x program) | While a 1.x program runs |
-|---|---|---|
-| `$0000-$BFFF` | the bank 0 pool: stacks and direct pages for programs, helpers and drivers | the 1.x program: zero page, stack, base page, TPA |
-| `$C000-$C7FF` | the pool | OODOS's kernel stack while it serves the program (it was the I/O hole on the OO-1, so no 1.x program uses it), unless IOVIEW is on ([D4](#d4-the-1x-box)) |
-| `$C800-$F7FF` | the pool | the 1.x far-call window, if the box keeps FARCALL ([D4](#d4-the-1x-box)); else the kernel's |
-| `$F800-$FFFF` | the system area: `OS_CALL`, the interrupt entries, the IRQ table at IVBASE, the vectors, OODOS's direct page and the interrupt stack | the same; SYSRO guards it against the program |
+| Bank 0 | Use |
+|---|---|
+| `$0000-$F7FF` | the bank 0 pool: stacks and direct pages for programs, helpers, drivers and OODOS's kernel |
+| `$F800-$FFFF` | the system area: `OS_CALL`, the interrupt entries, the IRQ table at IVBASE, the vectors, OODOS's direct page and the interrupt stack |
+
+The kernel's stack comes from the pool like any other, so it can be as deep as OODOS's C needs (OOFS allows up to 256
+bytes a function); the system area no longer has to hold it.
 
 **The allocator.** The options:
 
@@ -264,70 +266,25 @@ running thing needs at once, and must be shared out:
 
 ### D4. The 1.x box ###
 
-**Already decided:** 1.x `.COM` programs run in emulation mode in bank 0, one at a time (kickoff 12, batch 1);
-2.x has no FCBs (2026-11-29). fs.md proposes the box: 1.x's BDOS, FCBs included, as a layer over 2.x's file API,
-seeing only CP/M mounts named by one letter. Its open question asks whether this reconciles the two decisions.
+**Decided (the owner, 2026-12-04): no 1.x box. The OO-2 doesn't run OO-1 software.** This reverses the kickoff's
+decision 12 (2026-12-02), "OODOS 2.x runs OODOS 1.x's `.COM` programs". The owner's reason: "there really isnt any
+software for the oo-1 besides the ooamp. all the tooling gw-basic, etc... and ooamp can be ported to be native on the
+oo-2 without all the baggage."
 
-**How it runs.** The program's world is bank 0 as the OO-1 showed it: zero page `$00-$EF` (the RSXs' `$F0-$FF`),
-stack in page 1, base page at `$0200`, `JSR $0203` to the BDOS, the TPA from `$0300`. `$0203`'s `JMP` goes to a stub
-in the system area, which goes native, saves the program's S and D, takes the kernel's stack and direct page, and
-calls the box's BDOS (native, in another bank). Interrupts reach the emulation-mode vector, enter the system area,
-go native, read IRQWHO and run the same handlers as native code, then return to emulation mode by `RTI`.
+What it means:
 
-**Recommended: the box's own world is the first megabyte, `$000000-$0FFFFF`.** 1.x's memory functions (51-58) name
-1 MB in paragraphs, and function 73 turns a program address into a physical one. With the box's world the OO-2's
-first megabyte, a paragraph is a real physical address, function 73 is the identity for bank 0, the blocks 53-58 hand
-out are in banks `$01-$0F`, and banks 9-B, the 1.x program's "unmanaged RAM" (the interface audit, Q4), are real RAM.
-OODOS 2.x's own code and data then start at `$100000`.
+- **1.x programs are ported, not run.** 2.x carries none of 1.x's interface: its own
+  ([D1](#d1-the-interface-how-a-native-program-calls-oodos)) is the only one.
+- **GW-BASIC** becomes a native 2.x port, with its own plan after the shell (S8).
+- **OOLIB and OOUI** become 2.x's device groups ([D10](#d10-gw-basic-oolib-and-ooui-on-2x)).
+- **OO-Amp** is its own project's to port to those groups.
+- **Kept:** Apple IIe mode (the ROM's `BIOS_APPLE`, [D7](#d7-the-roms-jump-table-and-the-boot-hand-off)), and the
+  CP/M driver (S9) as data exchange: 1.x's disk images and card partitions are read and written as files, their
+  programs not run.
+- **Unaffected:** the emulator keeps running the OO-1, and OODOS 1.0 stays frozen on the OO-1.
 
-**What of 1.0's frozen interface it can keep, honestly:**
-
-| 1.0's | In the box | Why |
-|---|---|---|
-| BDOS 0-48, 98-112, 152: console, files on FCBs, the SCB, dates, labels | **kept,** over the CP/M driver's mounts (drives `A:`-`P:` are mounts named by a letter) | fs.md's design; the CP/M driver is OODOS 2.x's anyway |
-| Function 50, BIOS 0-29, DEVTBL, DRVTBL, the DPHs | **kept,** the tables built in bank 0 where a program can read them | the device names and the four devices map to the OO-2's console, COM1, COM2 and the LPT |
-| 51-58 memory, 73 | **kept,** in the first megabyte (above) | |
-| 59 overlays, 60 RSX calls, `.PRL`s, RSXs, GENCOM | **kept in a later box stage** (the loader's work); `.COM` first | the kickoff names `.COM`; the rest is the same loader |
-| 72, 12, 77 versions | **kept:** 72 reports OODOS 1.x's interface (the box's), 77 the OO-2 ROM's version | a program tests `>=`; nothing refuses |
-| 74 MOUNT | **kept** for images, as a mount by letter | |
-| 75 leave for the ROM | **kept:** A = 0 the monitor (`BIOS_MONITOR`), 1 Apple IIe mode (`BIOS_APPLE`), 2 the diagnostics (`BIOS_DIAG`) | the ROM's hand-off entries ([D7](#d7-the-roms-jump-table-and-the-boot-hand-off)) |
-| 76 DOS 3.3 sectors on the Disk II | **not kept** | the OO-2's Disk II is Apple IIe mode's only (oo-2, batch 5) |
-| 78 the random source | **kept** | the bridge carries it unchanged |
-| 80 timing, 81 input, 85 serial, the event areas, the hooks | **kept, in a second box stage:** handlers write the event area in bank 0; hooks are called in emulation mode | the hardware is there; the rules are the box's to keep |
-| 82, sound | **kept:** its records translated onto the OO-2 sound card's protocol | 1.0 says 82's records are OODOS's interface "whatever the card's firmware: a later firmware keeps them, or OODOS translates"; the OO-2 card is revision 3 on the protocol |
-| 83's DMA moves within memory | **kept** | |
-| 83's video operations, OOLIB's graphics, **the W1 contract**, the video card's port | **not kept** | the OO-2 has no windows and a different video card (surfaces in a 512 KB aperture); OOLIB's linked library writes `NB_WIN1`, which on the OO-2 is another register (below) |
-| OOUI and `OOUI.BNK` | **not kept** | OOUI draws through OOLIB's graphics and FARCALL |
-| FARCALL (72's +8-9) | **options below** | |
-| The VIA's timer 1, polled at `$C344` | **only with IOVIEW, which has a hazard (below)** | |
-| SYSINFO | **not kept** | it reads the OO-1's hardware by name; a native SYSINFO is 2.x's |
-| `$F800-$FFFF` as OODOS's | **kept, by hardware:** SYSRO drops a write; ABORT ends the program | |
-
-So the box runs 1.x's text programs, its utilities and file tools, CP/M-style programs, sound through 82, and input
-and timing through 80 and 81. It doesn't run 1.x's graphics programs (GW-BASIC's graphics screens, OO-Amp, anything
-on OOLIB's `gx` or OOUI). That is a loss of 1.0 programs, named here, for the owner.
-
-**FARCALL.** 1.x maps a 16 KB block into `$C800-$F7FF` by a window; the OO-2 has no windows. The options: (a) not
-kept (72's +8-9 points at a routine that ends the program with a message); (b) **a one-block cache:** the window is
-RAM in bank 0, and a far call to a block that isn't there copies the one there back (if written) and the new one in,
-by DMA (12 KB each way is about 1.2 ms memory to memory, WIDE); (c) run the block in its own bank with the program bank
-set to it and the data bank 0 (only for code-only blocks, and an emulation-mode interrupt loses the program bank,
-so the box's interrupt return must put it back). Recommended: **(b), measured** on 1.x's GW-BASIC at the second box
-stage; if far calls between blocks thrash, GW-BASIC 1.x is named too slow in the box and GW-BASIC on 2.x is native
-([D10](#d10-gw-basic-oolib-and-ooui-on-2x)).
-
-**IOVIEW's hazard** (found writing this). IOVIEW maps `$00C000 + n × $80 + r` to module *n*'s first 128 bytes for
-all sixteen modules, the north bridge's (module D) and the DMA controller's (module 8) among them. The OO-2's bridge
-keeps few of the OO-1's offsets: a 1.x program's `NB_WIN1` (`$C681`, which OOLIB's W1 contract writes) reaches the
-OO-2's IVBASEH and moves every native interrupt; `$C683` (the OO-1's `NB_WIN3`) is EMUCTL, so a program could turn
-its own guard off; `$C685` is MODE, whose bit 0 enters Apple IIe mode. 1.0's rules forbid programs these registers
-but for OOLIB's W1 contract, and the box can't tell an OOLIB program before it runs. The options: (a) IOVIEW off,
-and timer 1 polled at `$C344` not kept; (b) IOVIEW on and accept the risk; (c) **ask oo-2 for IOVIEW to pass only
-some modules** (a mask, or at least never module D or 8), a small bridge change while the OO-2 is still in the
-emulator. Recommended: **(c), raised with oo-2; (a) until it is answered.**
-
-**What it blocks:** the box's stages (S10, S11); whether bank 0's `$C000-$C7FF` is the kernel's; whether GW-BASIC
-1.x runs on the OO-2.
+The box this section proposed on 2026-12-04 (its stages S10 and S11, and `RUN1` in the shell) is dropped; it is in
+this record's history (`a1e2236`).
 
 ### D5. Drivers, interrupts, DMA and the sector cache ###
 
@@ -348,9 +305,8 @@ system's tick the bridge's timebase (oo-2 batch 5).
 - **Interrupts:** the IVBASE table's entry for each ID is a `JML` to a stub in the system area that saves the
   registers (16-bit), the data bank and D, switches to the interrupt stack in the system area, loads the driver's
   direct page, `JSL`s the driver's handler anywhere in memory, and returns by `RTI`. The spurious entry (15) returns.
-  Emulation-mode interrupts (the box) reach the same stubs through IRQWHO. NMI (Break) goes to OODOS: it ends the
-  running program, as ^C does, and a second Break within a second goes to the ROM's monitor. BRK goes to a debugger
-  hook, else ends the program. ABORT is the box's guard.
+  NMI (Break) goes to OODOS: it ends the running program, as ^C does, and a second Break within a second goes to
+  the ROM's monitor. BRK goes to a debugger hook, else ends the program.
 - **DMA's channels:** 0 the SD card (and a later SATA card), 1 video, 2 sound, 3 OODOS's memory-to-memory copies, 4 the
   OO-AP, 5 the serial card, 6 the network card, 7 the millisecond mirror. Programs never write the controller: they
   ask OODOS for a copy, as 1.x's function 83 offered.
@@ -381,9 +337,9 @@ Finder and OOUI come.
   volume's current folder; `..` the parent. A current volume and a current folder for each program, inherited from
   the shell.
 - **The shell,** a native program in C (not resident), started at boot and after each program: built-in commands
-  for the everyday (DIR, TYPE, COPY, RENAME, DELETE, MKDIR, CD, MOUNT, INFO, SETTYPE, RUN1 for a 1.x program), and
-  every other name looked up as a program on a search path: the current folder, then `SYSTEM:/Commands`. A bundle
-  runs by its `COMMAND`. A 1.x `.COM` runs in the box when named with its extension or by `RUN1`, from a CP/M mount.
+  for the everyday (DIR, TYPE, COPY, RENAME, DELETE, MKDIR, CD, MOUNT, INFO, SETTYPE), and every other name looked
+  up as a program on a search path: the current folder, then `SYSTEM:/Commands`. A bundle runs by its `COMMAND`. A
+  1.x `.COM` on a CP/M mount is a file like any other, to copy or read, not to run ([D4](#d4-the-1x-box)).
 - **The system volume and folder:** the volume the system booted from is also called `SYSTEM:`; its `/System` folder
   holds OODOS's image, the drivers, the shell, `/System/Commands` and the desktop database; `/System/Startup` (a
   text file) mounts volumes and starts helpers, as `DRIVES.TXT` did.
@@ -424,8 +380,8 @@ boot step after the banner, which a key skips to the monitor, as the OO-1's did.
 
 ### D8. Scheduling ###
 
-**Already decided:** background helpers are reserved in the manifest (2026-11-21); one 1.x program at a time
-(2026-12-02); a second CPU is reserved on a dual-CPU card (kickoff 19).
+**Already decided:** background helpers are reserved in the manifest (2026-11-21); a second CPU is reserved on a
+dual-CPU card (kickoff 19).
 
 **The options:** (a) single-tasking, one program at a time with drivers and hooks on interrupts, as 1.x; (b) one
 foreground program and **background helpers,** each with its own bank 0 stack and direct page, run cooperatively (at
@@ -447,7 +403,7 @@ only for timeouts and hooks; both VIA timers the program's.
 
 **Missing from the list; found while reading.** OODOS 1.x is all ca65 assembly; the ROM is ca65; OOFS and the CP/M
 driver are C. The options: (a) OODOS 2.x all in assembly but OOFS; (b) **a mixed kernel:** assembly for the entry,
-the interrupt stubs, the box and the hot paths of drivers; C for the file systems, the cache, the loader, the
+the interrupt stubs and the hot paths of drivers; C for the file systems, the cache, the loader, the
 allocator, the shell; (c) all C but a thin entry.
 
 **Recommendation: (b),** with the assembly in the chosen compiler's assembler (vasm for vbcc), since neither
@@ -459,15 +415,15 @@ script and checked, as 1.x's `oodos.h` is made from `oodos.inc`.
 
 ### D10. GW-BASIC, OOLIB and OOUI on 2.x ###
 
-**Missing from the list as such; the roadmap has GW-BASIC as E5 ("carry, rework or retire").** fs.md assumes
-GW-BASIC's disk I/O uses 2.x's file API, which means a native GW-BASIC. OOLIB and OOUI are 1.x libraries built on the
-OO-1's windows and video card.
+**Already decided (the owner, 2026-12-04, [D4](#d4-the-1x-box)):** none of them runs on the OO-2 as 1.x built it.
+GW-BASIC becomes a native 2.x port, with its own plan after the shell (S8), which answers the roadmap's E5 ("carry,
+rework or retire"): a port; its disk I/O uses 2.x's file API, as fs.md assumed. OOLIB's and OOUI's services
+become 2.x's device groups. OO-Amp is its own project's to port to them.
 
-**Recommendation:** decide after the shell (S8), not now: none of it blocks E1. For the interface, reserve the groups
-now: **devices** (video surfaces and the aperture's contract, sound with function 82's records as the native form,
-input events, timing, serial), so that OOLIB's services have a 2.x home. A native OOLIB (a linked graphics library
-drawing into surfaces, 13b's contract) and OOUI's 2.x form are their own designs; GW-BASIC's native port waits for
-them.
+**Recommendation:** reserve the groups in the interface now: **devices** (video surfaces and the aperture's
+contract, sound with function 82's records as the native form, input events, timing, serial), so that OOLIB's
+services have a 2.x home from the first freeze. A native OOLIB (a linked graphics library drawing into surfaces, 13b's
+contract) and OOUI's 2.x form are their own designs; GW-BASIC's port and OO-Amp's wait for them.
 
 ### D11. Where OODOS 2.x's tests live ###
 
@@ -494,9 +450,10 @@ the books for 2.x started at S4 in folders of their own under `docs/`, so 1.x's 
 
 ### D13. What the first 2.0 is ###
 
-**Missing from the list.** A freeze needs a scope. **Recommendation:** OODOS 2.0 is S0-S11 below: the shell, OOFS and
-CP/M volumes, native programs, the 1.x box with sound and input, and the device groups' first forms; the Finder,
-OOUI, GW-BASIC native and helpers are 2.x additions after it.
+**Missing from the list.** A freeze needs a scope. **Recommendation:** OODOS 2.0 is S0-S9 and S12 below, plus S8b
+after the shell: the shell, OOFS volumes, CP/M volumes for data exchange, native programs, and the device groups'
+first forms, with the native compiler ([D14](#d14-a-native-compiler-on-the-oo-2)). The Finder, OOUI, GW-BASIC's
+native port and helpers are 2.x additions after it.
 
 ### D14. A native compiler on the OO-2 ###
 
@@ -520,7 +477,11 @@ native vbcc on the OO-2, compiling its own programs, is a stated goal for after 
 
 Each stage is a branch, buildable and testable on ooe-6502's OO-2 kit through its test API, with fsck after any stage
 that writes a volume. "Needs" names the decisions it waits for. The roadmap's items are E2 (the register map), E3
-(the port, here S2-S12), E4 (the tests, here S0) and E5 (GW-BASIC, D10).
+(the port, here S2-S12: a new system, not 1.x's layers carried over), E4 (the tests, here S0) and E5 (GW-BASIC, D10).
+
+There is no S10 or S11: they were the 1.x box's two stages, dropped with it (the owner, 2026-12-04, D4). The numbers
+aren't closed up, because the stages are named by number elsewhere (S12 in D10 and D13, S8b after S8) and in the
+answers given so far; a gap is cheaper than a renaming.
 
 | Stage | What | Tested by | Needs |
 |---|---|---|---|
@@ -533,9 +494,7 @@ that writes a volume. "Needs" names the decisions it waits for. The roadmap's it
 | S6 | **OOFS mounted.** liboofs over the cache; volumes; the file group (open, read, write, close, seek, truncate, readdir, info, rename, delete, folders, the attribute stream). Read-only first, then read-write. | oofs's golden images read; the model test's sequences run volume for volume against the host library; `fsck.oofs` on the image after each run | S5, D1 |
 | S7 | **The loader and `.816`.** The format's tool, the loader, a program run from a path, its memory freed at its end. | programs with two code segments and cross-bank data; a refused bad header | D3 |
 | S8 | **The shell.** Boot to the prompt; built-ins; programs and bundles by name; `SYSTEM:`. | typed commands through `type_usb`, their output by `screen_text` | D6 |
-| S9 | **The CP/M driver.** CP/M mounts by user area, MOUNT, the formats from `diskdefs`. | images made by cpmtools, and 1.x's test cards, read and written; cpmtools' `fsck.cpm` after | fs.md's proposals on CP/M (to decide with it) |
-| S10 | **The 1.x box, first.** Emulation mode in bank 0, the BDOS's console and file functions over CP/M mounts, 50, 51-58, 72, 74, 75, 77, 78; SYSRO and ABORT on. | 1.x's own `docs/examples` programs run in the box with their expected output; a write to `$F800` ends its program | D4 |
-| S11 | **The box, second.** 80, 81, 82, 83's moves, 85, the event areas and hooks; FARCALL's cache, measured on GW-BASIC 1.x; `.PRL`s, RSXs, 59 and 60; IOVIEW if oo-2 has answered. | 1.x's sound and input tests carried; GW-BASIC 1.x's text programs | D4 |
+| S9 | **The CP/M driver, for data exchange.** CP/M mounts by user area, MOUNT, the formats from `diskdefs`: 1.x's disk images and card partitions read and written as files; their programs aren't run (D4). | images made by cpmtools, and 1.x's test cards, read and written; cpmtools' `fsck.cpm` after | fs.md's proposals on CP/M (to decide with it) |
 | S8b | **A native compiler (D14).** A hosted C library for 2.x programs (stdio over the file group, `malloc` over the allocator, `argv`, `exit`, time); vbcc, vasm and vlink built for the 65C816 by the cross-compiler, large code model across banks; then vbcc compiling a test program, and itself, on the OO-2. Not on 2.0's critical path. | the C library's own tests; programs compiled natively and by the cross-compiler, run with the same output; vbcc rebuilt natively | S1's two checks clean; S8; the licence's answer |
 | S12 | **The device groups.** Video surfaces, sound with 82's records, input events and timing for native programs. Then 2.0's freeze (D13). | the protocol cards' calls in the test API | D10 |
 
@@ -545,26 +504,27 @@ it is answered.
 
 ## Contradictions and loose ends in the records ##
 
-Found while reading for this; none is changed here.
+Found while reading for this; none is changed here. D4's decision (the owner, 2026-12-04: no 1.x box) resolves
+items 1, 2, 6 and 7; the others stand.
 
-1. **IOVIEW exposes the OO-2's bridge and DMA controller to 1.x programs** at the OO-1's addresses, where the OO-2's
-   registers are different (`$C681` is IVBASEH, `$C683` EMUCTL, `$C685` MODE). oo-2's `design.md` describes IOVIEW
-   as covering all sixteen modules and doesn't note it. Raised in [D4](#d4-the-1x-box) as a question for oo-2.
-2. **1.0's freeze covers OOLIB's W1 contract and function 83's video operations,** which the 1.x box can't keep on
-   the OO-2; the kickoff's 12 reads as if every 1.x `.COM` runs. Not a contradiction in the records, but the promise
-   is narrower than it reads: named in D4 for the owner.
+1. **Resolved by D4.** *IOVIEW exposed the OO-2's bridge and DMA controller to 1.x programs* at the OO-1's
+   addresses, where the OO-2's registers are different (`$C681` is IVBASEH, `$C683` EMUCTL, `$C685` MODE). With no
+   1.x program to run, IOVIEW has no use, and oo-2 is removing EMUCTL (2026-12-04).
+2. **Resolved by D4.** *1.0's freeze covers OOLIB's W1 contract and function 83's video operations,* which the box
+   couldn't keep on the OO-2, so the kickoff's 12 promised more than the box could keep. The promise is withdrawn:
+   1.0's freeze is the OO-1's, and 2.x keeps none of 1.x's interface.
 3. **oolib.md's hardware table still says "Timer 1 is OODOS's system tick; timer 2 is the program's",** while
    AGENTS.md (the owner, 2026-11-21) gives timer 1 to the program, polled, since OODOS 0.16 moved the tick to the
    bridge. oolib.md's early sections are the 2026-10-30 draft and weren't updated.
 4. **The kickoff's 18 mounts NFS "as an OODOS drive (OODOS 2.x's drive layer)",** while fs.md (2026-11-29) says
    drive letters aren't 2.x's ideas: the system has volumes. A wording slip in the kickoff, read here as "a volume".
 5. **Roadmap E3 says "port the BIOS/BDOS/OOLIB/OOUI layers to the OO-2",** written before fs.md's 2026-11-29
-   decision of no FCBs; 2.x is a new system with a 1.x box, not a port of 1.x's layers.
-6. **Bank 0's system area is described as holding "the native stack and direct page while a 1.x program runs"**
-   (oo-2 `design.md`, "Bank 0"), in under 2 KB with the vectors and the IRQ table; OODOS's C (OOFS at up to 256 bytes
-   a function) may need more. D3 proposes `$C000-$C7FF` for the kernel's stack in the box, which works only with
-   IOVIEW off (D4), so the two answers depend on each other.
-7. **The kickoff's 12 names `.COM` programs only;** 1.0's freeze also covers `.PRL`s, RSXs and overlays. D4 keeps
-   them in a later box stage; the owner may prefer to drop them.
+   decision of no FCBs; 2.x is a new system, not a port of 1.x's layers, and since D4 runs no 1.x program at all.
+6. **Resolved by D4.** *Bank 0's system area was too small:* oo-2's `design.md` ("Bank 0") has it hold "the native
+   stack and direct page while a 1.x program runs" in under 2 KB with the vectors and the IRQ table, where OODOS's C
+   may need more. With no 1.x program in bank 0, the kernel's stack comes from the bank 0 pool (D3), and the system
+   area holds only what must be at fixed addresses.
+7. **Resolved by D4.** *The kickoff's 12 named `.COM` programs only,* while 1.0's freeze also covers `.PRL`s, RSXs
+   and overlays. No 1.x program of any kind runs on the OO-2.
 8. **bios.md's jump table convention** (8-bit registers) differs from what D1 recommends for OODOS (16-bit). Not a
    conflict (they are two interfaces), but a program that calls both changes widths between them.
