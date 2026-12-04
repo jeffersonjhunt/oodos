@@ -36,6 +36,10 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned fs_aset(struct fs_attr *b)` | [`$0312 FS_ASET`](03-function-reference.md#os-0312) | 0, or the error |
 | `unsigned fs_adel(struct fs_attr *b)` | [`$0313 FS_ADEL`](03-function-reference.md#os-0313) | 0, or the error |
 | `unsigned fs_anext(struct fs_attr *b)` | [`$0314 FS_ANEXT`](03-function-reference.md#os-0314) | 0, or the error; `b->tag` the next |
+| `unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *how)` | [`$0400 PROC_RUN`](03-function-reference.md#os-0400) | 0, and the exit code and how it ended, or the error |
+| `const char *proc_args(void)` | [`$0401 PROC_ARGS`](03-function-reference.md#os-0401) | the command line (`""` for none) |
+| `unsigned proc_self(unsigned *id, unsigned *parent)` | [`$0402 PROC_SELF`](03-function-reference.md#os-0402) | 0, and the two IDs |
+| `unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)` | [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 0, and the path's length, or the error |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns
@@ -78,7 +82,7 @@ tools/toolchain/build.sh prog OUT NAME a.c b.c ...    # OUT/NAME.BIN, to load at
 The build ([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C file to assembly, passes it through
 `dpcall.py` (below), assembles it with vasm, and links with vlink by `oodos2/lib/prog.cmd`:
 
-- **`crt0.s`** first: the [program header](02-programs.md#the-program-header) (all 256 pages of bank `$02`, the
+- **`crt0.s`** first: the [program header](02-programs.md#s4s-program-header) (all 256 pages of bank `$02`, the
   default stack, the entry just after the header), then the start, which zeroes the BSS, calls `main` and gives its
   result to `os_exit`;
 - **`oscall.s`**: `os_call`, the one wrapper in assembly;
@@ -87,6 +91,19 @@ The build ([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C f
 
 A compiler warning fails the build. The image is a raw binary of bank `$02`: code, constants and initialised data
 as the file holds them, the BSS after them in the same bank.
+
+**A `.816` program** (stage S7, [chapter 6](06-the-816-format.md)) is built the same way to its link, with
+`crt816.s` for `crt0.s` and `prog816.cmd` for `prog.cmd`; then `tools/mk816.py` links it once a base and makes the
+`.816` from the links:
+
+```sh
+tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]   # OUT/NAME.816
+```
+
+Its segments are its code, a second code segment for the `-far` files' code (on a bank of its own), its constants,
+its initialised data (on a bank's start with `-databank`) and its BSS, which the loader zeroes; `crt816.s` has no
+header and no BSS loop. The program starts with its command line in X and Y, which `proc_args()` gives too. Nothing
+in the C changes for code or data in another bank: vbcc's calls are `JSL`, its pointers 24 bits.
 
 ## The direct page and calls through a pointer
 
