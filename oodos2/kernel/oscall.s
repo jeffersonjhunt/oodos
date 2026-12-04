@@ -15,23 +15,26 @@
 ; the P the caller pushed, and returns by RTL. Nothing of the kernel's is left on the caller's stack: only the P that
 ; os_entry pushed under the JSL's return address, which the return pulls.
 ;
-; A program: (S7) a .816 file loaded by run.s (PROC_RUN, or ^R's START.816), or S4's OO2P image at PH_BASE
-; ($020000), placed there by whoever (the tests' write_physical) and started by ^R at the idle loop (prog_run): kept
-; for the tests (s7-loader.md, P5). Either way prog_go starts it from its process record, with A, X and Y 16 bits,
+; A program: (S7) a .816 file loaded by run.s (PROC_RUN, or (S8) the shell, which run.s's sys_start runs at boot and
+; after it ends), or, in the debugging kernel only (K_DEBUG, S8), S4's OO2P image at PH_BASE ($020000), placed there by
+; whoever (the tests' write_physical) and started by ^R at the kernel's console (prog_run): kept for the earlier
+; stages' tests (s8-shell.md). Either way prog_go starts it from its process record, with A, X and Y 16 bits,
 ; A its ID, X and Y its command line (a 24-bit pointer, X the address, Y the bank), D its direct page, S its stack,
 ; the data bank its record's, interrupts on, and a return address on its stack that ends it (prog_ret) if it
 ; returns by RTL, A its exit code. It ends by OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or
 ; by BRK or COP; then (prog_end) its files are closed (ofs_end) and everything its ID holds is freed (k_owner_free),
-; in that order, and prog_go returns to whoever started it: the idle loop, which says how it ended, or (S7) the
-; PROC_RUN of the program that ran it, which is told.
+; in that order, and prog_go returns to whoever started it: the kernel (^R's program, whose end it says; or the
+; shell, whose end run.s's sys_start acts on), or (S7) the PROC_RUN of the program that ran it, which is told.
 ;
 ; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
 ; kernel, it is noted (k_brk) and acted on at the next safe place: a call's return or its wait (the program ended
-; there), or the idle loop (brk_idle: a second Break within a second leaves to the ROM's monitor, BIOS 0.8 or later).
+; there), or the kernel's console (brk_idle). (S8) Every Break's time is noted (brk_note): a second within a second
+; of the last leaves to the ROM's monitor (BIOS 0.8 or later) when it ends the shell or comes at the console; and a
+; Break throws away the keys typed ahead (k_kflush).
 
         .include "kernel.inc"
 
-K_PID           = 2                    ; ^R's program: ID 2, in k_procs's second record (the idle loop runs no other)
+K_PID           = 2                    ; ^R's program: ID 2, in k_procs's second record (the console runs no other)
 K_PREC          = k_procs + PR_SIZE    ;   its record
 BREAK_MS        = 1000                 ; a second Break within this, at the idle loop: the ROM's monitor
 
@@ -53,8 +56,10 @@ k_ksp:          .res    2              ; the kernel's stack while a program runs
 k_prog:         .res    2              ; the running program's record, 0 for none
 pe_id:          .res    1              ; prog_end: the ended program's ID
 k_brk:          .res    1              ; bit 7: a Break came where the kernel couldn't act on it at once
-k_brk_on:       .res    1              ; brk_idle: k_brk_t holds the last Break's time
+k_brk_on:       .res    1              ; brk_note: k_brk_t holds the last Break's time
 k_brk_t:        .res    4              ;   in ms
+k_brk2:         .res    1              ; bit 7: (S8) the last Break came within BREAK_MS of the one before
+st_buf:         .res    STB_SIZE       ; (S8) OS_STATUS: what it fills the caller's block from
 k_tkind:        .res    2              ; a program's BRK or COP: FK_BRK or FK_COP,
 k_tpc:          .res    2              ;   the instruction's address,
 k_tpbr:         .res    1              ;   and its bank
@@ -235,6 +240,127 @@ os_exit:
         sec
         rts
 
+; OS_STATUS: (S8) A/Y the caller's block, its STB_LEN the room it has (2 at least): the uptime, the ticks, the
+; interrupts counted, the keys lost, the programs running and the memory free, what ^T says at the kernel's console.
+; Filled with as much as fits, STB_LEN then the bytes filled. A 0.
+os_status:
+        .a16
+        .i16
+        sta     oc_p
+        tya
+        and     #$00FF
+        sta     oc_p + 2
+        lda     [oc_p]                 ; STB_LEN: the room
+        cmp     #2
+        bcs     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       cmp     #STB_SIZE
+        bcc     :+
+        lda     #STB_SIZE
+:       sta     oc_n
+        sta     st_buf + STB_LEN
+        stz     st_buf + STB_FLAGS
+        jsr     k_ms_read              ; (widths kept)
+        stx     st_buf + STB_MS
+        sty     st_buf + STB_MS + 2
+        php
+        sei
+        lda     f:k_ticks
+        sta     st_buf + STB_TICKS
+        lda     f:k_ticks + 2
+        sta     st_buf + STB_TICKS + 2
+        plp
+        lda     f:k_spurious
+        sta     st_buf + STB_SPURIOUS
+        lda     k_unc_total
+        sta     st_buf + STB_UNCLAIMED
+        lda     k_klost
+        sta     st_buf + STB_KLOST
+        ldy     #0                     ; the programs: every record taken but the kernel's
+        ldx     #.loword(k_procs) + PR_SIZE
+:       lda     a:PR_STATE,x
+        and     #$00FF
+        beq     :+
+        iny
+:       txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     :--
+        sty     st_buf + STB_PROCS
+        A8
+        jsr     mem_avail              ; X: the page allocator's free pages
+        A16
+        txa
+        xba
+        pha
+        and     #$FF00
+        sta     st_buf + STB_FREE      ; pages x 256: the bytes
+        pla
+        and     #$00FF
+        sta     st_buf + STB_FREE + 2
+        A8
+        jsr     b0_avail               ; X: the bank 0 pool's
+        A16
+        txa
+        xba
+        pha
+        and     #$FF00
+        sta     st_buf + STB_POOL
+        pla
+        and     #$00FF
+        sta     st_buf + STB_POOL + 2
+        A8
+        ldy     #0
+:       lda     st_buf,y
+        sta     [oc_p],y
+        iny
+        cpy     oc_n
+        bcc     :-
+        A16
+        lda     #0
+        clc
+        rts
+
+; OS_NOTICE: (S8) what the kernel has kept to say, said now on the console: an IRQ no driver claimed, its card
+; silenced (irq.s's irq_report), and an SD card put in or taken out (blk.s's blk_idle). A 0. The shell calls it
+; before each prompt, so that these go where the console's output goes between programs (S3's P12).
+os_notice:
+        .a16
+        .i16
+        A8
+        jsr     k_notices
+        A16
+        lda     #0
+        clc
+        rts
+
+; k_notices: os_notice's, and the kernel's console's. A, X and Y changed.
+k_notices:
+        .a8
+        .i16
+        lda     f:k_unc_new
+        ora     f:k_unc_new + 1
+        beq     :+
+        jsr     irq_report
+:       jmp     blk_idle
+
+; OS_MONITOR: (S8) OODOS left for the ROM's monitor (k_leave): never back, with a ROM of BIOS 0.8 or later. With an
+; older one, said, and E_NOFUNC.
+os_monitor:
+        .a16
+        .i16
+        A8
+        ldx     #.loword(s_mon)
+        jsr     k_leave
+        A16
+        lda     #E_NOFUNC
+        sec
+        rts
+
 ; --- group $01: the console ----------------------------------------------------------------------------------------
 ; COM1 and, once it is up, the screen (console.s's k_putc). COM1 is sent every byte as it is; the screen moves its
 ; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
@@ -303,13 +429,15 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-grp_n:          .word   4, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
+grp_n:          .word   7, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
+                .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"
+        .assert OS_STATUS = $0004 && OS_NOTICE = $0005 && OS_MONITOR = $0006, error, "g_sys: S8's"
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
@@ -348,9 +476,10 @@ k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
         .code
 
 ; --- a program: started ---------------------------------------------------------------------------------------------
-; prog_run: ^R at the idle loop. S4's program whose OO2P header is at PH_BASE (kept for the tests: s7-loader.md, P5),
-; or else (S7) /START.816 on the first mounted volume (run.s's run_start); started, and back here when it has ended
-; and said so; or why not, on the console. A, X and Y changed.
+        .if K_DEBUG
+; prog_run: ^R at the debugging kernel's console (K_DEBUG, S8). S4's program whose OO2P header is at PH_BASE (kept for
+; the earlier stages' tests: s8-shell.md); started, and back here when it has ended and said so; or why not, on the
+; console. A, X and Y changed.
 prog_run:
         .a8
         .i16
@@ -393,7 +522,9 @@ prog_run:
         bcs     @bad
         A8
         bra     @mem
-@none:  jmp     run_start              ; (S7) no OO2P program: ^R's START.816
+@none:  A8
+        ldx     #.loword(s_none)
+        jmp     k_puts
 @bad:   A8
         ldx     #.loword(s_bad)
         jmp     k_puts
@@ -469,6 +600,7 @@ prog_rec:
         inx
         bra     :-
 :       rts
+        .endif
 
 ; prog_go: (S7) the program whose record is at X (k_procs's, filled: PR_ID, PR_STACK, PR_STKSZ, PR_DP, PR_ENTRY,
 ; PR_ARGS, PR_DBR, PR_PARENT) started; back by RTS (prog_end's) when it has ended, its record's PR_EXIT and PR_WHY
@@ -565,6 +697,10 @@ prog_break:
         pld
         phk
         plb
+        A8
+        jsr     brk_note               ; (S8) its time, and whether it is a second within a second
+        jsr     k_kflush               ; (S8) the keys typed ahead thrown away
+        A16
         lda     #E_BREAK
         ldx     k_prog
         sta     a:PR_EXIT,x
@@ -599,6 +735,13 @@ prog_end:
         cmp     #OWN_KERNEL
         beq     :+
         jmp     @back                  ; (S7) run by a program: its PROC_RUN is told
+:       lda     a:PR_FLAGS,x
+        and     #PF_SHELL
+        beq     :+
+        lda     a:PR_WHY,x
+        cmp     #PW_FAULT
+        beq     :+
+        jmp     @back                  ; (S8) the shell's exit or Break: run.s's sys_start acts on it, saying nothing
 :       jsr     k_crlf
         ldx     #.loword(s_end_a)
         jsr     k_puts
@@ -741,21 +884,29 @@ trap_k:
         txa
         jmp     fault
 
-; brk_idle: from the idle loop, k_brk set and no program running. The first Break is said; a second within
-; BREAK_MS leaves to the ROM's monitor (BIOS_MONITOR), which BIOS 0.8 made safe after a take-over (oo-2's hw/bios.md,
-; "Leaving to the ROM"); an older ROM's isn't, so OODOS stays. A, X and Y changed.
+; brk_idle: from the kernel's console (boot.s's k_console), k_brk set and no program running. The keys typed ahead
+; thrown away; the first Break said; a second within BREAK_MS leaves to the ROM's monitor (k_leave). A, X and Y
+; changed.
 brk_idle:
         .a8
         .i16
         stz     k_brk
-        lda     kr_hdr + RB_ROMMAJ
-        bne     @new
-        lda     kr_hdr + RB_ROMMIN
-        cmp     #8
-        bcs     @new
-        ldx     #.loword(s_brk_old)
+        jsr     k_kflush
+        jsr     brk_note
+        bit     k_brk2
+        bpl     :+
+        ldx     #.loword(s_brk_mon)
+        jmp     k_leave                ; (back only with a ROM older than BIOS 0.8, having said so)
+:       ldx     #.loword(s_brk_one)
         jmp     k_puts
-@new:   jsr     k_ms_read              ; X, Y: now
+
+; brk_note: (S8) a Break, its time noted (k_brk_t): k_brk2's bit 7 set if the last one came within BREAK_MS, and the
+; pair spent (the next Break is a first again); else clear. A, X and Y changed.
+brk_note:
+        .a8
+        .i16
+        jsr     k_ms_read              ; X, Y: now
+        stz     k_brk2
         lda     k_brk_on
         beq     @first
         A16
@@ -770,8 +921,42 @@ brk_idle:
         cmp     #BREAK_MS
         bcs     @first16
         A8
-        jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
-        ldx     #.loword(s_brk_mon)
+        lda     #$80
+        sta     k_brk2
+        stz     k_brk_on
+        rts
+@first16:
+        A8
+@first: stx     k_brk_t
+        sty     k_brk_t + 2
+        lda     #1
+        sta     k_brk_on
+        rts
+
+; k_leave: (S8) OODOS left for the ROM's monitor (BIOS_MONITOR), which BIOS 0.8 made safe after a take-over (oo-2's
+; hw/bios.md, "Leaving to the ROM"): the volumes synced and the cache written to the card first, then the line at X
+; said and COM1 emptied. Never back, but with a ROM older than BIOS 0.8, which can't be left safely: then OODOS stays
+; and says so, and k_leave returns. A, X and Y changed.
+k_leave:
+        .a8
+        .i16
+        lda     kr_hdr + RB_ROMMAJ
+        bne     @new
+        lda     kr_hdr + RB_ROMMIN
+        cmp     #8
+        bcs     @new
+        ldx     #.loword(s_brk_old)
+        jmp     k_puts
+@new:   phx
+        lda     ofs_up                 ; (S6) every volume's changes into the cache
+        beq     :+
+        A16
+        lda     #FS_SYNC
+        sta     oc_fn
+        jsr     fs_h
+        A8
+:       jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
+        plx
         jsr     k_puts
 :       lda     f:COM1 + UART_LSR
         and     #UART_LSR_TEMT
@@ -781,22 +966,17 @@ brk_idle:
         jsl     ROM_MONITOR            ; never back
         XY16
         jmp     k_halt
-@first16:
-        A8
-@first: stx     k_brk_t
-        sty     k_brk_t + 2
-        lda     #1
-        sta     k_brk_on
-        ldx     #.loword(s_brk_one)
-        jmp     k_puts
 
         .rodata
+        .if K_DEBUG
 ph_magic:       .byte   "OO2P"
 s_pname:        .byte   "PROGRAM", 0
 s_noargs:       .byte   0              ; (S7) an S4 program's command line: none
+s_none:         .byte   $0D, $0A, "OODOS: no OO2P image at 02:0000", $0D, $0A, 0
 s_bad:          .byte   $0D, $0A, "OODOS: the program's header at 02:0000 isn't one S4 runs", $0D, $0A, 0
 s_taken:        .byte   $0D, $0A, "OODOS: the program's pages at 02:0000 aren't free", $0D, $0A, 0
 s_nomem:        .byte   $0D, $0A, "OODOS: no memory for the program", $0D, $0A, 0
+        .endif
 s_end_a:        .byte   "OODOS: program ", 0
 s_end_b:        .byte   " ended", 0
 s_by_break:     .byte   " by Break", 0
@@ -806,4 +986,5 @@ s_code:         .byte   ", exit code ", 0
 s_brk_one:      .byte   $0D, $0A, "OODOS: Break (another within a second: the ROM's monitor)", $0D, $0A, 0
 s_brk_mon:      .byte   $0D, $0A, "OODOS: Break twice: to the ROM's monitor", $0D, $0A, 0
 s_flush:        .byte   "OODOS: the sector cache couldn't be written to the card: error ", 0
+s_mon:          .byte   $0D, $0A, "OODOS: to the ROM's monitor", $0D, $0A, 0
 s_brk_old:      .byte   $0D, $0A, "OODOS: Break (the ROM is older than BIOS 0.8: no way to its monitor)", $0D, $0A, 0

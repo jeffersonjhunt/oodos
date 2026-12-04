@@ -7,7 +7,8 @@
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
 #      the RSXs, OOLIB, OOUI, the examples), OODOS.SYS and its test programs (make -C oodos/sys), OOLDR
 #      (make -C oodos/ldr) and the books' examples (make -C docs/examples); and OODOS 2.x's kernel, BOOT.BIN
-#      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's);
+#      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's),
+#      and its debugging build (DEBUG=1, S8: S4's ^R kept);
 #   3. make -C oodos/sys check (mksys.py's tests);
 #   4. GW-BASIC: make -C oodos/gwbasic (the size gate and the translation ledger), then tools/gwlocale.sh (its
 #      images the same under LC_ALL=C and en_US.UTF-8);
@@ -19,7 +20,8 @@
 #      tools/mk816.py's own tests (S7: the .816 format's tool, its ld65 links; tools/test_mk816.py);
 #  10. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
 #      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog)
-#      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md), and S7's .816 programs on an OOFS volume:
+#      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md), S7's .816 programs on an OOFS volume, and
+#      S8's shell on cards tools/mksyscard.py makes:
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped.
 #
@@ -55,7 +57,8 @@ programs() {
         make -s -C "$root/oodos/sys" BUILD="$build/sys" &&
         make -s -C "$root/oodos/ldr" BUILD="$build/ldr" &&
         make -s -C "$root/docs/examples" BUILD="$build/examples" &&
-        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel"
+        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel" &&
+        make -s -C "$root/oodos2/kernel" DEBUG=1 BUILD="$build/kernel-debug"
 }
 
 step oo1 manifest

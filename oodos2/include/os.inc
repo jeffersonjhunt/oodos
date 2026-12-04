@@ -22,6 +22,9 @@ OS_VERSION      = $0000                ; the versions, into a block at A/Y (OSV_
 OS_EXIT         = $0001                ; end the program, A its exit code; never returns
 OS_TIME_GET     = $0002                ; the date and time now, into a block at A/Y (TMB_ below)
 OS_TIME_SET     = $0003                ; set the real-time clock from a block at A/Y (TMB_)
+OS_STATUS       = $0004                ; (S8) the uptime, interrupts, keys lost, programs and memory, into a block (STB_)
+OS_NOTICE       = $0005                ; (S8) what the kernel has kept to say (an unclaimed IRQ, a card change), said now
+OS_MONITOR      = $0006                ; (S8) leave OODOS for the ROM's monitor; back only with an older ROM (E_NOFUNC)
 ; group $01, the console
 CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
@@ -58,7 +61,7 @@ PROC_CWD        = $0403                ; the current volume and folder as a path
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = 5                    ; groups $00-$04 ($02, memory, has no functions yet: its version 0)
-OS_IFACE_SYS    = 2                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET)
+OS_IFACE_SYS    = 3                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 1                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls)
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
@@ -117,6 +120,19 @@ TMB_SECOND      = 8                    ; 1: 0-59
 TMB_WEEKDAY     = 9                    ; 1: out, 1-7, 1 Sunday (OS_TIME_SET works it out)
 TMB_MS          = 10                   ; 2: out, 0-999 (OS_TIME_SET starts the second at the call)
 TMB_SIZE        = 12
+
+; --- OS_STATUS's block (S8): what the kernel counts, as its console's ^T says it -------------------------------
+STB_LEN         = 0                    ; 2: in, the block's room (2 at least); out, the bytes filled
+STB_FLAGS       = 2                    ; 2: reserved, 0
+STB_MS          = 4                    ; 4: the milliseconds since the machine started
+STB_TICKS       = 8                    ; 4: the kernel's ticks since then
+STB_SPURIOUS    = 12                   ; 2: spurious interrupts counted
+STB_UNCLAIMED   = 14                   ; 2: interrupts no driver claimed, their cards silenced
+STB_KLOST       = 16                   ; 2: keys a full queue dropped (stops at 65,535)
+STB_PROCS       = 18                   ; 2: programs running (one waiting in PROC_RUN for each child, D8), the caller among them
+STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
+STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
+STB_SIZE        = 28
 
 ; --- group $03, files: limits, flags and the blocks (os.h's structs, byte for byte) ------------------------------
 FS_HANDLES      = 32                   ; handles open at once, every program's together

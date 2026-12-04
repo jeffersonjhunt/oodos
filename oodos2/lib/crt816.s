@@ -21,6 +21,10 @@ _start:
         section "bss","aurw"
 crt_pad:        reserve 2               ; (so that a program always has a BSS segment)
 
+        section "data","adrw"
+crt_dpad:       word    1               ; (S8: and a data segment, which the Makefile's --dbr names, for a
+                                        ; program, the shell, whose own data is all constants and BSS)
+
 ; The pseudo-registers vbcc's code and its library use: in the direct page, from offset 0.
         section "zpage","adrwz"
         global  r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13,r14,r15

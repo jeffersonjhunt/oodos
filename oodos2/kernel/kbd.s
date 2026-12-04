@@ -256,6 +256,21 @@ k_key:
 @none:  clc
         rts
 
+; k_kflush: (S8) the keys waiting thrown away (a Break's: S4's P5, hw/future/s8-shell.md), COM1's interrupt back on
+; if a full queue had held it. A changed; X and Y kept.
+k_kflush:
+        .a8
+        .i16
+        php
+        sei
+        lda     kq_head
+        sta     kq_tail
+        plp
+        lda     kb_held
+        beq     :+
+        jsr     kb_resume
+:       rts
+
 ; kb_resume: kb_held cleared and, if COM1 is on its interrupt, its receive interrupt turned on again (what waited in
 ; its FIFO then comes in). A changed.
 kb_resume:

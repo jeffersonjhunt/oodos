@@ -58,7 +58,6 @@ static uint8_t segt[LD_SEGS * XS_SIZE];
 static uint8_t rels[LD_RELS * 4];
 static uint32_t base[LD_SEGS];
 static uint32_t fsz[LD_SEGS];
-static uint8_t tmprec[32];              /* ^R's caller: the first volume as its current one */
 
 static uint16_t get16(const uint8_t *p)
 {
@@ -130,12 +129,6 @@ static unsigned load(struct ld_args *a)
     uint8_t nseg, eseg, dbr, i;
     unsigned e;
 
-    if (a->flags & LDF_FIRSTVOL) {      /* ^R: the kernel's own record has no volume; the first mounted is it */
-        memset(tmprec, 0, sizeof tmprec);
-        if (!fs_firstvol(tmprec))
-            return E_NOTFOUND;
-        proc = tmprec;
-    }
     if ((e = fs_lopen(proc, (const char *)a->ptr, &len)) != 0)
         return e;
     if (len < X8_HDRSIZE)

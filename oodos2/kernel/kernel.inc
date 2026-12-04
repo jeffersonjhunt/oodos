@@ -21,7 +21,15 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 7                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7)
+OS_BUILD        = 8                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8)
+
+; --- the debugging kernel (S8, PROPOSED in hw/future/s8-shell.md) ----------------------------------------------------
+; K_DEBUG 1 (make DEBUG=1) builds the kernel the earlier stages' tests boot: its console (boot.s's k_console, where it
+; goes when no shell runs) keeps S4's ^R, the OO2P program at $020000 (oscall.s's prog_run). The kernel a card
+; carries is built with K_DEBUG 0: no ^R, no OO2P.
+.ifndef K_DEBUG
+K_DEBUG         = 0
+.endif
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -169,12 +177,11 @@ LDA_ENTRY       = 16                   ; 4: out: where it starts (+19 0)
 LDA_STACK       = 20                   ; 2: out: its stack's bytes
 LDA_DP          = 22                   ; 2: out: its direct page's bytes
 LDA_DBR         = 24                   ; 1: out: its data bank
-LDA_FLAGS       = 25                   ; 1: in: LDF_
+LDA_FLAGS       = 25                   ; 1: in: reserved, 0 (S7's LDF_FIRSTVOL went with ^R's START.816, S8)
 LDA_RA          = 26                   ; 2: out: LD_CWD's A
 LDA_SIZE        = 28
 LD_LOAD         = 0
 LD_CWD          = 1
-LDF_FIRSTVOL    = $01                  ; ^R: the first mounted volume is the caller's current one
 PROC_OPS        = (PROC_CWD & $FF) + 1 ; group $04's operations
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
@@ -230,6 +237,7 @@ PS_FREE         = 0
 PS_RUNNING      = 1
 PS_LOADING      = 2                    ; (S7) taken by the loader, not yet started
 PF_KERNEL       = $01                  ; the kernel's own record
+PF_SHELL        = $02                  ; (S8) the shell the kernel started: its end is the kernel's to act on, not to say
 K_PROCS         = 8                    ; the table's records: the kernel's, and programs (S7: each the one that ran it
                                        ; waiting, D8 single-tasking) seven deep; room for D8's (b) later
 
@@ -279,9 +287,9 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global b0_alloc, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
 .global proc_init, k_procs, k_cur, k_kstk, k_kstksz
-.global os_entry, os_ret, prog_run, brk_idle, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp, oc_fn, prog_go, k_flush
+.global os_entry, os_ret, prog_run, brk_idle, brk_note, k_kflush, k_brk2, sys_start, k_console, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp, oc_fn, prog_go, k_flush
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_pages, ofs_enter, ofs_res
-.global g_proc, run_start, ld_args
+.global g_proc, ld_args, os_status, os_notice, os_monitor, k_leave, k_notices, s_brk_one, s_brk_mon
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
 .global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle
 .global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount
