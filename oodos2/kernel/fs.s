@@ -456,6 +456,7 @@ ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end
         .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8, error, "ofs_calls: X is the entry's offset, 4 bytes a stub"
 ; The imports, in head.s's order (OFH_IMPORT + 4 x n): each a far entry's 24-bit address.
 ofs_imports:    .faraddr bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
+                .faraddr ktf_time      ; (header version 2: the clock, rtc.s)
 ofs_imports_end:
         .assert (ofs_imports_end - ofs_imports) / 3 * 4 = OFH_SIZE - OFH_IMPORT, error, "ofs_imports: head.s's"
 s_magic:        .byte   "OOFS"

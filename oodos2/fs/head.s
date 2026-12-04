@@ -8,7 +8,8 @@
 ;   +4   the header's length (64)        +6  its version (OFH_VERSION: the kernel refuses another)
 ;   +8   the page it is linked at        +10 its pages, BSS included     +12 the BSS's first page, from +8's
 ;   +16  the entries: JMLs the kernel calls by JSL (fs_init, fs_call, fs_end; +28 reserved)
-;   +32  the imports: JMLs the kernel fills with its far entries' addresses (the block layer's, the page allocator's)
+;   +32  the imports: JMLs the kernel fills with its far entries' addresses (the block layer's, the page allocator's,
+;        and from version 2 the clock's at +64)
 ;
 ; The ABI at the boundary (the kernel's shim, kernel/fs.s's ofs_enter): an entry is called by JSL in native mode, A, X
 ; and Y 16 bits, decimal clear, D a pool page the kernel holds for this image (vbcc's pseudo-registers, linked at 0
@@ -19,8 +20,8 @@
 
         section "OFSHEAD","acrx"
         byte    "OOFS"                  ; +0
-        word    64                      ; +4: the header's length
-        word    1                       ; +6: its version
+        word    68                      ; +4: the header's length
+        word    2                       ; +6: its version (2: the clock's import, +64)
         word    $0300                   ; +8: the page it is linked at (oofs.cmd)
         word    img_pages               ; +10: every page it takes, the BSS's too
         word    bss_page                ; +12: the BSS's first page, counted from +8's (the kernel zeroes from there)
@@ -37,6 +38,7 @@ imp_mount:      jml     >0              ; +48: bkf_mount
 imp_unmount:    jml     >0              ; +52: bkf_unmount
 imp_alloc:      jml     >0              ; +56: kf_alloc: A pages, MF_NOCROSS, the kernel's; A the first page, 0 none
 imp_free:       jml     >0              ; +60: kf_free: A the first page
+imp_time:       jml     >0              ; +64: ktf_time: A/Y a TMB_ block; A 0 or K_E_NOTIME (no time)
 
         section "text","acrx"
         a16
@@ -67,6 +69,13 @@ _kb_mount:
 _kb_unmount:
         txy
         jsl     >imp_unmount
+        rtl
+
+; unsigned kt_time(struct os_time *t): t in A/X, as A/Y for the far entry; A 0 or its K_E_ code.
+        global  _kt_time
+_kt_time:
+        txy
+        jsl     >imp_time
         rtl
 
 ; void *kp_alloc(unsigned pages): A the pages; back a pointer in A/X (page $bbpp is $bbpp00), 0 for none.

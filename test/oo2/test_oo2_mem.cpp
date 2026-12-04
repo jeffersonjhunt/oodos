@@ -494,11 +494,12 @@ TEST(the_kernels_errors_map_into_os_calls_set)
     // know is E_BADARG.
     Kernel k;
     constexpr uint16_t E_BADARG_D1 = 2, E_NOMEM_D1 = 3, E_NOTFOUND_D1 = 4, E_FULL_D1 = 5, E_BUSY_D1 = 6;
-    // S5's: K_E_IO 6, K_E_NOMEDIA 7, K_E_WPROT 8, K_E_CHANGED 9 into E_IO 9 to E_CHANGED 12.
+    // S5's: K_E_IO 6, K_E_NOMEDIA 7, K_E_WPROT 8, K_E_CHANGED 9 into E_IO 9 to E_CHANGED 12; the clock's K_E_NOTIME 10
+    // into E_NOTIME $15 (s-rtc.md).
     const std::pair<uint8_t, uint16_t> map[] = {{E_BADARG, E_BADARG_D1}, {E_NOMEM, E_NOMEM_D1},
                                                 {E_NOTFOUND, E_NOTFOUND_D1}, {E_FULL, E_FULL_D1},
-                                                {5, E_BUSY_D1}, {6, 9}, {7, 10}, {8, 11}, {9, 12},
-                                                {0, E_BADARG_D1}, {10, E_BADARG_D1}, {99, E_BADARG_D1}};
+                                                {5, E_BUSY_D1}, {6, 9}, {7, 10}, {8, 11}, {9, 12}, {10, 0x15},
+                                                {0, E_BADARG_D1}, {11, E_BADARG_D1}, {99, E_BADARG_D1}};
     for (const auto &[kernel, d1] : map)
     {
         const Result r = k.call("k_oserr", kernel);

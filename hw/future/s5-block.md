@@ -227,7 +227,8 @@ the image, the error codes are `kernel.inc`'s; the command counts are bounds tha
 4. **P4. No write-back by time:** dirty sectors wait for a barrier, a flush, an eviction, a program's end or the
    ROM's monitor. OOFS barriers its own transactions, so nothing it relies on waits. *Recommendation:* as built;
    S8's shell flushes at its prompt.
-5. **P5. The barrier per unit; owed on failure.** *Recommendation:* as built.
+5. **P5. The barrier per unit; owed on failure.** *Recommendation:* as built. (A `K_E_WPROT` failure now drops the
+   unit's dirty sectors instead and makes it read-only: [s-rtc.md](s-rtc.md#write-protect-under-cached-writes).)
 6. **P6. A card change drops the SD card's whole cache and says `K_E_CHANGED` once per unit;** dirty sectors are
    lost and counted. *Recommendation:* as built; S6 turns `E_CHANGED` into the volume's unmount.
 7. **P7. No program calls.** *Recommendation:* none until S6's files; later, a raw block group among the devices'
