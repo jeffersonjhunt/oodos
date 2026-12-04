@@ -20,7 +20,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 5                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5)
+OS_BUILD        = 6                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
