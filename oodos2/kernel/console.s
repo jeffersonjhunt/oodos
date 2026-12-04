@@ -1,5 +1,5 @@
 ; console.s: the kernel's console (stage S2): COM1 and the video card's text layer, each written as a character is
-; printed; and the millisecond timeouts the console's waits use.
+; printed. The 1 s timeouts its waits use are time.s's (S3: on the millisecond mirror).
 ;
 ; COM1 is the serial card's first UART, set up here afresh (19,200 baud, 8N1, the FIFOs on) and polled: S2 takes no
 ; serial interrupt. Before the divisor is written the transmitter is let finish what the ROM gave it.
@@ -22,7 +22,6 @@ ATTR_K          = $07                  ; the console's colours: light grey on bl
 ROWS            = 30
 COLS            = 80
 PITCH           = COLS * 2             ; a row's bytes: a character and its attribute a cell
-TIMEOUT_MS      = 1000                 ; every wait gives up after 1 s
 REPLY_TAG       = 1                    ; the kernel's tag for its one command
 REGS_N          = 10                   ; the video card's registers kept across its reset (regs, below)
 SAVE_CONFIG     = 3                    ;   where vb_save keeps L0_CONFIG,
@@ -46,6 +45,8 @@ vb_cmd:         .res    6              ; the command: MEM_HOST, its 2 bytes of a
 vb_ev:          .res    16             ; the reply: its header and the first 8 bytes of its payload
 vb_save:        .res    REGS_N         ; the layer's registers, kept across the reset
 c_ch:           .res    1              ; k_putc's character
+c_dig:          .res    1              ; k_dec32's digit
+k_n32:          .res    4              ; k_dec32's value
 
         .code
         .a8
@@ -408,37 +409,62 @@ k_hex:
 :       adc     #'0'
         jmp     k_putc
 
-; k_dec: k_num (16 bits) in decimal, no leading zeros. X and Y kept; k_num changed.
+; k_dec: k_num (16 bits) in decimal, no leading zeros. X and Y kept; k_num and k_n32 changed.
 k_dec:
+        pha
+        A16
+        lda     k_num
+        sta     k_n32
+        stz     k_n32 + 2
+        A8
+        pla
+        ; (on into k_dec32)
+
+; k_dec32: k_n32 (32 bits) in decimal, no leading zeros. A, X and Y kept; k_n32 changed.
+k_dec32:
+        pha
         phx
         phy
         ldy     #0                     ; Y: a digit printed yet
-        ldx     #0
-@power: A16
-        lda     k_num
-        stz     k_tmp                  ; the digit
-:       cmp     tens,x
-        bcc     :+
-        sbc     tens,x                 ; (carry set)
-        inc     k_tmp
-        bra     :-
-:       sta     k_num
+        ldx     #0                     ; X: the power of ten's offset in tens
+@power: stz     c_dig                  ; the digit
+@sub:   A16
+        lda     k_n32 + 2              ; k_n32 >= the power?
+        cmp     tens + 2,x
+        bcc     @less
+        bne     :+
+        lda     k_n32
+        cmp     tens,x
+        bcc     @less
+:       lda     k_n32
+        sec
+        sbc     tens,x
+        sta     k_n32
+        lda     k_n32 + 2
+        sbc     tens + 2,x
+        sta     k_n32 + 2
         A8
-        lda     k_tmp
+        inc     c_dig
+        bra     @sub
+@less:  A8
+        lda     c_dig
         bne     @put
         cpy     #0
         bne     @put
-        cpx     #8                     ; the units always
+        cpx     #TENS_LAST             ; the units always
         bne     @skip
 @put:   ora     #'0'
         jsr     k_putc
         ldy     #1
 @skip:  inx
         inx
-        cpx     #10
+        inx
+        inx
+        cpx     #TENS_LAST + 4
         bcc     @power
         ply
         plx
+        pla
         rts
 
 ; --- the screen ----------------------------------------------------------------------------------------------------
@@ -579,33 +605,6 @@ scr_at:
         pla
         rts
 
-; --- time ----------------------------------------------------------------------------------------------------------
-; k_ms_start: note the bridge's millisecond count. k_ms_late: carry set once TIMEOUT_MS have passed since. A, X and Y
-; kept. MS0 is read first, with an 8-bit load: that latches MS1.
-k_ms_start:
-        pha
-        lda     f:NB_MS0
-        sta     k_t0
-        lda     f:NB_MS1
-        sta     k_t0 + 1
-        pla
-        rts
-
-k_ms_late:
-        pha
-        lda     f:NB_MS0
-        sta     k_tmp + 2
-        lda     f:NB_MS1
-        sta     k_tmp + 3
-        A16
-        lda     k_tmp + 2
-        sec
-        sbc     k_t0
-        cmp     #TIMEOUT_MS            ; carry set: as long or longer
-        A8
-        pla
-        rts
-
         .rodata
 ; The video card's registers kept across its reset, as offsets into its block, in the order they are written back:
 ; each 2-byte register low then high (the high byte takes it), the scroll's 0s, CTRL last.
@@ -616,7 +615,8 @@ regs:           .byte   VIDEO_PAL - VIDEO, VIDEO_PAL - VIDEO + 1, VIDEO_BORDER -
                 .byte   VIDEO_L0_PALOFS - VIDEO
                 .byte   VIDEO_CTRL - VIDEO
         .assert * - regs = REGS_N, error, "regs: REGS_N is its length"
-tens:           .word   10000, 1000, 100, 10, 1
+tens:           .dword  1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1
+TENS_LAST       = * - tens - 4
 
 s_video:        .byte   "video: ", 0
 s_alone:        .byte   "; the console is COM1's alone", $0D, $0A, 0

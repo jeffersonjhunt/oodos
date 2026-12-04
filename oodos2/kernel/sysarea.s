@@ -1,15 +1,19 @@
-; sysarea.s: bank 0's system area, $00F800-$00FFFF, as OODOS 2.x's kernel lays it out (stage S2; D3, D5).
+; sysarea.s: bank 0's system area, $00F800-$00FFFF, as OODOS 2.x's kernel lays it out (stages S2 and S3; D3, D5).
 ;
 ; Linked at its bank 0 addresses and carried inside BOOT.BIN (kernel.cfg); boot.s copies the whole 2 KB into bank 0
 ; once the kernel has taken the machine. What is here is what must be in bank 0 at a fixed place: OS_CALL's entry,
-; the kernel's direct page (zeros), the interrupt entries, the interrupt stack, the IRQ vector table at IVBASE, the
-; kernel's counters and the vectors.
+; the kernel's direct page (zeros), the interrupt entries and the dispatcher, the interrupt stack, the IRQ vector
+; table at IVBASE, the kernel's bank 0 words and the vectors.
 ;
-; S2's interrupt entries are stubs (S3 brings the dispatcher, D5):
+; The interrupt entries (S3, D5; hw/future/s3-irq-mem.md, "The dispatcher"):
+;   - IVBASE's entry n (0-14) is a JML to entry n here, which keeps A and X (16 bits), puts n x IH_SIZE in X and
+;     goes to the dispatcher. The dispatcher keeps Y, the data bank and D on the interrupted stack, moves to the
+;     interrupt stack, loads the direct page and data bank registered for n (k_irqh, irq.s), and JSLs its handler
+;     with A 8 bits (the ID), X and Y 16, interrupts off; the handler returns by RTL, and the dispatcher puts it all
+;     back and returns by RTI. An ID no driver has registered goes to the kernel's irq_unclaimed.
 ;   - the spurious entry (IVBASE's 15: the bridge found no card when it polled) counts it and returns;
-;   - any other IRQ entry (0-14) is a card interrupting that S2 has no driver for: reported, and the machine halted;
-;   - BRK, COP, ABORT and NMI (native), and every emulation-mode vector: reported, and the machine halted.
-; "Halted" is boot.s's fault: interrupts off, the report on COM1 and the screen, then STP, which only a reset ends.
+;   - BRK, COP, ABORT and NMI (native), and every emulation-mode vector: reported, and the machine halted (boot.s's
+;     fault: interrupts off, the report on COM1 and the screen, then STP, which only a reset ends).
 
         .include "kernel.inc"
 
@@ -23,12 +27,71 @@
         .segment "OSCALL"
         jml     os_call_none
 
-; --- the kernel's counters ($00FFC0) ------------------------------------------------------------------------------
+; --- the kernel's bank 0 words ($00FFC0) --------------------------------------------------------------------------
         .segment "COUNTERS"
-k_spurious:     .word   0              ; spurious IRQs (IVBASE's entry 15) since the boot
+k_spurious:     .word   0              ; $FFC0: spurious IRQs (IVBASE's entry 15) since the boot
+                .word   0              ; $FFC2: reserved, 0
+k_ms:           .dword  0              ; $FFC4: the millisecond mirror: DMA channel 7 writes MS0-MS3 here each tick
+k_ticks:        .dword  0              ; $FFC8: the tick interrupts since time_init (each OS_TICK_MS)
+k_ijmp:         .dword  0              ; $FFCC: the dispatcher's handler, for its JML [k_ijmp] (+3 is 0)
 
 ; --- the interrupt entries ($00FA00) ------------------------------------------------------------------------------
         .segment "SYSCODE"
+
+; Entry n, for IVBASE's n (0-14): A and X kept, X the ID's offset in k_irqh, then the dispatcher. IRQ_ENT_SIZE
+; bytes each, so IVBASE's table can name them by arithmetic.
+IRQ_ENT_SIZE    = 10
+irq_ent:
+        .repeat K_IRQ_IDS, I
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #I * IH_SIZE
+        jmp     irq_disp
+        .endrepeat
+        .assert * - irq_ent = K_IRQ_IDS * IRQ_ENT_SIZE, error, "irq_ent: IRQ_ENT_SIZE is an entry's size"
+
+; The dispatcher: A16 XY16, A and X on the interrupted stack, X the ID's offset in k_irqh. No interrupt comes while
+; it or the handler runs (the CPU set I; a handler never clears it), so the interrupt stack is always entered at its
+; top and k_ijmp is the dispatcher's alone.
+irq_disp:
+        phy
+        phb
+        phd
+        tsc
+        tay                            ; Y: the interrupted stack
+        lda     #OS_ISTACK_TOP
+        tcs
+        phy                            ;   kept on the interrupt stack
+        lda     f:k_irqh + IH_CODE,x
+        sta     f:k_ijmp
+        lda     f:k_irqh + IH_CODE + 2,x ; the bank, and the 0 above it
+        sta     f:k_ijmp + 2
+        lda     f:k_irqh + IH_DP,x
+        tcd
+        A8
+        lda     f:k_irqh + IH_DBR,x
+        pha
+        plb
+        txa
+        lsr     a
+        lsr     a
+        lsr     a                      ; A: the ID (IH_SIZE is 8)
+        jsl     irq_jump
+        AXY16
+        pla
+        tcs                            ; the interrupted stack again
+        pld
+        plb
+        ply
+        plx
+        pla
+        rti
+irq_jump:
+        jml     [k_ijmp]
+        .assert IH_SIZE = 8, error, "irq_disp: the ID is X / 8"
 
 ; The spurious entry: counted, and back. A kept (pushed 16 bits wide); RTI puts back P, and with it the widths.
 irq_spurious:
@@ -51,7 +114,6 @@ irq_spurious:
         .i8
 .endmacro
 
-irq_other:      FAULT   FK_IRQ
 brk_n:          FAULT   FK_BRK
 cop_n:          FAULT   FK_COP
 abort_n:        FAULT   FK_ABORT
@@ -60,8 +122,8 @@ emu_any:        FAULT   FK_EMU
 
 ; --- the IRQ vector table ($00FF80, IVBASE): entry n for module ID n, 15 the spurious one -------------------------
         .segment "IVTABLE"
-        .repeat 15
-        jml     irq_other
+        .repeat K_IRQ_IDS, I
+        jml     irq_ent + I * IRQ_ENT_SIZE
         .endrepeat
         jml     irq_spurious
 

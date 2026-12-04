@@ -1,4 +1,5 @@
-; boot.s: OODOS 2.x's kernel, from the ROM's call to the idle loop (stage S2, hw/future/s2-boot.md).
+; boot.s: OODOS 2.x's kernel, from the ROM's call to the idle loop (stage S2, hw/future/s2-boot.md; S3's memory,
+; interrupts and time started in step 4: hw/future/s3-irq-mem.md).
 ;
 ; The ROM calls BOOT.BIN's first byte (sysarea.s's JML here) by JSL in native mode, A, X and Y 16 bits, decimal
 ; clear, A the boot record's address's low word and Y its bank, X 0, D 0, the data bank $01, interrupts on with the
@@ -14,10 +15,14 @@
 ;   4. takes the machine: interrupts off; every card's interrupt enable off (the ROM's COM1 and USB key
 ;      interrupts, the timebase's tick, DMA's, and each protocol card's in the record), the DMA channels stopped;
 ;      its own stack (OS_KSTACK_TOP, in the record's room now that it is read); the system area's image copied into
-;      bank 0; D = OS_DP; IVBASE at its table; then interrupts on;
+;      bank 0; D = OS_DP; IVBASE at its table; then (S3) memory (mem_init: the RAM from the record, the fixed regions
+;      held), a pool page for its interrupt handlers' direct page, its own process record, the handler table (every
+;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on;
 ;   5. starts its console (console.s): COM1, then the video card's text surface;
-;   6. prints the banner, the ROM, the RAM and the card table from the record, on both;
-;   7. idles: what comes in on COM1 is echoed to the console.
+;   6. prints the banner, the ROM, the RAM and the card table from the record, the memory free, the time-base and
+;      its own process, on both;
+;   7. idles: what comes in on COM1 is echoed to the console, but ^T, which gives a status line (the time, the
+;      ticks, the memory free, the interrupts counted); an unclaimed IRQ irq.s silenced is said here.
 
         .include "kernel.inc"
 
@@ -38,7 +43,7 @@ f_kind:         .res    2              ; fault: its kind, and what the CPU pushe
 f_p:            .res    1
 f_pc:           .res    2
 f_pbr:          .res    1
-f_who:          .res    1              ;   IRQWHO, for FK_IRQ
+f_who:          .res    1              ;   the ID, for FK_STUCK
 
         .bss
 kr_hdr:         .res    RB_TABLE       ; the record's header, as version 1 lays it out
@@ -140,7 +145,7 @@ start:
 
 ; --- 4: the machine taken ------------------------------------------------------------------------------------------
         sei
-        jsr     quiet
+        jsr     k_quiet
         A16
         lda     #OS_KSTACK_TOP
         tcs
@@ -157,6 +162,14 @@ start:
         sta     f:NB_IVBASEL
         lda     #>OS_IVT
         sta     f:NB_IVBASEH
+        jsr     mem_init               ; S3: the allocators, the fixed regions held
+        ldx     #1
+        lda     #OWN_KERNEL
+        jsr     b0_alloc               ; the kernel's handlers' direct page, a page of the pool
+        stx     k_idp
+        jsr     proc_init              ; the kernel's process record
+        jsr     irq_init               ; every ID to irq_unclaimed
+        jsr     time_init              ; the mirror, the tick
         cli                            ; the table is live: interrupts may come
 
 ; --- 5-6: the console and the banner ------------------------------------------------------------------------------
@@ -167,11 +180,19 @@ start:
 ; --- 7: idle -------------------------------------------------------------------------------------------------------
         ldx     #.loword(s_idle)
         jsr     k_puts
-idle:   lda     f:COM1 + UART_LSR
+idle:   lda     f:k_unc_new
+        ora     f:k_unc_new + 1
+        beq     :+
+        jsr     irq_report             ; an unclaimed IRQ silenced: said here, not in its handler
+:       lda     f:COM1 + UART_LSR
         and     #UART_LSR_DR
         beq     idle
         lda     f:COM1 + UART_RBR
-        cmp     #$0D
+        cmp     #$14                   ; ^T: the status
+        bne     :+
+        jsr     status
+        bra     idle
+:       cmp     #$0D
         bne     :+
         jsr     k_crlf
         bra     idle
@@ -231,71 +252,11 @@ rom_word:
         AXY16
         rts
 
-; quiet: every card's interrupt enable off, and DMA stopped, so no interrupt comes but the kernel's own. A write to
-; an empty module goes nowhere, so the register cards are written whether they are there or not; the protocol cards
-; are the record's (their DP_IEN, in each one's block). Pause/Break on the USB keyboard stays an NMI, the ROM's
-; setting, now to the kernel's NMI entry.
-quiet:
-        .a8
-        .i16
-        lda     #0
-        sta     f:COM1 + UART_IER
-        sta     f:COM2 + UART_IER
-        sta     f:USB_IEN
-        sta     f:SD_IEN
-        sta     f:CONSOLE_IEN
-        sta     f:DMA_IEN
-        sta     f:NB_MIRCTL            ; the millisecond mirror off (DMA channel 7's)
-        lda     #VIA_IRQ_T1 | VIA_IRQ_OTHERS
-        sta     f:VIA_IER              ; bit 7 clear: these turned off
-        lda     #NB_TB_MSF | NB_TB_OVR
-        sta     f:NB_TBCTL             ; the tick's flags cleared, MSIE off
-        lda     #USB_IRQ_ALL
-        sta     f:USB_ISR
-        lda     #DMA_ALL
-        sta     f:DMA_ABORT
-        sta     f:DMA_STATUS
-        ;  The protocol cards: each entry with RCF_DP, its block IO_BASE + module x $1000.
-        ldx     #0
-        ldy     #0
-@card:  tya                            ; Y counts the entries, X steps through them
-        cmp     kr_n
-        bcs     @done
-        lda     kr_cards + RC_FLAGS,x
-        and     #RCF_DP
-        beq     @next
-        lda     kr_cards + RC_MODULE,x
-        jsr     block
-        phy
-        ldy     #DP_IEN
-        lda     #0
-        sta     [k_tmp],y
-        ply
-@next:  A16
-        txa
-        clc
-        adc     #RC_SIZE
-        tax
-        A8
-        iny
-        bra     @card
-@done:  rts
-
-; block: k_tmp the 24-bit address of module A's block (IO_BASE + A x IO_BLOCK). A changed.
-block:
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        sta     k_tmp + 1
-        stz     k_tmp
-        lda     #^IO_BASE
-        sta     k_tmp + 2
-        rts
-
 ; --- the banner (6) ------------------------------------------------------------------------------------------------
 ; The title and build, the ROM's version and the record's, the RAM, and a line for each card in the record.
 banner:
+        .a8
+        .i16
         ldx     #.loword(s_title)
         jsr     k_puts
         ldx     #OS_BUILD
@@ -394,7 +355,162 @@ banner:
         A8
         dec     kr_left
         bne     @card
-@end:   rts
+@end:   ;  S3: the memory free, the time-base, the kernel's process.
+        jsr     mem_line
+        ldx     #.loword(s_time_a)
+        jsr     k_puts
+        ldx     #OS_TICK_MS
+        stx     k_num
+        jsr     k_dec
+        ldx     #.loword(s_time_b)
+        bit     t_flags
+        bmi     :+
+        ldx     #.loword(s_time_c)
+:       jsr     k_puts
+        ldx     k_cur                  ; the running process: the kernel's own
+        ldy     #.loword(s_proc_a)
+        jsr     k_puts_y
+        lda     a:PR_ID,x
+        jsr     dec8
+        lda     #':'
+        jsr     k_putc
+        lda     #' '
+        jsr     k_putc
+        phx
+        A16
+        txa
+        clc
+        adc     #PR_NAME
+        tax
+        A8
+        jsr     k_puts
+        plx
+        ldy     #.loword(s_proc_b)
+        jsr     k_puts_y
+        lda     a:PR_STACK + 1,x
+        jsr     k_hex
+        lda     a:PR_STACK,x
+        jsr     k_hex
+        lda     #'-'
+        jsr     k_putc
+        lda     #'$'
+        jsr     k_putc
+        A16
+        lda     a:PR_STACK,x
+        clc
+        adc     a:PR_STKSZ,x
+        dec     a
+        sta     k_num
+        A8
+        lda     k_num + 1
+        jsr     k_hex
+        lda     k_num
+        jsr     k_hex
+        ldy     #.loword(s_proc_c)
+        jsr     k_puts_y
+        lda     a:PR_DP + 1,x
+        jsr     k_hex
+        lda     a:PR_DP,x
+        jsr     k_hex
+        jmp     k_crlf
+
+; k_puts_y: the string at Y, in this bank. A, X and Y kept.
+k_puts_y:
+        .a8
+        .i16
+        phx
+        phy
+        plx
+        jsr     k_puts
+        plx
+        rts
+
+; mem_kb: the page allocator's free memory in KB. mem_avail's pages / 4. A, X and Y kept.
+mem_kb:
+        .a8
+        .i16
+        pha
+        phx
+        jsr     mem_avail
+        A16
+        txa
+        lsr     a
+        lsr     a
+        sta     k_num
+        A8
+        jsr     k_dec
+        plx
+        pla
+        rts
+
+; b0_bytes: the bank 0 pool's free bytes (b0_avail's pages x 256). A, X and Y kept.
+b0_bytes:
+        .a8
+        .i16
+        pha
+        phx
+        jsr     b0_avail
+        A16
+        txa
+        xba
+        sta     k_num
+        A8
+        jsr     k_dec
+        plx
+        pla
+        rts
+
+; mem_line: "Memory: n KB free; bank 0's pool n bytes free". A, X and Y changed.
+mem_line:
+        .a8
+        .i16
+        ldx     #.loword(s_mem_a)
+        jsr     k_puts
+        jsr     mem_kb
+        ldx     #.loword(s_mem_b)
+        jsr     k_puts
+        jsr     b0_bytes
+        ldx     #.loword(s_mem_c)
+        jmp     k_puts
+
+; status: ^T's two lines: the milliseconds since the machine started (the mirror), the ticks and the interrupts
+; counted (spurious, and unclaimed); then the memory free. A, X and Y changed.
+status:
+        .a8
+        .i16
+        ldx     #.loword(s_st_a)
+        jsr     k_puts
+        jsr     k_ms_read
+        stx     k_n32
+        sty     k_n32 + 2
+        jsr     k_dec32
+        ldx     #.loword(s_st_b)
+        jsr     k_puts
+        php
+        sei
+        A16
+        lda     f:k_ticks
+        sta     k_n32
+        lda     f:k_ticks + 2
+        sta     k_n32 + 2
+        A8
+        plp
+        jsr     k_dec32
+        ldx     #.loword(s_st_c)
+        jsr     k_puts
+        A16
+        lda     f:k_spurious
+        sta     k_num
+        A8
+        jsr     k_dec
+        ldx     #.loword(s_st_f)
+        jsr     k_puts
+        ldx     k_unc_total
+        stx     k_num
+        jsr     k_dec
+        ldx     #.loword(s_st_g)
+        jsr     k_puts
+        jmp     mem_line
 
 ; dec8: A (8 bits) in decimal. X and Y kept.
 dec8:   sta     k_num
@@ -430,11 +546,10 @@ fault:
         sta     f_p
         lda     4,s
         sta     f_pbr
-        lda     f:NB_IRQWHO            ; (an 8-bit load: one poll)
-        sta     f_who
         A16
         lda     #OS_ISTACK_TOP         ; the interrupt stack: the old one may be anything
         tcs
+fault_say:
         lda     f_kind
         cmp     #FK_BRK
         beq     :+
@@ -459,9 +574,9 @@ fault:
         lda     f_kind
         cmp     #FK_EMU
         beq     @halt                  ; emulation mode pushed no program bank: no address said
-        cmp     #FK_IRQ
+        cmp     #FK_STUCK
         bne     @where
-        ldx     #.loword(s_module)
+        ldx     #.loword(s_mod1)
         jsr     k_puts
         lda     f_who
         jsr     hexdigit
@@ -475,13 +590,53 @@ fault:
         jsr     k_hex
         lda     f_pc
         jsr     k_hex
+        lda     f_kind
+        cmp     #FK_STUCK
+        bne     @halt
+        ldx     #.loword(s_stuck)
+        jsr     k_puts
 @halt:  ldx     #.loword(s_halted)
         jsr     k_puts
         jmp     k_halt
 
+; fault_stuck: irq.s's irq_unclaimed found ID A's card still interrupting after k_silence: nothing the kernel knows
+; stops it, and the bridge would vector to it again at once. Said "OODOS: an IRQ with no driver, from module n at
+; bb:aaaa: not silenced; halted" (under 80 columns, so one line on the screen). Entered by JML on the interrupt
+; stack, A 8 bits (the ID), X and Y 16, interrupts off. The interrupted P, address and bank are on the interrupted
+; stack, whose S the dispatcher kept at the interrupt stack's top: above it D (2), the data bank, Y (2), X (2), A (2),
+; then the CPU's P, PC (2) and program bank. Then the report, as fault's.
+fault_stuck:
+        .a8
+        .i16
+        pha
+        pea     OS_DP
+        pld
+        pla
+        sta     f_who
+        phk
+        plb
+        A16
+        lda     #FK_STUCK
+        sta     f_kind
+        lda     f:OS_ISTACK_TOP - 1    ; the interrupted S
+        tax
+        lda     f:$00000B,x            ; PC (S + 11)
+        sta     f_pc
+        A8
+        lda     f:$00000A,x            ; P (S + 10)
+        sta     f_p
+        lda     f:$00000D,x            ; the program bank (S + 13)
+        sta     f_pbr
+        A16
+        lda     #OS_ISTACK_TOP
+        tcs
+        jmp     fault_say
+
 ; k_halt: COM1 emptied (its last bit sent: a stopped CPU stops the time the UART keeps), then STP, which only a
 ; reset ends.
 k_halt:
+        .a8
+        .i16
         sei
 :       lda     f:COM1 + UART_LSR
         and     #UART_LSR_TEMT
@@ -514,15 +669,31 @@ s_class:        .byte   " (protocol class ", 0
 s_fw:           .byte   ", firmware ", 0
 s_mem:          .byte   ", ", 0
 s_mem2:         .byte   " x 64 KB)", 0
-s_idle:         .byte   "Idle: what comes in on COM1 is echoed.", $0D, $0A, 0
+s_idle:         .byte   "Idle: what comes in on COM1 is echoed; ^T gives the status.", $0D, $0A, 0
+s_mem_a:        .byte   "Memory: ", 0
+s_mem_b:        .byte   " KB free; bank 0's pool ", 0
+s_mem_c:        .byte   " bytes free", $0D, $0A, 0
+s_time_a:       .byte   "Time: the tick every ", 0
+s_time_b:       .byte   " ms, the millisecond mirror on", $0D, $0A, 0
+s_time_c:       .byte   " ms; the millisecond mirror isn't moving: the bridge is read", $0D, $0A, 0
+s_proc_a:       .byte   "Process ", 0
+s_proc_b:       .byte   ", its stack $", 0
+s_proc_c:       .byte   ", its direct page $", 0
+s_st_a:         .byte   $0D, $0A, "Status: up ", 0
+s_st_b:         .byte   " ms, ", 0
+s_st_c:         .byte   " ticks; IRQs: ", 0
+s_st_f:         .byte   " spurious, ", 0
+s_st_g:         .byte   " unclaimed", $0D, $0A, 0
+s_mod1:         .byte   " module ", 0
+s_stuck:        .byte   ": not silenced", 0
 s_fault:        .byte   "OODOS: ", 0
 s_at:           .byte   " at ", 0
 s_halted:       .byte   "; halted", $0D, $0A, 0
-fault_names:    .word   .loword(n_brk), .loword(n_cop), .loword(n_abort), .loword(n_nmi), .loword(n_irq)
+fault_names:    .word   .loword(n_brk), .loword(n_cop), .loword(n_abort), .loword(n_nmi), .loword(n_stuck)
                 .word   .loword(n_emu)
 n_brk:          .byte   "BRK", 0
 n_cop:          .byte   "COP", 0
 n_abort:        .byte   "ABORT", 0
 n_nmi:          .byte   "NMI (Break)", 0
-n_irq:          .byte   "an IRQ with no driver, from", 0
+n_stuck:        .byte   "an IRQ with no driver, from", 0
 n_emu:          .byte   "an interrupt in emulation mode", 0
