@@ -2,7 +2,7 @@
 # edited here (hw/future/oodos2.md, S0 and S2).
 #
 # Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
-# 79c6233 (79c6233641f32778608ac142a56853e6a82f8412):
+# 63bc164 (63bc164879e3ccf8498ff807da84fbc6036b2542):
 #   backplane/bios/backplane.inc  ->  oo2/backplane.inc
 #   backplane/bios/bios.inc       ->  oo2/bios.inc
 # Refreshed from a newer commit by tools/oo2_refresh.py, which rewrites this file; tools/check.sh holds oo2/ to it.
@@ -10,4 +10,4 @@
 #
 # sha256                                                            file
 45e7e47d084e8fed8a03c19b323fbab1bda9ff920310cbff504d3b91d5af0931  backplane.inc
-2da137f763cf99f39ae4f9c436525f9f4532660df96ced5998f371fbdfe27fc2  bios.inc
+3a1c6e3e3c8335c63297ec78a87b6e30332bf086dd0dd47f7aae203669940eee  bios.inc

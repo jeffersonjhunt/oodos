@@ -175,23 +175,15 @@ TEST(the_tick_and_the_mirror_keep_the_machines_time)
 
 TEST(a_spurious_irq_is_counted_while_the_tick_has_its_handler)
 {
-    OneIrq one; // (before the machine, which maps it, so it outlives it)
     Boot m;
     REQUIRE(m.until(IDLE));
     const uint32_t spurious = label(m, "k_spurious"), ticks = label(m, "k_ticks");
     REQUIRE(m.rig.peek_physical(label(m, "k_irqh") + 0xD * IH_SIZE + IH_FLAGS) & IHF_CLAIMED);
     CHECK(m.word(spurious) == 0);
-    one.rig = &m.rig;
-    ooe::emu::Mapping map;
-    map.first = ooe::emu::bus_address(ooe::emu::Space::Io, 0xF800);
-    map.last = map.first;
-    map.device = &one;
-    map.irq_wired = true; // its module stays NO_MODULE: the poll never sees it
-    REQUIRE(m.rig.session().machine().bus().map(map));
     const uint32_t tk0 = dword(m.rig, ticks);
-    one.armed = true;
+    REQUIRE(m.rig.spurious_irq()); // the test API's: /IRQ with no card in the poll
     m.rig.run_for(ms(50));
-    CHECK(one.taken == 1);
+    CHECK(!m.rig.irq_held());
     CHECK(m.word(spurious) == 1);
     CHECK(dword(m.rig, ticks) - tk0 >= 4); // the tick's handler still served
     CHECK(m.word(label(m, "k_unc_total")) == 0);
