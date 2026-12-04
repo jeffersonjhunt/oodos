@@ -663,6 +663,7 @@ SD_MOUNT        = $A0
 SD_LIST         = $A2
 SD_IDENTIFY     = $EC
 SD_NOT_FOUND    = 8                    ; ERROR
+SD_NO_FAT       = 9                    ; ERROR: no FAT volume on the card, or a damaged one
 SD_IDENT_WORD   = $04                  ; IDENTIFY's flags ($005): DATAW and word grants work
 SD_ID_V2        = $72                  ; module 7, revision 2: the OO-2's (the word port)
 NB_IRQ_SD       = $80                  ; IRQL bit 7, ID 7: the SD card
