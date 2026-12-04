@@ -89,7 +89,8 @@ command line and environment (S7 and S8), and a call to run another program (S7/
 Control characters go to COM1 as bytes; on the screen CR, LF and backspace act and the others show nothing (as
 the S2 console did). Input is COM1 only. **The USB keyboard isn't read** (PROPOSED, P9): the USB card's keys reach
 the kernel only as Break (its NMI). Recommendation: its own step before S8's shell, a driver on S3's dispatcher
-(the card's IRQ, a key queue) feeding `CON_IN`/`CON_STATUS` beside COM1, the queue shared by both sources.
+(the card's IRQ, a key queue) feeding `CON_IN`/`CON_STATUS` beside COM1, the queue shared by both sources. **Done**
+(the owner approved the step, 2026-12-04): [s-usbkbd.md](s-usbkbd.md), COM1 on its receive interrupt too.
 
 ## The error mapping ##
 
@@ -223,7 +224,8 @@ with itself before the run.
    (P9), ^C can be the program's to read as a key, as the book says, and Break stays the NMI.
 8. **P8. `BRK` and `COP` in a program end it with `E_FAULT`** and its address said; in the kernel they halt.
    *Recommendation:* as built. `COP` is free for a debugger or a later call gate; nothing uses it.
-9. **P9. No USB keyboard input yet.** *Recommendation:* its own step before S8 (above).
+9. **P9. No USB keyboard input yet.** *Recommendation:* its own step before S8 (above). **Done:**
+   [s-usbkbd.md](s-usbkbd.md).
 10. **P10. Group numbers and the version block:** `$00` the system, `$01` the console; the block length-first with
     a group table. *Recommendation:* as built; the next groups by stage: `$02` memory, `$03` files (S6), `$04`
     processes (S7), devices from `$10` (S12), so numbers needn't follow the stages' order.

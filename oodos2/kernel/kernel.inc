@@ -20,7 +20,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 4                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4)
+OS_BUILD        = 5                    ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -57,6 +57,9 @@ IH_SIZE         = 8
 IH_REC          = 7
 IHF_CLAIMED     = $80                  ; a driver's handler is registered (else the kernel's irq_unclaimed)
 K_IRQ_IDS       = 15                   ; IDs 0-14 have handlers; 15 is the spurious entry's
+
+; --- the console's input (kbd.s: S4's P9, hw/future/s-usbkbd.md) ---------------------------------------------------
+KQ_SIZE         = 128                  ; the key queue's room, COM1's and the USB keyboard's keys together
 
 ; --- time (time.s) -----------------------------------------------------------------------------------------------
 OS_TICK_MS      = 10                   ; the tick interrupt every 10 ms (TBDIV); the mirror every millisecond
@@ -241,7 +244,8 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global kr_hdr, kr_cards, kr_n
 .globalzp kp_str, k_tmp, k_t0, k_num, k_n32
 .global k_spurious, k_ms, k_ticks, k_ijmp
-.global irq_init, irq_register, irq_remove, irq_unclaimed, k_silence, k_quiet, irq_report
+.global irq_init, irq_register, irq_remove, irq_unclaimed, irq_count, k_silence, k_quiet, irq_report, k_polled
+.global kbd_init, kbd_banner, k_key, k_keyhit, k_klost
 .global k_irqh, k_idp, k_unclaimed, k_unc_total, k_unc_new
 .global time_init, t_flags, k_tick_late
 .global mem_init, mem_alloc, mem_take, mem_free, mem_free_owner, mem_avail

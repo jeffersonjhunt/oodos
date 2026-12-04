@@ -100,9 +100,9 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
 
     // The screen: the kernel's lines, and none of the ROM's (it cleared it).
     const std::string screen = m.rig.screen_text();
-    CHECK(screen.find("OODOS 2.0-dev build 4\n") != std::string::npos);
+    CHECK(screen.find("OODOS 2.0-dev build 5\n") != std::string::npos);
     CHECK(screen.find("ROM: BIOS 0.8, boot record version 1\n") != std::string::npos);
-    CHECK(screen.find("Idle: what comes in on COM1 is echoed; ^T gives the status, ^R runs 02:0000.\n") !=
+    CHECK(screen.find("Idle: keys are echoed; ^T gives the status, ^R runs 02:0000.\n") !=
           std::string::npos);
     CHECK(screen.find("boot:") == std::string::npos);
 

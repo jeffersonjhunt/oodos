@@ -237,7 +237,8 @@ os_exit:
 
 ; --- group $01: the console ----------------------------------------------------------------------------------------
 ; COM1 and, once it is up, the screen (console.s's k_putc). COM1 is sent every byte as it is; the screen moves its
-; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is COM1's, polled.
+; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
+; (kbd.s, S4's P9): COM1's keys and the USB keyboard's, in the order they came.
 
 ; CON_OUT: A's low byte. A 0.
 con_out:
@@ -256,16 +257,14 @@ con_in:
         .i16
         cli
         A8
-@wait:  lda     f:COM1 + UART_LSR
-        and     #UART_LSR_DR
-        bne     @got
+@wait:  jsr     k_key
+        bcs     @got
         bit     k_brk
         bpl     @wait
         ldx     k_prog
         beq     @wait                  ; (the kernel's own call: the idle loop will see it)
         jmp     prog_break
-@got:   lda     f:COM1 + UART_RBR
-        A16
+@got:   A16
         and     #$00FF
         clc
         rts
@@ -275,12 +274,12 @@ con_status:
         .a16
         .i16
         A8
-        lda     f:COM1 + UART_LSR      ; (8 bits: the register after it is MSR, which a read changes)
+        jsr     k_keyhit
         A16
-        and     #UART_LSR_DR
+        lda     #0
+        rol     a                      ; the carry: 1 if a key is waiting
         clc
         rts
-        .assert UART_LSR_DR = 1, error, "con_status: a waiting key is A = 1"
 
 ; CON_WRITE: the 0-ended string at A/Y (up to 65,535 characters; it may cross a bank). A the characters written.
 con_write:

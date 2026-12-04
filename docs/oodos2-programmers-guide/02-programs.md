@@ -25,8 +25,8 @@ assembly program writes its own.
 
 ## How it starts
 
-At the kernel's idle loop (after its banner, the line "Idle: ... ^R runs 02:0000."), **^R** on COM1 starts the
-program at `$020000`. The kernel reads its header and refuses one it can't run, saying why:
+At the kernel's idle loop (after its banner, the line "Idle: ... ^R runs 02:0000."), **^R**, on COM1 or the USB
+keyboard, starts the program at `$020000`. The kernel reads its header and refuses one it can't run, saying why:
 
 - "OODOS: no program at 02:0000 (no OO2P header)";
 - "OODOS: the program's header at 02:0000 isn't one S4 runs" (a length, pages, stack or entry out of range);
@@ -65,9 +65,11 @@ is ended by Break). With no program running, Break is said ("OODOS: Break (anoth
 monitor)"), and **a second Break within a second leaves OODOS for the ROM's monitor**, with a ROM of BIOS 0.8 or later
 (older ones couldn't be left safely; OODOS then stays and says so).
 
-**^C** isn't read by OODOS: it is a key like any other, for the program to read.
+**^C** isn't read by OODOS: it is a key like any other, for the program to read, from COM1 or the USB keyboard.
 
 ## While it runs
 
-The console's input is the program's: OODOS's idle loop, which reads ^T and ^R, doesn't run. An interrupt from a
+The console's input is the program's: OODOS's idle loop, which reads ^T and ^R, doesn't run. Keys typed while the
+program runs (on COM1 or the USB keyboard) wait in the console's queue for its
+[`CON_IN`](03-function-reference.md#os-0101); any it leaves are the idle loop's when it ends. An interrupt from a
 card no driver claims is still counted and its card silenced, but the report waits for the program's end.
