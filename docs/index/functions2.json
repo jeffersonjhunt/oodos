@@ -259,5 +259,41 @@
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.0-dev build 5",
   "status": "built"
+ },
+ {
+  "number": "$0400",
+  "name": "PROC_RUN",
+  "documented": true,
+  "anchor": "os-0400",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 7",
+  "status": "built"
+ },
+ {
+  "number": "$0401",
+  "name": "PROC_ARGS",
+  "documented": true,
+  "anchor": "os-0401",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 7",
+  "status": "built"
+ },
+ {
+  "number": "$0402",
+  "name": "PROC_SELF",
+  "documented": true,
+  "anchor": "os-0402",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 7",
+  "status": "built"
+ },
+ {
+  "number": "$0403",
+  "name": "PROC_CWD",
+  "documented": true,
+  "anchor": "os-0403",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 7",
+  "status": "built"
  }
 ]

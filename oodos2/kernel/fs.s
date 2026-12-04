@@ -29,6 +29,8 @@ ofs_busy:       .res    1              ; bit 7: its C is running
 ofs_dp:         .res    2              ; its direct page (a pool page, OWN_KERNEL)
 ofs_pages:      .res    2              ; its pages from OFS_BASE
 ofs_res:        .res    2              ; ofs_enter: what the C returned
+kf_n:           .res    2              ; kf_own: the pages
+kf_of:          .res    2              ;   the owner and the flags
 of_req:         .res    BR_SIZE        ; ofs_load's block requests
 of_sec:         .res    SECTOR         ;   and the image's first sector, read before its pages are taken
 of_secs:        .res    2              ;   the sectors to read: the file's, up to its BSS
@@ -330,6 +332,13 @@ oe_end:
         ldx     #^of_args
         jsl     OFS_BASE + OFH_ENTRY + OFE_END
         rts
+oe_load:                               ; (S7) the loader's: its argument is run.s's ld_args, not of_args
+        .a16
+        .i16
+        lda     #.loword(ld_args)
+        ldx     #^ld_args
+        jsl     OFS_BASE + OFH_ENTRY + OFE_LOAD
+        rts
 
 ; --- group $03 ------------------------------------------------------------------------------------------------------
 
@@ -426,6 +435,40 @@ kf_alloc:
         plp
         rtl
 
+; kf_own: (S7, the loader's) A the pages, Y's low byte the owner and its high byte the MF_ flags; a run of them for
+; that owner. A its first page, or 0. The run is freed with everything else the owner holds, at its end.
+kf_own:
+        php
+        rep     #$38
+        .a16
+        .i16
+        phb
+        phd
+        pea     OS_DP
+        pld
+        phk
+        plb
+        sta     kf_n
+        sty     kf_of
+        ldx     kf_n
+        lda     kf_of
+        xba
+        and     #$00FF
+        tay                            ; the flags
+        sep     #$20
+        .a8
+        lda     kf_of                  ; the owner
+        jsr     mem_alloc
+        rep     #$20
+        .a16
+        bcc     :+
+        ldx     #0
+:       txa
+        pld
+        plb
+        plp
+        rtl
+
 ; kf_free: A a run's first page, from kf_alloc. A 0.
 kf_free:
         php
@@ -452,13 +495,15 @@ kf_free:
         rtl
 
         .rodata
-ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end)
-        .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8, error, "ofs_calls: X is the entry's offset, 4 bytes a stub"
+ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end), 0, .loword(oe_load)
+        .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8 && OFE_LOAD = 12, error, "ofs_calls: X is the entry's offset"
 ; The imports, in head.s's order (OFH_IMPORT + 4 x n): each a far entry's 24-bit address.
 ofs_imports:    .faraddr bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
-                .faraddr ktf_time      ; (header version 2: the clock, rtc.s)
+                .faraddr ktf_time      ; (the clock, rtc.s)
+                .faraddr kf_own        ; (S7: the loader's pages for a program's owner)
 ofs_imports_end:
-        .assert (ofs_imports_end - ofs_imports) / 3 * 4 = OFH_SIZE - OFH_IMPORT, error, "ofs_imports: head.s's"
+        .assert (ofs_imports_end - ofs_imports) / 3 * 4 = 40, error, "ofs_imports: head.s's ten, +32 to +71"
+        .assert OFH_IMPORT + 40 <= OFH_SIZE, error, "ofs_imports: within the header"
 s_magic:        .byte   "OOFS"
 s_path:         .byte   "OOFS.BIN", 0
 s_files:        .byte   "Files: ", 0

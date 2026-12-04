@@ -15,13 +15,15 @@
 ; the P the caller pushed, and returns by RTL. Nothing of the kernel's is left on the caller's stack: only the P that
 ; os_entry pushed under the JSL's return address, which the return pulls.
 ;
-; A program (S4, until S7's loader: PROPOSED, s4-oscall.md): its header at PH_BASE ($020000), placed there by
-; whoever (the tests' write_physical), started by ^R at the idle loop (prog_run). It gets process ID K_PID, its pages
-; from $020000 as the page allocator's run, and a direct page and a stack from the bank 0 pool, all owned by its ID;
-; it starts by RTL with A, X and Y 16 bits, A its ID, D its direct page, S its stack, the data bank $02, interrupts
-; on, and a return address on its stack that ends it (prog_ret) if it returns by RTL, A its exit code. It ends by
-; OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or by BRK or COP; then (prog_end) everything its
-; ID holds is freed (k_owner_free), the kernel says how it ended, and the idle loop goes on.
+; A program: (S7) a .816 file loaded by run.s (PROC_RUN, or ^R's START.816), or S4's OO2P image at PH_BASE
+; ($020000), placed there by whoever (the tests' write_physical) and started by ^R at the idle loop (prog_run): kept
+; for the tests (s7-loader.md, P5). Either way prog_go starts it from its process record, with A, X and Y 16 bits,
+; A its ID, X and Y its command line (a 24-bit pointer, X the address, Y the bank), D its direct page, S its stack,
+; the data bank its record's, interrupts on, and a return address on its stack that ends it (prog_ret) if it
+; returns by RTL, A its exit code. It ends by OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or
+; by BRK or COP; then (prog_end) its files are closed (ofs_end) and everything its ID holds is freed (k_owner_free),
+; in that order, and prog_go returns to whoever started it: the idle loop, which says how it ended, or (S7) the
+; PROC_RUN of the program that ran it, which is told.
 ;
 ; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
 ; kernel, it is noted (k_brk) and acted on at the next safe place: a call's return or its wait (the program ended
@@ -29,11 +31,8 @@
 
         .include "kernel.inc"
 
-K_PID           = 2                    ; S4's program: one at a time, ID 2, in k_procs's second record
+K_PID           = 2                    ; ^R's program: ID 2, in k_procs's second record (the idle loop runs no other)
 K_PREC          = k_procs + PR_SIZE    ;   its record
-WHY_EXIT        = 0                    ; how a program ended (k_why): OS_EXIT or its RTL,
-WHY_BREAK       = 1                    ;   Break,
-WHY_TRAP        = 2                    ;   BRK or COP (k_tkind, at k_tpbr:k_tpc)
 BREAK_MS        = 1000                 ; a second Break within this, at the idle loop: the ROM's monitor
 
         .zeropage
@@ -52,7 +51,7 @@ oc_n:           .res    2              ; OS_VERSION: the bytes to fill
 ov_buf:         .res    OSV_SIZE       ;   and what it fills them from
 k_ksp:          .res    2              ; the kernel's stack while a program runs: prog_run's S after its PHP
 k_prog:         .res    2              ; the running program's record, 0 for none
-k_why:          .res    1              ; how it ended: WHY_
+pe_id:          .res    1              ; prog_end: the ended program's ID
 k_brk:          .res    1              ; bit 7: a Break came where the kernel couldn't act on it at once
 k_brk_on:       .res    1              ; brk_idle: k_brk_t holds the last Break's time
 k_brk_t:        .res    4              ;   in ms
@@ -206,10 +205,11 @@ os_version:
         inx
         cpx     #2 * OS_GROUPS
         bcc     :-
-        lda     ofs_up                 ; (S6) no OOFS.BIN: no file group, its version 0
+        lda     ofs_up                 ; (S6) no OOFS.BIN: no file group, its version 0; (S7) nor a loader
         and     #$00FF
         bne     :+
         stz     ov_buf + OSV_GROUPS + 2 * (FS_MOUNT >> 8)
+        stz     ov_buf + OSV_GROUPS + 2 * (PROC_RUN >> 8)
 :
         A8
         ldy     #0
@@ -303,9 +303,9 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-grp_n:          .word   4, 4, 0, FS_OPS ; each group's operations (memory's, $02, none yet)
-grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs)
-grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS ; (the files' 0 without OOFS.BIN: os_version)
+grp_n:          .word   4, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
+grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
+grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
@@ -348,8 +348,9 @@ k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
         .code
 
 ; --- a program: started ---------------------------------------------------------------------------------------------
-; prog_run: ^R at the idle loop. The program whose header is at PH_BASE, started (its end comes back here, by
-; prog_end's RTS); or why not, on the console. A, X and Y changed.
+; prog_run: ^R at the idle loop. S4's program whose OO2P header is at PH_BASE (kept for the tests: s7-loader.md, P5),
+; or else (S7) /START.816 on the first mounted volume (run.s's run_start); started, and back here when it has ended
+; and said so; or why not, on the console. A, X and Y changed.
 prog_run:
         .a8
         .i16
@@ -392,8 +393,7 @@ prog_run:
         bcs     @bad
         A8
         bra     @mem
-@none:  ldx     #.loword(s_none)
-        jmp     k_puts
+@none:  jmp     run_start              ; (S7) no OO2P program: ^R's START.816
 @bad:   A8
         ldx     #.loword(s_bad)
         jmp     k_puts
@@ -424,44 +424,10 @@ prog_run:
         bcs     @nomem
         stx     pr_stk
         jsr     prog_rec
-        ;  Started: the kernel's stack kept, the program's taken.
-        php
-        A16
-        tsc
-        sta     k_ksp
-        lda     #.loword(K_PREC)
-        sta     k_cur
-        sta     k_prog
-        lda     pr_spages
-        xba
-        clc
-        adc     pr_stk
-        dec     a
-        tcs                            ; its stack's top
-        phk
-        pea     .loword(prog_ret - 1)  ; its RTL ends it
-        A8
-        lda     #^PH_BASE
-        pha
-        A16
-        lda     pr_entry
-        dec     a
-        pha                            ; its entry, for the RTL below
-        ldy     pr_dp
-        A8
-        lda     #^PH_BASE
-        pha
-        plb                            ; its data bank: the kernel's variables are out of reach from here
-        A16
-        tya
-        tcd                            ; its direct page
-        lda     #K_PID
-        ldx     #0
-        ldy     #0
-        cli
-        rtl
+        ldx     #.loword(K_PREC)
+        jmp     prog_go                ; (its RTS, once the program has ended, is this routine's)
 
-; prog_rec: the program's record (K_PREC) from prog_run's figures. A and X changed.
+; prog_rec: S4's program's record (K_PREC) from prog_run's figures. A and X changed.
 prog_rec:
         .a8
         .i16
@@ -482,12 +448,17 @@ prog_rec:
         sta     K_PREC + PR_DP
         lda     pr_entry
         sta     K_PREC + PR_ENTRY
+        lda     #.loword(s_noargs)     ; (S7) no command line: an empty one
+        sta     K_PREC + PR_ARGS
         A8
+        lda     #^s_noargs
+        sta     K_PREC + PR_ARGS + 2
         lda     #^PH_BASE
         sta     K_PREC + PR_ENTRY + 2
+        sta     K_PREC + PR_DBR
         lda     #K_PID
         sta     K_PREC + PR_ID
-        lda     #PS_RUNNING
+        lda     #PS_LOADING
         sta     K_PREC + PR_STATE
         lda     #OWN_KERNEL
         sta     K_PREC + PR_PARENT
@@ -498,6 +469,64 @@ prog_rec:
         inx
         bra     :-
 :       rts
+
+; prog_go: (S7) the program whose record is at X (k_procs's, filled: PR_ID, PR_STACK, PR_STKSZ, PR_DP, PR_ENTRY,
+; PR_ARGS, PR_DBR, PR_PARENT) started; back by RTS (prog_end's) when it has ended, its record's PR_EXIT and PR_WHY
+; saying how. The running program's state (k_ksp, k_prog, k_cur) is kept on the kernel's stack meanwhile, so a
+; program may run another (run.s's PROC_RUN) and go on when it ends: one runs at a time (D8). Any widths, the
+; kernel's D and data bank; back with the widths it was called with. A, X and Y changed.
+prog_go:
+        php
+        rep     #$30
+        .a16
+        .i16
+        lda     k_ksp
+        pha
+        lda     k_prog
+        pha
+        lda     k_cur
+        pha
+        tsc
+        sta     k_ksp                  ; the kernel's stack while it runs: its calls come back to here
+        stx     k_cur
+        stx     k_prog
+        A8
+        lda     #PS_RUNNING
+        sta     a:PR_STATE,x
+        A16
+        lda     a:PR_STACK,x
+        clc
+        adc     a:PR_STKSZ,x
+        dec     a
+        tcs                            ; its stack's top
+        phk
+        pea     .loword(prog_ret - 1)  ; its RTL ends it
+        A8
+        lda     a:PR_ENTRY + 2,x
+        pha
+        A16
+        lda     a:PR_ENTRY,x
+        dec     a
+        pha                            ; its entry, for the RTL below
+        A8
+        lda     a:PR_DBR,x
+        pha                            ; its data bank, for the PLB
+        A16
+        lda     a:PR_DP,x
+        pha                            ; its direct page, for the PLD
+        lda     a:PR_ID,x
+        and     #$00FF
+        pha                            ; A: its ID
+        lda     a:PR_ARGS + 2,x
+        and     #$00FF
+        tay                            ; Y: its command line's bank
+        lda     a:PR_ARGS,x
+        tax                            ; X: its address
+        pla
+        pld
+        plb                            ; the kernel's variables are out of reach from here
+        cli
+        rtl
 
 ; --- a program: ended -----------------------------------------------------------------------------------------------
 ; prog_ret: the program returned by RTL (to the address prog_run left on its stack). A its exit code, 16 bits by
@@ -521,8 +550,8 @@ prog_exit:
         ldx     k_prog
         sta     a:PR_EXIT,x
         A8
-        lda     #WHY_EXIT
-        sta     k_why
+        lda     #PW_EXIT
+        sta     a:PR_WHY,x
         A16
         bra     prog_end
 
@@ -540,41 +569,51 @@ prog_break:
         ldx     k_prog
         sta     a:PR_EXIT,x
         A8
-        lda     #WHY_BREAK
-        sta     k_why
+        lda     #PW_BREAK
+        sta     a:PR_WHY,x
         A16
         ; (on into prog_end)
 
-; prog_end: the program is over: the kernel's stack as prog_run left it, everything its ID holds freed, how it ended
-; said, its record free (its PR_EXIT kept), the kernel the running process again; then back to prog_run's caller.
-; A, X and Y 16 bits, the kernel's D and data bank, any stack.
+; prog_end: the program is over: the kernel's stack as prog_go left it, its files closed and then everything its ID
+; holds freed (S6's order: ofs_end first), the cache written, how it ended said if the idle loop started it (a
+; program run by another is its parent's to report), its record free (its PR_EXIT and PR_WHY kept), the program
+; that ran it (or the kernel) the running one again; then back to prog_go's caller. A, X and Y 16 bits, the
+; kernel's D and data bank, any stack.
 prog_end:
         .a16
         .i16
         sei
         lda     k_ksp
         tcs
-        cli                            ; (prog_run is called with interrupts on: the idle loop)
+        cli                            ; (prog_go is called with interrupts on: the idle loop, or a call's handler)
+        ldx     k_prog
         A8
-        lda     #K_PID
+        lda     a:PR_ID,x
+        sta     pe_id
         jsr     ofs_end                ; (S6) its files closed, the volumes synced into the cache
-        lda     #K_PID
+        lda     pe_id
         jsr     k_owner_free
-        jsr     k_crlf
         jsr     k_flush                ; (S5) the cache's writes on the card
+        ldx     k_prog
+        lda     a:PR_PARENT,x
+        cmp     #OWN_KERNEL
+        beq     :+
+        jmp     @back                  ; (S7) run by a program: its PROC_RUN is told
+:       jsr     k_crlf
         ldx     #.loword(s_end_a)
         jsr     k_puts
-        lda     #K_PID
+        lda     pe_id
         jsr     dec8
         ldx     #.loword(s_end_b)
         jsr     k_puts
-        lda     k_why
-        cmp     #WHY_BREAK
+        ldx     k_prog
+        lda     a:PR_WHY,x
+        cmp     #PW_BREAK
         bne     :+
         ldx     #.loword(s_by_break)
         jsr     k_puts
         bra     @code
-:       cmp     #WHY_TRAP
+:       cmp     #PW_FAULT
         bne     @code
         ldx     #.loword(s_by_brk)
         lda     k_tkind
@@ -592,17 +631,24 @@ prog_end:
         jsr     k_hex
 @code:  ldx     #.loword(s_code)
         jsr     k_puts
-        ldx     K_PREC + PR_EXIT
-        stx     k_num
+        ldx     k_prog
+        lda     a:PR_EXIT,x
+        sta     k_num
+        lda     a:PR_EXIT + 1,x
+        sta     k_num + 1
         jsr     k_dec
         jsr     k_crlf
+@back:  ldx     k_prog
         lda     #PS_FREE
-        sta     K_PREC + PR_STATE
-        ldx     #.loword(k_procs)
-        stx     k_cur
-        ldx     #0
-        stx     k_prog
+        sta     a:PR_STATE,x
         stz     k_brk                  ; (a Break that ended it, or came as it ended, is spent)
+        A16
+        pla
+        sta     k_cur                  ; prog_go's caller's state again
+        pla
+        sta     k_prog
+        pla
+        sta     k_ksp
         plp
         rts
 
@@ -687,8 +733,8 @@ trap_k:
         ldx     k_prog
         sta     a:PR_EXIT,x
         A8
-        lda     #WHY_TRAP
-        sta     k_why
+        lda     #PW_FAULT
+        sta     a:PR_WHY,x
         A16
         jmp     prog_end
 @halt:  pla                            ; the stack as the CPU left it, for fault
@@ -747,7 +793,7 @@ brk_idle:
         .rodata
 ph_magic:       .byte   "OO2P"
 s_pname:        .byte   "PROGRAM", 0
-s_none:         .byte   $0D, $0A, "OODOS: no program at 02:0000 (no OO2P header)", $0D, $0A, 0
+s_noargs:       .byte   0              ; (S7) an S4 program's command line: none
 s_bad:          .byte   $0D, $0A, "OODOS: the program's header at 02:0000 isn't one S4 runs", $0D, $0A, 0
 s_taken:        .byte   $0D, $0A, "OODOS: the program's pages at 02:0000 aren't free", $0D, $0A, 0
 s_nomem:        .byte   $0D, $0A, "OODOS: no memory for the program", $0D, $0A, 0

@@ -228,3 +228,59 @@ unsigned fs_anext(struct fs_attr *b)
 {
     return fs_ptr(FS_ANEXT, b, 0);
 }
+
+/* ---- processes, group $04 (stage S7; hw/future/s7-loader.md) ---- */
+
+unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *how)
+{
+    struct proc_run b;
+    unsigned long a = (unsigned long)&b;
+    struct os_regs r;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.flags = 0;
+    b.path = path;
+    b.args = args;
+    e = os_call(PROC_RUN, (unsigned)a, (unsigned)(a >> 16), &r);
+    if (!e) {
+        if (code)
+            *code = r.a;
+        if (how)
+            *how = r.x;
+    }
+    return e;
+}
+
+const char *proc_args(void)
+{
+    struct os_regs r;
+
+    if (os_call(PROC_ARGS, 0, 0, &r))
+        return "";
+    return (const char *)((unsigned long)r.a | (unsigned long)r.x << 16);
+}
+
+unsigned proc_self(unsigned *id, unsigned *parent)
+{
+    struct os_regs r;
+    unsigned e = os_call(PROC_SELF, 0, 0, &r);
+
+    if (!e) {
+        if (id)
+            *id = r.a;
+        if (parent)
+            *parent = r.x;
+    }
+    return e;
+}
+
+unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)
+{
+    struct proc_cwd b;
+
+    b.len = sizeof b;
+    b.cap = cap;
+    b.buf = buf;
+    return fs_ptr(PROC_CWD, &b, len);
+}

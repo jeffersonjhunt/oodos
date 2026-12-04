@@ -32,7 +32,7 @@ with a recommendation; they are gathered at the end.
 | `oodos2/kernel/rtc.s` | the driver: `rt_init`, `rt_anchor`, `rt_now`, the BCD and calendar helpers, `os_time_get`, `os_time_set`, `ktf_time` (OOFS.BIN's import), `rt_banner` |
 | `oodos2/kernel/boot.s` | `rt_init` after `time_init`; the banner's clock line |
 | `oodos2/kernel/oscall.s` | group `$00`'s two functions (4 in all), `K_E_NOTIME` mapped to `E_NOTIME` |
-| `oodos2/kernel/fs.s`, `oodos2/fs/head.s` | OOFS.BIN's header version 2 (68 bytes), its import `kt_time` |
+| `oodos2/kernel/fs.s`, `oodos2/fs/head.s` | OOFS.BIN's header version 2 (68 bytes), its import `kt_time` (version 3, 80 bytes, since S7's merge: `kt_time` stays at +64) |
 | `oodos2/fs/fs.c`, `fs.h` | the clock callback `fs_clock`; `FS_UNMOUNT` dropping a write-protected volume |
 | `oodos2/kernel/blk.s` | write-protect under cached writes (below) |
 | `oodos2/kernel/kernel.inc`, `Makefile` | `K_E_NOTIME`, the names, `rtc.o` |
@@ -129,7 +129,9 @@ fixture stops the DS3231 first (LOST): their dates are 0 on both.
 6. **P6. Years 2000-2199, every fourth a leap year,** as the DS3231 counts (it calls 2100 a leap year).
    *Recommendation:* as built: OODOS gives the chip's time and doesn't correct it; 2100 is a problem for its
    owner's great-grandchildren, and `OS_TIME_SET` refuses no date the chip keeps.
-7. **P7. OOFS.BIN's header version 2,** one import more (`kt_time`); the kernel loads version 2 only.
+7. **P7. OOFS.BIN's header version 2,** one import more (`kt_time`); the kernel loads version 2 only. (S7's merge
+   made it version 3, with S7's loader entry and `kf_own` at +68 beside `kt_time` at +64; the kernel loads version
+   3 only: [s7-loader.md](s7-loader.md#the-loader).)
    *Recommendation:* as built: OOFS.BIN is built with the kernel.
 8. **P8. S6's comparison tests run with the clock LOST,** since the host has no clock. *Recommendation:* as built;
    the dates test sets it.

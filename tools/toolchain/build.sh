@@ -7,6 +7,11 @@
 #                                            e.g. `git archive` of oofs main) into OUT: s1.bin, the map, warnings.txt
 #   build.sh prog OUT NAME SOURCE.c...       an S4 program, by vbcc at -O0 with oodos2/lib (its Makefile), into OUT:
 #                                            NAME.BIN (loaded at $020000), NAME.map, NAME.sym, make.log
+#   build.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank]
+#                                            (stage S7, hw/future/s7-loader.md) a .816 program, by vbcc at -O0 with
+#                                            oodos2/lib, made by tools/mk816.py from vlink's links, into OUT: NAME.816,
+#                                            NAME.sym (the reference link's), make.log. FAR's code goes in a second
+#                                            code segment; -databank puts the data on a bank's start
 #   build.sh oofs OOFS OUT                   (stage S6, hw/future/s6-oofs.md) OOFS.BIN, liboofs from OOFS (a tree
 #                                            holding lib/ and include/: `git archive` of oofs at its pin) with
 #                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile), into OUT:
@@ -59,6 +64,47 @@ if [ "${1:-}" = prog ] && [ $# -ge 4 ]; then
     exit 0
 fi
 
+if [ "${1:-}" = prog816 ] && [ $# -ge 4 ]; then
+    out=$2
+    name=$3
+    shift 3
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/src" "$out"
+    srcs=""
+    fars=""
+    databank=""
+    far=0
+    for f in "$@"; do
+        case "$f" in
+        -far) far=1; continue ;;
+        -databank) databank=1; continue ;;
+        esac
+        cp "$f" "$tmp/src/"
+        if [ $far = 1 ]; then
+            fars="$fars /work/src/$(basename "$f")"
+        else
+            srcs="$srcs /work/src/$(basename "$f")"
+        fi
+    done
+    (cd "$root" && tar cf - oodos2/include oodos2/lib tools/mk816.py) > "$tmp/in.tar"
+    tar rf "$tmp/in.tar" -C "$tmp" src
+    docker run --rm -i --network none oodos-s1-vbcc:dev sh -c "
+        mkdir -p /work && tar xf - -C /work &&
+        make -C /work/oodos2/lib 816 SRC='$srcs' FAR='$fars' DATABANK='$databank' NAME='$name' OUT=/work/out \
+            > /work/make.log 2>&1
+        echo \"make exit \$?\" >> /work/make.log
+        mkdir -p /work/out && cp /work/make.log /work/out/ &&
+        tar cf - -C /work/out make.log \$(cd /work/out && ls '$name.816' '$name.sym' 2>/dev/null)" < "$tmp/in.tar" |
+        tar xf - -C "$out"
+    if ! tail -1 "$out/make.log" | grep -q '^make exit 0$'; then
+        cat "$out/make.log" >&2
+        exit 1
+    fi
+    [ -f "$out/$name.816" ]
+    exit 0
+fi
+
 if [ "${1:-}" = oofs ] && [ $# -eq 3 ]; then
     oofs=$2
     out=$3
@@ -87,7 +133,8 @@ if [ "${1:-}" = oofs ] && [ $# -eq 3 ]; then
 fi
 
 if [ $# -lt 3 ] || { [ "$1" != vbcc ] && [ "$1" != calypsi ]; }; then
-    echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT] | build.sh prog OUT NAME SOURCE.c... | build.sh oofs OOFS OUT" >&2
+    echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT] | build.sh prog OUT NAME SOURCE.c... |" \
+         "build.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank] | build.sh oofs OOFS OUT" >&2
     exit 2
 fi
 cc=$1

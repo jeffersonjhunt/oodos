@@ -60,7 +60,9 @@ are one build's, not a budget.
 **The header** (`head.s`, `kernel.inc`'s `OFH_`): `"OOFS"`, its length (64) and version (1), the page it is linked at
 (`$0300`), its pages BSS included, the BSS's first page; three `JML`s at +16 (`fs_init`, `fs_call`, `fs_end`); eight
 `JML`s at +32 the kernel fills (the block layer's `bkf_info`, `read`, `write`, `barrier`, `mount`, `unmount`, and
-`kf_alloc`, `kf_free`).
+`kf_alloc`, `kf_free`). (Since grown: version 2 on the clock's branch added the import `kt_time` at +64, and S7's
+the loader's entry at +28 and the import `kf_own`; merged, they are version 3, 80 bytes, `kt_time` at +64 and
+`kf_own` at +68: [s7-loader.md](s7-loader.md#the-loader), [s-rtc.md](s-rtc.md).)
 
 **Loading** (`ofs_load`, at boot after the banner): `OOFS.BIN` mounted read-only as block unit 7, the header read and
 checked, its pages taken at `$03:0000` for the kernel (`mem_take`, never freed), the file read 128 sectors a call,

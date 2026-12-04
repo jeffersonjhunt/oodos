@@ -1,13 +1,34 @@
 # 2. Programs
 
-How OODOS starts a native program and how the program ends, **as stage S4 has it**. S4 has no loader and no file
-system yet: a program is put in memory by whoever is testing it, and the kernel starts it from a key at its idle
-loop. Stage S7's loader replaces the start (a program run from a path, in the `.816` format) and keeps the rest:
-the registers a program starts with, the ways it ends, and its memory freed by its owner.
+How OODOS starts a native program and how the program ends. **Since stage S7 a program is a `.816` file on an OOFS
+volume** ([chapter 6](06-the-816-format.md)), run by its path: by another program through
+[`$0400 PROC_RUN`](03-function-reference.md#os-0400), or by ^R at the kernel's idle loop, which runs `START.816`
+(below). S4's way, a program put in memory at `$020000` by whoever is testing it, is kept for the tests, and comes
+first for ^R. The ways a program ends, and its memory freed by its owner, are the same for both.
 
-## The program header
+## Programs from a path
 
-A program is linked to run at `$020000` (bank `$02`), and starts with a 16-byte header, little-endian
+A `.816` program starts as [chapter 6](06-the-816-format.md#how-a-program-starts) says: its segments wherever OODOS
+put them, A its process ID, **X and Y its command line**, D its own direct page, S its stack, the data bank its data
+segment's. **One program runs at a time**: one that runs another waits in `PROC_RUN` until the child ends, gets its
+exit code and how it ended, and goes on. The child starts with its parent's current volume and folder, and its
+own process ID (the next free one: a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.md#os-0402)).
+Programs nest up to seven deep.
+
+**^R** at the idle loop (after the banner, the line "Idle: ... ^R runs 02:0000 or START.816.") runs, in order:
+
+1. the S4 program at `$020000`, if an `OO2P` header is there (below);
+2. otherwise **`/START.816` on the first mounted volume**, with no command line, as process 2. With no volume
+   mounted, or no such file, or one the loader refuses, OODOS says why: "OODOS: no OO2P image at 02:0000, and
+   /START.816 on the first volume can't be run: error n" (the code is [chapter 1](01-the-system-call.md#errors)'s),
+   or, without `OOFS.BIN`, "OODOS: no program: no OO2P image at 02:0000, and no file calls for START.816".
+
+A volume is mounted by a program ([`FS_MOUNT`](03-function-reference.md#os-0300)) and stays mounted after it ends;
+the shell (stage S8) will mount the boot volume and run programs by name.
+
+## S4's program header
+
+An S4 program is linked to run at `$020000` (bank `$02`), and starts with a 16-byte header, little-endian
 ([`os.inc`](../../oodos2/include/os.inc)'s `PH_` names):
 
 | Offset | Size | Name | What |
@@ -25,10 +46,9 @@ assembly program writes its own.
 
 ## How it starts
 
-At the kernel's idle loop (after its banner, the line "Idle: ... ^R runs 02:0000."), **^R**, on COM1 or the USB
-keyboard, starts the program at `$020000`. The kernel reads its header and refuses one it can't run, saying why:
+At the kernel's idle loop, **^R**, on COM1 or the USB keyboard, starts the program at `$020000` if its `OO2P` header
+is there (otherwise `START.816`, above). The kernel reads its header and refuses one it can't run, saying why:
 
-- "OODOS: no program at 02:0000 (no OO2P header)";
 - "OODOS: the program's header at 02:0000 isn't one S4 runs" (a length, pages, stack or entry out of range);
 - "OODOS: the program's pages at 02:0000 aren't free", or "OODOS: no memory for the program".
 
@@ -41,7 +61,8 @@ Otherwise it makes the program a process, **ID 2**, and gives it, each owned by 
 The program starts at `PH_ENTRY` with:
 
 - native mode, **A, X and Y 16 bits**, decimal clear, **interrupts on**;
-- **A** its process ID; X and Y 0;
+- **A** its process ID; X and Y a pointer to an empty command line (S7: as a `.816` program's, X the address and Y
+  the bank);
 - **D** its direct page (wherever the pool put it: a program never assumes its address);
 - **S** its stack's top, with a return address on it that ends the program (below);
 - **the data bank** `$02`, its own.
@@ -55,9 +76,11 @@ The program starts at `PH_ENTRY` with:
 | Break (the USB keyboard's Pause), while it runs | `E_BREAK` (7) | "OODOS: program 2 ended by Break, exit code 7" |
 | `BRK` or `COP` in its code | `E_FAULT` (8) | "OODOS: program 2 ended by BRK at bb:aaaa, exit code 8" (or COP), the instruction's address |
 
-Whichever way it ends, **everything its ID holds is freed**: its pages, its direct page and its stack, and in later
-stages whatever else it allocated. Its process record keeps its exit code until the next program. Then the kernel's
-idle loop goes on.
+Whichever way it ends, **its files are closed and then everything its ID holds is freed**: its segments or pages,
+its direct page, its stack and its command line, and in later stages whatever else it allocated. Its process record
+keeps its exit code until the next program. Then the kernel's idle loop goes on, or, for a program another ran, its
+parent's `PROC_RUN` returns the code and how it ended (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`), and the kernel says
+nothing: the end is the parent's to report. Break and a fault end only the running program, never its parent.
 
 **Break** while the program runs its own code ends it at once. While it is inside a call, OODOS ends it when the
 call returns, or while the call waits (a program waiting in [`CON_IN`](03-function-reference.md#os-0101) for a key

@@ -331,3 +331,74 @@ target_compile_definitions(test_oo2_rtc PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
                            OODOS_CLK_BIN="${PROGS_BUILD}/CLK.BIN" OODOS_CLK_LBL="${PROGS_BUILD}/CLK.lbl")
 add_test(NAME oo2_rtc COMMAND test_oo2_rtc)
+
+# S7: the loader and .816 (hw/future/s7-loader.md). Two .816 programs made by tools/mk816.py from their linker's
+# output: progs/asm816.s by ca65 and ld65 (prog816.cfg), progs/two.c and two_far.c by vbcc and vlink (build.sh
+# prog816, in Docker); oofs's own command (oofs cp) puts them on an OOFS volume, APPS.IMG, with the bad ones
+# progs/mkapps.py makes; the card: BOOT.BIN, OOFS.BIN and APPS.IMG. progs/launch.c, an S4 program, runs them by
+# PROC_RUN from a script the test writes.
+set(MK816 "${OODOS_ROOT}/tools/mk816.py")
+add_executable(oofs.tool "${OOFS_SRC}/cmd/oofs.c" "${OOFS_SRC}/cmd/vol.c" "${OOFS_SRC}/cmd/osg.c"
+               "${OOFS_SRC}/cmd/bundle.c" "${OOFS_SRC}/fuse/fmap.c")
+target_include_directories(oofs.tool PRIVATE "${OOFS_SRC}/cmd" "${OOFS_SRC}/lib" "${OOFS_SRC}/fuse")
+target_compile_definitions(oofs.tool PRIVATE _DEFAULT_SOURCE)
+target_link_libraries(oofs.tool PRIVATE oofs_host)
+set_target_properties(oofs.tool PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON OUTPUT_NAME oofs)
+
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/ASM.816"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/asm816"
+    COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" "${PROGS_DIR}/asm816.s"
+            -o "${PROGS_BUILD}/asm816/asm816.o"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MK816}" -o "${PROGS_BUILD}/ASM.816"
+            --seg code=code --seg code2=code,align=bank --seg rodata=rodata --seg data=data,align=bank,bss=__BSS_SIZE__
+            --entry start --dbr data
+            --link "${OODOS_LD65} -C ${PROGS_DIR}/prog816.cfg -D B_code={code} -D B_code2={code2} -D B_rodata={rodata} -D B_data={data} ${PROGS_BUILD}/asm816/asm816.o -o {dir}/p -Ln {dir}/p.lbl"
+            --file "{dir}/p.{seg}" --syms "{dir}/p.lbl"
+    DEPENDS "${PROGS_DIR}/asm816.s" "${PROGS_DIR}/prog816.cfg" "${OODOS_ROOT}/oodos2/include/os.inc" "${MK816}"
+    COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/TWO.816"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" prog816 "${PROGS_BUILD}/two" TWO "${PROGS_DIR}/two.c"
+            -far "${PROGS_DIR}/two_far.c" -databank
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/two/TWO.816" "${PROGS_BUILD}/TWO.816"
+    DEPENDS "${PROGS_DIR}/two.c" "${PROGS_DIR}/two_far.c" ${OSLIB_SOURCES} "${MK816}"
+            "${OODOS_ROOT}/tools/toolchain/build.sh"
+    COMMENT "TWO.816, S7's program in C (vbcc -O0 and vlink's links, by mk816.py, in Docker)")
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/LAUNCH.BIN" "${PROGS_BUILD}/LAUNCH.sym"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" prog "${PROGS_BUILD}/launch" LAUNCH "${PROGS_DIR}/launch.c"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/launch/LAUNCH.BIN" "${PROGS_BUILD}/LAUNCH.BIN"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/launch/LAUNCH.sym" "${PROGS_BUILD}/LAUNCH.sym"
+    DEPENDS "${PROGS_DIR}/launch.c" ${OSLIB_SOURCES} "${OODOS_ROOT}/tools/toolchain/build.sh"
+    COMMENT "LAUNCH.BIN, S7's launcher (vbcc -O0, in Docker)")
+add_custom_command(
+    OUTPUT "${FS_IMAGES}/APPS.IMG"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${FS_IMAGES}"
+    COMMAND "${Python3_EXECUTABLE}" -I "${PROGS_DIR}/mkapps.py" $<TARGET_FILE:mkfs.oofs> $<TARGET_FILE:oofs.tool>
+            "${OODOS_ROOT}/tools" "${FS_IMAGES}/APPS.IMG" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
+            "${PROGS_BUILD}/bad816"
+    DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkapps.py" "${MK816}" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
+    COMMENT "S7's volume, APPS.IMG: the .816 programs by oofs cp, and the bad ones"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card4.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/card4.img"
+            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "OOFS.BIN=${OOFSBIN_BUILD}/OOFS.BIN" "APPS.IMG=${FS_IMAGES}/APPS.IMG"
+    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OOFSBIN_BUILD}/OOFS.BIN" "${FS_IMAGES}/APPS.IMG"
+            "${OODOS_ROOT}/tools/mkcard.py"
+    COMMENT "S7's card: BOOT.BIN, OOFS.BIN and APPS.IMG")
+add_custom_target(oo2_run_files ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/card4.img" "${PROGS_BUILD}/LAUNCH.BIN")
+# card4.img needs BOOT.BIN (oo2_card's) and OOFS.BIN (oo2_fs_files's): each built once, by its own target.
+add_dependencies(oo2_run_files oo2_card oo2_fs_files)
+
+add_executable(test_oo2_run test_oo2_run.cpp)
+add_dependencies(test_oo2_run oo2_card oo2_run_files)
+target_link_libraries(test_oo2_run PRIVATE ooe::test_api)
+target_compile_options(test_oo2_run PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_run PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
+                           OODOS_CARD4="${CMAKE_CURRENT_BINARY_DIR}/card4.img"
+                           OODOS_LAUNCH_BIN="${PROGS_BUILD}/LAUNCH.BIN" OODOS_LAUNCH_SYM="${PROGS_BUILD}/LAUNCH.sym")
+add_test(NAME oo2_run COMMAND test_oo2_run)

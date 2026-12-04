@@ -21,7 +21,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 22 bytes for four groups):
+`OSV_SIZE`, 24 bytes for five groups):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -34,7 +34,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`); 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`); 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -1106,6 +1106,172 @@ None.
 #### Since
 
 OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+## Group $04: processes
+
+Programs run from a path, in the `.816` format ([chapter 6](06-the-816-format.md)), by the loader in `OOFS.BIN`.
+**One program runs at a time**: a program that runs another waits in [`PROC_RUN`](#os-0400) until it ends, then goes
+on, so programs nest, up to seven deep. Each has a **process ID**, which owns everything it is given: 1 is OODOS's
+own, 2 the first program, and a program's child the next free one. Interface version 1; 0 without `OOFS.BIN`, when
+`PROC_RUN` and `PROC_CWD` return `E_NOFUNC`.
+
+<a id="os-0400"></a>
+### $0400 PROC_RUN: run a program and wait for its end
+
+#### Entry
+
+X `$0400`. A/Y a pointer to a block, little-endian (`os.inc`'s `PRB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `PRB_LEN` | the block's length: `PRB_SIZE` (12) or more |
+| 2 | 2 | `PRB_FLAGS` | reserved, 0 |
+| 4 | 4 | `PRB_PATH` | the program's path, 0-ended: a `.816` file, or a bundle (a folder flagged as one), whose `COMMAND.816` runs |
+| 8 | 4 | `PRB_ARGS` | its command line, 0-ended, at most `PROC_ARGMAX` (255) characters; 0 for none |
+
+#### Exit
+
+Carry clear once the program has ended: **A its exit code**, and **X how it ended**:
+
+| X | Name | How |
+|---|---|---|
+| 0 | `PW_EXIT` | [`OS_EXIT`](#os-0001), or `RTL` from its entry: A the code it gave |
+| 1 | `PW_BREAK` | Break: A `E_BREAK` |
+| 2 | `PW_FAULT` | `BRK` or `COP`: A `E_FAULT` |
+
+A program's end is its caller's to report: OODOS says nothing on the console for a program another ran.
+
+#### Errors
+
+The program didn't start, and nothing it was given is still held: `E_NOFUNC` without `OOFS.BIN`; `E_BADARG` (the
+block's length or flags, a command line over 255 characters); `E_FULL` (seven programs running already);
+`E_NOTFOUND`; `E_ISDIR` (a folder that isn't a bundle, or a bundle with no `COMMAND.816`); `E_BADPROG` (a header,
+segment or relocation [chapter 6](06-the-816-format.md) refuses); `E_NOMEM`; the file group's errors for the path
+and the read (`E_BADNAME`, `E_NOTDIR`, `E_CHANGED`, `E_IO`).
+
+#### Side effects
+
+The program runs, as [chapter 6](06-the-816-format.md#how-a-program-starts) says, with the caller's current volume
+and folder as its own, and owns what it is given. At its end its files are closed and everything its ID holds is
+freed. The caller's own state (its stack, its direct page, its handles) is as it was.
+
+#### C
+
+`unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *how)`: 0, and the exit code and
+how it ended (either pointer may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 7
+
+#### Status
+
+**built**
+
+<a id="os-0401"></a>
+### $0401 PROC_ARGS: the program's command line
+
+#### Entry
+
+X `$0401`.
+
+#### Exit
+
+Carry clear. A the address and X the bank of the running program's command line, 0-ended (an empty one if it was
+given none, or started by ^R). It is the same pointer the program started with in X and Y, in a page of its own.
+
+#### Errors
+
+`E_BADARG` when no program is running (OODOS's own call).
+
+#### Side effects
+
+None.
+
+#### C
+
+`const char *proc_args(void)`: the command line, `""` on an error.
+
+#### Since
+
+OODOS 2.0-dev build 7
+
+#### Status
+
+**built**
+
+<a id="os-0402"></a>
+### $0402 PROC_SELF: the program's process ID, and its parent's
+
+#### Entry
+
+X `$0402`.
+
+#### Exit
+
+Carry clear. A the running program's process ID, X its parent's: the program that ran it, or 1 (OODOS) for one ^R
+started. From OODOS's own call: 1 and 0.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned proc_self(unsigned *id, unsigned *parent)`: 0, and the two (either pointer may be 0).
+
+#### Since
+
+OODOS 2.0-dev build 7
+
+#### Status
+
+**built**
+
+<a id="os-0403"></a>
+### $0403 PROC_CWD: the current volume and folder, as a path
+
+#### Entry
+
+X `$0403`. A/Y a pointer to a block (`os.inc`'s `CWB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `CWB_LEN` | the block's length: `CWB_SIZE` (8) or more |
+| 2 | 2 | `CWB_CAP` | the buffer's room, its 0 included |
+| 4 | 4 | `CWB_BUF` | the buffer, within one bank |
+
+#### Exit
+
+Carry clear. The buffer holds the running program's current volume and folder as a full path, `NAME:/a/b` (`NAME:/`
+for a volume's root), 0-ended; A its length, the 0 not counted.
+
+#### Errors
+
+`E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND` with no current volume (a program starts with its caller's; OODOS's own
+call and ^R's program with none); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
+`E_CHANGED`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)`: 0 and the path's length (`len` may be 0), or the
+error.
+
+#### Since
+
+OODOS 2.0-dev build 7
 
 #### Status
 

@@ -49,13 +49,19 @@ FS_AGET         = $0311                ; an attribute stream item's value (ATB_)
 FS_ASET         = $0312                ; set an item (ATB_)
 FS_ADEL         = $0313                ; remove an item (ATB_)
 FS_ANEXT        = $0314                ; the item after a tag (ATB_)
+; group $04, processes (S7: programs run from a path, in the .816 format; hw/future/s7-loader.md)
+PROC_RUN        = $0400                ; run the program at a path with a command line (PRB_); A its exit code, X how
+PROC_ARGS       = $0401                ; the running program's command line: A its address, X its bank
+PROC_SELF       = $0402                ; A the running program's process ID, X its parent's
+PROC_CWD        = $0403                ; the current volume and folder as a path (CWB_); A its length
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = 4                    ; groups $00-$03 ($02, memory, has no functions yet: its version 0)
+OS_GROUPS       = 5                    ; groups $00-$04 ($02, memory, has no functions yet: its version 0)
 OS_IFACE_SYS    = 2                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 1                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls)
+OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -83,6 +89,8 @@ E_BADFS         = $0013                ; no OOFS volume there, or one of a forma
 E_DAMAGED       = $0014                ; the volume breaks the format's rules or is marked damaged: fsck.oofs first
 ; The clock's:
 E_NOTIME        = $0015                ; the real-time clock has no time: never set, or its battery failed
+; The loader's (S7):
+E_BADPROG       = $0016                ; not a program this OODOS runs: a .816 header, segment or relocation refused
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -223,7 +231,24 @@ ATB_CAP         = 16                   ; 4: FS_AGET: the buffer's room; FS_ASET:
 ATB_VLEN        = 20                   ; 4: out: the value's bytes
 ATB_SIZE        = 24
 
-; --- S4's program header, at $020000 (until S7's .816 format; hw/future/s4-oscall.md) ---------------------------
+; --- group $04, processes: limits, values and the blocks (os.h's, byte for byte) -----------------------------------
+PROC_ARGMAX     = 255                  ; a command line's characters at most (and its 0 after them)
+PW_EXIT         = $0000                ; PROC_RUN's X, how the program ended: OS_EXIT or RTL, A its exit code;
+PW_BREAK        = $0001                ;   Break (A E_BREAK);
+PW_FAULT        = $0002                ;   BRK or COP (A E_FAULT)
+; PROC_RUN's block
+PRB_LEN         = 0                    ; 2: its length, 12
+PRB_FLAGS       = 2                    ; 2: reserved, 0
+PRB_PATH        = 4                    ; 4: the program's 0-ended path: a .816 file, or a bundle (its COMMAND.816)
+PRB_ARGS        = 8                    ; 4: its 0-ended command line, or 0 for none
+PRB_SIZE        = 12
+; PROC_CWD's
+CWB_LEN         = 0                    ; 2: its length, 8
+CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
+CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
+CWB_SIZE        = 8
+
+; --- S4's program header, at $020000 (S7 keeps it for the tests' ^R only: hw/future/s7-loader.md, P5) -----------
 PH_MAGIC        = 0                    ; 4: "OO2P"
 PH_LEN          = 4                    ; 2: the header's length, PH_SIZE or more
 PH_PAGES        = 6                    ; 2: the pages the program takes from $020000 (1-256): image, data and room
