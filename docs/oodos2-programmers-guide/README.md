@@ -6,8 +6,8 @@ OODOS through its one entry, `OS_CALL`. OODOS 1.x's books, for the OO-1, are bes
 them applies here ([hw/future/oodos2.md, D4](../../hw/future/oodos2.md#d4-the-1x-box)).
 
 **Begun at stage S4** (2026-12-04; [hw/future/oodos2.md, D12](../../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
-the system call, its first two groups and the C wrappers. The rest (memory, files, devices, the loader and the
-shell) comes with the stages that build them. **OODOS is in 2.0's development series** (`2.0-dev`): until 2.0 freezes
+the system call, its first two groups and the C wrappers; stage S6 added the files (group `$03`). The rest (memory,
+devices, the loader and the shell) comes with the stages that build them. **OODOS is in 2.0's development series** (`2.0-dev`): until 2.0 freezes
 the interface, every number, code and layout here may change ([D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
 From 2.0 the book is the reference for what it freezes, as the 1.x books are for 1.0's.
 
@@ -15,8 +15,9 @@ From 2.0 the book is the reference for what it freezes, as the 1.x books are for
 |---|---|
 | [1. The system call](01-the-system-call.md) | `OS_CALL`: the registers, the function numbers and groups, results and errors, versions |
 | [2. Programs](02-programs.md) | how OODOS starts a program and how it ends, as stage S4 has it until the loader (S7) |
-| [3. Function reference](03-function-reference.md) | an entry for each function: group `$00`, the system; group `$01`, the console |
+| [3. Function reference](03-function-reference.md) | an entry for each function: group `$00`, the system; `$01`, the console; `$03`, files |
 | [4. The C wrappers](04-c-wrappers.md) | `os.h`, how a C program is built with vbcc, and what the wrappers do for it |
+| [5. Files](05-files.md) | volumes, paths, handles, when data reaches the card, a card change, the errors (stage S6) |
 
 The names are [`oodos2/include/os.inc`](../../oodos2/include/os.inc)'s for ca65 and
 [`oodos2/include/os.h`](../../oodos2/include/os.h)'s for C; `tools/os_names.py` holds the two to the same values.

@@ -15,6 +15,27 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
 | `unsigned con_puts(const char *s)` | [`$0103 CON_WRITE`](03-function-reference.md#os-0103) | the characters written |
+| `unsigned fs_mount(struct fs_mount *b, unsigned *vol)` | [`$0300 FS_MOUNT`](03-function-reference.md#os-0300) | 0, and the volume's number; `b->len` set for it |
+| `unsigned fs_unmount(const char *name)` | [`$0301 FS_UNMOUNT`](03-function-reference.md#os-0301) | 0, or the error |
+| `unsigned fs_volinfo(struct fs_volinfo *b)` | [`$0302 FS_VOLINFO`](03-function-reference.md#os-0302) | 0, or the error; `b->len` set for it, `b->index` first |
+| `unsigned fs_sync(void)` | [`$0303 FS_SYNC`](03-function-reference.md#os-0303) | 0, or the error |
+| `unsigned fs_open(const char *path, unsigned mode, unsigned *handle)` | [`$0304 FS_OPEN`](03-function-reference.md#os-0304) | 0, and the handle |
+| `unsigned fs_close(unsigned handle)` | [`$0305 FS_CLOSE`](03-function-reference.md#os-0305) | 0, or the error |
+| `unsigned fs_read(unsigned handle, void *buf, unsigned count, unsigned *done)` | [`$0306 FS_READ`](03-function-reference.md#os-0306) | 0, or the error; `*done` either way |
+| `unsigned fs_write(unsigned handle, const void *buf, unsigned count, unsigned *done)` | [`$0307 FS_WRITE`](03-function-reference.md#os-0307) | 0, or the error; `*done` either way |
+| `unsigned fs_seek(unsigned handle, long offset, unsigned whence, unsigned long *pos)` | [`$0308 FS_SEEK`](03-function-reference.md#os-0308) | 0, and the new position |
+| `unsigned fs_truncate(unsigned handle, unsigned long length)` | [`$0309 FS_TRUNCATE`](03-function-reference.md#os-0309) | 0, or the error |
+| `unsigned fs_info(struct fs_info *b)` | [`$030A FS_INFO`](03-function-reference.md#os-030a) | 0, or the error; `b->len`, and `b->path` or `b->handle`, set first |
+| `unsigned fs_setinfo(struct fs_info *b)` | [`$030B FS_SETINFO`](03-function-reference.md#os-030b) | 0, or the error; `b->which` too |
+| `unsigned fs_readdir(struct fs_info *b)` | [`$030C FS_READDIR`](03-function-reference.md#os-030c) | 0, or the error (`E_NOTFOUND` past the last) |
+| `unsigned fs_mkdir(const char *path)` | [`$030D FS_MKDIR`](03-function-reference.md#os-030d) | 0, or the error |
+| `unsigned fs_delete(const char *path)` | [`$030E FS_DELETE`](03-function-reference.md#os-030e) | 0, or the error |
+| `unsigned fs_rename(const char *from, const char *to)` | [`$030F FS_RENAME`](03-function-reference.md#os-030f) | 0, or the error |
+| `unsigned fs_chdir(const char *path)` | [`$0310 FS_CHDIR`](03-function-reference.md#os-0310) | 0, or the error |
+| `unsigned fs_aget(struct fs_attr *b)` | [`$0311 FS_AGET`](03-function-reference.md#os-0311) | 0, or the error; `b->vlen` the value's length |
+| `unsigned fs_aset(struct fs_attr *b)` | [`$0312 FS_ASET`](03-function-reference.md#os-0312) | 0, or the error |
+| `unsigned fs_adel(struct fs_attr *b)` | [`$0313 FS_ADEL`](03-function-reference.md#os-0313) | 0, or the error |
+| `unsigned fs_anext(struct fs_attr *b)` | [`$0314 FS_ANEXT`](03-function-reference.md#os-0314) | 0, or the error; `b->tag` the next |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns
