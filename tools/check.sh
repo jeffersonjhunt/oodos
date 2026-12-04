@@ -12,7 +12,8 @@
 #      images the same under LC_ALL=C and en_US.UTF-8);
 #   5. the BDOS model's own tests, with its RAM card (oodos/test/test_model.py, test/sd/oodos-ram.sparse);
 #   6. the Guides against the sources they describe, then the check's own tests (make -C docs check);
-#   7. no clock figure written as a number where HZ should be (tools/clock_literals.py).
+#   7. no clock figure written as a number where HZ should be (tools/clock_literals.py);
+#   8. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check).
 #
 # Needs cc65 (ca65, ld65, ar65) and Python 3. Not here yet, as they need the emulator's sources (the ooe-6502
 # repository's since the split): make -C oodos check (its run6502 case), GW-BASIC's make test, and the books'
@@ -54,6 +55,7 @@ step gwlocale sh "$root/tools/gwlocale.sh"
 step model python3 -I "$root/oodos/test/test_model.py"
 step docs make -s -C "$root/docs" check
 step clock python3 -I "$root/tools/clock_literals.py"
+step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 
 if [ -n "$failed" ]; then
     echo "check: failed:$failed"

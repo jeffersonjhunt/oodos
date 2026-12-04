@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""oo2/, the OO-2's register map, refreshed from an oo-2 commit, or checked.
+
+    python3 -I tools/oo2_refresh.py OO2_REPO COMMIT   # oo2/ from that commit of an oo-2 checkout, then checked
+    python3 -I tools/oo2_refresh.py --check           # oo2/ is what oo2/MANIFEST says, and ca65 takes it
+
+oo2/ is a copy of oo-2's register map (hw/future/oodos2.md, S0; roadmap E2), held as oo1/ is: each file's sha256
+and the commit it came from in oo2/MANIFEST, and tools/check.sh checking them. Unlike oo1/ it isn't frozen: the OO-2
+is still being designed, so a refresh takes a newer commit, and the diff it leaves is reviewed like any other.
+The repository is only read (git show), never changed; COMMIT is any name git takes (main, a tag, a hash).
+
+The check also assembles a file that includes oo2/backplane.inc with ca65 --cpu 65816, so a map that no longer
+assembles on its own is caught here, not at the first program that includes it (skipped, and said, without ca65).
+"""
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OO2 = os.path.join(ROOT, "oo2")
+MANIFEST = os.path.join(OO2, "MANIFEST")
+
+# What oo2/ holds: oo-2's path -> the name here.
+FILES = [
+    ("backplane/bios/backplane.inc", "backplane.inc"),
+]
+
+HEADER = """\
+# The OO-2's register map for OODOS 2.x: a copy of oo-2's, not edited here (hw/future/oodos2.md, S0).
+#
+# Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
+# {short} ({full}):
+{mapping}
+# Refreshed from a newer commit by tools/oo2_refresh.py, which rewrites this file; tools/check.sh holds oo2/ to it.
+# A change to the OO-2's registers is oo-2's.
+#
+# sha256                                                            file
+"""
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-c", "safe.directory=*", "-C", repo, *args], check=True,
+                          stdout=subprocess.PIPE).stdout
+
+
+def refresh(repo, commit):
+    full = git(repo, "rev-parse", "--verify", commit + "^{commit}").decode().strip()
+    os.makedirs(OO2, exist_ok=True)
+    for src, dst in FILES:
+        data = git(repo, "show", f"{full}:{src}")
+        with open(os.path.join(OO2, dst), "wb") as f:
+            f.write(data)
+    width = max(len(src) for src, _ in FILES)
+    mapping = "\n".join(f"#   {src.ljust(width)}  ->  oo2/{dst}" for src, dst in FILES)
+    text = HEADER.format(short=full[:7], full=full, mapping=mapping)
+    text += "".join(f"{sha256(os.path.join(OO2, dst))}  {dst}\n" for _, dst in FILES)
+    with open(MANIFEST, "w") as f:
+        f.write(text)
+    print(f"oo2: {len(FILES)} file(s) from oo-2 {full[:12]}")
+
+
+def check():
+    ok = True
+    listed = {}
+    with open(MANIFEST) as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            digest, name = line.split()
+            listed[name] = digest
+    for _, dst in FILES:
+        path = os.path.join(OO2, dst)
+        if dst not in listed:
+            print(f"oo2: {dst} isn't in MANIFEST")
+            ok = False
+        elif not os.path.exists(path):
+            print(f"oo2: {dst} is missing")
+            ok = False
+        elif sha256(path) != listed[dst]:
+            print(f"oo2: {dst} isn't what MANIFEST says")
+            ok = False
+    for name in sorted(set(listed) - {dst for _, dst in FILES}):
+        print(f"oo2: MANIFEST names {name}, which oo2_refresh.py doesn't take")
+        ok = False
+    if shutil.which("ca65") is None:
+        print("oo2: no ca65, so backplane.inc not assembled")
+        return ok
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "map.s")
+        with open(src, "w") as f:
+            f.write('        .p816\n        .include "backplane.inc"\n')
+        run = subprocess.run(["ca65", "--cpu", "65816", "-I", OO2, src, "-o", os.path.join(tmp, "map.o")],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if run.returncode != 0 or run.stdout.strip():
+            print("oo2: backplane.inc doesn't assemble cleanly:\n" + run.stdout.decode(errors="replace"))
+            ok = False
+    return ok
+
+
+def main(argv):
+    if argv == ["--check"]:
+        return 0 if check() else 1
+    if len(argv) == 2 and not argv[0].startswith("-"):
+        refresh(argv[0], argv[1])
+        return 0 if check() else 1
+    sys.stderr.write(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
