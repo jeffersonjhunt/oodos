@@ -156,6 +156,9 @@ add_custom_command(
     COMMENT "S5's card: BOOT.BIN and DISK.IMG"
     VERBATIM)
 add_custom_target(oo2_blk_files ALL DEPENDS "${PROGS_BUILD}/BLKT.BIN" "${CMAKE_CURRENT_BINARY_DIR}/card2.img")
+# card2.img needs BOOT.BIN, which oo2_card builds: without this, a parallel build runs the kernel's make twice at once
+# and ld65 can read a half-written object.
+add_dependencies(oo2_blk_files oo2_card)
 
 add_executable(test_oo2_blk test_oo2_blk.cpp)
 add_dependencies(test_oo2_blk oo2_card oo2_blk_files)
