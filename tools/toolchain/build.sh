@@ -8,7 +8,7 @@
 # Docker here may be Docker-out-of-Docker, so nothing is bind-mounted: the sources go into the container on stdin as
 # a tar and the outputs come back the same way. The containers have no network and are removed when they end.
 #
-# OOFS is copied, never changed: the copy gets test/s1/oofs-int16.patch (both compilers: oofs's code that assumes
+# OOFS is copied, never changed: the copy gets test/s1/oofs-int16.patch unless oofs has the fix (both compilers: oofs's code that assumed
 # a 32-bit int) and, for vbcc, test/s1/oofs-vbcc.patch (a vbcc code-generation bug worked round). Both are findings
 # of the trial, not changes to oofs. Run the result with test/s1/run816.cpp against ooe-6502's test API.
 #
@@ -38,7 +38,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/oofs" "$out"
 (cd "$oofs" && tar cf - lib include) | tar xf - -C "$tmp/oofs"
-patch -s -d "$tmp/oofs" -p1 < "$root/test/s1/oofs-int16.patch"
+# oofs fixed its 16-bit int loops on 2026-12-04: the patch goes on an older tree only
+if patch -s -d "$tmp/oofs" -p1 -R --dry-run < "$root/test/s1/oofs-int16.patch" > /dev/null 2>&1; then
+    echo "oofs has the 16-bit int fix: oofs-int16.patch not applied"
+else
+    patch -s -d "$tmp/oofs" -p1 < "$root/test/s1/oofs-int16.patch"
+fi
 if [ "$cc" = vbcc ]; then
     patch -s -d "$tmp/oofs" -p1 < "$root/test/s1/oofs-vbcc.patch"
     image=oodos-s1-vbcc:dev
