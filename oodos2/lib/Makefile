@@ -16,7 +16,7 @@ CFLAGS := -c99 -O0 -near-threshold=0 -I../include
 VASM := vasm6502_oldstyle -816 -vobj3 -quiet -nowarn=62 -opt-branch -ldots -Fvobj
 
 vpath %.c $(sort $(dir $(SRC))) .
-OBJS := $(OUT)/crt0.o $(OUT)/oscall.o $(OUT)/os.o $(patsubst %.c,$(OUT)/%.o,$(notdir $(SRC)))
+OBJS := $(OUT)/crt0.o $(OUT)/oscall.o $(OUT)/dpfix.o $(OUT)/os.o $(patsubst %.c,$(OUT)/%.o,$(notdir $(SRC)))
 
 all: $(OUT)/$(NAME).BIN
 
@@ -34,6 +34,10 @@ $(OUT)/crt0.o: crt0.s
 	$(VASM) $< -o $@
 
 $(OUT)/oscall.o: oscall.s
+	@mkdir -p $(OUT)
+	$(VASM) $< -o $@
+
+$(OUT)/dpfix.o: dpfix.s
 	@mkdir -p $(OUT)
 	$(VASM) $< -o $@
 

@@ -206,6 +206,11 @@ os_version:
         inx
         cpx     #2 * OS_GROUPS
         bcc     :-
+        lda     ofs_up                 ; (S6) no OOFS.BIN: no file group, its version 0
+        and     #$00FF
+        bne     :+
+        stz     ov_buf + OSV_GROUPS + 2 * (FS_MOUNT >> 8)
+:
         A8
         ldy     #0
 :       lda     ov_buf,y
@@ -298,14 +303,19 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-grp_n:          .word   2, 4           ; each group's operations
-grp_tab:        .word   .loword(g_sys), .loword(g_con)
-grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON
+grp_n:          .word   2, 4, 0, FS_OPS ; each group's operations (memory's, $02, none yet)
+grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs)
+grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS ; (the files' 0 without OOFS.BIN: os_version)
 g_sys:          .word   .loword(os_version), .loword(os_exit)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
+; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
+g_fs:           .repeat FS_OPS
+                .word   .loword(fs_h)
+                .endrepeat
+        .assert FS_MOUNT = $0300 && FS_ANEXT = $0314, error, "g_fs: os.inc's group $03"
         .code
 
 ; --- the kernel's errors in D1's set ------------------------------------------------------------------------------
@@ -544,6 +554,8 @@ prog_end:
         cli                            ; (prog_run is called with interrupts on: the idle loop)
         A8
         lda     #K_PID
+        jsr     ofs_end                ; (S6) its files closed, the volumes synced into the cache
+        lda     #K_PID
         jsr     k_owner_free
         jsr     k_crlf
         jsr     k_flush                ; (S5) the cache's writes on the card
@@ -621,6 +633,9 @@ dec8:
 nmi_k:
         .a16
         .i16
+        lda     f:ofs_busy             ; (S6) OOFS.BIN's C (bank 3 up) is the kernel's: later
+        and     #$0080
+        bne     @later
         lda     6,s
         and     #$00FF
         cmp     #^PH_BASE
@@ -642,6 +657,9 @@ trap_k:
         .a16
         .i16
         tax
+        lda     f:ofs_busy             ; (S6) in OOFS.BIN's C: the kernel's own fault
+        and     #$0080
+        bne     @halt
         lda     6,s
         and     #$00FF
         cmp     #^PH_BASE

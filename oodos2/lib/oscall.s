@@ -9,6 +9,10 @@
 
 OS_CALL = $00F800
 
+; The pseudo-registers are crt0.s's, in the direct page: said so here, as vbcc says it in its own output, or vasm
+; takes them for absolute addresses in the data bank (as S4's os_call did, unseen until S6: hw/future/s6-oofs.md).
+        zpage   r0,r1,r2,r3
+
         section "text","acrx"
         a16
         x16

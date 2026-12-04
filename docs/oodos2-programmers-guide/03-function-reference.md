@@ -20,7 +20,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 18 bytes for two groups):
+`OSV_SIZE`, 22 bytes for four groups):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -33,7 +33,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`); 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -234,6 +234,786 @@ Each character as [`CON_OUT`](#os-0100) writes it.
 #### Since
 
 OODOS 2.0-dev build 3
+
+#### Status
+
+**built**
+
+## Group $03: files
+
+Volumes and the files on them: OOFS, through `OOFS.BIN`, which the kernel loads from the card at boot. Interface
+version 1; 0, and every call `E_NOFUNC`, if the card had no `OOFS.BIN` ([chapter 5](05-files.md) says how volumes,
+paths and handles work). Every block below starts with its length word ([parameter blocks](01-the-system-call.md#parameter-blocks));
+os.inc names each block's offsets (`MTB_`, `VIB_`, `OPB_`, `RWB_`, `SKB_`, `TRB_`, `FIB_`, `RNB_`, `ATB_`) and
+os.h has each as a struct. A pointer in a block is 4 bytes, a 24-bit address and a 0. Any call may also return
+`E_IO`, `E_NOMEDIA` or `E_CHANGED` when the card fails, is out or was changed ([chapter 5](05-files.md#a-card-change)),
+and `E_DAMAGED` when the volume breaks the format's rules.
+
+<a id="os-0300"></a>
+### $0300 FS_MOUNT: mount an OOFS volume
+
+#### Entry
+
+X `$0300`. A/Y a pointer to a block, `struct fs_mount`, 12 bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `MTB_LEN` | 12 (4 at least) |
+| 2 | 2 | `MTB_FLAGS` | bit 0 `FSM_RDONLY`, read-only; bit 1 `FSM_CARD`, the whole card, not an image file on it; the rest 0 |
+| 4 | 4 | `MTB_PATH` | the image file's path on the card's FAT volume, 0-ended, 63 characters at most (not read with `FSM_CARD`) |
+| 8 | 4 | `MTB_NAME` | the name to mount it as, 0-ended, without the `:`; 0 for the volume's own name |
+
+#### Exit
+
+Carry clear. A the volume's number, 0-7 (`FS_VOLUMES` at once). X not kept.
+
+#### Errors
+
+`E_BADARG` (a flag not known, or the block short); `E_BADNAME` (no path, or the name isn't a volume name: 1-31
+characters from `!` to `~`, neither `:` nor `/`; with no name given, the volume's own isn't one); `E_EXISTS` (a
+mounted volume has that name, in any case); `E_BUSY` (that image, or the card, is mounted already); `E_FULL` (8
+volumes mounted, or 7 image files); `E_NOTFOUND` (no such file on the card); `E_WPROT` (the card's switch is on and
+`FSM_RDONLY` isn't given); `E_NOMEM`; `E_BADFS` (no OOFS volume there, or a format version OODOS doesn't read);
+`E_DAMAGED`; `E_IO`, `E_NOMEDIA`.
+
+#### Side effects
+
+The volume is the system's until [`FS_UNMOUNT`](#os-0301), whichever program mounted it: it stays mounted when that
+program ends. An image file is mounted on the card as one of its units 1-7; the volume's context and two node
+buffers take about 22 KB of memory.
+
+#### C
+
+`unsigned fs_mount(struct fs_mount *b, unsigned *vol)`: 0 and `*vol`, or the error; `b->len` set for it.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0301"></a>
+### $0301 FS_UNMOUNT: unmount a volume
+
+#### Entry
+
+X `$0301`. A/Y a pointer to the volume's name, 0-ended, with or without its `:`.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_BADNAME`; `E_NOTFOUND` (no volume of that name); `E_BUSY` (a handle is open on it); `E_IO`, `E_NOMEDIA`,
+`E_CHANGED` (the volume is dropped, as after any card change).
+
+#### Side effects
+
+Its changes written and barriered on the card, and the image file unmounted from the card. A program whose current
+volume it was has none until [`FS_CHDIR`](#os-0310).
+
+#### C
+
+`unsigned fs_unmount(const char *name)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0302"></a>
+### $0302 FS_VOLINFO: a mounted volume's description
+
+#### Entry
+
+X `$0302`. A/Y a pointer to a block, `struct fs_volinfo`, 128 bytes; in it `VIB_INDEX`, which volume: the nth
+mounted, from 0.
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VIB_LEN` | in: the room (4 at least); out: the bytes filled |
+| 2 | 2 | `VIB_INDEX` | in: n |
+| 4 | 2 | `VIB_FLAGS` | bit 0 `FSV_RDONLY`, mounted read-only; bit 1 `FSV_CARD`, the whole card |
+| 6 | 2 | `VIB_UNIT` | its block unit: 0 the card, 1-7 an image file |
+| 8 | 4 | `VIB_BLOCKS` | its blocks |
+| 12 | 4 | `VIB_FREE` | those free |
+| 16 | 4 | `VIB_BSIZE` | a block's bytes |
+| 20 | 4 | `VIB_FILES` | its files |
+| 24 | 4 | `VIB_FOLDERS` | its folders, the root not counted |
+| 28 | 4 | `VIB_CHANGE` | the volume's change counter |
+| 32 | 32 | `VIB_NAME` | the name it is mounted as, 0-ended |
+| 64 | 64 | `VIB_LABEL` | the volume's own name, 0-ended |
+
+#### Exit
+
+Carry clear. A the volume's number. The block filled, as far as its length allows. X not kept.
+
+#### Errors
+
+`E_BADARG`; `E_NOTFOUND` (fewer than n + 1 volumes are mounted: a program counts them up from 0 until this).
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fs_volinfo(struct fs_volinfo *b)`: `b->len` set for it; `b->index` first.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0303"></a>
+### $0303 FS_SYNC: every volume's changes on the card
+
+#### Entry
+
+X `$0303`.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+The first volume's failure: `E_IO`, `E_NOMEDIA`, `E_CHANGED`.
+
+#### Side effects
+
+Every read-write volume's changes in the sector cache, then a barrier on its unit: on the card when the call
+returns. A program's end does the same for it.
+
+#### C
+
+`unsigned fs_sync(void)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0304"></a>
+### $0304 FS_OPEN: open a file or a folder
+
+#### Entry
+
+X `$0304`. A/Y a pointer to a block, `struct fs_open`, 8 bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `OPB_LEN` | 8 |
+| 2 | 2 | `OPB_MODE` | `FSO_READ` 1, `FSO_WRITE` 2 (one or both); `FSO_CREATE` 4, a file made if the name isn't there; `FSO_TRUNC` 8, its length set to 0 (with `FSO_WRITE`); `FSO_EXCL` `$10`, with `FSO_CREATE`, `E_EXISTS` if it is there; `FSO_APPEND` `$20`, each write at the end (with `FSO_WRITE`) |
+| 4 | 4 | `OPB_PATH` | the path, 0-ended, 511 bytes at most |
+
+#### Exit
+
+Carry clear. A the handle, 1-32. The position 0. X not kept.
+
+#### Errors
+
+`E_BADARG` (a mode that breaks the rules above); `E_FULL` (32 handles open, every program's together);
+`E_NOTFOUND` (no such volume, folder on the way, or file without `FSO_CREATE`); `E_NOTDIR` (a file on the way);
+`E_ISDIR` (a folder with `FSO_WRITE`); `E_EXISTS` (`FSO_EXCL`); `E_BADNAME` (a path too long, or a name the format
+refuses, made by `FSO_CREATE`); `E_WPROT` (`FSO_WRITE` or `FSO_CREATE` on a volume mounted read-only, or
+`FSO_WRITE` on a file marked LOCKED); `E_NOSPACE`.
+
+#### Side effects
+
+A file made is typed from its name's extension by the volume's type table (OOFS's). A folder opened read-only gives
+a handle for [`FS_READDIR`](#os-030c). The handle is the program's, and closed at its end.
+
+#### C
+
+`unsigned fs_open(const char *path, unsigned mode, unsigned *handle)`: 0 and `*handle`, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0305"></a>
+### $0305 FS_CLOSE: close a handle
+
+#### Entry
+
+X `$0305`. A the handle.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND` (not an open handle of this program's).
+
+#### Side effects
+
+None on the volume: every write is in the cache from its call on, and on the card at the next barrier
+([`FS_SYNC`](#os-0303), the program's end, or OOFS's own). A handle answering `E_CHANGED` is closed without error.
+
+#### C
+
+`unsigned fs_close(unsigned handle)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0306"></a>
+### $0306 FS_READ: read from a file
+
+#### Entry
+
+X `$0306`. A/Y a pointer to a block, `struct fs_rw`, 12 bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `RWB_LEN` | 12 (10 at least) |
+| 2 | 2 | `RWB_HANDLE` | the handle, opened with `FSO_READ` |
+| 4 | 4 | `RWB_BUF` | where the bytes go; it may not cross a bank |
+| 8 | 2 | `RWB_COUNT` | how many, 0-65,535 |
+| 10 | 2 | `RWB_DONE` | out: how many were read |
+
+#### Exit
+
+Carry clear. A the bytes read: fewer than asked at the file's end, 0 there. The position moved on by as many. X not
+kept.
+
+#### Errors
+
+`E_NOTFOUND` (no such handle); `E_ISDIR` (a folder's); `E_BADARG` (not opened for reading, or the buffer crosses a
+bank); `E_CHANGED`. On an error `RWB_DONE` says how much was read before it.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fs_read(unsigned handle, void *buf, unsigned count, unsigned *done)`: 0 or the error; `*done` either way.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0307"></a>
+### $0307 FS_WRITE: write to a file
+
+#### Entry
+
+X `$0307`. A/Y a pointer to a `struct fs_rw` as [`FS_READ`](#os-0306)'s, `RWB_BUF` the bytes to write and the handle
+opened with `FSO_WRITE`.
+
+#### Exit
+
+Carry clear. A the bytes written, all of them. The position moved on by as many. X not kept.
+
+#### Errors
+
+As `FS_READ`'s, and `E_NOSPACE` (the volume filled: `RWB_DONE` says how much went in); `E_BADARG` (not opened for
+writing).
+
+#### Side effects
+
+The file grows past its end as needed; writing past the end after a seek leaves a gap that reads as zeros. With
+`FSO_APPEND` each write goes at the file's end, wherever the position was. The data is in the sector cache when the
+call returns ([`FS_SYNC`](#os-0303)).
+
+#### C
+
+`unsigned fs_write(unsigned handle, const void *buf, unsigned count, unsigned *done)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0308"></a>
+### $0308 FS_SEEK: a handle's position
+
+#### Entry
+
+X `$0308`. A/Y a pointer to a block, `struct fs_seek`, 10 bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SKB_LEN` | 10 |
+| 2 | 2 | `SKB_HANDLE` | the handle, a file's |
+| 4 | 4 | `SKB_OFFSET` | the offset, signed |
+| 8 | 2 | `SKB_WHENCE` | `FSS_SET` 0, from the start (the offset not negative); `FSS_CUR` 1, from the position; `FSS_END` 2, from the end |
+
+#### Exit
+
+Carry clear. A and X the new position, low word in A. An offset of 0 from `FSS_CUR` asks the position.
+
+#### Errors
+
+`E_NOTFOUND`; `E_ISDIR`; `E_BADARG` (a position before 0 or past 4 GB, or a whence not known); `E_CHANGED`.
+
+#### Side effects
+
+None: a position past the end is allowed, and a write there makes the gap.
+
+#### C
+
+`unsigned fs_seek(unsigned handle, long offset, unsigned whence, unsigned long *pos)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0309"></a>
+### $0309 FS_TRUNCATE: a file's length
+
+#### Entry
+
+X `$0309`. A/Y a pointer to a block, `struct fs_trunc`, 8 bytes: `TRB_LEN` 8, `TRB_HANDLE` (+2, opened with
+`FSO_WRITE`), `TRB_LENGTH` (+4, 4 bytes) the new length.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND`; `E_ISDIR`; `E_BADARG` (not opened for writing); `E_NOSPACE` (made longer, and no room); `E_CHANGED`.
+
+#### Side effects
+
+Shorter: the bytes past it freed. Longer: zeros. The position doesn't move.
+
+#### C
+
+`unsigned fs_truncate(unsigned handle, unsigned long length)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-030a"></a>
+### $030A FS_INFO: an entry's description
+
+#### Entry
+
+X `$030A`. A/Y a pointer to a block, `struct fs_info`, 350 bytes; in it `FIB_PATH`, or (`FIB_PATH` 0)
+`FIB_HANDLE`:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `FIB_LEN` | in: the room (12 at least); out: the bytes filled |
+| 2 | 2 | `FIB_HANDLE` | in: a handle, when `FIB_PATH` is 0 |
+| 4 | 4 | `FIB_PATH` | in: a path, or 0 |
+| 8 | 2 | `FIB_WHICH` | in: [`FS_SETINFO`](#os-030b)'s fields |
+| 10 | 2 | | reserved, 0 |
+| 12 | 4 | `FIB_ID` | the entry's ID on its volume (the root's is 1) |
+| 16 | 4 | `FIB_PARENT` | its folder's ID |
+| 20 | 2 | `FIB_KIND` | `FSK_FOLDER` 1, `FSK_FILE` 2 |
+| 22 | 2 | `FIB_FLAGS` | `FSF_LOCKED` 1, `FSF_HIDDEN` 2, `FSF_SYSTEM` 4, `FSF_BUNDLE` 8, `FSF_CUSTOMICON` `$10`, `FSF_ARCHIVED` `$20` |
+| 24 | 4 | `FIB_TYPE` | a file's type, four characters |
+| 28 | 4 | `FIB_CREATOR` | its creator |
+| 32 | 4 | `FIB_CREATED` | the times, FAT's packed date and time (date high); 0 none |
+| 36 | 4 | `FIB_MODIFIED` | |
+| 40 | 4 | `FIB_ACCESSED` | |
+| 44 | 4 | `FIB_LENGTH` | a file's bytes; 0 for a folder |
+| 48 | 4 | `FIB_ALENGTH` | its attribute stream's bytes |
+| 52 | 4 | `FIB_ENTRIES` | a folder's entries |
+| 56 | 4 | `FIB_CHANGE` | a folder's change counter |
+| 60 | 32 | `FIB_FINDER` | the Finder's bytes, OOFS's own |
+| 92 | 2 | `FIB_NAMELEN` | the name's bytes |
+| 94 | 256 | `FIB_NAME` | the name, Latin-1, 0-ended; the root's is empty |
+
+#### Exit
+
+Carry clear. The block filled as far as its length allows. A and X not kept.
+
+#### Errors
+
+`E_BADARG`; `E_NOTFOUND` (no such entry or handle); `E_NOTDIR`; `E_BADNAME`; `E_CHANGED`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fs_info(struct fs_info *b)`: `b->len`, and `b->path` or `b->handle`, set first.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-030b"></a>
+### $030B FS_SETINFO: change an entry's description
+
+#### Entry
+
+X `$030B`. A/Y a pointer to a `struct fs_info` as [`FS_INFO`](#os-030a)'s, the entry named the same way, and
+`FIB_WHICH` the fields to set from the block: `FSW_FLAGS` 1, `FSW_CREATED` 2, `FSW_MODIFIED` 4, `FSW_ACCESSED` 8,
+`FSW_TYPE` `$10`, `FSW_CREATOR` `$20`, `FSW_FINDER` `$40`.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_BADARG` (a bit of `FIB_WHICH` not known); `E_NOTFOUND`; `E_WPROT` (the volume read-only, or the entry LOCKED
+and anything asked but the LOCKED flag itself and the access time); `E_CHANGED`.
+
+#### Side effects
+
+The fields set. Setting LOCKED makes the entry unchangeable: no write, truncation, rename, move, delete or
+description change but LOCKED and the access time, until it is cleared.
+
+#### C
+
+`unsigned fs_setinfo(struct fs_info *b)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-030c"></a>
+### $030C FS_READDIR: a folder's next entry
+
+#### Entry
+
+X `$030C`. A/Y a pointer to a `struct fs_info`, `FIB_HANDLE` a folder's handle ([`FS_OPEN`](#os-0304) read-only).
+
+#### Exit
+
+Carry clear. The block filled as [`FS_INFO`](#os-030a) fills it, for the folder's next entry, in the volume's name
+order. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND` past the last entry (or no such handle); `E_NOTDIR` (a file's handle); `E_CHANGED`.
+
+#### Side effects
+
+The handle's place in the folder moves on, by the last name given: entries made or removed meanwhile are seen or
+not as their names fall before or after it.
+
+#### C
+
+`unsigned fs_readdir(struct fs_info *b)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-030d"></a>
+### $030D FS_MKDIR: make a folder
+
+#### Entry
+
+X `$030D`. A/Y a pointer to the new folder's path, 0-ended.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_EXISTS`; `E_NOTFOUND` (a folder on the way isn't there); `E_NOTDIR`; `E_BADNAME`; `E_WPROT`; `E_NOSPACE`;
+`E_CHANGED`.
+
+#### Side effects
+
+None else.
+
+#### C
+
+`unsigned fs_mkdir(const char *path)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-030e"></a>
+### $030E FS_DELETE: delete a file or an empty folder
+
+#### Entry
+
+X `$030E`. A/Y a pointer to the path, 0-ended.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND`; `E_NOTEMPTY` (a folder with entries); `E_BUSY` (a handle is open on it); `E_WPROT` (read-only, or
+LOCKED); `E_BADARG` (a volume's root); `E_CHANGED`.
+
+#### Side effects
+
+Its blocks freed.
+
+#### C
+
+`unsigned fs_delete(const char *path)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-030f"></a>
+### $030F FS_RENAME: rename or move an entry
+
+#### Entry
+
+X `$030F`. A/Y a pointer to a block, `struct fs_rename`, 12 bytes: `RNB_LEN` 12, 2 bytes reserved (0),
+`RNB_FROM` (+4) the entry's path and `RNB_TO` (+8) its new one, both 0-ended, on the same volume.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND`; `E_EXISTS` (another entry has the new name); `E_BADARG` (two volumes, a root, or a folder moved
+into itself); `E_WPROT` (read-only, or LOCKED); `E_BADNAME`; `E_CHANGED`.
+
+#### Side effects
+
+A file's type is set again from its new name, as when it was made. An open handle on it keeps working: a handle
+holds the entry, not its path. A rename that changes only the case of a name is allowed.
+
+#### C
+
+`unsigned fs_rename(const char *from, const char *to)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0310"></a>
+### $0310 FS_CHDIR: the current volume and folder
+
+#### Entry
+
+X `$0310`. A/Y a pointer to a folder's path, 0-ended.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND`; `E_NOTDIR`; `E_BADNAME`; `E_CHANGED`.
+
+#### Side effects
+
+The program's current volume and folder are that folder's: a path with no volume starts there, and so does
+`VOL:path` on the same volume ([chapter 5](05-files.md#paths)). A program starts with none.
+
+#### C
+
+`unsigned fs_chdir(const char *path)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0311"></a>
+### $0311 FS_AGET: an attribute item's value
+
+#### Entry
+
+X `$0311`. A/Y a pointer to a block, `struct fs_attr`, 24 bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `ATB_LEN` | in: 24 (12 at least); out: the bytes filled |
+| 2 | 2 | `ATB_HANDLE` | a handle, when `ATB_PATH` is 0 |
+| 4 | 4 | `ATB_PATH` | the entry's path, or 0 |
+| 8 | 4 | `ATB_TAG` | the item's tag, four characters |
+| 12 | 4 | `ATB_BUF` | where its value goes (`FS_ASET`: the value); it may not cross a bank |
+| 16 | 4 | `ATB_CAP` | the buffer's room (`FS_ASET`: the value's bytes) |
+| 20 | 4 | `ATB_VLEN` | out: the value's bytes |
+
+#### Exit
+
+Carry clear. As much of the value as fits in the buffer, and `ATB_VLEN` its whole length. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND` (no such entry, or no item with that tag); `E_BADARG` (the buffer crosses a bank, or is too small:
+`ATB_VLEN` is filled even then); `E_CHANGED`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fs_aget(struct fs_attr *b)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0312"></a>
+### $0312 FS_ASET: set an attribute item
+
+#### Entry
+
+X `$0312`. A/Y a pointer to a `struct fs_attr` as [`FS_AGET`](#os-0311)'s: `ATB_TAG`, and the value at `ATB_BUF`,
+`ATB_CAP` bytes.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND`; `E_WPROT` (read-only, or LOCKED); `E_NOSPACE`; `E_BADARG`; `E_CHANGED`.
+
+#### Side effects
+
+The item replaced if the entry has one with that tag, else added: the entry's attribute stream (OOFS's
+"OOAT" items).
+
+#### C
+
+`unsigned fs_aset(struct fs_attr *b)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0313"></a>
+### $0313 FS_ADEL: remove an attribute item
+
+#### Entry
+
+X `$0313`. A/Y a pointer to a `struct fs_attr`, the entry and `ATB_TAG`.
+
+#### Exit
+
+Carry clear. A and X not kept.
+
+#### Errors
+
+`E_NOTFOUND` (no such entry or item); `E_WPROT`; `E_CHANGED`.
+
+#### Side effects
+
+None else.
+
+#### C
+
+`unsigned fs_adel(struct fs_attr *b)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
+
+#### Status
+
+**built**
+
+<a id="os-0314"></a>
+### $0314 FS_ANEXT: the next attribute item
+
+#### Entry
+
+X `$0314`. A/Y a pointer to a `struct fs_attr`, the entry, and `ATB_TAG` the tag before (four zeros for the
+first).
+
+#### Exit
+
+Carry clear. `ATB_TAG` the next item's tag, in the stream's order, and `ATB_VLEN` its value's bytes. A and X not
+kept.
+
+#### Errors
+
+`E_NOTFOUND` past the last item (or no such entry); `E_CHANGED`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fs_anext(struct fs_attr *b)`.
+
+#### Since
+
+OODOS 2.0-dev build 5
 
 #### Status
 

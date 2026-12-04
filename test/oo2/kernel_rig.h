@@ -32,7 +32,7 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.0-dev build 4\r\n";
+    const std::string TITLE = "OODOS 2.0-dev build 5\r\n";
     const std::string IDLE = "Idle: keys are echoed; ^T gives the status, ^R runs 02:0000.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;

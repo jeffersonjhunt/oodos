@@ -35,6 +35,8 @@ m_end:          .res    2              ; the table's end: m_n x RUN_SIZE
 m_at:           .res    2              ; a slot's offset
 m_cnt:          .res    2              ; a move's length - 1
 m_w:            .res    2              ; mem_free_owner: the offset written
+m_take:         .res    2              ; mem_take: 1 while it runs (fit takes m_tgt or nothing)
+m_tgt:          .res    2              ;   the page it asks for
 
         .bss
 m_pages:        .res    2              ; the CPU RAM's pages (RB_RAM / 256, at most K_PAGES_MAX)
@@ -197,10 +199,35 @@ mem_alloc:
         sec
         rts
 
-; fit (A16): in the gap m_cand to m_gap, m_req pages as m_flg asks. Carry clear: m_s their first page.
+; mem_take (S6): Y pages (1 or more) for owner A at page X exactly, as mem_alloc gives them (no flags): for an image
+; linked at a fixed place (OOFS.BIN). Carry clear: X that page. Carry set, A the error: K_E_BADARG, K_E_FULL, K_E_NOMEM
+; (not all of them free). A, X and Y changed.
+mem_take:
+        .a8
+        .i16
+        stx     m_tgt
+        pha
+        tyx                            ; the pages
+        ldy     #1
+        sty     m_take
+        ldy     #0                     ; no flags
+        pla
+        jsr     mem_alloc
+        stz     m_take                 ; (the low byte: the high one is always 0)
+        rts
+
+; fit (A16): in the gap m_cand to m_gap, m_req pages as m_flg asks (mem_take: at m_tgt). Carry clear: m_s their
+; first page.
 fit:
         .a16
-        lda     m_cand
+        lda     m_take
+        beq     @first
+        lda     m_tgt                  ; mem_take's: that page, if the gap starts at or before it
+        cmp     m_cand
+        bcc     @no
+        sta     m_s
+        bra     @size
+@first: lda     m_cand
         sta     m_s
         lda     m_flg
         and     #MF_BANK

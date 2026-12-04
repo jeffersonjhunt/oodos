@@ -48,7 +48,9 @@ changing.
 |---|---|---|---|
 | `$00` | the system | [`$0000 OS_VERSION`](03-function-reference.md#os-0000), [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | 1 |
 | `$01` | the console | [`$0100 CON_OUT`](03-function-reference.md#os-0100), [`$0101 CON_IN`](03-function-reference.md#os-0101), [`$0102 CON_STATUS`](03-function-reference.md#os-0102), [`$0103 CON_WRITE`](03-function-reference.md#os-0103) | 1 |
-| `$02` on | not yet: memory, files, devices and the rest come with their stages | | |
+| `$02` | memory: not yet (no functions; its version 0) | | 0 |
+| `$03` | files ([chapter 5](05-files.md)) | [`$0300 FS_MOUNT`](03-function-reference.md#os-0300), [`$0301 FS_UNMOUNT`](03-function-reference.md#os-0301), [`$0302 FS_VOLINFO`](03-function-reference.md#os-0302), [`$0303 FS_SYNC`](03-function-reference.md#os-0303), [`$0304 FS_OPEN`](03-function-reference.md#os-0304), [`$0305 FS_CLOSE`](03-function-reference.md#os-0305), [`$0306 FS_READ`](03-function-reference.md#os-0306), [`$0307 FS_WRITE`](03-function-reference.md#os-0307), [`$0308 FS_SEEK`](03-function-reference.md#os-0308), [`$0309 FS_TRUNCATE`](03-function-reference.md#os-0309), [`$030A FS_INFO`](03-function-reference.md#os-030a), [`$030B FS_SETINFO`](03-function-reference.md#os-030b), [`$030C FS_READDIR`](03-function-reference.md#os-030c), [`$030D FS_MKDIR`](03-function-reference.md#os-030d), [`$030E FS_DELETE`](03-function-reference.md#os-030e), [`$030F FS_RENAME`](03-function-reference.md#os-030f), [`$0310 FS_CHDIR`](03-function-reference.md#os-0310), [`$0311 FS_AGET`](03-function-reference.md#os-0311), [`$0312 FS_ASET`](03-function-reference.md#os-0312), [`$0313 FS_ADEL`](03-function-reference.md#os-0313), [`$0314 FS_ANEXT`](03-function-reference.md#os-0314) | 1; 0 without `OOFS.BIN` |
+| `$04` on | not yet: processes, devices and the rest come with their stages | | |
 
 **A number with no function**, whether its group is unknown or its operation past the group's last, returns carry
 set and `E_NOFUNC`. That is never a fault: a program may try a function and fall back.
@@ -79,11 +81,19 @@ One set of 16-bit codes for every group, returned in A with carry set. 0 is neve
 | `$000A` | `E_NOMEDIA` | no card in the slot |
 | `$000B` | `E_WPROT` | write-protected, or mounted read-only |
 | `$000C` | `E_CHANGED` | the card was changed since the last call: what OODOS had cached of it is gone |
+| `$000D` | `E_EXISTS` | the name is taken (in any case) |
+| `$000E` | `E_NOTEMPTY` | the folder has entries |
+| `$000F` | `E_NOTDIR` | a file where a folder is needed |
+| `$0010` | `E_ISDIR` | a folder where a file is needed |
+| `$0011` | `E_BADNAME` | a name or path the rules refuse |
+| `$0012` | `E_NOSPACE` | the volume is full |
+| `$0013` | `E_BADFS` | no OOFS volume there, or one of a format version OODOS doesn't read |
+| `$0014` | `E_DAMAGED` | the volume breaks the format's rules, or is marked damaged: fsck.oofs on a host first |
 
 The kernel's own routines have codes of their own inside OODOS; a call that wraps one maps them into this set, so a
-program only ever sees these. The file group's codes (OOFS's) will be mapped into the same set when it comes; the
-device codes, 9 to 12, are the block devices' (OODOS 2.0-dev build 4), which no call returns yet: the file group
-will.
+program only ever sees these. The device codes, 9 to 12, are the block devices' (OODOS 2.0-dev build 4); the file
+group (build 5) returns them, and its own from 13, OOFS's codes mapped into this set once
+([chapter 5](05-files.md#errors)).
 
 ## Versions
 

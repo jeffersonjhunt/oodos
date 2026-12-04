@@ -52,5 +52,194 @@
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.0-dev build 3",
   "status": "built"
+ },
+ {
+  "number": "$0300",
+  "name": "FS_MOUNT",
+  "documented": true,
+  "anchor": "os-0300",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0301",
+  "name": "FS_UNMOUNT",
+  "documented": true,
+  "anchor": "os-0301",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0302",
+  "name": "FS_VOLINFO",
+  "documented": true,
+  "anchor": "os-0302",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0303",
+  "name": "FS_SYNC",
+  "documented": true,
+  "anchor": "os-0303",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0304",
+  "name": "FS_OPEN",
+  "documented": true,
+  "anchor": "os-0304",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0305",
+  "name": "FS_CLOSE",
+  "documented": true,
+  "anchor": "os-0305",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0306",
+  "name": "FS_READ",
+  "documented": true,
+  "anchor": "os-0306",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0307",
+  "name": "FS_WRITE",
+  "documented": true,
+  "anchor": "os-0307",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0308",
+  "name": "FS_SEEK",
+  "documented": true,
+  "anchor": "os-0308",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0309",
+  "name": "FS_TRUNCATE",
+  "documented": true,
+  "anchor": "os-0309",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$030A",
+  "name": "FS_INFO",
+  "documented": true,
+  "anchor": "os-030a",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$030B",
+  "name": "FS_SETINFO",
+  "documented": true,
+  "anchor": "os-030b",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$030C",
+  "name": "FS_READDIR",
+  "documented": true,
+  "anchor": "os-030c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$030D",
+  "name": "FS_MKDIR",
+  "documented": true,
+  "anchor": "os-030d",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$030E",
+  "name": "FS_DELETE",
+  "documented": true,
+  "anchor": "os-030e",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$030F",
+  "name": "FS_RENAME",
+  "documented": true,
+  "anchor": "os-030f",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0310",
+  "name": "FS_CHDIR",
+  "documented": true,
+  "anchor": "os-0310",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0311",
+  "name": "FS_AGET",
+  "documented": true,
+  "anchor": "os-0311",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0312",
+  "name": "FS_ASET",
+  "documented": true,
+  "anchor": "os-0312",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0313",
+  "name": "FS_ADEL",
+  "documented": true,
+  "anchor": "os-0313",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
+ },
+ {
+  "number": "$0314",
+  "name": "FS_ANEXT",
+  "documented": true,
+  "anchor": "os-0314",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 5",
+  "status": "built"
  }
 ]

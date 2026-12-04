@@ -136,7 +136,8 @@ sd_take_change:
 ; --- identifying the card -------------------------------------------------------------------------------------------
 
 ; sd_ident: the card in the slot, started up, and IDENTIFY read: sd_secs and sd_uf for unit 0 (the card: up,
-; read-only if write-protected) and units 1-7 (up if mounted, read-only as the card says); then the word port
+; read-only if write-protected) and units 1-7 (up if mounted, read-only as the card says or if the card is
+; write-protected); then the word port
 ; checked (above) into sd_wide and sd_swapped; sd_known set. Carry set, A K_E_NOMEDIA (no module, no card, not
 ; started) or K_E_IO. A, X and Y changed.
 sd_ident:
@@ -199,7 +200,11 @@ sd_ident:
         A8
         lda     sd_id + K_SD_ID_UNITS + 4,x
         and     #SDU_UP | SDU_RO       ; (the card's bits: mounted, read-only)
-        phx
+        bit     #SDU_UP
+        beq     :+
+        ora     sd_uf                  ; read-only too if the card is write-protected (S6: a write would fail,
+        and     #SDU_UP | SDU_RO       ;   and so should be refused at the mount, not at a barrier)
+:       phx
         pha
         A16
         tya

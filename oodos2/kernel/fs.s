@@ -1,0 +1,472 @@
+; fs.s: the file group's kernel side (stage S6, D1, D9, S5's P9: hw/future/s6-oofs.md): OOFS.BIN loaded from the card
+; at boot, the shim by which the kernel calls its C, group $03's handler, a program's end, and the far entries the
+; image imports beside the block layer's.
+;
+; OOFS.BIN is liboofs and oodos2/fs's file group (fs.c), built by vbcc and linked at OFS_BASE ($030000) with a header
+; (kernel.inc's OFH_; oodos2/fs/head.s). ofs_load, after the block layer is up and the console is, mounts the card's
+; OOFS.BIN as block unit OFS_UNIT (S5's blk_mount: the card serves the FAT file), reads its header, takes its pages at
+; OFS_BASE for the kernel (mem_take, OWN_KERNEL: never freed), reads the rest into them, unmounts the unit, zeroes the
+; BSS, fills its import table, gives it a direct page from the pool, and calls its fs_init. If any of that fails the
+; kernel says why and carries on with no files: group $03's calls return E_NOFUNC, and OS_VERSION gives the group
+; version 0.
+;
+; The shim (ofs_enter): the C runs on the kernel's own stack (8 KB, S4's P12) with its own direct page (vbcc's
+; pseudo-registers) and the data bank $03; an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
+; pointer to of_args (fs.h's struct fs_args, in this bank), and gives its result in A. While it runs, ofs_busy is set:
+; a Break or a BRK then is the kernel's (nmi_k, trap_k), so a program's Break never cuts a liboofs transaction short;
+; it is acted on at the call's return, as for any call.
+
+        .include "kernel.inc"
+
+        .zeropage
+of_p:           .res    4              ; a 24-bit pointer (+3 0)
+of_i:           .res    2              ; a count
+
+        .bss
+of_args:        .res    OFA_SIZE       ; the C's argument: fs.h's struct fs_args
+ofs_up:         .res    1              ; 1: OOFS.BIN is loaded and started, group $03 is there
+ofs_busy:       .res    1              ; bit 7: its C is running
+ofs_dp:         .res    2              ; its direct page (a pool page, OWN_KERNEL)
+ofs_pages:      .res    2              ; its pages from OFS_BASE
+ofs_res:        .res    2              ; ofs_enter: what the C returned
+of_req:         .res    BR_SIZE        ; ofs_load's block requests
+of_sec:         .res    SECTOR         ;   and the image's first sector, read before its pages are taken
+of_secs:        .res    2              ;   the sectors to read: the file's, up to its BSS
+of_lba:         .res    2              ;   the next one
+
+        .code
+
+; --- loading OOFS.BIN ------------------------------------------------------------------------------------------------
+
+; ofs_load: at boot, after the banner: OOFS.BIN from the card, started; one line on the console says how it went.
+; A, X and Y changed.
+ofs_load:
+        .a8
+        .i16
+        ldx     #.loword(s_files)
+        jsr     k_puts
+        jsr     of_rq                  ; OOFS.BIN as unit OFS_UNIT, read-only
+        lda     #BRF_RO
+        sta     of_req + BR_FLAGS
+        ldx     #.loword(s_path)
+        stx     of_req + BR_BUF
+        lda     #^s_path
+        sta     of_req + BR_BUF + 2
+        ldx     #.loword(of_req)
+        jsr     blk_mount
+        bcc     @info
+        cmp     #K_E_NOTFOUND
+        beq     :+
+        jmp     @err
+:       ldx     #.loword(s_none)       ; no such file: no files, said
+        jmp     k_puts
+@info:  jsr     of_rq                  ; its size
+        ldx     #.loword(of_req)
+        jsr     blk_info
+        bcc     :+
+        jmp     @errun
+:       A16
+        lda     of_req + BR_LBA + 2
+        beq     :+
+        jmp     @badun16               ; (over 32 MB: not an image of ours)
+:
+        lda     of_req + BR_LBA
+        sta     of_secs
+        A8
+        jsr     of_rq                  ; its header: the first sector
+        lda     #1
+        sta     of_req + BR_COUNT
+        ldx     #.loword(of_sec)
+        stx     of_req + BR_BUF
+        lda     #^of_sec
+        sta     of_req + BR_BUF + 2
+        ldx     #.loword(of_req)
+        jsr     blk_read
+        bcs     @errun
+        ldx     #0
+:       lda     of_sec + OFH_MAGIC,x
+        cmp     s_magic,x
+        bne     @badun
+        inx
+        cpx     #4
+        bcc     :-
+        A16
+        lda     of_sec + OFH_LEN
+        cmp     #OFH_SIZE
+        bcc     @badun16
+        lda     of_sec + OFH_VER
+        cmp     #OFH_VERSION
+        bne     @badun16
+        lda     of_sec + OFH_BASE
+        cmp     #OFS_BASE >> 8
+        bne     @badun16
+        lda     of_sec + OFH_BSS
+        beq     @badun16
+        cmp     of_sec + OFH_PAGES
+        bcs     @badun16               ; (the BSS inside its pages)
+        inc     a
+        lsr     a                      ; the file's sectors at most: up to the BSS, rounded up
+        cmp     of_secs
+        bcs     :+
+        sta     of_secs
+:       lda     of_sec + OFH_PAGES
+        sta     ofs_pages
+        A8
+        lda     #OWN_KERNEL            ; its pages, where it is linked
+        ldx     #OFS_BASE >> 8
+        ldy     ofs_pages
+        jsr     mem_take
+        bcc     @read
+        jsr     of_unmount
+        ldx     #.loword(s_room)
+        jmp     k_puts
+@badun16:
+        A8
+@badun: jsr     of_unmount
+        ldx     #.loword(s_bad)
+        jmp     k_puts
+@errun: pha
+        jsr     of_unmount
+        pla
+@err:   jsr     k_oserr
+        stx     k_num
+        ldx     #.loword(s_err)
+        jsr     k_puts
+        jsr     k_dec
+        jmp     k_crlf
+@read:  ;  The file into its pages, a bank (128 sectors) a request.
+        ldx     #0
+        stx     of_lba
+@chunk: A16
+        lda     of_secs
+        sec
+        sbc     of_lba
+        beq     @loaded
+        cmp     #BLK_MAX + 1
+        bcc     :+
+        lda     #BLK_MAX
+:       pha
+        A8
+        jsr     of_rq
+        A16
+        pla
+        sta     of_req + BR_COUNT
+        lda     of_lba
+        sta     of_req + BR_LBA
+        asl     a
+        xba
+        and     #$00FF                 ; the bank: of_lba / 128 (of_lba is a multiple of 128)
+        clc
+        adc     #^OFS_BASE
+        A8
+        sta     of_req + BR_BUF + 2
+        ldx     #.loword(of_req)
+        jsr     blk_read
+        bcs     @rderr
+        A16
+        lda     of_lba
+        clc
+        adc     #BLK_MAX
+        cmp     of_secs
+        bcc     :+
+        lda     of_secs
+:       sta     of_lba
+        bra     @chunk
+@rderr: pha
+        jsr     of_unmount
+        lda     #OWN_KERNEL
+        ldx     #OFS_BASE >> 8
+        jsr     mem_free
+        pla
+        bra     @err
+@loaded:
+        A8
+        jsr     of_unmount
+        jsr     of_zero                ; its BSS
+        ;  The imports: each JML's operand, a far entry's address.
+        ldy     #0
+        ldx     #0
+:       lda     ofs_imports,y
+        sta     f:OFS_BASE + OFH_IMPORT + 1,x
+        lda     ofs_imports + 1,y
+        sta     f:OFS_BASE + OFH_IMPORT + 2,x
+        lda     ofs_imports + 2,y
+        sta     f:OFS_BASE + OFH_IMPORT + 3,x
+        iny
+        iny
+        iny
+        inx
+        inx
+        inx
+        inx
+        cpy     #ofs_imports_end - ofs_imports
+        bcc     :-
+        lda     #OWN_KERNEL            ; its direct page
+        ldx     #1
+        jsr     b0_alloc
+        bcc     :+
+        ldx     #.loword(s_nodp)
+        jmp     k_puts
+:       stx     ofs_dp
+        ldx     #OFE_INIT
+        jsr     ofs_enter
+        A16
+        lda     ofs_res
+        cmp     #OS_IFACE_FS
+        A8
+        beq     :+
+        ldx     #.loword(s_init)
+        jmp     k_puts
+:       lda     #1
+        sta     ofs_up
+        ldx     #.loword(s_up_a)
+        jsr     k_puts
+        A16
+        lda     ofs_pages
+        lsr     a
+        lsr     a
+        sta     k_num
+        A8
+        jsr     k_dec
+        ldx     #.loword(s_up_b)
+        jmp     k_puts
+
+; of_rq: of_req zeroed, its unit OFS_UNIT. X changed.
+of_rq:
+        .a8
+        .i16
+        ldx     #BR_SIZE - 1
+:       stz     of_req,x
+        dex
+        bpl     :-
+        lda     #OFS_UNIT
+        sta     of_req + BR_UNIT
+        rts
+
+; of_unmount: unit OFS_UNIT detached. A, X and Y changed; carry as blk_unmount left it.
+of_unmount:
+        .a8
+        .i16
+        jsr     of_rq
+        ldx     #.loword(of_req)
+        jmp     blk_unmount
+
+; of_zero: the image's BSS, its pages from OFH_BSS to OFH_PAGES, zeroed. A, X and Y changed.
+of_zero:
+        .a8
+        .i16
+        A16
+        lda     f:OFS_BASE + OFH_BSS
+        sta     of_i                   ; the page, from OFS_BASE's
+@page:  lda     of_i
+        cmp     ofs_pages
+        bcs     @done
+        clc
+        adc     #OFS_BASE >> 8         ; its number: its address / 256
+        xba
+        pha
+        and     #$FF00
+        sta     of_p                   ; its address in its bank
+        pla
+        and     #$00FF
+        sta     of_p + 2               ; its bank (and the 0 above)
+        ldy     #0
+        lda     #0
+:       sta     [of_p],y
+        iny
+        iny
+        cpy     #$0100
+        bcc     :-
+        inc     of_i
+        bra     @page
+@done:  A8
+        rts
+
+; --- the shim ---------------------------------------------------------------------------------------------------------
+
+; ofs_enter: X an entry (OFE_), of_args its argument. The C's result in ofs_res. From the kernel's main line, any
+; widths, D OS_DP and the data bank the kernel's; back as they were. A, X and Y changed.
+ofs_enter:
+        php
+        sep     #$20
+        .a8
+        lda     #$80
+        sta     ofs_busy
+        rep     #$38
+        .a16
+        .i16
+        txa
+        clc
+        adc     #.loword(ofs_calls)
+        tax                            ; the entry's stub, in ofs_calls
+        phb
+        phd
+        lda     ofs_dp
+        tcd                            ; the C's direct page
+        pea     ^OFS_BASE * $0101
+        plb
+        plb                            ; its data bank
+        lda     #.loword(of_args)
+        jsr     (0,x)                  ; (by the program bank: the kernel's, whatever the data bank)
+        pld
+        plb                            ; the kernel's again
+        sta     ofs_res
+        sep     #$20
+        .a8
+        stz     ofs_busy
+        plp
+        rts
+
+; Each entry's JSL: X the pointer's bank (of_args's), A its address already.
+oe_init:
+        ldx     #^of_args
+        jsl     OFS_BASE + OFH_ENTRY + OFE_INIT
+        rts
+oe_call:
+        ldx     #^of_args
+        jsl     OFS_BASE + OFH_ENTRY + OFE_CALL
+        rts
+oe_end:
+        ldx     #^of_args
+        jsl     OFS_BASE + OFH_ENTRY + OFE_END
+        rts
+
+; --- group $03 ------------------------------------------------------------------------------------------------------
+
+; fs_h: every operation of group $03 (oscall.s's table): A and Y the caller's, oc_fn the function. The call made in
+; the C (fs_call): carry clear and its A and X, or carry set and its error. E_NOFUNC without OOFS.BIN.
+fs_h:
+        .a16
+        .i16
+        sta     of_args + OFA_A
+        sta     of_args + OFA_PTR
+        tya
+        and     #$00FF
+        sta     of_args + OFA_PTR + 2
+        lda     oc_fn
+        and     #$00FF
+        sta     of_args + OFA_OP
+        lda     k_cur
+        sta     of_args + OFA_PROC
+        lda     #^k_procs
+        sta     of_args + OFA_PROC + 2
+        stz     of_args + OFA_RA
+        stz     of_args + OFA_RX
+        lda     ofs_up
+        and     #$00FF
+        beq     @nofunc
+        ldx     #OFE_CALL
+        jsr     ofs_enter
+        lda     ofs_res
+        bne     @err
+        ldx     of_args + OFA_RX
+        lda     of_args + OFA_RA
+        clc
+        rts
+@nofunc:
+        lda     #E_NOFUNC
+@err:   sec
+        rts
+
+; ofs_end: a program's end (oscall.s's prog_end): owner A's handles closed and every volume synced (its changes in
+; the cache, durable at the k_flush after), before its memory is freed. A failure is said. A, X and Y changed.
+ofs_end:
+        .a8
+        .i16
+        ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
+        cpx     #$0100
+        bcc     @ret
+        sta     of_args + OFA_A
+        stz     of_args + OFA_A + 1
+        A16
+        lda     k_cur
+        sta     of_args + OFA_PROC
+        lda     #^k_procs
+        sta     of_args + OFA_PROC + 2
+        A8
+        ldx     #OFE_END
+        jsr     ofs_enter
+        ldx     ofs_res
+        beq     @ret
+        stx     k_num
+        ldx     #.loword(s_sync)
+        jsr     k_puts
+        jsr     k_dec
+        jsr     k_crlf
+@ret:   rts
+
+; --- the far entries OOFS.BIN imports (beside the block layer's bkf_) -------------------------------------------------
+; Called by JSL from the C: any widths, D and data bank; back with them as they were.
+
+; kf_alloc: A the pages; a run of them within one bank (MF_NOCROSS), the kernel's (OWN_KERNEL). A its first page, or 0.
+kf_alloc:
+        php
+        rep     #$38
+        .a16
+        .i16
+        phb
+        phd
+        pea     OS_DP
+        pld
+        phk
+        plb
+        tax
+        sep     #$20
+        .a8
+        lda     #OWN_KERNEL
+        ldy     #MF_NOCROSS
+        jsr     mem_alloc
+        rep     #$20
+        .a16
+        bcc     :+
+        ldx     #0
+:       txa
+        pld
+        plb
+        plp
+        rtl
+
+; kf_free: A a run's first page, from kf_alloc. A 0.
+kf_free:
+        php
+        rep     #$38
+        .a16
+        .i16
+        phb
+        phd
+        pea     OS_DP
+        pld
+        phk
+        plb
+        tax
+        sep     #$20
+        .a8
+        lda     #OWN_KERNEL
+        jsr     mem_free
+        rep     #$20
+        .a16
+        lda     #0
+        pld
+        plb
+        plp
+        rtl
+
+        .rodata
+ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end)
+        .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8, error, "ofs_calls: X is the entry's offset, 4 bytes a stub"
+; The imports, in head.s's order (OFH_IMPORT + 4 x n): each a far entry's 24-bit address.
+ofs_imports:    .faraddr bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
+ofs_imports_end:
+        .assert (ofs_imports_end - ofs_imports) / 3 * 4 = OFH_SIZE - OFH_IMPORT, error, "ofs_imports: head.s's"
+s_magic:        .byte   "OOFS"
+s_path:         .byte   "OOFS.BIN", 0
+s_files:        .byte   "Files: ", 0
+s_none:         .byte   "no OOFS.BIN on the card: no file calls", $0D, $0A, 0
+s_bad:          .byte   "OOFS.BIN isn't an image this kernel loads: no file calls", $0D, $0A, 0
+s_room:         .byte   "no room for OOFS.BIN at 03:0000: no file calls", $0D, $0A, 0
+s_nodp:         .byte   "no direct page for OOFS.BIN: no file calls", $0D, $0A, 0
+s_init:         .byte   "OOFS.BIN didn't start: no file calls", $0D, $0A, 0
+s_err:          .byte   "OOFS.BIN couldn't be read: no file calls; error ", 0
+s_up_a:         .byte   "OOFS.BIN, ", 0
+s_up_b:         .byte   " KB at 03:0000; the file calls ($03) are on", $0D, $0A, 0
+s_sync:         .byte   "OODOS: a volume couldn't be synced at the program's end: error ", 0

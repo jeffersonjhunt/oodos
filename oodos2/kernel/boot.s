@@ -204,6 +204,7 @@ start:
         jsr     banner
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
         jsr     kbd_banner             ; (P9) where keys come from
+        jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not
 
 ; --- 7: idle -------------------------------------------------------------------------------------------------------
         ldx     #.loword(s_idle)

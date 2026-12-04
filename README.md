@@ -68,7 +68,11 @@ the API at **0.11.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt
 API's versions only add, so a later one is taken), and boot the kit `oo2/0.8` from that build's source tree (or
 `OO2_KIT`). They need CMake 3.18, a C++17 compiler, cc65 and Python 3: the build makes the kernel's `BOOT.BIN` and the
 card it boots from (`tools/mkcard.py`). S4's C program is built by vbcc in Docker (`tools/toolchain/build.sh prog`),
-so they need Docker and the toolchain's image too (`tools/toolchain/build.sh images` makes it).
+so they need Docker and the toolchain's image too (`tools/toolchain/build.sh images` makes it). S6's file tests
+take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at the commit `OOFS_PIN`
+names, by `git archive` into the build tree, and build `OOFS.BIN` from it in the same container: `OOFS_REPO` (a CMake
+cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. Nothing of oofs is copied
+into this repository.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):
