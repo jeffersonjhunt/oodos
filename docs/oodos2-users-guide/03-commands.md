@@ -48,7 +48,7 @@ With no path, the current folder, as the prompt shows it, on a line. With a path
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -82,7 +82,7 @@ COPY from to
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -117,7 +117,7 @@ DATE yyyy-mm-dd hh:mm:ss
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -149,7 +149,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -175,7 +175,7 @@ Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -211,7 +211,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -237,7 +237,7 @@ Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The sh
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -262,7 +262,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -287,7 +287,7 @@ Its name and kind: for a file its length, type and creator, for a folder (or a b
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -322,7 +322,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -347,7 +347,7 @@ MONITOR
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -379,7 +379,7 @@ Alone: each volume mounted, a line each: its name, its size and free space, its 
 
 #### Since
 
-OODOS 2.0-dev build 8; CP/M images, `/U:` and `/F:`, build 10
+OODOS 2.0
 
 #### Status
 
@@ -422,7 +422,7 @@ written to it before is on the card.
 
 #### Since
 
-OODOS 2.0-dev build 9
+OODOS 2.0
 
 #### Status
 
@@ -447,7 +447,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -473,7 +473,7 @@ Nothing. The type, and the creator if given, each 1 to 4 characters, padded with
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -498,7 +498,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -534,7 +534,7 @@ TIME hh:mm:ss
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -559,7 +559,7 @@ The file's bytes, as they are, on the console; a line ended by LF alone is shown
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -584,7 +584,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -594,6 +594,6 @@ OODOS 2.0-dev build 8
 
 ```
 SYSTEM:/> VER
-OODOS 2.0-dev build 15; ROM BIOS 0.8; the shell 3
+OODOS 2.0 build 16; ROM BIOS 0.8; the shell 3
 Interfaces: $00 4, $01 1, $02 1, $03 2, $04 1, $10 2, $11 2, $12 2, $13 1, $14 1
 ```

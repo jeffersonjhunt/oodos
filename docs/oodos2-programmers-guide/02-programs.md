@@ -1,11 +1,10 @@
 # 2. Programs
 
-How OODOS starts a native program and how the program ends. **Since stage S7 a program is a `.816` file on an OOFS
+How OODOS starts a native program and how the program ends. **A program is a `.816` file on an OOFS
 volume** ([chapter 6](06-the-816-format.md)), run by its path through
-[`$0400 PROC_RUN`](03-function-reference.md#os-0400): since stage S8, by the shell, when its name is typed at the
+[`$0400 PROC_RUN`](03-function-reference.md#os-0400): by the shell, when its name is typed at the
 prompt ([the OODOS 2.x User's Guide](../oodos2-users-guide/02-volumes-and-programs.md#programs)), or by another
-program. (S4's way, a program put in memory at `$020000` with an `OO2P` header and started by ^R, ended with build 9:
-the tests run their programs from a volume too.)
+program.
 
 ## Programs from a path
 
@@ -16,7 +15,7 @@ exit code and how it ended, and goes on. The child starts with its parent's curr
 own process ID (the next free one: a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.md#os-0402)).
 Programs nest up to seven deep.
 
-**The shell is a program too** (stage S8, [hw/future/s8-shell.md](../../hw/future/s8-shell.md)). At boot the
+**The shell is a program too** ([hw/future/s8-shell.md](../../hw/future/s8-shell.md)). At boot the
 kernel mounts the card's `SYSTEM.OOF` as `SYSTEM:` and runs `SYSTEM:/System/SHELL.816` as process 2, with the path
 of `SYSTEM:/System/Startup` as its command line; whenever the shell ends (`EXIT`, Break at its prompt), the kernel
 runs it again, with none, in the folder it was in. Every program typed at the prompt is the shell's child, through
@@ -44,8 +43,8 @@ stack's top, with a return address on it that ends the program (below), and **th
 ## Memory while it runs
 
 A program's memory is its segments, as the loader gave them ([chapter 6](06-the-816-format.md#segments)), and its
-direct page and stack in bank 0. For more, it asks group `$02` (since build 15, stage S12f;
-[hw/future/s12f-memory.md](../../hw/future/s12f-memory.md)) for **blocks**:
+direct page and stack in bank 0. For more, it asks group `$02`
+([hw/future/s12f-memory.md](../../hw/future/s12f-memory.md)) for **blocks**:
 
 - **The unit is a page**, 256 bytes; a block is whole pages and starts on one. That is the kernel's own unit, the one
   the loader gives segments in, so nothing is rounded twice.
@@ -99,14 +98,14 @@ The kernel says nothing when a program ends: its parent reports the end (the she
 
 Whichever way it ends, **its files are closed, then its devices are put back as they were before it opened them
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)), and then everything its ID holds is freed**: its segments or pages,
-its direct page, its stack and its command line, and the blocks it allocated and didn't free (S12f). Its process record
+its direct page, its stack and its command line, and the blocks it allocated and didn't free. Its process record
 keeps its exit code until the next program. Then its parent's `PROC_RUN` returns the code and how it ended
 (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`): the end is the parent's to report. Break and a fault end only the running program, never its parent.
 
 **Break** while the program runs its own code ends it at once. While it is inside a call, OODOS ends it when the
 call returns, or while the call waits (a program waiting in [`CON_IN`](03-function-reference.md#os-0101) for a key
 is ended by Break). **Break throws away the keys typed ahead**, in the console's queue, so that what was typed for
-the program stopped doesn't reach the shell (S8, PROPOSED). Break at the shell's prompt ends the shell, like any
+the program stopped doesn't reach the shell. Break at the shell's prompt ends the shell, like any
 program: the kernel says so ("OODOS: Break (another within a second: the ROM's monitor)") and runs the shell again.
 **A second Break within a second of the first leaves OODOS for the ROM's monitor**, whatever each one stopped, with
 a ROM of BIOS 0.8 or later (older ones couldn't be left safely; OODOS then stays and says so). OODOS syncs its

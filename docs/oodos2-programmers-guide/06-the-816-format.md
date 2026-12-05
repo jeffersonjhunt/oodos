@@ -4,8 +4,8 @@ A **`.816` file** is a native program on an OOFS volume: what [`$0400 PROC_RUN`]
 runs by its path, as the shell does for a name typed at its prompt ([chapter 2](02-programs.md)). It holds the
 program's **segments**, each a run of bytes that goes within one bank wherever OODOS puts it, and the
 **relocations** that patch the addresses in them once OODOS has chosen. So a program's code, constants and data can
-each have a bank, its code more than one, and none of it assumes where it was linked. Stage S7 built it
-([hw/future/s7-loader.md](../../hw/future/s7-loader.md)).
+each have a bank, its code more than one, and none of it assumes where it was linked. The design record is
+[hw/future/s7-loader.md](../../hw/future/s7-loader.md).
 
 `.816` isn't tied to a compiler or a linker. [`tools/mk816.py`](../../tools/mk816.py) makes one from any linker that
 can put each segment at a base it is given and write each to a file of its own; ld65 (ca65's) and vlink (vbcc's)

@@ -146,8 +146,7 @@ a base and makes the `.816` from the links. What is linked:
 A compiler warning fails the build. Its segments are its code, a second code segment for the `-far` files' code (on a
 bank of its own), its constants, its initialised data (on a bank's start with `-databank`) and its BSS, which the
 loader zeroes. The program starts with its command line in X and Y, which `proc_args()` gives too. Nothing in the C
-changes for code or data in another bank: vbcc's calls are `JSL`, its pointers 24 bits. (Until build 9 there was an
-S4 image too, `build.sh prog`, linked to `$020000` with an `OO2P` header for the debugging kernel's ^R: gone with it.)
+changes for code or data in another bank: vbcc's calls are `JSL`, its pointers 24 bits.
 
 ## The direct page and calls through a pointer
 

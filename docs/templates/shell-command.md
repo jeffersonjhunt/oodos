@@ -12,7 +12,7 @@ fixed, in this order: `check_docs.py` fails an entry that leaves one out, rename
 - **Forms:** each form of the command line, one a line in a code block, `[]` around what may be left out.
 - **Output:** what it says, laid out as it says it; "Nothing." if it says nothing when it works.
 - **Errors:** each message, and what causes it.
-- **Since:** `OODOS 2.0-dev build N` during 2.0's development series, then `OODOS 2.n`.
+- **Since:** the release that brought the command, `OODOS 2.n` (`OODOS 2.0` for everything 2.0 froze).
 - **Status:** `**built**` or `**proposed**`.
 - **Examples** (optional): a session, as typed and as answered.
 

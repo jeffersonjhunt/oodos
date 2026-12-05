@@ -6,9 +6,9 @@ which hand the card to the program in the card's own terms. OODOS adds no sound 
 and playing, stopping, the volumes, the mix and the EQ are its commands, with its arguments and its result records.
 What OODOS adds is ownership: one program holds the card at a time, every object it loads is its own, and the card
 is put back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Sound"; this chapter gives
-what a program needs of it. Stage S12c, OODOS 2.0-dev build 13; the design record is
-[hw/future/s12c-sound.md](../../hw/future/s12c-sound.md). Stage S12e, build 14, added loading from a file and the
-card's events in the input queue ([hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md)). The sound group keeps the rules every device group shares
+what a program needs of it. The design records are
+[hw/future/s12c-sound.md](../../hw/future/s12c-sound.md) and, for loading from a file and the card's events in the
+input queue, [hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md). The sound group keeps the rules every device group shares
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)): what follows is what is its own.
 
 ## The card at boot
@@ -83,7 +83,7 @@ if (!e) {
 
 ## Loading from a file
 
-[`SND_FLOAD`](03-function-reference.md#os-1106) (build 14) is `SND_LOAD` with its bytes from a file the program has
+[`SND_FLOAD`](03-function-reference.md#os-1106) is `SND_LOAD` with its bytes from a file the program has
 open ([chapter 5](05-files.md)), on any volume, OOFS or CP/M: the same loads, the same arguments, the same results.
 The block names the file's handle where `SND_LOAD`'s names the bytes, and the length counts from the file's
 position, 0 meaning the rest of the file. OODOS reads the file a piece at a time into a buffer of its own and moves
@@ -122,7 +122,7 @@ and gives back the card's reply: as many of its bytes as the block's room holds.
 | Tunes (`.sid`, on the 6510 and the SIDs) | `TUNE_PLAY`, `TUNE_STOP`, `TUNE_PAUSE`, `TUNE_RESUME`, `TUNE_INFO` | yes |
 | | `TUNE_STATUS` | no |
 | The sound bank (the ES5503) | `EFFECT_DEF`, `PLAY`, `VOICE_STOP`, `BANK_FREE` | yes |
-| Music (note blocks) | `MUSIC_PLAY`, `MUSIC_STOP`, `MUSIC_PAUSE`, `MUSIC_RESUME`, (build 14) `MUSIC_THRESH` | yes |
+| Music (note blocks) | `MUSIC_PLAY`, `MUSIC_STOP`, `MUSIC_PAUSE`, `MUSIC_RESUME`, `MUSIC_THRESH` | yes |
 | | `MUSIC_STATUS` | no |
 | Streams | `STREAM_OPEN` (OODOS's handle, in A), `STREAM_END`, `STREAM_NEXT`, `STREAM_PAUSE`, `STREAM_RESUME`, `STREAM_FLUSH`, `STREAM_STATUS`, `STREAM_CLOSE` | yes |
 | The tone generator | `BEEP` | yes |
@@ -168,7 +168,7 @@ volume (0: the card's default). A second beep, or the bell, takes its place.
 
 ## Events
 
-Since build 14 the card's own events (a tune started or ended, a voice done, music's count and end, a stream's need
+The card's own events (a tune started or ended, a voice done, music's count and end, a stream's need
 for data, its underruns and end, the beep done, a MOD's position and end) come to the program that holds the card,
 in the **input queue** ([chapter 7](07-devices.md#input)), if it asks: it owns the input device too
 ([`IN_OPEN`](03-function-reference.md#os-1200)) with `INK_SOUND` (`$20`) among its kinds. Each is an `IEK_SOUND`

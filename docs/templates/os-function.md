@@ -15,8 +15,8 @@ headings are fixed, in this order: `check_docs.py` fails an entry that leaves on
 - **Errors** are the `E_` codes it can return with carry set, or "None."
 - **Side effects:** what else changes: the console, memory, the running program.
 - **C:** the wrapper in [`os.h`](../../oodos2/include/os.h) that makes the call, and what it returns.
-- **Since:** the version that first had the function as it is now: `OODOS 2.0-dev build N` during 2.0's development
-  series, then `OODOS 2.n`. A proposed function has "Not yet."
+- **Since:** the release that brought the function, `OODOS 2.n` (`OODOS 2.0` for everything 2.0 froze); an addition
+  to it later says its own release after (`; FLAG_X OODOS 2.1`). A proposed function has "Not yet."
 - **Status:** `**built**` (in the kernel and tested) or `**proposed**` (specified, not built).
 
 ```markdown

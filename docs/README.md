@@ -14,8 +14,8 @@ book is a bug.
 |---|---|---|
 | [OODOS Programmer's Guide](oodos-programmers-guide/README.md) | anyone writing a `.COM` or `.PRL` program | the BDOS call, the file system, the console and the SCB, memory and banking, the program formats, every function |
 | [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors, GW-BASIC |
-| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | begun at stage S4: the system call, group 0, the console, the C wrappers; the rest with its stages ([hw/future/oodos2.md](../hw/future/oodos2.md)) |
-| [OODOS 2.x User's Guide](oodos2-users-guide/README.md) | whoever types at OODOS 2.x's prompt on the OO-2 | begun at stage S8: the boot, volumes and paths, programs by name, Startup, the shell's commands, making a card |
+| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | OODOS 2.0, frozen: the system call, its groups, the errors and blocks, the `.816` format, the C wrappers ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)) |
+| [OODOS 2.x User's Guide](oodos2-users-guide/README.md) | whoever types at OODOS 2.x's prompt on the OO-2 | OODOS 2.0, frozen: the boot, volumes and paths, programs by name, Startup, the shell's commands, making a card |
 
 The Programmer's and User's Guides follow the outlines of CP/M 3's two guides and keep the meaning of every
 function number, but every word is ours: no Digital Research text or code goes into them, as none goes into OODOS
@@ -41,9 +41,9 @@ The books are written in phases of their own (decided 2026-10-31):
   rest of it; the User's Guide's chapter 7, GW-BASIC; a check pass of the Technical Reference.
 - **1.0:** the Programmer's Guide is the reference for the interfaces OODOS 1.0 froze (roadmap phase 5).
 - **2.x:** OODOS 2.x's own books, in folders of their own ([hw/future/oodos2.md, D12](../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
-  the [Programmer's Guide](oodos2-programmers-guide/README.md), begun at stage S4, and the
-  [User's Guide](oodos2-users-guide/README.md), begun at S8, each stage adding its chapters and entries; they become
-  the reference for what OODOS 2.0 freezes when it does ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)).
+  the [Programmer's Guide](oodos2-programmers-guide/README.md) and the
+  [User's Guide](oodos2-users-guide/README.md), the reference for what OODOS 2.0 froze
+  ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)); a later 2.x release adds to them.
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 

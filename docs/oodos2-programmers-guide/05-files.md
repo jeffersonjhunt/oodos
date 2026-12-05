@@ -107,7 +107,7 @@ succeeds). The program mounts the volume again to go on: what reached the card b
 
 A CP/M disk image on the card, an OODOS 1.x drive's (`oodos-8m`, `oodos-32m`, `oodos-ram`) or an Apple II CP/M
 disk's (`apple-do`), the formats oodos's `diskdefs` gives cpmtools, is mounted **one user area at a time**, for data
-exchange (OODOS 2.0-dev build 10, the group's interface 2): [`FS_MOUNT`](03-function-reference.md#os-0300) with
+exchange: [`FS_MOUNT`](03-function-reference.md#os-0300) with
 `FSM_CPM`, `MTB_USER` 0-15 and `MTB_FORMAT` a format's name, or 0 to find the format by the image's size (each
 format is one size: 8 MB, 32 MB, 128 KB and 140 KB). The shell's `MOUNT` takes `/U:n` and `/F:format`, and mounts an
 image that isn't OOFS as user 0 by its size. A volume of it is a **flat folder**: its root holds the user area's

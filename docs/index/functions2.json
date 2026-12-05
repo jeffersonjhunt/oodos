@@ -5,7 +5,7 @@
   "documented": true,
   "anchor": "os-0000",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 3",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -14,7 +14,7 @@
   "documented": true,
   "anchor": "os-0001",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 3",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -23,7 +23,7 @@
   "documented": true,
   "anchor": "os-0002",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 6",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -32,7 +32,7 @@
   "documented": true,
   "anchor": "os-0003",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 6",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -41,7 +41,7 @@
   "documented": true,
   "anchor": "os-0004",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 8",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -50,7 +50,7 @@
   "documented": true,
   "anchor": "os-0005",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 8",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -59,7 +59,7 @@
   "documented": true,
   "anchor": "os-0006",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 8",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -68,7 +68,7 @@
   "documented": true,
   "anchor": "os-0007",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 9",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -77,7 +77,7 @@
   "documented": true,
   "anchor": "os-0100",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 3",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -86,7 +86,7 @@
   "documented": true,
   "anchor": "os-0101",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 3",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -95,7 +95,7 @@
   "documented": true,
   "anchor": "os-0102",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 3",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -104,7 +104,7 @@
   "documented": true,
   "anchor": "os-0103",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 3",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -113,7 +113,7 @@
   "documented": true,
   "anchor": "os-0200",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 15",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -122,7 +122,7 @@
   "documented": true,
   "anchor": "os-0201",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 15",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -131,7 +131,7 @@
   "documented": true,
   "anchor": "os-0202",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 15",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -140,7 +140,7 @@
   "documented": true,
   "anchor": "os-0300",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5; `FSM_CPM`, `MTB_USER` and `MTB_FORMAT` build 10 (interface 2)",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -149,7 +149,7 @@
   "documented": true,
   "anchor": "os-0301",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -158,7 +158,7 @@
   "documented": true,
   "anchor": "os-0302",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5; `FSV_CPM`, `VIB_USER` and `VIB_FORMAT` build 10 (interface 2)",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -167,7 +167,7 @@
   "documented": true,
   "anchor": "os-0303",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -176,7 +176,7 @@
   "documented": true,
   "anchor": "os-0304",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -185,7 +185,7 @@
   "documented": true,
   "anchor": "os-0305",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -194,7 +194,7 @@
   "documented": true,
   "anchor": "os-0306",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -203,7 +203,7 @@
   "documented": true,
   "anchor": "os-0307",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -212,7 +212,7 @@
   "documented": true,
   "anchor": "os-0308",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -221,7 +221,7 @@
   "documented": true,
   "anchor": "os-0309",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -230,7 +230,7 @@
   "documented": true,
   "anchor": "os-030a",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -239,7 +239,7 @@
   "documented": true,
   "anchor": "os-030b",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -248,7 +248,7 @@
   "documented": true,
   "anchor": "os-030c",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -257,7 +257,7 @@
   "documented": true,
   "anchor": "os-030d",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -266,7 +266,7 @@
   "documented": true,
   "anchor": "os-030e",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -275,7 +275,7 @@
   "documented": true,
   "anchor": "os-030f",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -284,7 +284,7 @@
   "documented": true,
   "anchor": "os-0310",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -293,7 +293,7 @@
   "documented": true,
   "anchor": "os-0311",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -302,7 +302,7 @@
   "documented": true,
   "anchor": "os-0312",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -311,7 +311,7 @@
   "documented": true,
   "anchor": "os-0313",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -320,7 +320,7 @@
   "documented": true,
   "anchor": "os-0314",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 5",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -329,7 +329,7 @@
   "documented": true,
   "anchor": "os-0400",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 7",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -338,7 +338,7 @@
   "documented": true,
   "anchor": "os-0401",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 7",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -347,7 +347,7 @@
   "documented": true,
   "anchor": "os-0402",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 7",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -356,7 +356,7 @@
   "documented": true,
   "anchor": "os-0403",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 7",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -365,7 +365,7 @@
   "documented": true,
   "anchor": "os-1000",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -374,7 +374,7 @@
   "documented": true,
   "anchor": "os-1001",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -383,7 +383,7 @@
   "documented": true,
   "anchor": "os-1002",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -392,7 +392,7 @@
   "documented": true,
   "anchor": "os-1003",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -401,7 +401,7 @@
   "documented": true,
   "anchor": "os-1004",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -410,7 +410,7 @@
   "documented": true,
   "anchor": "os-1005",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -419,7 +419,7 @@
   "documented": true,
   "anchor": "os-1006",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -428,7 +428,7 @@
   "documented": true,
   "anchor": "os-1007",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -437,7 +437,7 @@
   "documented": true,
   "anchor": "os-1008",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -446,7 +446,7 @@
   "documented": true,
   "anchor": "os-1009",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -455,7 +455,7 @@
   "documented": true,
   "anchor": "os-100a",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -464,7 +464,7 @@
   "documented": true,
   "anchor": "os-100b",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -473,7 +473,7 @@
   "documented": true,
   "anchor": "os-100c",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 12",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -482,7 +482,7 @@
   "documented": true,
   "anchor": "os-100d",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 14",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -491,7 +491,7 @@
   "documented": true,
   "anchor": "os-1100",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 13",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -500,7 +500,7 @@
   "documented": true,
   "anchor": "os-1101",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 13",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -509,7 +509,7 @@
   "documented": true,
   "anchor": "os-1102",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 13",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -518,7 +518,7 @@
   "documented": true,
   "anchor": "os-1103",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 13",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -527,7 +527,7 @@
   "documented": true,
   "anchor": "os-1104",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 13",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -536,7 +536,7 @@
   "documented": true,
   "anchor": "os-1105",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 13",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -545,7 +545,7 @@
   "documented": true,
   "anchor": "os-1106",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 14",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -554,7 +554,7 @@
   "documented": true,
   "anchor": "os-1200",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -563,7 +563,7 @@
   "documented": true,
   "anchor": "os-1201",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -572,7 +572,7 @@
   "documented": true,
   "anchor": "os-1202",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -581,7 +581,7 @@
   "documented": true,
   "anchor": "os-1203",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -590,7 +590,7 @@
   "documented": true,
   "anchor": "os-1204",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -599,7 +599,7 @@
   "documented": true,
   "anchor": "os-1205",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -608,7 +608,7 @@
   "documented": true,
   "anchor": "os-1206",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -617,7 +617,7 @@
   "documented": true,
   "anchor": "os-1300",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -626,7 +626,7 @@
   "documented": true,
   "anchor": "os-1301",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -635,7 +635,7 @@
   "documented": true,
   "anchor": "os-1302",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -644,7 +644,7 @@
   "documented": true,
   "anchor": "os-1303",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -653,7 +653,7 @@
   "documented": true,
   "anchor": "os-1304",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -662,7 +662,7 @@
   "documented": true,
   "anchor": "os-1305",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -671,7 +671,7 @@
   "documented": true,
   "anchor": "os-1400",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -680,7 +680,7 @@
   "documented": true,
   "anchor": "os-1401",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -689,7 +689,7 @@
   "documented": true,
   "anchor": "os-1402",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -698,7 +698,7 @@
   "documented": true,
   "anchor": "os-1403",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -707,7 +707,7 @@
   "documented": true,
   "anchor": "os-1404",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  },
  {
@@ -716,7 +716,7 @@
   "documented": true,
   "anchor": "os-1405",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 11",
+  "since": "OODOS 2.0",
   "status": "built"
  }
 ]
