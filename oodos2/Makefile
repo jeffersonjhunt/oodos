@@ -2,7 +2,7 @@
 #
 #   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M]
 #
-# OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel, without the debugging ^R), OOFS.BIN
+# OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only) and an empty
 # /System/Commands; made by tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it
 # to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing

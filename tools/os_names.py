@@ -8,7 +8,7 @@ for C (hw/future/s4-oscall.md; D9: "a generated copy ... in the other syntax, ma
 written by hand, so this checks them: every function number, group, interface version, error code and OSVF_ flag
 (names starting OS_, CON_, E_, OSVF_, and S6's file group's FS_ and its flags' FSM_, FSO_, FSS_, FSK_, FSF_, FSW_
 and FSV_, and S7's process group's PROC_ and PW_, but OS_CALL and the include guard) is in both, with the same value. The
-layouts (OSV_, PH_) aren't compared: os.h has OS_VERSION's block as a struct, and the C program's test reads it.
+layouts (OSV_) aren't compared: os.h has OS_VERSION's block as a struct, and the C program's test reads it.
 Exit 1, naming each difference.
 """
 

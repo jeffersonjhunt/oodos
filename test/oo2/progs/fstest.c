@@ -1,6 +1,6 @@
 /* fstest.c: S6's test program (hw/future/s6-oofs.md, "The tests"): a small script interpreter over os.h's file
- * calls, so that one script runs on the OO-2 (this file built by vbcc into FSTEST.BIN, the calls through the kernel
- * into OOFS.BIN) and on the host (built with FST_HOST into the test, the same fs.c and liboofs called directly), and
+ * calls, so that one script runs on the OO-2 (this file built by vbcc into FSTEST.816, which the shell runs, the
+ * calls through the kernel into OOFS.BIN) and on the host (built with FST_HOST into the test, the same fs.c and liboofs called directly), and
  * the test compares the two logs, then the two volumes byte for byte.
  *
  * The script is lines of words; each line's result goes to the log, a line each:
@@ -18,7 +18,11 @@
  *   say TEXT                 TEXT to the log (and, on the OO-2, the console)
  *
  * The pattern is golden.c's (oofs's tests): byte p of a file made with seed s is (7p + 13s + p / 256) mod 256. The
- * hash is 16 bits, h = 33h + b, over the bytes read. No printf: vbcc's library is kept out (its numbers by hand). */
+ * hash is 16 bits, h = 33h + b, over the bytes read. No printf: vbcc's library is kept out (its numbers by hand).
+ *
+ * On the OO-2 (build 9: a .816, until then an OO2P image at $020000 the test wrote its script into before ^R), it first
+ * says where the test is to write the script and read the log, "fstest: at script=XXXXXX log=XXXXXX loglen=XXXXXX",
+ * and waits for a key: the test writes the script meanwhile. */
 #include "os.h"
 
 #ifdef FST_HOST
@@ -34,7 +38,7 @@ static char *fst_script;
 static char *fst_log;
 static unsigned long fst_logcap;
 #else
-/* The test writes the script here, after the image (initialised data: crt0 zeroes the BSS), and reads the log. */
+/* The test writes the script here, once the program has said where (it waits for a key), and reads the log. */
 char fst_script[FST_SCRIPT] = { '#' };
 char fst_log[FST_LOG];
 #endif
@@ -562,8 +566,26 @@ unsigned long fst_run(char *script, char *log, unsigned long cap)
     return fst_loglen;
 }
 #else
+/* An address as six hex digits. */
+static void hex6(const void *p)
+{
+    unsigned long v = (unsigned long)p;
+    int i;
+
+    for (i = 20; i >= 0; i -= 4)
+        con_putc("0123456789ABCDEF"[(unsigned)(v >> i) & 15u]);
+}
+
 int main(void)
 {
+    con_puts("fstest: at script=");
+    hex6(fst_script);
+    con_puts(" log=");
+    hex6(fst_log);
+    con_puts(" loglen=");
+    hex6(&fst_loglen);
+    con_puts("\r\n");
+    con_getc();                         /* the script written meanwhile */
     con_puts("fstest: running\r\n");
     run();
     fst_log[fst_loglen] = 0;

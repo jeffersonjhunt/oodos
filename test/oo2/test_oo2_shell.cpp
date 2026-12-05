@@ -2,7 +2,7 @@
  * @file test_oo2_shell.cpp
  * @brief OODOS 2.x's S8 on the emulator (hw/future/s8-shell.md): the boot to the shell's prompt from SYSTEM.OOF, its
  * Startup, its built-ins typed on the USB keyboard (and COM1) with what they say read from the screen, programs and
- * bundles run by name, the clock set and read, a card with no system, a fault and Break.
+ * bundles run by name, the clock set and read, a card with no system, a fault and Break, and REBOOT.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card (syscard.img, tools/mksyscard.py): the kernel a card carries, OOFS.BIN, SYSTEM.OOF and APPS.OOF (S7's
@@ -135,10 +135,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is build 8's, group $00's interface 3.
+    // The shell is the second process, the kernel's child; the version is build 9's (REBOOT's), group $00's
+    // interface 4, the shell's 2.
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.0-dev build 8; ROM BIOS 0.8; the shell 1"));
-    CHECK(m.on_screen("Interfaces: $00 3, $01 1, $02 0, $03 1, $04 1"));
+    CHECK(m.on_screen("OODOS 2.0-dev build 9; ROM BIOS 0.8; the shell 2"));
+    CHECK(m.on_screen("Interfaces: $00 4, $01 1, $02 0, $03 1, $04 1"));
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)
@@ -420,6 +421,35 @@ TEST(exit_starts_the_shell_again_and_monitor_leaves)
     REQUIRE(m.rig.type_usb(keys("MONITOR\r")));
     REQUIRE(m.until(MONITOR));
     CHECK(has(m.out, "OODOS: to the ROM's monitor\r\n"));
+}
+
+// ---- REBOOT (build 9) ----------------------------------------------------------------------------------------------
+
+TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
+{
+    Shell m;
+    // Something written just before: REBOOT's sync and unmount must put it on the card.
+    std::string o = m.com1("MKDIR KEEP");
+    o = m.com1("COPY /System/Startup KEEP/KEPT.TXT");
+    CHECK(has(o, " bytes copied to KEEP/KEPT.TXT\r\n"));
+    m.rig.take_output();
+    m.out.clear();
+    REQUIRE(m.rig.type_usb(keys("REBOOT\r")));
+    // The kernel's last line, then the ROM from its start: its boot record called again, the kernel's banner, the
+    // Startup, the prompt.
+    REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
+    const bool back = m.rig.wait_for("\r\n" + ROOT, ms(60000));
+    m.out += m.rig.take_output();
+    if (!back)
+        std::printf("  no prompt after REBOOT:\n%s\n", m.out.c_str());
+    REQUIRE(back);
+    CHECK(in_order(m.out, {"OODOS: to the ROM's cold boot\r\n", CALLED, TITLE, "System: SYSTEM.OOF mounted as SYSTEM:\r\n",
+                           "Startup ran\r\n", ROOT}));
+    // What was written is there.
+    o = m.com1("DIR KEEP");
+    CHECK(has(o, "KEPT.TXT"));
+    o = m.com1("TYPE KEEP/KEPT.TXT");
+    CHECK(has(o, "ECHO Startup ran"));
 }
 
 int main()

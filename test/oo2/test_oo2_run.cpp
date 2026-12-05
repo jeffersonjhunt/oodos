@@ -5,12 +5,13 @@
  * held freed at their end, a fault's too.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card (card4.img): BOOT.BIN, OOFS.BIN and APPS.IMG, an OOFS volume that progs/mkapps.py made by mkfs.oofs and
- * oofs cp, holding ASM.816 (ca65 and ld65) and TWO.816 (vbcc and vlink), each made by tools/mk816.py from its
- * linker's output, and the bad ones. LAUNCH.BIN (progs/launch.c, an S4 program at $020000, started by ^R) runs them
- * by a script written into its ln_script, as a shell would. The programs' lines are their own: what they were given
- * and what their pointers reached, never an address the allocator chose. S4's programs are test_oo2_call's. (S8: ^R's
- * START.816 went with ^R's move to the debugging kernel; the shell runs programs by name, test_oo2_shell's.)
+ * The card (progcard.img): the kernel, OOFS.BIN, SYSTEM.OOF and APPS.IMG, an OOFS volume that progs/mkapps.py made by
+ * mkfs.oofs and oofs cp, holding ASM.816 (ca65 and ld65) and TWO.816 (vbcc and vlink), each made by tools/mk816.py
+ * from its linker's output, and the bad ones. LAUNCH.816 (progs/launch.c), which the shell runs, runs them by a
+ * script written into its ln_script once it has said where that is (build 9: until then an S4 program at $020000,
+ * started by a debugging kernel's ^R). So the shell is ID 2, LAUNCH 3, and what LAUNCH runs 4 on. The programs'
+ * lines are their own: what they were given and what their pointers reached, never an address the allocator chose.
+ * S4's programs are test_oo2_call's; the shell runs programs by name in test_oo2_shell.
  */
 
 #include "kernel_rig.h"
@@ -27,25 +28,9 @@ using namespace oodos_rig;
 
 namespace
 {
-    const std::string CARD4 = OODOS_CARD4, LAUNCH = OODOS_LAUNCH_BIN, LAUNCH_SYM = OODOS_LAUNCH_SYM;
-    constexpr uint32_t BASE = 0x020000;
+    const std::string PROGCARD = OODOS_PROGCARD;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 8;
-    const std::string DONE = "launch: done\r\n", ENDED = "OODOS: program 2 ended, exit code 0\r\n";
-
-    /// A vlink symbol file ("0x00020010:_start"): each name's address.
-    std::map<std::string, uint32_t> symbols(const std::string &path)
-    {
-        std::map<std::string, uint32_t> m;
-        std::ifstream f(path);
-        std::string line;
-        while (std::getline(f, line))
-        {
-            const size_t c = line.find(':');
-            if (c != std::string::npos)
-                m[line.substr(c + 1)] = static_cast<uint32_t>(std::strtoul(line.substr(0, c).c_str(), nullptr, 16));
-        }
-        return m;
-    }
+    const std::string DONE = "launch: done\r\n";
 
     bool has(const std::string &o, const std::string &line)
     {
@@ -55,18 +40,10 @@ namespace
         return got;
     }
 
-    /// The kit booted from card4.img to the idle loop.
+    /// The kit booted from progcard.img to the shell's prompt.
     struct Apps : Boot
     {
-        Apps() : Boot(make()) { REQUIRE(until(IDLE)); }
-        static std::shared_ptr<ooe::emu::MemoryMedia> make()
-        {
-            std::vector<uint8_t> bytes = read_file(CARD4);
-            if (bytes.empty())
-                std::printf("  no card at %s\n", CARD4.c_str());
-            REQUIRE(!bytes.empty());
-            return std::make_shared<ooe::emu::MemoryMedia>(std::move(bytes), "card");
-        }
+        Apps() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
 
         uint32_t label(const std::string &name) const
         {
@@ -89,11 +66,11 @@ namespace
                 n += rig.peek_physical(own + p) == owner;
             return n;
         }
-        /// Every program's ID (2 to K_PROCS) holds nothing.
+        /// Every program's ID but the shell's (3 to K_PROCS) holds nothing.
         bool none_held() const
         {
             bool ok = true;
-            for (uint8_t id = 2; id <= K_PROCS; ++id)
+            for (uint8_t id = 3; id <= K_PROCS; ++id)
                 if (const unsigned n = held(id))
                 {
                     std::printf("  ID %u still holds %u pages\n", id, n);
@@ -102,7 +79,7 @@ namespace
             return ok;
         }
 
-        /// ^T's memory line.
+        /// ^T's memory line (the line alone: the shell redraws its prompt after it).
         std::string memory_line()
         {
             rig.take_output();
@@ -111,31 +88,33 @@ namespace
                 return "";
             const std::string o = rig.take_output();
             const size_t at = o.find("Memory: ");
-            return at == std::string::npos ? "" : o.substr(at);
+            const std::string l = at == std::string::npos ? "" : o.substr(at, o.find("\r\n", at) - at);
+            return l;
         }
 
-        /// LAUNCH.BIN at $020000 with `script`, started by ^R: what was said until it ended.
+        /// LAUNCH run by the shell, `script` written where it says, a key to go on: what was said until it ended
+        /// and the shell's prompt came again.
         std::string launch(const std::string &script, unsigned limit_ms = 120000)
         {
-            const std::vector<uint8_t> img = read_file(LAUNCH);
-            REQUIRE(!img.empty());
-            rig.write_physical(BASE, img);
-            const auto syms = symbols(LAUNCH_SYM);
-            const auto at = syms.find("_ln_script");
-            REQUIRE(at != syms.end());
-            std::vector<uint8_t> s(script.begin(), script.end());
-            s.push_back(0);
-            REQUIRE(s.size() <= 2048);
-            rig.write_physical(at->second, s);
-            out.clear();
-            rig.take_output();
-            rig.type("\x12");
-            const bool ended = rig.wait_for(ENDED, ms(limit_ms));
+            begin(script);
+            const bool ended = rig.wait_for(DONE, ms(limit_ms));
             out += rig.take_output();
             if (!ended)
                 std::printf("  the launcher didn't end; it said:\n%s\n", out.c_str());
             REQUIRE(ended);
+            REQUIRE(prompt(*this));
             return out;
+        }
+        /// LAUNCH run, `script` written, the key typed: back as it runs.
+        void begin(const std::string &script)
+        {
+            const auto at = start_at(*this, "LAUNCH", "launch");
+            REQUIRE(at.count("script"));
+            std::vector<uint8_t> s(script.begin(), script.end());
+            s.push_back(0);
+            REQUIRE(s.size() <= 2048);
+            rig.write_physical(at.at("script"), s);
+            rig.type("g");
         }
         /// APPS.IMG mounted (by a launcher that does only that), and ^T's memory line then: what each later run
         /// must leave.
@@ -186,8 +165,8 @@ TEST(an_assembly_and_a_c_program_run_from_a_path_with_their_command_lines_across
                           "run: code 3 how 0",
                           // vbcc and vlink: the same, and function pointers in data to both code segments.
                           "two: args [exit 9]",
-                          "two: id 3",
-                          "two: parent 2",
+                          "two: id 4",
+                          "two: parent 3",
                           "two: cwd APPS:/BIN",
                           "two: words alpha gamma two",
                           "two: far_add 42",
@@ -218,10 +197,10 @@ TEST(a_program_runs_another_and_gets_its_exit_code)
                           "two: child how 0",
                           "run: code 6 how 0",
                           // Four deep: each a new ID, its parent's ID the one that ran it.
-                          "two: args [nest 3]", "two: id 3", "two: parent 2", "two: depth 3",
-                          "two: args [nest 2]", "two: id 4", "two: parent 3", "two: depth 2",
-                          "two: args [nest 1]", "two: id 5", "two: parent 4", "two: depth 1",
-                          "two: args [nest 0]", "two: id 6", "two: parent 5", "two: depth 0", "two: deepest",
+                          "two: args [nest 3]", "two: id 4", "two: parent 3", "two: depth 3",
+                          "two: args [nest 2]", "two: id 5", "two: parent 4", "two: depth 2",
+                          "two: args [nest 1]", "two: id 6", "two: parent 5", "two: depth 1",
+                          "two: args [nest 0]", "two: id 7", "two: parent 6", "two: depth 0", "two: deepest",
                           "two: nested code 0", "two: nested code 1", "two: nested code 2",
                           "run: code 3 how 0",
                           // A bundle: its COMMAND.816.
@@ -274,22 +253,14 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
     CHECK(m.none_held());
     CHECK(m.memory_line() == before);
     {
-        const std::vector<uint8_t> img = read_file(LAUNCH);
-        m.rig.write_physical(BASE, img);
-        const auto syms = symbols(LAUNCH_SYM);
-        const std::string s = "run APPS:/BIN/ASM.816 s\nsay after\n";
-        std::vector<uint8_t> b(s.begin(), s.end());
-        b.push_back(0);
-        m.rig.write_physical(syms.at("_ln_script"), b);
-        m.rig.take_output();
-        m.out.clear();
-        m.rig.type("\x12");
+        m.begin("run APPS:/BIN/ASM.816 s\nsay after\n");
         REQUIRE(m.until("asm: far 2 two\r\n"));
         m.rig.run_for(ms(50)); // spinning in its own code
         REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
         m.rig.usb_key(0x48, false);
-        REQUIRE(m.until(ENDED));
+        REQUIRE(m.until(DONE));
         CHECK(in_order(m.out, {"run: code 7 how 1", "after"})); // E_BREAK, PW_BREAK: the launcher went on
+        REQUIRE(prompt(m));
     }
     CHECK(m.none_held());
     CHECK(m.memory_line() == before);

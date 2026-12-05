@@ -48,9 +48,9 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 `E_NOFUNC`. The function numbers, the error codes and `struct os_version` (the same bytes as `OS_VERSION`'s block)
 are in `os.h` with `os.inc`'s values.
 
-A program in C, from the test program S4 runs on the emulator (`test/oo2/progs/ctest.c`):
+A program in C, from S4's test program, which the emulator's tests run (`test/oo2/progs/ctest.c`):
 
-<!-- listing: ../../test/oo2/progs/ctest.c:36-49 -->
+<!-- listing: ../../test/oo2/progs/ctest.c:37-50 -->
 ```
 int main(void)
 {
@@ -78,39 +78,30 @@ vbcc isn't part of this repository: it runs in a Docker image built from its aut
 (`tools/toolchain/build.sh images`), and a program is built there:
 
 ```sh
-tools/toolchain/build.sh prog OUT NAME a.c b.c ...    # OUT/NAME.BIN, to load at $020000, with OUT/NAME.map
+tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]   # OUT/NAME.816
 ```
 
-The build ([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C file to assembly, passes it through
-`dpcall.py` (below), assembles it with vasm, and links with vlink by `oodos2/lib/prog.cmd`:
+The program is a `.816` ([chapter 6](06-the-816-format.md)). The build
+([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C file to assembly, passes it through `dpcall.py`
+(below), assembles it with vasm, and links with vlink by `oodos2/lib/prog816.cmd`; then `tools/mk816.py` links it once
+a base and makes the `.816` from the links. What is linked:
 
-- **`crt0.s`** first: the [program header](02-programs.md#s4s-program-header) (all 256 pages of bank `$02`, the
-  default stack, the entry just after the header), then the start, which zeroes the BSS, calls `main` and gives its
-  result to `os_exit`;
+- **`crt816.s`**, the start, which calls `main` and gives its result to `os_exit` (no BSS loop: the loader has
+  zeroed it);
 - **`oscall.s`**: `os_call`, the one wrapper in assembly;
 - **`os.c`**: the other wrappers, in C over `os_call`;
 - the program's own files, and vbcc's `libvc` for its integer helpers (a 32-bit multiply, a 16-bit divide).
 
-A compiler warning fails the build. The image is a raw binary of bank `$02`: code, constants and initialised data
-as the file holds them, the BSS after them in the same bank.
-
-**A `.816` program** (stage S7, [chapter 6](06-the-816-format.md)) is built the same way to its link, with
-`crt816.s` for `crt0.s` and `prog816.cmd` for `prog.cmd`; then `tools/mk816.py` links it once a base and makes the
-`.816` from the links:
-
-```sh
-tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]   # OUT/NAME.816
-```
-
-Its segments are its code, a second code segment for the `-far` files' code (on a bank of its own), its constants,
-its initialised data (on a bank's start with `-databank`) and its BSS, which the loader zeroes; `crt816.s` has no
-header and no BSS loop. The program starts with its command line in X and Y, which `proc_args()` gives too. Nothing
-in the C changes for code or data in another bank: vbcc's calls are `JSL`, its pointers 24 bits.
+A compiler warning fails the build. Its segments are its code, a second code segment for the `-far` files' code (on a
+bank of its own), its constants, its initialised data (on a bank's start with `-databank`) and its BSS, which the
+loader zeroes. The program starts with its command line in X and Y, which `proc_args()` gives too. Nothing in the C
+changes for code or data in another bank: vbcc's calls are `JSL`, its pointers 24 bits. (Until build 9 there was an
+S4 image too, `build.sh prog`, linked to `$020000` with an `OO2P` header for the debugging kernel's ^R: gone with it.)
 
 ## The direct page and calls through a pointer
 
 vbcc keeps its pseudo-registers (`r0`-`r31`, `btmp0`-`btmp3`, 80 bytes) in the direct page, and reaches them
-through D, so they are wherever OODOS put the program's direct page; `prog.cmd` links them at offset 0. One thing
+through D, so they are wherever OODOS put the program's direct page; `prog816.cmd` links them at offset 0. One thing
 vbcc does reaches them otherwise: **a call through a function pointer** goes by a stub holding `JMP [btmp3]`, an
 absolute indirect in bank 0, which reads the pointer at `btmp3`'s link address. OODOS gives each program its direct
 page from the pool at run time, so that address is never right.

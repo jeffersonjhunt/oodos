@@ -17,7 +17,7 @@ From 2.0 the book is the reference for what it freezes, as the 1.x books are for
 | Chapter | What |
 |---|---|
 | [1. The system call](01-the-system-call.md) | `OS_CALL`: the registers, the function numbers and groups, results and errors, versions |
-| [2. Programs](02-programs.md) | how OODOS starts a program and how it ends: from a path (S7), by the shell (S8), and S4's way, kept in the debugging kernel for the tests |
+| [2. Programs](02-programs.md) | how OODOS starts a program and how it ends: from a path (S7), by the shell (S8) |
 | [3. Function reference](03-function-reference.md) | an entry for each function: group `$00`, the system; `$01`, the console; `$03`, files; `$04`, processes |
 | [4. The C wrappers](04-c-wrappers.md) | `os.h`, how a C program is built with vbcc, and what the wrappers do for it |
 | [5. Files](05-files.md) | volumes, paths, handles, when data reaches the card, a card change, the errors (stage S6) |

@@ -6,9 +6,9 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 
 ## Group $00: the system
 
-The versions, a program's end, the date and time, the system's status, its notices, and the way out to the ROM's
-monitor. Interface version 3 (2 added `OS_TIME_GET` and `OS_TIME_SET`; 3, stage S8's, `OS_STATUS`, `OS_NOTICE` and
-`OS_MONITOR`).
+The versions, a program's end, the date and time, the system's status, its notices, and the ways out to the ROM:
+its monitor and its cold boot. Interface version 4 (2 added `OS_TIME_GET` and `OS_TIME_SET`; 3, stage S8's,
+`OS_STATUS`, `OS_NOTICE` and `OS_MONITOR`; 4, build 9's, `OS_REBOOT`).
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -295,6 +295,41 @@ The volumes synced; OODOS left, every program with it.
 #### Since
 
 OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="os-0007"></a>
+### $0007 OS_REBOOT: start the machine again
+
+#### Entry
+
+X `$0007`.
+
+#### Exit
+
+Doesn't return. OODOS closes every running program's files, syncs every volume, unmounts each (a volume that won't
+unmount, a card taken out say, is left as it is), writes its sector cache to the card, says "OODOS: to the ROM's
+cold boot", lets the console's output finish, and enters the ROM by its entry `BIOS_COLD`, which is safe to call
+whatever OODOS has done with the machine (oo-2's `hw/bios.md`, "Leaving to the ROM"). The ROM then starts as at a
+reset and boots the card again: OODOS's banner, `SYSTEM.OOF` mounted, the shell and its Startup.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+Every file closed, every volume written to the card and unmounted; OODOS left, every program with it.
+
+#### C
+
+`void os_reboot(void)`: never returns. The shell's `REBOOT`.
+
+#### Since
+
+OODOS 2.0-dev build 9
 
 #### Status
 
@@ -1302,7 +1337,7 @@ X `$0401`.
 #### Exit
 
 Carry clear. A the address and X the bank of the running program's command line, 0-ended (an empty one if it was
-given none, or an S4 program started by the debugging kernel's ^R). It is the same pointer the program started with in X and Y, in a page of its own.
+given none). It is the same pointer the program started with in X and Y, in a page of its own.
 
 #### Errors
 
@@ -1333,8 +1368,7 @@ X `$0402`.
 
 #### Exit
 
-Carry clear. A the running program's process ID, X its parent's: the program that ran it, or 1 (OODOS) for the shell, and
-for an S4 program the debugging kernel's ^R started. From OODOS's own call: 1 and 0.
+Carry clear. A the running program's process ID, X its parent's: the program that ran it, or 1 (OODOS) for the shell. From OODOS's own call: 1 and 0.
 
 #### Errors
 

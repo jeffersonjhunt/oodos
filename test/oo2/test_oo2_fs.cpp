@@ -4,13 +4,16 @@
  * group ($03), through progs/fstest.c's scripts, each run on the OO-2 and on the host and the two compared.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The OO-2's side: the kernel booted from card3.img (BOOT.BIN, OOFS.BIN, and five OOFS volumes as files in its FAT
- * root: oofs's three golden images, WORK and SMALL), FSTEST.BIN written at $020000 with a script in its fst_script,
- * started by ^R; its log read back from fst_log when it ends. The host's: the same fs.c over the host's liboofs
+ * The OO-2's side: the kernel booted from progcard.img (the kernel, OOFS.BIN, SYSTEM.OOF, and five OOFS volumes as
+ * files in its FAT root: oofs's three golden images, WORK and SMALL), FSTEST.816 run by the shell; it says where its
+ * fst_script and fst_log are, the test writes the script and types a key, and reads the log back when it says it is
+ * done (build 9: until then FSTEST.BIN was an OO2P image at $020000, started by a debugging kernel's ^R, on a card
+ * with no SYSTEM.OOF). Each script on the OO-2 starts with "umount SYSTEM", its line taken out of the log, so that
+ * the volumes are the script's alone, as on the host; the shell mounts SYSTEM.OOF again at its next prompt. The host's: the same fs.c over the host's liboofs
  * (oo2_fs_host), the same fstest.c, the same images in memory. The logs must be the same line for line, and every
  * volume the script wrote the same byte for byte, and fsck.oofs must find it clean.
  *
- * The cases: the boot's line, with OOFS.BIN and without it (E_NOFUNC); the golden images read, their contents
+ * The cases: the boot's line, with OOFS.BIN and without it; the golden images read, their contents
  * checked against golden.c's pattern; a read-write script (folders, paths, seeks, truncation, append, rename and
  * move, attribute items, LOCKED, a full volume, the errors); a seeded sequence of the model test's operations
  * (OODOS_SEED to repeat one); handles closed and volumes synced at a program's end; a card change (E_CHANGED, then
@@ -41,12 +44,12 @@ using namespace oodos_rig;
 
 namespace
 {
-    const std::string CARD3 = OODOS_CARD3, IMAGES = OODOS_FS_IMAGES, FSTEST = OODOS_FSTEST_BIN,
-                      FSTEST_SYM = OODOS_FSTEST_SYM, OOFS_SYM = OODOS_OOFS_SYM, FSCK = OODOS_FSCK,
+    const std::string CARD3 = OODOS_PROGCARD, IMAGES = OODOS_FS_IMAGES, OOFS_SYM = OODOS_OOFS_SYM, FSCK = OODOS_FSCK,
                       SCRATCH = OODOS_SCRATCH;
-    constexpr uint32_t BASE = 0x020000;
     const char *const VOLUMES[] = {"CAT.IMG", "FILES.IMG", "EMPTY.IMG", "WORK.IMG", "SMALL.IMG"};
-    const std::string RUNNING = "fstest: running\r\n", ENDED = "OODOS: program 2 ended";
+    const std::string RUNNING = "fstest: running\r\n", ENDED = "fstest: done\r\n";
+    /// Before each script on the OO-2: the system volume out of the way (its line taken out of the log).
+    const std::string UNSYS = "umount SYSTEM\n";
 
     /// A vlink symbol file ("0x00020010:_start"): each name's address.
     std::map<std::string, uint32_t> symbols(const std::string &path)
@@ -154,11 +157,12 @@ namespace
         }
     };
 
-    /// The kit booted from `card` in a card in memory (its bytes the test's to read), to the idle loop.
+    /// The kit booted from `card` in a card in memory (its bytes the test's to read), to the shell's prompt.
     struct Fs : Boot
     {
         std::shared_ptr<ooe::emu::MemoryMedia> media;
-        std::map<std::string, uint32_t> prog = symbols(FSTEST_SYM);
+        std::map<std::string, uint32_t> prog; // FSTEST's script, log and loglen, where it said they are
+        std::string logged;                   // its log, read as it said it was done
 
         static std::shared_ptr<ooe::emu::MemoryMedia> make(const std::string &card)
         {
@@ -178,25 +182,26 @@ namespace
                 set_clock(rig, *at);
             else
                 lose_clock(rig);
-            REQUIRE(until(IDLE));
+            REQUIRE(prompt(*this));
         }
 
-        /// FSTEST.BIN with `script` in place, started by ^R: back once it says it is running.
-        void start(const std::string &script)
+        /// FSTEST run by the shell, `script` (after UNSYS) written where it says; `before_go` then (the card's switch,
+        /// say), and a key: back once it says it is running.
+        void start(const std::string &script, void (*before_go)(Fs &) = nullptr)
         {
-            const std::vector<uint8_t> img = read_file(FSTEST);
-            REQUIRE(!img.empty());
-            rig.write_physical(BASE, img);
-            std::vector<uint8_t> s(script.begin(), script.end());
+            prog = start_at(*this, "FSTEST", "fstest");
+            const std::string all = UNSYS + script;
+            std::vector<uint8_t> s(all.begin(), all.end());
             s.push_back(0);
             REQUIRE(s.size() <= 8192);
-            rig.write_physical(sym(prog, "_fst_script"), s);
-            out.clear();
-            rig.take_output();
-            rig.type("\x12");
+            rig.write_physical(sym(prog, "script"), s);
+            if (before_go)
+                before_go(*this);
+            rig.type("g");
             REQUIRE(until(RUNNING));
         }
-        /// Run on until the program ends (limit: the machine's own time), then its log.
+        /// Run on until the program says it is done (limit: the machine's own time); its log read then, before the
+        /// shell's prompt; then the prompt. The log.
         std::string finish(unsigned limit_ms = 600000)
         {
             const bool ended = rig.wait_for(ENDED, ms(limit_ms));
@@ -204,22 +209,27 @@ namespace
             if (!ended)
                 std::printf("  the program didn't end; it said:\n%s\n", out.c_str());
             REQUIRE(ended);
-            rig.run_for(ms(20)); // the rest of the line
-            out += rig.take_output();
-            return log();
+            logged = log();
+            // The shell's prompt again, whatever its folder: with the card's switch on it can't mount SYSTEM.OOF
+            // again, and says so ("(no volume)> ").
+            REQUIRE(until("> ", 30000));
+            return logged;
         }
         std::string run(const std::string &script, unsigned limit_ms = 600000)
         {
             start(script);
             return finish(limit_ms);
         }
+        /// The log as it is now, UNSYS's line taken out.
         std::string log() const
         {
-            const uint32_t n = rig.peek_physical(sym(prog, "_fst_loglen")) |
-                               rig.peek_physical(sym(prog, "_fst_loglen") + 1) << 8 |
-                               rig.peek_physical(sym(prog, "_fst_loglen") + 2) << 16;
-            const std::vector<uint8_t> b = rig.read_physical(sym(prog, "_fst_log"), n);
-            return {b.begin(), b.end()};
+            const uint32_t n = rig.peek_physical(sym(prog, "loglen")) | rig.peek_physical(sym(prog, "loglen") + 1) << 8 |
+                               rig.peek_physical(sym(prog, "loglen") + 2) << 16;
+            const std::vector<uint8_t> b = rig.read_physical(sym(prog, "log"), n);
+            std::string l(b.begin(), b.end());
+            if (l.compare(0, 14, "umount SYSTEM:") == 0)
+                l.erase(0, l.find('\n') + 1);
+            return l;
         }
         std::vector<uint8_t> image(const std::string &name) const { return fat_file(media->bytes(), name); }
         /// The card out, and the same bytes back in as a new card (a card change: what the card held is kept).
@@ -350,11 +360,11 @@ TEST(the_kernel_loads_oofs_bin_or_says_it_isnt_there_and_the_file_calls_are_e_no
         CHECK(to == *m.rig.label_long("bkf_read"));
     }
     {
-        Fs m(CARD); // S2's card: BOOT.BIN alone
+        // S2's card: BOOT.BIN alone. (Build 9: no program can run here to see E_NOFUNC, the loader being OOFS.BIN's,
+        // so that check went with ^R.)
+        Boot m;
+        REQUIRE(m.until(IDLE));
         CHECK(m.said("Files: no OOFS.BIN on the card: no file calls\r\n"));
-        const std::string log = m.run("mount WORK WORK.IMG\nvols\n");
-        CHECK(has(log, "mount WORK WORK.IMG: " + e(E_NOFUNC)));
-        CHECK(has(log, " end " + e(E_NOFUNC)));
     }
 }
 
@@ -624,11 +634,11 @@ TEST(a_card_change_gives_e_changed_until_the_handle_is_closed_and_the_volume_mou
 
 TEST(write_protect_a_read_only_mount_and_the_cards_switch_refuse_writes_with_e_wprot)
 {
-    const auto card = Fs::make(CARD3);
-    card->set_write_protected(true);
-    Fs m(card);
-    const std::string log = m.run("mount WORK WORK.IMG\nmount WORK WORK.IMG ro\nopen 1 rwc WORK:/x\nmkdir WORK:/d\n"
-                                  "ls WORK:/\numount WORK\n");
+    // The switch on once the shell is up (with it on at power-up, SYSTEM.OOF can't be mounted read-write: no shell).
+    Fs m;
+    m.start("mount WORK WORK.IMG\nmount WORK WORK.IMG ro\nopen 1 rwc WORK:/x\nmkdir WORK:/d\nls WORK:/\numount WORK\n",
+            [](Fs &f) { f.media->set_write_protected(true); });
+    const std::string log = m.finish();
     CHECK(has(log, "mount WORK WORK.IMG: " + e(E_WPROT)));
     CHECK(has(log, "mount WORK WORK.IMG ro: e=0 vol=0"));
     CHECK(has(log, "open 1 rwc WORK:/x: " + e(E_WPROT)));
@@ -744,7 +754,9 @@ TEST(a_reset_during_writes_leaves_a_volume_fsck_accepts)
         m.rig.run_for(ms(step));
         at += step;
         const std::vector<uint8_t> img = m.image("WORK.IMG");
-        const bool done = m.rig.take_output().find(ENDED) != std::string::npos;
+        const std::string said = m.rig.take_output();
+        m.out += said;
+        const bool done = said.find(ENDED) != std::string::npos;
         const Host h("mount WORK WORK.IMG\numount WORK\n", {{"WORK.IMG", img}});
         CHECK(has(h.log, "mount WORK WORK.IMG: e=0 vol=0"));
         CHECK(has(h.log, "umount WORK: e=0"));

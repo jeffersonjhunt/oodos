@@ -20,6 +20,7 @@ what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md
 | [`MKDIR`](#sh-mkdir) | make a folder |
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
 | [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one |
+| [`REBOOT`](#sh-reboot) | start the machine again |
 | [`RENAME`](#sh-rename) | rename, or move within a volume |
 | [`SETTYPE`](#sh-settype) | a file's type and creator |
 | [`STATUS`](#sh-status) | the system's counts |
@@ -390,6 +391,34 @@ SYSTEM:   2048 KB, 1931 KB free; 4 files, 3 folders; "System"
 APPS:     512 KB, 408 KB free; 8 files, 4 folders; "Apps"
 ```
 
+<a id="sh-reboot"></a>
+### REBOOT: start the machine again
+
+#### Forms
+
+```
+REBOOT
+```
+
+#### Output
+
+`OODOS: to the ROM's cold boot`, once every file is closed and every volume written to the card and unmounted; then
+the machine starts again as at a reset: the ROM's banner, OODOS's, `SYSTEM.OOF` mounted again and the prompt, with
+Startup run as at any boot. Volumes Startup doesn't mount are mounted again by `MOUNT`.
+
+#### Errors
+
+None: REBOOT doesn't come back. A volume that can't be unmounted (a card taken out) is left as it is; what was
+written to it before is on the card.
+
+#### Since
+
+OODOS 2.0-dev build 9
+
+#### Status
+
+**built**
+
 <a id="sh-rename"></a>
 ### RENAME: rename, or move within a volume
 
@@ -556,6 +585,6 @@ OODOS 2.0-dev build 8
 
 ```
 SYSTEM:/> VER
-OODOS 2.0-dev build 8; ROM BIOS 0.8; the shell 1
-Interfaces: $00 3, $01 1, $02 0, $03 1, $04 1
+OODOS 2.0-dev build 9; ROM BIOS 0.8; the shell 2
+Interfaces: $00 4, $01 1, $02 0, $03 1, $04 1
 ```

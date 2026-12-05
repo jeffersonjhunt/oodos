@@ -145,8 +145,7 @@ no file. [`test/oo2/progs/prog816.cfg`](../../test/oo2/progs/prog816.cfg) is one
 
 **vbcc and vlink:** [`oodos2/lib/prog816.cmd`](../../oodos2/lib/prog816.cmd), linked by vlink's `-b rawbin1
 -multifile`, which writes each section to a file of its own; [`crt816.s`](../../oodos2/lib/crt816.s), the start (no
-OO2P header, no BSS loop: the loader has zeroed it); the pseudo-registers at offset 0 of the direct page, as for
-`.BIN`. `tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]` builds one in vbcc's image:
+BSS loop: the loader has zeroed it); the pseudo-registers at offset 0 of the direct page. `tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]` builds one in vbcc's image:
 `-far` files' code goes to a second code segment on a bank of its own, and `-databank` starts the data on a bank.
 
 A program in C reaches across banks with nothing special: vbcc's pointers are 24 bits, its calls `JSL`, its data

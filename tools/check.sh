@@ -7,8 +7,7 @@
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
 #      the RSXs, OOLIB, OOUI, the examples), OODOS.SYS and its test programs (make -C oodos/sys), OOLDR
 #      (make -C oodos/ldr) and the books' examples (make -C docs/examples); and OODOS 2.x's kernel, BOOT.BIN
-#      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's),
-#      and its debugging build (DEBUG=1, S8: S4's ^R kept);
+#      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's);
 #   3. make -C oodos/sys check (mksys.py's tests);
 #   4. GW-BASIC: make -C oodos/gwbasic (the size gate and the translation ledger), then tools/gwlocale.sh (its
 #      images the same under LC_ALL=C and en_US.UTF-8);
@@ -57,8 +56,7 @@ programs() {
         make -s -C "$root/oodos/sys" BUILD="$build/sys" &&
         make -s -C "$root/oodos/ldr" BUILD="$build/ldr" &&
         make -s -C "$root/docs/examples" BUILD="$build/examples" &&
-        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel" &&
-        make -s -C "$root/oodos2/kernel" DEBUG=1 BUILD="$build/kernel-debug"
+        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel"
 }
 
 step oo1 manifest

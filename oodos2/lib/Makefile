@@ -1,18 +1,19 @@
 # OODOS 2.x's C wrappers and a program in C, built by vbcc at -O0 (D2) in the toolchain's image
-# (tools/toolchain/build.sh prog and prog816, which stream the sources in and run this there; hw/future/s4-oscall.md,
+# (tools/toolchain/build.sh prog816, which stream the sources in and run this there; hw/future/s4-oscall.md,
 # s7-loader.md):
 #
-#   make SRC="<a.c> ..." NAME=<NAME> OUT=<dir>     # OUT/NAME.BIN, S4's, loaded at $020000, with OUT/NAME.map and .sym
 #   make 816 SRC="<a.c> ..." [FAR="<b.c> ..."] [DATABANK=1] NAME=<NAME> OUT=<dir>
 #                                                  # (S7) OUT/NAME.816, with OUT/NAME.sym (its reference link's)
+#
+# (Build 9: S4's OO2P image at $020000, `make SRC=...` by crt0.s and prog.cmd, went with the debugging kernel's ^R.)
 #
 # A .816 is crt816.s, oscall.s, os.c and SRC, linked by prog816.cmd at the bases tools/mk816.py gives (MK816), which
 # makes the format from the links: FAR's code goes in a second code segment, on a bank of its own; DATABANK=1 puts
 # the data segment on a bank's start too, so that it is never in the code's bank.
 #
 # Each C file is compiled to assembly, passed through dpcall.py (calls through a pointer read it through D), then
-# assembled by vasm; the program is crt0.s, oscall.s, os.c and SRC, linked by prog.cmd with vbcc's libvc (its
-# integer helpers). A compiler warning fails the build, as ld65's do the kernel's.
+# assembled by vasm; vlink links in vbcc's libvc (its integer helpers). A compiler warning fails the build, as ld65's
+# do the kernel's.
 
 SRC  ?=
 NAME ?= PROG
@@ -23,9 +24,8 @@ CFLAGS := -c99 -O0 -near-threshold=0 -I../include
 VASM := vasm6502_oldstyle -816 -vobj3 -quiet -nowarn=62 -opt-branch -ldots -Fvobj
 
 vpath %.c $(sort $(dir $(SRC) $(FAR))) .
-OBJS := $(OUT)/crt0.o $(OUT)/oscall.o $(OUT)/dpfix.o $(OUT)/os.o $(patsubst %.c,$(OUT)/%.o,$(notdir $(SRC)))
 
-all: $(OUT)/$(NAME).BIN
+all: 816
 
 MK816 ?= ../../tools/mk816.py
 FOBJS := $(patsubst %.c,%.o,$(notdir $(FAR)))
@@ -57,10 +57,6 @@ $(OUT)/%.s: %.c ../include/os.h dpcall.py
 $(OUT)/%.o: $(OUT)/%.s
 	$(VASM) $< -o $@
 
-$(OUT)/crt0.o: crt0.s
-	@mkdir -p $(OUT)
-	$(VASM) $< -o $@
-
 $(OUT)/crt816.o: crt816.s
 	@mkdir -p $(OUT)
 	$(VASM) $< -o $@
@@ -72,10 +68,6 @@ $(OUT)/oscall.o: oscall.s
 $(OUT)/dpfix.o: dpfix.s
 	@mkdir -p $(OUT)
 	$(VASM) $< -o $@
-
-$(OUT)/$(NAME).BIN: $(OBJS) prog.cmd
-	vlink -b rawbin1 -T prog.cmd -M$(OUT)/$(NAME).map -symfile $(OUT)/$(NAME).sym \
-	    -L$(VBCC)/targets/65816-sim/lib $(OBJS) -lvc -o $@
 
 .PHONY: all 816
 .SECONDARY:
