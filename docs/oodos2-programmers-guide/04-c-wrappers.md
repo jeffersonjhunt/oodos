@@ -42,6 +42,21 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `const char *proc_args(void)` | [`$0401 PROC_ARGS`](03-function-reference.md#os-0401) | the command line (`""` for none) |
 | `unsigned proc_self(unsigned *id, unsigned *parent)` | [`$0402 PROC_SELF`](03-function-reference.md#os-0402) | 0, and the two IDs |
 | `unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)` | [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 0, and the path's length, or the error |
+| `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
+| `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error |
+| `unsigned vid_close(void)` | [`$1002 VID_CLOSE`](03-function-reference.md#os-1002) | 0, or the error |
+| `unsigned vid_alloc(struct vid_surface *b, unsigned *surf)` | [`$1003 VID_ALLOC`](03-function-reference.md#os-1003) | 0, and the surface's number; `b->len` set for it |
+| `unsigned vid_free(unsigned surf)` | [`$1004 VID_FREE`](03-function-reference.md#os-1004) | 0, or the error |
+| `unsigned vid_map(unsigned surf, void **addr)` | [`$1005 VID_MAP`](03-function-reference.md#os-1005) | 0, and the surface's address in the aperture |
+| `unsigned vid_unmap(unsigned surf)` | [`$1006 VID_UNMAP`](03-function-reference.md#os-1006) | 0, or the error |
+| `unsigned vid_palset(unsigned first, unsigned count, const uint16_t *rgb)` | [`$1007 VID_PALSET`](03-function-reference.md#os-1007) | 0, or the error |
+| `unsigned vid_palget(unsigned first, unsigned count, uint16_t *rgb)` | [`$1008 VID_PALGET`](03-function-reference.md#os-1008) | 0, or the error |
+| `unsigned vid_layer(struct vid_layer *b)` | [`$1009 VID_LAYER`](03-function-reference.md#os-1009) | 0, or the error; `b->len` set for it |
+| `unsigned vid_display(struct vid_display *b)` | [`$100A VID_DISPLAY`](03-function-reference.md#os-100a) | 0, or the error; `b->len` set for it |
+| `unsigned vid_sprites(unsigned first, unsigned count, const void *entries)` | [`$100B VID_SPRITES`](03-function-reference.md#os-100b) | 0, or the error |
+| `unsigned vid_draw(unsigned op, const void *args, unsigned arglen)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c) | 0, or the error |
+| `unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c)'s FILL | 0, or the error |
+| `unsigned vid_vsync(void)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c)'s VSYNC | 0 at the next vertical blank, or the error |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns
@@ -114,5 +129,6 @@ run.
 ## Rules for C
 
 The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): `-O0`; no `long long`;
-an object never crosses a bank; no C library but `string.h`'s three and the integer helpers. Avoid masking a 32-bit
+an object never crosses a bank (a video surface in the aperture may: reach it by address, as
+[chapter 8](08-video.md#the-aperture) shows); no C library but `string.h`'s three and the integer helpers. Avoid masking a 32-bit
 value to a byte with `& 0xFF`: vbcc gets that wrong even at `-O0` (S1); cast to `uint8_t` instead.

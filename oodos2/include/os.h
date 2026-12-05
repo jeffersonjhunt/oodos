@@ -52,6 +52,19 @@
 #define PROC_SELF       0x0402u /* the running program's process ID, and its parent's */
 #define PROC_CWD        0x0403u /* the current volume and folder, as a path */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
+#define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
+#define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
+#define VID_CLOSE       0x1002u /* give the display back: the console's screen restored, the caller's surfaces unmapped */
+#define VID_ALLOC       0x1003u /* a surface, from a struct vid_surface; A its number */
+#define VID_FREE        0x1004u /* free a surface */
+#define VID_MAP         0x1005u /* a surface mapped into the aperture: its address */
+#define VID_UNMAP       0x1006u /* a surface out of the aperture */
+#define VID_PALSET      0x1007u /* palette entries set, from a struct vid_range */
+#define VID_PALGET      0x1008u /* palette entries read, into a struct vid_range's buffer */
+#define VID_LAYER       0x1009u /* a layer's surfaces, type, scroll and visibility, from a struct vid_layer */
+#define VID_DISPLAY     0x100Au /* the border, the sprites on or off, their image surface, from a struct vid_display */
+#define VID_SPRITES     0x100Bu /* sprite entries set, in the card's layout, from a struct vid_range */
+#define VID_DRAW        0x100Cu /* one of the card's draw commands, from a struct vid_draw */
 #define IN_OPEN         0x1200u /* (S12a) own the input device: the kinds of event, INO_ flags */
 #define IN_CLOSE        0x1201u /* give it back */
 #define IN_READ         0x1202u /* events into a buffer */
@@ -78,6 +91,7 @@
 #define OS_IFACE_CON    1u
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
+#define OS_IFACE_VID    1u      /* group $10's, video (S12b) */
 #define OS_IFACE_IN     1u      /* group $12's, input (S12a) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
@@ -107,6 +121,7 @@
 #define E_BADPROG       0x0016u /* not a program this OODOS runs: a .816 header, segment or relocation (S7) */
 #define E_UNSUPP        0x0017u /* the volume can't do that: a folder or an item a CP/M volume doesn't keep (S9) */
 #define E_NODEV         0x0018u /* no such device: its card isn't fitted, or isn't a revision OODOS drives (S12) */
+#define E_APERTURE      0x0019u /* no room in the video aperture: unmap a surface first (S12b) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -282,6 +297,90 @@ struct proc_cwd {               /* PROC_CWD: A the path's length */
  * E_NOTFOUND (no one has) or E_BUSY (another has); a card that isn't there, E_NODEV at the open. The blocks are
  * os.inc's, byte for byte. */
 
+/* Group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). The card's own terms throughout: the
+ * surface formats, a layer's CONFIG byte, a sprite's 8-byte entry and the draw commands' arguments are the card's
+ * (the Programmer's Guide, chapter 8). All but vid_info and vid_open need the display held by the caller
+ * (E_NOTFOUND if no one holds it, E_BUSY if another does). */
+#define VID_SURFACES    32u     /* surfaces at once, every program's together */
+#define VID_SURF_FIRST  0x0100u /* the first surface number (the card's handle); they run to 0x011F */
+#define VFMT_I1         1u      /* the surface formats: 1 bit a pixel, the leftmost in bit 7 */
+#define VFMT_I4         2u      /*   4 bits, the left pixel high */
+#define VFMT_I8         3u      /*   a byte, a palette index */
+#define VFMT_RGB444     4u      /*   a word, 0x0RGB (bit 15 transparent) */
+#define VSF_CLEAR       0x0001u /* vid_surface's flags: zeroed */
+#define VSF_MAPPABLE    0x0002u /*   placed in the aperture's run from the start (vid_map moves one that isn't) */
+#define VLT_TEXT80      0x00u   /* a layer's CONFIG, bits 2-0 its type: text 80 x 30 (map the cells, tile the font) */
+#define VLT_TEXT40      0x01u   /*   text 40 x 30 */
+#define VLT_TILE        0x02u   /*   tiles (map the map, tile the tiles) */
+#define VLT_BITMAP256   0x03u   /*   an I8 surface, at least 256 x 240, shown doubled */
+#define VLT_BITMAP512   0x04u   /*   an I4 surface, at least 512 x 480 */
+#define VLT_MONO        0x05u   /*   an I1 surface, at least 640 x 480 */
+#define VLT_BITMAP640   0x06u   /*   an I8 surface, at least 640 x 480 */
+#define VLT_DIRECT640   0x07u   /*   an RGB444 surface, at least 640 x 480 */
+#define VCF_TILE16      0x08u   /* CONFIG: 16 x 16 tiles (else 8 x 8) */
+#define VCF_TILE8BPP    0x10u   /*   tiles at 8 bits a pixel (else 4) */
+#define VCF_MAPW64      0x20u   /*   a map 64 entries wide (else 32) */
+#define VCF_MAPH64      0x40u   /*   64 high (else 32) */
+#define VCF_BLINK       0x80u   /*   text: attribute bit 7 blinks */
+#define VLW_ON          0x0001u /* vid_layer's which: what VID_LAYER changes: shown or not (flags) */
+#define VLW_CONFIG      0x0002u /*   config */
+#define VLW_MAP         0x0004u /*   map */
+#define VLW_TILE        0x0008u /*   tile */
+#define VLW_SCROLL      0x0010u /*   hscroll and vscroll */
+#define VLW_PALOFS      0x0020u /*   palofs */
+#define VLF_ON          0x0001u /* vid_layer's flags: the layer shown */
+#define VDW_SPRITES     0x0001u /* vid_display's which: the sprites on or off, and FULL */
+#define VDW_BORDER      0x0002u /*   the border's colour */
+#define VDW_SPRIMG      0x0004u /*   the sprites' image surface */
+#define VDF_SPRITES     0x0001u /* vid_display's flags: the sprites shown */
+#define VDF_FULL        0x0002u /*   an entry's byte 3 bit 7 makes its sprite full resolution */
+#define VIF_CARD        0x0001u /* vid_info's flags: the video card is up */
+#define VIF_OPEN        0x0002u /*   a program holds the display (owner's) */
+#define VOP_FILL        0x40u   /* vid_draw's operations, the card's opcodes: FILL, */
+#define VOP_COPY        0x41u   /*   COPY, */
+#define VOP_BLIT        0x42u   /*   BLIT, */
+#define VOP_LINE        0x43u   /*   DRAWLINE, */
+#define VOP_TEXT        0x44u   /*   DRAWTEXT (its font 0: the console's), */
+#define VOP_VSYNC       0x50u   /*   VSYNC: back at the start of the next vertical blank */
+
+struct vid_info {               /* VID_INFO: len in, the room; out, the bytes filled */
+    uint16_t len, flags;        /* flags: VIF_ */
+    uint16_t owner;             /* the process ID holding the display, 0 none */
+    uint8_t fw_major, fw_minor; /* the card's firmware */
+    uint16_t memsize;           /* card memory, in 64 KB units */
+    uint8_t features, vfeatures; /* DP_FEATURES's byte 0 (the protocol's), then byte 2 (the video class's) */
+    uint32_t aperture, apsize;  /* the aperture's address and bytes */
+    uint32_t free;              /* card memory free, in bytes */
+};
+struct vid_surface {            /* VID_ALLOC: A the surface's number */
+    uint16_t len;
+    uint16_t width, height;     /* 1-4,096 pixels each */
+    uint16_t format, flags;     /* VFMT_, VSF_ */
+    uint16_t pitch;             /* out: a row's bytes */
+    uint32_t size;              /* out: its bytes */
+};
+struct vid_range {              /* VID_PALSET, VID_PALGET (2-byte 0x0RGB entries), VID_SPRITES (8-byte entries) */
+    uint16_t len, first, count;
+    void *buf;                  /* count entries (not crossing a bank) */
+};
+struct vid_layer {              /* VID_LAYER */
+    uint16_t len, layer;        /* layer: 0 or 1 */
+    uint16_t which, flags;      /* VLW_, VLF_ */
+    uint16_t config;            /* the card's CONFIG byte: VLT_ | VCF_ */
+    uint16_t map, tile;         /* surfaces, or 0 for none */
+    uint16_t hscroll, vscroll;  /* 0-1,023 */
+    uint16_t palofs;            /* 0-255 */
+};
+struct vid_display {            /* VID_DISPLAY */
+    uint16_t len, which, flags; /* VDW_, VDF_ */
+    uint16_t border;            /* a palette index */
+    uint16_t sprimg;            /* a surface (an entry's image is its offset in 256-byte units), or 0 */
+};
+struct vid_draw {               /* VID_DRAW */
+    uint16_t len, op, arglen;   /* op: VOP_; arglen: 0-252 */
+    const void *args;           /* the card's arguments (not crossing a bank) */
+};
+
 /* Group $12, input (S12a). */
 #define INK_KEY         0x01u   /* the kinds: the keyboard's keys, down and up */
 #define INK_MOUSE       0x02u   /* the mouse */
@@ -428,6 +527,23 @@ unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *
 const char *proc_args(void);                    /* the command line ("" for none) */
 unsigned proc_self(unsigned *id, unsigned *parent);
 unsigned proc_cwd(char *buf, unsigned cap, unsigned *len);
+
+/* Group $10, video (S12b). Each returns 0 or the error (E_); a result goes where its comment says. */
+unsigned vid_info(struct vid_info *b);          /* b->len set first */
+unsigned vid_open(void);
+unsigned vid_close(void);
+unsigned vid_alloc(struct vid_surface *b, unsigned *surf);
+unsigned vid_free(unsigned surf);
+unsigned vid_map(unsigned surf, void **addr);   /* the surface's bytes in the aperture */
+unsigned vid_unmap(unsigned surf);
+unsigned vid_palset(unsigned first, unsigned count, const uint16_t *rgb);
+unsigned vid_palget(unsigned first, unsigned count, uint16_t *rgb);
+unsigned vid_layer(struct vid_layer *b);
+unsigned vid_display(struct vid_display *b);
+unsigned vid_sprites(unsigned first, unsigned count, const void *entries);
+unsigned vid_draw(unsigned op, const void *args, unsigned arglen);
+unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value);
+unsigned vid_vsync(void);
 
 /* Group $12, input. Each returns 0 or the error (E_). */
 unsigned in_open(unsigned kinds, unsigned flags);       /* kinds INK_, flags INO_ */

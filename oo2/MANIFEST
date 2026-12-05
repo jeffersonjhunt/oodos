@@ -1,13 +1,20 @@
-# The OO-2's register map for OODOS 2.x, and the ROM BIOS's header for the boot record's names: copies of oo-2's, not
-# edited here (hw/future/oodos2.md, S0 and S2).
+# The OO-2's register map for OODOS 2.x, the ROM BIOS's header for the boot record's names, and (S12b) the ROM's
+# text font with its credit and licence (CC BY-SA 4.0, font/README.md): copies of oo-2's, not edited here
+# (hw/future/oodos2.md, S0 and S2; hw/future/s12b-video.md).
 #
 # Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
 # 63bc164 (63bc164879e3ccf8498ff807da84fbc6036b2542):
-#   backplane/bios/backplane.inc  ->  oo2/backplane.inc
-#   backplane/bios/bios.inc       ->  oo2/bios.inc
+#   backplane/bios/backplane.inc                  ->  oo2/backplane.inc
+#   backplane/bios/bios.inc                       ->  oo2/bios.inc
+#   backplane/bios/font/vga8x16.bin               ->  oo2/font/vga8x16.bin
+#   backplane/bios/font/README.md                 ->  oo2/font/README.md
+#   backplane/bios/font/LICENSE-CC-BY-SA-4.0.txt  ->  oo2/font/LICENSE-CC-BY-SA-4.0.txt
 # Refreshed from a newer commit by tools/oo2_refresh.py, which rewrites this file; tools/check.sh holds oo2/ to it.
 # A change to the OO-2's registers is oo-2's.
 #
 # sha256                                                            file
 45e7e47d084e8fed8a03c19b323fbab1bda9ff920310cbff504d3b91d5af0931  backplane.inc
 3a1c6e3e3c8335c63297ec78a87b6e30332bf086dd0dd47f7aae203669940eee  bios.inc
+a8bad6fd78475a6bc2a05438c19207a9bb8c0f4f4099f60384e158cdc3eba580  font/vga8x16.bin
+6d392130875c4460ee3202896739045241f20a286e0f7a7c8789a384ab6cc84c  font/README.md
+9348ddfd44da5a127c59141981954746a860ec8e03e0412cf3af7134af0f97e2  font/LICENSE-CC-BY-SA-4.0.txt

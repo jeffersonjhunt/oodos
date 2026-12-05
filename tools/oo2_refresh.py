@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""oo2/, the OO-2's register map, refreshed from an oo-2 commit, or checked.
+"""oo2/, the OO-2's register map (and the ROM's font), refreshed from an oo-2 commit, or checked.
 
     python3 -I tools/oo2_refresh.py OO2_REPO COMMIT   # oo2/ from that commit of an oo-2 checkout, then checked
     python3 -I tools/oo2_refresh.py --check           # oo2/ is what oo2/MANIFEST says, and ca65 takes it
@@ -12,6 +12,10 @@ The repository is only read (git show), never changed; COMMIT is any name git ta
 The check also assembles a file that includes oo2/backplane.inc, and one that includes oo2/bios.inc, with ca65 --cpu
 65816, so a header that no longer assembles on its own is caught here, not at the first program that includes it
 (skipped, and said, without ca65).
+
+(S12b) oo2/font/ is the ROM's text font, vga8x16.bin, with its README (the credit) and its licence beside it, as
+oo-2 keeps them: the kernel starts the video card with it (hw/future/s12b-video.md). Unlike the rest of oodos (MIT),
+the font is CC BY-SA 4.0, as oo2/font/README.md says; it is carried whole, never edited here.
 """
 
 import hashlib
@@ -31,11 +35,15 @@ MANIFEST = os.path.join(OO2, "MANIFEST")
 FILES = [
     ("backplane/bios/backplane.inc", "backplane.inc"),
     ("backplane/bios/bios.inc", "bios.inc"),
+    ("backplane/bios/font/vga8x16.bin", "font/vga8x16.bin"),
+    ("backplane/bios/font/README.md", "font/README.md"),
+    ("backplane/bios/font/LICENSE-CC-BY-SA-4.0.txt", "font/LICENSE-CC-BY-SA-4.0.txt"),
 ]
 
 HEADER = """\
-# The OO-2's register map for OODOS 2.x, and the ROM BIOS's header for the boot record's names: copies of oo-2's, not
-# edited here (hw/future/oodos2.md, S0 and S2).
+# The OO-2's register map for OODOS 2.x, the ROM BIOS's header for the boot record's names, and (S12b) the ROM's
+# text font with its credit and licence (CC BY-SA 4.0, font/README.md): copies of oo-2's, not edited here
+# (hw/future/oodos2.md, S0 and S2; hw/future/s12b-video.md).
 #
 # Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
 # {short} ({full}):
@@ -62,6 +70,7 @@ def refresh(repo, commit):
     os.makedirs(OO2, exist_ok=True)
     for src, dst in FILES:
         data = git(repo, "show", f"{full}:{src}")
+        os.makedirs(os.path.dirname(os.path.join(OO2, dst)), exist_ok=True)
         with open(os.path.join(OO2, dst), "wb") as f:
             f.write(data)
     width = max(len(src) for src, _ in FILES)
@@ -101,6 +110,8 @@ def check():
         return ok
     with tempfile.TemporaryDirectory() as tmp:
         for _, dst in FILES:
+            if not dst.endswith(".inc"):
+                continue
             src = os.path.join(tmp, "map.s")
             with open(src, "w") as f:
                 f.write(f'        .p816\n        .include "{dst}"\n')

@@ -212,8 +212,7 @@ os_version:
         bne     :+
         stz     ov_buf + OSV_GROUPS + 2 * (FS_MOUNT >> 8)
         stz     ov_buf + OSV_GROUPS + 2 * (PROC_RUN >> 8)
-:
-        A8
+:       A8
         ldy     #0
 :       lda     ov_buf,y
         sta     [oc_p],y
@@ -433,20 +432,24 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-; Each group's operations (0: none yet: $02, memory; $05-$0F; (S12) $10, video, and $11, sound, their stages'), its
+; Each group's operations (0: none yet: $02, memory; $05-$0F; (S12) $11, sound, its stage's), its
 ; table, and its interface version (OS_VERSION's; 0 for none).
 grp_n:          .word   8, 4, 0, FS_OPS, PROC_OPS
-                .res    2 * ($12 - $05)
+                .res    2 * ($10 - $05)
+                .word   VID_OPS, 0                                            ; (S12b) $10, video; $11 none yet
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
-                .res    2 * ($12 - $05)
+                .res    2 * ($10 - $05)
+                .word   .loword(g_vid), 0
                 .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
-                .res    2 * ($12 - $05)
+                .res    2 * ($10 - $05)
+                .word   OS_IFACE_VID, 0
                 .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
         .assert (grp_ver - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
         .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
         .assert IN_OPEN = $1200 && TM_OPEN = $1300 && SIO_OPEN = $1400, error, "grp_n: S12a's groups at $12-$14"
+        .assert VID_INFO = $1000, error, "grp_n: S12b's video at $10"
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
                 .word   .loword(os_reboot)                                    ; (build 9)
@@ -472,6 +475,7 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
+VID_OPS         = (VID_DRAW & $FF) + 1  ; (S12b) video.s's g_vid
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
 g_fs:           .repeat FS_OPS
                 .word   .loword(fs_h)

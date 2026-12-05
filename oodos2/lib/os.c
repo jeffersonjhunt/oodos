@@ -310,6 +310,116 @@ unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)
     return fs_ptr(PROC_CWD, &b, len);
 }
 
+/* ---- video, group $10 (S12b, hw/future/s12b-video.md) ---- */
+
+unsigned vid_info(struct vid_info *b)
+{
+    return fs_ptr(VID_INFO, b, 0);
+}
+
+unsigned vid_open(void)
+{
+    return os_call(VID_OPEN, 0, 0, 0);
+}
+
+unsigned vid_close(void)
+{
+    return os_call(VID_CLOSE, 0, 0, 0);
+}
+
+unsigned vid_alloc(struct vid_surface *b, unsigned *surf)
+{
+    b->len = sizeof *b;
+    return fs_ptr(VID_ALLOC, b, surf);
+}
+
+unsigned vid_free(unsigned surf)
+{
+    return os_call(VID_FREE, surf, 0, 0);
+}
+
+unsigned vid_map(unsigned surf, void **addr)
+{
+    struct os_regs r;
+    unsigned e = os_call(VID_MAP, surf, 0, &r);
+
+    if (!e && addr)
+        *addr = (void *)((unsigned long)r.x << 16 | r.a);
+    return e;
+}
+
+unsigned vid_unmap(unsigned surf)
+{
+    return os_call(VID_UNMAP, surf, 0, 0);
+}
+
+static unsigned vid_range(unsigned fn, unsigned first, unsigned count, const void *buf)
+{
+    struct vid_range b;
+
+    b.len = sizeof b;
+    b.first = first;
+    b.count = count;
+    b.buf = (void *)buf;
+    return fs_ptr(fn, &b, 0);
+}
+
+unsigned vid_palset(unsigned first, unsigned count, const uint16_t *rgb)
+{
+    return vid_range(VID_PALSET, first, count, rgb);
+}
+
+unsigned vid_palget(unsigned first, unsigned count, uint16_t *rgb)
+{
+    return vid_range(VID_PALGET, first, count, rgb);
+}
+
+unsigned vid_sprites(unsigned first, unsigned count, const void *entries)
+{
+    return vid_range(VID_SPRITES, first, count, entries);
+}
+
+unsigned vid_layer(struct vid_layer *b)
+{
+    b->len = sizeof *b;
+    return fs_ptr(VID_LAYER, b, 0);
+}
+
+unsigned vid_display(struct vid_display *b)
+{
+    b->len = sizeof *b;
+    return fs_ptr(VID_DISPLAY, b, 0);
+}
+
+unsigned vid_draw(unsigned op, const void *args, unsigned arglen)
+{
+    struct vid_draw b;
+
+    b.len = sizeof b;
+    b.op = op;
+    b.arglen = arglen;
+    b.args = args;
+    return fs_ptr(VID_DRAW, &b, 0);
+}
+
+unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value)
+{
+    uint16_t a[6];
+
+    a[0] = surf;
+    a[1] = x;
+    a[2] = y;
+    a[3] = w;
+    a[4] = h;
+    a[5] = value;
+    return vid_draw(VOP_FILL, a, sizeof a);
+}
+
+unsigned vid_vsync(void)
+{
+    return vid_draw(VOP_VSYNC, 0, 0);
+}
+
 /* ---- the device groups (S12a: hw/future/s12a-devices.md) ---- */
 
 /* Group $12, input. */

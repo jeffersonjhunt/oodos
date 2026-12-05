@@ -1,0 +1,279 @@
+/**
+ * @file test_oo2_video.cpp
+ * @brief OODOS 2.x's S12b on the emulator (hw/future/s12b-video.md): the kernel's own start of the video card (its
+ * font, its palette, its text surface, from FREEALL), and group $10, the video calls, from C: what a program draws is
+ * checked on the card's frames, and the console's screen comes back however the program ends.
+ * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
+ *
+ * VIDT.816 (progs/vidt.c) is on progcard.img's /System/Commands, run from the shell by name. Each step it says on
+ * COM1 ("vidt: ...", the console being COM1's alone while it holds the display), then waits for a key while the test
+ * looks at the frame. A frame is the card's last finished one, 640 x 480 pixels, each R, G, B and A bytes; a state
+ * shows in a frame drawn after the vertical blank that latches it, so the test lets a few frames pass first.
+ */
+
+#include "kernel_rig.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "os.h"
+
+using namespace oodos_rig;
+
+namespace
+{
+    const std::string PROGCARD = OODOS_PROGCARD;
+    const std::string FONT = OODOS_FONT;
+    constexpr uint8_t VIDEO_MODULE = 9;
+    constexpr uint8_t PAUSE = 0x48;               // the USB keyboard's Pause/Break
+    constexpr unsigned KERNEL_HANDLES = 3;        // the console's palette, font and text
+    constexpr uint16_t K_H_FONT = 0x41, K_H_TEXT = 0x42;
+    constexpr unsigned W = 640;
+    // vidt.c's places and colours.
+    constexpr unsigned RECT_X = 100, RECT_Y = 50, RECT_W = 64, ROW = 300, SCROLL = 100, SPR_X = 300, SPR_Y = 200;
+    constexpr uint16_t RED = 0x0F00, GREEN = 0x00F0, BLUE = 0x000F, YELLOW = 0x0FF0, MAGENTA = 0x0F0F;
+
+    /// A $0RGB colour as a frame's pixel: each 4 bits times 17, R in the low byte, A all ones.
+    uint32_t rgba(uint16_t c)
+    {
+        const uint32_t r = (c >> 8) & 15, g = (c >> 4) & 15, b = c & 15;
+        return 0xFF000000u | (b * 17) << 16 | (g * 17) << 8 | r * 17;
+    }
+
+    bool has(const std::string &o, const std::string &line)
+    {
+        const bool got = o.find(line + "\r\n") != std::string::npos;
+        if (!got)
+            std::printf("  no line \"%s\" in:\n%s\n", line.c_str(), o.c_str());
+        return got;
+    }
+
+    /// The kit booted from progcard.img to the shell's prompt.
+    struct Apps : Boot
+    {
+        Apps() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+
+        ooe::emu::DpCard &card() const
+        {
+            ooe::emu::DpCard *c = rig.dp_card(VIDEO_MODULE);
+            REQUIRE(c != nullptr);
+            return *c;
+        }
+        /// A few frames on, so the frame shows what the last vertical blank latched.
+        void frames()
+        {
+            const uint64_t f = rig.session().video_frames();
+            while (rig.session().video_frames() < f + 3)
+                rig.run_for(ms(5));
+        }
+        /// The pixel at (x, y) of the last frame is `c`.
+        bool pixel(unsigned x, unsigned y, uint16_t c) const
+        {
+            const uint32_t *f = rig.session().video_frame();
+            REQUIRE(f != nullptr);
+            const uint32_t got = f[y * W + x];
+            if (got != rgba(c))
+                std::printf("  pixel (%u, %u) is %08X, not %08X ($%04X)\n", x, y, got, rgba(c), c);
+            return got == rgba(c);
+        }
+        /// A key typed on COM1, and `next` waited for.
+        void key_then(const std::string &next)
+        {
+            rig.type("x");
+            REQUIRE(until(next));
+        }
+        /// The console's screen as the kernel left it at boot: its registers (layer 0 the text over the font, the
+        /// display and layer 0 on, nothing else), the kernel's handles alone, and the prompt on it.
+        void console_back()
+        {
+            frames();
+            ooe::emu::DpCard &c = card();
+            CHECK(c.handles() == KERNEL_HANDLES);
+            CHECK(c.peek(0x00) == 0x03); // CTRL: the display and layer 0
+            CHECK((c.peek(0x11) | c.peek(0x12) << 8) == K_H_TEXT);
+            CHECK((c.peek(0x13) | c.peek(0x14) << 8) == K_H_FONT);
+            CHECK(c.peek(0x10) == 0); // TEXT80
+            CHECK(rig.screen_text().find(PROMPT) != std::string::npos);
+        }
+    };
+
+    std::vector<std::string> lines_of(const std::string &s)
+    {
+        std::vector<std::string> v;
+        size_t at = 0;
+        for (size_t nl; (nl = s.find('\n', at)) != std::string::npos; at = nl + 1)
+            v.push_back(s.substr(at, nl - at));
+        v.push_back(s.substr(at));
+        return v;
+    }
+} // namespace
+
+// ---- the kernel's own start of the card ----------------------------------------------------------------------------
+
+TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_works)
+{
+    Boot m;
+    REQUIRE(m.until(IDLE));
+    CHECK(m.kernel().find("video: ") == std::string::npos);
+    ooe::emu::DpCard *c = m.rig.dp_card(VIDEO_MODULE);
+    REQUIRE(c != nullptr);
+    // The ROM's handles (1-3) gone, FREEALL's work; the kernel's three, its font the font oo2/font carries.
+    CHECK(c->handles() == KERNEL_HANDLES);
+    for (uint16_t h = 1; h <= 3; ++h)
+        CHECK(c->handle(h) == nullptr);
+    const std::vector<uint8_t> font = read_file(FONT);
+    REQUIRE(font.size() == 4096);
+    CHECK(c->handle_read(K_H_FONT, 0, font.size()) == font);
+
+    // The screen: the banner's title as text, and drawn in the font, 'O' at its row's first cell: its pixels the
+    // font's, light grey on black.
+    const std::string screen = m.rig.screen_text();
+    const std::vector<std::string> rows = lines_of(screen);
+    size_t row = rows.size();
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (rows[i].rfind("OODOS 2.0-dev build", 0) == 0)
+            row = i;
+    REQUIRE(row < rows.size());
+    m.rig.run_for(ms(50));
+    const uint32_t *f = m.rig.session().video_frame();
+    REQUIRE(f != nullptr);
+    unsigned wrong = 0;
+    for (unsigned y = 0; y < 16; ++y)
+        for (unsigned x = 0; x < 8; ++x)
+        {
+            const bool on = font['O' * 16 + y] & (0x80 >> x);
+            wrong += f[(row * 16 + y) * W + x] != rgba(on ? 0x0AAA : 0x0000);
+        }
+    CHECK(wrong == 0);
+}
+
+// ---- drawing --------------------------------------------------------------------------------------------------------
+
+TEST(a_program_draws_a_fill_a_palette_change_the_aperture_a_scroll_and_a_sprite)
+{
+    Apps m;
+    command(m, "VIDT draw");
+    REQUIRE(m.until("vidt: filled\r\n"));
+    m.frames();
+    // Its surface on layer 0, filled with entry 1 (red), its rectangle entry 2 (green); the screen text gone (no
+    // text layer on), and the program's three handles with the kernel's (its surface, its palette, its sprites).
+    CHECK(m.pixel(10, 10, RED));
+    CHECK(m.pixel(RECT_X + 5, RECT_Y + 5, GREEN));
+    CHECK(m.pixel(RECT_X + RECT_W + 5, RECT_Y + 5, RED));
+    CHECK(m.rig.screen_text().find("VIDT draw") == std::string::npos);
+    CHECK(m.card().handles() == KERNEL_HANDLES + 3);
+    CHECK(m.out.find("palget differs") == std::string::npos);
+
+    m.key_then("vidt: palette\r\n");
+    m.frames();
+    CHECK(m.pixel(10, 10, MAGENTA)); // entry 1 changed: every pixel of it
+    CHECK(m.pixel(RECT_X + 5, RECT_Y + 5, GREEN));
+
+    m.key_then("vidt: aperture\r\n");
+    m.frames();
+    CHECK(m.pixel(0, ROW, BLUE)); // the row written through the aperture, entry 3
+    CHECK(m.pixel(W - 1, ROW, BLUE));
+    CHECK(m.pixel(10, ROW + 1, MAGENTA));
+
+    m.key_then("vidt: scrolled\r\n");
+    m.frames();
+    CHECK(m.pixel(RECT_X - SCROLL + 5, RECT_Y + 5, GREEN)); // the rectangle SCROLL to the left
+    CHECK(m.pixel(RECT_X + 5, RECT_Y + 5, MAGENTA));
+
+    m.key_then("vidt: sprite\r\n");
+    m.frames();
+    CHECK(m.pixel(SPR_X + 3, SPR_Y + 3, YELLOW)); // 16 x 16 at full resolution, entry 4
+    CHECK(m.pixel(SPR_X + 15, SPR_Y + 15, YELLOW));
+    CHECK(m.pixel(SPR_X + 16, SPR_Y + 3, MAGENTA));
+
+    m.key_then("vidt: closed\r\n");
+    REQUIRE(prompt(m));
+    m.console_back();
+    // The lines it said while it held the display went to COM1 alone; the screen has what came before and after.
+    const std::string screen = m.rig.screen_text();
+    CHECK(screen.find("VIDT draw") != std::string::npos);
+    CHECK(screen.find("vidt: filled") == std::string::npos);
+    CHECK(m.out.find("VIDT: exit code") == std::string::npos); // 0: nothing said
+}
+
+// ---- the rules ------------------------------------------------------------------------------------------------------
+
+TEST(the_display_is_exclusive_and_the_calls_refuse_what_they_should)
+{
+    Apps m;
+    command(m, "VIDT checks");
+    REQUIRE(m.until("vidt: checks done\r\n", 30000));
+    const std::string &o = m.out;
+    CHECK(has(o, "vidt: flags " + std::to_string(VIF_CARD)));
+    CHECK(has(o, "vidt: before alloc " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: before close " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: second open " + std::to_string(E_BUSY)));      // the holder's own second open too
+    CHECK(has(o, "vidt: open flags " + std::to_string(VIF_CARD | VIF_OPEN)));
+    CHECK(has(o, "vidt: child open " + std::to_string(E_BUSY)));       // another program, while it is held
+    CHECK(has(o, "vidt: child alloc " + std::to_string(E_BUSY)));      // a call on the display another holds
+    CHECK(has(o, "vidt: child code 7"));
+    CHECK(has(o, "vidt: palette past 256 " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: palette none " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: free not mine " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: free not a surface " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: layer 2 " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: layer kernel's " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: map plain 0"));                                // the card moves it where the aperture reaches
+    CHECK(has(o, "vidt: draw unknown " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: fill short " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: fill 0"));
+    CHECK(has(o, "vidt: free again " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: closed alloc " + std::to_string(E_NOTFOUND)));
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+// ---- the console back, however the program ends --------------------------------------------------------------------
+
+TEST(a_program_that_ends_without_closing_gives_the_screen_back_and_its_surfaces_are_freed)
+{
+    Apps m;
+    command(m, "VIDT exit");
+    REQUIRE(m.until("vidt: held "));
+    m.frames();
+    CHECK(m.pixel(10, 10, RED));
+    CHECK(m.card().handles() == KERNEL_HANDLES + 3);
+    m.key_then("VIDT: exit code 5\r\n");
+    REQUIRE(prompt(m));
+    m.console_back();
+    CHECK(m.card().handle(VID_SURF_FIRST) == nullptr);
+}
+
+TEST(a_program_that_faults_holding_the_display_gives_it_back)
+{
+    Apps m;
+    command(m, "VIDT fault");
+    REQUIRE(m.until("vidt: held "));
+    m.frames();
+    CHECK(m.pixel(10, 10, RED));
+    m.key_then("VIDT: ended by a fault (BRK or COP)\r\n");
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+TEST(break_in_a_program_holding_the_display_gives_it_back)
+{
+    Apps m;
+    command(m, "VIDT spin");
+    REQUIRE(m.until("vidt: held "));
+    m.frames();
+    CHECK(m.pixel(10, 10, RED));
+    REQUIRE(m.rig.usb_key(PAUSE, true));
+    m.rig.usb_key(PAUSE, false);
+    REQUIRE(m.until("VIDT: ended by Break\r\n", 10000));
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+int main()
+{
+    std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
+    return oodos_test::run_all();
+}

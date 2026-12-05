@@ -333,6 +333,123 @@
   "status": "built"
  },
  {
+  "number": "$1000",
+  "name": "VID_INFO",
+  "documented": true,
+  "anchor": "os-1000",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1001",
+  "name": "VID_OPEN",
+  "documented": true,
+  "anchor": "os-1001",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1002",
+  "name": "VID_CLOSE",
+  "documented": true,
+  "anchor": "os-1002",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1003",
+  "name": "VID_ALLOC",
+  "documented": true,
+  "anchor": "os-1003",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1004",
+  "name": "VID_FREE",
+  "documented": true,
+  "anchor": "os-1004",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1005",
+  "name": "VID_MAP",
+  "documented": true,
+  "anchor": "os-1005",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1006",
+  "name": "VID_UNMAP",
+  "documented": true,
+  "anchor": "os-1006",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1007",
+  "name": "VID_PALSET",
+  "documented": true,
+  "anchor": "os-1007",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1008",
+  "name": "VID_PALGET",
+  "documented": true,
+  "anchor": "os-1008",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1009",
+  "name": "VID_LAYER",
+  "documented": true,
+  "anchor": "os-1009",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$100A",
+  "name": "VID_DISPLAY",
+  "documented": true,
+  "anchor": "os-100a",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$100B",
+  "name": "VID_SPRITES",
+  "documented": true,
+  "anchor": "os-100b",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$100C",
+  "name": "VID_DRAW",
+  "documented": true,
+  "anchor": "os-100c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
   "number": "$1200",
   "name": "IN_OPEN",
   "documented": true,

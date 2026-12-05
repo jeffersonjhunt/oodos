@@ -7,7 +7,8 @@
 ; another has. When a program ends, prog_end (oscall.s) closes its files (ofs_end), then its devices (dev_end), then
 ; frees its memory (k_owner_free): each device is put back as it was before the open, as its close would.
 ;
-; The groups: input ($12, input.s, over kbd.s's USB driver), timing ($13, time.s) and serial ($14, serial.s).
+; The groups: (S12b) video ($10, video.s), input ($12, input.s, over kbd.s's USB driver), timing ($13, time.s) and
+; serial ($14, serial.s).
 
         .include "kernel.inc"
 
@@ -21,6 +22,9 @@ dv_q:           .res    4              ; a buffer the block names (+3 kept 0)
 dev_end:
         .a8
         .i16
+        pha
+        jsr     vid_end                ; (S12b) the display given back, the surfaces freed (video.s)
+        pla
         pha
         jsr     in_end
         pla
