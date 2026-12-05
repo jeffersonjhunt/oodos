@@ -4,8 +4,10 @@ What part b of [stage S12](oodos2.md) built, on branch `feat/s12b-video` (2026-1
 that day). It has two parts. **The first is S2's P3** ([s2-boot.md](s2-boot.md)): the kernel starts the OO-2's video
 card itself, from `FREEALL`, with its own palette, font and text surface. **The second is group `$10`, video:** the
 calls a native program makes to draw, in the card's own terms, with the display held by one program at a time and
-the console's screen given back however the program ends. S12a, the other device groups and the rules they share,
-runs beside this on `feat/s12a-devices`; its subsection of D10 is the place for those rules once both merge (below).
+the console's screen given back however the program ends. It keeps the rules every device group shares, S12a's:
+[D10, "The device groups' common rules"](oodos2.md#the-device-groups-common-rules), and the Programmer's Guide's
+[chapter 7](../../docs/oodos2-programmers-guide/07-devices.md#the-rules-every-device-group-shares); this record gives
+only what is video's own (merged with S12a's main, build 12: below).
 Each choice D1-D14 and the plan didn't settle is marked **PROPOSED**, with a recommendation; they are gathered at the
 end.
 
@@ -23,10 +25,10 @@ end.
   repository's README says so under "Licence".
 - **Group `$10`:** `VID_INFO`, `VID_OPEN`, `VID_CLOSE`, `VID_ALLOC`, `VID_FREE`, `VID_MAP`, `VID_UNMAP`,
   `VID_PALSET`, `VID_PALGET`, `VID_LAYER`, `VID_DISPLAY`, `VID_SPRITES`, `VID_DRAW` (`$1000`-`$100C`), interface
-  version 1 (`OS_IFACE_VID`), 0 with no card; `OS_GROUPS` 17 (`$05`-`$0F` reserved, 0). Two new errors,
-  **`E_NOTOPEN` (`$18`)** and **`E_APERTURE` (`$19`)**. C: `vid_*` in `os.h`, with `vid_fill` and `vid_vsync`.
+  version 1 (`OS_IFACE_VID`), whether or not the card is there; `OS_GROUPS` S12a's `$15`, with `$10` filled. One
+  new error, **`E_APERTURE` (`$19`, 25)**. C: `vid_*` in `os.h`, with `vid_fill` and `vid_vsync`.
 - **Tests:** `test_oo2_video` (six cases, with `progs/vidt.c` run from the shell as `VIDT`); `test_oo2_call` and
-  `test_oo2_shell` updated for the group table's 17 groups.
+  `test_oo2_shell` updated for group `$10`.
 
 ## What was built ##
 
@@ -34,14 +36,14 @@ end.
 |---|---|
 | `oodos2/kernel/video.s` | new: the driver (the start, `dp_send`, `dp_reply`, `vid_end`, `vd_close`, the 13 handlers, the card's statuses mapped to D1's errors), the console's registers and palette, the font's `.incbin` |
 | `oodos2/kernel/console.s` | the card's start and the ring moved out to `video.s`; the screen's code stays (`scr_putc`, `scr_lf`'s scroll by VSCROLL) |
-| `oodos2/kernel/oscall.s` | the group table to 17 groups (`$05`-`$0F` none, `$10` `g_vid`); `OS_VERSION`'s `$10` 0 with no card; `prog_end` calls `vid_end` after `ofs_end`, before `k_owner_free` |
+| `oodos2/kernel/oscall.s`, `dev.s` | the group table's `$10`, `g_vid`; `dev.s`'s `dev_end` (S12a's, from `prog_end`) calls `vid_end` first |
 | `oodos2/kernel/kernel.inc`, `Makefile` | the shared names; `video.o`; `--bin-include-dir ../../oo2` and the font as `video.o`'s input |
-| `oodos2/include/os.inc`, `os.h`, `oodos2/lib/os.c` | the functions, `OS_GROUPS`, `OS_IFACE_VID`, `E_NOTOPEN`, `E_APERTURE`, the values (`VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`, `VIF_`, `VOP_`) and the blocks (`VIN_`, `VSB_`, `VPB_`, `VLB_`, `VDB_`, `VSP_`, `VWB_`; the structs), the wrappers |
-| `oodos2/shell/cmds.c` | `VER`'s interfaces: the groups there are (version not 0), numbered in hex (17 groups made the old line wrap and print `$010`) |
+| `oodos2/include/os.inc`, `os.h`, `oodos2/lib/os.c` | the functions, `OS_IFACE_VID`, `E_APERTURE`, the values (`VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`, `VIF_`, `VOP_`) and the blocks (`VIN_`, `VSB_`, `VPB_`, `VLB_`, `VDB_`, `VSP_`, `VWB_`; the structs), the wrappers |
+| `oodos2/shell/cmds.c` | `VER`'s interfaces: the groups there are (version not 0), numbered in hex (17 groups made the old line wrap and print `$010`); S12a made the same change, and its code was kept at the merge |
 | `oo2/font/`, `oo2/MANIFEST`, `tools/oo2_refresh.py` | the font, its credit and licence, copied from oo-2 63bc164 and checked |
 | `tools/os_names.py` | the video names compared too |
 | `test/oo2/` | `test_oo2_video.cpp`, `progs/vidt.c`, the CMake entries (VIDT on `progcard.img`, the font a dependency of `BOOT.BIN`); `test_oo2_call.cpp`'s and `test_oo2_shell.cpp`'s group lines |
-| `docs/oodos2-programmers-guide/` | chapter 7, Video (new); chapter 3's group `$10` entries `os-1000`-`os-100c`; chapter 1's groups and errors; chapter 4's wrappers; `OS_VERSION`'s 48 bytes |
+| `docs/oodos2-programmers-guide/` | chapter 8, Video (new); chapter 3's group `$10` entries `os-1000`-`os-100c`; chapter 1's groups and errors; chapter 4's wrappers |
 | `docs/oodos2-users-guide/03-commands.md` | `VER`'s line |
 
 ## The kernel's own start of the card ##
@@ -64,7 +66,7 @@ end.
    CTRL `VIDEO_ON_L0` (`$03`) last.
 
 A failure at any step says `video: <why>; the console is COM1's alone` on COM1 and leaves the screen off; the
-group's version is then 0. What the kernel holds through the aperture is about 5.5 KB (the palette and the text).
+group's version stays 1 (the common rules), and `VID_OPEN` is then `E_NODEV`. What the kernel holds through the aperture is about 5.5 KB (the palette and the text).
 
 **The kernel's handles** are `$40`-`$44` (**PROPOSED, P1**): the console's three, and while a program holds the
 display its palette (`$43`) and sprite table (`$44`). They differ from the ROM's 1-3, so a test sees that `FREEALL`
@@ -72,10 +74,11 @@ happened. Program surfaces are `$0100`-`$011F`.
 
 ## The group's calls ##
 
-Every call but `VID_INFO` and `VID_OPEN` needs the caller to hold the display: `E_NOTOPEN` otherwise (**PROPOSED,
-P3**); with no card, `E_NOMEDIA`. A block is checked whole (its `LEN` at least the layout's size, `E_BADARG`) and
+Every call but `VID_INFO` and `VID_OPEN` needs the caller to hold the display (**PROPOSED, P3**): otherwise
+`E_NOTFOUND` if no one holds it (with no card, no one does), `E_BUSY` if another program does, as the common rules
+have it; `VID_OPEN` with no card is `E_NODEV`. `VID_INFO` is open to any program. A block is checked whole (its `LEN` at least the layout's size, `E_BADARG`) and
 every value in it before anything is written, so a refused call changes nothing. The entries are chapter 3's
-`os-1000`-`os-100c`; chapter 7 is the guide.
+`os-1000`-`os-100c`; chapter 8 is the guide.
 
 | Number | Name | In | What |
 |---|---|---|---|
@@ -118,8 +121,8 @@ registers have latched before anything they named is let go; `sc_on` back; each 
 (**PROPOSED, P6**: kept, not freed); `$43` and `$44` freed; `vd_owner` 0. The console's text was never touched, so
 the screen comes back exactly as it was.
 
-**A program's end** (`oscall.s`'s `prog_end`, on `OS_EXIT`, `RTL`, Break, `BRK` and `COP` alike) calls
-`vid_end(ID)` after its files are closed and before its memory is freed: if the ID holds the display, `vd_close`;
+**A program's end** (`oscall.s`'s `prog_end`, on `OS_EXIT`, `RTL`, Break, `BRK` and `COP` alike) closes its
+devices by S12a's `dev_end`, after its files and before its memory, and `dev_end` calls `vid_end(ID)` first: if the ID holds the display, `vd_close`;
 then every surface the ID owns is freed (`MEM_FREE`). So the kernel's three handles are all the card holds after
 any program's end, which the tests check.
 
@@ -142,7 +145,7 @@ reaches it only as `VID_MAP` gives it:
 - **Order:** the card applies the program's aperture writes before any command sent after them (the card's rule),
   so no fence is needed between stores and a command.
 - **In C:** a surface larger than 64 KB crosses banks, and vbcc's pointer arithmetic stays in a bank (D2's rule, "an
-  object never crosses a bank"); `vidt.c` reaches the pixels by `unsigned long` addresses, and chapter 7 says so.
+  object never crosses a bank"); `vidt.c` reaches the pixels by `unsigned long` addresses, and chapter 8 says so.
 
 ## The tests ##
 
@@ -154,7 +157,7 @@ frames have passed (a state shows in a frame drawn after the vertical blank that
 |---|---|
 | `the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_works` | after boot: no `video:` line; the card holds three handles, none of the ROM's 1-3; the font handle's bytes are `oo2/font/vga8x16.bin`'s; the banner's title on `screen_text`, and its 'O' drawn on the frame pixel for pixel from the font (light grey on black) |
 | `a_program_draws_a_fill_a_palette_change_the_aperture_a_scroll_and_a_sprite` | `VIDT draw`: a FILL and a rectangle (red, green); entry 1 changed (magenta); row 300 written through the aperture (blue, both ends); HSCROLL 100 (the rectangle 100 to the left); a 16 x 16 full-resolution sprite (yellow inside, not past its edge); the console's lines went to COM1 alone while held; at the close the console back (registers, handles, the prompt on `screen_text`) |
-| `the_display_is_exclusive_and_the_calls_refuse_what_they_should` | `VIDT checks`: `E_NOTOPEN` before the open and after the close; a second open `E_BUSY`; a child's open (`PROC_RUN`) `E_BUSY`; `VID_INFO`'s flags closed and open; a palette range, layer 2, an unknown op and a short FILL `E_BADARG`; another's surface, the kernel's text and a freed surface `E_NOTFOUND`; a plain surface mapped |
+| `the_display_is_exclusive_and_the_calls_refuse_what_they_should` | `VIDT checks`: `E_NOTFOUND` before the open and after the close; a second open `E_BUSY`; a child's open (`PROC_RUN`) `E_BUSY`, and its `VID_ALLOC` `E_BUSY`; `VID_INFO`'s flags closed and open; a palette range, layer 2, an unknown op and a short FILL `E_BADARG`; another's surface, the kernel's text and a freed surface `E_NOTFOUND`; a plain surface mapped |
 | `a_program_that_ends_without_closing_gives_the_screen_back_and_its_surfaces_are_freed` | `VIDT exit`: its surface shown, then its end with code 5 and no close: the console back, three handles |
 | `a_program_that_faults_holding_the_display_gives_it_back` | `VIDT fault`: `BRK` while holding it: the same |
 | `break_in_a_program_holding_the_display_gives_it_back` | `VIDT spin`: Break while holding it: the same |
@@ -164,14 +167,24 @@ mutants (proportional testing). Two faults the cases caught while this was built
 aperture row stayed unwritten (vbcc's pointer sum, above) and the sprite didn't show (a handler's scratch word
 clobbered by its surface check).
 
-## Coordination with S12a ##
+## Merged with S12a ##
 
-The common rules (a device opened, owned by the process ID, exclusive devices `E_BUSY`, the owner's end restoring
-the device, a version per group, `>=`) are S12a's to write into D10; this stage follows them and should point to that
-subsection once both merge. Expected conflicts: `kernel.inc`'s globals, `oscall.s`'s group table (17 groups here),
-`os.inc` and `os.h` (`OS_GROUPS`, the errors: `E_NOTOPEN` and `E_APERTURE` here are 24 and 25, which S12a's new
-codes may also want: **the merge reconciles the numbers**), the books' chapter 1, the CMake test list. `OS_BUILD`
-stays 10.
+S12a merged first (oodos main `eaee7b4`, build 11) with the device groups' common rules; this branch merged it and
+became build 12 (2026-12-04). The rules are D10's and chapter 7's, not restated here. Where this stage had differed
+from them, it now follows them:
+
+- **A call on the display the caller doesn't hold:** was `E_NOTOPEN` (a new code, 24); now `E_NOTFOUND` if no one
+  holds it, `E_BUSY` if another program does. `E_NOTOPEN` is gone: the rules add a code only when none fits.
+- **No video card:** was `E_NOMEDIA` on every call but `VID_INFO`, and the group's version 0; now `VID_OPEN` is
+  `E_NODEV` (S12a's 24), the other calls `E_NOTFOUND` (no one holds the display), and the version is 1 whether or not
+  the card is there.
+- **The owner's end:** was `prog_end` calling `vid_end` itself; now `dev_end`, S12a's, calls it with the other
+  devices', in the rules' order (files, devices, memory).
+- **`VID_INFO`** reads shared state and is open to any program, as the rules allow; its entry now says so.
+- **The error's number:** `E_APERTURE`, the one code this stage adds, is 25 (`$19`), after S12a's `E_NODEV`.
+
+The group table is S12a's 21 groups (`OS_GROUPS` `$15`) with `$10` filled; `VER`'s line, and `test_oo2_call`'s and
+`test_oo2_shell`'s, list `$10` with S12a's three.
 
 ## For ooe-6502 ##
 
@@ -200,8 +213,9 @@ Nothing was missing for these tests. Two notes for the kit's owner:
    while it draws is lost (it is on COM1). A program that wants text on its screen draws it (`VOP_TEXT`).
 6. **P6. `VID_CLOSE` keeps the program's surfaces, unmapped;** its end frees them. *Recommendation:* as built: a
    program can give the display up and take it back without making its surfaces again.
-7. **P7. New errors `E_NOTOPEN` (24) and `E_APERTURE` (25); `E_NOMEDIA` for no card.** *Recommendation:* as built,
-   the numbers reconciled with S12a's at the merge (S12a's device groups will want `E_NOTOPEN` too).
+7. **P7. One new error, `E_APERTURE` (25), for a full aperture.** No other code fits it. (Before the merge with
+   S12a this was two, with `E_NOTOPEN`, and `E_NOMEDIA` for no card: the common rules replaced both, above.)
+   *Recommendation:* as built.
 8. **P8. `VOP_TEXT`'s font 0 is the console's.** *Recommendation:* as built: a program has text without carrying a
    font, and the console's font stays the kernel's.
 9. **P9. No `RECT_WRITE`/`RECT_READ` transfers, and no `MEM_WRITE`/`MEM_FILL`, in 2.0's group.** The aperture and
@@ -214,4 +228,4 @@ Nothing was missing for these tests. Two notes for the kit's owner:
     for 2.0 (single-tasking, D8); the card's events (vertical blank, collisions) as a program's events come with
     S12a's input-event group.
 12. **P12. `VER` lists the groups there are, in hex,** leaving out version-0 groups (`$02` among them).
-    *Recommendation:* as built: 17 groups in one line wrapped the screen.
+    *Recommendation:* as built: 17 groups in one line wrapped the screen. (S12a's merge made the same change.)

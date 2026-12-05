@@ -5,9 +5,9 @@
  *   VIDT draw     open; a 640 x 480 I8 surface on layer 0 (bitmap 640); palette entries 1-4; FILL the whole surface
  *                 with 1 and a rectangle with 2; then, a key between each: entry 1's colour changed; a row written
  *                 through the aperture; the layer scrolled; a sprite; then closed, and its exit code 0
- *   VIDT checks   the refusals: before the open (E_NOTOPEN), a second open (E_BUSY), a child's open (E_BUSY),
+ *   VIDT checks   the refusals: before the open (E_NOTFOUND), a second open (E_BUSY), a child's open and call (E_BUSY),
  *                 ranges and surfaces (E_BADARG, E_NOTFOUND), each said as "vidt: NAME E"
- *   VIDT child    the child's: its open, said
+ *   VIDT child    the child's: its open and a call needing the display, said
  *   VIDT exit     open, a surface shown ("vidt: held N"), a key, then the end without a close, its exit code 5
  *   VIDT fault    the same, then BRK
  *   VIDT spin     the same but no key: a loop until Break
@@ -232,6 +232,7 @@ static void checks(void)
 static void child(void)
 {
     sayn("child open", vid_open());
+    sayn("child alloc", os_call(VID_ALLOC, 0, 0, 0));
     os_exit(7);
 }
 

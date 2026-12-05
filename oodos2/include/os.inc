@@ -58,8 +58,10 @@ PROC_RUN        = $0400                ; run the program at a path with a comman
 PROC_ARGS       = $0401                ; the running program's command line: A its address, X its bank
 PROC_SELF       = $0402                ; A the running program's process ID, X its parent's
 PROC_CWD        = $0403                ; the current volume and folder as a path (CWB_); A its length
+; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
 ; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
-; display open by the caller (E_NOTOPEN); a surface is named by its number, A or a block's word
+; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
+; number, A or a block's word
 VID_INFO        = $1000                ; the card and who holds the display, into a block (VIN_)
 VID_OPEN        = $1001                ; take the display (exclusive: E_BUSY if it is held); A reserved, 0
 VID_CLOSE       = $1002                ; give the display back: the console's screen restored, the caller's surfaces unmapped
@@ -73,17 +75,42 @@ VID_LAYER       = $1009                ; a layer's surfaces, type, scroll and vi
 VID_DISPLAY     = $100A                ; the border, the sprites on or off, their image surface (VDB_)
 VID_SPRITES     = $100B                ; sprite entries set, in the card's layout (VSP_)
 VID_DRAW        = $100C                ; one of the card's draw commands, its arguments as the card takes them (VWB_)
+; group $12, input (S12a): the USB card's raw events, the mouse, the gamepads and the game port, as IE_ records
+IN_OPEN         = $1200                ; own the input device: A's low byte the kinds (INK_), its high byte INO_ flags
+IN_CLOSE        = $1201                ; give it back: the console's keys and the card's settings as they were
+IN_READ         = $1202                ; events into a buffer (IRB_); A the events read
+IN_FLUSH        = $1203                ; the events waiting thrown away; A how many
+IN_STATUS       = $1204                ; the device's state (ISB_); anyone may ask
+IN_ENABLE       = $1205                ; the kinds of event wanted: A INK_ bits; A the kinds now
+IN_CONFIG       = $1206                ; the keyboard's repeat, layout and lights, the mouse's mode (ICB_)
+; group $13, timing (S12a): the clocks, a sleep, and the VIA's timer 1 for the program's own use
+TM_OPEN         = $1300                ; own a timer: A TM_T1; then its registers are the program's
+TM_CLOSE        = $1301                ; give it back, its registers put back: A TM_T1
+TM_MS           = $1302                ; A (low) and X (high): the milliseconds since the machine started
+TM_TICKS        = $1303                ; A and X: the kernel's ticks since then
+TM_SLEEP        = $1304                ; wait A milliseconds (Break ends the program)
+TM_INFO         = $1305                ; the tick's period, the VIA's clock, timer 1's owner (TIB_)
+; group $14, serial (S12a): COM2, the serial card's second port (COM1 is the console's)
+SIO_OPEN        = $1400                ; own a port: A SIO_COM2 (SIO_COM1: E_BUSY, the console's)
+SIO_CLOSE       = $1401                ; give it back, its UART put back: A the port
+SIO_CONFIG      = $1402                ; its speed, format and flow control (SCB_)
+SIO_READ        = $1403                ; bytes received (SRB_); A the bytes read
+SIO_WRITE       = $1404                ; bytes sent (SRB_); A the bytes written
+SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem lines (SSB_)
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = $11                  ; groups $00-$10 ($02, memory, has no functions yet, and $05-$0F are reserved:
-                                       ; their versions 0)
+OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($02, memory;
+                                       ; $05-$0F; $11 sound, S12c)
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
-OS_IFACE_VID    = 1                    ; group $10's, when the video card is up (else 0: no video calls)
+OS_IFACE_VID    = 1                    ; group $10's, video (S12b)
+OS_IFACE_IN     = 1                    ; group $12's, input (S12a)
+OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
+OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -114,9 +141,9 @@ E_NOTIME        = $0015                ; the real-time clock has no time: never 
 ; The loader's (S7):
 E_BADPROG       = $0016                ; not a program this OODOS runs: a .816 header, segment or relocation refused
 E_UNSUPP        = $0017                ; the volume can't do that: a folder or an item a CP/M volume doesn't keep
-; The devices' (S12b; S12a's common rules may renumber them at the merge):
-E_NOTOPEN       = $0018                ; the device isn't open by the caller: open it first (VID_OPEN)
-E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first
+; The device groups' (S12):
+E_NODEV         = $0018                ; no such device: its card isn't fitted, or isn't a revision OODOS drives
+E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first (S12b)
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -292,6 +319,137 @@ CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
 CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
 CWB_SIZE        = 8
+
+; --- the device groups (S12): what every one shares ---------------------------------------------------------------
+; A device is opened by a program, which owns it (its process ID) until it closes it or ends; then OODOS puts the
+; device back as it was before the open. An exclusive device has one owner at a time: another open is E_BUSY. A call
+; on a device the caller hasn't opened: E_NOTFOUND if no one has, E_BUSY if another has. A card that isn't there:
+; E_NODEV at the open. Each group's version is OS_VERSION's table's (>=, never =).
+
+; --- group $12, input: kinds, flags and the blocks (os.h's, byte for byte) ----------------------------------------
+INK_KEY         = $01                  ; IN_OPEN's, IN_ENABLE's kinds: the keyboard's keys, down and up
+INK_MOUSE       = $02                  ;   the mouse: its movement, buttons and wheel
+INK_GAME        = $04                  ;   the game port: its buttons, with the paddles
+INK_DEVICE      = $08                  ;   a device plugged in or out
+INK_PAD         = $10                  ;   the gamepads' buttons
+INK_ALL         = $1F
+INO_TAKE        = $0100                ; IN_OPEN: the USB keyboard's characters kept from the console while the
+                                       ;   owner runs (they still come in its key events); else the console has them too
+IEK_KEY         = 1                    ; IE_KIND
+IEK_MOUSE       = 2
+IEK_GAME        = 3
+IEK_DEVICE      = 4
+IEK_PAD         = 5
+IEF_UP          = $01                  ; IE_FLAGS: a key's release (else its press)
+IEF_REPEAT      = $02                  ;   the keyboard's repeat of the key held: no press of its own
+IEF_CHAR        = $04                  ;   IE_CHAR holds the character the key made
+IEF_LOST        = $80                  ;   events were lost to a full queue before this one
+IN_QUEUE        = 64                   ; events the queue holds (a program doesn't rely on the number)
+; An event: IE_SIZE bytes, little-endian
+IE_KIND         = 0                    ; 1: IEK_
+IE_FLAGS        = 1                    ; 1: IEF_
+IE_UNIT         = 2                    ; 1: a gamepad's number, 0-3; else 0
+IE_MODS         = 3                    ; 1: the keyboard's modifiers held, USB HID's order (left Ctrl, Shift, Alt, GUI, then right)
+IE_TIME         = 4                    ; 4: when, in milliseconds since the machine started (TM_MS's count)
+IE_CODE         = 8                    ; 2: key: its USB HID usage; mouse: its buttons; game: its buttons (bits 0-2);
+                                       ;   pad: its buttons (USB_PAD_ order); device: DEVICES (low), PADS (high)
+IE_X            = 10                   ; 2: mouse: its movement (signed), or its position in absolute mode; game:
+                                       ;   paddles 0 (low) and 1 (high); pad: the buttons that changed
+IE_Y            = 12                   ; 2: mouse: likewise; game: paddles 2 and 3
+IE_Z            = 14                   ; 1: mouse: the wheel's movement (signed)
+IE_CHAR         = 15                   ; 1: key: the character, with IEF_CHAR
+IE_SIZE         = 16
+; IN_READ's block
+IRB_LEN         = 0                    ; 2: its length, 12
+IRB_FLAGS       = 2                    ; 2: IRF_
+IRB_BUF         = 4                    ; 4: room for IRB_MAX events (not crossing a bank)
+IRB_MAX         = 8                    ; 2: the events it has room for, 1 or more
+IRB_DONE        = 10                   ; 2: out: the events read
+IRB_SIZE        = 12
+IRF_WAIT        = $0001                ; wait until at least one event is there
+; IN_STATUS's block
+ISB_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+ISB_OWNER       = 2                    ; 2: the owner's process ID, 0 for none
+ISB_KINDS       = 4                    ; 2: the kinds enabled (INK_), 0 when not open
+ISB_WAITING     = 6                    ; 2: events waiting
+ISB_LOST        = 8                    ; 2: events lost to a full queue since the open (stops at 65,535)
+ISB_DEVICES     = 10                   ; 1: the card's DEVICES: bit 0 a keyboard, 1 a mouse, 2 a gamepad
+ISB_PADS        = 11                   ; 1: the card's PADS: bit n gamepad n connected
+ISB_MODS        = 12                   ; 1: the modifiers held now
+ISB_MBUTTONS    = 13                   ; 1: the mouse's buttons now
+ISB_GAME        = 14                   ; 1: the game port's buttons now (bits 0-2)
+ISB_FLAGS       = 15                   ; 1: ISF_
+ISB_PADDLES     = 16                   ; 4: the paddles now, 0-255 each
+ISB_SIZE        = 20
+ISF_TAKEN       = $01                  ; the console's keys are taken (INO_TAKE)
+; IN_CONFIG's block: what ICB_WHICH names is set; then every field is filled with the setting now
+ICB_LEN         = 0                    ; 2: its length, 12
+ICB_WHICH       = 2                    ; 2: ICW_
+ICB_REPEAT      = 4                    ; 1: the repeat: bits 0-3 the rate ((n + 1) x 33 ms), 4-5 the delay ((n + 1) x 250 ms)
+ICB_LAYOUT      = 5                    ; 1: the keyboard's layout, 0-15 (0 US)
+ICB_LEDS        = 6                    ; 1: the lights: bit 0 Num Lock, 1 Caps Lock, 2 Scroll Lock
+ICB_MOUSE       = 7                    ; 1: the mouse: bit 0 absolute (IE_X, IE_Y its position), else relative
+ICB_MAXX        = 8                    ; 2: absolute mode's limits
+ICB_MAXY        = 10                   ; 2
+ICB_SIZE        = 12
+ICW_REPEAT      = $0001
+ICW_LAYOUT      = $0002
+ICW_LEDS        = $0004
+ICW_MOUSE       = $0008                ; the mode and both limits
+
+; --- group $13, timing --------------------------------------------------------------------------------------------
+TM_T1           = 1                    ; TM_OPEN's, TM_CLOSE's timer: the VIA's timer 1
+; TM_INFO's block
+TIB_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+TIB_TICKMS      = 2                    ; 2: the kernel's tick, in milliseconds
+TIB_VIAHZ       = 4                    ; 4: the VIA's clock (its timers count it), in Hz
+TIB_T1OWNER     = 8                    ; 2: timer 1's owner's process ID, 0 for none
+TIB_SIZE        = 10
+
+; --- group $14, serial --------------------------------------------------------------------------------------------
+SIO_COM1        = 1                    ; the ports: COM1, the console's
+SIO_COM2        = 2                    ;   COM2
+SIO_PAR_NONE    = 0                    ; SCB_PARITY
+SIO_PAR_ODD     = 1
+SIO_PAR_EVEN    = 2
+SIO_PAR_MARK    = 3
+SIO_PAR_SPACE   = 4
+SIO_FLOW_NONE   = 0                    ; SCB_FLOW
+SIO_FLOW_RTS    = 1                    ;   RTS and CTS: OODOS drops RTS while its buffer is full; it sends while CTS is asserted
+SIO_BUFFER      = 128                  ; bytes received that OODOS holds for the program (it doesn't rely on the number)
+; SIO_CONFIG's block
+SCB_LEN         = 0                    ; 2: its length, 12
+SCB_PORT        = 2                    ; 2: SIO_COM2
+SCB_BAUD        = 4                    ; 4: 50 to 115,200, one of the standard rates
+SCB_BITS        = 8                    ; 1: data bits, 5-8
+SCB_PARITY      = 9                    ; 1: SIO_PAR_
+SCB_STOP        = 10                   ; 1: stop bits, 1 or 2
+SCB_FLOW        = 11                   ; 1: SIO_FLOW_
+SCB_SIZE        = 12
+; SIO_READ's and SIO_WRITE's block
+SRB_LEN         = 0                    ; 2: its length, 14
+SRB_PORT        = 2                    ; 2: SIO_COM2
+SRB_FLAGS       = 4                    ; 2: SIO_READ: SRF_; SIO_WRITE: reserved, 0
+SRB_BUF         = 6                    ; 4: the bytes (not crossing a bank)
+SRB_COUNT       = 10                   ; 2: the bytes to move
+SRB_DONE        = 12                   ; 2: out: the bytes moved
+SRB_SIZE        = 14
+SRF_WAIT        = $0001                ; SIO_READ: wait until at least one byte is there
+; SIO_STATUS's block
+SSB_LEN         = 0                    ; 2: in, its room (4 at least); out, the bytes filled
+SSB_PORT        = 2                    ; 2: in: SIO_COM2
+SSB_WAITING     = 4                    ; 2: bytes received, waiting
+SSB_ERRORS      = 6                    ; 1: line errors since the last SIO_STATUS (then cleared): SSE_
+SSB_MSR         = 7                    ; 1: the modem lines now: the UART's MSR
+SSB_LSR         = 8                    ; 1: the line now: the UART's LSR
+SSB_FLAGS       = 9                    ; 1: SSF_
+SSB_SIZE        = 10
+SSE_OVERRUN     = $02                  ; SSB_ERRORS: a byte lost in the UART (it came faster than it was read)
+SSE_PARITY      = $04                  ;   a byte's parity wrong
+SSE_FRAMING     = $08                  ;   a byte with no stop bit
+SSE_BREAK       = $10                  ;   a break on the line
+SSF_HELD        = $01                  ; SSB_FLAGS: OODOS's buffer is full: the UART holds the rest (and RTS is
+                                       ;   dropped with SIO_FLOW_RTS) until the program reads
 
 ; --- group $10, video: values and the blocks (os.h's, byte for byte; S12b, hw/future/s12b-video.md) ---------------
 ; The card's own terms throughout: the surface formats, a layer's CONFIG byte, a sprite's 8-byte entry, the draw

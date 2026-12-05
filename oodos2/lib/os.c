@@ -419,3 +419,140 @@ unsigned vid_vsync(void)
 {
     return vid_draw(VOP_VSYNC, 0, 0);
 }
+
+/* ---- the device groups (S12a: hw/future/s12a-devices.md) ---- */
+
+/* Group $12, input. */
+unsigned in_open(unsigned kinds, unsigned flags)
+{
+    return os_call(IN_OPEN, (kinds & 0xFFu) | (flags & 0xFF00u), 0, 0);
+}
+
+unsigned in_close(void)
+{
+    return os_call(IN_CLOSE, 0, 0, 0);
+}
+
+unsigned in_read(struct in_event *buf, unsigned max, unsigned flags, unsigned *done)
+{
+    struct in_read b;
+
+    b.len = sizeof b;
+    b.flags = flags;
+    b.buf = buf;
+    b.max = max;
+    b.done = 0;
+    return fs_ptr(IN_READ, &b, done);
+}
+
+unsigned in_flush(unsigned *thrown)
+{
+    struct os_regs r;
+    unsigned e = os_call(IN_FLUSH, 0, 0, &r);
+
+    if (!e && thrown)
+        *thrown = r.a;
+    return e;
+}
+
+unsigned in_status(struct in_status *s)
+{
+    return fs_ptr(IN_STATUS, s, 0);
+}
+
+unsigned in_enable(unsigned kinds, unsigned *now)
+{
+    struct os_regs r;
+    unsigned e = os_call(IN_ENABLE, kinds, 0, &r);
+
+    if (!e && now)
+        *now = r.a;
+    return e;
+}
+
+unsigned in_config(struct in_config *c)
+{
+    c->len = sizeof *c;
+    return fs_ptr(IN_CONFIG, c, 0);
+}
+
+/* Group $13, timing. */
+unsigned tm_open(unsigned timer)
+{
+    return os_call(TM_OPEN, timer, 0, 0);
+}
+
+unsigned tm_close(unsigned timer)
+{
+    return os_call(TM_CLOSE, timer, 0, 0);
+}
+
+unsigned long tm_ms(void)
+{
+    struct os_regs r;
+
+    os_call(TM_MS, 0, 0, &r);
+    return (unsigned long)r.a | (unsigned long)r.x << 16;
+}
+
+unsigned long tm_ticks(void)
+{
+    struct os_regs r;
+
+    os_call(TM_TICKS, 0, 0, &r);
+    return (unsigned long)r.a | (unsigned long)r.x << 16;
+}
+
+unsigned tm_sleep(unsigned ms)
+{
+    return os_call(TM_SLEEP, ms, 0, 0);
+}
+
+unsigned tm_info(struct tm_info *t)
+{
+    return fs_ptr(TM_INFO, t, 0);
+}
+
+/* Group $14, serial. */
+unsigned sio_open(unsigned port)
+{
+    return os_call(SIO_OPEN, port, 0, 0);
+}
+
+unsigned sio_close(unsigned port)
+{
+    return os_call(SIO_CLOSE, port, 0, 0);
+}
+
+unsigned sio_config(struct sio_config *c)
+{
+    return fs_ptr(SIO_CONFIG, c, 0);
+}
+
+static unsigned sio_rw(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done)
+{
+    struct sio_rw b;
+
+    b.len = sizeof b;
+    b.port = port;
+    b.flags = flags;
+    b.buf = (void *)buf;
+    b.count = count;
+    b.done = 0;
+    return fs_ptr(fn, &b, done);
+}
+
+unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done)
+{
+    return sio_rw(SIO_READ, port, buf, count, flags, done);
+}
+
+unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done)
+{
+    return sio_rw(SIO_WRITE, port, buf, count, 0, done);
+}
+
+unsigned sio_status(struct sio_status *s)
+{
+    return fs_ptr(SIO_STATUS, s, 0);
+}

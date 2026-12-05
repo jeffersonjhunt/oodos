@@ -1,12 +1,13 @@
-# 7. Video
+# 8. Video
 
 The OO-2's video card from a program: group `$10`'s calls ([chapter 3](03-function-reference.md#group-10-video)),
 which hand the card to the program in the card's own terms. OODOS adds no graphics library: a surface is the card's
 surface, a layer's settings are its registers, a sprite is its 8-byte entry, and drawing is its commands. What OODOS
 adds is ownership: one program holds the display at a time, everything it made is its own, and the console's
 screen comes back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Video"; this chapter
-gives what a program needs of it. Stage S12b, OODOS 2.0-dev build 10; the design record is
-[hw/future/s12b-video.md](../../hw/future/s12b-video.md).
+gives what a program needs of it. Stage S12b, OODOS 2.0-dev build 12; the design record is
+[hw/future/s12b-video.md](../../hw/future/s12b-video.md). The video group keeps the rules every device group shares
+([chapter 7](07-devices.md#the-rules-every-device-group-shares)): what follows is what is its own.
 
 ## The card at boot
 
@@ -15,7 +16,8 @@ It makes three things of its own: the **console's palette** (its first 16 entrie
 black), the **console's font** (IBM VGA 8x16, the ROM's font, carried in `BOOT.BIN`; its licence is CC BY-SA 4.0,
 [oo2/font/README.md](../../oo2/font/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version is then 0 and its calls but `VID_INFO` return `E_NOMEDIA`.
+console is COM1's alone; the video group's version stays 1 (a device group's is there whether or not its card is),
+`VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
 the card's firmware, its memory, its feature bytes, the aperture's place and size, and the card memory free.
@@ -25,7 +27,7 @@ the card's firmware, its memory, its feature bytes, the aperture's place and siz
 [`VID_OPEN`](03-function-reference.md#os-1001) takes the display. It is **exclusive**: while one program holds it,
 any other's `VID_OPEN` (and the holder's own second one) is `E_BUSY`; a program run by the holder (`PROC_RUN`)
 can't take it either. Every call but `VID_INFO` and `VID_OPEN` needs the caller to hold the display, and is
-`E_NOTOPEN` otherwise.
+`E_NOTFOUND` if no one holds it, `E_BUSY` if another program does.
 
 At the open the screen goes to the program blank: both layers off and naming nothing, the sprites off, the border
 entry 0, the display on, so the screen shows palette entry 0. The program has a **palette of its own**, a copy of
@@ -161,8 +163,8 @@ for (i = 0; i < 640; i++)
 
 ## Errors
 
-The video group's own: `E_NOTOPEN` (the caller doesn't hold the display), `E_APERTURE` (no room in the aperture),
-`E_NOMEDIA` (no video card), `E_BUSY` (another holds the display), `E_FULL` (32 surfaces), `E_NOTFOUND` (a surface
+The video group's: `E_APERTURE` (no room in the aperture), `E_NODEV` (no video card, at `VID_OPEN`),
+`E_NOTFOUND` (no one holds the display), `E_BUSY` (another holds it), `E_FULL` (32 surfaces), `E_NOTFOUND` (a surface
 not the caller's), `E_BADARG` (a block's length or a value out of range). The card's own refusals become:
 
 | The card's status | The error |

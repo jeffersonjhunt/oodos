@@ -130,5 +130,5 @@ run.
 
 The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): `-O0`; no `long long`;
 an object never crosses a bank (a video surface in the aperture may: reach it by address, as
-[chapter 7](07-video.md#the-aperture) shows); no C library but `string.h`'s three and the integer helpers. Avoid masking a 32-bit
+[chapter 8](08-video.md#the-aperture) shows); no C library but `string.h`'s three and the integer helpers. Avoid masking a 32-bit
 value to a byte with `& 0xFF`: vbcc gets that wrong even at `-O0` (S1); cast to `uint8_t` instead.

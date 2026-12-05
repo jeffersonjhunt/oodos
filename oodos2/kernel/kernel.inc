@@ -21,7 +21,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 10                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10)
+OS_BUILD        = 12                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -291,4 +291,11 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global k_copy, bc_n, bc_base, bc_space, bc_lost, bc_chg, bc_wpn
 .global sd_init, sd_ident, sd_read, sd_write, sd_flush, sd_mount, sd_unmount, sd_take_change, sr_list
 .global sd_state, sd_chg, sd_wide, sd_swapped, sd_secs, sd_uf, sd_known, sd_lerr
+; (S12a) the device groups: dev.s's shared code, input.s's, time.s's and serial.s's
+.global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
+.globalzp dv_p, dv_q
+.global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
+.global tm_open, tm_close, tm_getms, tm_ticks, tm_sleep, tm_info, tm_end
+.global sio_open, sio_close, sio_config, sio_read, sio_write, sio_status, sio_end, sio_irq, so_own
+.global kb_poll, prog_break
 .globalzp cp_src, cp_dst, cp_len, sr_unit, sr_lba, sr_n, sp_path, sp_flags

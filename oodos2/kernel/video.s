@@ -20,7 +20,7 @@
 ; the console is COM1's alone (console.s's sc_on clear), the program has a palette of its own (a copy of the
 ; console's at the open) and a sprite table, both the kernel's handles, held through the aperture, and the layers,
 ; the sprites and the border are the program's to set. VID_CLOSE, or the program's end however it ends (vid_end,
-; from oscall.s's prog_end: OS_EXIT, RTL, Break, BRK or COP), puts the console's screen back: its registers, its
+; from dev.s's dev_end, in oscall.s's prog_end: OS_EXIT, RTL, Break, BRK or COP), puts the console's screen back: its registers, its
 ; palette, its text where it was; the program's surfaces are unmapped then, and freed at its end.
 
         .include "kernel.inc"
@@ -485,7 +485,7 @@ dp_reply:
         rts
 
 ; --- a program's end ------------------------------------------------------------------------------------------------
-; vid_end: (oscall.s's prog_end) program A has ended, however it ended: if it held the display, the console's screen
+; vid_end: (dev.s's dev_end, from oscall.s's prog_end) program A has ended, however it ended: if it held the display, the console's screen
 ; back (vd_close); then every surface it made freed. A, X and Y changed.
 vid_end:
         .a8
@@ -1357,30 +1357,29 @@ vd_caller:
         plx
         rts
 
-; vd_held: carry clear if the caller holds the display; else carry set and A the error: E_NOMEDIA with no card up,
-; E_NOTOPEN. A16 XY16; A, X and Y changed.
+; vd_held: carry clear if the caller holds the display; else carry set and A the error, as the device groups' common
+; rules have it (hw/future/oodos2.md, D10): E_NOTFOUND if no one holds it (no card up among them), E_BUSY if another
+; does. A16 XY16; A, X and Y changed.
 vd_held:
         .a16
         .i16
         A8
-        bit     vd_up
-        bpl     @none
-        lda     vd_owner
-        beq     @not
+        lda     vd_owner               ; (0 with no card up)
+        beq     @none
         jsr     vd_caller
         cmp     vd_owner
-        bne     @not
+        bne     @other
         A16
         clc
         rts
         .a8
 @none:  A16
-        lda     #E_NOMEDIA
+        lda     #E_NOTFOUND
         sec
         rts
         .a8
-@not:   A16
-        lda     #E_NOTOPEN
+@other: A16
+        lda     #E_BUSY
         sec
         rts
 
@@ -1429,9 +1428,9 @@ vd_badarg:
         sec
         rts
 
-vd_nocard:
+vd_nocard:                             ; (VID_OPEN with no card up: the common rules' E_NODEV)
         A16
-        lda     #E_NOMEDIA
+        lda     #E_NODEV
         sec
         rts
 

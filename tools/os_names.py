@@ -7,10 +7,11 @@ oodos2/include/os.inc is the system call's names for ca65 programs and the kerne
 for C (hw/future/s4-oscall.md; D9: "a generated copy ... in the other syntax, made by a script and checked"). Each is
 written by hand, so this checks them: every function number, group, interface version, error code and OSVF_ flag
 (names starting OS_, CON_, E_, OSVF_, and S6's file group's FS_ and its flags' FSM_, FSO_, FSS_, FSK_, FSF_, FSW_
-and FSV_, S7's process group's PROC_ and PW_, and S12b's video group's VID_ and its values' VFMT_, VSF_, VLT_, VCF_,
-VLW_, VLF_, VDW_, VDF_, VIF_ and VOP_, but OS_CALL and the include guard) is in both, with the same value. The
-layouts (OSV_, and the video blocks' VIN_, VSB_ and the rest) aren't compared: os.h has them as structs, and the C
-programs' tests read them.
+and FSV_, S7's process group's PROC_ and PW_, S12b's video group's VID_ and its values' VFMT_, VSF_, VLT_, VCF_,
+VLW_, VLF_, VDW_, VDF_, VIF_ and VOP_, and S12a's device groups' IN_, INK_, INO_, IEK_, IEF_, IRF_, ISF_, ICW_, TM_,
+SIO_, SRF_, SSE_ and SSF_, but OS_CALL and the include guard) is in both, with the same value. The layouts (OSV_,
+and the video blocks' VIN_, VSB_ and the rest) aren't compared: os.h has them as structs, and the C programs' tests
+read them.
 Exit 1, naming each difference.
 """
 
@@ -21,7 +22,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INC = os.path.join(ROOT, "oodos2", "include", "os.inc")
 HDR = os.path.join(ROOT, "oodos2", "include", "os.h")
-NAME = re.compile(r"^(OS_|CON_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PW_|VID_|VFMT_|VSF_|VLT_|VCF_|VLW_|VLF_|VDW_|VDF_|VIF_|VOP_)")
+NAME = re.compile(r"^(OS_|CON_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PW_|IN[KO]?_|IE[KF]_|IRF_|ISF_|ICW_|TM_|SIO_|SRF_|SS[EF]_|VID_|VFMT_|VSF_|VLT_|VCF_|VLW_|VLF_|VDW_|VDF_|VIF_|VOP_)")
 SKIP = {"OS_CALL", "OS_INC"}
 
 

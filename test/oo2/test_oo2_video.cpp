@@ -207,11 +207,12 @@ TEST(the_display_is_exclusive_and_the_calls_refuse_what_they_should)
     REQUIRE(m.until("vidt: checks done\r\n", 30000));
     const std::string &o = m.out;
     CHECK(has(o, "vidt: flags " + std::to_string(VIF_CARD)));
-    CHECK(has(o, "vidt: before alloc " + std::to_string(E_NOTOPEN)));
-    CHECK(has(o, "vidt: before close " + std::to_string(E_NOTOPEN)));
+    CHECK(has(o, "vidt: before alloc " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: before close " + std::to_string(E_NOTFOUND)));
     CHECK(has(o, "vidt: second open " + std::to_string(E_BUSY)));      // the holder's own second open too
     CHECK(has(o, "vidt: open flags " + std::to_string(VIF_CARD | VIF_OPEN)));
     CHECK(has(o, "vidt: child open " + std::to_string(E_BUSY)));       // another program, while it is held
+    CHECK(has(o, "vidt: child alloc " + std::to_string(E_BUSY)));      // a call on the display another holds
     CHECK(has(o, "vidt: child code 7"));
     CHECK(has(o, "vidt: palette past 256 " + std::to_string(E_BADARG)));
     CHECK(has(o, "vidt: palette none " + std::to_string(E_BADARG)));
@@ -224,7 +225,7 @@ TEST(the_display_is_exclusive_and_the_calls_refuse_what_they_should)
     CHECK(has(o, "vidt: fill short " + std::to_string(E_BADARG)));
     CHECK(has(o, "vidt: fill 0"));
     CHECK(has(o, "vidt: free again " + std::to_string(E_NOTFOUND)));
-    CHECK(has(o, "vidt: closed alloc " + std::to_string(E_NOTOPEN)));
+    CHECK(has(o, "vidt: closed alloc " + std::to_string(E_NOTFOUND)));
     REQUIRE(prompt(m));
     m.console_back();
 }

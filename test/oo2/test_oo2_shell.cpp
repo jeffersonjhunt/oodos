@@ -135,11 +135,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is build 10's (S9's), group $00's
+    // The shell is the second process, the kernel's child; the version is build 12's (S12b's), group $00's
     // interface 4, $03's 2 (CP/M volumes), the shell's 3.
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.0-dev build 10; ROM BIOS 0.8; the shell 3"));
-    CHECK(m.on_screen("Interfaces: $00 4, $01 1, $03 2, $04 1, $10 1")); // (the groups there are: $02 has none yet)
+    CHECK(m.on_screen("OODOS 2.0-dev build 12; ROM BIOS 0.8; the shell 3"));
+    CHECK(m.on_screen("Interfaces: $00 4, $01 1, $03 2, $04 1, $10 1, $12 1, $13 1, $14 1"));
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)

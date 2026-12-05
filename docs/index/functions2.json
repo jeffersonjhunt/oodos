@@ -338,7 +338,7 @@
   "documented": true,
   "anchor": "os-1000",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -347,7 +347,7 @@
   "documented": true,
   "anchor": "os-1001",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -356,7 +356,7 @@
   "documented": true,
   "anchor": "os-1002",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -365,7 +365,7 @@
   "documented": true,
   "anchor": "os-1003",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -374,7 +374,7 @@
   "documented": true,
   "anchor": "os-1004",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -383,7 +383,7 @@
   "documented": true,
   "anchor": "os-1005",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -392,7 +392,7 @@
   "documented": true,
   "anchor": "os-1006",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -401,7 +401,7 @@
   "documented": true,
   "anchor": "os-1007",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -410,7 +410,7 @@
   "documented": true,
   "anchor": "os-1008",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -419,7 +419,7 @@
   "documented": true,
   "anchor": "os-1009",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -428,7 +428,7 @@
   "documented": true,
   "anchor": "os-100a",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -437,7 +437,7 @@
   "documented": true,
   "anchor": "os-100b",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
   "status": "built"
  },
  {
@@ -446,7 +446,178 @@
   "documented": true,
   "anchor": "os-100c",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0-dev build 10",
+  "since": "OODOS 2.0-dev build 12",
+  "status": "built"
+ },
+ {
+  "number": "$1200",
+  "name": "IN_OPEN",
+  "documented": true,
+  "anchor": "os-1200",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1201",
+  "name": "IN_CLOSE",
+  "documented": true,
+  "anchor": "os-1201",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1202",
+  "name": "IN_READ",
+  "documented": true,
+  "anchor": "os-1202",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1203",
+  "name": "IN_FLUSH",
+  "documented": true,
+  "anchor": "os-1203",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1204",
+  "name": "IN_STATUS",
+  "documented": true,
+  "anchor": "os-1204",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1205",
+  "name": "IN_ENABLE",
+  "documented": true,
+  "anchor": "os-1205",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1206",
+  "name": "IN_CONFIG",
+  "documented": true,
+  "anchor": "os-1206",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1300",
+  "name": "TM_OPEN",
+  "documented": true,
+  "anchor": "os-1300",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1301",
+  "name": "TM_CLOSE",
+  "documented": true,
+  "anchor": "os-1301",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1302",
+  "name": "TM_MS",
+  "documented": true,
+  "anchor": "os-1302",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1303",
+  "name": "TM_TICKS",
+  "documented": true,
+  "anchor": "os-1303",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1304",
+  "name": "TM_SLEEP",
+  "documented": true,
+  "anchor": "os-1304",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1305",
+  "name": "TM_INFO",
+  "documented": true,
+  "anchor": "os-1305",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1400",
+  "name": "SIO_OPEN",
+  "documented": true,
+  "anchor": "os-1400",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1401",
+  "name": "SIO_CLOSE",
+  "documented": true,
+  "anchor": "os-1401",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1402",
+  "name": "SIO_CONFIG",
+  "documented": true,
+  "anchor": "os-1402",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1403",
+  "name": "SIO_READ",
+  "documented": true,
+  "anchor": "os-1403",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1404",
+  "name": "SIO_WRITE",
+  "documented": true,
+  "anchor": "os-1404",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
+  "status": "built"
+ },
+ {
+  "number": "$1405",
+  "name": "SIO_STATUS",
+  "documented": true,
+  "anchor": "os-1405",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 11",
   "status": "built"
  }
 ]

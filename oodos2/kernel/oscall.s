@@ -22,9 +22,8 @@
 ; A its ID, X and Y its command line (a 24-bit pointer, X the address, Y the bank), D its direct page, S its stack,
 ; the data bank its record's, interrupts on, and a return address on its stack that ends it (prog_ret) if it
 ; returns by RTL, A its exit code. It ends by OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or
-; by BRK or COP; then (prog_end) its files are closed (ofs_end), (S12b) the display given back if it held it and its
-; surfaces freed (video.s's vid_end), and everything its ID holds is freed (k_owner_free),
-; in that order, and prog_go returns to whoever started it: the kernel (the shell, whose end run.s's sys_start acts
+; by BRK or COP; then (prog_end) its files are closed (ofs_end), (S12a) its devices closed and put back (dev_end),
+; and everything its ID holds is freed (k_owner_free), in that order, and prog_go returns to whoever started it: the kernel (the shell, whose end run.s's sys_start acts
 ; on), or (S7) the PROC_RUN of the program that ran it, which is told.
 ;
 ; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
@@ -213,12 +212,7 @@ os_version:
         bne     :+
         stz     ov_buf + OSV_GROUPS + 2 * (FS_MOUNT >> 8)
         stz     ov_buf + OSV_GROUPS + 2 * (PROC_RUN >> 8)
-:       lda     vd_up                  ; (S12b) no video card up: no video group, its version 0
-        and     #$0080
-        bne     :+
-        stz     ov_buf + OSV_GROUPS + 2 * (VID_INFO >> 8)
-:
-        A8
+:       A8
         ldy     #0
 :       lda     ov_buf,y
         sta     [oc_p],y
@@ -438,19 +432,24 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-; Each group's operations (memory's, $02, none yet; $05-$0F reserved, none), its table and its interface version.
+; Each group's operations (0: none yet: $02, memory; $05-$0F; (S12) $11, sound, its stage's), its
+; table, and its interface version (OS_VERSION's; 0 for none).
 grp_n:          .word   8, 4, 0, FS_OPS, PROC_OPS
-                .res    2 * ($10 - $05), 0
-                .word   VID_N                                                     ; (S12b) $10, video
+                .res    2 * ($10 - $05)
+                .word   VID_OPS, 0                                            ; (S12b) $10, video; $11 none yet
+                .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
-                .repeat $10 - $05
-                .word   .loword(g_sys)
-                .endrepeat
-                .word   .loword(g_vid)
+                .res    2 * ($10 - $05)
+                .word   .loword(g_vid), 0
+                .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
-                .res    2 * ($10 - $05), 0
-                .word   OS_IFACE_VID                                              ; ($10's 0 with no video card)
-VID_N           = (VID_DRAW & $FF) + 1
+                .res    2 * ($10 - $05)
+                .word   OS_IFACE_VID, 0
+                .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
+        .assert (grp_ver - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
+        .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
+        .assert IN_OPEN = $1200 && TM_OPEN = $1300 && SIO_OPEN = $1400, error, "grp_n: S12a's groups at $12-$14"
+        .assert VID_INFO = $1000, error, "grp_n: S12b's video at $10"
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
                 .word   .loword(os_reboot)                                    ; (build 9)
@@ -461,8 +460,22 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
         .assert OS_REBOOT = $0007, error, "g_sys: build 9's"
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
-        .assert (grp_ver - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
-        .assert VID_INFO >> 8 = $10 && OS_GROUPS = $11, error, "grp_n: video, group $10, the last"
+; (S12a) the device groups: input.s's, time.s's and serial.s's, in os.inc's order.
+IN_OPS          = (IN_CONFIG & $FF) + 1
+TM_OPS          = (TM_INFO & $FF) + 1
+SIO_OPS         = (SIO_STATUS & $FF) + 1
+g_in:           .word   .loword(in_open), .loword(in_close), .loword(in_read), .loword(in_flush)
+                .word   .loword(in_status), .loword(in_enable), .loword(in_config)
+g_tm:           .word   .loword(tm_open), .loword(tm_close), .loword(tm_getms), .loword(tm_ticks)
+                .word   .loword(tm_sleep), .loword(tm_info)
+g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_config), .loword(sio_read)
+                .word   .loword(sio_write), .loword(sio_status)
+        .assert IN_CLOSE = $1201 && IN_READ = $1202 && IN_FLUSH = $1203 && IN_STATUS = $1204, error, "g_in"
+        .assert IN_ENABLE = $1205 && IN_CONFIG = $1206, error, "g_in"
+        .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
+        .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
+        .assert SIO_STATUS = $1405, error, "g_sio"
+VID_OPS         = (VID_DRAW & $FF) + 1  ; (S12b) video.s's g_vid
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
 g_fs:           .repeat FS_OPS
                 .word   .loword(fs_h)
@@ -608,8 +621,8 @@ prog_break:
         A16
         ; (on into prog_end)
 
-; prog_end: the program is over: the kernel's stack as prog_go left it, its files closed, (S12b) the console's screen
-; back if it held the display and its surfaces freed, and then everything its ID holds freed (S6's order: ofs_end
+; prog_end: the program is over: the kernel's stack as prog_go left it, its files closed, (S12a) then its devices
+; (dev_end: each put back as it was before its open), and then everything its ID holds freed (S6's order: ofs_end
 ; first), the cache written, how it ended said if the kernel started it (a
 ; program run by another is its parent's to report), its record free (its PR_EXIT and PR_WHY kept), the program
 ; that ran it (or the kernel) the running one again; then back to prog_go's caller. A, X and Y 16 bits, the
@@ -627,7 +640,7 @@ prog_end:
         sta     pe_id
         jsr     ofs_end                ; (S6) its files closed, the volumes synced into the cache
         lda     pe_id
-        jsr     vid_end                ; (S12b) the console's screen back if it held the display; its surfaces freed
+        jsr     dev_end                ; (S12a) then its devices closed, each put back as it was before the open
         lda     pe_id
         jsr     k_owner_free
         jsr     k_flush                ; (S5) the cache's writes on the card

@@ -462,6 +462,29 @@ contract, sound with function 82's records as the native form, input events, tim
 services have a 2.x home from the first freeze. A native OOLIB (a linked graphics library drawing into surfaces, 13b's
 contract) and OOUI's 2.x form are their own designs; GW-BASIC's port and OO-Amp's wait for them.
 
+#### The device groups' common rules ####
+
+Written at S12a (2026-12-04, [s12a-devices.md](s12a-devices.md)), for every device group: S12a's input (`$12`),
+timing (`$13`) and serial (`$14`), and S12b's video (`$10`) and S12c's sound (`$11`). The book's form is
+[the Programmer's Guide, chapter 7](../../docs/oodos2-programmers-guide/07-devices.md#the-rules-every-device-group-shares).
+
+- **Owning a device.** A program opens a device and owns it, by its process ID (S3's owner byte, the ID its memory
+  and files carry), until it closes it or ends. At its end, however it comes (exit, fault, Break), `prog_end` closes
+  its files (`ofs_end`), then its devices (`dev_end`), then frees its memory (`k_owner_free`); each device's close
+  puts it back as it was before the open: every setting the owner could change restored, the device's interrupts as
+  OODOS runs them, what was queued for the owner thrown away. A child's devices are its own.
+- **Exclusive devices.** An exclusive device has one owner; another open, the owner's second included, is `E_BUSY`.
+  Which devices are exclusive is each group's choice, marked PROPOSED in its stage's record (S12a: all three).
+- **Calls on a device.** One not opened by the caller is `E_NOTFOUND` (no one holds it) or `E_BUSY` (another does). A
+  call that only reads shared state may be open to any program, and says so.
+- **Versions.** Each group has its own interface version in `OS_VERSION`'s table, reported whether or not its card is
+  fitted; a program tests it with `>=`.
+- **Errors.** D1's one set. A device group adds a code only when none fits, after the last (S12a added 24,
+  `E_NODEV`: the card isn't fitted, or isn't a revision OODOS drives, at the open).
+- **The calls' style** is the frozen groups': a byte or word in A, a block by A/Y with its length word first (a
+  filled block filled to its room), the result in A, carry for an error; `os.inc` and `os.h` in step
+  (`tools/os_names.py`); a C wrapper for each call; an entry for each in the book's chapter 3.
+
 ### D11. Where OODOS 2.x's tests live ###
 
 **Missing from the list.** OODOS's emulator tests went to ooe-6502 at the split and "come back when oodos takes
@@ -540,7 +563,7 @@ answers given so far; a gap is cheaper than a renaming.
 | **S8** | **The shell.** Boot to the prompt; built-ins; programs and bundles by name; `SYSTEM:`. **Built 2026-12-04** (branch `feat/s8-shell`): [s8-shell.md](s8-shell.md), its choices not settled by D1-D14 marked PROPOSED; the user's book is [docs/oodos2-users-guide](../../docs/oodos2-users-guide/README.md). | typed commands through `type_usb`, their output by `screen_text` | D6 |
 | **S9** | **The CP/M driver, for data exchange.** CP/M mounts by user area, MOUNT, the formats from `diskdefs`: 1.x's disk images read and written as files (card partitions after 2.0: the owner, 2026-12-04); their programs aren't run (D4). **Built 2026-12-04** (branch `feat/s9-cpm`): [s9-cpm.md](s9-cpm.md), its choices not settled by D1-D14 and fs.md's decisions marked PROPOSED. | images made by cpmtools, and 1.x's test cards, read and written; cpmtools' `fsck.cpm` after | fs.md's proposals on CP/M: decided by the owner, 2026-12-04 |
 | S8b | **A native compiler (D14). Parked 2026-12-04 (see D14); expected from oocc instead.** A hosted C library for 2.x programs (stdio over the file group, `malloc` over the allocator, `argv`, `exit`, time); vbcc, vasm and vlink built for the 65C816 by the cross-compiler, large code model across banks; then vbcc compiling a test program, and itself, on the OO-2. Not on 2.0's critical path. | the C library's own tests; programs compiled natively and by the cross-compiler, run with the same output; vbcc rebuilt natively | S1's two checks clean; S8; the licence's answer |
-| S12 | **The device groups.** Video surfaces, sound with 82's records, input events and timing for native programs. Then 2.0's freeze (D13). **S12b, video (group `$10`), built 2026-12-04** (branch `feat/s12b-video`): [s12b-video.md](s12b-video.md), with S2's P3 (the kernel starts the card from `FREEALL` with its own font); its choices not settled marked PROPOSED. | the protocol cards' calls in the test API | D10 |
+| S12 | **The device groups.** Video surfaces, sound with 82's records, input events and timing for native programs. Then 2.0's freeze (D13). S12a, **input, timing and serial and the rules every device group shares, built 2026-12-04** (branch `feat/s12a-devices`): [s12a-devices.md](s12a-devices.md), its choices marked PROPOSED; the rules in [D10](#the-device-groups-common-rules). **S12b, video (group `$10`), built 2026-12-04** (branch `feat/s12b-video`): [s12b-video.md](s12b-video.md), with S2's P3 (the kernel starts the card from `FREEALL` with its own font), under D10's common rules; its choices not settled marked PROPOSED. | the protocol cards' calls in the test API | D10 |
 
 **What can start once the owner answers:** **S0** at once (it needs D11 alone), and **S1** as soon as D2 and D9 are
 answered; S1's result is also the check on D2. S2 needs oo-2's ROM boot step, so D7 should be raised with oo-2 when

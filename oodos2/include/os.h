@@ -51,6 +51,7 @@
 #define PROC_ARGS       0x0401u /* the running program's command line */
 #define PROC_SELF       0x0402u /* the running program's process ID, and its parent's */
 #define PROC_CWD        0x0403u /* the current volume and folder, as a path */
+/* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
 #define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
 #define VID_CLOSE       0x1002u /* give the display back: the console's screen restored, the caller's surfaces unmapped */
@@ -64,14 +65,36 @@
 #define VID_DISPLAY     0x100Au /* the border, the sprites on or off, their image surface, from a struct vid_display */
 #define VID_SPRITES     0x100Bu /* sprite entries set, in the card's layout, from a struct vid_range */
 #define VID_DRAW        0x100Cu /* one of the card's draw commands, from a struct vid_draw */
+#define IN_OPEN         0x1200u /* (S12a) own the input device: the kinds of event, INO_ flags */
+#define IN_CLOSE        0x1201u /* give it back */
+#define IN_READ         0x1202u /* events into a buffer */
+#define IN_FLUSH        0x1203u /* the events waiting thrown away */
+#define IN_STATUS       0x1204u /* the device's state, into a struct in_status */
+#define IN_ENABLE       0x1205u /* the kinds of event wanted */
+#define IN_CONFIG       0x1206u /* the keyboard's repeat, layout and lights, the mouse's mode */
+#define TM_OPEN         0x1300u /* (S12a) own the VIA's timer 1 */
+#define TM_CLOSE        0x1301u /* give it back */
+#define TM_MS           0x1302u /* the milliseconds since the machine started */
+#define TM_TICKS        0x1303u /* the kernel's ticks since then */
+#define TM_SLEEP        0x1304u /* wait a number of milliseconds */
+#define TM_INFO         0x1305u /* the tick's period, the VIA's clock, timer 1's owner */
+#define SIO_OPEN        0x1400u /* (S12a) own COM2 */
+#define SIO_CLOSE       0x1401u /* give it back */
+#define SIO_CONFIG      0x1402u /* its speed, format and flow control */
+#define SIO_READ        0x1403u /* bytes received */
+#define SIO_WRITE       0x1404u /* bytes sent */
+#define SIO_STATUS      0x1405u /* bytes waiting, line errors, the modem lines */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
-#define OS_GROUPS       0x11u   /* groups $00-$10: $02 (memory) has no functions yet and $05-$0F are reserved, their versions 0 */
+#define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
 #define OS_IFACE_SYS    4u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT */
 #define OS_IFACE_CON    1u
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
-#define OS_IFACE_VID    1u      /* group $10's, when the video card is up (else 0) (S12b) */
+#define OS_IFACE_VID    1u      /* group $10's, video (S12b) */
+#define OS_IFACE_IN     1u      /* group $12's, input (S12a) */
+#define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
+#define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
 
 /* Errors: one set for every group. 0 is success, never an error. */
 #define E_NOFUNC        0x0001u /* no function has that number */
@@ -97,7 +120,7 @@
 #define E_NOTIME        0x0015u /* the real-time clock has no time: never set, or its battery failed */
 #define E_BADPROG       0x0016u /* not a program this OODOS runs: a .816 header, segment or relocation (S7) */
 #define E_UNSUPP        0x0017u /* the volume can't do that: a folder or an item a CP/M volume doesn't keep (S9) */
-#define E_NOTOPEN       0x0018u /* the device isn't open by the caller: open it first (VID_OPEN) (S12b) */
+#define E_NODEV         0x0018u /* no such device: its card isn't fitted, or isn't a revision OODOS drives (S12) */
 #define E_APERTURE      0x0019u /* no room in the video aperture: unmap a surface first (S12b) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
@@ -269,9 +292,15 @@ struct proc_cwd {               /* PROC_CWD: A the path's length */
     char *buf;
 };
 
+/* The device groups (S12): a device is opened by a program, which owns it until it closes it or ends; then OODOS puts
+ * it back as it was. Another open of an exclusive device is E_BUSY; a call on a device the caller hasn't opened is
+ * E_NOTFOUND (no one has) or E_BUSY (another has); a card that isn't there, E_NODEV at the open. The blocks are
+ * os.inc's, byte for byte. */
+
 /* Group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). The card's own terms throughout: the
  * surface formats, a layer's CONFIG byte, a sprite's 8-byte entry and the draw commands' arguments are the card's
- * (the Programmer's Guide, chapter 7). All but vid_info and vid_open need the display open by the caller (E_NOTOPEN). */
+ * (the Programmer's Guide, chapter 8). All but vid_info and vid_open need the display held by the caller
+ * (E_NOTFOUND if no one holds it, E_BUSY if another does). */
 #define VID_SURFACES    32u     /* surfaces at once, every program's together */
 #define VID_SURF_FIRST  0x0100u /* the first surface number (the card's handle); they run to 0x011F */
 #define VFMT_I1         1u      /* the surface formats: 1 bit a pixel, the leftmost in bit 7 */
@@ -352,6 +381,99 @@ struct vid_draw {               /* VID_DRAW */
     const void *args;           /* the card's arguments (not crossing a bank) */
 };
 
+/* Group $12, input (S12a). */
+#define INK_KEY         0x01u   /* the kinds: the keyboard's keys, down and up */
+#define INK_MOUSE       0x02u   /* the mouse */
+#define INK_GAME        0x04u   /* the game port's buttons, with the paddles */
+#define INK_DEVICE      0x08u   /* a device plugged in or out */
+#define INK_PAD         0x10u   /* the gamepads */
+#define INK_ALL         0x1Fu
+#define INO_TAKE        0x0100u /* in_open: the USB keyboard's characters kept from the console while the owner runs */
+#define IEK_KEY         1u      /* an event's kind */
+#define IEK_MOUSE       2u
+#define IEK_GAME        3u
+#define IEK_DEVICE      4u
+#define IEK_PAD         5u
+#define IEF_UP          0x01u   /* its flags: a key's release */
+#define IEF_REPEAT      0x02u   /* the keyboard's repeat of the key held */
+#define IEF_CHAR        0x04u   /* ch holds the character the key made */
+#define IEF_LOST        0x80u   /* events were lost to a full queue before this one */
+#define IN_QUEUE        64u     /* events the queue holds */
+#define IRF_WAIT        0x0001u /* in_read: wait for one */
+#define ISF_TAKEN       0x01u   /* in_status's flags: the console's keys are taken */
+#define ICW_REPEAT      0x0001u /* in_config's which */
+#define ICW_LAYOUT      0x0002u
+#define ICW_LEDS        0x0004u
+#define ICW_MOUSE       0x0008u
+
+struct in_event {               /* 16 bytes (os.inc's IE_) */
+    uint8_t kind, flags;        /* IEK_, IEF_ */
+    uint8_t unit, mods;         /* a gamepad's number; the modifiers held (USB HID's order) */
+    uint32_t time;              /* milliseconds since the machine started */
+    uint16_t code;              /* key: its HID usage; mouse, game, pad: buttons; device: DEVICES, PADS << 8 */
+    int16_t x, y;               /* mouse: movement or position; game: paddles 0|1<<8, 2|3<<8; pad: buttons changed */
+    int8_t z;                   /* mouse: the wheel */
+    uint8_t ch;                 /* key: its character, with IEF_CHAR */
+};
+struct in_read {                /* IN_READ: A (and done) the events read */
+    uint16_t len, flags;        /* IRF_ */
+    struct in_event *buf;
+    uint16_t max, done;
+};
+struct in_status {              /* IN_STATUS */
+    uint16_t len;               /* in: the room; out: the bytes filled */
+    uint16_t owner, kinds, waiting, lost;
+    uint8_t devices, pads, mods, mbuttons, game, flags; /* flags: ISF_ */
+    uint8_t paddle[4];
+};
+struct in_config {              /* IN_CONFIG: which names what is set; every field comes back as it is now */
+    uint16_t len, which;        /* ICW_ */
+    uint8_t repeat, layout, leds, mouse;
+    uint16_t maxx, maxy;
+};
+
+/* Group $13, timing (S12a). */
+#define TM_T1           1u      /* the VIA's timer 1 */
+struct tm_info {                /* TM_INFO */
+    uint16_t len;               /* in: the room; out: the bytes filled */
+    uint16_t tick_ms;           /* the kernel's tick */
+    uint32_t via_hz;            /* the VIA's clock */
+    uint16_t t1_owner;          /* timer 1's owner's process ID, 0 for none */
+};
+
+/* Group $14, serial (S12a). */
+#define SIO_COM1        1u      /* the console's: SIO_OPEN is E_BUSY */
+#define SIO_COM2        2u
+#define SIO_PAR_NONE    0u
+#define SIO_PAR_ODD     1u
+#define SIO_PAR_EVEN    2u
+#define SIO_PAR_MARK    3u
+#define SIO_PAR_SPACE   4u
+#define SIO_FLOW_NONE   0u
+#define SIO_FLOW_RTS    1u      /* RTS dropped while OODOS's buffer is full; sending while CTS is asserted */
+#define SIO_BUFFER      128u    /* bytes received OODOS holds */
+#define SRF_WAIT        0x0001u /* sio_read: wait for one byte */
+#define SSE_OVERRUN     0x02u   /* sio_status's errors */
+#define SSE_PARITY      0x04u
+#define SSE_FRAMING     0x08u
+#define SSE_BREAK       0x10u
+#define SSF_HELD        0x01u   /* sio_status's flags: OODOS's buffer full, the UART holding the rest */
+struct sio_config {             /* SIO_CONFIG */
+    uint16_t len, port;
+    uint32_t baud;              /* 50 to 115,200: a standard rate */
+    uint8_t bits, parity, stop, flow; /* 5-8; SIO_PAR_; 1 or 2; SIO_FLOW_ */
+};
+struct sio_rw {                 /* SIO_READ, SIO_WRITE: A (and done) the bytes moved */
+    uint16_t len, port, flags;  /* flags: SIO_READ's SRF_ */
+    void *buf;
+    uint16_t count, done;
+};
+struct sio_status {             /* SIO_STATUS */
+    uint16_t len, port;         /* len: in, the room; out, the bytes filled */
+    uint16_t waiting;
+    uint8_t errors, msr, lsr, flags; /* SSE_; the UART's MSR and LSR; SSF_ */
+};
+
 /* What the raw call gives back on success: A, and X for a 32-bit result. */
 struct os_regs {
     uint16_t a, x;
@@ -422,5 +544,30 @@ unsigned vid_sprites(unsigned first, unsigned count, const void *entries);
 unsigned vid_draw(unsigned op, const void *args, unsigned arglen);
 unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value);
 unsigned vid_vsync(void);
+
+/* Group $12, input. Each returns 0 or the error (E_). */
+unsigned in_open(unsigned kinds, unsigned flags);       /* kinds INK_, flags INO_ */
+unsigned in_close(void);
+unsigned in_read(struct in_event *buf, unsigned max, unsigned flags, unsigned *done);
+unsigned in_flush(unsigned *thrown);
+unsigned in_status(struct in_status *s);        /* s->len set to sizeof first */
+unsigned in_enable(unsigned kinds, unsigned *now);
+unsigned in_config(struct in_config *c);        /* c->which and the fields it names set first */
+
+/* Group $13, timing. */
+unsigned tm_open(unsigned timer);
+unsigned tm_close(unsigned timer);
+unsigned long tm_ms(void);                      /* never fails */
+unsigned long tm_ticks(void);
+unsigned tm_sleep(unsigned ms);
+unsigned tm_info(struct tm_info *t);            /* t->len set to sizeof first */
+
+/* Group $14, serial. */
+unsigned sio_open(unsigned port);
+unsigned sio_close(unsigned port);
+unsigned sio_config(struct sio_config *c);      /* c->len set to sizeof first */
+unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done);
+unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done);
+unsigned sio_status(struct sio_status *s);      /* s->len and s->port set first */
 
 #endif

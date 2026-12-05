@@ -214,11 +214,13 @@ namespace
         return t;
     }
 
-    /// cpmtools sees in user `user` of `img` the files, lengths and bytes the OO-2 listed in `vol`, and no others.
+    /// cpmtools sees in user `user` of `img` the files, lengths and bytes the OO-2 listed in `vol`, and no others. An
+    /// empty listing agrees when cpmtools sees no files there either (a seed can leave a user empty); a missing one
+    /// doesn't (tree_of says so).
     bool agree(const Report &r, const std::string &img, unsigned user, const std::string &log, const std::string &vol)
     {
         const auto t = tree_of(log, vol);
-        bool ok = !t.empty();
+        bool ok = log.find("tree " + vol + ":/:\n") != std::string::npos;
         size_t n = 0;
         const std::string pre = img + " " + std::to_string(user) + " ";
         for (const auto &[k, s] : r.files)
