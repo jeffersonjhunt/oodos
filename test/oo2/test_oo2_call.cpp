@@ -111,8 +111,10 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
         "Hello from C\r\n",
         "OODOS 2.0-dev build 10, ROM 0.8, boot record 1\r\n",
         "groups: 0=" + std::to_string(OS_IFACE_SYS) + " 1=" + std::to_string(OS_IFACE_CON) + " 2=0 3=" +
-            std::to_string(OS_IFACE_FS) + " 4=" + std::to_string(OS_IFACE_PROC) + "\r\n", // (os.h's: OOFS.BIN is up)
-        "block filled: 24\r\n",
+            std::to_string(OS_IFACE_FS) + " 4=" + std::to_string(OS_IFACE_PROC) +
+            " 5=0 6=0 7=0 8=0 9=0 10=0 11=0 12=0 13=0 14=0 15=0 16=" + std::to_string(OS_IFACE_VID) +
+            "\r\n", // (os.h's: OOFS.BIN is up, and the video card; $05-$0F reserved)
+        "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.0, build left 65535\r\n",
         "function $7F00: error 1\r\n",
         "function $0042: error 1\r\n",

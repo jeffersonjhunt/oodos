@@ -1,0 +1,265 @@
+/* vidt.c: S12b's video program (hw/future/s12b-video.md, "The tests"): group $10's calls from C, run from the shell
+ * as VIDT with a word saying what to do. Each step says "vidt: <what>" on the console (COM1 alone while it holds the
+ * display) and, where the test looks at the screen, waits for a key first, so the test can check the frame.
+ *
+ *   VIDT draw     open; a 640 x 480 I8 surface on layer 0 (bitmap 640); palette entries 1-4; FILL the whole surface
+ *                 with 1 and a rectangle with 2; then, a key between each: entry 1's colour changed; a row written
+ *                 through the aperture; the layer scrolled; a sprite; then closed, and its exit code 0
+ *   VIDT checks   the refusals: before the open (E_NOTOPEN), a second open (E_BUSY), a child's open (E_BUSY),
+ *                 ranges and surfaces (E_BADARG, E_NOTFOUND), each said as "vidt: NAME E"
+ *   VIDT child    the child's: its open, said
+ *   VIDT exit     open, a surface shown ("vidt: held N"), a key, then the end without a close, its exit code 5
+ *   VIDT fault    the same, then BRK
+ *   VIDT spin     the same but no key: a loop until Break
+ *
+ * No printf (vbcc's library kept out): numbers by hand. */
+#include "os.h"
+
+#define W 640u
+#define H 480u
+#define RECT_X 100u
+#define RECT_Y 50u
+#define RECT_W 64u
+#define RECT_H 32u
+#define ROW 300u                        /* the row the aperture step writes */
+#define SCROLL 100u                     /* the scroll step's HSCROLL */
+#define SPR_X 300u                      /* the sprite's place, full resolution */
+#define SPR_Y 200u
+
+/* os.h's blocks are os.inc's, byte for byte (VIN_SIZE and the rest): a size that differs doesn't compile. */
+typedef char vin_size[sizeof(struct vid_info) == 24 ? 1 : -1];
+typedef char vsb_size[sizeof(struct vid_surface) == 16 ? 1 : -1];
+typedef char vpb_size[sizeof(struct vid_range) == 10 ? 1 : -1];
+typedef char vlb_size[sizeof(struct vid_layer) == 20 ? 1 : -1];
+typedef char vdb_size[sizeof(struct vid_display) == 10 ? 1 : -1];
+typedef char vwb_size[sizeof(struct vid_draw) == 10 ? 1 : -1];
+
+static const uint16_t colours[4] = { 0x0F00, 0x00F0, 0x000F, 0x0FF0 }; /* entries 1-4: red, green, blue, yellow */
+static const uint16_t newone = 0x0F0F;                                /* entry 1, changed: magenta */
+
+static void putn(unsigned n)
+{
+    char b[6];
+    int i = 0;
+
+    do {
+        b[i++] = (char)('0' + n % 10u);
+        n /= 10u;
+    } while (n);
+    while (i)
+        con_putc(b[--i]);
+}
+
+static void say(const char *what)
+{
+    con_puts("vidt: ");
+    con_puts(what);
+    con_puts("\r\n");
+}
+
+static void sayn(const char *what, unsigned n)
+{
+    con_puts("vidt: ");
+    con_puts(what);
+    con_putc(' ');
+    putn(n);
+    con_puts("\r\n");
+}
+
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
+/* Stop with the error: said, and the program's end with code 1. */
+static void check(const char *what, unsigned e)
+{
+    if (e) {
+        sayn(what, e);
+        os_exit(1);
+    }
+}
+
+/* A key, after `what` is said: the test looks at the frame meanwhile. */
+static void wait_key(const char *what)
+{
+    say(what);
+    con_getc();
+}
+
+static unsigned surface(unsigned w, unsigned h, unsigned format, unsigned flags)
+{
+    struct vid_surface s;
+    unsigned n;
+
+    s.width = w;
+    s.height = h;
+    s.format = format;
+    s.flags = flags;
+    check("alloc", vid_alloc(&s, &n));
+    return n;
+}
+
+/* Layer 0 a bitmap 640 of surface `s`, shown, its scroll `x`. */
+static void show(unsigned s, unsigned x)
+{
+    struct vid_layer l;
+
+    l.layer = 0;
+    l.which = VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS;
+    l.flags = VLF_ON;
+    l.config = VLT_BITMAP640;
+    l.map = s;
+    l.tile = 0;
+    l.hscroll = x;
+    l.vscroll = 0;
+    l.palofs = 0;
+    check("layer", vid_layer(&l));
+}
+
+/* Open, a surface filled with 1 on layer 0, its colours set. */
+static unsigned start(void)
+{
+    unsigned s;
+
+    check("open", vid_open());
+    check("palset", vid_palset(1, 4, colours));
+    s = surface(W, H, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE);
+    check("fill", vid_fill(s, 0, 0, W, H, 1));
+    show(s, 0);
+    check("vsync", vid_vsync());
+    return s;
+}
+
+static void draw(void)
+{
+    unsigned s, img, i;
+    uint16_t got[4];
+    unsigned long at;
+    void *ap;
+    uint16_t spr[4];
+    struct vid_display d;
+
+    s = start();
+    check("rect", vid_fill(s, RECT_X, RECT_Y, RECT_W, RECT_H, 2));
+    check("palget", vid_palget(1, 4, got));
+    for (i = 0; i < 4; i++)
+        if (got[i] != colours[i])
+            sayn("palget differs at", i + 1);
+    check("vsync", vid_vsync());
+    wait_key("filled");
+
+    check("palset", vid_palset(1, 1, &newone));
+    check("vsync", vid_vsync());
+    wait_key("palette");
+
+    check("map", vid_map(s, &ap));
+    at = (unsigned long)ap + (unsigned long)ROW * W; /* (the surface crosses banks: an address, not a pointer's sum) */
+    for (i = 0; i < W; i++)
+        *(unsigned char *)(at + i) = 3;
+    check("vsync", vid_vsync());
+    wait_key("aperture");
+
+    show(s, SCROLL);
+    check("vsync", vid_vsync());
+    wait_key("scrolled");
+
+    img = surface(256, 1, VFMT_I8, 0);  /* one 16 x 16 image at 8 bits a pixel: 256 bytes */
+    check("fill", vid_fill(img, 0, 0, 256, 1, 4));
+    spr[0] = 0x8000u;                   /* the image at 0, 8 bits a pixel */
+    spr[1] = SPR_X | 0x8000u;           /* X, and FULL: 1 x 1 pixels */
+    spr[2] = SPR_Y;
+    spr[3] = 0x500Cu;                   /* depth 3 (in front); 16 wide, 16 high */
+    check("sprites", vid_sprites(0, 1, spr));
+    d.which = VDW_SPRITES | VDW_SPRIMG | VDW_BORDER;
+    d.flags = VDF_SPRITES | VDF_FULL;
+    d.border = 0;
+    d.sprimg = img;
+    check("display", vid_display(&d));
+    check("vsync", vid_vsync());
+    wait_key("sprite");
+
+    check("close", vid_close());
+    say("closed");
+}
+
+static void checks(void)
+{
+    struct vid_info v;
+    struct vid_layer l;
+    unsigned s, code, how;
+    uint16_t pal[2];
+
+    v.len = sizeof v;
+    check("info", vid_info(&v));
+    sayn("flags", v.flags);
+    sayn("before alloc", os_call(VID_ALLOC, 0, 0, 0));
+    sayn("before close", vid_close());
+    check("open", vid_open());
+    sayn("second open", vid_open());
+    v.len = sizeof v;
+    check("info", vid_info(&v));
+    sayn("open flags", v.flags);
+    check("proc", proc_run("SYSTEM:/System/Commands/VIDT.816", "child", &code, &how));
+    sayn("child code", code);
+    sayn("palette past 256", vid_palset(255, 2, pal));
+    sayn("palette none", vid_palset(0, 0, pal));
+    sayn("free not mine", vid_free(VID_SURF_FIRST + 31u));
+    sayn("free not a surface", vid_free(0x0042u));
+    l.layer = 2;
+    l.which = 0;
+    sayn("layer 2", vid_layer(&l));
+    l.layer = 0;
+    l.which = VLW_MAP;
+    l.config = 0;
+    l.map = 0x0042u;                    /* the console's text: the kernel's, not the program's */
+    l.hscroll = l.vscroll = l.palofs = 0;
+    sayn("layer kernel's", vid_layer(&l));
+    s = surface(8, 8, VFMT_I8, 0);
+    sayn("map plain", vid_map(s, 0));   /* not made VSF_MAPPABLE: the card moves it into the run */
+    sayn("draw unknown", vid_draw(0x45u, 0, 0));
+    sayn("fill short", vid_draw(VOP_FILL, &s, 1));
+    sayn("fill", vid_fill(s, 0, 0, 8, 8, 1));
+    check("free", vid_free(s));
+    sayn("free again", vid_free(s));
+    check("close", vid_close());
+    sayn("closed alloc", os_call(VID_ALLOC, 0, 0, 0));
+    say("checks done");
+}
+
+static void child(void)
+{
+    sayn("child open", vid_open());
+    os_exit(7);
+}
+
+int main(void)
+{
+    const char *a = proc_args();
+    unsigned s;
+
+    if (same(a, "draw"))
+        draw();
+    else if (same(a, "checks"))
+        checks();
+    else if (same(a, "child"))
+        child();
+    else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
+        s = start();
+        sayn("held", s);
+        if (!same(a, "spin"))
+            con_getc();                 /* the test looks at the frame meanwhile */
+        if (same(a, "exit"))
+            os_exit(5);
+        if (same(a, "fault")) {
+            static const unsigned char brk[2] = { 0, 0 };
+            ((void (*)(void))brk)();
+        }
+        for (;;)
+            ;
+    } else
+        say("draw, checks, exit, fault or spin");
+    return 0;
+}

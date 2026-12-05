@@ -58,15 +58,32 @@ PROC_RUN        = $0400                ; run the program at a path with a comman
 PROC_ARGS       = $0401                ; the running program's command line: A its address, X its bank
 PROC_SELF       = $0402                ; A the running program's process ID, X its parent's
 PROC_CWD        = $0403                ; the current volume and folder as a path (CWB_); A its length
+; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
+; display open by the caller (E_NOTOPEN); a surface is named by its number, A or a block's word
+VID_INFO        = $1000                ; the card and who holds the display, into a block (VIN_)
+VID_OPEN        = $1001                ; take the display (exclusive: E_BUSY if it is held); A reserved, 0
+VID_CLOSE       = $1002                ; give the display back: the console's screen restored, the caller's surfaces unmapped
+VID_ALLOC       = $1003                ; a surface (VSB_); A its number
+VID_FREE        = $1004                ; free the surface in A
+VID_MAP         = $1005                ; the surface in A mapped into the aperture: A and X its address (X the bank)
+VID_UNMAP       = $1006                ; the surface in A out of the aperture
+VID_PALSET      = $1007                ; palette entries set (VPB_)
+VID_PALGET      = $1008                ; palette entries read (VPB_)
+VID_LAYER       = $1009                ; a layer's surfaces, type, scroll and visibility (VLB_)
+VID_DISPLAY     = $100A                ; the border, the sprites on or off, their image surface (VDB_)
+VID_SPRITES     = $100B                ; sprite entries set, in the card's layout (VSP_)
+VID_DRAW        = $100C                ; one of the card's draw commands, its arguments as the card takes them (VWB_)
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = 5                    ; groups $00-$04 ($02, memory, has no functions yet: its version 0)
+OS_GROUPS       = $11                  ; groups $00-$10 ($02, memory, has no functions yet, and $05-$0F are reserved:
+                                       ; their versions 0)
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
+OS_IFACE_VID    = 1                    ; group $10's, when the video card is up (else 0: no video calls)
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -97,6 +114,9 @@ E_NOTIME        = $0015                ; the real-time clock has no time: never 
 ; The loader's (S7):
 E_BADPROG       = $0016                ; not a program this OODOS runs: a .816 header, segment or relocation refused
 E_UNSUPP        = $0017                ; the volume can't do that: a folder or an item a CP/M volume doesn't keep
+; The devices' (S12b; S12a's common rules may renumber them at the merge):
+E_NOTOPEN       = $0018                ; the device isn't open by the caller: open it first (VID_OPEN)
+E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -272,5 +292,107 @@ CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
 CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
 CWB_SIZE        = 8
+
+; --- group $10, video: values and the blocks (os.h's, byte for byte; S12b, hw/future/s12b-video.md) ---------------
+; The card's own terms throughout: the surface formats, a layer's CONFIG byte, a sprite's 8-byte entry, the draw
+; commands' opcodes and arguments are the OO-2 video card's (oo-2's hw/design.md, "Video").
+VID_SURFACES    = 32                   ; surfaces at once, every program's together
+VID_SURF_FIRST  = $0100                ; the first surface number (the card's handle); they run to $011F
+VFMT_I1         = 1                    ; the surface formats: 1 bit a pixel, the leftmost in bit 7
+VFMT_I4         = 2                    ;   4 bits, the left pixel high
+VFMT_I8         = 3                    ;   a byte, a palette index
+VFMT_RGB444     = 4                    ;   a word, $0RGB (bit 15 transparent)
+VSF_CLEAR       = $0001                ; VSB_FLAGS: zeroed
+VSF_MAPPABLE    = $0002                ;   placed in the aperture's run from the start (VID_MAP moves one that isn't)
+VLT_TEXT80      = $00                  ; a layer's CONFIG, bits 2-0 its type: text 80 x 30 (MAP the cells, TILE the font)
+VLT_TEXT40      = $01                  ;   text 40 x 30
+VLT_TILE        = $02                  ;   tiles (MAP the map, TILE the tiles)
+VLT_BITMAP256   = $03                  ;   an I8 surface, at least 256 x 240, shown doubled
+VLT_BITMAP512   = $04                  ;   an I4 surface, at least 512 x 480
+VLT_MONO        = $05                  ;   an I1 surface, at least 640 x 480
+VLT_BITMAP640   = $06                  ;   an I8 surface, at least 640 x 480
+VLT_DIRECT640   = $07                  ;   an RGB444 surface, at least 640 x 480
+VCF_TILE16      = $08                  ; CONFIG: 16 x 16 tiles (else 8 x 8)
+VCF_TILE8BPP    = $10                  ;   tiles at 8 bits a pixel (else 4)
+VCF_MAPW64      = $20                  ;   a map 64 entries wide (else 32)
+VCF_MAPH64      = $40                  ;   64 high (else 32)
+VCF_BLINK       = $80                  ;   text: attribute bit 7 blinks
+VLW_ON          = $0001                ; VLB_WHICH: what VID_LAYER changes: shown or not (VLB_FLAGS)
+VLW_CONFIG      = $0002                ;   CONFIG
+VLW_MAP         = $0004                ;   MAP
+VLW_TILE        = $0008                ;   TILE
+VLW_SCROLL      = $0010                ;   HSCROLL and VSCROLL
+VLW_PALOFS      = $0020                ;   PALOFS
+VLF_ON          = $0001                ; VLB_FLAGS: the layer shown
+VDW_SPRITES     = $0001                ; VDB_WHICH: what VID_DISPLAY changes: the sprites on or off, and FULL
+VDW_BORDER      = $0002                ;   the border's colour
+VDW_SPRIMG      = $0004                ;   the sprites' image surface
+VDF_SPRITES     = $0001                ; VDB_FLAGS: the sprites shown
+VDF_FULL        = $0002                ;   an entry's byte 3 bit 7 makes its sprite full resolution (SPRCTL's FULL)
+VIF_CARD        = $0001                ; VIN_FLAGS: the video card is up
+VIF_OPEN        = $0002                ;   a program holds the display (VIN_OWNER's)
+VOP_FILL        = $40                  ; VID_DRAW's operations, the card's opcodes: FILL,
+VOP_COPY        = $41                  ;   COPY,
+VOP_BLIT        = $42                  ;   BLIT,
+VOP_LINE        = $43                  ;   DRAWLINE,
+VOP_TEXT        = $44                  ;   DRAWTEXT (its font 0: the console's),
+VOP_VSYNC       = $50                  ;   VSYNC: back at the start of the next vertical blank
+; VID_INFO's block
+VIN_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+VIN_FLAGS       = 2                    ; 2: VIF_
+VIN_OWNER       = 4                    ; 2: the process ID holding the display, 0 none
+VIN_FWVER       = 6                    ; 2: the card's firmware, major then minor
+VIN_MEMSIZE     = 8                    ; 2: card memory, in 64 KB units
+VIN_FEATURES    = 10                   ; 2: DP_FEATURES's byte 0 (the protocol's), then byte 2 (the video class's)
+VIN_APERTURE    = 12                   ; 4: the aperture's address
+VIN_APSIZE      = 16                   ; 4: its bytes
+VIN_FREE        = 20                   ; 4: card memory free, in bytes (the card's MEM_INFO)
+VIN_SIZE        = 24
+; VID_ALLOC's
+VSB_LEN         = 0                    ; 2: 16
+VSB_WIDTH       = 2                    ; 2: 1-4,096 pixels
+VSB_HEIGHT      = 4                    ; 2: 1-4,096
+VSB_FORMAT      = 6                    ; 2: VFMT_
+VSB_FLAGS       = 8                    ; 2: VSF_
+VSB_PITCH       = 10                   ; 2: out: a row's bytes
+VSB_BYTES       = 12                   ; 4: out: its bytes
+VSB_BLOCK       = 16
+; VID_PALSET's and VID_PALGET's
+VPB_LEN         = 0                    ; 2: 10
+VPB_FIRST       = 2                    ; 2: the first entry, 0-255
+VPB_COUNT       = 4                    ; 2: entries, 1-256 (FIRST + COUNT 256 at most)
+VPB_BUF         = 6                    ; 4: COUNT words, $0RGB (not crossing a bank)
+VPB_SIZE        = 10
+; VID_LAYER's
+VLB_LEN         = 0                    ; 2: 20
+VLB_LAYER       = 2                    ; 2: 0 or 1
+VLB_WHICH       = 4                    ; 2: VLW_
+VLB_FLAGS       = 6                    ; 2: VLF_
+VLB_CONFIG      = 8                    ; 2: the card's CONFIG byte (VLT_, VCF_)
+VLB_MAP         = 10                   ; 2: a surface, or 0 for none
+VLB_TILE        = 12                   ; 2: a surface, or 0 for none
+VLB_HSCROLL     = 14                   ; 2: 0-1,023
+VLB_VSCROLL     = 16                   ; 2: 0-1,023
+VLB_PALOFS      = 18                   ; 2: 0-255, the card's PALOFS
+VLB_SIZE        = 20
+; VID_DISPLAY's
+VDB_LEN         = 0                    ; 2: 10
+VDB_WHICH       = 2                    ; 2: VDW_
+VDB_FLAGS       = 4                    ; 2: VDF_
+VDB_BORDER      = 6                    ; 2: a palette index, 0-255
+VDB_SPRIMG      = 8                    ; 2: a surface (an entry's image is its offset in 256-byte units), or 0
+VDB_SIZE        = 10
+; VID_SPRITES's
+VSP_LEN         = 0                    ; 2: 10
+VSP_FIRST       = 2                    ; 2: the first entry, 0-63
+VSP_COUNT       = 4                    ; 2: entries, 1-64 (FIRST + COUNT 64 at most)
+VSP_BUF         = 6                    ; 4: COUNT entries of 8 bytes, the card's layout (not crossing a bank)
+VSP_SIZE        = 10
+; VID_DRAW's
+VWB_LEN         = 0                    ; 2: 10
+VWB_OP          = 2                    ; 2: VOP_
+VWB_ARGLEN      = 4                    ; 2: the arguments' bytes, 0-252
+VWB_ARGS        = 6                    ; 4: the arguments, as the card's command takes them (not crossing a bank)
+VWB_SIZE        = 10
 
 .endif

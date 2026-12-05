@@ -1,6 +1,6 @@
 ; kernel.inc: what OODOS 2.x's kernel files share (stages S2, the boot: hw/future/s2-boot.md; S3, interrupts, time
 ; and memory: hw/future/s3-irq-mem.md; S4, the system call and the console: hw/future/s4-oscall.md; S7, the loader:
-; hw/future/s7-loader.md).
+; hw/future/s7-loader.md; S12b, the video card: hw/future/s12b-video.md).
 ;
 ; The kernel is BOOT.BIN: the ROM loads it at $010000 and calls it there (oo-2's hw/bios.md, "The OS boot"). It
 ; stays in bank $01, where it was loaded, and runs with the data bank $01, so its own code and data are reached by
@@ -267,7 +267,8 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 
 ; --- what the files share ----------------------------------------------------------------------------------------
 .global k_putc, k_puts, k_crlf, k_hex, k_dec, k_dec32, k_halt, k_ms_start, k_ms_late, k_ms_read
-.global con_init, vid_init
+.global con_init, vid_init, vid_end, g_vid, vd_up, scr_clear
+.globalzp vb, sc_on, sc_cells, sc_top
 .global fault, fault_stuck
 .global kr_hdr, kr_cards, kr_n
 .globalzp kp_str, k_tmp, k_t0, k_num, k_n32
