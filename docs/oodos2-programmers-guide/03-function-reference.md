@@ -22,7 +22,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 24 bytes for five groups):
+`OSV_SIZE`, 48 bytes for the 17 groups `$00`-`$10`):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -35,7 +35,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`); 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), then 0 for each of `$05`-`$0F` (reserved), then `OS_IFACE_VID` (0 with no video card); 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -1441,6 +1441,511 @@ error.
 #### Since
 
 OODOS 2.0-dev build 7
+
+#### Status
+
+**built**
+
+## Group $10: video
+
+The OO-2's video card, in its own terms ([chapter 7](07-video.md) is the guide; the card's book is oo-2's
+`hw/design.md`, "Video"). **The display is exclusive:** one program at a time holds it, from
+[`VID_OPEN`](#os-1001) to [`VID_CLOSE`](#os-1002) or its end, however it ends; OODOS then puts the console's screen
+back. Every call but [`VID_INFO`](#os-1000) and [`VID_OPEN`](#os-1001) needs the display held by the caller, and
+returns `E_NOTOPEN` otherwise. A **surface** is named by its number, `$0100`-`$011F` (the card's handle), and is the
+program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. Interface version 1; 0 with no video card
+(OODOS didn't start one at boot), when every call but `VID_INFO` returns `E_NOMEDIA`. The card's own refusals come
+back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range or format `E_BADARG`; a handle
+`E_NOTFOUND`; card memory `E_NOMEM`; busy `E_BUSY`; the aperture full `E_APERTURE`; no answer in time, or anything
+else, `E_IO`.
+
+<a id="os-1000"></a>
+### $1000 VID_INFO: the card, and who holds the display
+
+#### Entry
+
+X `$1000`. A/Y a pointer to a block whose first word, `VIN_LEN`, is the room the caller made for it, 2 bytes at
+least.
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much of the record below as its room holds, and `VIN_LEN` set to the
+bytes filled (at most `VIN_SIZE`, 24). With no video card, everything after `VIN_LEN` is 0.
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VIN_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `VIN_FLAGS` | `VIF_CARD` (1) the card is up; `VIF_OPEN` (2) a program holds the display |
+| 4 | 2 | `VIN_OWNER` | the process ID holding the display, 0 none |
+| 6 | 2 | `VIN_FWVER` | the card's firmware: its major, then its minor |
+| 8 | 2 | `VIN_MEMSIZE` | card memory, in 64 KB units |
+| 10 | 2 | `VIN_FEATURES` | the card's feature bytes: the protocol's, then the video class's |
+| 12 | 4 | `VIN_APERTURE` | the aperture's address: `$F00000` |
+| 16 | 4 | `VIN_APSIZE` | its bytes: 512 KB |
+| 20 | 4 | `VIN_FREE` | card memory free, in bytes |
+
+#### Errors
+
+`E_BADARG` (a room under 2).
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned vid_info(struct vid_info *b)`: 0 or the error; `b->len` set to its room first.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1001"></a>
+### $1001 VID_OPEN: take the display
+
+#### Entry
+
+X `$1001`. A 0 (reserved).
+
+#### Exit
+
+Carry clear, A 0. The display is the caller's: a palette of its own (the console's colours to start with), a
+sprite table of its own (every entry off), both layers off and naming nothing, the sprites off, the border entry 0,
+the display on: the screen shows palette entry 0. The console is COM1's alone until the display is given back.
+
+#### Errors
+
+`E_NOMEDIA` (no video card); `E_BUSY` (a program holds the display, the caller included); `E_NOMEM` (card memory
+for the palette and the sprite table); `E_IO`.
+
+#### Side effects
+
+The console's text stays as it was, and isn't written while the display is held: the console's output goes to COM1
+only. It comes back on the screen at [`VID_CLOSE`](#os-1002) or the program's end.
+
+#### C
+
+`unsigned vid_open(void)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1002"></a>
+### $1002 VID_CLOSE: give the display back
+
+#### Entry
+
+X `$1002`.
+
+#### Exit
+
+Carry clear, A 0. The console's screen is back as it was at the open: its palette, its text and where it had
+scrolled to, the border, layer 1 and the sprites off. The caller's surfaces are unmapped from the aperture but kept
+(until [`VID_FREE`](#os-1004) or its end); its palette and sprite table are freed.
+
+#### Errors
+
+`E_NOMEDIA`; `E_NOTOPEN` (the caller doesn't hold the display).
+
+#### Side effects
+
+The console's output is on the screen again. A program that ends holding the display (`OS_EXIT`, `RTL`, Break, a
+fault) gets the same, then has its surfaces freed.
+
+#### C
+
+`unsigned vid_close(void)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1003"></a>
+### $1003 VID_ALLOC: a surface
+
+#### Entry
+
+X `$1003`. A/Y a pointer to a block, `VSB_BLOCK` (16) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VSB_LEN` | 16 |
+| 2 | 2 | `VSB_WIDTH` | 1-4,096 pixels |
+| 4 | 2 | `VSB_HEIGHT` | 1-4,096 |
+| 6 | 2 | `VSB_FORMAT` | `VFMT_I1` (1), `VFMT_I4` (2), `VFMT_I8` (3) or `VFMT_RGB444` (4) |
+| 8 | 2 | `VSB_FLAGS` | `VSF_CLEAR` (1) zeroed; `VSF_MAPPABLE` (2) placed where the aperture reaches from the start, so [`VID_MAP`](#os-1005) needn't move it |
+| 10 | 2 | `VSB_PITCH` | out: a row's bytes |
+| 12 | 4 | `VSB_BYTES` | out: its bytes |
+
+#### Exit
+
+Carry clear. A the surface's number, `$0100`-`$011F`; the block's pitch and size filled. A row's bytes are its
+width times the format's bits, rounded up to 16 bits.
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG` (the block's length, a flag OODOS doesn't know, a size or format the card refuses);
+`E_FULL` (32 surfaces are made, every program's together); `E_NOMEM` (card memory); `E_IO`.
+
+#### Side effects
+
+The surface is the caller's: freed by [`VID_FREE`](#os-1004) or at its end, however it ends.
+
+#### C
+
+`unsigned vid_alloc(struct vid_surface *b, unsigned *surf)`: 0 and the surface's number, or the error; the wrapper
+sets `b->len`.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1004"></a>
+### $1004 VID_FREE: free a surface
+
+#### Entry
+
+X `$1004`. A a surface of the caller's.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_NOTOPEN`; `E_NOTFOUND` (not a surface of the caller's); `E_IO`.
+
+#### Side effects
+
+A layer or `SPRIMG` that names it shows nothing from then on, as the card does for a handle that is gone.
+
+#### C
+
+`unsigned vid_free(unsigned surf)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1005"></a>
+### $1005 VID_MAP: a surface into the aperture
+
+#### Entry
+
+X `$1005`. A a surface of the caller's. One made with `VSF_MAPPABLE` is already where the aperture reaches; the
+card moves another there first.
+
+#### Exit
+
+Carry clear. A and X the surface's first byte in the aperture (A the address's low 16 bits, X its bank,
+`$F0`-`$F7`): its rows one after another, `VSB_PITCH` bytes each, read and written by the CPU as memory. The address
+holds while the surface stays mapped: until [`VID_UNMAP`](#os-1006), until a draw command names the surface (the card
+takes it back: map it again after one), until [`VID_CLOSE`](#os-1002) or the program's end.
+
+#### Errors
+
+`E_NOTOPEN`; `E_NOTFOUND`; `E_APERTURE` (no room left in the aperture's 512 KB: unmap a surface first); `E_IO`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned vid_map(unsigned surf, void **addr)`: 0 and the address (`addr` may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1006"></a>
+### $1006 VID_UNMAP: a surface out of the aperture
+
+#### Entry
+
+X `$1006`. A a surface of the caller's.
+
+#### Exit
+
+Carry clear, A 0. Its aperture addresses no longer reach it.
+
+#### Errors
+
+`E_NOTOPEN`; `E_NOTFOUND`; `E_BADARG` (it isn't mapped); `E_IO`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned vid_unmap(unsigned surf)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1007"></a>
+### $1007 VID_PALSET: set palette entries
+
+#### Entry
+
+X `$1007`. A/Y a pointer to a block, `VPB_SIZE` (10) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VPB_LEN` | 10 |
+| 2 | 2 | `VPB_FIRST` | the first entry, 0-255 |
+| 4 | 2 | `VPB_COUNT` | entries, 1-256; `VPB_FIRST` + `VPB_COUNT` 256 at most |
+| 6 | 4 | `VPB_BUF` | `VPB_COUNT` words, `$0RGB` (12-bit colour), within one bank |
+
+#### Exit
+
+Carry clear, A 0. The display's palette holds them.
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG` (the block's length, the range).
+
+#### Side effects
+
+A change shows from the next line the card draws. Entry 0 is transparent in layers and sprites, and shows where
+nothing else does. The console's palette isn't changed.
+
+#### C
+
+`unsigned vid_palset(unsigned first, unsigned count, const uint16_t *rgb)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1008"></a>
+### $1008 VID_PALGET: read palette entries
+
+#### Entry
+
+X `$1008`. A/Y a pointer to a block as [`VID_PALSET`](#os-1007)'s.
+
+#### Exit
+
+Carry clear, A 0. The buffer holds the entries.
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned vid_palget(unsigned first, unsigned count, uint16_t *rgb)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-1009"></a>
+### $1009 VID_LAYER: a layer's surfaces, type, scroll and visibility
+
+#### Entry
+
+X `$1009`. A/Y a pointer to a block, `VLB_SIZE` (20) bytes; only what `VLB_WHICH` names is changed:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VLB_LEN` | 20 |
+| 2 | 2 | `VLB_LAYER` | 0 or 1 |
+| 4 | 2 | `VLB_WHICH` | `VLW_ON` (1), `VLW_CONFIG` (2), `VLW_MAP` (4), `VLW_TILE` (8), `VLW_SCROLL` (`$10`), `VLW_PALOFS` (`$20`) |
+| 6 | 2 | `VLB_FLAGS` | `VLF_ON` (1): the layer shown |
+| 8 | 2 | `VLB_CONFIG` | the card's CONFIG byte: a type `VLT_` (bits 2-0) and the `VCF_` bits |
+| 10 | 2 | `VLB_MAP` | a surface of the caller's, or 0 for none |
+| 12 | 2 | `VLB_TILE` | a surface of the caller's, or 0 for none |
+| 14 | 2 | `VLB_HSCROLL` | 0-1,023 |
+| 16 | 2 | `VLB_VSCROLL` | 0-1,023 |
+| 18 | 2 | `VLB_PALOFS` | 0-255 |
+
+The types: `VLT_TEXT80` 0, `VLT_TEXT40` 1, `VLT_TILE` 2, `VLT_BITMAP256` 3, `VLT_BITMAP512` 4, `VLT_MONO` 5,
+`VLT_BITMAP640` 6, `VLT_DIRECT640` 7. The bits: `VCF_TILE16` `$08`, `VCF_TILE8BPP` `$10`, `VCF_MAPW64` `$20`,
+`VCF_MAPH64` `$40`, `VCF_BLINK` `$80`. What MAP and TILE must name for each type is the card's
+([chapter 7](07-video.md#layers)).
+
+#### Exit
+
+Carry clear, A 0. Everything is checked before anything is written, so a refused call changes nothing.
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG` (the block's length, the layer, a value out of its range); `E_NOTFOUND` (MAP or TILE not 0
+and not a surface of the caller's).
+
+#### Side effects
+
+The surfaces and the scrolls take effect at the next vertical blank; CONFIG, PALOFS and the layer shown or not from
+the next line drawn.
+
+#### C
+
+`unsigned vid_layer(struct vid_layer *b)`: 0 or the error; the wrapper sets `b->len`.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-100a"></a>
+### $100A VID_DISPLAY: the sprites, the border, the sprites' images
+
+#### Entry
+
+X `$100A`. A/Y a pointer to a block, `VDB_SIZE` (10) bytes; only what `VDB_WHICH` names is changed:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VDB_LEN` | 10 |
+| 2 | 2 | `VDB_WHICH` | `VDW_SPRITES` (1), `VDW_BORDER` (2), `VDW_SPRIMG` (4) |
+| 4 | 2 | `VDB_FLAGS` | `VDF_SPRITES` (1) the sprites shown; `VDF_FULL` (2) an entry's FULL bit counts (full-resolution sprites) |
+| 6 | 2 | `VDB_BORDER` | a palette entry, 0-255 |
+| 8 | 2 | `VDB_SPRIMG` | a surface of the caller's holding the sprites' images, or 0 for none |
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG`; `E_NOTFOUND` (`VDB_SPRIMG`).
+
+#### Side effects
+
+`SPRIMG` takes effect at the next vertical blank; the rest from the next line.
+
+#### C
+
+`unsigned vid_display(struct vid_display *b)`: 0 or the error; the wrapper sets `b->len`.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-100b"></a>
+### $100B VID_SPRITES: set sprite entries
+
+#### Entry
+
+X `$100B`. A/Y a pointer to a block, `VSP_SIZE` (10) bytes: `VSP_LEN` 10, `VSP_FIRST` the first entry (0-63),
+`VSP_COUNT` entries (1-64, `VSP_FIRST` + `VSP_COUNT` 64 at most), `VSP_BUF` (4 bytes) a pointer to that many
+8-byte entries in the card's layout ([chapter 7](07-video.md#sprites)), within one bank.
+
+#### Exit
+
+Carry clear, A 0. The display's sprite table holds them.
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG`.
+
+#### Side effects
+
+The card reads the table as it draws: an entry shows from the next line.
+
+#### C
+
+`unsigned vid_sprites(unsigned first, unsigned count, const void *entries)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 10
+
+#### Status
+
+**built**
+
+<a id="os-100c"></a>
+### $100C VID_DRAW: one of the card's draw commands
+
+#### Entry
+
+X `$100C`. A/Y a pointer to a block, `VWB_SIZE` (10) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VWB_LEN` | 10 |
+| 2 | 2 | `VWB_OP` | `VOP_FILL` `$40`, `VOP_COPY` `$41`, `VOP_BLIT` `$42`, `VOP_LINE` `$43`, `VOP_TEXT` `$44` or `VOP_VSYNC` `$50` |
+| 4 | 2 | `VWB_ARGLEN` | the arguments' bytes, 0-252 |
+| 6 | 4 | `VWB_ARGS` | the arguments, exactly as the card's command takes them, within one bank |
+
+The arguments are the card's ([chapter 7](07-video.md#drawing)). Each surface they name must be the caller's:
+FILL's and DRAWLINE's at +0, COPY's and BLIT's at +0 and +6, DRAWTEXT's at +0 and its font at +6, where 0 means the
+console's font.
+
+#### Exit
+
+Carry clear, A 0, once the card has done it (VSYNC: at the start of the next vertical blank).
+
+#### Errors
+
+`E_NOTOPEN`; `E_BADARG` (the block's length, an operation not listed, arguments too long or too short to hold the
+surfaces, or the card's refusal of a value); `E_NOTFOUND` (a surface not the caller's); `E_IO`.
+
+#### Side effects
+
+A surface a command names is taken back from the aperture: [`VID_MAP`](#os-1005) it again to reach it.
+
+#### C
+
+`unsigned vid_draw(unsigned op, const void *args, unsigned arglen)`: 0 or the error. Two helpers over it:
+`vid_fill(surf, x, y, w, h, value)` and `vid_vsync()`.
+
+#### Since
+
+OODOS 2.0-dev build 10
 
 #### Status
 

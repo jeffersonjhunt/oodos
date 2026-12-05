@@ -1,0 +1,182 @@
+# 7. Video
+
+The OO-2's video card from a program: group `$10`'s calls ([chapter 3](03-function-reference.md#group-10-video)),
+which hand the card to the program in the card's own terms. OODOS adds no graphics library: a surface is the card's
+surface, a layer's settings are its registers, a sprite is its 8-byte entry, and drawing is its commands. What OODOS
+adds is ownership: one program holds the display at a time, everything it made is its own, and the console's
+screen comes back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Video"; this chapter
+gives what a program needs of it. Stage S12b, OODOS 2.0-dev build 10; the design record is
+[hw/future/s12b-video.md](../../hw/future/s12b-video.md).
+
+## The card at boot
+
+OODOS starts the video card itself (the ROM's start is undone: everything the ROM left in card memory is freed).
+It makes three things of its own: the **console's palette** (its first 16 entries the PC's text colours, the rest
+black), the **console's font** (IBM VGA 8x16, the ROM's font, carried in `BOOT.BIN`; its licence is CC BY-SA 4.0,
+[oo2/font/README.md](../../oo2/font/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
+writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
+console is COM1's alone; the video group's version is then 0 and its calls but `VID_INFO` return `E_NOMEDIA`.
+
+[`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
+the card's firmware, its memory, its feature bytes, the aperture's place and size, and the card memory free.
+
+## Holding the display
+
+[`VID_OPEN`](03-function-reference.md#os-1001) takes the display. It is **exclusive**: while one program holds it,
+any other's `VID_OPEN` (and the holder's own second one) is `E_BUSY`; a program run by the holder (`PROC_RUN`)
+can't take it either. Every call but `VID_INFO` and `VID_OPEN` needs the caller to hold the display, and is
+`E_NOTOPEN` otherwise.
+
+At the open the screen goes to the program blank: both layers off and naming nothing, the sprites off, the border
+entry 0, the display on, so the screen shows palette entry 0. The program has a **palette of its own**, a copy of
+the console's to start with, and a **sprite table of its own**, every entry off. **The console is COM1's alone**
+while the program holds the display: what the program, or OODOS, writes to the console goes to COM1, and the
+console's text is left as it was.
+
+[`VID_CLOSE`](03-function-reference.md#os-1002) gives it back: the console's palette, text and font, scrolled where
+they were, the border, layer 1 and the sprites off; the console's output is on the screen again. A program that
+ends holding the display gets the same, **however it ends**: `OS_EXIT`, `RTL` from its start, Break, a `BRK` or a
+`COP`. Its program's palette and sprite table are freed then.
+
+## Surfaces
+
+A **surface** is a block of card memory with a width, a height and a format, made by
+[`VID_ALLOC`](03-function-reference.md#os-1003): 1-4,096 pixels each way, in one of
+
+| Format | Name | A pixel |
+|---|---|---|
+| 1 | `VFMT_I1` | 1 bit, a palette index 0 or 1, the leftmost pixel in a byte's bit 7 |
+| 2 | `VFMT_I4` | 4 bits, the left pixel in the high half |
+| 3 | `VFMT_I8` | a byte, a palette index |
+| 4 | `VFMT_RGB444` | a word, `$0RGB`, no palette (bit 15 transparent) |
+
+A row is the width times the format's bits, rounded up to 16 bits; `VID_ALLOC` gives it back (`VSB_PITCH`), with
+the size. `VSF_CLEAR` makes it zeroed. A surface is named by its number, `$0100`-`$011F`, which is the card's handle
+for it; there are 32 at once, every program's together (`E_FULL`). A surface is **the program's that made it**: it
+names its own surfaces only, and another's (or one of OODOS's) is `E_NOTFOUND`. It is freed by
+[`VID_FREE`](03-function-reference.md#os-1004) or at the program's end; `VID_CLOSE` keeps it, unmapped, for the
+program to show again after another `VID_OPEN`.
+
+## The palette
+
+256 entries of 12-bit colour, `$0RGB`. [`VID_PALSET`](03-function-reference.md#os-1007) sets a run of them and
+[`VID_PALGET`](03-function-reference.md#os-1008) reads them back. A change shows from the next line the card draws.
+Entry 0 is transparent in layers and sprites, and shows wherever nothing else does. The program's palette is its
+own: the console's comes back at the close untouched.
+
+## Layers
+
+Two background layers, 0 behind 1, each set by [`VID_LAYER`](03-function-reference.md#os-1009): shown or not, its
+**CONFIG** byte (a type in bits 2-0 and the `VCF_` bits), the surfaces it reads (**MAP** and **TILE**, surfaces of
+the program's or 0), its scroll (**HSCROLL** and **VSCROLL**, 0-1,023 pixels) and **PALOFS**. `VLB_WHICH` says which of
+these a call changes, so a program can scroll without restating the rest. A call checks everything before it writes
+anything.
+
+| Type | `VLT_` | MAP | TILE | Shown |
+|---|---|---|---|---|
+| 0 | `VLT_TEXT80` | the cells: a character, then an attribute (foreground low 4 bits, background high 4), 80 a row | a font, 16 bytes a character | 640 x 480, 8 x 16 cells |
+| 1 | `VLT_TEXT40` | the same, 40 a row | a font | doubled across |
+| 2 | `VLT_TILE` | the map: a 2-byte entry for each tile | the tiles, 4 or 8 bits a pixel | 320 x 240, doubled |
+| 3 | `VLT_BITMAP256` | an I8 surface, at least 256 x 240 | | doubled, centred |
+| 4 | `VLT_BITMAP512` | an I4 surface, at least 512 x 480 | | centred |
+| 5 | `VLT_MONO` | an I1 surface, at least 640 x 480 | | 640 x 480 |
+| 6 | `VLT_BITMAP640` | an I8 surface, at least 640 x 480 | | 640 x 480 |
+| 7 | `VLT_DIRECT640` | an RGB444 surface, at least 640 x 480 | | 640 x 480 |
+
+A bitmap reads its surface row by row at the surface's pitch, and its scroll wraps at the surface's width and
+height, so a surface wider or taller than the screen scrolls across it. The surfaces and the scrolls take effect at
+the next vertical blank, CONFIG and PALOFS from the next line. Where every layer is transparent the screen shows
+palette entry 0; outside a layer's area, the border's colour.
+
+## Sprites
+
+64 sprites, each 8, 16, 32 or 64 pixels a side, at 4 or 8 bits a pixel, drawn from a surface of images.
+[`VID_DISPLAY`](03-function-reference.md#os-100a) turns them on or off, says whether their FULL bit counts, names
+the **image surface** (`VDB_SPRIMG`) and sets the border's colour. [`VID_SPRITES`](03-function-reference.md#os-100b)
+writes entries into the program's sprite table, 8 bytes each in the card's layout:
+
+| Byte | What |
+|---|---|
+| 0-1 | bits 14-0 the image's offset into the image surface, in 256-byte units; bit 15 8 bits a pixel (else 4) |
+| 2-3 | X, 10 bits; byte 3 bit 7 FULL: 1 x 1 pixels in 640 x 480 (with `VDF_FULL`), else 2 x 2 in 320 x 240 |
+| 4-5 | Y, 10 bits |
+| 6 | bits 0-1 the flips; bits 2-3 the depth (0 off, 1 behind both layers, 2 between them, 3 in front); bits 4-7 the collision groups |
+| 7 | bits 0-3 the palette offset (4 bits a pixel); bits 4-5 the width (8, 16, 32, 64); bits 6-7 the height |
+
+An image's rows follow one another, the left pixel first. A lower-numbered sprite is in front of a higher one.
+
+## Drawing
+
+[`VID_DRAW`](03-function-reference.md#os-100c) sends one of the card's draw commands with its arguments exactly as
+the card takes them, and comes back when the card has done it. The commands, their arguments little-endian:
+
+| `VOP_` | Arguments |
+|---|---|
+| `VOP_FILL` `$40` | +0 a surface; +2 x; +4 y; +6 the width; +8 the height; +10 the pixel value |
+| `VOP_COPY` `$41` | +0 the source surface; +2 x; +4 y; +6 the destination surface; +8 x; +10 y; +12 the width; +14 the height |
+| `VOP_BLIT` `$42` | COPY's, then +16 the flags (the operation, a colour key, an I1 source expanded), +17 reserved, +18 the key, +20 the foreground, +22 the background |
+| `VOP_LINE` `$43` | +0 a surface; +2 x0; +4 y0; +6 x1; +8 y1; +10 the pixel value |
+| `VOP_TEXT` `$44` | +0 a surface; +2 x; +4 y; +6 a font surface (0: the console's font); +8 the font's height; +9 flags; +10 the foreground; +12 the background; +14 the characters' count; +15 the characters |
+| `VOP_VSYNC` `$50` | none: it comes back at the start of the next vertical blank |
+
+Each surface a command names must be the program's, but a `VOP_TEXT` font of 0, which OODOS makes the console's
+font. A command the card refuses comes back as an error ([errors](#errors)). C has two helpers over it,
+`vid_fill()` and `vid_vsync()`:
+
+```c
+vid_fill(s, 0, 0, 640, 480, 1);        /* the whole surface entry 1 */
+vid_vsync();                           /* the frame after it */
+```
+
+## The aperture
+
+The card shows part of its memory in the CPU's address space, **512 KB at `$F00000`-`$F7FFFF`** (banks `$F0`-`$F7`),
+the **aperture**. [`VID_MAP`](03-function-reference.md#os-1005) gives the program the address of one of its
+surfaces there; the program then reads and writes the surface's bytes as memory, row after row at its pitch. The
+contract:
+
+- **Only while the program holds the display**, and only inside the surfaces it mapped: a write anywhere else in the
+  aperture is the program's bug, whatever it happens to do.
+- **The address holds until the card takes the surface back:** [`VID_UNMAP`](03-function-reference.md#os-1006), a
+  draw command that names the surface (the card draws it, then the program maps it again to go on), `VID_CLOSE`, or
+  the program's end. A program keeps no address past those: the next `VID_MAP` may give another.
+- **The program's stores come before its next command:** the card applies every aperture write before a command sent
+  after it, so a program writes pixels and then asks the card to copy them, with nothing between.
+- **Room:** OODOS's console holds about 5.5 KB of the aperture (its palette and text). A 640 x 480 I8 screen (300 KB)
+  fits; a direct 640 screen (600 KB) doesn't, and is drawn by commands. `VID_MAP` with no room left is `E_APERTURE`:
+  unmap a surface first. `VSF_MAPPABLE` places a surface where the aperture reaches from the start; the card moves
+  another there at its first `VID_MAP`.
+- **In C,** a surface may cross a bank, and vbcc's pointer arithmetic doesn't carry into the bank: reach a byte by
+  its address as an `unsigned long`, then a pointer.
+
+```c
+void *ap;
+unsigned long row;
+
+vid_map(s, &ap);
+row = (unsigned long)ap + 300ul * 640u;                 /* row 300 of a 640-wide I8 surface */
+for (i = 0; i < 640; i++)
+    *(unsigned char *)(row + i) = 3;
+```
+
+## Errors
+
+The video group's own: `E_NOTOPEN` (the caller doesn't hold the display), `E_APERTURE` (no room in the aperture),
+`E_NOMEDIA` (no video card), `E_BUSY` (another holds the display), `E_FULL` (32 surfaces), `E_NOTFOUND` (a surface
+not the caller's), `E_BADARG` (a block's length or a value out of range). The card's own refusals become:
+
+| The card's status | The error |
+|---|---|
+| unknown command | `E_UNSUPP` |
+| a parameter, a length, a range, a format (not a surface, or the wrong one) | `E_BADARG` |
+| no such handle | `E_NOTFOUND` |
+| no card memory | `E_NOMEM` |
+| busy | `E_BUSY` |
+| no aperture room | `E_APERTURE` |
+| no answer within a second, or anything else | `E_IO` |
+
+## Not in 2.0
+
+Text on a program's own surface beyond what the card draws itself (`VOP_TEXT`), transfers between a program's memory
+and a surface by the card's DMA (the card's RECT_WRITE and RECT_READ), the video card's interrupts (vertical blank,
+the line, collisions) and the card's Apple II mode: none of these are calls yet.

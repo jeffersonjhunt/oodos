@@ -186,7 +186,8 @@ the interfaces' (`$010000`, the system area's counter, bank 1).
 3. **P3. The screen keeps the ROM's surfaces** (palette, font, text) across a reset of the card's registers. D7's
    "OODOS starts each card itself" is met for the registers and the rings, not for card memory. *Recommendation:*
    as built for now; the video class driver (S12, or sooner if S8's shell wants it) brings OODOS's own font and
-   starts the card from `FREEALL`.
+   starts the card from `FREEALL`. **Done by S12b** (2026-12-04, [s12b-video.md](s12b-video.md)): the kernel starts
+   the card from `FREEALL` with its own palette, font (the ROM's, carried in `BOOT.BIN` under its licence) and text.
 4. **P4. COM1 polled at 19,200 baud,** no serial interrupt. *Recommendation:* as built; the serial driver with its
    interrupt and DMA channel 5 (D5) comes with S3's dispatcher or S4's console group.
 5. **P5. The bank 0 layout above:** the direct page at `$F900`, the interrupt entries' 512 bytes, the interrupt stack's

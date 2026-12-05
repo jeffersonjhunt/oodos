@@ -51,7 +51,8 @@ changing.
 | `$02` | memory: not yet (no functions; its version 0) | | 0 |
 | `$03` | files ([chapter 5](05-files.md)) | [`$0300 FS_MOUNT`](03-function-reference.md#os-0300), [`$0301 FS_UNMOUNT`](03-function-reference.md#os-0301), [`$0302 FS_VOLINFO`](03-function-reference.md#os-0302), [`$0303 FS_SYNC`](03-function-reference.md#os-0303), [`$0304 FS_OPEN`](03-function-reference.md#os-0304), [`$0305 FS_CLOSE`](03-function-reference.md#os-0305), [`$0306 FS_READ`](03-function-reference.md#os-0306), [`$0307 FS_WRITE`](03-function-reference.md#os-0307), [`$0308 FS_SEEK`](03-function-reference.md#os-0308), [`$0309 FS_TRUNCATE`](03-function-reference.md#os-0309), [`$030A FS_INFO`](03-function-reference.md#os-030a), [`$030B FS_SETINFO`](03-function-reference.md#os-030b), [`$030C FS_READDIR`](03-function-reference.md#os-030c), [`$030D FS_MKDIR`](03-function-reference.md#os-030d), [`$030E FS_DELETE`](03-function-reference.md#os-030e), [`$030F FS_RENAME`](03-function-reference.md#os-030f), [`$0310 FS_CHDIR`](03-function-reference.md#os-0310), [`$0311 FS_AGET`](03-function-reference.md#os-0311), [`$0312 FS_ASET`](03-function-reference.md#os-0312), [`$0313 FS_ADEL`](03-function-reference.md#os-0313), [`$0314 FS_ANEXT`](03-function-reference.md#os-0314) | 2 (CP/M volumes, build 10); 0 without `OOFS.BIN` |
 | `$04` | processes ([chapter 6](06-the-816-format.md)) | [`$0400 PROC_RUN`](03-function-reference.md#os-0400), [`$0401 PROC_ARGS`](03-function-reference.md#os-0401), [`$0402 PROC_SELF`](03-function-reference.md#os-0402), [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 1; 0 without `OOFS.BIN` |
-| `$05` on | not yet: devices and the rest come with their stages | | |
+| `$05`-`$0F` | reserved: devices and the rest come with their stages (versions 0) | | 0 |
+| `$10` | video ([chapter 7](07-video.md)) | [`$1000 VID_INFO`](03-function-reference.md#os-1000), [`$1001 VID_OPEN`](03-function-reference.md#os-1001), [`$1002 VID_CLOSE`](03-function-reference.md#os-1002), [`$1003 VID_ALLOC`](03-function-reference.md#os-1003), [`$1004 VID_FREE`](03-function-reference.md#os-1004), [`$1005 VID_MAP`](03-function-reference.md#os-1005), [`$1006 VID_UNMAP`](03-function-reference.md#os-1006), [`$1007 VID_PALSET`](03-function-reference.md#os-1007), [`$1008 VID_PALGET`](03-function-reference.md#os-1008), [`$1009 VID_LAYER`](03-function-reference.md#os-1009), [`$100A VID_DISPLAY`](03-function-reference.md#os-100a), [`$100B VID_SPRITES`](03-function-reference.md#os-100b), [`$100C VID_DRAW`](03-function-reference.md#os-100c) | 1; 0 with no video card |
 
 **A number with no function**, whether its group is unknown or its operation past the group's last, returns carry
 set and `E_NOFUNC`. That is never a fault: a program may try a function and fall back.
@@ -92,13 +93,17 @@ One set of 16-bit codes for every group, returned in A with carry set. 0 is neve
 | `$0014` | `E_DAMAGED` | the volume breaks the format's rules, or is marked damaged: fsck.oofs on a host first |
 | `$0015` | `E_NOTIME` | the real-time clock has no time: it was never set, or its battery failed |
 | `$0016` | `E_BADPROG` | not a program this OODOS runs: a `.816` header, segment or relocation the loader refuses ([chapter 6](06-the-816-format.md)) |
-| `$0017` | `E_UNSUPP` | the volume can't do that: a folder, or an item, on a CP/M volume ([chapter 5](05-files.md#cpm-volumes)) |
+| `$0017` | `E_UNSUPP` | the volume can't do that: a folder, or an item, on a CP/M volume ([chapter 5](05-files.md#cpm-volumes)); a command the video card doesn't know |
+| `$0018` | `E_NOTOPEN` | the device isn't open by the caller: open it first (the video display: `VID_OPEN`) |
+| `$0019` | `E_APERTURE` | no room left in the video card's aperture: unmap a surface first ([chapter 7](07-video.md#the-aperture)) |
 
 The kernel's own routines have codes of their own inside OODOS; a call that wraps one maps them into this set, so a
 program only ever sees these. The device codes, 9 to 12, are the block devices' (OODOS 2.0-dev build 4); the file
 group (build 5) returns them, and its own from 13, OOFS's codes mapped into this set once
 ([chapter 5](05-files.md#errors)); 21, `E_NOTIME`, is the clock's (build 6); the loader (stage S7, build 7) adds 22,
-`E_BADPROG`; CP/M volumes (stage S9, build 10) add 23, `E_UNSUPP`.
+`E_BADPROG`; CP/M volumes (stage S9, build 10) add 23, `E_UNSUPP`; the video group (stage S12b) adds 24, `E_NOTOPEN`,
+and 25, `E_APERTURE`, and maps the video card's own refusals into the set ([chapter 7](07-video.md#errors)). *(S12a
+adds the device groups' codes beside these, in parallel: the two stages' numbers are reconciled when both merge.)*
 
 ## Versions
 
