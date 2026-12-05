@@ -15,7 +15,17 @@ Further OOFS volumes in files may sit beside them; the shell mounts them (Startu
 
 At power-up the ROM tests the machine, shows its splash and, if the card is in, loads `BOOT.BIN` (a key while it
 says "a key for the monitor" stays in the ROM's monitor instead). The kernel then says what it finds, a line each:
-its version, the ROM's, the memory, the cards, the clock, the SD card, the keyboard, `OOFS.BIN`. Then:
+its version, the ROM's, the memory, the cards, the clock, the SD card, the keyboard, `OOFS.BIN`. If a card, or its
+firmware, is newer than this OODOS knows, it says so in a line of its own and goes on, driving the card as the one
+it knows:
+
+```
+sound card revision 4: this OODOS drives revision 3
+USB card firmware 1.2: features $02 need a later OODOS
+```
+
+The first is a later board: everything this OODOS uses is on it. The second is firmware with something new (its
+feature bits, `$02` here) that a later OODOS would offer; the card works without it. Then:
 
 ```
 System: SYSTEM.OOF mounted as SYSTEM:
@@ -52,7 +62,8 @@ A line is 255 characters at most.
 | Return | runs the line |
 
 On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held, until the
-Caps Lock key turns it off (a program may set it too). On a USB card of revision 3 or later its light shows it. Names are taken
+Caps Lock key turns it off (a program may set it too). On a USB card whose firmware has Caps Lock (firmware 1.1) its
+light shows it. Names are taken
 in either case.
 
 A word with spaces in it, a name, goes in double quotes: `TYPE "My notes"`. A `;` that starts a line, or follows a

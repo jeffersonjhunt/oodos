@@ -77,9 +77,9 @@ sd_init:
         stz     sd_known
         stz     sd_chg
         lda     f:SD_ID
-        cmp     #SD_ID_V2
-        beq     :+
-        rts                            ; no card module (or another revision): no SD driver
+        CARD_AT_LEAST SD_ID_V2         ; (2.1) revision 2 or later, driven as revision 2
+        bcc     :+
+        rts                            ; no card module (or an earlier revision): no SD driver
 :       A16
         lda     #.loword(sd_irq)
         sta     sd_rec + IH_CODE

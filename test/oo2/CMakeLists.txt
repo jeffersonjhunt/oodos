@@ -6,7 +6,7 @@
 #
 # The build is any of ooe-6502's with its tests on (EMU_BUILD_TESTS, the default), the target emu_test_api built;
 # README.md, "The OO-2's tests", says how to make one. The kit the tests boot is that build's source tree's
-# oo2/0.10, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
+# oo2/0.11, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
 #
 # S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
 # BOOT.BIN (make, with ca65 and ld65) and the card holding it alone (tools/mkcard.py, with Python 3), into this build
@@ -49,13 +49,13 @@ if(NOT OOE_TEST_API_VERSION OR OOE_TEST_API_VERSION VERSION_LESS OODOS_TEST_API_
 endif()
 message(STATUS "ooe-6502's test API ${OOE_TEST_API_VERSION} (pinned ${OODOS_TEST_API_PIN}), from ${ooe-6502_DIR}")
 
-# The kit: oo2/0.10 (BIOS 0.10 and the USB card's revision 3, its own Caps Lock; 0.9's IRQ handlers, 0.8's OS boot) in the source
+# The kit: oo2/0.11 (BIOS 0.11 and the USB card at $B2 with firmware 1.1, its Caps Lock in LOCKS; 0.9's IRQ handlers, 0.8's OS boot) in the source
 # tree the ooe-6502 build was made from (its cache says where).
 if(NOT OO2_KIT)
     load_cache("${ooe-6502_DIR}" READ_WITH_PREFIX OOE_ CMAKE_HOME_DIRECTORY)
-    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.10")
+    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.11")
 endif()
-set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.10)")
+set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.11)")
 if(NOT EXISTS "${OO2_KIT}/MANIFEST")
     message(FATAL_ERROR "no OO-2 kit at ${OO2_KIT} (set OO2_KIT)")
 endif()

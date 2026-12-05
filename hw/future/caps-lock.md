@@ -1,5 +1,33 @@
 # Caps Lock: the input group's interface 3 (an addition after 2.0)
 
+## Redone (2026-12-05)
+
+**The card is `$B2`, and Caps Lock is its firmware's feature.** The same day this was built, the owner withdrew the
+USB card's revision 3: Caps Lock is in the card's controller firmware and nothing on the board changed, so it
+shouldn't spend an ID revision ("a firmware feature shouldn't spend an ID revision"); and it had left the released
+OODOS 2.0, which takes `$B2` alone, without its keyboard on the new card. oo-2's `hw/plans/firmware-versions.md`
+redoes it, decided as recommended (the owner, 2026-12-05: "as recommended, build the redo"):
+
+- the ID byte is the hardware; a register card with firmware reports its version and feature bits under it
+  (`+$07C` FWMAJ, `+$07D` FWMIN, `+$07E` FWFEAT; `$FF` none);
+- the USB card stays `$B2`; its **firmware 1.1** sets **feature bit 0, `USB_FW_CAPS`**, and Caps Lock is read and
+  set through a new register, **LOCKS at `$08`** (bit 0), not `KBCFG`'s bit 6, so older software that writes
+  `KBCFG` whole (BIOS 0.9, OODOS 2.0's input group) can't change it; BIOS 0.11, kit `oo2/0.11`.
+
+What OODOS 2.1 does now (build 19, branch `feat/usb-fw`):
+
+- **`kb_usbcaps`** (kbd.s): Z set when the card is one OODOS drives and its `USB_FWMAJ` isn't `$FF` and
+  `USB_FWFEAT` has `USB_FW_CAPS`. It replaces input.s's two `cmp #USB_ID_V3`. `kb_usbid` still takes `$B2`-`$BF`.
+- **input.s:** Caps Lock read and set through `USB_LOCKS`. The open saves LOCKS when the feature is there and the
+  close, or the owner's end, puts it back, so a program's Caps Lock still goes back with the rest; `KBCFG` is saved
+  and put back as 2.0 does.
+- **The input group's interface stays 3**, its API unchanged (`ICB_CAPS`, `ICW_CAPS`, `ICC_ON`, `ICC_NONE`); only
+  which cards offer it moved, from "revision 3 or later" to "a USB firmware with Caps Lock".
+- `oo2/` refreshed from oo-2's `feat/usb-fw` (`6b3c438`).
+
+The text below is the record as built on revision 3 (build 18), kept as it was written but for choice 1, which now
+reads as decided under the redo.
+
 Built 2026-12-05 on branch `feat/caps-lock` (build 17), released as **OODOS 2.1, build 18** on the same branch
 ([release-2.1.md](release-2.1.md)), not merged. The owner approved the change that day ("as recommended"); the choices below that the approval didn't spell out are marked **PROPOSED**, each with its
 recommendation, for the owner's word.
@@ -35,7 +63,8 @@ oo-2's `8ef90f8` for `USB_KB_CAPS` and `USB_ID_V3`.
 
 ## The PROPOSED choices
 
-1. **Revision 2 stays driven** (the keyboard, the input group, everything as 2.0 does it). *Recommended:* the rule
+1. **An unversioned card, or firmware 1.0, stays driven** (the keyboard, the input group, everything as 2.0 does it;
+   as first written, "revision 2 stays driven"). *Recommended:* the rule
    "no support for a replaced revision" ended at 1.0 (AGENTS.md: a later revision is supported as an addition), and
    kits `oo2/0.1`-`0.9` and the harnesses that boot them (oocc's among them) keep revision 2's card. Dropping it would
    leave OODOS without a keyboard on them.

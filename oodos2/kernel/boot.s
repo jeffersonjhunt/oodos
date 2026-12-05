@@ -34,6 +34,7 @@
 ;      program at $020000 here for the earlier stages' tests, is gone; they run .816 programs through the shell.)
 
         .include "kernel.inc"
+        .macpack longbranch
 
         .export start
         .import __BSS_RUN__, __BSS_SIZE__
@@ -55,6 +56,11 @@ f_pbr:          .res    1
 f_who:          .res    1              ;   the ID, for FK_STUCK
 
         .bss
+cn_k:           .res    2              ; (2.1) cards_new: the card's kind, 0 to CN_KINDS - 1 (its high byte 0)
+cn_b:           .res    2              ;   a DP_FEATURES byte's number (its high byte 0)
+cn_blk:         .res    2              ;   the card's block's low word ($n000)
+cn_maj:         .res    1              ;   its firmware's version
+cn_min:         .res    1
 kr_hdr:         .res    RB_TABLE       ; the record's header, as version 1 lays it out
 kr_cards:       .res    K_CARDS_MAX * RC_SIZE ; its card table, RC_SIZE bytes an entry
 kr_n:           .res    1              ; the entries
@@ -210,6 +216,7 @@ start:
         jsr     rt_banner              ; the clock's line: the date and time, or why there is none
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
         jsr     kbd_banner             ; (P9) where keys come from
+        jsr     cards_new              ; (2.1) a card or firmware newer than this OODOS knows: said
         jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not
 
 ; --- 7: the system and the shell (S8) ------------------------------------------------------------------------------
@@ -559,6 +566,184 @@ status:
         jsr     k_puts
         jmp     mem_line
 
+; --- (2.1) the cards newer than this OODOS knows -------------------------------------------------------------------
+; cards_new: at boot, after the banners, a line for each card OODOS drives that is newer than it knows (oo-2's
+; hw/design.md, "The ID byte is the hardware" and "A card's firmware version and features"; the owner, 2026-12-05):
+;
+;   - a later board revision: "<card> revision <n>: this OODOS drives revision <m>" (the driver drives it as m);
+;   - a register card's firmware with feature bits this OODOS doesn't know (IO_FWFEAT against cn_feat):
+;     "<card> firmware <maj>.<min>: features $<hh> need a later OODOS";
+;   - a protocol card's DP_VERSION past DP_VERSION_1: "<card> protocol version <n>: this OODOS knows 1"; and each
+;     DP_FEATURES byte with bits this OODOS doesn't name: "<card> firmware <maj>.<min>: features byte <b> $<hh>
+;     need a later OODOS".
+;
+; Nothing for a card not fitted, of another type, or earlier than OODOS knows (its driver's own lines say so), nor
+; for an unversioned register card (IO_FWMAJ IO_FW_NONE). The card's type is its module here (ID $Bx at module B).
+; Once, from the boot. A, X and Y changed.
+CN_KINDS        = 5                    ; the USB card, SD, serial, sound, video
+cards_new:
+        .a8
+        .i16
+        stz     cn_k
+        stz     cn_k + 1
+@card:  ldy     cn_k
+        A16
+        tya
+        asl     a
+        tay
+        lda     cn_block,y
+        sta     cn_blk
+        tax
+        A8
+        ldy     cn_k
+        lda     f:IO_BASE + IO_ID,x
+        cmp     #$FF
+        jeq     @next                  ; not fitted
+        eor     cn_known,y
+        and     #$F0
+        jne     @next                  ; another type
+        lda     f:IO_BASE + IO_ID,x
+        cmp     cn_known,y
+        jcc     @next                  ; earlier: its driver says so
+        beq     @fw
+        ;  A later board revision.
+        jsr     cn_name
+        ldx     #.loword(s_cn_rev)
+        jsr     k_puts
+        ldx     cn_blk
+        lda     f:IO_BASE + IO_ID,x
+        and     #$0F
+        jsr     dec8
+        ldx     #.loword(s_cn_drives)
+        jsr     k_puts
+        ldy     cn_k
+        lda     cn_known,y
+        and     #$0F
+        jsr     dec8
+        jsr     k_crlf
+@fw:    ldx     cn_blk
+        lda     f:IO_BASE + DP_MAGIC,x
+        cmp     #<DP_MAGIC_V
+        bne     @reg
+        lda     f:IO_BASE + DP_MAGIC + 1,x
+        cmp     #>DP_MAGIC_V
+        bne     @reg
+        ;  A protocol card: its protocol's version, then each DP_FEATURES byte.
+        lda     f:IO_BASE + DP_FWVER,x
+        sta     cn_maj
+        lda     f:IO_BASE + DP_FWVER + 1,x
+        sta     cn_min
+        lda     f:IO_BASE + DP_VERSION,x
+        cmp     #DP_VERSION_1 + 1
+        bcc     :+
+        jsr     cn_name
+        ldx     #.loword(s_cn_proto)
+        jsr     k_puts
+        ldx     cn_blk
+        lda     f:IO_BASE + DP_VERSION,x
+        jsr     dec8
+        ldx     #.loword(s_cn_knows)
+        jsr     k_puts
+        jsr     k_crlf
+:       stz     cn_b
+@byte:  A16
+        lda     cn_k
+        asl     a
+        asl     a
+        asl     a
+        ora     cn_b                   ; (cn_b's high byte 0)
+        tay                            ; cn_feat's byte for this card and this byte
+        lda     cn_blk
+        clc
+        adc     cn_b
+        tax
+        A8
+        lda     cn_feat,y
+        eor     #$FF
+        and     f:IO_BASE + DP_FEATURES,x
+        beq     :+
+        sec                            ; with its byte's number
+        jsr     cn_feats
+:       inc     cn_b
+        lda     cn_b
+        cmp     #8
+        bcc     @byte
+        bra     @next
+@reg:   ;  A register card: its firmware's features, if it has version registers.
+        lda     f:IO_BASE + IO_FWMAJ,x
+        cmp     #IO_FW_NONE
+        beq     @next
+        sta     cn_maj
+        lda     f:IO_BASE + IO_FWMIN,x
+        sta     cn_min
+        A16
+        lda     cn_k
+        asl     a
+        asl     a
+        asl     a
+        tay
+        A8
+        lda     cn_feat,y
+        eor     #$FF
+        and     f:IO_BASE + IO_FWFEAT,x
+        beq     @next
+        clc                            ; one byte: no number
+        jsr     cn_feats
+@next:  inc     cn_k
+        lda     cn_k
+        cmp     #CN_KINDS
+        jcc     @card
+        rts
+
+; cn_feats: A the feature bits this OODOS doesn't know, carry set to name the byte (cn_b): the line said.
+cn_feats:
+        php
+        pha
+        jsr     cn_name
+        ldx     #.loword(s_cn_fw)
+        jsr     k_puts
+        lda     cn_maj
+        jsr     dec8
+        lda     #'.'
+        jsr     k_putc
+        lda     cn_min
+        jsr     dec8
+        ldx     #.loword(s_cn_feat)
+        jsr     k_puts
+        pla
+        plp
+        bcc     :+
+        ldx     #.loword(s_cn_byte)
+        jsr     k_puts
+        pha
+        lda     cn_b
+        jsr     dec8
+        lda     #' '
+        jsr     k_putc
+        pla
+:       pha
+        lda     #'$'
+        jsr     k_putc
+        pla
+        jsr     k_hex
+        ldx     #.loword(s_cn_need)
+        jsr     k_puts
+        jmp     k_crlf
+
+; cn_name: the card cn_k's name. A kept.
+cn_name:
+        pha
+        A16
+        lda     cn_k
+        asl     a
+        tay
+        lda     cn_names,y
+        tax
+        A8
+        jsr     k_puts
+        pla
+        rts
+
 ; dec8: A (8 bits) in decimal. X and Y kept.
 dec8:   sta     k_num
         stz     k_num + 1
@@ -691,6 +876,36 @@ k_halt:
         stp
 
         .rodata
+; (2.1) cards_new's cards, in its order: each one's block, its ID at the revision this OODOS drives, its name, and the
+; firmware's feature bits this OODOS knows (8 bytes a card: a register card's IO_FWFEAT is the first, a protocol card's
+; DP_FEATURES all 8, bytes 0-1 the protocol's DP_F_ and 2-7 the class's). The tests patch cn_known and cn_feat.
+cn_block:       .word   $B000, $7000, $6000, $A000, $9000
+cn_known:       .byte   USB_ID_V2, SD_ID_V2, SER_ID_V1, SOUND_ID_V3, VIDEO_ID_V3
+cn_names:       .word   .loword(s_cn_usb), .loword(s_cn_sd), .loword(s_cn_ser), .loword(s_cn_snd), .loword(s_cn_vid)
+cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the USB card: Caps Lock
+                .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; SD (no version registers yet)
+                .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; serial (no firmware)
+                .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
+                .byte   $FF                                              ; byte 2: SOUND_FT_TWOSID to SOUND_FT_MORE, all 8
+        .assert SOUND_FT_TWOSID | SOUND_FT_TUNES | SOUND_FT_DOC | SOUND_FT_PCM | SOUND_FT_MP3 | SOUND_FT_EQ | SOUND_FT_VIS | SOUND_FT_MORE = $FF, error, "SOUND_FT_"
+                .byte   SOUND_FT2_TONE | SOUND_FT2_SIDMODEL | SOUND_FT2_FWUPDATE | SOUND_FT2_MOD | SOUND_FT2_SNES
+                .byte   0, 0, 0, 0                                       ; sound
+                .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
+                .byte   VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES, 0, 0, 0, 0, 0 ; video
+        .assert * - cn_feat = CN_KINDS * 8, error, "cn_feat: 8 bytes a card"
+s_cn_usb:       .byte   "USB card", 0
+s_cn_sd:        .byte   "SD card", 0
+s_cn_ser:       .byte   "serial card", 0
+s_cn_snd:       .byte   "sound card", 0
+s_cn_vid:       .byte   "video card", 0
+s_cn_rev:       .byte   " revision ", 0
+s_cn_drives:    .byte   ": this OODOS drives revision ", 0
+s_cn_proto:     .byte   " protocol version ", 0
+s_cn_knows:     .byte   ": this OODOS knows 1", 0
+s_cn_fw:        .byte   " firmware ", 0
+s_cn_feat:      .byte   ": features ", 0
+s_cn_byte:      .byte   "byte ", 0
+s_cn_need:      .byte   " need a later OODOS", 0
 s_refused:      .byte   $0D, $0A, "OODOS: the boot record is refused: ", 0
 s_short:        .byte   "it is shorter than its header", 0
 s_old:          .byte   "its version is older than 1", 0

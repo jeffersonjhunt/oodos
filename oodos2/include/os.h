@@ -554,9 +554,9 @@ struct snd_cmd {                /* SND_CMD: A 0, or STREAM_OPEN's stream */
 #define ICW_LAYOUT      0x0002u
 #define ICW_LEDS        0x0004u
 #define ICW_MOUSE       0x0008u
-#define ICW_CAPS        0x0010u /* (interface 3) Caps Lock, caps: the USB card's revision 3 or later */
+#define ICW_CAPS        0x0010u /* (interface 3) Caps Lock, caps: a USB card whose firmware has Caps Lock */
 #define ICC_ON          0x01u   /* in_config's caps: Caps Lock is on */
-#define ICC_NONE        0x80u   /*   (filled) the card neither reads nor sets it: its revision 2 */
+#define ICC_NONE        0x80u   /*   (filled) the card neither reads nor sets it: its firmware has no Caps Lock */
 
 struct in_event {               /* 16 bytes (os.inc's IE_) */
     uint8_t kind, flags;        /* IEK_, IEF_ */
