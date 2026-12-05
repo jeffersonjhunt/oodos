@@ -456,7 +456,7 @@ ICB_WHICH       = 2                    ; 2: ICW_
 ICB_REPEAT      = 4                    ; 1: the repeat: bits 0-3 the rate ((n + 1) x 33 ms), 4-5 the delay ((n + 1) x 250 ms)
 ICB_LAYOUT      = 5                    ; 1: the keyboard's layout, 0-15 (0 US)
 ICB_LEDS        = 6                    ; 1: the lights: bit 0 Num Lock, 1 Caps Lock, 2 Scroll Lock
-                                       ;   (the USB card's revision 3: Caps Lock's light is the card's, bit 1 ignored)
+                                       ;   (a USB card whose firmware has Caps Lock: its light is the card's, bit 1 ignored)
 ICB_MOUSE       = 7                    ; 1: the mouse: bit 0 absolute (IE_X, IE_Y its position), else relative
 ICB_MAXX        = 8                    ; 2: absolute mode's limits
 ICB_MAXY        = 10                   ; 2
@@ -467,9 +467,9 @@ ICW_REPEAT      = $0001
 ICW_LAYOUT      = $0002
 ICW_LEDS        = $0004
 ICW_MOUSE       = $0008                ; the mode and both limits
-ICW_CAPS        = $0010                ; (interface 3) Caps Lock, ICB_CAPS: a block of 14 bytes, the USB card's revision 3 or later
+ICW_CAPS        = $0010                ; (interface 3) Caps Lock, ICB_CAPS: a block of 14 bytes, a USB card whose firmware has Caps Lock
 ICC_ON          = $01                  ; ICB_CAPS: Caps Lock is on
-ICC_NONE        = $80                  ;   (filled) the card neither reads nor sets it: its revision 2
+ICC_NONE        = $80                  ;   (filled) the card neither reads nor sets it: its firmware has no Caps Lock
 
 ; --- group $13, timing --------------------------------------------------------------------------------------------
 TM_T1           = 1                    ; TM_OPEN's, TM_CLOSE's timer: the VIA's timer 1

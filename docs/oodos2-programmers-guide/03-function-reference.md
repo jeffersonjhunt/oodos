@@ -344,7 +344,7 @@ version 1.
 
 **Input:** COM1 gives its bytes as they come. The USB keyboard gives the card's cooked characters, `$00-$7F` (the
 card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
-held, until the Caps Lock key or, on the card's revision 3 or later, a program ([`IN_CONFIG`](#os-1206)) turns it off; Ctrl
+held, until the Caps Lock key or, on a card whose firmware has Caps Lock, a program ([`IN_CONFIG`](#os-1206)) turns it off; Ctrl
 with a letter gives `$01-$1A`). Neither source's control characters are acted on by OODOS while a program
 runs: ^C, ^T and ^R are keys like any other (the shell reads ^C and ^T at its prompt itself). **Pause/Break** is never a key: it is Break
 ([chapter 2](02-programs.md#how-a-program-ends)). The queue holds 128 keys in this build (a program doesn't rely on
@@ -2485,7 +2485,7 @@ Carry clear, A 0. The caller owns the device: its queue empty, the kinds asked f
 
 #### Side effects
 
-The card's repeat, layout, lights and mouse settings are saved, to be put back at the close (from interface 3, on the card's revision 3 or later, Caps Lock too). Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner runs are in its events only (a program it runs has the console as usual).
+The card's repeat, layout, lights and mouse settings are saved, to be put back at the close (from interface 3, on a card whose firmware has Caps Lock, Caps Lock too). Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner runs are in its events only (a program it runs has the console as usual).
 
 #### C
 
@@ -2516,7 +2516,7 @@ Carry clear, A 0. No program owns the device.
 
 #### Side effects
 
-The card's repeat, layout, lights, mouse mode and limits (and, on the card's revision 3 or later, Caps Lock) put back as the open found them, its interrupts the keyboard's alone; the events waiting thrown away; the console has every key again. OODOS does the same when the owner ends, however it ends.
+The card's repeat, layout, lights, mouse mode and limits (and, on a card whose firmware has Caps Lock, Caps Lock) put back as the open found them, its interrupts the keyboard's alone; the events waiting thrown away; the console has every key again. OODOS does the same when the owner ends, however it ends.
 
 #### C
 
@@ -2715,11 +2715,11 @@ X `$1206`. A/Y a pointer to a block (`ICB_`): `ICB_WHICH` says which settings to
 | 2 | 2 | `ICB_WHICH` | `ICW_REPEAT` `$01`, `ICW_LAYOUT` `$02`, `ICW_LEDS` `$04`, `ICW_MOUSE` `$08` (the mode and both limits), and from interface 3 `ICW_CAPS` `$10` (Caps Lock, `ICB_CAPS`); 0 to read the settings only |
 | 4 | 1 | `ICB_REPEAT` | bits 0-3 the rate, a repeat every (n + 1) x 33 ms; 4-5 the delay before it, (n + 1) x 250 ms |
 | 5 | 1 | `ICB_LAYOUT` | the keyboard's layout, 0-15 (0 US English): the card's numbering |
-| 6 | 1 | `ICB_LEDS` | the keyboard's lights: bit 0 Num Lock, 1 Caps Lock, 2 Scroll Lock (on the USB card's revision 3 or later Caps Lock's light is the card's: bit 1 is kept and given back, but lights nothing) |
+| 6 | 1 | `ICB_LEDS` | the keyboard's lights: bit 0 Num Lock, 1 Caps Lock, 2 Scroll Lock (on a USB card whose firmware has Caps Lock, Caps Lock's light is the card's: bit 1 is kept and given back, but lights nothing) |
 | 7 | 1 | `ICB_MOUSE` | bit 0: absolute, `IE_X` and `IE_Y` the position within the limits; else relative |
 | 8 | 2 | `ICB_MAXX` | absolute mode's limits |
 | 10 | 2 | `ICB_MAXY` |  |
-| 12 | 1 | `ICB_CAPS` | (interface 3; a block of 14 bytes) Caps Lock: `ICC_ON` `$01` on, 0 off. Filled with `ICC_NONE` `$80` when the card can neither read nor set it (its revision 2). Checked only when `ICW_CAPS` names it (bits 0 and 7 only), so a 2.0 program rebuilt with the longer struct, which never set it, isn't refused |
+| 12 | 1 | `ICB_CAPS` | (interface 3; a block of 14 bytes) Caps Lock: `ICC_ON` `$01` on, 0 off. Filled with `ICC_NONE` `$80` when the card can neither read nor set it (its firmware has no Caps Lock). Checked only when `ICW_CAPS` names it (bits 0 and 7 only), so a 2.0 program rebuilt with the longer struct, which never set it, isn't refused |
 | 13 | 1 | | reserved, 0 |
 
 #### Exit
@@ -2728,11 +2728,11 @@ Carry clear, A 0. What `ICB_WHICH` named is set, then every field filled with th
 
 #### Errors
 
-`E_BADARG`: the block's length, a bit outside the `ICW_` ones, `ICW_CAPS` in a block shorter than 14, or a field out of range (`ICB_CAPS`, when `ICW_CAPS` names it, with a bit but 0 and 7): nothing is set. `E_NODEV` (interface 3): `ICW_CAPS` on the USB card's revision 2, whose Caps Lock can't be set: nothing is set. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+`E_BADARG`: the block's length, a bit outside the `ICW_` ones, `ICW_CAPS` in a block shorter than 14, or a field out of range (`ICB_CAPS`, when `ICW_CAPS` names it, with a bit but 0 and 7): nothing is set. `E_NODEV` (interface 3): `ICW_CAPS` on a USB card whose firmware has no Caps Lock: nothing is set. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
 
 #### Side effects
 
-The settings last until the close or the owner's end, when the open's are put back, Caps Lock among them. Caps Lock's state is the card's own, toggled by its key. On the card's revision 3 (`$B3`, kit `oo2/0.10`) or later the card drives Caps Lock's light from that state, and `ICW_CAPS` sets it (letters then come as capitals or not, to the console and in `IEF_CHAR`); on revision 2 the lights are only lights and nothing sets it. A program finds the call by the input group's interface version, 3 or more in `OS_VERSION`'s table (`>=`), and the card by `ICB_CAPS` read back (`ICC_NONE`: revision 2). Pause stays Break, its NMI untouched.
+The settings last until the close or the owner's end, when the open's are put back, Caps Lock among them. Caps Lock's state is the card's own, toggled by its key. On a USB card whose firmware has Caps Lock (firmware 1.1 or later, its feature bit 0; the card is `$B2`, kit `oo2/0.11`) the card drives Caps Lock's light from that state, and `ICW_CAPS` sets it (letters then come as capitals or not, to the console and in `IEF_CHAR`); on a card whose firmware hasn't (an unversioned card, or firmware 1.0) the lights are only lights and nothing sets it. A program finds the call by the input group's interface version, 3 or more in `OS_VERSION`'s table (`>=`), and the card's Caps Lock by `ICB_CAPS` read back (`ICC_NONE`: the firmware has none). Pause stays Break, its NMI untouched.
 
 #### C
 

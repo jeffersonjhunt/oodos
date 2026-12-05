@@ -36,10 +36,12 @@
 ; boot record, OODOS 2.x's decision D7), is oo2/0.7; BIOS 0.8's, with BIOS_MONITOR and BIOS_APPLE safe after a booted
 ; system has taken bank 0 (the system area and the interrupts afresh), is oo2/0.8; BIOS 0.9's, with the IRQ handlers
 ; keeping Y at 16 bits, is oo2/0.9; BIOS 0.10's, for the USB card's revision 3 (ID $B3: the card's own Caps Lock, its
-; light and KBCFG's bit 6; the owner, 2026-12-05), is oo2/0.10.
+; light and KBCFG's bit 6; the owner, 2026-12-05), is oo2/0.10; BIOS 0.11's, with the USB card back at $B2 and its
+; Caps Lock a firmware feature (firmware 1.1, LOCKS; revision 3 withdrawn, the owner, 2026-12-05), every card taken at
+; its revision or later, is oo2/0.11.
 BIOS_MAJOR      = 0
-BIOS_MINOR      = 10
-.define BIOS_TITLE "OO-2 BIOS 0.10"
+BIOS_MINOR      = 11
+.define BIOS_TITLE "OO-2 BIOS 0.11"
 
 ; --- bank 0's system area, as the BIOS uses it (hw/design.md, "Bank 0"; BANK0_SYS) --------------------------------
 ; The ROM's page 0 holds the whole 2 KB image at $FFF800-$FFFFFF, at the same offsets (bios.cfg), and the boot copies
@@ -180,6 +182,14 @@ DG_BP_ADDR      = $EF5A10
         bne     :+
         jmp     target
 :
+.endmacro
+
+; CARD_AT_LEAST id: carry clear when A, an ID byte, is id's card type at id's revision or later (id to the type's
+; $xF): a later board revision only adds (hw/design.md, module decode). A is changed.
+.macro CARD_AT_LEAST id
+        sec
+        sbc     #id
+        cmp     #$10 - ((id) & $0F)
 .endmacro
 
 ; Widths, with ca65 told.

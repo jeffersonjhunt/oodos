@@ -28,12 +28,18 @@ OODOS keeps them, and what was waiting for the program (events, bytes) is thrown
 closes its files first, then its devices, then frees its memory, the order a program's own clean exit would take. A child that a program runs (`PROC_RUN`) owns its own devices;
 they are put back at its end, the parent's stay its parent's.
 
-**A card that isn't fitted** (or isn't a revision OODOS drives) is `E_NODEV`, 24, at the open. **The USB card's
-revisions:** OODOS drives revision 2 (`$B2`) and, from OODOS 2.1, any later one (`$B3` to `$BF`). A card's revision
-keeps the registers' meanings of the one before and only adds (oo-2's `hw/design.md`), so a later revision that only
-adds needs no new OODOS: OODOS drives it as the revision it extends, and offers what a revision added from that
-revision on (Caps Lock from revision 3). OODOS 2.0 drives `$B2` alone, and finds no USB keyboard on a revision 3
-card. The group is there all
+**A card that isn't fitted** (or is earlier than the revision OODOS drives) is `E_NODEV`, 24, at the open.
+**Every card at its revision or later** (OODOS 2.1): the USB card at `$B2` to `$BF`, the SD card at `$72` to `$7F`,
+the serial card at `$61` to `$6F`, the sound card at `$A3` to `$AF`. A card's ID byte is its hardware, its board's
+revision, and a later board revision keeps every register's meaning of the one before and only adds (oo-2's
+`hw/design.md`), so OODOS drives it as the revision it knows, and says so at boot (the User's Guide, [chapter
+1](../oodos2-users-guide/01-starting.md#the-boot)). OODOS 2.0 takes each card at its one revision.
+
+**A card's firmware** says what it can do, beside the ID byte: a register card with firmware (the USB card) reports
+its version and feature bits under its ID byte, and a protocol card in `DP_FWVER` and `DP_FEATURES`. OODOS uses an
+addition only when the firmware's feature bit says it is there, never by the revision or the version: **Caps Lock**
+is the USB card's firmware 1.1 feature (its feature bit 0). A card or firmware newer than OODOS knows is driven with
+what OODOS knows, and the boot says so. The group is there all
 the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
 
 **Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2 at 2.0, 3 at 2.1;
@@ -80,9 +86,10 @@ the program as it always does.
 
 **The keyboard's settings** are the owner's while it holds the device: the repeat's delay and rate, the layout the
 card makes characters by, the lights, Caps Lock (interface 3), and the mouse's mode and limits (`IN_CONFIG`). They go
-back at the close. Caps Lock's state is the card's own, on from power-up and toggled by its key. On the USB card's
-revision 3 (`$B3`) or later the card lights Caps Lock's light from that state, and `IN_CONFIG`'s `ICW_CAPS` reads
-and sets it (OODOS 2.1); on revision 2 (`$B2`) its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
+back at the close. Caps Lock's state is the card's own, on from power-up and toggled by its key. On a USB card whose
+firmware has Caps Lock (firmware 1.1 or later: its feature bit 0) the card lights Caps Lock's light from that state,
+and `IN_CONFIG`'s `ICW_CAPS` reads and sets it (OODOS 2.1); on a card whose firmware hasn't (an unversioned card, or
+firmware 1.0) its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
 
 ## Timing
 

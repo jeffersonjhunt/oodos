@@ -1,14 +1,14 @@
 ; sound.s: the sound card's class driver (stage S12c, hw/future/s12c-sound.md): the kernel's own start of the card
 ; at boot, the console's bell, and group $11, sound, the calls a program makes (os.inc's SND_).
 ;
-; The card is the OO-2's sound card, revision 3 on the device protocol (oo-2's hw/design.md, "Sound"): commands into
+; The card is the OO-2's sound card, revision 3 (or a later one, driven as revision 3: OODOS 2.1) on the device protocol (oo-2's hw/design.md, "Sound"): commands into
 ; its ring and their REPLYs by dp.s, one at a time, with the kernel's one tag; data into its typed objects by a
 ; transfer, by DMA channel 2 (the card's from reset, D5). The class's events (a tune's start, a stream's NEED, a MOD's
 ; position) are asked for by none: the kernel sends EVENTS 0 after every reset, so only the protocol's own come
 ; (a REPLY, XFERDONE), and a program reads a player's state by its status command. The card's interrupt stays off.
 ;
 ; The start: the card found from the boot record's card table and checked on the bus (its ID byte, revision 3's
-; $A3, DP_MAGIC, DP_CLASS), READY, CTRL's RESET (every sound stopped, the volumes 255, every source's level 255, the
+; $A3 or later, DP_MAGIC, DP_CLASS), READY, CTRL's RESET (every sound stopped, the volumes 255, every source's level 255, the
 ; EQ off and flat, the rings emptied; card memory kept), READY, FREEALL (what the ROM left freed: the splash's sound,
 ; its handle 1), EVENTS 0. The kernel holds no handle of its own: the bell is the card's (BELL, from its flash).
 ;
@@ -151,12 +151,13 @@ snd_init:
         stz     sn_x
         lda     #^IO_BASE
         sta     sb + 2
-        lda     kr_cards + RC_ID,x     ; revision 3, the one OODOS drives
-        cmp     #SOUND_ID_V3
-        beq     :+
+        lda     kr_cards + RC_ID,x     ; revision 3 or later (2.1), driven as revision 3
+        CARD_AT_LEAST SOUND_ID_V3
+        bcc     :+
         ldx     #.loword(s_rev)
         jmp     @say
-:       ldy     #IO_ID                 ; on the bus, as the record says (the record is advice)
+:       lda     kr_cards + RC_ID,x
+        ldy     #IO_ID                 ; on the bus, as the record says (the record is advice)
         cmp     [sb],y
         bne     @gone
         ldy     #DP_MAGIC
@@ -1372,7 +1373,7 @@ cerr_os:        .word   E_UNSUPP, E_BADARG, E_NOTFOUND, E_NOMEM, E_BUSY, E_BADAR
 s_sound:        .byte   "sound: ", 0
 s_none:         .byte   "; no sound, not even the bell", $0D, $0A, 0
 s_nocard:       .byte   "the boot record names no sound card", 0
-s_rev:          .byte   "the card isn't revision 3, the one OODOS drives", 0
+s_rev:          .byte   "the card is earlier than revision 3, the one OODOS drives", 0
 s_gone:         .byte   "the card isn't the one the boot record names", 0
 s_notready:     .byte   "the card's firmware isn't up", 0
 s_failed:       .byte   "the card refused the kernel's start", 0

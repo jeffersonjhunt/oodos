@@ -7,8 +7,9 @@
 ;     and, if its strobe is set, KEYCLR touched and the character (bit 7 gone) queued. A release or a key that
 ;     cooks to nothing sets ISR with no strobe: nothing queued. KBCFG isn't touched: Pause/Break stays the NMI the
 ;     ROM routed and S2's take-over kept, so Break is oscall.s's nmi_k, never a key. The card's ID byte must be a
-;     revision OODOS drives (kb_usbid: revision 2, $B2, or any later one, $B3 to $BF; from revision 3, Caps Lock is
-;     the card's own and KBCFG's bit 6); without it the keyboard isn't read and the banner says so.
+;     revision OODOS drives (kb_usbid: revision 2, $B2, or any later one, $B3 to $BF); without it the keyboard isn't
+;     read and the banner says so. Caps Lock is a feature of the card's firmware (kb_usbcaps: firmware 1.1's
+;     USB_FW_CAPS, read and set in LOCKS; OODOS 2.1), never of its revision.
 ;   - ID 6, the serial card (ser_irq): COM1's receive interrupt (IER's UART_IER_DATA, and OUT2 to let it out); on
 ;     each, every byte COM1's FIFO holds is queued while the queue has room. The card's other sources (COM2, the VIA, the LPT) aren't served:
 ;     if the line is still held once COM1 is empty, COM2's and the VIA's interrupts are turned off and the IRQ is
@@ -318,11 +319,10 @@ k_keyhit:
         rts
 
 ; kb_usbid: A (8 bits) the USB card's ID byte, and Z set if it is a revision OODOS drives: 2 ($B2) or any later one,
-; $B3 to $BF (module B, revision 2 to 15). A card's revision keeps its registers' meanings and only adds (oo-2's
-; hw/design.md, the owner, 2026-12-05), so a later revision that only adds needs no new OODOS: it is driven as the
-; revision 2 it extends, and what each revision added is offered from that revision on (Caps Lock, KBCFG's bit 6,
-; from revision 3: oo-2's hw/design.md, "Caps Lock, revision 3"; OODOS 2.1). Callers that want an addition compare A
-; with its revision, `>=`, never `=`. X and Y kept.
+; $B3 to $BF (module B, revision 2 to 15). A board revision keeps its registers' meanings and only adds (oo-2's
+; hw/design.md, "The ID byte is the hardware", the owner, 2026-12-05), so a later one needs no new OODOS: it is
+; driven as the revision 2 it extends (and boot.s's cards_new says so). What the card's firmware adds is found by its
+; feature bits, never by the ID (kb_usbcaps). X and Y kept.
 USB_ID_LAST     = USB_ID_V2 | $0F      ; $BF: module B's last revision
 kb_usbid:
         .a8
@@ -333,6 +333,24 @@ kb_usbid:
         beq     @yes
         bcs     @no                    ; past module B
 @yes:   sep     #$02                   ; Z set
+        rts
+@no:    rep     #$02                   ; Z clear
+        rts
+
+; kb_usbcaps: Z set if the USB card is one OODOS drives (kb_usbid) and its firmware has Caps Lock: USB_FWMAJ isn't
+; IO_FW_NONE and USB_FWFEAT has USB_FW_CAPS (firmware 1.1 on: oo-2's hw/design.md, "The USB card's firmware"). Caps
+; Lock is then LOCKS's bit 0, read and set, and the card lights it. A changed; X and Y kept.
+kb_usbcaps:
+        .a8
+        jsr     kb_usbid
+        bne     @no
+        lda     f:USB_FWMAJ
+        cmp     #IO_FW_NONE
+        beq     @no                    ; no version registers: no features
+        lda     f:USB_FWFEAT
+        and     #USB_FW_CAPS
+        beq     @no
+        sep     #$02                   ; Z set
         rts
 @no:    rep     #$02                   ; Z clear
         rts

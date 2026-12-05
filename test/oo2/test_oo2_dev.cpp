@@ -395,45 +395,63 @@ TEST(the_keyboards_settings_are_the_owners_and_go_back_at_its_close)
     m.end();
 }
 
-// ---- (interface 3) Caps Lock: the USB card's revision 3 ---------------------------------------------------------------
+// ---- (interface 3) Caps Lock: the USB card's firmware 1.1 (feature bit 0, LOCKS) -------------------------------------
 
 namespace
 {
-    constexpr uint8_t KB_CAPS = 0x40; // KBCFG's bit 6 on the card's revision 3
+    constexpr uint16_t U_LOCKS = 0x08; // firmware 1.1's Caps Lock: bit 0
 
-    /// The kit's machine file with the USB card at revision 2 ($B2): the card before Caps Lock was its own to set.
-    std::string machine_usb_rev2()
+    /// The kit's machine file with the USB card's firmware `fw` ("" for the unversioned card, "1.0", "1.1").
+    std::string machine_usb_fw(const std::string &fw)
     {
         namespace fs = std::filesystem;
-        const fs::path out = fs::path(OODOS_SCRATCH) / "usbrev2.machine";
+        const fs::path out = fs::path(OODOS_SCRATCH) / ("usbfw" + (fw.empty() ? std::string("none") : fw) + ".machine");
         std::ifstream in(fs::path(OODOS_OO2_KIT) / "oo-2.machine");
         std::ofstream o(out);
         unsigned changed = 0;
         for (std::string line; std::getline(in, line);)
         {
-            if (line.rfind("usb ", 0) == 0 && line.find("rev=3") != std::string::npos)
+            if (line.rfind("usb ", 0) == 0)
             {
-                line.replace(line.find("rev=3"), 5, "rev=2");
+                if (const size_t f = line.find(" fw="); f != std::string::npos)
+                    line.erase(f, line.find(' ', f + 1) - f);
+                const size_t r = line.find("rev=2");
+                REQUIRE(r != std::string::npos);
+                if (!fw.empty())
+                    line.insert(r + 5, " fw=" + fw);
                 ++changed;
             }
             o << line << '\n';
         }
-        REQUIRE(changed == 1 || oodos_kit::usb_rev() == 2); // (an earlier kit's card is revision 2 already)
+        REQUIRE(changed == 1);
         return out.string();
+    }
+
+    /// Dev booted on the kit's ROM with `machine` (machine_usb_fw's).
+    void boot_on(Dev &m, const std::string &machine)
+    {
+        namespace fs = std::filesystem;
+        REQUIRE(m.rig.load(machine, (fs::path(OODOS_OO2_KIT) / "bios.rom").string(),
+                           (fs::path(OODOS_OO2_KIT) / "bios.rom.lbl").string()));
+        REQUIRE(m.rig.insert_sd(card_media(PROGCARD)));
+        REQUIRE(m.rig.add_labels(LABELS));
+        m.out.clear();
+        m.seen = 0;
+        REQUIRE(prompt(m));
     }
 } // namespace
 
 TEST(caps_lock_is_the_owners_to_set_and_read_and_goes_back_at_its_close)
 {
-    if (!oodos_kit::usb_at_least(3, "Caps Lock"))
+    if (!oodos_kit::usb_fw_at_least(1, 1, "Caps Lock"))
         return;
     Dev m;
     const UsbCard *usb = m.rig.session().machine().find<UsbCard>();
     REQUIRE(usb != nullptr);
-    REQUIRE(usb->revision() == 3);
+    REQUIRE(usb->firmware() >= UsbCard::FW_1_1);
     REQUIRE(usb->caps_lock()); // on from power-up, through the ROM's boot and OODOS's
     const Regs before(m);
-    CHECK((before.kbcfg & KB_CAPS) == KB_CAPS);
+    CHECK(m.io(USB + U_LOCKS) == 0x01);
     m.start("io 1 0;kc 16 0;sync 1;cg;kc 0 0;k12 16 1;kc 16 2;ic;sync 2;io 1 0;kc 16 0");
     CHECK(m.line("io: ")["e"] == 0);
     const Line off = m.line("kc: ");
@@ -441,7 +459,8 @@ TEST(caps_lock_is_the_owners_to_set_and_read_and_goes_back_at_its_close)
     m.sync(1);
     CHECK(!usb->caps_lock());
     CHECK(!(usb->leds() & UsbCard::LED_CAPS)); // the card's light with it
-    CHECK((m.io(USB + U_KBCFG) & 0x8F) == (before.kbcfg & 0x8F)); // the layout and Pause's NMI kept
+    CHECK(m.io(USB + U_LOCKS) == 0x00);
+    CHECK(m.io(USB + U_KBCFG) == before.kbcfg); // KBCFG untouched: Caps Lock isn't in it
     m.release(1);
     m.key(KEY_A); // unshifted, Caps Lock off: lower case
     CHECK(m.line("cg: ")["c"] == 'a');
@@ -459,41 +478,60 @@ TEST(caps_lock_is_the_owners_to_set_and_read_and_goes_back_at_its_close)
     CHECK(m.line("kc: ")["caps"] == 0); // off again, and the program ends without IN_CLOSE
     m.end();
     CHECK(usb->caps_lock()); // put back at its end
+    CHECK(m.io(USB + U_LOCKS) == 0x01);
     Regs(m).same_as(before);
 }
 
-TEST(on_the_usb_cards_revision_2_caps_lock_is_refused_and_filled_as_unknown)
+TEST(a_programs_2_0_settings_leave_caps_lock_alone)
 {
-    // The kits before oo2/0.10: the card's Caps Lock can be neither read nor set; OODOS drives the card as before.
+    // A program built for 2.0 (the 12-byte block) sets the layout and the lights, LEDS's bit 1 off among them, and
+    // closes: KBCFG and LEDS are written whole, and on firmware 1.1 Caps Lock and its light stay as they were.
+    if (!oodos_kit::usb_fw_at_least(1, 1, "Caps Lock"))
+        return;
     Dev m;
-    namespace fs = std::filesystem;
-    REQUIRE(m.rig.load(machine_usb_rev2(), (fs::path(OODOS_OO2_KIT) / "bios.rom").string(),
-                       (fs::path(OODOS_OO2_KIT) / "bios.rom.lbl").string()));
-    REQUIRE(m.rig.insert_sd(card_media(PROGCARD)));
-    REQUIRE(m.rig.add_labels(LABELS));
-    m.out.clear();
-    m.seen = 0;
-    REQUIRE(prompt(m));
-    REQUIRE(m.rig.session().machine().find<UsbCard>()->revision() == 2);
-    m.start("io 1 0;kc 0 0;kc 16 0;kc 16 1;ic");
-    CHECK(m.line("io: ")["e"] == 0); // the card is still OODOS's to drive
-    const Line r = m.line("kc: ");
-    CHECK(r["e"] == 0 && r["caps"] == ICC_NONE);
-    CHECK(m.line("kc: ")["e"] == E_NODEV);
-    CHECK(m.line("kc: ")["e"] == E_NODEV);
-    CHECK(m.rig.session().machine().find<UsbCard>()->caps_lock()); // nothing set
+    const UsbCard *usb = m.rig.session().machine().find<UsbCard>();
+    REQUIRE(usb != nullptr);
+    REQUIRE(usb->caps_lock());
+    m.start("io 1 0;k12 6 0;ic");
+    CHECK(m.line("io: ")["e"] == 0);
+    const Line k = m.line("k12: ");
+    CHECK(k["e"] == 0 && (k["leds"] & 0x02) == 0);
     CHECK(m.line("ic: ")["e"] == 0);
     m.end();
+    CHECK(usb->caps_lock());
+    CHECK((usb->leds() & UsbCard::LED_CAPS) != 0);
+}
+
+TEST(without_the_firmwares_caps_lock_it_is_refused_and_filled_as_unknown)
+{
+    // An unversioned card (the kits before oo2/0.11, kit oo2/0.9's among them) and firmware 1.0: the card's Caps Lock
+    // can be neither read nor set; OODOS drives the card as before.
+    for (const char *fw : {"", "1.0"})
+    {
+        Dev m;
+        boot_on(m, machine_usb_fw(fw));
+        const UsbCard *usb = m.rig.session().machine().find<UsbCard>();
+        REQUIRE(usb != nullptr);
+        REQUIRE(usb->firmware() == (*fw ? UsbCard::FW_1_0 : UsbCard::FW_NONE));
+        m.start("io 1 0;kc 0 0;kc 16 0;kc 16 1;ic");
+        CHECK(m.line("io: ")["e"] == 0); // the card is still OODOS's to drive
+        const Line r = m.line("kc: ");
+        CHECK(r["e"] == 0 && r["caps"] == ICC_NONE);
+        CHECK(m.line("kc: ")["e"] == E_NODEV);
+        CHECK(m.line("kc: ")["e"] == E_NODEV);
+        CHECK(usb->caps_lock()); // nothing set
+        CHECK(m.line("ic: ")["e"] == 0);
+        m.end();
+    }
 }
 
 TEST(a_usb_card_of_a_later_revision_is_driven_as_the_one_it_extends)
 {
-    // OODOS 2.1 drives the USB card at revision 2 or any later one ($B2-$BF: a revision only adds), and offers Caps
-    // Lock from revision 3 on. The emulator's card goes up to revision 3, so the ID kb_usbid reads is patched in the
-    // kernel's image instead: its `lda f:USB_ID` becomes `lda #id` and two NOPs, the card itself staying the kit's
-    // revision 3. Not covered so: the boot's kbd_init with a later card (it runs before the patch), and a real card
-    // past revision 3.
-    if (!oodos_kit::usb_at_least(3, "Caps Lock on a later revision"))
+    // OODOS 2.1 drives the USB card at revision 2 or any later one ($B2-$BF: a board revision only adds), and offers
+    // Caps Lock by the firmware's feature bit, never by the revision. The emulator's card is $B2, so the ID kb_usbid
+    // reads is patched in the kernel's image instead: its `lda f:USB_ID` becomes `lda #id` and two NOPs. Not covered
+    // so: the boot's kbd_init with a later card (it runs before the patch); the boot's line for it is test_oo2_boot's.
+    if (!oodos_kit::usb_fw_at_least(1, 1, "Caps Lock on a later revision"))
         return;
     Dev m;
     const auto at = m.rig.label_long("kb_usbid");
@@ -509,8 +547,8 @@ TEST(a_usb_card_of_a_later_revision_is_driven_as_the_one_it_extends)
     REQUIRE(usb != nullptr);
     REQUIRE(usb->caps_lock());
 
-    // $B4 and $BF: driven, and Caps Lock offered (revision 3's addition, which the later ones keep).
-    for (const uint8_t id : {uint8_t{0xB4}, uint8_t{0xBF}})
+    // $B2, $B4 and $BF: driven, and Caps Lock offered, the firmware having it.
+    for (const uint8_t id : {uint8_t{0xB2}, uint8_t{0xB4}, uint8_t{0xBF}})
     {
         card_id(id);
         m.start("io 1 0;kc 16 0;ic");
@@ -521,14 +559,6 @@ TEST(a_usb_card_of_a_later_revision_is_driven_as_the_one_it_extends)
         m.end();
         CHECK(usb->caps_lock()); // put back at the close
     }
-    // $B2: driven as revision 2, without Caps Lock (">= 3" decides it).
-    card_id(0xB2);
-    m.start("io 1 0;kc 0 0;kc 16 0;ic");
-    CHECK(m.line("io: ")["e"] == 0);
-    CHECK(m.line("kc: ")["caps"] == ICC_NONE);
-    CHECK(m.line("kc: ")["e"] == E_NODEV);
-    CHECK(m.line("ic: ")["e"] == 0);
-    m.end();
     // Revision 1 ($B1) and another module's ID ($C2): not a USB card OODOS drives.
     for (const uint8_t id : {uint8_t{0xB1}, uint8_t{0xC2}})
     {

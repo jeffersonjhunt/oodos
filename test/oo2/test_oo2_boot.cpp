@@ -3,7 +3,7 @@
  * @brief OODOS 2.x's S2, the boot (hw/future/s2-boot.md): the kernel booted from a card by the OO-2's ROM.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The kit (oo2/0.10, BIOS 0.10; the ROM's OS boot since BIOS 0.7) with the test card in its SD slot: tools/mkcard.py's FAT16 card
+ * The kit (oo2/0.11, BIOS 0.11; the ROM's OS boot since BIOS 0.7) with the test card in its SD slot: tools/mkcard.py's FAT16 card
  * with oodos2/kernel's BOOT.BIN in its root (OODOS_CARD, made by test/oo2/CMakeLists.txt). The ROM loads BOOT.BIN at
  * $010000 and calls it with the boot record; the kernel takes the machine and prints its banner on COM1 and the
  * video card's text layer, then idles, echoing COM1.
@@ -13,7 +13,9 @@
  * screen scrolling past its last row; a spurious IRQ (the bridge's entry 15) counted, and the kernel carrying on;
  * Break (the USB keyboard's Pause, an NMI) said, and a second within a second
  * leaving to the ROM's monitor (S4); and a boot record the kernel can't read
- * refused, back to the ROM's monitor. The kit booted with the card is kernel_rig.h's (shared with S3's test_oo2_irq);
+ * refused, back to the ROM's monitor; (2.1) no line for the cards this OODOS knows, and a line for a later board
+ * revision and for firmware features it doesn't know (boot.s's cards_new, its known tables patched as it is reached).
+ * The kit booted with the card is kernel_rig.h's (shared with S3's test_oo2_irq);
  * the spurious /IRQ is the test API's spurious_irq().
  */
 
@@ -23,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -228,6 +231,88 @@ TEST(break_at_idle_is_said_and_a_second_within_a_second_leaves_to_the_roms_monit
     m.rig.type("?\r");
     REQUIRE(m.until("\r\n*")); // the monitor answers
     CHECK(!m.rig.stopped());
+}
+
+// ---- (2.1) a card newer than this OODOS knows ----------------------------------------------------------------------
+
+namespace
+{
+    /// The boot's lines about cards newer than the kernel knows (boot.s's cards_new), from what the kernel said.
+    std::vector<std::string> newer_lines(const std::string &k)
+    {
+        std::vector<std::string> v;
+        for (size_t at = 0, end; (end = k.find("\r\n", at)) != std::string::npos; at = end + 2)
+        {
+            const std::string line = k.substr(at, end - at);
+            if (line.find(": this OODOS drives revision ") != std::string::npos ||
+                line.find(" need a later OODOS") != std::string::npos ||
+                line.find(" protocol version ") != std::string::npos)
+                v.push_back(line);
+        }
+        return v;
+    }
+
+    /// The kit booted to the kernel's console with `patch` applied to its image as cards_new is reached.
+    std::string booted_with(const std::function<void(Rig &)> &patch)
+    {
+        Boot m;
+        REQUIRE(m.until(CALLED)); // the ROM's last words: the kernel's boot is short from here
+        REQUIRE(m.rig.break_at_long("cards_new", ms(5000)));
+        patch(m.rig);
+        REQUIRE(m.until(IDLE));
+        return m.kernel();
+    }
+} // namespace
+
+TEST(no_line_for_cards_this_oodos_knows)
+{
+    // The kit's cards are each the revision 2.1 drives, and its USB firmware's features ($01, Caps Lock) are known.
+    Boot m;
+    REQUIRE(m.until(IDLE));
+    const std::vector<std::string> lines = newer_lines(m.kernel());
+    for (const std::string &l : lines)
+        std::printf("  said: %s\n", l.c_str());
+    CHECK(lines.empty());
+}
+
+TEST(a_later_board_revision_is_said_once_and_the_card_still_driven)
+{
+    // cards_new's known USB revision patched down to $B1: the kit's $B2 then looks later than this OODOS knows. One
+    // routine serves every card, so the USB card's line covers the others' form.
+    const auto known = [] {
+        Boot probe; // (the labels, for the address)
+        const auto at = probe.rig.label_long("cn_known");
+        REQUIRE(at.has_value());
+        return *at;
+    }();
+    const std::string k = booted_with([known](Rig &rig) {
+        REQUIRE(rig.peek_physical(known) == 0xB2); // the USB card's entry, first
+        rig.poke_physical(known, 0xB1);
+    });
+    const std::vector<std::string> lines = newer_lines(k);
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0] == "USB card revision 2: this OODOS drives revision 1");
+    CHECK(k.find("Keys: COM1 and the USB keyboard") != std::string::npos); // driven (kbd.s's own check)
+}
+
+TEST(firmware_features_this_oodos_doesnt_know_are_said_by_their_bits)
+{
+    // cards_new's known USB features patched to 0: firmware 1.1's bit 0 (Caps Lock) then looks unknown.
+    if (!oodos_kit::usb_fw_at_least(1, 1, "the features line"))
+        return;
+    const auto feat = [] {
+        Boot probe;
+        const auto at = probe.rig.label_long("cn_feat");
+        REQUIRE(at.has_value());
+        return *at;
+    }();
+    const std::string k = booted_with([feat](Rig &rig) {
+        REQUIRE(rig.peek_physical(feat) == 0x01); // the USB card's: USB_FW_CAPS
+        rig.poke_physical(feat, 0x00);
+    });
+    const std::vector<std::string> lines = newer_lines(k);
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0] == "USB card firmware 1.1: features $01 need a later OODOS");
 }
 
 // ---- a record the kernel can't read -------------------------------------------------------------------------------

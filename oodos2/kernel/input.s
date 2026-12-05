@@ -30,12 +30,14 @@
 ; kernel last wrote it); the close, or the owner's end (in_end, from dev_end), puts them back, turns the card's
 ; interrupts back to the key's alone and empties the queue.
 ;
-; Caps Lock (interface 3, OODOS 2.1; hw/future/caps-lock.md): on the USB card's revision 3 ($B3) or later, Caps
-; Lock is KBCFG's bit 6, read and set there, and the card drives its light; so the open's KBCFG, put back whole at
-; the close, puts Caps Lock back too. IN_CONFIG's ICW_CAPS sets it from ICB_CAPS (a block of 14 bytes), and the fill
-; gives it (ICC_ON). ICB_LEDS stays 2.0's, what was last set: its bit 1 still goes to LEDS, which revision 3 ignores
-; for the light. On revision 2 ($B2) the card neither reads nor sets Caps Lock: ICW_CAPS is refused with E_NODEV,
-; nothing set, and the fill gives ICC_NONE.
+; Caps Lock (interface 3, OODOS 2.1; hw/future/caps-lock.md): on a USB card whose firmware has Caps Lock (kb_usbcaps:
+; feature bit 0, USB_FW_CAPS, firmware 1.1 on), Caps Lock is LOCKS's bit 0, read and set there, and the card drives
+; its light. The open saves LOCKS beside KBCFG, and the close puts it back, so the owner's Caps Lock goes back with
+; the rest (KBCFG is saved and put back whole, as 2.0 does: Caps Lock isn't in it). IN_CONFIG's ICW_CAPS sets it from
+; ICB_CAPS (a block of 14 bytes), and the fill gives it (ICC_ON). ICB_LEDS stays 2.0's, what was last set: its bit 1
+; still goes to LEDS, which such a card ignores for the light. Without the feature (an unversioned card, or firmware
+; 1.0) the card neither reads nor sets Caps Lock: ICW_CAPS is refused with E_NODEV, nothing set, and the fill gives
+; ICC_NONE.
 ;
 ; S12e (hw/future/s12e-loads-events.md): one more kind, INK_SOUND, the sound card's events (IEK_SOUND), for an owner
 ; that holds the sound card too. They come from sound.s (its handler, or the main line's dp_wait) by in_sound, into
@@ -59,6 +61,7 @@ in_n:           .res    2              ;   a count
 in_leds:        .res    1              ; LEDS as the kernel last wrote it (0 from the boot: the card's reset)
 sv_repeat:      .res    1              ; saved at the open
 sv_kbcfg:       .res    1
+sv_locks:       .res    1              ; LOCKS at the open, with the Caps Lock feature; $FF without it
 sv_mctrl:       .res    1
 sv_leds:        .res    1
 sv_maxx:        .res    2
@@ -494,7 +497,10 @@ in_release:
         sta     f:USB_REPEAT
         lda     sv_kbcfg
         sta     f:USB_KBCFG
-        lda     sv_leds
+        lda     sv_locks
+        bmi     :+                     ; (no Caps Lock feature: nothing to put back)
+        sta     f:USB_LOCKS
+:       lda     sv_leds
         sta     in_leds
         sta     f:USB_LEDS
         lda     sv_mctrl
@@ -565,7 +571,14 @@ in_open:
         sta     sv_repeat
         lda     f:USB_KBCFG
         sta     sv_kbcfg
-        lda     in_leds
+        lda     #$FF
+        sta     sv_locks
+        jsr     kb_usbcaps
+        bne     :+
+        lda     f:USB_LOCKS
+        and     #USB_LK_CAPS
+        sta     sv_locks
+:       lda     in_leds
         sta     sv_leds
         lda     f:USB_MCTRL
         sta     sv_mctrl
@@ -878,10 +891,8 @@ in_config:
         lda     in_blk + ICB_CAPS
         and     #$FF ^ (ICC_ON | ICC_NONE) ; (ICC_NONE, as a fill gives it, is in range: ignored)
         jne     @bad8
-        jsr     kb_usbid
+        jsr     kb_usbcaps             ; Caps Lock is the card's to read and set when its firmware says so
         jne     @nodev8
-        cmp     #USB_ID_V3             ; Caps Lock is the card's to read and set from revision 3 on (>=)
-        jcc     @nodev8
 :       php
         sei
         lda     in_blk + ICB_WHICH
@@ -901,18 +912,16 @@ in_config:
         beq     :+
         lda     in_blk + ICB_LEDS
         sta     in_leds
-        sta     f:USB_LEDS             ; (revision 3: bit 1 ignored, Caps Lock's light the card's)
+        sta     f:USB_LEDS             ; (with the Caps Lock feature: bit 1 ignored, Caps Lock's light the card's)
 :       lda     in_blk + ICB_WHICH
         and     #<ICW_CAPS
         beq     :+
         lda     in_blk + ICB_CAPS
-        lsr     a                      ; ICC_ON into carry
-        lda     f:USB_KBCFG
-        and     #<~USB_KB_CAPS         ; (the layout and Pause's NMI kept)
-        bcc     @capsoff
-        ora     #USB_KB_CAPS
+        and     #ICC_ON
+        beq     @capsoff
+        lda     #USB_LK_CAPS
 @capsoff:
-        sta     f:USB_KBCFG            ; Caps Lock set, and the card's light with it
+        sta     f:USB_LOCKS            ; Caps Lock set, and the card's light with it
 :       lda     in_blk + ICB_WHICH
         and     #<ICW_MOUSE
         beq     :+
@@ -936,18 +945,16 @@ in_config:
         lda     in_leds
         sta     in_blk + ICB_LEDS
         stz     in_blk + ICB_CAPS + 1
-        jsr     kb_usbid
+        jsr     kb_usbcaps
         bne     @nocaps
-        cmp     #USB_ID_V3             ; revision 3 or later
-        bcc     @nocaps
-        lda     f:USB_KBCFG            ; revision 3: Caps Lock, KBCFG's bit 6
-        and     #USB_KB_CAPS
+        lda     f:USB_LOCKS            ; the firmware's Caps Lock
+        and     #USB_LK_CAPS
         beq     :+
         lda     #ICC_ON
 :       sta     in_blk + ICB_CAPS
         bra     @mouse
 @nocaps:
-        lda     #ICC_NONE              ; revision 2: the card can't say
+        lda     #ICC_NONE              ; no Caps Lock feature: the card can't say
         sta     in_blk + ICB_CAPS
 @mouse: lda     f:USB_MCTRL
         and     #USB_MOUSE_ABS

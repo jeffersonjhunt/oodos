@@ -255,9 +255,9 @@ tm_open:
         bne     tm_bad
         A8
         lda     f:SER_ID               ; the VIA is the serial card's
-        cmp     #SER_ID_V1
+        CARD_AT_LEAST SER_ID_V1        ; (2.1) revision 1 or later
         A16
-        beq     :+
+        bcc     :+
         lda     #E_NODEV
         sec
         rts
