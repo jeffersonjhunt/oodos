@@ -46,7 +46,7 @@ static const struct cmd cmds[] = {
     { "INFO", c_info, "a file's or folder's details: INFO path" },
     { "MKDIR", c_mkdir, "make a folder: MKDIR path" },
     { "MONITOR", c_monitor, "leave OODOS for the ROM's monitor" },
-    { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [/RO]; unmount: MOUNT NAME: /D" },
+    { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [/RO] [/U:n] [/F:format]; unmount: MOUNT NAME: /D" },
     { "REBOOT", c_reboot, "write and unmount the volumes, then start the machine again" },
     { "RENAME", c_rename, "rename or move within a volume: RENAME from to" },
     { "SETTYPE", c_settype, "a file's type and creator: SETTYPE path TYPE [CREATOR]" },
@@ -365,10 +365,38 @@ static int c_cd(char *a)
 static struct fs_volinfo vi;
 static struct fs_mount mt;
 
+/* "/U:" or "/F:" (either case): the switch's value, or 0. */
+static char *sw(char *opt, char letter)
+{
+    if (opt[0] == '/' && (opt[1] == letter || opt[1] == letter + 32) && opt[2] == ':')
+        return opt + 3;
+    return 0;
+}
+
+/* The mounted volume named name: its FS_VOLINFO into vi; 0 or the error. */
+static unsigned vol_info(const char *name)
+{
+    unsigned i, e;
+
+    for (i = 0; i < FS_VOLUMES; i++) {
+        memset(&vi, 0, sizeof vi);
+        vi.len = sizeof vi;
+        vi.index = i;
+        if ((e = fs_volinfo(&vi)) != 0)
+            return e;
+        if (same(vi.name, name))
+            return 0;
+    }
+    return E_NOTFOUND;
+}
+
+/* MOUNT (S8's P14; S9: a CP/M image's user area, /U: and /F:, the owner's decision 1 of 2026-12-04): alone, the
+ * volumes; NAME: FILE mounts the image (OOFS, or else CP/M's user 0 by the image's size), /RO read-only, /U:n a CP/M
+ * user area, /F:format its format (oodos-8m, oodos-32m, oodos-ram, apple-do); NAME: /D unmounts it. */
 static int c_mount(char *a)
 {
-    char *name = word(&a), *file = word(&a), *opt = word(&a);
-    unsigned i, e, vol, n;
+    char *name = word(&a), *file = word(&a), *opt, *v;
+    unsigned i, e, vol, n, user;
 
     if (!*name) {                           /* the volumes */
         for (i = 0; i < FS_VOLUMES; i++) {
@@ -388,6 +416,12 @@ static int c_mount(char *a)
             out(" files, ");
             outu(vi.folders);
             out(" folders");
+            if (vi.flags & FSV_CPM) {
+                out("; CP/M user ");
+                outu(vi.user);
+                out(", ");
+                out(vi.format);
+            }
             if (vi.flags & FSV_RDONLY)
                 out("; read-only");
             if (vi.label[0]) {
@@ -413,23 +447,56 @@ static int c_mount(char *a)
     mt.len = sizeof mt;
     mt.path = file;
     mt.name = name;
-    if (same(opt, "/RO"))
-        mt.flags = FSM_RDONLY;
-    else if (*opt) {
-        out("MOUNT: ");
-        out(opt);
-        out("? (/RO, or /D alone)");
-        outnl();
-        return 0;
+    for (;;) {
+        opt = word(&a);
+        if (!*opt)
+            break;
+        if (same(opt, "/RO"))
+            mt.flags |= FSM_RDONLY;
+        else if ((v = sw(opt, 'U')) != 0) {
+            for (user = 0, i = 0; v[i] >= '0' && v[i] <= '9' && user < 100; i++)
+                user = user * 10 + (unsigned)(v[i] - '0');
+            if (i == 0 || v[i] || user > 15) {
+                out("MOUNT: ");
+                out(opt);
+                out("? (a user area is 0-15)");
+                outnl();
+                return 0;
+            }
+            mt.user = (uint16_t)user;
+            mt.flags |= FSM_CPM;
+        } else if ((v = sw(opt, 'F')) != 0 && *v) {
+            mt.format = v;
+            mt.flags |= FSM_CPM;
+        } else {
+            out("MOUNT: ");
+            out(opt);
+            out("? (/RO, /U:n, /F:format, or /D alone)");
+            outnl();
+            return 0;
+        }
     }
-    if ((e = fs_mount(&mt, &vol)) != 0) {
+    e = fs_mount(&mt, &vol);
+    if (e == E_BADFS && !(mt.flags & FSM_CPM)) {   /* not OOFS: a CP/M image, user 0, its format by its size? */
+        mt.flags |= FSM_CPM;
+        e = fs_mount(&mt, &vol);
+        if (e == E_BADFS)
+            mt.flags &= ~FSM_CPM;
+    }
+    if (e) {
         say_err("MOUNT", file, e);
         return 0;
     }
     out(name);
     out(": mounted (");
     out(file);
-    out(mt.flags ? ", read-only)" : ")");
+    if ((mt.flags & FSM_CPM) && !vol_info(name)) {
+        out(", CP/M user ");
+        outu(vi.user);
+        out(", ");
+        out(vi.format);
+    }
+    out(mt.flags & FSM_RDONLY ? ", read-only)" : ")");
     outnl();
     return 0;
 }

@@ -56,7 +56,7 @@
 #define OS_GROUPS       5u      /* groups $00-$04: $02 (memory) has no functions yet, its version 0 */
 #define OS_IFACE_SYS    4u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT */
 #define OS_IFACE_CON    1u
-#define OS_IFACE_FS     1u      /* group $03's, when OOFS.BIN is loaded (else 0) */
+#define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
 
 /* Errors: one set for every group. 0 is success, never an error. */
@@ -82,6 +82,7 @@
 #define E_DAMAGED       0x0014u /* the volume breaks the format's rules or is marked damaged: fsck.oofs first */
 #define E_NOTIME        0x0015u /* the real-time clock has no time: never set, or its battery failed */
 #define E_BADPROG       0x0016u /* not a program this OODOS runs: a .816 header, segment or relocation (S7) */
+#define E_UNSUPP        0x0017u /* the volume can't do that: a folder or an item a CP/M volume doesn't keep (S9) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -135,6 +136,7 @@ struct os_status {
 /* FS_MOUNT's flags */
 #define FSM_RDONLY      0x0001u /* read-only */
 #define FSM_CARD        0x0002u /* the whole card (unit 0), not an image file on it */
+#define FSM_CPM         0x0004u /* a CP/M image: user and format say which (S9; FS_MOUNT's +12, +14) */
 /* FS_OPEN's modes */
 #define FSO_READ        0x0001u
 #define FSO_WRITE       0x0002u
@@ -167,12 +169,15 @@ struct os_status {
 /* fs_volinfo's flags */
 #define FSV_RDONLY      0x0001u /* mounted read-only */
 #define FSV_CARD        0x0002u /* the whole card, unit 0 */
+#define FSV_CPM         0x0004u /* a CP/M image's user area: user and format say which */
 
 struct fs_mount {               /* FS_MOUNT: A the volume's number (0-7) */
     uint16_t len;
     uint16_t flags;             /* FSM_ */
     const char *path;           /* the image file's path on the card's FAT volume (not with FSM_CARD) */
     const char *name;           /* the name to mount it as (no ':'), or 0 for the volume's own */
+    uint16_t user;              /* FSM_CPM: the user area, 0-15 (interface 2) */
+    const char *format;         /* FSM_CPM: the format's name, or 0: found by the image's size (interface 2) */
 };
 struct fs_volinfo {             /* FS_VOLINFO: in index, the nth mounted volume from 0 */
     uint16_t len, index;
@@ -181,6 +186,8 @@ struct fs_volinfo {             /* FS_VOLINFO: in index, the nth mounted volume 
     uint32_t files, folders, change;
     char name[32];              /* as mounted, 0-ended */
     char label[64];             /* the volume's own name, 0-ended */
+    uint16_t user;              /* FSV_CPM: the user area (interface 2) */
+    char format[14];            /* FSV_CPM: the format's name, 0-ended (interface 2) */
 };
 struct fs_open {                /* FS_OPEN: A the handle */
     uint16_t len, mode;         /* FSO_ */

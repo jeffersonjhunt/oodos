@@ -18,26 +18,55 @@
  * callback can only say OOFS_EIO: it keeps the kernel's code in the volume, and a card change (K_E_CHANGED, or no
  * card at all) drops the volume, its handles answering E_CHANGED from then on.
  *
+ * CP/M volumes (stage S9, hw/future/s9-cpm.md): a CP/M image file mounted one user area at a time (FSM_CPM), by
+ * cpm.c's driver. Mounts of one image share one instance (struct cinst: its unit, its struct cpm, its directory),
+ * made by the first mount and dropped by the last unmount. The calls dispatch by the volume: vl->ci is the instance
+ * on a CP/M volume, 0 on an OOFS one; what a CP/M volume can't do (a folder, an attribute item but CPMF) is
+ * E_UNSUPP, the one error for it. The walk is the same for both: vget and vlookup give a CP/M file as liboofs's
+ * entry, in a root folder that holds every file of the user.
+ *
  * vbcc's rules (D2, s1-toolchain.md): -O0; int is 16 bits; never mask a 32-bit value to a byte with & 0xFF (vbcc
  * clears the wrong word): cast instead. */
 #include <string.h>
 #include "oofs.h"
 #include "fs.h"
+#include "cpm.h"
 
 #define PATH_MAX_       511u            /* a path's bytes at most */
 #define WRITER          "OOD2"          /* the header's writer field: OODOS 2.x */
 #define NODE_BYTES      OOFS_NODE_MAX   /* each node buffer: any volume's nodes fit */
+#define FORMAT_MAX      15u             /* a CP/M format's name, as FS_MOUNT takes it */
+
+/* A block unit as the device callbacks reach it: its number, the K_E_ code a callback last met (0 none), and the
+ * request they fill. An OOFS volume has its own; a CP/M image's instance has one for all its mounts. */
+struct kdev {
+    uint8_t unit, pad;
+    uint16_t kerr;
+    struct kio_req req;
+};
+
+/* A CP/M image's instance (S9): one for all its mounts. */
+struct cinst {
+    uint8_t used, refs, fmt, ro;        /* refs: the volumes on it; ro: its unit mounted read-only */
+    char path[64];                      /* the image file's path on the card */
+    struct kdev kd;
+    struct oofs_dev dev;
+    struct cpm *c;                      /* kp_alloc's run */
+    uint8_t *dir;                       /* another: the directory, within one bank */
+};
 
 struct vol {
     uint8_t used, unit, flags, gen;     /* flags: FSV_ */
-    uint8_t slot, pad;                  /* its own index (vbcc can't subtract two pointers to these: s6-oofs.md) */
-    uint16_t kerr;                      /* the K_E_ code a callback last met, 0 none */
+    uint8_t slot, user;                 /* its own index (vbcc can't subtract two pointers to these: s6-oofs.md); a
+                                           CP/M volume's user area */
+    struct kdev *kp;                    /* &kd, or a CP/M volume's instance's */
+    struct cinst *ci;                   /* a CP/M volume's instance, 0 for OOFS */
     char name[FS_VOLNAME_MAX + 1];
     char path[64];                      /* the image file's path on the card ("" for the card) */
     struct oofs *v;                     /* in mem, after the node buffers */
     uint8_t *mem;                       /* the run kp_alloc gave */
     struct oofs_dev dev;
-    struct kio_req req;
+    struct kdev kd;
 };
 
 struct handle {
@@ -52,11 +81,13 @@ struct handle {
 
 static struct vol vols[FS_VOLUMES];
 static struct handle hs[FS_HANDLES];
+static struct cinst cis[FS_VOLUMES];
 
 /* The call's state: one call at a time (the kernel is single-threaded), so these are static, not on the stack. */
 static struct fs_args *ca;              /* the call */
 static uint8_t pbuf[PATH_MAX_ + 1];     /* a path, copied from the caller */
 static uint8_t pbuf2[PATH_MAX_ + 1];
+static uint8_t fmtbuf[FORMAT_MAX + 1];  /* FS_MOUNT's CP/M format name */
 static struct oofs_entry ent, ent2;
 static union {
     struct fs_mount mt;
@@ -105,7 +136,7 @@ static unsigned fs_err(struct vol *vl, int err)
     switch (err) {
     case OOFS_OK:        return 0;
     case OOFS_EIO:
-        k = vl ? vl->kerr : 0;
+        k = vl ? vl->kp->kerr : 0;
         if (k == K_E_CHANGED || k == K_E_NOMEDIA)
             vol_drop(vl);
         return k ? kerr_map(k) : E_IO;
@@ -123,27 +154,28 @@ static unsigned fs_err(struct vol *vl, int err)
     case OOFS_ENOTEMPTY: return E_NOTEMPTY;
     case OOFS_ENOTDIR:   return E_NOTDIR;
     case OOFS_EISDIR:    return E_ISDIR;
+    case CPM_EUNSUPP:    return E_UNSUPP;
     default:             return E_BADARG;  /* OOFS_EINVAL, OOFS_ERANGE, OOFS_EFBIG */
     }
 }
 
-/* ---- the block device: liboofs's callbacks over the kernel's far entries ---- */
+/* ---- the block device: liboofs's (and cpm.c's) callbacks over the kernel's far entries ---- */
 
-static int dev_io(struct vol *vl, unsigned (*fn)(struct kio_req *), uint32_t lba, uint32_t count, void *buf)
+static int dev_io(struct kdev *kd, unsigned (*fn)(struct kio_req *), uint32_t lba, uint32_t count, void *buf)
 {
-    struct kio_req *r = &vl->req;
+    struct kio_req *r = &kd->req;
     unsigned n, k;
 
     while (count) {
         n = count > KIO_MAX ? KIO_MAX : (unsigned)count;
         memset(r, 0, sizeof *r);
-        r->unit = vl->unit;
+        r->unit = kd->unit;
         r->lba = lba;
         r->count = (uint16_t)n;
         r->buf = buf;
         k = fn(r);
         if (k) {
-            vl->kerr = (uint16_t)k;
+            kd->kerr = (uint16_t)k;
             return OOFS_EIO;
         }
         lba += n;
@@ -155,27 +187,36 @@ static int dev_io(struct vol *vl, unsigned (*fn)(struct kio_req *), uint32_t lba
 
 static int dev_read(void *user, uint32_t lba, uint32_t count, void *buf)
 {
-    return dev_io((struct vol *)user, kb_read, lba, count, buf);
+    return dev_io((struct kdev *)user, kb_read, lba, count, buf);
 }
 
 static int dev_write(void *user, uint32_t lba, uint32_t count, const void *buf)
 {
-    return dev_io((struct vol *)user, kb_write, lba, count, (void *)buf);
+    return dev_io((struct kdev *)user, kb_write, lba, count, (void *)buf);
 }
 
 static int dev_barrier(void *user)
 {
-    struct vol *vl = (struct vol *)user;
+    struct kdev *kd = (struct kdev *)user;
     unsigned k;
 
-    memset(&vl->req, 0, sizeof vl->req);
-    vl->req.unit = vl->unit;
-    k = kb_barrier(&vl->req);
+    memset(&kd->req, 0, sizeof kd->req);
+    kd->req.unit = kd->unit;
+    k = kb_barrier(&kd->req);
     if (k) {
-        vl->kerr = (uint16_t)k;
+        kd->kerr = (uint16_t)k;
         return OOFS_EIO;
     }
     return OOFS_OK;
+}
+
+static void dev_setup(struct oofs_dev *dev, struct kdev *kd, uint32_t sectors)
+{
+    dev->user = kd;
+    dev->read = dev_read;
+    dev->write = dev_write;
+    dev->barrier = dev_barrier;
+    dev->sectors = sectors;
 }
 
 /* ---- the caller's memory ---- */
@@ -297,9 +338,33 @@ static unsigned vol_pages(void)
     return (unsigned)((2UL * NODE_BYTES + sizeof(struct oofs) + 255u) / 256u);
 }
 
-/* Forget volume vl without writing it (a card change: what was cached is gone): its handles lost, its memory freed.
- * The card forgot its image units itself. */
-static void vol_drop(struct vol *vl)
+/* The unit's image unmounted, after a mount that went wrong. */
+static void unit_release(uint8_t unit)
+{
+    struct kio_req r;
+
+    if (unit == 0)
+        return;
+    memset(&r, 0, sizeof r);
+    r.unit = unit;
+    kb_unmount(&r);
+}
+
+/* A CP/M instance's memory freed, and the instance with it; its unit unmounted too unless the card forgot it. */
+static void inst_free(struct cinst *ci, int release)
+{
+    if (ci->dir)
+        kp_free(ci->dir);
+    if (ci->c)
+        kp_free(ci->c);
+    if (release)
+        unit_release(ci->kd.unit);
+    memset(ci, 0, sizeof *ci);
+}
+
+/* Volume vl gone: its handles lost, its memory freed, its instance's count down (the instance itself is the
+ * caller's). */
+static void vol_forget(struct vol *vl)
 {
     uint8_t i, slot = vl->slot;
 
@@ -308,10 +373,30 @@ static void vol_drop(struct vol *vl)
             hs[i].lost = 1;
     if (vl->mem)
         kp_free(vl->mem);
+    if (vl->ci)
+        vl->ci->refs--;
     vl->mem = 0;
     vl->v = 0;
+    vl->ci = 0;
     vl->used = 0;
     vl->gen++;
+}
+
+/* Forget volume vl without writing it (a card change: what was cached is gone). On a CP/M image, every mount of it
+ * goes too: they shared what was cached. The card forgot its image units itself. */
+static void vol_drop(struct vol *vl)
+{
+    struct cinst *ci = vl->ci;
+    uint8_t i;
+
+    if (!ci) {
+        vol_forget(vl);
+        return;
+    }
+    for (i = 0; i < FS_VOLUMES; i++)
+        if (vols[i].used && vols[i].ci == ci)
+            vol_forget(&vols[i]);
+    inst_free(ci, 0);
 }
 
 /* liboofs's clock (s-rtc.md): the kernel's time of day, local, as the real-time clock keeps it; user is clk, the
@@ -336,16 +421,92 @@ static int fs_clock(void *user, struct oofs_tm *tm)
     return 0;
 }
 
-/* The unit's image unmounted, after a mount that went wrong. */
-static void unit_release(uint8_t unit)
+/* A CP/M image's instance, or a new one (S9): the image at pbuf (n bytes) mounted as a unit, its format found
+ * (fmtname, fl bytes, or by the image's size), its directory read. *ci it; 0 or the error. A mount of an image
+ * already mounted shares its instance: a different format named is E_BUSY, read-write on one whose unit is
+ * read-only E_WPROT. */
+static unsigned inst_get(uint16_t n, const uint8_t *fmtname, int fl, uint16_t flags, uint8_t used_units,
+                         struct cinst **out)
 {
+    struct cinst *ci = 0;
     struct kio_req r;
+    uint8_t i, unit;
+    int fmt = -1, err;
+    unsigned k, e;
 
-    if (unit == 0)
-        return;
+    if (fl >= 0) {
+        fmt = cpm_format_by_name(fmtname, (uint16_t)fl);
+        if (fmt < 0)
+            return E_BADARG;
+    }
+    for (i = 0; i < FS_VOLUMES; i++)
+        if (cis[i].used && ascii_eq(cis[i].path, pbuf, n)) {
+            ci = &cis[i];
+            if (fmt >= 0 && fmt != ci->fmt)
+                return E_BUSY;
+            if (ci->ro && !(flags & FSM_RDONLY))
+                return E_WPROT;
+            *out = ci;
+            return 0;
+        }
+    for (i = 0; i < FS_VOLUMES && cis[i].used; i++)
+        ;
+    if (i == FS_VOLUMES)
+        return E_FULL;
+    ci = &cis[i];
+    for (unit = 1; unit < 8 && (used_units & 1u << unit); unit++)
+        ;
+    if (unit == 8)
+        return E_FULL;
     memset(&r, 0, sizeof r);
     r.unit = unit;
-    kb_unmount(&r);
+    r.flags = (uint8_t)((flags & FSM_RDONLY) ? KIO_RO : 0);
+    r.buf = pbuf;
+    k = kb_mount(&r);
+    if (k == K_E_CHANGED)
+        k = kb_mount(&r);
+    if (k)
+        return kerr_map(k);
+    memset(&r, 0, sizeof r);
+    r.unit = unit;
+    k = kb_info(&r);
+    if (k == K_E_CHANGED)
+        k = kb_info(&r);
+    if (k) {
+        unit_release(unit);
+        return kerr_map(k);
+    }
+    if ((r.flags & KIO_RO) && !(flags & FSM_RDONLY)) {
+        unit_release(unit);
+        return E_WPROT;
+    }
+    if (fmt < 0)
+        fmt = cpm_format_by_size(r.lba);
+    if (fmt < 0 || r.lba < cpm_formats[fmt].sectors) {     /* no format that size, or an image short of the named */
+        unit_release(unit);
+        return E_BADFS;
+    }
+    memset(ci, 0, sizeof *ci);
+    ci->kd.unit = unit;
+    ci->fmt = (uint8_t)fmt;
+    ci->ro = (uint8_t)((flags & FSM_RDONLY) != 0);
+    memcpy(ci->path, pbuf, (size_t)n + 1);
+    dev_setup(&ci->dev, &ci->kd, r.lba);
+    ci->c = (struct cpm *)kp_alloc((unsigned)((sizeof(struct cpm) + 255u) / 256u));
+    ci->dir = (uint8_t *)kp_alloc((unsigned)((cpm_dir_bytes(fmt) + 255u) / 256u));
+    if (!ci->c || !ci->dir) {
+        inst_free(ci, 1);
+        return E_NOMEM;
+    }
+    err = cpm_mount(ci->c, fmt, &ci->dev, ci->dir, fs_clock, &clk, ci->ro);
+    if (err) {
+        e = err == OOFS_EIO && ci->kd.kerr ? kerr_map(ci->kd.kerr) : fs_err(0, err);
+        inst_free(ci, 1);
+        return e;
+    }
+    ci->used = 1;
+    *out = ci;
+    return 0;
 }
 
 /* FS_MOUNT: a volume mounted; A its number. */
@@ -353,15 +514,25 @@ static unsigned op_mount(void)
 {
     struct fs_mount *b = &blk.mt;
     struct vol *vl;
+    struct cinst *ci = 0;
     struct kio_req r;
     uint8_t slot, unit, i, used_units = 0;
-    int n = 0, nn = -1, err;
+    int n = 0, nn = -1, fl = -1, err;
     unsigned k, e;
 
     if ((e = get_block(b, sizeof *b, 4)) != 0)
         return e;
-    if (b->flags & ~(FSM_RDONLY | FSM_CARD))
+    if ((b->flags & ~(FSM_RDONLY | FSM_CARD | FSM_CPM)) || (b->flags & (FSM_CARD | FSM_CPM)) == (FSM_CARD | FSM_CPM))
         return E_BADARG;
+    if (b->flags & FSM_CPM) {
+        if (b->user > 15u)
+            return E_BADARG;
+        if (b->format) {
+            fl = get_str(b->format, fmtbuf, FORMAT_MAX);
+            if (fl < 1)
+                return E_BADARG;
+        }
+    }
     if (b->name) {
         nn = get_str(b->name, pbuf2, FS_VOLNAME_MAX);
         if (nn < 0 || !volname_ok(pbuf2, (uint16_t)nn))
@@ -387,9 +558,39 @@ static unsigned op_mount(void)
         n = get_str(b->path, pbuf, sizeof vl->path - 1);
         if (n < 1)
             return E_BADNAME;
-        for (i = 0; i < FS_VOLUMES; i++)
-            if (vols[i].used && vols[i].unit && ascii_eq(vols[i].path, pbuf, (uint16_t)n))
+        for (i = 0; i < FS_VOLUMES; i++)       /* an image is OOFS's or CP/M's, and a user area mounted once */
+            if (vols[i].used && vols[i].unit && ascii_eq(vols[i].path, pbuf, (uint16_t)n)
+                && (!(b->flags & FSM_CPM) || !vols[i].ci || vols[i].user == b->user))
                 return E_BUSY;
+        if (b->flags & FSM_CPM) {
+            if ((e = inst_get((uint16_t)n, fmtbuf, fl, b->flags, used_units, &ci)) != 0)
+                return e;
+            if (nn < 0) {               /* no name given: the label's, if it is one D6's rules take */
+                cpm_label(ci->c, (char *)pbuf2);
+                nn = (int)strlen((char *)pbuf2);
+                e = !volname_ok(pbuf2, (uint16_t)nn) ? E_BADNAME : vol_named(pbuf2, (uint16_t)nn, 0) ? E_EXISTS : 0;
+                if (e) {
+                    if (!ci->refs)
+                        inst_free(ci, 1);
+                    return e;
+                }
+            }
+            ci->refs++;
+            vl->ci = ci;
+            vl->kp = &ci->kd;
+            vl->unit = ci->kd.unit;
+            vl->user = (uint8_t)b->user;
+            vl->mem = 0;
+            vl->v = 0;
+            vl->flags = (uint8_t)(((b->flags & FSM_RDONLY) ? FSV_RDONLY : 0) | FSV_CPM);
+            memcpy(vl->path, pbuf, (size_t)n + 1);
+            memcpy(vl->name, pbuf2, (size_t)nn);
+            vl->name[nn] = 0;
+            vl->used = 1;
+            vl->gen++;
+            ca->ra = slot;
+            return 0;
+        }
         for (unit = 1; unit < 8 && (used_units & 1u << unit); unit++)
             ;
         if (unit == 8)
@@ -424,21 +625,21 @@ static unsigned op_mount(void)
     }
     vl->v = (struct oofs *)(vl->mem + 2UL * NODE_BYTES);
     vl->unit = unit;
-    vl->kerr = 0;
+    vl->ci = 0;
+    vl->user = 0;
+    vl->kp = &vl->kd;
+    vl->kd.unit = unit;
+    vl->kd.kerr = 0;
     vl->flags = (uint8_t)(((b->flags & FSM_RDONLY) ? FSV_RDONLY : 0) | (unit ? 0 : FSV_CARD));
     memcpy(vl->path, pbuf, (size_t)n + 1);
-    vl->dev.user = vl;
-    vl->dev.read = dev_read;
-    vl->dev.write = dev_write;
-    vl->dev.barrier = dev_barrier;
-    vl->dev.sectors = r.lba;
+    dev_setup(&vl->dev, &vl->kd, r.lba);
     oofs_init(vl->v, &vl->dev, fs_clock, &clk, vl->mem, NODE_BYTES);
     memcpy(vl->v->writer, WRITER, 4);
     err = oofs_mount(vl->v, (uint8_t)((b->flags & FSM_RDONLY) ? OOFS_MOUNT_RDONLY : 0));
     if (err) {
         e = fs_err(0, err);
-        if (err == OOFS_EIO && vl->kerr)
-            e = kerr_map(vl->kerr);
+        if (err == OOFS_EIO && vl->kd.kerr)
+            e = kerr_map(vl->kd.kerr);
         kp_free(vl->mem);
         vl->mem = 0;
         vl->v = 0;
@@ -470,6 +671,7 @@ static unsigned op_mount(void)
 static unsigned op_unmount(void)
 {
     struct vol *vl;
+    struct cinst *ci;
     uint8_t slot, i;
     int n = get_str((const char *)ca->ptr, pbuf, FS_VOLNAME_MAX + 1);
     int err;
@@ -484,9 +686,23 @@ static unsigned op_unmount(void)
     for (i = 0; i < FS_HANDLES; i++)
         if (hs[i].used && !hs[i].lost && hs[i].vol == slot && hs[i].gen == vl->gen)
             return E_BUSY;
-    vl->kerr = 0;
+    vl->kp->kerr = 0;
+    if (vl->ci) {                       /* a CP/M volume: the instance written; it goes with its last mount */
+        err = vl->ci->ro ? OOFS_OK : cpm_sync(vl->ci->c);
+        if (err == OOFS_EIO && vl->kp->kerr == K_E_WPROT) {
+            vol_drop(vl);               /* the image's every mount, as an OOFS volume's below */
+            return E_WPROT;
+        }
+        if (err)
+            return fs_err(vl, err);
+        ci = vl->ci;
+        vol_forget(vl);
+        if (!ci->refs)
+            inst_free(ci, 1);
+        return 0;
+    }
     err = oofs_unmount(vl->v);
-    if (err == OOFS_EIO && vl->kerr == K_E_WPROT) {
+    if (err == OOFS_EIO && vl->kp->kerr == K_E_WPROT) {
         /* The card was write-protected under cached writes (s-rtc.md, S5's open point): the block layer dropped them
          * and made the unit read-only, so nothing more of the volume can be written. It goes as after a card change,
          * its image unmounted from the card; E_WPROT says what was lost. */
@@ -510,6 +726,7 @@ static unsigned op_volinfo(void)
 {
     struct fs_volinfo *b = &blk.vi;
     struct vol *vl = 0;
+    struct cpm *c;
     uint8_t i, n;
     unsigned e;
 
@@ -524,6 +741,21 @@ static unsigned op_volinfo(void)
         return E_NOTFOUND;
     b->flags = vl->flags;
     b->unit = vl->unit;
+    memcpy(b->name, vl->name, sizeof b->name);
+    if (vl->ci) {
+        c = vl->ci->c;
+        b->blocks = (uint32_t)c->f->dsm + 1u;
+        b->free = c->nfree;
+        b->block_size = c->f->bls;
+        b->files = cpm_files(c, vl->user);
+        b->change = c->change;
+        cpm_label(c, b->label);
+        b->user = vl->user;
+        strcpy(b->format, c->f->name);
+        put_block(b, sizeof *b);
+        ca->ra = i;
+        return 0;
+    }
     b->blocks = vl->v->hdr.total_blocks;
     b->free = vl->v->hdr.free_blocks;
     b->block_size = (uint32_t)1 << vl->v->hdr.block_shift;
@@ -546,12 +778,27 @@ static unsigned sync_all(void)
 
     for (i = 0; i < FS_VOLUMES; i++)
         if (vols[i].used && !(vols[i].flags & FSV_RDONLY)) {
-            vols[i].kerr = 0;
-            e = fs_err(&vols[i], oofs_sync(vols[i].v));
+            vols[i].kp->kerr = 0;
+            e = fs_err(&vols[i], vols[i].ci ? (vols[i].ci->ro ? OOFS_OK : cpm_sync(vols[i].ci->c))
+                                            : oofs_sync(vols[i].v));
             if (e && !first)
                 first = e;
         }
     return first;
+}
+
+/* ---- the calls on a volume, OOFS's or CP/M's (S9) ---- */
+
+static int vget(struct vol *vl, uint32_t id, struct oofs_entry *e)
+{
+    return vl->ci ? cpm_get(vl->ci->c, vl->user, id, e) : oofs_get(vl->v, id, e);
+}
+
+static int vlookup(struct vol *vl, uint32_t folder, const uint8_t *name, uint16_t len, struct oofs_entry *e)
+{
+    if (!vl->ci)
+        return oofs_lookup(vl->v, folder, name, len, e);
+    return folder == OOFS_ID_ROOT ? cpm_lookup(vl->ci->c, vl->user, name, len, e) : OOFS_ENOTDIR;
 }
 
 /* ---- paths ---- */
@@ -604,8 +851,8 @@ static unsigned walk(uint8_t *buf, uint16_t n, struct walk *w, struct oofs_entry
         w->slot = cslot;
         w->folder = (n > 0 && buf[0] == '/') ? OOFS_ID_ROOT : cfolder;
     }
-    w->vl->kerr = 0;
-    err = oofs_get(w->vl->v, w->folder, e);
+    w->vl->kp->kerr = 0;
+    err = vget(w->vl, w->folder, e);
     if (err)
         return fs_err(w->vl, err);
     w->found = 1;                               /* so far, the folder itself */
@@ -628,7 +875,7 @@ static unsigned walk(uint8_t *buf, uint16_t n, struct walk *w, struct oofs_entry
         if (i - start == 2 && buf[start] == '.' && buf[start + 1] == '.') {
             w->leaf = 0;
             if (e->id != OOFS_ID_ROOT) {
-                err = oofs_get(w->vl->v, e->parent, e);
+                err = vget(w->vl, e->parent, e);
                 if (err)
                     return fs_err(w->vl, err);
             }
@@ -638,7 +885,7 @@ static unsigned walk(uint8_t *buf, uint16_t n, struct walk *w, struct oofs_entry
         w->folder = e->id;
         w->leaf = buf + start;
         w->leaf_len = (uint16_t)(i - start);
-        err = oofs_lookup(w->vl->v, w->folder, w->leaf, w->leaf_len, e);
+        err = vlookup(w->vl, w->folder, w->leaf, w->leaf_len, e);
         if (err == OOFS_ENOENT)
             w->found = 0;
         else if (err)
@@ -683,7 +930,7 @@ static struct vol *handle_vol(struct handle *hd, unsigned *e)
         *e = E_CHANGED;
         return 0;
     }
-    vl->kerr = 0;
+    vl->kp->kerr = 0;
     return vl;
 }
 
@@ -727,12 +974,16 @@ static unsigned op_open(void)
     if (!w1.found) {
         if (!(m & FSO_CREATE) || !w1.leaf)
             return E_NOTFOUND;
-        err = oofs_begin(vl->v);
-        if (!err) {
-            err = oofs_create(vl->v, w1.folder, w1.leaf, w1.leaf_len, OOFS_KIND_FILE, &ent);
-            if (!err)
-                err = oofs_type_arrived(vl->v, ent.id);
-            err = oofs_end(vl->v, err);
+        if (vl->ci)
+            err = cpm_create(vl->ci->c, vl->user, w1.leaf, w1.leaf_len, &ent);
+        else {
+            err = oofs_begin(vl->v);
+            if (!err) {
+                err = oofs_create(vl->v, w1.folder, w1.leaf, w1.leaf_len, OOFS_KIND_FILE, &ent);
+                if (!err)
+                    err = oofs_type_arrived(vl->v, ent.id);
+                err = oofs_end(vl->v, err);
+            }
         }
         if (err)
             return fs_err(vl, err);
@@ -743,7 +994,16 @@ static unsigned op_open(void)
         return E_WPROT;
     memset(hd, 0, sizeof *hd);
     hd->id = ent.id;
-    if (ent.kind == OOFS_KIND_FILE) {
+    if (ent.kind == OOFS_KIND_FILE && vl->ci) {
+        err = OOFS_OK;
+        if ((m & FSO_TRUNC) && ent.data_length)
+            err = cpm_truncate(vl->ci->c, vl->user, ent.id, 0);
+        if (!err && !(vl->flags & FSV_RDONLY))
+            err = cpm_opened(vl->ci->c, vl->user, ent.id);
+        if (err)
+            return fs_err(vl, err);
+        hd->kind = FSK_FILE;
+    } else if (ent.kind == OOFS_KIND_FILE) {
         err = oofs_open(vl->v, ent.id, &hd->f);
         if (!err && (m & FSO_TRUNC) && hd->f.length)
             err = oofs_truncate(vl->v, &hd->f, 0);
@@ -793,7 +1053,18 @@ static unsigned op_rw(int write)
         return E_BADARG;
     if ((vl = handle_vol(hd, &e)) == 0)
         return e;
-    if (write) {
+    if (vl->ci) {
+        if (write && (hd->mode & FSO_APPEND)) {
+            err = cpm_get(vl->ci->c, vl->user, hd->id, &ent);
+            if (err)
+                return fs_err(vl, err);
+            hd->pos = ent.data_length;
+        }
+        if (write)
+            err = cpm_write(vl->ci->c, vl->user, hd->id, hd->pos, b->buf, b->count, &done);
+        else
+            err = cpm_read(vl->ci->c, vl->user, hd->id, hd->pos, b->buf, b->count, &done);
+    } else if (write) {
         if (hd->mode & FSO_APPEND) {
             err = oofs_open(vl->v, hd->id, &hd->f);
             if (err)
@@ -835,7 +1106,11 @@ static unsigned op_seek(void)
         if (b->whence == FSS_END) {
             if ((vl = handle_vol(hd, &e)) == 0)
                 return e;
-            err = oofs_open(vl->v, hd->id, &hd->f);
+            if (vl->ci) {
+                err = cpm_get(vl->ci->c, vl->user, hd->id, &ent);
+                hd->f.length = ent.data_length;
+            } else
+                err = oofs_open(vl->v, hd->id, &hd->f);
             if (err)
                 return fs_err(vl, err);
             base = hd->f.length;
@@ -877,6 +1152,8 @@ static unsigned op_truncate(void)
         return E_BADARG;
     if ((vl = handle_vol(hd, &e)) == 0)
         return e;
+    if (vl->ci)
+        return fs_err(vl, cpm_truncate(vl->ci->c, vl->user, hd->id, b->length));
     return fs_err(vl, oofs_truncate(vl->v, &hd->f, b->length));
 }
 
@@ -899,7 +1176,7 @@ static unsigned target(const char *path, uint16_t handle, struct walk *w, struct
         return err;
     w->slot = hd->vol;
     w->found = 1;
-    return fs_err(w->vl, oofs_get(w->vl->v, hd->id, e));
+    return fs_err(w->vl, vget(w->vl, hd->id, e));
 }
 
 static void info_fill(struct fs_info *b, const struct oofs_entry *e)
@@ -965,6 +1242,9 @@ static unsigned op_setinfo(void)
     memcpy(ent2.type, b->type, 4);
     memcpy(ent2.creator, b->creator, 4);
     memcpy(ent2.finder, b->finder, 32);
+    if (w1.vl->ci)
+        return fs_err(w1.vl, ent.id == OOFS_ID_ROOT ? CPM_EUNSUPP
+                                                    : cpm_set(w1.vl->ci->c, w1.vl->user, ent.id, which, &ent2));
     return fs_err(w1.vl, oofs_set(w1.vl->v, ent.id, (uint8_t)which, &ent2));
 }
 
@@ -974,6 +1254,7 @@ static unsigned op_readdir(void)
     struct fs_info *b = &blk.fi;
     struct handle *hd;
     struct vol *vl;
+    uint16_t cur;
     unsigned e;
     int err;
 
@@ -986,6 +1267,17 @@ static unsigned op_readdir(void)
         return E_NOTDIR;
     if ((vl = handle_vol(hd, &e)) == 0)
         return e;
+    if (vl->ci) {                       /* CP/M: the directory's order, the next entry's index in pos */
+        cur = hd->begun ? (uint16_t)hd->pos : 0;
+        err = cpm_readdir(vl->ci->c, vl->user, &cur, &ent);
+        hd->pos = cur;
+        hd->begun = 1;
+        if (err)
+            return fs_err(vl, err);
+        info_fill(b, &ent);
+        put_block(b, sizeof *b);
+        return 0;
+    }
     if (hd->begun) {
         ent2.name_length = hd->last_len;
         memcpy(ent2.name, hd->last, hd->last_len);
@@ -1008,6 +1300,8 @@ static unsigned op_mkdir(void)
 
     if ((e = walk_path((const char *)ca->ptr, pbuf, &w1, &ent)) != 0)
         return e;
+    if (w1.vl->ci)                      /* a CP/M volume is one flat folder */
+        return E_UNSUPP;
     if (w1.found)
         return E_EXISTS;
     if (!w1.leaf)
@@ -1043,6 +1337,8 @@ static unsigned op_delete(void)
         return E_WPROT;
     if (open_on(w1.slot, ent.id))
         return E_BUSY;
+    if (w1.vl->ci)
+        return fs_err(w1.vl, cpm_remove(w1.vl->ci->c, w1.vl->user, ent.id));
     return fs_err(w1.vl, oofs_remove(w1.vl->v, ent.parent, ent.name, ent.name_length));
 }
 
@@ -1067,6 +1363,8 @@ static unsigned op_rename(void)
         return E_WPROT;
     if (w2.found && ent2.id != ent.id)
         return E_EXISTS;
+    if (w1.vl->ci)
+        return fs_err(w1.vl, cpm_rename(w1.vl->ci->c, w1.vl->user, ent.id, w2.leaf, w2.leaf_len));
     err = oofs_begin(w1.vl->v);
     if (!err) {
         err = oofs_rename(w1.vl->v, ent.parent, ent.name, ent.name_length, w2.folder, w2.leaf, w2.leaf_len);
@@ -1098,6 +1396,61 @@ static unsigned op_chdir(void)
     return 0;
 }
 
+/* The attribute calls on a CP/M volume: one item, CPMF, f1'-f4' as bits 0-3 of its one byte; there while any is
+ * set. Setting another is E_UNSUPP; reading one, E_NOTFOUND. */
+static unsigned cpm_attr(uint16_t op, struct fs_attr *b, struct vol *vl)
+{
+    static const uint8_t none[4] = { 0, 0, 0, 0 };
+    struct cpm *c = vl->ci->c;
+    int mine = !memcmp(b->tag, CPM_ATTR_TAG, 4), err;
+    uint8_t bits = 0;
+
+    if (ent.id == OOFS_ID_ROOT)
+        return op == (FS_ASET & 0xFFu) ? E_UNSUPP : E_NOTFOUND;
+    if ((err = cpm_fattr_get(c, vl->user, ent.id, &bits)) != 0)
+        return fs_err(vl, err);
+    b->vlen = 0;
+    switch (op) {
+    case FS_AGET & 0xFFu:
+        if (!mine || !bits)
+            return E_NOTFOUND;
+        if (b->cap && (!b->buf || crosses(b->buf, b->cap)))
+            return E_BADARG;
+        b->vlen = 1;
+        put_block(b, sizeof *b);
+        if (!b->cap)
+            return 0;
+        *(uint8_t *)b->buf = bits;
+        return 0;
+    case FS_ASET & 0xFFu:
+        if (!mine)
+            return E_UNSUPP;
+        if ((vl->flags & FSV_RDONLY) || locked(&ent))
+            return E_WPROT;
+        if (b->cap != 1 || !b->buf)
+            return E_BADARG;
+        err = cpm_fattr_set(c, vl->user, ent.id, *(const uint8_t *)b->buf);
+        if (!err) {
+            b->vlen = 1;
+            put_block(b, sizeof *b);
+        }
+        return fs_err(vl, err);
+    case FS_ADEL & 0xFFu:
+        if (!mine || !bits)
+            return E_NOTFOUND;
+        if ((vl->flags & FSV_RDONLY) || locked(&ent))
+            return E_WPROT;
+        return fs_err(vl, cpm_fattr_set(c, vl->user, ent.id, 0));
+    default:
+        if (memcmp(b->tag, none, 4) || !bits)
+            return E_NOTFOUND;
+        memcpy(b->tag, CPM_ATTR_TAG, 4);
+        b->vlen = 1;
+        put_block(b, sizeof *b);
+        return 0;
+    }
+}
+
 /* FS_AGET, FS_ASET, FS_ADEL, FS_ANEXT: the attribute stream's items. */
 static unsigned op_attr(uint16_t op)
 {
@@ -1113,6 +1466,8 @@ static unsigned op_attr(uint16_t op)
     if ((e = target(b->path, b->handle, &w1, &ent)) != 0)
         return e;
     vl = w1.vl;
+    if (vl->ci)
+        return cpm_attr(op, b, vl);
     switch (op) {
     case FS_AGET & 0xFFu:
         if (b->cap && (!b->buf || crosses(b->buf, b->cap)))
@@ -1164,6 +1519,8 @@ unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length)
         return e;
     if (!w1.found)
         return E_NOTFOUND;
+    if (w1.vl->ci)                      /* a CP/M volume's programs aren't run (D4) */
+        return E_UNSUPP;
     if (ent.kind == OOFS_KIND_FOLDER) {
         if (!(ent.flags & OOFS_FL_BUNDLE))
             return E_ISDIR;
@@ -1190,7 +1547,7 @@ unsigned fs_lread(uint32_t pos, void *buf, uint16_t n)
 
     if (!lvol || !lvol->used || lvol->gen != lgen)
         return E_CHANGED;
-    lvol->kerr = 0;
+    lvol->kp->kerr = 0;
     err = oofs_read(lvol->v, &lfile, pos, buf, n, &got);
     if (err)
         return fs_err(lvol, err);
@@ -1215,8 +1572,8 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
         return E_NOTFOUND;
     pbuf2[at] = 0;
     while (id != OOFS_ID_ROOT) {
-        vl->kerr = 0;
-        err = oofs_get(vl->v, id, &ent);
+        vl->kp->kerr = 0;
+        err = vget(vl, id, &ent);
         if (err)
             return fs_err(vl, err);
         if (ent.name_length + 1u > at)
@@ -1294,7 +1651,7 @@ unsigned fs_end(struct fs_args *a)
 
 #ifdef __VBCC__
 /* The blocks' layouts are os.inc's, byte for byte (vbcc packs structs): each size checked here, at compile time. */
-typedef char fs_check_sizes[(sizeof(struct fs_mount) == 12 && sizeof(struct fs_volinfo) == 128 &&
+typedef char fs_check_sizes[(sizeof(struct fs_mount) == 18 && sizeof(struct fs_volinfo) == 144 &&
                              sizeof(struct fs_open) == 8 && sizeof(struct fs_rw) == 12 && sizeof(struct fs_seek) == 10 &&
                              sizeof(struct fs_trunc) == 8 && sizeof(struct fs_info) == 350 &&
                              sizeof(struct fs_rename) == 12 && sizeof(struct fs_attr) == 24 &&

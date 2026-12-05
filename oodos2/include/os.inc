@@ -65,7 +65,7 @@ OS_GROUPS       = 5                    ; groups $00-$04 ($02, memory, has no fun
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
-OS_IFACE_FS     = 1                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls)
+OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
@@ -96,6 +96,7 @@ E_DAMAGED       = $0014                ; the volume breaks the format's rules or
 E_NOTIME        = $0015                ; the real-time clock has no time: never set, or its battery failed
 ; The loader's (S7):
 E_BADPROG       = $0016                ; not a program this OODOS runs: a .816 header, segment or relocation refused
+E_UNSUPP        = $0017                ; the volume can't do that: a folder or an item a CP/M volume doesn't keep
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -143,6 +144,7 @@ FS_NAME_MAX     = 255                  ; an entry's name, in characters (Latin-1
 FS_VOLNAME_MAX  = 31                   ; a volume's name as mounted
 FSM_RDONLY      = $0001                ; FS_MOUNT: read-only
 FSM_CARD        = $0002                ;   the whole card (unit 0), not an image file on it
+FSM_CPM         = $0004                ;   a CP/M image: MTB_USER and MTB_FORMAT say which (interface 2)
 FSO_READ        = $0001                ; FS_OPEN's modes
 FSO_WRITE       = $0002
 FSO_CREATE      = $0004                ;   a file made if it isn't there
@@ -169,14 +171,17 @@ FSW_CREATOR     = $0020
 FSW_FINDER      = $0040
 FSV_RDONLY      = $0001                ; VIB_FLAGS: mounted read-only
 FSV_CARD        = $0002                ;   the whole card, unit 0
+FSV_CPM         = $0004                ;   a CP/M image's user area: VIB_USER and VIB_FORMAT say which
 ; FS_MOUNT's block
-MTB_LEN         = 0                    ; 2: its length, 12
+MTB_LEN         = 0                    ; 2: its length, 12 (18 with the CP/M fields)
 MTB_FLAGS       = 2                    ; 2: FSM_
 MTB_PATH        = 4                    ; 4: the image file's 0-ended path on the card's FAT volume (not with FSM_CARD)
 MTB_NAME        = 8                    ; 4: the name to mount it as, 0-ended, or 0 for the volume's own
-MTB_SIZE        = 12
+MTB_USER        = 12                   ; 2: FSM_CPM: the user area, 0-15 (interface 2)
+MTB_FORMAT      = 14                   ; 4: FSM_CPM: the format's 0-ended name, or 0: by the image's size
+MTB_SIZE        = 18
 ; FS_VOLINFO's
-VIB_LEN         = 0                    ; 2: its length, up to 128
+VIB_LEN         = 0                    ; 2: its length, up to 144
 VIB_INDEX       = 2                    ; 2: in: the nth mounted volume, from 0
 VIB_FLAGS       = 4                    ; 2: FSV_
 VIB_UNIT        = 6                    ; 2: its block unit
@@ -188,7 +193,9 @@ VIB_FOLDERS     = 24                   ; 4: folders
 VIB_CHANGE      = 28                   ; 4: its change counter
 VIB_NAME        = 32                   ; 32: its name as mounted, 0-ended
 VIB_LABEL       = 64                   ; 64: the volume's own name, 0-ended
-VIB_SIZE        = 128
+VIB_USER        = 128                  ; 2: FSV_CPM: the user area (interface 2)
+VIB_FORMAT      = 130                  ; 14: FSV_CPM: the format's name, 0-ended
+VIB_SIZE        = 144
 ; FS_OPEN's
 OPB_LEN         = 0                    ; 2: 8
 OPB_MODE        = 2                    ; 2: FSO_

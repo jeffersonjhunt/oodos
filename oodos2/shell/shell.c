@@ -153,7 +153,7 @@ char *word(char **p)
     return w;
 }
 
-/* ---- errors as words: os.h's E_ codes, 1-22 ---- */
+/* ---- errors as words: os.h's E_ codes, 1-23 ---- */
 
 static const char *const errs[] = {
     "error",
@@ -175,10 +175,11 @@ static const char *const errs[] = {
     "a folder",                             /* E_ISDIR */
     "a name the rules refuse",              /* E_BADNAME */
     "the volume is full",                   /* E_NOSPACE */
-    "not an OOFS volume OODOS reads",       /* E_BADFS */
+    "not an OOFS or CP/M volume OODOS reads", /* E_BADFS */
     "the volume is damaged (fsck.oofs it)", /* E_DAMAGED */
     "the clock isn't set",                  /* E_NOTIME */
     "not a program OODOS runs",             /* E_BADPROG */
+    "the volume can't do that",             /* E_UNSUPP (S9: a CP/M volume's folders, say) */
 };
 
 const char *err_word(unsigned e)
