@@ -121,8 +121,9 @@ them (the kernel's console says the number):
 | 21 | the clock isn't set |
 | 22 | not a program OODOS runs |
 | 23 | the volume can't do that (a folder on a CP/M volume, say) |
+| 24 | no such device (its card isn't fitted) |
+| 25 | no room in the video card's aperture |
 
-A number past these is said as `error n`: 24, no such device (a card that isn't fitted), and 25, no room in
-the video card's aperture, are the device groups' and come only from programs, so the shell says them as
-`error 24` and `error 25`. The Programmer's Guide names each: `E_NOTFOUND` is 4
+24 and 25 are the device groups' and come only from programs. A number past these is said as `error n`. The
+Programmer's Guide names each: `E_NOTFOUND` is 4
 ([chapter 1](../oodos2-programmers-guide/01-the-system-call.md#errors)).

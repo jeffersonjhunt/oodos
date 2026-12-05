@@ -135,10 +135,10 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is build 15's (S12f's), group $00's
+    // The shell is the second process, the kernel's child; the version is 2.0's, build 16, group $00's
     // interface 4, $03's 2 (CP/M volumes), the shell's 3.
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.0-dev build 15; ROM BIOS 0.8; the shell 3"));
+    CHECK(m.on_screen("OODOS 2.0 build 16; ROM BIOS 0.8; the shell 3"));
     CHECK(m.on_screen("Interfaces: $00 4, $01 1, $02 1, $03 2, $04 1, $10 2, $11 2, $12 2, $13 1, $14 1"));
 }
 
