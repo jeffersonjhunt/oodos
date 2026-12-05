@@ -34,10 +34,12 @@
 ; is oo2/0.4; BIOS 0.5's, with Apple IIe mode's launcher (stage A2), is oo2/0.5; BIOS 0.6's, with EMUCTL gone (the
 ; OO-2 runs no OO-1 software, the owner, 2026-12-04), is oo2/0.6; BIOS 0.7's, with the OS boot (BOOT.BIN and the
 ; boot record, OODOS 2.x's decision D7), is oo2/0.7; BIOS 0.8's, with BIOS_MONITOR and BIOS_APPLE safe after a booted
-; system has taken bank 0 (the system area and the interrupts afresh), is oo2/0.8.
+; system has taken bank 0 (the system area and the interrupts afresh), is oo2/0.8; BIOS 0.9's, with the IRQ handlers
+; keeping Y at 16 bits, is oo2/0.9; BIOS 0.10's, for the USB card's revision 3 (ID $B3: the card's own Caps Lock, its
+; light and KBCFG's bit 6; the owner, 2026-12-05), is oo2/0.10.
 BIOS_MAJOR      = 0
-BIOS_MINOR      = 8
-.define BIOS_TITLE "OO-2 BIOS 0.8"
+BIOS_MINOR      = 10
+.define BIOS_TITLE "OO-2 BIOS 0.10"
 
 ; --- bank 0's system area, as the BIOS uses it (hw/design.md, "Bank 0"; BANK0_SYS) --------------------------------
 ; The ROM's page 0 holds the whole 2 KB image at $FFF800-$FFFFFF, at the same offsets (bios.cfg), and the boot copies

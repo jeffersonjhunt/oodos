@@ -25,7 +25,7 @@ using ooe::test_api::ms;
 namespace
 {
     const std::string KIT = OODOS_OO2_KIT;
-    const std::string BANNER = "\r\nOO-2 BIOS 0.9\r\n";            // the kit's BIOS (oo2/0.9; 0.8 from S4)
+    const std::string BANNER = "\r\nOO-2 BIOS 0.10\r\n";           // the kit's BIOS (oo2/0.10; 0.8 from S4)
     const std::string READY = "monitor: ? for its commands\r\n*"; // the monitor's first prompt
     const std::string PROMPT = "\r\n*";
 

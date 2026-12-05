@@ -107,7 +107,7 @@
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
-#define OS_IFACE_IN     2u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events) */
+#define OS_IFACE_IN     3u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
 
@@ -554,6 +554,9 @@ struct snd_cmd {                /* SND_CMD: A 0, or STREAM_OPEN's stream */
 #define ICW_LAYOUT      0x0002u
 #define ICW_LEDS        0x0004u
 #define ICW_MOUSE       0x0008u
+#define ICW_CAPS        0x0010u /* (interface 3) Caps Lock, caps: the USB card's revision 3 */
+#define ICC_ON          0x01u   /* in_config's caps: Caps Lock is on */
+#define ICC_NONE        0x80u   /*   (filled) the card neither reads nor sets it: its revision 2 */
 
 struct in_event {               /* 16 bytes (os.inc's IE_) */
     uint8_t kind, flags;        /* IEK_, IEF_ */
@@ -603,6 +606,7 @@ struct in_config {              /* IN_CONFIG: which names what is set; every fie
     uint16_t len, which;        /* ICW_ */
     uint8_t repeat, layout, leds, mouse;
     uint16_t maxx, maxy;
+    uint8_t caps, reserved;     /* (interface 3) ICC_ON, or ICC_NONE; reserved 0. Interface 2 leaves both as they were */
 };
 
 /* Group $13, timing (S12a). */

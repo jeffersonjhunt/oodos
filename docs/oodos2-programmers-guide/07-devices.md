@@ -74,8 +74,10 @@ console's alone; they make no events. **Break** stays Pause's NMI on the USB car
 the program as it always does.
 
 **The keyboard's settings** are the owner's while it holds the device: the repeat's delay and rate, the layout the
-card makes characters by, the lights, and the mouse's mode and limits (`IN_CONFIG`). They go back at the close. The
-lights are only lights: Caps Lock's state is the card's own, toggled by its key, and no call sets it.
+card makes characters by, the lights, Caps Lock (interface 3), and the mouse's mode and limits (`IN_CONFIG`). They go
+back at the close. Caps Lock's state is the card's own, on from power-up and toggled by its key. On the USB card's
+revision 3 (`$B3`) the card lights Caps Lock's light from that state, and `IN_CONFIG`'s `ICW_CAPS` reads and sets it;
+on revision 2 (`$B2`) its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
 
 ## Timing
 

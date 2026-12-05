@@ -6,8 +6,9 @@
 ;   - ID $B, the USB card (usb_irq): its key interrupt (IEN's USB_IRQ_KEY) on; on each, ISR cleared, then KEY read
 ;     and, if its strobe is set, KEYCLR touched and the character (bit 7 gone) queued. A release or a key that
 ;     cooks to nothing sets ISR with no strobe: nothing queued. KBCFG isn't touched: Pause/Break stays the NMI the
-;     ROM routed and S2's take-over kept, so Break is oscall.s's nmi_k, never a key. The card's ID byte must be the
-;     OO-2's ($B2), as the ROM checks; without it the keyboard isn't read and the banner says so.
+;     ROM routed and S2's take-over kept, so Break is oscall.s's nmi_k, never a key. The card's ID byte must be a
+;     revision OODOS drives (kb_usbid: the OO-2's $B2, or, from OS_BUILD 17, $B3, whose Caps Lock is the card's own
+;     and KBCFG's bit 6); without it the keyboard isn't read and the banner says so.
 ;   - ID 6, the serial card (ser_irq): COM1's receive interrupt (IER's UART_IER_DATA, and OUT2 to let it out); on
 ;     each, every byte COM1's FIFO holds is queued while the queue has room. The card's other sources (COM2, the VIA, the LPT) aren't served:
 ;     if the line is still held once COM1 is empty, COM2's and the VIA's interrupts are turned off and the IRQ is
@@ -75,8 +76,7 @@ kbd_init:
         lda     #KB_COM1
         tsb     kb_on
 :       ;  The USB card, if it is the OO-2's: its key interrupt, what was pending and the strobe cleared first.
-        lda     f:USB_ID
-        cmp     #USB_ID_V2
+        jsr     kb_usbid
         bne     @done
         lda     #KB_USB
         tsb     kb_have
@@ -317,6 +317,16 @@ k_keyhit:
 :       clc
         rts
 
+; kb_usbid: A (8 bits) the USB card's ID byte, and Z set if it is a revision OODOS drives: 2 ($B2), or 3 ($B3: the
+; card's own Caps Lock, KBCFG's bit 6; oo-2's hw/design.md, "Caps Lock, revision 3"; OS_BUILD 17). X and Y kept.
+kb_usbid:
+        .a8
+        lda     f:USB_ID
+        cmp     #USB_ID_V3
+        beq     :+
+        cmp     #USB_ID_V2
+:       rts
+
 ; kb_poll: the cards read here, with interrupts held off, for each source that is there but not on its interrupt,
 ; or for both if the caller has interrupts off (then nothing comes in by itself). A changed; X and Y kept.
 kb_poll:
@@ -350,4 +360,4 @@ kb_poll:
         .rodata
 s_keys:         .byte   "Keys: COM1", 0
 s_usb:          .byte   " and the USB keyboard, by their interrupts, into one queue", $0D, $0A, 0
-s_nousb:        .byte   " (no USB card: its ID isn't $B2)", $0D, $0A, 0
+s_nousb:        .byte   " (no USB card: its ID isn't $B2 or $B3)", $0D, $0A, 0

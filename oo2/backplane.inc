@@ -574,11 +574,11 @@ VIDEO_F_SNES    = $04                  ;   the SNES mode: reserved, 0
 USB             = IO_BASE + $B000      ; $F8B000
 USB_KEY         = USB + $00            ; cooked ASCII, bit 7 the strobe
 USB_KEYCLR      = USB + $01            ; any access clears the strobe
-USB_KBCFG       = USB + $07
+USB_KBCFG       = USB + $07            ; the layout, Caps Lock (revision 3) and Pause's NMI: change it read-modify-write
 USB_MODS        = USB + $02            ; the modifiers held
 USB_EVCOUNT     = USB + $03            ; bytes waiting in the event FIFO
 USB_EVENT       = USB + $04            ; the FIFO's next byte: a usage, then its flags
-USB_LEDS        = USB + $05
+USB_LEDS        = USB + $05            ; Num Lock and Scroll Lock (revision 3: Caps Lock's light is the card's)
 USB_REPEAT      = USB + $06            ; the repeat's rate and delay
 USB_MCTRL       = USB + $10            ; the mouse
 USB_MBTN        = USB + $11
@@ -605,6 +605,10 @@ USB_PADS        = USB + $48            ; bit n: pad n is connected
 USB_ID          = USB + $7F
 
 USB_NMI_PAUSE   = $80                  ; KBCFG: Pause/Break pulls /NMI
+USB_KB_CAPS     = $40                  ;   (revision 3) Caps Lock: read, its state; written, sets it (and its light)
+USB_KB_LAYOUT   = $0F                  ;   the layout, 0 US
+USB_LED_NUM     = $01                  ; LEDS: Num Lock's light
+USB_LED_SCROLL  = $04                  ;   Scroll Lock's (bit 1 reserved from revision 3: write 0)
 USB_RELEASE     = $80                  ; EVENT's flags: a release
 USB_MOUSE_ABS   = $01                  ; MCTRL: absolute mode
 USB_REPEAT_DEF  = $10                  ; REPEAT at /RESET: 500 ms, then 30 a second
@@ -631,7 +635,8 @@ USB_PAD_L       = $0100
 USB_PAD_R       = $0200
 USB_PAD_SELECT  = $0400
 USB_PAD_START   = $0800
-USB_ID_V2       = $B2                  ; module B, revision 2: the OO-2's (gamepads)
+USB_ID_V2       = $B2                  ; module B, revision 2 (gamepads): replaced by revision 3
+USB_ID_V3       = $B3                  ; module B, revision 3: the OO-2's (the card's own Caps Lock, KBCFG's bit 6)
 
 
 ; OO-2 (batch 5, decided 2026-12-02): the SD card (module 7, hw/design.md, "Mass storage registers"), its block at

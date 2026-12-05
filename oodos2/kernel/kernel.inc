@@ -23,7 +23,7 @@
 
 ; --- the version (D12): 2.0, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.0"
-OS_BUILD        = 16                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16)
+OS_BUILD        = 17                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 0
 
@@ -313,5 +313,5 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global in_kinds, in_sound                                                   ; (S12e) input.s
 .global tm_open, tm_close, tm_getms, tm_ticks, tm_sleep, tm_info, tm_end
 .global sio_open, sio_close, sio_config, sio_read, sio_write, sio_status, sio_end, sio_irq, so_own
-.global kb_poll, prog_break
+.global kb_poll, kb_usbid, prog_break
 .globalzp cp_src, cp_dst, cp_len, sr_unit, sr_lba, sr_n, sp_path, sp_flags

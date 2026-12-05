@@ -30,6 +30,13 @@
 ; kernel last wrote it); the close, or the owner's end (in_end, from dev_end), puts them back, turns the card's
 ; interrupts back to the key's alone and empties the queue.
 ;
+; Caps Lock (interface 3, OS_BUILD 17; PROPOSED, hw/future/caps-lock.md): on the USB card's revision 3 ($B3) Caps
+; Lock is KBCFG's bit 6, read and set there, and the card drives its light; so the open's KBCFG, put back whole at
+; the close, puts Caps Lock back too. IN_CONFIG's ICW_CAPS sets it from ICB_CAPS (a block of 14 bytes), and the fill
+; gives it (ICC_ON). ICB_LEDS stays 2.0's, what was last set: its bit 1 still goes to LEDS, which revision 3 ignores
+; for the light. On revision 2 ($B2) the card neither reads nor sets Caps Lock: ICW_CAPS is refused with E_NODEV,
+; nothing set, and the fill gives ICC_NONE.
+;
 ; S12e (hw/future/s12e-loads-events.md): one more kind, INK_SOUND, the sound card's events (IEK_SOUND), for an owner
 ; that holds the sound card too. They come from sound.s (its handler, or the main line's dp_wait) by in_sound, into
 ; the same queue; sound.s asks the card for them while snd_listen says someone is listening, which the open, the
@@ -534,8 +541,7 @@ in_open:
         rts
 :       pha
         A8
-        lda     f:USB_ID
-        cmp     #USB_ID_V2
+        jsr     kb_usbid               ; $B2 or $B3
         A16
         beq     :+
         pla
@@ -787,8 +793,7 @@ in_status:
         and     #ISF_TAKEN
         sta     in_blk + ISB_FLAGS
 :       plp
-        lda     f:USB_ID
-        cmp     #USB_ID_V2
+        jsr     kb_usbid
         bne     @copy                  ; no card: its fields 0
         lda     f:USB_DEVICES
         sta     in_blk + ISB_DEVICES
@@ -817,26 +822,44 @@ in_status:
 @ret:   rts
 
 ; IN_CONFIG: A/Y a block (ICB_): what ICB_WHICH names set (each value checked first: nothing set if one is out of
-; range), then every field filled with the setting now. A 0.
+; range), then every field filled with the setting now. 12 bytes at least (2.0's); 14 (interface 3) read and filled
+; with ICB_CAPS, which ICW_CAPS needs. A 0.
 in_config:
         .a16
         .i16
-        ldx     #ICB_SIZE
+        ldx     #ICB_CAPS              ; 2.0's block: up to ICB_CAPS
         jsr     dv_block
         jcs     @ret
+        cmp     #ICB_SIZE
+        bcc     :+
+        lda     #ICB_SIZE
+:       sta     in_n                   ; the bytes read and filled: ICB_CAPS, or ICB_SIZE with Caps Lock's
         ldx     #.loword(in_own)
         jsr     dv_mine
         jcs     @ret
-        ldy     #ICB_SIZE - 2
+        stz     in_blk + ICB_CAPS      ; (with its reserved byte: 0 in a short block)
+        ldy     #ICB_CAPS - 2
 :       lda     [dv_p],y
         sta     in_blk,y
         dey
         dey
         bpl     :-
-        lda     in_blk + ICB_WHICH
-        bit     #$FFFF ^ (ICW_REPEAT | ICW_LAYOUT | ICW_LEDS | ICW_MOUSE)
+        lda     in_n
+        cmp     #ICB_SIZE
+        bcc     :+
+        ldy     #ICB_CAPS
+        lda     [dv_p],y
+        and     #$00FF                 ; (its reserved byte not taken)
+        sta     in_blk + ICB_CAPS
+:       lda     in_blk + ICB_WHICH
+        bit     #$FFFF ^ (ICW_REPEAT | ICW_LAYOUT | ICW_LEDS | ICW_MOUSE | ICW_CAPS)
         jne     @bad
-        A8
+        bit     #ICW_CAPS
+        beq     :+
+        ldx     in_n
+        cpx     #ICB_SIZE
+        jcc     @bad                   ; ICW_CAPS in a block too short for ICB_CAPS
+:       A8
         lda     in_blk + ICB_REPEAT
         cmp     #$40
         jcs     @bad8
@@ -849,7 +872,16 @@ in_config:
         lda     in_blk + ICB_MOUSE
         cmp     #$02
         jcs     @bad8
-        php
+        lda     in_blk + ICB_WHICH     ; ICB_CAPS checked only when named: a 2.0 source rebuilt with the longer
+        and     #<ICW_CAPS             ;   block mayn't have set it
+        beq     :+
+        lda     in_blk + ICB_CAPS
+        and     #$FF ^ (ICC_ON | ICC_NONE) ; (ICC_NONE, as a fill gives it, is in range: ignored)
+        jne     @bad8
+        jsr     kb_usbid
+        cmp     #USB_ID_V3             ; Caps Lock is the card's to read and set from revision 3
+        jne     @nodev8
+:       php
         sei
         lda     in_blk + ICB_WHICH
         and     #<ICW_REPEAT
@@ -868,7 +900,18 @@ in_config:
         beq     :+
         lda     in_blk + ICB_LEDS
         sta     in_leds
-        sta     f:USB_LEDS
+        sta     f:USB_LEDS             ; (revision 3: bit 1 ignored, Caps Lock's light the card's)
+:       lda     in_blk + ICB_WHICH
+        and     #<ICW_CAPS
+        beq     :+
+        lda     in_blk + ICB_CAPS
+        lsr     a                      ; ICC_ON into carry
+        lda     f:USB_KBCFG
+        and     #<~USB_KB_CAPS         ; (the layout and Pause's NMI kept)
+        bcc     @capsoff
+        ora     #USB_KB_CAPS
+@capsoff:
+        sta     f:USB_KBCFG            ; Caps Lock set, and the card's light with it
 :       lda     in_blk + ICB_WHICH
         and     #<ICW_MOUSE
         beq     :+
@@ -891,7 +934,20 @@ in_config:
         sta     in_blk + ICB_LAYOUT
         lda     in_leds
         sta     in_blk + ICB_LEDS
-        lda     f:USB_MCTRL
+        stz     in_blk + ICB_CAPS + 1
+        jsr     kb_usbid
+        cmp     #USB_ID_V3
+        bne     @nocaps
+        lda     f:USB_KBCFG            ; revision 3: Caps Lock, KBCFG's bit 6
+        and     #USB_KB_CAPS
+        beq     :+
+        lda     #ICC_ON
+:       sta     in_blk + ICB_CAPS
+        bra     @mouse
+@nocaps:
+        lda     #ICC_NONE              ; revision 2: the card can't say
+        sta     in_blk + ICB_CAPS
+@mouse: lda     f:USB_MCTRL
         and     #USB_MOUSE_ABS
         sta     in_blk + ICB_MOUSE
         lda     f:USB_MAXX
@@ -907,7 +963,7 @@ in_config:
 :       lda     in_blk,y
         sta     [dv_p],y
         iny
-        cpy     #ICB_SIZE
+        cpy     in_n                   ; 12 bytes, or 14 with ICB_CAPS
         bcc     :-
         A16
         lda     #0
@@ -915,6 +971,11 @@ in_config:
 @ret:   rts
 @bad8:  A16
 @bad:   lda     #E_BADARG
+        sec
+        rts
+@nodev8:
+        A16
+        lda     #E_NODEV               ; ICW_CAPS on a card whose Caps Lock can't be set (revision 2): nothing set
         sec
         rts
 
