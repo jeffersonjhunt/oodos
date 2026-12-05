@@ -127,7 +127,8 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     CHECK(name == "OODOS");
 
     // The handlers: the tick's (ID $D), from S5 the SD card's (ID 7: a card put in or taken out), and from S4's P9
-    // the keys' (kbd.s): the serial card's (ID 6, COM1's input) and the USB card's (ID $B) registered; every other ID
+    // the keys' (kbd.s): the serial card's (ID 6, COM1's input) and the USB card's (ID $B), and from S12e the sound
+    // card's (ID $A, its events) registered; every other ID
     // the kernel's irq_unclaimed. Each runs on a page of the pool the kernel holds, with the kernel's
     // data bank.
     const uint32_t ih = label(m, "k_irqh"), unclaimed = label(m, "irq_unclaimed");
@@ -138,13 +139,15 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     {
         const uint32_t e = ih + id * IH_SIZE;
         const bool claimed = m.rig.peek_physical(e + IH_FLAGS) & IHF_CLAIMED;
-        CHECK(claimed == (id == 0xD || id == 0x7 || id == 0x6 || id == 0xB));
+        CHECK(claimed == (id == 0xD || id == 0x7 || id == 0x6 || id == 0xB || id == 0xA));
         if (id == 0x7)
             CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "sd_irq"));
         else if (id == 0x6)
             CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "ser_irq"));
         else if (id == 0xB)
             CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "usb_irq"));
+        else if (id == 0xA) // (S12e) the sound card's events, its interrupt off until a program listens
+            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "snd_irq"));
         else if (id != 0xD)
             CHECK((dword(m.rig, e) & 0xFFFFFF) == unclaimed);
         CHECK(word(e + IH_DP) == idp);
