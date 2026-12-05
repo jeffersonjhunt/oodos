@@ -11,6 +11,9 @@
  *   VIDT exit     open, a surface shown ("vidt: held N"), a key, then the end without a close, its exit code 5
  *   VIDT fault    the same, then BRK
  *   VIDT spin     the same but no key: a loop until Break
+ *   VIDT fload    (S12e) WORK.IMG mounted as LW:, BANDS.BIN written there (640 x 480 bytes: four bands of 120 rows,
+ *                 entries 1-4), and the shown surface filled from it by VID_FLOAD (a key); then the refusals: a
+ *                 length past the file, a surface not the caller's, a range past the surface, a handle not open
  *
  * No printf (vbcc's library kept out): numbers by hand. */
 #include "os.h"
@@ -33,6 +36,11 @@ typedef char vpb_size[sizeof(struct vid_range) == 10 ? 1 : -1];
 typedef char vlb_size[sizeof(struct vid_layer) == 20 ? 1 : -1];
 typedef char vdb_size[sizeof(struct vid_display) == 10 ? 1 : -1];
 typedef char vwb_size[sizeof(struct vid_draw) == 10 ? 1 : -1];
+typedef char vfb_size[sizeof(struct vid_fload) == 16 ? 1 : -1];
+
+#define BAND (W * 120ul)                /* (S12e) BANDS.BIN: a band's bytes */
+#define PIECE 4096u
+static uint8_t piece[PIECE];
 
 static const uint16_t colours[4] = { 0x0F00, 0x00F0, 0x000F, 0x0FF0 }; /* entries 1-4: red, green, blue, yellow */
 static const uint16_t newone = 0x0F0F;                                /* entry 1, changed: magenta */
@@ -229,6 +237,45 @@ static void checks(void)
     say("checks done");
 }
 
+/* (S12e) BANDS.BIN on LW:, then the surface shown filled from it. */
+static void fload(void)
+{
+    struct fs_mount m;
+    unsigned s, fh, k, done, v;
+    unsigned long i, n;
+
+    m.len = sizeof m;
+    m.flags = 0;
+    m.path = "WORK.IMG";
+    m.name = "LW";
+    m.user = 0;
+    m.format = 0;
+    check("mount", fs_mount(&m, &v));
+    check("create", fs_open("LW:BANDS.BIN", FSO_WRITE | FSO_CREATE | FSO_TRUNC, &fh));
+    for (i = 0; i < W * (unsigned long)H; i += k) {
+        k = W * (unsigned long)H - i > PIECE ? PIECE : (unsigned)(W * (unsigned long)H - i);
+        for (done = 0; done < k; done++)
+            piece[done] = (uint8_t)(1u + (unsigned)((i + done) / BAND));
+        check("write", fs_write(fh, piece, k, &done));
+    }
+    check("close file", fs_close(fh));
+    s = start();
+    check("open file", fs_open("LW:BANDS.BIN", FSO_READ, &fh));
+    check("fload", vid_fload(s, fh, 0, 0, &n));
+    sayn("loaded kb", (unsigned)(n >> 10));
+    sayn("surface", s);
+    check("vsync", vid_vsync());
+    wait_key("bands");
+    check("seek", fs_seek(fh, 0, FSS_SET, &i));
+    sayn("past the file", vid_fload(s, fh, 0, W * (unsigned long)H + 1u, &n));
+    sayn("not a surface", vid_fload(0x0042u, fh, 0, 16, &n));
+    sayn("past the surface", vid_fload(s, fh, W * (unsigned long)H - 8u, 16, &n));
+    check("close file", fs_close(fh));
+    sayn("not open", vid_fload(s, fh, 0, 16, &n));
+    check("close", vid_close());
+    say("fload done");
+}
+
 static void child(void)
 {
     sayn("child open", vid_open());
@@ -247,6 +294,8 @@ int main(void)
         checks();
     else if (same(a, "child"))
         child();
+    else if (same(a, "fload"))
+        fload();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         s = start();
         sayn("held", s);
@@ -261,6 +310,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("draw, checks, exit, fault or spin");
+        say("draw, checks, fload, exit, fault or spin");
     return 0;
 }

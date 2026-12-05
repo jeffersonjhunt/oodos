@@ -6,7 +6,8 @@ surface, a layer's settings are its registers, a sprite is its 8-byte entry, and
 adds is ownership: one program holds the display at a time, everything it made is its own, and the console's
 screen comes back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Video"; this chapter
 gives what a program needs of it. Stage S12b, OODOS 2.0-dev build 12; the design record is
-[hw/future/s12b-video.md](../../hw/future/s12b-video.md). The video group keeps the rules every device group shares
+[hw/future/s12b-video.md](../../hw/future/s12b-video.md). Stage S12e, build 14, added loading a surface from a file
+([hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md)). The video group keeps the rules every device group shares
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)): what follows is what is its own.
 
 ## The card at boot
@@ -161,6 +162,31 @@ for (i = 0; i < 640; i++)
     *(unsigned char *)(row + i) = 3;
 ```
 
+## Loading from a file
+
+[`VID_FLOAD`](03-function-reference.md#os-100d) (build 14) puts a file's bytes into one of the program's surfaces,
+at an offset in bytes from its start: an image saved in the surface's format, row after row at its pitch, loads
+without passing through the program. The file is one the program has open ([chapter 5](05-files.md)), on any
+volume, OOFS or CP/M; the length counts from its position, 0 meaning the rest of the file. OODOS reads it a piece at
+a time into a buffer of its own and moves each piece to the card by DMA (the card's MEM_WRITE), so a full screen
+(300 KB at 640 x 480, 8 bits a pixel) needs no room in the program. On success the block's `VFB_LENGTH` is the bytes
+loaded and the file's position is past them; the surface is taken back from the aperture, as a draw command takes
+it.
+
+```c
+/* A 640 x 480 I8 picture, saved row by row, into surface s. */
+unsigned fh;
+unsigned long n;
+
+if (!fs_open("PICS:TITLE.I8", FSO_READ, &fh)) {
+    vid_fload(s, fh, 0, 0, &n);        /* offset 0, the whole file; n the bytes */
+    fs_close(fh);
+}
+```
+
+A handle not open, no bytes from the position, a length past the file's end, or a range past the surface are
+refused before any byte moves. A read error part way leaves the bytes that came in the surface.
+
 ## Errors
 
 The video group's: `E_APERTURE` (no room in the aperture), `E_NODEV` (no video card, at `VID_OPEN`),
@@ -179,6 +205,7 @@ not the caller's), `E_BADARG` (a block's length or a value out of range). The ca
 
 ## Not in 2.0
 
-Text on a program's own surface beyond what the card draws itself (`VOP_TEXT`), transfers between a program's memory
-and a surface by the card's DMA (the card's RECT_WRITE and RECT_READ), the video card's interrupts (vertical blank,
-the line, collisions) and the card's Apple II mode: none of these are calls yet.
+Deferred (after 2.0, an addition): text on a program's own surface beyond what the card draws itself (`VOP_TEXT`);
+transfers of a rectangle between a program's memory and a surface by the card's DMA (the card's RECT_WRITE and
+RECT_READ: a program reaches a surface through the aperture, or fills a whole one from a file by `VID_FLOAD`); the
+video card's interrupts (vertical blank, the line, collisions); and the card's Apple II mode.

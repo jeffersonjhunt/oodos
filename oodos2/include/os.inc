@@ -75,6 +75,7 @@ VID_LAYER       = $1009                ; a layer's surfaces, type, scroll and vi
 VID_DISPLAY     = $100A                ; the border, the sprites on or off, their image surface (VDB_)
 VID_SPRITES     = $100B                ; sprite entries set, in the card's layout (VSP_)
 VID_DRAW        = $100C                ; one of the card's draw commands, its arguments as the card takes them (VWB_)
+VID_FLOAD       = $100D                ; (S12e, interface 2) a surface's bytes from an open file, by DMA (VFB_)
 ; group $11, sound (S12c: the OO-2's sound card, revision 3; hw/future/s12c-sound.md). SND_INFO, and SND_CMD's
 ; commands that read the card's state, are open to any program; the rest need the card held by the caller
 ; (E_NOTFOUND if no one holds it, E_BUSY if another does). An object (a load, a stream) is named by its handle,
@@ -85,7 +86,10 @@ SND_CLOSE       = $1102                ; give it back: every sound stopped, the 
 SND_LOAD        = $1103                ; one of the card's loads, its data from memory by DMA (SNL_); A the new object
 SND_FREE        = $1104                ; free the object in A (stopped first if it plays)
 SND_CMD         = $1105                ; one of the card's commands, its arguments and results as the card has them (SNC_)
-; group $12, input (S12a): the USB card's raw events, the mouse, the gamepads and the game port, as IE_ records
+SND_FLOAD       = $1106                ; (S12e, interface 2) one of the card's loads, its data from an open file by DMA
+                                       ;   (SNL_, its SNL_FILE the file); A the new object
+; group $12, input (S12a): the USB card's raw events, the mouse, the gamepads and the game port, as IE_ records;
+; (S12e, interface 2) and the sound card's events, for the program that holds it (INK_SOUND, IEK_SOUND)
 IN_OPEN         = $1200                ; own the input device: A's low byte the kinds (INK_), its high byte INO_ flags
 IN_CLOSE        = $1201                ; give it back: the console's keys and the card's settings as they were
 IN_READ         = $1202                ; events into a buffer (IRB_); A the events read
@@ -117,9 +121,9 @@ OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
-OS_IFACE_VID    = 1                    ; group $10's, video (S12b)
-OS_IFACE_SND    = 1                    ; group $11's, sound (S12c)
-OS_IFACE_IN     = 1                    ; group $12's, input (S12a)
+OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
+OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
+OS_IFACE_IN     = 2                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
 
@@ -343,7 +347,8 @@ INK_MOUSE       = $02                  ;   the mouse: its movement, buttons and 
 INK_GAME        = $04                  ;   the game port: its buttons, with the paddles
 INK_DEVICE      = $08                  ;   a device plugged in or out
 INK_PAD         = $10                  ;   the gamepads' buttons
-INK_ALL         = $1F
+INK_SOUND       = $20                  ;   (interface 2) the sound card's events, while the owner holds the card too
+INK_ALL         = $3F
 INO_TAKE        = $0100                ; IN_OPEN: the USB keyboard's characters kept from the console while the
                                        ;   owner runs (they still come in its key events); else the console has them too
 IEK_KEY         = 1                    ; IE_KIND
@@ -351,6 +356,7 @@ IEK_MOUSE       = 2
 IEK_GAME        = 3
 IEK_DEVICE      = 4
 IEK_PAD         = 5
+IEK_SOUND       = 6                    ; (interface 2) one of the sound card's events: IES_ below
 IEF_UP          = $01                  ; IE_FLAGS: a key's release (else its press)
 IEF_REPEAT      = $02                  ;   the keyboard's repeat of the key held: no press of its own
 IEF_CHAR        = $04                  ;   IE_CHAR holds the character the key made
@@ -370,6 +376,29 @@ IE_Y            = 12                   ; 2: mouse: likewise; game: paddles 2 and
 IE_Z            = 14                   ; 1: mouse: the wheel's movement (signed)
 IE_CHAR         = 15                   ; 1: key: the character, with IEF_CHAR
 IE_SIZE         = 16
+; IEK_SOUND's: the card's event (oo-2's hw/design.md, "Sound", "Events"), its time on TM_MS's clock
+IES_EVENT       = 2                    ; 1: the card's event kind (SEV_)
+IES_STATUS      = 3                    ; 1: the card's status: 0, or its error (TUNE_JAM's E_JAM)
+IES_DATA        = 8                    ; 8: the card's payload, +0-7 (0 past it); a payload longer than 8 bytes has
+                                       ;   its +6-9 as +6-7, held at $FFFF (NEED's ms buffered, UNDERRUN_END's frames)
+SEV_LOST        = $12                  ; IES_EVENT: the card dropped events to a full ring: +0-1 how many
+SEV_TUNE_STARTED = $20                 ;   a tune's: +0-1 the tune, +2-3 the song
+SEV_TUNE_STALL  = $21                  ;   +0-1 the tune, +2-5 ms since the last play call
+SEV_TUNE_JAM    = $22                  ;   +0-1 the tune, +2-3 the 6510's address (IES_STATUS the card's E_JAM)
+SEV_TUNE_ENDED  = $23                  ;   +0-1 the tune, +2-5 ms played
+SEV_VOICE_DONE  = $30                  ;   an effect's voice: +0 the voice, +1 the effect
+SEV_VOICE_STOLEN = $31                 ;   +0 the voice, +1 the effect, +2 the priority that took it
+SEV_MUSIC_MARK  = $40                  ;   music: +0 the logical voice, +1 the marker, +2-3 the block
+SEV_MUSIC_COUNT = $41                  ;   +0-1 the notes waiting, +2 the threshold (SOP_MUSIC_THRESH)
+SEV_MUSIC_DONE  = $42                  ;   +0-1 the last block, +2-5 ms played
+SEV_NEED        = $50                  ;   a stream: +0-1 the stream, +2-5 the room in bytes, +6-7 ms buffered
+SEV_UNDERRUN    = $51                  ;   +0-1 the stream, +2-5 the frame position, +6-7 the underruns so far
+SEV_UNDERRUN_END = $52                 ;   +0-1 the stream, +2-5 the frame position, +6-7 the frames missed
+SEV_TRACK       = $53                  ;   +0-1 the stream playing now, +2-3 the one that ended
+SEV_STREAM_ENDED = $54                 ;   +0-1 the stream, +2-5 the frames played
+SEV_BEEP_DONE   = $60                  ;   the tone generator's sound ended (a BEEP's, or the console's bell)
+SEV_MOD_POSITION = $80                 ;   a MOD: +0-1 the MOD, +2 the position, +3 its pattern
+SEV_MOD_ENDED   = $81                  ;   +0-1 the MOD, +2-5 ms played
 ; IN_READ's block
 IRB_LEN         = 0                    ; 2: its length, 12
 IRB_FLAGS       = 2                    ; 2: IRF_
@@ -563,6 +592,14 @@ VWB_OP          = 2                    ; 2: VOP_
 VWB_ARGLEN      = 4                    ; 2: the arguments' bytes, 0-252
 VWB_ARGS        = 6                    ; 4: the arguments, as the card's command takes them (not crossing a bank)
 VWB_SIZE        = 10
+; VID_FLOAD's (S12e)
+VFB_LEN         = 0                    ; 2: 16
+VFB_SURF        = 2                    ; 2: a surface of the caller's
+VFB_FILE        = 4                    ; 2: a file handle of the caller's, open for reading: its bytes from its position
+VFB_FLAGS       = 6                    ; 2: reserved, 0
+VFB_OFFSET      = 8                    ; 4: where in the surface the bytes go, from its first byte
+VFB_LENGTH      = 12                   ; 4: in, how many (0: to the file's end); out, the bytes loaded
+VFB_SIZE        = 16
 
 ; --- group $11, sound: values and the blocks (os.h's, byte for byte; S12c, hw/future/s12c-sound.md) ---------------
 ; The card's own terms throughout: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2 sound card's
@@ -591,6 +628,7 @@ SOP_MUSIC_STOP  = $42
 SOP_MUSIC_PAUSE = $43
 SOP_MUSIC_RESUME = $44
 SOP_MUSIC_STATUS = $45                 ;   music's state: SNR_MSTATUS bytes (anyone)
+SOP_MUSIC_THRESH = $46                 ;   (interface 2) SEV_MUSIC_COUNT when the notes waiting fall below +0 (0 off)
 SOP_STREAM_OPEN = $50                  ; streams: one opened, OODOS's handle (A)
 SOP_STREAM_DATA = $51                  ; SND_LOAD's: a chunk into a stream
 SOP_STREAM_END  = $52
@@ -663,7 +701,9 @@ SNL_ARGLEN      = 4                    ; 2: the arguments' bytes, 0-252
 SNL_ARGS        = 6                    ; 4: the arguments, as the card's load takes them (not crossing a bank): its
                                        ;   handle (a new object's) and its length are OODOS's, put in by it
 SNL_DATA        = 10                   ; 4: the bytes to load, in RAM below $F00000 (they may cross banks)
-SNL_LENGTH      = 14                   ; 4: how many, 1 on
+SNL_FILE        = 10                   ; 2: SND_FLOAD's in SNL_DATA's place: a file handle of the caller's, open for
+                                       ;   reading, its bytes from its position (+12-13 reserved, 0)
+SNL_LENGTH      = 14                   ; 4: how many, 1 on (SND_FLOAD: 0, to the file's end; out, the bytes loaded)
 SNL_RESULT      = 18                   ; 8: out: the load's results (XFERDONE's after its count), 0 past them
 SNL_SIZE        = 26
 ; SND_CMD's

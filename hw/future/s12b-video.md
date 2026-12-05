@@ -221,11 +221,16 @@ Nothing was missing for these tests. Two notes for the kit's owner:
 9. **P9. No `RECT_WRITE`/`RECT_READ` transfers, and no `MEM_WRITE`/`MEM_FILL`, in 2.0's group.** The aperture and
    the draw commands cover drawing; DMA transfers need the DMA channel's ownership rules (S12a's). *Recommendation:*
    add them as operations after 2.0 if a program needs a direct 640 screen (which doesn't fit the aperture).
+   **`MEM_WRITE` brought forward into S12e (the owner, 2026-12-05):** `VID_FLOAD` fills a surface from a file by the
+   card's `MEM_WRITE` and DMA channel 1 ([s12e-loads-events.md](s12e-loads-events.md)); `RECT_WRITE`, `RECT_READ`
+   and `MEM_FILL` stay deferred (after 2.0, an addition).
 10. **P10. The font carried as `oo2/font/` by `oo2_refresh.py`,** with oo-2's README (the credit) and its licence,
     checked by sha256 like the register map. *Recommendation:* as built: one source of the font, refreshed with the
     register map, its licence beside it.
 11. **P11. Replies polled, one command at a time,** with no use of the card's interrupt. *Recommendation:* as built
     for 2.0 (single-tasking, D8); the card's events (vertical blank, collisions) as a program's events come with
-    S12a's input-event group.
+    S12a's input-event group. **Brought forward into S12e (the owner, 2026-12-05) for the sound card:** its events
+    come by its interrupt into the input queue ([s12e-loads-events.md](s12e-loads-events.md)); video's replies stay
+    polled, and its events (vertical blank, collisions) stay deferred (after 2.0, an addition).
 12. **P12. `VER` lists the groups there are, in hex,** leaving out version-0 groups (`$02` among them).
     *Recommendation:* as built: 17 groups in one line wrapped the screen. (S12a's merge made the same change.)

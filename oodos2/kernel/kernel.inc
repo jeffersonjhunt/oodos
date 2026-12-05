@@ -1,7 +1,8 @@
 ; kernel.inc: what OODOS 2.x's kernel files share (stages S2, the boot: hw/future/s2-boot.md; S3, interrupts, time
 ; and memory: hw/future/s3-irq-mem.md; S4, the system call and the console: hw/future/s4-oscall.md; S7, the loader:
 ; hw/future/s7-loader.md; S12b, the video card: hw/future/s12b-video.md; S12c, the sound card:
-; hw/future/s12c-sound.md).
+; hw/future/s12c-sound.md; S12e, the cards loaded from files and the sound card's events:
+; hw/future/s12e-loads-events.md).
 ;
 ; The kernel is BOOT.BIN: the ROM loads it at $010000 and calls it there (oo-2's hw/bios.md, "The OS boot"). It
 ; stays in bank $01, where it was loaded, and runs with the data bank $01, so its own code and data are reached by
@@ -22,7 +23,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 13                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13)
+OS_BUILD        = 14                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -276,8 +277,10 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global con_init, vid_init, vid_end, g_vid, vd_up, scr_clear
 .globalzp vb, sc_on, sc_cells, sc_top
 .global dp_ready, dp_hdr, dp_do, dp_wait, dp_send, dp_cmd, dp_ev, dp_stat   ; (S12c) dp.s
+.global fl_length, fl_feed, fl_fh, fl_left, fl_reg, fl_ch, fl_card, ofs_kcall  ; (S12e) fload.s, fs.s
 .globalzp dpb
 .global snd_init, snd_end, snd_bell, g_snd, sn_up                           ; (S12c) sound.s
+.global snd_listen, sn_pass, sn_when                                          ; (S12e) sound.s
 .global fault, fault_stuck
 .global kr_hdr, kr_cards, kr_n
 .globalzp kp_str, k_tmp, k_t0, k_num, k_n32
@@ -304,6 +307,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .globalzp dv_p, dv_q
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
+.global in_kinds, in_sound                                                   ; (S12e) input.s
 .global tm_open, tm_close, tm_getms, tm_ticks, tm_sleep, tm_info, tm_end
 .global sio_open, sio_close, sio_config, sio_read, sio_write, sio_status, sio_end, sio_irq, so_own
 .global kb_poll, prog_break

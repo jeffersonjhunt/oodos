@@ -12,8 +12,12 @@
 ; until the call returns (oscall.s's k_brk).
 ;
 ; Every command carries the kernel's one tag, DP_TAG. A REPLY with another tag, and any other event, is passed over
-; (its room given back): the class drivers ask for none of the class's events (video asks for none; sound sends
-; EVENTS 0), so only the protocol's own come.
+; (its room given back), and handed to sound.s's sn_pass (S12e): the sound card's class events, which it asks for
+; only while a program listens for them (hw/future/s12e-loads-events.md), go to that program's input queue even
+; when they come while the kernel waits for a reply. Video asks for none of its class's events.
+;
+; The file loads (S12e: fload.s) use dp_wait for the card's XFERDONE after a transfer they ended early, as sound.s's
+; loads from memory do.
 
         .include "kernel.inc"
 
@@ -149,7 +153,8 @@ dp_wait:
         lda     dp_ev + DP_ER_TAG
         cmp     #DP_TAG
         beq     :+
-@next:  jmp     @poll
+@next:  jsr     sn_pass                ; (S12e: the sound card's events to their listener)
+        jmp     @poll
 :
         lda     dp_ev + DP_ER_STATUS
         sta     dp_stat

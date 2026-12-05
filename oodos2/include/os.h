@@ -65,12 +65,15 @@
 #define VID_DISPLAY     0x100Au /* the border, the sprites on or off, their image surface, from a struct vid_display */
 #define VID_SPRITES     0x100Bu /* sprite entries set, in the card's layout, from a struct vid_range */
 #define VID_DRAW        0x100Cu /* one of the card's draw commands, from a struct vid_draw */
+#define VID_FLOAD       0x100Du /* (S12e, interface 2) a surface's bytes from an open file, from a struct vid_fload */
 #define SND_INFO        0x1100u /* (S12c) the sound card, its firmware and store, who holds it, into a struct snd_info */
 #define SND_OPEN        0x1101u /* take the sound card (exclusive: E_BUSY if it is held) */
 #define SND_CLOSE       0x1102u /* give it back: every sound stopped, the mix as at boot, the caller's objects freed */
 #define SND_LOAD        0x1103u /* one of the card's loads, its data from memory, from a struct snd_load; A the object */
 #define SND_FREE        0x1104u /* free an object (stopped first if it plays) */
 #define SND_CMD         0x1105u /* one of the card's commands, from a struct snd_cmd */
+#define SND_FLOAD       0x1106u /* (S12e, interface 2) one of the card's loads, its data from an open file, from a
+                                   struct snd_load (its data the file's handle); A the object */
 #define IN_OPEN         0x1200u /* (S12a) own the input device: the kinds of event, INO_ flags */
 #define IN_CLOSE        0x1201u /* give it back */
 #define IN_READ         0x1202u /* events into a buffer */
@@ -97,9 +100,9 @@
 #define OS_IFACE_CON    1u
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
-#define OS_IFACE_VID    1u      /* group $10's, video (S12b) */
-#define OS_IFACE_SND    1u      /* group $11's, sound (S12c) */
-#define OS_IFACE_IN     1u      /* group $12's, input (S12a) */
+#define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
+#define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
+#define OS_IFACE_IN     2u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
 
@@ -387,6 +390,12 @@ struct vid_draw {               /* VID_DRAW */
     uint16_t len, op, arglen;   /* op: VOP_; arglen: 0-252 */
     const void *args;           /* the card's arguments (not crossing a bank) */
 };
+struct vid_fload {              /* VID_FLOAD (S12e): a surface's bytes from an open file */
+    uint16_t len, surf;         /* surf: a surface of the caller's */
+    uint16_t file, flags;       /* file: a handle open for reading, from its position; flags: reserved, 0 */
+    uint32_t offset;            /* where in the surface */
+    uint32_t length;            /* in, how many (0: to the file's end); out, the bytes loaded */
+};
 
 /* Group $11, sound (S12c). The card's own terms: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2
    sound card's (the Programmer's Guide, chapter 9). */
@@ -414,6 +423,7 @@ struct vid_draw {               /* VID_DRAW */
 #define SOP_MUSIC_PAUSE 0x43u
 #define SOP_MUSIC_RESUME 0x44u
 #define SOP_MUSIC_STATUS 0x45u   /* music's state: MSTATUS bytes (anyone) */
+#define SOP_MUSIC_THRESH 0x46u   /* (interface 2) SEV_MUSIC_COUNT when the notes waiting fall below +0 (0 off) */
 #define SOP_STREAM_OPEN 0x50u   /* streams: one opened, OODOS's handle (A) */
 #define SOP_STREAM_DATA 0x51u   /* SND_LOAD's: a chunk into a stream */
 #define SOP_STREAM_END  0x52u
@@ -473,11 +483,11 @@ struct snd_info {               /* SND_INFO: len in, the room; out, the bytes fi
     uint32_t free, store;       /* the store's bytes free, and in all */
     uint8_t cls[8];             /* the card's INFO, +0-7 */
 };
-struct snd_load {               /* SND_LOAD: A the new object (0 for EFFECT_LOAD and STREAM_DATA) */
+struct snd_load {               /* SND_LOAD, SND_FLOAD: A the new object (0 for EFFECT_LOAD and STREAM_DATA) */
     uint16_t len, op, arglen;   /* op: SOP_ (a load); arglen: 0-252 */
     const void *args;           /* the card's arguments (not crossing a bank); its handle and length OODOS's */
-    const void *data;           /* the bytes, below 0xF00000 */
-    uint32_t length;            /* how many, 1 on */
+    const void *data;           /* the bytes, below 0xF00000; SND_FLOAD: the file's handle, as an integer */
+    uint32_t length;            /* how many, 1 on; SND_FLOAD: 0 to the file's end, and out the bytes loaded */
     uint8_t result[8];          /* out: the load's results (XFERDONE's after its count) */
 };
 struct snd_cmd {                /* SND_CMD: A 0, or STREAM_OPEN's stream */
@@ -493,13 +503,15 @@ struct snd_cmd {                /* SND_CMD: A 0, or STREAM_OPEN's stream */
 #define INK_GAME        0x04u   /* the game port's buttons, with the paddles */
 #define INK_DEVICE      0x08u   /* a device plugged in or out */
 #define INK_PAD         0x10u   /* the gamepads */
-#define INK_ALL         0x1Fu
+#define INK_SOUND       0x20u   /* (interface 2) the sound card's events, while the owner holds the card too */
+#define INK_ALL         0x3Fu
 #define INO_TAKE        0x0100u /* in_open: the USB keyboard's characters kept from the console while the owner runs */
 #define IEK_KEY         1u      /* an event's kind */
 #define IEK_MOUSE       2u
 #define IEK_GAME        3u
 #define IEK_DEVICE      4u
 #define IEK_PAD         5u
+#define IEK_SOUND       6u      /* (interface 2) one of the sound card's events: a struct in_sound */
 #define IEF_UP          0x01u   /* its flags: a key's release */
 #define IEF_REPEAT      0x02u   /* the keyboard's repeat of the key held */
 #define IEF_CHAR        0x04u   /* ch holds the character the key made */
@@ -521,6 +533,30 @@ struct in_event {               /* 16 bytes (os.inc's IE_) */
     int8_t z;                   /* mouse: the wheel */
     uint8_t ch;                 /* key: its character, with IEF_CHAR */
 };
+struct in_sound {               /* an IEK_SOUND event, 16 bytes (os.inc's IES_): the sound card's */
+    uint8_t kind, flags;        /* IEK_SOUND, IEF_LOST */
+    uint8_t event, status;      /* the card's event kind (SEV_), its status (0, or its error) */
+    uint32_t time;              /* milliseconds since the machine started (TM_MS's), when the card had it */
+    uint8_t data[8];            /* the card's payload, +0-7; past 8 bytes, its +6-9 as +6-7, held at 0xFFFF */
+};
+#define SEV_LOST        0x12u   /* the card dropped events to a full ring: data +0-1 how many */
+#define SEV_TUNE_STARTED 0x20u  /* a tune's: +0-1 the tune, +2-3 the song */
+#define SEV_TUNE_STALL  0x21u   /* +0-1 the tune, +2-5 ms since the last play call */
+#define SEV_TUNE_JAM    0x22u   /* +0-1 the tune, +2-3 the 6510's address */
+#define SEV_TUNE_ENDED  0x23u   /* +0-1 the tune, +2-5 ms played */
+#define SEV_VOICE_DONE  0x30u   /* an effect's voice: +0 the voice, +1 the effect */
+#define SEV_VOICE_STOLEN 0x31u  /* +0 the voice, +1 the effect, +2 the priority that took it */
+#define SEV_MUSIC_MARK  0x40u   /* music: +0 the logical voice, +1 the marker, +2-3 the block */
+#define SEV_MUSIC_COUNT 0x41u   /* +0-1 the notes waiting, +2 the threshold */
+#define SEV_MUSIC_DONE  0x42u   /* +0-1 the last block, +2-5 ms played */
+#define SEV_NEED        0x50u   /* a stream: +0-1 the stream, +2-5 the room in bytes, +6-7 ms buffered */
+#define SEV_UNDERRUN    0x51u   /* +0-1 the stream, +2-5 the frame position, +6-7 the underruns so far */
+#define SEV_UNDERRUN_END 0x52u  /* +0-1 the stream, +2-5 the frame position, +6-7 the frames missed */
+#define SEV_TRACK       0x53u   /* +0-1 the stream playing now, +2-3 the one that ended */
+#define SEV_STREAM_ENDED 0x54u  /* +0-1 the stream, +2-5 the frames played */
+#define SEV_BEEP_DONE   0x60u   /* the tone generator's sound ended */
+#define SEV_MOD_POSITION 0x80u  /* a MOD: +0-1 the MOD, +2 the position, +3 its pattern */
+#define SEV_MOD_ENDED   0x81u   /* +0-1 the MOD, +2-5 ms played */
 struct in_read {                /* IN_READ: A (and done) the events read */
     uint16_t len, flags;        /* IRF_ */
     struct in_event *buf;
@@ -650,6 +686,8 @@ unsigned vid_sprites(unsigned first, unsigned count, const void *entries);
 unsigned vid_draw(unsigned op, const void *args, unsigned arglen);
 unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value);
 unsigned vid_vsync(void);
+unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length,
+                   unsigned long *loaded);      /* (S12e) length 0: to the file's end; *loaded or 0 */
 
 /* Group $11, sound (S12c). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned snd_info(struct snd_info *b);          /* b->len set first */
@@ -660,6 +698,8 @@ unsigned snd_load(unsigned op, const void *args, unsigned arglen, const void *da
 unsigned snd_free(unsigned obj);
 unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res,
                  unsigned *reslen);             /* *reslen: res's room in, the bytes written out */
+unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length,
+                   unsigned *obj, void *result, unsigned long *loaded); /* (S12e) length 0: to the file's end */
 
 /* Group $12, input. Each returns 0 or the error (E_). */
 unsigned in_open(unsigned kinds, unsigned flags);       /* kinds INK_, flags INO_ */

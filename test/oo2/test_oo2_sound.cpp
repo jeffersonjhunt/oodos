@@ -9,6 +9,10 @@
  * console ("sndt: ..."), and waits for a key where the test listens. The card's output is the test API's tap
  * (SoundFw::set_tap): signed 16-bit frames at 48 kHz, after the EQ and the volumes, or one source's alone. The music
  * is the program's own, made at run time: a one-pattern MOD of a looped 32-byte square wave.
+ *
+ * S12e (hw/future/s12e-loads-events.md): the same MOD, and a sample of 80 KB (BIG.SMP: sndt.c's big()), written by
+ * SNDT to an OOFS volume and a CP/M one and loaded from there by SND_FLOAD; its refusals; and the card's events in
+ * the input queue for a program that asked for them.
  */
 
 #include "kernel_rig.h"
@@ -33,6 +37,18 @@ namespace
     constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break
     constexpr uint8_t SRC_BEEP = ooe::emu::SoundFw::SRC_BEEP;
     constexpr unsigned LOUD = 1000; // a sample this far from 0: heard (the square is +-64 of 127, at unity)
+    constexpr uint8_t SRC_MOD = ooe::emu::SoundFw::SRC_MOD, SRC_EFFECTS = ooe::emu::SoundFw::SRC_EFFECTS;
+    constexpr uint32_t DP_IEN = 0x0A3; // the protocol's IEN: its EVT bit (1) on while a program listens (S12e)
+    constexpr unsigned HEARD = 100; // an effect's voice heard at all (the loop's silence, had it not come, is 0)
+    constexpr uint32_t BIG = 81920, BIG_LOOP = 65536;
+
+    /// sndt.c's big(): BIG.SMP's byte i.
+    uint8_t big(uint32_t i)
+    {
+        if (i >= BIG_LOOP)
+            return (i & 16) ? 0x40 : 0xC0;
+        return static_cast<uint8_t>(i ^ (i >> 8) ^ (i >> 16));
+    }
 
     bool has(const std::string &o, const std::string &line)
     {
@@ -109,10 +125,17 @@ namespace
                 std::printf("  the tap took nothing in %u ms\n", span);
             return peak;
         }
-        void key_then(const std::string &next)
+        void key_then(const std::string &next, unsigned limit_ms = 15000)
         {
             rig.type("x");
-            REQUIRE(until(next));
+            REQUIRE(until(next, limit_ms));
+        }
+        /// The number SNDT said last after `what` ("sndt: what N").
+        unsigned said_n(const std::string &what) const
+        {
+            const size_t at = out.rfind("sndt: " + what + " ");
+            REQUIRE(at != std::string::npos);
+            return static_cast<unsigned>(std::stoul(out.substr(at + 7 + what.size())));
         }
         /// The card as the kernel's start left it: no handles, nothing playing, the volumes at unity, the EQ off.
         void card_back()
@@ -123,6 +146,7 @@ namespace
             CHECK(f.volume_left() == 255);
             CHECK(f.volume_right() == 255);
             CHECK(!f.eq_enabled());
+            CHECK(card().peek(DP_IEN) == 0); // (S12e) no one listening: the card's interrupt off
             CHECK(loudest(100) == 0);
         }
         /// SNDT play: a MOD loaded, played and heard, its status advancing, the volume set, then stopped and closed.
@@ -273,6 +297,7 @@ namespace
         CHECK(m.card().handles() == 1);
         CHECK(m.fw().mod_player().state() == ooe::emu::ModPlayer::PLAYING);
         CHECK(m.fw().volume_left() == 80);
+        CHECK(m.card().peek(DP_IEN) == 1); // (S12e) its events asked for: the card's EVT interrupt on
         CHECK(m.loudest(100) == 0); // MIX's MOD source at 0
         end(m);
         REQUIRE(prompt(m));
@@ -300,6 +325,86 @@ TEST(break_in_a_program_holding_the_card_has_it_put_back)
                      m.rig.usb_key(PAUSE, false);
                      REQUIRE(m.until("SNDT: ended by Break\r\n", 10000));
                  });
+}
+
+// ---- (S12e) loads from files -------------------------------------------------------------------------------------
+
+TEST(a_mod_and_a_large_sample_load_from_files_on_oofs_and_cpm_and_play)
+{
+    Apps m;
+    command(m, "SNDT floads");
+    std::vector<uint8_t> want(BIG);
+    for (uint32_t i = 0; i < BIG; ++i)
+        want[i] = big(i);
+    for (const char *vol : {"LW", "LC"})
+    {
+        std::printf("  on %s\n", vol);
+        REQUIRE(m.until(std::string("sndt: on ") + vol + "\r\n", 60000));
+        REQUIRE(m.until("sndt: file mod playing\r\n", 120000));
+        CHECK(m.card().handles() == 1);
+        CHECK(m.loudest(100, SRC_MOD) > LOUD);
+        m.key_then("sndt: file sample playing\r\n", 30000);
+        const unsigned h = m.said_n("sample handle");
+        CHECK(m.card().handle_read(static_cast<uint16_t>(h), 0, BIG) == want);
+        CHECK(m.loudest(100, SRC_EFFECTS) > HEARD); // its loop, the last 16 KB: heard only if they came
+        m.rig.type("x");
+    }
+    REQUIRE(m.until("sndt: floads done\r\n", 30000));
+    REQUIRE(prompt(m));
+    const std::string &o = m.out;
+    CHECK(has(o, "sndt: mount LW 0"));
+    CHECK(has(o, "sndt: mount LC 0"));
+    CHECK(has(o, "sndt: mod bytes " + n(1084 + 1024 + 32)));
+    CHECK(has(o, "sndt: mod patterns 1"));
+    CHECK(has(o, "sndt: sample kb 80"));
+    CHECK(has(o, "sndt: position at the end yes"));
+    CHECK(o.find("position at the end no") == std::string::npos);
+    m.card_back();
+}
+
+TEST(a_load_from_a_file_refuses_what_it_should_and_frees_what_the_card_refuses)
+{
+    Apps m;
+    command(m, "SNDT ferrors");
+    REQUIRE(m.until("sndt: errors done\r\n", 60000));
+    CHECK(m.card().handles() == 0); // the junk the card refused: freed
+    m.key_then("sndt: after playing\r\n", 30000);
+    CHECK(m.loudest(100, SRC_MOD) > LOUD);
+    m.key_then("sndt: ferrors done\r\n");
+    REQUIRE(prompt(m));
+    const std::string &o = m.out;
+    CHECK(has(o, "sndt: past the end " + n(E_BADARG))); // refused before the card's command: nothing made
+    CHECK(has(o, "sndt: at the end " + n(E_BADARG)));
+    CHECK(has(o, "sndt: not open " + n(E_NOTFOUND)));
+    CHECK(has(o, "sndt: not a load " + n(E_BADARG)));
+    CHECK(has(o, "sndt: junk " + n(E_BADARG))); // the card's E_DATA after every byte came, its object freed
+    CHECK(has(o, "sndt: after them 0"));
+    m.card_back();
+}
+
+// ---- (S12e) the card's events ---------------------------------------------------------------------------------------
+
+TEST(the_cards_events_come_to_the_program_that_asked_with_their_kind_and_time_and_not_otherwise)
+{
+    Apps m;
+    command(m, "SNDT events");
+    REQUIRE(m.until("sndt: events done\r\n", 30000));
+    REQUIRE(prompt(m));
+    const std::string &o = m.out;
+    CHECK(has(o, "sndt: input open 0"));
+    const unsigned after = m.said_n("mod ended after"); // MOD_PLAY's length, 400 ms, on the kernel's clock
+    CHECK(after >= 390);
+    CHECK(after <= 480);
+    CHECK(has(o, "sndt: mod ended mod 1"));
+    CHECK(has(o, "sndt: mod ended status 0"));
+    CHECK(has(o, "sndt: music thresh 0")); // MUSIC_THRESH: allowed (S12e)
+    CHECK(has(o, "sndt: need stream 1"));
+    CHECK(has(o, "sndt: need time 1"));
+    CHECK(has(o, "sndt: need room 1"));
+    CHECK(has(o, "sndt: stream ended 1"));
+    CHECK(has(o, "sndt: others 0")); // INK_SOUND alone: no other kind
+    CHECK(has(o, "sndt: not opted waiting 0"));
+    m.card_back();
 }
 
 int main()

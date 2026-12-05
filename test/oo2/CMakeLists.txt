@@ -344,7 +344,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
 #                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT and (S12c) SNDT; in the FAT root DISK.IMG, S6's five volumes
-#                 and APPS.IMG
+#                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
 #                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
 #                 in the FAT root) as APPS:
@@ -364,11 +364,12 @@ endforeach()
 foreach(i DISK CAT FILES EMPTY WORK SMALL APPS)
     list(APPEND PROGCARD_ARGS --file "${i}.IMG=${FS_IMAGES}/${i}.IMG")
 endforeach()
+list(APPEND PROGCARD_ARGS --file "BLANKR.IMG=${CPM_IMAGES_BUILD}/BLANKR.IMG")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${PROGCARD_ARGS}
             "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
-    DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES}
+    DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG"
     COMMENT "the earlier stages' card: the shell, their programs, their volumes"
     VERBATIM)
 add_custom_command(

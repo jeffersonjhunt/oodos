@@ -6881,6 +6881,12 @@ Built 2026-11-28 (branch feat/dma-move, units F1-F6, the DMA campaign's branch (
 interface 21: function 83's `DM_MOVE` and function 82's loads from a source endpoint. The ROM is unchanged (BIOS
 0.24). The framework's design is [below](#the-transfer-framework).
 
+*The OO-2 (OODOS 2.x, stage S12e, build 14, 2026-12-05):* 1.x's question 13, load to memory by DMA
+([oolib.md](oolib.md#open-questions)), answered here by `DM_LOAD` and the framework's loads from a source endpoint,
+has its 2.x form in `VID_FLOAD` and `SND_FLOAD`: an open file streamed into the video or sound card through a kernel
+buffer by the card's DMA channel ([future/s12e-loads-events.md](future/s12e-loads-events.md)). 1.x's calls are
+unchanged.
+
 ### As built ###
 
 - **F1: one DMAGO.** DMAGO and DMA3W live once, in a new source, `move.s`, in block 62's resident code (RES2, linked

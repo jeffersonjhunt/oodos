@@ -377,6 +377,41 @@ fs_h:
 @err:   sec
         rts
 
+; ofs_kcall: (S12e, fload.s's) a call of group $03 made by the kernel for the running program, on its handles: X the
+; operation (the function's low byte), A the block's address in the kernel's bank (OS_BANK). Carry clear: done, A
+; and X the call's results (of_args's OFA_RA, OFA_RX); carry set: A the error (E_NOTFOUND with no file calls: no
+; handle can be open). A16 XY16 in and out; A, X and Y changed.
+ofs_kcall:
+        .a16
+        .i16
+        sta     of_args + OFA_A
+        sta     of_args + OFA_PTR
+        stx     of_args + OFA_OP
+        lda     #OS_BANK
+        sta     of_args + OFA_PTR + 2
+        lda     k_cur
+        sta     of_args + OFA_PROC
+        lda     #^k_procs
+        sta     of_args + OFA_PROC + 2
+        stz     of_args + OFA_RA
+        stz     of_args + OFA_RX
+        lda     ofs_up
+        and     #$00FF
+        bne     :+
+        lda     #E_NOTFOUND
+        sec
+        rts
+:       ldx     #OFE_CALL
+        jsr     ofs_enter
+        lda     ofs_res
+        bne     :+
+        ldx     of_args + OFA_RX
+        lda     of_args + OFA_RA
+        clc
+        rts
+:       sec
+        rts
+
 ; ofs_end: a program's end (oscall.s's prog_end): owner A's handles closed and every volume synced (its changes in
 ; the cache, durable at the k_flush after), before its memory is freed. A failure is said. A, X and Y changed.
 ofs_end:
