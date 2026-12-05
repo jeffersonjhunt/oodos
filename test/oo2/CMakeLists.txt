@@ -126,8 +126,10 @@ set(PROGS_BUILD "${CMAKE_CURRENT_BINARY_DIR}/progs")
 set(MK816 "${OODOS_ROOT}/tools/mk816.py")
 file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_ROOT}/oodos2/include/os.h")
 
-# S6: OOFS mounted. oofs at its pin, from its repository into the build tree.
-set(OOFS_PIN 78042e5)
+# S6: OOFS mounted. oofs at its pin, from its repository into the build tree. The pin is oofs's tag `format-1`, OOFS
+# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05): its merge commit, by hash, since oodos2/Makefile
+# reads the line below as lowercase hex.
+set(OOFS_PIN 2e75c899a7bf3286ce98f1e1522f13afcbc2f5c5)
 if(NOT OOFS_REPO)
     if(DEFINED ENV{OOFS_REPO})
         set(OOFS_REPO "$ENV{OOFS_REPO}")
@@ -276,8 +278,9 @@ list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
 
 # ---- the volumes and images the cards carry ------------------------------------------------------------------------
-# S5's DISK.IMG, 256 KB of a pattern, for a unit to mount. S6's volumes: oofs's three golden images (1 MB each, read
-# only), a work volume and a small one to fill, made by mkfs.oofs at a fixed time, so the same bytes each build.
+# S5's DISK.IMG, 256 KB of a pattern, for a unit to mount. S6's volumes: oofs's three golden images of format version 1
+# (1 MB each, read only), its empty one of version 0 (V0.IMG, which OODOS 2.0 refuses: E_BADFS), a work volume and a
+# small one to fill, made by mkfs.oofs at a fixed time, so the same bytes each build.
 # S7's APPS.IMG: ASM.816 and TWO.816 put on an OOFS volume by oofs's own command (oofs cp), with the bad ones
 # progs/mkapps.py makes.
 set(FS_IMAGES "${CMAKE_CURRENT_BINARY_DIR}/fsimg")
@@ -290,14 +293,15 @@ add_custom_command(
     COMMENT "S5's DISK.IMG"
     VERBATIM)
 add_custom_command(
-    OUTPUT "${FS_IMAGES}/CAT.IMG" "${FS_IMAGES}/FILES.IMG" "${FS_IMAGES}/EMPTY.IMG" "${FS_IMAGES}/WORK.IMG"
-           "${FS_IMAGES}/SMALL.IMG"
+    OUTPUT "${FS_IMAGES}/CAT.IMG" "${FS_IMAGES}/FILES.IMG" "${FS_IMAGES}/EMPTY.IMG" "${FS_IMAGES}/V0.IMG"
+           "${FS_IMAGES}/WORK.IMG" "${FS_IMAGES}/SMALL.IMG"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${FS_IMAGES}"
     COMMAND "${Python3_EXECUTABLE}" -I -c
             "import gzip, sys; [open(o, 'wb').write(gzip.open(i).read()) for i, o in zip(sys.argv[1::2], sys.argv[2::2])]"
-            "${OOFS_SRC}/tests/golden/v0-cat-1m.oofs.gz" "${FS_IMAGES}/CAT.IMG"
-            "${OOFS_SRC}/tests/golden/v0-files-1m.oofs.gz" "${FS_IMAGES}/FILES.IMG"
-            "${OOFS_SRC}/tests/golden/v0-1m.oofs.gz" "${FS_IMAGES}/EMPTY.IMG"
+            "${OOFS_SRC}/tests/golden/v1-cat-1m.oofs.gz" "${FS_IMAGES}/CAT.IMG"
+            "${OOFS_SRC}/tests/golden/v1-files-1m.oofs.gz" "${FS_IMAGES}/FILES.IMG"
+            "${OOFS_SRC}/tests/golden/v1-1m.oofs.gz" "${FS_IMAGES}/EMPTY.IMG"
+            "${OOFS_SRC}/tests/golden/v0-1m.oofs.gz" "${FS_IMAGES}/V0.IMG"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${FS_IMAGES}/WORK.IMG" "${FS_IMAGES}/SMALL.IMG"
     COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 512K -b 1024 -n 2048 -L Work -T 2026-12-04T12:00:00 "${FS_IMAGES}/WORK.IMG"
     COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 64K -b 512 -n 2048 -l 0 -L Small -T 2026-12-04T12:00:00
@@ -314,7 +318,7 @@ add_custom_command(
     DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkapps.py" "${MK816}" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
     COMMENT "S7's volume, APPS.IMG: the .816 programs by oofs cp, and the bad ones"
     VERBATIM)
-set(IMAGES DISK CAT FILES EMPTY WORK SMALL APPS)
+set(IMAGES DISK CAT FILES EMPTY V0 WORK SMALL APPS)
 list(TRANSFORM IMAGES PREPEND "${FS_IMAGES}/")
 list(TRANSFORM IMAGES APPEND ".IMG")
 add_custom_target(oo2_images ALL DEPENDS ${IMAGES})
@@ -344,7 +348,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT and (S12f) MEMT; in the FAT root DISK.IMG, S6's five volumes
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT and (S12f) MEMT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
 #                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -362,7 +366,7 @@ set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
-foreach(i DISK CAT FILES EMPTY WORK SMALL APPS)
+foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
     list(APPEND PROGCARD_ARGS --file "${i}.IMG=${FS_IMAGES}/${i}.IMG")
 endforeach()
 list(APPEND PROGCARD_ARGS --file "BLANKR.IMG=${CPM_IMAGES_BUILD}/BLANKR.IMG")

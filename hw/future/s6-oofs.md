@@ -9,8 +9,9 @@ the book's entries say "Since OODOS 2.0-dev build 5", for the build that brings 
 
 **The short version.**
 
-- **OOFS.BIN:** liboofs (oofs at `78042e5`, unchanged) and a C file group (`oodos2/fs/fs.c`), built by vbcc at -O0
-  in the toolchain's container, linked at `$03:0000`, loaded by the kernel at boot from the card's FAT root. Without
+- **OOFS.BIN:** liboofs (oofs at `78042e5`, unchanged; since OODOS 2.0, OOFS format version 1, oofs's tag
+  `format-1`) and a C file group (`oodos2/fs/fs.c`), built by vbcc at -O0 in the toolchain's container, linked at
+  `$03:0000`, loaded by the kernel at boot from the card's FAT root. Without
   it the kernel says so and runs without files: group `$03` is `E_NOFUNC`, its version 0.
 - **The shim** (`kernel/fs.s`): the kernel calls the image's three entries by `JSL` with A/X a pointer to an
   argument block, on its own stack with a direct page of the image's; the image calls the block layer's far entries

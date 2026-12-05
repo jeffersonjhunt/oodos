@@ -4,8 +4,8 @@
  * group ($03), through progs/fstest.c's scripts, each run on the OO-2 and on the host and the two compared.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The OO-2's side: the kernel booted from progcard.img (the kernel, OOFS.BIN, SYSTEM.OOF, and five OOFS volumes as
- * files in its FAT root: oofs's three golden images, WORK and SMALL), FSTEST.816 run by the shell; it says where its
+ * The OO-2's side: the kernel booted from progcard.img (the kernel, OOFS.BIN, SYSTEM.OOF, and six OOFS volumes as
+ * files in its FAT root: oofs's three golden images of format version 1, its empty one of version 0, WORK and SMALL), FSTEST.816 run by the shell; it says where its
  * fst_script and fst_log are, the test writes the script and types a key, and reads the log back when it says it is
  * done (build 9: until then FSTEST.BIN was an OO2P image at $020000, started by a debugging kernel's ^R, on a card
  * with no SYSTEM.OOF). Each script on the OO-2 starts with "umount SYSTEM", its line taken out of the log, so that
@@ -14,7 +14,7 @@
  * volume the script wrote the same byte for byte, and fsck.oofs must find it clean.
  *
  * The cases: the boot's line, with OOFS.BIN and without it; the golden images read, their contents
- * checked against golden.c's pattern; a read-write script (folders, paths, seeks, truncation, append, rename and
+ * checked against golden.c's pattern, and a version 0 volume refused (E_BADFS: OODOS 2.0 reads format version 1); a read-write script (folders, paths, seeks, truncation, append, rename and
  * move, attribute items, LOCKED, a full volume, the errors); a seeded sequence of the model test's operations
  * (OODOS_SEED to repeat one); handles closed and volumes synced at a program's end; a card change (E_CHANGED, then
  * a remount); write-protect (a read-only mount, and the card's switch); and a reset during writes, the volume as the
@@ -47,7 +47,7 @@ namespace
 {
     const std::string CARD3 = OODOS_PROGCARD, IMAGES = OODOS_FS_IMAGES, OOFS_SYM = OODOS_OOFS_SYM, FSCK = OODOS_FSCK,
                       SCRATCH = OODOS_SCRATCH;
-    const char *const VOLUMES[] = {"CAT.IMG", "FILES.IMG", "EMPTY.IMG", "WORK.IMG", "SMALL.IMG"};
+    const char *const VOLUMES[] = {"CAT.IMG", "FILES.IMG", "EMPTY.IMG", "V0.IMG", "WORK.IMG", "SMALL.IMG"};
 
     /// fsck.oofs -n on these bytes: its exit status (0 clean), its words printed if not 0.
     int fsck(const std::vector<uint8_t> &image, const std::string &tag)
@@ -67,7 +67,7 @@ namespace
         return code;
     }
 
-    /// The script on the host: the five images in memory, as on the card; the log, and each image after.
+    /// The script on the host: the six images in memory, as on the card; the log, and each image after.
     struct Host
     {
         std::string log;
@@ -122,6 +122,7 @@ namespace
     const std::string GOLDEN = R"(mount CAT CAT.IMG ro
 mount FILES FILES.IMG ro
 mountown EMPTY.IMG ro
+mount OLD V0.IMG ro
 vols
 tree CAT:/
 tree FILES:/
@@ -202,6 +203,7 @@ TEST(oofs_golden_images_read_the_same_on_the_oo2_as_on_the_host_and_their_files_
     const std::string log = both(m, GOLDEN, {}, "golden");
     // What golden.c put there, checked here, not only the same on both.
     CHECK(has(log, "mount CAT CAT.IMG ro: e=0 vol=0"));
+    CHECK(has(log, "mount OLD V0.IMG ro: " + e(E_BADFS))); // format version 0: OODOS 2.0 reads version 1
     CHECK(has(log, " CAT label=Catalog flags=1 blocks=1024 free=966 bs=1024 files=18 folders=4"));
     CHECK(has(log, " Golden label=Golden flags=1 blocks=1024 free=880 bs=1024 files=0 folders=0"));
     CHECK(has(log, "info CAT:/documents/APPLE: e=0 kind=2 flags=0 len=0 attr=0 name=Apple"));
@@ -220,7 +222,7 @@ TEST(oofs_golden_images_read_the_same_on_the_oo2_as_on_the_host_and_their_files_
     CHECK(has(log, "open 2 w FILES:/Big.bin: " + e(E_WPROT)));
     CHECK(has(log, "mkdir FILES:/x: " + e(E_WPROT)));
     // Mounted read-only: not a byte of them changed.
-    for (const char *v : {"CAT.IMG", "FILES.IMG", "EMPTY.IMG"})
+    for (const char *v : {"CAT.IMG", "FILES.IMG", "EMPTY.IMG", "V0.IMG"})
         CHECK(m.image(v) == read_file(IMAGES + "/" + v));
 }
 

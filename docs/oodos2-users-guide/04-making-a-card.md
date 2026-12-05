@@ -22,7 +22,9 @@ make -C oodos2 card
 ```
 
 builds each piece and writes **`oodos2/build/card/oodos2.img`**, the whole card, with `SYSTEM.OOF` beside it. It
-takes oofs from its git repository (`OOFS_REPO`, `~/workspace/oofs` unless given) at the version the tests use.
+takes oofs from its git repository (`OOFS_REPO`, `~/workspace/oofs` unless given) at the version the tests use:
+OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes (a volume of version 0 is
+refused).
 `STARTUP=file` puts that file as `/System/Startup` (the default has comments only); `SIZE=4M` makes `SYSTEM.OOF`
 bigger than its 2 MB; `OUT=dir` writes elsewhere.
 

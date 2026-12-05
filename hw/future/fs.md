@@ -540,9 +540,11 @@ So that the code that runs on Linux is the code that runs on the 65C816 and the 
 
 ### Stages ###
 
-**Proposed,** in the units of the owner's SDLC. Each ends with its tests and a clean `fsck`. Until the format is
-frozen as version 1, before OODOS 2.x's driver ships, images are disposable: the volume header's version refuses a
-mismatch rather than reading it wrongly.
+**Proposed,** in the units of the owner's SDLC. Each ends with its tests and a clean `fsck`. Until the format was
+frozen as version 1, images were disposable: the volume header's version refuses a mismatch rather than reading it
+wrongly. **The format is frozen as OOFS format version 1**, oofs's tag `format-1` (version 0's layout, the header's
+`version` 1; the owner, 2026-12-05, for OODOS 2.0's freeze): OODOS 2.0 reads and writes version 1 and refuses version 0
+with `E_BADFS`.
 
 1. **F0, the format, version 0:** a byte-level spec of the volume header, the bitmap, nodes, records and extents,
    and the fold and order table. Its sizes and names are decided ([above](#block-and-node-sizes)); crash safety
