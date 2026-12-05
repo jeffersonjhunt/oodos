@@ -432,17 +432,16 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-; Each group's operations (0: none yet: $02, memory; $05-$0F), its table, and its interface version (OS_VERSION's;
-; 0 for none).
-grp_n:          .word   8, 4, 0, FS_OPS, PROC_OPS
+; Each group's operations (0: none yet: $05-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
+grp_n:          .word   8, 4, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
                 .res    2 * ($10 - $05)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
-grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
+grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(g_fs), .loword(g_proc)
                 .res    2 * ($10 - $05)
                 .word   .loword(g_vid), .loword(g_snd)
                 .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
-grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
+grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
                 .res    2 * ($10 - $05)
                 .word   OS_IFACE_VID, OS_IFACE_SND
                 .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
@@ -478,6 +477,7 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert SIO_STATUS = $1405, error, "g_sio"
 VID_OPS         = (VID_FLOAD & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD)
 SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
+MEM_OPS         = (MEM_INFO & $FF) + 1  ; (S12f) memgrp.s's g_mem
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
 g_fs:           .repeat FS_OPS
                 .word   .loword(fs_h)

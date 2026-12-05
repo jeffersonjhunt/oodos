@@ -37,6 +37,8 @@ m_cnt:          .res    2              ; a move's length - 1
 m_w:            .res    2              ; mem_free_owner: the offset written
 m_take:         .res    2              ; mem_take: 1 while it runs (fit takes m_tgt or nothing)
 m_tgt:          .res    2              ;   the page it asks for
+m_win:          .res    1              ; (S12f) mem_alloc_in: the bank the run must be in, 0 for any
+m_need:         .res    1              ; (S12f) mem_free: the MF_ flags the run must have (mem_free_prog's MF_PROG)
 
         .bss
 m_pages:        .res    2              ; the CPU RAM's pages (RB_RAM / 256, at most K_PAGES_MAX)
@@ -51,6 +53,9 @@ dm_used:        .res    2              ;   units held
 dm_own:         .res    DM_UNITS       ;   each unit's owner, 0 free
 dm_len:         .res    DM_UNITS       ;   and at a run's first unit its units, else 0
 dm_pat:         .res    8              ; dm_probe: what it wrote, and what came back
+mh_pages:       .res    2              ; (S12f) mem_held: the pages an owner holds,
+mh_blocks:      .res    2              ;   its runs allocated with MF_PROG,
+mh_bpages:      .res    2              ;   and their pages
 
         .code
         .a8
@@ -199,6 +204,27 @@ mem_alloc:
         sec
         rts
 
+; mem_alloc_in (S12f, the memory group's): as mem_alloc, A the owner and X the pages, Y's low byte the MF_ flags and
+; its high byte a bank: the run within that bank (1 to 255; 0 for any, which is mem_alloc). A, X and Y changed.
+mem_alloc_in:
+        .a8
+        .i16
+        pha
+        A16
+        tya
+        xba
+        A8
+        sta     m_win
+        A16
+        tya
+        and     #$00FF
+        tay
+        A8
+        pla
+        jsr     mem_alloc
+        stz     m_win
+        rts
+
 ; mem_take (S6): Y pages (1 or more) for owner A at page X exactly, as mem_alloc gives them (no flags): for an image
 ; linked at a fixed place (OOFS.BIN). Carry clear: X that page. Carry set, A the error: K_E_BADARG, K_E_FULL, K_E_NOMEM
 ; (not all of them free). A, X and Y changed.
@@ -229,7 +255,14 @@ fit:
         bra     @size
 @first: lda     m_cand
         sta     m_s
-        lda     m_flg
+        lda     m_win                  ; (S12f) within a bank: from its start at the earliest
+        and     #$00FF
+        beq     :+
+        xba
+        cmp     m_s
+        bcc     :+
+        sta     m_s
+:       lda     m_flg
         and     #MF_BANK
         beq     @cross
         lda     m_s                    ; up to a bank's start
@@ -259,16 +292,37 @@ fit:
         cmp     m_gap
         beq     :+
         bcs     @no
-:       clc
+:       pha                            ; (S12f) within a bank: ending by its end
+        lda     m_win
+        and     #$00FF
+        beq     @fits
+        inc     a
+        xba
+        cmp     1,s
+        bcc     @out
+@fits:  pla
+        clc
         rts
+@out:   pla
 @no:    sec
         rts
 
 ; mem_free: the run that starts at page X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED),
-; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed.
+; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed. (S12f) mem_free_prog: the same, but only a run
+; allocated with MF_PROG (the memory group's: a program's segments and the kernel's are K_E_NOTFOUND to it).
+mem_free_prog:
+        .a8
+        .i16
+        pha
+        lda     #MF_PROG
+        bra     mf_go
 mem_free:
         .a8
         .i16
+        pha
+        lda     #0
+mf_go:  sta     m_need
+        pla
         sta     m_own
         stx     m_req
         jsr     own_ok
@@ -290,6 +344,10 @@ mem_free:
 @hit:   A8
         lda     m_runs + RUN_OWNER,x
         cmp     m_own
+        bne     @none8
+        lda     m_runs + RUN_FLAGS,x   ; (S12f) the flags mem_free_prog needs
+        and     m_need
+        cmp     m_need
         bne     @none8
         A16
         lda     m_used
@@ -374,6 +432,114 @@ mem_avail:
         tax
         A8
         pla
+        rts
+
+; mem_largest (S12f): X the longest free run of pages, Y the longest within one bank (256 at most: a whole bank free
+; if 256). A kept.
+mem_largest:
+        .a8
+        .i16
+        pha
+        A16
+        jsr     ends
+        stz     m_req                  ; m_req: the longest; m_w: the longest in one bank
+        stz     m_w
+        stz     m_cand                 ; the gap's first page (bank 0's run is always the first)
+        ldx     #0
+@gap:   cpx     m_end                  ; the gap ends at run X's start, or at the RAM's end past the last
+        bcc     :+
+        lda     m_pages
+        bra     :++
+:       lda     m_runs + RUN_START,x
+:       sta     m_gap
+        sec
+        sbc     m_cand
+        beq     @next
+        cmp     m_req
+        bcc     :+
+        sta     m_req
+:       lda     m_cand                 ; the next bank's first page
+        ora     #$00FF
+        inc     a
+        cmp     m_gap
+        bcc     @split
+        lda     m_gap                  ; the gap within one bank: all of it
+        sec
+        sbc     m_cand
+        jsr     @one
+        bra     @next
+@split: sta     m_s                    ; across a bank's end: the piece before it,
+        sec
+        sbc     m_cand
+        jsr     @one
+        lda     m_gap                  ;   and after it, a bank at most
+        sec
+        sbc     m_s
+        cmp     #$0100
+        bcc     :+
+        lda     #$0100
+:       jsr     @one
+@next:  cpx     m_end
+        bcs     @done
+        lda     m_runs + RUN_START,x
+        clc
+        adc     m_runs + RUN_COUNT,x
+        sta     m_cand                 ; the next gap starts after run X
+        txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        bra     @gap
+@done:  ldx     m_req
+        ldy     m_w
+        A8
+        pla
+        rts
+@one:   cmp     m_w                    ; (A16) m_w the larger of it and A
+        bcc     :+
+        sta     m_w
+:       rts
+
+; mem_held (S12f): what owner A holds of the page allocator: mh_pages its pages, mh_blocks its runs allocated with
+; MF_PROG and mh_bpages their pages. A, X and Y changed.
+mem_held:
+        .a8
+        .i16
+        sta     m_own
+        A16
+        jsr     ends
+        stz     mh_pages
+        stz     mh_blocks
+        stz     mh_bpages
+        ldx     #0
+@run:   cpx     m_end
+        bcs     @done
+        A8
+        lda     m_runs + RUN_OWNER,x
+        cmp     m_own
+        bne     @next
+        A16
+        lda     m_runs + RUN_COUNT,x
+        clc
+        adc     mh_pages
+        sta     mh_pages
+        A8
+        lda     m_runs + RUN_FLAGS,x
+        and     #MF_PROG
+        beq     @next
+        A16
+        inc     mh_blocks
+        lda     m_runs + RUN_COUNT,x
+        clc
+        adc     mh_bpages
+        sta     mh_bpages
+@next:  A16                            ; (from either width)
+        txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        bra     @run
+@done:  A8
         rts
 
 ; own_ok: carry set, A K_E_BADARG, for owner A 0 or OWN_FIXED.

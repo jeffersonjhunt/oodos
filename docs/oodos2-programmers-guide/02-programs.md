@@ -41,6 +41,50 @@ It starts in native mode, **A, X and Y 16 bits**, decimal clear, **interrupts on
 its command line, **D** its direct page (wherever the pool put it: a program never assumes its address), **S** its
 stack's top, with a return address on it that ends the program (below), and **the data bank** its data segment's.
 
+## Memory while it runs
+
+A program's memory is its segments, as the loader gave them ([chapter 6](06-the-816-format.md#segments)), and its
+direct page and stack in bank 0. For more, it asks group `$02` (since build 15, stage S12f;
+[hw/future/s12f-memory.md](../../hw/future/s12f-memory.md)) for **blocks**:
+
+- **The unit is a page**, 256 bytes; a block is whole pages and starts on one. That is the kernel's own unit, the one
+  the loader gives segments in, so nothing is rounded twice.
+- **A block is within one bank unless the program asks otherwise.** vbcc's objects never cross a bank
+  ([chapter 4](04-c-wrappers.md#rules-for-c)), and code reaches a block by 16-bit addresses only if it is in one bank,
+  so that is the default: up to 256 pages, a whole bank. `MAF_BANK` puts a block on a bank's start (with 256 pages,
+  the bank is the program's); `MAF_INBANK` puts it in a bank the program names, its data segment's for instance, so
+  that its absolute addresses reach the block with the data bank as it is; `MAF_CROSS` lets a block go on across
+  banks, to be reached by 24-bit addresses (`[dp],Y`, a C buffer handled a bank at a time).
+- **Every block is DMA's to reach:** the CPU's RAM ends below `$F00000`, where the cards' windows and the video
+  aperture begin, so a block can be a sound card's load ([`SND_LOAD`](03-function-reference.md#os-1103)) or any
+  other DMA's buffer. Banks 0 and 1 are never a block's: bank 0 is the pool and the system area, bank 1 OODOS.
+- **A block is the program's own,** by its process ID, as its segments are.
+  [`MEM_FREE`](03-function-reference.md#os-0201) frees a block [`MEM_ALLOC`](03-function-reference.md#os-0200)
+  gave the caller, and nothing else: not another program's, not OODOS's, not the caller's own segments. What it
+  hasn't freed is freed at its end, with everything else it holds. A child's blocks are the child's, freed at its
+  end; neither parent nor child can free the other's. A program may hand a block's address to its child to use; it
+  stays the parent's.
+- **Nothing moves.** A block's address is good until it is freed: OODOS never moves memory, so there are no handles
+  to lock. The price is fragmentation over a long session, which [`MEM_INFO`](03-function-reference.md#os-0202)
+  shows: the free pages, and the longest run free (across banks, and within one).
+
+```
+        ; 16 pages within one bank, A, X and Y 16 bits; mab (8 bytes) and blk (4) in the data bank
+        lda     #MAB_SIZE
+        sta     mab + MAB_LEN
+        stz     mab + MAB_FLAGS        ; within one bank
+        lda     #16
+        sta     mab + MAB_PAGES
+        stz     mab + MAB_BANK
+        lda     #.loword(mab)          ; the parameter block's address,
+        ldy     #^mab                  ;   and its bank (a bank relocation)
+        ldx     #MEM_ALLOC
+        jsl     OS_CALL
+        bcs     nomem                  ; E_NOMEM, E_FULL or E_BADARG in A
+        sta     blk                    ; A the address in its bank,
+        stx     blk + 2                ;   X the bank
+```
+
 ## How a program ends
 
 The kernel says nothing when a program ends: its parent reports the end (the shell's words are in
@@ -55,7 +99,7 @@ The kernel says nothing when a program ends: its parent reports the end (the she
 
 Whichever way it ends, **its files are closed, then its devices are put back as they were before it opened them
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)), and then everything its ID holds is freed**: its segments or pages,
-its direct page, its stack and its command line, and in later stages whatever else it allocated. Its process record
+its direct page, its stack and its command line, and the blocks it allocated and didn't free (S12f). Its process record
 keeps its exit code until the next program. Then its parent's `PROC_RUN` returns the code and how it ended
 (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`): the end is the parent's to report. Break and a fault end only the running program, never its parent.
 

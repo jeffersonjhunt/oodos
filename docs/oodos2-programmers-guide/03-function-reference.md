@@ -35,7 +35,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, (S12b) `OS_IFACE_VID` for `$10`, 0 for `$11`, then (S12a) `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$12`-`$14`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, (build 15) `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, (S12b) `OS_IFACE_VID` for `$10`, (S12c) `OS_IFACE_SND` for `$11`, then (S12a) `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$12`-`$14`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -479,6 +479,141 @@ Each character as [`CON_OUT`](#os-0100) writes it.
 #### Since
 
 OODOS 2.0-dev build 3
+
+#### Status
+
+**built**
+
+## Group $02: memory
+
+Blocks of the CPU's RAM for the running program, beyond its segments, in whole **pages of 256 bytes**
+([chapter 2](02-programs.md#memory-while-it-runs) says how a program uses them). Each block is owned by the caller's
+process ID, as its segments are: it stays the program's until it frees it with [`MEM_FREE`](#os-0201), and whatever
+it hasn't freed is freed when it ends, however it ends. A child's blocks are its own. Every block is in the CPU's
+RAM below `$F00000`, so DMA reaches it too, and never in banks 0 and 1, which are OODOS's. Interface version 1.
+
+<a id="os-0200"></a>
+### $0200 MEM_ALLOC: a block of pages
+
+#### Entry
+
+X `$0200`. A/Y a pointer to a block, little-endian (`os.inc`'s `MAB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `MAB_LEN` | the block's length: `MAB_SIZE` (8) or more |
+| 2 | 2 | `MAB_FLAGS` | `MAF_CROSS` (`$0001`): the block may cross banks; `MAF_BANK` (`$0002`): it starts on a bank's start; `MAF_INBANK` (`$0004`): it is in the bank `MAB_BANK` names. The other bits reserved, 0 |
+| 4 | 2 | `MAB_PAGES` | the pages, 1 or more; at most `MEM_BANK` (256, a whole bank) without `MAF_CROSS` |
+| 6 | 2 | `MAB_BANK` | with `MAF_INBANK`, the bank: 2 or more, in the RAM; otherwise reserved, 0 |
+
+#### Exit
+
+Carry clear. A the block's address's low 16 bits and X its bank: the block starts on a page (A's low byte 0).
+**Without `MAF_CROSS` the block is within one bank**, so 16-bit addresses (and a C object) reach all of it from its
+bank; with `MAF_BANK` it starts at `$0000` in its bank, and 256 pages are a whole bank. With `MAF_CROSS` it is one run
+of pages that may go on into the next bank: reach it by 24-bit addresses. The block's bytes are as the last owner
+left them: OODOS doesn't clear it.
+
+#### Errors
+
+`E_BADARG`: `MAB_LEN` under 8; a flag bit not listed; 0 pages; more than 256 without `MAF_CROSS`; `MAF_INBANK` with
+`MAF_CROSS`, or with bank 0 or 1 or a bank past the RAM; `MAB_BANK` not 0 without `MAF_INBANK`. `E_NOMEM`: no free
+run that long (in that bank, with `MAF_INBANK`; from a bank's start, with `MAF_BANK`). `E_FULL`: the table OODOS
+keeps of the RAM's runs is full (every program's segments and blocks and OODOS's own share it): free a block first.
+
+#### Side effects
+
+The pages are the caller's process ID's until it frees them or ends.
+
+#### C
+
+`unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)`: 0 and the block's address in
+`*addr` (if `addr` isn't 0), or the error. `bank` is `MAB_BANK`: 0 but with `MAF_INBANK`.
+
+#### Since
+
+OODOS 2.0-dev build 15
+
+#### Status
+
+**built**
+
+<a id="os-0201"></a>
+### $0201 MEM_FREE: free a block
+
+#### Entry
+
+X `$0201`. A/Y the block's address, as [`MEM_ALLOC`](#os-0200) gave it: A its low 16 bits, Y's low byte its bank.
+
+#### Exit
+
+Carry clear, A 0. The block's pages are free; the caller must not use them again.
+
+#### Errors
+
+`E_BADARG`: an address no block can have (not on a page's start, in bank 0 or 1, or past the RAM's end).
+`E_NOTFOUND`: no block of the caller's starts there: another program's, OODOS's, one of the caller's own segments
+(which only its end frees), a block already freed, or an address inside a block rather than at its start. Nothing is
+freed.
+
+#### Side effects
+
+None but the block's.
+
+#### C
+
+`unsigned mem_free(void *addr)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 15
+
+#### Status
+
+**built**
+
+<a id="os-0202"></a>
+### $0202 MEM_INFO: the memory free, and what the caller holds
+
+#### Entry
+
+X `$0202`. A/Y a pointer to a block whose first word, `MIB_LEN`, is its room in bytes: 2 or more.
+
+#### Exit
+
+Carry clear, A 0. The block filled, as far as its room goes (`MIB_SIZE`, 18 bytes, in this build), and `MIB_LEN` set
+to the bytes filled. Every figure is in pages of 256 bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `MIB_LEN` | in: the block's room; out: the bytes filled |
+| 2 | 2 | `MIB_TOTAL` | the CPU's RAM, banks 0 and 1 among it |
+| 4 | 2 | `MIB_FREE` | the pages free, in runs of any length (what [`OS_STATUS`](#os-0004)'s `STB_FREE` says in bytes) |
+| 6 | 2 | `MIB_LARGEST` | the longest free run: the most a block with `MAF_CROSS` can have now |
+| 8 | 2 | `MIB_LARGEST1` | the longest free run within one bank: the most a block without it can have now (256: a whole bank is free) |
+| 10 | 2 | `MIB_HELD` | the pages the caller holds: its segments and its blocks |
+| 12 | 2 | `MIB_BLOCKS` | its blocks, from `MEM_ALLOC` |
+| 14 | 2 | `MIB_BPAGES` | their pages |
+| 16 | 2 | `MIB_POOL` | bank 0's pages it holds: its direct page, its stack and its command line |
+
+A later OODOS may add to the end of the block, never otherwise. The figures are a moment's: another program's
+allocation, or a child's end, changes them.
+
+#### Errors
+
+`E_BADARG`: `MIB_LEN` less than 2. Nothing is written.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned mem_info(struct mem_info *b)`: 0, or the error; `b->len` set to the room (`sizeof *b`) first.
+
+#### Since
+
+OODOS 2.0-dev build 15
 
 #### Status
 

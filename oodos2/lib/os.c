@@ -89,6 +89,39 @@ unsigned con_puts(const char *s)
     return r.a;
 }
 
+/* ---- memory, group $02 (stage S12f; hw/future/s12f-memory.md) ---- */
+
+unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)
+{
+    struct mem_block b;
+    struct os_regs r;
+    unsigned long p = (unsigned long)&b;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.flags = flags;
+    b.pages = pages;
+    b.bank = bank;
+    e = os_call(MEM_ALLOC, (unsigned)p, (unsigned)(p >> 16), &r);
+    if (!e && addr)
+        *addr = (void *)((unsigned long)r.x << 16 | r.a);
+    return e;
+}
+
+unsigned mem_free(void *addr)
+{
+    unsigned long p = (unsigned long)addr;
+
+    return os_call(MEM_FREE, (unsigned)p, (unsigned)(p >> 16), 0);
+}
+
+unsigned mem_info(struct mem_info *b)
+{
+    unsigned long p = (unsigned long)b;
+
+    return os_call(MEM_INFO, (unsigned)p, (unsigned)(p >> 16), 0);
+}
+
 /* ---- files, group $03 (stage S6; hw/future/s6-oofs.md) ---- */
 
 /* A call whose A/Y is a pointer: its result A into *ra if ra isn't 0. */
