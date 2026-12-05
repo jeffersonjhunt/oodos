@@ -40,7 +40,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # The test API's version these tests are written against. ooe-6502 reports it and never checks it, and its versions
 # only add (test_api.h), so a build at this version or later is taken; an earlier one is refused here.
-set(OODOS_TEST_API_PIN 0.11.0)
+set(OODOS_TEST_API_PIN 0.12.0)
 
 find_package(ooe-6502 REQUIRED COMPONENTS test_api)
 if(NOT OOE_TEST_API_VERSION OR OOE_TEST_API_VERSION VERSION_LESS OODOS_TEST_API_PIN)

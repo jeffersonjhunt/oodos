@@ -13,6 +13,8 @@
  * S12e (hw/future/s12e-loads-events.md): the same MOD, and a sample of 80 KB (BIG.SMP: sndt.c's big()), written by
  * SNDT to an OOFS volume and a CP/M one and loaded from there by SND_FLOAD; its refusals; and the card's events in
  * the input queue for a program that asked for them.
+ * A read error part way through such a load: one of BIG.SMP's sectors failed on the card by the test API's
+ * fault_sd_read(unit, lba) (0.12.0).
  */
 
 #include "kernel_rig.h"
@@ -379,6 +381,40 @@ TEST(a_load_from_a_file_refuses_what_it_should_and_frees_what_the_card_refuses)
     CHECK(has(o, "sndt: not a load " + n(E_BADARG)));
     CHECK(has(o, "sndt: junk " + n(E_BADARG))); // the card's E_DATA after every byte came, its object freed
     CHECK(has(o, "sndt: after them 0"));
+    m.card_back();
+}
+
+TEST(a_read_error_part_way_through_a_load_returns_it_frees_the_object_and_stops_the_channel)
+{
+    // The test API 0.12.0's fault_sd_read(unit, lba): BIG.SMP's sector at 41 KB (in its eleventh 4 KB piece) fails
+    // on the card. SNDT wrote the file, then unmounted LW: and mounted it again, so the sector isn't cached: the load
+    // reads it from the card. The call returns the file group's E_IO, the card holds nothing (the sample freed), its
+    // transfer is ended and DMA channel 2 stopped; a MOD loaded from its file afterwards plays.
+    Apps m;
+    command(m, "SNDT rderr");
+    REQUIRE(m.until("sndt: rderr ready\r\n", 120000));
+    constexpr uint32_t AT = 41 * 1024;
+    std::vector<uint8_t> sector(512);
+    for (uint32_t i = 0; i < 512; ++i)
+        sector[i] = big(AT + i);
+    const auto [unit, lba] = unit_sector_of(m.rig, sector);
+    const auto fault = m.rig.fault_sd_read(unit, lba);
+    REQUIRE(fault != 0);
+    m.key_then("sndt: rderr failed\r\n", 30000);
+    CHECK(m.card().handles() == 0); // the sample the load made: freed
+    CHECK(!m.fw().xfer_open());     // the card's transfer ended
+    CHECK(!dma_enabled(m.rig, 2));  // the channel stopped
+    m.key_then("sndt: rderr playing\r\n", 30000);
+    CHECK(m.card().handles() == 1);
+    CHECK(m.loudest(100, SRC_MOD) > LOUD);
+    m.key_then("sndt: rderr done\r\n");
+    REQUIRE(prompt(m));
+    const std::string &o = m.out;
+    CHECK(has(o, "sndt: rderr load " + n(E_IO)));
+    CHECK(has(o, "sndt: rderr after 0"));
+    const unsigned kb = m.said_n("rderr position kb"); // where the reads stopped: the pieces before the bad one
+    CHECK(kb >= 40 && kb <= 41);
+    CHECK(m.rig.clear_fault(fault));
     m.card_back();
 }
 

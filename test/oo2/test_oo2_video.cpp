@@ -9,6 +9,9 @@
  * COM1 ("vidt: ...", the console being COM1's alone while it holds the display), then waits for a key while the test
  * looks at the frame. A frame is the card's last finished one, 640 x 480 pixels, each R, G, B and A bytes; a state
  * shows in a frame drawn after the vertical blank that latches it, so the test lets a few frames pass first.
+ *
+ * (S12e) A read error part way through VID_FLOAD: one of the file's sectors failed on the card by the test API's
+ * fault_sd_read(unit, lba) (0.12.0).
  */
 
 #include "kernel_rig.h"
@@ -300,6 +303,54 @@ TEST(a_surface_is_filled_from_a_file_and_the_refusals_are_said)
     CHECK(has(o, "vidt: not a surface " + std::to_string(E_NOTFOUND)));
     CHECK(has(o, "vidt: past the surface " + std::to_string(E_BADARG)));
     CHECK(has(o, "vidt: not open " + std::to_string(E_NOTFOUND)));
+    m.console_back();
+}
+
+TEST(a_read_error_part_way_through_a_surface_load_returns_it_stops_the_channel_and_a_good_load_follows)
+{
+    // The test API 0.12.0's fault_sd_read(unit, lba): RDERR.BIN's sector at 41 KB (in its eleventh 4 KB piece)
+    // fails on the card. VIDT wrote the file, then unmounted LW: and mounted it again, so the sector isn't cached:
+    // the load reads it from the card. VID_FLOAD returns the file group's E_IO with DMA channel 1 stopped, the
+    // surface holding the ten pieces that came and its fill after them, and the card no handle more; GOOD.BIN loaded
+    // afterwards is seen.
+    Apps m;
+    command(m, "VIDT rderr");
+    REQUIRE(m.until("vidt: rderr ready\r\n", 120000));
+    const auto rderr = [](uint32_t i) { return static_cast<uint8_t>(i ^ (i >> 8)); };
+    constexpr uint32_t AT = 41 * 1024, CAME = 40 * 1024, FILE = 65536;
+    std::vector<uint8_t> sector(512);
+    for (uint32_t i = 0; i < 512; ++i)
+        sector[i] = rderr(AT + i);
+    const auto [unit, lba] = unit_sector_of(m.rig, sector);
+    const unsigned handles = m.card().handles(); // the kernel's and the surface
+    const auto fault = m.rig.fault_sd_read(unit, lba);
+    REQUIRE(fault != 0);
+    m.key_then("vidt: rderr failed\r\n");
+    CHECK(!dma_enabled(m.rig, 1));
+    CHECK(m.card().handles() == handles);
+    const std::string &o = m.out;
+    const size_t at = o.find("vidt: surface ");
+    REQUIRE(at != std::string::npos);
+    const uint16_t s = static_cast<uint16_t>(std::stoul(o.substr(at + 14)));
+    const std::vector<uint8_t> got = m.card().handle_read(s, 0, FILE);
+    size_t wrong = 0;
+    for (uint32_t i = 0; i < FILE; ++i)
+        wrong += got[i] != (i < CAME ? rderr(i) : 1); // the pieces before the bad one; then the fill, untouched
+    CHECK(wrong == 0);
+    m.key_then("vidt: rderr good\r\n");
+    m.frames();
+    CHECK(m.pixel(10, 10, GREEN)); // GOOD.BIN: a band of entry 2
+    CHECK(m.pixel(600, 119, GREEN));
+    CHECK(m.pixel(10, 120, RED)); // the fill below it
+    m.key_then("vidt: rderr done\r\n");
+    REQUIRE(prompt(m));
+    CHECK(has(o, "vidt: rderr load " + std::to_string(E_IO)));
+    CHECK(has(o, "vidt: rderr after 0"));
+    const size_t p = o.find("vidt: rderr position kb ");
+    REQUIRE(p != std::string::npos);
+    const unsigned kb = static_cast<unsigned>(std::stoul(o.substr(p + 24))); // where the reads stopped
+    CHECK(kb >= 40 && kb <= 41);
+    CHECK(m.rig.clear_fault(fault));
     m.console_back();
 }
 

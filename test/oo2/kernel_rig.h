@@ -20,8 +20,10 @@
 
 #include "ooe/test_api.h"
 
+#include "dma_controller.h"
 #include "ds3231.h"
 #include "oo2_bridge.h"
+#include "sd_card.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -32,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace oodos_rig
@@ -245,6 +248,40 @@ namespace oodos_rig
 
     /// The address of process ID `id`'s record (ID n is k_procs's nth record: the kernel's is ID 1, the shell's 2),
     /// kernel.inc's PR_SIZE 52 bytes each.
+    // ---- (S12e) a read error part way through a file load ----------------------------------------------------------
+
+    /// The image unit (1-7) and its sector holding `sector` (512 bytes), searched on the card through each mounted
+    /// unit's extents: the one place a file's sector is once its volume's cache was written out. REQUIREs one.
+    inline std::pair<unsigned, uint64_t> unit_sector_of(Rig &rig, const std::vector<uint8_t> &sector)
+    {
+        ooe::emu::SdCard *sd = rig.sd();
+        REQUIRE(sd != nullptr && sd->media() != nullptr && sector.size() == ooe::emu::SdCard::SECTOR);
+        std::vector<std::pair<unsigned, uint64_t>> found;
+        uint8_t buf[ooe::emu::SdCard::SECTOR];
+        for (unsigned u = 1; u < ooe::emu::SdCard::UNITS; ++u)
+        {
+            const auto &unit = sd->unit(u);
+            if (!unit.mounted)
+                continue;
+            for (const auto &e : unit.extents)
+                for (uint64_t i = 0; i < e.count; ++i)
+                    if (sd->media()->read(e.card + i, buf) && std::equal(sector.begin(), sector.end(), buf))
+                        found.emplace_back(u, e.first + i);
+        }
+        if (found.size() != 1)
+            std::printf("  the sector is in %zu places on the mounted units, not 1\n", found.size());
+        REQUIRE(found.size() == 1);
+        return found[0];
+    }
+
+    /// DMA channel `ch`'s ENABLE: set while it is moving (or waiting on its card).
+    inline bool dma_enabled(Rig &rig, unsigned ch)
+    {
+        auto *d = rig.session().machine().find<ooe::emu::DmaController>();
+        REQUIRE(d != nullptr);
+        return (d->peek_channel(ch, ooe::emu::DmaController::CTRL) & ooe::emu::DmaController::ENABLE) != 0;
+    }
+
     inline uint32_t record(const Boot &m, unsigned id)
     {
         const auto k = m.rig.label_long("k_procs");

@@ -14,6 +14,10 @@
  *   VIDT fload    (S12e) WORK.IMG mounted as LW:, BANDS.BIN written there (640 x 480 bytes: four bands of 120 rows,
  *                 entries 1-4), and the shown surface filled from it by VID_FLOAD (a key); then the refusals: a
  *                 length past the file, a surface not the caller's, a range past the surface, a handle not open
+ *   VIDT rderr    a read error part way through a load: RDERR.BIN (64 KB, byte i = i ^ (i >> 8)) and GOOD.BIN (a
+ *                 band of entry 2) written to LW:, LW: unmounted (its cache written and dropped) and mounted again;
+ *                 the surface of 1 shown; a key (the test fails one of RDERR.BIN's sectors on the card); RDERR.BIN
+ *                 loaded by VID_FLOAD, its error and the file's position said; a key; then GOOD.BIN loaded (a key)
  *
  * No printf (vbcc's library kept out): numbers by hand. */
 #include "os.h"
@@ -276,6 +280,59 @@ static void fload(void)
     say("fload done");
 }
 
+/* (S12e) The file made anew: n bytes, byte i (i ^ (i >> 8)) if band is 0, else band. */
+static void put_file(const char *p, unsigned long n, unsigned band)
+{
+    unsigned fh, k, done;
+    unsigned long i;
+
+    check("create", fs_open(p, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &fh));
+    for (i = 0; i < n; i += k) {
+        k = n - i > PIECE ? PIECE : (unsigned)(n - i);
+        for (done = 0; done < k; done++)
+            piece[done] = band ? (uint8_t)band : (uint8_t)((i + done) ^ ((i + done) >> 8));
+        check("write", fs_write(fh, piece, k, &done));
+    }
+    check("close file", fs_close(fh));
+}
+
+/* (S12e) A read error part way through a load: RDERR.BIN's sectors aren't in the cache, so the one the test fails
+ * is read from the card. */
+static void rderr(void)
+{
+    struct fs_mount m;
+    unsigned s, fh, v;
+    unsigned long n, pos;
+
+    m.len = sizeof m;
+    m.flags = 0;
+    m.path = "WORK.IMG";
+    m.name = "LW";
+    m.user = 0;
+    m.format = 0;
+    check("mount", fs_mount(&m, &v));
+    put_file("LW:RDERR.BIN", 65536ul, 0);
+    put_file("LW:GOOD.BIN", BAND, 2);
+    check("unmount", fs_unmount("LW"));
+    check("mount again", fs_mount(&m, &v));
+    s = start();
+    sayn("surface", s);
+    wait_key("rderr ready");
+    check("open file", fs_open("LW:RDERR.BIN", FSO_READ, &fh));
+    sayn("rderr load", vid_fload(s, fh, 0, 0, &n));
+    check("seek", fs_seek(fh, 0, FSS_CUR, &pos));
+    sayn("rderr position kb", (unsigned)(pos >> 10));
+    check("close file", fs_close(fh));
+    wait_key("rderr failed");
+    check("open file", fs_open("LW:GOOD.BIN", FSO_READ, &fh));
+    sayn("rderr after", vid_fload(s, fh, 0, 0, &n));
+    check("close file", fs_close(fh));
+    check("vsync", vid_vsync());
+    wait_key("rderr good");
+    check("close", vid_close());
+    say("rderr done");
+}
+
 static void child(void)
 {
     sayn("child open", vid_open());
@@ -296,6 +353,8 @@ int main(void)
         child();
     else if (same(a, "fload"))
         fload();
+    else if (same(a, "rderr"))
+        rderr();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         s = start();
         sayn("held", s);
@@ -310,6 +369,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("draw, checks, fload, exit, fault or spin");
+        say("draw, checks, fload, rderr, exit, fault or spin");
     return 0;
 }
