@@ -22,7 +22,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 56 bytes for build 12's 21 groups, `$00`-`$14`):
+`OSV_SIZE`, 56 bytes for the 21 groups `$00`-`$14`):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -35,7 +35,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, (build 15) `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, (S12b) `OS_IFACE_VID` for `$10`, (S12c) `OS_IFACE_SND` for `$11`, then (S12a) `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$12`-`$14`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -70,7 +70,8 @@ X `$0001`. A the exit code, any 16-bit value.
 #### Exit
 
 Doesn't return to the program. The program ends as [chapter 2](02-programs.md#how-a-program-ends) says: everything
-its ID holds is freed, the kernel says "OODOS: program 2 ended, exit code n", and its process record keeps the code.
+its ID holds is freed, its process record keeps the code, and its parent's [`PROC_RUN`](#os-0400) returns the code
+with `PW_EXIT` (the shell says how it ended; the kernel says nothing).
 
 #### Errors
 
@@ -78,7 +79,7 @@ its ID holds is freed, the kernel says "OODOS: program 2 ended, exit code n", an
 
 #### Side effects
 
-The program's memory freed; the console's report of its end.
+The program's files closed, its devices put back, then its memory freed.
 
 #### C
 
@@ -734,7 +735,7 @@ which volume: the nth mounted, from 0.
 | 6 | 2 | `VIB_UNIT` | its block unit: 0 the card, 1-7 an image file |
 | 8 | 4 | `VIB_BLOCKS` | its blocks |
 | 12 | 4 | `VIB_FREE` | those free |
-| 16 | 4 | `VIB_BSIZE` | a block's bytes |
+| 16 | 4 | `VIB_BLKSIZE` | a block's bytes |
 | 20 | 4 | `VIB_FILES` | its files |
 | 24 | 4 | `VIB_FOLDERS` | its folders, the root not counted |
 | 28 | 4 | `VIB_CHANGE` | the volume's change counter |
@@ -1047,7 +1048,7 @@ X `$030A`. A/Y a pointer to a block, `struct fs_info`, 350 bytes; in it `FIB_PAT
 | 36 | 4 | `FIB_MODIFIED` | |
 | 40 | 4 | `FIB_ACCESSED` | |
 | 44 | 4 | `FIB_LENGTH` | a file's bytes; 0 for a folder |
-| 48 | 4 | `FIB_ALENGTH` | its attribute stream's bytes |
+| 48 | 4 | `FIB_ATTRLEN` | its attribute stream's bytes |
 | 52 | 4 | `FIB_ENTRIES` | a folder's entries |
 | 56 | 4 | `FIB_CHANGE` | a folder's change counter |
 | 60 | 32 | `FIB_FINDER` | the Finder's bytes, OOFS's own |
@@ -1561,7 +1562,7 @@ for a volume's root), 0-ended; A its length, the 0 not counted.
 #### Errors
 
 `E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND` with no current volume (a program starts with its caller's; OODOS's own
-call and an S4 program with none); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
+call); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
 `E_CHANGED`.
 
 #### Side effects
@@ -1658,7 +1659,7 @@ the display on: the screen shows palette entry 0. The console is COM1's alone un
 #### Errors
 
 `E_NODEV` (no video card); `E_BUSY` (a program holds the display, the caller included); `E_NOMEM` (card memory
-for the palette and the sprite table); `E_IO`.
+for the palette and the sprite table); `E_APERTURE` (no room in the aperture for them); `E_IO`.
 
 #### Side effects
 

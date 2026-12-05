@@ -13,6 +13,10 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `void os_exit(unsigned code)` | [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | never |
 | `unsigned os_time_get(struct os_time *t)` | [`$0002 OS_TIME_GET`](03-function-reference.md#os-0002) | 0, or the error; `t->len` set for it |
 | `unsigned os_time_set(const struct os_time *t)` | [`$0003 OS_TIME_SET`](03-function-reference.md#os-0003) | 0, or the error; `t->len` set to `sizeof *t` first |
+| `unsigned os_status(struct os_status *s)` | [`$0004 OS_STATUS`](03-function-reference.md#os-0004) | 0, or the error; `s->len` set for it |
+| `void os_notice(void)` | [`$0005 OS_NOTICE`](03-function-reference.md#os-0005) | |
+| `unsigned os_monitor(void)` | [`$0006 OS_MONITOR`](03-function-reference.md#os-0006) | never, but `E_NOFUNC` with a ROM older than BIOS 0.8 |
+| `void os_reboot(void)` | [`$0007 OS_REBOOT`](03-function-reference.md#os-0007) | never |
 | `void con_putc(int c)` | [`$0100 CON_OUT`](03-function-reference.md#os-0100) | |
 | `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
@@ -68,6 +72,25 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned snd_free(unsigned obj)` | [`$1104 SND_FREE`](03-function-reference.md#os-1104) | 0, or the error |
 | `unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsigned *reslen)` | [`$1105 SND_CMD`](03-function-reference.md#os-1105) | 0, and the reply's bytes in `res`, `*reslen` of them |
 | `unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length, unsigned *obj, void *result, unsigned long *loaded)` | [`$1106 SND_FLOAD`](03-function-reference.md#os-1106) | 0, the new object, the load's 8 bytes of results (if `result` isn't 0) and the bytes loaded (if `loaded` isn't 0) |
+| `unsigned in_open(unsigned kinds, unsigned flags)` | [`$1200 IN_OPEN`](03-function-reference.md#os-1200) | 0, or the error; `kinds` `INK_` bits, `flags` `INO_` bits |
+| `unsigned in_close(void)` | [`$1201 IN_CLOSE`](03-function-reference.md#os-1201) | 0, or the error |
+| `unsigned in_read(struct in_event *buf, unsigned max, unsigned flags, unsigned *done)` | [`$1202 IN_READ`](03-function-reference.md#os-1202) | 0, and the events read in `*done`, or the error |
+| `unsigned in_flush(unsigned *thrown)` | [`$1203 IN_FLUSH`](03-function-reference.md#os-1203) | 0, and how many were thrown away (if `thrown` isn't 0), or the error |
+| `unsigned in_status(struct in_status *s)` | [`$1204 IN_STATUS`](03-function-reference.md#os-1204) | 0, or the error; `s->len` set to `sizeof *s` (or less) first |
+| `unsigned in_enable(unsigned kinds, unsigned *now)` | [`$1205 IN_ENABLE`](03-function-reference.md#os-1205) | 0, and the kinds now (if `now` isn't 0), or the error |
+| `unsigned in_config(struct in_config *c)` | [`$1206 IN_CONFIG`](03-function-reference.md#os-1206) | 0, and every field as it is now, or the error; `c->which` and the fields it names set first |
+| `unsigned tm_open(unsigned timer)` | [`$1300 TM_OPEN`](03-function-reference.md#os-1300) | 0, or the error; `timer` `TM_T1` |
+| `unsigned tm_close(unsigned timer)` | [`$1301 TM_CLOSE`](03-function-reference.md#os-1301) | 0, or the error |
+| `unsigned long tm_ms(void)` | [`$1302 TM_MS`](03-function-reference.md#os-1302) | the milliseconds since the machine started |
+| `unsigned long tm_ticks(void)` | [`$1303 TM_TICKS`](03-function-reference.md#os-1303) | the kernel's ticks since then |
+| `unsigned tm_sleep(unsigned ms)` | [`$1304 TM_SLEEP`](03-function-reference.md#os-1304) | 0 after `ms` milliseconds, or the error |
+| `unsigned tm_info(struct tm_info *t)` | [`$1305 TM_INFO`](03-function-reference.md#os-1305) | 0, or the error; `t->len` set to `sizeof *t` (or less) first |
+| `unsigned sio_open(unsigned port)` | [`$1400 SIO_OPEN`](03-function-reference.md#os-1400) | 0, or the error; `port` `SIO_COM2` |
+| `unsigned sio_close(unsigned port)` | [`$1401 SIO_CLOSE`](03-function-reference.md#os-1401) | 0, or the error |
+| `unsigned sio_config(struct sio_config *c)` | [`$1402 SIO_CONFIG`](03-function-reference.md#os-1402) | 0, or the error; `c->len` set to `sizeof *c` first |
+| `unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done)` | [`$1403 SIO_READ`](03-function-reference.md#os-1403) | 0, and the bytes read in `*done`, or the error |
+| `unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done)` | [`$1404 SIO_WRITE`](03-function-reference.md#os-1404) | 0, and the bytes written in `*done`, or the error |
+| `unsigned sio_status(struct sio_status *s)` | [`$1405 SIO_STATUS`](03-function-reference.md#os-1405) | 0, or the error; `s->len` and `s->port` set first |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns
@@ -116,6 +139,8 @@ a base and makes the `.816` from the links. What is linked:
   zeroed it);
 - **`oscall.s`**: `os_call`, the one wrapper in assembly;
 - **`os.c`**: the other wrappers, in C over `os_call`;
+- **`dpfix.s`**: `memcpy` and `___fmvn`, in place of libvc's, which reach their pointers through a direct page linked
+  at 0;
 - the program's own files, and vbcc's `libvc` for its integer helpers (a 32-bit multiply, a 16-bit divide).
 
 A compiler warning fails the build. Its segments are its code, a second code segment for the `-far` files' code (on a

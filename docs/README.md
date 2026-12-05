@@ -40,6 +40,10 @@ The books are written in phases of their own (decided 2026-10-31):
   name the includes define, OOUI's version); the Programmer's Guide's chapter 9, OOUI, and the names left in the
   rest of it; the User's Guide's chapter 7, GW-BASIC; a check pass of the Technical Reference.
 - **1.0:** the Programmer's Guide is the reference for the interfaces OODOS 1.0 froze (roadmap phase 5).
+- **2.x:** OODOS 2.x's own books, in folders of their own ([hw/future/oodos2.md, D12](../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
+  the [Programmer's Guide](oodos2-programmers-guide/README.md), begun at stage S4, and the
+  [User's Guide](oodos2-users-guide/README.md), begun at S8, each stage adding its chapters and entries; they become
+  the reference for what OODOS 2.0 freezes when it does ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 
