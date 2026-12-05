@@ -1454,8 +1454,8 @@ The OO-2's video card, in its own terms ([chapter 8](08-video.md) is the guide; 
 back. Every call but [`VID_INFO`](#os-1000) and [`VID_OPEN`](#os-1001) needs the display held by the caller, and
 returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). A **surface** is named by its number, `$0100`-`$011F` (the card's handle), and is the
-program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. Interface version 1, whether or not
-the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
+program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. Interface version 2 (2:
+[`VID_FLOAD`](#os-100d), build 14), whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
 but `VID_INFO` `E_NOTFOUND`, since no one holds the display. The card's own refusals come
 back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range or format `E_BADARG`; a handle
 `E_NOTFOUND`; card memory `E_NOMEM`; busy `E_BUSY`; the aperture full `E_APERTURE`; no answer in time, or anything
@@ -1954,6 +1954,56 @@ OODOS 2.0-dev build 12
 
 **built**
 
+<a id="os-100d"></a>
+### $100D VID_FLOAD: a surface's bytes from a file
+
+#### Entry
+
+X `$100D`. A/Y a pointer to a block, `VFB_SIZE` (16) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VFB_LEN` | 16 |
+| 2 | 2 | `VFB_SURF` | the surface, the caller's |
+| 4 | 2 | `VFB_FILE` | a file handle of the caller's, open for reading ([`FS_OPEN`](#os-0304)) |
+| 6 | 2 | `VFB_FLAGS` | 0 (reserved) |
+| 8 | 4 | `VFB_OFFSET` | where in the surface the bytes go, in bytes from its start |
+| 12 | 4 | `VFB_LENGTH` | in: how many bytes, from the file's position, or 0 for the rest of the file; out: the bytes loaded |
+
+The surface's bytes are the card's, row by row in its format ([chapter 8](08-video.md#loading-from-a-file)). The
+file may be on any volume, OOFS or CP/M, and as large as the surface: OODOS reads it a piece at a time into a buffer
+of its own and moves each piece to the card by DMA, so the program needs no room for it.
+
+#### Exit
+
+Carry clear, A 0, once the card has every byte. `VFB_LENGTH` the bytes loaded; the file's position past them.
+
+#### Errors
+
+`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, `VFB_FLAGS` not 0, no
+bytes from the file's position, a length past the file's end, or the card's refusal: a range past the surface);
+`E_NOTFOUND` (a surface not the caller's, or a handle not open by the caller); `E_ISDIR` (a folder's handle); the
+file group's errors for a read (`E_IO` for a read error); `E_IO` (the card stopped taking the bytes, or no answer).
+
+#### Side effects
+
+The surface is taken back from the aperture: [`VID_MAP`](#os-1005) it again to reach it. A failure part way leaves
+the surface with the bytes that came, and the file's position wherever the reads stopped; a refusal before any
+byte moves leaves both as they were.
+
+#### C
+
+`unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length, unsigned long
+*loaded)`: 0 or the error; `*loaded` (may be 0) the bytes loaded.
+
+#### Since
+
+OODOS 2.0-dev build 14
+
+#### Status
+
+**built**
+
 ## Group $11: sound
 
 The OO-2's sound card, revision 3, in its own terms ([chapter 9](09-sound.md) is the guide; the card's book is
@@ -1963,8 +2013,8 @@ volumes, the mix and the EQ back as its start left them, and frees the holder's 
 the [`SND_CMD`](#os-1105) commands that only read the card's state, are open to any program; every other call needs
 the card held by the caller, and returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). An **object** (a load, a stream) is named by
-its handle, `$0100`-`$011F`, which OODOS chooses, and is the program's that made it. Interface version 1, whether or
-not the card is there: with no sound card (OODOS didn't start one at boot), `SND_OPEN` and the commands that read the
+its handle, `$0100`-`$011F`, which OODOS chooses, and is the program's that made it. Interface version 2 (2:
+[`SND_FLOAD`](#os-1106) and `SOP_MUSIC_THRESH`, build 14), whether or not the card is there: with no sound card (OODOS didn't start one at boot), `SND_OPEN` and the commands that read the
 card's state return `E_NODEV`, and every other call but `SND_INFO` `E_NOTFOUND`, since no one holds the card. The
 card's own refusals come back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range, state, kind
 or data that doesn't parse `E_BADARG`; a handle `E_NOTFOUND`; its store full `E_NOMEM`; busy `E_BUSY`; no answer in
@@ -2217,18 +2267,76 @@ OODOS 2.0-dev build 13
 
 **built**
 
+<a id="os-1106"></a>
+### $1106 SND_FLOAD: one of the card's loads, from a file
+
+#### Entry
+
+X `$1106`. A/Y a pointer to a block, `SNL_SIZE` (26) bytes, [`SND_LOAD`](#os-1103)'s but for its +10-13 and
++14-17:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SNL_LEN` | 26 |
+| 2 | 2 | `SNL_OP` | `SOP_TUNE_LOAD` `$20`, `SOP_SAMPLE_LOAD` `$30`, `SOP_EFFECT_LOAD` `$32`, `SOP_MUSIC_LOAD` `$40`, `SOP_STREAM_DATA` `$51` or `SOP_MOD_LOAD` `$80` |
+| 4 | 2 | `SNL_ARGLEN` | the arguments' bytes, 0-252 |
+| 6 | 4 | `SNL_ARGS` | the arguments, as the card's load takes them, within one bank |
+| 10 | 2 | `SNL_FILE` | a file handle of the caller's, open for reading ([`FS_OPEN`](#os-0304)) |
+| 12 | 2 | | 0 (reserved) |
+| 14 | 4 | `SNL_LENGTH` | in: how many bytes, from the file's position, or 0 for the rest of the file; out: the bytes loaded |
+| 18 | 8 | `SNL_RESULT` | out: the card's results of the load, 0 past them |
+
+The arguments, and the fields OODOS fills in them, are `SND_LOAD`'s. The file may be on any volume, OOFS or CP/M,
+and as large as the card's store takes: OODOS reads it a piece at a time into a buffer of its own and moves each
+piece to the card by DMA, so a sample, a MOD or a stream's chunk larger than the program's memory loads all the same
+([chapter 9](09-sound.md#loading-from-a-file)).
+
+#### Exit
+
+As `SND_LOAD`'s: carry clear, A the new object's handle (0 for `SOP_EFFECT_LOAD` and `SOP_STREAM_DATA`), once the
+card has every byte and has checked them; `SNL_RESULT` the card's report. `SNL_LENGTH` the bytes loaded; the file's
+position past them.
+
+#### Errors
+
+`SND_LOAD`'s, but for its length and address checks; and `E_BADARG` (the reserved word not 0, no bytes from the
+file's position, or a length past the file's end: all refused before the card is asked, so nothing is made);
+`E_NOTFOUND` (a handle not open by the caller); `E_ISDIR` (a folder's handle); the file group's errors for a read
+(`E_IO` for a read error).
+
+#### Side effects
+
+A new object is the caller's, as `SND_LOAD`'s. A failure part way (a read error, the card's refusal of what came)
+frees the object the load would have made, and leaves the file's position wherever the reads stopped.
+
+#### C
+
+`unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length, unsigned
+*obj, void *result, unsigned long *loaded)`: 0 or the error; `*obj` the new object, `result` 8 bytes or 0,
+`*loaded` (may be 0) the bytes loaded.
+
+#### Since
+
+OODOS 2.0-dev build 14
+
+#### Status
+
+**built**
+
 ## Group $12: input
 
 The USB card's keyboard, mouse and gamepads and the game port, as events in a queue of the program's own, apart from
 the console's keys ([chapter 7](07-devices.md#input)). One owner at a time; the device is put back at its close or
-the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 1.
+the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 2 (2: the
+sound card's events, `INK_SOUND` and `IEK_SOUND`, build 14). The queue also carries the sound card's events, for an
+owner that holds the sound card too and asks for them ([chapter 9](09-sound.md#events)).
 
 <a id="os-1200"></a>
 ### $1200 IN_OPEN: own the input device
 
 #### Entry
 
-X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the running program.
+X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`, and since build 14 `INK_SOUND` `$20`, the sound card's events; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the running program.
 
 #### Exit
 
@@ -2304,7 +2412,7 @@ An event (`IE_`, 16 bytes):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
-| 0 | 1 | `IE_KIND` | `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5 |
+| 0 | 1 | `IE_KIND` | `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5, (build 14) `IEK_SOUND` 6; a program ignores a kind it doesn't know |
 | 1 | 1 | `IE_FLAGS` | `IEF_UP` `$01` a key's release (else its press); `IEF_REPEAT` `$02` the keyboard's repeat of the key held; `IEF_CHAR` `$04` `IE_CHAR` holds a character; `IEF_LOST` `$80` events were lost to a full queue before this one |
 | 2 | 1 | `IE_UNIT` | a gamepad's number, 0-3; else 0 |
 | 3 | 1 | `IE_MODS` | the keyboard's modifiers after the event, USB HID's order: bit 0 left Ctrl, 1 left Shift, 2 left Alt, 3 left GUI, 4-7 the right ones |
@@ -2315,9 +2423,19 @@ An event (`IE_`, 16 bytes):
 | 14 | 1 | `IE_Z` | the mouse: the wheel's movement (signed) |
 | 15 | 1 | `IE_CHAR` | a key: the character it made, with `IEF_CHAR` |
 
+An `IEK_SOUND` event (build 14) is the sound card's, laid out as its own (`IES_`): `IE_KIND`, `IE_FLAGS` (`IEF_LOST`)
+and `IE_TIME` as above, and
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 2 | 1 | `IES_EVENT` | the card's event kind (`SEV_`: [chapter 9](09-sound.md#events)) |
+| 3 | 1 | `IES_STATUS` | its status: 0, or the card's error |
+| 4 | 4 | `IE_TIME` | when the card had it, on `TM_MS`'s clock |
+| 8 | 8 | `IES_DATA` | its payload's first 8 bytes, 0 past it; a payload of 10 bytes or more has its +6-9 at +6-7, `$FFFF` if larger |
+
 #### Exit
 
-Carry clear. Up to `IRB_MAX` events in the buffer, the oldest first; A and `IRB_DONE` the events read (0 if none were waiting and `IRF_WAIT` wasn't asked for).
+Carry clear. Up to `IRB_MAX` events in the buffer, the oldest first; A and `IRB_DONE` the events read (0 if none were waiting and `IRF_WAIT` wasn't asked for). The sound card's events are in the same queue, in the order they came.
 
 #### Errors
 
@@ -2433,7 +2551,7 @@ Carry clear. A the kinds now enabled.
 
 #### Side effects
 
-A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on.
+A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on. `INK_SOUND` (build 14) brings the sound card's events only while the owner also holds the sound card; turned on, the card's events from before are thrown away.
 
 #### C
 

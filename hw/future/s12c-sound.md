@@ -187,6 +187,9 @@ Nothing was missing for these tests. Proposals for the kit's owner:
 2. **P2. No class events in 2.0** (`EVENTS` 0 after every reset); a program polls the status records. *Recommendation:*
    as built (single-tasking, D8; S12b's P11). The card's events (a tune's start or jam, a stream's NEED, a MOD's
    position) as a program's events come with an event group after 2.0, as an addition; `MUSIC_THRESH` with them.
+   **Brought forward into S12e (the owner, 2026-12-05):** the card's class events come in the input group's queue as
+   `IEK_SOUND` events, for the holder that owns the input device with `INK_SOUND`; `MUSIC_THRESH` is on the
+   allow-list ([s12e-loads-events.md](s12e-loads-events.md)).
 3. **P3. The bell rings while a program holds the card,** and takes the place of the holder's beep (the card has one
    tone generator). *Alternative:* the holder's card is silent to BEL. *Recommendation:* as built: BEL is the
    console's, as in 1.x, and a program that minds can keep BEL out of what it prints.
@@ -197,7 +200,8 @@ Nothing was missing for these tests. Proposals for the kit's owner:
 5. **P5. Loading from a file is not a call in 2.0:** a program reads the file into memory (15 MB of RAM) and gives
    `SND_LOAD` the address. *Alternative:* `SND_LOADFILE` by path, the kernel reading through OOFS.BIN into the card.
    *Recommendation:* as built for 2.0; add it later as an operation if a program needs a file bigger than its memory
-   (a stream's file is fed in chunks already).
+   (a stream's file is fed in chunks already). **Brought forward into S12e (the owner, 2026-12-05):** `SND_FLOAD`,
+   from a file handle the program has open rather than by path ([s12e-loads-events.md](s12e-loads-events.md)).
 6. **P6. The card's statuses DATA, STATE and KIND are `E_BADARG`;** no new error. *Recommendation:* as built: each is
    the caller's argument wrong for the object or its state; a new code is added only when none fits (D10).
 7. **P7. Objects are the card's handles `$0100`-`$011F`,** 32, the kernel's choice. *Recommendation:* as built, as

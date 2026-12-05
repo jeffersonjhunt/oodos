@@ -15,6 +15,17 @@
  *                 end without a close, its exit code 5
  *   SNDT fault    the same, then BRK
  *   SNDT spin     the same but no key: a loop until Break
+ *                 (S12e: exit, fault and spin also open the input device for the card's events, INK_SOUND)
+ *
+ * S12e's (hw/future/s12e-loads-events.md): the loads from files and the card's events.
+ *
+ *   SNDT floads   WORK.IMG mounted as LW: (OOFS) and BLANKR.IMG as LC: (CP/M); on each, the MOD and BIG.SMP, a sample
+ *                 of 80 KB (more than a program's bank), written here and loaded by SND_FLOAD; the MOD played (a
+ *                 key), then the sample as an effect, its loop the last 16 KB, so it is heard only if they came (a key)
+ *   SNDT ferrors  the refusals of SND_FLOAD (a length past the file, no bytes left, a handle not open, a command as
+ *                 a load, junk the card refuses once every byte came), a key, then a MOD loaded from its file
+ *   SNDT events   the input device opened for the card's events: a MOD of 400 ms played to its end (MOD_ENDED, its
+ *                 time), MUSIC_THRESH, a stream's NEED and STREAM_ENDED; then INK_SOUND off: no event comes
  *
  * No printf (vbcc's library kept out): numbers by hand. */
 #include "os.h"
@@ -29,6 +40,10 @@
 typedef char sni_size[sizeof(struct snd_info) == 32 ? 1 : -1];
 typedef char snl_size[sizeof(struct snd_load) == 26 ? 1 : -1];
 typedef char snc_size[sizeof(struct snd_cmd) == 16 ? 1 : -1];
+typedef char ies_size[sizeof(struct in_sound) == sizeof(struct in_event) ? 1 : -1];
+
+#define BIG 81920ul                     /* (S12e) BIG.SMP's bytes: 80 KB */
+#define BIG_LOOP 65536ul                /*   its loop, the last 16 KB */
 
 static uint8_t mod[MOD_BYTES];
 static uint8_t junk[64];
@@ -302,6 +317,310 @@ static void checks(void)
     say("checks done");
 }
 
+/* ---- S12e: the loads from files, and the card's events ---- */
+
+/* BIG.SMP's byte i (the test computes the same): a pattern each piece differs in, then a square wave of 32 bytes,
+ * 8-bit signed, for the loop. */
+static uint8_t big(unsigned long i)
+{
+    if (i >= BIG_LOOP)
+        return (uint8_t)((i & 16u) ? 0x40 : 0xC0);
+    return (uint8_t)(i ^ (i >> 8) ^ (i >> 16));
+}
+
+static char path[24];
+
+/* path: VOL:NAME */
+static const char *at(const char *vol, const char *name)
+{
+    unsigned i = 0;
+
+    while (*vol)
+        path[i++] = *vol++;
+    path[i++] = ':';
+    while (*name)
+        path[i++] = *name++;
+    path[i] = 0;
+    return path;
+}
+
+/* The file made anew: n bytes, from mem if it isn't 0, else BIG.SMP's (big()). */
+static void put_file(const char *p, const uint8_t *mem, unsigned long n)
+{
+    unsigned fh, k, done;
+    unsigned long i = 0;
+
+    check("create", fs_open(p, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &fh));
+    while (i < n) {
+        k = n - i > STREAM_CHUNK ? STREAM_CHUNK : (unsigned)(n - i);
+        for (done = 0; done < k; done++) {
+            unsigned long j = i + done;
+
+            pcm[done] = mem ? mem[j] : big(j);
+        }
+        check("write", fs_write(fh, pcm, k, &done));
+        i += k;
+    }
+    check("close", fs_close(fh));
+}
+
+static unsigned mount(const char *name, const char *image, unsigned cpm)
+{
+    struct fs_mount m;
+    unsigned v;
+
+    m.len = sizeof m;
+    m.flags = cpm ? FSM_CPM : 0;
+    m.path = image;
+    m.name = name;
+    m.user = 0;
+    m.format = 0;
+    return fs_mount(&m, &v);
+}
+
+static unsigned fopen_r(const char *p)
+{
+    unsigned fh;
+
+    check("open file", fs_open(p, FSO_READ, &fh));
+    return fh;
+}
+
+/* SAMPLE_LOAD's arguments, but for the handle and the length: signed, 8,000 Hz, its loop the last 16 KB. */
+static void sample_args(uint8_t *a)
+{
+    unsigned i;
+
+    for (i = 0; i < 18; i++)
+        a[i] = 0;
+    a[6] = 1;                           /* signed */
+    a[8] = (uint8_t)8000u;
+    a[9] = (uint8_t)(8000u >> 8);
+    a[12] = 1;                          /* loop start 65,536 */
+    a[14] = (uint8_t)BIG;               /* loop end 81,920 */
+    a[15] = (uint8_t)(BIG >> 8);
+    a[16] = (uint8_t)(BIG >> 16);
+}
+
+/* Effect 0 the sample h, looped, held 5 s; played on the ES5503. */
+static void play_sample(unsigned h)
+{
+    uint8_t d[13];
+    uint8_t p[7];
+    uint8_t v;
+    unsigned i, n = 1;
+
+    for (i = 0; i < sizeof d; i++)
+        d[i] = 0;
+    d[0] = 0;                           /* effect 0, */
+    d[1] = 1;                           /*   a sample's */
+    d[2] = (uint8_t)h;
+    d[3] = (uint8_t)(h >> 8);
+    d[6] = 1;                           /* looped */
+    d[9] = (uint8_t)5000u;              /* held 5 s */
+    d[10] = (uint8_t)(5000u >> 8);
+    check("effect", snd_cmd(SOP_EFFECT_DEF, d, sizeof d, 0, 0));
+    for (i = 0; i < sizeof p; i++)
+        p[i] = 0;
+    p[1] = 255;                         /* its volume, */
+    p[2] = 128;                         /*   the middle */
+    p[3] = 1;                           /* its priority */
+    check("play effect", snd_cmd(SOP_PLAY, p, sizeof p, &v, &n));
+}
+
+static void floads(void)
+{
+    static const char *const vols[2] = { "LW", "LC" };
+    uint8_t a[18];
+    uint8_t r[8];
+    unsigned v, fh, h;
+    unsigned long n, pos;
+
+    check("open", snd_open());
+    sayn("mount LW", mount("LW", "WORK.IMG", 0));
+    sayn("mount LC", mount("LC", "BLANKR.IMG", 1));
+    make_mod();
+    for (v = 0; v < 2; v++) {
+        con_puts("sndt: on ");
+        con_puts(vols[v]);
+        con_puts("\r\n");
+        put_file(at(vols[v], "SND.MOD"), mod, MOD_BYTES);
+        put_file(at(vols[v], "BIG.SMP"), 0, BIG);
+        fh = fopen_r(at(vols[v], "SND.MOD"));
+        check("fload mod", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, r, &n));
+        check("close file", fs_close(fh));
+        sayn("mod bytes", (unsigned)n);
+        sayn("mod patterns", r[2]);
+        check("play", mod_play(h));
+        wait_key("file mod playing");
+        check("stop", snd_cmd(SOP_MOD_STOP, 0, 0, 0, 0));
+        check("free", snd_free(h));
+        fh = fopen_r(at(vols[v], "BIG.SMP"));
+        sample_args(a);
+        check("fload sample", snd_fload(SOP_SAMPLE_LOAD, a, sizeof a, fh, 0, &h, 0, &n));
+        sayn("sample kb", (unsigned)(n >> 10));
+        check("seek", fs_seek(fh, 0, FSS_CUR, &pos));
+        say(pos == BIG ? "position at the end yes" : "position at the end no");
+        check("close file", fs_close(fh));
+        sayn("sample handle", h);
+        play_sample(h);
+        wait_key("file sample playing");
+        check("voices", snd_cmd(SOP_VOICE_STOP, a + 7, 1, 0, 0)); /* (a[7] 0: every voice) */
+        check("free", snd_free(h));
+    }
+    check("close", snd_close());
+    say("floads done");
+}
+
+static void ferrors(void)
+{
+    uint8_t a[18];
+    unsigned fh, h, e;
+    unsigned long n;
+
+    check("open", snd_open());
+    check("mount", mount("LW", "WORK.IMG", 0));
+    make_mod();
+    put_file(at("LW", "SND.MOD"), mod, MOD_BYTES);
+    for (e = 0; e < sizeof junk; e++)
+        junk[e] = 0;
+    put_file(at("LW", "JUNK.BIN"), junk, sizeof junk);
+    fh = fopen_r(at("LW", "SND.MOD"));
+    sayn("past the end", snd_fload(SOP_MOD_LOAD, a, 0, fh, MOD_BYTES + 1ul, &h, 0, &n));
+    check("seek", fs_seek(fh, 0, FSS_END, &n));
+    sayn("at the end", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, 0, &n));
+    check("close file", fs_close(fh));
+    sayn("not open", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, 0, &n));
+    sayn("not a load", snd_fload(SOP_MOD_PLAY, a, 0, fh, 0, &h, 0, &n));
+    fh = fopen_r(at("LW", "JUNK.BIN"));
+    sayn("junk", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, 0, &n));
+    check("close file", fs_close(fh));
+    wait_key("errors done");
+    fh = fopen_r(at("LW", "SND.MOD"));
+    sayn("after them", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, 0, &n));
+    check("close file", fs_close(fh));
+    check("play", mod_play(h));
+    wait_key("after playing");
+    check("close", snd_close());
+    say("ferrors done");
+}
+
+/* The next IEK_SOUND event of the card's kind `want` into *ev, `limit` ms at most: 1, or 0 if none came. Other
+ * kinds of event are counted in *others. */
+static int next_ev(unsigned want, struct in_sound *ev, unsigned limit, unsigned *others)
+{
+    unsigned got;
+
+    for (;;) {
+        check("read", in_read((struct in_event *)ev, 1, 0, &got));
+        if (got) {
+            if (ev->kind != IEK_SOUND)
+                ++*others;
+            else if (ev->event == want)
+                return 1;
+            continue;
+        }
+        if (!limit)
+            return 0;
+        check("sleep", tm_sleep(10));
+        limit = limit > 10u ? limit - 10u : 0;
+    }
+}
+
+static unsigned word(const uint8_t *d)
+{
+    return d[0] | (unsigned)d[1] << 8;
+}
+
+static unsigned events_stream(void)
+{
+    uint8_t a[15];
+    struct snd_cmd b;
+    struct os_regs r;
+    unsigned long p = (unsigned long)&b;
+    unsigned i;
+
+    for (i = 0; i < sizeof a; i++)
+        a[i] = 0;
+    a[3] = 0x40;                        /* 8,000 Hz */
+    a[4] = 0x1F;
+    a[6] = (uint8_t)STREAM_RING;
+    a[7] = (uint8_t)(STREAM_RING >> 8);
+    a[11] = (uint8_t)(STREAM_CHUNK >> 8);
+    b.len = sizeof b;
+    b.op = SOP_STREAM_OPEN;
+    b.arglen = sizeof a;
+    b.args = a;
+    b.res = 0;
+    b.reslen = 0;
+    check("stream open", os_call(SND_CMD, (unsigned)p, (unsigned)(p >> 16), &r));
+    return r.a;
+}
+
+static void events(void)
+{
+    struct in_sound ev;
+    struct in_status st;
+    uint8_t a[11];
+    unsigned h, s, i, others = 0, n;
+    unsigned long t0, t1;
+
+    check("open", snd_open());
+    sayn("input open", in_open(INK_SOUND, 0));
+    h = load_mod(0);
+    for (i = 0; i < sizeof a; i++)
+        a[i] = 0;
+    a[0] = (uint8_t)h;
+    a[1] = (uint8_t)(h >> 8);
+    a[5] = (uint8_t)400u;               /* 400 ms, then its end */
+    a[6] = (uint8_t)(400u >> 8);
+    t0 = tm_ms();
+    check("play", snd_cmd(SOP_MOD_PLAY, a, sizeof a, 0, 0));
+    if (next_ev(SEV_MOD_ENDED, &ev, 3000, &others)) {
+        sayn("mod ended after", (unsigned)(ev.time - t0));
+        sayn("mod ended mod", word(ev.data) == h);
+        sayn("mod ended status", ev.status);
+    } else
+        say("no mod ended");
+    i = 1;
+    sayn("music thresh", snd_cmd(SOP_MUSIC_THRESH, &i, 1, 0, 0));
+    t1 = tm_ms();
+    s = events_stream();
+    if (next_ev(SEV_NEED, &ev, 2000, &others)) {
+        sayn("need stream", word(ev.data) == s);
+        sayn("need time", ev.time >= t1 && ev.time <= tm_ms());
+        sayn("need room", (word(ev.data + 2) | (unsigned long)word(ev.data + 4) << 16) >= STREAM_CHUNK);
+    } else
+        say("no need");
+    for (i = 0; i < STREAM_CHUNK; i++)
+        pcm[i] = (uint8_t)((i & 16u) ? 0x40 : 0xC0);
+    a[0] = (uint8_t)s;
+    a[1] = (uint8_t)(s >> 8);
+    check("stream data", snd_load(SOP_STREAM_DATA, a, 2, pcm, STREAM_CHUNK, &n, 0));
+    check("stream end", snd_cmd(SOP_STREAM_END, a, 2, 0, 0));
+    if (next_ev(SEV_STREAM_ENDED, &ev, 3000, &others))
+        sayn("stream ended", word(ev.data) == s);
+    else
+        say("no stream ended");
+    check("stream close", snd_cmd(SOP_STREAM_CLOSE, a, 2, 0, 0));
+    sayn("others", others);
+    /* INK_SOUND off: the MOD played to its end again, and nothing queued. */
+    check("enable", in_enable(0, &n));
+    check("flush", in_flush(&n));
+    a[0] = (uint8_t)h;
+    a[1] = (uint8_t)(h >> 8);
+    a[5] = (uint8_t)200u;
+    a[6] = 0;
+    check("play", snd_cmd(SOP_MOD_PLAY, a, sizeof a, 0, 0));
+    check("sleep", tm_sleep(500));
+    st.len = sizeof st;
+    check("status", in_status(&st));
+    sayn("not opted waiting", st.waiting);
+    check("input close", in_close());
+    check("close", snd_close());
+    say("events done");
+}
+
 static void child(void)
 {
     struct snd_info v;
@@ -331,8 +650,15 @@ int main(void)
         checks();
     else if (same(a, "child"))
         child();
+    else if (same(a, "floads"))
+        floads();
+    else if (same(a, "ferrors"))
+        ferrors();
+    else if (same(a, "events"))
+        events();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         check("open", snd_open());
+        check("input", in_open(INK_SOUND, 0)); /* (S12e) the card's events too */
         check("volume", two(SOP_VOLUME, 80, 80));
         check("mix", two(SOP_MIX, SSRC_MOD, 0));
         h = load_mod(0);
@@ -349,6 +675,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("info, bell, play, checks, exit, fault or spin");
+        say("info, bell, play, checks, floads, ferrors, events, exit, fault or spin");
     return 0;
 }

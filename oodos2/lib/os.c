@@ -420,6 +420,24 @@ unsigned vid_vsync(void)
     return vid_draw(VOP_VSYNC, 0, 0);
 }
 
+/* (S12e) VID_FLOAD: the surface's bytes from offset on, from the file's position. */
+unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length, unsigned long *loaded)
+{
+    struct vid_fload b;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.surf = surf;
+    b.file = file;
+    b.flags = 0;
+    b.offset = offset;
+    b.length = length;
+    e = fs_ptr(VID_FLOAD, &b, 0);
+    if (!e && loaded)
+        *loaded = b.length;
+    return e;
+}
+
 /* Group $11, sound (S12c: hw/future/s12c-sound.md). */
 unsigned snd_info(struct snd_info *b)
 {
@@ -474,6 +492,28 @@ unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsi
     e = fs_ptr(SND_CMD, &b, 0);
     if (!e && reslen)
         *reslen = b.reslen;
+    return e;
+}
+
+/* (S12e) SND_FLOAD: SND_LOAD's block, its data the file's handle. */
+unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length,
+                   unsigned *obj, void *result, unsigned long *loaded)
+{
+    struct snd_load b;
+    unsigned e, i;
+
+    b.len = sizeof b;
+    b.op = op;
+    b.arglen = arglen;
+    b.args = args;
+    b.data = (const void *)(unsigned long)file;
+    b.length = length;
+    e = fs_ptr(SND_FLOAD, &b, obj);
+    if (!e && result)
+        for (i = 0; i < sizeof b.result; i++)
+            ((uint8_t *)result)[i] = b.result[i];
+    if (!e && loaded)
+        *loaded = b.length;
     return e;
 }
 

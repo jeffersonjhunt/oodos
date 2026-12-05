@@ -272,6 +272,37 @@ TEST(break_in_a_program_holding_the_display_gives_it_back)
     m.console_back();
 }
 
+// ---- (S12e) a surface loaded from a file ---------------------------------------------------------------------------
+
+TEST(a_surface_is_filled_from_a_file_and_the_refusals_are_said)
+{
+    Apps m;
+    command(m, "VIDT fload");
+    REQUIRE(m.until("vidt: bands\r\n", 120000));
+    m.frames();
+    CHECK(m.pixel(10, 10, RED)); // BANDS.BIN: entries 1-4, 120 rows each
+    CHECK(m.pixel(600, 130, GREEN));
+    CHECK(m.pixel(320, 250, BLUE));
+    CHECK(m.pixel(10, 479, YELLOW));
+    const std::string &o = m.out;
+    const size_t at = o.find("vidt: surface ");
+    REQUIRE(at != std::string::npos);
+    const uint16_t s = static_cast<uint16_t>(std::stoul(o.substr(at + 14)));
+    const std::vector<uint8_t> got = m.card().handle_read(s, 0, W * 480);
+    std::vector<uint8_t> want(W * 480);
+    for (size_t i = 0; i < want.size(); ++i)
+        want[i] = static_cast<uint8_t>(1 + i / (W * 120));
+    CHECK(got == want);
+    m.key_then("vidt: fload done\r\n");
+    REQUIRE(prompt(m));
+    CHECK(has(o, "vidt: loaded kb 300"));
+    CHECK(has(o, "vidt: past the file " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: not a surface " + std::to_string(E_NOTFOUND)));
+    CHECK(has(o, "vidt: past the surface " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: not open " + std::to_string(E_NOTFOUND)));
+    m.console_back();
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

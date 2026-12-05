@@ -29,6 +29,11 @@
 ; The open saves what the owner may change (REPEAT, KBCFG, MCTRL, MAXX, MAXY; LEDS, which can't be read, as the
 ; kernel last wrote it); the close, or the owner's end (in_end, from dev_end), puts them back, turns the card's
 ; interrupts back to the key's alone and empties the queue.
+;
+; S12e (hw/future/s12e-loads-events.md): one more kind, INK_SOUND, the sound card's events (IEK_SOUND), for an owner
+; that holds the sound card too. They come from sound.s (its handler, or the main line's dp_wait) by in_sound, into
+; the same queue; sound.s asks the card for them while snd_listen says someone is listening, which the open, the
+; close, IN_ENABLE and the end here ask it again. INK_SOUND is no USB card's bit: it is kept out of IEN and ISR.
 
         .include "kernel.inc"
         .macpack longbranch
@@ -60,6 +65,7 @@ iq_press:       .res    2              ; the pass's last press's slot in iq_buf,
 ie_rec:         .res    IE_SIZE        ; the event being made
 ie_now:         .res    4              ; the pass's time
 in_blk:         .res    ISB_SIZE       ; IN_STATUS's and IN_CONFIG's block, made here and copied
+is_n:           .res    2              ; (S12e) in_sound's: the card's payload's bytes
         .assert ISB_SIZE >= ICB_SIZE, error, "in_blk: room for IN_CONFIG's block"
         .assert IN_QUEUE * IE_SIZE <= $FFFF && (IN_QUEUE & (IN_QUEUE - 1)) = 0 && IN_QUEUE <= 128, error, "IN_QUEUE"
 
@@ -276,6 +282,61 @@ in_char:
 @fed:   clc
         rts
 
+; in_sound: (S12e: sound.s's sn_deliver, interrupts off, any D) the sound card's event at X (in this bank: the
+; protocol's record, its header then its payload) queued as an IEK_SOUND event, if the owner enabled INK_SOUND (it
+; holds the card: sound.s asks only then); its time sound.s's sn_when (the card's stamp on the kernel's clock). The
+; card's kind and status into IES_EVENT and IES_STATUS, its payload's first 8 bytes into IES_DATA (0 past it); a
+; payload of 10 bytes or more has its +6-9 held to +6-7 ($FFFF if more). A, X and Y changed.
+in_sound:
+        .a8
+        .i16
+        lda     in_kinds
+        and     #INK_SOUND
+        beq     @ret
+        phx
+        ldx     #IE_SIZE - 1
+:       stz     ie_rec,x
+        dex
+        bpl     :-
+        plx
+        lda     #IEK_SOUND
+        sta     ie_rec + IE_KIND
+        lda     a:DP_ER_KIND,x
+        sta     ie_rec + IES_EVENT
+        lda     a:DP_ER_STATUS,x
+        sta     ie_rec + IES_STATUS
+        A16
+        lda     sn_when
+        sta     ie_rec + IE_TIME
+        lda     sn_when + 2
+        sta     ie_rec + IE_TIME + 2
+        lda     a:DP_ER_LEN,x
+        and     #$00FF
+        sta     is_n
+        A8
+        ldy     #0
+@copy:  cpy     is_n
+        bcs     @held
+        cpy     #8
+        bcs     @held
+        lda     a:DP_ER_DATA,x
+        sta     ie_rec + IES_DATA,y
+        inx
+        iny
+        bra     @copy
+@held:  lda     is_n                   ; (X now at the payload's +8 when it is that long)
+        cmp     #10
+        bcc     @put
+        lda     a:DP_ER_DATA,x
+        ora     a:DP_ER_DATA + 1,x
+        beq     @put
+        lda     #$FF
+        sta     ie_rec + IES_DATA + 6
+        sta     ie_rec + IES_DATA + 7
+@put:   jsr     iq_put
+@ret:   rts
+        .assert IES_DATA + 8 = IE_SIZE, error, "in_sound: IES_DATA's 8 bytes end the record"
+
 ; ie_start: ie_rec cleared, its time the pass's and its modifiers in_mods. X kept; A changed.
 ie_start:
         .a8
@@ -402,14 +463,16 @@ in_setkinds:
         bcc     :-
 @set:   pla
         sta     in_kinds
-        and     #<~INK_KEY             ; the others' pending bits cleared (the key's is the console's)
-        sta     f:USB_ISR
+        and     #USB_IRQ_ALL & <~INK_KEY ; the others' pending bits cleared (the key's is the console's; INK_SOUND
+        sta     f:USB_ISR              ;   isn't the card's)
         lda     in_kinds
+        and     #USB_IRQ_ALL
         ora     #USB_IRQ_KEY
         sta     f:USB_IEN
         rts
         .assert INK_KEY = USB_IRQ_KEY && INK_MOUSE = USB_IRQ_MOUSE && INK_GAME = USB_IRQ_GAME, error, "INK_: IEN's bits"
         .assert INK_DEVICE = USB_IRQ_DEVICE && INK_PAD = USB_IRQ_PAD, error, "INK_: IEN's bits"
+        .assert (INK_SOUND & USB_IRQ_ALL) = 0, error, "INK_SOUND: no USB card's bit"
 
 ; in_release: the device given back: the card's settings as the open found them, its interrupts the key's alone, the
 ; queue emptied, no owner. Interrupts off. A, X changed.
@@ -455,6 +518,7 @@ in_end:
         sei
         jsr     in_release
         plp
+        jsr     snd_listen             ; (S12e) the sound card's events no longer its
 :       rts
 
 ; --- the calls (the main line: A, X and Y 16 bits, the kernel's D and data bank) ----------------------------------
@@ -525,6 +589,7 @@ in_open:
         plp
         A16
         pla
+        jsr     snd_listen             ; (S12e) the sound card's events, if it holds that too and asked
         lda     #0
         clc
         rts
@@ -542,6 +607,7 @@ in_close:
         jsr     in_release
         plp
         A16
+        jsr     snd_listen             ; (S12e)
         lda     #0
         clc
 :       rts
@@ -674,6 +740,7 @@ in_enable:
         plp
         A16
         pla
+        jsr     snd_listen             ; (S12e) INK_SOUND turned on or off
         lda     in_kinds
         and     #$00FF
         clc

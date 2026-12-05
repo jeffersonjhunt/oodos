@@ -1699,6 +1699,10 @@ question 15.
     sectors (4 KB) a READ so the CPU is held under a tick; an apple-do image on the card goes through the buffer
     too (its 256-byte sectors are skewed in the track buffer), and M: by DMAGO from banks C–D.* It doesn't wait for vertical blank: a program that cares loads
     into the hidden buffer and flips.
+    *Answered on the OO-2 (OODOS 2.x, stage S12e, build 14, 2026-12-05):* function 83's `DM_LOAD` is 1.x's answer; 2.x's is
+    one kernel mechanism, a file streamed into a card through a 4 KB kernel buffer by the card's DMA channel, offered
+    as `VID_FLOAD` (a video surface) and `SND_FLOAD` (any of the sound card's loads), on OOFS and CP/M volumes alike
+    ([future/s12e-loads-events.md](future/s12e-loads-events.md)).
 14. **Interrupts during a BDOS call.** *New (2026-11-07).* Today a call runs masked from start to finish, so a
     1 kHz tick loses every tick of a call longer than a millisecond, which is any disk read, and the frame
     counter loses frames. **Recommended:** the BDOS runs with interrupts enabled. The dispatcher lives in common

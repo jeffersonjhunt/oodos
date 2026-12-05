@@ -21,6 +21,10 @@
 ; the sprites and the border are the program's to set. VID_CLOSE, or the program's end however it ends (vid_end,
 ; from dev.s's dev_end, in oscall.s's prog_end: OS_EXIT, RTL, Break, BRK or COP), puts the console's screen back: its registers, its
 ; palette, its text where it was; the program's surfaces are unmapped then, and freed at its end.
+;
+; S12e (hw/future/s12e-loads-events.md): VID_FLOAD, a surface's bytes from a file the program has open, by the
+; protocol's MEM_WRITE and DMA channel 1 (the card's from reset, D5), a piece at a time through the kernel's buffer
+; (fload.s), so a surface larger than the program's memory loads without its being staged.
 
         .include "kernel.inc"
 
@@ -80,6 +84,7 @@ vd_n:           .res    2              ; a count
 vd_w:           .res    2              ; a word
 vs_own:         .res    VID_SURFACES   ; each surface's owner, 0 free
 vd_buf:         .res    VIN_SIZE       ; VID_INFO's answer, before it is copied out
+vd_tot:         .res    4              ; (S12e) VID_FLOAD's bytes
 
         .code
         .a8
@@ -1240,6 +1245,91 @@ vd_surf:
         sec
         rts
 
+; VID_FLOAD: (S12e) A/Y the caller's block (VFB_SIZE bytes at least): VFB_LENGTH bytes of the caller's file VFB_FILE,
+; from its position (0: to its end), into the caller's surface VFB_SURF at VFB_OFFSET, by MEM_WRITE: the transfer
+; opened, fed by fload.s's fl_feed on DMA channel 1, the card's XFERDONE waited for. VFB_LENGTH the bytes loaded. A
+; 0. A failure part way leaves the surface as the bytes that came made it.
+vid_fload:
+        .a16
+        .i16
+        jsr     vd_enter
+        jsr     vd_held
+        RETCS
+        jsr     vd_block
+        lda     [vd_p]
+        cmp     #VFB_SIZE
+        LCC     vd_badarg
+        ldy     #VFB_FLAGS
+        lda     [vd_p],y
+        LNE     vd_badarg
+        ldy     #VFB_SURF
+        lda     [vd_p],y
+        jsr     vd_surf
+        RETCS
+        ldy     #VFB_FILE              ; the file: the caller's handle, its bytes there
+        lda     [vd_p],y
+        sta     fl_fh
+        ldy     #VFB_LENGTH
+        lda     [vd_p],y
+        sta     fl_left
+        iny
+        iny
+        lda     [vd_p],y
+        sta     fl_left + 2
+        jsr     fl_length
+        RETCS
+        lda     vd_w                   ; MEM_WRITE: +0-1 the surface, +2-5 the offset, +6-9 the length
+        sta     dp_cmd + DP_CR_ARGS
+        ldy     #VFB_OFFSET
+        lda     [vd_p],y
+        sta     dp_cmd + DP_CR_ARGS + 2
+        iny
+        iny
+        lda     [vd_p],y
+        sta     dp_cmd + DP_CR_ARGS + 4
+        lda     fl_left
+        sta     dp_cmd + DP_CR_ARGS + 6
+        sta     vd_tot
+        lda     fl_left + 2
+        sta     dp_cmd + DP_CR_ARGS + 8
+        sta     vd_tot + 2
+        A8
+        lda     #DP_MEM_WRITE
+        ldx     #10
+        jsr     dp_hdr
+        jsr     vd_do                  ; the REPLY: the transfer open (the card's E_RANGE past the surface)
+        bcc     :+
+        jmp     vd_cerr
+:       lda     #<DMA_B1
+        sta     fl_reg
+        stz     fl_reg + 1
+        lda     #DMA_CH1
+        sta     fl_ch
+        ldy     #DP_FEATURES           ; words through DP_DATA, if the card takes them
+        lda     [vb],y
+        and     #DP_F_WIDE
+        beq     :+
+        lda     #DMA_WIDE
+:       ora     #DMA_MOD_VIDEO
+        sta     fl_card
+        A16
+        jsr     fl_feed
+        RETCS                          ; (fl_feed's error: the transfer ended, its XFERDONE taken)
+        A8
+        lda     #DP_EV_XFERDONE        ; the card's end of it
+        jsr     dp_wait
+        bcc     :+
+        jmp     vd_cerr
+:       A16
+        ldy     #VFB_LENGTH
+        lda     vd_tot
+        sta     [vd_p],y
+        iny
+        iny
+        lda     vd_tot + 2
+        sta     [vd_p],y
+        jmp     vd_ok
+
 ; vd_surf0: the word at Y in the caller's block a surface of the caller's, or 0 (none). Carry set and A the error
 ; if not. A16 XY16; X changed.
 vd_surf0:
@@ -1292,12 +1382,12 @@ vd_cerr:
 g_vid:          .word   .loword(vid_info), .loword(vid_open), .loword(vid_close), .loword(vid_alloc)
                 .word   .loword(vid_free), .loword(vid_map), .loword(vid_unmap), .loword(vid_palset)
                 .word   .loword(vid_palget), .loword(vid_layer), .loword(vid_display), .loword(vid_sprites)
-                .word   .loword(vid_draw)
+                .word   .loword(vid_draw), .loword(vid_fload)
 VID_OPS         = (* - g_vid) / 2
         .assert VID_INFO = $1000 && VID_OPEN = $1001 && VID_CLOSE = $1002 && VID_ALLOC = $1003, error, "g_vid"
         .assert VID_FREE = $1004 && VID_MAP = $1005 && VID_UNMAP = $1006 && VID_PALSET = $1007, error, "g_vid"
         .assert VID_PALGET = $1008 && VID_LAYER = $1009 && VID_DISPLAY = $100A, error, "g_vid"
-        .assert VID_SPRITES = $100B && VID_DRAW = $100C, error, "g_vid: os.inc's group $10"
+        .assert VID_SPRITES = $100B && VID_DRAW = $100C && VID_FLOAD = $100D, error, "g_vid: os.inc's group $10"
         .assert VSP_SIZE = VPB_SIZE && VSP_FIRST = VPB_FIRST && VSP_COUNT = VPB_COUNT && VSP_BUF = VPB_BUF, error, "vd_range"
 
 ; VID_DRAW's operations: the opcode (a word), then the offsets of the surfaces its arguments name ($FF none; DR_FONT

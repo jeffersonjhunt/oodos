@@ -18,6 +18,16 @@
 ; start left it: CTRL's RESET again (everything stopped, the volumes, the mix and the EQ as they were), then each of
 ; the holder's objects freed by MEM_FREE (never FREEALL). The bell rings whoever holds the card: BEL on the console
 ; is the kernel's (k_putc), as 1.x's BEL rang the card's bell.
+;
+; S12e (hw/future/s12e-loads-events.md) adds two things. SND_FLOAD: a load whose bytes come from a file the holder
+; has open, read by the kernel a piece at a time and moved by DMA (fload.s), so the program never holds the object
+; whole. And the card's events, for the holder that also owns the input device and asked for them (input.s's
+; INK_SOUND): the kernel then asks the card for every class event (EVENTS SN_EVMASK) and turns the card's interrupt
+; on (DP_IEN's EVT); its handler (snd_irq, on the card's ID) reads them out of the ring into the input group's queue
+; as IEK_SOUND events, their time the card's stamp on the kernel's clock. While the kernel's main line uses the card
+; (sn_take to sn_give, around every call and the bell) the handler stays off it, so the ring has one reader at a
+; time; an event dp_wait passes over meanwhile is delivered by it instead (sn_pass). With no listener, EVENTS stays 0
+; and the interrupt off, as S12c had it.
 
         .include "kernel.inc"
 
@@ -29,6 +39,9 @@ LT_OLD          = $02                  ;   its +0-1 an object of the caller's (S
 ARGS_MAX        = DP_REC_MAX - DP_CR_HDR ; a command's arguments, at most
 LOAD_RES        = 8                    ; SND_LOAD's results: XFERDONE's after its count, at most (TUNE_LOAD's 7)
 INFO_N          = 8                    ; SND_INFO's: the card's INFO report's first bytes (its +8-15 reserved)
+SN_EVMASK       = $017C                ; (S12e) EVENTS's groups for a listener: tunes (2), voices (3), music (4),
+                                       ;   streams (5), the beep (6), MOD (8)
+SD_ROOM         = DP_ER_HDR + 16       ; an event's bytes the handler keeps: its header and the payload's first 16
 
 ; Long branches, past by address (*+n), so that they leave the labels alone (video.s's).
 .macro LCS target
@@ -74,6 +87,21 @@ sn_left:        .res    4              ;   how many are still to go,
 sn_cnt:         .res    2              ;   and this piece's (0: 65,536)
 sh_used:        .res    SND_OBJECTS    ; each object slot: 1 the holder's, 0 free
 sn_buf:         .res    SNI_SIZE       ; SND_INFO's answer, before it is copied out
+sn_file:        .res    2              ; (S12e) bit 15: the load is SND_FLOAD's, from a file
+sn_total:       .res    4              ;   its bytes
+sn_err:         .res    2              ;   an error kept while the new object is freed
+sn_x:           .res    2              ; the card's block's offset from IO_BASE (its module x $1000), for the handler
+sn_irqok:       .res    1              ; bit 7: the handler is registered on the card's ID
+sn_lis:         .res    1              ; bit 7: the card's events go to its holder's input queue (snd_listen)
+sn_new:         .res    1              ;   snd_listen's choice
+sn_hold:        .res    1              ; the main line is using the card's rings: the handler keeps off (a count)
+sn_when:        .res    4              ; an event's time on the kernel's clock (sn_deliver, for input.s's in_sound)
+sd_now:         .res    4              ;   the card's clock now, then the event's age
+sd_tail:        .res    2              ; the handler's place in the event ring,
+sd_head:        .res    2              ;   the card's,
+sd_n:           .res    2              ;   an event's bytes kept,
+sd_ev:          .res    SD_ROOM        ;   and the event (apart from dp.s's dp_ev: the main line may be using it)
+sn_irec:        .res    IH_REC         ; the handler's record, for irq_register
 
         .code
         .a8
@@ -112,12 +140,15 @@ snd_init:
         iny
         bra     @find
 @found: lda     kr_cards + RC_MODULE,x
+        sta     sn_new                 ; (its ID, for the handler: the module's)
         asl     a
         asl     a
         asl     a
         asl     a
         sta     sb + 1
+        sta     sn_x + 1
         stz     sb
+        stz     sn_x
         lda     #^IO_BASE
         sta     sb + 2
         lda     kr_cards + RC_ID,x     ; revision 3, the one OODOS drives
@@ -166,7 +197,27 @@ snd_init:
 :       sta     sn_wide
         lda     #$80
         sta     sn_up
-        rts
+        ;  (S12e) The handler for the card's events, on its ID; its interrupt stays off until a program listens.
+        stz     sn_lis
+        stz     sn_hold
+        stz     sn_irqok
+        A16
+        lda     #.loword(snd_irq)
+        sta     sn_irec + IH_CODE
+        lda     #^snd_irq              ; (the bank, and the 0 above it)
+        sta     sn_irec + IH_CODE + 2
+        lda     k_idp
+        sta     sn_irec + IH_DP
+        A8
+        lda     #OS_BANK
+        sta     sn_irec + IH_DBR
+        lda     sn_new
+        ldx     #.loword(sn_irec)
+        jsr     irq_register
+        bcs     :+                     ; (taken: no events; loads and commands as before)
+        lda     #$80
+        sta     sn_irqok
+:       rts
 @fail:  ldx     #.loword(s_failed)
 @say:   phx
         ldx     #.loword(s_sound)
@@ -225,10 +276,12 @@ snd_bell:
         pha
         phx
         phy
+        jsr     sn_take
         lda     #SOUND_BELL
         ldx     #0
         jsr     dp_hdr
         jsr     sn_do
+        jsr     sn_give
         ply
         plx
         pla
@@ -245,7 +298,10 @@ snd_end:
         bpl     :+
         cmp     sn_owner
         bne     :+
+        jsr     sn_take
         jsr     sn_close
+        jsr     sn_give
+        jsr     snd_listen             ; (S12e) its events no longer anyone's
 :       rts
 
 ; sn_close: the card given back, as the start left it: any transfer's channel stopped; CTRL's RESET (every sound
@@ -375,7 +431,10 @@ snd_open:
         jmp     sn_nodev
 :       A16
         ldx     #.loword(sn_owner)
-        jmp     dv_claim
+        jsr     dv_claim
+        RETCS
+        jsr     snd_listen             ; (S12e) its events, if it owns the input device and asked for them
+        jmp     sn_ok
 
 ; SND_CLOSE: the card given back (sn_close). A 0.
 snd_close:
@@ -386,6 +445,7 @@ snd_close:
         RETCS
         A8
         jsr     sn_close
+        jsr     snd_listen             ; (S12e) its events no longer anyone's
         jmp     sn_ok
 
 ; SND_FREE: A an object of the caller's: MEM_FREE (the card stops it first if it plays). Its slot is free afterwards
@@ -541,9 +601,20 @@ snd_command:
 ; the card takes them but for the handle and the length, which the kernel puts in; then SNL_LENGTH bytes from
 ; SNL_DATA into the card by DMA channel 2, and the card's XFERDONE waited for. Its results after the bytes moved
 ; into SNL_RESULT. A the new object (0 for EFFECT_LOAD and STREAM_DATA).
+; SND_FLOAD (S12e): the same, its bytes from the caller's file SNL_FILE (its +2-3 reserved, 0), from the file's
+; position: SNL_LENGTH of them, or with 0 the rest of the file; read a piece at a time into the kernel's buffer and
+; moved by the same channel (fload.s). SNL_LENGTH the bytes loaded, on success.
 snd_load:
         .a16
         .i16
+        ldx     #0
+        bra     sn_load
+snd_fload:
+        .a16
+        .i16
+        ldx     #$8000
+sn_load:
+        stx     sn_file
         sta     sn_a
         sty     sn_y
         ldx     #.loword(sn_owner)
@@ -584,15 +655,38 @@ snd_load:
         lda     sn_len
         cmp     #2
         LCC     sn_badarg
-:       ;  The data: 1 byte at least, below the top megabyte (the aperture, the I/O and the ROM), not past it.
-        ldy     #SNL_LENGTH
+:       ldy     #SNL_LENGTH
         lda     [dv_p],y
         sta     sn_left
         iny
         iny
         lda     [dv_p],y
         sta     sn_left + 2
-        ora     sn_left
+        bit     sn_file
+        bpl     @mem
+        ;  (S12e) The data in a file: the caller's handle, its bytes there (fload.s's fl_length: 0 is to its end).
+        ldy     #SNL_FILE + 2
+        lda     [dv_p],y
+        LNE     sn_badarg
+        ldy     #SNL_FILE
+        lda     [dv_p],y
+        sta     fl_fh
+        lda     sn_left
+        sta     fl_left
+        lda     sn_left + 2
+        sta     fl_left + 2
+        jsr     fl_length
+        RETCS
+        lda     fl_left
+        sta     sn_left
+        sta     sn_total
+        lda     fl_left + 2
+        sta     sn_left + 2
+        sta     sn_total + 2
+        bra     @rec
+@mem:   ;  The data in memory: 1 byte at least, below the top megabyte (the aperture, the I/O and the ROM), not past it.
+        lda     sn_left
+        ora     sn_left + 2
         LEQ     sn_badarg
         lda     sn_left + 2
         cmp     #$0100                 ; (16 MB or more: past the end anyway)
@@ -608,11 +702,11 @@ snd_load:
         sta     sn_at + 2
         adc     sn_left + 2
         cmp     #^VIDEO_APERTURE       ; the end, at most $F00000
-        bcc     :+
+        bcc     @rec
         LNE     sn_badarg
         lda     sn_n
         LNE     sn_badarg
-:       ;  The record: the given arguments, 0 to the fields the kernel fills, then its handle and the length.
+@rec:   ;  The record: the given arguments, 0 to the fields the kernel fills, then its handle and the length.
         ldy     #SNL_ARGS
         jsr     dv_buf
         jsr     sn_args
@@ -648,23 +742,40 @@ snd_load:
         jsr     sn_do                  ; the REPLY: the transfer open
         bcc     :+
         jmp     sn_cerr
-:       jsr     sn_feed
-        bcc     :+
+:       bit     sn_file + 1
+        bmi     @file
+        jsr     sn_feed
+        bcc     @done
         lda     #DP_TIMEOUT            ; (E_IO)
         sta     dp_stat
         bra     @lfail
-:       lda     #DP_EV_XFERDONE        ; the card's check of what came
+@file:  lda     #<DMA_B2               ; (S12e) the file's bytes, by the same channel
+        sta     fl_reg
+        stz     fl_reg + 1
+        lda     #DMA_CH2
+        sta     fl_ch
+        lda     sn_wide
+        ora     #DMA_MOD_SOUND
+        sta     fl_card
+        A16
+        jsr     fl_feed
+        bcc     @done16
+        sta     sn_err                 ; (the error is fl_feed's, not the card's)
+        A8
+        jsr     sn_unmake
+        A16
+        lda     sn_err
+        sec
+        rts
+@done16:
+        A8
+@done:  lda     #DP_EV_XFERDONE        ; the card's check of what came
         jsr     sn_wait
         bcc     @lok
 @lfail: lda     dp_stat                ; a new object the card may have made: freed, whatever it says
         pha
-        lda     sn_fl
-        and     #LT_NEW
-        beq     :+
-        ldx     sn_h
-        lda     #DP_MEM_FREE
-        jsr     sn_hcmd
-:       pla
+        jsr     sn_unmake
+        pla
         sta     dp_stat
         jmp     sn_cerr
 @lok:       ;  The results after its bytes moved: XFERDONE's +4 on, 0 past them.
@@ -695,9 +806,31 @@ snd_load:
         lda     #1
         sta     sh_used,x
 :       A16
-        lda     sn_h
+        bit     sn_file
+        bpl     :+
+        ldy     #SNL_LENGTH            ; (S12e) the bytes loaded
+        lda     sn_total
+        sta     [dv_p],y
+        iny
+        iny
+        lda     sn_total + 2
+        sta     [dv_p],y
+:       lda     sn_h
         clc
         rts
+
+; sn_unmake: a load failed after its command: the new object the card may have made (LT_NEW's) freed, whatever the
+; card says. A8 XY16; A, X and Y changed.
+sn_unmake:
+        .a8
+        .i16
+        lda     sn_fl
+        and     #LT_NEW
+        beq     :+
+        ldx     sn_h
+        lda     #DP_MEM_FREE
+        jsr     sn_hcmd
+:       rts
 
 ; sn_feed: the open transfer fed from sn_at, sn_left bytes, by DMA channel 2 in demand mode, memory to the card, a
 ; piece of 64 KB at most at a time (COUNT is 16 bits), each piece's terminal count waited for (1 s at most: the card
@@ -792,6 +925,282 @@ sn_wait:
         jsr     sn_use
         pla
         jmp     dp_wait
+
+; --- the calls' wrappers (S12e) ------------------------------------------------------------------------------------
+; Each of group $11's calls as oscall.s calls it, between sn_take and sn_give, so that the card's handler keeps off
+; the rings while the call uses them. A and Y in as the caller gave them; A, X and carry out as the call left them.
+w_info:         jsr     sn_take
+                jsr     snd_info
+                jmp     sn_give
+w_open:         jsr     sn_take
+                jsr     snd_open
+                jmp     sn_give
+w_close:        jsr     sn_take
+                jsr     snd_close
+                jmp     sn_give
+w_load:         jsr     sn_take
+                jsr     snd_load
+                jmp     sn_give
+w_free:         jsr     sn_take
+                jsr     snd_free
+                jmp     sn_give
+w_command:      jsr     sn_take
+                jsr     snd_command
+                jmp     sn_give
+w_fload:        jsr     sn_take
+                jsr     snd_fload
+                jmp     sn_give
+
+; --- the card's events (S12e) ---------------------------------------------------------------------------------------
+
+; sn_take: the main line takes the card's rings: its interrupt off (DP_IEN 0) and sn_hold counted up, so the handler
+; keeps off them (it turns the interrupt off again if it is entered meanwhile). Pairs with sn_give; they nest. Any
+; widths (X and Y 16 bits); A, X, Y and the flags kept.
+sn_take:
+        php
+        sep     #$20
+        .a8
+        pha
+        bit     sn_up
+        bpl     :+
+        phx
+        ldx     sn_x
+        lda     #0
+        sta     f:IO_BASE + DP_IEN,x
+        plx
+:       inc     sn_hold
+        pla
+        plp
+        rts
+
+; sn_give: sn_take's end: sn_hold counted down, and at 0, with a listener, the card's interrupt on again (DP_IEN's
+; EVT: a level, so events that came meanwhile are served at once). Any widths; A, X, Y and the flags kept.
+sn_give:
+        php
+        sep     #$20
+        .a8
+        pha
+        dec     sn_hold
+        bne     :+
+        bit     sn_lis
+        bpl     :+
+        phx
+        ldx     sn_x
+        lda     #DP_IRQ_EVT
+        sta     f:IO_BASE + DP_IEN,x
+        plx
+:       pla
+        plp
+        rts
+
+; snd_listen: (the open and the close here, and input.s's open, enable, close and end) whether the card's events go
+; to a program's input queue now: the card up and held, the input device owned by the same program with INK_SOUND
+; enabled, and the handler registered. On a change: to on, the ring's old events dropped, EVENTS SN_EVMASK (every
+; class group), sn_lis set; to off, sn_lis cleared, EVENTS 0, the ring's events dropped; the interrupt on or off
+; with it. The main line; A, X and Y changed; widths kept.
+snd_listen:
+        php
+        sep     #$20
+        .a8
+        lda     #0
+        bit     sn_up
+        bpl     @want
+        bit     sn_irqok
+        bpl     @want
+        lda     sn_owner
+        beq     @want
+        cmp     in_own
+        bne     @no
+        lda     in_kinds
+        and     #INK_SOUND
+        beq     @want
+        lda     #$80
+        bra     @want
+@no:    lda     #0
+@want:  cmp     sn_lis
+        beq     @done
+        sta     sn_new
+        jsr     sn_take
+        bit     sn_new
+        bpl     @off
+        jsr     sn_drop                ; to on: what the ring held from before, dropped first
+        lda     #<SN_EVMASK
+        sta     dp_cmd + DP_CR_ARGS
+        lda     #>SN_EVMASK
+        sta     dp_cmd + DP_CR_ARGS + 1
+        lda     #DP_EVENTS
+        ldx     #2
+        jsr     dp_hdr
+        jsr     sn_do
+        lda     #$80
+        sta     sn_lis
+        bra     @give
+@off:   stz     sn_lis
+        jsr     sn_quiet               ; EVENTS 0
+        jsr     sn_drop
+@give:  jsr     sn_give
+@done:  plp
+        rts
+
+; sn_drop: the card's event ring read to its head, nothing delivered (sn_lis clear) or as sn_lis says. The main line,
+; between sn_take and sn_give. A, X and Y changed.
+sn_drop:
+        php
+        sei
+        jsr     sn_drain
+        plp
+        rts
+
+; snd_irq: (the dispatcher's, on the card's ID: A the ID, D k_idp, the data bank the kernel's, interrupts off) the
+; card's EVT: its events delivered (sn_drain); or, while the main line holds the card (sn_hold), its interrupt off,
+; for sn_give to turn on again.
+snd_irq:
+        .a8
+        .i16
+        lda     sn_hold
+        beq     :+
+        ldx     sn_x
+        lda     #0
+        sta     f:IO_BASE + DP_IEN,x
+        rtl
+:       jsr     sn_drain
+        rtl
+
+; sn_drain: (interrupts off; any D: absolute and long addresses only) the card's event ring read from DP_EVTTAIL to
+; DP_EVTHEAD: each event's header and its payload's first bytes into sd_ev, its room given back, then delivered
+; (sn_deliver). A, X and Y changed.
+sn_drain:
+        .a8
+        .i16
+        ldx     sn_x
+        lda     f:IO_BASE + DP_EVTTAIL,x
+        sta     sd_tail
+        lda     f:IO_BASE + DP_EVTTAIL + 1,x
+        sta     sd_tail + 1
+@poll:  ldx     sn_x
+        lda     f:IO_BASE + DP_EVTHEAD,x ; (the low byte latches the high)
+        sta     sd_head
+        lda     f:IO_BASE + DP_EVTHEAD + 1,x
+        sta     sd_head + 1
+        A16
+        lda     sd_head
+        cmp     sd_tail
+        bne     :+
+        A8
+        rts
+:       lda     sd_tail
+        clc
+        adc     sn_x
+        tax                            ; X: the record's offset from IO_BASE + DP_EVTRING
+        A8
+        lda     f:IO_BASE + DP_EVTRING,x
+        cmp     #DP_WRAP
+        bne     :+
+        stz     sd_tail                ; the wrap marker: on from 0
+        stz     sd_tail + 1
+        bra     @poll
+:       lda     f:IO_BASE + DP_EVTRING + DP_ER_LEN,x
+        A16
+        and     #$00FF
+        clc
+        adc     #DP_ER_HDR
+        cmp     #SD_ROOM
+        bcc     :+
+        lda     #SD_ROOM
+:       sta     sd_n
+        A8
+        ldy     #0
+:       lda     f:IO_BASE + DP_EVTRING,x
+        sta     sd_ev,y
+        inx
+        iny
+        cpy     sd_n
+        bcc     :-
+        A16
+        lda     sd_ev + DP_ER_LEN
+        and     #$00FF
+        clc
+        adc     #DP_ER_HDR + DP_ALIGN - 1
+        and     #.loword(-DP_ALIGN)
+        clc
+        adc     sd_tail
+        and     #DP_EVT_SIZE - 1
+        sta     sd_tail
+        A8
+        ldx     sn_x
+        lda     sd_tail
+        sta     f:IO_BASE + DP_EVTTAIL,x
+        lda     sd_tail + 1
+        sta     f:IO_BASE + DP_EVTTAIL + 1,x ; the room given back
+        ldx     #.loword(sd_ev)
+        jsr     sn_deliver
+        jmp     @poll
+
+; sn_pass: (dp.s's dp_wait, for an event it passes over: the main line) dp_ev, if it is the sound card's, delivered as
+; the handler's are. A, X and Y changed.
+sn_pass:
+        .a8
+        .i16
+        bit     sn_up
+        bpl     :+
+        lda     dpb + 1
+        cmp     sb + 1
+        bne     :+
+        php
+        sei
+        ldx     #.loword(dp_ev)
+        jsr     sn_deliver
+        plp
+:       rts
+
+; sn_deliver: (interrupts off; any D) the card's event at X (in this bank: the protocol's record, its header then its
+; payload) to the holder's input queue as an IEK_SOUND event (input.s's in_sound), if it is listening (sn_lis) and the
+; event is the class's ($20-$EF) or the protocol's LOST; else dropped. Its time: the kernel's milliseconds now, less
+; the card's age of it (DP_TIME now less the event's stamp). A, X and Y changed.
+sn_deliver:
+        .a8
+        .i16
+        bit     sn_lis
+        bpl     @drop
+        lda     a:DP_ER_KIND,x
+        cmp     #DP_EV_LOST
+        beq     :+
+        cmp     #$20
+        bcc     @drop
+        cmp     #$F0
+        bcs     @drop
+:       phx
+        jsr     k_ms_read              ; the kernel's clock now
+        stx     sn_when
+        sty     sn_when + 2
+        ldx     sn_x                   ; the card's (the low byte latches the rest)
+        lda     f:IO_BASE + DP_TIME,x
+        sta     sd_now
+        lda     f:IO_BASE + DP_TIME + 1,x
+        sta     sd_now + 1
+        lda     f:IO_BASE + DP_TIME + 2,x
+        sta     sd_now + 2
+        lda     f:IO_BASE + DP_TIME + 3,x
+        sta     sd_now + 3
+        plx
+        A16
+        lda     sd_now                 ; its age on the card's clock
+        sec
+        sbc     a:DP_ER_STAMP,x
+        sta     sd_now
+        lda     sd_now + 2
+        sbc     a:DP_ER_STAMP + 2,x
+        sta     sd_now + 2
+        lda     sn_when                ; when, on the kernel's
+        sec
+        sbc     sd_now
+        sta     sn_when
+        lda     sn_when + 2
+        sbc     sd_now + 2
+        sta     sn_when + 2
+        A8
+        jmp     in_sound
+@drop:  rts
 
 ; --- the calls' helpers ---------------------------------------------------------------------------------------------
 
@@ -903,21 +1312,22 @@ sn_w:           .res    2              ; sn_mine's handle
 
         .rodata
 ; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order.
-g_snd:          .word   .loword(snd_info), .loword(snd_open), .loword(snd_close), .loword(snd_load)
-                .word   .loword(snd_free), .loword(snd_command)
-        .assert (* - g_snd) / 2 = (SND_CMD & $FF) + 1, error, "g_snd: oscall.s's SND_OPS"
+; Each through its wrapper (w_, below), which holds the card's handler off while the call uses the card.
+g_snd:          .word   .loword(w_info), .loword(w_open), .loword(w_close), .loword(w_load)
+                .word   .loword(w_free), .loword(w_command), .loword(w_fload)
+        .assert (* - g_snd) / 2 = (SND_FLOAD & $FF) + 1, error, "g_snd: oscall.s's SND_OPS"
         .assert SND_INFO = $1100 && SND_OPEN = $1101 && SND_CLOSE = $1102 && SND_LOAD = $1103, error, "g_snd"
-        .assert SND_FREE = $1104 && SND_CMD = $1105, error, "g_snd: os.inc's group $11"
+        .assert SND_FREE = $1104 && SND_CMD = $1105 && SND_FLOAD = $1106, error, "g_snd: os.inc's group $11"
 
 ; SND_CMD's commands: the card's opcode, then CT_ flags. The loads are SND_LOAD's; the boot sound (BOOTSOUND,
-; BOOT_LOAD) is the ROM's, BELL the console's, MUSIC_THRESH's only use an event, and the protocol's memory and
-; firmware commands the kernel's: none of those is here.
+; BOOT_LOAD) is the ROM's, BELL the console's, and the protocol's memory, firmware and event commands the kernel's:
+; none of those is here. (MUSIC_THRESH, whose only use is an event, came in with S12e's events.)
 ct_tab:         .byte   DP_STOP, 0
                 .byte   SOUND_TUNE_PLAY, 0, SOUND_TUNE_STOP, 0, SOUND_TUNE_PAUSE, 0, SOUND_TUNE_RESUME, 0
                 .byte   SOUND_TUNE_STATUS, CT_ANY, SOUND_TUNE_INFO, 0
                 .byte   SOUND_EFFECT_DEF, 0, SOUND_PLAY, 0, SOUND_VOICE_STOP, 0, SOUND_BANK_FREE, 0
                 .byte   SOUND_MUSIC_PLAY, 0, SOUND_MUSIC_STOP, 0, SOUND_MUSIC_PAUSE, 0, SOUND_MUSIC_RESUME, 0
-                .byte   SOUND_MUSIC_STATUS, CT_ANY
+                .byte   SOUND_MUSIC_STATUS, CT_ANY, SOUND_MUSIC_THRESH, 0  ; (S12e: its event delivered)
                 .byte   SOUND_STREAM_OPEN, CT_NEW, SOUND_STREAM_END, 0, SOUND_STREAM_NEXT, 0
                 .byte   SOUND_STREAM_PAUSE, 0, SOUND_STREAM_RESUME, 0, SOUND_STREAM_FLUSH, 0
                 .byte   SOUND_STREAM_STATUS, 0, SOUND_STREAM_CLOSE, CT_GONE
@@ -929,7 +1339,7 @@ ct_tab:         .byte   DP_STOP, 0
                 .byte   SOUND_INFO, CT_ANY
 CT_SIZE         = * - ct_tab
         .assert SOP_STOP = DP_STOP && SOP_TUNE_PLAY = SOUND_TUNE_PLAY, error, "ct_tab: os.inc's SOP_"
-        .assert SOP_INFO = SOUND_INFO, error, "ct_tab: os.inc's SOP_"
+        .assert SOP_INFO = SOUND_INFO && SOP_MUSIC_THRESH = SOUND_MUSIC_THRESH, error, "ct_tab: os.inc's SOP_"
         .assert SOP_STREAM_OPEN = SOUND_STREAM_OPEN && SOP_MOD_INFO = SOUND_MOD_INFO, error, "ct_tab: os.inc's SOP_"
 
 ; SND_LOAD's loads: the card's opcode, the arguments' bytes the kernel fills up to, the length's offset in them, then

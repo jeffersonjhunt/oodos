@@ -476,8 +476,8 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
-VID_OPS         = (VID_DRAW & $FF) + 1  ; (S12b) video.s's g_vid
-SND_OPS         = (SND_CMD & $FF) + 1   ; (S12c) sound.s's g_snd
+VID_OPS         = (VID_FLOAD & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD)
+SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
 g_fs:           .repeat FS_OPS
                 .word   .loword(fs_h)

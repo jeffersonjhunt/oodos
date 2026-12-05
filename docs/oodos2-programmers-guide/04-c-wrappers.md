@@ -57,12 +57,14 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned vid_draw(unsigned op, const void *args, unsigned arglen)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c) | 0, or the error |
 | `unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c)'s FILL | 0, or the error |
 | `unsigned vid_vsync(void)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c)'s VSYNC | 0 at the next vertical blank, or the error |
+| `unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length, unsigned long *loaded)` | [`$100D VID_FLOAD`](03-function-reference.md#os-100d) | 0, and the bytes loaded (if `loaded` isn't 0), or the error |
 | `unsigned snd_info(struct snd_info *b)` | [`$1100 SND_INFO`](03-function-reference.md#os-1100) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned snd_open(void)` | [`$1101 SND_OPEN`](03-function-reference.md#os-1101) | 0, or the error |
 | `unsigned snd_close(void)` | [`$1102 SND_CLOSE`](03-function-reference.md#os-1102) | 0, or the error |
 | `unsigned snd_load(unsigned op, const void *args, unsigned arglen, const void *data, unsigned long length, unsigned *obj, void *result)` | [`$1103 SND_LOAD`](03-function-reference.md#os-1103) | 0, the new object, and the load's 8 bytes of results (if `result` isn't 0) |
 | `unsigned snd_free(unsigned obj)` | [`$1104 SND_FREE`](03-function-reference.md#os-1104) | 0, or the error |
 | `unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsigned *reslen)` | [`$1105 SND_CMD`](03-function-reference.md#os-1105) | 0, and the reply's bytes in `res`, `*reslen` of them |
+| `unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length, unsigned *obj, void *result, unsigned long *loaded)` | [`$1106 SND_FLOAD`](03-function-reference.md#os-1106) | 0, the new object, the load's 8 bytes of results (if `result` isn't 0) and the bytes loaded (if `loaded` isn't 0) |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns

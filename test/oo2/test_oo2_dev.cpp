@@ -42,6 +42,8 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string DEVT = "SYSTEM:/System/Commands/DEVT.816";
     constexpr uint8_t LEFT_SHIFT = 0xE1, PAUSE = 0x48, KEY_A = 0x04, KEY_Z = 0x1D;
+    // The USB card's five kinds (INK_ALL less S12e's INK_SOUND, which is no USB card's bit).
+    constexpr unsigned USB_KINDS = INK_KEY | INK_MOUSE | INK_GAME | INK_DEVICE | INK_PAD;
     // The I/O offsets of the registers the cases read back ($F80000 + offset): the USB card's, the VIA's, COM2's.
     constexpr uint16_t USB = 0xB000, VIA = 0x6040, COM2 = 0x6008;
     constexpr uint16_t U_LEDS = 0x05, U_REPEAT = 0x06, U_KBCFG = 0x07, U_MCTRL = 0x10, U_MAXX = 0x17, U_MAXY = 0x19,
@@ -325,7 +327,7 @@ TEST(the_mouse_a_gamepad_and_the_game_port_make_events_of_their_kinds)
     CHECK(games == 1);
     CHECK(devices == 1);
     const Line s = m.line("is: ");
-    CHECK(s["k"] == INK_ALL && s["pads"] == 1 && s["mb"] == 1 && s["game"] == 2 && s["pd"] == 100);
+    CHECK(s["k"] == USB_KINDS && s["pads"] == 1 && s["mb"] == 1 && s["game"] == 2 && s["pd"] == 100);
     CHECK(m.line("ic: ")["e"] == 0);
     m.end();
 }
@@ -435,7 +437,7 @@ TEST(a_program_that_ends_by_a_fault_or_by_break_has_its_devices_put_back)
     m.start("io 31 256;ik 15 63 1 7 1 100 200;to 1;t1 5;so 2;sf 2 2400 7 2 2 1;sync 1;brk");
     CHECK(m.line("sf: ")["e"] == 0);
     m.sync(1);
-    CHECK(m.io(USB + U_IEN) == INK_ALL);
+    CHECK(m.io(USB + U_IEN) == USB_KINDS);
     CHECK(m.io(USB + U_REPEAT) == 63 && m.io(USB + U_LEDS) == 7 && m.io(USB + U_MCTRL) == 1);
     CHECK((m.io(VIA + V_ACR) & 0xC0) == 0x40);
     CHECK(m.com2().divisor() == 48 && m.com2().lcr() == 0x1E && m.com2().ier() == 0x01);

@@ -450,6 +450,15 @@
   "status": "built"
  },
  {
+  "number": "$100D",
+  "name": "VID_FLOAD",
+  "documented": true,
+  "anchor": "os-100d",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 14",
+  "status": "built"
+ },
+ {
   "number": "$1100",
   "name": "SND_INFO",
   "documented": true,
@@ -501,6 +510,15 @@
   "anchor": "os-1105",
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
+  "number": "$1106",
+  "name": "SND_FLOAD",
+  "documented": true,
+  "anchor": "os-1106",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 14",
   "status": "built"
  },
  {
