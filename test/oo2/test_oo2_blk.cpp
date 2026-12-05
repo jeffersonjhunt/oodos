@@ -6,13 +6,17 @@
  *
  * No program call reaches the block layer in S5, so progs/blkt.s stands in for S6's C: a loop that makes the call
  * the test names (`op`, `req`) through the kernel's far entries (bkf_*, whose addresses the test patches in from
- * BOOT.lbl) and leaves A and the carry for the test. The card is the test card with DISK.IMG beside BOOT.BIN
- * (CMakeLists.txt), in a MemoryMedia that logs each sector written and each FLUSH, in order: what the card saw.
+ * BOOT.lbl) and leaves A and the carry for the test. It is a .816 the shell runs as BLKT, which says where its
+ * variables are and its buffer, a bank of its own (build 9: until then an OO2P image at $020000, started by a
+ * debugging kernel's ^R, its buffer bank $03). The card is the one with the shell and DISK.IMG beside SYSTEM.OOF
+ * (CMakeLists.txt's progcard.img), in a MemoryMedia that logs each sector written and each FLUSH, in order: what the
+ * card saw from the moment BLKT is ready (the boot's mount of SYSTEM.OOF and the shell's syncs are before it). Units
+ * 2-4 are the test's: SYSTEM.OOF is unit 1.
  *
  * The cases: the banner's two lines; reads of the whole card against the image, in multi-sector commands, and a hit
  * not reaching the card; a buffer in DMA-only memory; a read error said (E_IO) and nothing of it cached; DATAW
  * swapped found after a card change and the driver moving bytes, the data right; a card change said (K_E_CHANGED)
- * once, the cache dropped and the new card read, and the idle loop saying one; writes held until a barrier, which
+ * once, the cache dropped and the new card read, and the kernel's console saying one; writes held until a barrier, which
  * puts them on the card before its FLUSH; a barrier's order (no write of a later epoch before an earlier one's);
  * the program's end flushing; eviction under pressure, of clean and dirty sectors; units (an image file mounted,
  * read and written, read-only, unmounted, a range past its end); and a seeded random run against a model
@@ -30,6 +34,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <random>
 #include <string>
@@ -39,8 +44,9 @@ using namespace oodos_rig;
 
 namespace
 {
-    const std::string BLKT = OODOS_BLKT_BIN, BLKT_LBL = OODOS_BLKT_LBL, CARD2 = OODOS_CARD2, DISK = OODOS_DISK_IMG;
-    constexpr uint32_t BASE = 0x020000, BUF = 0x030000, TOPBUF = 0xFC0000;
+    const std::string PROGCARD = OODOS_PROGCARD, DISK = OODOS_DISK_IMG;
+    constexpr uint32_t TOPBUF = 0xFC0000;
+    uint32_t BUF = 0; // BLKT's buffer, a bank of its own: where the loader put it, as it says
     constexpr size_t SECTOR = 512;
     // kernel.inc's numbers: the K_E_ codes, the request's flags, the ops (blkt.s's order).
     constexpr uint16_t K_E_BADARG = 1, K_E_NOTFOUND = 3, K_E_IO = 6, K_E_WPROT = 8, K_E_CHANGED = 9;
@@ -105,26 +111,26 @@ namespace
         uint16_t a;
     };
 
-    /// The test card (with DISK.IMG) as bytes, and in a logging card: made before the kit boots it.
+    /// The card (with DISK.IMG) as bytes, and in a logging card: made before the kit boots it.
     struct Card
     {
         std::vector<uint8_t> image;
         std::shared_ptr<LogMedia> media;
-        Card() : image(read_file(CARD2))
+        Card() : image(read_file(PROGCARD))
         {
             if (image.empty())
-                std::printf("  no card at %s\n", CARD2.c_str());
+                std::printf("  no card at %s\n", PROGCARD.c_str());
             REQUIRE(!image.empty());
             media = std::make_shared<LogMedia>(image, "card");
         }
     };
 
-    /// The kit booted with the logging card, blkt.s started, the calls made through it.
+    /// The kit booted with the logging card to the shell's prompt, BLKT started, the calls made through it.
     struct Blk : Card, Boot
     {
-        ooe::test_api::Labels prog;
+        std::map<std::string, uint32_t> prog; // BLKT's variables, where it said they are
 
-        Blk() : Card(), Boot(media) { REQUIRE(until(IDLE)); }
+        Blk() : Card(), Boot(media) { REQUIRE(prompt(*this)); }
         uint32_t k(const std::string &name) const
         {
             const auto a = rig.label_long(name);
@@ -135,30 +141,27 @@ namespace
         }
         uint32_t p(const std::string &name) const
         {
-            const auto a = prog.find_long(name);
-            if (!a)
-                std::printf("  no label %s in %s\n", name.c_str(), BLKT_LBL.c_str());
-            REQUIRE(a.has_value());
-            return *a;
+            const auto a = prog.find(name);
+            if (a == prog.end())
+                std::printf("  BLKT didn't say where %s is\n", name.c_str());
+            REQUIRE(a != prog.end());
+            return a->second;
         }
-        /// blkt.s at $020000, its entries patched, started by ^R.
+        /// BLKT run by the shell; once it has said where it is, its entries patched and the card's log emptied.
         void start()
         {
-            std::string err;
-            const std::vector<uint8_t> img = read_file(BLKT);
-            if (img.empty() || !prog.load(BLKT_LBL, err))
-                std::printf("  no program: %s %s\n", BLKT.c_str(), err.c_str());
-            REQUIRE(!img.empty());
-            rig.write_physical(BASE, img);
+            prog = start_at(*this, "BLKT", "blkt");
+            BUF = p("buf");
+            REQUIRE((BUF & 0xFFFF) == 0); // a bank of its own
             for (unsigned i = 0; i < 7; ++i)
             {
                 const uint32_t to = k(ENTRIES[i]), at = p("entries") + 4 * i;
                 rig.write_physical(at + 1, {static_cast<uint8_t>(to), static_cast<uint8_t>(to >> 8),
                                             static_cast<uint8_t>(to >> 16)});
             }
-            rig.take_output();
-            rig.type("\x12");
             rig.run_for(ms(20));
+            media->log.clear();
+            image = media->bytes(); // the card as the boot and the shell left it (SYSTEM.OOF mounted, synced)
         }
         uint16_t pw(const std::string &name) const { return word(p(name)); }
         /// The call `op` with the request (unit, flags, lba, count, buffer). `info`: the request after it.
@@ -358,9 +361,10 @@ TEST(a_card_change_is_said_once_the_cache_dropped_and_the_new_card_read)
     CHECK(b.media->log.empty()); // nothing of the old card's writes reached the new one
 }
 
-TEST(the_idle_loop_says_a_card_change)
+TEST(the_kernels_console_says_a_card_change)
 {
-    Blk b;
+    Boot b; // card.img: no shell, the kernel's console
+    REQUIRE(b.until(IDLE));
     b.rig.take_output();
     b.rig.eject_sd();
     CHECK(b.rig.wait_for("OODOS: the SD card was changed: its cache dropped\r\n", ms(500)));
@@ -449,7 +453,13 @@ TEST(a_programs_end_flushes_the_cache)
     b.out.clear();
     b.rig.write_physical(b.p("op"), {EXIT, 0});
     b.rig.write_physical(b.p("go"), {1, 0});
-    REQUIRE(b.until("OODOS: program 2 ended, exit code 0\r\n"));
+    // Its record free: the kernel has ended it (prog_end), before the shell's prompt and its sync.
+    const uint32_t rec = record(b, 3);
+    for (unsigned t = 0; b.rig.peek_physical(rec + 3) != 0; ++t) // PR_STATE: PS_FREE
+    {
+        REQUIRE(t < 5000);
+        b.rig.run_for(ms(1));
+    }
     CHECK(b.on_card(r + 7, 3) == d);
     REQUIRE(!b.media->log.empty());
     CHECK(b.media->log.back().kind == 'f');

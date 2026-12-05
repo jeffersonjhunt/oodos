@@ -7,7 +7,9 @@
  * spurious_irq()), since S4: S2 and S3 had a device of their own for it.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The including test defines OODOS_OO2_KIT, OODOS_CARD and OODOS_BOOT_LBL (test/oo2/CMakeLists.txt).
+ * The including test defines OODOS_OO2_KIT, OODOS_CARD and OODOS_BOOT_LBL (test/oo2/CMakeLists.txt); a test that runs
+ * programs, OODOS_PROGCARD too: the card with the shell and the earlier stages' programs, which it types the names of
+ * at the shell's prompt (build 9; until then they were OO2P images a debugging kernel's ^R started).
  *
  * The real-time clock (hw/future/s-rtc.md): the kit's DS3231 starts at the host's time, so a test that cares sets it
  * (set_clock, the test API's Session::set_rtc_time) or stops it (lose_clock: OSF set, as a flat battery leaves it)
@@ -21,10 +23,13 @@
 #include "ds3231.h"
 #include "oo2_bridge.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -39,10 +44,9 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.0-dev build 8\r\n";
-    /// (S8) The debugging kernel's console, where S2-S7's cards (no SYSTEM.OOF, so no shell) end their boot: its ^R
-    /// starts their programs, as the idle loop's did.
-    const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, ^R runs 02:0000.\r\n";
+    const std::string TITLE = "OODOS 2.0-dev build 9\r\n";
+    /// (S8) The kernel's console, where a card with no SYSTEM.OOF (card.img: BOOT.BIN alone) ends its boot.
+    const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;
 
@@ -124,17 +128,33 @@ namespace oodos_rig
             }
         }
         /// Run until COM1 has said `text` (15 s of the machine's at most: the ROM's window waits for its splash).
-        bool until(const std::string &text)
+        /// COM1 until `text` (`limit_ms` of the machine's time), into `out`. Text already in `out` past what the last
+        /// until() found counts (build 9: a program's lines can come in with its "at" line), so a test never waits for
+        /// what was said already.
+        bool until(const std::string &text, unsigned limit_ms = 15000)
         {
-            const bool got = rig.wait_for(text, ms(15000));
-            out += rig.take_output();
-            if (!got)
-                std::printf("  no \"%s\" in:\n%s\n", text.c_str(), out.c_str());
-            return got;
+            if (seen > out.size())
+                seen = 0; // (`out` cleared)
+            out += rig.take_output(); // (what came since, not yet taken: wait_for() may not look back at it)
+            size_t f = out.find(text, seen);
+            if (f == std::string::npos)
+            {
+                rig.wait_for(text, ms(limit_ms));
+                out += rig.take_output();
+                f = out.find(text, seen);
+                if (f == std::string::npos)
+                {
+                    std::printf("  no \"%s\" in:\n%s\n", text.c_str(), out.c_str());
+                    return false;
+                }
+            }
+            seen = f + text.size();
+            return true;
         }
+        size_t seen = 0; // until()'s mark in `out`
         bool said(const std::string &text) const { return out.find(text) != std::string::npos; }
         /// (S8) `text` said after `mark` (the console's line, IDLE): what the kernel said once it was up, past the
-        /// boot's own "OODOS: " lines (no OOFS.BIN, no shell) on S2-S7's cards.
+        /// boot's own "OODOS: " lines (no OOFS.BIN, no shell) on card.img.
         bool said_after(const std::string &mark, const std::string &text) const
         {
             const size_t at = out.find(mark);
@@ -148,4 +168,87 @@ namespace oodos_rig
         }
         uint16_t word(uint32_t at) const { return rig.peek_physical(at) | rig.peek_physical(at + 1) << 8; }
     };
+
+    // ---- programs run by the shell (build 9) ----------------------------------------------------------------------
+
+    /// The shell's prompt in SYSTEM:/ (at a line's start: until() may already be past the CR LF before it).
+    const std::string PROMPT = "SYSTEM:/> ";
+
+    /// A card image's bytes in a card in memory, its bytes the test's to read.
+    inline std::shared_ptr<ooe::emu::MemoryMedia> card_media(const std::string &path)
+    {
+        std::vector<uint8_t> bytes = read_file(path);
+        if (bytes.empty())
+            std::printf("  no card at %s\n", path.c_str());
+        REQUIRE(!bytes.empty());
+        return std::make_shared<ooe::emu::MemoryMedia>(std::move(bytes), "card");
+    }
+
+    /// COM1 until the shell's prompt comes again (`limit_ms` of the machine's time).
+    inline bool prompt(Boot &m, unsigned limit_ms = 30000) { return m.until(PROMPT, limit_ms); }
+
+    /// `line` typed on COM1 at the shell's prompt, what was said before cleared from `out`.
+    inline void command(Boot &m, const std::string &line)
+    {
+        m.rig.take_output();
+        m.out.clear();
+        m.seen = 0;
+        m.rig.type(line + "\r");
+    }
+
+    /// Where a test program says its variables are: its line "NAME: at go=XXXXXX op=XXXXXX ..." in `o` (a bare
+    /// XXXXXX is the key ""), each address in hex; empty if it hasn't said.
+    inline std::map<std::string, uint32_t> addresses(const std::string &o, const std::string &name)
+    {
+        std::map<std::string, uint32_t> m;
+        const std::string tag = name + ": at";
+        const size_t at = o.rfind(tag);
+        if (at == std::string::npos)
+            return m;
+        const size_t end = o.find("\r\n", at);
+        if (end == std::string::npos)
+            return m;
+        std::string rest = o.substr(at + tag.size(), end - at - tag.size());
+        size_t i = 0;
+        while (i < rest.size())
+        {
+            while (i < rest.size() && rest[i] == ' ')
+                ++i;
+            const size_t j = std::min(rest.find(' ', i), rest.size());
+            const std::string w = rest.substr(i, j - i);
+            const size_t eq = w.find('=');
+            if (!w.empty())
+                m[eq == std::string::npos ? "" : w.substr(0, eq)] =
+                    static_cast<uint32_t>(std::strtoul(w.substr(eq == std::string::npos ? 0 : eq + 1).c_str(),
+                                                       nullptr, 16));
+            i = j;
+        }
+        return m;
+    }
+
+    /// The program `line` names started at the prompt, and its line "NAME: at ..." waited for: what it says.
+    inline std::map<std::string, uint32_t> start_at(Boot &m, const std::string &line, const std::string &name)
+    {
+        command(m, line);
+        REQUIRE(m.until(name + ": at "));
+        for (unsigned t = 0; t < 1000 && addresses(m.out, name).empty(); ++t)
+        {
+            m.rig.run_for(ms(1));
+            m.out += m.rig.take_output();
+        }
+        const auto a = addresses(m.out, name);
+        if (a.empty())
+            std::printf("  no \"%s: at ...\" line in:\n%s\n", name.c_str(), m.out.c_str());
+        REQUIRE(!a.empty());
+        return a;
+    }
+
+    /// The address of process ID `id`'s record (ID n is k_procs's nth record: the kernel's is ID 1, the shell's 2),
+    /// kernel.inc's PR_SIZE 52 bytes each.
+    inline uint32_t record(const Boot &m, unsigned id)
+    {
+        const auto k = m.rig.label_long("k_procs");
+        REQUIRE(k.has_value());
+        return *k + (id - 1) * 52;
+    }
 } // namespace oodos_rig

@@ -25,6 +25,7 @@ OS_TIME_SET     = $0003                ; set the real-time clock from a block at
 OS_STATUS       = $0004                ; (S8) the uptime, interrupts, keys lost, programs and memory, into a block (STB_)
 OS_NOTICE       = $0005                ; (S8) what the kernel has kept to say (an unclaimed IRQ, a card change), said now
 OS_MONITOR      = $0006                ; (S8) leave OODOS for the ROM's monitor; back only with an older ROM (E_NOFUNC)
+OS_REBOOT       = $0007                ; (build 9) the volumes unmounted, then the ROM's cold boot; never returns
 ; group $01, the console
 CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
@@ -61,7 +62,8 @@ PROC_CWD        = $0403                ; the current volume and folder as a path
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = 5                    ; groups $00-$04 ($02, memory, has no functions yet: its version 0)
-OS_IFACE_SYS    = 3                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR)
+OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
+                                       ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 1                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls)
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
@@ -263,17 +265,5 @@ CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
 CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
 CWB_SIZE        = 8
-
-; --- S4's program header, at $020000 (S7 keeps it for the tests' ^R only: hw/future/s7-loader.md, P5) -----------
-PH_MAGIC        = 0                    ; 4: "OO2P"
-PH_LEN          = 4                    ; 2: the header's length, PH_SIZE or more
-PH_PAGES        = 6                    ; 2: the pages the program takes from $020000 (1-256): image, data and room
-PH_STACK        = 8                    ; 2: its stack in bytes (0: PH_STACK_DEF), rounded up to pages
-PH_FLAGS        = 10                   ; 2: reserved, 0
-PH_ENTRY        = 12                   ; 3: where it starts, in bank $02; +15 reserved, 0
-PH_SIZE         = 16
-PH_BASE         = $020000              ; where S4 starts a program
-PH_STACK_DEF    = 4096
-PH_STACK_MAX    = 16384
 
 .endif

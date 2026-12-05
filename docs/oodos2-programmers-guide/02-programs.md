@@ -4,9 +4,8 @@ How OODOS starts a native program and how the program ends. **Since stage S7 a p
 volume** ([chapter 6](06-the-816-format.md)), run by its path through
 [`$0400 PROC_RUN`](03-function-reference.md#os-0400): since stage S8, by the shell, when its name is typed at the
 prompt ([the OODOS 2.x User's Guide](../oodos2-users-guide/02-volumes-and-programs.md#programs)), or by another
-program. S4's way, a program put in memory at `$020000` by whoever is testing it and started by ^R, is kept for the
-tests in the **debugging kernel** only (below). The ways a program ends, and its memory freed by its owner, are the
-same for both.
+program. (S4's way, a program put in memory at `$020000` with an `OO2P` header and started by ^R, ended with build 9:
+the tests run their programs from a volume too.)
 
 ## Programs from a path
 
@@ -28,69 +27,36 @@ for the ROM's monitor ([the User's Guide](../oodos2-users-guide/01-starting.md#w
 A volume is mounted by a program ([`FS_MOUNT`](03-function-reference.md#os-0300)), the shell's `MOUNT` among them,
 and stays mounted after it ends.
 
-## S4's program header
-
-An S4 program is linked to run at `$020000` (bank `$02`), and starts with a 16-byte header, little-endian
-([`os.inc`](../../oodos2/include/os.inc)'s `PH_` names):
-
-| Offset | Size | Name | What |
-|---|---|---|---|
-| 0 | 4 | `PH_MAGIC` | `OO2P` |
-| 4 | 2 | `PH_LEN` | the header's length: `PH_SIZE` (16) or more |
-| 6 | 2 | `PH_PAGES` | the 256-byte pages the program takes from `$020000`, 1-256: its code, its data, its BSS and any room it wants |
-| 8 | 2 | `PH_STACK` | its stack in bytes, 0 for the default 4096; at most 16384; rounded up to pages |
-| 10 | 2 | `PH_FLAGS` | reserved, 0 |
-| 12 | 3 | `PH_ENTRY` | where it starts: an address in bank `$02` inside its pages, past the header |
-| 15 | 1 | | reserved, 0 |
-
-The C runtime's start ([chapter 4](04-c-wrappers.md#how-a-c-program-is-built)) writes it for a C program; an
-assembly program writes its own.
-
 ## How it starts
 
-**Only the debugging kernel** (`make -C oodos2/kernel DEBUG=1`, which the tests of stages S2-S7 boot) keeps ^R.
-There, at the kernel's console, **^R**, on COM1 or the USB keyboard, starts the program at `$020000` if its `OO2P`
-header is there; without one it says "OODOS: no OO2P image at 02:0000". (S7's `START.816`, which ^R ran when there
-was no header, went with S8: the shell runs programs by name.) The kernel reads the header and refuses one it can't
-run, saying why:
+A program starts as [chapter 6](06-the-816-format.md#how-a-program-starts) says. It is a process with an ID of its
+own, and that ID owns, each freed when it ends:
 
-- "OODOS: the program's header at 02:0000 isn't one S4 runs" (a length, pages, stack or entry out of range);
-- "OODOS: the program's pages at 02:0000 aren't free", or "OODOS: no memory for the program".
-
-Otherwise it makes the program a process, **ID 2**, and gives it, each owned by that ID:
-
-- its pages from `$020000`, `PH_PAGES` of them, as one run of the page allocator;
+- its segments, wherever the loader put them;
 - a direct page of its own, a page of bank 0's pool;
-- its stack, `PH_STACK` rounded up to pages, from the same pool.
+- its stack, from the same pool;
+- its command line, in a page of its own.
 
-The program starts at `PH_ENTRY` with:
-
-- native mode, **A, X and Y 16 bits**, decimal clear, **interrupts on**;
-- **A** its process ID; X and Y a pointer to an empty command line (S7: as a `.816` program's, X the address and Y
-  the bank);
-- **D** its direct page (wherever the pool put it: a program never assumes its address);
-- **S** its stack's top, with a return address on it that ends the program (below);
-- **the data bank** `$02`, its own.
+It starts in native mode, **A, X and Y 16 bits**, decimal clear, **interrupts on**; **A** its process ID, **X and Y**
+its command line, **D** its direct page (wherever the pool put it: a program never assumes its address), **S** its
+stack's top, with a return address on it that ends the program (below), and **the data bank** its data segment's.
 
 ## How a program ends
 
-The kernel speaks for a program it started itself, S4's by ^R; for a program the shell or another program ran, it says
-nothing, and the parent reports the end (the shell's words are in
-[the User's Guide](../oodos2-users-guide/02-volumes-and-programs.md#how-a-program-ended)). What the kernel says for
-S4's:
+The kernel says nothing when a program ends: its parent reports the end (the shell's words are in
+[the User's Guide](../oodos2-users-guide/02-volumes-and-programs.md#how-a-program-ended)).
 
-| How | Its exit code | The kernel says |
+| How | Its exit code | `PROC_RUN`'s how |
 |---|---|---|
-| [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | A | "OODOS: program 2 ended, exit code n" |
-| `RTL` from its entry, with the stack as it started | A | the same |
-| Break (the USB keyboard's Pause), while it runs | `E_BREAK` (7) | "OODOS: program 2 ended by Break, exit code 7" |
-| `BRK` or `COP` in its code | `E_FAULT` (8) | "OODOS: program 2 ended by BRK at bb:aaaa, exit code 8" (or COP), the instruction's address |
+| [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | A | `PW_EXIT` |
+| `RTL` from its entry, with the stack as it started | A | `PW_EXIT` |
+| Break (the USB keyboard's Pause), while it runs | `E_BREAK` (7) | `PW_BREAK` |
+| `BRK` or `COP` in its code | `E_FAULT` (8) | `PW_FAULT` |
 
 Whichever way it ends, **its files are closed and then everything its ID holds is freed**: its segments or pages,
 its direct page, its stack and its command line, and in later stages whatever else it allocated. Its process record
-keeps its exit code until the next program. Then, for a program another ran, its parent's `PROC_RUN` returns the
-code and how it ended (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`), and the kernel says nothing: the end is the parent's to
-report. Break and a fault end only the running program, never its parent.
+keeps its exit code until the next program. Then its parent's `PROC_RUN` returns the code and how it ended
+(`PW_EXIT`, `PW_BREAK` or `PW_FAULT`): the end is the parent's to report. Break and a fault end only the running program, never its parent.
 
 **Break** while the program runs its own code ends it at once. While it is inside a call, OODOS ends it when the
 call returns, or while the call waits (a program waiting in [`CON_IN`](03-function-reference.md#os-0101) for a key

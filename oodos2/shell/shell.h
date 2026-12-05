@@ -11,7 +11,7 @@
 
 #include "os.h"
 
-#define SH_VERSION      1u      /* the shell's own version, VER's */
+#define SH_VERSION      2u      /* the shell's own version, VER's (2: REBOOT, build 9) */
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path the shell builds, its 0 included */
 

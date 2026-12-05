@@ -24,7 +24,7 @@ marked **PROPOSED**, with a recommendation; they are gathered at the end. S8 is 
 - **Three calls** in group `$00` (its interface version 3): `OS_STATUS` (`$0004`), `OS_NOTICE` (`$0005`),
   `OS_MONITOR` (`$0006`) (P8).
 - **^R and the OO2P path** stay only in a **debugging kernel** (`make DEBUG=1`), which S2-S7's tests boot; S7's
-  `START.816` is gone (P2).
+  `START.816` is gone (P2). (Build 9 removed both: "S8's follow-up", below.)
 - **A bug of S7's link script found and fixed:** vlink placed vbcc's pseudo-registers after the BSS, not at the
   direct page's 0 (below).
 
@@ -103,7 +103,7 @@ the rest of the line; the shell then says, by `PW_`:
 **The built-ins** are the User's Guide's chapter 3, one entry each, which `check_docs.py` holds to `cmds.c`'s table.
 Everything D6 lists is there (`DIR TYPE COPY RENAME DELETE MKDIR CD MOUNT INFO SETTYPE`), with `DATE` and `TIME` (the
 clock's P10, P11), `STATUS` (S3's P12), `VER`, `HELP`, `ECHO` (for Startup's messages), `EXIT [code]` and
-`MONITOR`. `REBOOT` isn't (P12). `MOUNT` takes fs.md's form (P14): alone, the volumes; `MOUNT NAME: FILE [/RO]`;
+`MONITOR`. `REBOOT` isn't (P12; build 9 added it). `MOUNT` takes fs.md's form (P14): alone, the volumes; `MOUNT NAME: FILE [/RO]`;
 `MOUNT NAME: /D` to unmount. `COPY` copies a file's bytes, then its type and creator; into a folder it keeps the name.
 `TYPE` shows LF-ended lines as lines and stops on ^C, checked between 4 KB pieces.
 
@@ -194,13 +194,17 @@ group `$00`'s version 3; test_oo2_run's ^R `START.816` case is gone, and the ech
 2. **P2. ^R and S4's OO2P image stay in a debugging kernel only** (`K_DEBUG`, `make DEBUG=1`), which S2-S7's tests
    boot; the card's kernel has no ^R. S7's `START.816` (^R on the first volume) is gone, with `LDF_FIRSTVOL`.
    *Recommendation:* keep until 2.0; then move S4-S6's tests to `.816` programs run by the shell, and drop OO2P.
+   **Done (the owner's approval, 2026-12-04; build 9):** S4-S7's tests run their programs as `.816`s from
+   `SYSTEM:/System/Commands`, typed at the shell's prompt; ^R, the OO2P path, `K_DEBUG` and the debugging kernel
+   are gone (below, "S8's follow-up").
 3. **P3. The shell is an ordinary program, run again by the kernel when it ends,** in the folder it was in; Startup
    is its command line the first time. A shell's command line names a script. *Recommendation:* keep: nothing of the
    shell is resident, as D6 says, and a second shell (or a script runner) is just the shell run with a path.
 4. **P4. The search path is the current folder, then `SYSTEM:/System/Commands`,** each as typed, `.816`, `.APP`;
-   only bundles and `.816` or `X816` files are run. D6 writes the search path `SYSTEM:/Commands` but puts
+   only bundles and `.816` or `X816` files are run. D6 wrote the search path `SYSTEM:/Commands` but put
    `Commands` in `/System`, as the owner's decision of 2026-12-04 does; S8 follows the decision. *Recommendation:*
-   keep; the owner to confirm the path.
+   keep; the owner to confirm the path. **Confirmed (the owner, 2026-12-04):** `SYSTEM:/System/Commands`; D6
+   corrected to it.
 5. **P5. Break throws away the keys typed ahead** (the queue emptied by Break's NMI, in a program or at the prompt).
    *Recommendation:* keep: the keys were typed for what was stopped.
 6. **P6. Break at the prompt ends the shell; a second within a second of any Break goes to the monitor,** counted
@@ -219,7 +223,9 @@ group `$00`'s version 3; test_oo2_run's ^R `START.816` case is gone, and the ech
     alone keeps the time of day. *Recommendation:* keep.
 12. **P12. No `REBOOT`:** `BIOS_COLD` isn't documented as safe after OODOS's take-over, as `BIOS_MONITOR` is since BIOS
     0.8. *Recommendation:* ask oo-2 for the same promise for `BIOS_COLD`, then add `REBOOT` (an `OS_` call beside
-    `OS_MONITOR`).
+    `OS_MONITOR`). **Corrected (2026-12-04): the premise was wrong.** oo-2's hw/bios.md (its main, 8bcad9d) already
+    says `BIOS_COLD` is safe: it copies the system area afresh, then boots; only `BIOS_MONITOR` needed BIOS 0.8's
+    change. **Done (the owner's approval, 2026-12-04; build 9):** `REBOOT`, by `OS_REBOOT` (`$0007`), below.
 13. **P13. Every command is a built-in;** `/System/Commands` holds none on the default card. The shell is 23 KB, and
     the largest built-in (`MOUNT`'s list, `DIR`) is under 1 KB. *Recommendation:* keep for 2.0; a command outgrowing
     the shell (a `FIND`, a `FORMAT`) is a program in `/System/Commands`.
@@ -231,9 +237,45 @@ group `$00`'s version 3; test_oo2_run's ^R `START.816` case is gone, and the ech
 16. **P16. The line editor:** Backspace, ^U/^X, 8 lines of history by ^P/^N and the arrow keys, ^T, ^C; no cursor
     movement within the line. *Recommendation:* keep for 2.0; in-line editing when OOUI's text fields come.
 
+## S8's follow-up (build 9) ##
+
+The owner approved three things on 2026-12-04, done in build 9 (`OS_BUILD` 9):
+
+- **`REBOOT` (P12).** A built-in (the shell's version 2) that writes what it has and calls `OS_REBOOT` (`$0007`,
+  group `$00`'s interface version 4, `os_reboot()` in C): the kernel ends every program's files but the kernel's
+  (`ofs_end`, which syncs), unmounts every volume (each `FS_VOLINFO`'s name to `FS_UNMOUNT`, which writes its cache
+  back), flushes the block cache, says "OODOS: to the ROM's cold boot", waits for COM1 to send it, and jumps to
+  `BIOS_COLD` (`$FF0000`) with interrupts off. The ROM boots the card again from the start. The test
+  (test_oo2_shell's `reboot_...`) writes a folder and a file, types `REBOOT`, sees the kernel's line, the ROM's
+  boot record called, the banner, Startup and the prompt again, then reads the file back.
+- **D6's search path (P4).** The owner confirmed `SYSTEM:/System/Commands`; D6 ([oodos2.md](oodos2.md)) corrected.
+  Nothing else in the repository said `SYSTEM:/Commands`.
+- **The old tests off OO2P (P2).** Every test that booted the debugging kernel to write an OO2P image at `$020000`
+  and type ^R now boots one card, `progcard.img` (by `tools/mksyscard.py`: the shell, the default Startup, and
+  `HELLO`, `CTEST`, `KEYS`, `CLK`, `BLKT`, `FSTEST` and `LAUNCH` as `.816`s in `/System/Commands`; `DISK.IMG`, S6's
+  five volumes and `APPS.IMG` in the FAT root), and types the program's name at the shell's prompt. A program in
+  assembly is linked by `progs/prog1.cfg` (one segment; `BLKT`'s buffer a second, a bank of its own) and made a
+  `.816` by `mk816.py`; one in C by `build.sh prog816`. Since the loader puts a program where it likes, each says
+  where its mailbox is (`NAME: at go=XXXXXX ...`, `progs/say_at.inc`), and the C ones wait for a key while the
+  test writes their script. Endings are the shell's words (`NAME: exit code n`, `ended by Break`, `ended by a
+  fault`), the program's ID 3 (the shell's child), `LAUNCH`'s children 4 on. `FSTEST`'s scripts start with
+  `umount SYSTEM` on the OO-2, so its volumes are the script's alone, as on the host. Kept: every case's intent.
+  **Dropped, as OO2P's own:** test_oo2_call's "no program or a header S4 doesn't run is refused" (^R's refusals;
+  the loader's are test_oo2_run's) and its check that the program held bank 2's 256 pages (now: its pages, freed);
+  test_oo2_fs's E_NOFUNC run on a card with no `OOFS.BIN` (no program can run without the loader, which is
+  `OOFS.BIN`'s; the boot's line is still checked). **Removed:** ^R and `prog_run` (`oscall.s`, `boot.s`),
+  `K_DEBUG` and `make DEBUG=1` (`kernel.inc`, the kernel's `Makefile`, `tools/check.sh`), the OO2P header
+  (`os.inc`'s `PH_`), `oodos2/lib`'s `crt0.s`, `prog.cmd` and its `.BIN` target, and `build.sh prog`. No hook
+  was kept: the kernel's console says "Break twice the monitor" on every card. The kernel's Break and fault
+  handlers tell a program's code by its bank (`K_PROGBANK`, 2 or above) as before.
+
+**The gate** (2026-12-04, `tools/check.sh` with `OOE_6502_BUILD` the kit `oo2/0.8`'s build, after a fresh
+`cmake --build -j 8` of test/oo2 from an empty tree, and `make -C oodos2 card`): every step passed (oo1, build, sys,
+gwbasic, gwlocale, model, docs, clock, oo2, os-names, mk816, oo2-tests: 11 of 11 suites); none skipped.
+
 ## What remains for 2.0 ##
 
 - **S9,** the CP/M driver for data exchange (D4): 1.x's disks and card partitions as files.
 - **S12,** the device groups (video, sound, input, timing for native programs; D10), then **2.0's freeze** (D13).
-- From S8: P2's move of the old tests off OO2P, and P12's `REBOOT` once oo-2 answers. The partition map waits until
+- From S8: nothing (P2's move and P12's `REBOOT` are done: "S8's follow-up", above). The partition map waits until
   after 2.0; the Finder after OOUI's 2.x form (D6).

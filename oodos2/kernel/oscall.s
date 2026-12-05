@@ -8,7 +8,7 @@
 ; across a wait (CON_IN), which turns them on.
 ;
 ; os_entry keeps the caller's S, D and data bank in the running process's record (k_cur: PR_SAVES, PR_SAVED,
-; PR_SAVEB), moves to the kernel's direct page, data bank and stack (below the frames of prog_run, which started the
+; PR_SAVEB), moves to the kernel's direct page, data bank and stack (below the frames of prog_go, which started the
 ; program: k_ksp), and calls the operation's handler by its group's table. A handler is entered by JSR with A, X and
 ; Y 16 bits, A the caller's A and Y the caller's Y, D OS_DP and the data bank OS_BANK; it returns carry clear with
 ; its result in A (and X), or carry set with D1's error in A. os_ret puts the caller's state back, the carry into
@@ -16,15 +16,15 @@
 ; os_entry pushed under the JSL's return address, which the return pulls.
 ;
 ; A program: (S7) a .816 file loaded by run.s (PROC_RUN, or (S8) the shell, which run.s's sys_start runs at boot and
-; after it ends), or, in the debugging kernel only (K_DEBUG, S8), S4's OO2P image at PH_BASE ($020000), placed there by
-; whoever (the tests' write_physical) and started by ^R at the kernel's console (prog_run): kept for the earlier
-; stages' tests (s8-shell.md). Either way prog_go starts it from its process record, with A, X and Y 16 bits,
+; after it ends). (Build 9: S4's OO2P image at $020000, which the debugging kernel's ^R started for the earlier
+; stages' tests, is gone with that kernel; the tests run .816 programs through the shell.) prog_go starts it from its
+; process record, with A, X and Y 16 bits,
 ; A its ID, X and Y its command line (a 24-bit pointer, X the address, Y the bank), D its direct page, S its stack,
 ; the data bank its record's, interrupts on, and a return address on its stack that ends it (prog_ret) if it
 ; returns by RTL, A its exit code. It ends by OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or
 ; by BRK or COP; then (prog_end) its files are closed (ofs_end) and everything its ID holds is freed (k_owner_free),
-; in that order, and prog_go returns to whoever started it: the kernel (^R's program, whose end it says; or the
-; shell, whose end run.s's sys_start acts on), or (S7) the PROC_RUN of the program that ran it, which is told.
+; in that order, and prog_go returns to whoever started it: the kernel (the shell, whose end run.s's sys_start acts
+; on), or (S7) the PROC_RUN of the program that ran it, which is told.
 ;
 ; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
 ; kernel, it is noted (k_brk) and acted on at the next safe place: a call's return or its wait (the program ended
@@ -34,8 +34,6 @@
 
         .include "kernel.inc"
 
-K_PID           = 2                    ; ^R's program: ID 2, in k_procs's second record (the console runs no other)
-K_PREC          = k_procs + PR_SIZE    ;   its record
 BREAK_MS        = 1000                 ; a second Break within this, at the idle loop: the ROM's monitor
 
         .zeropage
@@ -52,7 +50,7 @@ oc_b:           .res    1
 oc_c:           .res    1              ;   the result's carry (bit 0)
 oc_n:           .res    2              ; OS_VERSION: the bytes to fill
 ov_buf:         .res    OSV_SIZE       ;   and what it fills them from
-k_ksp:          .res    2              ; the kernel's stack while a program runs: prog_run's S after its PHP
+k_ksp:          .res    2              ; the kernel's stack while a program runs: prog_go's S after its pushes
 k_prog:         .res    2              ; the running program's record, 0 for none
 pe_id:          .res    1              ; prog_end: the ended program's ID
 k_brk:          .res    1              ; bit 7: a Break came where the kernel couldn't act on it at once
@@ -63,11 +61,9 @@ st_buf:         .res    STB_SIZE       ; (S8) OS_STATUS: what it fills the calle
 k_tkind:        .res    2              ; a program's BRK or COP: FK_BRK or FK_COP,
 k_tpc:          .res    2              ;   the instruction's address,
 k_tpbr:         .res    1              ;   and its bank
-pr_pages:       .res    2              ; prog_run: the header's pages,
-pr_spages:      .res    2              ;   the stack's pages,
-pr_entry:       .res    2              ;   the entry (in bank $02),
-pr_dp:          .res    2              ;   the direct page given,
-pr_stk:         .res    2              ;   and the stack's lowest address
+rb_vib:         .res    VIB_SIZE       ; (build 9) OS_REBOOT: FS_VOLINFO's block, each volume's name for FS_UNMOUNT
+rb_idx:         .res    2              ;   the volume to try next
+rb_rec:         .res    2              ;   the process record whose files are closed next
 
         .code
 
@@ -107,7 +103,7 @@ os_entry:
         lda     k_prog
         beq     :+                     ; (no program: the kernel's own call stays on its stack)
         lda     k_ksp
-        tcs                            ; the kernel's stack, below prog_run's frames
+        tcs                            ; the kernel's stack, below prog_go's frames
 :       ;  The group, then the operation in it.
         lda     oc_fn
         xba
@@ -361,6 +357,13 @@ os_monitor:
         sec
         rts
 
+; OS_REBOOT: (build 9) OODOS ended and the machine started again by the ROM's cold boot (k_reboot): never back.
+os_reboot:
+        .a16
+        .i16
+        A8
+        jmp     k_reboot
+
 ; --- group $01: the console ----------------------------------------------------------------------------------------
 ; COM1 and, once it is up, the screen (console.s's k_putc). COM1 is sent every byte as it is; the screen moves its
 ; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
@@ -429,15 +432,17 @@ con_write:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-grp_n:          .word   7, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
+grp_n:          .word   8, 4, 0, FS_OPS, PROC_OPS ; each group's operations (memory's, $02, none yet)
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_sys), .loword(g_fs), .loword(g_proc)
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, 0, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
+                .word   .loword(os_reboot)                                    ; (build 9)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"
         .assert OS_STATUS = $0004 && OS_NOTICE = $0005 && OS_MONITOR = $0006, error, "g_sys: S8's"
+        .assert OS_REBOOT = $0007, error, "g_sys: build 9's"
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.
@@ -476,131 +481,6 @@ k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
         .code
 
 ; --- a program: started ---------------------------------------------------------------------------------------------
-        .if K_DEBUG
-; prog_run: ^R at the debugging kernel's console (K_DEBUG, S8). S4's program whose OO2P header is at PH_BASE (kept for
-; the earlier stages' tests: s8-shell.md); started, and back here when it has ended and said so; or why not, on the
-; console. A, X and Y changed.
-prog_run:
-        .a8
-        .i16
-        ldx     #0
-:       lda     f:PH_BASE + PH_MAGIC,x
-        cmp     ph_magic,x
-        bne     @none
-        inx
-        cpx     #4
-        bcc     :-
-        A16
-        lda     f:PH_BASE + PH_LEN
-        cmp     #PH_SIZE
-        bcc     @bad
-        lda     f:PH_BASE + PH_PAGES
-        beq     @bad
-        cmp     #$0100 + 1
-        bcs     @bad
-        sta     pr_pages
-        lda     f:PH_BASE + PH_STACK
-        bne     :+
-        lda     #PH_STACK_DEF
-:       cmp     #PH_STACK_MAX + 1
-        bcs     @bad
-        clc
-        adc     #$00FF
-        xba
-        and     #$00FF                 ; pages, rounded up
-        sta     pr_spages
-        lda     f:PH_BASE + PH_ENTRY + 2
-        cmp     #^PH_BASE              ; its bank, and the reserved byte 0
-        bne     @bad
-        lda     f:PH_BASE + PH_ENTRY
-        cmp     #PH_SIZE               ; past the header,
-        bcc     @bad
-        sta     pr_entry
-        xba
-        and     #$00FF
-        cmp     pr_pages               ;   inside its pages
-        bcs     @bad
-        A8
-        bra     @mem
-@none:  A8
-        ldx     #.loword(s_none)
-        jmp     k_puts
-@bad:   A8
-        ldx     #.loword(s_bad)
-        jmp     k_puts
-@taken: lda     #K_PID
-        jsr     k_owner_free
-        ldx     #.loword(s_taken)
-        jmp     k_puts
-@nomem: lda     #K_PID
-        jsr     k_owner_free
-        ldx     #.loword(s_nomem)
-        jmp     k_puts
-@mem:   ;  Its memory, owned by its ID: the pages from PH_BASE, then a direct page and a stack from the pool.
-        lda     #K_PID
-        ldx     pr_pages
-        ldy     #MF_BANK | MF_NOCROSS
-        jsr     mem_alloc
-        bcs     @nomem
-        cpx     #.loword(PH_BASE >> 8)
-        bne     @taken                 ; (first fit on a bank boundary: bank 2, unless something has it)
-        lda     #K_PID
-        ldx     #1
-        jsr     b0_alloc
-        bcs     @nomem
-        stx     pr_dp
-        lda     #K_PID
-        ldx     pr_spages
-        jsr     b0_alloc
-        bcs     @nomem
-        stx     pr_stk
-        jsr     prog_rec
-        ldx     #.loword(K_PREC)
-        jmp     prog_go                ; (its RTS, once the program has ended, is this routine's)
-
-; prog_rec: S4's program's record (K_PREC) from prog_run's figures. A and X changed.
-prog_rec:
-        .a8
-        .i16
-        ldx     #0
-:       stz     K_PREC,x
-        inx
-        cpx     #PR_SIZE
-        bcc     :-
-        A16
-        lda     #PR_SIZE
-        sta     K_PREC + PR_LEN
-        lda     pr_stk
-        sta     K_PREC + PR_STACK
-        lda     pr_spages
-        xba
-        sta     K_PREC + PR_STKSZ
-        lda     pr_dp
-        sta     K_PREC + PR_DP
-        lda     pr_entry
-        sta     K_PREC + PR_ENTRY
-        lda     #.loword(s_noargs)     ; (S7) no command line: an empty one
-        sta     K_PREC + PR_ARGS
-        A8
-        lda     #^s_noargs
-        sta     K_PREC + PR_ARGS + 2
-        lda     #^PH_BASE
-        sta     K_PREC + PR_ENTRY + 2
-        sta     K_PREC + PR_DBR
-        lda     #K_PID
-        sta     K_PREC + PR_ID
-        lda     #PS_LOADING
-        sta     K_PREC + PR_STATE
-        lda     #OWN_KERNEL
-        sta     K_PREC + PR_PARENT
-        ldx     #0
-:       lda     s_pname,x
-        sta     K_PREC + PR_NAME,x
-        beq     :+
-        inx
-        bra     :-
-:       rts
-        .endif
 
 ; prog_go: (S7) the program whose record is at X (k_procs's, filled: PR_ID, PR_STACK, PR_STKSZ, PR_DP, PR_ENTRY,
 ; PR_ARGS, PR_DBR, PR_PARENT) started; back by RTS (prog_end's) when it has ended, its record's PR_EXIT and PR_WHY
@@ -661,7 +541,7 @@ prog_go:
         rtl
 
 ; --- a program: ended -----------------------------------------------------------------------------------------------
-; prog_ret: the program returned by RTL (to the address prog_run left on its stack). A its exit code, 16 bits by
+; prog_ret: the program returned by RTL (to the address prog_go left on its stack). A its exit code, 16 bits by
 ; the convention; any D and data bank.
 prog_ret:
         rep     #$30
@@ -711,7 +591,7 @@ prog_break:
         ; (on into prog_end)
 
 ; prog_end: the program is over: the kernel's stack as prog_go left it, its files closed and then everything its ID
-; holds freed (S6's order: ofs_end first), the cache written, how it ended said if the idle loop started it (a
+; holds freed (S6's order: ofs_end first), the cache written, how it ended said if the kernel started it (a
 ; program run by another is its parent's to report), its record free (its PR_EXIT and PR_WHY kept), the program
 ; that ran it (or the kernel) the running one again; then back to prog_go's caller. A, X and Y 16 bits, the
 ; kernel's D and data bank, any stack.
@@ -721,7 +601,7 @@ prog_end:
         sei
         lda     k_ksp
         tcs
-        cli                            ; (prog_go is called with interrupts on: the idle loop, or a call's handler)
+        cli                            ; (prog_go is called with interrupts on: sys_start, or a call's handler)
         ldx     k_prog
         A8
         lda     a:PR_ID,x
@@ -830,7 +710,7 @@ nmi_k:
         bne     @later
         lda     6,s
         and     #$00FF
-        cmp     #^PH_BASE
+        cmp     #K_PROGBANK
         bcc     @later
         lda     f:k_prog
         beq     @later
@@ -854,7 +734,7 @@ trap_k:
         bne     @halt
         lda     6,s
         and     #$00FF
-        cmp     #^PH_BASE
+        cmp     #K_PROGBANK
         bcc     @halt
         lda     f:k_prog
         beq     @halt
@@ -967,16 +847,68 @@ k_leave:
         XY16
         jmp     k_halt
 
+; k_reboot: (build 9) OODOS ended and the machine started again by the ROM's BIOS_COLD, which is safe after a
+; take-over (oo-2's hw/bios.md, "Leaving to the ROM": it copies the system area afresh, then boots, the card's
+; BOOT.BIN again). First, with OOFS.BIN up, every program's files closed and the volumes synced (ofs_end, for each
+; process record taken), then each volume unmounted (FS_VOLINFO's first, then FS_UNMOUNT by its name; one that won't
+; unmount stays, synced, and the next is tried), its unit released; then the cache's writes on the card (k_flush),
+; the line said and COM1 emptied. Never back. Any widths; A, X and Y changed.
+k_reboot:
+        sep     #$20
+        rep     #$10
+        .a8
+        .i16
+        lda     ofs_up
+        bne     :+
+        jmp     @flush
+:       ldx     #.loword(k_procs) + PR_SIZE
+@close: stx     rb_rec
+        lda     a:PR_STATE,x
+        beq     :+                     ; (PS_FREE)
+        lda     a:PR_ID,x
+        jsr     ofs_end                ; its handles closed, every volume synced
+:       A16
+        lda     rb_rec
+        clc
+        adc     #PR_SIZE
+        tax
+        A8
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @close
+        A16
+        stz     rb_idx
+@vol:   lda     #VIB_SIZE
+        sta     rb_vib + VIB_LEN
+        lda     rb_idx
+        sta     rb_vib + VIB_INDEX
+        lda     #FS_VOLINFO
+        sta     oc_fn
+        lda     #.loword(rb_vib)
+        ldy     #^rb_vib
+        jsr     fs_h
+        bcs     @done                  ; no more volumes past rb_idx
+        lda     #FS_UNMOUNT
+        sta     oc_fn
+        lda     #.loword(rb_vib + VIB_NAME)
+        ldy     #^rb_vib
+        jsr     fs_h
+        bcc     @vol                   ; gone: the next is at the same index now
+        inc     rb_idx                 ; stays (synced): past it
+        bra     @vol
+@done:  A8
+@flush: jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
+        ldx     #.loword(s_cold)
+        jsr     k_puts
+:       lda     f:COM1 + UART_LSR
+        and     #UART_LSR_TEMT
+        beq     :-                     ; said, before the ROM sets COM1 up again
+        sei
+        AXY8
+        jsl     ROM_COLD               ; never back
+        XY16
+        jmp     k_halt
+
         .rodata
-        .if K_DEBUG
-ph_magic:       .byte   "OO2P"
-s_pname:        .byte   "PROGRAM", 0
-s_noargs:       .byte   0              ; (S7) an S4 program's command line: none
-s_none:         .byte   $0D, $0A, "OODOS: no OO2P image at 02:0000", $0D, $0A, 0
-s_bad:          .byte   $0D, $0A, "OODOS: the program's header at 02:0000 isn't one S4 runs", $0D, $0A, 0
-s_taken:        .byte   $0D, $0A, "OODOS: the program's pages at 02:0000 aren't free", $0D, $0A, 0
-s_nomem:        .byte   $0D, $0A, "OODOS: no memory for the program", $0D, $0A, 0
-        .endif
 s_end_a:        .byte   "OODOS: program ", 0
 s_end_b:        .byte   " ended", 0
 s_by_break:     .byte   " by Break", 0
@@ -987,4 +919,5 @@ s_brk_one:      .byte   $0D, $0A, "OODOS: Break (another within a second: the RO
 s_brk_mon:      .byte   $0D, $0A, "OODOS: Break twice: to the ROM's monitor", $0D, $0A, 0
 s_flush:        .byte   "OODOS: the sector cache couldn't be written to the card: error ", 0
 s_mon:          .byte   $0D, $0A, "OODOS: to the ROM's monitor", $0D, $0A, 0
+s_cold:         .byte   $0D, $0A, "OODOS: to the ROM's cold boot", $0D, $0A, 0
 s_brk_old:      .byte   $0D, $0A, "OODOS: Break (the ROM is older than BIOS 0.8: no way to its monitor)", $0D, $0A, 0

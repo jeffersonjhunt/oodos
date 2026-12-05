@@ -4,14 +4,12 @@
 #
 #   make                    # build/BOOT.BIN, with build/BOOT.lbl (ld65 -Ln, the tests' labels) and build/BOOT.map
 #   make BUILD=<dir>        # the same into <dir>
-#   make DEBUG=1 BUILD=<dir>  # (S8) the debugging kernel, K_DEBUG: its console keeps S4's ^R, for the earlier stages'
-#                           # tests (hw/future/s8-shell.md); a card's BOOT.BIN is built without it
 #
 # As in ../../oodos/Makefile, an ld65 warning fails the build. The register map and the boot record's names are
 # oo2/'s (backplane.inc and the ROM's bios.inc), copies of oo-2's (oo2/MANIFEST).
 
 BUILD  ?= build
-AFLAGS = --cpu 65816 -g -I ../../oo2 -I ../include -I . -D K_DEBUG=$(if $(DEBUG),1,0)
+AFLAGS = --cpu 65816 -g -I ../../oo2 -I ../include -I .
 INCS   = kernel.inc ../include/os.inc ../../oo2/backplane.inc ../../oo2/bios.inc
 OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o $(BUILD)/irq.o $(BUILD)/time.o $(BUILD)/mem.o \
          $(BUILD)/proc.o $(BUILD)/oscall.o $(BUILD)/sd.o $(BUILD)/blk.o \

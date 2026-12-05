@@ -194,7 +194,7 @@ static unsigned load(struct ld_args *a)
     a->dbr = (uint8_t)(base[dbr] >> 16);
     a->stack = stack ? stack : (uint16_t)LD_STACK_DEF;
     a->dp = dp ? dp : (uint16_t)LD_DP_MAX;
-    /* The child's current volume and folder: its caller's (D6), or ^R's first volume. */
+    /* The child's current volume and folder: its caller's (D6). */
     memcpy(a->child + FS_PR_VOLUME, proc + FS_PR_VOLUME, 6);
     return 0;
 }

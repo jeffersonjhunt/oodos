@@ -33,7 +33,7 @@ unsigned os_time_set(const struct os_time *t)
     return os_call(OS_TIME_SET, (unsigned)p, (unsigned)(p >> 16), 0);
 }
 
-/* ---- S8's: the status, the notices, the monitor ---- */
+/* ---- S8's: the status, the notices, the monitor; build 9's reboot ---- */
 
 unsigned os_status(struct os_status *st)
 {
@@ -51,6 +51,11 @@ void os_notice(void)
 unsigned os_monitor(void)
 {
     return os_call(OS_MONITOR, 0, 0, 0);
+}
+
+void os_reboot(void)
+{
+    os_call(OS_REBOOT, 0, 0, 0);
 }
 
 void con_putc(int c)

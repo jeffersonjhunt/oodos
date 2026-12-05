@@ -1,4 +1,5 @@
-/* ctest.c: S4's program in C (hw/future/s4-oscall.md, "The test programs"), through os.h's wrappers only.
+/* ctest.c: S4's program in C (hw/future/s4-oscall.md, "The test programs"), through os.h's wrappers only: a .816
+ * the shell runs as CTEST (build 9: until then an OO2P image the debugging kernel's ^R started).
  *
  * It writes through con_puts and con_putc; reads the versions (a full block, and one with room for 4 bytes); makes
  * three calls with no function (E_NOFUNC); calls through a function pointer, which vbcc does by a stub dpcall.py

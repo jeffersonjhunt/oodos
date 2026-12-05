@@ -25,6 +25,7 @@ static int c_echo(char *a);
 static int c_help(char *a);
 static int c_exit(char *a);
 static int c_monitor(char *a);
+static int c_reboot(char *a);
 
 struct cmd {
     const char *name;
@@ -46,6 +47,7 @@ static const struct cmd cmds[] = {
     { "MKDIR", c_mkdir, "make a folder: MKDIR path" },
     { "MONITOR", c_monitor, "leave OODOS for the ROM's monitor" },
     { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [/RO]; unmount: MOUNT NAME: /D" },
+    { "REBOOT", c_reboot, "write and unmount the volumes, then start the machine again" },
     { "RENAME", c_rename, "rename or move within a volume: RENAME from to" },
     { "SETTYPE", c_settype, "a file's type and creator: SETTYPE path TYPE [CREATOR]" },
     { "STATUS", c_status, "the uptime, interrupts, keys lost, programs and memory (^T too)" },
@@ -733,7 +735,7 @@ static int c_help(char *a)
     return 0;
 }
 
-/* ---- EXIT and MONITOR ---- */
+/* ---- EXIT, MONITOR and REBOOT ---- */
 
 static int c_exit(char *a)
 {
@@ -758,5 +760,14 @@ static int c_monitor(char *a)
     fs_sync();
     e = os_monitor();                       /* back only if the ROM can't be left safely */
     say_err("MONITOR", 0, e);
+    return 0;
+}
+
+/* REBOOT: the kernel closes every file, syncs and unmounts the volumes, writes its cache to the card, and starts the
+ * machine again by the ROM's cold boot (OS_REBOOT, build 9). Never back. */
+static int c_reboot(char *a)
+{
+    oflush();
+    os_reboot();
     return 0;
 }

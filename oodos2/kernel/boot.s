@@ -30,8 +30,8 @@
 ;      (k_console), the idle loop of S2-S7 cut down: Return tries the system again; ^T gives a status line (the time,
 ;      the ticks, the interrupts counted, the keys lost, the memory free); Break, twice within a second, the ROM's
 ;      monitor; an unclaimed IRQ irq.s silenced and (S5) an SD card put in or taken out are said; other keys are
-;      echoed, so the keyboard can be seen to work. The debugging kernel (K_DEBUG) keeps S4's ^R there too: the OO2P
-;      program at $020000 (oscall.s's prog_run), back here when it ends, for the earlier stages' tests.
+;      echoed, so the keyboard can be seen to work. (Build 9: the debugging kernel's ^R, which started S4's OO2P
+;      program at $020000 here for the earlier stages' tests, is gone; they run .816 programs through the shell.)
 
         .include "kernel.inc"
 
@@ -230,15 +230,7 @@ k_console:
         bne     :+
         jsr     status
         bra     @loop
-:
-        .if K_DEBUG
-        cmp     #$12                   ; ^R: the program at $020000 (S4), back here at its end
-        bne     :+
-        jsr     prog_run
-        bra     @loop
-:
-        .endif
-        cmp     #$0D                   ; Return: the system again (a card put in since, say)
+:       cmp     #$0D                   ; Return: the system again (a card put in since, say)
         bne     :+
         jsr     k_crlf
         jsr     sys_start
@@ -718,11 +710,7 @@ s_class:        .byte   " (protocol class ", 0
 s_fw:           .byte   ", firmware ", 0
 s_mem:          .byte   ", ", 0
 s_mem2:         .byte   " x 64 KB)", 0
-        .if K_DEBUG
-s_console:      .byte   "OODOS: no shell. Return tries again, ^T gives the status, ^R runs 02:0000.", $0D, $0A, 0
-        .else
 s_console:      .byte   "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.", $0D, $0A, 0
-        .endif
 s_mem_a:        .byte   "Memory: ", 0
 s_mem_b:        .byte   " KB free; bank 0's pool ", 0
 s_mem_c:        .byte   " bytes free", $0D, $0A, 0

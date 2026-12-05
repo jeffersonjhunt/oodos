@@ -7,8 +7,9 @@
  *
  * The kit's DS3231 starts at the host's clock, so each case sets it first (Session::set_rtc_time, the test API's) or
  * stops it (lose_clock: OSF), before the boot; the chip's own time, read back from the model (chip_ms), is what the
- * kernel's is held against. clk.s waits for `go`, makes the call `op` names with its block `tm`, and leaves A and the
- * carry for the test, as S5's blkt.s does. The cases: the time read matches the chip's, in the banner and by
+ * kernel's is held against. clk.s, a .816 the shell runs as CLK (build 9: until then an OO2P image a debugging
+ * kernel's ^R started), says where its variables are, waits for `go`, makes the call `op` names with its block `tm`,
+ * and leaves A and the carry for the test, as S5's blkt.s does. The cases: the time read matches the chip's, in the banner and by
  * OS_TIME_GET; set and read back (a month's end, a leap day, the 22nd century's bit), and the bad ones refused; a LOST
  * clock (the banner, E_NOTIME, then set); the mirror keeping the time between the RTC's reads; a bridge that never
  * answers. The codes are os.h's; no figure is incidental: bounds are the machine's own times.
@@ -20,6 +21,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,8 +29,7 @@ using namespace oodos_rig;
 
 namespace
 {
-    const std::string CLK = OODOS_CLK_BIN, CLK_LBL = OODOS_CLK_LBL;
-    constexpr uint32_t BASE = 0x020000;
+    const std::string PROGCARD = OODOS_PROGCARD;
     enum Op : uint16_t
     {
         GET,
@@ -57,37 +58,31 @@ namespace
         std::vector<uint8_t> raw; // the block and the 4 bytes after it, as the call left them
     };
 
-    /// The kit booted, the clock set to `at` first (or LOST, with `at` null), clk.s ready to start.
+    /// The kit booted to the shell's prompt, the clock set to `at` first (or LOST, with `at` null), CLK ready to
+    /// start.
     struct Clk : Boot
     {
-        ooe::test_api::Labels prog;
+        std::map<std::string, uint32_t> prog; // CLK's variables, where it said they are
 
-        explicit Clk(const RtcTime *at, unsigned ms = 0)
+        explicit Clk(const RtcTime *at, unsigned ms = 0) : Boot(card_media(PROGCARD))
         {
             if (at)
                 set_clock(rig, *at, ms);
             else
                 lose_clock(rig);
-            REQUIRE(until(IDLE));
+            REQUIRE(prompt(*this));
         }
         uint32_t p(const std::string &name) const
         {
-            const auto a = prog.find_long(name);
-            if (!a)
-                std::printf("  no label %s in %s\n", name.c_str(), CLK_LBL.c_str());
-            REQUIRE(a.has_value());
-            return *a;
+            const auto a = prog.find(name);
+            if (a == prog.end())
+                std::printf("  CLK didn't say where %s is\n", name.c_str());
+            REQUIRE(a != prog.end());
+            return a->second;
         }
         void start()
         {
-            std::string err;
-            const std::vector<uint8_t> img = read_file(CLK);
-            if (img.empty() || !prog.load(CLK_LBL, err))
-                std::printf("  no program: %s %s\n", CLK.c_str(), err.c_str());
-            REQUIRE(!img.empty());
-            rig.write_physical(BASE, img);
-            rig.take_output();
-            rig.type("\x12");
+            prog = start_at(*this, "CLK", "clk");
             rig.run_for(ms(20));
         }
         uint16_t pw(const std::string &name) const { return word(p(name)); }

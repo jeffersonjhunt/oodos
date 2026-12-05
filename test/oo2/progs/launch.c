@@ -1,6 +1,8 @@
-/* launch.c: S7's launcher (hw/future/s7-loader.md, "The tests"): an S4 program (LAUNCH.BIN, at $020000, started by
- * ^R) that runs .816 programs from a volume by proc_run, as a shell would, by a script the test writes into
- * ln_script. Each line is a command; what it did goes to the console:
+/* launch.c: S7's launcher (hw/future/s7-loader.md, "The tests"): a .816 the shell runs as LAUNCH (build 9: until
+ * then an S4 program at $020000, started by the debugging kernel's ^R) that runs .816 programs from a volume by
+ * proc_run, as a shell would, by a script the test writes into ln_script. It first says where that is,
+ * "launch: at script=XXXXXX", and waits for a key while the test writes it. Each line is a command; what it did goes
+ * to the console:
  *
  *   mount NAME FILE          FILE (an image on the card) mounted as NAME:, left mounted at the end
  *   cd PATH                  its current folder (a child starts in it)
@@ -10,7 +12,7 @@
  * No printf (vbcc's library kept out): its numbers by hand. */
 #include "os.h"
 
-/* The test writes the script here (initialised data, so crt0 doesn't zero it). */
+/* The test writes the script here, once the program has said where. */
 char ln_script[2048] = { '#' };
 
 static struct fs_mount fm;
@@ -66,7 +68,14 @@ int main(void)
 {
     char *line = ln_script, *next, *p, *c, *a1;
     unsigned e, code, how, vol;
+    unsigned long at = (unsigned long)ln_script;
+    int i;
 
+    con_puts("launch: at script=");
+    for (i = 20; i >= 0; i -= 4)
+        con_putc("0123456789ABCDEF"[(unsigned)(at >> i) & 15u]);
+    con_puts("\r\n");
+    con_getc();                         /* the script written meanwhile */
     con_puts("launch: running\r\n");
     while (*line) {
         for (next = line; *next && *next != '\n'; next++)
