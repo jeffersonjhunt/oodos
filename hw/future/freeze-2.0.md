@@ -30,7 +30,7 @@ A = X = `$FF`.
   the user sees, the shell's 19 commands and Startup, `os.h` as a source API, and the version reports.
 - **Not covered:** the kernel's internals, the ROM's entries and the boot record (oo-2's), the cards' protocol
   (oo-2's), cycle timing, the emulator, messages' wording.
-- **Deferred after 2.0:** 52 items, and 12 dropped ([d](#d-deferred-and-dropped)).
+- **Deferred after 2.0:** 51 items, and 12 dropped ([d](#d-deferred-and-dropped)).
 - **Decided:** the 11 questions this proposal raised ([below](#questions-for-the-owner)), OOFS's format version
   among them (version 1, oofs's tag `format-1`); and the 161 PROPOSED choices that were open of the stages' 192
   (S12f's 13 among them), 111 of them part of what freezes (the other 50 internal), all as their stages recommend
@@ -368,7 +368,8 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by
-where it was recorded. 52 deferred, 12 dropped.
+where it was recorded. 51 deferred, 12 dropped. (S12f's fifth deferral, a C library `malloc`, is the hosted C
+library's row.)
 
 | | Item | Recorded in |
 |---|---|---|
