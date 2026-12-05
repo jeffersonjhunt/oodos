@@ -17,7 +17,7 @@ It makes three things of its own: the **console's palette** (its first 16 entrie
 black), the **console's font** (IBM VGA 8x16, the ROM's font, carried in `BOOT.BIN`; its licence is CC BY-SA 4.0,
 [oo2/font/README.md](../../oo2/font/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version stays 1 (a device group's is there whether or not its card is),
+console is COM1's alone; the video group's version stays as it is (2) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,

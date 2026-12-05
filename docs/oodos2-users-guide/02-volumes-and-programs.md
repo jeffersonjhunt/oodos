@@ -16,7 +16,7 @@ A **path** names a file or folder:
 | `System/Startup`, `Startup` | from the current folder |
 | `..` | the folder above (`../Other`) |
 | `.` | the current folder |
-| `APPS:` | the current folder that the volume `APPS:` had last (each volume keeps its own) |
+| `APPS:` | `APPS:`'s root, or the current folder if `APPS:` is the current volume |
 
 The **current folder** is the prompt's. [`CD`](03-commands.md#sh-cd) changes it; so does a volume's name alone,
 typed as a command: `APPS:` is `CD APPS:`. A program the shell runs starts in the shell's current folder.
@@ -122,5 +122,7 @@ them (the kernel's console says the number):
 | 22 | not a program OODOS runs |
 | 23 | the volume can't do that (a folder on a CP/M volume, say) |
 
-A number past these is said as `error n`. The Programmer's Guide names each: `E_NOTFOUND` is 4
+A number past these is said as `error n`: 24, no such device (a card that isn't fitted), and 25, no room in
+the video card's aperture, are the device groups' and come only from programs, so the shell says them as
+`error 24` and `error 25`. The Programmer's Guide names each: `E_NOTFOUND` is 4
 ([chapter 1](../oodos2-programmers-guide/01-the-system-call.md#errors)).

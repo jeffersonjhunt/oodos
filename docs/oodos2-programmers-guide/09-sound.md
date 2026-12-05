@@ -18,7 +18,7 @@ at unity, the EQ off and flat) and frees whatever the ROM left in card memory, t
 keeps nothing of its own on the card: its **bell** is the card's own (the card's BELL, an 880 Hz tone of 120 ms from
 its flash), rung whenever the console is sent a BEL (7), by any program or by OODOS, whoever holds the card. With no
 sound card, or one that isn't revision 3 or doesn't answer, OODOS says so on the console at boot and there is no
-sound, not even the bell (BEL still goes to COM1); the sound group's version stays 1, `SND_OPEN` returns `E_NODEV`,
+sound, not even the bell (BEL still goes to COM1); the sound group's version stays as it is (2), `SND_OPEN` returns `E_NODEV`,
 and so does every command that reads the card's state.
 
 [`SND_INFO`](03-function-reference.md#os-1100) says what there is: whether the card is up, who holds it, its ID
