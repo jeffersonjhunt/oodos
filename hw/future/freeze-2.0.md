@@ -836,7 +836,7 @@ after "OODOS 1.0's interfaces are stable", at step 5. The 1.x bullets stay as th
 on `release/2.0` for S12f only (the groups name `$02` memory, 80 functions, and the reserved numbers lose `$02`); it
 is in AGENTS.md as it stands here, the date the owner's word.
 
-> **OODOS 2.0's interfaces are stable** (the owner, &lt;date&gt;; the wording agreed in
+> **OODOS 2.0's interfaces are stable** (the owner, 2026-12-05; the wording agreed in
 > [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
 > and the 2.x books ([Programmer's Guide](docs/oodos2-programmers-guide/README.md),
 > [User's Guide](docs/oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the

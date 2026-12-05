@@ -121,7 +121,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
     `SN_IDENTIFY`, `OOUI.BNK`'s +4).
 
   **It doesn't cover:** OODOS.SYS's segments, system.inc, cycle timing, the ROM BIOS's entries, or the emulator.
-- **OODOS 2.0's interfaces are stable** (the owner, &lt;date&gt;; the wording agreed in
+- **OODOS 2.0's interfaces are stable** (the owner, 2026-12-05; the wording agreed in
   [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
   and the 2.x books ([Programmer's Guide](docs/oodos2-programmers-guide/README.md),
   [User's Guide](docs/oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the
