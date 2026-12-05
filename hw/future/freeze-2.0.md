@@ -121,8 +121,8 @@ number with no function: carry set, `E_NOFUNC`.
 | `$00` | the system | `$0000 OS_VERSION`, `$0001 OS_EXIT`, `$0002 OS_TIME_GET`, `$0003 OS_TIME_SET`, `$0004 OS_STATUS`, `$0005 OS_NOTICE`, `$0006 OS_MONITOR`, `$0007 OS_REBOOT` (8) | 4 |
 | `$01` | the console | `$0100 CON_OUT`, `$0101 CON_IN`, `$0102 CON_STATUS`, `$0103 CON_WRITE` (4) | 1 |
 | `$02` | memory | none (question 8) | 0 |
-| `$03` | files, OOFS and CP/M volumes | `$0300 FS_MOUNT` ... `$0314 FS_ANEXT` (21: mount, unmount, volinfo, sync, open, close, read, write, seek, truncate, info, setinfo, readdir, mkdir, delete, rename, chdir, and the attribute stream's aget, aset, adel, anext) | 2 (0 without `OOFS.BIN`) |
-| `$04` | processes | `$0400 PROC_RUN`, `$0401 PROC_ARGS`, `$0402 PROC_SELF`, `$0403 PROC_CWD` (4) | 1 (0 without `OOFS.BIN`) |
+| `$03` | files, OOFS and CP/M volumes | `$0300 FS_MOUNT` ... `$0314 FS_ANEXT` (21: mount, unmount, volinfo, sync, open, close, read, write, seek, truncate, info, setinfo, readdir, mkdir, delete, rename, chdir, and the attribute stream's aget, aset, adel, anext) | 2 |
+| `$04` | processes | `$0400 PROC_RUN`, `$0401 PROC_ARGS`, `$0402 PROC_SELF`, `$0403 PROC_CWD` (4) | 1 |
 | `$05`-`$0F` | reserved | | 0 |
 | `$10` | video | `$1000 VID_INFO` ... `$100D VID_FLOAD` (14: info, open, close, alloc, free, map, unmap, palset, palget, layer, display, sprites, draw, fload) | 2 |
 | `$11` | sound | `$1100 SND_INFO` ... `$1106 SND_FLOAD` (7: info, open, close, load, free, cmd, fload) | 2 |
