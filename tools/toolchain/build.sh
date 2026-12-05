@@ -15,6 +15,12 @@
 #                                            holding lib/ and include/: `git archive` of oofs at its pin) with
 #                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile), into OUT:
 #                                            OOFS.BIN (loaded at $030000), OOFS.map, OOFS.sym, warnings.txt, make.log
+#   build.sh cpmtools-image                  (stage S9, hw/future/s9-cpm.md) build oodos-cpmtools:dev, cpmtools and
+#                                            mtools (cpmtools.Dockerfile; apt's network is used here only)
+#   build.sh cpmtools OUT SCRIPT [FILE...]   SCRIPT (sh, or python3 for a .py) run in oodos-cpmtools:dev, built first if
+#                                            it isn't there, in /work with SCRIPT and the FILEs in /work/in and a
+#                                            diskdefs of cpmtools's own and oodos/diskdefs's; what it leaves in
+#                                            /work/out comes back into OUT, its output in OUT/run.log
 #
 # Docker here may be Docker-out-of-Docker, so nothing is bind-mounted: the sources go into the container on stdin as
 # a tar and the outputs come back the same way. The containers have no network and are removed when they end.
@@ -33,6 +39,42 @@ root=$(cd "$here/../.." && pwd)
 if [ "${1:-}" = images ]; then
     docker build -t oodos-s1-vbcc:dev -f "$here/vbcc.Dockerfile" "$here"
     docker build --platform linux/amd64 -t oodos-s1-calypsi:dev -f "$here/calypsi.Dockerfile" "$here"
+    exit 0
+fi
+
+cpmtools_image() {
+    ctx=$(mktemp -d)
+    cp "$here/cpmtools.Dockerfile" "$ctx/Dockerfile"
+    cp "$root/oodos/test/cpmtools-fsck-stamps.patch" "$ctx/"
+    docker build -q -t oodos-cpmtools:dev "$ctx" > /dev/null
+    rm -rf "$ctx"
+}
+
+if [ "${1:-}" = cpmtools-image ]; then
+    cpmtools_image
+    exit 0
+fi
+
+if [ "${1:-}" = cpmtools ] && [ $# -ge 3 ]; then
+    out=$2
+    script=$3
+    shift 3
+    docker image inspect oodos-cpmtools:dev > /dev/null 2>&1 || cpmtools_image
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/in" "$out"
+    cp "$script" "$root/oodos/diskdefs" "$tmp/in/"
+    for f in "$@"; do cp "$f" "$tmp/in/"; done
+    case "$script" in *.py) run="python3 -I in/$(basename "$script")" ;; *) run="sh in/$(basename "$script")" ;; esac
+    tar cf - -C "$tmp" in | docker run --rm -i --network none oodos-cpmtools:dev sh -c "
+        mkdir -p /work/out && cd /work && tar xf - &&
+        cat /etc/cpmtools/diskdefs in/diskdefs > diskdefs &&
+        { $run > out/run.log 2>&1; echo \"exit \$?\" >> out/run.log; } &&
+        tar cf - -C /work/out ." | tar xf - -C "$out"
+    if ! tail -1 "$out/run.log" | grep -q '^exit 0$'; then
+        cat "$out/run.log" >&2
+        exit 1
+    fi
     exit 0
 fi
 
@@ -107,7 +149,8 @@ fi
 
 if [ $# -lt 3 ] || { [ "$1" != vbcc ] && [ "$1" != calypsi ]; }; then
     echo "usage: build.sh images | build.sh vbcc|calypsi OOFS OUT [OPT] |" \
-         "build.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank] | build.sh oofs OOFS OUT" >&2
+         "build.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank] | build.sh oofs OOFS OUT |" \
+         "build.sh cpmtools-image | build.sh cpmtools OUT SCRIPT [FILE...]" >&2
     exit 2
 fi
 cc=$1

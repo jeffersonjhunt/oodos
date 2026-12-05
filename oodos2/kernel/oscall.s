@@ -57,6 +57,7 @@ k_brk:          .res    1              ; bit 7: a Break came where the kernel co
 k_brk_on:       .res    1              ; brk_note: k_brk_t holds the last Break's time
 k_brk_t:        .res    4              ;   in ms
 k_brk2:         .res    1              ; bit 7: (S8) the last Break came within BREAK_MS of the one before
+k_brk_at:       .res    4              ; (S9) the last Break's time in ms, read by nmi_k as it came
 st_buf:         .res    STB_SIZE       ; (S8) OS_STATUS: what it fills the caller's block from
 k_tkind:        .res    2              ; a program's BRK or COP: FK_BRK or FK_COP,
 k_tpc:          .res    2              ;   the instruction's address,
@@ -705,7 +706,23 @@ dec8:
 nmi_k:
         .a16
         .i16
-        lda     f:ofs_busy             ; (S6) OOFS.BIN's C (bank 3 up) is the kernel's: later
+        lda     f:k_brk                ; (S9) the time it came, for brk_note, so a Break acted on later is timed
+        and     #$0080                 ; from its press: unless it is one noted already, which irq_disp brings
+        bne     @timed                 ; back here after each interrupt until it is acted on
+        phx
+        phy
+        phb
+        phk
+        plb
+        A8
+        jsr     k_ms_read
+        stx     k_brk_at
+        sty     k_brk_at + 2
+        A16
+        plb
+        ply
+        plx
+@timed: lda     f:ofs_busy             ; (S6) OOFS.BIN's C (bank 3 up) is the kernel's: later
         and     #$0080
         bne     @later
         lda     6,s
@@ -781,11 +798,13 @@ brk_idle:
         jmp     k_puts
 
 ; brk_note: (S8) a Break, its time noted (k_brk_t): k_brk2's bit 7 set if the last one came within BREAK_MS, and the
-; pair spent (the next Break is a first again); else clear. A, X and Y changed.
+; pair spent (the next Break is a first again); else clear. The time is the one nmi_k read as the Break came (S9),
+; so a Break the kernel acted on later (during a load) is timed from its press. A, X and Y changed.
 brk_note:
         .a8
         .i16
-        jsr     k_ms_read              ; X, Y: now
+        ldx     k_brk_at               ; X, Y: when it came
+        ldy     k_brk_at + 2
         stz     k_brk2
         lda     k_brk_on
         beq     @first

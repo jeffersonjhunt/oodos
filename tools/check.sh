@@ -20,12 +20,14 @@
 #  10. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
 #      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog)
 #      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md), S7's .816 programs on an OOFS volume, and
-#      S8's shell on cards tools/mksyscard.py makes:
+#      S8's shell on cards tools/mksyscard.py makes, and S9's CP/M images, made and read back by cpmtools in Docker
+#      (tools/toolchain/build.sh cpmtools):
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped.
 #
 # Needs cc65 (ca65, ld65, ar65) and Python 3; step 10 CMake, a C++17 compiler, Docker and the toolchain's image
-# oodos-s1-vbcc:dev (tools/toolchain/build.sh images) too. Not here yet, as they need
+# oodos-s1-vbcc:dev (tools/toolchain/build.sh images) too, and oodos-cpmtools:dev, which build.sh cpmtools builds
+# the first time (its apt the only network used). Not here yet, as they need
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case),
 # GW-BASIC's make test, and the books' examples on the emulator (test/test_docs_examples.cpp with
 # test/oodos_rig.h).

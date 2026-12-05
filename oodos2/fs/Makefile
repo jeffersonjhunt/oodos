@@ -1,5 +1,5 @@
-# OOFS.BIN: liboofs, OODOS 2.x's file group (fs.c) and its loader (ld.c, stage S7), built by vbcc at -O0 (D2) in
-# the toolchain's image
+# OOFS.BIN: liboofs, OODOS 2.x's file group (fs.c, with cpm.c, the CP/M driver: S9) and its loader (ld.c, stage
+# S7), built by vbcc at -O0 (D2) in the toolchain's image
 # (tools/toolchain/build.sh oofs, which streams the sources in and runs this there; hw/future/s6-oofs.md):
 #
 #   make OOFS=<liboofs's tree, patched> OUT=<dir>     # OUT/OOFS.BIN, loaded at $030000, with OUT/OOFS.map and .sym
@@ -28,7 +28,7 @@ $(OUT)/lib/%.s: $(OOFS)/lib/%.c ../lib/dpcall.py
 	$(VC) $(CFLAGS) -S $< -o $@.vbcc 2> $@.warn || (cat $@.warn; exit 1)
 	python3 -I ../lib/dpcall.py $@.vbcc $@
 
-$(OUT)/fs.s $(OUT)/ld.s: $(OUT)/%.s: %.c fs.h ../include/os.h ../lib/dpcall.py
+$(OUT)/fs.s $(OUT)/ld.s $(OUT)/cpm.s: $(OUT)/%.s: %.c fs.h cpm.h ../include/os.h ../lib/dpcall.py
 	@mkdir -p $(OUT)
 	$(VC) $(CFLAGS) -S $< -o $@.vbcc 2> $@.warn || (cat $@.warn; exit 1)
 	@if [ -s $@.warn ]; then cat $@.warn; exit 1; fi
@@ -49,9 +49,9 @@ $(OUT)/liboofs.a: $(LOBJ)
 	rm -f $@
 	ar rcs $@ $(LOBJ)
 
-$(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/ld.o $(OUT)/dpfix.o $(OUT)/liboofs.a oofs.cmd
+$(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/dpfix.o $(OUT)/liboofs.a oofs.cmd
 	vlink -b rawbin1 -T oofs.cmd -M$(OUT)/OOFS.map -symfile $(OUT)/OOFS.sym \
-	    -L$(OUT) -L$(VBCC)/targets/65816-sim/lib $(OUT)/head.o $(OUT)/fs.o $(OUT)/ld.o $(OUT)/dpfix.o -loofs -lvc -o $@
+	    -L$(OUT) -L$(VBCC)/targets/65816-sim/lib $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/dpfix.o -loofs -lvc -o $@
 	@for f in $(OUT)/lib/*.warn; do [ -s $$f ] && { echo "== $$f"; cat $$f; }; done > $(OUT)/warnings.txt; true
 
 .PHONY: all

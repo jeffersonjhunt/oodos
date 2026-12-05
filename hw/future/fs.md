@@ -164,39 +164,45 @@ a volume with a flat folder of files, like any other. Drive letters and user num
 system has volumes. So OOUI's file dialog loses its drive and user choices: its top level is the mounted volumes,
 CP/M mounts among them, and a user area the owner wants to reach is mounted as a volume of its own.
 
-**Proposed:** the syntax, with a volume name for each mount (a single letter is a name too):
+**Decided (the owner, 2026-12-04): the syntax,** with a volume name for each mount (a single letter is a name too):
 
 ```
 MOUNT WORK: /disks/work.cpm             ; user 0, the default
 MOUNT WORK3: /disks/work.cpm /U:3       ; the same image's user 3, a second volume
 MOUNT A: /disks/games.cpm               ; a one-letter name, like any other
-MOUNT OLD: SD0:P2 /F:oodos-32m          ; a raw CP/M partition, its format named
+MOUNT OLD: SD0:P2 /F:oodos-32m          ; a raw CP/M partition, its format named (after 2.0: below)
 MOUNT WORK3: /D                         ; unmount
 ```
 
-**Proposed: the formats** are oodos's `diskdefs` (oodos-8m, oodos-32m, oodos-ram, cpmtools's apple-do), the same
-file cpmtools reads. An image's format is found from its size, as 1.x's `cpmread.s` does; `/F:` names it when the
-size doesn't settle it.
+**Decided (the owner, 2026-12-04): image files only for 2.0.** A CP/M image is a file on the card's FAT volume,
+served as a block unit; raw CP/M partitions (`SD0:P2`) wait for the partition map, after 2.0. (Built in S9,
+[s9-cpm.md](s9-cpm.md); an image inside an OOFS volume is that stage's P3, proposed: not for 2.0.)
 
-**Proposed: one driver instance an image, not a mount.** Two mounts of one image (users 0 and 3 above) share its
-directory, its allocation vector and its buffers, or the two would allocate the same blocks. The instance is made
-by the first mount and dropped by the last unmount; a directory scan for one mount skips the other users' entries.
+**Decided (the owner, 2026-12-04): the formats** are oodos's `diskdefs` (oodos-8m, oodos-32m, oodos-ram, cpmtools's
+apple-do), the same file cpmtools reads. An image's format is found from its size, as 1.x's `cpmread.s` does, unless
+`/F:` names it.
 
-**Proposed: what the CP/M driver keeps and drops,** next to 1.x's BDOS:
+**Decided (the owner, 2026-12-04): one driver instance an image, not a mount.** Two mounts of one image (users 0
+and 3 above) share its directory, its allocation vector and its buffers, or the two would allocate the same blocks.
+The instance is made by the first mount and dropped by the last unmount; a directory scan for one mount skips the
+other users' entries.
+
+**Decided (the owner, 2026-12-04): what the CP/M driver keeps and drops,** next to 1.x's BDOS:
 
 | CP/M 3 | In 2.x's CP/M driver |
 |---|---|
 | Directory, extents, allocation vector | kept: the format itself |
 | User areas | one per mount; the user-0 SYS fallthrough of F_OPEN goes |
-| Date stamps (SFCBs) | kept, shown as the creation and modification dates; the label's stamp mode is honoured on write |
-| R/O, SYS, ARC (t1'-t3') | shown as the locked, system and hidden flags, and an archive flag; written back |
-| f1'-f4' | kept as they are, shown as an attribute (opaque) |
-| Passwords, XFCBs | not checked, kept on disk untouched, as cpmtools does; a protected file reads as a plain one |
-| Directory labels | read for the stamp mode; made and changed only by a CP/M tool (cpmtools's `mkfs.cpm`) |
-| Exact length | CP/M 3's byte count of the last record when the file has one (S1), else whole records |
-| Types | from the extension, by the same table the native driver uses |
+| Date stamps (SFCBs) | kept: they become the dates (creation, or access where the label says so, and update); the label's stamp mode is honoured on write |
+| R/O, SYS, ARC (t1'-t3') | the locked, system and archive flags; written back |
+| f1'-f4' | kept as they are, an opaque attribute (S9: the item `CPMF`, its bits 0-3) |
+| Passwords, XFCBs | kept on disk, not checked; a protected file reads as a plain one (S9: an XFCB goes with its file when it is deleted or renamed, as CP/M 3 does) |
+| Directory labels | read only: for the stamp mode and the volume's label; made and changed only by a CP/M tool (cpmtools's `mkfs.cpm`) |
+| Exact length | CP/M 3's byte count of the last record (S1) when the file has one, else whole records |
+| Types | from the extension, by the native table (liboofs's) |
 
-Function 74 (O_MOUNT) and `DRIVES.TXT` are 1.x's form of this; 2.x's MOUNT takes paths, partitions and users.
+Function 74 (O_MOUNT) and `DRIVES.TXT` are 1.x's form of this; 2.x's MOUNT takes paths and users (partitions after
+2.0).
 
 ## The on-disk format ##
 

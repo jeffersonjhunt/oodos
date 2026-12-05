@@ -165,7 +165,7 @@ endforeach()
 # The file group on the host: oodos2/fs's fs.c over the host's liboofs, the block units in memory (host/), and
 # fstest.c's script runner.
 set(FS_DIR "${OODOS_ROOT}/oodos2/fs")
-add_library(oo2_fs_host STATIC "${FS_DIR}/fs.c" host/host_kio.c host/host_os.c "${PROGS_DIR}/fstest.c")
+add_library(oo2_fs_host STATIC "${FS_DIR}/fs.c" "${FS_DIR}/cpm.c" host/host_kio.c host/host_os.c "${PROGS_DIR}/fstest.c")
 target_include_directories(oo2_fs_host PUBLIC host PRIVATE "${OODOS_ROOT}/oodos2/include" "${FS_DIR}")
 target_compile_definitions(oo2_fs_host PRIVATE FST_HOST _DEFAULT_SOURCE)
 target_compile_options(oo2_fs_host PRIVATE -Wall -Wextra)
@@ -313,6 +313,27 @@ list(TRANSFORM IMAGES APPEND ".IMG")
 add_custom_target(oo2_images ALL DEPENDS ${IMAGES})
 add_dependencies(oo2_images oo2_progs) # (APPS.IMG's programs)
 
+# S9's CP/M images, by cpmtools in Docker (cpm/make_images.sh, by build.sh cpmtools): one of each diskdefs format,
+# two blank ones to fill, one no format is the size of, and 1.x's test cards' (test/sd/*.sparse), taken out with
+# mtools. The creation stamps are the build's time; nothing reads them but as the images hold them.
+set(CPM_IMAGES_BUILD "${CMAKE_CURRENT_BINARY_DIR}/cpmimg")
+set(CPM_IMAGES C8M.IMG C32M.IMG CRAM.IMG APPLE.DSK APPLEX.DSK BLANKA.DSK BLANKR.IMG A1X.IMG B1X.IMG CPM1X.DSK
+               ODD1X.DSK RAM1X.IMG)
+list(TRANSFORM CPM_IMAGES PREPEND "${CPM_IMAGES_BUILD}/" OUTPUT_VARIABLE CPM_IMAGE_FILES)
+set(CPMTOOLS_DEPS "${OODOS_ROOT}/tools/toolchain/build.sh" "${OODOS_ROOT}/tools/toolchain/cpmtools.Dockerfile"
+                  "${OODOS_ROOT}/oodos/test/cpmtools-fsck-stamps.patch" "${OODOS_ROOT}/oodos/diskdefs")
+add_custom_command(
+    OUTPUT ${CPM_IMAGE_FILES}
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${CPM_IMAGES_BUILD}"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" cpmtools "${CPM_IMAGES_BUILD}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/cpm/make_images.sh" "${OODOS_ROOT}/test/sd/oodos.sparse"
+            "${OODOS_ROOT}/test/sd/oodos-ram.sparse"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpm/make_images.sh" "${OODOS_ROOT}/test/sd/oodos.sparse"
+            "${OODOS_ROOT}/test/sd/oodos-ram.sparse" ${CPMTOOLS_DEPS}
+    COMMENT "S9's CP/M images, by cpmtools (in Docker)"
+    VERBATIM)
+add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
+
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
@@ -322,6 +343,8 @@ add_dependencies(oo2_images oo2_progs) # (APPS.IMG's programs)
 #                 in the FAT root) as APPS:
 #   defcard.img   the card `make -C oodos2 card` makes: the shell, the default Startup, no commands
 #   nosys.img     BOOT.BIN and OOFS.BIN, no SYSTEM.OOF
+#   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
+#                 root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
 set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_BUILD}/BOOT.BIN"
                  "${OOFSBIN_BUILD}/OOFS.BIN" "${PROGS_BUILD}/SHELL.816")
@@ -364,11 +387,22 @@ add_custom_command(
             "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "OOFS.BIN=${OOFSBIN_BUILD}/OOFS.BIN"
     DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OOFSBIN_BUILD}/OOFS.BIN" "${OODOS_ROOT}/tools/mkcard.py"
     COMMENT "S8's card with no SYSTEM.OOF")
-add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
+set(CPMCARD_ARGS --command "FSTEST.816=${PROGS_BUILD}/FSTEST.816")
+foreach(i ${CPM_IMAGES})
+    list(APPEND CPMCARD_ARGS --file "${i}=${CPM_IMAGES_BUILD}/${i}")
+endforeach()
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${CPMCARD_ARGS}
+            "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/FSTEST.816" ${CPM_IMAGE_FILES}
+    COMMENT "S9's card: the shell, FSTEST, the CP/M images"
+    VERBATIM)
+add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
-add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images)
+add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [DEFS...]): test_NAME.cpp, booting progcard.img (and card.img for the kernel's console).
@@ -395,6 +429,12 @@ oo2_progtest(oo2_fs OODOS_FS_IMAGES="${FS_IMAGES}" OODOS_OOFS_SYM="${OOFSBIN_BUI
              OODOS_FSCK="$<TARGET_FILE:fsck.oofs>" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/fsscratch")
 target_link_libraries(test_oo2_fs PRIVATE oo2_fs_host)
 add_dependencies(test_oo2_fs fsck.oofs)
+
+# S9's: CP/M images through FSTEST and the shell, against the host's (oo2_fs_host) and cpmtools (cpm/check.py, in
+# Docker, on what the OO-2 wrote).
+oo2_progtest(oo2_cpm OODOS_CPMCARD="${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img" OODOS_CPM_IMAGES="${CPM_IMAGES_BUILD}"
+             OODOS_ROOT="${OODOS_ROOT}" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/cpmscratch")
+target_link_libraries(test_oo2_cpm PRIVATE oo2_fs_host)
 
 # S8: the shell (hw/future/s8-shell.md).
 add_executable(test_oo2_shell test_oo2_shell.cpp)

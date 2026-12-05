@@ -135,11 +135,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is build 9's (REBOOT's), group $00's
-    // interface 4, the shell's 2.
+    // The shell is the second process, the kernel's child; the version is build 10's (S9's), group $00's
+    // interface 4, $03's 2 (CP/M volumes), the shell's 3.
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.0-dev build 9; ROM BIOS 0.8; the shell 2"));
-    CHECK(m.on_screen("Interfaces: $00 4, $01 1, $02 0, $03 1, $04 1"));
+    CHECK(m.on_screen("OODOS 2.0-dev build 10; ROM BIOS 0.8; the shell 3"));
+    CHECK(m.on_screen("Interfaces: $00 4, $01 1, $02 0, $03 2, $04 1"));
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)
@@ -259,7 +259,7 @@ TEST(status_help_echo_and_ctrl_t)
     CHECK(m.screen.find(" KB free; bank 0's pool ") != std::string::npos);
     o = m.usb("HELP");
     CHECK(has(o, "DIR      a folder's entries: DIR [path]\r\n"));
-    CHECK(has(o, "MOUNT    the volumes; mount one: MOUNT NAME: FILE [/RO]; unmount: MOUNT NAME: /D\r\n"));
+    CHECK(has(o, "MOUNT    the volumes; mount one: MOUNT NAME: FILE [/RO] [/U:n] [/F:format]; unmount: MOUNT NAME: /D\r\n"));
     o = m.usb("ECHO hello, world");
     CHECK(m.on_screen("hello, world"));
     // ^T while a line is being typed: the status, then the prompt and the line again.

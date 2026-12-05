@@ -109,7 +109,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.0-dev build 9, ROM 0.8, boot record 1\r\n",
+        "OODOS 2.0-dev build 10, ROM 0.8, boot record 1\r\n",
         "groups: 0=" + std::to_string(OS_IFACE_SYS) + " 1=" + std::to_string(OS_IFACE_CON) + " 2=0 3=" +
             std::to_string(OS_IFACE_FS) + " 4=" + std::to_string(OS_IFACE_PROC) + "\r\n", // (os.h's: OOFS.BIN is up)
         "block filled: 24\r\n",

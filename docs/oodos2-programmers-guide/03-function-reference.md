@@ -486,27 +486,31 @@ OODOS 2.0-dev build 3
 
 ## Group $03: files
 
-Volumes and the files on them: OOFS, through `OOFS.BIN`, which the kernel loads from the card at boot. Interface
-version 1; 0, and every call `E_NOFUNC`, if the card had no `OOFS.BIN` ([chapter 5](05-files.md) says how volumes,
-paths and handles work). Every block below starts with its length word ([parameter blocks](01-the-system-call.md#parameter-blocks));
+Volumes and the files on them: OOFS, and CP/M images by user area, through `OOFS.BIN`, which the kernel loads from
+the card at boot. Interface version 2 (2: CP/M volumes, build 10); 0, and every call `E_NOFUNC`, if the card had no
+`OOFS.BIN` ([chapter 5](05-files.md) says how volumes, paths and handles work, and
+[what each call does on a CP/M volume](05-files.md#cpm-volumes): what it can't hold is `E_UNSUPP`). Every block below starts with its length word ([parameter blocks](01-the-system-call.md#parameter-blocks));
 os.inc names each block's offsets (`MTB_`, `VIB_`, `OPB_`, `RWB_`, `SKB_`, `TRB_`, `FIB_`, `RNB_`, `ATB_`) and
 os.h has each as a struct. A pointer in a block is 4 bytes, a 24-bit address and a 0. Any call may also return
 `E_IO`, `E_NOMEDIA` or `E_CHANGED` when the card fails, is out or was changed ([chapter 5](05-files.md#a-card-change)),
 and `E_DAMAGED` when the volume breaks the format's rules.
 
 <a id="os-0300"></a>
-### $0300 FS_MOUNT: mount an OOFS volume
+### $0300 FS_MOUNT: mount a volume
 
 #### Entry
 
-X `$0300`. A/Y a pointer to a block, `struct fs_mount`, 12 bytes:
+X `$0300`. A/Y a pointer to a block, `struct fs_mount`, 18 bytes (12 before interface 2: a shorter block's missing
+fields are 0):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
-| 0 | 2 | `MTB_LEN` | 12 (4 at least) |
-| 2 | 2 | `MTB_FLAGS` | bit 0 `FSM_RDONLY`, read-only; bit 1 `FSM_CARD`, the whole card, not an image file on it; the rest 0 |
+| 0 | 2 | `MTB_LEN` | 18 (4 at least) |
+| 2 | 2 | `MTB_FLAGS` | bit 0 `FSM_RDONLY`, read-only; bit 1 `FSM_CARD`, the whole card, not an image file on it; bit 2 `FSM_CPM` (interface 2), a CP/M image's user area, not OOFS ([chapter 5](05-files.md#cpm-volumes)); the rest 0 |
 | 4 | 4 | `MTB_PATH` | the image file's path on the card's FAT volume, 0-ended, 63 characters at most (not read with `FSM_CARD`) |
-| 8 | 4 | `MTB_NAME` | the name to mount it as, 0-ended, without the `:`; 0 for the volume's own name |
+| 8 | 4 | `MTB_NAME` | the name to mount it as, 0-ended, without the `:`; 0 for the volume's own name (a CP/M image's: its directory label's) |
+| 12 | 2 | `MTB_USER` | with `FSM_CPM`: the user area, 0-15 (interface 2) |
+| 14 | 4 | `MTB_FORMAT` | with `FSM_CPM`: the format's name, 0-ended (`oodos-8m`, `oodos-32m`, `oodos-ram`, `apple-do`, in any case); 0 to find it by the image's size (interface 2) |
 
 #### Exit
 
@@ -514,18 +518,23 @@ Carry clear. A the volume's number, 0-7 (`FS_VOLUMES` at once). X not kept.
 
 #### Errors
 
-`E_BADARG` (a flag not known, or the block short); `E_BADNAME` (no path, or the name isn't a volume name: 1-31
-characters from `!` to `~`, neither `:` nor `/`; with no name given, the volume's own isn't one); `E_EXISTS` (a
-mounted volume has that name, in any case); `E_BUSY` (that image, or the card, is mounted already); `E_FULL` (8
-volumes mounted, or 7 image files); `E_NOTFOUND` (no such file on the card); `E_WPROT` (the card's switch is on and
-`FSM_RDONLY` isn't given); `E_NOMEM`; `E_BADFS` (no OOFS volume there, or a format version OODOS doesn't read);
-`E_DAMAGED`; `E_IO`, `E_NOMEDIA`.
+`E_BADARG` (a flag not known, `FSM_CARD` with `FSM_CPM`, a user over 15, a format OODOS doesn't know, or the block
+short); `E_BADNAME` (no path, or the name isn't a volume name: 1-31 characters from `!` to `~`, neither `:` nor `/`;
+with no name given, the volume's own isn't one); `E_EXISTS` (a mounted volume has that name, in any case); `E_BUSY`
+(that image, or the card, is mounted already: for `FSM_CPM`, the image mounted as OOFS, that user area of it
+mounted, or the image mounted in another format); `E_FULL` (8 volumes mounted, or 7 image files); `E_NOTFOUND` (no
+such file on the card); `E_WPROT` (the card's switch is on and `FSM_RDONLY` isn't given; or, for `FSM_CPM`, the
+image is mounted read-only already and `FSM_RDONLY` isn't given); `E_NOMEM`; `E_BADFS` (no OOFS volume there, or a
+format version OODOS doesn't read; for `FSM_CPM`, no format the image's size, or an image smaller than the format
+named); `E_DAMAGED` (for `FSM_CPM`, a block pointer out of range or a block in two files); `E_IO`, `E_NOMEDIA`.
 
 #### Side effects
 
 The volume is the system's until [`FS_UNMOUNT`](#os-0301), whichever program mounted it: it stays mounted when that
-program ends. An image file is mounted on the card as one of its units 1-7; the volume's context and two node
-buffers take about 22 KB of memory.
+program ends. An image file is mounted on the card as one of its units 1-7; an OOFS volume's context and two node
+buffers take about 22 KB of memory. The mounts of one CP/M image share one unit and one copy of its directory: the
+first takes about 1.3 KB and the directory (2 KB for apple-do, 8 KB for oodos-ram, 32 KB for oodos-8m, 64 KB for
+oodos-32m, within one bank), the last unmount frees them.
 
 #### C
 
@@ -533,7 +542,7 @@ buffers take about 22 KB of memory.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0-dev build 5; `FSM_CPM`, `MTB_USER` and `MTB_FORMAT` build 10 (interface 2)
 
 #### Status
 
@@ -579,14 +588,14 @@ OODOS 2.0-dev build 5
 
 #### Entry
 
-X `$0302`. A/Y a pointer to a block, `struct fs_volinfo`, 128 bytes; in it `VIB_INDEX`, which volume: the nth
-mounted, from 0.
+X `$0302`. A/Y a pointer to a block, `struct fs_volinfo`, 144 bytes (128 before interface 2); in it `VIB_INDEX`,
+which volume: the nth mounted, from 0.
 
 | Offset | Size | Name | What |
 |---|---|---|---|
 | 0 | 2 | `VIB_LEN` | in: the room (4 at least); out: the bytes filled |
 | 2 | 2 | `VIB_INDEX` | in: n |
-| 4 | 2 | `VIB_FLAGS` | bit 0 `FSV_RDONLY`, mounted read-only; bit 1 `FSV_CARD`, the whole card |
+| 4 | 2 | `VIB_FLAGS` | bit 0 `FSV_RDONLY`, mounted read-only; bit 1 `FSV_CARD`, the whole card; bit 2 `FSV_CPM`, a CP/M image's user area (interface 2) |
 | 6 | 2 | `VIB_UNIT` | its block unit: 0 the card, 1-7 an image file |
 | 8 | 4 | `VIB_BLOCKS` | its blocks |
 | 12 | 4 | `VIB_FREE` | those free |
@@ -595,7 +604,12 @@ mounted, from 0.
 | 24 | 4 | `VIB_FOLDERS` | its folders, the root not counted |
 | 28 | 4 | `VIB_CHANGE` | the volume's change counter |
 | 32 | 32 | `VIB_NAME` | the name it is mounted as, 0-ended |
-| 64 | 64 | `VIB_LABEL` | the volume's own name, 0-ended |
+| 64 | 64 | `VIB_LABEL` | the volume's own name, 0-ended (a CP/M image's directory label, "" without one) |
+| 128 | 2 | `VIB_USER` | with `FSV_CPM`: the user area (interface 2) |
+| 130 | 14 | `VIB_FORMAT` | with `FSV_CPM`: the format's name, 0-ended (interface 2) |
+
+On a CP/M volume the blocks, those free and the change counter are the image's, every user's together; the files
+are the user area's; the folders 0.
 
 #### Exit
 
@@ -615,7 +629,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0-dev build 5; `FSV_CPM`, `VIB_USER` and `VIB_FORMAT` build 10 (interface 2)
 
 #### Status
 
@@ -1305,8 +1319,9 @@ A program's end is its caller's to report: OODOS says nothing on the console for
 The program didn't start, and nothing it was given is still held: `E_NOFUNC` without `OOFS.BIN`; `E_BADARG` (the
 block's length or flags, a command line over 255 characters); `E_FULL` (seven programs running already);
 `E_NOTFOUND`; `E_ISDIR` (a folder that isn't a bundle, or a bundle with no `COMMAND.816`); `E_BADPROG` (a header,
-segment or relocation [chapter 6](06-the-816-format.md) refuses); `E_NOMEM`; the file group's errors for the path
-and the read (`E_BADNAME`, `E_NOTDIR`, `E_CHANGED`, `E_IO`).
+segment or relocation [chapter 6](06-the-816-format.md) refuses); `E_UNSUPP` (a file on a CP/M volume: OODOS runs
+no CP/M program, build 10); `E_NOMEM`; the file group's errors for the path and the read (`E_BADNAME`, `E_NOTDIR`,
+`E_CHANGED`, `E_IO`).
 
 #### Side effects
 

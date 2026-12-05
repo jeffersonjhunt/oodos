@@ -14,6 +14,9 @@
  *   dates PATH               its created, modified and accessed dates, FAT's packed form (0 none: no clock)
  *   mkdir PATH   rm PATH   mv FROM TO   cd PATH   sync   lock PATH 0|1   hide PATH 0|1
  *   aset PATH TAG TEXT       aget PATH TAG   adel PATH TAG   alist PATH
+ *   cpm NAME PATH USER [FMT|-] [ro]   (S9) a CP/M image's user area as NAME: (FMT - or none: by the image's size)
+ *   flags PATH N             FS_SETINFO's flags set to N         set PATH WHICH C M A   FSW_ bits WHICH, the dates
+ *   fset PATH N              (S9) the CPMF item set to the byte N   fget PATH   its byte
  *   key                      (the OO-2 only) wait for a key: the test changes the card meanwhile
  *   say TEXT                 TEXT to the log (and, on the OO-2, the console)
  *
@@ -384,6 +387,16 @@ static void command(void)
         err(e);
         if (!e)
             kv("vol", h);
+    } else if (same(c, "cpm")) {       /* (S9) */
+        fm.flags = (uint16_t)(FSM_CPM | (nw > 5u || (nw == 5u && same(w[4], "ro")) ? FSM_RDONLY : 0));
+        fm.path = w[2];
+        fm.name = w[1];
+        fm.user = (uint16_t)num(w[3]);
+        fm.format = nw > 4u && !same(w[4], "-") && !same(w[4], "ro") ? w[4] : 0;
+        e = fs_mount(&fm, &h);
+        err(e);
+        if (!e)
+            kv("vol", h);
     } else if (same(c, "umount"))
         err(fs_unmount(w[1]));
     else if (same(c, "vols")) {
@@ -403,6 +416,11 @@ static void command(void)
             kv("bs", fv.block_size);
             kv("files", fv.files);
             kv("folders", fv.folders);
+            if (fv.flags & FSV_CPM) {
+                kv("user", fv.user);
+                out(" format=");
+                out(fv.format);
+            }
         }
         endl();
         out(" end");
@@ -468,7 +486,41 @@ static void command(void)
         setflag(w[1], FSF_LOCKED, w[2][0] == '1');
     else if (same(c, "hide"))
         setflag(w[1], FSF_HIDDEN, w[2][0] == '1');
-    else if (same(c, "aset")) {
+    else if (same(c, "flags") || same(c, "set")) {
+        fi.len = sizeof fi;
+        fi.path = w[1];
+        fi.handle = 0;
+        e = fs_info(&fi);
+        if (!e) {
+            if (same(c, "flags")) {
+                fi.flags = (uint16_t)num(w[2]);
+                fi.which = FSW_FLAGS;
+            } else {
+                fi.which = (uint16_t)num(w[2]);
+                fi.created = num(w[3]);
+                fi.modified = num(w[4]);
+                fi.accessed = num(w[5]);
+            }
+            fi.path = w[1];
+            e = fs_setinfo(&fi);
+        }
+        err(e);
+    } else if (same(c, "fset")) {
+        attr_block(w[1]);
+        tag_of("CPMF", fa.tag);
+        buf[0] = (uint8_t)num(w[2]);
+        fa.cap = 1;
+        err(fs_aset(&fa));
+    } else if (same(c, "fget")) {
+        attr_block(w[1]);
+        tag_of("CPMF", fa.tag);
+        fa.cap = 1;
+        buf[0] = 0;
+        e = fs_aget(&fa);
+        err(e);
+        if (!e)
+            kv("bits", buf[0]);
+    } else if (same(c, "aset")) {
         attr_block(w[1]);
         tag_of(w[2], fa.tag);
         fa.buf = w[3];

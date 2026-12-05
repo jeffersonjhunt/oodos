@@ -1,7 +1,8 @@
 # 5. Files
 
 OODOS 2.x's files are OOFS's: the OO-2's own file system, with folders, long names in Latin-1, a type and creator
-for each file, and an attribute stream of tagged items beside its data. The calls are group `$03`
+for each file, and an attribute stream of tagged items beside its data; and, for data exchange, CP/M images' user
+areas ([CP/M volumes](#cpm-volumes)). The calls are group `$03`
 ([chapter 3](03-function-reference.md#group-03-files)); this chapter says how volumes, paths and handles work under
 them. The design record is [hw/future/fs.md](../../hw/future/fs.md) and stage S6's
 [hw/future/s6-oofs.md](../../hw/future/s6-oofs.md).
@@ -102,6 +103,56 @@ volume. The first call that reaches a volume after a change returns `E_CHANGED`,
 longer mounted). From then on every handle that was open on it returns `E_CHANGED` too, until it is closed (which
 succeeds). The program mounts the volume again to go on: what reached the card before the change is there.
 
+## CP/M volumes
+
+A CP/M disk image on the card, an OODOS 1.x drive's (`oodos-8m`, `oodos-32m`, `oodos-ram`) or an Apple II CP/M
+disk's (`apple-do`), the formats oodos's `diskdefs` gives cpmtools, is mounted **one user area at a time**, for data
+exchange (OODOS 2.0-dev build 10, the group's interface 2): [`FS_MOUNT`](03-function-reference.md#os-0300) with
+`FSM_CPM`, `MTB_USER` 0-15 and `MTB_FORMAT` a format's name, or 0 to find the format by the image's size (each
+format is one size: 8 MB, 32 MB, 128 KB and 140 KB). The shell's `MOUNT` takes `/U:n` and `/F:format`, and mounts an
+image that isn't OOFS as user 0 by its size. A volume of it is a **flat folder**: its root holds the user area's
+files, and nothing else. 1.x's programs on it are files to copy or read; OODOS doesn't run them
+([`PROC_RUN`](03-function-reference.md#os-0400) is `E_UNSUPP`).
+
+**One image, one directory.** Two user areas of one image may be mounted at once, as two volumes: they share the
+image's directory, its allocation and its unit, so each sees the other's changes to the free space, and the image is
+written once for both. The first mount reads the directory into memory; the last unmount writes it and frees it. A
+user area is mounted once; the image isn't mounted as OOFS meanwhile, nor in another format (`E_BUSY`).
+
+**Names** are CP/M's: 8 characters, a `.` and 3 more (`README.TXT`, `PIP.COM`, `DATA`), none of them a space, a
+control character or one of `< > . , ; : = ? * [ ] % | ( ) / \`. They are found in any case and made in capitals.
+A longer name is `E_BADNAME`.
+
+**What is kept,** as the owner decided (2026-12-04; [hw/future/fs.md](../../hw/future/fs.md#cpm-volumes)):
+
+| CP/M 3 | On the volume |
+|---|---|
+| R/O, SYS, ARC (t1'-t3') | the `FSF_LOCKED`, `FSF_SYSTEM` and `FSF_ARCHIVED` flags, read and set; a write clears ARC, as CP/M 3 does |
+| f1'-f4' | one attribute item, `CPMF`: one byte, f1' its bit 0 to f4' its bit 3; there while one is set. Setting it to 0 (or `FS_ADEL`) clears them |
+| Date stamps (SFCBs) | the dates: the creation stamp `FIB_CREATED` (or the access stamp `FIB_ACCESSED`, where the directory label says so), the update stamp `FIB_MODIFIED`; set by `FS_SETINFO`, and stamped as the label asks when the clock has the time. A disk without stamps (`apple-do`) has no dates |
+| The last record's byte count (S1) | the exact length: a file ends where it does, not at a 128-byte record's end; one without it ends at its last record's end |
+| Passwords, XFCBs | kept, never checked: a protected file reads and writes as any other. Its XFCB goes with it when it is deleted or renamed |
+| The directory label | read only: the stamps it asks for, and the volume's label (`VIB_LABEL`) |
+| Types | from the extension, by the same table as OOFS's (`FIB_TYPE`, `FIB_CREATOR`) |
+
+**Each call on a CP/M volume:**
+
+| Call | On a CP/M volume |
+|---|---|
+| `FS_OPEN` | a file in the user area; `FSO_CREATE` makes one (`E_NOSPACE` if the directory is full); the root opens as a folder to read |
+| `FS_READ`, `FS_WRITE`, `FS_SEEK`, `FS_TRUNCATE` | as on OOFS; a write past the end fills the gap with zeros; `E_NOSPACE` when the blocks or the directory run out, with what fitted written |
+| `FS_INFO`, `FS_READDIR` | as on OOFS: the files in the directory's order |
+| `FS_SETINFO` | the three flags above, and the dates the disk stamps; `FSF_HIDDEN`, a type, a creator or the Finder info is `E_UNSUPP`, as is a date the disk has no stamp for |
+| `FS_MKDIR` | `E_UNSUPP` |
+| `FS_DELETE`, `FS_RENAME` | a file; a rename stays in the root (a path into a folder is `E_NOTFOUND`) |
+| `FS_CHDIR` | its root |
+| `FS_AGET`, `FS_ASET`, `FS_ADEL`, `FS_ANEXT` | the one item `CPMF`; another tag is `E_NOTFOUND` to read and `E_UNSUPP` to set |
+| `FS_VOLINFO` | `FSV_CPM`, the user (`VIB_USER`) and the format (`VIB_FORMAT`) |
+
+A CP/M volume never needs fsck.oofs: on a host, cpmtools's `fsck.cpm` checks the image, and `cpmls` and `cpmcp`
+read what OODOS wrote. A directory OODOS can't trust (a block pointer past the disk's end, or a block two files
+claim) isn't mounted: `E_DAMAGED`.
+
 ## Errors
 
 The file group's errors are D1's set ([chapter 1](01-the-system-call.md#errors)), from 13 on for the file
@@ -120,4 +171,5 @@ system's own. OOFS's own codes, and the block devices', are mapped into it once,
 | not OOFS, or a version it doesn't read | `E_BADFS` |
 | broken structures, or marked damaged | `E_DAMAGED`: fsck.oofs on a host first |
 | an argument out of range, a file too big | `E_BADARG` |
+| (a CP/M volume) what it can't hold: a folder, an item, a flag, a date | `E_UNSUPP` |
 | the device failed | the block layer's: `E_IO`, `E_NOMEDIA`, `E_WPROT`, `E_CHANGED` |
