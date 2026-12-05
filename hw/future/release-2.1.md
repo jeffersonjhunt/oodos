@@ -2,8 +2,8 @@
 
 Prepared 2026-12-05, first on branch `feat/caps-lock` (build 18), then reshaped the same day on branch `feat/usb-fw`
 (build 19), when the owner withdrew the USB card's revision 3 and decided oo-2's `hw/plans/firmware-versions.md` as
-recommended ("as recommended, build the redo"). Not merged, not tagged, the card not uploaded: those wait for the
-owner.
+recommended ("as recommended, build the redo"). **Released 2026-12-05** on the owner's word ("as recommended, merge
+in order"): merged as oodos main 4435726, tagged `oodos-2.1`, the card uploaded.
 
 **OODOS 2.1, build 19.** `OS_TITLE` "OODOS 2.1", `OS_MINOR` 1, `OS_BUILD` 19, `OSVF_DEV` clear: the banner's first
 line reads "OODOS 2.1 build 19", `OS_VERSION` returns A `$0201`, and `VER` says "OODOS 2.1 build 19; ROM BIOS 0.11;
@@ -63,13 +63,13 @@ line and `VER`'s. No behaviour failed: OODOS 2.0 drives the card with firmware 1
 
 `make -C oodos2 card OUT=<dir>` from the branch's head makes `<dir>/oodos2.img`; the one built for this record has
 sha256 `ffa408b945669e21139b498b0ca471a27c320a9466c13ed89dbbd44e06d6f271`. A second build from the same tree gave
-different bytes, so the sha256 belongs to that one image, and the image to upload is hashed when it is built. Not
-uploaded; like 2.0's, it goes to S3 as `oo-2/oodos/2.1/oodos2-2.1.img.gz` with its `oodos2-2.1.sha256`, on the
-owner's word.
+different bytes, so the sha256 belongs to that one image, and the image to upload is hashed when it is built.
 
-## Left for the owner
+**Published:** the card built from main 4435726, https://assets.oneoffendeavors.com/oo-2/oodos/2.1/oodos2-2.1.img.gz,
+with `oodos2-2.1.sha256` beside it: the image `100935318adabbaf02b866ce83a593a206472af5883aa1ab839fc7a2d4a3850d`, the
+gzip `1f42c9c2e34eb2969257885205cbca24b8678a2cf93c7fe774280195570d5099`.
 
-- The merges, in order: oo-2's `docs/firmware-versions-plan` and `feat/usb-fw` (BIOS 0.11); ooe-6502's `feat/usb-fw`
-  (kit `oo2/0.11`); this branch; then ooe-6502's `chore/retire-kit-0.10`.
-- The tag `oodos-2.1` on the merge commit, as 2.0's.
-- The card's upload.
+## Done
+
+All merged in order (oo-2 b5e8f56; ooe-6502 78d0d62, then 2b6c14e; oodos 4435726), tagged `oodos-2.1`, the card
+uploaded (above), 2026-12-05.
