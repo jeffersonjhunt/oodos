@@ -2,11 +2,11 @@
 
 The device groups give a program the machine's devices beyond the console and the card: the USB card's keyboard,
 mouse and gamepads and the game port as events (group `$12`), the clocks and the VIA's timer 1 (`$13`), and COM2
-(`$14`), from stage S12a (OODOS 2.0-dev build 11). Video (`$10`, [chapter 8](08-video.md), S12b) and sound (`$11`,
-[chapter 9](09-sound.md), S12c) follow the same rules. Each call has its entry in [chapter 3](03-function-reference.md); the design record is
-[hw/future/s12a-devices.md](../../hw/future/s12a-devices.md). Stage S12e (build 14) added the sound card's events to
-the input queue, and loading the video and sound cards from a file
-([hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md)).
+(`$14`). Video (`$10`, [chapter 8](08-video.md)) and sound (`$11`, [chapter 9](09-sound.md)) follow the same rules,
+and the sound card's events come through the input queue. Each call has its entry in
+[chapter 3](03-function-reference.md); the design records are
+[hw/future/s12a-devices.md](../../hw/future/s12a-devices.md) and, for the sound card's events and loads from a file,
+[hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md).
 
 ## The rules every device group shares
 
@@ -15,7 +15,7 @@ owner, by its process ID, the same ID its memory and its files carry. The device
 it or ends.
 
 **An exclusive device has one owner at a time.** Another open is `E_BUSY`, the owner's own second open included.
-Every S12a device is exclusive: the input device, timer 1 and COM2. A group whose device can be shared says so in its
+Every device of groups `$12`-`$14` is exclusive: the input device, timer 1 and COM2. A group whose device can be shared says so in its
 own section.
 
 **A call on a device the caller hasn't opened** is `E_NOTFOUND` if no program has it, `E_BUSY` if another has. A call
@@ -31,8 +31,8 @@ they are put back at its end, the parent's stay its parent's.
 **A card that isn't fitted** (or isn't a revision OODOS drives) is `E_NODEV`, 24, at the open. The group is there all
 the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
 
-**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2 since build 14, the sound
-card's events; `OS_IFACE_TM` and `OS_IFACE_SIO` 1). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
+**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2, `OS_IFACE_TM` and
+`OS_IFACE_SIO` 1 at 2.0). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
 
 **The calls are the other groups' kind:** a byte or word in A, a block by a pointer in A and Y with its length word
 first, the result in A with carry clear, or carry set and an error from chapter 1's one set. A block that OODOS fills
@@ -50,7 +50,7 @@ Group `$12`. The USB card's events, in a queue of the program's own, apart from 
 - **the game port** (`IEK_GAME`): its three buttons when they change, with the four paddles as they are;
 - **a gamepad** (`IEK_PAD`): its buttons when they change, the pad's number in `IE_UNIT`;
 - **a device** plugged in or out (`IEK_DEVICE`): the card's `DEVICES` and `PADS`;
-- (build 14) **the sound card's events** (`IEK_SOUND`, kind `INK_SOUND`): a tune's, a voice's, music's, a stream's,
+- **the sound card's events** (`IEK_SOUND`, kind `INK_SOUND`): a tune's, a voice's, music's, a stream's,
   the beep's or a MOD's, for an owner that also holds the sound card ([chapter 9](09-sound.md#events)). They come
   only while both are the same program's; a program that doesn't hold the card, or doesn't ask, gets none.
 

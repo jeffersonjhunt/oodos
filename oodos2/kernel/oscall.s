@@ -192,8 +192,7 @@ os_version:
         sta     ov_buf + OSV_MAJOR
         lda     #OS_BUILD
         sta     ov_buf + OSV_BUILD
-        lda     #OSVF_DEV
-        sta     ov_buf + OSV_FLAGS
+        stz     ov_buf + OSV_FLAGS      ; 2.0, a release: OSVF_DEV clear
         lda     kr_hdr + RB_ROMMAJ     ; and RB_ROMMIN
         sta     ov_buf + OSV_ROMMAJ
         lda     kr_hdr + RB_VER

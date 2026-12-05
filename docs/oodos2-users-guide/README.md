@@ -4,8 +4,10 @@ For whoever types at OODOS 2.x's prompt on the OO-2: what the machine does when 
 the shell's commands, and how a card is made. OODOS 1.x's [User's Guide](../oodos-users-guide/README.md), for the
 OO-1's `A>`, is beside this one and unchanged; nothing in it applies here.
 
-**Begun at stage S8** (2026-12-04; [hw/future/s8-shell.md](../../hw/future/s8-shell.md)), the stage that built the
-shell. **OODOS is in 2.0's development series** (`2.0-dev`): until 2.0, a command's form and what it says may change.
+**The reference for what OODOS 2.0 froze** of the shell ([hw/future/freeze-2.0.md](../../hw/future/freeze-2.0.md)):
+its commands, their forms and switches, the search path, Startup's format, the line's keys and Break, the card's
+files and the names. From 2.0 they only grow; what the shell says in words may change, its error numbers don't. The
+design record is [hw/future/s8-shell.md](../../hw/future/s8-shell.md).
 A program's side, the calls the shell makes, is the [OODOS 2.x Programmer's Guide](../oodos2-programmers-guide/README.md).
 
 | Chapter | What |

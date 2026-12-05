@@ -8,8 +8,8 @@
 ; carry set and the error in A (E_ below). Y isn't kept; D, the data bank and the other flags are. Interrupts stay
 ; as the caller had them, but across a wait, which turns them on. A number with no function: carry set, E_NOFUNC.
 ;
-; OODOS 2.0's development series: these numbers, codes and layouts are free to change until 2.0 freezes them (D1).
-; oodos2/include/os.h says the same for C, and tools/os_names.py holds the two together.
+; Frozen at OODOS 2.0: these numbers, codes and layouts only grow (AGENTS.md, "OODOS 2.0's interfaces are stable";
+; hw/future/freeze-2.0.md). oodos2/include/os.h says the same for C, and tools/os_names.py holds the two together.
 
 .ifndef OS_INC
 OS_INC = 1

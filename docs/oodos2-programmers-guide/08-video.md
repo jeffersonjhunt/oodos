@@ -5,9 +5,9 @@ which hand the card to the program in the card's own terms. OODOS adds no graphi
 surface, a layer's settings are its registers, a sprite is its 8-byte entry, and drawing is its commands. What OODOS
 adds is ownership: one program holds the display at a time, everything it made is its own, and the console's
 screen comes back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Video"; this chapter
-gives what a program needs of it. Stage S12b, OODOS 2.0-dev build 12; the design record is
-[hw/future/s12b-video.md](../../hw/future/s12b-video.md). Stage S12e, build 14, added loading a surface from a file
-([hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md)). The video group keeps the rules every device group shares
+gives what a program needs of it. The design records are
+[hw/future/s12b-video.md](../../hw/future/s12b-video.md) and, for loading a surface from a file,
+[hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md). The video group keeps the rules every device group shares
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)): what follows is what is its own.
 
 ## The card at boot
@@ -17,7 +17,7 @@ It makes three things of its own: the **console's palette** (its first 16 entrie
 black), the **console's font** (IBM VGA 8x16, the ROM's font, carried in `BOOT.BIN`; its licence is CC BY-SA 4.0,
 [oo2/font/README.md](../../oo2/font/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version stays 1 (a device group's is there whether or not its card is),
+console is COM1's alone; the video group's version stays as it is (2) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
@@ -164,7 +164,7 @@ for (i = 0; i < 640; i++)
 
 ## Loading from a file
 
-[`VID_FLOAD`](03-function-reference.md#os-100d) (build 14) puts a file's bytes into one of the program's surfaces,
+[`VID_FLOAD`](03-function-reference.md#os-100d) puts a file's bytes into one of the program's surfaces,
 at an offset in bytes from its start: an image saved in the surface's format, row after row at its pitch, loads
 without passing through the program. The file is one the program has open ([chapter 5](05-files.md)), on any
 volume, OOFS or CP/M; the length counts from its position, 0 meaning the rest of the file. OODOS reads it a piece at

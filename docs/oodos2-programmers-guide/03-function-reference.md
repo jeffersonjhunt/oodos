@@ -7,8 +7,7 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 ## Group $00: the system
 
 The versions, a program's end, the date and time, the system's status, its notices, and the ways out to the ROM:
-its monitor and its cold boot. Interface version 4 (2 added `OS_TIME_GET` and `OS_TIME_SET`; 3, stage S8's,
-`OS_STATUS`, `OS_NOTICE` and `OS_MONITOR`; 4, build 9's, `OS_REBOOT`).
+its monitor and its cold boot. Interface version 4.
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -22,7 +21,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 56 bytes for build 12's 21 groups, `$00`-`$14`):
+`OSV_SIZE`, 56 bytes for the 21 groups `$00`-`$14`):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -30,12 +29,12 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
 | 3 | 1 | `OSV_MINOR` | its minor: 0 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; 7 reserved, 0 |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen (clear in a release: 0 in 2.0); 7 reserved, 0 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, (build 15) `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, (S12b) `OS_IFACE_VID` for `$10`, (S12c) `OS_IFACE_SND` for `$11`, then (S12a) `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$12`-`$14`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -54,7 +53,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 3
+OODOS 2.0
 
 #### Status
 
@@ -70,7 +69,8 @@ X `$0001`. A the exit code, any 16-bit value.
 #### Exit
 
 Doesn't return to the program. The program ends as [chapter 2](02-programs.md#how-a-program-ends) says: everything
-its ID holds is freed, the kernel says "OODOS: program 2 ended, exit code n", and its process record keeps the code.
+its ID holds is freed, its process record keeps the code, and its parent's [`PROC_RUN`](#os-0400) returns the code
+with `PW_EXIT` (the shell says how it ended; the kernel says nothing).
 
 #### Errors
 
@@ -78,7 +78,7 @@ its ID holds is freed, the kernel says "OODOS: program 2 ended, exit code n", an
 
 #### Side effects
 
-The program's memory freed; the console's report of its end.
+The program's files closed, its devices put back, then its memory freed.
 
 #### C
 
@@ -87,7 +87,7 @@ start gives `main`'s value to `os_exit`.
 
 #### Since
 
-OODOS 2.0-dev build 3
+OODOS 2.0
 
 #### Status
 
@@ -139,7 +139,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 6
+OODOS 2.0
 
 #### Status
 
@@ -176,7 +176,7 @@ The clock's time, for every program and for the files' dates. Its milliseconds s
 
 #### Since
 
-OODOS 2.0-dev build 6
+OODOS 2.0
 
 #### Status
 
@@ -225,7 +225,7 @@ None. The counts are a moment's: the ticks and the interrupts go on counting.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -260,7 +260,7 @@ already did to the volumes on it ([chapter 5](05-files.md)).
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -294,7 +294,7 @@ The volumes synced; OODOS left, every program with it.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -329,7 +329,7 @@ Every file closed, every volume written to the card and unmounted; OODOS left, e
 
 #### Since
 
-OODOS 2.0-dev build 9
+OODOS 2.0
 
 #### Status
 
@@ -381,7 +381,7 @@ The character on COM1, and on the screen when it is up. It waits while COM1's tr
 
 #### Since
 
-OODOS 2.0-dev build 3
+OODOS 2.0
 
 #### Status
 
@@ -414,7 +414,7 @@ it returns. Break while it waits ends the program ([chapter 2](02-programs.md#ho
 
 #### Since
 
-OODOS 2.0-dev build 3
+OODOS 2.0
 
 #### Status
 
@@ -447,7 +447,7 @@ typed meanwhile is still seen.
 
 #### Since
 
-OODOS 2.0-dev build 3
+OODOS 2.0
 
 #### Status
 
@@ -478,7 +478,7 @@ Each character as [`CON_OUT`](#os-0100) writes it.
 
 #### Since
 
-OODOS 2.0-dev build 3
+OODOS 2.0
 
 #### Status
 
@@ -532,7 +532,7 @@ The pages are the caller's process ID's until it frees them or ends.
 
 #### Since
 
-OODOS 2.0-dev build 15
+OODOS 2.0
 
 #### Status
 
@@ -566,7 +566,7 @@ None but the block's.
 
 #### Since
 
-OODOS 2.0-dev build 15
+OODOS 2.0
 
 #### Status
 
@@ -613,7 +613,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 15
+OODOS 2.0
 
 #### Status
 
@@ -622,7 +622,7 @@ OODOS 2.0-dev build 15
 ## Group $03: files
 
 Volumes and the files on them: OOFS, and CP/M images by user area, through `OOFS.BIN`, which the kernel loads from
-the card at boot. Interface version 2 (2: CP/M volumes, build 10); 0, and every call `E_NOFUNC`, if the card had no
+the card at boot. Interface version 2; 0, and every call `E_NOFUNC`, if the card had no
 `OOFS.BIN` ([chapter 5](05-files.md) says how volumes, paths and handles work, and
 [what each call does on a CP/M volume](05-files.md#cpm-volumes): what it can't hold is `E_UNSUPP`). Every block below starts with its length word ([parameter blocks](01-the-system-call.md#parameter-blocks));
 os.inc names each block's offsets (`MTB_`, `VIB_`, `OPB_`, `RWB_`, `SKB_`, `TRB_`, `FIB_`, `RNB_`, `ATB_`) and
@@ -677,7 +677,7 @@ oodos-32m, within one bank), the last unmount frees them.
 
 #### Since
 
-OODOS 2.0-dev build 5; `FSM_CPM`, `MTB_USER` and `MTB_FORMAT` build 10 (interface 2)
+OODOS 2.0
 
 #### Status
 
@@ -712,7 +712,7 @@ volume it was has none until [`FS_CHDIR`](#os-0310).
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -734,7 +734,7 @@ which volume: the nth mounted, from 0.
 | 6 | 2 | `VIB_UNIT` | its block unit: 0 the card, 1-7 an image file |
 | 8 | 4 | `VIB_BLOCKS` | its blocks |
 | 12 | 4 | `VIB_FREE` | those free |
-| 16 | 4 | `VIB_BSIZE` | a block's bytes |
+| 16 | 4 | `VIB_BLKSIZE` | a block's bytes |
 | 20 | 4 | `VIB_FILES` | its files |
 | 24 | 4 | `VIB_FOLDERS` | its folders, the root not counted |
 | 28 | 4 | `VIB_CHANGE` | the volume's change counter |
@@ -764,7 +764,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 5; `FSV_CPM`, `VIB_USER` and `VIB_FORMAT` build 10 (interface 2)
+OODOS 2.0
 
 #### Status
 
@@ -796,7 +796,7 @@ returns. A program's end does the same for it.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -838,7 +838,7 @@ a handle for [`FS_READDIR`](#os-030c). The handle is the program's, and closed a
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -870,7 +870,7 @@ None on the volume: every write is in the cache from its call on, and on the car
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -911,7 +911,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -946,7 +946,7 @@ call returns ([`FS_SYNC`](#os-0303)).
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -984,7 +984,7 @@ None: a position past the end is allowed, and a write there makes the gap.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1016,7 +1016,7 @@ Shorter: the bytes past it freed. Longer: zeros. The position doesn't move.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1047,7 +1047,7 @@ X `$030A`. A/Y a pointer to a block, `struct fs_info`, 350 bytes; in it `FIB_PAT
 | 36 | 4 | `FIB_MODIFIED` | |
 | 40 | 4 | `FIB_ACCESSED` | |
 | 44 | 4 | `FIB_LENGTH` | a file's bytes; 0 for a folder |
-| 48 | 4 | `FIB_ALENGTH` | its attribute stream's bytes |
+| 48 | 4 | `FIB_ATTRLEN` | its attribute stream's bytes |
 | 52 | 4 | `FIB_ENTRIES` | a folder's entries |
 | 56 | 4 | `FIB_CHANGE` | a folder's change counter |
 | 60 | 32 | `FIB_FINDER` | the Finder's bytes, OOFS's own |
@@ -1072,7 +1072,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1107,7 +1107,7 @@ description change but LOCKED and the access time, until it is cleared.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1140,7 +1140,7 @@ not as their names fall before or after it.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1172,7 +1172,7 @@ None else.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1204,7 +1204,7 @@ Its blocks freed.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1238,7 +1238,7 @@ holds the entry, not its path. A rename that changes only the case of a name is 
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1270,7 +1270,7 @@ The program's current volume and folder are that folder's: a path with no volume
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1312,7 +1312,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1345,7 +1345,7 @@ The item replaced if the entry has one with that tag, else added: the entry's at
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1376,7 +1376,7 @@ None else.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1409,7 +1409,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 5
+OODOS 2.0
 
 #### Status
 
@@ -1455,7 +1455,7 @@ The program didn't start, and nothing it was given is still held: `E_NOFUNC` wit
 block's length or flags, a command line over 255 characters); `E_FULL` (seven programs running already);
 `E_NOTFOUND`; `E_ISDIR` (a folder that isn't a bundle, or a bundle with no `COMMAND.816`); `E_BADPROG` (a header,
 segment or relocation [chapter 6](06-the-816-format.md) refuses); `E_UNSUPP` (a file on a CP/M volume: OODOS runs
-no CP/M program, build 10); `E_NOMEM`; the file group's errors for the path and the read (`E_BADNAME`, `E_NOTDIR`,
+no CP/M program); `E_NOMEM`; the file group's errors for the path and the read (`E_BADNAME`, `E_NOTDIR`,
 `E_CHANGED`, `E_IO`).
 
 #### Side effects
@@ -1471,7 +1471,7 @@ how it ended (either pointer may be 0), or the error.
 
 #### Since
 
-OODOS 2.0-dev build 7
+OODOS 2.0
 
 #### Status
 
@@ -1503,7 +1503,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 7
+OODOS 2.0
 
 #### Status
 
@@ -1534,7 +1534,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 7
+OODOS 2.0
 
 #### Status
 
@@ -1561,7 +1561,7 @@ for a volume's root), 0-ended; A its length, the 0 not counted.
 #### Errors
 
 `E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND` with no current volume (a program starts with its caller's; OODOS's own
-call and an S4 program with none); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
+call); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
 `E_CHANGED`.
 
 #### Side effects
@@ -1575,7 +1575,7 @@ error.
 
 #### Since
 
-OODOS 2.0-dev build 7
+OODOS 2.0
 
 #### Status
 
@@ -1589,8 +1589,8 @@ The OO-2's video card, in its own terms ([chapter 8](08-video.md) is the guide; 
 back. Every call but [`VID_INFO`](#os-1000) and [`VID_OPEN`](#os-1001) needs the display held by the caller, and
 returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). A **surface** is named by its number, `$0100`-`$011F` (the card's handle), and is the
-program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. Interface version 2 (2:
-[`VID_FLOAD`](#os-100d), build 14), whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
+program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. Interface version 2,
+whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
 but `VID_INFO` `E_NOTFOUND`, since no one holds the display. The card's own refusals come
 back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range or format `E_BADARG`; a handle
 `E_NOTFOUND`; card memory `E_NOMEM`; busy `E_BUSY`; the aperture full `E_APERTURE`; no answer in time, or anything
@@ -1636,7 +1636,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1658,7 +1658,7 @@ the display on: the screen shows palette entry 0. The console is COM1's alone un
 #### Errors
 
 `E_NODEV` (no video card); `E_BUSY` (a program holds the display, the caller included); `E_NOMEM` (card memory
-for the palette and the sprite table); `E_IO`.
+for the palette and the sprite table); `E_APERTURE` (no room in the aperture for them); `E_IO`.
 
 #### Side effects
 
@@ -1671,7 +1671,7 @@ only. It comes back on the screen at [`VID_CLOSE`](#os-1002) or the program's en
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1705,7 +1705,7 @@ fault) gets the same, then has its surfaces freed.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1749,7 +1749,7 @@ sets `b->len`.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1780,7 +1780,7 @@ A layer or `SPRIMG` that names it shows nothing from then on, as the card does f
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1815,7 +1815,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1846,7 +1846,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1885,7 +1885,7 @@ nothing else does. The console's palette isn't changed.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1916,7 +1916,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -1967,7 +1967,7 @@ the next line drawn.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -2006,7 +2006,7 @@ Carry clear, A 0.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -2039,7 +2039,7 @@ The card reads the table as it draws: an entry shows from the next line.
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -2083,7 +2083,7 @@ A surface a command names is taken back from the aperture: [`VID_MAP`](#os-1005)
 
 #### Since
 
-OODOS 2.0-dev build 12
+OODOS 2.0
 
 #### Status
 
@@ -2133,7 +2133,7 @@ byte moves leaves both as they were.
 
 #### Since
 
-OODOS 2.0-dev build 14
+OODOS 2.0
 
 #### Status
 
@@ -2148,8 +2148,8 @@ volumes, the mix and the EQ back as its start left them, and frees the holder's 
 the [`SND_CMD`](#os-1105) commands that only read the card's state, are open to any program; every other call needs
 the card held by the caller, and returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). An **object** (a load, a stream) is named by
-its handle, `$0100`-`$011F`, which OODOS chooses, and is the program's that made it. Interface version 2 (2:
-[`SND_FLOAD`](#os-1106) and `SOP_MUSIC_THRESH`, build 14), whether or not the card is there: with no sound card (OODOS didn't start one at boot), `SND_OPEN` and the commands that read the
+its handle, `$0100`-`$011F`, which OODOS chooses, and is the program's that made it. Interface version 2,
+whether or not the card is there: with no sound card (OODOS didn't start one at boot), `SND_OPEN` and the commands that read the
 card's state return `E_NODEV`, and every other call but `SND_INFO` `E_NOTFOUND`, since no one holds the card. The
 card's own refusals come back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range, state, kind
 or data that doesn't parse `E_BADARG`; a handle `E_NOTFOUND`; its store full `E_NOMEM`; busy `E_BUSY`; no answer in
@@ -2200,7 +2200,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 13
+OODOS 2.0
 
 #### Status
 
@@ -2232,7 +2232,7 @@ None. The console's bell (BEL) still rings, and takes the place of a beep the ho
 
 #### Since
 
-OODOS 2.0-dev build 13
+OODOS 2.0
 
 #### Status
 
@@ -2264,7 +2264,7 @@ A program that ends holding the card (`OS_EXIT`, `RTL`, Break, a fault) gets the
 
 #### Since
 
-OODOS 2.0-dev build 13
+OODOS 2.0
 
 #### Status
 
@@ -2317,7 +2317,7 @@ unsigned *obj, void *result)`: 0 or the error; `*obj` the new object, `result` 8
 
 #### Since
 
-OODOS 2.0-dev build 13
+OODOS 2.0
 
 #### Status
 
@@ -2349,7 +2349,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 13
+OODOS 2.0
 
 #### Status
 
@@ -2396,7 +2396,7 @@ state or a handle's kind); `E_NODEV` (no sound card, for a command that reads th
 
 #### Since
 
-OODOS 2.0-dev build 13
+OODOS 2.0
 
 #### Status
 
@@ -2452,7 +2452,7 @@ frees the object the load would have made, and leaves the file's position wherev
 
 #### Since
 
-OODOS 2.0-dev build 14
+OODOS 2.0
 
 #### Status
 
@@ -2462,8 +2462,8 @@ OODOS 2.0-dev build 14
 
 The USB card's keyboard, mouse and gamepads and the game port, as events in a queue of the program's own, apart from
 the console's keys ([chapter 7](07-devices.md#input)). One owner at a time; the device is put back at its close or
-the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 2 (2: the
-sound card's events, `INK_SOUND` and `IEK_SOUND`, build 14). The queue also carries the sound card's events, for an
+the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 2. The
+queue also carries the sound card's events, for an
 owner that holds the sound card too and asks for them ([chapter 9](09-sound.md#events)).
 
 <a id="os-1200"></a>
@@ -2471,7 +2471,7 @@ owner that holds the sound card too and asks for them ([chapter 9](09-sound.md#e
 
 #### Entry
 
-X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`, and since build 14 `INK_SOUND` `$20`, the sound card's events; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the running program.
+X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`, and `INK_SOUND` `$20`, the sound card's events; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the running program.
 
 #### Exit
 
@@ -2491,7 +2491,7 @@ The card's repeat, layout, lights and mouse settings are saved, to be put back a
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2522,7 +2522,7 @@ The card's repeat, layout, lights, mouse mode and limits put back as the open fo
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2547,7 +2547,7 @@ An event (`IE_`, 16 bytes):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
-| 0 | 1 | `IE_KIND` | `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5, (build 14) `IEK_SOUND` 6; a program ignores a kind it doesn't know |
+| 0 | 1 | `IE_KIND` | `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5, `IEK_SOUND` 6; a program ignores a kind it doesn't know |
 | 1 | 1 | `IE_FLAGS` | `IEF_UP` `$01` a key's release (else its press); `IEF_REPEAT` `$02` the keyboard's repeat of the key held; `IEF_CHAR` `$04` `IE_CHAR` holds a character; `IEF_LOST` `$80` events were lost to a full queue before this one |
 | 2 | 1 | `IE_UNIT` | a gamepad's number, 0-3; else 0 |
 | 3 | 1 | `IE_MODS` | the keyboard's modifiers after the event, USB HID's order: bit 0 left Ctrl, 1 left Shift, 2 left Alt, 3 left GUI, 4-7 the right ones |
@@ -2558,7 +2558,7 @@ An event (`IE_`, 16 bytes):
 | 14 | 1 | `IE_Z` | the mouse: the wheel's movement (signed) |
 | 15 | 1 | `IE_CHAR` | a key: the character it made, with `IEF_CHAR` |
 
-An `IEK_SOUND` event (build 14) is the sound card's, laid out as its own (`IES_`): `IE_KIND`, `IE_FLAGS` (`IEF_LOST`)
+An `IEK_SOUND` event is the sound card's, laid out as its own (`IES_`): `IE_KIND`, `IE_FLAGS` (`IEF_LOST`)
 and `IE_TIME` as above, and
 
 | Offset | Size | Name | What |
@@ -2586,7 +2586,7 @@ The events read leave the queue. With `IRF_WAIT` the call waits with interrupts 
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2617,7 +2617,7 @@ The queue is empty. The count of lost events (`ISB_LOST`) is kept.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2663,7 +2663,7 @@ None. Any program may ask, whether or not it, or anyone, has the device open.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2686,7 +2686,7 @@ Carry clear. A the kinds now enabled.
 
 #### Side effects
 
-A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on. `INK_SOUND` (build 14) brings the sound card's events only while the owner also holds the sound card; turned on, the card's events from before are thrown away.
+A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on. `INK_SOUND` brings the sound card's events only while the owner also holds the sound card; turned on, the card's events from before are thrown away.
 
 #### C
 
@@ -2694,7 +2694,7 @@ A kind turned on has its state taken as it is now, so that its first event is a 
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2736,7 +2736,7 @@ The settings last until the close or the owner's end, when the open's are put ba
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2773,7 +2773,7 @@ Carry clear, A 0. Timer 1 is the caller's: it may write the VIA's `T1CL`, `T1CH`
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2804,7 +2804,7 @@ Carry clear, A 0.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2835,7 +2835,7 @@ None. No open is needed.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2866,7 +2866,7 @@ None. No open is needed.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2897,7 +2897,7 @@ The program waits with interrupts on; Break ends it, as in `CON_IN`. No open is 
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2935,7 +2935,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -2971,7 +2971,7 @@ The UART's format, divisor and modem lines are saved, to be put back. Bytes are 
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -3002,7 +3002,7 @@ The port's interrupt off, its FIFOs emptied, its format, divisor and modem lines
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -3043,7 +3043,7 @@ Bytes already received stay in the buffer.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -3083,7 +3083,7 @@ With `SRF_WAIT` the call waits with interrupts on; Break ends the program. A buf
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -3123,7 +3123,7 @@ The call waits for the transmitter, and with `SIO_FLOW_RTS` for CTS, with interr
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 
@@ -3164,7 +3164,7 @@ The line errors are cleared: each is reported once.
 
 #### Since
 
-OODOS 2.0-dev build 11
+OODOS 2.0
 
 #### Status
 

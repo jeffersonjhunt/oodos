@@ -48,7 +48,7 @@ With no path, the current folder, as the prompt shows it, on a line. With a path
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -82,7 +82,7 @@ COPY from to
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -117,7 +117,7 @@ DATE yyyy-mm-dd hh:mm:ss
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -149,7 +149,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -167,7 +167,7 @@ DIR path
 
 #### Output
 
-Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as its name, its length and its type; then the count: `n files, n bytes; n folders`. With no path, the current folder's. A path to a file gives that file's line.
+Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as its name, its length and its type; then the count: `n files, n bytes; n folders`. With no path, the current folder's. A path to a file gives that file's name and length.
 
 #### Errors
 
@@ -175,7 +175,7 @@ Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -211,7 +211,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -237,7 +237,7 @@ Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The sh
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -262,7 +262,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -287,7 +287,7 @@ Its name and kind: for a file its length, type and creator, for a folder (or a b
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -322,7 +322,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -347,7 +347,7 @@ MONITOR
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -371,15 +371,15 @@ The switches after `FILE` go in any order: `MOUNT OLD: A.IMG /U:3 /F:oodos-8m /R
 
 #### Output
 
-Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, for a CP/M image its user area and format, `read-only` if it is, and its label. With a name and a file: the image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `/RO` mounts it read-only. An OOFS image is mounted as itself; any other is taken for a **CP/M image** (an OODOS 1.x drive, or an Apple II CP/M disk) and its user area 0 mounted, its format found by its size, said as `NAME: mounted (FILE, CP/M user 0, oodos-8m)`. `/U:n` mounts the CP/M image's user area `n` (0-15) instead; `/F:format` names its format (`oodos-8m`, `oodos-32m`, `oodos-ram` or `apple-do`), for an image whose size doesn't say. Two user areas of one image may be mounted at once, under two names. A CP/M volume is one folder of files with CP/M's names (8 characters, a dot, 3 more): `MKDIR` on it says `the volume can't do that`, and its programs, 1.x's, aren't run, only copied and read. With `/D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
+Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, for a CP/M image its user area and format, `read-only` if it is, and its label. With a name and a file: the image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `/RO` mounts it read-only (said with `, read-only` before the closing bracket). An OOFS image is mounted as itself; any other is taken for a **CP/M image** (an OODOS 1.x drive, or an Apple II CP/M disk) and its user area 0 mounted, its format found by its size, said as `NAME: mounted (FILE, CP/M user 0, oodos-8m)`. `/U:n` mounts the CP/M image's user area `n` (0-15) instead; `/F:format` names its format (`oodos-8m`, `oodos-32m`, `oodos-ram` or `apple-do`), for an image whose size doesn't say. Two user areas of one image may be mounted at once, under two names. A CP/M volume is one folder of files with CP/M's names (8 characters, a dot, 3 more): `MKDIR` on it says `the volume can't do that`, and its programs, 1.x's, aren't run, only copied and read. With `/D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
 
 #### Errors
 
-`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `/F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: /U:16? (a user area is 0-15)`, `MOUNT: /X? (/RO, /U:n, /F:format, or /D alone)`.
+`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `/F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: NAME: not found` (to unmount: no volume of that name), `MOUNT: /U:16? (a user area is 0-15)`, `MOUNT: /X? (/RO, /U:n, /F:format, or /D alone)`.
 
 #### Since
 
-OODOS 2.0-dev build 8; CP/M images, `/U:` and `/F:`, build 10
+OODOS 2.0
 
 #### Status
 
@@ -422,7 +422,7 @@ written to it before is on the card.
 
 #### Since
 
-OODOS 2.0-dev build 9
+OODOS 2.0
 
 #### Status
 
@@ -447,7 +447,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -473,7 +473,7 @@ Nothing. The type, and the creator if given, each 1 to 4 characters, padded with
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -498,7 +498,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -534,7 +534,7 @@ TIME hh:mm:ss
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -559,7 +559,7 @@ The file's bytes, as they are, on the console; a line ended by LF alone is shown
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -584,7 +584,7 @@ None.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0
 
 #### Status
 
@@ -594,6 +594,6 @@ OODOS 2.0-dev build 8
 
 ```
 SYSTEM:/> VER
-OODOS 2.0-dev build 15; ROM BIOS 0.8; the shell 3
+OODOS 2.0 build 16; ROM BIOS 0.8; the shell 3
 Interfaces: $00 4, $01 1, $02 1, $03 2, $04 1, $10 2, $11 2, $12 2, $13 1, $14 1
 ```

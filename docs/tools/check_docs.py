@@ -48,14 +48,15 @@ Checks, against the sources the books describe:
     stage S4): every function oodos2/include/os.inc numbers, between its
     "; --- functions" and "; (end of the functions)" lines, has an os- entry
     (its number in four hex digits) in its function reference, from
-    docs/templates/os-function.md, with os.inc's name, and every os- entry is
-    one of them; a line there it can't read fails; docs/index/functions2.json
+    docs/templates/os-function.md, with os.inc's name and, built, a Since of
+    'OODOS 2.n' (2.0 froze them), and every os- entry is one of them; a line there it can't read fails; docs/index/functions2.json
     is what those entries generate;
   - OODOS 2.x's User's Guide (docs/oodos2-users-guide, stage S8): every
     built-in of the shell, each line of oodos2/shell/cmds.c's table between
     its "built-ins:" and "(end of the built-ins)" comments, has an sh- entry
     (its name in lower case) in the book's chapter 3, from
-    docs/templates/shell-command.md, and every sh- entry is one of them; a
+    docs/templates/shell-command.md, built with a Since of 'OODOS 2.n', and
+    every sh- entry is one of them; a
     line in the table it can't read fails.
 
 The OO-1 Technical Reference, and its checks of backplane.inc's registers,
@@ -829,8 +830,9 @@ class Check:
             elif self.fns2[num] != name:
                 self.fail(where, f"{e['id']}: os.inc calls function ${num:04X} {self.fns2[num]}, not {name}")
             since = e["fields"].get("Since", "")
-            if status == "built" and not re.match(r"^OODOS 2\.\d+(-dev build \d+)?\b", since):
-                self.fail(where, f"{e['id']}: a built 2.x function's Since is 'OODOS 2.0-dev build n' or 'OODOS 2.n'")
+            # (2.0 froze the 2.x interfaces: the development series' builds collapsed into "OODOS 2.0".)
+            if status == "built" and not re.match(r"^OODOS 2\.\d+(?![-.\d])", since):
+                self.fail(where, f"{e['id']}: a built 2.x function's Since is 'OODOS 2.n'")
             e["since"] = since.split("\n")[0] if since else None
         elif kind == "call":
             m = UI_HEAD.match(e["heading"])
@@ -860,8 +862,8 @@ class Check:
             if e["id"] not in self.shell:
                 self.fail(where, f"{e['id']}: cmds.c's table of built-ins has no {m.group(1)}")
             since = e["fields"].get("Since", "")
-            if status == "built" and not re.match(r"^OODOS 2\.\d+(-dev build \d+)?\b", since):
-                self.fail(where, f"{e['id']}: a built 2.x command's Since is 'OODOS 2.0-dev build n' or 'OODOS 2.n'")
+            if status == "built" and not re.match(r"^OODOS 2\.\d+(?![-.\d])", since):
+                self.fail(where, f"{e['id']}: a built 2.x command's Since is 'OODOS 2.n'")
         else:
             m = UTIL_HEAD.match(e["heading"])
             if not m:

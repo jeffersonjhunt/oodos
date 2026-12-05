@@ -6,7 +6,8 @@
  * wrappers, and each function's entry is 03-function-reference.md#os-XXXX.
  *
  * The numbers, codes and layouts below are oodos2/include/os.inc's, for ca65; tools/os_names.py holds the two
- * together. OODOS 2.0's development series: free to change until 2.0 freezes them (D1).
+ * together. Frozen at OODOS 2.0: they only grow (AGENTS.md, "OODOS 2.0's interfaces are stable";
+ * hw/future/freeze-2.0.md).
  */
 #ifndef OODOS2_OS_H
 #define OODOS2_OS_H
