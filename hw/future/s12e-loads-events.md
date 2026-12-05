@@ -155,7 +155,9 @@ their own files at run time (a MOD of one pattern, `BIG.SMP` of 80 KB, `BANDS.BI
 Every `card_back()` (S12c's check that the card is as the kernel left it) also checks `DP_IEN` 0. `sndt.c` and
 `vidt.c` fail to compile if `struct in_sound` or `struct vid_fload` isn't the size os.inc says. `test_oo2_call`'s
 groups line takes the versions from os.h; `test_oo2_shell`'s `VER` line has `$10 2, $11 2, $12 2`; the titles say
-build 14. No pinned sizes or cycle counts; no mutants (proportional testing).
+build 14. `test_oo2_irq` finds the sound card's handler on ID `$A`; `test_oo2_dev` compares the USB card's `IEN`
+and `IN_STATUS`'s kinds with the card's five kinds, since `INK_ALL` now has `INK_SOUND`. No pinned sizes or cycle
+counts; no mutants (proportional testing).
 
 **Not tested: a read error part way through a load.** The kit's `rig.fault_sd_read(lba)` fails a READ of the SD
 card's unit 0 only (`SdCard`'s check is `op_unit_ == 0`), and a volume on an image file is read through the card's
