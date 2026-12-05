@@ -1,0 +1,826 @@
+# S12d: OODOS 2.0's freeze, a proposal #
+
+**A proposal for the owner, not a freeze.** Nothing here is frozen yet: `OS_BUILD` stays 14, the banner says
+"2.0-dev", `OSVF_DEV` stays set, and AGENTS.md is unchanged. When the owner has read it and answered
+[the questions](#questions-for-the-owner) and [the open choices](#e-the-proposed-choices-still-open), and says
+merge, [the release steps](#g-the-release-steps-after-the-owners-word) make 2.0. Written 2026-12-05 on branch
+`docs/freeze-2.0`, off oodos main `b4ad2d7` (S12e merged, build 14).
+
+**The scope** is D13's ([oodos2.md](oodos2.md#d13-what-the-first-20-is)): stages S0-S9 and S12 (S12a-c and S12e),
+with the two steps between them (the USB keyboard, [s-usbkbd.md](s-usbkbd.md); the real-time clock,
+[s-rtc.md](s-rtc.md)). S8b (a native compiler) isn't in it and 2.0 doesn't wait for it. Two pieces of test-only
+work are in progress beside this (the branch `test/fload-read-error`, and ooe-6502's test API 0.12.0 with
+`fault_sd_read` on any unit); neither changes an interface.
+
+**The model** is 1.0's freeze: AGENTS.md's section "OODOS 1.0's interfaces are stable", its agreed wording in
+[hw/oodos.md, "Frozen at 1.0"](../oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5), and the docs README's
+phases. 2.x differs from 1.x in three ways that shape the wording: functions are a group and an operation, each group
+with its own interface version; every block has a length word first, so a block grows at its end instead of "a
+longer one is a new operation"; and the error is carry with a code in A, so "no function" is `E_NOFUNC`, not
+A = X = `$FF`.
+
+**The short version.**
+
+- **Covered:** 77 functions in 9 groups, 25 error codes, 32 parameter blocks and the 16-byte event record (6
+  kinds), the device groups' rules, `.816` version 1, OOFS's on-disk format, the card's three files and the names
+  the user sees, the shell's 19 commands and Startup, `os.h` as a source API, and the version reports.
+- **Not covered:** the kernel's internals, the ROM's entries and the boot record (oo-2's), the cards' protocol
+  (oo-2's), cycle timing, the emulator, messages' wording.
+- **Deferred after 2.0:** 48 items, and 10 dropped ([d](#d-deferred-and-dropped)).
+- **Open:** 11 questions this proposal raises ([below](#questions-for-the-owner)), the first of which, OOFS's
+  format version, has to be settled before the tag; and 148 of the stages' 179 PROPOSED choices still open, 100 of
+  them part of what freezes (the other 48 internal) ([e](#e-the-proposed-choices-still-open)). Recommendation: all as their stages recommend.
+- **Audit:** every function has its entry, every built-in its entry, every error code its line; 21 documentation
+  gaps found and fixed on this branch, 4 left for the owner ([f](#f-the-audit)).
+
+## Questions for the owner ##
+
+Raised by preparing the freeze; none is answered anywhere yet. Each has a recommendation.
+
+1. **OOFS's on-disk format is still version 0, "a working draft",** whose own rule says "Version 1 is the first
+   frozen one, before OODOS 2.x's driver ships" and "images made to version 0 are disposable" (oofs
+   `spec/format.md`, "The version rule", at oofs `78042e5`, the commit OODOS's tests pin). OODOS 2.0 can't freeze a
+   format its own repository calls disposable. *Recommendation:* before the tag, oofs freezes **format version 1**
+   as its own step: version 0's layout unchanged, the header's `version` 1, "The version rule" rewritten for
+   version 1 (what a later version may add, and that a reader refuses a version above its own), a golden image of
+   version 1, and an oofs tag (`format-1`). OODOS's `OOFS_PIN` moves to it, `E_BADFS` refuses version 0, and the
+   freeze names "OOFS format version 1, oofs tag `format-1`". OOFS keeps its own version, apart from OODOS's: a
+   later OODOS that reads a format 2 says so in the books and by the file group's interface version.
+2. **The cards' own commands through `SND_CMD`, `SND_LOAD`, `SND_FLOAD` and `VID_DRAW`.** These pass the card's
+   opcodes, arguments and results "as the card has them" (oo-2's device protocol). 1.0 promised that function 82's
+   records "are OODOS's interface whatever the card's firmware: a later firmware keeps them, or OODOS translates".
+   *Recommendation:* the same promise for 2.0's allow-lists: the `SOP_` and `VOP_` operations OODOS 2.0 allows,
+   their argument and result bytes as at the firmware OODOS 2.0 drives, and the `SNR_` sizes, are frozen; a later
+   firmware that changed one is translated by OODOS. The protocol itself, and any command OODOS doesn't allow, stay
+   oo-2's.
+3. **`OOFS.BIN`'s header and imports.** Only OODOS builds it, from oofs's library and `oodos2/fs`, and the kernel
+   loads exactly its own header version (3) ([s6-oofs.md](s6-oofs.md#oofsbin-and-the-shim)); nothing a third
+   party writes would be loaded. *Recommendation:* internal, not covered. What is covered is that the card holds a
+   file of that name.
+4. **The ROM's side.** D7 decided "freeze (b)": the five ROM entries OODOS uses frozen at 2.0, the rest oo-2's.
+   OODOS 2.0 calls only two of them (`BIOS_COLD` for `OS_REBOOT`, `BIOS_MONITOR` for a double Break and
+   `OS_MONITOR`); it reads the ROM's version from the boot record, not `BIOS_VERSION`, and has no `DIAG` or `APPLE`
+   yet ([d](#d-deferred-and-dropped)). *Recommendation:* at the tag, ask oo-2 to freeze `BIOS_COLD`,
+   `BIOS_MONITOR`, `BIOS_DIAG`, `BIOS_APPLE` and `BIOS_VERSION` (its jump table's PROVISIONAL mark on those five
+   lifted), the boot record's layout version 1, and "the ROM loads `BOOT.BIN` from the FAT root at `$010000` and
+   calls it with the record". Those are oo-2's freeze, named in its `hw/bios.md`; OODOS's freeze refers to them.
+5. **The version numbers at the freeze.** *Recommendation:* OODOS **2.0**, build **15** (the release is a change to
+   the kernel's image, and the build keeps counting as it has since S2), `OSVF_DEV` clear. Each group keeps the
+   interface version it has (`$00` 4, `$01` 1, `$03` 2, `$04` 1, `$10` 2, `$11` 2, `$12` 2, `$13` 1, `$14` 1): a
+   program built during the development series already tests them with `>=`, and resetting them to 1 would gain
+   nothing. After 2.0, a release with an addition raises OODOS's minor (2.1, 2.2, ...) and the group's version; a
+   fix raises the build alone.
+6. **The books' "Since" lines.** 77 function entries and 20 command entries say "Since OODOS 2.0-dev build N".
+   *Recommendation (the brief's):* every one becomes "OODOS 2.0" at the freeze, the build numbers of the
+   development series collapsing, since nothing before 2.0 was a release; later additions say "OODOS 2.1" and so on.
+   The chapters' running history ("build 14 added ...", "stage S12e") goes too, except in hw/future, which keeps
+   the history.
+7. **The stages' PROPOSED choices.** None of the stage records' choice lists has been answered as a set (the merges
+   approved the stages, not their P-lists), apart from the few listed as decided or done in
+   [e](#e-the-proposed-choices-still-open). *Recommendation:* "as recommended" for every open one, which freezes the
+   100 that touch the interface as built.
+8. **No memory group in 2.0.** Group `$02` has no functions: S4 deferred them ("S7's loader needs them first") and no
+   stage built them. A program's memory is its `.816` segments (16 at most, 64 KB each, BSS zeroed) and nothing
+   more at run time. *Recommendation:* confirm 2.0 ships so; the memory group (allocate and free pages by the
+   caller's ID, over the kernel's allocator) is the first 2.1 addition, and the hosted C library's `malloc` needs it.
+9. **The shell has no words for errors 24 and 25** (`E_NODEV`, `E_APERTURE`): `err_word` stops at 23 and says
+   "error 24". The User's Guide now says so. *Recommendation:* add the two words in the release change (two lines in
+   `shell.c`; a message, not an interface, so the shell's version stays 3).
+10. **The limits os.inc names** (`FS_HANDLES` 32, `FS_VOLUMES` 8, `VID_SURFACES` 32, `SND_OBJECTS` 32,
+    `IN_QUEUE` 64, `SIO_BUFFER` 128, seven programs, `PROC_ARGMAX` 255, `FS_NAME_MAX` 255, `FS_VOLNAME_MAX` 31).
+    *Recommendation:* frozen as minimums: a later OODOS may raise one, never lower it, and a program doesn't rely on
+    the exact number (as os.inc already says of two). `PROC_ARGMAX`, `FS_NAME_MAX` and `FS_VOLNAME_MAX` are
+    exact, since names and lines made under them must stay valid both ways.
+11. **When the tag waits for the test-only work** (`test/fload-read-error`, the test API 0.12.0). *Recommendation:*
+    it doesn't: neither changes an interface; they merge when ready, before or after the tag.
+
+## (a) What the freeze covers ##
+
+Everything here only grows from 2.0 ([c](#c-the-growth-rules-for-2x)). The books are the reference for each:
+the [OODOS 2.x Programmer's Guide](../../docs/oodos2-programmers-guide/README.md) and the
+[OODOS 2.x User's Guide](../../docs/oodos2-users-guide/README.md); `oodos2/include/os.inc` and `os.h` are their
+names, held together by `tools/os_names.py`.
+
+### The system call ###
+
+[Chapter 1](../../docs/oodos2-programmers-guide/01-the-system-call.md). `JSL OS_CALL`, `$00F800`, in native mode with
+A, X and Y 16 bits. The function in X: its group in the high byte, its operation in the low. A 16-bit argument in A,
+or a 24-bit pointer with its low word in A and its bank in Y's low byte. Back with A, X and Y 16 bits: carry clear
+and the result in A (A and X for 32 bits), or carry set and the error in A. Y isn't kept, nor X without a 32-bit
+result; D, the data bank, the stack and every other flag are. Interrupts as the caller had them, but across a wait,
+which turns them on. Any direct page, data bank and bank 0 stack; OODOS's state never on the caller's stack. A
+number with no function: carry set, `E_NOFUNC`.
+
+### The groups and their functions ###
+
+77 functions in 9 groups. The version is the group's interface version in `OS_VERSION`'s table at 2.0
+(question 5).
+
+| Group | What | Functions | Version |
+|---|---|---|---|
+| `$00` | the system | `$0000 OS_VERSION`, `$0001 OS_EXIT`, `$0002 OS_TIME_GET`, `$0003 OS_TIME_SET`, `$0004 OS_STATUS`, `$0005 OS_NOTICE`, `$0006 OS_MONITOR`, `$0007 OS_REBOOT` (8) | 4 |
+| `$01` | the console | `$0100 CON_OUT`, `$0101 CON_IN`, `$0102 CON_STATUS`, `$0103 CON_WRITE` (4) | 1 |
+| `$02` | memory | none (question 8) | 0 |
+| `$03` | files, OOFS and CP/M volumes | `$0300 FS_MOUNT` ... `$0314 FS_ANEXT` (21: mount, unmount, volinfo, sync, open, close, read, write, seek, truncate, info, setinfo, readdir, mkdir, delete, rename, chdir, and the attribute stream's aget, aset, adel, anext) | 2 (0 without `OOFS.BIN`) |
+| `$04` | processes | `$0400 PROC_RUN`, `$0401 PROC_ARGS`, `$0402 PROC_SELF`, `$0403 PROC_CWD` (4) | 1 (0 without `OOFS.BIN`) |
+| `$05`-`$0F` | reserved | | 0 |
+| `$10` | video | `$1000 VID_INFO` ... `$100D VID_FLOAD` (14: info, open, close, alloc, free, map, unmap, palset, palget, layer, display, sprites, draw, fload) | 2 |
+| `$11` | sound | `$1100 SND_INFO` ... `$1106 SND_FLOAD` (7: info, open, close, load, free, cmd, fload) | 2 |
+| `$12` | input | `$1200 IN_OPEN` ... `$1206 IN_CONFIG` (7: open, close, read, flush, status, enable, config) | 2 |
+| `$13` | timing | `$1300 TM_OPEN` ... `$1305 TM_INFO` (6: open, close, ms, ticks, sleep, info) | 1 |
+| `$14` | serial, COM2 | `$1400 SIO_OPEN` ... `$1405 SIO_STATUS` (6: open, close, config, read, write, status) | 1 |
+| `$15` on | reserved | | (not in the table) |
+
+Each function's number, registers, block, results, errors and meaning are its entry's in
+[chapter 3](../../docs/oodos2-programmers-guide/03-function-reference.md). With each group: its values (os.inc's
+`FSM_`, `FSO_`, `FSS_`, `FSK_`, `FSF_`, `FSW_`, `FSV_`, `PW_`, `INK_`, `INO_`, `IEK_`, `IEF_`, `IRF_`, `ISF_`,
+`ICW_`, `TM_T1`, `SIO_`, `SRF_`, `SSE_`, `SSF_`, `VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`,
+`VIF_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`), surfaces' and objects' numbering
+(`VID_SURF_FIRST`, `SND_OBJ_FIRST`), and the limits (question 10).
+
+### The errors ###
+
+[Chapter 1, "Errors"](../../docs/oodos2-programmers-guide/01-the-system-call.md#errors). One set of 16-bit codes,
+carry set and the code in A; 0 is never an error. 7 and 8 are exit codes, not a call's errors.
+
+| | | | | |
+|---|---|---|---|---|
+| 1 `E_NOFUNC` | 2 `E_BADARG` | 3 `E_NOMEM` | 4 `E_NOTFOUND` | 5 `E_FULL` |
+| 6 `E_BUSY` | 7 `E_BREAK` | 8 `E_FAULT` | 9 `E_IO` | 10 `E_NOMEDIA` |
+| 11 `E_WPROT` | 12 `E_CHANGED` | 13 `E_EXISTS` | 14 `E_NOTEMPTY` | 15 `E_NOTDIR` |
+| 16 `E_ISDIR` | 17 `E_BADNAME` | 18 `E_NOSPACE` | 19 `E_BADFS` | 20 `E_DAMAGED` |
+| 21 `E_NOTIME` | 22 `E_BADPROG` | 23 `E_UNSUPP` | 24 `E_NODEV` | 25 `E_APERTURE` |
+
+### The blocks ###
+
+Every block is little-endian, word-aligned, with a length word first; OODOS reads or fills no more than it says, and
+a block may not cross a bank. 32 blocks, their offsets os.inc's (and os.h's structs, byte for byte):
+
+| Block | Calls | Bytes at 2.0 |
+|---|---|---|
+| `OSV_` | `OS_VERSION` | 56 (14, then 2 a group for `$00`-`$14`) |
+| `TMB_` | `OS_TIME_GET`, `OS_TIME_SET` | 12 |
+| `STB_` | `OS_STATUS` | 28 |
+| `MTB_` | `FS_MOUNT` | 18 (12 without the CP/M fields) |
+| `VIB_` | `FS_VOLINFO` | 144 (128 without them) |
+| `OPB_` | `FS_OPEN` | 8 |
+| `RWB_` | `FS_READ`, `FS_WRITE` | 12 |
+| `SKB_` | `FS_SEEK` | 10 |
+| `TRB_` | `FS_TRUNCATE` | 8 |
+| `FIB_` | `FS_INFO`, `FS_SETINFO`, `FS_READDIR` | 350 (16 at least) |
+| `RNB_` | `FS_RENAME` | 12 |
+| `ATB_` | `FS_AGET`, `FS_ASET`, `FS_ADEL`, `FS_ANEXT` | 24 |
+| `PRB_` | `PROC_RUN` | 12 |
+| `CWB_` | `PROC_CWD` | 8 |
+| `VIN_` | `VID_INFO` | 24 |
+| `VSB_` | `VID_ALLOC` | 16 |
+| `VPB_` | `VID_PALSET`, `VID_PALGET` | 10 |
+| `VLB_` | `VID_LAYER` | 20 |
+| `VDB_` | `VID_DISPLAY` | 10 |
+| `VSP_` | `VID_SPRITES` | 10 |
+| `VWB_` | `VID_DRAW` | 10 |
+| `VFB_` | `VID_FLOAD` | 16 |
+| `SNI_` | `SND_INFO` | 32 |
+| `SNL_` | `SND_LOAD`, `SND_FLOAD` | 26 |
+| `SNC_` | `SND_CMD` | 16 |
+| `IRB_` | `IN_READ` | 12 |
+| `ISB_` | `IN_STATUS` | 20 |
+| `ICB_` | `IN_CONFIG` | 12 |
+| `TIB_` | `TM_INFO` | 10 |
+| `SCB_` | `SIO_CONFIG` | 12 |
+| `SRB_` | `SIO_READ`, `SIO_WRITE` | 14 |
+| `SSB_` | `SIO_STATUS` | 10 |
+
+Beside them, records that aren't parameter blocks: the input event (`IE_`, 16 bytes, below); the ten sound reply
+records whose sizes os.inc gives (`SNR_TSTATUS` 18, `SNR_TINFO` 104, `SNR_MSTATUS` 24, `SNR_SSTATUS` 21,
+`SNR_MODSTATUS` 16, `SNR_MODINFO` 28, `SNR_VIS` 98, `SNR_SIDREGS` 50, `SNR_LEVELS` 10, `SNR_INFO` 16: question 2);
+a program's command line (0-ended, 255 characters at most); and the `.816` file's own records (below).
+
+### The event record and its kinds ###
+
+[Chapter 7, "Input"](../../docs/oodos2-programmers-guide/07-devices.md#input). One queue a program owns, events of 16
+bytes (`IE_KIND`, `IE_FLAGS`, `IE_UNIT`, `IE_MODS`, `IE_TIME` in `TM_MS`'s milliseconds, `IE_CODE`, `IE_X`,
+`IE_Y`, `IE_Z`, `IE_CHAR`); the kinds `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5 and
+`IEK_SOUND` 6, each asked for by its bit (`INK_KEY` `$01` ... `INK_SOUND` `$20`); the flags `IEF_UP`, `IEF_REPEAT`,
+`IEF_CHAR`, `IEF_LOST`. `IEK_SOUND`'s record (`IES_EVENT`, `IES_STATUS`, `IES_DATA`'s eight bytes) and the card's
+event kinds as OODOS passes them (`SEV_LOST` and `SEV_TUNE_STARTED` ... `SEV_MOD_ENDED`, 19), delivered only to a
+program that holds the sound card and owns the input device with `INK_SOUND`
+([chapter 9, "Events"](../../docs/oodos2-programmers-guide/09-sound.md#events)). A program ignores a kind it
+doesn't know.
+
+### The device rules ###
+
+D10's common rules ([oodos2.md](oodos2.md#the-device-groups-common-rules);
+[chapter 7](../../docs/oodos2-programmers-guide/07-devices.md#the-rules-every-device-group-shares)): a program opens
+a device and owns it by its process ID until it closes it or ends; an exclusive device has one owner, a second open
+(its own included) `E_BUSY`; a call on a device the caller hasn't opened is `E_NOTFOUND` (no one has it) or `E_BUSY`
+(another has); a card that isn't fitted, or isn't a revision OODOS drives, is `E_NODEV` at the open; the close, and
+the owner's end however it comes, put the device back as before the open; at a program's end, its files are closed,
+then its devices put back, then its memory freed; a child owns its own devices. Which devices are exclusive at 2.0:
+all of them (the input device, timer 1, COM2, the display, the sound card). The calls that only read shared state
+and are open to any program: `IN_STATUS`, `TM_INFO`, `TM_MS`, `TM_TICKS`, `TM_SLEEP`, `VID_INFO`, `SND_INFO`, and
+`SND_CMD`'s status and report commands. The events of more than one device come through the input queue (S12e). The
+aperture's contract ([chapter 8, "The aperture"](../../docs/oodos2-programmers-guide/08-video.md#the-aperture)) and
+timer 1's (its registers the owner's after `TM_OPEN`, never its `IER` bit) are part of it.
+
+### Programs: the `.816` format and how a program runs ###
+
+[Chapter 6](../../docs/oodos2-programmers-guide/06-the-816-format.md) and
+[chapter 2](../../docs/oodos2-programmers-guide/02-programs.md). The format at **version 1**: the 32-byte header
+(`O816`, its length, the version, flags 0, the CPU 1, 1-16 segments, the entry's and the data bank's segments, the
+entry, the stack and direct page sizes, the relocations), the 16-byte segment entries (kinds 1-4, "one bank", the
+alignment, the sizes), the 4-byte relocations (kinds 1 high, 2 bank, 3 long), every reserved field and flag 0 and a
+loader that refuses one that isn't, and `E_BADPROG` for any refusal. A program's start (native, 16-bit, A its
+process ID, X and Y its command line, D its direct page, S its stack with a return that ends it, the data bank its
+data segment's, interrupts on) and its end (`OS_EXIT` or `RTL`, Break `E_BREAK`, `BRK` or `COP` `E_FAULT`; `PW_`
+for its parent), one program at a time, a child nesting under its parent's `PROC_RUN` and starting in its current
+volume and folder, seven deep. Break: it ends the running program; a second within a second leaves for the ROM's
+monitor; it throws away the keys typed ahead. ^C is a key like any other.
+
+### OOFS's on-disk format, and CP/M's ###
+
+OOFS is its own repository with its own format version. **The freeze refers to it by that version** (question 1):
+OODOS 2.0 reads and writes OOFS **format version 1** exactly as oofs's `spec/format.md`, `order.md` and the
+registry's codes define it at the oofs tag `format-1`, including the writer field OODOS puts in the header (`OOD2`,
+S6's P7) and the dates it writes (from the real-time clock, FAT's packed form at the call). Changing that format
+is oofs's, by its version rule; OODOS taking a new format version is an addition to the file group, with its version
+raised. **CP/M volumes:** the image formats in oodos's `diskdefs` (oodos-8m, oodos-32m, oodos-ram, apple-do) found
+by size or named by `/F:`, one user area a mount, and what the driver keeps and drops (fs.md's table, decided
+2026-12-04), as S9 built it ([chapter 5, "CP/M volumes"](../../docs/oodos2-programmers-guide/05-files.md#cpm-volumes)).
+
+### `OOFS.BIN` ###
+
+**Internal** (question 3): its header (version 3, 80 bytes), its entries and its imports are the kernel's and
+built with it. Covered only as a file on the card.
+
+### The card, the boot and the names ###
+
+[The User's Guide, chapters 1 and 4](../../docs/oodos2-users-guide/04-making-a-card.md). The SD card is a **FAT
+card** any PC formats, holding in its root `BOOT.BIN` (the kernel the ROM loads), `OOFS.BIN` and `SYSTEM.OOF`, an
+OOFS volume in a file, mounted at boot as **`SYSTEM:`**; further OOFS (and CP/M) image files beside them are volumes
+for Startup or `MOUNT`. On `SYSTEM:`: `/System/SHELL.816`, the shell; `/System/Startup`, its first command line;
+`/System/Commands`, the search path's second place. The names a user sees: volumes by name (`NAME:`, a single letter
+a name too, 1-31 characters), paths `VOLUME:/folder/name`, `folder/name` and `..`; programs as `.816` files or files
+of type `X816`; **bundles** as folders flagged `FSF_BUNDLE`, run by their `COMMAND.816`, found with `.APP` after the
+name. What the ROM does to reach `BOOT.BIN`, and the boot record it passes, are oo-2's (question 4).
+
+### The shell ###
+
+[The User's Guide, chapters 1-3](../../docs/oodos2-users-guide/03-commands.md). Its 19 built-ins and their forms:
+`CD [path]`, `COPY from to`, `DATE [yyyy-mm-dd [hh:mm[:ss]]]`, `DELETE path`, `DIR [path]`, `ECHO text`,
+`EXIT [code]`, `HELP`, `INFO path`, `MKDIR path`, `MONITOR`, `MOUNT` (alone the list; `NAME: FILE` with `/RO`,
+`/U:n`, `/F:format` in any order; `NAME: /D`), `REBOOT`, `RENAME from to`, `SETTYPE path TYPE [CREATOR]`,
+`STATUS`, `TIME [hh:mm[:ss]]`, `TYPE path`, `VER`. A command's name in either case; a word with spaces in double
+quotes; `;` at a line's start or after a space a comment. The search: the current folder, then
+`SYSTEM:/System/Commands`, each as typed, with `.816`, with `.APP`; a name with `:` or `/` a path. A program's
+command line: the rest of the line. **Startup's format:** one command a line as typed, `;` comments, blank lines
+ignored, CR, LF or both, 255 characters a line, the first 4095 bytes read, run once a boot. The line editor's keys
+(Backspace, ^U/^X, ^P/^N and the arrows over 8 lines, ^T, ^C, Return) and Break's. The prompt's form
+(`VOLUME:/path> `). The console: COM1 at 19,200 baud, 8-N-1, and the screen.
+
+### The C wrappers ###
+
+[Chapter 4](../../docs/oodos2-programmers-guide/04-c-wrappers.md): `os.h` as a **source API**, as 1.0 froze
+OOLIB's linked library: every wrapper's name, arguments and return (78 of them, `os_call` the raw call, and
+`vid_fill` and `vid_vsync` over `VID_DRAW`), its structs (byte for byte os.inc's blocks) and its names. Not the
+binary convention between a C program and the wrappers, which is the compiler's (D1: a change of compiler changes
+no program's contract with OODOS), nor how `tools/toolchain/build.sh` builds.
+
+### The version reports ###
+
+`OS_VERSION`: A `$0200` and its record (OODOS's major 2 and minor 0, the build, `OSVF_DEV` clear in a release, the
+ROM's version and the boot record's, `OSV_NGROUPS` and each group's version). The shell's `VER`: "OODOS 2.0 build
+15; ROM BIOS m.n; the shell 3" and the interfaces line (question 5). The banner's first line ("OODOS 2.0 build 15").
+The shell's version (3) and the `.816` format's (1).
+
+## (b) What isn't covered ##
+
+- **The kernel's internals:** `BOOT.BIN`'s and `OOFS.BIN`'s contents and layout, `OOFS.BIN`'s header and imports,
+  `kernel.inc`, the system area and bank 0's layout (but `OS_CALL`'s address), the IVBASE table and the handlers,
+  the allocator, the sector cache, the process records, the kernel's `K_E_` codes, its stacks and direct pages,
+  `fs.h`, the shim, `dpcall.py` and `dpfix.s`. Programs don't touch them: everything goes through `OS_CALL`.
+- **The ROM's entries and the boot record,** which are oo-2's: its own freeze of the five entries OODOS uses
+  (D7, question 4), with the boot record's layout and the way the ROM loads `BOOT.BIN`.
+- **The cards' own protocol and firmware** (the rings, tags, transfers, the classes' commands beyond what OODOS
+  allows, the flash): oo-2's device protocol, versioned by its own rule (question 2).
+- **Cycle timing,** a call's speed, and the times a card takes.
+- **The emulator,** its test API and kits (ooe-6502's), and the tests.
+- **Messages' wording:** the banner past its first line, the kernel's console, and the shell's sentences, which a
+  program doesn't read. (The shell's error words are listed in the User's Guide; their numbers are the frozen part.)
+- **The toolchain:** vbcc, its options, `build.sh`, `mk816.py`'s command line (but the `.816` it writes is covered).
+
+## (c) The growth rules for 2.x ##
+
+Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), in prose:
+
+- **Only grow.** From 2.0 the covered interfaces only grow, and the books are their reference: where the code and
+  an entry differ, the entry says what the call does, and making the code do it is a fix, not a change.
+- **An addition** (a function, an operation, a flag, an event kind, a value, an `SND_CMD` or `VID_DRAW` operation
+  on the allow-list, a shell command or switch, a meaning given to a byte or bit reserved at 2.0) comes with the
+  version it belongs to raised (the group's interface version; the shell's, for a command; the `.816` format's, for
+  the file) and its entry in the books, and with OODOS's minor at its release.
+- **Numbers kept.** Every function keeps its number, registers, arguments, results, block layout and meaning; every
+  error code its number and meaning; every value and event kind its number.
+- **Blocks grow at their end, by their length word.** OODOS reads or fills no more than the caller's length; a block
+  of its 2.0 length keeps its 2.0 meaning; a field added at the end of a block that OODOS reads has a meaning for 0
+  that is 2.0's behaviour.
+- **Reserved is 0 both ways** until it is given a meaning: a caller writes 0, OODOS refuses (`E_BADARG`) or ignores
+  as the entry says, and returns 0.
+- **Programs ignore** event kinds, flag bits and fields they don't know, and ask for an event kind by its bit, so an
+  old program gets none of a new kind.
+- **New numbers:** a new function takes the next operation in its group; a new group a number 2.0 leaves reserved
+  (`$02`, memory; `$05`-`$0F`; a device group `$15` on); a new error code the next after 25, only when none fits.
+  A number with no function returns carry set and `E_NOFUNC`.
+- **Detection:** OODOS never refuses a caller for its version. A program detects an addition by the version that
+  brought it, `>=`, never `=` (`OS_VERSION`'s group table, or OODOS's version for what isn't a group's), or by the
+  call's `E_NOFUNC`.
+- **Limits** os.inc names are minimums, but the names' and the command line's lengths (question 10).
+- **Anything that would break** an existing caller or program, card or volume, or remove anything, goes to the owner
+  first, named, with why.
+
+## (d) Deferred and dropped ##
+
+**Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by
+where it was recorded. 48 deferred, 10 dropped.
+
+| | Item | Recorded in |
+|---|---|---|
+| deferred | **The memory group, `$02`** (allocate and free by the caller's ID): not built (question 8) | S4, "Deferred from group 0" |
+| deferred | **The environment** (variables a program inherits): not built | S4 |
+| deferred | **Exec**, a call that replaces the caller: not built (S7 nests) | S7 P2, open points |
+| deferred | **Modules** (previews, translators, drivers) as callable: the loader loads them, no call does; not built | D3, S7 open points |
+| deferred | **Drivers as loaded modules** with an entry table, and `irq_register` for them: not built (the kernel's are built in) | D5, S3 P1, P3 |
+| deferred | **An `OS_CALL` chain** for an extension that sees every call (the RSXs' successor): not built; rules to write with it | D1, D3 |
+| deferred | **A debugger hook** for `BRK` (now it ends the program) and a use for `COP`: not built | D5, S4 P8 |
+| deferred | **Background helpers** (D8's (b)) and a scheduler: not built; Startup "starts helpers" waits for them | D6, D8 |
+| deferred | **A periodic tick callback:** blocked by the scheduler (D8) | S12a P6 |
+| deferred | **`TM_SLEEP` as a real wait** (same meaning): blocked by the scheduler | S12a P7 |
+| deferred | **A block device's completion interrupt** letting another process run: blocked by the scheduler | S5 P1 |
+| deferred | **A raw block group** for privileged tools (a native mkfs or fsck): not built | S5 P7 |
+| deferred | **The partition map** for raw media: the owner, 2026-12-04 | fs.md, D6 |
+| deferred | **Raw CP/M partitions** (`SD0:P2`, `FSM_CARD` offered by `MOUNT`): blocked by the partition map | fs.md, S9, S8 P14 |
+| deferred | **A CP/M image inside an OOFS volume** (an OOFS file as a block unit): not built | S9 P3 |
+| deferred | **A CP/M file with no extent 0 listed** by its lowest extent: not built, only if one turns up | S9 P17 |
+| deferred | **A SATA card** as a second block device: blocked by hardware (oo-2 Open Questions 7) | D5 |
+| deferred | **The sector cache's hot part in CPU RAM** (OOFS's upper nodes): not built, only if measured | S5 P3 |
+| deferred | **A per-process handle table** past the shared 32: only if needed | S6 P3 |
+| deferred | **Running Startup again after a card change:** not built, if wanted | S8 P10 |
+| deferred | **Larger commands as programs** in `/System/Commands` (`FIND`, `FORMAT`): not built | S8 P13 |
+| deferred | **In-line editing** in the shell: blocked by OOUI's text fields | S8 P16 |
+| deferred | **Reading a bundle's manifest** (`INFO`'s `COMMAND` and the rest): not built; 2.0 runs `COMMAND.816` | S7 P9, S8 P15, fs.md |
+| deferred | **The Finder and the desktop database:** blocked by OOUI's 2.x form | D6, fs.md |
+| deferred | **OOUI's 2.x form:** not designed | D10 |
+| deferred | **A native OOLIB** (a linked graphics library over surfaces): not designed | D10 |
+| deferred | **GW-BASIC's native port:** after the shell, its own plan; not started | D4, D10 |
+| deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
+| deferred | **The hosted C library** (stdio, `malloc`, `argv`, time) for 2.x programs: not built; `malloc` blocked by the memory group | D14, S8b |
+| deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
+| deferred | **oocc measured against vbcc** by S1's trial, D2 reopened then: blocked by oocc's 65C816 back end | D2 |
+| deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built | S1 open point 6 |
+| deferred | **`DIAG` and `APPLE` from OODOS** (through `BIOS_DIAG`, `BIOS_APPLE`): not built; the ROM's monitor reaches both | D4, D7 |
+| deferred | **The printer port** as port 3 of the serial group (`SIO_LPT`): not built | S12a P10, S3 P15 |
+| deferred | **Lending COM1** to a program when the console is elsewhere: not built | S12a P8 |
+| deferred | **A send buffer** by the transmit interrupt (same call): not built | S12a P9 |
+| deferred | **COM1's RTS** following the console's hold: not built, until a real terminal needs it | s-usbkbd P4 |
+| deferred | **Setting Caps Lock:** blocked by the USB card (oo-2: a `KBCFG` bit, or `LEDS` setting the state) | S12a P13 |
+| deferred | **A time zone or UTC** at `TMB_`'s end: not built | s-rtc P1 |
+| deferred | **Surfaces without the display held:** not built | S12b P3 |
+| deferred | **Video's `RECT_WRITE`, `RECT_READ` and `MEM_FILL`**, and a surface read back (`MEM_READ`) to a file: not built | S12b P9, S12e |
+| deferred | **The video card's events** (vertical blank, the line, collisions) in the input queue: not built | S12b P11, S12e |
+| deferred | **Text on a program's surface beyond `VOP_TEXT`, and the video card's Apple II mode** for programs: not built | chapter 8 |
+| deferred | **Streams fed by OODOS from a file** at the card's `NEED`: not built (a program feeds them) | S12e |
+| deferred | **Choosing the sound card's event groups** (an `SND_CMD` operation): not built (OODOS asks for all) | S12e P7 |
+| deferred | **A load by path** (the kernel opening the file): not built (`SND_FLOAD` and `VID_FLOAD` take a handle) | S12c P5, S12e |
+| deferred | **The sound card's flash** (its firmware, the boot sound) from a program: not built | chapter 9 |
+| deferred | **A console volume** for the bell (the close setting it again after the reset): not built | S12c P4 |
+| dropped | **The 1.x box** (stages S10 and S11, `RUN1`): the OO-2 runs no OO-1 software (the owner, 2026-12-04) | D4 |
+| dropped | **IOVIEW, SYSRO and ABORT** in EMUCTL: they existed for 1.x programs; oo-2 removed them | D4, oodos2.md's table |
+| dropped | **RSXs:** none in 2.0, and none planned in 1.x's form; an `OS_CALL` chain is the room left (above) | D3 |
+| dropped | **A native vbcc on the OO-2:** its licence needs the author's consent and its back end lacks 64-bit conversions; oocc instead | D14 |
+| dropped | **S4's `OO2P` image, ^R and the debugging kernel** (`K_DEBUG`): replaced by `.816` programs on a card (build 9) | S8 P2 |
+| dropped | **S7's `/START.816` on the first volume:** replaced by `SYSTEM:` and the shell | S7 P5, S8 |
+| dropped | **`E_NOTOPEN`:** D10's common rules use `E_NOTFOUND` and `E_BUSY` instead | S12b P7 |
+| dropped | **A shared sound card** (per-program objects and mix): the card's mix, EQ and tone generator are global | S12c P1 |
+| dropped | **`NEED`'s urgent byte** (+10): ms buffered under 1,000 says it | S12e |
+| dropped | **A second kernel buffer** for loads: the card takes 4 KB far faster than a read gives it | S12e |
+
+**Asks of other repositories,** not OODOS features: oo-2, the SD card's names `K_SD_` made for itself (S5) and the
+Caps Lock bit (above); ooe-6502, `SdCard` counting sectors and FLUSHes (S5); oofs, liboofs's one `-O0` warning (S6)
+and a 16-bit-`int` host build (S1); vbcc's author, S1's bug list (the owner's to send, if at all).
+
+## (e) The PROPOSED choices still open ##
+
+Every choice the stage records mark PROPOSED, with the stage's recommendation (in short), and where it stands.
+**Freezes** means it is part of what (a) covers: if the owner says nothing else, it freezes as built.
+**Internal** means it is in the kernel, the build or the tests, which the freeze doesn't cover: it stays the code's
+to change. **Done**, **decided**, **superseded** and **deferred** are as their records say. The decisions D1-D14 and
+fs.md's four CP/M proposals were decided by the owner on 2026-12-04 ("as recommended"); no stage's list has been.
+
+Counts: 179 choices; 148 open (100 **freeze**, 48 internal, some of those partly overtaken), 16 superseded, 7 done,
+3 decided, 4 deferred into (d), 1 not a choice. Recommendation for all the open ones: **as recommended**.
+
+### S2, the boot ([s2-boot.md](s2-boot.md#what-d1-d14-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | `BOOT.BIN` is the kernel, not a loader | as built until near 64 KB | internal (S8 kept it) |
+| 2 | the kernel runs in bank `$01` | as built | internal |
+| 3 | the screen keeps the ROM's surfaces | OODOS's own start | done (S12b) |
+| 4 | COM1 polled at 19,200 | serial driver later | superseded (s-usbkbd P1); 19,200 freezes as the console's speed |
+| 5 | bank 0's layout | as built | internal; superseded in part (S3, S4) |
+| 6 | a fault halts | until S4 | superseded (S4 P7, P8) |
+| 7 | a record the kernel can't read refused, back to the ROM | as built | internal (boot) |
+| 8 | the banner "OODOS 2.0-dev build N", `OS_BUILD` by hand | as built | freezes as question 5 changes it |
+| 9 | the kernel in ca65 | keep | internal |
+| 10 | sources under `oodos2/` | as built | internal |
+| 11 | the test card FAT16, no partition table | as built | internal (tests) |
+| 12 | the spurious IRQ through the test's device | a test API call | done (test API 0.11.0) |
+| 13 | `OS_CALL` answers carry set until S4 | as built | superseded (S4) |
+
+### S3, interrupts, time and memory ([s3-irq-mem.md](s3-irq-mem.md#what-d1-d14-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | an unclaimed IRQ counted, silenced, said | as built | internal (said by `OS_NOTICE`, which freezes) |
+| 2 | a handler's entry | as built | internal |
+| 3 | registration by `JSR`, one handler an ID | as built | internal |
+| 4 | the tick 10 ms; the mirror's and count's places | as built; not an interface | internal (the tick's period is `TM_INFO`'s) |
+| 5 | the kernel's bank 0 words | as built | internal |
+| 6 | owners a byte: 0, 1 the kernel, 2-254 processes | as built | internal (a process ID is a word in the calls) |
+| 7 | the page allocator's table of 512 runs, first fit | as built | internal |
+| 8 | the bank 0 pool, the kernel's stack | as built | internal |
+| 9 | the process record's fields, four records | as built | internal; four superseded (S7 P3: eight) |
+| 10 | the kernel's `K_E_` codes mapped | as built | internal |
+| 11 | DMA-only memory, a third class | with S5 | done (S5) |
+| 12 | ^T and the report at the idle loop | until S8 | superseded (S8: `STATUS`, `OS_NOTICE`) |
+| 13 | timeouts read the mirror | as built | internal |
+| 14 | the allocator's tests on the host | as built | internal (tests) |
+| 15 | the LPT's interrupt not silenced | the serial driver owns it | internal; the port deferred (d) |
+
+### S4, the system call and the console ([s4-oscall.md](s4-oscall.md#what-d1-d14-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the program at `$020000`, the `OO2P` header | until S7 | superseded (dropped, build 9) |
+| 2 | ^R at the idle loop | until S8 | superseded (dropped, build 9) |
+| 3 | a program's registers at its start | keep for `.816` | **freezes** (chapter 2, 6) |
+| 4 | one program, ID 2 | until S7 | superseded (S7 P3) |
+| 5 | the C runtime takes all of bank 2 | until S7 | superseded (`.816`) |
+| 6 | vbcc's pointer calls rewritten by `dpcall.py` | as built | internal (toolchain) |
+| 7 | Break: ends a program; pending in the kernel; twice the monitor | as built | **freezes** |
+| 8 | `BRK` and `COP` end a program with `E_FAULT` | as built | **freezes** |
+| 9 | no USB keyboard yet | its own step | done (s-usbkbd) |
+| 10 | the group numbers and the version block | as built | decided (the owner, 2026-12-04) |
+| 11 | error codes 1-8, 7 and 8 exit codes only | as built | **freezes** |
+| 12 | the kernel's stack 8 KB | as built | internal |
+| 13 | ^T and the report at the idle loop | until S8 | superseded (S8) |
+| 14 | the kernel's C bridge | with S5/S6 | superseded (S5 P9) |
+
+### S5, block devices and the cache ([s5-block.md](s5-block.md#what-d1-d14-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | transfers polled, 1 s timeouts | as built | internal; the interrupt deferred (d) |
+| 2 | the word port checked by IDENTIFY twice | as built | internal |
+| 3 | the whole cache in DMA-only memory | as built | internal |
+| 4 | no write-back by time: barriers, flushes, a program's end, the shell's prompt | as built | **freezes** (chapter 5's "when data reaches the card") |
+| 5 | the barrier per unit, owed on failure | as built | internal (`E_WPROT` changed by s-rtc P9) |
+| 6 | a card change drops the cache, `E_CHANGED` once | as built | **freezes** |
+| 7 | no program block calls | none until later | **freezes** as an absence; the group deferred (d) |
+| 8 | error codes 9-12 | as built | **freezes** |
+| 9 | the kernel ca65, OOFS's C a second image | as described | internal |
+| 10 | runs of 16 sectors | as built | internal |
+| 11 | 128 sectors a request at most | as built | internal |
+| 12 | the device table, units by eight | as built | internal |
+
+### S6, OOFS mounted ([s6-oofs.md](s6-oofs.md#what-d1-d14-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | liboofs as `OOFS.BIN`, loaded from the FAT root | as built | decided for the card (D6's `SYSTEM:`); the image internal |
+| 2 | volumes are the system's, mounted until `FS_UNMOUNT` | as built | **freezes** |
+| 3 | 32 handles and 8 volumes, shared | as built | **freezes** as minimums (question 10) |
+| 4 | a program's end syncs every volume | as built | **freezes** |
+| 5 | a card change drops the volume; no automatic remount | as built | **freezes** (the shell remounts `SYSTEM:`, S8 P10) |
+| 6 | no clock | the RTC | done (s-rtc) |
+| 7 | the header's writer `OOD2` | as built | **freezes** (with the format) |
+| 8 | a rename across volumes `E_BADARG` | as built | **freezes** |
+| 9 | Break waits for the file call | as built | **freezes** |
+| 10 | a block, or a buffer, may not cross a bank | as built | **freezes** |
+| 11 | `dpfix.s` for libvc's two routines | as built | internal (toolchain) |
+| 12 | an image unit read-only under the card's switch | as built | **freezes** |
+
+### S7, the loader and `.816` ([s7-loader.md](s7-loader.md#what-d1-d14-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | relocations by linking and comparing | keep | internal (the tool; the format freezes) |
+| 2 | a child nests; the parent waits in `PROC_RUN` | nest | **freezes**; exec deferred (d) |
+| 3 | seven programs, an ID by its record | enough for 2.0 | **freezes** as a minimum |
+| 4 | the command line: 255, in a page, unparsed | keep | **freezes** |
+| 5 | ^R and `/START.816` | until S8 | superseded (S8) |
+| 6 | the loader in `OOFS.BIN`'s C | keep | internal |
+| 7 | the file's type not checked | keep | **freezes** |
+| 8 | a child starts in its parent's folder | keep | **freezes** |
+| 9 | a bundle runs `COMMAND.816`; its manifest unread | keep | **freezes**; the manifest deferred (d) |
+| 10 | one error, `E_BADPROG` | keep | **freezes** |
+| 11 | reserved fields refused; entries checked before memory | keep | **freezes** |
+| 12 | only an idle-started program's end said | keep | superseded (S8: the kernel says none) |
+| 13 | vbcc's lost bank on `return far_ptrs[i]` | recorded | not a choice (S1's list) |
+| 14 | bank alignment the build's | keep | **freezes** (format: alignment 16) |
+| 15 | an empty segment left out | keep | internal (the tool) |
+
+### S8, the shell ([s8-shell.md](s8-shell.md#choices-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | with no system, the kernel's console (Return, ^T, Break twice) | keep | **freezes** |
+| 2 | ^R and OO2P in a debugging kernel | until 2.0 | done (dropped, build 9) |
+| 3 | the shell an ordinary program, run again; Startup its first command line | keep | **freezes** |
+| 4 | the search path | keep | decided (the owner, 2026-12-04) |
+| 5 | Break throws away type-ahead | keep | **freezes** |
+| 6 | Break at the prompt ends the shell; twice the monitor | keep | **freezes** |
+| 7 | the kernel speaks for the shell only on Break and a fault | keep | **freezes** |
+| 8 | `OS_STATUS`, `OS_NOTICE`, `OS_MONITOR` in group `$00` | keep | **freezes** |
+| 9 | the shell syncs before each prompt | keep | **freezes** |
+| 10 | the shell mounts `SYSTEM.OOF` again after a card change | keep | **freezes** |
+| 11 | `DATE` and `TIME` in ISO forms | keep | **freezes** |
+| 12 | no `REBOOT` | ask oo-2 | done (`REBOOT`, `OS_REBOOT`, build 9) |
+| 13 | every command a built-in | keep for 2.0 | **freezes** (the 19) |
+| 14 | `MOUNT` as fs.md proposed; no `FSM_CARD` | keep | **freezes** (the syntax decided; the card deferred) |
+| 15 | a bundle runs `COMMAND.816` | as S7's | **freezes** (S7 P9) |
+| 16 | the line editor | keep for 2.0 | **freezes**; in-line editing deferred (d) |
+
+### S9, CP/M volumes ([s9-cpm.md](s9-cpm.md#choices-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the driver inside `OOFS.BIN` | keep | internal |
+| 2 | the file group dispatches by volume | keep | internal |
+| 3 | no CP/M image inside an OOFS volume | after 2.0 | deferred (d) |
+| 4 | `FS_MOUNT` and `FS_VOLINFO` grown at their ends; interface 2 | keep | **freezes** |
+| 5 | `E_UNSUPP` (23) | keep | **freezes** |
+| 6 | `MOUNT` tries OOFS, then CP/M user 0 | keep | **freezes** |
+| 7 | a format by exact size; `/F:` at least its size | keep | **freezes** |
+| 8 | a CP/M volume named by its label by default | keep | **freezes** |
+| 9 | the directory in memory, written at syncs; freed blocks held | keep | **freezes** (what a crash leaves) |
+| 10 | first fit; part-written blocks zeroed; no holes | keep | **freezes** |
+| 11 | a mount checks every block pointer: `E_DAMAGED` | keep | **freezes** |
+| 12 | stamps as the label asks | keep | **freezes** |
+| 13 | R/O as `FSF_LOCKED`; a write clears ARC | keep | **freezes** |
+| 14 | an XFCB goes with its file | keep | **freezes** |
+| 15 | f1'-f4' as the item `CPMF` | keep | **freezes** |
+| 16 | names 8 + 3, capitals, any case found | keep | **freezes** |
+| 17 | a file's ID its first entry's index + 2 | keep | **freezes** |
+| 18 | one user area mounted once | keep | **freezes** |
+| 19 | cpmtools in Docker at test time | keep | internal (tests) |
+| 20 | the shell's words for `E_BADFS`, `E_UNSUPP`; shell version 3 | keep | **freezes** (the version) |
+| 21 | a Break's time is its press's | keep | internal (a fix) |
+
+### S12a, input, timing, serial ([s12a-devices.md](s12a-devices.md#choices-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the owner is the process ID; files, devices, memory in that order | keep | **freezes** |
+| 2 | every S12a device exclusive | keep | **freezes** |
+| 3 | the console keeps the keyboard unless `INO_TAKE` | keep | **freezes** |
+| 4 | one queue of 64 events, the newest dropped, `IEF_LOST` | keep | **freezes** (64 a minimum) |
+| 5 | timer 1 by its registers after `TM_OPEN` | keep | **freezes** |
+| 6 | no periodic callback | not in 2.0 | **freezes** as an absence; deferred (d) |
+| 7 | `TM_SLEEP` a loop, Break ends it | keep | **freezes** (its meaning) |
+| 8 | COM1 refused, `E_BUSY` | keep for 2.0 | **freezes** |
+| 9 | COM2's defaults, 128-byte buffer, send polled | keep | **freezes** |
+| 10 | no printer port | after 2.0 | deferred (d) |
+| 11 | `E_NODEV` (24) | keep | **freezes** |
+| 12 | `OS_GROUPS` `$15`; `VER` lists the groups there | keep | **freezes** |
+| 13 | Caps Lock can't be set | raise with oo-2 | deferred (d), blocked by the card |
+
+### S12b, video ([s12b-video.md](s12b-video.md#the-proposed-choices)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the kernel's handles `$40`-`$44` | as built | internal |
+| 2 | a surface's number is the card's handle, 32 | as built | **freezes** (32 a minimum) |
+| 3 | every call but `VID_INFO`, `VID_OPEN` needs the display | as built | **freezes** |
+| 4 | the open blanks the screen, the palette a copy of the console's | as built | **freezes** |
+| 5 | the console COM1's alone while the display is held | as built | **freezes** |
+| 6 | `VID_CLOSE` keeps the surfaces, unmapped | as built | **freezes** |
+| 7 | `E_APERTURE` (25) | as built | **freezes** |
+| 8 | `VOP_TEXT`'s font 0 the console's | as built | **freezes** |
+| 9 | no rectangle transfers or `MEM_FILL` | after 2.0 | **freezes** as built; `MEM_WRITE` brought into S12e; the rest deferred (d) |
+| 10 | the font carried as `oo2/font/` | as built | internal |
+| 11 | replies polled | as built | **freezes** as built; video events deferred (d) |
+| 12 | `VER` lists the groups there, in hex | as built | **freezes** |
+
+### S12c, sound ([s12c-sound.md](s12c-sound.md#the-proposed-choices)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the card exclusive | as built | **freezes** |
+| 2 | no class events | as built | superseded (S12e) |
+| 3 | the bell rings while a program holds the card | as built | **freezes** |
+| 4 | the restore is the card's RESET | as built | **freezes** (the mix as at boot after a close) |
+| 5 | no load from a file | as built | superseded (S12e's `SND_FLOAD`) |
+| 6 | the card's DATA, STATE, KIND as `E_BADARG` | as built | **freezes** |
+| 7 | objects the card's handles, 32 | as built | **freezes** (32 a minimum) |
+| 8 | `SND_CMD` an allow-list | as built | **freezes** (question 2) |
+| 9 | `dp.s` reads the rings' places each command | as built | internal |
+
+### S12e, loads and events ([s12e-loads-events.md](s12e-loads-events.md#the-proposed-choices)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | new calls, `SND_FLOAD` and `VID_FLOAD`, not a flag | as built | **freezes** |
+| 2 | the file a handle the program has open, from its position | as built | **freezes** |
+| 3 | one 4 KB kernel buffer | as built | internal |
+| 4 | a failure part way: the object freed, the position where reads stopped | as built | **freezes** |
+| 5 | the events by the card's interrupt | as built | **freezes** (their timing: the queue fills while the program computes) |
+| 6 | no events unless the input device is open with `INK_SOUND` | as built | **freezes** |
+| 7 | every class event group asked for | as built for 2.0 | **freezes**; a selection deferred (d) |
+| 8 | eight payload bytes | as built | **freezes** |
+| 9 | the time the card's stamp on the kernel's clock | as built | **freezes** |
+| 10 | `LOST` delivered with the class events | as built | **freezes** |
+
+### The real-time clock ([s-rtc.md](s-rtc.md#the-choices-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the time's 12-byte block, local, no zone | as built | **freezes**; a zone deferred (d) |
+| 2 | an anchor and the mirror | as built | internal |
+| 3 | `$0002`, `$0003` in group `$00` | as built | **freezes** |
+| 4 | `E_NOTIME` (21) | as built | **freezes** |
+| 5 | `OS_TIME_SET` ignores the weekday and milliseconds | as built | **freezes** |
+| 6 | years 2000-2199, every fourth a leap year | as built | **freezes** |
+| 7 | `OOFS.BIN`'s header version | as built | internal (question 3) |
+| 8 | S6's comparison tests with the clock lost | as built | internal (tests) |
+| 9 | write-protect drops dirty sectors; read-only until the card is identified again | as built | **freezes** |
+| 10 | the banner's words for the clock | as built | internal (messages) |
+
+### The USB keyboard ([s-usbkbd.md](s-usbkbd.md#the-choices-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | COM1 on its receive interrupt, one queue with the keyboard | as built | **freezes** (keys from both in the order typed) |
+| 2 | one queue of 128 keys, bytes only | as built | internal (the size) |
+| 3 | a full queue drops the keyboard's newest key; COM1 waits | as built | **freezes** (`STB_KLOST` counts them) |
+| 4 | COM1's RTS doesn't follow the hold | later | deferred (d) |
+| 5 | keys left at a program's end stay | until S8 | superseded (S8 P5) |
+| 6 | KBCFG, LEDS, REPEAT as the ROM set them | with S12 | superseded (S12a's `IN_CONFIG`) |
+| 7 | a Break noted in a handler taken at the dispatcher's exit | as built | internal |
+
+**Also proposed, not stage choices:** fs.md's bundle layout (`INFO`, the executable, `ICONS`, `RES/`) and its plain
+text manifest, which oofs F7 built as its `spec/single.md` with the executable named `COMMAND.816`. OODOS 2.0
+freezes only `FSF_BUNDLE` and `COMMAND.816`; the rest is oofs's spec and the Finder's, deferred.
+
+## (f) The audit ##
+
+Run on this branch (a script in the session's scratchpad, not kept; `make -C docs check` holds the first two of
+these on every change):
+
+- **Every function in os.inc has its chapter 3 entry, and every entry a function:** 77 and 77 (check_docs's guard,
+  and the script). Every function is also in chapter 1's group table: **4 weren't** (`$0004`-`$0007`).
+- **Every shell built-in has its User's Guide entry, and every entry a built-in:** 19 and 19 (check_docs's guard).
+- **Every error code is described in chapter 1:** 25 of 25.
+- **Every wrapper in os.h is in chapter 4's table:** **21 weren't.**
+- **Each group's version in chapter 1 is os.inc's:** **group `$00`'s wasn't** (2, not 4).
+
+**Gaps found, and fixed on this branch** (book text only; no interface changed):
+
+1. Chapter 1's group table: group `$00` listed `$0000`-`$0003` at version 2; now its eight functions at version 4.
+   `$05`-`$0F` said "devices and the rest come with later stages" (devices are `$10` on) and `$15` on "not yet":
+   now "reserved".
+2. Chapter 3, `OS_VERSION`: the group table's row gave 0 for group `$11` (sound has been 2 since build 14) and
+   named "build 12's 21 groups"; now `OS_IFACE_VID` to `OS_IFACE_SIO` for `$10`-`$14`.
+3. Chapter 3, `OS_EXIT`: said the kernel prints "OODOS: program 2 ended, exit code n" (S4's, gone since S7 and S8);
+   now the parent's `PROC_RUN` returns the code and the shell reports it; its side effects the files closed, the
+   devices put back and the memory freed.
+4. Chapter 4's wrapper table lacked `os_status`, `os_notice`, `os_monitor`, `os_reboot` and every input, timing and
+   serial wrapper (21); added.
+5. The User's Guide's error table stops at 23, as the shell's words do: it now says 24 and 25 come as `error 24` and
+   `error 25` (question 9 for the words).
+6. The User's Guide never said COM1's settings: now 19,200 baud, 8-N-1 (chapter 1).
+7. The Programmer's Guide's README didn't mention S12e, and said memory "comes with the stage that builds it": now
+   S12e's additions, and that group `$02` has no calls in 2.0; chapters 8 and 9's rows name loads from a file and
+   the sound card's events.
+8. docs/README.md's phases didn't mention the 2.x books: a line for them, pointing here.
+9. Chapters 8 and 9 said the video and sound groups' versions "stay 1" with no card: they stay as they are (2).
+10. Chapter 3's tables named `VIB_BSIZE` and `FIB_ALENGTH`; os.inc's names are `VIB_BLKSIZE` and `FIB_ATTRLEN`.
+11. The User's Guide said `APPS:` alone is "the current folder that the volume had last (each volume keeps its
+    own)"; no folder is kept per volume: it is the root, or the current folder if `APPS:` is current (as chapter 5
+    and `fs.c` say).
+12. `PROC_CWD`'s errors still named "an S4 program" (gone since build 9).
+13. `E_UNSUPP` is also a command the sound card doesn't know (chapter 1).
+14. Chapter 4's "What is linked" lacked `dpfix.s`.
+15. `VID_OPEN`'s errors lacked `E_APERTURE` (its palette and sprite table are mapped).
+16. `MOUNT`'s entry: the `, read-only` in its report with `/RO`, and `NAME: not found` when unmounting a name not
+    mounted.
+17. `DIR` of a file gives its name and length (not "that file's line", which has a type).
+18. Chapter 4 of the User's Guide: `mksyscard.py`'s `--sysoof`.
+
+(Items 9-18 were found by a second, independent read of the books against the code; 1-8 by the script and by
+hand. Counting the README's two rows and chapter 3's two names apart, 21 changes.)
+
+**Left for the owner** (not book text):
+
+- The shell's words for 24 and 25 (question 9).
+- Chapter 2 still says "(S8, PROPOSED)" of Break throwing away type-ahead: it goes at the freeze with the rest of
+  the development series' marks (step 4 below).
+- **The `.816` header's reserved +28-31:** chapter 6 says a loader refuses a reserved field that isn't 0, but
+  neither the loader (`ld.c`) nor `mk816.py --dump` checks the header's last four bytes (the segment entries' are
+  checked). The book is the reference once frozen, so *recommendation:* a fix in the release change, the loader
+  refusing them with `E_BADPROG` (a file `mk816.py` wrote always has 0 there).
+- Chapter 6 doesn't say `mk816.py`'s defaults (`--entry` the first code segment's start, `--dbr` the first data
+  segment's, an empty `--seg` left out): a sentence, minor, with the release's book pass.
+
+## (g) The release steps after the owner's word ##
+
+In order, each a commit on a branch `release/2.0`, gated before the merge:
+
+1. **oofs first** (question 1): oofs's own branch freezes format version 1 and tags `format-1`; oodos's
+   `test/oo2/CMakeLists.txt` moves `OOFS_PIN` to it, and the tests' and the card's volumes are made afresh.
+2. **The kernel and the shell:** `kernel.inc`'s `OS_TITLE` "OODOS 2.0" and `OS_BUILD` 15; `oscall.s` no longer sets
+   `OSVF_DEV` in `OS_VERSION`'s flags; the shell's words for 24 and 25 (question 9); the loader refusing a
+   non-zero header +28-31 (f). The banner's first line then
+   reads **`OODOS 2.0 build 15`**, `OS_VERSION` returns A `$0200` with `OSV_MAJOR` 2, `OSV_MINOR` 0, `OSV_BUILD`
+   15 and `OSV_FLAGS` 0, and `VER` says **`OODOS 2.0 build 15; ROM BIOS 0.8; the shell 3`** (with the ROM it
+   finds) and its interfaces line as now. The tests that read the banner or the flag (`test_oo2_boot`,
+   `kernel_rig.h`, `test_oo2_shell`, `test_oo2_call`, `test_oo2_video`, `progs/ctest.c`) follow, once the
+   test-only branches in progress have merged.
+3. **os.inc and os.h:** their headers' "free to change until 2.0 freezes them" becomes "frozen at 2.0: only grow
+   (AGENTS.md)"; `OSVF_DEV`'s comment "a development build (2.0-dev)" stays, its meaning for a later dev series.
+4. **The books:** every "Since OODOS 2.0-dev build N" becomes "OODOS 2.0" (77 entries and 20 commands, the
+   additions inside one entry too: "build 10 (interface 2)" goes with it); the READMEs' "OODOS is in 2.0's
+   development series" paragraphs become "the reference for what OODOS 2.0 froze"; chapter 1's "What may change"
+   becomes the growth rules (c); chapter 2's "(S8, PROPOSED)" goes; the running "build N added" history in chapters
+   5, 7, 8 and 9 goes, or becomes "since 2.0"; `OSVF_DEV`'s row says it is clear in a release; docs/README.md's
+   phase line says 2.0 froze them.
+5. **AGENTS.md:** [the section below](#the-agentsmd-section) added after 1.0's, with the owner's date; the "Which
+   book" bullet for 2.x loses "its interface is 2.0's development series' and may change until 2.0"; the
+   repository's description at its top says main is OODOS 2.x, 2.0 tagged.
+6. **hw/future:** oodos2.md's D13 and S12 rows say 2.0 froze (S12d done), with the date; this file says it was
+   answered, and how.
+7. **The gate:** `tools/check.sh` in full, `OOE_6502_BUILD` an ooe-6502 build with the test API 0.11.0 or later,
+   under the gate lock; every step, nothing skipped.
+8. **The card:** `make -C oodos2 card OUT=build/card-2.0` makes `oodos2.img` (`BOOT.BIN`, `OOFS.BIN`,
+   `SYSTEM.OOF` with the shell and the default Startup). It is published as a release asset of the tag on Gitea
+   (`oodos-2.0`, `oodos2-2.0.img` with its sha256), and, when the site has an OO-2 to boot it, in the disk catalog
+   as `oodos-2.0-card`. *Proposed:* the Gitea release now, the catalog when the OO-2 is on the site.
+9. **The tag:** `oodos-2.0` on the merge commit on main, annotated "OODOS 2.0: the 2.x interfaces frozen (the owner,
+   date)", pushed to origin (Gitea). 1.0's two tags (`v1.0`, `oodos-1.0`) suggest a `v2.0` beside it; *proposed:*
+   `oodos-2.0` alone, as the brief says, since `v1.0` came from the split.
+10. **oo-2** (question 4): its jump table's five entries, the boot record version 1 and the `BOOT.BIN` load marked
+    frozen in its `hw/bios.md`, on its own branch, with the date of OODOS 2.0's tag.
+
+## The AGENTS.md section ##
+
+For the owner to approve word for word. It goes into oodos's AGENTS.md as a bullet of "The rules that matter most",
+after "OODOS 1.0's interfaces are stable", at step 5. The 1.x bullets stay as they are: they are the OO-1's.
+
+> **OODOS 2.0's interfaces are stable** (the owner, &lt;date&gt;; the wording agreed in
+> [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
+> and the 2.x books ([Programmer's Guide](docs/oodos2-programmers-guide/README.md),
+> [User's Guide](docs/oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the
+> entry says what the call does, and making the call do it is a fix, not a change. An addition (a function, an
+> operation, a flag, a value, an event kind, an operation on `SND_CMD`'s or `VID_DRAW`'s list, a shell command or
+> switch, or a meaning given to a byte or bit reserved at 2.0) comes with its version raised (its group's interface
+> version, the shell's, or the `.816` format's) and its entry in the books. Every existing function keeps its
+> number, registers, arguments, results, block layout and meaning; every error code its number and meaning. A block
+> grows only at its end, by its length word: OODOS reads or fills no more than the caller's length, and a block of
+> its 2.0 length keeps its 2.0 meaning. A reserved byte or bit is 0 both ways until it is given a meaning. Programs
+> ignore event kinds, flag bits and fields they don't know, and get an event kind only by asking for its bit. A
+> number with no function returns carry set and `E_NOFUNC`; a new function takes the next operation of its group, a
+> new group a number 2.0 left reserved, a new error code the next after 25 and only when none fits. The limits
+> os.inc names may rise, never fall. Anything that would break an existing caller, program, card or volume, or
+> remove anything, goes to the owner first, named, with why. OODOS never refuses a caller for its version: a program
+> detects an addition by the version that brought it (`>=`, never `=`), in `OS_VERSION`'s table of group versions,
+> or by the call's `E_NOFUNC`.
+>
+> **It covers:**
+> - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high
+>   and its operation low; A, and Y's low byte for a pointer's bank; carry and A (and X) back; what is kept;
+>   interrupts;
+> - the groups `$00` system, `$01` console, `$03` files, `$04` processes, `$10` video, `$11` sound, `$12` input,
+>   `$13` timing and `$14` serial, their 77 functions by number, their values, and the reserved numbers (`$02`,
+>   `$05`-`$0F`, `$15` on);
+> - the error codes 1-25;
+> - every parameter block's layout (os.inc's, os.h's structs), the 16-byte input event and its kinds `IEK_` 1-6,
+>   the sound card's events as `IEK_SOUND` passes them, and `SND_CMD`'s and `VID_DRAW`'s operations with their bytes
+>   as OODOS 2.0 allows them, whatever the card's firmware (a later firmware keeps them, or OODOS translates);
+> - the device groups' common rules: owning, exclusive opens, `E_NOTFOUND`, `E_BUSY` and `E_NODEV`, a device put
+>   back at its close and its owner's end, files then devices then memory;
+> - the `.816` format, version 1, and how a program starts, runs and ends (its registers, `PROC_RUN`'s nesting, its
+>   exit code and `PW_`, Break, `BRK` and `COP`);
+> - OOFS's on-disk format at version 1 (oofs's tag `format-1`) and the CP/M image formats of `diskdefs`, as OODOS
+>   2.0 reads and writes them;
+> - the card (a FAT card holding `BOOT.BIN`, `OOFS.BIN` and `SYSTEM.OOF`) and the names: `SYSTEM:`,
+>   `/System/SHELL.816`, `/System/Startup`, `/System/Commands`, volumes and paths, `.816` and `X816`, bundles and
+>   `COMMAND.816`;
+> - the shell: its commands, their forms and switches, the search path, Startup's format, the line's keys and
+>   Break;
+> - `os.h`'s C wrappers as a source API;
+> - the version reports: `OS_VERSION`, `VER`, and the banner's first line.
+>
+> **It doesn't cover:** the kernel's internals (`BOOT.BIN`'s and `OOFS.BIN`'s contents, `OOFS.BIN`'s header and
+> imports, kernel.inc, the system area and bank 0 but `OS_CALL`), the wording of messages, cycle timing, the
+> emulator, the ROM's entries and the boot record (oo-2's own freeze), or the cards' protocol and firmware
+> (oo-2's).
