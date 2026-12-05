@@ -232,6 +232,25 @@ bug at `-O0` needed a workaround. oofs needed a fix for a 16-bit `int`, which an
 vbcc's `long long` is partial (contrary to the table above: the arithmetic is there, the conversions aren't). Its
 `o65-816` output refuses only pointers stored in data. Calypsi's results are the owner's alone, under its licence.
 
+**oocc's trial (2026-12-05), and D2 kept (the owner, 2026-12-05): "Keep vbcc for now and revisit."** oocc built
+S1's trial (its stage C2, merged as oocc d5dfd27e3; oocc's `plans/c2-oo2.md`), and the trial is right on the
+emulated OO-2 (kit oo2/0.8): COM1's lines and the RAM device byte for byte the host's, liboofs and S1's shared
+sources unchanged. Against vbcc `-O0` on the same kit (whose figures on 0.8 are its figures on 0.5, exactly):
+
+| S1 trial, kit 0.8 | vbcc `-O0` | oocc | oocc / vbcc |
+|---|---|---|---|
+| liboofs's code | 123,749 bytes | 154,360 | 1.25 |
+| liboofs's constants | 11,183 | 11,007 | 0.98 |
+| mkfs | 2,987,480 cycles | 7,466,658 | 2.50 |
+| a 4 KB create (median of 120) | 5,431,967 | 9,574,665 | 1.76 |
+| a lookup (median of 120) | 184,967 | 275,129 | 1.49 |
+| the stack | 581 bytes | 427 | 0.73 |
+
+oocc has no optimiser yet (its stage C3), and its programs can't run under OODOS yet: its data pointers reach bank 0
+only, and the loader puts a program's data in any bank ([D3](#d3-memory-the-program-format-and-the-loader)), so it
+needs a loader change or oocc's far data (its stage C4) first. So vbcc stays OODOS's compiler, on the three
+conditions above, and D2 is revisited after oocc's C3.
+
 ### D3. Memory, the program format and the loader ###
 
 **Already decided:** the flat 24-bit map, 15 MB for the CPU, the top megabyte's RAM by DMA only, bank 0's system area
