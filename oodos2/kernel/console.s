@@ -59,7 +59,7 @@ con_init:
         rts
 
 ; --- printing ------------------------------------------------------------------------------------------------------
-; k_putc: A to COM1 and, once it is up, the screen. A, X and Y kept.
+; k_putc: A to COM1 and, once it is up, the screen; BEL rings the sound card's bell (S12c). A, X and Y kept.
 k_putc:
         pha
 :       lda     f:COM1 + UART_LSR
@@ -67,7 +67,10 @@ k_putc:
         beq     :-
         lda     1,s
         sta     f:COM1 + UART_THR
-        bit     sc_on
+        cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
+        bne     :+
+        jsr     snd_bell
+:       bit     sc_on
         bpl     :+
         jsr     scr_putc
 :       pla

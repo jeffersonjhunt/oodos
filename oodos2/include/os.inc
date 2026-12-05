@@ -75,6 +75,16 @@ VID_LAYER       = $1009                ; a layer's surfaces, type, scroll and vi
 VID_DISPLAY     = $100A                ; the border, the sprites on or off, their image surface (VDB_)
 VID_SPRITES     = $100B                ; sprite entries set, in the card's layout (VSP_)
 VID_DRAW        = $100C                ; one of the card's draw commands, its arguments as the card takes them (VWB_)
+; group $11, sound (S12c: the OO-2's sound card, revision 3; hw/future/s12c-sound.md). SND_INFO, and SND_CMD's
+; commands that read the card's state, are open to any program; the rest need the card held by the caller
+; (E_NOTFOUND if no one holds it, E_BUSY if another does). An object (a load, a stream) is named by its handle,
+; the card's, which OODOS gives (SND_OBJ_FIRST up)
+SND_INFO        = $1100                ; the card, its firmware and store, and who holds it, into a block (SNI_)
+SND_OPEN        = $1101                ; take the card (exclusive: E_BUSY if it is held); A reserved, 0
+SND_CLOSE       = $1102                ; give it back: every sound stopped, the mix as at boot, the caller's objects freed
+SND_LOAD        = $1103                ; one of the card's loads, its data from memory by DMA (SNL_); A the new object
+SND_FREE        = $1104                ; free the object in A (stopped first if it plays)
+SND_CMD         = $1105                ; one of the card's commands, its arguments and results as the card has them (SNC_)
 ; group $12, input (S12a): the USB card's raw events, the mouse, the gamepads and the game port, as IE_ records
 IN_OPEN         = $1200                ; own the input device: A's low byte the kinds (INK_), its high byte INO_ flags
 IN_CLOSE        = $1201                ; give it back: the console's keys and the card's settings as they were
@@ -101,13 +111,14 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($02, memory;
-                                       ; $05-$0F; $11 sound, S12c)
+                                       ; $05-$0F)
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
 OS_IFACE_VID    = 1                    ; group $10's, video (S12b)
+OS_IFACE_SND    = 1                    ; group $11's, sound (S12c)
 OS_IFACE_IN     = 1                    ; group $12's, input (S12a)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
@@ -552,5 +563,116 @@ VWB_OP          = 2                    ; 2: VOP_
 VWB_ARGLEN      = 4                    ; 2: the arguments' bytes, 0-252
 VWB_ARGS        = 6                    ; 4: the arguments, as the card's command takes them (not crossing a bank)
 VWB_SIZE        = 10
+
+; --- group $11, sound: values and the blocks (os.h's, byte for byte; S12c, hw/future/s12c-sound.md) ---------------
+; The card's own terms throughout: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2 sound card's
+; (oo-2's hw/design.md, "Sound"; the Programmer's Guide, chapter 9).
+SND_OBJECTS     = 32                   ; objects at once (the holder's loads and streams)
+SND_OBJ_FIRST   = $0100                ; the first object's handle; they run to $011F
+SNF_CARD        = $0001                ; SNI_FLAGS: the sound card is up
+SNF_OPEN        = $0002                ;   a program holds it (SNI_OWNER's)
+SOP_STOP        = $02                  ; SND_CMD's commands, the card's opcodes: every sound stops (the protocol's STOP)
+SOP_TUNE_LOAD   = $20                  ; SND_LOAD's: a .sid file, whole
+SOP_TUNE_PLAY   = $21                  ; tunes: a song of a tune, on the 6510 and the SIDs
+SOP_TUNE_STOP   = $22
+SOP_TUNE_PAUSE  = $23
+SOP_TUNE_RESUME = $24
+SOP_TUNE_STATUS = $25                  ;   the tune's state: SNR_TSTATUS bytes (anyone)
+SOP_TUNE_INFO   = $26                  ;   a tune's header: SNR_TINFO bytes
+SOP_SAMPLE_LOAD = $30                  ; SND_LOAD's: a sample for the ES5503
+SOP_EFFECT_DEF  = $31                  ; the sound bank: an effect defined
+SOP_EFFECT_LOAD = $32                  ; SND_LOAD's: a table of effects
+SOP_PLAY        = $33                  ;   an effect played on a voice: the voice
+SOP_VOICE_STOP  = $34
+SOP_BANK_FREE   = $35
+SOP_MUSIC_LOAD  = $40                  ; SND_LOAD's: a note block
+SOP_MUSIC_PLAY  = $41                  ; music
+SOP_MUSIC_STOP  = $42
+SOP_MUSIC_PAUSE = $43
+SOP_MUSIC_RESUME = $44
+SOP_MUSIC_STATUS = $45                 ;   music's state: SNR_MSTATUS bytes (anyone)
+SOP_STREAM_OPEN = $50                  ; streams: one opened, OODOS's handle (A)
+SOP_STREAM_DATA = $51                  ; SND_LOAD's: a chunk into a stream
+SOP_STREAM_END  = $52
+SOP_STREAM_NEXT = $53
+SOP_STREAM_PAUSE = $54
+SOP_STREAM_RESUME = $55
+SOP_STREAM_FLUSH = $56
+SOP_STREAM_STATUS = $57                ;   a stream's state: SNR_SSTATUS bytes
+SOP_STREAM_CLOSE = $58
+SOP_BEEP        = $60                  ; the tone generator
+SOP_VOLUME      = $70                  ; the mix: the master volumes,
+SOP_MIX         = $71                  ;   a source's level,
+SOP_EQ          = $72                  ;   the EQ
+SOP_EQ_ALL      = $73
+SOP_EQ_ON       = $74
+SOP_VIS         = $75                  ;   the vis page: SNR_VIS bytes (anyone)
+SOP_SIDREGS     = $76                  ;   both SIDs' registers: SNR_SIDREGS bytes (anyone)
+SOP_LEVELS      = $77                  ;   eight bands and the VU pair: SNR_LEVELS bytes (anyone)
+SOP_MOD_LOAD    = $80                  ; SND_LOAD's: a .mod file, whole
+SOP_MOD_PLAY    = $81                  ; MOD playback
+SOP_MOD_STOP    = $82
+SOP_MOD_PAUSE   = $83
+SOP_MOD_RESUME  = $84
+SOP_MOD_STATUS  = $85                  ;   the MOD's state: SNR_MODSTATUS bytes (anyone)
+SOP_MOD_INFO    = $86                  ;   a MOD's header: SNR_MODINFO bytes
+SOP_INFO        = $A0                  ; the card's own report: SNR_INFO bytes (anyone)
+STF_PAL         = $01                  ; TUNE_PLAY's flags: the PAL clock,
+STF_NTSC        = $02                  ;   the NTSC clock (neither: the file's)
+SMF_LOOP        = $01                  ; MOD_PLAY's flags: on from the restart position at the song's end,
+SMF_NTSC        = $02                  ;   the Amiga's NTSC clock (else PAL),
+SMF_SMOOTH      = $04                  ;   interpolated (else held, as the Amiga's)
+SSRC_TUNES      = 0                    ; MIX's sources: tunes, music, effects, streams, the beep, MOD
+SSRC_MUSIC      = 1
+SSRC_EFFECTS    = 2
+SSRC_STREAMS    = 3
+SSRC_BEEP       = 4
+SSRC_MOD        = 5
+SNR_TSTATUS     = 18                   ; the reply records' bytes (1.x's SN_ records, the OO-2's form): TUNE_STATUS,
+SNR_TINFO       = 104                  ;   TUNE_INFO,
+SNR_MSTATUS     = 24                   ;   MUSIC_STATUS,
+SNR_SSTATUS     = 21                   ;   STREAM_STATUS,
+SNR_MODSTATUS   = 16                   ;   MOD_STATUS,
+SNR_MODINFO     = 28                   ;   MOD_INFO,
+SNR_VIS         = 98                   ;   VIS,
+SNR_SIDREGS     = 50                   ;   SIDREGS,
+SNR_LEVELS      = 10                   ;   LEVELS,
+SNR_INFO        = 16                   ;   INFO
+; SND_INFO's block (1.x's SN_IDENTIFY, its fields word-aligned, with the holder)
+SNI_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+SNI_FLAGS       = 2                    ; 2: SNF_
+SNI_OWNER       = 4                    ; 2: the process ID holding the card, 0 none
+SNI_ID          = 6                    ; 1: the card's ID byte ($A3: revision 3)
+SNI_FWSLOT      = 7                    ; 1: its flash image running (DP_FWSLOT: bit 0 B)
+SNI_FWVER       = 8                    ; 2: its firmware, major then minor
+SNI_FWBUILD     = 10                   ; 2: the firmware's build
+SNI_MEMSIZE     = 12                   ; 2: card memory, the store, in 64 KB units
+SNI_FEATURES    = 14                   ; 1: revision 3's FEATURES (DP_FEATURES's byte 2)
+SNI_FEATURES2   = 15                   ; 1: its FEATURES2, with MOD (byte 3)
+SNI_FREE        = 16                   ; 4: the store's bytes free (MEM_INFO)
+SNI_STORE       = 20                   ; 4: the store's bytes in all
+SNI_CLASS       = 24                   ; 8: the card's INFO, +0-7: the effects less 1, the streams at once, the music
+                                       ;   blocks queued, the SID voices, the oscillators, SID A's model, SID B's,
+                                       ;   MOD's channels
+SNI_SIZE        = 32
+; SND_LOAD's
+SNL_LEN         = 0                    ; 2: 26
+SNL_OP          = 2                    ; 2: SOP_TUNE_LOAD, SOP_SAMPLE_LOAD, SOP_EFFECT_LOAD, SOP_MUSIC_LOAD,
+                                       ;   SOP_STREAM_DATA or SOP_MOD_LOAD
+SNL_ARGLEN      = 4                    ; 2: the arguments' bytes, 0-252
+SNL_ARGS        = 6                    ; 4: the arguments, as the card's load takes them (not crossing a bank): its
+                                       ;   handle (a new object's) and its length are OODOS's, put in by it
+SNL_DATA        = 10                   ; 4: the bytes to load, in RAM below $F00000 (they may cross banks)
+SNL_LENGTH      = 14                   ; 4: how many, 1 on
+SNL_RESULT      = 18                   ; 8: out: the load's results (XFERDONE's after its count), 0 past them
+SNL_SIZE        = 26
+; SND_CMD's
+SNC_LEN         = 0                    ; 2: 16
+SNC_OP          = 2                    ; 2: SOP_
+SNC_ARGLEN      = 4                    ; 2: the arguments' bytes, 0-252
+SNC_ARGS        = 6                    ; 4: the arguments, as the card's command takes them (not crossing a bank)
+SNC_RES         = 10                   ; 4: room for the reply's results, or 0 for none (not crossing a bank)
+SNC_RESLEN      = 14                   ; 2: in, RES's room; out, the results' bytes written
+SNC_SIZE        = 16
 
 .endif

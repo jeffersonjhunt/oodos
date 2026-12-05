@@ -1954,6 +1954,269 @@ OODOS 2.0-dev build 12
 
 **built**
 
+## Group $11: sound
+
+The OO-2's sound card, revision 3, in its own terms ([chapter 9](09-sound.md) is the guide; the card's book is
+oo-2's `hw/design.md`, "Sound"). **The card is exclusive:** one program at a time holds it, from
+[`SND_OPEN`](#os-1101) to [`SND_CLOSE`](#os-1102) or its end, however it ends; OODOS then stops every sound, puts the
+volumes, the mix and the EQ back as its start left them, and frees the holder's objects. [`SND_INFO`](#os-1100), and
+the [`SND_CMD`](#os-1105) commands that only read the card's state, are open to any program; every other call needs
+the card held by the caller, and returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
+([the shared rules](07-devices.md#the-rules-every-device-group-shares)). An **object** (a load, a stream) is named by
+its handle, `$0100`-`$011F`, which OODOS chooses, and is the program's that made it. Interface version 1, whether or
+not the card is there: with no sound card (OODOS didn't start one at boot), `SND_OPEN` and the commands that read the
+card's state return `E_NODEV`, and every other call but `SND_INFO` `E_NOTFOUND`, since no one holds the card. The
+card's own refusals come back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range, state, kind
+or data that doesn't parse `E_BADARG`; a handle `E_NOTFOUND`; its store full `E_NOMEM`; busy `E_BUSY`; no answer in
+time, or anything else, `E_IO`.
+
+<a id="os-1100"></a>
+### $1100 SND_INFO: the card, and who holds it
+
+#### Entry
+
+X `$1100`. A/Y a pointer to a block whose first word, `SNI_LEN`, is the room the caller made for it, 2 bytes at
+least.
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much of the record below as its room holds, and `SNI_LEN` set to the
+bytes filled (at most `SNI_SIZE`, 32). With no sound card, everything after `SNI_LEN` is 0. Any program may ask: the
+caller needn't hold the card. The record is 1.x's `SN_IDENTIFY` (function 82), its fields word-aligned, with the
+holder.
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SNI_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `SNI_FLAGS` | `SNF_CARD` (1) the card is up; `SNF_OPEN` (2) a program holds it |
+| 4 | 2 | `SNI_OWNER` | the process ID holding the card, 0 none |
+| 6 | 1 | `SNI_ID` | the card's ID byte: `$A3`, revision 3 |
+| 7 | 1 | `SNI_FWSLOT` | its flash image running (bit 0: B) |
+| 8 | 2 | `SNI_FWVER` | its firmware: its major, then its minor |
+| 10 | 2 | `SNI_FWBUILD` | the firmware's build |
+| 12 | 2 | `SNI_MEMSIZE` | the store, in 64 KB units |
+| 14 | 1 | `SNI_FEATURES` | revision 3's FEATURES byte |
+| 15 | 1 | `SNI_FEATURES2` | its FEATURES2 (MOD among them) |
+| 16 | 4 | `SNI_FREE` | the store's bytes free |
+| 20 | 4 | `SNI_STORE` | the store's bytes in all |
+| 24 | 8 | `SNI_CLASS` | the card's report (`SOP_INFO`'s +0-7): the effects less 1, the streams at once, the music blocks queued, the SID voices, the oscillators, SID A's model, SID B's, the MOD channels |
+
+#### Errors
+
+`E_BADARG` (a room under 2).
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned snd_info(struct snd_info *b)`: 0 or the error; `b->len` set to its room first.
+
+#### Since
+
+OODOS 2.0-dev build 13
+
+#### Status
+
+**built**
+
+<a id="os-1101"></a>
+### $1101 SND_OPEN: take the card
+
+#### Entry
+
+X `$1101`. A 0 (reserved).
+
+#### Exit
+
+Carry clear, A 0. The card is the caller's, as OODOS's start left it: nothing playing, the volumes and every
+source's level at unity, the EQ off and flat, no objects.
+
+#### Errors
+
+`E_NODEV` (no sound card); `E_BUSY` (a program holds it, the caller included).
+
+#### Side effects
+
+None. The console's bell (BEL) still rings, and takes the place of a beep the holder has sounding.
+
+#### C
+
+`unsigned snd_open(void)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 13
+
+#### Status
+
+**built**
+
+<a id="os-1102"></a>
+### $1102 SND_CLOSE: give the card back
+
+#### Entry
+
+X `$1102`.
+
+#### Exit
+
+Carry clear, A 0. Every sound stopped, the master volumes and every source's level at unity, the EQ off and flat, a
+load under way abandoned, and each of the caller's objects freed.
+
+#### Errors
+
+`E_NOTFOUND` (no one holds the card); `E_BUSY` (another program does).
+
+#### Side effects
+
+A program that ends holding the card (`OS_EXIT`, `RTL`, Break, a fault) gets the same.
+
+#### C
+
+`unsigned snd_close(void)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 13
+
+#### Status
+
+**built**
+
+<a id="os-1103"></a>
+### $1103 SND_LOAD: one of the card's loads, from memory
+
+#### Entry
+
+X `$1103`. A/Y a pointer to a block, `SNL_SIZE` (26) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SNL_LEN` | 26 |
+| 2 | 2 | `SNL_OP` | `SOP_TUNE_LOAD` `$20`, `SOP_SAMPLE_LOAD` `$30`, `SOP_EFFECT_LOAD` `$32`, `SOP_MUSIC_LOAD` `$40`, `SOP_STREAM_DATA` `$51` or `SOP_MOD_LOAD` `$80` |
+| 4 | 2 | `SNL_ARGLEN` | the arguments' bytes, 0-252 |
+| 6 | 4 | `SNL_ARGS` | the arguments, as the card's load takes them, within one bank |
+| 10 | 4 | `SNL_DATA` | the bytes to load, in RAM below `$F00000` (they may cross banks) |
+| 14 | 4 | `SNL_LENGTH` | how many, 1 on |
+| 18 | 8 | `SNL_RESULT` | out: the card's results of the load, 0 past them |
+
+The arguments are the card's ([chapter 9](09-sound.md#loading)), but for two fields OODOS fills: a new object's
+handle at +0 (every load but `SOP_EFFECT_LOAD` and `SOP_STREAM_DATA`) and the length (at +2, `SOP_EFFECT_LOAD`'s at
++1). Arguments shorter than those fields may be given: the rest are 0. `SOP_STREAM_DATA`'s +0-1 is the caller's
+stream (2 bytes of arguments at least).
+
+#### Exit
+
+Carry clear, A the new object's handle (0 for `SOP_EFFECT_LOAD` and `SOP_STREAM_DATA`), once the card has every byte
+and has checked them. `SNL_RESULT` holds the card's report of the load: a tune's +0-1 songs, +2-3 start song, +4
+clock, +5 SIDs and +6 flags; a MOD's +0 samples, +1 positions, +2 patterns and +3 restart position; a note block's
++0-3 entries; an effect table's +0 definitions taken.
+
+#### Errors
+
+`E_NOTFOUND` or `E_BUSY` (the card not the caller's); `E_BADARG` (the block's length, an operation not listed,
+arguments too long, a length of 0, bytes reaching `$F00000`, or the card's refusal: data that doesn't parse, a value
+out of range); `E_FULL` (32 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
+card's); `E_IO` (the bytes stopped moving, or no answer).
+
+#### Side effects
+
+A new object is the caller's, freed by [`SND_FREE`](#os-1104), the close or its end. On a refusal none is made.
+
+#### C
+
+`unsigned snd_load(unsigned op, const void *args, unsigned arglen, const void *data, unsigned long length,
+unsigned *obj, void *result)`: 0 or the error; `*obj` the new object, `result` 8 bytes or 0.
+
+#### Since
+
+OODOS 2.0-dev build 13
+
+#### Status
+
+**built**
+
+<a id="os-1104"></a>
+### $1104 SND_FREE: free an object
+
+#### Entry
+
+X `$1104`. A the object's handle.
+
+#### Exit
+
+Carry clear, A 0. The object freed (stopped first if it plays). An object the card had freed itself (`SOP_BANK_FREE`,
+`SOP_MUSIC_PLAY`'s free at the end) is given back all the same.
+
+#### Errors
+
+`E_NOTFOUND` or `E_BUSY` (the card not the caller's); `E_NOTFOUND` (not one of the caller's objects).
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned snd_free(unsigned obj)`: 0 or the error.
+
+#### Since
+
+OODOS 2.0-dev build 13
+
+#### Status
+
+**built**
+
+<a id="os-1105"></a>
+### $1105 SND_CMD: one of the card's commands
+
+#### Entry
+
+X `$1105`. A/Y a pointer to a block, `SNC_SIZE` (16) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SNC_LEN` | 16 |
+| 2 | 2 | `SNC_OP` | the card's opcode: one of [chapter 9's](09-sound.md#commands) (`SOP_`) |
+| 4 | 2 | `SNC_ARGLEN` | the arguments' bytes, 0-252 |
+| 6 | 4 | `SNC_ARGS` | the arguments, exactly as the card's command takes them, within one bank |
+| 10 | 4 | `SNC_RES` | room for the reply's results, or 0 for none, within one bank |
+| 14 | 2 | `SNC_RESLEN` | in: `SNC_RES`'s room; out: the results' bytes written |
+
+`SOP_STREAM_OPEN`'s +0-1, the stream's handle, is OODOS's: whatever is given there is replaced.
+
+#### Exit
+
+Carry clear, A 0 (`SOP_STREAM_OPEN`: the new stream's handle), once the card has done it. The reply's results (a
+status record, `SNR_` bytes) in `SNC_RES`, as many as its room holds.
+
+#### Errors
+
+`E_BADARG` (the block's length, an operation not listed, arguments too long, or the card's refusal of a value, a
+state or a handle's kind); `E_NODEV` (no sound card, for a command that reads the card's state); `E_NOTFOUND` or
+`E_BUSY` (the card not the caller's, for the rest); `E_NOTFOUND` (a handle not the card's); `E_FULL` (32 objects, at
+`SOP_STREAM_OPEN`); `E_NOMEM`; `E_BUSY` (the chips a tune needs held by music); `E_UNSUPP`; `E_IO`.
+
+#### Side effects
+
+`SOP_STREAM_OPEN` makes an object, the caller's; `SOP_STREAM_CLOSE` frees one.
+
+#### C
+
+`unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsigned *reslen)`: 0 or the error;
+`*reslen` `res`'s room in, the bytes written out. A stream's handle needs `os_call` itself (A).
+
+#### Since
+
+OODOS 2.0-dev build 13
+
+#### Status
+
+**built**
+
 ## Group $12: input
 
 The USB card's keyboard, mouse and gamepads and the game port, as events in a queue of the program's own, apart from

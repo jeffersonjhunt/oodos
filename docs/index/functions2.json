@@ -450,6 +450,60 @@
   "status": "built"
  },
  {
+  "number": "$1100",
+  "name": "SND_INFO",
+  "documented": true,
+  "anchor": "os-1100",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
+  "number": "$1101",
+  "name": "SND_OPEN",
+  "documented": true,
+  "anchor": "os-1101",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
+  "number": "$1102",
+  "name": "SND_CLOSE",
+  "documented": true,
+  "anchor": "os-1102",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
+  "number": "$1103",
+  "name": "SND_LOAD",
+  "documented": true,
+  "anchor": "os-1103",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
+  "number": "$1104",
+  "name": "SND_FREE",
+  "documented": true,
+  "anchor": "os-1104",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
+  "number": "$1105",
+  "name": "SND_CMD",
+  "documented": true,
+  "anchor": "os-1105",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 13",
+  "status": "built"
+ },
+ {
   "number": "$1200",
   "name": "IN_OPEN",
   "documented": true,

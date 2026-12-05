@@ -240,7 +240,8 @@ endfunction()
 # OS_TIME_GET and OS_TIME_SET. S6's: fstest.c's scripts, also run on the host. S7's: ASM.816 (ca65 and ld65, two code
 # segments and data on a bank of its own), TWO.816 (vbcc and vlink, the same), and LAUNCH.816, which runs them by
 # PROC_RUN from a script the test writes. S8's: the shell. S12a's: DEVT, the device groups' calls by a script on its
-# command line (hw/future/s12a-devices.md). S12b's: VIDT.816, the video group from C.
+# command line (hw/future/s12a-devices.md). S12b's: VIDT.816, the video group from C. S12c's: SNDT.816, the sound
+# group from C.
 oo2_asm816(HELLO hello.s)
 oo2_asm816(KEYS keys.s)
 oo2_asm816(CLK clk.s)
@@ -249,6 +250,7 @@ oo2_c816(CTEST "${PROGS_DIR}/ctest.c")
 oo2_c816(FSTEST "${PROGS_DIR}/fstest.c")
 oo2_c816(LAUNCH "${PROGS_DIR}/launch.c")
 oo2_c816(VIDT "${PROGS_DIR}/vidt.c")
+oo2_c816(SNDT "${PROGS_DIR}/sndt.c")
 oo2_c816(TWO "${PROGS_DIR}/two.c" -far "${PROGS_DIR}/two_far.c" -databank)
 oo2_c816(DEVT "${PROGS_DIR}/devt.c")
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
@@ -267,7 +269,7 @@ add_custom_command(
     DEPENDS "${PROGS_DIR}/asm816.s" "${PROGS_DIR}/prog816.cfg" "${OODOS_ROOT}/oodos2/include/os.inc" "${MK816}"
     COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
     VERBATIM)
-set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT)
+set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT)
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
@@ -341,7 +343,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT and (S12b) VIDT; in the FAT root DISK.IMG, S6's five volumes
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT and (S12c) SNDT; in the FAT root DISK.IMG, S6's five volumes
 #                 and APPS.IMG
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
 #                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -356,7 +358,7 @@ set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
                  --oofsbin "${OOFSBIN_BUILD}/OOFS.BIN" --shell "${PROGS_BUILD}/SHELL.816")
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY WORK SMALL APPS)
@@ -433,6 +435,10 @@ oo2_progtest(oo2_dev)
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries.
 oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
+
+# S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,
+# the card's output by the test API's tap, and a boot with no sound card (the kit's machine file less its line).
+oo2_progtest(oo2_sound OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 
 # S6's: the OO-2's logs and volumes against the host's (oo2_fs_host), and fsck.oofs on what the OO-2 wrote.
 oo2_progtest(oo2_fs OODOS_FS_IMAGES="${FS_IMAGES}" OODOS_OOFS_SYM="${OOFSBIN_BUILD}/OOFS.sym"
