@@ -13,6 +13,7 @@ On the volume:
     /BAD/MAGIC.816        "O817"                      /BAD/VERSION.816  format version 2
     /BAD/BIGSEG.816       a segment of 65,537 bytes   /BAD/RELOC.816    a relocation past its segment's bytes
     /BAD/SHORT.816        cut off in its segment table
+    /BAD/RESERVED.816     a header's reserved byte (+28) not 0 (S12f: the book's rule, which the loader now keeps)
 """
 
 import os
@@ -57,6 +58,8 @@ def main():
     b[roff + 3] = mk816.R_LONG << 6 | (b[roff + 3] & 0x3F)
     files["RELOC.816"] = bad("RELOC.816", b, "out of range")
     files["SHORT.816"] = bad("SHORT.816", good[:hlen + 8], "")
+    b = bytearray(good); b[28] = 1
+    files["RESERVED.816"] = bad("RESERVED.816", b, "reserved")
 
     if os.path.exists(out):
         os.remove(out)

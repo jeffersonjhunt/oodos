@@ -164,6 +164,8 @@ def read816(data):
         raise Bad(f"format version {ver}: this tool reads 1 to {VERSION}")
     if flags or cpu != CPU_65816:
         raise Bad(f"flags {flags:#x}, CPU {cpu}: version 1 has no flags and one CPU, 1 (the 65C816)")
+    if data[28:32] != bytes(4):
+        raise Bad("the header's reserved bytes, +28 to +31, aren't 0")
     if not 1 <= n <= SEGS_MAX or eseg >= n or dbr >= n:
         raise Bad(f"{n} segments (1-{SEGS_MAX}), entry segment {eseg}, data bank segment {dbr}")
     if stack > STACK_MAX or dp > DP_MAX:

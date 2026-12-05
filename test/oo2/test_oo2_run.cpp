@@ -223,14 +223,16 @@ TEST(bad_files_are_refused_with_a_code_and_take_nothing)
                                    "run APPS:/BAD/BIGSEG.816\n"
                                    "run APPS:/BAD/RELOC.816\n"
                                    "run APPS:/BAD/SHORT.816\n"
+                                   "run APPS:/BAD/RESERVED.816\n"
                                    "run APPS:/BIN/NONE.816\n"
                                    "run APPS:/BIN/PLAIN\n"
                                    "run APPS:/BIN/ASM.816 " + longline + "\n"
                                    "run APPS:/BIN/ASM.816 " + longline.substr(1) + "\n");
     const unsigned E_BADARG = 2, E_NOTFOUND = 4, E_ISDIR = 16, E_BADPROG = 22;
     const std::string bad = "run: error " + std::to_string(E_BADPROG);
-    CHECK(in_order(o, {bad, bad, bad, bad, bad,                    // magic, version, a segment over a bank,
-                                                                   // a relocation past its segment, cut short
+    CHECK(in_order(o, {bad, bad, bad, bad, bad, bad,               // magic, version, a segment over a bank,
+                                                                   // a relocation past its segment, cut short,
+                                                                   // (S12f) a reserved header byte not 0
                        "run: error " + std::to_string(E_NOTFOUND), // no such file
                        "run: error " + std::to_string(E_ISDIR),    // a folder that isn't a bundle
                        "run: error " + std::to_string(E_BADARG),   // a command line over PROC_ARGMAX
