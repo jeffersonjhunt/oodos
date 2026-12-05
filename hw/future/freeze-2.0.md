@@ -820,9 +820,10 @@ below became **16** (S12f took 15).
 7. **The gate:** `tools/check.sh` in full, `OOE_6502_BUILD` an ooe-6502 build with the test API 0.12.0 (the pin) or later,
    under the gate lock; every step, nothing skipped.
 8. **Made, not published.** **The card:** `make -C oodos2 card OUT=build/card-2.0` makes `oodos2.img` (`BOOT.BIN`, `OOFS.BIN`,
-   `SYSTEM.OOF` with the shell and the default Startup). It is published as a release asset of the tag on Gitea
-   (`oodos-2.0`, `oodos2-2.0.img` with its sha256), and, when the site has an OO-2 to boot it, in the disk catalog
-   as `oodos-2.0-card`. *Proposed:* the Gitea release now, the catalog when the OO-2 is on the site.
+   `SYSTEM.OOF` with the shell and the default Startup). It is published in S3, where the project's binaries go
+   (the owner, 2026-12-05): `https://assets.oneoffendeavors.com/oo-2/oodos/2.0/oodos2-2.0.img.gz`, with
+   `oodos2-2.0.sha256` beside it (the image's sha256 `94abe02b…2419`, and the gzip's), outside the catalog's
+   `oo-1/catalogs/` prefix. It goes in the disk catalog as `oodos-2.0-card` when the site has an OO-2 to boot it.
 9. **Waits for the owner's word.** **The tag:** `oodos-2.0` on the merge commit on main, annotated "OODOS 2.0: the 2.x interfaces frozen (the owner,
    date)", pushed to origin (Gitea). 1.0's two tags (`v1.0`, `oodos-1.0`) suggest a `v2.0` beside it; *proposed:*
    `oodos-2.0` alone, as the brief says, since `v1.0` came from the split.
