@@ -136,7 +136,7 @@ TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_wo
     const std::vector<std::string> rows = lines_of(screen);
     size_t row = rows.size();
     for (size_t i = 0; i < rows.size(); ++i)
-        if (rows[i].rfind("OODOS 2.0 build", 0) == 0)
+        if (rows[i].rfind("OODOS 2.1 build", 0) == 0)
             row = i;
     REQUIRE(row < rows.size());
     m.rig.run_for(ms(50));

@@ -52,7 +52,7 @@ A line is 255 characters at most.
 | Return | runs the line |
 
 On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held, until the
-Caps Lock key turns it off (a program may set it too). On a USB card of revision 3 its light shows it. Names are taken
+Caps Lock key turns it off (a program may set it too). On a USB card of revision 3 or later its light shows it. Names are taken
 in either case.
 
 A word with spaces in it, a name, goes in double quotes: `TYPE "My notes"`. A `;` that starts a line, or follows a

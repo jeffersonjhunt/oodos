@@ -1,7 +1,7 @@
 # Caps Lock: the input group's interface 3 (an addition after 2.0)
 
-Built 2026-12-05 on branch `feat/caps-lock` (OODOS 2.x build 17), not merged. The owner approved the change that
-day ("as recommended"); the choices below that the approval didn't spell out are marked **PROPOSED**, each with its
+Built 2026-12-05 on branch `feat/caps-lock` (build 17), released as **OODOS 2.1, build 18** on the same branch
+([release-2.1.md](release-2.1.md)), not merged. The owner approved the change that day ("as recommended"); the choices below that the approval didn't spell out are marked **PROPOSED**, each with its
 recommendation, for the owner's word.
 
 ## Why
@@ -27,8 +27,11 @@ oo-2's `8ef90f8` for `USB_KB_CAPS` and `USB_ID_V3`.
   14 bytes; os_names.py checks the `ICC_` names too.
 - **Open and close:** the open already saves `KBCFG` whole and the close (or the owner's end) puts it back whole; on
   revision 3 that is Caps Lock too, so a program's Caps Lock goes back with the rest. Nothing new was needed there.
-- **The card's revisions:** OODOS drives the USB card at revision 2 or 3 (kbd.s's `kb_usbid`, for the console's
-  keyboard and the input group alike).
+- **The card's revisions:** OODOS drives the USB card at revision 2 or any later one, `$B2` to `$BF` (kbd.s's
+  `kb_usbid`, for the console's keyboard and the input group alike), and offers Caps Lock from revision 3 on (`>=`):
+  a card's revision keeps its registers' meanings and only adds (oo-2's hw/design.md, the owner, 2026-12-05), so a
+  revision that only adds needs no new OODOS. (Build 17 took `$B2` and `$B3` alone; 2.1 widened it, the owner,
+  2026-12-05.)
 
 ## The PROPOSED choices
 
@@ -60,12 +63,14 @@ oo-2's `8ef90f8` for `USB_KB_CAPS` and `USB_ID_V3`.
 off, `KBCFG`'s other bits kept; an unshifted key then reads as lower case on the console; read back off; `ICW_CAPS` in
 a 12-byte block and `ICB_CAPS` out of range refused with nothing set; the close puts Caps Lock back on, and so does the
 program's end without a close; on the kit's machine with the card at revision 2, `ICC_NONE` and `E_NODEV`.
-test_oo2_shell's `VER` line shows `$12 3`; the boot's, the monitor's and the call's version lines read build 17 and
-ROM BIOS 0.10.
+test_oo2_shell's `VER` line shows `$12 3`; the boot's, the monitor's and the call's version lines read 2.1 build 18 and
+ROM BIOS 0.10. A later revision (`$B4`, `$BF`) is driven with Caps Lock, `$B2` without, `$B1` and `$C2` not at all:
+the ID patched in the kernel's `kb_usbid`, since the emulator's card stops at revision 3.
 
 ## Release
 
-The change is an addition under the 2.0 freeze; the 2.0 card in S3 is not changed. **Proposed:** release it as
+**Prepared as OODOS 2.1** (the owner, 2026-12-05: "merge the Caps Lock change and prepare 2.1"):
+[release-2.1.md](release-2.1.md). What was proposed here: release it as
 **OODOS 2.1** once oo-2's and ooe-6502's branches are merged (the kit `oo2/0.10` on main), with any other additions
 then ready: the 2.0 card can't drive a revision 3 card (it looks for `$B2` alone, so on `oo2/0.10` it has no USB
 keyboard), so a machine with the new card needs a card built from this branch. Not done here: no tag, no card.

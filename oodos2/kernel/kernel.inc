@@ -21,11 +21,11 @@
         .include "bios.inc"            ; oo2/: backplane.inc, then the ROM's names (the record's, the macros)
         .include "os.inc"              ; oodos2/include: the system call's names (S4), what programs use
 
-; --- the version (D12): 2.0, the release, with a build number ----------------------------------------------------
-.define OS_TITLE "OODOS 2.0"
-OS_BUILD        = 17                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17)
-OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, the release (OSV_FLAGS 0: OSVF_DEV clear)
-OS_MINOR        = 0
+; --- the version (D12): 2.1, the release, with a build number ----------------------------------------------------
+.define OS_TITLE "OODOS 2.1"
+OS_BUILD        = 18                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18)
+OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.1, the release (OSV_FLAGS 0: OSVF_DEV clear)
+OS_MINOR        = 1
 
 ; --- where things are ---------------------------------------------------------------------------------------------
 OS_BANK         = $01                  ; the kernel's bank: BOOT.BIN's, where the ROM loaded it

@@ -30,7 +30,7 @@
 ; kernel last wrote it); the close, or the owner's end (in_end, from dev_end), puts them back, turns the card's
 ; interrupts back to the key's alone and empties the queue.
 ;
-; Caps Lock (interface 3, OS_BUILD 17; PROPOSED, hw/future/caps-lock.md): on the USB card's revision 3 ($B3) Caps
+; Caps Lock (interface 3, OODOS 2.1; hw/future/caps-lock.md): on the USB card's revision 3 ($B3) or later, Caps
 ; Lock is KBCFG's bit 6, read and set there, and the card drives its light; so the open's KBCFG, put back whole at
 ; the close, puts Caps Lock back too. IN_CONFIG's ICW_CAPS sets it from ICB_CAPS (a block of 14 bytes), and the fill
 ; gives it (ICC_ON). ICB_LEDS stays 2.0's, what was last set: its bit 1 still goes to LEDS, which revision 3 ignores
@@ -541,7 +541,7 @@ in_open:
         rts
 :       pha
         A8
-        jsr     kb_usbid               ; $B2 or $B3
+        jsr     kb_usbid               ; $B2 to $BF
         A16
         beq     :+
         pla
@@ -879,8 +879,9 @@ in_config:
         and     #$FF ^ (ICC_ON | ICC_NONE) ; (ICC_NONE, as a fill gives it, is in range: ignored)
         jne     @bad8
         jsr     kb_usbid
-        cmp     #USB_ID_V3             ; Caps Lock is the card's to read and set from revision 3
         jne     @nodev8
+        cmp     #USB_ID_V3             ; Caps Lock is the card's to read and set from revision 3 on (>=)
+        jcc     @nodev8
 :       php
         sei
         lda     in_blk + ICB_WHICH
@@ -936,8 +937,9 @@ in_config:
         sta     in_blk + ICB_LEDS
         stz     in_blk + ICB_CAPS + 1
         jsr     kb_usbid
-        cmp     #USB_ID_V3
         bne     @nocaps
+        cmp     #USB_ID_V3             ; revision 3 or later
+        bcc     @nocaps
         lda     f:USB_KBCFG            ; revision 3: Caps Lock, KBCFG's bit 6
         and     #USB_KB_CAPS
         beq     :+

@@ -28,11 +28,16 @@ OODOS keeps them, and what was waiting for the program (events, bytes) is thrown
 closes its files first, then its devices, then frees its memory, the order a program's own clean exit would take. A child that a program runs (`PROC_RUN`) owns its own devices;
 they are put back at its end, the parent's stay its parent's.
 
-**A card that isn't fitted** (or isn't a revision OODOS drives) is `E_NODEV`, 24, at the open. The group is there all
+**A card that isn't fitted** (or isn't a revision OODOS drives) is `E_NODEV`, 24, at the open. **The USB card's
+revisions:** OODOS drives revision 2 (`$B2`) and, from OODOS 2.1, any later one (`$B3` to `$BF`). A card's revision
+keeps the registers' meanings of the one before and only adds (oo-2's `hw/design.md`), so a later revision that only
+adds needs no new OODOS: OODOS drives it as the revision it extends, and offers what a revision added from that
+revision on (Caps Lock from revision 3). OODOS 2.0 drives `$B2` alone, and finds no USB keyboard on a revision 3
+card. The group is there all
 the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
 
-**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2, `OS_IFACE_TM` and
-`OS_IFACE_SIO` 1 at 2.0). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
+**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2 at 2.0, 3 at 2.1;
+`OS_IFACE_TM` and `OS_IFACE_SIO` 1). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
 
 **The calls are the other groups' kind:** a byte or word in A, a block by a pointer in A and Y with its length word
 first, the result in A with carry clear, or carry set and an error from chapter 1's one set. A block that OODOS fills
@@ -76,8 +81,8 @@ the program as it always does.
 **The keyboard's settings** are the owner's while it holds the device: the repeat's delay and rate, the layout the
 card makes characters by, the lights, Caps Lock (interface 3), and the mouse's mode and limits (`IN_CONFIG`). They go
 back at the close. Caps Lock's state is the card's own, on from power-up and toggled by its key. On the USB card's
-revision 3 (`$B3`) the card lights Caps Lock's light from that state, and `IN_CONFIG`'s `ICW_CAPS` reads and sets it;
-on revision 2 (`$B2`) its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
+revision 3 (`$B3`) or later the card lights Caps Lock's light from that state, and `IN_CONFIG`'s `ICW_CAPS` reads
+and sets it (OODOS 2.1); on revision 2 (`$B2`) its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
 
 ## Timing
 

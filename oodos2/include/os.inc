@@ -128,7 +128,7 @@ OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (e
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
-OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock)
+OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
 
@@ -467,7 +467,7 @@ ICW_REPEAT      = $0001
 ICW_LAYOUT      = $0002
 ICW_LEDS        = $0004
 ICW_MOUSE       = $0008                ; the mode and both limits
-ICW_CAPS        = $0010                ; (interface 3) Caps Lock, ICB_CAPS: a block of 14 bytes, the USB card's revision 3
+ICW_CAPS        = $0010                ; (interface 3) Caps Lock, ICB_CAPS: a block of 14 bytes, the USB card's revision 3 or later
 ICC_ON          = $01                  ; ICB_CAPS: Caps Lock is on
 ICC_NONE        = $80                  ;   (filled) the card neither reads nor sets it: its revision 2
 
