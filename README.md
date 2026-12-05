@@ -125,4 +125,8 @@ its nearest kept ancestor).
 ## Licence
 
 MIT ([LICENSE](LICENSE)). GW-BASIC is Microsoft's, under its own MIT licence
-([oodos/gwbasic/LICENSE](oodos/gwbasic/LICENSE)).
+([oodos/gwbasic/LICENSE](oodos/gwbasic/LICENSE)). OODOS 2.x's console font, [`oo2/font/vga8x16.bin`](oo2/font/),
+is not MIT: it is IBM VGA 8x16 from VileR's Ultimate Oldschool PC Font Pack, under the Creative Commons
+Attribution-ShareAlike 4.0 licence ([its credit](oo2/font/README.md) and
+[licence](oo2/font/LICENSE-CC-BY-SA-4.0.txt), copied from oo-2 with it). The kernel carries it in `BOOT.BIN`, so
+anything that redistributes `BOOT.BIN` (a system card) carries the font under that licence, with that credit.
