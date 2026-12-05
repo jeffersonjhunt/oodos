@@ -10,16 +10,16 @@ the system call, its first two groups and the C wrappers; stage S6 added the fil
 clock the date and time (group `$00`'s `OS_TIME_GET` and `OS_TIME_SET`, and the files' dates), and S7 the loader,
 the `.816` format and the processes (group `$04`), and S8 the shell, with group `$00`'s status, notices and the way
 to the monitor ([the OODOS 2.x User's Guide](../oodos2-users-guide/README.md) is the shell's book), and S12 the
-devices (S12a: input, timing and serial; S12b: video; S12c: sound). The rest (memory) comes with the stage that
-builds it. **OODOS is in 2.0's development series** (`2.0-dev`): until 2.0 freezes
-the interface, every number, code and layout here may change ([D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
+devices (S12a: input, timing and serial; S12b: video; S12c: sound), and S12f the memory group (`$02`). **OODOS is
+in 2.0's development series** (`2.0-dev`): until 2.0 freezes the interface, every number, code and layout here may
+change ([D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
 From 2.0 the book is the reference for what it freezes, as the 1.x books are for 1.0's.
 
 | Chapter | What |
 |---|---|
 | [1. The system call](01-the-system-call.md) | `OS_CALL`: the registers, the function numbers and groups, results and errors, versions |
-| [2. Programs](02-programs.md) | how OODOS starts a program and how it ends: from a path (S7), by the shell (S8) |
-| [3. Function reference](03-function-reference.md) | an entry for each function: group `$00`, the system; `$01`, the console; `$03`, files; `$04`, processes; `$10`-`$14`, the devices |
+| [2. Programs](02-programs.md) | how OODOS starts a program and how it ends: from a path (S7), by the shell (S8); its memory while it runs (S12f) |
+| [3. Function reference](03-function-reference.md) | an entry for each function: group `$00`, the system; `$01`, the console; `$02`, memory; `$03`, files; `$04`, processes; `$10`-`$14`, the devices |
 | [4. The C wrappers](04-c-wrappers.md) | `os.h`, how a C program is built with vbcc, and what the wrappers do for it |
 | [5. Files](05-files.md) | volumes, paths, handles, when data reaches the card, a card change, the errors (stage S6) |
 | [6. The .816 format](06-the-816-format.md) | a program's file: its header, segments and relocations, how it starts, and how one is made from ld65's or vlink's output (stage S7) |

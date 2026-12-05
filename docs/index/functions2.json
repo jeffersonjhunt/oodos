@@ -108,6 +108,33 @@
   "status": "built"
  },
  {
+  "number": "$0200",
+  "name": "MEM_ALLOC",
+  "documented": true,
+  "anchor": "os-0200",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 15",
+  "status": "built"
+ },
+ {
+  "number": "$0201",
+  "name": "MEM_FREE",
+  "documented": true,
+  "anchor": "os-0201",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 15",
+  "status": "built"
+ },
+ {
+  "number": "$0202",
+  "name": "MEM_INFO",
+  "documented": true,
+  "anchor": "os-0202",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.0-dev build 15",
+  "status": "built"
+ },
+ {
   "number": "$0300",
   "name": "FS_MOUNT",
   "documented": true,

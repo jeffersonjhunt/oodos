@@ -2,7 +2,7 @@
 ; and memory: hw/future/s3-irq-mem.md; S4, the system call and the console: hw/future/s4-oscall.md; S7, the loader:
 ; hw/future/s7-loader.md; S12b, the video card: hw/future/s12b-video.md; S12c, the sound card:
 ; hw/future/s12c-sound.md; S12e, the cards loaded from files and the sound card's events:
-; hw/future/s12e-loads-events.md).
+; hw/future/s12e-loads-events.md; S12f, the memory group: hw/future/s12f-memory.md).
 ;
 ; The kernel is BOOT.BIN: the ROM loads it at $010000 and calls it there (oo-2's hw/bios.md, "The OS boot"). It
 ; stays in bank $01, where it was loaded, and runs with the data bank $01, so its own code and data are reached by
@@ -23,7 +23,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 14                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14)
+OS_BUILD        = 15                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -75,6 +75,7 @@ OWN_FIXED       = $FF
 ; mem_alloc's flags (Y), kept with the run:
 MF_NOCROSS      = $01                  ; the run stays within one 64 KB bank (256 pages at most)
 MF_BANK         = $02                  ; the run starts on a bank boundary
+MF_PROG         = $04                  ; (S12f) the memory group's (MEM_ALLOC): only such a run is MEM_FREE's to free
 ; The bank 0 pool's pages: $0000-$F7FF, the system area above it.
 B0_PAGES        = $F8
 ; The page allocator's runs: a table sorted by start, RUN_SIZE bytes a run.
@@ -291,6 +292,8 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global time_init, t_flags, k_tick_late
 .global rt_init, rt_banner, rt_now, rt_rec, rt_ok, ktf_time, os_time_get, os_time_set
 .global mem_init, mem_alloc, mem_take, mem_free, mem_free_owner, mem_avail
+.global mem_alloc_in, mem_free_prog, mem_largest, mem_held, mh_pages, mh_blocks, mh_bpages    ; (S12f) mem.s
+.global g_mem                                                                ; (S12f) memgrp.s: group $02
 .global b0_alloc, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
 .global proc_init, k_procs, k_cur, k_kstk, k_kstksz

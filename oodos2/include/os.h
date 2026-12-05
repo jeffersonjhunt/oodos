@@ -26,6 +26,9 @@
 #define CON_IN          0x0101u /* wait for a key */
 #define CON_STATUS      0x0102u /* is a key waiting? */
 #define CON_WRITE       0x0103u /* a 0-ended string to the console */
+#define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
+#define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
+#define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
 #define FS_MOUNT        0x0300u /* mount an OOFS volume: an image file on the card, or the whole card */
 #define FS_UNMOUNT      0x0301u /* unmount a volume by its name */
 #define FS_VOLINFO      0x0302u /* the nth mounted volume, into a struct fs_volinfo */
@@ -98,6 +101,7 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
 #define OS_IFACE_SYS    4u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT */
 #define OS_IFACE_CON    1u
+#define OS_IFACE_MEM    1u      /* group $02's, memory (S12f) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
@@ -171,6 +175,32 @@ struct os_status {
     uint16_t procs;             /* programs running, the caller among them */
     uint32_t free;              /* the memory free, in bytes */
     uint32_t pool;              /* bank 0's pool free, in bytes */
+};
+
+/* Group $02, memory (S12f; hw/future/s12f-memory.md): blocks of whole pages of the CPU's RAM, each owned by the
+ * caller's process ID and freed at its end if it hasn't freed it. Every block is below 0xF00000 (DMA reaches it) and
+ * never in banks 0 and 1, OODOS's. Without MAF_CROSS a block is within one bank, as a C object must be (D2). */
+#define MEM_PAGE        256u    /* the unit: a block is whole pages, on a page's start */
+#define MEM_BANK        256u    /* a bank's pages: a block within one bank is this many at most */
+#define MAF_CROSS       0x0001u /* mem_alloc's flags: the block may cross banks */
+#define MAF_BANK        0x0002u /*   it starts on a bank's start */
+#define MAF_INBANK      0x0004u /*   it is in the bank given (2 or more; not with MAF_CROSS) */
+struct mem_block {              /* MEM_ALLOC's block (os.inc's MAB_): A and X the address */
+    uint16_t len;               /* its length, sizeof */
+    uint16_t flags;             /* MAF_ */
+    uint16_t pages;             /* 1 or more (MEM_BANK at most without MAF_CROSS) */
+    uint16_t bank;              /* with MAF_INBANK, the bank; else 0 */
+};
+struct mem_info {               /* MEM_INFO (os.inc's MIB_): len in, the room; out, the bytes filled */
+    uint16_t len;
+    uint16_t total;             /* the CPU's RAM, in pages (banks 0 and 1 among them) */
+    uint16_t free;              /* the pages free, in runs of any length */
+    uint16_t largest;           /* the longest free run: the most a MAF_CROSS block can have now */
+    uint16_t largest1;          /* the longest within one bank: the most a block without it can have */
+    uint16_t held;              /* the pages the caller holds: its segments and its blocks */
+    uint16_t blocks;            /* its blocks (MEM_ALLOC's) */
+    uint16_t bpages;            /*   and their pages */
+    uint16_t pool;              /* bank 0's pages it holds: its direct page, stack and command line */
 };
 
 /* Group $03, files (S6): OOFS volumes, paths and handles (hw/future/s6-oofs.md). Every block below starts with its
@@ -640,6 +670,11 @@ void con_putc(int c);                           /* c's low 8 bits */
 int con_getc(void);                             /* waits; the character, 0-255 */
 int con_status(void);                           /* 1 if a key is waiting, else 0 */
 unsigned con_puts(const char *s);               /* the characters written */
+
+/* Group 2, memory (S12f). Each returns 0 or the error (E_). */
+unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */
+unsigned mem_free(void *addr);                  /* a block mem_alloc gave */
+unsigned mem_info(struct mem_info *b);          /* b->len set to the room (sizeof *b) first */
 
 /* Group 3, files. Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned fs_mount(struct fs_mount *b, unsigned *vol);

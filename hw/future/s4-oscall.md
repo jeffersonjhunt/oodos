@@ -82,7 +82,8 @@ group's interface version (both 1). Its layout is in the book's [entry](../../do
 
 **Deferred from group 0** (each with its stage): the time (milliseconds, the date: with S12's timing group or a
 group 0 addition once the RTC is read), memory calls (allocate and free by the caller's ID over `mem_alloc` and
-`b0_alloc`: S7's loader needs them first, S6's handles after), a process's own ID and its parent's, the
+`b0_alloc`: S7's loader needs them first, S6's handles after; **built in S12f (the owner, 2026-12-05)**, over
+`mem_alloc`: [s12f-memory.md](s12f-memory.md)), a process's own ID and its parent's, the
 command line and environment (S7 and S8), and a call to run another program (S7/S8).
 
 **The console** writes through the kernel's `k_putc`: COM1, and the video card's text layer when it is up.

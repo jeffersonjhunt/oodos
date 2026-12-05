@@ -204,6 +204,8 @@ class Read(unittest.TestCase):
         b = bytearray(g); b[-4:-2] = (14).to_bytes(2, "little"); self.refused(b, "out of range")
         b = bytearray(g); b[-1] = mk816.R_LONG << 6 | 5; self.refused(b, "out of range")
         b = bytearray(g); b[12] = 1; self.refused(b, "isn't in a code segment")
+        for at in range(28, 32):  # (S12f) the header's reserved bytes, as the book and the loader have them
+            b = bytearray(g); b[at] = 1; self.refused(b, "reserved")
 
 
 if __name__ == "__main__":

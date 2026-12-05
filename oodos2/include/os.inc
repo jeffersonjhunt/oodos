@@ -31,6 +31,11 @@ CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
 CON_STATUS      = $0102                ; A 1 if a key is waiting, else 0
 CON_WRITE       = $0103                ; the 0-ended string at A/Y to the console; A the characters written
+; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
+; process ID and freed at its end if it hasn't freed them
+MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
+MEM_FREE        = $0201                ; free the block at A/Y, a 24-bit address MEM_ALLOC gave the caller
+MEM_INFO        = $0202                ; the memory free, the longest runs, what the caller holds (MIB_)
 ; group $03, files (S6: OOFS volumes; hw/future/s6-oofs.md). A block at A/Y, its length first (the B offsets below)
 FS_MOUNT        = $0300                ; mount a volume (MTB_); A its number
 FS_UNMOUNT      = $0301                ; unmount the volume named by the 0-ended string at A/Y
@@ -114,11 +119,11 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($02, memory;
-                                       ; $05-$0F)
+OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
+OS_IFACE_MEM    = 1                    ; group $02's, memory (S12f)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
@@ -198,6 +203,29 @@ STB_PROCS       = 18                   ; 2: programs running (one waiting in PRO
 STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
 STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
 STB_SIZE        = 28
+
+; --- group $02, memory: the unit, the flags and the blocks (os.h's, byte for byte; S12f) ------------------------
+; Every block is in the CPU's RAM, below $F00000, so DMA reaches it too; never in banks 0 and 1, which are OODOS's.
+MEM_PAGE        = 256                  ; the unit: a block is whole pages, on a page's start
+MEM_BANK        = 256                  ; a bank's pages (64 KB): a block within one bank is this many at most
+MAF_CROSS       = $0001                ; MAB_FLAGS: the block may cross banks (without it, it is within one);
+MAF_BANK        = $0002                ;   it starts on a bank's start;
+MAF_INBANK      = $0004                ;   it is in the bank MAB_BANK names (not with MAF_CROSS)
+MAB_LEN         = 0                    ; 2: its length, MAB_SIZE at least
+MAB_FLAGS       = 2                    ; 2: MAF_ bits; the others reserved, 0
+MAB_PAGES       = 4                    ; 2: the pages, 1 or more (MEM_BANK at most without MAF_CROSS)
+MAB_BANK        = 6                    ; 2: with MAF_INBANK, the bank (2 or more); else reserved, 0
+MAB_SIZE        = 8
+MIB_LEN         = 0                    ; 2: in, the block's room (2 at least); out, the bytes filled
+MIB_TOTAL       = 2                    ; 2: the CPU's RAM, in pages (banks 0 and 1, OODOS's, among them)
+MIB_FREE        = 4                    ; 2: the pages free, in runs of any length
+MIB_LARGEST     = 6                    ; 2: the longest free run: the most a block with MAF_CROSS can have now
+MIB_LARGEST1    = 8                    ; 2: the longest free run within one bank: the most a block without it can have
+MIB_HELD        = 10                   ; 2: the pages the caller holds: its segments and its blocks
+MIB_BLOCKS      = 12                   ; 2: the caller's blocks (MEM_ALLOC's)
+MIB_BPAGES      = 14                   ; 2: their pages
+MIB_POOL        = 16                   ; 2: bank 0's pages the caller holds: its direct page, stack and command line
+MIB_SIZE        = 18
 
 ; --- group $03, files: limits, flags and the blocks (os.h's structs, byte for byte) ------------------------------
 FS_HANDLES      = 32                   ; handles open at once, every program's together

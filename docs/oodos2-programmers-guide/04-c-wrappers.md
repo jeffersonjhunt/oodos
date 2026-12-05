@@ -17,6 +17,9 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
 | `unsigned con_puts(const char *s)` | [`$0103 CON_WRITE`](03-function-reference.md#os-0103) | the characters written |
+| `unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)` | [`$0200 MEM_ALLOC`](03-function-reference.md#os-0200) | 0, and the block's address; `bank` 0 but with `MAF_INBANK` |
+| `unsigned mem_free(void *addr)` | [`$0201 MEM_FREE`](03-function-reference.md#os-0201) | 0, or the error |
+| `unsigned mem_info(struct mem_info *b)` | [`$0202 MEM_INFO`](03-function-reference.md#os-0202) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned fs_mount(struct fs_mount *b, unsigned *vol)` | [`$0300 FS_MOUNT`](03-function-reference.md#os-0300) | 0, and the volume's number; `b->len` set for it |
 | `unsigned fs_unmount(const char *name)` | [`$0301 FS_UNMOUNT`](03-function-reference.md#os-0301) | 0, or the error |
 | `unsigned fs_volinfo(struct fs_volinfo *b)` | [`$0302 FS_VOLINFO`](03-function-reference.md#os-0302) | 0, or the error; `b->len` set for it, `b->index` first |

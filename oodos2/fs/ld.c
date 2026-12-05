@@ -26,6 +26,7 @@
 #define X8_DP           18      /* 2: the direct page's bytes, 0 for 256 */
 #define X8_NREL         20      /* 4: relocations */
 #define X8_RELOFF       24      /* 4: where they are in the file */
+#define X8_RESERVED     28      /* 4: reserved, 0 (a loader refuses one that isn't) */
 #define X8_HDRSIZE      32
 /* A segment's entry, 16 bytes, from the header's length on. */
 #define XS_KIND         0       /* 1: XK_ */
@@ -145,7 +146,7 @@ static unsigned load(struct ld_args *a)
     dp = get16(hdr + X8_DP);
     if (memcmp(hdr, "O816", 4) || hlen < X8_HDRSIZE || ver < 1 || ver > LD_VERSION || get16(hdr + X8_FLAGS)
         || hdr[X8_CPU] != 1 || nseg < 1 || nseg > LD_SEGS || eseg >= nseg || dbr >= nseg || stack > LD_STACK_MAX
-        || dp > LD_DP_MAX || (uint32_t)hlen + (uint32_t)nseg * XS_SIZE > len)
+        || dp > LD_DP_MAX || get32(hdr + X8_RESERVED) || (uint32_t)hlen + (uint32_t)nseg * XS_SIZE > len)
         return E_BADPROG;
     if (get32(hdr + X8_NREL) && (get32(hdr + X8_NREL) > (len >> 2) || get32(hdr + X8_RELOFF) > len
                                  || get32(hdr + X8_RELOFF) + get32(hdr + X8_NREL) * 4 > len))
