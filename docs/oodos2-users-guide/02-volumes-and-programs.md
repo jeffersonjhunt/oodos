@@ -116,10 +116,11 @@ them (the kernel's console says the number):
 | 16 | a folder |
 | 17 | a name the rules refuse |
 | 18 | the volume is full |
-| 19 | not an OOFS volume OODOS reads |
+| 19 | not an OOFS or CP/M volume OODOS reads |
 | 20 | the volume is damaged (fsck.oofs it) |
 | 21 | the clock isn't set |
 | 22 | not a program OODOS runs |
+| 23 | the volume can't do that (a folder on a CP/M volume, say) |
 
 A number past these is said as `error n`. The Programmer's Guide names each: `E_NOTFOUND` is 4
 ([chapter 1](../oodos2-programmers-guide/01-the-system-call.md#errors)).

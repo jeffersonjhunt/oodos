@@ -362,20 +362,24 @@ OODOS 2.0-dev build 8
 MOUNT
 MOUNT NAME: FILE
 MOUNT NAME: FILE /RO
+MOUNT NAME: FILE /U:n
+MOUNT NAME: FILE /F:format
 MOUNT NAME: /D
 ```
 
+The switches after `FILE` go in any order: `MOUNT OLD: A.IMG /U:3 /F:oodos-8m /RO`.
+
 #### Output
 
-Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, `read-only` if it is, and its label. With a name and a file: the OOFS image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `/RO` mounts it read-only. With `/D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
+Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, for a CP/M image its user area and format, `read-only` if it is, and its label. With a name and a file: the image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `/RO` mounts it read-only. An OOFS image is mounted as itself; any other is taken for a **CP/M image** (an OODOS 1.x drive, or an Apple II CP/M disk) and its user area 0 mounted, its format found by its size, said as `NAME: mounted (FILE, CP/M user 0, oodos-8m)`. `/U:n` mounts the CP/M image's user area `n` (0-15) instead; `/F:format` names its format (`oodos-8m`, `oodos-32m`, `oodos-ram` or `apple-do`), for an image whose size doesn't say. Two user areas of one image may be mounted at once, under two names. A CP/M volume is one folder of files with CP/M's names (8 characters, a dot, 3 more): `MKDIR` on it says `the volume can't do that`, and its programs, 1.x's, aren't run, only copied and read. With `/D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
 
 #### Errors
 
-`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS volume OODOS reads`, `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file is mounted already), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: /X? (/RO, or /D alone)`.
+`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `/F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: /U:16? (a user area is 0-15)`, `MOUNT: /X? (/RO, /U:n, /F:format, or /D alone)`.
 
 #### Since
 
-OODOS 2.0-dev build 8
+OODOS 2.0-dev build 8; CP/M images, `/U:` and `/F:`, build 10
 
 #### Status
 
@@ -389,6 +393,11 @@ APPS: mounted (APPS.OOF)
 SYSTEM:/> MOUNT
 SYSTEM:   2048 KB, 1931 KB free; 4 files, 3 folders; "System"
 APPS:     512 KB, 408 KB free; 8 files, 4 folders; "Apps"
+SYSTEM:/> MOUNT OLD: A.IMG
+OLD: mounted (A.IMG, CP/M user 0, oodos-8m)
+SYSTEM:/> MOUNT OLD3: A.IMG /U:3
+OLD3: mounted (A.IMG, CP/M user 3, oodos-8m)
+SYSTEM:/> COPY OLD:/README.TXT APPS:/readme.txt
 ```
 
 <a id="sh-reboot"></a>
@@ -585,6 +594,6 @@ OODOS 2.0-dev build 8
 
 ```
 SYSTEM:/> VER
-OODOS 2.0-dev build 9; ROM BIOS 0.8; the shell 2
-Interfaces: $00 4, $01 1, $02 0, $03 1, $04 1
+OODOS 2.0-dev build 10; ROM BIOS 0.8; the shell 3
+Interfaces: $00 4, $01 1, $02 0, $03 2, $04 1
 ```
