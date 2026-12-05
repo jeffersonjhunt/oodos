@@ -26,6 +26,10 @@
  *                 a load, junk the card refuses once every byte came), a key, then a MOD loaded from its file
  *   SNDT events   the input device opened for the card's events: a MOD of 400 ms played to its end (MOD_ENDED, its
  *                 time), MUSIC_THRESH, a stream's NEED and STREAM_ENDED; then INK_SOUND off: no event comes
+ *   SNDT rderr    a read error part way through a load: SND.MOD and BIG.SMP written to LW:, LW: unmounted (its
+ *                 cache written and dropped) and mounted again; a key (the test fails one of BIG.SMP's sectors on
+ *                 the card); BIG.SMP loaded by SND_FLOAD, its error and the file's position said; a key; then the MOD
+ *                 loaded from its file and played (a key)
  *
  * No printf (vbcc's library kept out): numbers by hand. */
 #include "os.h"
@@ -505,6 +509,39 @@ static void ferrors(void)
     say("ferrors done");
 }
 
+/* A read error part way through a load: BIG.SMP's sectors aren't in the cache, so the one the test fails is read
+ * from the card. */
+static void rderr(void)
+{
+    uint8_t a[18];
+    unsigned fh, h;
+    unsigned long n, pos;
+
+    check("open", snd_open());
+    check("mount", mount("LW", "WORK.IMG", 0));
+    make_mod();
+    put_file(at("LW", "SND.MOD"), mod, MOD_BYTES);
+    put_file(at("LW", "BIG.SMP"), 0, BIG);
+    check("unmount", fs_unmount("LW"));
+    check("mount again", mount("LW", "WORK.IMG", 0));
+    wait_key("rderr ready");
+    fh = fopen_r(at("LW", "BIG.SMP"));
+    sample_args(a);
+    h = 0;
+    sayn("rderr load", snd_fload(SOP_SAMPLE_LOAD, a, sizeof a, fh, 0, &h, 0, &n));
+    check("seek", fs_seek(fh, 0, FSS_CUR, &pos));
+    sayn("rderr position kb", (unsigned)(pos >> 10));
+    check("close file", fs_close(fh));
+    wait_key("rderr failed");
+    fh = fopen_r(at("LW", "SND.MOD"));
+    sayn("rderr after", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, 0, &n));
+    check("close file", fs_close(fh));
+    check("play", mod_play(h));
+    wait_key("rderr playing");
+    check("close", snd_close());
+    say("rderr done");
+}
+
 /* The next IEK_SOUND event of the card's kind `want` into *ev, `limit` ms at most: 1, or 0 if none came. Other
  * kinds of event are counted in *others. */
 static int next_ev(unsigned want, struct in_sound *ev, unsigned limit, unsigned *others)
@@ -656,6 +693,8 @@ int main(void)
         ferrors();
     else if (same(a, "events"))
         events();
+    else if (same(a, "rderr"))
+        rderr();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         check("open", snd_open());
         check("input", in_open(INK_SOUND, 0)); /* (S12e) the card's events too */
@@ -675,6 +714,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("info, bell, play, checks, floads, ferrors, events, exit, fault or spin");
+        say("info, bell, play, checks, floads, ferrors, events, rderr, exit, fault or spin");
     return 0;
 }

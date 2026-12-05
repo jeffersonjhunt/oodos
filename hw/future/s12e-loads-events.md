@@ -159,27 +159,33 @@ build 14. `test_oo2_irq` finds the sound card's handler on ID `$A`; `test_oo2_de
 and `IN_STATUS`'s kinds with the card's five kinds, since `INK_ALL` now has `INK_SOUND`. No pinned sizes or cycle
 counts; no mutants (proportional testing).
 
-**Not tested: a read error part way through a load.** The kit's `rig.fault_sd_read(lba)` fails a READ of the SD
-card's unit 0 only (`SdCard`'s check is `op_unit_ == 0`), and a volume on an image file is read through the card's
-own image units (unit 1-7, `card_sector`'s extents), so no sector of a mounted volume can be faulted. Tried (a file
-on a volume nothing had read, its sector found by a head in the card's bytes): the load went through, the bytes
-right. The path (`fl_feed`'s failure: the channel stopped, `XABORT`, the card's `XFERDONE` taken, the object freed,
-the file group's `E_IO` returned) is the same code the card's refusal and the timeout take after the transfer, and
-is reviewed, not run. The hook below would let it be.
+**A read error part way through a load: tested since the test API 0.12.0** (the owner, 2026-12-05). Until then the
+kit's `rig.fault_sd_read(lba)` failed a READ of the SD card's unit 0 only, and a volume on an image file is read
+through the card's image units (1-7), so no sector of a mounted volume could be faulted. 0.12.0's
+`fault_sd_read(unit, lba)` fails an image unit's sector, the sector as the unit numbers it, and oodos's tests want
+0.12.0 or later (`OODOS_TEST_API_PIN`).
+
+| Test | What it shows |
+|---|---|
+| `a_read_error_part_way_through_a_load_returns_it_frees_the_object_and_stops_the_channel` | `SNDT rderr`: `SND.MOD` and `BIG.SMP` written to `LW:`, then `LW:` unmounted (its cache written and dropped) and mounted again, so `BIG.SMP`'s sectors are read from the card; the test finds the sector at 41 KB (in the eleventh 4 KB piece) on the mounted unit by its bytes (`kernel_rig.h`'s `unit_sector_of`) and fails it. `SND_FLOAD` of the sample returns `E_IO`; the card holds no object (the sample freed), its transfer is ended, DMA channel 2 stopped; the file's position is 40-41 KB, where the reads stopped; then the MOD loads from its file (0) and is heard |
+| `a_read_error_part_way_through_a_surface_load_returns_it_stops_the_channel_and_a_good_load_follows` | `VIDT rderr`: the same with `RDERR.BIN` (64 KB, byte i `i ^ (i >> 8)`) into the shown surface: `VID_FLOAD` returns `E_IO`, DMA channel 1 stopped, the card's handles as before, the surface the file's first 40 KB (the ten pieces that came) and its fill after them; then `GOOD.BIN` (a band of entry 2) loads (0) and is seen |
+
+No bug found: `fl_feed`'s failure path does what P4 says.
 
 ## For ooe-6502 ##
 
-One hook was missing (above). Proposals for the kit's owner:
+One hook was missing (above), now added. Proposals for the kit's owner:
 
-- **`fault_sd_read` for an image unit's sector** (by the card's LBA, whatever unit reads it, or `fault_sd_read(unit,
-  lba)`): so a read error inside a mounted volume can be tested. This is the one a test here needed.
+- **`fault_sd_read` for an image unit's sector**: done, the test API 0.12.0's `fault_sd_read(unit, lba)` (the
+  owner, 2026-12-05); the tests above use it.
 
-- **The `EVENTS` mask's accessor** on `SoundFw` (`uint16_t event_mask() const`): the tests see the mask's effect (events
+- **The `EVENTS` mask's accessor** on `SoundFw` (added with 0.12.0's branch as `uint8_t event_mask() const`, the mask
+  being a byte): the tests see the mask's effect (events
   come, or none does) and the interrupt enable (`peek(0x0A3)`), but not the mask itself, which the kernel sets to 0
   at every listener's end.
 - **A block-read count or log on the SD card** (`rig.sd_reads()`), so a test can say a file's sectors came from the
   card and not the kernel's cache before it faults one.
-- S12c's `mix_level()` proposal stands.
+- S12c's `mix_level()` proposal: added with 0.12.0's branch (`SoundFw::mix_level(source)`). The read count was not.
 
 ## Deferred and dropped ##
 
