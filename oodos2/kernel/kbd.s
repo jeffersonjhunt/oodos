@@ -132,12 +132,10 @@ kbd_banner:
         rts
 
 ; --- the handlers (the dispatcher's: A the ID, D k_idp, the data bank the kernel's, interrupts off) -------------
-; usb_irq: ISR cleared (any of its bits: only the key's is on), then KEY's character, if its strobe is set, queued.
+; usb_irq: the card read (kb_usb).
 usb_irq:
         .a8
         .i16
-        lda     f:USB_ISR
-        sta     f:USB_ISR              ; 1s written back: cleared, before KEY is read (a key after it interrupts again)
         jsr     kb_usb
         rtl
 
@@ -148,16 +146,19 @@ ser_irq:
         .a8
         .i16
         jsr     kb_com1
+        jsr     sio_irq                ; (S12a) COM2, when a program holds it (serial.s)
         lda     #$06
         jsr     k_polled
         bcc     @done
-        lda     #0
+        lda     so_own                 ; (S12a) COM2's interrupt is its owner's: left on
+        bne     :+
         sta     f:COM2 + UART_IER
-        lda     #VIA_IRQ_T1 | VIA_IRQ_OTHERS
+:       lda     #VIA_IRQ_T1 | VIA_IRQ_OTHERS
         sta     f:VIA_IER              ; bit 7 clear: these turned off
         lda     #$06
         jsr     irq_count
         jsr     kb_com1                ; (a byte that came meanwhile)
+        jsr     sio_irq
         lda     #$06
         jsr     k_polled
         bcc     @done
@@ -187,14 +188,30 @@ kb_com1:
         tsb     kb_held
 @done:  rts
 
-; kb_usb: KEY's character, if its strobe is set, queued and the strobe cleared. A and X changed.
+; kb_usb: the card's pass: ISR cleared (1s written back, before anything is read: an event after it interrupts
+; again); (S12a) while a program holds the input device, its events (input.s's in_service); then KEY's character, if
+; its strobe is set: the strobe cleared, the character the owner's events' (in_char) and, unless it took the
+; console's keys, queued for the console. Interrupts off. A, X and Y changed.
 kb_usb:
         .a8
         .i16
+        lda     f:USB_ISR
+        sta     f:USB_ISR
+        pha
+        lda     in_own
+        beq     :+
+        pla
+        jsr     in_service
+        pha
+:       pla
         lda     f:USB_KEY
         bpl     :+                     ; no strobe: a release, or nothing new
         sta     f:USB_KEYCLR           ; any access clears it
         and     #$7F
+        pha
+        jsr     in_char
+        pla
+        bcs     :+                     ; the owner's alone
         jsr     kq_put
 :       rts
 

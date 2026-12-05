@@ -22,7 +22,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 24 bytes for five groups):
+`OSV_SIZE`, 56 bytes for build 11's 21 groups, `$00`-`$14`):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -35,7 +35,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`); 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, 0 (group `$02` has no calls yet), `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$11`, then (S12a) `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$12`-`$14`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -1441,6 +1441,706 @@ error.
 #### Since
 
 OODOS 2.0-dev build 7
+
+#### Status
+
+**built**
+
+## Group $12: input
+
+The USB card's keyboard, mouse and gamepads and the game port, as events in a queue of the program's own, apart from
+the console's keys ([chapter 7](07-devices.md#input)). One owner at a time; the device is put back at its close or
+the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 1.
+
+<a id="os-1200"></a>
+### $1200 IN_OPEN: own the input device
+
+#### Entry
+
+X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the running program.
+
+#### Exit
+
+Carry clear, A 0. The caller owns the device: its queue empty, the kinds asked for enabled, each kind's state taken as it is now so that its first event is a change.
+
+#### Errors
+
+`E_BADARG`: a bit outside `INK_ALL` and `INO_TAKE`. `E_NODEV`: no USB card of the revision OODOS drives. `E_BUSY`: a program has it open, the caller included.
+
+#### Side effects
+
+The card's repeat, layout, lights and mouse settings are saved, to be put back at the close. Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner runs are in its events only (a program it runs has the console as usual).
+
+#### C
+
+`unsigned in_open(unsigned kinds, unsigned flags)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1201"></a>
+### $1201 IN_CLOSE: give the input device back
+
+#### Entry
+
+X `$1201`.
+
+#### Exit
+
+Carry clear, A 0. No program owns the device.
+
+#### Errors
+
+`E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+
+#### Side effects
+
+The card's repeat, layout, lights, mouse mode and limits put back as the open found them, its interrupts the keyboard's alone; the events waiting thrown away; the console has every key again. OODOS does the same when the owner ends, however it ends.
+
+#### C
+
+`unsigned in_close(void)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1202"></a>
+### $1202 IN_READ: events from the queue
+
+#### Entry
+
+X `$1202`. A/Y a pointer to a block (`IRB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `IRB_LEN` | the block's length: `IRB_SIZE` (12) or more |
+| 2 | 2 | `IRB_FLAGS` | `IRF_WAIT` (`$0001`): wait until there is an event; other bits 0 |
+| 4 | 4 | `IRB_BUF` | room for `IRB_MAX` events of 16 bytes, within one bank |
+| 8 | 2 | `IRB_MAX` | the events the buffer holds |
+| 10 | 2 | `IRB_DONE` | out: the events read |
+
+An event (`IE_`, 16 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 1 | `IE_KIND` | `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5 |
+| 1 | 1 | `IE_FLAGS` | `IEF_UP` `$01` a key's release (else its press); `IEF_REPEAT` `$02` the keyboard's repeat of the key held; `IEF_CHAR` `$04` `IE_CHAR` holds a character; `IEF_LOST` `$80` events were lost to a full queue before this one |
+| 2 | 1 | `IE_UNIT` | a gamepad's number, 0-3; else 0 |
+| 3 | 1 | `IE_MODS` | the keyboard's modifiers after the event, USB HID's order: bit 0 left Ctrl, 1 left Shift, 2 left Alt, 3 left GUI, 4-7 the right ones |
+| 4 | 4 | `IE_TIME` | when, in milliseconds since the machine started (`TM_MS`'s count) |
+| 8 | 2 | `IE_CODE` | a key: its USB HID usage; the mouse: its buttons; the game port: its buttons (bits 0-2); a gamepad: its buttons; a device: the card's `DEVICES` (low byte) and `PADS` (high) |
+| 10 | 2 | `IE_X` | the mouse: its movement (signed), or its position in absolute mode; the game port: paddles 0 (low byte) and 1; a gamepad: the buttons that changed |
+| 12 | 2 | `IE_Y` | the mouse: likewise; the game port: paddles 2 and 3 |
+| 14 | 1 | `IE_Z` | the mouse: the wheel's movement (signed) |
+| 15 | 1 | `IE_CHAR` | a key: the character it made, with `IEF_CHAR` |
+
+#### Exit
+
+Carry clear. Up to `IRB_MAX` events in the buffer, the oldest first; A and `IRB_DONE` the events read (0 if none were waiting and `IRF_WAIT` wasn't asked for).
+
+#### Errors
+
+`E_BADARG`: the block's length, or a flag other than `IRF_WAIT`. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+
+#### Side effects
+
+The events read leave the queue. With `IRF_WAIT` the call waits with interrupts on; Break ends the program, as it does in `CON_IN`.
+
+#### C
+
+`unsigned in_read(struct in_event *buf, unsigned max, unsigned flags, unsigned *done)`: 0 and the events read (`done` may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1203"></a>
+### $1203 IN_FLUSH: throw away the events waiting
+
+#### Entry
+
+X `$1203`.
+
+#### Exit
+
+Carry clear. A the events thrown away.
+
+#### Errors
+
+`E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+
+#### Side effects
+
+The queue is empty. The count of lost events (`ISB_LOST`) is kept.
+
+#### C
+
+`unsigned in_flush(unsigned *thrown)`: 0 and how many (`thrown` may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1204"></a>
+### $1204 IN_STATUS: the input device's state
+
+#### Entry
+
+X `$1204`. A/Y a pointer to a block (`ISB_`) whose first word is its room, 2 bytes at least:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `ISB_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `ISB_OWNER` | the owner's process ID, 0 for none |
+| 4 | 2 | `ISB_KINDS` | the kinds enabled (`INK_`), 0 when no one has it open |
+| 6 | 2 | `ISB_WAITING` | events waiting |
+| 8 | 2 | `ISB_LOST` | events lost to a full queue since the open (it stops at 65,535) |
+| 10 | 1 | `ISB_DEVICES` | the card's `DEVICES`: bit 0 a keyboard, 1 a mouse, 2 a gamepad |
+| 11 | 1 | `ISB_PADS` | the card's `PADS`: bit n, gamepad n connected |
+| 12 | 1 | `ISB_MODS` | the modifiers held now |
+| 13 | 1 | `ISB_MBUTTONS` | the mouse's buttons now |
+| 14 | 1 | `ISB_GAME` | the game port's buttons now (bits 0-2) |
+| 15 | 1 | `ISB_FLAGS` | `ISF_TAKEN` `$01`: the owner opened with `INO_TAKE` |
+| 16 | 4 | `ISB_PADDLES` | the four paddles now, 0-255 each |
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much as its room holds (at most `ISB_SIZE`, 20 bytes), `ISB_LEN` the bytes filled.
+
+#### Errors
+
+`E_BADARG`: a room under 2.
+
+#### Side effects
+
+None. Any program may ask, whether or not it, or anyone, has the device open.
+
+#### C
+
+`unsigned in_status(struct in_status *s)`: `s->len` set to the room first; 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1205"></a>
+### $1205 IN_ENABLE: the kinds of event wanted
+
+#### Entry
+
+X `$1205`. A the kinds (`INK_` bits).
+
+#### Exit
+
+Carry clear. A the kinds now enabled.
+
+#### Errors
+
+`E_BADARG`: a bit outside `INK_ALL`. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+
+#### Side effects
+
+A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on.
+
+#### C
+
+`unsigned in_enable(unsigned kinds, unsigned *now)`: 0 and the kinds now (`now` may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1206"></a>
+### $1206 IN_CONFIG: the keyboard's repeat, layout and lights, the mouse's mode
+
+#### Entry
+
+X `$1206`. A/Y a pointer to a block (`ICB_`): `ICB_WHICH` says which settings to set; every field must be in range, named or not (0 is always in range):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `ICB_LEN` | the block's length: `ICB_SIZE` (12) or more |
+| 2 | 2 | `ICB_WHICH` | `ICW_REPEAT` `$01`, `ICW_LAYOUT` `$02`, `ICW_LEDS` `$04`, `ICW_MOUSE` `$08` (the mode and both limits); 0 to read the settings only |
+| 4 | 1 | `ICB_REPEAT` | bits 0-3 the rate, a repeat every (n + 1) x 33 ms; 4-5 the delay before it, (n + 1) x 250 ms |
+| 5 | 1 | `ICB_LAYOUT` | the keyboard's layout, 0-15 (0 US English): the card's numbering |
+| 6 | 1 | `ICB_LEDS` | the keyboard's lights: bit 0 Num Lock, 1 Caps Lock, 2 Scroll Lock |
+| 7 | 1 | `ICB_MOUSE` | bit 0: absolute, `IE_X` and `IE_Y` the position within the limits; else relative |
+| 8 | 2 | `ICB_MAXX` | absolute mode's limits |
+| 10 | 2 | `ICB_MAXY` |  |
+
+#### Exit
+
+Carry clear, A 0. What `ICB_WHICH` named is set, then every field filled with the setting now.
+
+#### Errors
+
+`E_BADARG`: the block's length, a bit outside the `ICW_` ones, or a field out of range: nothing is set. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+
+#### Side effects
+
+The settings last until the close or the owner's end, when the open's are put back. The lights are only lights: Caps Lock's state is the card's own, which no register sets (the card's Caps Lock key toggles it); Pause stays Break, its NMI untouched.
+
+#### C
+
+`unsigned in_config(struct in_config *c)`: `c->which` and the fields it names set first; 0 and the settings in `*c`, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+## Group $13: timing
+
+The milliseconds and the ticks since the machine started, a sleep, and the serial card's VIA's timer 1 for a program
+to drive itself ([chapter 7](07-devices.md#timing)). The date and time are group `$00`'s (`OS_TIME_GET`). Interface
+version 1.
+
+<a id="os-1300"></a>
+### $1300 TM_OPEN: own the VIA's timer 1
+
+#### Entry
+
+X `$1300`. A `TM_T1` (1).
+
+#### Exit
+
+Carry clear, A 0. Timer 1 is the caller's: it may write the VIA's `T1CL`, `T1CH`, `T1LL` and `T1LH` and `ACR`'s bits 7-6 (the rest of `ACR` kept as it reads it), and poll `IFR`'s timer 1 flag (bit 6), at `$F86040` on.
+
+#### Errors
+
+`E_BADARG`: another timer. `E_NODEV`: no serial card. `E_BUSY`: a program has it, the caller included.
+
+#### Side effects
+
+`ACR`'s bits 7-6 and the latches are saved, to be put back; timer 1's interrupt is turned off. A program never writes `IER`: timer 1 is polled.
+
+#### C
+
+`unsigned tm_open(unsigned timer)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1301"></a>
+### $1301 TM_CLOSE: give timer 1 back
+
+#### Entry
+
+X `$1301`. A `TM_T1`.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG`: another timer. `E_NOTFOUND`: no program has it; `E_BUSY`: another has.
+
+#### Side effects
+
+`ACR`'s bits 7-6 and the latches put back as the open found them, the flag cleared, the interrupt off. OODOS does the same when the owner ends.
+
+#### C
+
+`unsigned tm_close(unsigned timer)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1302"></a>
+### $1302 TM_MS: the milliseconds since the machine started
+
+#### Entry
+
+X `$1302`.
+
+#### Exit
+
+Carry clear. A the count's low word, X its high: the north bridge's millisecond counter, as the kernel's mirror has it (the clock of every event's `IE_TIME`).
+
+#### Errors
+
+None.
+
+#### Side effects
+
+None. No open is needed.
+
+#### C
+
+`unsigned long tm_ms(void)`.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1303"></a>
+### $1303 TM_TICKS: the kernel's ticks since the machine started
+
+#### Entry
+
+X `$1303`.
+
+#### Exit
+
+Carry clear. A the count's low word, X its high. A tick is `TIB_TICKMS` milliseconds (`TM_INFO`).
+
+#### Errors
+
+None.
+
+#### Side effects
+
+None. No open is needed.
+
+#### C
+
+`unsigned long tm_ticks(void)`.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1304"></a>
+### $1304 TM_SLEEP: wait
+
+#### Entry
+
+X `$1304`. A the milliseconds to wait, 0-65,535.
+
+#### Exit
+
+Carry clear, A 0, when at least that long has passed by `TM_MS`.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+The program waits with interrupts on; Break ends it, as in `CON_IN`. No open is needed.
+
+#### C
+
+`unsigned tm_sleep(unsigned ms)`: 0.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1305"></a>
+### $1305 TM_INFO: the clocks' rates and timer 1's owner
+
+#### Entry
+
+X `$1305`. A/Y a pointer to a block (`TIB_`) whose first word is its room, 2 bytes at least:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `TIB_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `TIB_TICKMS` | the kernel's tick, in milliseconds |
+| 4 | 4 | `TIB_VIAHZ` | the VIA's clock, in Hz: what its timers count |
+| 8 | 2 | `TIB_T1OWNER` | timer 1's owner's process ID, 0 for none |
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much as its room holds (at most `TIB_SIZE`, 10 bytes).
+
+#### Errors
+
+`E_BADARG`: a room under 2.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned tm_info(struct tm_info *t)`: `t->len` set to the room first; 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+## Group $14: serial
+
+COM2, the serial card's second port, for a program to own ([chapter 7](07-devices.md#serial)); COM1 is the
+console's. Interface version 1.
+
+<a id="os-1400"></a>
+### $1400 SIO_OPEN: own a serial port
+
+#### Entry
+
+X `$1400`. A the port: `SIO_COM2` (2).
+
+#### Exit
+
+Carry clear, A 0. The port is the caller's, at 9,600 baud, 8 data bits, no parity, 1 stop bit, no flow control; DTR and RTS asserted; its buffer empty.
+
+#### Errors
+
+`E_BUSY`: `SIO_COM1` (the console's), or COM2 a program has, the caller included. `E_BADARG`: any other number. `E_NODEV`: no serial card.
+
+#### Side effects
+
+The UART's format, divisor and modem lines are saved, to be put back. Bytes are received by COM2's interrupt into OODOS's buffer from here.
+
+#### C
+
+`unsigned sio_open(unsigned port)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1401"></a>
+### $1401 SIO_CLOSE: give a serial port back
+
+#### Entry
+
+X `$1401`. A the port.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+
+#### Side effects
+
+The port's interrupt off, its FIFOs emptied, its format, divisor and modem lines as the open found them; the bytes waiting thrown away. OODOS does the same when the owner ends.
+
+#### C
+
+`unsigned sio_close(unsigned port)`: 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1402"></a>
+### $1402 SIO_CONFIG: a port's speed, format and flow control
+
+#### Entry
+
+X `$1402`. A/Y a pointer to a block (`SCB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SCB_LEN` | the block's length: `SCB_SIZE` (12) or more |
+| 2 | 2 | `SCB_PORT` | `SIO_COM2` |
+| 4 | 4 | `SCB_BAUD` | 50, 75, 110, 150, 300, 600, 1,200, 2,400, 4,800, 9,600, 19,200, 38,400, 57,600 or 115,200 |
+| 8 | 1 | `SCB_BITS` | data bits, 5-8 |
+| 9 | 1 | `SCB_PARITY` | `SIO_PAR_NONE` 0, `ODD` 1, `EVEN` 2, `MARK` 3, `SPACE` 4 |
+| 10 | 1 | `SCB_STOP` | stop bits, 1 or 2 (2 with 5 data bits is 1.5) |
+| 11 | 1 | `SCB_FLOW` | `SIO_FLOW_NONE` 0; `SIO_FLOW_RTS` 1: OODOS drops RTS while its buffer is full, and sends only while CTS is asserted |
+
+#### Exit
+
+Carry clear, A 0. The port set so.
+
+#### Errors
+
+`E_BADARG`: the block's length, or any field out of range: nothing is set. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+
+#### Side effects
+
+Bytes already received stay in the buffer.
+
+#### C
+
+`unsigned sio_config(struct sio_config *c)`: `c->len` set first; 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1403"></a>
+### $1403 SIO_READ: bytes received
+
+#### Entry
+
+X `$1403`. A/Y a pointer to a block (`SRB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SRB_LEN` | the block's length: `SRB_SIZE` (14) or more |
+| 2 | 2 | `SRB_PORT` | `SIO_COM2` |
+| 4 | 2 | `SRB_FLAGS` | `SIO_READ`: `SRF_WAIT` (`$0001`), wait until there is a byte; `SIO_WRITE`: 0 |
+| 6 | 4 | `SRB_BUF` | the bytes, within one bank |
+| 10 | 2 | `SRB_COUNT` | the bytes to move |
+| 12 | 2 | `SRB_DONE` | out: the bytes moved |
+
+#### Exit
+
+Carry clear. Up to `SRB_COUNT` bytes in the buffer, the oldest first; A and `SRB_DONE` the bytes read (0 if none had come and `SRF_WAIT` wasn't asked for).
+
+#### Errors
+
+`E_BADARG`: the block's length, or a flag other than `SRF_WAIT`. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+
+#### Side effects
+
+With `SRF_WAIT` the call waits with interrupts on; Break ends the program. A buffer that was full takes bytes from the UART again (and RTS is asserted again, with flow control).
+
+#### C
+
+`unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done)`: 0 and the bytes read (`done` may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1404"></a>
+### $1404 SIO_WRITE: bytes sent
+
+#### Entry
+
+X `$1404`. A/Y a pointer to a block (`SRB_`), its flags 0:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SRB_LEN` | the block's length: `SRB_SIZE` (14) or more |
+| 2 | 2 | `SRB_PORT` | `SIO_COM2` |
+| 4 | 2 | `SRB_FLAGS` | `SIO_READ`: `SRF_WAIT` (`$0001`), wait until there is a byte; `SIO_WRITE`: 0 |
+| 6 | 4 | `SRB_BUF` | the bytes, within one bank |
+| 10 | 2 | `SRB_COUNT` | the bytes to move |
+| 12 | 2 | `SRB_DONE` | out: the bytes moved |
+
+#### Exit
+
+Carry clear. A and `SRB_DONE` the bytes written: all of them. They are in the UART's transmitter when the call returns, the last up to 16 bytes still going out.
+
+#### Errors
+
+`E_BADARG`: the block's length, or flags not 0. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+
+#### Side effects
+
+The call waits for the transmitter, and with `SIO_FLOW_RTS` for CTS, with interrupts as they were; Break ends the program.
+
+#### C
+
+`unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done)`: 0 and the bytes written (`done` may be 0), or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
+
+#### Status
+
+**built**
+
+<a id="os-1405"></a>
+### $1405 SIO_STATUS: a port's bytes waiting, line errors and modem lines
+
+#### Entry
+
+X `$1405`. A/Y a pointer to a block (`SSB_`) whose first word is its room, 4 bytes at least:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `SSB_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `SSB_PORT` | in: `SIO_COM2` |
+| 4 | 2 | `SSB_WAITING` | bytes received, waiting to be read |
+| 6 | 1 | `SSB_ERRORS` | line errors since the last `SIO_STATUS`: `SSE_OVERRUN` `$02` a byte lost in the UART, `SSE_PARITY` `$04`, `SSE_FRAMING` `$08`, `SSE_BREAK` `$10` |
+| 7 | 1 | `SSB_MSR` | the modem lines now: the UART's MSR (bit 4 CTS, 5 DSR, 6 RI, 7 DCD) |
+| 8 | 1 | `SSB_LSR` | the line now: the UART's LSR |
+| 9 | 1 | `SSB_FLAGS` | `SSF_HELD` `$01`: OODOS's buffer is full, the UART holding the rest until the program reads |
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much as its room holds (at most `SSB_SIZE`, 10 bytes).
+
+#### Errors
+
+`E_BADARG`: a room under 4. `E_BADARG`: a port that isn't one; `E_BUSY`: COM1 (the console's), or COM2 another program has; `E_NOTFOUND`: COM2, which no program has open.
+
+#### Side effects
+
+The line errors are cleared: each is reported once.
+
+#### C
+
+`unsigned sio_status(struct sio_status *s)`: `s->len` and `s->port` set first; 0, or the error.
+
+#### Since
+
+OODOS 2.0-dev build 11
 
 #### Status
 

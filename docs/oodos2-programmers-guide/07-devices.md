@@ -1,0 +1,108 @@
+# 7. Devices
+
+The device groups give a program the machine's devices beyond the console and the card: the USB card's keyboard,
+mouse and gamepads and the game port as events (group `$12`), the clocks and the VIA's timer 1 (`$13`), and COM2
+(`$14`), from stage S12a (OODOS 2.0-dev build 11). Video (`$10`) and sound (`$11`) come with S12's other parts and
+follow the same rules. Each call has its entry in [chapter 3](03-function-reference.md); the design record is
+[hw/future/s12a-devices.md](../../hw/future/s12a-devices.md).
+
+## The rules every device group shares
+
+**A program opens a device and owns it.** The open (`IN_OPEN`, `TM_OPEN`, `SIO_OPEN`) makes the caller the device's
+owner, by its process ID, the same ID its memory and its files carry. The device stays the program's until it closes
+it or ends.
+
+**An exclusive device has one owner at a time.** Another open is `E_BUSY`, the owner's own second open included.
+Every S12a device is exclusive: the input device, timer 1 and COM2. A group whose device can be shared says so in its
+own section.
+
+**A call on a device the caller hasn't opened** is `E_NOTFOUND` if no program has it, `E_BUSY` if another has. A call
+that only reads a state any program may see (`IN_STATUS`, `TM_INFO`) and a clock's calls (`TM_MS`, `TM_TICKS`,
+`TM_SLEEP`) need no open.
+
+**OODOS puts a device back.** The close, and the owner's end however it comes (its exit, a fault, Break), leave the
+device as it was before the open: every setting the program could change is restored, the device's interrupts are as
+OODOS keeps them, and what was waiting for the program (events, bytes) is thrown away. At a program's end OODOS
+closes its files first, then its devices, then frees its memory, the order a program's own clean exit would take. A child that a program runs (`PROC_RUN`) owns its own devices;
+they are put back at its end, the parent's stay its parent's.
+
+**A card that isn't fitted** (or isn't a revision OODOS drives) is `E_NODEV`, 24, at the open. The group is there all
+the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
+
+**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN`, `OS_IFACE_TM`,
+`OS_IFACE_SIO`: 1 each). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
+
+**The calls are the other groups' kind:** a byte or word in A, a block by a pointer in A and Y with its length word
+first, the result in A with carry clear, or carry set and an error from chapter 1's one set. A block that OODOS fills
+takes its room from its length word and is filled with as much as fits.
+
+## Input
+
+Group `$12`. The USB card's events, in a queue of the program's own, apart from the console's keys:
+
+- **a key** pressed or released (`IEK_KEY`): its USB HID usage, the modifiers as they stand after it, and, on a press
+  that makes one, the character the card made of it (`IEF_CHAR`). A key held repeats as the card repeats it: an event
+  of its own with `IEF_REPEAT` and the character, and no release until the key is let go;
+- **the mouse** (`IEK_MOUSE`): its movement and wheel since the last event, and its buttons; in absolute mode
+  (`IN_CONFIG`) its position within the limits;
+- **the game port** (`IEK_GAME`): its three buttons when they change, with the four paddles as they are;
+- **a gamepad** (`IEK_PAD`): its buttons when they change, the pad's number in `IE_UNIT`;
+- **a device** plugged in or out (`IEK_DEVICE`): the card's `DEVICES` and `PADS`.
+
+Each event is 16 bytes, timestamped in milliseconds by `TM_MS`'s clock. The program chooses the kinds at the open
+and changes them with `IN_ENABLE`; a kind not enabled makes no events. It reads with `IN_READ`, waiting or not,
+throws away what is waiting with `IN_FLUSH`, and sees the device's state now (and who owns it) with `IN_STATUS`.
+
+**The queue** holds `IN_QUEUE` events (64; a program doesn't rely on the number). When it is full the newest event is
+dropped and counted (`ISB_LOST`), and the next event put carries `IEF_LOST`, so a program knows its picture of the
+keys or buttons may be out of date and can ask `IN_STATUS`. A key's character goes with its press: a press dropped
+takes its character with it.
+
+**The console still has the keyboard** unless the owner says otherwise. By default every character typed also goes
+to the console, as it does with no owner, so `CON_IN` and the shell's ^C work as ever. An owner that opens with
+`INO_TAKE` keeps the characters typed while it is the running program to itself: they come in its key events only.
+A program it runs (`PROC_RUN`) has the console's keys as usual, and the close gives them back. COM1's keys are the
+console's alone; they make no events. **Break** stays Pause's NMI on the USB card, whatever the owner does, and ends
+the program as it always does.
+
+**The keyboard's settings** are the owner's while it holds the device: the repeat's delay and rate, the layout the
+card makes characters by, the lights, and the mouse's mode and limits (`IN_CONFIG`). They go back at the close. The
+lights are only lights: Caps Lock's state is the card's own, toggled by its key, and no call sets it.
+
+## Timing
+
+Group `$13`. Two clocks any program may read, a sleep, and a timer to own:
+
+- **`TM_MS`**: the milliseconds since the machine started, 32 bits: the north bridge's counter, as the kernel's mirror
+  holds it. Every input event's `IE_TIME` is on this clock.
+- **`TM_TICKS`**: the kernel's ticks since then; a tick is `TIB_TICKMS` milliseconds (`TM_INFO`).
+- **`TM_SLEEP`**: waits A milliseconds, by `TM_MS`, with interrupts on. Break ends the program, as it does while it
+  waits for a key.
+- **Timer 1**, the serial card's VIA's: after `TM_OPEN` the program drives it itself, writing the VIA's registers at
+  `$F86040`: timer 1's counter (`T1CL`, `T1CH`) and latches (`T1LL`, `T1LH`) and `ACR`'s bits 7-6 (its mode; the rest
+  of `ACR` kept as read), and polling `IFR`'s timer 1 flag, bit 6. It never writes `IER`: timer 1's interrupt stays
+  off, and the program polls. `TIB_VIAHZ` is the clock the timer counts. The close, or the program's end, puts
+  `ACR`'s bits 7-6 and the latches back. Timer 2, the rest of the VIA and its ports are OODOS's.
+
+The date and the time of day are group `$00`'s (`OS_TIME_GET`). There is no periodic callback in 2.0: a program that
+wants a beat polls timer 1 or `TM_MS`.
+
+## Serial
+
+Group `$14`. COM2, the serial card's second port, for a program to own; COM1 is the console's, and `SIO_OPEN`
+refuses it (`E_BUSY`).
+
+The open sets 9,600 baud, 8 data bits, no parity, 1 stop bit and no flow control, with DTR and RTS asserted; the
+program changes them with `SIO_CONFIG` (50 to 115,200 baud, 5 to 8 bits, any parity, 1 or 2 stop bits, RTS/CTS flow
+control or none). From the open, **bytes received** go by COM2's interrupt into a buffer OODOS keeps for the program
+(`SIO_BUFFER`, 128 bytes; a program doesn't rely on the number), which `SIO_READ` takes from, waiting or not. When the
+buffer is full the rest wait in the UART's FIFO and, with flow control, RTS is dropped, so a sender that honours it
+stops; nothing is lost until the FIFO itself overflows, which `SIO_STATUS` reports as `SSE_OVERRUN`. **`SIO_WRITE`**
+sends every byte it is given, waiting for the transmitter (and, with flow control, for CTS). `SIO_STATUS` says how
+many bytes wait, the line errors since it was last asked (overrun, parity, framing, break), the modem lines, and
+whether the buffer is full.
+
+The close, or the owner's end, turns COM2's interrupt off, empties its FIFOs and puts its format, speed and modem
+lines back as the open found them.
+
+The serial card's printer port isn't a device in 2.0.

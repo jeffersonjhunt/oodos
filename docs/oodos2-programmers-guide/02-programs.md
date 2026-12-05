@@ -53,7 +53,8 @@ The kernel says nothing when a program ends: its parent reports the end (the she
 | Break (the USB keyboard's Pause), while it runs | `E_BREAK` (7) | `PW_BREAK` |
 | `BRK` or `COP` in its code | `E_FAULT` (8) | `PW_FAULT` |
 
-Whichever way it ends, **its files are closed and then everything its ID holds is freed**: its segments or pages,
+Whichever way it ends, **its files are closed, then its devices are put back as they were before it opened them
+([chapter 7](07-devices.md#the-rules-every-device-group-shares)), and then everything its ID holds is freed**: its segments or pages,
 its direct page, its stack and its command line, and in later stages whatever else it allocated. Its process record
 keeps its exit code until the next program. Then its parent's `PROC_RUN` returns the code and how it ended
 (`PW_EXIT`, `PW_BREAK` or `PW_FAULT`): the end is the parent's to report. Break and a fault end only the running program, never its parent.

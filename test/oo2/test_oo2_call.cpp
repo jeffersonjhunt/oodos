@@ -94,6 +94,30 @@ namespace
             return until(text);
         }
     };
+
+    /// ctest.c's line of OS_VERSION's group table: every group to OS_GROUPS, os.h's versions where there is a group
+    /// (OOFS.BIN up: the files' and the processes' too), 0 for the numbers no group has yet.
+    std::string groups_line()
+    {
+        std::string g = "groups:";
+        for (unsigned i = 0; i < OS_GROUPS; ++i)
+        {
+            unsigned v = 0;
+            switch (i)
+            {
+            case 0x00: v = OS_IFACE_SYS; break;
+            case 0x01: v = OS_IFACE_CON; break;
+            case 0x03: v = OS_IFACE_FS; break;
+            case 0x04: v = OS_IFACE_PROC; break;
+            case 0x12: v = OS_IFACE_IN; break;
+            case 0x13: v = OS_IFACE_TM; break;
+            case 0x14: v = OS_IFACE_SIO; break;
+            default: break;
+            }
+            g += " " + std::to_string(i) + "=" + std::to_string(v);
+        }
+        return g + "\r\n";
+    }
 } // namespace
 
 // ---- a program in C --------------------------------------------------------------------------------------------
@@ -109,10 +133,9 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.0-dev build 10, ROM 0.8, boot record 1\r\n",
-        "groups: 0=" + std::to_string(OS_IFACE_SYS) + " 1=" + std::to_string(OS_IFACE_CON) + " 2=0 3=" +
-            std::to_string(OS_IFACE_FS) + " 4=" + std::to_string(OS_IFACE_PROC) + "\r\n", // (os.h's: OOFS.BIN is up)
-        "block filled: 24\r\n",
+        "OODOS 2.0-dev build 11, ROM 0.8, boot record 1\r\n",
+        groups_line(), // (os.h's: OOFS.BIN is up)
+        "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.0, build left 65535\r\n",
         "function $7F00: error 1\r\n",
         "function $0042: error 1\r\n",
