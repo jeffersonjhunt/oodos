@@ -3,7 +3,7 @@
  * @brief OODOS 2.x's S2, the boot (hw/future/s2-boot.md): the kernel booted from a card by the OO-2's ROM.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The kit (oo2/0.9, BIOS 0.9; the ROM's OS boot since BIOS 0.7) with the test card in its SD slot: tools/mkcard.py's FAT16 card
+ * The kit (oo2/0.10, BIOS 0.10; the ROM's OS boot since BIOS 0.7) with the test card in its SD slot: tools/mkcard.py's FAT16 card
  * with oodos2/kernel's BOOT.BIN in its root (OODOS_CARD, made by test/oo2/CMakeLists.txt). The ROM loads BOOT.BIN at
  * $010000 and calls it with the boot record; the kernel takes the machine and prints its banner on COM1 and the
  * video card's text layer, then idles, echoing COM1.
@@ -18,6 +18,7 @@
  */
 
 #include "kernel_rig.h"
+#include "kit.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -92,7 +93,7 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
     CHECK(!m.said("boot: BOOT.BIN came back"));
     const std::string k = m.kernel();
     CHECK(k.find("\r\n" + TITLE) != std::string::npos);
-    CHECK(k.find("ROM: BIOS 0.9, boot record version 1\r\n") != std::string::npos);
+    CHECK(k.find("ROM: BIOS " + oodos_kit::bios() + ", boot record version 1\r\n") != std::string::npos);
     CHECK(k.find("Cards:\r\n") != std::string::npos);
     if (k.find("video: ") != std::string::npos)
         std::printf("  the kernel said:\n%s\n", k.c_str());
@@ -101,7 +102,7 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
     // The screen: the kernel's lines, and none of the ROM's (it cleared it).
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find(TITLE.substr(0, TITLE.size() - 2) + "\n") != std::string::npos);
-    CHECK(screen.find("ROM: BIOS 0.9, boot record version 1\n") != std::string::npos);
+    CHECK(screen.find("ROM: BIOS " + oodos_kit::bios() + ", boot record version 1\n") != std::string::npos);
     CHECK(screen.find("OODOS: no shell. Return tries again") != std::string::npos); // (82 characters: it wraps)
     CHECK(screen.find("boot:") == std::string::npos);
 
@@ -197,7 +198,7 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
     m.rig.run_for(ms(40)); // the scroll is latched at the next vertical blank
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("line 29\n") != std::string::npos);
-    CHECK(screen.find("OODOS 2.0 build") == std::string::npos);
+    CHECK(screen.find("OODOS 2.1 build") == std::string::npos);
 }
 
 TEST(break_at_idle_is_said_and_a_second_within_a_second_leaves_to_the_roms_monitor)
@@ -260,7 +261,7 @@ TEST(a_record_too_short_too_old_or_whose_table_doesnt_fit_is_refused_and_the_rom
         m.rig.poke_physical(rec + c.offset + 1, static_cast<uint8_t>(v >> 8));
         const bool back = m.until(MONITOR);
         const bool ok = back && m.said("OODOS: the boot record is refused: " + c.said) &&
-                        m.said("boot: BOOT.BIN came back") && !m.said("OODOS 2.0 build");
+                        m.said("boot: BOOT.BIN came back") && !m.said("OODOS 2.1 build");
         if (!ok)
             std::printf("  %s\n", c.what);
         CHECK(ok);

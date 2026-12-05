@@ -168,7 +168,8 @@ ownership test that `plx` broke, a dropped press's character turned into a repea
 13. **P13. Caps Lock can't be set.** The USB card keeps Caps Lock's state itself, and `LEDS` (write-only) lights the
     lamps without changing it, so `IN_CONFIG` sets the lamps only. *Recommendation:* raise with oo-2 (the card's
     owner): a `KBCFG` bit, or `LEDS` setting the state, would let a program set it; the call has room for it
-    (`ICB_LEDS`'s bit 1).
+    (`ICB_LEDS`'s bit 1). **(2026-12-05: built after 2.0 as an addition, [caps-lock.md](caps-lock.md): the card's revision 3,
+    `KBCFG`'s bit 6, and `IN_CONFIG`'s own `ICB_CAPS`, the input group's interface 3; `ICB_LEDS` unchanged.)**
 
 ## For ooe-6502 ##
 

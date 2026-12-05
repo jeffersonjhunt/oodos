@@ -43,7 +43,8 @@ The books are written in phases of their own (decided 2026-10-31):
 - **2.x:** OODOS 2.x's own books, in folders of their own ([hw/future/oodos2.md, D12](../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
   the [Programmer's Guide](oodos2-programmers-guide/README.md) and the
   [User's Guide](oodos2-users-guide/README.md), the reference for what OODOS 2.0 froze
-  ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)); a later 2.x release adds to them.
+  ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)); a later 2.x release adds to them (2.1: Caps Lock,
+  [hw/future/release-2.1.md](../hw/future/release-2.1.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 

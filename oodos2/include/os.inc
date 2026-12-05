@@ -128,7 +128,7 @@ OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (e
 OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
-OS_IFACE_IN     = 2                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events)
+OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
 
@@ -451,19 +451,25 @@ ISB_PADDLES     = 16                   ; 4: the paddles now, 0-255 each
 ISB_SIZE        = 20
 ISF_TAKEN       = $01                  ; the console's keys are taken (INO_TAKE)
 ; IN_CONFIG's block: what ICB_WHICH names is set; then every field is filled with the setting now
-ICB_LEN         = 0                    ; 2: its length, 12
+ICB_LEN         = 0                    ; 2: its length, 12 (14 with ICB_CAPS, interface 3)
 ICB_WHICH       = 2                    ; 2: ICW_
 ICB_REPEAT      = 4                    ; 1: the repeat: bits 0-3 the rate ((n + 1) x 33 ms), 4-5 the delay ((n + 1) x 250 ms)
 ICB_LAYOUT      = 5                    ; 1: the keyboard's layout, 0-15 (0 US)
 ICB_LEDS        = 6                    ; 1: the lights: bit 0 Num Lock, 1 Caps Lock, 2 Scroll Lock
+                                       ;   (the USB card's revision 3: Caps Lock's light is the card's, bit 1 ignored)
 ICB_MOUSE       = 7                    ; 1: the mouse: bit 0 absolute (IE_X, IE_Y its position), else relative
 ICB_MAXX        = 8                    ; 2: absolute mode's limits
 ICB_MAXY        = 10                   ; 2
-ICB_SIZE        = 12
+ICB_CAPS        = 12                   ; 1: (interface 3) Caps Lock: ICC_ON, or ICC_NONE (filled: the card can't say)
+                                       ; 1: reserved, 0
+ICB_SIZE        = 14
 ICW_REPEAT      = $0001
 ICW_LAYOUT      = $0002
 ICW_LEDS        = $0004
 ICW_MOUSE       = $0008                ; the mode and both limits
+ICW_CAPS        = $0010                ; (interface 3) Caps Lock, ICB_CAPS: a block of 14 bytes, the USB card's revision 3 or later
+ICC_ON          = $01                  ; ICB_CAPS: Caps Lock is on
+ICC_NONE        = $80                  ;   (filled) the card neither reads nor sets it: its revision 2
 
 ; --- group $13, timing --------------------------------------------------------------------------------------------
 TM_T1           = 1                    ; TM_OPEN's, TM_CLOSE's timer: the VIA's timer 1

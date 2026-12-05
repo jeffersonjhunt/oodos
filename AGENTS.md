@@ -5,7 +5,7 @@ Read this before writing a program, a driver or a test for OODOS on the OO-1. It
 
 This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI,
 GW-BASIC and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
-OO-2: 2.0, its interfaces frozen (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS
+OO-2: 2.1, the current release (2.0 froze its interfaces, tag `oodos-2.0`; 2.1 adds to them)**; it won't run on the OO-1, and there are no tests of older OODOS
 or GW-BASIC.
 
 **The OO-1's register map is [`oo1/`](oo1/MANIFEST):** a frozen copy of oo-1 v1.0's `backplane/bios/backplane.inc`

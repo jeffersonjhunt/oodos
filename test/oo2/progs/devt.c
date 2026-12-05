@@ -8,6 +8,8 @@
  *   ie KINDS          in_enable        if                 in_flush
  *   ir MAX WAIT       in_read: "ir: e=E n=N", then a line an event "ev KIND FLAGS UNIT MODS TIME CODE X Y Z CHAR"
  *   is                in_status        ik WHICH REPEAT LAYOUT LEDS MOUSE MAXX MAXY   in_config
+ *   kc WHICH CAPS     (interface 3) in_config with the settings as read, then WHICH and CAPS (ICB_CAPS) set:
+ *                     "kc: e=E caps=C leds=L"; k12 the same with the block's length 2.0's, 12 (os_call)
  *   cs                con_status       cg                 con_getc
  *   ms, tk            tm_ms, tm_ticks  sl MS              tm_sleep, and the milliseconds it took by tm_ms
  *   ti                tm_info          to T, tc T         tm_open, tm_close
@@ -224,6 +226,28 @@ static void one(char *c)
         kv(" m=", k.mouse);
         kv(" mx=", k.maxx);
         kv(" my=", k.maxy);
+    } else if (is(w, "kc") || is(w, "k12")) {
+        struct in_config k;
+        unsigned which = (unsigned)num(&c), caps = (unsigned)num(&c);
+        unsigned long a = (unsigned long)&k;
+        k.which = 0;
+        k.repeat = k.layout = k.leds = k.mouse = 0;
+        k.maxx = k.maxy = 0;
+        k.caps = 0;
+        k.reserved = 0;
+        e = in_config(&k); /* the settings now (every field in range: 0), then passed back */
+        if (!e) {
+            k.which = (uint16_t)which;
+            k.caps = (uint8_t)caps;
+            if (is(w, "k12")) {
+                k.len = 12;
+                e = os_call(IN_CONFIG, (unsigned)a, (unsigned)(a >> 16), 0);
+            } else
+                e = in_config(&k);
+        }
+        kv(w[1] == '1' ? "k12: e=" : "kc: e=", e);
+        kv(" caps=", k.caps);
+        kv(" leds=", k.leds);
     } else if (is(w, "cs")) {
         kv("cs: n=", (unsigned)con_status());
     } else if (is(w, "cg")) {

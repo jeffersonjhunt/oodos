@@ -409,7 +409,7 @@ library's row.)
 | deferred | **Lending COM1** to a program when the console is elsewhere: not built | S12a P8 |
 | deferred | **A send buffer** by the transmit interrupt (same call): not built | S12a P9 |
 | deferred | **COM1's RTS** following the console's hold: not built, until a real terminal needs it | s-usbkbd P4 |
-| deferred | **Setting Caps Lock:** blocked by the USB card (oo-2: a `KBCFG` bit, or `LEDS` setting the state) | S12a P13 |
+| built after 2.0 | **Setting Caps Lock:** built 2026-12-05 as an addition (branch `feat/caps-lock`, build 17): the USB card's revision 3 (`$B3`, oo-2's `KBCFG` bit 6, the card driving its light; kit `oo2/0.10`), `IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`, the input group's interface 3 ([caps-lock.md](caps-lock.md)) | S12a P13 |
 | deferred | **A time zone or UTC** at `TMB_`'s end: not built | s-rtc P1 |
 | deferred | **Surfaces without the display held:** not built | S12b P3 |
 | deferred | **Video's `RECT_WRITE`, `RECT_READ` and `MEM_FILL`**, and a surface read back (`MEM_READ`) to a file: not built | S12b P9, S12e |
@@ -628,7 +628,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 10 | no printer port | after 2.0 | deferred (d) |
 | 11 | `E_NODEV` (24) | keep | **freezes** |
 | 12 | `OS_GROUPS` `$15`; `VER` lists the groups there | keep | **freezes** |
-| 13 | Caps Lock can't be set | raise with oo-2 | deferred (d), blocked by the card |
+| 13 | Caps Lock can't be set | raise with oo-2 | deferred (d), blocked by the card; **built after 2.0** (2026-12-05: the card's revision 3, interface 3, [caps-lock.md](caps-lock.md)) |
 
 ### S12b, video ([s12b-video.md](s12b-video.md#the-proposed-choices)) ###
 
