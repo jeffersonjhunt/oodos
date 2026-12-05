@@ -196,3 +196,202 @@ k_ms_late:
         plx
         pla
         rts
+
+; --- group $13, timing (stage S12a: hw/future/s12a-devices.md) ---------------------------------------------------
+; The clocks (TM_MS, the mirror's milliseconds; TM_TICKS, the tick's count), a sleep that Break ends, and the VIA's
+; timer 1 for a program to own (PROPOSED, P5): once TM_OPEN has given it to the program, the program writes timer 1's
+; counter and latches and ACR's bits 7-6 itself (the rest of ACR kept as it reads it) and polls IFR's timer 1 flag,
+; as 1.x allowed; never IER, which keeps timer 1's interrupt off. The close, or the owner's end (tm_end, from
+; dev_end), puts ACR's bits 7-6 and the latches back as the open found them, and clears the flag. The time of day is
+; group $00's (OS_TIME_GET).
+
+        .bss
+tm_own:         .res    1              ; timer 1's owner's process ID, 0 for none
+tm_acr:         .res    1              ; saved at the open: ACR's bits 7-6,
+tm_lat:         .res    2              ;   timer 1's latches
+tm_t0:          .res    4              ; TM_SLEEP: its start
+tm_ms:          .res    2              ;   and its length
+tm_blk:         .res    TIB_SIZE       ; TM_INFO's block, made here and copied
+tm_n:           .res    2
+
+        .code
+
+; tm_release: timer 1 given back: ACR's bits 7-6 and the latches as the open found them, its flag cleared, its
+; interrupt off, no owner. Interrupts off. A changed.
+tm_release:
+        .a8
+        .i16
+        lda     f:VIA_ACR
+        and     #$3F
+        ora     tm_acr
+        sta     f:VIA_ACR
+        lda     tm_lat
+        sta     f:VIA_T1LL
+        lda     tm_lat + 1
+        sta     f:VIA_T1LH             ; (the latch's high byte: no count started; IFR's flag cleared)
+        lda     f:VIA_T1CL             ; (and a read of the counter's low byte clears it too)
+        lda     #VIA_IRQ_T1
+        sta     f:VIA_IER              ; (bit 7 clear: off)
+        stz     tm_own
+        rts
+
+; tm_end: (dev_end) A (8 bits) the ID of a program that has ended: timer 1 given back if it held it. A changed.
+tm_end:
+        .a8
+        .i16
+        cmp     tm_own
+        bne     :+
+        php
+        sei
+        jsr     tm_release
+        plp
+:       rts
+
+; TM_OPEN: A the timer (TM_T1). Timer 1's registers the caller's from here. A 0.
+tm_open:
+        .a16
+        .i16
+        cmp     #TM_T1
+        bne     tm_bad
+        A8
+        lda     f:SER_ID               ; the VIA is the serial card's
+        cmp     #SER_ID_V1
+        A16
+        beq     :+
+        lda     #E_NODEV
+        sec
+        rts
+:       ldx     #.loword(tm_own)
+        jsr     dv_claim
+        bcs     @ret
+        php
+        sei
+        A8
+        lda     f:VIA_ACR
+        and     #$C0
+        sta     tm_acr
+        lda     f:VIA_T1LL
+        sta     tm_lat
+        lda     f:VIA_T1LH
+        sta     tm_lat + 1
+        lda     #VIA_IRQ_T1
+        sta     f:VIA_IER              ; its interrupt off: the program polls it
+        plp
+        A16
+        lda     #0
+        clc
+@ret:   rts
+tm_bad: lda     #E_BADARG
+        sec
+        rts
+
+; TM_CLOSE: A the timer (TM_T1). A 0.
+tm_close:
+        .a16
+        .i16
+        cmp     #TM_T1
+        bne     tm_bad
+        ldx     #.loword(tm_own)
+        jsr     dv_mine
+        bcs     :+
+        php
+        sei
+        A8
+        jsr     tm_release
+        plp
+        A16
+        lda     #0
+        clc
+:       rts
+
+; TM_MS: A (low) and X (high) the milliseconds since the machine started (k_ms_read).
+tm_getms:
+        .a16
+        .i16
+        A8
+        jsr     k_ms_read
+        A16
+        txa
+        phy
+        plx
+        clc
+        rts
+
+; TM_TICKS: A (low) and X (high) the kernel's ticks since the machine started.
+tm_ticks:
+        .a16
+        .i16
+        php
+        sei
+        lda     f:k_ticks + 2
+        tax
+        lda     f:k_ticks
+        plp
+        clc
+        rts
+
+; TM_SLEEP: A the milliseconds to wait, with interrupts on; Break ends the program. A 0.
+tm_sleep:
+        .a16
+        .i16
+        sta     tm_ms
+        A8
+        jsr     k_ms_read
+        stx     tm_t0
+        sty     tm_t0 + 2
+        cli
+@wait:  bit     k_brk
+        bpl     :+
+        ldx     k_prog
+        beq     :+
+        jmp     prog_break
+:       jsr     k_ms_read
+        A16
+        txa
+        sec
+        sbc     tm_t0
+        tax
+        tya
+        sbc     tm_t0 + 2
+        bne     @done                  ; (65,536 ms or more: past any A)
+        cpx     tm_ms
+        A8
+        bcc     @wait
+@done:  A16
+        lda     #0
+        clc
+        rts
+
+; TM_INFO: A/Y a block (TIB_), its length the room (2 at least): the tick's period, the VIA's clock, timer 1's
+; owner. Filled with as much as fits. A 0.
+tm_info:
+        .a16
+        .i16
+        ldx     #2
+        jsr     dv_block
+        bcs     @ret
+        cmp     #TIB_SIZE
+        bcc     :+
+        lda     #TIB_SIZE
+:       sta     tm_n
+        sta     tm_blk + TIB_LEN
+        lda     #OS_TICK_MS
+        sta     tm_blk + TIB_TICKMS
+        lda     #.loword(HZ)
+        sta     tm_blk + TIB_VIAHZ
+        lda     #.hiword(HZ)
+        sta     tm_blk + TIB_VIAHZ + 2
+        lda     tm_own
+        and     #$00FF
+        sta     tm_blk + TIB_T1OWNER
+        A8
+        ldy     #0
+:       lda     tm_blk,y
+        sta     [dv_p],y
+        iny
+        cpy     tm_n
+        bcc     :-
+        A16
+        lda     #0
+        clc
+@ret:   rts

@@ -754,6 +754,7 @@ static struct os_version ver;
 static int c_ver(char *a)
 {
     unsigned e, i;
+    int first;
 
     memset(&ver, 0, sizeof ver);
     ver.len = sizeof ver;
@@ -776,14 +777,17 @@ static int c_ver(char *a)
     out("; the shell ");
     outu(SH_VERSION);
     outnl();
-    out("Interfaces:");                     /* each group's version, OS_VERSION's */
+    out("Interfaces:");                     /* each group's version, OS_VERSION's: the groups there (not 0) */
+    first = 1;
     for (i = 0; i < ver.ngroups && i < OS_GROUPS; i++) {
-        out(" $0");
-        outu(i);
+        if (!ver.group[i])
+            continue;
+        out(first ? " $" : ", $");
+        first = 0;
+        outc("0123456789ABCDEF"[i >> 4 & 15]);
+        outc("0123456789ABCDEF"[i & 15]);
         outc(' ');
         outu(ver.group[i]);
-        if (i + 1 < ver.ngroups && i + 1 < OS_GROUPS)
-            outc(',');
     }
     outnl();
     return 0;
