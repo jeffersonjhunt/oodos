@@ -35,7 +35,19 @@ A = X = `$FF`.
 
 ## Questions for the owner ##
 
-Raised by preparing the freeze; none is answered anywhere yet. Each has a recommendation.
+Raised by preparing the freeze. Each has a recommendation.
+
+**Decided (the owner, 2026-12-05, "as recommended on the freeze decisions"):**
+
+- **1:** as recommended. oofs freezes format version 1 (version 0's layout, the header's `version` 1, tag
+  `format-1`) before the tag, and `OOFS_PIN` moves to it.
+- **2, 3, 4, 5, 6, 9, 10, 11:** as recommended.
+- **7:** every open PROPOSED choice in [e](#e-the-proposed-choices-still-open) is decided as recommended. The 100 that
+  touch the interface freeze as built.
+- **8, overriding the recommendation below:** the memory group is **not** deferred. It is built before the freeze, as
+  stage **S12f**: allocate, free and info for pages and banks, owned by the caller's ID over the kernel's allocator,
+  and freed at the program's end. It is part of 2.0.
+- **The table's "0 without `OOFS.BIN`"** is removed (see [`OOFS.BIN`](#oofsbin)).
 
 1. **OOFS's on-disk format is still version 0, "a working draft",** whose own rule says "Version 1 is the first
    frozen one, before OODOS 2.x's driver ships" and "images made to version 0 are disposable" (oofs
