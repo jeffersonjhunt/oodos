@@ -33,6 +33,26 @@ unsigned os_time_set(const struct os_time *t)
     return os_call(OS_TIME_SET, (unsigned)p, (unsigned)(p >> 16), 0);
 }
 
+/* ---- S8's: the status, the notices, the monitor ---- */
+
+unsigned os_status(struct os_status *st)
+{
+    unsigned long p = (unsigned long)st;
+
+    st->len = sizeof *st;
+    return os_call(OS_STATUS, (unsigned)p, (unsigned)(p >> 16), 0);
+}
+
+void os_notice(void)
+{
+    os_call(OS_NOTICE, 0, 0, 0);
+}
+
+unsigned os_monitor(void)
+{
+    return os_call(OS_MONITOR, 0, 0, 0);
+}
+
 void con_putc(int c)
 {
     os_call(CON_OUT, (unsigned)c & 0xFFu, 0, 0);

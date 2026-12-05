@@ -1,0 +1,561 @@
+# 3. Commands
+
+An entry for each of the shell's built-in commands, in alphabetical order, from
+[the template](../templates/shell-command.md). A command's name is taken in either case; its arguments are words,
+split at spaces, and a word in double quotes may hold spaces. `[ ]` in a form marks what may be left out. Any
+other name is a program ([chapter 2](02-volumes-and-programs.md#programs)). An error is said as the command's name,
+what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
+
+| Command | What |
+|---|---|
+| [`CD`](#sh-cd) | the current folder |
+| [`COPY`](#sh-copy) | copy a file |
+| [`DATE`](#sh-date) | the date and time, or set them |
+| [`DELETE`](#sh-delete) | delete a file or an empty folder |
+| [`DIR`](#sh-dir) | a folder's entries |
+| [`ECHO`](#sh-echo) | say the rest of the line |
+| [`EXIT`](#sh-exit) | end this shell |
+| [`HELP`](#sh-help) | the built-in commands |
+| [`INFO`](#sh-info) | a file's or folder's details |
+| [`MKDIR`](#sh-mkdir) | make a folder |
+| [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
+| [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one |
+| [`RENAME`](#sh-rename) | rename, or move within a volume |
+| [`SETTYPE`](#sh-settype) | a file's type and creator |
+| [`STATUS`](#sh-status) | the system's counts |
+| [`TIME`](#sh-time) | the time, or set it |
+| [`TYPE`](#sh-type) | show a text file |
+| [`VER`](#sh-ver) | the versions |
+
+<a id="sh-cd"></a>
+### CD: the current folder
+
+#### Forms
+
+```
+CD
+CD path
+```
+
+#### Output
+
+With no path, the current folder, as the prompt shows it, on a line. With a path, nothing: the prompt shows the new folder. A volume's name alone, typed as a command, is the same as `CD` to it: `APPS:`.
+
+#### Errors
+
+`CD: path: not found` (no such folder), `CD: path: not a folder`, and the other errors of [chapter 2](02-volumes-and-programs.md#errors).
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> CD APPS:/BIN
+APPS:/BIN> CD ..
+APPS:/> CD
+APPS:/
+```
+
+<a id="sh-copy"></a>
+### COPY: copy a file
+
+#### Forms
+
+```
+COPY from to
+```
+
+#### Output
+
+`n bytes copied to PATH`. The copy takes the file's type and creator. If `to` is a folder, the copy goes in it under the same name; a file of that name there is replaced.
+
+#### Errors
+
+`COPY: from: a folder` (only files are copied), `COPY: what? (HELP says how)` (a path left out), `COPY: path: not found`, `COPY: path: the volume is full`, `COPY: path: write-protected or read-only`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> COPY /System/Startup APPS:/
+133 bytes copied to APPS:/Startup
+```
+
+<a id="sh-date"></a>
+### DATE: the date and time, or set them
+
+#### Forms
+
+```
+DATE
+DATE yyyy-mm-dd
+DATE yyyy-mm-dd hh:mm
+DATE yyyy-mm-dd hh:mm:ss
+```
+
+#### Output
+
+`yyyy-mm-dd hh:mm:ss Weekday`, from the real-time clock: after setting it too. A date given alone keeps the clock's time of day (midnight, if the clock had none). The clock keeps the time with the power off, on its battery; files are dated from it.
+
+#### Errors
+
+`DATE: the clock isn't set` (it lost its time: set it), `DATE: an argument is out of range` (no such date, or a year outside 2000-2199), `DATE: yyyy-mm-dd, then hh:mm or hh:mm:ss if the time too` (not a date).
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> DATE 2027-03-04 05:06
+2027-03-04 05:06:00 Thursday
+```
+
+<a id="sh-delete"></a>
+### DELETE: delete a file or an empty folder
+
+#### Forms
+
+```
+DELETE path
+```
+
+#### Output
+
+Nothing.
+
+#### Errors
+
+`DELETE: path: the folder isn't empty`, `DELETE: path: not found`, `DELETE: path: write-protected or read-only` (a read-only volume, or a locked file), `DELETE: what? (HELP says how)`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-dir"></a>
+### DIR: a folder's entries
+
+#### Forms
+
+```
+DIR
+DIR path
+```
+
+#### Output
+
+Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as its name, its length and its type; then the count: `n files, n bytes; n folders`. With no path, the current folder's. A path to a file gives that file's line.
+
+#### Errors
+
+`DIR: path: not found`, and the other errors of [chapter 2](02-volumes-and-programs.md#errors).
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+APPS:/BIN> DIR
+ASM.816                         424  X816
+PLAIN/
+TOOL/                           bundle
+TWO.816                         5781  X816
+2 files, 6205 bytes; 2 folders
+```
+
+<a id="sh-echo"></a>
+### ECHO: say the rest of the line
+
+#### Forms
+
+```
+ECHO text
+```
+
+#### Output
+
+The text, as typed (but a comment, a ` ;` and after), on a line. For Startup's messages.
+
+#### Errors
+
+None.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-exit"></a>
+### EXIT: end this shell
+
+#### Forms
+
+```
+EXIT
+EXIT code
+```
+
+#### Output
+
+Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The shell OODOS started is started again, without Startup, in the same folder; a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
+
+#### Errors
+
+`EXIT: a code is 0 to 65535`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-help"></a>
+### HELP: the built-in commands
+
+#### Forms
+
+```
+HELP
+```
+
+#### Output
+
+Each built-in, with a few words and its forms, a line each; then where other names are looked for.
+
+#### Errors
+
+None.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-info"></a>
+### INFO: a file's or folder's details
+
+#### Forms
+
+```
+INFO path
+```
+
+#### Output
+
+Its name and kind: for a file its length, type and creator, for a folder (or a bundle) its entries; its flags (`locked`, `hidden`, `system`, `bundle`, `custom icon`, `archived`, or `none`); when it was made and last changed; the bytes of its attributes.
+
+#### Errors
+
+`INFO: path: not found`, `INFO: what? (HELP says how)`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> INFO /System/SHELL.816
+SHELL.816: a file, 23751 bytes; type X816, creator none
+  flags: none
+  created 2026-12-04 17:15:40; modified 2026-12-04 17:15:40
+  attributes: 0 bytes
+```
+
+<a id="sh-mkdir"></a>
+### MKDIR: make a folder
+
+#### Forms
+
+```
+MKDIR path
+```
+
+#### Output
+
+Nothing.
+
+#### Errors
+
+`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-monitor"></a>
+### MONITOR: leave OODOS for the ROM's monitor
+
+#### Forms
+
+```
+MONITOR
+```
+
+#### Output
+
+`OODOS: to the ROM's monitor`, after the volumes are written to the card; then the ROM's monitor's prompt. OODOS doesn't come back: a reset boots the card again. Break twice within a second does the same.
+
+#### Errors
+
+`MONITOR: no such function`: the ROM is older than BIOS 0.8, which can't be gone back to safely; OODOS stays.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-mount"></a>
+### MOUNT: the volumes, and mount or unmount one
+
+#### Forms
+
+```
+MOUNT
+MOUNT NAME: FILE
+MOUNT NAME: FILE /RO
+MOUNT NAME: /D
+```
+
+#### Output
+
+Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, `read-only` if it is, and its label. With a name and a file: the OOFS image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `/RO` mounts it read-only. With `/D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
+
+#### Errors
+
+`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS volume OODOS reads`, `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file is mounted already), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: /X? (/RO, or /D alone)`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> MOUNT APPS: APPS.OOF
+APPS: mounted (APPS.OOF)
+SYSTEM:/> MOUNT
+SYSTEM:   2048 KB, 1931 KB free; 4 files, 3 folders; "System"
+APPS:     512 KB, 408 KB free; 8 files, 4 folders; "Apps"
+```
+
+<a id="sh-rename"></a>
+### RENAME: rename, or move within a volume
+
+#### Forms
+
+```
+RENAME from to
+```
+
+#### Output
+
+Nothing.
+
+#### Errors
+
+`RENAME: from: not found`, `RENAME: from: the name is taken` (`to` is there), `RENAME: from: an argument is out of range` (a move to another volume: copy it, then delete it), `RENAME: what? (HELP says how)`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-settype"></a>
+### SETTYPE: a file's type and creator
+
+#### Forms
+
+```
+SETTYPE path TYPE
+SETTYPE path TYPE CREATOR
+```
+
+#### Output
+
+Nothing. The type, and the creator if given, each 1 to 4 characters, padded with spaces to 4. `X816` marks a program; `TEXT` a text file.
+
+#### Errors
+
+`SETTYPE: a type or creator is 1 to 4 characters`, `SETTYPE: path: not found`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-status"></a>
+### STATUS: the system's counts
+
+#### Forms
+
+```
+STATUS
+```
+
+#### Output
+
+Three lines: how long OODOS has been up, in milliseconds and ticks, and the interrupts it counted (spurious ones, and ones from a card with no driver); the keys lost to a full queue and the programs running (the shell counts as one); the memory free, and bank 0's pool free. ^T at the prompt says the same.
+
+#### Errors
+
+None.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> STATUS
+Status: up 25310 ms, 2531 ticks; IRQs: 0 spurious, 0 unclaimed
+Keys: 0 lost to a full queue; programs: 1 running
+Memory: 15153 KB free; bank 0's pool 45824 bytes free
+```
+
+<a id="sh-time"></a>
+### TIME: the time, or set it
+
+#### Forms
+
+```
+TIME
+TIME hh:mm
+TIME hh:mm:ss
+```
+
+#### Output
+
+`hh:mm:ss`, from the real-time clock: after setting it too. The date is kept.
+
+#### Errors
+
+`TIME: the clock isn't set` and `TIME: set the date with it first: DATE yyyy-mm-dd hh:mm` (a clock with no date takes `DATE`), `TIME: hh:mm or hh:mm:ss`, `TIME: an argument is out of range`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-type"></a>
+### TYPE: show a text file
+
+#### Forms
+
+```
+TYPE path
+```
+
+#### Output
+
+The file's bytes, as they are, on the console; a line ended by LF alone is shown as a line. ^C stops it (checked between each 4 KB); another key is ignored.
+
+#### Errors
+
+`TYPE: path: not found`, `TYPE: path: a folder`, `TYPE: what? (HELP says how)`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="sh-ver"></a>
+### VER: the versions
+
+#### Forms
+
+```
+VER
+```
+
+#### Output
+
+Two lines: OODOS's version and build, the ROM BIOS's version and the shell's own; then each group of calls' interface version, the Programmer's Guide's `OSV_GROUPS`.
+
+#### Errors
+
+None.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> VER
+OODOS 2.0-dev build 8; ROM BIOS 0.8; the shell 1
+Interfaces: $00 3, $01 1, $02 0, $03 1, $04 1
+```

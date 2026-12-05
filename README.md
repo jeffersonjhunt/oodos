@@ -22,6 +22,7 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
 | [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: copies of oo-2's `backplane.inc` and its ROM's `bios.inc` (the boot record's names), refreshed by `tools/oo2_refresh.py` |
 | [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot (stages S2, [hw/future/s2-boot.md](hw/future/s2-boot.md), and S3, interrupts, time and memory, [hw/future/s3-irq-mem.md](hw/future/s3-irq-mem.md)); `tools/mkcard.py` puts it on a test card |
+| [`oodos2/shell/`](oodos2/shell/), [`oodos2/Makefile`](oodos2/Makefile) | OODOS 2.x's shell, `SHELL.816` (stage S8, [hw/future/s8-shell.md](hw/future/s8-shell.md)); `make -C oodos2 card` builds a bootable card (`tools/mksyscard.py`); its book is the [2.x User's Guide](docs/oodos2-users-guide/README.md) |
 | [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
 | [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API; the kernel's allocator run on the host in the API's 65816 core |
 | [`basic/`](basic/) | BASIC programs for the demo card |
@@ -72,8 +73,8 @@ so they need Docker and the toolchain's image too (`tools/toolchain/build.sh ima
 take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at the commit `OOFS_PIN`
 names, by `git archive` into the build tree, and build `OOFS.BIN` from it in the same container: `OOFS_REPO` (a CMake
 cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
-oofs's `oofs` command from the same tree to put their `.816` programs on a volume. Nothing of oofs is copied into
-this repository.
+oofs's `oofs` command from the same tree to put their `.816` programs on a volume, and S8's shell tests boot cards
+`tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):

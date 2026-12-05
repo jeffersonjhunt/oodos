@@ -18,6 +18,9 @@
 #define OS_EXIT         0x0001u /* end the program with an exit code */
 #define OS_TIME_GET     0x0002u /* the date and time now, into a struct os_time */
 #define OS_TIME_SET     0x0003u /* set the real-time clock from a struct os_time */
+#define OS_STATUS       0x0004u /* (S8) the uptime, interrupts, keys lost, programs and memory, into a struct os_status */
+#define OS_NOTICE       0x0005u /* (S8) what the kernel has kept to say (an unclaimed IRQ, a card change), said now */
+#define OS_MONITOR      0x0006u /* (S8) leave OODOS for the ROM's monitor; back only with an older ROM (E_NOFUNC) */
 #define CON_OUT         0x0100u /* a character to the console */
 #define CON_IN          0x0101u /* wait for a key */
 #define CON_STATUS      0x0102u /* is a key waiting? */
@@ -50,7 +53,7 @@
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       5u      /* groups $00-$04: $02 (memory) has no functions yet, its version 0 */
-#define OS_IFACE_SYS    2u      /* 2: OS_TIME_GET and OS_TIME_SET */
+#define OS_IFACE_SYS    3u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8) */
 #define OS_IFACE_CON    1u
 #define OS_IFACE_FS     1u      /* group $03's, when OOFS.BIN is loaded (else 0) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
@@ -102,6 +105,21 @@ struct os_time {
     uint8_t hour, minute, second; /* 0-23, 0-59, 0-59 */
     uint8_t weekday;            /* out: 1-7, 1 Sunday (OS_TIME_SET works it out) */
     uint16_t ms;                /* out: 0-999 (OS_TIME_SET starts the second at the call) */
+};
+
+/* OS_STATUS's block (S8, os.inc's STB_): what the kernel counts. Set len to its size before the call; OODOS fills as
+ * much as fits and sets len to the bytes it filled. */
+struct os_status {
+    uint16_t len;               /* in: the room (2 at least); out: the bytes filled */
+    uint16_t flags;             /* reserved, 0 */
+    uint32_t ms;                /* the milliseconds since the machine started */
+    uint32_t ticks;             /* the kernel's ticks since then */
+    uint16_t spurious;          /* spurious interrupts */
+    uint16_t unclaimed;         /* interrupts no driver claimed, their cards silenced */
+    uint16_t keys_lost;         /* keys a full queue dropped (stops at 65,535) */
+    uint16_t procs;             /* programs running, the caller among them */
+    uint32_t free;              /* the memory free, in bytes */
+    uint32_t pool;              /* bank 0's pool free, in bytes */
 };
 
 /* Group $03, files (S6): OOFS volumes, paths and handles (hw/future/s6-oofs.md). Every block below starts with its
@@ -241,6 +259,9 @@ unsigned os_version(struct os_version *v);      /* 0 or the error; v->len set fi
 void os_exit(unsigned code);                    /* never returns */
 unsigned os_time_get(struct os_time *t);        /* 0 or the error (E_NOTIME: the clock isn't set); t->len set */
 unsigned os_time_set(const struct os_time *t);  /* 0 or the error; year to second read, t->len set to sizeof first */
+unsigned os_status(struct os_status *s);        /* (S8) 0 or the error; s->len set to sizeof first */
+void os_notice(void);                           /* (S8) the kernel's notices said on the console now */
+unsigned os_monitor(void);                      /* (S8) never returns, but E_NOFUNC with a ROM older than BIOS 0.8 */
 
 /* Group 1, the console. */
 void con_putc(int c);                           /* c's low 8 bits */

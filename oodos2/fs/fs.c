@@ -1197,21 +1197,6 @@ unsigned fs_lread(uint32_t pos, void *buf, uint16_t n)
     return got == n ? 0 : E_BADPROG;
 }
 
-/* rec's current volume set to the first one mounted, its root (^R's START.816). 1, or 0 with none mounted. */
-int fs_firstvol(uint8_t *rec)
-{
-    uint8_t i;
-
-    for (i = 0; i < FS_VOLUMES; i++)
-        if (vols[i].used) {
-            rec[FS_PR_VOLUME] = (uint8_t)(i + 1);
-            rec[FS_PR_VOLUME + 1] = vols[i].gen;
-            memset(rec + FS_PR_FOLDER, 0, 4);
-            return 1;
-        }
-    return 0;
-}
-
 /* PROC_CWD: proc's current volume and folder as "NAME:/a/b" into the caller's buf (cap bytes, its 0 included); its
  * length in *len. E_NOTFOUND with no current volume, E_BADARG if it doesn't fit. Built from the folder up, by
  * each folder's parent, into pbuf2 from its end. */

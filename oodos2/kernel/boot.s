@@ -24,11 +24,14 @@
 ;      video card's text surface;
 ;   6. prints the banner, the ROM, the RAM and the card table from the record, the memory free, the time-base and
 ;      its own process, then (S5) the cache and the SD card, on both;
-;   7. idles: what is typed is echoed to the console (S4's P9: the key queue, COM1's and the USB keyboard's: kbd.s),
-;      but ^T, which gives a status line (the time, the ticks, the interrupts counted, the keys lost, the memory
-;      free), and ^R, which starts the program at $020000 (S4: oscall.s's
-;      prog_run, back here when it ends), or with none there (S7) /START.816 on the first mounted volume (run.s); an unclaimed IRQ irq.s silenced, a Break, and (S5) an SD card put in or
-;      taken out, are dealt with here.
+;   7. (S8, hw/future/s8-shell.md) mounts the card's SYSTEM.OOF as SYSTEM: and runs the shell, SYSTEM:/System/
+;      SHELL.816, again each time it ends (run.s's sys_start), which never comes back while the shell can run;
+;   8. if it can't (no SYSTEM.OOF, no shell, or the shell faulted, said by sys_start), the kernel's console
+;      (k_console), the idle loop of S2-S7 cut down: Return tries the system again; ^T gives a status line (the time,
+;      the ticks, the interrupts counted, the keys lost, the memory free); Break, twice within a second, the ROM's
+;      monitor; an unclaimed IRQ irq.s silenced and (S5) an SD card put in or taken out are said; other keys are
+;      echoed, so the keyboard can be seen to work. The debugging kernel (K_DEBUG) keeps S4's ^R there too: the OO2P
+;      program at $020000 (oscall.s's prog_run), back here when it ends, for the earlier stages' tests.
 
         .include "kernel.inc"
 
@@ -208,33 +211,40 @@ start:
         jsr     kbd_banner             ; (P9) where keys come from
         jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not
 
-; --- 7: idle -------------------------------------------------------------------------------------------------------
-        ldx     #.loword(s_idle)
+; --- 7: the system and the shell (S8) ------------------------------------------------------------------------------
+        jsr     sys_start              ; (run.s) back only if the shell can't run, having said why
+
+; --- 8: the kernel's console ---------------------------------------------------------------------------------------
+k_console:
+        .a8
+        .i16
+        ldx     #.loword(s_console)
         jsr     k_puts
-idle:   lda     f:k_unc_new
-        ora     f:k_unc_new + 1
-        beq     :+
-        jsr     irq_report             ; an unclaimed IRQ silenced: said here, not in its handler
-:       jsr     blk_idle               ; (S5) a card put in or taken out: the cache dropped, and said
+@loop:  jsr     k_notices              ; an unclaimed IRQ silenced, an SD card put in or taken out: said here
         bit     k_brk
         bpl     :+
         jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
 :       jsr     k_key                  ; (P9) the key queue: COM1's and the USB keyboard's
-        bcc     idle
+        bcc     @loop
         cmp     #$14                   ; ^T: the status
         bne     :+
         jsr     status
-        bra     idle
-:       cmp     #$12                   ; ^R: the program at $020000 (S4) or START.816 (S7), back here at its end
+        bra     @loop
+:
+        .if K_DEBUG
+        cmp     #$12                   ; ^R: the program at $020000 (S4), back here at its end
         bne     :+
         jsr     prog_run
-        bra     idle
-:       cmp     #$0D
+        bra     @loop
+:
+        .endif
+        cmp     #$0D                   ; Return: the system again (a card put in since, say)
         bne     :+
         jsr     k_crlf
-        bra     idle
+        jsr     sys_start
+        bra     k_console
 :       jsr     k_putc
-        bra     idle
+        bra     @loop
 
 ; rec_refused: X the message's address in this bank (A 16 bits, X and Y 16). Said on the ROM's console with the
 ; record's length and version as it gave them, then back to the ROM by RTL. The stack, D and the data bank are as
@@ -708,7 +718,11 @@ s_class:        .byte   " (protocol class ", 0
 s_fw:           .byte   ", firmware ", 0
 s_mem:          .byte   ", ", 0
 s_mem2:         .byte   " x 64 KB)", 0
-s_idle:         .byte   "Idle: keys are echoed; ^T gives the status, ^R runs 02:0000 or START.816.", $0D, $0A, 0
+        .if K_DEBUG
+s_console:      .byte   "OODOS: no shell. Return tries again, ^T gives the status, ^R runs 02:0000.", $0D, $0A, 0
+        .else
+s_console:      .byte   "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.", $0D, $0A, 0
+        .endif
 s_mem_a:        .byte   "Memory: ", 0
 s_mem_b:        .byte   " KB free; bank 0's pool ", 0
 s_mem_c:        .byte   " bytes free", $0D, $0A, 0

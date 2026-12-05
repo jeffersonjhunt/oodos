@@ -6,8 +6,9 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 
 ## Group $00: the system
 
-The versions, a program's end, and the date and time. Interface version 2 (2 added `OS_TIME_GET` and
-`OS_TIME_SET`).
+The versions, a program's end, the date and time, the system's status, its notices, and the way out to the ROM's
+monitor. Interface version 3 (2 added `OS_TIME_GET` and `OS_TIME_SET`; 3, stage S8's, `OS_STATUS`, `OS_NOTICE` and
+`OS_MONITOR`).
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -181,6 +182,124 @@ OODOS 2.0-dev build 6
 
 **built**
 
+<a id="os-0004"></a>
+### $0004 OS_STATUS: what the kernel counts
+
+#### Entry
+
+X `$0004`. A/Y a pointer to a block, `struct os_status`, whose first word, `STB_LEN`, is its room in bytes: 2 or
+more.
+
+#### Exit
+
+Carry clear, A 0. The block filled, as far as its room goes (`STB_SIZE`, 28 bytes, in this build), and `STB_LEN` set
+to the bytes filled:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `STB_LEN` | in: the block's room; out: the bytes filled |
+| 2 | 2 | `STB_FLAGS` | reserved, 0 |
+| 4 | 4 | `STB_MS` | milliseconds since the kernel started its timebase |
+| 8 | 4 | `STB_TICKS` | the kernel's ticks since then (every 10 ms) |
+| 12 | 2 | `STB_SPURIOUS` | spurious interrupts: an `/IRQ` no card owned up to |
+| 14 | 2 | `STB_UNCLAIMED` | interrupts from a card no driver claims, each card silenced |
+| 16 | 2 | `STB_KLOST` | keys from the USB keyboard lost to a full queue (it stops at 65,535) |
+| 18 | 2 | `STB_PROCS` | programs running: the caller, and each program waiting in `PROC_RUN` for its child (the shell among them) |
+| 20 | 4 | `STB_FREE` | the memory free, in bytes: the page allocator's free pages times 256 |
+| 24 | 4 | `STB_POOL` | bank 0's pool free, in bytes (programs' stacks and direct pages come from it) |
+
+A later OODOS may add to the end of the block, never otherwise.
+
+#### Errors
+
+`E_BADARG`: `STB_LEN` less than 2. Nothing is written.
+
+#### Side effects
+
+None. The counts are a moment's: the ticks and the interrupts go on counting.
+
+#### C
+
+`unsigned os_status(struct os_status *st)`: 0, or the error; `st->len` set to `sizeof *st` for the call. The shell's
+`STATUS` and ^T say it ([the User's Guide](../oodos2-users-guide/03-commands.md#sh-status)).
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="os-0005"></a>
+### $0005 OS_NOTICE: say what the kernel has kept to say
+
+#### Entry
+
+X `$0005`.
+
+#### Exit
+
+Carry clear, A 0. What the kernel noticed while programs ran and kept for a quiet moment is said on the console now,
+and forgotten: an interrupt from a card no driver claims ("OODOS: an IRQ with no driver, from module n; its card
+silenced"), and a card change in the SD slot (the cache dropped, and what it lost). With nothing kept, nothing is
+said.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+The console's lines; after a card change, the cache's sectors for the old card dropped, as the change itself
+already did to the volumes on it ([chapter 5](05-files.md)).
+
+#### C
+
+`void os_notice(void)`. The shell calls it before each prompt.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
+<a id="os-0006"></a>
+### $0006 OS_MONITOR: leave OODOS for the ROM's monitor
+
+#### Entry
+
+X `$0006`.
+
+#### Exit
+
+With a ROM of BIOS 0.8 or later, doesn't return: OODOS syncs its volumes, says "OODOS: to the ROM's monitor", lets the
+console's output finish, and enters the ROM's monitor by its entry `BIOS_MONITOR`. Nothing of OODOS runs after: a
+reset or a power cycle boots the card again. With an older ROM, carry set and `E_NOFUNC`, and OODOS says the ROM
+can't be left to safely.
+
+#### Errors
+
+`E_NOFUNC`: the ROM is older than BIOS 0.8.
+
+#### Side effects
+
+The volumes synced; OODOS left, every program with it.
+
+#### C
+
+`unsigned os_monitor(void)`: returns only with the error. The shell's `MONITOR`.
+
+#### Since
+
+OODOS 2.0-dev build 8
+
+#### Status
+
+**built**
+
 ## Group $01: the console
 
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
@@ -191,10 +310,11 @@ version 1.
 **Input:** COM1 gives its bytes as they come. The USB keyboard gives the card's cooked characters, `$00-$7F` (the
 card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
 held; Ctrl with a letter gives `$01-$1A`). Neither source's control characters are acted on by OODOS while a program
-runs: ^C, ^T and ^R are keys like any other. **Pause/Break** is never a key: it is Break
+runs: ^C, ^T and ^R are keys like any other (the shell reads ^C and ^T at its prompt itself). **Pause/Break** is never a key: it is Break
 ([chapter 2](02-programs.md#how-a-program-ends)). The queue holds 128 keys in this build (a program doesn't rely on
-the number); a key from the USB keyboard that finds it full is lost (and counted: ^T at the kernel's idle loop says
-how many), while COM1's wait in its UART until there is room.
+the number); a key from the USB keyboard that finds it full is lost (and counted: [`OS_STATUS`](#os-0004) says how
+many, as ^T at the shell's prompt shows), while COM1's wait in its UART until there is room. Break throws away the
+keys in the queue ([chapter 2](02-programs.md#how-a-program-ends)).
 
 **Control characters:** COM1 is sent every byte as it is. On the screen, CR moves to the line's start, LF down a line
 (the screen scrolls at its foot), backspace back one column (not past the first). The other control characters,
@@ -1182,7 +1302,7 @@ X `$0401`.
 #### Exit
 
 Carry clear. A the address and X the bank of the running program's command line, 0-ended (an empty one if it was
-given none, or started by ^R). It is the same pointer the program started with in X and Y, in a page of its own.
+given none, or an S4 program started by the debugging kernel's ^R). It is the same pointer the program started with in X and Y, in a page of its own.
 
 #### Errors
 
@@ -1213,8 +1333,8 @@ X `$0402`.
 
 #### Exit
 
-Carry clear. A the running program's process ID, X its parent's: the program that ran it, or 1 (OODOS) for one ^R
-started. From OODOS's own call: 1 and 0.
+Carry clear. A the running program's process ID, X its parent's: the program that ran it, or 1 (OODOS) for the shell, and
+for an S4 program the debugging kernel's ^R started. From OODOS's own call: 1 and 0.
 
 #### Errors
 
@@ -1257,7 +1377,7 @@ for a volume's root), 0-ended; A its length, the 0 not counted.
 #### Errors
 
 `E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND` with no current volume (a program starts with its caller's; OODOS's own
-call and ^R's program with none); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
+call and an S4 program with none); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
 `E_CHANGED`.
 
 #### Side effects

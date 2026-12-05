@@ -118,8 +118,9 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.0-dev build 7, ROM 0.8, boot record 1\r\n",
-        "groups: 0=2 1=1 2=0 3=0 4=0\r\n", // (group 0's 2, the clock's; S6, S7: groups 3 and 4, 0 without OOFS.BIN)
+        "OODOS 2.0-dev build 8, ROM 0.8, boot record 1\r\n",
+        "groups: 0=3 1=1 2=0 3=0 4=0\r\n", // (group 0's 3, S8's status, notices and monitor; S6, S7: groups 3 and
+                                             // 4, 0 without OOFS.BIN)
         "block filled: 24\r\n",
         "a 4-byte block: error 0, filled 4, 2.0, build left 65535\r\n",
         "function $7F00: error 1\r\n",
@@ -252,8 +253,8 @@ TEST(no_program_or_a_header_s4_doesnt_run_is_refused)
     Boot m;
     REQUIRE(m.until(IDLE));
     m.rig.type("\x12");
-    // (S7: with no OO2P header, ^R's START.816; on a card without OOFS.BIN, no file calls for it.)
-    REQUIRE(m.until("OODOS: no program: no OO2P image at 02:0000, and no file calls for START.816\r\n"));
+    // (S8: ^R is the debugging kernel's, and runs only an OO2P image; S7's START.816 went with it.)
+    REQUIRE(m.until("OODOS: no OO2P image at 02:0000\r\n"));
     std::vector<uint8_t> img = read_file(HELLO);
     REQUIRE(img.size() > 16);
     img[6] = img[7] = 0; // PH_PAGES 0

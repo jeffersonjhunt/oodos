@@ -1,0 +1,762 @@
+/* cmds.c: the shell's built-in commands (stage S8; hw/future/oodos2.md, D6; hw/future/s8-shell.md). Each is an
+ * entry of the User's Guide's chapter 3 (docs/oodos2-users-guide/03-commands.md#sh-NAME), which check_docs.py holds
+ * to the table below: the lines between "built-ins:" and "(end of the built-ins)", one a built-in.
+ *
+ * A built-in's arguments are words, split at spaces; "..." holds a name with spaces. Its errors are said as
+ * "NAME: what: word" (shell.c's say_err). Linked as the program's second code segment (build.sh prog816's -far). */
+#include <string.h>
+#include "shell.h"
+
+static int c_dir(char *a);
+static int c_type(char *a);
+static int c_copy(char *a);
+static int c_rename(char *a);
+static int c_delete(char *a);
+static int c_mkdir(char *a);
+static int c_cd(char *a);
+static int c_mount(char *a);
+static int c_info(char *a);
+static int c_settype(char *a);
+static int c_date(char *a);
+static int c_time(char *a);
+static int c_status(char *a);
+static int c_ver(char *a);
+static int c_echo(char *a);
+static int c_help(char *a);
+static int c_exit(char *a);
+static int c_monitor(char *a);
+
+struct cmd {
+    const char *name;
+    int (*fn)(char *);
+    const char *what;
+};
+
+static const struct cmd cmds[] = {
+    /* built-ins: */
+    { "CD", c_cd, "the current folder: CD [path]" },
+    { "COPY", c_copy, "copy a file: COPY from to" },
+    { "DATE", c_date, "the date and time, or set them: DATE [yyyy-mm-dd [hh:mm[:ss]]]" },
+    { "DELETE", c_delete, "delete a file or an empty folder: DELETE path" },
+    { "DIR", c_dir, "a folder's entries: DIR [path]" },
+    { "ECHO", c_echo, "say the rest of the line: ECHO text" },
+    { "EXIT", c_exit, "end this shell: EXIT [code]" },
+    { "HELP", c_help, "the built-in commands" },
+    { "INFO", c_info, "a file's or folder's details: INFO path" },
+    { "MKDIR", c_mkdir, "make a folder: MKDIR path" },
+    { "MONITOR", c_monitor, "leave OODOS for the ROM's monitor" },
+    { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [/RO]; unmount: MOUNT NAME: /D" },
+    { "RENAME", c_rename, "rename or move within a volume: RENAME from to" },
+    { "SETTYPE", c_settype, "a file's type and creator: SETTYPE path TYPE [CREATOR]" },
+    { "STATUS", c_status, "the uptime, interrupts, keys lost, programs and memory (^T too)" },
+    { "TIME", c_time, "the time, or set it: TIME [hh:mm[:ss]]" },
+    { "TYPE", c_type, "show a text file: TYPE path" },
+    { "VER", c_ver, "OODOS's, the ROM's and the shell's versions" },
+    /* (end of the built-ins) */
+};
+#define NCMDS (sizeof cmds / sizeof cmds[0])
+
+int builtin(const char *name, char *args)
+{
+    unsigned i;
+    int (*fn)(char *);
+
+    for (i = 0; i < NCMDS; i++)
+        if (same(name, cmds[i].name)) {
+            fn = cmds[i].fn;
+            fn(args);
+            return 1;
+        }
+    return 0;
+}
+
+void help(void)
+{
+    unsigned i;
+    const char *n, *w;
+
+    for (i = 0; i < NCMDS; i++) {
+        n = cmds[i].name;
+        w = cmds[i].what;
+        outpad(n, 9);
+        out(w);
+        outnl();
+    }
+    out("Any other name runs a program: from the current folder, then SYSTEM:/System/Commands.");
+    outnl();
+}
+
+/* ---- shared ---- */
+
+static struct fs_info fi;
+static struct fs_info fi2;
+static char buf[4096];
+static char path2[SH_PATH];
+
+/* The entry at path into fi: 0 or the error. */
+static unsigned info(const char *path)
+{
+    memset(&fi, 0, sizeof fi);
+    fi.len = sizeof fi;
+    fi.path = path;
+    return fs_info(&fi);
+}
+
+/* 1 if a word is needed and there is none (said). */
+static int need(const char *cmd, const char *w)
+{
+    if (*w)
+        return 0;
+    out(cmd);
+    out(": what? (HELP says how)");
+    outnl();
+    return 1;
+}
+
+/* ---- DIR ---- */
+
+static int c_dir(char *a)
+{
+    const char *path = word(&a);
+    unsigned h, e, files = 0, folders = 0;
+    unsigned long bytes = 0;
+
+    if (!*path)
+        path = ".";
+    if ((e = info(path)) != 0) {
+        say_err("DIR", path, e);
+        return 0;
+    }
+    if (fi.kind == FSK_FILE) {
+        outpad(fi.name, 32);
+        outu(fi.length);
+        outnl();
+        return 0;
+    }
+    if ((e = fs_open(path, FSO_READ, &h)) != 0) {
+        say_err("DIR", path, e);
+        return 0;
+    }
+    for (;;) {
+        memset(&fi, 0, sizeof fi);
+        fi.len = sizeof fi;
+        fi.handle = (uint16_t)h;
+        if ((e = fs_readdir(&fi)) != 0)
+            break;
+        if (fi.kind == FSK_FOLDER) {
+            folders++;
+            out(fi.name);
+            outc('/');
+            if (fi.flags & FSF_BUNDLE) {
+                outpad("", fi.name_length < 31 ? 31 - fi.name_length : 1);
+                out("bundle");
+            }
+        } else {
+            char t[5];
+
+            files++;
+            bytes += fi.length;
+            outpad(fi.name, 32);
+            memcpy(t, fi.type, 4);
+            t[4] = 0;
+            outu(fi.length);
+            if (t[0] && t[0] != ' ') {
+                out("  ");
+                out(t);
+            }
+        }
+        outnl();
+    }
+    fs_close(h);
+    if (e != E_NOTFOUND) {
+        say_err("DIR", path, e);
+        return 0;
+    }
+    outu(files);
+    out(files == 1 ? " file, " : " files, ");
+    outu(bytes);
+    out(" bytes; ");
+    outu(folders);
+    out(folders == 1 ? " folder" : " folders");
+    outnl();
+    return 0;
+}
+
+/* ---- TYPE ---- */
+
+static int c_type(char *a)
+{
+    const char *path = word(&a);
+    unsigned h, e, got, i;
+    int prev = 0;
+
+    if (need("TYPE", path))
+        return 0;
+    if ((e = fs_open(path, FSO_READ, &h)) != 0) {
+        say_err("TYPE", path, e);
+        return 0;
+    }
+    for (;;) {
+        if ((e = fs_read(h, buf, sizeof buf, &got)) != 0 || !got)
+            break;
+        for (i = 0; i < got; i++) {
+            int c = (unsigned char)buf[i];
+
+            if (c == '\n' && prev != '\r')
+                outc('\r');                 /* a line ended by LF alone, as most text files are */
+            outc(c);
+            prev = c;
+        }
+        oflush();
+        if (con_status()) {                 /* ^C stops it; another key is dropped */
+            if (con_getc() == 3) {
+                out("^C");
+                break;
+            }
+        }
+    }
+    fs_close(h);
+    if (prev != '\n')
+        outnl();
+    else
+        oflush();
+    if (e)
+        say_err("TYPE", path, e);
+    return 0;
+}
+
+/* ---- COPY ---- */
+
+/* The last name of a path. */
+static const char *leaf(const char *p)
+{
+    const char *l = p;
+
+    for (; *p; p++)
+        if (*p == '/' || *p == ':')
+            l = p + 1;
+    return l;
+}
+
+static int c_copy(char *a)
+{
+    const char *from = word(&a), *to = word(&a);
+    unsigned hi, ho, e, got, put;
+    unsigned long n = 0;
+
+    if (need("COPY", from) || need("COPY", to))
+        return 0;
+    if ((e = info(from)) != 0) {
+        say_err("COPY", from, e);
+        return 0;
+    }
+    if (fi.kind != FSK_FILE) {
+        say_err("COPY", from, E_ISDIR);
+        return 0;
+    }
+    fi2 = fi;                               /* its type and creator, for the copy */
+    scpy(path2, to, sizeof path2);
+    if (!info(to) && fi.kind == FSK_FOLDER) {   /* into a folder: the same name there */
+        unsigned m = slen(path2);
+        if (m && path2[m - 1] != '/' && path2[m - 1] != ':')
+            scat(path2, "/", sizeof path2);
+        scat(path2, leaf(from), sizeof path2);
+    }
+    if ((e = fs_open(from, FSO_READ, &hi)) != 0) {
+        say_err("COPY", from, e);
+        return 0;
+    }
+    if ((e = fs_open(path2, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &ho)) != 0) {
+        fs_close(hi);
+        say_err("COPY", path2, e);
+        return 0;
+    }
+    for (;;) {
+        if ((e = fs_read(hi, buf, sizeof buf, &got)) != 0 || !got)
+            break;
+        if ((e = fs_write(ho, buf, got, &put)) != 0)
+            break;
+        n += got;
+    }
+    fs_close(hi);
+    if (fs_close(ho) && !e)
+        e = E_IO;
+    if (e) {
+        say_err("COPY", path2, e);
+        return 0;
+    }
+    memset(&fi, 0, sizeof fi);              /* the type and creator go with it */
+    fi.len = sizeof fi;
+    fi.path = path2;
+    fi.which = FSW_TYPE | FSW_CREATOR;
+    memcpy(fi.type, fi2.type, 4);
+    memcpy(fi.creator, fi2.creator, 4);
+    fs_setinfo(&fi);
+    outu(n);
+    out(" bytes copied to ");
+    out(path2);
+    outnl();
+    return 0;
+}
+
+/* ---- RENAME, DELETE, MKDIR ---- */
+
+static int c_rename(char *a)
+{
+    const char *from = word(&a), *to = word(&a);
+    unsigned e;
+
+    if (need("RENAME", from) || need("RENAME", to))
+        return 0;
+    if ((e = fs_rename(from, to)) != 0)
+        say_err("RENAME", from, e);
+    return 0;
+}
+
+static int c_delete(char *a)
+{
+    const char *path = word(&a);
+    unsigned e;
+
+    if (need("DELETE", path))
+        return 0;
+    if ((e = fs_delete(path)) != 0)
+        say_err("DELETE", path, e);
+    return 0;
+}
+
+static int c_mkdir(char *a)
+{
+    const char *path = word(&a);
+    unsigned e;
+
+    if (need("MKDIR", path))
+        return 0;
+    if ((e = fs_mkdir(path)) != 0)
+        say_err("MKDIR", path, e);
+    return 0;
+}
+
+/* ---- CD ---- */
+
+static int c_cd(char *a)
+{
+    const char *path = word(&a);
+    unsigned e, n;
+
+    if (!*path) {
+        if ((e = proc_cwd(buf, SH_PATH, &n)) != 0)
+            say_err("CD", 0, e);
+        else {
+            out(buf);
+            outnl();
+        }
+        return 0;
+    }
+    if ((e = fs_chdir(path)) != 0)
+        say_err("CD", path, e);
+    return 0;
+}
+
+/* ---- MOUNT ---- */
+
+static struct fs_volinfo vi;
+static struct fs_mount mt;
+
+static int c_mount(char *a)
+{
+    char *name = word(&a), *file = word(&a), *opt = word(&a);
+    unsigned i, e, vol, n;
+
+    if (!*name) {                           /* the volumes */
+        for (i = 0; i < FS_VOLUMES; i++) {
+            memset(&vi, 0, sizeof vi);
+            vi.len = sizeof vi;
+            vi.index = i;
+            if (fs_volinfo(&vi))
+                break;
+            scpy(buf, vi.name, 40);
+            scat(buf, ":", 40);
+            outpad(buf, 10);
+            outu(vi.blocks * (vi.block_size / 1024UL));
+            out(" KB, ");
+            outu(vi.free * (vi.block_size / 1024UL));
+            out(" KB free; ");
+            outu(vi.files);
+            out(" files, ");
+            outu(vi.folders);
+            out(" folders");
+            if (vi.flags & FSV_RDONLY)
+                out("; read-only");
+            if (vi.label[0]) {
+                out("; \"");
+                out(vi.label);
+                outc('"');
+            }
+            outnl();
+        }
+        return 0;
+    }
+    n = slen(name);
+    if (n > 1 && name[n - 1] == ':')
+        name[n - 1] = 0;
+    if (same(file, "/D")) {
+        if ((e = fs_unmount(name)) != 0)
+            say_err("MOUNT", name, e);
+        return 0;
+    }
+    if (need("MOUNT", file))
+        return 0;
+    memset(&mt, 0, sizeof mt);
+    mt.len = sizeof mt;
+    mt.path = file;
+    mt.name = name;
+    if (same(opt, "/RO"))
+        mt.flags = FSM_RDONLY;
+    else if (*opt) {
+        out("MOUNT: ");
+        out(opt);
+        out("? (/RO, or /D alone)");
+        outnl();
+        return 0;
+    }
+    if ((e = fs_mount(&mt, &vol)) != 0) {
+        say_err("MOUNT", file, e);
+        return 0;
+    }
+    out(name);
+    out(": mounted (");
+    out(file);
+    out(mt.flags ? ", read-only)" : ")");
+    outnl();
+    return 0;
+}
+
+/* ---- INFO ---- */
+
+static void four(const uint8_t *c)
+{
+    unsigned i;
+
+    for (i = 0; i < 4 && c[i]; i++)
+        outc(c[i]);
+    if (!c[0])
+        out("none");
+}
+
+static const char *const flagn[] = { "locked", "hidden", "system", "bundle", "custom icon", "archived" };
+
+static int c_info(char *a)
+{
+    const char *path = word(&a), *f;
+    unsigned e, i, any = 0;
+
+    if (need("INFO", path))
+        return 0;
+    if ((e = info(path)) != 0) {
+        say_err("INFO", path, e);
+        return 0;
+    }
+    out(fi.name[0] ? fi.name : "(the root)");
+    out(": ");
+    if (fi.kind == FSK_FOLDER) {
+        out(fi.flags & FSF_BUNDLE ? "a bundle, " : "a folder, ");
+        outu(fi.entries);
+        out(fi.entries == 1 ? " entry" : " entries");
+    } else {
+        out("a file, ");
+        outu(fi.length);
+        out(" bytes; type ");
+        four(fi.type);
+        out(", creator ");
+        four(fi.creator);
+    }
+    outnl();
+    out("  flags:");
+    for (i = 0; i < 6; i++)
+        if (fi.flags & (1u << i)) {
+            f = flagn[i];
+            outc(' ');
+            out(f);
+            any = 1;
+        }
+    if (!any)
+        out(" none");
+    outnl();
+    out("  created ");
+    sh_fatdate(fi.created);
+    out("; modified ");
+    sh_fatdate(fi.modified);
+    outnl();
+    out("  attributes: ");
+    outu(fi.attr_length);
+    out(" bytes");
+    outnl();
+    return 0;
+}
+
+/* ---- SETTYPE ---- */
+
+static int code4(const char *w, uint8_t *c)
+{
+    unsigned i, n = slen(w);
+
+    if (n < 1 || n > 4)
+        return 0;
+    for (i = 0; i < 4; i++)
+        c[i] = (uint8_t)(i < n ? w[i] : ' ');
+    return 1;
+}
+
+static int c_settype(char *a)
+{
+    const char *path = word(&a), *t = word(&a), *c = word(&a);
+    unsigned e;
+
+    if (need("SETTYPE", path) || need("SETTYPE", t))
+        return 0;
+    memset(&fi, 0, sizeof fi);
+    fi.len = sizeof fi;
+    fi.path = path;
+    fi.which = FSW_TYPE;
+    if (!code4(t, fi.type) || (*c && !code4(c, fi.creator))) {
+        out("SETTYPE: a type or creator is 1 to 4 characters");
+        outnl();
+        return 0;
+    }
+    if (*c)
+        fi.which |= FSW_CREATOR;
+    if ((e = fs_setinfo(&fi)) != 0)
+        say_err("SETTYPE", path, e);
+    return 0;
+}
+
+/* ---- DATE and TIME ---- */
+
+static struct os_time tm;
+static const char *const wdays[] = { "", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+
+/* The number at *p (up to `digits` digits), then the character sep (0 for none, the end). -1 if not. */
+static long num(const char **p, unsigned digits, char sep)
+{
+    long n = 0;
+    unsigned i = 0;
+
+    while (**p >= '0' && **p <= '9' && i < digits) {
+        n = n * 10 + (**p - '0');
+        (*p)++;
+        i++;
+    }
+    if (!i)
+        return -1;
+    if (sep) {
+        if (**p != sep)
+            return -1;
+        (*p)++;
+    }
+    return n;
+}
+
+/* hh:mm[:ss] at w into tm: 1, or 0 if it isn't one. */
+static int hms(const char *w)
+{
+    long h, m, s = 0;
+
+    if ((h = num(&w, 2, ':')) < 0 || (m = num(&w, 2, 0)) < 0)
+        return 0;
+    if (*w == ':') {
+        w++;
+        if ((s = num(&w, 2, 0)) < 0)
+            return 0;
+    }
+    if (*w)
+        return 0;
+    tm.hour = (uint8_t)h;
+    tm.minute = (uint8_t)m;
+    tm.second = (uint8_t)s;
+    return 1;
+}
+
+static void show_time(int date)
+{
+    unsigned e = os_time_get(&tm);
+    const char *d;
+
+    if (e) {
+        say_err(date ? "DATE" : "TIME", 0, e);
+        return;
+    }
+    if (date) {
+        sh_date(&tm);
+        d = wdays[tm.weekday < 8 ? tm.weekday : 0];
+        outc(' ');
+        out(d);
+    } else {
+        outu2(tm.hour);
+        outc(':');
+        outu2(tm.minute);
+        outc(':');
+        outu2(tm.second);
+    }
+    outnl();
+}
+
+static int set_time(const char *cmd)
+{
+    unsigned e;
+
+    tm.len = sizeof tm;
+    if ((e = os_time_set(&tm)) != 0) {
+        say_err(cmd, 0, e);
+        return 0;
+    }
+    return 1;
+}
+
+static int c_date(char *a)
+{
+    const char *d = word(&a), *t = word(&a), *p = d;
+    long y, mo, dd;
+
+    if (!*d) {
+        show_time(1);
+        return 0;
+    }
+    memset(&tm, 0, sizeof tm);
+    if ((y = num(&p, 4, '-')) < 0 || (mo = num(&p, 2, '-')) < 0 || (dd = num(&p, 2, 0)) < 0 || *p
+        || (*t && !hms(t))) {
+        out("DATE: yyyy-mm-dd, then hh:mm or hh:mm:ss if the time too");
+        outnl();
+        return 0;
+    }
+    if (!*t) {                              /* the date alone: the time kept, if the clock has one */
+        struct os_time now;
+        if (!os_time_get(&now)) {
+            tm.hour = now.hour;
+            tm.minute = now.minute;
+            tm.second = now.second;
+        }
+    }
+    tm.year = (uint16_t)y;
+    tm.month = (uint8_t)mo;
+    tm.day = (uint8_t)dd;
+    if (set_time("DATE"))
+        show_time(1);
+    return 0;
+}
+
+static int c_time(char *a)
+{
+    const char *t = word(&a);
+    struct os_time now;
+    unsigned e;
+
+    if (!*t) {
+        show_time(0);
+        return 0;
+    }
+    if ((e = os_time_get(&now)) != 0) {
+        say_err("TIME", 0, e);
+        out("TIME: set the date with it first: DATE yyyy-mm-dd hh:mm");
+        outnl();
+        return 0;
+    }
+    tm = now;
+    if (!hms(t)) {
+        out("TIME: hh:mm or hh:mm:ss");
+        outnl();
+        return 0;
+    }
+    if (set_time("TIME"))
+        show_time(0);
+    return 0;
+}
+
+/* ---- STATUS, VER, ECHO, HELP ---- */
+
+static int c_status(char *a)
+{
+    sh_status();
+    return 0;
+}
+
+static struct os_version ver;
+
+static int c_ver(char *a)
+{
+    unsigned e, i;
+
+    memset(&ver, 0, sizeof ver);
+    ver.len = sizeof ver;
+    if ((e = os_version(&ver)) != 0) {
+        say_err("VER", 0, e);
+        return 0;
+    }
+    out("OODOS ");
+    outu(ver.major);
+    outc('.');
+    outu(ver.minor);
+    if (ver.flags & OSVF_DEV)
+        out("-dev");
+    out(" build ");
+    outu(ver.build);
+    out("; ROM BIOS ");
+    outu(ver.rom_major);
+    outc('.');
+    outu(ver.rom_minor);
+    out("; the shell ");
+    outu(SH_VERSION);
+    outnl();
+    out("Interfaces:");                     /* each group's version, OS_VERSION's */
+    for (i = 0; i < ver.ngroups && i < OS_GROUPS; i++) {
+        out(" $0");
+        outu(i);
+        outc(' ');
+        outu(ver.group[i]);
+        if (i + 1 < ver.ngroups && i + 1 < OS_GROUPS)
+            outc(',');
+    }
+    outnl();
+    return 0;
+}
+
+static int c_echo(char *a)
+{
+    out(a);
+    outnl();
+    return 0;
+}
+
+static int c_help(char *a)
+{
+    help();
+    return 0;
+}
+
+/* ---- EXIT and MONITOR ---- */
+
+static int c_exit(char *a)
+{
+    const char *w = word(&a), *p = w;
+    long n = 0;
+
+    if (*w && ((n = num(&p, 5, 0)) < 0 || *p || n > 65535L)) {
+        out("EXIT: a code is 0 to 65535");
+        outnl();
+        return 0;
+    }
+    sh_exit_code = (unsigned)n;
+    sh_exiting = 1;
+    return 0;
+}
+
+static int c_monitor(char *a)
+{
+    unsigned e;
+
+    oflush();
+    fs_sync();
+    e = os_monitor();                       /* back only if the ROM can't be left safely */
+    say_err("MONITOR", 0, e);
+    return 0;
+}

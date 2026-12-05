@@ -2,7 +2,7 @@
 
 /**
  * @file kernel_rig.h
- * @brief What OODOS 2.x's emulator tests share (S2's test_oo2_boot, S3's test_oo2_irq, S4's test_oo2_call): the kit
+ * @brief What OODOS 2.x's emulator tests share (S2's test_oo2_boot, S3's test_oo2_irq, S4's test_oo2_call, and on): the kit
  * booted with the test card in its slot, and the kernel's labels. A spurious /IRQ is the test API's (0.11.0's
  * spurious_irq()), since S4: S2 and S3 had a device of their own for it.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
@@ -39,8 +39,10 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.0-dev build 7\r\n";
-    const std::string IDLE = "Idle: keys are echoed; ^T gives the status, ^R runs 02:0000 or START.816.\r\n";
+    const std::string TITLE = "OODOS 2.0-dev build 8\r\n";
+    /// (S8) The debugging kernel's console, where S2-S7's cards (no SYSTEM.OOF, so no shell) end their boot: its ^R
+    /// starts their programs, as the idle loop's did.
+    const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, ^R runs 02:0000.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;
 
@@ -131,6 +133,13 @@ namespace oodos_rig
             return got;
         }
         bool said(const std::string &text) const { return out.find(text) != std::string::npos; }
+        /// (S8) `text` said after `mark` (the console's line, IDLE): what the kernel said once it was up, past the
+        /// boot's own "OODOS: " lines (no OOFS.BIN, no shell) on S2-S7's cards.
+        bool said_after(const std::string &mark, const std::string &text) const
+        {
+            const size_t at = out.find(mark);
+            return at != std::string::npos && out.find(text, at + mark.size()) != std::string::npos;
+        }
         /// What the kernel said after the ROM called it.
         std::string kernel() const
         {

@@ -15,6 +15,7 @@ book is a bug.
 | [OODOS Programmer's Guide](oodos-programmers-guide/README.md) | anyone writing a `.COM` or `.PRL` program | the BDOS call, the file system, the console and the SCB, memory and banking, the program formats, every function |
 | [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors, GW-BASIC |
 | [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | begun at stage S4: the system call, group 0, the console, the C wrappers; the rest with its stages ([hw/future/oodos2.md](../hw/future/oodos2.md)) |
+| [OODOS 2.x User's Guide](oodos2-users-guide/README.md) | whoever types at OODOS 2.x's prompt on the OO-2 | begun at stage S8: the boot, volumes and paths, programs by name, Startup, the shell's commands, making a card |
 
 The Programmer's and User's Guides follow the outlines of CP/M 3's two guides and keep the meaning of every
 function number, but every word is ours: no Digital Research text or code goes into them, as none goes into OODOS
@@ -64,7 +65,8 @@ Every entry says how far what it describes has got, in its `#### Status`:
 - **Anchors.** Every entry has an explicit HTML anchor on the line before its heading, so a reader or an agent can
   link to it and the indexes can name it: `bdos-` and the function number (`bdos-14`), `util-` and the command's
   name (`util-dir`), `ui-` and an OOUI call's name after
-  `ui_` (`ui-load`). Link to an entry as
+  `ui_` (`ui-load`), `os-` and a 2.x function's number in four hex digits (`os-0103`), `sh-` and a 2.x shell
+  command's name (`sh-dir`). Link to an entry as
   `07-function-reference.md#bdos-14`; to a section by GitHub's heading anchor.
 - **Prose.** As [hw/oodos.md](../hw/oodos.md): plain, short sentences, "ours" for what OODOS does its own way, no
   selling.
@@ -82,6 +84,9 @@ order:
   Exit, Refusals, Side effects, Since, Status; Example optional).
 - [templates/os-function.md](templates/os-function.md): an OODOS 2.x function, in the 2.x Programmer's Guide's
   chapter 3 (Entry, Exit, Errors, Side effects, C, Since, Status), each checked against `oodos2/include/os.inc`.
+- [templates/shell-command.md](templates/shell-command.md): a built-in command of the 2.x shell, in the 2.x User's
+  Guide's chapter 3 (Forms, Output, Errors, Since, Status; Examples optional), anchored `sh-` and the name, each
+  checked against the table in `oodos2/shell/cmds.c`.
 
 The fields are `####` headings. A field may have its own `#####` headings; they are part of that field.
 
@@ -142,6 +147,8 @@ make -C docs prune      # take what is written now off tools/unwritten.txt, then
 
 - every function number in `oodos/include/oodos.inc` has an entry, with oodos.inc's name, and every entry's
   number is there;
+- every built-in of the 2.x shell (a line of the table in `oodos2/shell/cmds.c`) has an `sh-` entry in the 2.x
+  User's Guide's chapter 3, and every `sh-` entry is one of them; a line in the table it can't read fails it;
 - every utility (`oodos/utils/NAME.s`), every built-in command (`BINAMES` in `oodos/sys/ccp.s`, by its long
   name) and every command planned with no source yet (`PLANNED` in check_docs.py: none left after phase 5c) has an
   entry, and every command's entry is one of them;

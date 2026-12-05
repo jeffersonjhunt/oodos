@@ -11,8 +11,12 @@
 ; the parent goes on with the child's exit code. So a program can run another, seven deep (K_PROCS less the kernel's
 ; record), and each child's ID is its record's place: the second record is ID 2, and so on.
 ;
-; ^R at the idle loop (oscall.s's prog_run), with no S4 OO2P image at $020000, runs /START.816 on the first mounted
-; volume (run_start: PROPOSED, s7-loader.md); its end is said on the console as S4's was.
+; (S8, hw/future/s8-shell.md) The system and the shell: at boot, sys_start mounts the card's SYSTEM.OOF as the volume
+; SYSTEM: (the owner's decision of 2026-12-04, D6), makes it the kernel's current volume, and runs the shell,
+; SYSTEM:/System/SHELL.816, with SYSTEM:/System/Startup as its command line the first time (a script for it to run)
+; and none after; whenever the shell ends, it runs it again. It returns only when it can't (no file calls, no
+; SYSTEM.OOF, no shell, or the shell faulted), having said why: boot.s's console then waits for Return to try again.
+; S7's ^R, START.816 on the first mounted volume, is gone with the idle loop.
 
         .include "kernel.inc"
 
@@ -31,6 +35,7 @@ rn_spg:         .res    2              ;   its stack's pages
 rn_dp:          .res    2              ;   its direct page
 rn_stk:         .res    2              ;   its stack's lowest address
 rn_cmd:         .res    2              ;   its command line's page
+sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 
         .code
 
@@ -385,40 +390,151 @@ run_name:
 @done:  plx
         rts
 
-; --- ^R's program ------------------------------------------------------------------------------------------------------
+; --- the system and the shell (S8) ------------------------------------------------------------------------------------
 
-; run_start: ^R at the idle loop with no OO2P image at $020000 (oscall.s's prog_run): /START.816 on the first mounted
-; volume, run with no command line, its end said by prog_end; or why not. A 8 bits, X and Y 16; A, X and Y changed.
-run_start:
+; sys_start: SYSTEM.OOF mounted as SYSTEM: (sys_mount), then the shell run, and run again each time it ends. Back
+; only when it can't be run, having said why (and then everything its ID held is freed, as for any program): no file
+; calls, no system volume, a shell the loader refuses, or one that faulted (PROPOSED: a shell that faults would
+; fault again). The shell's Break: a second within a second (oscall.s's brk_note) leaves to the ROM's monitor;
+; otherwise said, and the shell runs again. A 8 bits, X and Y 16; A, X and Y changed.
+sys_start:
         .a8
         .i16
         lda     ofs_up
         bne     :+
         ldx     #.loword(s_nofs)
         jmp     k_puts
+:       lda     #1
+        sta     sy_first
+@again: jsr     sys_mount              ; (each time: a card change drops SYSTEM:, and it is mounted again)
+        bcc     :+
+        rts
 :       A16
-        lda     #.loword(s_start)
+        lda     #.loword(s_shell)
         sta     rn_path
-        lda     #^s_start
+        lda     #^s_shell
         sta     rn_path + 2
         stz     rn_args
         stz     rn_args + 2
-        lda     #LDF_FIRSTVOL << 8     ; LDA_DBR 0, LDA_FLAGS LDF_FIRSTVOL
-        sta     ld_args + LDA_DBR
+        lda     sy_first
+        and     #$00FF
+        beq     :+
+        lda     #.loword(s_startup)    ; the first time: SYSTEM:/System/Startup, its script
+        sta     rn_args
+        lda     #^s_startup
+        sta     rn_args + 2
+:       stz     ld_args + LDA_DBR      ; (and LDA_FLAGS: none)
         jsr     run_load
-        bcs     @err
-        ldx     rn_rec
-        jsr     prog_go
+        bcc     :+
+        sta     k_num
         A8
-        rts
-@err:   sta     k_num
-        A8
-        ldx     #.loword(s_nostart)
+        ldx     #.loword(s_noshell)
         jsr     k_puts
         jsr     k_dec
         jmp     k_crlf
+:       A8
+        stz     sy_first
+        ldx     rn_rec
+        lda     a:PR_FLAGS,x
+        ora     #PF_SHELL
+        sta     a:PR_FLAGS,x
+        stx     sy_rec
+        jsr     prog_go
+        ;  The shell's current volume and folder kept as the kernel's, for the next shell to start in (P8: a child
+        ;  starts in its parent's). Its record is free, but what prog_end left in it is read before anything else.
+        ldx     sy_rec
+        ldy     #0
+:       lda     a:PR_VOLUME,x
+        sta     k_procs + PR_VOLUME,y
+        inx
+        iny
+        cpy     #6                     ; PR_VOLUME (2) and PR_FOLDER (4)
+        bcc     :-
+        .assert PR_FOLDER = PR_VOLUME + 2, error, "sys_start: the volume and folder side by side"
+        ldx     sy_rec
+        lda     a:PR_WHY,x
+        cmp     #PW_FAULT
+        bne     :+
+        ldx     #.loword(s_shfault)    ; (prog_end has said where)
+        jmp     k_puts
+:       cmp     #PW_BREAK
+        bne     @again
+        bit     k_brk2
+        bpl     :+
+        ldx     #.loword(s_brk_mon)
+        jsr     k_leave                ; (back only with a ROM older than BIOS 0.8, having said so)
+        jmp     @again
+:       ldx     #.loword(s_brk_one)
+        jsr     k_puts
+        jmp     @again
+
+; sys_mount: the card's SYSTEM.OOF mounted as SYSTEM:, read-write, by the file group for the kernel (fs_h, its own
+; record the caller), and made the kernel's current volume, its root (a child starts in its parent's: the shell
+; there). Carry clear: mounted, or SYSTEM: already is. Carry set: not, and said why. A 8 bits, X and Y 16; A, X and
+; Y changed.
+sys_mount:
+        .a8
+        .i16
+        A16
+        lda     #MTB_SIZE
+        sta     sy_mtb + MTB_LEN
+        stz     sy_mtb + MTB_FLAGS
+        lda     #.loword(s_sysoof)
+        sta     sy_mtb + MTB_PATH
+        lda     #^s_sysoof
+        sta     sy_mtb + MTB_PATH + 2
+        lda     #.loword(s_sysname)
+        sta     sy_mtb + MTB_NAME
+        lda     #^s_sysname
+        sta     sy_mtb + MTB_NAME + 2
+        lda     #FS_MOUNT
+        sta     oc_fn
+        lda     #.loword(sy_mtb)
+        ldy     #^sy_mtb
+        jsr     fs_h
+        bcc     @new
+        cmp     #E_EXISTS
+        beq     @ok                    ; mounted already (the shell ran before, and the card wasn't changed): the
+        cmp     #E_BUSY                ; name taken, or SYSTEM.OOF's file mounted already, whichever the file
+        beq     @ok                    ; group sees first
+        sta     k_num
+        A8
+        ldx     #.loword(s_nosys)      ; no SYSTEM.OOF on the card, or one OODOS can't mount: its code
+        lda     k_num
+        cmp     #E_NOTFOUND
+        bne     :+
+        ldx     #.loword(s_nosys2)
+:       jsr     k_puts
+        jsr     k_dec
+        jsr     k_crlf
+        sec
+        rts
+@new:   .a16
+        lda     #FS_CHDIR
+        sta     oc_fn
+        lda     #.loword(s_sysroot)
+        ldy     #^s_sysroot
+        jsr     fs_h
+        A8
+        ldx     #.loword(s_sysup)
+        jsr     k_puts
+@ok:    A8
+        clc
+        rts
+
+        .bss
+sy_first:       .res    1              ; 1: the shell's first run, Startup its command line
+sy_rec:         .res    2              ; the shell's record
 
         .rodata
-s_start:        .byte   "/START.816", 0
-s_nofs:         .byte   $0D, $0A, "OODOS: no program: no OO2P image at 02:0000, and no file calls for START.816", $0D, $0A, 0
-s_nostart:      .byte   $0D, $0A, "OODOS: no OO2P image at 02:0000, and /START.816 on the first volume can't be run: error ", 0
+s_sysoof:       .byte   "SYSTEM.OOF", 0
+s_sysname:      .byte   "SYSTEM", 0
+s_sysroot:      .byte   "SYSTEM:/", 0
+s_shell:        .byte   "SYSTEM:/System/SHELL.816", 0
+s_startup:      .byte   "SYSTEM:/System/Startup", 0
+s_sysup:        .byte   "System: SYSTEM.OOF mounted as SYSTEM:", $0D, $0A, 0
+s_nofs:         .byte   "OODOS: no file calls (no OOFS.BIN): no system volume and no shell", $0D, $0A, 0
+s_nosys:        .byte   "OODOS: SYSTEM.OOF can't be mounted as SYSTEM:: error ", 0
+s_nosys2:       .byte   "OODOS: no SYSTEM.OOF on the card: no system volume and no shell; error ", 0
+s_noshell:      .byte   "OODOS: SYSTEM:/System/SHELL.816 can't be run: error ", 0
+s_shfault:      .byte   "OODOS: the shell faulted", $0D, $0A, 0

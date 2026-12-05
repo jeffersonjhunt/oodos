@@ -207,7 +207,7 @@ TEST(a_spurious_irq_is_counted_while_the_tick_has_its_handler)
     const Status s = status(m);
     CHECK(s.irqs == "IRQs: 1 spurious, 0 unclaimed\r\n");
     CHECK(!m.rig.stopped());
-    CHECK(!m.said("OODOS: "));
+    CHECK(!m.said_after(IDLE, "OODOS: "));
 }
 
 TEST(an_irq_from_a_card_with_no_driver_is_counted_its_card_silenced_and_said)

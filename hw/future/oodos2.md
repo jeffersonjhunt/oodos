@@ -368,6 +368,20 @@ Finder and OOUI come.
 
 **What it blocks:** S8 and the User's Guide for 2.x.
 
+**Decided (the owner, 2026-12-04): what `SYSTEM:` physically is, for 2.0.**
+
+- The SD card stays a **FAT card**, formattable on any PC. It holds `BOOT.BIN`, `OOFS.BIN` and one OOFS image file,
+  **`SYSTEM.OOF`**.
+- At boot the kernel mounts `SYSTEM.OOF` as `SYSTEM:`. It holds `/System`: the shell, `/System/Commands`,
+  `/System/Startup`, and later the drivers.
+- Further OOFS image files on the card become further volumes, mounted by Startup.
+- The partition map waits until after 2.0 ([fs.md's open questions](fs.md#open-questions)); nothing a program sees
+  changes.
+- `SYSTEM.OOF` is built on a host by `mkfs.oofs` and `oofs cp`; a tool builds a bootable card image.
+
+Built by S8 ([s8-shell.md](s8-shell.md)): `make -C oodos2 card`, `tools/mksyscard.py`. The search path above names
+`SYSTEM:/Commands`; S8 follows the decision's `/System/Commands` (its P4, for the owner to confirm).
+
 ### D7. The ROM's jump table and the boot hand-off ###
 
 **Already decided:** the jump table is PROVISIONAL until OODOS 2.x's interface policy freezes it; `BIOS_DIAG` is the
@@ -520,7 +534,7 @@ answers given so far; a gap is cheaper than a renaming.
 | **S5** | **Block devices and the cache.** The SD driver (DMA, the word port, units), the sector cache, barriers. **Built 2026-12-04** (branch `feat/s5-block`): [s5-block.md](s5-block.md), its choices not settled by D1-D14 marked PROPOSED. | images by `insert_sd`; the SD fault hooks (a read error, DATAW swapped) | D5 |
 | **S6** | **OOFS mounted.** liboofs over the cache; volumes; the file group (open, read, write, close, seek, truncate, readdir, info, rename, delete, folders, the attribute stream). Read-only first, then read-write. **Built 2026-12-04** (branch `feat/s6-oofs`): [s6-oofs.md](s6-oofs.md), its choices not settled by D1-D14 marked PROPOSED. Its P6 (the real-time clock: the DS3231's driver, `OS_TIME_GET` and `OS_TIME_SET`, OOFS's dates) and S5's open point (write-protect under cached writes) **done 2026-12-04** (branch `feat/rtc-wprot`): [s-rtc.md](s-rtc.md). | oofs's golden images read; the model test's sequences run volume for volume against the host library; `fsck.oofs` on the image after each run | S5, D1 |
 | **S7** | **The loader and `.816`.** The format's tool, the loader, a program run from a path, its memory freed at its end. **Built 2026-12-04** (branch `feat/s7-loader`): [s7-loader.md](s7-loader.md), its choices not settled by D1-D14 marked PROPOSED. | programs with two code segments and cross-bank data; a refused bad header | D3 |
-| S8 | **The shell.** Boot to the prompt; built-ins; programs and bundles by name; `SYSTEM:`. | typed commands through `type_usb`, their output by `screen_text` | D6 |
+| **S8** | **The shell.** Boot to the prompt; built-ins; programs and bundles by name; `SYSTEM:`. **Built 2026-12-04** (branch `feat/s8-shell`): [s8-shell.md](s8-shell.md), its choices not settled by D1-D14 marked PROPOSED; the user's book is [docs/oodos2-users-guide](../../docs/oodos2-users-guide/README.md). | typed commands through `type_usb`, their output by `screen_text` | D6 |
 | S9 | **The CP/M driver, for data exchange.** CP/M mounts by user area, MOUNT, the formats from `diskdefs`: 1.x's disk images and card partitions read and written as files; their programs aren't run (D4). | images made by cpmtools, and 1.x's test cards, read and written; cpmtools' `fsck.cpm` after | fs.md's proposals on CP/M (to decide with it) |
 | S8b | **A native compiler (D14). Parked 2026-12-04 (see D14); expected from oocc instead.** A hosted C library for 2.x programs (stdio over the file group, `malloc` over the allocator, `argv`, `exit`, time); vbcc, vasm and vlink built for the 65C816 by the cross-compiler, large code model across banks; then vbcc compiling a test program, and itself, on the OO-2. Not on 2.0's critical path. | the C library's own tests; programs compiled natively and by the cross-compiler, run with the same output; vbcc rebuilt natively | S1's two checks clean; S8; the licence's answer |
 | S12 | **The device groups.** Video surfaces, sound with 82's records, input events and timing for native programs. Then 2.0's freeze (D13). | the protocol cards' calls in the test API | D10 |

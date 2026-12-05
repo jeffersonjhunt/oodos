@@ -18,6 +18,10 @@
 # third card with OOFS.BIN (liboofs and oodos2/fs, by vbcc: build.sh oofs) and OOFS volumes on it, runs
 # progs/fstest.c's scripts there and on the host (the same fs.c and liboofs, built here), and compares the two.
 #
+# S8's (test_oo2_shell) boots the kernel a card carries, its shell (oodos2/shell, by vbcc: build.sh prog816) on
+# SYSTEM.OOF, from cards tools/mksyscard.py makes. The kernel S2-S7's cards carry is the debugging kernel (make DEBUG=1:
+# its console keeps S4's ^R, which their tests start their programs by); S8's cards carry the kernel without it.
+#
 # S6 takes oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at OOFS_PIN, by
 # `git archive` into this build tree (OOFS_REPO, or the environment's OOFS_REPO, default ~/workspace/oofs): read,
 # never changed, and nothing of it committed here.
@@ -59,26 +63,34 @@ target_compile_options(test_oo2_monitor PRIVATE -Wall -Wextra)
 target_compile_definitions(test_oo2_monitor PRIVATE OODOS_OO2_KIT="${OO2_KIT}")
 add_test(NAME oo2_monitor COMMAND test_oo2_monitor)
 
-# S2: the kernel's BOOT.BIN, its labels, and the card that holds it.
+# S2: the kernel's BOOT.BIN, its labels, and the card that holds it. (S8) Two builds of it: the debugging kernel
+# (KERNEL_BUILD, make DEBUG=1), which S2-S7's cards carry, and the one a card carries (KERNEL_SYS_BUILD), S8's.
 find_program(OODOS_MAKE make REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(OODOS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(KERNEL_DIR "${OODOS_ROOT}/oodos2/kernel")
 set(KERNEL_BUILD "${CMAKE_CURRENT_BINARY_DIR}/kernel")
+set(KERNEL_SYS_BUILD "${CMAKE_CURRENT_BINARY_DIR}/kernel-sys")
 file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS "${KERNEL_DIR}/*.s" "${KERNEL_DIR}/*.inc" "${KERNEL_DIR}/*.cfg"
      "${OODOS_ROOT}/oodos2/include/os.inc")
 add_custom_command(
     OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl"
-    COMMAND "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
+    COMMAND "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" DEBUG=1 "BUILD=${KERNEL_BUILD}"
     DEPENDS ${KERNEL_SOURCES} "${KERNEL_DIR}/Makefile" "${OODOS_ROOT}/oo2/backplane.inc" "${OODOS_ROOT}/oo2/bios.inc"
-    COMMENT "BOOT.BIN, OODOS 2.x's kernel")
+    COMMENT "BOOT.BIN, OODOS 2.x's debugging kernel (K_DEBUG: S4's ^R), for S2-S7's cards")
+add_custom_command(
+    OUTPUT "${KERNEL_SYS_BUILD}/BOOT.BIN" "${KERNEL_SYS_BUILD}/BOOT.lbl"
+    COMMAND "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_SYS_BUILD}"
+    DEPENDS ${KERNEL_SOURCES} "${KERNEL_DIR}/Makefile" "${OODOS_ROOT}/oo2/backplane.inc" "${OODOS_ROOT}/oo2/bios.inc"
+    COMMENT "BOOT.BIN, OODOS 2.x's kernel as a card carries it (S8)")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/card.img"
             "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN"
     DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OODOS_ROOT}/tools/mkcard.py"
     COMMENT "the test card: BOOT.BIN in a FAT16 root")
-add_custom_target(oo2_card ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/card.img" "${KERNEL_BUILD}/BOOT.lbl")
+add_custom_target(oo2_card ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/card.img" "${KERNEL_BUILD}/BOOT.lbl"
+                  "${KERNEL_SYS_BUILD}/BOOT.BIN" "${KERNEL_SYS_BUILD}/BOOT.lbl")
 
 add_executable(test_oo2_boot test_oo2_boot.cpp)
 add_dependencies(test_oo2_boot oo2_card)
@@ -402,3 +414,66 @@ target_compile_definitions(test_oo2_run PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_CARD4="${CMAKE_CURRENT_BINARY_DIR}/card4.img"
                            OODOS_LAUNCH_BIN="${PROGS_BUILD}/LAUNCH.BIN" OODOS_LAUNCH_SYM="${PROGS_BUILD}/LAUNCH.sym")
 add_test(NAME oo2_run COMMAND test_oo2_run)
+
+# S8: the shell (hw/future/s8-shell.md). SHELL.816 by vbcc (build.sh prog816: shell.c, and cmds.c's built-ins as the
+# far code segment); the cards by tools/mksyscard.py, each with the kernel a card carries (KERNEL_SYS_BUILD):
+#   syscard.img   SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
+#                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
+#                 in the FAT root) as APPS:
+#   defcard.img   the card `make -C oodos2 card` makes: the shell, the default Startup, no commands
+#   nosys.img     BOOT.BIN and OOFS.BIN, no SYSTEM.OOF
+set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
+file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
+set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
+add_custom_command(
+    OUTPUT "${PROGS_BUILD}/SHELL.816"
+    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" prog816 "${PROGS_BUILD}/shell" SHELL "${SHELL_DIR}/shell.h"
+            "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/shell/SHELL.816" "${PROGS_BUILD}/SHELL.816"
+    DEPENDS ${SHELL_SOURCES} ${OSLIB_SOURCES} "${MK816}" "${OODOS_ROOT}/tools/toolchain/build.sh"
+    COMMENT "SHELL.816, the shell (vbcc -O0 and vlink's links, by mk816.py, in Docker)")
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/SYSTEM.OOF"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/TOOL.APP"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/ASM.816" "${PROGS_BUILD}/TOOL.APP/COMMAND.816"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool>
+            --boot "${KERNEL_SYS_BUILD}/BOOT.BIN" --oofsbin "${OOFSBIN_BUILD}/OOFS.BIN"
+            --shell "${PROGS_BUILD}/SHELL.816" --startup "${PROGS_DIR}/startup.txt"
+            --command "ASM.816=${PROGS_BUILD}/ASM.816" --command "TOOL.APP=${PROGS_BUILD}/TOOL.APP"
+            --file "APPS.OOF=${FS_IMAGES}/APPS.IMG" --sysoof "${CMAKE_CURRENT_BINARY_DIR}/SYSTEM.OOF"
+            "${CMAKE_CURRENT_BINARY_DIR}/syscard.img"
+    DEPENDS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_SYS_BUILD}/BOOT.BIN"
+            "${OOFSBIN_BUILD}/OOFS.BIN" "${PROGS_BUILD}/SHELL.816" "${PROGS_BUILD}/ASM.816" "${FS_IMAGES}/APPS.IMG"
+            "${PROGS_DIR}/startup.txt"
+    COMMENT "S8's card: the kernel, OOFS.BIN, SYSTEM.OOF (the shell, commands, Startup) and APPS.OOF"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool>
+            --boot "${KERNEL_SYS_BUILD}/BOOT.BIN" --oofsbin "${OOFSBIN_BUILD}/OOFS.BIN"
+            --shell "${PROGS_BUILD}/SHELL.816" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
+    DEPENDS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_SYS_BUILD}/BOOT.BIN"
+            "${OOFSBIN_BUILD}/OOFS.BIN" "${PROGS_BUILD}/SHELL.816"
+    COMMENT "S8's default card, as make -C oodos2 card makes it"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
+            "BOOT.BIN=${KERNEL_SYS_BUILD}/BOOT.BIN" "OOFS.BIN=${OOFSBIN_BUILD}/OOFS.BIN"
+    DEPENDS "${KERNEL_SYS_BUILD}/BOOT.BIN" "${OOFSBIN_BUILD}/OOFS.BIN" "${OODOS_ROOT}/tools/mkcard.py"
+    COMMENT "S8's card with no SYSTEM.OOF")
+add_custom_target(oo2_shell_files ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/syscard.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/defcard.img" "${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
+# The kernels are oo2_card's, OOFS.BIN oo2_fs_files's, ASM.816 and APPS.IMG oo2_run_files's: each built once.
+add_dependencies(oo2_shell_files oo2_card oo2_fs_files oo2_run_files)
+
+add_executable(test_oo2_shell test_oo2_shell.cpp)
+add_dependencies(test_oo2_shell oo2_shell_files)
+target_link_libraries(test_oo2_shell PRIVATE ooe::test_api)
+target_compile_options(test_oo2_shell PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/syscard.img"
+                           OODOS_BOOT_LBL="${KERNEL_SYS_BUILD}/BOOT.lbl"
+                           OODOS_DEFCARD="${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
+                           OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
+add_test(NAME oo2_shell COMMAND test_oo2_shell)

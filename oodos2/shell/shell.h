@@ -1,0 +1,50 @@
+/* shell.h: OODOS 2.x's shell (stage S8; hw/future/oodos2.md, D6; hw/future/s8-shell.md), what shell.c and cmds.c
+ * share. The user's book is the OODOS 2.x User's Guide (docs/oodos2-users-guide/).
+ *
+ * The shell is a .816 program like any other: the kernel runs SYSTEM:/System/SHELL.816 at boot, with the path of
+ * /System/Startup as its command line, and again (with none) whenever it ends. Built by vbcc at -O0 (D2), so its
+ * C keeps to s1-toolchain.md's rules: int is 16 bits, a 32-bit value is never masked to a byte with & (cast
+ * instead), and a pointer from an array of pointers is read into a local before it is returned (s7-loader.md, P13).
+ * Its big buffers are static, not on its 4 KB stack. */
+#ifndef OODOS2_SHELL_H
+#define OODOS2_SHELL_H
+
+#include "os.h"
+
+#define SH_VERSION      1u      /* the shell's own version, VER's */
+#define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
+#define SH_PATH         256u    /* a path the shell builds, its 0 included */
+
+/* ---- output (shell.c): a buffer, written by CON_WRITE when full, at a line's end, or before the shell waits ---- */
+void out(const char *s);
+void outc(int c);
+void outu(unsigned long n);                     /* decimal */
+void outu2(unsigned n);                         /* two digits, a leading 0 */
+void outpad(const char *s, unsigned width);     /* s, then spaces to width */
+void outnl(void);
+void oflush(void);
+
+/* ---- errors as words (shell.c) ---- */
+const char *err_word(unsigned e);
+void say_err(const char *what, const char *name, unsigned e);   /* "WHAT: NAME: word" (name may be 0) */
+
+/* ---- strings (shell.c): the C library has none but memcpy, memset and memcmp (D2) ---- */
+unsigned slen(const char *s);
+void scpy(char *d, const char *s, unsigned cap);    /* at most cap - 1 characters, 0-ended */
+void scat(char *d, const char *s, unsigned cap);
+int same(const char *a, const char *b);         /* equal, ASCII letters in either case */
+int ends_with(const char *s, const char *tail); /* likewise */
+char *word(char **p);                           /* the next word at *p, 0-ended in place ("" none); "..." quotes */
+
+/* ---- the shell (shell.c) ---- */
+void sh_status(void);                           /* STATUS's lines, ^T's too */
+void sh_date(const struct os_time *t);          /* yyyy-mm-dd hh:mm:ss */
+void sh_fatdate(unsigned long d);               /* FAT's packed date, as sh_date; "none" for 0 */
+extern int sh_exiting;                          /* EXIT was given: the shell ends, its code sh_exit_code */
+extern unsigned sh_exit_code;
+
+/* ---- the built-ins (cmds.c) ---- */
+int builtin(const char *name, char *args);      /* 1 if name is a built-in (run with args), else 0 */
+void help(void);
+
+#endif

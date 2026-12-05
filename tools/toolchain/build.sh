@@ -11,7 +11,8 @@
 #                                            (stage S7, hw/future/s7-loader.md) a .816 program, by vbcc at -O0 with
 #                                            oodos2/lib, made by tools/mk816.py from vlink's links, into OUT: NAME.816,
 #                                            NAME.sym (the reference link's), make.log. FAR's code goes in a second
-#                                            code segment; -databank puts the data on a bank's start
+#                                            code segment; -databank puts the data on a bank's start; (S8) a .h among
+#                                            them is copied beside the sources, not compiled (the shell's shell.h)
 #   build.sh oofs OOFS OUT                   (stage S6, hw/future/s6-oofs.md) OOFS.BIN, liboofs from OOFS (a tree
 #                                            holding lib/ and include/: `git archive` of oofs at its pin) with
 #                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile), into OUT:
@@ -79,6 +80,7 @@ if [ "${1:-}" = prog816 ] && [ $# -ge 4 ]; then
         case "$f" in
         -far) far=1; continue ;;
         -databank) databank=1; continue ;;
+        *.h) cp "$f" "$tmp/src/"; continue ;;   # (S8) a header the sources include, beside them
         esac
         cp "$f" "$tmp/src/"
         if [ $far = 1 ]; then
