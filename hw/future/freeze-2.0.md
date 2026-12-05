@@ -251,7 +251,9 @@ by size or named by `/F:`, one user area a mount, and what the driver keeps and 
 ### `OOFS.BIN` ###
 
 **Internal** (question 3): its header (version 3, 80 bytes), its entries and its imports are the kernel's and
-built with it. Covered only as a file on the card.
+built with it. Covered only as a file on the card. Without it the kernel boots to its own console and says "no
+OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups `$03` and `$04` are always present
+(at versions 2 and 1) for any program that does (the owner, 2026-12-05: the table's "0 without `OOFS.BIN`" removed).
 
 ### The card, the boot and the names ###
 
