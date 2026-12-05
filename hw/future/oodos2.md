@@ -358,7 +358,8 @@ Finder and OOUI come.
   the shell.
 - **The shell,** a native program in C (not resident), started at boot and after each program: built-in commands
   for the everyday (DIR, TYPE, COPY, RENAME, DELETE, MKDIR, CD, MOUNT, INFO, SETTYPE), and every other name looked
-  up as a program on a search path: the current folder, then `SYSTEM:/Commands`. A bundle runs by its `COMMAND`. A
+  up as a program on a search path: the current folder, then `SYSTEM:/System/Commands` (corrected from
+  `SYSTEM:/Commands`: the owner's confirmation, 2026-12-04). A bundle runs by its `COMMAND`. A
   1.x `.COM` on a CP/M mount is a file like any other, to copy or read, not to run ([D4](#d4-the-1x-box)).
 - **The system volume and folder:** the volume the system booted from is also called `SYSTEM:`; its `/System` folder
   holds OODOS's image, the drivers, the shell, `/System/Commands` and the desktop database; `/System/Startup` (a
@@ -379,8 +380,9 @@ Finder and OOUI come.
   changes.
 - `SYSTEM.OOF` is built on a host by `mkfs.oofs` and `oofs cp`; a tool builds a bootable card image.
 
-Built by S8 ([s8-shell.md](s8-shell.md)): `make -C oodos2 card`, `tools/mksyscard.py`. The search path above names
-`SYSTEM:/Commands`; S8 follows the decision's `/System/Commands` (its P4, for the owner to confirm).
+Built by S8 ([s8-shell.md](s8-shell.md)): `make -C oodos2 card`, `tools/mksyscard.py`. The search path is the
+current folder, then `SYSTEM:/System/Commands`, as the decision puts `Commands` in `/System` (S8's P4; the owner
+confirmed it, 2026-12-04, and the search path above was corrected to it).
 
 ### D7. The ROM's jump table and the boot hand-off ###
 
