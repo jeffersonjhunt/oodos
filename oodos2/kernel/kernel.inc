@@ -1,6 +1,7 @@
 ; kernel.inc: what OODOS 2.x's kernel files share (stages S2, the boot: hw/future/s2-boot.md; S3, interrupts, time
 ; and memory: hw/future/s3-irq-mem.md; S4, the system call and the console: hw/future/s4-oscall.md; S7, the loader:
-; hw/future/s7-loader.md; S12b, the video card: hw/future/s12b-video.md).
+; hw/future/s7-loader.md; S12b, the video card: hw/future/s12b-video.md; S12c, the sound card:
+; hw/future/s12c-sound.md).
 ;
 ; The kernel is BOOT.BIN: the ROM loads it at $010000 and calls it there (oo-2's hw/bios.md, "The OS boot"). It
 ; stays in bank $01, where it was loaded, and runs with the data bank $01, so its own code and data are reached by
@@ -21,7 +22,7 @@
 
 ; --- the version (D12): 2.0's development series, with a build number ---------------------------------------------
 .define OS_TITLE "OODOS 2.0-dev"
-OS_BUILD        = 12                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12)
+OS_BUILD        = 13                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.0, a development build (OSVF_DEV)
 OS_MINOR        = 0
 
@@ -252,6 +253,11 @@ FK_NMI          = 3
 FK_STUCK        = 4                    ; an IRQ with no driver whose card the kernel couldn't silence (irq.s)
 FK_EMU          = 5                    ; any vector of emulation mode's: the kernel never runs there
 
+; --- the device protocol's host side (dp.s, S12c: video.s's and sound.s's) ------------------------------------------
+DP_TAG          = 1                    ; the kernel's tag for its commands (one at a time)
+DP_TIMEOUT      = $FF                  ; dp_stat: no answer within 1 s
+DP_EV_ROOM      = DP_ER_HDR + 248      ; an event's bytes kept: the longest there is
+
 ; --- a register bit backplane.inc doesn't name -------------------------------------------------------------------
 UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bit sent
 
@@ -269,6 +275,9 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global k_putc, k_puts, k_crlf, k_hex, k_dec, k_dec32, k_halt, k_ms_start, k_ms_late, k_ms_read
 .global con_init, vid_init, vid_end, g_vid, vd_up, scr_clear
 .globalzp vb, sc_on, sc_cells, sc_top
+.global dp_ready, dp_hdr, dp_do, dp_wait, dp_send, dp_cmd, dp_ev, dp_stat   ; (S12c) dp.s
+.globalzp dpb
+.global snd_init, snd_end, snd_bell, g_snd, sn_up                           ; (S12c) sound.s
 .global fault, fault_stuck
 .global kr_hdr, kr_cards, kr_n
 .globalzp kp_str, k_tmp, k_t0, k_num, k_n32

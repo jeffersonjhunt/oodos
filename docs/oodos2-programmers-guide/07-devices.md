@@ -2,8 +2,8 @@
 
 The device groups give a program the machine's devices beyond the console and the card: the USB card's keyboard,
 mouse and gamepads and the game port as events (group `$12`), the clocks and the VIA's timer 1 (`$13`), and COM2
-(`$14`), from stage S12a (OODOS 2.0-dev build 11). Video (`$10`) and sound (`$11`) come with S12's other parts and
-follow the same rules. Each call has its entry in [chapter 3](03-function-reference.md); the design record is
+(`$14`), from stage S12a (OODOS 2.0-dev build 11). Video (`$10`, [chapter 8](08-video.md), S12b) and sound (`$11`,
+[chapter 9](09-sound.md), S12c) follow the same rules. Each call has its entry in [chapter 3](03-function-reference.md); the design record is
 [hw/future/s12a-devices.md](../../hw/future/s12a-devices.md).
 
 ## The rules every device group shares

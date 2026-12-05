@@ -65,6 +65,12 @@
 #define VID_DISPLAY     0x100Au /* the border, the sprites on or off, their image surface, from a struct vid_display */
 #define VID_SPRITES     0x100Bu /* sprite entries set, in the card's layout, from a struct vid_range */
 #define VID_DRAW        0x100Cu /* one of the card's draw commands, from a struct vid_draw */
+#define SND_INFO        0x1100u /* (S12c) the sound card, its firmware and store, who holds it, into a struct snd_info */
+#define SND_OPEN        0x1101u /* take the sound card (exclusive: E_BUSY if it is held) */
+#define SND_CLOSE       0x1102u /* give it back: every sound stopped, the mix as at boot, the caller's objects freed */
+#define SND_LOAD        0x1103u /* one of the card's loads, its data from memory, from a struct snd_load; A the object */
+#define SND_FREE        0x1104u /* free an object (stopped first if it plays) */
+#define SND_CMD         0x1105u /* one of the card's commands, from a struct snd_cmd */
 #define IN_OPEN         0x1200u /* (S12a) own the input device: the kinds of event, INO_ flags */
 #define IN_CLOSE        0x1201u /* give it back */
 #define IN_READ         0x1202u /* events into a buffer */
@@ -92,6 +98,7 @@
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
 #define OS_IFACE_VID    1u      /* group $10's, video (S12b) */
+#define OS_IFACE_SND    1u      /* group $11's, sound (S12c) */
 #define OS_IFACE_IN     1u      /* group $12's, input (S12a) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
@@ -381,6 +388,105 @@ struct vid_draw {               /* VID_DRAW */
     const void *args;           /* the card's arguments (not crossing a bank) */
 };
 
+/* Group $11, sound (S12c). The card's own terms: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2
+   sound card's (the Programmer's Guide, chapter 9). */
+#define SND_OBJECTS     32u     /* objects at once (the holder's loads and streams) */
+#define SND_OBJ_FIRST   0x0100u /* the first object's handle; they run to $011F */
+#define SNF_CARD        0x01u   /* SNI_FLAGS: the sound card is up */
+#define SNF_OPEN        0x02u   /* a program holds it (SNI_OWNER's) */
+#define SOP_STOP        0x02u   /* SND_CMD's commands, the card's opcodes: every sound stops (the protocol's STOP) */
+#define SOP_TUNE_LOAD   0x20u   /* SND_LOAD's: a .sid file, whole */
+#define SOP_TUNE_PLAY   0x21u   /* tunes: a song of a tune, on the 6510 and the SIDs */
+#define SOP_TUNE_STOP   0x22u
+#define SOP_TUNE_PAUSE  0x23u
+#define SOP_TUNE_RESUME 0x24u
+#define SOP_TUNE_STATUS 0x25u   /* the tune's state: TSTATUS bytes (anyone) */
+#define SOP_TUNE_INFO   0x26u   /* a tune's header: TINFO bytes */
+#define SOP_SAMPLE_LOAD 0x30u   /* SND_LOAD's: a sample for the ES5503 */
+#define SOP_EFFECT_DEF  0x31u   /* the sound bank: an effect defined */
+#define SOP_EFFECT_LOAD 0x32u   /* SND_LOAD's: a table of effects */
+#define SOP_PLAY        0x33u   /* an effect played on a voice: the voice */
+#define SOP_VOICE_STOP  0x34u
+#define SOP_BANK_FREE   0x35u
+#define SOP_MUSIC_LOAD  0x40u   /* SND_LOAD's: a note block */
+#define SOP_MUSIC_PLAY  0x41u   /* music */
+#define SOP_MUSIC_STOP  0x42u
+#define SOP_MUSIC_PAUSE 0x43u
+#define SOP_MUSIC_RESUME 0x44u
+#define SOP_MUSIC_STATUS 0x45u   /* music's state: MSTATUS bytes (anyone) */
+#define SOP_STREAM_OPEN 0x50u   /* streams: one opened, OODOS's handle (A) */
+#define SOP_STREAM_DATA 0x51u   /* SND_LOAD's: a chunk into a stream */
+#define SOP_STREAM_END  0x52u
+#define SOP_STREAM_NEXT 0x53u
+#define SOP_STREAM_PAUSE 0x54u
+#define SOP_STREAM_RESUME 0x55u
+#define SOP_STREAM_FLUSH 0x56u
+#define SOP_STREAM_STATUS 0x57u   /* a stream's state: SSTATUS bytes */
+#define SOP_STREAM_CLOSE 0x58u
+#define SOP_BEEP        0x60u   /* the tone generator */
+#define SOP_VOLUME      0x70u   /* the mix: the master volumes, */
+#define SOP_MIX         0x71u   /* a source's level, */
+#define SOP_EQ          0x72u   /* the EQ */
+#define SOP_EQ_ALL      0x73u
+#define SOP_EQ_ON       0x74u
+#define SOP_VIS         0x75u   /* the vis page: VIS bytes (anyone) */
+#define SOP_SIDREGS     0x76u   /* both SIDs' registers: SIDREGS bytes (anyone) */
+#define SOP_LEVELS      0x77u   /* eight bands and the VU pair: LEVELS bytes (anyone) */
+#define SOP_MOD_LOAD    0x80u   /* SND_LOAD's: a .mod file, whole */
+#define SOP_MOD_PLAY    0x81u   /* MOD playback */
+#define SOP_MOD_STOP    0x82u
+#define SOP_MOD_PAUSE   0x83u
+#define SOP_MOD_RESUME  0x84u
+#define SOP_MOD_STATUS  0x85u   /* the MOD's state: MODSTATUS bytes (anyone) */
+#define SOP_MOD_INFO    0x86u   /* a MOD's header: MODINFO bytes */
+#define SOP_INFO        0xA0u   /* the card's own report: INFO bytes (anyone) */
+#define STF_PAL         0x01u   /* TUNE_PLAY's flags: the PAL clock, */
+#define STF_NTSC        0x02u   /* the NTSC clock (neither: the file's) */
+#define SMF_LOOP        0x01u   /* MOD_PLAY's flags: on from the restart position at the song's end, */
+#define SMF_NTSC        0x02u   /* the Amiga's NTSC clock (else PAL), */
+#define SMF_SMOOTH      0x04u   /* interpolated (else held, as the Amiga's) */
+#define SSRC_TUNES      0u      /* MIX's sources: tunes, music, effects, streams, the beep, MOD */
+#define SSRC_MUSIC      1u
+#define SSRC_EFFECTS    2u
+#define SSRC_STREAMS    3u
+#define SSRC_BEEP       4u
+#define SSRC_MOD        5u
+#define SNR_TSTATUS     18u     /* the reply records' bytes (1.x's SN_ records, the OO-2's form): TUNE_STATUS, */
+#define SNR_TINFO       104u    /* TUNE_INFO, */
+#define SNR_MSTATUS     24u     /* MUSIC_STATUS, */
+#define SNR_SSTATUS     21u     /* STREAM_STATUS, */
+#define SNR_MODSTATUS   16u     /* MOD_STATUS, */
+#define SNR_MODINFO     28u     /* MOD_INFO, */
+#define SNR_VIS         98u     /* VIS, */
+#define SNR_SIDREGS     50u     /* SIDREGS, */
+#define SNR_LEVELS      10u     /* LEVELS, */
+#define SNR_INFO        16u     /* INFO */
+
+struct snd_info {               /* SND_INFO: len in, the room; out, the bytes filled */
+    uint16_t len, flags;        /* flags: SNF_ */
+    uint16_t owner;             /* the process ID holding the card, 0 none */
+    uint8_t id, fwslot;         /* the card's ID byte ($A3), its flash image running */
+    uint8_t fw_major, fw_minor; /* its firmware */
+    uint16_t fw_build;
+    uint16_t memsize;           /* its store, in 64 KB units */
+    uint8_t features, features2; /* revision 3's FEATURES and FEATURES2 */
+    uint32_t free, store;       /* the store's bytes free, and in all */
+    uint8_t cls[8];             /* the card's INFO, +0-7 */
+};
+struct snd_load {               /* SND_LOAD: A the new object (0 for EFFECT_LOAD and STREAM_DATA) */
+    uint16_t len, op, arglen;   /* op: SOP_ (a load); arglen: 0-252 */
+    const void *args;           /* the card's arguments (not crossing a bank); its handle and length OODOS's */
+    const void *data;           /* the bytes, below 0xF00000 */
+    uint32_t length;            /* how many, 1 on */
+    uint8_t result[8];          /* out: the load's results (XFERDONE's after its count) */
+};
+struct snd_cmd {                /* SND_CMD: A 0, or STREAM_OPEN's stream */
+    uint16_t len, op, arglen;   /* op: SOP_; arglen: 0-252 */
+    const void *args;           /* the card's arguments (not crossing a bank) */
+    void *res;                  /* room for the reply's results, or 0 */
+    uint16_t reslen;            /* in, res's room; out, the bytes written */
+};
+
 /* Group $12, input (S12a). */
 #define INK_KEY         0x01u   /* the kinds: the keyboard's keys, down and up */
 #define INK_MOUSE       0x02u   /* the mouse */
@@ -544,6 +650,16 @@ unsigned vid_sprites(unsigned first, unsigned count, const void *entries);
 unsigned vid_draw(unsigned op, const void *args, unsigned arglen);
 unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value);
 unsigned vid_vsync(void);
+
+/* Group $11, sound (S12c). Each returns 0 or the error (E_); a result goes where its comment says. */
+unsigned snd_info(struct snd_info *b);          /* b->len set first */
+unsigned snd_open(void);
+unsigned snd_close(void);
+unsigned snd_load(unsigned op, const void *args, unsigned arglen, const void *data, unsigned long length,
+                  unsigned *obj, void *result);  /* result: 8 bytes, or 0 */
+unsigned snd_free(unsigned obj);
+unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res,
+                 unsigned *reslen);             /* *reslen: res's room in, the bytes written out */
 
 /* Group $12, input. Each returns 0 or the error (E_). */
 unsigned in_open(unsigned kinds, unsigned flags);       /* kinds INK_, flags INO_ */

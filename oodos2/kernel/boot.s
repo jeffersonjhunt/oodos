@@ -205,6 +205,7 @@ start:
         jsr     con_init               ; COM1
         jsr     kbd_init               ; (S4's P9) the keys: COM1's and the USB keyboard's interrupts, one queue
         jsr     vid_init               ; the screen, or why not (said on COM1)
+        jsr     snd_init               ; (S12c) the sound card, or why not (said)
         jsr     banner
         jsr     rt_banner              ; the clock's line: the date and time, or why there is none
         jsr     blk_banner             ; (S5) the cache's line and the SD card's

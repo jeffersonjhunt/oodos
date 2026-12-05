@@ -420,6 +420,63 @@ unsigned vid_vsync(void)
     return vid_draw(VOP_VSYNC, 0, 0);
 }
 
+/* Group $11, sound (S12c: hw/future/s12c-sound.md). */
+unsigned snd_info(struct snd_info *b)
+{
+    return fs_ptr(SND_INFO, b, 0);
+}
+
+unsigned snd_open(void)
+{
+    return os_call(SND_OPEN, 0, 0, 0);
+}
+
+unsigned snd_close(void)
+{
+    return os_call(SND_CLOSE, 0, 0, 0);
+}
+
+unsigned snd_load(unsigned op, const void *args, unsigned arglen, const void *data, unsigned long length,
+                  unsigned *obj, void *result)
+{
+    struct snd_load b;
+    unsigned e, i;
+
+    b.len = sizeof b;
+    b.op = op;
+    b.arglen = arglen;
+    b.args = args;
+    b.data = data;
+    b.length = length;
+    e = fs_ptr(SND_LOAD, &b, obj);
+    if (!e && result)
+        for (i = 0; i < sizeof b.result; i++)
+            ((uint8_t *)result)[i] = b.result[i];
+    return e;
+}
+
+unsigned snd_free(unsigned obj)
+{
+    return os_call(SND_FREE, obj, 0, 0);
+}
+
+unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsigned *reslen)
+{
+    struct snd_cmd b;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.op = op;
+    b.arglen = arglen;
+    b.args = args;
+    b.res = res;
+    b.reslen = (res && reslen) ? *reslen : 0;
+    e = fs_ptr(SND_CMD, &b, 0);
+    if (!e && reslen)
+        *reslen = b.reslen;
+    return e;
+}
+
 /* ---- the device groups (S12a: hw/future/s12a-devices.md) ---- */
 
 /* Group $12, input. */

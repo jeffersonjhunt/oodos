@@ -1,12 +1,11 @@
 ; video.s: the video card's class driver (stage S12b, hw/future/s12b-video.md): the kernel's own start of the card
-; at boot, the device protocol's command ring as the kernel drives it, and group $10, video, the calls a program
-; makes (os.inc's VID_).
+; at boot, and group $10, video, the calls a program makes (os.inc's VID_).
 ;
 ; The card is the OO-2's video card on the device protocol (oo-2's hw/design.md, "The device protocol" and "Video"):
 ; commands into its ring, each with the kernel's one tag, and their REPLYs read back by polling, one at a time (the
 ; kernel waits for each reply before it sends the next: single-tasking, D8, and no driver of an interrupt's sends to
-; this card). Card memory is named by handles the kernel chooses: its own (K_H_ below) and the programs' surfaces,
-; VID_SURF_FIRST up, one owner each.
+; this card). The ring's code is dp.s's (S12c moved it there, for the sound card's driver too). Card memory is named
+; by handles the kernel chooses: its own (K_H_ below) and the programs' surfaces, VID_SURF_FIRST up, one owner each.
 ;
 ; The start (S2's P3, done here: the kernel starts the card from FREEALL with its own font): the card found from the
 ; boot record's card table and checked on the bus, READY, CTRL's RESET (the rings emptied, the registers cleared),
@@ -25,7 +24,6 @@
 
         .include "kernel.inc"
 
-TAG             = 1                    ; the kernel's tag for its commands (one at a time)
 K_H_PAL         = $0040                ; the kernel's handles: the console's palette,
 K_H_FONT        = $0041                ;   its font,
 K_H_TEXT        = $0042                ;   its text surface,
@@ -35,8 +33,6 @@ K_PAL_SIZE        = 512                  ; 256 entries of 2 bytes
 K_SPR_SIZE        = 512                  ; 64 entries of 8 bytes
 K_FONT_SIZE       = 4096                 ; 256 characters of 16 bytes
 K_TEXT_SIZE       = 80 * 30 * 2          ; the console's cells
-EV_ROOM         = 32                   ; a reply's bytes kept (its header and the first 24 of its payload)
-ST_TIMEOUT      = $FF                  ; vd_stat: no reply within 1 s
 VCTRL_DISPLAY   = $01                  ; CTRL: the display on,
 VCTRL_L0        = $02                  ;   layer 0,
 VCTRL_L1        = $04                  ;   layer 1,
@@ -63,18 +59,11 @@ VCTRL_SPRITES   = $08                  ;   the sprites
 
         .zeropage
 vb:             .res    3              ; the video card's block
-vb_ptr:         .res    3              ; into its rings
 vd_p:           .res    4              ; the caller's block (+3 kept 0)
 vd_q:           .res    4              ; a buffer the block names (+3 kept 0)
 vd_ap:          .res    4              ; into the aperture (+3 kept 0)
 
         .bss
-vb_head:        .res    2              ; DP_CMDHEAD as the kernel last wrote it
-vb_tail:        .res    2              ; DP_EVTTAIL as the kernel last wrote it
-vb_rec:         .res    2              ; a record's length, aligned
-vd_cmd:         .res    DP_REC_MAX     ; the command: its header, then its arguments
-vd_ev:          .res    EV_ROOM        ; the reply
-vd_stat:        .res    1              ; the last command's status (ST_TIMEOUT: no reply)
 vd_up:          .res    1              ; bit 7: the card is up (vid_init's start went through)
 vd_owner:       .res    1              ; the process ID holding the display, 0 none
 vd_scr:         .res    1              ; sc_on as it was when the display was taken
@@ -161,15 +150,12 @@ vid_init:
         ldy     #DP_CTRL
         lda     #DP_CTRL_RESET
         sta     [vb],y
-        ldx     #0
-        stx     vb_head
-        stx     vb_tail
         jsr     vd_ready
         bcs     @nrdy
         ;  FREEALL: what the ROM left in card memory, gone.
         lda     #DP_FREEALL
         ldx     #0
-        jsr     vd_hdr
+        jsr     dp_hdr
         jsr     vd_do
         LCS     @fail
         ;  The console's palette, held through the aperture, its first 16 entries the PC's text colours.
@@ -241,19 +227,6 @@ vid_init:
         ldx     #.loword(s_alone)
         jmp     k_puts
 
-; vd_ready: READY waited for, 1 s at most. Carry set if it never came. A, X and Y changed.
-vd_ready:
-        jsr     k_ms_start
-:       ldy     #DP_STATUS
-        lda     [vb],y
-        and     #DP_ST_READY
-        bne     :+
-        jsr     k_ms_late
-        bcc     :-
-        rts                            ; (carry set)
-:       clc
-        rts
-
 ; con_regs: the console's screen on the card's registers: its palette, the border black, layer 0 the console's text
 ; over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming nothing, then
 ; CTRL last: the display and layer 0 on. A, X and Y changed.
@@ -285,41 +258,29 @@ con_regs:
         sta     [vb],y
         rts
 
-; --- the command ring ------------------------------------------------------------------------------------------------
-; vd_hdr: vd_cmd's header: the opcode A, X (8 bits wide) bytes of arguments, the kernel's tag, no flags. A, X kept.
-vd_hdr:
-        sta     vd_cmd + DP_CR_OP
-        pha
-        txa
-        sta     vd_cmd + DP_CR_LEN
-        lda     #TAG
-        sta     vd_cmd + DP_CR_TAG
-        stz     vd_cmd + DP_CR_FLAGS
-        pla
-        rts
-
-; vd_alloc: MEM_ALLOC of handle X, Y bytes, flags A (DP_MA_). Carry set if it failed (vd_stat why). A, X, Y changed.
+; --- the card's memory -----------------------------------------------------------------------------------------------
+; vd_alloc: MEM_ALLOC of handle X, Y bytes, flags A (DP_MA_). Carry set if it failed (dp_stat why). A, X, Y changed.
 vd_alloc:
         pha
         A16
-        stx     vd_cmd + DP_CR_ARGS
-        sty     vd_cmd + DP_CR_ARGS + 2
-        stz     vd_cmd + DP_CR_ARGS + 4
+        stx     dp_cmd + DP_CR_ARGS
+        sty     dp_cmd + DP_CR_ARGS + 2
+        stz     dp_cmd + DP_CR_ARGS + 4
         A8
         pla
-        sta     vd_cmd + DP_CR_ARGS + 6
-        stz     vd_cmd + DP_CR_ARGS + 7
+        sta     dp_cmd + DP_CR_ARGS + 6
+        stz     dp_cmd + DP_CR_ARGS + 7
         lda     #DP_MEM_ALLOC
         ldx     #8
-        jsr     vd_hdr
+        jsr     dp_hdr
         jmp     vd_do
 
 ; vd_hcmd: the command A (MEM_FREE, MEM_UNMAP and the like) of handle X, its only argument. Carry set if it failed.
 ; A, X and Y changed.
 vd_hcmd:
-        stx     vd_cmd + DP_CR_ARGS    ; (X 16 bits: the handle's two bytes)
+        stx     dp_cmd + DP_CR_ARGS    ; (X 16 bits: the handle's two bytes)
         ldx     #2
-        jsr     vd_hdr
+        jsr     dp_hdr
         jmp     vd_do
 
 ; vd_host: MEM_HOST of handle X: vd_ap its aperture address. Carry set if it failed. A, X and Y changed.
@@ -328,160 +289,34 @@ vd_host:
         jsr     vd_hcmd
         bcs     :+
         A16
-        lda     vd_ev + DP_ER_DATA
+        lda     dp_ev + DP_ER_DATA
         sta     vd_ap
         A8
-        lda     vd_ev + DP_ER_DATA + 2
+        lda     dp_ev + DP_ER_DATA + 2
         sta     vd_ap + 2
         stz     vd_ap + 3
         clc
 :       rts
 
-; vd_do: the command in vd_cmd sent, and its reply waited for. Carry clear: done (status 0), the reply in vd_ev;
-; carry set: the card refused it (vd_stat its status) or didn't answer within 1 s (vd_stat ST_TIMEOUT). A, X and Y
-; changed.
+; vd_do: the command in dp_cmd sent to the video card, and its reply waited for (dp.s's dp_do). Carry set: refused
+; (dp_stat why). A, X and Y changed.
 vd_do:
-        jsr     dp_send
-        jmp     dp_reply
+        jsr     vd_use
+        jmp     dp_do
 
-; dp_send: the command at vd_cmd (4 + its LEN bytes) into the ring at vb_head, a wrap marker first if it wouldn't
-; fit before the ring's end, then DP_CMDHEAD, its high byte last: the doorbell. The ring is empty (each command's
-; reply is waited for before the next), so there is always room. A, X and Y changed.
-dp_send:
-        A16
-        lda     vd_cmd + DP_CR_LEN
-        and     #$00FF
-        clc
-        adc     #DP_CR_HDR + DP_ALIGN - 1
-        and     #.loword(-DP_ALIGN)
-        sta     vb_rec
-        clc
-        adc     vb_head
-        cmp     #DP_CMD_SIZE + 1
-        bcc     :+
-        lda     #DP_CMDRING            ; no room before the end: the marker, and on from 0
-        clc
-        adc     vb_head
-        sta     vb_ptr
-        A8
-        lda     vb + 2
-        sta     vb_ptr + 2
-        lda     #DP_WRAP
-        sta     [vb_ptr]
-        A16
-        stz     vb_head
-:       lda     #DP_CMDRING
-        clc
-        adc     vb_head
-        clc
-        adc     vb                     ; (a block's offsets never carry into its bank)
-        sta     vb_ptr
-        lda     vd_cmd + DP_CR_LEN
-        and     #$00FF
-        clc
-        adc     #DP_CR_HDR
-        sta     vd_n                   ; the record's bytes
-        A8
-        lda     vb + 2
-        sta     vb_ptr + 2
-        ldy     #0
-:       lda     vd_cmd,y
-        sta     [vb_ptr],y
-        iny
-        cpy     vd_n
-        bcc     :-
-        A16
-        lda     vb_head
-        clc
-        adc     vb_rec
-        and     #DP_CMD_SIZE - 1
-        sta     vb_head
-        A8
-        ldy     #DP_CMDHEAD
-        lda     vb_head
-        sta     [vb],y
-        iny
-        lda     vb_head + 1
-        sta     [vb],y                 ; the doorbell
-        rts
+; vd_ready: the video card's READY waited for, 1 s at most (dp.s's). Carry set if it never came. A, X, Y changed.
+vd_ready:
+        jsr     vd_use
+        jmp     dp_ready
 
-; dp_reply: events read until the REPLY tagged TAG, each copied (its first EV_ROOM bytes) into vd_ev and the tail
-; moved past it. Carry clear: it came, status 0. Carry set: it failed (vd_stat its status), or nothing came within
-; 1 s (vd_stat ST_TIMEOUT). A, X and Y changed.
-dp_reply:
-        jsr     k_ms_start
-@poll:  ldy     #DP_EVTHEAD
-        lda     [vb],y                 ; the low byte latches the high
-        cmp     vb_tail
-        bne     @got
-        iny
-        lda     [vb],y
-        cmp     vb_tail + 1
-        bne     @got
-        jsr     k_ms_late
-        bcc     @poll
-        lda     #ST_TIMEOUT
-        sta     vd_stat
-        rts                            ; (carry set)
-@got:   A16
-        lda     #DP_EVTRING
-        clc
-        adc     vb_tail
-        clc
-        adc     vb
-        sta     vb_ptr
-        A8
+; vd_use: the video card the protocol's card in use (dp.s's dpb). A changed.
+vd_use:
+        lda     vb
+        sta     dpb
+        lda     vb + 1
+        sta     dpb + 1
         lda     vb + 2
-        sta     vb_ptr + 2
-        lda     [vb_ptr]
-        cmp     #DP_WRAP
-        bne     :+
-        ldx     #0                     ; the wrap marker: on from 0
-        stx     vb_tail
-        bra     @poll
-:       A16                            ; its bytes: the header and the payload, EV_ROOM at most (an event never
-        ldy     #DP_ER_LEN             ;   crosses the ring's end, and nothing past the record is read)
-        lda     [vb_ptr],y
-        and     #$00FF
-        clc
-        adc     #DP_ER_HDR
-        cmp     #EV_ROOM
-        bcc     :+
-        lda     #EV_ROOM
-:       sta     vd_n
-        A8
-        ldy     #0
-:       lda     [vb_ptr],y
-        sta     vd_ev,y
-        iny
-        cpy     vd_n
-        bcc     :-
-        A16
-        lda     vd_ev + DP_ER_LEN
-        and     #$00FF
-        clc
-        adc     #DP_ER_HDR + DP_ALIGN - 1
-        and     #.loword(-DP_ALIGN)
-        clc
-        adc     vb_tail
-        and     #DP_EVT_SIZE - 1
-        sta     vb_tail
-        A8
-        ldy     #DP_EVTTAIL
-        lda     vb_tail
-        sta     [vb],y
-        iny
-        lda     vb_tail + 1
-        sta     [vb],y                 ; the room given back
-        lda     vd_ev + DP_ER_KIND
-        cmp     #DP_EV_REPLY
-        LNE     @poll                  ; another event: not the one waited for
-        lda     vd_ev + DP_ER_TAG
-        cmp     #TAG
-        LNE     @poll
-        lda     vd_ev + DP_ER_STATUS
-        sta     vd_stat
-        cmp     #1                     ; carry set for any status but 0
+        sta     dpb + 2
         rts
 
 ; --- a program's end ------------------------------------------------------------------------------------------------
@@ -525,7 +360,7 @@ vd_close:
         jsr     con_regs
         lda     #VIDEO_VSYNC           ; the console's registers taken (at the vertical blank) before anything the
         ldx     #0                     ;   display named is let go of
-        jsr     vd_hdr
+        jsr     dp_hdr
         jsr     vd_do
         lda     vd_scr
         sta     sc_on
@@ -625,13 +460,13 @@ vid_info:
         A8
         lda     #DP_MEM_INFO           ; the card's free memory: its reply's +4-7
         ldx     #0
-        jsr     vd_hdr
+        jsr     dp_hdr
         jsr     vd_do
         bcs     @copy
         A16
-        lda     vd_ev + DP_ER_DATA + 4
+        lda     dp_ev + DP_ER_DATA + 4
         sta     vd_buf + VIN_FREE
-        lda     vd_ev + DP_ER_DATA + 6
+        lda     dp_ev + DP_ER_DATA + 6
         sta     vd_buf + VIN_FREE + 2
         A8
 @copy:  ldy     #0
@@ -725,20 +560,20 @@ vid_open:
         sta     vd_scr
         stz     sc_on                  ; the console COM1's alone
         jmp     vd_ok
-@undo2: lda     vd_stat
+@undo2: lda     dp_stat
         pha
         lda     #DP_MEM_FREE
         ldx     #K_H_USPR
         jsr     vd_hcmd
         pla
-        sta     vd_stat
-@undo:  lda     vd_stat
+        sta     dp_stat
+@undo:  lda     dp_stat
         pha
         lda     #DP_MEM_FREE
         ldx     #K_H_UPAL
         jsr     vd_hcmd
         pla
-        sta     vd_stat
+        sta     dp_stat
         jmp     vd_cerr
 
 ; VID_CLOSE: the display given back (vd_close). A 0.
@@ -790,23 +625,23 @@ vid_alloc:
         txa
         clc
         adc     #VID_SURF_FIRST
-        sta     vd_cmd + DP_CR_ARGS    ; +0-1 the handle
+        sta     dp_cmd + DP_CR_ARGS    ; +0-1 the handle
         ldy     #VSB_WIDTH
         lda     [vd_p],y
-        sta     vd_cmd + DP_CR_ARGS + 2
+        sta     dp_cmd + DP_CR_ARGS + 2
         ldy     #VSB_HEIGHT
         lda     [vd_p],y
-        sta     vd_cmd + DP_CR_ARGS + 4
+        sta     dp_cmd + DP_CR_ARGS + 4
         ldy     #VSB_FORMAT
         lda     [vd_p],y
-        sta     vd_cmd + DP_CR_ARGS + 6 ; +6 the format (its high byte 0, over +7)
+        sta     dp_cmd + DP_CR_ARGS + 6 ; +6 the format (its high byte 0, over +7)
         ldy     #VSB_FLAGS
         lda     [vd_p],y
         A8
-        sta     vd_cmd + DP_CR_ARGS + 7 ; +7 the flags
+        sta     dp_cmd + DP_CR_ARGS + 7 ; +7 the flags
         lda     #VIDEO_SURF_ALLOC
         ldx     #8
-        jsr     vd_hdr
+        jsr     dp_hdr
         jsr     vd_do
         bcc     :+
         jmp     vd_cerr
@@ -814,13 +649,13 @@ vid_alloc:
         jsr     vd_caller
         sta     vs_own,x
         A16
-        lda     vd_ev + DP_ER_DATA     ; the pitch
+        lda     dp_ev + DP_ER_DATA     ; the pitch
         ldy     #VSB_PITCH
         sta     [vd_p],y
-        lda     vd_ev + DP_ER_DATA + 2 ; the size
+        lda     dp_ev + DP_ER_DATA + 2 ; the size
         ldy     #VSB_BYTES
         sta     [vd_p],y
-        lda     vd_ev + DP_ER_DATA + 4
+        lda     dp_ev + DP_ER_DATA + 4
         iny
         iny
         sta     [vd_p],y
@@ -1273,7 +1108,7 @@ vid_draw:
         cpy     vd_n
         beq     @check
 :       lda     [vd_q],y
-        sta     vd_cmd + DP_CR_ARGS,y
+        sta     dp_cmd + DP_CR_ARGS,y
         iny
         cpy     vd_n
         bcc     :-
@@ -1290,7 +1125,7 @@ vid_draw:
         lda     dr_tab,x
         A8
         ldx     vd_n
-        jsr     vd_hdr
+        jsr     dp_hdr
         jsr     vd_do
         bcc     :+
         jmp     vd_cerr
@@ -1316,14 +1151,14 @@ vid_draw:
         bne     :+
         lda     #6                     ; DRAWTEXT's font at +6: 0 is the console's
         tay
-        lda     vd_cmd + DP_CR_ARGS,y
+        lda     dp_cmd + DP_CR_ARGS,y
         bne     @surf
         lda     #K_H_FONT
-        sta     vd_cmd + DP_CR_ARGS,y
+        sta     dp_cmd + DP_CR_ARGS,y
 @ok:    clc
         rts
 :       tay
-        lda     vd_cmd + DP_CR_ARGS,y
+        lda     dp_cmd + DP_CR_ARGS,y
 @surf:  jmp     vd_surf
 
 ; --- the calls' helpers ---------------------------------------------------------------------------------------------
@@ -1434,10 +1269,10 @@ vd_nocard:                             ; (VID_OPEN with no card up: the common r
         sec
         rts
 
-; vd_cerr: back with the card's refusal (vd_stat) as D1's error (cerr_). Any widths in; A16 out.
+; vd_cerr: back with the card's refusal (dp_stat) as D1's error (cerr_). Any widths in; A16 out.
 vd_cerr:
         A8
-        lda     vd_stat
+        lda     dp_stat
         ldx     #0
 :       cmp     cerr_card,x
         beq     :+

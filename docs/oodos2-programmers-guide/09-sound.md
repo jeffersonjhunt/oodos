@@ -1,0 +1,160 @@
+# 9. Sound
+
+The OO-2's sound card from a program: group `$11`'s calls ([chapter 3](03-function-reference.md#group-11-sound)),
+which hand the card to the program in the card's own terms. OODOS adds no sound library: a tune is the card's tune
+(a `.sid` file as it came), a MOD is a `.mod` file, a sample, an effect, a note block and a stream are the card's,
+and playing, stopping, the volumes, the mix and the EQ are its commands, with its arguments and its result records.
+What OODOS adds is ownership: one program holds the card at a time, every object it loads is its own, and the card
+is put back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Sound"; this chapter gives
+what a program needs of it. Stage S12c, OODOS 2.0-dev build 13; the design record is
+[hw/future/s12c-sound.md](../../hw/future/s12c-sound.md). The sound group keeps the rules every device group shares
+([chapter 7](07-devices.md#the-rules-every-device-group-shares)): what follows is what is its own.
+
+## The card at boot
+
+OODOS starts the sound card itself: it resets it (every sound stopped, both master volumes and every source's level
+at unity, the EQ off and flat) and frees whatever the ROM left in card memory, the splash's sound among it. OODOS
+keeps nothing of its own on the card: its **bell** is the card's own (the card's BELL, an 880 Hz tone of 120 ms from
+its flash), rung whenever the console is sent a BEL (7), by any program or by OODOS, whoever holds the card. With no
+sound card, or one that isn't revision 3 or doesn't answer, OODOS says so on the console at boot and there is no
+sound, not even the bell (BEL still goes to COM1); the sound group's version stays 1, `SND_OPEN` returns `E_NODEV`,
+and so does every command that reads the card's state.
+
+[`SND_INFO`](03-function-reference.md#os-1100) says what there is: whether the card is up, who holds it, its ID
+byte, its firmware, its store's size and what is free, its feature bytes, and the card's own report (its voices,
+oscillators, SID models and MOD channels). Any program may ask.
+
+## Holding the card
+
+[`SND_OPEN`](03-function-reference.md#os-1101) takes the card. It is **exclusive**: while one program holds it, any
+other's `SND_OPEN` (and the holder's own second one) is `E_BUSY`; a program run by the holder (`PROC_RUN`) can't take
+it either. Loading, freeing and every command that changes what the card does need the caller to hold the card, and
+are `E_NOTFOUND` if no one holds it, `E_BUSY` if another program does. The commands that only **read the card's
+state** (a tune's, music's or a MOD's status, the vis page, the SIDs' registers, the levels, the card's report) are
+open to any program, held or not, so a player's display can run beside the program that plays.
+
+The **bell is OODOS's**, not the holder's: a BEL rings it while a program holds the card, and, since the card has one
+tone generator, it takes the place of a beep the program had sounding (`SOP_BEEP`).
+
+[`SND_CLOSE`](03-function-reference.md#os-1102) gives the card back as OODOS's start left it: every sound stopped
+(tunes, music, effects, streams, the beep, the MOD), both master volumes and every source's level at unity again,
+the EQ off and flat, and each object the program loaded freed. A program that ends holding the card gets the same,
+**however it ends**: `OS_EXIT`, `RTL` from its start, Break, a `BRK` or a `COP`.
+
+## Objects
+
+An **object** is a thing in the card's store that a program loaded: a tune, a sample, a table of effects, a note
+block, a MOD, or a stream's ring. It is named by its **handle**, `$0100`-`$011F` (`SND_OBJ_FIRST` up), which OODOS
+chooses and the card uses: 32 at once (`E_FULL` past them). An object is the program's that made it, and is freed by
+[`SND_FREE`](03-function-reference.md#os-1104) (the card stops it first if it plays), or at the close or the
+program's end. A command naming a handle that isn't one of the card's objects is `E_NOTFOUND`.
+
+A few of the card's commands free an object themselves: `SOP_STREAM_CLOSE` (OODOS frees its handle with it), and
+`SOP_BANK_FREE` and a `SOP_MUSIC_PLAY` that asks for its block to be freed at its end (OODOS isn't told: the handle
+stays the program's until `SND_FREE`, which then returns 0, or the close).
+
+## Loading
+
+[`SND_LOAD`](03-function-reference.md#os-1103) is how bytes reach the card: one of the card's loads, with the bytes
+from the program's memory. The loads are the card's: `SOP_TUNE_LOAD` (a `.sid` file, whole), `SOP_SAMPLE_LOAD` (a
+sample), `SOP_EFFECT_LOAD` (a table of effect definitions), `SOP_MUSIC_LOAD` (a note block), `SOP_MOD_LOAD` (a
+`.mod` file, whole) and `SOP_STREAM_DATA` (a chunk into an open stream). Their arguments are the card's, but for the
+handle at +0 of a new object, which OODOS chooses, and the length, which OODOS puts in from the block's. The bytes
+may be anywhere in RAM below `$F00000`, across banks; OODOS moves them by DMA and waits for the card's check of
+what came. What the card reports of the load (a tune's songs and clock, a MOD's samples, positions, patterns and
+restart) comes back in the block's `SNL_RESULT`. A load the card can't parse is `E_BADARG`; the object isn't made.
+
+**From a file:** read the file into memory first ([chapter 5](05-files.md)), then load it. 2.0 has no call that
+loads from a file by name.
+
+```c
+/* A MOD file already read into `buf`, `len` bytes: loaded, then played from its first position, looping. */
+unsigned h, e;
+uint8_t r[8], a[11] = { 0 };
+
+e = snd_open();
+if (!e)
+    e = snd_load(SOP_MOD_LOAD, 0, 0, buf, len, &h, r);  /* r[0] samples, r[1] positions, r[2] patterns */
+if (!e) {
+    a[0] = (uint8_t)h;
+    a[1] = (uint8_t)(h >> 8);
+    a[3] = SMF_LOOP;
+    e = snd_cmd(SOP_MOD_PLAY, a, sizeof a, 0, 0);
+}
+```
+
+## Commands
+
+[`SND_CMD`](03-function-reference.md#os-1105) sends one of the card's commands, its arguments as the card takes them,
+and gives back the card's reply: as many of its bytes as the block's room holds. The commands, by what they do:
+
+| | The card's commands (`SOP_`) | Needs the card held |
+|---|---|---|
+| Everything | `STOP` | yes |
+| Tunes (`.sid`, on the 6510 and the SIDs) | `TUNE_PLAY`, `TUNE_STOP`, `TUNE_PAUSE`, `TUNE_RESUME`, `TUNE_INFO` | yes |
+| | `TUNE_STATUS` | no |
+| The sound bank (the ES5503) | `EFFECT_DEF`, `PLAY`, `VOICE_STOP`, `BANK_FREE` | yes |
+| Music (note blocks) | `MUSIC_PLAY`, `MUSIC_STOP`, `MUSIC_PAUSE`, `MUSIC_RESUME` | yes |
+| | `MUSIC_STATUS` | no |
+| Streams | `STREAM_OPEN` (OODOS's handle, in A), `STREAM_END`, `STREAM_NEXT`, `STREAM_PAUSE`, `STREAM_RESUME`, `STREAM_FLUSH`, `STREAM_STATUS`, `STREAM_CLOSE` | yes |
+| The tone generator | `BEEP` | yes |
+| The mix | `VOLUME`, `MIX`, `EQ`, `EQ_ALL`, `EQ_ON` | yes |
+| | `VIS`, `SIDREGS`, `LEVELS` | no |
+| MOD | `MOD_PLAY`, `MOD_STOP`, `MOD_PAUSE`, `MOD_RESUME`, `MOD_INFO` | yes |
+| | `MOD_STATUS` | no |
+| The card | `INFO` | no |
+
+Any other opcode is `E_BADARG`: the loads are `SND_LOAD`'s, the bell is the console's, the boot sound is the ROM's,
+the card's memory and firmware commands are OODOS's, and `MUSIC_THRESH` sets only an event, which 2.0 doesn't
+deliver.
+
+**Status, not events.** The card can report a tune's start, a stream's need for data, a MOD's position and the
+like as events; in 2.0 OODOS asks for none, and a program reads a player's progress by its status command instead.
+The records are 1.x's SN_ records in the OO-2's form, their lengths os.inc's `SNR_`:
+
+| 1.x's (OODOS 1.0, function 82) | The OO-2's command | Its bytes |
+|---|---|---|
+| `SN_IDENTIFY` | `SND_INFO` (the card, the store, the holder), and `SOP_INFO`'s report in it | 32; 16 |
+| `SN_TSTATUS` | `SOP_TUNE_STATUS` | 18 |
+| `SN_TINFO` | `SOP_TUNE_INFO` | 104 |
+| `SN_MSTATUS` | `SOP_MUSIC_STATUS` | 24 |
+| `SN_LEVELS` | `SOP_LEVELS` | 10 |
+| `SN_VIS` | `SOP_VIS` | 98 |
+| `SN_SIDREGS` | `SOP_SIDREGS` | 50 |
+| (none) | `SOP_STREAM_STATUS`, `SOP_MOD_STATUS`, `SOP_MOD_INFO` | 21, 16, 28 |
+
+Each record's fields are the card's (oo-2's `hw/design.md`, "Sound", "The replies' results"). A MOD's status, for
+example: +0 the state (0 stopped, 1 playing, 2 paused, 3 ended), +2-3 the MOD, +4 the position, +5 its pattern, +6
+the row, +7 the speed, +8 the tempo, +10-13 the milliseconds played.
+
+```c
+uint8_t st[SNR_MODSTATUS];
+unsigned n = sizeof st;
+
+if (!snd_cmd(SOP_MOD_STATUS, 0, 0, st, &n) && st[0] == 1)
+    /* playing: position st[4], row st[6] */;
+```
+
+**A beep** is the card's tone generator, `SOP_BEEP`: +0-1 the pitch in Hz (20-20,000), +2-3 the length in ms, +4 the
+volume (0: the card's default). A second beep, or the bell, takes its place.
+
+## Errors
+
+The sound group's: `E_NODEV` (no sound card, at `SND_OPEN` and the commands that read its state), `E_NOTFOUND` (no
+one holds the card, or an object not the caller's), `E_BUSY` (another holds it), `E_FULL` (32 objects), `E_BADARG`
+(a block's length, an operation not listed, arguments over 252 bytes, a load's length 0 or its bytes reaching
+`$F00000`). The card's own refusals become:
+
+| The card's status | The error |
+|---|---|
+| unknown command | `E_UNSUPP` |
+| a parameter, a length, a range, data that doesn't parse, a state the command can't be given in, a handle of the wrong kind | `E_BADARG` |
+| no such handle | `E_NOTFOUND` |
+| no room in the store | `E_NOMEM` |
+| busy (the chips a tune needs held by music) | `E_BUSY` |
+| no answer within a second, a load whose bytes stopped coming, or anything else | `E_IO` |
+
+## Not in 2.0
+
+Loading from a file by name, the card's events (a program polls the status records), streams fed by an interrupt,
+and the card's flash (its firmware, the boot sound): none of these are calls yet.
