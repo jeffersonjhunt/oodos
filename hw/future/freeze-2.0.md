@@ -1,16 +1,20 @@
-# S12d: OODOS 2.0's freeze, a proposal #
+# S12d: OODOS 2.0's freeze #
 
-**A proposal for the owner, not a freeze.** Nothing here is frozen yet: `OS_BUILD` stays 14, the banner says
-"2.0-dev", `OSVF_DEV` stays set, and AGENTS.md is unchanged. When the owner has read it and answered
-[the questions](#questions-for-the-owner) and [the open choices](#e-the-proposed-choices-still-open), and says
-merge, [the release steps](#g-the-release-steps-after-the-owners-word) make 2.0. Written 2026-12-05 on branch
-`docs/freeze-2.0`, off oodos main `b4ad2d7` (S12e merged, build 14).
+**Frozen at 2.0 (pending the tag).** The owner answered [the questions](#questions-for-the-owner) and
+[the open choices](#e-the-proposed-choices-still-open) on 2026-12-05, "as recommended", but for question 8 (the
+memory group built before the freeze, as stage S12f, rather than deferred). The release change is the branch
+`release/2.0`, off oodos main `18777bb` (S12f merged, build 15): OODOS **2.0 build 16**, `OSVF_DEV` clear, the
+banner's first line "OODOS 2.0 build 16", OOFS format version 1 (oofs's tag `format-1`), and AGENTS.md's section
+"OODOS 2.0's interfaces are stable" ([below](#the-agentsmd-section)); [the release steps](#g-the-release-steps-after-the-owners-word)
+say where each stands. The tag `oodos-2.0` waits for the owner's final word. Written 2026-12-05 as a proposal on
+branch `docs/freeze-2.0`, off oodos main `b4ad2d7` (S12e merged, build 14), and brought up to S12f on `release/2.0`.
 
-**The scope** is D13's ([oodos2.md](oodos2.md#d13-what-the-first-20-is)): stages S0-S9 and S12 (S12a-c and S12e),
-with the two steps between them (the USB keyboard, [s-usbkbd.md](s-usbkbd.md); the real-time clock,
-[s-rtc.md](s-rtc.md)). S8b (a native compiler) isn't in it and 2.0 doesn't wait for it. Two pieces of test-only
-work are in progress beside this (the branch `test/fload-read-error`, and ooe-6502's test API 0.12.0 with
-`fault_sd_read` on any unit); neither changes an interface.
+**The scope** is D13's ([oodos2.md](oodos2.md#d13-what-the-first-20-is)): stages S0-S9 and S12 (S12a-c, S12e and,
+by the owner's decision 8, S12f, [s12f-memory.md](s12f-memory.md)), with the two steps between them (the USB
+keyboard, [s-usbkbd.md](s-usbkbd.md); the real-time clock, [s-rtc.md](s-rtc.md)). S8b (a native compiler) isn't in
+it and 2.0 doesn't wait for it. The two pieces of test-only work that were in progress beside this (the branch
+`test/fload-read-error`, and ooe-6502's test API 0.12.0 with `fault_sd_read` on any unit) have merged; the tests pin
+the test API 0.12.0. Neither changed an interface.
 
 **The model** is 1.0's freeze: AGENTS.md's section "OODOS 1.0's interfaces are stable", its agreed wording in
 [hw/oodos.md, "Frozen at 1.0"](../oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5), and the docs README's
@@ -21,17 +25,18 @@ A = X = `$FF`.
 
 **The short version.**
 
-- **Covered:** 77 functions in 9 groups, 25 error codes, 32 parameter blocks and the 16-byte event record (6
+- **Covered:** 80 functions in 10 groups, 25 error codes, 34 parameter blocks and the 16-byte event record (6
   kinds), the device groups' rules, `.816` version 1, OOFS's on-disk format, the card's three files and the names
   the user sees, the shell's 19 commands and Startup, `os.h` as a source API, and the version reports.
 - **Not covered:** the kernel's internals, the ROM's entries and the boot record (oo-2's), the cards' protocol
   (oo-2's), cycle timing, the emulator, messages' wording.
-- **Deferred after 2.0:** 48 items, and 10 dropped ([d](#d-deferred-and-dropped)).
-- **Open:** 11 questions this proposal raises ([below](#questions-for-the-owner)), the first of which, OOFS's
-  format version, has to be settled before the tag; and 148 of the stages' 179 PROPOSED choices still open, 100 of
-  them part of what freezes (the other 48 internal) ([e](#e-the-proposed-choices-still-open)). Recommendation: all as their stages recommend.
+- **Deferred after 2.0:** 52 items, and 12 dropped ([d](#d-deferred-and-dropped)).
+- **Decided:** the 11 questions this proposal raised ([below](#questions-for-the-owner)), OOFS's format version
+  among them (version 1, oofs's tag `format-1`); and the 161 PROPOSED choices that were open of the stages' 192
+  (S12f's 13 among them), 111 of them part of what freezes (the other 50 internal), all as their stages recommend
+  (the owner, 2026-12-05; [e](#e-the-proposed-choices-still-open)).
 - **Audit:** every function has its entry, every built-in its entry, every error code its line; 21 documentation
-  gaps found and fixed on this branch, 4 left for the owner ([f](#f-the-audit)).
+  gaps found and fixed on this branch, 4 left for the owner, 3 of them done since ([f](#f-the-audit)).
 
 ## Questions for the owner ##
 
@@ -48,6 +53,11 @@ Raised by preparing the freeze. Each has a recommendation.
   stage **S12f**: allocate, free and info for pages and banks, owned by the caller's ID over the kernel's allocator,
   and freed at the program's end. It is part of 2.0.
 - **The table's "0 without `OOFS.BIN`"** is removed (see [`OOFS.BIN`](#oofsbin)).
+- **Since, for the release** (`release/2.0`): S12f merged as build 15, so the release is **build 16**, not the 15
+  question 5 names; group `$02` is at version 1 with its three calls (decision 8); the tests pin the test API
+  0.12.0 (question 11's work merged); oofs's `format-1` is tagged at its merge `2e75c89`, and `OOFS_PIN` names that
+  commit; S12f's own 13 PROPOSED choices are decided as recommended, with the rest (question 7; the owner,
+  2026-12-05).
 
 1. **OOFS's on-disk format is still version 0, "a working draft",** whose own rule says "Version 1 is the first
    frozen one, before OODOS 2.x's driver ships" and "images made to version 0 are disposable" (oofs
@@ -125,14 +135,14 @@ number with no function: carry set, `E_NOFUNC`.
 
 ### The groups and their functions ###
 
-77 functions in 9 groups. The version is the group's interface version in `OS_VERSION`'s table at 2.0
+80 functions in 10 groups. The version is the group's interface version in `OS_VERSION`'s table at 2.0
 (question 5).
 
 | Group | What | Functions | Version |
 |---|---|---|---|
 | `$00` | the system | `$0000 OS_VERSION`, `$0001 OS_EXIT`, `$0002 OS_TIME_GET`, `$0003 OS_TIME_SET`, `$0004 OS_STATUS`, `$0005 OS_NOTICE`, `$0006 OS_MONITOR`, `$0007 OS_REBOOT` (8) | 4 |
 | `$01` | the console | `$0100 CON_OUT`, `$0101 CON_IN`, `$0102 CON_STATUS`, `$0103 CON_WRITE` (4) | 1 |
-| `$02` | memory | none (question 8) | 0 |
+| `$02` | memory: blocks of whole pages, the caller's ([s12f-memory.md](s12f-memory.md)) | `$0200 MEM_ALLOC`, `$0201 MEM_FREE`, `$0202 MEM_INFO` (3) | 1 |
 | `$03` | files, OOFS and CP/M volumes | `$0300 FS_MOUNT` ... `$0314 FS_ANEXT` (21: mount, unmount, volinfo, sync, open, close, read, write, seek, truncate, info, setinfo, readdir, mkdir, delete, rename, chdir, and the attribute stream's aget, aset, adel, anext) | 2 |
 | `$04` | processes | `$0400 PROC_RUN`, `$0401 PROC_ARGS`, `$0402 PROC_SELF`, `$0403 PROC_CWD` (4) | 1 |
 | `$05`-`$0F` | reserved | | 0 |
@@ -147,7 +157,8 @@ Each function's number, registers, block, results, errors and meaning are its en
 [chapter 3](../../docs/oodos2-programmers-guide/03-function-reference.md). With each group: its values (os.inc's
 `FSM_`, `FSO_`, `FSS_`, `FSK_`, `FSF_`, `FSW_`, `FSV_`, `PW_`, `INK_`, `INO_`, `IEK_`, `IEF_`, `IRF_`, `ISF_`,
 `ICW_`, `TM_T1`, `SIO_`, `SRF_`, `SSE_`, `SSF_`, `VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`,
-`VIF_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`), surfaces' and objects' numbering
+`VIF_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`, `MAF_`, and the memory group's unit and bank,
+`MEM_PAGE` and `MEM_BANK`), surfaces' and objects' numbering
 (`VID_SURF_FIRST`, `SND_OBJ_FIRST`), and the limits (question 10).
 
 ### The errors ###
@@ -166,13 +177,15 @@ carry set and the code in A; 0 is never an error. 7 and 8 are exit codes, not a 
 ### The blocks ###
 
 Every block is little-endian, word-aligned, with a length word first; OODOS reads or fills no more than it says, and
-a block may not cross a bank. 32 blocks, their offsets os.inc's (and os.h's structs, byte for byte):
+a block may not cross a bank. 34 blocks, their offsets os.inc's (and os.h's structs, byte for byte):
 
 | Block | Calls | Bytes at 2.0 |
 |---|---|---|
 | `OSV_` | `OS_VERSION` | 56 (14, then 2 a group for `$00`-`$14`) |
 | `TMB_` | `OS_TIME_GET`, `OS_TIME_SET` | 12 |
 | `STB_` | `OS_STATUS` | 28 |
+| `MAB_` | `MEM_ALLOC` | 8 |
+| `MIB_` | `MEM_INFO` | 18 |
 | `MTB_` | `FS_MOUNT` | 18 (12 without the CP/M fields) |
 | `VIB_` | `FS_VOLINFO` | 144 (128 without them) |
 | `OPB_` | `FS_OPEN` | 8 |
@@ -295,8 +308,8 @@ ignored, CR, LF or both, 255 characters a line, the first 4095 bytes read, run o
 ### The C wrappers ###
 
 [Chapter 4](../../docs/oodos2-programmers-guide/04-c-wrappers.md): `os.h` as a **source API**, as 1.0 froze
-OOLIB's linked library: every wrapper's name, arguments and return (78 of them, `os_call` the raw call, and
-`vid_fill` and `vid_vsync` over `VID_DRAW`), its structs (byte for byte os.inc's blocks) and its names. Not the
+OOLIB's linked library: every wrapper's name, arguments and return (83 of them: one a function, `os_call` the raw call,
+and `vid_fill` and `vid_vsync` over `VID_DRAW`), its structs (byte for byte os.inc's blocks) and its names. Not the
 binary convention between a C program and the wrappers, which is the compiler's (D1: a change of compiler changes
 no program's contract with OODOS), nor how `tools/toolchain/build.sh` builds.
 
@@ -304,7 +317,7 @@ no program's contract with OODOS), nor how `tools/toolchain/build.sh` builds.
 
 `OS_VERSION`: A `$0200` and its record (OODOS's major 2 and minor 0, the build, `OSVF_DEV` clear in a release, the
 ROM's version and the boot record's, `OSV_NGROUPS` and each group's version). The shell's `VER`: "OODOS 2.0 build
-15; ROM BIOS m.n; the shell 3" and the interfaces line (question 5). The banner's first line ("OODOS 2.0 build 15").
+16; ROM BIOS m.n; the shell 3" and the interfaces line (question 5). The banner's first line ("OODOS 2.0 build 16").
 The shell's version (3) and the `.816` format's (1).
 
 ## (b) What isn't covered ##
@@ -343,7 +356,7 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
 - **Programs ignore** event kinds, flag bits and fields they don't know, and ask for an event kind by its bit, so an
   old program gets none of a new kind.
 - **New numbers:** a new function takes the next operation in its group; a new group a number 2.0 leaves reserved
-  (`$02`, memory; `$05`-`$0F`; a device group `$15` on); a new error code the next after 25, only when none fits.
+  (`$05`-`$0F`; a device group `$15` on); a new error code the next after 25, only when none fits.
   A number with no function returns carry set and `E_NOFUNC`.
 - **Detection:** OODOS never refuses a caller for its version. A program detects an addition by the version that
   brought it, `>=`, never `=` (`OS_VERSION`'s group table, or OODOS's version for what isn't a group's), or by the
@@ -355,11 +368,10 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by
-where it was recorded. 48 deferred, 10 dropped.
+where it was recorded. 52 deferred, 12 dropped.
 
 | | Item | Recorded in |
 |---|---|---|
-| deferred | **The memory group, `$02`** (allocate and free by the caller's ID): not built (question 8) | S4, "Deferred from group 0" |
 | deferred | **The environment** (variables a program inherits): not built | S4 |
 | deferred | **Exec**, a call that replaces the caller: not built (S7 nests) | S7 P2, open points |
 | deferred | **Modules** (previews, translators, drivers) as callable: the loader loads them, no call does; not built | D3, S7 open points |
@@ -387,7 +399,7 @@ where it was recorded. 48 deferred, 10 dropped.
 | deferred | **A native OOLIB** (a linked graphics library over surfaces): not designed | D10 |
 | deferred | **GW-BASIC's native port:** after the shell, its own plan; not started | D4, D10 |
 | deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
-| deferred | **The hosted C library** (stdio, `malloc`, `argv`, time) for 2.x programs: not built; `malloc` blocked by the memory group | D14, S8b |
+| deferred | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: not built | D14, S8b, S12f |
 | deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
 | deferred | **oocc measured against vbcc** by S1's trial, D2 reopened then: blocked by oocc's 65C816 back end | D2 |
 | deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built | S1 open point 6 |
@@ -407,6 +419,10 @@ where it was recorded. 48 deferred, 10 dropped.
 | deferred | **A load by path** (the kernel opening the file): not built (`SND_FLOAD` and `VID_FLOAD` take a handle) | S12c P5, S12e |
 | deferred | **The sound card's flash** (its firmware, the boot sound) from a program: not built | chapter 9 |
 | deferred | **A console volume** for the bell (the close setting it again after the reset): not built | S12c P4 |
+| deferred | **A flag to clear a block** (an `MAF_` bit, OODOS zeroing it): not built; a program clears what it needs, and the reserved bits are refused now so one can be given | S12f P6 |
+| deferred | **Growing or shrinking a block in place** (a `MEM_RESIZE`): not built; runs never move, and the hosted library's `realloc` is its user | S12f |
+| deferred | **Blocks of bank 0's pool for programs** (a second direct page, stacks for helpers): not built; waits for D8's helpers | S12f P8 |
+| deferred | **Giving a block to another process** (ownership changed, or shared): not built; a parent lends its child a block by its address | S12f P12 |
 | dropped | **The 1.x box** (stages S10 and S11, `RUN1`): the OO-2 runs no OO-1 software (the owner, 2026-12-04) | D4 |
 | dropped | **IOVIEW, SYSRO and ABORT** in EMUCTL: they existed for 1.x programs; oo-2 removed them | D4, oodos2.md's table |
 | dropped | **RSXs:** none in 2.0, and none planned in 1.x's form; an `OS_CALL` chain is the room left (above) | D3 |
@@ -417,6 +433,8 @@ where it was recorded. 48 deferred, 10 dropped.
 | dropped | **A shared sound card** (per-program objects and mix): the card's mix, EQ and tone generator are global | S12c P1 |
 | dropped | **`NEED`'s urgent byte** (+10): ms buffered under 1,000 says it | S12e |
 | dropped | **A second kernel buffer** for loads: the card takes 4 KB far faster than a read gives it | S12e |
+| dropped | **DMA-only memory for programs** (the RAM under the top megabyte): D3 never hands it to a program as a pointer, since the CPU can't address it; a RAM disk would be a different design, by a handle and DMA | S12f, D3 |
+| dropped | **A flag for "below `$F00000`"** in `MEM_ALLOC`: every block is, by the machine's map, so it would mean nothing | S12f P9 |
 
 **Asks of other repositories,** not OODOS features: oo-2, the SD card's names `K_SD_` made for itself (S5) and the
 Caps Lock bit (above); ooe-6502, `SdCard` counting sectors and FLUSHes (S5); oofs, liboofs's one `-O0` warning (S6)
@@ -428,10 +446,12 @@ Every choice the stage records mark PROPOSED, with the stage's recommendation (i
 **Freezes** means it is part of what (a) covers: if the owner says nothing else, it freezes as built.
 **Internal** means it is in the kernel, the build or the tests, which the freeze doesn't cover: it stays the code's
 to change. **Done**, **decided**, **superseded** and **deferred** are as their records say. The decisions D1-D14 and
-fs.md's four CP/M proposals were decided by the owner on 2026-12-04 ("as recommended"); no stage's list has been.
+fs.md's four CP/M proposals were decided by the owner on 2026-12-04 ("as recommended"). **Every open choice below,
+S12f's 13 among them, was decided as recommended by the owner on 2026-12-05** (question 7): those marked
+**freezes** froze as built.
 
-Counts: 179 choices; 148 open (100 **freeze**, 48 internal, some of those partly overtaken), 16 superseded, 7 done,
-3 decided, 4 deferred into (d), 1 not a choice. Recommendation for all the open ones: **as recommended**.
+Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 internal, some of those partly overtaken),
+16 superseded, 7 done, 3 decided before, 4 deferred into (d), 1 not a choice.
 
 ### S2, the boot ([s2-boot.md](s2-boot.md#what-d1-d14-didnt-settle-proposed)) ###
 
@@ -655,6 +675,24 @@ Counts: 179 choices; 148 open (100 **freeze**, 48 internal, some of those partly
 | 9 | the time the card's stamp on the kernel's clock | as built | **freezes** |
 | 10 | `LOST` delivered with the class events | as built | **freezes** |
 
+### S12f, the memory group ([s12f-memory.md](s12f-memory.md#what-d1-d14-and-the-brief-didnt-settle-proposed)) ###
+
+| P | Choice | Recommendation | Stands |
+|---|---|---|---|
+| 1 | the unit the allocator's page, 256 bytes; a block whole pages on a page's start | as built | **freezes** (`MEM_PAGE`) |
+| 2 | within one bank unless `MAF_CROSS`; `MAF_BANK` a bank's start; `MAF_INBANK` a named bank | as built | **freezes** |
+| 3 | `MEM_ALLOC` a block, the address in A and X; `MEM_FREE` the address; `MEM_INFO` filled to its room | as built | **freezes** |
+| 4 | `MEM_FREE` frees only what `MEM_ALLOC` gave | as built | **freezes** |
+| 5 | `E_BADARG`, `E_NOTFOUND`, `E_NOMEM`, `E_FULL`; no new code | as built | **freezes** |
+| 6 | blocks not cleared | as built | **freezes**; a clearing flag deferred (d) |
+| 7 | no limit a program | as built | **freezes** (one program at a time, D8) |
+| 8 | nothing of bank 0's pool for programs | as built for 2.0 | **freezes** as an absence; deferred (d) |
+| 9 | no "DMA-reachable" flag: every block below `$F00000` | as built | **freezes** (the book's guarantee); the flag dropped (d) |
+| 10 | `MEM_INFO`'s figures in pages | as built | **freezes** |
+| 11 | the run table's room the kernel's (`K_RUNS`), met as `E_FULL` | as built | internal |
+| 12 | a block lent, not given: a child uses its parent's, can't free it | as built | **freezes** |
+| 13 | the book's section is chapter 2's "Memory while it runs" | as built | internal (the book's layout) |
+
 ### The real-time clock ([s-rtc.md](s-rtc.md#the-choices-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
@@ -734,25 +772,29 @@ these on every change):
 (Items 9-18 were found by a second, independent read of the books against the code; 1-8 by the script and by
 hand. Counting the README's two rows and chapter 3's two names apart, 21 changes.)
 
-**Left for the owner** (not book text):
+**Left for the owner** (not book text), and where each stands on `release/2.0`:
 
-- The shell's words for 24 and 25 (question 9).
+- The shell's words for 24 and 25 (question 9): **done** in the release change.
 - Chapter 2 still says "(S8, PROPOSED)" of Break throwing away type-ahead: it goes at the freeze with the rest of
-  the development series' marks (step 4 below).
-- **The `.816` header's reserved +28-31:** chapter 6 says a loader refuses a reserved field that isn't 0, but
+  the development series' marks (step 4 below): **done** in the release change.
+- **The `.816` header's reserved +28-31** (**done** by S12f, build 15: the loader and `mk816.py` refuse them): chapter 6 says a loader refuses a reserved field that isn't 0, but
   neither the loader (`ld.c`) nor `mk816.py --dump` checks the header's last four bytes (the segment entries' are
   checked). The book is the reference once frozen, so *recommendation:* a fix in the release change, the loader
   refusing them with `E_BADPROG` (a file `mk816.py` wrote always has 0 there).
 - Chapter 6 doesn't say `mk816.py`'s defaults (`--entry` the first code segment's start, `--dbr` the first data
-  segment's, an empty `--seg` left out): a sentence, minor, with the release's book pass.
+  segment's, an empty `--seg` left out): a sentence, minor, with the release's book pass. **Not done** in the
+  release change (the tool's command line isn't covered, (b)); deferred to a later book pass.
 
 ## (g) The release steps after the owner's word ##
 
-In order, each a commit on a branch `release/2.0`, gated before the merge:
+In order, each a commit on a branch `release/2.0`, gated before the merge. Where each stands is marked: build 15
+below became **16** (S12f took 15).
 
 1. **oofs first** (question 1): oofs's own branch freezes format version 1 and tags `format-1`; oodos's
    `test/oo2/CMakeLists.txt` moves `OOFS_PIN` to it, and the tests' and the card's volumes are made afresh.
-2. **The kernel and the shell:** `kernel.inc`'s `OS_TITLE` "OODOS 2.0" and `OS_BUILD` 15; `oscall.s` no longer sets
+   **Done:** oofs's `format-1` at its merge `2e75c89`; `OOFS_PIN` that commit's full hash; the golden images `v1-*`,
+   and the version 0 empty image kept as a case, `E_BADFS`.
+2. **Done, as build 16.** **The kernel and the shell:** `kernel.inc`'s `OS_TITLE` "OODOS 2.0" and `OS_BUILD` 15; `oscall.s` no longer sets
    `OSVF_DEV` in `OS_VERSION`'s flags; the shell's words for 24 and 25 (question 9); the loader refusing a
    non-zero header +28-31 (f). The banner's first line then
    reads **`OODOS 2.0 build 15`**, `OS_VERSION` returns A `$0200` with `OSV_MAJOR` 2, `OSV_MINOR` 0, `OSV_BUILD`
@@ -760,35 +802,38 @@ In order, each a commit on a branch `release/2.0`, gated before the merge:
    finds) and its interfaces line as now. The tests that read the banner or the flag (`test_oo2_boot`,
    `kernel_rig.h`, `test_oo2_shell`, `test_oo2_call`, `test_oo2_video`, `progs/ctest.c`) follow, once the
    test-only branches in progress have merged.
-3. **os.inc and os.h:** their headers' "free to change until 2.0 freezes them" becomes "frozen at 2.0: only grow
+3. **Done.** **os.inc and os.h:** their headers' "free to change until 2.0 freezes them" becomes "frozen at 2.0: only grow
    (AGENTS.md)"; `OSVF_DEV`'s comment "a development build (2.0-dev)" stays, its meaning for a later dev series.
-4. **The books:** every "Since OODOS 2.0-dev build N" becomes "OODOS 2.0" (77 entries and 20 commands, the
+4. **Done** (80 entries and 19 commands; check_docs now refuses a 2.x Since in the development series' form).
+   **The books:** every "Since OODOS 2.0-dev build N" becomes "OODOS 2.0" (77 entries and 20 commands, the
    additions inside one entry too: "build 10 (interface 2)" goes with it); the READMEs' "OODOS is in 2.0's
    development series" paragraphs become "the reference for what OODOS 2.0 froze"; chapter 1's "What may change"
    becomes the growth rules (c); chapter 2's "(S8, PROPOSED)" goes; the running "build N added" history in chapters
    5, 7, 8 and 9 goes, or becomes "since 2.0"; `OSVF_DEV`'s row says it is clear in a release; docs/README.md's
    phase line says 2.0 froze them.
-5. **AGENTS.md:** [the section below](#the-agentsmd-section) added after 1.0's, with the owner's date; the "Which
+5. **Done, the date left for the owner's word.** **AGENTS.md:** [the section below](#the-agentsmd-section) added after 1.0's, with the owner's date; the "Which
    book" bullet for 2.x loses "its interface is 2.0's development series' and may change until 2.0"; the
    repository's description at its top says main is OODOS 2.x, 2.0 tagged.
-6. **hw/future:** oodos2.md's D13 and S12 rows say 2.0 froze (S12d done), with the date; this file says it was
+6. **Done.** **hw/future:** oodos2.md's D13 and S12 rows say 2.0 froze (S12d done), with the date; this file says it was
    answered, and how.
-7. **The gate:** `tools/check.sh` in full, `OOE_6502_BUILD` an ooe-6502 build with the test API 0.11.0 or later,
+7. **The gate:** `tools/check.sh` in full, `OOE_6502_BUILD` an ooe-6502 build with the test API 0.12.0 (the pin) or later,
    under the gate lock; every step, nothing skipped.
-8. **The card:** `make -C oodos2 card OUT=build/card-2.0` makes `oodos2.img` (`BOOT.BIN`, `OOFS.BIN`,
+8. **Made, not published.** **The card:** `make -C oodos2 card OUT=build/card-2.0` makes `oodos2.img` (`BOOT.BIN`, `OOFS.BIN`,
    `SYSTEM.OOF` with the shell and the default Startup). It is published as a release asset of the tag on Gitea
    (`oodos-2.0`, `oodos2-2.0.img` with its sha256), and, when the site has an OO-2 to boot it, in the disk catalog
    as `oodos-2.0-card`. *Proposed:* the Gitea release now, the catalog when the OO-2 is on the site.
-9. **The tag:** `oodos-2.0` on the merge commit on main, annotated "OODOS 2.0: the 2.x interfaces frozen (the owner,
+9. **Waits for the owner's word.** **The tag:** `oodos-2.0` on the merge commit on main, annotated "OODOS 2.0: the 2.x interfaces frozen (the owner,
    date)", pushed to origin (Gitea). 1.0's two tags (`v1.0`, `oodos-1.0`) suggest a `v2.0` beside it; *proposed:*
    `oodos-2.0` alone, as the brief says, since `v1.0` came from the split.
-10. **oo-2** (question 4): its jump table's five entries, the boot record version 1 and the `BOOT.BIN` load marked
+10. **Waits for the tag.** **oo-2** (question 4): its jump table's five entries, the boot record version 1 and the `BOOT.BIN` load marked
     frozen in its `hw/bios.md`, on its own branch, with the date of OODOS 2.0's tag.
 
 ## The AGENTS.md section ##
 
 For the owner to approve word for word. It goes into oodos's AGENTS.md as a bullet of "The rules that matter most",
-after "OODOS 1.0's interfaces are stable", at step 5. The 1.x bullets stay as they are: they are the OO-1's.
+after "OODOS 1.0's interfaces are stable", at step 5. The 1.x bullets stay as they are: they are the OO-1's. Updated
+on `release/2.0` for S12f only (the groups name `$02` memory, 80 functions, and the reserved numbers lose `$02`); it
+is in AGENTS.md as it stands here, the date the owner's word.
 
 > **OODOS 2.0's interfaces are stable** (the owner, &lt;date&gt;; the wording agreed in
 > [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
@@ -813,9 +858,9 @@ after "OODOS 1.0's interfaces are stable", at step 5. The 1.x bullets stay as th
 > - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high
 >   and its operation low; A, and Y's low byte for a pointer's bank; carry and A (and X) back; what is kept;
 >   interrupts;
-> - the groups `$00` system, `$01` console, `$03` files, `$04` processes, `$10` video, `$11` sound, `$12` input,
->   `$13` timing and `$14` serial, their 77 functions by number, their values, and the reserved numbers (`$02`,
->   `$05`-`$0F`, `$15` on);
+> - the groups `$00` system, `$01` console, `$02` memory, `$03` files, `$04` processes, `$10` video, `$11` sound,
+>   `$12` input, `$13` timing and `$14` serial, their 80 functions by number, their values, and the reserved numbers
+>   (`$05`-`$0F`, `$15` on);
 > - the error codes 1-25;
 > - every parameter block's layout (os.inc's, os.h's structs), the 16-byte input event and its kinds `IEK_` 1-6,
 >   the sound card's events as `IEK_SOUND` passes them, and `SND_CMD`'s and `VID_DRAW`'s operations with their bytes

@@ -4,8 +4,9 @@ Read this before writing a program, a driver or a test for OODOS on the OO-1. It
 [docs/](docs/README.md) are the reference, and [hw/](hw/) is the design record behind them.
 
 This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI,
-GW-BASIC and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. OODOS 2.x, for the OO-2, will
-develop on main**; it won't run on the OO-1, and there are no tests of older OODOS or GW-BASIC.
+GW-BASIC and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
+OO-2: 2.0, its interfaces frozen (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS
+or GW-BASIC.
 
 **The OO-1's register map is [`oo1/`](oo1/MANIFEST):** a frozen copy of oo-1 v1.0's `backplane/bios/backplane.inc`
 and `backplane/oohw/` (oo-1 `6fc7fdc`), what OODOS 1.x builds against. It isn't edited here; the hardware, the ROM
@@ -24,8 +25,8 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
   [docs/index/registers.json](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/index/registers.json).
 - **What a user types at `A>`:** the [OODOS User's Guide](docs/oodos-users-guide/README.md).
 - **A native program for OODOS 2.x on the OO-2:** the
-  [OODOS 2.x Programmer's Guide](docs/oodos2-programmers-guide/README.md), begun at stage S4; its interface is
-  2.0's development series' and may change until 2.0 ([hw/future/oodos2.md](hw/future/oodos2.md)).
+  [OODOS 2.x Programmer's Guide](docs/oodos2-programmers-guide/README.md), the reference for what OODOS 2.0 froze
+  (below); what a user types at its prompt, the [OODOS 2.x User's Guide](docs/oodos2-users-guide/README.md).
 - **Why something is the way it is:** [hw/oodos.md](hw/oodos.md), [hw/oolib.md](hw/oolib.md),
   [hw/ooui.md](hw/ooui.md); for the hardware, oo-1's [hw/design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md).
 
@@ -120,6 +121,54 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
     `SN_IDENTIFY`, `OOUI.BNK`'s +4).
 
   **It doesn't cover:** OODOS.SYS's segments, system.inc, cycle timing, the ROM BIOS's entries, or the emulator.
+- **OODOS 2.0's interfaces are stable** (the owner, &lt;date&gt;; the wording agreed in
+  [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
+  and the 2.x books ([Programmer's Guide](docs/oodos2-programmers-guide/README.md),
+  [User's Guide](docs/oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the
+  entry says what the call does, and making the call do it is a fix, not a change. An addition (a function, an
+  operation, a flag, a value, an event kind, an operation on `SND_CMD`'s or `VID_DRAW`'s list, a shell command or
+  switch, or a meaning given to a byte or bit reserved at 2.0) comes with its version raised (its group's interface
+  version, the shell's, or the `.816` format's) and its entry in the books. Every existing function keeps its
+  number, registers, arguments, results, block layout and meaning; every error code its number and meaning. A block
+  grows only at its end, by its length word: OODOS reads or fills no more than the caller's length, and a block of
+  its 2.0 length keeps its 2.0 meaning. A reserved byte or bit is 0 both ways until it is given a meaning. Programs
+  ignore event kinds, flag bits and fields they don't know, and get an event kind only by asking for its bit. A
+  number with no function returns carry set and `E_NOFUNC`; a new function takes the next operation of its group, a
+  new group a number 2.0 left reserved, a new error code the next after 25 and only when none fits. The limits
+  os.inc names may rise, never fall. Anything that would break an existing caller, program, card or volume, or
+  remove anything, goes to the owner first, named, with why. OODOS never refuses a caller for its version: a program
+  detects an addition by the version that brought it (`>=`, never `=`), in `OS_VERSION`'s table of group versions,
+  or by the call's `E_NOFUNC`.
+
+  **It covers:**
+  - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high
+    and its operation low; A, and Y's low byte for a pointer's bank; carry and A (and X) back; what is kept;
+    interrupts;
+  - the groups `$00` system, `$01` console, `$02` memory, `$03` files, `$04` processes, `$10` video, `$11` sound,
+    `$12` input, `$13` timing and `$14` serial, their 80 functions by number, their values, and the reserved numbers
+    (`$05`-`$0F`, `$15` on);
+  - the error codes 1-25;
+  - every parameter block's layout (os.inc's, os.h's structs), the 16-byte input event and its kinds `IEK_` 1-6,
+    the sound card's events as `IEK_SOUND` passes them, and `SND_CMD`'s and `VID_DRAW`'s operations with their bytes
+    as OODOS 2.0 allows them, whatever the card's firmware (a later firmware keeps them, or OODOS translates);
+  - the device groups' common rules: owning, exclusive opens, `E_NOTFOUND`, `E_BUSY` and `E_NODEV`, a device put
+    back at its close and its owner's end, files then devices then memory;
+  - the `.816` format, version 1, and how a program starts, runs and ends (its registers, `PROC_RUN`'s nesting, its
+    exit code and `PW_`, Break, `BRK` and `COP`);
+  - OOFS's on-disk format at version 1 (oofs's tag `format-1`) and the CP/M image formats of `diskdefs`, as OODOS
+    2.0 reads and writes them;
+  - the card (a FAT card holding `BOOT.BIN`, `OOFS.BIN` and `SYSTEM.OOF`) and the names: `SYSTEM:`,
+    `/System/SHELL.816`, `/System/Startup`, `/System/Commands`, volumes and paths, `.816` and `X816`, bundles and
+    `COMMAND.816`;
+  - the shell: its commands, their forms and switches, the search path, Startup's format, the line's keys and
+    Break;
+  - `os.h`'s C wrappers as a source API;
+  - the version reports: `OS_VERSION`, `VER`, and the banner's first line.
+
+  **It doesn't cover:** the kernel's internals (`BOOT.BIN`'s and `OOFS.BIN`'s contents, `OOFS.BIN`'s header and
+  imports, kernel.inc, the system area and bank 0 but `OS_CALL`), the wording of messages, cycle timing, the
+  emulator, the ROM's entries and the boot record (oo-2's own freeze), or the cards' protocol and firmware
+  (oo-2's).
 - **The sound card is revision 3 (`$A3`)**: the card OODOS 1.0 drives, and the ROM, OODOS, OOLIB and the emulator
   drive no other. A program reaches the card through function 82 alone, and writes none of its registers. (The rule
   "no support or tests for a revision that has been replaced", the owner's of 2026-11-24, ended at 1.0, the owner,
