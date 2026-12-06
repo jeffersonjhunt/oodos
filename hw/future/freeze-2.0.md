@@ -368,7 +368,7 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by
-where it was recorded. 51 deferred, 12 dropped. (S12f's fifth deferral, a C library `malloc`, is the hosted C
+where it was recorded. 51 deferred, 12 dropped, as at the freeze; rows updated since say so (2026-12-06: the hosted C library planned, oocc measured, the assembly routines, Caps Lock). (S12f's fifth deferral, a C library `malloc`, is the hosted C
 library's row.)
 
 | | Item | Recorded in |
@@ -400,16 +400,16 @@ library's row.)
 | deferred | **A native OOLIB** (a linked graphics library over surfaces): not designed | D10 |
 | deferred | **GW-BASIC's native port:** after the shell, its own plan; not started | D4, D10 |
 | deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
-| deferred | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: not built | D14, S8b, S12f |
+| planned | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: oocc's own library with an OODOS back end, built in oocc after its C4 (the owner, 2026-12-06: [oocc-programs.md](oocc-programs.md)) | D14, S8b, S12f |
 | deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
-| deferred | **oocc measured against vbcc** by S1's trial, D2 reopened then: blocked by oocc's 65C816 back end | D2 |
-| deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built | S1 open point 6 |
+| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; D2 stays "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)) | D2 |
+| deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built in OODOS's vbcc build; oocc's library has `memcpy`, `memmove`, `memset` and `memcmp` in assembly (its C3(a)), which OODOS gets if D2 moves to oocc | S1 open point 6 |
 | deferred | **`DIAG` and `APPLE` from OODOS** (through `BIOS_DIAG`, `BIOS_APPLE`): not built; the ROM's monitor reaches both | D4, D7 |
 | deferred | **The printer port** as port 3 of the serial group (`SIO_LPT`): not built | S12a P10, S3 P15 |
 | deferred | **Lending COM1** to a program when the console is elsewhere: not built | S12a P8 |
 | deferred | **A send buffer** by the transmit interrupt (same call): not built | S12a P9 |
 | deferred | **COM1's RTS** following the console's hold: not built, until a real terminal needs it | s-usbkbd P4 |
-| built after 2.0 | **Setting Caps Lock:** built 2026-12-05 as an addition (branch `feat/caps-lock`, build 17): the USB card's revision 3 (`$B3`, oo-2's `KBCFG` bit 6, the card driving its light; kit `oo2/0.10`), `IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`, the input group's interface 3 ([caps-lock.md](caps-lock.md)) | S12a P13 |
+| built after 2.0 | **Setting Caps Lock:** OODOS 2.1, build 19 (2026-12-05): the input group's interface 3 (`IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`). It is the USB card's firmware 1.1, found by `FWFEAT` bit 0 and set through `LOCKS`; the card stays `$B2` (kit `oo2/0.11`). The first build, 18, used a card revision `$B3` on kit `oo2/0.10`; it was never tagged, and the revision was withdrawn: a firmware feature never spends a card's ID revision ([release-2.1.md](release-2.1.md), [caps-lock.md](caps-lock.md)) | S12a P13 |
 | deferred | **A time zone or UTC** at `TMB_`'s end: not built | s-rtc P1 |
 | deferred | **Surfaces without the display held:** not built | S12b P3 |
 | deferred | **Video's `RECT_WRITE`, `RECT_READ` and `MEM_FILL`**, and a surface read back (`MEM_READ`) to a file: not built | S12b P9, S12e |
