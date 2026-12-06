@@ -1,6 +1,6 @@
 # Tab completion in the shell (the shell 4; OODOS 2.2) #
 
-Built 2026-12-06 on branch `feat/tab-complete`, as **build 20** of the 2.1 series; the owner's decision that day:
+Built 2026-12-06 on branch `feat/tab-complete`, as **build 20** of the 2.1 series (prepared for release as OODOS 2.2, build 21: [release-2.2.md](release-2.2.md)); the owner's decision that day:
 Tab ships as **OODOS 2.2** on its own, and the scheduler becomes 2.3. The release itself (the version text, the tag,
 the card to S3) is a separate step on the owner's word; [what it would be](#the-22-release-proposed) is at the end.
 The choices the brief didn't settle are marked **PROPOSED**, each with a recommendation.
@@ -122,6 +122,8 @@ is typed. The version lines (`VER`'s "the shell 4", the banner's build 20) are t
 (`oo2_shell` 21 cases). `make -C oodos2 card` builds the card with the new shell.
 
 ## The 2.2 release (PROPOSED) ##
+
+**Prepared 2026-12-06** on branch `release/2.2` (the owner: "prepare 2.2"), as below: [release-2.2.md](release-2.2.md).
 
 Under [freeze-2.0.md's growth rules](freeze-2.0.md#c-the-growth-rules-for-2x): a key in the line editor is an addition
 to the shell, which raises the shell's version (3 to 4, done here) and, at its release, OODOS's minor. Nothing
