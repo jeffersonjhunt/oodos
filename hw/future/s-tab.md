@@ -69,6 +69,8 @@ the constants +66, the BSS 13,130 to 16,717 (+3,587: the pool, the new line, the
 
 ## The PROPOSED choices ##
 
+**Decided (the owner, 2026-12-06): P1-P8 as recommended,** the 2 KB static pool of matches kept as built, and the branch merged. The 2.2 release below waits for its own word.
+
 1. **P1. Volumes in the first word.** The brief named the built-ins and the programs; a volume's name alone is a
    command too (`CD` to it), so it is offered there as well. *Recommendation:* keep.
 2. **P2. A completed volume gets nothing after its `:`.** `APPS:` then Tab lists `APPS:`'s current folder, and
