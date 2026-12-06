@@ -87,10 +87,9 @@ sio_done:
 sio_poll:
         .a8
         .i16
-        php
-        sei
+        ILOCK   serial
         jsr     sio_rx
-        plp
+        IUNLOCK serial
         rts
 
 ; sio_resume: the ring has room again: if it was full, COM2's receive interrupt back on (and RTS, with flow
@@ -100,8 +99,7 @@ sio_resume:
         .i16
         bit     so_held
         bpl     @ret
-        php
-        sei
+        ILOCK   serial
         stz     so_held
         lda     #UART_IER_DATA
         sta     f:COM2 + UART_IER
@@ -110,7 +108,7 @@ sio_resume:
         lda     f:COM2 + UART_MCR
         ora     #UART_MCR_RTS
         sta     f:COM2 + UART_MCR
-:       plp
+:       IUNLOCK serial
 @ret:   rts
 
 ; sio_release: COM2 given back: its interrupt off, the FIFOs emptied, its format, divisor and modem lines as the
@@ -145,10 +143,9 @@ sio_end:
         .i16
         cmp     so_own
         bne     :+
-        php
-        sei
+        ILOCK   serial
         jsr     sio_release
-        plp
+        IUNLOCK serial
 :       rts
 
 ; --- the calls (A, X and Y 16 bits, the kernel's D and data bank) -------------------------------------------------
@@ -193,8 +190,7 @@ sio_open:
 :       ldx     #.loword(so_own)
         jsr     dv_claim
         bcs     @ret
-        php
-        sei
+        ILOCK   serial
         A8
         lda     f:COM2 + UART_LCR
         sta     so_lcr
@@ -225,7 +221,7 @@ sio_open:
         sta     so_rt
         lda     #UART_IER_DATA
         sta     f:COM2 + UART_IER
-        plp
+        IUNLOCK serial
         A16
         lda     #0
         clc
@@ -238,11 +234,10 @@ sio_close:
         .i16
         jsr     so_port
         bcs     :+
-        php
-        sei
+        ILOCK   serial
         A8
         jsr     sio_release
-        plp
+        IUNLOCK serial
         A16
         lda     #0
         clc
@@ -312,8 +307,7 @@ sio_config:
         lda     [dv_p],y
         cmp     #SIO_FLOW_RTS + 1
         bcs     @bad8
-        php
-        sei
+        ILOCK   serial
         lsr     a
         ror     a                      ; 1 to bit 7
         sta     so_flow
@@ -332,7 +326,7 @@ sio_config:
         bmi     :++
 :       ora     #UART_MCR_RTS
 :       sta     f:COM2 + UART_MCR
-        plp
+        IUNLOCK serial
         A16
         lda     #0
         clc
@@ -484,8 +478,7 @@ sio_status:
         bcs     @ret
         A8
         jsr     sio_poll
-        php
-        sei
+        ILOCK   serial
         lda     so_rh
         sec
         sbc     so_rt
@@ -504,7 +497,7 @@ sio_status:
         rol     a
         and     #SSF_HELD
         sta     so_blk + SSB_FLAGS
-        plp
+        IUNLOCK serial
         ldy     #SSB_WAITING           ; (its length and port as the caller gave them)
 :       cpy     so_n
         bcs     :+

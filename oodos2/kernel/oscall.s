@@ -31,6 +31,15 @@
 ; there), or the kernel's console (brk_idle). (S8) Every Break's time is noted (brk_note): a second within a second
 ; of the last leaves to the ROM's monitor (BIOS 0.8 or later) when it ends the shell or comes at the console; and a
 ; Break throws away the keys typed ahead (k_kflush).
+;
+; The kernel lock (P1: hw/future/sched.md, section 2; kernel.inc's KLOCK and KUNLOCK): k_lock, taken at os_entry
+; before the first shared word is touched (the caller's A parked in D meanwhile, so the entry still uses three bytes
+; of the caller's stack for a moment), and dropped at os_ret after the last, with the kernel's data bank still set.
+; The kernel's own process holds it from the boot; prog_go drops it as a program starts, so the program's calls take
+; it; prog_end has it again: a call that ends the program (OS_EXIT, a Break taken at a call's return or wait) holds
+; it already, and the ways in from a program's own code (its RTL, prog_ret; Break, nmi_k; BRK and COP, trap_k) take
+; it. So it is held while the kernel runs for anyone, and free while a program runs its own code. On one CPU a take
+; never finds it held; one that does is a fault (FK_LOCK).
 
         .include "kernel.inc"
 
@@ -40,6 +49,7 @@ BREAK_MS        = 1000                 ; a second Break within this, at the idle
 oc_p:           .res    4              ; a caller's pointer (+3 kept 0)
 
         .bss
+k_lock:         .res    2              ; (P1) the kernel lock: 0 free, else K_LOCKED and its holder (kernel.inc)
 oc_a:           .res    2              ; the call: A, then the result's A
 oc_x:           .res    2              ;   the result's X
 oc_y:           .res    2              ;   Y
@@ -74,24 +84,26 @@ os_entry:
         rep     #$38                   ; A, X and Y 16 bits, decimal clear
         .a16
         .i16
-        sta     f:oc_a                 ; (by long addresses: D and the data bank are still the caller's)
-        txa
-        sta     f:oc_fn
-        tya
-        sta     f:oc_y
-        tdc
-        sta     f:oc_d
-        tsc
-        sta     f:oc_s
-        phb
-        pea     OS_DP
-        pld                            ; the kernel's direct page
+        phb                            ; the caller's data bank,
         phk
-        plb                            ; and data bank
+        plb                            ;   the kernel's
+        phd                            ; the caller's D: three bytes on its stack, for a moment
+        tcd                            ; D: the caller's A, while A takes the lock
+        KLOCK   @held                  ; (P1) the kernel lock, before any shared word is touched
+        tdc
+        sta     oc_a
+        stx     oc_fn
+        sty     oc_y
+        pla
+        sta     oc_d
         A8
-        pla                            ; the caller's, off its stack again
+        pla                            ; the caller's data bank, off its stack again
         sta     oc_b
         A16
+        tsc
+        sta     oc_s                   ; its S: its P on top
+        lda     #OS_DP
+        tcd                            ; the kernel's direct page
         ldx     k_cur                  ; kept in the running process's record
         lda     oc_s
         sta     a:PR_SAVES,x
@@ -128,7 +140,11 @@ os_entry:
 @nofunc:
         lda     #E_NOFUNC
         sec
-        ; (on into os_ret)
+        bra     os_ret
+@held:  pld                            ; (P1) the lock held at the entry: the kernel lost a drop. The caller's stack as
+        plb                            ;   the JSL and its PHP left it, for the report: where it called from
+        lda     #FK_LOCK
+        jmp     fault
 
 ; os_ret: the handler's result (carry, A, X) back to the caller. A, X and Y 16 bits, the kernel's D and data bank.
 os_ret:
@@ -158,10 +174,12 @@ os_ret:
         sta     2,s
         A16
         lda     a:PR_SAVED,x
-        tcd                            ; the caller's direct page: the kernel's own by long addresses from here
-        lda     f:oc_x
+        tcd                            ; the caller's direct page (the kernel's data bank still set)
+        lda     oc_x
         tax
-        lda     f:oc_a
+        lda     oc_a
+        KUNLOCK                        ; (P1) the kernel lock dropped, after the last shared word
+os_back:
         plb
         plp
         rtl
@@ -260,13 +278,9 @@ os_status:
         jsr     k_ms_read              ; (widths kept)
         stx     st_buf + STB_MS
         sty     st_buf + STB_MS + 2
-        php
-        sei
-        lda     f:k_ticks
-        sta     st_buf + STB_TICKS
-        lda     f:k_ticks + 2
-        sta     st_buf + STB_TICKS + 2
-        plp
+        jsr     k_ticks_read           ; (P1: read twice until it agrees, not under SEI)
+        stx     st_buf + STB_TICKS
+        sty     st_buf + STB_TICKS + 2
         lda     f:k_spurious
         sta     st_buf + STB_SPURIOUS
         lda     k_unc_total
@@ -566,6 +580,7 @@ prog_go:
         tay                            ; Y: its command line's bank
         lda     a:PR_ARGS,x
         tax                            ; X: its address
+        KUNLOCK                        ; (P1) the kernel lock dropped: the program's own code runs without it
         pla
         pld
         plb                            ; the kernel's variables are out of reach from here
@@ -579,12 +594,13 @@ prog_ret:
         rep     #$30
         .a16
         .i16
-        sta     f:oc_a
         pea     OS_DP
         pld
         phk
         plb
-        lda     oc_a
+        pha
+        KLOCK                          ; (P1) from the program's own code: the kernel lock taken again
+        pla
         ; (on into prog_exit)
 
 ; prog_exit: A the exit code. A, X and Y 16 bits, the kernel's D and data bank, any stack.
@@ -765,6 +781,9 @@ nmi_k:
         bcc     @later
         lda     f:k_prog
         beq     @later
+        phk
+        plb
+        KLOCK                          ; (P1) from the program's own code: the kernel lock taken again
         jmp     prog_break
 @later: A8
         lda     #$80
@@ -789,20 +808,21 @@ trap_k:
         bcc     @halt
         lda     f:k_prog
         beq     @halt
-        txa
-        sta     f:k_tkind
-        lda     4,s
-        sec
-        sbc     #2                     ; the instruction itself, before its signature byte
-        sta     f:k_tpc
-        A8
-        lda     6,s
-        sta     f:k_tpbr
-        A16
         pea     OS_DP
         pld
         phk
         plb
+        KLOCK                          ; (P1) from the program's own code: the kernel lock taken again
+        txa
+        sta     k_tkind
+        lda     4,s
+        sec
+        sbc     #2                     ; the instruction itself, before its signature byte
+        sta     k_tpc
+        A8
+        lda     6,s
+        sta     k_tpbr
+        A16
         lda     #E_FAULT
         ldx     k_prog
         sta     a:PR_EXIT,x

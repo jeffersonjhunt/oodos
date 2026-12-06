@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 21                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21)
+OS_BUILD        = 22                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -244,6 +244,82 @@ ROM_PUTHEX      = $FF0014              ; A as two hex digits
 ROM_MONITOR     = $FF0004              ; BIOS_MONITOR: the monitor, afresh (BIOS 0.8: safe after a take-over)
 ROM_COLD        = $FF0000              ; BIOS_COLD: start again as at reset (safe after a take-over: hw/bios.md, BIOS 0.8)
 
+; --- the per-CPU record and the locks (P1: hw/future/sched.md, sections 2 and 3) ------------------------------------
+; A record for each CPU, k_cpu (proc.s), CPU 0's the only one: what is each CPU's own. The kernel finds its CPU's by
+; KCPU alone, never by k_cpu's name: on one CPU a constant, on two a read of the card's CPU ID register (sched.md's
+; ask 1). PC_CUR, PC_RESCHED, PC_IDLE_SP and PC_TICKS are laid out now and filled from P2 and P3 (k_cur stays the
+; running record until P2 moves it here); 0 until then.
+PC_ID           = 0                    ; 1: the CPU's number (+1 reserved, 0)
+PC_CUR          = 2                    ; 2: its current process's record, or its idle context (P2)
+PC_RESCHED      = 4                    ; 1: the switch flag (P3) (+5 reserved, 0)
+PC_ISTACK       = 6                    ; 2: its interrupt stack's top: the dispatcher's S (CPU 0's OS_ISTACK_TOP)
+PC_IDLE_SP      = 8                    ; 2: its idle context's saved S (P2)
+PC_TICKS        = 10                   ; 4: the ticks it has served (P3)
+PC_SIZE         = 16                   ; (+14-15 reserved, 0)
+K_CPU           = 0                    ; the CPU this kernel runs on: one CPU, so 0 (on two, the CPU ID register)
+
+; KCPU: X this CPU's record, its address in the kernel's bank. A and Y kept.
+.macro KCPU
+        ldx     #.loword(k_cpu) + K_CPU * PC_SIZE
+.endmacro
+
+; The kernel lock, k_lock (oscall.s): one word, 0 free; held, K_LOCKED with the holder's CPU number + 1 in its low
+; byte. Taken by TSB, which on two CPUs is atomic across them (the 65C816's MLB through its read-modify-write): the
+; one bit every CPU sets is what tells a take that another holds it. Taken at OS_CALL's entry, dropped at its return
+; (os_ret); dropped while a program runs its own code (prog_go) and taken again at its end (prog_end); held by the
+; kernel's own process from the boot. Never taken by an interrupt handler. On one CPU a take never finds it held: if
+; it does, the kernel has lost a drop, and that is a fault (FK_LOCK), said and halted.
+K_LOCKED        = $8000
+
+; Every lock is taken and dropped through these four macros, and nowhere else: so a barrier or a cache's flush, if a
+; bridge's cache ever needs one at a lock (sched.md, section 2), goes in them alone. On one CPU and a coherent bridge
+; they hold none.
+;
+; KLOCK [held]: the kernel lock taken. A 16 bits, the kernel's data bank; A changed. Found held: to `held`, else a
+; JSL to k_lockheld, the fault said where the take was. (Two CPUs: a spin on the TSB in place of the fault.)
+.macro KLOCK held
+        .if .asize <> 16
+        .error "KLOCK: A 16 bits"
+        .endif
+        lda     #K_LOCKED | (K_CPU + 1)
+        tsb     k_lock
+        .ifblank held
+        beq     * + 2 + 4              ; it was free: ours now
+        jsl     k_lockheld
+        .else
+        bne     held
+        .endif
+.endmacro
+; KUNLOCK: the kernel lock dropped. A 16 bits, the kernel's data bank. Registers and flags kept.
+.macro KUNLOCK
+        .if .asize <> 16
+        .error "KUNLOCK: A 16 bits"
+        .endif
+        stz     k_lock
+.endmacro
+; ILOCK name / IUNLOCK: an interrupt-safe lock round a section the main line shares with an interrupt handler (a
+; queue, a card's registers): on one CPU exactly PHP and SEI, then PLP, so the section is as it was. `name` says which
+; lock: on two CPUs ILOCK becomes PHP, SEI and a TSB spin on that lock's word, which the handler on the other CPU takes
+; too, and IUNLOCK its STZ and PLP. ILOCK pushes one byte (the P) and IUNLOCK pulls it, as before: a section that
+; reads the stack under it counts it. Widths kept, but as the section changes them.
+;   The locks: irq (the handler table, the unclaimed IDs), kbd (the key queue, COM1's receive interrupt, the polled
+;   keys), input (the input group's queue and the USB card's settings), time (timer 1 given and taken back), rtc (the
+;   clock's latch read with the mirror), sd (the card's change flag), sound (the card's event ring), serial (COM2 and
+;   its ring).
+.macro ILOCK name
+        .ifblank name
+        .error "ILOCK: which lock"
+        .endif
+        php
+        sei
+.endmacro
+.macro IUNLOCK name
+        .ifblank name
+        .error "IUNLOCK: which lock"
+        .endif
+        plp
+.endmacro
+
 ; --- the record as the kernel keeps it -----------------------------------------------------------------------------
 K_RECVER        = 1                    ; the oldest boot record version the kernel reads (bios.inc's RB_VERSION)
 K_CARDS_MAX     = 15                   ; card table entries: modules 0-$E
@@ -255,6 +331,8 @@ FK_ABORT        = 2
 FK_NMI          = 3
 FK_STUCK        = 4                    ; an IRQ with no driver whose card the kernel couldn't silence (irq.s)
 FK_EMU          = 5                    ; any vector of emulation mode's: the kernel never runs there
+FK_LOCK         = 6                    ; (P1) the kernel lock found held where it must be free: OS_CALL's entry, or a
+                                       ;   program's end from its own code (a lock not dropped: the kernel's bug)
 
 ; --- the device protocol's host side (dp.s, S12c: video.s's and sound.s's) ------------------------------------------
 DP_TAG          = 1                    ; the kernel's tag for its commands (one at a time)
@@ -286,7 +364,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global fault, fault_stuck
 .global kr_hdr, kr_cards, kr_n
 .globalzp kp_str, k_tmp, k_t0, k_num, k_n32
-.global k_spurious, k_ms, k_ticks, k_ijmp
+.global k_spurious, k_ms, k_ticks, k_ticks_read
 .global irq_init, irq_register, irq_remove, irq_unclaimed, irq_count, k_silence, k_quiet, irq_report, k_polled
 .global kbd_init, kbd_banner, k_key, k_keyhit, k_klost
 .global k_irqh, k_idp, k_unclaimed, k_unc_total, k_unc_new
@@ -297,7 +375,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global g_mem                                                                ; (S12f) memgrp.s: group $02
 .global b0_alloc, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used
-.global proc_init, k_procs, k_cur, k_kstk, k_kstksz
+.global proc_init, k_procs, k_cur, k_kstk, k_kstksz, k_cpu, k_lock, k_lockheld
 .global os_entry, os_ret, brk_idle, brk_note, k_kflush, k_brk2, sys_start, k_console, nmi_k, trap_k, k_oserr, k_brk, k_prog, k_ksp, oc_fn, prog_go, k_flush
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices, s_brk_one, s_brk_mon

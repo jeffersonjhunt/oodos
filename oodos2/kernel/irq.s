@@ -88,8 +88,7 @@ irq_register:
         jsr     ih_off
         lda     k_irqh + IH_FLAGS,y
         bmi     @busy
-        php
-        sei
+        ILOCK   irq
         A16
         lda     a:IH_CODE,x
         sta     k_irqh + IH_CODE,y
@@ -103,7 +102,7 @@ irq_register:
         ora     #IHF_CLAIMED << 8
         sta     k_irqh + IH_DBR,y      ; the data bank and IH_FLAGS
         A8
-        plp
+        IUNLOCK irq
         clc
         rts
 @bad:   lda     #K_E_BADARG
@@ -124,10 +123,9 @@ irq_remove:
         jsr     ih_off
         lda     k_irqh + IH_FLAGS,y
         bpl     @none
-        php
-        sei
+        ILOCK   irq
         jsr     ih_default
-        plp
+        IUNLOCK irq
         clc
         rts
 @bad:   lda     #K_E_BADARG
@@ -281,12 +279,11 @@ k_quiet:
 irq_report:
         .a8
         .i16
-        php
-        sei
+        ILOCK   irq
         ldx     k_unc_new
         ldy     #0
         sty     k_unc_new
-        plp
+        IUNLOCK irq
         stx     ir_mask
         stz     ir_i
 @id:    A16

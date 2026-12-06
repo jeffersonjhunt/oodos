@@ -137,7 +137,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.2 build 21, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.2 build 22, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.2, build left 65535\r\n",
@@ -260,6 +260,41 @@ TEST(brk_ends_the_program_that_ran_it)
     REQUIRE(prompt(m));
     const Held after = held(m, PID);
     CHECK(after.pages == 0 && after.pool == 0);
+    CHECK(!m.rig.stopped());
+}
+
+// ---- (P1) the kernel lock ------------------------------------------------------------------------------------------
+
+// hw/future/sched.md, P1: k_lock is taken at OS_CALL's entry and dropped at its return, and a program's own code runs
+// without it. A program's call stopped in its handler finds it held, as K_LOCKED ($8000) with CPU 0's number + 1; the
+// same program spinning in its own code finds it free; and after it has ended by Break, the shell's call returning at
+// the prompt (CON_IN, a key typed) has dropped it at os_back, the return's last steps. (At the prompt itself the shell
+// waits inside CON_IN, which holds the lock until P3 makes that wait a sleep.)
+TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_at_a_calls_return)
+{
+    Run m;
+    const uint32_t lock = label(m, "k_lock"), prog = label(m, "k_prog");
+    const uint16_t child = static_cast<uint16_t>(m.rec() & 0xFFFF);
+
+    command(m, "HELLO");
+    REQUIRE(m.rig.break_at_long("os_version", ms(5000), [&](const Rig &) { return m.word(prog) == child; }));
+    CHECK(m.word(lock) == 0x8001); // held, by CPU 0
+    REQUIRE(m.until("HELLO: exit code 3\r\n"));
+    REQUIRE(prompt(m));
+
+    const auto at = start_at(m, "HELLO s", "hello"); // spin in its own code
+    m.rig.run_for(ms(100));
+    REQUIRE(m.rig.regs816().pbr == at.at("") >> 16);
+    CHECK(m.word(lock) == 0); // free: no call under way
+    REQUIRE(m.rig.usb_key(0x48, true)); // Break: the program ended from its own code, the lock taken again for it
+    m.rig.usb_key(0x48, false);
+    REQUIRE(m.until("HELLO: ended by Break\r\n"));
+    REQUIRE(prompt(m));
+
+    m.rig.type("x"); // the shell's CON_IN returns with it
+    REQUIRE(m.rig.break_at_long("os_back", ms(2000)));
+    CHECK(m.word(lock) == 0); // dropped
+    REQUIRE(m.until("x"));
     CHECK(!m.rig.stopped());
 }
 

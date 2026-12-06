@@ -1046,10 +1046,9 @@ snd_listen:
 ; sn_drop: the card's event ring read to its head, nothing delivered (sn_lis clear) or as sn_lis says. The main line,
 ; between sn_take and sn_give. A, X and Y changed.
 sn_drop:
-        php
-        sei
+        ILOCK   sound
         jsr     sn_drain
-        plp
+        IUNLOCK sound
         rts
 
 ; snd_irq: (the dispatcher's, on the card's ID: A the ID, D k_idp, the data bank the kernel's, interrupts off) the
@@ -1147,11 +1146,10 @@ sn_pass:
         lda     dpb + 1
         cmp     sb + 1
         bne     :+
-        php
-        sei
+        ILOCK   sound
         ldx     #.loword(dp_ev)
         jsr     sn_deliver
-        plp
+        IUNLOCK sound
 :       rts
 
 ; sn_deliver: (interrupts off; any D) the card's event at X (in this bank: the protocol's record, its header then its

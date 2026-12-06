@@ -279,11 +279,10 @@ k_key:
 k_kflush:
         .a8
         .i16
-        php
-        sei
+        ILOCK   kbd
         lda     kq_head
         sta     kq_tail
-        plp
+        IUNLOCK kbd
         lda     kb_held
         beq     :+
         jsr     kb_resume
@@ -294,15 +293,14 @@ k_kflush:
 kb_resume:
         .a8
         .i16
-        php
-        sei
+        ILOCK   kbd
         stz     kb_held
         lda     kb_on
         and     #KB_COM1
         beq     :+
         lda     #UART_IER_DATA
         sta     f:COM1 + UART_IER
-:       plp
+:       IUNLOCK kbd
         rts
 
 ; k_keyhit: carry set if a key is waiting; it stays in the queue. A changed; X and Y kept.
@@ -360,7 +358,7 @@ kb_usbcaps:
 kb_poll:
         .a8
         .i16
-        php
+        php                            ; the caller's P, put back at the end
         pla
         pha
         and     #$04                   ; the caller's I
@@ -372,7 +370,7 @@ kb_poll:
         and     kb_have                ; on: those not on their interrupt
 :       beq     @none
         phx
-        sei
+        ILOCK   kbd
         pha
         and     #KB_COM1
         beq     :+
@@ -381,7 +379,8 @@ kb_poll:
         and     #KB_USB
         beq     :+
         jsr     kb_usb
-:       plx
+:       IUNLOCK kbd
+        plx
 @none:  plp
         rts
 

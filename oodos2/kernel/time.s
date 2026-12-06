@@ -164,6 +164,23 @@ k_ms_read:
         plp
         rts
 
+; k_ticks_read: (P1) k_ticks, X the low word and Y the high, read as the mirror is (k_ms_read): the tick may come
+; between the two words' loads, and every tick changes the low word, so the low word read again the same means the
+; pair is one moment's. Not under SEI (hw/future/sched.md: on two CPUs the other's tick could come meanwhile). A, X, Y
+; changed; flags and widths kept.
+k_ticks_read:
+        php
+        A16
+:       lda     f:k_ticks
+        tax
+        lda     f:k_ticks + 2
+        tay
+        txa
+        cmp     f:k_ticks
+        bne     :-
+        plp
+        rts
+
 ; k_ms_start: note the time. k_ms_late: carry set once TIMEOUT_MS (1 s) have passed since. A, X and Y kept.
 TIMEOUT_MS      = 1000
 k_ms_start:
@@ -241,10 +258,9 @@ tm_end:
         .i16
         cmp     tm_own
         bne     :+
-        php
-        sei
+        ILOCK   time
         jsr     tm_release
-        plp
+        IUNLOCK time
 :       rts
 
 ; TM_OPEN: A the timer (TM_T1). Timer 1's registers the caller's from here. A 0.
@@ -264,8 +280,7 @@ tm_open:
 :       ldx     #.loword(tm_own)
         jsr     dv_claim
         bcs     @ret
-        php
-        sei
+        ILOCK   time
         A8
         lda     f:VIA_ACR
         and     #$C0
@@ -276,7 +291,7 @@ tm_open:
         sta     tm_lat + 1
         lda     #VIA_IRQ_T1
         sta     f:VIA_IER              ; its interrupt off: the program polls it
-        plp
+        IUNLOCK time
         A16
         lda     #0
         clc
@@ -294,11 +309,10 @@ tm_close:
         ldx     #.loword(tm_own)
         jsr     dv_mine
         bcs     :+
-        php
-        sei
+        ILOCK   time
         A8
         jsr     tm_release
-        plp
+        IUNLOCK time
         A16
         lda     #0
         clc
@@ -321,12 +335,9 @@ tm_getms:
 tm_ticks:
         .a16
         .i16
-        php
-        sei
-        lda     f:k_ticks + 2
-        tax
-        lda     f:k_ticks
-        plp
+        jsr     k_ticks_read           ; (P1: read twice until it agrees, not under SEI)
+        txa                            ; A the low word,
+        tyx                            ;   X the high
         clc
         rts
 
