@@ -577,7 +577,7 @@ cheapest first; **1-3 decided** (the owner, 2026-12-06, for a GUI's session mana
    GUI's toolkit, when it comes to 2.x, builds its programs with 1 KB by default, and less where a program is
    measured to need less. P2 and P4 measure the shell's and the samples' deepest use, so the figure is a measurement.
 4. **A kernel stack of one page** if P2's measurements show 256 bytes is ample (the file stack takes the deep C).
-5. **A guard below each stack** (question 18): bank 0's pool puts one program's stack beside another's direct
+5. **A guard below each stack** (question 18, **decided (a)**, the owner, 2026-12-06): bank 0's pool puts one program's stack beside another's direct
    page or stack, so an overrun today writes into another process unseen. The guard: when a stack is taken, the
    loader writes a guard word in its lowest two bytes; the switch checks the outgoing process's guard and ends a
    process whose word has changed, as a fault (`PW_FAULT`, reported as Break is if question 6 gives no new value),
@@ -966,4 +966,5 @@ added to its table of what is already fixed.
     single-tasking overrun is reported; (b) none, as today: the books say what a stack must hold, and an overrun
     corrupts its neighbour unseen. *Recommendation:* (a): about 10 cycles a switch, it protects every program, C or
     assembly, from P2, and the smaller stacks decided for GUI programs make an overrun likelier. The kernel stacks
-    get the same guard, checked on each call's return.
+    get the same guard, checked on each call's return. **Decided (the owner, 2026-12-06): (a).** The report's name
+    (`PW_FAULT` or Break) follows question 6's answer.
