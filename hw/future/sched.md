@@ -3,7 +3,11 @@
 **Status: a plan for the owner to review (2026-12-06). Nothing here is built.** The owner decided on 2026-12-06 that
 OODOS 2.x gets preemptive multitasking with one kernel lock, and that the design must not stand in the way of a second
 CPU. This record is that plan: what the kernel has now, what each piece becomes, the stages, the additions to the
-interface, what a dual-CPU card would be asked for, and the questions still open. D8's text in
+interface, what a dual-CPU card would be asked for, and the questions still open. **Amended the same day** at the
+owner's word, for his idea of a cache in the north bridge (below): affinity, a migration hook, a shared or private
+attribute for each page, the lock macros as the one place for a barrier, the card's seventh ask rewritten, and the
+stages renamed P1-P7 (from M1-M7, which met the Mac app's and the emulator's milestones). A stage is always named
+"P*n*" alone; another record's PROPOSED choice is always named with its stage ("S5's P1"). D8's text in
 [oodos2.md](oodos2.md#d8-scheduling) is corrected with it.
 
 The sources read: this repository at `origin/main` `a6db636` (the kernel in `oodos2/kernel/`, the shell, `oodos2/fs/`,
@@ -22,6 +26,11 @@ line references are to `a6db636`.
 - **Nothing in the plan may hinder a second CPU later.** SMP is a goal for future machines. Each choice below says
   how it carries to two CPUs. Anything that would have to be torn out for SMP is flagged, with the SMP-ready
   alternative and what it costs now.
+- **The owner's idea for SMP** (2026-12-06), which the plan must not prevent and should welcome: **a cache managed by
+  the north bridge,** perhaps inside it, since an FPGA can hold one. **Processor affinity** keeps a CPU bound to a task,
+  so the CPU runs from its cache undisturbed. **Shared memory** needs locks and the cache's lines invalidated,
+  arbitrated by the north bridge. So OODOS knows which pages are shared, keeps a task on one CPU where it can, and
+  has one place to flush when it moves a task or takes a lock.
 
 ## The short version ##
 
@@ -47,7 +56,10 @@ line references are to `a6db636`.
 - **Per-CPU from the start:** the current process, the interrupt stack, the idle context and the switch flag live in
   a per-CPU record, CPU 0's the only one. The interrupt-off sections become a macro that becomes a spinlock on two
   CPUs.
-- **Seven stages,** M1-M7, each a branch tested on ooe-6502's OO-2 kit; SMP is a later stage, after the card.
+- **Ready for a bridge's cache:** each record keeps the CPU it last ran on (`PR_AFFIN`), which the scheduler prefers;
+  the switch has a migration hook (empty on one CPU) where a task that changes CPU has its lines written back; the
+  allocator marks every page shared or private; and the lock macros are the one place a barrier would go.
+- **Seven stages,** P1-P7, each a branch tested on ooe-6502's OO-2 kit; SMP is a later stage, after the card.
 
 ## 1. What exists today, and what each piece becomes ##
 
@@ -71,14 +83,16 @@ fields:
 | `PR_SFLAGS` | 1 | `SF_KILL` (Break or `PROC_KILL` pending), `SF_HOLD` (in a hold), `SF_INTR` (its wait can be cut short) |
 | `PR_SLICE` | 1 | ticks left in its slice |
 | `PR_CPU` | 1 | the CPU it is on, `$FF` none (two CPUs must never resume it at once) |
+| `PR_AFFIN` | 1 | its affinity: the CPU it last ran on, which the scheduler prefers; for a process never run, the CPU that loaded it (its segments were written there); `$FF` none. Set at each switch in |
 | `PR_TICKS` | 4 | ticks it has run, for `PROC_LIST` |
 | `PR_HOLD` | 4 | a hold's end, in milliseconds |
 
 New states: `PS_READY` (on the run queue), `PS_SLEEP` (on a wait queue), `PS_ZOMBIE` (ended, its exit code kept until
 its parent collects it). `PS_RUNNING` keeps its value 1 and means "on a CPU". `K_PROCS` rises (question 7).
 
-**SMP:** the record has no per-CPU state but `PR_CPU`. A process can run on either CPU; its stack and direct page are
-in bank 0, which both see.
+**SMP:** the record has no per-CPU state but `PR_CPU` and `PR_AFFIN`. A process can run on either CPU; its stack and
+direct page are in bank 0, which both see. `PR_AFFIN` is where a bridge's cache comes in: a process kept on one CPU
+finds its lines in that CPU's cache, and one that moves passes the migration hook first (section 3).
 
 ### `k_cur`, `k_prog` and the kernel's stack ###
 
@@ -181,16 +195,16 @@ answer:
 
 | Wait | Where | How it waits | Becomes |
 |---|---|---|---|
-| `CON_IN` | `oscall.s:383-398` | `k_key` (`kbd.s:251`) until a key, `k_brk` checked | sleeps on the key queue; `kq_put` (`kbd.s:221`) wakes it (M3) |
-| `TM_SLEEP` | `time.s:334-363` | reads the mirror until the time has passed | sleeps on the timer list until the tick before its deadline, spins with yields for the rest (M3) |
-| the SD card's sectors | `sd.s:333-341` | DMA channel 0's terminal count, `SD_ERR`, 1 s each sector | sleeps; DMA's interrupt (ID 8, `DMA_IEN` bit 0) re-arms each sector and wakes it at the last or at `SD_ERR`; a timed wait for the 1 s (M5) |
-| the SD card's ready and idle | `sd_ready`, `sd.s:523-545`; `sd_idle`, `sd.s:549-560` | `SD_READY` (about 50 ms after a card goes in) and `SD_BUSY` polled | `SD_READY` a timed wait that polls each tick; `SD_BUSY` by the command-done interrupt (`SD_ISR` bit 0, unused today) where it is long, else a spin (M5) |
-| DMA copies | `blk.s:1346` (`k_copy`), `fload.s:184-188`, `sound.s:877-881` | `DMA_STATUS`'s bit polled | sleeps on the channel's terminal count interrupt where the copy is long (M5); block mode stops the CPU anyway |
-| the protocol cards' replies and events | `dp.s:43-56` (`dp_ready`), `dp.s:78-157` (`dp_wait`) | the event ring's head polled, 1 s | sleeps on the card's `DP_IEN` event interrupt, with a lock for each card (M6) |
-| `IN_READ` with `IRF_WAIT` | `input.s:636-670` | the input queue polled, `kb_poll` each turn | sleeps on the input queue (M3 yields, M6 sleeps) |
-| `SIO_READ` with `SRF_WAIT` | `serial.s:347-375` | COM2's receive ring polled, `sio_poll` each turn | sleeps on the ring (M3 yields, M6 sleeps) |
-| `SIO_WRITE` | `serial.s:404-440` | COM2's THRE and CTS polled | a send buffer by the transmit interrupt (S12a's deferred P9) (M6) |
-| the console's output | `console.s:63-77` (`k_putc`) | COM1's THRE polled for every character | a transmit buffer by COM1's interrupt, a console lock around each `CON_WRITE` (M6) |
+| `CON_IN` | `oscall.s:383-398` | `k_key` (`kbd.s:251`) until a key, `k_brk` checked | sleeps on the key queue; `kq_put` (`kbd.s:221`) wakes it (P3) |
+| `TM_SLEEP` | `time.s:334-363` | reads the mirror until the time has passed | sleeps on the timer list until the tick before its deadline, spins with yields for the rest (P3) |
+| the SD card's sectors | `sd.s:333-341` | DMA channel 0's terminal count, `SD_ERR`, 1 s each sector | sleeps; DMA's interrupt (ID 8, `DMA_IEN` bit 0) re-arms each sector and wakes it at the last or at `SD_ERR`; a timed wait for the 1 s (P5) |
+| the SD card's ready and idle | `sd_ready`, `sd.s:523-545`; `sd_idle`, `sd.s:549-560` | `SD_READY` (about 50 ms after a card goes in) and `SD_BUSY` polled | `SD_READY` a timed wait that polls each tick; `SD_BUSY` by the command-done interrupt (`SD_ISR` bit 0, unused today) where it is long, else a spin (P5) |
+| DMA copies | `blk.s:1346` (`k_copy`), `fload.s:184-188`, `sound.s:877-881` | `DMA_STATUS`'s bit polled | sleeps on the channel's terminal count interrupt where the copy is long (P5); block mode stops the CPU anyway |
+| the protocol cards' replies and events | `dp.s:43-56` (`dp_ready`), `dp.s:78-157` (`dp_wait`) | the event ring's head polled, 1 s | sleeps on the card's `DP_IEN` event interrupt, with a lock for each card (P6) |
+| `IN_READ` with `IRF_WAIT` | `input.s:636-670` | the input queue polled, `kb_poll` each turn | sleeps on the input queue (P3 yields, P6 sleeps) |
+| `SIO_READ` with `SRF_WAIT` | `serial.s:347-375` | COM2's receive ring polled, `sio_poll` each turn | sleeps on the ring (P3 yields, P6 sleeps) |
+| `SIO_WRITE` | `serial.s:404-440` | COM2's THRE and CTS polled | a send buffer by the transmit interrupt (S12a's deferred P9) (P6) |
+| the console's output | `console.s:63-77` (`k_putc`) | COM1's THRE polled for every character | a transmit buffer by COM1's interrupt, a console lock around each `CON_WRITE` (P6) |
 | the clock's I²C | `rtc.s:77` (`rt_wait`) | the bridge's BUSY | stays a spin: far under a tick |
 
 At 19,200 baud a character takes about 0.52 ms, so a 2,000-character `CON_WRITE` holds the CPU for about a second
@@ -203,8 +217,8 @@ today. Under one lock that is a second no other process runs, which is why the c
 pointer `dpb` are globals (`dp.s:24-37`). The kernel's own `k_putc` reaches the sound card: BEL rings its bell
 (`console.s:70-72`, `snd_bell`), so any process's output can send a sound command.
 
-**Becomes:** under the kernel lock with polled waits (M1-M5) nothing changes: a command and its reply happen inside one
-holder's call. When the waits sleep (M6), each card gets a lock that a process may sleep holding, around a command
+**Becomes:** under the kernel lock with polled waits (P1-P5) nothing changes: a command and its reply happen inside one
+holder's call. When the waits sleep (P6), each card gets a lock that a process may sleep holding, around a command
 and its reply, `dp_cmd` and `dp_ev` included. The bell takes the sound card's lock too.
 
 **SMP:** one ring pair a card is enough while one CPU at a time sends (the card's lock). oo-2 reserves a second pair
@@ -215,7 +229,7 @@ per CPU (`hw/design.md`, "Multiple clients"); OODOS needs it only if the per-car
 COM2's receive is interrupt-driven into `so_rb` (`serial.s:41`, `sio_irq`), its send polled (`serial.s:419-430`).
 COM1's input goes into the key queue by its interrupt (`kbd.s`); its output is polled (`console.s:65-67`).
 
-**Becomes:** M3 makes the reads yield instead of spin; M6 makes them sleep and gives both UARTs a transmit buffer.
+**Becomes:** P3 makes the reads yield instead of spin; P6 makes them sleep and gives both UARTs a transmit buffer.
 
 ## 2. The kernel lock ##
 
@@ -247,12 +261,21 @@ queues and the scheduler's state. The main line's side of each queue is today gu
 (36 `SEI`s in `kbd.s`, `input.s`, `serial.s`, `sound.s`, `time.s`, `sd.s`, `rtc.s`, `irq.s`, `oscall.s` and
 `boot.s`; all but the boot's and the leaving's guard such a section).
 
-**Interrupt-safe locks: the macro.** M1 replaces each of those sections with `ILOCK name` / `IUNLOCK`, which on one
+**Interrupt-safe locks: the macro.** P1 replaces each of those sections with `ILOCK name` / `IUNLOCK`, which on one
 CPU expand to exactly today's `PHP` / `SEI` and `PLP`. On two CPUs they become `PHP`, `SEI`, then a `TSB` spin on
 that lock word, and its `STZ` and `PLP`: the handler on the other CPU takes the same lock. **This is the SMP-ready
 form, at no cost now;** writing `SEI` alone would have to be found and torn out later (flagged). One such lock is the
 **scheduler's** (the run queue, the wait queues, the records' states), taken by wakes from handlers and by the
 switch.
+
+**The lock macros are the one place for a barrier.** Every take and drop of a lock goes through four macros:
+`KLOCK` and `KUNLOCK` for `k_lock` (the code above), `ILOCK` and `IUNLOCK` for the interrupt-safe ones, and the
+sleep locks (the file lock, the cards', the console's) are built on them. No kernel code passes data between CPUs by a
+plain word outside a lock. So if a bridge's cache needs a barrier or a flush when a lock is taken (to see what the
+last holder wrote) or dropped (to make what this holder wrote visible), it goes in those four macros and nowhere else.
+On one CPU, and with a bridge that keeps its cache coherent, they hold no barrier and cost nothing more. The
+lock-free reads that remain (the millisecond mirror, `k_ticks` read twice) are of words DMA or a handler writes, and
+rest on the bridge keeping DMA and locked read-modify-writes coherent (ask 7).
 
 **How waits release it:**
 
@@ -276,10 +299,10 @@ and DMA.
 
 1. the allocator (`mem.s`: the page runs, the pool, DMA-only memory), called by the loader, the memory group and
    every program's end;
-2. the console (input queue reader, output buffer: M6 gives the output its own lock already);
+2. the console (input queue reader, output buffer: P6 gives the output its own lock already);
 3. each device group's state (each is an exclusive device, so its lock is rarely contended);
 4. the process table (the scheduler's lock already covers its states; the table's allocation would move under it);
-5. the file system (already its own lock: M5; finer per volume only if liboofs's per-volume contexts are made
+5. the file system (already its own lock: P5; finer per volume only if liboofs's per-volume contexts are made
    reentrant, and `fs.c`'s statics, `fs.c:82-113`, moved into them).
 
 **Is one big lock acceptable as the first SMP step?** Yes. Programs spend most of their time in their own code,
@@ -317,6 +340,16 @@ context holds the kernel lock, the flag stays set; `os_ret` or `k_sleep` takes i
 **From a wait:** `k_sleep` pushes the frame and joins the same code as the dispatcher's exit, so a process that waited
 resumes by the same pulls and `RTI` as one that was preempted.
 
+**The switch, in order:** (1) the old process's S kept in its `PR_SP`; (2) its `PR_CPU` cleared, so another CPU may
+take it; (3) the next process picked; (4) **the migration hook,** `k_migrate`, if the next one's `PR_AFFIN` is
+neither this CPU nor `$FF`; (5) its `PR_CPU` and `PR_AFFIN` set to this CPU; (6) its `PR_SP` loaded, and the pulls and
+`RTI`. The hook sits before (6) because the first thing the new CPU reads is the frame on the process's stack, which
+the old CPU may still hold in its cache. It asks the bridge to write back the old CPU's lines of the process's private
+pages (its stack, kernel stack, direct page, segments and blocks), and waits for the bridge to say done. With a
+bridge that snoops (one shared cache, or per-CPU caches kept coherent) the hook is empty there too. **On one CPU
+it is never called** (`PR_AFFIN` is always this CPU), so it costs nothing; its test (a compare with `PR_AFFIN`, about
+6 cycles) is in the switch from P2, so the path the SMP stage fills is the one the stages tested.
+
 **Cycles** (counted from the instructions, not measured; no test holds them):
 
 | Path | Cycles | Time at 10.23 MHz |
@@ -330,7 +363,7 @@ resumes by the same pulls and `RTI` as one that was preempted.
 
 The owner's figure of 100-200 cycles holds.
 
-**Per-CPU state, laid out per CPU from the start** (M1). A record for each CPU, `k_cpu`, CPU 0's the only one:
+**Per-CPU state, laid out per CPU from the start** (P1). A record for each CPU, `k_cpu`, CPU 0's the only one:
 
 | Field | What |
 |---|---|
@@ -357,6 +390,10 @@ two CPUs it locks nothing. It would have to be torn out for SMP.
 **The run queue:** one, a linked list through `PR_LINK`, under the scheduler's lock. A process made ready goes to
 its tail; one woken by its event (a key, its transfer done, its child ended) goes to its head. The switch takes the
 head.
+
+**Affinity:** the scheduler prefers a process's last CPU (`PR_AFFIN`). On one CPU that is always the one CPU, so
+the single run queue is all the stages build; the field is kept from P2 so that two CPUs need no new state in the
+record (section 13 describes the queues it leads to).
 
 **Priorities:** none, in the first build. Every process is round robin. `PROC_HOLD` (section 9) is the only exception
 and is capped. A record byte is left for a priority if one is ever wanted.
@@ -387,29 +424,29 @@ uses less than its share and gets the front when it wakes, which suits interacti
 cap and its "a slice for others before the next hold" keep it so. A process with interrupts off (`SEI` in its own
 code) stops the tick on its CPU, as it does today; that is section 11's first risk.
 
-**SMP:** one run queue for both CPUs, under the scheduler's lock, is the first step: simple, and with a handful of
-processes its contention is low. Per-CPU queues with stealing come only if measured. `PR_CPU` keeps a record from
+**SMP:** a run queue for each CPU (section 13): a process made ready goes to its `PR_AFFIN` CPU's queue, and a CPU
+takes from another's queue only when its own is empty and it would otherwise idle. `PR_CPU` keeps a record from
 running on two CPUs: the switch sets it under the lock and clears it only after the old context's S is kept.
 
 ## 5. The waits made real ##
 
-- **`CON_IN`** (M3): sleeps on the key queue's wait while the queue is empty and the caller is the foreground. A
+- **`CON_IN`** (P3): sleeps on the key queue's wait while the queue is empty and the caller is the foreground. A
   background caller sleeps until it is made the foreground (question 3). `kq_put` (`kbd.s:221`), from the keys'
   handlers, wakes the queue. Break wakes the sleeper with its kill pending.
-- **`TM_SLEEP`** (M3): sleeps on the timer list until the tick before its deadline, then yields in a loop until the
+- **`TM_SLEEP`** (P3): sleeps on the timer list until the tick before its deadline, then yields in a loop until the
   mirror passes it, so it ends within about a millisecond of the time asked when the CPU is free, as now. Its
   meaning (wait A milliseconds, Break ends it) is the book's and doesn't change. S12a's P7 and the freeze's deferred
   row "`TM_SLEEP` as a real wait (same meaning)" are this.
-- **The SD card's completion** (M5): S5's P1 and the freeze's deferred row. DMA channel 0's terminal count interrupt
+- **The SD card's completion** (P5): S5's P1 and the freeze's deferred row. DMA channel 0's terminal count interrupt
   (ID 8, `DMA_IEN` bit 0) and the card's `SD_ISR`: the handler re-arms channel 0 for the next sector from `sr_list`,
   and wakes the waiter after the last sector or at `SD_ERR`. The 1 s timeout becomes a timed wait, so a card that
   doesn't answer is still `K_E_IO` after a second.
-- **DMA completion** (M5): a channel's terminal count interrupt wakes its waiter. `k_copy` (channel 3) sleeps only
+- **DMA completion** (P5): a channel's terminal count interrupt wakes its waiter. `k_copy` (channel 3) sleeps only
   above a size worth it (a few hundred bytes); below, it spins, since a switch costs about 20 µs.
-- **The device groups' blocking calls:** `IN_READ` and `SIO_READ` with their wait flags yield in M3 (so they no longer
-  hold the lock while they wait) and sleep in M6. `SIO_WRITE` gets its send buffer in M6. The video and sound
-  groups' calls wait for their card's reply: M6 makes that a sleep under the card's lock.
-- **`PROC_WAIT`** and `PROC_RUN`'s wait (M3): sleep on the parent's "child ended".
+- **The device groups' blocking calls:** `IN_READ` and `SIO_READ` with their wait flags yield in P3 (so they no longer
+  hold the lock while they wait) and sleep in P6. `SIO_WRITE` gets its send buffer in P6. The video and sound
+  groups' calls wait for their card's reply: P6 makes that a sleep under the card's lock.
+- **`PROC_WAIT`** and `PROC_RUN`'s wait (P3): sleep on the parent's "child ended".
 
 **What still must spin, and why:**
 
@@ -461,7 +498,7 @@ Everything else is in the background:
 - **Background input:** `CON_IN` (and `CON_STATUS`, which says 0) from a background process waits until it is made the
   foreground (question 3).
 - **Background output:** `CON_OUT` and `CON_WRITE` go to the console, interleaved with the foreground's at the call
-  (question 2). From M6 a console lock keeps each `CON_WRITE` whole, so lines don't break into each other.
+  (question 2). From P6 a console lock keeps each `CON_WRITE` whole, so lines don't break into each other.
 - **Break** goes to the foreground only, as "the running program" does today. It ends it at once if it is on the CPU
   in its own code; otherwise it is marked (`SF_KILL`) and woken if it waits, and ends at its next safe point. A
   second Break within a second still leaves for the ROM's monitor (`brk_note`, `oscall.s:837`).
@@ -517,7 +554,7 @@ cheapest first:
    (`02-programs.md`, "How it starts"), so the page allocator can give it. One pool page a process.
 3. **Smaller stacks for small programs:** the header already asks; the books can say what a program's stack must
    hold.
-4. **A kernel stack of one page** if M2's measurements show 256 bytes is ample (the file stack takes the deep C).
+4. **A kernel stack of one page** if P2's measurements show 256 bytes is ample (the file stack takes the deep C).
 5. **Not proposed:** copying a sleeping process's stack out of bank 0 and back. It works on this CPU, but costs a
    copy at each switch and pins the design to one CPU's view of bank 0.
 
@@ -525,10 +562,39 @@ cheapest first:
 program can still take all the free memory (`MEM_ALLOC` has no limit a program, frozen at 2.0 as "one program at a
 time"): a second program then gets `E_NOMEM`. A quota is an addition if wanted; none is proposed now.
 
+**Shared or private, for each page** (P2). The allocator marks every page it hands out as one or the other, so a
+bridge's cache can later know which pages need coherence:
+
+- **Shared:** the kernel's own pages (`OWN_KERNEL` and `OWN_FIXED`: its data, the file stack, `OOFS.BIN`, the
+  handlers' direct page, the system area); the kernel's DMA buffers (`fl_buf` in the kernel's bank, which is shared
+  anyway); a block a program allocates for lending to a child that runs beside it (`MAF_SHARED`, below).
+- **Private:** everything one process owns alone: its segments, its blocks, its stack, its direct page, its command
+  line's page, and its kernel stack.
+- **Where the bit lives:** the page allocator's run already has a flags byte (`RUN_FLAGS`, `kernel.inc:86`) with spare
+  bits: `MF_SHARED` there costs no memory and about 4 cycles an allocation. The bank 0 pool keeps a byte a page for
+  its owner (`b0_own`); a bitmap beside it, `b0_shr`, costs 31 bytes (248 pages) and about 10 cycles an allocation.
+  The DMA-only memory under the top megabyte isn't the CPU's, so it has no attribute.
+- **Who reads it:** nothing, until a bridge does. Then OODOS gives the bridge the table, or writes the bridge's copy
+  at each allocation and free. A bitmap of the CPU's 15 MB at 256 bytes a page is 7,680 bytes, built from the runs
+  when the bridge wants it; at 4 KB, 480 bytes (question 16).
+- **A block lent to a child** (S12f's P12): today a parent hands a child a block's address, and the parent is asleep
+  in `PROC_RUN` while the child uses it, so the parent's lines are written back when the child starts elsewhere (the
+  migration hook covers it: the child, never run, carries the loading CPU's `PR_AFFIN`). With `PROC_START` the two run
+  at once, so a block meant for both is allocated shared: **`MAF_SHARED`,** a meaning given to a bit `MEM_ALLOC`
+  reserves (an addition, the memory group at interface 2, P3). On one CPU it only sets the bit.
+- **Giving a block to another process** (deferred at the freeze) becomes, when built: flush the giver's lines, then
+  mark it shared (or the receiver's private).
+- **Freeing a private page** drops its lines from every CPU's cache before the page can be handed out again (the same
+  hook, its other half), so a stale dirty line can never be written over the next owner's data.
+
 **DMA buffers:** the channels are fixed by device (D5), so two processes never share one except channel 3, the
 kernel's copies, which runs under the lock of whoever asked (the file lock for the loads, a card's lock for its
 transfers). The sector cache is in DMA-only memory under the file lock; `fload.s`'s one kernel buffer (`fl_buf`,
-`fload.s:34`) is under the file lock and the card's.
+`fload.s:34`) is under the file lock and the card's. A DMA into or out of a program's private block (a file read
+copied by channel 3, a sample loaded from memory) relies on the bridge keeping DMA coherent with its cache (ask 7).
+If a bridge can't, the kernel writes back or drops the lines of the transfer's range before it arms the channel:
+one macro, `DMA_SYNC`, at each place a channel is armed (`k_copy`, `sd_xfer`'s `sd_arm`, `fload.s`, the cards'
+loads), empty until then.
 
 ## 9. Timing-sensitive programs ##
 
@@ -558,15 +624,16 @@ number, registers, arguments, results, block layout and meaning.
 
 | What | Where | Version raised | Stage |
 |---|---|---|---|
-| `PROC_START` `$0404`, `PROC_WAIT` `$0405`, `PROC_KILL` `$0406`, `PROC_LIST` `$0407`, `PROC_YIELD` `$0408`, `PROC_FG` `$0409` | group `$04` | `OS_IFACE_PROC` 1 → 2 | M3 |
-| `PROC_HOLD` `$040A`, `PROC_HOLD_MAX` | group `$04` | `OS_IFACE_PROC` 2 → 3 (or 2, if it lands in the same release) | M6 |
-| `PWB_`, `PWF_NOHANG`; `PLB_`, `PLE_`, their states and flags | `os.inc`, `os.h` | with their calls | M3 |
-| C wrappers for each call | `os.h`, `oodos2/lib/os.c` | with their calls | M3, M6 |
-| (optional) `OS_STATUS`'s block grown at its end: switches, the idle time | group `$00` | `OS_IFACE_SYS` 4 → 5 | M3 |
-| the shell: `&`, `JOBS`, `FG`, `KILL` | the shell | `SH_VERSION` 3 → 4 | M4 |
-| OODOS's version | `OS_VERSION`, the banner | 2.1 → 2.2 at the release | M7 |
+| `PROC_START` `$0404`, `PROC_WAIT` `$0405`, `PROC_KILL` `$0406`, `PROC_LIST` `$0407`, `PROC_YIELD` `$0408`, `PROC_FG` `$0409` | group `$04` | `OS_IFACE_PROC` 1 → 2 | P3 |
+| `PROC_HOLD` `$040A`, `PROC_HOLD_MAX` | group `$04` | `OS_IFACE_PROC` 2 → 3 (or 2, if it lands in the same release) | P6 |
+| `PWB_`, `PWF_NOHANG`; `PLB_`, `PLE_`, their states and flags | `os.inc`, `os.h` | with their calls | P3 |
+| C wrappers for each call | `os.h`, `oodos2/lib/os.c` | with their calls | P3, P6 |
+| (optional) `OS_STATUS`'s block grown at its end: switches, the idle time | group `$00` | `OS_IFACE_SYS` 4 → 5 | P3 |
+| `MAF_SHARED` (`$0008`, a bit `MAB_FLAGS` reserves): the block is shared with another process running at the same time | group `$02` | `OS_IFACE_MEM` 1 → 2 | P3 |
+| the shell: `&`, `JOBS`, `FG`, `KILL` | the shell | `SH_VERSION` 3 → 4 | P4 |
+| OODOS's version | `OS_VERSION`, the banner | 2.1 → 2.2 at the release | P7 |
 
-**No new error codes:** `E_NOTFOUND`, `E_BUSY` and `E_BADARG` say everything the calls need. **No new `PW_` value:**
+**`MAF_SHARED` changes nothing on one CPU** but the page's attribute; it is there so programs mark what they share before a cache makes it matter (question 17). **No new error codes:** `E_NOTFOUND`, `E_BUSY` and `E_BADARG` say everything the calls need. **No new `PW_` value:**
 a killed process ends as by Break (question 6). **No layout of 2.0 changes:** `PRB_` is reused as it is by
 `PROC_START`; its reserved `PRB_FLAGS` stays 0.
 
@@ -595,12 +662,12 @@ shares the CPU with them."
 - **Interrupt latency.** Handlers run as now; the exit adds about 10 cycles, a switch about 110. The new
   interrupt-off sections (the scheduler's lock) are short, about 50-100 cycles. What grows is the time a woken process
   waits to run: a process inside the kernel isn't preempted, so the longest kernel path that doesn't wait bounds it.
-  Until M5 that is a file call with polled SD transfers (up to tens of milliseconds for a large read); until M6 a
+  Until P5 that is a file call with polled SD transfers (up to tens of milliseconds for a large read); until P6 a
   long `CON_WRITE` (about half a millisecond a character). Block-mode DMA stops every CPU for its length (64 KB is
   about 6 ms), as today.
 - **liboofs isn't reentrant**, and `fs.c` keeps the call's state in statics (`fs.c:82-113`) with one direct page
-  (`ofs_dp`). The file lock (M5) is held for every entry to `OOFS.BIN` (`ofs_enter`), including the loader and a
-  program's end (`ofs_end`), and covers the block layer and the cache under it. Until M5 the kernel lock is enough,
+  (`ofs_dp`). The file lock (P5) is held for every entry to `OOFS.BIN` (`ofs_enter`), including the loader and a
+  program's end (`ofs_end`), and covers the block layer and the cache under it. Until P5 the kernel lock is enough,
   because nothing in a file call waits with the lock given up. The risk is a path into the cache or the SD driver
   that doesn't come through `ofs_enter` (`k_flush`, `blk_idle`, `k_reboot`): each takes the file lock too.
 - **The ROM's entries aren't reentrant** (8-bit, their own direct page and state), and OODOS calls them only to leave
@@ -609,6 +676,22 @@ shares the CPU with them."
   meets theirs.
 - **DMA channel sharing:** none between devices (fixed channels, D5). Channel 3 is the kernel's, used by whoever holds
   the lock its caller needs. The mirror (channel 7) needs nothing.
+- **What a bridge's cache would add** (none of it on one CPU, or with a bridge that keeps everything coherent):
+  - **A page marked wrong.** A shared block marked private (a program that lends a block to a child it started with
+    `PROC_START`, without `MAF_SHARED`) is read stale on the other CPU, silently. The default for a program's blocks is
+    private, so the program must ask; the book says so with `PROC_START`.
+  - **Writes the kernel makes into a private page from the wrong CPU.** A call runs on its caller's CPU, so the kernel's
+    writes into the caller's buffers land in the caller's cache; the exceptions are the loader (it writes a child's
+    segments and command line on the parent's CPU: the child's first `PR_AFFIN` covers it) and anything that would
+    write another process's memory later (none in the plan).
+  - **Stale lines on reuse:** freed private pages must be dropped from the caches before reuse (above).
+  - **DMA and the cache:** a transfer into a page a CPU has cached; ask 7, or `DMA_SYNC`.
+  - **The cost of moving:** a migration writes back a whole cache's worth of a process's lines in the worst case;
+    affinity keeps it rare, and stealing (an idle CPU taking work) is where it happens.
+  - **A barrier in every lock** would make every `OS_CALL` and every queue section slower; ask 7 asks the bridge to
+    say which model it has, so the macros hold one only if it is needed.
+  - **Debugging:** a coherence bug shows only on the real cache. The emulator's model of the bridge would need the
+    cache too, or an option that drops lines at random, to make such bugs show in tests.
 - **Debugging.** A bug that shows only when two processes interleave is hard to repeat. What the plan adds for it:
   - the lock word names its holder; on one CPU, finding it held at `OS_CALL` is a kernel fault, reported and halted
     with the holder, which catches a lock not dropped;
@@ -620,10 +703,10 @@ shares the CPU with them."
   - the emulator's `regs816` and `break_at_long` for the tests.
 - **The switch's frame shapes must match.** A frame pushed by `k_sleep`, by the dispatcher and by a new process's
   start must be the same bytes in the same order, or a resume restores the wrong registers. One macro builds all three,
-  and M2's tests resume each kind.
+  and P2's tests resume each kind.
 - **Kernel code outside bank 1.** `nmi_k` and `trap_k` decide "a program's own code" by the interrupted bank being 2
   or more and `ofs_busy` clear (`oscall.s:759-768`, `783-791`). Drivers loaded as modules (D5, deferred) would be
-  kernel code in a program's banks. The per-CPU "holds a lock" test, which M3 adds, is the right one; the bank test
+  kernel code in a program's banks. The per-CPU "holds a lock" test, which P3 adds, is the right one; the bank test
   stays only as a second check.
 
 ## 12. The stages ##
@@ -636,46 +719,47 @@ is presented.
 
 | Stage | What | Tested by |
 |---|---|---|
-| **M1. The lock and the per-CPU record** (`feat/m1-lock`) | `k_cpu` (CPU 0's), the macro that finds it; `k_lock` taken and dropped by `TSB`/`STZ` in `os_entry` and `os_ret`, reordered; the held-at-entry fault; `ILOCK`/`IUNLOCK` in place of the main line's `SEI` sections; the dispatcher without `k_ijmp`, its stack top from `k_cpu`; `k_ticks` read twice instead of under `SEI`. **No behaviour changes.** | every oo2 suite unchanged; a case that breaks inside a call (`break_at_long` on a handler) and finds `k_lock` held, and free at the prompt; the dispatcher's suite (`test_oo2_irq`) |
-| **M2. Kernel stacks and the switch, no preemption** (`feat/m2-switch`) | a kernel stack for each process; the file stack for `OOFS.BIN`; the frame macro, `PR_SP`, the switch, the idle context with `WAI`; `PROC_RUN` as start + wait; `prog_end` as zombie + wake; the kernel's process as a thread that starts the shell; the reaper. Switches happen only at `PROC_RUN`'s wait and a child's end. **Same behaviour as 2.1.** | `test_oo2_run` (seven deep, exit codes, a fault, everything freed, now the kernel stacks too), `test_oo2_call`, `test_oo2_shell` (Break in a child, Break twice); new: the trace ring shows a parent's switch out and back; the stack canaries intact after the run suite |
-| **M3. Preemption and the process calls** (`feat/m3-preempt`) | the tick's slice, the run queue, the switch at the dispatcher's exit, the switch flag in `os_ret`; the foreground; Break to the foreground; `CON_IN`, `TM_SLEEP` and `PROC_WAIT` as sleeps; `IN_READ`, `SIO_READ` yielding; `PROC_START`, `PROC_WAIT`, `PROC_KILL`, `PROC_LIST`, `PROC_YIELD`, `PROC_FG`; orphans to the kernel; the book's entries; group `$04` interface 2 | **two programs printing interleaved:** a launcher starts `LETTER.816 A` and `LETTER.816 B` (each prints its letter 200 times with a busy loop between, no waits) and waits for both: both finish, each letter 200 times, and the output changes letter at least 10 times; **a hung program doesn't stop the other:** a launcher starts `SPIN.816` (`BRA *`) and then runs `LETTER.816 C` in the foreground, which finishes in under twice its time alone; `PROC_KILL` ends `SPIN`, `PROC_WAIT` gets `PW_BREAK`, and everything its ID held is freed; Break while the foreground sleeps in `CON_IN`, and while it is preempted; `TM_SLEEP` within its time with a spinner beside it; `PROC_WAIT`'s `E_NOTFOUND` and `PWF_NOHANG`; an orphan collected; **a first kernel-lock stress** (below) without files |
-| **M4. The shell's jobs** (`feat/m4-jobs`) | `&`, `JOBS`, `FG`, `KILL`; the ended children said before each prompt; `SH_VERSION` 4; the User's Guide's entries | typed through `type_usb`, read by `screen_text`: `SPIN &` then `DIR` answered; `JOBS` lists `SPIN`; `KILL n` and the next prompt says it ended by Break; `FG` of a job that reads a key gets the typed key; a background `CON_IN` waits until `FG` |
-| **M5. The file lock and interrupt-driven transfers** (`feat/m5-io`) | the file lock round `ofs_enter`, `k_flush`, `blk_idle`; the SD card's transfers and the long DMA copies by their interrupts, with timed waits; the 1 s timeouts kept | `test_oo2_blk` with its fault hooks (a read error, DATAW swapped, a card that doesn't answer: still `E_IO` after 1 s); two programs each copying a large file on the same volume, both finishing with the right bytes, `fsck.oofs` clean; a `LETTER` in the foreground keeps printing while a background program reads; **the kernel-lock stress** with files (below) |
-| **M6. The console, the devices' waits, and holds** (`feat/m6-devwait`) | COM1's and COM2's transmit buffers by interrupt; the console lock round each `CON_WRITE`; `IN_READ`, `SIO_READ` and `SIO_WRITE` sleeping; each protocol card's lock, `dp_wait` on the card's event interrupt, the bell under the sound card's lock; `PROC_HOLD` | `test_oo2_dev`, `test_oo2_video`, `test_oo2_sound`, `test_oo2_kbd` unchanged; two programs writing long lines: every line whole; a background program printing doesn't slow the foreground's echo of a typed key past a slice; `PROC_HOLD`'s refusals (not the foreground, too long), its cap, and a spinner beside a holder getting no slice during the hold and one after |
-| **M7. OODOS 2.2** (`release/2.2`) | the books (chapter 2's wording, chapter 3's entries, chapter 7's foreground), `freeze-2.0.md`'s deferred rows marked built, the version, the release record | the whole oo2 suite; `make -C docs check`; the release steps as 2.1's |
+| **P1. The lock and the per-CPU record** (`feat/p1-lock`) | `k_cpu` (CPU 0's), the macro that finds it; `k_lock` taken and dropped by `TSB`/`STZ` in `os_entry` and `os_ret`, reordered; the held-at-entry fault; `ILOCK`/`IUNLOCK` in place of the main line's `SEI` sections, and `KLOCK`/`KUNLOCK` for `k_lock`: the four macros every lock goes through; the dispatcher without `k_ijmp`, its stack top from `k_cpu`; `k_ticks` read twice instead of under `SEI`. **No behaviour changes.** | every oo2 suite unchanged; a case that breaks inside a call (`break_at_long` on a handler) and finds `k_lock` held, and free at the prompt; the dispatcher's suite (`test_oo2_irq`) |
+| **P2. Kernel stacks and the switch, no preemption** (`feat/p2-switch`) | a kernel stack for each process; the file stack for `OOFS.BIN`; the frame macro, `PR_SP`, the switch, the idle context with `WAI`; `PROC_RUN` as start + wait; `prog_end` as zombie + wake; the kernel's process as a thread that starts the shell; the reaper; `PR_AFFIN` set at each switch in, and the migration hook's test (the hook empty); the shared or private attribute (`MF_SHARED` in the runs, `b0_shr` for the pool), set by every allocation. Switches happen only at `PROC_RUN`'s wait and a child's end. **Same behaviour as 2.1.** | `test_oo2_run` (seven deep, exit codes, a fault, everything freed, now the kernel stacks too), `test_oo2_call`, `test_oo2_shell` (Break in a child, Break twice); new: the trace ring shows a parent's switch out and back; the stack canaries intact after the run suite; on the host (`test_oo2_mem`'s harness), the kernel's allocations marked shared and a program's segments, stack, direct page, command line and kernel stack private, and the marks gone with their pages |
+| **P3. Preemption and the process calls** (`feat/p3-preempt`) | the tick's slice, the run queue, the switch at the dispatcher's exit, the switch flag in `os_ret`; the foreground; Break to the foreground; `CON_IN`, `TM_SLEEP` and `PROC_WAIT` as sleeps; `IN_READ`, `SIO_READ` yielding; `PROC_START`, `PROC_WAIT`, `PROC_KILL`, `PROC_LIST`, `PROC_YIELD`, `PROC_FG`; orphans to the kernel; `MAF_SHARED` (group `$02` interface 2); the book's entries; group `$04` interface 2 | **two programs printing interleaved:** a launcher starts `LETTER.816 A` and `LETTER.816 B` (each prints its letter 200 times with a busy loop between, no waits) and waits for both: both finish, each letter 200 times, and the output changes letter at least 10 times; **a hung program doesn't stop the other:** a launcher starts `SPIN.816` (`BRA *`) and then runs `LETTER.816 C` in the foreground, which finishes in under twice its time alone; `PROC_KILL` ends `SPIN`, `PROC_WAIT` gets `PW_BREAK`, and everything its ID held is freed; Break while the foreground sleeps in `CON_IN`, and while it is preempted; `TM_SLEEP` within its time with a spinner beside it; `PROC_WAIT`'s `E_NOTFOUND` and `PWF_NOHANG`; an orphan collected; **a first kernel-lock stress** (below) without files |
+| **P4. The shell's jobs** (`feat/p4-jobs`) | `&`, `JOBS`, `FG`, `KILL`; the ended children said before each prompt; `SH_VERSION` 4; the User's Guide's entries | typed through `type_usb`, read by `screen_text`: `SPIN &` then `DIR` answered; `JOBS` lists `SPIN`; `KILL n` and the next prompt says it ended by Break; `FG` of a job that reads a key gets the typed key; a background `CON_IN` waits until `FG` |
+| **P5. The file lock and interrupt-driven transfers** (`feat/p5-io`) | the file lock round `ofs_enter`, `k_flush`, `blk_idle`; the SD card's transfers and the long DMA copies by their interrupts, with timed waits; the 1 s timeouts kept | `test_oo2_blk` with its fault hooks (a read error, DATAW swapped, a card that doesn't answer: still `E_IO` after 1 s); two programs each copying a large file on the same volume, both finishing with the right bytes, `fsck.oofs` clean; a `LETTER` in the foreground keeps printing while a background program reads; **the kernel-lock stress** with files (below) |
+| **P6. The console, the devices' waits, and holds** (`feat/p6-devwait`) | COM1's and COM2's transmit buffers by interrupt; the console lock round each `CON_WRITE`; `IN_READ`, `SIO_READ` and `SIO_WRITE` sleeping; each protocol card's lock, `dp_wait` on the card's event interrupt, the bell under the sound card's lock; `PROC_HOLD` | `test_oo2_dev`, `test_oo2_video`, `test_oo2_sound`, `test_oo2_kbd` unchanged; two programs writing long lines: every line whole; a background program printing doesn't slow the foreground's echo of a typed key past a slice; `PROC_HOLD`'s refusals (not the foreground, too long), its cap, and a spinner beside a holder getting no slice during the hold and one after |
+| **P7. OODOS 2.2** (`release/2.2`) | the books (chapter 2's wording, chapter 3's entries, chapter 7's foreground), `freeze-2.0.md`'s deferred rows marked built, the version, the release record | the whole oo2 suite; `make -C docs check`; the release steps as 2.1's |
 
-**The kernel-lock stress** (M3 in its first form, M5 in full): `STRESS.816 n seed` makes calls in a random order for
+**The kernel-lock stress** (P3 in its first form, P5 in full): `STRESS.816 n seed` makes calls in a random order for
 5 s of machine time: `CON_WRITE` of a short line, `MEM_ALLOC` and `MEM_FREE` of random sizes (writing a pattern and
-checking it), `PROC_SELF`, `TM_MS`, `TM_SLEEP` of 0-3 ms, `PROC_YIELD`, and from M5 `FS_OPEN`, `FS_READ` and
+checking it), `PROC_SELF`, `TM_MS`, `TM_SLEEP` of 0-3 ms, `PROC_YIELD`, and from P5 `FS_OPEN`, `FS_READ` and
 `FS_CLOSE` of its own file with its contents checked. Four of them run at once with a `SPIN` beside them. It holds:
 each ends with exit code 0 (its own checks passed); `k_lock` free and the run queue's records all ready, running or
 free at the end; the pages and the pool back at their figures before the run; the trace ring shows switches both from
-the tick and from waits; no fault report on the console; from M5, `fsck.oofs` clean. Run on six seeds when it is
+the tick and from waits; no fault report on the console; from P5, `fsck.oofs` clean. Run on six seeds when it is
 written, then on one fresh seed before each stage is presented.
 
 **Not in these stages:** the tick callback (S12a's P6, deferred at the freeze): with a scheduler it can be an event in
 the input queue rather than code at interrupt level, its own small plan. Helpers started by Startup (D6, the
-manifest's background helpers): `&` in Startup is the first form, M4's.
+manifest's background helpers): `&` in Startup is the first form, P4's.
 
 ## 13. SMP ##
 
 ### Each stage, for two CPUs ###
 
-- **M1.** Already right: the lock is a `TSB` spinlock; the interrupt-off sections are `ILOCK`s; the per-CPU record and
+- **P1.** Already right: the lock is a `TSB` spinlock; the interrupt-off sections are `ILOCK`s; the per-CPU record and
   the macro that finds it; the dispatcher writes no global. For two CPUs: the macro reads the CPU ID register (ask 1);
   `ILOCK` expands to its spin; a second `k_cpu` entry; a second interrupt stack from the pool.
-- **M2.** Already right: the context is on the process's own stack, so a process resumes on either CPU; the idle
+- **P2.** Already right: the context is on the process's own stack, so a process resumes on either CPU; the idle
   context is per CPU; a zombie's kernel stack is freed by its collector. For two CPUs: CPU 1's start (ask 5) goes to
-  its idle context and takes processes from the run queue; `PR_CPU` keeps a record from being resumed twice, cleared
-  only after its S is kept.
-- **M3.** Already right: one run queue under the scheduler's lock; wakes from handlers take that lock; the "holds a
-  lock" test is per CPU. For two CPUs: a wake that makes a process ready while the other CPU idles sends it an
+  its idle context and takes processes from the run queues; `PR_CPU` keeps a record from being resumed twice, cleared
+  only after its S is kept; `PR_AFFIN` and the migration hook's place are there, and the hook is filled once a bridge
+  says what it needs; the pages' attribute is kept, ready to give the bridge.
+- **P3.** Already right: wakes from handlers take the scheduler's lock; the "holds a lock" test is per CPU; a block for
+  lending is asked for shared (`MAF_SHARED`). For two CPUs: **a run queue for each CPU** (below), and a wake that makes a process ready while the other CPU idles sends it an
   inter-processor interrupt (ask 3) to leave `WAI`; each CPU needs its own tick for its slices (ask 4); Break's NMI to
   CPU 0 (ask 2), which marks the foreground as on one CPU.
-- **M4.** Nothing changes: the shell's jobs are processes.
-- **M5.** Already right: the file lock is a lock a process sleeps on, not tied to a CPU. For two CPUs: DMA's and the SD
+- **P4.** Nothing changes: the shell's jobs are processes.
+- **P5.** Already right: the file lock is a lock a process sleeps on, not tied to a CPU. For two CPUs: DMA's and the SD
   card's interrupts go to CPU 0 (ask 2); a waiter on CPU 1 is woken through the scheduler's lock like any other.
-- **M6.** Already right: each card's lock and the console's lock are sleep locks. For two CPUs: one ring pair a card
+- **P6.** Already right: each card's lock and the console's lock are sleep locks. For two CPUs: one ring pair a card
   is enough under the card's lock; the second pair oo-2 reserves would let two CPUs send without it, only if
   measured worth it. `PROC_HOLD` already means "not preempted", never "alone".
 - **The first SMP stage** (after the card exists and the emulator has a second CPU): the CPU ID read, a second
@@ -683,22 +767,38 @@ manifest's background helpers): `&` in Startup is the first form, M4's.
   the handlers' shared direct page (`k_idp`) and their queues' other side stay as they are. The big lock stays. Its
   tests: the stress on two CPUs; two `LETTER`s finishing in about half the time of one after the other; the lock's
   watchdog quiet.
+- **The run queues on two CPUs.** Each CPU has its own run queue, in its `k_cpu` record, under the scheduler's lock
+  (a lock for each queue later, if measured). A process made ready goes to the queue of its `PR_AFFIN` CPU; a wake
+  that readies a process for the other CPU while that CPU idles sends it an IPI. **Stealing only when idle:** a CPU
+  whose own queue is empty, about to run its idle context, takes the process at the other queue's tail (the one that
+  waited longest there), which then passes the migration hook. A busy CPU never takes from another, so a process
+  stays on its CPU and in its cache as long as that CPU has time for it. The foreground follows the same rule; if
+  the owner wants it never to wait behind a busy CPU while the other idles, stealing already gives that.
 - **Later, if measured:** the allocator's own lock, device interrupts to either CPU (each handler's direct page per
-  CPU), per-CPU run queues.
+  CPU), a lock for each run queue, an affinity a program can ask for (pinning) as an addition.
 
 ### What would have had to be torn out, and its SMP-ready form ###
 
 | A one-CPU shortcut | Why it would be torn out | The SMP-ready form | Its cost now |
 |---|---|---|---|
-| the kernel run with interrupts off as its lock | locks nothing between CPUs; holds off interrupts for whole file calls | `k_lock` by `TSB` (M1) | about 20 cycles a call |
-| `SEI` sections for the queues a handler shares | the other CPU's handler isn't held off | `ILOCK`/`IUNLOCK` (M1) | none: the same instructions on one CPU |
-| `k_ijmp`, the dispatcher's one global pointer (`sysarea.s:108`) | two CPUs in the dispatcher at once overwrite it | push the handler's address and `RTL` (M1) | about 2 cycles |
-| one interrupt stack at a fixed place | two CPUs' interrupts would share it | its top in `k_cpu` (M1) | a load |
-| `k_cur` and `k_prog` as globals | each CPU has its own current process | `PC_CUR` through the macro (M1, M2) | a load, or none on one CPU |
+| the kernel run with interrupts off as its lock | locks nothing between CPUs; holds off interrupts for whole file calls | `k_lock` by `TSB` (P1) | about 20 cycles a call |
+| `SEI` sections for the queues a handler shares | the other CPU's handler isn't held off | `ILOCK`/`IUNLOCK` (P1) | none: the same instructions on one CPU |
+| `k_ijmp`, the dispatcher's one global pointer (`sysarea.s:108`) | two CPUs in the dispatcher at once overwrite it | push the handler's address and `RTL` (P1) | about 2 cycles |
+| one interrupt stack at a fixed place | two CPUs' interrupts would share it | its top in `k_cpu` (P1) | a load |
+| `k_cur` and `k_prog` as globals | each CPU has its own current process | `PC_CUR` through the macro (P1, P2) | a load, or none on one CPU |
 | `k_ticks` read with `SEI` (`oscall.s:263-269`, `time.s:324-330`) | the other CPU's tick can change it meanwhile | read twice until it agrees, as `k_ms_read` does | a few cycles |
-| a dying process freeing its own kernel stack | the other CPU could take the pages while it still runs on them | its collector frees it (M2) | 2 pages a zombie, until collected |
-| "is it a program's code" by its bank (`oscall.s:762-768`) | another CPU may hold the lock while this one runs a program | "this CPU holds no lock" (M3) | none |
-| `PROC_HOLD` meaning "nothing else runs" | can't hold on two CPUs without stopping the other | "not preempted" (M6), said so in the book | none |
+| a dying process freeing its own kernel stack | the other CPU could take the pages while it still runs on them | its collector frees it (P2) | 2 pages a zombie, until collected |
+| "is it a program's code" by its bank (`oscall.s:762-768`) | another CPU may hold the lock while this one runs a program | "this CPU holds no lock" (P3) | none |
+| `PROC_HOLD` meaning "nothing else runs" | can't hold on two CPUs without stopping the other | "not preempted" (P6), said so in the book | none |
+| one run queue, any CPU takes the head | a task would hop between CPUs and lose its cache each time | `PR_AFFIN` kept (P2); a queue a CPU, stealing only when idle, in the SMP stage | a byte a record, a store a switch |
+| a switch with no place for a migration's write-back | the new CPU would read the frame from memory while the old CPU's cache still held it | the hook between picking the next process and loading its S (P2), empty | a compare a switch, about 6 cycles |
+| pages handed out with no mark of who shares them | a bridge couldn't tell which pages need coherence; every page would have to be treated as shared, losing what affinity gains | `MF_SHARED` in the runs and `b0_shr` for the pool (P2) | no bytes in the runs, 31 for the pool; a few cycles an allocation |
+| kernel data and one process's data in the same page | a page can be only shared or private: the process's data would have to be shared, or the kernel's private and wrong | the kernel's data only in its own pages (its bank, the system area, `OWN_KERNEL` pages); a process's things each in pages of their own (the pool and the allocator already give whole pages); a per-CPU record in a page of its own when there are two | none now: already so; kept so by review |
+| the kernel writing a process's private data from another CPU (the loader writing a child's segments) | the child, run on another CPU, would read memory the loader's CPU still held | the child's first `PR_AFFIN` is the loading CPU, so its first run passes the hook (P2) | none |
+| a lent block used by two processes at once | private to the lender, so stale on the other CPU | `MAF_SHARED` at allocation (P3); `PROC_RUN`'s lending covered by the hook | none: a bit |
+| a private page freed and handed out again as it is | another CPU's stale dirty line could be written over the new owner's data | freeing a private page drops its lines first (the hook's other half), empty now | none now |
+| a DMA armed over memory a CPU has cached | the device reads stale memory, or the CPU reads stale lines after | the bridge keeps DMA coherent (ask 7); else `DMA_SYNC` where each channel is armed, empty now | none now |
+| a barrier written inline wherever data passes between CPUs | each would have to be found when a cache came | barriers only in `KLOCK`/`KUNLOCK`/`ILOCK`/`IUNLOCK` (P1); no data passed by a plain word outside a lock | none |
 
 ### The asks of the future dual-CPU card ###
 
@@ -718,8 +818,19 @@ asks for oo-2's design to answer, not a design.
 6. **MLB's lock confirmed for 16-bit read-modify-writes:** `TSB`, `TRB`, `INC` and `DEC` on a word hold MLB through
    both bytes' read and write, and the arbiter grants no DMA take or external master inside it (as `hw/design.md`
    says for the bus grant, 4308-4338).
-7. **No caches or write buffers between the CPUs** that would let one see its own write before the other: memory is
-   in order for both. If the card ever adds one, a barrier the kernel can issue.
+7. **The north bridge's cache** (the owner's idea, 2026-12-06). OODOS welcomes a cache the bridge manages, perhaps in
+   its FPGA, with each CPU bound to its tasks by affinity. What OODOS would ask of it:
+   - **it may cache;** OODOS doesn't assume memory is uncached;
+   - **it says its coherence model,** in a register OODOS reads at boot: one cache both CPUs share; a cache for each CPU
+     that the bridge snoops and keeps coherent; or caches that aren't coherent, which OODOS keeps right by flushes;
+   - **it takes a shared or private attribute for each page from OODOS,** at the allocator's 256-byte page or a size
+     the bridge chooses (question 16), as a table OODOS hands it or a copy OODOS writes;
+   - **it has a write-back (flush) and a drop (invalidate) operation** for a CPU's lines of a range of pages, with a
+     way to know when it is done, for the migration hook and for freed pages;
+   - **it keeps locked read-modify-writes (MLB) and DMA coherent** with whatever it caches, so a `TSB` lock word, the
+     millisecond mirror and a DMA buffer are always seen as memory holds them; if it can't for DMA, it says so, and
+     OODOS flushes around each transfer (`DMA_SYNC`);
+   - **if it needs a barrier** at a lock's take or drop, an operation for it, which OODOS puts in its lock macros.
 8. **The locks at `$40-$4F`**, if built: a read that takes and a write that drops, so a CPU can take one before it has
    a stack (CPU 1's start). With MLB, `TSB` on RAM does everything else; these are optional.
 9. **Of ooe-6502:** the second CPU domain in the 65C816 core and the test API (`regs816` and breaks for each CPU), so
@@ -757,7 +868,7 @@ added to its table of what is already fixed.
    counts never promised; reword chapter 2 as section 10 says. (b) No: multitasking is OODOS 3.0. *Recommendation:*
    (a).
 2. **A background program's output:** (a) to the console, interleaved with the foreground's, each `CON_WRITE` whole
-   from M6; (b) held until it is made the foreground; (c) thrown away. *Recommendation:* (a): it is what a user
+   from P6; (b) held until it is made the foreground; (c) thrown away. *Recommendation:* (a): it is what a user
    expects of `&`, and (b) can hang a program that only prints.
 3. **A background program's `CON_IN`:** (a) waits until it is made the foreground; (b) `E_BUSY` at once; (c) shares
    the keys. *Recommendation:* (a): no error a 2.0 program doesn't know, and `FG` resolves it.
@@ -784,10 +895,22 @@ added to its table of what is already fixed.
     volume. *Recommendation:* (a): `fs.c`'s statics and its one direct page make (b) a rewrite of the file group.
 12. **The first SMP step:** (a) the one kernel lock, every device interrupt to CPU 0; (b) finer locks first.
     *Recommendation:* (a).
-13. **The release:** (a) OODOS 2.2 after M6 (M7), the stages merged one by one with no release between; (b) a release
-    after M3 with the process calls, M4-M6 in 2.3. *Recommendation:* (a): until M5 a file call holds the CPU for its
-    length and until M6 a long `CON_WRITE` does, and a release in between would show both.
+13. **The release:** (a) OODOS 2.2 after P6 (P7), the stages merged one by one with no release between; (b) a release
+    after P3 with the process calls, P4-P6 in 2.3. *Recommendation:* (a): until P5 a file call holds the CPU for its
+    length and until P6 a long `CON_WRITE` does, and a release in between would show both.
 14. **Break with background jobs:** (a) it ends the foreground only; a second within a second leaves for the ROM's
     monitor as now; (b) it ends every process. *Recommendation:* (a): `KILL` is for the rest.
 15. **The asks of the dual-CPU card** (section 13): (a) sent to oo-2 now as a note on "Two CPUs, reserved", for when
     the card is designed; (b) kept here until then. *Recommendation:* (a), as a note only: oo-2 decides.
+16. **The shared or private attribute's granularity:** (a) the allocator's 256-byte page; (b) 4 KB; (c) a bank (64 KB).
+    In bank 0 every stack, direct page and command line is a run of 256-byte pages, many processes' side by side, so
+    at 4 KB or a bank most of bank 0 would be shared, and the bank 0 pool is where a process's hottest data (its stack
+    and direct page) lives. *Recommendation:* (a) in OODOS always: it keeps the attribute at its own 256-byte page,
+    which is exact and costs almost nothing. The bridge chooses its own size; OODOS gives it a table at that size,
+    where a granule is private only if every page in it is private to one process, else shared. Ask the bridge for
+    256 bytes in bank 0 at least (32 bytes of table), and accept a coarser size above it; when the bridge's size is
+    known, the allocator can round a program's private runs to it, so they don't share a granule with another's.
+17. **`MAF_SHARED`** for a block meant for a child that runs beside its parent: (a) at P3, with `PROC_START`, the memory
+    group at interface 2, the book saying that a block two running processes use must be allocated with it; (b) later,
+    with the SMP stage. *Recommendation:* (a): programs written for 2.2 then already mark what they share, and nothing
+    needs changing when a cache comes.
