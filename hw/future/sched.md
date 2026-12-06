@@ -577,7 +577,14 @@ cheapest first; **1-3 decided** (the owner, 2026-12-06, for a GUI's session mana
    GUI's toolkit, when it comes to 2.x, builds its programs with 1 KB by default, and less where a program is
    measured to need less. P2 and P4 measure the shell's and the samples' deepest use, so the figure is a measurement.
 4. **A kernel stack of one page** if P2's measurements show 256 bytes is ample (the file stack takes the deep C).
-5. **Not proposed:** copying a sleeping process's stack out of bank 0 and back. It works on this CPU, but costs a
+5. **A guard below each stack** (question 18): bank 0's pool puts one program's stack beside another's direct
+   page or stack, so an overrun today writes into another process unseen. The guard: when a stack is taken, the
+   loader writes a guard word in its lowest two bytes; the switch checks the outgoing process's guard and ends a
+   process whose word has changed, as a fault (`PW_FAULT`, reported as Break is if question 6 gives no new value),
+   before the next process runs. About 10 cycles a switch. It catches an overrun at the next switch, not the write
+   itself; a write that jumps over the guard (a large local array) is missed, so the books still say what a stack
+   must hold. A compiler may add its own check (oocc's, if it gives one), which this doesn't replace.
+6. **Not proposed:** copying a sleeping process's stack out of bank 0 and back. It works on this CPU, but costs a
    copy at each switch and pins the design to one CPU's view of bank 0.
 
 With the command line out of bank 0, a process takes its direct page (1 page), its stack and its kernel stack (2, or
@@ -954,3 +961,9 @@ added to its table of what is already fixed.
     group at interface 2, the book saying that a block two running processes use must be allocated with it; (b) later,
     with the SMP stage. *Recommendation:* (a): programs written for 2.3 then already mark what they share, and nothing
     needs changing when a cache comes.
+18. **A stack guard** (section 8, item 5): (a) a guard word under each process's stack, written by the loader and
+    checked at every switch, a changed word ending the process as a fault; also checked when a process leaves, so a
+    single-tasking overrun is reported; (b) none, as today: the books say what a stack must hold, and an overrun
+    corrupts its neighbour unseen. *Recommendation:* (a): about 10 cycles a switch, it protects every program, C or
+    assembly, from P2, and the smaller stacks decided for GUI programs make an overrun likelier. The kernel stacks
+    get the same guard, checked on each call's return.
