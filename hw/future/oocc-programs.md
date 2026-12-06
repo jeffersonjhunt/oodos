@@ -1,6 +1,6 @@
 # oocc programs under OODOS 2.x: the hosted C library #
 
-**Status: a plan, for the owner (2026-12-06).** Nothing here is built.
+**Status: decided by the owner, 2026-12-06 (the answers at the end).** Nothing here is built; oocc builds it after C4.
 
 ## Why this plan ##
 
@@ -191,3 +191,14 @@ Proportional, no mutants.
 5. **Hand-off.** The owner passes this plan to oocc's agent, to plan as an oocc stage after C4.
 
    **Recommended: yes,** once the answers above are in this file.
+
+## The owner's answers (2026-12-06) ##
+
+"As recommended."
+
+1. (a): `argv[0]` is `""`. An addition that gives the program's name comes later, only if a program needs it.
+2. (a): spaces separate words; double quotes keep spaces in a word and are removed; no escapes.
+3. (a): oocc's suites run on the published card from S3, pinned by its sha256: today
+   `oo-2/oodos/2.1/oodos2-2.1.img.gz` on kit `oo2/0.11`.
+4. (a): the system layer lives in oocc, in `libsrc/native816/oodos/`.
+5. Yes: the owner passes this plan to oocc's agent, to plan as an oocc stage after C4.
