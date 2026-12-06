@@ -1,6 +1,6 @@
 # Preemptive multitasking in OODOS 2.x #
 
-**Status: a plan for the owner to review (2026-12-06). Nothing here is built.** The owner decided on 2026-12-06 that
+**Status: approved by the owner, 2026-12-06 (the answers at the end). Nothing here is built.** The owner decided on 2026-12-06 that
 OODOS 2.x gets preemptive multitasking with one kernel lock, and that the design must not stand in the way of a second
 CPU. This record is that plan: what the kernel has now, what each piece becomes, the stages, the additions to the
 interface, what a dual-CPU card would be asked for, and the questions still open. **Amended the same day** at the
@@ -1036,3 +1036,16 @@ added to its table of what is already fixed.
 23. **A write to a pipe no one reads:** (a) the write fails with a new `E_PIPE`, so the writer stops; (b) the bytes
     are thrown away and the writer runs on. *Recommendation:* (a): a writer that ran on would never end (`TYPE
     HUGE.TXT | MORE`, MORE quit).
+
+## The owner's answers (2026-12-06) ##
+
+**Signed off by the owner, 2026-12-06: every question as recommended,** with the amendments and decisions recorded at
+each question:
+
+- 1 (a), 2 (a), 3 (a), 4 (b), 5 (a) as amended (`PROC_ADOPT`), 6 (a), 7 decided (`K_PROCS` 64, the command line out
+  of bank 0, small stacks for GUI programs, `PROC_ADOPT` and `PROC_KILLTREE`), 8 (a), 9 (a), 10 (a), 11 (a), 12 (a),
+  13 (a) with P8 in 2.3, 14 (a), 15 (a), 16 (a), 17 (a), 18 (a) (decided), 19 (a), 20 (a), 21 (a), 22 (b), 23 (a).
+- **Question 15's note** goes to oo-2 as a note on `hw/design.md`'s "Two CPUs, reserved": section 13's asks, for when
+  the card is designed; oo-2 decides.
+- **Next:** stage P1, on the owner's word.
+
