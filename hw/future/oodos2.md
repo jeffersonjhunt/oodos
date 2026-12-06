@@ -37,6 +37,7 @@ The decisions OODOS 2.x starts from. Each is the owner's; this record only colle
 | The native file system is OOFS, in its own repository; one implementation in C99; the CP/M driver and the sector cache are OODOS 2.x's | the owner, 2026-12-03 | [fs.md, "Where it lives"](fs.md#where-it-lives) |
 | CP/M volumes: MOUNT's syntax (`/U:n`, `/F:format`, `/D`), the formats from oodos's `diskdefs` found by the image's size unless `/F:` names one, one driver instance an image shared by its mounts, the keep/drop table; image files only for 2.0, raw partitions after it | the owner, 2026-12-04 (fs.md's four CP/M proposals, as written) | [fs.md, "CP/M volumes"](fs.md#cpm-volumes); built in S9, [s9-cpm.md](s9-cpm.md) |
 | Background helpers are reserved in the manifest, "depending on what OODOS's scheduler becomes" | the owner, 2026-11-21 (the manifest) | [fs.md, "The manifest"](fs.md#the-manifest) |
+| OODOS 2.x gets preemptive multitasking with one kernel lock, designed so as not to hinder a second CPU (D8 corrected) | the owner, 2026-12-06 | [D8](#d8-scheduling); [sched.md](sched.md) |
 | A SATA SSD is future work if the SD card's durability proves an issue; it would be a register card with DMA | the owner, 2026-12-03 | oo-2 `hw/design.md`, Open Questions 7 |
 | What OODOS 2.x needs of OOFS's F7: the archive walk and the UTF-8 names moved into the library, bounded and without recursion; the registry's codes as a file on the card | the owner, 2026-12-04 (point 63) | oofs `spec/format.md` |
 
@@ -443,11 +444,24 @@ dual-CPU card (kickoff 19).
 foreground program and **background helpers,** each with its own bank 0 stack and direct page, run cooperatively (at
 the foreground's system calls and when it waits) or by the tick; (c) preemptive multitasking among programs.
 
-**Against (c) now:** no memory protection (the 65C816 has no MMU), the file system library holds one context per
-volume and isn't reentrant, and every driver would need locks. **For leaving room:** helpers are what a Finder's
-previews, a print spooler or the network card's servers want.
+**Against (c), as weighed for 2.0 (corrected 2026-12-06).** The 65C816 has no MMU, so nothing stops one program from
+writing another's memory or OODOS's: there is no protection between tasks. That limits how safe tasks are, not
+whether they can switch: the CPU saves and restores a task's registers on an interrupt as on any machine, and a
+switch is a stack pointer swapped. The real barriers were the kernel's reentrancy: one kernel stack, which every call
+ran on and `PROC_RUN` nested on; liboofs's contexts per volume and the file group's C, with its state in statics and
+one direct page; and the drivers' shared state (the key queue's reader, the SD card's transfer, the protocol cards'
+one command at a time), written for one caller at a time. One kernel lock answers them: a process holds it from its
+call's entry to its return and gives it up only where it waits, and the file system and each card get a lock a
+process may wait holding. **For leaving room:** helpers are what a Finder's previews, a print spooler or the network
+card's servers want.
 
-**Recommendation: (a) for 2.0, built so that (b) is an addition:** a process record from the first stage (an owner
+**Decided (the owner, 2026-12-06): (c), preemptive multitasking among programs in 2.x, with one kernel lock,** after
+a comparison with cooperative scheduling: 2.0's frozen interface has no yield call and its programs assume they own
+the machine; the kernel work is nearly the same either way; and a switch costs about 100-200 cycles against a 10 ms
+slice of 102,300 cycles at 10.23 MHz. **The design must not hinder a second CPU** (SMP is a goal for future machines).
+The plan, for the owner's review: [sched.md](sched.md). The recommendation below was 2.0's, as built.
+
+**Recommendation (2.0, as built): (a) for 2.0, built so that (b) is an addition:** a process record from the first stage (an owner
 ID for memory and handles, its own bank 0 stack and direct page, its current volume and folder); system calls made
 on behalf of the current process; OODOS's own state never on a program's stack. The tick: the bridge's millisecond
 counter, mirrored by DMA channel 7 into a RAM word for side-effect-free reads, with the tick interrupt (MSIE, TBDIV)
