@@ -12,10 +12,17 @@
  * started by a debugging kernel's ^R). So the shell is ID 2, LAUNCH 3, and what LAUNCH runs 4 on. The programs'
  * lines are their own: what they were given and what their pointers reached, never an address the allocator chose.
  * S4's programs are test_oo2_call's; the shell runs programs by name in test_oo2_shell.
+ *
+ * (P2, hw/future/sched.md) Each program has a kernel stack, and a parent's PROC_RUN is a start and a wait: the trace
+ * ring shows the parent switched out to its child and back as the child ends; every stack's guard (the lowest word
+ * of each program's stack and each kernel stack, kernel.inc's K_GUARD) is whole after each case, in every record
+ * still taken (the kernel's and the shell's: the children's were checked as they left, or their exit codes would be
+ * E_FAULT's); and the memory each case leaves, kernel stacks and all, is what it found.
  */
 
 #include "kernel_rig.h"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +37,10 @@ namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 8;
+    // (P2) kernel.inc's: the record's fields, the guard, the trace ring's entries and why a switch was made.
+    constexpr unsigned PR_STATE = 3, PR_STACK = 6, PR_KSTK = 52, K_TRACE_N = 64, K_TRACE_SIZE = 8;
+    constexpr uint16_t K_GUARD = 0xA55A;
+    constexpr uint8_t TR_WAIT = 1, TR_END = 2;
     const std::string DONE = "launch: done\r\n";
 
     bool has(const std::string &o, const std::string &line)
@@ -77,6 +88,49 @@ namespace
                     ok = false;
                 }
             return ok;
+        }
+
+        /// (P2) Every record taken has both its guards whole: its stack's lowest word and its kernel stack's.
+        bool guards_intact() const
+        {
+            bool ok = true;
+            for (unsigned id = 1; id <= K_PROCS; ++id)
+            {
+                const uint32_t r = record(*this, id);
+                if (rig.peek_physical(r + PR_STATE) == 0)
+                    continue;
+                for (unsigned f : {PR_STACK, PR_KSTK})
+                    if (const uint16_t g = word(word(r + f)); g != K_GUARD)
+                    {
+                        std::printf("  ID %u's %s guard at %04X is %04X\n", id,
+                                    f == PR_STACK ? "stack's" : "kernel stack's", word(r + f), g);
+                        ok = false;
+                    }
+            }
+            return ok;
+        }
+
+        /// (P2) A switch as the trace ring holds it.
+        struct Switch
+        {
+            uint8_t from, to, why, cpu;
+            uint32_t tick;
+        };
+        /// The trace ring's entries, oldest first (those never written left out).
+        std::vector<Switch> trace() const
+        {
+            std::vector<Switch> v;
+            const uint32_t t = label("k_trace");
+            const unsigned next = word(label("k_tri"));
+            for (unsigned i = 0; i < K_TRACE_N; ++i)
+            {
+                const uint32_t e = t + ((next + i) % K_TRACE_N) * K_TRACE_SIZE;
+                if (rig.peek_physical(e + 2) == 0)
+                    continue;
+                v.push_back({rig.peek_physical(e), rig.peek_physical(e + 1), rig.peek_physical(e + 2),
+                             rig.peek_physical(e + 3), static_cast<uint32_t>(word(e + 4) | word(e + 6) << 16)});
+            }
+            return v;
         }
 
         /// ^T's memory line (the line alone: the shell redraws its prompt after it).
@@ -178,6 +232,7 @@ TEST(an_assembly_and_a_c_program_run_from_a_path_with_their_command_lines_across
                           "run: code 9 how 0",
                       }));
     CHECK(m.none_held());
+    CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
 }
 
@@ -208,6 +263,7 @@ TEST(a_program_runs_another_and_gets_its_exit_code)
                           "run: code 3 how 0",
                       }));
     CHECK(m.none_held());
+    CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
 }
 
@@ -238,6 +294,7 @@ TEST(bad_files_are_refused_with_a_code_and_take_nothing)
                        "run: error " + std::to_string(E_BADARG),   // a command line over PROC_ARGMAX
                        "run: code 3 how 0"}));                     //   and one of PROC_ARGMAX runs
     CHECK(m.none_held());
+    CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
 }
 
@@ -253,6 +310,7 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
         CHECK(o.find("ended by BRK") == std::string::npos);                  // the parent's to say, not the kernel's
     }
     CHECK(m.none_held());
+    CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
     {
         m.begin("run APPS:/BIN/ASM.816 s\nsay after\n");
@@ -265,6 +323,40 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
         REQUIRE(prompt(m));
     }
     CHECK(m.none_held());
+    CHECK(m.guards_intact());
+    CHECK(m.memory_line() == before);
+}
+
+// ---- (P2) the switch --------------------------------------------------------------------------------------------
+
+TEST(the_trace_ring_shows_a_parent_switched_out_to_its_child_and_back)
+{
+    Apps m;
+    const std::string before = m.mounted();
+    const std::string o = m.launch("cd APPS:/BIN\n"
+                                   "run TWO.816 run /BIN/ASM.816 x7\n");
+    REQUIRE(in_order(o, {"asm: args [x7]", "two: child code 7", "run: code 6 how 0"}));
+    // LAUNCH is 3, TWO 4, ASM 5: each parent's PROC_RUN switches it out to its child as it waits, and each child's
+    // end switches back to its parent, one after the other, on CPU 0, the tick never going back.
+    const auto tr = m.trace();
+    const std::vector<std::array<uint8_t, 3>> want = {{3, 4, TR_WAIT}, {4, 5, TR_WAIT}, {5, 4, TR_END}, {4, 3, TR_END}};
+    bool found = false;
+    for (size_t i = 0; i + want.size() <= tr.size() && !found; ++i)
+    {
+        found = true;
+        for (size_t j = 0; j < want.size(); ++j)
+        {
+            const auto &e = tr[i + j];
+            found = found && e.from == want[j][0] && e.to == want[j][1] && e.why == want[j][2] && e.cpu == 0 &&
+                    (j == 0 || e.tick >= tr[i + j - 1].tick);
+        }
+    }
+    if (!found)
+        for (const auto &e : tr)
+            std::printf("  %u -> %u why %u cpu %u tick %u\n", e.from, e.to, e.why, e.cpu, e.tick);
+    CHECK(found);
+    CHECK(m.none_held());
+    CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
 }
 

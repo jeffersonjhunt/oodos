@@ -3,6 +3,11 @@
 ; through CON_WRITE, reads OODOS's version through OS_VERSION, makes a call with no function (E_NOFUNC), and ends by
 ; RTL with exit code 3. Its command line's first character makes it spin instead ("s": for a Break in its own code)
 ; or run BRK ("b", at brk_at); either says where first, "hello: at XXXXXX", so the test knows its bank and address.
+; (P2, hw/future/sched.md's question 18) "o" and "p" overrun its stack: it says where (the address of `over`), waits
+; for a key (CON_IN), then with interrupts off pushes down to its stack's lowest two bytes, the guard the loader wrote
+; there, and no further, and puts S back; then "o" returns by RTL (exit code 0) and "p" runs HELLO.816 again by
+; PROC_RUN, saying "hello: child code N" if that comes back. Nothing it writes after the "at" line is in its direct
+; page, the page under its stack, which the test reads before the key and after the end.
 
         .p816
         .smart  off
@@ -11,6 +16,11 @@
 
         .zeropage
 args:   .res    4                      ; its command line: a 24-bit pointer (+3 0)
+s0:     .res    2                      ; (P2) S as it started
+s2:     .res    2                      ;   and S once the guard is pushed over: its stack's lowest address - 1
+mode:   .res    2                      ;   'o' or 'p'
+
+STACK   = 4096                         ; its stack: mk816.py's default (no --stack)
 
         .segment "CODE"
 ; Entered by RTL: A, X and Y 16 bits, X/Y its command line, D a direct page of its own, the data bank its own.
@@ -19,6 +29,11 @@ start:
         .i16
         stx     args
         sty     args + 2
+        tsc
+        sta     s0                     ; (P2) the stack's top less the 3 bytes of prog_start's return
+        sec
+        sbc     #STACK - 3
+        sta     s2                     ;   its lowest address is s0 + 4 - STACK: S one below it at the end
         sep     #$20
         .a8
         lda     [args]
@@ -28,6 +43,10 @@ start:
         ora     #$0020                 ; (either case)
         cmp     #'s'
         beq     go_spin
+        cmp     #'o'
+        beq     go_over
+        cmp     #'p'
+        beq     go_over
         cmp     #'b'
         bne     run
         lda     #.loword(brk_at)
@@ -39,6 +58,44 @@ go_spin: lda    #.loword(spin)
         ldy     #^spin
         jsr     say_at
 spin:   bra     spin
+go_over: sta    mode
+        lda     #.loword(over)
+        ldy     #^over
+        jsr     say_at
+over:   ldx     #CON_IN                ; the test reads the page under the stack meanwhile
+        jsl     OS_CALL
+        sei                            ; no interrupt's frame under the guard
+        sep     #$20
+        .a8
+        pha                            ; one byte, so the pairs below end on the guard's two
+        rep     #$20
+        .a16
+        lda     #$0000                 ; (not K_GUARD)
+:       pha
+        tsx
+        cpx     s2
+        bne     :-
+        lda     s0
+        tcs                            ; S back
+        cli
+        lda     mode
+        cmp     #'p'
+        beq     :+
+        lda     #0
+        rtl                            ; "o": the end, exit code 0 (the guard makes it a fault)
+:       lda     #.loword(prb)
+        ldy     #^prb
+        ldx     #PROC_RUN
+        jsl     OS_CALL                ; "p": the switch to the child finds the guard changed first
+        pha
+        lda     #.loword(s_child)
+        jsr     puts
+        pla
+        jsr     hex2
+        lda     #.loword(s_eol)
+        jsr     puts
+        lda     #0
+        rtl
 run:
         lda     #.loword(s_hello)
         jsr     puts
@@ -127,8 +184,14 @@ s_nofunc:       .byte   "E_NOFUNC", $0D, $0A, 0
 s_fail:         .byte   "unexpected", $0D, $0A, 0
 s_at:           .byte   "hello: at ", 0
 s_eol:          .byte   $0D, $0A, 0
+s_child:        .byte   "hello: child code ", 0
+s_path:         .byte   "SYSTEM:/System/Commands/HELLO.816", 0
 
         .data
 ver:            .word   OSV_SIZE       ; OS_VERSION's block: its room
                 .res    OSV_SIZE - 2
 vword:          .word   0
+prb:            .word   PRB_SIZE, 0    ; (P2) PROC_RUN's block: HELLO.816, no command line
+                .faraddr s_path
+                .byte   0
+                .dword  0

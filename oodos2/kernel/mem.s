@@ -13,6 +13,13 @@
 ;     its owner (dm_own) and, at a run's first unit, its length (dm_len). dm_probe finds whether it is there (the
 ;     boot record doesn't say: the ROM counts the CPU's RAM only). Never handed to a program as a pointer (D3).
 ;
+; (P2: hw/future/sched.md, section 8) Every page the CPU's allocators hand out is marked shared or private, so that
+; a north bridge's cache can one day know which need coherence: shared, the kernel's (OWN_KERNEL and OWN_FIXED), or a
+; run asked for with MF_SHARED; private, everything one process owns alone (its segments, blocks, stack, direct page,
+; command line) and each process's kernel stack, which is OWN_KERNEL's but its alone (b0_alloc_priv). The page
+; allocator keeps the mark in the run's flags (MF_SHARED); the pool in b0_shr, a bit a page. A page's mark goes with
+; it: a freed run is gone from the table, and a freed pool page's bit is cleared. Nothing reads the marks yet.
+;
 ; The fixed regions are held at mem_init, owner OWN_FIXED, which no call frees: bank 0 (the pool's and the system
 ; area's: the page allocator never hands it out) and bank 1 (the kernel: its code, data and BSS, s2-boot.md's P2) in
 ; the page allocator; the kernel's stack, $F000-$F7FF, in the pool. The RAM's size is the boot record's (RB_RAM),
@@ -39,6 +46,9 @@ m_take:         .res    2              ; mem_take: 1 while it runs (fit takes m_
 m_tgt:          .res    2              ;   the page it asks for
 m_win:          .res    1              ; (S12f) mem_alloc_in: the bank the run must be in, 0 for any
 m_need:         .res    1              ; (S12f) mem_free: the MF_ flags the run must have (mem_free_prog's MF_PROG)
+m_priv:         .res    1              ; (P2) b0_alloc_priv: 1 while it runs (the kernel's run, but private)
+m_shr:          .res    1              ; (P2) b0_take, b0_mark: 1 shared, 0 private
+m_tk:           .res    1              ; (P2) b0_take: the owner
 
         .bss
 m_pages:        .res    2              ; the CPU RAM's pages (RB_RAM / 256, at most K_PAGES_MAX)
@@ -48,6 +58,8 @@ m_runs:         .res    K_RUNS * RUN_SIZE
 b0_own:         .res    B0_PAGES       ; the pool: each page's owner, 0 free
 b0_len:         .res    B0_PAGES       ;   and at a run's first page its pages, else 0
 b0_used:        .res    2              ; pool pages held, the fixed ones too
+B0_SHR_SIZE     = (B0_PAGES + 7) / 8
+b0_shr:         .res    B0_SHR_SIZE    ; (P2) a bit a pool page, page n's bit n & 7 of byte n / 8: 1 shared
 dm_units:       .res    2              ; DMA-only memory's units: DM_UNITS if dm_probe found it, else 0
 dm_used:        .res    2              ;   units held
 dm_own:         .res    DM_UNITS       ;   each unit's owner, 0 free
@@ -92,7 +104,7 @@ mem_init:
         clc
         adc     m_used
         sta     m_used
-        lda     #OWN_FIXED             ; the owner, and no flags
+        lda     #OWN_FIXED | MF_SHARED << 8 ; the owner, and (P2) shared: the kernel's
         sta     m_runs + RUN_OWNER,x
         stz     m_runs + RUN_OWNER + 2,x
         inc     m_n
@@ -117,6 +129,12 @@ mem_init:
         bcc     :-
         stz     b0_used
         A8
+        stz     m_priv                 ; (P2)
+        ldx     #0
+:       stz     b0_shr,x               ;   every pool page's mark clear
+        inx
+        cpx     #B0_SHR_SIZE
+        bcc     :-
         ldx     #.loword(OS_KSTACK) >> 8
         ldy     #OS_KSTACK_SIZE >> 8
         lda     #OWN_FIXED
@@ -126,7 +144,7 @@ mem_init:
 
 ; mem_alloc: X pages (1 or more) for owner A, Y the MF_ flags. Carry clear: X the run's first page. Carry set, A the
 ; error: K_E_BADARG (owner 0 or OWN_FIXED, 0 pages, MF_NOCROSS over 256 pages), K_E_FULL (the table), K_E_NOMEM.
-; A, X and Y changed.
+; (P2) The run is marked shared (MF_SHARED) if the kernel's or asked so; else private. A, X and Y changed.
 mem_alloc:
         .a8
         .i16
@@ -134,8 +152,13 @@ mem_alloc:
         stx     m_req
         sty     m_flg
         jsr     own_ok
-        bcs     @ret
-        A16
+        bcc     :+
+        rts                            ; (K_E_BADARG)
+:       cmp     #OWN_KERNEL            ; (P2) the kernel's: shared
+        bne     @priv
+        lda     #MF_SHARED
+        tsb     m_flg
+@priv:  A16
         lda     m_req
         beq     @badarg
         lda     m_flg
@@ -613,8 +636,24 @@ close_slot:
 
 ; --- the bank 0 pool ---------------------------------------------------------------------------------------------
 
+; b0_alloc_priv: (P2) as b0_alloc, but the pages marked private whoever the owner: a process's kernel stack, which
+; is OWN_KERNEL's (its collector frees it, not its own end) but the process's alone. A, X and Y changed.
+b0_alloc_priv:
+        .a8
+        .i16
+        pha
+        lda     #1
+        sta     m_priv
+        pla
+        jsr     b0_alloc
+        php
+        stz     m_priv
+        plp
+        rts
+
 ; b0_alloc: X pages (1 to B0_PAGES) of the pool for owner A, first fit from $0000. Carry clear: X the address
-; (page-aligned, in bank 0). Carry set, A the error: K_E_BADARG, K_E_NOMEM. A, X and Y changed.
+; (page-aligned, in bank 0). Carry set, A the error: K_E_BADARG, K_E_NOMEM. (P2) The pages are marked shared if the
+; owner is the kernel (OWN_KERNEL), else private (b0_shr). A, X and Y changed.
 b0_alloc:
         .a8
         .i16
@@ -670,12 +709,21 @@ b0_alloc:
         sec
         rts
 
-; b0_take: pool pages X to X + Y - 1 to owner A, a run. X kept; A and Y changed.
+; b0_take: pool pages X to X + Y - 1 to owner A, a run; (P2) marked shared if the owner is the kernel's (OWN_KERNEL,
+; OWN_FIXED) and b0_alloc_priv didn't ask otherwise, else private. X kept; A and Y changed.
 b0_take:
         .a8
         phx
-        pha
-        A16
+        sta     m_tk
+        stz     m_shr
+        cmp     #OWN_KERNEL
+        beq     @kern
+        cmp     #OWN_FIXED
+        bne     @len
+@kern:  lda     m_priv
+        bne     @len
+        inc     m_shr
+@len:   A16
         tya
         A8
         sta     b0_len,x
@@ -684,14 +732,51 @@ b0_take:
         adc     b0_used
         sta     b0_used
         A8
-        pla
-:       sta     b0_own,x
+@page:  lda     m_tk
+        sta     b0_own,x
+        phy
+        jsr     b0_mark
+        ply
         inx
         dey
-        bne     :-
+        bne     @page
         plx
         clc
         rts
+
+; b0_mark: (P2) pool page X's mark in b0_shr: shared if m_shr is 1, private (clear) if 0. X kept; A and Y changed.
+b0_mark:
+        .a8
+        .i16
+        A16
+        txa
+        lsr     a
+        lsr     a
+        lsr     a
+        tay                            ; Y: its byte
+        txa
+        and     #7
+        phx
+        tax
+        A8
+        lda     b0_bits,x              ; A: its bit
+        plx
+        pha
+        lda     m_shr
+        beq     @clear
+        pla
+        ora     b0_shr,y
+        sta     b0_shr,y
+        rts
+@clear: pla
+        eor     #$FF
+        and     b0_shr,y
+        sta     b0_shr,y
+        rts
+
+        .rodata
+b0_bits:        .byte   $01, $02, $04, $08, $10, $20, $40, $80
+        .code
 
 ; b0_free: the pool's run at address X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED),
 ; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed.
@@ -726,7 +811,11 @@ b0_free:
         adc     b0_used
         sta     b0_used
         A8
+        stz     m_shr                  ; (P2) each page's mark gone with it
 :       stz     b0_own,x
+        phy
+        jsr     b0_mark
+        ply
         inx
         dey
         bne     :-
@@ -746,11 +835,15 @@ b0_free_owner:
         bcs     @ret
         ldx     #0
         ldy     #0                     ; Y: the pages freed
+        stz     m_shr                  ; (P2) each page's mark gone with it
 @page:  lda     b0_own,x
         cmp     m_own
         bne     :+
         stz     b0_own,x
         stz     b0_len,x
+        phy
+        jsr     b0_mark
+        ply
         iny
 :       inx
         cpx     #B0_PAGES

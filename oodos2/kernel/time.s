@@ -353,7 +353,7 @@ tm_sleep:
         cli
 @wait:  bit     k_brk
         bpl     :+
-        ldx     k_prog
+        ldx     K_PROG
         beq     :+
         jmp     prog_break
 :       jsr     k_ms_read

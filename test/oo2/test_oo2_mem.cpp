@@ -14,7 +14,10 @@
  * allocate and free, the owner checked; the flags (within a bank, on a bank boundary); the refusals; exhaustion,
  * with every run inside the RAM and none over the fixed regions; free by owner; the run table full; the bank 0 pool;
  * k_owner_free across both; and a seeded random sequence held to a model's free count and overlap rules
- * (OODOS_SEED to change the seed). And (S4) k_oserr, the kernel's errors in OS_CALL's set.
+ * (OODOS_SEED to change the seed). And (S4) k_oserr, the kernel's errors in OS_CALL's set. And (P2,
+ * hw/future/sched.md, section 8) the shared or private mark each allocation sets: the kernel's shared, a program's
+ * segments, stack, direct page and command line private, and each kernel stack private though the kernel's; a mark
+ * gone with its page.
  */
 
 #include "check.h"
@@ -42,7 +45,7 @@ namespace
 
     // The interface's numbers (kernel.inc).
     constexpr uint8_t OWN_KERNEL = 1, OWN_FIXED = 0xFF;
-    constexpr uint16_t MF_NOCROSS = 1, MF_BANK = 2;
+    constexpr uint16_t MF_NOCROSS = 1, MF_BANK = 2, MF_PROG = 4, MF_SHARED = 8;
     constexpr uint8_t E_BADARG = 1, E_NOMEM = 2, E_NOTFOUND = 3, E_FULL = 4;
     constexpr uint32_t RB_RAM = 0x08;
     constexpr unsigned B0_PAGES = 0xF8;        // the pool: $0000-$F7FF
@@ -148,6 +151,18 @@ namespace
         Result b0_alloc(uint8_t owner, uint16_t pages) { return call("b0_alloc", owner, pages); }
         Result b0_free(uint8_t owner, uint16_t addr) { return call("b0_free", owner, addr); }
         Result b0_free_owner(uint8_t owner) { return call("b0_free_owner", owner); }
+        Result b0_alloc_priv(uint8_t owner, uint16_t pages) { return call("b0_alloc_priv", owner, pages); }
+        /// (P2) Pool page `page`'s mark in b0_shr: true shared.
+        bool b0_shared(unsigned page) const { return (bus.m[at("b0_shr") + page / 8] >> (page % 8)) & 1; }
+        /// (P2) The flags of the run that starts at `page` (none: 0xFF).
+        uint8_t run_flags(uint16_t page) const
+        {
+            const uint32_t t = at("m_runs");
+            for (unsigned i = 0, n = word(at("m_n")); i < n; ++i)
+                if (word(t + i * RUN_SIZE) == page)
+                    return bus.m[t + i * RUN_SIZE + 5];
+            return 0xFF;
+        }
         uint16_t b0_avail() { return call("b0_avail").x; }
 
         /// The page allocator's table as it is: (first page, pages, owner).
@@ -473,6 +488,74 @@ TEST(the_bank_0_pool_hands_out_pages_below_the_kernels_stack)
     CHECK(!by.carry && by.x == (B0_PAGES - KSTACK_PAGES) / 2); // owner 2 took every other page
     CHECK(k.b0_avail() == by.x);
     CHECK(k.bus.m[k.at("b0_own") + KSTACK] == OWN_FIXED);
+}
+
+// ---- (P2) shared or private ----------------------------------------------------------------------------------------
+
+TEST(every_allocation_is_marked_shared_or_private_and_the_mark_goes_with_its_page)
+{
+    Kernel k;
+    // The fixed regions are the kernel's: shared. Banks 0 and 1's runs, and the boot's stack in the pool; no other
+    // pool page.
+    for (const uint16_t page : {0x0000, 0x0100})
+        CHECK(k.run_flags(page) & MF_SHARED);
+    for (unsigned p = 0; p < B0_PAGES; ++p)
+        CHECK(k.b0_shared(p) == (p >= KSTACK));
+
+    // The page allocator: the kernel's runs shared (OOFS.BIN's, kf_alloc's); a program's private, its segments (the
+    // loader's kf_own) and its blocks (MEM_ALLOC's, MF_PROG); one asked for with MF_SHARED shared (P3's MAF_SHARED).
+    const Result kern = k.alloc(OWN_KERNEL, 3, MF_NOCROSS), seg = k.alloc(5, 4, MF_NOCROSS),
+                 blk = k.alloc(5, 2, MF_PROG | MF_NOCROSS), lent = k.alloc(5, 1, MF_PROG | MF_SHARED);
+    REQUIRE(!kern.carry && !seg.carry && !blk.carry && !lent.carry);
+    CHECK(k.run_flags(kern.x) == (MF_NOCROSS | MF_SHARED));
+    CHECK(k.run_flags(seg.x) == MF_NOCROSS);
+    CHECK(k.run_flags(blk.x) == (MF_PROG | MF_NOCROSS));
+    CHECK(k.run_flags(lent.x) == (MF_PROG | MF_SHARED));
+
+    // The pool: the kernel's pages shared (its handlers' direct page, the file stack, OOFS.BIN's direct page); a
+    // program's direct page, stack and command line private (run.s's run_load); a kernel stack private, though it is
+    // OWN_KERNEL's (b0_alloc_priv), so that its process's end doesn't free what it runs on.
+    const Result kdp = k.b0_alloc(OWN_KERNEL, 1), dp = k.b0_alloc(5, 1), stk = k.b0_alloc(5, 16),
+                 cmd = k.b0_alloc(5, 1), kstk = k.b0_alloc_priv(OWN_KERNEL, 2);
+    REQUIRE(!kdp.carry && !dp.carry && !stk.carry && !cmd.carry && !kstk.carry);
+    CHECK(k.b0_shared(kdp.x >> 8));
+    for (const Result &r : {dp, cmd})
+        CHECK(!k.b0_shared(r.x >> 8));
+    for (unsigned p = 0; p < 16; ++p)
+        CHECK(!k.b0_shared((stk.x >> 8) + p));
+    for (unsigned p = 0; p < 2; ++p)
+        CHECK(!k.b0_shared((kstk.x >> 8) + p) && k.bus.m[k.at("b0_own") + (kstk.x >> 8) + p] == OWN_KERNEL);
+    // b0_alloc_priv's private is for that run alone: the kernel's next is shared again.
+    const Result kdp2 = k.b0_alloc(OWN_KERNEL, 1);
+    REQUIRE(!kdp2.carry);
+    CHECK(k.b0_shared(kdp2.x >> 8));
+
+    // Freed, each mark goes with its page: the runs are gone from the table, the pool's bits cleared, and a page the
+    // kernel held is private when a program has it next.
+    CHECK(!k.free(OWN_KERNEL, kern.x).carry);
+    CHECK(k.run_flags(kern.x) == 0xFF);
+    CHECK(!k.b0_free(OWN_KERNEL, kdp.x).carry);
+    CHECK(!k.b0_shared(kdp.x >> 8));
+    const Result again = k.b0_alloc(6, 1);
+    REQUIRE(!again.carry && again.x == kdp.x);
+    CHECK(!k.b0_shared(again.x >> 8));
+    CHECK(!k.b0_free(OWN_KERNEL, kdp2.x).carry); // (a shared page freed among private ones: its bit alone cleared)
+    CHECK(!k.b0_shared(kdp2.x >> 8));
+    CHECK(!k.call("k_owner_free", 5).carry); // a program's end: all of its own
+    for (const uint16_t page : {seg.x, blk.x, lent.x})
+        CHECK(k.run_flags(page) == 0xFF);
+    CHECK(!k.b0_free(OWN_KERNEL, kstk.x).carry); // its kernel stack, by whoever collects it
+    CHECK(!k.b0_free(6, again.x).carry);
+    // Every pool page's mark now as the boot left it: the boot's stack's alone.
+    for (unsigned p = 0; p < B0_PAGES; ++p)
+        CHECK(k.b0_shared(p) == (p >= KSTACK));
+    // A shared page freed by owner (b0_free_owner) loses its mark too.
+    const Result ka = k.b0_alloc(OWN_KERNEL, 3);
+    REQUIRE(!ka.carry);
+    CHECK(k.b0_shared(ka.x >> 8) && k.b0_shared((ka.x >> 8) + 2));
+    CHECK(!k.b0_free_owner(OWN_KERNEL).carry);
+    for (unsigned p = 0; p < B0_PAGES; ++p)
+        CHECK(k.b0_shared(p) == (p >= KSTACK));
 }
 
 TEST(k_owner_free_frees_an_owner_in_both)

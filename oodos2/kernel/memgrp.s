@@ -31,7 +31,7 @@ mi_buf:         .res    MIB_SIZE       ;   and what it fills them from
 ; mg_owner: A (8 bits) the caller's process ID. A 8 bits out; X changed.
 mg_owner:
         A8
-        ldx     k_cur
+        ldx     K_CUR
         lda     a:PR_ID,x
         rts
 

@@ -16,15 +16,16 @@
 ;      interrupts, the timebase's tick, DMA's, and each protocol card's in the record), the DMA channels stopped;
 ;      its own stack (OS_KSTACK_TOP, in the record's room now that it is read); the system area's image copied into
 ;      bank 0; D = OS_DP; IVBASE at its table; then (S3) memory (mem_init: the RAM from the record, the fixed regions
-;      held), a pool page for its interrupt handlers' direct page, its own stack from the pool (S4: OS_KSTACK_PAGES,
-;      room for C), its own process record, the handler table (every
+;      held), a pool page for its interrupt handlers' direct page, (P2) the file stack from the pool (OS_KSTACK_PAGES,
+;      room for OOFS.BIN's C: S4's kernel stack until then), its own process record with its kernel stack, the handler table (every
 ;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on; then (S5) the
 ;      block layer (blk.s): DMA-only memory, the sector cache, the SD card's driver (sd.s) and its interrupt;
 ;   5. starts its console (console.s): COM1, its input and the USB keyboard's on their interrupts (kbd.s), then the
 ;      video card's text surface;
 ;   6. prints the banner, the ROM, the RAM and the card table from the record, the memory free, the time-base and
 ;      its own process, then (S5) the cache and the SD card, on both;
-;   7. (S8, hw/future/s8-shell.md) mounts the card's SYSTEM.OOF as SYSTEM: and runs the shell, SYSTEM:/System/
+;   7. (P2) starts its own process as a thread (sched.s's k_start, at k_main) and becomes CPU 0's idle context
+;      (k_idle), which switches to it; the thread (S8, hw/future/s8-shell.md) mounts the card's SYSTEM.OOF as SYSTEM: and runs the shell, SYSTEM:/System/
 ;      SHELL.816, again each time it ends (run.s's sys_start), which never comes back while the shell can run;
 ;   8. if it can't (no SYSTEM.OOF, no shell, or the shell faulted, said by sys_start), the kernel's console
 ;      (k_console), the idle loop of S2-S7 cut down: Return tries the system again; ^T gives a status line (the time,
@@ -182,28 +183,20 @@ start:
         lda     #OWN_KERNEL
         jsr     b0_alloc               ; the kernel's handlers' direct page, a page of the pool
         stx     k_idp
-        ldx     #OS_KSTACK_PAGES       ; S4: the kernel's own stack, deeper, from the pool (S3's P8)
-        lda     #OWN_KERNEL
-        jsr     b0_alloc
+        ldx     #OS_KSTACK_PAGES       ; S4: the kernel's 8 KB stack from the pool (S3's P8); (P2) the file stack,
+        lda     #OWN_KERNEL            ;   OOFS.BIN's C's (fs.s's ofs_enter). The boot stays on its own stack, which
+        jsr     b0_alloc               ;   is the idle context's when it is done (8)
         A16
-        bcs     :+
-        stx     k_kstk
-        lda     #OS_KSTACK_PAGES * $100
-        sta     k_kstksz
+        stx     k_fstk                 ; (the pool is empty here, so it can't fail)
+        txa
         clc
-        adc     k_kstk
-        dec     a
-        tcs                            ; (nothing on the boot's stack is wanted: start isn't a subroutine)
-        bra     :++
-:       lda     #OS_KSTACK             ; (the pool is empty here, so this can't happen: the boot's stack, kept)
-        sta     k_kstk
-        lda     #OS_KSTACK_SIZE
-        sta     k_kstksz
-:       A8
-        jsr     proc_init              ; the kernel's process record; (P1) this CPU's record
+        adc     #OS_KSTACK_PAGES * $100 - 1
+        sta     k_fstop
+        A8
+        jsr     proc_init              ; the kernel's process record and (P2) its kernel stack; (P1) this CPU's record
         A16
-        KLOCK                          ; (P1) the kernel's own process holds the kernel lock from here: it gives it
-        A8                             ;   up only while a program runs its own code (prog_go, prog_end)
+        KLOCK                          ; (P1) the boot holds the kernel lock from here, for the kernel's process, until
+        A8                             ;   (P2) it hands over to the kernel's thread (8)
         jsr     irq_init               ; every ID to irq_unclaimed
         jsr     time_init              ; the mirror, the tick
         jsr     rt_init                ; the real-time clock: its time read, unless it is LOST (s-rtc.md)
@@ -222,8 +215,24 @@ start:
         jsr     cards_new              ; (2.1) a card or firmware newer than this OODOS knows: said
         jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not
 
-; --- 7: the system and the shell (S8) ------------------------------------------------------------------------------
-        jsr     sys_start              ; (run.s) back only if the shell can't run, having said why
+; --- 7-8: the kernel's thread, and the boot the idle context (P2) ---------------------------------------------------
+; (P2: hw/future/sched.md, section 1) The kernel's process becomes a thread on its kernel stack, made ready to start
+; at k_main; the boot drops the lock and becomes CPU 0's idle context (sched.s's k_idle, on the boot's stack), which
+; switches to it at once.
+        A16
+        ldx     #.loword(k_procs)
+        jsr     k_start                ; its first frame, ready
+        stz     K_CUR                  ; this CPU: idle, holding nothing
+        KUNLOCK
+        jmp     k_idle
+
+; k_main: (P2) the kernel's thread, from its first frame (sched.s's k_first, the kernel lock taken): A 8 bits, X and
+; Y 16, D and the data bank the kernel's, interrupts on.
+; 7: the system and the shell (S8): back only if the shell can't run, having said why.
+k_main:
+        .a8
+        .i16
+        jsr     sys_start              ; (run.s)
 
 ; --- 8: the kernel's console ---------------------------------------------------------------------------------------
 k_console:
@@ -231,7 +240,8 @@ k_console:
         .i16
         ldx     #.loword(s_console)
         jsr     k_puts
-@loop:  jsr     k_notices              ; an unclaimed IRQ silenced, an SD card put in or taken out: said here
+@loop:  jsr     k_reap                 ; (P2) the reaper: a zombie no parent will collect (none until P3's orphans)
+        jsr     k_notices              ; an unclaimed IRQ silenced, an SD card put in or taken out: said here
         bit     k_brk
         bpl     :+
         jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
@@ -417,7 +427,7 @@ banner:
         bmi     :+
         ldx     #.loword(s_time_c)
 :       jsr     k_puts
-        ldx     k_cur                  ; the running process: the kernel's own
+        ldx     K_CUR                  ; the running process: the kernel's own
         ldy     #.loword(s_proc_a)
         jsr     k_puts_y
         lda     a:PR_ID,x
@@ -881,6 +891,16 @@ k_lockheld:
         lda     #FK_LOCK
         jmp     fault
 
+; k_guardhalt: (P2) the kernel's own process found a guard changed at a switch (sched.s's k_sleep, by JSL): its
+; kernel stack overran, the kernel's own bug. Reported as a fault, FK_GUARD, at the JSL's return, and halted.
+k_guardhalt:
+        php
+        rep     #$30
+        .a16
+        .i16
+        lda     #FK_GUARD
+        jmp     fault
+
 ; k_halt: COM1 emptied (its last bit sent: a stopped CPU stops the time the UART keeps), then STP, which only a
 ; reset ends.
 k_halt:
@@ -966,7 +986,7 @@ s_fault:        .byte   "OODOS: ", 0
 s_at:           .byte   " at ", 0
 s_halted:       .byte   "; halted", $0D, $0A, 0
 fault_names:    .word   .loword(n_brk), .loword(n_cop), .loword(n_abort), .loword(n_nmi), .loword(n_stuck)
-                .word   .loword(n_emu), .loword(n_lock)
+                .word   .loword(n_emu), .loword(n_lock), .loword(n_guard)
 n_brk:          .byte   "BRK", 0
 n_cop:          .byte   "COP", 0
 n_abort:        .byte   "ABORT", 0
@@ -974,3 +994,4 @@ n_nmi:          .byte   "NMI (Break)", 0
 n_stuck:        .byte   "an IRQ with no driver, from", 0
 n_emu:          .byte   "an interrupt in emulation mode", 0
 n_lock:         .byte   "the kernel lock held, by CPU ", 0                ; (P1) then its number
+n_guard:        .byte   "the kernel's process overran its stack's guard", 0 ; (P2)

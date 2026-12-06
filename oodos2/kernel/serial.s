@@ -366,7 +366,7 @@ sio_read:
         jsr     sio_poll               ; (and in case it can't: COM2 read here too)
         bit     k_brk
         bpl     @look
-        ldx     k_prog
+        ldx     K_PROG
         beq     @look
         jmp     prog_break
 @take:  ldy     #0
@@ -420,7 +420,7 @@ sio_write:
         bne     @send
 @brk:   bit     k_brk                  ; waiting: Break ends the program
         bpl     @wait
-        ldx     k_prog
+        ldx     K_PROG
         beq     @wait
         jmp     prog_break
 @send:  ldx     #UART_FIFO

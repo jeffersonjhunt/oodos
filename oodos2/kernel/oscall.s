@@ -8,8 +8,8 @@
 ; across a wait (CON_IN), which turns them on.
 ;
 ; os_entry keeps the caller's S, D and data bank in the running process's record (k_cur: PR_SAVES, PR_SAVED,
-; PR_SAVEB), moves to the kernel's direct page, data bank and stack (below the frames of prog_go, which started the
-; program: k_ksp), and calls the operation's handler by its group's table. A handler is entered by JSR with A, X and
+; PR_SAVEB), moves to the kernel's direct page, data bank and stack (P2: a program's own kernel stack, PR_KSTK, from
+; its top; the kernel's own process stays on its own), and calls the operation's handler by its group's table. A handler is entered by JSR with A, X and
 ; Y 16 bits, A the caller's A and Y the caller's Y, D OS_DP and the data bank OS_BANK; it returns carry clear with
 ; its result in A (and X), or carry set with D1's error in A. os_ret puts the caller's state back, the carry into
 ; the P the caller pushed, and returns by RTL. Nothing of the kernel's is left on the caller's stack: only the P that
@@ -17,14 +17,15 @@
 ;
 ; A program: (S7) a .816 file loaded by run.s (PROC_RUN, or (S8) the shell, which run.s's sys_start runs at boot and
 ; after it ends). (Build 9: S4's OO2P image at $020000, which the debugging kernel's ^R started for the earlier
-; stages' tests, is gone with that kernel; the tests run .816 programs through the shell.) prog_go starts it from its
-; process record, with A, X and Y 16 bits,
+; stages' tests, is gone with that kernel; the tests run .816 programs through the shell.) (P2) The switch first
+; runs it at prog_start, which starts it from its process record, with A, X and Y 16 bits,
 ; A its ID, X and Y its command line (a 24-bit pointer, X the address, Y the bank), D its direct page, S its stack,
 ; the data bank its record's, interrupts on, and a return address on its stack that ends it (prog_ret) if it
 ; returns by RTL, A its exit code. It ends by OS_EXIT, by that return, by Break (the USB keyboard's Pause: NMI) or
 ; by BRK or COP; then (prog_end) its files are closed (ofs_end), (S12a) its devices closed and put back (dev_end),
-; and everything its ID holds is freed (k_owner_free), in that order, and prog_go returns to whoever started it: the kernel (the shell, whose end run.s's sys_start acts
-; on), or (S7) the PROC_RUN of the program that ran it, which is told.
+; and everything its ID holds is freed (k_owner_free), in that order; (P2) its record is a zombie, its parent is woken
+; and the switch leaves it for good (sched.s): the parent, the kernel (the shell, whose end run.s's sys_start acts on)
+; or (S7) the PROC_RUN of the program that ran it, which is told, collects it (its kernel stack and record freed).
 ;
 ; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
 ; kernel, it is noted (k_brk) and acted on at the next safe place: a call's return or its wait (the program ended
@@ -35,7 +36,8 @@
 ; The kernel lock (P1: hw/future/sched.md, section 2; kernel.inc's KLOCK and KUNLOCK): k_lock, taken at os_entry
 ; before the first shared word is touched (the caller's A parked in D meanwhile, so the entry still uses three bytes
 ; of the caller's stack for a moment), and dropped at os_ret after the last, with the kernel's data bank still set.
-; The kernel's own process holds it from the boot; prog_go drops it as a program starts, so the program's calls take
+; The kernel's own process holds it from the boot (P2: dropped by whoever switches away, taken by whoever is
+; resumed); prog_start drops it as a program starts, so the program's calls take
 ; it; prog_end has it again: a call that ends the program (OS_EXIT, a Break taken at a call's return or wait) holds
 ; it already, and the ways in from a program's own code (its RTL, prog_ret; Break, nmi_k; BRK and COP, trap_k) take
 ; it. So it is held while the kernel runs for anyone, and free while a program runs its own code. On one CPU a take
@@ -60,8 +62,6 @@ oc_b:           .res    1
 oc_c:           .res    1              ;   the result's carry (bit 0)
 oc_n:           .res    2              ; OS_VERSION: the bytes to fill
 ov_buf:         .res    OSV_SIZE       ;   and what it fills them from
-k_ksp:          .res    2              ; the kernel's stack while a program runs: prog_go's S after its pushes
-k_prog:         .res    2              ; the running program's record, 0 for none
 pe_id:          .res    1              ; prog_end: the ended program's ID
 k_brk:          .res    1              ; bit 7: a Break came where the kernel couldn't act on it at once
 k_brk_on:       .res    1              ; brk_note: k_brk_t holds the last Break's time
@@ -104,7 +104,7 @@ os_entry:
         sta     oc_s                   ; its S: its P on top
         lda     #OS_DP
         tcd                            ; the kernel's direct page
-        ldx     k_cur                  ; kept in the running process's record
+        ldx     K_CUR                  ; kept in the running process's record
         lda     oc_s
         sta     a:PR_SAVES,x
         lda     oc_d
@@ -113,10 +113,13 @@ os_entry:
         lda     oc_b
         sta     a:PR_SAVEB,x
         A16
-        lda     k_prog
+        lda     K_PROG
         beq     :+                     ; (no program: the kernel's own call stays on its stack)
-        lda     k_ksp
-        tcs                            ; the kernel's stack, below prog_go's frames
+        tax
+        lda     a:PR_KSTK,x            ; (P2) the program's own kernel stack, from its empty top: nothing is on it
+        clc                            ;   while the program runs its own code
+        adc     #K_KSTK_SIZE - 1
+        tcs
 :       ;  The group, then the operation in it.
         lda     oc_fn
         xba
@@ -158,11 +161,11 @@ os_ret:
         sta     oc_c
         bit     k_brk                  ; a Break while the call ran: the program ends here
         bpl     :+
-        ldx     k_prog
+        ldx     K_PROG
         beq     :+
         jmp     prog_break
 :       A16
-        ldx     k_cur
+        ldx     K_CUR
         lda     a:PR_SAVES,x
         tcs                            ; the caller's stack: its P on top, then its return address
         A8
@@ -246,7 +249,7 @@ os_version:
 os_exit:
         .a16
         .i16
-        ldx     k_prog
+        ldx     K_PROG
         beq     :+
         jmp     prog_exit
 :       lda     #E_BADARG
@@ -403,7 +406,7 @@ con_in:
         bcs     @got
         bit     k_brk
         bpl     @wait
-        ldx     k_prog
+        ldx     K_PROG
         beq     @wait                  ; (the kernel's own call: the idle loop will see it)
         jmp     prog_break
 @got:   A16
@@ -528,30 +531,15 @@ k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
 
 ; --- a program: started ---------------------------------------------------------------------------------------------
 
-; prog_go: (S7) the program whose record is at X (k_procs's, filled: PR_ID, PR_STACK, PR_STKSZ, PR_DP, PR_ENTRY,
-; PR_ARGS, PR_DBR, PR_PARENT) started; back by RTS (prog_end's) when it has ended, its record's PR_EXIT and PR_WHY
-; saying how. The running program's state (k_ksp, k_prog, k_cur) is kept on the kernel's stack meanwhile, so a
-; program may run another (run.s's PROC_RUN) and go on when it ends: one runs at a time (D8). Any widths, the
-; kernel's D and data bank; back with the widths it was called with. A, X and Y changed.
-prog_go:
-        php
-        rep     #$30
+; prog_start: (P2: hw/future/sched.md, section 1; S7's prog_go until then) the program whose record is at X (k_procs's,
+; filled: PR_ID, PR_STACK, PR_STKSZ, PR_DP, PR_ENTRY, PR_ARGS, PR_DBR, PR_PARENT) entered, never back. Reached from
+; its first frame (sched.s's k_start, k_first) on its own kernel stack, the switch having made it the running process,
+; the kernel lock taken: A, X and Y 16 bits, the kernel's D and data bank. Its parent waits meanwhile (run.s's
+; k_runwait, in PROC_RUN or the kernel's sys_start), asleep on its own kernel stack, and goes on when it ends:
+; prog_end makes the record a zombie and wakes it.
+prog_start:
         .a16
         .i16
-        lda     k_ksp
-        pha
-        lda     k_prog
-        pha
-        lda     k_cur
-        pha
-        tsc
-        sta     k_ksp                  ; the kernel's stack while it runs: its calls come back to here
-        stx     k_cur
-        stx     k_prog
-        A8
-        lda     #PS_RUNNING
-        sta     a:PR_STATE,x
-        A16
         lda     a:PR_STACK,x
         clc
         adc     a:PR_STKSZ,x
@@ -580,7 +568,8 @@ prog_go:
         tay                            ; Y: its command line's bank
         lda     a:PR_ARGS,x
         tax                            ; X: its address
-        KUNLOCK                        ; (P1) the kernel lock dropped: the program's own code runs without it
+        KUNLOCK                        ; (P1) the kernel lock dropped: the program's own code runs without it, and its
+                                       ;   kernel stack is empty: its calls start at its top
         pla
         pld
         plb                            ; the kernel's variables are out of reach from here
@@ -588,7 +577,24 @@ prog_go:
         rtl
 
 ; --- a program: ended -----------------------------------------------------------------------------------------------
-; prog_ret: the program returned by RTL (to the address prog_go left on its stack). A its exit code, 16 bits by
+; prog_guard: (P2) a stack's guard found changed at a switch (run.s's k_runwait): the program ends as a fault,
+; E_FAULT and PW_FAULT, k_tkind FK_GUARD (hw/future/sched.md, section 8, item 5: no new value). A, X and Y 16 bits,
+; the kernel's D and data bank, the lock held, any stack.
+prog_guard:
+        .a16
+        .i16
+        ldx     K_PROG
+        lda     #E_FAULT
+        sta     a:PR_EXIT,x
+        lda     #FK_GUARD
+        sta     k_tkind
+        A8
+        lda     #PW_FAULT
+        sta     a:PR_WHY,x
+        A16
+        jmp     prog_end
+
+; prog_ret: the program returned by RTL (to the address prog_start left on its stack). A its exit code, 16 bits by
 ; the convention; any D and data bank.
 prog_ret:
         rep     #$30
@@ -607,7 +613,7 @@ prog_ret:
 prog_exit:
         .a16
         .i16
-        ldx     k_prog
+        ldx     K_PROG
         sta     a:PR_EXIT,x
         A8
         lda     #PW_EXIT
@@ -630,7 +636,7 @@ prog_break:
         jsr     k_kflush               ; (S8) the keys typed ahead thrown away
         A16
         lda     #E_BREAK
-        ldx     k_prog
+        ldx     K_PROG
         sta     a:PR_EXIT,x
         A8
         lda     #PW_BREAK
@@ -638,22 +644,38 @@ prog_break:
         A16
         ; (on into prog_end)
 
-; prog_end: the program is over: the kernel's stack as prog_go left it, its files closed, (S12a) then its devices
-; (dev_end: each put back as it was before its open), and then everything its ID holds freed (S6's order: ofs_end
-; first), the cache written, how it ended said if the kernel started it (a
-; program run by another is its parent's to report), its record free (its PR_EXIT and PR_WHY kept), the program
-; that ran it (or the kernel) the running one again; then back to prog_go's caller. A, X and Y 16 bits, the
-; kernel's D and data bank, any stack.
+; prog_end: the program is over: (P2) its own kernel stack from its top, its guards checked as it leaves (a changed
+; one makes its end a fault, unless it was one already), its files closed, (S12a) then its devices (dev_end: each put
+; back as it was before its open), and then everything its ID holds freed (S6's order: ofs_end first), the cache
+; written, how it ended said if the kernel started it (a program run by another is its parent's to report), and (P2)
+; its record a zombie (its PR_EXIT and PR_WHY kept, its kernel stack held: whoever collects it frees that), its
+; parent woken, and the CPU given to another for good (sched.s's k_switch_away): its parent, waiting in k_runwait.
+; A, X and Y 16 bits, the kernel's D and data bank, the lock held, any stack.
 prog_end:
         .a16
         .i16
         sei
-        lda     k_ksp
-        tcs
-        cli                            ; (prog_go is called with interrupts on: sys_start, or a call's handler)
-        ldx     k_prog
+        ldx     K_PROG
+        lda     a:PR_KSTK,x
+        clc
+        adc     #K_KSTK_SIZE - 1
+        tcs                            ; (P2) its kernel stack, afresh
+        cli                            ; (the program ran with interrupts on: prog_start)
+        jsr     k_guard                ; (P2) as it leaves: carry set if a guard changed (X kept)
         A8
-        lda     a:PR_ID,x
+        bcc     @kept
+        lda     a:PR_WHY,x
+        cmp     #PW_FAULT
+        beq     @kept                  ; (a BRK's, a COP's or a guard's at a switch: as it was)
+        lda     #PW_FAULT
+        sta     a:PR_WHY,x
+        A16
+        lda     #E_FAULT
+        sta     a:PR_EXIT,x
+        lda     #FK_GUARD
+        sta     k_tkind
+        A8
+@kept:  lda     a:PR_ID,x
         sta     pe_id
         jsr     ofs_end                ; (S6) its files closed, the volumes synced into the cache
         lda     pe_id
@@ -661,7 +683,7 @@ prog_end:
         lda     pe_id
         jsr     k_owner_free
         jsr     k_flush                ; (S5) the cache's writes on the card
-        ldx     k_prog
+        ldx     K_PROG
         lda     a:PR_PARENT,x
         cmp     #OWN_KERNEL
         beq     :+
@@ -680,7 +702,7 @@ prog_end:
         jsr     dec8
         ldx     #.loword(s_end_b)
         jsr     k_puts
-        ldx     k_prog
+        ldx     K_PROG
         lda     a:PR_WHY,x
         cmp     #PW_BREAK
         bne     :+
@@ -689,8 +711,13 @@ prog_end:
         bra     @code
 :       cmp     #PW_FAULT
         bne     @code
-        ldx     #.loword(s_by_brk)
         lda     k_tkind
+        cmp     #FK_GUARD
+        bne     :+
+        ldx     #.loword(s_by_guard)   ; (P2)
+        jsr     k_puts
+        bra     @code
+:       ldx     #.loword(s_by_brk)
         cmp     #FK_BRK
         beq     :+
         ldx     #.loword(s_by_cop)
@@ -705,26 +732,28 @@ prog_end:
         jsr     k_hex
 @code:  ldx     #.loword(s_code)
         jsr     k_puts
-        ldx     k_prog
+        ldx     K_PROG
         lda     a:PR_EXIT,x
         sta     k_num
         lda     a:PR_EXIT + 1,x
         sta     k_num + 1
         jsr     k_dec
         jsr     k_crlf
-@back:  ldx     k_prog
-        lda     #PS_FREE
+@back:  A16                            ; (P2) a zombie, its parent woken, the CPU given up for good
+        ILOCK   sched                  ;   (the scheduler's lock: the next context's RTI ends it, never this IUNLOCK)
+        ldx     K_PROG
+        A8
+        lda     #PS_ZOMBIE
         sta     a:PR_STATE,x
         stz     k_brk                  ; (a Break that ended it, or came as it ended, is spent)
+        lda     a:PR_PARENT,x
+        jsr     k_rec                  ; X: its parent's record
         A16
-        pla
-        sta     k_cur                  ; prog_go's caller's state again
-        pla
-        sta     k_prog
-        pla
-        sta     k_ksp
-        plp
-        rts
+        jsr     k_wake                 ;   woken, if it sleeps (in k_runwait)
+        lda     #TR_END
+        sta     k_why
+        KUNLOCK                        ; the kernel lock, for whoever runs next
+        jmp     k_switch_away
 
 ; k_flush: the block layer's blk_flush (every unit's dirty sectors to the card, and the card's FLUSH), and if it
 ; failed, a line saying so with D1's code. A, X and Y changed.
@@ -779,7 +808,7 @@ nmi_k:
         and     #$00FF
         cmp     #K_PROGBANK
         bcc     @later
-        lda     f:k_prog
+        lda     f:K_PROG
         beq     @later
         phk
         plb
@@ -806,7 +835,7 @@ trap_k:
         and     #$00FF
         cmp     #K_PROGBANK
         bcc     @halt
-        lda     f:k_prog
+        lda     f:K_PROG
         beq     @halt
         pea     OS_DP
         pld
@@ -824,7 +853,7 @@ trap_k:
         sta     k_tpbr
         A16
         lda     #E_FAULT
-        ldx     k_prog
+        ldx     K_PROG
         sta     a:PR_EXIT,x
         A8
         lda     #PW_FAULT
@@ -987,6 +1016,7 @@ s_end_b:        .byte   " ended", 0
 s_by_break:     .byte   " by Break", 0
 s_by_brk:       .byte   " by BRK at ", 0
 s_by_cop:       .byte   " by COP at ", 0
+s_by_guard:     .byte   " by a stack overrun (its guard changed)", 0
 s_code:         .byte   ", exit code ", 0
 s_brk_one:      .byte   $0D, $0A, "OODOS: Break (another within a second: the ROM's monitor)", $0D, $0A, 0
 s_brk_mon:      .byte   $0D, $0A, "OODOS: Break twice: to the ROM's monitor", $0D, $0A, 0
