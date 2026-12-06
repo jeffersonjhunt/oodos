@@ -2,12 +2,14 @@
 # ld65) and python3.
 #
 #   make            # BUILD/GWBASIC.COM and BUILD/GWBASIC.OVL, the gates passed, and the
-#                   # translation ledger checked
+#                   # translation ledger checked; and OODOS 2.x's 65816 build, its two
+#                   # code banks in BUILD/816, with its gates (gw816, below)
 #   make sizes      # the size gate's table alone
 #   make test       # BUILD/flat.bin, the flat test image (test/README.md), and
 #                   # BUILD/run6502 if a C++20 compiler is there; then
 #                   # test/check.py (CHECK=--timing for the cycles) and
 #                   # test/programs.py
+#   make test816    # the same tests on the 65816 build (test/run816.cpp: T1)
 #
 # The resident core is res/*.s, linked as an OODOS .COM (res.cfg); each block
 # P1-P8 is pN/*.s, linked at $C800 (blk.cfg) with the resident core's exports
@@ -37,7 +39,7 @@ FARMISS     = $$(awk '/\.FARMISS$$/ {print "0x" $$2; exit}' $(BUILD)/gwbasic.lbl
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
-all: $(BUILD)/GWBASIC.COM $(BUILD)/ledger.ok
+all: $(BUILD)/GWBASIC.COM $(BUILD)/ledger.ok gw816
 
 $(BUILD) $(BUILD)/res $(addprefix $(BUILD)/,$(BLOCKS)):
 	mkdir -p $@
@@ -140,4 +142,115 @@ test: $(BUILD)/flat.bin $(BUILD)/run6502
 	$(PYTHON) test/check.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin $(CHECK)
 	$(PYTHON) test/programs.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin
 
-.PHONY: all sizes test
+# --- OODOS 2.x's GW-BASIC (hw/future/gwbasic2.md; stage GW1) ------------------------------------------------------
+#
+# The same sources assembled with -D CPU816 (gwbasic.inc, "OODOS 2.x: the 65816 build") into $(B8): code bank A
+# (the resident core, P1-P4, P8, 816/start.s and 816/bdos.s) and code bank B (P5-P7, 816/binit.s and
+# 816/synchb.s, and P5's and P7's OOLIB modules, assembled -D CPU816 too), each one link (816a.cfg, 816b.cfg), the far calls
+# across by thunks (tools/gw816.py). No OODOS yet: GW2 makes GWBASIC.816 of them. `make` builds them and runs
+# their gates, beside 1.x's: tools/native.py (the native-mode check, on each bank and on the bank linked a page
+# higher), the size gate (gw816.py size: at least GW816_MIN free for BASIC, the owner's floor of 60,000, a
+# warning under 60,500), and the translation ledger against the two links' labels.
+#
+#   make test816 EMU=<ooe-6502>/components   # T1: BUILD/816/flat, check.py and programs.py on test/run816.cpp,
+#                                            # ooe-6502's 65816 core
+B8         = $(BUILD)/816
+AFLAGS816  = $(AFLAGS) -D CPU816
+GW816_MIN ?= 60000
+BASEA       = 0x020000
+BASEB       = 0x030000
+SHIFTA      = 0x020100
+SHIFTB      = 0x030100
+A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s
+B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s
+A816_OBJ    = $(A816_SRC:%.s=$(B8)/%.o)
+B816_OBJ    = $(B816_SRC:%.s=$(B8)/%.o)
+B816_LIB    = $(B8)/lib/gxmem.o $(B8)/lib/gxmode.o $(B8)/lib/mu.o $(B8)/lib/physof.o
+INCS816     = $(INCS)
+
+$(B8)/res/%.o: res/%.s $(INCS816)
+	@mkdir -p $(dir $@)
+	ca65 $(AFLAGS816) $< -o $@
+$(B8)/816/%.o: 816/%.s $(INCS816)
+	@mkdir -p $(dir $@)
+	ca65 $(AFLAGS816) $< -o $@
+define BLK816
+$(B8)/$(1)/%.o: $(1)/%.s $(INCS816)
+	@mkdir -p $$(dir $$@)
+	ca65 $$(AFLAGS816) -D BLOCK_$(1) $(if $(filter p8,$(1)),,-D NOHOME) $$< -o $$@
+endef
+$(foreach b,$(BLOCKS),$(eval $(call BLK816,$(b))))
+$(B8)/lib/%.o: ../lib/%.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc
+	@mkdir -p $(dir $@)
+	ca65 $(AFLAGS816) -I ../lib $< -o $@
+
+# A pair of links (LINKS816: the directory, bank A's objects, bank B's, WSTOP, TPATOP): bank A's and B's, and each
+# a page higher for native.py (gwa1, gwb1). The thunks first: bank B's table from bank A's imports (tb), bank A's
+# from bank B's imports and a first link of bank A (ta), then bank B's stubs from bank A's link (asym). Bank B's
+# RAM follows bank A's (WSB, from bank A's map).
+LINK816 = $(call LD65,-C $(1) -D WSTOP=$(4) -D TPATOP=$(5) $(6) $(2) -o $(3) -m $(3:.bin=.map) -Ln $(3:.bin=.lbl),$(3))
+define LINKS816
+$(1)/gen/tbsym.s $(1)/gen/thunkb.s: $(2) tools/gw816.py
+	@mkdir -p $(1)/gen
+	$$(PYTHON) tools/gw816.py tb --bbase $$(BASEB) --a $(2) -o $(1)/gen
+$(1)/a0.bin: $(2) $(1)/gen/tbsym.o 816a.cfg
+	$$(call LINK816,816a.cfg,$(2) $(1)/gen/tbsym.o,$$@,$(4),$(5),-D BASEA=$$(BASEA))
+$(1)/gen/thunka.s: $(1)/a0.bin $(3) tools/gw816.py
+	$$(PYTHON) tools/gw816.py ta --map $(1)/a0.map --lbl $(1)/a0.lbl --a $(2) --b $(3) -o $(1)/gen
+$(1)/gwa.bin $(1)/gwa1.bin: $(1)/%.bin: $(2) $(1)/gen/tbsym.o $(1)/gen/thunka.o 816a.cfg
+	$$(call LINK816,816a.cfg,$(2) $(1)/gen/tbsym.o $(1)/gen/thunka.o,$$@,$(4),$(5),-D BASEA=$$(if $$(filter gwa1,$$*),$$(SHIFTA),$$(BASEA)))
+$(1)/gen/asym.s: $(1)/gwa.bin $(1)/gen/thunka.o $(3) tools/gw816.py
+	$$(PYTHON) tools/gw816.py asym --map $(1)/gwa.map --lbl $(1)/gwa.lbl --a $(2) $(1)/gen/thunka.o --b $(3) -o $(1)/gen
+$(1)/gwb.bin $(1)/gwb1.bin: $(1)/%.bin: $(1)/gen/thunkb.o $(3) $(1)/gen/asym.o $(1)/gwa.bin 816b.cfg
+	$$(call LINK816,816b.cfg,$(1)/gen/thunkb.o $(3) $(1)/gen/asym.o,$$@,$(4),$(5),-D BASEB=$$(if $$(filter gwb1,$$*),$$(SHIFTB),$$(BASEB)) -D WSB=$$$$($$(PYTHON) tools/gw816.py wsend --map $(1)/gwa.map))
+$(1)/gen/%.o: $(1)/gen/%.s
+	ca65 $$(AFLAGS816) $$< -o $$@
+endef
+$(eval $(call LINKS816,$(B8),$(A816_OBJ),$(B816_OBJ) $(B816_LIB),0x10000,0xFFFF))
+
+$(B8)/native.ok: $(B8)/gwa.bin $(B8)/gwa1.bin $(B8)/gwb.bin $(B8)/gwb1.bin tools/native.py
+	$(PYTHON) tools/native.py --pending --bank A=$(B8)/gwa.bin,$(B8)/gwa.map,$(B8)/gwa.lbl,$(B8)/gwa1.bin \
+	    --bank B=$(B8)/gwb.bin,$(B8)/gwb.map,$(B8)/gwb.lbl,$(B8)/gwb1.bin > $@.out || { cat $@.out; exit 1; }
+	@grep "^native.py" $@.out; mv $@.out $@
+$(B8)/size.ok: $(B8)/gwa.bin $(B8)/gwb.bin tools/gw816.py
+	$(PYTHON) tools/gw816.py size --map $(B8)/gwa.map --map $(B8)/gwb.map --min $(GW816_MIN) --free $(B8)/free.txt
+	@touch $@
+# The labels the 65816 build names otherwise: S (FOUT's; a register to ca65), P6's PGINIT and FLUSH (P5's and
+# P7's share bank B's link: p6/p6.inc).
+RENAME816 = p1:S=FOUTS p6:PGINIT=PGINIT6 p6:FLUSH=FLUSH6
+$(B8)/ledger.ok: ledger.txt srcnames.txt tools/ledger.py $(B8)/gwa.bin $(B8)/gwb.bin
+	@$(PYTHON) tools/ledger.py ledger.txt --names srcnames.txt $(foreach b,res p1 p2 p3 p4 p8,--lbl $(b)=$(B8)/gwa.lbl) \
+	    $(foreach b,p5 p6 p7,--lbl $(b)=$(B8)/gwb.lbl) $(RENAME816:%=--rename %) > $@.out || { cat $@.out; exit 1; }
+	@echo "OODOS 2.x's links:"; tail -1 $@.out; mv $@.out $@
+
+gw816: $(B8)/native.ok $(B8)/size.ok $(B8)/ledger.ok
+
+# T1 (the plan's section 6) on the 65816 build: as 1.x's flat image (test/flat.cfg), the same sources assembled
+# with -D FLAT too (ERRHOOK, the harness's), in $(F8), P4-P7, P8's far4.s and chain.s left out and test/flatp4.s
+# to flatp7.s standing in, but in the two banks as the build has them: bank A the harness (first, at its base),
+# the resident core, P1-P3, P8 and test/flatp4.s; bank B test/flatp5.s to flatp7.s, so the far calls go by the
+# thunks. The test data at $C000 (WSTOP) and the control block at $CBF0, the TPA's top as 1.x's flat image's.
+# tools/gw816.py join makes the one image test/run816.cpp loads.
+F8          = $(B8)/flat
+FA816_SRC   = test/harness.s test/flatp4.s $(RES_SRC) \
+              $(filter-out p4/% p5/% p6/% p7/% p8/far4.s p8/chain.s,$(sort $(wildcard p[1-8]/*.s))) 816/start.s 816/bdos.s
+FB816_SRC   = test/flatp5.s test/flatp6.s test/flatp7.s 816/binit.s
+FA816_OBJ   = $(FA816_SRC:%.s=$(F8)/%.o)
+FB816_OBJ   = $(FB816_SRC:%.s=$(F8)/%.o)
+$(F8)/%.o: %.s $(INCS816)
+	@mkdir -p $(dir $@)
+	ca65 $(AFLAGS816) -D FLAT $(if $(filter test/flatp5.s test/flatp6.s test/flatp7.s,$<),-D BLOCK_$(subst test/flat,,$(basename $<))) $< -o $@
+$(eval $(call LINKS816,$(F8),$(FA816_OBJ),$(FB816_OBJ),0xC000,0xCBF0))
+$(F8)/flat.bin: $(F8)/gwa.bin $(F8)/gwb.bin tools/gw816.py
+	$(PYTHON) tools/gw816.py join --a $(F8)/gwa.bin --b $(F8)/gwb.bin -o $@
+	cat $(F8)/gwa.map $(F8)/gwb.map > $(F8)/flat.map
+	cat $(F8)/gwa.lbl $(F8)/gwb.lbl > $(F8)/flat.lbl
+$(BUILD)/run816: test/run816.cpp | $(BUILD)
+	$(CXX) -std=c++20 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
+	    -I$(EMU)/cpu65816/include -I$(EMU)/bus/include test/run816.cpp $(EMU)/cpu65816/cpu65816.cpp -o $@
+
+test816: $(F8)/flat.bin $(BUILD)/run816
+	$(PYTHON) test/check.py --runner $(BUILD)/run816 --image $(F8)/flat.bin $(CHECK)
+	$(PYTHON) test/programs.py --runner $(BUILD)/run816 --image $(F8)/flat.bin
+
+.PHONY: all sizes test gw816 test816

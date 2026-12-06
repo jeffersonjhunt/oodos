@@ -18,7 +18,8 @@ or `dropped: why`. It fails on:
     where a routine is a code label that something CALLs, makes PUBLIC or names in a dispatch table, and its
     body runs to the next one;
   - with --lbl (ld65's -Ln of the resident link, `res=...`, and of each block, `p1=...`): a 6502 label the
-    link hasn't, or a 6502 file that isn't in the tree.
+    link hasn't, or a 6502 file that isn't in the tree. --rename p1:S=FOUTS: the label the link has for it
+    (OODOS 2.x's 65816 build, where S is a register and two blocks share a link).
 
 srcnames.txt is the source's names alone, none of its text: each file's code labels, routine by routine,
 and the names each routine's code reaches. --write-names makes it from --src; given both --src and --names,
@@ -250,6 +251,8 @@ def main():
     ap.add_argument("--write-names", help="with --src: write the source's names here")
     ap.add_argument("--commit", default="edf82c2", help="with --write-names: the source's commit, for its header")
     ap.add_argument("--lbl", action="append", default=[], help="NAME=FILE: res=gwbasic.lbl, p1=p1.lbl, ...")
+    ap.add_argument("--rename", action="append", default=[],
+                    help="LINK:LABEL=NEW: a label the 65816 build names otherwise (gwbasic/Makefile's RENAME816)")
     a = ap.parse_args()
     root = os.path.dirname(os.path.abspath(a.ledger))
     entries, problems = parse(a.ledger)
@@ -267,6 +270,10 @@ def main():
         model = given
     if model is not None:
         problems += check_source(entries, model)
+    renames = {}
+    for spec in a.rename:
+        old, new = spec.split("=", 1)
+        renames[tuple(old.split(":", 1))] = new
     if a.lbl:
         links = {}
         for spec in a.lbl:
@@ -278,6 +285,7 @@ def main():
             if not os.path.exists(os.path.join(root, file6502)):
                 problems.append("ledger.txt:%d: no %s" % (n, file6502))
             link = file6502.split("/", 1)[0]
+            label6502 = renames.get((link, label6502), label6502)
             if link in links and label6502 not in links[link]:
                 problems.append("ledger.txt:%d: the %s link has no %s" % (n, link, label6502))
     by_file = {}
