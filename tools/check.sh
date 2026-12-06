@@ -9,8 +9,9 @@
 #      (make -C oodos/ldr) and the books' examples (make -C docs/examples); and OODOS 2.x's kernel, BOOT.BIN
 #      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's);
 #   3. make -C oodos/sys check (mksys.py's tests);
-#   4. GW-BASIC: make -C oodos/gwbasic (the size gate and the translation ledger), then tools/gwlocale.sh (its
-#      images the same under LC_ALL=C and en_US.UTF-8);
+#   4. GW-BASIC: make -C oodos/gwbasic (the size gate and the translation ledger, and the 65816 build's: native.py,
+#      its size gate and its ledger, hw/future/gwbasic2.md's T6), then tools/gwlocale.sh (its images the same under
+#      LC_ALL=C and en_US.UTF-8);
 #   5. the BDOS model's own tests, with its RAM card (oodos/test/test_model.py, test/sd/oodos-ram.sparse);
 #   6. the Guides against the sources they describe, then the check's own tests (make -C docs check);
 #   7. no clock figure written as a number where HZ should be (tools/clock_literals.py);
@@ -23,14 +24,16 @@
 #      S8's shell on cards tools/mksyscard.py makes, and S9's CP/M images, made and read back by cpmtools in Docker
 #      (tools/toolchain/build.sh cpmtools):
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
-#      tests"); else said, and skipped.
+#      tests"); else said, and skipped;
+#  11. GW-BASIC's math vectors and programs (oodos/gwbasic/test/README.md) on the flat images, 1.x's on ooe-6502's
+#      W65C02S core (make test) and the 65816 build's on its 65816 core (make test816: the plan's T1), the cores'
+#      sources those of OOE_6502_BUILD's tree (its CMakeCache's source directory): only with OOE_6502_BUILD, as 10.
 #
 # Needs cc65 (ca65, ld65, ar65) and Python 3; step 10 CMake, a C++17 compiler, Docker and the toolchain's image
 # oodos-s1-vbcc:dev (tools/toolchain/build.sh images) too, and oodos-cpmtools:dev, which build.sh cpmtools builds
 # the first time (its apt the only network used). Not here yet, as they need
-# the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case),
-# GW-BASIC's make test, and the books' examples on the emulator (test/test_docs_examples.cpp with
-# test/oodos_rig.h).
+# the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case) and
+# the books' examples on the emulator (test/test_docs_examples.cpp with test/oodos_rig.h).
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 build=$(mktemp -d "${TMPDIR:-/tmp}/oodos-check.XXXXXX")
@@ -81,10 +84,18 @@ oo2_tests() {
     ctest --test-dir "$build/oo2" --output-on-failure
 }
 
+gwbasic_tests() {
+    src=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$OOE_6502_BUILD/CMakeCache.txt")
+    [ -d "$src/components" ] || { echo "no components/ in $OOE_6502_BUILD's source tree ($src)"; return 1; }
+    make -s -C "$root/oodos/gwbasic" BUILD="$build/gwbasic" EMU="$src/components" test test816
+}
+
 if [ -n "${OOE_6502_BUILD:-}" ]; then
     step oo2-tests oo2_tests
+    step gwbasic-tests gwbasic_tests
 else
     echo "== oo2-tests: skipped (OOE_6502_BUILD names no ooe-6502 build: README.md, \"The OO-2's tests\")"
+    echo "== gwbasic-tests: skipped (likewise)"
 fi
 
 if [ -n "$failed" ]; then

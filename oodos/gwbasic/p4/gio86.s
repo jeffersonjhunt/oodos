@@ -567,7 +567,7 @@ NORUNC:         LDA     #<REDDY        ; "Ok"
                 STA     PTR
                 LDA     #>REDDY
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
 NOTCH2:         LDA     #13
 INCHRX:         RTS
 
@@ -923,10 +923,10 @@ SIDSP:          STX     GFCODE         ; the function (the 8086's AH)
 ; (IOJUMP); A, and the caller's FDBP and pseudo-registers, reach the
 ; routine as they came.
 TBLDSP:         PHA
-                LDA     DVPTR+1,X
+                LDA     CS DVPTR+1,X
                 BEQ     ERDNA2
                 PLA
-                JMP     (DVPTR,X)
+                JMP     (.loword(DVPTR),X)
 ERDNA2:         JMP     DERDNA
 
 ; CDEVID (GIO86.ASM 1452): A a device id (0..n a disk, -1..-n a device of
@@ -1073,7 +1073,7 @@ DEVSRC:         LDY     #0             ; SI: the name's start
 DEVLOP:         LDA     (PTR2),Y
                 JSR     UPCASE
                 STA     DVCH
-                LDA     DEVTBL,X
+                LDA     CS DEVTBL,X
                 BMI     NMTCH2         ; the table's name is shorter
                 CMP     DVCH
                 BNE     NOMTCH
@@ -1081,7 +1081,7 @@ DEVLOP:         LDA     (PTR2),Y
                 INY
                 CPY     DVLEN
                 BNE     DEVLOP
-FNDDEV:         LDA     DEVTBL,X       ; the device's number must follow
+FNDDEV:         LDA     CS DEVTBL,X    ; the device's number must follow
                 BPL     NOMTCH
                 PHA                    ; DEVRET: past "name:"
                 SEC
@@ -1097,9 +1097,9 @@ FNDDEV:         LDA     DEVTBL,X       ; the device's number must follow
                 PLA
                 RTS
 NMTCH1:         INX
-NOMTCH:         LDA     DEVTBL,X       ; to this entry's number
+NOMTCH:         LDA     CS DEVTBL,X    ; to this entry's number
                 BPL     NMTCH1
-NMTCH2:         LDA     DEVTBL+1,X     ; the end of the table?
+NMTCH2:         LDA     CS DEVTBL+1,X  ; the end of the table?
                 BEQ     ERIFN2
                 INX                    ; the next entry
                 BRA     DEVSRC
@@ -1180,9 +1180,9 @@ FDBPTR:         CMP     #NMFILE + 1
                 PHA
                 ASL     A
                 TAX
-                LDA     FDBTAB,X
+                LDA     CS FDBTAB,X
                 STA     FDBP
-                LDA     FDBTAB+1,X
+                LDA     CS FDBTAB+1,X
                 STA     FDBP+1
                 LDY     #F_MODE
                 LDA     (FDBP),Y
@@ -1209,9 +1209,9 @@ FALLOC:         LDA     OPNNUM
                 INC     A
 :               ASL     A
                 TAX
-                LDA     FDBTAB,X
+                LDA     CS FDBTAB,X
                 STA     FDBP
-                LDA     FDBTAB+1,X
+                LDA     CS FDBTAB+1,X
                 STA     FDBP+1
                 LDA     RCL            ; a FIELD buffer?
                 ORA     RCH
@@ -1808,7 +1808,7 @@ CRIFEL:         CMP     #' '
                 JSR     CALLBX
                 PLA
 NOCR:
-CALLBX:         JMP     (BXVEC)        ; the byte out, the column moved
+CALLBX:         JMPI    BXVEC          ; the byte out, the column moved
 
 ; UPDPOS (1314): CRDH (DH) moved for A: a printable byte on one, a CR to 0,
 ; a BS back one (not below 0); nothing else moves it. A and Y kept.
@@ -1841,7 +1841,7 @@ DOALLP:         PHX
                 DEX
                 BNE     DOALLP
                 RTS
-DOALL1:         JMP     (DVINI - 2,X)
+DOALL1:         JMP     (.loword(DVINI - 2),X)
 
 ; --- The errors (GWMAIN.ASM 397, DERMAK) ----------------------------------------------------
 
@@ -1880,7 +1880,7 @@ DERGO:          JMP     ERROR
 ; FDBTAB: each file number's FDB, 0 to NMFILE.
 FDBTAB:
 .repeat NMFILE + 1, i
-                .word   FDB0 + i * FDBLEN
+                .addr   FDB0 + i * FDBLEN
 .endrepeat
 
 .segment "BRAM"

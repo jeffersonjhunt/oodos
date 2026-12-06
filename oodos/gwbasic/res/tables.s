@@ -23,35 +23,41 @@ OPTAB:          .byte   121, 121, 124, 124, 127, 80, 70, 60, 50, 40, 122, 123
 RELBIT:         .byte   1, 2, 4
 
 ; FRCTBL: forcing to a VALTYP, at 2 * (VALTYP AND 7).
-FRCTBL:         .word   FRCDBL, 0, FRCINT, CHKSTR, FRCSNG
+FRCTBL:         .addr   FRCDBL, 0, FRCINT, CHKSTR, FRCSNG
 
 ; The operator routines once APPLOP has matched the types: + - * / compare.
-DBLDSP:         .word   DADD, DSUB, DMULT, DDIV, DCOMP
-SNGDSP:         .word   FADD, FSUB, FMULT, FDIV, FCOMP
-INTDSP:         .word   IADD, ISUB, IMULT, INTDIV, ICOMP
+DBLDSP:         .addr   DADD, DSUB, DMULT, DDIV, DCOMP
+SNGDSP:         .addr   FADD, FSUB, FMULT, FDIV, FCOMP
+INTDSP:         .addr   IADD, ISUB, IMULT, INTDIV, ICOMP
 
 ; NUMCON: the fake text CHRGTR leaves TXTPTR at after an embedded constant,
 ; to re-scan it (CONCON) and then return to the real text (CONCN2). DATA
 ; and REM step back one before CHRGTR, so the byte before it is read too: in
 ; the 8086 it is a RET ("a kludge to make CHRGET work"), $C3, which reads as
 ; a harmless token. A zero there would end the line.
+.ifdef CPU816                          ; (CPU816: in the workspace, where CHRGTR's TXTPTR reads)
+.segment "DATA"
+.endif
                 .byte   $C3
 NUMCON:         .byte   CONCON, CONCN2
+.ifdef CPU816
+.rodata
+.endif
 
 .rodata
 
 ; FUNDSP: the functions LEFT$ ($FF $81) to LOF ($FF $A4).
 FUNDSP:
-                .word   LEFT, RIGHT, MID ; LEFT$ RIGHT$ MID$
-                .word   SGN, VINT, VABS
-                .word   F_SQR, F_RND, F_SIN, F_LOG, F_EXP, F_COS, F_TAN, F_ATN
-                .word   FRE, NOTSPK, F_SPOS ; FRE INP POS (res/oem.s: 7d1's, in screen mode)
-                .word   LEN, F_STR, F_VAL, ASC, CHR ; LEN STR$ VAL ASC CHR$
-                .word   F_PEEK, SPACE  ; PEEK (P1's: res/bistrs.s) SPACE$
-                .word   F_STRO, F_STRH ; OCT$ HEX$
-                .word   LPOS           ; LPOS (P4's: res/far4.s)
-                .word   FRCINT, FRCSNG, FRCDBL, FIXER
+                .addr   LEFT, RIGHT, MID ; LEFT$ RIGHT$ MID$
+                .addr   SGN, VINT, VABS
+                .addr   F_SQR, F_RND, F_SIN, F_LOG, F_EXP, F_COS, F_TAN, F_ATN
+                .addr   FRE, NOTSPK, F_SPOS ; FRE INP POS (res/oem.s: 7d1's, in screen mode)
+                .addr   LEN, F_STR, F_VAL, ASC, CHR ; LEN STR$ VAL ASC CHR$
+                .addr   F_PEEK, SPACE  ; PEEK (P1's: res/bistrs.s) SPACE$
+                .addr   F_STRO, F_STRH ; OCT$ HEX$
+                .addr   LPOS           ; LPOS (P4's: res/far4.s)
+                .addr   FRCINT, FRCSNG, FRCDBL, FIXER
 .repeat 3
-                .word   JOYF           ; PEN STICK STRIG (7f: P7's, res/far4.s)
+                .addr   JOYF           ; PEN STICK STRIG (7f: P7's, res/far4.s)
 .endrepeat
-                .word   FILFUN, FILFUN, FILFUN ; EOF LOC LOF (P4's: res/far4.s)
+                .addr   FILFUN, FILFUN, FILFUN ; EOF LOC LOF (P4's: res/far4.s)

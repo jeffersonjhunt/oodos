@@ -29,21 +29,21 @@
 .rodata
 
 ; SCNDSP: the screen's functions, by G_*.
-SCNDSP:         .word   DERBFM         ; G_EOF
-                .word   DERBFM         ; G_LOC
-                .word   DERBFM         ; G_LOF
-                .word   SCNCLS         ; G_CLS
-                .word   SCNSWD         ; G_SWD
-                .word   DERBFM         ; G_RND
-                .word   SCNOPN         ; G_OPN
-                .word   DERBFM         ; G_SIN
-                .word   SCNSOT         ; G_SOT
-                .word   SCNGPS         ; G_GPS
-                .word   SCNGWD         ; G_GWD
-                .word   SCNSCW         ; G_SCW
-                .word   SCNGCW         ; G_GCW
-                .word   DEVBIN         ; G_BIN
-                .word   DEVBOT         ; G_BOT
+SCNDSP:         .addr   DERBFM         ; G_EOF
+                .addr   DERBFM         ; G_LOC
+                .addr   DERBFM         ; G_LOF
+                .addr   SCNCLS         ; G_CLS
+                .addr   SCNSWD         ; G_SWD
+                .addr   DERBFM         ; G_RND
+                .addr   SCNOPN         ; G_OPN
+                .addr   DERBFM         ; G_SIN
+                .addr   SCNSOT         ; G_SOT
+                .addr   SCNGPS         ; G_GPS
+                .addr   SCNGWD         ; G_GWD
+                .addr   SCNSCW         ; G_SCW
+                .addr   SCNGCW         ; G_GCW
+                .addr   DEVBIN         ; G_BIN
+                .addr   DEVBOT         ; G_BOT
 
 .code
 

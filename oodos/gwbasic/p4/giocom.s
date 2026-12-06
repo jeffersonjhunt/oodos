@@ -57,21 +57,21 @@ ERRDIO          = 57                   ; Device I/O Error (ERRDPE, a parity erro
 .rodata
 
 ; COMDSP: the communications device's functions, by G_*.
-COMDSP:         .word   COMEOF         ; G_EOF
-                .word   COMLOC         ; G_LOC
-                .word   COMLOF         ; G_LOF
-                .word   COMCLS         ; G_CLS
-                .word   COMSWD         ; G_SWD
-                .word   COMRND         ; G_RND
-                .word   COMOPN         ; G_OPN
-                .word   COMSIN         ; G_SIN
-                .word   COMSOT         ; G_SOT
-                .word   COMGPS         ; G_GPS
-                .word   COMGWD         ; G_GWD
-                .word   COMSCW         ; G_SCW
-                .word   COMGCW         ; G_GCW
-                .word   DEVBIN         ; G_BIN
-                .word   DEVBOT         ; G_BOT
+COMDSP:         .addr   COMEOF         ; G_EOF
+                .addr   COMLOC         ; G_LOC
+                .addr   COMLOF         ; G_LOF
+                .addr   COMCLS         ; G_CLS
+                .addr   COMSWD         ; G_SWD
+                .addr   COMRND         ; G_RND
+                .addr   COMOPN         ; G_OPN
+                .addr   COMSIN         ; G_SIN
+                .addr   COMSOT         ; G_SOT
+                .addr   COMGPS         ; G_GPS
+                .addr   COMGWD         ; G_GWD
+                .addr   COMSCW         ; G_SCW
+                .addr   COMGCW         ; G_GCW
+                .addr   DEVBIN         ; G_BIN
+                .addr   DEVBOT         ; G_BOT
 
 ; CMERRT (178): the OEM's error codes 1-5 as BASIC's.
 CMERRT:         .byte   ERRCBO, ERRDIO, ERRDTO, ERRDTO, ERRDTO
@@ -108,7 +108,7 @@ CKCMER:         CMP     #0
                 CMP     #5 + 1
                 BCS     ERROR1
                 TAX
-                LDA     CMERRT - 1,X
+                LDA     CS CMERRT - 1,X
                 TAX
 ERROR1:         TXA
                 JMP     ERROR

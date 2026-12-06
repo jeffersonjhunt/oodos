@@ -1372,7 +1372,7 @@ PBDOS:          JSR     BDOS
                 CPX     #0
                 BEQ     @r             ; X 0: a result code's $FF
                 STX     ERDCOD         ; OO-1: ERDEV's (P8's ERDEVP, by ERDVGT)
-                LDA     PHYTAB - 1,X
+                LDA     CS PHYTAB - 1,X
                 JMP     ERROR
 @r:             RTS
 
@@ -1629,9 +1629,9 @@ ENCDBL:         JSR     PREND
                 SEC
                 SBC     PRCH
                 LDX     PRCL
-                EOR     PRKEY1-1,X
+                EOR     CS PRKEY1-1,X
                 LDX     PRCH
-                EOR     PRKEY2-1,X
+                EOR     CS PRKEY2-1,X
                 CLC
                 ADC     PRCL
                 STA     (PTR)
@@ -1644,9 +1644,9 @@ DECDBL:         JSR     PREND
                 SEC
                 SBC     PRCL
                 LDX     PRCH
-                EOR     PRKEY2-1,X
+                EOR     CS PRKEY2-1,X
                 LDX     PRCL
-                EOR     PRKEY1-1,X
+                EOR     CS PRKEY1-1,X
                 CLC
                 ADC     PRCH
                 STA     (PTR)
@@ -1704,9 +1704,9 @@ CHKNFL:         LDA     CHKN
                 BCS     CHKFLX
                 ASL     A
                 TAX
-                LDA     FDBTAB,X
+                LDA     CS FDBTAB,X
                 STA     PTR
-                LDA     FDBTAB+1,X
+                LDA     CS FDBTAB+1,X
                 STA     PTR+1
                 LDY     #F_MODE
                 LDA     (PTR),Y
@@ -2118,7 +2118,7 @@ NAMORE:         LDA     RCL            ; anything left?
 @sk:            BIT     FSKIP          ; OO-1 (W6): dropped, to a delimiter
                 BPL     NOSKIP
                 LDY     #SKPEND_LEN - 1
-@d:             CMP     SKPEND,Y
+@d:             TABY    CMP, SKPEND
                 BEQ     @e
                 DEY
                 BPL     @d
@@ -2147,7 +2147,7 @@ LNGNAM:         STA     BUF,X          ; the 9th after a "."
                 STA     FTCNT
                 LDA     #$80
                 STA     FTYPE
-                BRA     NAMORE
+                BRAX    NAMORE
 TYPNXT:         INC     FTYPE          ; a type given: as it is (152's rules)
                 JMP     NAMORE
 INTYPE:         CMP     #'*'
@@ -2209,27 +2209,27 @@ PHYTAB:         .byte   ERRDME, ERRDWP, ERRPAE, ERRDNR ; Disk I/O, Read Only, Fi
                 .byte   ERRFAX, ERRNMX ; File Exists, ? in Filename
 PHYEND:
 ; FILFCB's parse block (function 152): the string BUF, the FCB FILNAM.
-PARSBK:         .word   BUF, FILNAM
+PARSBK:         .addr   BUF, FILNAM
 ; FILFCB's (OO-1, W6): 152's delimiters that end what a "*" drops (its 0,
 ; TAB and CR end the name before).
 SKPEND:         .byte   ' ', ';', '=', '<', '>', '.', ':', ',', '|', '[', ']'
 SKPEND_LEN      = * - SKPEND
 ; DSKDSP (GIODSK.ASM 49): the disk's functions, by G_*.
-DSKDSP:         .word   DSKEOF         ; G_EOF
-                .word   DSKLOC         ; G_LOC
-                .word   DSKLOF         ; G_LOF
-                .word   DSKCLS         ; G_CLS
-                .word   FCERR          ; G_SWD: a disk's width can't be set
-                .word   DSKRND         ; G_RND
-                .word   DSKOPN         ; G_OPN
-                .word   DSKSIN         ; G_SIN
-                .word   DSKSOT         ; G_SOT
-                .word   DSKGPS         ; G_GPS
-                .word   DSKGWD         ; G_GWD
-                .word   DSKSCW         ; G_SCW
-                .word   DSKGCW         ; G_GCW
-                .word   DFSTLD         ; G_BIN
-                .word   DEVBOT         ; G_BOT
+DSKDSP:         .addr   DSKEOF         ; G_EOF
+                .addr   DSKLOC         ; G_LOC
+                .addr   DSKLOF         ; G_LOF
+                .addr   DSKCLS         ; G_CLS
+                .addr   FCERR          ; G_SWD: a disk's width can't be set
+                .addr   DSKRND         ; G_RND
+                .addr   DSKOPN         ; G_OPN
+                .addr   DSKSIN         ; G_SIN
+                .addr   DSKSOT         ; G_SOT
+                .addr   DSKGPS         ; G_GPS
+                .addr   DSKGWD         ; G_GWD
+                .addr   DSKSCW         ; G_SCW
+                .addr   DSKGCW         ; G_GCW
+                .addr   DFSTLD         ; G_BIN
+                .addr   DEVBOT         ; G_BOT
 
 ; PRKEY1, PRKEY2: PENCOD's and PDECOD's keys, the bytes the 8086 takes of
 ; MATH1.ASM's $EXPCN (+1 to +11) and $LOGP (+1 to +13), so a protected

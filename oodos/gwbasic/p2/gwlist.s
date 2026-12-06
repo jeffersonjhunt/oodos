@@ -242,7 +242,7 @@ PLOOPR:         LDA     DORES
                 STA     PTR+1
                 LDY     #3
 @m:             LDA     (PTR),Y
-                CMP     MREM,Y
+                TABY    CMP, MREM
                 BNE     NOSNGQ
                 DEY
                 BPL     @m
@@ -311,13 +311,13 @@ RESSRC:         LDA     PTR            ; KRP: the word's start
                 STA     KRP
                 LDA     PTR+1
                 STA     KRP+1
-RESSR2:         LDA     (PTR)
+RESSR2:         LDA     CPTR(PTR)
                 BEQ     RESSR3         ; the end of a letter's table
                 TAX
                 INCW    PTR
                 TXA
                 BPL     RESSR2         ; to the word's last character
-                LDA     (PTR)          ; its token
+                LDA     CPTR(PTR)      ; its token
                 CMP     KTRM
                 BNE     RESSR1
                 BIT     KCOMMN
@@ -352,7 +352,7 @@ MORLNZ:         BEQ     MORLN0
                 RTS                    ; (PPSWRT: the buffer full)
 MORLN0:         LDA     KCH            ; the first letter
                 BRA     MORLN1
-MORPUR:         LDA     (KRP)          ; the rest of the word
+MORPUR:         LDA     CPTR(KRP)      ; the rest of the word
                 INCW    KRP
                 STA     KCH
 MORLN1:         AND     #$7F
@@ -506,7 +506,7 @@ DELETP:         JSR     SCNLIN         ; RCL: the first line
                 STA     PTR
                 LDA     #>REDDY
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 LDA     RCH            ; FINI's place
                 PHA
                 LDA     RCL

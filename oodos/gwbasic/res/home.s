@@ -22,13 +22,13 @@
 .code
 
 GOREADY:        LDX     HOMSTK
-                TXS
+                TXSS
                 FJSR    HREADY         ; never returns
 GOGON4:         LDX     HOMSTK
-                TXS
+                TXSS
                 FJSR    HGONE4
 FINI:           LDX     HOMSTK
-                TXS
+                TXSS
                 FJSR    HFINI
 
 .segment "RAM"

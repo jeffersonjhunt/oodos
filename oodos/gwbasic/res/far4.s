@@ -55,8 +55,8 @@ FILFUN:         FJSR    FILFNP
 JOYF:           FJSR    JOYFP
                 RTS
 LRUN:           LDX     HOMSTK
-                TXS
+                TXSS
                 FJSR    HLRUN          ; never returns
 
 .segment "RAM"
-MAXREC:         .word   DATPSC         ; /S: (OO-1, F3: P2's WASS)
+MAXREC:         .addr   DATPSC         ; /S: (OO-1, F3: P2's WASS)

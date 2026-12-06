@@ -61,10 +61,10 @@ FOTCI:          LDA     #5
                 STA     RBP+1
 FCI4:
 FCI10:          JSR     FOTED
-                LDA     (RBP)          ; DX = the power of ten
+                LDA     CPTR(RBP)          ; DX = the power of ten
                 STA     RDL
                 LDY     #1
-                LDA     (RBP),Y
+                LDA     CPTR(RBP),Y
                 STA     RDH
                 INCW    RBP
                 INCW    RBP
@@ -130,7 +130,7 @@ FZ10:           LDA     RCL
                 JSR     CHRGTR
                 BEQ     FZ50           ; the end of the number
                 LDX     #9             ; one of $FINCH's characters?
-FZ20:           CMP     FINCH,X
+FZ20:           CMP     CS FINCH,X
                 BEQ     FZ30
                 DEX
                 BPL     FZ20
@@ -138,7 +138,7 @@ FZ20:           CMP     FINCH,X
 FZ30:           TXA
                 ASL     A
                 TAX
-                JMP     (FZ45,X)
+                JMP     (.loword(FZ45),X)
 FZ50:           DECW    TXTPTR         ; a leading "0" after all
                 LDA     #'0'
                 STA     (TXTPTR)
@@ -198,7 +198,7 @@ FTH20:          LDA     #0             ; its top CL bits
                 DEX
                 BNE     @sh
                 TAX
-                LDA     NUMB,X
+                LDA     CS NUMB,X
                 STA     (FBPTR)
                 INCW    FBPTR
                 LDA     RCH
@@ -497,7 +497,7 @@ DSUBI:          LDA     #7
                 LDY     #0
                 SEC
 @s:             LDA     DFACL,X
-                SBC     (RBP),Y
+                SBC     CPTR(RBP),Y
                 STA     DFACL,X
                 INX
                 INY
@@ -510,7 +510,7 @@ DADDI:          LDA     #7
                 LDY     #0
                 CLC
 @a:             LDA     DFACL,X
-                ADC     (RBP),Y
+                ADC     CPTR(RBP),Y
                 STA     DFACL,X
                 INX
                 INY
@@ -575,29 +575,29 @@ FCV70:          INX                    ; $RSUBM until it borrows
                 LDY     #0
                 SEC
                 LDA     FACLO
-                SBC     (RBP),Y
+                SBC     CPTR(RBP),Y
                 STA     FACLO
                 INY
                 LDA     FACLO+1
-                SBC     (RBP),Y
+                SBC     CPTR(RBP),Y
                 STA     FACLO+1
                 INY
                 LDA     FACM1
-                SBC     (RBP),Y
+                SBC     CPTR(RBP),Y
                 STA     FACM1
                 BCS     FCV70
                 LDY     #0             ; one too many: add it back
                 CLC
                 LDA     FACLO
-                ADC     (RBP),Y
+                ADC     CPTR(RBP),Y
                 STA     FACLO
                 INY
                 LDA     FACLO+1
-                ADC     (RBP),Y
+                ADC     CPTR(RBP),Y
                 STA     FACLO+1
                 INY
                 LDA     FACM1
-                ADC     (RBP),Y
+                ADC     CPTR(RBP),Y
                 STA     FACM1
                 CLC                    ; the next power of ten
                 LDA     RBP
@@ -636,7 +636,7 @@ FOTNV:          LDA     RCL
                 PHA
                 STZ     FOEXP
 FNV10:          LDX     FACEXP         ; the bracket table: a power of ten
-                LDA     FOTB,X
+                LDA     CS FOTB,X
                 BEQ     FNV20
                 STA     RDL            ; DX = that power, signed
                 LDX     #0
@@ -654,6 +654,7 @@ FNV20:          LDA     #<(DP06+4)     ; one more times 10 if below 10^6
                 STA     PTR
                 LDA     #>(DP06+4)
                 STA     PTR+1
+                PTRCODE
                 JSR     COMPM
                 BCC     FNV30
                 JSR     MUL10
@@ -664,6 +665,7 @@ FNV30:          JSR     GETYP          ; a double: 9 more digits
                 STA     PTR
                 LDA     #>DP09
                 STA     PTR+1
+                PTRCODE
                 JSR     MOVAC
                 JSR     FMULD
                 LDA     FOEXP
@@ -671,7 +673,7 @@ FNV30:          JSR     GETYP          ; a double: 9 more digits
                 SBC     #9
                 STA     FOEXP
                 LDX     #7             ; too big to add .5 to?
-@h:             LDA     HIDBL,X
+@h:             LDA     CS HIDBL,X
                 STA     DBUFF,X
                 DEX
                 BPL     @h
@@ -695,7 +697,13 @@ FNV40:          PLA
 ; --- $FOUT: free-format output (MATH2.ASM 789) --------------------------------
 
 ; S: the sign and a "0" in case the number is zero. Returns Z if it is.
-S:              LDA     #<(FBUFF+1)
+; (CPU816: FOUTS, since S is the 65816's stack register to ca65.)
+.ifdef CPU816
+FOUTS:
+.else
+S:
+.endif
+                LDA     #<(FBUFF+1)
                 STA     FBPTR
                 LDA     #>(FBUFF+1)
                 STA     FBPTR+1
@@ -714,7 +722,11 @@ FO20:           INCW    FBPTR
                 RTS
 
 ; $FOUT: the FAC as text in FBUFF; returns FBPTR at its start.
+.ifdef CPU816
+FOUT:           JSR     FOUTS
+.else
 FOUT:           JSR     S
+.endif
                 BNE     FOUT2
                 INCW    FBPTR
                 LDA     #0
@@ -921,6 +933,7 @@ PUF10:          LDA     #<(DP00+16*8)  ; $DP16: 10^16
                 STA     PTR
                 LDA     #>(DP00+16*8)
                 STA     PTR+1
+                PTRCODE
                 JSR     PUCMP          ; less: C set
                 BCS     PUF30
                 PLA                    ; POP BX
@@ -1276,6 +1289,7 @@ PFE55:          CLC
                 TXA
                 ADC     T1
                 STA     PTR+1
+                PTRCODE
                 JSR     PUCMP          ; less: no carry into another digit
 PFE57:          BMI     PFE60
                 INC     PFEEXP         ; POP CX, INC CL, PUSH CX: the exponent up
@@ -1485,7 +1499,7 @@ LINOUT:         JSR     MAKINT
 .rodata
 
 ; $FOTZS's jump table.
-FZ45:           .word   FZ50, FZ50, FZ60, FZ60, FZ60, FZ60, FZ50, FZ60, FZ10, FZ10
+FZ45:           .addr   FZ50, FZ50, FZ60, FZ60, FZ60, FZ60, FZ50, FZ60, FZ10, FZ10
 
 ; $FOTB: for each exponent, the power of ten that brings the number near
 ; 10^6..10^7.
@@ -1530,7 +1544,7 @@ FINCH:          .byte   ".", "e", "E", "%", "#", "!", "D", "d", ",", "0"
 FOSTB:          .byte   $40,$42,$0F    ; 1000000
                 .byte   $A0,$86,$01    ; 100000
                 .byte   $10,$27,$00    ; 10000
-FOITB:          .word   10000, 1000, 100, 10, 1
+FOITB:          .addr   10000, 1000, 100, 10, 1
 
 ; $FODTB: 10^15 down to 10^7, 7-byte integers, for a double's first 9
 ; digits (MATH1.ASM 681).

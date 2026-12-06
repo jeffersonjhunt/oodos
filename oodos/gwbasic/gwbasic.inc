@@ -43,7 +43,13 @@
 ; stack at SSP (SPUSH and SPOP in bimisc.s), which grows down through the
 ; TPA, so a deep formula costs page 1 only its return addresses.
 
+.ifdef CPU816
+.setcpu "65816"                        ; OODOS 2.x's build (CPU816, below): 8-bit A, X and Y throughout
+.a8
+.i8
+.else
 .setcpu "65C02"
+.endif
 .include "oodos.inc"
 
 ; --- Pseudo-registers ($00-$0F) ---------------------------------------------
@@ -58,7 +64,11 @@ RCH             = $07
 RSI             = $08                  ; SI, 2 bytes
 RDI             = $0A                  ; DI, 2 bytes
 RBP             = $0C                  ; BP, 2 bytes
+.ifdef CPU816
+PTR             = $F0                  ; CPU816: in the page's top 16 bytes (below), its bank byte after it
+.else
 PTR             = $0E                  ; a pointer into memory, for (PTR),Y
+.endif
 
 ; --- Math scratch and state ($10-$1F) ---------------------------------------
 T0              = $10                  ; T0-T7: one routine's work bytes
@@ -118,7 +128,11 @@ ERRFLG          = $83                  ; the last error's number
 ERRLIN          = $84                  ; its line
 ONELIN          = $86                  ; ON ERROR's line
 STKLOW          = $88                  ; how low the BASIC stack may grow
+.ifdef CPU816
+SYNPTR          = $F3                  ; CPU816: SYNCHR's return address and its bank (below)
+.else
 SYNPTR          = $8A                  ; SYNCHR's return address
+.endif
 PTR2            = $8C                  ; a second pointer into memory
 
 ; --- The rest of the math, in P1 ($90-$9F) ----------------------------------
@@ -129,7 +143,11 @@ FINDX           = $95                  ; its DX: the exponent typed
 FINNEG          = $97                  ; the number's sign: $FF for a "-"
 FINDIG          = $98                  ; the digit $FIDIG adds
 PX              = $99                  ; $POLY's x, 4 bytes
+.ifdef CPU816
+PCP             = $F9                  ; CPU816: $POLY's coefficient pointer and its bank (below)
+.else
 PCP             = $9D                  ; $POLY's coefficient pointer
+.endif
 PCN             = $9F                  ; $POLY's coefficients left
 
 ; --- Variables and strings ($A0-$BF): BIPTRG.ASM's and BISTRS.ASM's ----------
@@ -167,7 +185,11 @@ SLEN            = $BF                  ; and a length
 ; character out tests them.
 KDP             = $C0                  ; CRUNCH's and BUFLIN's deposit pointer (the 8086's DX; CX)
 KCNT            = $C2                  ; the bytes left there (CX; BUFLIN's DH); CRUNCH: then the count
+.ifdef CPU816
+KRP             = $F6                  ; CPU816: the reserved word table's pointer and its bank (below)
+.else
 KRP             = $C4                  ; the reserved word table's pointer (DX in the search)
+.endif
 KSRC            = $C6                  ; the text pointer saved while a word is tried
 DONUM           = $C8                  ; CRUNCH: 0 a number, 1 a line number, $FF in a name
 DORES           = $C9                  ; CRUNCH: crunching stopped (DATA); BUFLIN: quote, DATA, REM
@@ -671,7 +693,31 @@ BLK_END         = $F800                ; common memory from here: the north brid
         .popseg
 .endmacro
 
-.ifdef FLAT
+.ifdef CPU816
+; OODOS 2.x's build (CPU816, at the end): a far call within a code bank is a
+; JSR; across, a JSL to the target's thunk in the other bank (TA_NAME in bank
+; A, TB_NAME in bank B: JSR NAME, RTL), which tools/gw816.py makes from the
+; links' imports.
+.macro  FJSR    name
+    .if (.ident(.concat("PG_", .string(name))) >= 5) .and (.ident(.concat("PG_", .string(name))) <= 7)
+        .if BANKB
+        .global name
+        JSR     name
+        .else
+        .global .ident(.concat("TB_", .string(name))): far
+        JSL     .ident(.concat("TB_", .string(name)))
+        .endif
+    .else
+        .if BANKB
+        .global .ident(.concat("TA_", .string(name))): far
+        JSL     .ident(.concat("TA_", .string(name)))
+        .else
+        .global name
+        JSR     name
+        .endif
+    .endif
+.endmacro
+.elseif .defined(FLAT)
 ; The flat test build (test/, the project's own): every module, resident or
 ; banked, in one image for the W65C02S core alone, so a far call is a JSR.
 .macro  FJSR    name
@@ -708,7 +754,9 @@ BLK_END         = $F800                ; common memory from here: the north brid
                 PHA
 .endmacro
 
+.ifndef CPU816
 .global FARMISS
+.endif
 .include "entries.inc"
 ; The home block's entries (P8, p8/home.s: 7c's home block) are the resident
 ; core's and the home block's alone: a banked block P1-P7 is assembled with
@@ -743,3 +791,184 @@ HOMPAGE         = 8                    ; the home block's page
                 JMP     t
 :
 .endmacro
+
+; --- OODOS 2.x: the 65816 build (CPU816) -------------------------------------
+;
+; hw/future/gwbasic2.md, section 1 (option (a), the owner's answer 1) and
+; section 2 (L1, answer 2): the same sources, assembled with -D CPU816, run on
+; the OO-2's 65816 in native mode with A, X and Y 8 bits, D the direct page
+; (this file's zero page equates) and DBR the workspace's bank, which holds
+; the interpreter's RAM at its foot (from $0100: no RAM address has a high
+; byte of 0, which PTRFIL and the like keep for "none") and BASIC's
+; workspace above it. The code and its tables are in two code banks: bank A
+; the resident core, P1-P4 and P8, linked as one; bank B P5-P7 (BANKB, from
+; -D BLOCK_p5 to _p7). Without CPU816 every name and macro below is 1.x's
+; own bytes (the gate: 1.x's images byte for byte as before).
+;
+;   CS        LDA CS TABLE,X: a table in code read by its address (the 8086's
+;             CS: override). 1.x's absolute; CPU816 a long address in the
+;             code's bank (DBR is the workspace's).
+;   CPTR(p)   LDA CPTR(KRP),Y: through a pointer that only ever points into
+;             code (the reserved words, POLY's coefficients, FOUT's powers):
+;             1.x's (p); CPU816 [p], its bank byte after it, set at start-up
+;             (816/start.s) to bank A, where every such table is.
+;   JMPI v    JMP (v) through a vector in RAM: native mode would read it from
+;             bank 0; here from the workspace, every register and flag kept.
+;   TABY o,t  o t,Y (o LDA, CMP, AND, ORA, EOR, ADC or SBC) on a table in code:
+;             the 65816 has no long,Y, so through X, every register and flag
+;             kept but N and Z, which are o's.
+;   LDYX t    LDY t,X on a table in code (through A: A, X and C kept).
+;   LDXY t    LDX t,Y on a table in code (through A: A, Y and C kept).
+;   BRAX t    BRA t, where CPU816's longer code puts t out of BRA's reach:
+;             BRL. BCSX t: BCS t, the same (BCC past a BRL).
+;   STROUTC   STROUT on a string in code (PTR at it): 1.x's STROUT; CPU816's
+;             STROUTC (res/math1.s), which reads it long, [PTR], in bank A.
+;   PTRCODE   after PTR is set at a constant in code (a single or a double)
+;             for a routine that takes RAM too (MOVAC, COMPM, PUCMP): CPU816
+;             copies its 8 bytes to RAM (PTRC8, res/math1.s) and points PTR
+;             there, every register and flag kept; 1.x nothing.
+;   EXIT      JMP WBOOT, the program's end: CPU816's P_TERMCPM to the BDOS,
+;             which 816/bdos.s makes OS_EXIT (OODOS 2.x has no warm boot at
+;             $0200).
+;   TPALO     LDA the TPA's top's low byte (TPAHI its high): 1.x's the base
+;             page's BDOS address (BDOS+1); CPU816's TPA816, the workspace
+;             bank's last byte (BASIC's VAL zero under it, MEMSIZ under that).
+;   TXSS      TXS: S's high byte is STKHI's, set at start-up, so S stays in
+;             the page 1.x's 8-bit S kept it in (TSX gives its low byte, as
+;             1.x's). A is kept; N and Z are A's after.
+;
+; The direct page's top 16 bytes, 1.x's RSXs' ($F0-$FF), are the program's
+; under 2.x: the pointers read long, each with its bank byte, and the stack.
+.ifdef CPU816
+PTRB            = PTR + 2              ; $F2: PTR's bank (bank A), for CPTR(PTR)
+SYNPTRB         = SYNPTR + 2           ; $F5: SYNCHR's return's bank, PHK's
+KRPB            = KRP + 2              ; $F8: bank A
+PCPB            = PCP + 2              ; $FB: bank A
+STKHI           = $FC                  ; S's high byte, for TXSS
+STKTMP          = $FD                  ; TXSS's A, TABY's X: a macro's byte, held across nothing
+RBPB            = RBP + 2              ; $0E (PTR's in 1.x): FOUT's powers' bank, bank A
+.if .defined(BLOCK_p5) .or .defined(BLOCK_p6) .or .defined(BLOCK_p7)
+BANKB           = 1
+.else
+BANKB           = 0
+.endif
+.define CS      f:
+.define CPTR(p) [p]
+; BDOS: OODOS 1.x's console calls, answered by 816/bdos.s on OS_CALL's until
+; GW2's OEM layer replaces them (no OODOS in GW1).
+.define BDOS    BDOS816
+.global BDOS816
+.global TPA816                         ; the TPA's top: the link's (816a.cfg: TPATOP)
+.global STROUTC, PTRC8
+.macro  PTRCODE
+        JSR     PTRC8
+.endmacro
+.global WSEND                          ; the workspace's RAM's end (816/start.s): TXTTAB less 1
+.macro  EXIT
+        LDY     #P_TERMCPM
+        JMP     BDOS816
+.endmacro
+.macro  TPALO
+        LDA     #<TPA816
+.endmacro
+.macro  TPAHI
+        LDA     #>TPA816
+.endmacro
+
+.macro  JMPI    vec
+        PEA     $0000                  ; the target's place
+        PHP
+        REP     #$20
+        .a16
+        PHA
+        LDA     vec                    ; the vector, from the workspace
+        DEC     A
+        STA     4,S
+        PLA
+        PLP
+        .a8
+        RTS
+.endmacro
+
+.macro  TABY    o, t
+        STX     STKTMP
+        TYX
+        o       f:t,X
+        PHP
+        LDX     STKTMP
+        PLP
+.endmacro
+.macro  LDYX    t
+        XBA
+        LDA     f:t,X
+        TAY
+        XBA
+.endmacro
+.macro  LDXY    t
+        XBA
+        TYX
+        LDA     f:t,X
+        TAX
+        XBA
+.endmacro
+
+.macro  BRAX    t
+        BRL     t
+.endmacro
+.macro  BCSX    t
+        BCC     :+
+        BRL     t
+:
+.endmacro
+
+.macro  TXSS
+        STA     STKTMP
+        TXA
+        XBA
+        LDA     STKHI
+        XBA
+        REP     #$10
+        .i16
+        TAX
+        TXS
+        SEP     #$10
+        .i8
+        LDA     STKTMP
+.endmacro
+.else
+.define CS      a:
+.define CPTR(p) (p)
+.macro  EXIT
+        JMP     WBOOT
+.endmacro
+.define STROUTC STROUT
+.macro  PTRCODE
+.endmacro
+.macro  TPALO
+        LDA     BDOS+1
+.endmacro
+.macro  TPAHI
+        LDA     BDOS+2
+.endmacro
+.macro  JMPI    vec
+        JMP     (vec)
+.endmacro
+.macro  TXSS
+        TXS
+.endmacro
+.macro  BRAX    t
+        BRA     t
+.endmacro
+.macro  BCSX    t
+        BCS     t
+.endmacro
+.macro  TABY    o, t
+        o       t,Y
+.endmacro
+.macro  LDYX    t
+        LDY     t,X
+.endmacro
+.macro  LDXY    t
+        LDX     t,Y
+.endmacro
+.endif

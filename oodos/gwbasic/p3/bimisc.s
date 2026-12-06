@@ -255,9 +255,9 @@ CSKPCM:         JSR     SYNCHR
                 CMP     #','
                 BEQ     CLEARS         ; no n
                 JSR     GETMPM         ; n
-                LDA     BDOS+1         ; MAXMEM >= n? (OO-1: the TPA's top)
+                TPALO           ; MAXMEM >= n? (OO-1: the TPA's top)
                 CMP     RDL
-                LDA     BDOS+2
+                TPAHI
                 SBC     RDH
                 BCS     CLEARS
                 JMP     FCERR

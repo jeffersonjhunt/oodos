@@ -27,7 +27,11 @@
 ; (VM_UNIT), a bit each in GX_UNITS (set: taken); unit u is card page
 ; $0400 + u x 4. The program's whole: nothing else allocates them.
 
+.ifdef CPU816                           ; GW-BASIC's 65816 build links this module (gwbasic/Makefile, GW1)
+        .setcpu "65816"
+.else
         .setcpu "65C02"
+.endif
         .include "oodos.inc"
         .include "oolib.inc"
         .include "gx.inc"
@@ -237,7 +241,11 @@ GX_BLOCK:
         pha
         and     #7
         tax
+.ifdef CPU816                           ; (GW-BASIC's 65816 build: the table in the code's bank, not DBR's)
+        lda     f:BIT8,x
+.else
         lda     BIT8,x
+.endif
         sta     GXT
         pla
         pha
@@ -495,7 +503,11 @@ UBIT:   lda     uk + 1                  ; uk / 8: under 192
         and     #7
         phx
         tax
+.ifdef CPU816                           ; (GW-BASIC's 65816 build: the table in the code's bank, not DBR's)
+        lda     f:BIT8,x
+.else
         lda     BIT8,x
+.endif
         plx
         rts
 

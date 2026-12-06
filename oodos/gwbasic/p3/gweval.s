@@ -621,7 +621,7 @@ GETFNM:         JSR     SYNCHR
 ; USRTAB (GWDATA.ASM 867): USR0 to USR9's addresses, $FFFF until DEFined
 ; (start-up's; RUN and NEW leave them; OO-1, 7g's G6, F2: the CLEAR
 ; statement sets them back, p3/bimisc.s GCLERC, as the manual's p. 33 says).
-USRTAB:         .word   $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF
+USRTAB:         .addr   $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF
 
 .segment "BRAM"
 

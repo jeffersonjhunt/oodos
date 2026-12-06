@@ -33,21 +33,21 @@
 .rodata
 
 ; LPTDSP: the line printer's functions, by G_*.
-LPTDSP:         .word   DERBFM         ; G_EOF
-                .word   DERBFM         ; G_LOC
-                .word   DERBFM         ; G_LOF
-                .word   LPTCLS         ; G_CLS
-                .word   LPTSWD         ; G_SWD
-                .word   DERBFM         ; G_RND
-                .word   LPTOPN         ; G_OPN
-                .word   DERBFM         ; G_SIN
-                .word   LPTSOT         ; G_SOT
-                .word   LPTGPS         ; G_GPS
-                .word   LPTGWD         ; G_GWD
-                .word   LPTSCW         ; G_SCW
-                .word   LPTGCW         ; G_GCW
-                .word   DEVBIN         ; G_BIN
-                .word   DEVBOT         ; G_BOT
+LPTDSP:         .addr   DERBFM         ; G_EOF
+                .addr   DERBFM         ; G_LOC
+                .addr   DERBFM         ; G_LOF
+                .addr   LPTCLS         ; G_CLS
+                .addr   LPTSWD         ; G_SWD
+                .addr   DERBFM         ; G_RND
+                .addr   LPTOPN         ; G_OPN
+                .addr   DERBFM         ; G_SIN
+                .addr   LPTSOT         ; G_SOT
+                .addr   LPTGPS         ; G_GPS
+                .addr   LPTGWD         ; G_GWD
+                .addr   LPTSCW         ; G_SCW
+                .addr   LPTGCW         ; G_GCW
+                .addr   DEVBIN         ; G_BIN
+                .addr   DEVBOT         ; G_BOT
 
 .code
 

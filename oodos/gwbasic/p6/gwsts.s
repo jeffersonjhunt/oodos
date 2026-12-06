@@ -409,12 +409,12 @@ SMODE:          LDA     NMODE
                 BCS     @x
                 LDX     NMODE
                 STX     GMOD
-                LDA     MODEFG,X       ; the text's colours: COLOR 7,0 or the mode's
+                LDA     CS MODEFG,X    ; the text's colours: COLOR 7,0 or the mode's
                 STA     FGC
                 STA     ATTR
                 STZ     BGC
                 STZ     BRDC
-                LDA     MODEW,X        ; its width (SCREEN 0: the current, CRTWID)
+                LDA     CS MODEW,X     ; its width (SCREEN 0: the current, CRTWID)
                 BNE     :+
                 LDA     CRTWID
 :               STA     LOCX

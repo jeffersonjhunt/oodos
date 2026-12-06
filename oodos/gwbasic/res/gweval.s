@@ -94,7 +94,7 @@ NTPLUS:         CMP     #LSTOPK
                 BCC     :+
                 RTS
 :               TAX
-                LDA     OPTAB,X
+                LDA     CS OPTAB,X
                 STA     RDH            ; its precedence
                 LDA     RCH
                 CMP     RDH
@@ -155,7 +155,7 @@ LOPREL:         SEC
                 CMP     #NMREL
                 BCS     FINREL
                 TAX
-                LDA     RELBIT,X       ; 1, 2, 4
+                LDA     CS RELBIT,X    ; 1, 2, 4
                 EOR     RDH
                 CMP     RDH
                 BCS     :+
@@ -232,7 +232,7 @@ INTDPC:         LDX     #RDL           ; integer, integer
                 LDA     OPRTYP
                 ASL     A
                 TAX
-                JMP     (INTDSP,X)
+                JMP     (.loword(INTDSP),X)
 STKDBL:         JSR     FRCDBL
 DBLDPC:         JSR     VMOVAF         ; the FAC to the ARG, the stacked to the FAC
                 LDX     #DFACL
@@ -256,13 +256,13 @@ SETDBL:         JSR     FRCDBL
                 LDA     OPRTYP
                 ASL     A
                 TAX
-                JMP     (DBLDSP,X)
+                JMP     (.loword(DBLDSP),X)
 STKSNG:         JSR     FRCSNG
 SNGDPC:         JSR     POPR
 SNGDO:          LDA     OPRTYP
                 ASL     A
                 TAX
-                JMP     (SNGDSP,X)
+                JMP     (.loword(SNGDSP),X)
 FACSNG:         LDX     #RBL           ; the stacked integer
                 LDA     #2
                 JSR     SPOP
@@ -462,7 +462,7 @@ NOTFRF:         TAX
                 PUSHRET LABBCK
                 LDA     #1             ; overflow printed once per function
                 STA     FLGOVC
-FINGO:          JMP     (FUNDSP,X)
+FINGO:          JMP     (.loword(FUNDSP),X)
 LABBCK:         LDX     #TXTPTR        ; a function's return: the text pointer back
                 LDA     #2
                 JMP     SPOP
@@ -572,7 +572,7 @@ SNGFLT:         STA     RBL
 DOCNVF:         AND     #7
                 ASL     A
                 TAX
-                JMP     (FRCTBL,X)
+                JMP     (.loword(FRCTBL),X)
 
 ; --- GETBYT, CONINT, GETIN2 (GWEVAL.ASM 1602) ----------------------------------------
 
@@ -698,7 +698,7 @@ CKOVER:         LDA     FLGSCN         ; too many digits
                 STA     PTR
                 LDA     #>OVRMSG
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 JSR     CRDO
 CONER2:         INC     FLGOVC         ; INPUT's: an error came
                 RTS

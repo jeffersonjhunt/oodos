@@ -66,8 +66,8 @@ def image_end(image):
     end = 0
     for l in open(os.path.splitext(image)[0] + ".map"):
         m = re.match(r"(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})", l)
-        if m and m.group(1) not in ("HEADER", "ZEROPAGE"):
-            end = max(end, int(m.group(3), 16))
+        if m and m.group(1) not in ("HEADER", "ZEROPAGE") and int(m.group(3), 16) < 0x10000:
+            end = max(end, int(m.group(3), 16))  # (the 65816 build's code banks, past $FFFF, aren't the workspace)
     return end
 
 

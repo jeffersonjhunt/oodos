@@ -117,7 +117,7 @@ VSNARG:         JSR     DECFET
 VSNAR0:         CLC
 MNOARG:         JSR     MCLGO          ; the command, back to the next
                 JMP     MCLSCN
-MCLGO:          JMP     (MCLJMP)
+MCLGO:          JMPI    MCLJMP
 
 ; FETCHR (MACLNG.ASM 117): A the next character, C set; C clear at the end.
 FETCHR:         LDA     MCLLEN

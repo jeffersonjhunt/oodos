@@ -43,6 +43,9 @@
 .import DINT, FIN, FINDBL, SQR, EXP, LOG, SIN, COS, TAN, ATN, FPWR, RND
 .import FOUTO, FOUTH, RNDX
 .import MEMSIZ, TEMPST, DEFTBL, OPTVAL, SUBFLG, INITFG, TOPS, TOPMEM, INITSA, HOMSTK
+.ifdef CPU816
+.import GW816I
+.endif
 
 CTRL            = $CBF0
 OUTCNT          = $CBFE
@@ -59,8 +62,11 @@ HOUT            = $E8                  ; OUTCNT before the vector
 .segment "HARNESS"
 
 START:          CLD
+.ifdef CPU816                          ; T1 (CPU816): the start-up's own part first (816/start.s)
+                JSR     GW816I
+.endif
                 LDX     #$FF
-                TXS
+                TXSS
                 LDA     #<SSTOP        ; the BASIC stack, and the state
                 STA     SSP
                 LDA     #>SSTOP
@@ -258,13 +264,13 @@ DONE:           LDY     #20
                 DEC     HCOUNT+1
 :               DEC     HCOUNT
                 JMP     NEXT
-CALLOP:         JMP     (OPS,X)
+CALLOP:         JMP     (.loword(OPS),X)
 
 ; An error during a vector: its number, and on to the next.
 HERROR:         LDY     #22
                 STA     (HREC),Y
                 LDX     HSAVES
-                TXS
+                TXSS
                 LDA     HSAVES+1
                 STA     SSP
                 LDA     HSAVES+2
@@ -389,13 +395,13 @@ TXTOUT:         LDY     #0
 @done:          LDA     #0
                 RTS
 
-OPS:            .word   0, OPADD, OPSUB, OPMUL, OPDIV, OPCMP, OPFLT, OPCINT
-                .word   OPINT, OPFIX, OPIADD, OPISUB, OPIMUL, OPIDIV, OPIMOD
-                .word   OPICMP, OPINTDV, OPFOUT, OPDMUL, OPDDIV, OPCSD, OPSGN
-                .word   OPNEG, OPABS, OPMUL10, OPDIV10, OPDADD, OPDSUB, OPDCMP
-                .word   OPDINT, OPFIN, OPFINDB, OPSQR, OPEXP, OPLOG, OPSIN
-                .word   OPCOS, OPTAN, OPATN, OPPWR, OPRND, OPFOUTO, OPFOUTH
-                .word   LDAB, LDINT, LDFAC, LDDBL, LDCMP, OPFOUTT, OPLDTXT
+OPS:            .addr   0, OPADD, OPSUB, OPMUL, OPDIV, OPCMP, OPFLT, OPCINT
+                .addr   OPINT, OPFIX, OPIADD, OPISUB, OPIMUL, OPIDIV, OPIMOD
+                .addr   OPICMP, OPINTDV, OPFOUT, OPDMUL, OPDDIV, OPCSD, OPSGN
+                .addr   OPNEG, OPABS, OPMUL10, OPDIV10, OPDADD, OPDSUB, OPDCMP
+                .addr   OPDINT, OPFIN, OPFINDB, OPSQR, OPEXP, OPLOG, OPSIN
+                .addr   OPCOS, OPTAN, OPATN, OPPWR, OPRND, OPFOUTO, OPFOUTH
+                .addr   LDAB, LDINT, LDFAC, LDDBL, LDCMP, OPFOUTT, OPLDTXT
 
 OPADD:          JSR     LDAB
                 JMP     FADDS

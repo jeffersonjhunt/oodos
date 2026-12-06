@@ -74,6 +74,10 @@
 .export PLYST, BLKNEW, FLUSH, GWCNT, TH0
 .import FCERR, SNERR, ADVERR, GETIN2, SYNCHR, FRMEVL, CHRGTR, FRCSNG, FMULS, CHKINT
 .import SCRMOD, EVAREA, TIMON, TIMOFP, PLYN, COMRST
+.ifdef CPU816                          ; (CPU816: P5's seed.s exports GXP to bank B's link, so oolib.inc's
+GXP7            = GXP                  ;   .globalzp exports this name, not GXP again)
+.define GXP     GXP7
+.endif
 .include "oolib.inc"
 
 .exportzp MUP                          ; mu.s's (lib/zpmu.s's), at gwbasic.inc's address
@@ -209,16 +213,16 @@ SNDGO:          JSR     DONOTE
 ; mantissa from the top: so for two positive singles, as their values): C
 ; set if the FAC is as great or greater, Z if the same.
 CMPF:           LDA     FACEXP
-                CMP     DLIM,X
+                CMP     CS DLIM,X
                 BNE     @x
                 LDA     FACM1
-                CMP     DLIM+1,X
+                CMP     CS DLIM+1,X
                 BNE     @x
                 LDA     FACLO+1
-                CMP     DLIM+2,X
+                CMP     CS DLIM+2,X
                 BNE     @x
                 LDA     FACLO
-                CMP     DLIM+3,X
+                CMP     CS DLIM+3,X
 @x:             RTS
 
 ; USINT: the FAC (positive, under 2^32) to NOTEL, a whole number, rounded:
@@ -548,7 +552,7 @@ FLUSH:          LDA     BLKN
                 CLC
                 RTS
 :               LDX     #15            ; the header (one voice, BLKN entries) and voice 0's instrument
-:               LDA     BLKHDR,X
+:               LDA     CS BLKHDR,X
                 STA     BLK,X
                 DEX
                 BPL     :-

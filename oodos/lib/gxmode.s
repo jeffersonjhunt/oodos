@@ -5,7 +5,11 @@
 ; (Technical Reference chapter 6; the W1 contract). The base registers take
 ; card pages, two bytes, low first.
 
+.ifdef CPU816                           ; GW-BASIC's 65816 build links this module (gwbasic/Makefile, GW1)
+        .setcpu "65816"
+.else
         .setcpu "65C02"
+.endif
         .include "oodos.inc"
         .include "oolib.inc"
         .include "gx.inc"

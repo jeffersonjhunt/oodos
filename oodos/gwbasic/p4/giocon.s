@@ -23,21 +23,21 @@
 .rodata
 
 ; CONDSP: the raw console's functions, by G_*.
-CONDSP:         .word   DERBFM         ; G_EOF
-                .word   DERBFM         ; G_LOC
-                .word   DERBFM         ; G_LOF
-                .word   CONRET         ; G_CLS
-                .word   DERBFM         ; G_SWD
-                .word   DERBFM         ; G_RND
-                .word   CONOPN         ; G_OPN
-                .word   DERBFM         ; G_SIN
-                .word   CONSOT         ; G_SOT
-                .word   CONGPS         ; G_GPS
-                .word   CONGWD         ; G_GWD
-                .word   CONRET         ; G_SCW
-                .word   CONRET         ; G_GCW
-                .word   DEVBIN         ; G_BIN
-                .word   DEVBOT         ; G_BOT
+CONDSP:         .addr   DERBFM         ; G_EOF
+                .addr   DERBFM         ; G_LOC
+                .addr   DERBFM         ; G_LOF
+                .addr   CONRET         ; G_CLS
+                .addr   DERBFM         ; G_SWD
+                .addr   DERBFM         ; G_RND
+                .addr   CONOPN         ; G_OPN
+                .addr   DERBFM         ; G_SIN
+                .addr   CONSOT         ; G_SOT
+                .addr   CONGPS         ; G_GPS
+                .addr   CONGWD         ; G_GWD
+                .addr   CONRET         ; G_SCW
+                .addr   CONRET         ; G_GCW
+                .addr   DEVBIN         ; G_BIN
+                .addr   DEVBOT         ; G_BOT
 
 .code
 

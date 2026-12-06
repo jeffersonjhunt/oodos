@@ -169,10 +169,10 @@ HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
 @p:             LDA     EVAREA + EV_RXCNT,X
                 TAY
                 LDA     COMARM
-                AND     HFRESH,X
+                AND     CS HFRESH,X
                 BNE     @k             ; taken afresh
                 LDA     COMARM
-                AND     HOPEN,X
+                AND     CS HOPEN,X
                 BEQ     @k             ; no file open: kept in step
                 TYA
                 CMP     RXLAST,X
@@ -207,89 +207,89 @@ ERDSCB:         .byte   $51, 0, 0, 0   ; function 49: get SCB $51, the drive of 
 
 .segment "HOMTAB"
 .export STMDSP
-.ifndef FLAT
+.if .not (.defined(FLAT) .or .defined(CPU816))
 .assert STMDSP = HOMTAB, lderror, "STMDSP isn't at HOMTAB (home.cfg)"
 .endif
 
 ; STMDSP: the statements END ($81) to LOCATE ($CA), each address less one
 ; for GONE2's RTS, in IBMRES.ASM's order. ADVERR (Advanced Feature): a
 ; later sub-phase's; SNERR: IBMRES.ASM's padding.
-.define S(addr) .word addr-1
-STMDSP:         S       ENDST          ; END
-                S       FOR            ; FOR
-                S       NEXT           ; NEXT
-                S       DATA           ; DATA
-                S       INPUT          ; INPUT
-                S       DIM            ; DIM
-                S       READ           ; READ
-                S       LET            ; LET
-                S       GOTO           ; GOTO
-                S       RUN            ; RUN
-                S       IFS            ; IF
-                S       RESTORE        ; RESTORE
-                S       GOSUB          ; GOSUB
-                S       RETURN         ; RETURN
-                S       REM            ; REM
-                S       STOP           ; STOP
-                S       PRINT          ; PRINT
-                S       CLEAR          ; CLEAR
-                S       LIST           ; LIST
-                S       SCRATH         ; NEW
-                S       ONGOTO         ; ON
-                S       FCERR          ; WAIT: refused, Illegal function call (7g, question 13)
-                S       DEF            ; DEF
-                S       POKE           ; POKE (p8/far3.s)
-                S       CONT           ; CONT
-                S       SNERR          ; (padding)
-                S       SNERR          ; (padding)
-                S       FCERR          ; OUT: refused, Illegal function call (7g, question 13)
-                S       LPRINT         ; LPRINT
-                S       LLIST          ; LLIST
-                S       SNERR          ; (padding)
-                S       WIDTH          ; WIDTH (p8/far6.s: 7d1's, in screen mode)
-                S       ELSES          ; ELSE
-                S       TON            ; TRON
-                S       TOFF           ; TROFF
-                S       SWAP           ; SWAP
-                S       ERASE          ; ERASE
-                S       EDIT           ; EDIT
-                S       ERRORS         ; ERROR
-                S       RESUME         ; RESUME
-                S       DELETE         ; DELETE
-                S       AUTO           ; AUTO
-                S       RESEQ          ; RENUM
-                S       DEFSTR         ; DEFSTR
-                S       DEFINT         ; DEFINT
-                S       DEFREA         ; DEFSNG
-                S       DEFDBL         ; DEFDBL
-                S       LINE           ; LINE (LINE INPUT, and 7e1's graphics LINE: p8/gwmain.s)
-                S       WHILE          ; WHILE
-                S       WEND           ; WEND
-                S       CALLS          ; CALL (p8/call.s, 7g: CALL86.ASM's CALLS)
-                S       SNERR          ; (padding)
-                S       SNERR          ; (padding)
-                S       SNERR          ; (padding)
-                S       WRITE          ; WRITE
-                S       OPTION         ; OPTION
-                S       RANDOM         ; RANDOMIZE
-                S       OPEN           ; OPEN
-                S       CLOSE          ; CLOSE
-                S       LOADS          ; LOAD
-                S       MERGES         ; MERGE
-                S       SAVES          ; SAVE
-                S       COLOR          ; COLOR (p8/far6.s)
-                S       CLS            ; CLS (p8/far6.s)
-                S       ADVERR         ; MOTOR
+.define SD(addr) .addr addr-1        ; (.addr: CPU816 takes the address in its bank, 1.x the same .word)
+STMDSP:         SD      ENDST          ; END
+                SD      FOR            ; FOR
+                SD      NEXT           ; NEXT
+                SD      DATA           ; DATA
+                SD      INPUT          ; INPUT
+                SD      DIM            ; DIM
+                SD      READ           ; READ
+                SD      LET            ; LET
+                SD      GOTO           ; GOTO
+                SD      RUN            ; RUN
+                SD      IFS            ; IF
+                SD      RESTORE        ; RESTORE
+                SD      GOSUB          ; GOSUB
+                SD      RETURN         ; RETURN
+                SD      REM            ; REM
+                SD      STOP           ; STOP
+                SD      PRINT          ; PRINT
+                SD      CLEAR          ; CLEAR
+                SD      LIST           ; LIST
+                SD      SCRATH         ; NEW
+                SD      ONGOTO         ; ON
+                SD      FCERR          ; WAIT: refused, Illegal function call (7g, question 13)
+                SD      DEF            ; DEF
+                SD      POKE           ; POKE (p8/far3.s)
+                SD      CONT           ; CONT
+                SD      SNERR          ; (padding)
+                SD      SNERR          ; (padding)
+                SD      FCERR          ; OUT: refused, Illegal function call (7g, question 13)
+                SD      LPRINT         ; LPRINT
+                SD      LLIST          ; LLIST
+                SD      SNERR          ; (padding)
+                SD      WIDTH          ; WIDTH (p8/far6.s: 7d1's, in screen mode)
+                SD      ELSES          ; ELSE
+                SD      TON            ; TRON
+                SD      TOFF           ; TROFF
+                SD      SWAP           ; SWAP
+                SD      ERASE          ; ERASE
+                SD      EDIT           ; EDIT
+                SD      ERRORS         ; ERROR
+                SD      RESUME         ; RESUME
+                SD      DELETE         ; DELETE
+                SD      AUTO           ; AUTO
+                SD      RESEQ          ; RENUM
+                SD      DEFSTR         ; DEFSTR
+                SD      DEFINT         ; DEFINT
+                SD      DEFREA         ; DEFSNG
+                SD      DEFDBL         ; DEFDBL
+                SD      LINE           ; LINE (LINE INPUT, and 7e1's graphics LINE: p8/gwmain.s)
+                SD      WHILE          ; WHILE
+                SD      WEND           ; WEND
+                SD      CALLS          ; CALL (p8/call.s, 7g: CALL86.ASM's CALLS)
+                SD      SNERR          ; (padding)
+                SD      SNERR          ; (padding)
+                SD      SNERR          ; (padding)
+                SD      WRITE          ; WRITE
+                SD      OPTION         ; OPTION
+                SD      RANDOM         ; RANDOMIZE
+                SD      OPEN           ; OPEN
+                SD      CLOSE          ; CLOSE
+                SD      LOADS          ; LOAD
+                SD      MERGES         ; MERGE
+                SD      SAVES          ; SAVE
+                SD      COLOR          ; COLOR (p8/far6.s)
+                SD      CLS            ; CLS (p8/far6.s)
+                SD      ADVERR         ; MOTOR
 .assert MOTOR_TK + 1 = BSAVE_TK, error, "STMDSP: COLOR CLS MOTOR before BSAVE"
-                S       BSAVE          ; BSAVE (p8/far4.s)
-                S       BLOAD          ; BLOAD (p8/far4.s)
-                S       SOUND          ; SOUND (p8/sound.s, 7f)
-                S       BEEP           ; BEEP (p8/sound.s, 7f)
-                S       PSET           ; PSET (p8/far5.s: 7e1's, in screen mode)
-                S       PRESET         ; PRESET (p8/far5.s)
-                S       SCREEN         ; SCREEN (p8/far6.s; modes but 0 7e's)
-                S       KEY            ; KEY (p8/far6.s; KEY(n) 7f's)
-                S       LOCATE         ; LOCATE (p8/far6.s)
+                SD      BSAVE          ; BSAVE (p8/far4.s)
+                SD      BLOAD          ; BLOAD (p8/far4.s)
+                SD      SOUND          ; SOUND (p8/sound.s, 7f)
+                SD      BEEP           ; BEEP (p8/sound.s, 7f)
+                SD      PSET           ; PSET (p8/far5.s: 7e1's, in screen mode)
+                SD      PRESET         ; PRESET (p8/far5.s)
+                SD      SCREEN         ; SCREEN (p8/far6.s; modes but 0 7e's)
+                SD      KEY            ; KEY (p8/far6.s; KEY(n) 7f's)
+                SD      LOCATE         ; LOCATE (p8/far6.s)
 .assert LOCATE_TK - BLOAD_TK = 7, error, "STMDSP: SOUND .. LOCATE after BLOAD"
 .assert * - STMDSP = 2 * NUMCMD, error, "STMDSP: one entry a statement"
 
@@ -298,51 +298,54 @@ STMDSP:         S       ENDST          ; END
 ; resident GONE4 (res/ibmres.s) reads it in W3 at HOMTAB + 2 * NUMCMD.
 ; SYSTEM is resident (res/oem.s); 7c's statements are stubs in this block.
 .export STMDSX
-.ifndef FLAT
+.if .not (.defined(FLAT) .or .defined(CPU816))
 .assert STMDSX = HOMTAB + 2 * NUMCMD, lderror, "STMDSX isn't after STMDSP (res/ibmres.s)"
 .endif
-STMDSX:         S       FILES          ; FILES
-                S       FIELD          ; FIELD
-                S       SYSTEM         ; SYSTEM
-                S       NAME           ; NAME
-                S       LSET           ; LSET
-                S       RSET           ; RSET
-                S       KILL           ; KILL
-                S       PUT            ; PUT (a file's; the graphics PUT is 7e's)
-                S       GET            ; GET
-                S       RESET          ; RESET
-                S       DATA           ; COMMON (FIVEO.ASM's COMMON: JMP DATA)
-                S       CHAIN          ; CHAIN (p8/far4.s)
+STMDSX:         SD      FILES          ; FILES
+                SD      FIELD          ; FIELD
+                SD      SYSTEM         ; SYSTEM
+                SD      NAME           ; NAME
+                SD      LSET           ; LSET
+                SD      RSET           ; RSET
+                SD      KILL           ; KILL
+                SD      PUT            ; PUT (a file's; the graphics PUT is 7e's)
+                SD      GET            ; GET
+                SD      RESET          ; RESET
+                SD      DATA           ; COMMON (FIVEO.ASM's COMMON: JMP DATA)
+                SD      CHAIN          ; CHAIN (p8/far4.s)
 .assert DATES_XS = CHAIN_XS + 1 && PAINT_XS = CHAIN_XS + 3, error, "STMDSX: DATE$ TIME$ after CHAIN"
-                S       DATES          ; DATE$ = (p8/sound.s, 7f)
-                S       TIMES          ; TIME$ = (p8/sound.s, 7f)
-                S       PAINT          ; PAINT (p8/far5.s, 7e2)
-                S       COMS           ; COM (p8/far3.s)
-                S       CIRCLE         ; CIRCLE (p8/far5.s, 7e2)
-                S       DRAW           ; DRAW (p8/far5.s, 7e2)
+                SD      DATES          ; DATE$ = (p8/sound.s, 7f)
+                SD      TIMES          ; TIME$ = (p8/sound.s, 7f)
+                SD      PAINT          ; PAINT (p8/far5.s, 7e2)
+                SD      COMS           ; COM (p8/far3.s)
+                SD      CIRCLE         ; CIRCLE (p8/far5.s, 7e2)
+                SD      DRAW           ; DRAW (p8/far5.s, 7e2)
 .assert PLAY_XS = DRAW_XS + 1 && ERDEV_XS = DRAW_XS + 3, error, "STMDSX: PLAY TIMER after DRAW"
-                S       PLAYS          ; PLAY (p8/sound.s, 7f)
-                S       TIMERS         ; TIMER ON, OFF, STOP (p8/sound.s, 7f)
-                S       SNERR          ; ERDEV: OO-1, a read-only variable (the IBM manual's p. 91)
-                S       ADVERR         ; IOCTL: the source's, Advanced Feature
-                S       CHDIR          ; CHDIR
-                S       MKDIR          ; MKDIR
-                S       RMDIR          ; RMDIR
+                SD      PLAYS          ; PLAY (p8/sound.s, 7f)
+                SD      TIMERS         ; TIMER ON, OFF, STOP (p8/sound.s, 7f)
+                SD      SNERR          ; ERDEV: OO-1, a read-only variable (the IBM manual's p. 91)
+                SD      ADVERR         ; IOCTL: the source's, Advanced Feature
+                SD      CHDIR          ; CHDIR
+                SD      MKDIR          ; MKDIR
+                SD      RMDIR          ; RMDIR
 .assert VIEW_XS - RMDIR_XS = 3, error, "STMDSX: SHELL ENVIRON before VIEW"
-                S       ADVERR         ; SHELL (7g's question)
-                S       ADVERR         ; ENVIRON (7g's question)
-                S       VIEW           ; VIEW (p8/far5.s, 7e4)
-                S       WINDOW         ; WINDOW (p8/far5.s, 7e4)
-                S       SNERR          ; PMAP: OO-1 (7e4), a function only (ERDEVP's)
-                S       SNERR          ; PALETTE: the source's (GWSTS.ASM PALETE: JMP SNERR; dropped, the IBM spec's G13)
+                SD      ADVERR         ; SHELL (7g's question)
+                SD      ADVERR         ; ENVIRON (7g's question)
+                SD      VIEW           ; VIEW (p8/far5.s, 7e4)
+                SD      WINDOW         ; WINDOW (p8/far5.s, 7e4)
+                SD      SNERR          ; PMAP: OO-1 (7e4), a function only (ERDEVP's)
+                SD      SNERR          ; PALETTE: the source's (GWSTS.ASM PALETE: JMP SNERR; dropped, the IBM spec's G13)
 .assert * - STMDSX = 2 * (LCOPY_XS - FILES_XS), error, "STMDSX: PALETTE before LCOPY"
-                S       LCOPY          ; LCOPY (p8/far3.s)
-                S       CALLSL         ; CALLS (p8/call.s, 7g: CALL86.ASM's CALLSL)
+                SD      LCOPY          ; LCOPY (p8/far3.s)
+                SD      CALLSL         ; CALLS (p8/call.s, 7g: CALL86.ASM's CALLSL)
 .assert * - STMDSX = 2 * NUMSTX, error, "STMDSX: one entry an extended statement"
 ; HSUM (7g): the poll's sum at HPOLL's last (above), right after STMDSX, so
 ; the resident NEWSTT reads it in W3 (gwbasic.inc's HOMSUM).
-.ifndef FLAT
+.if .not (.defined(FLAT) .or .defined(CPU816))
 .assert * = HOMSUM, lderror, "HSUM isn't at HOMSUM (gwbasic.inc)"
+.endif
+.ifdef CPU816                          ; CPU816: HPOLL writes it, and the code bank isn't the workspace
+.segment "BRAM"
 .endif
 HSUM:           .byte   0
 

@@ -90,9 +90,9 @@ VINIT:          CPY     #2
                 JSR     VCPY
                 LDX     #VGRPN - 1     ; its groups' entries, from its CGA entries
 VG:             PHX
-                LDA     PALDST,X
+                LDA     CS PALDST,X
                 PHA
-                LDA     PALSRC,X
+                LDA     CS PALSRC,X
                 ASL     A
                 PLX
                 LDY     #2
@@ -142,13 +142,13 @@ V10:            LDA     #0             ; the console's 16
                 STZ     T0             ; g
 @g:             STZ     T1             ; b
 @b:             LDX     T0
-                LDA     LEVG,X         ; green high, blue low; then red
+                LDA     CS LEVG,X      ; green high, blue low; then red
                 LDX     T1
-                ORA     LEVB,X
+                ORA     CS LEVB,X
                 STA     BUF,Y
                 INY
                 LDX     T2
-                LDA     LEVR,X
+                LDA     CS LEVR,X
                 STA     BUF,Y
                 INY
                 INC     T1
