@@ -36,6 +36,10 @@ line references are to `a6db636`.
   to own more than ten programs running under it. So: **`K_PROCS` 64**; **the command line out of bank 0**; **small
   stacks for GUI programs**; and two calls, **adopting orphans** (`PROC_ADOPT`) and **ending a whole tree**
   (`PROC_KILLTREE`). Question 7 is answered by it; sections 1, 6, 8 and 10 and stage P3 carry it.
+- **Redirection and pipes** (the owner, 2026-12-06, added before sign-off): each process gets standard input, output
+  and error streams, the console or a file, inherited by its children; the shell's `>`, `>>`, `<`, `2>` and `2>&1`
+  (stage P8, in 2.3), so `PROG > LOG.TXT &` keeps a background job off the screen; and pipes, `A | B` (stage P9,
+  after P6). Section 7 carries it; questions 19-23.
 - **A guard under each stack** (the owner, 2026-12-06, question 18): a guard word the loader writes at the foot of
   each program's stack and each kernel stack, checked at every switch and when a process leaves; a changed word ends
   the process as a fault. Section 8 and stage P2 carry it.
@@ -541,7 +545,7 @@ does now. Two meanings need a word in the book:
 that polls it while preempted sees the time pass; the counter keeps counting. A program that needs the gap closed
 asks for a hold (section 9). The VIA's IER, IFR and the rest of ACR stay OODOS's; nothing new touches them.
 
-**The shell:** its version goes from 3 to 4 (`shell.h:14`). Four additions, each an entry in the User's Guide:
+**The shell:** its version goes from 4 to 5 (`shell.h:14`). Four additions, each an entry in the User's Guide:
 
 - **`&` at a line's end** runs the program with `PROC_START`, says `[n] NAME` (its ID) and gives the prompt back.
 - **`JOBS`** lists the processes (`PROC_LIST`): ID, state, name, and which is the foreground.
@@ -550,6 +554,46 @@ asks for a hold (section 9). The VIA's IER, IFR and the rest of ACR stay OODOS's
 
 Before each prompt the shell collects its ended children (`PROC_WAIT` with `PWF_NOHANG`) and says how each ended, as
 it does now for the one it waited for.
+
+### Redirection and pipes ###
+
+Added at the owner's word (2026-12-06), so that a background job's output can go to a file instead of the screen
+(`PROG > LOG.TXT &`), and one program's output can feed another's input. Today a program's console calls always reach
+the console, and oocc's plan maps C's `stdin`, `stdout` and `stderr` onto them
+([oocc-programs.md](oocc-programs.md)). Two parts of different sizes: **redirection** (stage P8) needs no preemption;
+**pipes** (stage P9) need two programs running at once and real waits, so they come after P6.
+
+**Standard streams.** Each process record gets three: input, output and errors, each either the console or a file
+handle. A child gets its parent's at `PROC_RUN` and `PROC_START`, as it inherits the current folder. The console
+calls follow them; a program that doesn't know of them sees nothing different:
+
+- **`CON_OUT` and `CON_WRITE`** write to the output stream: the console, or the file by `FS_WRITE`. `CON_WRITE`'s A
+  is the characters written, as now, so a full volume shows as a short count.
+- **`CON_IN`** reads a byte from the input stream; at the file's end it returns `$1A` (^Z, DOS's and CP/M's end of
+  file) on every call (question 20). **`CON_STATUS`** says 1 while the file has bytes or is at its end, so a program
+  polling it never hangs.
+- **The error stream** is new: `CON_EWRITE` (`$0104`), a 0-ended string to the errors stream, the console unless
+  redirected (question 21). oocc's `stderr` uses it where the console group's version has it, else `CON_WRITE`.
+- **`PROC_STDIO`** (`$040D`) gets or sets the caller's own three streams (a `SIB_` block: length, flags, three
+  handles, `$FFFF` for the console). The shell sets its streams, runs or starts the child, and puts its own back.
+- **Handles shared by inheritance:** the handle table counts the processes that use an entry, and closes it at the
+  last one's end or `FS_CLOSE`; the 32 handles, every program's together, stay the limit.
+- **What can't be redirected:** a program that draws to the screen itself (OOLIB, `VID_` surfaces, GW-BASIC's own
+  screen, GUI programs) writes nothing through the console calls, so redirecting it captures nothing. The User's
+  Guide says so.
+
+**The shell's syntax** (outside double quotes, so a name with `<`, `>` or `|` in it is quoted): `> PATH` (made or
+emptied), `>> PATH` (appended, `FSO_APPEND`), `< PATH`, `2> PATH`, `2>> PATH`, and `2>&1` (errors to wherever output
+goes). The shell's own commands (`DIR`, `TYPE` and the rest) write through the same streams, so `DIR > LIST.TXT`
+works. With `&`, `PROG > LOG.TXT &` runs in the background with nothing on the screen.
+
+**Pipes** (P9, question 22). `FS_PIPE` (`$0315`) gives two handles, a read end and a write end, over a buffer in the
+kernel's bank (1 KB, from the kernel's pages). A reader with nothing to read sleeps; a writer to a full pipe sleeps;
+a read when every writer has closed returns 0 bytes, the end. A write when every reader has closed fails with a new
+`E_PIPE` (`$001A`, "the other end of the pipe is closed"), so a writer stops (question 23). The shell's `A | B`
+starts both with `PROC_START`, A's output the write end and B's input the read end, and waits for both; B is the
+foreground and gets Break; A, its reader gone, ends at its next write. A chain `A | B | C` is two pipes. Without
+preemption the two couldn't run together, so pipes aren't offered before P9, not even as a temporary file.
 
 ## 8. Memory ##
 
@@ -678,9 +722,14 @@ number, registers, arguments, results, block layout and meaning.
 | (optional) `OS_STATUS`'s block grown at its end: switches, the idle time | group `$00` | `OS_IFACE_SYS` 4 → 5 | P3 |
 | `MAF_SHARED` (`$0008`, a bit `MAB_FLAGS` reserves): the block is shared with another process running at the same time | group `$02` | `OS_IFACE_MEM` 1 → 2 | P3 |
 | the shell: `&`, `JOBS`, `FG`, `KILL` | the shell | `SH_VERSION` 4 → 5 | P4 |
+| Standard streams in the process record; `PROC_STDIO` `$040D`, `SIB_` | group `$04` | `OS_IFACE_PROC`, with P3's or the next | P8 |
+| `CON_EWRITE` `$0104`, the error stream; `CON_OUT`, `CON_WRITE`, `CON_IN` and `CON_STATUS` following the streams | group `$01` | `OS_IFACE_CON` 1 → 2 | P8 |
+| the shell: `>`, `>>`, `<`, `2>`, `2>>`, `2>&1` | the shell | `SH_VERSION` with P4's 5, or 6 | P8 |
+| `FS_PIPE` `$0315`; `E_PIPE` `$001A` | group `$03` | `OS_IFACE_FS` 2 → 3 | P9 |
+| the shell: `|` | the shell | `SH_VERSION` with P8's, or the next | P9 |
 | OODOS's version | `OS_VERSION`, the banner | 2.2 → 2.3 at the release | P7 |
 
-**`MAF_SHARED` changes nothing on one CPU** but the page's attribute; it is there so programs mark what they share before a cache makes it matter (question 17). **No new error codes:** `E_NOTFOUND`, `E_BUSY` and `E_BADARG` say everything the calls need. **No new `PW_` value:**
+**`MAF_SHARED` changes nothing on one CPU** but the page's attribute; it is there so programs mark what they share before a cache makes it matter (question 17). **One new error code, for pipes only:** `E_PIPE` (P9, question 23); for the rest, `E_NOTFOUND`, `E_BUSY` and `E_BADARG` say everything the calls need. **No new `PW_` value:**
 a killed process ends as by Break (question 6). **No layout of 2.0 changes:** `PRB_` is reused as it is by
 `PROC_START`; its reserved `PRB_FLAGS` stays 0.
 
@@ -772,6 +821,8 @@ is presented.
 | **P4. The shell's jobs** (`feat/p4-jobs`) | `&`, `JOBS`, `FG`, `KILL`; the ended children said before each prompt; `SH_VERSION` 5; the User's Guide's entries | typed through `type_usb`, read by `screen_text`: `SPIN &` then `DIR` answered; `JOBS` lists `SPIN`; `KILL n` and the next prompt says it ended by Break; `FG` of a job that reads a key gets the typed key; a background `CON_IN` waits until `FG` |
 | **P5. The file lock and interrupt-driven transfers** (`feat/p5-io`) | the file lock round `ofs_enter`, `k_flush`, `blk_idle`; the SD card's transfers and the long DMA copies by their interrupts, with timed waits; the 1 s timeouts kept | `test_oo2_blk` with its fault hooks (a read error, DATAW swapped, a card that doesn't answer: still `E_IO` after 1 s); two programs each copying a large file on the same volume, both finishing with the right bytes, `fsck.oofs` clean; a `LETTER` in the foreground keeps printing while a background program reads; **the kernel-lock stress** with files (below) |
 | **P6. The console, the devices' waits, and holds** (`feat/p6-devwait`) | COM1's and COM2's transmit buffers by interrupt; the console lock round each `CON_WRITE`; `IN_READ`, `SIO_READ` and `SIO_WRITE` sleeping; each protocol card's lock, `dp_wait` on the card's event interrupt, the bell under the sound card's lock; `PROC_HOLD` | `test_oo2_dev`, `test_oo2_video`, `test_oo2_sound`, `test_oo2_kbd` unchanged; two programs writing long lines: every line whole; a background program printing doesn't slow the foreground's echo of a typed key past a slice; `PROC_HOLD`'s refusals (not the foreground, too long), its cap, and a spinner beside a holder getting no slice during the hold and one after |
+| **P8. Redirection** (`feat/p8-redirect`; after P4, needs no preemption) | the three streams in the process record, inherited; `PROC_STDIO`; the console calls following them; `CON_EWRITE`; the handle table's count; the shell's `>`, `>>`, `<`, `2>`, `2>>`, `2>&1`, its own commands through the streams; the User's Guide's and Programmer's Guide's entries | through the rig: `DIR > LIST.TXT` read back; a program's `CON_WRITE` and `CON_EWRITE` split by `2>`; `< IN.TXT` read to its end, `$1A` at the end and `CON_STATUS` 1; `>>` appends; a background `PROG > LOG.TXT &` leaves the screen unchanged and the file whole; a child inherits and the parent's streams are back after; a full volume gives a short count |
+| **P9. Pipes** (`feat/p9-pipes`; after P6, question 22) | `FS_PIPE`, the pipe's buffer and its two sleeps, the end at the last writer's close, `E_PIPE`; the shell's `|` and chains; the entries | `TYPE BIG.TXT \| COUNT` (a test program) gives the file's length for a file larger than the buffer; a writer whose reader ends gets `E_PIPE` and ends; Break in a pipeline ends the foreground and the writer follows; no handle or page left after |
 | **P7. OODOS 2.3** (`release/2.3`) | the books (chapter 2's wording, chapter 3's entries, chapter 7's foreground), `freeze-2.0.md`'s deferred rows marked built, the version, the release record | the whole oo2 suite; `make -C docs check`; the release steps as 2.1's |
 
 **The kernel-lock stress** (P3 in its first form, P5 in full): `STRESS.816 n seed` makes calls in a random order for
@@ -947,7 +998,8 @@ added to its table of what is already fixed.
     *Recommendation:* (a).
 13. **The release:** (a) OODOS 2.3 after P6 (P7), the stages merged one by one with no release between; (b) a release
     after P3 with the process calls, P4-P6 in 2.4. *Recommendation:* (a): until P5 a file call holds the CPU for its
-    length and until P6 a long `CON_WRITE` does, and a release in between would show both.
+    length and until P6 a long `CON_WRITE` does, and a release in between would show both. P8, redirection, is in
+    2.3 (question 19); P9, pipes, as question 22 says.
 14. **Break with background jobs:** (a) it ends the foreground only; a second within a second leaves for the ROM's
     monitor as now; (b) it ends every process. *Recommendation:* (a): `KILL` is for the rest.
 15. **The asks of the dual-CPU card** (section 13): (a) sent to oo-2 now as a note on "Two CPUs, reserved", for when
@@ -971,3 +1023,16 @@ added to its table of what is already fixed.
     assembly, from P2, and the smaller stacks decided for GUI programs make an overrun likelier. The kernel stacks
     get the same guard, checked on each call's return. **Decided (the owner, 2026-12-06): (a).** It reports 2.0's
     `PW_FAULT` with `E_FAULT`, so no caller sees a new value.
+
+19. **Redirection in 2.3** (section 7, stage P8): (a) yes, P8 after P4, in 2.3; (b) later, a release of its own.
+    *Recommendation:* (a): it's small, needs no preemption, and is what makes `&` usable for a job that prints.
+20. **`CON_IN` at a redirected input's end:** (a) `$1A` (^Z) on every call, `CON_STATUS` 1; (b) a new error, which a
+    2.0 program wouldn't know. *Recommendation:* (a): DOS's and CP/M's end of file, which GW-BASIC and CP/M programs
+    already know; oocc's library turns it into `EOF`.
+21. **An error stream:** (a) `CON_EWRITE`, a new call, redirected by `2>`; (b) none, errors to the output stream.
+    *Recommendation:* (a): `PROG > OUT.TXT` should still show its errors, and C's `stderr` needs somewhere to go.
+22. **Pipes:** (a) P9 in 2.3; (b) P9 in 2.4, so 2.3 isn't held for it. *Recommendation:* (b): P9 waits on P6's waits
+    and is the largest of the additions here; redirection alone already gives a background job a file.
+23. **A write to a pipe no one reads:** (a) the write fails with a new `E_PIPE`, so the writer stops; (b) the bytes
+    are thrown away and the writer runs on. *Recommendation:* (a): a writer that ran on would never end (`TYPE
+    HUGE.TXT | MORE`, MORE quit).
