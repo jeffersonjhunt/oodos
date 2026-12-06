@@ -59,6 +59,7 @@ A line is 255 characters at most.
 | ^N, or the down arrow | the next line back toward the newest; past it, an empty line |
 | ^T | the status (as [`STATUS`](03-commands.md#sh-status) says it), then the prompt and the line again |
 | ^C | drops the line, and gives a new prompt |
+| Tab | completes the last word: a command's name, a volume's, a folder's or a file's (below) |
 | Return | runs the line |
 
 On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held, until the
@@ -68,6 +69,38 @@ in either case.
 
 A word with spaces in it, a name, goes in double quotes: `TYPE "My notes"`. A `;` that starts a line, or follows a
 space, starts a comment: the rest of the line is ignored.
+
+### Tab
+
+**Tab** finishes the word the line ends with, from what is there to choose:
+
+- **the first word**, the command: the built-ins, the volumes' names, and the programs the shell would find in the
+  current folder and in `SYSTEM:/System/Commands`, named as you may type them, without `.816` or `.APP` (type the
+  dot and Tab offers the whole name);
+- **any later word**, a path: the volumes' names, and the files and folders in the current folder, or in the folder
+  the word names so far (`SYSTEM:/System/`, `../`, `APPS:`).
+
+What you typed is matched in either case, and the name is filled in as the volume keeps it: `/system/st` becomes
+`/system/Startup`. When **one** name fits, the whole of it goes in, then a `/` after a folder (Tab again goes on
+inside it), a space after a file or a command, and nothing after a volume's name, which ends with its `:`. When
+**several** fit, Tab fills in as much as they all share; Tab a second time lists them under the line, in columns,
+then shows the prompt and the line again to go on with. When **none** fits, or there is nothing more to add, the
+bell rings and the line stays as it was.
+
+A name with a space in it is put in double quotes, as a command reads it back: `TYPE My` and Tab gives
+`TYPE "My notes/`, and the quote is closed after the file's name. A command's own name can't have a space, so such a
+program isn't offered as the first word.
+
+```
+SYSTEM:/> TYPE /System/S          (Tab: SHELL.816 and Startup share only "S"; the bell)
+SYSTEM:/> TYPE /System/S          (Tab again)
+SHELL.816  Startup
+SYSTEM:/> TYPE /System/St         ("t", then Tab)
+SYSTEM:/> TYPE /System/Startup 
+```
+
+On a CP/M volume the names are the disk's, in capitals: `TYPE A:/hel` and Tab gives `TYPE A:/HELLO.TXT `.
+Tab came with the shell's version 4 (`VER`).
 
 ## Break
 

@@ -258,7 +258,7 @@ oo2_c816(DEVT "${PROGS_DIR}/devt.c")
 oo2_c816(MEMT "${PROGS_DIR}/memt.c")
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
-oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c")
+oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/asm816"

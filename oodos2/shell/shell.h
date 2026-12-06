@@ -11,7 +11,7 @@
 
 #include "os.h"
 
-#define SH_VERSION      3u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10) */
+#define SH_VERSION      4u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20) */
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path the shell builds, its 0 included */
 
@@ -45,6 +45,11 @@ extern unsigned sh_exit_code;
 
 /* ---- the built-ins (cmds.c) ---- */
 int builtin(const char *name, char *args);      /* 1 if name is a built-in (run with args), else 0 */
+const char *builtin_name(unsigned i);           /* the ith built-in's name, 0 past the last */
 void help(void);
+
+/* ---- Tab (tab.c, OODOS 2.2): the line's last word completed; echoed. The line's new length; *listed set if the
+ * matches were listed under it, and the prompt and the line must be shown again. again: the key before was Tab. ---- */
+unsigned sh_tab(char *line, unsigned len, int again, int *listed);
 
 #endif

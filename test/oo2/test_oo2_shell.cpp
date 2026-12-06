@@ -136,10 +136,10 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is 2.1's, build 19, group $00's
-    // interface 4, $03's 2 (CP/M volumes), $12's 3 (Caps Lock), the shell's 3.
+    // The shell is the second process, the kernel's child; the version is 2.1's, build 20 (the shell's Tab), group
+    // $00's interface 4, $03's 2 (CP/M volumes), $12's 3 (Caps Lock), the shell's 4 (Tab).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.1 build 19; ROM BIOS " + oodos_kit::bios() + "; the shell 3"));
+    CHECK(m.on_screen("OODOS 2.1 build 20; ROM BIOS " + oodos_kit::bios() + "; the shell 4"));
     CHECK(m.on_screen("Interfaces: $00 4, $01 1, $02 1, $03 2, $04 1, $10 2, $11 2, $12 3, $13 1, $14 1"));
 }
 
@@ -422,6 +422,123 @@ TEST(exit_starts_the_shell_again_and_monitor_leaves)
     REQUIRE(m.rig.type_usb(keys("MONITOR\r")));
     REQUIRE(m.until(MONITOR));
     CHECK(has(m.out, "OODOS: to the ROM's monitor\r\n"));
+}
+
+// ---- Tab (the shell 4, build 20: hw/future/s-tab.md) --------------------------------------------------------------
+
+namespace
+{
+    constexpr char BEL = '\x07';
+
+    /// `keys` typed on COM1 with no Return, then COM1 until `upto` has come: what was said.
+    std::string typed(Shell &m, const std::string &keys, const std::string &upto)
+    {
+        m.rig.take_output();
+        m.out.clear();
+        m.rig.type(keys);
+        const bool got = m.rig.wait_for(upto, ms(10000));
+        std::string o = m.rig.take_output();
+        if (!got)
+            std::printf("  no \"%s\" after typing \"%s\":\n%s\n", upto.c_str(), keys.c_str(), o.c_str());
+        REQUIRE(got);
+        return o;
+    }
+} // namespace
+
+TEST(tab_completes_a_built_in_and_a_program_on_the_search_path)
+{
+    Shell m;
+    // On the USB keyboard: DI is DIR alone of the built-ins (not DATE or DELETE), filled in with a space after it;
+    // Return runs it.
+    std::string o = m.usb("DI\t");
+    CHECK(has(o, "DIR \r\n"));
+    CHECK(m.on_screen("System/"));
+    CHECK(has(o, " bytes; 1 folder"));
+    // A program in SYSTEM:/System/Commands, offered as the search finds it: ASM.816 as ASM.
+    o = m.com1("AS\tx4");
+    CHECK(has(o, "ASM x4\r\n"));
+    CHECK(has(o, "ASM: exit code 4\r\n"));
+}
+
+TEST(tab_completes_a_folder_with_a_slash_then_a_file_in_it_and_quotes_a_name_with_a_space)
+{
+    Shell m;
+    std::string o = typed(m, "TYPE SYSTEM:/Sys\t", "TYPE SYSTEM:/System/");
+    CHECK(o.find(BEL) == std::string::npos);
+    o = m.com1("St\t");
+    CHECK(has(o, "Startup \r\n"));
+    CHECK(has(o, "ECHO Startup ran"));
+    // A name with a space: the word quoted from its start, the quote closed after a file, as TYPE reads it back.
+    m.com1("MKDIR \"My Notes\"");
+    m.com1("COPY /System/Startup \"My Notes/a.txt\"");
+    o = m.com1("TYPE My\ta\t");
+    CHECK(has(o, "\"My Notes/a.txt\" \r\n")); // (after the Backspaces that took back "My")
+    CHECK(has(o, "ECHO Startup ran"));
+}
+
+TEST(tab_fills_what_several_names_share_and_a_second_tab_lists_them)
+{
+    Shell m;
+    m.com1("MKDIR Work");
+    m.com1("COPY /System/Startup Work/Notes-one.txt");
+    m.com1("COPY /System/Startup Work/Notes-two.txt");
+    m.com1("MKDIR Work/Nothing");
+    // The first Tab: "Notes-" is what the two files share; no BEL, as something was added.
+    std::string o = typed(m, "ECHO Work/Notes\t", "Notes-");
+    CHECK(o.find(BEL) == std::string::npos);
+    // The second: both listed under the line, then the prompt and the line again, unchanged.
+    o = typed(m, "\t", "\r\n" + ROOT + "ECHO Work/Notes-");
+    CHECK(has(o, "Notes-one.txt"));
+    CHECK(has(o, "Notes-two.txt"));
+    CHECK(o.find("Nothing") == std::string::npos);
+    // The line goes on from there.
+    o = m.com1("t\t");
+    CHECK(has(o, "\r\nWork/Notes-two.txt\r\n"));
+    // "N" fills "No" (Nothing/, and the notes): a second Tab lists the three, the folder with its /.
+    o = typed(m, "ECHO Work/N\t\t", "\r\n" + ROOT + "ECHO Work/No");
+    CHECK(has(o, "Nothing/"));
+    m.com1("\x15");
+    // The User's Guide's example: "S" is all SHELL.816 and Startup share, so the bell; then the list.
+    o = typed(m, "TYPE /System/S\t", std::string("/System/S") + BEL);
+    o = typed(m, "\t", "\r\n" + ROOT + "TYPE /System/S");
+    CHECK(has(o, "\r\nSHELL.816  Startup\r\n")); // (in columns: the longest name and two spaces)
+    m.com1("\x15");
+}
+
+TEST(tab_with_no_match_rings_the_bell_and_leaves_the_line)
+{
+    Shell m;
+    std::string o = typed(m, "ECHO /System/Zz\t", std::string("Zz") + BEL);
+    o = m.com1("!");
+    CHECK(has(o, "\r\n/System/Zz!\r\n"));
+    // A first word that is nothing: BEL too.
+    o = typed(m, "QQ\t", std::string("QQ") + BEL);
+    o = m.com1("");
+    CHECK(has(o, "QQ: no such command or program"));
+}
+
+TEST(tab_matches_in_any_case_and_fills_in_the_name_as_stored)
+{
+    Shell m;
+    // The folder typed as typed; the name as OOFS keeps it: "system" becomes "System/", "st" "Startup".
+    std::string o = m.com1("ECHO /system/st\t");
+    CHECK(has(o, "\r\n/system/Startup\r\n"));
+    o = m.com1("echo /sYs\t");
+    CHECK(has(o, "\r\n/System/\r\n"));
+}
+
+TEST(tab_completes_a_volumes_name)
+{
+    Shell m;
+    // A first word: the volume's name and its colon, nothing after; Return makes it the current folder.
+    std::string o = m.com1("ap\t", "APPS:/> ");
+    CHECK(has(o, "APPS:\r\n"));
+    // A later word too, then its folders from there.
+    o = m.com1("ECHO sy\tSystem", "APPS:/> ");
+    CHECK(has(o, "\r\nSYSTEM:System\r\n"));
+    o = m.com1("DIR APPS:BA\t", "APPS:/> ");
+    CHECK(has(o, "DIR APPS:BAD/\r\n"));
+    CHECK(has(o, "MAGIC.816"));
 }
 
 // ---- REBOOT (build 9) ----------------------------------------------------------------------------------------------
