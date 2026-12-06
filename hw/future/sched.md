@@ -938,7 +938,7 @@ added to its table of what is already fixed.
    a stale ID turns out to matter.
 9. **Timing-sensitive programs:** (a) `PROC_HOLD`, capped at 50 ms, for the foreground and the holders of the display
    and sound cards; (b) a priority class; (c) nothing: a program sets I. *Recommendation:* (a).
-10. **Who may move the console and kill:** (a) `PROC_FG` only by the foreground itself, `PROC_KILL` by anyone but on
+10. **Who may change the foreground (which process gets the keys and Break; output isn't affected, question 2) and kill:** (a) `PROC_FG` only by the foreground itself, `PROC_KILL` by anyone but on
     the kernel's process; (b) both only by an ancestor; (c) anyone. *Recommendation:* (a): there is no protection
     anyway, and (b) stops the shell from reaching an orphan.
 11. **The file lock's reach:** (a) one lock for `OOFS.BIN`, the block layer, the cache and the SD driver; (b) a lock a
