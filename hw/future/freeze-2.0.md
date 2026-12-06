@@ -402,7 +402,7 @@ library's row.)
 | deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
 | planned | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: oocc's own library with an OODOS back end, built in oocc after its C4 (the owner, 2026-12-06: [oocc-programs.md](oocc-programs.md)) | D14, S8b, S12f |
 | deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
-| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; D2 stays "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)) | D2 |
+| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; by 2026-12-06 (oocc's figures) the small model is under vbcc on every figure, and the large model, the one OODOS programs use, 33-34% behind, which oocc's speed work is aimed at; D2 stays "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)) | D2 |
 | deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built in OODOS's vbcc build; oocc's library has `memcpy`, `memmove`, `memset` and `memcmp` in assembly (its C3(a)), which OODOS gets if D2 moves to oocc | S1 open point 6 |
 | deferred | **`DIAG` and `APPLE` from OODOS** (through `BIOS_DIAG`, `BIOS_APPLE`): not built; the ROM's monitor reaches both | D4, D7 |
 | deferred | **The printer port** as port 3 of the serial group (`SIO_LPT`): not built | S12a P10, S3 P15 |

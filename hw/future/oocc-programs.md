@@ -18,8 +18,12 @@ time. On 2026-12-06 the owner pointed at oocc, and this plan follows from what o
 - **A system layer** that all of the library's I/O goes through (`sys/sys.c`). It has two back ends: run816's host
   mailbox, and the OO-2 under the ROM monitor.
 - **Checked against gcc:** cc65's `test/val` and `test/ref` pass natively, `test/ref`'s output compared with gcc's.
-- **About level with vbcc `-O0`** after C3: liboofs's code 3.5% smaller; mkfs 1.5% and a lookup 6% faster; a 4 KB
-  create 6.7% slower, and the whole S1 trial 8% slower.
+- **Against vbcc `-O0`, on S1's trial** (oocc's figures, 2026-12-06):
+  - **The small model:** every figure now under vbcc's (a 4 KB create 5,321,742 cycles against 5,431,967).
+  - **The large model,** the one OODOS programs use (C4's): 33% behind vbcc on the create and 34% on the whole
+    run. oocc's speed work is aimed at it.
+  - After C3 (2026-12-05) it had been about level: liboofs's code 3.5% smaller, the create 6.7% and the whole trial 8%
+    slower.
 
 So OODOS's hosted library is **oocc's library with an OODOS back end**, not a second library written in oodos. What
 oocc can't yet do is run under OODOS:
