@@ -1,0 +1,25 @@
+# the expected text is real GW-BASIC 3.22's, measured under DOSBox (2026-12-06), not PC-BASIC's: a double overflow's infinity is signed in $FMULD, $FADDD and $ROUND (BX an address, never 0, at DOINF), and in DDIV's exponent check; at DINCEX, the quotient's normalising overflow, DOINF reads BH, the top byte of BX, the quotient's second word, so a quotient whose bits 47-40 are 0 gives +max where PC-BASIC gives -max (-2^126 / .5, and -2^126*(1+2^-35) / .5)
+Overflow
+-max# * 2: FF FF FF FF FF FF FF FF
+Overflow
+max# * 2: FF FF FF FF FF FF 7F FF
+Overflow
+-1.5*2^126 * 1.5: FF FF FF FF FF FF FF FF
+Overflow
+-max# * (1+2^-55): FF FF FF FF FF FF FF FF
+Overflow
+-max# + -max#: FF FF FF FF FF FF FF FF
+Overflow
+-max# - max#: FF FF FF FF FF FF FF FF
+Overflow
+-max# / .5: FF FF FF FF FF FF FF FF
+Overflow
+max# / .5: FF FF FF FF FF FF 7F FF
+Overflow
+-max# / 2^-10: FF FF FF FF FF FF FF FF
+Overflow
+-2^126 / .5: FF FF FF FF FF FF 7F FF
+Overflow
+-2^126*(1+2^-35) / .5: FF FF FF FF FF FF 7F FF
+Overflow
+-2^126*(1+2^-20) / .5: FF FF FF FF FF FF FF FF

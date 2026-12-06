@@ -1,0 +1,24 @@
+Overflow
+-max# * 2: FF FF FF FF FF FF FF FF
+Overflow
+max# * 2: FF FF FF FF FF FF 7F FF
+Overflow
+-1.5*2^126 * 1.5: FF FF FF FF FF FF FF FF
+Overflow
+-max# * (1+2^-55): FF FF FF FF FF FF FF FF
+Overflow
+-max# + -max#: FF FF FF FF FF FF FF FF
+Overflow
+-max# - max#: FF FF FF FF FF FF FF FF
+Overflow
+-max# / .5: FF FF FF FF FF FF FF FF
+Overflow
+max# / .5: FF FF FF FF FF FF 7F FF
+Overflow
+-max# / 2^-10: FF FF FF FF FF FF FF FF
+Overflow
+-2^126 / .5: FF FF FF FF FF FF FF FF
+Overflow
+-2^126*(1+2^-35) / .5: FF FF FF FF FF FF FF FF
+Overflow
+-2^126*(1+2^-20) / .5: FF FF FF FF FF FF FF FF

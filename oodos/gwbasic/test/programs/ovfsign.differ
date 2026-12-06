@@ -1,4 +1,4 @@
-# the expected text is real GW-BASIC 3.22's, measured (ooap's docs/ref.md, "Checked against real GW-BASIC 3.22 (2026-12-06)"), not PC-BASIC's: FADD clears BH, so -max + -max gives +max with Overflow (FF FF 7F FF), where PC-BASIC gives -max; FMUL's overflows after $AEXPS are signed by the product (BH its top byte, the 1983 source's FMS30 and $ROUNS), as PC-BASIC also gives; -max * (1+2^-23), the overflow in $ROUNS, wasn't among the measured cases and follows the 1983 source
+# the expected text is real GW-BASIC 3.22's, measured (ooap's docs/ref.md, "Checked against real GW-BASIC 3.22 (2026-12-06)"), not PC-BASIC's: FADD clears BH, so -max + -max gives +max with Overflow (FF FF 7F FF), where PC-BASIC gives -max; FMUL's overflows after $AEXPS are signed by the product (BH its top byte, the 1983 source's FMS30 and $ROUNS), as PC-BASIC also gives; -max * (1+2^-23), the overflow in $ROUNS, measured later the same day under DOSBox (with ovfsignd's cases), is signed too, as the 1983 source has it
 Overflow
 -1.5*2^126 * 1.5: FF FF FF FF
 Overflow
