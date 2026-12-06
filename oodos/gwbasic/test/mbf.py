@@ -464,7 +464,7 @@ def ddiv(fac, arg):
     if q >> 63:
         ah += 1
         if ah == 0x100:
-            raise Overflow((q >> 24) & 0xFF, sign, DBL)
+            raise Overflow((q >> 40) & 0xFF, sign, DBL)  # BH: the top byte of BX, the second word
     else:
         q = (q << 1) & ((1 << 64) - 1)
         if ah == 0:

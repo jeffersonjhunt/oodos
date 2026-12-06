@@ -405,7 +405,7 @@ DNRMCHK:        LDA     DBUFF+7
                 JMP     DZERO
 DINCEX:         INC     T7
                 BNE     DDRND
-                LDA     DBUFF+3        ; BX: the quotient's second word
+                LDA     DBUFF+5        ; BH: the top byte of BX, the quotient's second word
                 STA     RBH
                 JMP     OVFLS
 DDRND:          LDA     DBUFF          ; the extended bits
