@@ -45,6 +45,12 @@ Nobody. `VER` shows the shell's version, 4, for a user who wants to know Tab is 
 to 2.2's card with changes of their own, when they choose: ooe-6502's Mac app, the site's OO-2 page, and oocc's suites,
 which pin 2.1's card by its sha256 ([oocc-programs.md](oocc-programs.md), its answer 3).
 
+## The gate
+
+`tools/check.sh` in full (2026-12-06, under the gate lock) at d81028a, `OOE_6502_BUILD` an ooe-6502 build of its main
+(`f8e5ff4`, the test API 0.12.0, the pin) booting kit `oo2/0.11`: every step ok (oo1, build, sys, gwbasic, gwlocale,
+model, docs, clock, oo2, os-names, mk816, oo2-tests), test/oo2's 16 suites passed.
+
 ## The card
 
 `make -C oodos2 card OUT=<dir>` from the branch makes `<dir>/oodos2.img` (17,237,504 bytes, as 2.1's), copied as
@@ -54,6 +60,10 @@ the sha256 belongs to the one image built for this record, the one to upload:
 
 - the image, `oodos2-2.2.img`: `8ec37b30a699aceac8bc430d7eaf122d27c7805313d179341e240a60bfc94671`;
 - the gzip, `oodos2-2.2.img.gz` (118,016 bytes): `3de91a5466f1a61a31a741e6db248a927e1eaf14762f97ce70a413510c2ff63e`.
+
+**Booted** on kit `oo2/0.11` through the test API (a one-off outside the repo, with `kernel_rig.h`'s `Boot`): the
+banner's first line "OODOS 2.2 build 21", SYSTEM.OOF mounted, the prompt; `VER` on COM1 said "OODOS 2.2 build 21;
+ROM BIOS 0.11; the shell 4" and the interfaces line as above. The sha256s checked after it.
 
 **To be published,** on the owner's word: https://assets.oneoffendeavors.com/oo-2/oodos/2.2/oodos2-2.2.img.gz, with
 `oodos2-2.2.sha256` beside it; the tag `oodos-2.2` on the merge.
