@@ -689,7 +689,30 @@ version says it is there.
 
 ## The owner's answers ##
 
-Answered one at a time as the owner reviews; a question not listed here is still open.
+**The plan approved by the owner, 2026-12-06,** every question as recommended (12 answered first, below):
+
+1. (a) now, the 6502 translation run natively with 8-bit registers; (c)'s 16-bit rewrites later (GW8), each on a
+   profile and the owner's word.
+2. L1, the interpreter's variables at the workspace bank's foot; the size gate's floor 60,000 bytes.
+3. (a), one source tree shared with 1.x, gated so 1.x's binaries stay byte-identical.
+4. A plain `GWBASIC.816` with LICENSE.TXT in `SYSTEM:/System/Commands`.
+5. (a), the console's 8x16 font built in, with its CC BY-SA notice.
+6. (b), ^C breaks a BASIC program now; an input-group addition, its own small OODOS plan, lets Pause act as
+   Ctrl-Break when the group's version has it.
+7. (b), the trap poll every 8th statement; (c), an OODOS flag, asked only if GW2 measures (b) above about 2%.
+8. (a), COM2: only; COM1: Device unavailable.
+9. (a), LPT1:, LPRINT and LLIST Device unavailable until OODOS has a printer.
+10. (a), the sound card held from the first SOUND, PLAY or BEEP until SYSTEM.
+11. (a), STICK and STRIG on the game port only; gamepads deferred.
+13. SHELL, ENVIRON and IOCTL deferred.
+14. DEF SEG as section 3 maps it.
+15. CALL and USR: 65816 code in the workspace bank, entered by `JSL` with 8-bit registers.
+16. The OO-AP's four single operations, group `$15`'s contract as section 4 gives it, the card held for the session.
+17. (a), INKEY$ with nothing waiting calls `PROC_YIELD` when group `$04` has it.
+18. (a), the IBM 3.0 manual where it speaks, measured 3.22 where it is silent, each conflict brought to the owner.
+19. Yes: GW1b's harness runs on the owner's MS-DOS 3.30 / GW-BASIC 3.22 image, read-only, in a throwaway container
+    with no network, its sha256 checked; nothing of it goes into a repository. The image's place is given to the
+    builder, not written here.
 
 12. **(a), 2026-12-06:** DOS-style paths with OOFS's names: `A:` a volume (any volume's name), `\` and `/` both
     separators, names of any length kept as given, `.BAS` added where the manual says, CHDIR, MKDIR, RMDIR and FILES
