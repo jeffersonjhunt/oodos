@@ -113,6 +113,12 @@ COM1 or the USB keyboard and reads COM1 or the screen:
 And a line in `test_oo2_cpm.cpp`'s shell test: `TYPE A:/hel` and Tab on a CP/M volume gives `HELLO.TXT `, and the file
 is typed. The version lines (`VER`'s "the shell 4", the banner's build 20) are the existing tests'.
 
+## The gate ##
+
+`tools/check.sh` in full (2026-12-06, under the gate lock), `OOE_6502_BUILD` an ooe-6502 build of its main
+(`49b9e8d`, the test API 0.12.0, the pin) booting kit `oo2/0.11`: every step ok, test/oo2's 16 suites passed
+(`oo2_shell` 21 cases). `make -C oodos2 card` builds the card with the new shell.
+
 ## The 2.2 release (PROPOSED) ##
 
 Under [freeze-2.0.md's growth rules](freeze-2.0.md#c-the-growth-rules-for-2x): a key in the line editor is an addition
