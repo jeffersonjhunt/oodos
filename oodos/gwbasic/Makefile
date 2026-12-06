@@ -10,6 +10,8 @@
 #                   # test/check.py (CHECK=--timing for the cycles) and
 #                   # test/programs.py
 #   make test816    # the same tests on the 65816 build (test/run816.cpp: T1)
+#   make oracle322  # by hand: the corpus on real GW-BASIC 3.22 under DOSBox, from the
+#                   # owner's disk image (GW322_IMAGE; test/oracle322/README.md)
 #
 # The resident core is res/*.s, linked as an OODOS .COM (res.cfg); each block
 # P1-P8 is pN/*.s, linked at $C800 (blk.cfg) with the resident core's exports
@@ -253,4 +255,13 @@ test816: $(F8)/flat.bin $(BUILD)/run816
 	$(PYTHON) test/check.py --runner $(BUILD)/run816 --image $(F8)/flat.bin $(CHECK)
 	$(PYTHON) test/programs.py --runner $(BUILD)/run816 --image $(F8)/flat.bin
 
-.PHONY: all sizes test gw816 test816
+# --- GW-BASIC 3.22's oracle (hw/future/gwbasic2.md, T4; stage GW1b) ------------------------------------------------
+#
+# By hand, never a gate: the disk image is the owner's, outside the repositories, its path given by GW322_IMAGE
+# (unset: skipped). GW322_SHA256 is the sha256 the image must have, taken before and after the run.
+#   make oracle322 GW322_IMAGE=<the image>   # BUILD/oracle322/report.txt
+GW322_SHA256 ?= 4cf39e357c6e4e3aec22fc308071a9ad1236081c2b3b39fe558301ae59c84860
+oracle322:
+	GW322_SHA256=$(GW322_SHA256) sh test/oracle322/run322.sh $(BUILD)/oracle322 $(NAMES)
+
+.PHONY: all sizes test gw816 test816 oracle322

@@ -5073,7 +5073,8 @@ from the spike's measured ratios: math 1.16, interpreter 1.27, text scanning 1.3
     - **Found on the way:** GTPRMS left the flags past its count as the last statement set them, so after a COLOR
       with three parameters, SCREEN 1 or 2 read the third as an apage and gave Illegal function call (`COLOR
       7,0,1:SCREEN 1` failed on main). Every flag is cleared first (7 bytes of P6). Its mutant fails G6.
-  - **U2, Appendix A's wording** (G15): the 13 messages that differ take Appendix A's text together (checked on the
+  - **U2, Appendix A's wording** (G15; confirmed by the owner 2026-12-06 after GW1b measured real 3.22 printing the
+    1983 source's spelling: the manual stays, for all 13): the 13 messages that differ take Appendix A's text together (checked on the
     scan, A-3 to A-17): Out of data (4), Duplicate definition (10), Device timeout (24), Device fault (25), FOR without
     NEXT (26), Out of paper (27), Field overflow (50), Device I/O error (57), Device unavailable (68), Disk write
     protect (70), Disk not ready (71), Advanced feature (73), Path/file access error (75). ERR's numbers are the
