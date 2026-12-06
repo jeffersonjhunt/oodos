@@ -177,7 +177,7 @@ Proportional, no mutants.
    **Recommended: (a).** Paths with spaces are legal in OOFS, and the quotes cost a few lines.
 3. **Which OODOS oocc's suites run on.**
    - (a) The published card from S3, pinned by its sha256, as the website's OO-2 page does: today
-     `oo-2/oodos/2.1/oodos2-2.1.img.gz` on kit `oo2/0.11`. Moved by a change of its own when a new OODOS is
+     `oo-2/oodos/2.2/oodos2-2.2.img.gz` on kit `oo2/0.11`. Moved by a change of its own when a new OODOS is
      published.
    - (b) An OODOS built from a pinned oodos commit.
 
@@ -199,6 +199,8 @@ Proportional, no mutants.
 1. (a): `argv[0]` is `""`. An addition that gives the program's name comes later, only if a program needs it.
 2. (a): spaces separate words; double quotes keep spaces in a word and are removed; no escapes.
 3. (a): oocc's suites run on the published card from S3, pinned by its sha256: today
-   `oo-2/oodos/2.1/oodos2-2.1.img.gz` on kit `oo2/0.11`.
+   `oo-2/oodos/2.2/oodos2-2.2.img.gz` (the gzip's sha256 `3de91a5466f1a61a31a741e6db248a927e1eaf14762f97ce70a413510c2ff63e`)
+   on kit `oo2/0.11`. (2.1's card when this was written; 2.2, released 2026-12-06, adds only the shell's Tab, so
+   programs see no difference.)
 4. (a): the system layer lives in oocc, in `libsrc/native816/oodos/`.
 5. Yes: the owner passes this plan to oocc's agent, to plan as an oocc stage after C4.
