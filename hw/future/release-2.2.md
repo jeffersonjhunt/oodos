@@ -2,8 +2,8 @@
 
 Prepared 2026-12-06 on branch `release/2.2`, off main 9971790 (the merge of `feat/tab-complete`, build 20), on the
 owner's word that day ("prepare 2.2"), as [s-tab.md](s-tab.md#the-22-release-proposed) proposed and
-[release-2.1.md](release-2.1.md) did. **Not yet released:** the merge, the tag `oodos-2.2` and the card's upload wait
-for the owner's word, after this branch is reviewed.
+[release-2.1.md](release-2.1.md) did. **Released 2026-12-06** on the owner's word ("release 2.2: merge, tag and upload"):
+merged as oodos main ba43354, tagged `oodos-2.2`, the card uploaded.
 
 **OODOS 2.2, build 21.** `OS_TITLE` "OODOS 2.2", `OS_MINOR` 2, `OS_BUILD` 21, `OSVF_DEV` clear (as it has been since
 2.0; a release, 2.1's builds included, has never set it): the banner's first line reads "OODOS 2.2 build 21",
@@ -65,5 +65,5 @@ the sha256 belongs to the one image built for this record, the one to upload:
 banner's first line "OODOS 2.2 build 21", SYSTEM.OOF mounted, the prompt; `VER` on COM1 said "OODOS 2.2 build 21;
 ROM BIOS 0.11; the shell 4" and the interfaces line as above. The sha256s checked after it.
 
-**To be published,** on the owner's word: https://assets.oneoffendeavors.com/oo-2/oodos/2.2/oodos2-2.2.img.gz, with
+**Published** 2026-12-06: https://assets.oneoffendeavors.com/oo-2/oodos/2.2/oodos2-2.2.img.gz, with
 `oodos2-2.2.sha256` beside it; the tag `oodos-2.2` on the merge.
