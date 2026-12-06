@@ -686,3 +686,17 @@ version says it is there.
 19. **GW1b's 3.22 harness.** DOSBox in a throwaway container, your MS-DOS 3.30 / GW-BASIC 3.22 image read-only from
     where you keep it, the corpus run on it. **Recommended: yes,** with the image's place from you; nothing of it
     goes into a repository.
+
+## The owner's answers ##
+
+Answered one at a time as the owner reviews; a question not listed here is still open.
+
+12. **(a), 2026-12-06:** DOS-style paths with OOFS's names: `A:` a volume (any volume's name), `\` and `/` both
+    separators, names of any length kept as given, `.BAS` added where the manual says, CHDIR, MKDIR, RMDIR and FILES
+    on folders; a CP/M volume refuses a long name as Bad file name. Accepted with it, knowingly:
+    - **A departure from the source.** The 1983 name parser's single drive letter and 8.3 names are replaced in the
+      OEM layer; the departure is listed with the port's others, and the parser's tests cover both kinds of volume.
+    - **FILES' layout** is the shell's Tab list's: columns as wide as the longest name, as many as fit the screen's
+      width, one name a line when a name is wider than half the screen. Names are shown as stored (their case kept);
+      matching ignores case, as OOFS does.
+
