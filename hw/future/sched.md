@@ -583,7 +583,7 @@ cheapest first; **1-3 decided** (the owner, 2026-12-06, for a GUI's session mana
 5. **A guard below each stack** (question 18, **decided (a)**, the owner, 2026-12-06): bank 0's pool puts one program's stack beside another's direct
    page or stack, so an overrun today writes into another process unseen. The guard: when a stack is taken, the
    loader writes a guard word in its lowest two bytes; the switch checks the outgoing process's guard and ends a
-   process whose word has changed, as a fault (`PW_FAULT`, reported as Break is if question 6 gives no new value),
+   process whose word has changed, as a fault (2.0's `PW_FAULT`, A `E_FAULT`, as BRK and COP are: no new value),
    before the next process runs. About 10 cycles a switch. It catches an overrun at the next switch, not the write
    itself; a write that jumps over the guard (a large local array) is missed, so the books still say what a stack
    must hold. A compiler may add its own check (oocc's, if it gives one), which this doesn't replace.
@@ -969,5 +969,5 @@ added to its table of what is already fixed.
     single-tasking overrun is reported; (b) none, as today: the books say what a stack must hold, and an overrun
     corrupts its neighbour unseen. *Recommendation:* (a): about 10 cycles a switch, it protects every program, C or
     assembly, from P2, and the smaller stacks decided for GUI programs make an overrun likelier. The kernel stacks
-    get the same guard, checked on each call's return. **Decided (the owner, 2026-12-06): (a).** The report's name
-    (`PW_FAULT` or Break) follows question 6's answer.
+    get the same guard, checked on each call's return. **Decided (the owner, 2026-12-06): (a).** It reports 2.0's
+    `PW_FAULT` with `E_FAULT`, so no caller sees a new value.
