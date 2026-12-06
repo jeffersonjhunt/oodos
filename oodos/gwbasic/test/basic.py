@@ -7,7 +7,7 @@ tokenise(src) gives the bytes GW-BASIC keeps a program in (a zero, then
 lines of link, line number, tokens and a zero, then a zero link) for the
 statements and functions translated so far: PRINT, LET, IF THEN ELSE, GOTO,
 REM, END, DIM, DEFSTR DEFINT DEFSNG DEFDBL; SGN INT ABS CINT CSNG CDBL FIX,
-the string functions (LEFT$ ... HEX$, INSTR) and VARPTR; + - * / \\ MOD, the
+the string functions (LEFT$ ... HEX$, INSTR), CVS and MKS$, and VARPTR; + - * / \\ MOD, the
 relations, NOT AND OR XOR EQV IMP. Names are a letter, then letters, digits
 and dots, then a type character; string literals are kept as they are. A
 keyword is recognised only where a name would start (avoid names that begin
@@ -33,6 +33,7 @@ KEYWORDS = {"END": 0x81, "DIM": 0x86, "LET": 0x88, "GOTO": 0x89, "IF": 0x8B, "RE
 FUNCS = {"SGN": 0x84, "INT": 0x85, "ABS": 0x86, "CINT": 0x9C, "CSNG": 0x9D, "FIX": 0x9F}
 SFUNCS = {"LEFT$": 0x81, "RIGHT$": 0x82, "MID$": 0x83, "FRE": 0x8F, "LEN": 0x92, "STR$": 0x93, "VAL": 0x94,
           "ASC": 0x95, "CHR$": 0x96, "SPACE$": 0x98, "OCT$": 0x99, "HEX$": 0x9A, "CDBL": 0x9E}
+XFUNCS = {"CVS": 0x82, "MKS$": 0x85}  # $FD's (gwbasic.inc's _XF); tokenised only: run() doesn't read them
 OPS = {">": 0xE6, "=": 0xE7, "<": 0xE8, "+": 0xE9, "-": 0xEA, "*": 0xEB, "/": 0xEC, "^": 0xED, "\\": 0xF4}
 PREC = {"+": 121, "-": 121, "*": 124, "/": 124, "^": 127, "AND": 80, "OR": 70, "XOR": 60, "EQV": 50, "IMP": 40,
         "MOD": 122, "\\": 123}
@@ -58,12 +59,14 @@ def lex(line):
             after_jump = False
             continue
         if c.isalpha():
-            for k in sorted(list(KEYWORDS) + list(FUNCS) + list(SFUNCS), key=len, reverse=True):
+            for k in sorted(list(KEYWORDS) + list(FUNCS) + list(SFUNCS) + list(XFUNCS), key=len, reverse=True):
                 if line.startswith(k, i):
                     if k in FUNCS:
                         toks.append(("fn", k))
                     elif k in SFUNCS:
                         toks.append(("sfn", k))
+                    elif k in XFUNCS:
+                        toks.append(("xfn", k))
                     else:
                         toks.append(("kw", k))
                     i += len(k)
@@ -126,6 +129,8 @@ def crunch(toks):
             out += bytes([0xFF, FUNCS[t[1]]])
         elif k == "sfn":
             out += bytes([0xFF, SFUNCS[t[1]]])
+        elif k == "xfn":
+            out += bytes([0xFD, XFUNCS[t[1]]])
         elif k == "str":
             out += t[1].encode("latin-1")
         elif k == "op":

@@ -209,10 +209,10 @@ def fmuls(a, fac):
     if r & 0x80000000:
         exp += 1
         if exp == 0x100:
-            raise Overflow(0, sign)
+            raise Overflow(r >> 24, sign)  # BH: the product's top byte, so the infinity is signed
     else:
         r = (r << 1) & 0xFFFFFFFF
-    return rouns(r, exp, sign, 0)
+    return rouns(r, exp, sign, r >> 24)  # BH the same, for an overflow in $ROUNS
 
 
 def s8(x):

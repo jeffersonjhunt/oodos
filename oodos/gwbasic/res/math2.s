@@ -237,7 +237,8 @@ FMS05:          JSR     AEXPS
                 BRA     FMS37
 @inc:           INC     FACEXP
                 BNE     FMS37
-                JMP     OVFLS
+                STA     RBH            ; BH: the product's top byte, not 0,
+                JMP     OVFLS          ; so DOINF signs the infinity
 FMS37:          LDA     RBL            ; the overflow byte
                 STA     RAH
                 LDA     T0
@@ -246,6 +247,7 @@ FMS37:          LDA     RBL            ; the overflow byte
                 STA     RDH
                 LDA     T2
                 STA     RBL
+                STA     RBH            ; BH kept, for an overflow in ROUNS
                 JMP     ROUNS
 
 ; --- $INT: INT() of a single ------------------------------------------------
