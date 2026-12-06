@@ -42,6 +42,8 @@ rules: the IBM 3.0 manual where it speaks, measured 3.22 where it is silent, eac
   that 3.22 measures the source's spelling, so the record shows the conflict was seen and ruled. The other 12
   messages under G15 likely differ from 3.22 the same way, but the corpus doesn't reach them. One ruling should
   cover all 13.
+- **Ruled (the owner, 2026-12-06):** as recommended. All 13 of G15's messages keep Appendix A's wording, wherever
+  3.22 prints the 1983 source's; the `.differ`s say 3.22 was measured.
 
 ## What 3.22 confirms
 
