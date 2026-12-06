@@ -100,7 +100,7 @@ SYSTEM:/> TYPE /System/Startup
 ```
 
 On a CP/M volume the names are the disk's, in capitals: `TYPE A:/hel` and Tab gives `TYPE A:/HELLO.TXT `.
-Tab came with the shell's version 4 (`VER`).
+Tab came in OODOS 2.2, with the shell's version 4 (`VER`).
 
 ## Break
 
