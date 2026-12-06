@@ -20,7 +20,10 @@
 .include "gwbasic.inc"
 .include "os2.inc"
 
-.export BDOS816, OSX, OSCWS, OSF, OSA, OSY, OSR
+.export BDOS816, OSX, OSCWS, OSF, OSA, OSY, OSR, DMA
+.ifndef FLAT
+.import DOSFN
+.endif
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
 
@@ -69,9 +72,13 @@ BDOS816:        PHP
                 BEQ     @tset
                 CPY     #O_FRAME
                 BEQ     @frame
-                LDA     #$FF           ; a function GW1 hasn't
+.ifndef FLAT                           ; (T1's flat image has no P4, nor 816/dos.s)
+                JSR     DOSFN          ; the file calls (816/dos.s)
+                BCC     @dos
+.endif
+                LDA     #$FF           ; a function neither has
                 TAX
-                PLP
+@dos:           PLP
                 RTS
 @tget:          JSR     TGET
                 PLP

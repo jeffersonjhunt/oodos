@@ -935,7 +935,7 @@ GIO86.ASM FINLPT -> OEM res/oem.s FINLPT
 GIO86.ASM FINPRT -> OEM res/oem.s FINPRT # P4's part FINPRP (p4/gio86.s): OUTDO's run sent, FREFDB's FDB freed
 GIO86.ASM DIRDO -> p8/gwmain.s EDENT # direct from the keyboard: GONE; from a file, ERFDR (Direct statement in file)
 GIO86.ASM CLSALL -> p4/gio86.s CLSALP # its resident stub res/far4.s CLSALL (no far call with no file open)
-GIO86.ASM NAMSCN -> p4/gio86.s NAMSCN
+GIO86.ASM NAMSCN -> p4/gio86.s NAMSCN # OODOS 2.x (GW2, the owner's answer 12 (a), a departure from the source): NAMDSK takes the whole name as a path, PATHA's (816/dos.s PATHCP: "\" made "/", a volume's "name:", folders, long names), not 8.3
 GIO86.ASM NULOPM -> p4/gio86.s NULOPM # an entry, LIST's (p2/gwlist.s LIST4)
 GIO86.ASM GIOINI -> p4/gio86.s GIOINP # DOALDV in it: each device's start (DVINI); NLONLY and PTRFIL are start-up's (p2/gwinit.s, which far calls it), FILTAB MEMSIZ + 2 (OO-1), no MS-DOS vectors (MSISET), no STKLOW
 GIO86.ASM GIOTRM -> dropped: every device's end is a RET on the OO-1 (KYBTRM, LPTTRM, COMTRM, CONS's _RET; SCNTRM's function-key line is 7d's); the disk files need none (SYSTEM closes them, CLSALL), no MS-DOS vectors (MSIRST)
@@ -1307,12 +1307,12 @@ GIO86.ASM LOC -> p4/gio86.s LOC # by FILFNP
 GIO86.ASM LOF -> p4/gio86.s LOF # by FILFNP
 #
 # STMDSX's and FUNDSX's (res/ibmres.s: here ADVERR, Advanced Feature).
-GIODSK.ASM FILES -> p4/giodsk.s FILESP # its home stub p8/far4.s FILES (OO-1: the heading and bytes free there, the name evaluated there once, FILESQ: review round 1, F10); OO-1: CP/M's search record at DIRBUF, the attribute bits off; PTRWID and PTRGPS the console's (LINLEN, TTYPOS)
+GIODSK.ASM FILES -> p4/giodsk.s FILESP # its home stub p8/far4.s FILES (OO-1: the heading and bytes free there, the name evaluated there once, FILESQ: review round 1, F10); OO-1: CP/M's search record at DIRBUF, the attribute bits off; PTRWID and PTRGPS the console's (LINLEN, TTYPOS); OODOS 2.x (GW2): FILES is 816/dos.s FLS816's, from far4.s (FS_READDIR, the shell's Tab list's columns, folders with "/")
 DSKCOM.ASM FIELD -> p4/dskcom.s FIELDP # its home stub p8/far4.s FIELD
-GIODSK.ASM NAME -> p4/giodsk.s NAMEP # its home stub p8/far4.s NAME; OO-1: "?" in either name Bad file name, the new name searched for first (File already exists); an old name that is a SYS file not found (W7)
+GIODSK.ASM NAME -> p4/giodsk.s NAMEP # its home stub p8/far4.s NAME; OO-1: "?" in either name Bad file name, the new name searched for first (File already exists); an old name that is a SYS file not found (W7); OODOS 2.x (GW2): CPU816's NAMEP, paths, FS_RENAME (816/dos.s RENAM)
 DSKCOM.ASM LSET -> p3/dskcom.s LSETP # OO-1: P3 since the IBM spec's fix-up (P4's relief); its home stub p8/far4.s LSET; FRESTR's flags kept as the 8086's PUSHF
 DSKCOM.ASM RSET -> p3/dskcom.s RSETP # OO-1: P3 since the fix-up; its home stub p8/far4.s RSET
-GIODSK.ASM KILL -> p4/giodsk.s KILLP # its home stub p8/far4.s KILL; OO-1: a search (17) for C_OPEN and C_CLOS, as CP/M's open refuses "?"; SYS files passed over, each match deleted by name (W7)
+GIODSK.ASM KILL -> p4/giodsk.s KILLP # its home stub p8/far4.s KILL; OO-1: a search (17) for C_OPEN and C_CLOS, as CP/M's open refuses "?"; SYS files passed over, each match deleted by name (W7); OODOS 2.x (GW2): CPU816's KILLP, paths, "*" and "?" over FS_READDIR (816/dos.s KILW)
 GWSTS.ASM PUT -> p4/gwsts.s PUTP # its home stub p8/far4.s PUT, which (7e3) sends a graphics PUT to P5's GPUTG in screen mode; in console mode P4's GRPVER, Advanced Feature
 GWSTS.ASM GET -> p4/gwsts.s GETP # its home stub p8/far4.s GET, the same (and GET's STEP, the owner's answer 5)
 GIODSK.ASM RESET -> p4/giodsk.s RESETP # its home stub p8/far4.s RESET
@@ -1382,9 +1382,9 @@ GWSTS.ASM PLAYS -> p7/play.s PLAYP # the home block's PLAY stub, screen mode (th
 GWSTS.ASM TIMER -> p7/time.s TIMEP # OO-1: the source's TIMER is ADVERR; the manual's (p. 344): the ms counter against a base taken once at the turn of function 105's second, checked against it (7g, the owner's 2026-11-30, superseding answer 7's fraction); ON TIMER and TIMER ON/OFF/STOP the OO-1's: the resident tick hook TIMHK (answer 23), p7/time.s TIMSET, TIMONP, TIMOFP
 GWSTS.ASM ERDEV -> res/todo_i1.s ADVERR # the source's: ERDEV falls into ADVERR (STMDSX's entry); the 1983 table has no word for it
 GWSTS.ASM IOCTL -> res/todo_i1.s ADVERR # the source's: IOCTL falls into ADVERR (STMDSX's entry)
-GWSTS.ASM CHDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s CHDIR; the word added to P2's table (OO-1)
-GWSTS.ASM MKDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s MKDIR; the word added to P2's table (OO-1)
-GWSTS.ASM RMDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s RMDIR; the word added to P2's table (OO-1)
+GWSTS.ASM CHDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s CHDIR; the word added to P2's table (OO-1); OODOS 2.x (GW2): 816/dos.s DIR816, FS_CHDIR, FS_MKDIR, FS_DELETE of a folder
+GWSTS.ASM MKDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s MKDIR; the word added to P2's table (OO-1); OODOS 2.x (GW2): 816/dos.s DIR816, FS_CHDIR, FS_MKDIR, FS_DELETE of a folder
+GWSTS.ASM RMDIR -> OEM p3/oem.s DIRHK # the directory hook (P3's since the IBM spec's fix-up's review round 1) (the owner's, 2026-11-13), its home stub p8/far4.s RMDIR; the word added to P2's table (OO-1); OODOS 2.x (GW2): 816/dos.s DIR816, FS_CHDIR, FS_MKDIR, FS_DELETE of a folder
 GWSTS.ASM SHELL -> dropped: after 1.0 (O11; 7g's G4: no later 7g line left)
 GWSTS.ASM ENVIRON -> dropped: after 1.0 (O11): ENVIRON, ENVIRON$
 GWSTS.ASM VIEW -> OEM p8/far5.s VIEW # 7e4, from the IBM manual (pp. 357-361; the source's falls into ADVERR): the home block's parse and checks, P5's GVIEW (p5/gfx.s) the viewport; the word added to P2's table (VIEWRD, the owner's answer 10)
@@ -1612,7 +1612,7 @@ GIO86.ASM GETNZB -> p4/gio86.s GETNZB # OO-1: past NMFILE is Bad file number too
 GIO86.ASM PRLENC -> p4/gio86.s PRLENC
 GIO86.ASM PRLENX -> p4/gio86.s PRLENX
 GIO86.ASM VARECS -> p4/gio86.s VARECS
-GIO86.ASM PARDEV -> p4/gio86.s PARDEV # DEVSRC in it (DEVTBL, p4/giotbl.s); OO-1: drives A: to P:
+GIO86.ASM PARDEV -> p4/gio86.s PARDEV # DEVSRC in it (DEVTBL, p4/giotbl.s); OO-1: drives A: to P:; OODOS 2.x (GW2): a name before ":" that DEVTBL hasn't is a volume's (VOLNAM), any length, "A:" too
 GIO86.ASM SCAN1 -> p4/gio86.s SCAN1
 GIO86.ASM ERIFN1 -> p4/gio86.s ERIFN1
 GIO86.ASM SCNAM3 -> p4/gio86.s SCNAM3
@@ -1676,7 +1676,7 @@ DSKCOM.ASM GOODSV -> p4/dskcom.s GOODSV
 DSKCOM.ASM ENDOFS -> p4/dskcom.s ENDOFS
 GIO86.ASM PRGFIL -> p4/gio86.s PRGFIL
 GIO86.ASM PRGFIX -> p4/gio86.s NULOPN
-GIO86.ASM NAMBAS -> p4/gio86.s NAMBAS
+GIO86.ASM NAMBAS -> p4/gio86.s NAMBAS # OODOS 2.x (GW2): ".BAS" put on PATHA's last name with no "." (816/dos.s PBAS)
 GIO86.ASM NAMBAX -> p4/gio86.s NAMBAX
 GIO86.ASM NULOPN -> p4/gio86.s NULOPN
 GIO86.ASM FL0EOF -> p4/gio86.s FL0EOF

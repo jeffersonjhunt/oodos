@@ -19,6 +19,9 @@
 ;@entry DIRHK
 .export DIRHK
 .import FRMEVL, FRESTR, ERROR
+.if .defined(CPU816) .and (.not .defined(FLAT)) ; (not T1's flat image: no 816/dos.s)
+.import DIR816
+.endif
 
 ERRPAE          = 75                   ; Path/File access error
 ERRPNF          = 76                   ; Path not found
@@ -28,6 +31,20 @@ ERRPNF          = 76                   ; Path not found
 DIRHK:          PHX
                 JSR     FRMEVL         ; the path
                 JSR     FRESTR         ; a string, its temporary freed; RBL its descriptor
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; OODOS 2.x (the owner's answer 12 (a)): the name a path, 816/dos.s's
+; DIR816 the statement (FS_CHDIR, FS_MKDIR, FS_DELETE of a folder).
+                LDA     (RBL)
+                STA     RCL
+                LDY     #1
+                LDA     (RBL),Y
+                STA     PTR2
+                INY
+                LDA     (RBL),Y
+                STA     PTR2+1
+                PLX
+                JMP     DIR816
+.endif
                 PLX
                 BNE     NOTCHD
                 LDA     (RBL)          ; CHDIR: "" is the root

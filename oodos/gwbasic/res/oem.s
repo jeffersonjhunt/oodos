@@ -85,7 +85,7 @@ OUTDO:          PHP
                 LDY     PTRFIL+1       ; have a low byte of 0)
                 BEQ     @con
 @tolpt:         LDY     PTRFIL+1       ; a file's FDB is in P4's RAM, in W3's
-                CPY     #>BLK_BASE     ; window; LPT1 is $FFFF, and so is any
+                CPY     #FDB_HI        ; window; LPT1 is $FFFF, and so is any
                 BCC     @tolp1         ; other PTRFIL, as 7a had it
                 INY
                 BEQ     @tolp1

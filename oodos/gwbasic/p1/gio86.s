@@ -212,7 +212,7 @@ NOTABR:         JSR     CHRGTR         ; past ";", "," or ")"
 ; after each byte.
 PTRGPS:         LDA     PTRFIL+1       ; 0 the console; a file's FDB in W3's
                 BEQ     @con           ; window; else LPT1 ($FFFF), as OUTDO
-                CMP     #>BLK_BASE     ; has it
+                CMP     #FDB_HI        ; has it
                 BCC     @lpt
                 INC     A
                 BEQ     @lpt
@@ -231,7 +231,7 @@ PTRGPS:         LDA     PTRFIL+1       ; 0 the console; a file's FDB in W3's
 ; disk file; LPT1:'s 80, ...).
 PTRWDC:         LDA     PTRFIL+1       ; 0 the console; a file's FDB in W3's
                 BEQ     @con           ; window; else LPT1 ($FFFF), as OUTDO
-                CMP     #>BLK_BASE     ; has it
+                CMP     #FDB_HI        ; has it
                 BCC     @lpt
                 INC     A
                 BEQ     @lpt

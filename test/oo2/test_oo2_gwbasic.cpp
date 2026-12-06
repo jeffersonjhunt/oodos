@@ -4,14 +4,19 @@
  * prompt, and BASIC typed at its own, in the console's mode (its own line editing, on the console group).
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card (gwcard.img): the shell and GWBASIC.816 in /System/Commands. The cases:
+ * The card (gwcard.img): the shell and GWBASIC.816 in /System/Commands, and in its FAT root two volumes' images the
+ * file cases mount (GW: an empty OOFS volume; OLD: an OODOS 1.x RAM drive's CP/M image holding two programs as the
+ * OO-1's GW-BASIC saves them, gw/gwcpm.py). The cases:
  *   - the start: the banner, the bytes free (a bank's workspace: the figure is said, not pinned), FRE(0), SYSTEM back
  *     to the shell with every page GW-BASIC held freed;
  *   - T2: each of oodos/gwbasic/test/programs' 44 programs typed in and run, what it prints against PC-BASIC's (its
  *     .out) or the source's (its .differ), as test/programs.py checks them on the flat image;
  *   - the workspace filled (the plan's section 2, the top of the bank): arrays and strings of about 60 KB, read back;
  *   - the clock: DATE$ and TIME$ from the DS3231 as the test set it, set by DATE$ = and TIME$ =, and TIMER;
- *   - the line editor: BS, ^U and ^C.
+ *   - the line editor: BS, ^U and ^C;
+ *   - files (the owner's answer 12 (a)): the OO-1's programs loaded from the CP/M image and run; SAVE and LOAD,
+ *     tokenised and ASCII, on both volumes; a long name refused on CP/M; OPEN, PRINT #, INPUT #, APPEND and random
+ *     access on both; File already open; CHDIR, MKDIR, RMDIR and FILES on folders, FILES's columns; KILL and NAME.
  * The stack's depth (the header's stack, GW816_STACK in oodos/gwbasic/Makefile) and OS_CALL's cost are measured here
  * and said, not pinned.
  */
@@ -402,4 +407,152 @@ int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
     return oodos_test::run_all();
+}
+
+namespace
+{
+    /// gwcard.img booted, its two volumes mounted by the shell (GW: the OOFS one, OLD: the CP/M one), GW-BASIC
+    /// started.
+    struct GwFiles : Gw
+    {
+        GwFiles()
+        {
+            command(*this, "MOUNT GW: GWV.IMG");
+            REQUIRE(prompt(*this));
+            command(*this, "MOUNT OLD: GWCPM.IMG");
+            REQUIRE(prompt(*this));
+            start();
+        }
+        /// A program typed in after NEW, its lines stored (no RUN).
+        void enter(const std::vector<std::string> &lines)
+        {
+            REQUIRE(say("NEW", 60000, "\x15") == "");
+            for (const std::string &l : lines)
+            {
+                rig.type(l + "\r");
+                REQUIRE(until(l + "\r", 10000));
+            }
+        }
+        /// FILES's listing, its last line (" n Bytes free": the volume's, not pinned) checked and taken off.
+        std::string files(const std::string &args = "")
+        {
+            std::string o = say("FILES" + (args.empty() ? "" : " " + args));
+            const size_t end = o.size() >= 2 ? o.rfind("\r\n", o.size() - 3) : std::string::npos;
+            const std::string last = end == std::string::npos ? o : o.substr(end + 2);
+            if (last.size() > 13 && last.compare(last.size() - 13, 13, " Bytes free\r\n") == 0 && last[0] == ' ' &&
+                number_in(last) >= 0)
+                o.erase(end + 2);
+            else
+                o += "<no Bytes free>";
+            return o;
+        }
+    };
+} // namespace
+
+TEST(files_save_and_load_on_oofs_and_cpm_volumes_and_the_oo1s_programs_from_a_cpm_image)
+{
+    GwFiles m;
+    // 1.x's saves, on a 1.x drive's CP/M image: a tokenised one (its line links at 1.x's addresses) and an ASCII one
+    REQUIRE(same(m.say("LOAD \"OLD:OO1\""), ""));
+    const std::string oo1 = "10 A=6*7\r\n20 PRINT \"SAVED ON THE OO-1\";A\r\n"
+                            "30 IF A>40 THEN PRINT \"BIG\" ELSE PRINT \"SMALL\"\r\n40 END\r\n";
+    CHECK(same(m.say("LIST"), oo1));
+    CHECK(same(m.say("RUN"), "SAVED ON THE OO-1 42 \r\nBIG\r\n"));
+    REQUIRE(same(m.say("LOAD \"OLD:OO1A.BAS\""), ""));
+    CHECK(same(m.say("RUN"), " 1  2  3 ASCII FROM THE OO-1\r\n"));
+    // saved and loaded again, tokenised and ASCII, on each kind of volume; ".BAS" added where the name has no "."
+    REQUIRE(same(m.say("LOAD \"OLD:OO1\""), ""));
+    CHECK(same(m.say("SAVE \"GW:/PROG\""), ""));
+    CHECK(same(m.say("SAVE \"GW:\\PROGA.TXT\",A"), ""));
+    CHECK(same(m.say("SAVE \"OLD:PROG\""), ""));
+    CHECK(same(m.say("SAVE \"OLD:PROGA.\",A"), "")); // (a "." ending the name: no ".BAS", and the "." dropped)
+    CHECK(same(m.files("\"GW:\""), "GW:\r\nPROG.BAS   PROGA.TXT\r\n"));
+    CHECK(same(m.files("\"OLD:PROG*.*\""), "OLD:\r\nPROG.BAS  PROGA\r\n"));
+    for (const char *name : {"\"GW:PROG\"", "\"GW:/PROGA.TXT\"", "\"OLD:PROG.BAS\"", "\"old:proga.\""})
+    {
+        REQUIRE(m.say("NEW") == "");
+        CHECK(same(m.say(std::string("LOAD ") + name), ""));
+        CHECK(same(m.say("LIST"), oo1));
+    }
+    CHECK(same(m.say("RUN \"GW:PROG\""), "SAVED ON THE OO-1 42 \r\nBIG\r\n"));
+    // a CP/M volume's names are 8.3: a longer one is Bad file name; OOFS keeps it
+    CHECK(same(m.say("SAVE \"OLD:AVERYLONGNAME\""), "Bad file name\r\n"));
+    CHECK(same(m.say("SAVE \"GW:A very long name, kept as given\""), ""));
+    CHECK(same(m.files("\"GW:A VERY*\""), "GW:\r\nA very long name, kept as given.BAS\r\n"));
+    CHECK(same(m.say("LOAD \"GW:NOPE\""), "File not found\r\n"));
+    CHECK(same(m.say("LOAD \"NOVOLUME:X\""), "File not found\r\n"));
+    CHECK(same(m.say("SAVE \"GW:BAD*NAME\""), "Bad file name\r\n"));
+}
+
+TEST(files_open_print_input_append_random_access_and_file_already_open_on_both_volumes)
+{
+    GwFiles m;
+    for (const std::string vol : {"GW:", "OLD:"})
+    {
+        std::printf("  %s\n", vol.c_str());
+        const std::string f = "\"" + vol + "DATA.TXT\"", r = "\"" + vol + "RND.DAT\"";
+        m.enter({"10 OPEN \"O\",#1," + f, "20 PRINT #1,\"ONE,42\"", "30 PRINT #1,\"SECOND\"",
+                                    "40 CLOSE #1", "50 OPEN \"A\",#1," + f, "60 PRINT #1,\"THIRD\"", "70 CLOSE",
+                                    "80 OPEN \"I\",#1," + f, "90 INPUT #1,A$,N", "100 LINE INPUT #1,B$",
+                                    "110 LINE INPUT #1,C$", "120 PRINT A$;N;B$;C$;EOF(1);LOF(1)", "130 CLOSE"});
+        // the file: "ONE,42", "SECOND" and (APPEND's) "THIRD", each ended by CR LF, and the ^Z the close writes
+        CHECK(same(m.say("RUN"), "ONE 42 SECONDTHIRD-1  24 \r\n"));
+        m.enter({"10 OPEN \"R\",#2," + r + ",32", "20 FIELD #2,20 AS N$,4 AS V$",
+              "30 FOR I=1 TO 5:LSET N$=\"REC\"+STR$(I):LSET V$=MKS$(I*1.5):PUT #2,I:NEXT",
+              "40 GET #2,3:PRINT N$;CVS(V$)", "50 GET #2,5:PRINT N$;CVS(V$);LOF(2);LOC(2)", "60 CLOSE",
+              "70 OPEN \"R\",#1," + r + ",32:FIELD #1,20 AS N$:GET #1,2:PRINT N$;LOF(1):CLOSE"});
+        CHECK(same(m.say("RUN"), "REC 3                4.5 \r\nREC 5                7.5  160  5 \r\nREC 2                160 \r\n"));
+        // open twice for output, or for output and append: File already open; KILL and NAME of it too
+        CHECK(same(m.say("OPEN \"O\",#1," + f), ""));
+        CHECK(same(m.say("OPEN \"A\",#2," + f), "File already open\r\n"));
+        CHECK(same(m.say("OPEN \"O\",#2,\"" + vol + "data.txt\""), "File already open\r\n"));
+        CHECK(same(m.say("KILL " + f), "File already open\r\n"));
+        CHECK(same(m.say("NAME " + f + " AS \"" + vol + "OTHER.TXT\""), "File already open\r\n"));
+        CHECK(same(m.say("CLOSE"), ""));
+        CHECK(same(m.say("KILL " + f), ""));
+        CHECK(same(m.say("OPEN \"I\",#1," + f), "File not found\r\n"));
+    }
+}
+
+TEST(files_chdir_mkdir_rmdir_and_files_on_folders_kill_and_name)
+{
+    GwFiles m;
+    CHECK(same(m.say("CHDIR \"GW:\""), ""));
+    CHECK(same(m.say("MKDIR \"SUB\""), ""));
+    CHECK(same(m.say("MKDIR \"GW:/SUB\""), "Path/file access error\r\n")); // (there already)
+    CHECK(same(m.say("CHDIR \"SUB\""), ""));
+    CHECK(same(m.say("SAVE \"INSUB\""), ""));
+    CHECK(same(m.files(), "GW:/SUB\r\nINSUB.BAS\r\n")); // the current folder's, PROC_CWD's name
+    CHECK(same(m.say("CHDIR \"..\""), ""));
+    CHECK(same(m.files(), "GW:/\r\nSUB/\r\n"));
+    CHECK(same(m.files("\"SUB\""), "SUB\r\nINSUB.BAS\r\n"));
+    CHECK(same(m.files("\"GW:\\SUB\\*.BAS\""), "GW:/SUB\r\nINSUB.BAS\r\n"));
+    CHECK(same(m.say("LOAD \"SUB/INSUB\""), ""));
+    CHECK(same(m.say("RMDIR \"SUB\""), "Path/file access error\r\n")); // (not empty)
+    CHECK(same(m.say("RMDIR \"SUB\\INSUB.BAS\""), "Path not found\r\n")); // (a file)
+    CHECK(same(m.say("CHDIR \"NOPE\""), "Path not found\r\n"));
+    CHECK(same(m.say("KILL \"SUB\\INSUB.BAS\""), ""));
+    CHECK(same(m.say("RMDIR \"SUB\""), ""));
+    CHECK(same(m.say("CHDIR \"SUB\""), "Path not found\r\n"));
+    CHECK(same(m.say("MKDIR \"OLD:D\""), "Path/file access error\r\n")); // a CP/M volume has no folders
+    CHECK(same(m.say("FILES \"*.ZZZ\""), "GW:/\r\nFile not found\r\n"));
+    // the shell's Tab list's layout: columns as wide as the longest name and two, as many as fit 80
+    m.enter({"10 FOR I=1 TO 12:OPEN \"O\",#1,\"N\"+RIGHT$(STR$(100+I),2)+\".DAT\":CLOSE:NEXT"});
+    REQUIRE(same(m.say("RUN"), ""));
+    CHECK(same(m.files(), "GW:/\r\nN01.DAT  N02.DAT  N03.DAT  N04.DAT  N05.DAT  N06.DAT  N07.DAT  N08.DAT\r\n"
+                          "N09.DAT  N10.DAT  N11.DAT  N12.DAT\r\n"));
+    CHECK(same(m.files("\"n0?.dat\""), "GW:/\r\nN01.DAT  N02.DAT  N03.DAT  N04.DAT  N05.DAT  N06.DAT  N07.DAT  "
+                                       "N08.DAT\r\nN09.DAT\r\n")); // (matching ignores case)
+    CHECK(same(m.say("KILL \"N1?.DAT\""), ""));
+    CHECK(same(m.say("KILL \"N1?.DAT\""), "File not found\r\n"));
+    CHECK(same(m.say("NAME \"N01.DAT\" AS \"renamed.dat\""), ""));
+    CHECK(same(m.say("NAME \"N02.DAT\" AS \"RENAMED.DAT\""), "File already exists\r\n"));
+    CHECK(same(m.say("NAME \"N02.DAT\" AS \"OLD:N02.DAT\""), "Rename across disks\r\n"));
+    CHECK(same(m.say("NAME \"NOPE.DAT\" AS \"N99.DAT\""), "File not found\r\n"));
+    const std::string longer = "a name longer than half of the screen's width.txt"; // (49: one name a line)
+    CHECK(same(m.say("OPEN \"O\",#1,\"" + longer + "\":CLOSE"), ""));
+    CHECK(same(m.files("\"*.*\""), "GW:/\r\n" + longer + "\r\nN02.DAT\r\nN03.DAT\r\nN04.DAT\r\nN05.DAT\r\nN06.DAT\r\n"
+                                   "N07.DAT\r\nN08.DAT\r\nN09.DAT\r\nrenamed.dat\r\n"));
+    CHECK(same(m.say("KILL \"*.DAT\""), ""));
+    CHECK(same(m.files("\"OLD:\""), "OLD:\r\nOO1.BAS   OO1A.BAS\r\n"));
 }
