@@ -94,3 +94,9 @@ is known to print, and four of `basic.py`'s random expressions) on the flat imag
 them. `check.py --write-programs DIR` writes the same seven as BASIC text (`spk_*.bas`, the random ones seeded so
 the files stay as committed), which test_gwbasic_core types into GW-BASIC and checks against PC-BASIC
 (`emulator/test/host/gwbasic/`).
+
+## GW-BASIC 3.22's oracle (T4)
+
+`oracle322/` runs these programs, and ooap's vectors as programs, on real GW-BASIC 3.22 under DOSBox, by hand from
+the owner's disk image (`make oracle322 GW322_IMAGE=...`; skipped without it): stage GW1b. Its README says how, and
+its FINDINGS.md lists where 3.22 differs from the expected outputs, for the owner.
