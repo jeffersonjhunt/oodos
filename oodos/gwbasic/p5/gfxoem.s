@@ -140,7 +140,7 @@ MAPXYC:         LDA     RCL            ; 7e4: the viewport's corner added, CX an
                 RTS
 MAPABS:         STZ     T3             ; 7e5: the offset's third byte (MAPC's)
                 LDX     GMX
-                JMP     (MAPV - 2,X)
+                JMP     (.loword(MAPV - 2),X)
 
 ; The tiles: T2:T1 the byte's offset (above).
 MAPT:           LDA     RDL            ; (y mod 8) x 4
@@ -222,7 +222,7 @@ MXB:            LDA     RCH            ; + x / 8
 :               LDA     RCL
                 AND     #7
                 TAX
-                LDA     BIT7,X
+                LDA     CS BIT7,X
 ; MAPC: CMASK A; GXP the offset T2:T1's place in W1, its bank mapped. 7e5:
 ; the offset three bytes, T3 the third: its bank its bits 14 and up.
 MAPC:           STA     CMASK
@@ -245,7 +245,7 @@ MAPC:           STA     CMASK
 ; bank off the page (past the screen: no pixel is drawn there) is only noted.
 NEWBNK:         STA     CBANK
                 LDX     GMODEV
-                CMP     GNBNK - 1,X
+                CMP     CS GNBNK - 1,X
                 BCS     @x
                 STA     MAPBANK
                 LSR     A              ; x 64 card pages, 16 bits (7g: banks 0-29):
@@ -318,7 +318,7 @@ REMAP:          LDA     CBANK
 ; --- SETC, READC, NSETCX ----------------------------------------------------------------------
 
 SETC:           LDX     GMX
-                JMP     (SETV - 2,X)
+                JMP     (.loword(SETV - 2),X)
 SETT:           LDA     (GXP)          ; the old pixel's bits replaced by CPAT's
                 EOR     CPAT
                 AND     CMASK
@@ -376,7 +376,7 @@ SETM:           LDA     (GXP)
 READC:          LDA     (GXP)
                 AND     CMASK
                 LDX     GMODEV
-                LDY     PIXBIT,X
+                LDYX    PIXBIT
                 DEY
                 BEQ     @m             ; a bit
                 BIT     CMASK          ; the left pixel, or the byte: bit 7
@@ -398,24 +398,24 @@ READC:          LDA     (GXP)
 ; last pixel to the next byte's first.
 NSETCX:         LDX     GMODEV
                 LDA     CMASK
-                CMP     NSFST - 1,X
+                CMP     CS NSFST - 1,X
                 BNE     @one
                 LDA     RBH
                 BNE     @byte
                 LDA     RBL
-                CMP     NSPPB - 1,X
+                CMP     CS NSPPB - 1,X
                 BCC     @one
 @byte:          LDA     #$FF
                 STA     CMASK
                 JSR     SETC
                 LDX     GMODEV
-                LDA     NSLST - 1,X
+                LDA     CS NSLST - 1,X
                 STA     CMASK
                 JSR     RIGHTC
                 LDX     GMODEV
                 SEC
                 LDA     RBL
-                SBC     NSPPB - 1,X
+                SBC     CS NSPPB - 1,X
                 STA     RBL
                 BCS     @n
                 DEC     RBH
@@ -457,13 +457,13 @@ STOREC:         LDX     #CSIZ - 1
 ; --- The moves --------------------------------------------------------------------------------
 
 RIGHTC:         LDX     GMX
-                JMP     (RIGHTV - 2,X)
+                JMP     (.loword(RIGHTV - 2),X)
 LEFTC:          LDX     GMX
-                JMP     (LEFTV - 2,X)
+                JMP     (.loword(LEFTV - 2),X)
 DOWNC:          LDX     GMX
-                JMP     (DOWNV - 2,X)
+                JMP     (.loword(DOWNV - 2),X)
 UPC:            LDX     GMX
-                JMP     (UPV - 2,X)
+                JMP     (.loword(UPV - 2),X)
 
 ; The tiles. Right: the right pixel of the byte, else the next byte, the
 ; next tile's from the row's last (32 - 3 on).
@@ -737,9 +737,9 @@ TEDGE:          SEC
                 RTS
 
 PNTINI:         LDX     GMODEV
-                CMP     PIXMSK,X
+                CMP     CS PIXMSK,X
                 BCC     :+
-                LDA     PIXMSK,X
+                LDA     CS PIXMSK,X
 :               STA     PBORD
                 CLC
                 RTS
@@ -819,7 +819,7 @@ TRX:            RTS
 
 TSET:           JSR     PIXSIZ         ; 2, 1: a pixel's bits (7e5: 8, 4, 1 too)
                 STA     TBITS
-                LDA     TPNT - 1,X     ; the pixels a byte: 4, 8 (1, 2, 8); less one
+                LDA     CS TPNT - 1,X  ; the pixels a byte: 4, 8 (1, 2, 8); less one
                 STA     TPN
                 DEC     A
                 STA     TPM
@@ -900,16 +900,16 @@ TEND:           BIT     TILEF
 PGINIT:         STA     GPACT
                 ASL     A
                 TAX
-                LDA     GOPT,X
+                LDA     CS GOPT,X
                 STA     GOPV
-                LDA     GOPT + 1,X
+                LDA     CS GOPT + 1,X
                 STA     GOPV + 1
                 LDA     CPAT
                 STA     GPCPAT
                 LDX     GMODEV
-                LDA     PIXMSK,X       ; a pixel's bits: 3, 1
+                LDA     CS PIXMSK,X    ; a pixel's bits: 3, 1
                 STA     GOU
-                LDA     GOUBT - 1,X    ; a byte's: $33 (two nibbles), $FF
+                LDA     CS GOUBT - 1,X ; a byte's: $33 (two nibbles), $FF
                 STA     GOUB
                 JSR     PIXSIZ
                 STA     GPPN
@@ -967,7 +967,7 @@ PGPCE:          LDA     GPRL + 1
                 STZ     GPNB
                 LDX     GMODEV
                 LDA     CMASK
-                CMP     NSFST - 1,X
+                CMP     CS NSFST - 1,X
                 BNE     @p
                 CPX     #GM_TILE
                 BNE     :+
@@ -1300,13 +1300,13 @@ GBWR:           STX     GDN
                 LSR     A
                 LSR     A
                 TAX
-                LDA     T16,X
+                LDA     CS T16,X
                 STA     (GXP)
                 INC     GXP
                 LDA     (PTR),Y
                 AND     #$0F
                 TAX
-                LDA     T16,X
+                LDA     CS T16,X
                 STA     (GXP)
                 INY
                 LDA     CXB            ; (TSTEP, inline)
@@ -1327,14 +1327,14 @@ GBWR:           STX     GDN
                 LSR     A
                 LSR     A
                 TAX
-                LDA     T16,X
+                LDA     CS T16,X
                 JSR     GOPB
                 STA     (GXP)
                 INC     GXP
                 LDA     (PTR),Y
                 AND     #$0F
                 TAX
-                LDA     T16,X
+                LDA     CS T16,X
                 JSR     GOPB
                 STA     (GXP)
                 INY
@@ -1373,7 +1373,7 @@ GNXHI:          PHX
 ; GOPB: A the array's bits (a card byte, or a tile byte's two nibbles) by
 ; the action with (GXP)'s. GOPP: A the array's pixel by the action with
 ; GOLD's; the caller masks it (GOU).
-GOPB:           JMP     (GOPV)
+GOPB:           JMPI    GOPV
 GBOR:           ORA     (GXP)
                 RTS
 GBAND:          AND     (GXP)
@@ -1404,12 +1404,12 @@ GOPP:           LDX     GPACT
 ; By mode, 1 and 2.
 ; 7e5: and 3-5, SCREEN 10, 11, 12 (one row a pixel: SETT, no twin); 7g: and
 ; 6, SCREEN 13 (SCREEN 10's but for its rows of 1,024 and its 30 banks).
-MAPV:           .word   MAPT, MAPM, MAP10, MAP11, MAP12, MAP13
-SETV:           .word   SETT, SETM, SETT, SETT, SETT, SETT
-RIGHTV:         .word   RIGHTT, RIGHTM, RIGHT10, RIGHT11, RIGHTM, RIGHT10
-LEFTV:          .word   LEFTT, LEFTM, LEFT10, LEFT11, LEFTM, LEFT10
-DOWNV:          .word   DOWNT, DOWNM, DOWN256, DOWN256, DOWN12, DOWN13
-UPV:            .word   UPT, UPM, UP256, UP256, UP12, UP13
+MAPV:           .addr   MAPT, MAPM, MAP10, MAP11, MAP12, MAP13
+SETV:           .addr   SETT, SETM, SETT, SETT, SETT, SETT
+RIGHTV:         .addr   RIGHTT, RIGHTM, RIGHT10, RIGHT11, RIGHTM, RIGHT10
+LEFTV:          .addr   LEFTT, LEFTM, LEFT10, LEFT11, LEFTM, LEFT10
+DOWNV:          .addr   DOWNT, DOWNM, DOWN256, DOWN256, DOWN12, DOWN13
+UPV:            .addr   UPT, UPM, UP256, UP256, UP12, UP13
 BIT7:           .byte   $80, $40, $20, $10, $08, $04, $02, $01
 NSFST:          .byte   $F0, $80, $FF, $F0, $80, $FF ; NSETCX's: a byte's first pixel (7e5:
 NSLST:          .byte   $0F, $01, $FF, $0F, $01, $FF ;   bytes, by GMODEV from 1), its last,
@@ -1417,7 +1417,7 @@ NSPPB:          .byte   2, 8, 1, 2, 8, 1 ;   its pixels
 GNBNK:          .byte   3, 3, 4, 8, 3, 30 ; 7e5: the page's banks (NEWBNK; 7g: SCREEN 13's 30)
 TPNT:           .byte   4, 8, 1, 2, 8, 1 ; 7e5: a tile byte's pixels (TSET: 8 / the bits)
 GOUBT:          .byte   $33, $FF, $FF, $FF, $FF, $FF ; 7e3: GBPRE's complement, by mode (1-6)
-GOPT:           .word   GBOR, GBAND, GBPRE, GBPS, GBXOR ; 7e3: GOPB's, by action
+GOPT:           .addr   GBOR, GBAND, GBPRE, GBPS, GBXOR ; 7e3: GOPB's, by action
 ; 7e3: T16, a CGA nibble (two pixels, the left in bits 3-2) as a tile byte
 ; (the left pixel's nibble high).
 T16:            .byte   $00, $01, $02, $03, $10, $11, $12, $13

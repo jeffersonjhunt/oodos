@@ -175,7 +175,7 @@ GPUTRS:         JMP     NOTFN2
 ; it is there (TXTPTR past it), Z clear if not (TXTPTR where it differs).
 CHKRES:         STA     KRP
                 STX     KRP+1
-@l:             LDA     (KRP)
+@l:             LDA     CPTR(KRP)
                 BNE     :+
                 RTS
 :               STA     KCH
@@ -198,9 +198,9 @@ NOTGOS:         LDA     KSRC
                 SBC     #'A'
                 ASL     A
                 TAX
-                LDA     ALPTAB,X
+                LDA     CS ALPTAB,X
                 STA     KRP
-                LDA     ALPTAB+1,X
+                LDA     CS ALPTAB+1,X
                 STA     KRP+1
                 INCW    TXTPTR
 TRYAGA:         LDA     TXTPTR
@@ -209,21 +209,21 @@ TRYAGA:         LDA     TXTPTR
                 STA     KSRC+1
 LOPPSI:         JSR     MAKUPL
                 STA     KCH
-                LDA     (KRP)
+                LDA     CPTR(KRP)
                 AND     #$7F
                 BNE     :+
                 JMP     NOTRES         ; the end of this letter's words
 :               INCW    TXTPTR
                 CMP     KCH
                 BNE     LOPSKP
-                LDA     (KRP)
+                LDA     CPTR(KRP)
                 INCW    KRP
                 ORA     #0
                 BPL     LOPPSI         ; more of the word
                 LDA     KCH            ; TAB( and SPC(: anything may follow
                 CMP     #'('
                 BEQ     ISRESW
-                LDA     (KRP)          ; and FN and USR
+                LDA     CPTR(KRP)          ; and FN and USR
                 CMP     #FN_TK
                 BEQ     ISRESW
                 CMP     #USR_TK
@@ -233,7 +233,7 @@ LOPPSI:         JSR     MAKUPL
                 BEQ     NOTRES
                 JSR     TSTANM
                 BCC     NOTRES
-ISRESW:         LDA     (KRP)          ; the token
+ISRESW:         LDA     CPTR(KRP)          ; the token
                 BPL     :+
                 JMP     NOTFNT         ; a statement or operator
 :               ORA     #$80           ; a function: $FF and its token
@@ -250,7 +250,7 @@ LOPSKP:         LDA     KSRC           ; the next word
                 STA     TXTPTR
                 LDA     KSRC+1
                 STA     TXTPTR+1
-@sk:            LDA     (KRP)
+@sk:            LDA     CPTR(KRP)
                 INCW    KRP
                 ORA     #0
                 BPL     @sk
@@ -269,7 +269,7 @@ NOTFNT:         PHA                    ; (DECW takes A)
 NOTFN2:         PHA
                 STA     KCH
                 LDX     #0
-NOTFN3:         LDA     LINRES,X
+NOTFN3:         LDA     CS LINRES,X
                 BEQ     NOTFN4
                 INX
                 CMP     KCH
@@ -369,7 +369,7 @@ MOVCON:         LDA     0,X
 ; SRCSPC: a special character's token (SPCTAB), which ends a name; or the
 ; character itself (a control character as a space, but tab and line feed).
 SRCSPC:         LDX     #0
-SRCSP2:         LDA     SPCTAB,X
+SRCSP2:         LDA     CS SPCTAB,X
                 AND     #$7F
                 BEQ     NOTRS5
                 INX
@@ -377,7 +377,7 @@ SRCSP2:         LDA     SPCTAB,X
                 BEQ     :+
                 INX
                 BRA     SRCSP2
-:               LDA     SPCTAB,X
+:               LDA     CS SPCTAB,X
                 BRA     NOTRS1
 NOTRS5:         LDA     (TXTPTR)
                 CMP     #' '
@@ -856,7 +856,7 @@ CHGPTR:         LDA     TXTPTR
                 STA     PTR
                 LDA     #>LINM
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 LDA     RDL
                 STA     RBL
                 LDA     RDH
@@ -936,7 +936,7 @@ NTDERR:         STA     KCH
                 STA     PTR
                 LDA     #>ERRTAB
                 STA     PTR+1
-LEPSKP:         LDA     (PTR)          ; past KCH messages
+LEPSKP:         LDA     CPTR(PTR)      ; past KCH messages
                 INCW    PTR
                 ORA     #0
                 BNE     LEPSKP
@@ -946,12 +946,12 @@ LEPSKP:         LDA     (PTR)          ; past KCH messages
                 STA     RBL
                 LDA     ERRLIN+1
                 STA     RBH
-ERRFIN:         LDA     (PTR)
+ERRFIN:         LDA     CPTR(PTR)
                 CMP     #'?'           ; a gap in the table
                 BNE     ERRFN1
                 LDA     #ERRUE1
                 BRA     NTDER2
-ERRFN1:         JSR     STROUT
+ERRFN1:         JSR     STROUTC
                 LDA     RBL
                 CMP     #<65534
                 BNE     :+
@@ -984,7 +984,7 @@ INPRT:          LDA     #<INTXT
                 STA     PTR
                 LDA     #>INTXT
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 FJSR    LINPRT
                 RTS
 

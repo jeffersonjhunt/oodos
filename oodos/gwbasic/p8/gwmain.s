@@ -262,7 +262,7 @@ SNGFOR:         JSR     FRCSNG         ; a single loop: the limit
                 LDY     #12
                 JSR     FACFOR
                 LDY     #11            ; the step: 1.0, or the formula's
-@one:           LDA     ONE-8,Y
+@one:           TABY    LDA, ONE-8
                 STA     (FORPTR),Y
                 DEY
                 CPY     #8
@@ -557,7 +557,7 @@ READY:          JSR     FTSITE
                 STA     PTR
                 LDA     #>REDDY
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
 REPINI:         LDA     ERRFLG         ; a Syntax error: its line to edit
                 CMP     #ERRSN
                 BNE     MAIN

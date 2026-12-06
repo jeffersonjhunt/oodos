@@ -206,7 +206,7 @@ KXLAT:          STZ     KTWO
 :               LDA     KMOD
                 AND     #K_ALT
                 BEQ     :+
-                LDA     ALTLET,X
+                LDA     CS ALTLET,X
                 JMP     KTW
 :               TXA
                 CLC
@@ -224,19 +224,19 @@ KXLAT:          STZ     KTWO
 :               TXA
                 JMP     KONE
 KX_pairs:         CMP     #$39
-                BCS     KX_fkeys
+                BCSX    KX_fkeys
                 LDA     KMOD
                 AND     #K_CTRL
                 BEQ     KX_plain
                 LDX     #CTLN - 1      ; Ctrl and a key: the PC's few
-KX_c:             LDA     CTLU,X
+KX_c:             LDA     CS CTLU,X
                 CMP     KUSE
                 BEQ     KX_cf
                 DEX
                 BPL     KX_c
 KNO:            SEC
                 RTS
-KX_cf:            LDA     CTLC,X
+KX_cf:            LDA     CS CTLC,X
                 JNE     KONE
                 LDA     #3             ; Ctrl-2: 0, 3
                 JMP     KTW
@@ -270,7 +270,7 @@ KX_pl:            LDA     KUSE
                 AND     #K_SHIFT
                 BEQ     :+
                 INX
-:               LDA     KPAIR,X
+:               LDA     CS KPAIR,X
                 JEQ     KNO
 KONE:           STA     KC1
                 CLC
@@ -319,9 +319,9 @@ KX_nav:           CMP     #$49
                 LDA     KMOD
                 AND     #K_CTRL
                 BEQ     :+
-                LDA     NAVC,X
+                LDA     CS NAVC,X
                 JMP     KTW
-:               LDA     NAVP,X
+:               LDA     CS NAVP,X
                 JMP     KTW
 KX_pad:           CMP     #$54
                 JCC     KNO
@@ -330,7 +330,7 @@ KX_pad:           CMP     #$54
                 SEC
                 SBC     #$54
                 TAX
-                LDA     KPAD,X
+                LDA     CS KPAD,X
                 JMP     KONE
 
 ; KLEDS: the keyboard's lights (function 81's IN_LEDS): Caps Lock as CAPS, Num Lock on.
@@ -368,7 +368,7 @@ KTRAP:          LDA     KTWO           ; keys 1-14: F1-F10 (59-68), 72 75 77 80
                 BCC     @hit
                 LDX     #3
 :               LDA     KC2
-                CMP     KCUR,X
+                CMP     CS KCUR,X
                 BEQ     @cur
                 DEX
                 BPL     :-
@@ -450,12 +450,12 @@ KEYIN:          JSR     KEYSIN
                 BNE     @one
                 JSR     KEYSIN
                 LDX     #EDCNT - 1
-@f:             CMP     EDSCN,X
+@f:             CMP     CS EDSCN,X
                 BEQ     @fn
                 DEX
                 BPL     @f
                 BRA     KEYIN          ; none: passed over (IGNNFK's null function keys)
-@fn:            LDA     EDFUN,X
+@fn:            LDA     CS EDFUN,X
                 LDX     #$FF
                 SEC
                 RTS

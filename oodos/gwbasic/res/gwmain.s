@@ -58,7 +58,7 @@
 .import COMARM, EVAREA
 .export LETCN2, INPCOM, LETCN4, DATSNE, DATLIN
 .import NUMCON, OUTDO, NEWSTX, ISMID, LRUN, GOGON4, GOREADY
-.ifdef FLAT
+.if .defined(FLAT) .or .defined(CPU816) ; (CPU816: P8 in bank A, HSUM in RAM)
 .import STMDSP, HSUM
 .else
 STMDSP          = HOMTAB               ; the home block's (p8/home.s), in W3
@@ -168,9 +168,9 @@ GONE2:          SEC                    ; a statement token, or LET
                 BCS     GISMD
                 ASL     A
                 TAX
-                LDA     STMDSP+1,X
+                LDA     CS STMDSP+1,X
                 PHA
-                LDA     STMDSP,X
+                LDA     CS STMDSP,X
                 PHA
                 ; falls into CHRGTR, whose RTS starts the statement
 
@@ -747,7 +747,7 @@ ERROR:
 .ifdef FLAT
                 LDX     ERRHOOK+1      ; the math harness takes it?
                 BEQ     :+
-                JMP     (ERRHOOK)
+                JMPI    ERRHOOK
 :
 .endif
                 STA     RDL
@@ -774,7 +774,7 @@ ERRESM:         LDA     #<(ERRMOR-1)   ; CX: where STKERR returns to
                 STA     RCH
 ; ERESET: the stacks as SAVSTK has them, then STKERR, which returns to CX.
 ERESET:         LDX     SAVSTK
-                TXS
+                TXSS
                 LDA     SAVSTK+1
                 STA     SSP
                 LDA     SAVSTK+2

@@ -28,21 +28,21 @@ ASCCTZ          = 26
 .rodata
 
 ; KYBDSP: the keyboard's functions, by G_*.
-KYBDSP:         .word   KYBEOF         ; G_EOF
-                .word   KYBLOC         ; G_LOC
-                .word   KYBLOF         ; G_LOF
-                .word   KYBCLS         ; G_CLS
-                .word   SCNSWD         ; G_SWD
-                .word   DERBFM         ; G_RND
-                .word   KYBOPN         ; G_OPN
-                .word   KYBSIN         ; G_SIN
-                .word   SCNSOT         ; G_SOT
-                .word   SCNGPS         ; G_GPS
-                .word   SCNGWD         ; G_GWD
-                .word   SCNSCW         ; G_SCW
-                .word   SCNGCW         ; G_GCW
-                .word   DEVBIN         ; G_BIN
-                .word   DEVBOT         ; G_BOT
+KYBDSP:         .addr   KYBEOF         ; G_EOF
+                .addr   KYBLOC         ; G_LOC
+                .addr   KYBLOF         ; G_LOF
+                .addr   KYBCLS         ; G_CLS
+                .addr   SCNSWD         ; G_SWD
+                .addr   DERBFM         ; G_RND
+                .addr   KYBOPN         ; G_OPN
+                .addr   KYBSIN         ; G_SIN
+                .addr   SCNSOT         ; G_SOT
+                .addr   SCNGPS         ; G_GPS
+                .addr   SCNGWD         ; G_GWD
+                .addr   SCNSCW         ; G_SCW
+                .addr   SCNGCW         ; G_GCW
+                .addr   DEVBIN         ; G_BIN
+                .addr   DEVBOT         ; G_BOT
 
 .code
 

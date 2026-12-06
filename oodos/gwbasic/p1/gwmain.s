@@ -237,7 +237,7 @@ RDOINP:         LDA     #<TRYAGN
                 STA     PTR
                 LDA     #>TRYAGN
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 LDA     SAVTXT
                 STA     TXTPTR
                 LDA     SAVTXT+1

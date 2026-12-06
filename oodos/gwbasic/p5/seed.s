@@ -480,9 +480,9 @@ DSINFO:         LDA     GMODEV
                 LDA     GBASE + 1
                 STA     T2
                 LDX     GMX
-                LDA     DSRCH - 2 * GM_M10,X
+                LDA     CS DSRCH - 2 * GM_M10,X
                 STA     GXT
-                LDA     DSRCH - 2 * GM_M10 + 1,X
+                LDA     CS DSRCH - 2 * GM_M10 + 1,X
                 STA     GXT+1
 @n:             LDA     GMAXX
                 STA     RDI
@@ -577,10 +577,10 @@ DSGXY:          LDA     DSA
                 LDX     #0
 @d:             SEC
                 LDA     T0
-                SBC     D80,X
+                SBC     CS D80,X
                 TAY
                 LDA     T1
-                SBC     D80+1,X
+                SBC     CS D80+1,X
                 BCC     :+
                 STA     T1
                 STY     T0
@@ -722,6 +722,6 @@ TXPAGES         = 96                   ; card pages: 8 x 12, or 4 x 20
 FTOPEN:         .byte   FT_OPEN, <EVAREA, >EVAREA, 0 ; function 80: the area, 256 bytes
 FTOPN1:         .byte   FT_OPEN, <EVAREA, >EVAREA, EV_LEN ; and console mode's, 16: layout 1
 SCBPB:          .byte   $24, 0, 0, 0   ; function 49: get SCB $24, CON:'s output vector
-D80:            .word   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
+D80:            .addr   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
 D80N            = * - D80
-DSRCH:          .word   61440, 0, 38400, 0 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12 (7g: 13's 64 KB, rows 0-63)
+DSRCH:          .addr   61440, 0, 38400, 0 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12 (7g: 13's 64 KB, rows 0-63)

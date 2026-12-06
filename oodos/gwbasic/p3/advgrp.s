@@ -370,7 +370,7 @@ PUT1:           DECW    TXTPTR
                 BNE     :+             ; OO-1: a comma and no word, Syntax error (the IBM
                 JMP     SNERR          ; manual's form, p. 281; the source's NEWSTT finds the end)
 :               LDX     #4
-PFUNLP:         CMP     GFUNTB,X
+PFUNLP:         CMP     CS GFUNTB,X
                 BEQ     PUT20
                 DEX
                 BPL     PFUNLP

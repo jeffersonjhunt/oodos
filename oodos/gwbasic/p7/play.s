@@ -177,7 +177,7 @@ PLYNOT:         LDA     MCLC2          ; the note's letter x 2
 PLYFLT:         DEC     PCL            ; flat: twice down
 PLYNO2:         DEC     PCL            ; natural: once
 PLYSHP:         LDX     PCL
-                LDA     NOTXLT,X
+                LDA     CS NOTXLT,X
                 BMI     PLGOFC         ; not a note
 ; PLYNO3: the note in A (0 a rest, 2-24 NOTTAB's index), the octave OCTAVE.
 PLYNO3:         LDX     OCTAVE
@@ -203,9 +203,9 @@ PLYNU4:         LDX     PNOTE
                 STZ     NOTEHZ
                 STZ     NOTEHZ+1
                 BEQ     PLYNO4         ; a rest
-                LDA     NOTTAB - 2,X
+                LDA     CS NOTTAB - 2,X
                 STA     NOTEHZ
-                LDA     NOTTAB - 1,X
+                LDA     CS NOTTAB - 1,X
                 STA     NOTEHZ+1
                 SEC                    ; 7 - the octave
                 LDA     #7
@@ -364,44 +364,44 @@ PLYDUR:         STX     MSCALE
 ; PLYTAB (GWSTS.ASM 559): each command's letter (+128: it takes a number)
 ; and its routine; 0 the end.
 PLYTAB:         .byte   'A'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'B'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'C'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'D'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'E'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'F'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'G'
-                .word   PLYNOT
+                .addr   PLYNOT
                 .byte   'M'
-                .word   PLYMET
+                .addr   PLYMET
                 .byte   'N' + 128
-                .word   PLYNUM
+                .addr   PLYNUM
                 .byte   'O' + 128
-                .word   POCTAV
+                .addr   POCTAV
                 .byte   'P' + 128
-                .word   PPAUSE
+                .addr   PPAUSE
                 .byte   'T' + 128
-                .word   PTEMPO
+                .addr   PTEMPO
                 .byte   'L' + 128
-                .word   PLYLEN
+                .addr   PLYLEN
                 .byte   'X'
-                .word   MCLXEQ
+                .addr   MCLXEQ
                 .byte   '>'            ; OO-1, the manual's
-                .word   POCTUP
+                .addr   POCTUP
                 .byte   '<'
-                .word   POCTDN
+                .addr   POCTDN
                 .byte   0
 ; NOTXLT (GWSTS.ASM 594): A- A A# B (B#) C C# D D# E (E#) F F# G G#, each
 ; NOTTAB's index (2 a note), 255 none.
 NOTXLT:         .byte   9 * 2, 10 * 2, 11 * 2, 12 * 2, 255, 1 * 2, 2 * 2, 3 * 2
                 .byte   4 * 2, 5 * 2, 255, 6 * 2, 7 * 2, 8 * 2, 9 * 2
 ; NOTTAB (GWSTS.ASM 613): the top octave's frequencies in Hz, C to B.
-NOTTAB:         .word   4186, 4435, 4699, 4978, 5274, 5588, 5920, 6272, 6645, 7040, 7459, 7902
+NOTTAB:         .addr   4186, 4435, 4699, 4978, 5274, 5588, 5920, 6272, 6645, 7040, 7459, 7902
 
 .segment "BRAM"
 PCL:            .res    1              ; PLYNOT's CL

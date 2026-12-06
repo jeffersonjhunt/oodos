@@ -60,11 +60,13 @@
 .export PKQUE, EVAREA, TXBUF, TXLEN, F_SPOS, TXSYNC, STRTAB, GFLG, COMARM
 .import STROUT, CHRGTR, STRIN1, SETSTR, DSEGZ, STOPRG, CLSALL, STRINI, PUTNEW, DSCTMP, NOTSPK, SNGFLT
 
+.ifndef CPU816                         ; (CPU816: no header or loader; 816/start.s is the start-up)
         OODOS_HEADER
 
 .import LOAD
 .segment "STARTUP"
                 JMP     LOAD           ; $0300: the loader, once
+.endif
 
 POLN            = 16                   ; CHKINT: statements between looks at the keys
 WIDTH           = 80                   ; the console's and LPT1's width
@@ -445,7 +447,7 @@ POLKYX:         PLY
 ITSCTC:         FJSR    SNDRST         ; 7f: the music stopped (POLKEY's SNDRST)
                 JSR     KYBINI
                 LDX     SAVSTK
-                TXS
+                TXSS
                 LDA     SAVSTK+1
                 STA     SSP
                 LDA     SAVSTK+2
@@ -612,7 +614,7 @@ EVRPT:          LSR     A              ; still held?
                 AND     #7
                 TAY
                 LDA     EVAREA + EV_KEYS,X
-                AND     BITS,Y
+                TABY    AND, BITS
                 BEQ     @off
                 SEC                    ; its time come?
                 LDA     EVAREA + EV_MS
@@ -724,7 +726,7 @@ SYSTME:         FJSR    SNDINI         ; 7f: the 6510 given back (P7)
                 LDY     #C_MODE
                 JSR     BDOS
                 JSR     DRAIN
-                JMP     WBOOT
+                EXIT
 DRAIN:          LDY     #C_STAT
                 JSR     BDOS
                 CMP     #0
@@ -739,8 +741,8 @@ FARMISS:        LDA     #<MMISS
                 STA     PTR
                 LDA     #>MMISS
                 STA     PTR + 1
-                JSR     STROUT
-                JMP     WBOOT
+                JSR     STROUTC
+                EXIT
 
 .rodata
 BITS:           .byte   $01, $02, $04, $08, $10, $20, $40, $80
@@ -768,9 +770,16 @@ COMARM:         .byte   0
 ; 7d1's: the event area (layout 2, 256 bytes: 16 slots), which P5's GXSTRT
 ; opens in screen mode (FT_OPEN, then GX_INIT with it); OUTDO's run for the
 ; screen (TXBUF, TXLEN: P6's TXRUN takes it); EVPOLL's repeat. Left out of
-; the flat image, which never has the screen.
+; the flat image, which never has the screen. (CPU816: X1RAM, which 2.x's
+; OEM layer drops, the plan's section 2: 816a.cfg.)
+.ifdef CPU816
+.segment "X1RAM"
+.endif
 EVAREA:         .res    256
 TXBUF:          .res    128
+.ifdef CPU816
+.segment "LOWRAM"
+.endif
 .else
 EVAREA          = KBUF
 TXBUF           = KBUF
@@ -786,7 +795,7 @@ RPTMS:          .res    2              ; when (EV_MS's low word)
 ; FINPRT to free if an error comes first (P4 sets and clears it).
 RUNBUF:         .res    RUNSIZ
 FILOPN:         .byte   0
-FREFDB:         .word   0
+FREFDB:         .addr   0
 ; 7c's devices (P4's SETPTR sets them with PTRFIL, for a file): FILWID the
 ; file's width (F_WID: 255 a disk's; P1's PTRWDC), FILDVC bit 7 if it is a
 ; device's (OUTDO, above).

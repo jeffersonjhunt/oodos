@@ -52,9 +52,9 @@ CRUNCX:         LDA     KSRC
                 SBC     #'A'
                 ASL     A
                 TAX
-                LDA     ALPTAX,X
+                LDA     CS ALPTAX,X
                 STA     KRP
-                LDA     ALPTAX+1,X
+                LDA     CS ALPTAX+1,X
                 STA     KRP+1
                 INCW    TXTPTR
 TRYAGX:         LDA     TXTPTR
@@ -63,14 +63,14 @@ TRYAGX:         LDA     TXTPTR
                 STA     KSRC+1
 LOPPSX:         JSR     MAKUPL
                 STA     KCH
-                LDA     (KRP)
+                LDA     CPTR(KRP)
                 AND     #$7F
                 BNE     :+
                 JMP     NOTRFN         ; the end of this letter's words
 :               INCW    TXTPTR
                 CMP     KCH
                 BNE     LOPSKX
-                LDA     (KRP)
+                LDA     CPTR(KRP)
                 INCW    KRP
                 ORA     #0
                 BPL     LOPPSX         ; more of the word
@@ -81,7 +81,7 @@ LOPPSX:         JSR     MAKUPL
 :               JSR     TSTANM
                 BCS     :+
                 JMP     NOTRFN
-:               LDA     (KRP)          ; the token
+:               LDA     CPTR(KRP)          ; the token
                 BMI     @st
                 ORA     #$80          ; a function: $FD
                 PHA
@@ -94,7 +94,7 @@ LOPSKX:         LDA     KSRC           ; the next word
                 STA     TXTPTR
                 LDA     KSRC+1
                 STA     TXTPTR+1
-@sk:            LDA     (KRP)
+@sk:            LDA     CPTR(KRP)
                 INCW    KRP
                 ORA     #0
                 BPL     @sk
@@ -125,9 +125,9 @@ BUFCON:         STA     KTRM
 .rodata
 
 ; ALPTAB (IBMRES.ASM 298): each letter's table.
-ALPTAB:         .word   ATAB, BTAB, CTAB, DTAB, ETAB, FTAB, GTAB, HTAB, ITAB
-                .word   JTAB, KTAB, LTAB, MTAB, NTAB, OTAB, PTAB, QTAB, RTAB
-                .word   STAB, TTAB, UTAB, VTAB, WTAB, XTAB, YTAB, ZTAB
+ALPTAB:         .addr   ATAB, BTAB, CTAB, DTAB, ETAB, FTAB, GTAB, HTAB, ITAB
+                .addr   JTAB, KTAB, LTAB, MTAB, NTAB, OTAB, PTAB, QTAB, RTAB
+                .addr   STAB, TTAB, UTAB, VTAB, WTAB, XTAB, YTAB, ZTAB
 
 ; RESLST (IBMRES.ASM 327)
 RESLST:
@@ -345,10 +345,10 @@ LINRES:         .byte   RESTORE_TK, AUTO_TK, RENUM_TK, DELETE_TK, EDIT_TK
 ; (7f, the owner's answer 16): TIMER added the same way ($FE $94, IBMRES.ASM's
 ; R TIMER), the manual's function and TIMER ON/OFF/STOP (P7's), which the 1983
 ; table had no word for (G6).
-ALPTAX:         .word   ATABX, BTABX, CTABX, DTABX, ETABX, FTABX, GTABX, HTABX
-                .word   ITABX, JTABX, KTABX, LTABX, MTABX, NTABX, OTABX, PTABX
-                .word   QTABX, RTABX, STABX, TTABX, UTABX, VTABX, WTABX, XTABX
-                .word   YTABX, ZTABX
+ALPTAX:         .addr   ATABX, BTABX, CTABX, DTABX, ETABX, FTABX, GTABX, HTABX
+                .addr   ITABX, JTABX, KTABX, LTABX, MTABX, NTABX, OTABX, PTABX
+                .addr   QTABX, RTABX, STABX, TTABX, UTABX, VTABX, WTABX, XTABX
+                .addr   YTABX, ZTABX
 RESLSX:
 
 ATABX:

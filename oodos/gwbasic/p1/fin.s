@@ -73,7 +73,7 @@ FN60:           STZ     FINDX          ; the exponent is zero
                 STZ     FINDX+1
                 STZ     FINSI
                 LDX     #7             ; one of . e E % # ! D d?
-FN70:           CMP     FINCH,X
+FN70:           CMP     CS FINCH,X
                 BEQ     FN80
                 DEX
                 BPL     FN70
@@ -81,7 +81,7 @@ FN70:           CMP     FINCH,X
 FN80:           TXA
                 ASL     A
                 TAX
-                JMP     (FN95,X)
+                JMP     (.loword(FN95),X)
 FN92:           SEC                    ; "D": double
 FN94:           JSR     FINEX
 FN96:           JSR     FINE
@@ -371,7 +371,7 @@ CON10:          RTS
 .rodata
 
 ; FN95: $FIN's dispatch, by $FINCH's characters . e E % # ! D d.
-FN95:           .word   FN100, FN200, FN200, FN400, FN500, FN600, FN92, FN92
+FN95:           .addr   FN100, FN200, FN200, FN400, FN500, FN600, FN92, FN92
 
 .segment "BRAM"
 

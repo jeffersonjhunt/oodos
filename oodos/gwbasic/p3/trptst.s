@@ -54,7 +54,7 @@ TRPTSP:         LDA     TRPTST
                 LSR     A
                 LSR     A
                 TAX
-                LDA     TSTOPS - 1,X
+                LDA     CS TSTOPS - 1,X
                 JMP     EVSET
 
 .rodata

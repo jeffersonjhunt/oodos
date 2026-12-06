@@ -112,6 +112,7 @@ POSEXP:         STZ     PTR+1          ; PTR = $DP00 + DX * 8
                 LDA     PTR+1
                 ADC     #>DP00
                 STA     PTR+1
+                PTRCODE
                 JSR     MOVAC
                 PLP
                 BMI     DBLDIV
@@ -127,6 +128,7 @@ DIV10:          JSR     GETYP
                 STA     PTR
                 LDA     #>DPM01
                 STA     PTR+1
+                PTRCODE
                 BCC     ML10
                 BRA     ML05
 MUL10:          JSR     GETYP
@@ -134,6 +136,7 @@ MUL10:          JSR     GETYP
                 STA     PTR
                 LDA     #>DP01
                 STA     PTR+1
+                PTRCODE
                 BCC     ML10
 ML05:           JSR     MOVAC
                 JMP     FMULD
@@ -669,6 +672,7 @@ DADDH:          LDA     #<DHALF
                 STA     PTR
                 LDA     #>DHALF
                 STA     PTR+1
+                PTRCODE
                 JSR     MOVAC
                 JMP     FADDD
 

@@ -361,7 +361,7 @@ INPRAG:         LDA     #<RANMES
                 STA     PTR
                 LDA     #>RANMES
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 JSR     QINLIN         ; TXTPTR at BUFMIN
                 BCC     :+
                 PLA                    ; ^C: the text pointer back, STPEND

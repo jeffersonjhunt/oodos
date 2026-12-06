@@ -80,10 +80,10 @@ D_FLG           = DCB + 11             ; the flags
 
 INICOM:         STX     SRPORT
                 LDY     #0             ; the speed: its divisor
-@l:             LDA     SPEEDS,Y
+@l:             TABY    LDA, SPEEDS
                 CMP     D_BAUD
                 BNE     @n
-                LDA     SPEEDS+1,Y
+                TABY    LDA, SPEEDS+1
                 CMP     D_BAUD+1
                 BEQ     @ok
 @n:             INY
@@ -95,9 +95,9 @@ INICOM:         STX     SRPORT
 @dna:           LDA     #ERRDNA
                 JMP     ERROR
 @fc:            JMP     FCERR
-@ok:            LDA     DIVS,Y
+@ok:            TABY    LDA, DIVS
                 STA     NLINE
-                LDA     DIVS+1,Y
+                TABY    LDA, DIVS+1
                 STA     NLINE+1
                 LDA     D_BYTSZ        ; the data bits: 5-8 as SL_5BITS-SL_8BITS
                 SEC
@@ -111,7 +111,7 @@ INICOM:         STX     SRPORT
                 BNE     @fc
 @two:           ORA     #SL_2STOP
 @p:             LDX     D_PARIT
-                ORA     PARTAB,X
+                ORA     CS PARTAB,X
                 STA     NLINE+2
                 LDX     #SL_NONE       ; flow control: off with RS or CS0
                 LDY     #SM_DTR        ; RTS held low by RS
@@ -128,7 +128,7 @@ INICOM:         STX     SRPORT
                 LDX     SRPORT         ; the watched lines (PMASK) and each
                 STZ     PMASK,X        ; one's ms (MSL, MSH: line x 2 + port)
                 LDY     #2
-@m:             LDX     DOFF,Y         ; CS's, DS's, CD's ms in the DCB
+@m:             LDXY    DOFF         ; CS's, DS's, CD's ms in the DCB
                 LDA     DCB+1,X
                 PHA
                 LDA     DCB,X
@@ -144,7 +144,7 @@ INICOM:         STX     SRPORT
                 ORA     MSL,X
                 BEQ     @mn            ; 0: not looked at
                 LDX     SRPORT
-                LDA     LBIT,Y
+                TABY    LDA, LBIT
                 ORA     PMASK,X
                 STA     PMASK,X
 @mn:            DEY
@@ -154,7 +154,7 @@ INICOM:         STX     SRPORT
                 LDY     #O_SERIAL
                 JSR     BDOS
                 LDX     SRPORT
-                AND     PBIT,X
+                AND     CS PBIT,X
                 BNE     :+
                 JMP     @dna
 :               LDA     SAVED,X        ; the line and CON: kept, once
@@ -174,7 +174,7 @@ INICOM:         STX     SRPORT
                 BNE     :-
                 LDY     #1             ; whether the port's device (TTY, TTY2)
 :               JSR     CONGET         ; is in CON:'s input and output, kept
-                AND     PTTY,X         ; (SVCON: port x 2 + 0 input, + 1
+                AND     CS PTTY,X      ; (SVCON: port x 2 + 0 input, + 1
                 PHA                    ; output)
                 TYA
                 ORA     SVPORT2
@@ -185,7 +185,7 @@ INICOM:         STX     SRPORT
                 BPL     :-
 @kept:          LDY     #1             ; CON: with the port's device out of it,
 :               JSR     CONGET         ; or with no device: Device unavailable,
-                AND     PNOT,X         ; nothing set (review A3: COM2's TTY2 as
+                AND     CS PNOT,X      ; nothing set (review A3: COM2's TTY2 as
                 STA     NCON,Y         ; COM1's TTY)
                 ORA     VECLO,Y
                 BNE     @ok2
@@ -210,7 +210,7 @@ INICOM:         STX     SRPORT
                 JSR     SERIAL
                 LDY     #1             ; the port's device out of CON:
 :               PHY
-                LDA     CONOFS,Y
+                TABY    LDA, CONOFS
                 PHA
                 LDA     VECLO,Y
                 LDX     NCON,Y
@@ -265,7 +265,7 @@ TRMCOM:         STX     SRPORT
                 PHY
                 LDA     VECLO,Y        ; A: the low byte
                 PHA
-                LDA     CONOFS,Y
+                TABY    LDA, CONOFS
                 TAY
                 PLA
                 JSR     SETSCB
@@ -283,7 +283,7 @@ TRMX:           LDA     #0
 COMRST:         LDX     #1
 @p:             LDA     SAVED,X
                 BEQ     @n
-                LDA     HOPENB,X
+                LDA     CS HOPENB,X
                 AND     COMARM
                 BNE     @n
                 PHX
@@ -297,7 +297,7 @@ COMRST:         LDX     #1
 ; low byte, A and X its high byte, after X is SRPORT for the caller's PTTY,X
 ; (A the high byte); SVPORT2 SRPORT x 2 + Y (the input's or output's SVCON).
 CONGET:         PHY
-                LDA     CONOFS,Y
+                TABY    LDA, CONOFS
                 TAY
                 JSR     GETSCB
                 PLY
@@ -453,11 +453,11 @@ RAISE:          LDX     SRPORT
                 BCS     @e
                 INY
                 BRA     :-
-@e:             LDA     PBITS,Y
+@e:             TABY    LDA, PBITS
                 EOR     #$FF
                 AND     PEND,X
                 STA     PEND,X
-                LDA     PERRS,Y
+                TABY    LDA, PERRS
                 JMP     ERROR
 @x:             RTS
 
@@ -494,7 +494,7 @@ WAITLN:         LDX     SRPORT
                 BNE     @to            ; 65,536 ms or more: past any time
                 LDY     #2             ; each line down: its time past?
 @t:             LDA     WDOWN
-                AND     LBIT,Y
+                TABY    AND, LBIT
                 BEQ     @nx
                 TYA
                 ASL     A
@@ -522,10 +522,10 @@ DOWN:           JSR     STATUS
                 RTS
 
 .rodata
-SPEEDS:         .word   75, 110, 150, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200
+SPEEDS:         .addr   75, 110, 150, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200
 ; DIVS: each speed's divisor of 115,200 (1.8432 MHz over 16), the PC's own:
 ; its 8250 runs from the same crystal.
-DIVS:           .word   1536, 1047, 768, 384, 192, 96, 64, 48, 24, 12, 6
+DIVS:           .addr   1536, 1047, 768, 384, 192, 96, 64, 48, 24, 12, 6
 ; PARTAB: the parity, the DCB's 0-4 (N, O, E, M, S), as LCR's bits: mark is
 ; odd parity stuck, space even stuck.
 PARTAB:         .byte   0, SL_PARITY, SL_PARITY | SL_EVEN, SL_PARITY | SL_STICK

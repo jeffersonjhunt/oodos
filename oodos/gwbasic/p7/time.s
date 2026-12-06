@@ -468,7 +468,7 @@ MLEN:           CPX     #1
                 BNE     :+
                 LDA     #29
                 RTS
-:               LDA     DAYSPM,X
+:               LDA     CS DAYSPM,X
                 RTS
 
 ; DATESP (DATES, PRSDAT): TXTPTR after DATE$'s token.

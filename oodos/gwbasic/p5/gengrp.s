@@ -308,11 +308,11 @@ GCELL:          JSR     FETCHC
                 LDX     GMODEV
                 SEC
                 LDA     RCL
-                SBC     GCOT - 1,X     ; the column over the picture
-                CMP     GCWT - 1,X
+                SBC     CS GCOT - 1,X  ; the column over the picture
+                CMP     CS GCWT - 1,X
                 BCS     @none          ; beside it (or before: unsigned)
                 STA     RCL
-                LDA     GCHT - 1,X     ; the cell's rows
+                LDA     CS GCHT - 1,X  ; the cell's rows
                 STA     GCR
                 STZ     RCH
                 STZ     RDH
@@ -631,11 +631,11 @@ DOGRP2:         JSR     YDELT
                 LDX     GMX
                 LDA     LXS
                 CMP     #$FF           ; C: left
-                LDA     RIGHTV - 2,X
-                LDY     RIGHTV - 1,X
+                LDA     CS RIGHTV - 2,X
+                LDYX    RIGHTV - 1
                 BCC     LINCN2
-                LDA     LEFTV - 2,X
-                LDY     LEFTV - 1,X
+                LDA     CS LEFTV - 2,X
+                LDYX    LEFTV - 1
 LINCN2:         STA     T0             ; the x routine
                 STY     T1
                 LDA     LMAJ           ; dy >= dx: y the major axis
@@ -646,18 +646,18 @@ LINCN2:         STA     T0             ; the x routine
                 STZ     LYM
                 MOVW    MINDEL, LMAJ    ; x major: MINDEL dy
                 MOVW    MAXUPD, T0
-                LDA     DOWNV - 2,X
+                LDA     CS DOWNV - 2,X
                 STA     MINUPD
-                LDA     DOWNV - 1,X
+                LDA     CS DOWNV - 1,X
                 STA     MINUPD + 1
                 MOVW    LMAJ, RBL       ; the major delta: dx
                 BRA     LINCN3
 YDLTBG:         LDA     #1
                 STA     LYM
                 MOVW    MINUPD, T0     ; y major
-                LDA     DOWNV - 2,X
+                LDA     CS DOWNV - 2,X
                 STA     MAXUPD
-                LDA     DOWNV - 1,X
+                LDA     CS DOWNV - 1,X
                 STA     MAXUPD + 1
                 MOVW    MINDEL, RBL    ; MINDEL dx; the major delta dy
 LINCN3:         MOVW    MAXDEL, LMAJ
@@ -706,8 +706,8 @@ LINLOP:         JSR     MAXJMP
                 ORA     RCH
                 BNE     LINLP3
                 RTS
-MINJMP:         JMP     (MINUPD)
-MAXJMP:         JMP     (MAXUPD)
+MINJMP:         JMPI    MINUPD
+MAXJMP:         JMPI    MAXUPD
 
 ; LINCLP (OO-1, the IBM spec's fix-up, G2): LINLP3's line, its sum and
 ; steps the same, from (CX, DX) with an end off the screen: its point (LX,

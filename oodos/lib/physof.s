@@ -2,7 +2,11 @@
 ; address function 82's loads (SN_TUNE, SN_SAMPLE, SN_EFFECTS, SN_MUSIC) and function 83 take, through function 73
 ; (O_PHYSADDR: the paragraph and the offset in it). sid.s's and mu.s's.
 
+.ifdef CPU816                           ; GW-BASIC's 65816 build links this module (gwbasic/Makefile, GW1)
+        .setcpu "65816"
+.else
         .setcpu "65C02"
+.endif
         .include "oodos.inc"
         .include "physof.inc"
 

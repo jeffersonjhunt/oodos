@@ -406,7 +406,11 @@ DTURN:          JSR     FETCHZ
 ; TATRIG: TSA = the aspect x the sine, TSI = 1/the aspect x the sine (the
 ; mode's GTASPC pair, DASP and DINV, a fraction of 256).
 TATRIG:         MOVW    RBL, DASP
+.ifdef CPU816
+                LDX     #TSAX - TSIN
+.else
                 LDX     #TSA - TSIN
+.endif
                 JSR     TAMUL
                 MOVW    RBL, DINV
                 LDX     #TSI - TSIN
@@ -454,7 +458,11 @@ TATURN:         MOVW    TX, RBL
                 JSR     FADDS
                 JSR     FRCINT
                 MOVW    TXN, RBL
+.ifdef CPU816
+                LDX     #TSAX - TSIN    ; -(x TSA)
+.else
                 LDX     #TSA - TSIN    ; -(x TSA)
+.endif
                 LDA     #TX - TX
                 JSR     TAPROD
                 LDA     FACEXP
@@ -580,7 +588,11 @@ CSCLXY:         .res    1              ; 1: the aspect past 1
 GSCL:           .res    1              ; GOSCAL's fraction (CL)
 TSIN:           .res    4              ; (OO-1) TA's sine, single
 TCOS:           .res    4              ;   its cosine
+.ifdef CPU816                          ; (CPU816: TSAX, since TSA is a 65816 mnemonic to ca65)
+TSAX:           .res    4              ;   the sine x the aspect
+.else
 TSA:            .res    4              ;   the sine x the aspect
+.endif
 TSI:            .res    4              ;   x 1/the aspect
 TX:             .res    2              ; TATURN's x and y
 TY:             .res    2

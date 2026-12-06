@@ -38,9 +38,14 @@
 
 .include "gwbasic.inc"
 
+.ifdef CPU816
+.export INITSA, INITEND
+.else
 .export LOAD, PAGBLK, FCADDR, INITSA, INITEND
-.import __FARFIX_RUN__, __FARFIX_SIZE__, __FARFIX_LOAD__, __LOADER_RUN__, __BSS_RUN__
+.endif
 .import STROUT, TOPS, HOMSTK, NODSKS, BUF, LRUN, GOREADY
+.ifndef CPU816                         ; (CPU816: no loader, so none of its link's figures)
+.import __FARFIX_RUN__, __FARFIX_SIZE__, __FARFIX_LOAD__, __LOADER_RUN__, __BSS_RUN__
 
 LBUF            = __FARFIX_RUN__ + __FARFIX_SIZE__ ; the header record, then the buffers
 LHDR            = (LBUF + $FF) & $FF00 ; the OVL's header record (128 bytes)
@@ -53,14 +58,20 @@ LEND            = LHDR + $86           ; its site list's end
 .ifndef FLAT                           ; (the flat test image links the loader but never runs it)
 .assert LIMG + $3000 <= $BFFD, error, "the loader's buffers don't fit under the TPA's top"
 .endif
+.endif
 ; The resident core's FARFIX list (step 6): in the image, after the loader,
 ; before BSS (which isn't in the file), and whole sites.
+.ifndef CPU816                         ; (CPU816: no loader runs, no far call sites; its RAM is X1RAM, which
+                                       ;   2.x's start-up, GW2's, drops: 816a.cfg)
 .assert __FARFIX_LOAD__ = __FARFIX_RUN__, error, "FARFIX isn't where it is loaded"
 .assert __FARFIX_RUN__ >= __LOADER_RUN__, error, "FARFIX isn't after the loader"
 .assert __FARFIX_RUN__ + __FARFIX_SIZE__ <= __BSS_RUN__, error, "FARFIX isn't in the resident image"
 .assert (__FARFIX_SIZE__ & 1) = 0, error, "FARFIX isn't whole sites"
+.endif
 BLK_MAX         = BLK_END - BLK_BASE   ; a block's image: 12,288 bytes at most, 96 records
 
+.ifndef CPU816                         ; (CPU816, OODOS 2.x's: no loader. Its start-up is 816/start.s, and of
+                                       ;   this file INITSA alone is kept: hw/future/gwbasic2.md, section 1.)
 .segment "LOWRAM"
 PAGBLK:         .res    9              ; each page's block (1-8; +0 unused)
 FCADDR:         .res    2              ; FARCALL's address
@@ -103,7 +114,7 @@ LOAD:           CLD
                 LDA     $0250          ; the drive the program came from (hw/oodos.md, "What a program sees")
                 STA     LFCB
                 LDX     #10
-@nm:            LDA     OVLNAM,X
+@nm:            LDA     CS OVLNAM,X
                 STA     LFCB + 1,X
                 DEX
                 BPL     @nm
@@ -131,7 +142,7 @@ LOAD:           CLD
                 JNE     LBAD
                 LDX     #3
 @mg:            LDA     LHDR,X
-                CMP     OVLMAG,X
+                CMP     CS OVLMAG,X
                 JNE     LBAD
                 DEX
                 BPL     @mg
@@ -343,6 +354,9 @@ LOAD:           CLD
                 STZ     LBLK
                 JSR     LPATCH
                 FJSR    GWINIT         ; then the end of start-up, INITSA
+.else
+.segment "LOADER"
+.endif
 
 ; --- INITSA (ITSA86.ASM 52) ------------------------------------------------------
 
@@ -383,6 +397,7 @@ INITSA:         TSX
                 JMP     LRUN           ; LRUN's far call into the home block
 GREADY:         JMP     GOREADY        ; the far call into the home block
 INITEND:                               ; (DONCMD's guard: the start-up code's end)
+.ifndef CPU816
 
 
 LBAD:           LDA     #<MBAD
@@ -523,3 +538,4 @@ MNOMEM:         .byte   "No memory for GW-BASIC's blocks", 13, 10, 0
 MBAD:           .byte   "GWBASIC.OVL is damaged", 13, 10, 0
 OVLNAM:         .byte   "GWBASIC OVL"
 OVLMAG:         .byte   "GWB", $1A
+.endif

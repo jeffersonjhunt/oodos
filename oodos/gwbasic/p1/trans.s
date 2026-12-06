@@ -460,6 +460,7 @@ SIN40:          PHP
                 STA     PTR
                 LDA     #>DP00
                 STA     PTR+1
+                PTRCODE
                 JSR     MOVAC
                 JSR     FSUBD
 SIN50:          LDA     FACEXP         ; divided by 4
@@ -492,6 +493,7 @@ RR:             LDA     #<IN2PI
                 STA     PTR
                 LDA     #>IN2PI
                 STA     PTR+1
+                PTRCODE
                 JSR     MOVAC
                 JSR     CDS
                 JSR     FMULD
@@ -506,6 +508,7 @@ ONEARG:         LDA     #<DP00
                 STA     PTR
                 LDA     #>DP00
                 STA     PTR+1
+                PTRCODE
                 JMP     MOVAC
 
 ; TAN = SIN/COS.
@@ -576,7 +579,7 @@ POLYX:          PHA
                 JMP     FMULS
 POLY:           STA     PCP
                 STX     PCP+1
-                LDA     (PCP)          ; the count
+                LDA     CPTR(PCP)          ; the count
                 STA     PCN
                 INCW    PCP
                 LDX     #3             ; x
@@ -600,7 +603,7 @@ POL10:          DEC     PCN
 POL30:          RTS
 PCOEF:          LDY     #0             ; BXDX = the coefficient at PCP
                 LDX     #0
-@c:             LDA     (PCP),Y
+@c:             LDA     CPTR(PCP),Y
                 STA     RDL,X
                 INY
                 INX

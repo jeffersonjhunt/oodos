@@ -1087,7 +1087,7 @@ CTLDPY:         SEC
 CTLIGN:         RTS
 CTLDSX:         CLC
                 RTS
-CTLGO:          JMP     (FUNTAB,X)
+CTLGO:          JMP     (.loword(FUNTAB),X)
 ; DOESC: the OEM's escape sequences; the OO-1 has none (SCROUT clears C),
 ; so ESC is SCROUT's at the cursor, which doesn't move.
 DOESC:          LDA     xAL
@@ -1098,7 +1098,7 @@ DOESC:          LDA     xAL
 
 ; CTLIRS: these functions end insert mode. A kept.
 CTLIRS:         LDX     #CTLCNT - 1
-@l:             CMP     CTLITB,X
+@l:             CMP     CS CTLITB,X
                 BEQ     @f
                 DEX
                 BPL     @l
@@ -2424,15 +2424,15 @@ ANCHK:          JSR     SCRINP
 
 .rodata
 
-FUNTAB:         .word   CTLIGN, CTLIGN, BCKWRD, CTLIGN ; ^@ ^A ^B ^C
-                .word   CTLIGN, LTRUNC, FWDWRD, CBEEP  ; ^D ^E ^F ^G
-                .word   BAKSPC, LTAB, LFEED, WHOME     ; ^H ^I ^J ^K
-                .word   CCLRSN, LCARET, LAPPND, CTLIGN ; ^L ^M ^N ^O
-                .word   CTLIGN, CTLIGN, LINSRT, CTLIGN ; ^P ^Q ^R ^S
-                .word   LABELK, LDELET, CTLIGN, WDELET ; ^T ^U ^V ^W
-                .word   CTLIGN, CTLIGN, WERASE, CTLIGN ; ^X ^Y ^Z ESC
-                .word   WCSADV, WCSREG, WCSUP, WCSDWN  ; ^\ ^] ^^ ^_
-                .word   CDELET                         ; DEL
+FUNTAB:         .addr   CTLIGN, CTLIGN, BCKWRD, CTLIGN ; ^@ ^A ^B ^C
+                .addr   CTLIGN, LTRUNC, FWDWRD, CBEEP  ; ^D ^E ^F ^G
+                .addr   BAKSPC, LTAB, LFEED, WHOME     ; ^H ^I ^J ^K
+                .addr   CCLRSN, LCARET, LAPPND, CTLIGN ; ^L ^M ^N ^O
+                .addr   CTLIGN, CTLIGN, LINSRT, CTLIGN ; ^P ^Q ^R ^S
+                .addr   LABELK, LDELET, CTLIGN, WDELET ; ^T ^U ^V ^W
+                .addr   CTLIGN, CTLIGN, WERASE, CTLIGN ; ^X ^Y ^Z ESC
+                .addr   WCSADV, WCSREG, WCSUP, WCSDWN  ; ^\ ^] ^^ ^_
+                .addr   CDELET                         ; DEL
 CTLITB:         .byte   CHRLDL, CHRERA, CHRFDW, CHRBKW, CHRAPP, CHREDT, CHRCLE
                 .byte   7, CHRHOM, CHRADV, CHRREG, CHRUP, CHRDWN
 CTLCNT          = * - CTLITB

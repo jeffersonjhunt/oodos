@@ -64,7 +64,7 @@ GMODE:          STA     GNEW
                 CLC
 GMFAIL:         RTS                    ; (and carry set: no card memory)
 GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: GW-BASIC's,
-                LDY     GPLX - 1,X     ; or SCREEN 10's own (7e5)
+                LDYX    GPLX - 1       ; or SCREEN 10's own (7e5)
                 LDA     GPALS,Y
                 ORA     GPALS + 1,Y
                 BNE     @page
@@ -91,9 +91,9 @@ GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: G
                 ORA     GPAGES - 1,X
                 BNE     @have
                 PHX
-                LDA     GSIZE - 2,X
+                LDA     CS GSIZE - 2,X
                 STA     GX_V
-                LDA     GSIZE - 1,X    ; (7e5: SCREEN 11's 480 pages)
+                LDA     CS GSIZE - 1,X ; (7e5: SCREEN 11's 480 pages)
                 STA     GX_V + 1
                 LDA     #GALIGN
                 JSR     GX_VALLOC
@@ -117,16 +117,16 @@ GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: G
                 ASL     A
                 STA     GMX
                 TAX
-                LDA     GMAXT - 2,X    ; the PC's: 320 or 640 across
+                LDA     CS GMAXT - 2,X ; the PC's: 320 or 640 across
                 STA     GMAXX
-                LDA     GMAXT - 1,X
+                LDA     CS GMAXT - 1,X
                 STA     GMAXX + 1
-                LDA     GMAXYT - 2,X   ; 7e5: and down, 200
+                LDA     CS GMAXYT - 2,X   ; 7e5: and down, 200
                 STA     GMAXY
-                LDA     GMAXYT - 1,X
+                LDA     CS GMAXYT - 1,X
                 STA     GMAXY + 1
                 LDX     GMODEV
-                LDA     GGRPT - 1,X    ; SCREEN 1's palette 1, SCREEN 2's white
+                LDA     CS GGRPT - 1,X ; SCREEN 1's palette 1, SCREEN 2's white
                 STA     GGRP
                 LDA     #1             ; 7e4: a graphics mode, no window (GFLG),
                 STA     GFLG           ; the viewport the whole screen
@@ -137,7 +137,7 @@ GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: G
                 JSR     SETATR
                 STA     ATRBYT
                 LDX     GMODEV         ; layer 0: the frame or the mono rows
-                LDA     GMAP - 1,X
+                LDA     CS GMAP - 1,X
                 CLC
                 ADC     GBASE
                 STA     GX_V
@@ -148,16 +148,16 @@ GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: G
                 STA     GX_R
                 LDA     GBASE + 1
                 STA     GX_R + 1
-                LDA     GCONF - 1,X
+                LDA     CS GCONF - 1,X
                 TAX
                 LDA     #0
                 JSR     GX_LAYER
                 STZ     GX_X
                 STZ     GX_X + 1
                 LDX     GMX
-                LDA     GVS - 2,X      ; 400 lines centred
+                LDA     CS GVS - 2,X   ; 400 lines centred
                 STA     GX_Y
-                LDA     GVS - 1,X
+                LDA     CS GVS - 1,X
                 STA     GX_Y + 1
                 LDA     #0
                 JSR     GX_SCROLL
@@ -182,11 +182,11 @@ GPAGE:          LDA     GBASE
                 LDX     GBASE + 1
                 JSR     GX_VADDR
                 LDX     GMODEV
-                LDY     GPCS - 1,X
+                LDYX    GPCS - 1
 @p:             LDX     GMX
-                LDA     GBYTES - 2,X
+                LDA     CS GBYTES - 2,X
                 STA     GX_V
-                LDA     GBYTES - 1,X
+                LDA     CS GBYTES - 1,X
                 STA     GX_V + 1
                 LDA     #0
                 PHY
@@ -315,7 +315,7 @@ GVPAL:          PHA
                 PLA
                 FJSR    VPAL
                 RTS
-GVPG:           LDY     GPLX - 1,X
+GVPG:           LDYX    GPLX - 1
                 LDA     GPALS,Y
                 STA     RCL
                 LDA     GPALS + 1,Y
@@ -461,13 +461,13 @@ GRPSIZ:         LDA     VWMX
 
 ; PIXSIZ: A the bits a pixel (2, 1; 0 in SCREEN 0: no graphics), Z by it.
 PIXSIZ:         LDX     GMODEV
-                LDA     PIXBIT,X
+                LDA     CS PIXBIT,X
                 RTS
 
 ; GETFBC (carry set: the graphics' colours): A the foreground (SCREEN 1's
 ; 3, SCREEN 2's 1), X the background (0).
 GETFBC:         LDX     GMODEV
-                LDA     PIXFG,X
+                LDA     CS PIXFG,X
                 LDX     #0
                 RTS
 
@@ -476,9 +476,9 @@ GETFBC:         LDX     GMODEV
 ; 2 in SCREEN 2 is 1), and SETC's pattern of it. Carry clear: every
 ; attribute is legal.
 SETATR:         LDX     GMODEV
-                CMP     PIXMSK,X
+                CMP     CS PIXMSK,X
                 BCC     :+
-                LDA     PIXMSK,X
+                LDA     CS PIXMSK,X
 :               PHA
                 JSR     CPATOF
                 STA     CPAT
@@ -519,13 +519,13 @@ CPATOF:         LDX     GMODEV
 ; the nearest (213, 107; 307, 614: the owner's G8). SCREEN 0's (no
 ; graphics: CIRCLE and DRAW are Illegal function call there) 1.
 GTASPC:         LDX     GMX
-                LDA     ASPBX,X
+                LDA     CS ASPBX,X
                 STA     RBL
-                LDA     ASPBX + 1,X
+                LDA     CS ASPBX + 1,X
                 STA     RBH
-                LDA     ASPDX,X
+                LDA     CS ASPDX,X
                 STA     RDL
-                LDA     ASPDX + 1,X
+                LDA     CS ASPDX + 1,X
                 STA     RDH
                 RTS
 
@@ -545,11 +545,11 @@ GTASPC:         LDX     GMX
 ; 7g (G2a, question 4): and SCREEN 13, mode 6, bitmap 640 (type 6, 1,920
 ; pages: 1,024-byte rows, 640 shown, the whole screen; eight pieces of
 ; 61,440 to clear), a byte a pixel in SCREEN 10's palette, as SCREEN 10.
-GSIZE:          .word   T1PAGES + MAPPAGES, M2PAGES, 240, 480, M2PAGES, 1920
-GBYTES:         .word   T1BYTES, M2BYTES, 61440, 61440, M2BYTES, 61440
-GVS:            .word   256 - 20, 480 - 40, 0, 0, 0, 0
-GMAXT:          .word   319, 639, 255, 511, 639, 639
-GMAXYT:         .word   199, 199, 239, 479, 479, 479 ; 7e5: the last y
+GSIZE:          .addr   T1PAGES + MAPPAGES, M2PAGES, 240, 480, M2PAGES, 1920
+GBYTES:         .addr   T1BYTES, M2BYTES, 61440, 61440, M2BYTES, 61440
+GVS:            .addr   256 - 20, 480 - 40, 0, 0, 0, 0
+GMAXT:          .addr   319, 639, 255, 511, 639, 639
+GMAXYT:         .addr   199, 199, 239, 479, 479, 479 ; 7e5: the last y
 GCONF:          .byte   $22, $05, $03, $04, $05, $06 ; 7e5: bytes, by GMODEV from 1
 GMAP:           .byte   T1PAGES, 0, 0, 0, 0, 0
 GGRPT:          .byte   2, 3, 15, 0, 3, 15
@@ -559,8 +559,8 @@ GPLX:           .byte   0, 0, 2, 0, 0, 2 ; the palette (GPALS's): GW-BASIC's, SC
 PIXBIT:         .byte   0, 2, 1, 8, 4, 1, 8
 PIXFG:          .byte   0, 3, 1, 255, 15, 1, 255
 PIXMSK:         .byte   0, 3, 1, 255, 15, 1, 255 ; the last colour
-ASPBX:          .word   256, 213, 107, 256, 256, 256, 256 ; GTASPC, by mode (GMX); 7e5: the
-ASPDX:          .word   256, 307, 614, 256, 256, 256, 256 ;   OO-1's, 1 (7e's answer 4)
+ASPBX:          .addr   256, 213, 107, 256, 256, 256, 256 ; GTASPC, by mode (GMX); 7e5: the
+ASPDX:          .addr   256, 307, 614, 256, 256, 256, 256 ;   OO-1's, 1 (7e's answer 4)
 
 .segment "BRAM"
 GMODEV:         .res    1              ; the mode: GM_TEXT, GM_TILE, GM_MONO

@@ -196,7 +196,7 @@ MAKDS1:         JMP     MADESC
 ; FUNDXP (the project's own): EVALNF's dispatch (res/ibmres.s), X the
 ; function's place in FUNDSX (2 x (its token - $81)), the argument in the
 ; FAC; back to EVALNF's LABBCK.
-FUNDXP:         JMP     (FUNDSX,X)
+FUNDXP:         JMP     (.loword(FUNDSX),X)
 
 ; CVI CVS CVD: the string's first 2, 4 or 8 bytes are the value, an
 ; integer, a single or a double, as MKI$ and the rest make them (its bytes
@@ -246,7 +246,7 @@ MKX:            PHA
 .rodata
 ; FUNDSX (IBMRES.ASM 598): the $FD functions, CVI to MKD$ (OO-1: KTN, JIS,
 ; KPOS and KLEN, Kanji's, are dropped).
-FUNDSX:         .word   CVI, CVS, CVD, MKI, MKS, MKD
+FUNDSX:         .addr   CVI, CVS, CVD, MKI, MKS, MKD
 
 
 .segment "BRAM"

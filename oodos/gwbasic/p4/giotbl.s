@@ -43,35 +43,35 @@ DEVTBL:         .byte   "KYBD", DEVKYB
 .assert DEVCM1 - 1 = $100 - NDEV, error, "DEVTBL: NDEV devices"
 
 ; _DVPTR: the disk's, then one for each device, in DEVTBL's order.
-DVPTR:          .word   DSKJ           ; the disk
-                .word   KYBJ           ; KYBD
-                .word   SCNJ           ; SCRN
-                .word   CONJ           ; CONS
-                .word   LPTJ           ; LPT1
-                .word   0, 0           ; LPT2, LPT3 (OO-1: no driver)
-                .word   COMJ           ; COM1
-                .word   COM2J          ; COM2 (OO-1: since 7g's G1c)
+DVPTR:          .addr   DSKJ           ; the disk
+                .addr   KYBJ           ; KYBD
+                .addr   SCNJ           ; SCRN
+                .addr   CONJ           ; CONS
+                .addr   LPTJ           ; LPT1
+                .addr   0, 0           ; LPT2, LPT3 (OO-1: no driver)
+                .addr   COMJ           ; COM1
+                .addr   COM2J          ; COM2 (OO-1: since 7g's G1c)
 
 ; _DVINI: each device's initialisation, KYBD first (DOALDV calls them from
 ; the last). OO-1: LPT2's and LPT3's are RETs, as they have no DCB.
-DVINI:          .word   KYBINI, SCNINI, DVRET
-                .word   LPTINI, DVRET, DVRET
-                .word   COMINI, COMIN2
+DVINI:          .addr   KYBINI, SCNINI, DVRET
+                .addr   LPTINI, DVRET, DVRET
+                .addr   COMINI, COMIN2
 
 .code
 
 ; The jumps DVPTR names: the function GFCODE of the device's table (the
 ; 8086's TBLDSP, ADD DI,AX; JMP IOJUMP).
 DSKJ:           LDX     GFCODE
-                JMP     (DSKDSP,X)
+                JMP     (.loword(DSKDSP),X)
 KYBJ:           LDX     GFCODE
-                JMP     (KYBDSP,X)
+                JMP     (.loword(KYBDSP),X)
 SCNJ:           LDX     GFCODE
-                JMP     (SCNDSP,X)
+                JMP     (.loword(SCNDSP),X)
 CONJ:           LDX     GFCODE
-                JMP     (CONDSP,X)
+                JMP     (.loword(CONDSP),X)
 LPTJ:           LDX     GFCODE
-                JMP     (LPTDSP,X)
+                JMP     (.loword(LPTDSP),X)
 ; OO-1 (7g's G1c): COM1's and COM2's, the unit's DCB made CM1DCB's first
 ; (GCMDCB, p4/giocom.s: the 8086's GCMDCB at each function), A kept.
 COMJ:           PHA
@@ -79,7 +79,7 @@ COMJ:           PHA
 COMJ1:          JSR     GCMDCB
                 PLA
                 LDX     GFCODE
-                JMP     (COMDSP,X)
+                JMP     (.loword(COMDSP),X)
 COM2J:          PHA
                 LDA     #1
                 BRA     COMJ1

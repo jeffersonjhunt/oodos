@@ -67,7 +67,7 @@ DV015:          LDA     PTRFIL+1       ; $STPRN, $CATTY: to the console, whateve
                 PHA
                 STZ     PTRFIL
                 STZ     PTRFIL+1
-                JSR     STROUT
+                JSR     STROUTC        ; (OVMSG or DIV0M)
                 LDA     #13
                 JSR     OUTDO
                 LDA     #10
@@ -89,7 +89,7 @@ DOINF:          LDY     #0
 INF10:          JSR     GETYP
                 BCS     INF20
                 LDX     #0             ; single: the second half
-INF15:          LDA     INFPD+4,Y
+INF15:          TABY    LDA, INFPD+4
                 STA     FACLO,X
                 INY
                 INX
@@ -97,7 +97,7 @@ INF15:          LDA     INFPD+4,Y
                 BNE     INF15
                 RTS
 INF20:          LDX     #0             ; double
-INF25:          LDA     INFPD,Y
+INF25:          TABY    LDA, INFPD
                 STA     DFACL,X
                 INY
                 INX
@@ -117,6 +117,39 @@ STROUT:         LDA     (PTR)
                 ORA     #0
                 BNE     STOULP
                 RTS
+.ifdef CPU816
+; STROUTC: STROUT on a string in code (gwbasic.inc): PTR's bank byte is bank A's.
+STOULC:         JSR     OUTDO
+                CMP     #13
+                BNE     STROUTC
+                JSR     CRFIN
+STROUTC:        LDA     CPTR(PTR)
+                INCW    PTR
+                ORA     #0
+                BNE     STOULC
+                RTS
+; PTRC8: the 8 bytes at PTR, in code (bank A), to CODE8, and PTR there (gwbasic.inc's PTRCODE); every
+; register and flag kept.
+PTRC8:          PHP
+                PHA
+                PHY
+                LDY     #7
+@c:             LDA     CPTR(PTR),Y
+                STA     CODE8,Y
+                DEY
+                BPL     @c
+                LDA     #<CODE8
+                STA     PTR
+                LDA     #>CODE8
+                STA     PTR+1
+                PLY
+                PLA
+                PLP
+                RTS
+.segment "RAM"
+CODE8:          .res    8
+.code
+.endif
 
 DZERO:          LDX     #7             ; zero a double
 @z:             STZ     DFACL,X

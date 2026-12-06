@@ -213,7 +213,7 @@ CLGO:           LDA     SSP            ; RCL: the lowest entry
                 LDA     CLSSP+1
                 STA     SSP+1
                 RTS
-CLJMP:          JMP     (CLADR)
+CLJMP:          JMPI    CLADR
 
 .segment "BRAM"
 CLFLG:          .res    1              ; bit 7: CALLS

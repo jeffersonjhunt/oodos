@@ -15,7 +15,11 @@
 ; A marker (MU_MARK) is sent as the card's marker byte voice x 16 + the
 ; marker, so MU_EVENT can say both.
 
+.ifdef CPU816                           ; GW-BASIC's 65816 build links this module (gwbasic/Makefile, GW1)
+        .setcpu "65816"
+.else
         .setcpu "65C02"
+.endif
         .include "oodos.inc"
         .include "oolib.inc"
         .include "mu.inc"
@@ -68,7 +72,12 @@ MU_INIT:
         beq     @init
         jmp     refused
 @init:  ldx     #MU_VOICES * 5 - 1
-@i:     lda     defins,x
+@i:
+.ifdef CPU816                           ; (GW-BASIC's 65816 build: the table in the code's bank, not DBR's)
+        lda     f:defins,x
+.else
+        lda     defins,x
+.endif
         sta     MUINS,x
         dex
         bpl     @i

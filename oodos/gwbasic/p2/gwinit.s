@@ -108,15 +108,22 @@ NOSCRN:
                 STA     TEMPPT+1
 ; The memory map.
                 CLC                    ; TXTTAB
+.ifdef CPU816                          ; (CPU816: past the workspace's RAM, 816/start.s's WSEND)
+                LDA     WSEND
+                ADC     #1
+                STA     TXTTAB
+                LDA     WSEND+1
+.else
                 LDA     #<LOAD
                 ADC     #1
                 STA     TXTTAB
                 LDA     #>LOAD
+.endif
                 ADC     #0
                 STA     TXTTAB+1
-                LDA     BDOS+1         ; the TPA's top
+                TPALO           ; the TPA's top
                 STA     PTR
-                LDA     BDOS+2
+                TPAHI
                 STA     PTR+1
                 DECW    PTR
                 LDA     #0             ; a zero at the top, for VAL
@@ -269,9 +276,9 @@ GOMERR:         LDA     #7             ; ITSA86.ASM 207 (OMERR): Out of memory
 ; before start-up is done, CMDERR's.
 DONCMD:         LDA     MSWFLG
                 BEQ     NOMOPT
-                LDA     BDOS+1         ; MAXREQ: the most there is >= n?
+                TPALO           ; MAXREQ: the most there is >= n?
                 CMP     MSWSIZ
-                LDA     BDOS+2
+                TPAHI
                 SBC     MSWSIZ+1
                 BCC     GOMERR
                 SEC                    ; n - 32 (none: Out of memory)
@@ -287,6 +294,7 @@ DONCMD:         LDA     MSWFLG
                 LDA     TXTTAB+1
                 SBC     RBH
                 BCS     GOMERR
+.ifndef CPU816                         ; (CPU816: INITSA is in the code bank, not the workspace)
                 LDA     MSWSIZ         ; OO-1 (7e3, review F1): VAL's zero, at n - 1,
                 CMP     #<(INITSA + 1) ; not on the start-up code still to run (the
                 LDA     MSWSIZ+1       ; loader's INITSA to INITEND), else the
@@ -298,6 +306,7 @@ DONCMD:         LDA     MSWFLG
                 SBC     #>(INITEND + 1)
                 BCC     GOMERR
 :
+.endif
                 LDA     MSWSIZ         ; the new top: VAL's zero, then MEMSIZ
                 STA     PTR
                 LDA     MSWSIZ+1
@@ -328,12 +337,12 @@ NXTBYT:         LDA     (PTR2),Y
                 STA     PTR
                 LDA     #>OEMHED
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 LDA     #<HEDING
                 STA     PTR
                 LDA     #>HEDING
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
 ; MAPINI's message (ITSA86.ASM 189): the bytes free.
                 SEC
                 LDA     MEMSIZ
@@ -353,7 +362,7 @@ NXTBYT:         LDA     (PTR2),Y
                 STA     PTR
                 LDA     #>WORDS
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 JSR     CRDO
 ; PRNTND (GWINIT.ASM 416): the key line on (SKEYON) in screen mode, unless
 ; a program is named (KEYSW off then, the source's: 7d2, the owner's answer
@@ -380,12 +389,12 @@ CMDERR:         LDA     SCRMOD
                 STA     PTR
                 LDA     #>HEDING
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 LDA     #<CERMSG
                 STA     PTR
                 LDA     #>CERMSG
                 STA     PTR+1
-                JSR     STROUT
+                JSR     STROUTC
                 PLA
                 STA     SCRMOD
                 JMP     SYSTME

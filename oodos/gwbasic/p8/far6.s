@@ -347,7 +347,7 @@ KEYD15:         SEC
                 CMP     #SCNHN
                 BCS     :+
                 TAX
-                LDA     SCNHID,X
+                LDA     CS SCNHID,X
                 TAX
 :               LDA     (PTR)          ; KBflag, in P6's order (EV_MODS's left
                 STA     PTR            ; keys: bit 0 Ctrl, 1 Shift, 2 Alt), Caps
