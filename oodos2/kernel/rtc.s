@@ -92,8 +92,7 @@ rt_wait:
 rt_anchor:
         .a8
         .i16
-        php
-        sei                            ; the latch and the mirror's read together
+        ILOCK   rtc                    ; the latch and the mirror's read together
         lda     f:NB_SEC
         sta     rt_reg
         jsr     k_ms_read
@@ -114,7 +113,7 @@ rt_anchor:
         lda     f:NB_TBCTL
         and     #NB_TB_SYNC
         sta     rt_sync
-        plp
+        IUNLOCK rtc
         lda     rt_reg + 7
         and     #NB_RTC_LOST
         beq     :+

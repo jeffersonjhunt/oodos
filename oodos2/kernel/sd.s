@@ -123,11 +123,10 @@ sd_irq:
 sd_take_change:
         .a8
         .i16
-        php
-        sei
+        ILOCK   sd
         lda     sd_chg
         stz     sd_chg
-        plp
+        IUNLOCK sd
         asl     a                      ; bit 7 into the carry
         bcc     :+
         stz     sd_known

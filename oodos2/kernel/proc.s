@@ -9,6 +9,9 @@
 ; itself: proc_init makes its record at boot, ID OWN_KERNEL, with its stack (S4: the pool's pages boot.s took for it,
 ; k_kstk and k_kstksz) and its direct page OS_DP. S4's OS_CALL saves a caller's S, D and data bank in the current record (PR_SAVES-PR_SAVEB);
 ; S7's loader makes a program's record, and its end frees what its ID holds (k_owner_free).
+;
+; (P1: hw/future/sched.md, section 3) k_cpu: a record for each CPU (kernel.inc's PC_ names), CPU 0's the only one,
+; found by kernel.inc's KCPU. proc_init fills its number and its interrupt stack's top, which the dispatcher reads.
 
         .include "kernel.inc"
 
@@ -17,13 +20,21 @@ k_procs:        .res    K_PROCS * PR_SIZE
 k_cur:          .res    2              ; the running process's record
 k_kstk:         .res    2              ; the kernel's stack: its lowest address (boot.s sets it before proc_init)
 k_kstksz:       .res    2              ;   and its size
+k_cpu:          .res    PC_SIZE        ; (P1) the per-CPU records: CPU 0's (BSS: zeroed at the start)
 
         .code
         .a8
         .i16
 
-; proc_init: the table empty, then the kernel's record, the running one. A and X changed.
+; proc_init: the table empty, then the kernel's record, the running one; (P1) this CPU's record. A and X changed.
 proc_init:
+        KCPU
+        A16
+        lda     #OS_ISTACK_TOP         ; (one CPU: the interrupt stack in the system area; a second's from the pool)
+        sta     a:PC_ISTACK,x
+        A8
+        lda     #K_CPU
+        sta     a:PC_ID,x
         ldx     #0
 :       stz     k_procs,x
         inx

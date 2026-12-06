@@ -200,7 +200,10 @@ start:
         lda     #OS_KSTACK_SIZE
         sta     k_kstksz
 :       A8
-        jsr     proc_init              ; the kernel's process record
+        jsr     proc_init              ; the kernel's process record; (P1) this CPU's record
+        A16
+        KLOCK                          ; (P1) the kernel's own process holds the kernel lock from here: it gives it
+        A8                             ;   up only while a program runs its own code (prog_go, prog_end)
         jsr     irq_init               ; every ID to irq_unclaimed
         jsr     time_init              ; the mirror, the tick
         jsr     rt_init                ; the real-time clock: its time read, unless it is LOST (s-rtc.md)
@@ -533,15 +536,9 @@ status:
         jsr     k_dec32
         ldx     #.loword(s_st_b)
         jsr     k_puts
-        php
-        sei
-        A16
-        lda     f:k_ticks
-        sta     k_n32
-        lda     f:k_ticks + 2
-        sta     k_n32 + 2
-        A8
-        plp
+        jsr     k_ticks_read           ; (P1: read twice until it agrees, not under SEI)
+        stx     k_n32
+        sty     k_n32 + 2
         jsr     k_dec32
         ldx     #.loword(s_st_c)
         jsr     k_puts
@@ -806,7 +803,13 @@ fault_say:
         lda     f_kind
         cmp     #FK_EMU
         beq     @halt                  ; emulation mode pushed no program bank: no address said
-        cmp     #FK_STUCK
+        cmp     #FK_LOCK
+        bne     :+
+        lda     k_lock                 ; (P1) the holder: its CPU's number + 1
+        dec     a
+        jsr     hexdigit
+        bra     @where
+:       cmp     #FK_STUCK
         bne     @where
         ldx     #.loword(s_mod1)
         jsr     k_puts
@@ -850,7 +853,11 @@ fault_stuck:
         A16
         lda     #FK_STUCK
         sta     f_kind
-        lda     f:OS_ISTACK_TOP - 1    ; the interrupted S
+        KCPU
+        lda     f:PC_ISTACK + OS_BANK * $10000,x
+        tax
+        dex                            ; the interrupted S, the word at the top of this CPU's interrupt stack (P1: the
+        lda     f:$000000,x            ;   top its record's)
         tax
         lda     f:$00000B,x            ; PC (S + 11)
         sta     f_pc
@@ -863,6 +870,16 @@ fault_stuck:
         lda     #OS_ISTACK_TOP
         tcs
         jmp     fault_say
+
+; k_lockheld: (P1) the kernel lock found held where it must be free (kernel.inc's KLOCK, by JSL): the kernel's own
+; bug, a drop lost. Reported as a fault, FK_LOCK, at the KLOCK that found it (the JSL's return), and halted.
+k_lockheld:
+        php                            ; the frame fault reads: P, then the JSL's return address and bank
+        rep     #$30
+        .a16
+        .i16
+        lda     #FK_LOCK
+        jmp     fault
 
 ; k_halt: COM1 emptied (its last bit sent: a stopped CPU stops the time the UART keeps), then STP, which only a
 ; reset ends.
@@ -949,10 +966,11 @@ s_fault:        .byte   "OODOS: ", 0
 s_at:           .byte   " at ", 0
 s_halted:       .byte   "; halted", $0D, $0A, 0
 fault_names:    .word   .loword(n_brk), .loword(n_cop), .loword(n_abort), .loword(n_nmi), .loword(n_stuck)
-                .word   .loword(n_emu)
+                .word   .loword(n_emu), .loword(n_lock)
 n_brk:          .byte   "BRK", 0
 n_cop:          .byte   "COP", 0
 n_abort:        .byte   "ABORT", 0
 n_nmi:          .byte   "NMI (Break)", 0
 n_stuck:        .byte   "an IRQ with no driver, from", 0
 n_emu:          .byte   "an interrupt in emulation mode", 0
+n_lock:         .byte   "the kernel lock held, by CPU ", 0                ; (P1) then its number

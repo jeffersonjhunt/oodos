@@ -527,10 +527,9 @@ in_end:
         .i16
         cmp     in_own
         bne     :+
-        php
-        sei
+        ILOCK   input
         jsr     in_release
-        plp
+        IUNLOCK input
         jsr     snd_listen             ; (S12e) the sound card's events no longer its
 :       rts
 
@@ -559,8 +558,7 @@ in_open:
         bcc     :+
         plx
         rts
-:       php
-        sei
+:       ILOCK   input
         A8
         lda     3,s                    ; the flags (the pushed A's high byte, under the P)
         and     #>INO_TAKE
@@ -605,7 +603,7 @@ in_open:
         stz     iq_lostf
         lda     2,s                    ; the kinds (the pushed A's low byte)
         jsr     in_setkinds
-        plp
+        IUNLOCK input
         A16
         pla
         jsr     snd_listen             ; (S12e) the sound card's events, if it holds that too and asked
@@ -620,11 +618,10 @@ in_close:
         ldx     #.loword(in_own)
         jsr     dv_mine
         bcs     :+
-        php
-        sei
+        ILOCK   input
         A8
         jsr     in_release
-        plp
+        IUNLOCK input
         A16
         jsr     snd_listen             ; (S12e)
         lda     #0
@@ -720,8 +717,7 @@ in_flush:
         ldx     #.loword(in_own)
         jsr     dv_mine
         bcs     :+
-        php
-        sei
+        ILOCK   input
         A8
         lda     iq_head
         sec
@@ -730,7 +726,7 @@ in_flush:
         lda     iq_head
         sta     iq_tail
         pla
-        plp
+        IUNLOCK input
         A16
         and     #$00FF
         clc
@@ -751,12 +747,11 @@ in_enable:
         bcc     :+
         plx
         rts
-:       php
-        sei
+:       ILOCK   input
         A8
         lda     2,s
         jsr     in_setkinds
-        plp
+        IUNLOCK input
         A16
         pla
         jsr     snd_listen             ; (S12e) INK_SOUND turned on or off
@@ -785,8 +780,7 @@ in_status:
         sta     in_blk + ISB_LEN
         A8
         jsr     kb_poll
-        php
-        sei
+        ILOCK   input
         lda     in_own
         sta     in_blk + ISB_OWNER
         beq     :+
@@ -805,7 +799,7 @@ in_status:
         rol     a                      ; bit 7 to bit 0: ISF_TAKEN
         and     #ISF_TAKEN
         sta     in_blk + ISB_FLAGS
-:       plp
+:       IUNLOCK input
         jsr     kb_usbid
         bne     @copy                  ; no card: its fields 0
         lda     f:USB_DEVICES
@@ -893,8 +887,7 @@ in_config:
         jne     @bad8
         jsr     kb_usbcaps             ; Caps Lock is the card's to read and set when its firmware says so
         jne     @nodev8
-:       php
-        sei
+:       ILOCK   input
         lda     in_blk + ICB_WHICH
         and     #<ICW_REPEAT
         beq     :+
@@ -967,7 +960,7 @@ in_config:
         sta     in_blk + ICB_MAXY
         lda     f:USB_MAXY + 1
         sta     in_blk + ICB_MAXY + 1
-        plp
+        IUNLOCK input
         ldy     #ICB_REPEAT
 :       lda     in_blk,y
         sta     [dv_p],y
