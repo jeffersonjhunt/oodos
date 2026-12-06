@@ -68,8 +68,24 @@ typed lines is the emulator's `test_gwbasic_core`, against `emulator/test/host/g
     printf '\x02\0\0\0\0\0\0\0' > ctrl.vec
     run6502 flat.bin --load CBF0:ctrl.vec --input lines.txt
 
-The project's own: `flat.cfg`, `harness.s`, `run6502.cpp`, `check.py`, `programs.py`, this file, `oracle/` and
-`programs/`.
+The project's own: `flat.cfg`, `harness.s`, `run6502.cpp`, `run816.cpp`, `check.py`, `programs.py`, this file,
+`oracle/` and `programs/`.
+
+## The 65816 build (T1)
+
+OODOS 2.x's GW-BASIC is the same sources assembled with `-D CPU816` (hw/future/gwbasic2.md; stage GW1), and T1 is
+these tests on it: `make test816 EMU=<ooe-6502>/components` builds the flat 65816 image (the Makefile's `F8`: the
+sources with `-D FLAT` too, P4-P7 left out and `flatp4.s` to `flatp7.s` standing in, as above, but in the build's two
+code banks, `flatp5.s` to `flatp7.s` in bank B, so the far calls go by the thunks) and `run816`, then runs
+`check.py` and `programs.py` on them, unchanged: the same vectors, the same programs, the same `.out` and `.differ`.
+
+| File | What |
+|---|---|
+| `run816.cpp` | `run6502.cpp`'s arguments on ooe-6502's 65816 core: bank A's link at `$02:0000`, bank B's at `$03:0000`, the workspace bank `$01` (the test data's addresses), OODOS 2.x's `OS_CALL` answered for the console group, as `816/bdos.s` (the BDOS shim) calls it |
+
+The image is one file (`tools/gw816.py join`), its map and labels the two links' together. `run816 --trace N`
+prints the last N instructions of a run that doesn't stop. A typed line is read a key at a time (`CON_IN`), the
+characters the buffer holds first shown once the first key is typed, as `run6502`'s function 10 shows them.
 
 ## The spike's programs
 
