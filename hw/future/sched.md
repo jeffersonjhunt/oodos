@@ -32,6 +32,13 @@ line references are to `a6db636`.
   arbitrated by the north bridge. So OODOS knows which pages are shared, keeps a task on one CPU where it can, and
   has one place to flush when it moves a task or takes a lock.
 
+- **Process limits, for a GUI's session manager** (the owner, 2026-12-06): a window or session manager must be able
+  to own more than ten programs running under it. So: **`K_PROCS` 64**; **the command line out of bank 0**; **small
+  stacks for GUI programs**; and two calls, **adopting orphans** (`PROC_ADOPT`) and **ending a whole tree**
+  (`PROC_KILLTREE`). Question 7 is answered by it; sections 1, 6, 8 and 10 and stage P3 carry it.
+- **The release is OODOS 2.3:** 2.2 went out with the shell's Tab (2026-12-06), the shell at version 4, so the
+  scheduler's additions are 2.3's and its shell is version 5.
+
 ## The short version ##
 
 - **Each process gets its own kernel stack** (512 bytes of bank 0's pool). A call runs on it, and a wait leaves its
@@ -50,8 +57,9 @@ line references are to `a6db636`.
   waiting (the polled SD card, COM1's output) are where latency lives, and the stages make them wait instead.
 - **A file lock** (a lock a process may sleep holding) covers `OOFS.BIN`, the block layer, the sector cache and the
   SD driver, since liboofs and the file group's C aren't reentrant. Other device locks come as their waits do.
-- **Additions, as OODOS 2.2:** the processes group (`$04`) at interface 2, with seven new calls (start without
-  waiting, wait, kill, list, yield, foreground, hold); the shell at version 4 (`&`, `JOBS`, `FG`, `KILL`). No error
+- **Additions, as OODOS 2.3:** the processes group (`$04`) at interface 2, with nine new calls (start without
+  waiting, wait, kill, list, yield, foreground, hold, adopt orphans, end a tree); the shell at version 5 (`&`, `JOBS`,
+  `FG`, `KILL`). Up to 64 processes, bank 0 permitting (section 8). No error
   codes, no `PW_` values, no layouts of 2.0 changed.
 - **Per-CPU from the start:** the current process, the interrupt stack, the idle context and the switch flag live in
   a per-CPU record, CPU 0's the only one. The interrupt-off sections become a macro that becomes a spinlock on two
@@ -80,7 +88,7 @@ fields:
 | `PR_LINK` | 2 | the next record on the queue it is on (run or wait); 0 the end |
 | `PR_WAITQ` | 2 | the wait queue it sleeps on, 0 none |
 | `PR_WAKE` | 4 | a timed wait's deadline, in the mirror's milliseconds |
-| `PR_SFLAGS` | 1 | `SF_KILL` (Break or `PROC_KILL` pending), `SF_HOLD` (in a hold), `SF_INTR` (its wait can be cut short) |
+| `PR_SFLAGS` | 1 | `SF_KILL` (Break, `PROC_KILL` or `PROC_KILLTREE` pending), `SF_HOLD` (in a hold), `SF_INTR` (its wait can be cut short), `SF_ADOPT` (it takes its descendants' orphans: `PROC_ADOPT`) |
 | `PR_SLICE` | 1 | ticks left in its slice |
 | `PR_CPU` | 1 | the CPU it is on, `$FF` none (two CPUs must never resume it at once) |
 | `PR_AFFIN` | 1 | its affinity: the CPU it last ran on, which the scheduler prefers; for a process never run, the CPU that loaded it (its segments were written there); `$FF` none. Set at each switch in |
@@ -88,7 +96,7 @@ fields:
 | `PR_HOLD` | 4 | a hold's end, in milliseconds |
 
 New states: `PS_READY` (on the run queue), `PS_SLEEP` (on a wait queue), `PS_ZOMBIE` (ended, its exit code kept until
-its parent collects it). `PS_RUNNING` keeps its value 1 and means "on a CPU". `K_PROCS` rises (question 7).
+its parent collects it). `PS_RUNNING` keeps its value 1 and means "on a CPU". `K_PROCS` rises to 64 (question 7, decided; section 8).
 
 **SMP:** the record has no per-CPU state but `PR_CPU` and `PR_AFFIN`. A process can run on either CPU; its stack and
 direct page are in bank 0, which both see. `PR_AFFIN` is where a bridge's cache comes in: a process kept on one CPU
@@ -469,10 +477,12 @@ Each is a new operation of group `$04`, whose interface version goes from 1 to 2
 | `$0404` | `PROC_START` | A/Y a `PRB_` block, as `PROC_RUN`'s | A the child's ID | runs the program beside the caller; the caller doesn't wait. The child is in the background: it doesn't get the console's keys |
 | `$0405` | `PROC_WAIT` | A/Y a `PWB_` block: length, flags (`PWF_NOHANG`), the child's ID (0 any child) | the block: the ID, its exit code, how it ended (`PW_`); A the ID | waits for a child of the caller to end and collects it. `E_NOTFOUND` for no such child (or none at all), `E_BUSY` with `PWF_NOHANG` if it hasn't ended |
 | `$0406` | `PROC_KILL` | A an ID | A 0 | ends that process as Break would (`E_BREAK`, `PW_BREAK`), at its next safe point; doesn't wait. `E_NOTFOUND` for no such process, `E_BADARG` for the kernel's (1) or the caller itself (`OS_EXIT` is that) |
-| `$0407` | `PROC_LIST` | A/Y a `PLB_` block: its length the room | the block: a count, then a 24-byte entry for each process: ID, parent, state (ready, running, waiting, ended), flags (foreground, holding, the kernel's), name (16), ticks run (4) | filled to its room; A the processes there are |
+| `$0407` | `PROC_LIST` | A/Y a `PLB_` block: its length the room | the block: a count, then a 24-byte entry for each process: ID, parent, state (ready, running, waiting, ended), flags (foreground, holding, the kernel's, adopts orphans), name (16), ticks run (4) | filled to its room; A the processes there are |
 | `$0408` | `PROC_YIELD` | | A 0 | gives up the rest of the caller's slice. For a program that polls (a game reading `TM_MS` in a loop) |
 | `$0409` | `PROC_FG` | A an ID | A the ID that had it | gives the console (its keys and Break) to that process. Only the foreground itself may give it: `E_BUSY` otherwise (question 10) |
 | `$040A` | `PROC_HOLD` | A milliseconds, 0 to end a hold | A the milliseconds granted | section 9 |
+| `$040B` | `PROC_ADOPT` | A 1 to take, 0 to stop | A the setting it had | the caller takes the orphans of its descendants: when a process ends, its children that still run go to its nearest living ancestor that has asked, and only without one to the kernel's process (ID 1). The new parent collects them with `PROC_WAIT` as its own. For a session or window manager, so that a helper a program started doesn't escape the session when the program quits |
+| `$040C` | `PROC_KILLTREE` | A an ID, or 0 for the caller's descendants | A how many were marked | ends that process and every descendant of it, as `PROC_KILL` does each (`E_BREAK`, `PW_BREAK`), at each one's next safe point; doesn't wait. All are marked under the scheduler's lock in one pass, and a marked process can't start a child (`PROC_START` and `PROC_RUN` return `E_BREAK`), so none escapes by starting one meanwhile. `E_NOTFOUND` for no such process; `E_BADARG` for the kernel's (1), or a tree that holds the caller (0 is how the caller ends all below it) |
 
 **`PROC_RUN` keeps its meaning,** registers and results: it runs the child and waits for it, the child gets the
 console if the caller had it, and the caller goes on with its exit code and how it ended. Inside, it is `PROC_START`
@@ -482,12 +492,19 @@ and `PROC_WAIT` with the console passed.
 `PROC_WAIT`, or `PROC_RUN`'s own wait). The book's "its process record keeps its exit code until the next program"
 is kept in a stronger form: until its parent collects it.
 
-**Orphans** (question 5): when a parent ends, its children that still run are given to the kernel's process (ID 1),
-which collects each as it ends and throws its code away. They keep running and their devices stay theirs.
+**Orphans** (question 5): when a parent ends, its children that still run are given to its nearest living ancestor
+that has set `PROC_ADOPT`, or, with none, to the kernel's process (ID 1), which collects each as it ends and throws
+its code away. They keep running and their devices stay theirs. The shell doesn't set `PROC_ADOPT`, so a job it
+started still outlives an `EXIT` from it (question 5's reason).
+
+**A session manager** (the owner's case, 2026-12-06): a GUI's session or window manager sets `PROC_ADOPT`, starts its
+programs with `PROC_START`, collects them with `PROC_WAIT`, lists them with `PROC_LIST`, and at logout ends
+everything under it with `PROC_KILLTREE` 0. With 64 records and small stacks (section 8) about 30 to 50 programs fit
+under it.
 
 **The block layouts:** `PWB_` and `PLB_` follow the house's rule: a length word first, grown only at the end. Their
 names go in `os.inc` and `os.h`, with a C wrapper each (`proc_start`, `proc_wait`, `proc_kill`, `proc_list`,
-`proc_yield`, `proc_fg`, `proc_hold`).
+`proc_yield`, `proc_fg`, `proc_hold`, `proc_adopt`, `proc_killtree`).
 
 ## 7. The console and devices ##
 
@@ -546,17 +563,36 @@ page (1): 206 pages are left. A program takes (`run.s:268-299`) its direct page 
 | 1 KB | 8 | 25 |
 
 So with the default stack the pool allows about ten processes, more than eight records. The options to raise it,
-cheapest first:
+cheapest first; **1-3 decided** (the owner, 2026-12-06, for a GUI's session manager with more than ten programs):
 
-1. **`K_PROCS` from 8 to 16** (question 7): the table is 52 bytes a record (plus the new fields) in the kernel's
-   bank, so 16 cost under 1.5 KB. A limit the book names ("seven deep") only rises.
-2. **The command line out of bank 0:** the book promises "a page of its own" and a 24-bit pointer, not bank 0
-   (`02-programs.md`, "How it starts"), so the page allocator can give it. One pool page a process.
-3. **Smaller stacks for small programs:** the header already asks; the books can say what a program's stack must
-   hold.
+1. **`K_PROCS` from 8 to 64** (question 7, decided): the record is 76 bytes with the new fields, in the kernel's
+   bank, not bank 0, so 64 cost about 4.75 KB there. A limit the book names ("seven deep") only rises. Bank 0, not
+   the table, is then what limits the count.
+2. **The command line out of bank 0** (decided): the book promises "a page of its own" and a 24-bit pointer, not
+   bank 0 (`02-programs.md`, "How it starts"), so the page allocator gives it from memory beyond bank 0. One pool
+   page a process saved.
+3. **Smaller stacks for small programs** (decided, for GUI programs): the header already asks, and the books say
+   what a program's stack must hold (OODOS's calls run on the kernel stack, so a call costs the program's stack only
+   its `JSL`'s three bytes and what the caller pushes). The default stays 4 KB for a program that doesn't ask. The
+   GUI's toolkit, when it comes to 2.x, builds its programs with 1 KB by default, and less where a program is
+   measured to need less. P2 and P4 measure the shell's and the samples' deepest use, so the figure is a measurement.
 4. **A kernel stack of one page** if P2's measurements show 256 bytes is ample (the file stack takes the deep C).
 5. **Not proposed:** copying a sleeping process's stack out of bank 0 and back. It works on this CPU, but costs a
    copy at each switch and pins the design to one CPU's view of bank 0.
+
+With the command line out of bank 0, a process takes its direct page (1 page), its stack and its kernel stack (2, or
+1 with option 4). The kernel's process takes its own kernel stack, so 204 pages are left for programs:
+
+| Programs' stacks | Pages each (kernel stack 2) | Programs that fit | Pages each (kernel stack 1) | Programs that fit |
+|---|---|---|---|---|
+| 4 KB (the default) | 19 | 10 | 18 | 11 |
+| 2 KB | 11 | 18 | 10 | 20 |
+| 1 KB (GUI programs) | 7 | 29 | 6 | 34 |
+| 512 bytes | 5 | 40 | 4 | 51 |
+
+The shell is among them. A program's other memory (its code, data and what it allocates) is outside bank 0 and
+doesn't count here. A load that finds no room in bank 0 fails as today (`E_NOMEM`); `PROC_LIST` and `MEM_INFO`
+show what's left.
 
 **Memory beyond bank 0:** unchanged. Pages and blocks carry the owner's ID, and a program's end frees them. One
 program can still take all the free memory (`MEM_ALLOC` has no limit a program, frozen at 2.0 as "one program at a
@@ -626,12 +662,13 @@ number, registers, arguments, results, block layout and meaning.
 |---|---|---|---|
 | `PROC_START` `$0404`, `PROC_WAIT` `$0405`, `PROC_KILL` `$0406`, `PROC_LIST` `$0407`, `PROC_YIELD` `$0408`, `PROC_FG` `$0409` | group `$04` | `OS_IFACE_PROC` 1 → 2 | P3 |
 | `PROC_HOLD` `$040A`, `PROC_HOLD_MAX` | group `$04` | `OS_IFACE_PROC` 2 → 3 (or 2, if it lands in the same release) | P6 |
+| `PROC_ADOPT` `$040B`, `PROC_KILLTREE` `$040C`; `PLE_`'s "adopts orphans" flag | group `$04` | with P3's, `OS_IFACE_PROC` 1 → 2 | P3 |
 | `PWB_`, `PWF_NOHANG`; `PLB_`, `PLE_`, their states and flags | `os.inc`, `os.h` | with their calls | P3 |
 | C wrappers for each call | `os.h`, `oodos2/lib/os.c` | with their calls | P3, P6 |
 | (optional) `OS_STATUS`'s block grown at its end: switches, the idle time | group `$00` | `OS_IFACE_SYS` 4 → 5 | P3 |
 | `MAF_SHARED` (`$0008`, a bit `MAB_FLAGS` reserves): the block is shared with another process running at the same time | group `$02` | `OS_IFACE_MEM` 1 → 2 | P3 |
-| the shell: `&`, `JOBS`, `FG`, `KILL` | the shell | `SH_VERSION` 3 → 4 | P4 |
-| OODOS's version | `OS_VERSION`, the banner | 2.1 → 2.2 at the release | P7 |
+| the shell: `&`, `JOBS`, `FG`, `KILL` | the shell | `SH_VERSION` 4 → 5 | P4 |
+| OODOS's version | `OS_VERSION`, the banner | 2.2 → 2.3 at the release | P7 |
 
 **`MAF_SHARED` changes nothing on one CPU** but the page's attribute; it is there so programs mark what they share before a cache makes it matter (question 17). **No new error codes:** `E_NOTFOUND`, `E_BUSY` and `E_BADARG` say everything the calls need. **No new `PW_` value:**
 a killed process ends as by Break (question 6). **No layout of 2.0 changes:** `PRB_` is reused as it is by
@@ -644,7 +681,7 @@ it gets the keys, Break ends it, its children nest. What it can notice is time (
 that were never promised constant (`OS_STATUS`'s programs, `MEM_INFO`'s free pages, the IDs it is given), and a
 background program's output on the console if the user started one. The proposed wording for chapter 2: "A program
 runs as if it were alone: its parent waits in `PROC_RUN` until it ends, and it has the console. Other programs may run
-beside it in the background (OODOS 2.2: `PROC_START`, the shell's `&`); it can't see them but by `PROC_LIST`, and
+beside it in the background (OODOS 2.3: `PROC_START`, the shell's `&`); it can't see them but by `PROC_LIST`, and
 shares the CPU with them."
 
 ## 11. Risks ##
@@ -721,11 +758,11 @@ is presented.
 |---|---|---|
 | **P1. The lock and the per-CPU record** (`feat/p1-lock`) | `k_cpu` (CPU 0's), the macro that finds it; `k_lock` taken and dropped by `TSB`/`STZ` in `os_entry` and `os_ret`, reordered; the held-at-entry fault; `ILOCK`/`IUNLOCK` in place of the main line's `SEI` sections, and `KLOCK`/`KUNLOCK` for `k_lock`: the four macros every lock goes through; the dispatcher without `k_ijmp`, its stack top from `k_cpu`; `k_ticks` read twice instead of under `SEI`. **No behaviour changes.** | every oo2 suite unchanged; a case that breaks inside a call (`break_at_long` on a handler) and finds `k_lock` held, and free at the prompt; the dispatcher's suite (`test_oo2_irq`) |
 | **P2. Kernel stacks and the switch, no preemption** (`feat/p2-switch`) | a kernel stack for each process; the file stack for `OOFS.BIN`; the frame macro, `PR_SP`, the switch, the idle context with `WAI`; `PROC_RUN` as start + wait; `prog_end` as zombie + wake; the kernel's process as a thread that starts the shell; the reaper; `PR_AFFIN` set at each switch in, and the migration hook's test (the hook empty); the shared or private attribute (`MF_SHARED` in the runs, `b0_shr` for the pool), set by every allocation. Switches happen only at `PROC_RUN`'s wait and a child's end. **Same behaviour as 2.1.** | `test_oo2_run` (seven deep, exit codes, a fault, everything freed, now the kernel stacks too), `test_oo2_call`, `test_oo2_shell` (Break in a child, Break twice); new: the trace ring shows a parent's switch out and back; the stack canaries intact after the run suite; on the host (`test_oo2_mem`'s harness), the kernel's allocations marked shared and a program's segments, stack, direct page, command line and kernel stack private, and the marks gone with their pages |
-| **P3. Preemption and the process calls** (`feat/p3-preempt`) | the tick's slice, the run queue, the switch at the dispatcher's exit, the switch flag in `os_ret`; the foreground; Break to the foreground; `CON_IN`, `TM_SLEEP` and `PROC_WAIT` as sleeps; `IN_READ`, `SIO_READ` yielding; `PROC_START`, `PROC_WAIT`, `PROC_KILL`, `PROC_LIST`, `PROC_YIELD`, `PROC_FG`; orphans to the kernel; `MAF_SHARED` (group `$02` interface 2); the book's entries; group `$04` interface 2 | **two programs printing interleaved:** a launcher starts `LETTER.816 A` and `LETTER.816 B` (each prints its letter 200 times with a busy loop between, no waits) and waits for both: both finish, each letter 200 times, and the output changes letter at least 10 times; **a hung program doesn't stop the other:** a launcher starts `SPIN.816` (`BRA *`) and then runs `LETTER.816 C` in the foreground, which finishes in under twice its time alone; `PROC_KILL` ends `SPIN`, `PROC_WAIT` gets `PW_BREAK`, and everything its ID held is freed; Break while the foreground sleeps in `CON_IN`, and while it is preempted; `TM_SLEEP` within its time with a spinner beside it; `PROC_WAIT`'s `E_NOTFOUND` and `PWF_NOHANG`; an orphan collected; **a first kernel-lock stress** (below) without files |
-| **P4. The shell's jobs** (`feat/p4-jobs`) | `&`, `JOBS`, `FG`, `KILL`; the ended children said before each prompt; `SH_VERSION` 4; the User's Guide's entries | typed through `type_usb`, read by `screen_text`: `SPIN &` then `DIR` answered; `JOBS` lists `SPIN`; `KILL n` and the next prompt says it ended by Break; `FG` of a job that reads a key gets the typed key; a background `CON_IN` waits until `FG` |
+| **P3. Preemption and the process calls** (`feat/p3-preempt`) | the tick's slice, the run queue, the switch at the dispatcher's exit, the switch flag in `os_ret`; the foreground; Break to the foreground; `CON_IN`, `TM_SLEEP` and `PROC_WAIT` as sleeps; `IN_READ`, `SIO_READ` yielding; `PROC_START`, `PROC_WAIT`, `PROC_KILL`, `PROC_LIST`, `PROC_YIELD`, `PROC_FG`, `PROC_ADOPT`, `PROC_KILLTREE`; orphans to the nearest adopting ancestor or the kernel; `K_PROCS` 64 and the command line out of bank 0; `MAF_SHARED` (group `$02` interface 2); the book's entries; group `$04` interface 2 | **two programs printing interleaved:** a launcher starts `LETTER.816 A` and `LETTER.816 B` (each prints its letter 200 times with a busy loop between, no waits) and waits for both: both finish, each letter 200 times, and the output changes letter at least 10 times; **a hung program doesn't stop the other:** a launcher starts `SPIN.816` (`BRA *`) and then runs `LETTER.816 C` in the foreground, which finishes in under twice its time alone; `PROC_KILL` ends `SPIN`, `PROC_WAIT` gets `PW_BREAK`, and everything its ID held is freed; Break while the foreground sleeps in `CON_IN`, and while it is preempted; `TM_SLEEP` within its time with a spinner beside it; `PROC_WAIT`'s `E_NOTFOUND` and `PWF_NOHANG`; an orphan collected; **a first kernel-lock stress** (below) without files |
+| **P4. The shell's jobs** (`feat/p4-jobs`) | `&`, `JOBS`, `FG`, `KILL`; the ended children said before each prompt; `SH_VERSION` 5; the User's Guide's entries | typed through `type_usb`, read by `screen_text`: `SPIN &` then `DIR` answered; `JOBS` lists `SPIN`; `KILL n` and the next prompt says it ended by Break; `FG` of a job that reads a key gets the typed key; a background `CON_IN` waits until `FG` |
 | **P5. The file lock and interrupt-driven transfers** (`feat/p5-io`) | the file lock round `ofs_enter`, `k_flush`, `blk_idle`; the SD card's transfers and the long DMA copies by their interrupts, with timed waits; the 1 s timeouts kept | `test_oo2_blk` with its fault hooks (a read error, DATAW swapped, a card that doesn't answer: still `E_IO` after 1 s); two programs each copying a large file on the same volume, both finishing with the right bytes, `fsck.oofs` clean; a `LETTER` in the foreground keeps printing while a background program reads; **the kernel-lock stress** with files (below) |
 | **P6. The console, the devices' waits, and holds** (`feat/p6-devwait`) | COM1's and COM2's transmit buffers by interrupt; the console lock round each `CON_WRITE`; `IN_READ`, `SIO_READ` and `SIO_WRITE` sleeping; each protocol card's lock, `dp_wait` on the card's event interrupt, the bell under the sound card's lock; `PROC_HOLD` | `test_oo2_dev`, `test_oo2_video`, `test_oo2_sound`, `test_oo2_kbd` unchanged; two programs writing long lines: every line whole; a background program printing doesn't slow the foreground's echo of a typed key past a slice; `PROC_HOLD`'s refusals (not the foreground, too long), its cap, and a spinner beside a holder getting no slice during the hold and one after |
-| **P7. OODOS 2.2** (`release/2.2`) | the books (chapter 2's wording, chapter 3's entries, chapter 7's foreground), `freeze-2.0.md`'s deferred rows marked built, the version, the release record | the whole oo2 suite; `make -C docs check`; the release steps as 2.1's |
+| **P7. OODOS 2.3** (`release/2.3`) | the books (chapter 2's wording, chapter 3's entries, chapter 7's foreground), `freeze-2.0.md`'s deferred rows marked built, the version, the release record | the whole oo2 suite; `make -C docs check`; the release steps as 2.1's |
 
 **The kernel-lock stress** (P3 in its first form, P5 in full): `STRESS.816 n seed` makes calls in a random order for
 5 s of machine time: `CON_WRITE` of a short line, `MEM_ALLOC` and `MEM_FREE` of random sizes (writing a pattern and
@@ -876,12 +913,15 @@ added to its table of what is already fixed.
    when a key wakes it; (c) strict priority (a busy foreground stops the background). *Recommendation:* (b).
 5. **Orphans:** (a) given to the kernel's process, running on, collected when they end; (b) ended with their parent;
    (c) given to the shell. *Recommendation:* (a): a job the shell started outlives an `EXIT` from the shell, which
-   the kernel restarts, and `JOBS` and `KILL` still reach it.
+   the kernel restarts, and `JOBS` and `KILL` still reach it. **Amended (the owner, 2026-12-06):** to the nearest
+   ancestor that has set `PROC_ADOPT`, and only without one to the kernel's process; the shell doesn't set it.
 6. **How `PROC_KILL`'s end is reported:** (a) as Break (`PW_BREAK`, `E_BREAK`); (b) a new `PW_KILL` value. *Recommendation:*
    (a): a 2.0 parent (the 2.0 shell among them) already knows it, and a new value would reach callers that don't.
 7. **How many processes:** (a) `K_PROCS` 16, the command line out of bank 0, kernel stacks of 512 bytes; (b) 32; (c)
    keep 8. *Recommendation:* (a): the pool allows about ten at the default stack, more with smaller ones, and 16
-   records cost under 1.5 KB.
+   records cost under 1.5 KB. **Decided (the owner, 2026-12-06): `K_PROCS` 64,** the command line out of bank 0,
+   small stacks for GUI programs, and `PROC_ADOPT` and `PROC_KILLTREE`, so a GUI's session manager can run more than
+   ten programs under it (section 8's table).
 8. **IDs:** (a) the lowest free, as 2.0 gives them; (b) the next after the last given, round to 2, so an ID is reused
    as late as possible. *Recommendation:* (a) for compatibility with what the book says ("the next free one") and the
    tests, with zombies keeping their ID until collected so `PROC_WAIT` can't meet a reused one; (b) only if `KILL` by
@@ -895,8 +935,8 @@ added to its table of what is already fixed.
     volume. *Recommendation:* (a): `fs.c`'s statics and its one direct page make (b) a rewrite of the file group.
 12. **The first SMP step:** (a) the one kernel lock, every device interrupt to CPU 0; (b) finer locks first.
     *Recommendation:* (a).
-13. **The release:** (a) OODOS 2.2 after P6 (P7), the stages merged one by one with no release between; (b) a release
-    after P3 with the process calls, P4-P6 in 2.3. *Recommendation:* (a): until P5 a file call holds the CPU for its
+13. **The release:** (a) OODOS 2.3 after P6 (P7), the stages merged one by one with no release between; (b) a release
+    after P3 with the process calls, P4-P6 in 2.4. *Recommendation:* (a): until P5 a file call holds the CPU for its
     length and until P6 a long `CON_WRITE` does, and a release in between would show both.
 14. **Break with background jobs:** (a) it ends the foreground only; a second within a second leaves for the ROM's
     monitor as now; (b) it ends every process. *Recommendation:* (a): `KILL` is for the rest.
@@ -912,5 +952,5 @@ added to its table of what is already fixed.
     known, the allocator can round a program's private runs to it, so they don't share a granule with another's.
 17. **`MAF_SHARED`** for a block meant for a child that runs beside its parent: (a) at P3, with `PROC_START`, the memory
     group at interface 2, the book saying that a block two running processes use must be allocated with it; (b) later,
-    with the SMP stage. *Recommendation:* (a): programs written for 2.2 then already mark what they share, and nothing
+    with the SMP stage. *Recommendation:* (a): programs written for 2.3 then already mark what they share, and nothing
     needs changing when a cache comes.
