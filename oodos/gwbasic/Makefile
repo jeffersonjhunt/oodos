@@ -150,7 +150,7 @@ test: $(BUILD)/flat.bin $(BUILD)/run6502
 # across by thunks (tools/gw816.py). No OODOS yet: GW2 makes GWBASIC.816 of them. `make` builds them and runs
 # their gates, beside 1.x's: tools/native.py (the native-mode check, on each bank and on the bank linked a page
 # higher), the size gate (gw816.py size: at least GW816_MIN free for BASIC, the owner's floor of 60,000, a
-# warning under 60,500), and the translation ledger against the two links' labels.
+# no warning), and the translation ledger against the two links' labels.
 #
 #   make test816 EMU=<ooe-6502>/components   # T1: BUILD/816/flat, check.py and programs.py on test/run816.cpp,
 #                                            # ooe-6502's 65816 core

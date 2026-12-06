@@ -26,7 +26,7 @@ objects' imports (od65) and bank A's link:
         workspace's RAM, and the bytes free for BASIC: MEMSIZ, the TPA's top (--top, 816a.cfg's TPATOP: $FFFF, the
         bank's last byte) less 2 (VAL's zero at the top less 1),
         less TXTTAB (the RAM's end plus 1, after the zero before the program), less 2, as 1.x's gwsize.py counts
-        them (FRE(0) with no program). Fails under --min (60,000), warns under --warn (60,500); --free writes the
+        them (FRE(0) with no program). Fails under --min (60,000); warns under --warn, if given (none by default: a warning that always fires is noise, the owner 2026-12-06); --free writes the
         figure. X1RAM (816a.cfg: 1.x's RAM the 2.x OEM layer drops) and bank B's BSS (OOLIB's state) are in the
         workspace until GW2-GW5 drop them: the figure as linked is said, and the gate's is the one without them,
         the program GW2-GW5 make (the plan's section 2).
@@ -117,7 +117,7 @@ def main():
     ap.add_argument("--bbase", type=lambda s: int(s, 0))
     ap.add_argument("--map", action="append")
     ap.add_argument("--min", type=int, default=60000)
-    ap.add_argument("--warn", type=int, default=60500)
+    ap.add_argument("--warn", type=int, default=0)
     ap.add_argument("--free")
     ap.add_argument("--top", type=lambda s: int(s, 0), default=0xFFFF, help="the TPA's top (816a.cfg's TPATOP)")
     ap.add_argument("--lbl")
@@ -207,8 +207,8 @@ def size(a):
     print("  the workspace's RAM, $0100-$%04X: %d bytes (bank A's and B's: %s)"
           % (end - 1, end - 0x100, ", ".join("%s %d" % (n, v) for n, v in ram.items() if v)))
     print("  BASIC's workspace from $%04X: %d bytes free for BASIC as linked; %d without X1RAM and bank B's BSS "
-          "(1.x's OEM RAM, %d bytes, which GW2-GW5 drop), the gate's figure (the gate %d, the warning %d)"
-          % (end, now, free, x1, a.min, a.warn))
+          "(1.x's OEM RAM, %d bytes, which GW2-GW5 drop), the gate's figure (the gate %d)"
+          % (end, now, free, x1, a.min))
     if free < a.min:
         print("gw816.py: %d bytes free, %d under the gate's %d" % (free, a.min - free, a.min))
         bad = 1
