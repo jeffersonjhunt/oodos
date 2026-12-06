@@ -71,6 +71,9 @@
 ;@entry CMPFBP
 .export DSKDSP, DSKOPN, RESETP, PROSAV, PDECOD, FILESP, KILLP, NAMEP, CMPFBP
 .export BUFPHY, BXFER, P73, WRITES, LDBLK, ERDVGT, FILESQ, NHI
+.ifdef CPU816
+.export DIRBUF                         ; (CPU816: 816/main.s's command line, before start-up's end)
+.endif
 .import FREFDB, FILNAM, FILMOD, INIFDB, CLSALP, FDBTAB, GETDAT, FLUSHR, DERFOV, DERBRN
 .import MAXREC, ERROR
 .import DEVBOT, BINPSV, GTMPRT, CHRGTR

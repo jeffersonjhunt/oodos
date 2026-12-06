@@ -3,7 +3,7 @@
 #
 #   make            # BUILD/GWBASIC.COM and BUILD/GWBASIC.OVL, the gates passed, and the
 #                   # translation ledger checked; and OODOS 2.x's 65816 build, its two
-#                   # code banks in BUILD/816, with its gates (gw816, below)
+#                   # code banks in BUILD/816, with its gates, and BUILD/GWBASIC.816 (gw816, below)
 #   make sizes      # the size gate's table alone
 #   make test       # BUILD/flat.bin, the flat test image (test/README.md), and
 #                   # BUILD/run6502 if a C++20 compiler is there; then
@@ -145,9 +145,9 @@ test: $(BUILD)/flat.bin $(BUILD)/run6502
 # --- OODOS 2.x's GW-BASIC (hw/future/gwbasic2.md; stage GW1) ------------------------------------------------------
 #
 # The same sources assembled with -D CPU816 (gwbasic.inc, "OODOS 2.x: the 65816 build") into $(B8): code bank A
-# (the resident core, P1-P4, P8, 816/start.s and 816/bdos.s) and code bank B (P5-P7, 816/binit.s and
+# (the resident core, P1-P4, P8, 816/start.s, 816/bdos.s and 816/main.s) and code bank B (P5-P7, 816/binit.s and
 # 816/synchb.s, and P5's and P7's OOLIB modules, assembled -D CPU816 too), each one link (816a.cfg, 816b.cfg), the far calls
-# across by thunks (tools/gw816.py). No OODOS yet: GW2 makes GWBASIC.816 of them. `make` builds them and runs
+# across by thunks (tools/gw816.py); GWBASIC.816 is the two (GW2, below). `make` builds them and runs
 # their gates, beside 1.x's: tools/native.py (the native-mode check, on each bank and on the bank linked a page
 # higher), the size gate (gw816.py size: at least GW816_MIN free for BASIC, the owner's floor of 60,000,
 # no warning line), and the translation ledger against the two links' labels.
@@ -161,12 +161,16 @@ BASEA       = 0x020000
 BASEB       = 0x030000
 SHIFTA      = 0x020100
 SHIFTB      = 0x030100
-A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s
+A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s 816/main.s
 B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s
 A816_OBJ    = $(A816_SRC:%.s=$(B8)/%.o)
 B816_OBJ    = $(B816_SRC:%.s=$(B8)/%.o)
 B816_LIB    = $(B8)/lib/gxmem.o $(B8)/lib/gxmode.o $(B8)/lib/mu.o $(B8)/lib/physof.o
-INCS816     = $(INCS)
+INCS816     = $(INCS) $(BUILD)/os2.inc
+
+# OODOS 2.x's names (oodos2/include/os.inc) for the 2.x OEM layer (816/), less the one 1.x's oodos.inc has too.
+$(BUILD)/os2.inc: ../../oodos2/include/os.inc | $(BUILD)
+	grep -v '^IN_FLUSH ' $< > $@
 
 $(B8)/res/%.o: res/%.s $(INCS816)
 	@mkdir -p $(dir $@)
@@ -223,7 +227,23 @@ $(B8)/ledger.ok: ledger.txt srcnames.txt tools/ledger.py $(B8)/gwa.bin $(B8)/gwb
 	    $(foreach b,p5 p6 p7,--lbl $(b)=$(B8)/gwb.lbl) $(RENAME816:%=--rename %) > $@.out || { cat $@.out; exit 1; }
 	@echo "OODOS 2.x's links:"; tail -1 $@.out; mv $@.out $@
 
-gw816: $(B8)/native.ok $(B8)/size.ok $(B8)/ledger.ok
+gw816: $(B8)/native.ok $(B8)/size.ok $(B8)/ledger.ok $(BUILD)/GWBASIC.816
+
+# GWBASIC.816 (stage GW2): the two code banks as the format's two code segments, each on a bank's start, made by
+# tools/mk816.py, which links them as it needs them (at its bases, a page and a bank higher) by this Makefile again:
+# GWLINK the link's directory, BASEA and BASEB its bases, the whole chain above (LINKS816) for it. The workspace is
+# MEM_ALLOC's (816/main.s). GW816_STACK: the stack's bytes (the plan's section 2, "Bank 0"), from the depth measured
+# (test/oo2's test_oo2_gwbasic.cpp, T2 and the full workspace: 54 bytes at most, GW2): GW-BASIC keeps S in its top
+# page (TXSS; GETSTK's Out of memory below $40 of it), and OS_CALL's entry and an interrupt push below a deep S, so two
+# pages, its own and one under it.
+GW816_STACK ?= 512
+ifdef GWLINK
+$(eval $(call LINKS816,$(GWLINK),$(A816_OBJ),$(B816_OBJ) $(B816_LIB),0x10000,0xFFFF))
+endif
+$(BUILD)/GWBASIC.816: $(A816_OBJ) $(B816_OBJ) $(B816_LIB) 816a.cfg 816b.cfg tools/gw816.py ../../tools/mk816.py Makefile
+	$(PYTHON) ../../tools/mk816.py -o $@ --seg a=code,align=bank --seg b=code,align=bank \
+	    --link '$(MAKE) -s --no-print-directory -C $(CURDIR) BUILD=$(abspath $(BUILD)) GWLINK={dir} BASEA={a} BASEB={b} {dir}/gwb.bin' \
+	    --file '{dir}/gw{seg}.bin' --syms '{dir}/gwa.lbl' --entry GW2GO --stack $(GW816_STACK) --dp 256
 
 # T1 (the plan's section 6) on the 65816 build: as 1.x's flat image (test/flat.cfg), the same sources assembled
 # with -D FLAT too (ERRHOOK, the harness's), in $(F8), P4-P7, P8's far4.s and chain.s left out and test/flatp4.s
