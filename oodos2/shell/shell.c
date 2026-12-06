@@ -9,6 +9,8 @@
  * .816). The program gets the rest of the line as its command line, and the shell says how it ended unless it ended
  * with exit code 0 (the kernel says nothing for a child: s7-loader.md).
  *
+ * Tab completes the line's last word: tab.c (OODOS 2.2, hw/future/s-tab.md).
+ *
  * Before each prompt: the kernel's notices said (OS_NOTICE: an unclaimed IRQ, a card change), every volume synced
  * (FS_SYNC: S5's P4), and SYSTEM: mounted again if a card change dropped it (S5's and S6's P5: PROPOSED). */
 #include <string.h>
@@ -368,11 +370,12 @@ static void erase(unsigned n)
 }
 
 /* A line typed into line[]: its length. Backspace (or DEL) takes back a character; ^U or ^X the line; ^P and ^N
- * (or the arrow keys' ESC [ A and ESC [ B) step through the last 8 lines; ^T says the status; ^C drops the line. */
+ * (or the arrow keys' ESC [ A and ESC [ B) step through the last 8 lines; ^T says the status; ^C drops the line;
+ * Tab completes the last word (tab.c; a second Tab in a row lists the matches). */
 static unsigned read_line(void)
 {
     unsigned len = 0, back = 0;
-    int c, last = 0;
+    int c, last = 0, tabbed = 0, again, listed;
 
     for (;;) {
         oflush();
@@ -382,6 +385,8 @@ static unsigned read_line(void)
             continue;
         }
         last = c;
+        again = tabbed;
+        tabbed = c == '\t';
         if (c == '\r' || c == '\n') {
             outnl();
             line[len] = 0;
@@ -406,6 +411,13 @@ static unsigned read_line(void)
             out(cwd);
             out("> ");
             show(0, len);
+        } else if (c == '\t') {
+            len = sh_tab(line, len, again, &listed);
+            if (listed) {
+                out(cwd);
+                out("> ");
+                show(0, len);
+            }
         } else if (c == 0x10 || c == 0x0E || c == 0x1B) {
             if (c == 0x1B) {                /* an arrow key's ESC [ A (up) or ESC [ B (down); anything else dropped */
                 c = con_getc();

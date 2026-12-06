@@ -878,6 +878,8 @@ TEST(the_shell_mounts_a_cpm_image_by_user_and_format_lists_it_and_refuses_what_i
     CHECK(says(line("DIR A:"), "HELLO.TXT"));
     CHECK(says(line("TYPE A:/HELLO.TXT"), "hello world"));
     CHECK(says(line("DIR B:"), "U3.TXT"));
+    // Tab on a CP/M volume (the shell 4): its names as the directory holds them, in capitals, matched in any case.
+    CHECK(says(line("TYPE A:/hel\t"), "HELLO.TXT \r\nhello world"));
     CHECK(says(line("MKDIR A:/SUB"), "the volume can't do that"));
     line("COPY SYSTEM:/System/Startup A:/STARTUP.TXT");
     CHECK(says(line("TYPE A:/STARTUP.TXT"), "Startup"));

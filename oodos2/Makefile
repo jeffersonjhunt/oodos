@@ -43,7 +43,7 @@ $(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
 	sh $(ROOT)/tools/toolchain/build.sh oofs $(SRC) $(O)/oofsbin
 
 $(O)/shell/SHELL.816: FORCE
-	sh $(ROOT)/tools/toolchain/build.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c
+	sh $(ROOT)/tools/toolchain/build.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c shell/tab.c
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \

@@ -72,6 +72,16 @@ int builtin(const char *name, char *args)
     return 0;
 }
 
+/* The ith built-in's name, or 0 past the last (tab.c's: a command's name completed). */
+const char *builtin_name(unsigned i)
+{
+    const char *n = 0;                      /* (through a local: s7-loader.md's P13) */
+
+    if (i < NCMDS)
+        n = cmds[i].name;
+    return n;
+}
+
 void help(void)
 {
     unsigned i;
