@@ -46,12 +46,16 @@ def git(*args, cwd):
                           check=True).stdout.strip()
 
 
-def sign_on():
-    """The sign-on's name, p2/gwinit.s's OEMHED."""
-    for line in open(os.path.join(OODOS, "oodos", "gwbasic", "p2", "gwinit.s"), encoding="latin-1"):
-        if line.startswith("OEMHED:"):
-            return line.split('"')[1]
-    sys.exit("ooap_data: no OEMHED in p2/gwinit.s")
+def sign_on(image):
+    """The sign-on's name, as the image holds it: OEMHED (p2/gwinit.s, the OO-1's under 1.x), by flat.lbl."""
+    lbl = os.path.splitext(image)[0] + ".lbl"
+    for line in open(lbl):
+        f = line.split()
+        if len(f) == 3 and f[2] == ".OEMHED":
+            data = open(image, "rb").read()
+            at = int(f[1], 16) - 0x0300  # the flat image loads at $0300
+            return data[at:data.index(b"\0", at)].decode("ascii")
+    sys.exit("ooap_data: no OEMHED in %s" % lbl)
 
 
 def records(path):
@@ -67,7 +71,7 @@ def generate(args):
     commit = git("rev-parse", "HEAD", cwd=OODOS)
     ooap_commit = git("rev-parse", "HEAD", cwd=args.ooap)
     ooap_tag = git("describe", "--tags", "--always", "--dirty", cwd=args.ooap)
-    build = args.build or sign_on()
+    build = args.build or sign_on(args.image)
     rows = []
     for s in SETS:
         os.makedirs(os.path.join(args.out, "gwbasic", s), exist_ok=True)
@@ -166,7 +170,7 @@ def main():
     ap.add_argument("--image")
     ap.add_argument("--ooap", required=True, help="an ooap checkout (read only)")
     ap.add_argument("--out")
-    ap.add_argument("--build", help="the GW-BASIC build's name (default: the sign-on's, p2/gwinit.s)")
+    ap.add_argument("--build", help="the GW-BASIC build's name (default: the image's sign-on, OEMHED)")
     ap.add_argument("--allow-dirty", action="store_true")
     ap.add_argument("--compare", metavar="OUT")
     args = ap.parse_args()
