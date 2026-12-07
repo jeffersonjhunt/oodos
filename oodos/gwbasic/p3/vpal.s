@@ -46,6 +46,12 @@
 
 .code
 
+.ifdef CPU816
+; (GW4: OODOS 2.x's palettes are 816/gfx.s's, by VID_PALSET: VPAL isn't called, and VBACK is G8BACK's)
+VPAL:           RTS
+VBACK:          BJSR    G8BACK
+                RTS
+.else
 VPAL:           TAY
                 LDA     RCL            ; the palette's page
                 STA     VPG
@@ -185,6 +191,7 @@ VDST:           TXA
                 ADC     #0
                 STA     VB + 6
                 RTS
+.endif
 
 VCOLOR:         LDX     RAL
                 LDY     #3             ; SCREEN 1: two parameters at most (7e1)
@@ -198,10 +205,12 @@ VCOLOR:         LDX     RAL
 @ok:            STY     T0
                 CMP     T0             ; one too many: the manual's form has two
                 BCS     @fc
+.ifndef CPU816
                 LDA     RCL            ; the palette's page
                 STA     VPG
                 LDA     RCH
                 STA     VPG + 1
+.endif
                 LDA     RDH
                 BEQ     @pal
                 LDA     RDL
@@ -217,6 +226,7 @@ VCOLOR:         LDX     RAL
 @fc:            SEC
                 RTS
 
+.ifndef CPU816
 .segment "RODATA"
 ; GW-BASIC's palette's groups: the console's CGA entries (PALSRC) to theirs.
 PALSRC:         .byte   2, 4, 6, 3, 5, 7, 15
@@ -231,3 +241,4 @@ LEVB:           .byte   0, 4, 8, 11, 15
 .segment "BRAM"
 VPG:            .res    2              ; the palette's card page
 VB:             .res    9              ; function 83's block
+.endif

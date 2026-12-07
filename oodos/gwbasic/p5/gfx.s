@@ -42,8 +42,14 @@
 .include "p5/p5.inc"
 ; OOLIB's (oolib.inc, vmem.inc: not included here, since gwbasic.inc defines
 ; GXP, gxmem's pointer, which only p5/seed.s exports to it)
+.ifdef CPU816
+; (GW4: OODOS 2.x's video group instead, 816/gfx.s's: the mode's surfaces made, mapped and freed, layer 0, the
+; palette, the page cleared)
+.import G8MODE, G8TEXT, G8LAY, G8CLR, G8POFS
+.else
 .import GX_VALLOC, GX_VADDR, GX_VFILL, GX_VPUT, GX_LAYER, GX_SCROLL, GX_PALOFS
 .import GX_PALBASE, GX_V, GX_R, GX_X, GX_Y, GX_A
+.endif
 
 .export GMODE, GCOLOR, GCLS, GVIEW, GVWGET, VWRST, VWRSTW
 .import BUF, GFLG
@@ -58,11 +64,53 @@ GMODE:          STA     GNEW
                 STZ     GMODEV         ; SCREEN 0: the console's palette back
                 STZ     GMX
                 STZ     GFLG           ; 7e4: no graphics, no window
+.ifdef CPU816
+                JSR     G8TEXT         ; (GW4: the graphics' surfaces freed, the console's 16 colours)
+.else
                 LDA     #0
                 TAX
                 JSR     GX_PALBASE
+.endif
                 CLC
 GMFAIL:         RTS                    ; (and carry set: no card memory)
+.ifdef CPU816
+; GW4: the old mode's surfaces freed, the mode's made and mapped (GAP the page's first byte), its palette set
+; (816/gfx.s's G8MODE: carry set, none kept, if the card refuses: P6's SMODE then SCREEN 0); then 1.x's set-up,
+; and layer 0 last.
+GMGFX:          LDA     GNEW
+                JSR     G8MODE
+                BCS     GMFAIL
+                LDA     GNEW
+                STA     GMODEV
+                ASL     A
+                STA     GMX
+                TAX
+                LDA     CS GMAXT - 2,X
+                STA     GMAXX
+                LDA     CS GMAXT - 1,X
+                STA     GMAXX + 1
+                LDA     CS GMAXYT - 2,X
+                STA     GMAXY
+                LDA     CS GMAXYT - 1,X
+                STA     GMAXY + 1
+                LDX     GMODEV
+                LDA     CS GGRPT - 1,X
+                STA     GGRP
+                LDA     #1
+                STA     GFLG
+                JSR     VWRST
+                JSR     GRPINI         ; (the surfaces made zeroed: no clear)
+                SEC
+                JSR     GETFBC
+                JSR     SETATR
+                STA     ATRBYT
+                LDX     GMODEV         ; layer 0: A its CONFIG, X the mode, Y its PALOFS
+                LDA     CS GCONF - 1,X
+                LDY     GGRP
+                JSR     G8LAY
+                CLC
+                RTS
+.else
 GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: GW-BASIC's,
                 LDYX    GPLX - 1       ; or SCREEN 10's own (7e5)
                 LDA     GPALS,Y
@@ -173,12 +221,18 @@ GMGFX:          LDX     GNEW           ; the mode's palette, at its first use: G
                 JSR     GX_PALBASE
                 CLC
                 RTS
+.endif
 
 ; GPAGE: the mode's page cleared (its tiles, or all its rows: rows 400-479
 ; of the mono layer, under the bands, too), and the graphics cursor centred.
 ; 7e5: in pieces of at most 61,440 bytes (GX_VFILL's count is 16 bits:
 ; SCREEN 11's 122,880 two).
-GPAGE:          LDA     GBASE
+GPAGE:
+.ifdef CPU816
+                JSR     G8CLR          ; (GW4: VOP_FILL, the page mapped again)
+                JMP     GRPINI
+.else
+                LDA     GBASE
                 LDX     GBASE + 1
                 JSR     GX_VADDR
                 LDX     GMODEV
@@ -201,11 +255,13 @@ GPAGE:          LDA     GBASE
 :               DEY
                 BNE     @p
                 JMP     GRPINI
+.endif
 
 ; TMAP: SCREEN 1's map, its 32 rows of 64 entries, each written by one
 ; DM_VWRITE from BUF (the line buffer, free while a statement runs: GWSTS.ASM's
 ; SCREEN takes its parameters there): row r's columns 0-39 tile 40r + the
 ; column for r < 25, the rest the blank tile. A/X the page, Y kept.
+.ifndef CPU816                         ; (GW4: 816/gfx.s's G8MODE writes SCREEN 1's map)
 TMAP:           PHY
                 CLC                    ; GX_A: the map's card address
                 ADC     #T1PAGES
@@ -268,6 +324,7 @@ TMAP:           PHY
                 BCC     @row
                 PLY
                 RTS
+.endif
 
 ; --- GCOLOR, GCLS -----------------------------------------------------------------------------
 
@@ -283,11 +340,15 @@ GCOLOR:         PHA                    ; (the count, across GVPG: the owner's an
                 TAX                    ; the palette's group, if given: both layers
                 BEQ     @x
                 STA     GGRP
+.ifdef CPU816
+                JSR     G8POFS         ; (GW4: VID_LAYER's PALOFS, on both)
+.else
                 LDA     #0
                 JSR     GX_PALOFS
                 LDX     GGRP
                 LDA     #1
                 JSR     GX_PALOFS
+.endif
                 CLC
 @x:             RTS
 
@@ -310,11 +371,13 @@ GCLS:           CMP     #2             ; CLS 2: the text alone
 
 ; GVPAL (7e5, U1): P3's VPAL, A the operation, on mode X's palette (GVPG:
 ; RCL/RCH its card page, GW-BASIC's, or SCREEN 10's own, U3).
+.ifndef CPU816                         ; (GW4: the palettes are 816/gfx.s's)
 GVPAL:          PHA
                 JSR     GVPG
                 PLA
                 FJSR    VPAL
                 RTS
+.endif
 GVPG:           LDYX    GPLX - 1
                 LDA     GPALS,Y
                 STA     RCL
@@ -379,6 +442,10 @@ GVIEW:          STA     GVF
                 STA     GVB,X
                 DEX
                 BPL     @k
+.ifdef CPU816
+                LDA     KRPB           ; (GW4: the block ran over $0E, RBPB: FOUT's powers' bank, bank A, back)
+                STA     RBPB
+.endif
                 JSR     VWRST
                 BIT     GVF
                 BPL     @end           ; VIEW alone: the whole screen
@@ -571,6 +638,9 @@ GBASE:          .res    2              ; the mode's page (a card page, on a card
 GMAXX:          .res    2              ; its last x
 GMAXY:          .res    2              ;   and y (7e5)
 GPAGES:         .res    12             ; SCREEN 1's, 2's (7e5: 10's, 11's, 12's; 7g: 13's) pages (0: none yet)
+.ifdef CPU816
+GAP:            .res    3              ; (GW4) the page's first byte in the aperture (816/gfx.s's G8MODE, G8CLR)
+.endif
 GPALS:                                 ; the palettes (0: none yet):
 GPAL:           .res    2              ;   GW-BASIC's
 GPAL10:         .res    2              ;   SCREEN 10's own (7e5)

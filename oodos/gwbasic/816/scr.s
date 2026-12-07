@@ -37,10 +37,11 @@
 .smart
 
 .export SCRSTR, DMV816, VSH816, EVP816, INRDW, KLED816, DSB816
-.import OSX, OSF, OSA, OSY, OSR, SCRMOD, SAVSEG, FCERR, KEYEV, DMB, SCPAGP
+.import OSX, OSF, OSA, OSY, OSR, SCRMOD, SAVSEG, FCERR, KEYEV, DMB, SCPAGP, GGRP
 ; (the far RAM's names: bank A's link's, which tools/gw816.py's asym gives bank B as far values)
 .import FONTH: far, PGH: far, PGAL: far, PGAM: far, PGAB: far, VBLK: far, IRB: far, EVB: far, ICB: far
 .import EVWAIT: far, DSV: far, DSDIR: far, DSO: far
+.import G8CGA, G8DS
 
 PAGES           = 8
 FONTSZ          = 4096                 ; 256 characters of 16 bytes
@@ -174,7 +175,8 @@ SCRSTR:         STZ     SCRMOD
                 LDA     #12
                 LDX     #ICW_REPEAT
                 JSR     ICFG
-:               LDA     #$80           ; GW-BASIC's own screen
+:               JSR     G8CGA          ; (GW4) no graphics surfaces yet; the console's 16 colours, for their palettes
+                LDA     #$80           ; GW-BASIC's own screen
                 STA     SCRMOD
                 RTS
 @mf:            PLX
@@ -352,7 +354,25 @@ VSH816:         STA     f:VBLK + VLB_CONFIG
                 STA     f:VBLK + VLB_MAP
                 LDA     f:PGH + 1,X
                 STA     f:VBLK + VLB_MAP + 1
+                LDA     #VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS
+                STA     f:VBLK + VLB_WHICH
+                LDA     GMOD           ; (GW4) a graphics mode: layer 1, over them, in their palette group (P5's
+                BEQ     :+             ; GGRP), as 1.x's TXMODE
+                LDA     #1
+                STA     f:VBLK + VLB_LAYER
+                LDA     GGRP
+                STA     f:VBLK + VLB_PALOFS
+:               OSB     VID_LAYER, VBLK
+                LDA     GMOD           ; SCREEN 0: layer 1 off (the graphics' text's, if it was)
+                BNE     :+
+                LDA     #1
+                STA     f:VBLK + VLB_LAYER
+                LDA     #VLW_ON
+                STA     f:VBLK + VLB_WHICH
+                LDA     #0
+                STA     f:VBLK + VLB_FLAGS
                 OSB     VID_LAYER, VBLK
+:
                 LDA     #VDB_SIZE      ; the border
                 STA     f:VBLK + VDB_LEN
                 LDA     #VDW_BORDER
@@ -480,6 +500,10 @@ DSB816:         STA     f:DSV
                 STA     f:DSO + 1
 @scr:           BIT     SCRMOD         ; the console's mode: no page
                 BPL     @fc
+                LDA     GMOD           ; (GW4) a graphics mode: its page (816/gfx.s)
+                BEQ     :+
+                JMP     G8DS
+:
                 LDA     f:DSDIR        ; C: a POKE (SCPAGP forgets the cache)
                 ASL     A
                 JSR     SCPAGP         ; A/X/Y the active page's address, GXT its reach

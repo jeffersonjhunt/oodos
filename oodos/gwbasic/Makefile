@@ -166,10 +166,10 @@ BASEF       = 0x040000
 SHIFTA      = 0x020100
 SHIFTB      = 0x030100
 A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s 816/dos.s 816/scrram.s 816/main.s
-B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s 816/scr.s
+B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s 816/scr.s 816/gfx.s
 A816_OBJ    = $(A816_SRC:%.s=$(B8)/%.o)
 B816_OBJ    = $(B816_SRC:%.s=$(B8)/%.o)
-B816_LIB    = $(B8)/lib/gxmem.o $(B8)/lib/gxmode.o $(B8)/lib/mu.o $(B8)/lib/physof.o
+B816_LIB    = $(B8)/lib/mu.o $(B8)/lib/physof.o
 INCS816     = $(INCS) $(BUILD)/os2.inc
 
 # OODOS 2.x's names (oodos2/include/os.inc) for the 2.x OEM layer (816/), less the one 1.x's oodos.inc has too.

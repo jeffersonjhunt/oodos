@@ -80,7 +80,12 @@ MCLSCN:         JSR     FETCHR         ; a command
                 STA     PTR
                 LDA     MCLTAB + 1
                 STA     PTR + 1
-MSCNLP:         LDA     (PTR)          ; the table's
+MSCNLP:
+.ifdef CPU816
+                JSR     MCLR0          ; (GW4: the table's, in this block's code bank)
+.else
+                LDA     (PTR)          ; the table's
+.endif
                 ASL     A
                 BNE     :+
                 JMP     FCERR          ; its end: no such command
@@ -94,12 +99,21 @@ MSCNLP:         LDA     (PTR)          ; the table's
                 INC     PTR + 1
                 BRA     MSCNLP
 MISCMD:         LDY     #1             ; its routine
+.ifdef CPU816
+                JSR     MCLRY
+                STA     MCLJMP
+                INY
+                JSR     MCLRY
+                STA     MCLJMP + 1
+                JSR     MCLR0
+.else
                 LDA     (PTR),Y
                 STA     MCLJMP
                 INY
                 LDA     (PTR),Y
                 STA     MCLJMP + 1
                 LDA     (PTR)
+.endif
                 BMI     :+
                 CLC                    ; no number: C clear
                 BRA     MNOARG
@@ -118,6 +132,24 @@ VSNAR0:         CLC
 MNOARG:         JSR     MCLGO          ; the command, back to the next
                 JMP     MCLSCN
 MCLGO:          JMPI    MCLJMP
+.ifdef CPU816
+; MCLR0, MCLRY (GW4): A the command table's byte at (PTR) or (PTR),Y, in the
+; code bank this copy runs in (DBR is the workspace's: P3's DRAW in bank A, P7's
+; PLAY in bank B); N and Z A's, C, X and Y kept.
+MCLR0:          PHY
+                LDY     #0
+                JSR     MCLRY
+                PLY
+                ORA     #0
+                RTS
+MCLRY:          PHB
+                PHK
+                PLB
+                LDA     (PTR),Y
+                PLB
+                ORA     #0
+                RTS
+.endif
 
 ; FETCHR (MACLNG.ASM 117): A the next character, C set; C clear at the end.
 FETCHR:         LDA     MCLLEN

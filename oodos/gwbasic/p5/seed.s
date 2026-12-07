@@ -93,9 +93,16 @@
 ; 7e4's (p5/gfx.s), after 7e3's.
 ;@entry GVIEW
 ;@entry GVWGET
+.ifdef CPU816
+; (GW4: OODOS 2.x's build keeps DSBYTE, 816/scr.s's DSB816; DSINFO; DSGXY, for 816/gfx.s's SCREEN 1 and 2 page.
+; GXSTRT, TXMODE and the OO-1's routes, bank 8 and function 83, are 1.x's alone.)
+.export DSBYTE, DSINFO, DSPUT, DSGXY, DSA
+.exportzp GXP, GXQ, GXT
+.else
 .export GXSTRT, DSBYTE, DSINFO, TXMODE, DSPUT, DSGRUN
 .exportzp GXP, GXQ, GXT                ; gxmem's (lib/zpgxmem.s's), at gwbasic.inc's addresses
 .import FCERR, SAVSEG, SCRMOD, EVAREA, TXBUF
+.endif
 
 ; 7e3: DSGRUN's and DSGXY's, in zero page: the floating point's scratch past
 ; GET and PUT's rows' (p5/gfxoem.s), which nothing uses while a statement
@@ -110,6 +117,7 @@ CON_CRT         = $80                  ; an SCB vector's high byte: bit 15, the 
 
 .code
 
+.ifndef CPU816
 ; --- GXSTRT -------------------------------------------------------------------------------
 
 ; GXSTRT: OOLIB started with no event area (7d opens one and calls GX_INIT
@@ -243,11 +251,12 @@ TXLAY:          LDA     DSVAL
 
 ; DSBYTE: DX the offset, SAVSEG the segment; C clear PEEK, A the byte back;
 ; C set POKE A. X and Y aren't kept.
+.endif
 DSBYTE:
 .ifdef CPU816
                 JMP     DSB816         ; (GW3: 816/scr.s's, the plan's DEF SEG map)
 .import DSB816
-.endif
+.else
                 STA     DSVAL
                 ROR     DSDIR          ; bit 7: a POKE
                 LDA     SAVSEG
@@ -462,6 +471,7 @@ BLKOF:          LDA     DSA+1,X
                 LDA     DSBLK
                 ROL     A
                 RTS
+.endif
 
 ; --- DSINFO, DSPUT (7e2) ------------------------------------------------------------------
 
@@ -479,11 +489,20 @@ BLKOF:          LDA     DSA+1,X
 DSINFO:         LDA     GMODEV
                 CMP     #GM_M10
                 BCC     @n
+.ifdef CPU816
+                LDA     GAP            ; (GW4: the page's first byte in the aperture)
+                STA     T0
+                LDA     GAP + 1
+                STA     T1
+                LDA     GAP + 2
+                STA     T2
+.else
                 STZ     T0
                 LDA     GBASE
                 STA     T1
                 LDA     GBASE + 1
                 STA     T2
+.endif
                 LDX     GMX
                 LDA     CS DSRCH - 2 * GM_M10,X
                 STA     GXT
@@ -529,6 +548,7 @@ DSPUT:          RTS
 ;           BDOS call), the card's by GROWR or GROWW through the aperture;
 ;           block 1 back at the end. A gap is passed over: its bytes are the
 ;           staging's own.
+.ifndef CPU816
 DSGPK:          LDA     DSA+1
                 CMP     #$40
                 BCC     :+
@@ -565,6 +585,7 @@ DSGPK:          LDA     DSA+1
                 RTS
 @none:          LDA     #0
                 RTS
+.endif
 
 ; DSGXY: DSA's offset k (below &H4000) as the cursor's point: RCL/RCH x,
 ; RDL/RDH y, DSR the byte in the row; C set (nothing else) if it is a gap's.
@@ -618,6 +639,7 @@ DSGXY:          LDA     DSA
                 CLC
 @x:             RTS
 
+.ifndef CPU816
 DSGRUN:         ROR     DSDIR          ; bit 7: BSAVE
                 LDA     RBL
                 STA     DSK
@@ -705,8 +727,12 @@ DSSTG:          LDA     #$80000 / $4000
                 STA     PTR+1
                 LDY     #0
                 RTS
+.endif
 
 .segment "BRAM"
+.ifdef CPU816
+DSA:            .res    3              ; (GW4: DSGXY's offset, 816/gfx.s's)
+.else
 .assert DSE = DSA + 3, error, "BLKOF takes DSE as DSA + 3"
 DSA:            .res    3              ; the 20-bit address (DSADR)
 DSE:            .res    3              ; DSSCR: the byte (DSPAGE; just past DSA: BLKOF)
@@ -721,12 +747,15 @@ DSPH:           .res    3              ;   the physical side (the scratch byte, 
 DSVL:           .res    2              ;   the bytes
 SCRP:           .res    3              ; the scratch byte's physical address (GXSTRT; 7f: moved here
                                        ;   from RODATA, F3's review F7)
+.endif
 
 .segment "RODATA"
 TXPAGES         = 96                   ; card pages: 8 x 12, or 4 x 20
+.ifndef CPU816
 FTOPEN:         .byte   FT_OPEN, <EVAREA, >EVAREA, 0 ; function 80: the area, 256 bytes
 FTOPN1:         .byte   FT_OPEN, <EVAREA, >EVAREA, EV_LEN ; and console mode's, 16: layout 1
 SCBPB:          .byte   $24, 0, 0, 0   ; function 49: get SCB $24, CON:'s output vector
+.endif
 D80:            .addr   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
 D80N            = * - D80
 DSRCH:          .addr   61440, 0, 38400, 0 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12 (7g: 13's 64 KB, rows 0-63)

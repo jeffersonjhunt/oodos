@@ -1053,7 +1053,7 @@ PGADR:          TAY
 VSHOW:
 .ifdef CPU816
                 LDA     #VLT_TEXT80 | VCF_BLINK ; (GW3: 816/scr.s's VSH816, layer 0 by VID_LAYER, the border by
-                LDX     CRTWID         ; VID_DISPLAY; SCREEN 0 alone until GW4)
+                LDX     CRTWID         ; VID_DISPLAY; GW4: in a graphics mode layer 1, over them, GMOD's)
                 CPX     #40
                 BNE     :+
                 LDA     #VLT_TEXT40 | VCF_BLINK
