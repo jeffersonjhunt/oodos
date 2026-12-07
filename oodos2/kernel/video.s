@@ -1382,7 +1382,7 @@ vd_cerr:
 g_vid:          .word   .loword(vid_info), .loword(vid_open), .loword(vid_close), .loword(vid_alloc)
                 .word   .loword(vid_free), .loword(vid_map), .loword(vid_unmap), .loword(vid_palset)
                 .word   .loword(vid_palget), .loword(vid_layer), .loword(vid_display), .loword(vid_sprites)
-                .word   .loword(vid_draw), .loword(vid_fload)
+                .word   .loword(vid_draw), .loword(w_vfload)   ; (P5: fs.s's, under the file lock)
 VID_OPS         = (* - g_vid) / 2
         .assert VID_INFO = $1000 && VID_OPEN = $1001 && VID_CLOSE = $1002 && VID_ALLOC = $1003, error, "g_vid"
         .assert VID_FREE = $1004 && VID_MAP = $1005 && VID_UNMAP = $1006 && VID_PALSET = $1007, error, "g_vid"

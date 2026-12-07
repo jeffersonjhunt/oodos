@@ -61,9 +61,11 @@ sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 proc_run:
         .a16
         .i16
+        jsr     fk_take                ; (P5) the loader's globals (rn_, ld_args) under the file lock
         jsr     prb_load
-        bcs     @ret
         ldx     rn_rec
+        jsr     fk_drop                ; (A, X and the carry kept)
+        bcs     @ret
         jsr     k_runwait              ; (P2) started, and waited for: X its record, collected
         bcc     :+
         cmp     #0
@@ -84,9 +86,11 @@ proc_run:
 proc_start:
         .a16
         .i16
+        jsr     fk_take                ; (P5) the loader's globals under the file lock
         jsr     prb_load
-        bcs     :+
         ldx     rn_rec
+        jsr     fk_drop                ; (A, X and the carry kept)
+        bcs     :+
         jsr     k_start
         lda     a:PR_ID,x
         and     #$00FF
@@ -178,7 +182,10 @@ proc_self:
 proc_cwd:
         .a16
         .i16
-        sta     ld_args + LDA_PTR
+        jsr     fk_take                ; (P5) ld_args under the file lock
+        jsr     pcw_go
+        jmp     fk_drop
+pcw_go: sta     ld_args + LDA_PTR
         tya
         and     #$00FF
         sta     ld_args + LDA_PTR + 2
@@ -874,6 +881,7 @@ sys_start:
         bcc     :+
         rts
 :       A16
+        jsr     fk_take                ; (P5) the loader's globals under the file lock
         lda     #.loword(s_shell)
         sta     rn_path
         lda     #^s_shell
@@ -889,6 +897,8 @@ sys_start:
         sta     rn_args + 2
 :       stz     ld_args + LDA_DBR      ; (and LDA_FLAGS: none)
         jsr     run_load
+        ldx     rn_rec
+        jsr     fk_drop                ; (A, X and the carry kept)
         bcc     :+
         sta     k_num
         A8
@@ -898,7 +908,6 @@ sys_start:
         jmp     k_crlf
 :       A8
         stz     sy_first
-        ldx     rn_rec
         lda     a:PR_FLAGS,x
         ora     #PF_SHELL
         sta     a:PR_FLAGS,x
