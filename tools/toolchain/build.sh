@@ -13,8 +13,10 @@
 #                                            them is copied beside the sources, not compiled (the shell's shell.h)
 #   build.sh oofs OOFS OUT                   (stage S6, hw/future/s6-oofs.md) OOFS.BIN, liboofs from OOFS (a tree
 #                                            holding lib/ and include/: `git archive` of oofs at its pin) with
-#                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile), into OUT:
-#                                            OOFS.BIN (loaded at $030000), OOFS.map, OOFS.sym, warnings.txt, make.log
+#                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile.vbcc), into
+#                                            OUT: OOFS.BIN (loaded at $030000), OOFS.map, OOFS.sym, warnings.txt,
+#                                            make.log. (DS2, hw/future/d2-switch.md) vbcc's, kept until DS5: the
+#                                            OOFS.BIN the cards carry is oocc's (tools/toolchain/oocc.sh oofs)
 #   build.sh cpmtools-image                  (stage S9, hw/future/s9-cpm.md) build oodos-cpmtools:dev, cpmtools and
 #                                            mtools (cpmtools.Dockerfile; apt's network is used here only)
 #   build.sh cpmtools OUT SCRIPT [FILE...]   SCRIPT (sh, or python3 for a .py) run in oodos-cpmtools:dev, built first if
@@ -136,7 +138,7 @@ if [ "${1:-}" = oofs ] && [ $# -eq 3 ]; then
     tar rf "$tmp/in.tar" -C "$tmp" oofs
     docker run --rm -i --network none oodos-s1-vbcc:dev sh -c "
         mkdir -p /work && tar xf - -C /work &&
-        make -C /work/oodos2/fs OOFS=/work/oofs OUT=/work/out > /work/make.log 2>&1
+        make -C /work/oodos2/fs -f Makefile.vbcc OOFS=/work/oofs OUT=/work/out > /work/make.log 2>&1
         echo \"make exit \$?\" >> /work/make.log
         mkdir -p /work/out && cp /work/make.log /work/out/ && tar cf - -C /work/out OOFS.BIN OOFS.map OOFS.sym warnings.txt make.log" < "$tmp/in.tar" | tar xf - -C "$out" 2>/dev/null
     if ! tail -1 "$out/make.log" | grep -q '^make exit 0$'; then

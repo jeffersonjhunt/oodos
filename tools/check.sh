@@ -23,8 +23,8 @@
 #      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md), S7's .816 programs on an OOFS volume, and
 #      S8's shell on cards tools/mksyscard.py makes, and S9's CP/M images, made and read back by cpmtools in Docker
 #      (tools/toolchain/build.sh cpmtools); and (DS1, hw/future/d2-switch.md) oocc at test/oo2's OOCC_PIN, built first
-#      from OOCC_REPO's source into its cache (tools/toolchain/oocc.sh), with OOFS.BIN and the shell by oocc linked,
-#      not yet run:
+#      from OOCC_REPO's source into its cache (tools/toolchain/oocc.sh): (DS2) the cards' OOFS.BIN is oocc's, and the
+#      shell by oocc linked, not yet run:
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped;
 #  11. GW-BASIC's math vectors and programs (oodos/gwbasic/test/README.md) on the flat images, 1.x's on ooe-6502's

@@ -27,7 +27,8 @@ namespace oodos_rig
     /// Before each script on the OO-2: the system volume out of the way (its line taken out of the log).
     const std::string UNSYS = "umount SYSTEM\n";
 
-    /// A vlink symbol file ("0x00020010:_start"): each name's address.
+    /// A link's symbols, each name's address: (DS2) ld65's label file, oocc's OOFS.BIN ("al 030024 .imp_read"), or a
+    /// vlink symbol file, vbcc's ("0x00020010:_start").
     std::map<std::string, uint32_t> symbols(const std::string &path)
     {
         std::map<std::string, uint32_t> m;
@@ -35,6 +36,14 @@ namespace oodos_rig
         std::string line;
         while (std::getline(f, line))
         {
+            if (line.rfind("al ", 0) == 0)
+            {
+                std::istringstream in(line.substr(3));
+                std::string addr, name;
+                if (in >> addr >> name && name.size() > 1 && name[0] == '.')
+                    m[name.substr(1)] = static_cast<uint32_t>(std::strtoul(addr.c_str(), nullptr, 16));
+                continue;
+            }
             const size_t c = line.find(':');
             if (c != std::string::npos)
                 m[line.substr(c + 1)] = static_cast<uint32_t>(std::strtoul(line.substr(0, c).c_str(), nullptr, 16));

@@ -189,7 +189,8 @@ target_compile_definitions(oofs.tool PRIVATE _DEFAULT_SOURCE)
 target_link_libraries(oofs.tool PRIVATE oofs_host)
 set_target_properties(oofs.tool PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON OUTPUT_NAME oofs)
 
-# OOFS.BIN, by vbcc in Docker (build.sh oofs: liboofs patched as S1's trial is, in a copy).
+# vbcc's OOFS.BIN, in Docker (build.sh oofs: liboofs patched as S1's trial is, in a copy; oodos2/fs/Makefile.vbcc),
+# made only when OODOS_CC is vbcc (DS2, below): kept beside oocc's until DS5 (hw/future/d2-switch.md, section 6).
 set(OOFSBIN_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oofsbin")
 file(GLOB FS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS "${FS_DIR}/*")
 add_custom_command(
@@ -199,18 +200,18 @@ add_custom_command(
             "${OODOS_ROOT}/tools/toolchain/build.sh" "${OODOS_ROOT}/test/s1/oofs-vbcc.patch"
             "${OODOS_ROOT}/test/s1/oofs-int16.patch"
     COMMENT "OOFS.BIN, liboofs and the file group (vbcc -O0, in Docker)")
-add_custom_target(oo2_oofsbin ALL DEPENDS "${OOFSBIN_BUILD}/OOFS.BIN")
 
 # (DS1, hw/future/d2-switch.md) oocc at OOCC_PIN, built natively from its source and cached per pin by
 # tools/toolchain/oocc.sh (OOCC_REPO, or the environment's, default ~/workspace/oocc: read by git archive, never
 # changed), and called by full path only, never on PATH: its tools share cc65's names, and the kernel and the ca65
 # programs here are the system's cc65's. OOFS.BIN and the shell by oocc's large model at -O, linked in every build
-# (oo2_oocc), not yet run: DS2 runs OOFS.BIN, DS3 the programs.
+# (oo2_oocc); (DS2) oocc's OOFS.BIN is the one the cards carry, the shell is run from DS3.
 #
-# OODOS_CC chooses the compiler of the OOFS.BIN and the shell the cards carry: vbcc (the default until DS2) or oocc.
-# The test programs stay vbcc's until DS3, and test_oo2_fs reads vlink's symbols until DS2 (fs_rig.h), so under
-# oocc the suite isn't expected to pass yet.
-set(OODOS_CC vbcc CACHE STRING "the C compiler of the cards' OOFS.BIN and shell: vbcc or oocc (d2-switch.md)")
+# (DS2) OODOS_CC chooses the compiler of the OOFS.BIN the cards carry: oocc (the default) or vbcc, whose build is
+# kept until DS5 and run through the whole suite at DS2's, DS3's and DS4's merges (d2-switch.md, section 6). The
+# shell and the C test programs stay vbcc's, under either, until DS3. test_oo2_fs reads either link's symbols:
+# ld65's labels or vlink's (fs_rig.h).
+set(OODOS_CC oocc CACHE STRING "the C compiler of the cards' OOFS.BIN: oocc or vbcc (d2-switch.md)")
 set_property(CACHE OODOS_CC PROPERTY STRINGS vbcc oocc)
 if(NOT OODOS_CC MATCHES "^(vbcc|oocc)$")
     message(FATAL_ERROR "OODOS_CC is '${OODOS_CC}': vbcc or oocc")
@@ -223,14 +224,12 @@ if(DEFINED OOCC_REPO)
 else()
     set(OOCC_ENV)
 endif()
-file(GLOB OOCC_FS_SOURCES CONFIGURE_DEPENDS "${FS_DIR}/oocc/*")
 file(GLOB OOCC_LIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/oocc/*")
 add_custom_command(
     OUTPUT "${OOCC_BUILD}/oofsbin/OOFS.BIN" "${OOCC_BUILD}/oofsbin/OOFS.lbl" "${OOCC_BUILD}/oofsbin/OOFS.map"
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" oofs "${OOFS_SRC}" "${OOCC_BUILD}/oofsbin"
-    DEPENDS ${FS_SOURCES} ${OOCC_FS_SOURCES} "${OODOS_ROOT}/oodos2/include/os.h" "${OOCC_SH}"
-            "${OOCC_BUILD}/pin.txt"
-    COMMENT "OOFS.BIN by oocc (large model, -O): linked, not yet run (d2-switch.md, DS1)"
+    DEPENDS ${FS_SOURCES} "${OODOS_ROOT}/oodos2/include/os.h" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+    COMMENT "OOFS.BIN by oocc (large model, -O)"
     VERBATIM)
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
@@ -239,10 +238,22 @@ add_custom_command(
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" prog816 "${OOCC_BUILD}/SHELL" SHELL "${SHELL_DIR}/shell.h"
             "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c"
     DEPENDS ${SHELL_SOURCES} ${OSLIB_SOURCES} ${OOCC_LIB_SOURCES} "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
-    COMMENT "SHELL.816 by oocc (cl65 -t oodos -O): linked, not yet run (d2-switch.md, DS1)"
+    COMMENT "SHELL.816 by oocc (cl65 -t oodos -O): linked, not yet run (d2-switch.md, DS3 runs it)"
     VERBATIM)
 add_custom_target(oo2_oocc ALL DEPENDS "${OOCC_BUILD}/oofsbin/OOFS.BIN" "${OOCC_BUILD}/SHELL/SHELL.816")
-message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh); the cards' OOFS.BIN and shell by ${OODOS_CC}")
+# (DS2) The OOFS.BIN the cards carry, and its link's symbols (test_oo2_fs): OODOS_CC's; vbcc's made only for it.
+# (oocc's is oo2_oocc's file, so oo2_oofsbin waits for that target rather than run its command a second time.)
+if(OODOS_CC STREQUAL "oocc")
+    set(CARD_OOFSBIN "${OOCC_BUILD}/oofsbin/OOFS.BIN")
+    set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
+    add_custom_target(oo2_oofsbin ALL)
+    add_dependencies(oo2_oofsbin oo2_oocc)
+else()
+    set(CARD_OOFSBIN "${OOFSBIN_BUILD}/OOFS.BIN")
+    set(CARD_OOFSSYM "${OOFSBIN_BUILD}/OOFS.sym")
+    add_custom_target(oo2_oofsbin ALL DEPENDS "${CARD_OOFSBIN}")
+endif()
+message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh); the cards' OOFS.BIN by ${OODOS_CC}")
 
 # ---- the programs: each a .816 ----------------------------------------------------------------------------------
 # oo2_asm816(NAME SOURCE [BUF]): progs/SOURCE by ca65, made NAME.816 by mk816.py from ld65's links by prog1.cfg: one
@@ -411,16 +422,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
-# (DS1) The OOFS.BIN and the shell the cards carry: OODOS_CC's.
-if(OODOS_CC STREQUAL "oocc")
-    set(CARD_OOFSBIN "${OOCC_BUILD}/oofsbin/OOFS.BIN")
-    set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
-    set(CARD_SHELL "${OOCC_BUILD}/SHELL/SHELL.816")
-else()
-    set(CARD_OOFSBIN "${OOFSBIN_BUILD}/OOFS.BIN")
-    set(CARD_OOFSSYM "${OOFSBIN_BUILD}/OOFS.sym")
-    set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
-endif()
+# The OOFS.BIN the cards carry is OODOS_CC's (above); (DS2) the shell vbcc's until DS3.
+set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
 set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_BUILD}/BOOT.BIN"
                  "${CARD_OOFSBIN}" "${CARD_SHELL}")
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"

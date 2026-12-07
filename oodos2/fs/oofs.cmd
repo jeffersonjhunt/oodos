@@ -1,9 +1,10 @@
-/* oofs.cmd: vlink's script for OOFS.BIN (stage S6, hw/future/s6-oofs.md): liboofs and fs.c at OFS_BASE, $030000,
- * the banks from 3 up, where the kernel loads it. head.s's header first; then the code, the constants and the data,
- * each section kept within a bank (BANKSIZE: vbcc's pointers and branches wrap within one, D2); then, on a page of
- * its own, the BSS, which isn't in the file: the kernel zeroes it at load (from the header's +12 to its +10). The
- * pseudo-registers are linked at offset 0 of the direct page the kernel gives the image (zero below): vbcc reaches
- * them through D, and dpcall.py makes its calls through a pointer do the same. */
+/* oofs.cmd: vlink's script for vbcc's OOFS.BIN (stage S6, hw/future/s6-oofs.md; kept with Makefile.vbcc until DS5,
+ * hw/future/d2-switch.md): liboofs and fs.c at OFS_BASE, $030000, the banks from 3 up, where the kernel loads it.
+ * head-vbcc.s's header first; then the code, the constants and the data, each section kept within a bank (BANKSIZE:
+ * vbcc's pointers and branches wrap within one, D2); then, on a page of its own, the BSS, which isn't in the file:
+ * the kernel zeroes it at load (from the header's +12 to its +10). The pseudo-registers are linked at offset 0 of
+ * the direct page the kernel gives the image (zero below): vbcc reaches them through D, and dpcall.py makes its calls
+ * through a pointer do the same. */
 MEMORY
 {
     zero : org = 0,       len = 0x100

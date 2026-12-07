@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 25                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25)
+OS_BUILD        = 26                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -395,6 +395,7 @@ FK_LOCK         = 6                    ; (P1) the kernel lock found held where i
                                        ;   program's end from its own code (a lock not dropped: the kernel's bug)
 FK_GUARD        = 7                    ; (P2) a stack's guard changed: a program's is its fault (k_tkind, oscall.s);
                                        ;   the kernel's own process's is said and halted
+FK_FSTK         = 8                    ; (DS2) the file stack's guard changed under OOFS.BIN's C: said and halted
 
 ; --- the switch (P2: sched.s; hw/future/sched.md, section 3) -------------------------------------------------------
 ; A context not on a CPU is a frame on its own stack, K_FRAME_SIZE bytes, in the dispatcher's order (sysarea.s): what
@@ -487,6 +488,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global b0_alloc, b0_alloc_priv, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used, b0_shr
 .global proc_init, k_procs, k_cur, k_prog, k_fstk, k_fstop, k_cpu, k_lock, k_lockheld, k_guardhalt
+.global k_fstkhalt                     ; (DS2) boot.s, for fs.s
 .global os_entry, os_ret, brk_idle, brk_note, k_kflush, k_brk2, sys_start, k_console, nmi_k, trap_k, k_oserr, k_brk, oc_fn, k_flush
 .global prog_start, prog_guard, prog_end, k_main, k_tkind                       ; (P2) oscall.s, boot.s
 .global k_start, k_first, k_sleep, k_wake, k_switch, k_switch_away, k_idle, k_collect, k_reap, k_runwait ; (P2) sched.s

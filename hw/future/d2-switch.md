@@ -1,6 +1,6 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
-**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is built on `feat/ds1-oocc-pin`: "DS1, as built", at the end.** The owner ruled on 2026-12-07:
+**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`); DS2 is built on `feat/ds2-oofs-oocc`: "DS1, as built" and "DS2, as built", at the end.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -459,3 +459,50 @@ system's cc65 2.19; 10, the asks passed to oocc's agent (by the owner), ask 1 be
 - **The host build's guard:** with `crosses()`'s guard wrongly on for the host, `test_oo2_fs`'s host runs still pass
   (a host buffer is never near a 64 KB line); the cast is a warning. `oo2_fs_host` now builds with `-Werror`, so
   that guard wrong fails the build. The layout checks' guard wrong fails it anyway (their sizes are the OO-2's).
+
+## DS2, as built (`feat/ds2-oofs-oocc`, 2026-12-07) ##
+
+- **The files:** oocc's head, link and Makefile are `oodos2/fs`'s own now (`head.s`, `oofs.cfg`, `Makefile`, the bank
+  table unchanged from DS1); vbcc's are kept beside them until DS5 as `head-vbcc.s`, `Makefile.vbcc` and `oofs.cmd`,
+  which `build.sh oofs` runs. `oocc.sh oofs` runs `oodos2/fs`'s `Makefile`. `head.s` says what it leans on in oocc's
+  library, as ask 1 isn't delivered: it exports `__oocc_model_large` itself, it takes `string.h`'s six functions and
+  `rt816` (the multiplies, divides and `__callr0`) from `oo2-large.lib`, which import nothing but the model's mark,
+  and it relies on the library's code being in `LIBCODE`, which `oofs.cfg` places.
+- **The default:** `OODOS_CC` (CMake) and `CC816` (`oodos2/Makefile`) are `oocc` by default and choose the cards'
+  `OOFS.BIN` only; vbcc's is made only when chosen. **The shell stays vbcc's under either until DS3** (DS1 had
+  `OODOS_CC` choose the shell too; oocc's shell is still linked in every build, not run).
+- **`fs_rig.h`** reads ld65's label file (`al 030024 .imp_read`) as well as vlink's symbols.
+- **The crossing case:** FSTEST's `xread S` (the OO-2 only) takes a block of 257 pages from a bank's start
+  (`MAF_CROSS | MAF_BANK`), fills 16 bytes each side of the bank's end, and reads 32 from 16 before it;
+  `test_oo2_fs`'s `a_read_into_a_buffer_that_crosses_a_bank_is_e_badarg_and_writes_nothing` wants `E_BADARG`, none of
+  the 32 changed and the handle's position unmoved. With `crosses()` saying "never" the read succeeds and writes 16
+  bytes past the bank's end into the block's first 16 (the pointer wraps in its bank): the case fails.
+- **The file stack's guard:** P2's guard word covers the programs' stacks and the kernel stacks, not the file stack.
+  DS2 adds one: `K_GUARD` in the file stack's lowest word at boot, checked at each return from the C in
+  `ofs_enter`; changed, the kernel says "OODOS: OOFS.BIN overran the file stack's guard at bb:aaaa; halted" (a new
+  fault kind, `FK_FSTK`, the kernel's own). The deepest the C went on the figures' script below: 589 bytes (oocc),
+  630 (vbcc), of 8,192.
+- **The figures** (section 5; reported, not asserted). The same card and script, `TM_MS` around each part, the CPU at
+  10,227,272 Hz, two runs after a first (the first, which loads and mounts cold, aside):
+
+  | | vbcc `-O0` | oocc large `-O` | oocc / vbcc |
+  |---|---|---|---|
+  | a 4 KB create (open `wc`, a 4,096-byte write, close) | 438-439 ms | 450 ms | 1.026 |
+  | a lookup (`FS_INFO` of `CAT:/Documents/Apple`, 100 of them) | 47.8 ms each | 53.0 ms each | 1.109 |
+  | a 64 KB read | 4,047-4,048 ms | 4,073 ms | 1.006 |
+  | the whole script (mounts, the above, unmounts), cycles | 112,729,892-112,730,030 | 118,933,216-118,933,331 | 1.055 |
+  | `OOFS.BIN`'s file | 176,805 bytes | 219,908 bytes | 1.244 |
+  | its pages (the BSS's with them) | 746 | 915 | 1.227 |
+  | its banks; the data bank | 3-5; 3 (`+14`, never read) | 3-6; 6 | |
+  | the data bank's bytes | | RODATA 11,266, BSS 14,062 (bank 6 holds 37,614 with the last code) | |
+  | bank 0 | `ofs_dp` (a pool page) and the 8 KB file stack | the same | |
+
+  The lookup's +10.9% is S1's trial's +10.5% again; the create's +2.6% is under the trial's +8.0%, and the read is
+  the SD card's time more than the C's. Banks 3-5 have 471, 90 and 83 bytes free.
+- **Where the plan was wrong, by measurement:** (1) a wrong DBR doesn't stop `fs_init` ("OOFS.BIN didn't start"):
+  `fs_init` returns 0 with its tables zeroed in the wrong bank, and the boot says "SYSTEM.OOF can't be mounted as
+  SYSTEM:: error 20" and comes to the kernel's console, so every file test fails at once all the same; (2) a lost
+  callback in the head's thunks shows in `test_oo2_fs`'s logs and volumes against the host's, not in the block tests
+  (`test_oo2_blk` drives the kernel's block calls from a ca65 program, not through `OOFS.BIN`).
+- **Build 26.**
+

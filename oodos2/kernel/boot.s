@@ -192,6 +192,8 @@ start:
         clc
         adc     #OS_KSTACK_PAGES * $100 - 1
         sta     k_fstop
+        lda     #K_GUARD               ; (DS2) the file stack's guard, its lowest word, checked at each return from
+        sta     f:$000000,x            ;   the C (fs.s's ofs_enter)
         A8
         jsr     proc_init              ; the kernel's process record and (P2) its kernel stack; (P1) this CPU's record
         A16
@@ -925,6 +927,16 @@ k_guardhalt:
         lda     #FK_GUARD
         jmp     fault
 
+; k_fstkhalt: (DS2, hw/future/d2-switch.md) OOFS.BIN's C overran the file stack's guard, found at an entry's return
+; (fs.s's ofs_enter, by JSL): the kernel's own bug. Reported as a fault, FK_FSTK, at the JSL's return, and halted.
+k_fstkhalt:
+        php
+        rep     #$30
+        .a16
+        .i16
+        lda     #FK_FSTK
+        jmp     fault
+
 ; k_halt: COM1 emptied (its last bit sent: a stopped CPU stops the time the UART keeps), then STP, which only a
 ; reset ends.
 k_halt:
@@ -1010,7 +1022,7 @@ s_fault:        .byte   "OODOS: ", 0
 s_at:           .byte   " at ", 0
 s_halted:       .byte   "; halted", $0D, $0A, 0
 fault_names:    .word   .loword(n_brk), .loword(n_cop), .loword(n_abort), .loword(n_nmi), .loword(n_stuck)
-                .word   .loword(n_emu), .loword(n_lock), .loword(n_guard)
+                .word   .loword(n_emu), .loword(n_lock), .loword(n_guard), .loword(n_fstk)
 n_brk:          .byte   "BRK", 0
 n_cop:          .byte   "COP", 0
 n_abort:        .byte   "ABORT", 0
@@ -1019,3 +1031,4 @@ n_stuck:        .byte   "an IRQ with no driver, from", 0
 n_emu:          .byte   "an interrupt in emulation mode", 0
 n_lock:         .byte   "the kernel lock held, by CPU ", 0                ; (P1) then its number
 n_guard:        .byte   "the kernel's process overran its stack's guard", 0 ; (P2)
+n_fstk:         .byte   "OOFS.BIN overran the file stack's guard", 0      ; (DS2)
