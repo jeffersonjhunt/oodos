@@ -40,7 +40,11 @@
 .include "p5/p5.inc"
 ; OOLIB's (oolib.inc, vmem.inc: not included here, since gwbasic.inc defines
 ; GXP, gxmem's pointer, which only p5/seed.s exports to it)
+.ifdef CPU816
+.import GX_W1BACK, TXBUF                ; (GW4: 816/gfx.s's GX_W1BACK, nothing)
+.else
 .import GX_VMAP, GX_W1BACK, TXBUF
+.endif
 
 ; 7e3: GET and PUT's row state, and DEF SEG's, in zero page: the floating
 ; point's scratch from DBUFF, which nothing uses while a statement draws or
@@ -226,6 +230,19 @@ MXB:            LDA     RCH            ; + x / 8
 ; MAPC: CMASK A; GXP the offset T2:T1's place in W1, its bank mapped. 7e5:
 ; the offset three bytes, T3 the third: its bank its bits 14 and up.
 MAPC:           STA     CMASK
+.ifdef CPU816
+                CLC                    ; (GW4: GXP the byte itself, the page's place in the aperture (GAP, p5/gfx.s)
+                LDA     T1             ; + the offset; no slot, so no bank to map)
+                ADC     GAP
+                STA     GXP
+                LDA     T2
+                ADC     GAP + 1
+                STA     GXP + 1
+                LDA     T3
+                ADC     GAP + 2
+                STA     GXP + 2
+                RTS
+.endif
                 LDA     T1
                 STA     GXP
                 LDA     T2
@@ -244,6 +261,9 @@ MAPC:           STA     CMASK
 ; 7g: 0-29, SCREEN 13's) in slot 1 and W1 (GX_VMAP), CBANK A; GXP kept. A
 ; bank off the page (past the screen: no pixel is drawn there) is only noted.
 NEWBNK:         STA     CBANK
+.ifdef CPU816
+                RTS                    ; (GW4: nothing to map)
+.else
                 LDX     GMODEV
                 CMP     CS GNBNK - 1,X
                 BCS     @x
@@ -272,6 +292,7 @@ NEWBNK:         STA     CBANK
                 LDA     T6
                 STA     GXP + 1
 @x:             RTS
+.endif
 
 ; MSHL (7e5): T2:T1 shifted left X times (X at least 1).
 MSHL:           ASL     T1
@@ -291,7 +312,11 @@ MAPY:           LDX     RDL            ; T3:T2 y
                 STX     T2
                 LDX     RDH
                 STX     T3
+.ifdef CPU816
+                JMP     MAPC           ; (GW4: MAPC's sum out of a branch's reach)
+.else
                 BRA     MAPC
+.endif
 MAP11:          LDA     RCH
                 LSR     A
                 LDA     RCL
@@ -319,17 +344,20 @@ REMAP:          LDA     CBANK
 
 SETC:           LDX     GMX
                 JMP     (.loword(SETV - 2),X)
-SETT:           LDA     (GXP)          ; the old pixel's bits replaced by CPAT's
+SETT:           LDA     GXA            ; the old pixel's bits replaced by CPAT's
                 EOR     CPAT
                 AND     CMASK
-                EOR     (GXP)
-                STA     (GXP)
+                EOR     GXA
+                STA     GXA
                 RTS
-SETM:           LDA     (GXP)
+SETM:           LDA     GXA
                 EOR     CPAT
                 AND     CMASK
-                EOR     (GXP)
-                STA     (GXP)
+                EOR     GXA
+                STA     GXA
+.ifdef CPU816
+                BRA     @same          ; (GW4: the twin 80 bytes on, the long pointer's own carry)
+.endif
                 LDA     GXP + 1        ; its twin 80 bytes on, in this bank?
                 CMP     #>(G_CPU + G_BANK - 80)
                 BCC     @same
@@ -338,11 +366,11 @@ SETM:           LDA     (GXP)
                 CMP     #<(G_CPU + G_BANK - 80)
                 BCS     @next
 @same:          LDY     #80
-                LDA     (GXP),Y
+                LDA     GXA,Y
                 EOR     CPAT
                 AND     CMASK
-                EOR     (GXP),Y
-                STA     (GXP),Y
+                EOR     GXA,Y
+                STA     GXA,Y
                 RTS
 @next:          LDA     GXP            ; in the next: there, then back
                 PHA
@@ -373,7 +401,7 @@ SETM:           LDA     (GXP)
 ; READC: 7e5, by the mode's bits a pixel (PIXBIT): a nibble's (SCREEN 1's
 ; tiles, SCREEN 11), the left down 4 bits; a byte's (SCREEN 10) itself; a
 ; bit's 0 or 1.
-READC:          LDA     (GXP)
+READC:          LDA     GXA
                 AND     CMASK
                 LDX     GMODEV
                 LDYX    PIXBIT
@@ -442,6 +470,10 @@ FETCHC:         LDX     #CSIZ - 1
                 STA     CSAVP
                 LDA     GXP + 1
                 STA     CSAVP + 1
+.ifdef CPU816
+                LDA     GXP + 2
+                STA     CSAVP + 2
+.endif
                 RTS
 STOREC:         LDX     #CSIZ - 1
 @c:             LDA     CSAV,X
@@ -452,6 +484,10 @@ STOREC:         LDX     #CSIZ - 1
                 STA     GXP
                 LDA     CSAVP + 1
                 STA     GXP + 1
+.ifdef CPU816
+                LDA     CSAVP + 2
+                STA     GXP + 2
+.endif
                 RTS
 
 ; --- The moves --------------------------------------------------------------------------------
@@ -488,6 +524,11 @@ ADDP:           CLC
                 INC     GXP + 1
 ; BANKUP: past W1's $7FFF: on into the next bank.
 BANKUP:         LDA     GXP + 1
+.ifdef CPU816
+                BNE     MVX            ; (GW4: GXP's high byte carried to 0: the next bank)
+                INC     GXP + 2
+                RTS
+.endif
                 BPL     MVX
                 SEC
                 SBC     #>G_BANK
@@ -532,10 +573,20 @@ SUBP:           STA     T7
                 LDA     GXP
                 SBC     T7
                 STA     GXP
+.ifdef CPU816
+                BCS     MVX            ; (GW4: no borrow, no bank)
+.else
                 BCS     BANKDN
+.endif
                 DEC     GXP + 1
 ; BANKDN: below W1's $4000: on into the bank before.
 BANKDN:         LDA     GXP + 1
+.ifdef CPU816
+                INC     A              ; (GW4: past $xx0000, from $FF: the bank before)
+                BNE     MVX
+                DEC     GXP + 2
+                RTS
+.endif
                 CMP     #>G_CPU
                 BCS     MVX
                 ADC     #>G_BANK
@@ -558,7 +609,13 @@ DOWNT:          LDA     CY7
                 LDA     GXP + 1
                 ADC     #>(1280 - 28)
                 STA     GXP + 1
+.ifdef CPU816
+                BCC     MV2            ; (GW4: the carry, into the bank byte)
+                INC     GXP + 2
+                RTS
+.else
                 JMP     BANKUP
+.endif
 UPT:            LDA     CY7
                 BEQ     @r
                 DEC     CY7
@@ -573,7 +630,13 @@ UPT:            LDA     CY7
                 LDA     GXP + 1
                 SBC     #>(1280 - 28)
                 STA     GXP + 1
+.ifdef CPU816
+                BCS     MV2            ; (GW4: the borrow, from the bank byte)
+                DEC     GXP + 2
+                RTS
+.else
                 BRA     BANKDN
+.endif
 ; 7e5: SCREEN 12's rows, 80 bytes; SCREEN 11's nibbles (a byte for two);
 ; SCREEN 10's bytes; both 256 bytes a row, GXP's high byte.
 DOWN12:         LDA     #80
@@ -600,7 +663,45 @@ MV2:            RTS
 ; 7g (G2a): SCREEN 13, bitmap 640, a byte a pixel, 1,024 bytes a row: the
 ; offset y x 1,024 + x, its bytes T1 x's low, T2 y's low 6 bits x 4 and x's
 ; high, T3 y / 64 (no multiply: y shifted).
-MAP13:          LDA     RDH
+MAP13:
+.ifdef CPU816
+; (GW4: OODOS 2.x's SCREEN 13 surface is 640 wide, its rows 640 bytes, the card's pitch: the offset y x 640 + x,
+; y x 5 shifted 7 left, T3:T2:T1)
+                LDA     RDL
+                STA     T1
+                LDA     RDH
+                STA     T2
+                ASL     T1
+                ROL     T2
+                ASL     T1
+                ROL     T2
+                CLC
+                LDA     T1
+                ADC     RDL
+                STA     T1
+                LDA     T2
+                ADC     RDH
+                STA     T2             ; y x 5
+                LDA     #0
+                LSR     T2
+                ROR     T1
+                ROR     A              ; x 128: T2:T1:A
+                CLC
+                ADC     RCL            ; + x
+                PHA
+                LDA     T1
+                ADC     RCH
+                TAX
+                LDA     T2
+                ADC     #0
+                STA     T3
+                STX     T2
+                PLA
+                STA     T1
+                LDA     #$FF
+                JMP     MAPC
+.endif
+                LDA     RDH
                 STA     T3
                 LDA     RDL
                 ASL     A
@@ -615,12 +716,38 @@ MAP13:          LDA     RDH
                 JMP     MAPC
 
 ; 7g: SCREEN 13's rows, 1,024 bytes: GXP's high byte by 4.
-DOWN13:         LDA     #4
+DOWN13:
+.ifdef CPU816
+                CLC                    ; (GW4: 640 bytes on, the carry into the bank byte)
+                LDA     GXP
+                ADC     #<640
+                STA     GXP
+                LDA     GXP + 1
+                ADC     #>640
+                STA     GXP + 1
+                BCC     @x
+                INC     GXP + 2
+@x:             RTS
+.endif
+                LDA     #4
                 CLC
                 ADC     GXP + 1
                 STA     GXP + 1
                 JMP     BANKUP
-UP13:           LDA     GXP + 1
+UP13:
+.ifdef CPU816
+                SEC                    ; (GW4: 640 back)
+                LDA     GXP
+                SBC     #<640
+                STA     GXP
+                LDA     GXP + 1
+                SBC     #>640
+                STA     GXP + 1
+                BCS     @x
+                DEC     GXP + 2
+@x:             RTS
+.endif
+                LDA     GXP + 1
                 SEC
                 SBC     #4
                 STA     GXP + 1
@@ -1174,7 +1301,7 @@ GROWW1:         STZ     GTWD
                 LDX     GPNB
                 LDY     #0
 @w:             LDA     (PTR),Y
-                STA     (GXP)
+                STA     GXA
                 INY
                 INC     GXP
                 BNE     :+
@@ -1194,15 +1321,17 @@ GBRD:           STX     GDN
                 ADC     GDN
                 LDA     GXP + 1
                 ADC     #0
+.ifndef CPU816                         ; (GW4: the long pointer carries itself)
                 BMI     @m
+.endif
                 LDX     GDN
-@f:             LDA     (GXP),Y
+@f:             LDA     GXA,Y
                 STA     (PTR),Y
                 INY
                 DEX
                 BNE     @f
                 BRA     GSKIP
-@m:             LDA     (GXP)
+@m:             LDA     GXA
                 STA     (PTR),Y
                 INY
                 INC     GXP
@@ -1211,7 +1340,7 @@ GBRD:           STX     GDN
 :               DEC     GDN
                 BNE     @m
                 RTS
-@t:             LDA     (GXP)          ; SCREEN 1: two tile bytes, the left pixel high
+@t:             LDA     GXA            ; SCREEN 1: two tile bytes, the left pixel high
                 JSR     TNIB
                 ASL     A
                 ASL     A
@@ -1219,7 +1348,7 @@ GBRD:           STX     GDN
                 ASL     A
                 STA     GOT
                 INC     GXP            ; (never wraps: the pair's first byte is 0 or 2 mod 4)
-                LDA     (GXP)
+                LDA     GXA
                 JSR     TNIB
                 ORA     GOT
                 STA     (PTR),Y
@@ -1235,6 +1364,10 @@ GSKIP:          TYA
                 STA     GXP
                 BCC     :+
                 INC     GXP + 1
+.ifdef CPU816
+                BNE     :+             ; (GW4: and into the bank byte)
+                INC     GXP + 2
+.endif
 :               RTS
 ; TNIB: a tile byte's two pixels (nibbles, 0-3) as a CGA nibble, the left
 ; pixel in bits 3-2.
@@ -1259,6 +1392,9 @@ GBWR:           STX     GDN
                 BNE     @m             ; OO-1's modes have none, each action byte by byte
                 CMP     #3
                 BNE     @m
+.ifdef CPU816
+                BRA     @m             ; (GW4: as any action, the twin after: GTW isn't a long pointer)
+.endif
                 CLC                    ; PSET: the row and its twin at once by Y (Y 0, the
                 LDA     GXP            ; row's start) where they don't pass W1's end
                 ADC     #80
@@ -1274,7 +1410,7 @@ GBWR:           STX     GDN
                 BMI     @m             ; (past it: as any action, GBPS's, the twin after)
                 LDX     GDN
 @f:             LDA     (PTR),Y
-                STA     (GXP),Y
+                STA     GXA,Y
                 STA     (GTW),Y
                 INY
                 DEX
@@ -1283,7 +1419,7 @@ GBWR:           STX     GDN
                 BRA     GSKIP
 @m:             LDA     (PTR),Y
                 JSR     GOPB
-                STA     (GXP)
+                STA     GXA
                 STA     (PTR),Y
                 INY
                 INC     GXP
@@ -1301,13 +1437,13 @@ GBWR:           STX     GDN
                 LSR     A
                 TAX
                 LDA     CS T16,X
-                STA     (GXP)
+                STA     GXA
                 INC     GXP
                 LDA     (PTR),Y
                 AND     #$0F
                 TAX
                 LDA     CS T16,X
-                STA     (GXP)
+                STA     GXA
                 INY
                 LDA     CXB            ; (TSTEP, inline)
                 EOR     #2
@@ -1329,14 +1465,14 @@ GBWR:           STX     GDN
                 TAX
                 LDA     CS T16,X
                 JSR     GOPB
-                STA     (GXP)
+                STA     GXA
                 INC     GXP
                 LDA     (PTR),Y
                 AND     #$0F
                 TAX
                 LDA     CS T16,X
                 JSR     GOPB
-                STA     (GXP)
+                STA     GXA
                 INY
                 JSR     TSTEP
                 DEC     GDN
@@ -1374,13 +1510,13 @@ GNXHI:          PHX
 ; the action with (GXP)'s. GOPP: A the array's pixel by the action with
 ; GOLD's; the caller masks it (GOU).
 GOPB:           JMPI    GOPV
-GBOR:           ORA     (GXP)
+GBOR:           ORA     GXA
                 RTS
-GBAND:          AND     (GXP)
+GBAND:          AND     GXA
                 RTS
 GBPRE:          EOR     GOUB           ; the complement: 3 - v, 1 - v in each pixel
 GBPS:           RTS
-GBXOR:          EOR     (GXP)
+GBXOR:          EOR     GXA
                 RTS
 GOPP:           LDX     GPACT
                 BEQ     @or
@@ -1430,7 +1566,11 @@ CXB:            .res    1              ;   the tiles: the byte in the tile's row
 CY7:            .res    1              ;   the row in the tile
 CSIZ            = * - CBANK            ;   (and GXP, its byte)
 CSAV:           .res    CSIZ           ; FETCHC's
+.ifdef CPU816
+CSAVP:          .res    3              ; (GW4: GXP's bank byte too)
+.else
 CSAVP:          .res    2
+.endif
 .assert * - CSAV = CSIZE, error, "CSIZE (p5/p5.inc): CSAV and CSAVP"
 MAPBANK:        .res    1              ; the bank NEWBNK put in slot 1
 PNX:             .res    2              ; 7e2: PAINT's pixel, the cursor's x

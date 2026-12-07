@@ -55,6 +55,9 @@
 ;@entry HLRUN
 .export OPEN, CLOSE, RESET, LOADS, MERGES, SAVES, HLRUN
 .export FILES, KILL, NAME, CHDIR, MKDIR, RMDIR, FIELD, LSET, RSET, PUT, GET, CHAIN, BSAVE, BLOAD
+.ifdef CPU816
+.export DSBSV                          ; (GW4: 816/gfx.s's DSR816 reads it)
+.endif
 .import SCRTCH, RUNC, FINPRT, NEWSTT, READY, MAIN, OMERR, EDTMAI, LIST, CHRGTR, TOPS
 .import SYNCHR, SNERR, FCERR, SAVSEG, SCRMOD, TXSYNC
 .import FRMEVL, FRESTR, OUTDO, CRDO, STROUT, FRCDBL
@@ -439,7 +442,11 @@ BKEEP:          STZ     DSBSV
 ; BRUN: BHD8's run checked by DSRUNH (DX the segment, BX the offset, CX the
 ; length): Illegal function call if refused. Then RSI-RDI's first byte its
 ; 20-bit start, RDL-RAH the header again, CX the length.
-BRUN:           LDX     #3
+BRUN:
+.ifdef CPU816
+                JSR     TXSYNC         ; (GW4: TXBUF emptied, 816/gfx.s's G8RUN moves SCREEN 1 and 2's rows through it)
+.endif
+                LDX     #3
 @a:             LDA     BHD8,X
                 STA     RDL,X
                 DEX
@@ -562,7 +569,16 @@ BPARM3:         JSR     SYNCHR
 ; DSRUNH: DX the segment, BX the offset, CX the length (0: none). The run
 ; checked whole (above): Illegal function call, nothing moved, if refused;
 ; else DX and BL its 20-bit start (DSA).
-DSRUNH:         STZ     DSSCF          ; 7d3: no run staged for DSPUT yet
+DSRUNH:
+.ifdef CPU816
+; (GW4: OODOS 2.x's runs are 816/gfx.s's DSR816: segment 0 the workspace's bank, the screen page's segments the
+; page's bytes in the aperture or SCREEN 1 and 2's staging; P4's DM_COPY and DM_LOAD take the 24-bit address)
+                BJSR    DSR816
+                RTS
+DSPUTH:         BJSR    DSP816         ; (GW4: 816/gfx.s's, SCREEN 1 and 2's staging to the card)
+                RTS
+.else
+                STZ     DSSCF          ; 7d3: no run staged for DSPUT yet
                 LDA     RDL
                 STA     GXQ
                 LDA     RDH
@@ -648,9 +664,6 @@ DSRUNH:         STZ     DSSCF          ; 7d3: no run staged for DSPUT yet
 ; 8's RAM at its own address ($80000 + its offset): the page's bytes copied
 ; there by DM_VREAD, and DSSCF set for DSPUT.
 DSSRUN:
-.ifdef CPU816
-                JMP     FCERR          ; (GW3: BLOAD and BSAVE of the screen page are GW4's, with its pages' staging)
-.endif
                 BIT     SCRMOD
                 BPL     @fc
                 FJSR    DSINFO         ; 7e2: P5's GMODEV (A)
@@ -947,6 +960,7 @@ BLKOF:          LDA     DSA+1,X
                 LDA     DSBLK
                 ROL     A
                 RTS
+.endif
 
 .segment "BRAM"
 FLSDSC:         .res    2              ; FILES's name's descriptor, kept (OO-1)

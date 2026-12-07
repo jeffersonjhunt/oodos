@@ -23,8 +23,8 @@
 ;   F_SFIRST    none ($FF): 1.x's directory searches (SYSCHK, FILES, KILL, NAME) are CPU816's own
 ;   DRV_GET, DRV_SET, DRV_ALLRESET: drive A, nothing to set or reset
 ;   O_PHYSADDR  a workspace address's "physical" one: its 24-bit address, the workspace's bank
-;   O_DMA       DM_LOAD by FS_READ straight to the place, the last record's tail ^Zs; DM_COPY within the workspace
-;               (a source or destination outside it is refused: A $FF, Device I/O error)
+;   O_DMA       DM_LOAD by FS_READ straight to the place, the last record's tail ^Zs (GW4: but in the aperture);
+;               DM_COPY; GW4: both in any bank (BLOAD's and BSAVE's runs, 816/gfx.s's DSR816)
 ;
 ; A 2.x error comes back as 1.x's physical error, A $FF and X its code, for PBDOS (P4) to raise as GW-BASIC's error
 ; (EMAP): its codes 1-9 as 1.x's, and CPU816's 10-13 (P4's PHYTAB): E_BUSY File already open, E_FULL Too many
@@ -641,50 +641,48 @@ DMBAD:          SEP     #$30
                 TAX
                 CLC
                 RTS
-; DM_COPY: +1-3 the source, +4-6 the destination, +7-8 the length; both in the workspace's bank.
-DMCOPY:         PHB
-                PLA
-                LDY     #3
-                CMP     (BP),Y
-                BNE     DMBAD
-                LDY     #6
-                CMP     (BP),Y
-                BNE     DMBAD
+; DM_COPY: +1-3 the source, +4-6 the destination, +7-8 the length; GW4: any banks (BLOAD's and BSAVE's runs: the
+; workspace's, the screen page's in the aperture, SCREEN 1 and 2's staging in the far RAM, 816/gfx.s's DSR816), by
+; two long pointers made on the stack, the direct page moved onto them for the copy.
+DMCOPY:         LDY     #6             ; (8 bits) +6 first: the source's low byte on top
+:               LDA     (BP),Y
+                PHA
+                DEY
+                BNE     :-
                 REP     #$30
-                LDY     #1
-                LDA     (BP),Y         ; the source,
-                PHA
-                LDY     #4
-                LDA     (BP),Y         ;   the destination,
-                PHA
+                .a16
+                .i16
                 LDY     #7
-                LDA     (BP),Y         ;   the length
+                LDA     (BP),Y         ; the length
                 STA     RECT
+                PHD
+                TSC                    ; D: the pointers at D+1 (the source) and D+4
+                INC     A
+                INC     A
+                TCD
                 LDY     #0
                 SEP     #$20
                 .a8
 @c:             CPY     RECT
                 BCS     @x
-                LDA     (3,S),Y
-                STA     (1,S),Y
+                LDA     [1],Y
+                STA     [4],Y
                 INY
                 BRA     @c
 @x:             REP     #$20
                 .a16
+                PLD
+                PLA
                 PLA
                 PLA
                 JMP     RET0
-; DM_LOAD: +1-2 the open FCB, +3-5 its first record, +6-7 the records (1-511), +8-10 the destination (the
-; workspace's bank); +6-7 back the records loaded, A 0 all, 1 fewer (the file ended).
-DMLOAD:         SEP     #$30           ; (DMAOP's 8 bits: said)
-                PHB
-                PLA
-                LDY     #10
-                CMP     (BP),Y
-                BEQ     :+
-                JMP     DMBAD
-:
-                REP     #$30
+; DM_LOAD: +1-2 the open FCB, +3-5 its first record, +6-7 the records (1-511), +8-10 the destination; +6-7 back the
+; records loaded, A 0 all, 1 fewer (the file ended). GW4: the destination in any bank, read in pieces that end at a
+; bank's end (FS_READ's buffer within one bank); a short last record's tail ^Zs, as 1.x's, but in the aperture (bank
+; $F0 on: BLOAD to the screen page), where the screen's own bytes are kept past the file's end, as a PC's BLOAD.
+DMLOAD:         REP     #$30
+                .a16
+                .i16
                 LDA     BP             ; the block, kept
                 STA     DMBLK
                 LDY     #1             ; the FCB at BP, its R0-R2 the first record
@@ -715,12 +713,12 @@ DMLOAD:         SEP     #$30           ; (DMAOP's 8 bits: said)
                 LDY     #8
                 LDA     (BP),Y
                 STA     f:RWB + RWB_BUF
-                STA     RECT           ; (its start, for the tail)
-                PHB                    ; (twice: a 16-bit pull)
-                PHB
-                PLA
+                STA     f:DMDST
+                LDY     #10
+                LDA     (BP),Y
                 AND     #$00FF
                 STA     f:RWB + RWB_BUF + 2
+                STA     f:DMDST + 2
                 LDY     #6             ; the records (511 at most) x 128
                 LDA     (BP),Y
                 ASL     A
@@ -730,7 +728,20 @@ DMLOAD:         SEP     #$30           ; (DMAOP's 8 bits: said)
                 ASL     A
                 ASL     A
                 ASL     A
-                STA     f:RWB + RWB_COUNT
+                STA     f:DMLEFT
+                LDA     #0
+                STA     f:DMDONE
+@rd:            LDA     f:DMLEFT       ; a piece: the rest, or to the bank's end
+                BEQ     @end
+                LDA     f:RWB + RWB_BUF
+                BEQ     @all
+                EOR     #$FFFF
+                INC     A
+                CMP     f:DMLEFT
+                BCC     @p
+@all:           LDA     f:DMLEFT
+@p:             STA     f:RWB + RWB_COUNT
+                STA     f:DMPC
                 LDA     #RWB_SIZE
                 STA     f:RWB + RWB_LEN
                 LDA     #0
@@ -739,8 +750,28 @@ DMLOAD:         SEP     #$30           ; (DMAOP's 8 bits: said)
                 LDY     #^RWB
                 LDX     #FS_READ
                 JSL     OS_CALL
-                BCS     @e
-                LDA     f:RWB + RWB_DONE ; the records loaded, a part one whole
+                BCC     :+
+                JMP     OSERR
+:               LDA     f:RWB + RWB_DONE
+                CLC
+                ADC     f:DMDONE
+                STA     f:DMDONE
+                SEC
+                LDA     f:DMLEFT
+                SBC     f:RWB + RWB_DONE
+                STA     f:DMLEFT
+                LDA     f:RWB + RWB_DONE
+                CMP     f:DMPC
+                BNE     @end           ; short: the file ended
+                CLC
+                LDA     f:RWB + RWB_BUF
+                ADC     f:DMPC
+                STA     f:RWB + RWB_BUF
+                LDA     f:RWB + RWB_BUF + 2
+                ADC     #0
+                STA     f:RWB + RWB_BUF + 2
+                BRA     @rd
+@end:           LDA     f:DMDONE       ; the records loaded, a part one whole
                 CLC
                 ADC     #RECLEN - 1
                 LSR     A
@@ -751,25 +782,51 @@ DMLOAD:         SEP     #$30           ; (DMAOP's 8 bits: said)
                 LSR     A
                 LSR     A
                 STA     RECT + 2
-                LDA     f:RWB + RWB_DONE ; the part's tail ^Z, to the record's end
+                LDA     f:DMDONE       ; the part's tail ^Z, to the record's end
+                AND     #RECLEN - 1
+                BEQ     @n
+                EOR     #$FFFF         ; X: the bytes, 128 - the part's
+                SEC
+                ADC     #RECLEN
+                TAX
+                LDA     f:DMDST + 2
+                CMP     #$F0
+                BCS     @n             ; (the aperture: none)
+                CLC                    ; the place, DMDST + DMDONE, on the stack, D on it
+                LDA     f:DMDST
+                ADC     f:DMDONE
                 TAY
-                CLC
-                ADC     RECT           ; (Y from the start: BP the start)
-                LDA     RECT
-                STA     BP
+                LDA     f:DMDST + 2
+                ADC     #0
+                SEP     #$20
+                .a8
+                PHA
+                REP     #$20
+                .a16
+                PHY
+                PHD
+                TSC
+                INC     A
+                INC     A
+                TCD
+                LDY     #0
                 SEP     #$20
                 .a8
                 LDA     #ASCCTZ
-:               TYA
-                AND     #RECLEN - 1
-                BEQ     :+
-                LDA     #ASCCTZ
-                STA     (BP),Y
+:               STA     [1],Y
                 INY
-                BRA     :-
-:               REP     #$20
+                DEX
+                BNE     :-
+                REP     #$20
                 .a16
-                LDA     DMBLK
+                PLD
+                PLY
+                SEP     #$20
+                .a8
+                PLA
+                REP     #$20
+                .a16
+@n:             LDA     DMBLK
                 STA     BP
                 LDY     #6
                 LDA     (BP),Y
@@ -781,7 +838,6 @@ DMLOAD:         SEP     #$30           ; (DMAOP's 8 bits: said)
                 BEQ     :+
                 JMP     RET1           ; fewer: the file ended
 :               JMP     RET0
-@e:             JMP     OSERR
 
 ; PATHCP: the name at PTR2, RCL bytes (8 bits), to PATHA, 0-ended, as 2.x writes a path: "\" made "/". A bit 0 set:
 ; "*" and "?" taken (KILL's, FILES's), else Bad file name; so is a control character, or no name. PEXT 1 if the
@@ -1590,3 +1646,7 @@ ERDVOL:         .res    FS_VOLNAME_MAX + 1 ;   and its name and ":"
 RNB:            .res    RNB_SIZE
 PATHC:          .res    256            ; KILL's and FILES's pattern
 IDENT:          .res    6              ; IDPUT's: an ID and a volume's hash
+DMDST:          .res    4              ; (GW4) DM_LOAD's: the destination,
+DMLEFT:         .res    2              ;   the bytes left to read,
+DMDONE:         .res    2              ;   those read,
+DMPC:           .res    2              ;   this piece's

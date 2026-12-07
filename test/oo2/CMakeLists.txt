@@ -657,3 +657,8 @@ add_dependencies(test_oo2_gwbasic oo2_gwcard)
 oo2_progtest(oo2_gwscreen OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
              OODOS_GW_PROGRAMS="${GW_DIR}/test/programs" OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
 add_dependencies(test_oo2_gwscreen oo2_gwcard)
+# (GW4) GW-BASIC's graphics, DEF SEG's graphics pages, BLOAD and BSAVE: the same card; T3's graphics cases, the
+# programs they type (gw/gfx: 1.x's, with PC-BASIC's dumps), the pixels read from the card.
+oo2_progtest(oo2_gwgfx OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+             OODOS_GW_GFX="${CMAKE_CURRENT_SOURCE_DIR}/gw/gfx")
+add_dependencies(test_oo2_gwgfx oo2_gwcard)
