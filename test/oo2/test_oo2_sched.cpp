@@ -11,6 +11,10 @@
  * LETTER.816 (progs/letter.c: a letter printed N times, a busy loop between) and STRESS.816 (progs/stress.c). The
  * shell is ID 2, LAUNCH 3, and what it starts 4 on, the lowest free ID first (question 8 (a)). The seeded cases take
  * OODOS_SEED to repeat one.
+ *
+ * The DS3231 is set before each boot to 2026-12-07 12:00:00 and some milliseconds into that second (OODOS_RTC_MS's
+ * if set; else, in a seeded case, the seed's last three digits, and 0 in the rest). Left at the host's time, as the
+ * kit starts it, its 1 Hz edges came at different cycles in each run, so a seed didn't repeat a run.
  */
 
 #include "kernel_rig.h"
@@ -39,13 +43,29 @@ namespace
     constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_BUSY = 6, E_BREAK = 7, PW_BREAK = 1;
     const std::string DONE = "launch: done\r\n";
 
-    unsigned seed_of()
+    const RtcTime CLOCK{2026, 12, 7, 12, 0, 0, 2}; // (a Monday)
+
+    /// The milliseconds into CLOCK's second that the DS3231 starts at: OODOS_RTC_MS's, or `ms`.
+    unsigned rtc_ms_of(unsigned ms)
+    {
+        if (const char *s = std::getenv("OODOS_RTC_MS"))
+            ms = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
+        return ms % 1000;
+    }
+
+    /// A seeded case's seed, and the clock's milliseconds that go with it.
+    struct Seed
+    {
+        unsigned seed, rtc_ms;
+    };
+    Seed seed_of()
     {
         unsigned seed = std::random_device{}();
         if (const char *s = std::getenv("OODOS_SEED"))
             seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-        std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
-        return seed;
+        const unsigned rtc_ms = rtc_ms_of(seed);
+        std::printf("  seed %u, clock %u ms (OODOS_SEED, and OODOS_RTC_MS if set, to repeat it)\n", seed, rtc_ms);
+        return {seed, rtc_ms};
     }
 
     bool has(const std::string &o, const std::string &line)
@@ -85,7 +105,12 @@ namespace
     /// The kit booted from progcard.img to the shell's prompt.
     struct Sched : Boot
     {
-        Sched() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+        /// The clock set to CLOCK, `rtc_ms` into its second, before the boot.
+        explicit Sched(unsigned rtc_ms = rtc_ms_of(0)) : Boot(card_media(PROGCARD))
+        {
+            set_clock(rig, CLOCK, rtc_ms);
+            REQUIRE(prompt(*this));
+        }
 
         uint32_t label(const std::string &name) const
         {
@@ -255,8 +280,14 @@ namespace
             }
             return cond();
         }
+        /// At the shell's prompt, once the shell is asleep in CON_IN: until then its call around the prompt (the
+        /// console's write, or CON_IN before k_sleep) holds the lock, as it should, and until() returns at the end of
+        /// the 16 ms step that saw the prompt, which may be inside that call. Asleep, the shell has passed k_sleep's
+        /// KUNLOCK, so a lock still held is a leak.
         bool sound()
         {
+            for (unsigned i = 0; i < 100 && state(2) != PS_SLEEP; ++i)
+                rig.run_for(us(50)); // the shell asleep in CON_IN: its call's lock dropped (k_sleep)
             const bool a = none_held(), b = guards_intact(), c = lock_and_queue_sound();
             return a && b && c;
         }
@@ -267,11 +298,11 @@ namespace
 
 TEST(two_programs_started_beside_each_other_print_interleaved)
 {
-    const unsigned seed = seed_of();
-    std::mt19937 g(seed);
+    const Seed s = seed_of();
+    std::mt19937 g(s.seed);
     const unsigned d = 150 + g() % 450, pause = g() % 15;
     std::printf("  busy loop %u, %u ms between the starts\n", d, pause);
-    Sched m;
+    Sched m(s.rtc_ms);
     const std::string before = m.settled();
     const std::string o = m.launch("start " + CMD + "LETTER.816 A 200 d " + std::to_string(d) + "\n" +
                                    "sleep " + std::to_string(pause) + "\n" + //
@@ -493,39 +524,61 @@ TEST(proc_killtree_ends_a_process_and_all_below_it)
 
 // ---- the kernel-lock stress --------------------------------------------------------------------------------------
 
+namespace
+{
+    /// Four STRESS.816s, seeded from `seed`, and a spinner, the clock `rtc_ms` into its second.
+    void stress(unsigned seed, unsigned rtc_ms)
+    {
+        Sched m(rtc_ms);
+        const std::string before = m.settled();
+        std::string script;
+        for (unsigned i = 1; i <= 4; ++i)
+            script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " +
+                      std::to_string((seed + i * 7919u) % 100000u) + "\n";
+        script += "start " + CMD + "SPIN.816\nwait 4\nwait 5\nwait 6\nwait 7\nkill 8\nwait 8\n";
+        m.begin(script);
+        // While they run: the switches the trace ring shows, from the tick and from the waits.
+        std::set<uint8_t> why;
+        for (unsigned t = 0; t < 6000 && !m.said(DONE); t += 50)
+        {
+            m.rig.run_for(ms(50));
+            m.out += m.rig.take_output();
+            for (const auto &e : m.trace())
+                why.insert(e.why);
+        }
+        const std::string o = m.finish();
+        for (unsigned i = 1; i <= 4; ++i)
+        {
+            CHECK(has(o, "wait: id " + std::to_string(3 + i) + " code 0"));
+            CHECK(o.find("stress " + std::to_string(i) + ": ok, ") != std::string::npos);
+            std::printf("  stress %u: %ld calls\n", i, number_after(o, "stress " + std::to_string(i) + ": ok, "));
+        }
+        CHECK(o.find(": bad ") == std::string::npos);
+        CHECK(has(o, "wait: id 8 code " + std::to_string(E_BREAK)));
+        CHECK(why.count(TR_TICK) == 1);
+        CHECK(why.count(TR_WAIT) == 1);
+        CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);
+        // (Where finish() left the shell: a state other than asleep (4) is the phase the guard below wants.)
+        std::printf("  at the prompt: the shell in state %u, k_lock %04X\n", m.state(2), m.word(m.label("k_lock")));
+        CHECK(m.sound());
+        CHECK(m.memory_line() == before);
+    }
+} // namespace
+
 TEST(four_stress_programs_and_a_spinner_hold_the_kernel_lock_and_free_what_they_took)
 {
-    const unsigned seed = seed_of();
-    Sched m;
-    const std::string before = m.settled();
-    std::string script;
-    for (unsigned i = 1; i <= 4; ++i)
-        script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " + std::to_string((seed + i * 7919u) % 100000u) + "\n";
-    script += "start " + CMD + "SPIN.816\nwait 4\nwait 5\nwait 6\nwait 7\nkill 8\nwait 8\n";
-    m.begin(script);
-    // While they run: the switches the trace ring shows, from the tick and from the waits.
-    std::set<uint8_t> why;
-    for (unsigned t = 0; t < 6000 && !m.said(DONE); t += 50)
-    {
-        m.rig.run_for(ms(50));
-        m.out += m.rig.take_output();
-        for (const auto &e : m.trace())
-            why.insert(e.why);
-    }
-    const std::string o = m.finish();
-    for (unsigned i = 1; i <= 4; ++i)
-    {
-        CHECK(has(o, "wait: id " + std::to_string(3 + i) + " code 0"));
-        CHECK(o.find("stress " + std::to_string(i) + ": ok, ") != std::string::npos);
-        std::printf("  stress %u: %ld calls\n", i, number_after(o, "stress " + std::to_string(i) + ": ok, "));
-    }
-    CHECK(o.find(": bad ") == std::string::npos);
-    CHECK(has(o, "wait: id 8 code " + std::to_string(E_BREAK)));
-    CHECK(why.count(TR_TICK) == 1);
-    CHECK(why.count(TR_WAIT) == 1);
-    CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);
-    CHECK(m.sound());
-    CHECK(m.memory_line() == before);
+    const Seed s = seed_of();
+    stress(s.seed, s.rtc_ms);
+}
+
+// The run that shows sound()'s wait for the sleeping shell is needed: at this seed and clock, finish() returns with the
+// shell inside its call around the prompt (state 1, the lock held for it). Without the wait, the lock check fails every
+// time. (The phase is the kernel's and the card's timing: if the line above sound() says state 4 here, the run no
+// longer lands in the call, and OODOS_RTC_MS on the case above finds one that does.)
+TEST(the_kernel_lock_is_checked_once_the_shell_sleeps_at_its_prompt)
+{
+    std::printf("  seed 1643510879, clock 50 ms\n");
+    stress(1643510879u, 50);
 }
 
 int main()
