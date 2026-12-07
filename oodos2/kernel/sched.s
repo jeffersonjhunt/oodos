@@ -67,7 +67,7 @@ ks_q:           .res    2              ; k_sleep: what it waits on
 ks_cond:        .res    2              ;   (P5) k_sleepio's condition: a byte's address (0 none), not 0 when met
 ks_unint:       .res    2              ;   (P5) 1: k_sleepu's or k_sleepio's: no kill cuts it short, no guard check
 k_up:           .res    2              ; (P5) 1: the scheduler runs (the boot is CPU 0's idle context): a wait may sleep
-k_nfile:        .res    2              ; (P5) the records asleep on WQ_FILE (k_wakeq walks the table only then)
+k_nslp:         .res    2 * WQ_N       ; (P6b) the records asleep on each WQ_ tag (k_wakeq walks the table only then)
 ks_t:           .res    2              ; k_unready: the record taken off,
 ks_p:           .res    2              ;   and the one before it
 k_fg:           .res    2              ; (P3) the foreground: the record that has the console (proc_init: OODOS's own)
@@ -76,7 +76,6 @@ kd_timed:       .res    2              ;   k_sleep: 1 for k_sleept's
 k_tnext:        .res    4              ; (P3) the soonest deadline of the timed sleepers, while k_tany is 1
 k_tany:         .res    2              ;   1: some sleeper may have a deadline (the tick looks at k_tnext)
 kt_now:         .res    4              ;   k_twake: the time now
-k_nkeyw:        .res    2              ; (P3) the records asleep on WQ_KEY (k_keywake walks the table only then)
 kd_y:           .res    2              ; k_desc: the root
 ke_rec:         .res    2              ; k_ended: the record ending,
 ke_new:         .res    2              ;   its orphans' new parent's record,
@@ -395,13 +394,14 @@ k_wake:
         and     #$00FF
         cmp     #PS_SLEEP
         bne     @ret
-        lda     a:PR_WAITQ,x
-        cmp     #WQ_KEY
-        bne     :+
-        dec     k_nkeyw
-:       cmp     #WQ_FILE               ; (P5)
-        bne     :+
-        dec     k_nfile
+        lda     a:PR_WAITQ,x           ; (P6b) its tag's sleepers counted down (a child's wait, its own record, isn't
+        cmp     #WQ_N                  ;   counted)
+        bcs     :+
+        phx
+        asl     a
+        tax
+        dec     k_nslp,x
+        plx
 :       stz     a:PR_WAITQ,x
         A8
         lda     a:PR_SFLAGS,x
@@ -503,22 +503,25 @@ k_keywake:
         .a16
         .i16
         pha
-        lda     k_nkeyw
-        beq     kw_ret
         lda     #WQ_KEY
-        bra     kw_go
-; k_wakeq: (P5) the same for WQ_FILE, the file lock (fs.s's fk_drop): every record asleep on it woken, if any is
-; (k_nfile, counted as they sleep). Any widths, X and Y 16 bits; A, X and Y kept.
+        bra     kw_tag
+; k_wakeq: (P5; P6b, any tag) every record asleep on the WQ_ tag in A's low byte woken, if any is (k_nslp, counted
+; as they sleep): a sleep lock's drop (k_sldrop), a handler's event (the input queue, COM2's rings, COM1's room). From
+; the main line or a handler. Any widths, X and Y 16 bits; A, X and Y kept.
 k_wakeq:
         php
         rep     #$30
         .a16
         .i16
         pha
-        lda     k_nfile
-        beq     kw_ret
-        lda     #WQ_FILE
-kw_go:  phx
+        and     #$00FF
+kw_tag: phx
+        asl     a
+        tax
+        lda     k_nslp,x
+        beq     kw_none                ; no one asleep on it: nothing walked
+        txa
+        lsr     a
         pha                            ; the tag
         ILOCK   sched
         ldx     #.loword(k_procs)
@@ -538,8 +541,9 @@ kw_go:  phx
         bcc     @rec
         IUNLOCK sched
         pla
+kw_none:
         plx
-kw_ret: pla
+        pla
         plp
         rts
 
@@ -656,15 +660,20 @@ k_wchild:
 k_sleep:
         .a16
         .i16
-        stz     kd_timed
+        ldx     #0
+k_sleepc:                              ; (P6b) interruptible, with a condition: X a byte's address (0 none), as k_sleepio's
+        ldy     #0
+        sty     kd_timed
         bra     ks_go
 k_sleept:
         .a16
         .i16
-        ldx     #1
-        stx     kd_timed
+        ldx     #0
+k_sleepct:                             ; (P6b) the same with a deadline
+        ldy     #1
+        sty     kd_timed
 ks_go:  sta     ks_q
-        stz     ks_cond
+        stx     ks_cond
         stz     ks_unint
         ldx     K_CUR
         jsr     k_guard
@@ -697,11 +706,14 @@ ks_body:
         cmp     kq_head
         A16
         bne     @met
-        inc     k_nkeyw
 @sleep: lda     ks_q
-        cmp     #WQ_FILE               ; (P5) the file lock's waiters counted, for k_wakeq
-        bne     :+
-        inc     k_nfile
+        cmp     #WQ_N                  ; (P6b) its tag's sleepers counted, for k_wakeq
+        bcs     :+
+        phx
+        asl     a
+        tax
+        inc     k_nslp,x
+        plx
 :       lda     ks_q
         sta     a:PR_WAITQ,x
         A8
@@ -780,6 +792,101 @@ ksi_back:                              ; resumed: interrupts off, A16 XY16
         KLOCK
         plp                            ; the caller's P: its interrupts as they were
         clc
+        rts
+
+; --- (P6b: hw/future/p6.md, sections 3 and 4) the sleep locks, and a deadline ---------------------------------------
+
+; k_sltake: a sleep lock (X its address in this bank: SL_OWN, SL_N), its WQ_ tag in A, taken for the running process,
+; nested if it holds it already; held by another, the process sleeps on the tag uninterruptibly (k_sleepu) until it
+; is dropped, then tries again. The file lock (fs.s's fk_take) is one. k_sltakei: the same, interruptibly (k_sleep):
+; carry clear, taken; carry set, not taken, A 0 for an end pending (SF_KILL: the caller returns what it has done, for
+; os_ret to end it) or 1 for its guard found changed (the caller ends it as a fault: oscall.s's prog_guard). Taken
+; and dropped only with the kernel lock held, never by a handler. A16 XY16, the kernel's D and data bank. k_sltake
+; keeps A, X and Y; k_sltakei keeps X, and changes A and Y.
+k_sltake:
+        .a16
+        .i16
+        pha
+        phx
+        phy
+@try:   lda     a:SL_OWN,x
+        beq     @take
+        cmp     K_CUR
+        beq     @nest
+        lda     5,s                    ; the tag
+        jsr     k_sleepu
+        lda     3,s
+        tax
+        bra     @try
+@take:  lda     K_CUR
+        sta     a:SL_OWN,x
+@nest:  inc     a:SL_N,x
+        ply
+        plx
+        pla
+        rts
+k_sltakei:
+        .a16
+        .i16
+        phx
+        pha                            ; 1,s: the tag; 3,s: the lock
+@try:   lda     a:SL_OWN,x
+        beq     @take
+        cmp     K_CUR
+        beq     @nest
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        bne     @kill
+        lda     1,s
+        jsr     k_sleep
+        bcs     @guard
+        lda     3,s
+        tax
+        bra     @try
+@take:  lda     K_CUR
+        sta     a:SL_OWN,x
+@nest:  inc     a:SL_N,x
+        pla
+        plx
+        clc
+        rts
+@kill:  lda     #0
+        bra     :+
+@guard: lda     #1
+:       ply
+        plx
+        sec
+        rts
+
+; k_sldrop: the sleep lock at X, its tag in A, dropped once (a take undone); at the last, free, and every process
+; asleep on its tag woken (k_wakeq). A16 XY16, the kernel lock held. A, X and Y kept.
+k_sldrop:
+        .a16
+        .i16
+        dec     a:SL_N,x
+        bne     :+
+        stz     a:SL_OWN,x
+        jsr     k_wakeq
+:       rts
+
+; k_dlin: k_dl (k_sleept's, k_sleepct's and k_sleepio's deadline) A milliseconds from now. A16 XY16. A, X and Y
+; changed.
+k_dlin:
+        .a16
+        .i16
+        pha
+        A8
+        jsr     k_ms_read              ; X, Y: now
+        A16
+        txa
+        clc
+        adc     1,s
+        sta     k_dl
+        tya
+        adc     #0
+        sta     k_dl + 2
+        pla
         rts
 
 ; k_yield: (P3) the running process gives up the CPU inside a call (os_ret's switch flag, PROC_YIELD, a polled wait):

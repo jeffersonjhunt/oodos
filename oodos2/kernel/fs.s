@@ -43,8 +43,9 @@ ofs_dp:         .res    2              ; its direct page (a pool page, OWN_KERNE
 ofs_dbr:        .res    2              ; (DS1) its data bank, the header's OFH_DBANK: DBR for its C (+1 0)
 ofs_pages:      .res    2              ; its pages from OFS_BASE
 ofs_res:        .res    2              ; ofs_enter: what the C returned
-fk_own:         .res    2              ; (P5) the file lock's holder: its record, 0 free
-fk_n:           .res    2              ;   its depth: the holder's takes not yet dropped
+fk_own:         .res    2              ; (P5) the file lock's holder: its record, 0 free (P6b: a sleep lock, SL_OWN)
+fk_n:           .res    2              ;   its depth: the holder's takes not yet dropped (SL_N)
+        .assert fk_n = fk_own + SL_N && SL_SIZE = 4, error, "fk_own: a sleep lock's layout"
 fk_poll:        .res    2              ;   1: the holder asked for polled waits (w_vfload, w_sfload), not sleeps
 kf_n:           .res    2              ; kf_own: the pages
 kf_of:          .res    2              ;   the owner and the flags
@@ -339,18 +340,9 @@ fk_take:
         .i16
         pha
         phx
-        phy
-@try:   lda     fk_own
-        beq     @take
-        cmp     K_CUR
-        beq     @nest
-        lda     #WQ_FILE               ; another's: asleep until it is dropped (sched.s's k_wakeq)
-        jsr     k_sleepu
-        bra     @try
-@take:  lda     K_CUR
-        sta     fk_own
-@nest:  inc     fk_n
-        ply
+        lda     #WQ_FILE               ; (P6b) a sleep lock, sched.s's: another's, asleep until it is dropped
+        ldx     #.loword(fk_own)
+        jsr     k_sltake
         plx
         pla
         plp
@@ -364,12 +356,15 @@ fk_drop:
         .a16
         .i16
         pha
-        dec     fk_n
-        bne     @ret
-        stz     fk_own
+        phx
+        lda     #WQ_FILE
+        ldx     #.loword(fk_own)
+        jsr     k_sldrop
+        lda     fk_own
+        bne     :+
         stz     fk_poll
-        jsr     k_wakeq
-@ret:   pla
+:       plx
+        pla
         plp
         rts
 

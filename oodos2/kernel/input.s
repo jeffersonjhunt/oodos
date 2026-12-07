@@ -71,6 +71,7 @@ iq_head:        .res    1              ; events put, counting up
 iq_tail:        .res    1              ; events taken
 iq_lost:        .res    2              ; events dropped for a full queue since the open; stops at $FFFF
 iq_lostf:       .res    1              ; bit 7: one was dropped since the last put
+iq_f:           .res    1              ; (P6b) 1: an event put since IN_READ found the queue empty (os_waitc's condition)
 iq_press:       .res    2              ; the pass's last press's slot in iq_buf, $FFFF none, $FFFE dropped (full)
 ie_rec:         .res    IE_SIZE        ; the event being made
 ie_now:         .res    4              ; the pass's time
@@ -404,7 +405,10 @@ iq_put:
         plx
         A8
         inc     iq_head                ; put after the record is in its slot
-        rts
+        lda     #1                     ; (P6b) a reader asleep for an event woken (IN_READ's IRF_WAIT)
+        sta     iq_f
+        lda     #WQ_INPUT
+        jmp     k_wakeq                ; (A, X and Y kept)
 @full:  lda     #$80
         sta     iq_lostf
         A16
@@ -645,7 +649,7 @@ in_read:
         jne     @bad
         ldy     #IRB_MAX
         lda     [dv_p],y
-        beq     @bad
+        jeq     @bad
         cmp     #IN_QUEUE + 1
         bcc     :+
         lda     #IN_QUEUE              ; (never more waiting than that)
@@ -662,8 +666,24 @@ in_read:
         and     #IRF_WAIT
         beq     @take
         cli                            ; waiting: the handler fills it (a source not on its interrupt is read by kb_poll
-        A16                            ;   at the call's top)
+        lda     kb_have                ;   at the call's top, and the CPU yielded, as P3 did)
+        and     kb_on
+        cmp     kb_have
+        beq     :+
+        A16
         jmp     os_yagain              ; (P3: hw/future/sched.md, section 5) the CPU yielded, then the call again
+:       ILOCK   input                  ; (P6b: hw/future/p6.md, section 4) every source on its interrupt: asleep until
+        lda     iq_tail                ;   iq_put puts an event (iq_f), then the call again
+        cmp     iq_head
+        bne     @came
+        stz     iq_f
+        IUNLOCK input
+        A16
+        lda     #WQ_INPUT
+        ldx     #.loword(iq_f)
+        jmp     os_waitc
+@came:  IUNLOCK input                  ; (one came meanwhile)
+        bra     @take
 @take:  ldy     #0                     ; Y: the caller's buffer's offset
 @one:   lda     iq_tail
         cmp     iq_head

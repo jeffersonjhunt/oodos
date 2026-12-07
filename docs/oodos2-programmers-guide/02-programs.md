@@ -146,7 +146,9 @@ middle of it, so a volume is never left part way through a change.
 by `PROC_RUN` from the foreground has it until it ends; one started by `PROC_START` is in the background, where
 `CON_IN` waits until it is given the console ([`$0409 PROC_FG`](03-function-reference.md#os-0409)) and
 [`CON_STATUS`](03-function-reference.md#os-0102) says no key. Its output still goes to the console. When the
-foreground ends, the console goes back to its parent.
+foreground ends, the console goes back to its parent. Each line a program writes to the console (up to 256
+characters, to and including its LF) appears whole; another program's lines may come between the lines of one
+[`CON_WRITE`](03-function-reference.md#os-0103).
 
 **A program's children outlive it.** If it ends while a child it started is still running, the child goes to its
 nearest ancestor that asked for orphans ([`$040B PROC_ADOPT`](03-function-reference.md#os-040b)), which can collect

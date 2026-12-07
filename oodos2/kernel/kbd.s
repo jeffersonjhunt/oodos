@@ -35,9 +35,6 @@
 
         .include "kernel.inc"
 
-KB_COM1         = $80                  ; kb_have, kb_on: COM1
-KB_USB          = $40                  ;   the USB card's keyboard
-
         .bss
 kq_buf:         .res    KQ_SIZE        ; the keys
 kq_head:        .res    1              ; keys put, counting up (mod 256): the next one's slot, masked
@@ -72,6 +69,7 @@ kbd_init:
         jsr     irq_register
         bcs     :+                     ; (taken: COM1 stays polled, by k_key)
         lda     #UART_IER_DATA
+        sta     c1_ier                 ; (P6b) beside the transmit ring's THR-empty bit (console.s)
         sta     f:COM1 + UART_IER
         lda     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
         sta     f:COM1 + UART_MCR
@@ -148,7 +146,8 @@ ser_irq:
         .a8
         .i16
         jsr     kb_com1
-        jsr     sio_irq                ; (S12a) COM2, when a program holds it (serial.s)
+        jsr     c1_tx                  ; (P6b) COM1's transmit ring (console.s), before the line is looked at
+        jsr     sio_irq                ; (S12a) COM2, when a program holds it (serial.s; P6b: its transmit ring too)
         lda     #$06
         jsr     k_polled
         bcc     @done
@@ -160,6 +159,7 @@ ser_irq:
         lda     #$06
         jsr     irq_count
         jsr     kb_com1                ; (a byte that came meanwhile)
+        jsr     c1_tx
         jsr     sio_irq
         lda     #$06
         jsr     k_polled
@@ -184,7 +184,9 @@ kb_com1:
         lda     f:COM1 + UART_RBR
         jsr     kq_put
         bra     @next
-@full:  lda     #0
+@full:  lda     c1_ier                 ; (P6b: the transmit ring's bit kept)
+        and     #<~UART_IER_DATA
+        sta     c1_ier
         sta     f:COM1 + UART_IER      ; (the line let go: the bytes wait in the FIFO)
         lda     #KB_COM1
         tsb     kb_held
@@ -299,7 +301,9 @@ kb_resume:
         lda     kb_on
         and     #KB_COM1
         beq     :+
-        lda     #UART_IER_DATA
+        lda     c1_ier                 ; (P6b: the transmit ring's bit kept)
+        ora     #UART_IER_DATA
+        sta     c1_ier
         sta     f:COM1 + UART_IER
 :       IUNLOCK kbd
         rts
