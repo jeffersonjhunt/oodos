@@ -45,7 +45,20 @@ T1BYTES         = (TILES + 1) * 32
 MAPPAGES        = 16                   ;   the map's (64 x 32 entries of 2 bytes)
 M2BYTES         = 80 * 480             ; SCREEN 2: the mono layer, 38,400 bytes
 M2PAGES         = M2BYTES / 256        ;   150 card pages
+.ifdef CPU816
+.global GAP                            ; (GW4) the page's first byte in the aperture (p5/gfx.s)
+CSIZE           = 7                    ; C kept by FETCHC: CSAV, its 4 bytes then GXP's 3 (CPU816: its bank byte too)
+.else
 CSIZE           = 6                    ; C kept by FETCHC: CSAV, its 4 bytes then GXP's 2
+.endif
+; GXA: the graphics cursor's byte, as an operand (LDA GXA, STA GXA,Y): 1.x's (GXP), in W1; OODOS 2.x's (CPU816,
+; GW4) [GXP], GXP a long pointer to the byte itself in the aperture (the mode's surface mapped: p5/gfxoem.s's MAPC),
+; so a move only carries into its bank byte (BANKUP, BANKDN) and no slot is ever moved.
+.ifdef CPU816
+.define GXA () [GXP]
+.else
+.define GXA () (GXP)
+.endif
 G_CPU           = $4000                ; W1, where slot 1 is (vmem.inc's VM_SLOT_CPU)
 G_BANK          = $4000                ; a card bank (VM_BANK)
 GALIGN          = 64                   ; a page on a card bank (16 KB): a byte's bank is its offset's top 2 bits

@@ -405,10 +405,6 @@ SCRSTT:         LDA     PCNT
 ; SMODE (7e1): the mode NMODE, from another (SCRSTT, SWIDTH); carry set,
 ; nothing changed, if P5 can't set it up (the card's memory taken).
 SMODE:
-.ifdef CPU816
-                SEC                    ; (GW3: SCREEN 0 alone, the graphics modes GW4's: Illegal function call)
-                RTS
-.endif
                 LDA     NMODE
                 FJSR    GMODE
                 BCS     @x
@@ -429,7 +425,15 @@ SMODE:
                 LDA     #30
 :               STA     LOCY
                 JMP     SWSET
-@x:             RTS
+@x:
+.ifdef CPU816
+                LDA     GMOD           ; (GW4: refused, the old graphics mode's surfaces already freed, 816/gfx.s's
+                BEQ     :+             ; G8MODE: SCREEN 0 instead, and the error)
+                STZ     NMODE
+                JSR     SMODE
+:               SEC
+.endif
+                RTS
 
 ; --- SCREEN(, CSRLIN (GWSTS.ASM 258) ------------------------------------------------------
 

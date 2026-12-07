@@ -79,6 +79,10 @@ WINSET:         STA     WFL            ; (review trim T1: checked and sorted by 
                 STA     W + WC,X
                 DEX
                 BPL     @m
+.ifdef CPU816
+                LDA     KRPB           ; (GW4: the block ran over $0E, RBPB: FOUT's powers' bank, bank A, back)
+                STA     RBPB
+.endif
                 FJSR    GVWGET
 WINRSC:         LDX     #7             ; (7e5: P5's GVWGET, four words)
 @v:             LDA     RDL,X

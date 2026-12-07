@@ -648,8 +648,8 @@ TEST(the_function_keys_type_their_text_and_shifted_ones_give_the_pc_codes)
 }
 
 // SCREEN( reads a cell (Q, 81, its attribute 7) in the statement that printed it; SCREEN 0's pages: page 1 written
-// unseen, then shown (another surface), page 0 as it was; SCREEN 0,,8 and SCREEN 1 (the graphics, GW4's) Illegal
-// function call. T3's screen_reads_a_cell and screen_0_pages.
+// unseen, then shown (another surface), page 0 as it was; SCREEN 0,,4 (80 columns: 4 pages) and SCREEN 1,,1 (GW4:
+// the graphics have one page, CGA's) Illegal function call. T3's screen_reads_a_cell and screen_0_pages.
 TEST(screen_reads_a_cell_and_screen_0_pages)
 {
     Scr m;
@@ -669,7 +669,7 @@ TEST(screen_reads_a_cell_and_screen_0_pages)
     for (size_t i = 0; i < p0.size(); i += 2)
         zero += static_cast<char>(p0[i]);
     CHECK(zero == "PAGE ZERO");
-    for (const char *bad : {"SCREEN 0,,4", "SCREEN 1"})
+    for (const char *bad : {"SCREEN 0,,4", "SCREEN 1,,1"})
     {
         m.enter(std::string("CLS:") + bad, 300);
         CHECK(m.until_row("Illegal function call") >= 0);

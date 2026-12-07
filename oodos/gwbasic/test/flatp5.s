@@ -16,6 +16,9 @@
 
 .export GXSTRT, DSBYTE, DSINFO, DSPUT, GRPRST, POINTP, PSETP, PRSETP, GLINEP, CIRCP, CIRCC, PAINTP, DRWOP
 .export GPUTG, DSGRUN, GVIEW, GVWGET
+.ifdef CPU816
+.export G8BACK                         ; (GW4: P3's VBACK's, 816/gfx.s's: COLOR's backdrop, in screen mode only)
+.endif
 .import ADVERR
 
 .code
@@ -25,6 +28,9 @@ GRPRST:
 DSINFO:
 DSPUT:
 GVWGET:
+.ifdef CPU816
+G8BACK:
+.endif
 CIRCC:          RTS
 DSBYTE:
 POINTP:

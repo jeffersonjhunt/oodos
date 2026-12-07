@@ -145,10 +145,11 @@ FINDIG          = $98                  ; the digit $FIDIG adds
 PX              = $99                  ; $POLY's x, 4 bytes
 .ifdef CPU816
 PCP             = $F9                  ; CPU816: $POLY's coefficient pointer and its bank (below)
+PCN             = $C4                  ; CPU816 (GW4): KRP's 1.x place, so GXP has $9D-$9F (below)
 .else
 PCP             = $9D                  ; $POLY's coefficient pointer
-.endif
 PCN             = $9F                  ; $POLY's coefficients left
+.endif
 
 ; --- Variables and strings ($A0-$BF): BIPTRG.ASM's and BISTRS.ASM's ----------
 ;
@@ -301,7 +302,12 @@ ERRFDR          = 66                   ; and Direct statement in file
 ; library's would land on $00: they are here instead, and p5/seed.s exports
 ; them to gxmem (.globalzp). Only P5 touches them. ($E0-$E1 is the flat test
 ; harness's too, test/harness.s, but the flat image has no P5.)
+.ifdef CPU816
+GXP             = $9D                  ; CPU816 (GW4): the graphics cursor's byte in the aperture, a long pointer
+                                       ;   ([GXP]: its bank byte at $9F, PCP's and PCN's 1.x places; p5/p5.inc's GXA)
+.else
 GXP             = $8E                  ; a pointer: DSBYTE's address, gxmem's into W1
+.endif
 GXQ             = $E0                  ; a second: DSADR's segment
 GXT             = $EE                  ; gxmem's scratch (GX_BLOCK's bit)
 
