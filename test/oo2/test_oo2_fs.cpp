@@ -13,7 +13,8 @@
  * (oo2_fs_host), the same fstest.c, the same images in memory. The logs must be the same line for line, and every
  * volume the script wrote the same byte for byte, and fsck.oofs must find it clean.
  *
- * The cases: the boot's line, with OOFS.BIN and without it; the golden images read, their contents
+ * The cases: the boot's line, with OOFS.BIN and without it; (DS1) its header, version 4 with its data bank, and
+ * every other refused; the golden images read, their contents
  * checked against golden.c's pattern, and a version 0 volume refused (E_BADFS: OODOS 2.0 reads format version 1); a read-write script (folders, paths, seeks, truncation, append, rename and
  * move, attribute items, LOCKED, a full volume, the errors); a seeded sequence of the model test's operations
  * (OODOS_SEED to repeat one); handles closed and volumes synced at a program's end; a card change (E_CHANGED, then
@@ -192,6 +193,49 @@ TEST(the_kernel_loads_oofs_bin_or_says_it_isnt_there_and_the_file_calls_are_e_no
         Boot m;
         REQUIRE(m.until(IDLE));
         CHECK(m.said("Files: no OOFS.BIN on the card: no file calls\r\n"));
+    }
+}
+
+// (DS1, hw/future/d2-switch.md) The header's version is 4, its data bank (+14, DBR for the C) a bank of its pages;
+// the kernel loads that and nothing else. Each wrong header on the card in place of the built one's: refused, and
+// said, and the boot goes on with no file calls.
+TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_any_other)
+{
+    const std::vector<uint8_t> card = read_file(CARD3);
+    REQUIRE(!card.empty());
+    const std::vector<uint8_t> bin = fat_file(card, "OOFS.BIN");
+    REQUIRE(bin.size() >= 512);
+    auto u16 = [](const uint8_t *p) { return static_cast<unsigned>(p[0] | p[1] << 8); };
+    CHECK(std::memcmp(bin.data(), "OOFS", 4) == 0);
+    CHECK(u16(&bin[6]) == 4);                                                // the version
+    CHECK(u16(&bin[14]) >= 3 && (u16(&bin[14]) - 3) * 256 < u16(&bin[10])); // the data bank, within its pages
+    // The image's first sector on the card (mkcard.py puts each file on a sector's start).
+    size_t at = 0;
+    while (at + 512 <= card.size() && !std::equal(bin.begin(), bin.begin() + 512, card.begin() + at))
+        at += 512;
+    REQUIRE(at + 512 <= card.size());
+
+    const unsigned pages = u16(&bin[10]);
+    const struct
+    {
+        unsigned offset, value;
+        const char *what;
+    } bad[] = {
+        {6, 3, "a version 3 header (before the data bank)"},
+        {6, 5, "a later version"},
+        {14, 2, "a data bank below the image"},
+        {14, 3 + (pages + 255) / 256, "a data bank past its pages"},
+        {14, 0x0103, "a data bank's high byte not 0"},
+    };
+    for (const auto &b : bad)
+    {
+        std::printf("  %s\n", b.what);
+        std::vector<uint8_t> bytes = card;
+        bytes[at + b.offset] = static_cast<uint8_t>(b.value);
+        bytes[at + b.offset + 1] = static_cast<uint8_t>(b.value >> 8);
+        Boot m(std::make_shared<ooe::emu::MemoryMedia>(std::move(bytes), "card"));
+        CHECK(m.until("Files: OOFS.BIN isn't an image this kernel loads: no file calls\r\n"));
+        CHECK(!m.said("the file calls ($03) are on"));
     }
 }
 

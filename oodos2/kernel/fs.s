@@ -12,7 +12,8 @@
 ;
 ; The shim (ofs_enter): the C runs on the file stack (8 KB, S4's P12: the kernel's own stack until P2, which gave each
 ; process a 512-byte kernel stack and kept the 8 KB for the C alone, hw/future/sched.md, section 1) with its own direct page (vbcc's
-; pseudo-registers) and the data bank $03; an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
+; pseudo-registers) and the data bank its header gives (DS1: OFH_DBANK, hw/future/d2-switch.md; vbcc's code never
+; reads DBR, and its header says bank 3, as the shim set before; oocc's reaches its static data through it); an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
 ; pointer to of_args (fs.h's struct fs_args, in this bank), and gives its result in A. While it runs, ofs_busy is set:
 ; a Break or a BRK then is the kernel's (nmi_k, trap_k), so a program's Break never cuts a liboofs transaction short;
 ; it is acted on at the call's return, as for any call.
@@ -28,6 +29,7 @@ of_args:        .res    OFA_SIZE       ; the C's argument: fs.h's struct fs_args
 ofs_up:         .res    1              ; 1: OOFS.BIN is loaded and started, group $03 is there
 ofs_busy:       .res    1              ; bit 7: its C is running
 ofs_dp:         .res    2              ; its direct page (a pool page, OWN_KERNEL)
+ofs_dbr:        .res    2              ; (DS1) its data bank, the header's OFH_DBANK: DBR for its C (+1 0)
 ofs_pages:      .res    2              ; its pages from OFS_BASE
 ofs_res:        .res    2              ; ofs_enter: what the C returned
 kf_n:           .res    2              ; kf_own: the pages
@@ -103,6 +105,8 @@ ofs_load:
         lda     of_sec + OFH_BASE
         cmp     #OFS_BASE >> 8
         bne     @badun16
+        jsr     of_dbank               ; (DS1) its data bank, a bank of its pages
+        bcs     @badun16
         lda     of_sec + OFH_BSS
         beq     @badun16
         cmp     of_sec + OFH_PAGES
@@ -254,6 +258,27 @@ of_unmount:
         ldx     #.loword(of_req)
         jmp     blk_unmount
 
+; of_dbank: (DS1, hw/future/d2-switch.md) the header's data bank (of_sec's OFH_DBANK) kept in ofs_dbr, for
+; ofs_enter's DBR: carry clear; or carry set, nothing kept, if it isn't a bank of the image's pages (OFH_PAGES from
+; OFS_BASE). A 16 bits. A changed.
+of_dbank:
+        .a16
+        lda     of_sec + OFH_DBANK
+        cmp     #$0100
+        bcs     @no                    ; (+15 not 0)
+        xba                            ; its first page
+        sec
+        sbc     #OFS_BASE >> 8
+        bcc     @below                 ; (below the image)
+        cmp     of_sec + OFH_PAGES
+        bcs     @no                    ; (past it)
+        lda     of_sec + OFH_DBANK
+        sta     ofs_dbr
+        clc
+        rts
+@below: sec
+@no:    rts
+
 ; of_zero: the image's BSS, its pages from OFH_BSS to OFH_PAGES, zeroed. A, X and Y changed.
 of_zero:
         .a8
@@ -319,9 +344,13 @@ ofs_enter:
         phd
         lda     ofs_dp
         tcd                            ; the C's direct page
-        pea     ^OFS_BASE * $0101
+        sep     #$20
+        .a8
+        lda     ofs_dbr                ; (DS1) its data bank, its header's (vbcc's says bank 3, oocc's where its
+        pha                            ; static data is: oocc's C reaches it through DBR)
         plb
-        plb                            ; its data bank
+        rep     #$20
+        .a16
         lda     #.loword(of_args)
         jsr     (0,x)                  ; (by the program bank: the kernel's, whatever the data bank)
         pld

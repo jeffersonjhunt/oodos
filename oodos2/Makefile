@@ -1,6 +1,6 @@
 # OODOS 2.x: a bootable card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
 #
-#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M]
+#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M] [CC816=vbcc|oocc]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only) and an empty
@@ -8,8 +8,10 @@
 # to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing
 # the card again with mksyscard.py.
 #
-# What each piece needs: the kernel ca65 and ld65 (cc65); OOFS.BIN and the shell Docker and the toolchain's image
-# (tools/toolchain/build.sh); mkfs.oofs and oofs, built here with the host's cc from oofs at the pin the tests use
+# What each piece needs: the kernel ca65 and ld65 (cc65); OOFS.BIN and the shell, by CC816: vbcc (the default until
+# hw/future/d2-switch.md's DS2) needs Docker and the toolchain's image (tools/toolchain/build.sh), oocc only oocc's
+# repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh (DS1: oocc's
+# OOFS.BIN and shell link, and aren't yet tested); mkfs.oofs and oofs, built here with the host's cc from oofs at the pin the tests use
 # (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive.
 
 ROOT      := $(abspath ..)
@@ -18,6 +20,7 @@ OOFS_REPO ?= $(HOME)/workspace/oofs
 OOFS_PIN  := $(shell sed -n 's/^set(OOFS_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
 SIZE      ?= 2M
 CC        ?= cc
+CC816     ?= vbcc
 O         := $(abspath $(OUT))
 SRC       := $(O)/oofs-$(OOFS_PIN)
 HOSTC     := $(CC) -std=c99 -O2 -D_DEFAULT_SOURCE -I$(SRC)/include -I$(SRC)/host -I$(SRC)/lib
@@ -39,11 +42,21 @@ $(O)/oofs: $(SRC)/include/oofs.h
 $(O)/kernel/BOOT.BIN: FORCE
 	$(MAKE) -C kernel BUILD=$(O)/kernel
 
+ifeq ($(CC816),oocc)
+$(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
+	sh $(ROOT)/tools/toolchain/oocc.sh oofs $(SRC) $(O)/oofsbin
+
+$(O)/shell/SHELL.816: FORCE
+	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c shell/tab.c
+else ifeq ($(CC816),vbcc)
 $(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
 	sh $(ROOT)/tools/toolchain/build.sh oofs $(SRC) $(O)/oofsbin
 
 $(O)/shell/SHELL.816: FORCE
 	sh $(ROOT)/tools/toolchain/build.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c shell/tab.c
+else
+$(error CC816 is '$(CC816)': vbcc or oocc)
+endif
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \

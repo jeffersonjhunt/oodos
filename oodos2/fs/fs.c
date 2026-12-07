@@ -221,10 +221,12 @@ static void dev_setup(struct oofs_dev *dev, struct kdev *kd, uint32_t sectors)
 
 /* ---- the caller's memory ---- */
 
-/* 1 if n bytes at p would cross a bank: the 65C816's pointers wrap within one (D2). */
+/* 1 if n bytes at p would cross a bank: the 65C816's pointers wrap within one (D2). On the 65C816 only, by either
+ * compiler (vbcc, or oocc's large model: hw/future/d2-switch.md, section 3); the host build's pointers aren't the
+ * OO-2's, so there it never crosses. */
 static int crosses(const void *p, uint32_t n)
 {
-#ifdef __VBCC__
+#if defined(__VBCC__) || defined(__OOCC_LARGE__)
     uint32_t a = (uint32_t)p;
     return n != 0 && (uint32_t)(uint16_t)a + n > 0x10000UL;
 #else
@@ -1649,8 +1651,9 @@ unsigned fs_end(struct fs_args *a)
     return sync_all();
 }
 
-#ifdef __VBCC__
-/* The blocks' layouts are os.inc's, byte for byte (vbcc packs structs): each size checked here, at compile time. */
+#if defined(__VBCC__) || defined(__OOCC_LARGE__)
+/* The blocks' layouts are os.inc's, byte for byte (vbcc and oocc pack structs, a data pointer 4 bytes): each size
+ * checked here, at compile time, by either compiler (not on the host, whose pointers are 8 bytes). */
 typedef char fs_check_sizes[(sizeof(struct fs_mount) == 18 && sizeof(struct fs_volinfo) == 144 &&
                              sizeof(struct fs_open) == 8 && sizeof(struct fs_rw) == 12 && sizeof(struct fs_seek) == 10 &&
                              sizeof(struct fs_trunc) == 8 && sizeof(struct fs_info) == 350 &&

@@ -1,0 +1,104 @@
+#!/bin/sh
+# oocc.sh: oocc, the C compiler OODOS 2.x's C moves to (hw/future/d2-switch.md, stage DS1), built from its pinned
+# commit's source on this machine and cached per pin; never on PATH. oocc's tools keep cc65's names (cc65, ca65,
+# ld65), while the kernel, 1.x and GW-BASIC are built by the system's cc65 2.19 from PATH, so oocc's are always
+# called by the full path this prints.
+#
+#   oocc.sh                      oocc at OOCC_PIN built (the first time) and its directory printed: bin/cc65,
+#                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib, oo2-large.lib), cfg/, include/
+#   oocc.sh oofs OOFS OUT        (DS1) OOFS.BIN by oocc's large model at -O: liboofs from OOFS (a tree holding lib/
+#                                and include/: `git archive` of oofs at its pin, unpatched) with oodos2/fs's C, linked
+#                                with oodos2/fs/oocc/head.s by its oofs.cfg into OUT: OOFS.BIN, OOFS.map, OOFS.lbl,
+#                                warnings.txt, make.log. Linked, not yet run (DS2 runs it).
+#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]
+#                                (DS1) a .816 by cl65 -t oodos -O with oodos2/lib's os.c and oodos2/lib/oocc's
+#                                os_call, into OUT: NAME.816, NAME.map, make.log (-far's files are compiled with the
+#                                rest: oocc's one code segment holds 64 KB). Linked, not yet run (DS3 runs it).
+#
+# The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
+# repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
+# ${XDG_CACHE_HOME:-~/.cache}/oodos/oocc-PIN: `make bin` and `make -C libsrc native816`, a stamp when both pass, so
+# each pin is built once per machine and shared by every worktree and the gate. No Docker and no network.
+set -eu
+# (cc65's own variables would send oocc's tools to the system cc65's headers, libraries and configurations)
+unset CC65_HOME CC65_INC CA65_INC LD65_LIB LD65_OBJ LD65_CFG
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+
+pin=${OOCC_PIN:-$(sed -n 's/^set(OOCC_PIN \([0-9a-f]*\))$/\1/p' "$root/test/oo2/CMakeLists.txt")}
+[ -n "$pin" ] || { echo "oocc.sh: no OOCC_PIN in test/oo2/CMakeLists.txt" >&2; exit 1; }
+repo=${OOCC_REPO:-$HOME/workspace/oocc}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/oodos
+dir=$cache/oocc-$pin
+
+if [ ! -f "$dir/.built" ]; then
+    mkdir -p "$cache"
+    # built beside the cache's directory, then moved into place: two builds at once never share a half-built tree
+    work=$(mktemp -d "$cache/oocc-$pin.XXXXXX")
+    if ! git -c safe.directory='*' -C "$repo" archive --format=tar "$pin" | tar xf - -C "$work"; then
+        echo "oocc.sh: no oocc $pin in $repo: set OOCC_REPO" >&2
+        rm -rf "$work"
+        exit 1
+    fi
+    jobs=$(nproc 2>/dev/null || echo 4)
+    if ! { make -C "$work" -j"$jobs" bin && make -C "$work/libsrc" -j"$jobs" native816; } > "$work/build.log" 2>&1
+    then
+        tail -30 "$work/build.log" >&2
+        echo "oocc.sh: oocc $pin didn't build (the log: $work/build.log)" >&2
+        exit 1
+    fi
+    echo "$pin" > "$work/.built"
+    if ! mv -T "$work" "$dir" 2>/dev/null; then
+        [ -f "$dir/.built" ] || { echo "oocc.sh: can't put oocc at $dir" >&2; exit 1; }
+        rm -rf "$work"                  # (another build put it there first)
+    fi
+fi
+
+if [ $# -eq 0 ]; then
+    echo "$dir"
+    exit 0
+fi
+
+if [ "$1" = oofs ] && [ $# -eq 3 ]; then
+    oofs=$(cd "$2" && pwd)
+    mkdir -p "$3"
+    out=$(cd "$3" && pwd)
+    if make -C "$root/oodos2/fs/oocc" OOCC="$dir" OOFS="$oofs" OUT="$out" > "$out/make.log" 2>&1; then
+        echo "make exit 0" >> "$out/make.log"
+    else
+        echo "make exit $?" >> "$out/make.log"
+        cat "$out/make.log" >&2
+        exit 1
+    fi
+    [ -f "$out/OOFS.BIN" ]
+    exit 0
+fi
+
+if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
+    mkdir -p "$2"
+    out=$(cd "$2" && pwd)
+    name=$3
+    shift 3
+    srcs=""
+    for f in "$@"; do
+        case "$f" in
+        -far | -databank) continue ;;  # (vbcc's options: oocc's one code segment and o816 need neither)
+        *.h) continue ;;                # (a header the sources include, found beside them)
+        esac
+        srcs="$srcs $(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
+    done
+    # shellcheck disable=SC2086
+    if make -C "$root/oodos2/lib/oocc" OOCC="$dir" OUT="$out" NAME="$name" SRC="$srcs" > "$out/make.log" 2>&1; then
+        echo "make exit 0" >> "$out/make.log"
+    else
+        echo "make exit $?" >> "$out/make.log"
+        cat "$out/make.log" >&2
+        exit 1
+    fi
+    [ -f "$out/$name.816" ]
+    exit 0
+fi
+
+echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]" >&2
+exit 2
