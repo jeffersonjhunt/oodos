@@ -25,7 +25,7 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 64;
     constexpr unsigned PR_STATE = 3;
-    constexpr uint8_t PS_FREE = 0, PS_SLEEP = 4;
+    constexpr uint8_t PS_FREE = 0, PS_SLEEP = 4, PS_ZOMBIE = 5;
 
     /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
     /// case is swapped.
@@ -183,8 +183,12 @@ TEST(a_job_that_ends_by_itself_is_said_done_before_the_next_prompt)
     std::string o = m.usb("LETTER G 3 &");
     CHECK(has(o, "[3] LETTER\r\n"));
     REQUIRE(m.said("letter G: done\r\n") || m.until("letter G: done\r\n")); // (it may end before the prompt)
-    // Said before the next prompt: the one after the & line's if it ended before the shell gave that (P5: a job's
-    // load no longer holds the CPU while the card reads, so it can), else the next.
+    // (P5) Its last line said, its end (its files closed, the cache written: prog_end) may still be under way, asleep
+    // on the SD card while the shell runs: it has ended once its record is a zombie (or collected already).
+    for (unsigned t = 0; t < 2000 && m.state(3) != PS_ZOMBIE && m.state(3) != PS_FREE; ++t)
+        m.rig.run_for(ms(1));
+    REQUIRE((m.state(3) == PS_ZOMBIE || m.state(3) == PS_FREE));
+    // Said before the next prompt: the one after the & line's if it ended before the shell gave that, else the next.
     const bool first = o.find("[3] LETTER: done\r\n") != std::string::npos;
     o = m.usb("");
     CHECK(first != (o.find("[3] LETTER: done\r\n") != std::string::npos));
