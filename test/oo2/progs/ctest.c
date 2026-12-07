@@ -4,7 +4,10 @@
  * It writes through con_puts and con_putc; reads the versions (a full block, and one with room for 4 bytes); makes
  * three calls with no function (E_NOFUNC); calls through a function pointer, which vbcc does by a stub dpcall.py
  * rewrote to read the pointer through D (the program's direct page isn't where it was linked); writes a string of
- * control characters; asks the status with no key typed; waits for two keys; and returns 42, its exit code. */
+ * control characters; asks the status with no key typed; waits for two keys; and returns 42, its exit code. (DS2c)
+ * It also takes a nested conditional whose first arm is a constant 0, "c ? 0 : o ? p : q", once for a long and once
+ * for a pointer, and says the long's high word and whether the pointer is the one chosen: oocc before abff4c2a gave
+ * the inner conditional's result the 0's high word (hw/future/d2-switch.md, ask 6). */
 #include "os.h"
 
 static void putu(unsigned v)
@@ -33,6 +36,12 @@ static int twice(int x)
 }
 
 static int (*volatile through)(int);
+
+/* (DS2c) Ask 6's shape: volatile, so the compiler can't fold the choice away. The data isn't in bank 0, so a lost
+ * bank shows in the pointer's comparison. */
+static volatile int zero = 0, one = 1;
+static volatile long lp = 0x12345678L, lq = 0x0ABCDEF0L;
+static char pa[2], pb[2];
 
 int main(void)
 {
@@ -89,6 +98,14 @@ int main(void)
 
     through = twice;
     say("through a pointer: ", (unsigned)through(21));
+
+    {
+        long l = zero ? 0 : one ? lp : lq;
+        char *p = zero ? 0 : one ? pa : pb;
+
+        say("nested ?:, a long's high word: ", (unsigned)((unsigned long)l >> 16));
+        say("nested ?:, the pointer chosen: ", (unsigned)(p == pa));
+    }
 
     con_puts("controls: A\tB\aC\bD\r\n");
     say("status, no key: ", (unsigned)con_status());
