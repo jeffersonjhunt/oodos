@@ -22,6 +22,7 @@
 #include "kernel_rig.h"
 #include "kit.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -154,6 +155,30 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 }
 
 // ---- after the banner -------------------------------------------------------------------------------------------
+
+// (P6a: hw/future/p6.md) Nothing the boot does writes into BOOT.BIN's own bytes in bank 1: the code, the read-only data
+// and the system area's image are as the file has them once the kernel idles. Fails if: a buffer moved to bank 2 is
+// still written through the kernel's bank (a #OS_BANK where its ^label belongs: IDENTIFY's DMA into sd_id2, which lands
+// on the system area's image as the banks are laid out today, harmless to everything else the tests look at).
+TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
+{
+    const std::vector<uint8_t> file = read_file(OODOS_BOOT_BIN);
+    REQUIRE(!file.empty());
+    Boot m;
+    REQUIRE(m.until(IDLE));
+    const std::vector<uint8_t> now = m.rig.read_physical(0x010000, file.size());
+    size_t diff = 0, first = file.size();
+    for (size_t i = 0; i < file.size(); ++i)
+        if (now[i] != file[i])
+        {
+            ++diff;
+            first = std::min(first, i);
+        }
+    if (diff)
+        std::printf("  %zu bytes changed, the first at %06zX\n", diff, 0x010000 + first);
+    CHECK(diff == 0);
+}
+
 
 TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
 {
