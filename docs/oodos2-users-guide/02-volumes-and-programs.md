@@ -38,7 +38,8 @@ ends in `.816` or its type is `X816`; a folder, only if it is a bundle. A name w
 and is run as it is (with `.816` or `.APP` tried after it), not searched for: `APPS:/BIN/TWO.816`, `/BIN/TWO`.
 
 The rest of the line, after the name and its spaces, is the program's **command line**: `ASM x4 and more` gives
-`ASM.816` the line `x4 and more`. One program runs at a time; it may run others in turn.
+`ASM.816` the line `x4 and more`. The shell waits for the program to end before its next prompt; the program has
+the keyboard, and Break ends it. It may run others in turn.
 
 A program not found is said: `FROB: no such command or program`. One found that OODOS won't run is said with the
 reason, in words: `MAGIC.816: not a program OODOS runs`.
@@ -55,6 +56,42 @@ When a program ends, the shell says how, unless it ended well:
 | ran into `BRK` or `COP` (a fault) | `NAME: ended by a fault (BRK or COP)` |
 
 `NAME` is the name as typed. Whichever way it ended, its files are closed and its memory freed; the shell goes on.
+
+<a id="jobs"></a>
+## Jobs: programs in the background
+
+A program typed with **`&`** at the line's end runs **in the background**, beside the shell: the shell says its
+process ID and name, `[n] NAME`, and gives the prompt back at once (OODOS 2.3, the shell's version 5). Such a
+program is a **job**. Several may run at once, each with its share of the CPU, and the shell and the program in the
+foreground go on as before.
+
+```
+SYSTEM:/> SPIN &
+[3] SPIN
+SYSTEM:/>
+```
+
+- The `&` is a word of its own, at the end: `SPIN &`, not `SPIN&`. In double quotes it is part of an argument.
+  Only a program runs in the background; a built-in with `&` is refused:
+  `DIR: a built-in command runs in the shell, not in the background`.
+- **The keyboard and Break** stay with the foreground: the shell at its prompt, or the program it runs and waits for.
+  A job that reads a key waits until it is brought to the foreground with [`FG`](03-commands.md#sh-fg).
+- **Its output** comes to the screen as it prints, among the foreground's.
+- [`JOBS`](03-commands.md#sh-jobs) lists every process; [`KILL`](03-commands.md#sh-kill) ends one, as Break would.
+- A job outlives the shell: after `EXIT` or a Break at the prompt it runs on, and `JOBS` and `KILL` still reach it,
+  but its end isn't said.
+- `&` works in Startup too: a line `HELPER &` starts a program that runs beside the shell from the boot.
+
+**Before each prompt** the shell says each of its jobs that has ended, once, by its ID and the name typed:
+
+| The job | The shell says |
+|---|---|
+| ended with exit code 0 | `[n] NAME: done` |
+| ended with another exit code | `[n] NAME: exit code n` |
+| was ended by `KILL` | `[n] NAME: ended by Break` |
+| ran into `BRK` or `COP` (a fault) | `[n] NAME: ended by a fault (BRK or COP)` |
+
+A job brought to the foreground with `FG` is waited for there, and its end is said as a program's is (above).
 
 ## Startup
 
@@ -84,6 +121,7 @@ Change it with any program that writes files, or on a PC with the `oofs` tool ([
 Before each prompt the shell:
 
 - lets OODOS say what it kept to say: an interrupt from a card with no driver, or a card change;
+- says the jobs that have ended ([above](#jobs));
 - writes everything waiting to the card (so a card taken out at the prompt has all that was written);
 - mounts `SYSTEM.OOF` again as `SYSTEM:` if a card change dropped it, saying
   `shell: SYSTEM.OOF mounted again as SYSTEM:` (or, once, why not); a folder on a volume that went with the card is

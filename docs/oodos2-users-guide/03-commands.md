@@ -3,7 +3,8 @@
 An entry for each of the shell's built-in commands, in alphabetical order, from
 [the template](../templates/shell-command.md). A command's name is taken in either case; its arguments are words,
 split at spaces, and a word in double quotes may hold spaces. `[ ]` in a form marks what may be left out. Any
-other name is a program ([chapter 2](02-volumes-and-programs.md#programs)). An error is said as the command's name,
+other name is a program ([chapter 2](02-volumes-and-programs.md#programs)), run in the background with `&` at the
+line's end ([chapter 2](02-volumes-and-programs.md#jobs)). An error is said as the command's name,
 what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 | Command | What |
@@ -15,8 +16,11 @@ what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md
 | [`DIR`](#sh-dir) | a folder's entries |
 | [`ECHO`](#sh-echo) | say the rest of the line |
 | [`EXIT`](#sh-exit) | end this shell |
+| [`FG`](#sh-fg) | bring a job to the foreground |
 | [`HELP`](#sh-help) | the built-in commands |
 | [`INFO`](#sh-info) | a file's or folder's details |
+| [`JOBS`](#sh-jobs) | the processes |
+| [`KILL`](#sh-kill) | end a process |
 | [`MKDIR`](#sh-mkdir) | make a folder |
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
 | [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one |
@@ -243,6 +247,44 @@ OODOS 2.0
 
 **built**
 
+<a id="sh-fg"></a>
+### FG: bring a job to the foreground
+
+#### Forms
+
+```
+FG
+FG n
+```
+
+#### Output
+
+The console (the keyboard and Break) goes to process `n`, or with no `n` to the last job started with `&` that hasn't ended, and the shell waits for it as it waits for a program run in the foreground: a job waiting for a key gets the next one typed, Break ends it, and its end is said as a program's is ([chapter 2](02-volumes-and-programs.md#how-a-program-ended)), nothing for exit code 0. Then the prompt, the console back with the shell. A process that isn't one of the shell's jobs (one a program started, say) is given the console and waited for until it ends.
+
+#### Errors
+
+`FG: no job (a program started with &) to bring back` (no `n`, and no job running); `FG: n: not found` (no such process running); `FG: n: an argument is out of range` (OODOS's own, ID 1); `FG: n? (a process ID, as JOBS lists it)`.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> LETTER F 1 k &
+[3] LETTER
+SYSTEM:/> FG
+letter F: key q
+F
+letter F: done
+SYSTEM:/>
+```
+
 <a id="sh-help"></a>
 ### HELP: the built-in commands
 
@@ -254,7 +296,7 @@ HELP
 
 #### Output
 
-Each built-in, with a few words and its forms, a line each; then where other names are looked for.
+Each built-in, with a few words and its forms, a line each; then where other names are looked for, and how one runs in the background (`&`).
 
 #### Errors
 
@@ -301,6 +343,76 @@ SHELL.816: a file, 23751 bytes; type X816, creator none
   flags: none
   created 2026-12-04 17:15:40; modified 2026-12-04 17:15:40
   attributes: 0 bytes
+```
+
+<a id="sh-jobs"></a>
+### JOBS: the processes
+
+#### Forms
+
+```
+JOBS
+```
+
+#### Output
+
+A heading, then a line for each process, in ID order: its ID, its parent's ID (`-` for OODOS's own), its state, and its name (its program's file name). The states: `running` (on the CPU: the shell, as it lists), `ready` (waiting for the CPU), `waiting` (for a key, a time or a program to end), `ended` (its end not yet collected by its parent). OODOS's own process, ID 1, is marked `(OODOS's own)`, and the one with the console `(the foreground)`.
+
+#### Errors
+
+None.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> SPIN &
+[3] SPIN
+SYSTEM:/> JOBS
+ ID  PARENT  STATE    NAME
+  1       -  waiting  OODOS (OODOS's own)
+  2       1  running  SHELL.816 (the foreground)
+  3       2  ready    SPIN.816
+```
+
+<a id="sh-kill"></a>
+### KILL: end a process
+
+#### Forms
+
+```
+KILL n
+```
+
+#### Output
+
+Nothing. Process `n` is ended as Break would end it, at the next moment it safely can (at once, for a program in its own code). The shell waits a second at most for it to end, so a job's end is said before the next prompt: `[n] NAME: ended by Break`. A process that isn't one of the shell's jobs is ended the same way, and its parent is told.
+
+#### Errors
+
+`KILL: what? (HELP says how)` (no `n`); `KILL: n: not found` (no such process running); `KILL: n: an argument is out of range` (OODOS's own, ID 1, or the shell itself: `EXIT` ends the shell); `KILL: n? (a process ID, as JOBS lists it)`.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> KILL 3
+[3] SPIN: ended by Break
+SYSTEM:/>
 ```
 
 <a id="sh-mkdir"></a>
@@ -594,6 +706,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.2 build 23; ROM BIOS 0.11; the shell 4
-Interfaces: $00 4, $01 1, $02 1, $03 2, $04 1, $10 2, $11 2, $12 3, $13 1, $14 1
+OODOS 2.2 build 24; ROM BIOS 0.11; the shell 5
+Interfaces: $00 4, $01 1, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
 ```
