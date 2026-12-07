@@ -322,8 +322,8 @@ TEST(two_programs_copying_large_files_on_one_volume_get_the_right_bytes_and_fsck
                                    "run " + copyt("check IO:/SRC1.BIN 1") + "\n"
                                    "umount IO\n");
     CHECK(said_line(o, "mount: error 0"));
-    CHECK(said_line(o, "wait: id 4 code 0 how 0"));
-    CHECK(said_line(o, "wait: id 5 code 0 how 0"));
+    CHECK(said_line(o, "wait: id 4 code 0"));
+    CHECK(said_line(o, "wait: id 5 code 0"));
     // Both copies whole and right, each 320 KB, and the sources untouched.
     const std::string whole = "copyt: copy " + std::to_string(SRC_SIZE) + " bytes ";
     const size_t c1 = o.find(whole), c2 = o.find(whole, c1 + 1);
@@ -333,7 +333,7 @@ TEST(two_programs_copying_large_files_on_one_volume_get_the_right_bytes_and_fsck
     for (size_t at = o.find(checked); at != std::string::npos; at = o.find(checked, at + 1))
         ++n;
     CHECK(n == 3);
-    CHECK(o.find("copyt: bad") == std::string::npos && o.find("error") == o.find("mount: error 0"));
+    CHECK(o.find("copyt: bad") == std::string::npos && o.find("copyt: failed") == std::string::npos);
     CHECK(said_line(o, "umount: error 0"));
     std::printf("  copies: %ld ms and %ld ms\n", number_after(o, whole), number_after(o, whole, c1 + 1));
     // While they ran: one asleep on the file lock while the other held it, and one asleep on the SD card.
@@ -350,8 +350,11 @@ TEST(two_programs_copying_large_files_on_one_volume_get_the_right_bytes_and_fsck
 TEST(a_foreground_program_keeps_its_share_while_a_background_program_reads_a_large_file)
 {
     // LETTER timed alone, then beside COPYT reading SRC1.BIN over and over in the background (started first, still
-    // reading when LETTER ends): within twice its time alone. A polled transfer would hold the kernel lock, and so
-    // the CPU, for the whole of each card command; P5's sleeps. The reader's speed alone printed too.
+    // reading when LETTER ends). The foreground has two ticks to a background program's one (sched.md, section 4),
+    // so beside a program that only computed it would take 1.5 times as long; beside the reader it takes less,
+    // since the reader gives the CPU away while the card moves its data. A polled transfer (before P5) holds the
+    // kernel lock, and so the CPU, for the whole of each card command, and the foreground takes longer than that.
+    // The reader's speed alone printed too.
     Io m;
     const std::string before = m.settled();
     const std::string letter = "trun " + CMD + "LETTER.816 C 300\n";
@@ -361,17 +364,17 @@ TEST(a_foreground_program_keeps_its_share_while_a_background_program_reads_a_lar
                                    "wait 4\numount IO\n");
     const size_t second = o.find("start: id 4");
     REQUIRE(second != std::string::npos);
-    const long alone = number_after(o, "trun: code 0 how 0 took "),
-               beside = number_after(o, "trun: code 0 how 0 took ", second);
+    const long alone = number_after(o, "trun: took "),
+               beside = number_after(o, "trun: took ", second);
     const long rd = number_after(o, "copyt: read " + std::to_string(SRC_SIZE) + " bytes ");
     std::printf("  a read of %u bytes alone: %ld ms (%ld KB/s)\n", SRC_SIZE, rd, rd > 0 ? SRC_SIZE / rd : -1);
     std::printf("  LETTER C: %ld ms alone, %ld ms beside the reader\n", alone, beside);
     CHECK(alone > 0);
-    CHECK(beside > 0 && beside < 2 * alone);
+    CHECK(beside > 0 && 2 * beside < 3 * alone);
     // The reader was still reading when LETTER ended: its end after LETTER's.
-    const size_t lend = o.find("trun: code 0 how 0", second);
+    const size_t lend = o.find("trun: took ", second);
     CHECK(o.find("copyt: read " + std::to_string(12ul * SRC_SIZE) + " bytes ", lend) != std::string::npos);
-    CHECK(said_line(o, "wait: id 4 code 0 how 0"));
+    CHECK(said_line(o, "wait: id 4 code 0"));
     CHECK(m.sound());
     CHECK(m.memory_line() == before);
 }
@@ -403,18 +406,18 @@ TEST(the_kernel_lock_stress_with_files_holds_every_check_and_leaves_a_clean_volu
     const std::string o = m.launch(script);
     for (unsigned i = 1; i <= 4; ++i)
     {
-        CHECK(said_line(o, "wait: id " + std::to_string(3 + i) + " code 0 how 0"));
+        CHECK(said_line(o, "wait: id " + std::to_string(3 + i) + " code 0"));
         const std::string ok = "copyt stress " + std::to_string(i) + ": ok, ";
         CHECK(o.find(ok) != std::string::npos);
         std::printf("  copyt stress %u: %ld calls\n", i, number_after(o, ok));
     }
     for (unsigned i = 5; i <= 6; ++i)
     {
-        CHECK(said_line(o, "wait: id " + std::to_string(3 + i) + " code 0 how 0"));
+        CHECK(said_line(o, "wait: id " + std::to_string(3 + i) + " code 0"));
         CHECK(o.find("stress " + std::to_string(i) + ": ok, ") != std::string::npos);
     }
-    CHECK(said_line(o, "wait: id 10 code 0 how 0"));
-    CHECK(said_line(o, "wait: id 11 code " + std::to_string(E_BREAK) + " how 1"));
+    CHECK(said_line(o, "wait: id 10 code 0"));
+    CHECK(said_line(o, "wait: id 11 code " + std::to_string(E_BREAK)));
     CHECK(o.find(": bad ") == std::string::npos);
     CHECK(o.find("copyt: check " + std::to_string(SRC_SIZE) + " bytes ") != std::string::npos);
     CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);

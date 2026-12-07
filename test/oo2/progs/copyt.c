@@ -8,14 +8,16 @@
  *   read PATH R              PATH read R times, 4 KB a call, each pass said ("copyt: pass K"): "copyt: read N bytes
  *                            T ms"
  *   stress N SEED            the file stress (sched.md, "The kernel-lock stress" with files): for 5 s of TM_MS, in
- *                            an order SEED chooses, on its own file IO:/STRESSN.TMP: a write of 1-2,048 bytes of
+ *                            an order SEED chooses, on its own file IO:/STRESSN.TMP: a write of 1-512 bytes of
  *                            seed N's pattern at their own offsets, anywhere up to the file's end (so it has no
- *                            hole), a read of a range within it checked against the pattern, the file closed and
+ *                            hole), a read of 1-2,048 bytes within it checked against the pattern (twice as often
+ *                            as a write: liboofs's writes cost the CPU far more than its reads), the file closed and
  *                            opened again, a seek to its end (its length the one kept), TM_SLEEP of 0-3 ms,
  *                            PROC_YIELD and a line on the console; then the file closed and deleted. "copyt stress
  *                            N: ok, C calls", or "copyt stress N: bad K"
  *
- * Each ends with exit code 0, or the failing call's error (or K) and a line saying what failed. No printf: vbcc's
+ * Each ends with exit code 0, or the failing call's error (or K) and a line saying what failed ("copyt: failed WHAT
+ * E"). No printf: vbcc's
  * library is kept out (its numbers by hand). */
 #include "os.h"
 
@@ -59,9 +61,9 @@ static void eol(void)
 
 static unsigned fail(const char *what, unsigned e)
 {
-    adds("copyt: ");
+    adds("copyt: failed ");
     adds(what);
-    adds(" error ");
+    adds(" ");
     addn(e);
     eol();
     return e ? e : 99u;
@@ -70,6 +72,25 @@ static unsigned fail(const char *what, unsigned e)
 static unsigned char pat(unsigned long p, unsigned s)
 {
     return (unsigned char)(7ul * p + 13ul * s + (p >> 8));
+}
+
+/* n bytes of seed s's pattern from offset p into buf (put), or compared with buf (put 0): the index of the first that
+ * differs, or n. Byte by byte from one 32-bit sum, so the check costs the CPU little beside the reads. */
+static unsigned run(unsigned long p, unsigned n, unsigned s, int put)
+{
+    unsigned i;
+    unsigned char v = pat(p, s), lo = (unsigned char)p;
+
+    for (i = 0; i < n; i++) {
+        if (put)
+            buf[i] = v;
+        else if (buf[i] != v)
+            return i;
+        v = (unsigned char)(v + 7u);
+        if (++lo == 0)
+            v++;
+    }
+    return n;
 }
 
 static unsigned long num(const char **p)
@@ -148,14 +169,12 @@ static unsigned readall(const char *path, unsigned long r, int check, unsigned s
                 return fail("read", e);
             if (!got)
                 break;
-            if (check)
-                for (i = 0; i < got; i++)
-                    if (buf[i] != pat(p + i, s)) {
-                        adds("copyt: bad at ");
-                        addn(p + i);
-                        eol();
-                        return 98u;
-                    }
+            if (check && (i = run(p, got, s, 0)) != got) {
+                adds("copyt: bad at ");
+                addn(p + i);
+                eol();
+                return 98u;
+            }
         }
         n += p;
         if ((e = fs_close(h)) != 0)
@@ -199,15 +218,13 @@ static unsigned stress(unsigned me, unsigned long seed)
     t0 = tm_ms();
     while (tm_ms() - t0 < RUN_MS) {
         calls++;
-        switch (next(7)) {
-        case 0: /* a write, at most to the end + 2,048, so no hole */
-        case 1:
+        switch (next(8)) {
+        case 0: /* a write, at most to the end + 512, so no hole */
             o = len ? (unsigned long)next(1000) * (len / 1000ul + 1ul) % (len + 1ul) : 0;
             if (o + 2048ul > SPAN)
                 o = SPAN - 2048ul;
-            n = 1 + next(2048);
-            for (i = 0; i < n; i++)
-                buf[i] = pat(o + i, me);
+            n = 1 + next(512);
+            run(o, n, me, 1);
             if (fs_seek(h, (long)o, FSS_SET, &pos) || pos != o)
                 return bad(me, 2);
             if ((e = fs_write(h, buf, n, &got)) != 0 || got != n)
@@ -215,7 +232,8 @@ static unsigned stress(unsigned me, unsigned long seed)
             if (o + n > len)
                 len = o + n;
             break;
-        case 2: /* a read within it, checked */
+        case 1: /* a read within it, checked */
+        case 2:
             if (!len)
                 break;
             o = (unsigned long)next(1000) * len / 1000ul;
@@ -226,9 +244,8 @@ static unsigned stress(unsigned me, unsigned long seed)
                 return bad(me, 4);
             if ((e = fs_read(h, buf, n, &got)) != 0 || got != n)
                 return bad(me, 5);
-            for (i = 0; i < n; i++)
-                if (buf[i] != pat(o + i, me))
-                    return bad(me, 6);
+            if (run(o, n, me, 0) != n)
+                return bad(me, 6);
             break;
         case 3: /* closed and opened again; its length where it was */
             if (fs_close(h) || fs_open(path, FSO_READ | FSO_WRITE, &h))
@@ -241,6 +258,7 @@ static unsigned stress(unsigned me, unsigned long seed)
                 return bad(me, 9);
             break;
         case 5:
+        case 6:
             if (proc_yield())
                 return bad(me, 10);
             break;
