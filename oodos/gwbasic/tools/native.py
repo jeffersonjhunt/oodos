@@ -12,7 +12,8 @@ THUNKS, HARNESS) is disassembled as 65816 code with A, X and Y 8 bits, REP and S
   - any other absolute data operand that isn't in the workspace's RAM, either bank's DATA, LOWRAM, RAM, BRAM,
     BSS or X1RAM: zero page by an absolute address (D's page, in bank 0, isn't DBR's), the OO-1's I/O, a fixed
     address of OODOS 1.x's;
-  - a long operand (f:, JSL, JML) outside both banks' images, but JSL to OS_CALL ($00F800);
+  - a long operand (f:, JSL, JML) outside both banks' images and bank A's far RAM (FARRAM, 816a.cfg: GW2's OEM
+    layer's, data only), but JSL to OS_CALL ($00F800);
   - JSR or JMP to an address outside its own bank's code;
   - JMP (abs) or JMP [abs]: native mode reads the vector from bank 0 (gwbasic.inc's JMPI);
   - TXS but in gwbasic.inc's TXSS (REP #$10, TAX, TXS), TCS, or XCE: the stack's page and the mode are the
@@ -117,6 +118,7 @@ def check(bank, banks, pending, verbose, out):
     ram = lambda a: any(inside(b.segs, RAM_SEGS, a) for b in banks)
     x1 = lambda a: any(inside(b.segs, ("X1RAM",) + (("BSS",) if b.name == "B" else ()), a) for b in banks)
     table = lambda a: any(b.base <= a < b.base + len(b.data) for b in banks)  # (DATA's copy too: the start-ups')
+    far = lambda a: any(inside(b.segs, ("FARRAM",), a) for b in banks)
     for name in CODE_SEGS:
         if name not in bank.segs:
             continue
@@ -156,6 +158,8 @@ def check(bank, banks, pending, verbose, out):
                         why = "absolute operand $%04X outside the workspace's RAM" % opd
             elif mode in DATA_LONG or mode in ("jsl", "jml"):
                 if mode == "jsl" and opd == OS_CALL:
+                    pass
+                elif mode in DATA_LONG and far(opd):
                     pass
                 elif not table(opd):
                     why = "long operand $%06X outside both banks' images" % opd

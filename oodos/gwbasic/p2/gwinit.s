@@ -28,6 +28,13 @@
 .import INITFG, OLDMOD, BUFMIN, KBUF, ERROR, BUF, CHRGTR
 .import MAKUPL, SYNCHR, SNERR, LINGET, OCTCNS, SAVSEG, SCRMOD, TXLEN, MAXREC
 
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.import CMDTL
+CMDT            = CMDTL                ; (CPU816: the command line, 816/main.s's copy; T1's harness has no start-up)
+.else
+CMDT            = BP_DMA               ; the command line, the base page's
+.endif
+
 .code
 
 GWINIT:
@@ -66,7 +73,9 @@ GWINIT:
 ; event area, then GX_BANK8 (B7's question 5).
                 STZ     SAVSEG
                 STZ     SAVSEG+1
+.ifndef CPU816                         ; (CPU816, GW2: the console's mode, SCRMOD 0; the screen's is GW3's)
                 FJSR    GXSTRT
+.endif
 ; 7d1: in screen mode (SCRMOD, GXSTRT's choice) ^S and ^P are GW-BASIC's too,
 ; so the console mode gets bit 1 as well ($0A: the Programmer's Guide,
 ; chapter 8), and the cooked keys' drain (function 11) never stops on a ^S;
@@ -156,27 +165,27 @@ NOSCRN:
 ; BP_DMA's, its length first, as CP/M's TBUFF) is moved down over its
 ; length and ended by a zero; leading spaces skipped (CHRGTR); the name runs
 ; to the end or a "/", where the switches start (SCANSW). PTR2 is TEMP8.
-                LDX     BP_DMA         ; CH: the count
+                LDX     CMDT           ; CH: the count
                 LDY     #0
                 CPX     #0
                 BEQ     ENDCMD
-TBFLP:          LDA     BP_DMA+1,Y
-                STA     BP_DMA,Y
+TBFLP:          LDA     CMDT+1,Y
+                STA     CMDT,Y
                 INY
                 DEX
                 BNE     TBFLP
 ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
-                STA     BP_DMA,Y
+                STA     CMDT,Y
                 TYA                    ; TEMP8 at it: no name
                 CLC
-                ADC     #<BP_DMA
+                ADC     #<CMDT
                 STA     PTR2
-                LDA     #>BP_DMA
+                LDA     #>CMDT
                 ADC     #0
                 STA     PTR2+1
-                LDA     #<(BP_DMA-1)
+                LDA     #<(CMDT-1)
                 STA     TXTPTR
-                LDA     #>(BP_DMA-1)
+                LDA     #>(CMDT-1)
                 STA     TXTPTR+1
                 JSR     CHRGTR         ; leading spaces passed over
                 CMP     #0
@@ -400,7 +409,11 @@ CMDERR:         LDA     SCRMOD
                 JMP     SYSTME
 
 .rodata
+.ifdef CPU816
+OEMHED:         .byte   "GW-BASIC for the OO-2", 0        ; GETHED's, the OO-2's
+.else
 OEMHED:         .byte   "GW-BASIC for the OO-1", 0        ; GETHED's, the OO-1's
+.endif
 HEDING:         .byte   13, 10, "(C) Copyright Microsoft 1982"
                 .byte   "         ", 13, 10, 0           ; $DATE: blank
 CERMSG:         .byte   13, 10, "Error detected in command line", 13, 10, 0

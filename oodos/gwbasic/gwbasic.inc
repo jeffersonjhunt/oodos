@@ -677,6 +677,14 @@ REMCO           = REM_TK - ':'
 ; inside the program (rules.py --farcall FARMISS), and FARCALL is OODOS's,
 ; unchanged.
 BLK_BASE        = $C800
+; FDB_HI: the lowest high byte of a file's FDB in PTRFIL (OUTDO, PTRGPS, PTRWDC, CMPFBP tell a file from LPT1:,
+; $FFFF, by it): 1.x's FDBs are P4's, in W3's window from BLK_BASE; OODOS 2.x's (CPU816) are in the workspace's
+; RAM at its foot, any page but 0 (GW2).
+.ifdef CPU816
+FDB_HI          = $01
+.else
+FDB_HI          = >BLK_BASE
+.endif
 BLK_FIX         = BLK_BASE             ; +0-1 the block's FARFIX list, +2-3 its count
 BLK_NFIX        = BLK_BASE + 2
 BLK_ENTRY       = BLK_BASE + 4         ; the jump table

@@ -58,6 +58,9 @@
 .import SCRTCH, RUNC, FINPRT, NEWSTT, READY, MAIN, OMERR, EDTMAI, LIST, CHRGTR, TOPS
 .import SYNCHR, SNERR, FCERR, SAVSEG, SCRMOD, TXSYNC
 .import FRMEVL, FRESTR, OUTDO, CRDO, STROUT, FRCDBL
+.ifdef CPU816
+.import FLS816, FREEB, FREESH, DERIFN
+.endif
 
 ASCCTZ          = 26                   ; ^Z (DSPUTH: a file's end)
 
@@ -79,7 +82,75 @@ RESET:          FJSR    RESETP
 ; names another drive (FILESQ's Type mismatch, Bad file name), nor the free
 ; bytes when the listing ends in an error. The name is evaluated once, here,
 ; and P4's FILESQ lists from its descriptor (review round 1, F10).
-FILES:          PHP                    ; CHRGTR's Z: no name
+.ifdef CPU816
+; FILES (OODOS 2.x, the owner's answer 12 (a)): 816/dos.s's FLS816 lists
+; (the folder's name, its entries in the shell's Tab list's columns), and
+; the volume's free bytes follow as 1.x's: FREEB's blocks, 24 bits, times
+; 2 to FREESH (" n Bytes free"). A null name is Bad file name.
+FILES:          BEQ     @all
+                JSR     FRMEVL
+                JSR     FRESTR
+                LDA     (RBL)
+                BNE     :+
+                JMP     DERIFN
+:               STA     RCL
+                LDY     #1
+                LDA     (RBL),Y
+                STA     PTR2
+                INY
+                LDA     (RBL),Y
+                STA     PTR2+1
+                LDA     #1
+                BRA     @l
+@all:           LDA     #0
+@l:             JSR     FLS816
+                BCC     :+
+                RTS
+:               LDA     FREEB
+                STA     FACLO
+                LDA     FREEB+1
+                STA     FACLO+1
+                LDA     FREEB+2
+                STA     FACM1
+                LDA     #VT_SNG
+                STA     VALTYP
+                STZ     FACEXP
+                LDA     FACLO
+                ORA     FACLO+1
+                ORA     FACM1
+                BEQ     @dbl
+                LDA     #$80 + 24
+                CLC
+                ADC     FREESH
+                STA     FACEXP
+@n:             BIT     FACM1
+                BMI     @sgn
+                DEC     FACEXP
+                ASL     FACLO
+                ROL     FACLO+1
+                ROL     FACM1
+                BRA     @n
+@sgn:           LDA     FACM1
+                AND     #$7F
+                STA     FACM1
+@dbl:           JSR     FRCDBL
+                FJSR    FOUT
+                LDA     FBPTR
+                STA     PTR
+                LDA     FBPTR+1
+                STA     PTR+1
+                JSR     STROUT
+                LDA     #<FLSBYT
+                STA     PTR
+                LDA     #>FLSBYT
+                STA     PTR+1
+                JSR     STROUTC        ; (a string in code: bank A's)
+                JMP     CRDO
+FILES1:                                ; (1.x's, not reached)
+.else
+FILES:
+.endif
+                PHP                    ; CHRGTR's Z: no name
                 LDY     #DRV_GET       ; the current drive
                 JSR     BDOS
                 STA     FLSDRV

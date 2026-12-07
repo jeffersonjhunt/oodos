@@ -475,3 +475,47 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_DEFCARD="${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                            OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
+
+# ---- GW-BASIC on OODOS 2.x (stage GW2: hw/future/gwbasic2.md, sections 6 and 7) ------------------------------------
+# GWBASIC.816, made by oodos/gwbasic's Makefile (its two code banks, by tools/mk816.py), on gwcard.img's SYSTEM.OOF in
+# /System/Commands, with the shell and the default Startup. test_oo2_gwbasic types GWBASIC at the shell's prompt and
+# BASIC at GW-BASIC's: T2's programs (oodos/gwbasic/test/programs, the 44 the flat image runs), the workspace filled,
+# the clock, SYSTEM; files on the two volumes below.
+set(GW_DIR "${OODOS_ROOT}/oodos/gwbasic")
+set(GW_BUILD "${CMAKE_CURRENT_BINARY_DIR}/gwbasic")
+file(GLOB_RECURSE GW_SOURCES CONFIGURE_DEPENDS "${GW_DIR}/*.s" "${GW_DIR}/*.inc" "${GW_DIR}/*.cfg"
+     "${GW_DIR}/tools/*.py" "${OODOS_ROOT}/oodos/lib/*.s" "${OODOS_ROOT}/oodos/lib/*.inc")
+add_custom_command(
+    OUTPUT "${GW_BUILD}/GWBASIC.816"
+    COMMAND "${OODOS_MAKE}" -s -C "${GW_DIR}" "BUILD=${GW_BUILD}" "${GW_BUILD}/GWBASIC.816"
+    DEPENDS ${GW_SOURCES} "${GW_DIR}/Makefile" "${OODOS_ROOT}/oodos2/include/os.inc"
+            "${OODOS_ROOT}/oodos/include/oodos.inc" "${MK816}"
+    COMMENT "GWBASIC.816, GW-BASIC for OODOS 2.x"
+    VERBATIM)
+# GW2's volumes, in gwcard.img's FAT root for the test to mount: GWV.IMG an empty OOFS volume (mkfs.oofs, at a fixed
+# time), GWCPM.IMG a CP/M one, S9's BLANKR.IMG (an OODOS 1.x RAM drive's format) with two programs saved as GW-BASIC
+# on the OO-1 saves them (gw/gwcpm.py).
+add_custom_command(
+    OUTPUT "${GW_BUILD}/GWV.IMG" "${GW_BUILD}/GWCPM.IMG"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${GW_BUILD}"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${GW_BUILD}/GWV.IMG"
+    COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 512K -b 1024 -n 2048 -L GW -T 2026-12-04T12:00:00 "${GW_BUILD}/GWV.IMG"
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/gw/gwcpm.py" "${CPM_IMAGES_BUILD}/BLANKR.IMG"
+            "${GW_DIR}/test" "${GW_BUILD}/GWCPM.IMG"
+    DEPENDS mkfs.oofs "${CPM_IMAGES_BUILD}/BLANKR.IMG" "${CMAKE_CURRENT_SOURCE_DIR}/gw/gwcpm.py"
+            "${GW_DIR}/test/basic.py" "${GW_DIR}/test/mbf.py"
+    COMMENT "GW2's volumes: GWV.IMG (OOFS) and GWCPM.IMG (CP/M)"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "GWBASIC.816=${GW_BUILD}/GWBASIC.816"
+            --file "GWV.IMG=${GW_BUILD}/GWV.IMG" --file "GWCPM.IMG=${GW_BUILD}/GWCPM.IMG"
+            "${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${GW_BUILD}/GWBASIC.816" "${GW_BUILD}/GWV.IMG" "${GW_BUILD}/GWCPM.IMG"
+    COMMENT "GW2's card: the shell, GWBASIC.816 and two volumes' images"
+    VERBATIM)
+add_custom_target(oo2_gwcard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/gwcard.img")
+add_dependencies(oo2_gwcard oo2_card oo2_oofsbin oo2_progs oo2_cpmimages)
+oo2_progtest(oo2_gwbasic OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+             OODOS_GW_PROGRAMS="${GW_DIR}/test/programs")
+add_dependencies(test_oo2_gwbasic oo2_gwcard)
