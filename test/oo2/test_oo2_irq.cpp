@@ -93,10 +93,11 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     REQUIRE(ram != std::string::npos);
     const unsigned long kb = std::strtoul(k.c_str() + ram + 5, nullptr, 10);
     // The page allocator: the RAM less bank 0 (the pool and the system area) and bank 1 (the kernel). The pool:
-    // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page and (S4) the kernel's own
-    // stack, 32 pages (kernel.inc's OS_KSTACK_PAGES: 8 KB for its C).
+    // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page, (S4) the 8 KB that was the
+    // kernel's stack and is (P2) the file stack, 32 pages (kernel.inc's OS_KSTACK_PAGES), and (P2) the kernel's
+    // process's own kernel stack, 2 pages (K_KSTK_PAGES).
     const std::string mem = "Memory: " + std::to_string(kb - 128) + " KB free; bank 0's pool " +
-                            std::to_string(0xF800 - 0x800 - 0x100 - 0x2000) + " bytes free\r\n";
+                            std::to_string(0xF800 - 0x800 - 0x100 - 0x2000 - 0x200) + " bytes free\r\n";
     if (k.find(mem) == std::string::npos)
         std::printf("  wanted \"%s\" in:\n%s\n", mem.c_str(), k.c_str());
     CHECK(k.find(mem) != std::string::npos);
@@ -111,16 +112,17 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     CHECK(m.rig.peek_physical(procs + PR_ID) == OWN_KERNEL);
     CHECK(m.rig.peek_physical(procs + PR_STATE) == 1);
     CHECK(m.rig.peek_physical(procs + PR_FLAGS) & 1);
-    // Its stack: 8 KB of the pool, the kernel's (S4), as the banner says.
+    // Its stack: (P2) its kernel stack, 512 bytes of the pool, the kernel's (the 8 KB it had until then is the file
+    // stack), as the banner says.
     const uint16_t stk = word(procs + PR_STACK);
-    CHECK((stk & 0xFF) == 0 && stk < 0xF000 && word(procs + PR_STKSZ) == 0x2000 && word(procs + PR_DP) == 0xF900);
-    for (unsigned p = stk >> 8; p < (stk + 0x2000u) >> 8; ++p)
+    CHECK((stk & 0xFF) == 0 && stk < 0xF000 && word(procs + PR_STKSZ) == 0x200 && word(procs + PR_DP) == 0xF900);
+    for (unsigned p = stk >> 8; p < (stk + 0x200u) >> 8; ++p)
         CHECK(m.rig.peek_physical(label(m, "b0_own") + p) == OWN_KERNEL);
     char line[80];
     std::snprintf(line, sizeof line, "Process 1: OODOS, its stack $%04X-$%04X, its direct page $F900\r\n", stk,
-                  stk + 0x1FFF);
+                  stk + 0x1FF);
     CHECK(k.find(line) != std::string::npos);
-    CHECK(m.rig.regs816().s >= stk && m.rig.regs816().s < stk + 0x2000); // the kernel runs on it
+    CHECK(m.rig.regs816().s >= stk && m.rig.regs816().s < stk + 0x200); // the kernel's thread runs on it
     std::string name;
     for (uint32_t a = procs + PR_NAME; m.rig.peek_physical(a); ++a)
         name += static_cast<char>(m.rig.peek_physical(a));

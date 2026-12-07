@@ -7,7 +7,7 @@
  * The programs are .816s on SYSTEM.OOF that the shell runs by name, typed on COM1 at its prompt (build 9: until then
  * OO2P images at $020000, started by a debugging kernel's ^R): progs/ctest.c (vbcc -O0, through
  * oodos2/include/os.h's wrappers) as CTEST and progs/hello.s (ca65, through OS_CALL itself) as HELLO, whose command
- * line makes it spin ("s") or run BRK ("b") instead, saying where first.
+ * line makes it spin ("s") or run BRK ("b") instead, saying where first, or (P2) overrun its stack ("o", "p").
  *
  * The cases: the C program's output on COM1 and the screen (its versions, three numbers with no function and their
  * E_NOFUNC, a call through a pointer with its direct page where the kernel put it, a string of control characters,
@@ -17,6 +17,12 @@
  * codes, versions and block lengths are the interface's (os.inc), the process ID the shell's child's (3), the memory
  * compared with itself before the run. (S4's refusal of ^R with no OO2P image, or a header it doesn't run, went with
  * ^R: S7's test has the loader's refusals.)
+ *
+ * (P2, hw/future/sched.md's question 18) The stack guard: HELLO pushes down over its stack's lowest word, the guard
+ * the loader wrote there, and no further. Returning, it is ended as a fault as it leaves; running a child by
+ * PROC_RUN, it is ended as a fault at the switch to the child, which never runs and is freed. Either way the page under
+ * its stack, the direct page beside it, is as it was. And a kernel stack's guard is checked on each call's return:
+ * changed while HELLO waits in CON_IN, the call's return ends it as a fault before it runs another instruction.
  */
 
 #include "kernel_rig.h"
@@ -36,9 +42,10 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     // kernel.inc's and os.inc's layouts and numbers.
     constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_DP = 10, PR_SAVES = 12, PR_SAVED = 14, PR_SAVEB = 16, PR_EXIT = 18,
-                       PR_STACK = 6, PR_STKSZ = 8, PR_DBR = 51;
+                       PR_STACK = 6, PR_STKSZ = 8, PR_DBR = 51, PR_KSTK = 52;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8;
     constexpr uint8_t PID = 3; // the shell's child: the kernel is 1, the shell 2
+    constexpr uint16_t K_GUARD = 0xA55A, FK_GUARD = 7; // (P2) kernel.inc's guard word, and the fault kind it gives
 
     uint32_t label(const Boot &m, const std::string &name)
     {
@@ -137,7 +144,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.2 build 22, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.2 build 23, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.2, build left 65535\r\n",
@@ -260,6 +267,69 @@ TEST(brk_ends_the_program_that_ran_it)
     REQUIRE(prompt(m));
     const Held after = held(m, PID);
     CHECK(after.pages == 0 && after.pool == 0);
+    CHECK(!m.rig.stopped());
+}
+
+// ---- (P2) the stack guard ----------------------------------------------------------------------------------------
+
+TEST(a_program_that_overruns_its_stack_is_ended_as_a_fault_and_the_page_under_it_is_unchanged)
+{
+    for (const std::string mode : {"o", "p"}) // returning; running a child (the switch finds it)
+    {
+        Run m;
+        const std::string before = memory_line(m);
+        REQUIRE(!before.empty());
+        start_at(m, "HELLO " + mode, "hello"); // waiting for a key in CON_IN
+        const uint32_t rec = m.rec();
+        const uint16_t stk = m.word(rec + PR_STACK);
+        CHECK(m.word(stk) == K_GUARD); // the loader's, in its stack's lowest word
+        const uint16_t under = static_cast<uint16_t>(stk - 0x100);
+        CHECK(m.word(rec + PR_DP) == under); // the page under its stack: the direct page beside it (first fit)
+        std::vector<uint8_t> page(0x100);
+        for (unsigned i = 0; i < 0x100; ++i)
+            page[i] = m.rig.peek_physical(under + i);
+
+        m.rig.type("k");
+        REQUIRE(m.until("HELLO: ended by a fault (BRK or COP)\r\n")); // the shell's to say: PW_FAULT
+        CHECK(m.word(rec + PR_EXIT) == E_FAULT);
+        CHECK(m.word(label(m, "k_tkind")) == FK_GUARD);
+        CHECK(m.word(stk) != K_GUARD); // the overrun reached the guard,
+        bool same = true;              //   and nothing under it
+        for (unsigned i = 0; i < 0x100; ++i)
+            same = same && m.rig.peek_physical(under + i) == page[i];
+        CHECK(same);
+        CHECK(!m.said("Hello from assembly")); // "p": its child never ran,
+        CHECK(!m.said("hello: child code"));   //   nor came back
+        REQUIRE(prompt(m));
+        for (uint8_t id : {PID, static_cast<uint8_t>(PID + 1)})
+        {
+            const Held after = held(m, id);
+            CHECK(after.pages == 0 && after.pool == 0);
+        }
+        CHECK(memory_line(m) == before); // its kernel stack too, and "p"'s child's
+        CHECK(!m.rig.stopped());
+    }
+}
+
+TEST(a_kernel_stack_whose_guard_changed_in_a_call_ends_the_program_at_the_calls_return)
+{
+    Run m;
+    const std::string before = memory_line(m);
+    REQUIRE(!before.empty());
+    start_at(m, "HELLO o", "hello"); // waiting for a key in CON_IN, on its kernel stack
+    const uint32_t rec = m.rec();
+    const uint16_t stk = m.word(rec + PR_STACK), kstk = m.word(rec + PR_KSTK);
+    REQUIRE(m.word(kstk) == K_GUARD);
+    m.rig.poke_physical(kstk, 0x00); // as if the call had run over it
+    m.rig.type("k");
+    REQUIRE(m.until("HELLO: ended by a fault (BRK or COP)\r\n"));
+    CHECK(m.word(rec + PR_EXIT) == E_FAULT);
+    CHECK(m.word(label(m, "k_tkind")) == FK_GUARD);
+    CHECK(m.word(stk) == K_GUARD); // ended at the return: its own overrun never ran
+    REQUIRE(prompt(m));
+    const Held after = held(m, PID);
+    CHECK(after.pages == 0 && after.pool == 0);
+    CHECK(memory_line(m) == before);
     CHECK(!m.rig.stopped());
 }
 

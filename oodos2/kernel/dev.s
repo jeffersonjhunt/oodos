@@ -41,7 +41,7 @@ dv_id:
         .a8
         .i16
         phx
-        ldx     k_cur
+        ldx     K_CUR
         lda     a:PR_ID,x
         plx
         rts

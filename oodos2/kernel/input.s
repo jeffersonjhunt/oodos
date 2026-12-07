@@ -665,7 +665,7 @@ in_read:
         jsr     kb_poll                ; (a source not on its interrupt read here)
         bit     k_brk
         bpl     @look
-        ldx     k_prog
+        ldx     K_PROG
         beq     @look
         jmp     prog_break
 @take:  ldy     #0                     ; Y: the caller's buffer's offset

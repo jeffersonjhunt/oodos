@@ -4,7 +4,8 @@
 ; opened by path, its header and segments checked, each segment given pages for the program's ID, read, relocated,
 ; its BSS zeroed. This side picks the process record and the ID, gives the C its arguments (ld_args, kernel.inc's
 ; LDA_), then takes from the bank 0 pool the program's direct page, its stack and a page for its command line, fills
-; its record, and starts it (oscall.s's prog_go). If anything fails, everything the ID holds is freed and the record
+; its record and (P2) its kernel stack, and starts it (sched.s's k_runwait: on its own stack, at oscall.s's
+; prog_start). If anything fails, everything the ID holds is freed and the record
 ; is free again: the C never frees.
 ;
 ; One program runs at a time (D8, single-tasking): PROC_RUN starts the child and waits, in the call, for its end;
@@ -35,6 +36,7 @@ rn_spg:         .res    2              ;   its stack's pages
 rn_dp:          .res    2              ;   its direct page
 rn_stk:         .res    2              ;   its stack's lowest address
 rn_cmd:         .res    2              ;   its command line's page
+rn_kstk:        .res    2              ;   (P2) its kernel stack
 sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 
         .code
@@ -83,10 +85,10 @@ proc_run:
         jsr     run_load
         bcs     @ret
         ldx     rn_rec
-        phx                            ; (a child of the child would change rn_rec)
-        jsr     prog_go
-        plx
-        lda     a:PR_WHY,x
+        jsr     k_runwait              ; (P2) started, and waited for: X its record, collected
+        bcc     :+
+        jmp     prog_guard             ; (P2) the caller's guard changed: it ends as a fault (its child never ran)
+:       lda     a:PR_WHY,x
         and     #$00FF
         pha
         lda     a:PR_EXIT,x
@@ -102,7 +104,7 @@ proc_run:
 proc_args:
         .a16
         .i16
-        ldx     k_prog
+        ldx     K_PROG
         beq     :+
         lda     a:PR_ARGS + 2,x
         and     #$00FF
@@ -119,7 +121,7 @@ proc_args:
 proc_self:
         .a16
         .i16
-        ldx     k_cur
+        ldx     K_CUR
         lda     a:PR_PARENT,x
         and     #$00FF
         pha
@@ -146,7 +148,7 @@ proc_cwd:
         rts
 :       lda     #LD_CWD
         sta     ld_args + LDA_OP
-        lda     k_cur
+        lda     K_CUR
         sta     ld_args + LDA_PROC
         lda     #^k_procs
         sta     ld_args + LDA_PROC + 2
@@ -170,8 +172,9 @@ g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self
 ; --- loading -----------------------------------------------------------------------------------------------------------
 
 ; run_load: the program at rn_path (the caller's string), with the command line at rn_args (0 none), loaded for the
-; running process (k_cur), ld_args's LDA_FLAGS as the caller set them: a free record taken, its ID's memory given,
-; the record filled. Carry clear: rn_rec the record, ready for prog_go. Carry set: A the error, everything freed.
+; running process (K_CUR), ld_args's LDA_FLAGS as the caller set them: a free record taken, its ID's memory given,
+; (P2) its kernel stack taken and the guards written, the record filled. Carry clear: rn_rec the record, ready for
+; k_runwait. Carry set: A the error, everything freed.
 ; A, X and Y 16 bits in and out, the kernel's D and data bank.
 run_load:
         .a16
@@ -236,7 +239,7 @@ run_load:
         sta     a:PR_ID,x
         lda     #PS_LOADING
         sta     a:PR_STATE,x
-        ldy     k_cur
+        ldy     K_CUR
         lda     a:PR_ID,y
         sta     a:PR_PARENT,x
         jsr     run_name
@@ -251,7 +254,7 @@ run_load:
         sta     ld_args + LDA_PTR
         lda     rn_path + 2
         sta     ld_args + LDA_PTR + 2
-        lda     k_cur
+        lda     K_CUR
         sta     ld_args + LDA_PROC
         lda     #^k_procs
         sta     ld_args + LDA_PROC + 2
@@ -297,6 +300,19 @@ run_load:
         bcc     :+
         jmp     run_nomem
 :       stx     rn_cmd
+        lda     #OWN_KERNEL            ; (P2) its kernel stack: the kernel's, so that its own end (k_owner_free)
+        ldx     #K_KSTK_PAGES          ;   doesn't free what it runs on, but private, its alone. Taken last, so a
+        jsr     b0_alloc_priv          ;   failure has nothing of the kernel's to give back
+        bcc     :+
+        jmp     run_nomem
+:       stx     rn_kstk
+        A16                            ; the guards (sched.md's question 18): its kernel stack's lowest word,
+        lda     #K_GUARD               ;   and its stack's
+        sta     f:$000000,x
+        ldx     rn_stk
+        sta     f:$000000,x
+        A8
+        ldx     rn_cmd
         ;  The command line copied in, 0-ended.
         stx     rn_q
         stz     rn_q + 2
@@ -310,7 +326,7 @@ run_load:
         bcc     :-
 @end:   lda     #0
         sta     [rn_q],y
-        ;  The record: what prog_go starts it from.
+        ;  The record: what prog_start starts it from.
         ldx     rn_rec
         A16
         lda     rn_stk
@@ -328,9 +344,14 @@ run_load:
         lda     rn_cmd
         sta     a:PR_ARGS,x
         stz     a:PR_ARGS + 2,x        ; (bank 0)
+        lda     rn_kstk
+        sta     a:PR_KSTK,x            ; (P2)
         A8
         lda     ld_args + LDA_DBR
         sta     a:PR_DBR,x
+        lda     #$FF
+        sta     a:PR_CPU,x             ; (P2) on no CPU; its affinity k_start's
+        sta     a:PR_AFFIN,x
         A16
         clc
         rts
@@ -406,7 +427,8 @@ sys_start:
         jmp     k_puts
 :       lda     #1
         sta     sy_first
-@again: jsr     sys_mount              ; (each time: a card change drops SYSTEM:, and it is mounted again)
+@again: jsr     k_reap                 ; (P2) the reaper: a zombie no parent will collect (none until P3's orphans)
+        jsr     sys_mount              ; (each time: a card change drops SYSTEM:, and it is mounted again)
         bcc     :+
         rts
 :       A16
@@ -439,7 +461,9 @@ sys_start:
         ora     #PF_SHELL
         sta     a:PR_FLAGS,x
         stx     sy_rec
-        jsr     prog_go
+        A16
+        jsr     k_runwait              ; (P2) started, and waited for (the kernel's thread's guard is never found
+        A8                             ;   changed here: k_sleep halts on it)
         ;  The shell's current volume and folder kept as the kernel's, for the next shell to start in (P8: a child
         ;  starts in its parent's). Its record is free, but what prog_end left in it is read before anything else.
         ldx     sy_rec
@@ -458,8 +482,9 @@ sys_start:
         ldx     #.loword(s_shfault)    ; (prog_end has said where)
         jmp     k_puts
 :       cmp     #PW_BREAK
-        bne     @again
-        bit     k_brk2
+        beq     :+
+        jmp     @again
+:       bit     k_brk2
         bpl     :+
         ldx     #.loword(s_brk_mon)
         jsr     k_leave                ; (back only with a ROM older than BIOS 0.8, having said so)

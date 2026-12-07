@@ -10,7 +10,8 @@
 ; kernel says why and carries on with no files: group $03's calls return E_NOFUNC, and OS_VERSION gives the group
 ; version 0.
 ;
-; The shim (ofs_enter): the C runs on the kernel's own stack (8 KB, S4's P12) with its own direct page (vbcc's
+; The shim (ofs_enter): the C runs on the file stack (8 KB, S4's P12: the kernel's own stack until P2, which gave each
+; process a 512-byte kernel stack and kept the 8 KB for the C alone, hw/future/sched.md, section 1) with its own direct page (vbcc's
 ; pseudo-registers) and the data bank $03; an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
 ; pointer to of_args (fs.h's struct fs_args, in this bank), and gives its result in A. While it runs, ofs_busy is set:
 ; a Break or a BRK then is the kernel's (nmi_k, trap_k), so a program's Break never cuts a liboofs transaction short;
@@ -287,13 +288,11 @@ of_zero:
 ; --- the shim ---------------------------------------------------------------------------------------------------------
 
 ; ofs_enter: X an entry (OFE_), of_args its argument. The C's result in ofs_res. From the kernel's main line, any
-; widths, D OS_DP and the data bank the kernel's; back as they were. A, X and Y changed.
+; widths, D OS_DP and the data bank the kernel's; back as they were. (P2) The C runs on the file stack (k_fstk), S
+; moved to its top and back, the caller's S kept there; an entry made while the C runs (none is, but it would be
+; safe) stays where it is. A, X and Y changed.
 ofs_enter:
         php
-        sep     #$20
-        .a8
-        lda     #$80
-        sta     ofs_busy
         rep     #$38
         .a16
         .i16
@@ -301,6 +300,21 @@ ofs_enter:
         clc
         adc     #.loword(ofs_calls)
         tax                            ; the entry's stub, in ofs_calls
+        tsc
+        tay                            ; Y: the caller's S
+        lda     ofs_busy - 1           ; (ofs_busy in the high byte)
+        bmi     :+                     ; in the C already: on the file stack
+        lda     k_fstop
+        tcs                            ; (P2) the file stack
+:       phy                            ; the caller's S, on the stack the C runs on
+        sep     #$20
+        .a8
+        lda     ofs_busy
+        pha                            ; and ofs_busy as it was
+        lda     #$80
+        sta     ofs_busy
+        rep     #$20
+        .a16
         phb
         phd
         lda     ofs_dp
@@ -315,7 +329,12 @@ ofs_enter:
         sta     ofs_res
         sep     #$20
         .a8
-        stz     ofs_busy
+        pla
+        sta     ofs_busy
+        rep     #$20
+        .a16
+        pla
+        tcs                            ; the caller's stack again
         plp
         rts
 
@@ -355,7 +374,7 @@ fs_h:
         lda     oc_fn
         and     #$00FF
         sta     of_args + OFA_OP
-        lda     k_cur
+        lda     K_CUR
         sta     of_args + OFA_PROC
         lda     #^k_procs
         sta     of_args + OFA_PROC + 2
@@ -389,7 +408,7 @@ ofs_kcall:
         stx     of_args + OFA_OP
         lda     #OS_BANK
         sta     of_args + OFA_PTR + 2
-        lda     k_cur
+        lda     K_CUR
         sta     of_args + OFA_PROC
         lda     #^k_procs
         sta     of_args + OFA_PROC + 2
@@ -423,7 +442,7 @@ ofs_end:
         sta     of_args + OFA_A
         stz     of_args + OFA_A + 1
         A16
-        lda     k_cur
+        lda     K_CUR
         sta     of_args + OFA_PROC
         lda     #^k_procs
         sta     of_args + OFA_PROC + 2
