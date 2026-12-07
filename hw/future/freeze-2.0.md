@@ -334,7 +334,7 @@ The shell's version (3) and the `.816` format's (1).
 - **The emulator,** its test API and kits (ooe-6502's), and the tests.
 - **Messages' wording:** the banner past its first line, the kernel's console, and the shell's sentences, which a
   program doesn't read. (The shell's error words are listed in the User's Guide; their numbers are the frozen part.)
-- **The toolchain:** vbcc, its options, `build.sh`, `mk816.py`'s command line (but the `.816` it writes is covered).
+- **The toolchain:** vbcc (oocc from [D2-switch](d2-switch.md)), its options, `build.sh`, `mk816.py`'s command line (but the `.816` it writes is covered).
 
 ## (c) The growth rules for 2.x ##
 
@@ -402,8 +402,8 @@ library's row.)
 | deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
 | planned | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: oocc's own library with an OODOS back end, built in oocc after its C4 (the owner, 2026-12-06: [oocc-programs.md](oocc-programs.md)) | D14, S8b, S12f |
 | deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
-| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; by 2026-12-06 (oocc's figures) the small model is under vbcc on every figure, and the large model, the one OODOS programs use, 33-34% behind, which oocc's speed work is aimed at; D2 stays "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)) | D2 |
-| deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built in OODOS's vbcc build; oocc's library has `memcpy`, `memmove`, `memset` and `memcmp` in assembly (its C3(a)), which OODOS gets if D2 moves to oocc | S1 open point 6 |
+| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; by 2026-12-06 (oocc's figures) the small model is under vbcc on every figure, and the large model, the one OODOS programs use, 33-34% behind, which oocc's speed work is aimed at; D2 stayed "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)); **D2 changed to oocc** (the owner, 2026-12-07): vbcc's build kept until a release passes on oocc; the switch planned in [d2-switch.md](d2-switch.md) | D2 |
+| deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built in OODOS's vbcc build; oocc's library has `memcpy`, `memmove`, `memset` and `memcmp` in assembly (its C3(a)), which OODOS gets with D2's switch to oocc ([d2-switch.md](d2-switch.md)) | S1 open point 6 |
 | deferred | **`DIAG` and `APPLE` from OODOS** (through `BIOS_DIAG`, `BIOS_APPLE`): not built; the ROM's monitor reaches both | D4, D7 |
 | deferred | **The printer port** as port 3 of the serial group (`SIO_LPT`): not built | S12a P10, S3 P15 |
 | deferred | **Lending COM1** to a program when the console is elsewhere: not built | S12a P8 |
