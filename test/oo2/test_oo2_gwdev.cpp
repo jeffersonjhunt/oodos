@@ -368,7 +368,8 @@ TEST(on_play_fires_when_the_buffer_falls_to_n_minus_1)
     }
     for (const char *mode : {"MB", "MF"})
     {
-        const std::string got = m.run({std::string("10 ON PLAY(1) GOSUB 100:PLAY ON:PLAY \"") + mode + " T255 L16 CDEF\"",
+        const std::string got = m.run({std::string("10 ON PLAY(1) GOSUB 100:PLAY ON:PLAY \"") + mode +
+                                           " T255 L16 CDEF\"",
                                        "20 IF PLAY(0)>0 THEN 20", "25 T!=TIMER", "26 IF TIMER-T!<.5 THEN 26",
                                        "30 PRINT \"Q\"+\"=\";N;Q:END", "100 N=N+1:Q=PLAY(0):RETURN"},
                                       "Q=", 5000);
@@ -427,7 +428,8 @@ TEST(stick_and_strig_read_the_game_port_and_on_strig_traps)
     m.rig.run_for(ms(50));
     CHECK(m.said("PRINT \"S\"+\"=\";STICK(0);STICK(1);STICK(2);STICK(3)", "S= 10  200  30  255"));
     m.enter("NEW", 150);
-    for (const char *l : {"10 ON STRIG(2) GOSUB 100:STRIG(2) ON", "20 A=STRIG(0):IF A=0 THEN 20", "30 B=STRIG(0):C=STRIG(1):M=N",
+    for (const char *l : {"10 ON STRIG(2) GOSUB 100:STRIG(2) ON", "20 A=STRIG(0):IF A=0 THEN 20",
+                          "30 B=STRIG(0):C=STRIG(1):M=N",
                           "40 IF STRIG(1) THEN 40", "50 IF N=0 THEN 50", "60 PRINT \"T\"+\"=\";A;B;C;M;N:END",
                           "100 N=N+1:RETURN"})
         m.enter(l, 60);

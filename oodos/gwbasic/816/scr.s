@@ -7,10 +7,9 @@
 ;   SCRSTR    start-up (P2's GWINIT): VID_OPEN; the font (the console's 8x16, built in: the owner's answer 5 (a)) on
 ;             a surface of its own, copied in through the aperture and unmapped; SCREEN 0's eight pages each a
 ;             surface (VFMT_I8, 160 x 30: 80 x 30 cells; 40 columns use the first 2,400 bytes), each mapped into
-;             the aperture for good, so P6 writes their cells there; IN_OPEN of the keys with INO_TAKE (and, GW5, the game
-;             port and the sound card's events); the repeat
-;             at 500 ms and every 33 ms, and Caps Lock on where the card's firmware has it (IN_CONFIG). SCRMOD bit
-;             7 set. Anything refused (no video card, the display or the keyboard held, no card memory): what was
+;             the aperture for good, so P6 writes their cells there; IN_OPEN of the keys with INO_TAKE (and,
+;             GW5, the game port and the sound card's events); the repeat at 500 ms and every 33 ms, and Caps Lock
+;             on where the card's firmware has it (IN_CONFIG). SCRMOD bit 7 set. Anything refused (no video card, the display or the keyboard held, no card memory): what was
 ;             taken given back, SCRMOD 0, the console's mode (GW2's)
 ;   DMV816    P6's DMCALL: DMB's run (+1-3 the source, +4-6 the destination, +7-8 the length; the operation byte
 ;             not looked at) moved by the CPU, ascending, so a run copied onto itself 2 bytes on repeats its first
