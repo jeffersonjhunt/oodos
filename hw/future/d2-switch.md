@@ -652,4 +652,7 @@ asks, and `OOFS.BIN` switched to oocc's freestanding library.
     fails 19 checks;
   - the shell's stack: linked at 256 bytes with HELP made to recurse 60 deep: "OODOS: program 2 ended by a stack
     overrun (its guard changed)", `test_oo2_shell` fails.
+- **The runs:** the whole oo2 suite on oocc's build, 20 of 20; on vbcc's (`-DOODOS_CC=vbcc`: OOFS.BIN, the shell and
+  the programs by vbcc), 20 of 20; `make -C docs check`; the gate (`tools/check.sh`, `OODOS_SEED=3209379640`), all
+  passed, step 9's probe among them.
 - **Build 28.** P5 (`feat/p5-io`) raises `OS_BUILD` too: the two meet at merge.
