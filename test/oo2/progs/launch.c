@@ -5,6 +5,7 @@
  * to the console:
  *
  *   mount NAME FILE          FILE (an image on the card) mounted as NAME:, left mounted at the end
+ *   umount NAME              (P5) NAME: unmounted (its writes on the card): "umount: error E"
  *   cd PATH                  its current folder (a child starts in it)
  *   run PATH [ARGS]          PATH run with ARGS: "run: code N how H", or "run: error E"
  *   say TEXT                 TEXT on the console
@@ -150,6 +151,8 @@ int main(void)
             fm.path = word(&p);
             e = fs_mount(&fm, &vol);
             say2("mount: error ", e, 0, 0);
+        } else if (same(c, "umount")) {
+            say2("umount: error ", fs_unmount(word(&p)), 0, 0);
         } else if (same(c, "cd")) {
             say2("cd: error ", fs_chdir(word(&p)), 0, 0);
         } else if (same(c, "run")) {

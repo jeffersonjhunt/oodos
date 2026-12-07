@@ -6,7 +6,8 @@
 ; word a grant through DATA (WIDE) where the card's word port works, else a byte a grant.
 ;
 ; What the driver gives the block layer (blk.s), each called by JSR from the kernel's bank, A 8 bits, X and Y 16,
-; from the main line only, returning carry clear, or carry set with a K_E_ code in A:
+; from the main line only (P5: the file lock's holder: fs.s's fk_take), returning carry clear, or carry set with a
+; K_E_ code in A:
 ;
 ;   sd_init         at boot: the card module checked (its ID, $72), its interrupt claimed, the card identified
 ;   sd_ident        the card identified afresh: its size, its units' sizes and flags, the word port (below)
@@ -17,15 +18,34 @@
 ;   sd_unmount      unit A (1-7) detached
 ;   sd_take_change  carry set (once) if a card was put in or taken out since the last call: sd_known cleared
 ;
-; How a transfer goes (PROPOSED, P1 in s5-block.md): polled. Channel 0 is armed for the first sector (card to memory
-; or memory to card, on demand, WIDE if sd_wide says), then UNIT, LBA, COUNT and CMD, then CTRL's DMA bit; the
-; card's /DREQ follows each sector as its buffer fills (or empties), and the channel's terminal count ends each
-; sector, when it is armed again for the next sector's address: a run's sectors needn't be together in memory, which
-; the cache's slots aren't. Every wait gives up after 1 s on the millisecond mirror (k_ms_start, k_ms_late); a
-; failed command ends at once with ERR, which the waits watch. The card's "command done" interrupt isn't used: a
-; block call waits for its transfer anyway, so an interrupt would only add a handler. The card's other interrupt,
-; "a card put in or taken out", is: sd_irq notes it (sd_chg), and the block layer drops the cache at its next call
-; (or the idle loop, blk_idle).
+; How a transfer goes (PROPOSED, P1 in s5-block.md; P5, hw/future/sched.md, section 5): channel 0 is armed for the
+; first sector (card to memory or memory to card, on demand, WIDE if sd_wide says), then UNIT, LBA, COUNT and CMD,
+; then CTRL's DMA bit; the card's /DREQ follows each sector as its buffer fills (or empties), and the channel's
+; terminal count ends each sector, when it is armed again for the next sector's address: a run's sectors needn't be
+; together in memory, which the cache's slots aren't. A failed command ends at once with ERR.
+;
+; (P5) By interrupts, when the caller may sleep (sd_cansleep: the scheduler runs, and the caller holds the kernel lock
+; and the file lock, and hasn't asked for polled transfers): before CMD, the card's "command done" interrupt (SD_ISR
+; bit 0) and DMA's terminal count interrupt for channel 0 (ID 8, DMA_IEN bit 0) are turned on, and the caller named
+; the transfer's sleeper (sx_who). DMA's handler (sd_dirq) arms the channel for each next sector from sr_list; the
+; card's (sd_irq) notes the command done (sx_cdone), its ERR or its end; each wakes the sleeper at the end (the last
+; sector's terminal count, the command done). The caller sleeps meanwhile (sd_await: sched.s's k_sleepio, a timed
+; wait on WQ_SD with sx_flag its condition, so an interrupt between its look and its sleep isn't lost), looking again
+; at each wake; 1 s without a sector moved or the command ending (the deadline renewed at each look that finds one
+; moved) is K_E_IO, as the polled wait's 1 s a sector was. Then both interrupts are off again (sd_off) and the end is
+; taken as the polled one is. The FLUSH and UNMOUNT commands (and MOUNT's end) wait for "command done" the same way
+; (sd_go, sd_done); the card's READY after it starts up (about 50 ms) is slept for a tick at a time (sd_ready).
+; Otherwise (the boot, before the scheduler runs; fload.s's loads, whose card's state no lock covers until P6) every
+; wait polls, as before P5: it gives up after 1 s on the millisecond mirror (k_ms_start, k_ms_late), and watches ERR.
+;
+; The wait-restart rule (sched.md, section 5): a transfer that sleeps resumes where it slept, not from its handler's
+; top: it is inside OOFS.BIN's C, part way through a liboofs call that can't be started again. What it keeps across
+; the sleep is the file lock's alone: sr_ and sx_ here, the block layer's state, the C's, and its frames on the file
+; stack (or the caller's own kernel stack: k_flush), none of which any other process's call touches while it holds
+; the lock (it never drops it in the middle). Nothing else of the kernel's is kept across it.
+;
+; The card's other interrupt, "a card put in or taken out", is sd_irq's too: it notes it (sd_chg), and the block layer
+; drops the cache at its next call (or the idle loop, blk_idle).
 ;
 ; The word port (PROPOSED, P2): IDENTIFY's flag (SD_IDENT_WORD) says whether DATAW and word grants work. sd_ident
 ; trusts it only after a check: IDENTIFY read twice, once by the CPU a byte at a time through DATA, once by DMA with
@@ -41,8 +61,6 @@ sr_lba:         .res    4              ;   its first sector,
 sr_n:           .res    2              ;   its sectors (1-BLK_RUN),
 sr_cmd:         .res    1              ;   the command (SD_READ, K_SD_WRITE, SD_IDENTIFY)
 sr_mode:        .res    1              ;   the channel's MODE
-sr_i:           .res    2              ;   the sector at hand, x 4
-sr_end:         .res    2              ;   sr_n x 4
 sp_path:        .res    4              ; sd_mount: the path (24 bits, the CPU's view); +3 0
 sp_flags:       .res    1              ;   BRF_RO
 sp_unit:        .res    1              ;   the unit
@@ -57,9 +75,20 @@ sd_lerr:        .res    1              ; the card's ERROR at its last failed com
 sd_secs:        .res    BLK_UNITS * 4  ; each unit's sectors
 sd_uf:          .res    BLK_UNITS      ; each unit's SDU_ flags
 sr_list:        .res    BLK_RUN * 4    ; a transfer's sectors: each one's address (3 bytes) and its DMA space
+sr_i:           .res    2              ;   the sector at hand, x 4 (P5: here, not on the direct page: sd_dirq's too)
+sr_end:         .res    2              ;   sr_n x 4
+sx_irq:         .res    1              ; (P5) 1: the command at hand is by interrupts (sd_go, sd_xfer), its sleeper sx_who
+sx_who:         .res    2              ;   the record that sleeps on it (0: none, its interrupts off)
+sx_flag:        .res    1              ;   not 0: an interrupt came since the sleeper last looked (k_sleepio's condition)
+sx_cdone:       .res    1              ;   1: the card said the command done (SD_ISR bit 0)
+sx_seen:        .res    2              ;   sd_await: sr_i at its last look
+sx_dl:          .res    4              ;   and its deadline, SD_MS after the last look that found a sector moved
 sd_id:          .res    SECTOR         ; IDENTIFY's sector, by the CPU
 sd_id2:         .res    SECTOR + 1     ;   and by DMA, words (from its first even address: a word grant's)
 sd_rec:         .res    IH_REC         ; the handler's record, for irq_register
+sd_drec:        .res    IH_REC         ; (P5) DMA's handler's (ID 8: channel 0's terminal count, sd_dirq)
+
+SD_MS           = 1000                 ; (P5) a wait's time without a sector moved, as k_ms_late's TIMEOUT_MS
 
         .code
         .a8
@@ -94,6 +123,22 @@ sd_init:
         ldx     #.loword(sd_rec)
         jsr     irq_register
         bcs     @done                  ; (taken: can't be, at boot)
+        A16                            ; (P5) DMA's terminal counts, ID 8: channel 0's, for the transfers by interrupts
+        lda     #.loword(sd_dirq)      ;   (DMA_IEN stays 0 but while one runs)
+        sta     sd_drec + IH_CODE
+        lda     #^sd_dirq
+        sta     sd_drec + IH_CODE + 2
+        lda     k_idp
+        sta     sd_drec + IH_DP
+        A8
+        lda     #OS_BANK
+        sta     sd_drec + IH_DBR
+        lda     #$08                   ; DMA's ID
+        ldx     #.loword(sd_drec)
+        jsr     irq_register
+        bcs     @done
+        lda     #0
+        sta     f:DMA_IEN
         lda     #0
         sta     f:SD_CTRL
         lda     #K_SD_IRQ_ALL
@@ -106,17 +151,68 @@ sd_init:
 @done:  rts
 
 ; sd_irq: the card's handler (ID 7, the dispatcher's JSL: A 8 bits, D k_idp, the data bank the kernel's, interrupts
-; off). Only "a card put in or taken out" is enabled: its cause cleared, sd_chg set for the block layer. RTL.
+; off). "A card put in or taken out": its cause cleared, sd_chg set for the block layer. (P5) "A command done", enabled
+; only while a command by interrupts runs (sd_go): its cause cleared, sx_cdone set, the sleeper woken. RTL.
 sd_irq:
         .a8
         .i16
         lda     f:SD_ISR
-        and     #K_SD_IRQ_CARD
+        and     f:SD_IEN               ; (a done that isn't enabled is a polled command's: left as it is)
+        bit     #K_SD_IRQ_DONE
+        beq     @card
+        pha
+        lda     #K_SD_IRQ_DONE
+        sta     f:SD_ISR               ; (a 1 clears it)
+        lda     #1
+        sta     sx_cdone
+        jsr     sx_wake
+        pla
+@card:  and     #K_SD_IRQ_CARD
         beq     :+
         sta     f:SD_ISR               ; (a 1 clears it; the done bit stays as it is)
         lda     #$80
         tsb     sd_chg
 :       rtl
+
+; sd_dirq: (P5) DMA's handler (ID 8, as sd_irq's), for channel 0's terminal count while a transfer by interrupts runs
+; (sd_xfer: DMA_IEN bit 0): the count cleared, the next sector's address armed (sd_arm), or after the last the sleeper
+; woken. No other channel's interrupt is ever on. RTL.
+sd_dirq:
+        .a8
+        .i16
+        lda     f:DMA_STATUS
+        and     f:DMA_IEN
+        and     #DMA_CH0
+        beq     @ret
+        sta     f:DMA_STATUS           ; the terminal count cleared
+        A16
+        lda     sr_i
+        clc
+        adc     #4
+        sta     sr_i
+        cmp     sr_end
+        A8
+        bcs     @last
+        jsr     sd_arm                 ; the next sector's address
+@ret:   rtl
+@last:  jsr     sx_wake
+        rtl
+
+; sx_wake: (P5) from sd_irq or sd_dirq: sx_flag set, and the transfer's sleeper (sx_who) woken if it sleeps (sched.s's
+; k_wake, under the scheduler's lock: at the run queue's head). A 8 bits, X and Y 16. A and X changed.
+sx_wake:
+        .a8
+        .i16
+        lda     #$80
+        sta     sx_flag
+        A16
+        ldx     sx_who
+        beq     :+
+        ILOCK   sched
+        jsr     k_wake
+        IUNLOCK sched
+:       A8
+        rts
 
 ; sd_take_change: carry set if a card change was noted since the last call (then sd_known is cleared: the next
 ; call identifies the card afresh), else carry clear. A changed.
@@ -324,10 +420,24 @@ sd_xfer:
         sta     f:SD_COUNT
         lda     sr_n + 1
         sta     f:SD_COUNT + 1
-        lda     sr_cmd
+        jsr     sd_arms                ; (P5) by interrupts if the caller may sleep: the card's done on, the sleeper
+        lda     sx_irq
+        beq     :+
+        lda     #DMA_CH0               ;   and channel 0's terminal count too
+        sta     f:DMA_IEN
+:       lda     sr_cmd
         sta     f:SD_CMD
         lda     #SD_CTRL_DMA
         sta     f:SD_CTRL              ; the card's /DREQ from here
+        lda     sx_irq
+        beq     @sector
+        jsr     sd_await               ; (P5) asleep until the end, or 1 s without a sector
+        jsr     sd_off                 ;   both interrupts off again (carry kept)
+        bcs     @late
+        lda     f:SD_STATUS
+        and     #SD_ERR
+        bne     @fail
+        bra     @all
 @sector:
         jsr     k_ms_start
 @wait:  lda     f:DMA_STATUS
@@ -352,7 +462,7 @@ sd_xfer:
         bra     @sector
 @all:   lda     #0
         sta     f:SD_CTRL
-        jsr     sd_idle                ; (a write: its last sector programmed)
+        jsr     sd_idle                ; (a write: its last sector programmed; after the done interrupt, at once)
         bcs     sd_late
         lda     f:SD_STATUS
         and     #SD_ERR
@@ -366,15 +476,21 @@ sd_xfer:
         bra     sd_failed
 @late:  lda     #DMA_CH0
         sta     f:DMA_ABORT
-        ; (on into sd_late)
+        jmp     sd_late                ; (P5: it fell into sd_done before, and so waited another 1 s for BUSY)
 
 ; sd_done: a command without data (or its data moved) waited for: carry set, A the error, if it ran out of time
-; (sd_late) or failed (sd_failed).
+; (sd_late) or failed (sd_failed). (P5) One sd_go made by interrupts is slept for (sd_await), else polled.
 sd_done:
         .a8
-        jsr     sd_idle
+        lda     sx_irq
+        beq     @poll
+        jsr     sd_await
+        jsr     sd_off                 ; (carry kept)
         bcs     sd_late
-        lda     f:SD_STATUS
+        bra     @err
+@poll:  jsr     sd_idle
+        bcs     sd_late
+@err:   lda     f:SD_STATUS
         and     #SD_ERR
         bne     sd_failed
         clc
@@ -384,6 +500,7 @@ sd_done:
 ; K_E_IO. sd_failed: the command failed: its ERROR in K_E_ terms (sd_emap). Carry set, A the error.
 sd_late:
         .a8
+        jsr     sd_off                 ; (P5) a command by interrupts: its interrupts off
         lda     #SD_CTRL_RESET
         sta     f:SD_CTRL
         lda     #0
@@ -395,6 +512,7 @@ sd_late:
         rts
 sd_failed:
         .a8
+        jsr     sd_off                 ; (P5) a command by interrupts: its interrupts off
         lda     f:SD_ERROR
         sta     sd_lerr
         ldx     #K_E_NOMEDIA
@@ -447,7 +565,7 @@ sd_flush:
         jsr     sd_ready
         bcs     @ret
         lda     #K_SD_FLUSH
-        sta     f:SD_CMD
+        jsr     sd_go                  ; (P5: by its done interrupt, when it may sleep)
         jmp     sd_done
 @ret:   rts
 
@@ -463,7 +581,7 @@ sd_mount:
         lda     #0
         sta     f:SD_CTRL
         lda     #SD_MOUNT
-        sta     f:SD_CMD
+        jsr     sd_go                  ; (P5: its end by its done interrupt, when it may sleep)
         jsr     k_ms_start
 @room:  lda     f:SD_STATUS
         bit     #SD_ERR
@@ -512,7 +630,7 @@ sd_unmount:
         lda     sp_unit
         sta     f:SD_UNIT
         lda     #K_SD_UNMOUNT
-        sta     f:SD_CMD
+        jsr     sd_go                  ; (P5: by its done interrupt, when it may sleep)
         jsr     sd_done
         bcs     @ret
         jmp     sd_ident
@@ -521,7 +639,9 @@ sd_unmount:
 ; --- waits ----------------------------------------------------------------------------------------------------------
 
 ; sd_ready: the module there, a card in the slot, started up (READY: about 50 ms after it was put in) and idle.
-; Carry set, A K_E_NOMEDIA (or K_E_IO, a command that never ends). A changed.
+; (P5) A caller that may sleep (sd_cansleep) sleeps a tick at a time while it waits for READY (sched.md's table:
+; "a timed wait that polls each tick"); else it polls. Either gives up after 1 s. Carry set, A K_E_NOMEDIA (or K_E_IO,
+; a command that never ends). A, X and Y changed.
 sd_ready:
         .a8
         .i16
@@ -530,19 +650,212 @@ sd_ready:
         lda     f:SD_STATUS
         and     #SD_PRESENT
         beq     @none
+        lda     f:SD_STATUS
+        and     #SD_READY
+        bne     @idle                  ; started up already: no wait at all
+        jsr     sd_cansleep
+        bcs     @sleep
         jsr     k_ms_start
 :       lda     f:SD_STATUS
         and     #SD_READY
-        bne     :+
+        bne     @idle
         jsr     k_ms_late
         bcc     :-
 @none:  lda     #K_E_NOMEDIA
         sec
         rts
-:       jsr     sd_idle
+@sleep: jsr     sx_renew               ; (P5) the deadline, SD_MS on
+@tick:  lda     f:SD_STATUS
+        and     #SD_READY
+        bne     @idle
+        jsr     sx_late                ; X, Y: now
+        bcs     @none                  ; past it
+        A16
+        txa
+        clc
+        adc     #OS_TICK_MS            ; asleep until the next tick or so
+        sta     k_dl
+        tya
+        adc     #0
+        sta     k_dl + 2
+        lda     #WQ_SD
+        ldx     #0                     ; (nothing but the time wakes it)
+        jsr     k_sleepio
+        A8
+        bra     @tick
+@idle:  jsr     sd_idle
         bcc     :+
         lda     #K_E_IO
 :       rts
+
+; --- (P5) the waits by interrupts (hw/future/sched.md, section 5) --------------------------------------------------
+
+; sd_cansleep: carry set if the running process may sleep in a wait of the card's: the scheduler runs (sched.s's
+; k_up), it holds the kernel lock and the file lock (fs.s's fk_own), and the lock's holder hasn't asked for polled
+; waits (fk_poll: fload.s's loads, whose card's state no lock covers until P6, keep the kernel lock throughout, as
+; before P5). Else carry clear: the boot, or a polled holder; the waits poll. A changed.
+sd_cansleep:
+        .a8
+        .i16
+        A16
+        lda     k_up
+        beq     @no
+        lda     fk_poll
+        bne     @no
+        lda     k_lock
+        beq     @no
+        lda     K_CUR
+        beq     @no
+        cmp     fk_own
+        bne     @no
+        A8
+        sec
+        rts
+@no:    A8
+        clc
+        rts
+
+; sd_arms: the next command by interrupts (sx_irq 1) if the caller may sleep (sd_cansleep): the card's "command done"
+; cleared and turned on (with "a card put in or taken out", as ever), the caller its sleeper (sx_who), sx_flag and
+; sx_cdone 0. Else sx_irq 0, the command polled. Before CMD is written; sr_i and sr_end set (sd_go: 0, no data). A
+; changed.
+sd_arms:
+        .a8
+        .i16
+        stz     sx_irq
+        jsr     sd_cansleep
+        bcc     @ret
+        stz     sx_flag
+        stz     sx_cdone
+        A16
+        lda     K_CUR
+        sta     sx_who
+        A8
+        lda     #K_SD_IRQ_DONE
+        sta     f:SD_ISR               ; (a done from an earlier command, cleared)
+        lda     #K_SD_IRQ_CARD | K_SD_IRQ_DONE
+        sta     f:SD_IEN
+        lda     #1
+        sta     sx_irq
+@ret:   rts
+
+; sd_go: A a command without data by DMA (FLUSH, UNMOUNT, MOUNT) written to CMD, by interrupts if the caller may sleep
+; (sd_arms); sd_done waits for it. A, X and Y changed.
+sd_go:
+        .a8
+        .i16
+        pha
+        A16
+        stz     sr_i                   ; (no sectors by DMA)
+        stz     sr_end
+        A8
+        jsr     sd_arms
+        pla
+        sta     f:SD_CMD
+        rts
+
+; sd_off: a command by interrupts (sx_irq) ended or abandoned: the card's done and channel 0's terminal count off, no
+; sleeper, sx_irq 0. Nothing for a polled one. A and the flags (the carry among them) kept.
+sd_off:
+        .a8
+        .i16
+        php
+        pha
+        lda     sx_irq
+        beq     @ret
+        ILOCK   sd
+        lda     #K_SD_IRQ_CARD
+        sta     f:SD_IEN
+        lda     #0
+        sta     f:DMA_IEN
+        A16
+        stz     sx_who
+        A8
+        IUNLOCK sd
+        stz     sx_irq
+@ret:   pla
+        plp
+        rts
+
+; sd_await: a command by interrupts (sd_arms) slept for: carry clear when the card has said it done (sx_cdone) and
+; either every sector has moved (sr_i at sr_end) or it failed (ERR); carry set after SD_MS with neither a sector moved
+; nor the end. The caller sleeps on WQ_SD (sched.s's k_sleepio: uninterruptible, its deadline the tick's, sx_flag its
+; condition), and looks again at each wake: sx_flag cleared first, so an interrupt after the look sets it again and
+; the sleep doesn't happen. A look that finds a sector moved since the last renews the deadline (the polled wait's
+; 1 s a sector). The kernel lock and the file lock held; A, X and Y changed.
+sd_await:
+        .a8
+        .i16
+        jsr     sx_renew
+@look:  stz     sx_flag
+        lda     sx_cdone
+        beq     @moved
+        lda     f:SD_STATUS
+        and     #SD_ERR
+        bne     @done                  ; failed: its sectors never come
+        A16
+        lda     sr_i
+        cmp     sr_end
+        A8
+        bcs     @done                  ; ended, every sector moved
+@moved: A16
+        lda     sr_i
+        cmp     sx_seen
+        A8
+        beq     @time
+        jsr     sx_renew               ; a sector moved since: another SD_MS
+        bra     @sleep
+@time:  jsr     sx_late
+        bcs     @late                  ; SD_MS with nothing
+@sleep: A16
+        lda     sx_dl
+        sta     k_dl
+        lda     sx_dl + 2
+        sta     k_dl + 2
+        lda     #WQ_SD
+        ldx     #.loword(sx_flag)
+        jsr     k_sleepio
+        A8
+        bra     @look
+@done:  clc
+        rts
+@late:  sec
+        rts
+
+; sx_renew: sd_await's deadline SD_MS from now, and the sector it is at kept (sx_seen). A, X and Y changed.
+sx_renew:
+        .a8
+        .i16
+        jsr     k_ms_read
+        A16
+        txa
+        clc
+        adc     #SD_MS
+        sta     sx_dl
+        tya
+        adc     #0
+        sta     sx_dl + 2
+        lda     sr_i
+        sta     sx_seen
+        A8
+        rts
+
+; sx_late: carry set if the mirror has reached sx_dl; X (low) and Y (high) the mirror. A changed.
+sx_late:
+        .a8
+        .i16
+        jsr     k_ms_read
+        A16
+        txa
+        cmp     sx_dl
+        tya
+        sbc     sx_dl + 2
+        A8                             ; (N kept: the difference's sign)
+        bmi     :+
+        sec                            ; at it or past it
+        rts
+:       clc
+        rts
 
 ; sd_idle: wait for BUSY to clear. Carry set after 1 s. A changed.
 sd_idle:

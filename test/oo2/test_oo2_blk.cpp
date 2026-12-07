@@ -20,7 +20,11 @@
  * puts them on the card before its FLUSH; a barrier's order (no write of a later epoch before an earlier one's);
  * the program's end flushing; eviction under pressure, of clean and dirty sectors; units (an image file mounted,
  * read and written, read-only, unmounted, a range past its end); and a seeded random run against a model
- * (OODOS_SEED to repeat one). No figure here is incidental: the error codes are kernel.inc's, the unit numbers and
+ * (OODOS_SEED to repeat one). (P5: hw/future/sched.md, section 5) BLKT makes each call as the C does, holding the
+ * kernel lock and the file lock (blkt.s's `locked`), so the driver's transfers go by their interrupts and the caller
+ * sleeps; the cases above run that way, and two more show it: a transfer's caller asleep on WQ_SD, the CPU idle,
+ * until its interrupts end it, and a card that doesn't answer (channel 0 stalled) still K_E_IO after 1 s, by
+ * interrupts and polled alike. No figure here is incidental: the error codes are kernel.inc's, the unit numbers and
  * sizes the card's, the cache's size read from the kernel (bc_n), never pinned.
  */
 
@@ -51,6 +55,10 @@ namespace
     // kernel.inc's numbers: the K_E_ codes, the request's flags, the ops (blkt.s's order).
     constexpr uint16_t K_E_BADARG = 1, K_E_NOTFOUND = 3, K_E_IO = 6, K_E_WPROT = 8, K_E_CHANGED = 9;
     constexpr uint8_t BRF_TOP = 1, BRF_RO = 2;
+    constexpr uint16_t WQ_SD = 5; // (P5) kernel.inc's: asleep on the SD card
+    constexpr uint32_t PR_STATE = 3, PR_WAITQ = 58;
+    constexpr uint8_t PS_SLEEP = 4;
+    const char *const LOCKS[] = {"k_lock", "k_cur", "fk_own", "fk_n"}; // (P5) blkt.s's `locks`, in its order
     enum Op : uint16_t
     {
         INFO,
@@ -159,14 +167,40 @@ namespace
                 rig.write_physical(at + 1, {static_cast<uint8_t>(to), static_cast<uint8_t>(to >> 8),
                                             static_cast<uint8_t>(to >> 16)});
             }
+            for (unsigned i = 0; i < 4; ++i) // (P5) its calls under the kernel lock and the file lock, as the C's
+            {
+                const uint32_t to = k(LOCKS[i]);
+                rig.write_physical(p("locks") + 4 * i, {static_cast<uint8_t>(to), static_cast<uint8_t>(to >> 8),
+                                                        static_cast<uint8_t>(to >> 16), 0});
+            }
+            locked(true);
             rig.run_for(ms(20));
             media->log.clear();
             image = media->bytes(); // the card as the boot and the shell left it (SYSTEM.OOF mounted, synced)
         }
         uint16_t pw(const std::string &name) const { return word(p(name)); }
+        /// (P5) BLKT's calls under the locks (the C's way: the driver sleeps), or not (polled, as before P5).
+        void locked(bool on) { rig.write_physical(p("locked"), {static_cast<uint8_t>(on), 0}); }
         /// The call `op` with the request (unit, flags, lba, count, buffer). `info`: the request after it.
         Result call(Op op, uint8_t unit, uint32_t lba = 0, uint16_t count = 0, uint32_t buf = BUF, uint8_t flags = 0,
                     std::vector<uint8_t> *after = nullptr)
+        {
+            issue(op, unit, lba, count, buf, flags);
+            for (unsigned t = 0; pw("go") != 0; ++t)
+            {
+                if (t == 5000)
+                {
+                    std::printf("  op %u on unit %u didn't come back in 5 s\n", op, unit);
+                    REQUIRE(false);
+                }
+                rig.run_for(ms(1));
+            }
+            if (after)
+                *after = rig.read_physical(p("req"), 16, false);
+            return {pw("resc") != 0, pw("res")};
+        }
+        /// The call's request and `go` written; BLKT makes it from here (call() waits for it).
+        void issue(Op op, uint8_t unit, uint32_t lba = 0, uint16_t count = 0, uint32_t buf = BUF, uint8_t flags = 0)
         {
             std::vector<uint8_t> req(16, 0);
             req[0] = unit;
@@ -180,18 +214,6 @@ namespace
             rig.write_physical(p("req"), req);
             rig.write_physical(p("op"), {static_cast<uint8_t>(op), 0});
             rig.write_physical(p("go"), {1, 0});
-            for (unsigned t = 0; pw("go") != 0; ++t)
-            {
-                if (t == 5000)
-                {
-                    std::printf("  op %u on unit %u didn't come back in 5 s\n", op, unit);
-                    REQUIRE(false);
-                }
-                rig.run_for(ms(1));
-            }
-            if (after)
-                *after = rig.read_physical(p("req"), 16, false);
-            return {pw("resc") != 0, pw("res")};
         }
         bool ok(Result r, const char *what)
         {
@@ -359,6 +381,73 @@ TEST(a_card_change_is_said_once_the_cache_dropped_and_the_new_card_read)
     CHECK(b.buf(8) == std::vector<uint8_t>(next.begin() + r * SECTOR, next.begin() + (r + 8) * SECTOR));
     CHECK(b.word(b.k("bc_lost")) == lost + 3);
     CHECK(b.media->log.empty()); // nothing of the old card's writes reached the new one
+}
+
+TEST(a_transfer_sleeps_until_its_interrupts_end_it_the_cpu_idle_meanwhile)
+{
+    // (P5) A read of 128 sectors the cache doesn't hold, under the locks: looked at every 50 us, BLKT is seen asleep
+    // on WQ_SD holding the file lock while the CPU idles (k_cur 0), and the data is right. Polled (BLKT without the
+    // locks, as before P5) the CPU is never idle in the call: the caller spins.
+    Blk b;
+    b.start();
+    const uint32_t r = static_cast<uint32_t>(region(b));
+    const uint32_t cur = b.k("k_cur"), own = b.k("fk_own"), bank = b.k("k_procs") & 0xFF0000;
+    auto watch = [&](uint32_t lba, unsigned &asleep, unsigned &idle) {
+        asleep = idle = 0;
+        b.issue(READ, 0, lba, 128);
+        for (unsigned t = 0; b.pw("go") != 0; ++t)
+        {
+            REQUIRE(t < 100000); // 5 s
+            b.rig.run_for(us(50));
+            const uint32_t holder = b.word(own) | bank; // (a record's address in the kernel's bank)
+            if (b.word(cur) == 0)
+                ++idle;
+            if (holder != bank && b.word(holder + PR_WAITQ) == WQ_SD && b.rig.peek_physical(holder + PR_STATE) == PS_SLEEP)
+                ++asleep;
+        }
+    };
+    unsigned asleep = 0, idle = 0;
+    watch(r, asleep, idle);
+    std::printf("  by interrupts: asleep at %u looks, idle at %u\n", asleep, idle);
+    CHECK(b.pw("resc") == 0);
+    CHECK(b.buf(128) == b.img(r, 128));
+    CHECK(asleep > 0 && idle > 0);
+    b.locked(false);
+    watch(r + 256, asleep, idle);
+    std::printf("  polled: asleep at %u looks, idle at %u\n", asleep, idle);
+    CHECK(b.pw("resc") == 0);
+    CHECK(b.buf(128) == b.img(r + 256, 128));
+    CHECK(asleep == 0 && idle == 0);
+}
+
+TEST(a_card_that_doesnt_answer_is_e_io_after_a_second_by_interrupts_and_polled)
+{
+    // (P5) Channel 0 stalled (the card's data never all moves: no terminal count, the card busy): the read gives
+    // K_E_IO once 1 s passes with no sector moved, not sooner and not much later (sd.s's SD_MS, as the polled wait's
+    // 1 s a sector), its caller asleep meanwhile; then, the fault cleared, the card answers again (sd_late reset it).
+    Blk b;
+    b.start();
+    for (const bool locked : {true, false})
+    {
+        const uint32_t r = static_cast<uint32_t>(region(b)) + (locked ? 0 : 64); // (sectors the cache hasn't)
+        b.locked(locked);
+        const auto f = b.rig.fault_dma_stall(0, 256);
+        REQUIRE(f != 0);
+        b.issue(READ, 0, r, 4);
+        unsigned took = 0;
+        for (; b.pw("go") != 0; ++took)
+        {
+            REQUIRE(took < 5000);
+            b.rig.run_for(ms(1));
+        }
+        b.rig.clear_fault(f);
+        std::printf("  %s: K_E_ %u after %u ms\n", locked ? "by interrupts" : "polled", b.pw("res"), took);
+        CHECK(b.pw("resc") != 0 && b.pw("res") == K_E_IO);
+        CHECK(took >= 1000 && took < 1200);
+        b.rig.run_for(ms(80)); // the card's start-up after the reset
+        REQUIRE(b.ok(b.call(READ, 0, r, 4), "read after the fault"));
+        CHECK(b.buf(4) == b.img(r, 4));
+    }
 }
 
 TEST(the_kernels_console_says_a_card_change)
