@@ -147,20 +147,23 @@ namespace
                 s += line(i) + "|";
             return s;
         }
-        /// Run until some row holds `text`: that row's text, or "" (the screen printed).
+        /// Run until some row holds `text`: that row's text 200 ms on, or "" (the screen printed).
         std::string until_row(const std::string &text, unsigned limit_ms = 4000)
         {
             for (unsigned t = 0; t <= limit_ms; t += 10)
             {
                 for (unsigned i = 0; i < 30; ++i)
                 {
-                    const std::string l = line(i);
-                    if (l.find(text) != std::string::npos)
-                        return l;
+                    if (line(i).find(text) != std::string::npos)
+                    {
+                        rig.run_for(ms(200)); // (the rest of its line printed: it was seen as it began)
+                        return line(i);
+                    }
                 }
                 rig.run_for(ms(10));
             }
             std::printf("  never saw '%s' on the screen: %s\n", text.c_str(), screen().c_str());
+            std::printf("  pc %02X:%04X\n", rig.regs816().pbr, rig.regs816().pc);
             return "";
         }
         void press(uint8_t use, uint8_t mod = 0, unsigned hold_ms = 20)
@@ -212,10 +215,13 @@ namespace
             enter("NEW", 150);
             for (const std::string &l : lines)
                 enter(l, 60);
-            enter("CLS:RUN", 0);
+            enter("CLS", 150);
+            enter("RUN", 0);
             const std::string row = until_row(marker, limit_ms);
             const size_t at = row.find(marker);
-            return at == std::string::npos ? "" : row.substr(at + marker.size());
+            const std::string got = at == std::string::npos ? "" : row.substr(at + marker.size());
+            std::printf("  %s'%s'\n", marker.c_str(), got.c_str());
+            return got;
         }
         /// A direct statement's reply: the screen cleared first, then `text` and Enter, until a row holds `want`.
         bool said(const std::string &text, const std::string &want, unsigned limit_ms = 3000)
@@ -320,14 +326,14 @@ TEST(play_mb_runs_in_the_background_and_play_n_counts)
         m.run({"10 PLAY \"MB T120 L8 CDEFG\":M=-1:C$=\"\"", "20 N=PLAY(0):IF N<>M THEN C$=C$+STR$(N):M=N",
                "30 IF N>0 THEN 20", "40 PLAY \"MF C\":PRINT \"P\"+\"=\";C$;PLAY(0)"},
               "P=", 6000);
-    CHECK(got == " 5 4 3 2 1 0  0");
+    CHECK(got == " 5 4 3 2 1 0 0");
     CHECK(m.said("SOUND 37,0:PLAY \"MB L1 CDEF\":PRINT \"Q\"+\"=\";PLAY(0)", "Q= 4"));
     m.enter("SOUND 37,0", 100);
 }
 
 // Review C6 (1.x's thirty_two_mb_statements_queue_and_on_play_past_8_fires): 32 one-note PLAY "MB" statements all
-// queue, a block each, PLAY(0) reaches 32, and ON PLAY(10) fires as the count falls past 10. Guards the handles: 32
-// objects OODOS lends at once, each block's freed only once the card is done with it (816/snd.s's RECLAIM).
+// queue, a block each, PLAY(0) reaches 32, and ON PLAY(10) fires as the count falls past 10; then 40 in one run. Guards
+// the handles: 32 objects OODOS lends at once, each block's freed once the card is done with it (816/snd.s's RECLAIM).
 TEST(thirty_two_mb_statements_queue_and_on_play_past_8_fires)
 {
     Dev m;
@@ -337,10 +343,11 @@ TEST(thirty_two_mb_statements_queue_and_on_play_past_8_fires)
                                    "100 N=N+1:RETURN"},
                                   "R=", 20000);
     CHECK(got == " 32  1");
-    // and again, the first run's 32 handles all given back: the same 32 more
-    const std::string again = m.run({"10 FOR I=1 TO 32:PLAY \"MB T255 L64 C\":NEXT", "20 PRINT \"S\"+\"=\";PLAY(0)"},
-                                    "S=", 8000);
-    CHECK(!again.empty() && std::atoi(again.c_str()) > 20);
+    // 40 more in one run, short ones: the 33rd on each takes a handle the card is done with (else E_FULL, and FLUSH
+    // waits for room that never comes)
+    const std::string again = m.run({"10 FOR I=1 TO 40:PLAY \"MB T255 L64 C\":NEXT", "20 PRINT \"S\"+\"=\";I"},
+                                    "S=", 10000);
+    CHECK(again == " 41");
 }
 
 // N17 (1.x's on_play_fires_when_the_buffer_falls_to_n_minus_1; the manual's pp. 211-212): ON PLAY(2) with PLAY ON,
@@ -424,7 +431,8 @@ TEST(stick_and_strig_read_the_game_port_and_on_strig_traps)
                           "40 IF STRIG(1) THEN 40", "50 IF N=0 THEN 50", "60 PRINT \"T\"+\"=\";A;B;C;N:END",
                           "100 N=N+1:RETURN"})
         m.enter(l, 60);
-    m.enter("CLS:RUN", 200);
+    m.enter("CLS", 150);
+    m.enter("RUN", 200);
     m.usb().set_game_buttons(1); // A1 down
     m.rig.run_for(ms(200));
     m.usb().set_game_buttons(0);
@@ -451,7 +459,8 @@ TEST(on_key_traps_the_function_and_cursor_keys_and_key_15)
                           "40 PRINT \"K\"+\"=\";N;M;O;K$:END", "100 N=N+1:RETURN", "200 M=M+1:RETURN",
                           "300 O=O+1:RETURN"})
         m.enter(l, 60);
-    m.enter("CLS:RUN", 300);
+    m.enter("CLS", 150);
+    m.enter("RUN", 300);
     m.press(K_F1);
     m.press(K_UP);
     m.press(K_F9);         // "KEY "
@@ -471,11 +480,11 @@ TEST(on_timer_traps_every_n_seconds)
 {
     Dev m;
     REQUIRE(m.start());
-    const std::string got = m.run({"10 ON TIMER(1) GOSUB 100:TIMER ON:T!=TIMER", "20 IF N<3 THEN 20",
+    const std::string got = m.run({"10 T!=TIMER:ON TIMER(1) GOSUB 100:TIMER ON", "20 IF N<3 THEN 20",
                                    "30 PRINT \"D\"+\"=\";N;INT(TIMER-T!+.5):END", "100 N=N+1:RETURN"},
                                   "D=", 8000);
     CHECK(got == " 3  3");
-    const std::string got2 = m.run({"10 ON TIMER(2) GOSUB 100:TIMER ON:T!=TIMER", "20 FOR I=1 TO 2:NEXT",
+    const std::string got2 = m.run({"10 T!=TIMER:ON TIMER(2) GOSUB 100:TIMER ON", "20 FOR I=1 TO 2:NEXT",
                                     "30 IF TIMER-T!<4.5 THEN 30", "40 TIMER OFF:PRINT \"E\"+\"=\";N:END",
                                     "100 N=N+1:RETURN"},
                                    "E=", 9000);
@@ -501,7 +510,8 @@ TEST(com2_sends_receives_and_traps_and_com1_is_device_unavailable)
                           "50 L=LOC(1):A$=INPUT$(L,#1)", "60 PRINT \"C\"+\"=\";SGN(N);L;A$;LOC(1):CLOSE:END",
                           "100 N=N+1:RETURN"})
         m.enter(l, 60);
-    m.enter("CLS:RUN", 0);
+    m.enter("CLS", 150);
+    m.enter("RUN", 0);
     for (unsigned t = 0; t < 3000 && sent.size() < 5; t += 10)
         m.rig.run_for(ms(10));
     CHECK(sent == "HELLO");
@@ -515,9 +525,11 @@ TEST(com2_sends_receives_and_traps_and_com1_is_device_unavailable)
     m.com2().set_cts(false);
     CHECK(m.said("OPEN \"COM2:9600,N,8,1,CS500\" AS #1", "Device timeout"));
     m.com2().set_cts(true);
-    CHECK(m.said("OPEN \"COM2:2400,E,7,2\" AS #1:PRINT \"O\"+\"=\";LOF(1):CLOSE", "O= 128"));
+    CHECK(m.said("OPEN \"COM2:2400,E,7,2\" AS #1:PRINT \"O\"+\"=\";LOF(1)", "O= 128"));
+    std::printf("  2400,E,7,2: divisor %u, LCR %02X\n", m.com2().divisor(), m.com2().lcr());
     CHECK(m.com2().divisor() == 48);
     CHECK(m.com2().lcr() == 0x1E);
+    m.enter("CLOSE", 100);
 }
 
 // 2.x's (the owner's answer 9): no printer under OODOS 2.x: LPRINT, LLIST and OPEN "LPT1:" are Device unavailable.
@@ -533,22 +545,25 @@ TEST(lprint_llist_and_lpt1_are_device_unavailable)
 }
 
 // N45 (1.x's call_and_usr cases, the owner's answer 15): 65816 code POKEd into the workspace (an integer array's
-// bytes), DEF SEG 0: CALL P(I%) runs it by JSL with A the count and X/Y the list (I%'s address, which it writes 99
-// through), back by RTL; USR0(41) runs another with X the FAC's address (it adds one to the integer there). DEF SEG
+// bytes), DEF SEG 0: CALL P(I%) runs it by JSL with X/Y the list (I%'s address, which it writes 99 through), back by
+// RTL; USR0(41) runs another with X the FAC's address (it adds one to the integer there). DEF SEG
 // &H8000 (the screen's page) is Illegal function call for CALL. Guards the routine run in the wrong bank, by JSR, or
 // with the list's address wrong.
 TEST(call_and_usr_run_65816_code_in_the_workspace_by_jsl)
 {
     Dev m;
     REQUIRE(m.start());
-    // CALL's: STX $00, STY $01, LDY #0, LDA ($00),Y, STA $02, INY, LDA ($00),Y, STA $03 (I%'s address), LDA #99,
-    // STA ($02), LDA #0, LDY #1, STA ($02),Y, RTL. USR's: INC $00,X (the FAC's low byte), RTL.
-    const std::string got =
-        m.run({"10 DEF SEG=0:DIM C%(20):P=VARPTR(C%(0))", "20 FOR I=0 TO 28:READ B:POKE P+I,B:NEXT",
-               "30 DEF USR0=P+26:I%=5:CALL P(I%)", "40 PRINT \"U\"+\"=\";I%;USR0(41)",
-               "50 DATA 134,0,132,1,160,0,177,0,133,2,200,177,0,133,3,169,99,146,2,169,0,160,1,145,2,107",
-               "60 DATA 246,0,107"},
-              "U=", 5000);
+    // CALL's: $00-$03 kept on the stack (GW-BASIC's), then STX $00, STY $01 (the list), LDY #0, LDA ($00),Y, STA $02,
+    // INY, LDA ($00),Y, STA $03 (I%'s address), LDA #99, STA ($02), LDA #0, LDY #1, STA ($02),Y, $00-$03 put back,
+    // RTL. USR's, at +50: INC $00,X (X the FAC's low byte, 1.x's convention), RTL. Every simple variable is made
+    // before VARPTR (a new one moves the arrays up).
+    const std::string got = m.run(
+        {"10 DEF SEG=0:I=0:B=0:I%=5:P=0:DIM C%(40):P=VARPTR(C%(0))", "20 FOR I=0 TO 52:READ B:POKE P+I,B:NEXT",
+         "30 DEF USR0=P+50:CALL P(I%)", "40 PRINT \"U\"+\"=\";I%;USR0(41)",
+         "50 DATA 165,0,72,165,1,72,165,2,72,165,3,72",
+         "60 DATA 134,0,132,1,160,0,177,0,133,2,200,177,0,133,3,169,99,146,2,169,0,160,1,145,2",
+         "70 DATA 104,133,3,104,133,2,104,133,1,104,133,0,107,246,0,107"},
+        "U=", 5000);
     CHECK(got == " 99  42");
     CHECK(m.said("DEF SEG=&H8000:CALL P", "Illegal function call"));
     CHECK(m.said("DEF SEG=&H8000:PRINT USR0(1)", "Illegal function call"));

@@ -14,7 +14,7 @@
 ;           unavailable), configured (SIO_CONFIG), the watched lines then waited for (WAITLN: CTS by CS, DSR by
 ;           DS, DCD by CD, each its ms): one still down, the port given back and Device timeout. A 0
 ;   SNDCOM  A out: the watched lines first (one down past its time: A 3, Device timeout, nothing sent), then
-;           SIO_WRITE, tried again while OODOS has no room (POLKEY between). A 0 sent
+;           SIO_WRITE (which waits for the transmitter). A 0 sent; refused, A $FF (Device I/O error)
 ;   RECCOM  C set and A the next byte if one waits (SIO_READ, no wait); else C clear; or an error: the port's
 ;           status taken when none waits and every 16th byte, its errors kept (PEND) and raised at the next RECCOM
 ;   STACOM  DX the bytes waiting (SIO_STATUS's SSB_WAITING), CX the room left (OODOS's buffer, SIO_BUFFER, less
@@ -223,18 +223,17 @@ COMRST:         LDA     COMARM         ; a file open on COM2 (CHAIN keeps the fi
 ; --- SNDCOM, RECCOM, STACOM -----------------------------------------------------------------------------------------
 
 SNDCOM:         STA     f:SIOB
-@w:             JSR     WAITLN
+                JSR     WAITLN
                 BCS     @to
-                LDA     #1
+                LDA     #0             ; (SIO_WRITE's flags: 0)
                 JSR     XFER
                 OSB     SIO_WRITE, SIORB
-                LDA     f:SIORB + SRB_DONE
-                BNE     @ok
-                JSR     POLKEY
-                BRA     @w
+                BCS     @io            ; (it waits for the transmitter: sent, or refused)
+                LDA     #0
+                RTS
 @to:            LDA     #3             ; Device timeout (CKCMER's 3)
                 RTS
-@ok:            LDA     #0
+@io:            LDA     #$FF           ; Device I/O error (CKCMER's any other)
                 RTS
 
 RECCOM:         LDA     f:SIORCN
@@ -279,7 +278,7 @@ STACOM:         JSR     STATUS
                 LDA     #0
                 RTS
 
-; XFER: SRB for one byte at SIOB, A its flags (SIO_READ's: 0, no wait).
+; XFER: SRB for one byte at SIOB, A its flags (0 both: SIO_READ's no wait; SIO_WRITE's reserved).
 XFER:           STA     f:SIORB + SRB_FLAGS
                 LDA     #0
                 STA     f:SIORB + SRB_LEN + 1
