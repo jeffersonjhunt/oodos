@@ -655,4 +655,5 @@ asks, and `OOFS.BIN` switched to oocc's freestanding library.
 - **The runs:** the whole oo2 suite on oocc's build, 20 of 20; on vbcc's (`-DOODOS_CC=vbcc`: OOFS.BIN, the shell and
   the programs by vbcc), 20 of 20; `make -C docs check`; the gate (`tools/check.sh`, `OODOS_SEED=3209379640`), all
   passed, step 9's probe among them.
-- **Build 28.** P5 (`feat/p5-io`) raises `OS_BUILD` too: the two meet at merge.
+- **Build 29.** P5 merged first as build 28 (`6863c21`), so DS3, merged with it, is 29. P5's `COPYT.816` is built by
+  oocc with the rest; oocc warned of an unused variable in `copyt.c` (vbcc hadn't), dropped.
