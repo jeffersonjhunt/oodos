@@ -183,8 +183,11 @@ TEST(a_job_that_ends_by_itself_is_said_done_before_the_next_prompt)
     std::string o = m.usb("LETTER G 3 &");
     CHECK(has(o, "[3] LETTER\r\n"));
     REQUIRE(m.said("letter G: done\r\n") || m.until("letter G: done\r\n")); // (it may end before the prompt)
+    // Said before the next prompt: the one after the & line's if it ended before the shell gave that (P5: a job's
+    // load no longer holds the CPU while the card reads, so it can), else the next.
+    const bool first = o.find("[3] LETTER: done\r\n") != std::string::npos;
     o = m.usb("");
-    CHECK(has(o, "[3] LETTER: done\r\n"));
+    CHECK(first != (o.find("[3] LETTER: done\r\n") != std::string::npos));
     o = m.usb("");
     CHECK(o.find("[3]") == std::string::npos); // said once
     CHECK(m.none_held());
