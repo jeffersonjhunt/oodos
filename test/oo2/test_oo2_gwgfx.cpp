@@ -428,7 +428,7 @@ TEST(text_is_over_the_graphics)
 
 // SCREEN 0 -> 1 -> 2 -> 1 -> 13 -> 0: each change of mode makes the new mode's surfaces zeroed (a PSET before it gone)
 // and frees the old's (the surface layer 0 showed is gone from the card: its handle reads nothing, or names the
-// new mode's); SCREEN 13 after SCREEN 11 (the old freed first: together they don't fit the aperture); WIDTH 80 in SCREEN
+// new mode's); SCREEN 13 straight after SCREEN 11 (300 KB and 120 KB of the aperture); WIDTH 80 in SCREEN
 // 1 is SCREEN 2 and WIDTH 40 in SCREEN 2 SCREEN 1; SCREEN 1,,1 Illegal function call; SCREEN 0 shows the text on
 // layer 0 again, layer 1 off, the console's colours in entries 0-15, the graphics' surfaces all freed, and a program
 // typed before lists as it was. Twenty changes round all the modes leave no surface behind (the 32 every program
