@@ -24,6 +24,9 @@ static int c_ver(char *a);
 static int c_echo(char *a);
 static int c_help(char *a);
 static int c_exit(char *a);
+static int c_fg(char *a);
+static int c_jobs(char *a);
+static int c_kill(char *a);
 static int c_monitor(char *a);
 static int c_reboot(char *a);
 
@@ -42,8 +45,11 @@ static const struct cmd cmds[] = {
     { "DIR", c_dir, "a folder's entries: DIR [path]" },
     { "ECHO", c_echo, "say the rest of the line: ECHO text" },
     { "EXIT", c_exit, "end this shell: EXIT [code]" },
+    { "FG", c_fg, "bring a job to the foreground and wait for it: FG [n]" },
     { "HELP", c_help, "the built-in commands" },
     { "INFO", c_info, "a file's or folder's details: INFO path" },
+    { "JOBS", c_jobs, "the processes: their IDs, states and names" },
+    { "KILL", c_kill, "end a process, as Break would: KILL n" },
     { "MKDIR", c_mkdir, "make a folder: MKDIR path" },
     { "MONITOR", c_monitor, "leave OODOS for the ROM's monitor" },
     { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [/RO] [/U:n] [/F:format]; unmount: MOUNT NAME: /D" },
@@ -95,6 +101,8 @@ void help(void)
         outnl();
     }
     out("Any other name runs a program: from the current folder, then SYSTEM:/System/Commands.");
+    outnl();
+    out("A program with & at the line's end runs in the background: NAME args &");
     outnl();
 }
 
@@ -813,6 +821,163 @@ static int c_echo(char *a)
 static int c_help(char *a)
 {
     help();
+    return 0;
+}
+
+/* ---- JOBS, FG and KILL (OODOS 2.3: hw/future/sched.md, P4) ---- */
+
+static union {
+    struct proc_list b;
+    char room[4 + SH_PROCS * sizeof(struct proc_entry)];
+} pl;
+
+/* The processes into pl (PROC_LIST): 0 or the error. */
+static unsigned list(void)
+{
+    unsigned n;
+
+    pl.b.len = sizeof pl;
+    return proc_list(&pl.b, &n);
+}
+
+/* 1 if process id is running, ready or waiting (not ended, not gone). */
+static int alive(unsigned id)
+{
+    unsigned i;
+
+    if (list())
+        return 0;
+    for (i = 0; i < pl.b.count; i++)
+        if (pl.b.e[i].id == id)
+            return pl.b.e[i].state != PLS_ENDED;
+    return 0;
+}
+
+/* A process ID: the word's number, 1-255; 0 if it isn't one (said, as CMD's). */
+static unsigned id_of(const char *cmd, const char *w)
+{
+    unsigned n = 0, i;
+
+    for (i = 0; w[i] >= '0' && w[i] <= '9' && n < 1000u; i++)
+        n = n * 10u + (unsigned)(w[i] - '0');
+    if (i == 0 || w[i] || n == 0 || n > 255u) {
+        out(cmd);
+        out(": ");
+        out(w);
+        out("? (a process ID, as JOBS lists it)");
+        outnl();
+        return 0;
+    }
+    return n;
+}
+
+static const char *const states[] = { "?", "ready", "running", "waiting", "ended" };
+
+/* JOBS: every process (PROC_LIST), in ID order: its ID, its parent's, its state, its name, and which is OODOS's own
+ * and which has the console (the foreground). */
+static int c_jobs(char *a)
+{
+    unsigned e, i;
+    const struct proc_entry *p;
+    const char *st;
+
+    if ((e = list()) != 0) {
+        say_err("JOBS", 0, e);
+        return 0;
+    }
+    out(" ID  PARENT  STATE    NAME");
+    outnl();
+    for (i = 0; i < pl.b.count; i++) {
+        p = &pl.b.e[i];
+        st = states[p->state <= PLS_ENDED ? p->state : 0];
+        if (p->id < 100u)
+            outc(' ');
+        if (p->id < 10u)
+            outc(' ');
+        outu(p->id);
+        out("     ");
+        if (p->parent < 100u)
+            outc(' ');
+        if (p->parent < 10u)
+            outc(' ');
+        if (p->flags & PLF_KERNEL)
+            outc('-');
+        else
+            outu(p->parent);
+        out("  ");
+        outpad(st, 9);
+        {
+            char nm[17];
+
+            memcpy(nm, p->name, 16);
+            nm[16] = 0;
+            out(nm);
+        }
+        if (p->flags & PLF_KERNEL)
+            out(" (OODOS's own)");
+        if (p->flags & PLF_FG)
+            out(" (the foreground)");
+        outnl();
+    }
+    return 0;
+}
+
+/* FG [n]: the console (its keys and Break) given to process n (PROC_FG), or to the last job started; then waited for
+ * as a program run in the foreground is: its end said as one, and the console back with the shell. A process that
+ * isn't one of the shell's children (an orphan, say) is waited for until it has ended. */
+static int c_fg(char *a)
+{
+    const char *w = word(&a);
+    unsigned id, e, had, got, code, how;
+
+    if (*w) {
+        if ((id = id_of("FG", w)) == 0)
+            return 0;
+    } else if ((id = job_last()) == 0) {
+        out("FG: no job (a program started with &) to bring back");
+        outnl();
+        return 0;
+    }
+    oflush();
+    if ((e = proc_fg(id, &had)) != 0) {
+        char n[6], d[6];
+        unsigned i = 0, k = 0, v = id;
+
+        do {
+            d[i++] = (char)('0' + v % 10u);
+            v /= 10u;
+        } while (v);
+        while (i)
+            n[k++] = d[--i];
+        n[k] = 0;
+        say_err("FG", n, e);
+        return 0;
+    }
+    e = proc_wait(id, 0, &got, &code, &how);
+    if (!e) {
+        job_said(id, code, how, 1);
+        return 0;
+    }
+    while (alive(id))                       /* not the shell's child: until it ends */
+        tm_sleep(20);
+    return 0;
+}
+
+/* KILL n: process n ended as Break would end it (PROC_KILL), at its next safe point. The shell waits a second at
+ * most for it to end, so that a job's end is said before the next prompt. */
+static int c_kill(char *a)
+{
+    const char *w = word(&a);
+    unsigned id, e, t;
+
+    if (need("KILL", w) || (id = id_of("KILL", w)) == 0)
+        return 0;
+    if ((e = proc_kill(id)) != 0) {
+        say_err("KILL", w, e);
+        return 0;
+    }
+    for (t = 0; t < 50u && alive(id); t++)
+        tm_sleep(20);
     return 0;
 }
 
