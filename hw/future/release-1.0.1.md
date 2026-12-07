@@ -140,7 +140,7 @@ ooe-6502's kit `test/host/sd/demo.sparse`, `be2e9e9d...`), each unpacked (mtools
 ## The checks
 
 - **The gate**, `tools/check.sh` (v1.0's: steps oo1, build, sys, gwbasic, gwlocale, model, docs, clock) under the
-  gate lock, `OODOS_SEED=4133239148` and `OOE_6502_BUILD` set as the 2.x releases ran it (`v1.0`'s check.sh doesn't
+  gate lock at 723dcdc, `OODOS_SEED=1296061327` and `OOE_6502_BUILD` set as the 2.x releases ran it (`v1.0`'s check.sh doesn't
   read them): all passed. The gwbasic step's figures: 34,769 bytes free for BASIC.
 - **GW-BASIC 1.x's tests**, `make -C oodos/gwbasic test EMU=<ooe-6502>/components` (main's check.sh step 11, 1.x's
   half; ooe-6502 main 1d769e8's W65C02S core): the math vectors 22,976, 0 mismatched; **44 programs, 0 failed**.
