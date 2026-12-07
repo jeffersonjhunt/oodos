@@ -183,3 +183,13 @@ ooe-6502's kit `test/host/sd/demo.sparse`, `be2e9e9d...`), each unpacked (mtools
      that shape); then `make emulator` from the ooe-6502 commit, the ROM scan, staging, e2e, rollback drill, prod, as
      every emulator release. The project page's "OODOS 1.0" lines (`002-oo-1.mdx`: the spec row, the Catalog
      paragraph) say 1.0.1 if the page moves.
+
+## Released (2026-12-07) ##
+
+- **Tag:** `oodos-1.0.1` (annotated) on `release/1.0.1`'s head, `89daff7`, pushed to Gitea.
+- **Main:** the branch merged for this record; the 1.x card is built from the tag, not from main.
+- **The card:** `https://assets.oneoffendeavors.com/oo-1/oodos/1.0.1/oodos-1.0.1-card.img.gz` (264,102 bytes) and
+  `oodos-1.0.1-card.sha256` beside it; fetched back over HTTPS, both sums check (the image
+  `d3cf1bd7897e3387b954f334a47b338518afaf7411f58f6cf35f0374285b2999`).
+- **Not done (each on the owner's word):** the catalog's listing, and the site's OO-1 emulator moved to the 1.0.1 card
+  (step 4); the page still boots 1.0's demo card.
