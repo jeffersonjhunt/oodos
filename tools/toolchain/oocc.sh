@@ -5,7 +5,8 @@
 # called by the full path this prints.
 #
 #   oocc.sh                      oocc at OOCC_PIN built (the first time) and its directory printed: bin/cc65,
-#                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib, oo2-large.lib), cfg/, include/
+#                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib; (DS2b) native816-free-large.lib,
+#                                the freestanding library OOFS.BIN links), cfg/, include/
 #   oocc.sh oofs OOFS OUT        (DS1) OOFS.BIN by oocc's large model at -O: liboofs from OOFS (a tree holding lib/
 #                                and include/: `git archive` of oofs at its pin, unpatched) with oodos2/fs's C, linked
 #                                with oodos2/fs/head.s by oodos2/fs/oofs.cfg (oodos2/fs/Makefile) into OUT: OOFS.BIN,
@@ -18,7 +19,8 @@
 #
 # The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
 # repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
-# ${XDG_CACHE_HOME:-~/.cache}/oodos/oocc-PIN: `make bin` and `make -C libsrc native816`, a stamp when both pass, so
+# ${XDG_CACHE_HOME:-~/.cache}/oodos/oocc-PIN: `make bin` and `make -C libsrc native816` (which makes the freestanding
+# library too, from oocc 6be65386 on), a stamp when both pass and the libraries are there, so
 # each pin is built once per machine and shared by every worktree and the gate. No Docker and no network.
 set -eu
 # (cc65's own variables would send oocc's tools to the system cc65's headers, libraries and configurations)
@@ -49,6 +51,12 @@ if [ ! -f "$dir/.built" ]; then
         echo "oocc.sh: oocc $pin didn't build (the log: $work/build.log)" >&2
         exit 1
     fi
+    for lib in oodos.lib native816-free-large.lib; do
+        if [ ! -f "$work/lib/$lib" ]; then
+            echo "oocc.sh: oocc $pin built no lib/$lib (OOFS.BIN needs oocc 6be65386 or later; the build: $work)" >&2
+            exit 1
+        fi
+    done
     echo "$pin" > "$work/.built"
     if ! mv -T "$work" "$dir" 2>/dev/null; then
         [ -f "$dir/.built" ] || { echo "oocc.sh: can't put oocc at $dir" >&2; exit 1; }
