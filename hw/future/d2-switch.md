@@ -768,7 +768,10 @@ The pin moved on its own branch (the owner's answer 3), on oocc's go-ahead relay
   | STRESS | 28,059 | 27,181 | -878 |
   | COPYT | 31,362 | 30,335 | -1,027 |
 
-- **The runs:** the whole oo2 suite on oocc `abff4c2a`, 22 of 22 (before the build number moved); the gate below, after main is merged.
+- **The runs:** the whole oo2 suite on oocc `abff4c2a`, 22 of 22 (before the build number moved); the gate after P6b's merge
+  (`tools/check.sh`, `OODOS_SEED=1959748354`): every step passed (the oo2 suite 23 of 23, GW-BASIC's tests) but
+  `docs`, whose one failure was the Programmer's Guide's listing of `ctest.c`'s `main`, moved down 9 lines by the
+  regression (chapter 4's marker now `46-59`); `make -C docs check` passes with it.
 - **Build 32.** Taken as 31 off main (P6a's 30); P6b merged first as 31 (`8750461`), so DS2c, merged with it, is
   32: `kernel.inc`'s history entry "DS2c, oocc abff4c2a", the User's Guide's `VER` line, `kernel_rig.h`'s title and
   `test_oo2_call`'s and `test_oo2_shell`'s banners.
