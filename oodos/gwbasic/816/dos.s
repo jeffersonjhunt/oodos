@@ -38,7 +38,7 @@
 .smart
 
 .export DOSFN, PATHCP, PBAS, PSYS, PINFO, FCBREL, OSERR, PATHA, PATHB, FIB, PEXT, PWILD, PLAST, PLEN, PFOUND
-.export KILONE, KILW, PATHAB, RENAM, DIR816, FLS816, FREEB, FREESH
+.export KILONE, KILW, PATHAB, RENAM, DIR816, FLS816, FREEB, FREESH, ERD816, ERD2, ERDVOL, ERDVLN
 .import DERFNF, DERIFN, DERFAE, DERRAD, PHYERR, ERROR, OUTDO, CRDO, POLKEY, LINLEN
 .import DMA
 BP              = $FE                  ; (816/bdos.s's: the shim's pointer)
@@ -119,8 +119,9 @@ RET1:           SEP     #$30
                 RTS
 
 ; OSERR: the 2.x error in A (an OS_CALL's, any width) as 1.x's physical error: A $FF, X EMAP's code; C clear (an
-; answer). 8 bits back.
+; answer). The 2.x error kept (ER2) for ERD816, if it becomes GW-BASIC's (GW3). 8 bits back.
 OSERR:          SEP     #$30
+                STA     f:ER2
                 CMP     #EMAPN
                 BCC     :+
                 LDA     #0
@@ -886,6 +887,57 @@ PBAS:           SEP     #$30
 
 ; --- The statements' own: FILES, KILL, NAME, CHDIR, MKDIR, RMDIR -------------------------------------------------
 
+; ERD816 (GW3: the IBM manual's ERDEV and ERDEV$, the plan's section 3, "Files"): P4's PHYERR's, as a 2.x error
+; becomes GW-BASIC's (RAISE's, or PBDOS's after a function OSERR answered): ERD2 the 2.x error's code (OSERR's ER2,
+; ERDEV's), and ERDVOL the volume's name and its ":" (ERDEV$'s), ERDVLN long: PATHA's, the name before its ":" (one
+; before any "/"), else the current volume's (PROC_CWD, to PATHA: GW-BASIC's error follows, nothing reads it again);
+; none, 0 long. (A file's read or write names no path: PATHA is the last name GW-BASIC made a path.) X kept.
+ERD816:         PHX
+                SEP     #$30
+                LDA     f:ER2
+                STA     f:ERD2
+                JSR     ERDVS
+                BCC     @x
+                REP     #$30
+                LDA     #CWB_SIZE
+                STA     f:CWB + CWB_LEN
+                LDA     #256
+                STA     f:CWB + CWB_CAP
+                LDA     #.loword(PATHA)
+                STA     f:CWB + CWB_BUF
+                LDA     #^PATHA
+                STA     f:CWB + CWB_BUF + 2
+                LDA     #.loword(CWB)
+                LDY     #^CWB
+                LDX     #PROC_CWD
+                JSL     OS_CALL
+                SEP     #$30
+                BCS     @n
+                JSR     ERDVS
+                BCC     @x
+@n:             LDA     #0
+                STA     f:ERDVLN
+@x:             PLX
+                RTS
+; ERDVS: PATHA's volume, to its ":", into ERDVOL, ERDVLN its length; C set if none.
+ERDVS:          LDX     #0
+@c:             LDA     f:PATHA,X
+                BEQ     @no
+                CMP     #'/'
+                BEQ     @no
+                STA     f:ERDVOL,X
+                INX
+                CMP     #':'
+                BEQ     @y
+                CPX     #FS_VOLNAME_MAX + 1
+                BCC     @c
+@no:            SEC
+                RTS
+@y:             TXA
+                STA     f:ERDVLN
+                CLC
+                RTS
+
 ; RAISE: the 2.x error in A (any width) as GW-BASIC's error (OSERR's code, P4's PHYERR: PBDOS's table); its "no such
 ; file" File not found. Never returns.
 RAISE:          JSR     OSERR
@@ -1531,6 +1583,10 @@ RWB:            .res    RWB_SIZE
 SKB:            .res    SKB_SIZE
 TRNB:            .res    TRB_SIZE
 CWB:            .res    CWB_SIZE
+ER2:            .res    1              ; OSERR's: the last 2.x error (its low byte)
+ERD2:           .res    1              ; ERD816's: ERDEV's code,
+ERDVLN:         .res    1              ;   ERDEV$'s length,
+ERDVOL:         .res    FS_VOLNAME_MAX + 1 ;   and its name and ":"
 RNB:            .res    RNB_SIZE
 PATHC:          .res    256            ; KILL's and FILES's pattern
 IDENT:          .res    6              ; IDPUT's: an ID and a volume's hash

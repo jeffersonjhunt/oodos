@@ -75,6 +75,7 @@
 .export DIRBUF                         ; (CPU816: 816/main.s's command line, before start-up's end)
 .export PHYERR
 .import PATHCP, PSYS, PFOUND, FCBREL, PWILD, KILONE, KILW, PATHAB, RENAM
+.import ERD816, ERD2                ; (GW3: ERDEV's)
 .endif
 .import FREFDB, FILNAM, FILMOD, INIFDB, CLSALP, FDBTAB, GETDAT, FLUSHR, DERFOV, DERBRN
 .import MAXREC, ERROR
@@ -289,7 +290,15 @@ DSKSZ:          LDA     #F_SIZE
 
 ; ERDVGT (OO-1, an entry: P8's ERDEVP, the IBM manual's ERDEV): RBL the
 ; code of the last physical error OODOS gave (appendix A's 1-9), 0 if none.
-ERDVGT:         LDA     ERDCOD
+ERDVGT:
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                LDA     ERDCOD         ; (GW3: the 2.x error's code, 816/dos.s's ERD816, 0 before any)
+                BEQ     :+
+                LDA     f:ERD2
+:
+.else
+                LDA     ERDCOD
+.endif
                 STA     RBL
                 RTS
 
@@ -1396,7 +1405,11 @@ PBDOS:          JSR     BDOS
                 BCS     PBDOSR         ; X past 9: not a physical error
                 CPX     #0
                 BEQ     PBDOSR         ; X 0: a result code's $FF
-PHYERR:         STX     ERDCOD         ; OO-1: ERDEV's (P8's ERDEVP, by ERDVGT)
+PHYERR:
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                JSR     ERD816         ; (GW3: the 2.x error's code and the volume's name, 816/dos.s's)
+.endif
+                STX     ERDCOD         ; OO-1: ERDEV's (P8's ERDEVP, by ERDVGT)
                 LDA     CS PHYTAB - 1,X ; (CPU816: PHYERR, 816/dos.s's RAISE)
                 JMP     ERROR
 PBDOSR:         RTS

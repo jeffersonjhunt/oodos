@@ -52,11 +52,13 @@ namespace
         return s.str();
     }
 
-    /// The kit booted from gwcard.img to the shell's prompt.
+    /// The kit booted from gwcard.img to the shell's prompt, its video card floated (GW3): with no display to take,
+    /// GW-BASIC runs in the console's mode, on COM1, where these cases read it (test_oo2_gwscreen has the screen's).
     struct Gw : Boot
     {
         explicit Gw(const RtcTime *at = nullptr) : Boot(card_media(GWCARD))
         {
+            rig.fault_floating(0x9000, 0x1000, ooe::emu::Space::Io);
             if (at)
                 set_clock(rig, *at);
             REQUIRE(prompt(*this));
@@ -556,4 +558,26 @@ TEST(files_chdir_mkdir_rmdir_and_files_on_folders_kill_and_name)
                                    "N07.DAT\r\nN08.DAT\r\nN09.DAT\r\nrenamed.dat\r\n"));
     CHECK(same(m.say("KILL \"*.DAT\""), ""));
     CHECK(same(m.files("\"OLD:\""), "OLD:\r\nOO1.BAS   OO1A.BAS\r\n"));
+}
+
+// ERDEV and ERDEV$ after a disk error (GW3, the ERDEV fix: hw/future/gwbasic2.md): a SAVE to a volume the shell
+// mounted read-only (MOUNT ... /RO) fails with OODOS 2.x's E_WPROT, error 70 (GW-BASIC's "Disk write protect");
+// ERDEV is then that error's code, 11 ($0B), as OODOS gave it, and ERDEV$ the volume's name and its colon, RO:.
+// Before any disk error both are 0 and "". Guards a program's error handler reading a code and a device that aren't
+// the error's (1.x's: the CP/M BDOS's code and drive letter, meaningless under 2.x).
+TEST(erdev_and_erdev_s_give_the_2x_error_s_code_and_the_volume_s_name)
+{
+    Gw m;
+    command(m, "MOUNT RO: GWV.IMG /RO");
+    REQUIRE(prompt(m));
+    m.start();
+    CHECK(m.say("PRINT ERDEV;\"[\"+ERDEV$+\"]\"") == " 0 []\r\n");
+    const std::string save = m.say("SAVE \"RO:X\"");
+    CHECK(save.find("Disk write protect") != std::string::npos);
+    if (save.find("Disk write protect") == std::string::npos)
+        std::printf("  SAVE said '%s'\n", save.c_str());
+    const std::string got = m.say("PRINT ERDEV;\"[\"+ERDEV$+\"]\"");
+    CHECK(got == " 11 [RO:]\r\n");
+    if (got != " 11 [RO:]\r\n")
+        std::printf("  got '%s'\n", got.c_str());
 }
