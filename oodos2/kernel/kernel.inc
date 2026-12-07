@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 23                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23)
+OS_BUILD        = 24                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -53,8 +53,10 @@ OS_KSTACK_SIZE  = $0800
 OS_KSTACK_PAGES = 32
 ; (P2) each process's kernel stack: K_KSTK_PAGES of the pool, OWN_KERNEL's but private, taken with its record
 ; (run.s's run_load; proc_init for the kernel's own) and freed by whoever collects it (sched.s's k_collect), never by
-; itself. A call of the process's runs on it from its empty top, and a wait leaves its frame there.
-K_KSTK_PAGES    = 2
+; itself. A call of the process's runs on it from its empty top, and a wait leaves its frame there. (P3) One page, at
+; the owner's word (2026-12-06): P2 measured 34 bytes at the deepest across every oo2 suite, OOFS.BIN's C being on
+; the file stack (hw/future/sched.md, section 8, option 4).
+K_KSTK_PAGES    = 1
 K_KSTK_SIZE     = K_KSTK_PAGES * $100
 ; (P2, hw/future/sched.md's question 18) the guard word, written by the loader in the lowest two bytes of each
 ; program's stack and each kernel stack, checked at each switch and when a process leaves (sched.s's k_guard): a
@@ -191,7 +193,7 @@ LDA_RA          = 26                   ; 2: out: LD_CWD's A
 LDA_SIZE        = 28
 LD_LOAD         = 0
 LD_CWD          = 1
-PROC_OPS        = (PROC_CWD & $FF) + 1 ; group $04's operations
+PROC_OPS        = (PROC_KILLTREE & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE, $040A none yet)
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
 ; A block device's table (blk.s's bd_call): each entry's offset.
@@ -246,10 +248,10 @@ PR_DBR          = 51                   ; 1: (S7) its data bank at the start
 PR_KSTK         = 52                   ; 2: its kernel stack's lowest address (K_KSTK_PAGES of the pool)
 PR_SP           = 54                   ; 2: its saved S while it isn't on a CPU: the top of the frame the switch left
 PR_LINK         = 56                   ; 2: the next record on the run queue, 0 the end
-PR_WAITQ        = 58                   ; 2: what it sleeps on (P2: its own record, waiting for a child), 0 none
-PR_WAKE         = 60                   ; 4: (P3) a timed wait's deadline, in the mirror's milliseconds
+PR_WAITQ        = 58                   ; 2: what it sleeps on (WQ_, or its own record: waiting for a child), 0 none
+PR_WAKE         = 60                   ; 4: (P3) a timed wait's deadline, in the mirror's milliseconds (SF_TIMED)
 PR_SFLAGS       = 64                   ; 1: (P3) SF_ bits
-PR_SLICE        = 65                   ; 1: (P3) ticks left in its slice
+PR_SLICE        = 65                   ; 1: (P3) ticks left in its slice (K_SLICE_FG or K_SLICE_BG at each switch in)
 PR_CPU          = 66                   ; 1: the CPU it is on, $FF none (two CPUs must never resume it at once)
 PR_AFFIN        = 67                   ; 1: the CPU it last ran on (never run: the one that loaded it), $FF none
 PR_TICKS        = 68                   ; 4: (P3) ticks it has run
@@ -264,8 +266,22 @@ PS_ZOMBIE       = 5                    ; (P2) ended, its PR_EXIT and PR_WHY kept
 PF_KERNEL       = $01                  ; the kernel's own record
 PF_SHELL        = $02                  ; (S8) the shell the kernel started: its end is the kernel's to act on, not to say
 K_PROGBANK      = $02                  ; (build 9) a program's code is in bank 2 or above: 0 and 1 are the kernel's
-K_PROCS         = 8                    ; the table's records: the kernel's, and programs (S7: each the one that ran it
-                                       ; waiting, D8 single-tasking) seven deep; room for D8's (b) later
+K_PROCS         = 64                   ; the table's records: the kernel's, and programs (P3, sched.md's question 7:
+                                       ; 64, for a session manager's; bank 0's pool is what limits them, section 8)
+; (P3) PR_SFLAGS's bits: the scheduler's own, never a program's to see but by PROC_LIST
+SF_KILL         = $01                  ; an end is pending (Break, PROC_KILL, PROC_KILLTREE): at its next safe point
+SF_BRK          = $02                  ;   and it is Break's (noted as a Break: oscall.s's prog_break), not a kill's
+SF_ADOPT        = $04                  ; it takes its descendants' orphans (PROC_ADOPT)
+SF_PREEMPT      = $08                  ; its frame is an interrupt's, taken where it held no lock (k_iexit): a kill
+                                       ;   pending is acted on as it is switched in, never by its own code
+SF_TIMED        = $10                  ; its wait has a deadline, PR_WAKE (the tick wakes it then)
+; (P3) What a sleeping record waits on (PR_WAITQ), besides its own record ("a child ended", P2's):
+WQ_KEY          = 1                    ; a key in the key queue (CON_IN; the kernel's console): kbd.s's kq_put wakes it
+WQ_FG           = 2                    ; the console (CON_IN from the background): made the foreground wakes it
+WQ_TIME         = 3                    ; nothing but its deadline (TM_SLEEP)
+; (P3) The slices, in ticks (sched.md, section 4 and question 4 (b)): the foreground's two, the rest one.
+K_SLICE_FG      = 2
+K_SLICE_BG      = 1
 
 ; --- the ROM's entries the kernel calls while the ROM is still in charge (hw/bios.md, "The jump table") ----------
 ROM_PUTC        = $FF0008              ; A to the ROM's console (COM1 and the screen); A, X, Y 8 bits
@@ -277,10 +293,11 @@ ROM_COLD        = $FF0000              ; BIOS_COLD: start again as at reset (saf
 ; A record for each CPU, k_cpu (proc.s), CPU 0's the only one: what is each CPU's own. The kernel finds its CPU's by
 ; KCPU alone, never by k_cpu's name: on one CPU a constant, on two a read of the card's CPU ID register (sched.md's
 ; ask 1). (P2) PC_CUR and PC_PROG are the running process, which k_cur and k_prog were: read and written through K_CUR
-; and K_PROG below, never by name. PC_RESCHED and PC_TICKS are P3's, 0 until then.
+; and K_PROG below, never by name. (P3) PC_RESCHED and PC_BRK as K_RESCHED and K_BRKP likewise.
 PC_ID           = 0                    ; 1: the CPU's number (+1 reserved, 0)
 PC_CUR          = 2                    ; 2: its current process's record, 0 its idle context (P2)
-PC_RESCHED      = 4                    ; 1: the switch flag (P3) (+5 reserved, 0)
+PC_RESCHED      = 4                    ; 1: (P3) the switch flag: the tick found the slice used, or a wake wants the CPU
+PC_BRK          = 5                    ; 1: (P3) bit 7: a Break came (nmi_k) and isn't yet given to the foreground
 PC_ISTACK       = 6                    ; 2: its interrupt stack's top: the dispatcher's S (CPU 0's OS_ISTACK_TOP)
 PC_IDLE_SP      = 8                    ; 2: its idle context's saved S (P2)
 PC_TICKS        = 10                   ; 4: the ticks it has served (P3)
@@ -298,6 +315,8 @@ K_CPU           = 0                    ; the CPU this kernel runs on: one CPU, s
 ; labels in CPU 0's record (proc.s), for the tests and the front panel; no kernel code names them.
 .define K_CUR   k_cpu + K_CPU * PC_SIZE + PC_CUR
 .define K_PROG  k_cpu + K_CPU * PC_SIZE + PC_PROG
+.define K_RESCHED k_cpu + K_CPU * PC_SIZE + PC_RESCHED
+.define K_BRKP  k_cpu + K_CPU * PC_SIZE + PC_BRK
 
 ; The kernel lock, k_lock (oscall.s): one word, 0 free; held, K_LOCKED with the holder's CPU number + 1 in its low
 ; byte. Taken by TSB, which on two CPUs is atomic across them (the 65C816's MLB through its read-modify-write): the
@@ -306,6 +325,9 @@ K_CPU           = 0                    ; the CPU this kernel runs on: one CPU, s
 ; kernel's own process from the boot; (P2) dropped by whoever switches away and taken by whoever is resumed. Never taken by an interrupt handler. On one CPU a take never finds it held: if
 ; it does, the kernel has lost a drop, and that is a fault (FK_LOCK), said and halted.
 K_LOCKED        = $8000
+; (P3) What os_entry keeps on a program's kernel stack under its handler's return: the caller's A, the caller's Y and
+; the handler's entry in its group's table, for a wait that starts the call again (oscall.s's os_wait, os_yagain).
+K_CALLFR        = 6
 
 ; Every lock is taken and dropped through these four macros, and nowhere else: so a barrier or a cache's flush, if a
 ; bridge's cache ever needs one at a lock (sched.md, section 2), goes in them alone. On one CPU and a coherent bridge
@@ -416,6 +438,8 @@ K_FRAME_SIZE    = 13
 TR_WAIT         = 1                    ;   waits (k_sleep: P2's a parent's PROC_RUN, the kernel's for the shell)
 TR_END          = 2                    ;   ended (prog_end: a zombie now)
 TR_IDLE         = 3                    ;   is the idle context, and a process is ready
+TR_TICK         = 4                    ;   (P3) was preempted: its slice used (or a wake wanted the CPU), no lock held
+TR_YIELD        = 5                    ;   (P3) yields, inside a call: os_ret's switch, PROC_YIELD, a polled wait
 K_TRACE_N       = 64                   ; the trace ring's entries, K_TRACE_SIZE bytes each:
 K_TRACE_SIZE    = 8                    ;   from (an ID, 0 idle), to, why (TR_), the CPU, then k_ticks (4)
 
@@ -465,6 +489,9 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global prog_start, prog_guard, prog_end, k_main, k_tkind                       ; (P2) oscall.s, boot.s
 .global k_start, k_first, k_sleep, k_wake, k_switch, k_switch_away, k_idle, k_collect, k_reap, k_runwait ; (P2) sched.s
 .global k_guard, k_rec, k_rqh, k_rqt, k_trace, k_tri, k_nsw, k_why, k_migrate
+.global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
+.global k_desc, k_live
+.global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices, s_brk_one, s_brk_mon
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used

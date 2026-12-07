@@ -6,8 +6,8 @@
 ;     the system area), so the kernel reads the time without touching the bridge (a read of MS0 latches; two
 ;     readers would meet). k_ms_read reads it whole. The kernel's 1 s timeouts (k_ms_start, k_ms_late) read it;
 ;   - the tick: TBDIV makes MSF every OS_TICK_MS ticks, and MSIE turns it into the bridge's interrupt, ID $D, whose
-;     handler (tick, registered with irq_register like any driver's) counts k_ticks ($00FFC8). It is what timeouts
-;     that wait with interrupts on, and hooks, will hang from; S3 only counts.
+;     handler (tick, registered with irq_register like any driver's) counts k_ticks ($00FFC8), and (P3) is the
+;     scheduler's clock: sched.s's k_tick counts the running process's slice down and wakes the timed sleepers.
 ;
 ; If the mirror doesn't move within a few milliseconds of being turned on (the DMA controller not answering), the
 ; kernel says so in its banner and k_ms_read reads the bridge's MS0-MS3 instead (t_flags's bit 7 clear).
@@ -104,7 +104,8 @@ time_init:
         sta     f:NB_TBCTL             ; the flags cleared, the interrupt on
         rts
 
-; tick: the bridge's handler (ID $D): MSF (and OVR, counted) cleared with MSIE kept, and k_ticks counted.
+; tick: the bridge's handler (ID $D): MSF (and OVR, counted) cleared with MSIE kept, k_ticks counted, and (P3) the
+; scheduler's (sched.s's k_tick: the slice, the timed sleepers).
 tick:
         .a8
         .i16
@@ -125,6 +126,7 @@ tick:
         inc     a
         sta     f:k_ticks + 2
 :       A8
+        jsr     k_tick                 ; (P3)
         rtl
 
 ; k_ms_read: the milliseconds since the machine started, X the low word and Y the high. The mirror is read whole: DMA
@@ -226,8 +228,6 @@ k_ms_late:
 tm_own:         .res    1              ; timer 1's owner's process ID, 0 for none
 tm_acr:         .res    1              ; saved at the open: ACR's bits 7-6,
 tm_lat:         .res    2              ;   timer 1's latches
-tm_t0:          .res    4              ; TM_SLEEP: its start
-tm_ms:          .res    2              ;   and its length
 tm_blk:         .res    TIB_SIZE       ; TM_INFO's block, made here and copied
 tm_n:           .res    2
 
@@ -341,34 +341,72 @@ tm_ticks:
         clc
         rts
 
-; TM_SLEEP: A the milliseconds to wait, with interrupts on; Break ends the program. A 0.
+; TM_SLEEP: A the milliseconds to wait, with interrupts on; Break ends the program. A 0. (P3: hw/future/sched.md,
+; section 5) A real wait: its deadline, on its own kernel stack (so no global holds it across the wait), is now + A;
+; it sleeps until a tick before it (sched.s's k_sleept: the tick wakes it), then yields (k_yield) until the mirror
+; passes it, so it ends within about a millisecond of the time when the CPU is free, as before. Woken by a Break or a
+; kill, the program ends.
 tm_sleep:
         .a16
         .i16
-        sta     tm_ms
-        A8
-        jsr     k_ms_read
-        stx     tm_t0
-        sty     tm_t0 + 2
         cli
-@wait:  bit     k_brk
-        bpl     :+
-        ldx     K_PROG
-        beq     :+
-        jmp     prog_break
-:       jsr     k_ms_read
+        pha                            ; the milliseconds
+        A8
+        jsr     k_ms_read              ; X, Y: now
         A16
         txa
-        sec
-        sbc     tm_t0
-        tax
+        clc
+        adc     1,s
+        tax                            ; X: the deadline's low word
         tya
-        sbc     tm_t0 + 2
-        bne     @done                  ; (65,536 ms or more: past any A)
-        cpx     tm_ms
-        A8
-        bcc     @wait
-@done:  A16
+        adc     #0
+        sta     1,s                    ; its high word, for the milliseconds
+        phx                            ; 1,s and 3,s: the deadline
+@loop:  ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        pla
+        pla
+        jmp     prog_killed
+:       A8
+        jsr     k_ms_read
+        A16
+        phy
+        phx                            ; now: 1,s and 3,s; the deadline 5,s and 7,s
+        lda     5,s
+        sec
+        sbc     1,s
+        tax                            ; X: the time left, its low word
+        lda     7,s
+        sbc     3,s
+        tay                            ; Y: its high
+        pla
+        pla
+        tya
+        bmi     @done                  ; past it
+        bne     @long
+        txa
+        beq     @done                  ; on it
+        cmp     #OS_TICK_MS + 1
+        bcs     @long
+        jsr     k_yield                ; within a tick of it: on CPU, giving way to any other ready
+        bra     @loop
+@long:  lda     1,s                    ; asleep until a tick before it
+        sec
+        sbc     #OS_TICK_MS
+        sta     k_dl
+        lda     3,s
+        sbc     #0
+        sta     k_dl + 2
+        lda     #WQ_TIME
+        jsr     k_sleept
+        bcc     @loop
+        pla
+        pla
+        jmp     prog_guard             ; (P2) the guard changed at the switch: a fault
+@done:  pla
+        pla
         lda     #0
         clc
         rts

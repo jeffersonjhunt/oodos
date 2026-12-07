@@ -144,7 +144,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.2 build 23, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.2 build 24, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.2, build left 65535\r\n",
@@ -171,12 +171,12 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
     CHECK(screen.find("\ncontrols: ABD\n") != std::string::npos);
 
-    // Waiting in CON_IN: the program's record holds its S, D and data bank, as os_entry kept them; it is the running
-    // process, and its ID holds its pages, its direct page, its stack and its command line's page.
+    // Waiting in CON_IN: the program's record holds its S, D and data bank, as os_entry kept them; (P3) it sleeps on
+    // the key queue, and its ID holds its pages (its command line's page among them, beyond bank 0), its direct page
+    // and its stack.
     const uint32_t rec = m.rec();
-    CHECK(m.word(label(m, "k_cur")) == (rec & 0xFFFF));
     CHECK(m.rig.peek_physical(rec + PR_ID) == PID);
-    CHECK(m.rig.peek_physical(rec + PR_STATE) == 1);
+    CHECK(m.rig.peek_physical(rec + PR_STATE) == 4);
     const uint16_t dp = m.word(rec + PR_DP), stk = m.word(rec + PR_STACK), stksz = m.word(rec + PR_STKSZ);
     CHECK(m.word(rec + PR_SAVED) == dp);
     CHECK(m.rig.peek_physical(rec + PR_SAVEB) == m.rig.peek_physical(rec + PR_DBR)); // its data bank, as it started
@@ -185,7 +185,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(dp != 0); // not where vbcc linked its pseudo-registers: the call through a pointer read them through D
     const Held during = held(m, PID);
     CHECK(during.pages > 0);                      // (its segments: the loader's to size)
-    CHECK(during.pool == 2u + stksz / 256);       // its direct page, its stack, its command line's page (S7's P4)
+    CHECK(during.pool == 1u + stksz / 256);       // its direct page and its stack (P3: the command line not in bank 0)
 
     // Two keys on COM1: the first taken by CON_IN, the second seen by CON_STATUS, then taken.
     m.rig.type("kz");
@@ -195,8 +195,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(m.rig.screen_text().find("CTEST: exit code 42") != std::string::npos);
     CHECK(m.word(rec + PR_EXIT) == 42);
     CHECK(m.rig.peek_physical(rec + PR_STATE) == 0);
-    CHECK(m.word(label(m, "k_cur")) == (record(m, 2) & 0xFFFF)); // the shell, running again
-    CHECK(m.word(label(m, "k_prog")) == (record(m, 2) & 0xFFFF));
+    CHECK(m.rig.peek_physical(record(m, 2) + PR_STATE) == 4); // the shell again, (P3) asleep in CON_IN
     const Held after = held(m, PID);
     CHECK(after.pages == 0 && after.pool == 0);
     CHECK(memory_line(m) == before); // all of it back

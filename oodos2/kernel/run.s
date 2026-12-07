@@ -8,9 +8,13 @@
 ; prog_start). If anything fails, everything the ID holds is freed and the record
 ; is free again: the C never frees.
 ;
-; One program runs at a time (D8, single-tasking): PROC_RUN starts the child and waits, in the call, for its end;
-; the parent goes on with the child's exit code. So a program can run another, seven deep (K_PROCS less the kernel's
-; record), and each child's ID is its record's place: the second record is ID 2, and so on.
+; PROC_RUN starts the child and waits, in the call, for its end; the parent goes on with the child's exit code. So a
+; program can run another, as deep as the records and bank 0's pool allow, and each child's ID is its record's place
+; (the lowest free: question 8 (a)): the second record is ID 2, and so on. (P3: hw/future/sched.md, section 6) Programs
+; run beside each other too: PROC_START starts a child without waiting, PROC_WAIT collects one that ended, PROC_KILL
+; and PROC_KILLTREE end others, PROC_LIST lists them, PROC_YIELD gives up a slice, PROC_FG gives the console,
+; PROC_ADOPT takes orphans; group $04 at interface 2. A program's command line is in a page of its own beyond bank 0
+; (question 7: bank 0's pool is what limits the processes).
 ;
 ; (S8, hw/future/s8-shell.md) The system and the shell: at boot, sys_start mounts the card's SYSTEM.OOF as the volume
 ; SYSTEM: (the owner's decision of 2026-12-04, D6), makes it the kernel's current volume, and runs the shell,
@@ -20,12 +24,13 @@
 ; S7's ^R, START.816 on the first mounted volume, is gone with the idle loop.
 
         .include "kernel.inc"
+        .macpack longbranch
 
         .zeropage
 rn_p:           .res    4              ; a caller's block (+3 0)
 rn_path:        .res    4              ; the program's path (+3 0)
 rn_args:        .res    4              ; its command line, 0 for none (+3 0)
-rn_q:           .res    4              ; where its command line goes, bank 0 (+3 0)
+rn_q:           .res    4              ; where its command line goes (P3: beyond bank 0) (+3 0)
 
         .bss
 ld_args:        .res    LDA_SIZE       ; the loader's argument: fs.h's struct ld_args
@@ -35,7 +40,12 @@ rn_alen:        .res    2              ;   its command line's length
 rn_spg:         .res    2              ;   its stack's pages
 rn_dp:          .res    2              ;   its direct page
 rn_stk:         .res    2              ;   its stack's lowest address
-rn_cmd:         .res    2              ;   its command line's page
+rn_cmd:         .res    2              ;   its command line's page (P3: the page allocator's, beyond bank 0)
+rn_n:           .res    2              ; (P3) PROC_LIST's room left, PROC_KILLTREE's count
+rn_cnt:         .res    2              ;   PROC_LIST's entries filled, and the processes there are
+rn_root:        .res    2              ;   PROC_KILLTREE's root record; PROC_LIST's count of processes
+rn_off:         .res    2              ;   PROC_LIST's offset in the block
+rn_fl:          .res    1              ;   PROC_LIST's flags, a counter; PROC_ADOPT's setting
 rn_kstk:        .res    2              ;   (P2) its kernel stack
 sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 
@@ -51,6 +61,43 @@ sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 proc_run:
         .a16
         .i16
+        jsr     prb_load
+        bcs     @ret
+        ldx     rn_rec
+        jsr     k_runwait              ; (P2) started, and waited for: X its record, collected
+        bcc     :+
+        cmp     #0
+        bne     @kill
+        jmp     prog_guard             ; (P2) the caller's guard changed: it ends as a fault
+@kill:  jmp     prog_killed            ; (P3) the caller is to end (a kill, a Break): its child runs on
+:       lda     a:PR_WHY,x
+        and     #$00FF
+        pha
+        lda     a:PR_EXIT,x
+        plx
+        clc
+@ret:   rts
+
+; PROC_START: (P3) A/Y a block (PRB_), as PROC_RUN's: the program started beside the caller, which doesn't wait. A its
+; ID. It is in the background: the console stays the caller's (PROC_FG gives it). Its end is the caller's to collect
+; (PROC_WAIT), or its new parent's if the caller ends first (sched.s's k_ended). Errors as PROC_RUN's.
+proc_start:
+        .a16
+        .i16
+        jsr     prb_load
+        bcs     :+
+        ldx     rn_rec
+        jsr     k_start
+        lda     a:PR_ID,x
+        and     #$00FF
+        clc
+:       rts
+
+; prb_load: PROC_RUN's and PROC_START's block (A/Y) read and its program loaded (run_load): carry clear and rn_rec its
+; record; carry set and A the error. (P3) A caller that is to end (SF_KILL: PROC_KILLTREE's) starts nothing: E_BREAK.
+prb_load:
+        .a16
+        .i16
         sta     rn_p
         tya
         and     #$00FF
@@ -59,6 +106,13 @@ proc_run:
         and     #$00FF
         bne     :+
         lda     #E_NOFUNC
+        sec
+        rts
+:       ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        lda     #E_BREAK
         sec
         rts
 :       lda     [rn_p]                 ; PRB_LEN
@@ -82,19 +136,7 @@ proc_run:
         and     #$00FF
         sta     rn_args + 2
         stz     ld_args + LDA_DBR      ; (and LDA_FLAGS: none)
-        jsr     run_load
-        bcs     @ret
-        ldx     rn_rec
-        jsr     k_runwait              ; (P2) started, and waited for: X its record, collected
-        bcc     :+
-        jmp     prog_guard             ; (P2) the caller's guard changed: it ends as a fault (its child never ran)
-:       lda     a:PR_WHY,x
-        and     #$00FF
-        pha
-        lda     a:PR_EXIT,x
-        plx
-        clc
-@ret:   rts
+        jmp     run_load
 @badarg:
         lda     #E_BADARG
         sec
@@ -163,9 +205,401 @@ proc_cwd:
 :       sec
         rts
 
+; PROC_WAIT: (P3) A/Y a block (PWB_): a child of the caller that has ended collected, the one PWB_ID names or (0) any;
+; its ID, exit code and how it ended into the block, A its ID. With none ended yet, the caller sleeps on its own
+; record (os_wait: sched.s's k_ended wakes it at a child's end) and the call starts again; with PWF_NOHANG, E_BUSY.
+; E_NOTFOUND: no such child (or, for 0, no child at all). E_BADARG: the block's length or flags.
+proc_wait:
+        .a16
+        .i16
+        sta     rn_p
+        tya
+        and     #$00FF
+        sta     rn_p + 2
+        lda     [rn_p]                 ; PWB_LEN
+        cmp     #PWB_SIZE
+        jcc     @bad
+        ldy     #PWB_FLAGS
+        lda     [rn_p],y
+        bit     #.loword(~PWF_NOHANG)
+        jne     @bad
+        ldy     #PWB_ID
+        lda     [rn_p],y
+        beq     @any
+        cmp     #K_PROCS + 1
+        bcs     @nf
+        jsr     k_rec
+        jsr     rn_child
+        bcc     @nf
+        lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_ZOMBIE
+        beq     @got
+        bra     @none
+@any:   stz     rn_n                   ; the caller's children: one that has ended, else how many there are
+        ldx     #.loword(k_procs) + PR_SIZE
+@scan:  jsr     rn_child
+        bcc     @nx
+        lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_ZOMBIE
+        beq     @got
+        inc     rn_n
+@nx:    txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @scan
+        lda     rn_n
+        beq     @nf
+@none:  ldy     #PWB_FLAGS
+        lda     [rn_p],y
+        and     #PWF_NOHANG
+        bne     @busy
+        lda     K_CUR                  ; asleep until a child ends, then the call again
+        jmp     os_wait
+@got:   lda     a:PR_ID,x              ; X: the child that ended: told, then collected
+        and     #$00FF
+        ldy     #PWB_ID
+        sta     [rn_p],y
+        lda     a:PR_EXIT,x
+        ldy     #PWB_EXIT
+        sta     [rn_p],y
+        lda     a:PR_WHY,x
+        and     #$00FF
+        ldy     #PWB_HOW
+        sta     [rn_p],y
+        jsr     k_collect
+        lda     a:PR_ID,x
+        and     #$00FF
+        clc
+        rts
+@bad:   lda     #E_BADARG
+        sec
+        rts
+@nf:    lda     #E_NOTFOUND
+        sec
+        rts
+@busy:  lda     #E_BUSY
+        sec
+        rts
+
+; rn_child: carry set if record X is a child of the caller's, living or ended (not free, not loading). A16 XY16. X
+; and Y kept; A changed.
+rn_child:
+        .a16
+        .i16
+        lda     a:PR_STATE,x
+        and     #$00FF
+        beq     @no
+        cmp     #PS_LOADING
+        beq     @no
+        phy
+        ldy     K_CUR
+        lda     a:PR_PARENT,x
+        eor     a:PR_ID,y              ; (its parent's ID against the caller's: the low bytes)
+        ply
+        and     #$00FF
+        bne     @no
+        sec
+        rts
+@no:    clc
+        rts
+
+; rn_live: A a process ID: X its record if it is a living process (running, ready or asleep), carry clear; else carry
+; set and A E_NOTFOUND. A16 XY16. Y kept.
+rn_live:
+        .a16
+        .i16
+        cmp     #1
+        bcc     @nf
+        cmp     #K_PROCS + 1
+        bcs     @nf
+        jsr     k_rec
+        jsr     k_live
+        bcc     @nf
+        clc
+        rts
+@nf:    lda     #E_NOTFOUND
+        sec
+        rts
+
+; PROC_KILL: (P3) A a process ID: it ends as Break would end it (E_BREAK, PW_BREAK: question 6 (a)) at its next safe
+; point (sched.s's k_mark), the caller not waiting. A 0. E_BADARG: OODOS's own (1), or the caller (OS_EXIT is that).
+; E_NOTFOUND: no such process running (an ID not taken, or one that has ended).
+proc_kill:
+        .a16
+        .i16
+        cmp     #1
+        beq     @bad
+        jsr     rn_live
+        bcs     @ret
+        cpx     K_CUR
+        beq     @bad
+        lda     #SF_KILL
+        jsr     k_mark
+        lda     #0
+        clc
+@ret:   rts
+@bad:   lda     #E_BADARG
+        sec
+        rts
+
+; PROC_LIST: (P3) A/Y a block (PLB_), its PLB_LEN the room (PLB_ENTRY at least): an entry (PLE_) for each process,
+; ended ones still to be collected among them, as many as fit, in ID order; PLB_LEN the bytes filled and PLB_COUNT the
+; entries. A the processes there are. E_BADARG: the room under PLB_ENTRY.
+proc_list:
+        .a16
+        .i16
+        sta     rn_p
+        tya
+        and     #$00FF
+        sta     rn_p + 2
+        lda     [rn_p]                 ; PLB_LEN: the room
+        cmp     #PLB_ENTRY
+        bcs     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       sec
+        sbc     #PLB_ENTRY
+        sta     rn_n                   ; the room for entries
+        stz     rn_cnt                 ; the entries filled
+        stz     rn_root                ; the processes there are
+        lda     #PLB_ENTRY
+        sta     rn_off
+        ldx     #.loword(k_procs)
+@rec:   lda     a:PR_STATE,x
+        and     #$00FF
+        jeq     @nx                    ; (free)
+        cmp     #PS_LOADING
+        jeq     @nx
+        inc     rn_root
+        lda     rn_n
+        cmp     #PLE_SIZE
+        jcc     @nx                    ; no room for it
+        sbc     #PLE_SIZE
+        sta     rn_n
+        inc     rn_cnt
+        ldy     rn_off
+        A8
+        lda     a:PR_ID,x
+        sta     [rn_p],y
+        iny
+        lda     a:PR_PARENT,x
+        sta     [rn_p],y
+        iny
+        lda     a:PR_STATE,x
+        cmp     #PS_RUNNING
+        bne     :+
+        lda     #PLS_RUNNING
+        bra     @st
+:       cmp     #PS_READY
+        bne     :+
+        lda     #PLS_READY
+        bra     @st
+:       cmp     #PS_SLEEP
+        bne     :+
+        lda     #PLS_WAITING
+        bra     @st
+:       lda     #PLS_ENDED
+@st:    sta     [rn_p],y
+        iny
+        stz     rn_fl
+        cpx     k_fg
+        bne     :+
+        lda     #PLF_FG
+        tsb     rn_fl
+:       lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        beq     :+
+        lda     #PLF_KERNEL
+        tsb     rn_fl
+:       lda     a:PR_SFLAGS,x
+        and     #SF_ADOPT
+        beq     :+
+        lda     #PLF_ADOPT
+        tsb     rn_fl
+:       lda     rn_fl
+        sta     [rn_p],y
+        iny
+        phx
+        lda     #PLE_TICKS - PLE_NAME
+        sta     rn_fl
+:       lda     a:PR_NAME,x
+        sta     [rn_p],y
+        inx
+        iny
+        dec     rn_fl
+        bne     :-
+        plx
+        A16
+        lda     a:PR_TICKS,x
+        sta     [rn_p],y
+        iny
+        iny
+        lda     a:PR_TICKS + 2,x
+        sta     [rn_p],y
+        lda     rn_off
+        clc
+        adc     #PLE_SIZE
+        sta     rn_off
+@nx:    txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        jcc     @rec
+        lda     rn_off
+        sta     [rn_p]                 ; PLB_LEN: the bytes filled
+        ldy     #PLB_COUNT
+        lda     rn_cnt
+        sta     [rn_p],y
+        lda     rn_root
+        clc
+        rts
+        .assert PLE_ID = 0 && PLE_PARENT = 1 && PLE_STATE = 2 && PLE_FLAGS = 3 && PLE_NAME = 4, error, "proc_list"
+        .assert PLE_TICKS = 20 && PLE_SIZE = 24, error, "proc_list: PLE_TICKS"
+
+; PROC_YIELD: (P3) the rest of the caller's slice given up (sched.s's k_yield): back when its turn comes, at once if no
+; other process is ready. A 0.
+proc_yield:
+        .a16
+        .i16
+        jsr     k_yield
+        lda     #0
+        clc
+        rts
+
+; PROC_FG: (P3) A a process ID: the console (its keys and Break) given to it (sched.s's k_setfg; question 10 (a)). A
+; the ID that had it: the caller's. E_BUSY: the caller isn't the foreground (only the foreground gives it).
+; E_NOTFOUND: no such process running. E_BADARG: OODOS's own (1), whose thread reads no keys while it runs the shell.
+proc_fg:
+        .a16
+        .i16
+        ldx     K_CUR
+        cpx     k_fg
+        beq     :+
+        lda     #E_BUSY
+        sec
+        rts
+:       cmp     #1
+        bne     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       jsr     rn_live
+        bcs     @ret
+        jsr     k_setfg
+        ldx     K_CUR
+        lda     a:PR_ID,x
+        and     #$00FF
+        clc
+@ret:   rts
+
+; PROC_ADOPT: (P3) A 1: the caller takes the orphans of its descendants (SF_ADOPT: sched.s's k_ended gives them to
+; their nearest living ancestor that has asked); 0: it stops. A the setting it had, 0 or 1. E_BADARG: A over 1.
+proc_adopt:
+        .a16
+        .i16
+        cmp     #2
+        bcc     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       tay
+        ldx     K_CUR
+        ILOCK   sched                  ; (PR_SFLAGS: a Break's mark may come at an interrupt's exit)
+        A8
+        lda     a:PR_SFLAGS,x
+        and     #SF_ADOPT
+        sta     rn_fl
+        lda     a:PR_SFLAGS,x
+        and     #<~SF_ADOPT
+        cpy     #0
+        beq     :+
+        ora     #SF_ADOPT
+:       sta     a:PR_SFLAGS,x
+        A16
+        IUNLOCK sched
+        lda     rn_fl
+        and     #SF_ADOPT
+        beq     :+
+        lda     #1
+:       clc
+        rts
+
+; PROC_KILLTREE: (P3) A a process ID: it and every descendant of it marked to end as PROC_KILL marks one (E_BREAK,
+; PW_BREAK) at each one's next safe point; A 0: the caller's descendants, not the caller. All are marked in one pass
+; under the kernel lock, which a start (PROC_START, PROC_RUN) needs too, and a marked process starts nothing
+; (E_BREAK), so none escapes by starting one meanwhile. A how many were marked. E_BADARG: OODOS's own (1), or a tree
+; that holds the caller (0 is how the caller ends all below it). E_NOTFOUND: no such process running.
+proc_killtree:
+        .a16
+        .i16
+        cmp     #0
+        beq     @mine
+        cmp     #1
+        beq     @bad
+        jsr     rn_live
+        bcs     @ret
+        stx     rn_root
+        txy
+        ldx     K_CUR
+        jsr     k_desc                 ; the caller in the tree?
+        bcs     @bad
+        lda     #1                     ; the root marked too
+        bra     @go
+@mine:  lda     K_CUR
+        sta     rn_root
+        lda     #0
+@go:    sta     rn_cnt
+        stz     rn_n
+        ldx     #.loword(k_procs) + PR_SIZE
+@rec:   jsr     k_live
+        bcc     @nx
+        cpx     rn_root
+        bne     :+
+        lda     rn_cnt
+        beq     @nx
+        bra     @mark
+:       ldy     rn_root
+        jsr     k_desc
+        bcc     @nx
+@mark:  lda     #SF_KILL
+        jsr     k_mark
+        inc     rn_n
+@nx:    txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @rec
+        lda     rn_n
+        clc
+@ret:   rts
+@bad:   lda     #E_BADARG
+        sec
+        rts
+
+; $040A: PROC_HOLD's number (sched.md, section 9: stage P6), no function yet.
+proc_none:
+        .a16
+        .i16
+        lda     #E_NOFUNC
+        sec
+        rts
+
         .rodata
 g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self), .loword(proc_cwd)
+                .word   .loword(proc_start), .loword(proc_wait), .loword(proc_kill), .loword(proc_list) ; (P3)
+                .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_none), .loword(proc_adopt)
+                .word   .loword(proc_killtree)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
+        .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
+        .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_ADOPT = $040B, error, "g_proc"
+        .assert PROC_KILLTREE = $040C, error, "g_proc"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code
 
@@ -267,7 +701,9 @@ run_load:
         lda     ofs_res
         beq     :+
         jmp     run_fail
-:       ;  From the bank 0 pool, the ID's too: its direct page, its stack, its command line's page.
+:       ;  From the bank 0 pool, the ID's too: its direct page and its stack; (P3) its command line's page from the
+        ;  page allocator, beyond bank 0 (hw/future/sched.md, section 8, option 2: "a page of its own" and a 24-bit
+        ;  pointer are what the book promises).
         lda     ld_args + LDA_DP
         clc
         adc     #$00FF
@@ -296,10 +732,11 @@ run_load:
 :       stx     rn_stk
         lda     rn_id
         ldx     #1
-        jsr     b0_alloc
+        ldy     #MF_NOCROSS
+        jsr     mem_alloc
         bcc     :+
         jmp     run_nomem
-:       stx     rn_cmd
+:       stx     rn_cmd                 ; (its page: the bank in the high byte)
         lda     #OWN_KERNEL            ; (P2) its kernel stack: the kernel's, so that its own end (k_owner_free)
         ldx     #K_KSTK_PAGES          ;   doesn't free what it runs on, but private, its alone. Taken last, so a
         jsr     b0_alloc_priv          ;   failure has nothing of the kernel's to give back
@@ -311,11 +748,15 @@ run_load:
         sta     f:$000000,x
         ldx     rn_stk
         sta     f:$000000,x
+        lda     rn_cmd                 ; the command line copied in, 0-ended
+        xba
+        pha
+        and     #$FF00
+        sta     rn_q
+        pla
+        and     #$00FF
+        sta     rn_q + 2
         A8
-        ldx     rn_cmd
-        ;  The command line copied in, 0-ended.
-        stx     rn_q
-        stz     rn_q + 2
         ldy     #0
         cpy     rn_alen
         beq     @end
@@ -341,9 +782,10 @@ run_load:
         lda     ld_args + LDA_ENTRY + 2
         and     #$00FF
         sta     a:PR_ENTRY + 2,x
-        lda     rn_cmd
+        lda     rn_q
         sta     a:PR_ARGS,x
-        stz     a:PR_ARGS + 2,x        ; (bank 0)
+        lda     rn_q + 2
+        sta     a:PR_ARGS + 2,x        ; (its bank; +3 0)
         lda     rn_kstk
         sta     a:PR_KSTK,x            ; (P2)
         A8

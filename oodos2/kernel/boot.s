@@ -240,13 +240,16 @@ k_console:
         .i16
         ldx     #.loword(s_console)
         jsr     k_puts
-@loop:  jsr     k_reap                 ; (P2) the reaper: a zombie no parent will collect (none until P3's orphans)
+@loop:  jsr     k_reap                 ; (P2) the reaper: (P3) the orphans that ended, collected
         jsr     k_notices              ; an unclaimed IRQ silenced, an SD card put in or taken out: said here
         bit     k_brk
         bpl     :+
         jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
 :       jsr     k_key                  ; (P9) the key queue: COM1's and the USB keyboard's
-        bcc     @loop
+        bcs     :+
+        jsr     kc_wait                ; (P3) none: asleep until one comes, or the next tick
+        bra     @loop
+:
         cmp     #$14                   ; ^T: the status
         bne     :+
         jsr     status
@@ -258,6 +261,27 @@ k_console:
         bra     k_console
 :       jsr     k_putc
         bra     @loop
+
+; kc_wait: (P3: hw/future/sched.md, section 5) the kernel's console asleep until a key comes (WQ_KEY: kbd.s's kq_put
+; wakes it), a Break is given to it (sched.s's k_brkgo), or a tick has passed, so other processes (orphans of a shell
+; that couldn't be run again) have the CPU meanwhile and it still looks at its notices and the reaper each tick. A 8
+; bits, X and Y 16; A, X and Y changed.
+kc_wait:
+        .a8
+        .i16
+        jsr     k_ms_read
+        A16
+        txa
+        clc
+        adc     #OS_TICK_MS
+        sta     k_dl
+        tya
+        adc     #0
+        sta     k_dl + 2
+        lda     #WQ_KEY
+        jsr     k_sleept               ; (OODOS's own: a changed guard is said and halted there)
+        A8
+        rts
 
 ; rec_refused: X the message's address in this bank (A 16 bits, X and Y 16). Said on the ROM's console with the
 ; record's length and version as it gave them, then back to the ROM by RTL. The stack, D and the data bank are as

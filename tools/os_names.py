@@ -24,7 +24,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INC = os.path.join(ROOT, "oodos2", "include", "os.inc")
 HDR = os.path.join(ROOT, "oodos2", "include", "os.h")
-NAME = re.compile(r"^(OS_|CON_|MEM_|MAF_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PW_|IN[KO]?_|IE[KF]_|IRF_|ISF_|ICW_|ICC_|TM_|SIO_|SRF_|SS[EF]_|VID_|VFMT_|VSF_|VLT_|VCF_|VLW_|VLF_|VDW_|VDF_|VIF_|VOP_|SND_|SNF_|SOP_|STF_|SMF_|SSRC_|SNR_|SEV_)")
+NAME = re.compile(r"^(OS_|CON_|MEM_|MAF_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PWF?_|PL[SF]_|IN[KO]?_|IE[KF]_|IRF_|ISF_|ICW_|ICC_|TM_|SIO_|SRF_|SS[EF]_|VID_|VFMT_|VSF_|VLT_|VCF_|VLW_|VLF_|VDW_|VDF_|VIF_|VOP_|SND_|SNF_|SOP_|STF_|SMF_|SSRC_|SNR_|SEV_)")
 SKIP = {"OS_CALL", "OS_INC"}
 
 

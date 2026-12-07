@@ -661,13 +661,9 @@ in_read:
         lda     [dv_p],y
         and     #IRF_WAIT
         beq     @take
-        cli                            ; waiting: the handler fills it
-        jsr     kb_poll                ; (a source not on its interrupt read here)
-        bit     k_brk
-        bpl     @look
-        ldx     K_PROG
-        beq     @look
-        jmp     prog_break
+        cli                            ; waiting: the handler fills it (a source not on its interrupt is read by kb_poll
+        A16                            ;   at the call's top)
+        jmp     os_yagain              ; (P3: hw/future/sched.md, section 5) the CPU yielded, then the call again
 @take:  ldy     #0                     ; Y: the caller's buffer's offset
 @one:   lda     iq_tail
         cmp     iq_head

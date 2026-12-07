@@ -63,6 +63,15 @@ PROC_RUN        = $0400                ; run the program at a path with a comman
 PROC_ARGS       = $0401                ; the running program's command line: A its address, X its bank
 PROC_SELF       = $0402                ; A the running program's process ID, X its parent's
 PROC_CWD        = $0403                ; the current volume and folder as a path (CWB_); A its length
+; (OODOS 2.3, interface 2: hw/future/sched.md, stage P3) programs beside each other
+PROC_START      = $0404                ; run the program at a path beside the caller (PRB_), not waiting; A its ID
+PROC_WAIT       = $0405                ; wait for a child's end and collect it (PWB_); A its ID
+PROC_KILL       = $0406                ; end the process A, as Break would, at its next safe point
+PROC_LIST       = $0407                ; the processes, into a block (PLB_); A how many there are
+PROC_YIELD      = $0408                ; give up the rest of the caller's slice
+PROC_FG         = $0409                ; give the console (its keys and Break) to process A; A the one that had it
+PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's descendants; 0: stop; A as it was
+PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
 ; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
 ; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
@@ -123,9 +132,10 @@ OS_GROUPS       = $15                  ; groups $00-$14: those with no functions
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
 OS_IFACE_CON    = 1                    ; group $01's
-OS_IFACE_MEM    = 1                    ; group $02's, memory (S12f)
+OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
-OS_IFACE_PROC   = 1                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader)
+OS_IFACE_PROC   = 2                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
+                                       ; PROC_KILLTREE (but $040A), OODOS 2.3
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
@@ -211,6 +221,7 @@ MEM_BANK        = 256                  ; a bank's pages (64 KB): a block within 
 MAF_CROSS       = $0001                ; MAB_FLAGS: the block may cross banks (without it, it is within one);
 MAF_BANK        = $0002                ;   it starts on a bank's start;
 MAF_INBANK      = $0004                ;   it is in the bank MAB_BANK names (not with MAF_CROSS)
+MAF_SHARED      = $0008                ;   (interface 2) it is shared with another process running beside the caller
 MAB_LEN         = 0                    ; 2: its length, MAB_SIZE at least
 MAB_FLAGS       = 2                    ; 2: MAF_ bits; the others reserved, 0
 MAB_PAGES       = 4                    ; 2: the pages, 1 or more (MEM_BANK at most without MAF_CROSS)
@@ -224,7 +235,8 @@ MIB_LARGEST1    = 8                    ; 2: the longest free run within one bank
 MIB_HELD        = 10                   ; 2: the pages the caller holds: its segments and its blocks
 MIB_BLOCKS      = 12                   ; 2: the caller's blocks (MEM_ALLOC's)
 MIB_BPAGES      = 14                   ; 2: their pages
-MIB_POOL        = 16                   ; 2: bank 0's pages the caller holds: its direct page, stack and command line
+MIB_POOL        = 16                   ; 2: bank 0's pages the caller holds: its direct page and stack (and before
+                                       ;   OODOS 2.3, its command line's page)
 MIB_SIZE        = 18
 
 ; --- group $03, files: limits, flags and the blocks (os.h's structs, byte for byte) ------------------------------
@@ -357,6 +369,33 @@ PRB_FLAGS       = 2                    ; 2: reserved, 0
 PRB_PATH        = 4                    ; 4: the program's 0-ended path: a .816 file, or a bundle (its COMMAND.816)
 PRB_ARGS        = 8                    ; 4: its 0-ended command line, or 0 for none
 PRB_SIZE        = 12
+; (interface 2) PROC_WAIT's block
+PWB_LEN         = 0                    ; 2: its length, 10
+PWB_FLAGS       = 2                    ; 2: PWF_ bits; the others reserved, 0
+PWB_ID          = 4                    ; 2: in, the child's ID, 0 for any child; out, the child collected
+PWB_EXIT        = 6                    ; 2: out: its exit code
+PWB_HOW         = 8                    ; 2: out: how it ended (PW_)
+PWB_SIZE        = 10
+PWF_NOHANG      = $0001                ; PWB_FLAGS: don't wait: E_BUSY if no such child has ended yet
+; (interface 2) PROC_LIST's block: a header, then an entry for each process, as many as fit
+PLB_LEN         = 0                    ; 2: in, the block's room (PLB_ENTRY at least); out, the bytes filled
+PLB_COUNT       = 2                    ; 2: out: the entries filled
+PLB_ENTRY       = 4                    ; PLE_SIZE bytes each, from here
+PLE_ID          = 0                    ; 1: the process's ID
+PLE_PARENT      = 1                    ; 1: its parent's (0 for OODOS's own)
+PLE_STATE       = 2                    ; 1: PLS_
+PLE_FLAGS       = 3                    ; 1: PLF_ bits
+PLE_NAME        = 4                    ; 16: its name, ASCII, 0-padded
+PLE_TICKS       = 20                   ; 4: the ticks it has run
+PLE_SIZE        = 24
+PLS_READY       = 1                    ; PLE_STATE: ready, waiting for the CPU
+PLS_RUNNING     = 2                    ;   on the CPU
+PLS_WAITING     = 3                    ;   waiting for something (a key, a time, a child)
+PLS_ENDED       = 4                    ;   ended, its exit code kept until its parent collects it
+PLF_FG          = $01                  ; PLE_FLAGS: it has the console (the foreground)
+PLF_HOLD        = $02                  ;   it holds the CPU (reserved: PROC_HOLD isn't built yet), 0
+PLF_KERNEL      = $04                  ;   OODOS's own process
+PLF_ADOPT       = $08                  ;   it takes its descendants' orphans (PROC_ADOPT)
 ; PROC_CWD's
 CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included

@@ -12,10 +12,11 @@
 ;     bank registered for n (k_irqh, irq.s), and calls its handler with A 8 bits (the ID), X and Y 16, interrupts off:
 ;     (P1) by an RTL to the handler's address, with its own return pushed under it, so it writes no global and two
 ;     CPUs could run it at once (hw/future/sched.md, section 1). The handler returns by RTL, and the dispatcher puts
-;     it all back and returns by RTI. An ID no driver has registered goes to the kernel's irq_unclaimed. A Break
-;     noted while the handler ran (k_brk: the NMI found the kernel's code) is taken up on the way out, by oscall.s's
-;     nmi_k with the stack as an NMI there would leave it: the key's own interrupt comes with the Pause key's NMI, and
-;     a program interrupted in its own code is ended, not left running with the Break pending (S4's P9).
+;     it all back and returns by RTI. An ID no driver has registered goes to the kernel's irq_unclaimed. (P3) On the
+;     way out, if its CPU's switch flag or Break's is set (K_RESCHED, K_BRKP), sched.s's k_iexit instead: a Break
+;     noted while the handler ran (the NMI found the kernel's code) given to the foreground, which is ended at once if
+;     it was interrupted in its own code (S4's P9: the key's own interrupt comes with the Pause key's NMI); and the
+;     switch, if the interrupted context holds no lock.
 ;   - the spurious entry (IVBASE's 15: the bridge found no card when it polled) counts it and returns;
 ;   - NMI (Break), BRK and COP (native), S4: to oscall.s, with the interrupted A kept on the stack. Break ends a
 ;     running program (or is noted, at the idle loop); BRK and COP end a program that ran them, and are a fault in
@@ -97,19 +98,19 @@ irq_disp:
         lsr     a                      ; A: the ID (IH_SIZE is 8)
         rtl                            ; into the handler
 @back:  AXY16
+        lda     f:K_RESCHED            ; (P3) this CPU's switch flag, and in the high byte a Break not yet given out
+        bne     @slow
         pla
         tcs                            ; the interrupted stack again
         pld
         plb
         ply
         plx
-        lda     f:k_brk                ; (the interrupted A is still on the stack)
-        and     #$0080
-        bne     @brk
         pla
         rti
-@brk:   jml     nmi_k                  ; a Break that came while the handler ran (noted, as in the kernel's code): as
-                                       ; if it came now, so a program's own code interrupted is ended (S4's P9)
+@slow:  jml     k_iexit                ; (P3) sched.s: Break to the foreground, an end, or the switch (S4's P9's case,
+                                       ; a Break that came while the handler ran, among them)
+        .assert PC_BRK = PC_RESCHED + 1, error, "irq_disp: the two flags one word"
         .assert IH_SIZE = 8, error, "irq_disp: the ID is X / 8"
         .assert ^k_cpu = OS_BANK, error, "irq_disp: k_cpu in the kernel's bank"
 

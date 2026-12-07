@@ -55,6 +55,14 @@
 #define PROC_ARGS       0x0401u /* the running program's command line */
 #define PROC_SELF       0x0402u /* the running program's process ID, and its parent's */
 #define PROC_CWD        0x0403u /* the current volume and folder, as a path */
+#define PROC_START      0x0404u /* (interface 2) run a program beside the caller, not waiting; its ID */
+#define PROC_WAIT       0x0405u /*   wait for a child's end and collect it; its ID */
+#define PROC_KILL       0x0406u /*   end a process, as Break would */
+#define PROC_LIST       0x0407u /*   the processes, into a block; how many there are */
+#define PROC_YIELD      0x0408u /*   the rest of the caller's slice given up */
+#define PROC_FG         0x0409u /*   the console given to a process (by the foreground); the ID that had it */
+#define PROC_ADOPT      0x040Bu /*   the caller takes its descendants' orphans (1) or stops (0); the old setting */
+#define PROC_KILLTREE   0x040Cu /*   end a process and its descendants (0: the caller's); how many */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
 #define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
@@ -102,9 +110,9 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
 #define OS_IFACE_SYS    4u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT */
 #define OS_IFACE_CON    1u
-#define OS_IFACE_MEM    1u      /* group $02's, memory (S12f) */
+#define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
-#define OS_IFACE_PROC   1u      /* group $04's, when OOFS.BIN is loaded (else 0) */
+#define OS_IFACE_PROC   2u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_KILLTREE, 2.3 */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
 #define OS_IFACE_IN     3u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1) */
@@ -186,6 +194,7 @@ struct os_status {
 #define MAF_CROSS       0x0001u /* mem_alloc's flags: the block may cross banks */
 #define MAF_BANK        0x0002u /*   it starts on a bank's start */
 #define MAF_INBANK      0x0004u /*   it is in the bank given (2 or more; not with MAF_CROSS) */
+#define MAF_SHARED      0x0008u /*   (interface 2) it is shared with another process running beside the caller */
 struct mem_block {              /* MEM_ALLOC's block (os.inc's MAB_): A and X the address */
     uint16_t len;               /* its length, sizeof */
     uint16_t flags;             /* MAF_ */
@@ -328,6 +337,30 @@ struct proc_run {               /* PROC_RUN: A the exit code, X how it ended (PW
     const char *path;           /* a .816 file, or a bundle folder (its COMMAND.816) */
     const char *args;           /* the command line, 0-ended, or 0 for none */
 };
+struct proc_wait {              /* PROC_WAIT (interface 2): A the child's ID */
+    uint16_t len, flags;        /* flags: PWF_ */
+    uint16_t id;                /* in: the child's ID, 0 for any; out: the child collected */
+    uint16_t code, how;         /* out: its exit code, how it ended (PW_) */
+};
+#define PWF_NOHANG      0x0001u /* proc_wait's flags: don't wait: E_BUSY if no such child has ended */
+struct proc_entry {             /* PROC_LIST's entry */
+    uint8_t id, parent, state, flags; /* state: PLS_; flags: PLF_ */
+    char name[16];              /* 0-padded */
+    uint32_t ticks;             /* the ticks it has run */
+};
+struct proc_list {              /* PROC_LIST (interface 2): A how many processes there are */
+    uint16_t len;               /* in: the block's room, 4 at least; out: the bytes filled */
+    uint16_t count;             /* out: the entries filled */
+    struct proc_entry e[1];     /* as many as the room holds */
+};
+#define PLS_READY       1u      /* proc_entry's state: ready, waiting for the CPU */
+#define PLS_RUNNING     2u      /*   on the CPU */
+#define PLS_WAITING     3u      /*   waiting for something (a key, a time, a child) */
+#define PLS_ENDED       4u      /*   ended, its exit code kept until its parent collects it */
+#define PLF_FG          0x01u   /* proc_entry's flags: it has the console */
+#define PLF_HOLD        0x02u   /*   (reserved, 0) */
+#define PLF_KERNEL      0x04u   /*   OODOS's own process */
+#define PLF_ADOPT       0x08u   /*   it takes its descendants' orphans */
 struct proc_cwd {               /* PROC_CWD: A the path's length */
     uint16_t len, cap;          /* cap: buf's room, its 0 included */
     char *buf;
@@ -709,6 +742,14 @@ unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *
 const char *proc_args(void);                    /* the command line ("" for none) */
 unsigned proc_self(unsigned *id, unsigned *parent);
 unsigned proc_cwd(char *buf, unsigned cap, unsigned *len);
+unsigned proc_start(const char *path, const char *args, unsigned *id);           /* (interface 2) not waiting */
+unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how); /* id 0: any child */
+unsigned proc_kill(unsigned id);
+unsigned proc_list(struct proc_list *b, unsigned *n);   /* b->len set first; n: the processes there are */
+unsigned proc_yield(void);
+unsigned proc_fg(unsigned id, unsigned *had);
+unsigned proc_adopt(unsigned on, unsigned *was);
+unsigned proc_killtree(unsigned id, unsigned *n);       /* id 0: the caller's descendants */
 
 /* Group $10, video (S12b). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned vid_info(struct vid_info *b);          /* b->len set first */

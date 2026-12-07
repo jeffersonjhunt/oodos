@@ -10,10 +10,12 @@ program.
 
 A `.816` program starts as [chapter 6](06-the-816-format.md#how-a-program-starts) says: its segments wherever OODOS
 put them, A its process ID, **X and Y its command line**, D its own direct page, S its stack, the data bank its data
-segment's. **One program runs at a time**: one that runs another waits in `PROC_RUN` until the child ends, gets its
-exit code and how it ended, and goes on. The child starts with its parent's current volume and folder, and its
-own process ID (the next free one: a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.md#os-0402)).
-Programs nest up to seven deep.
+segment's. **A program runs as if it were alone**: its parent waits in `PROC_RUN` until it ends, and it has the
+console. Other programs may run beside it in the background (OODOS 2.3: [`PROC_START`](03-function-reference.md#os-0404),
+and below); it can't see them but by [`PROC_LIST`](03-function-reference.md#os-0407), and shares the CPU with them.
+One that runs another waits in `PROC_RUN` until the child ends, gets its exit code and how it ended, and goes on.
+The child starts with its parent's current volume and folder, and its own process ID (the lowest one free, up to 64:
+a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.md#os-0402)).
 
 **The shell is a program too** ([hw/future/s8-shell.md](../../hw/future/s8-shell.md)). At boot the
 kernel mounts the card's `SYSTEM.OOF` as `SYSTEM:` and runs `SYSTEM:/System/SHELL.816` as process 2, with the path
@@ -34,7 +36,7 @@ own, and that ID owns, each freed when it ends:
 - its segments, wherever the loader put them;
 - a direct page of its own, a page of bank 0's pool;
 - its stack, from the same pool;
-- its command line, in a page of its own.
+- its command line, in a page of its own (from OODOS 2.3 outside bank 0: X and Y are a 24-bit pointer, Y its bank).
 
 It starts in native mode, **A, X and Y 16 bits**, decimal clear, **interrupts on**; **A** its process ID, **X and Y**
 its command line, **D** its direct page (wherever the pool put it: a program never assumes its address), **S** its
@@ -99,10 +101,14 @@ The kernel says nothing when a program ends: its parent reports the end (the she
 Whichever way it ends, **its files are closed, then its devices are put back as they were before it opened them
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)), and then everything its ID holds is freed**: its segments or pages,
 its direct page, its stack and its command line, and the blocks it allocated and didn't free. Its process record
-keeps its exit code until the next program. Then its parent's `PROC_RUN` returns the code and how it ended
-(`PW_EXIT`, `PW_BREAK` or `PW_FAULT`): the end is the parent's to report. Break and a fault end only the running program, never its parent.
+keeps its exit code until its parent collects it: its parent's `PROC_RUN` returns the code and how it ended
+(`PW_EXIT`, `PW_BREAK` or `PW_FAULT`), or, for a program started by `PROC_START`, its parent's
+[`PROC_WAIT`](03-function-reference.md#os-0405) does: the end is the parent's to report. Break and a fault end only
+the program, never its parent. [`PROC_KILL`](03-function-reference.md#os-0406) ends a program as Break would
+(`E_BREAK`, `PW_BREAK`).
 
-**Break** while the program runs its own code ends it at once. While it is inside a call, OODOS ends it when the
+**Break** is the foreground's (below): while the program that has the console runs its own code, Break ends it at
+once. While it is inside a call, OODOS ends it when the
 call returns, or while the call waits (a program waiting in [`CON_IN`](03-function-reference.md#os-0101) for a key
 is ended by Break). **Break throws away the keys typed ahead**, in the console's queue, so that what was typed for
 the program stopped doesn't reach the shell. Break at the shell's prompt ends the shell, like any
@@ -113,6 +119,29 @@ volumes first. [`$0006 OS_MONITOR`](03-function-reference.md#os-0006) does the s
 `MONITOR`).
 
 **^C** isn't read by OODOS: it is a key like any other, for the program to read, from COM1 or the USB keyboard.
+
+## Programs side by side
+
+From OODOS 2.3 a program can start another without waiting for it, by
+[`$0404 PROC_START`](03-function-reference.md#os-0404), and collect its end later by
+[`$0405 PROC_WAIT`](03-function-reference.md#os-0405). The programs running then **share the CPU**: each runs for a
+slice of the tick (10 ms) at a time, the foreground for two ticks to a background program's one, and is put aside
+for the next one ready when its slice is used, wherever it is in its own code. A program waiting in a call (for a key
+in `CON_IN`, a time in [`TM_SLEEP`](03-function-reference.md#os-1304), a child in `PROC_WAIT`) uses no CPU until what
+it waits for comes; one that polls should give up the rest of its slice between looks,
+[`$0408 PROC_YIELD`](03-function-reference.md#os-0408). A program that never makes a call still gets only its share:
+a hung one doesn't stop the others, and [`PROC_KILL`](03-function-reference.md#os-0406) ends it.
+
+**The console is the foreground's.** One process at a time has it: it gets the keys and Break ends it. A program run
+by `PROC_RUN` from the foreground has it until it ends; one started by `PROC_START` is in the background, where
+`CON_IN` waits until it is given the console ([`$0409 PROC_FG`](03-function-reference.md#os-0409)) and
+[`CON_STATUS`](03-function-reference.md#os-0102) says no key. Its output still goes to the console. When the
+foreground ends, the console goes back to its parent.
+
+**A program's children outlive it.** If it ends while a child it started is still running, the child goes to its
+nearest ancestor that asked for orphans ([`$040B PROC_ADOPT`](03-function-reference.md#os-040b)), which can collect
+it, or, with none, to OODOS, which collects it when it ends.
+[`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) ends a process and everything it started.
 
 ## While it runs
 

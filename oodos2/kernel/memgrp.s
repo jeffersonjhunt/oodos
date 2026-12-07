@@ -7,7 +7,8 @@
 ; k_owner_free last). A child's blocks are its own ID's, freed at its end.
 ;
 ; The unit is the allocator's, a page of 256 bytes. A block is within one bank unless the caller asks it may cross
-; (MAF_CROSS); it may ask for a bank's start (MAF_BANK) or a given bank (MAF_INBANK). Every block is in the CPU's RAM,
+; (MAF_CROSS); it may ask for a bank's start (MAF_BANK) or a given bank (MAF_INBANK); (P3, interface 2) and that it
+; is shared with another process running beside the caller (MAF_SHARED: the run marked MF_SHARED). Every block is in the CPU's RAM,
 ; which ends below $F00000 (kernel.inc's K_PAGES_MAX), and never in banks 0 and 1 (mem_init holds them, OWN_FIXED).
 ;
 ; Each handler as oscall.s's table calls it: A and Y the caller's, A, X and Y 16 bits, the kernel's D and data bank;
@@ -52,7 +53,7 @@ mem_alloc_h:
         ldy     #MAB_FLAGS
         lda     [mg_p],y
         sta     mg_flags
-        bit     #.loword(~(MAF_CROSS | MAF_BANK | MAF_INBANK))
+        bit     #.loword(~(MAF_CROSS | MAF_BANK | MAF_INBANK | MAF_SHARED))
         bne     @badarg
         ldy     #MAB_PAGES
         lda     [mg_p],y
@@ -83,6 +84,12 @@ mem_alloc_h:
         beq     :+
         lda     mg_mf
         ora     #MF_BANK
+        sta     mg_mf
+:       lda     mg_flags               ; (P3, interface 2) shared with a process running beside the caller: the run
+        and     #MAF_SHARED            ;   marked so (MF_SHARED), for a bridge's cache one day (hw/future/sched.md,
+        beq     :+                     ;   section 8); on one CPU nothing else changes
+        lda     mg_mf
+        ora     #MF_SHARED
         sta     mg_mf
 :       lda     mg_flags
         and     #MAF_INBANK

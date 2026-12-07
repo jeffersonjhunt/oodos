@@ -310,6 +310,89 @@ unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *
     return e;
 }
 
+unsigned proc_start(const char *path, const char *args, unsigned *id)
+{
+    struct proc_run b;
+    unsigned long a = (unsigned long)&b;
+    struct os_regs r;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.flags = 0;
+    b.path = path;
+    b.args = args;
+    e = os_call(PROC_START, (unsigned)a, (unsigned)(a >> 16), &r);
+    if (!e && id)
+        *id = r.a;
+    return e;
+}
+
+unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)
+{
+    struct proc_wait b;
+    unsigned long a = (unsigned long)&b;
+    struct os_regs r;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.flags = flags;
+    b.id = id;
+    e = os_call(PROC_WAIT, (unsigned)a, (unsigned)(a >> 16), &r);
+    if (!e) {
+        if (got)
+            *got = b.id;
+        if (code)
+            *code = b.code;
+        if (how)
+            *how = b.how;
+    }
+    return e;
+}
+
+static unsigned proc_a(unsigned fn, unsigned a, unsigned *out)
+{
+    struct os_regs r;
+    unsigned e = os_call(fn, a, 0, &r);
+    if (!e && out)
+        *out = r.a;
+    return e;
+}
+
+unsigned proc_kill(unsigned id)
+{
+    return proc_a(PROC_KILL, id, 0);
+}
+
+unsigned proc_list(struct proc_list *b, unsigned *n)
+{
+    unsigned long a = (unsigned long)b;
+    struct os_regs r;
+    unsigned e = os_call(PROC_LIST, (unsigned)a, (unsigned)(a >> 16), &r);
+    if (!e && n)
+        *n = r.a;
+    return e;
+}
+
+unsigned proc_yield(void)
+{
+    return proc_a(PROC_YIELD, 0, 0);
+}
+
+unsigned proc_fg(unsigned id, unsigned *had)
+{
+    return proc_a(PROC_FG, id, had);
+}
+
+unsigned proc_adopt(unsigned on, unsigned *was)
+{
+    return proc_a(PROC_ADOPT, on, was);
+}
+
+unsigned proc_killtree(unsigned id, unsigned *n)
+{
+    return proc_a(PROC_KILLTREE, id, n);
+}
+
 const char *proc_args(void)
 {
     struct os_regs r;
