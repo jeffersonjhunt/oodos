@@ -463,6 +463,25 @@ running on two CPUs: the switch sets it under the lock and clears it only after 
   groups' calls wait for their card's reply: P6 makes that a sleep under the card's lock.
 - **`PROC_WAIT`** and `PROC_RUN`'s wait (P3): sleep on the parent's "child ended".
 
+**How a waiting call resumes (P3, the rule for every handler that waits):** a call that has to wait doesn't resume
+mid-handler. `os_entry` keeps the caller's A, its Y and the handler's entry (6 bytes) at the top of the program's
+kernel stack; `os_wait` (or `os_yagain`, for a yield) cuts the stack back to them and sleeps, and `os_redo` starts
+the handler again from its first instruction when the program wakes. The call is asked again; Break or a kill ends a
+sleeper by not restarting it. While a program sleeps, others run and make calls, and any of them may change the
+kernel's shared variables. So a handler that waits:
+
+- changes nothing shared before it waits, or keeps what it needs in its own process's record or memory, never in a
+  kernel global that another call may use;
+- works everything out again from the original request when it restarts, and assumes nothing it set before the wait
+  is still as it left it;
+- waits before it has done any of its work, or records its progress where a restart finds it (its process's record,
+  the caller's block), or returns what it has done so far and lets the caller ask for the rest. A read that took 40
+  bytes of 100 and then waits must not start again at 0.
+
+Every wait in P3 (`CON_IN`, `TM_SLEEP`, `PROC_WAIT`, `PROC_RUN`'s wait, the yields of `IN_READ` and `SIO_READ`)
+waits before it has done anything. The calls that can block part way through come later and must follow this
+deliberately: `SIO_WRITE`'s send buffer and the card groups' replies (P6), and the pipes' reads and writes (P9).
+
 **What still must spin, and why:**
 
 - **Waits shorter than a switch pair** (about 40 µs): the clock's I²C (`rt_wait`), `sd_idle` after a transfer, a
