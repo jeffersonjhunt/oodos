@@ -740,10 +740,16 @@ prog_break:
 prog_end:
         .a16
         .i16
-        lda     K_PROG                 ; (P6b) a sleep lock still held (the file lock, the console lock): every one is
-        cmp     fk_own                 ;   dropped before a call returns, and an end is acted on only there, so the
-        beq     @slock                 ;   kernel's own bug: said and halted (FK_LOCK)
+        lda     K_PROG                 ; (P6b) a sleep lock still held (the file lock, the console lock; P6c, a card's,
+        cmp     fk_own                 ;   the FLOAD lock): every one is dropped before a call returns, and an end is
+        beq     @slock                 ;   acted on only there, so the kernel's own bug: said and halted (FK_LOCK)
         cmp     cl_own
+        beq     @slock
+        cmp     vd_lk
+        beq     @slock
+        cmp     sn_lk
+        beq     @slock
+        cmp     fl_own
         bne     :+
 @slock: jsl     k_slockheld
 :       sei

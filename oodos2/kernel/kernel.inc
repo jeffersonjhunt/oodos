@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 31                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31)
+OS_BUILD        = 32                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; P6c, the cards' locks and waits asleep: 32)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -309,9 +309,22 @@ WQ_C1TX         = 7                    ;   (P6b) room in COM1's transmit ring, f
 WQ_INPUT        = 8                    ;   (P6b) an event in the input group's queue (IN_READ): input.s's iq_put wakes it
 WQ_SIORX        = 9                    ;   (P6b) a byte in COM2's receive ring (SIO_READ): serial.s's sio_rx wakes it
 WQ_SIOTX        = 10                   ;   (P6b) room in COM2's transmit ring (SIO_WRITE), or the ring gone out (the drains)
-WQ_N            = 11                   ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
-; (P6b) A sleep lock (sched.s's k_sltake, k_sltakei, k_sldrop: the file lock, the console lock): a lock a process may
-; sleep holding, taken and dropped only with the kernel lock held, its waiters asleep on its WQ_ tag.
+WQ_VIDEO        = 11                   ; (P6c: hw/future/p6.md, section 5) the video card's lock (video.s's vd_lk): its drop
+WQ_SOUND        = 12                   ;   (P6c) the sound card's lock (sound.s's sn_lk): its drop
+WQ_FLOAD        = 13                   ;   (P6c) the FLOAD lock (fload.s's fl_own): its drop
+WQ_DPV          = 14                   ;   (P6c) the video card's event, dp_wait's (its handler, vd_irq, wakes it)
+WQ_DPS          = 15                   ;   (P6c) the sound card's event, dp_wait's (its handler, snd_irq, wakes it)
+WQ_DMA          = 16                   ;   (P6c) DMA channel 1's or 2's terminal count (dp.s's dm_wait: sd.s's sd_dirq)
+WQ_N            = 17                   ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
+; (P6b) A sleep lock (sched.s's k_sltake, k_sltakei, k_sldrop: the file lock, the console lock; P6c, the video card's,
+; the sound card's and the FLOAD lock): a lock a process may sleep holding, taken and dropped only with the kernel lock
+; held, its waiters asleep on its WQ_ tag.
+;   (P6c: hw/future/p6.md, section 5) The order they are taken in, never the other way: a card's lock (video's
+; vd_lk, sound's sn_lk), then the FLOAD lock (fl_own), then the file lock (fk_own), which is always the last; and a
+; card's lock (video's, at VID_OPEN's and VID_CLOSE's handover of the screen), then the console lock (cl_own), which
+; takes no other (the bell is rung after it is dropped, and the bell never waits for the sound card's lock). The two
+; cards' locks are never held together, and nothing holding the FLOAD lock, the file lock or the console lock waits
+; for a card's.
 SL_OWN          = 0                    ; 2: the holder's record, 0 free
 SL_N            = 2                    ; 2: the holder's takes not yet dropped (a take nests)
 SL_SIZE         = 4
@@ -399,7 +412,8 @@ K_CALLFR        = 6
 ;   The locks: irq (the handler table, the unclaimed IDs), kbd (the key queue, COM1's receive interrupt, the polled
 ;   keys), input (the input group's queue and the USB card's settings), time (timer 1 given and taken back), rtc (the
 ;   clock's latch read with the mirror), sd (the card's change flag), sound (the card's event ring), serial (COM2 and
-;   its rings), (P6b) com1 (COM1's transmit ring and its IER).
+;   its rings), (P6b) com1 (COM1's transmit ring and its IER), (P6c) dma (DMA_IEN, which the SD card's channel 0 and
+;   the cards' channels 1 and 2 share).
 .macro ILOCK name
         .ifblank name
         .error "ILOCK: which lock"
@@ -483,6 +497,7 @@ K_TRACE_SIZE    = 8                    ;   from (an ID, 0 idle), to, why (TR_), 
 ; --- the device protocol's host side (dp.s, S12c: video.s's and sound.s's) ------------------------------------------
 DP_TAG          = 1                    ; the kernel's tag for its commands (one at a time)
 DP_TIMEOUT      = $FF                  ; dp_stat: no answer within 1 s
+LK_GUARD        = $FFFF                ; (P6c) dp.s's lk_call: not taken, the caller's guard changed (never an error code)
 DP_EV_ROOM      = DP_ER_HDR + 248      ; an event's bytes kept: the longest there is
 
 ; --- a register bit backplane.inc doesn't name -------------------------------------------------------------------
@@ -504,6 +519,8 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global con_init, vid_init, vid_end, g_vid, vd_up, scr_clear
 .globalzp vb, sc_on, sc_cells, sc_top
 .global dp_ready, dp_hdr, dp_do, dp_wait, dp_send, dp_cmd, dp_ev, dp_stat   ; (S12c) dp.s
+.global dp_wq, dp_flg, dp_ok, dp_cansleep, dm_wait, dm_ien_on, dm_ien_off, dm_f, lk_call    ; (P6c) dp.s
+.global vd_lk, sn_lk, fl_own, fl_take, fl_drop, sn_bells                     ; (P6c) video.s, sound.s, fload.s
 .global fl_length, fl_feed, fl_fh, fl_left, fl_reg, fl_ch, fl_card, ofs_kcall  ; (S12e) fload.s, fs.s
 .globalzp dpb
 .global snd_init, snd_end, snd_bell, g_snd, sn_up                           ; (S12c) sound.s
@@ -534,8 +551,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_sleepc, k_sleepct, k_sltake, k_sltakei, k_sldrop, k_nslp, k_dlin, k_slockheld ; (P6b) sched.s, boot.s
 .global c1_tx, c1_ier, cl_own, cl_n, c_leave, con_out, con_write              ; (P6b) console.s
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s
-.global fk_take, fk_drop, fk_own, fk_n, fk_poll, w_vfload, w_sfload ; (P5) fs.s
-.global vid_fload, snd_fload, sn_take, sn_give                                ; (P5) video.s, sound.s, for fs.s
+.global fk_take, fk_drop, fk_own, fk_n                               ; (P5) fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_dbr, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices, s_brk_one, s_brk_mon
@@ -544,7 +560,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount
 .global k_copy, bc_n, bc_base, bc_space, bc_lost, bc_chg, bc_wpn
 .global sd_init, sd_ident, sd_read, sd_write, sd_flush, sd_mount, sd_unmount, sd_take_change, sr_list
-.global sd_state, sd_chg, sd_wide, sd_swapped, sd_secs, sd_uf, sd_known, sd_lerr
+.global sd_dmh, sd_state, sd_chg, sd_wide, sd_swapped, sd_secs, sd_uf, sd_known, sd_lerr
 ; (S12a) the device groups: dev.s's shared code, input.s's, time.s's and serial.s's
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .globalzp dv_p, dv_q

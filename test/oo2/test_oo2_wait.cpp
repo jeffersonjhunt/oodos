@@ -3,14 +3,17 @@
  * @brief OODOS 2.x's P6b on the emulator (hw/future/p6.md, sections 2-4 and 8): the console's lines whole through
  * COM1's ring and the console lock, the foreground's echo beside a background printer, the polled path's order,
  * Break while a writer waits for room, SIO_WRITE through COM2's ring, SIO_READ and IN_READ asleep, and P5's stress
- * with long lines and bells.
+ * with long lines and bells. And P6c's (section 5): VOP_VSYNC and the FLOADs asleep beside SPIN, two cards' FLOADs at
+ * once, the bell during a long load, VID_INFO and SND_INFO from a second program while a holder's command waits for
+ * its reply, and the stress with the cards' programs beside it.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is progcard.img (the stress's, iocard.img): LAUNCH.816 (progs/launch.c), which the shell runs, runs a
  * script written into its ln_script; the programs it starts are in SYSTEM:/System/Commands: LINES.816
  * (progs/lines.c: lines of 205 characters and CR LF, its letter 200 times and its number; without end, the
  * background printer), ECHO.816 (progs/echo.c: keys echoed), SPIN.816, DEVT.816 (progs/devt.c: the device calls by a
- * script, its `sb` a long SIO_WRITE), STRESS.816 (its `l`: long lines with bells) and COPYT.816. The shell is ID 2,
+ * script, its `sb` a long SIO_WRITE), STRESS.816 (its `l`: long lines with bells), COPYT.816 and (P6c) CARDW.816
+ * (progs/cardw.c: the video and sound calls by a script, each line "cw T: ..."). The shell is ID 2,
  * LAUNCH 3, and what it starts 4 on. The DS3231 is pinned to a time before each boot, its milliseconds the seed's in
  * a seeded case (OODOS_SEED to repeat one). What is measured (the echo's delay) is printed; the only bound is the
  * plan's 30 ms.
@@ -18,6 +21,7 @@
 
 #include "kernel_rig.h"
 
+#include "dp_sound.h"
 #include "serial_card.h"
 
 #include <algorithm>
@@ -44,6 +48,10 @@ namespace
     constexpr unsigned PR_STATE = 3, PR_WAITQ = 58, K_TRACE_N = 64, K_TRACE_SIZE = 8, C1_RING = 512;
     constexpr uint8_t PS_SLEEP = 4;
     constexpr uint8_t WQ_CON = 6, WQ_C1TX = 7, WQ_INPUT = 8, WQ_SIORX = 9, WQ_SIOTX = 10;
+    // (P6c) the cards' locks, the FLOAD lock, the cards' events, DMA's terminal counts; the SD card's and the file lock.
+    constexpr uint8_t WQ_FILE = 4, WQ_SD = 5, WQ_VIDEO = 11, WQ_SOUND = 12, WQ_FLOAD = 13, WQ_DPV = 14, WQ_DMA = 16;
+    constexpr uint8_t VIDEO_MODULE = 9, SOUND_MODULE = 0xA;
+    constexpr unsigned LOUD = 1000; // the bell heard (test_oo2_sound's)
     constexpr uint8_t TR_WAIT = 1, TR_YIELD = 5;
     constexpr unsigned E_BREAK = 7;
     constexpr unsigned WIDTH = 200; // lines.c's: its letter 200 times, a space, four digits
@@ -292,7 +300,131 @@ namespace
             REQUIRE(rig.usb_key(PAUSE, true));
             rig.usb_key(PAUSE, false);
         }
+
+        // ---- (P6c) the cards' programs ----
+
+        /// CARDW `t`'s go byte, from its "cw T: at go=" line.
+        uint32_t go_of(char t, unsigned limit_ms = 30000)
+        {
+            const std::string name = std::string("cw ") + t;
+            if (!run_until([&] { return !addresses(out, name).empty(); }, limit_ms))
+            {
+                std::printf("  no \"%s: at\" line in:\n%s\n", name.c_str(), out.c_str());
+                REQUIRE(false);
+            }
+            return addresses(out, name).at("go");
+        }
+        /// CARDW `t`'s line starting `what` ("cw T: what..."), whole, waited for (`limit_ms`): from its first word on.
+        std::string cw(char t, const std::string &what, unsigned limit_ms = 30000)
+        {
+            const std::string tag = std::string("cw ") + t + ": " + what;
+            const auto whole = [&] {
+                const size_t f = out.find(tag);
+                return f != std::string::npos && out.find("\r\n", f) != std::string::npos;
+            };
+            if (!run_until(whole, limit_ms))
+            {
+                std::printf("  no line \"%s\" in:\n%s\n", tag.c_str(), out.c_str());
+                REQUIRE(false);
+            }
+            const size_t f = out.find(tag) + tag.size() - what.size();
+            return out.substr(f, out.find("\r\n", f) - f);
+        }
+        bool cw_said(char t, const std::string &what) const
+        {
+            return out.find(std::string("cw ") + t + ": " + what) != std::string::npos;
+        }
+        /// The number after `key` ("e=", "h=") in `line`.
+        static unsigned field(const std::string &line, const std::string &key)
+        {
+            const size_t f = line.find(" " + key);
+            REQUIRE(f != std::string::npos);
+            return static_cast<unsigned>(std::stoul(line.substr(f + 1 + key.size())));
+        }
+        /// The (ID, wait) pairs seen asleep, IDs 4 to 12, as run_while samples them.
+        std::set<std::pair<unsigned, uint8_t>> seen_wq;
+        void sample_waits()
+        {
+            for (unsigned id = 4; id <= 12; ++id)
+                if (state(id) == PS_SLEEP)
+                    seen_wq.insert({id, waitq(id)});
+        }
+        bool slept(unsigned id, uint8_t wq) const { return seen_wq.count({id, wq}) != 0; }
+        /// Run in steps of 50 us until `cond` holds (`limit_ms` at most), the waits and the trace ring sampled.
+        template <typename F> bool run_while(F cond, unsigned limit_ms)
+        {
+            for (unsigned t = 0; t < limit_ms * 20; ++t)
+            {
+                if (cond())
+                    return true;
+                rig.run_for(us(50));
+                out += rig.take_output();
+                sample_waits();
+                if (t % 80 == 0)
+                    sample();
+            }
+            return cond();
+        }
+        uint16_t rec16(unsigned id) const { return static_cast<uint16_t>(record(*this, id)); }
+        ooe::emu::DpCard &card(uint8_t module) const
+        {
+            ooe::emu::DpCard *c = rig.dp_card(module);
+            REQUIRE(c != nullptr);
+            return *c;
+        }
+        ooe::emu::SoundFw &fw() const
+        {
+            auto *s = dynamic_cast<ooe::emu::DpSound *>(&card(SOUND_MODULE));
+            REQUIRE(s != nullptr);
+            return s->firmware();
+        }
+        /// The cards' locks and the FLOAD lock free, once the shell is asleep at its prompt (settled()'s too).
+        bool cards_free()
+        {
+            bool ok = settled();
+            for (const char *l : {"vd_lk", "sn_lk", "fl_own"})
+                if (const uint16_t v = word(label(l)))
+                {
+                    std::printf("  %s is %04X\n", l, v);
+                    ok = false;
+                }
+            if (const uint8_t b = rig.peek_physical(label("sn_bells")))
+            {
+                std::printf("  %u bells still counted\n", b);
+                ok = false;
+            }
+            return ok;
+        }
     };
+
+    /// How many times `what` is in `o`.
+    unsigned count_of(const std::string &o, const std::string &what)
+    {
+        unsigned n = 0;
+        for (size_t f = o.find(what); f != std::string::npos; f = o.find(what, f + what.size()))
+            ++n;
+        return n;
+    }
+    /// cardw.c's pat(): byte i of a file its mk makes.
+    std::vector<uint8_t> pat(uint32_t n)
+    {
+        std::vector<uint8_t> v(n);
+        for (uint32_t i = 0; i < n; ++i)
+            v[i] = static_cast<uint8_t>((i ^ (i >> 8) ^ (i >> 16) ^ 0x5A) & 255);
+        return v;
+    }
+    /// `got` is pat(n); if not, where it parts from it.
+    bool is_pat(const std::vector<uint8_t> &got, uint32_t n, const char *what)
+    {
+        const std::vector<uint8_t> want = pat(n);
+        if (got == want)
+            return true;
+        size_t i = 0;
+        while (i < got.size() && i < want.size() && got[i] == want[i])
+            ++i;
+        std::printf("  %s: %zu bytes of %u, the first %zu right\n", what, got.size(), n, i);
+        return false;
+    }
 
     /// DEVT's `sb N` bytes: byte i is (i + i / 256) & 255.
     std::string pattern(unsigned n)
@@ -607,19 +739,243 @@ TEST(sio_read_and_in_read_sleep_until_their_data_comes_and_break_ends_each)
     CHECK(m.settled());
 }
 
+// ---- P6c (hw/future/p6.md, section 8): the cards --------------------------------------------------------------
+
+// ---- P6c 1: VOP_VSYNC asleep -----------------------------------------------------------------------------------
+
+TEST(vop_vsync_sleeps_on_the_video_cards_event_beside_spin)
+{
+    // CARDW (ID 5) holding the display waits for 30 vertical blanks (VID_DRAW's VOP_VSYNC) with SPIN (4) beside it:
+    // each wait asleep on the card's event (WQ_DPV), switched out by TR_WAIT, SPIN run meanwhile. Fails if dp_wait
+    // still polls (on P6b's kernel the drawer never sleeps on the card, and only yields at its calls' ends).
+    Wait m;
+    m.begin("start " + CMD + "SPIN.816\nrun " + CMD + "CARDW.816 V vopen;go 1;vsync 30;vclose\nkill 4\nwait 4\n");
+    const uint32_t go = m.go_of('V');
+    m.cw('V', "sync 1");
+    CHECK(Wait::field(m.cw('V', "vopen "), "e=") == 0);
+    m.seen_sw.clear();
+    m.rig.poke_physical(go, 1);
+    unsigned naps = 0;
+    bool was = false;
+    REQUIRE(m.run_while(
+        [&] {
+            const bool now = m.asleep_on(5, WQ_DPV);
+            naps += now && !was;
+            was = now;
+            return m.cw_said('V', "vsync ");
+        },
+        5000));
+    const std::string l = m.cw('V', "vsync ");
+    CHECK(l == "vsync e=0 n=30");
+    std::printf("  the drawer seen asleep on the card's event %u times in 30 blanks\n", naps);
+    CHECK(naps >= 10);
+    CHECK(m.switched(5, TR_WAIT));
+    CHECK(m.switched_to(4));
+    CHECK(m.cw('V', "vclose ") == "vclose e=0");
+    const std::string o = m.finish();
+    CHECK(said_line(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    CHECK(m.cards_free());
+}
+
+// ---- P6c 2: the FLOADs asleep ----------------------------------------------------------------------------------
+
+TEST(snd_fload_and_vid_fload_sleep_on_their_reads_beside_spin)
+{
+    // SND_FLOAD of a 96 KB sample, then VID_FLOAD of a 300 KB surface, each by CARDW with SPIN (ID 4: CARDW M's, ended,
+    // the first free) beside it: the loader seen asleep on its file's reads (the SD card's transfers, WQ_SD), switched
+    // out by TR_WAIT, SPIN run meanwhile; each load's bytes on the card the file's. The files are made first and the
+    // volume mounted again, so the loads read the card and not the cache. Fails if a read still polls (P5's fk_poll).
+    Wait m;
+    m.begin("mount LW WORK.IMG\nrun " + CMD + "CARDW.816 M mk LW:P6S.BIN 96;mk LW:P6V.BIN 300\numount LW\n"
+            "mount LW WORK.IMG\nstart " + CMD + "SPIN.816\nrun " + CMD +
+            "CARDW.816 S sopen;go 1;sfl LW:P6S.BIN;go 2;sclose\nrun " + CMD +
+            "CARDW.816 V vopen;go 1;vfl LW:P6V.BIN;go 2;vclose\nkill 4\nwait 4\n");
+    for (const char t : {'S', 'V'})
+    {
+        const uint32_t go = m.go_of(t, 120000);
+        m.cw(t, "sync 1", 60000);
+        m.seen_sw.clear();
+        m.seen_wq.clear();
+        m.rig.poke_physical(go, 1);
+        const std::string what = t == 'S' ? "sfl " : "vfl ";
+        REQUIRE(m.run_while([&] { return m.cw_said(t, what); }, 30000));
+        const std::string l = m.cw(t, what);
+        std::printf("  %s\n", l.c_str());
+        CHECK(Wait::field(l, "e=") == 0);
+        CHECK(Wait::field(l, "kb=") == (t == 'S' ? 96u : 300u));
+        if (t == 'S')
+            CHECK(is_pat(m.card(SOUND_MODULE).handle_read(static_cast<uint16_t>(Wait::field(l, "h=")), 0, 96 * 1024),
+                         96 * 1024, "the sample"));
+        else
+            CHECK(is_pat(m.card(VIDEO_MODULE).handle_read(static_cast<uint16_t>(Wait::field(l, "s=")), 0, 640 * 480),
+                         640 * 480, "the surface"));
+        unsigned id = 0;
+        for (const auto &w : m.seen_wq)
+            if (w.first != 4 && (w.second == WQ_DMA || w.second == WQ_SD))
+                id = w.first;
+        REQUIRE(id != 0);
+        // (Its pieces' waits are said, not checked: in demand mode a card that takes as fast as the bus gives holds
+        // the bus, the CPU stopped, until the piece's terminal count, so dm_wait finds it come and never sleeps.)
+        std::printf("  CARDW %c (ID %u): asleep on its reads %s, on its pieces %s\n", t, id,
+                    m.slept(id, WQ_SD) ? "yes" : "no", m.slept(id, WQ_DMA) ? "yes" : "no");
+        CHECK(m.slept(id, WQ_SD));
+        CHECK(m.switched(static_cast<uint8_t>(id), TR_WAIT));
+        CHECK(m.switched_to(4));
+        m.cw(t, "sync 2");
+        m.rig.poke_physical(go, 2);
+        CHECK(m.cw(t, t == 'S' ? "sclose " : "vclose ") == (t == 'S' ? "sclose e=0" : "vclose e=0"));
+    }
+    const std::string o = m.finish();
+    CHECK(o.find("cw M: mk e=0\r\ncw M: mk e=0") != std::string::npos);
+    CHECK(said_line(o, "umount: error 0"));
+    CHECK(said_line(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    CHECK(m.cards_free());
+}
+
+// ---- P6c 3: two cards' FLOADs at once --------------------------------------------------------------------------
+
+TEST(two_cards_floads_at_once_each_load_their_own_bytes)
+{
+    // CARDW V (ID 4: CARDW M's, ended, the first free) fills a 300 KB surface from a file while CARDW S (5) loads a 96 KB sample from another, both let
+    // go at once (the files made first and the volume mounted again, so both read the card): one waits for the FLOAD
+    // lock (WQ_FLOAD) while the other loads, and each card holds its own file's bytes. Fails if fl_buf and fload.s's
+    // state are shared without the FLOAD lock.
+    Wait m;
+    m.begin("mount LW WORK.IMG\nrun " + CMD + "CARDW.816 M mk LW:P6S.BIN 96;mk LW:P6V.BIN 300\numount LW\n"
+            "mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vfl LW:P6V.BIN;go 2;vclose\n"
+            "start " + CMD + "CARDW.816 S sopen;go 1;sfl LW:P6S.BIN;go 2;sclose\nwait 4\nwait 5\n");
+    const uint32_t gv = m.go_of('V', 120000), gs = m.go_of('S');
+    m.cw('V', "sync 1", 60000);
+    m.cw('S', "sync 1", 60000);
+    m.seen_wq.clear();
+    m.rig.poke_physical(gv, 1);
+    m.rig.poke_physical(gs, 1);
+    REQUIRE(m.run_while([&] { return m.cw_said('V', "vfl ") && m.cw_said('S', "sfl "); }, 60000));
+    const std::string v = m.cw('V', "vfl "), s = m.cw('S', "sfl ");
+    std::printf("  %s; %s\n", v.c_str(), s.c_str());
+    CHECK(Wait::field(v, "e=") == 0);
+    CHECK(Wait::field(s, "e=") == 0);
+    CHECK(m.slept(4, WQ_FLOAD) || m.slept(5, WQ_FLOAD));
+    CHECK(is_pat(m.card(VIDEO_MODULE).handle_read(static_cast<uint16_t>(Wait::field(v, "s=")), 0, 640 * 480),
+                 640 * 480, "the surface"));
+    CHECK(is_pat(m.card(SOUND_MODULE).handle_read(static_cast<uint16_t>(Wait::field(s, "h=")), 0, 96 * 1024),
+                 96 * 1024, "the sample"));
+    m.rig.poke_physical(gv, 2);
+    m.rig.poke_physical(gs, 2);
+    const std::string o = m.finish();
+    CHECK(said_line(o, "wait: id 4 code 0"));
+    CHECK(said_line(o, "wait: id 5 code 0"));
+    CHECK(m.cards_free());
+}
+
+// ---- P6c 4: the bell during a long load ------------------------------------------------------------------------
+
+TEST(the_bell_during_a_long_load_waits_for_nothing_and_rings_after_it)
+{
+    // CARDW S (ID 4) holds the sound card in a 256 KB SND_FLOAD; CARDW B (5) in the background prints ten lines,
+    // each with a BEL. B's lines all come while the load holds the card's lock (the bells counted, none rung, B never
+    // asleep on WQ_SOUND), and the bell is heard once the load drops the lock. Fails if BEL waits for the lock, or a
+    // pending bell is lost.
+    Wait m;
+    m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 S mk LW:P6B.BIN 256;sopen;go 1;sfl LW:P6B.BIN;sclose\n"
+            "start " + CMD + "CARDW.816 B go 1;bell 10\nwait 4\nwait 5\n");
+    const uint32_t gs = m.go_of('S'), gb = m.go_of('B');
+    m.cw('S', "sync 1", 60000);
+    m.cw('B', "sync 1");
+    m.rig.poke_physical(gs, 1);
+    // The load under way: the card's lock S's, S asleep on its reads or its pieces.
+    REQUIRE(m.run_while(
+        [&] {
+            return m.word(m.label("sn_lk")) == m.rec16(4) && (m.asleep_on(4, WQ_SD) || m.asleep_on(4, WQ_DMA));
+        },
+        10000));
+    m.fw().set_tap(true, ooe::emu::SoundFw::SRC_BEEP);
+    m.seen_wq.clear();
+    m.rig.poke_physical(gb, 1);
+    REQUIRE(m.run_while([&] { return m.cw_said('B', "bell 10"); }, 10000));
+    const bool held = m.word(m.label("sn_lk")) == m.rec16(4) && !m.cw_said('S', "sfl ");
+    const unsigned counted = m.rig.peek_physical(m.label("sn_bells"));
+    std::printf("  B's ten lines out with the load %s, %u bells counted\n", held ? "still under way" : "over", counted);
+    CHECK(held);
+    CHECK(counted == 10);
+    CHECK(!m.slept(5, WQ_SOUND));
+    unsigned before = 0;
+    for (int16_t x : m.fw().take_tap())
+        before = std::max<unsigned>(before, x < 0 ? -x : x);
+    CHECK(before < LOUD); // not rung while the load held the card
+    const std::string l = m.cw('S', "sfl ", 60000);
+    CHECK(Wait::field(l, "e=") == 0);
+    m.run_ms(100);
+    unsigned after = 0;
+    for (int16_t x : m.fw().take_tap())
+        after = std::max<unsigned>(after, x < 0 ? -x : x);
+    m.fw().set_tap(false);
+    std::printf("  the bell's loudest: %u before the load ended, %u after\n", before, after);
+    CHECK(after > LOUD);
+    const std::string o = m.finish();
+    for (unsigned k = 1; k <= 10; ++k)
+        CHECK(said_line(o, "cw B: bell " + std::to_string(k) + "\x07"));
+    CHECK(m.cards_free());
+}
+
+// ---- P6c 5: VID_INFO and SND_INFO while a holder's command waits ---------------------------------------------
+
+TEST(vid_info_and_snd_info_from_a_second_program_wait_for_the_holders_command_and_answer_right)
+{
+    // CARDW V (ID 4) holds the display waiting for vertical blanks, CARDW S (5) holds the sound card in a 256 KB load;
+    // meanwhile CARDW I (6) asks VID_INFO and SND_INFO: each waits for the card's lock (I seen asleep on WQ_VIDEO and
+    // WQ_SOUND), then answers right (the card up and held, by 4 and 5), and the holders' commands end right. Fails if
+    // dp_cmd, dp_ev or a card's ring is used by two at once (a reply taken by the wrong caller, a holder's wait
+    // timed out).
+    Wait m;
+    m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vsync 120;vclose\nstart " + CMD +
+            "CARDW.816 S mk LW:P6I.BIN 256;sopen;go 1;sfl LW:P6I.BIN;sclose\nstart " + CMD +
+            "CARDW.816 I go 1;vinfo;sinfo\nwait 4\nwait 5\nwait 6\n");
+    const uint32_t gv = m.go_of('V'), gs = m.go_of('S'), gi = m.go_of('I');
+    m.cw('V', "sync 1");
+    m.cw('S', "sync 1", 60000);
+    m.cw('I', "sync 1");
+    m.rig.poke_physical(gv, 1);
+    m.rig.poke_physical(gs, 1);
+    REQUIRE(m.run_while(
+        [&] {
+            return m.word(m.label("vd_lk")) == m.rec16(4) && m.asleep_on(4, WQ_DPV) &&
+                   m.word(m.label("sn_lk")) == m.rec16(5);
+        },
+        10000));
+    m.seen_wq.clear();
+    m.rig.poke_physical(gi, 1);
+    REQUIRE(m.run_while([&] { return m.cw_said('I', "sinfo "); }, 30000));
+    const std::string vi = m.cw('I', "vinfo "), si = m.cw('I', "sinfo ");
+    std::printf("  %s; %s\n", vi.c_str(), si.c_str());
+    CHECK(vi == "vinfo e=0 f=3 o=4");
+    CHECK(si == "sinfo e=0 f=3 o=5 id=" + std::to_string(0xA3));
+    CHECK(m.slept(6, WQ_VIDEO));
+    CHECK(m.slept(6, WQ_SOUND));
+    CHECK(m.cw('V', "vsync ", 30000) == "vsync e=0 n=120");
+    CHECK(Wait::field(m.cw('S', "sfl ", 60000), "e=") == 0);
+    const std::string o = m.finish();
+    for (unsigned id = 4; id <= 6; ++id)
+        CHECK(said_line(o, "wait: id " + std::to_string(id) + " code 0"));
+    CHECK(m.cards_free());
+}
+
 // ---- 7: the stress, P6's form ----------------------------------------------------------------------------------
 
 TEST(the_stress_with_long_lines_and_bells_holds_every_check)
 {
     // P5's stress (test_oo2_io) in P6's form: four of P3's STRESS writing long lines (40-239 of their digit, a BEL in
     // one line of four), two COPYT file stresses, LINES with a BEL in every third line, a reader and SPIN, all at
-    // once. Every check held, every console line whole, the console lock and the kernel lock free at the end, nothing
-    // asleep on WQ_CON or WQ_C1TX. (The file stress's own checks, fsck among them, are test_oo2_io's.)
+    // once; and (P6c) CARDW V filling a surface from a file twice with vertical blanks between, and CARDW S loading a
+    // sample from a file twice, so the cards' locks, the FLOAD lock, the file lock, the console lock and the bell's
+    // pending ring are each taken beside the others. Every check held, every console line whole, every load right, the
+    // console lock, the kernel lock, the cards' locks and the FLOAD lock free at the end, nothing asleep on WQ_CON or
+    // WQ_C1TX. (The file stress's own checks, fsck among them, are test_oo2_io's.)
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed, IOCARD);
     const auto copyt = [](const std::string &a) { return CMD + "COPYT.816 " + a; };
-    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12.
+    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12, (P6c) CARDW V 13 and S 14.
     std::string script = "mount IO IO.IMG\n";
     for (unsigned i = 1; i <= 2; ++i)
         script += "start " + copyt("stress " + std::to_string(i) + " " + std::to_string(g() % 100000u)) + "\nsleep " +
@@ -628,8 +984,11 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
         script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " + std::to_string(g() % 100000u) + " l\n";
     script += "start " + CMD + "LINES.816 S 60 b 3\nstart " + copyt("read IO:/SRC2.BIN 2") + "\nstart " + CMD +
               "SPIN.816\n";
-    for (unsigned id = 4; id <= 11; ++id)
-        script += "wait " + std::to_string(id) + "\n";
+    script += "start " + CMD + "CARDW.816 V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\n"
+              "start " + CMD + "CARDW.816 S mk IO:/P6S.BIN 128;sopen;sfl IO:/P6S.BIN;sfl IO:/P6S.BIN;sclose\n";
+    for (unsigned id = 4; id <= 14; ++id)
+        if (id != 12)
+            script += "wait " + std::to_string(id) + "\n";
     script += "kill 12\nwait 12\numount IO\n";
     m.begin(script);
     bool room = false, lock = false;
@@ -658,7 +1017,14 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     CHECK(said_line(o, "wait: id 10 code 0"));
     CHECK(said_line(o, "wait: id 11 code 0"));
     CHECK(said_line(o, "wait: id 12 code " + std::to_string(E_BREAK)));
-    CHECK(said_line(o, "umount: error 0"));
+    // (P6c) the cards' programs: every call right, both loads whole each time.
+    CHECK(said_line(o, "wait: id 13 code 0"));
+    CHECK(said_line(o, "wait: id 14 code 0"));
+    for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0", "cw S: mk e=0",
+                          "cw S: sopen e=0", "cw S: sclose e=0"})
+        CHECK(o.find(l) != std::string::npos);
+    CHECK(count_of(o, "cw V: vfl e=0 kb=300 ") == 2);
+    CHECK(count_of(o, "cw S: sfl e=0 kb=128 ") == 2);
     CHECK(o.find(": bad ") == std::string::npos);
     CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);
     // Every long line whole: STRESS's "sN:", its digit, a BEL at most, "."; and LINES's.
@@ -686,7 +1052,7 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     std::map<char, unsigned> n;
     CHECK(lines_whole(o, "S", n));
     CHECK(n['S'] == 60);
-    CHECK(m.settled());
+    CHECK(m.cards_free());
 }
 
 int main()

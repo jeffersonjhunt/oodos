@@ -46,7 +46,6 @@ ofs_res:        .res    2              ; ofs_enter: what the C returned
 fk_own:         .res    2              ; (P5) the file lock's holder: its record, 0 free (P6b: a sleep lock, SL_OWN)
 fk_n:           .res    2              ;   its depth: the holder's takes not yet dropped (SL_N)
         .assert fk_n = fk_own + SL_N && SL_SIZE = 4, error, "fk_own: a sleep lock's layout"
-fk_poll:        .res    2              ;   1: the holder asked for polled waits (w_vfload, w_sfload), not sleeps
 kf_n:           .res    2              ; kf_own: the pages
 kf_of:          .res    2              ;   the owner and the flags
 of_req:         .res    BR_SIZE        ; ofs_load's block requests
@@ -348,8 +347,7 @@ fk_take:
         plp
         rts
 
-; fk_drop: the file lock dropped once (a take undone); at the last, free, polled waits ended, and every process
-; asleep on it woken. Any widths, the kernel's data bank, the kernel lock held; A, X, Y and the flags kept.
+; fk_drop: the file lock dropped once (a take undone); at the last, free, and every process asleep on it woken. Any widths, the kernel's data bank, the kernel lock held; A, X, Y and the flags kept.
 fk_drop:
         php
         rep     #$30
@@ -360,30 +358,10 @@ fk_drop:
         lda     #WQ_FILE
         ldx     #.loword(fk_own)
         jsr     k_sldrop
-        lda     fk_own
-        bne     :+
-        stz     fk_poll
-:       plx
+        plx
         pla
         plp
         rts
-
-; w_vfload, w_sfload: (P5) VID_FLOAD's and SND_FLOAD's entries (video.s's and sound.s's tables): the call under the
-; file lock, its SD card's waits polled (fk_poll): fload.s's loads use the cards' state (dp.s's, fload.s's, the class
-; driver's), which no lock covers until P6, so they keep the kernel lock throughout, as before P5. A16 XY16, as any
-; handler; its results kept.
-w_vfload:
-        jsr     fk_take
-        inc     fk_poll
-        jsr     vid_fload
-        jmp     fk_drop
-w_sfload:
-        jsr     fk_take
-        inc     fk_poll
-        jsr     sn_take
-        jsr     snd_fload
-        jsr     sn_give
-        jmp     fk_drop
 
 ; --- the shim ---------------------------------------------------------------------------------------------------------
 
@@ -520,7 +498,7 @@ fh_go:  sta     of_args + OFA_A
 ofs_kcall:
         .a16
         .i16
-        jsr     fk_take                ; (P5: w_vfload's or w_sfload's, nested)
+        jsr     fk_take                ; (P6c: under the FLOAD lock, for each read alone: fload.s)
         jsr     okc_go
         jmp     fk_drop
 okc_go: sta     of_args + OFA_A

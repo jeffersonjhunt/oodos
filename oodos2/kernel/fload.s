@@ -11,8 +11,14 @@
 ; XFERDONE taken off the ring; the class driver then frees what the command made, as it does for a load from memory.
 ; The file's position moves past the bytes read; after a failure it is wherever the reads stopped.
 ;
-; Single-tasking (D8): one load at a time, so the buffer and the variables are one set. Break waits for the call's
-; end, as for any call (oscall.s's k_brk).
+; One load at a time, so the buffer and the variables are one set: (P6c: hw/future/p6.md, section 5) the FLOAD lock
+; (fl_own, a sleep lock, WQ_FLOAD) is theirs, taken by VID_FLOAD and SND_FLOAD (video.s's w_vfl, sound.s's w_sfl)
+; after their card's lock and before any of this file's globals is filled, held to the call's end; the two cards'
+; locks don't exclude each other, and fl_buf is in one bank for both. Holding it, a load sleeps as any call does: on
+; its file's reads (each under the file lock alone, so other programs' file calls run between the pieces) and on
+; each piece's terminal count (dp.s's dm_wait, on DMA's interrupt). What it keeps of dp.s's across those sleeps (dpb
+; and dp_wq: the other card's commands change them meanwhile) it keeps here and puts back (fl_use). Break and a kill
+; wait for the call's end, as for any call (the waits are uninterruptible); waiting for the lock is interruptible.
 
         .include "kernel.inc"
         .macpack longbranch
@@ -31,6 +37,11 @@ fl_ch:          .res    1              ;   its bit (DMA_CHn) in STATUS and ABORT
 fl_card:        .res    1              ;   its CARD value: the card's module, with DMA_WIDE if DP_DATA takes words
 fl_rw:          .res    RWB_SIZE       ; FS_READ's block
 fl_sk:          .res    SKB_SIZE       ; FS_SEEK's
+fl_own:         .res    2              ; (P6c) the FLOAD lock (SL_OWN): a sleep lock, WQ_FLOAD
+fl_lkn:         .res    2              ;   (SL_N)
+        .assert fl_lkn = fl_own + SL_N && SL_SIZE = 4, error, "fl_own: a sleep lock's layout"
+fl_dpb:         .res    3              ; (P6c) fl_feed: dpb, the card's, kept across its sleeps
+fl_wq:          .res    1              ;   and dp_wq
 
         .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
 fl_buf:         .res    FL_BUF         ; (in bank OS_FBANK, which it can't cross: FAR is one bank, kernel.cfg)
@@ -38,6 +49,57 @@ fl_buf:         .res    FL_BUF         ; (in bank OS_FBANK, which it can't cross
         .code
         .a8
         .i16
+
+; fl_take: (P6c) the FLOAD lock taken at a call's top, interruptibly (dp.s's lk_call), the caller's A and Y kept.
+; Carry clear: taken; carry set: A E_BREAK or LK_GUARD, as lk_call's. fl_drop: dropped (its waiters woken); A, X,
+; Y and the flags kept. A16 XY16, the kernel lock held.
+fl_take:
+        .a16
+        .i16
+        pha
+        phy
+        ldx     #.loword(fl_own)
+        lda     #WQ_FLOAD
+        jsr     lk_call
+        ply
+        bcs     :+
+        pla
+        rts
+:       plx                            ; (the caller's A dropped; A lk_call's)
+        rts
+fl_drop:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(fl_own)
+        lda     #WQ_FLOAD
+        jsr     k_sldrop
+        plx
+        pla
+        plp
+        rts
+
+; fl_use: (P6c) dpb and dp_wq put back as fl_feed found them (another card's command may have changed them while it
+; slept). A kept; widths kept.
+fl_use:
+        php
+        sep     #$20
+        .a8
+        pha
+        lda     fl_dpb
+        sta     dpb
+        lda     fl_dpb + 1
+        sta     dpb + 1
+        lda     fl_dpb + 2
+        sta     dpb + 2
+        lda     fl_wq
+        sta     dp_wq
+        pla
+        plp
+        rts
 
 ; fl_length: fl_fh a handle of the running program's, fl_left the bytes it asks for (0: to the file's end). Carry
 ; clear: fl_left the bytes to load, 1 at least, all of them in the file from its position, and the position as it
@@ -113,13 +175,21 @@ fl_seek:
 ; FL_BUF bytes at most read into fl_buf (as many reads as it takes), then moved by the channel fl_reg/fl_ch in demand
 ; mode, memory to the card, the CPU's view, CARD fl_card; each piece's terminal count waited for, 1 s at most (the
 ; card takes as fast as the bus gives). DP_CTRL's DRQ on meanwhile, off at the end. Carry clear: every byte moved,
-; the card's XFERDONE still to come. Carry set, A the error: the file group's (a read error: E_IO), E_BADARG (the file
+; the card's XFERDONE still to come, and (P6c) dpb and dp_wq as they were at its call. Carry set, A the error: the file group's (a read error: E_IO), E_BADARG (the file
 ; ended first), or E_IO (a piece the card never took); the channel stopped and the card's transfer ended (XABORT),
 ; its XFERDONE taken off the ring. A16 XY16 in and out; A, X and Y changed.
 fl_feed:
         .a16
         .i16
         A8
+        lda     dpb                    ; (P6c) the card's, kept for after each sleep (fl_use)
+        sta     fl_dpb
+        lda     dpb + 1
+        sta     fl_dpb + 1
+        lda     dpb + 2
+        sta     fl_dpb + 2
+        lda     dp_wq
+        sta     fl_wq
         lda     fl_ch
         sta     f:DMA_ABORT
         sta     f:DMA_STATUS
@@ -184,12 +254,9 @@ fl_feed:
         sta     f:DMA_COUNT + 1,x
         lda     #DMA_ENABLE
         sta     f:DMA_CTRL,x
-        jsr     k_ms_start
-@wait:  lda     f:DMA_STATUS
-        and     fl_ch
-        bne     @tc
-        jsr     k_ms_late
-        bcc     @wait
+        lda     fl_ch                  ; (P6c) asleep until its terminal count, or 1 s (dp.s's dm_wait)
+        jsr     dm_wait
+        bcc     @tc
         A16
         lda     #E_IO                  ; the card stopped taking it
         jmp     @fail
@@ -206,8 +273,14 @@ fl_feed:
         sta     fl_left + 2
         ora     fl_left
         beq     :+
-        jmp     @piece
+        A8                             ; (P6c) a switch wanted (the slice used, a wake): taken between the pieces, as
+        lda     K_RESCHED              ;   os_ret takes it, so a program woken by the file lock's drop gets its call in
+        A16                            ;   before the next read takes the lock again (the wait-restart rule: fl_use)
+        beq     @next
+        jsr     k_yield
+@next:  jmp     @piece
 :       A8
+        jsr     fl_use                 ; (P6c) the card's again
         ldy     #DP_CTRL               ; DRQ off
         lda     #0
         sta     [dpb],y
@@ -220,6 +293,7 @@ fl_feed:
         lda     fl_ch                  ; the channel stopped, the card's transfer ended
         sta     f:DMA_ABORT
         sta     f:DMA_STATUS
+        jsr     fl_use                 ; (P6c) the card's again
         ldy     #DP_CTRL
         lda     #DP_CTRL_XABORT        ; (DRQ cleared with it)
         sta     [dpb],y
