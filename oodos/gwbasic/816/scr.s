@@ -7,7 +7,8 @@
 ;   SCRSTR    start-up (P2's GWINIT): VID_OPEN; the font (the console's 8x16, built in: the owner's answer 5 (a)) on
 ;             a surface of its own, copied in through the aperture and unmapped; SCREEN 0's eight pages each a
 ;             surface (VFMT_I8, 160 x 30: 80 x 30 cells; 40 columns use the first 2,400 bytes), each mapped into
-;             the aperture for good, so P6 writes their cells there; IN_OPEN of the keys with INO_TAKE; the repeat
+;             the aperture for good, so P6 writes their cells there; IN_OPEN of the keys with INO_TAKE (and, GW5, the game
+;             port and the sound card's events); the repeat
 ;             at 500 ms and every 33 ms, and Caps Lock on where the card's firmware has it (IN_CONFIG). SCRMOD bit
 ;             7 set. Anything refused (no video card, the display or the keyboard held, no card memory): what was
 ;             taken given back, SCRMOD 0, the console's mode (GW2's)
@@ -19,7 +20,8 @@
 ;             BRDC, an index into the program's palette, the console's colours) by VID_DISPLAY
 ;   EVP816    the resident EVPOLL's: the input queue read an event at a time (IN_READ; with EVWAIT set the first
 ;             read waits, so a wait for a key sleeps: the plan's section 5), each key pressed or repeated by the
-;             card to P6's KEYEV. A $80 back for a break (^C), else 0. Other kinds are dropped (GW5's)
+;             card to P6's KEYEV. A $80 back for a break (^C), else 0. (GW5) Other kinds to P7's EVP7: the game
+;             port's buttons (STRIG) and the sound card's events (ON PLAY)
 ;   INRDW     one event into EVB, waited for (P6's KPAUSE, ^S); C set if the call failed
 ;   KLED816   P6's KLEDS: A's bit 1 Caps Lock's light; Num Lock's on (IN_CONFIG's ICB_LEDS)
 ;   DSB816    P5's DSBYTE (PEEK and POKE with DEF SEG, the owner's answer 14): segment 0 the workspace's byte, any
@@ -37,7 +39,7 @@
 .smart
 
 .export SCRSTR, DMV816, VSH816, EVP816, INRDW, KLED816, DSB816
-.import OSX, OSF, OSA, OSY, OSR, SCRMOD, SAVSEG, FCERR, KEYEV, DMB, SCPAGP, GGRP
+.import OSX, OSF, OSA, OSY, OSR, EVP7, SCRMOD, SAVSEG, FCERR, KEYEV, DMB, SCPAGP, GGRP
 ; (the far RAM's names: bank A's link's, which tools/gw816.py's asym gives bank B as far values)
 .import FONTH: far, PGH: far, PGAL: far, PGAM: far, PGAB: far, VBLK: far, IRB: far, EVB: far, ICB: far
 .import EVWAIT: far, DSV: far, DSDIR: far, DSO: far
@@ -162,11 +164,7 @@ SCRSTR:         STZ     SCRMOD
                 INX
                 CPX     #PAGES
                 BCC     @pg
-                LDA     #<(INK_KEY | INO_TAKE) ; the keys, kept from the console
-                STA     OSA
-                LDA     #>(INK_KEY | INO_TAKE)
-                STA     OSA+1
-                OSV     IN_OPEN
+                JSR     INOPEN         ; the keys, kept from the console (GW5: and the game port, the sound card)
                 BCS     SFAIL
                 LDA     #ICB_SIZE      ; the repeat, and Caps Lock on (ICW_CAPS, where the card's firmware has it);
                 LDX     #ICW_REPEAT | ICW_CAPS ; refused, the repeat alone
@@ -391,6 +389,21 @@ VSH816:         STA     f:VBLK + VLB_CONFIG
                 OSB     VID_DISPLAY, VBLK
                 RTS
 
+; INOPEN (GW5): IN_OPEN of the keys with INO_TAKE, the game port's buttons (STRIG's) and the sound card's events
+; (ON PLAY's) with them; refused, the keys alone (GW3's). C set if that is refused too.
+INOPEN:         LDA     #<(INK_KEY | INK_GAME | INK_SOUND | INO_TAKE)
+                STA     OSA
+                LDA     #>(INK_KEY | INK_GAME | INK_SOUND | INO_TAKE)
+                STA     OSA+1
+                OSV     IN_OPEN
+                BCC     :+
+                LDA     #<(INK_KEY | INO_TAKE)
+                STA     OSA
+                LDA     #>(INK_KEY | INO_TAKE)
+                STA     OSA+1
+                OSV     IN_OPEN
+:               RTS
+
 ; --- EVP816, INRDW, INRD1 -----------------------------------------------------------------------------------------
 
 EVP816:         JSR     INRD1
@@ -401,7 +414,10 @@ EVP816:         JSR     INRD1
                 BEQ     @none
                 LDA     f:EVB + IE_KIND
                 CMP     #IEK_KEY
-                BNE     EVP816         ; another kind: GW5's
+                BEQ     :+
+                JSR     EVP7           ; (GW5) another kind: P7's, A the kind (the game port's, the sound card's)
+                BRA     EVP816
+:
                 LDA     f:EVB + IE_FLAGS
                 AND     #IEF_UP
                 BNE     EVP816         ; a release

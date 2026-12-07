@@ -29,6 +29,9 @@
 .import DERBFM, DERIFN, INIFDB, SCDBIN, DEVBIN, DEVBOT, FILOPT
 .import CRIFEL, UPDPOS, CRDL, CRDH, BXVEC
 .import LINLEN, LPCRF, CONINT, SNGFLT, FCERR
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.import DERDNA
+.endif
 
 .rodata
 
@@ -71,7 +74,11 @@ LPTSWD:         LDA     RDL
 ; either case; anything else is Bad file name). The FDB's width and column
 ; are the DCB's (DL, DH); BIN makes the file binary (SCDBIN): its bytes go
 ; to the printer as they are (LPTSOT's LPROUT).
+.if .defined(CPU816) .and (.not .defined(FLAT))
+LPTOPN:         JMP     DERDNA         ; (GW5, the owner's answer 9: no printer under OODOS 2.x, Device unavailable)
+.else
 LPTOPN:         PHA                    ; the device id, for INIFDB
+.endif
                 LDA     FILOPT         ; SI: the options
                 AND     #$DF           ; upper case (bit 5 off)
                 STA     LPOPT          ; 0: no option (the 8086's PUSHF)

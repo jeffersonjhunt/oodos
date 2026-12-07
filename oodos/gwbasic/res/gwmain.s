@@ -56,6 +56,9 @@
 .export GOSUB, NXTLIN, FVALSV, FORVAR, ENDFOR, FORFLG, FORCNT, SCNERR, RTNTXT
 .export NEWST1, GOSPSH, TRPON, TRPTST, CURLIN ; (the zero page ones for the label file: the tests)
 .import COMARM, EVAREA
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.import TRPDEV, RXCNT
+.endif
 .export LETCN2, INPCOM, LETCN4, DATSNE, DATLIN
 .import NUMCON, OUTDO, NEWSTX, ISMID, LRUN, GOGON4, GOREADY
 .if .defined(FLAT) .or .defined(CPU816) ; (CPU816: P8 in bank A, HSUM in RAM)
@@ -117,6 +120,20 @@ GONLET:         JMP     LET
 ; reads STMDSP), and a far call to its HPOLL only on a change, or with
 ; COMARM's look bit (or the trigger's ops) in bit 7. HPOLL asks COM(n)'s
 ; trap for each port whose count moved, and makes HSUM again.
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; (CPU816, GW5: the plan's section 5, the owner's answer 7: res/oem.s's TRPDEV, every 8th statement while a trap
+; is on, 816/sio.s's DEVPOL: ON TIMER's seconds, and COM2's count into RXCNT + 1, which stands for 1.x's EV_RXCNT2;
+; RXCNT, COM1's, 0.)
+TRPOLL:         JSR     TRPDEV
+                LDA     TRPTST         ; test only: a trigger
+                ORA     COMARM         ; 7g: or a COM file open
+                BEQ     TRPOL1
+                BMI     TRPOLH         ; COMARM's look bit (or the trigger's)
+                CLC
+                ADC     RXCNT
+                CLC
+                ADC     RXCNT + 1
+.else
 TRPOLL:         LDA     TRPTST         ; test only: a trigger
                 ORA     COMARM         ; 7g: or a COM file open
                 BEQ     TRPOL1
@@ -125,6 +142,7 @@ TRPOLL:         LDA     TRPTST         ; test only: a trigger
                 ADC     EVAREA + EV_RXCNT ; the adds, or COM1's count going 255 to 0
                 CLC                    ; would leave it as it was: review A1)
                 ADC     EVAREA + EV_RXCNT2
+.endif
                 CMP     HSUM           ; as HPOLL left it: nothing new?
                 BEQ     TRPOL1
 TRPOLH:         FJSR    HPOLL

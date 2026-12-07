@@ -193,7 +193,9 @@ PRODIR:         PHP
 ; review R16), it may change A, X, Y and the flags, the pseudo-registers
 ; ($00-$0F) and the FAC ($28-$30) and VALTYP it returns in; it keeps the rest
 ; of $00-$EF, never touches $F0-$FF (the RSXs'), the windows or the vectors,
-; and returns with D clear and I as it found it.
+; and returns with D clear and I as it found it. CPU816 (GW5, the owner's
+; answer 15): CALL's rule (p8/call.s): DEF SEG 0's workspace bank, by JSL
+; (USRCAL), back by RTL, the same registers.
 USRFNP:         JSR     PRODIR         ; not direct, if protected
                 JSR     SCNUSR         ; DX: USRTAB's entry
                 LDX     #RDL
@@ -211,6 +213,12 @@ USRFNP:         JSR     PRODIR         ; not direct, if protected
                 AND     RDL            ; $FFFF: never DEFined
                 CMP     #$FF
                 BEQ     @fc
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                LDA     SAVSEG         ; (GW5, the owner's answer 15: DEF SEG's segment 0, the workspace's bank, any
+                ORA     SAVSEG+1       ;   offset; any other segment Illegal function call)
+                BEQ     :+
+@fc:            JMP     FCERR
+.else
                 LDA     SAVSEG         ; 7g: SAVSEG x 16 + DX (RCL, A, RCH: 24 bits),
                 STA     RCL            ; below $0C000, the CPU's own (CALL's rule);
                 STZ     RCH            ; DX its low 16 bits
@@ -236,6 +244,7 @@ USRFNP:         JSR     PRODIR         ; not direct, if protected
                 CMP     #$C0
                 BCC     :+
 @fc:            JMP     FCERR
+.endif
 :               LDA     TXTPTR+1       ; the text pointer, kept
                 PHA
                 LDA     TXTPTR
@@ -248,7 +257,14 @@ USRFNP:         JSR     PRODIR         ; not direct, if protected
                 RTS
 ; USRCAL: the routine's address (less one) pushed for RTS to go to, then
 ; the registers as the convention says.
+.if .defined(CPU816) .and (.not .defined(FLAT))
+USRCAL:         PHK                    ; (GW5) by JSL: RTL's return first, to USRRT; the routine's bank (the
+                PER     USRRT - 1      ;   workspace's) under its address
+                PHB
+                LDA     RDL            ; DX - 1
+.else
 USRCAL:         LDA     RDL            ; DX - 1
+.endif
                 BNE     :+
                 DEC     RDH
 :               DEC     RDL
@@ -266,7 +282,13 @@ USRCAL:         LDA     RDL            ; DX - 1
                 STA     RDH
 :               LDA     VALTYP         ; AL: VALTYP
                 LDX     #FACLO         ; BX: the FAC
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                RTL                    ; to the routine (GW5: JSL's, 8-bit registers, D and DBR GW-BASIC's)
+USRRT:          SEP     #$30           ; (back by RTL: the widths 8 bits whatever it left)
+                RTS
+.else
                 RTS                    ; to the routine
+.endif
 
 ; --- FN (GWEVAL.ASM 1251) ----------------------------------------------------------------
 

@@ -664,7 +664,14 @@ FINIH:          JSR     RUNC           ; FINI (resident FINI, res/home.s, comes 
 ; LIST: P2's LISTP lists; then, as GW-BASIC's LIST, NEWSTT's return dropped
 ; and READY. LLIST: the same to LPT1 (PTRFIL; READY's FINLPT puts it back).
 ; DELETE: P2's DELETP, which ends at FINI.
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; (GW5, the owner's answer 9: no printer under OODOS 2.x: LLIST and LPRINT Device unavailable.)
+LLIST:
+LPRINT:         LDA     #68
+                JMP     ERROR
+.else
 LLIST:          PHP                    ; CHRGTR's flags kept, as the 8086's
+.endif
                 PHA                    ; PUSH, MOV, POP keeps them (Z: the
                 LDA     #$FF           ; statement's end)
                 STA     PTRFIL
@@ -697,8 +704,10 @@ EDTMAI:         PLA
 ; Feature as it was.
 PRINT:          FJSR    PRINTP
                 RTS
-LPRINT:         FJSR    LPRNTP
+.if .not (.defined(CPU816) .and (.not .defined(FLAT)))
+LPRINT:         FJSR    LPRNTP         ; (GW5: under OODOS 2.x, LLIST's above)
                 RTS
+.endif
 READ:           FJSR    READP
                 RTS
 INPUT:          FJSR    INPUTP

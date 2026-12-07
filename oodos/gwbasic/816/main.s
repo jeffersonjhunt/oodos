@@ -13,13 +13,14 @@
 ;   3. GW816I (816/start.s): STKHI, the long pointers' banks, the interpreter's RAM at the bank's foot (L1);
 ;   4. the command line to CMDTL, as 1.x's base page held it (BP_DMA: its count, then at most CMDMAX characters), for
 ;      GWINIT (p2/gwinit.s);
-;   5. S at its page's top (STKHI's: TXSS), then 1.x's own start, GWINIT and INITSA, which never return.
+;   5. (GW5) YLDINI: whether group $04 has PROC_YIELD, for INKEY$ (816/bdos.s); then S at its page's top (STKHI's:
+;      TXSS), then 1.x's own start, GWINIT and INITSA, which never return.
 
 .include "gwbasic.inc"
 .include "os2.inc"
 
 .export GW2GO, CMDTL
-.import GW816I, GWINIT, INITSA, DIRBUF
+.import GW816I, GWINIT, INITSA, DIRBUF, YLDINI
 
 CMDMAX          = 126                  ; the command line's characters kept
 CMDTL           = DIRBUF               ; (P4's directory record, 128 bytes, free till FILES or KILL runs)
@@ -98,6 +99,7 @@ GW2GO:          REP     #$30           ; (16 bits already: said, for tools/nativ
                 STZ     T0+2
                 SEP     #$30
                 .i8
+                JSR     YLDINI         ; (GW5) whether INKEY$ may yield (816/bdos.s)
                 LDX     #$FF           ; 5. 1.x's start
                 TXSS
                 JSR     GWINIT

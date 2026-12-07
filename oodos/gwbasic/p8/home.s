@@ -35,6 +35,9 @@
 .export HREADY, HGONE4, HFINI, ERDEVP, HPOLL, HSUM
 .import COMARM, EVAREA
 .if .defined(CPU816) .and (.not .defined(FLAT))
+.import RXCNT
+.endif
+.if .defined(CPU816) .and (.not .defined(FLAT))
 .import ERDVLN, ERDVOL        ; (GW3: ERDEV$'s, 816/dos.s's)
 .endif
 .import TOPS, GONE4, READY, FINIH, CHRGTR, MAKINT, DSEGZ, STRINI, PUTNEW, DSCTMP
@@ -190,7 +193,11 @@ HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
                 BEQ     :+
                 FJSR    TRPTSP
 :               LDX     #1             ; COM2, then COM1
+.if .defined(CPU816) .and (.not .defined(FLAT))
+@p:             LDA     RXCNT,X        ; (GW5: res/oem.s's, 816/sio.s's DEVPOL keeps COM2's)
+.else
 @p:             LDA     EVAREA + EV_RXCNT,X
+.endif
                 TAY
                 LDA     COMARM
                 AND     CS HFRESH,X
