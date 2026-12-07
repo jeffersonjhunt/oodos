@@ -21,8 +21,8 @@
 ; it: a freed run is gone from the table, and a freed pool page's bit is cleared. Nothing reads the marks yet.
 ;
 ; The fixed regions are held at mem_init, owner OWN_FIXED, which no call frees: bank 0 (the pool's and the system
-; area's: the page allocator never hands it out) and bank 1 (the kernel: its code, data and BSS, s2-boot.md's P2) in
-; the page allocator; the kernel's stack, $F000-$F7FF, in the pool. The RAM's size is the boot record's (RB_RAM),
+; area's: the page allocator never hands it out), bank 1 (the kernel: its code, data and BSS, s2-boot.md's P2) and
+; (P6a) bank 2 (the kernel's data by long addressing, FARBSS: hw/future/p6.md, section 1) in the page allocator; the kernel's stack, $F000-$F7FF, in the pool. The RAM's size is the boot record's (RB_RAM),
 ; 15 MB at most.
 ;
 ; Every call is the kernel's main line (never an interrupt handler's), by JSR from bank 1, A 8 bits and X and Y 16,
@@ -86,7 +86,8 @@ mem_init:
         bcc     :+
 @max:   lda     #K_PAGES_MAX
 :       sta     m_pages
-        ;  Bank 0 (the pool and the system area) and bank 1 (the kernel): two fixed runs, or less of a small RAM.
+        ;  Bank 0 (the pool and the system area), bank 1 (the kernel) and (P6a) bank 2 (its FARBSS): three fixed
+        ;  runs, or less of a small RAM.
         stz     m_n
         stz     m_used
         ldx     #0                     ; X: the run's offset
@@ -117,7 +118,7 @@ mem_init:
         adc     #RUN_SIZE
         tax
         pla
-        cmp     #$0200
+        cmp     #K_FIXED_END
         bcc     @fix
 @pool:  ;  The pool: every page free, then the kernel's stack held.
         ldx     #0

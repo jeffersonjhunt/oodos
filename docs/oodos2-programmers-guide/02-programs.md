@@ -59,6 +59,7 @@ direct page and stack in bank 0. For more, it asks group `$02`
 - **Every block is DMA's to reach:** the CPU's RAM ends below `$F00000`, where the cards' windows and the video
   aperture begin, so a block can be a sound card's load ([`SND_LOAD`](03-function-reference.md#os-1103)) or any
   other DMA's buffer. Banks 0 and 1 are never a block's: bank 0 is the pool and the system area, bank 1 OODOS.
+  Nor is bank 2 (OODOS 2.3): it holds OODOS's buffers, so `MAF_INBANK` naming it gets `E_NOMEM`.
 - **A block is the program's own,** by its process ID, as its segments are.
   [`MEM_FREE`](03-function-reference.md#os-0201) frees a block [`MEM_ALLOC`](03-function-reference.md#os-0200)
   gave the caller, and nothing else: not another program's, not OODOS's, not the caller's own segments. What it

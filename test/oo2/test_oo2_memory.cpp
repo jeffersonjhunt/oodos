@@ -176,10 +176,10 @@ namespace
         }
     };
 
-    /// A block's address: on a page, in neither bank 0 nor 1, below $F00000.
+    /// A block's address: on a page, in none of banks 0, 1 and (P6a) 2, OODOS's, below $F00000.
     bool placed(unsigned long at)
     {
-        const bool ok = (at & 0xFF) == 0 && at >= 0x020000 && at < 0xF00000;
+        const bool ok = (at & 0xFF) == 0 && at >= 0x030000 && at < 0xF00000;
         if (!ok)
             std::printf("  a block at %06lX\n", at);
         return ok;

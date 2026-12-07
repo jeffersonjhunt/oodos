@@ -31,7 +31,9 @@ fl_ch:          .res    1              ;   its bit (DMA_CHn) in STATUS and ABORT
 fl_card:        .res    1              ;   its CARD value: the card's module, with DMA_WIDE if DP_DATA takes words
 fl_rw:          .res    RWB_SIZE       ; FS_READ's block
 fl_sk:          .res    SKB_SIZE       ; FS_SEEK's
-fl_buf:         .res    FL_BUF         ; (in bank OS_BANK, which it can't cross: the kernel's image ends in it)
+
+        .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
+fl_buf:         .res    FL_BUF         ; (in bank OS_FBANK, which it can't cross: FAR is one bank, kernel.cfg)
 
         .code
         .a8
@@ -148,8 +150,10 @@ fl_feed:
         clc
         adc     fl_got
         sta     fl_rw + RWB_BUF
-        lda     #OS_BANK
+        lda     #^fl_buf               ; (P6a) its bank: OS_FBANK, not the kernel's
         sta     fl_rw + RWB_BUF + 2
+        .assert ^fl_buf = OS_FBANK, error, "fl_length: fl_buf in bank 2 (FARBSS)"
+        .assert ^(fl_buf + FL_BUF - 1) = ^fl_buf, error, "fl_length: fl_buf within its bank"
         lda     fl_n
         sec
         sbc     fl_got

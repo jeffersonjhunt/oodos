@@ -5,12 +5,14 @@
  *
  * The allocator is the kernel's assembly (oodos2/kernel/mem.s), as it ships in BOOT.BIN: no model of it in C. These
  * cases load BOOT.BIN at $010000 into a flat 16 MB of RAM and run its routines in ooe-6502's W65C816S core (the
- * test API's package, ooe::emu_cpu65816), each by a JSR from a stub in bank 1, with the kernel's conventions: native
+ * test API's package, ooe::emu_cpu65816), each by a JSR from a stub in bank 1 (P6a: just past the kernel's BSS, its
+ * place from BOOT.lbl, so a larger kernel never puts it on live variables), with the kernel's conventions: native
  * mode, A 8 bits, X and Y 16, D the kernel's ($F900) and the data bank 1. The routines are found by BOOT.lbl's
  * labels; the boot record's RAM size is put where mem_init reads it (kr_hdr's RB_RAM). No machine, no card, no ROM:
  * a few million cycles a case, in well under a second.
  *
- * The cases: the RAM from the record and the fixed regions held (banks 0 and 1, the kernel's stack in the pool);
+ * The cases: the RAM from the record and the fixed regions held (banks 0, 1 and, from P6a, 2: the kernel's FARBSS;
+ * the kernel's stack in the pool);
  * allocate and free, the owner checked; the flags (within a bank, on a bank boundary); the refusals; exhaustion,
  * with every run inside the RAM and none over the fixed regions; free by owner; the run table full; the bank 0 pool;
  * k_owner_free across both; and a seeded random sequence held to a model's free count and overlap rules
@@ -51,6 +53,10 @@ namespace
     constexpr unsigned B0_PAGES = 0xF8;        // the pool: $0000-$F7FF
     constexpr unsigned KSTACK = 0xF0, KSTACK_PAGES = 8; // the kernel's stack, $F000-$F7FF
     constexpr unsigned RUN_SIZE = 8;
+    // (P6a) The fixed runs: banks 0, 1 and 2 (the kernel's data by long addressing, FARBSS: hw/future/p6.md), so the
+    // first page the allocator can hand out is bank 3's.
+    constexpr unsigned FIXED_RUNS = 3;
+    constexpr uint16_t FIRST = 0x0300;
 
     /// 16 MB of RAM, nothing else: the bus the core runs on.
     struct Flat : ooe::emu::Bus
@@ -77,7 +83,7 @@ namespace
         Flat bus;
         ooe::emu::Cpu65816 cpu{bus};
         ooe::test_api::Labels labels;
-        static constexpr uint32_t STUB = 0x01FF00; // past the kernel's BSS, in bank 1: JSR routine, then NOP
+        uint32_t STUB = 0; // (P6a) just past the kernel's BSS, in bank 1, from the map: JSR routine, then NOP
 
         explicit Kernel(uint32_t ram_bytes = 15u << 20)
         {
@@ -90,6 +96,8 @@ namespace
                 REQUIRE(false);
             }
             std::copy(img.begin(), img.end(), bus.m.begin() + 0x010000);
+            STUB = at("__BSS_RUN__") + at("__BSS_SIZE__");
+            REQUIRE(STUB >> 16 == 0x01 && (STUB + 3) >> 16 == 0x01); // (room for it in the kernel's bank)
             for (unsigned i = 0; i < 4; ++i)
                 bus.m[at("kr_hdr") + RB_RAM + i] = static_cast<uint8_t>(ram_bytes >> (8 * i));
             REQUIRE(!call("mem_init").carry);
@@ -210,11 +218,12 @@ TEST(the_ram_comes_from_the_boot_record_and_the_fixed_regions_are_held)
         Kernel k(mb << 20);
         const uint16_t pages = static_cast<uint16_t>(mb << 12);
         CHECK(k.word(k.at("m_pages")) == pages);
-        CHECK(k.avail() == pages - 0x200); // banks 0 and 1 held
+        CHECK(k.avail() == pages - FIRST); // banks 0, 1 and 2 held
         const auto runs = k.runs();
-        REQUIRE(runs.size() == 2);
+        REQUIRE(runs.size() == FIXED_RUNS);
         CHECK(runs[0].start == 0x0000 && runs[0].count == 0x100 && runs[0].owner == OWN_FIXED); // bank 0
         CHECK(runs[1].start == 0x0100 && runs[1].count == 0x100 && runs[1].owner == OWN_FIXED); // the kernel's
+        CHECK(runs[2].start == 0x0200 && runs[2].count == 0x100 && runs[2].owner == OWN_FIXED); // (P6a) its FARBSS
         CHECK(table_sound(k, pages, k.avail()));
     }
     // A record claiming more than the CPU can reach: 15 MB of pages, no more.
@@ -228,7 +237,7 @@ TEST(a_run_is_allocated_and_freed_by_its_owner_only)
     const uint16_t all = k.avail();
     const Result r = k.alloc(2, 3);
     REQUIRE(!r.carry);
-    CHECK(r.x == 0x0200); // first fit: the first page above the kernel's bank
+    CHECK(r.x == FIRST); // first fit: the first page above the kernel's banks
     CHECK(k.avail() == all - 3);
     const Result wrong = k.free(3, r.x);
     CHECK(wrong.carry && wrong.a == E_NOTFOUND);
@@ -251,15 +260,15 @@ TEST(a_run_is_allocated_and_freed_by_its_owner_only)
 TEST(the_flags_keep_a_run_within_a_bank_or_on_a_bank_boundary)
 {
     Kernel k;
-    REQUIRE(k.alloc(2, 0x80).x == 0x0200);
-    const Result within = k.alloc(2, 0x100, MF_NOCROSS); // 256 pages from $0280 would cross into bank 3
-    CHECK(!within.carry && within.x == 0x0300);
-    const Result small = k.alloc(2, 0x40, MF_NOCROSS); // fits in bank 2's gap
-    CHECK(!small.carry && small.x == 0x0280);
+    REQUIRE(k.alloc(2, 0x80).x == 0x0300);
+    const Result within = k.alloc(2, 0x100, MF_NOCROSS); // 256 pages from $0380 would cross into bank 4
+    CHECK(!within.carry && within.x == 0x0400);
+    const Result small = k.alloc(2, 0x40, MF_NOCROSS); // fits in bank 3's gap
+    CHECK(!small.carry && small.x == 0x0380);
     const Result aligned = k.alloc(2, 1, MF_BANK);
-    CHECK(!aligned.carry && (aligned.x & 0xFF) == 0 && aligned.x == 0x0400);
+    CHECK(!aligned.carry && (aligned.x & 0xFF) == 0 && aligned.x == 0x0500);
     const Result both = k.alloc(2, 0x10, MF_BANK | MF_NOCROSS);
-    CHECK(!both.carry && both.x == 0x0500);
+    CHECK(!both.carry && both.x == 0x0600);
     const Result over = k.alloc(2, 0x101, MF_NOCROSS); // can't be within one bank
     CHECK(over.carry && over.a == E_BADARG);
     CHECK(table_sound(k, 0xF000, k.avail()));
@@ -273,7 +282,7 @@ TEST(the_refusals)
                             k.free(OWN_FIXED, 0x0000), k.free_owner(0), k.free_owner(OWN_FIXED)})
         CHECK(r.carry && r.a == E_BADARG);
     // The fixed regions: no owner's free reaches them.
-    for (uint16_t page : {0x0000, 0x0100})
+    for (uint16_t page : {0x0000, 0x0100, 0x0200})
         for (uint8_t owner : {OWN_KERNEL, uint8_t{2}})
         {
             const Result r = k.free(owner, page);
@@ -281,7 +290,7 @@ TEST(the_refusals)
         }
     CHECK(k.free_owner(OWN_KERNEL).x == 0);
     CHECK(k.avail() == all);
-    CHECK(k.runs().size() == 2);
+    CHECK(k.runs().size() == FIXED_RUNS);
 }
 
 TEST(exhaustion_hands_out_every_free_page_and_none_of_the_fixed_ones)
@@ -300,7 +309,7 @@ TEST(exhaustion_hands_out_every_free_page_and_none_of_the_fixed_ones)
                     CHECK(r.a == E_NOMEM);
                     break;
                 }
-                CHECK(r.x >= 0x0200);                     // never bank 0 or the kernel's bank
+                CHECK(r.x >= FIRST);                      // never bank 0 or the kernel's banks
                 CHECK(uint32_t{r.x} + ask <= pages);      // never past the RAM
                 got += ask;
             }
@@ -310,7 +319,7 @@ TEST(exhaustion_hands_out_every_free_page_and_none_of_the_fixed_ones)
         const Result r = k.free_owner(2);
         CHECK(!r.carry && r.x == all);
         CHECK(k.avail() == all);
-        CHECK(k.runs().size() == 2);
+        CHECK(k.runs().size() == FIXED_RUNS);
     }
 }
 
@@ -340,7 +349,7 @@ TEST(free_by_owner_frees_everything_that_owner_holds_and_nothing_else)
         CHECK(!k.free(2, p).carry); // still there, each its owner's
     CHECK(k.free_owner(4).x == pages[4]);
     CHECK(k.avail() == all);
-    CHECK(k.runs().size() == 2);
+    CHECK(k.runs().size() == FIXED_RUNS);
 }
 
 TEST(a_full_run_table_is_refused_and_a_free_makes_room)
@@ -358,7 +367,7 @@ TEST(a_full_run_table_is_refused_and_a_free_makes_room)
     CHECK(r.a == E_FULL);
     CHECK(n > 100); // room for a good many (the table's size is the kernel's)
     CHECK(table_sound(k, 0xF000, k.avail()));
-    REQUIRE(!k.free(2, 0x0200).carry);
+    REQUIRE(!k.free(2, FIRST).carry);
     CHECK(!k.alloc(3, 1).carry);
     CHECK(k.alloc(3, 1).a == E_FULL);
 }
@@ -391,7 +400,7 @@ TEST(a_random_sequence_keeps_to_the_rules)
                     CHECK(r.a == E_NOMEM); // (the model can't say where it fits: only that it reports so)
                     continue;
                 }
-                CHECK(r.x >= 0x0200 && uint32_t{r.x} + n <= pages);
+                CHECK(r.x >= FIRST && uint32_t{r.x} + n <= pages);
                 if (flags & MF_BANK)
                     CHECK((r.x & 0xFF) == 0);
                 if (flags & MF_NOCROSS)
@@ -439,7 +448,7 @@ TEST(a_random_sequence_keeps_to_the_rules)
             REQUIRE(k.avail() == free_pages);
         }
         CHECK(table_sound(k, pages, k.avail()));
-        CHECK(k.runs().size() == model.size() + 2);
+        CHECK(k.runs().size() == model.size() + FIXED_RUNS);
     }
 }
 
@@ -495,9 +504,9 @@ TEST(the_bank_0_pool_hands_out_pages_below_the_kernels_stack)
 TEST(every_allocation_is_marked_shared_or_private_and_the_mark_goes_with_its_page)
 {
     Kernel k;
-    // The fixed regions are the kernel's: shared. Banks 0 and 1's runs, and the boot's stack in the pool; no other
+    // The fixed regions are the kernel's: shared. Banks 0, 1 and 2's runs, and the boot's stack in the pool; no other
     // pool page.
-    for (const uint16_t page : {0x0000, 0x0100})
+    for (const uint16_t page : {0x0000, 0x0100, 0x0200})
         CHECK(k.run_flags(page) & MF_SHARED);
     for (unsigned p = 0; p < B0_PAGES; ++p)
         CHECK(k.b0_shared(p) == (p >= KSTACK));

@@ -493,8 +493,9 @@ Blocks of the CPU's RAM for the running program, beyond its segments, in whole *
 ([chapter 2](02-programs.md#memory-while-it-runs) says how a program uses them). Each block is owned by the caller's
 process ID, as its segments are: it stays the program's until it frees it with [`MEM_FREE`](#os-0201), and whatever
 it hasn't freed is freed when it ends, however it ends. A child's blocks are its own. Every block is in the CPU's
-RAM below `$F00000`, so DMA reaches it too, and never in banks 0 and 1, which are OODOS's. Interface version 2 (1
-before OODOS 2.3: no `MAF_SHARED`).
+RAM below `$F00000`, so DMA reaches it too, and never in banks 0 and 1, which are OODOS's, nor (OODOS 2.3) in bank 2,
+which holds OODOS's buffers: `MAF_INBANK` naming it gets `E_NOMEM`. Interface version 2 (1 before OODOS 2.3: no
+`MAF_SHARED`).
 
 <a id="os-0200"></a>
 ### $0200 MEM_ALLOC: a block of pages

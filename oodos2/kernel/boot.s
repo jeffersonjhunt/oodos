@@ -7,16 +7,18 @@
 ;
 ;   1. zeroes its BSS (bank 1 RAM the file didn't cover), with the ROM still in charge;
 ;   2. checks the record through the pointer it was given: long enough for its header, a version K_RECVER or later
-;      (">=", never "="), entries at least RC_SIZE long and a table that fits inside the record's length. A record
-;      it refuses is said on the ROM's console, and the kernel goes back to the ROM by RTL, which says
-;      "boot: BOOT.BIN came back" and starts the monitor;
+;      (">=", never "="), entries at least RC_SIZE long and a table that fits inside the record's length, and (P6a)
+;      RAM past bank 2, the kernel's FARBSS (hw/future/p6.md, section 1). A record it refuses is said on the ROM's
+;      console, and the kernel goes back to the ROM by RTL, which says "boot: BOOT.BIN came back" and starts the
+;      monitor;
 ;   3. copies what it needs of the record into bank 1: the header's first RB_TABLE bytes and each entry's first
 ;      RC_SIZE bytes, so a later version's longer header or entries are read the same way;
 ;   4. takes the machine: interrupts off; every card's interrupt enable off (the ROM's COM1 and USB key
 ;      interrupts, the timebase's tick, DMA's, and each protocol card's in the record), the DMA channels stopped;
 ;      its own stack (OS_KSTACK_TOP, in the record's room now that it is read); the system area's image copied into
-;      bank 0; D = OS_DP; IVBASE at its table; then (S3) memory (mem_init: the RAM from the record, the fixed regions
-;      held), a pool page for its interrupt handlers' direct page, (P2) the file stack from the pool (OS_KSTACK_PAGES,
+;      bank 0; (P6a) FARBSS zeroed, in bank 2, the ROM done with; D = OS_DP; IVBASE at its table; then (S3)
+;      memory (mem_init: the RAM from the record, the fixed regions held), a pool page for its interrupt handlers'
+;      direct page, (P2) the file stack from the pool (OS_KSTACK_PAGES,
 ;      room for OOFS.BIN's C: S4's kernel stack until then), its own process record with its kernel stack, the handler table (every
 ;      ID unclaimed), the time-base (the mirror, the tick's handler and interrupt); then interrupts on; then (S5) the
 ;      block layer (blk.s): DMA-only memory, the sector cache, the SD card's driver (sd.s) and its interrupt;
@@ -39,6 +41,7 @@
 
         .export start
         .import __BSS_RUN__, __BSS_SIZE__
+        .import __FARBSS_RUN__, __FARBSS_SIZE__
 
         .zeropage
 kr_ptr:         .res    4              ; the ROM's record (its bank in +2), while it is read; +3 kept 0
@@ -118,9 +121,15 @@ start:
         bne     :-
 @fits:  ldy     #RB_LEN
         cmp     [kr_ptr],y
-        beq     @copy
-        bcc     @copy
-@bad:   jmp     rec_refused            ; (the table runs past the record's end, or a check above failed)
+        beq     :+
+        bcs     @bad                   ; (the table runs past the record's end)
+:       ldx     #.loword(s_small)      ; (P6a) the RAM past bank 2: the kernel's banks, FARBSS's the third
+        ldy     #RB_RAM + 2
+        lda     [kr_ptr],y             ; (bytes 2-3: the RAM's size in banks)
+        cmp     #OS_FBANK + 1
+        bcs     @copy
+@bad:   jmp     rec_refused            ; (a check above failed)
+        .assert ^__FARBSS_RUN__ = OS_FBANK, error, "start: FARBSS in bank OS_FBANK (kernel.cfg)"
 @copy:  ; 3. The header's first RB_TABLE bytes, then each entry's first RC_SIZE.
         ldy     #0
 :       lda     [kr_ptr],y
@@ -171,6 +180,14 @@ start:
         mvn     #OS_BANK, #^OS_CALL    ; (the data bank is 0 after it)
         phk
         plb                            ; the kernel's bank again
+        A8                             ; (P6a) FARBSS, bank 2's: zeroed here, the ROM done with (it may have used it)
+        ldx     #0
+        lda     #0
+:       sta     f:__FARBSS_RUN__,x
+        inx
+        cpx     #__FARBSS_SIZE__
+        bcc     :-
+        A16
         lda     #OS_DP
         tcd
         A8
@@ -983,6 +1000,7 @@ s_refused:      .byte   $0D, $0A, "OODOS: the boot record is refused: ", 0
 s_short:        .byte   "it is shorter than its header", 0
 s_old:          .byte   "its version is older than 1", 0
 s_table:        .byte   "its card table doesn't fit in it", 0
+s_small:        .byte   "its RAM ends in bank 2 or below", 0
 s_rec:          .byte   " (length $", 0
 s_rec2:         .byte   ", version $", 0
 s_eol:          .byte   ")", $0D, $0A, 0

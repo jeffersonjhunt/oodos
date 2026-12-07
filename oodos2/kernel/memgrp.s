@@ -9,7 +9,8 @@
 ; The unit is the allocator's, a page of 256 bytes. A block is within one bank unless the caller asks it may cross
 ; (MAF_CROSS); it may ask for a bank's start (MAF_BANK) or a given bank (MAF_INBANK); (P3, interface 2) and that it
 ; is shared with another process running beside the caller (MAF_SHARED: the run marked MF_SHARED). Every block is in the CPU's RAM,
-; which ends below $F00000 (kernel.inc's K_PAGES_MAX), and never in banks 0 and 1 (mem_init holds them, OWN_FIXED).
+; which ends below $F00000 (kernel.inc's K_PAGES_MAX), and never in banks 0 and 1 (mem_init holds them, OWN_FIXED),
+; nor (P6a) in bank 2, the kernel's FARBSS, also held: MAF_INBANK naming it is E_NOMEM, as for any full bank.
 ;
 ; Each handler as oscall.s's table calls it: A and Y the caller's, A, X and Y 16 bits, the kernel's D and data bank;
 ; back with carry clear and the result in A (and X), or carry set and D1's error in A.
