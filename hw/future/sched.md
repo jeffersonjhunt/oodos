@@ -553,7 +553,7 @@ Everything else is in the background:
 - **Background input:** `CON_IN` (and `CON_STATUS`, which says 0) from a background process waits until it is made the
   foreground (question 3).
 - **Background output:** `CON_OUT` and `CON_WRITE` go to the console, interleaved with the foreground's at the call
-  (question 2). From P6 a console lock keeps each `CON_WRITE` whole, so lines don't break into each other.
+  (question 2). From P6 a console lock keeps each line whole (to its LF, 256 characters at most), so lines don't break into each other ([p6.md](p6.md), question 3, the owner's answer of 2026-12-07).
 - **Break** goes to the foreground only, as "the running program" does today. It ends it at once if it is on the CPU
   in its own code; otherwise it is marked (`SF_KILL`) and woken if it waits, and ends at its next safe point. A
   second Break within a second still leaves for the ROM's monitor (`brk_note`, `oscall.s:837`).
@@ -1003,8 +1003,8 @@ added to its table of what is already fixed.
    program relies on. (a) Yes: for a program that uses none of the additions nothing it can see changes but time and
    counts never promised; reword chapter 2 as section 10 says. (b) No: multitasking is OODOS 3.0. *Recommendation:*
    (a).
-2. **A background program's output:** (a) to the console, interleaved with the foreground's, each `CON_WRITE` whole
-   from P6; (b) held until it is made the foreground; (c) thrown away. *Recommendation:* (a): it is what a user
+2. **A background program's output:** (a) to the console, interleaved with the foreground's, each line whole
+   from P6 (each `CON_WRITE` at first; lines by p6.md's question 3, 2026-12-07); (b) held until it is made the foreground; (c) thrown away. *Recommendation:* (a): it is what a user
    expects of `&`, and (b) can hang a program that only prints.
 3. **A background program's `CON_IN`:** (a) waits until it is made the foreground; (b) `E_BUSY` at once; (c) shares
    the keys. *Recommendation:* (a): no error a 2.0 program doesn't know, and `FG` resolves it.
