@@ -512,3 +512,66 @@ system's cc65 2.19; 10, the asks passed to oocc's agent (by the owner), ask 1 be
   (`test_oo2_blk` drives the kernel's block calls from a ca65 program, not through `OOFS.BIN`).
 - **Build 26.**
 
+
+## DS2b, as built (`feat/ds2b-oocc-free`, 2026-12-07) ##
+
+A stage the owner added between DS2 and DS3 (2026-12-07): the pin moved, on its own branch as the owner's answer 3
+asks, and `OOFS.BIN` switched to oocc's freestanding library.
+
+- **The pin:** `OOCC_PIN` `6be65386864c6f705d852ff350d0c5aa553e6dbf`, oocc `main`'s merge of "oodos's asks 1 and 2"
+  (section 8's asks 1 and 3 here: oocc numbered them by what it was sent), checked an ancestor of oocc's
+  `origin/main`. `oocc.sh`'s `make -C libsrc native816` makes the freestanding library with the rest; the script now
+  checks that `lib/oodos.lib` and `lib/native816-free-large.lib` are there before it stamps a build, so a pin before
+  `6be65386` is refused by name. The pin brings oocc's code split (`edd50e1`, one file's code across banks) too:
+  **no effect on `OOFS.BIN`**, which, linked with DS2's head and `oo2-large.lib` under the new pin, is byte-identical
+  to DS2's (no file is near the 60 KB limit, and `oofs.cfg` fills its banks itself). The shell, still linked and not
+  run, has the same segments as DS1 recorded.
+- **Ask 1, delivered:** `lib/native816-free-large.lib` (oocc's `doc/oodos.md`, "The freestanding library, for an
+  image with no crt0"; spec 9.7, "The freestanding library"): `string.h`'s twenty functions that need nothing else,
+  `rt816`, `mem*`'s stub built on the stack, and the model's mark. **Left out until oodos asks:** `strtok` and the
+  Annex K `_s` functions (PDCLib's constraint handler, and from it `abort()` and stdio; `strtok`'s static state),
+  `strerror` (PDCLib's locale and stdio data) and cc65's extras (`strdup`, `stricmp`, `strnlen`, `bzero` and the
+  rest: `malloc` and `toupper`). `OOFS.BIN` calls none of them; one called is ld65's "Unresolved external".
+- **Ask 3, delivered:** `<oodos.h>`'s 68 macros shared with `os.h` are spelled as `os.h` spells them. oocc's gate
+  checks 62 of them against the oodos its own pin names (`util/run816/oodos.pin`, before S12f). **Six (`MEM_ALLOC`,
+  `MEM_FREE`, `MEM_INFO`, `MAF_CROSS`, `MAF_BANK`, `MAF_INBANK`) aren't machine-checked by oocc until that pin moves
+  past our memory group;** that is oocc's side. Probed here against today's `os.h`: a file including both, in either
+  order, compiles clean under the new pin, the six included; under `3b32b042` it fails ("Macro redefinition is not
+  identical").
+- **The head, before:** it exported `__oocc_model_large` itself, linked `oo2-large.lib` (the OO-2 ROM monitor's
+  library) for `string.h`'s six and `rt816`, leaning on those modules importing nothing else, and relied on the
+  library's code being in `LIBCODE`. **After:** it links `native816-free-large.lib`, whose `model.o` gives the mark,
+  so the head exports nothing of the library's; `LIBCODE` is now the doc's own instruction to the config ("places
+  `LIBCODE` ... beside the image's code"), which `oofs.cfg` follows. The head's comment cites the doc and spec 9.7 and
+  says which kernel step meets each duty the doc gives an entry. No kernel code changed for them:
+  - `RODATA` and `DATA` in place, `BSS` zeroed: `ofs_load` reads the image to `OFS_BASE`, where it is linked, and
+    zeroes the BSS;
+  - D a direct page of 64 bytes or more: `ofs_enter` sets D to `ofs_dp`, a pool page;
+  - DBR the data bank: `ofs_enter`, from `+14`;
+  - native mode, A, X and Y 16 bits, decimal clear: `ofs_enter`'s `REP #$38`;
+  - the stack in bank 0 and executable: the file stack, 8 KB of bank 0's pool.
+- **The link:** the same seven modules (`memcmp`, `memcpy`, `memmove`, `memset`, `strcpy`, `strlen`, `rt816`) and the
+  mark's, the same sizes (`LIBCODE` 804 bytes). Only their order in `LIBCODE` differs, so the bytes that differ are
+  call and stub addresses: 630 before `LIBCODE` and 32 within it (`JSR`, `JML` and `PEA` operands).
+- **The figures** (section 5; reported, not asserted; DS2's harness, the same card and script, two runs after the
+  first):
+
+  | | DS2 (oocc `3b32b042`, `oo2-large.lib`) | DS2b (oocc `6be65386`, the freestanding library) |
+  |---|---|---|
+  | a 4 KB create | 450 ms | 450 ms |
+  | a lookup (100 `FS_INFO`s) | 53.0 ms each | 53.0 ms each |
+  | a 64 KB read | 4,073 ms | 4,073 ms |
+  | the whole script, cycles | 118,933,216-118,933,331 | 118,933,217-118,933,380 |
+  | `OOFS.BIN`'s file | 219,908 bytes | 219,908 bytes |
+  | its pages | 915 | 915 |
+  | banks 3-5 free | 471, 90, 83 bytes | 471, 90, 83 bytes |
+  | the file stack, deepest | 589 bytes of 8,192 | 589 bytes |
+
+- **The must-fail:** with `ofs_enter` not setting DBR to the data bank (the doc's "DBR to the data bank"; scratch,
+  reverted), the boot says "SYSTEM.OOF can't be mounted as SYSTEM:: error 5" and `test_oo2_fs` fails 11 of its 12
+  cases (the header case, which needs no mount, passes). **A duty no test holds:** with `ofs_enter` leaving D the
+  kernel's (`OS_DP`), the whole oo2 suite still passes. The C uses only `r0`-`r3` (`D+$00`-`$0F`, all scratch),
+  and those bytes of the kernel's page are its own scratch (`kr_ptr`, `kp_str`, `k_tmp`, `k_t0`, `k_num`), loaded
+  before each use, so that break is harmless today by layout. It would show once the C keeps `r4`-`r7`, where
+  `r7` meets the console's `sc_on` at `$1E`.
+- **Build 27.**
