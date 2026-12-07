@@ -7,7 +7,8 @@ widened to the other choices that have to be made with it.
 
 Nothing here is built yet. **All fourteen decisions are decided** (the owner, 2026-12-04): D4 and D14 as their
 entries say, and D1-D3 and D5-D13 **as recommended**, so each recommendation below is the decision. D2's choice of
-vbcc stands subject to S1's measured trial, as it says. The file system has its own record, [fs.md](fs.md), which
+vbcc stood subject to S1's measured trial, as it says; **D2 is now oocc** (the owner, 2026-12-07; the switch planned
+in [d2-switch.md](d2-switch.md)). The file system has its own record, [fs.md](fs.md), which
 this one leans on and doesn't repeat; [OOFS](https://github.com/jeffersonjhunt/oofs) is its library.
 
 The sources read for it: this repository's [hw/oodos.md](../oodos.md) (OODOS 1.x), [fs.md](fs.md),
@@ -251,6 +252,14 @@ oocc has no optimiser yet (its stage C3), and its programs can't run under OODOS
 only, and the loader puts a program's data in any bank ([D3](#d3-memory-the-program-format-and-the-loader)), so it
 needs a loader change or oocc's far data (its stage C4) first. So vbcc stays OODOS's compiler, on the three
 conditions above, and D2 is revisited after oocc's C3.
+
+**D2 changed: oocc (the owner, 2026-12-07): "switch D2 to oocc and plan D2-switch".** oocc, the owner, 2026-12-07;
+vbcc's build kept until a release passes on oocc; the switch planned in [d2-switch.md](d2-switch.md). By then oocc's
+large data model (its C4 and C4(e)) gave a program its own data bank, and its C6 ran oocc's C suites as `.816`
+programs on the published card, the condition this entry set. On S1's trial the large model is 8.8% slower than vbcc
+`-O0` over the whole run, its code 28.3% larger and its stack 50 bytes shallower; the small model is ahead of vbcc on
+every figure but can't hold OOFS's buffers (d2-switch.md, section 2). Until the switch's stages land, OODOS's C is
+built by vbcc on the three conditions above.
 
 ### D3. Memory, the program format and the loader ###
 

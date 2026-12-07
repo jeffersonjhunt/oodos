@@ -156,7 +156,9 @@ Proportional, no mutants.
 
 1. **oocc's C4** (far data), as planned in oocc.
 2. **This plan's parts 1-5,** in oocc. Two branches: parts 1-4 with a first program run under OODOS, then part 5.
-3. **D2 revisited by the owner,** with C4's figures and the suites passing under OODOS.
+3. **D2 revisited by the owner,** with C4's figures and the suites passing under OODOS. **Done (the owner,
+   2026-12-07): D2 changed to oocc;** vbcc's build kept until a release passes on oocc; the switch planned in
+   [d2-switch.md](d2-switch.md).
 4. **If oocc replaces vbcc:**
    - OODOS's own C (OOFS, the shell, the CP/M driver) moves to oocc as its own stage, built and compared byte for
      byte as S1's trial was;
