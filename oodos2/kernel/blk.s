@@ -1392,6 +1392,11 @@ blk_idle:
         .a8
         .i16
         lda     sd_chg
+        bpl     bi_ret
+        jsr     fk_take                ; (P5) the cache under the file lock (whoever holds it may be asleep in a
+        jsr     bi_go                  ;   transfer, its slots taken), and sd_chg looked at again under it
+        jmp     fk_drop
+bi_go:  lda     sd_chg
         bpl     @ret
         ldx     bc_lost
         stx     bk_lost0
@@ -1411,7 +1416,8 @@ blk_idle:
         ldx     #.loword(s_lost_b)
         jsr     k_puts
 :       jsr     k_crlf
-@ret:   rts
+@ret:
+bi_ret: rts
 
 ; blk_banner: the cache's line and the SD card's, for the banner. A, X and Y changed.
 blk_banner:

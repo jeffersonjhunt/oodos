@@ -63,7 +63,8 @@ When a program ends, the shell says how, unless it ended well:
 A program typed with **`&`** at the line's end runs **in the background**, beside the shell: the shell says its
 process ID and name, `[n] NAME`, and gives the prompt back at once (OODOS 2.3, the shell's version 5). Such a
 program is a **job**. Several may run at once, each with its share of the CPU, and the shell and the program in the
-foreground go on as before.
+foreground go on as before. A job reading or writing files leaves the CPU to the others while the SD card moves its
+data, so a large copy in the background slows the foreground little.
 
 ```
 SYSTEM:/> SPIN &

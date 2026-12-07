@@ -65,7 +65,6 @@ oc_b:           .res    1
 oc_c:           .res    1              ;   the result's carry (bit 0)
 oc_n:           .res    2              ; OS_VERSION: the bytes to fill
 ov_buf:         .res    OSV_SIZE       ;   and what it fills them from
-pe_id:          .res    1              ; prog_end: the ended program's ID
 k_brk:          .res    1              ; bit 7: (P3) a Break given to OODOS's own process (no program had the console:
                                        ;   sched.s's k_brkgo), for its console (brk_idle) or the next child it starts
 k_brk_on:       .res    1              ; brk_note: k_brk_t holds the last Break's time
@@ -784,14 +783,31 @@ prog_end:
         lda     #FK_GUARD
         sta     k_tkind
         A8
-@kept:  lda     a:PR_ID,x
-        sta     pe_id
+@kept:  lda     k_tpbr                 ; (P5) a fault's kind and place, kept on its own stack: ofs_end and k_flush
+        pha                            ;   may sleep (the file lock, the SD card), and another program's fault
+        A16                            ;   meanwhile would change k_tkind, k_tpc and k_tpbr
+        lda     k_tpc
+        pha
+        lda     k_tkind
+        pha
+        A8
+        lda     a:PR_ID,x              ; (P5) its ID from its record each time, not a global kept across a sleep
         jsr     ofs_end                ; (S6) its files closed, the volumes synced into the cache
-        lda     pe_id
+        ldx     K_PROG
+        lda     a:PR_ID,x
         jsr     dev_end                ; (S12a) then its devices closed, each put back as it was before the open
-        lda     pe_id
+        ldx     K_PROG
+        lda     a:PR_ID,x
         jsr     k_owner_free
         jsr     k_flush                ; (S5) the cache's writes on the card
+        A16                            ; (P5) the fault's again: no sleep from here to the switch away
+        pla
+        sta     k_tkind
+        pla
+        sta     k_tpc
+        A8
+        pla
+        sta     k_tpbr
         ldx     K_PROG
         lda     a:PR_PARENT,x
         cmp     #OWN_KERNEL
@@ -805,7 +821,8 @@ prog_end:
 :       jsr     k_crlf
         ldx     #.loword(s_end_a)
         jsr     k_puts
-        lda     pe_id
+        ldx     K_PROG
+        lda     a:PR_ID,x
         jsr     dec8
         ldx     #.loword(s_end_b)
         jsr     k_puts
@@ -864,7 +881,9 @@ prog_end:
 k_flush:
         .a8
         .i16
+        jsr     fk_take                ; (P5) the cache and the card under the file lock
         jsr     blk_flush
+        jsr     fk_drop                ; (A, X and the carry kept)
         bcc     @ret
         jsr     k_oserr
         stx     k_num
@@ -936,9 +955,8 @@ trap_k:
         .a16
         .i16
         tax
-        lda     f:ofs_busy             ; (S6) in OOFS.BIN's C: the kernel's own fault
-        and     #$0080
-        bne     @halt
+        lda     f:k_lock               ; (P5) the kernel lock held: the kernel's own fault, OOFS.BIN's C among it (not
+        bne     @halt                  ;   ofs_busy, which another's file call asleep in the C leaves set)
         lda     6,s
         and     #$00FF
         cmp     #K_PROGBANK
@@ -1038,6 +1056,7 @@ k_leave:
         ldx     #.loword(s_brk_old)
         jmp     k_puts
 @new:   phx
+        jsr     fk_take                ; (P5) the file lock taken, and never dropped: no file call starts after this
         lda     ofs_up                 ; (S6) every volume's changes into the cache
         beq     :+
         A16
@@ -1068,7 +1087,8 @@ k_reboot:
         rep     #$10
         .a8
         .i16
-        lda     ofs_up
+        jsr     fk_take                ; (P5) the file lock taken, and never dropped: no file call starts after this,
+        lda     ofs_up                 ;   and the globals below (rb_) are this caller's alone
         bne     :+
         jmp     @flush
 :       ldx     #.loword(k_procs) + PR_SIZE

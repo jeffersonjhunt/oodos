@@ -948,9 +948,6 @@ w_free:         jsr     sn_take
 w_command:      jsr     sn_take
                 jsr     snd_command
                 jmp     sn_give
-w_fload:        jsr     sn_take
-                jsr     snd_fload
-                jmp     sn_give
 
 ; --- the card's events (S12e) ---------------------------------------------------------------------------------------
 
@@ -1313,7 +1310,7 @@ sn_w:           .res    2              ; sn_mine's handle
 ; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order.
 ; Each through its wrapper (w_, below), which holds the card's handler off while the call uses the card.
 g_snd:          .word   .loword(w_info), .loword(w_open), .loword(w_close), .loword(w_load)
-                .word   .loword(w_free), .loword(w_command), .loword(w_fload)
+                .word   .loword(w_free), .loword(w_command), .loword(w_sfload)  ; (P5: fs.s's w_sfload)
         .assert (* - g_snd) / 2 = (SND_FLOAD & $FF) + 1, error, "g_snd: oscall.s's SND_OPS"
         .assert SND_INFO = $1100 && SND_OPEN = $1101 && SND_CLOSE = $1102 && SND_LOAD = $1103, error, "g_snd"
         .assert SND_FREE = $1104 && SND_CMD = $1105 && SND_FLOAD = $1106, error, "g_snd: os.inc's group $11"

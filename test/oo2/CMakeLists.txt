@@ -340,6 +340,8 @@ oo2_c816(MEMT "${PROGS_DIR}/memt.c")
 oo2_asm816(SPIN spin.s)
 oo2_c816(LETTER "${PROGS_DIR}/letter.c")
 oo2_c816(STRESS "${PROGS_DIR}/stress.c")
+# (P5) COPYT.816: files read, copied and checked, timed, and the file stress (test_oo2_io).
+oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
 # The shell: vbcc's needs its second code segment (-far); oocc's code is one segment, which holds a bank (DS3).
 if(OODOS_CC STREQUAL "oocc")
     oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
@@ -359,7 +361,7 @@ add_custom_command(
     DEPENDS "${PROGS_DIR}/asm816.s" "${PROGS_DIR}/prog816.cfg" "${OODOS_ROOT}/oodos2/include/os.inc" "${MK816}"
     COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
     VERBATIM)
-set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS)
+set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT)
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
@@ -408,7 +410,17 @@ add_custom_command(
     DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkapps.py" "${MK816}" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
     COMMENT "S7's volume, APPS.IMG: the .816 programs by oofs cp, and the bad ones"
     VERBATIM)
-set(IMAGES DISK CAT FILES EMPTY V0 WORK SMALL APPS)
+# (P5) IO.IMG: test_oo2_io's volume, 2 MB, with SRC1.BIN and SRC2.BIN, 320 KB each of fstest.c's pattern (seeds 1
+# and 2), more than the kernel's sector cache holds (256 KB), put on by oofs cp (progs/mkio.py).
+add_custom_command(
+    OUTPUT "${FS_IMAGES}/IO.IMG"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${FS_IMAGES}"
+    COMMAND "${Python3_EXECUTABLE}" -I "${PROGS_DIR}/mkio.py" $<TARGET_FILE:mkfs.oofs> $<TARGET_FILE:oofs.tool>
+            "${FS_IMAGES}/IO.IMG" "${FS_IMAGES}/io" 327680
+    DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkio.py"
+    COMMENT "P5's volume, IO.IMG"
+    VERBATIM)
+set(IMAGES DISK CAT FILES EMPTY V0 WORK SMALL APPS IO)
 list(TRANSFORM IMAGES PREPEND "${FS_IMAGES}/")
 list(TRANSFORM IMAGES APPEND ".IMG")
 add_custom_target(oo2_images ALL DEPENDS ${IMAGES})
@@ -447,6 +459,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   nosys.img     BOOT.BIN and OOFS.BIN, no SYSTEM.OOF
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
+#   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS and COPYT in
+#                 /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
 # The OOFS.BIN the cards carry is OODOS_CC's (above), and (DS3) so is the shell.
 set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
@@ -468,6 +482,17 @@ add_custom_command(
             "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
     DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG"
     COMMENT "the earlier stages' card: the shell, their programs, their volumes"
+    VERBATIM)
+set(IOCARD_ARGS --file "IO.IMG=${FS_IMAGES}/IO.IMG")
+foreach(p LAUNCH SPIN LETTER STRESS COPYT)
+    list(APPEND IOCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
+endforeach()
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${IOCARD_ARGS}
+            "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
+    DEPENDS ${SYSCARD_DEPS} ${PROGS} "${FS_IMAGES}/IO.IMG"
+    COMMENT "P5's card: the launcher, the programs beside it, IO.IMG"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/SYSTEM.OOF"
@@ -505,7 +530,7 @@ add_custom_command(
     VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
-                  "${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
+                  "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_oocc oo2_progs oo2_images oo2_cpmimages)
 
@@ -539,6 +564,13 @@ oo2_progtest(oo2_memory)
 # (P3) the scheduler (hw/future/sched.md): programs beside each other by LAUNCH.816's process calls, preemption,
 # the foreground, the sleeps, the orphans, and the kernel-lock stress (OODOS_SEED to repeat one).
 oo2_progtest(oo2_sched)
+
+# (P5) the SD card's waits by interrupts and the file lock (hw/future/sched.md): on iocard.img, COPYT.816s beside each
+# other on one volume, LETTER.816 in the foreground beside a reader, and the kernel-lock stress with files; fsck.oofs
+# on the volume they leave (OODOS_SEED to repeat one).
+oo2_progtest(oo2_io OODOS_IOCARD="${CMAKE_CURRENT_BINARY_DIR}/iocard.img" OODOS_FSCK="$<TARGET_FILE:fsck.oofs>"
+             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/ioscratch")
+add_dependencies(test_oo2_io fsck.oofs)
 
 # (P4) the shell's jobs (hw/future/sched.md): `&`, JOBS, FG and KILL typed on the USB keyboard, with SPIN.816 and
 # LETTER.816 as the jobs, what the shell says read from the screen.

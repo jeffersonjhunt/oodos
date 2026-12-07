@@ -64,6 +64,10 @@ k_tri:          .res    2              ; the trace ring's next entry, 0 to K_TRA
 k_nsw:          .res    4              ; the switches since the boot
 k_trace:        .res    K_TRACE_N * K_TRACE_SIZE
 ks_q:           .res    2              ; k_sleep: what it waits on
+ks_cond:        .res    2              ;   (P5) k_sleepio's condition: a byte's address (0 none), not 0 when met
+ks_unint:       .res    2              ;   (P5) 1: k_sleepu's or k_sleepio's: no kill cuts it short, no guard check
+k_up:           .res    2              ; (P5) 1: the scheduler runs (the boot is CPU 0's idle context): a wait may sleep
+k_nfile:        .res    2              ; (P5) the records asleep on WQ_FILE (k_wakeq walks the table only then)
 ks_t:           .res    2              ; k_unready: the record taken off,
 ks_p:           .res    2              ;   and the one before it
 k_fg:           .res    2              ; (P3) the foreground: the record that has the console (proc_init: OODOS's own)
@@ -395,6 +399,9 @@ k_wake:
         cmp     #WQ_KEY
         bne     :+
         dec     k_nkeyw
+:       cmp     #WQ_FILE               ; (P5)
+        bne     :+
+        dec     k_nfile
 :       stz     a:PR_WAITQ,x
         A8
         lda     a:PR_SFLAGS,x
@@ -497,8 +504,22 @@ k_keywake:
         .i16
         pha
         lda     k_nkeyw
-        beq     @ret
-        phx
+        beq     kw_ret
+        lda     #WQ_KEY
+        bra     kw_go
+; k_wakeq: (P5) the same for WQ_FILE, the file lock (fs.s's fk_drop): every record asleep on it woken, if any is
+; (k_nfile, counted as they sleep). Any widths, X and Y 16 bits; A, X and Y kept.
+k_wakeq:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        lda     k_nfile
+        beq     kw_ret
+        lda     #WQ_FILE
+kw_go:  phx
+        pha                            ; the tag
         ILOCK   sched
         ldx     #.loword(k_procs)
 @rec:   lda     a:PR_STATE,x
@@ -506,7 +527,7 @@ k_keywake:
         cmp     #PS_SLEEP
         bne     @next
         lda     a:PR_WAITQ,x
-        cmp     #WQ_KEY
+        cmp     2,s                    ; (the tag, under ILOCK's P)
         bne     @next
         jsr     k_wake
 @next:  txa
@@ -516,8 +537,9 @@ k_keywake:
         cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
         bcc     @rec
         IUNLOCK sched
+        pla
         plx
-@ret:   pla
+kw_ret: pla
         plp
         rts
 
@@ -642,6 +664,8 @@ k_sleept:
         ldx     #1
         stx     kd_timed
 ks_go:  sta     ks_q
+        stz     ks_cond
+        stz     ks_unint
         ldx     K_CUR
         jsr     k_guard
         bcc     :+
@@ -652,11 +676,20 @@ ks_go:  sta     ks_q
 @prog:  sec
         rts
 :       K_FRAME ks_back, sched
+ks_body:
         ldx     K_CUR
+        lda     ks_unint               ; (P5) an I/O wait: no kill cuts it short (its caller's call ends first)
+        bne     @cond
         lda     a:PR_SFLAGS,x          ; (P3) an end pending: no sleep
         and     #SF_KILL
-        bne     @met
-        lda     ks_q
+        bne     @met0
+@cond:  ldy     ks_cond                ; (P5) k_sleepio's condition met already (its interrupt came): no sleep
+        beq     :+
+        lda     a:0,y
+        and     #$00FF
+        beq     :+
+@met0:  jmp     @met
+:       lda     ks_q
         cmp     #WQ_KEY
         bne     @sleep
         A8
@@ -666,6 +699,10 @@ ks_go:  sta     ks_q
         bne     @met
         inc     k_nkeyw
 @sleep: lda     ks_q
+        cmp     #WQ_FILE               ; (P5) the file lock's waiters counted, for k_wakeq
+        bne     :+
+        inc     k_nfile
+:       lda     ks_q
         sta     a:PR_WAITQ,x
         A8
         lda     #PS_SLEEP
@@ -706,6 +743,42 @@ ks_back:                               ; resumed (K_RESUME): A16 XY16, as the fr
         .a16
         .i16
         KLOCK
+        clc
+        rts
+
+; k_sleepu: (P5: hw/future/sched.md, sections 2 and 5) the running process waits on A (WQ_FILE: the file lock) until
+; woken, as k_sleep does, but uninterruptibly: a kill or Break pending neither stops the sleep nor cuts it short (the
+; caller is inside a call that ends first, where the end is acted on), and no guard is checked (the caller may be the
+; ending program's own prog_end; os_ret and prog_end check them). k_sleepio: the same with a deadline (k_dl, as
+; k_sleept's) and a condition, X a byte's address in this bank (0 none): if it isn't 0 when the scheduler's lock is
+; taken, it isn't slept, so a handler that sets it and then wakes the sleeper (sd.s's, at a transfer's interrupt)
+; can't fall between the caller's look and the sleep. Woken early by anything (a kill's k_mark among them), the
+; caller looks again. Back with the kernel lock taken again and carry clear. A16 XY16, the kernel's D and data bank,
+; the kernel lock held. A, X and Y changed.
+k_sleepu:
+        .a16
+        .i16
+        ldx     #0
+        stx     kd_timed
+        bra     ks_io
+k_sleepio:
+        .a16
+        .i16
+        ldy     #1
+        sty     kd_timed
+ks_io:  sta     ks_q
+        stx     ks_cond
+        ldx     #1
+        stx     ks_unint
+        php                            ; the caller's P, and the frame's with interrupts off: resumed, nothing comes
+        sei                            ;   before the kernel lock is ours again, so k_iexit can't end it (SF_KILL) or
+        K_FRAME ksi_back, sched        ;   switch away while it holds the file lock and none other
+        jmp     ks_body
+ksi_back:                              ; resumed: interrupts off, A16 XY16
+        .a16
+        .i16
+        KLOCK
+        plp                            ; the caller's P: its interrupts as they were
         clc
         rts
 
@@ -1079,6 +1152,8 @@ k_idle:
         .i16
         lda     #OS_KSTACK_TOP
         tcs
+        lda     #1                     ; (P5) the scheduler runs: a wait may sleep from here (sd.s's sd_cansleep)
+        sta     k_up
         cli
 k_idle_loop:
         .a16

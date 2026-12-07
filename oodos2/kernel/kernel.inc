@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 28                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; DS3, the shell and the C programs by oocc: 28)
+OS_BUILD        = 29                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -210,7 +210,8 @@ K_SD_WRITE      = $30                  ; CMD: write COUNT sectors to LBA through
 K_SD_UNMOUNT    = $A1                  ; CMD: detach UNIT
 K_SD_FLUSH      = $E7                  ; CMD: the card's own cached writes out
 K_SD_WP         = $10                  ; STATUS: the write-protect switch
-K_SD_IRQ_CARD   = $02                  ; IEN, ISR: a card put in or taken out (bit 0, a command done, isn't used)
+K_SD_IRQ_DONE   = $01                  ; IEN, ISR: (P5) a command done (on only while one by interrupts runs: sd.s)
+K_SD_IRQ_CARD   = $02                  ; IEN, ISR: a card put in or taken out
 K_SD_IRQ_ALL    = $03
 K_SD_E_NOCARD   = 1                    ; ERROR: no card, or not started up
 K_SD_E_RANGE    = 2                    ;   out of range
@@ -281,6 +282,9 @@ SF_TIMED        = $10                  ; its wait has a deadline, PR_WAKE (the t
 WQ_KEY          = 1                    ; a key in the key queue (CON_IN; the kernel's console): kbd.s's kq_put wakes it
 WQ_FG           = 2                    ; the console (CON_IN from the background): made the foreground wakes it
 WQ_TIME         = 3                    ; nothing but its deadline (TM_SLEEP)
+WQ_FILE         = 4                    ; (P5) the file lock (fs.s's fk_take): its drop wakes it (sched.s's k_wakeq)
+WQ_SD           = 5                    ; (P5) the SD card's transfer or command (sd.s's sd_await, its interrupts), or
+                                       ;   its READY a tick at a time (sd_ready)
 ; (P3) The slices, in ticks (sched.md, section 4 and question 4 (b)): the foreground's two, the rest one.
 K_SLICE_FG      = 2
 K_SLICE_BG      = 1
@@ -495,6 +499,9 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global k_guard, k_rec, k_rqh, k_rqt, k_trace, k_tri, k_nsw, k_why, k_migrate
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
 .global k_desc, k_live
+.global k_sleepu, k_sleepio, k_wakeq, k_up                                    ; (P5) sched.s
+.global fk_take, fk_drop, fk_own, fk_n, fk_poll, w_vfload, w_sfload ; (P5) fs.s
+.global vid_fload, snd_fload, sn_take, sn_give                                ; (P5) video.s, sound.s, for fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_dbr, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices, s_brk_one, s_brk_mon

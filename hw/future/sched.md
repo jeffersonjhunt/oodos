@@ -456,8 +456,20 @@ running on two CPUs: the switch sets it under the lock and clears it only after 
   (ID 8, `DMA_IEN` bit 0) and the card's `SD_ISR`: the handler re-arms channel 0 for the next sector from `sr_list`,
   and wakes the waiter after the last sector or at `SD_ERR`. The 1 s timeout becomes a timed wait, so a card that
   doesn't answer is still `K_E_IO` after a second.
+  *As built (P5):* the caller sleeps only when it holds the kernel lock and the file lock and the scheduler runs
+  (`sd.s`'s `sd_cansleep`); the boot's reads, before the scheduler, poll as before. The sleep is uninterruptible
+  (`sched.s`'s `k_sleepio`: a kill or Break acts at the call's end) and conditional on a flag the handlers set, so a
+  wake between the caller's look and its sleep isn't lost; 1 s without a sector moved (the deadline renewed at each
+  sector) is `K_E_IO`. `FLUSH`, `UNMOUNT` and `MOUNT`'s end wait for the command-done interrupt the same way;
+  `SD_READY` is slept for a tick at a time; `IDENTIFY` by the CPU and the short `SD_BUSY` waits stay spins.
 - **DMA completion** (P5): a channel's terminal count interrupt wakes its waiter. `k_copy` (channel 3) sleeps only
   above a size worth it (a few hundred bytes); below, it spins, since a switch costs about 20 µs.
+  *As built (P5), two corrections:* `k_copy` is block mode (`DMA_M2M`): the CPU stops for its length, so there is no
+  wait to sleep in, and it stays as it is. The loads from files (`fload.s`'s `fl_feed` for `VID_FLOAD`, `sound.s`'s
+  `sn_feed`) move data into a protocol card's open transfer, whose state (`dp.s`'s `dpb`, `dp_cmd`, `dp_ev`, the
+  class drivers' and `fload.s`'s globals) no lock covers until P6's card locks (section 1, "The protocol cards'
+  rings": polled through P5). So `VID_FLOAD` and `SND_FLOAD` take the file lock with polled waits (`fs.s`'s
+  `w_vfload`, `w_sfload`, `fk_poll`) and keep the kernel lock throughout, as before P5; their feeds sleep with P6.
 - **The device groups' blocking calls:** `IN_READ` and `SIO_READ` with their wait flags yield in P3 (so they no longer
   hold the lock while they wait) and sleep in P6. `SIO_WRITE` gets its send buffer in P6. The video and sound
   groups' calls wait for their card's reply: P6 makes that a sleep under the card's lock.
@@ -785,6 +797,13 @@ shares the CPU with them."
   program's end (`ofs_end`), and covers the block layer and the cache under it. Until P5 the kernel lock is enough,
   because nothing in a file call waits with the lock given up. The risk is a path into the cache or the SD driver
   that doesn't come through `ofs_enter` (`k_flush`, `blk_idle`, `k_reboot`): each takes the file lock too.
+  *As built (P5):* `fs.s`'s `fk_take` and `fk_drop` (a holder's record and a depth; a waiter sleeps on `WQ_FILE`,
+  uninterruptibly), taken by `fs_h`, `ofs_kcall`, `ofs_end`, `ofs_enter` (nested), the loader's calls (`PROC_RUN`,
+  `PROC_START`, `PROC_CWD`, the shell's start) before they fill `rn_` and `ld_args`, `k_flush`, `blk_idle` (when a
+  card change is pending), and `k_leave` and `k_reboot`, which take it first and never drop it (on one CPU that is
+  their "stop the scheduler": no file call starts after it). `prog_end` no longer keeps the ending program's ID or a
+  fault's place in globals across `ofs_end` and `k_flush`, which may sleep now, and `trap_k` tells the kernel's own
+  BRK by the kernel lock, not `ofs_busy` (a file call asleep in the C leaves `ofs_busy` set while others run).
 - **The ROM's entries aren't reentrant** (8-bit, their own direct page and state), and OODOS calls them only to leave
   (`ROM_MONITOR`, `ROM_COLD`). `k_leave` and `k_reboot` stop the scheduler and park a second CPU first. A program
   that calls the ROM's console entries under OODOS was never supported (D7), and with other processes running it

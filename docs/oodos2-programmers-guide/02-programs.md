@@ -127,10 +127,19 @@ From OODOS 2.3 a program can start another without waiting for it, by
 [`$0405 PROC_WAIT`](03-function-reference.md#os-0405). The programs running then **share the CPU**: each runs for a
 slice of the tick (10 ms) at a time, the foreground for two ticks to a background program's one, and is put aside
 for the next one ready when its slice is used, wherever it is in its own code. A program waiting in a call (for a key
-in `CON_IN`, a time in [`TM_SLEEP`](03-function-reference.md#os-1304), a child in `PROC_WAIT`) uses no CPU until what
-it waits for comes; one that polls should give up the rest of its slice between looks,
+in `CON_IN`, a time in [`TM_SLEEP`](03-function-reference.md#os-1304), a child in `PROC_WAIT`, the SD card in a file
+call) uses no CPU until what it waits for comes; one that polls should give up the rest of its slice between looks,
 [`$0408 PROC_YIELD`](03-function-reference.md#os-0408). A program that never makes a call still gets only its share:
 a hung one doesn't stop the others, and [`PROC_KILL`](03-function-reference.md#os-0406) ends it.
+
+**Files are one call at a time.** The file calls (group `$03`, and the loader's: `PROC_RUN`, `PROC_START`,
+`PROC_CWD`) run one at a time, across every program: a file call made while another program's is under way waits
+for it to end, then goes on, its results as if it had been made alone. While a file call waits for the SD card to
+move its data, the CPU is the other programs', so a program that computes or draws goes on beside one that reads or
+writes a large file. [`VID_FLOAD`](03-function-reference.md#os-100d) and
+[`SND_FLOAD`](03-function-reference.md#os-1106) keep the CPU while they load from a file. Break and
+[`PROC_KILL`](03-function-reference.md#os-0406) end a program in a file call when the call ends, never in the
+middle of it, so a volume is never left part way through a change.
 
 **The console is the foreground's.** One process at a time has it: it gets the keys and Break ends it. A program run
 by `PROC_RUN` from the foreground has it until it ends; one started by `PROC_START` is in the background, where

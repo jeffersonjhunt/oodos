@@ -341,8 +341,13 @@ TEST(the_trace_ring_shows_a_parent_switched_out_to_its_child_and_back)
                                    "run TWO.816 run /BIN/ASM.816 x7\n");
     REQUIRE(in_order(o, {"asm: args [x7]", "two: child code 7", "run: code 6 how 0"}));
     // LAUNCH is 3, TWO 4, ASM 5: each parent's PROC_RUN switches it out to its child as it waits, and each child's
-    // end switches back to its parent, one after the other, on CPU 0, the tick never going back.
-    const auto tr = m.trace();
+    // end switches back to its parent, one after the other, on CPU 0, the tick never going back. (P5) Between them,
+    // a process that waits on the SD card sleeps, the CPU idle until its transfer's interrupt: the idle context's
+    // comings and goings (to or from 0) are left out.
+    std::vector<Apps::Switch> tr;
+    for (const auto &e : m.trace())
+        if (e.from != 0 && e.to != 0)
+            tr.push_back(e);
     const std::vector<std::array<uint8_t, 3>> want = {{3, 4, TR_WAIT}, {4, 5, TR_WAIT}, {5, 4, TR_END}, {4, 3, TR_END}};
     bool found = false;
     for (size_t i = 0; i + want.size() <= tr.size() && !found; ++i)

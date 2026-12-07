@@ -17,6 +17,17 @@
 ; pointer to of_args (fs.h's struct fs_args, in this bank), and gives its result in A. While it runs, ofs_busy is set:
 ; a Break or a BRK then is the kernel's (nmi_k, trap_k), so a program's Break never cuts a liboofs transaction short;
 ; it is acted on at the call's return, as for any call.
+;
+; (P5: hw/future/sched.md, sections 2 and 5) The file lock: one holder at a time of everything a file call keeps
+; across a wait of the SD card's (sd.s), which is a sleep from P5: OOFS.BIN's C and its static data, of_args and
+; ld_args, the file stack, ofs_busy, the block layer's state and the cache (blk.s), the driver's (sd.s), and the
+; loader's (run.s's rn_). fk_take and fk_drop, by its holder's record (fk_own) and a depth (fk_n: a holder's take
+; nests). A process that finds it held sleeps on WQ_FILE, uninterruptibly (sched.s's k_sleepu), and looks again when
+; the holder drops it (sched.s's k_wakeq wakes each one asleep on it). Taken round every ofs_enter (fs_h, ofs_kcall,
+; ofs_end; run.s's loader and PROC_CWD), oscall.s's k_flush and blk_idle (blk.s), and before any global those use
+; is filled; never held while a program runs its own code (every take is dropped before its call returns). The kernel
+; lock is held by whoever takes or drops it. While the holder sleeps in a transfer, other processes run, and make
+; any call that doesn't need it.
 
         .include "kernel.inc"
 
@@ -32,6 +43,9 @@ ofs_dp:         .res    2              ; its direct page (a pool page, OWN_KERNE
 ofs_dbr:        .res    2              ; (DS1) its data bank, the header's OFH_DBANK: DBR for its C (+1 0)
 ofs_pages:      .res    2              ; its pages from OFS_BASE
 ofs_res:        .res    2              ; ofs_enter: what the C returned
+fk_own:         .res    2              ; (P5) the file lock's holder: its record, 0 free
+fk_n:           .res    2              ;   its depth: the holder's takes not yet dropped
+fk_poll:        .res    2              ;   1: the holder asked for polled waits (w_vfload, w_sfload), not sleeps
 kf_n:           .res    2              ; kf_own: the pages
 kf_of:          .res    2              ;   the owner and the flags
 of_req:         .res    BR_SIZE        ; ofs_load's block requests
@@ -310,6 +324,69 @@ of_zero:
 @done:  A8
         rts
 
+; --- (P5) the file lock -----------------------------------------------------------------------------------------------
+
+; fk_take: the file lock taken for the running process (K_CUR), nested if it holds it already; held by another, the
+; process sleeps on WQ_FILE until it is dropped, then tries again. Any widths, the kernel's data bank, the kernel lock
+; held; A, X, Y and the flags kept.
+fk_take:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+@try:   lda     fk_own
+        beq     @take
+        cmp     K_CUR
+        beq     @nest
+        lda     #WQ_FILE               ; another's: asleep until it is dropped (sched.s's k_wakeq)
+        jsr     k_sleepu
+        bra     @try
+@take:  lda     K_CUR
+        sta     fk_own
+@nest:  inc     fk_n
+        ply
+        plx
+        pla
+        plp
+        rts
+
+; fk_drop: the file lock dropped once (a take undone); at the last, free, polled waits ended, and every process
+; asleep on it woken. Any widths, the kernel's data bank, the kernel lock held; A, X, Y and the flags kept.
+fk_drop:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        dec     fk_n
+        bne     @ret
+        stz     fk_own
+        stz     fk_poll
+        jsr     k_wakeq
+@ret:   pla
+        plp
+        rts
+
+; w_vfload, w_sfload: (P5) VID_FLOAD's and SND_FLOAD's entries (video.s's and sound.s's tables): the call under the
+; file lock, its SD card's waits polled (fk_poll): fload.s's loads use the cards' state (dp.s's, fload.s's, the class
+; driver's), which no lock covers until P6, so they keep the kernel lock throughout, as before P5. A16 XY16, as any
+; handler; its results kept.
+w_vfload:
+        jsr     fk_take
+        inc     fk_poll
+        jsr     vid_fload
+        jmp     fk_drop
+w_sfload:
+        jsr     fk_take
+        inc     fk_poll
+        jsr     sn_take
+        jsr     snd_fload
+        jsr     sn_give
+        jmp     fk_drop
+
 ; --- the shim ---------------------------------------------------------------------------------------------------------
 
 ; ofs_enter: X an entry (OFE_), of_args its argument. The C's result in ofs_res. From the kernel's main line, any
@@ -317,6 +394,7 @@ of_zero:
 ; moved to its top and back, the caller's S kept there; an entry made while the C runs (none is, but it would be
 ; safe) stays where it is. A, X and Y changed.
 ofs_enter:
+        jsr     fk_take                ; (P5) its callers have taken it already, before filling of_args: nested
         php
         rep     #$38
         .a16
@@ -371,7 +449,7 @@ ofs_enter:
         pla
         tcs                            ; the caller's stack again
         plp
-        rts
+        jmp     fk_drop                ; (P5)
 
 ; Each entry's JSL: X the pointer's bank (of_args's), A its address already.
 oe_init:
@@ -401,14 +479,20 @@ oe_load:                               ; (S7) the loader's: its argument is run.
 fs_h:
         .a16
         .i16
-        sta     of_args + OFA_A
+        pha                            ; (P5) the caller's A, then the function, kept while the file lock is waited
+        lda     oc_fn                  ;   for: another's call may change oc_fn meanwhile
+        and     #$00FF
+        tax
+        pla
+        jsr     fk_take
+        stx     of_args + OFA_OP
+        jsr     fh_go
+        jmp     fk_drop
+fh_go:  sta     of_args + OFA_A
         sta     of_args + OFA_PTR
         tya
         and     #$00FF
         sta     of_args + OFA_PTR + 2
-        lda     oc_fn
-        and     #$00FF
-        sta     of_args + OFA_OP
         lda     K_CUR
         sta     of_args + OFA_PROC
         lda     #^k_procs
@@ -438,7 +522,10 @@ fs_h:
 ofs_kcall:
         .a16
         .i16
-        sta     of_args + OFA_A
+        jsr     fk_take                ; (P5: w_vfload's or w_sfload's, nested)
+        jsr     okc_go
+        jmp     fk_drop
+okc_go: sta     of_args + OFA_A
         sta     of_args + OFA_PTR
         stx     of_args + OFA_OP
         lda     #OS_BANK
@@ -471,7 +558,10 @@ ofs_kcall:
 ofs_end:
         .a8
         .i16
-        ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
+        jsr     fk_take                ; (P5)
+        jsr     oen_go
+        jmp     fk_drop
+oen_go: ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
         cpx     #$0100
         bcc     @ret
         sta     of_args + OFA_A
