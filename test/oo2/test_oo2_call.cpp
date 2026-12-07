@@ -21,7 +21,8 @@
  * (P2, hw/future/sched.md's question 18) The stack guard: HELLO pushes down over its stack's lowest word, the guard
  * the loader wrote there, and no further. Returning, it is ended as a fault as it leaves; running a child by
  * PROC_RUN, it is ended as a fault at the switch to the child, which never runs and is freed. Either way the page under
- * its stack, the direct page beside it, is as it was.
+ * its stack, the direct page beside it, is as it was. And a kernel stack's guard is checked on each call's return:
+ * changed while HELLO waits in CON_IN, the call's return ends it as a fault before it runs another instruction.
  */
 
 #include "kernel_rig.h"
@@ -41,7 +42,7 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     // kernel.inc's and os.inc's layouts and numbers.
     constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_DP = 10, PR_SAVES = 12, PR_SAVED = 14, PR_SAVEB = 16, PR_EXIT = 18,
-                       PR_STACK = 6, PR_STKSZ = 8, PR_DBR = 51;
+                       PR_STACK = 6, PR_STKSZ = 8, PR_DBR = 51, PR_KSTK = 52;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8;
     constexpr uint8_t PID = 3; // the shell's child: the kernel is 1, the shell 2
     constexpr uint16_t K_GUARD = 0xA55A, FK_GUARD = 7; // (P2) kernel.inc's guard word, and the fault kind it gives
@@ -308,6 +309,28 @@ TEST(a_program_that_overruns_its_stack_is_ended_as_a_fault_and_the_page_under_it
         CHECK(memory_line(m) == before); // its kernel stack too, and "p"'s child's
         CHECK(!m.rig.stopped());
     }
+}
+
+TEST(a_kernel_stack_whose_guard_changed_in_a_call_ends_the_program_at_the_calls_return)
+{
+    Run m;
+    const std::string before = memory_line(m);
+    REQUIRE(!before.empty());
+    start_at(m, "HELLO o", "hello"); // waiting for a key in CON_IN, on its kernel stack
+    const uint32_t rec = m.rec();
+    const uint16_t stk = m.word(rec + PR_STACK), kstk = m.word(rec + PR_KSTK);
+    REQUIRE(m.word(kstk) == K_GUARD);
+    m.rig.poke_physical(kstk, 0x00); // as if the call had run over it
+    m.rig.type("k");
+    REQUIRE(m.until("HELLO: ended by a fault (BRK or COP)\r\n"));
+    CHECK(m.word(rec + PR_EXIT) == E_FAULT);
+    CHECK(m.word(label(m, "k_tkind")) == FK_GUARD);
+    CHECK(m.word(stk) == K_GUARD); // ended at the return: its own overrun never ran
+    REQUIRE(prompt(m));
+    const Held after = held(m, PID);
+    CHECK(after.pages == 0 && after.pool == 0);
+    CHECK(memory_line(m) == before);
+    CHECK(!m.rig.stopped());
 }
 
 // ---- (P1) the kernel lock ------------------------------------------------------------------------------------------

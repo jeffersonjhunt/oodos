@@ -7,13 +7,13 @@
 ; and the error in A. Y isn't kept; D, the data bank and the other flags are. Interrupts as the caller had them, but
 ; across a wait (CON_IN), which turns them on.
 ;
-; os_entry keeps the caller's S, D and data bank in the running process's record (k_cur: PR_SAVES, PR_SAVED,
-; PR_SAVEB), moves to the kernel's direct page, data bank and stack (P2: a program's own kernel stack, PR_KSTK, from
-; its top; the kernel's own process stays on its own), and calls the operation's handler by its group's table. A handler is entered by JSR with A, X and
-; Y 16 bits, A the caller's A and Y the caller's Y, D OS_DP and the data bank OS_BANK; it returns carry clear with
-; its result in A (and X), or carry set with D1's error in A. os_ret puts the caller's state back, the carry into
-; the P the caller pushed, and returns by RTL. Nothing of the kernel's is left on the caller's stack: only the P that
-; os_entry pushed under the JSL's return address, which the return pulls.
+; os_entry keeps the caller's S, D and data bank in the running process's record (k_cur: PR_SAVES, PR_SAVED, PR_SAVEB),
+; moves to the kernel's direct page, data bank and stack (P2: a program's own kernel stack, PR_KSTK, from its top; the
+; kernel's own process stays on its own), and calls the operation's handler by its group's table. A handler is entered
+; by JSR with A, X and Y 16 bits, A the caller's A and Y the caller's Y, D OS_DP and the data bank OS_BANK; it returns
+; carry clear with its result in A (and X), or carry set with D1's error in A. os_ret puts the caller's state back, the
+; carry into the P the caller pushed, and returns by RTL. Nothing of the kernel's is left on the caller's stack: only
+; the P that os_entry pushed under the JSL's return address, which the return pulls.
 ;
 ; A program: (S7) a .816 file loaded by run.s (PROC_RUN, or (S8) the shell, which run.s's sys_start runs at boot and
 ; after it ends). (Build 9: S4's OO2P image at $020000, which the debugging kernel's ^R started for the earlier
@@ -165,7 +165,12 @@ os_ret:
         beq     :+
         jmp     prog_break
 :       A16
-        ldx     K_CUR
+        ldy     K_CUR                  ; (P2, sched.md's question 18) the caller's kernel stack's guard, checked on
+        ldx     a:PR_KSTK,y            ;   each call's return: a call that ran over it ends the program as a fault
+        lda     f:$000000,x
+        cmp     #K_GUARD
+        bne     os_rguard
+        tyx
         lda     a:PR_SAVES,x
         tcs                            ; the caller's stack: its P on top, then its return address
         A8
@@ -186,6 +191,11 @@ os_back:
         plb
         plp
         rtl
+os_rguard:
+        lda     K_PROG                 ; (P2) a program's: ended as a fault, as at the switch (FK_GUARD, E_FAULT)
+        beq     :+
+        jmp     prog_guard
+:       jsl     k_guardhalt            ; the kernel's own process's: the kernel's bug, said and halted
 
 ; --- group $00: the system ------------------------------------------------------------------------------------------
 
@@ -577,9 +587,9 @@ prog_start:
         rtl
 
 ; --- a program: ended -----------------------------------------------------------------------------------------------
-; prog_guard: (P2) a stack's guard found changed at a switch (run.s's k_runwait): the program ends as a fault,
-; E_FAULT and PW_FAULT, k_tkind FK_GUARD (hw/future/sched.md, section 8, item 5: no new value). A, X and Y 16 bits,
-; the kernel's D and data bank, the lock held, any stack.
+; prog_guard: (P2) a stack's guard found changed at a switch (sched.s's k_runwait) or a call's return (os_ret): the
+; program ends as a fault, E_FAULT and PW_FAULT, k_tkind FK_GUARD (hw/future/sched.md, section 8, item 5: no new
+; value). A, X and Y 16 bits, the kernel's D and data bank, the lock held, any stack.
 prog_guard:
         .a16
         .i16

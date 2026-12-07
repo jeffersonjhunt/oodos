@@ -23,9 +23,9 @@
 ;
 ; The stack guard (sched.md's question 18, decided (a)): K_GUARD in the lowest word of each program's stack and each
 ; kernel stack, written by the loader (run.s's run_load; proc_init for the kernel's own). k_guard checks a record's two;
-; the switch from a wait checks the outgoing's first (k_sleep), and a process's end checks its own as it leaves
-; (prog_end). A changed guard ends a program as a fault (PW_FAULT, E_FAULT: no new value); the kernel's own
-; process's is the kernel's bug, said and halted (FK_GUARD).
+; the switch from a wait checks the outgoing's first (k_sleep), a process's end checks its own as it leaves (prog_end),
+; and each call's return checks the caller's kernel stack's (oscall.s's os_ret). A changed guard ends a program as a
+; fault (PW_FAULT, E_FAULT: no new value); the kernel's own process's is the kernel's bug, said and halted (FK_GUARD).
 ;
 ; The trace ring (sched.md, section 11): the last K_TRACE_N switches, each from, to, why, the CPU and the tick, read
 ; by the tests by label and by a person with the front panel. k_tri is the next entry, k_nsw the switches since boot.
