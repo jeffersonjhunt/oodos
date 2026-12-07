@@ -147,8 +147,8 @@ test: $(BUILD)/flat.bin $(BUILD)/run6502
 # --- OODOS 2.x's GW-BASIC (hw/future/gwbasic2.md; stage GW1) ------------------------------------------------------
 #
 # The same sources assembled with -D CPU816 (gwbasic.inc, "OODOS 2.x: the 65816 build") into $(B8): code bank A
-# (the resident core, P1-P4, P8, 816/start.s, 816/bdos.s, 816/dos.s and 816/main.s) and code bank B (P5-P7,
-# 816/binit.s and 816/synchb.s, and P5's and P7's OOLIB modules, assembled -D CPU816 too), each one link (816a.cfg,
+# (the resident core, P1-P4, P8, 816/start.s, 816/bdos.s, 816/dos.s, 816/scrram.s and 816/main.s) and code bank B
+# (P5-P7, 816/binit.s, 816/synchb.s and 816/scr.s, and P5's and P7's OOLIB modules, assembled -D CPU816 too), each one link (816a.cfg,
 # 816b.cfg), the far calls across by thunks (tools/gw816.py); GWBASIC.816 is the two (GW2, below). `make` builds
 # them and runs
 # their gates, beside 1.x's: tools/native.py (the native-mode check, on each bank and on the bank linked a page
@@ -165,8 +165,8 @@ BASEB       = 0x030000
 BASEF       = 0x040000
 SHIFTA      = 0x020100
 SHIFTB      = 0x030100
-A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s 816/dos.s 816/main.s
-B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s
+A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s 816/dos.s 816/scrram.s 816/main.s
+B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s 816/scr.s
 A816_OBJ    = $(A816_SRC:%.s=$(B8)/%.o)
 B816_OBJ    = $(B816_SRC:%.s=$(B8)/%.o)
 B816_LIB    = $(B8)/lib/gxmem.o $(B8)/lib/gxmode.o $(B8)/lib/mu.o $(B8)/lib/physof.o

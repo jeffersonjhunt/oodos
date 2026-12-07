@@ -404,7 +404,12 @@ SCRSTT:         LDA     PCNT
 
 ; SMODE (7e1): the mode NMODE, from another (SCRSTT, SWIDTH); carry set,
 ; nothing changed, if P5 can't set it up (the card's memory taken).
-SMODE:          LDA     NMODE
+SMODE:
+.ifdef CPU816
+                SEC                    ; (GW3: SCREEN 0 alone, the graphics modes GW4's: Illegal function call)
+                RTS
+.endif
+                LDA     NMODE
                 FJSR    GMODE
                 BCS     @x
                 LDX     NMODE

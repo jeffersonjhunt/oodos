@@ -528,3 +528,9 @@ add_dependencies(oo2_gwcard oo2_card oo2_oofsbin oo2_progs oo2_cpmimages)
 oo2_progtest(oo2_gwbasic OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
              OODOS_GW_PROGRAMS="${GW_DIR}/test/programs")
 add_dependencies(test_oo2_gwbasic oo2_gwcard)
+# (GW3) GW-BASIC's own screen and keyboard (hw/future/gwbasic2.md, stage GW3): the same card, the kit's video card
+# and USB keyboard taken; T3's screen cases, T2's programs on the screen, and ERDEV. test_oo2_gwbasic floats the video
+# card, so its cases keep the console's mode.
+oo2_progtest(oo2_gwscreen OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+             OODOS_GW_PROGRAMS="${GW_DIR}/test/programs" OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
+add_dependencies(test_oo2_gwscreen oo2_gwcard)

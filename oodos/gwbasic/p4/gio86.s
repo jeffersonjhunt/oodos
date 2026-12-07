@@ -136,6 +136,10 @@ ERROM           = 7                    ; Out of memory
 FNAML           = 11                   ; MSDOSU's: a name and type's bytes
 BSVFID          = $FD                  ; GIO86U's: a BSAVE file's first byte
 
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.import EVWAIT
+.endif
+
 .code
 
 ; --- OPEN (GIO86.ASM 62) ------------------------------------------------------------------
@@ -649,7 +653,15 @@ BCHRSI:         LDY     #F_BAKC
 ; INCHRI (GIOKYB.ASM's, the OEM's: the project's own): the next key typed,
 ; not echoed, waited for (CHSNS: the keys polled, ^C breaks).
 INCHRI:         JSR     CHSNS
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                BNE     @x             ; (GW3: none queued, so the next poll's first read waits, in screen mode: the
+                LDA     #1             ; wait sleeps; the console's mode doesn't read it)
+                STA     f:EVWAIT
+                BRA     INCHRI
+@x:
+.else
                 BEQ     INCHRI
+.endif
                 RTS
 
 ; --- BSAVE, BLOAD (GIO86.ASM 296) ---------------------------------------------------------
