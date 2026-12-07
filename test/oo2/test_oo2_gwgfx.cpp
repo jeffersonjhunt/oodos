@@ -771,13 +771,18 @@ TEST(bsave_and_bload_round_trip_the_workspace)
                                 "30 FOR I=0 TO 99:A(I)=0:NEXT:BLOAD \"GW:ARR.BIN\"",
                                 "40 BLOAD \"GW:ARR.BIN\",VARPTR(B(0))",
                                 "50 N=0:FOR I=0 TO 99:IF A(I)<>I*7-300 OR B(I)<>A(I) THEN N=N+1",
-                                "60 NEXT:PRINT \"BAD\";N;A(99);B(99);B(100)"})
+                                "60 NEXT:PRINT \"BAD\";N;A(99);B(99);B(100);\"END\""})
         m.enter(l, 100);
     m.enter("CLS:RUN", 300);
-    const int at = m.until_row("BAD", 20000);
+    const int at = m.until_row("END", 20000); // (the line whole: "BAD" alone may be on the screen before the rest)
     CHECK(at >= 0);
     if (at >= 0)
-        CHECK(m.line(static_cast<unsigned>(at)) == "BAD 0  393  393 -1");
+    {
+        const std::string got = m.line(static_cast<unsigned>(at));
+        if (got != "BAD 0  393  393 -1 END")
+            std::printf("  the line: '%s'\n", got.c_str());
+        CHECK(got == "BAD 0  393  393 -1 END");
+    }
     m.enter("CLS:DEF SEG=&H9000:BSAVE \"GW:X\",0,10", 1000);
     CHECK(m.until_row("Illegal function call", 1000) >= 0);
 }
