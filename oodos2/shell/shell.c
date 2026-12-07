@@ -11,7 +11,11 @@
  *
  * Tab completes the line's last word: tab.c (OODOS 2.2, hw/future/s-tab.md).
  *
- * Before each prompt: the kernel's notices said (OS_NOTICE: an unclaimed IRQ, a card change), every volume synced
+ * Jobs (OODOS 2.3, hw/future/sched.md's P4): a program with `&` at the line's end is started beside the shell
+ * (PROC_START) and said as "[n] NAME"; JOBS, FG and KILL are cmds.c's. Before each prompt the jobs that ended are
+ * collected and said.
+ *
+ * Before each prompt: the kernel's notices said (OS_NOTICE: an unclaimed IRQ, a card change), the ended jobs said, every volume synced
  * (FS_SYNC: S5's P4), and SYSTEM: mounted again if a card change dropped it (S5's and S6's P5: PROPOSED). */
 #include <string.h>
 #include "shell.h"
@@ -345,6 +349,7 @@ static void prompt(void)
     unsigned n;
 
     os_notice();
+    jobs_collect();                         /* (P4) the jobs that ended, said */
     fs_sync();
     if (proc_cwd(cwd, sizeof cwd, &n)) {    /* no current folder: its volume dropped by a card change */
         sys_again();
@@ -512,9 +517,127 @@ static int find(const char *name)
     return 0;
 }
 
-static void run_prog(const char *name, const char *args)
+/* How a program ended, said as chapter 2's table has it: "NAME: ended by Break" and the rest; nothing for exit code
+ * 0, unless `done` (a job's end, said before the prompt: "NAME: done"). */
+static void say_how(const char *name, unsigned code, unsigned how, int done)
 {
-    unsigned e, code = 0, how = 0;
+    if (how == PW_BREAK) {
+        out(name);
+        out(": ended by Break");
+    } else if (how == PW_FAULT) {
+        out(name);
+        out(": ended by a fault (BRK or COP)");
+    } else if (code) {
+        out(name);
+        out(": exit code ");
+        outu(code);
+    } else if (done) {
+        out(name);
+        out(": done");
+    } else
+        return;
+    outnl();
+}
+
+/* ---- jobs (OODOS 2.3: hw/future/sched.md, P4) ---- */
+
+static struct {
+    unsigned id;
+    char name[16];
+} jobs[SH_JOBS];
+static unsigned job_seq[SH_JOBS];           /* when each was started, counting up: FG with no n takes the latest */
+static unsigned job_n;
+
+const char *job_name(unsigned id)
+{
+    unsigned i;
+    const char *n = "";                     /* (through a local: s7-loader.md's P13) */
+
+    for (i = 0; i < SH_JOBS; i++)
+        if (jobs[i].id == id && id) {
+            n = jobs[i].name;
+            break;
+        }
+    return n;
+}
+
+unsigned job_last(void)
+{
+    unsigned i, id = 0, best = 0;
+
+    for (i = 0; i < SH_JOBS; i++)
+        if (jobs[i].id && job_seq[i] >= best) {
+            best = job_seq[i];
+            id = jobs[i].id;
+        }
+    return id;
+}
+
+static void job_add(unsigned id, const char *name)
+{
+    unsigned i;
+
+    for (i = 0; i < SH_JOBS; i++)
+        if (!jobs[i].id) {
+            jobs[i].id = id;
+            scpy(jobs[i].name, name, sizeof jobs[i].name);
+            job_seq[i] = ++job_n;
+            return;
+        }
+}
+
+/* "[n] NAME", or "[n]" alone for a job whose name wasn't kept. */
+static char jtag[24];
+
+static const char *job_tag(unsigned id)
+{
+    const char *n = job_name(id);
+    char d[6];
+    unsigned i = 0, k = 0;
+
+    jtag[k++] = '[';
+    do {
+        d[i++] = (char)('0' + id % 10u);
+        id /= 10u;
+    } while (id);
+    while (i)
+        jtag[k++] = d[--i];
+    jtag[k++] = ']';
+    jtag[k] = 0;
+    if (*n) {
+        scat(jtag, " ", sizeof jtag);
+        scat(jtag, n, sizeof jtag);
+    }
+    return jtag;
+}
+
+void job_said(unsigned id, unsigned code, unsigned how, int fg)
+{
+    unsigned i;
+    const char *n = fg ? job_name(id) : "";
+
+    say_how(*n ? n : job_tag(id), code, how, !fg);
+    for (i = 0; i < SH_JOBS; i++)
+        if (jobs[i].id == id)
+            jobs[i].id = 0;
+}
+
+/* The shell's children that have ended, collected (PROC_WAIT without waiting) and said: "[n] NAME: done", or how it
+ * ended. Its children are its jobs: a program it runs in the foreground is collected by PROC_RUN. */
+void jobs_collect(void)
+{
+    unsigned id, code, how;
+
+    oflush();
+    while (!proc_wait(0, PWF_NOHANG, &id, &code, &how))
+        job_said(id, code, how, 0);
+}
+
+/* A program run: in the foreground by PROC_RUN, which waits for it; or, with `&` (bg), started beside the shell by
+ * PROC_START, said as "[n] NAME", and the prompt given back. */
+static void run_prog(const char *name, const char *args, int bg)
+{
+    unsigned e, id, code = 0, how = 0;
 
     if (!find(name)) {
         out(name);
@@ -523,37 +646,75 @@ static void run_prog(const char *name, const char *args)
         return;
     }
     oflush();
+    if (bg) {
+        e = proc_start(ppath, args, &id);
+        if (e) {
+            say_err(name, 0, e);
+            return;
+        }
+        job_add(id, name);
+        out(job_tag(id));
+        outnl();
+        return;
+    }
     e = proc_run(ppath, args, &code, &how);
     if (e) {
         say_err(name, 0, e);
         return;
     }
-    if (how == PW_BREAK) {
-        out(name);
-        out(": ended by Break");
-        outnl();
-    } else if (how == PW_FAULT) {
-        out(name);
-        out(": ended by a fault (BRK or COP)");
-        outnl();
-    } else if (code) {
-        out(name);
-        out(": exit code ");
-        outu(code);
-        outnl();
-    }
+    say_how(name, code, how, 0);
 }
 
 /* ---- a command ---- */
 
 static char cmdbuf[SH_LINE + 1];
 
-/* The line in s (a copy is taken): a built-in, a volume alone ("WORK:", a CD), or a program. A comment (a ';' that
- * starts the line or follows a space) ends it. */
+/* 1 if name is a built-in's. */
+static int is_builtin(const char *name)
+{
+    unsigned i;
+    const char *b;
+
+    for (i = 0; (b = builtin_name(i)) != 0; i++)
+        if (same(name, b))
+            return 1;
+    return 0;
+}
+
+/* 1 if the character at cmdbuf[i] is outside double quotes. */
+static int unquoted(unsigned i)
+{
+    unsigned j, q = 0;
+
+    for (j = 0; j < i; j++)
+        if (cmdbuf[j] == '"')
+            q ^= 1u;
+    return !q;
+}
+
+/* The line's operators, taken off cmdbuf (its length n, trailing spaces gone) before the name is split: 1 if it ends
+ * in `&` (a word of its own, outside quotes: run in the background), the `&` and the spaces before it removed.
+ * (P4. Redirection's `>`, `>>`, `<`, `2>`, `2>>` and `2>&1`, P8, and pipes' `|`, P9, are to be taken here too,
+ * outside quotes; a trailing `&` must stand alone, so `2>&1` is never read as one.) */
+static int operators(unsigned n)
+{
+    if (n == 0 || cmdbuf[n - 1] != '&' || !unquoted(n - 1))
+        return 0;
+    if (n > 1 && cmdbuf[n - 2] != ' ' && cmdbuf[n - 2] != '\t')
+        return 0;
+    cmdbuf[--n] = 0;
+    while (n > 0 && (cmdbuf[n - 1] == ' ' || cmdbuf[n - 1] == '\t'))
+        cmdbuf[--n] = 0;
+    return 1;
+}
+
+/* The line in s (a copy is taken): a built-in, a volume alone ("WORK:", a CD), or a program; a program with `&` at
+ * the line's end runs in the background. A comment (a ';' that starts the line or follows a space) ends it. */
 static void command(const char *s)
 {
     char *p, *name;
     unsigned i;
+    int bg;
 
     scpy(cmdbuf, s, sizeof cmdbuf);
     for (i = 0; cmdbuf[i]; i++)
@@ -563,11 +724,17 @@ static void command(const char *s)
         }
     while (i > 0 && (cmdbuf[i - 1] == ' ' || cmdbuf[i - 1] == '\t'))
         cmdbuf[--i] = 0;
+    bg = operators(i);
     p = cmdbuf;
     while (*p == ' ' || *p == '\t')
         p++;
-    if (!*p)
+    if (!*p) {
+        if (bg) {
+            out("&: run what? (a program's name, then &)");
+            outnl();
+        }
         return;
+    }
     name = p;
     while (*p && *p != ' ' && *p != '\t')
         p++;
@@ -575,16 +742,22 @@ static void command(const char *s)
         *p++ = 0;
     while (*p == ' ' || *p == '\t')
         p++;
+    i = slen(name);
+    if (bg && (is_builtin(name) || (i > 1 && name[i - 1] == ':' && !*p))) {
+        out(name);
+        out(": a built-in command runs in the shell, not in the background");
+        outnl();
+        return;
+    }
     if (builtin(name, p))
         return;
-    i = slen(name);
     if (i > 1 && name[i - 1] == ':' && !*p) {
         unsigned e = fs_chdir(name);
         if (e)
             say_err(name, 0, e);
         return;
     }
-    run_prog(name, p);
+    run_prog(name, p, bg);
 }
 
 /* ---- a script: Startup, or any file named on the shell's command line ---- */

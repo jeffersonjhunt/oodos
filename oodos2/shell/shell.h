@@ -11,7 +11,8 @@
 
 #include "os.h"
 
-#define SH_VERSION      4u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20) */
+#define SH_VERSION      5u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
+                                   5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4) */
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path the shell builds, its 0 included */
 
@@ -47,6 +48,16 @@ extern unsigned sh_exit_code;
 int builtin(const char *name, char *args);      /* 1 if name is a built-in (run with args), else 0 */
 const char *builtin_name(unsigned i);           /* the ith built-in's name, 0 past the last */
 void help(void);
+
+/* ---- jobs (shell.c, OODOS 2.3: hw/future/sched.md, P4): the programs this shell started with `&`, its children
+ * running beside it. The table keeps each one's ID and its name as typed, for "[n] NAME" and FG with no n. ---- */
+#define SH_PROCS        64u     /* the processes JOBS lists at most (the kernel's K_PROCS, OODOS 2.3) */
+#define SH_JOBS         32u     /* the jobs whose names are kept (a job past them still runs, said by its ID) */
+const char *job_name(unsigned id);              /* the name it was started by, or "" */
+unsigned job_last(void);                        /* the last job started that hasn't been collected, or 0 */
+void job_said(unsigned id, unsigned code, unsigned how, int fg);  /* its end said (fg: as a program run in the
+                                                   foreground, nothing for code 0), and its entry dropped */
+void jobs_collect(void);                        /* the ended jobs collected and said (before each prompt) */
 
 /* ---- Tab (tab.c, OODOS 2.2): the line's last word completed; echoed. The line's new length; *listed set if the
  * matches were listed under it, and the prompt and the line must be shown again. again: the key before was Tab. ---- */

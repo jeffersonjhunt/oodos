@@ -140,18 +140,22 @@ namespace oodos_rig
         {
             if (seen > out.size())
                 seen = 0; // (`out` cleared)
-            out += rig.take_output(); // (what came since, not yet taken: wait_for() may not look back at it)
+            out += rig.take_output(); // (what came since, not yet taken)
             size_t f = out.find(text, seen);
-            if (f == std::string::npos)
+            // (P4) The machine run 16 ms at a time, `out` searched after each: the rig's wait_for() looks only at
+            // what came after the take above, so a text whose first part had already come in was never found there,
+            // and the wait ran to its limit (test_oo2_sched's first launch in each case waited its 120 s for
+            // "launch: done").
+            for (unsigned t = 0; f == std::string::npos && t < limit_ms; t += 16)
             {
-                rig.wait_for(text, ms(limit_ms));
+                rig.run_for(ms(16));
                 out += rig.take_output();
                 f = out.find(text, seen);
-                if (f == std::string::npos)
-                {
-                    std::printf("  no \"%s\" in:\n%s\n", text.c_str(), out.c_str());
-                    return false;
-                }
+            }
+            if (f == std::string::npos)
+            {
+                std::printf("  no \"%s\" in:\n%s\n", text.c_str(), out.c_str());
+                return false;
             }
             seen = f + text.size();
             return true;

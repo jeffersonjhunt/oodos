@@ -453,6 +453,10 @@ oo2_progtest(oo2_memory)
 # the foreground, the sleeps, the orphans, and the kernel-lock stress (OODOS_SEED to repeat one).
 oo2_progtest(oo2_sched)
 
+# (P4) the shell's jobs (hw/future/sched.md): `&`, JOBS, FG and KILL typed on the USB keyboard, with SPIN.816 and
+# LETTER.816 as the jobs, what the shell says read from the screen.
+oo2_progtest(oo2_jobs)
+
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries.
 oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
