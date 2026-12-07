@@ -228,6 +228,12 @@ os_wait:
         rep     #$30
         .a16
         .i16
+        ldx     #0
+os_waitc:                              ; (P6b) X a condition byte's address (sched.s's k_sleepc): a handler that sets it
+        rep     #$30                   ;   before it wakes can't fall between the handler's look and the sleep
+        .a16
+        .i16
+        stx     oc_x                   ; (used only until the sleep)
         tay
         ldx     K_PROG                 ; the call's frame: its kernel stack's top, less what os_entry kept
         lda     a:PR_KSTK,x
@@ -235,7 +241,8 @@ os_wait:
         adc     #K_KSTK_SIZE - 1 - K_CALLFR
         tcs
         tya
-        jsr     k_sleep
+        ldx     oc_x
+        jsr     k_sleepc
         bcc     os_redo
         jmp     prog_guard             ; (P2) the guard changed: a fault
 os_yagain:
@@ -460,16 +467,7 @@ os_reboot:
 ; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
 ; (kbd.s, S4's P9): COM1's keys and the USB keyboard's, in the order they came.
 
-; CON_OUT: A's low byte. A 0.
-con_out:
-        .a16
-        .i16
-        A8
-        jsr     k_putc
-        A16
-        lda     #0
-        clc
-        rts
+; CON_OUT and CON_WRITE: (P6b) console.s's, by lines under the console lock.
 
 ; CON_IN: wait for a key, with interrupts on; A the character (0-255). A Break while it waits ends the program.
 ; (P3: hw/future/sched.md, sections 5 and 7) The wait is a sleep: on the key queue (WQ_KEY; kbd.s's kq_put wakes it)
@@ -507,26 +505,6 @@ con_status:
         A16
 :       lda     #0
         rol     a                      ; the carry: 1 if a key is waiting
-        clc
-        rts
-
-; CON_WRITE: the 0-ended string at A/Y (up to 65,535 characters; it may cross a bank). A the characters written.
-con_write:
-        .a16
-        .i16
-        sta     oc_p
-        tya
-        and     #$00FF
-        sta     oc_p + 2
-        A8
-        ldy     #0
-:       lda     [oc_p],y
-        beq     :+
-        jsr     k_putc
-        iny
-        bne     :-
-:       A16
-        tya
         clc
         rts
 
@@ -762,7 +740,13 @@ prog_break:
 prog_end:
         .a16
         .i16
-        sei
+        lda     K_PROG                 ; (P6b) a sleep lock still held (the file lock, the console lock): every one is
+        cmp     fk_own                 ;   dropped before a call returns, and an end is acted on only there, so the
+        beq     @slock                 ;   kernel's own bug: said and halted (FK_LOCK)
+        cmp     cl_own
+        bne     :+
+@slock: jsl     k_slockheld
+:       sei
         ldx     K_PROG
         lda     a:PR_KSTK,x
         clc
@@ -1065,6 +1049,8 @@ k_leave:
         jsr     fs_h
         A8
 :       jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
+        lda     #1
+        sta     c_leave                ; (P6b) the polled way from here: COM1's ring sent first (console.s)
         plx
         jsr     k_puts
 :       lda     f:COM1 + UART_LSR
@@ -1127,6 +1113,8 @@ k_reboot:
         bra     @vol
 @done:  A8
 @flush: jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
+        lda     #1
+        sta     c_leave                ; (P6b) the polled way from here: COM1's ring sent first (console.s)
         ldx     #.loword(s_cold)
         jsr     k_puts
 :       lda     f:COM1 + UART_LSR

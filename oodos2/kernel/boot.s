@@ -58,6 +58,7 @@ f_p:            .res    1
 f_pc:           .res    2
 f_pbr:          .res    1
 f_who:          .res    1              ;   the ID, for FK_STUCK
+f_slk:          .res    2              ;   (P6b) bit 15: FK_LOCK's is a sleep lock's (k_slockheld)
 
         .bss
 cn_k:           .res    2              ; (2.1) cards_new: the card's kind, 0 to CN_KINDS - 1 (its high byte 0)
@@ -846,7 +847,10 @@ fault_say:
         tax
         lda     fault_names,x
         tax
-        A8
+        bit     f_slk                  ; (P6b) FK_LOCK's for a sleep lock: its own words
+        bpl     :+
+        ldx     #.loword(n_slock)
+:       A8
         jsr     k_crlf
         phx
         ldx     #.loword(s_fault)
@@ -858,6 +862,8 @@ fault_say:
         beq     @halt                  ; emulation mode pushed no program bank: no address said
         cmp     #FK_LOCK
         bne     :+
+        bit     f_slk                  ; (P6b) a sleep lock's: no CPU to name
+        bmi     @where
         lda     k_lock                 ; (P1) the holder: its CPU's number + 1
         dec     a
         jsr     hexdigit
@@ -931,6 +937,18 @@ k_lockheld:
         rep     #$30
         .a16
         .i16
+        lda     #FK_LOCK
+        jmp     fault
+
+; k_slockheld: (P6b) a program ends holding a sleep lock (oscall.s's prog_end, by JSL): every one is dropped before
+; a call returns, so the kernel's own bug. Reported as a fault, FK_LOCK, at the JSL's return, and halted.
+k_slockheld:
+        php
+        rep     #$30
+        .a16
+        .i16
+        lda     #$FFFF
+        sta     f_slk
         lda     #FK_LOCK
         jmp     fault
 
@@ -1048,5 +1066,6 @@ n_nmi:          .byte   "NMI (Break)", 0
 n_stuck:        .byte   "an IRQ with no driver, from", 0
 n_emu:          .byte   "an interrupt in emulation mode", 0
 n_lock:         .byte   "the kernel lock held, by CPU ", 0                ; (P1) then its number
+n_slock:        .byte   "a sleep lock held at a program's end", 0       ; (P6b) k_slockheld's
 n_guard:        .byte   "the kernel's process overran its stack's guard", 0 ; (P2)
 n_fstk:         .byte   "OOFS.BIN overran the file stack's guard", 0      ; (DS2)

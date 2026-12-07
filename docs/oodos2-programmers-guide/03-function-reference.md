@@ -3317,7 +3317,7 @@ Carry clear, A 0.
 
 #### Side effects
 
-The port's interrupt off, its FIFOs emptied, its format, divisor and modem lines as the open found them; the bytes waiting thrown away. OODOS does the same when the owner ends.
+First the bytes `SIO_WRITE` queued go (the call waits for them, and with `SIO_FLOW_RTS` for CTS; Break meanwhile ends the program, which closes the port). Then the port's interrupt off, its FIFOs emptied, its format, divisor and modem lines as the open found them; the bytes received and waiting thrown away. OODOS does the same when the owner ends, giving what was queued up to a second without progress to go.
 
 #### C
 
@@ -3430,7 +3430,7 @@ X `$1404`. A/Y a pointer to a block (`SRB_`), its flags 0:
 
 #### Exit
 
-Carry clear. A and `SRB_DONE` the bytes written: all of them. They are in the UART's transmitter when the call returns, the last up to 16 bytes still going out.
+Carry clear. A and `SRB_DONE` the bytes written: all of them. They are queued for sending when the call returns; `SIO_CONFIG`, `SIO_CLOSE` and the program's end wait for them to go first.
 
 #### Errors
 
@@ -3438,7 +3438,7 @@ Carry clear. A and `SRB_DONE` the bytes written: all of them. They are in the UA
 
 #### Side effects
 
-The call waits for the transmitter, and with `SIO_FLOW_RTS` for CTS, with interrupts as they were; Break ends the program.
+While OODOS's transmit buffer is full (and with `SIO_FLOW_RTS` while CTS holds the bytes back), the call waits for room, using no CPU; Break ends the program.
 
 #### C
 
