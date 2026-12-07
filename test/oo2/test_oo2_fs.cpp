@@ -17,7 +17,8 @@
  * every other refused; the golden images read, their contents
  * checked against golden.c's pattern, and a version 0 volume refused (E_BADFS: OODOS 2.0 reads format version 1); a read-write script (folders, paths, seeks, truncation, append, rename and
  * move, attribute items, LOCKED, a full volume, the errors); a seeded sequence of the model test's operations
- * (OODOS_SEED to repeat one); handles closed and volumes synced at a program's end; a card change (E_CHANGED, then
+ * (OODOS_SEED to repeat one); (DS2) a read into a buffer that crosses a bank refused; handles closed and volumes
+ * synced at a program's end; a card change (E_CHANGED, then
  * a remount); write-protect (a read-only mount, and the card's switch); and a reset during writes, the volume as the
  * card holds it then accepted by fsck. Nothing incidental is pinned: the codes are os.h's, the numbers the script's.
  */
@@ -453,6 +454,19 @@ TEST(a_seeded_sequence_of_the_model_tests_operations_gives_the_same_results_and_
     s << "tree WORK:/\nvols\numount WORK\n";
     Fs m;
     both(m, s.str(), {"WORK.IMG"}, "model");
+}
+
+// (DS2, hw/future/d2-switch.md, section 5) A block may not cross a bank (the Programmer's Guide, frozen at 2.0): an
+// FS_READ whose buffer does, 32 bytes from 16 before a bank's end in a MEM_ALLOC'd block, is refused, E_BADARG, and
+// writes none of them. fs.c's crosses() is the check; a build in which it never says "crosses" (its guard missing
+// under a compiler: DS1's trap) reads the 32 bytes.
+TEST(a_read_into_a_buffer_that_crosses_a_bank_is_e_badarg_and_writes_nothing)
+{
+    Fs m;
+    const std::string log = m.run("mount FILES FILES.IMG ro\nopen 1 r FILES:/Big.bin\nxread 1\ncheck 1 32 6\nclose 1\n"
+                                  "umount FILES\n");
+    CHECK(has(log, "xread 1: e=0 " + e(E_BADARG) + " changed=0 e=0"));
+    CHECK(has(log, "check 1 32 6: e=0 done=32 bad=0")); // (the handle's position unmoved: golden.c's first 32 bytes)
 }
 
 TEST(a_programs_handles_are_closed_and_its_volumes_synced_when_it_ends)

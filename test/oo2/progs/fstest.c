@@ -18,6 +18,7 @@
  *   flags PATH N             FS_SETINFO's flags set to N         set PATH WHICH C M A   FSW_ bits WHICH, the dates
  *   fset PATH N              (S9) the CPMF item set to the byte N   fget PATH   its byte
  *   key                      (the OO-2 only) wait for a key: the test changes the card meanwhile
+ *   xread S                  (the OO-2 only; DS2) 32 bytes read from S into a buffer that crosses a bank: the error
  *   say TEXT                 TEXT to the log (and, on the OO-2, the console)
  *
  * The pattern is golden.c's (oofs's tests): byte p of a file made with seed s is (7p + 13s + p / 256) mod 256. The
@@ -568,6 +569,28 @@ static void command(void)
         con_getc();
 #endif
         out(" ok");
+    } else if (same(c, "xread")) {     /* (DS2) the OO-2 only: a read into a buffer that crosses a bank */
+#ifndef FST_HOST
+        void *blk;
+        uint8_t *lo, *hi;
+        unsigned i, got, changed = 0;
+
+        /* A block of a bank and a page from a bank's start, so a bank's end is inside it; 16 bytes of each side of
+         * it filled, and 32 bytes read from 16 before it: refused, E_BADARG, and none of the 32 changed. */
+        e = mem_alloc(MEM_BANK + 1u, MAF_CROSS | MAF_BANK, 0, &blk);
+        err(e);
+        if (!e) {
+            lo = (uint8_t *)((unsigned long)blk + 0xFFF0ul);
+            hi = (uint8_t *)((unsigned long)blk + 0x10000ul);
+            for (i = 0; i < 16u; i++)
+                lo[i] = hi[i] = 0xA5u;
+            err(fs_read(slots[slot(w[1])], lo, 32u, &got));
+            for (i = 0; i < 16u; i++)
+                changed += (lo[i] != 0xA5u) + (hi[i] != 0xA5u);
+            kv("changed", changed);
+            err(mem_free(blk));
+        }
+#endif
     } else if (same(c, "say")) {
 #ifndef FST_HOST
         con_puts(w[1]);

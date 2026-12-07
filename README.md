@@ -71,17 +71,19 @@ the API at **0.12.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt
 card it boots from (`tools/mkcard.py`). Their C programs are built by vbcc in Docker (`tools/toolchain/build.sh prog816`),
 so they need Docker and the toolchain's image too (`tools/toolchain/build.sh images` makes it). S6's file tests
 take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at the commit `OOFS_PIN`
-names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes), by `git archive` into the build tree, and build `OOFS.BIN` from it in the same container: `OOFS_REPO` (a CMake
+names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes), by `git archive` into the build tree, and build `OOFS.BIN` from it (by oocc, below): `OOFS_REPO` (a CMake
 cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
 oofs's `oofs` command from the same tree to put their `.816` programs on a volume, and S8's shell tests boot cards
 `tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. S9's CP/M tests make their
 images with cpmtools and read back what the OO-2 wrote with it, in a second container, `oodos-cpmtools:dev`
 (`tools/toolchain/cpmtools.Dockerfile`, Debian's cpmtools and mtools; `tools/toolchain/build.sh cpmtools-image`
 builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's C is moving
-from vbcc to oocc ([hw/future/d2-switch.md](hw/future/d2-switch.md)): the build also links `OOFS.BIN` and the shell
-by oocc, at the commit `OOCC_PIN` names, built natively from `OOCC_REPO` (default `~/workspace/oocc`, read by `git
-archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by `tools/toolchain/oocc.sh`; its tools are called
-by full path, never put on `PATH`. `-DOODOS_CC=oocc` puts oocc's on the cards, which runs from stage DS2.
+from vbcc to oocc ([hw/future/d2-switch.md](hw/future/d2-switch.md)): the cards' `OOFS.BIN` is oocc's (stage DS2),
+at the commit `OOCC_PIN` names, built natively from `OOCC_REPO` (default `~/workspace/oocc`, read by `git archive`
+only) into `~/.cache/oodos/oocc-<pin>` once per machine by `tools/toolchain/oocc.sh`; its tools are called by full
+path, never put on `PATH`. The build also links the shell by oocc, which the cards carry from stage DS3.
+`-DOODOS_CC=vbcc` puts vbcc's `OOFS.BIN` on the cards instead (in Docker, `tools/toolchain/build.sh oofs`), kept until
+stage DS5.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):

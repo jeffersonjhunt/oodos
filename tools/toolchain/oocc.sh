@@ -8,8 +8,9 @@
 #                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib, oo2-large.lib), cfg/, include/
 #   oocc.sh oofs OOFS OUT        (DS1) OOFS.BIN by oocc's large model at -O: liboofs from OOFS (a tree holding lib/
 #                                and include/: `git archive` of oofs at its pin, unpatched) with oodos2/fs's C, linked
-#                                with oodos2/fs/oocc/head.s by its oofs.cfg into OUT: OOFS.BIN, OOFS.map, OOFS.lbl,
-#                                warnings.txt, make.log. Linked, not yet run (DS2 runs it).
+#                                with oodos2/fs/head.s by oodos2/fs/oofs.cfg (oodos2/fs/Makefile) into OUT: OOFS.BIN,
+#                                OOFS.map, OOFS.lbl (ld65's labels), warnings.txt, make.log. (DS2) The OOFS.BIN the
+#                                cards carry.
 #   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]
 #                                (DS1) a .816 by cl65 -t oodos -O with oodos2/lib's os.c and oodos2/lib/oocc's
 #                                os_call, into OUT: NAME.816, NAME.map, make.log (-far's files are compiled with the
@@ -64,7 +65,7 @@ if [ "$1" = oofs ] && [ $# -eq 3 ]; then
     oofs=$(cd "$2" && pwd)
     mkdir -p "$3"
     out=$(cd "$3" && pwd)
-    if make -C "$root/oodos2/fs/oocc" OOCC="$dir" OOFS="$oofs" OUT="$out" > "$out/make.log" 2>&1; then
+    if make -C "$root/oodos2/fs" OOCC="$dir" OOFS="$oofs" OUT="$out" > "$out/make.log" 2>&1; then
         echo "make exit 0" >> "$out/make.log"
     else
         echo "make exit $?" >> "$out/make.log"

@@ -356,6 +356,12 @@ ofs_enter:
         pld
         plb                            ; the kernel's again
         sta     ofs_res
+        ldx     k_fstk                 ; (DS2) the file stack's guard, its lowest word (boot.s): changed, the C
+        lda     f:$000000,x            ;   overran its 8 KB, the kernel's own bug, said and halted
+        cmp     #K_GUARD
+        beq     :+
+        jsl     k_fstkhalt             ; (never back)
+:
         sep     #$20
         .a8
         pla
