@@ -83,10 +83,13 @@ sx_flag:        .res    1              ;   not 0: an interrupt came since the sl
 sx_cdone:       .res    1              ;   1: the card said the command done (SD_ISR bit 0)
 sx_seen:        .res    2              ;   sd_await: sr_i at its last look
 sx_dl:          .res    4              ;   and its deadline, SD_MS after the last look that found a sector moved
-sd_id:          .res    SECTOR         ; IDENTIFY's sector, by the CPU
-sd_id2:         .res    SECTOR + 1     ;   and by DMA, words (from its first even address: a word grant's)
 sd_rec:         .res    IH_REC         ; the handler's record, for irq_register
 sd_drec:        .res    IH_REC         ; (P5) DMA's handler's (ID 8: channel 0's terminal count, sd_dirq)
+
+        .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
+sd_id:          .res    SECTOR         ; IDENTIFY's sector, by the CPU
+sd_id2:         .res    SECTOR + 1     ;   and by DMA, words (from its first even address: a word grant's)
+        .bss
 
 SD_MS           = 1000                 ; (P5) a wait's time without a sector moved, as k_ms_late's TIMEOUT_MS
 
@@ -335,8 +338,10 @@ sd_ident:
         and     #$FFFE
         sta     sr_list
         sta     sp_path                ; (for the comparison)
-        lda     #OS_BANK               ; the bank, and the CPU's view
+        lda     #^sd_id2               ; (P6a) the bank, OS_FBANK, not the kernel's; and the CPU's view
         sta     sr_list + 2
+        .assert ^sd_id2 = OS_FBANK, error, "sd_init: sd_id2 in bank 2 (FARBSS)"
+        .assert ^(sd_id2 + SECTOR) = ^sd_id2, error, "sd_init: sd_id2's word-aligned sector within its bank"
         sta     sp_path + 2
         lda     #1
         sta     sr_n
@@ -348,7 +353,8 @@ sd_ident:
         jsr     sd_xfer
         bcs     @bytes                 ; (it failed with words: try bytes)
         ldy     #0
-:       lda     sd_id,y
+:       tyx                            ; (P6a: sd_id in bank 2, reached by X: no long form indexed by Y)
+        lda     sd_id,x
         cmp     [sp_path],y
         bne     @swap
         iny

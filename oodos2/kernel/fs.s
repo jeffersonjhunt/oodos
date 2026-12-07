@@ -49,9 +49,11 @@ fk_poll:        .res    2              ;   1: the holder asked for polled waits 
 kf_n:           .res    2              ; kf_own: the pages
 kf_of:          .res    2              ;   the owner and the flags
 of_req:         .res    BR_SIZE        ; ofs_load's block requests
-of_sec:         .res    SECTOR         ;   and the image's first sector, read before its pages are taken
 of_secs:        .res    2              ;   the sectors to read: the file's, up to its BSS
 of_lba:         .res    2              ;   the next one
+
+        .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
+of_sec:         .res    SECTOR         ; ofs_load: the image's first sector, read before its pages are taken
 
         .code
 
@@ -97,8 +99,9 @@ ofs_load:
         sta     of_req + BR_COUNT
         ldx     #.loword(of_sec)
         stx     of_req + BR_BUF
-        lda     #^of_sec
+        lda     #^of_sec               ; (P6a) its bank, OS_FBANK: the buffer's own, never the kernel's
         sta     of_req + BR_BUF + 2
+        .assert ^of_sec = OS_FBANK, error, "ofs_load: of_sec in bank 2 (FARBSS)"
         ldx     #.loword(of_req)
         jsr     blk_read
         bcs     @errun

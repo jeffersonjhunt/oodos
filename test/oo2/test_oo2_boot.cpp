@@ -13,7 +13,7 @@
  * screen scrolling past its last row; a spurious IRQ (the bridge's entry 15) counted, and the kernel carrying on;
  * Break (the USB keyboard's Pause, an NMI) said, and a second within a second
  * leaving to the ROM's monitor (S4); and a boot record the kernel can't read
- * refused, back to the ROM's monitor; (2.1) no line for the cards this OODOS knows, and a line for a later board
+ * refused (P6a: its RAM too, ending in bank 2 or below), back to the ROM's monitor; (2.1) no line for the cards this OODOS knows, and a line for a later board
  * revision and for firmware features it doesn't know (boot.s's cards_new, its known tables patched as it is reached).
  * The kit booted with the card is kernel_rig.h's (shared with S3's test_oo2_irq);
  * the spurious /IRQ is the test API's spurious_irq().
@@ -22,6 +22,7 @@
 #include "kernel_rig.h"
 #include "kit.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -154,6 +155,30 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 }
 
 // ---- after the banner -------------------------------------------------------------------------------------------
+
+// (P6a: hw/future/p6.md) Nothing the boot does writes into BOOT.BIN's own bytes in bank 1: the code, the read-only data
+// and the system area's image are as the file has them once the kernel idles. Fails if: a buffer moved to bank 2 is
+// still written through the kernel's bank (a #OS_BANK where its ^label belongs: IDENTIFY's DMA into sd_id2, which lands
+// on the system area's image as the banks are laid out today, harmless to everything else the tests look at).
+TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
+{
+    const std::vector<uint8_t> file = read_file(OODOS_BOOT_BIN);
+    REQUIRE(!file.empty());
+    Boot m;
+    REQUIRE(m.until(IDLE));
+    const std::vector<uint8_t> now = m.rig.read_physical(0x010000, file.size());
+    size_t diff = 0, first = file.size();
+    for (size_t i = 0; i < file.size(); ++i)
+        if (now[i] != file[i])
+        {
+            ++diff;
+            first = std::min(first, i);
+        }
+    if (diff)
+        std::printf("  %zu bytes changed, the first at %06zX\n", diff, 0x010000 + first);
+    CHECK(diff == 0);
+}
+
 
 TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
 {
@@ -317,6 +342,7 @@ TEST(firmware_features_this_oodos_doesnt_know_are_said_by_their_bits)
 
 // ---- a record the kernel can't read -------------------------------------------------------------------------------
 
+// (P6a) And one whose RAM ends in bank 2 or below, the kernel's FARBSS (hw/future/p6.md, section 1).
 TEST(a_record_too_short_too_old_or_whose_table_doesnt_fit_is_refused_and_the_rom_takes_back)
 {
     struct Case
@@ -330,6 +356,7 @@ TEST(a_record_too_short_too_old_or_whose_table_doesnt_fit_is_refused_and_the_rom
         {"short", 0x00, 0x0010, "it is shorter than its header (length $0010, version $0001)"},
         {"old", 0x02, 0x0000, "its version is older than 1 (length $"},
         {"table", 0x1E, 0x280F, "its card table doesn't fit in it (length $"}, // 15 entries, RB_CARDSZ kept
+        {"ram", 0x0A, 0x0002, "its RAM ends in bank 2 or below (length $"}, // RB_RAM's bytes 2-3: 128 KB and less
     };
     for (const Case &c : cases)
     {

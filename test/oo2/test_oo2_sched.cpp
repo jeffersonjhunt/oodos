@@ -509,9 +509,12 @@ TEST(proc_killtree_ends_a_process_and_all_below_it)
 {
     Sched m;
     const std::string before = m.settled();
+    // (P6a) The inner launcher's two SPINs are given 1 s to start, not 200 ms, the launcher having no way to wait
+    // for them but time: with the first spinning beside it, the second came after the list on P6a's layout (the
+    // sleep took 280 ms), and on build 29's only because the sleep woke late (467 ms).
     const std::string o = m.launch("start " + CMD + "LAUNCH.816 start " + CMD + "SPIN.816;start " + CMD +
                                    "SPIN.816;wait 0;wait 0\n"
-                                   "sleep 200\nlist\nkilltree 4\nwait 4\nsleep 100\nlist\n"
+                                   "sleep 1000\nlist\nkilltree 4\nwait 4\nsleep 100\nlist\n"
                                    "start " + CMD + "SPIN.816\nstart " + CMD + "SPIN.816\nkilltree 0\n"
                                    "wait 0\nwait 0\nwait 0\n");
     CHECK(in_order(o, {"start: id 4", "list: id 6 parent 4", "killtree: n 3",

@@ -26,11 +26,11 @@
 ; put in or taken out: the cache was dropped, its unwritten sectors lost), K_E_NOMEM (no memory for the cache).
 ;
 ; The cache (PROPOSED, P3-P7 in s5-block.md): BC_SLOTS sectors, the sectors themselves in DMA-only memory (the RAM
-; under the top megabyte, mem.s's dm_), else in the CPU's RAM; the index in this bank: for each slot its unit, LBA
-; and flags, a hash chain (by the LBA's low byte and the unit) and its place in a list from the most recently used
-; (bc_head) to the least (bc_tail), whose slot is the one taken when a new sector needs one. Every sector moves
-; between a slot and a caller's buffer by DMA (channel 3, memory to memory: k_copy), and between a slot and the card
-; by channel 0 (sd.s): the CPU never copies a sector.
+; under the top megabyte, mem.s's dm_), else in the CPU's RAM; the index in bank 2 (P6a's FARBSS, by long
+; addressing): for each slot its unit, LBA and flags, a hash chain (by the LBA's low byte and the unit) and its
+; place in a list from the most recently used (bc_head) to the least (bc_tail), whose slot is the one taken when a
+; new sector needs one. Every sector moves between a slot and a caller's buffer by DMA (channel 3, memory to memory:
+; k_copy), and between a slot and the card by channel 0 (sd.s): the CPU never copies a sector.
 ;
 ;   - **Reads** take each sector from its slot; a run of sectors not in the cache (up to BLK_RUN) is read from the
 ;     card in one command, into slots taken first, then copied out. A failed read leaves none of them cached.
@@ -67,6 +67,7 @@ bk_i:           .res    2              ; the sector at hand: 0 to bk_cnt - 1
 lb_cur:         .res    4              ; bc_find's key: the LBA,
 fd_ux:          .res    2              ;   and the unit (a word)
 bt:             .res    2              ; scratch
+bc_bk:          .res    2              ; (P6a) bc_hadd, bc_hdel: the slot's chain (x 2), bc_bucket's Y
 rr_n:           .res    2              ; bk_fill: the run's sectors,
 rr_j:           .res    2              ;   and the one at hand (x 2)
 sy_u:           .res    2              ; bc_sync, bc_evict: the unit,
@@ -77,7 +78,7 @@ sy_j:           .res    2              ;   the run's sector at hand (x 2)
 sy_err:         .res    1              ; blk_flush: the first error
 bk_lost0:       .res    2              ; blk_idle: bc_lost before
 
-        .bss
+        .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
 bc_lbl:         .res    BC_SLOTS * 2   ; each slot's LBA, its low word,
 bc_lbh:         .res    BC_SLOTS * 2   ;   its high word,
 bc_unit:        .res    BC_SLOTS * 2   ;   its unit ($00FF: free),
@@ -86,6 +87,10 @@ bc_hnx:         .res    BC_SLOTS * 2   ;   the next slot in its hash chain (x 2;
 bc_new:         .res    BC_SLOTS * 2   ;   the next more recently used (x 2; BC_NONE: it is bc_head),
 bc_old:         .res    BC_SLOTS * 2   ;   the next less recently used (BC_NONE: it is bc_tail)
 bc_hash:        .res    BC_HASH * 2    ; each chain's first slot (x 2), BC_NONE
+rr_slots:       .res    BLK_RUN * 2    ; bk_fill's run: its slots
+sy_slots:       .res    BLK_RUN * 2    ; bc_sync's run: its slots
+
+        .bss
 bc_head:        .res    2              ; the most recently used slot (x 2)
 bc_tail:        .res    2              ; the least: the next to be taken
 bc_end:         .res    2              ; the slots x 2 (0: no cache)
@@ -97,8 +102,6 @@ bc_wfl:         .res    1              ; bit u: a sector of unit u went to the c
 bc_chg:         .res    1              ; bit u: unit u's next call says K_E_CHANGED (the card was changed)
 bc_lost:        .res    2              ; dirty sectors dropped (a card change, a write-protected card), since the boot
 bc_wpn:         .res    1              ; bit u: unit u's dirty sectors were dropped (K_E_WPROT), not yet said
-rr_slots:       .res    BLK_RUN * 2    ; bk_fill's run: its slots
-sy_slots:       .res    BLK_RUN * 2    ; bc_sync's run: its slots
 bk_freq:        .res    BR_SIZE        ; a far call's request, copied in and back
 bk_fptr:        .res    4              ;   its caller's pointer
 bk_fres:        .res    2              ;   and the result: A
@@ -163,9 +166,10 @@ bc_reset:
         ldx     #0
 @slot:  cpx     bc_end
         bcs     @hash
+        lda     #0                     ; (P6a: no STZ long)
+        sta     bc_flg,x
         lda     #$00FF
         sta     bc_unit,x
-        stz     bc_flg,x
         lda     #BC_NONE
         sta     bc_hnx,x
         txa
@@ -698,8 +702,9 @@ bk_fill:
         jsr     bc_take
         jcs     @fail
         txa
-        ldy     rr_j
-        sta     rr_slots,y
+        ldx     rr_j                   ; (P6a: rr_slots in bank 2, reached by X: no long form indexed by Y)
+        sta     rr_slots,x
+        tax
         lda     bk_unit
         sta     bc_unit,x
         lda     #BCF_NEW
@@ -755,8 +760,9 @@ bk_fill:
         bcs     @fail
         ;  Cached, and out to the caller.
         stz     rr_j
-:       ldy     rr_j
-        ldx     rr_slots,y
+:       ldx     rr_j                   ; (P6a: no LDX long)
+        lda     rr_slots,x
+        tax
         lda     #BCF_VALID
         sta     bc_flg,x
         jsr     bc_hadd
@@ -777,8 +783,9 @@ bk_fill:
         beq     :+
         dec     rr_j
         dec     rr_j
-        ldy     rr_j
-        ldx     rr_slots,y
+        ldx     rr_j                   ; (P6a: no LDX long)
+        lda     rr_slots,x
+        tax
         jsr     bc_free
         bra     :-
 :       lda     bt
@@ -836,7 +843,9 @@ bc_bucket:
 bc_find:
         .a16
         jsr     bc_kbucket
-        ldx     bc_hash,y
+        tyx                            ; (P6a: the tables in bank 2, reached by X only: no LDX long, no long ,Y)
+        lda     bc_hash,x
+        tax
 @slot:  cpx     #BC_NONE
         beq     @none
         lda     bc_lbl,x
@@ -856,55 +865,79 @@ bc_find:
 @found: clc
         rts
 
-; bc_hadd: slot X into its hash chain. bc_hdel: out of it. X kept; A and Y changed.
+; bc_hadd: slot X into its hash chain. bc_hdel: out of it. X kept; A and Y changed. (P6a: the tables are in bank 2,
+; reached by long addressing, which has no form indexed by Y: each table is indexed by X, the slot kept in Y.)
 bc_hadd:
         .a16
         jsr     bc_bucket
-        lda     bc_hash,y
+        sty     bc_bk
+        txy                            ; Y: the slot
+        ldx     bc_bk
+        lda     bc_hash,x              ; the chain's first, after the slot
+        tyx
         sta     bc_hnx,x
         txa
-        sta     bc_hash,y
+        ldx     bc_bk
+        sta     bc_hash,x              ; the slot first
+        tyx
         rts
 bc_hdel:
         .a16
         jsr     bc_bucket
         stx     bt
-        lda     bc_hash,y
+        sty     bc_bk
+        tyx
+        lda     bc_hash,x
         cmp     bt
         bne     @walk
+        ldx     bt                     ; the slot first in its chain: the chain from its next
         lda     bc_hnx,x
-        sta     bc_hash,y
+        ldx     bc_bk
+        sta     bc_hash,x
+        ldx     bt
         rts
-@walk:  tay                            ; Y: a slot in the chain before X
-@next:  cpy     #BC_NONE
+@walk:  tax                            ; X: a slot in the chain before the slot
+@next:  cpx     #BC_NONE
         beq     @gone
-        lda     bc_hnx,y
+        lda     bc_hnx,x
         cmp     bt
         beq     @link
-        tay
+        tax
         bra     @next
-@link:  lda     bc_hnx,x
-        sta     bc_hnx,y
-@gone:  rts
+@link:  txy                            ; Y: the slot before it
+        ldx     bt
+        lda     bc_hnx,x
+        tyx
+        sta     bc_hnx,x
+@gone:  ldx     bt
+        rts
 
 ; bc_unlink: slot X out of the list. bc_front: X at its head (the most recent). bc_back: X at its tail (the next
 ; taken). bc_touch: X used now. X kept; A and Y changed.
 bc_unlink:
         .a16
-        ldy     bc_new,x
+        lda     bc_new,x               ; (P6a: no LDY long, no long ,Y: the tables are in bank 2)
+        tay
         lda     bc_old,x
         cpy     #BC_NONE
         bne     :+
         sta     bc_head
         bra     :++
-:       sta     bc_old,y
-:       ldy     bc_old,x
+:       phx
+        tyx
+        sta     bc_old,x
+        plx
+:       lda     bc_old,x
+        tay
         lda     bc_new,x
         cpy     #BC_NONE
         bne     :+
         sta     bc_tail
         rts
-:       sta     bc_new,y
+:       phx
+        tyx
+        sta     bc_new,x
+        plx
         rts
 bc_front:
         .a16
@@ -914,9 +947,11 @@ bc_front:
         sta     bc_old,x
         cmp     #BC_NONE
         beq     :+
-        tay
-        txa
-        sta     bc_new,y
+        tay                            ; (P6a: no long ,Y) the old head,
+        txa                            ;   the slot
+        tyx
+        sta     bc_new,x
+        tax
         bra     :++
 :       stx     bc_tail
 :       stx     bc_head
@@ -929,9 +964,11 @@ bc_back:
         sta     bc_new,x
         cmp     #BC_NONE
         beq     :+
-        tay
-        txa
-        sta     bc_old,y
+        tay                            ; (P6a: no long ,Y) the old tail,
+        txa                            ;   the slot
+        tyx
+        sta     bc_old,x
+        tax
         bra     :++
 :       stx     bc_head
 :       stx     bc_tail
@@ -951,7 +988,8 @@ bc_free:
         and     #BCF_VALID
         beq     :+
         jsr     bc_hdel
-:       stz     bc_flg,x
+:       lda     #0                     ; (P6a: no STZ long)
+        sta     bc_flg,x
         lda     #$00FF
         sta     bc_unit,x
         jsr     bc_unlink
@@ -971,7 +1009,8 @@ bc_take:
         and     #BCF_VALID
         beq     :+
         jsr     bc_hdel
-:       stz     bc_flg,x
+:       lda     #0                     ; (P6a: no STZ long)
+        sta     bc_flg,x
         lda     #$00FF
         sta     bc_unit,x
         jsr     bc_touch
@@ -1127,11 +1166,12 @@ bc_sync:
         lda     bc_flg,x
         and     #BCF_DIRTY
         beq     @write
+        txy                            ; (P6a: sy_slots in bank 2, reached by X: no long ,Y) the slot,
         lda     sy_n
         asl     a
-        tay
-        txa
-        sta     sy_slots,y
+        tax                            ;   its place in the run
+        tya
+        sta     sy_slots,x
         inc     sy_n
         bra     @grow
 @write: ldy     #0

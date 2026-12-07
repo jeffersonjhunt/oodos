@@ -9,8 +9,8 @@
  * spurious IRQ counted while the tick has its handler; an IRQ from a card no driver claimed (the VIA's timer 1,
  * turned on behind the kernel's back) counted, its card silenced and said, the kernel carrying on; and a card the
  * kernel can't silence (ID 4's poll line stuck low, a fault a real board can have) reported and the machine halted.
- * No figure here is incidental: the free memory is the RAM less banks 0 and 1, and the pool's is $F800 less the
- * kernel's stack and its handlers' direct page, as s3-irq-mem.md lays them out.
+ * No figure here is incidental: the free memory is the RAM less banks 0, 1 and (P6a) 2, and the pool's is $F800 less
+ * the kernel's stack and its handlers' direct page, as s3-irq-mem.md lays them out.
  */
 
 #include "kernel_rig.h"
@@ -92,11 +92,12 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     const size_t ram = k.find("RAM: ");
     REQUIRE(ram != std::string::npos);
     const unsigned long kb = std::strtoul(k.c_str() + ram + 5, nullptr, 10);
-    // The page allocator: the RAM less bank 0 (the pool and the system area) and bank 1 (the kernel). The pool:
+    // The page allocator: the RAM less bank 0 (the pool and the system area), bank 1 (the kernel) and (P6a) bank 2
+    // (its FARBSS, hw/future/p6.md). The pool:
     // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page, (S4) the 8 KB that was the
     // kernel's stack and is (P2) the file stack, 32 pages (kernel.inc's OS_KSTACK_PAGES), and (P2) the kernel's
     // process's own kernel stack, (P3) 1 page (K_KSTK_PAGES).
-    const std::string mem = "Memory: " + std::to_string(kb - 128) + " KB free; bank 0's pool " +
+    const std::string mem = "Memory: " + std::to_string(kb - 192) + " KB free; bank 0's pool " +
                             std::to_string(0xF800 - 0x800 - 0x100 - 0x2000 - 0x100) + " bytes free\r\n";
     if (k.find(mem) == std::string::npos)
         std::printf("  wanted \"%s\" in:\n%s\n", mem.c_str(), k.c_str());

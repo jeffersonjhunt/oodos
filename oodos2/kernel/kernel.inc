@@ -24,13 +24,23 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 29                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29)
+OS_BUILD        = 30                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
 ; --- where things are ---------------------------------------------------------------------------------------------
 OS_BANK         = $01                  ; the kernel's bank: BOOT.BIN's, where the ROM loaded it
 OS_IMAGE        = $010004              ; the system area's image inside BOOT.BIN, after its first JML (kernel.cfg)
+OS_FBANK        = $02                  ; (P6a: hw/future/p6.md, section 1) the kernel's second bank, for data only: FARBSS
+                                       ;   (kernel.cfg), reached by long addressing; held whole by mem_init, no code in it
+K_FIXED_END     = $0300                ; (P6a) the fixed runs mem_init holds end at this page: banks 0, 1 and 2
+
+; (P6a) FARBSS declared far here, in every module that includes this file, so a module's own `.segment "FARBSS"`
+; is far whether or not it says so: a buffer there is always reached by the long forms, never silently by an
+; absolute address in the data bank (ld65 doesn't range-check that: a module that alone left out `far` linked
+; cleanly before this, reading and writing bank 1). Then back to CODE, where every module begins.
+        .segment "FARBSS": far
+        .code
 
 ; Bank 0's system area, $00F800-$00FFFF (D3), as S2 lays it out (kernel.cfg holds each part to its room):
                                        ; $F800-$F8FF: OS_CALL (D1, os.inc), a JML to oscall.s's os_entry
@@ -269,6 +279,7 @@ PS_ZOMBIE       = 5                    ; (P2) ended, its PR_EXIT and PR_WHY kept
 PF_KERNEL       = $01                  ; the kernel's own record
 PF_SHELL        = $02                  ; (S8) the shell the kernel started: its end is the kernel's to act on, not to say
 K_PROGBANK      = $02                  ; (build 9) a program's code is in bank 2 or above: 0 and 1 are the kernel's
+                                       ;   (P6a: bank 2 the kernel's data, no code in it, so the test stays 2)
 K_PROCS         = 64                   ; the table's records: the kernel's, and programs (P3, sched.md's question 7:
                                        ; 64, for a session manager's; bank 0's pool is what limits them, section 8)
 ; (P3) PR_SFLAGS's bits: the scheduler's own, never a program's to see but by PROC_LIST
