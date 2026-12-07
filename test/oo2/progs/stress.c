@@ -3,7 +3,11 @@
  * pattern written through it) and MEM_FREE (the pattern checked first), PROC_SELF (the same ID each time), TM_MS
  * (never going back), TM_SLEEP of 0-3 ms (at least that long) and PROC_YIELD. It frees what it holds and ends with
  * exit code 0 and "stress N: ok, C calls" if every check held; else it says which failed, "stress N: bad K", and
- * ends with K. Four of them run at once with SPIN.816 beside them (test_oo2_sched). */
+ * ends with K. Four of them run at once with SPIN.816 beside them (test_oo2_sched).
+ *
+ * (P6b, hw/future/p6.md, section 8's seventh test) STRESS.816 N SEED l: the same, but each CON_WRITE a long line,
+ * "sN:", then 40-239 of the digit N, a BEL among them in one line of four, then ".", by one CON_WRITE: long enough
+ * that a few of them fill COM1's ring, so the writers sleep for room (test_oo2_wait checks each line whole). */
 #include "os.h"
 
 #define BLOCKS 4u
@@ -15,6 +19,8 @@ static unsigned pages[BLOCKS];
 static unsigned char tag[BLOCKS];
 static unsigned me;
 static char line[] = "sN\r\n";
+static char longl[256];
+static int lng;
 
 static unsigned next(unsigned n)
 {
@@ -101,6 +107,9 @@ int main(void)
         p++;
     for (rnd = 0; *p >= '0' && *p <= '9'; p++)
         rnd = rnd * 10ul + (unsigned long)(*p - '0');
+    while (*p == ' ')
+        p++;
+    lng = *p == 'l';
     rnd ^= (unsigned long)line[1] << 8;
     if (proc_self(&me, &parent))
         return bad(1);
@@ -112,7 +121,26 @@ int main(void)
         calls++;
         switch (next(6)) {
         case 0:
-            con_puts(line);
+            if (lng) {
+                unsigned o = 3, n = 40 + next(200), b = 0xFFFFu;
+
+                if (next(4) == 0)
+                    b = next(n);
+                longl[0] = 's';
+                longl[1] = line[1];
+                longl[2] = ':';
+                for (k = 0; k < n; k++) {
+                    if (k == b)
+                        longl[o++] = 7;
+                    longl[o++] = line[1];
+                }
+                longl[o++] = '.';
+                longl[o++] = '\r';
+                longl[o++] = '\n';
+                longl[o] = 0;
+                con_puts(longl);
+            } else
+                con_puts(line);
             break;
         case 1:
             i = next(BLOCKS);

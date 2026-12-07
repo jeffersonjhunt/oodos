@@ -693,7 +693,8 @@ The pin moved on its own branch (the owner's answer 3), on oocc's go-ahead relay
   `6be65386` and `abff4c2a` alike; only an uninitialised one warns ("defined but never used"), as before.
 - **The direct page: `$10`-`$1F` now the C's.** `-O` keeps values in `r4`-`r7` in 18 of OOFS.BIN's C files (`cpm.c`,
   liboofs's `log.c`, `stream.c` and `btree.c` the most). The audit, on `origin/main` `11434a0` (P5, P6a and GW4
-  merged since `fb60b5c`):
+  merged since `fb60b5c`), and again after P6b merged (`8750461`: the file lock a sleep lock, the console and serial
+  asleep; no new entry into or out of the C, its serial handler on `k_idp` as the others):
   - **The kernel's entries into C:** `ofs_enter` (and its `oe_load`) sets D to `ofs_dp`, a page only the C uses,
     after `phd`, and puts the kernel's back by `pld`; it touches nothing at D meanwhile. No other code in the kernel
     calls OOFS.BIN's entries. A program's start is oocc's `crt0`.
@@ -720,11 +721,12 @@ The pin moved on its own branch (the owner's answer 3), on oocc's go-ahead relay
   images and the read-write script: `mountown ... e=17`, E_BADNAME, the path's bank lost). Under `abff4c2a` both pass.
 - **H1 and H2** (oocc's, reported during DS2c; section 8, after ask 6). **The scan:** every C file oocc builds
   (OOFS.BIN's `fs.c`, `cpm.c`, `ld.c` and their headers, liboofs's `lib/` and `include/` at `OOFS_PIN`, the shell,
-  `os.c` and `os.h`, and every program in `test/oo2/progs`), by a script (scratch) that blanks comments and literals,
+  `os.c` and `os.h`, and every program in `test/oo2/progs`, P6b's `lines.c` and `echo.c` among them), by a script (scratch) that blanks comments and literals,
   splits statements at `;`, `{` and `}`, and lists (H1) each statement with a `?` before its top-level assignment
-  operator or with `++`/`--`, and (H2) each `.` member straight after a `)`; each hit read. 268 statements hold a
-  conditional; 13 H1 candidates, of which 12 have the conditional on the right of the store or in an `if`'s condition
-  (liboofs's `btree.c`), and **one is a store whose index is a conditional**: FSTEST's `aget`,
+  operator or with `++`/`--`, and (H2) each `.` member straight after a `)`; each hit read. 268 statements held a
+  conditional before P6b's merge, 269 after; 13 H1 candidates each time, all but one with the conditional on the
+  right of the store or in an `if`'s condition (liboofs's `btree.c`; after the merge, `lines.c`'s `l = *p ? *p++ : '?'`
+  in its place among them), and **one a store whose index is a conditional**: FSTEST's `aget`,
   `buf[fa.vlen < sizeof buf ? (unsigned)fa.vlen : sizeof buf - 1] = 0`, not H1's exact shape but its address made by
   a conditional, so rewritten with a temporary (a comment names H1). **H2: none** (no member of a call's or a
   parenthesised conditional's value).
@@ -767,6 +769,6 @@ The pin moved on its own branch (the owner's answer 3), on oocc's go-ahead relay
   | COPYT | 31,362 | 30,335 | -1,027 |
 
 - **The runs:** the whole oo2 suite on oocc `abff4c2a`, 22 of 22 (before the build number moved); the gate below, after main is merged.
-- **Build 31** (main's 30 is P6a's). P6b (`feat/p6b-console`) is taking a build beside this one: whichever merges
-  second takes the next number, here `kernel.inc`'s history entry "DS2c, oocc abff4c2a", the User's Guide's `VER`
-  line, `kernel_rig.h`'s title and `test_oo2_call`'s and `test_oo2_shell`'s banners.
+- **Build 32.** Taken as 31 off main (P6a's 30); P6b merged first as 31 (`8750461`), so DS2c, merged with it, is
+  32: `kernel.inc`'s history entry "DS2c, oocc abff4c2a", the User's Guide's `VER` line, `kernel_rig.h`'s title and
+  `test_oo2_call`'s and `test_oo2_shell`'s banners.

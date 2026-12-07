@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 31                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; DS2c, oocc abff4c2a: 31)
+OS_BUILD        = 32                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -87,6 +87,14 @@ K_IRQ_IDS       = 15                   ; IDs 0-14 have handlers; 15 is the spuri
 
 ; --- the console's input (kbd.s: S4's P9, hw/future/s-usbkbd.md) ---------------------------------------------------
 KQ_SIZE         = 128                  ; the key queue's room, COM1's and the USB keyboard's keys together
+KB_COM1         = $80                  ; kbd.s's kb_have, kb_on: COM1 (P6b: kb_on's bit says the serial card's handler,
+KB_USB          = $40                  ;   ID 6, is registered: COM1's and COM2's rings are served); the USB keyboard
+; (P6b: hw/future/p6.md, section 2) the serial transmit rings, in FARBSS, each a power of 2, its head and tail words
+; counting up (console.s's c1_head and c1_tail, serial.s's so_th and so_tt):
+C1_RING         = 512                  ; COM1's, the console's
+C1_FG           = 128                  ;   its last C1_FG bytes the foreground's: a background line waits for room without them
+CW_LINE         = 256                  ; a console line's characters at most (to and including its LF): kept whole
+SO_RING         = 256                  ; COM2's (SIO_WRITE)
 
 ; --- time (time.s) -----------------------------------------------------------------------------------------------
 OS_TICK_MS      = 10                   ; the tick interrupt every 10 ms (TBDIV); the mirror every millisecond
@@ -296,6 +304,17 @@ WQ_TIME         = 3                    ; nothing but its deadline (TM_SLEEP)
 WQ_FILE         = 4                    ; (P5) the file lock (fs.s's fk_take): its drop wakes it (sched.s's k_wakeq)
 WQ_SD           = 5                    ; (P5) the SD card's transfer or command (sd.s's sd_await, its interrupts), or
                                        ;   its READY a tick at a time (sd_ready)
+WQ_CON          = 6                    ; (P6b: hw/future/p6.md, section 3) the console lock (console.s's cl_own): its drop
+WQ_C1TX         = 7                    ;   (P6b) room in COM1's transmit ring, for the console lock's holder's line
+WQ_INPUT        = 8                    ;   (P6b) an event in the input group's queue (IN_READ): input.s's iq_put wakes it
+WQ_SIORX        = 9                    ;   (P6b) a byte in COM2's receive ring (SIO_READ): serial.s's sio_rx wakes it
+WQ_SIOTX        = 10                   ;   (P6b) room in COM2's transmit ring (SIO_WRITE), or the ring gone out (the drains)
+WQ_N            = 11                   ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
+; (P6b) A sleep lock (sched.s's k_sltake, k_sltakei, k_sldrop: the file lock, the console lock): a lock a process may
+; sleep holding, taken and dropped only with the kernel lock held, its waiters asleep on its WQ_ tag.
+SL_OWN          = 0                    ; 2: the holder's record, 0 free
+SL_N            = 2                    ; 2: the holder's takes not yet dropped (a take nests)
+SL_SIZE         = 4
 ; (P3) The slices, in ticks (sched.md, section 4 and question 4 (b)): the foreground's two, the rest one.
 K_SLICE_FG      = 2
 K_SLICE_BG      = 1
@@ -380,7 +399,7 @@ K_CALLFR        = 6
 ;   The locks: irq (the handler table, the unclaimed IDs), kbd (the key queue, COM1's receive interrupt, the polled
 ;   keys), input (the input group's queue and the USB card's settings), time (timer 1 given and taken back), rtc (the
 ;   clock's latch read with the mirror), sd (the card's change flag), sound (the card's event ring), serial (COM2 and
-;   its ring).
+;   its rings), (P6b) com1 (COM1's transmit ring and its IER).
 .macro ILOCK name
         .ifblank name
         .error "ILOCK: which lock"
@@ -468,6 +487,7 @@ DP_EV_ROOM      = DP_ER_HDR + 248      ; an event's bytes kept: the longest ther
 
 ; --- a register bit backplane.inc doesn't name -------------------------------------------------------------------
 UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bit sent
+UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's deltas: COM2's CTS under flow control)
 
 ; --- widths the BIOS's macros don't name -------------------------------------------------------------------------
 .macro XY16
@@ -511,6 +531,9 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
 .global k_desc, k_live
 .global k_sleepu, k_sleepio, k_wakeq, k_up                                    ; (P5) sched.s
+.global k_sleepc, k_sleepct, k_sltake, k_sltakei, k_sldrop, k_nslp, k_dlin, k_slockheld ; (P6b) sched.s, boot.s
+.global c1_tx, c1_ier, cl_own, cl_n, c_leave, con_out, con_write              ; (P6b) console.s
+.global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s
 .global fk_take, fk_drop, fk_own, fk_n, fk_poll, w_vfload, w_sfload ; (P5) fs.s
 .global vid_fload, snd_fload, sn_take, sn_give                                ; (P5) video.s, sound.s, for fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s

@@ -19,6 +19,7 @@
  *   sf P BAUD BITS PARITY STOP FLOW   sio_config
  *   sw TEXT           sio_write of TEXT (a word)     sr MAX WAIT   sio_read: "sr: e=E n=N d=HEX..."
  *   ss P              sio_status
+ *   sb N              (P6b) sio_write of N bytes (at most 4,096) by one call, byte i (i + i / 256) & 255: "sb: e=E n=N"
  *   run PATH ARGS     proc_run of PATH, ARGS with '|' for ';' (a child's script): "run: e=E code=C how=H"
  *   sync N            above            spin               loop for ever (for Break)
  *   brk               BRK, run from data through a pointer
@@ -43,6 +44,7 @@ static char script[256];
 static struct in_event evs[64];
 static unsigned char bytes[200];
 static unsigned char brkcode[4];
+static unsigned char big[4096];
 
 static void puthex(unsigned long v)
 {
@@ -297,6 +299,15 @@ static void one(char *c)
             s++;
         e = sio_write(SIO_COM2, t, (unsigned)(s - t), &n);
         kv("sw: e=", e);
+        kv(" n=", n);
+    } else if (is(w, "sb")) {
+        unsigned k = (unsigned)num(&c);
+        if (k > sizeof big)
+            k = sizeof big;
+        for (i = 0; i < k; i++)
+            big[i] = (unsigned char)(i + (i >> 8));
+        e = sio_write(SIO_COM2, big, k, &n);
+        kv("sb: e=", e);
         kv(" n=", n);
     } else if (is(w, "sr")) {
         unsigned max = (unsigned)num(&c);

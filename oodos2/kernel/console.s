@@ -13,6 +13,26 @@
 ;
 ; The screen scrolls by the layer's VSCROLL, not by copying: the top row moves down the surface, the row that comes
 ; to the bottom is cleared.
+;
+; (P6b: hw/future/p6.md, sections 2 and 3) COM1's output goes through a transmit ring of C1_RING bytes in bank 2
+; (FARBSS), emptied by the serial card's handler (kbd.s's ser_irq, ID 6, calling c1_tx) on COM1's THR-empty interrupt,
+; which is on only while the ring holds bytes. k_putc has two ways: queued, from a process inside the kernel (the
+; scheduler up, the kernel lock held, interrupts on, the handler registered): the byte into the ring, waiting there
+; with interrupts on for room if it is full, which only the kernel's own messages ever do (a console write reserves
+; its line's room first); polled, everywhere else (the boot, a fault's report, the leaving to the ROM, a caller with
+; interrupts off): what the ring holds sent first by polling THRE with interrupts off, then the byte, so the order
+; is kept whichever way a byte went. The screen is written as each byte goes, so it shows the same order.
+;
+; CON_WRITE and CON_OUT (group $01) write a line at a time, each whole: its characters to and including an LF, at
+; most CW_LINE, or to the string's end. For each line the writer takes the console lock (cl_own, a sleep lock:
+; WQ_CON, interruptibly), waits holding it until the ring has room for the whole line (WQ_C1TX: c1_want, the handler's
+; wake), then copies it to the ring and the screen without waiting, and drops the lock. A background writer's line
+; must fit the ring less its last C1_FG bytes; the foreground's may use them, and the foreground, finding the lock
+; held (its holder asleep for room, its line not begun), writes its line at once if it fits. Its progress, the
+; characters written, is on its own kernel stack, and everything else is worked out again from the caller's A and Y
+; after each wait (hw/future/sched.md, section 5). Break or a kill while it waits: the lock dropped, the characters
+; written so far (whole lines) returned, for os_ret to end the program. A BEL in a line rings the bell once the lock
+; is dropped. A caller with interrupts off, or before the scheduler, writes the polled way, as 2.0 did.
 
         .include "kernel.inc"
 
@@ -31,6 +51,26 @@ sc_top:         .res    1              ; the surface's row at the screen's top
 c_ch:           .res    1              ; k_putc's character
 c_dig:          .res    1              ; k_dec32's digit
 k_n32:          .res    4              ; k_dec32's value
+cw_p:           .res    4              ; (P6b) a console write's line (+3 0)
+
+        .bss
+c1_head:        .res    2              ; (P6b) COM1's ring: bytes put, counting up (the main line's)
+c1_tail:        .res    2              ;   bytes sent to THR (the handler's; the polled path's with interrupts off)
+c1_ier:         .res    1              ;   COM1's IER as last written (kbd.s's receive bit, the ring's THR-empty bit)
+c1_ok:          .res    1              ;   1: the room c1_want asked for came (k_sleepc's condition)
+c1_want:        .res    2              ;   the free bytes the console lock's holder waits for, 0 none
+cl_own:         .res    2              ; (P6b) the console lock (SL_OWN): a sleep lock, WQ_CON
+cl_n:           .res    2              ;   (SL_N)
+c_b:            .res    1              ; k_putc's byte for COM1
+c_inl:          .res    1              ; bit 7: a console write's line being copied: a BEL is counted, not rung
+c_bel:          .res    1              ;   the bells counted, rung once the lock is dropped
+c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
+cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
+        .assert cl_n = cl_own + SL_N && SL_SIZE = 4, error, "cl_own: a sleep lock's layout"
+
+        .segment "FARBSS": far
+c1_rb:          .res    C1_RING        ; (P6b) COM1's transmit ring
+        .assert (C1_RING & (C1_RING - 1)) = 0 && C1_FG < C1_RING && CW_LINE <= C1_RING - C1_FG, error, "c1_rb: sizes"
 
         .code
         .a8
@@ -59,25 +99,425 @@ con_init:
         rts
 
 ; --- printing ------------------------------------------------------------------------------------------------------
-; k_putc: A to COM1 and, once it is up, the screen; BEL rings the sound card's bell (S12c). A, X and Y kept.
+; k_putc: A to COM1 and, once it is up, the screen; BEL rings the sound card's bell (S12c; P6b: counted instead in a
+; console write's line, rung when its lock is dropped). (P6b) COM1 the queued way or the polled (above). A 8 bits; A,
+; X and Y kept.
 k_putc:
         pha
+        phx
+        sta     c_b
+        jsr     c_canq
+        bcc     @poll
+        jsr     c_put
+        bra     @bel
+@poll:  jsr     c_poll
+@bel:   lda     3,s
+        cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
+        bne     @scr
+        bit     c_inl
+        bpl     :+
+        inc     c_bel                  ; (P6b) in a line: rung after it
+        bra     @scr
+:       jsr     snd_bell
+@scr:   bit     sc_on
+        bpl     :+
+        lda     3,s
+        jsr     scr_putc
+:       plx
+        pla
+        rts
+
+; c_canq: (P6b) carry set if k_putc goes the queued way: the scheduler up, the kernel lock held by a process (K_CUR),
+; interrupts on, the serial card's handler registered, and OODOS not leaving. A changed; X and Y kept.
+c_canq:
+        .a8
+        php
+        pla
+        and     #$04
+        bne     @no                    ; interrupts off
+        lda     c_leave
+        bne     @no
+        lda     k_up
+        beq     @no
+        lda     k_lock + 1             ; (K_LOCKED's bit)
+        beq     @no
+        lda     kb_on
+        and     #KB_COM1
+        beq     @no
+        A16
+        lda     K_CUR
+        A8
+        beq     @no
+        sec
+        rts
+@no:    clc
+        rts
+        .assert K_LOCKED = $8000, error, "c_canq: the lock's bit in its high byte"
+
+; c_put: (P6b) c_b into COM1's ring, waiting with interrupts on (the handler makes room) while it is full; THR-empty's
+; interrupt on. A and X changed.
+c_put:
+        .a8
+@try:   ILOCK   com1
+        A16
+        lda     c1_head
+        sec
+        sbc     c1_tail
+        cmp     #C1_RING
+        bcc     @room
+        A8
+        IUNLOCK com1
+        bra     @try
+@room:  .a16
+        lda     c1_head
+        and     #C1_RING - 1
+        tax
+        inc     c1_head
+        A8
+        lda     c_b
+        sta     f:c1_rb,x
+        lda     c1_ier
+        bit     #UART_IER_THRE
+        bne     :+
+        ora     #UART_IER_THRE         ; (the TL16C552A interrupts at once while THR is empty)
+        sta     c1_ier
+        sta     f:COM1 + UART_IER
+:       IUNLOCK com1
+        rts
+
+; c_poll: (P6b) the polled way: with interrupts off, what COM1's ring holds sent (c1_drain), then c_b. A and X
+; changed.
+c_poll:
+        .a8
+        ILOCK   com1
+        jsr     c1_drain
 :       lda     f:COM1 + UART_LSR
         and     #UART_LSR_THRE
         beq     :-
-        lda     1,s
+        lda     c_b
         sta     f:COM1 + UART_THR
-        cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
+        IUNLOCK com1
+        rts
+
+; c1_drain: (P6b) COM1's ring sent by polling THRE, interrupts off; then its THR-empty interrupt off. A and X changed.
+c1_drain:
+        .a8
+@more:  A16
+        lda     c1_tail
+        cmp     c1_head
+        A8
+        beq     @off
+:       lda     f:COM1 + UART_LSR
+        and     #UART_LSR_THRE
+        beq     :-
+        jsr     c1_fill
+        bra     @more
+@off:   lda     c1_ier
+        and     #<~UART_IER_THRE
+        sta     c1_ier
+        sta     f:COM1 + UART_IER
+        rts
+
+; c1_fill: (P6b) THR empty: up to UART_FIFO bytes of COM1's ring into it. Interrupts off. A and X changed; Y kept.
+c1_fill:
+        .a8
+        phy
+        ldy     #UART_FIFO
+@one:   A16
+        lda     c1_tail
+        cmp     c1_head
+        beq     @done
+        and     #C1_RING - 1
+        tax
+        inc     c1_tail
+        A8
+        lda     f:c1_rb,x
+        sta     f:COM1 + UART_THR
+        dey
+        bne     @one
+@done:  A8
+        ply
+        rts
+
+; c1_tx: (P6b) the serial card's handler's (kbd.s's ser_irq), interrupts off: while COM1's ring holds bytes and THR
+; is empty, up to UART_FIFO of them into it; the ring empty, THR-empty's interrupt off; the room the console lock's
+; holder waits for come, it is woken. Then IIR read, which clears a THR-empty interrupt not taken (so it never holds
+; the card's line). A, X and Y changed.
+c1_tx:
+        .a8
+        .i16
+        lda     c1_ier
+        and     #UART_IER_THRE
+        beq     @iir
+        lda     f:COM1 + UART_LSR
+        and     #UART_LSR_THRE
+        beq     @iir
+        jsr     c1_fill
+        A16
+        lda     c1_tail
+        cmp     c1_head
+        A8
+        bne     @want
+        lda     c1_ier
+        and     #<~UART_IER_THRE
+        sta     c1_ier
+        sta     f:COM1 + UART_IER
+@want:  A16
+        lda     c1_want
+        beq     @iir16
+        lda     #C1_RING
+        clc
+        adc     c1_tail
+        sec
+        sbc     c1_head                ; the free bytes
+        cmp     c1_want
+        bcc     @iir16
+        stz     c1_want
+        A8
+        lda     #1
+        sta     c1_ok
+        lda     #WQ_C1TX
+        jsr     k_wakeq
+@iir16: A8
+@iir:   lda     f:COM1 + UART_IIR
+        rts
+
+; --- (P6b) group $01's writes: CON_OUT and CON_WRITE (oscall.s's table), by lines --------------------------------
+; A, X and Y 16 bits, the kernel's D and data bank, the kernel lock held: as any handler.
+
+; CON_OUT: A's low byte, a line of one character. A 0.
+con_out:
+        .a16
+        .i16
+        pha                            ; the character, on the kernel stack: the line, in bank 0 (its low byte)
+        A8
+        jsr     c_canq
+        A16
+        bcs     :+
+        pla
+        A8
+        jsr     k_putc                 ; (the polled way)
+        A16
+        bra     @ret
+:       tsc
+        inc     a
+        pea     0                      ; its bank
+        pha                            ; its address
+        pea     1                      ; one character
+        pea     0                      ; written
+        jsr     cw_run
+        pla
+        pla
+        pla
+        pla
+        pla
+@ret:   lda     #0
+        clc
+        rts
+
+; CON_WRITE: the 0-ended string at A/Y (up to 65,535 characters; it may cross a bank). A the characters written.
+con_write:
+        .a16
+        .i16
+        sta     cw_p
+        tya
+        and     #$00FF
+        sta     cw_p + 2
+        A8
+        jsr     c_canq
+        bcs     @lines
+        ldy     #0                     ; (the polled way, as 2.0)
+:       lda     [cw_p],y
+        beq     :+
+        jsr     k_putc
+        iny
+        bne     :-
+:       A16
+        tya
+        clc
+        rts
+@lines: A16
+        pei     (cw_p + 2)             ; its bank
+        pei     (cw_p)                 ; its address
+        pea     0                      ; a string
+        pea     0                      ; written
+        jsr     cw_run
+        plx
+        plx
+        plx
+        plx
+        clc
+        rts
+
+; cw_run: the console write whose frame is under the return address: 3,s the characters written so far, 5,s 1 for
+; one character (CON_OUT's) or 0 for a string, 7,s the line's address, 9,s its bank. Written line by line (above),
+; the frame's count kept up. A the characters written (carry clear); Break or a kill while it waited ends it early,
+; for os_ret to act on; a guard changed at a wait ends the program as a fault (oscall.s's prog_guard). A16 XY16.
+; A, X and Y changed.
+cw_run:
+        .a16
+        .i16
+@line:  jsr     cw_scan
+        lda     cw_n
         bne     :+
+        jmp     @done
+:       lda     cl_own
+        beq     @take
+        ldx     K_CUR                  ; held: the foreground's line at once if it fits, without the lock (its holder
+        cpx     k_fg                   ;   is asleep for room, its own line not begun)
+        bne     @take
+        jsr     c1_free
+        cmp     cw_n
+        bcc     @take
+        jsr     cw_copy
+        bra     @next
+@take:  ldx     #.loword(cl_own)
+        lda     #WQ_CON
+        jsr     k_sltakei
+        bcs     @stop
+@room:  jsr     cw_scan                ; (again: a wait may have come between)
+        ILOCK   com1
+        jsr     c1_free
+        ldx     K_CUR
+        cpx     k_fg
+        beq     :+
+        sec                            ; a background line: the foreground's share not its
+        sbc     #C1_FG
+        bcs     :+
+        lda     #0
+:       cmp     cw_n
+        bcs     @fits
+        lda     cw_n
+        cpx     k_fg
+        beq     :+
+        clc
+        adc     #C1_FG
+:       sta     c1_want
+        A8
+        stz     c1_ok
+        A16
+        IUNLOCK com1
+        lda     #WQ_C1TX
+        ldx     #.loword(c1_ok)
+        jsr     k_sleepc
+        stz     c1_want
+        bcs     @guard
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     @room
+        jsr     cw_drop                ; an end pending: what is written so far
+        bra     @done
+@fits:  IUNLOCK com1
+        jsr     cw_copy
+        jsr     cw_drop
+@next:  lda     3,s
+        clc
+        adc     cw_n
+        sta     3,s
+        A8
+:       lda     c_bel                  ; the bells its lines held, now the lock is dropped
+        beq     :+
+        dec     c_bel
         jsr     snd_bell
-:       bit     sc_on
-        bpl     :+
-        jsr     scr_putc
-:       pla
+        bra     :-
+:       A16
+        jmp     @line
+@stop:  cmp     #0
+        beq     @done                  ; an end pending, the lock not taken
+        jmp     prog_guard
+@guard: jsr     cw_drop
+        jmp     prog_guard
+@done:  lda     3,s
+        clc
+        rts
+
+; cw_drop: the console lock dropped. A, X and Y kept.
+cw_drop:
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(cl_own)
+        lda     #WQ_CON
+        jsr     k_sldrop
+        plx
+        pla
+        rts
+
+; cw_scan: cw_p the line's start (the write's address and bank, plus what is written: cw_run's frame, 5,s on from
+; here), and cw_n its characters: to and including an LF, at most CW_LINE, or to the string's end (CON_OUT's: 1, then
+; 0), and no further than 65,535 in all. A16 XY16. A and Y changed; X kept.
+cw_scan:
+        .a16
+        .i16
+        lda     9,s
+        clc
+        adc     5,s
+        sta     cw_p
+        lda     11,s
+        adc     #0
+        and     #$00FF
+        sta     cw_p + 2
+        lda     7,s
+        beq     @str
+        lda     5,s
+        eor     #1                     ; (0 written: 1; then 0)
+        and     #1
+        sta     cw_n
+        rts
+@str:   ldy     #0
+        A8
+@scan:  lda     [cw_p],y
+        beq     @end
+        iny
+        cmp     #$0A
+        beq     @end
+        cpy     #CW_LINE
+        bcc     @scan
+@end:   A16
+        sty     cw_n
+        lda     #$FFFF                 ; (no more than 65,535 in all)
+        sec
+        sbc     5,s
+        cmp     cw_n
+        bcs     :+
+        sta     cw_n
+:       rts
+
+; cw_copy: cw_n characters from cw_p to COM1's ring and the screen (k_putc), the room for them there already: no
+; waiting. A16 XY16. A and Y changed.
+cw_copy:
+        .a16
+        .i16
+        A8
+        lda     #$80
+        sta     c_inl
+        ldy     #0
+:       cpy     cw_n
+        bcs     :+
+        lda     [cw_p],y
+        jsr     k_putc
+        iny
+        bra     :-
+:       stz     c_inl
+        A16
+        rts
+
+; c1_free: A COM1's ring's free bytes. A16. X and Y kept.
+c1_free:
+        .a16
+        lda     #C1_RING
+        clc
+        adc     c1_tail
+        sec
+        sbc     c1_head
         rts
 
 ; k_puts: the string at X, in this bank. A, X and Y kept.
 k_puts:
+        .a8
+        .i16
         pha
         phx
 :       lda     a:0,x

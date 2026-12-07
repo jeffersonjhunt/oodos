@@ -120,9 +120,10 @@ control or none). From the open, **bytes received** go by COM2's interrupt into 
 (`SIO_BUFFER`, 128 bytes; a program doesn't rely on the number), which `SIO_READ` takes from, waiting or not. When the
 buffer is full the rest wait in the UART's FIFO and, with flow control, RTS is dropped, so a sender that honours it
 stops; nothing is lost until the FIFO itself overflows, which `SIO_STATUS` reports as `SSE_OVERRUN`. **`SIO_WRITE`**
-sends every byte it is given, waiting for the transmitter (and, with flow control, for CTS). `SIO_STATUS` says how
-many bytes wait, the line errors since it was last asked (overrun, parity, framing, break), the modem lines, and
-whether the buffer is full.
+queues every byte it is given for sending, waiting (using no CPU) while OODOS's transmit buffer is full; COM2's
+interrupt sends them, with flow control only while CTS is asserted. `SIO_CONFIG`, `SIO_CLOSE` and the program's end
+wait for them to go first. `SIO_STATUS` says how many bytes wait, the line errors since it was last asked (overrun,
+parity, framing, break), the modem lines, and whether the buffer is full.
 
 The close, or the owner's end, turns COM2's interrupt off, empties its FIFOs and puts its format, speed and modem
 lines back as the open found them.
