@@ -35,6 +35,13 @@ OS_FBANK        = $02                  ; (P6a: hw/future/p6.md, section 1) the k
                                        ;   (kernel.cfg), reached by long addressing; held whole by mem_init, no code in it
 K_FIXED_END     = $0300                ; (P6a) the fixed runs mem_init holds end at this page: banks 0, 1 and 2
 
+; (P6a) FARBSS declared far here, in every module that includes this file, so a module's own `.segment "FARBSS"`
+; is far whether or not it says so: a buffer there is always reached by the long forms, never silently by an
+; absolute address in the data bank (ld65 doesn't range-check that: a module that alone left out `far` linked
+; cleanly before this, reading and writing bank 1). Then back to CODE, where every module begins.
+        .segment "FARBSS": far
+        .code
+
 ; Bank 0's system area, $00F800-$00FFFF (D3), as S2 lays it out (kernel.cfg holds each part to its room):
                                        ; $F800-$F8FF: OS_CALL (D1, os.inc), a JML to oscall.s's os_entry
 OS_DP           = $F900                ; $F900-$F9FF: the kernel's direct page

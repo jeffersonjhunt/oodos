@@ -191,7 +191,10 @@ namespace
 TEST(blocks_are_allocated_where_asked_written_read_back_and_freed_by_their_owner)
 {
     Mem m;
-    m.start("i;sync 1;a 1 0 0;a 16 0 0;a 256 2 0;a 300 1 0;ad 4;w 0;w 1;w 2;w 3;w 4;r 0;r 1;r 2;r 3;r 4;"
+    // (P6a) MAF_INBANK names bank $10 (16), empty at the time, not the bank MEMT's variables are in ("ad"): with bank
+    // 2 OODOS's, first fit puts MEMT's segments in the shell's bank and fills it, so whether a program's own bank has
+    // room left is incidental to where the loader put it.
+    m.start("i;sync 1;a 1 0 0;a 16 0 0;a 256 2 0;a 300 1 0;a 4 4 16;w 0;w 1;w 2;w 3;w 4;r 0;r 1;r 2;r 3;r 4;"
             "i;sync 2;st;sync 3;f 0;f 1;f 2;f 3;f 4;i;sync 4");
     const Line before = m.info(1);
     CHECK(before["blk"] == 0 && before["bp"] == 0 && before["pool"] > 0);
@@ -208,7 +211,7 @@ TEST(blocks_are_allocated_where_asked_written_read_back_and_freed_by_their_owner
     for (unsigned i : {0u, 1u, 2u, 4u})
         CHECK(at[i] >> 16 == (at[i] + want[i] * MEM_PAGE - 1) >> 16);
     CHECK((at[2] & 0xFFFF) == 0);
-    CHECK(at[4] >> 16 == m.db);
+    CHECK(at[4] >> 16 == 0x10);
     // No two overlap.
     for (unsigned i = 0; i < 5; ++i)
         for (unsigned j = i + 1; j < 5; ++j)
@@ -292,11 +295,12 @@ TEST(bad_arguments_and_blocks_not_the_callers_are_refused)
 {
     Mem m;
     const std::vector<Run> kernel0 = m.runs();
-    m.start("a 0 0 0;a 257 0 0;a 1 16 0;a 1 5 2;a 1 4 0;a 1 4 1;a 1 4 240;a 1 0 5;as;"
+    m.start("a 0 0 0;a 257 0 0;a 1 16 0;a 1 5 2;a 1 4 0;a 1 4 1;a 1 4 240;a 1 0 5;as;a 1 4 2;"
             "a 2 0 0;fo 0 256;fo 0 1;f 0;f 0;"
-            "fx 0;fx 65536;fx 15728640;fx 196608;sync 1;fv;il 1;il 4");
+            "fx 0;fx 65536;fx 15728640;fx 196608;fx 131072;sync 1;fv;il 1;il 4");
     for (int i = 0; i < 9; ++i) // 0 pages; 257 in one bank; a flag not known; MAF_CROSS with MAF_INBANK; banks 0 and
         CHECK(m.line("a: ")["e"] == E_BADARG); // 1; a bank past the RAM; MAB_BANK without MAF_INBANK; a short block
+    CHECK(m.line("a: ")["e"] == E_NOMEM);      // (P6a) bank 2, OODOS's buffers (FARBSS): held, so no room in it
     const Line a = m.line("a: ");
     CHECK(a["e"] == 0);
     CHECK(m.line("f: ")["e"] == E_NOTFOUND); // the middle of a block
@@ -307,6 +311,7 @@ TEST(bad_arguments_and_blocks_not_the_callers_are_refused)
     CHECK(m.line("f: ")["e"] == E_BADARG);   // bank 1, the kernel's
     CHECK(m.line("f: ")["e"] == E_BADARG);   // past the RAM
     CHECK(m.line("f: ")["e"] == E_NOTFOUND); // OOFS.BIN's pages at 03:0000, the kernel's
+    CHECK(m.line("f: ")["e"] == E_NOTFOUND); // (P6a) bank 2, the kernel's FARBSS: no block of the caller's
     // One of its own segments: its ID's, but not a block MEM_ALLOC gave.
     m.sync(1);
     uint32_t seg = 0;
@@ -380,7 +385,7 @@ TEST(every_block_is_freed_at_the_programs_end_by_exit_by_a_fault_and_by_break)
 {
     Mem m;
     const unsigned used0 = m.used();
-    const std::string blocks = "a 16 0 0;a 256 2 0;a 300 1 0;ad 2;sync 1;";
+    const std::string blocks = "a 16 0 0;a 256 2 0;a 300 1 0;a 2 4 16;sync 1;"; // (P6a: bank 16 named, as above)
     const char *ends[] = {"x 3", "brk", "spin"};
     const char *said[] = {"MEMT: exit code 3\r\n", "MEMT: ended by a fault", "MEMT: ended by Break"};
     for (unsigned k = 0; k < 3; ++k)
