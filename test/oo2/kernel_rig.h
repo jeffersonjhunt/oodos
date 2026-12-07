@@ -41,6 +41,7 @@ namespace oodos_rig
 {
     using ooe::test_api::Rig;
     using ooe::test_api::ms;
+    using ooe::test_api::us;
 
     const std::string KIT = OODOS_OO2_KIT;
     const std::string CARD = OODOS_CARD;

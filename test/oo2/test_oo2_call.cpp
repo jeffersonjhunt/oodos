@@ -228,6 +228,8 @@ TEST(break_ends_a_program_in_its_own_code_and_in_a_calls_wait)
         Run m;
         const auto at = start_at(m, "HELLO s", "hello"); // spin
         m.rig.run_for(ms(100));
+        for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != at.at("") >> 16; ++i)
+            m.rig.run_for(us(50)); // (P3: out of the tick's handler, which takes longer now)
         CHECK(m.rig.regs816().pbr == at.at("") >> 16); // spinning in its own code
         REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
         m.rig.usb_key(0x48, false);
@@ -337,8 +339,8 @@ TEST(a_kernel_stack_whose_guard_changed_in_a_call_ends_the_program_at_the_calls_
 // hw/future/sched.md, P1: k_lock is taken at OS_CALL's entry and dropped at its return, and a program's own code runs
 // without it. A program's call stopped in its handler finds it held, as K_LOCKED ($8000) with CPU 0's number + 1; the
 // same program spinning in its own code finds it free; and after it has ended by Break, the shell's call returning at
-// the prompt (CON_IN, a key typed) has dropped it at os_back, the return's last steps. (At the prompt itself the shell
-// waits inside CON_IN, which holds the lock until P3 makes that wait a sleep.)
+// the prompt (CON_IN, a key typed) has dropped it at os_back, the return's last steps. (P3) At the prompt the shell
+// sleeps in CON_IN, the lock dropped while it sleeps.
 TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_at_a_calls_return)
 {
     Run m;
@@ -353,6 +355,9 @@ TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_a
 
     const auto at = start_at(m, "HELLO s", "hello"); // spin in its own code
     m.rig.run_for(ms(100));
+    // (P3) Stopped in its own code, not in the tick's handler or the dispatcher's exit, which take longer now.
+    for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != at.at("") >> 16; ++i)
+        m.rig.run_for(us(50));
     REQUIRE(m.rig.regs816().pbr == at.at("") >> 16);
     CHECK(m.word(lock) == 0); // free: no call under way
     REQUIRE(m.rig.usb_key(0x48, true)); // Break: the program ended from its own code, the lock taken again for it

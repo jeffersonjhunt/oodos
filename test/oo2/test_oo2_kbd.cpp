@@ -141,6 +141,8 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
     }
     const unsigned lost = m.word(klost);
     REQUIRE(lost > 0);
+    for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != held.at("go") >> 16; ++i)
+        m.rig.run_for(us(50)); // (P3: out of an interrupt's handler, which may take longer now)
     CHECK(m.rig.regs816().pbr == held.at("go") >> 16); // still spinning in its own code: the keys came by the interrupt
     // COM1 typed into the full queue: held in its FIFO, not lost.
     m.rig.type("123");
