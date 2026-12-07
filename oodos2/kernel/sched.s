@@ -1,25 +1,44 @@
 ; sched.s: (P2) the kernel stacks' switch, the run queue, the idle context and a process's start, wait and end
-; (hw/future/sched.md, sections 1, 3 and 8, stage P2).
+; (hw/future/sched.md, sections 1, 3 and 8, stage P2); (P3) preemption, the foreground, the sleeps, orphans and
+; Break to the foreground (sections 4, 5, 6 and 7, stage P3).
 ;
-; Each process has its own kernel stack (kernel.inc's K_KSTK_PAGES, PR_KSTK). A context not on the CPU is a frame on
-; its own stack, in the dispatcher's order (kernel.inc's K_FRAME, K_FRAME_SIZE bytes), its S kept in its record's
-; PR_SP; the idle context's in its CPU's PC_IDLE_SP. The switch keeps the outgoing S, takes the run queue's head (or
-; the idle context, when the queue is empty), passes the migration hook's test, makes the incoming the CPU's running
-; process (PC_CUR, PC_PROG, PR_CPU, PR_AFFIN) and takes up its frame by the dispatcher's own pulls and RTI
-; (K_RESUME). A frame is pushed by a wait (k_sleep), by the idle context (k_idle) and, for a process never run, by its
-; start (k_start: on its kernel stack, resuming at k_first); P3 adds the interrupt's, already the same shape.
+; Each process has its own kernel stack (kernel.inc's K_KSTK_PAGES, PR_KSTK: one page from P3). A context not on the
+; CPU is a frame on its own stack, in the dispatcher's order (kernel.inc's K_FRAME, K_FRAME_SIZE bytes), its S kept in
+; its record's PR_SP; the idle context's in its CPU's PC_IDLE_SP. The switch keeps the outgoing S, takes the run
+; queue's head (or the idle context, when the queue is empty), passes the migration hook's test, makes the incoming
+; the CPU's running process (PC_CUR, PC_PROG, PR_CPU, PR_AFFIN), gives it its slice and takes up its frame by the
+; dispatcher's own pulls and RTI (K_RESUME). A frame is pushed by a wait (k_sleep), a yield (k_yield), the idle context
+; (k_idle), a process never run (k_start: on its kernel stack, resuming at k_first), and (P3) an interrupt, already the
+; same shape: the dispatcher's exit (k_iexit) switches a process it interrupted where it held no lock.
 ;
-; P2 switches at two places only, so OODOS behaves as 2.1 did: a parent's wait for its child (k_runwait, PROC_RUN's
-; and the kernel's for the shell), and a child's end (oscall.s's prog_end, which makes its record a zombie, wakes the
-; parent and leaves for good: k_switch_away). The parent collects it (k_collect): its kernel stack freed, never by
-; itself (on two CPUs the pages could be taken while it still ran on them), its record free with its exit code and
-; how it ended kept. The reaper (k_reap, the kernel's thread's) collects a zombie no parent will: none in P2, where a
-; parent always outlives its child; P3's orphans are its work.
+; (P3) The scheduler (sched.md, section 4): one run queue, round robin, no priorities. A slice is a count of ticks,
+; K_SLICE_FG (2, 20 ms) for the foreground, K_SLICE_BG (1) for the rest, set at each switch in; the tick (k_tick)
+; counts it down and at 0 sets the CPU's switch flag (PC_RESCHED). The dispatcher's exit takes the flag if the
+; interrupted context holds no lock (k_lock free: on one CPU, the kernel lock is held only by the context on the CPU,
+; from its call's entry to its return); else os_ret or the next wait takes it (oscall.s). A process made ready goes to
+; the queue's tail; one woken by its event (k_wake: a key, its time, its child's end, a kill) to its head, and the
+; foreground woken wants the CPU at once (the flag set). The kernel is never preempted: a call runs to its return or
+; its wait.
 ;
-; The kernel lock is dropped by whoever switches away (k_sleep, prog_end, the boot as it becomes idle) and taken again
-; by whoever is resumed (k_sleep's return, k_first); the idle context holds none. The scheduler's own lock (ILOCK
-; sched: interrupts off on one CPU) covers the queue and the records' states from the wait's or the end's decision to
-; the incoming frame's RTI, which drops it with the P it restores.
+; (P3) The waits (section 5): k_sleep on a tag (kernel.inc's WQ_, or the record's own address for "a child ended"),
+; k_sleept with a deadline too (PR_WAKE, SF_TIMED: the tick wakes it, k_twake). Every wait in P3 is cut short by a kill
+; (k_mark wakes the sleeper; its caller sees SF_KILL and ends it). A wait on a key checks the queue again under the
+; scheduler's lock, so a key that comes between the caller's look and the sleep wakes it.
+;
+; (P3) The foreground (section 7): k_fg, the record that holds the console (its keys and Break). PROC_RUN and the
+; kernel's start of the shell pass it to the child (k_runwait) if the caller had it; it comes back to the parent when
+; the child's tree ends (k_ended); PROC_FG gives it (run.s). Break (oscall.s's nmi_k) ends the foreground at once in its
+; own code; else it is marked here at the next interrupt's exit (k_brkgo): SF_KILL and SF_BRK, the sleeper woken.
+;
+; (P3) Orphans (section 6, question 5 as amended): at a process's end (k_ended), its children go to its nearest living
+; ancestor that has asked (SF_ADOPT, PROC_ADOPT), else to OODOS's own process, whose thread collects them as they end
+; (k_reap) and throws their codes away.
+;
+; The kernel lock is dropped by whoever switches away (k_sleep, k_yield, prog_end, the boot as it becomes idle) and
+; taken again by whoever is resumed (ks_back, k_first; a preempted context held none); the idle context holds none. The
+; scheduler's own lock (ILOCK sched: interrupts off on one CPU; the dispatcher's exit runs with them off) covers the
+; queue and the records' states and scheduler fields from the decision to the incoming frame's RTI, which drops it with
+; the P it restores.
 ;
 ; The stack guard (sched.md's question 18, decided (a)): K_GUARD in the lowest word of each program's stack and each
 ; kernel stack, written by the loader (run.s's run_load; proc_init for the kernel's own). k_guard checks a record's two;
@@ -32,7 +51,8 @@
 ;
 ; SMP (sched.md, section 13): the context is on the process's own stack, so it resumes on either CPU; PR_CPU says
 ; which CPU has a record, cleared only after its S is kept; PR_AFFIN is set at each switch in, and a process whose
-; last CPU isn't this one passes k_migrate (empty: never called on one CPU) before its frame is read.
+; last CPU isn't this one passes k_migrate (empty: never called on one CPU) before its frame is read. The switch flag
+; and Break's are per CPU (K_RESCHED, K_BRKP); wakes from handlers take the scheduler's lock (k_keywake, k_tick).
 
         .include "kernel.inc"
 
@@ -46,6 +66,18 @@ k_trace:        .res    K_TRACE_N * K_TRACE_SIZE
 ks_q:           .res    2              ; k_sleep: what it waits on
 ks_t:           .res    2              ; k_unready: the record taken off,
 ks_p:           .res    2              ;   and the one before it
+k_fg:           .res    2              ; (P3) the foreground: the record that has the console (proc_init: OODOS's own)
+k_dl:           .res    4              ; (P3) k_sleept's deadline, in the mirror's milliseconds (set by its caller)
+kd_timed:       .res    2              ;   k_sleep: 1 for k_sleept's
+k_tnext:        .res    4              ; (P3) the soonest deadline of the timed sleepers, while k_tany is 1
+k_tany:         .res    2              ;   1: some sleeper may have a deadline (the tick looks at k_tnext)
+kt_now:         .res    4              ;   k_twake: the time now
+k_nkeyw:        .res    2              ; (P3) the records asleep on WQ_KEY (k_keywake walks the table only then)
+kd_y:           .res    2              ; k_desc: the root
+ke_rec:         .res    2              ; k_ended: the record ending,
+ke_new:         .res    2              ;   its orphans' new parent's record,
+ke_id:          .res    1              ;   the ending one's ID,
+ke_nid:         .res    1              ;   and the new parent's
 
         .code
 
@@ -82,7 +114,7 @@ k_start:
 
 ; k_first: a process's first instructions, from the frame k_start built: A, X and Y 16 bits, the kernel's D and data
 ; bank, the switch having made it the running process. The kernel lock taken; the kernel's own process to its thread
-; (boot.s's k_main), a program to its entry (oscall.s's prog_start).
+; (boot.s's k_main), a program to its entry (oscall.s's prog_start, which ends it at once if a kill came first).
 k_first:
         .a16
         .i16
@@ -97,39 +129,92 @@ k_first:
 :       jmp     prog_start
 
 ; k_runwait: X a record the loader filled (PS_LOADING), started (k_start) and waited for, the caller asleep on its
-; own record ("a child ended") until the child is a zombie; then collected (k_collect). Carry clear: X the record,
-; free now, its PR_EXIT and PR_WHY as the child ended. Carry set: the caller's guard was found changed at the switch
-; (k_sleep): the child, never run, taken off the run queue and freed (everything its ID holds, its kernel stack, its
-; record), for the caller to end as a fault (oscall.s's prog_guard). A16 XY16, the kernel's D and data bank, the lock
-; held. A and Y changed.
+; own record ("a child ended") until the child is a zombie; then collected (k_collect). (P3) The child gets the console
+; if the caller had it (a Break given to OODOS's own process meanwhile goes with it, so the shell started after a
+; Break is ended by it, as a call's return did before P3); OODOS's own thread collects its orphans while it waits
+; (k_reap). Carry clear: X the record, free now, its PR_EXIT and PR_WHY as the child ended. Carry set, A 0: the
+; caller's guard was found changed at a switch (k_sleep), for the caller to end as a fault (oscall.s's prog_guard): at
+; the first wait the child, never run, is taken off the run queue and freed (everything its ID holds, its kernel stack,
+; its record) and the console comes back; later it runs on, and is an orphan at the caller's end. Carry set, A 1: (P3)
+; the caller is to end (a kill or Break: SF_KILL), its child running on. A16 XY16, the kernel's D and data bank, the
+; lock held. A and Y changed.
 k_runwait:
         .a16
         .i16
-        phx
+        phx                            ; 3,s: the child
         jsr     k_start
-@wait:  lda     1,s
+        ldx     K_CUR                  ; (P3) the console passed, if the caller had it
+        cpx     k_fg
+        bne     @first
+        lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        beq     @pass
+        A8
+        bit     k_brk                  ; a Break the kernel was given (no program had the console): the child's
+        A16
+        bpl     @pass
+        A8
+        stz     k_brk
+        A16
+        lda     1,s
+        tax
+        lda     #SF_KILL | SF_BRK
+        jsr     k_mark
+@pass:  lda     1,s
+        tax
+        jsr     k_setfg
+@first: pea     1                      ; 1,s: 1 at the first wait (the child hasn't run), else 0
+@wait:  lda     3,s
         tax
         lda     a:PR_STATE,x
         and     #$00FF
         cmp     #PS_ZOMBIE
         beq     @done
-        lda     K_CUR                  ; on its own record: P2 wakes it only at its child's end
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x          ; (P3) to end: the caller's caller acts on it
+        and     #SF_KILL
+        bne     @killed
+        lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        beq     :+
+        jsr     k_reap                 ; (P3) OODOS's own thread: its orphans that ended, collected
+:       lda     K_CUR                  ; on its own record: woken at a child's end (k_ended), or by a kill
         jsr     k_sleep
-        bcc     @wait
-        plx                            ; (the first wait, so the child is ready and has never run)
+        bcs     @guard
+        lda     #0
+        sta     1,s
+        bra     @wait
+@guard: pla
+        plx
+        cmp     #0
+        beq     @gret                  ; (not the first wait: the child has run, and runs on)
         ILOCK   sched
         jsr     k_unready
         IUNLOCK sched
+        cpx     k_fg                   ; (P3) the console back, if it was passed
+        bne     :+
         phx
+        ldx     K_CUR
+        jsr     k_setfg
+        plx
+:       phx
         A8
         lda     a:PR_ID,x
         jsr     k_owner_free
         A16
         plx
         jsr     k_collect
+@gret:  lda     #0
         sec
         rts
-@done:  plx
+@killed:
+        pla
+        plx
+        lda     #1
+        sec
+        rts
+@done:  pla
+        plx
         jsr     k_collect
         clc
         rts
@@ -155,9 +240,10 @@ k_collect:
         A16
         rts
 
-; k_reap: the reaper, the kernel's thread's (boot.s's console loop, run.s's sys_start): each zombie whose parent is
-; no longer there to collect it, collected. None in P2, where a parent always waits for its child; P3's orphans.
-; Any widths in and out, the kernel's D and data bank. A, X and Y changed.
+; k_reap: the reaper, the kernel's thread's (k_runwait's wait for the shell, boot.s's console loop): (P3) each zombie
+; whose parent is OODOS's own process collected, but the shell, which run.s's sys_start collects itself: an orphan
+; that ended (k_ended gave it to the kernel), its code thrown away. Any widths in and out, the kernel's D and data
+; bank. A, X and Y changed.
 k_reap:
         php
         rep     #$30
@@ -168,18 +254,14 @@ k_reap:
         and     #$00FF
         cmp     #PS_ZOMBIE
         bne     @next
-        phx
-        A8
         lda     a:PR_PARENT,x
-        jsr     k_rec                  ; X: its parent's
-        lda     a:PR_STATE,x
-        A16
-        plx
         and     #$00FF
-        beq     @reap                  ; the parent gone (PS_FREE) or ended (PS_ZOMBIE): no one waits for it
-        cmp     #PS_ZOMBIE
+        cmp     #OWN_KERNEL
         bne     @next
-@reap:  jsr     k_collect
+        lda     a:PR_FLAGS,x
+        and     #PF_SHELL
+        bne     @next
+        jsr     k_collect
 @next:  txa
         clc
         adc     #PR_SIZE
@@ -211,6 +293,45 @@ k_rec:
 @got:   pla
         ply
         plp
+        rts
+
+; k_live: (P3) carry set if record X is a living process: running, ready or asleep (not free, loading or ended). A16
+; XY16. X and Y kept; A changed.
+k_live:
+        .a16
+        .i16
+        lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_RUNNING
+        beq     @yes
+        cmp     #PS_READY
+        bcc     @no                    ; (free, loading)
+        cmp     #PS_ZOMBIE
+        bcs     @no
+@yes:   sec
+        rts
+@no:    clc
+        rts
+
+; k_desc: (P3) carry set if record X is record Y or one of its descendants (X's parents walked up to OODOS's own).
+; A16 XY16. X and Y kept; A changed.
+k_desc:
+        .a16
+        .i16
+        phx
+        sty     kd_y
+@up:    cpx     kd_y
+        beq     @yes
+        lda     a:PR_PARENT,x
+        and     #$00FF
+        beq     @no                    ; (OODOS's own: no parent)
+        jsr     k_rec
+        bra     @up
+@yes:   plx
+        sec
+        rts
+@no:    plx
+        clc
         rts
 
 ; k_guard: carry set if either guard of record X is changed: the lowest word of its stack (PR_STACK) or of its kernel
@@ -261,7 +382,8 @@ k_ready:
         rts
 
 ; k_wake: record X, if it sleeps, woken: ready at the run queue's head (sched.md, section 4: one woken by its event
-; goes first). A16 XY16. X kept; A changed.
+; goes first), its wait's tag and deadline gone. (P3) The foreground woken wants the CPU at once (the switch flag), and
+; so does any woken while the CPU idles. A16 XY16. X and Y kept; A changed.
 k_wake:
         .a16
         .i16
@@ -269,7 +391,16 @@ k_wake:
         and     #$00FF
         cmp     #PS_SLEEP
         bne     @ret
-        stz     a:PR_WAITQ,x
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_KEY
+        bne     :+
+        dec     k_nkeyw
+:       stz     a:PR_WAITQ,x
+        A8
+        lda     a:PR_SFLAGS,x
+        and     #<~SF_TIMED
+        sta     a:PR_SFLAGS,x
+        A16
         lda     k_rqh
         sta     a:PR_LINK,x
         bne     :+
@@ -278,6 +409,14 @@ k_wake:
         A8
         lda     #PS_READY
         sta     a:PR_STATE,x
+        A16
+        cpx     k_fg
+        beq     @want
+        lda     K_CUR
+        bne     @ret
+@want:  A8
+        lda     #1
+        sta     K_RESCHED
         A16
 @ret:   rts
 
@@ -308,18 +447,201 @@ k_unready:
 @ret:   ldx     ks_t
         rts
 
-; --- the wait and the switch -------------------------------------------------------------------------------------
+; --- (P3) the foreground, kills, the keys' wake and a process's end ------------------------------------------------
 
-; k_sleep: the running process waits on A (PR_WAITQ: P2's waits are a parent's, on its own record) until k_wake makes
-; it ready and the switch comes back to it: its guards checked first (the switch's check, before anything is
+; k_setfg: record X made the foreground (it gets the keys and Break), and woken if it waits for that (WQ_FG: CON_IN
+; from the background). Any widths, X and Y 16 bits. A, X and Y kept.
+k_setfg:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        ILOCK   sched
+        stx     k_fg
+        lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     :+
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_FG
+        bne     :+
+        jsr     k_wake
+:       IUNLOCK sched
+        pla
+        plp
+        rts
+
+; k_mark: record X to end (sched.md, section 6): A's SF_ bits (SF_KILL, and SF_BRK for Break's) set, and woken if it
+; sleeps, so its wait sees them (every wait in P3 is cut short so). It ends at its next safe point: a call's return
+; or wait (oscall.s), its first instruction (prog_start), or its switch in from a preemption (k_switch_away). A16 XY16.
+; X and Y kept; A changed.
+k_mark:
+        .a16
+        .i16
+        ILOCK   sched
+        A8
+        ora     a:PR_SFLAGS,x
+        sta     a:PR_SFLAGS,x
+        A16
+        jsr     k_wake
+        IUNLOCK sched
+        rts
+
+; k_keywake: (P3) kbd.s's kq_put, a key put: every record asleep on WQ_KEY woken (the foreground's CON_IN, the kernel's
+; console). From an interrupt handler or a section with interrupts off. Any widths. A, X and Y kept.
+k_keywake:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        lda     k_nkeyw
+        beq     @ret
+        phx
+        ILOCK   sched
+        ldx     #.loword(k_procs)
+@rec:   lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     @next
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_KEY
+        bne     @next
+        jsr     k_wake
+@next:  txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @rec
+        IUNLOCK sched
+        plx
+@ret:   pla
+        plp
+        rts
+
+; k_ended: (P3) record X, a program whose end prog_end has made (PS_ZOMBIE): the console, if it or a descendant had it,
+; back to its parent (to the shell, if the parent is OODOS's own and the shell runs: the kernel's thread reads no
+; keys while it waits for the shell); its children, ended or not, given to its nearest living ancestor that takes
+; orphans (SF_ADOPT), else to OODOS's own process, which is woken if one has ended already and it waits for a child;
+; then its parent woken if it waits for a child. The scheduler's lock and the kernel lock held. A16 XY16. X kept;
+; A and Y changed.
+k_ended:
+        .a16
+        .i16
+        stx     ke_rec
+        ;  The console.
+        txy
+        ldx     k_fg
+        jsr     k_desc
+        bcc     @orph
+        ldx     ke_rec
+        lda     a:PR_PARENT,x
+        jsr     k_rec                  ; X: its parent
+        lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        beq     @give
+        ldy     #.loword(k_procs) + PR_SIZE
+@sh:    lda     a:PR_FLAGS,y           ; OODOS's own: the shell instead, if it runs (and isn't the one ending)
+        and     #PF_SHELL
+        beq     @shn
+        cpy     ke_rec
+        beq     @shn
+        phx
+        tyx
+        jsr     k_live
+        plx
+        bcc     @shn
+        tyx
+        bra     @give
+@shn:   tya
+        clc
+        adc     #PR_SIZE
+        tay
+        cpy     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @sh
+@give:  jsr     k_setfg
+@orph:  ;  The orphans' new parent: the nearest living ancestor that takes them, else OODOS's own.
+        ldx     ke_rec
+@anc:   lda     a:PR_PARENT,x
+        jsr     k_rec
+        lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        bne     @got
+        lda     a:PR_SFLAGS,x
+        and     #SF_ADOPT
+        beq     @anc
+@got:   stx     ke_new
+        A8
+        lda     a:PR_ID,x
+        sta     ke_nid
+        ldx     ke_rec
+        lda     a:PR_ID,x
+        sta     ke_id
+        A16
+        ldy     #.loword(k_procs) + PR_SIZE
+@each:  lda     a:PR_STATE,y
+        and     #$00FF
+        beq     @nx                    ; (free)
+        A8
+        lda     a:PR_PARENT,y
+        cmp     ke_id
+        bne     @nx8
+        lda     ke_nid
+        sta     a:PR_PARENT,y
+        lda     a:PR_STATE,y
+        cmp     #PS_ZOMBIE
+        bne     @nx8
+        A16
+        ldx     ke_new
+        jsr     k_wchild
+@nx8:   A16
+@nx:    tya
+        clc
+        adc     #PR_SIZE
+        tay
+        cpy     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @each
+        ;  Its parent, to collect it.
+        ldx     ke_rec
+        lda     a:PR_PARENT,x
+        jsr     k_rec
+        jsr     k_wchild
+        ldx     ke_rec
+        rts
+
+; k_wchild: record X woken if it waits for a child (asleep on its own record). A16 XY16. X and Y kept; A changed.
+k_wchild:
+        .a16
+        .i16
+        txa
+        cmp     a:PR_WAITQ,x
+        bne     :+
+        jsr     k_wake
+:       rts
+
+; --- the wait, the yield and the switch ---------------------------------------------------------------------------
+
+; k_sleep: the running process waits on A (PR_WAITQ: a WQ_ tag, or its own record for a child) until k_wake makes it
+; ready and the switch comes back to it: its guards checked first (the switch's check, before anything is
 ; committed), its frame pushed (the scheduler's lock taken with it), its state PS_SLEEP, the kernel lock dropped, the
-; switch. Back with the kernel lock taken again and carry clear. Carry set: not slept, a guard changed, for the caller
-; to end the program as a fault; the kernel's own process's is said and halted (k_guardhalt). A16 XY16, the kernel's
-; D and data bank, the kernel lock held. A, X and Y changed.
+; switch. (P3) Not slept, but back at once, if a kill is pending (SF_KILL) or, for WQ_KEY, a key has come. k_sleept:
+; the same with a deadline, k_dl (PR_WAKE, SF_TIMED): the tick wakes it then if nothing has before. Back with the
+; kernel lock taken again and carry clear; the caller looks again at what it waited for (and at SF_KILL). Carry set:
+; not slept, a guard changed, for the caller to end the program as a fault; the kernel's own process's is said and
+; halted (k_guardhalt). A16 XY16, the kernel's D and data bank, the kernel lock held. A, X and Y changed.
 k_sleep:
         .a16
         .i16
-        sta     ks_q
+        stz     kd_timed
+        bra     ks_go
+k_sleept:
+        .a16
+        .i16
+        ldx     #1
+        stx     kd_timed
+ks_go:  sta     ks_q
         ldx     K_CUR
         jsr     k_guard
         bcc     :+
@@ -331,16 +653,55 @@ k_sleep:
         rts
 :       K_FRAME ks_back, sched
         ldx     K_CUR
+        lda     a:PR_SFLAGS,x          ; (P3) an end pending: no sleep
+        and     #SF_KILL
+        bne     @met
         lda     ks_q
+        cmp     #WQ_KEY
+        bne     @sleep
+        A8
+        lda     kq_tail                ; a key came since the caller looked: no sleep
+        cmp     kq_head
+        A16
+        bne     @met
+        inc     k_nkeyw
+@sleep: lda     ks_q
         sta     a:PR_WAITQ,x
         A8
         lda     #PS_SLEEP
         sta     a:PR_STATE,x
         A16
-        lda     #TR_WAIT
+        lda     kd_timed
+        beq     @go
+        lda     k_dl                   ; (P3) the deadline
+        sta     a:PR_WAKE,x
+        lda     k_dl + 2
+        sta     a:PR_WAKE + 2,x
+        A8
+        lda     a:PR_SFLAGS,x
+        ora     #SF_TIMED
+        sta     a:PR_SFLAGS,x
+        A16
+        lda     k_tany                 ;   the tick's next look: the soonest
+        beq     @soon
+        lda     k_dl
+        sec
+        sbc     k_tnext
+        lda     k_dl + 2
+        sbc     k_tnext + 2
+        bpl     @go
+@soon:  lda     k_dl
+        sta     k_tnext
+        lda     k_dl + 2
+        sta     k_tnext + 2
+        lda     #1
+        sta     k_tany
+@go:    lda     #TR_WAIT
         sta     k_why
         KUNLOCK
         jmp     k_switch
+@met:   KUNLOCK                        ; the frame taken up at once, as a switch back would (the lock taken again)
+        K_RESUME
 ks_back:                               ; resumed (K_RESUME): A16 XY16, as the frame's P was pushed
         .a16
         .i16
@@ -348,8 +709,29 @@ ks_back:                               ; resumed (K_RESUME): A16 XY16, as the fr
         clc
         rts
 
+; k_yield: (P3) the running process gives up the CPU inside a call (os_ret's switch flag, PROC_YIELD, a polled wait):
+; at the run queue's tail, its frame pushed, the kernel lock dropped, the switch; back when its turn comes, the lock
+; taken again. With no other process ready, back at once (the switch flag cleared). A16 XY16, the kernel's D and data
+; bank, the kernel lock held. A, X and Y changed.
+k_yield:
+        .a16
+        .i16
+        lda     k_rqh
+        bne     :+
+        A8
+        stz     K_RESCHED
+        A16
+        rts
+:       K_FRAME ks_back, sched
+        ldx     K_CUR
+        jsr     k_ready
+        lda     #TR_YIELD
+        sta     k_why
+        KUNLOCK
+        jmp     k_switch
+
 ; k_switch: the outgoing context's frame at S (K_FRAME's), the scheduler's lock held, k_why set: its S kept (the
-; idle context's in PC_IDLE_SP), then on into k_switch_away. A16 XY16, the kernel's D and data bank.
+; idle context's in PC_IDLE_SP), then on into k_switch_away. A16 XY16, the kernel's data bank.
 k_switch:
         .a16
         .i16
@@ -365,8 +747,10 @@ k_switch:
 ; k_switch_away: the outgoing context (K_CUR: a process whose S k_switch kept, a zombie that never resumes, or 0, the
 ; idle context) leaves the CPU: on no CPU now; the run queue's head comes on (the idle context if the queue is empty):
 ; the trace ring told, the migration hook's test (sched.md, section 3, step 4), its CPU and affinity this one, its
-; state running, the CPU's PC_CUR and PC_PROG, its S, and its frame taken up by the dispatcher's pulls and RTI, which
-; drops the scheduler's lock. Never back. A16 XY16, the kernel's D and data bank, the scheduler's lock held.
+; state running, (P3) its slice, the switch flag cleared, the CPU's PC_CUR and PC_PROG, its S, and its frame taken up by
+; the dispatcher's pulls and RTI, which drops the scheduler's lock. (P3) One that was preempted (SF_PREEMPT) with an
+; end pending ends here instead, its frame dropped: its own code never runs again. Never back. A16 XY16, the kernel's
+; data bank, the scheduler's lock held.
 k_switch_away:
         .a16
         .i16
@@ -383,6 +767,9 @@ k_switch_away:
         bne     :+
         stz     k_rqt
 :       jsr     k_tr
+        A8
+        stz     K_RESCHED              ; (P3) a switch is made: what was wanted is done
+        A16
         cpy     #0
         beq     @idle
         A8
@@ -397,6 +784,11 @@ k_switch_away:
         sta     a:PR_AFFIN,y
         lda     #PS_RUNNING
         sta     a:PR_STATE,y
+        lda     #K_SLICE_BG            ; (P3) its slice
+        cpy     k_fg
+        bne     :+
+        lda     #K_SLICE_FG
+:       sta     a:PR_SLICE,y
         A16
         sty     K_CUR
         sty     K_PROG
@@ -406,6 +798,20 @@ k_switch_away:
         stz     K_PROG                 ; (the kernel's own process: no program)
 :       lda     a:PR_SP,y
         tcs
+        A8
+        lda     a:PR_SFLAGS,y          ; (P3) preempted?
+        bit     #SF_PREEMPT
+        beq     @resume
+        and     #<~SF_PREEMPT
+        sta     a:PR_SFLAGS,y
+        and     #SF_KILL
+        beq     @resume
+        A16                            ; to end: its frame dropped (prog_end moves to its kernel stack)
+        lda     #OS_DP
+        tcd
+        KLOCK
+        jmp     prog_killed
+@resume:
         K_RESUME
 @idle:  stz     K_CUR
         stz     K_PROG
@@ -468,12 +874,205 @@ k_tr:
         .assert K_TRACE_SIZE = 8, error, "k_tr: an entry is 8 bytes"
         .assert (K_TRACE_N & (K_TRACE_N - 1)) = 0, error, "k_tr: K_TRACE_N a power of 2"
 
+; --- (P3) the tick, and the dispatcher's exit -------------------------------------------------------------------
+
+; k_tick: time.s's tick handler's, each tick (interrupts off: the scheduler's lock): the CPU's ticks and the running
+; process's counted (PC_TICKS, PR_TICKS); its slice counted down, and at 0 the switch flag set (the dispatcher's exit,
+; os_ret or the next wait takes it); the timed sleepers whose time has come woken (one comparison when none has). Any
+; widths, X and Y 16 bits, the kernel's data bank. A, X and Y kept.
+k_tick:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+        KCPU
+        inc     a:PC_TICKS,x
+        bne     :+
+        inc     a:PC_TICKS + 2,x
+:       ldy     K_CUR
+        beq     @time                  ; (the idle context: no slice)
+        lda     a:PR_TICKS,y
+        inc     a
+        sta     a:PR_TICKS,y
+        bne     :+
+        lda     a:PR_TICKS + 2,y
+        inc     a
+        sta     a:PR_TICKS + 2,y
+:       A8
+        lda     a:PR_SLICE,y
+        beq     @want
+        dec     a
+        sta     a:PR_SLICE,y
+        bne     @time8
+@want:  lda     #1
+        sta     K_RESCHED
+@time8: A16
+@time:  lda     k_tany
+        beq     @done
+        A8
+        jsr     k_ms_read              ; X, Y: now (widths kept)
+        A16
+        txa
+        sec
+        sbc     k_tnext
+        tya
+        sbc     k_tnext + 2
+        bmi     @done
+        jsr     k_twake
+@done:  ply
+        plx
+        pla
+        plp
+        rts
+
+; k_twake: X (low) and Y (high) the time now: every timed sleeper whose deadline has come woken, and the soonest of the
+; rest kept for the tick (k_tnext, k_tany). Interrupts off. A16 XY16. A, X and Y changed.
+k_twake:
+        .a16
+        .i16
+        stx     kt_now
+        sty     kt_now + 2
+        stz     k_tany
+        ldx     #.loword(k_procs)
+@rec:   lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     @next
+        lda     a:PR_SFLAGS,x
+        and     #SF_TIMED
+        beq     @next
+        lda     kt_now
+        sec
+        sbc     a:PR_WAKE,x
+        lda     kt_now + 2
+        sbc     a:PR_WAKE + 2,x
+        bmi     @later
+        jsr     k_wake
+        bra     @next
+@later: lda     k_tany
+        beq     @set
+        lda     a:PR_WAKE,x
+        sec
+        sbc     k_tnext
+        lda     a:PR_WAKE + 2,x
+        sbc     k_tnext + 2
+        bpl     @next
+@set:   lda     a:PR_WAKE,x
+        sta     k_tnext
+        lda     a:PR_WAKE + 2,x
+        sta     k_tnext + 2
+        lda     #1
+        sta     k_tany
+@next:  txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @rec
+        rts
+
+; k_iexit: the dispatcher's exit when its CPU's switch flag or Break's is set (sysarea.s's irq_disp, by JML): A16 XY16,
+; S on the interrupt stack with the interrupted S on its top, interrupts off (the scheduler's lock), any D and data
+; bank. In order:
+;   - a Break pending (K_BRKP, nmi_k's) given to the foreground (k_brkgo), whatever the interrupted context holds;
+;   - if the interrupted context holds the kernel lock, it is resumed as it was: os_ret or its next wait takes the flag;
+;   - the running process with an end pending (SF_KILL) ends now, its frame dropped: it holds no lock, so nothing it
+;     shares is half done;
+;   - the switch flag: the running process to the run queue's tail (SF_PREEMPT, its frame where the interrupt left it),
+;     or the idle context left, and the switch (TR_TICK, TR_IDLE); with no other process ready, its slice afresh;
+;   - else, or after, the interrupted frame taken up as the dispatcher would (K_RESUME).
+k_iexit:
+        .a16
+        .i16
+        phk
+        plb
+        pla
+        tcs                            ; the interrupted stack: its frame (K_FRAME's shape) at S
+        A8
+        lda     K_BRKP
+        A16
+        bpl     :+
+        jsr     k_brkgo
+:       lda     k_lock
+        bne     @resume                ; in the kernel: the flag waits for os_ret or the next wait
+        ldy     K_CUR
+        beq     @sw
+        lda     a:PR_SFLAGS,y
+        and     #SF_KILL
+        beq     @sw
+        lda     #OS_DP                 ; to end, now: from here as from its own code (the kernel's own process never
+        tcd                            ;   has SF_KILL)
+        KLOCK
+        jmp     prog_killed
+@sw:    A8
+        lda     K_RESCHED
+        A16
+        beq     @resume
+        lda     k_rqh
+        beq     @again                 ; no other is ready
+        lda     #TR_IDLE
+        ldy     K_CUR
+        beq     @go                    ; the idle context left (its S kept in PC_IDLE_SP)
+        tyx
+        jsr     k_ready                ; preempted: the queue's tail
+        A8
+        lda     a:PR_SFLAGS,x
+        ora     #SF_PREEMPT
+        sta     a:PR_SFLAGS,x
+        A16
+        lda     #TR_TICK
+@go:    sta     k_why
+        jmp     k_switch
+@again: A8
+        stz     K_RESCHED
+        ldy     K_CUR
+        beq     @resume8
+        lda     #K_SLICE_BG            ; its slice afresh
+        cpy     k_fg
+        bne     :+
+        lda     #K_SLICE_FG
+:       sta     a:PR_SLICE,y
+@resume8:
+        A16
+@resume:
+        K_RESUME
+
+; k_brkgo: (P3) a Break nmi_k couldn't act on at once, given to the foreground (sched.md, section 7, question 14 (a)):
+; a program is marked to end as by Break (SF_KILL, SF_BRK) and woken if it sleeps; OODOS's own process (no program has
+; the console) gets it as k_brk, for its console (oscall.s's brk_idle) or the next child it starts (k_runwait), and
+; is woken if its console waits for a key. Interrupts off. A16 XY16. A, X and Y changed.
+k_brkgo:
+        .a16
+        .i16
+        A8
+        stz     K_BRKP
+        A16
+        ldx     k_fg
+        lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        beq     @prog
+        A8
+        lda     #$80
+        sta     k_brk
+        A16
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_KEY
+        bne     @ret
+        jmp     k_wake
+@prog:  lda     #SF_KILL | SF_BRK
+        jmp     k_mark
+@ret:   rts
+
 ; --- the idle context ----------------------------------------------------------------------------------------------
 
 ; k_idle: the boot's end (boot.s), CPU 0's idle context from here, on the boot's stack from its top: no process, no
 ; lock held. While the run queue is empty it waits for an interrupt (WAI, with interrupts off, so one that comes
 ; between the check and the WAI still ends it, and is taken at the IUNLOCK); when a process is ready it switches to
-; it, its own frame kept (PC_IDLE_SP), coming back here when the queue is empty again. Any widths in.
+; it, its own frame kept (PC_IDLE_SP), coming back here when the queue is empty again. (P3) The dispatcher's exit may
+; switch away from it too, at an interrupt that made a process ready. Any widths in.
 k_idle:
         rep     #$30
         .a16

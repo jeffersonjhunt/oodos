@@ -17,7 +17,8 @@
 ;     after that is irq.s's stuck card.
 ;
 ; The queue (PROPOSED, s-usbkbd.md): KQ_SIZE bytes, both sources' keys in the order they came; the interrupt
-; handlers put, the main line (CON_IN, CON_STATUS, the idle loop) takes. kq_head and kq_tail are bytes that only
+; handlers put, the main line (CON_IN, CON_STATUS, the idle loop) takes. (P3) A put wakes whoever sleeps for a key
+; (sched.s's k_keywake: CON_IN's foreground, the kernel's console). kq_head and kq_tail are bytes that only
 ; count up (put and taken), so their difference is the keys waiting and neither side writes the other's; no
 ; interrupt need be held off to take a key. When it is full:
 ;
@@ -235,7 +236,7 @@ kq_put:
         pla
         sta     kq_buf,x
         inc     kq_head                ; put after the key is in its slot: the taker reads kq_head first
-        rts
+        jmp     k_keywake              ; (P3) whoever sleeps for a key woken (sched.s)
 @full:  pla
         A16
         lda     k_klost

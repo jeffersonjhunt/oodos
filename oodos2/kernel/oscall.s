@@ -29,7 +29,10 @@
 ;
 ; Break (D5, PROPOSED in s4-oscall.md): in a program's own code, it ends the program at once; anywhere in the
 ; kernel, it is noted (k_brk) and acted on at the next safe place: a call's return or its wait (the program ended
-; there), or the kernel's console (brk_idle). (S8) Every Break's time is noted (brk_note): a second within a second
+; there), or the kernel's console (brk_idle). (P3: hw/future/sched.md, section 7) Break is the foreground's: it ends
+; the foreground at once if it is in its own code; else it is noted on the CPU (K_BRKP) and given to the foreground at
+; the next interrupt's exit (sched.s's k_brkgo: SF_KILL and SF_BRK, the sleeper woken), which ends at its next safe
+; place: a call's return or its wait, or its switch in from a preemption. (S8) Every Break's time is noted (brk_note): a second within a second
 ; of the last leaves to the ROM's monitor (BIOS 0.8 or later) when it ends the shell or comes at the console; and a
 ; Break throws away the keys typed ahead (k_kflush).
 ;
@@ -63,7 +66,8 @@ oc_c:           .res    1              ;   the result's carry (bit 0)
 oc_n:           .res    2              ; OS_VERSION: the bytes to fill
 ov_buf:         .res    OSV_SIZE       ;   and what it fills them from
 pe_id:          .res    1              ; prog_end: the ended program's ID
-k_brk:          .res    1              ; bit 7: a Break came where the kernel couldn't act on it at once
+k_brk:          .res    1              ; bit 7: (P3) a Break given to OODOS's own process (no program had the console:
+                                       ;   sched.s's k_brkgo), for its console (brk_idle) or the next child it starts
 k_brk_on:       .res    1              ; brk_note: k_brk_t holds the last Break's time
 k_brk_t:        .res    4              ;   in ms
 k_brk2:         .res    1              ; bit 7: (S8) the last Break came within BREAK_MS of the one before
@@ -136,8 +140,11 @@ os_entry:
         clc
         adc     grp_tab,x
         tax                            ; X: the handler's entry in its group's table
-        lda     oc_a
+        lda     oc_a                   ; (P3) the caller's A and Y and the handler's entry, kept on the kernel stack
+        pha                            ;   (K_CALLFR bytes) for a wait that starts the call again (os_wait)
         ldy     oc_y
+        phy
+        phx
         jsr     (0,x)
         bra     os_ret
 @nofunc:
@@ -153,18 +160,31 @@ os_entry:
 os_ret:
         .a16
         .i16
+        php                            ; (P3) the result kept on the kernel stack while the CPU may be given up
+        pha
+        phx
+        A8
+        lda     K_RESCHED              ; (P3) a switch wanted (the slice used, a wake): taken here, as a yield
+        A16
+        beq     :+
+        jsr     k_yield
+:       ldx     K_CUR                  ; (P3) an end pending (Break, a kill): the program ends here
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        lda     K_PROG
+        beq     :+
+        jmp     prog_killed
+:       plx
+        pla
+        plp
         sta     oc_a
         stx     oc_x
         A8
         lda     #0
         rol     a
         sta     oc_c
-        bit     k_brk                  ; a Break while the call ran: the program ends here
-        bpl     :+
-        ldx     K_PROG
-        beq     :+
-        jmp     prog_break
-:       A16
+        A16
         ldy     K_CUR                  ; (P2, sched.md's question 18) the caller's kernel stack's guard, checked on
         ldx     a:PR_KSTK,y            ;   each call's return: a call that ran over it ends the program as a fault
         lda     f:$000000,x
@@ -196,6 +216,52 @@ os_rguard:
         beq     :+
         jmp     prog_guard
 :       jsl     k_guardhalt            ; the kernel's own process's: the kernel's bug, said and halted
+
+; os_wait: (P3: hw/future/sched.md, sections 1 and 5) a program's call waits on A (a WQ_ tag, or its own record for a
+; child), from its handler at any depth: its kernel stack cut back to what os_entry kept (the caller's A and Y and the
+; handler's entry), the program asleep (sched.s's k_sleep), and when it is woken the call starts again from its
+; handler's top with the caller's A and Y. So nothing a handler keeps in the kernel's globals (dv_p, rn_p, in_n and
+; the rest) is trusted across the wait, which another process's call may have used. os_yagain: the same, the CPU
+; yielded (k_yield) instead: a polled wait (IN_READ, SIO_READ) that no interrupt ends yet. Either way, an end pending
+; (Break, a kill) ends the program instead. A program's call only (K_PROG): OODOS's own process never makes a call by
+; OS_CALL. Any widths in; the kernel lock held.
+os_wait:
+        rep     #$30
+        .a16
+        .i16
+        tay
+        ldx     K_PROG                 ; the call's frame: its kernel stack's top, less what os_entry kept
+        lda     a:PR_KSTK,x
+        clc
+        adc     #K_KSTK_SIZE - 1 - K_CALLFR
+        tcs
+        tya
+        jsr     k_sleep
+        bcc     os_redo
+        jmp     prog_guard             ; (P2) the guard changed: a fault
+os_yagain:
+        rep     #$30
+        .a16
+        .i16
+        ldx     K_PROG
+        lda     a:PR_KSTK,x
+        clc
+        adc     #K_KSTK_SIZE - 1 - K_CALLFR
+        tcs
+        jsr     k_yield
+os_redo:
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        jmp     prog_killed
+:       lda     1,s                    ; the handler's entry, the caller's Y and A, as os_entry kept them
+        tax
+        lda     3,s
+        tay
+        lda     5,s
+        jsr     (0,x)
+        jmp     os_ret
 
 ; --- group $00: the system ------------------------------------------------------------------------------------------
 
@@ -407,31 +473,40 @@ con_out:
         rts
 
 ; CON_IN: wait for a key, with interrupts on; A the character (0-255). A Break while it waits ends the program.
+; (P3: hw/future/sched.md, sections 5 and 7) The wait is a sleep: on the key queue (WQ_KEY; kbd.s's kq_put wakes it)
+; for the foreground; from the background, until the caller is made the foreground (WQ_FG, question 3 (a)). Woken, the
+; call starts again (os_wait), so a Break or a kill meanwhile ends the program.
 con_in:
         .a16
         .i16
         cli
-        A8
-@wait:  jsr     k_key
+        ldx     K_CUR
+        cpx     k_fg
+        beq     :+
+        lda     #WQ_FG
+        jmp     os_wait
+:       A8
+        jsr     k_key
+        A16
         bcs     @got
-        bit     k_brk
-        bpl     @wait
-        ldx     K_PROG
-        beq     @wait                  ; (the kernel's own call: the idle loop will see it)
-        jmp     prog_break
-@got:   A16
-        and     #$00FF
+        lda     #WQ_KEY
+        jmp     os_wait
+@got:   and     #$00FF
         clc
         rts
 
-; CON_STATUS: A 1 if a key is waiting, else 0. Doesn't wait.
+; CON_STATUS: A 1 if a key is waiting, else 0. Doesn't wait. (P3) 0 from the background: the keys are the foreground's.
 con_status:
         .a16
         .i16
+        ldx     K_CUR
+        cpx     k_fg
+        clc
+        bne     :+
         A8
         jsr     k_keyhit
         A16
-        lda     #0
+:       lda     #0
         rol     a                      ; the carry: 1 if a key is waiting
         clc
         rts
@@ -550,7 +625,11 @@ k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
 prog_start:
         .a16
         .i16
-        lda     a:PR_STACK,x
+        lda     a:PR_SFLAGS,x          ; (P3) an end that came before its first instruction: it never runs
+        and     #SF_KILL
+        beq     :+
+        jmp     prog_killed
+:       lda     a:PR_STACK,x
         clc
         adc     a:PR_STKSZ,x
         dec     a
@@ -631,6 +710,24 @@ prog_exit:
         A16
         bra     prog_end
 
+; prog_killed: (P3) the program's end that was pending (SF_KILL): Break's (SF_BRK) as prog_break, a kill's (PROC_KILL,
+; PROC_KILLTREE) as Break without the Break's note (hw/future/sched.md, question 6 (a): E_BREAK and PW_BREAK, no new
+; value). A, X and Y 16 bits, the kernel's D and data bank, the lock held, any stack.
+prog_killed:
+        .a16
+        .i16
+        ldx     K_PROG
+        lda     a:PR_SFLAGS,x
+        and     #SF_BRK
+        bne     prog_break
+        lda     #E_BREAK
+        sta     a:PR_EXIT,x
+        A8
+        lda     #PW_BREAK
+        sta     a:PR_WHY,x
+        A16
+        bra     prog_end
+
 ; prog_break: Break ends the program. Any widths, D, data bank and stack: from nmi_k (the program's own code), or
 ; from the kernel (a Break noted while a call ran).
 prog_break:
@@ -660,6 +757,8 @@ prog_break:
 ; written, how it ended said if the kernel started it (a program run by another is its parent's to report), and (P2)
 ; its record a zombie (its PR_EXIT and PR_WHY kept, its kernel stack held: whoever collects it frees that), its
 ; parent woken, and the CPU given to another for good (sched.s's k_switch_away): its parent, waiting in k_runwait.
+; (P3) sched.s's k_ended gives the console back if its tree had it, and its children to their nearest adopting
+; ancestor (or OODOS's own process); a line is said only for a fault of a program the kernel is the parent of.
 ; A, X and Y 16 bits, the kernel's D and data bank, the lock held, any stack.
 prog_end:
         .a16
@@ -698,13 +797,11 @@ prog_end:
         cmp     #OWN_KERNEL
         beq     :+
         jmp     @back                  ; (S7) run by a program: its PROC_RUN is told
-:       lda     a:PR_FLAGS,x
-        and     #PF_SHELL
-        beq     :+
-        lda     a:PR_WHY,x
+:       lda     a:PR_WHY,x
         cmp     #PW_FAULT
         beq     :+
-        jmp     @back                  ; (S8) the shell's exit or Break: run.s's sys_start acts on it, saying nothing
+        jmp     @back                  ; (S8) the shell's exit or Break: run.s's sys_start acts on it, saying nothing;
+                                       ;   (P3) an orphan's, the kernel's now: its code thrown away, unsaid
 :       jsr     k_crlf
         ldx     #.loword(s_end_a)
         jsr     k_puts
@@ -755,11 +852,8 @@ prog_end:
         A8
         lda     #PS_ZOMBIE
         sta     a:PR_STATE,x
-        stz     k_brk                  ; (a Break that ended it, or came as it ended, is spent)
-        lda     a:PR_PARENT,x
-        jsr     k_rec                  ; X: its parent's record
         A16
-        jsr     k_wake                 ;   woken, if it sleeps (in k_runwait)
+        jsr     k_ended                ; (P3) the console back, its children to their new parent, its parent woken
         lda     #TR_END
         sta     k_why
         KUNLOCK                        ; the kernel lock, for whoever runs next
@@ -795,9 +889,9 @@ dec8:
 nmi_k:
         .a16
         .i16
-        lda     f:k_brk                ; (S9) the time it came, for brk_note, so a Break acted on later is timed
-        and     #$0080                 ; from its press: unless it is one noted already, which irq_disp brings
-        bne     @timed                 ; back here after each interrupt until it is acted on
+        lda     f:K_BRKP               ; (S9) the time it came, for brk_note, so a Break acted on later is timed
+        and     #$0080                 ; from its press: unless it is one noted already (P3: not yet given to the
+        bne     @timed                 ; foreground by the dispatcher's exit, sched.s's k_brkgo)
         phx
         phy
         phb
@@ -811,22 +905,26 @@ nmi_k:
         plb
         ply
         plx
-@timed: lda     f:ofs_busy             ; (S6) OOFS.BIN's C (bank 3 up) is the kernel's: later
-        and     #$0080
+@timed: lda     f:k_lock               ; (P3) the kernel holds it (OOFS.BIN's C among it): later
         bne     @later
         lda     6,s
         and     #$00FF
         cmp     #K_PROGBANK
-        bcc     @later
+        bcc     @later                 ; (the kernel's code, or the idle context's)
         lda     f:K_PROG
         beq     @later
-        phk
+        cmp     f:k_fg
+        beq     @now                   ; (P3) the foreground, in its own code
+        lda     3,s                    ; (P3) another program, in its own code with interrupts off: nothing else can
+        and     #$0004                 ;   run while it spins so, so Break ends it (hw/future/sched.md, section 11:
+        beq     @later                 ;   "Break still ends it, so the user can always get the machine back")
+@now:   phk
         plb
         KLOCK                          ; (P1) from the program's own code: the kernel lock taken again
         jmp     prog_break
-@later: A8
+@later: A8                             ; (P3) for the foreground, at the next interrupt's exit (sched.s's k_brkgo)
         lda     #$80
-        sta     f:k_brk
+        sta     f:K_BRKP
         A16
         pla
         rti

@@ -9,6 +9,22 @@
  *   run PATH [ARGS]          PATH run with ARGS: "run: code N how H", or "run: error E"
  *   say TEXT                 TEXT on the console
  *
+ * (P3, hw/future/sched.md's tests) And the process calls of interface 2:
+ *
+ *   start PATH [ARGS]        PATH started beside it (PROC_START): "start: id N", or "start: error E"
+ *   wait ID [nohang]         PROC_WAIT for child ID (0: any): "wait: id N code C how H", or "wait: error E"
+ *   kill ID                  PROC_KILL: "kill: error E"
+ *   killtree ID              PROC_KILLTREE: "killtree: n N", or "killtree: error E"
+ *   fg ID                    PROC_FG: "fg: had N", or "fg: error E"
+ *   adopt 0|1                PROC_ADOPT: "adopt: was N", or "adopt: error E"
+ *   list                     PROC_LIST: "list: N of M", then "list: id I parent P state S flags F NAME" for each
+ *   sleep MS                 TM_SLEEP: "sleep: MS took T" (TM_MS before and after)
+ *   trun PATH [ARGS]         run, timed: "trun: code N how H took T", or "trun: error E"
+ *   yield                    PROC_YIELD: "yield: error E"
+ *
+ * Given a command line, it runs that as its script instead, ';' between the lines, without waiting for a key, and
+ * ends with "launch: inner done" (an inner launcher, for the orphans' tests).
+ *
  * No printf (vbcc's library kept out): its numbers by hand. */
 #include "os.h"
 
@@ -16,8 +32,23 @@
 char ln_script[2048] = { '#' };
 
 static struct fs_mount fm;
+static union {
+    struct proc_list b;
+    char room[4 + 8 * sizeof(struct proc_entry)];
+} pl;
 
-static void putn(unsigned n)
+/* (P3) Each line is put together here and written by one CON_WRITE, so that a program running beside it can't
+ * break into it. */
+static char ob[80];
+static unsigned on;
+
+static void adds(const char *s)
+{
+    while (*s && on < sizeof ob - 3)
+        ob[on++] = *s++;
+}
+
+static void addn(unsigned n)
 {
     char b[6];
     int i = 0;
@@ -26,19 +57,28 @@ static void putn(unsigned n)
         b[i++] = (char)('0' + n % 10u);
         n /= 10u;
     } while (n);
-    while (i)
-        con_putc(b[--i]);
+    while (i && on < sizeof ob - 3)
+        ob[on++] = b[--i];
+}
+
+static void eol(void)
+{
+    ob[on++] = '\r';
+    ob[on++] = '\n';
+    ob[on] = 0;
+    con_puts(ob);
+    on = 0;
 }
 
 static void say2(const char *a, unsigned n, const char *b, unsigned m)
 {
-    con_puts(a);
-    putn(n);
+    adds(a);
+    addn(n);
     if (b) {
-        con_puts(b);
-        putn(m);
+        adds(b);
+        addn(m);
     }
-    con_puts("\r\n");
+    eol();
 }
 
 /* The word at *p, 0-ended in place; *p past it and its spaces. */
@@ -57,6 +97,15 @@ static char *word(char **p)
     return w;
 }
 
+static unsigned num(char *w)
+{
+    unsigned n = 0;
+
+    while (*w >= '0' && *w <= '9')
+        n = n * 10u + (unsigned)(*w++ - '0');
+    return n;
+}
+
 static int same(const char *a, const char *b)
 {
     while (*a && *a == *b)
@@ -67,18 +116,27 @@ static int same(const char *a, const char *b)
 int main(void)
 {
     char *line = ln_script, *next, *p, *c, *a1;
-    unsigned e, code, how, vol;
-    unsigned long at = (unsigned long)ln_script;
-    int i;
+    const char *args = proc_args();
+    unsigned e, code, how, vol, id, n, k;
+    unsigned long at = (unsigned long)ln_script, t;
+    int i, inner = *args != 0;
+    char sep = '\n';
 
-    con_puts("launch: at script=");
-    for (i = 20; i >= 0; i -= 4)
-        con_putc("0123456789ABCDEF"[(unsigned)(at >> i) & 15u]);
-    con_puts("\r\n");
-    con_getc();                         /* the script written meanwhile */
-    con_puts("launch: running\r\n");
+    if (inner) {
+        for (i = 0; args[i] && i < (int)sizeof ln_script - 1; i++)
+            ln_script[i] = args[i];
+        ln_script[i] = 0;
+        sep = ';';
+    } else {
+        con_puts("launch: at script=");
+        for (i = 20; i >= 0; i -= 4)
+            con_putc("0123456789ABCDEF"[(unsigned)(at >> i) & 15u]);
+        con_puts("\r\n");
+        con_getc();                     /* the script written meanwhile */
+        con_puts("launch: running\r\n");
+    }
     while (*line) {
-        for (next = line; *next && *next != '\n'; next++)
+        for (next = line; *next && *next != sep; next++)
             ;
         if (*next)
             *next++ = 0;
@@ -102,11 +160,86 @@ int main(void)
             else
                 say2("run: code ", code, " how ", how);
         } else if (same(c, "say")) {
-            con_puts(p);
-            con_puts("\r\n");
+            adds(p);
+            eol();
+        } else if (same(c, "start")) {
+            a1 = word(&p);
+            e = proc_start(a1, *p ? p : 0, &id);
+            if (e)
+                say2("start: error ", e, 0, 0);
+            else
+                say2("start: id ", id, 0, 0);
+        } else if (same(c, "wait")) {
+            id = num(word(&p));
+            e = proc_wait(id, same(word(&p), "nohang") ? PWF_NOHANG : 0, &id, &code, &how);
+            if (e)
+                say2("wait: error ", e, 0, 0);
+            else {
+                say2("wait: id ", id, " code ", code);
+                say2("wait: how ", how, 0, 0);
+            }
+        } else if (same(c, "kill")) {
+            say2("kill: error ", proc_kill(num(word(&p))), 0, 0);
+        } else if (same(c, "killtree")) {
+            e = proc_killtree(num(word(&p)), &n);
+            if (e)
+                say2("killtree: error ", e, 0, 0);
+            else
+                say2("killtree: n ", n, 0, 0);
+        } else if (same(c, "fg")) {
+            e = proc_fg(num(word(&p)), &n);
+            if (e)
+                say2("fg: error ", e, 0, 0);
+            else
+                say2("fg: had ", n, 0, 0);
+        } else if (same(c, "adopt")) {
+            e = proc_adopt(num(word(&p)), &n);
+            if (e)
+                say2("adopt: error ", e, 0, 0);
+            else
+                say2("adopt: was ", n, 0, 0);
+        } else if (same(c, "list")) {
+            pl.b.len = sizeof pl;
+            e = proc_list(&pl.b, &n);
+            if (e)
+                say2("list: error ", e, 0, 0);
+            else {
+                say2("list: ", pl.b.count, " of ", n);
+                for (k = 0; k < pl.b.count; k++) {
+                    struct proc_entry *q = &pl.b.e[k];
+                    say2("list: id ", q->id, " parent ", q->parent);
+                    say2("list: state ", q->state, " flags ", q->flags);
+                    adds("list: name ");
+                    for (i = 0; i < 16 && q->name[i]; i++)
+                        ob[on++] = q->name[i];
+                    eol();
+                }
+            }
+        } else if (same(c, "sleep")) {
+            n = num(word(&p));
+            t = tm_ms();
+            e = tm_sleep(n);
+            t = tm_ms() - t;
+            if (e)
+                say2("sleep: error ", e, 0, 0);
+            else
+                say2("sleep: ", n, " took ", (unsigned)t);
+        } else if (same(c, "trun")) {
+            a1 = word(&p);
+            t = tm_ms();
+            e = proc_run(a1, *p ? p : 0, &code, &how);
+            t = tm_ms() - t;
+            if (e)
+                say2("trun: error ", e, 0, 0);
+            else {
+                say2("trun: code ", code, " how ", how);
+                say2("trun: took ", (unsigned)t, 0, 0);
+            }
+        } else if (same(c, "yield")) {
+            say2("yield: error ", proc_yield(), 0, 0);
         }
         line = next;
     }
-    con_puts("launch: done\r\n");
+    con_puts(inner ? "launch: inner done\r\n" : "launch: done\r\n");
     return 0;
 }

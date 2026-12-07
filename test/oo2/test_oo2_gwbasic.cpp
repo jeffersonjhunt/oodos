@@ -90,7 +90,8 @@ namespace
             return {base, base + word(r + PR_STKSZ)};
         }
         /// The stack below where it is now (S, or the S its record keeps while OODOS runs for it) painted, so that
-        /// depth() finds the deepest it went since. Nothing below S is live.
+        /// depth() finds the deepest it went since. Nothing below S is live but the guard, the stack's lowest word,
+        /// which the loader wrote and the switch checks (P2; from P3 GW-BASIC is switched out each time CON_IN waits).
         void paint()
         {
             const auto [base, top] = stack();
@@ -98,14 +99,14 @@ namespace
             if (s < base || s >= top)
                 s = word(record(*this, GW_ID) + PR_SAVES);
             REQUIRE(s >= base && s < top);
-            for (uint32_t a = base; a <= s; ++a)
+            for (uint32_t a = base + 2; a <= s; ++a)
                 rig.poke_physical(a, PAINT);
         }
         /// The deepest the stack went since paint(), in bytes from its top.
         unsigned depth() const
         {
             const auto [base, top] = stack();
-            uint32_t a = base;
+            uint32_t a = base + 2;
             while (a < top && rig.peek_physical(a) == PAINT)
                 ++a;
             return top - a;

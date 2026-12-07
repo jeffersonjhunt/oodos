@@ -30,7 +30,7 @@ namespace
     // kernel.inc's layouts.
     constexpr unsigned IH_SIZE = 8, IH_DP = 4, IH_DBR = 6, IH_FLAGS = 7, IHF_CLAIMED = 0x80;
     constexpr unsigned PR_LEN = 0, PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_STACK = 6, PR_STKSZ = 8, PR_DP = 10,
-                       PR_NAME = 30;
+                       PR_NAME = 30, PR_SP = 54;
     constexpr uint8_t OWN_KERNEL = 1;
     constexpr unsigned TICK_MS = 10;
 
@@ -95,34 +95,37 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     // The page allocator: the RAM less bank 0 (the pool and the system area) and bank 1 (the kernel). The pool:
     // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page, (S4) the 8 KB that was the
     // kernel's stack and is (P2) the file stack, 32 pages (kernel.inc's OS_KSTACK_PAGES), and (P2) the kernel's
-    // process's own kernel stack, 2 pages (K_KSTK_PAGES).
+    // process's own kernel stack, (P3) 1 page (K_KSTK_PAGES).
     const std::string mem = "Memory: " + std::to_string(kb - 128) + " KB free; bank 0's pool " +
-                            std::to_string(0xF800 - 0x800 - 0x100 - 0x2000 - 0x200) + " bytes free\r\n";
+                            std::to_string(0xF800 - 0x800 - 0x100 - 0x2000 - 0x100) + " bytes free\r\n";
     if (k.find(mem) == std::string::npos)
         std::printf("  wanted \"%s\" in:\n%s\n", mem.c_str(), k.c_str());
     CHECK(k.find(mem) != std::string::npos);
     CHECK(k.find("Time: the tick every 10 ms, the millisecond mirror on\r\n") != std::string::npos);
     CHECK(m.rig.screen_text().find("Time: the tick every 10 ms") != std::string::npos);
 
-    // The process record: the kernel's own, the running one.
+    // The process record: the kernel's own, (P3) asleep at its console until a key or the next tick (boot.s's
+    // kc_wait), or running.
     const uint32_t procs = label(m, "k_procs");
     const auto word = [&](uint32_t a) { return m.word(a); };
-    CHECK(word(label(m, "k_cur")) == (procs & 0xFFFF));
+    const bool asleep = m.rig.peek_physical(procs + PR_STATE) == 4;
+    CHECK((asleep || m.rig.peek_physical(procs + PR_STATE) == 1));
+    CHECK(word(label(m, "k_cur")) == (asleep ? 0 : (procs & 0xFFFF)));
     CHECK(word(procs + PR_LEN) >= PR_NAME + 16);
     CHECK(m.rig.peek_physical(procs + PR_ID) == OWN_KERNEL);
-    CHECK(m.rig.peek_physical(procs + PR_STATE) == 1);
     CHECK(m.rig.peek_physical(procs + PR_FLAGS) & 1);
-    // Its stack: (P2) its kernel stack, 512 bytes of the pool, the kernel's (the 8 KB it had until then is the file
+    // Its stack: (P2) its kernel stack, (P3) 256 bytes of the pool, the kernel's (the 8 KB it had until then is the file
     // stack), as the banner says.
     const uint16_t stk = word(procs + PR_STACK);
-    CHECK((stk & 0xFF) == 0 && stk < 0xF000 && word(procs + PR_STKSZ) == 0x200 && word(procs + PR_DP) == 0xF900);
-    for (unsigned p = stk >> 8; p < (stk + 0x200u) >> 8; ++p)
+    CHECK((stk & 0xFF) == 0 && stk < 0xF000 && word(procs + PR_STKSZ) == 0x100 && word(procs + PR_DP) == 0xF900);
+    for (unsigned p = stk >> 8; p < (stk + 0x100u) >> 8; ++p)
         CHECK(m.rig.peek_physical(label(m, "b0_own") + p) == OWN_KERNEL);
     char line[80];
     std::snprintf(line, sizeof line, "Process 1: OODOS, its stack $%04X-$%04X, its direct page $F900\r\n", stk,
-                  stk + 0x1FF);
+                  stk + 0xFF);
     CHECK(k.find(line) != std::string::npos);
-    CHECK(m.rig.regs816().s >= stk && m.rig.regs816().s < stk + 0x200); // the kernel's thread runs on it
+    const uint16_t s = asleep ? word(procs + PR_SP) : m.rig.regs816().s; // the kernel's thread runs on it
+    CHECK(s >= stk && s < stk + 0x100);
     std::string name;
     for (uint32_t a = procs + PR_NAME; m.rig.peek_physical(a); ++a)
         name += static_cast<char>(m.rig.peek_physical(a));

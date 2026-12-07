@@ -362,13 +362,9 @@ sio_read:
         lda     [dv_p],y
         and     #<SRF_WAIT
         beq     @take
-        cli                            ; waiting: the handler fills it
-        jsr     sio_poll               ; (and in case it can't: COM2 read here too)
-        bit     k_brk
-        bpl     @look
-        ldx     K_PROG
-        beq     @look
-        jmp     prog_break
+        cli                            ; waiting: the handler fills it (and in case it can't, COM2 is read by sio_poll at
+        A16                            ;   the call's top)
+        jmp     os_yagain              ; (P3: hw/future/sched.md, section 5) the CPU yielded, then the call again
 @take:  ldy     #0
 @one:   cpy     so_n
         bcs     @done
@@ -418,11 +414,12 @@ sio_write:
         lda     f:COM2 + UART_MSR
         and     #UART_MSR_CTS
         bne     @send
-@brk:   bit     k_brk                  ; waiting: Break ends the program
-        bpl     @wait
-        ldx     K_PROG
+@brk:   ldx     K_CUR                  ; waiting: Break ends the program (P3: an end pending, SF_KILL)
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
         beq     @wait
-        jmp     prog_break
+        A16
+        jmp     prog_killed
 @send:  ldx     #UART_FIFO
 :       lda     [dv_q],y
         sta     f:COM2 + UART_THR

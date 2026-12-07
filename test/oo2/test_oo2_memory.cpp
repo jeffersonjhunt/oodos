@@ -292,7 +292,7 @@ TEST(bad_arguments_and_blocks_not_the_callers_are_refused)
 {
     Mem m;
     const std::vector<Run> kernel0 = m.runs();
-    m.start("a 0 0 0;a 257 0 0;a 1 8 0;a 1 5 2;a 1 4 0;a 1 4 1;a 1 4 240;a 1 0 5;as;"
+    m.start("a 0 0 0;a 257 0 0;a 1 16 0;a 1 5 2;a 1 4 0;a 1 4 1;a 1 4 240;a 1 0 5;as;"
             "a 2 0 0;fo 0 256;fo 0 1;f 0;f 0;"
             "fx 0;fx 65536;fx 15728640;fx 196608;sync 1;fv;il 1;il 4");
     for (int i = 0; i < 9; ++i) // 0 pages; 257 in one bank; a flag not known; MAF_CROSS with MAF_INBANK; banks 0 and

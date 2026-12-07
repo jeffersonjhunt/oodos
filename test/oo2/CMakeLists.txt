@@ -256,6 +256,11 @@ oo2_c816(SNDT "${PROGS_DIR}/sndt.c")
 oo2_c816(TWO "${PROGS_DIR}/two.c" -far "${PROGS_DIR}/two_far.c" -databank)
 oo2_c816(DEVT "${PROGS_DIR}/devt.c")
 oo2_c816(MEMT "${PROGS_DIR}/memt.c")
+# (P3, hw/future/sched.md's tests) SPIN.816 (BRA * for ever), LETTER.816 (a letter printed with a busy loop between)
+# and STRESS.816 (the kernel-lock stress's first form), which test_oo2_sched's launcher starts beside each other.
+oo2_asm816(SPIN spin.s)
+oo2_c816(LETTER "${PROGS_DIR}/letter.c")
+oo2_c816(STRESS "${PROGS_DIR}/stress.c")
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
 oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
@@ -272,7 +277,7 @@ add_custom_command(
     DEPENDS "${PROGS_DIR}/asm816.s" "${PROGS_DIR}/prog816.cfg" "${OODOS_ROOT}/oodos2/include/os.inc" "${MK816}"
     COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
     VERBATIM)
-set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT)
+set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS)
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
@@ -348,7 +353,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT and (S12f) MEMT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
 #                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -363,7 +368,7 @@ set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
                  --oofsbin "${OOFSBIN_BUILD}/OOFS.BIN" --shell "${PROGS_BUILD}/SHELL.816")
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
@@ -443,6 +448,10 @@ oo2_progtest(oo2_dev OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 # S12f: the memory group (hw/future/s12f-memory.md): MEMT.816 from the shell, its blocks and the allocator's owner
 # bytes read through the rig.
 oo2_progtest(oo2_memory)
+
+# (P3) the scheduler (hw/future/sched.md): programs beside each other by LAUNCH.816's process calls, preemption,
+# the foreground, the sleeps, the orphans, and the kernel-lock stress (OODOS_SEED to repeat one).
+oo2_progtest(oo2_sched)
 
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries.

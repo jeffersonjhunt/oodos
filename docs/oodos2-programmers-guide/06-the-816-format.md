@@ -92,7 +92,7 @@ breaks a rule with `E_BADPROG`, as it does a relocation out of range when it com
 owns everything it is given:
 
 1. each segment's pages, read and zeroed as above, then the relocations made;
-2. from bank 0's pool, its direct page and its stack, each rounded up to pages, and a page for its command line.
+2. from bank 0's pool, its direct page and its stack, each rounded up to pages; and a page for its command line (from OODOS 2.3 from the page allocator, outside bank 0).
 
 It starts at its entry with:
 

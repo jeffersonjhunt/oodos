@@ -113,7 +113,7 @@
   "documented": true,
   "anchor": "os-0200",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0",
+  "since": "OODOS 2.0; `MAF_SHARED` OODOS 2.3",
   "status": "built"
  },
  {
@@ -357,6 +357,78 @@
   "anchor": "os-0403",
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.0",
+  "status": "built"
+ },
+ {
+  "number": "$0404",
+  "name": "PROC_START",
+  "documented": true,
+  "anchor": "os-0404",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$0405",
+  "name": "PROC_WAIT",
+  "documented": true,
+  "anchor": "os-0405",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$0406",
+  "name": "PROC_KILL",
+  "documented": true,
+  "anchor": "os-0406",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$0407",
+  "name": "PROC_LIST",
+  "documented": true,
+  "anchor": "os-0407",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$0408",
+  "name": "PROC_YIELD",
+  "documented": true,
+  "anchor": "os-0408",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$0409",
+  "name": "PROC_FG",
+  "documented": true,
+  "anchor": "os-0409",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$040B",
+  "name": "PROC_ADOPT",
+  "documented": true,
+  "anchor": "os-040b",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$040C",
+  "name": "PROC_KILLTREE",
+  "documented": true,
+  "anchor": "os-040c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
   "status": "built"
  },
  {

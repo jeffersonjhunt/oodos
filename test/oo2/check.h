@@ -10,6 +10,8 @@
  * isn't part of its test API, so OODOS's tests keep this one.
  */
 
+#include <cstdlib>
+#include <cstring>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -45,8 +47,11 @@ namespace oodos_test
     }
     inline int run_all()
     {
+        const char *only = std::getenv("OODOS_CASE"); // (P3) one case, by a part of its name, for a rerun
         for (const auto &c : cases())
         {
+            if (only && !std::strstr(c.name, only))
+                continue;
             const int before = failures();
             try
             {

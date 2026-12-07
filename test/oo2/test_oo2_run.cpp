@@ -36,7 +36,7 @@ using namespace oodos_rig;
 namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
-    constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 8;
+    constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 64;
     // (P2) kernel.inc's: the record's fields, the guard, the trace ring's entries and why a switch was made.
     constexpr unsigned PR_STATE = 3, PR_STACK = 6, PR_KSTK = 52, K_TRACE_N = 64, K_TRACE_SIZE = 8;
     constexpr uint16_t K_GUARD = 0xA55A;

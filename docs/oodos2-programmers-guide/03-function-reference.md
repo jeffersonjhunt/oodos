@@ -407,7 +407,9 @@ None.
 #### Side effects
 
 Takes the key from the queue. Waits with interrupts on until a key comes; they are back as the caller had them when
-it returns. Break while it waits ends the program ([chapter 2](02-programs.md#how-a-program-ends)).
+it returns. Break while it waits ends the program ([chapter 2](02-programs.md#how-a-program-ends)). The keys are the
+foreground's: from OODOS 2.3 a program in the background waits here until it is given the console
+([`PROC_FG`](#os-0409)), and any program waits using no CPU ([chapter 2](02-programs.md#programs-side-by-side)).
 
 #### C
 
@@ -431,7 +433,7 @@ X `$0102`.
 #### Exit
 
 Carry clear. A 1 if a key is waiting in the queue, from COM1 or the USB keyboard (the next [`CON_IN`](#os-0101)
-returns at once), else 0.
+returns at once), else 0. From OODOS 2.3, always 0 for a program in the background: the keys are the foreground's.
 
 #### Errors
 
@@ -491,7 +493,8 @@ Blocks of the CPU's RAM for the running program, beyond its segments, in whole *
 ([chapter 2](02-programs.md#memory-while-it-runs) says how a program uses them). Each block is owned by the caller's
 process ID, as its segments are: it stays the program's until it frees it with [`MEM_FREE`](#os-0201), and whatever
 it hasn't freed is freed when it ends, however it ends. A child's blocks are its own. Every block is in the CPU's
-RAM below `$F00000`, so DMA reaches it too, and never in banks 0 and 1, which are OODOS's. Interface version 1.
+RAM below `$F00000`, so DMA reaches it too, and never in banks 0 and 1, which are OODOS's. Interface version 2 (1
+before OODOS 2.3: no `MAF_SHARED`).
 
 <a id="os-0200"></a>
 ### $0200 MEM_ALLOC: a block of pages
@@ -503,7 +506,7 @@ X `$0200`. A/Y a pointer to a block, little-endian (`os.inc`'s `MAB_`):
 | Offset | Size | Name | What |
 |---|---|---|---|
 | 0 | 2 | `MAB_LEN` | the block's length: `MAB_SIZE` (8) or more |
-| 2 | 2 | `MAB_FLAGS` | `MAF_CROSS` (`$0001`): the block may cross banks; `MAF_BANK` (`$0002`): it starts on a bank's start; `MAF_INBANK` (`$0004`): it is in the bank `MAB_BANK` names. The other bits reserved, 0 |
+| 2 | 2 | `MAB_FLAGS` | `MAF_CROSS` (`$0001`): the block may cross banks; `MAF_BANK` (`$0002`): it starts on a bank's start; `MAF_INBANK` (`$0004`): it is in the bank `MAB_BANK` names; `MAF_SHARED` (`$0008`, interface 2): the block is shared with another process running beside the caller. The other bits reserved, 0 |
 | 4 | 2 | `MAB_PAGES` | the pages, 1 or more; at most `MEM_BANK` (256, a whole bank) without `MAF_CROSS` |
 | 6 | 2 | `MAB_BANK` | with `MAF_INBANK`, the bank: 2 or more, in the RAM; otherwise reserved, 0 |
 
@@ -524,7 +527,9 @@ keeps of the RAM's runs is full (every program's segments and blocks and OODOS's
 
 #### Side effects
 
-The pages are the caller's process ID's until it frees them or ends.
+The pages are the caller's process ID's until it frees them or ends. With `MAF_SHARED` they are marked as shared:
+on the OO-2's one CPU nothing else changes, but a program that hands a block to another running beside it marks it
+so, for a machine where it will matter.
 
 #### C
 
@@ -533,7 +538,7 @@ The pages are the caller's process ID's until it frees them or ends.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; `MAF_SHARED` OODOS 2.3
 
 #### Status
 
@@ -1419,10 +1424,18 @@ OODOS 2.0
 ## Group $04: processes
 
 Programs run from a path, in the `.816` format ([chapter 6](06-the-816-format.md)), by the loader in `OOFS.BIN`.
-**One program runs at a time**: a program that runs another waits in [`PROC_RUN`](#os-0400) until it ends, then goes
-on, so programs nest, up to seven deep. Each has a **process ID**, which owns everything it is given: 1 is OODOS's
-own, 2 the first program, and a program's child the next free one. Interface version 1; 0 without `OOFS.BIN`, when
-`PROC_RUN` and `PROC_CWD` return `E_NOFUNC`.
+A program that runs another by [`PROC_RUN`](#os-0400) waits until it ends, then goes on, so programs nest. From
+OODOS 2.3 a program can also **start another beside it** ([`PROC_START`](#os-0404)) and collect its end later
+([`PROC_WAIT`](#os-0405)): the programs running share the CPU, each given it for a slice of ticks in turn
+([chapter 2](02-programs.md#programs-side-by-side)). Each has a **process ID**, which owns everything it is given: 1
+is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 2 (1 before OODOS
+2.3: `PROC_RUN` to `PROC_CWD`); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START` and `PROC_CWD` return
+`E_NOFUNC`.
+
+**The console belongs to one process at a time, the foreground**: it gets the keys ([`CON_IN`](#os-0101)), and Break
+ends it. A program run by `PROC_RUN` from the foreground is the foreground until it ends; one started by
+`PROC_START` is in the background until [`PROC_FG`](#os-0409) gives it the console. A background program's output
+still goes to the console.
 
 <a id="os-0400"></a>
 ### $0400 PROC_RUN: run a program and wait for its end
@@ -1453,7 +1466,7 @@ A program's end is its caller's to report: OODOS says nothing on the console for
 #### Errors
 
 The program didn't start, and nothing it was given is still held: `E_NOFUNC` without `OOFS.BIN`; `E_BADARG` (the
-block's length or flags, a command line over 255 characters); `E_FULL` (seven programs running already);
+block's length or flags, a command line over 255 characters); `E_FULL` (64 processes already);
 `E_NOTFOUND`; `E_ISDIR` (a folder that isn't a bundle, or a bundle with no `COMMAND.816`); `E_BADPROG` (a header,
 segment or relocation [chapter 6](06-the-816-format.md) refuses); `E_UNSUPP` (a file on a CP/M volume: OODOS runs
 no CP/M program); `E_NOMEM`; the file group's errors for the path and the read (`E_BADNAME`, `E_NOTDIR`,
@@ -1462,8 +1475,11 @@ no CP/M program); `E_NOMEM`; the file group's errors for the path and the read (
 #### Side effects
 
 The program runs, as [chapter 6](06-the-816-format.md#how-a-program-starts) says, with the caller's current volume
-and folder as its own, and owns what it is given. At its end its files are closed and everything its ID holds is
-freed. The caller's own state (its stack, its direct page, its handles) is as it was.
+and folder as its own, and owns what it is given. If the caller has the console, the child has it until it ends (and
+then the caller again). At its end its files are closed and everything its ID holds is freed. The caller's own state
+(its stack, its direct page, its handles) is as it was. If the caller is itself ended while it waits (Break, or
+[`PROC_KILL`](#os-0406)), it ends there, and the child goes on, given to the caller's nearest adopting ancestor as
+[`PROC_ADOPT`](#os-040b) says.
 
 #### C
 
@@ -1577,6 +1593,304 @@ error.
 #### Since
 
 OODOS 2.0
+
+#### Status
+
+**built**
+
+<a id="os-0404"></a>
+### $0404 PROC_START: start a program beside the caller
+
+#### Entry
+
+X `$0404`. A/Y a pointer to a block as [`PROC_RUN`](#os-0400)'s (`os.inc`'s `PRB_`): its length, its flags
+(reserved, 0), the program's path and its command line.
+
+#### Exit
+
+Carry clear once the program is loaded and ready to run: **A its process ID**. The caller goes on at once; the
+program runs beside it, sharing the CPU.
+
+#### Errors
+
+As `PROC_RUN`'s, and nothing it was given is still held: `E_NOFUNC` without `OOFS.BIN`; `E_BADARG`; `E_FULL` (64
+processes already); `E_NOTFOUND`; `E_ISDIR`; `E_BADPROG`; `E_UNSUPP`; `E_NOMEM`; the file group's errors. `E_BREAK`:
+the caller is being ended ([`PROC_KILLTREE`](#os-040c)), and starts nothing.
+
+#### Side effects
+
+The program is the caller's child, with the caller's current volume and folder, in the **background**: the console
+stays with whoever had it ([`PROC_FG`](#os-0409) gives it). Its end is the caller's to collect with
+[`PROC_WAIT`](#os-0405); until then its ID and its exit code are kept, and nothing else it held. If the caller ends
+first, the child goes to the caller's nearest ancestor that asked for orphans ([`PROC_ADOPT`](#os-040b)), or to OODOS,
+which collects it when it ends.
+
+#### C
+
+`unsigned proc_start(const char *path, const char *args, unsigned *id)`: 0 and the ID (`id` may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-0405"></a>
+### $0405 PROC_WAIT: collect a child's end
+
+#### Entry
+
+X `$0405`. A/Y a pointer to a block, little-endian (`os.inc`'s `PWB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `PWB_LEN` | the block's length: `PWB_SIZE` (10) or more |
+| 2 | 2 | `PWB_FLAGS` | `PWF_NOHANG` (`$0001`): don't wait. The other bits reserved, 0 |
+| 4 | 2 | `PWB_ID` | in: the child's process ID, or 0 for any child; out: the child collected |
+| 6 | 2 | `PWB_EXIT` | out: its exit code |
+| 8 | 2 | `PWB_HOW` | out: how it ended, a `PW_` value as `PROC_RUN`'s X |
+
+#### Exit
+
+Carry clear once a child of the caller's (the one `PWB_ID` names, or any) has ended: **A its ID**, and the block's
+`PWB_ID`, `PWB_EXIT` and `PWB_HOW` filled. Until one has, the caller waits, using no CPU.
+
+#### Errors
+
+`E_NOTFOUND`: no such child (the ID isn't a child of the caller's, or for 0, the caller has none), or it was collected
+already. `E_BUSY`: with `PWF_NOHANG`, the child (or every child) is still running. `E_BADARG`: the block's length, or
+a flag bit not listed. Break or [`PROC_KILL`](#os-0406) while it waits ends the caller.
+
+#### Side effects
+
+The child's ID is free again.
+
+#### C
+
+`unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)`: 0 and the ID
+collected, its exit code and how it ended (each pointer may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-0406"></a>
+### $0406 PROC_KILL: end a process
+
+#### Entry
+
+X `$0406`. A a process ID.
+
+#### Exit
+
+Carry clear, A 0. The process ends as Break would end it, at the next point where it can safely stop (its own code,
+a call's wait or a call's return): its exit code `E_BREAK`, how it ended `PW_BREAK`. The caller doesn't wait for it.
+
+#### Errors
+
+`E_BADARG`: ID 1 (OODOS's own), or the caller's own ([`OS_EXIT`](#os-0001) is that). `E_NOTFOUND`: no such process
+running (an ID not taken, or one that has ended).
+
+#### Side effects
+
+As at any end: its files closed, everything its ID holds freed, the console given back if it had it, its children
+given to its nearest adopting ancestor. Any process may end any other but OODOS's.
+
+#### C
+
+`unsigned proc_kill(unsigned id)`: 0 or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-0407"></a>
+### $0407 PROC_LIST: the processes
+
+#### Entry
+
+X `$0407`. A/Y a pointer to a block, little-endian (`os.inc`'s `PLB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `PLB_LEN` | in: the block's room in bytes, `PLB_ENTRY` (4) or more; out: the bytes filled |
+| 2 | 2 | `PLB_COUNT` | out: the entries filled |
+| 4 | `PLE_SIZE` each | `PLB_ENTRY` | the entries, one for each process, in ID order, as many as fit |
+
+Each entry (`PLE_`, 24 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 1 | `PLE_ID` | the process ID |
+| 1 | 1 | `PLE_PARENT` | its parent's (0 for OODOS's own) |
+| 2 | 1 | `PLE_STATE` | `PLS_READY` (1) waiting for the CPU; `PLS_RUNNING` (2) on it; `PLS_WAITING` (3) waiting for something (a key, a time, a child); `PLS_ENDED` (4) ended, its end not yet collected |
+| 3 | 1 | `PLE_FLAGS` | `PLF_FG` (`$01`) it has the console; `PLF_KERNEL` (`$04`) OODOS's own; `PLF_ADOPT` (`$08`) it takes orphans. `$02` and the others reserved, 0 |
+| 4 | 16 | `PLE_NAME` | its name, 0-padded |
+| 20 | 4 | `PLE_TICKS` | the ticks it has run |
+
+#### Exit
+
+Carry clear. **A the processes there are** (more than `PLB_COUNT` if the room ran out); `PLB_LEN` and `PLB_COUNT`
+filled.
+
+#### Errors
+
+`E_BADARG`: `PLB_LEN` under 4.
+
+#### Side effects
+
+None. The list is a moment's: processes may start and end as soon as it is made.
+
+#### C
+
+`unsigned proc_list(struct proc_list *b, unsigned *n)`: `b->len` set to its room first; 0 and the processes there
+are (`n` may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-0408"></a>
+### $0408 PROC_YIELD: give up the rest of the slice
+
+#### Entry
+
+X `$0408`.
+
+#### Exit
+
+Carry clear, A 0, once the caller has the CPU again: at once if no other process is ready to run.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+Every process ready to run before the caller runs first. A program that polls (for a key, a time, a device) yields
+between looks, so the others have the CPU meanwhile.
+
+#### C
+
+`unsigned proc_yield(void)`: 0.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-0409"></a>
+### $0409 PROC_FG: give the console to a process
+
+#### Entry
+
+X `$0409`. A a process ID.
+
+#### Exit
+
+Carry clear. A the ID that had the console: the caller's. The process named is the foreground: it gets the keys, and
+Break ends it. A background program waiting in [`CON_IN`](#os-0101) goes on.
+
+#### Errors
+
+`E_BUSY`: the caller isn't the foreground (only the foreground gives the console). `E_NOTFOUND`: no such process
+running. `E_BADARG`: ID 1 (OODOS's own).
+
+#### Side effects
+
+When the foreground ends, the console goes back to its parent (or, if that is OODOS, to the shell).
+
+#### C
+
+`unsigned proc_fg(unsigned id, unsigned *had)`: 0 and the ID that had it (`had` may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-040b"></a>
+### $040B PROC_ADOPT: take the orphans below the caller
+
+#### Entry
+
+X `$040B`. A 1: the caller takes the orphans of its descendants; A 0: it stops.
+
+#### Exit
+
+Carry clear. A the setting it had, 0 or 1.
+
+#### Errors
+
+`E_BADARG`: A over 1.
+
+#### Side effects
+
+When a process ends while children of its are still running (or ended and not collected), each goes to its nearest
+living ancestor that has asked, which can collect it with [`PROC_WAIT`](#os-0405); with none, to OODOS, which
+collects it when it ends. (`$040A` is reserved: no function yet.)
+
+#### C
+
+`unsigned proc_adopt(unsigned on, unsigned *was)`: 0 and the setting it had (`was` may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-040c"></a>
+### $040C PROC_KILLTREE: end a process and all below it
+
+#### Entry
+
+X `$040C`. A a process ID; or 0, for the caller's descendants (not the caller).
+
+#### Exit
+
+Carry clear. A how many processes were marked to end. Each ends as [`PROC_KILL`](#os-0406) ends one, at its next
+safe point. They are all marked at once, and a marked process starts nothing more, so none escapes by starting a
+child meanwhile.
+
+#### Errors
+
+`E_BADARG`: ID 1 (OODOS's own), or a tree the caller is in (0 ends all below it). `E_NOTFOUND`: no such process
+running.
+
+#### Side effects
+
+As `PROC_KILL`'s, for each.
+
+#### C
+
+`unsigned proc_killtree(unsigned id, unsigned *n)`: 0 and how many (`n` may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
 
 #### Status
 
@@ -2895,7 +3209,9 @@ None.
 
 #### Side effects
 
-The program waits with interrupts on; Break ends it, as in `CON_IN`. No open is needed.
+The program waits with interrupts on; Break ends it, as in `CON_IN`. No open is needed. From OODOS 2.3 the wait
+uses no CPU until the tick before its end, so other programs run meanwhile; with none ready it ends within about a
+millisecond of its time, and with others running, within about a tick.
 
 #### C
 
