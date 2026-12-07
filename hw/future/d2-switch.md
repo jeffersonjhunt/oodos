@@ -1,6 +1,6 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
-**Status: a plan for the owner (the questions at the end). Nothing here is built.** The owner ruled on 2026-12-07:
+**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. Nothing here is built yet.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -431,3 +431,12 @@ needs is in oocc's library).
 10. **Hand-off:** the owner passes section 8 to oocc's agent. **Recommended: yes,** ask 1 before DS2.
 
 Say "as recommended", or answer by number. The answers are recorded below before any stage starts.
+
+## The owner's answers (2026-12-07) ##
+
+All ten as recommended ("as recommended, merge the plan and start DS1 after P4"): 1, all of OODOS's own C; 2, `-O`,
+the speed accepted; 3, a pin move on its own branch, from oocc's `main`, the whole oo2 suite, figures reported
+not asserted; 4, oocc built from the pin's source on each machine, cached per pin; 5, a fixed file-to-bank table
+with ld65's overflow error as the guard; 6, the shell's size accepted, the lean start asked of oocc; 7, vbcc removed
+after the first release that passes on oocc; 8, `mk816.py` kept for now; 9, the kernel, 1.x and GW-BASIC on the
+system's cc65 2.19; 10, the asks passed to oocc's agent (by the owner), ask 1 before DS2. DS1 starts after P4 merges.
