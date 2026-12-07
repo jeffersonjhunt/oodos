@@ -1,4 +1,4 @@
-; head.s: OOFS.BIN's head (ca65; hw/future/d2-switch.md, stages DS1-DS2): the header the kernel reads, the entry
+; head.s: OOFS.BIN's head (ca65; hw/future/d2-switch.md, stages DS1-DS2b): the header the kernel reads, the entry
 ; table it calls, the import table it patches, and the thunks by which the C, built by oocc's large model, reaches the
 ; kernel. The same header and the same thunks as vbcc's (head-vbcc.s, kept until DS5), in ca65's syntax, with two
 ; differences:
@@ -11,20 +11,26 @@
 ; No pseudo-registers are linked here: oocc's code reaches its 64 bytes at D (r0-r7) through D alone, and the kernel
 ; gives the image a pool page for D (ofs_dp).
 ;
-; No crt0: the kernel is what enters OOFS.BIN. oocc has no sanctioned start for such an image yet (d2-switch.md,
-; section 8, ask 1), so this head leans on oocc's library in three ways, each checked by the link:
-;   - it exports __oocc_model_large, the mark each large-model object imports and only oocc's crt0 exports (spec 9.1);
-;     a small-model object linked in would import __oocc_model_small instead, which nothing exports: ld65's error;
-;   - it links oo2-large.lib (oocc's bare-machine library in the large model) for what the C calls of it, which is
-;     string.h's memcpy, memmove, memset, memcmp, strcpy and strlen and the runtime's helpers (rt816: the multiplies,
-;     divides and __callr0); the link takes only those modules, which import nothing but the model's mark: no crt0
-;     variable, no system layer, no heap. They are taken to keep to the ABI at any D and any DBR (spec 9.7: memcpy's
-;     MVN stub is built on the stack and safe in an interrupt), which oocc has stated but not yet promised for an
-;     image with no crt0;
-;   - the library's code is in its segment LIBCODE, which oofs.cfg places in the last bank: a library module in a
-;     segment oofs.cfg doesn't name is ld65's error.
+; No crt0: the kernel is what enters OOFS.BIN (DS2b). The image links oocc's freestanding large-model library,
+; lib/native816-free-large.lib, made for an image with no crt0: oocc's doc/oodos.md ("The freestanding library, for
+; an image with no crt0") and spec/abi-65816.md 9.7 ("The freestanding library"). The C takes from it string.h's
+; memcpy, memmove, memset, memcmp, strcpy and strlen and the runtime helpers (rt816: the multiplies, divides and
+; __callr0); the library also gives the large model's mark, __oocc_model_large (spec 9.1), so this head no longer
+; exports it. oofs.cfg places the library's code, LIBCODE, beside the image's, as the doc asks of the config.
+;
+; What the doc asks of an entry, and who does it here (the kernel's ofs_load and ofs_enter, kernel/fs.s):
+;   - RODATA and DATA in place, BSS zeroed: ofs_load reads the whole image to OFS_BASE, where it is linked, and
+;     zeroes the BSS (from +12 to +10);
+;   - D a direct page of at least 64 bytes: ofs_enter sets D to ofs_dp, a whole pool page of the kernel's;
+;   - DBR the data bank: ofs_enter sets it from +14 below;
+;   - the CPU as spec section 1 has it at every call: ofs_enter's REP #$38 (native, A, X and Y 16 bits, decimal
+;     clear) before the JSL;
+;   - the stack in bank 0, its memory executable (memcpy's, memmove's and memset's block-move stub is built on it and
+;     run there): ofs_enter runs the C on the file stack, 8 KB in bank 0 (boot.s's k_fstk).
+; Spec 9.7's guarantee is what the image relies on in return: every routine reaches its data only through its
+; arguments, the stack and D, assumes neither DBR 0 nor any D, reads no crt0 variable or static data, and the mem*
+; functions are safe in an interrupt that interrupted one of them.
         .setcpu "65816"
-        .export __oocc_model_large : absolute = 1
         .import _fs_init, _fs_call, _fs_end, _ld_call
         .import __RODATA_RUN__, __BSS_RUN__, __BSS_SIZE__
         .export imp_info, imp_read, imp_write, imp_barrier, imp_mount, imp_unmount, imp_alloc, imp_free

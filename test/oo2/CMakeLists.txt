@@ -133,7 +133,7 @@ set(OOFS_PIN 2e75c899a7bf3286ce98f1e1522f13afcbc2f5c5)
 # (DS1, hw/future/d2-switch.md) oocc, the C compiler OODOS 2.x's C moves to, at a commit on oocc's main, by hash
 # (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that commit's
 # source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md, section 4).
-set(OOCC_PIN 3b32b042706015b0f76065e6b67258169a314e7d)
+set(OOCC_PIN 6be65386864c6f705d852ff350d0c5aa553e6dbf)
 if(NOT OOFS_REPO)
     if(DEFINED ENV{OOFS_REPO})
         set(OOFS_REPO "$ENV{OOFS_REPO}")

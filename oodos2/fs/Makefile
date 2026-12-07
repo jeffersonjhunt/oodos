@@ -1,4 +1,4 @@
-# OOFS.BIN (hw/future/d2-switch.md, stages DS1-DS2; section 4): liboofs, the file group (fs.c), the CP/M driver
+# OOFS.BIN (hw/future/d2-switch.md, stages DS1-DS2b; section 4): liboofs, the file group (fs.c), the CP/M driver
 # (cpm.c) and the loader (ld.c), by oocc's large model at -O, with head.s (ca65) and oofs.cfg; run by
 # tools/toolchain/oocc.sh oofs, which gives OOCC (the pin's build: oocc.sh) and the rest:
 #
@@ -8,8 +8,8 @@
 # Each C file's code goes in its bank's segment by the table below (BANK3 with the header, BANK4, BANK5; the rest
 # in bank 6); a bank that overflows is ld65's error naming it, and the table is rebalanced then (the owner's answer
 # 5). liboofs's objects go into an archive, so ld65 takes only the modules the file group needs. The library is
-# oocc's freestanding large-model one, oo2-large.lib, of which only string.h's functions and the runtime helpers are
-# taken. A warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
+# (DS2b) oocc's freestanding large-model one, native816-free-large.lib (oocc's doc/oodos.md, spec/abi-65816.md 9.7),
+# of which string.h's functions, the runtime helpers and the model's mark are taken. A warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
 #
 # (DS2) This is the OOFS.BIN the cards carry; vbcc's (Makefile.vbcc, head-vbcc.s, oofs.cmd: tools/toolchain/build.sh
 # oofs) is kept beside it until DS5, chosen by test/oo2's OODOS_CC or oodos2/Makefile's CC816.
@@ -59,7 +59,7 @@ $(OUT)/liboofs.lib: $(LOBJ)
 
 $(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib oofs.cfg
 	$(LD65) -C oofs.cfg -m $(OUT)/OOFS.map -Ln $(OUT)/OOFS.lbl -o $@ \
-	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib $(OOCC)/lib/oo2-large.lib
+	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib $(OOCC)/lib/native816-free-large.lib
 	@for f in $(OUT)/lib/*.warn; do [ -s $$f ] && { echo "== $$f"; cat $$f; }; done > $(OUT)/warnings.txt; true
 
 .PHONY: all
