@@ -221,7 +221,7 @@ unsigned ld_call(struct ld_args *a)
     }
 }
 
-#ifdef __VBCC__
-/* The kernel's LDA_ layout (kernel.inc), byte for byte: vbcc packs structs. */
+#if defined(__VBCC__) || defined(__OOCC_LARGE__)
+/* The kernel's LDA_ layout (kernel.inc), byte for byte: vbcc and oocc pack structs (not checked on the host). */
 typedef char ld_check_sizes[(sizeof(struct ld_args) == 28 && sizeof(struct proc_cwd) == 8) ? 1 : -1];
 #endif

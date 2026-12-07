@@ -1,6 +1,6 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
-**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. Nothing here is built yet.** The owner ruled on 2026-12-07:
+**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is built on `feat/ds1-oocc-pin`: "DS1, as built", at the end.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -440,3 +440,22 @@ not asserted; 4, oocc built from the pin's source on each machine, cached per pi
 with ld65's overflow error as the guard; 6, the shell's size accepted, the lean start asked of oocc; 7, vbcc removed
 after the first release that passes on oocc; 8, `mk816.py` kept for now; 9, the kernel, 1.x and GW-BASIC on the
 system's cc65 2.19; 10, the asks passed to oocc's agent (by the owner), ask 1 before DS2. DS1 starts after P4 merges.
+
+## DS1, as built (`feat/ds1-oocc-pin`, 2026-12-07) ##
+
+- **The pin:** `OOCC_PIN` `3b32b042706015b0f76065e6b67258169a314e7d` (oocc `main`, C6(b) merged), beside `OOFS_PIN`.
+  `tools/toolchain/oocc.sh` builds it into `~/.cache/oodos/oocc-<pin>` (about 3 seconds), prints the directory, and
+  links `OOFS.BIN` (`oocc.sh oofs`) and a program (`oocc.sh prog816`); check.sh's step 10 builds the pin first.
+- **The header:** the kernel loads version 4 only. "vbcc's head writes 3" means its data bank at `+14` is bank 3, the
+  bank the shim always set, under header version 4, so one kernel loads both builds; a version 3 header (the old
+  one, `+14` reserved) is refused, which is what `test_oo2_fs`'s header case checks, with a later version and a data
+  bank outside the image's pages (`fs.s`'s `of_dbank`). Build 25.
+- **What the link needed that the row didn't name:** a ca65 head and an ld65 configuration for `OOFS.BIN`
+  (`oodos2/fs/oocc/`), and a ca65 `os_call` for the shell (`oodos2/lib/oocc/`): DS2 and DS3 take them over. The bank
+  table is section 2's, with `fs`, `cpm`, `file`, `name` and `order` named for bank 3 and the rest to bank 6.
+  `OOFS.BIN` by oocc: 219,908 bytes, 915 pages, banks 3-6, the data bank 6 (RODATA 11,266, BSS 14,062). The shell:
+  code 30,985 bytes, library 10,713, data segment 29,628 (RODATA 6,579, DATA 1,935, BSS 21,114).
+- **The shell warns six times under oocc, not five:** P4 added a sixth unused parameter in `cmds.c`. DS3's to mark.
+- **The host build's guard:** with `crosses()`'s guard wrongly on for the host, `test_oo2_fs`'s host runs still pass
+  (a host buffer is never near a 64 KB line); the cast is a warning. `oo2_fs_host` now builds with `-Werror`, so
+  that guard wrong fails the build. The layout checks' guard wrong fails it anyway (their sizes are the OO-2's).

@@ -1,0 +1,65 @@
+# OOFS.BIN by oocc (hw/future/d2-switch.md, stage DS1; section 4): liboofs, the file group (fs.c), the CP/M driver
+# (cpm.c) and the loader (ld.c), by oocc's large model at -O, with head.s (ca65) and oofs.cfg; run by
+# tools/toolchain/oocc.sh oofs, which gives OOCC (the pin's build: oocc.sh) and the rest:
+#
+#   make OOCC=<oocc's build> OOFS=<liboofs's tree, unpatched> OUT=<dir>   # OUT/OOFS.BIN, OUT/OOFS.map, OOFS.lbl
+#
+# oocc's tools are called by full path: they share cc65's names, and the kernel is built by the system's cc65 2.19.
+# Each C file's code goes in its bank's segment by the table below (BANK3 with the header, BANK4, BANK5; the rest
+# in bank 6); a bank that overflows is ld65's error naming it, and the table is rebalanced then (the owner's answer
+# 5). liboofs's objects go into an archive, so ld65 takes only the modules the file group needs. The library is
+# oocc's freestanding large-model one, oo2-large.lib, of which only string.h's functions and the runtime helpers are
+# taken. A warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
+#
+# DS1: linked in the gate, not yet run; vbcc's OOFS.BIN (../Makefile) is the one the tests boot until DS2.
+
+OOCC ?=
+OOFS ?= ../../../../oofs
+OUT  ?= build
+CC65 := $(OOCC)/bin/cc65
+CA65 := $(OOCC)/bin/ca65
+LD65 := $(OOCC)/bin/ld65
+AR65 := $(OOCC)/bin/ar65
+CFLAGS := --native816 --data-model large -O --standard c99 -I $(OOCC)/include/native816 -I ../../include \
+          -I $(OOFS)/include -I $(OOFS)/lib
+AFLAGS := --cpu 65816 -D __OOCC_LARGE__=1
+
+# The bank table: each file's code segment (d2-switch.md, section 2's measured layout); a file not named here goes
+# in bank 6, before the library and the data.
+BANK3 := fs cpm file name order
+BANK4 := catalog btree walk node ld types
+BANK5 := stream own log attr check hdr
+seg = $(if $(filter $(1),$(BANK3)),CODE,$(if $(filter $(1),$(BANK4)),CODE2,$(if $(filter $(1),$(BANK5)),CODE3,CODE4)))
+
+LIB  := $(notdir $(basename $(wildcard $(OOFS)/lib/*.c)))
+LOBJ := $(LIB:%=$(OUT)/lib/%.o)
+
+all: $(OUT)/OOFS.BIN
+
+$(OUT)/lib/%.s: $(OOFS)/lib/%.c
+	@mkdir -p $(dir $@)
+	$(CC65) $(CFLAGS) --code-name $(call seg,$*) $< -o $@ 2> $@.warn || (cat $@.warn; exit 1)
+
+$(OUT)/fs.s $(OUT)/ld.s $(OUT)/cpm.s: $(OUT)/%.s: ../%.c ../fs.h ../cpm.h ../../include/os.h
+	@mkdir -p $(OUT)
+	$(CC65) $(CFLAGS) --code-name $(call seg,$*) $< -o $@ 2> $@.warn || (cat $@.warn; exit 1)
+	@if [ -s $@.warn ]; then cat $@.warn; exit 1; fi
+
+$(OUT)/%.o: $(OUT)/%.s
+	$(CA65) $(AFLAGS) $< -o $@
+
+$(OUT)/head.o: head.s
+	@mkdir -p $(OUT)
+	$(CA65) $(AFLAGS) $< -o $@
+
+$(OUT)/liboofs.lib: $(LOBJ)
+	rm -f $@
+	$(AR65) r $@ $(LOBJ)
+
+$(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib oofs.cfg
+	$(LD65) -C oofs.cfg -m $(OUT)/OOFS.map -Ln $(OUT)/OOFS.lbl -o $@ \
+	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib $(OOCC)/lib/oo2-large.lib
+	@for f in $(OUT)/lib/*.warn; do [ -s $$f ] && { echo "== $$f"; cat $$f; }; done > $(OUT)/warnings.txt; true
+
+.PHONY: all
+.SECONDARY:

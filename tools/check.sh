@@ -22,7 +22,9 @@
 #      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog)
 #      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md), S7's .816 programs on an OOFS volume, and
 #      S8's shell on cards tools/mksyscard.py makes, and S9's CP/M images, made and read back by cpmtools in Docker
-#      (tools/toolchain/build.sh cpmtools):
+#      (tools/toolchain/build.sh cpmtools); and (DS1, hw/future/d2-switch.md) oocc at test/oo2's OOCC_PIN, built first
+#      from OOCC_REPO's source into its cache (tools/toolchain/oocc.sh), with OOFS.BIN and the shell by oocc linked,
+#      not yet run:
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped;
 #  11. GW-BASIC's math vectors and programs (oodos/gwbasic/test/README.md) on the flat images, 1.x's on ooe-6502's
@@ -31,7 +33,8 @@
 #
 # Needs cc65 (ca65, ld65, ar65) and Python 3; step 10 CMake, a C++17 compiler, Docker and the toolchain's image
 # oodos-s1-vbcc:dev (tools/toolchain/build.sh images) too, and oodos-cpmtools:dev, which build.sh cpmtools builds
-# the first time (its apt the only network used). Not here yet, as they need
+# the first time (its apt the only network used), and oocc's repository (OOCC_REPO, default ~/workspace/oocc; a C
+# compiler and make to build it, no network). Not here yet, as they need
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case) and
 # the books' examples on the emulator (test/test_docs_examples.cpp with test/oodos_rig.h).
 set -u
@@ -77,6 +80,8 @@ step os-names python3 -I "$root/tools/os_names.py"
 step mk816 python3 -I "$root/tools/test_mk816.py"
 
 oo2_tests() {
+    oocc=$(sh "$root/tools/toolchain/oocc.sh") || return 1     # (DS1) oocc at its pin, built once per machine
+    echo "oocc: $oocc"
     cmake -S "$root/test/oo2" -B "$build/oo2" -Dooe-6502_DIR="$OOE_6502_BUILD" >"$build/oo2-configure.log" 2>&1 ||
         { cat "$build/oo2-configure.log"; return 1; }
     grep -E "test API|OO-2 kit" "$build/oo2-configure.log"

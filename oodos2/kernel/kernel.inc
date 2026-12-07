@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 24                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24)
+OS_BUILD        = 25                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -161,10 +161,12 @@ OFH_VER         = 6                    ; 2: its version: OFH_VERSION (another is
 OFH_BASE        = 8                    ; 2: the page it is linked at: OFS_BASE's
 OFH_PAGES       = 10                   ; 2: its pages, the BSS's too
 OFH_BSS         = 12                   ; 2: the BSS's first page, from OFH_BASE's: the file holds no more
+OFH_DBANK       = 14                   ; 2: (4) the data bank, a bank of its pages (+15 0): DBR in ofs_enter
 OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
 OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +72 on 0
 OFH_SIZE        = 80
-OFH_VERSION     = 3                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68)
+OFH_VERSION     = 4                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
+                                       ;  4: the data bank at +14, for oocc's C, hw/future/d2-switch.md's DS1)
 OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
@@ -492,7 +494,7 @@ UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bi
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
 .global k_desc, k_live
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
-.global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_pages, ofs_enter, ofs_res
+.global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_dbr, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices, s_brk_one, s_brk_mon
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
 .global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle

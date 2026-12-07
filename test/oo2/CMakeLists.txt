@@ -130,6 +130,10 @@ file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_
 # format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05): its merge commit, by hash, since oodos2/Makefile
 # reads the line below as lowercase hex.
 set(OOFS_PIN 2e75c899a7bf3286ce98f1e1522f13afcbc2f5c5)
+# (DS1, hw/future/d2-switch.md) oocc, the C compiler OODOS 2.x's C moves to, at a commit on oocc's main, by hash
+# (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that commit's
+# source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md, section 4).
+set(OOCC_PIN 3b32b042706015b0f76065e6b67258169a314e7d)
 if(NOT OOFS_REPO)
     if(DEFINED ENV{OOFS_REPO})
         set(OOFS_REPO "$ENV{OOFS_REPO}")
@@ -171,7 +175,10 @@ set(FS_DIR "${OODOS_ROOT}/oodos2/fs")
 add_library(oo2_fs_host STATIC "${FS_DIR}/fs.c" "${FS_DIR}/cpm.c" host/host_kio.c host/host_os.c "${PROGS_DIR}/fstest.c")
 target_include_directories(oo2_fs_host PUBLIC host PRIVATE "${OODOS_ROOT}/oodos2/include" "${FS_DIR}")
 target_compile_definitions(oo2_fs_host PRIVATE FST_HOST _DEFAULT_SOURCE)
-target_compile_options(oo2_fs_host PRIVATE -Wall -Wextra)
+# (DS1) Its warnings are errors: the 65C816's code in fs.c and ld.c (crosses(), the layout checks) is guarded by
+# the compilers' own names (__VBCC__, __OOCC_LARGE__), and a guard that let it into the host build would cast a
+# host pointer to 32 bits, a warning, which the host's runs alone wouldn't notice (d2-switch.md, DS1's must-fail).
+target_compile_options(oo2_fs_host PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(oo2_fs_host PUBLIC oofs_host)
 set_target_properties(oo2_fs_host PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 
@@ -184,7 +191,7 @@ set_target_properties(oofs.tool PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON 
 
 # OOFS.BIN, by vbcc in Docker (build.sh oofs: liboofs patched as S1's trial is, in a copy).
 set(OOFSBIN_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oofsbin")
-file(GLOB FS_SOURCES CONFIGURE_DEPENDS "${FS_DIR}/*")
+file(GLOB FS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS "${FS_DIR}/*")
 add_custom_command(
     OUTPUT "${OOFSBIN_BUILD}/OOFS.BIN" "${OOFSBIN_BUILD}/OOFS.sym" "${OOFSBIN_BUILD}/OOFS.map"
     COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" oofs "${OOFS_SRC}" "${OOFSBIN_BUILD}"
@@ -193,6 +200,49 @@ add_custom_command(
             "${OODOS_ROOT}/test/s1/oofs-int16.patch"
     COMMENT "OOFS.BIN, liboofs and the file group (vbcc -O0, in Docker)")
 add_custom_target(oo2_oofsbin ALL DEPENDS "${OOFSBIN_BUILD}/OOFS.BIN")
+
+# (DS1, hw/future/d2-switch.md) oocc at OOCC_PIN, built natively from its source and cached per pin by
+# tools/toolchain/oocc.sh (OOCC_REPO, or the environment's, default ~/workspace/oocc: read by git archive, never
+# changed), and called by full path only, never on PATH: its tools share cc65's names, and the kernel and the ca65
+# programs here are the system's cc65's. OOFS.BIN and the shell by oocc's large model at -O, linked in every build
+# (oo2_oocc), not yet run: DS2 runs OOFS.BIN, DS3 the programs.
+#
+# OODOS_CC chooses the compiler of the OOFS.BIN and the shell the cards carry: vbcc (the default until DS2) or oocc.
+# The test programs stay vbcc's until DS3, and test_oo2_fs reads vlink's symbols until DS2 (fs_rig.h), so under
+# oocc the suite isn't expected to pass yet.
+set(OODOS_CC vbcc CACHE STRING "the C compiler of the cards' OOFS.BIN and shell: vbcc or oocc (d2-switch.md)")
+set_property(CACHE OODOS_CC PROPERTY STRINGS vbcc oocc)
+if(NOT OODOS_CC MATCHES "^(vbcc|oocc)$")
+    message(FATAL_ERROR "OODOS_CC is '${OODOS_CC}': vbcc or oocc")
+endif()
+set(OOCC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oocc")
+file(CONFIGURE OUTPUT "${OOCC_BUILD}/pin.txt" CONTENT "${OOCC_PIN}\n") # (touched only when the pin moves)
+set(OOCC_SH "${OODOS_ROOT}/tools/toolchain/oocc.sh")
+if(DEFINED OOCC_REPO)
+    set(OOCC_ENV ${CMAKE_COMMAND} -E env "OOCC_REPO=${OOCC_REPO}")
+else()
+    set(OOCC_ENV)
+endif()
+file(GLOB OOCC_FS_SOURCES CONFIGURE_DEPENDS "${FS_DIR}/oocc/*")
+file(GLOB OOCC_LIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/oocc/*")
+add_custom_command(
+    OUTPUT "${OOCC_BUILD}/oofsbin/OOFS.BIN" "${OOCC_BUILD}/oofsbin/OOFS.lbl" "${OOCC_BUILD}/oofsbin/OOFS.map"
+    COMMAND ${OOCC_ENV} sh "${OOCC_SH}" oofs "${OOFS_SRC}" "${OOCC_BUILD}/oofsbin"
+    DEPENDS ${FS_SOURCES} ${OOCC_FS_SOURCES} "${OODOS_ROOT}/oodos2/include/os.h" "${OOCC_SH}"
+            "${OOCC_BUILD}/pin.txt"
+    COMMENT "OOFS.BIN by oocc (large model, -O): linked, not yet run (d2-switch.md, DS1)"
+    VERBATIM)
+set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
+file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
+add_custom_command(
+    OUTPUT "${OOCC_BUILD}/SHELL/SHELL.816"
+    COMMAND ${OOCC_ENV} sh "${OOCC_SH}" prog816 "${OOCC_BUILD}/SHELL" SHELL "${SHELL_DIR}/shell.h"
+            "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c"
+    DEPENDS ${SHELL_SOURCES} ${OSLIB_SOURCES} ${OOCC_LIB_SOURCES} "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+    COMMENT "SHELL.816 by oocc (cl65 -t oodos -O): linked, not yet run (d2-switch.md, DS1)"
+    VERBATIM)
+add_custom_target(oo2_oocc ALL DEPENDS "${OOCC_BUILD}/oofsbin/OOFS.BIN" "${OOCC_BUILD}/SHELL/SHELL.816")
+message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh); the cards' OOFS.BIN and shell by ${OODOS_CC}")
 
 # ---- the programs: each a .816 ----------------------------------------------------------------------------------
 # oo2_asm816(NAME SOURCE [BUF]): progs/SOURCE by ca65, made NAME.816 by mk816.py from ld65's links by prog1.cfg: one
@@ -261,8 +311,6 @@ oo2_c816(MEMT "${PROGS_DIR}/memt.c")
 oo2_asm816(SPIN spin.s)
 oo2_c816(LETTER "${PROGS_DIR}/letter.c")
 oo2_c816(STRESS "${PROGS_DIR}/stress.c")
-set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
-file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
 oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
@@ -363,10 +411,20 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
+# (DS1) The OOFS.BIN and the shell the cards carry: OODOS_CC's.
+if(OODOS_CC STREQUAL "oocc")
+    set(CARD_OOFSBIN "${OOCC_BUILD}/oofsbin/OOFS.BIN")
+    set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
+    set(CARD_SHELL "${OOCC_BUILD}/SHELL/SHELL.816")
+else()
+    set(CARD_OOFSBIN "${OOFSBIN_BUILD}/OOFS.BIN")
+    set(CARD_OOFSSYM "${OOFSBIN_BUILD}/OOFS.sym")
+    set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
+endif()
 set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_BUILD}/BOOT.BIN"
-                 "${OOFSBIN_BUILD}/OOFS.BIN" "${PROGS_BUILD}/SHELL.816")
+                 "${CARD_OOFSBIN}" "${CARD_SHELL}")
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
-                 --oofsbin "${OOFSBIN_BUILD}/OOFS.BIN" --shell "${PROGS_BUILD}/SHELL.816")
+                 --oofsbin "${CARD_OOFSBIN}" --shell "${CARD_SHELL}")
 set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
@@ -402,8 +460,8 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
-            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "OOFS.BIN=${OOFSBIN_BUILD}/OOFS.BIN"
-    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OOFSBIN_BUILD}/OOFS.BIN" "${OODOS_ROOT}/tools/mkcard.py"
+            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "OOFS.BIN=${CARD_OOFSBIN}"
+    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${CARD_OOFSBIN}" "${OODOS_ROOT}/tools/mkcard.py"
     COMMENT "S8's card with no SYSTEM.OOF")
 set(CPMCARD_ARGS --command "FSTEST.816=${PROGS_BUILD}/FSTEST.816")
 foreach(i ${CPM_IMAGES})
@@ -420,7 +478,7 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
-add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
+add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_oocc oo2_progs oo2_images oo2_cpmimages)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [DEFS...]): test_NAME.cpp, booting progcard.img (and card.img for the kernel's console).
@@ -466,7 +524,7 @@ oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
 oo2_progtest(oo2_sound OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 
 # S6's: the OO-2's logs and volumes against the host's (oo2_fs_host), and fsck.oofs on what the OO-2 wrote.
-oo2_progtest(oo2_fs OODOS_FS_IMAGES="${FS_IMAGES}" OODOS_OOFS_SYM="${OOFSBIN_BUILD}/OOFS.sym"
+oo2_progtest(oo2_fs OODOS_FS_IMAGES="${FS_IMAGES}" OODOS_OOFS_SYM="${CARD_OOFSSYM}"
              OODOS_FSCK="$<TARGET_FILE:fsck.oofs>" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/fsscratch")
 target_link_libraries(test_oo2_fs PRIVATE oo2_fs_host)
 add_dependencies(test_oo2_fs fsck.oofs)

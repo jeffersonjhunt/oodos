@@ -7,16 +7,19 @@
 ;   +0   "OOFS"
 ;   +4   the header's length (80)        +6  its version (OFH_VERSION: the kernel refuses another)
 ;   +8   the page it is linked at        +10 its pages, BSS included     +12 the BSS's first page, from +8's
+;   +14  (4) the data bank: DBR while the C runs
 ;   +16  the entries: JMLs the kernel calls by JSL (fs_init, fs_call, fs_end; S7's ld_call, the loader)
 ;   +32  the imports: JMLs the kernel fills with its far entries' addresses (the block layer's, the page allocator's,
 ;        the clock's at +64, and S7's kf_own at +68)
 ;   +72  reserved, 0
 ; Version 3 (S7 merged with the clock): the clock's import (version 2 on the RTC's branch) and the loader's entry
-; and kf_own (version 2 on S7's) together; the kernel loads version 3 only, as it is built with this image.
+; and kf_own (version 2 on S7's) together. Version 4 (DS1, hw/future/d2-switch.md): +14 the data bank, which the
+; kernel's shim sets DBR to; this head says bank 3, as the shim always set, vbcc's code never reading DBR, so one
+; kernel loads both this build and oocc's (oocc/head.s). The kernel loads version 4 only.
 ;
 ; The ABI at the boundary (the kernel's shim, kernel/fs.s's ofs_enter): an entry is called by JSL in native mode, A, X
 ; and Y 16 bits, decimal clear, D a pool page the kernel holds for this image (vbcc's pseudo-registers, linked at 0
-; below, are reached through it), the data bank $03, S the kernel's own stack (8 KB). The C function's argument, a
+; below, are reached through it), the data bank +14's ($03), S the kernel's own stack (8 KB). The C function's argument, a
 ; pointer to the kernel's struct fs_args (bank 1), is in A (low word) and X (high), vbcc's convention; its result
 ; (unsigned) comes back in A. An import is called the same way back: the thunks below put vbcc's pointer argument
 ; (A/X) into the far entries' form (A/Y), and the far entries keep D and the data bank.
@@ -24,11 +27,11 @@
         section "OFSHEAD","acrx"
         byte    "OOFS"                  ; +0
         word    80                      ; +4: the header's length
-        word    3                       ; +6: its version (3: the clock's import, S7's loader entry and kf_own)
+        word    4                       ; +6: its version (4: the data bank at +14)
         word    $0300                   ; +8: the page it is linked at (oofs.cmd)
         word    img_pages               ; +10: every page it takes, the BSS's too
         word    bss_page                ; +12: the BSS's first page, counted from +8's (the kernel zeroes from there)
-        word    0                       ; +14: reserved
+        word    3                       ; +14: the data bank: 3, as before (vbcc's code never reads DBR)
         jml     >_fs_init               ; +16: the entries
         jml     >_fs_call               ; +20
         jml     >_fs_end                ; +24

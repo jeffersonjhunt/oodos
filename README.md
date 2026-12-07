@@ -77,7 +77,11 @@ oofs's `oofs` command from the same tree to put their `.816` programs on a volum
 `tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. S9's CP/M tests make their
 images with cpmtools and read back what the OO-2 wrote with it, in a second container, `oodos-cpmtools:dev`
 (`tools/toolchain/cpmtools.Dockerfile`, Debian's cpmtools and mtools; `tools/toolchain/build.sh cpmtools-image`
-builds it, and the first run builds it if it isn't there, its apt the only network used).
+builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's C is moving
+from vbcc to oocc ([hw/future/d2-switch.md](hw/future/d2-switch.md)): the build also links `OOFS.BIN` and the shell
+by oocc, at the commit `OOCC_PIN` names, built natively from `OOCC_REPO` (default `~/workspace/oocc`, read by `git
+archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by `tools/toolchain/oocc.sh`; its tools are called
+by full path, never put on `PATH`. `-DOODOS_CC=oocc` puts oocc's on the cards, which runs from stage DS2.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):
