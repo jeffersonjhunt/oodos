@@ -141,10 +141,11 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     REQUIRE(m.start("CTEST", "type two keys: "));
 
     // What it said so far: the versions (OODOS's, the ROM's and the record's, from the banner's), the block's
-    // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer.
+    // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer, (DS2c) a nested
+    // conditional's long and pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.2 build 31, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.2 build 32, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.2, build left 65535\r\n",
@@ -152,6 +153,8 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
         "function $0042: error 1\r\n",
         "function $01FF: error 1\r\n",
         "through a pointer: 42\r\n",
+        "nested ?:, a long's high word: 4660\r\n", // (DS2c: d2-switch.md's ask 6, $1234)
+        "nested ?:, the pointer chosen: 1\r\n",
         "controls: A\tB\aC\bD\r\n", // COM1 is sent every byte as it is
         "status, no key: 0\r\n",
     };
