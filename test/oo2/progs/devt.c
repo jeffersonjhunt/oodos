@@ -337,7 +337,7 @@ static void one(char *c)
         for (;;)
             ;
     } else if (is(w, "brk")) {
-        void (*f)(void) = (void (*)(void))(void *)brkcode;
+        void (*f)(void) = (void (*)(void))(unsigned long)brkcode; /* (through an integer: code isn't data) */
         put("brk");
         nl();
         f();

@@ -149,7 +149,7 @@ contract:
   fits; a direct 640 screen (600 KB) doesn't, and is drawn by commands. `VID_MAP` with no room left is `E_APERTURE`:
   unmap a surface first. `VSF_MAPPABLE` places a surface where the aperture reaches from the start; the card moves
   another there at its first `VID_MAP`.
-- **In C,** a surface may cross a bank, and vbcc's pointer arithmetic doesn't carry into the bank: reach a byte by
+- **In C,** a surface may cross a bank, and a pointer's arithmetic doesn't carry into the bank (it wraps within it): reach a byte by
   its address as an `unsigned long`, then a pointer.
 
 ```c

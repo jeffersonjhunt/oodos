@@ -7,10 +7,13 @@
 #                                            e.g. `git archive` of oofs main) into OUT: s1.bin, the map, warnings.txt
 #   build.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank]
 #                                            (stage S7, hw/future/s7-loader.md) a .816 program, by vbcc at -O0 with
-#                                            oodos2/lib, made by tools/mk816.py from vlink's links, into OUT: NAME.816,
-#                                            NAME.sym (the reference link's), make.log. FAR's code goes in a second
-#                                            code segment; -databank puts the data on a bank's start; (S8) a .h among
-#                                            them is copied beside the sources, not compiled (the shell's shell.h)
+#                                            oodos2/lib (Makefile.vbcc), made by tools/mk816.py from vlink's links,
+#                                            into OUT: NAME.816, NAME.sym (the reference link's), make.log. FAR's
+#                                            code goes in a second code segment; -databank puts the data on a
+#                                            bank's start; (S8) a .h among them is copied beside the sources, not
+#                                            compiled (the shell's shell.h).
+#                                            (DS3, hw/future/d2-switch.md) vbcc's, kept until DS5: the programs are
+#                                            oocc's (tools/toolchain/oocc.sh prog816)
 #   build.sh oofs OOFS OUT                   (stage S6, hw/future/s6-oofs.md) OOFS.BIN, liboofs from OOFS (a tree
 #                                            holding lib/ and include/: `git archive` of oofs at its pin) with
 #                                            oodos2/fs's file group, by vbcc at -O0 (oodos2/fs/Makefile.vbcc), into
@@ -108,7 +111,7 @@ if [ "${1:-}" = prog816 ] && [ $# -ge 4 ]; then
     tar rf "$tmp/in.tar" -C "$tmp" src
     docker run --rm -i --network none oodos-s1-vbcc:dev sh -c "
         mkdir -p /work && tar xf - -C /work &&
-        make -C /work/oodos2/lib 816 SRC='$srcs' FAR='$fars' DATABANK='$databank' NAME='$name' OUT=/work/out \
+        make -C /work/oodos2/lib -f Makefile.vbcc 816 SRC='$srcs' FAR='$fars' DATABANK='$databank' NAME='$name' OUT=/work/out \
             > /work/make.log 2>&1
         echo \"make exit \$?\" >> /work/make.log
         mkdir -p /work/out && cp /work/make.log /work/out/ &&

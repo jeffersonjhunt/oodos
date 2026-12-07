@@ -50,7 +50,7 @@ direct page and stack in bank 0. For more, it asks group `$02`
 
 - **The unit is a page**, 256 bytes; a block is whole pages and starts on one. That is the kernel's own unit, the one
   the loader gives segments in, so nothing is rounded twice.
-- **A block is within one bank unless the program asks otherwise.** vbcc's objects never cross a bank
+- **A block is within one bank unless the program asks otherwise.** A C object never crosses a bank
   ([chapter 4](04-c-wrappers.md#rules-for-c)), and code reaches a block by 16-bit addresses only if it is in one bank,
   so that is the default: up to 256 pages, a whole bank. `MAF_BANK` puts a block on a bank's start (with 256 pages,
   the bank is the program's); `MAF_INBANK` puts it in a bank the program names, its data segment's for instance, so

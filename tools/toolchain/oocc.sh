@@ -12,10 +12,15 @@
 #                                with oodos2/fs/head.s by oodos2/fs/oofs.cfg (oodos2/fs/Makefile) into OUT: OOFS.BIN,
 #                                OOFS.map, OOFS.lbl (ld65's labels), warnings.txt, make.log. (DS2) The OOFS.BIN the
 #                                cards carry.
-#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]
-#                                (DS1) a .816 by cl65 -t oodos -O with oodos2/lib's os.c and oodos2/lib/oocc's
-#                                os_call, into OUT: NAME.816, NAME.map, make.log (-far's files are compiled with the
-#                                rest: oocc's one code segment holds 64 KB). Linked, not yet run (DS3 runs it).
+#   oocc.sh oslib OUT            (DS3) OUT/os.lib: oodos2/lib's wrappers, os.c and oscall.s (os_call in ca65), by
+#                                oodos2/lib's Makefile
+#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank]
+#                                (DS1) a .816 by cl65 -t oodos -O with os.lib (the environment's OSLIB, or one built
+#                                into OUT), by oodos2/lib's Makefile, into OUT: NAME.816, NAME.map, make.log. (DS3)
+#                                The programs' build. -far's files go in a second code segment (CODE2: --code-name),
+#                                which the loader puts in a bank of its own; a .h is found beside the sources, not
+#                                compiled; -databank (vbcc's: the data on a bank's start) has no o816 equivalent and is
+#                                ignored (d2-switch.md, section 4)
 #
 # The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
 # repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
@@ -84,21 +89,41 @@ if [ "$1" = oofs ] && [ $# -eq 3 ]; then
     exit 0
 fi
 
+if [ "$1" = oslib ] && [ $# -eq 2 ]; then
+    mkdir -p "$2"
+    out=$(cd "$2" && pwd)
+    if make -C "$root/oodos2/lib" oslib OOCC="$dir" LIBOUT="$out" > "$out/make.log" 2>&1; then
+        echo "make exit 0" >> "$out/make.log"
+    else
+        echo "make exit $?" >> "$out/make.log"
+        cat "$out/make.log" >&2
+        exit 1
+    fi
+    [ -f "$out/os.lib" ]
+    exit 0
+fi
+
 if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     mkdir -p "$2"
     out=$(cd "$2" && pwd)
     name=$3
     shift 3
     srcs=""
+    fars=""
+    far=0
     for f in "$@"; do
         case "$f" in
-        -far | -databank) continue ;;  # (vbcc's options: oocc's one code segment and o816 need neither)
+        -far) far=1; continue ;;
+        -databank) continue ;;          # (vbcc's: o816 bank-aligns no data segment smaller than a bank)
         *.h) continue ;;                # (a header the sources include, found beside them)
         esac
-        srcs="$srcs $(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
+        f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
+        if [ $far = 1 ]; then fars="$fars $f"; else srcs="$srcs $f"; fi
     done
+    oslib=${OSLIB:-$out/os.lib}
     # shellcheck disable=SC2086
-    if make -C "$root/oodos2/lib/oocc" OOCC="$dir" OUT="$out" NAME="$name" SRC="$srcs" > "$out/make.log" 2>&1; then
+    if make -C "$root/oodos2/lib" OOCC="$dir" OUT="$out" LIBOUT="$out" OSLIB="$oslib" NAME="$name" SRC="$srcs" \
+            FAR="$fars" > "$out/make.log" 2>&1; then
         echo "make exit 0" >> "$out/make.log"
     else
         echo "make exit $?" >> "$out/make.log"
@@ -109,5 +134,6 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     exit 0
 fi
 
-echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]" >&2
+echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh oslib OUT |" \
+     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank]" >&2
 exit 2

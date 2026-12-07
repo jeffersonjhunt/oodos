@@ -8,8 +8,8 @@ each have a bank, its code more than one, and none of it assumes where it was li
 [hw/future/s7-loader.md](../../hw/future/s7-loader.md).
 
 `.816` isn't tied to a compiler or a linker. [`tools/mk816.py`](../../tools/mk816.py) makes one from any linker that
-can put each segment at a base it is given and write each to a file of its own; ld65 (ca65's) and vlink (vbcc's)
-both do, and [how a .816 is made](#how-a-816-is-made) says how. Everything is little-endian. Nothing in the file is
+can put each segment at a base it is given and write each to a file of its own (ld65, ca65's, does), and a linker
+may write one itself, as oocc's ld65 does for C: [how a .816 is made](#how-a-816-is-made) says how. Everything is little-endian. Nothing in the file is
 padding: a reserved field is 0, and a loader refuses one that isn't.
 
 ## The header
@@ -75,7 +75,7 @@ A segment's own code may use 16-bit addresses within it (`JSR`, `JMP`, a branch)
 |---|---|---|
 | 1, high | one byte: an address's high byte (an `LDA abs` or a `PEA`'s, a 16-bit pointer's) | the target's page in its bank: its address's bits 8-15 |
 | 2, bank | one byte: an address's bank (an `LDY #^x`, a `.bankbyte`) | the target's bank |
-| 3, long | three bytes: a 24-bit address (a `JSL`'s, a `.faraddr`, vbcc's pointer's first three) | the target's address, the carry going up into the bank |
+| 3, long | three bytes: a 24-bit address (a `JSL`'s, a `.faraddr`, a C pointer's first three) | the target's address, the carry going up into the bank |
 
 The field holds **the address less its target segment's base**, an offset in the target as if it were at 0; OODOS
 adds the base it chose. A high byte's sum keeps 8 bits (the page wraps in its bank: a 16-bit `start - 1` holds
@@ -136,18 +136,20 @@ python3 -I tools/mk816.py -o PROG.816 \
 `--seg NAME=KIND` names each segment, in order, with `bss=` its BSS bytes after its file bytes (a number, a symbol,
 or one symbol less another) and `align=bank` to start on a bank. `--link` is the linker's command, run once a link
 with `{NAME}` each segment's base and `{dir}` a directory of its own; `--file` names the file a segment's bytes are
-in after it; `--syms` the linker's symbol file, in ld65's `-Ln` or vlink's `-symfile` form, for `--entry` (a symbol,
+in after it; `--syms` the linker's symbol file, in ld65's `-Ln` form (or vlink's `-symfile`), for `--entry` (a symbol,
 or `SEG+N`) and `bss=`. `--stack` and `--dp` set the header's; `--dump FILE` prints a `.816` as the loader reads it.
 
 **ca65 and ld65:** a config with a memory area for each segment, at `B_name` and written to `"%O.name"`; BSS after
 DATA in the same area (`define = yes` gives `__BSS_SIZE__`); the direct page's variables in a `ZEROPAGE` at 0 and in
 no file. [`test/oo2/progs/prog816.cfg`](../../test/oo2/progs/prog816.cfg) is one.
 
-**vbcc and vlink:** [`oodos2/lib/prog816.cmd`](../../oodos2/lib/prog816.cmd), linked by vlink's `-b rawbin1
--multifile`, which writes each section to a file of its own; [`crt816.s`](../../oodos2/lib/crt816.s), the start (no
-BSS loop: the loader has zeroed it); the pseudo-registers at offset 0 of the direct page. `tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]` builds one in vbcc's image:
-`-far` files' code goes to a second code segment on a bank of its own, and `-databank` starts the data on a bank.
+**C, by oocc:** oocc's ld65 writes the `.816` itself (its `o816` output format), by oocc's `oodos.cfg`: each memory
+area a segment, the entry, the data bank's segment and the stack named in its `FORMATS`, and the relocations found as
+`mk816.py` finds them, by linking again with the segments moved. `tools/toolchain/oocc.sh prog816 OUT NAME a.c ...
+[-far b.c ...]` builds one ([chapter 4](04-c-wrappers.md#how-a-c-program-is-built)): `-far` files' code goes to a
+second code segment. `o816` starts a segment on a bank only if it is a whole bank, so a C program's segments go where
+the loader places them.
 
-A program in C reaches across banks with nothing special: vbcc's pointers are 24 bits, its calls `JSL`, its data
+A program in C reaches across banks with nothing special: its pointers are 24 bits, its calls `JSL`, its data
 reached by long addresses. Initialised data holding pointers, to constants, to data or to functions in either code
 segment, is relocated as any other field.

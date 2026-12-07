@@ -8,10 +8,10 @@
 # to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing
 # the card again with mksyscard.py.
 #
-# What each piece needs: the kernel ca65 and ld65 (cc65); OOFS.BIN by CC816: oocc (the default from
-# hw/future/d2-switch.md's DS2) needs only oocc's repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN
-# by tools/toolchain/oocc.sh, and vbcc (kept until DS5) Docker and the toolchain's image (tools/toolchain/build.sh);
-# the shell, by vbcc until DS3, Docker and that image; mkfs.oofs and oofs, built here with the host's cc from oofs at
+# What each piece needs: the kernel ca65 and ld65 (cc65); OOFS.BIN and the shell by CC816: oocc (the default, from
+# hw/future/d2-switch.md's DS2 for OOFS.BIN and DS3 for the shell) needs only oocc's repository (OOCC_REPO), built at
+# test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh, and vbcc (kept until DS5) Docker and the toolchain's
+# image (tools/toolchain/build.sh); mkfs.oofs and oofs, built here with the host's cc from oofs at
 # the pin the tests use (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive.
 
 ROOT      := $(abspath ..)
@@ -52,9 +52,14 @@ else
 $(error CC816 is '$(CC816)': oocc or vbcc)
 endif
 
-# (DS2) The shell by vbcc under either, until d2-switch.md's DS3.
+# (DS3) The shell by CC816 too: oocc's code in one segment, vbcc's in two (-far).
+ifeq ($(CC816),oocc)
+$(O)/shell/SHELL.816: FORCE
+	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c shell/cmds.c shell/tab.c
+else
 $(O)/shell/SHELL.816: FORCE
 	sh $(ROOT)/tools/toolchain/build.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c shell/tab.c
+endif
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \

@@ -1,6 +1,6 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
-**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`), DS2 is merged (`4e8888e`); DS2b, a stage the owner added on 2026-12-07, is built on `feat/ds2b-oocc-free`: "DS1, as built", "DS2, as built" and "DS2b, as built", at the end.** The owner ruled on 2026-12-07:
+**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`), DS2 is merged (`4e8888e`), DS2b, a stage the owner added on 2026-12-07, is merged (`08d7638`); DS3 is built on `feat/ds3-progs-oocc`: "DS1, as built" to "DS3, as built", at the end.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -354,7 +354,7 @@ ca65 and independent.
 
 Asks for oocc's agent, relayed by the owner. **None blocks DS1;** the first is wanted before DS2. **Asks 1 and 3 are
 delivered** (oocc `main` `6be65386`, "oodos's asks 1 and 2" in oocc's numbering; taken by DS2b, below); 2, 4 and 5 are
-open.
+open, and (DS3) 6.
 
 1. **A freestanding large-model start for an image with no `crt0`.** OOFS.BIN is entered by the kernel, not by a
    program's start: it needs `string.h`'s functions and the runtime helpers, no system layer, no heap, no `crt0`,
@@ -380,6 +380,12 @@ open.
 5. **For `mk816.py`'s later retirement, not for this switch:** `o816` able to make an `rw` memory area a code
    segment (a ca65 program's one segment that is both its code and its data bank), and to bank-align a data segment
    smaller than a bank (TWO's `-databank`, ASM's `align=bank`).
+6. **(DS3) A miscompile to fix:** a conditional whose first arm is an integer constant widened to a pointer (or a
+   `long`), and whose second arm is another conditional, `c ? 0 : o ? p : q`: at `6be65386`, with `-O` or without, the
+   inner conditional's first arm jumps into the constant's widening, so its result's high word (a pointer's bank) is
+   replaced (`ldx #$0000`; for a `long`, the 0's sign extension). Found by FSTEST (DS3, below); a cast on the 0, or
+   the inner conditional on its own, compiles right. Wanted before the next pin move: OODOS's C has no other case of
+   it today (DS3's scan), but nothing stops a new one.
 
 **Not asked:** the code split itself (no file is near 60 KB); the large model's pointer kept in `r0` across accesses
 (C4(e)'s untried candidate) or any speed work (question 2); a missing library function (none: everything the link
@@ -575,3 +581,75 @@ asks, and `OOFS.BIN` switched to oocc's freestanding library.
   before each use, so that break is harmless today by layout. It would show once the C keeps `r4`-`r7`, where
   `r7` meets the console's `sc_on` at `$1E`.
 - **Build 27.**
+
+## DS3, as built (`feat/ds3-progs-oocc`, 2026-12-07) ##
+
+- **The library:** `oodos2/lib`'s `Makefile` and `oscall.s` are oocc's now (DS1's `oodos2/lib/oocc/` moved up);
+  vbcc's are kept beside them until DS5 as `Makefile.vbcc` and `oscall-vbcc.s`, which `build.sh prog816` runs.
+  `os.lib` is an `ar65` archive of `os.c` and `oscall.s` (`oocc.sh oslib OUT`), built once in test/oo2's build and
+  linked by every program; `oocc.sh prog816` builds one into its `OUT` when the environment gives no `OSLIB`.
+- **The programs:** `OODOS_CC` (CMake) and `CC816` (`oodos2/Makefile`) choose OOFS.BIN, the shell and the C test
+  programs together, `oocc` by default; vbcc's are built only when chosen. `oocc.sh prog816`'s `-far` files go in
+  `CODE2` (`--code-name`), a second code segment (TWO's far half); `-databank` is ignored, as section 4 says. The
+  shell is one code segment under oocc (no `-far`); vbcc's keeps its two. The build target `oo2_oocc` holds only
+  OOFS.BIN now: the shell is `oo2_progs`'s, run by every suite.
+- **The casts:** VIDT's, SNDT's, DEVT's and MEMT's call of a `BRK` in data go through `unsigned long`. **TWO can't
+  take `main`'s address under oocc at all**, through an integer or not, so its banks line compares `near_twice`,
+  another function of `two.c`'s code segment.
+- **`cmds.c`'s six unused parameters:** `a = a;`, not `(void)a;`, which vbcc warns of ("statement has no effect",
+  warning 153), and a warning fails vbcc's build too.
+- **The probe:** `tools/os_layout.py`, check.sh's step 9 (`os-layout`), so step 9 now needs `OOCC_REPO` too. It
+  compiles one file by `cl65 -t oodos -O -S`, every struct's `sizeof` and each field's `offsetof` as a table of
+  `.dword`s, reads them back from the assembly and compares each with os.inc's: 38 structs, 311 sizes and offsets
+  (`os_regs`, `os_call`'s result, has no layout in os.inc). A struct or field it doesn't know fails it.
+- **The words:** README's lines; the Guide's chapter 4 ("How a C program is built": oocc, `oocc.sh`, `os.lib`, the
+  start; "The direct page": 64 bytes, `r0`-`r3` and `r4`-`r7`, no rewriting; "Rules for C": no cast between a data
+  and a function pointer, `main`'s address, the library's cost), its README's two rows, and chapter 2's, 6's ("C, by
+  oocc": ld65's `o816`) and 8's lines made compiler-neutral.
+- **The direct-page guard** (the owner's addition): `test_oo2_fs`'s
+  `oofs_bin_is_entered_on_its_own_direct_page_not_the_kernels`. In `test_oo2_fs` because it alone is given
+  OOFS.BIN's link labels (`fs_rig.h`), and the guard is on OOFS.BIN's entry, not on a program's call. It types `dir
+  SYSTEM:/` at the shell, stops at `_fs_call`'s first instruction (`break_at_long`, no timing), and wants D to be
+  the word at the kernel's `ofs_dp` and not `OS_DP`. With `ofs_enter`'s `tcd` taken out (scratch, reverted): "D F900
+  at fs_call, ofs_dp 2200", both checks fail; restored, it passes.
+- **Where the plan was wrong:**
+  1. **TWO's banks:** `test_oo2_run` checked "code/code2 differ, code/data differ, code2/data differ", which held
+     only by vbcc's `align=bank`. Under oocc the loader put the data in the code's bank ("code/data SAME"). The
+     line is now said and found, not compared (section 4 accepted losing `-databank`; ASM.816 keeps a bank-aligned
+     code and data segment). Section 8's ask 5 would give the check back.
+  2. **A miscompile** (section 8, ask 6): FSTEST's `fm.path = card ? 0 : own ? w[1] : w[2]` came out with bank 0 for
+     `mountown`, so `test_oo2_fs` failed four of its cases on E_BADNAME. Worked round in `fstest.c` (the two
+     conditionals apart), with a comment. A scan of every statement with two conditionals in OODOS's C (OOFS.BIN's
+     `fs.c`, `cpm.c`, `ld.c` and liboofs at its pin, the shell, `os.c`, the programs) found no other: the rest are
+     16-bit values throughout, or have the nested conditional first.
+- **The sizes** (reported, not pinned; vbcc `-O0` against oocc `-O`, the same sources; pages: each segment's, and a
+  run's with the 4 KB stack and the direct page). About 20 KB more each, nearly all oocc's start and exit pulling in
+  `stdio`'s streams and the heap (ask 4):
+
+  | program | vbcc file | oocc file | change | vbcc pages (segments; a run) | oocc pages (segments; a run) |
+  |---|---|---|---|---|---|
+  | SHELL | 37,660 | 60,210 | +22,550 (1.60x) | 194; 211 | 280; 297 |
+  | CTEST | 7,894 | 26,906 | +19,012 (3.41x) | 30; 47 | 104; 121 |
+  | FSTEST | 27,531 | 48,167 | +20,636 (1.75x) | 177; 194 | 257; 274 |
+  | LAUNCH | 13,527 | 33,494 | +19,967 (2.48x) | 51; 68 | 127; 144 |
+  | TWO | 9,327 | 28,508 | +19,181 (3.06x) | 35; 52 | 110; 127 |
+  | VIDT | 13,659 | 34,239 | +20,580 (2.51x) | 63; 80 | 143; 160 |
+  | SNDT | 22,018 | 44,862 | +22,844 (2.04x) | 97; 114 | 185; 202 |
+  | DEVT | 14,293 | 34,916 | +20,623 (2.44x) | 54; 71 | 134; 151 |
+  | MEMT | 12,335 | 32,339 | +20,004 (2.62x) | 55; 72 | 133; 150 |
+  | LETTER | 6,895 | 26,063 | +19,168 (3.78x) | 28; 45 | 102; 119 |
+  | STRESS | 8,878 | 28,059 | +19,181 (3.16x) | 34; 51 | 108; 125 |
+
+  Section 2's 170 and 253 pages were the shell before P4; P4's jobs took vbcc's to 194 segment pages. The oocc
+  shell: code 31,079, library 10,713, data 29,628 (8,514 in the file). Its stack: the whole of `test_oo2_shell`
+  passes with the shell linked at 256 bytes, oocc's least.
+- **The must-fails** (scratch, reverted; none committed):
+  - the shell's start: `os_call`'s `r1` at vbcc's offset 2: `proc_args()` gives a wrong pointer, Startup never runs,
+    `test_oo2_shell` fails ("Startup ran" not said, no prompt);
+  - an exit code: oocc's `crt0` (a scratch copy of the pin's cache) giving `exit()` 0 in place of `main`'s result:
+    `test_oo2_run` fails three cases ("run: code 0" for 9, 6 and 7);
+  - a block's layout: `struct mem_info`'s `free` and `largest` swapped: the probe names both, `test_oo2_memory`
+    fails 19 checks;
+  - the shell's stack: linked at 256 bytes with HELP made to recurse 60 deep: "OODOS: program 2 ended by a stack
+    overrun (its guard changed)", `test_oo2_shell` fails.
+- **Build 28.** P5 (`feat/p5-io`) raises `OS_BUILD` too: the two meet at merge.
