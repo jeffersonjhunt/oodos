@@ -382,7 +382,12 @@ static void command(void)
     if (same(c, "mount") || same(c, "mountown") || same(c, "card")) {
         int own = same(c, "mountown"), card = same(c, "card");
         fm.flags = (uint16_t)((card ? FSM_CARD : 0) | (nw > (own ? 2u : card ? 2u : 3u) ? FSM_RDONLY : 0));
-        fm.path = card ? 0 : own ? w[1] : w[2];
+        /* (Not "card ? 0 : own ? w[1] : w[2]": oocc at 6be65386 joins the inner ?: into the 0's widening to a
+         * pointer, so the path came out with bank 0: hw/future/d2-switch.md, DS3.) */
+        if (card)
+            fm.path = 0;
+        else
+            fm.path = own ? w[1] : w[2];
         fm.name = own ? 0 : w[1];
         e = fs_mount(&fm, &h);
         err(e);

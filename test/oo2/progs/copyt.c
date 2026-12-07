@@ -208,7 +208,7 @@ static unsigned bad(unsigned me, unsigned k)
 static unsigned stress(unsigned me, unsigned long seed)
 {
     char path[] = "IO:/STRESSn.TMP";
-    unsigned h, e, i, n, got;
+    unsigned h, e, n, got;
     unsigned long len = 0, o, pos, t0, calls = 0;
 
     path[10] = (char)('0' + me % 10u);
