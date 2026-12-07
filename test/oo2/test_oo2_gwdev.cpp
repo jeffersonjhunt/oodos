@@ -427,8 +427,8 @@ TEST(stick_and_strig_read_the_game_port_and_on_strig_traps)
     m.rig.run_for(ms(50));
     CHECK(m.said("PRINT \"S\"+\"=\";STICK(0);STICK(1);STICK(2);STICK(3)", "S= 10  200  30  255"));
     m.enter("NEW", 150);
-    for (const char *l : {"10 ON STRIG(2) GOSUB 100:STRIG(2) ON", "20 A=STRIG(0):IF A=0 THEN 20", "30 B=STRIG(0):C=STRIG(1)",
-                          "40 IF STRIG(1) THEN 40", "50 IF N=0 THEN 50", "60 PRINT \"T\"+\"=\";A;B;C;N:END",
+    for (const char *l : {"10 ON STRIG(2) GOSUB 100:STRIG(2) ON", "20 A=STRIG(0):IF A=0 THEN 20", "30 B=STRIG(0):C=STRIG(1):M=N",
+                          "40 IF STRIG(1) THEN 40", "50 IF N=0 THEN 50", "60 PRINT \"T\"+\"=\";A;B;C;M;N:END",
                           "100 N=N+1:RETURN"})
         m.enter(l, 60);
     m.enter("CLS", 150);
@@ -441,7 +441,7 @@ TEST(stick_and_strig_read_the_game_port_and_on_strig_traps)
     m.rig.run_for(ms(100));
     m.usb().set_game_buttons(0);
     const std::string row = m.until_row("T=", 3000);
-    CHECK(row == "T=-1  0 -1  1");
+    CHECK(row == "T=-1  0 -1  0  1"); // (M 0: A1 latched STRIG(0) before B1 trapped STRIG(2))
 }
 
 // N38 (1.x's on_key_traps_the_function_and_cursor_keys; the manual's pp. 145-148): ON KEY(1) and ON KEY(11) trap F1
