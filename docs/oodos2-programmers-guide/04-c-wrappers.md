@@ -117,53 +117,54 @@ int main(void)
     }
 ```
 
-Its `main` returns its exit code: the C runtime's start gives it to `os_exit`.
+Its `main` returns its exit code: the C runtime's start gives it to `exit()`, which ends the program by `OS_EXIT`
+with it.
 
 ## How a C program is built
 
-OODOS's C is built by vbcc for the 65C816 at `-O0` only, the optimiser being wrong at higher levels
-([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi); [hw/future/s1-toolchain.md](../../hw/future/s1-toolchain.md)).
-vbcc isn't part of this repository: it runs in a Docker image built from its author's distribution
-(`tools/toolchain/build.sh images`), and a program is built there:
+OODOS's C is built by **oocc**, a C compiler for the 65C816 derived from cc65, in its large data model at `-O`
+([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi), switched from vbcc by
+[hw/future/d2-switch.md](../../hw/future/d2-switch.md)). oocc isn't part of this repository:
+[`tools/toolchain/oocc.sh`](../../tools/toolchain/oocc.sh) builds it from its source, at the commit
+`test/oo2/CMakeLists.txt`'s `OOCC_PIN` names, once per machine, and says where. Its tools keep cc65's names, so they
+are called by that full path, never from `PATH`, where the system's cc65 builds the kernel. A program:
 
 ```sh
-tools/toolchain/build.sh prog816 OUT NAME a.c ... [-far b.c ...] [-databank]   # OUT/NAME.816
+tools/toolchain/oocc.sh prog816 OUT NAME a.c ... [-far b.c ...]     # OUT/NAME.816
 ```
 
 The program is a `.816` ([chapter 6](06-the-816-format.md)). The build
-([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C file to assembly, passes it through `dpcall.py`
-(below), assembles it with vasm, and links with vlink by `oodos2/lib/prog816.cmd`; then `tools/mk816.py` links it once
-a base and makes the `.816` from the links. What is linked:
+([`oodos2/lib/Makefile`](../../oodos2/lib/Makefile)) compiles each C file with `cl65 -t oodos -O` and links it by
+oocc's `oodos.cfg`; ld65 writes the `.816` itself. What is linked:
 
-- **`crt816.s`**, the start, which calls `main` and gives its result to `os_exit` (no BSS loop: the loader has
-  zeroed it);
-- **`oscall.s`**: `os_call`, the one wrapper in assembly;
-- **`os.c`**: the other wrappers, in C over `os_call`;
-- **`dpfix.s`**: `memcpy` and `___fmvn`, in place of libvc's, which reach their pointers through a direct page linked
-  at 0;
-- the program's own files, and vbcc's `libvc` for its integer helpers (a 32-bit multiply, a 16-bit divide).
+- **oocc's start** (`crt0`), which keeps the process ID and the command line, calls `main` (with `argc` and `argv`
+  split from the command line, which stays as it was for `proc_args()`), and gives its result to `exit()`;
+- **`os.lib`**: [`oscall.s`](../../oodos2/lib/oscall.s), `os_call`, the one wrapper in assembly, and
+  [`os.c`](../../oodos2/lib/os.c), the other wrappers, in C over `os_call`;
+- the program's own files, and oocc's library for what they call: its runtime helpers (the multiplies, divides and
+  calls through a pointer), `string.h` and the rest of C's library.
 
-A compiler warning fails the build. Its segments are its code, a second code segment for the `-far` files' code (on a
-bank of its own), its constants, its initialised data (on a bank's start with `-databank`) and its BSS, which the
-loader zeroes. The program starts with its command line in X and Y, which `proc_args()` gives too. Nothing in the C
-changes for code or data in another bank: vbcc's calls are `JSL`, its pointers 24 bits.
+A compiler warning fails the build. A program's segments are its code (up to a bank; a file with more is split by
+the compiler into further code segments), the library's code, a second code segment for the `-far` files' code, and
+its data segment: constants, initialised data and BSS together, at most 65,535 bytes, the data bank from the start.
+The loader places each segment and zeroes the BSS. The stack is 4 KB unless the link asks otherwise (`cl65
+--stack-size N`). Nothing in the C changes for code or data in another bank: calls are `JSL`, data pointers 24 bits,
+and the data bank is the data segment's whenever C runs.
 
-## The direct page and calls through a pointer
+## The direct page
 
-vbcc keeps its pseudo-registers (`r0`-`r31`, `btmp0`-`btmp3`, 80 bytes) in the direct page, and reaches them
-through D, so they are wherever OODOS put the program's direct page; `prog816.cmd` links them at offset 0. One thing
-vbcc does reaches them otherwise: **a call through a function pointer** goes by a stub holding `JMP [btmp3]`, an
-absolute indirect in bank 0, which reads the pointer at `btmp3`'s link address. OODOS gives each program its direct
-page from the pool at run time, so that address is never right.
-
-`oodos2/lib/dpcall.py` rewrites each such stub, in vbcc's assembly before vasm sees it, into one that reads the
-pointer through D and jumps by `RTL`, keeping A and X (a call's arguments). The build fails on a `JMP [` it can't
-read. The test program calls through a pointer with its direct page away from 0, so the rewrite is tested on every
-run.
+The compiled C keeps its pseudo-registers in the direct page: 64 bytes at D, `r0`-`r3` free for any routine to
+change and `r4`-`r7` kept across a call, the rest reserved. It reaches them only through D, a call through a function
+pointer included, so they work wherever OODOS put the program's direct page (256 bytes by default), and nothing in
+the build is rewritten for them. An assembly routine called from C, as `os_call` is, may use `r0`-`r3` and keeps D,
+the data bank and `r4`-`r7`. The test program calls through a pointer with its direct page away from 0, so that is
+tested on every run.
 
 ## Rules for C
 
-The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): `-O0`; no `long long`;
-an object never crosses a bank (a video surface in the aperture may: reach it by address, as
-[chapter 8](08-video.md#the-aperture) shows); no C library but `string.h`'s three and the integer helpers. Avoid masking a 32-bit
-value to a byte with `& 0xFF`: vbcc gets that wrong even at `-O0` (S1); cast to `uint8_t` instead.
+The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): the large data model,
+`-O`; no `long long`; an object never crosses a bank (a video surface in the aperture may: reach it by address, as
+[chapter 8](08-video.md#the-aperture) shows). A data pointer and a function pointer don't convert to each other: to
+run code in data, go through an integer, `(void (*)(void))(unsigned long)p`. `main`'s address can't be taken. C's
+library is there, but `stdio.h`'s streams, and with them the heap, add about 10 KB to a program; OODOS's own programs
+call `os.h` and `string.h` only.

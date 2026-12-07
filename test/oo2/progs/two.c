@@ -1,8 +1,10 @@
-/* two.c: S7's .816 program in C (hw/future/s7-loader.md, "The tests"), with two_far.c: built by vbcc into TWO.816
- * (tools/toolchain/build.sh prog816 ... -far two_far.c -databank), so that its code is two segments, each on a bank of
- * its own, and its data a third, on a bank's start: every call to two_far.c's functions is across banks, and so is
- * every reach for its data. Its initialised data holds pointers: to strings in its constants, and to functions in
- * both code segments; each is a relocation the loader must make.
+/* two.c: S7's .816 program in C (hw/future/s7-loader.md, "The tests"), with two_far.c: built into TWO.816 with
+ * two_far.c's code in a second code segment (oocc.sh prog816 ... -far two_far.c: --code-name CODE2), so that a call
+ * to two_far.c's functions goes to another segment, which the loader places, and its data a third. (Until DS3,
+ * hw/future/d2-switch.md, vbcc's build put the second code segment and the data on banks of their own, -databank;
+ * oocc's o816 bank-aligns no segment smaller than a bank, so which banks they share is now the allocator's.) Its
+ * initialised data holds pointers: to strings in its constants, and to functions in both code segments; each is a
+ * relocation the loader must make.
  *
  * What it does is said by its command line (proc_args):
  *   (none) or anything else   its lines (below), then exit code 5
@@ -66,9 +68,11 @@ static unsigned number(const char *s)
     return n;
 }
 
-static unsigned bank(const void *p)
+/* A pointer's bank, from its integer: a data pointer, or a function's (oocc converts no function pointer to a data
+ * pointer, nor takes main's address: near_twice stands for this file's code). */
+static unsigned bank(unsigned long p)
 {
-    return (unsigned)((unsigned long)p >> 16);
+    return (unsigned)(p >> 16);
 }
 
 int main(void)
@@ -130,9 +134,11 @@ int main(void)
         z |= zeroed[i];
     line("two: bss ", z);
     con_puts("two: banks ");
-    con_puts(bank((const void *)main) != bank((const void *)far_add) ? "code/code2 differ, " : "code/code2 SAME, ");
-    con_puts(bank((const void *)main) != bank(&counter) ? "code/data differ, " : "code/data SAME, ");
-    con_puts(bank((const void *)far_add) != bank(&counter) ? "code2/data differ" : "code2/data SAME");
+    con_puts(bank((unsigned long)near_twice) != bank((unsigned long)far_add) ? "code/code2 differ, "
+                                                                              : "code/code2 SAME, ");
+    con_puts(bank((unsigned long)near_twice) != bank((unsigned long)&counter) ? "code/data differ, "
+                                                                              : "code/data SAME, ");
+    con_puts(bank((unsigned long)far_add) != bank((unsigned long)&counter) ? "code2/data differ" : "code2/data SAME");
     con_puts("\r\n");
     if (starts(args, "exit "))
         return (int)number(args + 5);

@@ -364,7 +364,7 @@ int main(void)
             os_exit(5);
         if (same(a, "fault")) {
             static const unsigned char brk[2] = { 0, 0 };
-            ((void (*)(void))brk)();
+            ((void (*)(void))(unsigned long)brk)(); /* (through an integer: code isn't data) */
         }
         for (;;)
             ;
