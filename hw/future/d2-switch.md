@@ -1,6 +1,6 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
-**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`); DS2 is built on `feat/ds2-oofs-oocc`: "DS1, as built" and "DS2, as built", at the end.** The owner ruled on 2026-12-07:
+**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`), DS2 is merged (`4e8888e`); DS2b, a stage the owner added on 2026-12-07, is built on `feat/ds2b-oocc-free`: "DS1, as built", "DS2, as built" and "DS2b, as built", at the end.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -273,7 +273,8 @@ segment that is both the code and the data bank is refused ("The entry ... isn't
   as it reads `OOFS_PIN`. First `3b32b0427`, or the commit with section 8's asks.
 - **Built by** a new `tools/toolchain/oocc.sh BUILD-DIR`: `git archive $OOCC_PIN` from `OOCC_REPO` (default
   `~/workspace/oocc`, as `OOFS_REPO`) into `${XDG_CACHE_HOME:-~/.cache}/oodos/oocc-$OOCC_PIN`, then `make bin` and
-  `make -C libsrc native816` there, a stamp file when both pass; it prints the directory. Once per pin per machine,
+  `make -C libsrc native816` there (which makes the freestanding library too, from oocc `6be65386`: DS2b), a stamp
+  file when both pass and the libraries are there; it prints the directory. Once per pin per machine,
   shared by every worktree and the gate. **About 3 seconds** on this 16-CPU arm64 machine (2.4 s the tools, 0.4 s
   the libraries). Native on arm64 and x86-64 (oocc's own gate runs on both); no Docker, no network.
 - **Called by full path, never put on `PATH`.** oocc's tools keep cc65's names (`cc65`, `ca65`, `ld65`), and OODOS
@@ -341,6 +342,7 @@ ca65 and independent.
 | **DS0** (`docs/d2-switch`) | This plan; D2's ruling recorded | `make -C docs check` | |
 | **DS1. The pin and the traps** (`feat/ds1-oocc-pin`) | `OOCC_PIN`, `tools/toolchain/oocc.sh`, check.sh's step 10 needs; `OODOS_CC` (vbcc still the default); the `__VBCC__` guards widened (`crosses()`, `fs.c`'s and `ld.c`'s checks); `OFH_VERSION` 4 with the data bank at `+14`, `ofs_dbr`, `ofs_enter`'s DBR; vbcc's head writing 3; an oocc build of OOFS.BIN and the shell in the gate, linked but not run. **No behaviour changes.** | the whole oo2 suite on vbcc; `test_oo2_fs`'s header cases (a version 3 header refused, "isn't an image this kernel loads"); the oocc build links | a header mismatch: OOFS.BIN refused at boot, so every file test fails at once (`test_oo2_boot`, `test_oo2_fs`); the widened guard wrong on the host build: `test_oo2_fs`'s host runs |
 | **DS2. OOFS.BIN by oocc** (`feat/ds2-oofs-oocc`) | `head.s` in ca65; `oofs.cfg`; the Makefile and its bank table; `build.sh oofs`'s oocc path (or `oocc.sh`); OOFS.BIN by oocc by default; `fs_rig.h` reading ld65's labels; the crossing case | the whole oo2 suite; `test_oo2_fs` (volumes against the host's, `fsck.oofs`), `test_oo2_cpm`, `test_oo2_run` (the loader), `test_oo2_shell`; the new case; vbcc's OOFS.BIN through the whole suite once; the figures (section 5) | DBR wrong: every static read goes astray, so `fs_init` fails and the boot says "OOFS.BIN didn't start"; a layout drift: the compile-time checks; a miscompile: a volume unlike the host's; a lost callback: the block tests; a bank overflow: ld65's error; the file stack: P2's guard word (if it covers the file stack; else DS2 adds it) |
+| **DS2b. The pin moved; OOFS.BIN on oocc's freestanding library** (`feat/ds2b-oocc-free`; added by the owner, 2026-12-07) | `OOCC_PIN` to oocc `6be65386` (section 8's asks 1 and 3 delivered); `oocc.sh` checks the freestanding library is built; `OOFS.BIN` linked with `native816-free-large.lib` instead of `oo2-large.lib`, `head.s` no longer exporting the model's mark, and saying which of the kernel's steps meet each duty oocc's doc gives an entry | the whole oo2 suite (as a pin move, the owner's answer 3); the figures beside DS2's, reported | a duty of the entry's unmet: the suite's file tests (DS2b's must-fail); a library module that reaches outside the library: ld65's unresolved external |
 | **DS3. The programs by oocc** (`feat/ds3-progs-oocc`) | `oscall.s` in ca65 and `os.lib`; the shell and the C test programs by `cl65 -t oodos`; VIDT's, SNDT's, DEVT's and MEMT's call of a `BRK` in data, and TWO's banks of `main`, through an integer (oocc refuses a cast between a data and a function pointer, and taking `main`'s address); `cmds.c`'s five unused parameters (oocc warns, and a warning fails the build); `oodos2/Makefile`'s card; README; the Guide's chapter 4 (building with oocc, the 64-byte direct page, no `dpcall.py`) and the vbcc lines of chapters 2, 6 and 8 made compiler-neutral; an `os.h` probe in step 9: every block's `sizeof` and offsets under oocc against os.inc's | the whole oo2 suite: `test_oo2_shell`, P4's `test_oo2_jobs`, `test_oo2_sched` (LETTER, STRESS), `test_oo2_run` (TWO, LAUNCH), `test_oo2_call` (CTEST, its direct page case), `test_oo2_dev`, `_video`, `_sound`, `_memory`; `make -C docs check`; vbcc's programs through the whole suite once | the shell's start (its command line, Startup's): `test_oo2_shell`; an exit code: `test_oo2_run`; a block's layout: the probe and each group's suite; the shell's stack: the guard word at its foot ends it as a fault |
 | **DS4. A release on oocc** (the next release's branch, 2.3's `release/2.3` if it is next) | The release built and gated on oocc; vbcc's build through the whole oo2 suite once beside it; the release record gives both builds' OOFS.BIN and shell sizes and the pin | the release's own steps | a difference between the builds: the two runs' results, compared |
 | **DS5. vbcc removed** (`chore/ds5-drop-vbcc`) | Section 6's list, on the owner's word after DS4 | the gate; `make -C docs check`; `grep -ri vbcc` leaves only records and history | something still reached vbcc's files: the gate's builds |
@@ -350,7 +352,9 @@ ca65 and independent.
 
 ## 8. What oocc is asked for ##
 
-Asks for oocc's agent, relayed by the owner. **None blocks DS1;** the first is wanted before DS2.
+Asks for oocc's agent, relayed by the owner. **None blocks DS1;** the first is wanted before DS2. **Asks 1 and 3 are
+delivered** (oocc `main` `6be65386`, "oodos's asks 1 and 2" in oocc's numbering; taken by DS2b, below); 2, 4 and 5 are
+open.
 
 1. **A freestanding large-model start for an image with no `crt0`.** OOFS.BIN is entered by the kernel, not by a
    program's start: it needs `string.h`'s functions and the runtime helpers, no system layer, no heap, no `crt0`,
@@ -358,7 +362,9 @@ Asks for oocc's agent, relayed by the owner. **None blocks DS1;** the first is w
    library for it). **Measured:** linking `oo2-large.lib` with a header that exports the mark itself works, and
    pulls only `strcpy`, `strlen`, `rt816`, `memcpy`, `memmove`, `memset` and `memcmp`; but it leans on the library's
    insides. With it, a stated guarantee: those routines never assume DBR 0, a fixed D or a `crt0` variable, and
-   `memcpy`'s stack stub is safe in an interrupt (spec 9.7 says so; a test that holds it).
+   `memcpy`'s stack stub is safe in an interrupt (spec 9.7 says so; a test that holds it). **Delivered** (DS2b):
+   `lib/native816-free-large.lib`, oocc's `doc/oodos.md` ("The freestanding library, for an image with no crt0") and
+   spec 9.7 ("The freestanding library"), held by oocc's `test/oocc/free/` (D and DBR moved, an interrupted `memcpy`).
 2. **ld65 packing code across banks** (code-split's second unit, its question 1 (b)): OOFS.BIN's measured layout
    leaves 90 and 83 bytes free in two banks, so a fixed `--code-name` table will need rebalancing as the code grows.
    Wanted, not needed.
@@ -366,7 +372,7 @@ Asks for oocc's agent, relayed by the owner. **None blocks DS1;** the first is w
    oocc's spell them differently (`0x0001` against `0x0001u`), so a program that includes both fails to compile
    ("Macro redefinition is not identical"). `os.h` is frozen as a source API, so the fix is oocc's: spell them as
    `os.h` does, or leave them to `os.h` when it is included. OODOS's own C includes `os.h` alone, so it isn't
-   blocking.
+   blocking. **Delivered** (DS2b): `<oodos.h>`'s 68 spelled as `os.h` spells them, either order clean.
 4. **A lean start for programs that use no `stdio`.** oocc's `crt0` ends through `exit()`, which closes PDCLib's
    streams and so pulls in its stream set-up, oocc's OODOS system layer and the heap: 10,713 bytes of library code
    (the system layer 3,847, the heap 4,771, PDCLib's streams 1,402, the runtime and `mem*` 671, `os_call`'s stub 22)
