@@ -13,6 +13,7 @@ testing). From the size spike's tests (`oodos/spike/gwbasic/`), for the port.
 | `check.py` | writes the vectors, runs them, compares; the tables; the model against exact arithmetic and against PC-BASIC |
 | `oracle/` | `math.bas`, PC-BASIC's `math.out` for it, and `math.differ`: where the two differ, and why |
 | `programs.py` | runs `programs/*.bas` on the flat image and compares each with PC-BASIC's output |
+| `ooap_data.py`, `test_ooap.py` | ooap's contract (d): GW-BASIC's answers to ooap's vectors, by `run6502 --ooap-operands` (below), and the mode's hand-checked cases |
 | `programs/` | the variables, arrays and strings: `NAME.bas`, PC-BASIC's `NAME.out`, and `NAME.differ` where the 1983 source and PC-BASIC differ |
 
     make -C oodos/gwbasic test BUILD=...                # the image, run6502, check.py
@@ -21,6 +22,9 @@ testing). From the size spike's tests (`oodos/spike/gwbasic/`), for the port.
     python3 -I check.py --runner R --image I --programs             # the spike's programs too, against basic.py
     python3 -I check.py --write-programs DIR                        # the spike's programs as text, for the oracle
     python3 -I programs.py --runner R --image I [NAME...]           # programs/, against PC-BASIC
+
+    make -C oodos/gwbasic ooap-data OOAP=<ooap at a tag> OUT=<folder> EMU=...   # ooap's contract (d) data
+    make -C oodos/gwbasic test-ooap EMU=...                                     # the mode's own cases
 
 ctest's `test_gwbasic_math` builds `run6502` and the image and runs `check.py` (about 5 s). The harness's vector
 layout and operations are at the top of `harness.s`.
@@ -100,3 +104,21 @@ the files stay as committed), which test_gwbasic_core types into GW-BASIC and ch
 `oracle322/` runs these programs, and ooap's vectors as programs, on real GW-BASIC 3.22 under DOSBox, by hand from
 the owner's disk image (`make oracle322 GW322_IMAGE=...`; skipped without it): stage GW1b. Its README says how, and
 its FINDINGS.md lists where 3.22 differs from the expected outputs, for the owner.
+
+## ooap's contract (d)
+
+ooap (the OO-AP's repository) holds its reference model to GW-BASIC's own answers in MBF mode with SINGLE: its
+contract (d), `contracts/gwbasic.md`, and its plan's stage APD1. `run6502 flat.bin --ooap-operands IN.vec --out
+OUT.gwb --commit HEX40 --build NAME` reads one of ooap's vectors files (its contract (c)) and writes the same
+records, answered by the harness's math vectors: FADD, FSUB, FMUL and FDIV by `$FADDS` to `$FDIVS`, FINT and FTRUNC
+by INT and FIX, FLD from MBF32 to MBF64 by CDBL (`$CDS`) and from MBF64 to MBF32 by CSNG (`$CSD`), FTOA by STR$
+(`$FOUT`) and ATOF by VAL (CHRGTR and `$FINDB`, as p1/strfn.s's VAL, then `$FS`, as an assignment to a single). FLD's
+records to other formats are left out; any other operation, mode or format is refused. ERRCODE is what GW-BASIC
+printed or raised ("Overflow" OVF, "Division by zero" DZ, Illegal function call OPERR); an underflow is its silent
+0. The comment at the top of `run6502.cpp` has the details.
+
+`make ooap-data` runs it over every file contract (d) names, through `ooap_data.py`, which writes
+`OUT/gwbasic/<set>/<operation>-<format>.gwb` with a README and SHA256SUMS, the oodos commit HEAD's (so
+oodos/gwbasic must be clean), and then compares the records with the vectors' own expected results (ooap's model's):
+a preview of what ooap finds when it commits them. `test_ooap.py` (in `make test`) checks the mode on cases worked
+out from exact arithmetic.

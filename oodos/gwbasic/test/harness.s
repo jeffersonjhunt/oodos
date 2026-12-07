@@ -41,6 +41,7 @@
 .import ISUB, IMULT, IDIV, IMOD, ICOMP, INTDIV, FOUT, DMULT, DDIV, CSD
 .import SGN, VNEG, VABS, MUL10, DIV10, NEWSTT, ERRHOOK, DADD, DSUB, DCOMP
 .import DINT, FIN, FINDBL, SQR, EXP, LOG, SIN, COS, TAN, ATN, FPWR, RND
+.import CDS, FRCSNG, CHRGTR
 .import FOUTO, FOUTH, RNDX
 .import MEMSIZ, TEMPST, DEFTBL, OPTVAL, SUBFLG, INITFG, TOPS, TOPMEM, INITSA, HOMSTK
 .ifdef CPU816
@@ -402,6 +403,7 @@ OPS:            .addr   0, OPADD, OPSUB, OPMUL, OPDIV, OPCMP, OPFLT, OPCINT
                 .addr   OPDINT, OPFIN, OPFINDB, OPSQR, OPEXP, OPLOG, OPSIN
                 .addr   OPCOS, OPTAN, OPATN, OPPWR, OPRND, OPFOUTO, OPFOUTH
                 .addr   LDAB, LDINT, LDFAC, LDDBL, LDCMP, OPFOUTT, OPLDTXT
+                .addr   OPCDS, OPVAL
 
 OPADD:          JSR     LDAB
                 JMP     FADDS
@@ -466,6 +468,20 @@ OPFINDB:        JSR     LDTXT
                 JSR     FINDBL
                 JMP     FINEND
 OPLDTXT:        JSR     LDTXT
+                JMP     FINEND
+; For run6502's ooap mode (APD1, ooap's contract (d)): CDBL of a single, and
+; VAL's text to a single as X!=VAL(T$) makes it: CHRGTR past the leading
+; spaces and $FINDB, as p1/strfn.s's VAL does, then $FS.
+OPCDS:          JSR     LDFAC
+                JMP     CDS
+OPVAL:          JSR     LDTXT
+                LDA     TXTPTR         ; the pointer before the text, for CHRGTR
+                BNE     :+
+                DEC     TXTPTR+1
+:               DEC     TXTPTR
+                JSR     CHRGTR
+                JSR     FINDBL
+                JSR     FRCSNG
                 JMP     FINEND
 ; The functions as ISFUN calls them: overflow printed once.
 .macro FUNOP routine

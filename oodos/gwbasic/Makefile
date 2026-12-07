@@ -8,7 +8,8 @@
 #   make test       # BUILD/flat.bin, the flat test image (test/README.md), and
 #                   # BUILD/run6502 if a C++20 compiler is there; then
 #                   # test/check.py (CHECK=--timing for the cycles) and
-#                   # test/programs.py
+#                   # test/programs.py and test/test_ooap.py
+#   make ooap-data OOAP=... OUT=...  # ooap's contract (d) data, GW-BASIC's answers to ooap's vectors (APD1)
 #   make test816    # the same tests on the 65816 build (test/run816.cpp: T1)
 #   make oracle322  # by hand: the corpus on real GW-BASIC 3.22 under DOSBox, from the
 #                   # owner's disk image (GW322_IMAGE; test/oracle322/README.md)
@@ -143,6 +144,20 @@ $(BUILD)/run6502: test/run6502.cpp | $(BUILD)
 test: $(BUILD)/flat.bin $(BUILD)/run6502
 	$(PYTHON) test/check.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin $(CHECK)
 	$(PYTHON) test/programs.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin
+	$(PYTHON) test/test_ooap.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin
+
+# ooap's contract (d) (APD1, ooap's docs/plan.md): GW-BASIC's answers to ooap's vectors, by run6502's
+# --ooap-operands mode on the flat image (test/ooap_data.py), for ooap to commit (its AP4). OOAP is an ooap
+# checkout at the tag wanted, read only; OUT gets gwbasic/*/*.gwb, README.md and SHA256SUMS. The oodos commit
+# written into the files is HEAD's, so oodos/gwbasic must be clean. test-ooap: the mode's own hand-checked cases.
+#   make ooap-data OOAP=<ooap at ooap-0.1> OUT=<folder> EMU=<ooe-6502>/components
+#   make test-ooap EMU=<ooe-6502>/components
+ooap-data: $(BUILD)/flat.bin $(BUILD)/run6502
+	@[ -n "$(OOAP)" ] && [ -n "$(OUT)" ] || { echo "make ooap-data OOAP=<an ooap checkout> OUT=<folder>" >&2; exit 2; }
+	$(PYTHON) test/ooap_data.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin --ooap $(OOAP) --out $(OUT)
+	$(PYTHON) test/ooap_data.py --compare $(OUT) --ooap $(OOAP)
+test-ooap: $(BUILD)/flat.bin $(BUILD)/run6502
+	$(PYTHON) test/test_ooap.py --runner $(BUILD)/run6502 --image $(BUILD)/flat.bin
 
 # --- OODOS 2.x's GW-BASIC (hw/future/gwbasic2.md; stage GW1) ------------------------------------------------------
 #
@@ -287,4 +302,4 @@ GW322_SHA256 ?= 4cf39e357c6e4e3aec22fc308071a9ad1236081c2b3b39fe558301ae59c84860
 oracle322:
 	GW322_SHA256=$(GW322_SHA256) sh test/oracle322/run322.sh $(BUILD)/oracle322 $(NAMES)
 
-.PHONY: all sizes test gw816 test816 oracle322
+.PHONY: all sizes test gw816 test816 oracle322 ooap-data test-ooap
