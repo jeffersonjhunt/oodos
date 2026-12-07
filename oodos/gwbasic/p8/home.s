@@ -34,6 +34,9 @@
 ;@entry HPOLL
 .export HREADY, HGONE4, HFINI, ERDEVP, HPOLL, HSUM
 .import COMARM, EVAREA
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.import ERDVLN, ERDVOL        ; (GW3: ERDEV$'s, 816/dos.s's)
+.endif
 .import TOPS, GONE4, READY, FINIH, CHRGTR, MAKINT, DSEGZ, STRINI, PUTNEW, DSCTMP
 .import ENDST, GOTO, IFS, LET, REM, DATA, ELSES, PRINT, SNERR
 .import RUN, STOP, LIST, LLIST, SCRATH, CONT, TON, TOFF, DELETE, ADVERR
@@ -94,7 +97,27 @@ ERDEVP:         INCW    TXTPTR         ; the token
                 LDA     #VT_STR
                 STA     VALTYP
                 JMP     CHRGTR
-@d:             LDA     #<ERDSCB       ; the drive: the SCB's $51 (function 49)
+@d:
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                LDA     f:ERDVLN       ; (GW3: the volume's name and its ":", 816/dos.s's ERD816; none known, "")
+                JSR     STRINI
+                LDA     DSCTMP+1
+                STA     PTR
+                LDA     DSCTMP+2
+                STA     PTR+1
+                LDA     f:ERDVLN
+                BEQ     :++
+                TAX
+:               DEX                    ; its bytes, from the last
+                LDA     f:ERDVOL,X
+                TXY
+                STA     (PTR),Y
+                TXA
+                BNE     :-
+:               JSR     PUTNEW
+                JMP     CHRGTR
+.else
+                LDA     #<ERDSCB       ; the drive: the SCB's $51 (function 49)
                 LDX     #>ERDSCB
                 LDY     #S_SCB
                 JSR     BDOS
@@ -114,6 +137,7 @@ ERDEVP:         INCW    TXTPTR         ; the token
                 STA     (PTR),Y
                 JSR     PUTNEW
                 JMP     CHRGTR
+.endif
 
 ; PMAPH (OO-1, 7e4; the IBM manual's pp. 256-257: the source has no PMAP
 ; function): PMAP(x,n), TXTPTR at its second token byte. Console mode:

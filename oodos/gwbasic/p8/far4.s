@@ -647,7 +647,11 @@ DSRUNH:         STZ     DSSCF          ; 7d3: no run staged for DSPUT yet
 ; forgotten) within its reach, else Illegal function call. Staged in bank
 ; 8's RAM at its own address ($80000 + its offset): the page's bytes copied
 ; there by DM_VREAD, and DSSCF set for DSPUT.
-DSSRUN:         BIT     SCRMOD
+DSSRUN:
+.ifdef CPU816
+                JMP     FCERR          ; (GW3: BLOAD and BSAVE of the screen page are GW4's, with its pages' staging)
+.endif
+                BIT     SCRMOD
                 BPL     @fc
                 FJSR    DSINFO         ; 7e2: P5's GMODEV (A)
                 CMP     #3             ; 7e5: the OO-1's modes, SCREEN 0's route: the page

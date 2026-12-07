@@ -243,7 +243,12 @@ TXLAY:          LDA     DSVAL
 
 ; DSBYTE: DX the offset, SAVSEG the segment; C clear PEEK, A the byte back;
 ; C set POKE A. X and Y aren't kept.
-DSBYTE:         STA     DSVAL
+DSBYTE:
+.ifdef CPU816
+                JMP     DSB816         ; (GW3: 816/scr.s's, the plan's DEF SEG map)
+.import DSB816
+.endif
+                STA     DSVAL
                 ROR     DSDIR          ; bit 7: a POKE
                 LDA     SAVSEG
                 STA     GXQ

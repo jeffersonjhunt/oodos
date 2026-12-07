@@ -389,9 +389,22 @@ SCNSEM:         CMP     #';'
 ; CHKINT: NEWSTT's look at the keys, every POLN statements; in screen
 ; mode (7d1) EVPOLL's at every statement (A, X, Y and the flags not kept:
 ; NEWSTT needs none).
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; (CPU816, GW3: in screen mode EVPOLL's every 8th statement, the plan's section 5 and the owner's answer 7 (b): an
+; OS_CALL each, where 1.x's read memory.)
+CHKINT:         BIT     SCRMOD
+                BPL     :+
+                DEC     POLCNT
+                BNE     @x
+                LDA     #8
+                STA     POLCNT
+                JMP     EVPOLL
+@x:             RTS
+.else
 CHKINT:         BIT     SCRMOD
                 BPL     :+
                 JMP     EVPOLL
+.endif
 :                DEC     POLCNT
                 BEQ     :+
                 RTS
@@ -555,6 +568,15 @@ TIMHK:          LDX     #0             ; TIMCNT less 1, 24 bits
 ; owner's answer 8): the last key KEYEV says repeats, while it is held
 ; (EV_KEYS), again 500 ms after its press and every 33 ms after that, by
 ; EV_MS. A, X, Y and the flags used.
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; (CPU816, GW3: 816/scr.s's EVP816 reads the input group's queue, each key to KEYEV; the card repeats the keys, by
+; IN_CONFIG. A $80 back: the break.)
+EVPOLL:         BJSR    EVP816
+                ASL     A
+                BCC     :+
+                JMP     ITSCTC
+:               RTS
+.else
 EVPOLL:         LDX     EVAREA + EV_QTAIL
                 CPX     EVAREA + EV_QHEAD
                 BNE     EVTAKE
@@ -638,6 +660,7 @@ EVRPT:          LSR     A              ; still held?
                 RTS
 @brk:           STZ     RPTKEY
                 JMP     ITSCTC
+.endif
 
 
 ; --- CHSNS, INKEY$ (GIOKYB.ASM 520, 817) --------------------------------------------------
@@ -773,12 +796,13 @@ COMARM:         .byte   0
 ; the flat image, which never has the screen. (CPU816: X1RAM, which 2.x's
 ; OEM layer drops, the plan's section 2: 816a.cfg.)
 .ifdef CPU816
+TXBUF:          .res    128            ; (GW3: 2.x's screen mode's too)
 .segment "X1RAM"
-.endif
+EVAREA:         .res    256
+.segment "LOWRAM"
+.else
 EVAREA:         .res    256
 TXBUF:          .res    128
-.ifdef CPU816
-.segment "LOWRAM"
 .endif
 .else
 EVAREA          = KBUF

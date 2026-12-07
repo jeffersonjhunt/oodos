@@ -725,6 +725,12 @@ BLK_END         = $F800                ; common memory from here: the north brid
         .endif
     .endif
 .endmacro
+; BJSR name (GW3): bank A's call to a routine of the 2.x OEM layer's in bank B (816/scr.s), which has no block entry
+; (1.x's blocks keep their jump tables): a JSL to its thunk, as FJSR's.
+.macro  BJSR    name
+        .global .ident(.concat("TB_", .string(name))): far
+        JSL     .ident(.concat("TB_", .string(name)))
+.endmacro
 .elseif .defined(FLAT)
 ; The flat test build (test/, the project's own): every module, resident or
 ; banked, in one image for the W65C02S core alone, so a far call is a JSR.

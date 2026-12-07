@@ -10,6 +10,13 @@ home block's way back (res/far3.s, p8/far3.s, res/home.s), the tools, the link c
 the Makefile, ledger.txt, srcnames.txt and the tests) are the project's own,
 under the repository's LICENSE.
 
+GWBASIC.816 carries a copy of the OO-2's text font, oo2/font/vga8x16.bin (816/scr.s
+puts it on a surface of its own for GW-BASIC's screen). The font is IBM VGA 8x16
+from The Ultimate Oldschool PC Font Pack by VileR (https://int10h.org/oldschool-pc-fonts/),
+under the Creative Commons Attribution-ShareAlike 4.0 International License
+(oo2/font/LICENSE-CC-BY-SA-4.0.txt), not the licences here: oo2/font/README.md has
+its credit and terms, which go with GWBASIC.816 wherever it is distributed.
+
     MIT License
 
     Copyright (c) Microsoft Corporation.

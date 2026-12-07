@@ -1294,7 +1294,10 @@ BCKWD8:         JSR     CSRUP
 
 ; CBEEP: the bell (7f: P7's BELLP, function 82's SN_BEEP, the OEM's BEEP:
 ; the owner's answer 3), then SCNPOS.
-CBEEP:          FJSR    BELLP
+CBEEP:
+.ifndef CPU816
+                FJSR    BELLP          ; (CPU816: the bell is GW5's, with the sound group)
+.endif
                 JMP     SCNPOS
 
 CCLRSN:         CLC

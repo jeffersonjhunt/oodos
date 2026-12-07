@@ -73,8 +73,10 @@ GWINIT:
 ; event area, then GX_BANK8 (B7's question 5).
                 STZ     SAVSEG
                 STZ     SAVSEG+1
-.ifndef CPU816                         ; (CPU816, GW2: the console's mode, SCRMOD 0; the screen's is GW3's)
+.ifndef CPU816
                 FJSR    GXSTRT
+.elseif .not .defined(FLAT)            ; (CPU816, GW3: 816/scr.s's SCRSTR, the display and the keys; else the
+                BJSR    SCRSTR         ; console's mode, SCRMOD 0. T1's harness has neither)
 .endif
 ; 7d1: in screen mode (SCRMOD, GXSTRT's choice) ^S and ^P are GW-BASIC's too,
 ; so the console mode gets bit 1 as well ($0A: the Programmer's Guide,

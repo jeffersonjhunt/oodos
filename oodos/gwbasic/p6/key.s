@@ -51,6 +51,10 @@
 ;@entry KEYEV
 .export KEYEV, KEYINI, KTSET
 .import CHSNS, PKQUE, KYBQIN, KYBQOUT, EVAREA, TXLEN, TXRUN, STRTAB
+.ifdef CPU816
+.include "os2.inc"
+.import INRDW, KLED816, EVB: far, EVWAIT: far
+.endif
 
 K_CTRL          = $11                  ; EV_MODS: left or right
 K_SHIFT         = $22
@@ -146,6 +150,34 @@ KEYEV:          STA     KUSE
 
 ; KPAUSE: GIOKYB.ASM's CNTCCN pause: the queue read until a key that isn't
 ; ^S, dropped; ^C: A = $80 (the break), else 0.
+.ifdef CPU816
+; (GW3: the input group's queue, each event waited for: 816/scr.s's INRDW.)
+KPAUSE:         JSR     INRDW
+                BCS     @go            ; (the call refused: the pause ends)
+                LDA     f:EVB + IE_KIND
+                CMP     #IEK_KEY
+                BNE     KPAUSE
+                LDA     f:EVB + IE_FLAGS
+                AND     #IEF_UP
+                BNE     KPAUSE
+                LDA     f:EVB + IE_MODS
+                STA     KMOD
+                LDA     f:EVB + IE_CODE
+                STA     KUSE
+                JSR     KXLAT
+                BCS     KPAUSE
+                LDA     KTWO
+                BNE     @go
+                LDA     KC1
+                CMP     #$13
+                BEQ     KPAUSE
+                CMP     #3
+                BNE     @go
+                LDA     #$80
+                RTS
+@go:            LDA     #0
+                RTS
+.else
 KPAUSE:         LDX     EVAREA + EV_QTAIL
                 CPX     EVAREA + EV_QHEAD
                 BEQ     KPAUSE
@@ -185,6 +217,7 @@ KPAUSE:         LDX     EVAREA + EV_QTAIL
                 RTS
 @next:          STX     EVAREA + EV_QTAIL
                 BRA     KPAUSE
+.endif
 
 ; KXLAT: KUSE, KMOD a key's code: KC1, or (KTWO set) 0 and KC2, the scan
 ; code. C set: none.
@@ -334,7 +367,12 @@ KX_pad:           CMP     #$54
                 JMP     KONE
 
 ; KLEDS: the keyboard's lights (function 81's IN_LEDS): Caps Lock as CAPS, Num Lock on.
-KLEDS:          LDA     #IN_LEDS
+KLEDS:
+.ifdef CPU816
+                LDA     CAPS           ; (GW3: by IN_CONFIG, 816/scr.s's KLED816)
+                JMP     KLED816
+.else
+                LDA     #IN_LEDS
                 STA     LEDB
                 LDA     CAPS
                 AND     #$02
@@ -344,6 +382,7 @@ KLEDS:          LDA     #IN_LEDS
                 LDX     #>LEDB
                 LDY     #O_INPUT
                 JMP     BDOS
+.endif
 
 ; KTSET (7f): see above.
 KTSET:          BCS     @def
@@ -415,7 +454,11 @@ KEYINI:         LDA     #$FF
                 JMP     KLEDS
 
 ; KDRAIN: the cooked keys thrown away (X2: function 11, then 6 for each).
-KDRAIN:         LDY     #C_STAT
+KDRAIN:
+.ifdef CPU816
+                RTS                    ; (GW3: INO_TAKE keeps the keys from the console: nothing to drain)
+.endif
+                LDY     #C_STAT
                 JSR     BDOS
                 CMP     #0
                 BEQ     @x
@@ -434,6 +477,10 @@ KEYSIN:         JSR     CHSNS
                 JSR     SETCSR
                 JSR     FLUSH
 @w:             JSR     KDRAIN         ; the editor's wait drains too (W1)
+.ifdef CPU816
+                LDA     #1             ; (GW3: the queue empty, so the poll's first read waits: the wait sleeps)
+                STA     f:EVWAIT
+.endif
                 JSR     CHSNS
                 BEQ     @w
 @got:           PHA
