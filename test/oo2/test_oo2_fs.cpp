@@ -14,7 +14,7 @@
  * volume the script wrote the same byte for byte, and fsck.oofs must find it clean.
  *
  * The cases: the boot's line, with OOFS.BIN and without it; (DS1) its header, version 4 with its data bank, and
- * every other refused; the golden images read, their contents
+ * every other refused; (DS3) OOFS.BIN entered on its own direct page; the golden images read, their contents
  * checked against golden.c's pattern, and a version 0 volume refused (E_BADFS: OODOS 2.0 reads format version 1); a read-write script (folders, paths, seeks, truncation, append, rename and
  * move, attribute items, LOCKED, a full volume, the errors); a seeded sequence of the model test's operations
  * (OODOS_SEED to repeat one); (DS2) a read into a buffer that crosses a bank refused; handles closed and volumes
@@ -238,6 +238,29 @@ TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_an
         CHECK(m.until("Files: OOFS.BIN isn't an image this kernel loads: no file calls\r\n"));
         CHECK(!m.said("the file calls ($03) are on"));
     }
+}
+
+// (DS3, hw/future/d2-switch.md; the owner's guard) OOFS.BIN is entered on its own direct page: ofs_enter sets D to
+// ofs_dp, a pool page, as oocc's doc asks of an entry (DS2b). The compiled C keeps r4-r7 at D+$10-$1F across calls,
+// where the kernel's page (OS_DP) holds the console's state; today's C uses only r0-r3, which the kernel's page keeps
+// as scratch, so the suite's results wouldn't show D left the kernel's. A file call typed at the shell, stopped at
+// fs_call's first instruction (OOFS.BIN's label): D is ofs_dp's page.
+TEST(oofs_bin_is_entered_on_its_own_direct_page_not_the_kernels)
+{
+    Fs m;
+    const uint32_t entry = sym(symbols(OOFS_SYM), "_fs_call");
+    const auto dp = m.rig.label_long("ofs_dp");
+    REQUIRE(dp.has_value());
+    const uint16_t page = m.word(*dp), OS_DP = 0xF900; // (kernel.inc's)
+    CHECK(page != 0);
+    CHECK(page != OS_DP);
+    command(m, "dir SYSTEM:/");
+    REQUIRE(m.rig.break_at_long(entry, ms(2000)));
+    const auto &r = m.rig.regs816();
+    std::printf("  D %04X at fs_call, ofs_dp %04X\n", r.d, page);
+    CHECK(r.d == page);
+    CHECK(r.d != OS_DP);
+    REQUIRE(prompt(m));
 }
 
 // ---- reading ---------------------------------------------------------------------------------------------------

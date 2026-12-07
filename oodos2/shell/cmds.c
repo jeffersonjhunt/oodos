@@ -763,6 +763,7 @@ static int c_time(char *a)
 
 static int c_status(char *a)
 {
+    a = a;                                  /* (unused: oocc warns of it, and vbcc of a (void) cast) */
     sh_status();
     return 0;
 }
@@ -774,6 +775,7 @@ static int c_ver(char *a)
     unsigned e, i;
     int first;
 
+    a = a;
     memset(&ver, 0, sizeof ver);
     ver.len = sizeof ver;
     if ((e = os_version(&ver)) != 0) {
@@ -820,6 +822,7 @@ static int c_echo(char *a)
 
 static int c_help(char *a)
 {
+    a = a;
     help();
     return 0;
 }
@@ -881,6 +884,7 @@ static int c_jobs(char *a)
     const struct proc_entry *p;
     const char *st;
 
+    a = a;
     if ((e = list()) != 0) {
         say_err("JOBS", 0, e);
         return 0;
@@ -1002,6 +1006,7 @@ static int c_monitor(char *a)
 {
     unsigned e;
 
+    a = a;
     oflush();
     fs_sync();
     e = os_monitor();                       /* back only if the ROM can't be left safely */
@@ -1013,6 +1018,7 @@ static int c_monitor(char *a)
  * machine again by the ROM's cold boot (OS_REBOOT, build 9). Never back. */
 static int c_reboot(char *a)
 {
+    a = a;
     oflush();
     os_reboot();
     return 0;

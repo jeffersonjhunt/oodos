@@ -16,25 +16,26 @@
 #   6. the Guides against the sources they describe, then the check's own tests (make -C docs check);
 #   7. no clock figure written as a number where HZ should be (tools/clock_literals.py);
 #   8. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check);
-#   9. OODOS 2.x's system call names, oodos2/include's os.inc and os.h, the same (tools/os_names.py), and
-#      tools/mk816.py's own tests (S7: the .816 format's tool, its ld65 links; tools/test_mk816.py);
+#   9. OODOS 2.x's system call names, oodos2/include's os.inc and os.h, the same (tools/os_names.py); (DS3,
+#      hw/future/d2-switch.md) their blocks the same, every struct's sizeof and offsets in os.h under oocc against
+#      os.inc's (tools/os_layout.py, oocc built first: tools/toolchain/oocc.sh); and tools/mk816.py's own tests (S7:
+#      the .816 format's tool, its ld65 links; tools/test_mk816.py);
 #  10. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
-#      card tools/mkcard.py makes, with S4's programs (one built by vbcc in Docker: tools/toolchain/build.sh prog)
-#      and S6's OOFS.BIN, from oofs's repository (OOFS_REPO, README.md), S7's .816 programs on an OOFS volume, and
-#      S8's shell on cards tools/mksyscard.py makes, and S9's CP/M images, made and read back by cpmtools in Docker
-#      (tools/toolchain/build.sh cpmtools); and (DS1, hw/future/d2-switch.md) oocc at test/oo2's OOCC_PIN, built first
-#      from OOCC_REPO's source into its cache (tools/toolchain/oocc.sh): (DS2) the cards' OOFS.BIN is oocc's, and the
-#      shell by oocc linked, not yet run:
+#      card tools/mkcard.py makes, with S4's programs and S6's OOFS.BIN, from oofs's repository (OOFS_REPO,
+#      README.md), S7's .816 programs on an OOFS volume, and S8's shell on cards tools/mksyscard.py makes, and S9's
+#      CP/M images, made and read back by cpmtools in Docker (tools/toolchain/build.sh cpmtools); and (DS1,
+#      hw/future/d2-switch.md) oocc at test/oo2's OOCC_PIN, built first from OOCC_REPO's source into its cache
+#      (tools/toolchain/oocc.sh): the cards' OOFS.BIN (DS2), the shell and the C programs (DS3) are oocc's:
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped;
 #  11. GW-BASIC's math vectors and programs (oodos/gwbasic/test/README.md) on the flat images, 1.x's on ooe-6502's
 #      W65C02S core (make test) and the 65816 build's on its 65816 core (make test816: the plan's T1), the cores'
 #      sources those of OOE_6502_BUILD's tree (its CMakeCache's source directory): only with OOE_6502_BUILD, as 10.
 #
-# Needs cc65 (ca65, ld65, ar65) and Python 3; step 10 CMake, a C++17 compiler, Docker and the toolchain's image
-# oodos-s1-vbcc:dev (tools/toolchain/build.sh images) too, and oodos-cpmtools:dev, which build.sh cpmtools builds
-# the first time (its apt the only network used), and oocc's repository (OOCC_REPO, default ~/workspace/oocc; a C
-# compiler and make to build it, no network). Not here yet, as they need
+# Needs cc65 (ca65, ld65, ar65), Python 3, and oocc's repository (OOCC_REPO, default ~/workspace/oocc; a C compiler
+# and make to build it, no network) from step 9; step 10 CMake, a C++17 compiler, and Docker for oodos-cpmtools:dev,
+# which build.sh cpmtools builds the first time (its apt the only network used). (vbcc's image, oodos-s1-vbcc:dev,
+# only when test/oo2's OODOS_CC chooses vbcc: tools/toolchain/build.sh images.) Not here yet, as they need
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case) and
 # the books' examples on the emulator (test/test_docs_examples.cpp with test/oodos_rig.h).
 set -u
@@ -77,6 +78,7 @@ step docs make -s -C "$root/docs" check
 step clock python3 -I "$root/tools/clock_literals.py"
 step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 step os-names python3 -I "$root/tools/os_names.py"
+step os-layout python3 -I "$root/tools/os_layout.py"
 step mk816 python3 -I "$root/tools/test_mk816.py"
 
 oo2_tests() {

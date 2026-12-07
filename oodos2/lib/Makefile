@@ -1,73 +1,53 @@
-# OODOS 2.x's C wrappers and a program in C, built by vbcc at -O0 (D2) in the toolchain's image
-# (tools/toolchain/build.sh prog816, which stream the sources in and run this there; hw/future/s4-oscall.md,
-# s7-loader.md):
+# OODOS 2.x's C wrappers, os.lib, and a program in C, by oocc (hw/future/d2-switch.md, stages DS1 and DS3: the
+# programs' build from DS3): cl65 -t oodos -O. Run by tools/toolchain/oocc.sh (oslib, prog816), which gives OOCC
+# (the pin's build) and the rest:
 #
-#   make 816 SRC="<a.c> ..." [FAR="<b.c> ..."] [DATABANK=1] NAME=<NAME> OUT=<dir>
-#                                                  # (S7) OUT/NAME.816, with OUT/NAME.sym (its reference link's)
+#   make oslib OOCC=<oocc's build> LIBOUT=<dir>                       # LIBOUT/os.lib
+#   make OOCC=<oocc's build> SRC="<a.c> ..." [FAR="<b.c> ..."] NAME=<NAME> OUT=<dir> [OSLIB=<os.lib>]
+#                                                                     # OUT/NAME.816, OUT/NAME.map
 #
-# (Build 9: S4's OO2P image at $020000, `make SRC=...` by crt0.s and prog.cmd, went with the debugging kernel's ^R.)
+# os.lib is os.c (the wrappers, compiled unchanged) and oscall.s (os_call, in ca65), an archive: built once
+# (test/oo2's build makes one for all its programs), or into OUT when OSLIB isn't given. cl65 -t oodos compiles in
+# the large model, links oocc's crt0 and oodos.lib by oodos.cfg, and ld65 writes the .816 itself (o816, format
+# version 1: the Programmer's Guide, chapter 6). FAR's files are compiled with --code-name CODE2, a second code
+# segment (oodos.cfg), which the loader places as it places any segment: TWO.816's far half. Nothing else needs one:
+# oocc's CODE holds a bank. cl65 is called by full path, and finds
+# oocc's cc65, ca65 and ld65 beside itself: they share cc65's names, and the kernel is built by the system's cc65
+# 2.19. A compiler warning fails the build, as ld65's do the kernel's.
 #
-# A .816 is crt816.s, oscall.s, os.c and SRC, linked by prog816.cmd at the bases tools/mk816.py gives (MK816), which
-# makes the format from the links: FAR's code goes in a second code segment, on a bank of its own; DATABANK=1 puts
-# the data segment on a bank's start too, so that it is never in the code's bank.
-#
-# Each C file is compiled to assembly, passed through dpcall.py (calls through a pointer read it through D), then
-# assembled by vasm; vlink links in vbcc's libvc (its integer helpers). A compiler warning fails the build, as ld65's
-# do the kernel's.
+# (DS3) Makefile.vbcc is vbcc's build, kept until DS5 (tools/toolchain/build.sh prog816).
 
-SRC  ?=
-NAME ?= PROG
-OUT  ?= build
-VC   := vc +s816
-# C99, -O0 only (D2: the optimiser is wrong at -O1 and -O2, s1-toolchain.md), no automatic near data.
-CFLAGS := -c99 -O0 -near-threshold=0 -I../include
-VASM := vasm6502_oldstyle -816 -vobj3 -quiet -nowarn=62 -opt-branch -ldots -Fvobj
+OOCC   ?=
+SRC    ?=
+FAR    ?=
+NAME   ?= PROG
+OUT    ?= build
+LIBOUT ?= $(OUT)
+OSLIB  ?= $(LIBOUT)/os.lib
+CL65   := $(OOCC)/bin/cl65
+AR65   := $(OOCC)/bin/ar65
+CFLAGS := -t oodos -O -I ../include
 
-vpath %.c $(sort $(dir $(SRC) $(FAR))) .
+all: $(OUT)/$(NAME).816
 
-all: 816
+oslib: $(LIBOUT)/os.lib
 
-MK816 ?= ../../tools/mk816.py
-FOBJS := $(patsubst %.c,%.o,$(notdir $(FAR)))
-OBJS816 := $(OUT)/crt816.o $(OUT)/oscall.o $(OUT)/dpfix.o $(OUT)/os.o $(patsubst %.c,$(OUT)/%.o,$(notdir $(SRC) $(FAR)))
-comma := ,
-DALIGN := $(if $(DATABANK),$(comma)align=bank)
+# A C file to an object, a warning failing it: $(call cc,SOURCE,OBJECT,MORE FLAGS), one shell command.
+cc = $(CL65) $(CFLAGS) $(3) -c -o $(2) $(1) 2> $(2).warn || { cat $(2).warn; exit 1; }; \
+     if [ -s $(2).warn ]; then cat $(2).warn; exit 1; fi
 
-816: $(OUT)/$(NAME).816
+$(LIBOUT)/os.lib: os.c oscall.s ../include/os.h
+	@mkdir -p $(LIBOUT)/oslib
+	$(call cc,os.c,$(LIBOUT)/oslib/os.o)
+	$(CL65) -t oodos -c -o $(LIBOUT)/oslib/oscall.o oscall.s
+	$(AR65) r $@ $(LIBOUT)/oslib/os.o $(LIBOUT)/oslib/oscall.o
 
-$(OUT)/prog816.cmd: prog816.cmd
-	@mkdir -p $(OUT)
-	sed 's|@FAR@|$(foreach o,$(FOBJS),*$(o)(*text*))|' $< > $@
+$(OUT)/$(NAME).816: $(SRC) $(FAR) $(OSLIB)
+	@mkdir -p $(OUT)/obj
+	@set -e; for f in $(SRC); do o=$(OUT)/obj/$$(basename $$f .c).o; \
+	    echo "cl65 $$f"; $(call cc,$$f,$$o); done
+	@set -e; for f in $(FAR); do o=$(OUT)/obj/$$(basename $$f .c).o; \
+	    echo "cl65 --code-name CODE2 $$f"; $(call cc,$$f,$$o,--code-name CODE2); done
+	$(CL65) -t oodos -m $(OUT)/$(NAME).map -o $@ $(patsubst %.c,$(OUT)/obj/%.o,$(notdir $(SRC) $(FAR))) $(OSLIB)
 
-$(OUT)/$(NAME).816: $(OBJS816) $(OUT)/prog816.cmd $(MK816)
-	python3 -I $(MK816) -o $@ --keep $(OUT)/links --seg code2=code,align=bank --seg code=code --seg rodata=rodata \
-	    --seg data=data$(DALIGN) --seg bss=bss,bss=bss_end-bss_start --entry _start --dbr data \
-	    --link 'vlink -b rawbin1 -multifile -T $(OUT)/prog816.cmd -D B_code2={code2} -D B_code={code} \
-	            -D B_rodata={rodata} -D B_data={data} -D B_bss={bss} -symfile {dir}/p.sym \
-	            -L$(VBCC)/targets/65816-sim/lib $(OBJS816) -lvc -o {dir}/p' \
-	    --file '{dir}/p.{seg}' --syms '{dir}/p.sym'
-	cp $(OUT)/links/ref/p.sym $(OUT)/$(NAME).sym
-
-$(OUT)/%.s: %.c ../include/os.h dpcall.py
-	@mkdir -p $(OUT)
-	$(VC) $(CFLAGS) -S $< -o $@.vbcc 2> $@.warn || (cat $@.warn; exit 1)
-	@if [ -s $@.warn ]; then cat $@.warn; exit 1; fi
-	python3 -I dpcall.py $@.vbcc $@
-
-$(OUT)/%.o: $(OUT)/%.s
-	$(VASM) $< -o $@
-
-$(OUT)/crt816.o: crt816.s
-	@mkdir -p $(OUT)
-	$(VASM) $< -o $@
-
-$(OUT)/oscall.o: oscall.s
-	@mkdir -p $(OUT)
-	$(VASM) $< -o $@
-
-$(OUT)/dpfix.o: dpfix.s
-	@mkdir -p $(OUT)
-	$(VASM) $< -o $@
-
-.PHONY: all 816
-.SECONDARY:
+.PHONY: all oslib
