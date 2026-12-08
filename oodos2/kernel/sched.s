@@ -276,6 +276,7 @@ k_reap:
         lda     a:PR_FLAGS,x
         and     #PF_SHELL
         bne     @next
+        jsr     k_outsay               ; (its redirected output's bytes lost: no program is left to be told)
         jsr     k_collect
 @next:  txa
         clc

@@ -459,6 +459,15 @@
   "status": "built"
  },
  {
+  "number": "$040E",
+  "name": "PROC_OUTBUF",
+  "documented": true,
+  "anchor": "os-040e",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
   "number": "$1000",
   "name": "VID_INFO",
   "documented": true,

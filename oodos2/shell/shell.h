@@ -12,8 +12,8 @@
 #include "os.h"
 
 #define SH_VERSION      5u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
-                                   5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; and redirection, P8,
-                                   build 36, both first released in 2.3) */
+                                   5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; redirection, P8,
+                                   build 36; BUFFER, build 38; all first released in 2.3) */
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path the shell builds, its 0 included */
 
@@ -58,7 +58,7 @@ void help(void);
 #define SH_JOBS         32u     /* the jobs whose names are kept (a job past them still runs, said by its ID) */
 const char *job_name(unsigned id);              /* the name it was started by, or "" */
 unsigned job_last(void);                        /* the last job started that hasn't been collected, or 0 */
-void job_said(unsigned id, unsigned code, unsigned how, int fg);  /* its end said (fg: as a program run in the
+void job_said(const struct proc_wait *w, int fg);  /* a job's end said, and its output lost (fg: as a program run in the
                                                    foreground, nothing for code 0), and its entry dropped */
 void jobs_collect(void);                        /* the ended jobs collected and said (before each prompt) */
 

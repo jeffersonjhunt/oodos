@@ -32,14 +32,15 @@ unsigned sh_exit_code;
 static char obuf[128];
 static unsigned on;
 static int to_err;                          /* obuf goes to the errors stream */
-static int cut;                             /* (P8) a write took less than all of it (a file: its volume full) */
 
 void oflush(void)
 {
     if (on) {
         obuf[on] = 0;
-        if ((to_err ? con_eputs(obuf) : con_puts(obuf)) < on)
-            cut = 1;
+        if (to_err)
+            con_eputs(obuf);
+        else
+            con_puts(obuf);
         on = 0;
     }
 }
@@ -651,12 +652,21 @@ static const char *job_tag(unsigned id)
     return jtag;
 }
 
-void job_said(unsigned id, unsigned code, unsigned how, int fg)
+static void say_lost(const char *name, unsigned e)
 {
-    unsigned i;
+    if (e)
+        say_err(name, "not all of its output was written", e);
+}
+
+void job_said(const struct proc_wait *w, int fg)
+{
+    unsigned i, id = w->id;
     const char *n = fg ? job_name(id) : "";
 
-    say_how(*n ? n : job_tag(id), code, how, !fg);
+    if (!*n)
+        n = job_tag(id);
+    say_how(n, w->code, w->how, !fg);
+    say_lost(n, w->out);
     for (i = 0; i < SH_JOBS; i++)
         if (jobs[i].id == id)
             jobs[i].id = 0;
@@ -666,11 +676,16 @@ void job_said(unsigned id, unsigned code, unsigned how, int fg)
  * ended. Its children are its jobs: a program it runs in the foreground is collected by PROC_RUN. */
 void jobs_collect(void)
 {
-    unsigned id, code, how;
+    struct proc_wait w;
 
     oflush();
-    while (!proc_wait(0, PWF_NOHANG, &id, &code, &how))
-        job_said(id, code, how, 0);
+    for (;;) {
+        w.flags = PWF_NOHANG;
+        w.id = 0;
+        if (proc_waitb(&w))
+            return;
+        job_said(&w, 0);
+    }
 }
 
 /* ---- redirection (OODOS 2.3: hw/future/sched.md, P8) ---- */
@@ -682,15 +697,19 @@ static int r_join;                          /* 2>&1: the errors to wherever the 
 static unsigned r_h[3];                     /* the handles open, 0 none */
 static struct proc_stdio r_io;              /* the streams set, then (PROC_STDIO's) as they were */
 
-static void redir_close(void)
+/* The handles closed: 0, or the error if what was written through one didn't all reach its file. */
+static unsigned redir_close(void)
 {
-    unsigned s;
+    unsigned s, e, bad = 0;
 
     for (s = 0; s < 3; s++)
         if (r_h[s]) {
-            fs_close(r_h[s]);
+            e = fs_close(r_h[s]);
+            if (e)
+                bad = e;
             r_h[s] = 0;
         }
+    return bad;
 }
 
 /* The line's redirections made the shell's streams: 0; or, said, the error. */
@@ -700,7 +719,6 @@ static unsigned redir_on(void)
     unsigned s, e;
 
     r_io.flags = 0;
-    cut = 0;
     for (s = 0; s < 3; s++) {
         if (!r_path[s])
             continue;
@@ -736,8 +754,8 @@ static unsigned redir_on(void)
     return e;
 }
 
-/* The shell's own streams again, and its handles closed: a program started has them still. A built-in's (name) output
- * cut short is said; a program's is the program's to see. */
+/* The shell's own streams again, and its handles closed: a program started has them still, and if it writes what
+ * can't all be written, its end says so (job_said). What the command (name) wrote and couldn't be is said here. */
 static void redir_off(const char *name)
 {
     if (!r_io.flags)
@@ -745,9 +763,7 @@ static void redir_off(const char *name)
     oflush();
     proc_stdio(&r_io);
     r_io.flags = 0;
-    redir_close();
-    if (name && cut)
-        say_bad(name, ": not all of its output was written (is the volume full?)", "");
+    say_lost(name, redir_close());
 }
 
 /* A program run: in the foreground by PROC_RUN, which waits for it; or, with `&` (bg), started beside the shell by
@@ -765,7 +781,7 @@ static void run_prog(const char *name, const char *args, int bg)
         return;
     if (bg) {
         e = proc_start(ppath, args, &id);
-        redir_off(0);
+        redir_off(name);
         if (e) {
             say_err(name, 0, e);
             return;
@@ -776,7 +792,7 @@ static void run_prog(const char *name, const char *args, int bg)
         return;
     }
     e = proc_run(ppath, args, &code, &how);
-    redir_off(0);
+    redir_off(name);
     if (e) {
         say_err(name, 0, e);
         return;

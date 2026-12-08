@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 37                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37)
+OS_BUILD        = 38                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -199,10 +199,12 @@ OFA_RA          = 12                   ; 2: out: A
 OFA_RX          = 14                   ;   and X, when the result is 0
 OFA_SIZE        = 16
 FS_OPS          = (FS_ANEXT & $FF) + 1 ; group $03's operations
+FSK_STREAM      = $80                  ; the kernel's own, past them (hw/future/redir-buffer.md; fs.h): console output to a file
+FSK_SYNC        = $81                  ;   FS_SYNC, its A the error of any stream's failed write
 ; (S7) The loader's arguments (fs.h's struct ld_args), ld_args in the kernel's bank (run.s):
 LDA_OP          = 0                    ; 2: LD_LOAD or LD_CWD
 LDA_OWNER       = 2                    ; 2: LD_LOAD: the new program's ID
-LDA_PTR         = 4                    ; 4: LD_LOAD: the path; LD_CWD: the caller's block (+7 0)
+LDA_PTR         = 4                    ; 4: LD_LOAD: the path; LD_CWD: the caller's block; LD_OUTBUF: its A (+7 0)
 LDA_PROC        = 8                    ; 4: the caller's process record (+11 0)
 LDA_CHILD       = 12                   ; 4: LD_LOAD: the new program's record (+15 0)
 LDA_ENTRY       = 16                   ; 4: out: where it starts (+19 0)
@@ -216,7 +218,8 @@ LD_LOAD         = 0
 LD_CWD          = 1
 LD_STDIO        = 2                    ; (P8) PROC_STDIO: LDA_PTR the caller's block
 LD_INHERIT      = 3                    ; (P8) the caller's streams given to LDA_CHILD, which uses their handles too
-PROC_OPS        = (PROC_STDIO & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO)
+LD_OUTBUF       = 4                    ; PROC_OUTBUF: LDA_PTR the caller's A
+PROC_OPS        = (PROC_OUTBUF & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO)
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
 ; A block device's table (blk.s's bd_call): each entry's offset.
@@ -285,6 +288,7 @@ PR_HOLDT        = 74                   ; 2: (P6d) the mirror's low word when the
 PR_STDIN        = 76                   ; 2: (P8: hw/future/sched.md, section 7) its input stream: a file's handle, 0 the console
 PR_STDOUT       = 78                   ; 2:   its output stream
 PR_STDERR       = 80                   ; 2:   its errors stream (set by fs.c alone: PROC_STDIO, a start, FS_CLOSE)
+PR_OUTERR       = PR_STDOUT            ; once it has ended: the error of its redirected output's lost bytes, 0 none (prog_end)
 PR_SIZE         = 82
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
@@ -532,6 +536,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global dp_wq, dp_flg, dp_ok, dp_cansleep, dm_wait, dm_ien_on, dm_ien_off, dm_f, lk_call    ; (P6c) dp.s
 .global vd_lk, sn_lk, fl_own, fl_take, fl_drop, sn_bells                     ; (P6c) video.s, sound.s, fload.s
 .global fl_length, fl_feed, fl_fh, fl_left, fl_reg, fl_ch, fl_card, ofs_kcall  ; (S12e) fload.s, fs.s
+.global k_outsay, k_outerr                                                  ; fs.s
 .globalzp dpb
 .global snd_init, snd_end, snd_bell, g_snd, sn_up                           ; (S12c) sound.s
 .global snd_listen, sn_pass, sn_when                                          ; (S12e) sound.s

@@ -218,6 +218,10 @@ unsigned ld_call(struct ld_args *a)
         return e;
     case LD_STDIO:
         return fs_stdio(a->proc, a->ptr);
+    case LD_OUTBUF:
+        e = fs_outbuf((uint16_t)(uint32_t)a->ptr, &len);
+        a->ra = len;
+        return e;
     case LD_INHERIT:
         fs_inherit(a->proc, a->child);
         return 0;

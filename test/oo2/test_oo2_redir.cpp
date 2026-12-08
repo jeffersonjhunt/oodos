@@ -6,10 +6,12 @@
  *
  * The card is progcard.img: the shell and, in SYSTEM:/System/Commands, STDT.816 (progs/stdt.c). Each case mounts
  * WORK.IMG as W: and, at its end, unmounts it, which FS_UNMOUNT refuses while any handle is open on it: so no handle
- * outlives the processes that used it. What a file holds is read back by TYPE.
+ * outlives the processes that used it. What a file holds is read back by TYPE. From build 38 output to a file gathers in
+ * a buffer (hw/future/redir-buffer.md).
  */
 
 #include "kernel_rig.h"
+#include "fs_rig.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -26,7 +28,10 @@ namespace
 
     struct Redir : Boot
     {
-        Redir() : Boot(card_media(OODOS_PROGCARD))
+        std::shared_ptr<ooe::emu::MemoryMedia> media;
+
+        Redir() : Redir(card_media(OODOS_PROGCARD)) {}
+        explicit Redir(std::shared_ptr<ooe::emu::MemoryMedia> card) : Boot(card), media(std::move(card))
         {
             REQUIRE(prompt(*this));
             REQUIRE(has(cmd("MOUNT W: WORK.IMG"), "W: mounted"));
@@ -78,6 +83,19 @@ namespace
                 rig.run_for(us(20));
             }
             return false;
+        }
+        /// How many changes W: has had.
+        unsigned long changes()
+        {
+            const std::string o = cmd("STDT v W");
+            REQUIRE(has(o, "change "));
+            return std::strtoul(o.c_str() + o.find("change ") + 7, nullptr, 10);
+        }
+        /// Break, the program in the foreground.
+        void press_break()
+        {
+            REQUIRE(rig.usb_key(PAUSE, true));
+            rig.usb_key(PAUSE, false);
         }
         /// The length INFO gives for W:/`file`.
         unsigned long length(const std::string &file)
@@ -225,16 +243,104 @@ TEST(a_background_programs_output_to_a_file_leaves_the_console_alone_and_a_kill_
     CHECK(m.unmounts());
 }
 
-TEST(a_full_volume_is_a_short_count)
+TEST(output_gathers_in_a_buffer_and_reaches_the_file_whole_and_in_order)
+{
+    Redir m;
+    CHECK(m.says("STDT l \"one\" > W:/A.TXT", ""));
+    const unsigned long before = m.changes();
+    CHECK(m.says("STDT o 300 >> W:/A.TXT", ""));
+    const unsigned long some = m.changes() - before; // one for the output, and what opening and reading may cost
+    if (some > 4)
+        std::printf("  %lu changes to the volume\n", some);
+    CHECK(some >= 1 && some <= 4);
+    CHECK(m.holds("A.TXT", "one\r\n" + pattern(300)));
+    // More than a buffer, from the middle of a block.
+    CHECK(m.says("STDT o 5000 >> W:/A.TXT", ""));
+    CHECK(m.length("A.TXT") == 5305);
+    CHECK(m.says("STDT x >> W:/A.TXT", ""));
+    CHECK(m.holds("A.TXT", "one\r\n" + pattern(300) + pattern(5000) + pattern(600) + pattern(9000)));
+    // Two handles on one file, each a stream.
+    CHECK(m.says("STDT w >> W:/B.TXT 2>> W:/B.TXT", ""));
+    CHECK(m.holds("B.TXT", OUT1 + ERR1 + OUT2));
+    // The file looked at while its writer runs.
+    CHECK(m.says("STDT y W:/Y.TXT > W:/Y.TXT",
+                 "length 13, read stdt: first\r\nthen stdt: second\r\nlisted 40\r\n"));
+    CHECK(m.holds("Y.TXT", "stdt: first\r\nstdt: second\r\nstdt: third\r\n"));
+    // Break while the bytes wait.
+    command(m, "STDT i 600 > W:/I.TXT");
+    REQUIRE(m.until("I.TXT\r\n"));
+    m.rig.run_for(ms(4000));
+    m.press_break();
+    REQUIRE(m.until("STDT: ended by Break\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(m.holds("I.TXT", "stdt: before\r\n"));
+    CHECK(m.unmounts());
+}
+
+TEST(the_buffers_size_is_set_by_BUFFER)
+{
+    Redir m;
+    CHECK(m.says("STDT b", "stdt: PROC_OUTBUF is right\r\n"));
+    CHECK(m.says("BUFFER", "Output sent to a file: 4096 bytes of buffer\r\n"));
+    CHECK(Redir::has(m.cmd("BUFFER 100"), "512 to 16384"));
+    CHECK(m.says("BUFFER 512", ""));
+    CHECK(m.says("STDT x > W:/X.TXT", ""));
+    CHECK(m.holds("X.TXT", pattern(600) + pattern(9000)));
+    CHECK(m.says("BUFFER 16384", ""));
+    CHECK(m.says("STDT x > W:/X.TXT", ""));
+    CHECK(m.says("STDT x >> W:/X.TXT", ""));
+    CHECK(m.holds("X.TXT", pattern(600) + pattern(9000) + pattern(600) + pattern(9000)));
+    CHECK(m.says("BUFFER 0", ""));
+    CHECK(m.says("BUFFER", "Output sent to a file: no buffer\r\n"));
+    CHECK(m.says("STDT w > W:/O.TXT 2>&1", ""));
+    CHECK(m.holds("O.TXT", OUT1 + ERR1 + OUT2));
+    CHECK(m.unmounts());
+}
+
+TEST(output_to_a_CPM_volume_is_whole)
+{
+    Redir m;
+    REQUIRE(Redir::has(m.cmd("MOUNT C: BLANKR.IMG /U:0"), "C: mounted"));
+    CHECK(m.says("STDT w > C:/O.TXT 2>&1", ""));
+    CHECK(m.says("STDT o 5000 >> C:/O.TXT", ""));
+    CHECK(m.says("TYPE C:/O.TXT", OUT1 + ERR1 + OUT2 + pattern(5000)));
+    CHECK(m.says("MOUNT C: /D", ""));
+    CHECK(m.unmounts());
+}
+
+TEST(output_is_lost_with_its_card_and_said_and_none_goes_to_the_card_put_in_its_place)
+{
+    Redir m;
+    const auto next = card_media(OODOS_PROGCARD);
+    const std::vector<uint8_t> work = fat_file(next->bytes(), "WORK.IMG");
+    command(m, "STDT i 30 > W:/C.TXT");
+    REQUIRE(m.until("C.TXT\r\n"));
+    m.rig.run_for(ms(2500)); // (loaded, its first line waiting)
+    m.rig.eject_sd();
+    m.rig.run_for(ms(50));
+    REQUIRE(m.rig.insert_sd(next));
+    CHECK(m.until("STDT: not all of its output was written: "));
+    REQUIRE(prompt(m));
+    CHECK(fat_file(next->bytes(), "WORK.IMG") == work);
+    CHECK(m.says("ECHO here", "here\r\n"));
+}
+
+TEST(a_full_volume_is_a_short_count_and_said)
 {
     Redir m;
     REQUIRE(Redir::has(m.cmd("MOUNT S: SMALL.IMG"), "S: mounted"));
     CHECK(m.says("STDT x > W:/X.TXT", ""));
     for (unsigned i = 0; i < 8; ++i)
         CHECK(m.says("TYPE W:/X.TXT >> W:/BIG.TXT", "")); // more than S: holds
-    CHECK(m.says("TYPE W:/BIG.TXT > S:/B.TXT", "TYPE: not all of its output was written (is the volume full?)\r\n"));
+    CHECK(m.says("TYPE W:/BIG.TXT > S:/B.TXT", "TYPE: not all of its output was written: the volume is full\r\n"));
+    // A little output: all of it waits for its program's end, and is lost there.
+    const std::string lost = "STDT: not all of its output was written: the volume is full\r\n";
+    CHECK(m.says("STDT n 3 > S:/F.TXT", lost));
+    CHECK(m.says("STDT i 20 > S:/F.TXT &", "[3] STDT\r\n")); // (in the background, still running at the prompt)
+    CHECK(m.ended(3));
+    CHECK(m.says("", "[3] STDT: done\r\n[3] " + lost));
     CHECK(m.says("DELETE S:/B.TXT", ""));
-    CHECK(m.says("STDT f > S:/F.TXT", "stdt: cut short\r\n"));
+    CHECK(m.says("STDT f > S:/F.TXT", "stdt: cut short\r\n" + lost));
     CHECK(m.says("MOUNT S: /D", ""));
     CHECK(m.unmounts());
 }
