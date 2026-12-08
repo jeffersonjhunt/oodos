@@ -536,9 +536,7 @@ static void command(void)
         err(e);
         kv("vlen", fa.vlen);
         if (!e) {
-            unsigned end = fa.vlen < sizeof buf ? (unsigned)fa.vlen : sizeof buf - 1;
-
-            buf[end] = 0;       /* (oocc's H1, d2-switch.md: no ?: in a store's address until a pin fixes it) */
+            buf[fa.vlen < sizeof buf ? (unsigned)fa.vlen : sizeof buf - 1] = 0;
             out(" value=");
             out((const char *)buf);
         }

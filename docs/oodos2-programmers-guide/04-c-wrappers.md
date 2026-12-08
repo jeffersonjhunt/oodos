@@ -138,7 +138,8 @@ The program is a `.816` ([chapter 6](06-the-816-format.md)). The build
 oocc's `oodos.cfg`; ld65 writes the `.816` itself. What is linked:
 
 - **oocc's start** (`crt0`), which keeps the process ID and the command line, calls `main` (with `argc` and `argv`
-  split from the command line, which stays as it was for `proc_args()`), and gives its result to `exit()`;
+  split from the command line, if `main` takes them; the command line stays as it was for `proc_args()`), and gives
+  its result to `exit()`;
 - **`os.lib`**: [`oscall.s`](../../oodos2/lib/oscall.s), `os_call`, the one wrapper in assembly, and
   [`os.c`](../../oodos2/lib/os.c), the other wrappers, in C over `os_call`;
 - the program's own files, and oocc's library for what they call: its runtime helpers (the multiplies, divides and
@@ -166,5 +167,5 @@ The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-
 `-O`; no `long long`; an object never crosses a bank (a video surface in the aperture may: reach it by address, as
 [chapter 8](08-video.md#the-aperture) shows). A data pointer and a function pointer don't convert to each other: to
 run code in data, go through an integer, `(void (*)(void))(unsigned long)p`. `main`'s address can't be taken. C's
-library is there, but `stdio.h`'s streams, and with them the heap, add about 10 KB to a program; OODOS's own programs
-call `os.h` and `string.h` only.
+library is there, and a program carries only what it uses: `stdio.h`'s streams, and with them the heap, add about
+11 KB, `printf` about 23 KB. OODOS's own programs call `os.h` and `string.h` only.
