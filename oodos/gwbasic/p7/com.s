@@ -53,6 +53,9 @@
 
 .include "gwbasic.inc"
 
+; (CPU816, GW5: OODOS 2.x's serial group in their place, 816/sio.s's, with the same registers and returns.)
+.ifndef CPU816
+
 .export INICOM, SNDCOM, RECCOM, STACOM, TRMCOM, COMRST
 .import FCERR, ERROR, POLKEY, MSNOW, MSN, COMARM
 
@@ -566,3 +569,4 @@ WBYTE:          .res    1              ; SNDCOM's byte
 WT0:            .res    3              ; WAITLN's start (MSNOW's ms, low 24 bits)
 WT1:            .res    2              ;   and the ms since
 WDOWN:          .res    1              ;   the lines down
+.endif

@@ -56,8 +56,16 @@
 .export PINLIN, QINLIN, INLIN, SINLIN, SCNSEM, SEMFLG, PRELOD, BUF, BUFMIN, KBUF
 .export POLKEY, CHKINT, CHSNS, KYBINI, INKEY, SYSTEM, SYSTME, OLDMOD, FARMISS
 .export TIMHK, TIMN, TIMCNT, TIMREQ, TIMON
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.export TRPDEV, RXCNT
+.import YIELD
+.endif
 .export RUNBUF, FILOPN, FREFDB, FILWID, FILDVC, LPCRF, KYBQIN, KYBQOUT, LSTCHR, SCRMOD
+.if .defined(CPU816) .and (.not .defined(FLAT))
+.export PKQUE, TXBUF, TXLEN, F_SPOS, TXSYNC, STRTAB, GFLG, COMARM
+.else
 .export PKQUE, EVAREA, TXBUF, TXLEN, F_SPOS, TXSYNC, STRTAB, GFLG, COMARM
+.endif
 .import STROUT, CHRGTR, STRIN1, SETSTR, DSEGZ, STOPRG, CLSALL, STRINI, PUTNEW, DSCTMP, NOTSPK, SNGFLT
 
 .ifndef CPU816                         ; (CPU816: no header or loader; 816/start.s is the start-up)
@@ -558,6 +566,17 @@ TIMHK:          LDX     #0             ; TIMCNT less 1, 24 bits
                 INC     ONGSBF
 @x:             RTS
 
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; TRPDEV (GW5): NEWSTT's TRPOLL's, while a trap is on: every 8th time, 816/sio.s's DEVPOL (ON TIMER's seconds, COM2's
+; count into RXCNT + 1). A, X and Y used.
+TRPDEV:         DEC     POLC8
+                BNE     :+
+                LDA     #8
+                STA     POLC8
+                BJSR    DEVPOL
+:               RTS
+.endif
+
 ; EVPOLL (7d1, hw/oodos.md, "The OEM layer": V2): the event queue (layout 2,
 ; EVAREA) taken from its tail, in order. A key pressed goes to P6's KEYEV,
 ; one far call, which queues its code in KYBQ; a break it reports goes to
@@ -680,7 +699,14 @@ CHSNS:          JSR     POLKEY
 ; two-byte keys and INKMAP are 7d's, with the screen's keyboard.
 INKEY:          JSR     CHRGTR
                 JSR     CHSNS
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                BNE     :+
+                JSR     YIELD          ; (GW5, the owner's answer 17: nothing waits, the slice given away, where
+                BRA     NULRT          ;   group $04 has PROC_YIELD: 816/bdos.s)
+:
+.else
                 BEQ     NULRT
+.endif
                 CMP     #0             ; 7d1: 0 and a scan code, the PC's two-byte
                 BNE     INKEY1         ; key: only the screen's keyboard gives
                 BIT     SCRMOD         ; them (in console mode a 0 is one key),
@@ -793,13 +819,10 @@ COMARM:         .byte   0
 ; 7d1's: the event area (layout 2, 256 bytes: 16 slots), which P5's GXSTRT
 ; opens in screen mode (FT_OPEN, then GX_INIT with it); OUTDO's run for the
 ; screen (TXBUF, TXLEN: P6's TXRUN takes it); EVPOLL's repeat. Left out of
-; the flat image, which never has the screen. (CPU816: X1RAM, which 2.x's
-; OEM layer drops, the plan's section 2: 816a.cfg.)
+; the flat image, which never has the screen. (CPU816: none; GW5 dropped the
+; X1RAM it had, the plan's section 2: 2.x's events come by the input group.)
 .ifdef CPU816
-TXBUF:          .res    128            ; (GW3: 2.x's screen mode's too)
-.segment "X1RAM"
-EVAREA:         .res    256
-.segment "LOWRAM"
+TXBUF:          .res    128            ; (GW3: 2.x's screen mode's too; GW5: no event area, nothing reads one)
 .else
 EVAREA:         .res    256
 TXBUF:          .res    128
@@ -867,4 +890,8 @@ TIMN:           .res    3              ; 7f: ON TIMER(n)'s n (P7's TIMSET)
 TIMCNT:         .res    3              ;   TIMHK's seconds left
 TIMREQ:         .res    1              ;   nonzero: TIMHK asks for ON TIMER's trap (P3's GOTRP takes it)
 TIMON:          .res    1              ;   nonzero while TIMHK is the tick hook (P7's TIMONP, TIMOFP)
+.if .defined(CPU816) .and (.not .defined(FLAT))
+POLC8:          .byte   8              ; (GW5) TRPOLL's count to its next device poll (816/sio.s's DEVPOL)
+RXCNT:          .byte   0, 0           ;   COM1's and COM2's bytes received, mod 256 (1.x's EV_RXCNT, EV_RXCNT2)
+.endif
 OLDMOD:         .res    2              ; the console mode before GW-BASIC (GWINIT)

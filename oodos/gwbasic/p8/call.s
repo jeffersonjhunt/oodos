@@ -37,6 +37,12 @@
 ; the statement level S is about $F4 (the routine sees $F2, 7g's record).
 ; The text pointer is kept on the 6502's stack meanwhile (CALLRT's TEMP),
 ; and the list taken off the BASIC stack after.
+;
+; CPU816 (GW5, hw/future/gwbasic2.md, "CALL, CALLS, USR"; the owner's answer
+; 15): 65816 code in the workspace's bank, DEF SEG's segment 0 alone (any
+; offset; any other segment Illegal function call), entered by JSL (CLJMP)
+; with A, X and Y 8 bits, D GW-BASIC's direct page and DBR the workspace's
+; bank, the same registers and list; back by RTL.
 
 .include "gwbasic.inc"
 
@@ -65,6 +71,16 @@ CALLS1:         ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
                 FJSR    FRQINT         ; BX: the offset
 ; The address: SAVSEG x 16 + BX, 20 bits; below $0C000, the CPU's own, else
 ; Illegal function call.
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                LDA     SAVSEG         ; (GW5, the owner's answer 15: DEF SEG's segment 0, the workspace's bank, any
+                ORA     SAVSEG+1       ;   offset; any other segment Illegal function call)
+                BNE     CLFC
+                LDA     RBL
+                STA     CLADR
+                LDA     RBH
+                STA     CLADR+1
+                BRA     CALLS2
+.else
                 LDA     SAVSEG         ; RCL, A, RCH: SAVSEG x 16, 24 bits
                 STA     RCL
                 STZ     RCH
@@ -89,6 +105,7 @@ CALLS1:         ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
                 LDA     CLADR+1
                 CMP     #$C0
                 BCC     CALLS2         ; $0C000 on: not the CPU's own
+.endif
 CLFC:           JMP     FCERR
 CALLS2:         LDA     #0             ; the stacks' room, a list or none (the source's
                 JSR     GETSTK         ; GETSTK; review B4)
@@ -213,7 +230,28 @@ CLGO:           LDA     SSP            ; RCL: the lowest entry
                 LDA     CLSSP+1
                 STA     SSP+1
                 RTS
+.if .defined(CPU816) .and (.not .defined(FLAT))
+; CLJMP (GW5): the routine at CLADR in the workspace's bank, by JSL (its RTL comes back to CLRT): A, X and Y as
+; the convention says, kept; RTL to it from a pushed bank and address less one.
+CLJMP:          STA     CLA
+                PHK
+                PER     CLRT - 1
+                PHB
+                LDA     CLADR          ; CLADR - 1
+                BNE     :+
+                DEC     CLADR+1
+:               DEC     CLADR
+                LDA     CLADR+1
+                PHA
+                LDA     CLADR
+                PHA
+                LDA     CLA
+                RTL
+CLRT:           SEP     #$30           ; (back by RTL: the widths 8 bits whatever it left)
+                RTS
+.else
 CLJMP:          JMPI    CLADR
+.endif
 
 .segment "BRAM"
 CLFLG:          .res    1              ; bit 7: CALLS
@@ -222,3 +260,6 @@ CLADR:          .res    2              ; the routine's address
 CLSSP:          .res    2              ; SSP before the list
 CLN:            .res    1              ; the parameters
 CLARY:          .res    1              ; nonzero: an array element taken (SARYFL)
+.if .defined(CPU816) .and (.not .defined(FLAT))
+CLA:            .res    1              ; (GW5) CLJMP's A
+.endif

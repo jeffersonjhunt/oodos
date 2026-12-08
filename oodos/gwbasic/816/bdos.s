@@ -11,7 +11,8 @@
 ;      printer (L_WRITE dropped); C_MODE, F_ERRMODE and F_DMAOFF kept or 0;
 ;   the time (GW2): T_GET and T_SET (P7's DATE$, TIME$ and TIMER) on OS_TIME_GET and OS_TIME_SET, 1.x's day count
 ;      (CP/M's: day 1 1978-01-01) made from and into 2.x's date; no clock (E_NOTIME), T_GET's X $FF; O_FRAME's
-;      FT_COUNT (console mode's ms, P7's MSNOW) on TM_MS; P_TERMCPM is OS_EXIT (SYSTEM).
+;      FT_COUNT (console mode's ms, P7's MSNOW) on TM_MS; P_TERMCPM is OS_EXIT (SYSTEM);
+;   (GW5) YLDINI and YIELD, below: INKEY$'s PROC_YIELD where group $04 has it.
 ;
 ; OSX: OS_CALL for the 8-bit code (816/main.s's start-up, and here): the function OSF, A OSA, Y OSY (a pointer's
 ; bank, or 0); back with A, X and Y 8 bits, OSR and OSR+2 the call's A and X, A OSR's low byte, C the call's (set: OSR
@@ -23,6 +24,8 @@
 .export BDOS816, OSX, OSCWS, OSF, OSA, OSY, OSR, DMA
 .ifndef FLAT
 .import DOSFN
+.export YLDINI, YIELD
+.import YLD, OSVB
 .endif
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
@@ -239,6 +242,57 @@ OSX:            REP     #$30
                 .i8
                 LDA     OSR            ; (C kept: the call's)
                 RTS
+
+.ifndef FLAT
+; YLDINI (GW5, 816/main.s's start-up): YLD nonzero if group $04's interface is 2 or later (PROC_YIELD's): OS_VERSION
+; into OSVB, as far as group $04's word. YIELD: INKEY$ with nothing waiting (res/oem.s; the owner's answer 17): the
+; rest of the slice given away by PROC_YIELD, where there is one. A, X and Y used.
+YLDINI:         LDA     #0
+                STA     f:YLD
+                LDA     #OSV_GROUPS + 2 * 5
+                STA     f:OSVB + OSV_LEN
+                LDA     #0
+                STA     f:OSVB + OSV_LEN + 1
+                STZ     OSF
+                STZ     OSF+1
+                LDA     #<OSVB
+                STA     OSA
+                LDA     #>OSVB
+                STA     OSA+1
+                LDA     #^OSVB
+                STA     OSY
+                STZ     OSY+1
+                JSR     OSX
+                BCS     @x
+                LDA     f:OSVB + OSV_LEN       ; the table as far as group $04
+                CMP     #OSV_GROUPS + 2 * 5
+                BCC     @x
+                LDA     f:OSVB + OSV_NGROUPS   ; (the groups it has, 5 at least)
+                CMP     #5
+                LDA     f:OSVB + OSV_NGROUPS + 1
+                SBC     #0
+                BCC     @x
+                LDA     f:OSVB + OSV_GROUPS + 2 * 4 ; group $04's version: 2 or later
+                CMP     #2
+                LDA     f:OSVB + OSV_GROUPS + 2 * 4 + 1
+                SBC     #0
+                BCC     @x
+                LDA     #1
+                STA     f:YLD
+@x:             RTS
+YIELD:          LDA     f:YLD
+                BEQ     @x
+                LDA     #<PROC_YIELD
+                STA     OSF
+                LDA     #>PROC_YIELD
+                STA     OSF+1
+                STZ     OSA
+                STZ     OSA+1
+                STZ     OSY
+                STZ     OSY+1
+                JSR     OSX
+@x:             RTS
+.endif
 
 ; OSTMB: OS_TIME_GET or OS_TIME_SET (A the operation's low byte) on TMB.
 OSTMB:          STA     OSF
