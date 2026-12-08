@@ -34,6 +34,12 @@
 ; ancestor that has asked (SF_ADOPT, PROC_ADOPT), else to OODOS's own process, whose thread collects them as they end
 ; (k_reap) and throws their codes away.
 ;
+; (P6d: hw/future/p6.md, section 6) A hold (PROC_HOLD, run.s: SF_HOLD, PR_HOLD): its process isn't preempted. The tick
+; doesn't count its slice, and ends the hold at the first tick at or after its time, as a slice used up; the
+; dispatcher's exit and the calls that yield for the switch flag (k_giveup: os_ret, fl_feed) leave the flag set
+; meanwhile. Any switch away from the holder (a wait, a yield, its end: k_switch_away) ends the hold, and so does a
+; yield with no other ready. Handlers, wakes, kills and Break are as ever.
+;
 ; The kernel lock is dropped by whoever switches away (k_sleep, k_yield, prog_end, the boot as it becomes idle) and
 ; taken again by whoever is resumed (ks_back, k_first; a preempted context held none); the idle context holds none. The
 ; scheduler's own lock (ILOCK sched: interrupts off on one CPU; the dispatcher's exit runs with them off) covers the
@@ -75,7 +81,7 @@ k_dl:           .res    4              ; (P3) k_sleept's deadline, in the mirror
 kd_timed:       .res    2              ;   k_sleep: 1 for k_sleept's
 k_tnext:        .res    4              ; (P3) the soonest deadline of the timed sleepers, while k_tany is 1
 k_tany:         .res    2              ;   1: some sleeper may have a deadline (the tick looks at k_tnext)
-kt_now:         .res    4              ;   k_twake: the time now
+kt_now:         .res    4              ;   k_twake (and k_tick, for a hold): the time now
 kd_y:           .res    2              ; k_desc: the root
 ke_rec:         .res    2              ; k_ended: the record ending,
 ke_new:         .res    2              ;   its orphans' new parent's record,
@@ -889,15 +895,42 @@ k_dlin:
         pla
         rts
 
+; k_unhold: (P6d) record Y's hold, if it is in one, ended: SF_HOLD clear, SF_HOLDOFF set (a hold's grant clears that).
+; Interrupts off (the scheduler's lock). A16 XY16, the kernel's data bank. X and Y kept; A changed.
+k_unhold:
+        .a16
+        .i16
+        lda     a:PR_SFLAGS,y          ; (and PR_SLICE above it, written back as it was: interrupts are off)
+        bit     #SF_HOLD
+        beq     :+
+        eor     #SF_HOLD | SF_HOLDOFF
+        sta     a:PR_SFLAGS,y
+:       rts
+
+; k_giveup: (P6d) the switch flag found set inside a call (os_ret, fload.s's fl_feed): k_yield, unless the running
+; process is in a hold, when the flag is left set for the hold's end. As k_yield.
+k_giveup:
+        .a16
+        .i16
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_HOLD
+        beq     k_yield
+        rts
+
 ; k_yield: (P3) the running process gives up the CPU inside a call (os_ret's switch flag, PROC_YIELD, a polled wait):
 ; at the run queue's tail, its frame pushed, the kernel lock dropped, the switch; back when its turn comes, the lock
-; taken again. With no other process ready, back at once (the switch flag cleared). A16 XY16, the kernel's D and data
+; taken again. With no other process ready, back at once (the switch flag cleared, and (P6d) a hold ended). A16 XY16, the kernel's D and data
 ; bank, the kernel lock held. A, X and Y changed.
 k_yield:
         .a16
         .i16
         lda     k_rqh
         bne     :+
+        ILOCK   sched
+        ldy     K_CUR
+        jsr     k_unhold               ; (P6d)
+        IUNLOCK sched
         A8
         stz     K_RESCHED
         A16
@@ -936,6 +969,7 @@ k_switch_away:
         .i16
         ldy     K_CUR
         beq     @next
+        jsr     k_unhold               ; (P6d) a hold ends where its process leaves the CPU
         A8
         lda     #$FF
         sta     a:PR_CPU,y             ; (after its S is kept: on two CPUs another may resume it from here)
@@ -1058,7 +1092,8 @@ k_tr:
 
 ; k_tick: time.s's tick handler's, each tick (interrupts off: the scheduler's lock): the CPU's ticks and the running
 ; process's counted (PC_TICKS, PR_TICKS); its slice counted down, and at 0 the switch flag set (the dispatcher's exit,
-; os_ret or the next wait takes it); the timed sleepers whose time has come woken (one comparison when none has). Any
+; os_ret or the next wait takes it); (P6d) for a process in a hold, its slice isn't counted, but once the hold's time
+; has come the hold ends and the switch flag is set; the timed sleepers whose time has come woken (one comparison when none has). Any
 ; widths, X and Y 16 bits, the kernel's data bank. A, X and Y kept.
 k_tick:
         php
@@ -1081,7 +1116,26 @@ k_tick:
         lda     a:PR_TICKS + 2,y
         inc     a
         sta     a:PR_TICKS + 2,y
-:       A8
+:       lda     a:PR_SFLAGS,y          ; (P6d) in a hold?
+        and     #SF_HOLD
+        beq     @slice
+        A8
+        jsr     k_ms_read              ; X, Y: now
+        A16
+        stx     kt_now
+        sty     kt_now + 2
+        ldy     K_CUR
+        lda     kt_now
+        sec
+        sbc     a:PR_HOLD,y
+        lda     kt_now + 2
+        sbc     a:PR_HOLD + 2,y
+        bmi     @time                  ; its time hasn't come: not preempted
+        jsr     k_unhold
+        A8
+        bra     @want
+        .a16
+@slice: A8
         lda     a:PR_SLICE,y
         beq     @want
         dec     a
@@ -1161,6 +1215,7 @@ k_twake:
 ;   - if the interrupted context holds the kernel lock, it is resumed as it was: os_ret or its next wait takes the flag;
 ;   - the running process with an end pending (SF_KILL) ends now, its frame dropped: it holds no lock, so nothing it
 ;     shares is half done;
+;   - (P6d) the running process in a hold (SF_HOLD) is resumed as it was;
 ;   - the switch flag: the running process to the run queue's tail (SF_PREEMPT, its frame where the interrupt left it),
 ;     or the idle context left, and the switch (TR_TICK, TR_IDLE); with no other process ready, its slice afresh;
 ;   - else, or after, the interrupted frame taken up as the dispatcher would (K_RESUME).
@@ -1181,9 +1236,12 @@ k_iexit:
         ldy     K_CUR
         beq     @sw
         lda     a:PR_SFLAGS,y
-        and     #SF_KILL
-        beq     @sw
-        lda     #OS_DP                 ; to end, now: from here as from its own code (the kernel's own process never
+        bit     #SF_KILL
+        bne     @kill
+        and     #SF_HOLD               ; (P6d) in a hold: resumed, the flag left set for the hold's end
+        bne     @resume
+        bra     @sw
+@kill:  lda     #OS_DP                 ; to end, now: from here as from its own code (the kernel's own process never
         tcd                            ;   has SF_KILL)
         KLOCK
         jmp     prog_killed

@@ -1735,7 +1735,7 @@ Each entry (`PLE_`, 24 bytes):
 | 0 | 1 | `PLE_ID` | the process ID |
 | 1 | 1 | `PLE_PARENT` | its parent's (0 for OODOS's own) |
 | 2 | 1 | `PLE_STATE` | `PLS_READY` (1) waiting for the CPU; `PLS_RUNNING` (2) on it; `PLS_WAITING` (3) waiting for something (a key, a time, a child); `PLS_ENDED` (4) ended, its end not yet collected |
-| 3 | 1 | `PLE_FLAGS` | `PLF_FG` (`$01`) it has the console; `PLF_KERNEL` (`$04`) OODOS's own; `PLF_ADOPT` (`$08`) it takes orphans. `$02` and the others reserved, 0 |
+| 3 | 1 | `PLE_FLAGS` | `PLF_FG` (`$01`) it has the console; `PLF_HOLD` (`$02`) it is in a hold ([`PROC_HOLD`](#os-040a)); `PLF_KERNEL` (`$04`) OODOS's own; `PLF_ADOPT` (`$08`) it takes orphans. The others reserved, 0 |
 | 4 | 16 | `PLE_NAME` | its name, 0-padded |
 | 20 | 4 | `PLE_TICKS` | the ticks it has run |
 
@@ -1830,6 +1830,45 @@ OODOS 2.3
 
 **built**
 
+<a id="os-040a"></a>
+### $040A PROC_HOLD: keep the CPU for a while
+
+#### Entry
+
+X `$040A`. A milliseconds, 0 to end a hold.
+
+#### Exit
+
+Carry clear. **A the milliseconds granted**: A, or `PROC_HOLD_MAX` (50 in OODOS 2.3) if A was more; 0 if A was 0.
+
+#### Errors
+
+`E_BUSY`: the caller isn't the foreground and holds neither the display ([`VID_OPEN`](#os-1001)) nor the sound card
+([`SND_OPEN`](#os-1101)). A 0 is never refused.
+
+#### Side effects
+
+For the time granted, OODOS doesn't give the caller's CPU to another process. Interrupts are served as always (keys,
+the clock, the cards), and Break still ends the caller. The hold ends at the first tick at or after its time (OODOS
+ticks every 10 ms), when the caller waits (any call that waits: a key, a sleep, a file read from the card, a vertical
+blank, a child) or yields, or by `PROC_HOLD` 0. A hold asked for after another, or during it, begins only after every
+other program ready to run has had its turn. A hold never means that nothing else runs: on a machine with two CPUs
+the other runs other programs meanwhile. It is for a stretch timed to the cycle (a raster effect by timer 1, a sample
+fed by hand); a program that turns interrupts off stops the clock and the keys, and a hold is the better way.
+
+#### C
+
+`unsigned proc_hold(unsigned ms, unsigned *granted)`: 0 and the milliseconds granted (`granted` may be 0), or the
+error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
 <a id="os-040b"></a>
 ### $040B PROC_ADOPT: take the orphans below the caller
 
@@ -1849,7 +1888,7 @@ Carry clear. A the setting it had, 0 or 1.
 
 When a process ends while children of its are still running (or ended and not collected), each goes to its nearest
 living ancestor that has asked, which can collect it with [`PROC_WAIT`](#os-0405); with none, to OODOS, which
-collects it when it ends. (`$040A` is reserved: no function yet.)
+collects it when it ends.
 
 #### C
 

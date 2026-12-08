@@ -70,6 +70,7 @@ PROC_KILL       = $0406                ; end the process A, as Break would, at i
 PROC_LIST       = $0407                ; the processes, into a block (PLB_); A how many there are
 PROC_YIELD      = $0408                ; give up the rest of the caller's slice
 PROC_FG         = $0409                ; give the console (its keys and Break) to process A; A the one that had it
+PROC_HOLD       = $040A                ; keep the CPU for A milliseconds (0: end a hold); A the milliseconds granted
 PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's descendants; 0: stop; A as it was
 PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
@@ -135,7 +136,7 @@ OS_IFACE_CON    = 1                    ; group $01's
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 2                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
-                                       ; PROC_KILLTREE (but $040A), OODOS 2.3
+                                       ; PROC_KILLTREE, OODOS 2.3
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
@@ -360,6 +361,7 @@ ATB_SIZE        = 24
 
 ; --- group $04, processes: limits, values and the blocks (os.h's, byte for byte) -----------------------------------
 PROC_ARGMAX     = 255                  ; a command line's characters at most (and its 0 after them)
+PROC_HOLD_MAX   = 50                   ; (interface 2) the milliseconds PROC_HOLD grants at most (may rise)
 PW_EXIT         = $0000                ; PROC_RUN's X, how the program ended: OS_EXIT or RTL, A its exit code;
 PW_BREAK        = $0001                ;   Break (A E_BREAK);
 PW_FAULT        = $0002                ;   BRK or COP (A E_FAULT)
@@ -393,7 +395,7 @@ PLS_RUNNING     = 2                    ;   on the CPU
 PLS_WAITING     = 3                    ;   waiting for something (a key, a time, a child)
 PLS_ENDED       = 4                    ;   ended, its exit code kept until its parent collects it
 PLF_FG          = $01                  ; PLE_FLAGS: it has the console (the foreground)
-PLF_HOLD        = $02                  ;   it holds the CPU (reserved: PROC_HOLD isn't built yet), 0
+PLF_HOLD        = $02                  ;   it is in a hold (PROC_HOLD)
 PLF_KERNEL      = $04                  ;   OODOS's own process
 PLF_ADOPT       = $08                  ;   it takes its descendants' orphans (PROC_ADOPT)
 ; PROC_CWD's

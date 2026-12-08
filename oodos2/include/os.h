@@ -61,6 +61,7 @@
 #define PROC_LIST       0x0407u /*   the processes, into a block; how many there are */
 #define PROC_YIELD      0x0408u /*   the rest of the caller's slice given up */
 #define PROC_FG         0x0409u /*   the console given to a process (by the foreground); the ID that had it */
+#define PROC_HOLD       0x040Au /*   the CPU kept for some milliseconds (0: a hold ended); those granted */
 #define PROC_ADOPT      0x040Bu /*   the caller takes its descendants' orphans (1) or stops (0); the old setting */
 #define PROC_KILLTREE   0x040Cu /*   end a process and its descendants (0: the caller's); how many */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
@@ -328,6 +329,7 @@ struct fs_attr {                /* FS_AGET, FS_ASET, FS_ADEL, FS_ANEXT */
 
 /* Group $04, processes (S7): programs run from a path, in the .816 format (hw/future/s7-loader.md). */
 #define PROC_ARGMAX     255u    /* a command line's characters at most */
+#define PROC_HOLD_MAX   50u     /* (interface 2) the milliseconds proc_hold grants at most (may rise) */
 #define PW_EXIT         0x0000u /* proc_run's how: OS_EXIT or RTL, the code the program's */
 #define PW_BREAK        0x0001u /* Break ended it (the code E_BREAK) */
 #define PW_FAULT        0x0002u /* it ran BRK or COP (the code E_FAULT) */
@@ -358,7 +360,7 @@ struct proc_list {              /* PROC_LIST (interface 2): A how many processes
 #define PLS_WAITING     3u      /*   waiting for something (a key, a time, a child) */
 #define PLS_ENDED       4u      /*   ended, its exit code kept until its parent collects it */
 #define PLF_FG          0x01u   /* proc_entry's flags: it has the console */
-#define PLF_HOLD        0x02u   /*   (reserved, 0) */
+#define PLF_HOLD        0x02u   /*   it is in a hold (proc_hold) */
 #define PLF_KERNEL      0x04u   /*   OODOS's own process */
 #define PLF_ADOPT       0x08u   /*   it takes its descendants' orphans */
 struct proc_cwd {               /* PROC_CWD: A the path's length */
@@ -748,6 +750,7 @@ unsigned proc_kill(unsigned id);
 unsigned proc_list(struct proc_list *b, unsigned *n);   /* b->len set first; n: the processes there are */
 unsigned proc_yield(void);
 unsigned proc_fg(unsigned id, unsigned *had);
+unsigned proc_hold(unsigned ms, unsigned *granted);     /* ms 0: end a hold */
 unsigned proc_adopt(unsigned on, unsigned *was);
 unsigned proc_killtree(unsigned id, unsigned *n);       /* id 0: the caller's descendants */
 
