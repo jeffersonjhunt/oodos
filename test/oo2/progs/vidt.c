@@ -19,7 +19,7 @@
  *                 the surface of 1 shown; a key (the test fails one of RDERR.BIN's sectors on the card); RDERR.BIN
  *                 loaded by VID_FLOAD, its error and the file's position said; a key; then GOOD.BIN loaded (a key)
  *
- * No printf (vbcc's library kept out): numbers by hand. */
+ * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
 
 #define W 640u

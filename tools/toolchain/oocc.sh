@@ -1,5 +1,5 @@
 #!/bin/sh
-# oocc.sh: oocc, the C compiler OODOS 2.x's C moves to (hw/future/d2-switch.md, stage DS1), built from its pinned
+# oocc.sh: oocc, OODOS 2.x's C compiler (hw/future/d2-switch.md), built from its pinned
 # commit's source on this machine and cached per pin; never on PATH. oocc's tools keep cc65's names (cc65, ca65,
 # ld65), while the kernel, 1.x and OOBASIC are built by the system's cc65 2.19 from PATH, so oocc's are always
 # called by the full path this prints.
@@ -14,13 +14,12 @@
 #                                cards carry.
 #   oocc.sh oslib OUT            (DS3) OUT/os.lib: oodos2/lib's wrappers, os.c and oscall.s (os_call in ca65), by
 #                                oodos2/lib's Makefile
-#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank]
+#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]
 #                                (DS1) a .816 by cl65 -t oodos -O with os.lib (the environment's OSLIB, or one built
 #                                into OUT), by oodos2/lib's Makefile, into OUT: NAME.816, NAME.map, make.log. (DS3)
 #                                The programs' build. -far's files go in a second code segment (CODE2: --code-name),
 #                                which the loader puts in a bank of its own; a .h is found beside the sources, not
-#                                compiled; -databank (vbcc's: the data on a bank's start) has no o816 equivalent and is
-#                                ignored (d2-switch.md, section 4)
+#                                compiled
 #
 # The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
 # repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
@@ -114,7 +113,6 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     for f in "$@"; do
         case "$f" in
         -far) far=1; continue ;;
-        -databank) continue ;;          # (vbcc's: o816 bank-aligns no data segment smaller than a bank)
         *.h) continue ;;                # (a header the sources include, found beside them)
         esac
         f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
@@ -135,5 +133,5 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
 fi
 
 echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh oslib OUT |" \
-     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-databank]" >&2
+     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]" >&2
 exit 2

@@ -1,6 +1,6 @@
 /* os.h: OODOS 2.x's system call from C (stage S4; hw/future/oodos2.md, D1 and D2; hw/future/s4-oscall.md).
  *
- * C programs call these wrappers, never OS_CALL itself, so that vbcc's calling convention never becomes OODOS's
+ * C programs call these wrappers, never OS_CALL itself, so that a compiler's calling convention never becomes OODOS's
  * (D1): the wrappers (oodos2/lib/os.c, over oodos2/lib/oscall.s's os_call) turn the call's carry into a return
  * value. The book is the OODOS 2.x Programmer's Guide, docs/oodos2-programmers-guide/: its chapter 4 is these
  * wrappers, and each function's entry is 03-function-reference.md#os-XXXX.
@@ -219,7 +219,7 @@ struct mem_info {               /* MEM_INFO (os.inc's MIB_): len in, the room; o
 
 /* Group $03, files (S6): OOFS volumes, paths and handles (hw/future/s6-oofs.md). Every block below starts with its
  * length: set len to sizeof the struct (or less, for a shorter block OODOS reads or fills no more of) before the
- * call. The layouts are os.inc's FS block offsets, byte for byte: vbcc packs structs, and each field is at an even
+ * call. The layouts are os.inc's FS block offsets, byte for byte: oocc packs structs, and each field is at an even
  * offset. A pointer is 24 bits in 4 bytes, its top byte 0; a buffer never crosses a bank. */
 #define FS_HANDLES      32u     /* handles open at once, every program's together */
 #define FS_VOLUMES      8u      /* volumes mounted at once */

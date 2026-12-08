@@ -1041,5 +1041,5 @@ int main(void)
     return (int)sh_exit_code;
 }
 
-/* os.h's block for OS_STATUS is os.inc's STB_SIZE, 28 bytes (vbcc packs structs). */
+/* os.h's block for OS_STATUS is os.inc's STB_SIZE, 28 bytes (oocc packs structs). */
 typedef char sh_check_sizes[sizeof(struct os_status) == 28 ? 1 : -1];

@@ -7,7 +7,7 @@ then, for each segment, once with it a page higher and once a bank higher. A byt
 is the high byte of an address in it; one that moves with its bank, its bank byte; the two together, with the low
 byte below them, a 24-bit address. Anything else that moves is refused. So the tool needs nothing of the linker but
 that it link at the bases it is given and write each segment's bytes to a file: ld65 (ca65's, the kernel's and
-oocc's) and vlink (vbcc's) both do, and so would any other. Cross-bank data and pointers in initialised data are
+oocc's) and vlink both do, and so would any other. Cross-bank data and pointers in initialised data are
 bytes like any other here (vlink's o65 output refuses the second: hw/future/s1-toolchain.md).
 
     mk816.py -o PROG.816 --seg NAME=KIND[,bss=N|SYMBOL][,align=bank] ... --link 'COMMAND' --file 'PATTERN'

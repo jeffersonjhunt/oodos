@@ -3,7 +3,7 @@
  * to the table below: the lines between "built-ins:" and "(end of the built-ins)", one a built-in.
  *
  * A built-in's arguments are words, split at spaces; "..." holds a name with spaces. Its errors are said as
- * "NAME: what: word" (shell.c's say_err). Linked as the program's second code segment (build.sh prog816's -far). */
+ * "NAME: what: word" (shell.c's say_err). */
 #include <string.h>
 #include "shell.h"
 
@@ -755,7 +755,7 @@ static int c_time(char *a)
 
 static int c_status(char *a)
 {
-    a = a;                                  /* (unused: oocc warns of it, and vbcc of a (void) cast) */
+    a = a;                                  /* (unused: oocc would warn of it) */
     sh_status();
     return 0;
 }

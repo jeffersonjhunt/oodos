@@ -1,6 +1,5 @@
-; oscall.s (oocc's, ca65): os_call, the one routine of OODOS 2.x's C wrappers in assembly, for programs built by
+; oscall.s (ca65): os_call, the one routine of OODOS 2.x's C wrappers in assembly, for programs built by
 ; oocc's large model (hw/future/d2-switch.md, stages DS1 and DS3; os.h), in os.lib with os.c (Makefile).
-; oscall-vbcc.s is vbcc's, the same routine, kept until DS5.
 ;
 ; unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)
 ;

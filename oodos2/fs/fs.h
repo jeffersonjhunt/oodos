@@ -13,7 +13,7 @@
 #include "os.h"
 
 /* The kernel's call into the image: kernel/fs.s's of_args, filled by the shim for each call. The layout is
- * kernel.inc's OFA_ (vbcc packs structs; on the host it is only ever a C struct). */
+ * kernel.inc's OFA_ (oocc packs structs; on the host it is only ever a C struct). */
 struct fs_args {
     uint16_t op;                /* group $03's operation: the function's low byte; or the kernel's own, FSK_ */
     uint16_t a;                 /* the caller's A */

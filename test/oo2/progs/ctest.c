@@ -2,8 +2,8 @@
  * the shell runs as CTEST (build 9: until then an OO2P image the debugging kernel's ^R started).
  *
  * It writes through con_puts and con_putc; reads the versions (a full block, and one with room for 4 bytes); makes
- * three calls with no function (E_NOFUNC); calls through a function pointer, which vbcc does by a stub dpcall.py
- * rewrote to read the pointer through D (the program's direct page isn't where it was linked); writes a string of
+ * three calls with no function (E_NOFUNC); calls through a function pointer, which
+ * the C reads through D (the program's direct page is where the kernel put it); writes a string of
  * control characters; asks the status with no key typed; waits for two keys; and returns 42, its exit code. (DS2c)
  * It also takes a nested conditional whose first arm is a constant 0, "c ? 0 : o ? p : q", once for a long and once
  * for a pointer, and says the long's high word and whether the pointer is the one chosen: oocc before abff4c2a gave

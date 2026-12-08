@@ -8,7 +8,7 @@
  * and command line, the start, and at the program's end everything its ID holds freed, these pages too. So a
  * refusal here frees nothing itself: the kernel frees by the owner.
  *
- * vbcc's rules (D2, s1-toolchain.md): -O0; int is 16 bits; a 32-bit value is cast to a byte, never masked. */
+ * int is 16 bits on the OO-2 (D2). */
 #include <string.h>
 #include "fs.h"
 
@@ -230,8 +230,8 @@ unsigned ld_call(struct ld_args *a)
     }
 }
 
-#if defined(__VBCC__) || defined(__OOCC_LARGE__)
-/* The kernel's LDA_ layout (kernel.inc), byte for byte: vbcc and oocc pack structs (not checked on the host). */
+#if defined(__OOCC_LARGE__)
+/* The kernel's LDA_ layout (kernel.inc), byte for byte: oocc packs structs (not checked on the host). */
 typedef char ld_check_sizes[(sizeof(struct ld_args) == 28 && sizeof(struct proc_cwd) == 8 &&
                              sizeof(struct proc_stdio) == 10) ? 1 : -1];
 #endif

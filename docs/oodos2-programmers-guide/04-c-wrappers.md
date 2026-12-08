@@ -136,7 +136,7 @@ with it.
 ## How a C program is built
 
 OODOS's C is built by **oocc**, a C compiler for the 65C816 derived from cc65, in its large data model at `-O`
-([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi), switched from vbcc by
+([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi),
 [hw/future/d2-switch.md](../../hw/future/d2-switch.md)). oocc isn't part of this repository:
 [`tools/toolchain/oocc.sh`](../../tools/toolchain/oocc.sh) builds it from its source, at the commit
 `test/oo2/CMakeLists.txt`'s `OOCC_PIN` names, once per machine, and says where. Its tools keep cc65's names, so they

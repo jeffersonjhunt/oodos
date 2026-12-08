@@ -17,10 +17,9 @@
 # (test_oo2_run), the key queue's (test_oo2_kbd) and the clock's (test_oo2_rtc), boot one card (progcard.img, made
 # by tools/mksyscard.py) and type each program's name at the shell, which runs it from SYSTEM:/System/Commands: the
 # .816 programs in progs/, in ca65 (made .816s by tools/mk816.py from ld65's links) and in C (DS3: by oocc,
-# tools/toolchain/oocc.sh prog816, below; with OODOS_CC=vbcc by vbcc in the toolchain's image, tools/toolchain/build.sh
-# prog816, which needs Docker and the image oodos-s1-vbcc:dev, `build.sh images`). Beside SYSTEM.OOF the card holds DISK.IMG (S5's, for a unit to mount), S6's OOFS volumes and S7's
-# APPS.IMG. (Build 9: until then those tests booted a debugging kernel, `make DEBUG=1`, whose console's ^R started
-# an OO2P image the test had written at $020000. hw/future/s8-shell.md, P2.)
+# tools/toolchain/oocc.sh prog816, below). Beside SYSTEM.OOF the card holds DISK.IMG (S5's, for a unit to mount), S6's
+# OOFS volumes and S7's APPS.IMG. (Build 9: until then those tests booted a debugging kernel, `make DEBUG=1`, whose
+# console's ^R started an OO2P image the test had written at $020000. hw/future/s8-shell.md, P2.)
 #
 # S8's (test_oo2_shell) boots its own cards, also from tools/mksyscard.py: the shell (oodos2/shell, in C as the
 # programs are) on SYSTEM.OOF, with a Startup, and the card `make -C oodos2 card` makes.
@@ -119,8 +118,7 @@ target_compile_definitions(test_oo2_mem PRIVATE OODOS_BOOT_BIN="${KERNEL_BUILD}/
                            OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_mem COMMAND test_oo2_mem)
 
-# The tools: ca65 and ld65 for the programs in assembly, Docker for cpmtools' image (and vbcc's, when OODOS_CC chooses
-# it), and mk816.py.
+# The tools: ca65 and ld65 for the programs in assembly, Docker for cpmtools' image, and mk816.py.
 find_program(OODOS_CA65 ca65 REQUIRED)
 find_program(OODOS_LD65 ld65 REQUIRED)
 find_program(OODOS_DOCKER docker REQUIRED)
@@ -133,7 +131,7 @@ file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_
 # format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05): its merge commit, by hash, since oodos2/Makefile
 # reads the line below as lowercase hex.
 set(OOFS_PIN 2e75c899a7bf3286ce98f1e1522f13afcbc2f5c5)
-# (DS1, hw/future/d2-switch.md) oocc, the C compiler OODOS 2.x's C moves to, at a commit on oocc's main, by hash
+# (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main, by hash
 # (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that commit's
 # source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md, section 4).
 set(OOCC_PIN 225b0ca420504d938b4593a0f8f16d813a09bfae)
@@ -182,7 +180,7 @@ add_library(oo2_fs_host STATIC "${FS_DIR}/fs.c" "${FS_DIR}/cpm.c" host/host_kio.
 target_include_directories(oo2_fs_host PUBLIC host PRIVATE "${OODOS_ROOT}/oodos2/include" "${FS_DIR}")
 target_compile_definitions(oo2_fs_host PRIVATE FST_HOST _DEFAULT_SOURCE)
 # (DS1) Its warnings are errors: the 65C816's code in fs.c and ld.c (crosses(), the layout checks) is guarded by
-# the compilers' own names (__VBCC__, __OOCC_LARGE__), and a guard that let it into the host build would cast a
+# the compiler's own name (__OOCC_LARGE__), and a guard that let it into the host build would cast a
 # host pointer to 32 bits, a warning, which the host's runs alone wouldn't notice (d2-switch.md, DS1's must-fail).
 target_compile_options(oo2_fs_host PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(oo2_fs_host PUBLIC oofs_host)
@@ -195,32 +193,12 @@ target_compile_definitions(oofs.tool PRIVATE _DEFAULT_SOURCE)
 target_link_libraries(oofs.tool PRIVATE oofs_host)
 set_target_properties(oofs.tool PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON OUTPUT_NAME oofs)
 
-# vbcc's OOFS.BIN, in Docker (build.sh oofs: liboofs patched as S1's trial is, in a copy; oodos2/fs/Makefile.vbcc),
-# made only when OODOS_CC is vbcc (DS2, below): kept beside oocc's until DS5 (hw/future/d2-switch.md, section 6).
-set(OOFSBIN_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oofsbin")
 file(GLOB FS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS "${FS_DIR}/*")
-add_custom_command(
-    OUTPUT "${OOFSBIN_BUILD}/OOFS.BIN" "${OOFSBIN_BUILD}/OOFS.sym" "${OOFSBIN_BUILD}/OOFS.map"
-    COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" oofs "${OOFS_SRC}" "${OOFSBIN_BUILD}"
-    DEPENDS ${FS_SOURCES} ${OSLIB_SOURCES} "${OODOS_ROOT}/oodos2/include/os.h"
-            "${OODOS_ROOT}/tools/toolchain/build.sh" "${OODOS_ROOT}/test/s1/oofs-vbcc.patch"
-            "${OODOS_ROOT}/test/s1/oofs-int16.patch"
-    COMMENT "OOFS.BIN, liboofs and the file group (vbcc -O0, in Docker)")
-
 # (DS1, hw/future/d2-switch.md) oocc at OOCC_PIN, built natively from its source and cached per pin by
 # tools/toolchain/oocc.sh (OOCC_REPO, or the environment's, default ~/workspace/oocc: read by git archive, never
 # changed), and called by full path only, never on PATH: its tools share cc65's names, and the kernel and the ca65
-# programs here are the system's cc65's. OOFS.BIN by oocc's large model at -O, linked in every build (oo2_oocc);
-# (DS2) oocc's OOFS.BIN is the one the cards carry; (DS3) the shell and the C test programs are oocc's too.
-#
-# (DS2, DS3) OODOS_CC chooses the compiler of OODOS's own C on the cards: OOFS.BIN, the shell and the C test programs,
-# oocc (the default) or vbcc, whose build is kept until DS5 and run through the whole suite at DS2's, DS3's and DS4's
-# merges (d2-switch.md, section 6). test_oo2_fs reads either link's symbols: ld65's labels or vlink's (fs_rig.h).
-set(OODOS_CC oocc CACHE STRING "the C compiler of OOFS.BIN, the shell and the C programs: oocc or vbcc (d2-switch.md)")
-set_property(CACHE OODOS_CC PROPERTY STRINGS vbcc oocc)
-if(NOT OODOS_CC MATCHES "^(vbcc|oocc)$")
-    message(FATAL_ERROR "OODOS_CC is '${OODOS_CC}': vbcc or oocc")
-endif()
+# programs here are the system's cc65's. The OOFS.BIN the cards carry (oocc's large model at -O), its link's labels
+# (test_oo2_fs reads them: fs_rig.h), the shell and the C test programs are oocc's.
 set(OOCC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oocc")
 file(CONFIGURE OUTPUT "${OOCC_BUILD}/pin.txt" CONTENT "${OOCC_PIN}\n") # (touched only when the pin moves)
 set(OOCC_SH "${OODOS_ROOT}/tools/toolchain/oocc.sh")
@@ -237,22 +215,10 @@ add_custom_command(
     DEPENDS ${FS_SOURCES} "${OODOS_ROOT}/oodos2/include/os.h" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
     COMMENT "OOFS.BIN by oocc (large model, -O)"
     VERBATIM)
-set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
-file(GLOB SHELL_SOURCES CONFIGURE_DEPENDS "${SHELL_DIR}/*")
-add_custom_target(oo2_oocc ALL DEPENDS "${OOCC_BUILD}/oofsbin/OOFS.BIN")
-# (DS2) The OOFS.BIN the cards carry, and its link's symbols (test_oo2_fs): OODOS_CC's; vbcc's made only for it.
-# (oocc's is oo2_oocc's file, so oo2_oofsbin waits for that target rather than run its command a second time.)
-if(OODOS_CC STREQUAL "oocc")
-    set(CARD_OOFSBIN "${OOCC_BUILD}/oofsbin/OOFS.BIN")
-    set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
-    add_custom_target(oo2_oofsbin ALL)
-    add_dependencies(oo2_oofsbin oo2_oocc)
-else()
-    set(CARD_OOFSBIN "${OOFSBIN_BUILD}/OOFS.BIN")
-    set(CARD_OOFSSYM "${OOFSBIN_BUILD}/OOFS.sym")
-    add_custom_target(oo2_oofsbin ALL DEPENDS "${CARD_OOFSBIN}")
-endif()
-message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh); OOFS.BIN, the shell and the C programs by ${OODOS_CC}")
+set(CARD_OOFSBIN "${OOCC_BUILD}/oofsbin/OOFS.BIN")
+set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
+add_custom_target(oo2_oofsbin ALL DEPENDS "${CARD_OOFSBIN}")
+message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh)")
 
 # ---- the programs: each a .816 ----------------------------------------------------------------------------------
 # oo2_asm816(NAME SOURCE [BUF]): progs/SOURCE by ca65, made NAME.816 by mk816.py from ld65's links by prog1.cfg: one
@@ -280,18 +246,15 @@ function(oo2_asm816 name source)
         COMMENT "${name}.816, a test program in ca65 (ld65's links, by mk816.py)"
         VERBATIM)
 endfunction()
-# oo2_c816(NAME SOURCE... [-far FAR...] [-databank]): a .816 in C, by OODOS_CC: (DS3) oocc's cl65 -t oodos -O
-# (oocc.sh prog816, with os.lib built once, below: -far's files in a second code segment, -databank ignored), or
-# vbcc's (build.sh prog816, in Docker: -far's code on a bank of its own, -databank the data on a bank's start).
-if(OODOS_CC STREQUAL "oocc")
-    add_custom_command(
-        OUTPUT "${OOCC_BUILD}/oslib/os.lib"
-        COMMAND ${OOCC_ENV} sh "${OOCC_SH}" oslib "${OOCC_BUILD}/oslib"
-        DEPENDS ${OSLIB_SOURCES} "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
-        COMMENT "os.lib, OODOS 2.x's C wrappers, by oocc"
-        VERBATIM)
-    add_custom_target(oo2_oslib DEPENDS "${OOCC_BUILD}/oslib/os.lib")
-endif()
+# oo2_c816(NAME SOURCE... [-far FAR...]): a .816 in C, by oocc's cl65 -t oodos -O (oocc.sh prog816, with os.lib built
+# once, below: -far's files in a second code segment).
+add_custom_command(
+    OUTPUT "${OOCC_BUILD}/oslib/os.lib"
+    COMMAND ${OOCC_ENV} sh "${OOCC_SH}" oslib "${OOCC_BUILD}/oslib"
+    DEPENDS ${OSLIB_SOURCES} "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+    COMMENT "os.lib, OODOS 2.x's C wrappers, by oocc"
+    VERBATIM)
+add_custom_target(oo2_oslib DEPENDS "${OOCC_BUILD}/oslib/os.lib")
 function(oo2_c816 name)
     set(deps)
     foreach(f ${ARGN})
@@ -299,25 +262,15 @@ function(oo2_c816 name)
             list(APPEND deps "${f}")
         endif()
     endforeach()
-    if(OODOS_CC STREQUAL "oocc")
-        add_custom_command(
-            OUTPUT "${PROGS_BUILD}/${name}.816"
-            COMMAND ${CMAKE_COMMAND} -E env "OSLIB=${OOCC_BUILD}/oslib/os.lib" ${OOCC_ENV_VARS}
-                    sh "${OOCC_SH}" prog816 "${PROGS_BUILD}/${name}" ${name} ${ARGN}
-            COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/${name}/${name}.816" "${PROGS_BUILD}/${name}.816"
-            DEPENDS ${deps} "${OOCC_BUILD}/oslib/os.lib" "${OODOS_ROOT}/oodos2/lib/Makefile" "${OOCC_SH}"
-                    "${OOCC_BUILD}/pin.txt"
-            COMMENT "${name}.816, in C (oocc's cl65 -t oodos -O)"
-            VERBATIM)
-    else()
-        add_custom_command(
-            OUTPUT "${PROGS_BUILD}/${name}.816"
-            COMMAND sh "${OODOS_ROOT}/tools/toolchain/build.sh" prog816 "${PROGS_BUILD}/${name}" ${name} ${ARGN}
-            COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/${name}/${name}.816" "${PROGS_BUILD}/${name}.816"
-            DEPENDS ${deps} ${OSLIB_SOURCES} "${MK816}" "${OODOS_ROOT}/tools/toolchain/build.sh"
-            COMMENT "${name}.816, in C (vbcc -O0 and vlink's links, by mk816.py, in Docker)"
-            VERBATIM)
-    endif()
+    add_custom_command(
+        OUTPUT "${PROGS_BUILD}/${name}.816"
+        COMMAND ${CMAKE_COMMAND} -E env "OSLIB=${OOCC_BUILD}/oslib/os.lib" ${OOCC_ENV_VARS}
+                sh "${OOCC_SH}" prog816 "${PROGS_BUILD}/${name}" ${name} ${ARGN}
+        COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/${name}/${name}.816" "${PROGS_BUILD}/${name}.816"
+        DEPENDS ${deps} "${OOCC_BUILD}/oslib/os.lib" "${OODOS_ROOT}/oodos2/lib/Makefile" "${OOCC_SH}"
+                "${OOCC_BUILD}/pin.txt"
+        COMMENT "${name}.816, in C (oocc's cl65 -t oodos -O)"
+        VERBATIM)
 endfunction()
 
 # S4's: the system call and the console, in ca65 and in C. S5's: the block calls. The key queue's (S4's P9,
@@ -337,7 +290,7 @@ oo2_c816(FSTEST "${PROGS_DIR}/fstest.c")
 oo2_c816(LAUNCH "${PROGS_DIR}/launch.c")
 oo2_c816(VIDT "${PROGS_DIR}/vidt.c")
 oo2_c816(SNDT "${PROGS_DIR}/sndt.c")
-oo2_c816(TWO "${PROGS_DIR}/two.c" -far "${PROGS_DIR}/two_far.c" -databank)
+oo2_c816(TWO "${PROGS_DIR}/two.c" -far "${PROGS_DIR}/two_far.c")
 oo2_c816(DEVT "${PROGS_DIR}/devt.c")
 oo2_c816(MEMT "${PROGS_DIR}/memt.c")
 # (P3, hw/future/sched.md's tests) SPIN.816 (BRA * for ever), LETTER.816 (a letter printed with a busy loop between)
@@ -356,12 +309,9 @@ oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
 oo2_c816(STDT "${PROGS_DIR}/stdt.c")
 # (P5) COPYT.816: files read, copied and checked, timed, and the file stress (test_oo2_io).
 oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
-# The shell: vbcc's needs its second code segment (-far); oocc's code is one segment, which holds a bank (DS3).
-if(OODOS_CC STREQUAL "oocc")
-    oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
-else()
-    oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" -far "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
-endif()
+# The shell.
+set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
+oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/asm816"
@@ -380,9 +330,7 @@ set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT M
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
-if(OODOS_CC STREQUAL "oocc")
-    add_dependencies(oo2_progs oo2_oslib)    # (os.lib made once, before the programs that link it)
-endif()
+add_dependencies(oo2_progs oo2_oslib)    # (os.lib made once, before the programs that link it)
 
 # ---- the volumes and images the cards carry ------------------------------------------------------------------------
 # S5's DISK.IMG, 256 KB of a pattern, for a unit to mount. S6's volumes: oofs's three golden images of format version 1
@@ -477,7 +425,6 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
-# The OOFS.BIN the cards carry is OODOS_CC's (above), and (DS3) so is the shell.
 set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
 set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_BUILD}/BOOT.BIN"
                  "${CARD_OOFSBIN}" "${CARD_SHELL}")
@@ -547,7 +494,7 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
-add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_oocc oo2_progs oo2_images oo2_cpmimages)
+add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [SHARES n] [SOURCE file] [DEFS...]): test_NAME.cpp (or SOURCE), booting progcard.img (and card.img for the kernel's

@@ -1,6 +1,5 @@
 ;;; crt0.s: stage S1's start for Calypsi's 65816 code (as65816), and the trial's two assembly routines (D9:
-;;; assembly in the compiler's own assembler, called from C and calling back into it). The same contract as
-;;; ../vbcc/crt0.s:
+;;; assembly in the compiler's own assembler, called from C and calling back into it). The contract:
 ;;;   $010000  JML start      the entry, called by the ROM monitor's C command (JSL, native, A, X and Y 8 bits)
 ;;;   $010004  s1_mark        an RTL alone, where the harness stops
 ;;; start gives the C code a direct page at $3F00 (link.scm's DirectPage, Calypsi's 20 bytes of pseudo-registers

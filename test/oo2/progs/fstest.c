@@ -1,5 +1,5 @@
 /* fstest.c: S6's test program (hw/future/s6-oofs.md, "The tests"): a small script interpreter over os.h's file
- * calls, so that one script runs on the OO-2 (this file built by vbcc into FSTEST.816, which the shell runs, the
+ * calls, so that one script runs on the OO-2 (this file built by oocc into FSTEST.816, which the shell runs, the
  * calls through the kernel into OOFS.BIN) and on the host (built with FST_HOST into the test, the same fs.c and liboofs called directly), and
  * the test compares the two logs, then the two volumes byte for byte.
  *
@@ -22,7 +22,7 @@
  *   say TEXT                 TEXT to the log (and, on the OO-2, the console)
  *
  * The pattern is golden.c's (oofs's tests): byte p of a file made with seed s is (7p + 13s + p / 256) mod 256. The
- * hash is 16 bits, h = 33h + b, over the bytes read. No printf: vbcc's library is kept out (its numbers by hand).
+ * hash is 16 bits, h = 33h + b, over the bytes read. No printf: the C library is kept out (its numbers by hand).
  *
  * On the OO-2 (build 9: a .816, until then an OO2P image at $020000 the test wrote its script into before ^R), it first
  * says where the test is to write the script and read the log, "fstest: at script=XXXXXX log=XXXXXX loglen=XXXXXX",
@@ -137,7 +137,7 @@ static void pat_at(unsigned long p, unsigned long seed)
 {
     lo = (uint8_t)p;
     hi = (uint8_t)(p >> 8);
-    sd = (uint8_t)(13u * (uint8_t)seed);   /* (a cast: vbcc gets & 0xFF on a long wrong, s1-toolchain.md) */
+    sd = (uint8_t)(13u * (uint8_t)seed);
 }
 
 static uint8_t pat_next(void)

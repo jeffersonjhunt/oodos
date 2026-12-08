@@ -10,9 +10,6 @@
 # 5). liboofs's objects go into an archive, so ld65 takes only the modules the file group needs. The library is
 # (DS2b) oocc's freestanding large-model one, native816-free-large.lib (oocc's doc/oodos.md, spec/abi-65816.md 9.7),
 # of which string.h's functions, the runtime helpers and the model's mark are taken. A warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
-#
-# (DS2) This is the OOFS.BIN the cards carry; vbcc's (Makefile.vbcc, head-vbcc.s, oofs.cmd: tools/toolchain/build.sh
-# oofs) is kept beside it until DS5, chosen by test/oo2's OODOS_CC or oodos2/Makefile's CC816.
 
 OOCC ?=
 OOFS ?= ../../../oofs
