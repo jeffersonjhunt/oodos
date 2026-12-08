@@ -52,6 +52,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)` | [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 0, and the path's length, or the error |
 | `unsigned proc_start(const char *path, const char *args, unsigned *id)` | [`$0404 PROC_START`](03-function-reference.md#os-0404) | 0, and the new process's ID, or the error |
 | `unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)` | [`$0405 PROC_WAIT`](03-function-reference.md#os-0405) | 0, and which ended, its exit code and how, or the error |
+| `unsigned proc_waitb(struct proc_wait *b)` | [`$0405 PROC_WAIT`](03-function-reference.md#os-0405) | the same, by the block: `b->flags` and `b->id` set first; `b->out` too |
 | `unsigned proc_kill(unsigned id)` | [`$0406 PROC_KILL`](03-function-reference.md#os-0406) | 0, or the error |
 | `unsigned proc_list(struct proc_list *b, unsigned *n)` | [`$0407 PROC_LIST`](03-function-reference.md#os-0407) | 0, and the count in `*n`, or the error |
 | `unsigned proc_yield(void)` | [`$0408 PROC_YIELD`](03-function-reference.md#os-0408) | 0 |

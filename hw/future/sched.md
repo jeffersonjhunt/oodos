@@ -1,6 +1,6 @@
 # Preemptive multitasking in OODOS 2.x #
 
-**Status: approved by the owner, 2026-12-06 (the answers at the end). P1-P6 and P8 are built, and go out in OODOS 2.3 ([release-2.3.md](release-2.3.md)); P9 is
+**Status: approved by the owner, 2026-12-06 (the answers at the end). P1-P6 and P8 (its output buffered, [redir-buffer.md](redir-buffer.md)) are built, and go out in OODOS 2.3 ([release-2.3.md](release-2.3.md)); P9 is
 2.4's.** The owner decided on 2026-12-06 that
 OODOS 2.x gets preemptive multitasking with one kernel lock, and that the design must not stand in the way of a second
 CPU. This record is that plan: what the kernel has now, what each piece becomes, the stages, the additions to the

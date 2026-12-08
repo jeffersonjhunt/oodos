@@ -190,7 +190,7 @@ normally doesn't know or ask which: the shell's `>`, `<` and `2>` choose
   the file takes no more: `CON_WRITE`'s count is short, usually 0. A count that isn't short only says the characters
   were taken. Whether they all reached the file is told when the handle is let go of for the last time: by
   [`FS_CLOSE`](03-function-reference.md#os-0305), or, when that is a program's end, by its parent's
-  [`PROC_WAIT`](03-function-reference.md#os-0405) (`PWB_OUT`). The shell tells the person.
+  [`PROC_WAIT`](03-function-reference.md#os-0405) (`PWB_OUT`; `PROC_RUN` doesn't tell it). The shell tells the person.
 - **Break and `PROC_KILL`** end a program between pieces of its output, 4,096 characters at most, never in the middle of
   one.
 - **Messages for the person** (what failed, how it is used) go to the errors stream.
