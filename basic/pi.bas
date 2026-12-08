@@ -29,7 +29,7 @@
 290   X = (A(1) * 10) + C
 300   D = INT(X / 10)
 310   A(1) = X - (D * 10)
-320   REM If we ever get a “10” digit, propagate the carry
+320   REM If we ever get a "10" digit, propagate the carry
 330   IF D = 10 THEN GOSUB 600
 340   REM Append the (possibly adjusted) digit to our buffer
 350   PV$ = PV$ + CHR$(48 + D)

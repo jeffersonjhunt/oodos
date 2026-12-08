@@ -545,8 +545,10 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_oocc oo2_progs oo2_images oo2_cpmimages)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
-# oo2_progtest(NAME [DEFS...]): test_NAME.cpp, booting progcard.img (and card.img for the kernel's console).
+# oo2_progtest(NAME [SHARES n] [DEFS...]): test_NAME.cpp, booting progcard.img (and card.img for the kernel's
+# console). SHARES: a slow suite as n tests, NAME_1ofn to NAME_nofn, each case in one of them (check.h's OODOS_SHARE).
 function(oo2_progtest name)
+    cmake_parse_arguments(PARSE_ARGV 1 P "" "SHARES" "")
     add_executable(test_${name} test_${name}.cpp)
     add_dependencies(test_${name} oo2_cards)
     target_link_libraries(test_${name} PRIVATE ooe::test_api)
@@ -555,8 +557,16 @@ function(oo2_progtest name)
     target_compile_definitions(test_${name} PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                                OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img"
                                OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
-                               OODOS_PROGCARD="${CMAKE_CURRENT_BINARY_DIR}/progcard.img" ${ARGN})
-    add_test(NAME ${name} COMMAND test_${name})
+                               OODOS_PROGCARD="${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
+                               ${P_UNPARSED_ARGUMENTS})
+    if(P_SHARES)
+        foreach(k RANGE 1 ${P_SHARES})
+            add_test(NAME ${name}_${k}of${P_SHARES} COMMAND test_${name})
+            set_tests_properties(${name}_${k}of${P_SHARES} PROPERTIES ENVIRONMENT "OODOS_SHARE=${k}/${P_SHARES}")
+        endforeach()
+    else()
+        add_test(NAME ${name} COMMAND test_${name})
+    endif()
 endfunction()
 oo2_progtest(oo2_call)
 oo2_progtest(oo2_blk OODOS_DISK_IMG="${FS_IMAGES}/DISK.IMG")
@@ -674,12 +684,12 @@ add_dependencies(test_oo2_gwbasic oo2_gwcard)
 # (GW3) GW-BASIC's own screen and keyboard (hw/future/gwbasic2.md, stage GW3): the same card, the kit's video card
 # and USB keyboard taken; T3's screen cases, T2's programs on the screen, and ERDEV. test_oo2_gwbasic floats the video
 # card, so its cases keep the console's mode.
-oo2_progtest(oo2_gwscreen OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+oo2_progtest(oo2_gwscreen SHARES 7 OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
              OODOS_GW_PROGRAMS="${GW_DIR}/test/programs" OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
 add_dependencies(test_oo2_gwscreen oo2_gwcard)
 # (GW4) GW-BASIC's graphics, DEF SEG's graphics pages, BLOAD and BSAVE: the same card; T3's graphics cases, the
 # programs they type (gw/gfx: 1.x's, with PC-BASIC's dumps), the pixels read from the card.
-oo2_progtest(oo2_gwgfx OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
+oo2_progtest(oo2_gwgfx SHARES 7 OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
              OODOS_GW_GFX="${CMAKE_CURRENT_SOURCE_DIR}/gw/gfx")
 add_dependencies(test_oo2_gwgfx oo2_gwcard)
 # (GW5) GW-BASIC's devices: SOUND, PLAY, BEEP and ON PLAY on the sound group, STICK and STRIG on the game port, COM2:

@@ -1,8 +1,8 @@
 10 REM Big integer addition in BASIC
-20 REM   (pure string arithmetic, no IF…THEN for padding)
+20 REM   (pure string arithmetic, no IF...THEN for padding)
 30 INPUT "Enter first number:";A$
 40 INPUT "Enter second number:";B$
-50 REM Digit lookup string (only legal one-letter variable is Z$, so we’ll reuse it)
+50 REM Digit lookup string (only legal one-letter variable is Z$, so we'll reuse it)
 60 Z$="0123456789"
 70 REM Get original lengths
 80 LA=LEN(A$)

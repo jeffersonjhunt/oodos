@@ -11,7 +11,8 @@ tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
 |---|---|
 | `/System/SHELL.816` | the shell, which OODOS runs at boot (type `X816`) |
 | `/System/Startup` | the shell's commands at boot ([chapter 2](02-volumes-and-programs.md#startup); type `TEXT`) |
-| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere |
+| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere: from OODOS 2.3, [GW-BASIC](05-gwbasic.md), `GWBASIC.816`, and its licence, `LICENSE.TXT` |
+| `/Demos/` | BASIC programs to try ([chapter 5](05-gwbasic.md#programs-to-try); OODOS 2.3) |
 
 ## Building one
 
@@ -37,11 +38,14 @@ or give it to the emulator's SD slot. The card is then an ordinary FAT card: a P
 
 ```
 python3 -I tools/mksyscard.py --mkfs mkfs.oofs --oofs oofs --boot BOOT.BIN --oofsbin OOFS.BIN \
-    --shell SHELL.816 [--startup FILE] [--command NAME=PATH ...] [--file NAME=PATH ...] [--size SIZE] [--sysoof OUT.OOF] OUT.IMG
+    --shell SHELL.816 [--startup FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--file NAME=PATH ...] \
+    [--size SIZE] [--sysoof OUT.OOF] OUT.IMG
 ```
 
 - `--command NAME=PATH` puts a program in `/System/Commands` as `NAME`: a `.816` file (given the type `X816`), or a
   folder, which goes in as a bundle with everything in it (`--command TOOL.APP=dir`, run as `TOOL`).
+- `--text TO=PATH` puts an ASCII text file on `SYSTEM.OOF` at `TO` (`--text Demos/TUNE.BAS=tune.bas`), its folders made
+  and its lines ended by CR and LF, as GW-BASIC wants a program's.
 - `--file NAME=PATH` puts a file on the card's FAT side: another OOFS volume, say, for Startup to mount. Make one
   with `mkfs.oofs -s 1M -L Work WORK.OOF`, fill it with `oofs WORK.OOF cp file :name`, then give it as
   `--file WORK.OOF=WORK.OOF` and add `MOUNT WORK: WORK.OOF` to Startup.

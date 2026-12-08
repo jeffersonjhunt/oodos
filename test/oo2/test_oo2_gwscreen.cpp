@@ -835,13 +835,13 @@ TEST(def_seg_maps_the_screen_page_and_the_workspace)
 // T2's programs on the screen: a sample of oodos/gwbasic/test/programs typed on the USB keyboard and run, what they
 // print read back from the cells against the .out (each output fits the window; none prints lower case outside a
 // REM, as Caps Lock is on and this suite's typing doesn't shift letters). Guards the screen's text not being
-// what the program printed.
-TEST(t2_programs_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
+// what the program printed. In two cases, so that the suite's shares are even (GW7).
+static void t2_programs(const std::vector<std::string> &names)
 {
     Scr m;
     REQUIRE(m.start() > 0);
     unsigned failed = 0;
-    for (const std::string name : {"defint", "names", "gc", "more", "arrays", "e_left", "e_instr"})
+    for (const std::string &name : names)
     {
         std::istringstream bas(text_of(PROGRAMS + "/" + name + ".bas"));
         const std::string out = text_of(PROGRAMS + "/" + name + ".out");
@@ -882,6 +882,43 @@ TEST(t2_programs_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
         }
     }
     CHECK(failed == 0);
+}
+
+TEST(t2_programs_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
+{
+    t2_programs({"defint", "names", "gc", "e_left", "e_instr"});
+}
+
+TEST(t2_programs_more_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
+{
+    t2_programs({"more", "arrays"});
+}
+
+// (GW7) A program named on the command line as the shell's Tab types it: a path with "/"s and a space after it, in
+// quotes when it has a space, the switches after it; and one that isn't there, said on the display, at the shell's
+// prompt (GW-BASIC has ended). Guards a "/" taken for a switch's, and an error no one at the screen sees.
+TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
+{
+    Scr m;
+    REQUIRE(m.start() > 0);
+    m.enter("10 PRINT \"RAN\"+\"IT\"");
+    m.enter("SAVE \"/SYSTEM/ONE\"", 1500);
+    m.enter("SAVE \"/SYSTEM/TWO B\"", 1500);
+    for (const char *line : {"GWBASIC /System/ONE.BAS ", "GWBASIC \"/System/TWO B.BAS\" /F:3", "GWBASIC /System/ONE/F:3"})
+    {
+        m.keys("SYSTEM\r");
+        REQUIRE(prompt(m));
+        command(m, line);
+        CHECK(m.until_row("RANIT", 30000) >= 0);
+        m.rig.run_for(ms(300));
+    }
+    m.keys("SYSTEM\r");
+    REQUIRE(prompt(m));
+    command(m, "GWBASIC NOPE");
+    CHECK(m.until_row("File not found", 30000) >= 0);
+    REQUIRE(prompt(m));
+    command(m, "GWBASIC /Q:1");
+    CHECK(m.until_row("Error detected in command line", 30000) >= 0);
 }
 
 // The console's mode when the display can't be had (the plan's section 3, "Start-up and the two modes"): with no video

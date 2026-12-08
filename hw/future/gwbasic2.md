@@ -556,6 +556,21 @@ RS is accepted but RTS can't be held low; 1.5 stop bits with 5 data bits go as 2
 waiting; CALL and USR return with 8-bit registers; a refused `SIO_WRITE` is Device I/O error. INKEY$'s yield costs
 about 53 µs a call. 1.x byte-identical; FRE 60,330.
 
+**GW7, as built** (`feat/gw7`, 2026-12-08; the release itself is OODOS 2.3's):
+
+- **The chapter:** [the 2.x User's Guide, chapter 5](../../docs/oodos2-users-guide/05-gwbasic.md).
+- **The card:** `make -C oodos2 card` puts GWBASIC.816 and LICENSE.TXT (`oodos/gwbasic/LICENSE`) in
+  `SYSTEM:/System/Commands`, and the demos in `SYSTEM:/Demos` (`tools/mksyscard.py --text`).
+- **The demos:** twelve of `basic/`'s thirteen, the OO-2's copies of two (`basic/oo2`, their remarks only). `cpi.bas`
+  is left out (three points on a circle), and `oodos/demo`'s UIDEMO, which is OOUI's, 1.x's alone.
+- **Fixed on the way,** each met by typing a program's name after `GWBASIC`: a `/` in its path started the switches, so
+  under OODOS 2.x only `/`, a character and `:` do (a departure from the source, following answer 12); a space after the
+  name, as the shell's Tab leaves, was part of it; a name in quotes wasn't taken; and a name not found, or a switch in
+  error, wasn't seen on the display.
+- **Left as it is:** `GWBASIC &` takes the display, where section 5 expected the console's mode, and the shell in the
+  foreground goes on reading the keyboard, so a key goes to both. The chapter says to start it in the foreground.
+- **The tests:** `test_oo2_gwscreen` and `test_oo2_gwgfx` each run as seven tests.
+
 **Order with the other plans:** GW1-GW5 need nothing that isn't in OODOS 2.2. GW6 waits for APD2, which waits for
 ooap's APE3. The scheduler's stages can land before, between or after; GW5's yield is used only where the group's
 version says it is there.

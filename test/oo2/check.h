@@ -6,7 +6,7 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The cases register themselves and run in order; a failed CHECK is reported and the case goes on, a failed REQUIRE
- * ends the case. run_all() returns 1 if anything failed, for CTest. ooe-6502's harness.h is the emulator's own and
+ * ends the case. run_all() returns 1 if anything failed, or no case ran, for CTest. ooe-6502's harness.h is the emulator's own and
  * isn't part of its test API, so OODOS's tests keep this one.
  */
 
@@ -48,10 +48,20 @@ namespace oodos_test
     inline int run_all()
     {
         const char *only = std::getenv("OODOS_CASE"); // (P3) one case, by a part of its name, for a rerun
-        for (const auto &c : cases())
+        size_t share = 1, shares = 1;                 // (GW7) OODOS_SHARE=k/n: every nth case from the kth
+        if (const char *s = std::getenv("OODOS_SHARE"))
+            if (std::sscanf(s, "%zu/%zu", &share, &shares) != 2 || share < 1 || share > shares)
+            {
+                std::printf("OODOS_SHARE is '%s', not k/n\n", s);
+                return 1;
+            }
+        size_t ran = 0;
+        for (size_t i = 0; i < cases().size(); ++i)
         {
-            if (only && !std::strstr(c.name, only))
+            const Case &c = cases()[i];
+            if ((only && !std::strstr(c.name, only)) || i % shares != share - 1)
                 continue;
+            ++ran;
             const int before = failures();
             try
             {
@@ -62,8 +72,8 @@ namespace oodos_test
             }
             std::printf("%s %s\n", failures() == before ? "ok  " : "FAIL", c.name);
         }
-        std::printf("%zu case(s), %d failure(s)\n", cases().size(), failures());
-        return failures() == 0 ? 0 : 1;
+        std::printf("%zu of %zu case(s), %d failure(s)\n", ran, cases().size(), failures());
+        return failures() == 0 && ran > 0 ? 0 : 1; // (no case run is a failure)
     }
 } // namespace oodos_test
 
