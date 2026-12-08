@@ -846,5 +846,7 @@ The pin moved on its own branch (the owner's answer 3), approved by the owner (2
   | LINES | 25,573 | 9,239 | -16,334 | 140; 157 | 76; 93 |
   | ECHO | 24,381 | 8,047 | -16,334 | 95; 112 | 30; 47 |
   | CARDW | 30,115 | 13,781 | -16,334 | 131; 148 | 66; 83 |
+- **The run:** the gate (`tools/check.sh`, `OODOS_SEED=2850548540`), all passed: the oo2 suite 24 of 24 on oocc
+  `225b0ca4`, and GW-BASIC's tests.
 - **Build 34:** `kernel.inc`'s history entry "DS2d, oocc 225b0ca4", the User's Guide's `VER` line, `kernel_rig.h`'s
   title and `test_oo2_call`'s and `test_oo2_shell`'s banners.
