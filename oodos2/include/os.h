@@ -66,6 +66,7 @@
 #define PROC_ADOPT      0x040Bu /*   the caller takes its descendants' orphans (1) or stops (0); the old setting */
 #define PROC_KILLTREE   0x040Cu /*   end a process and its descendants (0: the caller's); how many */
 #define PROC_STDIO      0x040Du /*   the caller's input, output and errors streams, told and set */
+#define PROC_OUTBUF     0x040Eu /*   the bytes of a redirected output's buffer, told and set */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
 #define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
@@ -115,7 +116,7 @@
 #define OS_IFACE_CON    2u      /* 2: CON_EWRITE, and the streams, OODOS 2.3 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
-#define OS_IFACE_PROC   2u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_STDIO, 2.3 */
+#define OS_IFACE_PROC   2u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3 */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
 #define OS_IFACE_IN     3u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1) */
@@ -345,6 +346,7 @@ struct proc_wait {              /* PROC_WAIT (interface 2): A the child's ID */
     uint16_t len, flags;        /* flags: PWF_ */
     uint16_t id;                /* in: the child's ID, 0 for any; out: the child collected */
     uint16_t code, how;         /* out: its exit code, how it ended (PW_) */
+    uint16_t out;               /* out: why its redirected output wasn't all written (E_), 0 it was */
 };
 #define PWF_NOHANG      0x0001u /* proc_wait's flags: don't wait: E_BUSY if no such child has ended */
 struct proc_entry {             /* PROC_LIST's entry */
@@ -372,6 +374,8 @@ struct proc_stdio {             /* PROC_STDIO (interface 2): each stream a file'
 #define SIF_IN          0x0001u /* proc_stdio's flags: set the input stream */
 #define SIF_OUT         0x0002u /*   the output stream */
 #define SIF_ERR         0x0004u /*   the errors stream */
+#define PROC_OUTBUF_MIN 512u    /* proc_outbuf's sizes: 0 (no buffer), or these and between */
+#define PROC_OUTBUF_MAX 16384u
 #define PROC_CONSOLE    0xFFFFu /* a stream that is the console */
 struct proc_cwd {               /* PROC_CWD: A the path's length */
     uint16_t len, cap;          /* cap: buf's room, its 0 included */
@@ -757,6 +761,7 @@ unsigned proc_self(unsigned *id, unsigned *parent);
 unsigned proc_cwd(char *buf, unsigned cap, unsigned *len);
 unsigned proc_start(const char *path, const char *args, unsigned *id);           /* (interface 2) not waiting */
 unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how); /* id 0: any child */
+unsigned proc_waitb(struct proc_wait *b);               /* the same by its block: b->flags and b->id set first */
 unsigned proc_kill(unsigned id);
 unsigned proc_list(struct proc_list *b, unsigned *n);   /* b->len set first; n: the processes there are */
 unsigned proc_yield(void);
@@ -765,6 +770,7 @@ unsigned proc_hold(unsigned ms, unsigned *granted);     /* ms 0: end a hold */
 unsigned proc_adopt(unsigned on, unsigned *was);
 unsigned proc_killtree(unsigned id, unsigned *n);       /* id 0: the caller's descendants */
 unsigned proc_stdio(struct proc_stdio *b);              /* b->flags the streams to set (SIF_), b->len set for you */
+unsigned proc_outbuf(unsigned size, unsigned *was);     /* 0xFFFF: only told */
 
 /* Group $10, video (S12b). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned vid_info(struct vid_info *b);          /* b->len set first */

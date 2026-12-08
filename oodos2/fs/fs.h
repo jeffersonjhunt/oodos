@@ -15,17 +15,22 @@
 /* The kernel's call into the image: kernel/fs.s's of_args, filled by the shim for each call. The layout is
  * kernel.inc's OFA_ (vbcc packs structs; on the host it is only ever a C struct). */
 struct fs_args {
-    uint16_t op;                /* group $03's operation: the function's low byte */
+    uint16_t op;                /* group $03's operation: the function's low byte; or the kernel's own, FSK_ */
     uint16_t a;                 /* the caller's A */
     void *ptr;                  /* the caller's A and Y as a 24-bit pointer (its block, or its string) */
     uint8_t *proc;              /* the caller's process record (kernel.inc's PR_) */
     uint16_t ra, rx;            /* out: A and X, when the call returns 0 */
 };
 
+/* The kernel's own operations, past any of group $03's (kernel.inc's). */
+#define FSK_STREAM      0x80u   /* console output to a file (console.s's cf_put): FS_WRITE's block, through the buffer */
+#define FSK_SYNC        0x81u   /* FS_SYNC, its A the error of any stream's failed write (k_leave's) */
+
 /* The entries (head.s's table): each returns 0 or D1's error. */
 unsigned fs_init(void);                         /* the tables emptied; OS_IFACE_FS */
 unsigned fs_call(struct fs_args *a);            /* a file call */
-unsigned fs_end(struct fs_args *a);             /* a->a the owner whose program ended: its handles closed, every volume synced */
+unsigned fs_end(struct fs_args *a);             /* a->a the owner whose program ended: its handles closed, every volume synced;
+                                                   a->ra the error of a stream's bytes lost with the last use of it */
 
 /* The process record's fields fs.c reads and writes (kernel.inc's PR_). */
 #define FS_PR_ID        2       /* 1: the owner ID */
@@ -89,6 +94,7 @@ struct ld_args {
 #define LD_LOAD         0       /* a program loaded: its segments allocated, read, relocated, its BSS zeroed */
 #define LD_CWD          1       /* PROC_CWD */
 #define LD_STDIO        2       /* (P8) PROC_STDIO: ptr the caller's block */
+#define LD_OUTBUF       4       /* PROC_OUTBUF: ptr the caller's A, the size */
 #define LD_INHERIT      3       /* (P8) proc's streams given to child, a user of their handles from here */
 unsigned ld_call(struct ld_args *a);            /* 0 or D1's error */
 
@@ -97,6 +103,7 @@ unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length);   /* a bun
 unsigned fs_lread(uint32_t pos, void *buf, uint16_t n);                 /* exactly n bytes, or E_BADPROG */
 unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len);
 unsigned fs_stdio(uint8_t *proc, void *block);                          /* (P8) */
+unsigned fs_outbuf(uint16_t size, uint16_t *was);                       /* a redirected output's buffer */
 void fs_inherit(const uint8_t *proc, uint8_t *child);                   /* (P8) */
 
 #endif

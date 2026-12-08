@@ -11,8 +11,8 @@
 ;     read and the banner says so. Caps Lock is a feature of the card's firmware (kb_usbcaps: firmware 1.1's
 ;     USB_FW_CAPS, read and set in LOCKS; OODOS 2.1), never of its revision.
 ;   - ID 6, the serial card (ser_irq): COM1's receive interrupt (IER's UART_IER_DATA, and OUT2 to let it out); on
-;     each, every byte COM1's FIFO holds is queued while the queue has room. The card's other sources (COM2, the VIA, the LPT) aren't served:
-;     if the line is still held once COM1 is empty, COM2's and the VIA's interrupts are turned off and the IRQ is
+;     each, every byte COM1's FIFO holds is queued while the queue has room. The card's other sources (the VIA, the LPT,
+;     COM2 with no owner) aren't served: if the line is still held once ours are (ser_serve), COM2's and the VIA's interrupts are turned off and the IRQ is
 ;     counted and said as one no driver claims (irq.s's irq_count), as S3 did for the whole card; one still held
 ;     after that is irq.s's stuck card.
 ;
@@ -139,17 +139,13 @@ usb_irq:
         jsr     kb_usb
         rtl
 
-; ser_irq: every byte COM1's FIFO holds, queued. If the card still holds the line, it is a source no driver
-; serves: COM2's and the VIA's interrupts off, the IRQ counted and said as irq_unclaimed's are; still held after
-; that, the card is stuck (fault_stuck).
+; ser_irq: the card's own sources served (ser_serve). If it still holds the line, it is a source no driver serves:
+; COM2's and the VIA's interrupts off, the IRQ counted and said as irq_unclaimed's are; still held after serving it
+; again, the card is stuck (fault_stuck).
 ser_irq:
         .a8
         .i16
-        jsr     kb_com1
-        jsr     c1_tx                  ; (P6b) COM1's transmit ring (console.s), before the line is looked at
-        jsr     sio_irq                ; (S12a) COM2, when a program holds it (serial.s; P6b: its transmit ring too)
-        lda     #$06
-        jsr     k_polled
+        jsr     ser_serve
         bcc     @done
         lda     so_own                 ; (S12a) COM2's interrupt is its owner's: left on
         bne     :+
@@ -158,15 +154,36 @@ ser_irq:
         sta     f:VIA_IER              ; bit 7 clear: these turned off
         lda     #$06
         jsr     irq_count
-        jsr     kb_com1                ; (a byte that came meanwhile)
+        jsr     ser_serve
+        bcc     @done
+        lda     #$06
+        jml     fault_stuck            ; reported, halted: no return
+@done:  rtl
+
+; ser_serve: COM1's bytes queued, its transmit ring's sent (P6b), and COM2's the same while a program holds it (S12a),
+; until the card lets the line go: carry clear. A byte that comes, or a FIFO that empties, after its source was looked
+; at holds the line again, so it is looked at again: carry set only if it is held after SER_TRIES passes. A source
+; served stays quiet for a character's time, several passes, so ours can't hold it that long. Interrupts off. A, X and
+; Y changed.
+SER_TRIES       = 8
+ser_serve:
+        .a8
+        .i16
+        lda     #SER_TRIES
+        pha
+@pass:  jsr     kb_com1
         jsr     c1_tx
         jsr     sio_irq
         lda     #$06
         jsr     k_polled
         bcc     @done
-        lda     #$06
-        jml     fault_stuck            ; reported, halted: no return
-@done:  rtl
+        lda     1,s
+        dec     a
+        sta     1,s
+        bne     @pass
+        sec
+@done:  pla                            ; (the carry kept)
+        rts
 
 ; kb_com1: every byte COM1's receive FIFO holds, queued, while the queue has room. Full: the rest stay in the FIFO,
 ; COM1's receive interrupt off and kb_held set, for k_key to turn it on again. Interrupts off. A and X changed.

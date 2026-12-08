@@ -75,6 +75,7 @@ PROC_HOLD       = $040A                ; keep the CPU for A milliseconds (0: end
 PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's descendants; 0: stop; A as it was
 PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
 PROC_STDIO      = $040D                ; the caller's input, output and errors streams, told and set (SIB_)
+PROC_OUTBUF     = $040E                ; A the bytes of a redirected output's buffer, $FFFF only told; A as it was
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
 ; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
 ; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
@@ -138,7 +139,7 @@ OS_IFACE_CON    = 2                    ; group $01's (2: CON_EWRITE, and the str
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 2                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
-                                       ; PROC_STDIO, OODOS 2.3
+                                       ; PROC_OUTBUF, OODOS 2.3
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
@@ -374,12 +375,13 @@ PRB_PATH        = 4                    ; 4: the program's 0-ended path: a .816 f
 PRB_ARGS        = 8                    ; 4: its 0-ended command line, or 0 for none
 PRB_SIZE        = 12
 ; (interface 2) PROC_WAIT's block
-PWB_LEN         = 0                    ; 2: its length, 10
+PWB_LEN         = 0                    ; 2: its length, 10 or more
 PWB_FLAGS       = 2                    ; 2: PWF_ bits; the others reserved, 0
 PWB_ID          = 4                    ; 2: in, the child's ID, 0 for any child; out, the child collected
 PWB_EXIT        = 6                    ; 2: out: its exit code
 PWB_HOW         = 8                    ; 2: out: how it ended (PW_)
-PWB_SIZE        = 10
+PWB_OUT         = 10                   ; 2: out, if the length is 12 or more: why its redirected output wasn't all written (E_), 0 it was
+PWB_SIZE        = 12
 PWF_NOHANG      = $0001                ; PWB_FLAGS: don't wait: E_BUSY if no such child has ended yet
 ; (interface 2) PROC_LIST's block: a header, then an entry for each process, as many as fit
 PLB_LEN         = 0                    ; 2: in, the block's room (PLB_ENTRY at least); out, the bytes filled
@@ -410,6 +412,8 @@ SIB_SIZE        = 10
 SIF_IN          = $0001                ; SIB_FLAGS: set the input stream
 SIF_OUT         = $0002                ;   the output stream
 SIF_ERR         = $0004                ;   the errors stream
+PROC_OUTBUF_MIN = 512                  ; PROC_OUTBUF's sizes: 0 (no buffer), or these and between
+PROC_OUTBUF_MAX = 16384
 PROC_CONSOLE    = $FFFF                ; a stream that is the console
 ; PROC_CWD's
 CWB_LEN         = 0                    ; 2: its length, 8

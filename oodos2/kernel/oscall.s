@@ -794,6 +794,12 @@ prog_end:
         A8
         lda     a:PR_ID,x              ; (P5) its ID from its record each time, not a global kept across a sleep
         jsr     ofs_end                ; (S6) its files closed, the volumes synced into the cache
+        txy                            ; (its redirected output's error, for its parent: PR_STDOUT's word, no stream now)
+        ldx     K_PROG
+        A16
+        tya
+        sta     a:PR_OUTERR,x
+        A8
         ldx     K_PROG
         lda     a:PR_ID,x
         jsr     dev_end                ; (S12a) then its devices closed, each put back as it was before the open
@@ -1061,9 +1067,11 @@ k_leave:
         lda     ofs_up                 ; (S6) every volume's changes into the cache
         beq     :+
         A16
-        lda     #FS_SYNC
+        lda     #FSK_SYNC
         sta     oc_fn
         jsr     fs_h
+        tax                            ; (a redirected output's bytes that couldn't be written: said)
+        jsr     k_outerr
         A8
 :       jsr     k_flush                ; (S5) the cache's writes on the card, before the ROM has the machine
         lda     #1
@@ -1100,6 +1108,7 @@ k_reboot:
         beq     :+                     ; (PS_FREE)
         lda     a:PR_ID,x
         jsr     ofs_end                ; its handles closed, every volume synced
+        jsr     k_outerr
 :       A16
         lda     rb_rec
         clc

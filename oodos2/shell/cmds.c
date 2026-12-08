@@ -7,6 +7,7 @@
 #include <string.h>
 #include "shell.h"
 
+static int c_buffer(char *a);
 static int c_dir(char *a);
 static int c_type(char *a);
 static int c_copy(char *a);
@@ -38,6 +39,7 @@ struct cmd {
 
 static const struct cmd cmds[] = {
     /* built-ins: */
+    { "BUFFER", c_buffer, "the buffer for output sent to a file: BUFFER [bytes], 0 for none" },
     { "CD", c_cd, "the current folder: CD [path]" },
     { "COPY", c_copy, "copy a file: COPY from to" },
     { "DATE", c_date, "the date and time, or set them: DATE [yyyy-mm-dd [hh:mm[:ss]]]" },
@@ -924,7 +926,8 @@ static int c_jobs(char *a)
 static int c_fg(char *a)
 {
     const char *w = word(&a);
-    unsigned id, e, had, got, code, how;
+    struct proc_wait pw;
+    unsigned id, e, had;
 
     if (*w) {
         if ((id = id_of("FG", w)) == 0)
@@ -948,9 +951,10 @@ static int c_fg(char *a)
         say_err("FG", n, e);
         return 0;
     }
-    e = proc_wait(id, 0, &got, &code, &how);
-    if (!e) {
-        job_said(id, code, how, 1);
+    pw.flags = 0;
+    pw.id = (uint16_t)id;
+    if (!proc_waitb(&pw)) {
+        job_said(&pw, 1);
         return 0;
     }
     while (alive(id))                       /* not the shell's child: until it ends */
@@ -973,6 +977,35 @@ static int c_kill(char *a)
     }
     for (t = 0; t < 50u && alive(id); t++)
         tm_sleep(20);
+    return 0;
+}
+
+/* ---- BUFFER ---- */
+
+/* BUFFER [n]: the bytes of the buffer that output sent to a file gathers in (PROC_OUTBUF, build 38), or set to n. */
+static int c_buffer(char *a)
+{
+    const char *w = word(&a), *p = w;
+    long n = 0xFFFFL;
+    unsigned e, now;
+
+    if (*w && ((n = num(&p, 5, 0)) < 0 || *p || (n && (n < (long)PROC_OUTBUF_MIN || n > (long)PROC_OUTBUF_MAX)))) {
+        say_bad("BUFFER: a size is 512 to 16384 bytes, or 0 for none", "", "");
+        return 0;
+    }
+    if ((e = proc_outbuf((unsigned)n, &now)) != 0) {
+        say_err("BUFFER", 0, e);
+        return 0;
+    }
+    if (*w)
+        return 0;
+    out("Output sent to a file: ");
+    if (now) {
+        outu(now);
+        out(" bytes of buffer");
+    } else
+        out("no buffer");
+    outnl();
     return 0;
 }
 

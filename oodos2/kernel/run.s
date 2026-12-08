@@ -190,6 +190,13 @@ proc_stdio:
         .a16
         .i16
         ldx     #LD_STDIO
+        bra     pcw
+; PROC_OUTBUF: (hw/future/redir-buffer.md) A the bytes a redirected output's buffer is made with from here on, $FFFF for
+; no change, by the C (fs.c's fs_outbuf). A as it was; E_BADARG, a size out of range; E_NOFUNC without OOFS.BIN.
+proc_outbuf:
+        .a16
+        .i16
+        ldx     #LD_OUTBUF
 pcw:    jsr     fk_take                ; (P5) ld_args under the file lock
         stx     ld_args + LDA_OP
         jsr     pcw_go
@@ -231,7 +238,7 @@ proc_wait:
         and     #$00FF
         sta     rn_p + 2
         lda     [rn_p]                 ; PWB_LEN
-        cmp     #PWB_SIZE
+        cmp     #PWB_OUT               ; (PWB_OUT, if it has room for it)
         jcc     @bad
         ldy     #PWB_FLAGS
         lda     [rn_p],y
@@ -241,10 +248,10 @@ proc_wait:
         lda     [rn_p],y
         beq     @any
         cmp     #K_PROCS + 1
-        bcs     @nf
+        jcs     @nf
         jsr     k_rec
         jsr     rn_child
-        bcc     @nf
+        jcc     @nf
         lda     a:PR_STATE,x
         and     #$00FF
         cmp     #PS_ZOMBIE
@@ -284,7 +291,13 @@ proc_wait:
         and     #$00FF
         ldy     #PWB_HOW
         sta     [rn_p],y
-        jsr     k_collect
+        lda     [rn_p]
+        cmp     #PWB_SIZE
+        bcc     :+
+        lda     a:PR_OUTERR,x
+        ldy     #PWB_OUT
+        sta     [rn_p],y
+:       jsr     k_collect
         lda     a:PR_ID,x
         and     #$00FF
         clc
@@ -660,11 +673,11 @@ proc_hold:
 g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self), .loword(proc_cwd)
                 .word   .loword(proc_start), .loword(proc_wait), .loword(proc_kill), .loword(proc_list) ; (P3)
                 .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_hold), .loword(proc_adopt)
-                .word   .loword(proc_killtree), .loword(proc_stdio)           ; (P8: PROC_STDIO)
+                .word   .loword(proc_killtree), .loword(proc_stdio), .loword(proc_outbuf)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
         .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
         .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_HOLD = $040A && PROC_ADOPT = $040B, error, "g_proc"
-        .assert PROC_KILLTREE = $040C && PROC_STDIO = $040D, error, "g_proc"
+        .assert PROC_KILLTREE = $040C && PROC_STDIO = $040D && PROC_OUTBUF = $040E, error, "g_proc"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code
 
@@ -994,6 +1007,7 @@ sys_start:
         bcc     :-
         .assert PR_FOLDER = PR_VOLUME + 2, error, "sys_start: the volume and folder side by side"
         ldx     sy_rec
+        jsr     k_outsay               ; (bytes of its own redirected output lost: no one else will say so)
         lda     a:PR_WHY,x
         cmp     #PW_FAULT
         bne     :+

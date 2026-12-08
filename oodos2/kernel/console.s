@@ -36,7 +36,7 @@
 ;
 ; (P8: hw/future/sched.md, section 7, and "P8, as built") The streams: a process's output (CON_OUT, CON_WRITE), errors
 ; (CON_EWRITE) and input (CON_IN, CON_STATUS: oscall.s) are each the console, or a file's handle (PR_STDOUT,
-; PR_STDERR, PR_STDIN: not 0). To a file, cf_put writes by FS_WRITE (fs.s's ofs_kcall) in pieces of CF_PIECE
+; PR_STDERR, PR_STDIN: not 0). To a file, cf_put writes by FSK_STREAM (fs.s's ofs_kcall; fs.c's buffer: hw/future/redir-buffer.md) in pieces of CF_PIECE
 ; characters at most, each under the file lock and none under the console lock, which a write to a file never takes;
 ; cf_get reads a byte by FS_READ. A kill or Break is looked at between pieces, so a piece is written whole.
 
@@ -72,7 +72,7 @@ c_inl:          .res    1              ; bit 7: a console write's line being cop
 c_bel:          .res    1              ;   the bells counted, rung once the lock is dropped
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
-cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FS_WRITE's block, and
+cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FSK_STREAM's block, and
 cf_b:           .res    1              ;   the byte read: under the file lock
         .assert cl_n = cl_own + SL_N && SL_SIZE = 4, error, "cl_own: a sleep lock's layout"
 
@@ -249,17 +249,19 @@ c1_fill:
 
 ; c1_tx: (P6b) the serial card's handler's (kbd.s's ser_irq), interrupts off: while COM1's ring holds bytes and THR
 ; is empty, up to UART_FIFO of them into it; the ring empty, THR-empty's interrupt off; the room the console lock's
-; holder waits for come, it is woken. Then IIR read, which clears a THR-empty interrupt not taken (so it never holds
-; the card's line). A, X and Y changed.
+; holder waits for come, it is woken. IIR is read first, which clears a THR-empty interrupt (so it never holds the
+; card's line), then LSR: THR emptying after IIR is either seen in LSR or interrupts again, never lost. A, X and Y
+; changed.
 c1_tx:
         .a8
         .i16
+        lda     f:COM1 + UART_IIR
         lda     c1_ier
         and     #UART_IER_THRE
-        beq     @iir
+        beq     @ret
         lda     f:COM1 + UART_LSR
         and     #UART_LSR_THRE
-        beq     @iir
+        beq     @ret
         jsr     c1_fill
         A16
         lda     c1_tail
@@ -272,23 +274,22 @@ c1_tx:
         sta     f:COM1 + UART_IER
 @want:  A16
         lda     c1_want
-        beq     @iir16
+        beq     @ret16
         lda     #C1_RING
         clc
         adc     c1_tail
         sec
         sbc     c1_head                ; the free bytes
         cmp     c1_want
-        bcc     @iir16
+        bcc     @ret16
         stz     c1_want
         A8
         lda     #1
         sta     c1_ok
         lda     #WQ_C1TX
         jsr     k_wakeq
-@iir16: A8
-@iir:   lda     f:COM1 + UART_IIR
-        rts
+@ret16: A8
+@ret:   rts
 
 ; --- (P6b) group $01's writes: CON_OUT and CON_WRITE (oscall.s's table), by lines --------------------------------
 ; A, X and Y 16 bits, the kernel's D and data bank, the kernel lock held: as any handler.
@@ -493,7 +494,7 @@ cw_run:
 ; cf_put: (P8) the console write whose frame is under the return address, as cw_run's, and at 11,s a file's handle: the
 ; characters to the file. A the characters written (carry clear): fewer than there are if the file took no more (a
 ; full volume, its card changed), or Break or a kill came, for os_ret to act on. A16 XY16. A, X and Y changed.
-;   cw_p and cw_n are filled after the file lock is taken and used up before FS_WRITE, which may sleep.
+;   cw_p and cw_n are filled after the file lock is taken and used up before FSK_STREAM, which may sleep.
 cf_put:
         .a16
         .i16
@@ -523,7 +524,7 @@ cf_put:
         bcc     :+
         lda     #CF_PIECE
 :       sta     cw_n
-        lda     #0                     ;   nor past the bank's end (FS_WRITE's buffer is in one bank)
+        lda     #0                     ;   nor past the bank's end (FSK_STREAM's buffer is in one bank)
         sec
         sbc     cw_p
         beq     @scan
@@ -549,7 +550,7 @@ cf_put:
         sta     cf_rw + RWB_BUF
         lda     cw_p + 2
         sta     cf_rw + RWB_BUF + 2
-        ldx     #FS_WRITE & $FF
+        ldx     #FSK_STREAM
         jsr     cf_call
         cmp     cf_rw + RWB_COUNT
         php                            ; (Z: the whole piece)
@@ -565,7 +566,7 @@ cf_put:
         clc
         rts
 
-; cf_call: (P8) X FS_READ's or FS_WRITE's operation, on cf_rw (its handle, buffer and count set): A the bytes moved,
+; cf_call: (P8) X FS_READ's operation or FSK_STREAM, on cf_rw (its handle, buffer and count set): A the bytes moved,
 ; an error's too. The file lock held. A16 XY16. A, X and Y changed.
 cf_call:
         .a16

@@ -60,6 +60,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned proc_adopt(unsigned on, unsigned *was)` | [`$040B PROC_ADOPT`](03-function-reference.md#os-040b) | 0, and the setting as it was, or the error |
 | `unsigned proc_killtree(unsigned id, unsigned *n)` | [`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) | 0, and how many were ended, or the error |
 | `unsigned proc_stdio(struct proc_stdio *b)` | [`$040D PROC_STDIO`](03-function-reference.md#os-040d) | 0, and the streams as they were, or the error; `b->flags` the streams to set |
+| `unsigned proc_outbuf(unsigned size, unsigned *was)` | [`$040E PROC_OUTBUF`](03-function-reference.md#os-040e) | 0, and the size as it was, or the error |
 | `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error |
 | `unsigned vid_close(void)` | [`$1002 VID_CLOSE`](03-function-reference.md#os-1002) | 0, or the error |

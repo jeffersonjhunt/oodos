@@ -79,7 +79,8 @@ takes its character with it.
 
 **The console still has the keyboard** unless the owner says otherwise. By default every character typed also goes
 to the console, as it does with no owner, so `CON_IN` and the shell's ^C work as ever. An owner that opens with
-`INO_TAKE` keeps the characters typed while it is the running program to itself: they come in its key events only.
+`INO_TAKE` keeps the characters typed while it is the foreground
+([chapter 2](02-programs.md#programs-side-by-side)), waiting in a call or not, to itself: they come in its key events only.
 A program it runs (`PROC_RUN`) has the console's keys as usual, and the close gives them back. COM1's keys are the
 console's alone; they make no events. **Break** stays Pause's NMI on the USB card, whatever the owner does, and ends
 the program as it always does.

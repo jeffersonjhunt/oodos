@@ -530,7 +530,8 @@ okc_go: sta     of_args + OFA_A
         rts
 
 ; ofs_end: a program's end (oscall.s's prog_end): owner A's handles closed and every volume synced (its changes in
-; the cache, durable at the k_flush after), before its memory is freed. A failure is said. A, X and Y changed.
+; the cache, durable at the k_flush after), before its memory is freed. A failure is said. X the error of a redirected
+; output's bytes that couldn't be written, the owner its last user; 0 none. A and Y changed.
 ofs_end:
         .a8
         .i16
@@ -539,8 +540,10 @@ ofs_end:
         jmp     fk_drop
 oen_go: ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
         cpx     #$0100
-        bcc     @ret
-        sta     of_args + OFA_A
+        bcs     :+
+        ldx     #0
+        rts
+:       sta     of_args + OFA_A
         stz     of_args + OFA_A + 1
         A16
         lda     K_CUR
@@ -557,7 +560,47 @@ oen_go: ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
         jsr     k_puts
         jsr     k_dec
         jsr     k_crlf
-@ret:   rts
+@ret:   ldx     of_args + OFA_RA
+        rts
+
+; k_outsay: X a process record that has ended: if its redirected output's last bytes couldn't be written (PR_OUTERR),
+; that said, where no program is left to say it. k_outerr: X the error itself. Any widths; A, X and Y kept.
+k_outsay:
+        phx
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        lda     a:PR_OUTERR,x
+        tax
+        pla
+        plp
+        jsr     k_outerr
+        plx
+        rts
+k_outerr:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        cpx     #0
+        beq     :+
+        stx     k_num
+        sep     #$20
+        .a8
+        ldx     #.loword(s_lost)
+        jsr     k_puts
+        jsr     k_dec
+        jsr     k_crlf
+        rep     #$20
+        .a16
+:       plx
+        pla
+        plp
+        rts
 
 ; --- the far entries OOFS.BIN imports (beside the block layer's bkf_) -------------------------------------------------
 ; Called by JSL from the C: any widths, D and data bank; back with them as they were.
@@ -670,4 +713,5 @@ s_init:         .byte   "OOFS.BIN didn't start: no file calls", $0D, $0A, 0
 s_err:          .byte   "OOFS.BIN couldn't be read: no file calls; error ", 0
 s_up_a:         .byte   "OOFS.BIN, ", 0
 s_up_b:         .byte   " KB at 03:0000; the file calls ($03) are on", $0D, $0A, 0
+s_lost:         .byte   "OODOS: not all of a program's redirected output was written: error ", 0
 s_sync:         .byte   "OODOS: a volume couldn't be synced at the program's end: error ", 0

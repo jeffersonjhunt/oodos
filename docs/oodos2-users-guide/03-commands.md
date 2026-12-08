@@ -10,6 +10,7 @@ what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md
 
 | Command | What |
 |---|---|
+| [`BUFFER`](#sh-buffer) | the buffer for output sent to a file |
 | [`CD`](#sh-cd) | the current folder |
 | [`COPY`](#sh-copy) | copy a file |
 | [`DATE`](#sh-date) | the date and time, or set them |
@@ -32,6 +33,40 @@ what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md
 | [`TIME`](#sh-time) | the time, or set it |
 | [`TYPE`](#sh-type) | show a text file |
 | [`VER`](#sh-ver) | the versions |
+
+<a id="sh-buffer"></a>
+### BUFFER: the buffer for output sent to a file
+
+#### Forms
+
+```
+BUFFER
+BUFFER bytes
+```
+
+#### Output
+
+With no size, the size now. With one, nothing: output sent to a file (`>`, `>>`, `2>`) from then on gathers in a buffer of that many bytes before it is written ([chapter 2](02-volumes-and-programs.md#redirection)). It is 4096 at the boot, and may be 512 to 16384, rounded up to whole blocks of the file's volume; a larger one is faster for long output. `BUFFER 0` is none: everything is written as it is printed, which is slow. The size lasts until the machine restarts: to keep it, put the line in [Startup](02-volumes-and-programs.md#startup).
+
+#### Errors
+
+`BUFFER: a size is 512 to 16384 bytes, or 0 for none`.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> BUFFER
+Output sent to a file: 4096 bytes of buffer
+SYSTEM:/> BUFFER 16384
+```
 
 <a id="sh-cd"></a>
 ### CD: the current folder
@@ -707,6 +742,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.3 build 37; ROM BIOS 0.11; the shell 5
+OODOS 2.3 build 39; ROM BIOS 0.11; the shell 5
 Interfaces: $00 4, $01 2, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
 ```

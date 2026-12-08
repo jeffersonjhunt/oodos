@@ -281,6 +281,29 @@ TEST(a_key_held_repeats_and_ino_take_keeps_the_owners_keys_from_the_console_unti
     m.end();
 }
 
+// Guards a key typed while the owner is asleep, so not on the CPU, reaching the console too, and so the shell.
+TEST(ino_take_keeps_the_owners_keys_from_the_shell_while_it_sleeps)
+{
+    Dev m;
+    m.start("io 1 256;sl 2000;ir 1 1;ir 1 1;if;ir 1 1;cs;ic");
+    CHECK(m.line("io: ")["e"] == 0);
+    m.rig.run_for(ms(200));
+    m.key(KEY_A); // in TM_SLEEP
+    const std::vector<Event> a = m.events(), up = m.events();
+    REQUIRE(a.size() == 1 && up.size() == 1);
+    CHECK(a[0].ch == 'A');
+    CHECK(m.line("if: ")["e"] == 0);
+    m.rig.run_for(ms(200));
+    m.key(KEY_Z); // in IN_READ
+    const std::vector<Event> z = m.events();
+    REQUIRE(z.size() == 1);
+    CHECK(z[0].ch == 'Z');
+    CHECK(m.line("cs: ")["n"] == 0);
+    m.end();
+    m.rig.run_for(ms(300));
+    CHECK(m.rig.take_output().empty()); // nothing echoed at the prompt
+}
+
 TEST(the_mouse_a_gamepad_and_the_game_port_make_events_of_their_kinds)
 {
     Dev m;

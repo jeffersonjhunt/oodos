@@ -8,6 +8,12 @@
  *   x        600 characters across a bank's end in one CON_WRITE, then 9,000 in another
  *   z        lines of 100 characters, one to a CON_WRITE, without end (but a short count)
  *   f        1,000 characters to a CON_WRITE until one is cut short, said on the errors stream
+ *   o N      N characters (9,000 at most), one to a CON_OUT
+ *   i N      a line, N tenths of a second asleep, another line
+ *   y PATH   a line to the output, which is PATH's file; then, on the errors stream, its length by FS_INFO, and by
+ *            FS_READDIR of the root, and what is read of it; then another line
+ *   v NAME   the volume NAME's change count (FS_VOLINFO)
+ *   b        PROC_OUTBUF's answers and refusals
  *   s PATH   PROC_STDIO's answers and refusals, PATH a file it makes
  */
 #include "os.h"
@@ -150,6 +156,68 @@ static void s(const char *path)
     con_puts("\r\n");
 }
 
+static struct fs_info fi;
+static struct fs_volinfo vi;
+
+static void esay(const char *s, unsigned n)
+{
+    char d[8];
+
+    con_eputs(s);
+    dec(d, n);
+    con_eputs(d);
+}
+
+static void y(const char *path)
+{
+    unsigned h, n = 0;
+
+    con_puts("stdt: first\r\n");
+    fi.len = sizeof fi;
+    fi.path = path;
+    if (!fs_info(&fi))
+        esay("length ", (unsigned)fi.length);
+    if (!fs_open(path, FSO_READ, &h)) {
+        fs_read(h, buf, 100, &n);
+        buf[n] = 0;
+        con_eputs(", read ");
+        con_eputs(buf);
+        con_puts("stdt: second\r\n");             /* and by a handle open already */
+        fs_read(h, buf, 100, &n);
+        buf[n] = 0;
+        con_eputs("then ");
+        con_eputs(buf);
+        fs_close(h);
+    }
+    con_puts("stdt: third\r\n");
+    if (!fs_open("W:/", FSO_READ, &h)) {
+        for (;;) {
+            fi.len = sizeof fi;
+            fi.path = 0;
+            fi.handle = (uint16_t)h;
+            if (fs_readdir(&fi))
+                break;
+            if (fi.name[0] == 'Y' && fi.name[1] == '.')
+                esay("listed ", (unsigned)fi.length);
+        }
+        fs_close(h);
+    }
+    con_eputs("\r\n");
+}
+
+static void v(const char *name)
+{
+    for (vi.index = 0; ; vi.index++) {
+        vi.len = sizeof vi;
+        if (fs_volinfo(&vi))
+            return;
+        if (vi.name[0] == *name && !vi.name[1])
+            break;
+    }
+    say("change ", (unsigned)vi.change);
+    con_puts("\r\n");
+}
+
 int main(void)
 {
     const char *p = proc_args();
@@ -209,6 +277,36 @@ int main(void)
         while ((n = con_puts(buf)) == 1000u)
             ;
         con_eputs(n < 1000u ? "stdt: cut short\r\n" : "stdt: too many\r\n");
+        break;
+    case 'o':
+        while (*p >= '0' && *p <= '9')
+            n = n * 10u + (unsigned)(*p++ - '0');
+        fill(n);
+        for (q = buf; *q; q++)
+            con_putc(*q);
+        break;
+    case 'i':
+        while (*p >= '0' && *p <= '9')
+            n = n * 10u + (unsigned)(*p++ - '0');
+        con_puts("stdt: before\r\n");
+        while (n--)
+            tm_sleep(100);
+        con_puts("stdt: after\r\n");
+        break;
+    case 'y':
+        y(p);
+        break;
+    case 'v':
+        v(p);
+        break;
+    case 'b':
+        n = proc_outbuf(0xFFFFu, &i);
+        if (n || i != 4096u || proc_outbuf(511u, &code) != E_BADARG || proc_outbuf(16385u, &code) != E_BADARG
+            || proc_outbuf(16384u, &code) || code != 4096u || proc_outbuf(0, &code) || code != 16384u
+            || proc_outbuf(4096u, &code) || code != 0)
+            con_puts("stdt: PROC_OUTBUF is wrong\r\n");
+        else
+            con_puts("stdt: PROC_OUTBUF is right\r\n");
         break;
     case 's':
         s(p);

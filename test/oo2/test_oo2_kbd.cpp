@@ -18,6 +18,8 @@
 
 #include "kernel_rig.h"
 
+#include "serial_card.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -164,6 +166,29 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
     // The queue takes keys again: the shell echoes them.
     m.rig.type("on\r");
     REQUIRE(m.until("on\r\n"));
+}
+
+// Guards COM1's own bytes taken for an interrupt with no driver (reported, then the machine halted): each comes after the
+// serial card's handler has emptied COM1, before it looks whether the card still interrupts.
+TEST(a_byte_that_comes_while_com1s_handler_runs_is_a_key_like_another)
+{
+    Keys m;
+    command(m, "KEYS");
+    REQUIRE(m.until("keys: ready\r\n"));
+    auto *card = dynamic_cast<ooe::emu::SerialCard *>(m.rig.session().device("serial"));
+    REQUIRE(card != nullptr);
+    m.rig.type("1");
+    for (const char c : {'2', '3'})
+    {
+        REQUIRE(m.rig.break_at_long("k_polled", ms(1000)));
+        REQUIRE(card->com(0).receive(static_cast<uint8_t>(c)));
+        m.rig.run_for(us(2)); // (past the break)
+    }
+    REQUIRE(m.until("31 32 33 "));
+    CHECK(m.word(label(m, "k_unc_total")) == 0);
+    m.rig.type(".");
+    REQUIRE(m.until("keys: end\r\n"));
+    REQUIRE(prompt(m));
 }
 
 TEST(the_usb_keyboard_at_the_kernels_console_echoes_and_gives_the_status)
