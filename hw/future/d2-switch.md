@@ -1,8 +1,9 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
 **Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`), DS2 is merged (`4e8888e`), DS2b, a stage the owner added on 2026-12-07, is merged (`08d7638`); DS3 is merged (`6fef7c9`); DS2c, the pin moved to oocc `abff4c2a` (ask 6 fixed), is merged (`82e58e4`);
-DS2d, the pin moved to oocc `225b0ca4` (ask 4, the lean start; H1 and H2 fixed), is built on
-`feat/ds2d-oocc-pin`: "DS1, as built" to "DS2d, as built", at the end.** The owner ruled on 2026-12-07:
+DS2d, the pin moved to oocc `225b0ca4` (ask 4, the lean start; H1 and H2 fixed), is merged; DS4 was OODOS 2.3,
+released on oocc ([release-2.3.md](release-2.3.md)); DS5, vbcc removed, is built on `chore/ds5-drop-vbcc`: "DS1, as
+built" to "DS5, as built", at the end.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -850,3 +851,22 @@ The pin moved on its own branch (the owner's answer 3), approved by the owner (2
   `225b0ca4`, and GW-BASIC's tests.
 - **Build 34:** `kernel.inc`'s history entry "DS2d, oocc 225b0ca4", the User's Guide's `VER` line, `kernel_rig.h`'s
   title and `test_oo2_call`'s and `test_oo2_shell`'s banners.
+
+## DS5, as built (`chore/ds5-drop-vbcc`, 2026-12-08) ##
+
+OODOS 2.3 shipped on oocc, and the owner said to start. vbcc is gone; everything above that speaks of its build is
+history.
+
+- **Removed, 14 files:** `tools/toolchain/vbcc.Dockerfile`; `oodos2/fs/`'s `Makefile.vbcc`, `head-vbcc.s` and
+  `oofs.cmd`; `oodos2/lib/`'s `Makefile.vbcc`, `crt816.s`, `prog816.cmd`, `dpcall.py`, `dpfix.s` and
+  `oscall-vbcc.s`; `test/s1/vbcc/`; `test/s1/oofs-vbcc.patch`.
+- **The choice removed:** `OODOS_CC` (test/oo2), `CC816` (oodos2/Makefile), the `__VBCC__` guards, `-databank` (which
+  oocc ignored), vlink's symbols in `fs_rig.h`, vbcc's half of `test/s1/sizes.py`, and `build.sh`'s and `fetch.sh`'s
+  vbcc parts. test/oo2's target `oo2_oocc` is folded into `oo2_oofsbin`. `build.sh images`, which made both compilers'
+  images, is `build.sh calypsi-image`.
+- **Kept:** `test/s1`'s shared sources (oocc's trial reads them) and Calypsi's harness (answer 7); `build.sh cpmtools`
+  and its image; `tools/mk816.py` (answer 8), which still reads vlink's symbol file as the Programmer's Guide says.
+- **The C is as it was:** only comments and the guards changed, so no build number moved. `BOOT.BIN`, `OOFS.BIN`,
+  `SHELL.816` and the card are main's byte for byte, the card built for both with the clock fixed (its files are dated
+  as they are written, so no two builds' images match otherwise). `os.lib` isn't byte-reproducible (its objects hold
+  their sources' sizes and dates); its code and exports are main's.
