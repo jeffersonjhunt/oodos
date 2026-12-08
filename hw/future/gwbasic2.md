@@ -1,7 +1,10 @@
 # GW-BASIC on OODOS 2.x: the port's plan #
 
+**The code and its tests now live in the oobasic repository (2026-12-08), where the program is OOBASIC: what follows is
+the record, its paths oodos's as they were.**
+
 **Status: approved by the owner, 2026-12-06 (the answers at the end). Nothing here is built.** The owner asked for it on 2026-12-06. It says
-how OODOS 1.x's GW-BASIC (the OO-1's 6502 translation of Microsoft's 1983 source, [`oodos/gwbasic/`](../../oodos/gwbasic/))
+how OODOS 1.x's GW-BASIC (the OO-1's 6502 translation of Microsoft's 1983 source, `oodos/gwbasic/`)
 becomes a native program under OODOS 2.x on the OO-2, with its options and a recommendation for each choice, the
 stages, the tests and the risks. The questions are numbered at the end ([section 10](#10-questions-for-the-owner)).
 [D4](oodos2.md#d4-the-1x-box) and [D10](oodos2.md#d10-gw-basic-oolib-and-ooui-on-2x) put the port after the shell,
@@ -558,7 +561,7 @@ about 53 µs a call. 1.x byte-identical; FRE 60,330.
 
 **GW7, as built** (`feat/gw7`, 2026-12-08; the release itself is OODOS 2.3's):
 
-- **The chapter:** [the 2.x User's Guide, chapter 5](../../docs/oodos2-users-guide/05-gwbasic.md).
+- **The chapter:** [the 2.x User's Guide, chapter 5](../../docs/oodos2-users-guide/05-oobasic.md).
 - **The card:** `make -C oodos2 card` puts GWBASIC.816 and LICENSE.TXT (`oodos/gwbasic/LICENSE`) in
   `SYSTEM:/System/Commands`, and the demos in `SYSTEM:/Demos` (`tools/mksyscard.py --text`).
 - **The demos:** twelve of `basic/`'s thirteen, the OO-2's copies of two (`basic/oo2`, their remarks only). `cpi.bas`

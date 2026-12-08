@@ -1,44 +1,45 @@
-# 5. GW-BASIC
+# 5. OOBASIC
 
-Microsoft's GW-BASIC on the OO-2: how to start it, and where it differs from a PC's and from the OO-1's. This chapter
-isn't a BASIC manual. It is for a reader with one at hand, the IBM Personal Computer BASIC Reference, third edition
-(May 1984, BASIC 3.0): what that manual says, GW-BASIC does, but for what this chapter lists. A page number (p. 312, or
-A-8 for an appendix's page) is that manual's printed page.
+The BASIC on the OO-2's card: how to start it, and where it differs from a PC's and from the OO-1's. This chapter isn't
+a BASIC manual. It is for a reader with one at hand, the IBM Personal Computer BASIC Reference, third edition (May 1984,
+BASIC 3.0): what that manual says, OOBASIC does, but for what this chapter lists. A page number (p. 312, or A-8 for an
+appendix's page) is that manual's printed page.
 
-GW-BASIC came to OODOS 2.x in 2.3. It is ported from Microsoft's 1983 source, released under the MIT licence;
-`LICENSE.TXT`, beside it on the card, is that licence. The design record is
-[hw/future/gwbasic2.md](../../hw/future/gwbasic2.md).
+OOBASIC is an altered version of Microsoft's GW-BASIC, whose 1983 source Microsoft released under the MIT licence; it
+isn't the original, and Microsoft isn't responsible for it. `LICENSE.TXT`, beside it on the card, has its licences and
+its font's credit. It came to OODOS 2.x in 2.3. Its source and tests are the oobasic repository's; the port's design
+record is [hw/future/gwbasic2.md](../../hw/future/gwbasic2.md).
 
 ## Starting and leaving it
 
-GW-BASIC is one program, `GWBASIC.816`, in `SYSTEM:/System/Commands`, so it runs by name from any folder:
+OOBASIC is one program, `OOBASIC.816`, in `SYSTEM:/System/Commands`, so it runs by name from any folder:
 
 ```
-SYSTEM:/> GWBASIC
+SYSTEM:/> OOBASIC
 ```
 
 It takes a few seconds to load, and then has the screen:
 
 ```
-GW-BASIC for the OO-2
+OOBASIC for the OO-2, derived from GW-BASIC
 (C) Copyright Microsoft 1982
-60330 Bytes free
+60441 Bytes free
 Ok
 ```
 
 The bytes free are what a program and its variables have, about 60 KB (the OO-1's had about 34 KB); `FRE(0)` says how
 much is left. **SYSTEM** (p. 339) closes the files and goes back to the shell, whose screen is as it was.
 
-**Pause (Break) ends GW-BASIC,** as it ends any program, **and the BASIC program in memory is lost.** To stop a BASIC
+**Pause (Break) ends OOBASIC,** as it ends any program, **and the BASIC program in memory is lost.** To stop a BASIC
 program and keep it, press **^C**, as Ctrl-Break on a PC.
 
 ```
-GWBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
+OOBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
 ```
 
 - **name** is a program to load and run at once, as `RUN "name"` would; the heading isn't shown then. It may be a path
-  ([below](#files-and-folders)), as the shell's Tab completes one: `GWBASIC TUNE`, `GWBASIC /Demos/TUNE.BAS`,
-  `GWBASIC "My program.BAS"`. If it can't be loaded, GW-BASIC says why and ends.
+  ([below](#files-and-folders)), as the shell's Tab completes one: `OOBASIC TUNE`, `OOBASIC /Demos/TUNE.BAS`,
+  `OOBASIC "My program.BAS"`. If it can't be loaded, OOBASIC says why and ends.
 - **The switches** follow, in any order. A `/` starts one only if a letter and a `:` come after it; any other is
   part of the name.
 
@@ -51,17 +52,17 @@ GWBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
 
 Any other switch with a `:`, or a number out of range, is `Error detected in command line`, and the prompt comes back.
 
-Run GW-BASIC in the foreground, without `&`. Started with `&` it still takes the screen, but the shell goes on reading
+Run OOBASIC in the foreground, without `&`. Started with `&` it still takes the screen, but the shell goes on reading
 the keyboard too, so what you type goes to both.
 
 ## Its own screen, and the console
 
-GW-BASIC works in one of two modes, chosen as it starts:
+OOBASIC works in one of two modes, chosen as it starts:
 
 - **Its own screen,** when the display is free: the VGA screen and the USB keyboard, as GW-BASIC on a PC has them, with
   the full-screen editor, the function keys' line, colours, graphics and sound. A terminal on COM1 shows nothing
   meanwhile.
-- **The console,** when there is no video card or another program holds the display: GW-BASIC reads and writes as any
+- **The console,** when there is no video card or another program holds the display: OOBASIC reads and writes as any
   program does, on COM1 and the console's screen. A line is typed and corrected with Backspace, ^U and ^X, and PRINT's
   output is plain text.
 
@@ -83,7 +84,7 @@ FILES "F*.BAS"
 ```
 
 - **A path** is a volume's name and `:` if it isn't the current volume, then folders and a name, with `/` or `\` between
-  them. A single letter before the `:` is a volume of that name, not a drive. GW-BASIC starts in the shell's current
+  them. A single letter before the `:` is a volume of that name, not a drive. OOBASIC starts in the shell's current
   folder; CHDIR moves it.
 - **Names** are the volume's: on an OOFS volume of any length, spaces and all, kept in the case given and found in
   either. `.BAS` is added to a last name with no `.` where the manual says so (LOAD, SAVE, RUN, CHAIN, MERGE, BLOAD,
@@ -99,7 +100,7 @@ FILES "F*.BAS"
   two it is Rename across disks.
 - **Three files** may be open at once, #1 to #3. A fourth number is Bad file number.
 - **A program written elsewhere** as text must have each line ended by CR and LF. With LF alone, as Linux and a Mac
-  write it, GW-BASIC takes the lines as one (a PC's does too).
+  write it, OOBASIC takes the lines as one (a PC's does too).
 - **ERDEV and ERDEV$** (pp. 91-93) are OODOS's number for the last disk error
   ([chapter 2](02-volumes-and-programs.md#errors)) and its volume's name, `WORK:`; 0 and "" before any.
 
@@ -155,7 +156,7 @@ detail open:
 
 SOUND, PLAY and BEEP play on the sound card's tone generator, one voice, as a PC's speaker (pp. 10, 250-255, 323-325).
 
-- **GW-BASIC holds the sound card** from its first SOUND, PLAY or BEEP until SYSTEM. With no sound card, or with
+- **OOBASIC holds the sound card** from its first SOUND, PLAY or BEEP until SYSTEM. With no sound card, or with
   another program holding it, SOUND and PLAY are Illegal function call, and BEEP rings OODOS's own bell.
 - **SOUND's** frequency is 37 to 32,767 Hz; past 20,000 Hz the note is a rest. Its length is in the PC's clock ticks,
   18.2 a second.
@@ -168,10 +169,10 @@ SOUND, PLAY and BEEP play on the sound card's tone generator, one voice, as a PC
 
 ## The keyboard, the joysticks and the clock
 
-On its own screen GW-BASIC reads the USB keyboard as a PC's, with a US layout.
+On its own screen OOBASIC reads the USB keyboard as a PC's, with a US layout.
 
-- **^C** breaks a program; **^S** pauses its output until a key. **Pause** ends GW-BASIC (above).
-- **Caps Lock** is on when GW-BASIC starts. A key held repeats after half a second, 30 times a second.
+- **^C** breaks a program; **^S** pauses its output until a key. **Pause** ends OOBASIC (above).
+- **Caps Lock** is on when OOBASIC starts. A key held repeats after half a second, 30 times a second.
 - **INKEY$** gives the PC's codes (D-6 to D-7), a character, or CHR$(0) and a scan code for a key with none. The keypad
   always gives digits; Alt with them doesn't type a character by its code.
 - **The function keys** F1 to F10 type their texts (pp. 142-147). F6's is still the PC's `,"LPT1:"`, though there is
@@ -207,14 +208,14 @@ call (pp. 62, 246, 260).
 
 | `DEF SEG=` | Is |
 |---|---|
-| 0, and `DEF SEG` alone | BASIC's own 64 KB: GW-BASIC's variables, your program and its variables. A PEEK of VARPTR's address reads the variable. |
+| 0, and `DEF SEG` alone | BASIC's own 64 KB: OOBASIC's variables, your program and its variables. A PEEK of VARPTR's address reads the variable. |
 | `&HB800`, `&HB000` | the current screen's page, as on a PC |
 | `&H8000` to `&H8FFF` | the same page, as on the OO-1 |
 
 - **The page in SCREEN 0** is the PC's: a cell's character, then its attribute, 160 bytes a row at 80 columns. **In
   SCREEN 1 and 2** it is the PC's 16 KB, the even rows from 0 and the odd rows from `&H2000`. SCREEN 10 to 13's are in
   the table [above](#the-screen). Past the page's end, and in the console, Illegal function call.
-- **`PEEK(&H449)`** and the PC's other fixed places are only GW-BASIC's own bytes here.
+- **`PEEK(&H449)`** and the PC's other fixed places are only OOBASIC's own bytes here.
 - **BLOAD and BSAVE** (pp. 11, 15) reach the same places, in one run; a run that passes the end is refused whole.
   `DEF SEG=&H8000: BSAVE "PIC",0,&H9600` saves a SCREEN 12 picture. They take disk files only.
 
@@ -226,7 +227,7 @@ or `DEF SEG=0`; under any other segment they are Illegal function call. 8086 cod
 **Where to put it:** above BASIC's memory, which `CLEAR ,n` ends at n (up to `&HFFFF`); or in an integer array, at
 VARPTR of its first element, with every simple variable made first, since a new one moves the arrays.
 
-**How it is called:** by JSL, in native mode with A, X and Y 8 bits, the direct page GW-BASIC's and the data bank
+**How it is called:** by JSL, in native mode with A, X and Y 8 bits, the direct page OOBASIC's and the data bank
 BASIC's 64 KB. It returns by **RTL**, where the OO-1's routines returned by RTS.
 
 | | A | X, Y |
@@ -257,10 +258,10 @@ saved there loads and runs here, but for these:
 | | On the OO-1 | On the OO-2 |
 |---|---|---|
 | Memory for BASIC | about 34 KB | about 60 KB |
-| The program | `GWBASIC.COM` and `GWBASIC.OVL` | `GWBASIC.816` |
+| The program | `GWBASIC.COM` and `GWBASIC.OVL` | `OOBASIC.816` |
 | Files | drives, 8.3 names, no directories | volumes, folders, long names |
 | ERDEV, ERDEV$ | a code of 1 to 9, the drive | OODOS 2.x's error, the volume |
-| Pause (Break) | the ROM's monitor | ends GW-BASIC |
+| Pause (Break) | the ROM's monitor | ends OOBASIC |
 | COM1: | the serial card's first port | Device unavailable; COM2: works |
 | LPT1:, LPRINT, LLIST | the printer port | Device unavailable |
 | The console's mode | by DEVICE, or with no video card | with no video card, or the display held |
@@ -292,18 +293,18 @@ saved there loads and runs here, but for these:
 - **SHELL, ENVIRON, ENVIRON$, IOCTL and IOCTL$** (pp. 317-321, 81-86, 139-141): Syntax error.
 - **`/D`,** and double-precision ATN, COS, EXP, LOG, SIN, SQR and TAN: they are single precision.
 - **`DELETE 100-`,** to the program's end (p. 68): name the last line.
-- **`<` and `>`** for GW-BASIC's own input and output, and EOF(0) (p. 87).
+- **`<` and `>`** for OOBASIC's own input and output, and EOF(0) (p. 87).
 - `/M:`'s second value; Ctrl-PrtSc; Alt with the keypad's digits; OPEN "COM2:..."'s PE; USB gamepads as joysticks.
 
 Cassette BASIC's statements (MOTOR, CAS1:) aren't there, as they aren't in Advanced BASIC.
 
 ## Programs to try
 
-They are on the card, in `SYSTEM:/Demos`. Run one from the shell, `GWBASIC /Demos/TUNE`, or go there first:
+They are on the card, in `SYSTEM:/Demos`. Run one from the shell, `OOBASIC /Demos/TUNE`, or go there first:
 
 ```
 SYSTEM:/> CD /Demos
-SYSTEM:/Demos> GWBASIC
+SYSTEM:/Demos> OOBASIC
 ```
 
 then `FILES`, and `RUN "SUNSET13"`.

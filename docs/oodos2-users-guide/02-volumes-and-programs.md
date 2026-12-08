@@ -123,7 +123,7 @@ SYSTEM:/> BUILD > LOG.TXT 2>&1 &
   sent them: an older program's are part of its output.
 - **The volume full:** a command of the shell's says that not all of its output was written; what a program does is
   its own affair.
-- **What can't be redirected:** a program that draws the screen itself (a game, GW-BASIC, anything with windows or
+- **What can't be redirected:** a program that draws the screen itself (a game, OOBASIC, anything with windows or
   pictures) writes nothing this way, so the file stays empty.
 
 ## Startup

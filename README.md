@@ -2,8 +2,7 @@ One Off DOS (OODOS)
 ===================
 
 OODOS is the OO-1's operating system: a CP/M 3 of our own for the OO-1's W65C02S, with OOLIB (the services for
-games and devices: the screen, sound, timing, input, DMA), OOUI (windows and controls), GW-BASIC (translated from
-Microsoft's source) and the books that describe them, the OODOS Programmer's Guide and User's Guide.
+games and devices: the screen, sound, timing, input, DMA), OOUI (windows and controls) and the books that describe them, the OODOS Programmer's Guide and User's Guide.
 
 Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [docs/](docs/README.md).
 
@@ -16,7 +15,6 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oodos/utils/`](oodos/utils/), [`oodos/rsx/`](oodos/rsx/) | the transient utilities (`DIR`, `PIP`, `SYSINFO`, ...) and the RSXs |
 | [`oodos/lib/`](oodos/lib/) | OOLIB's linked library |
 | [`oodos/ui/`](oodos/ui/), [`oodos/uiprog/`](oodos/uiprog/) | OOUI: `OOUI.BNK` and its program part |
-| [`oodos/gwbasic/`](oodos/gwbasic/) | GW-BASIC for OODOS (Microsoft's MIT licence, [its LICENSE](oodos/gwbasic/LICENSE)) |
 | [`oodos/include/`](oodos/include/), [`oodos/cfg/`](oodos/cfg/), [`oodos/tools/`](oodos/tools/) | what a program builds with: `oodos.inc`, the link configs, the 65C816 rules gate, `make_card.sh` |
 | [`oodos/test/`](oodos/test/) | the tools' tests and the BDOS's model test |
 | [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
@@ -25,9 +23,13 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oodos2/shell/`](oodos2/shell/), [`oodos2/Makefile`](oodos2/Makefile) | OODOS 2.x's shell, `SHELL.816` (stage S8, [hw/future/s8-shell.md](hw/future/s8-shell.md)); `make -C oodos2 card` builds a bootable card (`tools/mksyscard.py`); its book is the [2.x User's Guide](docs/oodos2-users-guide/README.md) |
 | [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
 | [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API; the kernel's allocator run on the host in the API's 65816 core |
-| [`basic/`](basic/) | BASIC programs for the demo card |
 | [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
 | [`hw/`](hw/) | the design record: [oodos.md](hw/oodos.md), [oolib.md](hw/oolib.md), [ooui.md](hw/ooui.md), GW-BASIC's pass against IBM's manual, the memory map, the file system to come |
+
+The BASIC on the cards is the oobasic repository's: OOBASIC, an altered version of Microsoft's GW-BASIC. The OO-2's card
+takes it at the commit `OOBASIC_PIN` names ([test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt)), the OO-1's at its tag
+`oobasic-1.0` ([make_card.sh](oodos/tools/make_card.sh)), by `git archive` from `OOBASIC_REPO`, `~/workspace/oobasic` by
+default.
 
 ## Building
 
@@ -37,7 +39,6 @@ Needs cc65 (ca65, ld65, ar65; 1.0 was built with ca65 V2.18) and Python 3.
 make -C oodos all utils     # the utilities, the RSXs, OOLIB, OOUI and the examples, through the 65C816 rules gate
 make -C oodos/sys           # oodos/sys/build/OODOS.SYS and the system's test programs
 make -C oodos/ldr           # oodos/ldr/build/BOOT.BIN
-make -C oodos/gwbasic       # GWBASIC.COM and GWBASIC.OVL, with the size gate and the translation ledger
 ```
 
 Each takes `BUILD=dir`. Any ld65 warning fails the build, and so does a program that breaks the 65C816 rules.
@@ -53,13 +54,13 @@ tools/check.sh              # a release: everything
 
 `changed` picks the steps and the OO-2 suites from the paths the branch changed; a path with no rule in
 [`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but cc65 and Python, and fails if any fails: the builds above, `make -C oodos/sys
-check`, GW-BASIC's images the same under any locale (`tools/gwlocale.sh`), the BDOS model's own tests with its RAM
+check`, the BDOS model's own tests with its RAM
 card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, and `oo2/`
 held to its MANIFEST. With `OOE_6502_BUILD` set it runs the OO-2's tests too (below); without it, it says it skipped
 them.
 
 Some checks need the emulator's sources, which are now the ooe-6502 repository's, and aren't run here yet: `make
--C oodos check` (its `run6502` case), GW-BASIC's `make test`, and the books' examples on the emulator
+-C oodos check` (its `run6502` case), and the books' examples on the emulator
 (`test/test_docs_examples.cpp`, with `test/oodos_rig.h`). They come back when the 1.x rig is moved onto ooe-6502's
 test API, which the OO-2's tests already use (below): it still includes ooe-6502's own test sources and models.
 
@@ -85,6 +86,10 @@ and the C test programs (stage DS3) are oocc's, at the commit `OOCC_PIN` names, 
 `tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`. `-DOODOS_CC=vbcc` builds all three
 by vbcc instead, in Docker with the toolchain's image (`tools/toolchain/build.sh oofs` and `prog816`; `build.sh images`
 makes the image), kept until stage DS5.
+
+OOBASIC comes likewise, at `OOBASIC_PIN`, and one quick suite (`oo2_basic`) runs it. The rest of its tests are oobasic's
+(`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's tests to this build, and
+`-DOOBASIC_SRC=<a working tree>` builds that instead of the pin.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):
@@ -131,8 +136,8 @@ its nearest kept ancestor).
 
 ## Licence
 
-MIT ([LICENSE](LICENSE)). GW-BASIC is Microsoft's, under its own MIT licence
-([oodos/gwbasic/LICENSE](oodos/gwbasic/LICENSE)). OODOS 2.x's console font, [`oo2/font/vga8x16.bin`](oo2/font/),
+MIT ([LICENSE](LICENSE)). The BASIC the cards carry is derived from Microsoft's GW-BASIC, under Microsoft's MIT licence
+too (oobasic's LICENSE; on the cards, `LICENSE.TXT`). OODOS 2.x's console font, [`oo2/font/vga8x16.bin`](oo2/font/),
 is not MIT: it is IBM VGA 8x16 from VileR's Ultimate Oldschool PC Font Pack, under the Creative Commons
 Attribution-ShareAlike 4.0 licence ([its credit](oo2/font/README.md) and
 [licence](oo2/font/LICENSE-CC-BY-SA-4.0.txt), copied from oo-2 with it). The kernel carries it in `BOOT.BIN`, so
