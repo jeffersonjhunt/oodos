@@ -136,10 +136,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is 2.2's, build 36 (P8, redirection; P6d,
-    // PROC_HOLD, was 35; Tab came in build 20), group $00's interface 4, $01's 2 (the streams), $03's 2 (CP/M volumes), $12's 3 (Caps Lock), the shell's 4 (Tab).
+    // The shell is the second process, the kernel's child; the version is 2.3's, build 37; group $00's interface 4,
+    // $01's 2 (the streams), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 2 (the process calls), $12's 3 (Caps
+    // Lock), the shell's 5 (jobs and redirection).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.2 build 36; ROM BIOS " + oodos_kit::bios() + "; the shell 5"));
+    CHECK(m.on_screen("OODOS 2.3 build 37; ROM BIOS " + oodos_kit::bios() + "; the shell 5"));
     CHECK(m.on_screen("Interfaces: $00 4, $01 2, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1"));
 }
 

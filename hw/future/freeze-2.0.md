@@ -368,7 +368,7 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by
-where it was recorded. 51 deferred, 12 dropped, as at the freeze; rows updated since say so (2026-12-06: the hosted C library planned, oocc measured, the assembly routines, Caps Lock). (S12f's fifth deferral, a C library `malloc`, is the hosted C
+where it was recorded. 51 deferred, 12 dropped, as at the freeze; rows updated since say so (2026-12-06: the hosted C library planned, oocc measured, the assembly routines, Caps Lock; 2026-12-08: what 2.3 built). (S12f's fifth deferral, a C library `malloc`, is the hosted C
 library's row.)
 
 | | Item | Recorded in |
@@ -379,10 +379,10 @@ library's row.)
 | deferred | **Drivers as loaded modules** with an entry table, and `irq_register` for them: not built (the kernel's are built in) | D5, S3 P1, P3 |
 | deferred | **An `OS_CALL` chain** for an extension that sees every call (the RSXs' successor): not built; rules to write with it | D1, D3 |
 | deferred | **A debugger hook** for `BRK` (now it ends the program) and a use for `COP`: not built | D5, S4 P8 |
-| deferred | **Background helpers** (D8's (b)) and a scheduler: not built; Startup "starts helpers" waits for them | D6, D8 |
-| deferred | **A periodic tick callback:** blocked by the scheduler (D8) | S12a P6 |
-| deferred | **`TM_SLEEP` as a real wait** (same meaning): blocked by the scheduler | S12a P7 |
-| deferred | **A block device's completion interrupt** letting another process run: blocked by the scheduler | S5 P1 |
+| built after 2.0 | **Background helpers** (D8's (b)) **and a scheduler:** OODOS 2.3 ([sched.md](sched.md), P1-P6): preemption, the process calls (group `$04`'s interface 2), the shell's `&`, which Startup can use | D6, D8 |
+| deferred | **A periodic tick callback:** not built (the scheduler it waited for came in 2.3) | S12a P6 |
+| built after 2.0 | **`TM_SLEEP` as a real wait** (same meaning): OODOS 2.3 (P3) | S12a P7 |
+| built after 2.0 | **A block device's completion interrupt** letting another process run: OODOS 2.3 (P5) | S5 P1 |
 | deferred | **A raw block group** for privileged tools (a native mkfs or fsck): not built | S5 P7 |
 | deferred | **The partition map** for raw media: the owner, 2026-12-04 | fs.md, D6 |
 | deferred | **Raw CP/M partitions** (`SD0:P2`, `FSM_CARD` offered by `MOUNT`): blocked by the partition map | fs.md, S9, S8 P14 |
@@ -398,16 +398,16 @@ library's row.)
 | deferred | **The Finder and the desktop database:** blocked by OOUI's 2.x form | D6, fs.md |
 | deferred | **OOUI's 2.x form:** not designed | D10 |
 | deferred | **A native OOLIB** (a linked graphics library over surfaces): not designed | D10 |
-| deferred | **GW-BASIC's native port:** after the shell, its own plan; not started | D4, D10 |
+| built after 2.0 | **GW-BASIC's native port:** OODOS 2.3, as OOBASIC, from the oobasic repository ([gwbasic2.md](gwbasic2.md)) | D4, D10 |
 | deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
 | planned | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: oocc's own library with an OODOS back end, built in oocc after its C4 (the owner, 2026-12-06: [oocc-programs.md](oocc-programs.md)) | D14, S8b, S12f |
 | deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
 | done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; by 2026-12-06 (oocc's figures) the small model is under vbcc on every figure, and the large model, the one OODOS programs use, 33-34% behind, which oocc's speed work is aimed at; D2 stayed "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)); **D2 changed to oocc** (the owner, 2026-12-07): vbcc's build kept until a release passes on oocc; the switch planned in [d2-switch.md](d2-switch.md) | D2 |
-| deferred | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: not built in OODOS's vbcc build; oocc's library has `memcpy`, `memmove`, `memset` and `memcmp` in assembly (its C3(a)), which OODOS gets with D2's switch to oocc ([d2-switch.md](d2-switch.md)) | S1 open point 6 |
+| built after 2.0, in part | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: OODOS 2.3 has oocc's `memcpy`, `memmove`, `memset` and `memcmp`, in assembly ([d2-switch.md](d2-switch.md)); CRC-32C's is still deferred | S1 open point 6 |
 | deferred | **`DIAG` and `APPLE` from OODOS** (through `BIOS_DIAG`, `BIOS_APPLE`): not built; the ROM's monitor reaches both | D4, D7 |
 | deferred | **The printer port** as port 3 of the serial group (`SIO_LPT`): not built | S12a P10, S3 P15 |
 | deferred | **Lending COM1** to a program when the console is elsewhere: not built | S12a P8 |
-| deferred | **A send buffer** by the transmit interrupt (same call): not built | S12a P9 |
+| built after 2.0 | **A send buffer** by the transmit interrupt (same call): OODOS 2.3 (P6b) | S12a P9 |
 | deferred | **COM1's RTS** following the console's hold: not built, until a real terminal needs it | s-usbkbd P4 |
 | built after 2.0 | **Setting Caps Lock:** OODOS 2.1, build 19 (2026-12-05): the input group's interface 3 (`IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`). It is the USB card's firmware 1.1, found by `FWFEAT` bit 0 and set through `LOCKS`; the card stays `$B2` (kit `oo2/0.11`). The first build, 18, used a card revision `$B3` on kit `oo2/0.10`; it was never tagged, and the revision was withdrawn: a firmware feature never spends a card's ID revision ([release-2.1.md](release-2.1.md), [caps-lock.md](caps-lock.md)) | S12a P13 |
 | deferred | **A time zone or UTC** at `TMB_`'s end: not built | s-rtc P1 |
@@ -422,7 +422,7 @@ library's row.)
 | deferred | **A console volume** for the bell (the close setting it again after the reset): not built | S12c P4 |
 | deferred | **A flag to clear a block** (an `MAF_` bit, OODOS zeroing it): not built; a program clears what it needs, and the reserved bits are refused now so one can be given | S12f P6 |
 | deferred | **Growing or shrinking a block in place** (a `MEM_RESIZE`): not built; runs never move, and the hosted library's `realloc` is its user | S12f |
-| deferred | **Blocks of bank 0's pool for programs** (a second direct page, stacks for helpers): not built; waits for D8's helpers | S12f P8 |
+| deferred | **Blocks of bank 0's pool for programs** (a second direct page, stacks for helpers): not built (D8's helpers came in 2.3) | S12f P8 |
 | deferred | **Giving a block to another process** (ownership changed, or shared): not built; a parent lends its child a block by its address | S12f P12 |
 | dropped | **The 1.x box** (stages S10 and S11, `RUN1`): the OO-2 runs no OO-1 software (the owner, 2026-12-04) | D4 |
 | dropped | **IOVIEW, SYSRO and ABORT** in EMUCTL: they existed for 1.x programs; oo-2 removed them | D4, oodos2.md's table |

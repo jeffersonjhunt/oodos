@@ -5,7 +5,8 @@ Read this before writing a program, a driver or a test for OODOS on the OO-1. It
 
 This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI
 and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
-OO-2: 2.2, the current release (tag `oodos-2.2`, 2026-12-06; the shell's Tab), 2.1 before it (tag `oodos-2.1`; both add to 2.0's interfaces), and 2.0, which froze them (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS.
+OO-2: 2.3, the current release (tag `oodos-2.3`; programs side by side, redirection, OOBASIC), 2.2 and 2.1 before it
+(tags `oodos-2.2` and `oodos-2.1`; all three add to 2.0's interfaces), and 2.0, which froze them (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS.
 **BASIC is the oobasic repository's** (GW-BASIC's code and tests went there, 2026-12-08): OODOS takes it at a pin,
 `OOBASIC_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt), and keeps one quick suite of it, `oo2_basic`.
 

@@ -69,7 +69,8 @@ X `$0001`. A the exit code, any 16-bit value.
 #### Exit
 
 Doesn't return to the program. The program ends as [chapter 2](02-programs.md#how-a-program-ends) says: everything
-its ID holds is freed, its process record keeps the code, and its parent's [`PROC_RUN`](#os-0400) returns the code
+its ID holds is freed, its process record keeps the code, and its parent's [`PROC_RUN`](#os-0400) or
+[`PROC_WAIT`](#os-0405) returns the code
 with `PW_EXIT` (the shell says how it ended; the kernel says nothing).
 
 #### Errors
@@ -204,7 +205,7 @@ to the bytes filled:
 | 12 | 2 | `STB_SPURIOUS` | spurious interrupts: an `/IRQ` no card owned up to |
 | 14 | 2 | `STB_UNCLAIMED` | interrupts from a card no driver claims, each card silenced |
 | 16 | 2 | `STB_KLOST` | keys from the USB keyboard lost to a full queue (it stops at 65,535) |
-| 18 | 2 | `STB_PROCS` | programs running: the caller, and each program waiting in `PROC_RUN` for its child (the shell among them) |
+| 18 | 2 | `STB_PROCS` | programs there are: the caller, each program waiting for a child (the shell among them) and, from OODOS 2.3, those in the background and any ended that its parent has not collected |
 | 20 | 4 | `STB_FREE` | the memory free, in bytes: the page allocator's free pages times 256 |
 | 24 | 4 | `STB_POOL` | bank 0's pool free, in bytes (programs' stacks and direct pages come from it) |
 
@@ -644,7 +645,7 @@ to the bytes filled. Every figure is in pages of 256 bytes:
 | 10 | 2 | `MIB_HELD` | the pages the caller holds: its segments and its blocks |
 | 12 | 2 | `MIB_BLOCKS` | its blocks, from `MEM_ALLOC` |
 | 14 | 2 | `MIB_BPAGES` | their pages |
-| 16 | 2 | `MIB_POOL` | bank 0's pages it holds: its direct page, its stack and its command line |
+| 16 | 2 | `MIB_POOL` | bank 0's pages it holds: its direct page and its stack (before OODOS 2.3 its command line too) |
 
 A later OODOS may add to the end of the block, never otherwise. The figures are a moment's: another program's
 allocation, or a child's end, changes them.
@@ -1506,7 +1507,7 @@ Carry clear once the program has ended: **A its exit code**, and **X how it ende
 |---|---|---|
 | 0 | `PW_EXIT` | [`OS_EXIT`](#os-0001), or `RTL` from its entry: A the code it gave |
 | 1 | `PW_BREAK` | Break: A `E_BREAK` |
-| 2 | `PW_FAULT` | `BRK` or `COP`: A `E_FAULT` |
+| 2 | `PW_FAULT` | `BRK` or `COP`, or (OODOS 2.3) its [stack's guard](02-programs.md#how-a-program-ends) changed: A `E_FAULT` |
 
 A program's end is its caller's to report: OODOS says nothing on the console for a program another ran.
 

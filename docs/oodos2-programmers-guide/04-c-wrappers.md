@@ -50,6 +50,15 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `const char *proc_args(void)` | [`$0401 PROC_ARGS`](03-function-reference.md#os-0401) | the command line (`""` for none) |
 | `unsigned proc_self(unsigned *id, unsigned *parent)` | [`$0402 PROC_SELF`](03-function-reference.md#os-0402) | 0, and the two IDs |
 | `unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)` | [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 0, and the path's length, or the error |
+| `unsigned proc_start(const char *path, const char *args, unsigned *id)` | [`$0404 PROC_START`](03-function-reference.md#os-0404) | 0, and the new process's ID, or the error |
+| `unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)` | [`$0405 PROC_WAIT`](03-function-reference.md#os-0405) | 0, and which ended, its exit code and how, or the error |
+| `unsigned proc_kill(unsigned id)` | [`$0406 PROC_KILL`](03-function-reference.md#os-0406) | 0, or the error |
+| `unsigned proc_list(struct proc_list *b, unsigned *n)` | [`$0407 PROC_LIST`](03-function-reference.md#os-0407) | 0, and the count in `*n`, or the error |
+| `unsigned proc_yield(void)` | [`$0408 PROC_YIELD`](03-function-reference.md#os-0408) | 0 |
+| `unsigned proc_fg(unsigned id, unsigned *had)` | [`$0409 PROC_FG`](03-function-reference.md#os-0409) | 0, and which process had the console, or the error |
+| `unsigned proc_hold(unsigned ms, unsigned *granted)` | [`$040A PROC_HOLD`](03-function-reference.md#os-040a) | 0, and the milliseconds granted, or the error |
+| `unsigned proc_adopt(unsigned on, unsigned *was)` | [`$040B PROC_ADOPT`](03-function-reference.md#os-040b) | 0, and the setting as it was, or the error |
+| `unsigned proc_killtree(unsigned id, unsigned *n)` | [`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) | 0, and how many were ended, or the error |
 | `unsigned proc_stdio(struct proc_stdio *b)` | [`$040D PROC_STDIO`](03-function-reference.md#os-040d) | 0, and the streams as they were, or the error; `b->flags` the streams to set |
 | `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error |
