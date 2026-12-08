@@ -6,8 +6,8 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card (progcard.img): the kernel, OOFS.BIN, SYSTEM.OOF and APPS.IMG, an OOFS volume that progs/mkapps.py made by
- * mkfs.oofs and oofs cp, holding ASM.816 (ca65 and ld65) and TWO.816 (vbcc and vlink), each made by tools/mk816.py
- * from its linker's output, and the bad ones. LAUNCH.816 (progs/launch.c), which the shell runs, runs them by a
+ * mkfs.oofs and oofs cp, holding ASM.816 (ca65 and ld65, made by tools/mk816.py from ld65's output), TWO.816 (oocc,
+ * whose ld65 writes it), and the bad ones. LAUNCH.816 (progs/launch.c), which the shell runs, runs them by a
  * script written into its ln_script once it has said where that is (build 9: until then an S4 program at $020000,
  * started by a debugging kernel's ^R). So the shell is ID 2, LAUNCH 3, and what LAUNCH runs 4 on. The programs'
  * lines are their own: what they were given and what their pointers reached, never an address the allocator chose.
@@ -220,7 +220,7 @@ TEST(an_assembly_and_a_c_program_run_from_a_path_with_their_command_lines_across
                           // C: two code segments, function pointers in data to both, its counter in data, its BSS
                           // zeroed. (DS3, d2-switch.md section 4) Its banks compared are said, not checked: oocc's
                           // o816 bank-aligns no segment smaller than a bank, so the loader places TWO's segments as
-                          // the allocator chooses (vbcc's build put code2 and the data on banks of their own);
+                          // the allocator chooses;
                           // ASM.816 above keeps code and data on banks of their own.
                           "two: args [exit 9]",
                           "two: id 4",

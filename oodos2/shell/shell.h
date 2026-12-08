@@ -2,10 +2,8 @@
  * share. The user's book is the OODOS 2.x User's Guide (docs/oodos2-users-guide/).
  *
  * The shell is a .816 program like any other: the kernel runs SYSTEM:/System/SHELL.816 at boot, with the path of
- * /System/Startup as its command line, and again (with none) whenever it ends. Built by vbcc at -O0 (D2), so its
- * C keeps to s1-toolchain.md's rules: int is 16 bits, a 32-bit value is never masked to a byte with & (cast
- * instead), and a pointer from an array of pointers is read into a local before it is returned (s7-loader.md, P13).
- * Its big buffers are static, not on its 4 KB stack. */
+ * /System/Startup as its command line, and again (with none) whenever it ends. Built by oocc
+ * (oodos2/Makefile; D2): int is 16 bits. Its big buffers are static, not on its 4 KB stack. */
 #ifndef OODOS2_SHELL_H
 #define OODOS2_SHELL_H
 

@@ -2,7 +2,7 @@
 ; at boot, the shim by which the kernel calls its C, group $03's handler, a program's end, and the far entries the
 ; image imports beside the block layer's.
 ;
-; OOFS.BIN is liboofs and oodos2/fs's file group (fs.c), built by vbcc and linked at OFS_BASE ($030000) with a header
+; OOFS.BIN is liboofs and oodos2/fs's file group (fs.c), built by oocc and linked at OFS_BASE ($030000) with a header
 ; (kernel.inc's OFH_; oodos2/fs/head.s). ofs_load, after the block layer is up and the console is, mounts the card's
 ; OOFS.BIN as block unit OFS_UNIT (S5's blk_mount: the card serves the FAT file), reads its header, takes its pages at
 ; OFS_BASE for the kernel (mem_take, OWN_KERNEL: never freed), reads the rest into them, unmounts the unit, zeroes the
@@ -11,9 +11,9 @@
 ; version 0.
 ;
 ; The shim (ofs_enter): the C runs on the file stack (8 KB, S4's P12: the kernel's own stack until P2, which gave each
-; process a 512-byte kernel stack and kept the 8 KB for the C alone, hw/future/sched.md, section 1) with its own direct page (vbcc's
-; pseudo-registers) and the data bank its header gives (DS1: OFH_DBANK, hw/future/d2-switch.md; vbcc's code never
-; reads DBR, and its header says bank 3, as the shim set before; oocc's reaches its static data through it); an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
+; process a 512-byte kernel stack and kept the 8 KB for the C alone, hw/future/sched.md, section 1) with its own direct page (oocc's
+; pseudo-registers) and the data bank its header gives (DS1: OFH_DBANK, hw/future/d2-switch.md; oocc's code reaches
+; its static data through it); an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
 ; pointer to of_args (fs.h's struct fs_args, in this bank), and gives its result in A. While it runs, ofs_busy is set:
 ; a Break or a BRK then is the kernel's (nmi_k, trap_k), so a program's Break never cuts a liboofs transaction short;
 ; it is acted on at the call's return, as for any call.
@@ -400,8 +400,8 @@ ofs_enter:
         tcd                            ; the C's direct page
         sep     #$20
         .a8
-        lda     ofs_dbr                ; (DS1) its data bank, its header's (vbcc's says bank 3, oocc's where its
-        pha                            ; static data is: oocc's C reaches it through DBR)
+        lda     ofs_dbr                ; (DS1) its data bank, its header's: where its static data is
+        pha                            ; (oocc's C reaches it through DBR)
         plb
         rep     #$20
         .a16

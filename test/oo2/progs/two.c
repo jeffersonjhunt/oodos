@@ -1,8 +1,7 @@
 /* two.c: S7's .816 program in C (hw/future/s7-loader.md, "The tests"), with two_far.c: built into TWO.816 with
  * two_far.c's code in a second code segment (oocc.sh prog816 ... -far two_far.c: --code-name CODE2), so that a call
- * to two_far.c's functions goes to another segment, which the loader places, and its data a third. (Until DS3,
- * hw/future/d2-switch.md, vbcc's build put the second code segment and the data on banks of their own, -databank;
- * oocc's o816 bank-aligns no segment smaller than a bank, so which banks they share is now the allocator's.) Its
+ * to two_far.c's functions goes to another segment, which the loader places, and its data a third. (oocc's
+ * o816 bank-aligns no segment smaller than a bank, so which banks they share is the allocator's.) Its
  * initialised data holds pointers: to strings in its constants, and to functions in both code segments; each is a
  * relocation the loader must make.
  *
@@ -24,7 +23,7 @@ static unsigned near_twice(unsigned a)
     return a * 2u;
 }
 
-/* Initialised data with pointers in it, in the data segment (vlink's o65 refuses these): the loader relocates each. */
+/* Initialised data with pointers in it, in the data segment: the loader relocates each. */
 static const char *words[] = { "alpha", "beta", "gamma" };
 static unsigned (*fns[])(unsigned, unsigned) = { far_add };
 static unsigned (*fns1[])(unsigned) = { near_twice };

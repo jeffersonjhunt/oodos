@@ -77,15 +77,13 @@ names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads 
 cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
 oofs's `oofs` command from the same tree to put their `.816` programs on a volume, and S8's shell tests boot cards
 `tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. S9's CP/M tests make their
-images with cpmtools and read back what the OO-2 wrote with it, in a second container, `oodos-cpmtools:dev`
+images with cpmtools and read back what the OO-2 wrote with it, in a container, `oodos-cpmtools:dev`
 (`tools/toolchain/cpmtools.Dockerfile`, Debian's cpmtools and mtools; `tools/toolchain/build.sh cpmtools-image`
-builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's C has moved
-from vbcc to oocc ([hw/future/d2-switch.md](hw/future/d2-switch.md)): the cards' `OOFS.BIN` (stage DS2), the shell
-and the C test programs (stage DS3) are oocc's, at the commit `OOCC_PIN` names, built natively from `OOCC_REPO`
+builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's C (the
+cards' `OOFS.BIN`, the shell and the C test programs) is built by oocc
+([hw/future/d2-switch.md](hw/future/d2-switch.md)), at the commit `OOCC_PIN` names, built natively from `OOCC_REPO`
 (default `~/workspace/oocc`, read by `git archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by
-`tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`. `-DOODOS_CC=vbcc` builds all three
-by vbcc instead, in Docker with the toolchain's image (`tools/toolchain/build.sh oofs` and `prog816`; `build.sh images`
-makes the image), kept until stage DS5.
+`tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`.
 
 OOBASIC comes likewise, at `OOBASIC_PIN`, and one quick suite (`oo2_basic`) runs it. The rest of its tests are oobasic's
 (`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's tests to this build, and

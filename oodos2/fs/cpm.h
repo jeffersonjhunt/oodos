@@ -2,8 +2,7 @@
  * file system (or CP/M 2.2's, apple-do) in an image file, read and written for data exchange, one user area a mount.
  *
  * Written to OOFS's rules for the C (fs.md): C99, no malloc, no recursion, no floating point, a small stack, bytes
- * on disk by accessors; and to vbcc's (s1-toolchain.md): int may be 16 bits, a 32-bit value is never masked to a
- * byte with &. It reaches the image only through a struct oofs_dev (512-byte sectors from the image's first byte),
+ * on disk by accessors, and int may be 16 bits. It reaches the image only through a struct oofs_dev (512-byte sectors from the image's first byte),
  * and the time only through an oofs_clock_fn, so the same code runs in OOFS.BIN over the kernel's block layer and on
  * the host over an image in memory. The format's meaning is from the CP/M 3 manuals, read for meaning only, and
  * 1.x's hw/oodos.md ("Disk format"); no Digital Research text or code.

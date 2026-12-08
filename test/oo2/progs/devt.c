@@ -26,7 +26,7 @@
  *   x CODE            exit with CODE
  *
  * The VIA's registers are reached by a far pointer once timer 1 is the program's (TM_OPEN), as the book allows. No
- * printf (vbcc's library kept out): numbers by hand. */
+ * printf (the C library kept out): numbers by hand. */
 #include "os.h"
 
 #define VIA(o) (*(volatile unsigned char *)(0xF86040UL + (o)))
@@ -38,7 +38,7 @@
 #define VIA_IFR 13
 
 volatile unsigned char go;
-volatile unsigned char sink; /* a register read for its side effect (vbcc drops a (void) one) */
+volatile unsigned char sink; /* a register read for its side effect */
 
 static char script[256];
 static struct in_event evs[64];

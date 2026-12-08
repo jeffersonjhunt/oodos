@@ -1,4 +1,4 @@
-;;; link.scm: Calypsi's linker rules for stage S1's trial image, the same layout as ../vbcc/link.cmd: the image at
+;;; link.scm: Calypsi's linker rules for stage S1's trial image: the image at
 ;;; $010000 (its fixed head first) in banks 1-3, the zeroed data in banks 4-5 (cleared by the harness), a near
 ;;; bank (6) for whatever the library puts there, and the direct page at $3F00.
 (define memories

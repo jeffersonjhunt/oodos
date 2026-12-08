@@ -1,9 +1,8 @@
 ; head.s: OOFS.BIN's head (ca65; hw/future/d2-switch.md, stages DS1-DS2b): the header the kernel reads, the entry
 ; table it calls, the import table it patches, and the thunks by which the C, built by oocc's large model, reaches the
-; kernel. The same header and the same thunks as vbcc's (head-vbcc.s, kept until DS5), in ca65's syntax, with two
-; differences:
+; kernel. Two of the header's fields:
 ;
-;   +6   the header's version is 4 (kernel.inc's OFH_VERSION), as vbcc's head now says too;
+;   +6   the header's version, 4 (kernel.inc's OFH_VERSION);
 ;   +14  the data bank (OFH_DBANK): oocc's large model reaches its static data by 16-bit addresses through DBR
 ;        (oocc's spec/abi-65816.md, 9.3), so the kernel's shim (kernel/fs.s's ofs_enter) sets DBR to this bank
 ;        before each entry. ld65 puts the data bank where the last code bank ends (oofs.cfg), so the link says it.
@@ -62,7 +61,7 @@ imp_time:       jml     f:0             ; +64: ktf_time: A/Y a TMB_ block; A 0 o
 imp_own:        jml     f:0             ; +68: kf_own: A pages, Y the owner and (high byte) MF_ flags; A the first page, 0 none
         .res    8, 0                    ; +72: reserved
 
-; The thunks: oocc's large model passes a pointer as vbcc does (A the low 16 bits, X the bank) and the far entries
+; The thunks: oocc's large model passes a pointer in A (the low 16 bits) and X (the bank), and the far entries
 ; take it in A/Y; they keep P, D and DBR (the data bank), and change Y, which oocc's code allows.
         .a16
         .i16

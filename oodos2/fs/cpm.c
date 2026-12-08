@@ -188,7 +188,6 @@ static void setx(uint8_t *d, uint16_t x)
     d[14] = (uint8_t)((x >> 5) & 0x3Fu);
 }
 
-/* (Each value through a local: vbcc mustn't return an element through a pointer straight, s1-toolchain.md.) */
 static uint16_t bptr(struct cpm *c, const uint8_t *d, uint16_t s)
 {
     uint16_t b;

@@ -5,7 +5,7 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The programs are .816s on SYSTEM.OOF that the shell runs by name, typed on COM1 at its prompt (build 9: until then
- * OO2P images at $020000, started by a debugging kernel's ^R): progs/ctest.c (vbcc -O0, through
+ * OO2P images at $020000, started by a debugging kernel's ^R): progs/ctest.c (oocc, through
  * oodos2/include/os.h's wrappers) as CTEST and progs/hello.s (ca65, through OS_CALL itself) as HELLO, whose command
  * line makes it spin ("s") or run BRK ("b") instead, saying where first, or (P2) overrun its stack ("o", "p").
  *
@@ -185,7 +185,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(m.rig.peek_physical(rec + PR_SAVEB) == m.rig.peek_physical(rec + PR_DBR)); // its data bank, as it started
     const uint16_t s = m.word(rec + PR_SAVES);
     CHECK(s >= stk && s < stk + stksz);
-    CHECK(dp != 0); // not where vbcc linked its pseudo-registers: the call through a pointer read them through D
+    CHECK(dp != 0); // a page of its own: the call through a pointer read its pseudo-registers through D
     const Held during = held(m, PID);
     CHECK(during.pages > 0);                      // (its segments: the loader's to size)
     CHECK(during.pool == 1u + stksz / 256);       // its direct page and its stack (P3: the command line not in bank 0)

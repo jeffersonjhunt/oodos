@@ -24,7 +24,7 @@
  *   sync N                above        spin    loop for ever (for Break)        brk   BRK
  *   x CODE                exit with CODE (whatever the program holds left to OODOS to free)
  *
- * No printf (vbcc's library kept out): numbers by hand. */
+ * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
 
 #define BLOCKS 16

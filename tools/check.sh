@@ -35,8 +35,7 @@
 #
 # Needs cc65 (ca65, ld65, ar65), Python 3, and oocc's repository (OOCC_REPO, default ~/workspace/oocc; a C compiler
 # and make to build it, no network) from step 8; step 9 CMake, a C++17 compiler, and Docker for oodos-cpmtools:dev,
-# which build.sh cpmtools builds the first time (its apt the only network used). (vbcc's image, oodos-s1-vbcc:dev,
-# only when test/oo2's OODOS_CC chooses vbcc: tools/toolchain/build.sh images.) Not here yet, as they need
+# which build.sh cpmtools builds the first time (its apt the only network used). Not here yet, as they need
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case) and
 # the books' examples on the emulator (test/test_docs_examples.cpp with test/oodos_rig.h).
 set -u

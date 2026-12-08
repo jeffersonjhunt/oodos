@@ -17,7 +17,7 @@
  *                            N: ok, C calls", or "copyt stress N: bad K"
  *
  * Each ends with exit code 0, or the failing call's error (or K) and a line saying what failed ("copyt: failed WHAT
- * E"). No printf: vbcc's
+ * E"). No printf: the C
  * library is kept out (its numbers by hand). */
 #include "os.h"
 

@@ -1,6 +1,6 @@
 # OODOS 2.x: a bootable card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
 #
-#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M] [CC816=oocc|vbcc]
+#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M]
 #                  [OOBASIC_REPO=~/workspace/oobasic] [OOBASIC_SRC=<an oobasic working tree, instead of the pin>]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
@@ -10,10 +10,8 @@
 # to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing
 # the card again with mksyscard.py.
 #
-# What each piece needs: the kernel and OOBASIC ca65 and ld65 (cc65); OOFS.BIN and the shell by CC816: oocc (the default, from
-# hw/future/d2-switch.md's DS2 for OOFS.BIN and DS3 for the shell) needs only oocc's repository (OOCC_REPO), built at
-# test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh, and vbcc (kept until DS5) Docker and the toolchain's
-# image (tools/toolchain/build.sh); mkfs.oofs and oofs, built here with the host's cc from oofs at
+# What each piece needs: the kernel and OOBASIC ca65 and ld65 (cc65); OOFS.BIN and the shell oocc,
+# from its repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh; mkfs.oofs and oofs, built here with the host's cc from oofs at
 # the pin the tests use (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive; OOBASIC
 # likewise, at OOBASIC_PIN from OOBASIC_REPO.
 
@@ -25,7 +23,6 @@ OOBASIC_REPO ?= $(HOME)/workspace/oobasic
 OOBASIC_PIN  := $(shell sed -n 's/^set(OOBASIC_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
 SIZE      ?= 2M
 CC        ?= cc
-CC816     ?= oocc
 O         := $(abspath $(OUT))
 SRC       := $(O)/oofs-$(OOFS_PIN)
 BASIC     := $(if $(OOBASIC_SRC),$(abspath $(OOBASIC_SRC)),$(O)/oobasic-$(OOBASIC_PIN))
@@ -48,24 +45,11 @@ $(O)/oofs: $(SRC)/include/oofs.h
 $(O)/kernel/BOOT.BIN: FORCE
 	$(MAKE) -C kernel BUILD=$(O)/kernel
 
-ifeq ($(CC816),oocc)
 $(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh oofs $(SRC) $(O)/oofsbin
-else ifeq ($(CC816),vbcc)
-$(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
-	sh $(ROOT)/tools/toolchain/build.sh oofs $(SRC) $(O)/oofsbin
-else
-$(error CC816 is '$(CC816)': oocc or vbcc)
-endif
 
-# (DS3) The shell by CC816 too: oocc's code in one segment, vbcc's in two (-far).
-ifeq ($(CC816),oocc)
 $(O)/shell/SHELL.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c shell/cmds.c shell/tab.c
-else
-$(O)/shell/SHELL.816: FORCE
-	sh $(ROOT)/tools/toolchain/build.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c shell/tab.c
-endif
 
 # OOBASIC: the program, its licences' texts, and the BASIC programs for /Demos (not cpi.bas, three points on a circle: a
 # test, not a demo). LICENSE.TXT is for a reader with only the card: card/license.txt, then the notices of OOBASIC's

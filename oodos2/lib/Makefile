@@ -14,8 +14,6 @@
 # oocc's CODE holds a bank. cl65 is called by full path, and finds
 # oocc's cc65, ca65 and ld65 beside itself: they share cc65's names, and the kernel is built by the system's cc65
 # 2.19. A compiler warning fails the build, as ld65's do the kernel's.
-#
-# (DS3) Makefile.vbcc is vbcc's build, kept until DS5 (tools/toolchain/build.sh prog816).
 
 OOCC   ?=
 SRC    ?=

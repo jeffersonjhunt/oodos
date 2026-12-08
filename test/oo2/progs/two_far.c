@@ -15,8 +15,6 @@ unsigned far_count(void)
     return ++counter;
 }
 
-/* (Through a local: vbcc's 65816 code at -O0 for "return far_words[i];" loads the pointer's high word into A,
- * moves it nowhere, and loads the low word over it with X reloaded as the index, so the bank is lost. Seen at S7.) */
 const char *far_word(unsigned i)
 {
     const char *p = far_words[i];

@@ -35,7 +35,7 @@
  * Given a command line, it runs that as its script instead, ';' between the lines, without waiting for a key, and
  * ends with "launch: inner done" (an inner launcher, for the orphans' tests).
  *
- * No printf (vbcc's library kept out): its numbers by hand. */
+ * No printf (the C library kept out): its numbers by hand. */
 #include "os.h"
 
 /* The test writes the script here, once the program has said where. */

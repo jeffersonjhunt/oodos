@@ -1,6 +1,5 @@
 /* os.c: OODOS 2.x's C wrappers (stage S4; os.h; hw/future/s4-oscall.md), each over os_call (oscall.s). Built by
- * oocc's large model at -O into os.lib (Makefile; hw/future/d2-switch.md, DS3), like all of OODOS's C; by vbcc at
- * -O0 too until DS5 (Makefile.vbcc). */
+ * oocc's large model at -O into os.lib (Makefile; hw/future/d2-switch.md, DS3), like all of OODOS's C. */
 #include "os.h"
 
 unsigned os_version(struct os_version *v)
