@@ -2,8 +2,8 @@
 """mksyscard.py: a bootable OODOS 2.x card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
 
     python3 -I tools/mksyscard.py --mkfs MKFS --oofs OOFS --boot BOOT.BIN --oofsbin OOFS.BIN --shell SHELL.816
-                                  [--startup FILE] [--command NAME=PATH ...] [--size SIZE] [--file NAME=PATH ...]
-                                  [--sysoof OUT.OOF] OUT.IMG
+                                  [--startup FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--size SIZE]
+                                  [--file NAME=PATH ...] [--sysoof OUT.OOF] OUT.IMG
 
 The card is FAT, as a PC formats it (tools/mkcard.py), holding:
 
@@ -13,13 +13,15 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
                       /System/SHELL.816      the shell, which the kernel runs
                       /System/Startup        the shell's script at boot (one command a line, ';' comments)
                       /System/Commands/      the commands beyond the built-ins (--command), each NAME there
+                      (--text)               text files anywhere on it (GW7: GW-BASIC's licence, the BASIC demos)
     (--file)        anything else for the FAT root: further OOFS images for Startup to mount, say
 
 SYSTEM.OOF is made by oofs's own tools, as S7's volume was: mkfs.oofs (MKFS), its creation time fixed, then the oofs
 command (OOFS: cp, mkdir, settype, flags), which dates what it writes now: two cards from the same inputs differ in
 those dates only. A --command whose PATH is a folder goes in
 as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup is
-TEXT. --size is SYSTEM.OOF's (default 2M); --sysoof keeps a copy of it.
+TEXT. A --text is an ASCII text file put on SYSTEM.OOF at TO (System/Commands/LICENSE.TXT), its folders made, its
+lines ended by CR and LF (as GW-BASIC wants a program's), its type TEXT. --size is SYSTEM.OOF's (default 2M); --sysoof keeps a copy of it.
 
 Making a card from the build: `make -C oodos2 card` (oodos2/Makefile) builds each piece and runs this. Write the
 image to an SD card with any raw writer (dd on Linux), or give it to the emulator's slot.
@@ -53,6 +55,8 @@ def main(argv):
     ap.add_argument("--startup", help="/System/Startup's text (default: comments only)")
     ap.add_argument("--command", action="append", default=[], metavar="NAME=PATH",
                     help="a command for /System/Commands: a .816 file, or a folder (a bundle)")
+    ap.add_argument("--text", action="append", default=[], metavar="TO=PATH",
+                    help="an ASCII text file for SYSTEM.OOF, at TO, its lines ended by CR LF")
     ap.add_argument("--size", default="2M", help="SYSTEM.OOF's size (default 2M)")
     ap.add_argument("--file", action="append", default=[], metavar="NAME=PATH", help="another file for the FAT root")
     ap.add_argument("--sysoof", help="keep SYSTEM.OOF here too")
@@ -84,6 +88,16 @@ def main(argv):
             else:
                 oofs("cp", path, ":" + to)
                 oofs("settype", to, "X816")
+        for t in a.text:
+            to, path = t.split("=", 1)
+            lines = open(path, encoding="ascii").read().splitlines()
+            text = os.path.join(tmp, "text")
+            with open(text, "w", encoding="ascii", newline="") as f:
+                f.write("".join(line + "\r\n" for line in lines))
+            if os.path.dirname(to):
+                oofs("mkdir", "-p", os.path.dirname(to))
+            oofs("cp", text, ":" + to)
+            oofs("settype", to, "TEXT")
         files = [f"BOOT.BIN={a.boot}", f"OOFS.BIN={a.oofsbin}", f"SYSTEM.OOF={sysoof}"] + a.file
         run(sys.executable, "-I", os.path.join(HERE, "mkcard.py"), a.out, *files)
         if a.sysoof:

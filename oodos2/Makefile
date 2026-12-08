@@ -3,12 +3,13 @@
 #   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M] [CC816=oocc|vbcc]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
-# and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only) and an empty
-# /System/Commands; made by tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it
+# and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
+# /System/Commands with GW-BASIC (GWBASIC.816, and its licence, LICENSE.TXT) and /Demos, the BASIC programs to try
+# (GW7, hw/future/gwbasic2.md); made by tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it
 # to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing
 # the card again with mksyscard.py.
 #
-# What each piece needs: the kernel ca65 and ld65 (cc65); OOFS.BIN and the shell by CC816: oocc (the default, from
+# What each piece needs: the kernel and GW-BASIC ca65 and ld65 (cc65); OOFS.BIN and the shell by CC816: oocc (the default, from
 # hw/future/d2-switch.md's DS2 for OOFS.BIN and DS3 for the shell) needs only oocc's repository (OOCC_REPO), built at
 # test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh, and vbcc (kept until DS5) Docker and the toolchain's
 # image (tools/toolchain/build.sh); mkfs.oofs and oofs, built here with the host's cc from oofs at
@@ -61,9 +62,23 @@ $(O)/shell/SHELL.816: FORCE
 	sh $(ROOT)/tools/toolchain/build.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c -far shell/cmds.c shell/tab.c
 endif
 
-$(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816
+# (GW7) GW-BASIC, and the BASIC programs for /Demos: basic/'s, but the OO-2's own copies (basic/oo2) where there is one,
+# and not cpi.bas (three points on a circle: a test, not a demo).
+$(O)/gwbasic/GWBASIC.816: FORCE
+	$(MAKE) -s -C $(ROOT)/oodos/gwbasic BUILD=$(O)/gwbasic $@
+
+DEMOS := $(filter-out cpi $(basename $(notdir $(wildcard $(ROOT)/basic/oo2/*.bas))),\
+           $(basename $(notdir $(wildcard $(ROOT)/basic/*.bas))))
+DEMOS := $(sort $(DEMOS:%=$(ROOT)/basic/%.bas) $(wildcard $(ROOT)/basic/oo2/*.bas))
+UPPER  = $(shell echo $(1) | tr a-z A-Z)
+
+$(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
+                 $(O)/gwbasic/GWBASIC.816 $(ROOT)/oodos/gwbasic/LICENSE $(DEMOS)
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
+	    --command GWBASIC.816=$(O)/gwbasic/GWBASIC.816 \
+	    --text System/Commands/LICENSE.TXT=$(ROOT)/oodos/gwbasic/LICENSE \
+	    $(foreach d,$(DEMOS),--text Demos/$(call UPPER,$(notdir $(d)))=$(d)) \
 	    $(if $(STARTUP),--startup $(STARTUP)) --sysoof $(O)/SYSTEM.OOF $@
 	@echo "card: $@"
 
