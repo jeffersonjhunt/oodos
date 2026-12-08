@@ -160,6 +160,23 @@ nearest ancestor that asked for orphans ([`$040B PROC_ADOPT`](03-function-refere
 it, or, with none, to OODOS, which collects it when it ends.
 [`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) ends a process and everything it started.
 
+## Standard streams
+
+From OODOS 2.3 a program has three **streams**: its **input**, which [`CON_IN`](03-function-reference.md#os-0101) and
+[`CON_STATUS`](03-function-reference.md#os-0102) read; its **output**, written by
+[`CON_OUT`](03-function-reference.md#os-0100) and [`CON_WRITE`](03-function-reference.md#os-0103); and its **errors**,
+written by [`CON_EWRITE`](03-function-reference.md#os-0104). Each is the console or an open file, and a program
+normally doesn't know or ask which: the shell's `>`, `<` and `2>` choose
+([the User's Guide, chapter 2](../oodos2-users-guide/02-volumes-and-programs.md#redirection)).
+
+- **A child gets its parent's streams** when it is run or started, and is another user of their handles
+  ([chapter 5](05-files.md#handles)). A program sends a child's output to a file by opening it, setting its own stream
+  with [`PROC_STDIO`](03-function-reference.md#os-040d), running the child, then putting its own back and closing it.
+- **Input from a file** ends with `$1A` (^Z) on every `CON_IN`, and is read in the background as in the foreground.
+- **Output to a file** can be cut short by a full volume: `CON_WRITE`'s count tells. Break and `PROC_KILL` end a
+  program between writes to the file, never in the middle of one.
+- **Messages for the person** (what failed, how it is used) go to the errors stream.
+
 ## While it runs
 
 The console's input is the program's: OODOS reads no control keys of its own while a program runs (the shell reads

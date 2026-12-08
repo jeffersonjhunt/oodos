@@ -48,12 +48,12 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.2 build 35\r\n";
+    const std::string TITLE = "OODOS 2.2 build 36\r\n";
     /// (S8) The kernel's console, where a card with no SYSTEM.OOF (card.img: BOOT.BIN alone) ends its boot.
     const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;
-    constexpr uint32_t PR_SIZE = 76; // kernel.inc's process record (P2: 52 until then)
+    constexpr uint32_t PR_SIZE = 82; // kernel.inc's process record (P8's streams at its end)
 
     std::vector<uint8_t> read_file(const std::string &path)
     {
@@ -253,7 +253,7 @@ namespace oodos_rig
     }
 
     /// The address of process ID `id`'s record (ID n is k_procs's nth record: the kernel's is ID 1, the shell's 2),
-    /// kernel.inc's PR_SIZE bytes each (76 from P2, which added the scheduler's fields at the record's end).
+    /// kernel.inc's PR_SIZE bytes each.
     // ---- (S12e) a read error part way through a file load ----------------------------------------------------------
 
     /// The image unit (1-7) and its sector holding `sector` (512 bytes), searched on the card through each mounted

@@ -21,6 +21,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
 | `unsigned con_puts(const char *s)` | [`$0103 CON_WRITE`](03-function-reference.md#os-0103) | the characters written |
+| `unsigned con_eputs(const char *s)` | [`$0104 CON_EWRITE`](03-function-reference.md#os-0104) | the characters written, to the errors stream |
 | `unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)` | [`$0200 MEM_ALLOC`](03-function-reference.md#os-0200) | 0, and the block's address; `bank` 0 but with `MAF_INBANK` |
 | `unsigned mem_free(void *addr)` | [`$0201 MEM_FREE`](03-function-reference.md#os-0201) | 0, or the error |
 | `unsigned mem_info(struct mem_info *b)` | [`$0202 MEM_INFO`](03-function-reference.md#os-0202) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
@@ -49,6 +50,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `const char *proc_args(void)` | [`$0401 PROC_ARGS`](03-function-reference.md#os-0401) | the command line (`""` for none) |
 | `unsigned proc_self(unsigned *id, unsigned *parent)` | [`$0402 PROC_SELF`](03-function-reference.md#os-0402) | 0, and the two IDs |
 | `unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)` | [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 0, and the path's length, or the error |
+| `unsigned proc_stdio(struct proc_stdio *b)` | [`$040D PROC_STDIO`](03-function-reference.md#os-040d) | 0, and the streams as they were, or the error; `b->flags` the streams to set |
 | `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error |
 | `unsigned vid_close(void)` | [`$1002 VID_CLOSE`](03-function-reference.md#os-1002) | 0, or the error |

@@ -212,6 +212,9 @@ k_runwait:
 :       phx
         A8
         lda     a:PR_ID,x
+        pha
+        jsr     ofs_end                ; (P8) the handles of its streams
+        pla
         jsr     k_owner_free
         A16
         plx

@@ -31,6 +31,7 @@ CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
 CON_STATUS      = $0102                ; A 1 if a key is waiting, else 0
 CON_WRITE       = $0103                ; the 0-ended string at A/Y to the console; A the characters written
+CON_EWRITE      = $0104                ; (interface 2) the same, to the errors stream; A the characters written
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -73,6 +74,7 @@ PROC_FG         = $0409                ; give the console (its keys and Break) t
 PROC_HOLD       = $040A                ; keep the CPU for A milliseconds (0: end a hold); A the milliseconds granted
 PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's descendants; 0: stop; A as it was
 PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
+PROC_STDIO      = $040D                ; the caller's input, output and errors streams, told and set (SIB_)
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
 ; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
 ; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
@@ -132,11 +134,11 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
 OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT)
-OS_IFACE_CON    = 1                    ; group $01's
+OS_IFACE_CON    = 2                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 2                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
-                                       ; PROC_KILLTREE, OODOS 2.3
+                                       ; PROC_STDIO, OODOS 2.3
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
@@ -398,6 +400,17 @@ PLF_FG          = $01                  ; PLE_FLAGS: it has the console (the fore
 PLF_HOLD        = $02                  ;   it is in a hold (PROC_HOLD)
 PLF_KERNEL      = $04                  ;   OODOS's own process
 PLF_ADOPT       = $08                  ;   it takes its descendants' orphans (PROC_ADOPT)
+; (interface 2) PROC_STDIO's block: each stream a file's handle, or PROC_CONSOLE
+SIB_LEN         = 0                    ; 2: its length, 10
+SIB_FLAGS       = 2                    ; 2: SIF_ bits, the streams to set (0: none, only told); the others reserved, 0
+SIB_IN          = 4                    ; 2: the input stream: in, if SIF_IN; out, as it was before the call
+SIB_OUT         = 6                    ; 2: the output stream, likewise
+SIB_ERR         = 8                    ; 2: the errors stream, likewise
+SIB_SIZE        = 10
+SIF_IN          = $0001                ; SIB_FLAGS: set the input stream
+SIF_OUT         = $0002                ;   the output stream
+SIF_ERR         = $0004                ;   the errors stream
+PROC_CONSOLE    = $FFFF                ; a stream that is the console
 ; PROC_CWD's
 CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included

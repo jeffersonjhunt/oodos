@@ -90,6 +90,16 @@ unsigned con_puts(const char *s)
     return r.a;
 }
 
+unsigned con_eputs(const char *s)
+{
+    unsigned long p = (unsigned long)s;
+    struct os_regs r;
+
+    if (os_call(CON_EWRITE, (unsigned)p, (unsigned)(p >> 16), &r))
+        return 0;
+    return r.a;
+}
+
 /* ---- memory, group $02 (stage S12f; hw/future/s12f-memory.md) ---- */
 
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)
@@ -397,6 +407,12 @@ unsigned proc_adopt(unsigned on, unsigned *was)
 unsigned proc_killtree(unsigned id, unsigned *n)
 {
     return proc_a(PROC_KILLTREE, id, n);
+}
+
+unsigned proc_stdio(struct proc_stdio *b)
+{
+    b->len = sizeof *b;
+    return fs_ptr(PROC_STDIO, b, 0);
 }
 
 const char *proc_args(void)

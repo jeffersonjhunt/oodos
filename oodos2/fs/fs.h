@@ -31,6 +31,8 @@ unsigned fs_end(struct fs_args *a);             /* a->a the owner whose program 
 #define FS_PR_ID        2       /* 1: the owner ID */
 #define FS_PR_VOLUME    24      /* 2: the current volume: its slot + 1 in the low byte, its generation in the high */
 #define FS_PR_FOLDER    26      /* 4: the current folder's ID */
+#define FS_PR_STDIO     76      /* 2 each: (P8) the input, output and errors streams: a handle, 0 the console */
+#define FS_PROCS        64      /* (P8) the owner IDs there are, 1 to this (kernel.inc's K_PROCS) */
 
 /* The block layer's request (kernel.inc's BR_), and its errors (K_E_), as the far entries take and give them. */
 struct kio_req {
@@ -86,11 +88,15 @@ struct ld_args {
 };
 #define LD_LOAD         0       /* a program loaded: its segments allocated, read, relocated, its BSS zeroed */
 #define LD_CWD          1       /* PROC_CWD */
+#define LD_STDIO        2       /* (P8) PROC_STDIO: ptr the caller's block */
+#define LD_INHERIT      3       /* (P8) proc's streams given to child, a user of their handles from here */
 unsigned ld_call(struct ld_args *a);            /* 0 or D1's error */
 
 /* What fs.c gives the loader: one file open at a time, the program's. */
 unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length);   /* a bundle's COMMAND.816 for a bundle */
 unsigned fs_lread(uint32_t pos, void *buf, uint16_t n);                 /* exactly n bytes, or E_BADPROG */
 unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len);
+unsigned fs_stdio(uint8_t *proc, void *block);                          /* (P8) */
+void fs_inherit(const uint8_t *proc, uint8_t *child);                   /* (P8) */
 
 #endif

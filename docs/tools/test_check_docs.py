@@ -593,8 +593,8 @@ CASES = [
      "no one line '**The current `UI_IFACE` is N**' (guard D5)"),
     # OODOS 2.x's book (stage S4): os.inc's functions and their os- entries
     ("a function in os.inc with no entry",
-     lambda r: edit(r, OS_INC, "CON_WRITE       = $0103", "CON_WRITE       = $0103\nCON_FROB        = $0104"),
-     "no entry os-0104 (os.inc's CON_FROB)"),
+     lambda r: edit(r, OS_INC, "CON_WRITE       = $0103", "CON_WRITE       = $0103\nCON_FROB        = $010F"),
+     "no entry os-010f (os.inc's CON_FROB)"),
     ("os.inc renames a function an entry names",
      lambda r: edit(r, OS_INC, "CON_WRITE       = $0103", "CON_PUTS        = $0103"),
      "os.inc calls function $0103 CON_PUTS, not CON_WRITE"),

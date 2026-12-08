@@ -94,6 +94,38 @@ SYSTEM:/>
 
 A job brought to the foreground with `FG` is waited for there, and its end is said as a program's is (above).
 
+<a id="redirection"></a>
+## Redirection: output to a file, input from one
+
+What a command says can go to a file instead of the screen, and what it reads can come from one (OODOS 2.3):
+
+| On the line | What |
+|---|---|
+| `> file` | its output to the file, made, or emptied if it was there |
+| `>> file` | its output added at the file's end (made if it wasn't there) |
+| `< file` | its input from the file |
+| `2> file`, `2>> file` | its error messages to the file, as `>` and `>>` |
+| `2>&1` | its error messages to wherever its output goes |
+
+```
+SYSTEM:/> DIR > LIST.TXT
+SYSTEM:/> ECHO and more >> LIST.TXT
+SYSTEM:/> SORT < LIST.TXT > SORTED.TXT
+SYSTEM:/> BUILD > LOG.TXT 2>&1 &
+[3] BUILD
+```
+
+- It works for the shell's own commands and for programs, and, with `&` at the end, for a job: the last line above runs
+  with nothing on the screen.
+- The space before the file's name may be left out. A name with a space, `<` or `>` in it goes in double quotes; in
+  double quotes, `<` and `>` are ordinary characters, so `ECHO "a > b"` says it.
+- Error messages still come to the screen when only the output is sent to a file. A program's own go where its author
+  sent them: an older program's are part of its output.
+- **The volume full:** a command of the shell's says that not all of its output was written; what a program does is
+  its own affair.
+- **What can't be redirected:** a program that draws the screen itself (a game, GW-BASIC, anything with windows or
+  pictures) writes nothing this way, so the file stays empty.
+
 ## Startup
 
 At boot the shell runs **`SYSTEM:/System/Startup`**, a text file, before its first prompt: each line as if typed,

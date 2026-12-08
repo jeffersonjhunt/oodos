@@ -216,6 +216,11 @@ unsigned ld_call(struct ld_args *a)
         e = fs_cwd(a->proc, b->buf, b->cap, &len);
         a->ra = len;
         return e;
+    case LD_STDIO:
+        return fs_stdio(a->proc, a->ptr);
+    case LD_INHERIT:
+        fs_inherit(a->proc, a->child);
+        return 0;
     default:
         return E_NOFUNC;
     }
@@ -223,5 +228,6 @@ unsigned ld_call(struct ld_args *a)
 
 #if defined(__VBCC__) || defined(__OOCC_LARGE__)
 /* The kernel's LDA_ layout (kernel.inc), byte for byte: vbcc and oocc pack structs (not checked on the host). */
-typedef char ld_check_sizes[(sizeof(struct ld_args) == 28 && sizeof(struct proc_cwd) == 8) ? 1 : -1];
+typedef char ld_check_sizes[(sizeof(struct ld_args) == 28 && sizeof(struct proc_cwd) == 8 &&
+                             sizeof(struct proc_stdio) == 10) ? 1 : -1];
 #endif

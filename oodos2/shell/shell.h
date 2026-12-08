@@ -12,7 +12,8 @@
 #include "os.h"
 
 #define SH_VERSION      5u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
-                                   5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4) */
+                                   5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; and redirection, P8,
+                                   build 36, both first released in 2.3) */
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path the shell builds, its 0 included */
 
@@ -24,9 +25,11 @@ void outu2(unsigned n);                         /* two digits, a leading 0 */
 void outpad(const char *s, unsigned width);     /* s, then spaces to width */
 void outnl(void);
 void oflush(void);
+void oerr(int on);                              /* (P8) what follows to the errors stream (1), or the output again (0) */
 
 /* ---- errors as words (shell.c) ---- */
 const char *err_word(unsigned e);
+void say_bad(const char *a, const char *b, const char *c);      /* the three, a line of the errors stream */
 void say_err(const char *what, const char *name, unsigned e);   /* "WHAT: NAME: word" (name may be 0) */
 
 /* ---- strings (shell.c): the C library has none but memcpy, memset and memcmp (D2) ---- */
