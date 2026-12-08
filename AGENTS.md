@@ -196,8 +196,23 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   is the ooe-6502 repository's now, and these build against its test API: until oodos takes that, they aren't
   built or run here (nor `make -C oodos check`'s `run6502` case or GW-BASIC's `make test`). The rig boots
   [`test/sd/oodos.sparse`](test/sd/), OODOS's own test card, with `oodos/diskdefs`.
-- **Check** with `tools/check.sh` before a commit lands: the builds through the rules gate, `make -C oodos/sys
-  check`, GW-BASIC's build and its locale check, the model's tests, the Guides' check and the clock check. It fails
-  if any fails.
+- **Check** as "Testing: in proportion to the change" says, below.
 - **A program in a book** goes in [docs/examples/](docs/examples/) with its expected output, and the book shows it
   with a listing marker; `make -C docs check` holds the two together ([docs/README.md](docs/README.md#examples)).
+
+## Testing: in proportion to the change
+
+The owner's rule: the testing effort is what limits how fast work moves, so size it to what the change can break.
+
+- **While building:** only the suites the change touches, run by name (`ctest -R`; `OODOS_CASE` picks one case).
+- **A branch, once, at its end:** `tools/check.sh changed`. Not per commit, and not again after a merge of main unless
+  what landed chooses the same suites, or a conflict was settled by hand in code.
+- **A release:** `tools/check.sh`, everything.
+- **Main after a merge:** nothing, if the branch's check ran on that main.
+- **Content** (a doc line, a demo, a plan): the docs check (`make -C docs check`), or nothing. No check.sh.
+- **New tests** guard behaviour someone could plausibly break in real use. Nothing pins incidental figures (free
+  bytes, counts, cycles, a demo's pixels).
+- **No mutants, and no breaking the code on purpose to watch a test fail** ("must-fails"), but where a test guards
+  something that matters and it isn't plain from reading it that it can fail.
+- **One check on the host at a time;** its suites already run side by side.
+- A new file or suite needs a rule in [`tools/test-map.txt`](tools/test-map.txt).

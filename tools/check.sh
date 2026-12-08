@@ -1,7 +1,13 @@
 #!/bin/sh
 # oodos's checks, run locally (there is no CI): each step says what it did, and the script fails if any failed.
 #
-#   tools/check.sh
+#   tools/check.sh changed [BASE]   # what the branch's changes choose (tools/test-map.txt): once, at a branch's end
+#   tools/check.sh                  # everything: before a release
+#
+# changed: the paths that differ from BASE's merge base (origin/main by default), in the working tree, choose the steps
+# and test/oo2's suites; the quick steps (oo1, docs, clock, oo2, os-names) always run. If it chose a step or suite that
+# needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at once (half the CPUs by
+# default): each is an emulator of its own, the cards read into its memory, its files in names of its own.
 #
 #   1. oo1/, the frozen register map, is what oo1/MANIFEST says;
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
@@ -39,10 +45,32 @@
 # the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case) and
 # the books' examples on the emulator (test/test_docs_examples.cpp with test/oodos_rig.h).
 set -u
+mode=all
+case ${1:-} in
+    "") ;;
+    changed) mode=changed; base=${2:-origin/main} ;;
+    *) echo "usage: tools/check.sh [changed [BASE]]" >&2; exit 2 ;;
+esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 build=$(mktemp -d "${TMPDIR:-/tmp}/oodos-check.XXXXXX")
 trap 'rm -rf "$build"' EXIT
 failed=""
+
+steps=
+suites=
+if [ "$mode" = changed ]; then
+    chosen=$(python3 -I "$root/tools/test_map.py" select "$base") || exit 1
+    steps=" $(echo "$chosen" | sed -n 's/^steps *//p') "
+    suites=$(echo "$chosen" | sed -n 's/^suites *//p')
+    echo "changed from $base: steps:${steps}suites: ${suites:-none}"
+fi
+jobs=${JOBS:-$((($(nproc 2>/dev/null || echo 2) + 1) / 2))}
+
+# wants NAME: everything is run, or the changes chose NAME.
+wants() {
+    [ "$mode" = all ] && return 0
+    case $steps in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
 
 step() {
     name=$1
@@ -68,18 +96,19 @@ programs() {
         make -s -C "$root/oodos2/kernel" BUILD="$build/kernel"
 }
 
+step test-map python3 -I "$root/tools/test_map.py" check
 step oo1 manifest
-step build programs
-step sys make -s -C "$root/oodos/sys" BUILD="$build/sys" check
-step gwbasic make -s -C "$root/oodos/gwbasic" BUILD="$build/gwbasic"
-step gwlocale sh "$root/tools/gwlocale.sh"
-step model python3 -I "$root/oodos/test/test_model.py"
+wants build && step build programs
+wants sys && step sys make -s -C "$root/oodos/sys" BUILD="$build/sys" check
+wants step:gwbasic && step gwbasic make -s -C "$root/oodos/gwbasic" BUILD="$build/gwbasic"
+wants gwlocale && step gwlocale sh "$root/tools/gwlocale.sh"
+wants model && step model python3 -I "$root/oodos/test/test_model.py"
 step docs make -s -C "$root/docs" check
 step clock python3 -I "$root/tools/clock_literals.py"
 step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 step os-names python3 -I "$root/tools/os_names.py"
-step os-layout python3 -I "$root/tools/os_layout.py"
-step mk816 python3 -I "$root/tools/test_mk816.py"
+wants os-layout && step os-layout python3 -I "$root/tools/os_layout.py"
+wants mk816 && step mk816 python3 -I "$root/tools/test_mk816.py"
 
 oo2_tests() {
     oocc=$(sh "$root/tools/toolchain/oocc.sh") || return 1     # (DS1) oocc at its pin, built once per machine
@@ -87,8 +116,16 @@ oo2_tests() {
     cmake -S "$root/test/oo2" -B "$build/oo2" -Dooe-6502_DIR="$OOE_6502_BUILD" >"$build/oo2-configure.log" 2>&1 ||
         { cat "$build/oo2-configure.log"; return 1; }
     grep -E "test API|OO-2 kit" "$build/oo2-configure.log"
-    cmake --build "$build/oo2" >"$build/oo2-build.log" 2>&1 || { cat "$build/oo2-build.log"; return 1; }
-    ctest --test-dir "$build/oo2" --output-on-failure
+    if [ "$mode" = all ]; then
+        cmake --build "$build/oo2" -j "$jobs" >"$build/oo2-build.log" 2>&1 || { cat "$build/oo2-build.log"; return 1; }
+        ctest --test-dir "$build/oo2" -j "$jobs" --no-tests=error --output-on-failure
+    else
+        # shellcheck disable=SC2086 # (a list of names)
+        cmake --build "$build/oo2" -j "$jobs" --target $(printf 'test_%s ' $suites) >"$build/oo2-build.log" 2>&1 ||
+            { cat "$build/oo2-build.log"; return 1; }
+        ctest --test-dir "$build/oo2" -j "$jobs" --no-tests=error --output-on-failure \
+            -R "^($(echo $suites | tr ' ' '|'))\$"
+    fi
 }
 
 gwbasic_tests() {
@@ -97,13 +134,18 @@ gwbasic_tests() {
     make -s -C "$root/oodos/gwbasic" BUILD="$build/gwbasic" EMU="$src/components" test test816
 }
 
-if [ -n "${OOE_6502_BUILD:-}" ]; then
-    step oo2-tests oo2_tests
-    step gwbasic-tests gwbasic_tests
-else
-    echo "== oo2-tests: skipped (OOE_6502_BUILD names no ooe-6502 build: README.md, \"The OO-2's tests\")"
-    echo "== gwbasic-tests: skipped (likewise)"
-fi
+# The steps on the emulator: if chosen, and OOE_6502_BUILD is set. In changed mode, chosen and not set is a failure.
+emulator() {
+    if [ -n "${OOE_6502_BUILD:-}" ]; then
+        step "$@"
+    else
+        echo "== $1: skipped (OOE_6502_BUILD names no ooe-6502 build: README.md, \"The OO-2's tests\")"
+        [ "$mode" = all ] || failed="$failed $1"
+    fi
+}
+
+if [ "$mode" = all ] || [ -n "$suites" ]; then emulator oo2-tests oo2_tests; fi
+if wants gwbasic-tests; then emulator gwbasic-tests gwbasic_tests; fi
 
 if [ -n "$failed" ]; then
     echo "check: failed:$failed"

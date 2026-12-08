@@ -47,10 +47,12 @@ your own builds as [AGENTS.md](AGENTS.md#building-and-testing-a-program) says.
 ## Checking it
 
 ```sh
-tools/check.sh
+tools/check.sh changed      # a branch, once, at its end: what its changes choose (tools/test-map.txt)
+tools/check.sh              # a release: everything
 ```
 
-runs the checks that need nothing but cc65 and Python, and fails if any fails: the builds above, `make -C oodos/sys
+`changed` picks the steps and the OO-2 suites from the paths the branch changed; a path with no rule in
+[`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but cc65 and Python, and fails if any fails: the builds above, `make -C oodos/sys
 check`, GW-BASIC's images the same under any locale (`tools/gwlocale.sh`), the BDOS model's own tests with its RAM
 card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, and `oo2/`
 held to its MANIFEST. With `OOE_6502_BUILD` set it runs the OO-2's tests too (below); without it, it says it skipped
@@ -97,8 +99,8 @@ Then the tests, by themselves or in the check:
 
 ```sh
 cmake -S test/oo2 -B build/oo2 -Dooe-6502_DIR=$PWD/ooe-build    # or CMAKE_PREFIX_PATH=...
-cmake --build build/oo2 && ctest --test-dir build/oo2 --output-on-failure
-OOE_6502_BUILD=$PWD/ooe-build tools/check.sh
+cmake --build build/oo2 -j 8 && ctest --test-dir build/oo2 -j 8 --output-on-failure
+OOE_6502_BUILD=$PWD/ooe-build tools/check.sh changed
 ```
 
 `oo2/` is refreshed from an oo-2 commit, and checked, by `python3 -I tools/oo2_refresh.py ~/workspace/oo-2 main`
