@@ -835,13 +835,13 @@ TEST(def_seg_maps_the_screen_page_and_the_workspace)
 // T2's programs on the screen: a sample of oodos/gwbasic/test/programs typed on the USB keyboard and run, what they
 // print read back from the cells against the .out (each output fits the window; none prints lower case outside a
 // REM, as Caps Lock is on and this suite's typing doesn't shift letters). Guards the screen's text not being
-// what the program printed.
-TEST(t2_programs_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
+// what the program printed. In two cases, so that the suite's shares are even (GW7).
+static void t2_programs(const std::vector<std::string> &names)
 {
     Scr m;
     REQUIRE(m.start() > 0);
     unsigned failed = 0;
-    for (const std::string name : {"defint", "names", "gc", "more", "arrays", "e_left", "e_instr"})
+    for (const std::string &name : names)
     {
         std::istringstream bas(text_of(PROGRAMS + "/" + name + ".bas"));
         const std::string out = text_of(PROGRAMS + "/" + name + ".out");
@@ -882,6 +882,16 @@ TEST(t2_programs_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
         }
     }
     CHECK(failed == 0);
+}
+
+TEST(t2_programs_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
+{
+    t2_programs({"defint", "names", "gc", "e_left", "e_instr"});
+}
+
+TEST(t2_programs_more_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_prints)
+{
+    t2_programs({"more", "arrays"});
 }
 
 // The console's mode when the display can't be had (the plan's section 3, "Start-up and the two modes"): with no video

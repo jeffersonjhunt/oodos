@@ -124,7 +124,7 @@ oo2_tests() {
         cmake --build "$build/oo2" -j "$jobs" --target $(printf 'test_%s ' $suites) >"$build/oo2-build.log" 2>&1 ||
             { cat "$build/oo2-build.log"; return 1; }
         ctest --test-dir "$build/oo2" -j "$jobs" --no-tests=error --output-on-failure \
-            -R "^($(echo $suites | tr ' ' '|'))\$"
+            -R "^($(echo $suites | tr ' ' '|'))(_[0-9]+of[0-9]+)?\$"     # (a suite, or its shares)
     fi
 }
 

@@ -4,8 +4,8 @@
     python3 -I tools/test_map.py check           # every tracked path has a rule, and every rule's names exist
 
 select prints each changed path and its choice on stderr, and on stdout two lines, `steps ...` and `suites ...`
-(test/oo2's suites, by their ctest names). It compares the working tree, untracked files too, with the merge base.
-Exits 1 on a changed path with no rule.
+(test/oo2's suites, by their ctest names; a suite in shares, NAME_1of4 and so on, by NAME). It compares the working
+tree, untracked files too, with the merge base. Exits 1 on a changed path with no rule.
 """
 import fnmatch
 import os
