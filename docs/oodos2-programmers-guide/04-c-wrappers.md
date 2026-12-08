@@ -99,7 +99,7 @@ are in `os.h` with `os.inc`'s values.
 
 A program in C, from S4's test program, which the emulator's tests run (`test/oo2/progs/ctest.c`):
 
-<!-- listing: ../../test/oo2/progs/ctest.c:37-50 -->
+<!-- listing: ../../test/oo2/progs/ctest.c:46-59 -->
 ```
 int main(void)
 {
