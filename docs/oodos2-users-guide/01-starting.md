@@ -104,7 +104,8 @@ Tab came in OODOS 2.2, with the shell's version 4 (`VER`).
 
 ## Break
 
-**Break** (Pause/Break on the USB keyboard) stops whatever is running, at once:
+**Break** (Pause/Break on the USB keyboard) stops the program that has the console, at once; jobs in the background
+([chapter 2](02-volumes-and-programs.md#jobs-programs-in-the-background)) go on:
 
 - in a program, the program ends, the shell says so ("`NAME: ended by Break`") and gives its prompt again;
 - at the prompt, or in a built-in command, the shell itself ends: OODOS says

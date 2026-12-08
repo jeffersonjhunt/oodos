@@ -98,6 +98,7 @@ The kernel says nothing when a program ends: its parent reports the end (the she
 | `RTL` from its entry, with the stack as it started | A | `PW_EXIT` |
 | Break (the USB keyboard's Pause), while it runs | `E_BREAK` (7) | `PW_BREAK` |
 | `BRK` or `COP` in its code | `E_FAULT` (8) | `PW_FAULT` |
+| its stack's guard changed (OODOS 2.3, below) | `E_FAULT` (8) | `PW_FAULT` |
 
 Whichever way it ends, **its files are closed, then its devices are put back as they were before it opened them
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)), and then everything its ID holds is freed**: its segments or pages,
@@ -107,6 +108,11 @@ keeps its exit code until its parent collects it: its parent's `PROC_RUN` return
 [`PROC_WAIT`](03-function-reference.md#os-0405) does: the end is the parent's to report. Break and a fault end only
 the program, never its parent. [`PROC_KILL`](03-function-reference.md#os-0406) ends a program as Break would
 (`E_BREAK`, `PW_BREAK`).
+
+**The stack's guard** (OODOS 2.3): the lowest word of a program's stack is OODOS's, a value it checks when the program
+waits in a call and when it ends. A program whose stack has reached it ends as a fault: it has run out of stack, and
+may have written over another's memory. A program asks for the stack it needs, and a little more
+([chapter 6](06-the-816-format.md)).
 
 **Break** is the foreground's (below): while the program that has the console runs its own code, Break ends it at
 once. While it is inside a call, OODOS ends it when the
@@ -184,7 +190,7 @@ normally doesn't know or ask which: the shell's `>`, `<` and `2>` choose
   the file takes no more: `CON_WRITE`'s count is short, usually 0. A count that isn't short only says the characters
   were taken. Whether they all reached the file is told when the handle is let go of for the last time: by
   [`FS_CLOSE`](03-function-reference.md#os-0305), or, when that is a program's end, by its parent's
-  [`PROC_WAIT`](03-function-reference.md#os-0405) (`PWB_OUT`). The shell tells the person.
+  [`PROC_WAIT`](03-function-reference.md#os-0405) (`PWB_OUT`; `PROC_RUN` doesn't tell it). The shell tells the person.
 - **Break and `PROC_KILL`** end a program between pieces of its output, 4,096 characters at most, never in the middle of
   one.
 - **Messages for the person** (what failed, how it is used) go to the errors stream.

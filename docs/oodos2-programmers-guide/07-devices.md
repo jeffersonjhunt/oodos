@@ -107,7 +107,7 @@ Group `$13`. Two clocks any program may read, a sleep, and a timer to own:
   off, and the program polls. `TIB_VIAHZ` is the clock the timer counts. The close, or the program's end, puts
   `ACR`'s bits 7-6 and the latches back. Timer 2, the rest of the VIA and its ports are OODOS's.
 
-The date and the time of day are group `$00`'s (`OS_TIME_GET`). There is no periodic callback in 2.0: a program that
+The date and the time of day are group `$00`'s (`OS_TIME_GET`). There is no periodic callback: a program that
 wants a beat polls timer 1 or `TM_MS`.
 
 ## Serial
