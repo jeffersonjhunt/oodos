@@ -24,8 +24,8 @@
 .export BDOS816, OSX, OSCWS, OSF, OSA, OSY, OSR, DMA
 .ifndef FLAT
 .import DOSFN
-.export YLDINI, YIELD
-.import YLD, OSVB
+.export YLDINI, YIELD, TOCONS
+.import YLD, OSVB, SCRMOD, TXLEN
 .endif
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
@@ -244,6 +244,24 @@ OSX:            REP     #$30
                 RTS
 
 .ifndef FLAT
+; TOCONS (GW7): GW-BASIC is about to say why it ends before it has started (P2's CMDERR; ERRFIN, the program named on
+; the command line not loaded): the console is COM1 alone while a program has the display, so on its own screen the
+; display is given back (VID_CLOSE) and the output is the console's from here. A, X and Y used.
+TOCONS:         BIT     SCRMOD
+                BPL     @x
+                STZ     SCRMOD
+                STZ     TXLEN
+                LDA     #<VID_CLOSE
+                STA     OSF
+                LDA     #>VID_CLOSE
+                STA     OSF+1
+                STZ     OSA
+                STZ     OSA+1
+                STZ     OSY
+                STZ     OSY+1
+                JMP     OSX
+@x:             RTS
+
 ; YLDINI (GW5, 816/main.s's start-up): YLD nonzero if group $04's interface is 2 or later (PROC_YIELD's): OS_VERSION
 ; into OSVB, as far as group $04's word. YIELD: INKEY$ with nothing waiting (res/oem.s; the owner's answer 17): the
 ; rest of the slice given away by PROC_YIELD, where there is one. A, X and Y used.

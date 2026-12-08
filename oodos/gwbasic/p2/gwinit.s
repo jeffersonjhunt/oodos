@@ -29,7 +29,7 @@
 .import MAKUPL, SYNCHR, SNERR, LINGET, OCTCNS, SAVSEG, SCRMOD, TXLEN, MAXREC
 
 .if .defined(CPU816) .and (.not .defined(FLAT))
-.import CMDTL
+.import CMDTL, TOCONS
 CMDT            = CMDTL                ; (CPU816: the command line, 816/main.s's copy; T1's harness has no start-up)
 .else
 CMDT            = BP_DMA               ; the command line, the base page's
@@ -167,6 +167,10 @@ NOSCRN:
 ; BP_DMA's, its length first, as CP/M's TBUFF) is moved down over its
 ; length and ended by a zero; leading spaces skipped (CHRGTR); the name runs
 ; to the end or a "/", where the switches start (SCANSW). PTR2 is TEMP8.
+; CPU816 (GW7; the owner's answer 12 (a): "/" separates folders too, and the
+; shell's Tab types it): only a "/", a character and a ":" start the
+; switches (ISSWT); the name's trailing spaces are dropped (Tab ends a
+; file's name with one); and a name given in quotes has them already.
                 LDX     CMDT           ; CH: the count
                 LDY     #0
                 CPX     #0
@@ -192,8 +196,19 @@ ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
                 JSR     CHRGTR         ; leading spaces passed over
                 CMP     #0
                 JEQ     DONCMD
+.ifdef CPU816
+                JSR     ISSWT
+                BEQ     FNDSLH
+                LDX     TXTPTR         ; (a quote there already: TEMP8 at it)
+                STX     PTR2
+                LDX     TXTPTR+1
+                STX     PTR2+1
+                CMP     #'"'
+                BEQ     NXSLH
+.else
                 CMP     #'/'
                 BEQ     FNDSLH
+.endif
                 DECW    TXTPTR         ; a quote before the name
                 PHA
                 LDA     #'"'
@@ -204,12 +219,54 @@ ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
                 STA     PTR2+1
                 PLA
                 INCW    TXTPTR
-ISSLH:          CMP     #'/'
+ISSLH:
+.ifdef CPU816
+                JSR     ISSWT
+                BEQ     FNDSW
+NXSLH:          JSR     CHRGTR
+                CMP     #0
+                BNE     ISSLH
+                JSR     TRIMSP
+                JMP     DONCMD
+; ISSWT: A (TXTPTR)'s character: Z set if a switch is there, "/", a character
+; and ":"; else Z clear, A kept.
+ISSWT:          CMP     #'/'
+                BNE     @x
+                LDY     #1
+                LDA     (TXTPTR),Y
+                BEQ     @n             ; (the line's end: no switch)
+                INY
+                LDA     (TXTPTR),Y
+                CMP     #':'
+                BEQ     @x
+@n:             LDA     #'/'           ; (Z clear)
+@x:             RTS
+; TRIMSP: the spaces before TXTPTR made zeros (the name's quote stops it).
+TRIMSP:         LDA     TXTPTR
+                PHA
+                LDA     TXTPTR+1
+                PHA
+@l:             DECW    TXTPTR
+                LDA     (TXTPTR)
+                CMP     #' '
+                BNE     @x
+                LDA     #0
+                STA     (TXTPTR)
+                BRA     @l
+@x:             PLA
+                STA     TXTPTR+1
+                PLA
+                STA     TXTPTR
+                RTS
+FNDSW:          JSR     TRIMSP
+.else
+                CMP     #'/'
                 BEQ     FNDSLH
                 JSR     CHRGTR
                 CMP     #0
                 BNE     ISSLH
                 BRA     DONCMD
+.endif
 FNDSLH:         LDA     #0             ; the name ends at the "/"
                 STA     (TXTPTR)
 ; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and
@@ -391,9 +448,13 @@ ERRORJ:         JMP     ERROR
 ; CMDERR (GWINIT.ASM 445): an error before start-up was done: the heading,
 ; the command line blamed, and back to OODOS. 7d1: to the console even in
 ; screen mode (the warm boot shows it again; TXBUF would never be run), so
-; SCRMOD is clear while it prints, and put back for SYSTME's drains.
+; SCRMOD is clear while it prints, and put back for SYSTME's drains. CPU816
+; (GW7): the display is given back first (816/bdos.s's TOCONS).
 CMDERR:         LDA     SCRMOD
                 PHA
+.if .defined(CPU816) .and (.not .defined(FLAT))
+                JSR     TOCONS
+.endif
                 STZ     SCRMOD
                 STZ     TXLEN
                 LDA     #<HEDING
