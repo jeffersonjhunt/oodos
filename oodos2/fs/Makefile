@@ -26,8 +26,8 @@ CFLAGS := --native816 --data-model large -O --standard c99 -I $(OOCC)/include/na
 AFLAGS := --cpu 65816 -D __OOCC_LARGE__=1
 
 # The bank table: each file's code segment (d2-switch.md, section 2's measured layout); a file not named here goes
-# in bank 6, before the library and the data.
-BANK3 := fs cpm file name order
+# in bank 6, before the library and the data (file.c from build 38, fs.c having grown).
+BANK3 := fs cpm name order
 BANK4 := catalog btree walk node ld types
 BANK5 := stream own log attr check hdr
 seg = $(if $(filter $(1),$(BANK3)),CODE,$(if $(filter $(1),$(BANK4)),CODE2,$(if $(filter $(1),$(BANK5)),CODE3,CODE4)))
@@ -37,7 +37,7 @@ LOBJ := $(LIB:%=$(OUT)/lib/%.o)
 
 all: $(OUT)/OOFS.BIN
 
-$(OUT)/lib/%.s: $(OOFS)/lib/%.c
+$(OUT)/lib/%.s: $(OOFS)/lib/%.c Makefile
 	@mkdir -p $(dir $@)
 	$(CC65) $(CFLAGS) --code-name $(call seg,$*) $< -o $@ 2> $@.warn || (cat $@.warn; exit 1)
 

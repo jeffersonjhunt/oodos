@@ -16,6 +16,9 @@
  * last closes it. A handle holds a file's ID, never a pointer into the volume, so a
  * rename or move between calls changes nothing for it (liboofs finds the record by ID each call).
  *
+ * Streams (hw/future/redir-buffer.md): console output to a file gathers in its handle's buffer, written by one
+ * oofs_write when it is full and before anything else uses the file (hflush, settle).
+ *
  * Errors: liboofs's codes mapped once into D1's set (fs_err), the block layer's K_E_ codes too (kerr_map), since a
  * callback can only say OOFS_EIO: it keeps the kernel's code in the volume, and a card change (K_E_CHANGED, or no
  * card at all) drops the volume, its handles answering E_CHANGED from then on.
@@ -80,11 +83,20 @@ struct handle {
     uint32_t pos;
     uint8_t last_len;                   /* readdir: the last name given */
     uint8_t last[OOFS_NAME_MAX];
+    uint8_t *buf;                       /* a stream's buffer, kp_alloc's; 0 none */
+    uint16_t cap, unit;                 /*   its bytes; what a full one's write ends on a multiple of in the file */
+    uint16_t n, lim;                    /*   the bytes waiting, for the file at pos; and when they are written */
+    uint16_t bad;                       /* a stream's bytes were lost or refused, by this error: it takes no more */
 };
 
 static struct vol vols[FS_VOLUMES];
 static struct handle hs[FS_HANDLES];
 static struct cinst cis[FS_VOLUMES];
+
+#define OUTBUF_DEF      4096u           /* the buffer's size until PROC_OUTBUF sets it */
+static uint16_t outbuf;                 /* the size buffers are made with, 0 none */
+static uint8_t pend[FS_HANDLES];        /* the handles (from 0) with bytes waiting, */
+static uint8_t npend;                   /*   this many */
 
 /* The call's state: one call at a time (the kernel is single-threaded), so these are static, not on the stack. */
 static struct fs_args *ca;              /* the call */
@@ -131,6 +143,7 @@ static unsigned kerr_map(unsigned k)
 }
 
 static void vol_drop(struct vol *vl);
+static void settle_vol(const struct vol *vl);
 
 /* liboofs's error on volume vl, in D1's set; a card change (or the card gone) drops the volume. */
 static unsigned fs_err(struct vol *vl, int err)
@@ -368,6 +381,21 @@ static void inst_free(struct cinst *ci, int release)
     memset(ci, 0, sizeof *ci);
 }
 
+/* hd's waiting bytes no longer waiting, whatever becomes of them: how many. */
+static uint16_t unpend(struct handle *hd)
+{
+    uint16_t n = hd->n;
+    uint8_t i;
+
+    hd->n = 0;
+    for (i = 0; n && i < npend; i++)
+        if (&hs[pend[i]] == hd) {
+            pend[i] = pend[--npend];
+            break;
+        }
+    return n;
+}
+
 /* Volume vl gone: its handles lost, its memory freed, its instance's count down (the instance itself is the
  * caller's). */
 static void vol_forget(struct vol *vl)
@@ -375,8 +403,11 @@ static void vol_forget(struct vol *vl)
     uint8_t i, slot = vl->slot;
 
     for (i = 0; i < FS_HANDLES; i++)
-        if (hs[i].used && hs[i].vol == slot && hs[i].gen == vl->gen)
+        if (hs[i].used && hs[i].vol == slot && hs[i].gen == vl->gen) {
             hs[i].lost = 1;
+            if (unpend(&hs[i]))
+                hs[i].bad = E_CHANGED;
+        }
     if (vl->mem)
         kp_free(vl->mem);
     if (vl->ci)
@@ -743,7 +774,9 @@ static unsigned op_volinfo(void)
             vl = &vols[i];
             break;
         }
-    if (!vl)
+    if (vl && npend)
+        settle_vol(vl);
+    if (!vl || !vl->used)
         return E_NOTFOUND;
     b->flags = vl->flags;
     b->unit = vl->unit;
@@ -805,6 +838,113 @@ static int vlookup(struct vol *vl, uint32_t folder, const uint8_t *name, uint16_
     if (!vl->ci)
         return oofs_lookup(vl->v, folder, name, len, e);
     return folder == OOFS_ID_ROOT ? cpm_lookup(vl->ci->c, vl->user, name, len, e) : OOFS_ENOTDIR;
+}
+
+/* n bytes at buf to hd's file at its position, which moves past those written (*done). */
+static int vwrite(struct vol *vl, struct handle *hd, const void *buf, uint16_t n, uint32_t *done)
+{
+    int err;
+
+    *done = 0;
+    if (vl->ci)
+        err = cpm_write(vl->ci->c, vl->user, hd->id, hd->pos, buf, n, done);
+    else
+        err = oofs_write(vl->v, &hd->f, hd->pos, buf, n, done);
+    hd->pos += *done;
+    return err;
+}
+
+/* ---- the streams' buffers (hw/future/redir-buffer.md) ---- */
+
+/* hd's waiting bytes written, by one write. If it fails they are dropped and hd is bad. It uses none of a call's
+ * state, so any call may do it on its way; but a card change found by it drops the volume. */
+static void hflush(struct handle *hd)
+{
+    struct vol *vl = &vols[hd->vol];
+    uint16_t n = unpend(hd);
+    uint32_t done;
+    unsigned e;
+    int err;
+
+    if (!n)
+        return;
+    vl->kp->kerr = 0;                   /* (its volume is there: vol_forget leaves nothing waiting) */
+    err = vwrite(vl, hd, hd->buf, n, &done);
+    e = fs_err(vl, err);
+    if (e || done != n)
+        hd->bad = (uint16_t)(e ? e : E_NOSPACE);
+}
+
+/* What waits for file id of volume slot written, by every handle's buffer but `but`'s (0: every one's). 1 if any was. */
+static int settle(uint8_t slot, uint32_t id, const struct handle *but)
+{
+    struct handle *hd;
+    uint8_t i;
+    int any = 0;
+
+    for (i = npend; i-- > 0; ) {
+        if (i >= npend)                 /* (a volume dropped meanwhile: fewer wait) */
+            continue;
+        hd = &hs[pend[i]];
+        if (hd->vol == slot && hd->id == id && hd != but) {
+            hflush(hd);
+            any = 1;
+        }
+    }
+    return any;
+}
+
+/* A file's entry e on volume vl, as it is once what waits for it is written. 0, or the error. */
+static unsigned settled(struct vol *vl, struct oofs_entry *e)
+{
+    uint8_t gen = vl->gen;
+
+    if (e->kind != OOFS_KIND_FILE || !npend || !settle(vl->slot, e->id, 0))
+        return 0;
+    if (!vl->used || vl->gen != gen)
+        return E_CHANGED;
+    vl->kp->kerr = 0;
+    return fs_err(vl, vget(vl, e->id, e));
+}
+
+/* Everything waiting for volume vl (and a CP/M image's other mounts) written; vl 0, for every volume. */
+static void settle_vol(const struct vol *vl)
+{
+    struct vol *hv;
+    uint8_t i;
+
+    for (i = npend; i-- > 0; ) {
+        if (i >= npend)
+            continue;
+        hv = &vols[hs[pend[i]].vol];
+        if (!vl || hv == vl || (vl->ci && hv->ci == vl->ci))
+            hflush(&hs[pend[i]]);
+    }
+}
+
+/* hd, now a stream, given its buffer: the size set, rounded up to the volume's blocks (but blocks larger than any
+ * buffer, to sectors); with no memory for it, half, and so on down to a sector; then none. */
+static void buf_make(struct handle *hd)
+{
+    struct vol *vl = &vols[hd->vol];
+    uint32_t bs;
+    uint16_t cap, unit = OOFS_SECTOR;
+
+    if (hd->buf || !outbuf || hd->lost)
+        return;
+    bs = vl->ci ? vl->ci->c->f->bls : (uint32_t)1 << vl->v->hdr.block_shift;
+    if (bs <= PROC_OUTBUF_MAX && bs > OOFS_SECTOR)
+        unit = (uint16_t)bs;
+    cap = (uint16_t)((outbuf + unit - 1u) & ~(unit - 1u));
+    while ((hd->buf = (uint8_t *)kp_alloc(cap >> 8)) == 0) {
+        cap = (uint16_t)((cap >> 1) & ~(OOFS_SECTOR - 1u));
+        if (!cap)
+            return;
+        if (cap & (unit - 1u))
+            unit = OOFS_SECTOR;
+    }
+    hd->cap = cap;
+    hd->unit = unit;
 }
 
 /* ---- paths ---- */
@@ -899,7 +1039,7 @@ static unsigned walk(uint8_t *buf, uint16_t n, struct walk *w, struct oofs_entry
     }
     if (w->found && !w->leaf)                   /* the path names a folder by itself: its own parent and name */
         w->folder = e->parent;
-    return 0;
+    return w->found ? settled(w->vl, e) : 0;
 }
 
 /* The path at p (a caller's string) walked: 0 or the error. */
@@ -928,8 +1068,9 @@ static void use(struct handle *hd, uint8_t id)
         hd->users[id >> 3] |= (uint8_t)(1u << (id & 7u));
 }
 
-/* Process id done with hd, which it uses: closed if no other does. */
-static void unuse(struct handle *hd, uint8_t id)
+/* Process id done with hd, which it uses: its buffer written, and if no other process uses it, closed. Then, if it was
+ * a stream whose bytes weren't all written, the error; else 0. */
+static unsigned unuse(struct handle *hd, uint8_t id)
 {
     uint8_t i;
 
@@ -937,8 +1078,15 @@ static void unuse(struct handle *hd, uint8_t id)
     hd->users[id >> 3] &= (uint8_t)~(1u << (id & 7u));
     for (i = 0; i < sizeof hd->users; i++)
         if (hd->users[i])
-            return;
+            break;
+    hflush(hd);
+    if (i < sizeof hd->users)
+        return 0;
+    if (hd->buf)
+        kp_free(hd->buf);
+    hd->buf = 0;
     hd->used = 0;
+    return hd->bad;
 }
 
 /* The caller's handle h (1-FS_HANDLES), open and one it uses. 0 if not. */
@@ -1071,7 +1219,7 @@ static void set_stream(uint8_t *proc, unsigned s, uint16_t h)
 }
 
 /* FS_CLOSE: the handle in A. (P8) A stream of the caller's that was it is the console again; another process that
- * uses it has it still. */
+ * uses it has it still. A stream's bytes that couldn't be written are the error of its last close. */
 static unsigned op_close(void)
 {
     struct handle *hd = handle_of(ca->a);
@@ -1082,8 +1230,26 @@ static unsigned op_close(void)
     for (s = 0; s < 3; s++)
         if (stream(ca->proc, s) == ca->a)
             set_stream(ca->proc, s, 0);
-    unuse(hd, ca->proc[FS_PR_ID]);
-    return 0;
+    return unuse(hd, ca->proc[FS_PR_ID]);
+}
+
+/* Before a write: a handle that appends (FSO_APPEND) moved to its file's end. */
+static int at_end(struct vol *vl, struct handle *hd)
+{
+    int err;
+
+    if (!(hd->mode & FSO_APPEND))
+        return OOFS_OK;
+    if (vl->ci) {
+        err = cpm_get(vl->ci->c, vl->user, hd->id, &ent);
+        if (!err)
+            hd->pos = ent.data_length;
+    } else {
+        err = oofs_open(vl->v, hd->id, &hd->f);
+        if (!err)
+            hd->pos = hd->f.length;
+    }
+    return err;
 }
 
 /* FS_READ and FS_WRITE. */
@@ -1105,34 +1271,87 @@ static unsigned op_rw(int write)
         return E_ISDIR;
     if (!(hd->mode & (write ? FSO_WRITE : FSO_READ)) || (b->count && (!b->buf || crosses(b->buf, b->count))))
         return E_BADARG;
+    if (npend)
+        settle(hd->vol, hd->id, 0);
     if ((vl = handle_vol(hd, &e)) == 0)
         return e;
-    if (vl->ci) {
-        if (write && (hd->mode & FSO_APPEND)) {
-            err = cpm_get(vl->ci->c, vl->user, hd->id, &ent);
-            if (err)
-                return fs_err(vl, err);
-            hd->pos = ent.data_length;
-        }
-        if (write)
-            err = cpm_write(vl->ci->c, vl->user, hd->id, hd->pos, b->buf, b->count, &done);
+    if (write) {
+        if ((err = at_end(vl, hd)) == 0)
+            err = vwrite(vl, hd, b->buf, b->count, &done);
         else
+            return fs_err(vl, err);
+    } else {
+        if (vl->ci)
             err = cpm_read(vl->ci->c, vl->user, hd->id, hd->pos, b->buf, b->count, &done);
-    } else if (write) {
-        if (hd->mode & FSO_APPEND) {
-            err = oofs_open(vl->v, hd->id, &hd->f);
-            if (err)
-                return fs_err(vl, err);
-            hd->pos = hd->f.length;
-        }
-        err = oofs_write(vl->v, &hd->f, hd->pos, b->buf, b->count, &done);
-    } else
-        err = oofs_read(vl->v, &hd->f, hd->pos, b->buf, b->count, &done);
-    hd->pos += done;
+        else
+            err = oofs_read(vl->v, &hd->f, hd->pos, b->buf, b->count, &done);
+        hd->pos += done;
+    }
     b->done = (uint16_t)done;
     put_block(b, sizeof *b);
     ca->ra = (uint16_t)done;
     return fs_err(vl, err);
+}
+
+/* FSK_STREAM: console output to the file that is the caller's stream, FS_WRITE's block: into the handle's buffer, or,
+ * with none, the file. The bytes taken in the block's done: all, or on an error, which the handle keeps (bad), fewer. */
+static unsigned op_stream(void)
+{
+    struct fs_rw *b = &blk.rw;
+    const uint8_t *p;
+    struct handle *hd;
+    struct vol *vl;
+    uint32_t done = 0;
+    uint16_t left, k;
+    unsigned e;
+    int err;
+
+    if ((e = get_block(b, sizeof *b, 10)) != 0)
+        return e;
+    hd = handle_of(b->handle);
+    if (!hd)
+        return E_NOTFOUND;
+    if (npend)
+        settle(hd->vol, hd->id, hd);
+    if (hd->bad)
+        return hd->bad;
+    if ((vl = handle_vol(hd, &e)) == 0) {
+        hd->bad = (uint16_t)e;
+        return e;
+    }
+    p = (const uint8_t *)b->buf;
+    for (left = b->count; left; left -= k, p += k) {
+        if (!hd->n && (err = at_end(vl, hd)) != 0) {
+            hd->bad = (uint16_t)fs_err(vl, err);
+            return hd->bad;
+        }
+        k = left;
+        if (!hd->buf) {
+            e = fs_err(vl, vwrite(vl, hd, p, k, &done));
+            if (e || done != k) {
+                hd->bad = (uint16_t)(e ? e : E_NOSPACE);
+                break;
+            }
+            continue;
+        }
+        if (!hd->n) {
+            hd->lim = (uint16_t)(hd->cap - ((uint16_t)hd->pos & (hd->unit - 1u)));
+            pend[npend++] = (uint8_t)(b->handle - 1u);
+        }
+        if (k > hd->lim - hd->n)
+            k = (uint16_t)(hd->lim - hd->n);
+        memcpy(hd->buf + hd->n, p, k);
+        hd->n += k;
+        if (hd->n == hd->lim) {
+            hflush(hd);
+            if (hd->bad)
+                return hd->bad;
+        }
+    }
+    b->done = left ? (uint16_t)done : b->count;
+    put_block(b, sizeof *b);
+    ca->ra = b->done;
+    return hd->bad;
 }
 
 /* FS_SEEK: A and X the new position. */
@@ -1152,6 +1371,8 @@ static unsigned op_seek(void)
         return E_NOTFOUND;
     if (hd->kind != FSK_FILE)
         return E_ISDIR;
+    if (npend)
+        settle(hd->vol, hd->id, 0);
     if (b->whence == FSS_SET) {
         if (b->offset < 0)
             return E_BADARG;
@@ -1204,6 +1425,8 @@ static unsigned op_truncate(void)
         return E_ISDIR;
     if (!(hd->mode & FSO_WRITE))
         return E_BADARG;
+    if (npend)
+        settle(hd->vol, hd->id, 0);
     if ((vl = handle_vol(hd, &e)) == 0)
         return e;
     if (vl->ci)
@@ -1230,7 +1453,9 @@ static unsigned target(const char *path, uint16_t handle, struct walk *w, struct
         return err;
     w->slot = hd->vol;
     w->found = 1;
-    return fs_err(w->vl, vget(w->vl, hd->id, e));
+    if ((err = fs_err(w->vl, vget(w->vl, hd->id, e))) != 0)
+        return err;
+    return settled(w->vl, e);
 }
 
 static void info_fill(struct fs_info *b, const struct oofs_entry *e)
@@ -1328,6 +1553,8 @@ static unsigned op_readdir(void)
         hd->begun = 1;
         if (err)
             return fs_err(vl, err);
+        if ((e = settled(vl, &ent)) != 0)
+            return e;
         info_fill(b, &ent);
         put_block(b, sizeof *b);
         return 0;
@@ -1342,6 +1569,8 @@ static unsigned op_readdir(void)
     hd->begun = 1;
     hd->last_len = ent.name_length;
     memcpy(hd->last, ent.name, ent.name_length);
+    if ((e = settled(vl, &ent)) != 0)
+        return e;
     info_fill(b, &ent);
     put_block(b, sizeof *b);
     return 0;
@@ -1583,6 +1812,8 @@ unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length)
             return fs_err(w1.vl, err);
         if (ent.kind != OOFS_KIND_FILE)
             return E_ISDIR;
+        if ((e = settled(w1.vl, &ent)) != 0)
+            return e;
     }
     err = oofs_open(w1.vl->v, ent.id, &lfile);
     if (err)
@@ -1656,7 +1887,7 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
 /* ---- the streams (P8: hw/future/sched.md, section 7) ---- */
 
 /* PROC_STDIO: the caller's streams told, as they are before the call, and those the flags name set; on an error none
- * is. */
+ * is. An output's handle gets its buffer; one the stream leaves has its bytes written. */
 unsigned fs_stdio(uint8_t *proc, void *block)
 {
     struct proc_stdio *b = &blk.si;
@@ -1684,11 +1915,28 @@ unsigned fs_stdio(uint8_t *proc, void *block)
     }
     for (s = 0, h = &b->in; s < 3; s++, h++) {
         was = stream(proc, s);
-        if (b->flags & (SIF_IN << s))
+        if (b->flags & (SIF_IN << s)) {
+            if (was)
+                hflush(&hs[was - 1]);
             set_stream(proc, s, *h == PROC_CONSOLE ? 0 : *h);
+            if (s && *h != PROC_CONSOLE)
+                buf_make(&hs[*h - 1]);
+        }
         *h = was ? was : PROC_CONSOLE;
     }
     put_block(b, sizeof *b);
+    return 0;
+}
+
+/* PROC_OUTBUF: the size a redirected output's buffer is made with; $FFFF, only told. *was: as it was. */
+unsigned fs_outbuf(uint16_t size, uint16_t *was)
+{
+    *was = outbuf;
+    if (size == 0xFFFFu)
+        return 0;
+    if (size && (size < PROC_OUTBUF_MIN || size > PROC_OUTBUF_MAX))
+        return E_BADARG;
+    outbuf = size;
     return 0;
 }
 
@@ -1708,10 +1956,31 @@ void fs_inherit(const uint8_t *proc, uint8_t *child)
 
 /* ---- the entries ---- */
 
+/* FS_SYNC: what waits in the streams' buffers written, and every volume synced. A stream's bytes that couldn't be
+ * written are the caller's error too if it uses the handle. FSK_SYNC (every), the kernel's: never an error, but A that
+ * of any stream. */
+static unsigned op_sync(int every)
+{
+    uint8_t i;
+    unsigned e, bad = 0;
+
+    settle_vol(0);
+    e = sync_all();
+    for (i = 0; i < FS_HANDLES; i++)
+        if (hs[i].used && hs[i].bad && (every || uses(&hs[i], ca->proc[FS_PR_ID])))
+            bad = hs[i].bad;
+    if (!every)
+        return e ? e : bad;
+    ca->ra = (uint16_t)bad;
+    return 0;
+}
+
 unsigned fs_init(void)
 {
     memset(vols, 0, sizeof vols);
     memset(hs, 0, sizeof hs);
+    npend = 0;
+    outbuf = OUTBUF_DEF;
     return OS_IFACE_FS;
 }
 
@@ -1723,7 +1992,9 @@ unsigned fs_call(struct fs_args *a)
     case FS_MOUNT & 0xFFu:    return op_mount();
     case FS_UNMOUNT & 0xFFu:  return op_unmount();
     case FS_VOLINFO & 0xFFu:  return op_volinfo();
-    case FS_SYNC & 0xFFu:     return sync_all();
+    case FS_SYNC & 0xFFu:     return op_sync(0);
+    case FSK_SYNC:            return op_sync(1);
+    case FSK_STREAM:          return op_stream();
     case FS_OPEN & 0xFFu:     return op_open();
     case FS_CLOSE & 0xFFu:    return op_close();
     case FS_READ & 0xFFu:     return op_rw(0);
@@ -1748,11 +2019,16 @@ unsigned fs_call(struct fs_args *a)
 unsigned fs_end(struct fs_args *a)
 {
     uint8_t i;
+    unsigned e;
 
     ca = a;
+    a->ra = 0;
     for (i = 0; i < FS_HANDLES; i++)
-        if (hs[i].used && uses(&hs[i], (uint8_t)a->a))
-            unuse(&hs[i], (uint8_t)a->a);
+        if (hs[i].used && uses(&hs[i], (uint8_t)a->a)) {
+            e = unuse(&hs[i], (uint8_t)a->a);
+            if (!a->ra)
+                a->ra = (uint16_t)e;
+        }
     return sync_all();
 }
 

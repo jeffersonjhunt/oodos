@@ -647,13 +647,28 @@ Build 36, 2026-12-08, to the plan above and questions 19-21. What it decided or 
   program is loaded and waited for, and then puts its own back. Its error messages go to the errors stream.
   A shell whose own input is a file ends at the file's end (it would read `$1A` for ever).
 - **What changes for a line typed:** an unquoted `<` or `>` was an ordinary character (`ECHO a > b`) and no longer is.
-- **`CON_OUT` to a file is one `FS_WRITE` a character**: the kernel keeps no buffer, so a program that writes a
-  character at a time is slow to a file.
+- **`CON_OUT` to a file was one `FS_WRITE` a character**, so a program that writes a character at a time was slow to a
+  file. Buffered from build 38: "Redirected output buffered", below.
 - **Versions:** `OS_IFACE_CON` 2; `OS_IFACE_PROC` stays 2 and `SH_VERSION` 5, neither released yet.
 - **Room:** 759 bytes of bank 1 (10,347 free to 9,588): 362 of code and tables, 397 of data, 384 of that the streams.
 - **For P9:** a pipe's end is a handle like another, "every writer has closed" is its users' bits empty; `cf_put` and
   `cf_get` go through group `$03`'s own calls, so a pipe's handle works there, but they hold the file lock over the
   call: a pipe's sleep has to let it go. A write that fails is a short count to the console calls, not an error code.
+
+### Redirected output buffered, as built (`feat/redir-buffer`, build 38, 2026-12-08) ###
+
+The owner asked for it; the design is [redir-buffer.md](redir-buffer.md). What it came to:
+
+- **In OOFS.BIN, by the handle**, under the file lock a stream's write already took: no new lock. The kernel's side is one
+  operation of its own (`FSK_STREAM`) in place of `FS_WRITE`.
+- **A process's end needed nothing new:** every end already closed its handles from `prog_end`, where the file system can
+  be entered. Only the error is kept, in the ended record's `PR_OUTERR` (`PR_STDOUT`'s word), for `PROC_WAIT`.
+- **A failed write stops the handle's output for good**, and whoever lets go of the handle last is told (`FS_CLOSE`,
+  `PWB_OUT`). P8's shell said it for its own commands only, by `CON_WRITE`'s count.
+- **Added:** `PROC_OUTBUF` (`$040E`), `PWB_OUT`, `BUFFER`; no version raised, as group `$04`'s 2 and the shell's 5 aren't
+  released.
+- **Times** (the load included, 1.5 s): 200 characters by `CON_OUT`, 30.8 s to 2.1; `TYPE` of 4 KB, 5.9 s to 0.9.
+- **Room:** fs.c grew 4.4 KB, so OOFS.BIN's `file.c` went from bank 3 to bank 6.
 
 ### The keys' and the serial card's fixes, as built (`fix/keys-serial`, build 37, 2026-12-08) ###
 

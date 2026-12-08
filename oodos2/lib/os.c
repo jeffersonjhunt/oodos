@@ -338,17 +338,20 @@ unsigned proc_start(const char *path, const char *args, unsigned *id)
     return e;
 }
 
+unsigned proc_waitb(struct proc_wait *b)
+{
+    b->len = sizeof *b;
+    return fs_ptr(PROC_WAIT, b, 0);
+}
+
 unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)
 {
     struct proc_wait b;
-    unsigned long a = (unsigned long)&b;
-    struct os_regs r;
     unsigned e;
 
-    b.len = sizeof b;
     b.flags = flags;
     b.id = id;
-    e = os_call(PROC_WAIT, (unsigned)a, (unsigned)(a >> 16), &r);
+    e = proc_waitb(&b);
     if (!e) {
         if (got)
             *got = b.id;
@@ -413,6 +416,11 @@ unsigned proc_stdio(struct proc_stdio *b)
 {
     b->len = sizeof *b;
     return fs_ptr(PROC_STDIO, b, 0);
+}
+
+unsigned proc_outbuf(unsigned size, unsigned *was)
+{
+    return proc_a(PROC_OUTBUF, size, was);
 }
 
 const char *proc_args(void)

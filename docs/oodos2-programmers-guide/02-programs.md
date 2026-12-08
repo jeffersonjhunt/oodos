@@ -173,8 +173,20 @@ normally doesn't know or ask which: the shell's `>`, `<` and `2>` choose
   ([chapter 5](05-files.md#handles)). A program sends a child's output to a file by opening it, setting its own stream
   with [`PROC_STDIO`](03-function-reference.md#os-040d), running the child, then putting its own back and closing it.
 - **Input from a file** ends with `$1A` (^Z) on every `CON_IN`, and is read in the background as in the foreground.
-- **Output to a file** can be cut short by a full volume: `CON_WRITE`'s count tells. Break and `PROC_KILL` end a
-  program between writes to the file, never in the middle of one.
+- **Output to a file** gathers in a buffer of the handle's, 4,096 bytes unless
+  [`PROC_OUTBUF`](03-function-reference.md#os-040e) changed it, and reaches the file a bufferful at a time, so printing
+  a character at a time is fast there too. The buffer is written when it is full, when a program using the handle closes
+  it or ends in any way (Break, a kill and a fault too), and before anything reads, writes, opens or lists the file. So
+  no program sees a file without what was printed to it, and everything printed is in the order it was printed, by the
+  program, its children, and its output and errors streams if they are one handle. Only the power going, or a reset,
+  loses what is still in the buffer.
+- **A full volume, or a card taken out,** may stop the output some time after the calls that printed it. From then on
+  the file takes no more: `CON_WRITE`'s count is short, usually 0. A count that isn't short only says the characters
+  were taken. Whether they all reached the file is told when the handle is let go of for the last time: by
+  [`FS_CLOSE`](03-function-reference.md#os-0305), or, when that is a program's end, by its parent's
+  [`PROC_WAIT`](03-function-reference.md#os-0405) (`PWB_OUT`). The shell tells the person.
+- **Break and `PROC_KILL`** end a program between pieces of its output, 4,096 characters at most, never in the middle of
+  one.
 - **Messages for the person** (what failed, how it is used) go to the errors stream.
 
 ## While it runs

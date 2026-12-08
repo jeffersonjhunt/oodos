@@ -379,8 +379,8 @@ None.
 #### Side effects
 
 The character on COM1, and on the screen when it is up. It waits while COM1's transmitter is full. With the output
-stream a file (OODOS 2.3), the character is written to the file instead, as [`FS_WRITE`](#os-0307) writes one byte; a
-failure isn't told (A is 0 still). [`CON_WRITE`](#os-0103) is much faster there.
+stream a file (OODOS 2.3), the character goes to the file instead, through the handle's buffer
+([chapter 2](02-programs.md#standard-streams)); a failure isn't told (A is 0 still).
 
 #### C
 
@@ -474,8 +474,10 @@ X `$0103`. A/Y a pointer to a string ended by a 0 byte. It may cross a bank; at 
 
 #### Exit
 
-Carry clear. A the characters written (the 0 not counted). With the output stream a file (OODOS 2.3), fewer than the
-string has if the file took no more: its volume full, or its card gone.
+Carry clear. A the characters written (the 0 not counted). With the output stream a file (OODOS 2.3), the characters
+its buffer or the file took: fewer than the string has once a write to the file has failed, its volume full or its card
+gone. They may have been taken and fail to be written later
+([chapter 2](02-programs.md#standard-streams)).
 
 #### Errors
 
@@ -483,8 +485,8 @@ None.
 
 #### Side effects
 
-Each character as [`CON_OUT`](#os-0100) writes it. To a file, in pieces, each one [`FS_WRITE`](#os-0307): another
-program writing the same file may come between them.
+Each character as [`CON_OUT`](#os-0100) writes it. To a file, in pieces of 4,096 characters at most: another program
+writing the same file may come between them.
 
 #### C
 
@@ -833,12 +835,14 @@ Carry clear. A and X not kept.
 
 #### Errors
 
-The first volume's failure: `E_IO`, `E_NOMEDIA`, `E_CHANGED`.
+The first volume's failure: `E_IO`, `E_NOMEDIA`, `E_CHANGED`. From OODOS 2.3, the error of console output redirected to
+a file that couldn't be written (`E_NOSPACE`, say), if the caller uses that file's handle.
 
 #### Side effects
 
 Every read-write volume's changes in the sector cache, then a barrier on its unit: on the card when the call
-returns. A program's end does the same for it.
+returns. A program's end does the same for it. From OODOS 2.3, console output waiting in buffers for files
+([chapter 2](02-programs.md#standard-streams)) is written first, every program's.
 
 #### C
 
@@ -907,15 +911,19 @@ Carry clear. A and X not kept.
 
 #### Errors
 
-`E_NOTFOUND` (not an open handle of this program's).
+`E_NOTFOUND` (not an open handle of this program's). From OODOS 2.3, a handle that has been an output or errors
+[stream](02-programs.md#standard-streams) and is closed for the last time here: the error, `E_NOSPACE` say, if what was
+printed to it didn't all reach the file. It is closed all the same.
 
 #### Side effects
 
 From OODOS 2.3, a stream of the caller's that was the handle is the console again, and another program that uses the
-handle ([a child that inherited it](05-files.md#handles)) has it still: it closes when the last is done with it.
+handle ([a child that inherited it](05-files.md#handles)) has it still: it closes when the last is done with it. What
+was printed to it and waits in its buffer is written.
 
-None on the volume: every write is in the cache from its call on, and on the card at the next barrier
-([`FS_SYNC`](#os-0303), the program's end, or OOFS's own). A handle answering `E_CHANGED` is closed without error.
+None else on the volume: every write is in the cache from its call on, and on the card at the next barrier
+([`FS_SYNC`](#os-0303), the program's end, or OOFS's own). A handle answering `E_CHANGED` is closed without error, unless
+printed output was lost with it.
 
 #### C
 
@@ -1693,16 +1701,17 @@ X `$0405`. A/Y a pointer to a block, little-endian (`os.inc`'s `PWB_`):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
-| 0 | 2 | `PWB_LEN` | the block's length: `PWB_SIZE` (10) or more |
+| 0 | 2 | `PWB_LEN` | the block's length: 10 or more; `PWB_SIZE` is 12 |
 | 2 | 2 | `PWB_FLAGS` | `PWF_NOHANG` (`$0001`): don't wait. The other bits reserved, 0 |
 | 4 | 2 | `PWB_ID` | in: the child's process ID, or 0 for any child; out: the child collected |
 | 6 | 2 | `PWB_EXIT` | out: its exit code |
 | 8 | 2 | `PWB_HOW` | out: how it ended, a `PW_` value as `PROC_RUN`'s X |
+| 10 | 2 | `PWB_OUT` | out, if the length is 12 or more: 0; or the error, `E_NOSPACE` say, if what was printed to a file redirected to didn't all reach it, and the child was the last to use that file's handle |
 
 #### Exit
 
 Carry clear once a child of the caller's (the one `PWB_ID` names, or any) has ended: **A its ID**, and the block's
-`PWB_ID`, `PWB_EXIT` and `PWB_HOW` filled. Until one has, the caller waits, using no CPU.
+`PWB_ID`, `PWB_EXIT`, `PWB_HOW` and `PWB_OUT` filled. Until one has, the caller waits, using no CPU.
 
 #### Errors
 
@@ -1717,7 +1726,8 @@ The child's ID is free again.
 #### C
 
 `unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)`: 0 and the ID
-collected, its exit code and how it ended (each pointer may be 0), or the error.
+collected, its exit code and how it ended (each pointer may be 0), or the error. `unsigned proc_waitb(struct proc_wait
+*b)`: the same by the block, `b->flags` and `b->id` set first, for `b->out`.
 
 #### Since
 
@@ -2017,11 +2027,49 @@ without `OOFS.BIN`. On an error no stream is set.
 
 The console calls ([group $01](#group-01-the-console)) follow the streams set, and so do those of the programs the
 caller runs or starts from then on ([chapter 2](02-programs.md#standard-streams)). The handle stays the caller's to
-close; closing it makes the stream the console again.
+close; closing it makes the stream the console again. A handle set as the output or errors gets its buffer
+([`PROC_OUTBUF`](#os-040e)); one a stream leaves has what waits in its buffer written.
 
 #### C
 
 `unsigned proc_stdio(struct proc_stdio *b)`: 0, or the error; `b->len` is set for it, `b->flags` first.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-040e"></a>
+### $040E PROC_OUTBUF: the size of a redirected output's buffer
+
+#### Entry
+
+X `$040E`. A the size in bytes: 512 to 16,384 (`PROC_OUTBUF_MIN`, `PROC_OUTBUF_MAX`); 0 for no buffer; or `$FFFF`, to ask
+and change nothing.
+
+#### Exit
+
+Carry clear. A the size as it was before the call.
+
+#### Errors
+
+`E_BADARG`: a size out of range. `E_NOFUNC`: without `OOFS.BIN`.
+
+#### Side effects
+
+The size is the whole system's, 4,096 at the boot. It is what a handle's buffer is made with when the handle first
+becomes an output or errors [stream](02-programs.md#standard-streams); a buffer already made stays as it is. Each buffer
+is rounded up to whole blocks of its file's volume, and a full one's write ends where a block of the file does; on a
+volume whose blocks are over 16 KB, sectors of 512 bytes are used instead. The buffers are the system's memory: when
+there isn't enough, a handle gets a smaller one, or none. With no buffer each call prints straight to the file, which is
+slow.
+
+#### C
+
+`unsigned proc_outbuf(unsigned size, unsigned *was)`: 0 and the size as it was (`was` may be 0), or the error.
 
 #### Since
 

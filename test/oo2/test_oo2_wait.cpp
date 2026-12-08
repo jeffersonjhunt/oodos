@@ -166,7 +166,8 @@ namespace
             return *a;
         }
         uint8_t state(unsigned id) const { return rig.peek_physical(record(*this, id) + PR_STATE); }
-        uint8_t waitq(unsigned id) const { return rig.peek_physical(record(*this, id) + PR_WAITQ); }
+        /// The whole word: a program waiting for a child sleeps on its own record, whose low byte may be any tag's.
+        uint16_t waitq(unsigned id) const { return word(record(*this, id) + PR_WAITQ); }
         bool asleep_on(unsigned id, uint8_t wq) const { return state(id) == PS_SLEEP && waitq(id) == wq; }
 
         /// The trace ring's switches as they are now, into seen_sw.

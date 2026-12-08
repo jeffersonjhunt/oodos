@@ -121,8 +121,13 @@ SYSTEM:/> BUILD > LOG.TXT 2>&1 &
   double quotes, `<` and `>` are ordinary characters, so `ECHO "a > b"` says it.
 - Error messages still come to the screen when only the output is sent to a file. A program's own go where its author
   sent them: an older program's are part of its output.
-- **The volume full:** a command of the shell's says that not all of its output was written; what a program does is
-  its own affair.
+- **The output is gathered** and written to the file 4 KB at a time, and the rest when the command ends, however it ends:
+  by Break or `KILL` too. You needn't wait for that to look: `TYPE`, `DIR` or any other use of the file finds everything
+  printed so far. Only switching off or resetting the machine loses what hasn't been written yet, at most the last 4 KB.
+  [`BUFFER`](03-commands.md#sh-buffer) changes the size.
+- **The volume full, or the card taken out:** when the command ends, the shell says so:
+  `NAME: not all of its output was written: the volume is full`. For a job it says it before the next prompt, with the
+  job's end.
 - **What can't be redirected:** a program that draws the screen itself (a game, OOBASIC, anything with windows or
   pictures) writes nothing this way, so the file stays empty.
 
