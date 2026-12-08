@@ -1,8 +1,8 @@
 ; Bank B's start-up (stage GW1: hw/future/gwbasic2.md, sections 1 and 2): the project's own. BINIT, bank B's
 ; thunk table's slot 0 (tools/gw816.py), called by bank A's GW816I (816/start.s) with DBR the workspace's bank:
 ; bank B's RAM copied into the workspace from the code bank (DATA and BRAM: 1.x's images' RAM, its initial
-; values), OOLIB's BSS zeroed; returns in A (low) and X (high) the first byte past the workspace's RAM, bank B's
-; being last (816b.cfg). (Its BSS is OOLIB's alone: 816b.cfg.)
+; values); returns in A (low) and X (high) the first byte past the workspace's RAM, bank B's being last (816b.cfg).
+; (GW5: its BSS was OOLIB's alone, P7's music, mu.s and physof.s, which 816/snd.s replaces: none now, asserted.)
 
 .include "gwbasic.inc"
 
@@ -11,6 +11,7 @@
 
 .assert __BRAM_RUN__ - __DATA_RUN__ = __BRAM_LOAD__ - __DATA_LOAD__, lderror, "BRAM isn't after DATA (816b.cfg)"
 .assert __BSS_RUN__ = __BRAM_RUN__ + __BRAM_SIZE__, lderror, "BSS isn't after BRAM (816b.cfg)"
+.assert __BSS_SIZE__ = 0, lderror, "bank B has BSS: BINIT doesn't zero it (GW5)"
 
 .code
 
@@ -23,13 +24,7 @@ BINIT:          REP     #$10
                 STA     __DATA_RUN__,X
                 INX
                 BRA     @c
-@d:             LDX     #0             ; OOLIB's BSS, zeroed
-@z:             CPX     #__BSS_SIZE__
-                BCS     @b
-                STZ     __BSS_RUN__,X
-                INX
-                BRA     @z
-@b:             SEP     #$10
+@d:             SEP     #$10
                 .i8
                 LDA     #<(__BSS_RUN__ + __BSS_SIZE__) ; the workspace's RAM's end, BSS last (816b.cfg)
                 LDX     #>(__BSS_RUN__ + __BSS_SIZE__)

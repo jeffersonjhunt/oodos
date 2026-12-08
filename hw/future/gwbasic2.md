@@ -546,6 +546,16 @@ about 60,000 bytes free, and runs 1.x's `FIB.BAS`, `PI.BAS` and `INTEREST.BAS` f
 programs saved on the OO-1 from a CP/M image. GW1's result (the vectors and programs passing on the 65816, and the
 free-bytes figure from the size gate) comes before it, as a report.
 
+**GW5, as built** (merged 2026-12-07, `feat/gw5-devices`; its suite `test_oo2_gwdev`, 13 cases). Where it differs
+from the row: **ON TIMER** has no tick hook on 2.x, so it counts seconds from `TM_MS` at the trap poll (every 8th
+statement while a trap is on), catching up any it missed; the VIA's timer 1 stays free for a program (`TM_OPEN`).
+**Waits for the sound card's room** sleep 1 ms by `TM_SLEEP` and check Break, rather than reading its events by
+`IN_READ`, which would take keys from the keyboard's path. **1800 baud** isn't an OODOS rate: Bad file name.
+Judgement calls: BEEP rings the console's bell when the card can't be held; STICK A has buttons 1-2 and B button 3;
+RS is accepted but RTS can't be held low; 1.5 stop bits with 5 data bits go as 2; LOF is 128 less the bytes
+waiting; CALL and USR return with 8-bit registers; a refused `SIO_WRITE` is Device I/O error. INKEY$'s yield costs
+about 53 µs a call. 1.x byte-identical; FRE 60,330.
+
 **Order with the other plans:** GW1-GW5 need nothing that isn't in OODOS 2.2. GW6 waits for APD2, which waits for
 ooap's APE3. The scheduler's stages can land before, between or after; GW5's yield is used only where the group's
 version says it is there.

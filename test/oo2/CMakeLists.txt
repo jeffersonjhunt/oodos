@@ -677,3 +677,8 @@ add_dependencies(test_oo2_gwscreen oo2_gwcard)
 oo2_progtest(oo2_gwgfx OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
              OODOS_GW_GFX="${CMAKE_CURRENT_SOURCE_DIR}/gw/gfx")
 add_dependencies(test_oo2_gwgfx oo2_gwcard)
+# (GW5) GW-BASIC's devices: SOUND, PLAY, BEEP and ON PLAY on the sound group, STICK and STRIG on the game port, COM2:
+# and ON COM on the serial group, ON TIMER and ON KEY by the trap poll, LPT1:'s refusal, CALL and USR; T3's sound, COM
+# and trap cases. The same card; the kit with no sound card written into the build folder.
+oo2_progtest(oo2_gwdev OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
+add_dependencies(test_oo2_gwdev oo2_gwcard)

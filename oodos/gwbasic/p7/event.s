@@ -44,6 +44,14 @@
 ;   XFUNP     the home block's ERDEVP, A the token: PLAY(n) (p7/play.s
 ;             PLAYN), TIMER, DATE$ and TIME$ (p7/time.s TIMEP, DATEF, TIMEF)
 ;
+; CPU816 (GW5, hw/future/gwbasic2.md, "STICK and STRIG"; the owner's answer
+; 11): no event area. EVP7 is 816/scr.s's EVP816's, A the input event's kind
+; and the event in EVB: IEK_GAME's buttons (IE_CODE) to STREV, as 1.x's two
+; controllers' fire bits (GPCTL: stick A the game port's first two buttons,
+; stick B its third); IEK_SOUND's SEV_MUSIC_COUNT and SEV_MUSIC_DONE to SNDEV.
+; STICK and STRIG's now read IN_STATUS (816/snd.s's GPSTAT): STICK(0) latches
+; the four paddles, A's X and Y, then B's.
+;
 ; The far call rule: each returns by RTS, or ends in an error.
 
 .include "gwbasic.inc"
@@ -51,6 +59,10 @@
 .export EVP7, TRPPOL, JOYFP, XFUNP, ONSETP, PLONP, STRLAT, PLYN
 .import FCERR, SNERR, ADVERR, CONINT, MAKINT, EVAREA, PLAYN, MMODE, SCRMOD, TIMEP, DATEF, TIMEF, TIMSET
 .import GWCNT, TH0, DRVON             ; p7/sound.s's
+.ifdef CPU816
+.include "os2.inc"
+.import GPSTAT, EVB: far, ISB: far     ; (GW5: 816/snd.s's IN_STATUS; 816/scrram.s's event, 816/devram.s's status)
+.endif
 
 CB_FIRE2        = CB_FIRE * 2          ; the second fire button (the DE-9 sticks have one)
 
@@ -58,20 +70,37 @@ CB_FIRE2        = CB_FIRE * 2          ; the second fire button (the DE-9 sticks
 
 ; --- EVP7, SNDEV, STREV --------------------------------------------------------------------
 
+.ifdef CPU816
+; (GW5: 816/scr.s's EVP816, A the input event's kind, the event in EVB: the game port's, STREV; the sound card's,
+; SNDEV)
+EVP7:           CMP     #IEK_GAME
+                BEQ     STREV
+                CMP     #IEK_SOUND
+                BNE     EVPX
+.else
 EVP7:           LDA     EVAREA + EV_QUEUE + EQ_KIND,Y
                 CMP     #EK_CTL
                 BEQ     STREV
                 CMP     #EK_SOUND
                 BNE     EVPX
+.endif
 ; SNDEV (OO-1, sound card revision 3): the card's threshold is ON PLAY(n)'s
 ; alone (p7/sound.s TH0: n - 1), so in MB with ON PLAY(n) given a
 ; MUSIC_COUNT (n 2-32) or a MUSIC_DONE (n = 1) is the count's fall from n to
 ; n - 1: the request (EVTRP tests the trap's T_ON).
+.ifdef CPU816
+SNDEV:          LDA     f:EVB + IES_EVENT ; (GW5: the card's kind, SEV_)
+                LDX     PLYN
+                CMP     #SEV_MUSIC_COUNT
+                BEQ     @count
+                CMP     #SEV_MUSIC_DONE
+.else
 SNDEV:          LDA     EVAREA + EV_QUEUE + EQ_CODE,Y
                 LDX     PLYN
                 CMP     #SK_MUSIC_COUNT
                 BEQ     @count
                 CMP     #SK_MUSIC_DONE
+.endif
                 BNE     EVPX
                 DEX                    ; MUSIC_DONE: n = 1
                 BNE     EVPX
@@ -84,13 +113,26 @@ SNDEV:          LDA     EVAREA + EV_QUEUE + EQ_CODE,Y
                 FJSR    EVTRP
 EVPX:           RTS
 
+.ifdef CPU816
+; (GW5) The game port's buttons (IE_CODE's bits 0-2) as 1.x's two controllers' fire bits (GPCTL), each to STRV1.
+STREV:          LDA     f:EVB + IE_CODE
+                PHA
+                LDX     #0
+                JSR     GPCTL
+                JSR     STRV1
+                PLA
+                LDX     #1
+                JSR     GPCTL
+.else
 STREV:          LDA     EVAREA + EV_QUEUE + EQ_CODE,Y
                 DEC     A              ; controllers 1 and 2: 0, 1
                 CMP     #2
                 BCS     EVPX
                 TAX
                 LDA     EVAREA + EV_QUEUE + EQ_VALUE,Y
-                PHA
+.endif
+; STRV1: X the controller (0, 1), A its fire bits now.
+STRV1:          PHA
                 EOR     CTLB,X         ; changed,
                 STA     STT
                 PLA
@@ -190,6 +232,15 @@ JOYSS:          BIT     SCRMOD
                 BCS     JFC
                 TAY
                 BNE     @lat
+.ifdef CPU816
+                JSR     GPSTAT         ; (GW5) STICK(0): the game port's four paddles latched (A's X and Y, B's)
+                LDX     #3
+:               LDA     f:ISB + ISB_PADDLES,X
+                STA     STKL,X
+                DEX
+                BPL     :-
+                LDY     #0
+.else
                 LDA     EVAREA + EV_CTL + EC_X ; STICK(0): both sticks latched
                 STA     STKL
                 LDA     EVAREA + EV_CTL + EC_Y
@@ -198,6 +249,7 @@ JOYSS:          BIT     SCRMOD
                 STA     STKL + 2
                 LDA     EVAREA + EV_CTL + EC_LEN + EC_Y
                 STA     STKL + 3
+.endif
 @lat:           LDA     STKL,Y
                 STA     RBL
                 JMP     MAKINT
@@ -213,7 +265,28 @@ STRIGF:         CMP     #8             ; STRIG: 0-7
                 STA     STRLAT,Y
                 PLA
                 BRA     @ret
-@now:           AND     #1             ; controller k AND 1
+@now:
+.ifdef CPU816
+                PHY                    ; (GW5) the game port's buttons now, as controller k AND 1's fire bits
+                JSR     GPSTAT
+                LDA     f:ISB + ISB_GAME
+                PLY
+                PHY
+                PHA
+                TYA
+                AND     #1
+                TAX
+                PLA
+                JSR     GPCTL
+                PLY
+                STA     STT
+                LDA     #CB_FIRE       ; the first button, or (k 2, 3) the second
+                CPY     #2
+                BCC     :+
+                ASL     A
+:               AND     STT
+.else
+                AND     #1             ; controller k AND 1
                 BEQ     :+
                 LDX     #EC_LEN
 :               LDA     #CB_FIRE       ; the first button, or (k 2, 3) the second
@@ -221,12 +294,32 @@ STRIGF:         CMP     #8             ; STRIG: 0-7
                 BCC     :+
                 ASL     A
 :               AND     EVAREA + EV_CTL + EC_BITS,X
+.endif
                 BEQ     @ret
                 LDA     #$FF
 @ret:           STA     RBL            ; -1 or 0
                 STA     RBH
                 JMP     MAKINT
 JFC:            JMP     FCERR
+
+.ifdef CPU816
+; GPCTL (GW5): A the game port's buttons (bits 0-2), X a controller: A its fire bits as 1.x's EC_BITS had them.
+; Stick A (controller 1, X 0) the first two buttons, its CB_FIRE and CB_FIRE2; stick B (X 1) the third, its CB_FIRE
+; (the game port has three: STRIG(6)'s B2 never pressed).
+GPCTL:          CPX     #0
+                BNE     :+
+                AND     #3
+                ASL     A
+                ASL     A
+                ASL     A
+                ASL     A
+                RTS
+:               AND     #4
+                ASL     A
+                ASL     A
+                RTS
+.assert CB_FIRE = $10, error, "GPCTL's shifts assume CB_FIRE is bit 4"
+.endif
 
 XFUNP:          CMP     #PLAY_XS
                 BNE     :+

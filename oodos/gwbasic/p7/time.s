@@ -27,6 +27,9 @@
 ;             OOLIB's tick hook, every 1,000 ms, counting ON TIMER(n)'s n down
 ;             (TIMCNT) and asking for the trap when it runs out; TIMOFP the
 ;             hook off (TIMER OFF; CLEARC by P3's INITRP; SYSTEM by SNDINI)
+;             CPU816 (GW5): 2.x has no tick hook: TIMONP sets the next second's time
+;             (TIMNXT, from TM_MS) and the trap poll's TIMPOL calls TIMHK for each
+;             second gone by
 ;   TIMSET    ON TIMER(n)'s n (ONSETP's): 1-86,400 (the manual's p. 217), else
 ;             Illegal function call; kept in TIMN (resident, the hook's)
 ;
@@ -37,6 +40,10 @@
 .export TIMEP, DATEF, TIMEF, DATESP, TIMESP, TIMONP, TIMOFP, TIMSET
 .import FCERR, CHRGTR, SYNCHR, FRMEVL, FRESTR, STRINI, PUTNEW, DSCTMP, FDIVS, FRCSNG, QINT
 .import MSNOW, MSN, TIMN, TIMCNT, TIMREQ, TIMON, TIMHK
+.ifdef CPU816
+.export TIMPOL
+.import TIMNXT: far                    ; (GW5: 816/devram.s)
+.endif
 
 .code
 
@@ -730,17 +737,38 @@ TIMONP:         JSR     TIMOFP         ; (review round 1, C3: the hook off while
                 STA     TIMCNT,X
                 DEX
                 BPL     :-
+.ifdef CPU816
+                JSR     MSNOW          ; (GW5: no tick hook in 2.x; the trap poll's TIMPOL counts the seconds, from
+                LDX     #0             ;   a second from now: TIMNXT)
+                CLC
+                LDA     MSN
+                ADC     #<1000
+                STA     f:TIMNXT
+                LDA     MSN+1
+                ADC     #>1000
+                STA     f:TIMNXT+1
+:               LDA     MSN+2,X
+                ADC     #0
+                STA     f:TIMNXT+2,X
+                INX
+                CPX     #2
+                BNE     :-
+.else
                 LDA     #<TIMHB
                 LDX     #>TIMHB
                 LDY     #O_FRAME
                 JSR     BDOS
+.endif
                 LDA     #1
                 STA     TIMON
                 RTS
-TIMOFP:         LDA     #FT_TICKHOOK   ; (no block: the hook off)
+TIMOFP:
+.ifndef CPU816
+                LDA     #FT_TICKHOOK   ; (no block: the hook off)
                 LDX     #0
                 LDY     #O_FRAME
                 JSR     BDOS
+.endif
                 STZ     TIMON
                 LDA     TIMREQ         ; (C1: a request not yet taken: its ONGSBF given
                 BEQ     :+             ; back)
@@ -750,8 +778,46 @@ TIMOFP:         LDA     #FT_TICKHOOK   ; (no block: the hook off)
                 DEC     ONGSBF
 :               RTS
 
+.ifdef CPU816
+; TIMPOL (GW5: the trap poll's, 816/sio.s's DEVPOL, every 8th statement while a trap is on): with TIMER on, the
+; resident TIMHK once for each second past TIMNXT (the hook's work, as 1.x's tick hook did it every 1,000 ms), TIMNXT
+; a second on each time; so the seconds count while BASIC waits too, and are caught up at the next poll.
+TIMPOL:         LDA     TIMON
+                BEQ     @x
+                JSR     MSNOW
+@l:             SEC                    ; MSN - TIMNXT: negative, not yet
+                LDA     MSN
+                SBC     f:TIMNXT
+                LDA     MSN+1
+                SBC     f:TIMNXT+1
+                LDA     MSN+2
+                SBC     f:TIMNXT+2
+                LDA     MSN+3
+                SBC     f:TIMNXT+3
+                BMI     @x
+                JSR     TIMHK
+                LDX     #0
+                CLC
+                LDA     f:TIMNXT
+                ADC     #<1000
+                STA     f:TIMNXT
+                LDA     f:TIMNXT+1
+                ADC     #>1000
+                STA     f:TIMNXT+1
+:               LDA     f:TIMNXT+2,X
+                ADC     #0
+                STA     f:TIMNXT+2,X
+                INX
+                CPX     #2
+                BNE     :-
+                BRA     @l
+@x:             RTS
+.endif
+
 .rodata
+.ifndef CPU816
 TIMHB:          .byte   FT_TICKHOOK, <TIMHK, >TIMHK, <1000, >1000 ; function 80: the hook, every 1,000 ms
+.endif
 DAYSPM:         .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 
 .segment "BRAM"

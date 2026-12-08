@@ -30,6 +30,11 @@
 ;   MSNOW     the millisecond counter, 32 bits: EVAREA's EV_MS read until two
 ;             reads agree (screen mode), else function 80's FT_COUNT
 ;
+; CPU816 (GW5, hw/future/gwbasic2.md, "Sound"): mu.s's calls are 816/snd.s's, on
+; OODOS 2.x's sound group, the card held from the first sound; BELLP its
+; SOP_BEEP; the waits for room sleep a millisecond between looks (TM_SLEEP);
+; MSNOW TM_MS's in both modes (816/bdos.s's FRAME): there is no event area.
+;
 ; And the resident core's and the home block's hand-offs (7f's U1; their code
 ; is p7/event.s's):
 ;
@@ -74,6 +79,9 @@
 .export PLYST, BLKNEW, FLUSH, GWCNT, TH0
 .import FCERR, SNERR, ADVERR, GETIN2, SYNCHR, FRMEVL, CHRGTR, FRCSNG, FMULS, CHKINT
 .import SCRMOD, EVAREA, TIMON, TIMOFP, PLYN, COMRST
+.ifdef CPU816
+.import BEEP816, SLEEP1                ; (GW5: 816/snd.s)
+.endif
 .ifdef CPU816                          ; (CPU816: P5's seed.s exports GXP to bank B's link, so oolib.inc's
 GXP7            = GXP                  ;   .globalzp exports this name, not GXP again)
 .define GXP     GXP7
@@ -126,10 +134,14 @@ BEEPP:          JSR     BELLP
                 JMP     CHKINT
 BELLP:          LDA     #1             ; sound used this run (answer 20)
                 STA     SNDUSE
+.ifdef CPU816
+                JMP     BEEP816        ; (GW5: the sound group's SOP_BEEP, 816/snd.s)
+.else
                 LDA     #<BEEPB
                 LDX     #>BEEPB
                 LDY     #O_SOUND
                 JMP     BDOS
+.endif
 
 ; SOUNDS: SOUND x,y. x an integer, at least 37 (Illegal function call
 ; below), y the duration in clock ticks (18.2 a second), a single: 0 the
@@ -442,6 +454,9 @@ WAITQ:          JSR     GWCNT
                 LDA     WLIM
                 CMP     GWC
                 BCS     @x
+.ifdef CPU816
+                JSR     SLEEP1         ; (GW5: a millisecond's sleep between looks, TM_SLEEP: 816/snd.s)
+.endif
                 JSR     CHKINT
                 BRA     WAITQ
 @x:             RTS
@@ -576,6 +591,9 @@ FLUSH:          LDA     BLKN
                 CMP     #PE_FULL
                 SEC
                 BNE     @x
+.ifdef CPU816
+                JSR     SLEEP1         ; (GW5: as WAITQ)
+.endif
                 JSR     CHKINT
                 BRA     @try
 @sent:          CLC
@@ -593,7 +611,9 @@ FLUSH:          LDA     BLKN
 ; EV_MS, read until two reads agree (the Programmer's Guide, chapter 8: the
 ; interrupt may write it between two bytes); console mode, which opens no
 ; event area: function 80's FT_COUNT, its block's +1-4.
-MSNOW:          BIT     SCRMOD
+MSNOW:
+.ifndef CPU816                          ; (GW5: 2.x has no event area: TM_MS in both modes, 816/bdos.s's FRAME)
+                BIT     SCRMOD
                 BPL     @con
 @r:             LDA     EVAREA + EV_MS ; (each step changes the low byte, so a
                 STA     MSN            ; low byte that reads the same after the
@@ -607,6 +627,7 @@ MSNOW:          BIT     SCRMOD
                 CMP     MSN
                 BNE     @r
                 RTS
+.endif
 @con:           LDA     #<FTCB
                 LDX     #>FTCB
                 LDY     #O_FRAME
@@ -626,7 +647,9 @@ BLKHDR:         .byte   1, $01, 0, 0, 0, 0, 0, 0 ; a note block: version 1, voic
 ; so .0015 as read is in range), and 65,535.
 DLIM:           .byte   $77, $44, $9B, $A5
                 .byte   $90, $7F, $FF, $00
+.ifndef CPU816
 BEEPB:          .byte   SN_BEEP, <800, >800, <250, >250 ; function 82: the bell
+.endif
 
 .data
 ; GWSTS.ASM's PLAY state (GWRAM.ASM's BEATS ... MMODE), SNDINI's defaults;

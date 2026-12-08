@@ -162,8 +162,9 @@ test-ooap: $(BUILD)/flat.bin $(BUILD)/run6502
 # --- OODOS 2.x's GW-BASIC (hw/future/gwbasic2.md; stage GW1) ------------------------------------------------------
 #
 # The same sources assembled with -D CPU816 (gwbasic.inc, "OODOS 2.x: the 65816 build") into $(B8): code bank A
-# (the resident core, P1-P4, P8, 816/start.s, 816/bdos.s, 816/dos.s, 816/scrram.s and 816/main.s) and code bank B
-# (P5-P7, 816/binit.s, 816/synchb.s and 816/scr.s, and P5's and P7's OOLIB modules, assembled -D CPU816 too), each one link (816a.cfg,
+# (the resident core, P1-P4, P8, 816/start.s, 816/bdos.s, 816/dos.s, 816/scrram.s, 816/main.s and 816/devram.s)
+# and code bank B (P5-P7, 816/binit.s, 816/synchb.s, 816/scr.s, 816/gfx.s, 816/snd.s and 816/sio.s; GW5 dropped P7's
+# OOLIB modules, mu.s and physof.s, for 816/snd.s on the sound group), each one link (816a.cfg,
 # 816b.cfg), the far calls across by thunks (tools/gw816.py); GWBASIC.816 is the two (GW2, below). `make` builds
 # them and runs
 # their gates, beside 1.x's: tools/native.py (the native-mode check, on each bank and on the bank linked a page
@@ -180,11 +181,12 @@ BASEB       = 0x030000
 BASEF       = 0x040000
 SHIFTA      = 0x020100
 SHIFTB      = 0x030100
-A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s 816/dos.s 816/scrram.s 816/main.s
-B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s 816/scr.s 816/gfx.s
+A816_SRC    = $(RES_SRC) $(sort $(wildcard p1/*.s p2/*.s p3/*.s p4/*.s p8/*.s)) 816/start.s 816/bdos.s 816/dos.s 816/scrram.s 816/main.s \
+              816/devram.s
+B816_SRC    = $(sort $(wildcard p5/*.s p6/*.s p7/*.s)) 816/binit.s 816/synchb.s 816/scr.s 816/gfx.s 816/snd.s 816/sio.s
 A816_OBJ    = $(A816_SRC:%.s=$(B8)/%.o)
 B816_OBJ    = $(B816_SRC:%.s=$(B8)/%.o)
-B816_LIB    = $(B8)/lib/mu.o $(B8)/lib/physof.o
+B816_LIB    =
 INCS816     = $(INCS) $(BUILD)/os2.inc
 
 # OODOS 2.x's names (oodos2/include/os.inc) for the 2.x OEM layer (816/), less the one 1.x's oodos.inc has too.
@@ -232,7 +234,7 @@ endef
 $(eval $(call LINKS816,$(B8),$(A816_OBJ),$(B816_OBJ) $(B816_LIB),0x10000,0xFFFF))
 
 $(B8)/native.ok: $(B8)/gwa.bin $(B8)/gwa1.bin $(B8)/gwb.bin $(B8)/gwb1.bin tools/native.py
-	$(PYTHON) tools/native.py --pending --bank A=$(B8)/gwa.bin,$(B8)/gwa.map,$(B8)/gwa.lbl,$(B8)/gwa1.bin \
+	$(PYTHON) tools/native.py --bank A=$(B8)/gwa.bin,$(B8)/gwa.map,$(B8)/gwa.lbl,$(B8)/gwa1.bin \
 	    --bank B=$(B8)/gwb.bin,$(B8)/gwb.map,$(B8)/gwb.lbl,$(B8)/gwb1.bin > $@.out || { cat $@.out; exit 1; }
 	@grep "^native.py" $@.out; mv $@.out $@
 $(B8)/size.ok: $(B8)/gwa.bin $(B8)/gwb.bin tools/gw816.py
