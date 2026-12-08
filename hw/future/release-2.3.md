@@ -2,7 +2,8 @@
 
 Prepared 2026-12-08 on branch `release/2.3`, off main 413b3fb (build 36), on the owner's word that day ("prepare 2.3"),
 as [release-2.2.md](release-2.2.md) was. **Not released:** the merge, the tag `oodos-2.3` and the upload wait for the
-owner's word, and for an answer to [the one fault found](#found-ino_take).
+owner's word, and for an answer to the two faults found, [`INO_TAKE`](#found-ino_take) and
+[the serial card's report](#found-the-serial-cards-report).
 
 **OODOS 2.3, build 37.** `OS_TITLE` "OODOS 2.3", `OS_MINOR` 3, `OS_BUILD` 37, `OSVF_DEV` clear: the banner's first line
 reads "OODOS 2.3 build 37", `OS_VERSION` returns A `$0203`, and `VER` says "OODOS 2.3 build 37; ROM BIOS 0.11; the shell
@@ -72,6 +73,21 @@ doesn't show it:** it throws the extra keys away as it ends.
 is in `in_char`: compare the owner with the foreground (`k_fg`) rather than with the process on the CPU. It isn't made
 here, being a change to the kernel and not a release slip; the books' wording of `INO_TAKE` is left as 2.2's.
 
+## Found: the serial card's report
+
+**Once in the full check, the shell said "OODOS: an IRQ with no driver, from module 6; its card silenced"** in the middle
+of `test_oo2_redir`'s `a_full_volume_is_a_short_count`, which failed on the extra line. The suite passed on its rerun
+with the same seed. That case alone passed six more times on this branch and six on main, so main wasn't seen to fail,
+but this branch's kernel differs from main's only in its version.
+
+Not proved, but the likely cause, by reading `kbd.s`'s `ser_irq`: it serves COM1, then looks whether the card still
+interrupts, and a byte that comes or goes between the two is counted as nobody's. If so the line is false and little is
+lost: COM1 stays on and is served at once, and COM2's interrupt goes off only if no program has it open. 2.2 had the
+same test; P6b put COM1's sending before it, which makes the gap longer.
+
+Also by reading, and **not seen:** `c1_tx` may read "not empty yet", then clear the empty interrupt that came a moment
+later, unserved. COM1's output would then stop until the next key on COM1. It deserves a look with the other.
+
 ## What changes for a 2.2 user
 
 - **`<` and `>` on a line** redirect, in Startup too: `ECHO a > b` makes a file `b`. A word starting `2>` likewise.
@@ -106,3 +122,26 @@ The owner has already approved those marked *.
 
 Nobody at once. A user who wants 2.3 writes the new card. ooe-6502's Mac app, the site's OO-2 page and oocc's suites pin a
 card, and can move with changes of their own.
+
+## The gate
+
+- **`tools/check.sh` in full,** once, at 24e2c65 (2026-12-08, under the gate lock, `OODOS_SEED=2715014532`, 5 min 5 s;
+  ooe-6502 `f8e5ff4`, the test API 0.12.0, kit `oo2/0.11`): every step ok but `oo2-tests`, 20 of 22 suites. `oo2_call`
+  failed on a version string not yet moved (`02.02`), and `oo2_redir` [as above](#found-the-serial-cards-report).
+  c995745 moved the string, a line of a test and nothing else; both suites then passed, rerun by name. The check wasn't run whole again.
+- **oobasic's `make test-oo2`,** once, its main `9538e52` against 24e2c65 (`OODOS_SEED=824118842`, 4 min 2 s): 16 of 16.
+
+## The card
+
+`make -C oodos2 card OUT=<dir>` from c995745, copied as `oodos2-2.3.img` (17,237,504 bytes, as 2.2's) and compressed by
+`gzip -9 -k`; `oodos2-2.3.sha256` holds both lines. The card isn't byte-reproducible, so these belong to the one image
+built for this record. A fix to either fault found means a new image:
+
+- the image, `oodos2-2.3.img`: `963a6c27809007ce9770d582141dcb7a3e52b5306e33ab26731841fb5ab4d0e8`;
+- the gzip, `oodos2-2.3.img.gz` (212,981 bytes): `6d63b6d922930a3017b677887604aa876674cffa5706074d35fcd8465718cbb8`.
+
+**Booted** through the test API (a one-off outside the repo, with `kernel_rig.h`'s `Boot`), typed on the USB keyboard:
+on kit `oo2/0.11`, and on `oo2/0.12` (ooe-6502's main's, on the same emulator build). The banner's first line "OODOS 2.3
+build 37", SYSTEM.OOF mounted, the prompt; `VER` as above, with ROM BIOS 0.11 and 0.12; `/SYSTEM/SHELL.816 &` listed by
+`JOBS` as process 3 and ended by `KILL 3`; `DIR > LIST.TXT` read back by `TYPE`; `OOBASIC` up with 60,441 bytes free,
+`/Demos/FIB` run to its 20th term, and `SYSTEM` back to the prompt. The sha256s checked after it.
