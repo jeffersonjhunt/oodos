@@ -694,7 +694,9 @@ TEST(a_hold_waited_off_owes_no_round_and_a_hog_still_owes_it)
                        {"50 ms, then TM_SLEEP 1", "frames 6 50 45 1\n", true, 2}};
     for (const auto &c : cases)
     {
-        m.begin("vid 1\nstart " + CMD + "SPIN.816\nsleep 500\n" + std::string(c.script) + "vid 0\nkill 4\nwait 4\n");
+        // ("frames 1 0 0": no hold, the next vertical blank waited for, so the first hold starts at a frame's start.)
+        m.begin("vid 1\nstart " + CMD + "SPIN.816\nsleep 500\nframes 1 0 0\n" + std::string(c.script) +
+                "vid 0\nkill 4\nwait 4\n");
         REQUIRE(m.step_until([&] { return m.holding(3); }, 5000));
         for (unsigned i = 1; i < 6; ++i)
         {

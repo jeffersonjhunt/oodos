@@ -655,6 +655,20 @@ Build 36, 2026-12-08, to the plan above and questions 19-21. What it decided or 
   `cf_get` go through group `$03`'s own calls, so a pipe's handle works there, but they hold the file lock over the
   call: a pipe's sleep has to let it go. A write that fails is a short count to the console calls, not an error code.
 
+### The keys' and the serial card's fixes, as built (`fix/keys-serial`, build 37, 2026-12-08) ###
+
+Found preparing 2.3:
+
+- **`INO_TAKE`** went by the process on the CPU when a key came, so an owner asleep in a call (P3, P6b) had its keys go
+  to the console too, and to the shell when it ended. It goes by the foreground now (`k_fg`), as section 7 has it. It
+  was the only test of the running program left in an interrupt's path; the devices' other owners are told by the
+  caller of a system call.
+- **`ser_irq`** took a byte that came after it had emptied COM1, or a FIFO that emptied, for an interrupt with no
+  driver ("module 6; its card silenced"), and a second for a stuck card, which halts. It serves its own sources again,
+  up to eight times, before it says so (`ser_serve`).
+- **`c1_tx` and `so_tx`** read IIR after LSR, so THR emptying between the two lost its interrupt and the ring stopped,
+  until the card's next interrupt (a key on COM1, say). No tick or timeout would have started it again. They read IIR first.
+
 ## 8. Memory ##
 
 **Bank 0's pool limits how many processes fit.** The pool is `$0000-$F7FF`, 248 pages (`kernel.inc:81`). Today the

@@ -197,13 +197,15 @@ sio_end:
 ; so_tx: (P6b) the handler's side of the transmit ring, interrupts off: with bytes waiting, (under flow control, CTS
 ; read: held off, THR-empty's interrupt off and the modem status's on, for CTS's return) up to UART_FIFO of them into
 ; THR while it is empty; the ring empty, both interrupts off; the room a writer or a drain waits for come, it is woken.
-; Then IIR read, which clears a THR-empty interrupt not taken. A, X and Y changed.
+; IIR is read first, which clears a THR-empty interrupt, then LSR: THR emptying after IIR is either seen in LSR or
+; interrupts again, never lost. A, X and Y changed.
 so_tx:
         .a8
         .i16
+        lda     f:COM2 + UART_IIR
         lda     so_ier
         and     #UART_IER_THRE | UART_IER_MODEM
-        jeq     @iir
+        jeq     @ret
         A16
         lda     so_th
         cmp     so_tt
@@ -248,19 +250,18 @@ so_tx:
         sta     f:COM2 + UART_IER
 @want:  A16
         lda     so_want
-        beq     @iir16
+        beq     @ret16
         jsr     so_free
         cmp     so_want
-        bcc     @iir16
+        bcc     @ret16
         stz     so_want
         A8
         lda     #1
         sta     so_ok
         lda     #WQ_SIOTX
         jsr     k_wakeq
-@iir16: A8
-@iir:   lda     f:COM2 + UART_IIR
-        rts
+@ret16: A8
+@ret:   rts
 
 ; so_free: (P6b) A the transmit ring's free bytes. A16. X and Y kept.
 so_free:
