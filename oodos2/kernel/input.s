@@ -22,7 +22,7 @@
 ; next event put carries IEF_LOST.
 ;
 ; The console's keys (PROPOSED, P3): the card's character still goes to the console's queue, as it does with no
-; owner, unless the owner opened with INO_TAKE and it is the running program: then the character is in its events
+; owner, unless the owner opened with INO_TAKE and it is the foreground (k_fg): then the character is in its events
 ; only. A child it runs (PROC_RUN) has the console's keys as usual. Break stays the card's NMI (KBCFG's bit 7 isn't
 ; touched).
 ;
@@ -245,7 +245,7 @@ in_service:
 
 ; in_char: A (8 bits) KEY's character (bit 7 gone), the strobe cleared, after in_service's pass (or with no owner).
 ; Put in the pass's last press, or (none) made a repeat event, when the owner wants keys. Carry set if the console
-; mustn't have it (INO_TAKE, the owner running); else clear. A, X and Y changed.
+; mustn't have it (INO_TAKE, the owner the foreground); else clear. A, X and Y changed.
 in_char:
         .a8
         .i16
@@ -285,7 +285,8 @@ in_char:
 @console:
         bit     in_flags
         bpl     @fed
-        jsr     dv_id                  ; the running program: if it is the owner, the key is its alone
+        ldx     k_fg                   ; the foreground, on the CPU or asleep: if it is the owner, the key is its alone
+        lda     a:PR_ID,x
         cmp     in_own
         bne     @fed
         sec

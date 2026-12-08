@@ -2922,7 +2922,7 @@ owner that holds the sound card too and asks for them ([chapter 9](09-sound.md#e
 
 #### Entry
 
-X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`, and `INK_SOUND` `$20`, the sound card's events; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the running program.
+X `$1200`. A's low byte the kinds of event wanted (`INK_KEY` `$01`, `INK_MOUSE` `$02`, `INK_GAME` `$04`, `INK_DEVICE` `$08`, `INK_PAD` `$10`, and `INK_SOUND` `$20`, the sound card's events; any of them, or none), its high byte flags: `INO_TAKE` (`$0100`), the USB keyboard's characters kept from the console while the owner is the foreground ([chapter 2](02-programs.md#programs-side-by-side); before OODOS 2.3, the running program).
 
 #### Exit
 
@@ -2934,7 +2934,7 @@ Carry clear, A 0. The caller owns the device: its queue empty, the kinds asked f
 
 #### Side effects
 
-The card's repeat, layout, lights and mouse settings are saved, to be put back at the close (from interface 3, on a card whose firmware has Caps Lock, Caps Lock too). Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner runs are in its events only (a program it runs has the console as usual).
+The card's repeat, layout, lights and mouse settings are saved, to be put back at the close (from interface 3, on a card whose firmware has Caps Lock, Caps Lock too). Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner is the foreground, waiting in a call or not, are in its events only (a program it runs has the console as usual).
 
 #### C
 

@@ -249,17 +249,19 @@ c1_fill:
 
 ; c1_tx: (P6b) the serial card's handler's (kbd.s's ser_irq), interrupts off: while COM1's ring holds bytes and THR
 ; is empty, up to UART_FIFO of them into it; the ring empty, THR-empty's interrupt off; the room the console lock's
-; holder waits for come, it is woken. Then IIR read, which clears a THR-empty interrupt not taken (so it never holds
-; the card's line). A, X and Y changed.
+; holder waits for come, it is woken. IIR is read first, which clears a THR-empty interrupt (so it never holds the
+; card's line), then LSR: THR emptying after IIR is either seen in LSR or interrupts again, never lost. A, X and Y
+; changed.
 c1_tx:
         .a8
         .i16
+        lda     f:COM1 + UART_IIR
         lda     c1_ier
         and     #UART_IER_THRE
-        beq     @iir
+        beq     @ret
         lda     f:COM1 + UART_LSR
         and     #UART_LSR_THRE
-        beq     @iir
+        beq     @ret
         jsr     c1_fill
         A16
         lda     c1_tail
@@ -272,23 +274,22 @@ c1_tx:
         sta     f:COM1 + UART_IER
 @want:  A16
         lda     c1_want
-        beq     @iir16
+        beq     @ret16
         lda     #C1_RING
         clc
         adc     c1_tail
         sec
         sbc     c1_head                ; the free bytes
         cmp     c1_want
-        bcc     @iir16
+        bcc     @ret16
         stz     c1_want
         A8
         lda     #1
         sta     c1_ok
         lda     #WQ_C1TX
         jsr     k_wakeq
-@iir16: A8
-@iir:   lda     f:COM1 + UART_IIR
-        rts
+@ret16: A8
+@ret:   rts
 
 ; --- (P6b) group $01's writes: CON_OUT and CON_WRITE (oscall.s's table), by lines --------------------------------
 ; A, X and Y 16 bits, the kernel's D and data bank, the kernel lock held: as any handler.
