@@ -1,7 +1,7 @@
 #!/bin/sh
 # oocc.sh: oocc, the C compiler OODOS 2.x's C moves to (hw/future/d2-switch.md, stage DS1), built from its pinned
 # commit's source on this machine and cached per pin; never on PATH. oocc's tools keep cc65's names (cc65, ca65,
-# ld65), while the kernel, 1.x and GW-BASIC are built by the system's cc65 2.19 from PATH, so oocc's are always
+# ld65), while the kernel, 1.x and OOBASIC are built by the system's cc65 2.19 from PATH, so oocc's are always
 # called by the full path this prints.
 #
 #   oocc.sh                      oocc at OOCC_PIN built (the first time) and its directory printed: bin/cc65,

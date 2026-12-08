@@ -1,1 +1,0 @@
-10 PRINT LEFT$("ABC",-1)

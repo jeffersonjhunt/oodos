@@ -1,0 +1,22 @@
+OOBASIC, the program OOBASIC.816 in this folder, is an altered version of
+Microsoft GW-BASIC. It translates the source Microsoft released, GW-BASIC as
+of 1983, from the 8086 to the 65C816. It isn't the original, and Microsoft
+neither made it nor supports it.
+
+Two licences apply to OOBASIC, both MIT, and both are below: Microsoft's, to
+what is derived from GW-BASIC, and the OOBASIC project's, to the rest of the
+program and to the BASIC programs in /Demos.
+
+The font is under neither. OOBASIC.816 carries a copy of it, and so does
+BOOT.BIN, OODOS's kernel:
+
+    IBM VGA 8x16, from The Ultimate Oldschool PC Font Pack by VileR
+    https://int10h.org/oldschool-pc-fonts/
+
+It is converted to the OO-2's format, its glyphs unchanged, under the Creative
+Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0). That
+licence is the file LICENSE-FONT.TXT, beside this one, and is at
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Whoever passes OOBASIC.816 on passes both files on with it.
+

@@ -3,10 +3,11 @@
 Read this before writing a program, a driver or a test for OODOS on the OO-1. It is short on purpose: the books in
 [docs/](docs/README.md) are the reference, and [hw/](hw/) is the design record behind them.
 
-This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI,
-GW-BASIC and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
-OO-2: 2.2, the current release (tag `oodos-2.2`, 2026-12-06; the shell's Tab), 2.1 before it (tag `oodos-2.1`; both add to 2.0's interfaces), and 2.0, which froze them (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS
-or GW-BASIC.
+This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI
+and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
+OO-2: 2.2, the current release (tag `oodos-2.2`, 2026-12-06; the shell's Tab), 2.1 before it (tag `oodos-2.1`; both add to 2.0's interfaces), and 2.0, which froze them (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS.
+**BASIC is the oobasic repository's** (GW-BASIC's code and tests went there, 2026-12-08): OODOS takes it at a pin,
+`OOBASIC_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt), and keeps one quick suite of it, `oo2_basic`.
 
 **The OO-1's register map is [`oo1/`](oo1/MANIFEST):** a frozen copy of oo-1 v1.0's `backplane/bios/backplane.inc`
 and `backplane/oohw/` (oo-1 `6fc7fdc`), what OODOS 1.x builds against. It isn't edited here; the hardware, the ROM
@@ -194,7 +195,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   `put_m()` puts a `.COM` on `M:`, and `cmd("m:name")` types it at the prompt and returns what it printed.
   [`test/test_docs_examples.cpp`](test/test_docs_examples.cpp) is the smallest suite that does this. The emulator
   is the ooe-6502 repository's now, and these build against its test API: until oodos takes that, they aren't
-  built or run here (nor `make -C oodos check`'s `run6502` case or GW-BASIC's `make test`). The rig boots
+  built or run here (nor `make -C oodos check`'s `run6502` case). The rig boots
   [`test/sd/oodos.sparse`](test/sd/), OODOS's own test card, with `oodos/diskdefs`.
 - **Check** as "Testing: in proportion to the change" says, below.
 - **A program in a book** goes in [docs/examples/](docs/examples/) with its expected output, and the book shows it

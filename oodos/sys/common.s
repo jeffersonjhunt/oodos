@@ -14,7 +14,7 @@
 ;   STUB    the BDOS's entry ($BFFD jumps here, $0203 jumps there); 59 goes
 ;           to the loader instead, by LDOOR
 ;   WARM    the warm boot: the program's windows, a fresh stack, the CCP
-;   FARCALL a call into another block through W3 (from oodos/spike/gwbasic/farcall.s)
+;   FARCALL a call into another block through W3 (from the GW-BASIC size spike)
 ;   NMI and the vectors; IRQ, the interrupt dispatcher, is irq.s's (L1)
 ;
 ; Common memory keeps no state but FARCALL's operand, one slot for every
@@ -285,7 +285,7 @@ WARM:           SEI
 
 .assert BANK_SYS = 0, error, "WARM's STZs set bank 0"
 
-; FARCALL, the spike's (oodos/spike/gwbasic/farcall.s), unchanged but for
+; FARCALL, the GW-BASIC size spike's, unchanged but for
 ; where it lives. Found through function 72.
 ;
 ;   JSR FARCALL / .byte block / .word target

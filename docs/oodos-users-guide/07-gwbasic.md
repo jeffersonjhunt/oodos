@@ -439,7 +439,7 @@ Cassette BASIC's statements (MOTOR, CAS1:) aren't the OO-1's, as they aren't Adv
 
 ## Programs to try
 
-These are in the OO-1's sources, in `basic/`, and the demo card has them on A: beside it
+These are in the oobasic repository, at its tag `oobasic-1.0`, in `demos/`, and the demo card has them on A: beside it
 (`FRACTALGFX.BAS` as `FRACTALG.BAS`). Each runs from its name: `GWBASIC TUNE`, or `RUN "TUNE"` at `Ok`.
 
 | Program | What it does | Needs |
@@ -458,7 +458,6 @@ These are in the OO-1's sources, in `basic/`, and the demo card has them on A: b
 
 Two were written for the OO-1. TUNE plays four phrases in music foreground, each PLAY waiting for its notes:
 
-<!-- listing: ../../basic/tune.bas -->
 ```
 10 REM TUNE.BAS: a short tune of our own for PLAY, on the OO-1's sound card
 20 REM Four phrases in music foreground (MF): each PLAY waits for its notes.
@@ -480,7 +479,6 @@ SUNSET13 draws in SCREEN 13, with colours from its fixed palette, then waits for
 line off first (KEY OFF), since that line is the text's last row, 30, over the sea, and on again (KEY ON) back in
 SCREEN 0:
 
-<!-- listing: ../../basic/sunset13.bas -->
 ```
 10 REM SUNSET13.BAS: a picture in SCREEN 13, the OO-1's 640 x 480 in 256 colours
 20 REM SCREEN 13 has SCREEN 10's palette: 0-15 the CGA colours, then colour
