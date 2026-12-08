@@ -1,6 +1,7 @@
 # D2-switch: OODOS 2.x's C from vbcc to oocc #
 
-**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`), DS2 is merged (`4e8888e`), DS2b, a stage the owner added on 2026-12-07, is merged (`08d7638`); DS3 is built on `feat/ds3-progs-oocc`: "DS1, as built" to "DS3, as built", at the end.** The owner ruled on 2026-12-07:
+**Status: approved (the owner, 2026-12-07: "as recommended, merge the plan and start DS1 after P4"); the answers are at the end. DS1 is merged (`3312e1f`), DS2 is merged (`4e8888e`), DS2b, a stage the owner added on 2026-12-07, is merged (`08d7638`); DS3 is merged (`6fef7c9`); DS2c, the pin moved to oocc `abff4c2a` (ask 6 fixed), is built on
+`feat/ds2c-oocc-pin`: "DS1, as built" to "DS2c, as built", at the end.** The owner ruled on 2026-12-07:
 "switch D2 to oocc and plan D2-switch". [D2](oodos2.md#d2-the-c-compiler-and-the-c-abi) had been "keep vbcc for now,
 and revisit after oocc programs run under OODOS"; oocc's C6 did that (oocc's suites run as `.816` programs on the
 published card). This record is the switch: what uses vbcc today, which of oocc's data models the kernel's C takes
@@ -344,6 +345,7 @@ ca65 and independent.
 | **DS2. OOFS.BIN by oocc** (`feat/ds2-oofs-oocc`) | `head.s` in ca65; `oofs.cfg`; the Makefile and its bank table; `build.sh oofs`'s oocc path (or `oocc.sh`); OOFS.BIN by oocc by default; `fs_rig.h` reading ld65's labels; the crossing case | the whole oo2 suite; `test_oo2_fs` (volumes against the host's, `fsck.oofs`), `test_oo2_cpm`, `test_oo2_run` (the loader), `test_oo2_shell`; the new case; vbcc's OOFS.BIN through the whole suite once; the figures (section 5) | DBR wrong: every static read goes astray, so `fs_init` fails and the boot says "OOFS.BIN didn't start"; a layout drift: the compile-time checks; a miscompile: a volume unlike the host's; a lost callback: the block tests; a bank overflow: ld65's error; the file stack: P2's guard word (if it covers the file stack; else DS2 adds it) |
 | **DS2b. The pin moved; OOFS.BIN on oocc's freestanding library** (`feat/ds2b-oocc-free`; added by the owner, 2026-12-07) | `OOCC_PIN` to oocc `6be65386` (section 8's asks 1 and 3 delivered); `oocc.sh` checks the freestanding library is built; `OOFS.BIN` linked with `native816-free-large.lib` instead of `oo2-large.lib`, `head.s` no longer exporting the model's mark, and saying which of the kernel's steps meet each duty oocc's doc gives an entry | the whole oo2 suite (as a pin move, the owner's answer 3); the figures beside DS2's, reported | a duty of the entry's unmet: the suite's file tests (DS2b's must-fail); a library module that reaches outside the library: ld65's unresolved external |
 | **DS3. The programs by oocc** (`feat/ds3-progs-oocc`) | `oscall.s` in ca65 and `os.lib`; the shell and the C test programs by `cl65 -t oodos`; VIDT's, SNDT's, DEVT's and MEMT's call of a `BRK` in data, and TWO's banks of `main`, through an integer (oocc refuses a cast between a data and a function pointer, and taking `main`'s address); `cmds.c`'s five unused parameters (oocc warns, and a warning fails the build); `oodos2/Makefile`'s card; README; the Guide's chapter 4 (building with oocc, the 64-byte direct page, no `dpcall.py`) and the vbcc lines of chapters 2, 6 and 8 made compiler-neutral; an `os.h` probe in step 9: every block's `sizeof` and offsets under oocc against os.inc's | the whole oo2 suite: `test_oo2_shell`, P4's `test_oo2_jobs`, `test_oo2_sched` (LETTER, STRESS), `test_oo2_run` (TWO, LAUNCH), `test_oo2_call` (CTEST, its direct page case), `test_oo2_dev`, `_video`, `_sound`, `_memory`; `make -C docs check`; vbcc's programs through the whole suite once | the shell's start (its command line, Startup's): `test_oo2_shell`; an exit code: `test_oo2_run`; a block's layout: the probe and each group's suite; the shell's stack: the guard word at its foot ends it as a fault |
+| **DS2c. The pin moved: ask 6 fixed, `-O`'s `r4`-`r7`** (`feat/ds2c-oocc-pin`; the owner relayed oocc's go-ahead, 2026-12-07) | `OOCC_PIN` to oocc `abff4c2a` (section 8's ask 6 fixed; oocc's step 3: `-O` keeps values in `r4`-`r7`, `$10`-`$1F` of the C's direct page, callee-saved); FSTEST's nested conditional back; CTEST's regression for ask 6; the assembly at a C direct page audited | the whole oo2 suite (as a pin move); `test_oo2_call`'s CTEST lines; `test_oo2_fs` (volumes against the host's, fsck, the direct-page guard); the figures beside DS2b's, reported | ask 6 back: CTEST's lines and FSTEST's mounts (the must-fail at `6be65386`); assembly that changes `$10`-`$1F` of a C page: values lost across a call, a volume unlike the host's |
 | **DS4. A release on oocc** (the next release's branch, 2.3's `release/2.3` if it is next) | The release built and gated on oocc; vbcc's build through the whole oo2 suite once beside it; the release record gives both builds' OOFS.BIN and shell sizes and the pin | the release's own steps | a difference between the builds: the two runs' results, compared |
 | **DS5. vbcc removed** (`chore/ds5-drop-vbcc`) | Section 6's list, on the owner's word after DS4 | the gate; `make -C docs check`; `grep -ri vbcc` leaves only records and history | something still reached vbcc's files: the gate's builds |
 
@@ -353,8 +355,8 @@ ca65 and independent.
 ## 8. What oocc is asked for ##
 
 Asks for oocc's agent, relayed by the owner. **None blocks DS1;** the first is wanted before DS2. **Asks 1 and 3 are
-delivered** (oocc `main` `6be65386`, "oodos's asks 1 and 2" in oocc's numbering; taken by DS2b, below); 2, 4 and 5 are
-open, and (DS3) 6.
+delivered** (oocc `main` `6be65386`, "oodos's asks 1 and 2" in oocc's numbering; taken by DS2b, below); **ask 6 is
+fixed** (oocc `main` `abff4c2a`; taken by DS2c, below); 2, 4 and 5 are open.
 
 1. **A freestanding large-model start for an image with no `crt0`.** OOFS.BIN is entered by the kernel, not by a
    program's start: it needs `string.h`'s functions and the runtime helpers, no system layer, no heap, no `crt0`,
@@ -385,7 +387,23 @@ open, and (DS3) 6.
    inner conditional's first arm jumps into the constant's widening, so its result's high word (a pointer's bank) is
    replaced (`ldx #$0000`; for a `long`, the 0's sign extension). Found by FSTEST (DS3, below); a cast on the 0, or
    the inner conditional on its own, compiles right. Wanted before the next pin move: OODOS's C has no other case of
-   it today (DS3's scan), but nothing stops a new one.
+   it today (DS3's scan), but nothing stops a new one. **Fixed** (DS2c): oocc `54ea18434` ("a nested ?:'s end stays
+   off the outer true arm's conversion"), merged at `abff4c2a`, in both models, plain and `-O`. FSTEST has its
+   nested conditional back, and CTEST holds the shape (DS2c, below).
+
+**Open at oocc: H1 and H2** (oocc's own report, relayed 2026-12-07, during DS2c). Two miscompiles in `abff4c2a` and
+every earlier oocc; vbcc's builds aren't affected. Not asks: oocc found them and is fixing them.
+
+- **H1:** a conditional used as the address of a store, in a statement of its own: `*(c ? &a : &b) = x;`, and the
+  variants `(c ? p : q)->field = x;`, `*(c ? p : q) += x;`.
+- **H2:** indexing an array member of a small struct that is a value, returned by a function or by a conditional:
+  `f().arr[i]`, `(c ? s : t).arr[i]`.
+
+**The rule for OODOS's C until a pin carries the fix:** no conditional in a store's address (its pointer or its
+index: compute it into a temporary first, or write if/else), and no member of a struct value that a call or a
+conditional returns (put the struct in a variable first). A rewrite names H1 or H2 in its comment, so it can be put
+back when the fix is pinned, as ask 6's was. **DS2c's scan** (below) found no H2 and one store with a conditional in
+its index, rewritten.
 
 **Not asked:** the code split itself (no file is near 60 KB); the large model's pointer kept in `r0` across accesses
 (C4(e)'s untried candidate) or any speed work (question 2); a missing library function (none: everything the link
@@ -657,3 +675,103 @@ asks, and `OOFS.BIN` switched to oocc's freestanding library.
   passed, step 9's probe among them.
 - **Build 29.** P5 merged first as build 28 (`6863c21`), so DS3, merged with it, is 29. P5's `COPYT.816` is built by
   oocc with the rest; oocc warned of an unused variable in `copyt.c` (vbcc hadn't), dropped.
+
+## DS2c, as built (`feat/ds2c-oocc-pin`, 2026-12-07) ##
+
+The pin moved on its own branch (the owner's answer 3), on oocc's go-ahead relayed by the owner (2026-12-07).
+
+- **The pin:** `OOCC_PIN` `abff4c2a2da83969ae217483109154490ca05a93`, oocc `main`'s merge of "oodos's ask 6, the
+  wrapped constant index, strnlen_s, the struct ?:", checked an ancestor of oocc's `origin/main`; built by `oocc.sh`
+  into a fresh `~/.cache/oodos/oocc-abff4c2a…` (about 2 seconds). It brings, besides ask 6's fix: oocc's r0 stages
+  (RegTrack, constant subscripts by Y, and step 3, `-O` keeping a loop's values in `r4`-`r7`); `jmp_buf` from 8 bytes
+  to 24; a constant index past its array folded modulo 2^16 rather than failing to build; a struct-valued `?:` over 4
+  bytes no longer crashing the compiler; `strnlen_s`, in the freestanding library too. **No source change was needed
+  for it** beyond the two below.
+- **Warnings: none new.** OOFS.BIN's `fs.c`, `cpm.c` and `ld.c` (a warning fails them), liboofs at `OOFS_PIN`
+  (`warnings.txt` empty), `os.lib`, the shell and every C test program built clean. The warning oocc's note expected
+  for an unused initialised local isn't in this pin: a probe (`int y = 2;` never read) is silent under `3b32b042`,
+  `6be65386` and `abff4c2a` alike; only an uninitialised one warns ("defined but never used"), as before.
+- **The direct page: `$10`-`$1F` now the C's.** `-O` keeps values in `r4`-`r7` in 18 of OOFS.BIN's C files (`cpm.c`,
+  liboofs's `log.c`, `stream.c` and `btree.c` the most). The audit, on `origin/main` `11434a0` (P5, P6a and GW4
+  merged since `fb60b5c`), and again after P6b merged (`8750461`: the file lock a sleep lock, the console and serial
+  asleep; no new entry into or out of the C, its serial handler on `k_idp` as the others):
+  - **The kernel's entries into C:** `ofs_enter` (and its `oe_load`) sets D to `ofs_dp`, a page only the C uses,
+    after `phd`, and puts the kernel's back by `pld`; it touches nothing at D meanwhile. No other code in the kernel
+    calls OOFS.BIN's entries. A program's start is oocc's `crt0`.
+  - **The far entries C calls:** `bkf_*` (blk.s, P5's waits under them), `kf_alloc`, `kf_own`, `kf_free` (fs.s) and
+    `ktf_time` (rtc.s) each `phd`, `pea OS_DP`, `pld` before any direct-page access, and `pld` back; OS_CALL's
+    `os_entry` uses D (the caller's A) only for `tdc` while it takes the lock (`tsb k_lock`, an absolute address)
+    and moves to `OS_DP` before any variable. None writes the C's page.
+  - **The thunks:** `head.s`'s `_kb_*`, `_kt_time` and `_kp_*` touch no direct page. **`os.lib`'s `oscall.s`** uses
+    `r0` and `r1` (`$00`-`$07`) only.
+  - **What runs at a C page uninvited:** the interrupt dispatcher (`sysarea.s`'s `irq_disp`) pushes D and runs each
+    handler on its own (`IH_DP`); `nmi_k` reads only long or absolute addresses (`K_BRKP`, `k_lock`, `k_brk_at` in
+    the BSS; `k_ms_read`'s `t_flags`, a BSS byte) before it moves; `trap_k`, `fault` and `k_iexit` load `OS_DP`
+    first. A switch saves D in the frame and gives it back.
+  - **`setjmp`, `longjmp`, `jmp_buf`:** none, in oodos's C, the shell, the programs or liboofs at its pin.
+  - **vbcc and oocc objects:** never in one link. OOFS.BIN's map holds `head.o` (ca65) and oocc's objects and
+    `native816-free-large.lib`'s only; the programs link `os.lib` (oocc's) by `cl65`; vbcc's builds are only
+    `OODOS_CC=vbcc`'s, whole.
+  - **No GW-BASIC boundary:** it is assembly only.
+- **Ask 6:** FSTEST's mount line is `card ? 0 : own ? w[1] : w[2]` again, DS3's if/else gone. CTEST (`test_oo2_call`)
+  takes the shape twice, `zero ? 0 : one ? lp : lq` for a `long` (`0x12345678`) and `zero ? 0 : one ? pa : pb` for
+  a pointer, the conditions `volatile`, and says "nested ?:, a long's high word: 4660" and "nested ?:, the pointer
+  chosen: 1". **The must-fail**, the same sources under `6be65386` (scratch): CTEST says "a long's high word: 0" and
+  "the pointer chosen: 0", `test_oo2_call` fails its C program's case; and `test_oo2_fs` fails two cases (the golden
+  images and the read-write script: `mountown ... e=17`, E_BADNAME, the path's bank lost). Under `abff4c2a` both pass.
+- **H1 and H2** (oocc's, reported during DS2c; section 8, after ask 6). **The scan:** every C file oocc builds
+  (OOFS.BIN's `fs.c`, `cpm.c`, `ld.c` and their headers, liboofs's `lib/` and `include/` at `OOFS_PIN`, the shell,
+  `os.c` and `os.h`, and every program in `test/oo2/progs`, P6b's `lines.c` and `echo.c` among them), by a script (scratch) that blanks comments and literals,
+  splits statements at `;`, `{` and `}`, and lists (H1) each statement with a `?` before its top-level assignment
+  operator or with `++`/`--`, and (H2) each `.` member straight after a `)`; each hit read. 268 statements held a
+  conditional before P6b's merge, 269 after; 13 H1 candidates each time, all but one with the conditional on the
+  right of the store or in an `if`'s condition (liboofs's `btree.c`; after the merge, `lines.c`'s `l = *p ? *p++ : '?'`
+  in its place among them), and **one a store whose index is a conditional**: FSTEST's `aget`,
+  `buf[fa.vlen < sizeof buf ? (unsigned)fa.vlen : sizeof buf - 1] = 0`, not H1's exact shape but its address made by
+  a conditional, so rewritten with a temporary (a comment names H1). **H2: none** (no member of a call's or a
+  parenthesised conditional's value).
+- **The figures** (section 5; reported, not asserted; DS2's harness, a figures case and FSTEST's `ms` in a scratch
+  copy, the same card and script, two runs after the first). Today's main isn't DS2b's (P5's waits by interrupts
+  among the changes since), so both pins are measured on today's sources; DS2b's record is beside them:
+
+  | | DS2b (recorded) | today, oocc `6be65386` | today, oocc `abff4c2a` | `abff4c2a` / `6be65386` |
+  |---|---|---|---|---|
+  | a 4 KB create | 450 ms | 366-367 ms | 310-311 ms | 0.85 |
+  | a lookup (100 `FS_INFO`s) | 53.0 ms each | 53.3 ms each | 48.6 ms each | 0.91 |
+  | a 64 KB read | 4,073 ms | 2,356 ms | 2,327-2,328 ms | 0.99 |
+  | the whole script, cycles | 118,933,217-118,933,380 | 103,830,969-103,831,864 | 95,712,760-95,713,218 | 0.92 |
+  | `OOFS.BIN`'s file | 219,908 bytes | 219,908 | 219,294 | |
+  | its pages | 915 | 915 | 912 | |
+  | its code (four banks) | | 207,015 bytes | 195,500 | 0.94 |
+  | `LIBCODE` | 804 bytes | 804 | 812 (`strcpy` +2, `strlen` +6) | |
+  | banks 3-5 free | 471, 90, 83 bytes | 471, 90, 83 | 3,432, 3,647, 4,458 | |
+  | the file stack, deepest | 589 bytes of 8,192 | 589 | 677 (`r4`-`r7` saved) | |
+
+  The file is little smaller because bank 6 holds what moved little (the last code, the library and the data);
+  the code shrank 11.5 KB. vbcc `-O0`'s create and lookup (oocc's target for step 3) weren't measured on today's
+  main: vbcc's build isn't run (DS5 removes it).
+
+  The programs' files, the same sources under each pin (CTEST with the regression, FSTEST with the nested `?:`):
+
+  | program | `6be65386` | `abff4c2a` | change |
+  |---|---|---|---|
+  | SHELL | 60,210 | 58,828 | -1,382 |
+  | CTEST | 27,225 | 26,360 | -865 |
+  | FSTEST | 48,153 | 47,086 | -1,067 |
+  | LAUNCH | 33,641 | 32,502 | -1,139 |
+  | TWO | 28,508 | 27,606 | -902 |
+  | VIDT | 34,239 | 33,206 | -1,033 |
+  | SNDT | 44,862 | 43,196 | -1,666 |
+  | DEVT | 34,916 | 33,915 | -1,001 |
+  | MEMT | 32,339 | 31,341 | -998 |
+  | LETTER | 26,063 | 25,175 | -888 |
+  | STRESS | 28,059 | 27,181 | -878 |
+  | COPYT | 31,362 | 30,335 | -1,027 |
+
+- **The runs:** the whole oo2 suite on oocc `abff4c2a`, 22 of 22 (before the build number moved); the gate after P6b's merge
+  (`tools/check.sh`, `OODOS_SEED=1959748354`): every step passed (the oo2 suite 23 of 23, GW-BASIC's tests) but
+  `docs`, whose one failure was the Programmer's Guide's listing of `ctest.c`'s `main`, moved down 9 lines by the
+  regression (chapter 4's marker now `46-59`); `make -C docs check` passes with it.
+- **Build 32.** Taken as 31 off main (P6a's 30); P6b merged first as 31 (`8750461`), so DS2c, merged with it, is
+  32: `kernel.inc`'s history entry "DS2c, oocc abff4c2a", the User's Guide's `VER` line, `kernel_rig.h`'s title and
+  `test_oo2_call`'s and `test_oo2_shell`'s banners.
