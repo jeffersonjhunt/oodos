@@ -5,7 +5,6 @@ directory holds the work.
 
 - [`diskdefs`](diskdefs): OODOS's disk formats for cpmtools.
 - [`test/check_diskdefs.sh`](test/check_diskdefs.sh): checks them against cpmtools.
-- [`spike/gwbasic/`](spike/gwbasic/): the GW-BASIC size spike (phase 0).
 - [`Makefile`](Makefile), [`cfg/`](cfg/), [`include/oodos.inc`](include/oodos.inc), [`tools/`](tools/): building
   programs, below.
 - [`examples/`](examples/): programs, built by `make`.
@@ -96,7 +95,7 @@ make clean
 ```
 
 `make check` checks every program in the build, then the tools with its own hello and test programs. It runs
-hello on `spike/gwbasic/run6502` (the emulator's W65C02S), so it needs a C++ compiler too.
+hello on the emulator's W65C02S (`test/run6502.cpp`), so it needs a C++ compiler and ooe-6502's `components/` in `EMU` too.
 
 And phase 1's tooling:
 

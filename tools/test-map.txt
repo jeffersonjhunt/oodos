@@ -25,7 +25,6 @@ test/s1/                         none
 test/sd/                         model
 test/test_docs_examples.cpp      none
 test/oodos_rig.h                 none
-oodos/spike/                     none
 LICENSE                          none
 .gitignore                       none
 .gitattributes                   none

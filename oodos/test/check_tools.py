@@ -9,7 +9,7 @@ UF_DIRTY (OOUI S3).
 Every program make built in BUILD (build by default) is checked: its .PRL loaded at other pages
 against direct links there, and by the loader under memory it mustn't touch. The rest uses
 examples/hello.s, built here, and programs written here. Needs ca65, ld65, make and a C++
-compiler (spike/gwbasic's run6502, to run hello). Every negative prints what refused it. Ends
+compiler and the emulator's components/ in EMU (run6502.cpp, to run hello). Every negative prints what refused it. Ends
 PASS n, or FAIL n.
 """
 
@@ -26,7 +26,8 @@ ROOT = os.path.dirname(HERE)
 PRL_CFG = os.path.join(ROOT, "cfg", "prl.cfg")
 RSX_CFG = os.path.join(ROOT, "cfg", "rsx.cfg")
 COM_CFG = os.path.join(ROOT, "cfg", "com.cfg")
-SPIKE = os.path.join(ROOT, "spike", "gwbasic")
+RUN6502 = os.path.join(ROOT, "test", "run6502.cpp")
+EMU = os.environ.get("EMU", os.path.join(ROOT, "..", "..", "ooe-6502", "components"))
 LINKS = ((3, 0), (4, 2), (5, 5))  # the Makefile's: (page, zero page base) of a, b and c
 
 sys.dont_write_bytecode = True  # no __pycache__ in tools/
@@ -449,8 +450,10 @@ def w1_checks(tmp):
 
 
 def run_checks(hello, tmp):
-    """hello on the emulator's W65C02S (spike/gwbasic's run6502), with command tails."""
-    r = run("make", "--no-print-directory", "-C", SPIKE, "run6502")
+    """hello on the emulator's W65C02S (run6502.cpp), with command tails."""
+    runner = os.path.join(tmp, "run6502")
+    r = run(os.environ.get("CXX", "c++"), "-std=c++20", "-O2", *("-I%s/%s/include" % (EMU, d) for d in ("cpu6502", "bus", "emu_log")),
+            RUN6502, EMU + "/cpu6502/cpu6502.cpp", EMU + "/emu_log/emu_log.cpp", "-o", runner)
     ok(r.returncode == 0, "run6502 built")
     if r.returncode:
         print(r.stdout + r.stderr)
@@ -464,7 +467,7 @@ def run_checks(hello, tmp):
     for count in (0, 5, 126, 127, 255):
         with open(os.path.join(tmp, "dma"), "wb") as f:
             f.write(bytes([count]) + chars)
-        p = subprocess.run([os.path.join(SPIKE, "run6502"), os.path.join(tmp, "hello.bin"),
+        p = subprocess.run([runner, os.path.join(tmp, "hello.bin"),
                             "--load", "0280:" + os.path.join(tmp, "dma"), "--dump", "0280:400:" + os.path.join(tmp, "after")],
                            capture_output=True)
         after = read(os.path.join(tmp, "after"))

@@ -3767,7 +3767,7 @@ parts (graphics, PLAY, RENUM, the editor) live in allocated blocks and are calle
 the 32 KB leaves room for.
 **Decided (2026-10-26): at least 32 KB free for BASIC.** That's a minimum, not a target.
 
-**Measured (phase 0, 2026-10-26): it fits, just.** The spike ([`oodos/spike/gwbasic/`](../oodos/spike/gwbasic/))
+**Measured (phase 0, 2026-10-26): it fits, just.** The spike (`oodos/spike/gwbasic/`, since deleted, in the history)
 hand-translated about 2,530 of the 8086 instructions (parts of MATH1 and MATH2, the statement loop, CHRGET, GOTO,
 IF, LET, the formula evaluator) to 6502, linked as a `.COM` at `$0300`, and checked them on the emulator's W65C02S
 core.
@@ -3821,7 +3821,7 @@ the owner's veto, and what is left for after 1.0.
 ([Phase 7's questions](#phase-7s-questions)): 1–3 and 5 at review round 1, the rest at round 2; review round 1's
 findings V1–V8 and round 2's W1–W4 fixed as below. 7a starts once this is merged. It works as [OOLIB's plan](oolib.md#the-plan) did: sub-phases,
 each a branch with its own gate, each built, tested and reverted alone. It is written from this section and the
-spike ([`oodos/spike/gwbasic/`](../oodos/spike/gwbasic/)), and checked against the released source:
+spike (`oodos/spike/gwbasic/`, since deleted, in the history), and checked against the released source:
 microsoft/GW-BASIC at commit `edf82c2ebf6bfe099c2054e0ae125c3efe5769c4` (2020-05-21, the spike's too), fetched
 once into `~/workspace/references/gw-basic/` (question 1), outside the repo, read as text and never executed.
 
