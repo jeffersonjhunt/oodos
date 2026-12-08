@@ -38,7 +38,10 @@
 ; doesn't count its slice, and ends the hold at the first tick at or after its time, as a slice used up; the
 ; dispatcher's exit and the calls that yield for the switch flag (k_giveup: os_ret, fl_feed) leave the flag set
 ; meanwhile. Any switch away from the holder (a wait, a yield, its end: k_switch_away) ends the hold, and so does a
-; yield with no other ready. Handlers, wakes, kills and Break are as ever.
+; yield with no other ready. Handlers, wakes, kills and Break are as ever. After a hold its process owes the others a
+; round before its next (SF_HOLDOFF), unless it has slept since for as long as the hold lasted (the owner, 2026-12-08):
+; PR_HOLD the milliseconds still to sleep, the hold's, rounded up (k_unhold), less each sleep's, rounded down (k_wake,
+; from when it left the CPU, PR_HOLDT: k_switch_away), so no run of short holds and sleeps gains by the rounding.
 ;
 ; The kernel lock is dropped by whoever switches away (k_sleep, k_yield, prog_end, the boot as it becomes idle) and
 ; taken again by whoever is resumed (ks_back, k_first; a preempted context held none); the idle context holds none. The
@@ -81,7 +84,7 @@ k_dl:           .res    4              ; (P3) k_sleept's deadline, in the mirror
 kd_timed:       .res    2              ;   k_sleep: 1 for k_sleept's
 k_tnext:        .res    4              ; (P3) the soonest deadline of the timed sleepers, while k_tany is 1
 k_tany:         .res    2              ;   1: some sleeper may have a deadline (the tick looks at k_tnext)
-kt_now:         .res    4              ;   k_twake (and k_tick, for a hold): the time now
+kt_now:         .res    4              ;   k_twake: the time now
 kd_y:           .res    2              ; k_desc: the root
 ke_rec:         .res    2              ; k_ended: the record ending,
 ke_new:         .res    2              ;   its orphans' new parent's record,
@@ -409,7 +412,24 @@ k_wake:
         dec     k_nslp,x
         plx
 :       stz     a:PR_WAITQ,x
-        A8
+        lda     a:PR_SFLAGS,x          ; (P6d) owing a round after a hold: the time it slept, a millisecond cut, off what
+        and     #SF_HOLDOFF            ;   it has to sleep; all of it slept, nothing owed
+        beq     @slept
+        jsr     k_mslow
+        sec
+        sbc     a:PR_HOLDT,x
+        beq     @slept
+        dec     a
+        eor     #$FFFF
+        sec
+        adc     a:PR_HOLD,x            ; PR_HOLD less it
+        bcc     @even
+        sta     a:PR_HOLD,x
+        bne     @slept
+@even:  lda     a:PR_SFLAGS,x          ; (and PR_SLICE above it, as it was)
+        and     #.loword(~SF_HOLDOFF)
+        sta     a:PR_SFLAGS,x
+@slept: A8
         lda     a:PR_SFLAGS,x
         and     #<~SF_TIMED
         sta     a:PR_SFLAGS,x
@@ -895,7 +915,8 @@ k_dlin:
         pla
         rts
 
-; k_unhold: (P6d) record Y's hold, if it is in one, ended: SF_HOLD clear, SF_HOLDOFF set (a hold's grant clears that).
+; k_unhold: (P6d) record Y's hold, if it is in one, ended: SF_HOLD clear, SF_HOLDOFF set (a hold's grant clears that,
+; or enough sleep), PR_HOLD the milliseconds it lasted, rounded up.
 ; Interrupts off (the scheduler's lock). A16 XY16, the kernel's data bank. X and Y kept; A changed.
 k_unhold:
         .a16
@@ -905,7 +926,26 @@ k_unhold:
         beq     :+
         eor     #SF_HOLD | SF_HOLDOFF
         sta     a:PR_SFLAGS,y
+        jsr     k_mslow
+        sec
+        sbc     a:PR_HOLDT,y
+        inc     a                      ; (the mirror's count, and the part of one each end may have cut)
+        sta     a:PR_HOLD,y
 :       rts
+
+; k_mslow: (P6d) A the mirror's low word. A16 XY16, the kernel's data bank, any D. X and Y kept.
+k_mslow:
+        .a16
+        .i16
+        phx
+        phy
+        A8
+        jsr     k_ms_read
+        A16
+        txa
+        ply
+        plx
+        rts
 
 ; k_giveup: (P6d) the switch flag found set inside a call (os_ret, fload.s's fl_feed): k_yield, unless the running
 ; process is in a hold, when the flag is left set for the hold's end. As k_yield.
@@ -970,7 +1010,12 @@ k_switch_away:
         ldy     K_CUR
         beq     @next
         jsr     k_unhold               ; (P6d) a hold ends where its process leaves the CPU
-        A8
+        lda     a:PR_SFLAGS,y          ;   (one owing a round: when it left, for k_wake)
+        and     #SF_HOLDOFF
+        beq     :+
+        jsr     k_mslow
+        sta     a:PR_HOLDT,y
+:       A8
         lda     #$FF
         sta     a:PR_CPU,y             ; (after its S is kept: on two CPUs another may resume it from here)
         A16
@@ -1119,18 +1164,11 @@ k_tick:
 :       lda     a:PR_SFLAGS,y          ; (P6d) in a hold?
         and     #SF_HOLD
         beq     @slice
-        A8
-        jsr     k_ms_read              ; X, Y: now
-        A16
-        stx     kt_now
-        sty     kt_now + 2
-        ldy     K_CUR
-        lda     kt_now
+        jsr     k_mslow                ; the milliseconds since it began, against those granted
         sec
-        sbc     a:PR_HOLD,y
-        lda     kt_now + 2
-        sbc     a:PR_HOLD + 2,y
-        bmi     @time                  ; its time hasn't come: not preempted
+        sbc     a:PR_HOLDT,y
+        cmp     a:PR_HOLD,y
+        bcc     @time                  ; its time hasn't come: not preempted
         jsr     k_unhold
         A8
         bra     @want

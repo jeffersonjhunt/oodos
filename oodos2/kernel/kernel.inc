@@ -276,7 +276,9 @@ PR_SLICE        = 65                   ; 1: (P3) ticks left in its slice (K_SLIC
 PR_CPU          = 66                   ; 1: the CPU it is on, $FF none (two CPUs must never resume it at once)
 PR_AFFIN        = 67                   ; 1: the CPU it last ran on (never run: the one that loaded it), $FF none
 PR_TICKS        = 68                   ; 4: (P3) ticks it has run
-PR_HOLD         = 72                   ; 4: (P6d) a hold's end, in the mirror's milliseconds (SF_HOLD)
+PR_HOLD         = 72                   ; 2: (P6d) in a hold (SF_HOLD), the milliseconds granted; after it (SF_HOLDOFF), those it
+                                       ;   has still to wait asleep before its next hold owes no round (sched.s's k_wake)
+PR_HOLDT        = 74                   ; 2: (P6d) the mirror's low word when the hold began; after it, when it left the CPU
 PR_SIZE         = 76
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
@@ -297,8 +299,8 @@ SF_ADOPT        = $04                  ; it takes its descendants' orphans (PROC
 SF_PREEMPT      = $08                  ; its frame is an interrupt's, taken where it held no lock (k_iexit): a kill
                                        ;   pending is acted on as it is switched in, never by its own code
 SF_TIMED        = $10                  ; its wait has a deadline, PR_WAKE (the tick wakes it then)
-SF_HOLD         = $20                  ; (P6d: hw/future/p6.md, section 6) in a hold (PROC_HOLD): not preempted until PR_HOLD
-SF_HOLDOFF      = $40                  ;   (P6d) a hold of its ended: its next waits a round (PROC_HOLD yields first)
+SF_HOLD         = $20                  ; (P6d: hw/future/p6.md, section 6) in a hold (PROC_HOLD): not preempted until PR_HOLD's time
+SF_HOLDOFF      = $40                  ;   (P6d) a hold of its ended and isn't waited off: its next owes a round (PROC_HOLD yields)
 ; (P3) What a sleeping record waits on (PR_WAITQ), besides its own record ("a child ended", P2's):
 WQ_KEY          = 1                    ; a key in the key queue (CON_IN; the kernel's console): kbd.s's kq_put wakes it
 WQ_FG           = 2                    ; the console (CON_IN from the background): made the foreground wakes it
@@ -550,7 +552,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
 .global k_desc, k_live
 .global k_sleepu, k_sleepio, k_wakeq, k_up                                    ; (P5) sched.s
-.global k_unhold, k_giveup, vd_owner, sn_owner                                ; (P6d) sched.s, video.s, sound.s
+.global k_unhold, k_giveup, k_mslow, vd_owner, sn_owner                       ; (P6d) sched.s, video.s, sound.s
 .global k_sleepc, k_sleepct, k_sltake, k_sltakei, k_sldrop, k_nslp, k_dlin, k_slockheld ; (P6b) sched.s, boot.s
 .global c1_tx, c1_ier, cl_own, cl_n, c_leave, con_out, con_write              ; (P6b) console.s
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s

@@ -596,8 +596,8 @@ proc_killtree:
         rts
 
 ; PROC_HOLD: (P6d: hw/future/p6.md, section 6) A milliseconds, PROC_HOLD_MAX at most (a larger A is cut to it): the
-; caller isn't preempted for that long (SF_HOLD, PR_HOLD: sched.s's tick, its exit and k_giveup). If it is in a hold,
-; or has been in one since its last grant (SF_HOLDOFF), it yields first, so every process ready goes before a hold
+; caller isn't preempted for that long (SF_HOLD, PR_HOLD, PR_HOLDT: sched.s's tick, its exit and k_giveup). If it is in a hold,
+; or still owes a round for its last (SF_HOLDOFF: sched.s), it yields first, so every process ready goes before a hold
 ; asked for again. A the milliseconds granted. A 0: the hold ended, if it is in one; A 0. E_BUSY (never for A 0): the
 ; caller isn't the foreground and holds neither the display nor the sound card.
 proc_hold:
@@ -628,14 +628,12 @@ proc_hold:
         and     #SF_HOLD | SF_HOLDOFF
         beq     :+
         jsr     k_yield                ; (it ends a hold)
-:       lda     1,s
-        jsr     k_dlin                 ; k_dl: the hold's end
-        ldy     K_CUR
+:       ldy     K_CUR
         ILOCK   sched
-        lda     k_dl
+        jsr     k_mslow
+        sta     a:PR_HOLDT,y
+        lda     2,s                    ; the milliseconds (under ILOCK's P)
         sta     a:PR_HOLD,y
-        lda     k_dl + 2
-        sta     a:PR_HOLD + 2,y
         lda     a:PR_SFLAGS,y          ; (and PR_SLICE above it, as it was)
         and     #.loword(~SF_HOLDOFF)
         ora     #SF_HOLD

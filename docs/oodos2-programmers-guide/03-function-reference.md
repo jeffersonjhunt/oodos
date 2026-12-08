@@ -1851,8 +1851,11 @@ Carry clear. **A the milliseconds granted**: A, or `PROC_HOLD_MAX` (50 in OODOS 
 For the time granted, OODOS doesn't give the caller's CPU to another process. Interrupts are served as always (keys,
 the clock, the cards), and Break still ends the caller. The hold ends at the first tick at or after its time (OODOS
 ticks every 10 ms), when the caller waits (any call that waits: a key, a sleep, a file read from the card, a vertical
-blank, a child) or yields, or by `PROC_HOLD` 0. A hold asked for after another, or during it, begins only after every
-other program ready to run has had its turn. A hold never means that nothing else runs: on a machine with two CPUs
+blank, a child) or yields, or by `PROC_HOLD` 0. A hold asked for during another, or after it, begins only after every
+other program ready to run has had its turn; but one asked for after it begins at once if the caller has spent at
+least as long waiting since as the last hold lasted. So a program that holds 5 ms of each frame and waits for the
+next vertical blank gets each hold at once. (Both times are reckoned to the millisecond, the hold's up and each
+wait's down; the last 10 ms of a [`TM_SLEEP`](#os-1304), when OODOS watches the clock, aren't counted as waiting.) A hold never means that nothing else runs: on a machine with two CPUs
 the other runs other programs meanwhile. It is for a stretch timed to the cycle (a raster effect by timer 1, a sample
 fed by hand); a program that turns interrupts off stops the clock and the keys, and a hold is the better way.
 

@@ -727,7 +727,8 @@ limits:
 - **Who:** the foreground, or the holder of the display or the sound card. Anyone else gets `E_BUSY`.
 - **How long:** at most 50 ms a hold (`PROC_HOLD_MAX`, a limit in `os.inc`, so it may rise). A larger A is cut to it,
   and A says what was granted.
-- **How often:** after a hold, the next is granted only after every other ready process has had a slice.
+- **How often:** after a hold, the next is granted only after every other ready process has had a slice, unless
+  the process has since waited at least as long as the hold lasted (the owner, 2026-12-08: [p6.md](p6.md), question 6).
 - **What it isn't:** a hold means "my CPU isn't taken from me". It never means "nothing else runs": on two CPUs the
   other CPU runs other processes meanwhile. The book says so from the start, so no program is written to the
   stronger meaning.

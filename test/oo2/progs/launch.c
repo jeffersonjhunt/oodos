@@ -27,6 +27,8 @@
  *
  *   hold MS [BUSY]           PROC_HOLD, then BUSY ms on the CPU: "hold: granted N", or "hold: error E"
  *   busy MS                  MS ms on the CPU, by TM_MS
+ *   frames N MS BUSY [SLEEP] N times: PROC_HOLD MS, BUSY ms on the CPU, then VID_DRAW's VOP_VSYNC (the display open),
+ *                            or TM_SLEEP SLEEP: "frames: error E" (the first's, 0 none)
  *   vid 0|1                  VID_CLOSE or VID_OPEN: "vid: error E"
  *   snd 0|1                  SND_CLOSE or SND_OPEN: "snd: error E"
  *
@@ -271,6 +273,25 @@ int main(void)
                 say2("hold: granted ", n, 0, 0);
         } else if (same(c, "busy")) {
             busy(num(word(&p)));
+        } else if (same(c, "frames")) {
+            unsigned ms, on_cpu, zz;
+
+            k = num(word(&p));
+            ms = num(word(&p));
+            on_cpu = num(word(&p));
+            zz = num(word(&p));
+            e = 0;
+            while (k-- && !e) {
+                e = proc_hold(ms, 0);
+                busy(on_cpu);
+                if (!e) {
+                    if (zz)
+                        e = tm_sleep(zz);
+                    else
+                        e = vid_draw(VOP_VSYNC, 0, 0);
+                }
+            }
+            say2("frames: error ", e, 0, 0);
         } else if (same(c, "vid")) {
             if (num(word(&p)))
                 e = vid_open();

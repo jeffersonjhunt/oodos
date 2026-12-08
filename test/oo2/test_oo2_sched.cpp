@@ -38,7 +38,7 @@ namespace
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 64;
     // kernel.inc's: the record's fields, its states, the trace ring's entries and why a switch was made.
     constexpr unsigned PR_STATE = 3, PR_STACK = 6, PR_KSTK = 52, PR_LINK = 56, PR_SFLAGS = 64, PR_TICKS = 68,
-                       PR_HOLD = 72, K_TRACE_N = 64, K_TRACE_SIZE = 8;
+                       PR_HOLD = 72, PR_HOLDT = 74, K_TRACE_N = 64, K_TRACE_SIZE = 8;
     constexpr uint8_t PS_FREE = 0, PS_RUNNING = 1, PS_READY = 3, PS_SLEEP = 4;
     constexpr uint16_t K_GUARD = 0xA55A;
     constexpr uint8_t TR_WAIT = 1, TR_TICK = 4, TR_YIELD = 5, SF_HOLD = 0x20;
@@ -227,7 +227,12 @@ namespace
         // ---- (P6d) holds ----
         uint32_t dword(uint32_t at) const { return word(at) | static_cast<uint32_t>(word(at + 2)) << 16; }
         bool holding(unsigned id) const { return (rig.peek_physical(record(*this, id) + PR_SFLAGS) & SF_HOLD) != 0; }
-        uint32_t hold_end(unsigned id) const { return dword(record(*this, id) + PR_HOLD); }
+        /// The hold's time up, in the mirror's milliseconds (from its beginning's low word and what was granted).
+        uint32_t hold_end(unsigned id) const
+        {
+            const uint32_t now = now_ms(), r = record(*this, id);
+            return now - static_cast<uint16_t>(now - word(r + PR_HOLDT)) + word(r + PR_HOLD);
+        }
         uint32_t ticks(unsigned id) const { return dword(record(*this, id) + PR_TICKS); }
         uint32_t now_ms() const { return dword(label("k_ms")); }
         uint32_t switches() const { return dword(label("k_nsw")); }
@@ -665,6 +670,50 @@ TEST(a_hold_asked_for_again_waits_for_the_other_programs)
         std::printf("  %zu switches between the holds\n", m.since(sw).size());
         CHECK(spin);
         const std::string o = m.finish();
+        CHECK(has(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    }
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(a_hold_waited_off_owes_no_round_and_a_hog_still_owes_it)
+{
+    // With SPIN ready: 5 ms held a frame, and the rest of the frame asleep for the vertical blank, each hold comes with no
+    // yield first (3 to 4, TR_YIELD); 50 ms held and the rest of a frame asleep, or (TM_SLEEP 1, which yields to SPIN
+    // itself) 1 ms, SPIN has its round before each. Fails if: a hold waited off still owes the round, or any wait
+    // or switch forgives it.
+    Sched m;
+    const std::string before = m.settled();
+    struct
+    {
+        const char *what, *script;
+        bool owes;
+        unsigned yields; // at least, in a round that is owed
+    } const cases[] = {{"5 ms, then the blank", "frames 6 5 4\n", false, 0},
+                       {"50 ms, then the blank", "frames 6 50 45\n", true, 1},
+                       {"50 ms, then TM_SLEEP 1", "frames 6 50 45 1\n", true, 2}};
+    for (const auto &c : cases)
+    {
+        m.begin("vid 1\nstart " + CMD + "SPIN.816\nsleep 500\n" + std::string(c.script) + "vid 0\nkill 4\nwait 4\n");
+        REQUIRE(m.step_until([&] { return m.holding(3); }, 5000));
+        for (unsigned i = 1; i < 6; ++i)
+        {
+            const uint32_t last = m.hold_end(3), sw = m.switches();
+            REQUIRE(m.step_until([&] { return m.holding(3) && m.hold_end(3) != last; }, 300));
+            unsigned yields = 0, waits = 0;
+            for (const auto &e : m.since(sw))
+            {
+                yields += e.from == 3 && e.to == 4 && e.why == TR_YIELD;
+                waits += e.from == 3 && e.to == 4 && e.why == TR_WAIT;
+            }
+            std::printf("  %s: hold %u after %u waits, %u yields\n", c.what, i + 1, waits, yields);
+            if (c.owes)
+                CHECK(yields >= c.yields);
+            else
+                CHECK(yields == 0 && waits >= 1);
+        }
+        const std::string o = m.finish();
+        CHECK(has(o, "frames: error 0"));
         CHECK(has(o, "wait: id 4 code " + std::to_string(E_BREAK)));
     }
     CHECK(m.sound());
