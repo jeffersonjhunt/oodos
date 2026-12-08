@@ -22,6 +22,14 @@
 ; from dev.s's dev_end, in oscall.s's prog_end: OS_EXIT, RTL, Break, BRK or COP), puts the console's screen back: its registers, its
 ; palette, its text where it was; the program's surfaces are unmapped then, and freed at its end.
 ;
+; (P6c: hw/future/p6.md, section 5) The video card's lock (vd_lk, a sleep lock, WQ_VIDEO) round every command and
+; its reply: every call of the group is made under it (w_vid, taking it interruptibly at the call's top: VID_INFO's
+; too, which any program may make), and a program's end (vid_end) takes it too. It covers the card's ring and this
+; file's globals while a command's reply is slept for (dp.s's dp_wait, on the card's event interrupt: vd_irq, the
+; handler on the card's ID, 9 on the kit, asks for nothing else). VID_OPEN's and VID_CLOSE's handover of the screen
+; (sc_on) is made under the console lock too (the order: this lock, then the console's), so it falls between two of
+; the console's lines.
+;
 ; S12e (hw/future/s12e-loads-events.md): VID_FLOAD, a surface's bytes from a file the program has open, by the
 ; protocol's MEM_WRITE and DMA channel 1 (the card's from reset, D5), a piece at a time through the kernel's buffer
 ; (fload.s), so a surface larger than the program's memory loads without its being staged.
@@ -85,6 +93,11 @@ vd_w:           .res    2              ; a word
 vs_own:         .res    VID_SURFACES   ; each surface's owner, 0 free
 vd_buf:         .res    VIN_SIZE       ; VID_INFO's answer, before it is copied out
 vd_tot:         .res    4              ; (S12e) VID_FLOAD's bytes
+vd_lk:          .res    2              ; (P6c) the card's lock (SL_OWN): a sleep lock, WQ_VIDEO
+vd_lkn:         .res    2              ;   (SL_N)
+        .assert vd_lkn = vd_lk + SL_N && SL_SIZE = 4, error, "vd_lk: a sleep lock's layout"
+vd_x:           .res    2              ; (P6c) the card's block's offset from IO_BASE, for its handler
+vd_irec:        .res    IH_REC         ;   and the handler's record, for irq_register
 
         .code
         .a8
@@ -221,7 +234,7 @@ vid_init:
         lda     #$80
         sta     vd_up
         sta     sc_on
-        rts
+        jmp     vd_hreg                ; (P6c)
 @fail:  ldx     #.loword(s_failed)
 @say:   ;  X: why not, on COM1.
         phx
@@ -314,7 +327,7 @@ vd_ready:
         jsr     vd_use
         jmp     dp_ready
 
-; vd_use: the video card the protocol's card in use (dp.s's dpb). A changed.
+; vd_use: the video card the protocol's card in use (dp.s's dpb), (P6c) its waits on WQ_DPV. A changed.
 vd_use:
         lda     vb
         sta     dpb
@@ -322,6 +335,114 @@ vd_use:
         sta     dpb + 1
         lda     vb + 2
         sta     dpb + 2
+        lda     #WQ_DPV
+        sta     dp_wq
+        rts
+
+; vd_irq: (P6c) the card's handler (the dispatcher's JSL on its ID: A the ID, D k_idp, the data bank the kernel's,
+; interrupts off). Its event interrupt is on only while dp_wait sleeps for a reply: turned off, the card's flag set
+; (dp.s's dp_flg), the waiter woken (WQ_DPV). RTL.
+vd_irq:
+        .a8
+        .i16
+        ldx     vd_x
+        lda     #0
+        sta     f:IO_BASE + DP_IEN,x
+        lda     #$80
+        sta     dp_flg                 ; (+0: the video card's)
+        lda     #WQ_DPV
+        jsr     k_wakeq
+        rtl
+
+; vd_hreg: (P6c, vid_init's end) vd_irq on the card's ID, for dp_wait's sleeps (dp_ok): the card's event interrupt
+; stays off but while one sleeps. A, X and Y changed.
+vd_hreg:
+        .a8
+        .i16
+        A16
+        lda     vb
+        sta     vd_x
+        lda     #.loword(vd_irq)
+        sta     vd_irec + IH_CODE
+        lda     #^vd_irq               ; (the bank, and the 0 above it)
+        sta     vd_irec + IH_CODE + 2
+        lda     k_idp
+        sta     vd_irec + IH_DP
+        A8
+        lda     #OS_BANK
+        sta     vd_irec + IH_DBR
+        lda     vb + 1                 ; the module: its ID
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        ldx     #.loword(vd_irec)
+        jsr     irq_register
+        bcs     :+                     ; (taken: its waits poll)
+        lda     #$80
+        sta     dp_ok
+:       rts
+
+; vd_lock: (P6c) the card's lock taken uninterruptibly (sched.s's k_sltake: a program's end). vd_unlock: dropped.
+; Any widths; A, X, Y and the flags kept.
+vd_lock:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(vd_lk)
+        lda     #WQ_VIDEO
+        jsr     k_sltake
+        plx
+        pla
+        plp
+        rts
+vd_unlock:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(vd_lk)
+        lda     #WQ_VIDEO
+        jsr     k_sldrop
+        plx
+        pla
+        plp
+        rts
+
+; cl_take, cl_drop: (P6c) the console lock (console.s's cl_own), taken uninterruptibly for the screen's handover
+; (VID_OPEN's, vd_close's), under the card's lock. Any widths; A, X, Y and the flags kept.
+cl_take:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(cl_own)
+        lda     #WQ_CON
+        jsr     k_sltake
+        plx
+        pla
+        plp
+        rts
+cl_drop:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(cl_own)
+        lda     #WQ_CON
+        jsr     k_sldrop
+        plx
+        pla
+        plp
         rts
 
 ; --- a program's end ------------------------------------------------------------------------------------------------
@@ -330,6 +451,7 @@ vd_use:
 vid_end:
         .a8
         .i16
+        jsr     vd_lock                ; (P6c) the card's, uninterruptibly: its end can't be cut short
         sta     vd_me
         bit     vd_up
         bpl     @ret
@@ -354,7 +476,7 @@ vid_end:
         inx
         cpx     #VID_SURFACES
         bcc     @each
-@ret:   rts
+@ret:   jmp     vd_unlock
 
 ; vd_close: the display given back: the console's registers (its palette, its text where it was, CTRL last), the
 ; holder's surfaces unmapped, the display's palette and sprite table freed, and the console's output on the screen
@@ -367,8 +489,10 @@ vd_close:
         ldx     #0                     ;   display named is let go of
         jsr     dp_hdr
         jsr     vd_do
+        jsr     cl_take                ; (P6c) the handover between the console's lines
         lda     vd_scr
         sta     sc_on
+        jsr     cl_drop
         ldx     #0
 @each:  stx     vd_slot
         lda     vs_own,x
@@ -536,7 +660,9 @@ vid_open:
         sta     vd_uspr,x
         dex
         bpl     :-
-        ;  The registers: blank first, then everything 0 but the display's palette and sprite table.
+        ;  The registers: blank first, then everything 0 but the display's palette and sprite table. (P6c) Under the
+        ;  console lock, so that the handover falls between two of its lines.
+        jsr     cl_take
         ldy     #VIDEO_CTRL - VIDEO
         lda     #VCTRL_DISPLAY
         sta     [vb],y
@@ -564,6 +690,7 @@ vid_open:
         lda     sc_on
         sta     vd_scr
         stz     sc_on                  ; the console COM1's alone
+        jsr     cl_drop
         jmp     vd_ok
 @undo2: lda     dp_stat
         pha
@@ -1316,6 +1443,7 @@ vid_fload:
         jsr     fl_feed
         RETCS                          ; (fl_feed's error: the transfer ended, its XFERDONE taken)
         A8
+        jsr     vd_use                 ; (P6c: the card's again, though fl_feed puts it back too)
         lda     #DP_EV_XFERDONE        ; the card's end of it
         jsr     dp_wait
         bcc     :+
@@ -1377,13 +1505,62 @@ vd_cerr:
         sec
         rts
 
+; --- (P6c) the calls under the card's lock ------------------------------------------------------------------------
+
+; w_vid: every call of the group (g_vid's entries), as oscall.s's os_entry and os_redo call it (X its entry in g_vid,
+; A and Y the caller's): the card's lock taken interruptibly (dp.s's lk_call), then the call (vd_tab's entry, as
+; g_vid's), then the lock dropped. Not taken: an end pending (E_BREAK back, for os_ret to act on), or the caller's
+; guard changed (the program ended as a fault, prog_guard). A, X and carry as the call left them.
+w_vid:
+        .a16
+        .i16
+        phx                            ; 1,s: the entry; os_entry's frame from 5,s: the entry, the caller's Y, its A
+        ldx     #.loword(vd_lk)
+        lda     #WQ_VIDEO
+        jsr     lk_call
+        bcs     @out
+        lda     1,s
+        sec
+        sbc     #.loword(g_vid)
+        clc
+        adc     #.loword(vd_tab)
+        tax
+        lda     7,s                    ; the caller's Y
+        tay
+        lda     9,s                    ;   and A
+        jsr     (0,x)
+        jsr     vd_unlock
+@out:   ply
+        bcc     :+
+        cmp     #LK_GUARD              ; (a guard changed at a lock's take: the card's lock dropped by now)
+        beq     @guard
+        sec
+:       rts
+@guard: jmp     prog_guard
+
+; w_vfl: VID_FLOAD under the FLOAD lock too (fload.s's fl_take: the order, a card's lock and then it), the caller's
+; A and Y as given. A, X and carry as the call left them; LK_GUARD or E_BREAK if the lock wasn't taken.
+w_vfl:
+        .a16
+        .i16
+        jsr     fl_take
+        bcs     :+
+        jsr     vid_fload
+        jmp     fl_drop
+:       rts
+
         .rodata
-; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order.
-g_vid:          .word   .loword(vid_info), .loword(vid_open), .loword(vid_close), .loword(vid_alloc)
+; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order, each through w_vid (P6c), which
+; calls vd_tab's entry for it under the card's lock.
+vd_tab:         .word   .loword(vid_info), .loword(vid_open), .loword(vid_close), .loword(vid_alloc)
                 .word   .loword(vid_free), .loword(vid_map), .loword(vid_unmap), .loword(vid_palset)
                 .word   .loword(vid_palget), .loword(vid_layer), .loword(vid_display), .loword(vid_sprites)
-                .word   .loword(vid_draw), .loword(w_vfload)   ; (P5: fs.s's, under the file lock)
-VID_OPS         = (* - g_vid) / 2
+                .word   .loword(vid_draw), .loword(w_vfl)     ; (P6c: under the FLOAD lock too)
+VID_OPS         = (* - vd_tab) / 2
+g_vid:
+        .repeat VID_OPS
+                .word   .loword(w_vid)
+        .endrepeat
         .assert VID_INFO = $1000 && VID_OPEN = $1001 && VID_CLOSE = $1002 && VID_ALLOC = $1003, error, "g_vid"
         .assert VID_FREE = $1004 && VID_MAP = $1005 && VID_UNMAP = $1006 && VID_PALSET = $1007, error, "g_vid"
         .assert VID_PALGET = $1008 && VID_LAYER = $1009 && VID_DISPLAY = $100A, error, "g_vid"

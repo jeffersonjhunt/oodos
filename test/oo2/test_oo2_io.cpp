@@ -176,7 +176,8 @@ namespace
                         ok = false;
                     }
             }
-            for (const char *l : {"k_lock", "fk_own", "fk_n", "fk_poll"})
+            // (P6c) the cards' locks and the FLOAD lock too; P5's fk_poll is gone
+            for (const char *l : {"k_lock", "fk_own", "fk_n", "vd_lk", "sn_lk", "fl_own"})
                 if (const uint16_t v = word(label(l)))
                 {
                     std::printf("  %s is %04X\n", l, v);

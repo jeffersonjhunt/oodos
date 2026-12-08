@@ -138,7 +138,10 @@ a hung one doesn't stop the others, and [`PROC_KILL`](03-function-reference.md#o
 for it to end, then goes on, its results as if it had been made alone. While a file call waits for the SD card to
 move its data, the CPU is the other programs', so a program that computes or draws goes on beside one that reads or
 writes a large file. [`VID_FLOAD`](03-function-reference.md#os-100d) and
-[`SND_FLOAD`](03-function-reference.md#os-1106) keep the CPU while they load from a file. Break and
+[`SND_FLOAD`](03-function-reference.md#os-1106) read their file a piece at a time the same way, so other programs'
+file calls go on between the pieces. Likewise each card's calls (group `$10` for the video card, `$11` for the sound
+card) run one at a time across every program, and while one waits for its card (a vertical blank, a load's piece, a
+slow reply) the CPU is the other programs'. Break and
 [`PROC_KILL`](03-function-reference.md#os-0406) end a program in a file call when the call ends, never in the
 middle of it, so a volume is never left part way through a change.
 

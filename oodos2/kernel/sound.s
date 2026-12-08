@@ -28,6 +28,16 @@
 ; (sn_take to sn_give, around every call and the bell) the handler stays off it, so the ring has one reader at a
 ; time; an event dp_wait passes over meanwhile is delivered by it instead (sn_pass). With no listener, EVENTS stays 0
 ; and the interrupt off, as S12c had it.
+;
+; (P6c: hw/future/p6.md, section 5) The sound card's lock (sn_lk, a sleep lock, WQ_SOUND) round every command and its
+; reply: every call of the group (w_snd, taking it interruptibly at the call's top), the bell, a program's end
+; (snd_end) and snd_listen (the input group's calls too) are made under it, and sn_take, which takes it (sn_hold's
+; count with it), keeps the card's handler off the event ring while the main line reads it. Holding it, a reply is
+; slept for (dp.s's dp_wait: the handler, finding sn_hold, turns the interrupt off and wakes the waiter), and so is
+; SND_LOAD's and SND_FLOAD's DMA (dp.s's dm_wait). This file's globals and the caller's block pointers (sn_p, sn_q:
+; the driver's own, not dev.s's, which another group's call may change while this one sleeps) are the lock's. The
+; bell never waits for it: rung at once when the lock is free, else counted (sn_bells) and rung by the lock's
+; holder as it drops it (sn_give).
 
         .include "kernel.inc"
 
@@ -67,6 +77,8 @@ SD_ROOM         = DP_ER_HDR + 16       ; an event's bytes the handler keeps: its
 
         .zeropage
 sb:             .res    3              ; the sound card's block
+sn_p:           .res    4              ; (P6c) the caller's block (+3 kept 0): dev.s's dv_p's work, under the card's lock
+sn_q:           .res    4              ;   a buffer the block names (+3 kept 0): dv_q's
 
         .bss
 sn_up:          .res    1              ; bit 7: the card is up (snd_init's start went through)
@@ -102,6 +114,11 @@ sd_head:        .res    2              ;   the card's,
 sd_n:           .res    2              ;   an event's bytes kept,
 sd_ev:          .res    SD_ROOM        ;   and the event (apart from dp.s's dp_ev: the main line may be using it)
 sn_irec:        .res    IH_REC         ; the handler's record, for irq_register
+sn_lk:          .res    2              ; (P6c) the card's lock (SL_OWN): a sleep lock, WQ_SOUND
+sn_lkn:         .res    2              ;   (SL_N)
+        .assert sn_lkn = sn_lk + SL_N && SL_SIZE = 4, error, "sn_lk: a sleep lock's layout"
+sn_bells:       .res    1              ; (P6c) bells counted while the lock was held (or no process could wait), 255 at most
+sn_gh:          .res    2              ; (P6c) SND_CMD: the handle a CT_GONE command frees, kept across its reply
 
         .code
         .a8
@@ -218,6 +235,7 @@ snd_init:
         bcs     :+                     ; (taken: no events; loads and commands as before)
         lda     #$80
         sta     sn_irqok
+        sta     dp_ok + 1              ; (P6c) dp_wait may sleep for the card's replies
 :       rts
 @fail:  ldx     #.loword(s_failed)
 @say:   phx
@@ -249,7 +267,7 @@ sn_ready:
         jsr     sn_use
         jmp     dp_ready
 
-; sn_use: the sound card the protocol's card in use (dp.s's dpb). A changed.
+; sn_use: the sound card the protocol's card in use (dp.s's dpb), (P6c) its waits on WQ_DPS. A changed.
 sn_use:
         lda     sb
         sta     dpb
@@ -257,6 +275,8 @@ sn_use:
         sta     dpb + 1
         lda     sb + 2
         sta     dpb + 2
+        lda     #WQ_DPS
+        sta     dp_wq
         rts
 
 ; sn_hcmd: the command A (MEM_FREE) of handle X, its only argument. Carry set if it failed. A, X and Y changed.
@@ -267,26 +287,31 @@ sn_hcmd:
         jmp     sn_do
 
 ; --- the bell -------------------------------------------------------------------------------------------------------
-; snd_bell: (console.s's k_putc, for BEL) the card's bell (BELL: its own sound, from its flash), whoever holds the
-; card; nothing with no card up, or if the card doesn't take it. A, X and Y kept.
+; snd_bell: (console.s's k_putc, for BEL; its console writes, once a line's lock is dropped) the card's bell (BELL: its
+; own sound, from its flash), whoever holds the card; nothing with no card up. (P6c) It never waits for the card's
+; lock: the bell counted (sn_bells), then, if the lock is free and the caller a process that may wait for the reply
+; (dp.s's dp_cansleep), the lock taken and dropped at once, which rings every bell counted (sn_give); else the lock's
+; holder rings it as it drops it, or the next bell does. A, X and Y kept.
 snd_bell:
         .a8
         .i16
         bit     sn_up
-        bpl     :+
+        bpl     @ret
         pha
-        phx
-        phy
-        jsr     sn_take
-        lda     #SOUND_BELL
-        ldx     #0
-        jsr     dp_hdr
-        jsr     sn_do
-        jsr     sn_give
-        ply
-        plx
-        pla
-:       rts
+        lda     sn_bells
+        inc     a
+        beq     :+                     ; (255 at most)
+        sta     sn_bells
+:       A16
+        lda     sn_lk
+        A8                             ; (Z kept)
+        bne     @out                   ; held: rung as its holder drops it
+        jsr     dp_cansleep
+        bcc     @out                   ; no process to wait for the reply: rung at the next drop
+        jsr     sn_take                ; free: taken at once
+        jsr     sn_give                ;   and dropped, the bells counted rung first
+@out:   pla
+@ret:   rts
 
 ; --- a program's end ------------------------------------------------------------------------------------------------
 ; snd_end: (dev.s's dev_end, from oscall.s's prog_end) program A has ended, however it ended: if it held the card,
@@ -350,7 +375,7 @@ snd_info:
         .a16
         .i16
         ldx     #2
-        jsr     dv_block
+        jsr     sn_block
         RETCS
         cmp     #SNI_SIZE
         bcc     :+
@@ -415,7 +440,7 @@ snd_info:
         bpl     :-
 @copy:  ldy     #0
 :       lda     sn_buf,y
-        sta     [dv_p],y
+        sta     [sn_p],y
         iny
         cpy     sn_n
         bcc     :-
@@ -482,10 +507,10 @@ snd_command:
         sta     sn_a
         sty     sn_y
         ldx     #SNC_SIZE
-        jsr     dv_block
+        jsr     sn_block
         RETCS
         ldy     #SNC_OP                ; the operation: its entry in ct_tab
-        lda     [dv_p],y
+        lda     [sn_p],y
         sta     sn_op
         ldx     #0
 :       lda     ct_tab,x
@@ -502,7 +527,7 @@ snd_command:
         sta     sn_fl
         A16
         ldy     #SNC_ARGLEN
-        lda     [dv_p],y
+        lda     [sn_p],y
         cmp     #ARGS_MAX + 1
         LCS     sn_badarg
         sta     sn_len
@@ -530,7 +555,7 @@ snd_command:
         cmp     #2
         LCC     sn_badarg
 :       ldy     #SNC_ARGS
-        jsr     dv_buf
+        jsr     sn_bufp
         jsr     sn_args                ; into dp_cmd
         A8
         lda     sn_fl
@@ -542,7 +567,10 @@ snd_command:
         stx     sn_slot
         sta     sn_h
         sta     dp_cmd + DP_CR_ARGS
-:       A8
+:       A16                            ; (P6c) the handle a CT_GONE frees, kept: the reply may be slept for
+        lda     dp_cmd + DP_CR_ARGS
+        sta     sn_gh
+        A8
         lda     sn_op
         ldx     sn_len
         jsr     dp_hdr
@@ -559,7 +587,7 @@ snd_command:
         and     #CT_GONE
         beq     :+
         A16
-        lda     dp_cmd + DP_CR_ARGS    ; the stream closed: its slot free (if it was one of the kernel's)
+        lda     sn_gh                  ; the stream closed: its slot free (if it was one of the kernel's)
         jsr     sn_mine
         A8
         bcs     :+
@@ -567,15 +595,15 @@ snd_command:
 :       ;  The results: the reply's payload, as much as the room holds.
         A16
         ldy     #SNC_RES
-        jsr     dv_buf
-        lda     dv_q
-        ora     dv_q + 2
+        jsr     sn_bufp
+        lda     sn_q
+        ora     sn_q + 2
         beq     @none
         lda     dp_ev + DP_ER_LEN
         and     #$00FF
         sta     sn_n
         ldy     #SNC_RESLEN
-        lda     [dv_p],y
+        lda     [sn_p],y
         cmp     sn_n
         bcs     :+
         sta     sn_n
@@ -584,7 +612,7 @@ snd_command:
         cpy     sn_n
         beq     :++
 :       lda     dp_ev + DP_ER_DATA,y
-        sta     [dv_q],y
+        sta     [sn_q],y
         iny
         cpy     sn_n
         bcc     :-
@@ -593,7 +621,7 @@ snd_command:
 @none:  stz     sn_n
 :       ldy     #SNC_RESLEN
         lda     sn_n
-        sta     [dv_p],y
+        sta     [sn_p],y
         lda     sn_h
         clc
         rts
@@ -624,10 +652,10 @@ sn_load:
         lda     sn_a
         ldy     sn_y
         ldx     #SNL_SIZE
-        jsr     dv_block
+        jsr     sn_block
         RETCS
         ldy     #SNL_OP                ; the load: its entry in lt_tab
-        lda     [dv_p],y
+        lda     [sn_p],y
         sta     sn_op
         ldx     #0
 :       lda     lt_tab,x
@@ -643,7 +671,7 @@ sn_load:
         jmp     sn_badarg
 :       stx     sn_ent
         ldy     #SNL_ARGLEN
-        lda     [dv_p],y
+        lda     [sn_p],y
         cmp     #ARGS_MAX + 1
         LCS     sn_badarg
         sta     sn_len
@@ -657,20 +685,20 @@ sn_load:
         cmp     #2
         LCC     sn_badarg
 :       ldy     #SNL_LENGTH
-        lda     [dv_p],y
+        lda     [sn_p],y
         sta     sn_left
         iny
         iny
-        lda     [dv_p],y
+        lda     [sn_p],y
         sta     sn_left + 2
         bit     sn_file
         bpl     @mem
         ;  (S12e) The data in a file: the caller's handle, its bytes there (fload.s's fl_length: 0 is to its end).
         ldy     #SNL_FILE + 2
-        lda     [dv_p],y
+        lda     [sn_p],y
         LNE     sn_badarg
         ldy     #SNL_FILE
-        lda     [dv_p],y
+        lda     [sn_p],y
         sta     fl_fh
         lda     sn_left
         sta     fl_left
@@ -693,13 +721,13 @@ sn_load:
         cmp     #$0100                 ; (16 MB or more: past the end anyway)
         LCS     sn_badarg
         ldy     #SNL_DATA
-        jsr     dv_buf
-        lda     dv_q
+        jsr     sn_bufp
+        lda     sn_q
         sta     sn_at
         clc
         adc     sn_left
         sta     sn_n                   ; (the end's low word: unused)
-        lda     dv_q + 2
+        lda     sn_q + 2
         sta     sn_at + 2
         adc     sn_left + 2
         cmp     #^VIDEO_APERTURE       ; the end, at most $F00000
@@ -709,7 +737,7 @@ sn_load:
         LNE     sn_badarg
 @rec:   ;  The record: the given arguments, 0 to the fields the kernel fills, then its handle and the length.
         ldy     #SNL_ARGS
-        jsr     dv_buf
+        jsr     sn_bufp
         jsr     sn_args
         ldx     sn_ent
         lda     lt_tab + 1,x           ; the arguments' bytes the kernel fills up to
@@ -795,7 +823,7 @@ sn_load:
         cpx     sn_n
         bcs     :+
         lda     dp_ev + DP_ER_DATA + 4,x
-:       sta     [dv_p],y
+:       sta     [sn_p],y
         inx
         iny
         cpy     #SNL_RESULT + LOAD_RES
@@ -811,11 +839,11 @@ sn_load:
         bpl     :+
         ldy     #SNL_LENGTH            ; (S12e) the bytes loaded
         lda     sn_total
-        sta     [dv_p],y
+        sta     [sn_p],y
         iny
         iny
         lda     sn_total + 2
-        sta     [dv_p],y
+        sta     [sn_p],y
 :       lda     sn_h
         clc
         rts
@@ -873,12 +901,9 @@ sn_feed:
         sta     f:DMA_COUNT + DMA_B2 + 1
         lda     #DMA_ENABLE
         sta     f:DMA_CTRL + DMA_B2
-        jsr     k_ms_start
-@wait:  lda     f:DMA_STATUS
-        and     #DMA_CH2
-        bne     @tc
-        jsr     k_ms_late
-        bcc     @wait
+        lda     #DMA_CH2               ; (P6c) asleep until its terminal count, or 1 s (dp.s's dm_wait)
+        jsr     dm_wait
+        bcc     @tc
         lda     #DMA_CH2               ; stuck: the channel stopped, the card's transfer ended
         sta     f:DMA_ABORT
         sta     f:DMA_STATUS
@@ -889,7 +914,8 @@ sn_feed:
         jsr     sn_wait
         sec
         rts
-@tc:    sta     f:DMA_STATUS
+@tc:    lda     #DMA_CH2
+        sta     f:DMA_STATUS
         A16
         lda     sn_cnt
         beq     @big
@@ -927,34 +953,70 @@ sn_wait:
         pla
         jmp     dp_wait
 
-; --- the calls' wrappers (S12e) ------------------------------------------------------------------------------------
-; Each of group $11's calls as oscall.s calls it, between sn_take and sn_give, so that the card's handler keeps off
-; the rings while the call uses them. A and Y in as the caller gave them; A, X and carry out as the call left them.
-w_info:         jsr     sn_take
-                jsr     snd_info
-                jmp     sn_give
-w_open:         jsr     sn_take
-                jsr     snd_open
-                jmp     sn_give
-w_close:        jsr     sn_take
-                jsr     snd_close
-                jmp     sn_give
-w_load:         jsr     sn_take
-                jsr     snd_load
-                jmp     sn_give
-w_free:         jsr     sn_take
-                jsr     snd_free
-                jmp     sn_give
-w_command:      jsr     sn_take
-                jsr     snd_command
-                jmp     sn_give
+; --- the calls' wrapper (S12e; P6c, under the card's lock) --------------------------------------------------------
+; w_snd: every call of group $11 (g_snd's entries), as oscall.s's os_entry and os_redo call it (X its entry in g_snd,
+; A and Y the caller's): the card's lock taken interruptibly (dp.s's lk_call) and the rings held (sn_hon), then the
+; call (sn_tab's entry, as g_snd's), then sn_give. Not taken: an end pending (E_BREAK back, for os_ret to act on), or
+; the caller's guard changed (the program ended as a fault, prog_guard). A, X and carry as the call left them.
+w_snd:
+        .a16
+        .i16
+        phx                            ; 1,s: the entry; os_entry's frame from 5,s: the entry, the caller's Y, its A
+        ldx     #.loword(sn_lk)
+        lda     #WQ_SOUND
+        jsr     lk_call
+        bcs     @out
+        jsr     sn_hon
+        lda     1,s
+        sec
+        sbc     #.loword(g_snd)
+        clc
+        adc     #.loword(sn_tab)
+        tax
+        lda     7,s                    ; the caller's Y
+        tay
+        lda     9,s                    ;   and A
+        jsr     (0,x)
+        jsr     sn_give
+@out:   ply
+        bcc     :+
+        cmp     #LK_GUARD              ; (a guard changed at a lock's take: the card's lock dropped by now)
+        beq     @guard
+        sec
+:       rts
+@guard: jmp     prog_guard
+
+; w_sfl: SND_FLOAD under the FLOAD lock too (fload.s's fl_take: the order, a card's lock and then it), the caller's
+; A and Y as given. A, X and carry as the call left them; LK_GUARD or E_BREAK if the lock wasn't taken.
+w_sfl:
+        .a16
+        .i16
+        jsr     fl_take
+        bcs     :+
+        jsr     snd_fload
+        jmp     fl_drop
+:       rts
 
 ; --- the card's events (S12e) ---------------------------------------------------------------------------------------
 
-; sn_take: the main line takes the card's rings: its interrupt off (DP_IEN 0) and sn_hold counted up, so the handler
-; keeps off them (it turns the interrupt off again if it is entered meanwhile). Pairs with sn_give; they nest. Any
-; widths (X and Y 16 bits); A, X, Y and the flags kept.
+; sn_take: the main line takes the card's rings: (P6c) the card's lock taken uninterruptibly (k_sltake), then
+; (sn_hon) its interrupt off (DP_IEN 0) and sn_hold counted up, so the handler keeps off them (it turns the interrupt
+; off again if it is entered meanwhile). Pairs with sn_give; they nest. The kernel lock held; any widths (X and Y 16
+; bits); A, X, Y and the flags kept.
 sn_take:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(sn_lk)
+        lda     #WQ_SOUND
+        jsr     k_sltake
+        plx
+        pla
+        plp
+sn_hon:
         php
         sep     #$20
         .a8
@@ -971,23 +1033,46 @@ sn_take:
         plp
         rts
 
-; sn_give: sn_take's end: sn_hold counted down, and at 0, with a listener, the card's interrupt on again (DP_IEN's
-; EVT: a level, so events that came meanwhile are served at once). Any widths; A, X, Y and the flags kept.
+; sn_give: sn_take's end: (P6c) at the lock's last drop, the bells counted meanwhile rung first (the lock still
+; held); sn_hold counted down, and at 0, with a listener, the card's interrupt on again (DP_IEN's EVT: a level, so
+; events that came meanwhile are served at once); then the lock dropped (its waiters woken). Any widths; A, X, Y and
+; the flags kept.
 sn_give:
         php
-        sep     #$20
-        .a8
+        rep     #$30
+        .a16
+        .i16
         pha
-        dec     sn_hold
+        phx
+        phy
+        lda     sn_lkn
+        cmp     #1
+        A8
+        bne     @hold
+        bit     sn_up
+        bpl     @hold
+:       lda     sn_bells               ; (P6c) the bells the lock held back
+        beq     @hold
+        dec     sn_bells
+        lda     #SOUND_BELL
+        ldx     #0
+        jsr     dp_hdr
+        jsr     sn_do
+        bra     :-
+@hold:  dec     sn_hold
         bne     :+
         bit     sn_lis
         bpl     :+
-        phx
         ldx     sn_x
         lda     #DP_IRQ_EVT
         sta     f:IO_BASE + DP_IEN,x
+:       A16
+        ldx     #.loword(sn_lk)
+        lda     #WQ_SOUND
+        jsr     k_sldrop
+        ply
         plx
-:       pla
+        pla
         plp
         rts
 
@@ -1000,6 +1085,7 @@ snd_listen:
         php
         sep     #$20
         .a8
+        jsr     sn_take                ; (P6c) the card's lock first: what it decides on is the lock's
         lda     #0
         bit     sn_up
         bpl     @want
@@ -1018,7 +1104,6 @@ snd_listen:
 @want:  cmp     sn_lis
         beq     @done
         sta     sn_new
-        jsr     sn_take
         bit     sn_new
         bpl     @off
         jsr     sn_drop                ; to on: what the ring held from before, dropped first
@@ -1036,8 +1121,9 @@ snd_listen:
 @off:   stz     sn_lis
         jsr     sn_quiet               ; EVENTS 0
         jsr     sn_drop
-@give:  jsr     sn_give
-@done:  plp
+@give:
+@done:  jsr     sn_give
+        plp
         rts
 
 ; sn_drop: the card's event ring read to its head, nothing delivered (sn_lis clear) or as sn_lis says. The main line,
@@ -1050,7 +1136,7 @@ sn_drop:
 
 ; snd_irq: (the dispatcher's, on the card's ID: A the ID, D k_idp, the data bank the kernel's, interrupts off) the
 ; card's EVT: its events delivered (sn_drain); or, while the main line holds the card (sn_hold), its interrupt off,
-; for sn_give to turn on again.
+; for sn_give to turn on again, (P6c) and dp_wait's sleeper woken: the event is the main line's to read.
 snd_irq:
         .a8
         .i16
@@ -1059,6 +1145,10 @@ snd_irq:
         ldx     sn_x
         lda     #0
         sta     f:IO_BASE + DP_IEN,x
+        lda     #$80                   ; (P6c) dp_wait asleep for a reply, if it is: its flag, and woken
+        sta     dp_flg + 1
+        lda     #WQ_DPS
+        jsr     k_wakeq
         rtl
 :       jsr     sn_drain
         rtl
@@ -1200,7 +1290,7 @@ sn_deliver:
 
 ; --- the calls' helpers ---------------------------------------------------------------------------------------------
 
-; sn_args: sn_len bytes of arguments from dv_q into dp_cmd's, and the rest of the record 0; sn_rec sn_len. A16 XY16;
+; sn_args: sn_len bytes of arguments from sn_q into dp_cmd's, and the rest of the record 0; sn_rec sn_len. A16 XY16;
 ; A, X and Y changed.
 sn_args:
         .a16
@@ -1215,12 +1305,45 @@ sn_args:
         ldy     #0
         cpy     sn_len
         beq     :++
-:       lda     [dv_q],y
+:       lda     [sn_q],y
         sta     dp_cmd + DP_CR_ARGS,y
         iny
         cpy     sn_len
         bcc     :-
 :       A16
+        rts
+
+; sn_block, sn_bufp: (P6c) dev.s's dv_block and dv_buf on the driver's own sn_p and sn_q, which the card's lock
+; covers across its sleeps. sn_block: A and Y the caller's (a block's low word, its bank in Y's low byte): sn_p set
+; to it; X the length it must have at least: carry set and A E_BADARG if its length word is less, else carry clear
+; and A its length (Y changed). sn_bufp: Y the offset in the block of a 24-bit pointer: sn_q set from it, its top byte
+; 0 (A changed). A, X and Y 16 bits.
+sn_block:
+        .a16
+        .i16
+        sta     sn_p
+        tya
+        and     #$00FF
+        sta     sn_p + 2
+        stx     sn_q                   ; (for the compare: sn_q is set afresh by sn_buf)
+        lda     [sn_p]
+        cmp     sn_q
+        bcc     :+
+        clc
+        rts
+:       lda     #E_BADARG
+        sec
+        rts
+sn_bufp:
+        .a16
+        .i16
+        lda     [sn_p],y
+        sta     sn_q
+        iny
+        iny
+        lda     [sn_p],y
+        and     #$00FF
+        sta     sn_q + 2
         rts
 
 ; sn_slotfree: a free object slot: carry clear, X it and A its handle; else carry set, A E_FULL. A16 XY16.
@@ -1309,9 +1432,14 @@ sn_w:           .res    2              ; sn_mine's handle
         .rodata
 ; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order.
 ; Each through its wrapper (w_, below), which holds the card's handler off while the call uses the card.
-g_snd:          .word   .loword(w_info), .loword(w_open), .loword(w_close), .loword(w_load)
-                .word   .loword(w_free), .loword(w_command), .loword(w_sfload)  ; (P5: fs.s's w_sfload)
-        .assert (* - g_snd) / 2 = (SND_FLOAD & $FF) + 1, error, "g_snd: oscall.s's SND_OPS"
+; (P6c) Each through w_snd, which calls sn_tab's entry for it under the card's lock.
+sn_tab:         .word   .loword(snd_info), .loword(snd_open), .loword(snd_close), .loword(snd_load)
+                .word   .loword(snd_free), .loword(snd_command), .loword(w_sfl)  ; (P6c: under the FLOAD lock too)
+        .assert (* - sn_tab) / 2 = (SND_FLOAD & $FF) + 1, error, "sn_tab: oscall.s's SND_OPS"
+g_snd:
+        .repeat (SND_FLOAD & $FF) + 1
+                .word   .loword(w_snd)
+        .endrepeat
         .assert SND_INFO = $1100 && SND_OPEN = $1101 && SND_CLOSE = $1102 && SND_LOAD = $1103, error, "g_snd"
         .assert SND_FREE = $1104 && SND_CMD = $1105 && SND_FLOAD = $1106, error, "g_snd: os.inc's group $11"
 

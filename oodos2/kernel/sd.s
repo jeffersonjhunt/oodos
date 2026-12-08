@@ -35,8 +35,13 @@
 ; moved) is K_E_IO, as the polled wait's 1 s a sector was. Then both interrupts are off again (sd_off) and the end is
 ; taken as the polled one is. The FLUSH and UNMOUNT commands (and MOUNT's end) wait for "command done" the same way
 ; (sd_go, sd_done); the card's READY after it starts up (about 50 ms) is slept for a tick at a time (sd_ready).
-; Otherwise (the boot, before the scheduler runs; fload.s's loads, whose card's state no lock covers until P6) every
-; wait polls, as before P5: it gives up after 1 s on the millisecond mirror (k_ms_start, k_ms_late), and watches ERR.
+; Otherwise (the boot, before the scheduler runs) every wait polls, as before P5: it gives up after 1 s on the
+; millisecond mirror (k_ms_start, k_ms_late), and watches ERR. (P6c) fload.s's loads read their files as any file
+; call does now, asleep: the cards' locks and the FLOAD lock cover what they keep (hw/future/p6.md, section 5).
+;
+; (P6c) DMA's handler (sd_dirq, ID 8) serves the cards' feeds too: channel 1's or 2's terminal count, while its
+; waiter sleeps for it (dp.s's dm_wait), turns that channel's DMA_IEN bit off, sets its flag (dm_f) and wakes WQ_DMA.
+; DMA_IEN is shared, so each bit is turned on and off by itself (dm_ien_on, dm_ien_off), never the register whole.
 ;
 ; The wait-restart rule (sched.md, section 5): a transfer that sleeps resumes where it slept, not from its handler's
 ; top: it is inside OOFS.BIN's C, part way through a liboofs call that can't be started again. What it keeps across
@@ -85,6 +90,7 @@ sx_seen:        .res    2              ;   sd_await: sr_i at its last look
 sx_dl:          .res    4              ;   and its deadline, SD_MS after the last look that found a sector moved
 sd_rec:         .res    IH_REC         ; the handler's record, for irq_register
 sd_drec:        .res    IH_REC         ; (P5) DMA's handler's (ID 8: channel 0's terminal count, sd_dirq)
+sd_dmh:         .res    1              ; (P6c) bit 7: DMA's handler is registered (dp.s's dm_wait may sleep)
 
         .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
 sd_id:          .res    SECTOR         ; IDENTIFY's sector, by the CPU
@@ -140,6 +146,8 @@ sd_init:
         ldx     #.loword(sd_drec)
         jsr     irq_register
         bcs     @done
+        lda     #$80                   ; (P6c)
+        sta     sd_dmh
         lda     #0
         sta     f:DMA_IEN
         lda     #0
@@ -179,13 +187,32 @@ sd_irq:
 
 ; sd_dirq: (P5) DMA's handler (ID 8, as sd_irq's), for channel 0's terminal count while a transfer by interrupts runs
 ; (sd_xfer: DMA_IEN bit 0): the count cleared, the next sector's address armed (sd_arm), or after the last the sleeper
-; woken. No other channel's interrupt is ever on. RTL.
+; woken. (P6c) And channel 1's or 2's, while a card's feed sleeps for it (dp.s's dm_wait): its DMA_IEN bit off (its
+; count left in STATUS, for the waiter), its flag set, WQ_DMA woken. No other channel's interrupt is ever on. RTL.
 sd_dirq:
         .a8
         .i16
         lda     f:DMA_STATUS
         and     f:DMA_IEN
-        and     #DMA_CH0
+        bit     #DMA_CH1 | DMA_CH2
+        beq     @sd
+        pha                            ; (1,s: the counts come whose interrupts are on)
+        and     #DMA_CH1 | DMA_CH2
+        eor     #$FF
+        and     f:DMA_IEN
+        sta     f:DMA_IEN              ; (interrupts off here: no other writer meanwhile)
+        lda     1,s
+        and     #DMA_CH1
+        beq     :+
+        sta     dm_f + DMA_CH1         ; (not 0: its count came)
+:       lda     1,s
+        and     #DMA_CH2
+        beq     :+
+        sta     dm_f + DMA_CH2
+:       lda     #WQ_DMA
+        jsr     k_wakeq
+        pla
+@sd:    and     #DMA_CH0
         beq     @ret
         sta     f:DMA_STATUS           ; the terminal count cleared
         A16
@@ -430,7 +457,7 @@ sd_xfer:
         lda     sx_irq
         beq     :+
         lda     #DMA_CH0               ;   and channel 0's terminal count too
-        sta     f:DMA_IEN
+        jsr     dm_ien_on              ;   (P6c: the cards' bits kept)
 :       lda     sr_cmd
         sta     f:SD_CMD
         lda     #SD_CTRL_DMA
@@ -697,17 +724,14 @@ sd_ready:
 ; --- (P5) the waits by interrupts (hw/future/sched.md, section 5) --------------------------------------------------
 
 ; sd_cansleep: carry set if the running process may sleep in a wait of the card's: the scheduler runs (sched.s's
-; k_up), it holds the kernel lock and the file lock (fs.s's fk_own), and the lock's holder hasn't asked for polled
-; waits (fk_poll: fload.s's loads, whose card's state no lock covers until P6, keep the kernel lock throughout, as
-; before P5). Else carry clear: the boot, or a polled holder; the waits poll. A changed.
+; k_up), and it holds the kernel lock and the file lock (fs.s's fk_own). Else carry clear: the boot; the waits poll.
+; (P6c: fload.s's loads no longer ask for polled waits, fk_poll's, P5's.) A changed.
 sd_cansleep:
         .a8
         .i16
         A16
         lda     k_up
         beq     @no
-        lda     fk_poll
-        bne     @no
         lda     k_lock
         beq     @no
         lda     K_CUR
@@ -772,8 +796,8 @@ sd_off:
         ILOCK   sd
         lda     #K_SD_IRQ_CARD
         sta     f:SD_IEN
-        lda     #0
-        sta     f:DMA_IEN
+        lda     #DMA_CH0               ; (P6c: the cards' bits kept)
+        jsr     dm_ien_off
         A16
         stz     sx_who
         A8

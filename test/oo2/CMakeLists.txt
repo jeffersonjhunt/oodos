@@ -344,6 +344,9 @@ oo2_c816(STRESS "${PROGS_DIR}/stress.c")
 # printer) and ECHO.816 (keys echoed), test_oo2_wait's.
 oo2_c816(LINES "${PROGS_DIR}/lines.c")
 oo2_c816(ECHO "${PROGS_DIR}/echo.c")
+# (P6c) CARDW.816: the video and sound cards' calls by a script (their locks, replies and loads asleep, the bell during
+# a load), test_oo2_wait's.
+oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
 # (P5) COPYT.816: files read, copied and checked, timed, and the file stress (test_oo2_io).
 oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
 # The shell: vbcc's needs its second code segment (-far); oocc's code is one segment, which holds a bank (DS3).
@@ -366,7 +369,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO)
+          ECHO CARDW)
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
@@ -455,7 +458,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
 #                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -465,7 +468,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
-#                 test_oo2_wait's stress) LINES in /System/Commands, and IO.IMG in the FAT root
+#                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
 # The OOFS.BIN the cards carry is OODOS_CC's (above), and (DS3) so is the shell.
 set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
@@ -474,7 +477,7 @@ set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
                  --oofsbin "${CARD_OOFSBIN}" --shell "${CARD_SHELL}")
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
@@ -489,7 +492,7 @@ add_custom_command(
     COMMENT "the earlier stages' card: the shell, their programs, their volumes"
     VERBATIM)
 set(IOCARD_ARGS --file "IO.IMG=${FS_IMAGES}/IO.IMG")
-foreach(p LAUNCH SPIN LETTER STRESS COPYT LINES)
+foreach(p LAUNCH SPIN LETTER STRESS COPYT LINES CARDW)
     list(APPEND IOCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 add_custom_command(
@@ -580,7 +583,8 @@ add_dependencies(test_oo2_io fsck.oofs)
 # (P6b) the console's and the serial waits asleep (hw/future/p6.md, section 8): LINES.816's whole lines beside each
 # other, the foreground's echo beside a printer, the polled path's order, Break while a writer waits for room, a long
 # SIO_WRITE through COM2's ring, the reads asleep, and P5's stress with long lines and bells (OODOS_SEED to repeat
-# one).
+# one); (P6c, section 8) CARDW.816's: VOP_VSYNC and the FLOADs asleep, two cards' FLOADs at once, the bell during a
+# long load, VID_INFO and SND_INFO while a holder's command waits.
 oo2_progtest(oo2_wait OODOS_IOCARD="${CMAKE_CURRENT_BINARY_DIR}/iocard.img")
 
 # (P4) the shell's jobs (hw/future/sched.md): `&`, JOBS, FG and KILL typed on the USB keyboard, with SPIN.816 and
