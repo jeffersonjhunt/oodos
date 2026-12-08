@@ -125,8 +125,26 @@ card, and can move with changes of their own.
 
 ## The gate
 
-To come.
+Both at 6d70eb2, the candidate, 2026-12-08, under the gate lock, on ooe-6502 `f8e5ff4` (the test API 0.12.0) and kit
+`oo2/0.11`. What follows 6d70eb2 on this branch is this record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 22 suites among them (`OODOS_SEED=2470094620`, 5 min 12 s).
+- **oobasic's `make test-oo2`,** once: 16 of 16 (`OODOS_SEED=3330899146`, 3 min 45 s). Run from oobasic's `9538e52`, since
+  `OOBASIC_PIN`, `fddefde`, hasn't the target; OOBASIC's own source and its demos are the same at both.
 
 ## The card
 
-To come. The image built from build 37 is superseded, and isn't to be released.
+`make -C oodos2 card OUT=<dir>` from 6d70eb2, copied as `oodos2-2.3.img` (17,237,504 bytes, as 2.2's) and compressed by
+`gzip -9 -k`; `oodos2-2.3.sha256` holds both lines. The card isn't byte-reproducible, so these belong to the one image
+built for this record, the one to upload:
+
+- the image, `oodos2-2.3.img`: `63221d30df7c76528bf6e40bbeea60318c5cfa86a691c7049730b0d425402e85`;
+- the gzip, `oodos2-2.3.img.gz` (213,876 bytes): `3e7ffe53c5ee652968b599dd2d100826d2e5b3245d91ff29cdfa936b2f2ff6ac`.
+
+An image of the same name built from build 37 (its sha256 beginning `963a6c27`) is superseded, and isn't to be released.
+
+**Booted** through the test API (a one-off outside the repo, with `kernel_rig.h`'s `Boot`) on kit `oo2/0.12`, with
+ooe-6502 `f8e5ff4`'s emulator, typed on the USB keyboard. The banner's first line "OODOS 2.3 build 39", SYSTEM.OOF
+mounted, the prompt; `VER` as above, with ROM BIOS 0.12; `/SYSTEM/SHELL.816 &` listed by `JOBS` as process 3 and ended by
+`KILL 3`; `DIR > LIST.TXT` read back by `TYPE`; `BUFFER` saying 4096, and 16384 once set; `OOBASIC` up with 60,441 bytes
+free, `/Demos/FIB` run to its 20th term, and `SYSTEM` back to the prompt. The sha256s checked after it.
