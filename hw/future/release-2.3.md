@@ -2,7 +2,8 @@
 
 Prepared 2026-12-08 on branch `release/2.3`, on the owner's word that day ("prepare 2.3"), as
 [release-2.2.md](release-2.2.md) was: first off main 413b3fb, as build 37; then, main 1e5ef26 (build 38) merged in, as
-build 39. **Not released:** the merge, the tag `oodos-2.3` and the upload wait for the owner's word.
+build 39. **Released 2026-12-08** on the owner's word ("release 2.3"):
+merged as oodos main 6d3ab8d, tagged `oodos-2.3`, the card uploaded.
 
 **OODOS 2.3, build 39.** `OS_TITLE` "OODOS 2.3", `OS_MINOR` 3, `OS_BUILD` 39, `OSVF_DEV` clear: the banner's first line
 reads "OODOS 2.3 build 39", `OS_VERSION` returns A `$0203`, and `VER` says "OODOS 2.3 build 39; ROM BIOS 0.11; the shell
@@ -148,3 +149,6 @@ ooe-6502 `f8e5ff4`'s emulator, typed on the USB keyboard. The banner's first lin
 mounted, the prompt; `VER` as above, with ROM BIOS 0.12; `/SYSTEM/SHELL.816 &` listed by `JOBS` as process 3 and ended by
 `KILL 3`; `DIR > LIST.TXT` read back by `TYPE`; `BUFFER` saying 4096, and 16384 once set; `OOBASIC` up with 60,441 bytes
 free, `/Demos/FIB` run to its 20th term, and `SYSTEM` back to the prompt. The sha256s checked after it.
+
+**Published** 2026-12-08, in https://assets.oneoffendeavors.com/oo-2/oodos/2.3/: `oodos2-2.3.img.gz`, `oodos2-2.3.img`
+and `oodos2-2.3.sha256`, fetched back and checked; the tag `oodos-2.3` on the merge.
