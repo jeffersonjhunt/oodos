@@ -212,7 +212,7 @@ TEST(an_assembly_program_calls_os_call_itself_and_ends_by_rtl_with_its_exit_code
 {
     Run m;
     REQUIRE(m.start("HELLO", "HELLO: exit code 3\r\n"));
-    CHECK(m.said("Hello from assembly\r\nOS_VERSION: 02.02\r\nfunction $7F00: E_NOFUNC\r\n"));
+    CHECK(m.said("Hello from assembly\r\nOS_VERSION: 02.03\r\nfunction $7F00: E_NOFUNC\r\n"));
     CHECK(!m.said("unexpected"));
     REQUIRE(prompt(m));
     CHECK(m.word(m.rec() + PR_EXIT) == 3);
