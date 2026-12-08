@@ -2,7 +2,7 @@
  * @file test_oo2_sched.cpp
  * @brief OODOS 2.x's P3 on the emulator (hw/future/sched.md): programs beside each other, the tick's preemption, the
  * foreground and Break, the sleeps, the process calls of group $04's interface 2, the orphans, and the kernel-lock
- * stress's first form.
+ * stress's first form; and (hw/future/p6.md) P6d's PROC_HOLD.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is progcard.img, as test_oo2_run's: LAUNCH.816 (progs/launch.c), which the shell runs, runs a script
@@ -19,6 +19,8 @@
 
 #include "kernel_rig.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -35,10 +37,11 @@ namespace
     const std::string CMD = "/System/Commands/";
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 64;
     // kernel.inc's: the record's fields, its states, the trace ring's entries and why a switch was made.
-    constexpr unsigned PR_STATE = 3, PR_STACK = 6, PR_KSTK = 52, PR_LINK = 56, K_TRACE_N = 64, K_TRACE_SIZE = 8;
+    constexpr unsigned PR_STATE = 3, PR_STACK = 6, PR_KSTK = 52, PR_LINK = 56, PR_SFLAGS = 64, PR_TICKS = 68,
+                       PR_HOLD = 72, PR_HOLDT = 74, K_TRACE_N = 64, K_TRACE_SIZE = 8;
     constexpr uint8_t PS_FREE = 0, PS_RUNNING = 1, PS_READY = 3, PS_SLEEP = 4;
     constexpr uint16_t K_GUARD = 0xA55A;
-    constexpr uint8_t TR_WAIT = 1, TR_TICK = 4;
+    constexpr uint8_t TR_WAIT = 1, TR_TICK = 4, TR_YIELD = 5, SF_HOLD = 0x20;
     // os.inc's.
     constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_BUSY = 6, E_BREAK = 7, PW_BREAK = 1;
     const std::string DONE = "launch: done\r\n";
@@ -219,6 +222,38 @@ namespace
                 v.push_back({rig.peek_physical(e), rig.peek_physical(e + 1), rig.peek_physical(e + 2)});
             }
             return v;
+        }
+
+        // ---- (P6d) holds ----
+        uint32_t dword(uint32_t at) const { return word(at) | static_cast<uint32_t>(word(at + 2)) << 16; }
+        bool holding(unsigned id) const { return (rig.peek_physical(record(*this, id) + PR_SFLAGS) & SF_HOLD) != 0; }
+        /// The hold's time up, in the mirror's milliseconds (from its beginning's low word and what was granted).
+        uint32_t hold_end(unsigned id) const
+        {
+            const uint32_t now = now_ms(), r = record(*this, id);
+            return now - static_cast<uint16_t>(now - word(r + PR_HOLDT)) + word(r + PR_HOLD);
+        }
+        uint32_t ticks(unsigned id) const { return dword(record(*this, id) + PR_TICKS); }
+        uint32_t now_ms() const { return dword(label("k_ms")); }
+        uint32_t switches() const { return dword(label("k_nsw")); }
+        /// Run in steps of 100 us until `cond` holds (`limit_ms` at most).
+        template <typename F> bool step_until(F cond, unsigned limit_ms)
+        {
+            for (unsigned t = 0; t < limit_ms * 10; ++t)
+            {
+                if (cond())
+                    return true;
+                rig.run_for(us(100));
+                out += rig.take_output();
+            }
+            return cond();
+        }
+        /// The switches made since k_nsw was `n` (64 at most), oldest first.
+        std::vector<Switch> since(uint32_t n) const
+        {
+            const std::vector<Switch> t = trace();
+            const size_t k = std::min<size_t>(switches() - n, t.size());
+            return {t.end() - static_cast<std::ptrdiff_t>(k), t.end()};
         }
 
         /// ^T's memory line.
@@ -521,6 +556,215 @@ TEST(proc_killtree_ends_a_process_and_all_below_it)
                        "wait: id 4 code " + std::to_string(E_BREAK), "list: 3 of 3", // the kernel, the shell, LAUNCH
                        "start: id 4", "start: id 5", "killtree: n 2", "wait: how 1", "wait: how 1",
                        "wait: error " + std::to_string(E_NOTFOUND)}));
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+// ---- (P6d) PROC_HOLD ----------------------------------------------------------------------------------------------
+
+TEST(proc_hold_is_the_foregrounds_and_the_devices_holders_and_is_cut_to_its_most)
+{
+    // Fails if: a background program that holds neither device is granted a hold, one that holds the display or the
+    // sound card is refused, a hold is granted past PROC_HOLD_MAX, or PROC_HOLD 0 is refused or leaves the hold.
+    Sched m;
+    const std::string before = m.settled();
+    const std::string o = m.launch("hold 1000\nhold 0\nhold 50\nhold 51\nhold 7\nhold 50 10\nlist\nhold 50 10\nhold 0\nlist\n"
+                                   "start " + CMD + "LAUNCH.816 sleep 100;hold 50;hold 0;vid 1;hold 50;vid 0;hold 50;snd 1;"
+                                   "hold 1000;snd 0;hold 50\nwait 4\n");
+    const std::string busy = "hold: error " + std::to_string(E_BUSY);
+    CHECK(in_order(o, {"hold: granted 50", "hold: granted 0", "hold: granted 50", "hold: granted 50", "hold: granted 7",
+                       "hold: granted 50", "list: id 3 parent 2", "list: state 2 flags 3", // PLF_FG, PLF_HOLD
+                       "hold: granted 50", "hold: granted 0", "list: id 3 parent 2", "list: state 2 flags 1",
+                       "start: id 4"}));
+    const size_t bg = o.find("start: id 4");
+    REQUIRE(bg != std::string::npos);
+    CHECK(in_order(o.substr(bg), {busy, "hold: granted 0", "vid: error 0", "hold: granted 50", "vid: error 0", busy,
+                                  "snd: error 0", "hold: granted 50", "snd: error 0", busy, "launch: inner done"}));
+    CHECK(has(o, "wait: id 4 code 0"));
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(a_spinner_beside_a_holder_runs_after_the_hold_and_not_during_it)
+{
+    // Fails if: the tick preempts the holder, or a hold outlives its time or PROC_HOLD 0.
+    Sched m;
+    const std::string before = m.settled();
+    m.begin("start " + CMD + "SPIN.816\nsleep 500\nhold 50 40\nhold 0\nbusy 60\nsleep 100\nhold 50 80\n"
+            "kill 4\nwait 4\n");
+    for (const bool by_time : {false, true})
+    {
+        REQUIRE(m.step_until([&] { return m.holding(3); }, 3000));
+        const uint32_t end = m.hold_end(3), sw = m.switches(), spun = m.ticks(4);
+        CHECK(m.state(4) == PS_READY);
+        REQUIRE(m.step_until([&] { return !m.holding(3); }, 200));
+        const uint32_t over = m.now_ms();
+        std::printf("  the hold's end %s: %d ms from its time\n", by_time ? "by its time" : "by PROC_HOLD 0",
+                    static_cast<int>(over - end));
+        CHECK(m.ticks(4) == spun);
+        if (by_time) // at the first tick at or after its time
+            CHECK(over >= end && over <= end + 11);
+        else // (the hold's last 10 ms given up: 40 of its 50 were spun)
+            CHECK(over + 12 >= end && over < end);
+        // The CPU to SPIN within two ticks, taken from the holder, which was still busy (so not by a wait).
+        REQUIRE(m.step_until([&] { return m.switches() != sw; }, 100));
+        CHECK(m.now_ms() <= over + 21);
+        const auto s = m.since(sw);
+        REQUIRE(!s.empty());
+        CHECK(s[0].from == 3 && s[0].to == 4);
+        CHECK(s[0].why == TR_TICK || s[0].why == TR_YIELD); // (the tick found it in its own code, or in TM_MS)
+    }
+    const std::string o = m.finish();
+    CHECK(has(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(the_foreground_woken_during_a_background_programs_hold_runs_when_it_ends)
+{
+    // The inner launcher (4) holds the display, in the background, and asks for a hold; LETTER (5), the foreground,
+    // is asleep in CON_IN, and a key wakes it meanwhile, which without the hold would give it the CPU at once. Fails
+    // if: the dispatcher's exit or a call's return (TM_MS, over and over) switches away from a holder.
+    Sched m;
+    const std::string before = m.settled();
+    m.begin("start " + CMD + "LAUNCH.816 sleep 1000;vid 1;hold 50 80;vid 0\ntrun " + CMD + "LETTER.816 K 2 k\nwait 4\n");
+    REQUIRE(m.step_until([&] { return m.holding(4); }, 5000));
+    const uint32_t end = m.hold_end(4), sw = m.switches();
+    REQUIRE(m.state(5) == PS_SLEEP);
+    m.rig.type("x");
+    REQUIRE(m.step_until([&] { return m.state(5) != PS_SLEEP; }, 30));
+    const uint32_t woken = m.now_ms();
+    std::printf("  the key woke the foreground %u ms before the hold's time\n", static_cast<unsigned>(end - woken));
+    CHECK(woken + 20 < end);
+    CHECK(m.state(5) == PS_READY);
+    REQUIRE(m.step_until([&] { return m.switches() != sw; }, 100));
+    const uint32_t over = m.now_ms();
+    CHECK(over >= end && over <= end + 11);
+    const auto s = m.since(sw);
+    REQUIRE(!s.empty());
+    CHECK(s[0].from == 4 && s[0].to == 5);
+    CHECK(s[0].why == TR_TICK || s[0].why == TR_YIELD);
+    const std::string o = m.finish();
+    CHECK(has(o, "letter K: key x"));
+    CHECK(has(o, "hold: granted 50"));
+    CHECK(has(o, "wait: id 4 code 0"));
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(a_hold_asked_for_again_waits_for_the_other_programs)
+{
+    // A second hold asked for during the first, then one after PROC_HOLD 0: SPIN, ready, runs before each. Fails if: a
+    // program can keep the CPU for ever by asking again.
+    Sched m;
+    const std::string before = m.settled();
+    for (const std::string again : {"hold 50 5\n", "hold 0\nhold 50 5\n"})
+    {
+        m.begin("start " + CMD + "SPIN.816\nsleep 500\nhold 50 5\n" + again + "kill 4\nwait 4\n");
+        REQUIRE(m.step_until([&] { return m.holding(3); }, 3000));
+        const uint32_t first = m.hold_end(3), sw = m.switches();
+        REQUIRE(m.step_until([&] { return m.holding(3) && m.hold_end(3) != first; }, 200));
+        bool spin = false;
+        for (const auto &e : m.since(sw))
+            spin = spin || e.to == 4;
+        std::printf("  %zu switches between the holds\n", m.since(sw).size());
+        CHECK(spin);
+        const std::string o = m.finish();
+        CHECK(has(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    }
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(a_hold_waited_off_owes_no_round_and_a_hog_still_owes_it)
+{
+    // With SPIN ready: 5 ms held a frame, and the rest of the frame asleep for the vertical blank, each hold comes with no
+    // yield first (3 to 4, TR_YIELD); 50 ms held and the rest of a frame asleep, or (TM_SLEEP 1, which yields to SPIN
+    // itself) 1 ms, SPIN has its round before each. Fails if: a hold waited off still owes the round, or any wait
+    // or switch forgives it.
+    Sched m;
+    const std::string before = m.settled();
+    struct
+    {
+        const char *what, *script;
+        bool owes;
+        unsigned yields; // at least, in a round that is owed
+    } const cases[] = {{"5 ms, then the blank", "frames 6 5 4\n", false, 0},
+                       {"50 ms, then the blank", "frames 6 50 45\n", true, 1},
+                       {"50 ms, then TM_SLEEP 1", "frames 6 50 45 1\n", true, 2}};
+    for (const auto &c : cases)
+    {
+        m.begin("vid 1\nstart " + CMD + "SPIN.816\nsleep 500\n" + std::string(c.script) + "vid 0\nkill 4\nwait 4\n");
+        REQUIRE(m.step_until([&] { return m.holding(3); }, 5000));
+        for (unsigned i = 1; i < 6; ++i)
+        {
+            const uint32_t last = m.hold_end(3), sw = m.switches();
+            REQUIRE(m.step_until([&] { return m.holding(3) && m.hold_end(3) != last; }, 300));
+            unsigned yields = 0, waits = 0;
+            for (const auto &e : m.since(sw))
+            {
+                yields += e.from == 3 && e.to == 4 && e.why == TR_YIELD;
+                waits += e.from == 3 && e.to == 4 && e.why == TR_WAIT;
+            }
+            std::printf("  %s: hold %u after %u waits, %u yields\n", c.what, i + 1, waits, yields);
+            if (c.owes)
+                CHECK(yields >= c.yields);
+            else
+                CHECK(yields == 0 && waits >= 1);
+        }
+        const std::string o = m.finish();
+        CHECK(has(o, "frames: error 0"));
+        CHECK(has(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    }
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(a_wait_ends_a_hold)
+{
+    // Fails if: a hold lasts past a wait (TM_SLEEP 1 yields until its time; 30 sleeps first), or SPIN doesn't run in it.
+    Sched m;
+    const std::string before = m.settled();
+    for (const std::string wait : {"sleep 1", "sleep 30"})
+    {
+        m.begin("start " + CMD + "SPIN.816\nsleep 500\nhold 50\n" + wait + "\nlist\nkill 4\nwait 4\n");
+        REQUIRE(m.step_until([&] { return m.holding(3); }, 3000));
+        const uint32_t end = m.hold_end(3), sw = m.switches();
+        REQUIRE(m.step_until([&] { return !m.holding(3); }, 200));
+        CHECK(m.now_ms() + 20 < end);
+        REQUIRE(m.step_until([&] { return m.switches() != sw; }, 100));
+        const auto s = m.since(sw);
+        REQUIRE(!s.empty());
+        CHECK(s[0].from == 3 && s[0].to == 4);
+        CHECK(s[0].why == TR_WAIT || s[0].why == TR_YIELD);
+        const std::string o = m.finish();
+        CHECK(in_order(o, {"hold: granted 50", "list: id 3 parent 2", "list: state 2 flags 1"}));
+    }
+    // With no other program ready, the yield gives the CPU to no one, and ends the hold all the same.
+    const std::string o = m.launch("sleep 100\nhold 50\nyield\nlist\n");
+    CHECK(in_order(o, {"hold: granted 50", "yield: error 0", "list: id 3 parent 2", "list: state 2 flags 1"}));
+    CHECK(m.sound());
+    CHECK(m.memory_line() == before);
+}
+
+TEST(break_ends_a_holder_at_once)
+{
+    // The inner launcher (5, the foreground) in a hold with SPIN beside it. Fails if: a hold keeps Break off.
+    Sched m;
+    const std::string before = m.settled();
+    m.begin("start " + CMD + "SPIN.816\nsleep 500\ntrun " + CMD + "LAUNCH.816 hold 50 2000\nkill 4\nwait 4\n");
+    REQUIRE(m.step_until([&] { return m.holding(5); }, 5000));
+    const uint32_t end = m.hold_end(5);
+    REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
+    m.rig.usb_key(0x48, false);
+    // Ended and collected by PROC_RUN, or ended and waiting for that.
+    REQUIRE(m.step_until([&] { return m.state(5) != PS_RUNNING; }, 2000));
+    std::printf("  ended %d ms before the hold's time\n", static_cast<int>(end - m.now_ms()));
+    CHECK(m.now_ms() + 20 < end);
+    const std::string o = m.finish();
+    CHECK(in_order(o, {"trun: code " + std::to_string(E_BREAK) + " how " + std::to_string(PW_BREAK), "kill: error 0",
+                       "wait: id 4 code " + std::to_string(E_BREAK)}));
+    CHECK(o.find("hold: granted") == std::string::npos);
     CHECK(m.sound());
     CHECK(m.memory_line() == before);
 }

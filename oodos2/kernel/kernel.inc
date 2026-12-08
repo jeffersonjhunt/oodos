@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 34                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34)
+OS_BUILD        = 35                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -213,7 +213,7 @@ LDA_RA          = 26                   ; 2: out: LD_CWD's A
 LDA_SIZE        = 28
 LD_LOAD         = 0
 LD_CWD          = 1
-PROC_OPS        = (PROC_KILLTREE & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE, $040A none yet)
+PROC_OPS        = (PROC_KILLTREE & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD)
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
 ; A block device's table (blk.s's bd_call): each entry's offset.
@@ -276,7 +276,9 @@ PR_SLICE        = 65                   ; 1: (P3) ticks left in its slice (K_SLIC
 PR_CPU          = 66                   ; 1: the CPU it is on, $FF none (two CPUs must never resume it at once)
 PR_AFFIN        = 67                   ; 1: the CPU it last ran on (never run: the one that loaded it), $FF none
 PR_TICKS        = 68                   ; 4: (P3) ticks it has run
-PR_HOLD         = 72                   ; 4: (P6) a hold's end, in milliseconds
+PR_HOLD         = 72                   ; 2: (P6d) in a hold (SF_HOLD), the milliseconds granted; after it (SF_HOLDOFF), those it
+                                       ;   has still to wait asleep before its next hold owes no round (sched.s's k_wake)
+PR_HOLDT        = 74                   ; 2: (P6d) the mirror's low word when the hold began; after it, when it left the CPU
 PR_SIZE         = 76
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
@@ -297,6 +299,8 @@ SF_ADOPT        = $04                  ; it takes its descendants' orphans (PROC
 SF_PREEMPT      = $08                  ; its frame is an interrupt's, taken where it held no lock (k_iexit): a kill
                                        ;   pending is acted on as it is switched in, never by its own code
 SF_TIMED        = $10                  ; its wait has a deadline, PR_WAKE (the tick wakes it then)
+SF_HOLD         = $20                  ; (P6d: hw/future/p6.md, section 6) in a hold (PROC_HOLD): not preempted until PR_HOLD's time
+SF_HOLDOFF      = $40                  ;   (P6d) a hold of its ended and isn't waited off: its next owes a round (PROC_HOLD yields)
 ; (P3) What a sleeping record waits on (PR_WAITQ), besides its own record ("a child ended", P2's):
 WQ_KEY          = 1                    ; a key in the key queue (CON_IN; the kernel's console): kbd.s's kq_put wakes it
 WQ_FG           = 2                    ; the console (CON_IN from the background): made the foreground wakes it
@@ -548,6 +552,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
 .global k_desc, k_live
 .global k_sleepu, k_sleepio, k_wakeq, k_up                                    ; (P5) sched.s
+.global k_unhold, k_giveup, k_mslow, vd_owner, sn_owner                       ; (P6d) sched.s, video.s, sound.s
 .global k_sleepc, k_sleepct, k_sltake, k_sltakei, k_sldrop, k_nslp, k_dlin, k_slockheld ; (P6b) sched.s, boot.s
 .global c1_tx, c1_ier, cl_own, cl_n, c_leave, con_out, con_write              ; (P6b) console.s
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s

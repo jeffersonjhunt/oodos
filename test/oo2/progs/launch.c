@@ -23,6 +23,15 @@
  *   trun PATH [ARGS]         run, timed: "trun: code N how H took T", or "trun: error E"
  *   yield                    PROC_YIELD: "yield: error E"
  *
+ * (P6d, hw/future/p6.md's tests) And PROC_HOLD, with the devices whose holders may ask for one:
+ *
+ *   hold MS [BUSY]           PROC_HOLD, then BUSY ms on the CPU: "hold: granted N", or "hold: error E"
+ *   busy MS                  MS ms on the CPU, by TM_MS
+ *   frames N MS BUSY [SLEEP] N times: PROC_HOLD MS, BUSY ms on the CPU, then VID_DRAW's VOP_VSYNC (the display open),
+ *                            or TM_SLEEP SLEEP: "frames: error E" (the first's, 0 none)
+ *   vid 0|1                  VID_CLOSE or VID_OPEN: "vid: error E"
+ *   snd 0|1                  SND_CLOSE or SND_OPEN: "snd: error E"
+ *
  * Given a command line, it runs that as its script instead, ';' between the lines, without waiting for a key, and
  * ends with "launch: inner done" (an inner launcher, for the orphans' tests).
  *
@@ -112,6 +121,18 @@ static int same(const char *a, const char *b)
     while (*a && *a == *b)
         a++, b++;
     return *a == *b;
+}
+
+/* (P6d) ms milliseconds on the CPU: most of them in this program's own code, between its calls of TM_MS. */
+static volatile unsigned spun;
+
+static void busy(unsigned ms)
+{
+    unsigned long t = tm_ms();
+
+    while (tm_ms() - t < ms)
+        for (spun = 0; spun < 200u; spun++)
+            ;
 }
 
 int main(void)
@@ -240,6 +261,49 @@ int main(void)
             }
         } else if (same(c, "yield")) {
             say2("yield: error ", proc_yield(), 0, 0);
+        } else if (same(c, "hold")) {
+            n = num(word(&p));
+            k = num(word(&p));
+            e = proc_hold(n, &n);
+            if (k)
+                busy(k);
+            if (e)
+                say2("hold: error ", e, 0, 0);
+            else
+                say2("hold: granted ", n, 0, 0);
+        } else if (same(c, "busy")) {
+            busy(num(word(&p)));
+        } else if (same(c, "frames")) {
+            unsigned ms, on_cpu, zz;
+
+            k = num(word(&p));
+            ms = num(word(&p));
+            on_cpu = num(word(&p));
+            zz = num(word(&p));
+            e = 0;
+            while (k-- && !e) {
+                e = proc_hold(ms, 0);
+                busy(on_cpu);
+                if (!e) {
+                    if (zz)
+                        e = tm_sleep(zz);
+                    else
+                        e = vid_draw(VOP_VSYNC, 0, 0);
+                }
+            }
+            say2("frames: error ", e, 0, 0);
+        } else if (same(c, "vid")) {
+            if (num(word(&p)))
+                e = vid_open();
+            else
+                e = vid_close();
+            say2("vid: error ", e, 0, 0);
+        } else if (same(c, "snd")) {
+            if (num(word(&p)))
+                e = snd_open();
+            else
+                e = snd_close();
+            say2("snd: error ", e, 0, 0);
         }
         line = next;
     }

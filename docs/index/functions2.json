@@ -414,6 +414,15 @@
   "status": "built"
  },
  {
+  "number": "$040A",
+  "name": "PROC_HOLD",
+  "documented": true,
+  "anchor": "os-040a",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
   "number": "$040B",
   "name": "PROC_ADOPT",
   "documented": true,

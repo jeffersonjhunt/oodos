@@ -166,7 +166,7 @@ os_ret:
         lda     K_RESCHED              ; (P3) a switch wanted (the slice used, a wake): taken here, as a yield
         A16
         beq     :+
-        jsr     k_yield
+        jsr     k_giveup               ; (P6d: but not while the caller is in a hold)
 :       ldx     K_CUR                  ; (P3) an end pending (Break, a kill): the program ends here
         lda     a:PR_SFLAGS,x
         and     #SF_KILL

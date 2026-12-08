@@ -384,6 +384,11 @@ unsigned proc_fg(unsigned id, unsigned *had)
     return proc_a(PROC_FG, id, had);
 }
 
+unsigned proc_hold(unsigned ms, unsigned *granted)
+{
+    return proc_a(PROC_HOLD, ms, granted);
+}
+
 unsigned proc_adopt(unsigned on, unsigned *was)
 {
     return proc_a(PROC_ADOPT, on, was);

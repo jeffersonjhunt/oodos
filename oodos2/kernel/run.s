@@ -428,6 +428,11 @@ proc_list:
         beq     :+
         lda     #PLF_ADOPT
         tsb     rn_fl
+:       lda     a:PR_SFLAGS,x          ; (P6d)
+        and     #SF_HOLD
+        beq     :+
+        lda     #PLF_HOLD
+        tsb     rn_fl
 :       lda     rn_fl
         sta     [rn_p],y
         iny
@@ -590,22 +595,68 @@ proc_killtree:
         sec
         rts
 
-; $040A: PROC_HOLD's number (sched.md, section 9: stage P6), no function yet.
-proc_none:
+; PROC_HOLD: (P6d: hw/future/p6.md, section 6) A milliseconds, PROC_HOLD_MAX at most (a larger A is cut to it): the
+; caller isn't preempted for that long (SF_HOLD, PR_HOLD, PR_HOLDT: sched.s's tick, its exit and k_giveup). If it is in a hold,
+; or still owes a round for its last (SF_HOLDOFF: sched.s), it yields first, so every process ready goes before a hold
+; asked for again. A the milliseconds granted. A 0: the hold ended, if it is in one; A 0. E_BUSY (never for A 0): the
+; caller isn't the foreground and holds neither the display nor the sound card.
+proc_hold:
         .a16
         .i16
-        lda     #E_NOFUNC
+        ldy     K_CUR
+        cmp     #0
+        beq     @end
+        cmp     #PROC_HOLD_MAX + 1
+        bcc     :+
+        lda     #PROC_HOLD_MAX
+:       pha                            ; 1,s: the milliseconds granted
+        cpy     k_fg
+        beq     @may
+        A8
+        lda     a:PR_ID,y
+        cmp     vd_owner
+        beq     :+
+        cmp     sn_owner
+        beq     :+
+        A16
+        pla
+        lda     #E_BUSY
         sec
+        rts
+:       A16
+@may:   lda     a:PR_SFLAGS,y
+        and     #SF_HOLD | SF_HOLDOFF
+        beq     :+
+        jsr     k_yield                ; (it ends a hold)
+:       ldy     K_CUR
+        ILOCK   sched
+        jsr     k_mslow
+        sta     a:PR_HOLDT,y
+        lda     2,s                    ; the milliseconds (under ILOCK's P)
+        sta     a:PR_HOLD,y
+        lda     a:PR_SFLAGS,y          ; (and PR_SLICE above it, as it was)
+        and     #.loword(~SF_HOLDOFF)
+        ora     #SF_HOLD
+        sta     a:PR_SFLAGS,y
+        IUNLOCK sched
+        pla
+        clc
+        rts
+@end:   ILOCK   sched
+        jsr     k_unhold
+        IUNLOCK sched
+        lda     #0
+        clc
         rts
 
         .rodata
 g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self), .loword(proc_cwd)
                 .word   .loword(proc_start), .loword(proc_wait), .loword(proc_kill), .loword(proc_list) ; (P3)
-                .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_none), .loword(proc_adopt)
+                .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_hold), .loword(proc_adopt)
                 .word   .loword(proc_killtree)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
         .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
-        .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_ADOPT = $040B, error, "g_proc"
+        .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_HOLD = $040A && PROC_ADOPT = $040B, error, "g_proc"
         .assert PROC_KILLTREE = $040C, error, "g_proc"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code

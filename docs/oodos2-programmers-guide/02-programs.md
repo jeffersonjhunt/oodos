@@ -131,7 +131,9 @@ for the next one ready when its slice is used, wherever it is in its own code. A
 in `CON_IN`, a time in [`TM_SLEEP`](03-function-reference.md#os-1304), a child in `PROC_WAIT`, the SD card in a file
 call) uses no CPU until what it waits for comes; one that polls should give up the rest of its slice between looks,
 [`$0408 PROC_YIELD`](03-function-reference.md#os-0408). A program that never makes a call still gets only its share:
-a hung one doesn't stop the others, and [`PROC_KILL`](03-function-reference.md#os-0406) ends it.
+a hung one doesn't stop the others, and [`PROC_KILL`](03-function-reference.md#os-0406) ends it. The foreground, or
+the program holding the display or the sound card, can ask to keep the CPU for up to 50 ms, for a stretch that must
+not be broken into: [`$040A PROC_HOLD`](03-function-reference.md#os-040a).
 
 **Files are one call at a time.** The file calls (group `$03`, and the loader's: `PROC_RUN`, `PROC_START`,
 `PROC_CWD`) run one at a time, across every program: a file call made while another program's is under way waits

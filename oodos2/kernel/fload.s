@@ -277,7 +277,7 @@ fl_feed:
         lda     K_RESCHED              ;   os_ret takes it, so a program woken by the file lock's drop gets its call in
         A16                            ;   before the next read takes the lock again (the wait-restart rule: fl_use)
         beq     @next
-        jsr     k_yield
+        jsr     k_giveup               ; (P6d: but not while the caller is in a hold)
 @next:  jmp     @piece
 :       A8
         jsr     fl_use                 ; (P6c) the card's again
