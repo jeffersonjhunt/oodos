@@ -70,16 +70,16 @@
 #   /OODOS/B.IMG       oodos-8m, label mode 0x31, empty: B: to work on
 #
 # OODOS 1.0's demo card (hw/oodos.md, 7g's G4; the demo card since OODOS 1.0): its
-# A: also holds, in user 0 (not SYS), GWBASIC.COM and GWBASIC.OVL (oodos/gwbasic,
-# built here), LICENSE.TXT (oodos/gwbasic/LICENSE, its MIT licence) and each of
-# basic/'s programs (TUNE.BAS and SUNSET13.BAS, written for the card, among them;
-# a name past 8 letters cut to 8, as DOS would: FRACTALGFX is FRACTALG), as text,
-# CR LF, ^Z to the end of the last record, the typographic quotes and the ellipsis
-# made ASCII; and README.TXT has GW-BASIC's lines. The stamp counts oodos/gwbasic
-# and basic/ too. test_gwbasic_demos holds the committed card's files to what the
-# sources build, byte for byte, and runs every program from it. --out DIR writes
-# both cards there instead (a directory the Docker daemon's host shares, as the
-# default is):
+# A: also holds, in user 0 (not SYS), GWBASIC.COM and GWBASIC.OVL (the oobasic
+# repository's, at its tag oobasic-1.0, built here; OOBASIC_REPO names the
+# repository, default ~/workspace/oobasic), LICENSE.TXT (oodos/card/GWBASIC.LICENSE,
+# its MIT licence) and each of that tag's demos/ (TUNE.BAS and SUNSET13.BAS, written
+# for the card, among them; a name past 8 letters cut to 8, as DOS would: FRACTALGFX
+# is FRACTALG), as text, CR LF, ^Z to the end of the last record, the typographic
+# quotes and the ellipsis made ASCII; and README.TXT has GW-BASIC's lines.
+# test_gwbasic_demos holds the committed card's files to what the sources build, byte
+# for byte, and runs every program from it. --out DIR writes both cards there instead
+# (a directory the Docker daemon's host shares, as the default is):
 #
 #   oodos/tools/make_card.sh [--out DIR]
 #
@@ -102,7 +102,7 @@ done
 # elsewhere in oodos/ (its tests, its README) leaves the stamp as it was.
 src="oodos/Makefile oodos/include oodos/sys oodos/ldr oodos/examples oodos/cfg oodos/tools
      oodos/utils oodos/rsx oodos/lib oodos/ui oodos/uiprog oodos/demo oodos/card oodos/diskdefs oo1/backplane.inc
-     oo1/oohw oodos/gwbasic basic"
+     oo1/oohw"
 # shellcheck disable=SC2086 # src is a list of paths
 stamp=$(cd "$root" && TZ=UTC git -c safe.directory='*' log -1 --format=%cd \
     --date=format-local:'%Y-%m-%d %H:%M:%S' -- $src)
@@ -115,9 +115,17 @@ if [ -n "$(cd "$root" && git -c safe.directory='*' status --porcelain -- $src)" 
     echo "make_card: the card's sources have uncommitted changes; the demo card is stamped $stamp, the last commit's" >&2
 fi
 echo "the demo card's stamps: $stamp"
+# GW-BASIC and its programs: oobasic at its tag oobasic-1.0, by its commit, in
+# build/ (the Docker daemon's host must share it).
+oobasic=fbbca8a15b8f458e9cbb1a055f4dd6cfb6ac19d3
+gw="$root/oodos/build/oobasic-$oobasic"
+if [ ! -e "$gw/Makefile" ]; then
+    mkdir -p "$gw"
+    git -c safe.directory='*' -C "${OOBASIC_REPO:-$HOME/workspace/oobasic}" archive --format=tar "$oobasic" | tar xf - -C "$gw"
+fi
 docker run --rm -i -e DEMO_STAMP="$stamp" -v "$(hostpath "$root/oodos"):/o:ro" \
     -v "$(hostpath "$root/oo1"):/b:ro" -v "$(hostpath "$root/oo1/oohw"):/h:ro" \
-    -v "$(hostpath "$root/basic"):/bas:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
+    -v "$(hostpath "$gw"):/gw:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
 apt-get -qq update >/dev/null
 apt-get -qq install -y dosfstools mtools fdisk cpmtools cc65 make python3 faketime >/dev/null
 echo "debian $(cat /etc/debian_version); the packages:"
@@ -200,14 +208,13 @@ cp src/oodos/build/hello.prl HELLO.PRL
 cp src/oodos/sys/build/writeoo1.com WRITEOO1.COM
 cp src/oodos/build/OOUI.BNK OOUI.BNK
 cp src/oodos/build/uidemo.com UIDEMO.COM
-# GW-BASIC, its licence and basic/'s programs, for the demo card.
-cp -r /o/gwbasic src/oodos/
-rm -rf src/oodos/gwbasic/build
-make -s -C src/oodos/gwbasic BUILD=build
-cp src/oodos/gwbasic/build/GWBASIC.COM src/oodos/gwbasic/build/GWBASIC.OVL .
-python3 cpmtext.py src/oodos/gwbasic/LICENSE LICENSE.TXT
+# GW-BASIC, its licence and its programs, for the demo card.
+cp -r /gw src/oobasic
+make -s -C src/oobasic BUILD=build build/GWBASIC.COM
+cp src/oobasic/build/GWBASIC.COM src/oobasic/build/GWBASIC.OVL .
+python3 cpmtext.py /o/card/GWBASIC.LICENSE LICENSE.TXT
 mkdir gwbas
-for f in /bas/*.bas; do
+for f in /gw/demos/*.bas; do
   n=$(basename "$f" .bas | tr a-z A-Z | cut -c1-8)
   if [ -e "gwbas/$n.BAS" ]; then echo "make_card: two programs named $n" >&2; exit 1; fi
   python3 cpmtext.py "$f" "gwbas/$n.BAS"

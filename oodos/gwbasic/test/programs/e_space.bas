@@ -1,1 +1,0 @@
-10 PRINT SPACE$(256)

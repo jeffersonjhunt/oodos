@@ -5,20 +5,20 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys step:gwbasic (GW-BASIC's build; gwbasic is a suite) gwlocale model
-#           os-layout mk816 gwbasic-tests; the quick ones (oo1 docs clock oo2 os-names) always run
-#   @all    every suite       @os   every suite but GW-BASIC's       @gw   GW-BASIC's       @core  boot, call, shell
+#   steps   build sys model os-layout mk816; the quick ones (oo1 docs clock oo2 os-names) always run
+#   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
 #   none    only the quick steps
 #   lines   kernel.inc and kernel_rig.h: @core if only the build number changed, else @all;
-#           test/oo2/CMakeLists.txt: the suites whose commands changed, if no other command did, else @all
+#           test/oo2/CMakeLists.txt: the suites whose commands changed (OOBASIC_PIN's is basic), if no other command
+#           did, else @all
+# A path taken out, with no rule any more, chooses nothing: what used it changed too.
 
 # --- prose, and what no check runs
 hw/                              none
 docs/examples/                   build
 docs/                            none
 *.md                             none
-basic/                           none
 split/                           none
 split                            none
 test/s1/                         none
@@ -36,51 +36,45 @@ tools/clock_literals.py          none
 tools/oo2_refresh.py             none
 tools/os_names.py                none
 
-# --- GW-BASIC. 816/ is OODOS 2.x's alone; the rest is both machines'
-oodos/gwbasic/816/               step:gwbasic @gw
-oodos/gwbasic/816*.cfg           step:gwbasic @gw
-oodos/gwbasic/test/              step:gwbasic gwbasic-tests gwbasic
-oodos/gwbasic/                   step:gwbasic gwlocale gwbasic-tests @gw
-tools/gwlocale.sh                gwlocale
-
 # --- OODOS 1.x
-oodos/lib/                       build step:gwbasic gwlocale
-oodos/include/                   build sys model step:gwbasic gwlocale gwbasic-tests @gw
-oodos/tools/                     build sys step:gwbasic
+oodos/lib/                       build
+oodos/include/                   build sys model
+oodos/tools/                     build sys
 oodos/test/                      build model
 oodos/sys/                       build sys model
 oodos/                           build sys model
-oo1/                             build sys model step:gwbasic
+oo1/                             build sys model
 
 # --- OODOS 2.x's kernel: a driver its own suites, what every program runs on everything
 oodos2/kernel/kernel.inc         lines build
-oodos2/kernel/video.s            build @core video wait gwscreen gwgfx
-oodos2/kernel/sound.s            build @core sound wait gwdev
-oodos2/kernel/dp.s               build @core video sound wait gwgfx gwdev
+oodos2/kernel/video.s            build @core video wait basic
+oodos2/kernel/sound.s            build @core sound wait basic
+oodos2/kernel/dp.s               build @core video sound wait basic
 oodos2/kernel/fload.s            build @core video sound wait
 oodos2/kernel/console.s          build @core kbd dev video jobs sched wait redir
-oodos2/kernel/serial.s           build @core dev io wait gwdev
-oodos2/kernel/input.s            build @core kbd dev jobs wait gwscreen gwdev
-oodos2/kernel/kbd.s              build @core kbd dev jobs wait gwscreen
-oodos2/kernel/dev.s              build @core dev wait gwdev
+oodos2/kernel/serial.s           build @core dev io wait basic
+oodos2/kernel/input.s            build @core kbd dev jobs wait basic
+oodos2/kernel/kbd.s              build @core kbd dev jobs wait basic
+oodos2/kernel/dev.s              build @core dev wait basic
 oodos2/kernel/rtc.s              build @core irq rtc fs
-oodos2/kernel/time.s             build @core irq rtc dev sched wait gwdev
-oodos2/kernel/fs.s               build @core run fs cpm io wait redir gwbasic
+oodos2/kernel/time.s             build @core irq rtc dev sched wait basic
+oodos2/kernel/fs.s               build @core run fs cpm io wait redir basic
 oodos2/kernel/blk.s              build @core blk run fs cpm io wait
 oodos2/kernel/sd.s               build @core blk run fs cpm io wait
-oodos2/kernel/memgrp.s           build @core memory run gwbasic
+oodos2/kernel/memgrp.s           build @core memory run basic
 oodos2/kernel/                   build @all
 
 # --- OODOS 2.x's C: the file group, the loader, the shell, the wrappers
 oodos2/fs/*vbcc*                 none
 oodos2/lib/*vbcc*                none
-oodos2/fs/cpm.*                  @core cpm fs gwbasic
-oodos2/fs/ld.c                   @core run jobs sched redir gwbasic
-oodos2/fs/                       @core run fs cpm io wait redir gwbasic
+oodos2/fs/cpm.*                  @core cpm fs basic
+oodos2/fs/ld.c                   @core run jobs sched redir basic
+oodos2/fs/                       @core run fs cpm io wait redir basic
 oodos2/shell/                    @core run jobs cpm redir
-oodos2/lib/                      @os os-layout
-oodos2/include/                  @all build os-layout step:gwbasic
+oodos2/lib/                      @all os-layout
+oodos2/include/                  @all build os-layout
 oodos2/Makefile                  @core
+oodos2/card/                     none
 oo2/                             @all build
 
 # --- OODOS 2.x's tests
@@ -89,9 +83,7 @@ test/oo2/CMakeLists.txt          lines os-layout
 test/oo2/kernel_rig.h            lines
 test/oo2/fs_rig.h                fs cpm io
 test/oo2/host/                   fs cpm
-test/oo2/cpm/                    cpm gwbasic
-test/oo2/gw/gfx/                 gwgfx
-test/oo2/gw/                     gwbasic
+test/oo2/cpm/                    cpm
 test/oo2/progs/blkt.s            blk rtc
 test/oo2/progs/clk.s             rtc
 test/oo2/progs/keys.s            kbd
@@ -113,16 +105,16 @@ test/oo2/progs/fstest.c          fs cpm io
 test/oo2/progs/asm816.s          run
 test/oo2/progs/two*.c            run
 test/oo2/progs/startup.txt       shell jobs
-test/oo2/progs/                  @os
+test/oo2/progs/                  @all
 test/oo2/                        @all
 
 # --- the tools
-tools/mk816.py                   mk816 call run blk gwbasic
+tools/mk816.py                   mk816 call run blk
 tools/test_mk816.py              mk816
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @core blk
-tools/mksyscard.py               @core run gwbasic
-tools/toolchain/oocc.sh          @os os-layout
+tools/mksyscard.py               @core run basic
+tools/toolchain/oocc.sh          @all os-layout
 tools/toolchain/build.sh         cpm
 tools/toolchain/cpmtools.*       cpm
 tools/toolchain/                 none

@@ -15,7 +15,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP, CMAKE = "tools/test-map.txt", "test/oo2/CMakeLists.txt"
-STEPS = {"build", "sys", "step:gwbasic", "gwlocale", "model", "os-layout", "mk816", "gwbasic-tests"}
+STEPS = {"build", "sys", "model", "os-layout", "mk816"}
 SUITE = re.compile(r"^(?:oo2_progtest\(|add_test\(NAME )(oo2_\w+)", re.M)
 # The lines every kernel branch changes: a change to these alone is a new build number.
 BUILD_LINE = {"oodos2/kernel/kernel.inc": r"OS_BUILD\s*=", "test/oo2/kernel_rig.h": r'\s*const std::string TITLE = "OODOS '}
@@ -53,12 +53,16 @@ def by_lines(path, base):
     if path in BUILD_LINE:
         changed = [x[1:] for x in diff.splitlines() if x[:1] in "+-" and x[:3] not in ("+++", "---")]
         return ["@core"] if changed and all(re.match(BUILD_LINE[path], x) for x in changed) else ["@all"]
-    # CMakeLists.txt: each changed line's command must be about one suite (oo2_progtest, or test_oo2_NAME in it).
+    # CMakeLists.txt: each changed line's command must be about one suite (oo2_progtest, test_oo2_NAME in it, or
+    # OOBASIC_PIN's).
     new, old, chosen = read(path).splitlines(), git("show", f"{base}:{path}").splitlines(), set()
     for a, an, b, bn in re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", diff, re.M):
         for lines, start, count in (old, a, an), (new, b, bn):
             for k in range(int(start) - 1, int(start) - 1 + int(count or 1)):
                 if not lines[k].strip() or lines[k].startswith("#"):
+                    continue
+                if lines[k].startswith("set(OOBASIC_PIN "):
+                    chosen.add("oo2_basic")
                     continue
                 while k > 0 and not re.match(r"\w+\(", lines[k]):
                     k -= 1
@@ -86,10 +90,6 @@ def expand(names, path, base):
             chosen |= c
         elif n == "@all":
             chosen.update(every)
-        elif n == "@os":
-            chosen.update(x for x in every if not x.startswith("oo2_gw"))
-        elif n == "@gw":
-            chosen.update(x for x in every if x.startswith("oo2_gw"))
         elif n == "@core":
             chosen |= {"oo2_boot", "oo2_call", "oo2_shell"}
         else:
@@ -110,10 +110,13 @@ def select(base):
     steps, chosen, bad = set(), set(), []
     for p in sorted(paths):
         names = rule_for(p, table)
+        gone = not os.path.exists(os.path.join(ROOT, p))
+        if names is None and gone:
+            names = ["none"]
         if names is None:
             bad.append(p)
             continue
-        if "lines" in names and not os.path.exists(os.path.join(ROOT, p)):
+        if "lines" in names and gone:
             names = ["@all"]
         s, c = expand(names, p, base)
         print(f"  {p}: {' '.join(names)}", file=sys.stderr)
@@ -132,7 +135,7 @@ def check():
     for p in git("ls-files").splitlines():
         if rule_for(p, table) is None:
             bad.append(f"no rule for {p}")
-    known = STEPS | {"none", "self", "lines", "@all", "@os", "@gw", "@core"} | {x[4:] for x in suites()}
+    known = STEPS | {"none", "self", "lines", "@all", "@core"} | {x[4:] for x in suites()}
     bad += [f"{pat}: {n} is no step or suite" for pat, names in table for n in names if n not in known]
     if not suites():
         bad.append(f"no suites found in {CMAKE}")

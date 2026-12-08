@@ -30,7 +30,9 @@
 #
 # S6 takes oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at OOFS_PIN, by
 # `git archive` into this build tree (OOFS_REPO, or the environment's OOFS_REPO, default ~/workspace/oofs): read,
-# never changed, and nothing of it committed here.
+# never changed, and nothing of it committed here. OOBASIC comes the same way, at OOBASIC_PIN from OOBASIC_REPO.
+#
+# Another repository's tests run on this rig by -DOODOS_OUTSIDE=<a CMake file>, included at the end of this one: oobasic's.
 
 cmake_minimum_required(VERSION 3.18)
 project(oodos_oo2_tests LANGUAGES C CXX)
@@ -135,6 +137,9 @@ set(OOFS_PIN 2e75c899a7bf3286ce98f1e1522f13afcbc2f5c5)
 # (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that commit's
 # source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md, section 4).
 set(OOCC_PIN 225b0ca420504d938b4593a0f8f16d813a09bfae)
+# OOBASIC, the BASIC on the card, at a commit of its repository's main, by hash (oodos2/Makefile reads the line below as
+# lowercase hex). To move it: the new hash here, then test_oo2_basic.
+set(OOBASIC_PIN fddefde0f706fb48a0ee52dc690ef78cde8f5257)
 if(NOT OOFS_REPO)
     if(DEFINED ENV{OOFS_REPO})
         set(OOFS_REPO "$ENV{OOFS_REPO}")
@@ -545,14 +550,17 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_oocc oo2_progs oo2_images oo2_cpmimages)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
-# oo2_progtest(NAME [SHARES n] [DEFS...]): test_NAME.cpp, booting progcard.img (and card.img for the kernel's
+# oo2_progtest(NAME [SHARES n] [SOURCE file] [DEFS...]): test_NAME.cpp (or SOURCE), booting progcard.img (and card.img for the kernel's
 # console). SHARES: a slow suite as n tests, NAME_1ofn to NAME_nofn, each case in one of them (check.h's OODOS_SHARE).
 function(oo2_progtest name)
-    cmake_parse_arguments(PARSE_ARGV 1 P "" "SHARES" "")
-    add_executable(test_${name} test_${name}.cpp)
+    cmake_parse_arguments(PARSE_ARGV 1 P "" "SHARES;SOURCE" "")
+    if(NOT P_SOURCE)
+        set(P_SOURCE test_${name}.cpp)
+    endif()
+    add_executable(test_${name} "${P_SOURCE}")
     add_dependencies(test_${name} oo2_cards)
     target_link_libraries(test_${name} PRIVATE ooe::test_api)
-    target_include_directories(test_${name} PRIVATE "${OODOS_ROOT}/oodos2/include")
+    target_include_directories(test_${name} PRIVATE "${OODOS_ROOT}/oodos2/include" "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(test_${name} PRIVATE -Wall -Wextra)
     target_compile_definitions(test_${name} PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                                OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img"
@@ -638,62 +646,62 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
 
-# ---- GW-BASIC on OODOS 2.x (stage GW2: hw/future/gwbasic2.md, sections 6 and 7) ------------------------------------
-# GWBASIC.816, made by oodos/gwbasic's Makefile (its two code banks, by tools/mk816.py), on gwcard.img's SYSTEM.OOF in
-# /System/Commands, with the shell and the default Startup. test_oo2_gwbasic types GWBASIC at the shell's prompt and
-# BASIC at GW-BASIC's: T2's programs (oodos/gwbasic/test/programs, the 44 the flat image runs), the workspace filled,
-# the clock, SYSTEM; files on the two volumes below.
-set(GW_DIR "${OODOS_ROOT}/oodos/gwbasic")
-set(GW_BUILD "${CMAKE_CURRENT_BINARY_DIR}/gwbasic")
-file(GLOB_RECURSE GW_SOURCES CONFIGURE_DEPENDS "${GW_DIR}/*.s" "${GW_DIR}/*.inc" "${GW_DIR}/*.cfg"
-     "${GW_DIR}/tools/*.py" "${OODOS_ROOT}/oodos/lib/*.s" "${OODOS_ROOT}/oodos/lib/*.inc")
+# ---- OOBASIC -------------------------------------------------------------------------------------------------------
+# OOBASIC.816, built by its own Makefile from its repository at OOBASIC_PIN, by `git archive` into the build tree as oofs
+# is (OOBASIC_REPO, or the environment's, default ~/workspace/oobasic); or from a working tree, -DOOBASIC_SRC=<it>.
+if(NOT OOBASIC_REPO)
+    if(DEFINED ENV{OOBASIC_REPO})
+        set(OOBASIC_REPO "$ENV{OOBASIC_REPO}")
+    else()
+        set(OOBASIC_REPO "$ENV{HOME}/workspace/oobasic")
+    endif()
+endif()
+set(OOBASIC_REPO "${OOBASIC_REPO}" CACHE PATH "oobasic's git repository (OOBASIC is taken from it at OOBASIC_PIN)")
+set(OOBASIC_SRC "" CACHE PATH "an oobasic working tree to build instead of OOBASIC_PIN")
+if(OOBASIC_SRC)
+    set(BASIC_SRC "${OOBASIC_SRC}")
+    message(STATUS "oobasic: the working tree ${BASIC_SRC}")
+else()
+    set(BASIC_SRC "${CMAKE_CURRENT_BINARY_DIR}/oobasic-${OOBASIC_PIN}")
+    if(NOT EXISTS "${BASIC_SRC}/OOBASIC.CFG")
+        find_program(OODOS_GIT git REQUIRED)
+        file(MAKE_DIRECTORY "${BASIC_SRC}")
+        execute_process(COMMAND "${OODOS_GIT}" -c safe.directory=* -C "${OOBASIC_REPO}" archive --format=tar "${OOBASIC_PIN}"
+                        COMMAND tar xf - -C "${BASIC_SRC}"
+                        RESULTS_VARIABLE BASIC_GOT)
+        if(NOT EXISTS "${BASIC_SRC}/OOBASIC.CFG")
+            message(FATAL_ERROR "no oobasic ${OOBASIC_PIN} from ${OOBASIC_REPO} (${BASIC_GOT}): set OOBASIC_REPO")
+        endif()
+    endif()
+    message(STATUS "oobasic ${OOBASIC_PIN}, from ${OOBASIC_REPO}")
+endif()
+set(BASIC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oobasic")
+file(GLOB BASIC_SOURCES CONFIGURE_DEPENDS "${BASIC_SRC}/*.ASM" "${BASIC_SRC}/*.INC" "${BASIC_SRC}/*.CFG" "${BASIC_SRC}/*.BIN"
+     "${BASIC_SRC}/tools/*.py" "${BASIC_SRC}/tools/oodos/*")
 add_custom_command(
-    OUTPUT "${GW_BUILD}/GWBASIC.816"
-    COMMAND "${OODOS_MAKE}" -s -C "${GW_DIR}" "BUILD=${GW_BUILD}" "${GW_BUILD}/GWBASIC.816"
-    DEPENDS ${GW_SOURCES} "${GW_DIR}/Makefile" "${OODOS_ROOT}/oodos2/include/os.inc"
-            "${OODOS_ROOT}/oodos/include/oodos.inc" "${MK816}"
-    COMMENT "GWBASIC.816, GW-BASIC for OODOS 2.x"
+    OUTPUT "${BASIC_BUILD}/OOBASIC.816"
+    COMMAND "${OODOS_MAKE}" -s -C "${BASIC_SRC}" "BUILD=${BASIC_BUILD}" "${BASIC_BUILD}/OOBASIC.816"
+    DEPENDS ${BASIC_SOURCES} "${BASIC_SRC}/Makefile"
+    COMMENT "OOBASIC.816"
     VERBATIM)
-# GW2's volumes, in gwcard.img's FAT root for the test to mount: GWV.IMG an empty OOFS volume (mkfs.oofs, at a fixed
-# time), GWCPM.IMG a CP/M one, S9's BLANKR.IMG (an OODOS 1.x RAM drive's format) with two programs saved as GW-BASIC
-# on the OO-1 saves them (gw/gwcpm.py).
+add_custom_target(oo2_oobasic ALL DEPENDS "${BASIC_BUILD}/OOBASIC.816")
+# basiccard.img: the shell, the default Startup, and OOBASIC in /System/Commands.
 add_custom_command(
-    OUTPUT "${GW_BUILD}/GWV.IMG" "${GW_BUILD}/GWCPM.IMG"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${GW_BUILD}"
-    COMMAND ${CMAKE_COMMAND} -E rm -f "${GW_BUILD}/GWV.IMG"
-    COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 512K -b 1024 -n 2048 -L GW -T 2026-12-04T12:00:00 "${GW_BUILD}/GWV.IMG"
-    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/gw/gwcpm.py" "${CPM_IMAGES_BUILD}/BLANKR.IMG"
-            "${GW_DIR}/test" "${GW_BUILD}/GWCPM.IMG"
-    DEPENDS mkfs.oofs "${CPM_IMAGES_BUILD}/BLANKR.IMG" "${CMAKE_CURRENT_SOURCE_DIR}/gw/gwcpm.py"
-            "${GW_DIR}/test/basic.py" "${GW_DIR}/test/mbf.py"
-    COMMENT "GW2's volumes: GWV.IMG (OOFS) and GWCPM.IMG (CP/M)"
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "OOBASIC.816=${BASIC_BUILD}/OOBASIC.816"
+            "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img"
+    DEPENDS ${SYSCARD_DEPS} "${BASIC_BUILD}/OOBASIC.816"
+    COMMENT "the card with OOBASIC"
     VERBATIM)
-add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
-    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "GWBASIC.816=${GW_BUILD}/GWBASIC.816"
-            --file "GWV.IMG=${GW_BUILD}/GWV.IMG" --file "GWCPM.IMG=${GW_BUILD}/GWCPM.IMG"
-            "${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
-    DEPENDS ${SYSCARD_DEPS} "${GW_BUILD}/GWBASIC.816" "${GW_BUILD}/GWV.IMG" "${GW_BUILD}/GWCPM.IMG"
-    COMMENT "GW2's card: the shell, GWBASIC.816 and two volumes' images"
-    VERBATIM)
-add_custom_target(oo2_gwcard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/gwcard.img")
-add_dependencies(oo2_gwcard oo2_card oo2_oofsbin oo2_progs oo2_cpmimages)
-oo2_progtest(oo2_gwbasic OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
-             OODOS_GW_PROGRAMS="${GW_DIR}/test/programs")
-add_dependencies(test_oo2_gwbasic oo2_gwcard)
-# (GW3) GW-BASIC's own screen and keyboard (hw/future/gwbasic2.md, stage GW3): the same card, the kit's video card
-# and USB keyboard taken; T3's screen cases, T2's programs on the screen, and ERDEV. test_oo2_gwbasic floats the video
-# card, so its cases keep the console's mode.
-oo2_progtest(oo2_gwscreen SHARES 7 OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
-             OODOS_GW_PROGRAMS="${GW_DIR}/test/programs" OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
-add_dependencies(test_oo2_gwscreen oo2_gwcard)
-# (GW4) GW-BASIC's graphics, DEF SEG's graphics pages, BLOAD and BSAVE: the same card; T3's graphics cases, the
-# programs they type (gw/gfx: 1.x's, with PC-BASIC's dumps), the pixels read from the card.
-oo2_progtest(oo2_gwgfx SHARES 7 OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img"
-             OODOS_GW_GFX="${CMAKE_CURRENT_SOURCE_DIR}/gw/gfx")
-add_dependencies(test_oo2_gwgfx oo2_gwcard)
-# (GW5) GW-BASIC's devices: SOUND, PLAY, BEEP and ON PLAY on the sound group, STICK and STRIG on the game port, COM2:
-# and ON COM on the serial group, ON TIMER and ON KEY by the trap poll, LPT1:'s refusal, CALL and USR; T3's sound, COM
-# and trap cases. The same card; the kit with no sound card written into the build folder.
-oo2_progtest(oo2_gwdev OODOS_GWCARD="${CMAKE_CURRENT_BINARY_DIR}/gwcard.img" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
-add_dependencies(test_oo2_gwdev oo2_gwcard)
+add_custom_target(oo2_basiccard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
+add_dependencies(oo2_basiccard oo2_card oo2_oofsbin oo2_progs oo2_oobasic)
+# OOBASIC started, a program run, saved and loaded, and back to the shell. The rest of its tests are oobasic's own.
+oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
+add_dependencies(test_oo2_basic oo2_basiccard)
+
+# ---- another repository's tests on this rig ------------------------------------------------------------------------
+# OODOS_OUTSIDE's file is included here, last, so it may use anything above (oo2_progtest's SOURCE for its own files).
+set(OODOS_OUTSIDE "" CACHE FILEPATH "a CMake file of another repository's tests to add")
+if(OODOS_OUTSIDE)
+    include("${OODOS_OUTSIDE}")
+endif()
