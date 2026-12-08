@@ -63,7 +63,9 @@ volume is unmounted, it has none again.
 
 [`FS_OPEN`](03-function-reference.md#os-0304) gives **a handle**, a number from 1 to 32, for a file (to read or
 write) or a folder (to list). The 32 are shared by every program; each handle belongs to the program that opened it,
-and another program's handle is `E_NOTFOUND` to it. **When a program ends, OODOS closes its handles** and syncs every
+and another program's handle is `E_NOTFOUND` to it. From OODOS 2.3 a child inherits the handles of its parent's
+[streams](02-programs.md#standard-streams): each is then both programs', with one position, until each has closed it or
+ended. **When a program ends, OODOS closes its handles** and syncs every
 volume (below), so a program that forgets to close loses nothing.
 
 A file handle has **a position**: where the next read or write starts. Reads and writes move it on;

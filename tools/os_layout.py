@@ -48,6 +48,7 @@ TABLE = {
     "proc_wait": ("PWB", "PWB_SIZE", {"code": "PWB_EXIT"}),
     "proc_entry": ("PLE", "PLE_SIZE", {}),
     "proc_list": ("PLB", "PLB_ENTRY+PLE_SIZE", {"e": "PLB_ENTRY"}),         # (one entry declared)
+    "proc_stdio": ("SIB", "SIB_SIZE", {}),
     "proc_cwd": ("CWB", "CWB_SIZE", {}),
     "vid_info": ("VIN", "VIN_SIZE", {"fw_major": "VIN_FWVER", "fw_minor": "VIN_FWVER+1",
                                      "vfeatures": "VIN_FEATURES+1"}),

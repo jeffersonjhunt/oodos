@@ -347,6 +347,8 @@ oo2_c816(ECHO "${PROGS_DIR}/echo.c")
 # (P6c) CARDW.816: the video and sound cards' calls by a script (their locks, replies and loads asleep, the bell during
 # a load), test_oo2_wait's.
 oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
+# (P8) STDT.816: the standard streams, test_oo2_redir's.
+oo2_c816(STDT "${PROGS_DIR}/stdt.c")
 # (P5) COPYT.816: files read, copied and checked, timed, and the file stress (test_oo2_io).
 oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
 # The shell: vbcc's needs its second code segment (-far); oocc's code is one segment, which holds a bank (DS3).
@@ -369,7 +371,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW)
+          ECHO CARDW STDT)
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
@@ -477,7 +479,7 @@ set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
                  --oofsbin "${CARD_OOFSBIN}" --shell "${CARD_SHELL}")
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
@@ -590,6 +592,9 @@ oo2_progtest(oo2_wait OODOS_IOCARD="${CMAKE_CURRENT_BINARY_DIR}/iocard.img")
 # (P4) the shell's jobs (hw/future/sched.md): `&`, JOBS, FG and KILL typed on the USB keyboard, with SPIN.816 and
 # LETTER.816 as the jobs, what the shell says read from the screen.
 oo2_progtest(oo2_jobs)
+
+# (P8) redirection (hw/future/sched.md): the shell's `>`, `<` and the rest, with STDT.816 as the program.
+oo2_progtest(oo2_redir)
 
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries.

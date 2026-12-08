@@ -4,7 +4,8 @@ An entry for each of the shell's built-in commands, in alphabetical order, from
 [the template](../templates/shell-command.md). A command's name is taken in either case; its arguments are words,
 split at spaces, and a word in double quotes may hold spaces. `[ ]` in a form marks what may be left out. Any
 other name is a program ([chapter 2](02-volumes-and-programs.md#programs)), run in the background with `&` at the
-line's end ([chapter 2](02-volumes-and-programs.md#jobs)). An error is said as the command's name,
+line's end ([chapter 2](02-volumes-and-programs.md#jobs)); `>` and `<` send any command's output to a file or its
+input from one ([chapter 2](02-volumes-and-programs.md#redirection)). An error is said as the command's name,
 what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 | Command | What |
@@ -296,7 +297,7 @@ HELP
 
 #### Output
 
-Each built-in, with a few words and its forms, a line each; then where other names are looked for, and how one runs in the background (`&`).
+Each built-in, with a few words and its forms, a line each; then where other names are looked for, how one runs in the background (`&`), and how output and input are redirected (`>`, `<`).
 
 #### Errors
 
@@ -706,6 +707,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.2 build 35; ROM BIOS 0.11; the shell 5
-Interfaces: $00 4, $01 1, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
+OODOS 2.2 build 36; ROM BIOS 0.11; the shell 5
+Interfaces: $00 4, $01 2, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
 ```

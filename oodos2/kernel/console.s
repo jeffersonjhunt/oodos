@@ -33,6 +33,12 @@
 ; after each wait (hw/future/sched.md, section 5). Break or a kill while it waits: the lock dropped, the characters
 ; written so far (whole lines) returned, for os_ret to end the program. A BEL in a line rings the bell once the lock
 ; is dropped. A caller with interrupts off, or before the scheduler, writes the polled way, as 2.0 did.
+;
+; (P8: hw/future/sched.md, section 7, and "P8, as built") The streams: a process's output (CON_OUT, CON_WRITE), errors
+; (CON_EWRITE) and input (CON_IN, CON_STATUS: oscall.s) are each the console, or a file's handle (PR_STDOUT,
+; PR_STDERR, PR_STDIN: not 0). To a file, cf_put writes by FS_WRITE (fs.s's ofs_kcall) in pieces of CF_PIECE
+; characters at most, each under the file lock and none under the console lock, which a write to a file never takes;
+; cf_get reads a byte by FS_READ. A kill or Break is looked at between pieces, so a piece is written whole.
 
         .include "kernel.inc"
 
@@ -66,6 +72,8 @@ c_inl:          .res    1              ; bit 7: a console write's line being cop
 c_bel:          .res    1              ;   the bells counted, rung once the lock is dropped
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
+cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FS_WRITE's block, and
+cf_b:           .res    1              ;   the byte read: under the file lock
         .assert cl_n = cl_own + SL_N && SL_SIZE = 4, error, "cl_own: a sleep lock's layout"
 
         .segment "FARBSS": far
@@ -289,7 +297,26 @@ c1_tx:
 con_out:
         .a16
         .i16
-        pha                            ; the character, on the kernel stack: the line, in bank 0 (its low byte)
+        ldx     K_CUR
+        ldy     a:PR_STDOUT,x          ; (P8) to a file?
+        beq     :+
+        pha                            ; the character, on the kernel stack
+        tsc
+        inc     a
+        phy
+        pea     0
+        pha
+        pea     1
+        pea     0
+        jsr     cf_put
+        plx
+        plx
+        plx
+        plx
+        plx
+        plx
+        bra     @ret
+:       pha                            ; the character, on the kernel stack: the line, in bank 0 (its low byte)
         A8
         jsr     c_canq
         A16
@@ -315,11 +342,42 @@ con_out:
         clc
         rts
 
-; CON_WRITE: the 0-ended string at A/Y (up to 65,535 characters; it may cross a bank). A the characters written.
+; CON_WRITE: the 0-ended string at A/Y (up to 65,535 characters; it may cross a bank) to the output stream. A the
+; characters written. CON_EWRITE: (P8) the same, to the errors stream.
+con_ewrite:
+        .a16
+        .i16
+        pha
+        ldx     K_CUR
+        lda     a:PR_STDERR,x
+        bra     cw_to
 con_write:
         .a16
         .i16
-        sta     cw_p
+        pha
+        ldx     K_CUR
+        lda     a:PR_STDOUT,x
+cw_to:  tax
+        pla
+        cpx     #0
+        beq     @con
+        phx                            ; (P8) a file: its handle, the string's bank and address, a string, none written
+        tax
+        tya
+        and     #$00FF
+        pha
+        phx
+        pea     0
+        pea     0
+        jsr     cf_put
+        plx
+        plx
+        plx
+        plx
+        plx
+        clc
+        rts
+@con:   sta     cw_p
         tya
         and     #$00FF
         sta     cw_p + 2
@@ -429,6 +487,119 @@ cw_run:
 @guard: jsr     cw_drop
         jmp     prog_guard
 @done:  lda     3,s
+        clc
+        rts
+
+; cf_put: (P8) the console write whose frame is under the return address, as cw_run's, and at 11,s a file's handle: the
+; characters to the file. A the characters written (carry clear): fewer than there are if the file took no more (a
+; full volume, its card changed), or Break or a kill came, for os_ret to act on. A16 XY16. A, X and Y changed.
+;   cw_p and cw_n are filled after the file lock is taken and used up before FS_WRITE, which may sleep.
+cf_put:
+        .a16
+        .i16
+@piece: ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        jmp     @done
+:       jsr     fk_take
+        lda     7,s
+        clc
+        adc     3,s
+        sta     cw_p
+        lda     9,s
+        adc     #0
+        and     #$00FF
+        sta     cw_p + 2
+        lda     5,s
+        beq     @str
+        eor     3,s                    ; CON_OUT's: 1 until it is written
+        sta     cw_n
+        bra     @have
+@str:   lda     #$FFFF                 ; no more than 65,535 in all, CF_PIECE now,
+        sec
+        sbc     3,s
+        cmp     #CF_PIECE
+        bcc     :+
+        lda     #CF_PIECE
+:       sta     cw_n
+        lda     #0                     ;   nor past the bank's end (FS_WRITE's buffer is in one bank)
+        sec
+        sbc     cw_p
+        beq     @scan
+        cmp     cw_n
+        bcs     @scan
+        sta     cw_n
+@scan:  ldy     #0
+        A8
+:       cpy     cw_n
+        bcs     @end
+        lda     [cw_p],y
+        beq     @end
+        iny
+        bra     :-
+@end:   A16
+        sty     cw_n
+@have:  lda     cw_n
+        beq     @last
+        sta     cf_rw + RWB_COUNT
+        lda     11,s
+        sta     cf_rw + RWB_HANDLE
+        lda     cw_p
+        sta     cf_rw + RWB_BUF
+        lda     cw_p + 2
+        sta     cf_rw + RWB_BUF + 2
+        ldx     #FS_WRITE & $FF
+        jsr     cf_call
+        cmp     cf_rw + RWB_COUNT
+        php                            ; (Z: the whole piece)
+        clc
+        adc     4,s
+        sta     4,s
+        plp
+        jsr     fk_drop                ; (the flags kept)
+        bne     @done
+        jmp     @piece
+@last:  jsr     fk_drop
+@done:  lda     3,s
+        clc
+        rts
+
+; cf_call: (P8) X FS_READ's or FS_WRITE's operation, on cf_rw (its handle, buffer and count set): A the bytes moved,
+; an error's too. The file lock held. A16 XY16. A, X and Y changed.
+cf_call:
+        .a16
+        .i16
+        lda     #RWB_SIZE
+        sta     cf_rw + RWB_LEN
+        stz     cf_rw + RWB_DONE
+        lda     #.loword(cf_rw)
+        jsr     ofs_kcall
+        lda     cf_rw + RWB_DONE
+        rts
+
+; cf_get: (P8) CON_IN from the file whose handle is Y: A its next byte, or $1A (^Z) at its end, or if it can't be read
+; (question 20). A16 XY16. A, X and Y changed.
+cf_get:
+        .a16
+        .i16
+        jsr     fk_take
+        sty     cf_rw + RWB_HANDLE
+        lda     #.loword(cf_b)
+        sta     cf_rw + RWB_BUF
+        lda     #^cf_b
+        sta     cf_rw + RWB_BUF + 2
+        lda     #1
+        sta     cf_rw + RWB_COUNT
+        ldx     #FS_READ & $FF
+        jsr     cf_call
+        cmp     #0
+        beq     @eof
+        lda     cf_b
+        and     #$00FF
+        bra     :+
+@eof:   lda     #$001A
+:       jsr     fk_drop
         clc
         rts
 

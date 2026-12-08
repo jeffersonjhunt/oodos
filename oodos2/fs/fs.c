@@ -10,8 +10,10 @@
  * as Linux reads them; "VOL:" alone the volume's root or current folder, as before. The current volume and folder
  * are the process record's (PR_VOLUME, PR_FOLDER), set by FS_CHDIR.
  *
- * Handles: FS_HANDLES of them for every program together, each tagged with its owner (the process's ID, S3's owner
- * byte) and closed when that program ends (fs_end). A handle holds a file's ID, never a pointer into the volume, so a
+ * Handles: FS_HANDLES of them for every program together, each tagged with the processes that use it (a bit for each
+ * ID): the one that opened it and, (P8: hw/future/sched.md, section 7) when it is a stream of a process that starts
+ * another (PROC_RUN, PROC_START), the one started. Each is done with it at its FS_CLOSE or its end (fs_end), and the
+ * last closes it. A handle holds a file's ID, never a pointer into the volume, so a
  * rename or move between calls changes nothing for it (liboofs finds the record by ID each call).
  *
  * Errors: liboofs's codes mapped once into D1's set (fs_err), the block layer's K_E_ codes too (kerr_map), since a
@@ -70,7 +72,8 @@ struct vol {
 };
 
 struct handle {
-    uint8_t used, owner, vol, gen;      /* vol: the slot; gen: the volume's generation at the open */
+    uint8_t used, vol, gen;             /* vol: the slot; gen: the volume's generation at the open */
+    uint8_t users[FS_PROCS / 8];        /* the processes that use it: ID n is bit (n - 1) & 7 of byte (n - 1) >> 3 */
     uint8_t mode, kind, lost, begun;    /* kind: FSK_; lost: its volume was dropped (a card change); begun: readdir */
     struct oofs_file f;                 /* a file's ID, its stream's length, the fork */
     uint32_t id;                        /* the file's or folder's ID */
@@ -99,6 +102,7 @@ static union {
     struct fs_info fi;
     struct fs_rename rn;
     struct fs_attr at;
+    struct proc_stdio si;
 } blk;
 
 /* A path walked: its volume, the folder its last name is in, that name, and the entry if it is there. */
@@ -910,7 +914,34 @@ static unsigned walk_path(const char *p, uint8_t *buf, struct walk *w, struct oo
 
 /* ---- handles ---- */
 
-/* The caller's handle h (1-FS_HANDLES), open and its own. 0 if not. */
+/* Process id's use of hd: 1 if it has it. */
+static int uses(const struct handle *hd, uint8_t id)
+{
+    id--;
+    return id < FS_PROCS && (hd->users[id >> 3] & (uint8_t)(1u << (id & 7u))) != 0;
+}
+
+static void use(struct handle *hd, uint8_t id)
+{
+    id--;
+    if (id < FS_PROCS)
+        hd->users[id >> 3] |= (uint8_t)(1u << (id & 7u));
+}
+
+/* Process id done with hd, which it uses: closed if no other does. */
+static void unuse(struct handle *hd, uint8_t id)
+{
+    uint8_t i;
+
+    id--;
+    hd->users[id >> 3] &= (uint8_t)~(1u << (id & 7u));
+    for (i = 0; i < sizeof hd->users; i++)
+        if (hd->users[i])
+            return;
+    hd->used = 0;
+}
+
+/* The caller's handle h (1-FS_HANDLES), open and one it uses. 0 if not. */
 static struct handle *handle_of(uint16_t h)
 {
     struct handle *hd;
@@ -918,7 +949,7 @@ static struct handle *handle_of(uint16_t h)
     if (h < 1 || h > FS_HANDLES)
         return 0;
     hd = &hs[h - 1];
-    if (!hd->used || hd->owner != ca->proc[FS_PR_ID])
+    if (!hd->used || !uses(hd, ca->proc[FS_PR_ID]))
         return 0;
     return hd;
 }
@@ -1015,7 +1046,7 @@ static unsigned op_open(void)
     } else
         hd->kind = FSK_FOLDER;
     hd->used = 1;
-    hd->owner = ca->proc[FS_PR_ID];
+    use(hd, ca->proc[FS_PR_ID]);
     hd->vol = w1.slot;
     hd->gen = vl->gen;
     hd->mode = (uint8_t)m;
@@ -1023,14 +1054,35 @@ static unsigned op_open(void)
     return 0;
 }
 
-/* FS_CLOSE: the handle in A. */
+/* A process's stream s (0 input, 1 output, 2 errors): its handle, 0 the console. */
+static uint16_t stream(const uint8_t *proc, unsigned s)
+{
+    const uint8_t *p = proc + FS_PR_STDIO + 2u * s;
+
+    return (uint16_t)(p[0] | p[1] << 8);
+}
+
+static void set_stream(uint8_t *proc, unsigned s, uint16_t h)
+{
+    uint8_t *p = proc + FS_PR_STDIO + 2u * s;
+
+    p[0] = (uint8_t)h;
+    p[1] = (uint8_t)(h >> 8);
+}
+
+/* FS_CLOSE: the handle in A. (P8) A stream of the caller's that was it is the console again; another process that
+ * uses it has it still. */
 static unsigned op_close(void)
 {
     struct handle *hd = handle_of(ca->a);
+    unsigned s;
 
     if (!hd)
         return E_NOTFOUND;
-    hd->used = 0;
+    for (s = 0; s < 3; s++)
+        if (stream(ca->proc, s) == ca->a)
+            set_stream(ca->proc, s, 0);
+    unuse(hd, ca->proc[FS_PR_ID]);
     return 0;
 }
 
@@ -1601,6 +1653,59 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
     return 0;
 }
 
+/* ---- the streams (P8: hw/future/sched.md, section 7) ---- */
+
+/* PROC_STDIO: the caller's streams told, as they are before the call, and those the flags name set; on an error none
+ * is. */
+unsigned fs_stdio(uint8_t *proc, void *block)
+{
+    struct proc_stdio *b = &blk.si;
+    struct handle *hd;
+    uint16_t *h, was;
+    unsigned e, s;
+
+    memset(&lca, 0, sizeof lca);
+    lca.proc = proc;
+    lca.ptr = block;
+    ca = &lca;
+    if ((e = get_block(b, sizeof *b, sizeof *b)) != 0)
+        return e;
+    if (b->flags & ~(SIF_IN | SIF_OUT | SIF_ERR))
+        return E_BADARG;
+    for (s = 0, h = &b->in; s < 3; s++, h++) {
+        if (!(b->flags & (SIF_IN << s)) || *h == PROC_CONSOLE)
+            continue;
+        if ((hd = handle_of(*h)) == 0)
+            return E_NOTFOUND;
+        if (hd->kind != FSK_FILE)
+            return E_ISDIR;
+        if (!(hd->mode & (s ? FSO_WRITE : FSO_READ)))
+            return E_BADARG;
+    }
+    for (s = 0, h = &b->in; s < 3; s++, h++) {
+        was = stream(proc, s);
+        if (b->flags & (SIF_IN << s))
+            set_stream(proc, s, *h == PROC_CONSOLE ? 0 : *h);
+        *h = was ? was : PROC_CONSOLE;
+    }
+    put_block(b, sizeof *b);
+    return 0;
+}
+
+/* A program loaded for proc: proc's streams its too, and it a user of each one's handle. */
+void fs_inherit(const uint8_t *proc, uint8_t *child)
+{
+    uint16_t h;
+    unsigned s;
+
+    for (s = 0; s < 3; s++) {
+        h = stream(proc, s);
+        set_stream(child, s, h);
+        if (h)
+            use(&hs[h - 1], child[FS_PR_ID]);
+    }
+}
+
 /* ---- the entries ---- */
 
 unsigned fs_init(void)
@@ -1646,8 +1751,8 @@ unsigned fs_end(struct fs_args *a)
 
     ca = a;
     for (i = 0; i < FS_HANDLES; i++)
-        if (hs[i].used && hs[i].owner == (uint8_t)a->a)
-            hs[i].used = 0;
+        if (hs[i].used && uses(&hs[i], (uint8_t)a->a))
+            unuse(&hs[i], (uint8_t)a->a);
     return sync_all();
 }
 

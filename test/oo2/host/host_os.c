@@ -4,7 +4,7 @@
 #include "fs.h"
 #include "host_kio.h"
 
-static uint8_t proc[46];        /* kernel.inc's PR_SIZE */
+static uint8_t proc[82];        /* kernel.inc's PR_SIZE */
 static struct fs_args args;
 
 void hk_begin(void)

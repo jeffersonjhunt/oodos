@@ -108,6 +108,15 @@
   "status": "built"
  },
  {
+  "number": "$0104",
+  "name": "CON_EWRITE",
+  "documented": true,
+  "anchor": "os-0104",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3 (group `$01`'s interface 2)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,
@@ -436,6 +445,15 @@
   "name": "PROC_KILLTREE",
   "documented": true,
   "anchor": "os-040c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.3",
+  "status": "built"
+ },
+ {
+  "number": "$040D",
+  "name": "PROC_STDIO",
+  "documented": true,
+  "anchor": "os-040d",
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.3",
   "status": "built"

@@ -182,7 +182,16 @@ proc_self:
 proc_cwd:
         .a16
         .i16
-        jsr     fk_take                ; (P5) ld_args under the file lock
+        ldx     #LD_CWD
+        bra     pcw
+; PROC_STDIO: (P8) A/Y a block (SIB_): the caller's three streams told, and those its flags name set, by the C (fs.c's
+; fs_stdio). A 0; E_NOFUNC without OOFS.BIN, and fs_stdio's errors.
+proc_stdio:
+        .a16
+        .i16
+        ldx     #LD_STDIO
+pcw:    jsr     fk_take                ; (P5) ld_args under the file lock
+        stx     ld_args + LDA_OP
         jsr     pcw_go
         jmp     fk_drop
 pcw_go: sta     ld_args + LDA_PTR
@@ -195,9 +204,7 @@ pcw_go: sta     ld_args + LDA_PTR
         lda     #E_NOFUNC
         sec
         rts
-:       lda     #LD_CWD
-        sta     ld_args + LDA_OP
-        lda     K_CUR
+:       lda     K_CUR
         sta     ld_args + LDA_PROC
         lda     #^k_procs
         sta     ld_args + LDA_PROC + 2
@@ -653,11 +660,11 @@ proc_hold:
 g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self), .loword(proc_cwd)
                 .word   .loword(proc_start), .loword(proc_wait), .loword(proc_kill), .loword(proc_list) ; (P3)
                 .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_hold), .loword(proc_adopt)
-                .word   .loword(proc_killtree)
+                .word   .loword(proc_killtree), .loword(proc_stdio)           ; (P8: PROC_STDIO)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
         .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
         .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_HOLD = $040A && PROC_ADOPT = $040B, error, "g_proc"
-        .assert PROC_KILLTREE = $040C, error, "g_proc"
+        .assert PROC_KILLTREE = $040C && PROC_STDIO = $040D, error, "g_proc"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code
 
@@ -853,7 +860,16 @@ run_load:
         sta     a:PR_CPU,x             ; (P2) on no CPU; its affinity k_start's
         sta     a:PR_AFFIN,x
         A16
-        clc
+        ldy     K_CUR                  ; (P8) the caller's streams, if one is a file: the child's too. Last, so a load
+        lda     a:PR_STDIN,y           ;   that fails leaves no handle in use by its ID
+        ora     a:PR_STDOUT,y
+        ora     a:PR_STDERR,y
+        beq     :+
+        lda     #LD_INHERIT            ;   (LDA_PROC and LDA_CHILD as LD_LOAD had them)
+        sta     ld_args + LDA_OP
+        ldx     #OFE_LOAD
+        jsr     ofs_enter
+:       clc
         rts
 
 ; run_nomem, run_fail: the load's end when it went wrong: everything the ID holds freed, its record free again. A

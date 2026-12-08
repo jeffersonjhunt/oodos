@@ -340,7 +340,11 @@ OODOS 2.0
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
 Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
 program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
-version 1.
+version 2 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams).
+
+**The streams** (OODOS 2.3): a program's output, errors and input are each the console unless redirected to a file,
+by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-programs.md#standard-streams)). The entries
+below say what each call does on the console, and then on a file.
 
 **Input:** COM1 gives its bytes as they come. The USB keyboard gives the card's cooked characters, `$00-$7F` (the
 card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
@@ -374,7 +378,9 @@ None.
 
 #### Side effects
 
-The character on COM1, and on the screen when it is up. It waits while COM1's transmitter is full.
+The character on COM1, and on the screen when it is up. It waits while COM1's transmitter is full. With the output
+stream a file (OODOS 2.3), the character is written to the file instead, as [`FS_WRITE`](#os-0307) writes one byte; a
+failure isn't told (A is 0 still). [`CON_WRITE`](#os-0103) is much faster there.
 
 #### C
 
@@ -398,7 +404,8 @@ X `$0101`.
 #### Exit
 
 Carry clear. A the character, `$0000-$00FF`, the next in the console's input queue, from COM1 or the USB keyboard:
-not echoed, not translated.
+not echoed, not translated. With the input stream a file (OODOS 2.3), the file's next byte; at its end, or if it
+can't be read, `$1A` (^Z), on every call.
 
 #### Errors
 
@@ -409,7 +416,8 @@ None.
 Takes the key from the queue. Waits with interrupts on until a key comes; they are back as the caller had them when
 it returns. Break while it waits ends the program ([chapter 2](02-programs.md#how-a-program-ends)). The keys are the
 foreground's: from OODOS 2.3 a program in the background waits here until it is given the console
-([`PROC_FG`](#os-0409)), and any program waits using no CPU ([chapter 2](02-programs.md#programs-side-by-side)).
+([`PROC_FG`](#os-0409)), and any program waits using no CPU ([chapter 2](02-programs.md#programs-side-by-side)). From
+a file it doesn't wait for the foreground.
 
 #### C
 
@@ -433,7 +441,8 @@ X `$0102`.
 #### Exit
 
 Carry clear. A 1 if a key is waiting in the queue, from COM1 or the USB keyboard (the next [`CON_IN`](#os-0101)
-returns at once), else 0. From OODOS 2.3, always 0 for a program in the background: the keys are the foreground's.
+returns at once), else 0. From OODOS 2.3, always 0 for a program in the background: the keys are the foreground's;
+and always 1 when the input stream is a file, at its end too.
 
 #### Errors
 
@@ -465,7 +474,8 @@ X `$0103`. A/Y a pointer to a string ended by a 0 byte. It may cross a bank; at 
 
 #### Exit
 
-Carry clear. A the characters written (the 0 not counted).
+Carry clear. A the characters written (the 0 not counted). With the output stream a file (OODOS 2.3), fewer than the
+string has if the file took no more: its volume full, or its card gone.
 
 #### Errors
 
@@ -473,7 +483,8 @@ None.
 
 #### Side effects
 
-Each character as [`CON_OUT`](#os-0100) writes it.
+Each character as [`CON_OUT`](#os-0100) writes it. To a file, in pieces, each one [`FS_WRITE`](#os-0307): another
+program writing the same file may come between them.
 
 #### C
 
@@ -482,6 +493,38 @@ Each character as [`CON_OUT`](#os-0100) writes it.
 #### Since
 
 OODOS 2.0
+
+#### Status
+
+**built**
+
+<a id="os-0104"></a>
+### $0104 CON_EWRITE: a string to the errors stream
+
+#### Entry
+
+X `$0104`. A/Y a pointer to a string ended by a 0 byte, as [`CON_WRITE`](#os-0103)'s.
+
+#### Exit
+
+As `CON_WRITE`'s: carry clear, A the characters written.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+As `CON_WRITE`'s, to the errors stream: the console, unless it is redirected, whatever the output stream is. So what a
+program says by it is seen when its output goes to a file.
+
+#### C
+
+`unsigned con_eputs(const char *s)`: the characters written.
+
+#### Since
+
+OODOS 2.3 (group `$01`'s interface 2)
 
 #### Status
 
@@ -867,6 +910,9 @@ Carry clear. A and X not kept.
 `E_NOTFOUND` (not an open handle of this program's).
 
 #### Side effects
+
+From OODOS 2.3, a stream of the caller's that was the handle is the console again, and another program that uses the
+handle ([a child that inherited it](05-files.md#handles)) has it still: it closes when the last is done with it.
 
 None on the volume: every write is in the cache from its call on, and on the card at the next barrier
 ([`FS_SYNC`](#os-0303), the program's end, or OOFS's own). A handle answering `E_CHANGED` is closed without error.
@@ -1930,6 +1976,52 @@ As `PROC_KILL`'s, for each.
 #### C
 
 `unsigned proc_killtree(unsigned id, unsigned *n)`: 0 and how many (`n` may be 0), or the error.
+
+#### Since
+
+OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-040d"></a>
+### $040D PROC_STDIO: the caller's standard streams
+
+#### Entry
+
+X `$040D`. A/Y a pointer to a block:
+
+| Offset | Name | Size | What |
+|---|---|---|---|
+| 0 | `SIB_LEN` | 2 | its length, 10 |
+| 2 | `SIB_FLAGS` | 2 | the streams to set: `SIF_IN` (`$0001`), `SIF_OUT` (`$0002`), `SIF_ERR` (`$0004`); 0 to set none; the others reserved, 0 |
+| 4 | `SIB_IN` | 2 | the input stream: an open handle of the caller's, or `PROC_CONSOLE` (`$FFFF`), the console |
+| 6 | `SIB_OUT` | 2 | the output stream, likewise |
+| 8 | `SIB_ERR` | 2 | the errors stream, likewise |
+
+A field whose flag isn't set isn't read.
+
+#### Exit
+
+Carry clear, A 0. `SIB_IN`, `SIB_OUT` and `SIB_ERR` are all three streams **as they were before the call**, so the
+same block, passed again, puts them back.
+
+#### Errors
+
+`E_BADARG`: a wrong length, a reserved flag, a handle not open for reading (the input) or writing (the others), or a
+block that crosses a bank. `E_NOTFOUND`: not an open handle of the caller's. `E_ISDIR`: a folder's. `E_NOFUNC`:
+without `OOFS.BIN`. On an error no stream is set.
+
+#### Side effects
+
+The console calls ([group $01](#group-01-the-console)) follow the streams set, and so do those of the programs the
+caller runs or starts from then on ([chapter 2](02-programs.md#standard-streams)). The handle stays the caller's to
+close; closing it makes the stream the console again.
+
+#### C
+
+`unsigned proc_stdio(struct proc_stdio *b)`: 0, or the error; `b->len` is set for it, `b->flags` first.
 
 #### Since
 

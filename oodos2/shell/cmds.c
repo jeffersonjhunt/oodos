@@ -104,6 +104,8 @@ void help(void)
     outnl();
     out("A program with & at the line's end runs in the background: NAME args &");
     outnl();
+    out("Output to a file: NAME > file (>> adds to it, 2> its errors); input from one: NAME < file");
+    outnl();
 }
 
 /* ---- shared ---- */
@@ -127,9 +129,7 @@ static int need(const char *cmd, const char *w)
 {
     if (*w)
         return 0;
-    out(cmd);
-    out(": what? (HELP says how)");
-    outnl();
+    say_bad(cmd, ": what? (HELP says how)", "");
     return 1;
 }
 
@@ -475,10 +475,7 @@ static int c_mount(char *a)
             for (user = 0, i = 0; v[i] >= '0' && v[i] <= '9' && user < 100; i++)
                 user = user * 10 + (unsigned)(v[i] - '0');
             if (i == 0 || v[i] || user > 15) {
-                out("MOUNT: ");
-                out(opt);
-                out("? (a user area is 0-15)");
-                outnl();
+                say_bad("MOUNT: ", opt, "? (a user area is 0-15)");
                 return 0;
             }
             mt.user = (uint16_t)user;
@@ -487,10 +484,7 @@ static int c_mount(char *a)
             mt.format = v;
             mt.flags |= FSM_CPM;
         } else {
-            out("MOUNT: ");
-            out(opt);
-            out("? (/RO, /U:n, /F:format, or /D alone)");
-            outnl();
+            say_bad("MOUNT: ", opt, "? (/RO, /U:n, /F:format, or /D alone)");
             return 0;
         }
     }
@@ -607,8 +601,7 @@ static int c_settype(char *a)
     fi.path = path;
     fi.which = FSW_TYPE;
     if (!code4(t, fi.type) || (*c && !code4(c, fi.creator))) {
-        out("SETTYPE: a type or creator is 1 to 4 characters");
-        outnl();
+        say_bad("SETTYPE: a type or creator is 1 to 4 characters", "", "");
         return 0;
     }
     if (*c)
@@ -712,8 +705,7 @@ static int c_date(char *a)
     memset(&tm, 0, sizeof tm);
     if ((y = num(&p, 4, '-')) < 0 || (mo = num(&p, 2, '-')) < 0 || (dd = num(&p, 2, 0)) < 0 || *p
         || (*t && !hms(t))) {
-        out("DATE: yyyy-mm-dd, then hh:mm or hh:mm:ss if the time too");
-        outnl();
+        say_bad("DATE: yyyy-mm-dd, then hh:mm or hh:mm:ss if the time too", "", "");
         return 0;
     }
     if (!*t) {                              /* the date alone: the time kept, if the clock has one */
@@ -744,14 +736,12 @@ static int c_time(char *a)
     }
     if ((e = os_time_get(&now)) != 0) {
         say_err("TIME", 0, e);
-        out("TIME: set the date with it first: DATE yyyy-mm-dd hh:mm");
-        outnl();
+        say_bad("TIME: set the date with it first: DATE yyyy-mm-dd hh:mm", "", "");
         return 0;
     }
     tm = now;
     if (!hms(t)) {
-        out("TIME: hh:mm or hh:mm:ss");
-        outnl();
+        say_bad("TIME: hh:mm or hh:mm:ss", "", "");
         return 0;
     }
     if (set_time("TIME"))
@@ -864,11 +854,13 @@ static unsigned id_of(const char *cmd, const char *w)
     for (i = 0; w[i] >= '0' && w[i] <= '9' && n < 1000u; i++)
         n = n * 10u + (unsigned)(w[i] - '0');
     if (i == 0 || w[i] || n == 0 || n > 255u) {
+        oerr(1);
         out(cmd);
         out(": ");
         out(w);
         out("? (a process ID, as JOBS lists it)");
         outnl();
+        oerr(0);
         return 0;
     }
     return n;
@@ -938,8 +930,7 @@ static int c_fg(char *a)
         if ((id = id_of("FG", w)) == 0)
             return 0;
     } else if ((id = job_last()) == 0) {
-        out("FG: no job (a program started with &) to bring back");
-        outnl();
+        say_bad("FG: no job (a program started with &) to bring back", "", "");
         return 0;
     }
     oflush();
@@ -993,8 +984,7 @@ static int c_exit(char *a)
     long n = 0;
 
     if (*w && ((n = num(&p, 5, 0)) < 0 || *p || n > 65535L)) {
-        out("EXIT: a code is 0 to 65535");
-        outnl();
+        say_bad("EXIT: a code is 0 to 65535", "", "");
         return 0;
     }
     sh_exit_code = (unsigned)n;

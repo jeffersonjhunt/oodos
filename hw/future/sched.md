@@ -626,6 +626,35 @@ starts both with `PROC_START`, A's output the write end and B's input the read e
 foreground and gets Break; A, its reader gone, ends at its next write. A chain `A | B | C` is two pipes. Without
 preemption the two couldn't run together, so pipes aren't offered before P9, not even as a temporary file.
 
+### P8, as built ###
+
+Build 36, 2026-12-08, to the plan above and questions 19-21. What it decided or found:
+
+- **The streams are three words of the process record** (`PR_STDIN`, `PR_STDOUT`, `PR_STDERR`): a handle, or 0 for the
+  console. With all three 0 nothing is different but the test of a word at each console call's start.
+- **The handle table keeps which processes use a handle** (a bit for each of the 64), not a count: `FS_CLOSE` and a
+  process's end each take only their own use off, and a handle inherited is usable by its number. The bit is set at a
+  load's very end, so a failed load leaves none behind; a child undone before it ran (its parent found to have
+  overrun its kernel stack, in `k_runwait`) has its uses dropped there.
+- **Locks:** a write to a file takes the file lock, and never the console lock, so the two are never held together by
+  it. It goes in pieces of 4,096 characters, one `FS_WRITE` and one taking of the lock each.
+- **Break and a kill** are looked at between pieces: a piece is written whole, the next not begun, and the program ends
+  as it leaves the call; its handles are dropped as at any end.
+- **In the background** a program reads its redirected input at once; only the console's keys wait for `FG`.
+- **`PROC_STDIO`'s `SIB_FLAGS` are the streams to set** (`SIF_`), and the block comes back with the streams as they
+  were, so the same block undoes it. A stream's handle closed by its process is the console again, for that process.
+- **The shell** takes the redirections off the line, makes the files its own streams while a built-in runs or a
+  program is loaded and waited for, and then puts its own back. Its error messages go to the errors stream.
+  A shell whose own input is a file ends at the file's end (it would read `$1A` for ever).
+- **What changes for a line typed:** an unquoted `<` or `>` was an ordinary character (`ECHO a > b`) and no longer is.
+- **`CON_OUT` to a file is one `FS_WRITE` a character**: the kernel keeps no buffer, so a program that writes a
+  character at a time is slow to a file.
+- **Versions:** `OS_IFACE_CON` 2; `OS_IFACE_PROC` stays 2 and `SH_VERSION` 5, neither released yet.
+- **Room:** 759 bytes of bank 1 (10,347 free to 9,588): 362 of code and tables, 397 of data, 384 of that the streams.
+- **For P9:** a pipe's end is a handle like another, "every writer has closed" is its users' bits empty; `cf_put` and
+  `cf_get` go through group `$03`'s own calls, so a pipe's handle works there, but they hold the file lock over the
+  call: a pipe's sleep has to let it go. A write that fails is a short count to the console calls, not an error code.
+
 ## 8. Memory ##
 
 **Bank 0's pool limits how many processes fit.** The pool is `$0000-$F7FF`, 248 pages (`kernel.inc:81`). Today the
@@ -860,7 +889,7 @@ is presented.
 | **P4. The shell's jobs** (`feat/p4-jobs`) | `&`, `JOBS`, `FG`, `KILL`; the ended children said before each prompt; `SH_VERSION` 5; the User's Guide's entries | typed through `type_usb`, read by `screen_text`: `SPIN &` then `DIR` answered; `JOBS` lists `SPIN`; `KILL n` and the next prompt says it ended by Break; `FG` of a job that reads a key gets the typed key; a background `CON_IN` waits until `FG` |
 | **P5. The file lock and interrupt-driven transfers** (`feat/p5-io`) | the file lock round `ofs_enter`, `k_flush`, `blk_idle`; the SD card's transfers and the long DMA copies by their interrupts, with timed waits; the 1 s timeouts kept | `test_oo2_blk` with its fault hooks (a read error, DATAW swapped, a card that doesn't answer: still `E_IO` after 1 s); two programs each copying a large file on the same volume, both finishing with the right bytes, `fsck.oofs` clean; a `LETTER` in the foreground keeps printing while a background program reads; **the kernel-lock stress** with files (below) |
 | **P6. The console, the devices' waits, and holds** (`feat/p6-devwait`; planned in [p6.md](p6.md) as four branches, P6a-P6d, the room in the kernel's bank first; built, 2026-12-07: its "as built" notes) | COM1's and COM2's transmit buffers by interrupt; the console lock round each `CON_WRITE`; `IN_READ`, `SIO_READ` and `SIO_WRITE` sleeping; each protocol card's lock, `dp_wait` on the card's event interrupt, the bell under the sound card's lock; `PROC_HOLD` | `test_oo2_dev`, `test_oo2_video`, `test_oo2_sound`, `test_oo2_kbd` unchanged; two programs writing long lines: every line whole; a background program printing doesn't slow the foreground's echo of a typed key past a slice; `PROC_HOLD`'s refusals (not the foreground, too long), its cap, and a spinner beside a holder getting no slice during the hold and one after |
-| **P8. Redirection** (`feat/p8-redirect`; after P4, needs no preemption) | the three streams in the process record, inherited; `PROC_STDIO`; the console calls following them; `CON_EWRITE`; the handle table's count; the shell's `>`, `>>`, `<`, `2>`, `2>>`, `2>&1`, its own commands through the streams; the User's Guide's and Programmer's Guide's entries | through the rig: `DIR > LIST.TXT` read back; a program's `CON_WRITE` and `CON_EWRITE` split by `2>`; `< IN.TXT` read to its end, `$1A` at the end and `CON_STATUS` 1; `>>` appends; a background `PROG > LOG.TXT &` leaves the screen unchanged and the file whole; a child inherits and the parent's streams are back after; a full volume gives a short count |
+| **P8. Redirection** (`feat/p8-redirect`; after P4, needs no preemption; built, 2026-12-08: "P8, as built" in section 7) | the three streams in the process record, inherited; `PROC_STDIO`; the console calls following them; `CON_EWRITE`; the handle table's count; the shell's `>`, `>>`, `<`, `2>`, `2>>`, `2>&1`, its own commands through the streams; the User's Guide's and Programmer's Guide's entries | through the rig: `DIR > LIST.TXT` read back; a program's `CON_WRITE` and `CON_EWRITE` split by `2>`; `< IN.TXT` read to its end, `$1A` at the end and `CON_STATUS` 1; `>>` appends; a background `PROG > LOG.TXT &` leaves the screen unchanged and the file whole; a child inherits and the parent's streams are back after; a full volume gives a short count |
 | **P9. Pipes** (`feat/p9-pipes`; after P6, question 22) | `FS_PIPE`, the pipe's buffer and its two sleeps, the end at the last writer's close, `E_PIPE`; the shell's `|` and chains; the entries | `TYPE BIG.TXT \| COUNT` (a test program) gives the file's length for a file larger than the buffer; a writer whose reader ends gets `E_PIPE` and ends; Break in a pipeline ends the foreground and the writer follows; no handle or page left after |
 | **P7. OODOS 2.3** (`release/2.3`) | the books (chapter 2's wording, chapter 3's entries, chapter 7's foreground), `freeze-2.0.md`'s deferred rows marked built, the version, the release record | the whole oo2 suite; `make -C docs check`; the release steps as 2.1's |
 

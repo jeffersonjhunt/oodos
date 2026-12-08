@@ -467,7 +467,8 @@ os_reboot:
 ; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
 ; (kbd.s, S4's P9): COM1's keys and the USB keyboard's, in the order they came.
 
-; CON_OUT and CON_WRITE: (P6b) console.s's, by lines under the console lock.
+; CON_OUT and CON_WRITE: (P6b) console.s's, by lines under the console lock; (P8) CON_EWRITE too, and each to a file
+; when its stream is one.
 
 ; CON_IN: wait for a key, with interrupts on; A the character (0-255). A Break while it waits ends the program.
 ; (P3: hw/future/sched.md, sections 5 and 7) The wait is a sleep: on the key queue (WQ_KEY; kbd.s's kq_put wakes it)
@@ -476,8 +477,11 @@ os_reboot:
 con_in:
         .a16
         .i16
-        cli
         ldx     K_CUR
+        ldy     a:PR_STDIN,x           ; (P8) from a file: its next byte, in the background too (console.s)
+        beq     :+
+        jmp     cf_get
+:       cli
         cpx     k_fg
         beq     :+
         lda     #WQ_FG
@@ -497,7 +501,12 @@ con_status:
         .a16
         .i16
         ldx     K_CUR
-        cpx     k_fg
+        lda     a:PR_STDIN,x
+        beq     @con
+        lda     #1                     ; (P8) from a file: a byte, or $1A at its end, is always there
+        clc
+        rts
+@con:   cpx     k_fg
         clc
         bne     :+
         A8
@@ -511,7 +520,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $05-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   8, 4, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
+grp_n:          .word   8, 5, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
                 .res    2 * ($10 - $05)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
@@ -532,6 +541,8 @@ g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_g
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
                 .word   .loword(os_reboot)                                    ; (build 9)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
+                .word   .loword(con_ewrite)                                   ; (P8)
+        .assert CON_EWRITE = $0104, error, "g_con"
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"
         .assert OS_STATUS = $0004 && OS_NOTICE = $0005 && OS_MONITOR = $0006, error, "g_sys: S8's"

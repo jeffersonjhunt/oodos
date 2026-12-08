@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.2, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.2"
-OS_BUILD        = 35                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35)
+OS_BUILD        = 36                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.2, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 2
 
@@ -94,6 +94,7 @@ KB_USB          = $40                  ;   ID 6, is registered: COM1's and COM2'
 C1_RING         = 512                  ; COM1's, the console's
 C1_FG           = 128                  ;   its last C1_FG bytes the foreground's: a background line waits for room without them
 CW_LINE         = 256                  ; a console line's characters at most (to and including its LF): kept whole
+CF_PIECE        = 4096                 ; (P8) a console write to a file: its characters at most in one FS_WRITE
 SO_RING         = 256                  ; COM2's (SIO_WRITE)
 
 ; --- time (time.s) -----------------------------------------------------------------------------------------------
@@ -213,7 +214,9 @@ LDA_RA          = 26                   ; 2: out: LD_CWD's A
 LDA_SIZE        = 28
 LD_LOAD         = 0
 LD_CWD          = 1
-PROC_OPS        = (PROC_KILLTREE & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD)
+LD_STDIO        = 2                    ; (P8) PROC_STDIO: LDA_PTR the caller's block
+LD_INHERIT      = 3                    ; (P8) the caller's streams given to LDA_CHILD, which uses their handles too
+PROC_OPS        = (PROC_STDIO & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO)
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
 ; A block device's table (blk.s's bd_call): each entry's offset.
@@ -279,7 +282,10 @@ PR_TICKS        = 68                   ; 4: (P3) ticks it has run
 PR_HOLD         = 72                   ; 2: (P6d) in a hold (SF_HOLD), the milliseconds granted; after it (SF_HOLDOFF), those it
                                        ;   has still to wait asleep before its next hold owes no round (sched.s's k_wake)
 PR_HOLDT        = 74                   ; 2: (P6d) the mirror's low word when the hold began; after it, when it left the CPU
-PR_SIZE         = 76
+PR_STDIN        = 76                   ; 2: (P8: hw/future/sched.md, section 7) its input stream: a file's handle, 0 the console
+PR_STDOUT       = 78                   ; 2:   its output stream
+PR_STDERR       = 80                   ; 2:   its errors stream (set by fs.c alone: PROC_STDIO, a start, FS_CLOSE)
+PR_SIZE         = 82
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
 PS_LOADING      = 2                    ; (S7) taken by the loader, not yet started
@@ -555,6 +561,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_unhold, k_giveup, k_mslow, vd_owner, sn_owner                       ; (P6d) sched.s, video.s, sound.s
 .global k_sleepc, k_sleepct, k_sltake, k_sltakei, k_sldrop, k_nslp, k_dlin, k_slockheld ; (P6b) sched.s, boot.s
 .global c1_tx, c1_ier, cl_own, cl_n, c_leave, con_out, con_write              ; (P6b) console.s
+.global con_ewrite, cf_get                                                    ; (P8) console.s
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s
 .global fk_take, fk_drop, fk_own, fk_n                               ; (P5) fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s

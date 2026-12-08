@@ -27,6 +27,7 @@
 #define CON_IN          0x0101u /* wait for a key */
 #define CON_STATUS      0x0102u /* is a key waiting? */
 #define CON_WRITE       0x0103u /* a 0-ended string to the console */
+#define CON_EWRITE      0x0104u /* (interface 2) the same, to the errors stream */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -64,6 +65,7 @@
 #define PROC_HOLD       0x040Au /*   the CPU kept for some milliseconds (0: a hold ended); those granted */
 #define PROC_ADOPT      0x040Bu /*   the caller takes its descendants' orphans (1) or stops (0); the old setting */
 #define PROC_KILLTREE   0x040Cu /*   end a process and its descendants (0: the caller's); how many */
+#define PROC_STDIO      0x040Du /*   the caller's input, output and errors streams, told and set */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
 #define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
@@ -110,10 +112,10 @@
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
 #define OS_IFACE_SYS    4u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT */
-#define OS_IFACE_CON    1u
+#define OS_IFACE_CON    2u      /* 2: CON_EWRITE, and the streams, OODOS 2.3 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
-#define OS_IFACE_PROC   2u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_KILLTREE, 2.3 */
+#define OS_IFACE_PROC   2u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_STDIO, 2.3 */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
 #define OS_IFACE_IN     3u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1) */
@@ -363,6 +365,14 @@ struct proc_list {              /* PROC_LIST (interface 2): A how many processes
 #define PLF_HOLD        0x02u   /*   it is in a hold (proc_hold) */
 #define PLF_KERNEL      0x04u   /*   OODOS's own process */
 #define PLF_ADOPT       0x08u   /*   it takes its descendants' orphans */
+struct proc_stdio {             /* PROC_STDIO (interface 2): each stream a file's handle, or PROC_CONSOLE */
+    uint16_t len, flags;        /* flags: SIF_, the streams to set (0: only told) */
+    uint16_t in, out, err;      /* in: those set; out: all three, as they were before the call */
+};
+#define SIF_IN          0x0001u /* proc_stdio's flags: set the input stream */
+#define SIF_OUT         0x0002u /*   the output stream */
+#define SIF_ERR         0x0004u /*   the errors stream */
+#define PROC_CONSOLE    0xFFFFu /* a stream that is the console */
 struct proc_cwd {               /* PROC_CWD: A the path's length */
     uint16_t len, cap;          /* cap: buf's room, its 0 included */
     char *buf;
@@ -710,6 +720,7 @@ void con_putc(int c);                           /* c's low 8 bits */
 int con_getc(void);                             /* waits; the character, 0-255 */
 int con_status(void);                           /* 1 if a key is waiting, else 0 */
 unsigned con_puts(const char *s);               /* the characters written */
+unsigned con_eputs(const char *s);              /* (interface 2) to the errors stream; the characters written */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */
@@ -753,6 +764,7 @@ unsigned proc_fg(unsigned id, unsigned *had);
 unsigned proc_hold(unsigned ms, unsigned *granted);     /* ms 0: end a hold */
 unsigned proc_adopt(unsigned on, unsigned *was);
 unsigned proc_killtree(unsigned id, unsigned *n);       /* id 0: the caller's descendants */
+unsigned proc_stdio(struct proc_stdio *b);              /* b->flags the streams to set (SIF_), b->len set for you */
 
 /* Group $10, video (S12b). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned vid_info(struct vid_info *b);          /* b->len set first */

@@ -15,6 +15,10 @@
  * (PROC_START) and said as "[n] NAME"; JOBS, FG and KILL are cmds.c's. Before each prompt the jobs that ended are
  * collected and said.
  *
+ * Redirection (OODOS 2.3, hw/future/sched.md's P8): `>`, `>>`, `<`, `2>`, `2>>` and `2>&1` are taken off the line
+ * (operators), their files opened and made the shell's own streams (redir_on: PROC_STDIO) while the built-in runs or
+ * the program is started, which gets them; then the shell's are put back (redir_off).
+ *
  * Before each prompt: the kernel's notices said (OS_NOTICE: an unclaimed IRQ, a card change), the ended jobs said, every volume synced
  * (FS_SYNC: S5's P4), and SYSTEM: mounted again if a card change dropped it (S5's and S6's P5: PROPOSED). */
 #include <string.h>
@@ -27,14 +31,23 @@ unsigned sh_exit_code;
 
 static char obuf[128];
 static unsigned on;
+static int to_err;                          /* obuf goes to the errors stream */
+static int cut;                             /* (P8) a write took less than all of it (a file: its volume full) */
 
 void oflush(void)
 {
     if (on) {
         obuf[on] = 0;
-        con_puts(obuf);
+        if ((to_err ? con_eputs(obuf) : con_puts(obuf)) < on)
+            cut = 1;
         on = 0;
     }
+}
+
+void oerr(int e)
+{
+    oflush();
+    to_err = e;
 }
 
 void outc(int c)
@@ -200,8 +213,19 @@ const char *err_word(unsigned e)
     return w;
 }
 
+void say_bad(const char *a, const char *b, const char *c)
+{
+    oerr(1);
+    out(a);
+    out(b);
+    out(c);
+    outnl();
+    oerr(0);
+}
+
 void say_err(const char *what, const char *name, unsigned e)
 {
+    oerr(1);
     if (what) {
         out(what);
         out(": ");
@@ -216,6 +240,7 @@ void say_err(const char *what, const char *name, unsigned e)
         outu(e);
     }
     outnl();
+    oerr(0);
 }
 
 /* ---- dates ---- */
@@ -362,6 +387,15 @@ static void prompt(void)
     oflush();
 }
 
+/* 1 if the shell's input is a file, not the console. */
+static int in_file(void)
+{
+    struct proc_stdio b;
+
+    b.flags = 0;
+    return !proc_stdio(&b) && b.in != PROC_CONSOLE;
+}
+
 static void show(unsigned from, unsigned to)
 {
     while (from < to)
@@ -385,6 +419,12 @@ static unsigned read_line(void)
     for (;;) {
         oflush();
         c = con_getc();
+        if (c == 0x1A && in_file()) {       /* (P8) its input a file, at its end: this shell ends */
+            outnl();
+            sh_exiting = 1;
+            line[len] = 0;
+            return len;
+        }
         if (c == '\n' && last == '\r') {
             last = 0;
             continue;
@@ -633,6 +673,83 @@ void jobs_collect(void)
         job_said(id, code, how, 0);
 }
 
+/* ---- redirection (OODOS 2.3: hw/future/sched.md, P8) ---- */
+
+static char rbuf[SH_LINE + 1];              /* the line's redirections' paths, each 0-ended */
+static char *r_path[3];                     /* the input's, the output's and the errors' path, 0 for none */
+static unsigned r_mode[3];                  /*   and how each is opened (FSO_) */
+static int r_join;                          /* 2>&1: the errors to wherever the output goes */
+static unsigned r_h[3];                     /* the handles open, 0 none */
+static struct proc_stdio r_io;              /* the streams set, then (PROC_STDIO's) as they were */
+
+static void redir_close(void)
+{
+    unsigned s;
+
+    for (s = 0; s < 3; s++)
+        if (r_h[s]) {
+            fs_close(r_h[s]);
+            r_h[s] = 0;
+        }
+}
+
+/* The line's redirections made the shell's streams: 0; or, said, the error. */
+static unsigned redir_on(void)
+{
+    uint16_t *v = &r_io.in;
+    unsigned s, e;
+
+    r_io.flags = 0;
+    cut = 0;
+    for (s = 0; s < 3; s++) {
+        if (!r_path[s])
+            continue;
+        if ((e = fs_open(r_path[s], r_mode[s], &r_h[s])) != 0) {
+            r_h[s] = 0;
+            redir_close();
+            say_err(r_path[s], 0, e);
+            return e;
+        }
+        v[s] = (uint16_t)r_h[s];
+        r_io.flags |= (uint16_t)(SIF_IN << s);
+    }
+    if (r_join && r_h[1]) {
+        r_io.err = (uint16_t)r_h[1];
+        r_io.flags |= SIF_ERR;
+    } else if (r_join) {                    /* the output not redirected here: wherever the shell's own goes */
+        struct proc_stdio now;
+
+        now.flags = 0;
+        if (!proc_stdio(&now)) {
+            r_io.err = now.out;
+            r_io.flags |= SIF_ERR;
+        }
+    }
+    if (!r_io.flags)
+        return 0;
+    oflush();
+    if ((e = proc_stdio(&r_io)) != 0) {
+        r_io.flags = 0;
+        redir_close();
+        say_err(r_path[0] ? r_path[0] : r_path[1] ? r_path[1] : r_path[2], 0, e);   /* a folder, say */
+    }
+    return e;
+}
+
+/* The shell's own streams again, and its handles closed: a program started has them still. A built-in's (name) output
+ * cut short is said; a program's is the program's to see. */
+static void redir_off(const char *name)
+{
+    if (!r_io.flags)
+        return;
+    oflush();
+    proc_stdio(&r_io);
+    r_io.flags = 0;
+    redir_close();
+    if (name && cut)
+        say_bad(name, ": not all of its output was written (is the volume full?)", "");
+}
+
 /* A program run: in the foreground by PROC_RUN, which waits for it; or, with `&` (bg), started beside the shell by
  * PROC_START, said as "[n] NAME", and the prompt given back. */
 static void run_prog(const char *name, const char *args, int bg)
@@ -640,14 +757,15 @@ static void run_prog(const char *name, const char *args, int bg)
     unsigned e, id, code = 0, how = 0;
 
     if (!find(name)) {
-        out(name);
-        out(": no such command or program");
-        outnl();
+        say_bad(name, ": no such command or program", "");
         return;
     }
     oflush();
+    if (redir_on())
+        return;
     if (bg) {
         e = proc_start(ppath, args, &id);
+        redir_off(0);
         if (e) {
             say_err(name, 0, e);
             return;
@@ -658,6 +776,7 @@ static void run_prog(const char *name, const char *args, int bg)
         return;
     }
     e = proc_run(ppath, args, &code, &how);
+    redir_off(0);
     if (e) {
         say_err(name, 0, e);
         return;
@@ -692,10 +811,85 @@ static int unquoted(unsigned i)
     return !q;
 }
 
-/* The line's operators, taken off cmdbuf (its length n, trailing spaces gone) before the name is split: 1 if it ends
- * in `&` (a word of its own, outside quotes: run in the background), the `&` and the spaces before it removed.
- * (P4. Redirection's `>`, `>>`, `<`, `2>`, `2>>` and `2>&1`, P8, and pipes' `|`, P9, are to be taken here too,
- * outside quotes; a trailing `&` must stand alone, so `2>&1` is never read as one.) */
+static int space(int c)
+{
+    return c == ' ' || c == '\t';
+}
+
+/* The line's redirections, taken off cmdbuf into r_path, r_mode and r_join: `< PATH`, `> PATH`, `>> PATH`, `2> PATH`,
+ * `2>> PATH` and `2>&1`, outside double quotes, anywhere on the line. A path may follow at once or after spaces, and
+ * in double quotes holds anything; the `2` is a word's first character (`A2>X` is A2 with its output to X). Of two
+ * for one stream, the last. 0, or 1 if one names no file (said). */
+static int redirections(void)
+{
+    unsigned i = 0, o = 0, b = 0, s, q = 0;
+    char c;
+
+    r_path[0] = r_path[1] = r_path[2] = 0;
+    r_join = 0;
+    while ((c = cmdbuf[i]) != 0) {
+        if (c == '"')
+            q ^= 1u;
+        s = 3;
+        if (!q && c == '<')
+            s = 0;
+        else if (!q && c == '>')
+            s = 1;
+        else if (!q && c == '2' && cmdbuf[i + 1] == '>' && (i == 0 || space(cmdbuf[i - 1]))) {
+            s = 2;
+            i++;
+        }
+        if (s == 3) {
+            cmdbuf[o++] = c;
+            i++;
+            continue;
+        }
+        i++;
+        if (s == 2 && cmdbuf[i] == '&' && cmdbuf[i + 1] == '1') {
+            i += 2;
+            r_join = 1;
+            r_path[2] = 0;
+        } else {
+            r_mode[s] = s ? FSO_WRITE | FSO_CREATE | FSO_TRUNC : FSO_READ;
+            if (s && cmdbuf[i] == '>') {
+                i++;
+                r_mode[s] = FSO_WRITE | FSO_CREATE | FSO_APPEND;
+            }
+            while (space(cmdbuf[i]))
+                i++;
+            r_path[s] = rbuf + b;
+            if (cmdbuf[i] == '"') {
+                for (i++; cmdbuf[i] && cmdbuf[i] != '"'; i++)
+                    rbuf[b++] = cmdbuf[i];
+                if (cmdbuf[i])
+                    i++;
+            } else
+                while (cmdbuf[i] && !space(cmdbuf[i]) && cmdbuf[i] != '<' && cmdbuf[i] != '>')
+                    rbuf[b++] = cmdbuf[i++];
+            rbuf[b++] = 0;
+            if (!r_path[s][0]) {
+                say_bad(s == 0 ? "<" : s == 1 ? ">" : "2>", ": what file?", "");
+                return 1;
+            }
+            if (s == 2)
+                r_join = 0;
+        }
+        while (o > 0 && space(cmdbuf[o - 1]))   /* a space where it was, and none at the end */
+            o--;
+        if (o > 0 && cmdbuf[i])
+            cmdbuf[o++] = ' ';
+        while (space(cmdbuf[i]))
+            i++;
+    }
+    while (o > 0 && space(cmdbuf[o - 1]))
+        o--;
+    cmdbuf[o] = 0;
+    return 0;
+}
+
+/* The line's `&`, taken off cmdbuf (its length n, trailing spaces gone) before the name is split: 1 if it ends in one
+ * (a word of its own, outside quotes: run in the background), the `&` and the spaces before it removed. `2>&1` is
+ * never read as one. (P4. Pipes' `|`, P9, is to be taken off the line too, outside quotes.) */
 static int operators(unsigned n)
 {
     if (n == 0 || cmdbuf[n - 1] != '&' || !unquoted(n - 1))
@@ -725,12 +919,17 @@ static void command(const char *s)
     while (i > 0 && (cmdbuf[i - 1] == ' ' || cmdbuf[i - 1] == '\t'))
         cmdbuf[--i] = 0;
     bg = operators(i);
+    if (redirections())
+        return;
     p = cmdbuf;
     while (*p == ' ' || *p == '\t')
         p++;
     if (!*p) {
         if (bg) {
             out("&: run what? (a program's name, then &)");
+            outnl();
+        } else if (r_path[0] || r_path[1] || r_path[2] || r_join) {
+            out("<, >: run what? (a command, then where its input or output goes)");
             outnl();
         }
         return;
@@ -749,8 +948,13 @@ static void command(const char *s)
         outnl();
         return;
     }
-    if (builtin(name, p))
+    if (is_builtin(name)) {
+        if (!redir_on()) {
+            builtin(name, p);
+            redir_off(name);
+        }
         return;
+    }
     if (i > 1 && name[i - 1] == ':' && !*p) {
         unsigned e = fs_chdir(name);
         if (e)
