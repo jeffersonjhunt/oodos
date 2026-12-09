@@ -8,7 +8,7 @@
 # Each C file's code goes in its bank's segment by the table below (BANK3 with the header, BANK4, BANK5; the rest
 # in bank 6); a bank that overflows is ld65's error naming it, and the table is rebalanced then (the owner's answer
 # 5). liboofs's objects go into an archive, so ld65 takes only the modules the file group needs. The library is
-# (DS2b) oocc's freestanding large-model one, native816-free-large.lib (oocc's doc/oodos.md, spec/abi-65816.md 9.7),
+# (DS2b) oocc's freestanding large-model one, oocc-free-large.lib (oocc's doc/oodos.md, spec/abi-65816.md 9.7),
 # of which string.h's functions, the runtime helpers and the model's mark are taken. A warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
 
 OOCC ?=
@@ -18,7 +18,7 @@ CC65 := $(OOCC)/bin/cc65
 CA65 := $(OOCC)/bin/ca65
 LD65 := $(OOCC)/bin/ld65
 AR65 := $(OOCC)/bin/ar65
-CFLAGS := --native816 --data-model large -O --standard c99 -I $(OOCC)/include/native816 -I ../include \
+CFLAGS := --data-model large -O --standard c99 -I $(OOCC)/include -I ../include \
           -I $(OOFS)/include -I $(OOFS)/lib
 AFLAGS := --cpu 65816 -D __OOCC_LARGE__=1
 
@@ -63,7 +63,7 @@ $(OUT)/liboofs.lib: $(LOBJ)
 
 $(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel.o $(OUT)/liboofs.lib oofs.cfg
 	$(LD65) -C oofs.cfg -m $(OUT)/OOFS.map -Ln $(OUT)/OOFS.lbl -o $@ \
-	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel.o $(OUT)/liboofs.lib $(OOCC)/lib/native816-free-large.lib
+	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel.o $(OUT)/liboofs.lib $(OOCC)/lib/oocc-free-large.lib
 	@for f in $(OUT)/lib/*.warn; do [ -s $$f ] && { echo "== $$f"; cat $$f; }; done > $(OUT)/warnings.txt; true
 
 FORCE:

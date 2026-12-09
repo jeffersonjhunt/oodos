@@ -870,3 +870,13 @@ history.
   `SHELL.816` and the card are main's byte for byte, the card built for both with the clock fixed (its files are dated
   as they are written, so no two builds' images match otherwise). `os.lib` isn't byte-reproducible (its objects hold
   their sources' sizes and dates); its code and exports are main's.
+
+## The pin at oocc 1.0.0 (`feat/oocc-1.0`, 2026-12-08; for OODOS 2.4) ##
+
+- **The pin:** `OOCC_PIN` `9cd17a761489639318ea8634a59dcb0d71995a0e`, the tag `oocc-1.0.0`, with the names 1.0 changed
+  (oocc's `doc/release/1.0.0.md`) in `oocc.sh`, `oodos2/fs/Makefile` and `head.s`. No source change. Above, the names
+  are those of their time.
+- **What it changed in our code: nothing.** `OOFS.BIN`, the shell and every C test program are byte-identical under
+  `225b0ca4` and 1.0.0, so the build number isn't raised.
+- **OOBASIC is given oocc:** `oocc.sh oobasic` runs its Makefile with `OOCC`. The OOBASIC at `OOBASIC_PIN` is still
+  cc65's and `mk816.py`'s; oobasic's branch `feat/oocc-ld65` assembles and links by `OOCC`.

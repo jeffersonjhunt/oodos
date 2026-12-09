@@ -147,8 +147,9 @@ no file. [`test/oo2/progs/prog816.cfg`](../../test/oo2/progs/prog816.cfg) is one
 area a segment, the entry, the data bank's segment and the stack named in its `FORMATS`, and the relocations found as
 `mk816.py` finds them, by linking again with the segments moved. `tools/toolchain/oocc.sh prog816 OUT NAME a.c ...
 [-far b.c ...]` builds one ([chapter 4](04-c-wrappers.md#how-a-c-program-is-built)): `-far` files' code goes to a
-second code segment. `o816` starts a segment on a bank only if it is a whole bank, so a C program's segments go where
-the loader places them.
+second code segment. By `oodos.cfg` no segment is bank-aligned, so a C program's segments go where the loader places
+them. A config of your own can bank-align one, by `align = $10000` on its memory area's first segment, and ld65 then
+writes no relocation for a 16-bit address into it.
 
 A program in C reaches across banks with nothing special: its pointers are 24 bits, its calls `JSL`, its data
 reached by long addresses. Initialised data holding pointers, to constants, to data or to functions in either code
