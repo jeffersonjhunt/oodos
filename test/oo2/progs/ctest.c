@@ -61,8 +61,10 @@ int main(void)
     putu(v.major);
     con_putc('.');
     putu(v.minor);
-    con_putc('.');
-    putu(v.patch);
+    if (v.patch) {
+        con_putc('.');
+        putu(v.patch);
+    }
     con_puts((v.flags & OSVF_DEV) ? "-dev" : "");
     con_puts(" build ");
     putu(v.build);
