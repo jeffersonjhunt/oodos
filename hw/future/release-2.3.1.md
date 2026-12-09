@@ -47,8 +47,26 @@ number, registers, results and meaning. The `.816` format and OOFS's format on t
 
 ## The gate
 
-To come.
+Both at 190792d, the candidate, 2026-12-08, in fresh build folders, under the gate lock, on ooe-6502 `f8e5ff4` (the test
+API 0.12.0) and kit `oo2/0.11`. What follows 190792d on this branch is this record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 22 suites among them (`OODOS_SEED=3174436986`, 4 min 46 s).
+- **oobasic's `make test-oo2`,** once, from its `9538e52`: 16 of 16 (`OODOS_SEED=2383299231`, 3 min 8 s).
 
 ## The card
 
-To come.
+`make -C oodos2 card OUT=<dir>` from 190792d, in a fresh folder, copied as `oodos2-2.3.1.img` (17,237,504 bytes, as
+2.3's) and compressed by `gzip -9 -k`; `oodos2-2.3.1.sha256` holds both lines. The card isn't byte-reproducible, so these
+belong to the one image built for this record, the one to upload:
+
+- the image, `oodos2-2.3.1.img`: `fff061b92068d63d1c89873077b8b12355dd5221753f782329460d40caaef1ad`;
+- the gzip, `oodos2-2.3.1.img.gz` (215,126 bytes): `5a4dfaf8ba748a50fa16ad6d45b9131ee6e7ca0c9e3163ed651746dfdbf9f235`.
+
+**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `f8e5ff4`'s emulator. The banner's first line "OODOS
+2.3.1 build 41"; `VER` as above; `/SYSTEM/SHELL.816 &` listed by `JOBS` and ended by `KILL 3`; `DIR > LIST.TXT` read back
+by `TYPE`; **`OOBASIC` up, from Return to "Bytes free", in 375 ms**; `/Demos/FIB` run to its 20th term, and `SYSTEM` back
+to the prompt.
+
+**With 2.3's card:** 2.3, booted from a copy of its card, wrote a file. 2.3.1 was booted from its own card and that copy
+put in its place: it read the file the same, added a line to it and wrote a second. 2.3, booted from the copy again, read
+both as 2.3.1 had. The sha256s checked after it all.
