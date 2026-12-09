@@ -34,11 +34,18 @@ LOBJ := $(LIB:%=$(OUT)/lib/%.o)
 
 all: $(OUT)/OOFS.BIN
 
-$(OUT)/lib/%.s: $(OOFS)/lib/%.c Makefile
+# liboofs's headers, and which tree it is: another pin's tree, or a header changed, and everything here is compiled
+# again (its files may be older than the objects made from the last pin's; and fs.c takes struct oofs's size from them).
+$(OUT)/oofs.tree: FORCE
+	@mkdir -p $(OUT)
+	@echo '$(abspath $(OOFS))' | cmp -s - $@ || echo '$(abspath $(OOFS))' > $@
+OOFSDEP := $(OUT)/oofs.tree $(wildcard $(OOFS)/include/*.h $(OOFS)/lib/*.h)
+
+$(OUT)/lib/%.s: $(OOFS)/lib/%.c Makefile $(OOFSDEP)
 	@mkdir -p $(dir $@)
 	$(CC65) $(CFLAGS) --code-name $(call seg,$*) $< -o $@ 2> $@.warn || (cat $@.warn; exit 1)
 
-$(OUT)/fs.s $(OUT)/ld.s $(OUT)/cpm.s: $(OUT)/%.s: %.c fs.h cpm.h ../include/os.h
+$(OUT)/fs.s $(OUT)/ld.s $(OUT)/cpm.s: $(OUT)/%.s: %.c fs.h cpm.h ../include/os.h $(OOFSDEP)
 	@mkdir -p $(OUT)
 	$(CC65) $(CFLAGS) --code-name $(call seg,$*) $< -o $@ 2> $@.warn || (cat $@.warn; exit 1)
 	@if [ -s $@.warn ]; then cat $@.warn; exit 1; fi
@@ -59,5 +66,7 @@ $(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel
 	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel.o $(OUT)/liboofs.lib $(OOCC)/lib/native816-free-large.lib
 	@for f in $(OUT)/lib/*.warn; do [ -s $$f ] && { echo "== $$f"; cat $$f; }; done > $(OUT)/warnings.txt; true
 
-.PHONY: all
+FORCE:
+
+.PHONY: all FORCE
 .SECONDARY:
