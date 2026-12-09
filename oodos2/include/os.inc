@@ -133,8 +133,8 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
-OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
-                                       ; 4: build 9's OS_REBOOT)
+OS_IFACE_SYS    = 5                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
+                                       ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1)
 OS_IFACE_CON    = 2                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
@@ -184,7 +184,8 @@ OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at 
 OSV_MAJOR       = 2                    ; 1: OODOS's major version (2)
 OSV_MINOR       = 3                    ; 1: its minor (0)
 OSV_BUILD       = 4                    ; 2: the build number
-OSV_FLAGS       = 6                    ; 1: OSVF_ bits; +7 reserved, 0
+OSV_FLAGS       = 6                    ; 1: OSVF_ bits
+OSV_PATCH       = 7                    ; 1: (interface 5) its patch: 1 in 2.3.1; 0 in a release with none
 OSV_ROMMAJ      = 8                    ; 1: the ROM BIOS's major version
 OSV_ROMMIN      = 9                    ; 1: its minor
 OSV_RECVER      = 10                   ; 2: the boot record's version

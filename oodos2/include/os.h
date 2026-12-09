@@ -112,7 +112,7 @@
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
-#define OS_IFACE_SYS    4u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT */
+#define OS_IFACE_SYS    5u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1 */
 #define OS_IFACE_CON    2u      /* 2: CON_EWRITE, and the streams, OODOS 2.3 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
@@ -157,7 +157,7 @@ struct os_version {
     uint16_t len;               /* in: the room (2 at least); out: the bytes filled */
     uint8_t major, minor;       /* OODOS's version: 2.0 */
     uint16_t build;             /* the build number */
-    uint8_t flags, reserved;    /* OSVF_ bits; 0 */
+    uint8_t flags, patch;       /* OSVF_ bits; (interface 5) its patch: 1 in 2.3.1, 0 in a release with none */
     uint8_t rom_major, rom_minor; /* the ROM BIOS's version */
     uint16_t record;            /* the boot record's version */
     uint16_t ngroups;           /* the groups in the table */

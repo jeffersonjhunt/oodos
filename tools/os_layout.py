@@ -29,7 +29,7 @@ OOCC_SH = os.path.join(ROOT, "tools", "toolchain", "oocc.sh")
 # Each struct: (os.inc's prefix, its size's name or expression, the fields whose os.inc names aren't PREFIX_FIELD).
 # A field mapped to None has no os.inc name (reserved, 0); a name may be NAME+n, a byte within a wider os.inc field.
 TABLE = {
-    "os_version": ("OSV", "OSV_SIZE", {"reserved": None, "rom_major": "OSV_ROMMAJ", "rom_minor": "OSV_ROMMIN",
+    "os_version": ("OSV", "OSV_SIZE", {"rom_major": "OSV_ROMMAJ", "rom_minor": "OSV_ROMMIN",
                                        "record": "OSV_RECVER", "group": "OSV_GROUPS"}),
     "os_time": ("TMB", "TMB_SIZE", {}),
     "os_status": ("STB", "STB_SIZE", {"keys_lost": "STB_KLOST"}),

@@ -295,7 +295,8 @@ os_version:
         sta     ov_buf + OSV_MAJOR
         lda     #OS_BUILD
         sta     ov_buf + OSV_BUILD
-        stz     ov_buf + OSV_FLAGS      ; a release (2.0 to 2.3): OSVF_DEV clear
+        lda     #OS_PATCH << 8         ; a release: OSVF_DEV clear; and OSV_PATCH
+        sta     ov_buf + OSV_FLAGS
         lda     kr_hdr + RB_ROMMAJ     ; and RB_ROMMIN
         sta     ov_buf + OSV_ROMMAJ
         lda     kr_hdr + RB_VER
