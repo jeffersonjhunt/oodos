@@ -6,7 +6,8 @@
  * It runs in OOFS.BIN, beside the file group whose volumes it reads (fs.c's fs_lopen and fs_lread), entered by the
  * kernel's shim (kernel/run.s, ld_args). The kernel does the rest: the process record, the bank 0 stack, direct page
  * and command line, the start, and at the program's end everything its ID holds freed, these pages too. So a
- * refusal here frees nothing itself: the kernel frees by the owner.
+ * refusal here frees no segment: the kernel frees by the owner. (The relocations' memory is the kernel's own, taken and
+ * freed in relocate.)
  *
  * int is 16 bits on the OO-2 (D2). */
 #include <string.h>
@@ -52,13 +53,22 @@
 #define LD_STACK_MAX    16384u
 #define LD_DP_MAX       256u
 #define LD_CHUNK        32768u  /* a read or a zeroing at once: within a 16-bit count */
-#define LD_RELS         64      /* relocations read at once */
+#define LD_RELS         64      /* relocations read at once with no memory to read more into */
 
-static uint8_t hdr[X8_HDRSIZE];
+static uint8_t head[X8_HDRSIZE + LD_SEGS * XS_SIZE];    /* the file's start: the header, and mostly the segments too */
+#define hdr head
 static uint8_t segt[LD_SEGS * XS_SIZE];
 static uint8_t rels[LD_RELS * 4];
 static uint32_t base[LD_SEGS];
 static uint32_t fsz[LD_SEGS];
+
+/* ld_apply's (ldrel.s): the segments there are, and of each where it is (the address in its bank, the bank) and what a
+ * relocation may change: rl_fit 0 nothing (no bytes in the file), 1 a byte, 2 a byte or three; and the last offset of a
+ * byte, and of three. */
+uint16_t rl_nseg, rl_lo[LD_SEGS], rl_bank[LD_SEGS], rl_fit[LD_SEGS], rl_last1[LD_SEGS], rl_last3[LD_SEGS];
+
+/* The n (1 or more) relocations at p, within a bank: each checked, then applied. 0, or 1 at the first that is bad. */
+unsigned ld_apply(const uint8_t *p, uint16_t n);
 
 static uint16_t get16(const uint8_t *p)
 {
@@ -83,42 +93,44 @@ static void zero(uint32_t a, uint32_t n)
     }
 }
 
-/* The relocations, in pieces of LD_RELS: each checked, then applied. */
+/* The relocations: read into memory taken for them, LD_CHUNK bytes of them at most and as many pages as there are, or
+ * with no memory for that, half, and so on down to rels; and applied. */
 static unsigned relocate(uint8_t nseg, uint32_t nrel, uint32_t roff)
 {
-    uint32_t done = 0, v, b;
-    uint16_t k, i, off;
-    uint8_t s, kind, t, *p;
-    unsigned e;
+    uint8_t *mem = 0, *p = rels;
+    uint32_t left;
+    uint16_t k, cap = LD_RELS;
+    unsigned e = 0;
+    uint8_t i;
 
-    while (done < nrel) {
-        k = nrel - done > LD_RELS ? (uint16_t)LD_RELS : (uint16_t)(nrel - done);
-        if ((e = fs_lread(roff + done * 4, rels, (uint16_t)(k * 4))) != 0)
-            return e;
-        for (i = 0; i < k; i++) {
-            off = get16(rels + i * 4);
-            s = rels[i * 4 + 2];
-            kind = (uint8_t)(rels[i * 4 + 3] >> 6);
-            t = (uint8_t)(rels[i * 4 + 3] & 0x3F);
-            if (s >= nseg || t >= nseg || kind == 0 || (uint32_t)off + (kind == XR_LONG ? 3u : 1u) > fsz[s])
-                return E_BADPROG;
-            p = (uint8_t *)(base[s] + off);
-            b = base[t];
-            if (kind == XR_HIGH)
-                p[0] = (uint8_t)(p[0] + (uint8_t)(b >> 8));
-            else if (kind == XR_BANK)
-                p[0] = (uint8_t)(p[0] + (uint8_t)(b >> 16));
-            else {
-                v = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16;
-                v += b;
-                p[0] = (uint8_t)v;
-                p[1] = (uint8_t)(v >> 8);
-                p[2] = (uint8_t)(v >> 16);
-            }
-        }
-        done += k;
+    if (!nrel)
+        return 0;
+    rl_nseg = nseg;
+    for (i = 0; i < nseg; i++) {
+        rl_lo[i] = (uint16_t)base[i];
+        rl_bank[i] = (uint16_t)(base[i] >> 16);
+        rl_fit[i] = fsz[i] == 0 ? 0 : fsz[i] < 3 ? 1 : 2;
+        rl_last1[i] = (uint16_t)(fsz[i] - 1);
+        rl_last3[i] = (uint16_t)(fsz[i] - 3);
     }
-    return 0;
+    if (nrel > LD_RELS) {
+        k = nrel > LD_CHUNK / 4 ? (uint16_t)LD_CHUNK : (uint16_t)(nrel * 4);
+        for (k = (uint16_t)((k + 255u) >> 8); k > 1 && (mem = (uint8_t *)kp_alloc(k)) == 0; k >>= 1)
+            ;
+        if (mem) {
+            p = mem;
+            cap = (uint16_t)(k << 6);
+        }
+    }
+    for (left = nrel; left && !e; left -= k, roff += (uint32_t)k * 4) {
+        k = left > cap ? cap : (uint16_t)left;
+        e = fs_lread(roff, p, (uint16_t)(k * 4));
+        if (!e && ld_apply(p, k))
+            e = E_BADPROG;
+    }
+    if (mem)
+        kp_free(mem);
+    return e;
 }
 
 /* LD_LOAD: the program at a->ptr, for a->owner. */
@@ -134,7 +146,8 @@ static unsigned load(struct ld_args *a)
         return e;
     if (len < X8_HDRSIZE)
         return E_BADPROG;
-    if ((e = fs_lread(0, hdr, X8_HDRSIZE)) != 0)
+    k = len > sizeof head ? (uint16_t)sizeof head : (uint16_t)len;
+    if ((e = fs_lread(0, head, k)) != 0)
         return e;
     hlen = get16(hdr + X8_HDRLEN);
     ver = get16(hdr + X8_VERSION);
@@ -151,7 +164,9 @@ static unsigned load(struct ld_args *a)
     if (get32(hdr + X8_NREL) && (get32(hdr + X8_NREL) > (len >> 2) || get32(hdr + X8_RELOFF) > len
                                  || get32(hdr + X8_RELOFF) + get32(hdr + X8_NREL) * 4 > len))
         return E_BADPROG;
-    if ((e = fs_lread(hlen, segt, (uint16_t)(nseg * XS_SIZE))) != 0)
+    if ((uint32_t)hlen + (uint32_t)nseg * XS_SIZE <= k)
+        memcpy(segt, head + hlen, (uint16_t)(nseg * XS_SIZE));
+    else if ((e = fs_lread(hlen, segt, (uint16_t)(nseg * XS_SIZE))) != 0)
         return e;
     /* Every segment checked before any memory is taken. */
     for (i = 0; i < nseg; i++) {

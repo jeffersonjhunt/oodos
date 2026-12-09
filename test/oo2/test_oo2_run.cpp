@@ -208,7 +208,8 @@ TEST(an_assembly_and_a_c_program_run_from_a_path_with_their_command_lines_across
     const std::string before = m.mounted();
     const std::string o = m.launch("cd APPS:/BIN\n"
                                    "run APPS:/BIN/ASM.816 hello there\n"
-                                   "run TWO.816 exit 9\n");
+                                   "run TWO.816 exit 9\n"
+                                   "run PLAIN/MANY.816 many\n");
     CHECK(in_order(o, {
                           "cd: error 0",
                           // ca65 and ld65: two code segments, data on a bank of its own reached by the data bank
@@ -233,6 +234,11 @@ TEST(an_assembly_and_a_c_program_run_from_a_path_with_their_command_lines_across
                           "two: far_count again 42",
                           "two: bss 0",
                           "run: code 9 how 0",
+                          // ASM.816 with more relocations than the loader reads at once.
+                          "asm: args [many]",
+                          "asm: far 1 one",
+                          "asm: far 2 two",
+                          "run: code 3 how 0",
                       }));
     CHECK(o.find("two: banks code/code2 ") != std::string::npos);
     CHECK(m.none_held());
@@ -282,6 +288,7 @@ TEST(bad_files_are_refused_with_a_code_and_take_nothing)
                                    "run APPS:/BAD/VERSION.816\n"
                                    "run APPS:/BAD/BIGSEG.816\n"
                                    "run APPS:/BAD/RELOC.816\n"
+                                   "run APPS:/BAD/RELOC2.816\n"
                                    "run APPS:/BAD/SHORT.816\n"
                                    "run APPS:/BAD/RESERVED.816\n"
                                    "run APPS:/BIN/NONE.816\n"
@@ -290,8 +297,9 @@ TEST(bad_files_are_refused_with_a_code_and_take_nothing)
                                    "run APPS:/BIN/ASM.816 " + longline.substr(1) + "\n");
     const unsigned E_BADARG = 2, E_NOTFOUND = 4, E_ISDIR = 16, E_BADPROG = 22;
     const std::string bad = "run: error " + std::to_string(E_BADPROG);
-    CHECK(in_order(o, {bad, bad, bad, bad, bad, bad,               // magic, version, a segment over a bank,
-                                                                   // a relocation past its segment, cut short,
+    CHECK(in_order(o, {bad, bad, bad, bad, bad, bad, bad,          // magic, version, a segment over a bank,
+                                                                   // a relocation past its segment, one for no
+                                                                   // segment after 8,192 good ones, cut short,
                                                                    // (S12f) a reserved header byte not 0
                        "run: error " + std::to_string(E_NOTFOUND), // no such file
                        "run: error " + std::to_string(E_ISDIR),    // a folder that isn't a bundle
@@ -300,6 +308,22 @@ TEST(bad_files_are_refused_with_a_code_and_take_nothing)
     CHECK(m.none_held());
     CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
+}
+
+TEST(a_program_replaced_runs_as_the_new_one)
+{
+    Apps m;
+    m.mounted();
+    // each path run as soon as it is made, while whatever was remembered of the one before would be
+    for (const char *as : {"asm: args [x7]", "two: args [x7]", "asm: args [x7]"})
+    {
+        command(m, std::string("COPY APPS:/BIN/") + (as[0] == 'a' ? "ASM" : "TWO") + ".816 /P.816");
+        REQUIRE(m.until(" bytes copied to "));
+        REQUIRE(prompt(m));
+        command(m, "/P.816 x7");
+        CHECK(m.until(as));
+        REQUIRE(prompt(m));
+    }
 }
 
 // ---- a program's end ------------------------------------------------------------------------------------------
