@@ -1,5 +1,5 @@
 # OOFS.BIN (hw/future/d2-switch.md, stages DS1-DS2b; section 4): liboofs, the file group (fs.c), the CP/M driver
-# (cpm.c) and the loader (ld.c), by oocc's large model at -O, with head.s (ca65) and oofs.cfg; run by
+# (cpm.c) and the loader (ld.c), by oocc's large model at -O, with head.s and ldrel.s (ca65) and oofs.cfg; run by
 # tools/toolchain/oocc.sh oofs, which gives OOCC (the pin's build: oocc.sh) and the rest:
 #
 #   make OOCC=<oocc's build> OOFS=<liboofs's tree, unpatched> OUT=<dir>   # OUT/OOFS.BIN, OUT/OOFS.map, OOFS.lbl
@@ -46,7 +46,7 @@ $(OUT)/fs.s $(OUT)/ld.s $(OUT)/cpm.s: $(OUT)/%.s: %.c fs.h cpm.h ../include/os.h
 $(OUT)/%.o: $(OUT)/%.s
 	$(CA65) $(AFLAGS) $< -o $@
 
-$(OUT)/head.o: head.s
+$(OUT)/head.o $(OUT)/ldrel.o: $(OUT)/%.o: %.s
 	@mkdir -p $(OUT)
 	$(CA65) $(AFLAGS) $< -o $@
 
@@ -54,9 +54,9 @@ $(OUT)/liboofs.lib: $(LOBJ)
 	rm -f $@
 	$(AR65) r $@ $(LOBJ)
 
-$(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib oofs.cfg
+$(OUT)/OOFS.BIN: $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel.o $(OUT)/liboofs.lib oofs.cfg
 	$(LD65) -C oofs.cfg -m $(OUT)/OOFS.map -Ln $(OUT)/OOFS.lbl -o $@ \
-	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/liboofs.lib $(OOCC)/lib/native816-free-large.lib
+	    $(OUT)/head.o $(OUT)/fs.o $(OUT)/cpm.o $(OUT)/ld.o $(OUT)/ldrel.o $(OUT)/liboofs.lib $(OOCC)/lib/native816-free-large.lib
 	@for f in $(OUT)/lib/*.warn; do [ -s $$f ] && { echo "== $$f"; cat $$f; }; done > $(OUT)/warnings.txt; true
 
 .PHONY: all
