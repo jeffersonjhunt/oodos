@@ -47,6 +47,8 @@
         .include "kernel.inc"
         .macpack longbranch
 
+IN_PERSON       = INO_TAKE | INK_KEY | INK_MOUSE | INK_GAME | INK_PAD ; (build 42) what only the foreground's person can do
+
         .bss
 in_own:         .res    1              ; the owner's process ID, 0 for none
 in_flags:       .res    1              ; bit 7: INO_TAKE
@@ -549,6 +551,9 @@ in_open:
         lda     #E_BADARG
         sec
         rts
+:       bit     #IN_PERSON             ; (build 42) what the person does: a job waits here until it is the foreground.
+        beq     :+                     ;   The sound card's events and the devices' alone don't need the person
+        jsr     k_park
 :       pha
         A8
         jsr     kb_usbid               ; $B2 to $BF
@@ -749,7 +754,8 @@ in_flush:
         clc
 :       rts
 
-; IN_ENABLE: A the kinds wanted (INK_). A the kinds now.
+; IN_ENABLE: A the kinds wanted (INK_). A the kinds now. (Build 42: what the person does asked for by a job that hasn't
+; been the foreground: it waits until it is, as IN_OPEN.)
 in_enable:
         .a16
         .i16
@@ -764,6 +770,10 @@ in_enable:
         bcc     :+
         plx
         rts
+:       lda     1,s
+        bit     #IN_PERSON
+        beq     :+
+        jsr     k_park
 :       ILOCK   input
         A8
         lda     2,s

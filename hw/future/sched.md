@@ -685,6 +685,29 @@ Found preparing 2.3:
 - **`c1_tx` and `so_tx`** read IIR after LSR, so THR emptying between the two lost its interrupt and the ring stopped,
   until the card's next interrupt (a key on COM1, say). No tick or timeout would have started it again. They read IIR first.
 
+### Jobs that park, as built (`feat/bg-park`, build 42, 2026-12-08) ###
+
+For 2.4, the owner's word of 2026-12-08: `OOBASIC &` waits, doing nothing, until `FG` brings it up, as `vi &` does on
+Unix. In 2.3 only `CON_IN` waited (question 3), so OOBASIC took the screen, and its keys went to the shell too.
+
+- **The rule:** a job waits until it is the foreground at the first call that needs the person: `CON_IN` (as before),
+  `VID_OPEN`, and `IN_OPEN` or `IN_ENABLE` for the keys, the mouse, the game port, the gamepads or with `INO_TAKE`. It
+  is a sleep on `WQ_FG` before the call has done anything (`oscall.s`'s `k_park`), so a kill ends it there, and once it
+  is the foreground the call starts again. OOBASIC opens the display before it says anything, so nothing shows before.
+- **`CON_STATUS` doesn't park.** Its entry says it never waits, and is 0 in the background; a Unix program that polls
+  isn't stopped either; and a long job that looks for a key to stop early should run on. The cost: a program that polls
+  for a key it must have uses its slices in the background.
+- **Only what `&` starts:** 2.3 let a background program open the display, and a program that starts such a child and
+  waits for it (`PROC_WAIT`) would never go on if the child parked. So it is asked for, by the bit `PRF_PARK` of
+  `PROC_START`'s reserved flags, which the shell's `&` sets. `SF_PARK` marks the process, and what it runs or starts
+  has it too, until it is first the foreground (`k_setfg`).
+- **`FG` of a script in the background** (a second shell, say) that waits in `PROC_RUN` for a program that parks:
+  `k_runwait` passes the console on to that program.
+- **`JOBS`** marks a process asleep on `WQ_FG` `(until FG)`, by `PROC_LIST`'s `PLF_PARKED`.
+- **`CON_FG` (`$0105`)** waits the same way and does nothing else: the shell's, before its prompt, so that a second
+  shell started by `&` doesn't print one over the first's.
+- **The shell ending** leaves a parked job parked, OODOS's own child, for the next shell's `FG n` or `KILL n`, as any job.
+
 ## 8. Memory ##
 
 **Bank 0's pool limits how many processes fit.** The pool is `$0000-$F7FF`, 248 pages (`kernel.inc:81`). Today the

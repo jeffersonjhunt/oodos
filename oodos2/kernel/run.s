@@ -47,6 +47,7 @@ rn_root:        .res    2              ;   PROC_KILLTREE's root record; PROC_LIS
 rn_off:         .res    2              ;   PROC_LIST's offset in the block
 rn_fl:          .res    1              ;   PROC_LIST's flags, a counter; PROC_ADOPT's setting
 rn_kstk:        .res    2              ;   (P2) its kernel stack
+rn_prf:         .res    2              ;   (build 42) prb_load: the PRF_ flags refused, then those given
 sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 
         .code
@@ -62,6 +63,7 @@ proc_run:
         .a16
         .i16
         jsr     fk_take                ; (P5) the loader's globals (rn_, ld_args) under the file lock
+        ldx     #0                     ; (PRB_FLAGS: none)
         jsr     prb_load
         ldx     rn_rec
         jsr     fk_drop                ; (A, X and the carry kept)
@@ -87,6 +89,7 @@ proc_start:
         .a16
         .i16
         jsr     fk_take                ; (P5) the loader's globals under the file lock
+        ldx     #PRF_PARK
         jsr     prb_load
         ldx     rn_rec
         jsr     fk_drop                ; (A, X and the carry kept)
@@ -97,8 +100,9 @@ proc_start:
         clc
 :       rts
 
-; prb_load: PROC_RUN's and PROC_START's block (A/Y) read and its program loaded (run_load): carry clear and rn_rec its
-; record; carry set and A the error. (P3) A caller that is to end (SF_KILL: PROC_KILLTREE's) starts nothing: E_BREAK.
+; prb_load: PROC_RUN's and PROC_START's block (A/Y; X the PRF_ flags it may have) read and its program loaded (run_load):
+; carry clear and rn_rec its record; carry set and A the error. (Build 42) With PRF_PARK, or run or started by one that
+; parks itself, it parks (SF_PARK: oscall.s's k_park). (P3) A caller that is to end (SF_KILL: PROC_KILLTREE's) starts nothing: E_BREAK.
 prb_load:
         .a16
         .i16
@@ -106,6 +110,9 @@ prb_load:
         tya
         and     #$00FF
         sta     rn_p + 2
+        txa
+        eor     #$FFFF
+        sta     rn_prf                 ; the flags it mayn't have
         lda     ofs_up
         and     #$00FF
         bne     :+
@@ -124,7 +131,9 @@ prb_load:
         bcc     @badarg
         ldy     #PRB_FLAGS
         lda     [rn_p],y
+        bit     rn_prf
         bne     @badarg
+        sta     rn_prf                 ; (under the file lock, across the load's sleeps)
         ldy     #PRB_PATH
         lda     [rn_p],y
         sta     rn_path
@@ -140,7 +149,21 @@ prb_load:
         and     #$00FF
         sta     rn_args + 2
         stz     ld_args + LDA_DBR      ; (and LDA_FLAGS: none)
-        jmp     run_load
+        jsr     run_load
+        bcs     @ret
+        ldx     K_CUR                  ; (build 42) does it park?
+        lda     a:PR_SFLAGS,x
+        ldx     rn_rec
+        and     #SF_PARK
+        ora     rn_prf
+        beq     :+
+        A8
+        lda     a:PR_SFLAGS,x
+        ora     #SF_PARK
+        sta     a:PR_SFLAGS,x
+        A16
+:       clc
+@ret:   rts
 @badarg:
         lda     #E_BADARG
         sec
@@ -452,6 +475,13 @@ proc_list:
         and     #SF_HOLD
         beq     :+
         lda     #PLF_HOLD
+        tsb     rn_fl
+:       A16                            ; (build 42) asleep until it is the foreground
+        lda     a:PR_WAITQ,x           ; (0 unless it sleeps)
+        cmp     #WQ_FG
+        A8
+        bne     :+
+        lda     #PLF_PARKED
         tsb     rn_fl
 :       lda     rn_fl
         sta     [rn_p],y

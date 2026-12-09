@@ -342,7 +342,8 @@ OODOS 2.0
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
 Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
 program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
-version 2 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams).
+version 3 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
+[`CON_FG`](#os-0105)).
 
 **The streams** (OODOS 2.3): a program's output, errors and input are each the console unless redirected to a file,
 by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-programs.md#standard-streams)). The entries
@@ -529,6 +530,39 @@ program says by it is seen when its output goes to a file.
 #### Since
 
 OODOS 2.3 (group `$01`'s interface 2)
+
+#### Status
+
+**built**
+
+<a id="os-0105"></a>
+### $0105 CON_FG: wait to have the console
+
+#### Entry
+
+X `$0105`.
+
+#### Exit
+
+Carry clear, A 0, once the caller is the foreground: at once if it is already, or if its input stream is a file.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+Waits using no CPU, as [`CON_IN`](#os-0101) does from the background, but takes no key. Break or
+[`PROC_KILL`](#os-0406) while it waits ends the program. For a program that says something before it reads a key: what
+it says after this call is seen when the person can answer. The shell calls it before each prompt.
+
+#### C
+
+`unsigned con_fg(void)`: 0, or `E_NOFUNC` before OODOS 2.4.
+
+#### Since
+
+OODOS 2.4 (group `$01`'s interface 3)
 
 #### Status
 
@@ -1485,8 +1519,8 @@ A program that runs another by [`PROC_RUN`](#os-0400) waits until it ends, then 
 OODOS 2.3 a program can also **start another beside it** ([`PROC_START`](#os-0404)) and collect its end later
 ([`PROC_WAIT`](#os-0405)): the programs running share the CPU, each given it for a slice of ticks in turn
 ([chapter 2](02-programs.md#programs-side-by-side)). Each has a **process ID**, which owns everything it is given: 1
-is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 2 (1 before OODOS
-2.3: `PROC_RUN` to `PROC_CWD`); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START` and `PROC_CWD` return
+is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 3 (1 before OODOS
+2.3: `PROC_RUN` to `PROC_CWD`; 2 before OODOS 2.4: no `PRF_PARK` or `PLF_PARKED`); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START` and `PROC_CWD` return
 `E_NOFUNC`.
 
 **The console belongs to one process at a time, the foreground**: it gets the keys ([`CON_IN`](#os-0101)), and Break
@@ -1660,8 +1694,10 @@ OODOS 2.0
 
 #### Entry
 
-X `$0404`. A/Y a pointer to a block as [`PROC_RUN`](#os-0400)'s (`os.inc`'s `PRB_`): its length, its flags
-(reserved, 0), the program's path and its command line.
+X `$0404`. A/Y a pointer to a block as [`PROC_RUN`](#os-0400)'s (`os.inc`'s `PRB_`): its length, its flags,
+the program's path and its command line. The flags (`PRB_FLAGS`): `PRF_PARK` (`$0001`, interface 3), the program parks
+before it takes the display or the input, until it is the foreground
+([chapter 2](02-programs.md#programs-side-by-side)), as the shell's `&` does; the others reserved, 0.
 
 #### Exit
 
@@ -1685,10 +1721,12 @@ which collects it when it ends.
 #### C
 
 `unsigned proc_start(const char *path, const char *args, unsigned *id)`: 0 and the ID (`id` may be 0), or the error.
+`unsigned proc_startb(struct proc_run *b, unsigned *id)`: the same by its block, `b->flags`, `b->path` and `b->args` set
+first.
 
 #### Since
 
-OODOS 2.3
+OODOS 2.3; `PRF_PARK` OODOS 2.4
 
 #### Status
 
@@ -1793,7 +1831,7 @@ Each entry (`PLE_`, 24 bytes):
 | 0 | 1 | `PLE_ID` | the process ID |
 | 1 | 1 | `PLE_PARENT` | its parent's (0 for OODOS's own) |
 | 2 | 1 | `PLE_STATE` | `PLS_READY` (1) waiting for the CPU; `PLS_RUNNING` (2) on it; `PLS_WAITING` (3) waiting for something (a key, a time, a child); `PLS_ENDED` (4) ended, its end not yet collected |
-| 3 | 1 | `PLE_FLAGS` | `PLF_FG` (`$01`) it has the console; `PLF_HOLD` (`$02`) it is in a hold ([`PROC_HOLD`](#os-040a)); `PLF_KERNEL` (`$04`) OODOS's own; `PLF_ADOPT` (`$08`) it takes orphans. The others reserved, 0 |
+| 3 | 1 | `PLE_FLAGS` | `PLF_FG` (`$01`) it has the console; `PLF_HOLD` (`$02`) it is in a hold ([`PROC_HOLD`](#os-040a)); `PLF_KERNEL` (`$04`) OODOS's own; `PLF_ADOPT` (`$08`) it takes orphans; `PLF_PARKED` (`$10`, interface 3) it waits until it is the foreground. The others reserved, 0 |
 | 4 | 16 | `PLE_NAME` | its name, 0-padded |
 | 20 | 4 | `PLE_TICKS` | the ticks it has run |
 
@@ -1865,7 +1903,9 @@ X `$0409`. A a process ID.
 #### Exit
 
 Carry clear. A the ID that had the console: the caller's. The process named is the foreground: it gets the keys, and
-Break ends it. A background program waiting in [`CON_IN`](#os-0101) goes on.
+Break ends it. A background program waiting in [`CON_IN`](#os-0101) goes on, and (OODOS 2.4) one
+[parked](02-programs.md#programs-side-by-side). A process started with `PRF_PARK` that is waiting in `PROC_RUN` passes
+the console on to the program it runs.
 
 #### Errors
 
@@ -2163,7 +2203,9 @@ for the palette and the sprite table); `E_APERTURE` (no room in the aperture for
 #### Side effects
 
 The console's text stays as it was, and isn't written while the display is held: the console's output goes to COM1
-only. It comes back on the screen at [`VID_CLOSE`](#os-1002) or the program's end.
+only. It comes back on the screen at [`VID_CLOSE`](#os-1002) or the program's end. From OODOS 2.4 a program started
+by the shell's `&` (`PRF_PARK`) waits here, whatever the result will be, until it is first the foreground
+([chapter 2](02-programs.md#programs-side-by-side)).
 
 #### C
 
@@ -2984,7 +3026,7 @@ Carry clear, A 0. The caller owns the device: its queue empty, the kinds asked f
 
 #### Side effects
 
-The card's repeat, layout, lights and mouse settings are saved, to be put back at the close (from interface 3, on a card whose firmware has Caps Lock, Caps Lock too). Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner is the foreground, waiting in a call or not, are in its events only (a program it runs has the console as usual).
+The card's repeat, layout, lights and mouse settings are saved, to be put back at the close (from interface 3, on a card whose firmware has Caps Lock, Caps Lock too). Events the card had before the open are thrown away. Without `INO_TAKE` the console still has every character typed; with it, the characters typed while the owner is the foreground, waiting in a call or not, are in its events only (a program it runs has the console as usual). From OODOS 2.4 a program started by the shell's `&` (`PRF_PARK`) that asks for any of `INK_KEY`, `INK_MOUSE`, `INK_GAME`, `INK_PAD` and `INO_TAKE` waits here until it is first the foreground ([chapter 2](02-programs.md#programs-side-by-side)).
 
 #### C
 
@@ -3187,7 +3229,7 @@ Carry clear. A the kinds now enabled.
 
 #### Side effects
 
-A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on. `INK_SOUND` brings the sound card's events only while the owner also holds the sound card; turned on, the card's events from before are thrown away.
+A kind turned on has its state taken as it is now, so that its first event is a change; a kind turned off makes no more events (those already queued stay). The console's keys are untouched: they come whether or not `INK_KEY` is on. `INK_SOUND` brings the sound card's events only while the owner also holds the sound card; turned on, the card's events from before are thrown away. A program started by the shell's `&` waits here as at [`IN_OPEN`](#os-1200), if it asks for one of those kinds (OODOS 2.4).
 
 #### C
 

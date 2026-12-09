@@ -161,6 +161,23 @@ foreground ends, the console goes back to its parent. Each line a program writes
 characters, to and including its LF) appears whole; another program's lines may come between the lines of one
 [`CON_WRITE`](03-function-reference.md#os-0103).
 
+**A job parks until it is the foreground** (OODOS 2.4). A program the shell starts with `&`
+([`PROC_START`](03-function-reference.md#os-0404) with `PRF_PARK`, for a shell of your own) waits, using no CPU, at
+the first call that needs the person, until it is given the console; the call then goes on as it would have:
+
+- `CON_IN`, as from any background program, unless the input stream is a file;
+- [`VID_OPEN`](03-function-reference.md#os-1001);
+- [`IN_OPEN`](03-function-reference.md#os-1200) or [`IN_ENABLE`](03-function-reference.md#os-1205) asking for the
+  keys, the mouse, the game port or the gamepads, or with `INO_TAKE`. The sound card's events alone
+  don't park it, so music plays on in the background.
+
+`CON_STATUS` doesn't park it: it never waits, and a long job that only looks for a key to stop early should run on.
+So a program that polls in a loop for a key it must have uses its share of the CPU in the background for nothing:
+wait in `CON_IN` instead. What a program prints before it parks is on the screen before `FG`; one that greets the
+person first can call [`CON_FG`](03-function-reference.md#os-0105) before it does. Once it has been the
+foreground, a program parks no more: that is, only `CON_IN` and `CON_FG` wait for it to be the foreground again. What
+it runs or starts before then parks as it does.
+
 **A program's children outlive it.** If it ends while a child it started is still running, the child goes to its
 nearest ancestor that asked for orphans ([`$040B PROC_ADOPT`](03-function-reference.md#os-040b)), which can collect
 it, or, with none, to OODOS, which collects it when it ends.

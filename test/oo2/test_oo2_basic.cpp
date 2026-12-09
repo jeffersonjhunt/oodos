@@ -73,6 +73,56 @@ TEST(oobasic_runs_a_program_saves_and_loads_it_and_system_returns_to_the_shell)
     CHECK(m.shows("TOTAL 42", 60000));
 }
 
+// Guards OOBASIC started with & taking the screen, the keys or the CPU before FG, not coming up right after it, and the
+// shell not getting them back.
+TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
+{
+    Basic m;
+    constexpr unsigned PR_WAITQ = 58, PR_TICKS = 68, WQ_FG = 2;
+    const auto parked = [&m] {
+        for (unsigned t = 0; t < 10000; t += 10)
+        {
+            if (m.word(record(m, 3) + PR_WAITQ) == WQ_FG)
+                return true;
+            m.rig.run_for(ms(10));
+        }
+        return false;
+    };
+    // To the prompt, so that the next command's is told from this one's.
+    const auto line = [&m](const std::string &text) {
+        m.rig.take_output();
+        m.out.clear();
+        m.seen = 0;
+        REQUIRE(m.rig.type_usb(text + "\r"));
+        REQUIRE(m.until("\r\n" + PROMPT, 15000));
+    };
+    line("oobasic &");
+    REQUIRE(parked());
+    const unsigned ticks = m.word(record(m, 3) + PR_TICKS);
+    m.rig.run_for(ms(1000));
+    CHECK(m.word(record(m, 3) + PR_TICKS) == ticks);
+    line("jobs"); // typed and read at the shell's screen: nothing of OOBASIC's on it
+    CHECK(m.rig.screen_text().find("OOBASIC.816 (until FG)") != std::string::npos);
+    CHECK(m.rig.screen_text().find("Bytes free") == std::string::npos);
+    REQUIRE(m.rig.type_usb("fg\r"));
+    REQUIRE(m.shows("Bytes free"));
+    REQUIRE(m.shows("Ok"));
+    CHECK(m.rig.screen_text().find("(until FG)") == std::string::npos); // its own screen
+    CHECK(m.enter("print 6*7", "42"));
+    m.rig.take_output();
+    m.out.clear();
+    m.seen = 0;
+    REQUIRE(m.rig.type_usb("system\r"));
+    REQUIRE(prompt(m));
+    CHECK(m.shows("(until FG)")); // the shell's screen as it was,
+    line("echo back");            // and the keys its own
+    CHECK(m.said("back\r\n") || m.said("BACK\r\n"));
+    line("oobasic &");
+    REQUIRE(parked());
+    line("kill 3");
+    CHECK(m.said("ended by Break"));
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

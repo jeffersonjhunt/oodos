@@ -32,6 +32,7 @@ CON_IN          = $0101                ; wait for a key; A the character
 CON_STATUS      = $0102                ; A 1 if a key is waiting, else 0
 CON_WRITE       = $0103                ; the 0-ended string at A/Y to the console; A the characters written
 CON_EWRITE      = $0104                ; (interface 2) the same, to the errors stream; A the characters written
+CON_FG          = $0105                ; (interface 3) wait until the caller has the console (the foreground)
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -135,11 +136,11 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
 OS_IFACE_SYS    = 5                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1)
-OS_IFACE_CON    = 2                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3)
+OS_IFACE_CON    = 3                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
-OS_IFACE_PROC   = 2                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
-                                       ; PROC_OUTBUF, OODOS 2.3
+OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
+                                       ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
@@ -371,10 +372,11 @@ PW_BREAK        = $0001                ;   Break (A E_BREAK);
 PW_FAULT        = $0002                ;   BRK or COP (A E_FAULT)
 ; PROC_RUN's block
 PRB_LEN         = 0                    ; 2: its length, 12
-PRB_FLAGS       = 2                    ; 2: reserved, 0
+PRB_FLAGS       = 2                    ; 2: PROC_START's, PRF_ bits; the others, and all of PROC_RUN's, reserved, 0
 PRB_PATH        = 4                    ; 4: the program's 0-ended path: a .816 file, or a bundle (its COMMAND.816)
 PRB_ARGS        = 8                    ; 4: its 0-ended command line, or 0 for none
 PRB_SIZE        = 12
+PRF_PARK        = $0001                ; (interface 3) PRB_FLAGS: it waits for the foreground before it takes the display or the keys
 ; (interface 2) PROC_WAIT's block
 PWB_LEN         = 0                    ; 2: its length, 10 or more
 PWB_FLAGS       = 2                    ; 2: PWF_ bits; the others reserved, 0
@@ -403,6 +405,7 @@ PLF_FG          = $01                  ; PLE_FLAGS: it has the console (the fore
 PLF_HOLD        = $02                  ;   it is in a hold (PROC_HOLD)
 PLF_KERNEL      = $04                  ;   OODOS's own process
 PLF_ADOPT       = $08                  ;   it takes its descendants' orphans (PROC_ADOPT)
+PLF_PARKED      = $10                  ;   (interface 3) it waits until it is the foreground (PROC_FG)
 ; (interface 2) PROC_STDIO's block: each stream a file's handle, or PROC_CONSOLE
 SIB_LEN         = 0                    ; 2: its length, 10
 SIB_FLAGS       = 2                    ; 2: SIF_ bits, the streams to set (0: none, only told); the others reserved, 0

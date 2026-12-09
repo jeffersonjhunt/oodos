@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.3.1, the release, with a build number ----------------------------------------------------
 .define OS_TITLE "OODOS 2.3.1"
-OS_BUILD        = 41                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41)
+OS_BUILD        = 42                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.3.1, the release (OSV_FLAGS 0: OSVF_DEV clear)
 OS_MINOR        = 3
 OS_PATCH        = 1                    ; OSV_PATCH
@@ -312,9 +312,11 @@ SF_PREEMPT      = $08                  ; its frame is an interrupt's, taken wher
 SF_TIMED        = $10                  ; its wait has a deadline, PR_WAKE (the tick wakes it then)
 SF_HOLD         = $20                  ; (P6d: hw/future/p6.md, section 6) in a hold (PROC_HOLD): not preempted until PR_HOLD's time
 SF_HOLDOFF      = $40                  ;   (P6d) a hold of its ended and isn't waited off: its next owes a round (PROC_HOLD yields)
+SF_PARK         = $80                  ; (build 42: hw/future/sched.md, "Jobs that park") started in the background by PRF_PARK, and not
+                                       ;   the foreground since: a call that takes the display or the input waits for that (k_park)
 ; (P3) What a sleeping record waits on (PR_WAITQ), besides its own record ("a child ended", P2's):
 WQ_KEY          = 1                    ; a key in the key queue (CON_IN; the kernel's console): kbd.s's kq_put wakes it
-WQ_FG           = 2                    ; the console (CON_IN from the background): made the foreground wakes it
+WQ_FG           = 2                    ; the console (CON_IN from the background, CON_FG, k_park): made the foreground wakes it
 WQ_TIME         = 3                    ; nothing but its deadline (TM_SLEEP)
 WQ_FILE         = 4                    ; (P5) the file lock (fs.s's fk_take): its drop wakes it (sched.s's k_wakeq)
 WQ_SD           = 5                    ; (P5) the SD card's transfer or command (sd.s's sd_await, its interrupts), or
@@ -568,6 +570,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_sleepc, k_sleepct, k_sltake, k_sltakei, k_sldrop, k_nslp, k_dlin, k_slockheld ; (P6b) sched.s, boot.s
 .global c1_tx, c1_ier, cl_own, cl_n, c_leave, con_out, con_write              ; (P6b) console.s
 .global con_ewrite, cf_get                                                    ; (P8) console.s
+.global k_park                                                                ; (build 42) oscall.s
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s
 .global fk_take, fk_drop, fk_own, fk_n                               ; (P5) fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s

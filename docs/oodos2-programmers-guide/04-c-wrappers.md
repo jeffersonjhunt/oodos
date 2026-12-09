@@ -22,6 +22,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
 | `unsigned con_puts(const char *s)` | [`$0103 CON_WRITE`](03-function-reference.md#os-0103) | the characters written |
 | `unsigned con_eputs(const char *s)` | [`$0104 CON_EWRITE`](03-function-reference.md#os-0104) | the characters written, to the errors stream |
+| `unsigned con_fg(void)` | [`$0105 CON_FG`](03-function-reference.md#os-0105) | 0, once the caller has the console (OODOS 2.4) |
 | `unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)` | [`$0200 MEM_ALLOC`](03-function-reference.md#os-0200) | 0, and the block's address; `bank` 0 but with `MAF_INBANK` |
 | `unsigned mem_free(void *addr)` | [`$0201 MEM_FREE`](03-function-reference.md#os-0201) | 0, or the error |
 | `unsigned mem_info(struct mem_info *b)` | [`$0202 MEM_INFO`](03-function-reference.md#os-0202) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
@@ -51,6 +52,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned proc_self(unsigned *id, unsigned *parent)` | [`$0402 PROC_SELF`](03-function-reference.md#os-0402) | 0, and the two IDs |
 | `unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)` | [`$0403 PROC_CWD`](03-function-reference.md#os-0403) | 0, and the path's length, or the error |
 | `unsigned proc_start(const char *path, const char *args, unsigned *id)` | [`$0404 PROC_START`](03-function-reference.md#os-0404) | 0, and the new process's ID, or the error |
+| `unsigned proc_startb(struct proc_run *b, unsigned *id)` | [`$0404 PROC_START`](03-function-reference.md#os-0404) | the same, `b->flags`, `b->path` and `b->args` set first (OODOS 2.4) |
 | `unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)` | [`$0405 PROC_WAIT`](03-function-reference.md#os-0405) | 0, and which ended, its exit code and how, or the error |
 | `unsigned proc_waitb(struct proc_wait *b)` | [`$0405 PROC_WAIT`](03-function-reference.md#os-0405) | the same, by the block: `b->flags` and `b->id` set first; `b->out` too |
 | `unsigned proc_kill(unsigned id)` | [`$0406 PROC_KILL`](03-function-reference.md#os-0406) | 0, or the error |

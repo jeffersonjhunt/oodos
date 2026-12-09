@@ -875,7 +875,7 @@ static unsigned id_of(const char *cmd, const char *w)
 static const char *const states[] = { "?", "ready", "running", "waiting", "ended" };
 
 /* JOBS: every process (PROC_LIST), in ID order: its ID, its parent's, its state, its name, and which is OODOS's own
- * and which has the console (the foreground). */
+ * which has the console (the foreground) and which wait to have it (until FG). */
 static int c_jobs(char *a)
 {
     unsigned e, i;
@@ -919,6 +919,8 @@ static int c_jobs(char *a)
             out(" (OODOS's own)");
         if (p->flags & PLF_FG)
             out(" (the foreground)");
+        if (p->flags & PLF_PARKED)
+            out(" (until FG)");
         outnl();
     }
     return 0;

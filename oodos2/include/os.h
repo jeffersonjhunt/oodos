@@ -28,6 +28,7 @@
 #define CON_STATUS      0x0102u /* is a key waiting? */
 #define CON_WRITE       0x0103u /* a 0-ended string to the console */
 #define CON_EWRITE      0x0104u /* (interface 2) the same, to the errors stream */
+#define CON_FG          0x0105u /* (interface 3) wait until the caller has the console */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -113,10 +114,10 @@
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
 #define OS_IFACE_SYS    5u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1 */
-#define OS_IFACE_CON    2u      /* 2: CON_EWRITE, and the streams, OODOS 2.3 */
+#define OS_IFACE_CON    3u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
-#define OS_IFACE_PROC   2u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3 */
+#define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
 #define OS_IFACE_IN     3u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1) */
@@ -338,10 +339,11 @@ struct fs_attr {                /* FS_AGET, FS_ASET, FS_ADEL, FS_ANEXT */
 #define PW_FAULT        0x0002u /* it ran BRK or COP (the code E_FAULT) */
 
 struct proc_run {               /* PROC_RUN: A the exit code, X how it ended (PW_) */
-    uint16_t len, flags;        /* flags: reserved, 0 */
+    uint16_t len, flags;        /* flags: PROC_START's, PRF_; PROC_RUN's reserved, 0 */
     const char *path;           /* a .816 file, or a bundle folder (its COMMAND.816) */
     const char *args;           /* the command line, 0-ended, or 0 for none */
 };
+#define PRF_PARK        0x0001u /* (interface 3) PROC_START: it waits for the foreground before it takes the display or the keys */
 struct proc_wait {              /* PROC_WAIT (interface 2): A the child's ID */
     uint16_t len, flags;        /* flags: PWF_ */
     uint16_t id;                /* in: the child's ID, 0 for any; out: the child collected */
@@ -367,6 +369,7 @@ struct proc_list {              /* PROC_LIST (interface 2): A how many processes
 #define PLF_HOLD        0x02u   /*   it is in a hold (proc_hold) */
 #define PLF_KERNEL      0x04u   /*   OODOS's own process */
 #define PLF_ADOPT       0x08u   /*   it takes its descendants' orphans */
+#define PLF_PARKED      0x10u   /*   (interface 3) it waits until it is the foreground (proc_fg) */
 struct proc_stdio {             /* PROC_STDIO (interface 2): each stream a file's handle, or PROC_CONSOLE */
     uint16_t len, flags;        /* flags: SIF_, the streams to set (0: only told) */
     uint16_t in, out, err;      /* in: those set; out: all three, as they were before the call */
@@ -724,6 +727,7 @@ void con_putc(int c);                           /* c's low 8 bits */
 int con_getc(void);                             /* waits; the character, 0-255 */
 int con_status(void);                           /* 1 if a key is waiting, else 0 */
 unsigned con_puts(const char *s);               /* the characters written */
+unsigned con_fg(void);                          /* (interface 3) waits until the caller has the console */
 unsigned con_eputs(const char *s);              /* (interface 2) to the errors stream; the characters written */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
@@ -760,6 +764,7 @@ const char *proc_args(void);                    /* the command line ("" for none
 unsigned proc_self(unsigned *id, unsigned *parent);
 unsigned proc_cwd(char *buf, unsigned cap, unsigned *len);
 unsigned proc_start(const char *path, const char *args, unsigned *id);           /* (interface 2) not waiting */
+unsigned proc_startb(struct proc_run *b, unsigned *id); /* the same by its block: b->flags, path and args set first */
 unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how); /* id 0: any child */
 unsigned proc_waitb(struct proc_wait *b);               /* the same by its block: b->flags and b->id set first */
 unsigned proc_kill(unsigned id);
