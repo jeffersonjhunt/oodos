@@ -18,7 +18,7 @@ OOBASIC is one program, `OOBASIC.816`, in `SYSTEM:/System/Commands`, so it runs 
 SYSTEM:/> OOBASIC
 ```
 
-It takes a few seconds to load, and then has the screen:
+It loads in a moment, and then has the screen:
 
 ```
 OOBASIC for the OO-2, derived from GW-BASIC
