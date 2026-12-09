@@ -209,7 +209,7 @@ TEST(an_assembly_and_a_c_program_run_from_a_path_with_their_command_lines_across
     const std::string o = m.launch("cd APPS:/BIN\n"
                                    "run APPS:/BIN/ASM.816 hello there\n"
                                    "run TWO.816 exit 9\n"
-                                   "run MANY.816 many\n");
+                                   "run PLAIN/MANY.816 many\n");
     CHECK(in_order(o, {
                           "cd: error 0",
                           // ca65 and ld65: two code segments, data on a bank of its own reached by the data bank

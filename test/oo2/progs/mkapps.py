@@ -83,13 +83,13 @@ def main():
     run(oofs, out, "mkdir", "BIN/PLAIN")
     run(oofs, out, "cp", two, ":BIN/TWO.816")
     run(oofs, out, "cp", asm, ":BIN/ASM.816")
-    run(oofs, out, "cp", many, ":BIN/MANY.816")
+    run(oofs, out, "cp", many, ":BIN/PLAIN/MANY.816")
     run(oofs, out, "cp", asm, ":BIN/TOOL/COMMAND.816")
     run(oofs, out, "flags", "BIN/TOOL", "+bundle")
     run(oofs, out, "mkdir", "BAD")
     for name, path in files.items():
         run(oofs, out, "cp", path, ":BAD/" + name)
-    for p in ("BIN/TWO.816", "BIN/ASM.816", "BIN/MANY.816", "BIN/TOOL/COMMAND.816"):
+    for p in ("BIN/TWO.816", "BIN/ASM.816", "BIN/PLAIN/MANY.816", "BIN/TOOL/COMMAND.816"):
         run(oofs, out, "settype", p, "X816")
 
 
