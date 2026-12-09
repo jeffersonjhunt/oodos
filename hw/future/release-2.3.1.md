@@ -1,8 +1,9 @@
 # OODOS 2.3.1: programs load faster #
 
 Prepared 2026-12-08 on branch `release/2.3.1`, off main f7fcdfa (build 40), on the owner's word that day, as
-[release-2.3.md](release-2.3.md) was. **Not released:** the merge, the tag `oodos-2.3.1` and the upload wait for the
-owner's word.
+[release-2.3.md](release-2.3.md) was. **Released 2026-12-08** on the owner's word
+("release 2.3.1"): merged as oodos main 03c334a, tagged `oodos-2.3.1`, the card uploaded. The owner accepted `OSV_PATCH`
+in a patch release.
 
 **OODOS 2.3.1, build 41.** `OS_TITLE` "OODOS 2.3.1", `OS_MINOR` 3, `OS_PATCH` 1, `OS_BUILD` 41: the banner's first line
 reads "OODOS 2.3.1 build 41", and `VER` says "OODOS 2.3.1 build 41; ROM BIOS 0.12; the shell 5" (the ROM's own version
@@ -70,3 +71,6 @@ to the prompt.
 **With 2.3's card:** 2.3, booted from a copy of its card, wrote a file. 2.3.1 was booted from its own card and that copy
 put in its place: it read the file the same, added a line to it and wrote a second. 2.3, booted from the copy again, read
 both as 2.3.1 had. The sha256s checked after it all.
+
+**Published** 2026-12-08, in https://assets.oneoffendeavors.com/oo-2/oodos/2.3.1/: `oodos2-2.3.1.img.gz`,
+`oodos2-2.3.1.img` and `oodos2-2.3.1.sha256`, fetched back and checked; the tag `oodos-2.3.1` on the merge.
