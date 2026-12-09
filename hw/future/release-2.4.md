@@ -47,8 +47,30 @@ added. `OSV_PATCH` is 0 again, as it is in a release with no patch.
 
 ## The gate
 
-To come.
+Both at 2bb5819, the candidate, 2026-12-09, in fresh build folders, under the gate lock, on ooe-6502 `f8e5ff4` (the test
+API 0.12.0) and kit `oo2/0.11`. What follows 2bb5819 on this branch is this record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 22 suites among them (`OODOS_SEED=1104027030`, 4 min 23 s).
+- **oobasic's `make test-oo2`,** once, from its main `c7f6fd0`, with `OOCC` from `tools/toolchain/oocc.sh`: 16 of 16
+  (`OODOS_SEED=95976972`, 3 min 2 s).
 
 ## The card
 
-To come.
+`make -C oodos2 card OUT=<dir>` from 2bb5819, in a fresh folder, copied as `oodos2-2.4.img` (17,237,504 bytes) and
+compressed by `gzip -9 -k`; `oodos2-2.4.sha256` holds both lines. The card isn't byte-reproducible, so these belong to
+the one image built for this record, the one to upload:
+
+- the image, `oodos2-2.4.img`: `7ac44033816a31baa1160c5315c9c48ba5de54487ba1b1f17d54469bfd2df1de`;
+- the gzip, `oodos2-2.4.img.gz` (207,420 bytes): `ed8b3f458835372631c8e1540aa2b262df21e37fc21768770ad349d212ebd7d3`.
+
+**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `f8e5ff4`'s emulator. The banner's first line "OODOS
+2.4 build 43", and `VER` as above. `/SYSTEM/SHELL.816 &` was listed by `JOBS` and ended by `KILL 3`, and `DIR > LIST.TXT`
+was read back by `TYPE`. **`OOBASIC` went from Return to "Bytes free" in 295 ms**, with 60,671 bytes free. In it,
+`/Demos/FIB` ran to its 20th term, a line was `SAVE`d and `LOAD`ed back, and with a folder made by `MKDIR`,
+`OPEN ... FOR OUTPUT` and `SAVE` of its name were each Path/File access error; `FILES` and then the shell's `DIR` showed
+the folder still there. Then `SYSTEM`. `OOBASIC &` showed nothing, and `JOBS` listed it `waiting ... (until FG)`; `FG`
+brought it up, and `SYSTEM` ended it.
+
+**With 2.3.1's card:** 2.3.1, booted from a copy of its card, wrote a file. 2.4 was booted from its own card and that copy
+put in its place: it read the file the same, added a line to it and wrote a second. 2.3.1, booted from the copy again,
+read both as 2.4 had. The sha256s of both cards checked after it all.
