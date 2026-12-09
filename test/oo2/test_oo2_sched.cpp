@@ -448,8 +448,8 @@ TEST(proc_fg_gives_the_console_and_a_background_con_in_waits_for_it)
     REQUIRE(m.until("fg: had 3\r\n"));
     m.rig.type("x");
     const std::string o = m.finish();
-    CHECK(in_order(o, {"list: id 4 parent 3", "list: state 3 flags 0", "fg: had 3", "letter F: key x",
-                       "letter F: done", "wait: id 4 code 0",
+    CHECK(in_order(o, {"list: id 4 parent 3", "list: state 3 flags 16", // PLF_PARKED
+                       "fg: had 3", "letter F: key x", "letter F: done", "wait: id 4 code 0",
                        "fg: error " + std::to_string(E_NOTFOUND), // collected
                        "fg: error " + std::to_string(E_BADARG),   // OODOS's own
                        "fg: had 3"}));                            // the console back with LAUNCH at LETTER's end

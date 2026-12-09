@@ -374,6 +374,7 @@ static void prompt(void)
 {
     unsigned n;
 
+    con_fg();                               /* (build 42) a job, with &: no prompt until it can be typed at */
     os_notice();
     jobs_collect();                         /* (P4) the jobs that ended, said */
     fs_sync();
@@ -780,7 +781,12 @@ static void run_prog(const char *name, const char *args, int bg)
     if (redir_on())
         return;
     if (bg) {
-        e = proc_start(ppath, args, &id);
+        struct proc_run b;
+
+        b.flags = PRF_PARK;                 /* (build 42) it waits for FG before it takes the screen or the keys */
+        b.path = ppath;
+        b.args = args;
+        e = proc_startb(&b, &id);
         redir_off(name);
         if (e) {
             say_err(name, 0, e);

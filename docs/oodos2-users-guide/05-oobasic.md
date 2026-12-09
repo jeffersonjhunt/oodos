@@ -52,8 +52,8 @@ OOBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
 
 Any other switch with a `:`, or a number out of range, is `Error detected in command line`, and the prompt comes back.
 
-Run OOBASIC in the foreground, without `&`. Started with `&` it still takes the screen, but the shell goes on reading
-the keyboard too, so what you type goes to both.
+Started with `&`, OOBASIC waits, with nothing on the screen, until [`FG`](03-commands.md#sh-fg) brings it up
+([chapter 2](02-volumes-and-programs.md#jobs)).
 
 ## Its own screen, and the console
 

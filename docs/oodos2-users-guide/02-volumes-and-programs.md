@@ -76,11 +76,28 @@ SYSTEM:/>
   Only a program runs in the background; a built-in with `&` is refused:
   `DIR: a built-in command runs in the shell, not in the background`.
 - **The keyboard and Break** stay with the foreground: the shell at its prompt, or the program it runs and waits for.
-  A job that reads a key waits until it is brought to the foreground with [`FG`](03-commands.md#sh-fg).
+- **A job that needs you waits for `FG`** (from OODOS 2.4, for the screen too). A program that only prints runs on in
+  the background. One that reads a key, uses the mouse or a gamepad, or takes the screen for itself (OOBASIC, a game,
+  another shell) stops at that point: it uses no CPU and leaves the screen and the keys alone until
+  [`FG`](03-commands.md#sh-fg) brings it to the foreground, where it goes on as if it had just been run. When it ends,
+  the shell is back. What it printed before it stopped is on the screen already. Input from a file (`<`,
+  [below](#redirection)) isn't the keyboard, so reading it stops nothing.
+
+  ```
+  SYSTEM:/> OOBASIC &
+  [3] OOBASIC
+  SYSTEM:/> JOBS
+   ID  PARENT  STATE    NAME
+    1       -  waiting  OODOS (OODOS's own)
+    2       1  running  SHELL.816 (the foreground)
+    3       2  waiting  OOBASIC.816 (until FG)
+  SYSTEM:/> FG
+  ```
+
 - **Its output** comes to the screen as it prints, among the foreground's.
 - [`JOBS`](03-commands.md#sh-jobs) lists every process; [`KILL`](03-commands.md#sh-kill) ends one, as Break would.
-- A job outlives the shell: after `EXIT` or a Break at the prompt it runs on, and `JOBS` and `KILL` still reach it,
-  but its end isn't said.
+- A job outlives the shell: after `EXIT` or a Break at the prompt it runs on, or waits on, and `JOBS`, `KILL n` and
+  `FG n` still reach it, but its end isn't said.
 - `&` works in Startup too: a line `HELPER &` starts a program that runs beside the shell from the boot.
 
 **Before each prompt** the shell says each of its jobs that has ended, once, by its ID and the name typed:

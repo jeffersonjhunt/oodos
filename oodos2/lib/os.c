@@ -89,6 +89,11 @@ unsigned con_puts(const char *s)
     return r.a;
 }
 
+unsigned con_fg(void)
+{
+    return os_call(CON_FG, 0, 0, 0);
+}
+
 unsigned con_eputs(const char *s)
 {
     unsigned long p = (unsigned long)s;
@@ -320,21 +325,27 @@ unsigned proc_run(const char *path, const char *args, unsigned *code, unsigned *
     return e;
 }
 
-unsigned proc_start(const char *path, const char *args, unsigned *id)
+unsigned proc_startb(struct proc_run *b, unsigned *id)
 {
-    struct proc_run b;
-    unsigned long a = (unsigned long)&b;
+    unsigned long a = (unsigned long)b;
     struct os_regs r;
     unsigned e;
 
-    b.len = sizeof b;
-    b.flags = 0;
-    b.path = path;
-    b.args = args;
+    b->len = sizeof *b;
     e = os_call(PROC_START, (unsigned)a, (unsigned)(a >> 16), &r);
     if (!e && id)
         *id = r.a;
     return e;
+}
+
+unsigned proc_start(const char *path, const char *args, unsigned *id)
+{
+    struct proc_run b;
+
+    b.flags = 0;
+    b.path = path;
+    b.args = args;
+    return proc_startb(&b, id);
 }
 
 unsigned proc_waitb(struct proc_wait *b)

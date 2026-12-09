@@ -497,6 +497,41 @@ con_in:
         clc
         rts
 
+; CON_FG: (build 42) wait until the caller has the console (WQ_FG), so that what it then says is seen when it can be
+; answered (the shell, before its prompt). At once if it has it, or if its input is a file. A 0.
+con_fg:
+        .a16
+        .i16
+        ldx     K_CUR
+        lda     a:PR_STDIN,x
+        bne     :+
+        cpx     k_fg
+        bne     kp_wait
+:       lda     #0
+        clc
+        rts
+
+; k_park: (build 42: hw/future/sched.md, "Jobs that park") the first thing a call that takes the display or the input
+; does, before any lock: a caller that PRF_PARK started, and that hasn't been the foreground yet (SF_PARK), waits until
+; it is, and then its call starts again (os_wait); a Break or a kill meanwhile ends it. Any other caller: straight
+; back. A, X and Y kept.
+k_park:
+        .a16
+        .i16
+        pha
+        phx
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_PARK
+        bne     kp_wait
+        plx
+        pla
+        rts
+kp_wait:
+        cli
+        lda     #WQ_FG
+        jmp     os_wait
+
 ; CON_STATUS: A 1 if a key is waiting, else 0. Doesn't wait. (P3) 0 from the background: the keys are the foreground's.
 con_status:
         .a16
@@ -521,7 +556,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $05-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   8, 5, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
+grp_n:          .word   8, 6, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
                 .res    2 * ($10 - $05)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
@@ -543,7 +578,8 @@ g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_g
                 .word   .loword(os_reboot)                                    ; (build 9)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
                 .word   .loword(con_ewrite)                                   ; (P8)
-        .assert CON_EWRITE = $0104, error, "g_con"
+                .word   .loword(con_fg)                                       ; (build 42)
+        .assert CON_EWRITE = $0104 && CON_FG = $0105, error, "g_con"
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"
         .assert OS_STATUS = $0004 && OS_NOTICE = $0005 && OS_MONITOR = $0006, error, "g_sys: S8's"

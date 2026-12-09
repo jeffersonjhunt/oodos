@@ -295,7 +295,7 @@ FG n
 
 #### Output
 
-The console (the keyboard and Break) goes to process `n`, or with no `n` to the last job started with `&` that hasn't ended, and the shell waits for it as it waits for a program run in the foreground: a job waiting for a key gets the next one typed, Break ends it, and its end is said as a program's is ([chapter 2](02-volumes-and-programs.md#how-a-program-ended)), nothing for exit code 0. Then the prompt, the console back with the shell. A process that isn't one of the shell's jobs (one a program started, say) is given the console and waited for until it ends.
+The console (the keyboard and Break) goes to process `n`, or with no `n` to the last job started with `&` that hasn't ended, and the shell waits for it as it waits for a program run in the foreground: a job waiting for a key gets the next one typed, one waiting for the screen takes it (OODOS 2.4), Break ends it, and its end is said as a program's is ([chapter 2](02-volumes-and-programs.md#how-a-program-ended)), nothing for exit code 0. Then the prompt, the console back with the shell. A process that isn't one of the shell's jobs (one a program started, say) is given the console and waited for until it ends. If the process is a script waiting for a program it ran, that program is the one brought forward (OODOS 2.4).
 
 #### Errors
 
@@ -392,7 +392,7 @@ JOBS
 
 #### Output
 
-A heading, then a line for each process, in ID order: its ID, its parent's ID (`-` for OODOS's own), its state, and its name (its program's file name). The states: `running` (on the CPU: the shell, as it lists), `ready` (waiting for the CPU), `waiting` (for a key, a time or a program to end), `ended` (its end not yet collected by its parent). OODOS's own process, ID 1, is marked `(OODOS's own)`, and the one with the console `(the foreground)`.
+A heading, then a line for each process, in ID order: its ID, its parent's ID (`-` for OODOS's own), its state, and its name (its program's file name). The states: `running` (on the CPU: the shell, as it lists), `ready` (waiting for the CPU), `waiting` (for a key, a time or a program to end), `ended` (its end not yet collected by its parent). OODOS's own process, ID 1, is marked `(OODOS's own)`, and the one with the console `(the foreground)`. From OODOS 2.4 one that is waiting to be brought to the foreground ([chapter 2](02-volumes-and-programs.md#jobs)) is marked `(until FG)`.
 
 #### Errors
 
@@ -742,6 +742,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.3.1 build 41; ROM BIOS 0.12; the shell 5
-Interfaces: $00 5, $01 2, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
+OODOS 2.3.1 build 42; ROM BIOS 0.12; the shell 5
+Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 3, $13 1, $14 1
 ```

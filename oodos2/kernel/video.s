@@ -1538,6 +1538,13 @@ w_vid:
 :       rts
 @guard: jmp     prog_guard
 
+; w_vopen: (build 42) VID_OPEN: a job that hasn't been the foreground waits until it is, the card's lock not yet taken.
+w_vopen:
+        .a16
+        .i16
+        jsr     k_park                 ; (A, X and Y kept)
+        jmp     w_vid
+
 ; w_vfl: VID_FLOAD under the FLOAD lock too (fload.s's fl_take: the order, a card's lock and then it), the caller's
 ; A and Y as given. A, X and carry as the call left them; LK_GUARD or E_BREAK if the lock wasn't taken.
 w_vfl:
@@ -1551,14 +1558,15 @@ w_vfl:
 
         .rodata
 ; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order, each through w_vid (P6c), which
-; calls vd_tab's entry for it under the card's lock.
+; calls vd_tab's entry for it under the card's lock (VID_OPEN by way of w_vopen).
 vd_tab:         .word   .loword(vid_info), .loword(vid_open), .loword(vid_close), .loword(vid_alloc)
                 .word   .loword(vid_free), .loword(vid_map), .loword(vid_unmap), .loword(vid_palset)
                 .word   .loword(vid_palget), .loword(vid_layer), .loword(vid_display), .loword(vid_sprites)
                 .word   .loword(vid_draw), .loword(w_vfl)     ; (P6c: under the FLOAD lock too)
 VID_OPS         = (* - vd_tab) / 2
 g_vid:
-        .repeat VID_OPS
+                .word   .loword(w_vid), .loword(w_vopen)
+        .repeat VID_OPS - 2
                 .word   .loword(w_vid)
         .endrepeat
         .assert VID_INFO = $1000 && VID_OPEN = $1001 && VID_CLOSE = $1002 && VID_ALLOC = $1003, error, "g_vid"

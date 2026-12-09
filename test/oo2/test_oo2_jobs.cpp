@@ -2,7 +2,7 @@
  * @file test_oo2_jobs.cpp
  * @brief OODOS 2.x's P4 on the emulator (hw/future/sched.md): the shell's jobs. A program with `&` at the line's end
  * runs beside the shell; JOBS lists the processes, KILL ends one, FG gives a job the console and waits for it, and
- * before each prompt the shell says the jobs that have ended.
+ * before each prompt the shell says the jobs that have ended. A job that needs the keyboard or the display parks until FG.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is progcard.img, as test_oo2_sched's: the shell (ID 2) and, in SYSTEM:/System/Commands, SPIN.816 (BRA * for
@@ -24,7 +24,8 @@ namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
     constexpr unsigned RUN_SIZE = 8, B0_PAGES = 0xF8, K_PROCS = 64;
-    constexpr unsigned PR_STATE = 3;
+    constexpr unsigned PR_STATE = 3, PR_WAITQ = 58;
+    constexpr uint8_t WQ_FG = 2;
     constexpr uint8_t PS_FREE = 0, PS_SLEEP = 4, PS_ZOMBIE = 5;
 
     /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
@@ -59,6 +60,29 @@ namespace
             return *a;
         }
         uint8_t state(unsigned id) const { return rig.peek_physical(record(*this, id) + PR_STATE); }
+
+        /// Process `id` is parked: asleep until it is the foreground, within `limit_ms`.
+        bool parked(unsigned id, unsigned limit_ms = 5000)
+        {
+            const uint32_t r = record(*this, id);
+            for (unsigned t = 0; t <= limit_ms; t += 5)
+            {
+                if (state(id) == PS_SLEEP && word(r + PR_WAITQ) == WQ_FG)
+                    return true;
+                rig.run_for(ms(5));
+            }
+            std::printf("  ID %u isn't parked: state %u, waiting on %04X\n", id, state(id), word(r + PR_WAITQ));
+            return false;
+        }
+        /// `line` typed on the USB keyboard, then COM1 until `text`, which a program brought forward says.
+        bool usb_until(const std::string &line, const std::string &text, unsigned limit_ms = 15000)
+        {
+            rig.take_output();
+            out.clear();
+            seen = 0;
+            REQUIRE(rig.type_usb(keys(line)));
+            return until(text, limit_ms);
+        }
 
         /// `line` typed on the USB keyboard, then COM1 until the prompt comes again: what was said between; the
         /// screen then, in `screen`.
@@ -156,7 +180,7 @@ TEST(a_job_reading_a_key_waits_in_the_background_until_fg_gives_it_the_typed_key
     m.rig.run_for(ms(100));
     CHECK(m.state(3) == PS_SLEEP);
     o = m.usb("JOBS");
-    CHECK(has(o, "  3       2  waiting  LETTER.816\r\n"));
+    CHECK(has(o, "  3       2  waiting  LETTER.816 (until FG)\r\n"));
     CHECK(o.find("letter F") == std::string::npos);
     // FG with no n: the last job. It has the console now; the key typed is its.
     m.rig.take_output();
@@ -194,6 +218,107 @@ TEST(a_job_that_ends_by_itself_is_said_done_before_the_next_prompt)
     CHECK(first != (o.find("[3] LETTER: done\r\n") != std::string::npos));
     o = m.usb("");
     CHECK(o.find("[3]") == std::string::npos); // said once
+    CHECK(m.none_held());
+}
+
+TEST(a_shell_started_with_an_ampersand_parks_without_a_prompt_and_fg_and_kill_reach_it)
+{
+    Jobs m;
+    std::string o = m.usb("/System/SHELL.816 &");
+    REQUIRE(m.parked(3));
+    o = m.usb("JOBS");
+    CHECK(has(o, "  3       2  waiting  SHELL.816 (until FG)\r\n"));
+    CHECK(o.find(PROMPT) == o.rfind(PROMPT)); // one prompt, the first shell's
+    o = m.usb("FG");                            // its prompt
+    o = m.usb("JOBS");
+    CHECK(has(o, "  3       2  running  SHELL.816 (the foreground)\r\n"));
+    // EXIT: the first shell again.
+    o = m.usb("EXIT");
+    o = m.usb("JOBS");
+    CHECK(has(o, "  2       1  running  SHELL.816 (the foreground)\r\n"));
+    CHECK(o.find("  3  ") == std::string::npos);
+    // And another, killed where it parks.
+    m.usb("/System/SHELL.816 &");
+    REQUIRE(m.parked(3));
+    o = m.usb("KILL 3");
+    CHECK(has(o, "ended by Break\r\n"));
+    CHECK(m.none_held());
+}
+
+TEST(a_script_in_the_background_parks_at_the_program_that_reads_a_key_and_fg_reaches_that_program)
+{
+    Jobs m;
+    m.usb("ECHO LETTER S 1 k > /S.TXT");
+    m.usb("ECHO EXIT >> /S.TXT");
+    // The second shell (3) waits in PROC_RUN for LETTER (4), which parks.
+    m.usb("/System/SHELL.816 /S.TXT &");
+    REQUIRE(m.parked(4));
+    REQUIRE(m.usb_until("FG\r", "FG\r\n"));
+    m.rig.run_for(ms(100));
+    REQUIRE(m.rig.type_usb(keys("z")));
+    std::string o = m.wait();
+    CHECK(has(o, "letter S: key z\r\n"));
+    o = m.usb("ECHO back");
+    CHECK(has(o, "back\r\n"));
+    CHECK(m.none_held());
+}
+
+TEST(a_job_that_asks_for_the_keyboards_events_parks_and_one_that_asks_for_the_sound_cards_doesnt)
+{
+    Jobs m;
+    // (DEVT writes a character at a time, so its first line may break into the prompt.)
+    REQUIRE(m.usb_until("DEVT io 32 0;ic &\r", "[3] DEVT"));
+    for (unsigned t = 0; t < 5000 && m.state(3) != PS_ZOMBIE && m.state(3) != PS_FREE; ++t)
+        m.rig.run_for(ms(1));
+    CHECK((m.state(3) == PS_ZOMBIE || m.state(3) == PS_FREE));
+    m.usb("");
+    m.usb("");
+    REQUIRE(m.usb_until("DEVT io 1 256;ic &\r", "[3] DEVT"));
+    REQUIRE(m.parked(3));
+    m.usb("");
+    std::string o = m.usb("ECHO typed"); // the keys still the shell's alone
+    CHECK(has(o, "typed\r\n"));
+    o = m.usb("FG");
+    CHECK(has(o, "ic:"));
+    o = m.usb("ECHO back");
+    CHECK(has(o, "back\r\n"));
+    CHECK(m.none_held());
+}
+
+TEST(a_job_whose_input_is_a_file_or_that_only_looks_for_a_key_isnt_parked)
+{
+    Jobs m;
+    m.usb("ECHO q > /Q.TXT");
+    std::string o = m.usb("LETTER R 1 k < /Q.TXT &");
+    REQUIRE(m.said("letter R: done\r\n") || m.until("letter R: done\r\n"));
+    CHECK(has(m.out, "letter R: key q\r\n"));
+    m.rig.run_for(ms(500));
+    m.usb("");
+    m.usb("");
+    // KEYS polls CON_STATUS for ever: it runs on, told there is no key.
+    m.usb("KEYS &");
+    m.rig.run_for(ms(500));
+    o = m.usb("JOBS");
+    CHECK(has(o, "  3       2  ready    KEYS.816\r\n"));
+    m.usb("KILL 3");
+    CHECK(m.none_held());
+}
+
+TEST(a_parked_job_outlives_the_shell_and_the_next_shell_brings_it_forward)
+{
+    Jobs m;
+    m.usb("LETTER X 1 k &");
+    REQUIRE(m.parked(3));
+    m.usb("EXIT");
+    std::string o = m.usb("JOBS");
+    CHECK(has(o, "  3       1  waiting  LETTER.816 (until FG)\r\n"));
+    REQUIRE(m.usb_until("FG 3\r", "FG 3\r\n"));
+    m.rig.run_for(ms(100));
+    REQUIRE(m.rig.type_usb(keys("y")));
+    o = m.wait();
+    CHECK(has(o, "letter X: key y\r\n"));
+    o = m.usb("ECHO back");
+    CHECK(has(o, "back\r\n"));
     CHECK(m.none_held());
 }
 

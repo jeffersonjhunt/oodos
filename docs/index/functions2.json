@@ -117,6 +117,15 @@
   "status": "built"
  },
  {
+  "number": "$0105",
+  "name": "CON_FG",
+  "documented": true,
+  "anchor": "os-0105",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.4 (group `$01`'s interface 3)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,
@@ -374,7 +383,7 @@
   "documented": true,
   "anchor": "os-0404",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.3",
+  "since": "OODOS 2.3; `PRF_PARK` OODOS 2.4",
   "status": "built"
  },
  {

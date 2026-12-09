@@ -186,7 +186,16 @@ k_runwait:
         lda     a:PR_SFLAGS,x          ; (P3) to end: the caller's caller acts on it
         and     #SF_KILL
         bne     @killed
-        lda     a:PR_FLAGS,x
+        cpx     k_fg                   ; (build 42) a job brought to the foreground while the program it runs parks, or
+        bne     @mine                  ;   may: that one the foreground
+        lda     3,s
+        tax
+        lda     a:PR_SFLAGS,x
+        and     #SF_PARK
+        beq     :+
+        jsr     k_setfg
+:       ldx     K_CUR
+@mine:  lda     a:PR_FLAGS,x
         and     #PF_KERNEL
         beq     :+
         jsr     k_reap                 ; (P3) OODOS's own thread: its orphans that ended, collected
@@ -487,7 +496,8 @@ k_unready:
 ; --- (P3) the foreground, kills, the keys' wake and a process's end ------------------------------------------------
 
 ; k_setfg: record X made the foreground (it gets the keys and Break), and woken if it waits for that (WQ_FG: CON_IN
-; from the background). Any widths, X and Y 16 bits. A, X and Y kept.
+; from the background). (Build 42) It parks no more (SF_PARK); if it did, and waits for a child, it is woken too, for
+; PROC_RUN's wait to pass the console on (k_runwait). Any widths, X and Y 16 bits. A, X and Y kept.
 k_setfg:
         php
         rep     #$30
@@ -496,7 +506,13 @@ k_setfg:
         pha
         ILOCK   sched
         stx     k_fg
-        lda     a:PR_STATE,x
+        lda     a:PR_SFLAGS,x          ; (and PR_SLICE above it, as it was)
+        bit     #SF_PARK
+        beq     :+
+        and     #.loword(~SF_PARK)
+        sta     a:PR_SFLAGS,x
+        jsr     k_wchild               ; (woken for nothing, it looks and sleeps again)
+:       lda     a:PR_STATE,x
         and     #$00FF
         cmp     #PS_SLEEP
         bne     :+
