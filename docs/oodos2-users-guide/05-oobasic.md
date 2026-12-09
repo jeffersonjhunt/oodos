@@ -23,7 +23,7 @@ It takes a few seconds to load, and then has the screen:
 ```
 OOBASIC for the OO-2, derived from GW-BASIC
 (C) Copyright Microsoft 1982
-60441 Bytes free
+60671 Bytes free
 Ok
 ```
 
