@@ -11,7 +11,7 @@
 ; gives the image a pool page for D (ofs_dp).
 ;
 ; No crt0: the kernel is what enters OOFS.BIN (DS2b). The image links oocc's freestanding large-model library,
-; lib/native816-free-large.lib, made for an image with no crt0: oocc's doc/oodos.md ("The freestanding library, for
+; lib/oocc-free-large.lib, made for an image with no crt0: oocc's doc/oodos.md ("The freestanding library, for
 ; an image with no crt0") and spec/abi-65816.md 9.7 ("The freestanding library"). The C takes from it string.h's
 ; memcpy, memmove, memset, memcmp, strcpy and strlen and the runtime helpers (rt816: the multiplies, divides and
 ; __callr0); the library also gives the large model's mark, __oocc_model_large (spec 9.1), so this head no longer
