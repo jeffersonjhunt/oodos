@@ -1,11 +1,11 @@
 #!/bin/sh
 # oocc.sh: oocc, OODOS 2.x's C compiler (hw/future/d2-switch.md), built from its pinned
 # commit's source on this machine and cached per pin; never on PATH. oocc's tools keep cc65's names (cc65, ca65,
-# ld65), while the kernel, 1.x and OOBASIC are built by the system's cc65 2.19 from PATH, so oocc's are always
-# called by the full path this prints.
+# ld65), while the kernel and 1.x (and an OOBASIC that takes no OOCC) are built by the system's cc65 2.19 from PATH, so
+# oocc's are always called by the full path this prints.
 #
 #   oocc.sh                      oocc at OOCC_PIN built (the first time) and its directory printed: bin/cc65,
-#                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib; (DS2b) native816-free-large.lib,
+#                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib; (DS2b) oocc-free-large.lib,
 #                                the freestanding library OOFS.BIN links), cfg/, include/
 #   oocc.sh oofs OOFS OUT        (DS1) OOFS.BIN by oocc's large model at -O: liboofs from OOFS (a tree holding lib/
 #                                and include/: `git archive` of oofs at its pin, unpatched) with oodos2/fs's C, linked
@@ -20,15 +20,17 @@
 #                                The programs' build. -far's files go in a second code segment (CODE2: --code-name),
 #                                which the loader puts in a bank of its own; a .h is found beside the sources, not
 #                                compiled
+#   oocc.sh oobasic SRC OUT      OUT/OOBASIC.816 by OOBASIC's own Makefile, from SRC, its source, which is given this
+#                                oocc as OOCC (an OOBASIC from before oocc 1.0 takes no notice of it)
 #
 # The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
 # repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
-# ${XDG_CACHE_HOME:-~/.cache}/oodos/oocc-PIN: `make bin` and `make -C libsrc native816` (which makes the freestanding
-# library too, from oocc 6be65386 on), a stamp when both pass and the libraries are there, so
-# each pin is built once per machine and shared by every worktree and the gate. No Docker and no network.
+# ${XDG_CACHE_HOME:-~/.cache}/oodos/oocc-PIN: `make bin` and `make lib` (oocc 1.0's names:
+# an older pin doesn't build here), a stamp when both pass and the libraries are there, so each pin is built once
+# per machine and shared by every worktree and the gate. No Docker and no network.
 set -eu
-# (cc65's own variables would send oocc's tools to the system cc65's headers, libraries and configurations)
-unset CC65_HOME CC65_INC CA65_INC LD65_LIB LD65_OBJ LD65_CFG
+# (oocc's own variables would send its tools to another oocc's headers, libraries and configurations)
+unset OOCC_HOME OOCC_INC OOCC_ASMINC OOCC_LIB OOCC_OBJ OOCC_CFG
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -49,15 +51,15 @@ if [ ! -f "$dir/.built" ]; then
         exit 1
     fi
     jobs=$(nproc 2>/dev/null || echo 4)
-    if ! { make -C "$work" -j"$jobs" bin && make -C "$work/libsrc" -j"$jobs" native816; } > "$work/build.log" 2>&1
+    if ! { make -C "$work" -j"$jobs" bin && make -C "$work" -j"$jobs" lib; } > "$work/build.log" 2>&1
     then
         tail -30 "$work/build.log" >&2
         echo "oocc.sh: oocc $pin didn't build (the log: $work/build.log)" >&2
         exit 1
     fi
-    for lib in oodos.lib native816-free-large.lib; do
+    for lib in oodos.lib oocc-free-large.lib; do
         if [ ! -f "$work/lib/$lib" ]; then
-            echo "oocc.sh: oocc $pin built no lib/$lib (OOFS.BIN needs oocc 6be65386 or later; the build: $work)" >&2
+            echo "oocc.sh: oocc $pin built no lib/$lib (it needs oocc 1.0.0 or later; the build: $work)" >&2
             exit 1
         fi
     done
@@ -132,6 +134,12 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     exit 0
 fi
 
+if [ "$1" = oobasic ] && [ $# -eq 3 ]; then
+    mkdir -p "$3"
+    out=$(cd "$3" && pwd)
+    exec make -s -C "$2" BUILD="$out" OOCC="$dir" "$out/OOBASIC.816"
+fi
+
 echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh oslib OUT |" \
-     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]" >&2
+     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] | oocc.sh oobasic SRC OUT" >&2
 exit 2
