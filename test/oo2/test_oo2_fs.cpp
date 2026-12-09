@@ -541,6 +541,35 @@ TEST(a_card_change_gives_e_changed_until_the_handle_is_closed_and_the_volume_mou
     CHECK(fsck(m.image("WORK.IMG"), "changed") == 0);
 }
 
+TEST(a_card_change_is_found_by_calls_liboofs_could_answer_from_what_it_remembers)
+{
+    Fs m;
+    m.start("mount WORK WORK.IMG\nopen 1 rwc WORK:/kept\nwrite 1 600 1\nsync\nseek 1 0 set\nread 1 10\nhinfo 1\n"
+            "info WORK:/kept\nkey\ninfo WORK:/kept\nhinfo 1\nread 1 10\nclose 1\n");
+    REQUIRE(m.rig.wait_for("fstest: key\r\n", ms(600000)));
+    m.change();
+    m.rig.type("k");
+    const std::string log = m.finish();
+    CHECK(has(log, "info WORK:/kept: " + e(E_CHANGED)));
+    CHECK(has(log, "hinfo 1: " + e(E_CHANGED)));
+    CHECK(has(log, "read 1 10: " + e(E_CHANGED) + " done=0 hash=0"));
+}
+
+TEST(a_handle_reads_what_another_wrote_or_cut_between_its_reads)
+{
+    Fs m;
+    const std::string log = m.run("mount WORK WORK.IMG\nopen 1 rwc WORK:/two\nopen 2 r WORK:/two\n"
+                                  "write 1 700 1\ncheck 2 700 1\nseek 2 0 set\ncheck 2 100 1\n"
+                                  "seek 1 0 set\nwrite 1 5000 2\nseek 2 0 set\ncheck 2 4000 2\n"
+                                  "trunc 1 4500\ncheck 2 1000 2\ntrunc 1 0\nread 2 10\nseek 1 0 set\n"
+                                  "write 1 3000 3\nseek 2 0 set\ncheck 2 3001 3\nclose 1\nclose 2\numount WORK\n");
+    for (const char *l : {"check 2 700 1: e=0 done=700 bad=0", "check 2 100 1: e=0 done=100 bad=0",
+                          "check 2 4000 2: e=0 done=4000 bad=0", "check 2 1000 2: e=0 done=500 bad=0",
+                          "read 2 10: e=0 done=0 hash=0", "check 2 3001 3: e=0 done=3000 bad=0", "umount WORK: e=0"})
+        CHECK(has(log, l));
+    CHECK(fsck(m.image("WORK.IMG"), "two") == 0);
+}
+
 TEST(write_protect_a_read_only_mount_and_the_cards_switch_refuse_writes_with_e_wprot)
 {
     // The switch on once the shell is up (with it on at power-up, SYSTEM.OOF can't be mounted read-write: no shell).

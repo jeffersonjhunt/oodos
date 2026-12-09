@@ -225,6 +225,25 @@ static int dev_barrier(void *user)
     return OOFS_OK;
 }
 
+/* A call on an OOFS volume begins: 0, or the error if its card was changed or taken out. liboofs may answer a call from
+ * what it remembers (oofs.h) without a read, which is what would have found that out. */
+static unsigned vol_here(struct vol *vl)
+{
+    struct kdev *kd = vl->kp;
+    unsigned k;
+
+    kd->kerr = 0;
+    if (vl->ci)
+        return 0;
+    memset(&kd->req, 0, sizeof kd->req);
+    kd->req.unit = kd->unit;
+    k = kb_info(&kd->req);
+    if (!k)
+        return 0;
+    kd->kerr = (uint16_t)k;
+    return fs_err(vl, OOFS_EIO);
+}
+
 static void dev_setup(struct oofs_dev *dev, struct kdev *kd, uint32_t sectors)
 {
     dev->user = kd;
@@ -977,6 +996,7 @@ static unsigned walk(uint8_t *buf, uint16_t n, struct walk *w, struct oofs_entry
     uint8_t cslot;
     uint32_t cfolder = 0;
     struct vol *cv = cur_vol(&cslot, &cfolder);
+    unsigned ue;
     int err;
 
     memset(w, 0, sizeof *w);
@@ -995,7 +1015,8 @@ static unsigned walk(uint8_t *buf, uint16_t n, struct walk *w, struct oofs_entry
         w->slot = cslot;
         w->folder = (n > 0 && buf[0] == '/') ? OOFS_ID_ROOT : cfolder;
     }
-    w->vl->kp->kerr = 0;
+    if ((ue = vol_here(w->vl)) != 0)
+        return ue;
     err = vget(w->vl, w->folder, e);
     if (err)
         return fs_err(w->vl, err);
@@ -1109,8 +1130,8 @@ static struct vol *handle_vol(struct handle *hd, unsigned *e)
         *e = E_CHANGED;
         return 0;
     }
-    vl->kp->kerr = 0;
-    return vl;
+    *e = vol_here(vl);
+    return *e ? 0 : vl;
 }
 
 static int locked(const struct oofs_entry *e)
@@ -1846,6 +1867,7 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
     uint32_t id = 0;
     struct vol *vl;
     uint16_t at = PATH_MAX_, n, k;
+    unsigned e;
     int err;
 
     lca.proc = proc;
@@ -1853,6 +1875,8 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
     vl = cur_vol(&slot, &id);
     if (!vl)
         return E_NOTFOUND;
+    if ((e = vol_here(vl)) != 0)
+        return e;
     pbuf2[at] = 0;
     while (id != OOFS_ID_ROOT) {
         vl->kp->kerr = 0;

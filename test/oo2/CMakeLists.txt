@@ -128,9 +128,9 @@ set(MK816 "${OODOS_ROOT}/tools/mk816.py")
 file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_ROOT}/oodos2/include/os.h")
 
 # S6: OOFS mounted. oofs at its pin, from its repository into the build tree. The pin is oofs's tag `format-1`, OOFS
-# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05): its merge commit, by hash, since oodos2/Makefile
-# reads the line below as lowercase hex.
-set(OOFS_PIN 2e75c899a7bf3286ce98f1e1522f13afcbc2f5c5)
+# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), and (build 40) its reads made fast; by hash, since
+# oodos2/Makefile reads the line below as lowercase hex.
+set(OOFS_PIN 60b4ca5f567a528753649b2df21b2cd12056cdee)
 # (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main, by hash
 # (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that commit's
 # source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md, section 4).
@@ -200,7 +200,7 @@ file(GLOB FS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS "${FS_DIR}/*")
 # programs here are the system's cc65's. The OOFS.BIN the cards carry (oocc's large model at -O), its link's labels
 # (test_oo2_fs reads them: fs_rig.h), the shell and the C test programs are oocc's.
 set(OOCC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oocc")
-file(CONFIGURE OUTPUT "${OOCC_BUILD}/pin.txt" CONTENT "${OOCC_PIN}\n") # (touched only when the pin moves)
+file(CONFIGURE OUTPUT "${OOCC_BUILD}/pin.txt" CONTENT "${OOCC_PIN}\n${OOFS_PIN}\n") # (touched only when a pin moves)
 set(OOCC_SH "${OODOS_ROOT}/tools/toolchain/oocc.sh")
 if(DEFINED OOCC_REPO)
     set(OOCC_ENV_VARS "OOCC_REPO=${OOCC_REPO}")
