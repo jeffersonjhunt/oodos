@@ -742,6 +742,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.3 build 40; ROM BIOS 0.11; the shell 5
-Interfaces: $00 4, $01 2, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
+OODOS 2.3.1 build 41; ROM BIOS 0.12; the shell 5
+Interfaces: $00 5, $01 2, $02 2, $03 2, $04 2, $10 2, $11 2, $12 3, $13 1, $14 1
 ```

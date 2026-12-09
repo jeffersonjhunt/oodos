@@ -7,7 +7,7 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 ## Group $00: the system
 
 The versions, a program's end, the date and time, the system's status, its notices, and the ways out to the ROM:
-its monitor and its cold boot. Interface version 4.
+its monitor and its cold boot. Interface version 5 (4 before OODOS 2.3.1: no `OSV_PATCH`).
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -19,7 +19,7 @@ least.
 
 #### Exit
 
-Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0200` for 2.0. The block
+Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0203` for 2.3, and for 2.3.1. The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
 `OSV_SIZE`, 56 bytes for the 21 groups `$00`-`$14`):
 
@@ -27,9 +27,10 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 |---|---|---|---|
 | 0 | 2 | `OSV_LEN` | in: the room; out: the bytes filled |
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
-| 3 | 1 | `OSV_MINOR` | its minor: 0 |
+| 3 | 1 | `OSV_MINOR` | its minor: 3 in 2.3 and 2.3.1 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen (clear in a release: 0 in 2.0); 7 reserved, 0 |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen (clear in a release) |
+| 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1. 0 in a release with none, every one before 2.3.1 among them |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |

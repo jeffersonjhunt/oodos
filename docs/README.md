@@ -46,7 +46,8 @@ The books are written in phases of their own (decided 2026-10-31):
   ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)); a later 2.x release adds to them (2.1: Caps Lock,
   [hw/future/release-2.1.md](../hw/future/release-2.1.md); 2.2: the shell's Tab,
   [hw/future/release-2.2.md](../hw/future/release-2.2.md); 2.3: programs side by side, redirection and OOBASIC,
-  [hw/future/release-2.3.md](../hw/future/release-2.3.md)).
+  [hw/future/release-2.3.md](../hw/future/release-2.3.md); 2.3.1: programs load faster,
+  [hw/future/release-2.3.1.md](../hw/future/release-2.3.1.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 

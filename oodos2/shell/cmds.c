@@ -778,6 +778,10 @@ static int c_ver(char *a)
     outu(ver.major);
     outc('.');
     outu(ver.minor);
+    if (ver.patch) {
+        outc('.');
+        outu(ver.patch);
+    }
     if (ver.flags & OSVF_DEV)
         out("-dev");
     out(" build ");

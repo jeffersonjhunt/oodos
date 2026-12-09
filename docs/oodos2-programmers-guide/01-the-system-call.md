@@ -46,7 +46,7 @@ changing.
 
 | Group | What | Functions | Interface version |
 |---|---|---|---|
-| `$00` | the system | [`$0000 OS_VERSION`](03-function-reference.md#os-0000), [`$0001 OS_EXIT`](03-function-reference.md#os-0001), [`$0002 OS_TIME_GET`](03-function-reference.md#os-0002), [`$0003 OS_TIME_SET`](03-function-reference.md#os-0003), [`$0004 OS_STATUS`](03-function-reference.md#os-0004), [`$0005 OS_NOTICE`](03-function-reference.md#os-0005), [`$0006 OS_MONITOR`](03-function-reference.md#os-0006), [`$0007 OS_REBOOT`](03-function-reference.md#os-0007) | 4 |
+| `$00` | the system | [`$0000 OS_VERSION`](03-function-reference.md#os-0000), [`$0001 OS_EXIT`](03-function-reference.md#os-0001), [`$0002 OS_TIME_GET`](03-function-reference.md#os-0002), [`$0003 OS_TIME_SET`](03-function-reference.md#os-0003), [`$0004 OS_STATUS`](03-function-reference.md#os-0004), [`$0005 OS_NOTICE`](03-function-reference.md#os-0005), [`$0006 OS_MONITOR`](03-function-reference.md#os-0006), [`$0007 OS_REBOOT`](03-function-reference.md#os-0007) | 5 |
 | `$01` | the console | [`$0100 CON_OUT`](03-function-reference.md#os-0100), [`$0101 CON_IN`](03-function-reference.md#os-0101), [`$0102 CON_STATUS`](03-function-reference.md#os-0102), [`$0103 CON_WRITE`](03-function-reference.md#os-0103), [`$0104 CON_EWRITE`](03-function-reference.md#os-0104) | 2 |
 | `$02` | memory: blocks of pages for the running program ([chapter 2](02-programs.md#memory-while-it-runs)) | [`$0200 MEM_ALLOC`](03-function-reference.md#os-0200), [`$0201 MEM_FREE`](03-function-reference.md#os-0201), [`$0202 MEM_INFO`](03-function-reference.md#os-0202) | 2 |
 | `$03` | files ([chapter 5](05-files.md)) | [`$0300 FS_MOUNT`](03-function-reference.md#os-0300), [`$0301 FS_UNMOUNT`](03-function-reference.md#os-0301), [`$0302 FS_VOLINFO`](03-function-reference.md#os-0302), [`$0303 FS_SYNC`](03-function-reference.md#os-0303), [`$0304 FS_OPEN`](03-function-reference.md#os-0304), [`$0305 FS_CLOSE`](03-function-reference.md#os-0305), [`$0306 FS_READ`](03-function-reference.md#os-0306), [`$0307 FS_WRITE`](03-function-reference.md#os-0307), [`$0308 FS_SEEK`](03-function-reference.md#os-0308), [`$0309 FS_TRUNCATE`](03-function-reference.md#os-0309), [`$030A FS_INFO`](03-function-reference.md#os-030a), [`$030B FS_SETINFO`](03-function-reference.md#os-030b), [`$030C FS_READDIR`](03-function-reference.md#os-030c), [`$030D FS_MKDIR`](03-function-reference.md#os-030d), [`$030E FS_DELETE`](03-function-reference.md#os-030e), [`$030F FS_RENAME`](03-function-reference.md#os-030f), [`$0310 FS_CHDIR`](03-function-reference.md#os-0310), [`$0311 FS_AGET`](03-function-reference.md#os-0311), [`$0312 FS_ASET`](03-function-reference.md#os-0312), [`$0313 FS_ADEL`](03-function-reference.md#os-0313), [`$0314 FS_ANEXT`](03-function-reference.md#os-0314) | 2 |
@@ -112,8 +112,8 @@ no one has opened. The video group has 25, `E_APERTURE`, and maps the video card
 
 ## Versions
 
-[`$0000 OS_VERSION`](03-function-reference.md#os-0000) gives OODOS's version (2.0, with a build number, and a flag
-that is clear in a release), the ROM BIOS's, the boot record's, and **each group's interface version**. A program that
+[`$0000 OS_VERSION`](03-function-reference.md#os-0000) gives OODOS's version (2.3.1, say, with a build number, and a
+flag that is clear in a release), the ROM BIOS's, the boot record's, and **each group's interface version**. A program that
 needs a function a later version added tests that group's version with **`>=`, never `=`**: an interface version
 only goes up, and a later OODOS keeps every earlier function. A group that isn't there has version 0. A device
 group's version is there whether or not its card is: a missing card is `E_NODEV` at the group's open
