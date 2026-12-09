@@ -1,8 +1,8 @@
 # OODOS 2.4: jobs that wait for FG, and OOBASIC's own files #
 
 Prepared 2026-12-09 on branch `release/2.4`, off main 926ce20 (build 42), on the owner's word that day, as
-[release-2.3.1.md](release-2.3.1.md) was. **Not released:** the merge, the tag `oodos-2.4` and the upload wait for the
-owner's word.
+[release-2.3.1.md](release-2.3.1.md) was. **Released 2026-12-09** on the owner's word
+("release 2.4"): merged as oodos main 396d6ab, tagged `oodos-2.4`, the card uploaded.
 
 **OODOS 2.4, build 43.** `OS_TITLE` "OODOS 2.4", `OS_MINOR` 4, `OS_PATCH` 0, `OS_BUILD` 43: the banner's first line reads
 "OODOS 2.4 build 43", `OS_VERSION` returns A `$0204` and `OSV_PATCH` 0, and `VER` says "OODOS 2.4 build 43; ROM BIOS
@@ -74,3 +74,6 @@ brought it up, and `SYSTEM` ended it.
 **With 2.3.1's card:** 2.3.1, booted from a copy of its card, wrote a file. 2.4 was booted from its own card and that copy
 put in its place: it read the file the same, added a line to it and wrote a second. 2.3.1, booted from the copy again,
 read both as 2.4 had. The sha256s of both cards checked after it all.
+
+**Published** 2026-12-09, in https://assets.oneoffendeavors.com/oo-2/oodos/2.4/: `oodos2-2.4.img.gz`, `oodos2-2.4.img`
+and `oodos2-2.4.sha256`, fetched back and checked; the tag `oodos-2.4` on the merge.
