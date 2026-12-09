@@ -96,6 +96,10 @@ FILES "F*.BAS"
 - **FILES** (p. 102) prints the folder's name, its entries in columns, a folder's with a `/` after it, then the bytes
   free on the volume. `FILES "folder"` lists that folder, and `*` and `?` match names in either case. Hidden and system
   files aren't listed, and BASIC leaves system files alone.
+- **A file being written** gathers up to 2 KB in memory, and is written when that fills, at CLOSE, before a file is
+  opened or listed, while the program waits for a line or a key, and at the prompt (OODOS 2.4). Switching off or
+  resetting the machine while a program writes can lose that much.
+- **OPEN for output, SAVE and BSAVE** of a folder's name are Path/File access error; the folder is kept (OODOS 2.4).
 - **KILL** takes `*` and `?` too, and then deletes every file that matches. **NAME** renames within a volume; across
   two it is Rename across disks.
 - **Three files** may be open at once, #1 to #3. A fourth number is Bad file number.
