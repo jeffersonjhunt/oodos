@@ -16,7 +16,8 @@ upload wait for the owner's word.
   clipboard, the mouse, its help, Save options kept in its bundle, `-R` to view a file read-only and `-B` for
   monochrome colours. A word starting with `/` is a path, never a switch: `EDIT /Docs/notes.txt`. Files are read and
   written with CR LF line endings. It is the bundle `SYSTEM:/System/Commands/EDIT.APP`, under the GNU GPL, version 2,
-  with its licence (`COPYING.TXT`) and its notice (`README.TXT`, which says where its source is) in the bundle. The
+  with its licence (`COPYING.TXT`) and its notice (`README.TXT`: where it came from, and that its source is in the
+  oodos repository) in the bundle. The
   User's Guide has a chapter for it, [6. EDIT](../../docs/oodos2-users-guide/06-edit.md).
 - **D-Flat 20 for OODOS 2.x programs** ([dflat.md](dflat.md)): Al Stevens's text-mode window library from Dr. Dobb's
   Journal (public domain; oodos's port is MIT), in `oodos2/dflat/`, built by oocc: windows, menus, dialogs, an edit
@@ -48,11 +49,13 @@ the owner chose with that notice. EDIT, new in 2.5, takes `-` only.
 
 - **`EDIT` is a command.** A program of one's own named `EDIT` is still found first in the current folder, as before;
   the search reaches `/System/Commands` after it.
-- **The card carries GPL v2 code:** `EDIT.APP`, with the GPL's text and a notice of where it came from, beside the
-  MIT-licensed system and OOBASIC (whose `LICENSE.TXT` is unchanged). Its source is `oodos2/edit/` and `oodos2/dflat/`
-  in the oodos repository (https://github.com/jeffersonjhunt/oodos), at the tag `oodos-2.5`, as its `README.TXT`
-  says; D-Flat, which it links, is MIT. **An archive of those two folders, `oodos2-2.5-edit-src.tar.gz`** (with its
-  `.sha256`), is published beside the card, as the GPL v2 asks of whoever passes the program on.
+- **The card carries GPL v2 code:** `EDIT.APP`, with the GPL's text (`COPYING.TXT`) and its notice (`README.TXT`),
+  beside the MIT-licensed system and OOBASIC (whose `LICENSE.TXT` is unchanged). Its source is in the oodos
+  repository, https://github.com/jeffersonjhunt/oodos, as its notice says; D-Flat, which it links, is MIT. The public
+  repositories are the source (the owner, 2026-12-10), and no source is copied onto the card.
+- **`SYSTEM:/NOTICE.TXT`,** new on the card's root: third-party components are under their own licences, as their
+  source says; everything else is the repository's (its LICENSE: "Copyright (c) 2024 Jefferson J. Hunt", MIT); and
+  where the source is.
 - **`MOUNT`'s switches `/RO`, `/U:n`, `/F:format` and `/D`, and OOBASIC's `/F:n`, `/S:n`, `/C:n` and `/M:n`, are
   deprecated:** they work in 2.5 and 2.6, which adds their `-` forms, and are removed in 2.7. A Startup that mounts
   with one should change to the `-` form once 2.6 has it.
@@ -62,51 +65,19 @@ the owner chose with that notice. EDIT, new in 2.5, takes `-` only.
 
 ## The gate
 
-Both at 270cce8, the second candidate, 2026-12-10, in fresh build folders, under the gate lock, on ooe-6502
-`87880625a` (its main; the test API 0.12.0, as `OODOS_TEST_API_PIN` asks) and kit `oo2/0.11`. What follows 270cce8 on
-this branch is this record alone.
+(To be filled from the third candidate's full check and oobasic's tests.)
 
-- **`tools/check.sh` in full,** once: all passed, test/oo2's 23 suites among them (`OODOS_SEED=1708909611`, 4 min 31 s).
-  `test_oo2_dflat` has EDIT's new case: from `SYSTEM:/Docs`, a plain name, a path from the root, `-R` with a file,
-  and `/R` as a file EDIT makes and saves.
-- **oobasic's `make test-oo2`,** once, from its main `c7f6fd0` (the same tree as `OOBASIC_PIN` `bcb3162`), with `OOCC`
-  from `tools/toolchain/oocc.sh`: 16 of 16 (`OODOS_SEED=1395783242`, 2 min 59 s).
+**Earlier candidates,** each set aside, their cards not to be uploaded:
 
-**The first candidate**, c046c4c, passed both (`tools/check.sh` in full, 23 suites, `OODOS_SEED=485116530`, 4 min 31 s;
-oobasic's `make test-oo2`, 16 of 16, `OODOS_SEED=2026475109`, 3 min 1 s), and its card was built and booted. Its boot
-check found that EDIT took a path from the root for a DOS switch (`EDIT /REL.TXT` opened an empty viewer), and the
-owner's decisions of 2026-12-10 followed: EDIT's `-` switches, the deprecations, the source pointer and archive, and
-the User's Guide's chapter. Its card is kept aside, not to be uploaded.
+- **The first, c046c4c,** passed both (`tools/check.sh` in full, 23 suites, `OODOS_SEED=485116530`, 4 min 31 s;
+  oobasic's `make test-oo2`, 16 of 16, `OODOS_SEED=2026475109`, 3 min 1 s), and its card was built and booted. Its boot
+  check found that EDIT took a path from the root for a DOS switch (`EDIT /REL.TXT` opened an empty viewer), and the
+  owner's decisions of 2026-12-10 followed: EDIT's `-` switches, the deprecations, and the User's Guide's chapter.
+- **The second, 270cce8,** with those, passed both (`OODOS_SEED=1708909611`, 4 min 31 s; 16 of 16,
+  `OODOS_SEED=1395783242`, 2 min 59 s), and its card was built and booted. Its EDIT notice named a tag and
+  folders; the owner then decided that the public repositories are the source, and that the card carries one
+  `NOTICE.TXT` at its root.
 
 ## The card
 
-`make -C oodos2 card OUT=<dir>` from 270cce8, in a fresh folder, copied as `oodos2-2.5.img` (17,237,504 bytes) and
-compressed by `gzip -9 -k`; `oodos2-2.5.sha256` holds both lines. The card isn't byte-reproducible, so these belong to
-the one image built for this record, the one to upload:
-
-- the image, `oodos2-2.5.img`: `e68ba0fdd6f9731bee587e2d64764c845b7c391f3ec61faa3d00780a0cefa807`;
-- the gzip, `oodos2-2.5.img.gz` (334,328 bytes): `733df6b17fdcaaf19fa8de4eef7be7837c5216059119aa45316ab89ef29bd1c3`.
-
-**EDIT's source, `oodos2-2.5-edit-src.tar.gz`** (140,836 bytes): `git archive` of 270cce8's `oodos2/edit` and
-`oodos2/dflat`, under the prefix `oodos2-2.5-edit-src/`, by `gzip -9 -n`, so the same commit makes the same bytes;
-`oodos2-2.5-edit-src.tar.gz.sha256` holds `1d9701288b2d83edcc0f4e86614d7dc0c17a9b0245f2946d9c6122fbcbbe6162`. It is
-uploaded beside the card.
-
-`/System/Commands` holds `EDIT.APP/` (`COMMAND.816` 305,668 bytes, `COPYING.TXT`, `EDIT.HLP`, `README.TXT`: 355,391
-bytes), `OOBASIC.816` and the two licence files.
-
-**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `87880625a`'s emulator, from a copy. The banner's first
-line "OODOS 2.5 build 44", and `VER` as above. In a folder made by `MKDIR /Notes`, a file made by `ECHO ... > note.txt`:
-`EDIT note.txt` opened it (its screen up in 880 ms), a line was typed at its end, File, Save, Alt+X; `EDIT
-/Notes/note.txt`, from the same folder, showed both lines, not in viewer mode; `EDIT -R note.txt` was the viewer, its
-title "(viewer mode)", its status line's flag `R`, and a key typed changed nothing. `TYPE` showed both lines, and `oofs`
-read them from the card's `SYSTEM.OOF` with CR LF. **`OOBASIC`** came up with 60,671 bytes free, `PRINT 6*7` gave 42,
-and `SYSTEM` went back to the shell.
-
-**With 2.4's card:** fetched from the assets site, its sha256s checked. 2.4, booted from a copy of its card, wrote a
-file. 2.5 was booted from its own card and that copy put in its place: the first `TYPE` said the card was changed and
-the shell mounted `SYSTEM.OOF` again; then 2.5 read the file the same, added a line to it and wrote a second. 2.4,
-booted from the copy again, read both as 2.5 had. The sha256s of both cards checked after it all.
-
-The first candidate's card (c046c4c's: image `141614d9...`, gzip `6f5189bd...`), booted the same way and with `DFDEMO`
-on a second card besides, is kept aside and isn't uploaded.
+(To be filled from the card built from the third candidate.)
