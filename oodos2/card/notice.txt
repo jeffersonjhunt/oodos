@@ -1,3 +1,3 @@
 Third-party components are covered by their own licences, as stated in their source.
-All other code and assets are Copyright (c) 2024 Jefferson J. Hunt, under the MIT License.
+All other code and assets are Copyright (c) 2024-2026 Jefferson J. Hunt. Released under the MIT License.
 Source: https://github.com/jeffersonjhunt
