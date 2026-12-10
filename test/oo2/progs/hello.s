@@ -20,7 +20,7 @@ s0:     .res    2                      ; (P2) S as it started
 s2:     .res    2                      ;   and S once the guard is pushed over: its stack's lowest address - 1
 mode:   .res    2                      ;   'o' or 'p'
 
-STACK   = 4096                         ; its stack: mk816.py's default (no --stack)
+STACK   = 4096                         ; its stack: the .816's default (prog1.cfg names none)
 
         .segment "CODE"
 ; Entered by RTL: A, X and Y 16 bits, X/Y its command line, D a direct page of its own, the data bank its own.

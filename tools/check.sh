@@ -21,8 +21,8 @@
 #   7. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check);
 #   8. OODOS 2.x's system call names, oodos2/include's os.inc and os.h, the same (tools/os_names.py); (DS3,
 #      hw/future/d2-switch.md) their blocks the same, every struct's sizeof and offsets in os.h under oocc against
-#      os.inc's (tools/os_layout.py, oocc built first: tools/toolchain/oocc.sh); and tools/mk816.py's own tests (S7:
-#      the .816 format's tool, its ld65 links; tools/test_mk816.py);
+#      os.inc's (tools/os_layout.py, oocc built first: tools/toolchain/oocc.sh); and tools/read816.py's own tests
+#      (the .816 format read as the loader reads it; tools/test_read816.py);
 #   9. OODOS 2.x's tests on the emulator (test/oo2), built against ooe-6502's test API, booting the kernel from a
 #      card tools/mkcard.py makes, with S4's programs and S6's OOFS.BIN, from oofs's repository (OOFS_REPO,
 #      README.md), S7's .816 programs on an OOFS volume, and S8's shell on cards tools/mksyscard.py makes, and S9's
@@ -100,7 +100,7 @@ step clock python3 -I "$root/tools/clock_literals.py"
 step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 step os-names python3 -I "$root/tools/os_names.py"
 wants os-layout && step os-layout python3 -I "$root/tools/os_layout.py"
-wants mk816 && step mk816 python3 -I "$root/tools/test_mk816.py"
+wants read816 && step read816 python3 -I "$root/tools/test_read816.py"
 
 oo2_tests() {
     oocc=$(sh "$root/tools/toolchain/oocc.sh") || return 1     # (DS1) oocc at its pin, built once per machine

@@ -5,7 +5,7 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys model os-layout mk816; the quick ones (oo1 docs clock oo2 os-names) always run
+#   steps   build sys model os-layout read816; the quick ones (oo1 docs clock oo2 os-names) always run
 #   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
 #   none    only the quick steps
@@ -106,8 +106,8 @@ test/oo2/progs/                  @all
 test/oo2/                        @all
 
 # --- the tools
-tools/mk816.py                   mk816 call run blk
-tools/test_mk816.py              mk816
+tools/read816.py                 read816 run
+tools/test_read816.py            read816
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @core blk
 tools/mksyscard.py               @core run basic

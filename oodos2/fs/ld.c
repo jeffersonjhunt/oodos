@@ -1,7 +1,7 @@
 /* ld.c: OODOS 2.x's loader (stage S7; hw/future/s7-loader.md; D3): a .816 program read from a path, checked, its
  * segments given memory for their owner, read, relocated and their BSS zeroed. The format is the OODOS 2.x
- * Programmer's Guide's chapter 6 (docs/oodos2-programmers-guide/06-the-816-format.md); tools/mk816.py writes it,
- * and its read816 checks a file as this does.
+ * Programmer's Guide's chapter 6 (docs/oodos2-programmers-guide/06-the-816-format.md); oocc's ld65 writes it, and
+ * tools/read816.py checks a file as this does.
  *
  * It runs in OOFS.BIN, beside the file group whose volumes it reads (fs.c's fs_lopen and fs_lread), entered by the
  * kernel's shim (kernel/run.s, ld_args). The kernel does the rest: the process record, the bank 0 stack, direct page

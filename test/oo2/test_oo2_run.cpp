@@ -6,8 +6,8 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card (progcard.img): the kernel, OOFS.BIN, SYSTEM.OOF and APPS.IMG, an OOFS volume that progs/mkapps.py made by
- * mkfs.oofs and oofs cp, holding ASM.816 (ca65 and ld65, made by tools/mk816.py from ld65's output), TWO.816 (oocc,
- * whose ld65 writes it), and the bad ones. LAUNCH.816 (progs/launch.c), which the shell runs, runs them by a
+ * mkfs.oofs and oofs cp, holding ASM.816 (oocc's ca65 and ld65, whose ld65 writes it), TWO.816 (oocc's C, its ld65
+ * writing it too), and the bad ones. LAUNCH.816 (progs/launch.c), which the shell runs, runs them by a
  * script written into its ln_script once it has said where that is (build 9: until then an S4 program at $020000,
  * started by a debugging kernel's ^R). So the shell is ID 2, LAUNCH 3, and what LAUNCH runs 4 on. The programs'
  * lines are their own: what they were given and what their pointers reached, never an address the allocator chose.
