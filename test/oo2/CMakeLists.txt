@@ -138,9 +138,10 @@ set(READ816 "${OODOS_ROOT}/tools/read816.py")
 file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_ROOT}/oodos2/include/os.h")
 
 # S6: OOFS mounted. oofs at its pin, from its repository into the build tree. The pin is oofs's tag `format-1`, OOFS
-# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), and (build 40) its reads made fast; by hash, since
-# oodos2/Makefile reads the line below as lowercase hex.
-set(OOFS_PIN 60b4ca5f567a528753649b2df21b2cd12056cdee)
+# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), (build 40) its reads made fast, and OOFS_CRC_EXTERN,
+# which lets OOFS.BIN bring its own CRCs (oodos2/fs/crc.s); by hash, since oodos2/Makefile reads the line below as
+# lowercase hex.
+set(OOFS_PIN f92241bc78ed380ebab8f828192fc69f0e2e698d)
 # (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main (since oocc 1.0.0; for OODOS 2.5),
 # by hash (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that
 # commit's source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md,

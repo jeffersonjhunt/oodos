@@ -11,9 +11,7 @@
 # (DS2b) oocc's freestanding large-model one, oocc-free-large.lib (oocc's doc/oodos.md, spec/abi-65816.md 9.7),
 # of which string.h's functions, the runtime helpers and the model's mark are taken. liboofs's two CRCs,
 # oofs_crc32 and oofs_crc32c, are crc.s's, in 65C816 assembly: liboofs is compiled with OOFS_CRC_EXTERN, which
-# leaves its C ones out, and bytes.c with them renamed too (oofs_crc32_c, oofs_crc32c_c), for a pinned oofs from
-# before that switch, whose C ones would otherwise clash with crc.s's at the link (unused then, and not called). A
-# warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
+# leaves its C ones out. A warning in fs.c, cpm.c or ld.c fails the build; liboofs's go to OUT/warnings.txt.
 
 OOCC ?=
 OOFS ?= ../../../oofs
@@ -48,8 +46,6 @@ OOFSDEP := $(OUT)/oofs.tree $(wildcard $(OOFS)/include/*.h $(OOFS)/lib/*.h)
 $(OUT)/lib/%.s: $(OOFS)/lib/%.c Makefile $(OOFSDEP)
 	@mkdir -p $(dir $@)
 	$(CC65) $(CFLAGS) -D OOFS_CRC_EXTERN --code-name $(call seg,$*) $< -o $@ 2> $@.warn || (cat $@.warn; exit 1)
-
-$(OUT)/lib/bytes.s: CFLAGS += -D oofs_crc32=oofs_crc32_c -D oofs_crc32c=oofs_crc32c_c
 
 $(OUT)/fs.s $(OUT)/ld.s $(OUT)/cpm.s: $(OUT)/%.s: %.c fs.h cpm.h ../include/os.h $(OOFSDEP)
 	@mkdir -p $(OUT)
