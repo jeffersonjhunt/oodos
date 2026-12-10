@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """mkapps.py: S7's volume (hw/future/s7-loader.md, "The tests"): APPS.IMG, an OOFS volume made by mkfs.oofs at a
 fixed time, with the .816 programs copied on by oofs's own command (oofs cp), and the bad ones the loader must
-refuse, made here from a good one, each checked first to be refused by mk816.read816 (the loader's checks in
+refuse, made here from a good one, each checked first to be refused by tools/read816.py (the loader's checks in
 Python) for the reason it is meant to have.
 
-    python3 -I mkapps.py MKFS OOFS MK816_DIR OUT.IMG TWO.816 ASM.816 SCRATCH
+    python3 -I mkapps.py MKFS OOFS READ816.PY OUT.IMG TWO.816 ASM.816 SCRATCH
 
 On the volume:
     /BIN/TWO.816          the C program;  /BIN/ASM.816  the assembly one
@@ -22,21 +22,21 @@ import sys
 
 
 def main():
-    mkfs, oofs, mkdir_, out, two, asm, scratch = sys.argv[1:8]
-    sys.path.insert(0, mkdir_)
-    import mk816
+    mkfs, oofs, reader, out, two, asm, scratch = sys.argv[1:8]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(reader)))
+    import read816
 
     os.makedirs(scratch, exist_ok=True)
     good = open(asm, "rb").read()
-    hdr, segs, relocs = mk816.read816(good)
+    hdr, segs, relocs = read816.read816(good)
     assert relocs, "ASM.816 has relocations"
     hlen = int.from_bytes(good[4:6], "little")
     roff = int.from_bytes(good[24:28], "little")
 
     def bad(name, data, why):
         try:
-            mk816.read816(bytes(data))
-        except mk816.Bad as e:
+            read816.read816(bytes(data))
+        except read816.Bad as e:
             assert why in str(e), f"{name}: refused for {e}, not {why}"
         else:
             raise SystemExit(f"mkapps: {name} isn't refused")
@@ -55,7 +55,7 @@ def main():
     seg = b[roff + 2]
     fsize = segs[seg]["fsize"]
     b[roff:roff + 2] = (fsize - 1).to_bytes(2, "little")      # its first relocation's field runs past the bytes
-    b[roff + 3] = mk816.R_LONG << 6 | (b[roff + 3] & 0x3F)
+    b[roff + 3] = read816.R_LONG << 6 | (b[roff + 3] & 0x3F)
     files["RELOC.816"] = bad("RELOC.816", b, "out of range")
     files["SHORT.816"] = bad("SHORT.816", good[:hlen + 8], "")
     b = bytearray(good); b[28] = 1
@@ -63,12 +63,12 @@ def main():
 
     # More relocations than the loader reads at once (ld.c's LD_CHUNK, 8,192 of them): ASM.816 with one that adds to a
     # byte (R_HIGH) 33 x 256 times over, which adds up to nothing; and that with its last one broken.
-    again = next(good[i:i + 4] for i in range(roff, roff + 4 * len(relocs), 4) if good[i + 3] >> 6 == mk816.R_HIGH)
+    again = next(good[i:i + 4] for i in range(roff, roff + 4 * len(relocs), 4) if good[i + 3] >> 6 == read816.R_HIGH)
     b = bytearray(good)
     b[24:28] = len(b).to_bytes(4, "little")
     b += good[roff:roff + 4 * len(relocs)] + again * (33 * 256)
     b[20:24] = (len(relocs) + 33 * 256).to_bytes(4, "little")
-    mk816.read816(bytes(b))
+    read816.read816(bytes(b))
     many = os.path.join(scratch, "MANY.816")
     with open(many, "wb") as f:
         f.write(b)

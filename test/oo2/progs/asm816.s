@@ -1,5 +1,5 @@
-; asm816.s: S7's .816 program in assembly (hw/future/s7-loader.md, "The tests"), built by ca65 and ld65 (prog816.cfg)
-; and made a .816 by tools/mk816.py: two code segments, CODE and CODE2 (a bank of its own), constants, and DATA on a
+; asm816.s: S7's .816 program in assembly (hw/future/s7-loader.md, "The tests"), built by oocc's ca65 and ld65 (prog816.cfg),
+; whose ld65 writes the .816: two code segments, CODE and CODE2 (a bank of its own), constants, and DATA on a
 ; bank's start, which the data bank is at the start. Its direct page holds its variables (ZEROPAGE, linked at 0).
 ;
 ; It says its command line (X and Y at its start), then calls across banks into CODE2, which reaches DATA by the data

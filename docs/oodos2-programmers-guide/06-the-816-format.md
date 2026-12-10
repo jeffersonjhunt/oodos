@@ -7,9 +7,8 @@ program's **segments**, each a run of bytes that goes within one bank wherever O
 each have a bank, its code more than one, and none of it assumes where it was linked. The design record is
 [hw/future/s7-loader.md](../../hw/future/s7-loader.md).
 
-`.816` isn't tied to a compiler or a linker. [`tools/mk816.py`](../../tools/mk816.py) makes one from any linker that
-can put each segment at a base it is given and write each to a file of its own (ld65, ca65's, does), and a linker
-may write one itself, as oocc's ld65 does for C: [how a .816 is made](#how-a-816-is-made) says how. Everything is little-endian. Nothing in the file is
+`.816` isn't tied to a compiler or a linker: any linker may write one. oocc's ld65 does, for C and for assembly
+alike: [how a .816 is made](#how-a-816-is-made) says how. Everything is little-endian. Nothing in the file is
 padding: a reserved field is 0, and a loader refuses one that isn't.
 
 ## The header
@@ -111,45 +110,37 @@ what it was given is freed before `PROC_RUN` returns.
 
 ## How a .816 is made
 
-`tools/mk816.py` (Python 3) makes a `.816` from **any linker's output**, by linking the program more than once at
-bases it chooses and comparing the results byte for byte. Nothing is read from an object format, so the tool needs
-nothing from the linker but two things it already does: put each segment at a base given on its command line, and
-write each segment's bytes to a file of its own.
+oocc's ld65 writes a `.816` itself, as its `o816` output format, from any config whose output file has
+`format = o816`. Each memory area of that file holding bytes is a segment; one of type `ro` is code, one of type
+`rw` data (or BSS, if none of it is in the file), and **the area holding the entry is code whatever its type**, so
+code and data can share one area and one bank. The config's `FORMATS` names the entry, the data bank's segment and
+the stack. ld65 finds the relocations from the expressions themselves: it works out each field with every segment
+at 0, then with each segment moved a page and a bank, and writes a relocation for a field that moves with one
+segment as a high byte, a bank byte or a long address does, refusing anything else by its module and line. A
+segment is page-aligned unless its area is a whole bank, or the area's first segment has `align = $10000` (in the
+config) or `.align $10000` (in the source); then it is bank-aligned, and a 16-bit address into it, or its high
+byte, needs no relocation, since the loader puts it at a bank's start. Any other alignment above a page is refused,
+since the loader wouldn't keep it. oocc's own guide (its `doc/oodos.md`, "Layouts of your own") has the rules in
+full.
 
-1. **The reference link**: segment *i* at bank `$10 + 2i`, `$000000` in it.
-2. For each segment, **a link with it a page higher**, and **one with it a bank higher**.
-3. A byte that differs from the reference's by +1 when its target moves a page is an address's **high byte**; by +1
-   when it moves a bank, a **bank** byte; a high byte with a bank byte after it, which together moved by exactly
-   `$000100` and `$010000`, is a **long** address, its low byte the one before. Anything else that moves (a byte
-   moving with two segments, by 2, or with a segment's size changing between links) is refused, by name and
-   offset, as something no relocation can express.
-4. Each relocated field is written as the reference's value less its target's reference base.
+**Assembly, by oocc's ca65:** [`test/oo2/progs/prog816.cfg`](../../test/oo2/progs/prog816.cfg) is a layout of
+four segments, code, a second bank-aligned code segment, constants, and data with its BSS after it, bank-aligned;
+[`test/oo2/progs/prog1.cfg`](../../test/oo2/progs/prog1.cfg) one of a single bank holding code, constants, data and
+BSS, which is the data bank too. The direct page's variables go in a `ZEROPAGE` at 0 and in no file.
+`tools/toolchain/oocc.sh asm816 PROG.816 CFG prog.s [ca65 options]` assembles and links one; by hand it is:
 
 ```sh
-python3 -I tools/mk816.py -o PROG.816 \
-    --seg code=code --seg code2=code,align=bank --seg rodata=rodata --seg data=data,align=bank,bss=__BSS_SIZE__ \
-    --entry start --dbr data \
-    --link 'ld65 -C prog816.cfg -D B_code={code} -D B_code2={code2} -D B_rodata={rodata} -D B_data={data} prog.o -o {dir}/p -Ln {dir}/p.lbl' \
-    --file '{dir}/p.{seg}' --syms '{dir}/p.lbl'
+ca65 --cpu 65816 -I oodos2/include -o prog.o prog.s
+ld65 -C prog816.cfg -o PROG.816 prog.o
 ```
 
-`--seg NAME=KIND` names each segment, in order, with `bss=` its BSS bytes after its file bytes (a number, a symbol,
-or one symbol less another) and `align=bank` to start on a bank. `--link` is the linker's command, run once a link
-with `{NAME}` each segment's base and `{dir}` a directory of its own; `--file` names the file a segment's bytes are
-in after it; `--syms` the linker's symbol file, in ld65's `-Ln` form (or vlink's `-symfile`), for `--entry` (a symbol,
-or `SEG+N`) and `bss=`. `--stack` and `--dp` set the header's; `--dump FILE` prints a `.816` as the loader reads it.
-
-**ca65 and ld65:** a config with a memory area for each segment, at `B_name` and written to `"%O.name"`; BSS after
-DATA in the same area (`define = yes` gives `__BSS_SIZE__`); the direct page's variables in a `ZEROPAGE` at 0 and in
-no file. [`test/oo2/progs/prog816.cfg`](../../test/oo2/progs/prog816.cfg) is one.
-
-**C, by oocc:** oocc's ld65 writes the `.816` itself (its `o816` output format), by oocc's `oodos.cfg`: each memory
-area a segment, the entry, the data bank's segment and the stack named in its `FORMATS`, and the relocations found as
-`mk816.py` finds them, by linking again with the segments moved. `tools/toolchain/oocc.sh prog816 OUT NAME a.c ...
+**C, by oocc:** oocc's `oodos.cfg` is the layout (`cl65 -t oodos`). `tools/toolchain/oocc.sh prog816 OUT NAME a.c ...
 [-far b.c ...]` builds one ([chapter 4](04-c-wrappers.md#how-a-c-program-is-built)): `-far` files' code goes to a
 second code segment. By `oodos.cfg` no segment is bank-aligned, so a C program's segments go where the loader places
-them. A config of your own can bank-align one, by `align = $10000` on its memory area's first segment, and ld65 then
-writes no relocation for a 16-bit address into it.
+them; a config of your own can bank-align one as above.
+
+`python3 -I tools/read816.py PROG.816` reads a `.816` and checks it as the loader does, and lists its header,
+segments and relocations, or says what the loader would refuse it for (the loader itself says only `E_BADPROG`).
 
 A program in C reaches across banks with nothing special: its pointers are 24 bits, its calls `JSL`, its data
 reached by long addresses. Initialised data holding pointers, to constants, to data or to functions in either code
