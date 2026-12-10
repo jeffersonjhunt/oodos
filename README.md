@@ -71,7 +71,8 @@ emulator's OO-2 kit through ooe-6502's test API, which they take as a package fr
 the API at **0.12.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); 0.12.0's
 `fault_sd_read(unit, lba)` fails a sector of a mounted volume; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.11` from that build's source tree (or
 `OO2_KIT`). They need CMake 3.18, a C++17 compiler, cc65 and Python 3: the build makes the kernel's `BOOT.BIN` and the
-card it boots from (`tools/mkcard.py`). Their C programs, the shell among them, are built by oocc (below). S6's file tests
+card it boots from (`tools/mkcard.py`). Their programs, in C (the shell among them) and in ca65, are built by oocc
+(below), whose ld65 writes each `.816`. S6's file tests
 take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at the commit `OOFS_PIN`
 names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes), by `git archive` into the build tree, and build `OOFS.BIN` from it (by oocc, below): `OOFS_REPO` (a CMake
 cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
