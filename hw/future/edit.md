@@ -71,7 +71,7 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   - the Upcase, Downcase and word-count commands, and raw tabs. These need FreeDOS's changes to D-Flat.
 - **Edit's D-Flat additions it still uses**, done on Edit's side:
   - `ID_CLOSE` is defined in `edit.h`.
-  - Read-only mode (`/R`) is a variable in `edit.c` rather than a field of D-Flat's `cfg`.
+  - Read-only mode (`-R`) is a variable in `edit.c` rather than a field of D-Flat's `cfg`.
   - `strupr` is a small static function.
   - The library's own system menu is used.
   - D-Flat 20's `EDITOR` class already uses the name `EditorProc`, so Edit's procedure of that name is renamed by a
@@ -94,7 +94,7 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
 
 ## What works ##
 
-These are checked by `test_oo2_dflat`, in seven cases:
+These are checked by `test_oo2_dflat`, in eight cases:
 
 - `EDIT Docs/hello.txt` shows the file in a maximized window with its name as the title. The status bar shows the
   line and column.
@@ -117,19 +117,27 @@ These are checked by `test_oo2_dflat`, in seven cases:
   Del then deletes.
 - **Options, Insert** turns overtype on (`OVER` on the status line); **Options, Save options** writes `Edit.cfg` into
   `SYSTEM:/System/Commands/EDIT.APP`; EDIT run again starts in overtype.
-- **`/R`** opens the file read-only: the title says "(viewer mode)", the status line's flag is `R`, and typing changes
-  nothing. **`/B`** gives D-Flat's monochrome colours (the title bar's attribute changes from black on cyan to black on
-  light grey).
+- **`-R`** opens the file read-only: the title says "(viewer mode)", the status line's flag is `R`, and typing changes
+  nothing. **`-b`** (a switch is taken in either case) gives D-Flat's monochrome colours (the title bar's attribute
+  changes from black on cyan to black on light grey).
+- **Names and paths** (2.5): `EDIT hello.txt` in `SYSTEM:/Docs` opens that folder's file; `EDIT /Docs/hello.txt`, a path
+  from the volume's root, opens it from anywhere; and `EDIT /R` is a file `R` in the root, not a switch: EDIT makes it,
+  and File, Save writes it there.
 
+**The switches start with `-`** (the owner, 2026-12-10: on OODOS `-` starts a switch and `/` always starts a path;
+[freeze-2.0.md](freeze-2.0.md#deprecations)). FreeDOS Edit's own `/` switches are its DOS build's; under `OODOS2`
+`classify_args` takes a word starting with `-` as a switch and every other word as a file, and the usage text says
+`-`. Until 2.5's second release candidate the port kept the `/`, so a path from the root was taken for a switch by
+its first letter: `EDIT /file.txt` said `Invalid parameter` and ended, and `EDIT /REL.TXT` opened an empty viewer.
 The options, on OODOS:
 
 | Option | What it does |
 |---|---|
-| `/R` | read-only viewer: no typing, no Save, no New (tested) |
-| `/B` | D-Flat's monochrome colour scheme, for a monochrome screen (tested) |
-| `/I` | D-Flat's reverse colour scheme (not tested; it works as `/B` does) |
-| `/H` | nothing: on DOS it asks for 43 or 50 rows on EGA or VGA; the OO-2's console is 30 rows and stays so |
-| `/?` | the usage text on the console, then EDIT ends |
+| `-R` | read-only viewer: no typing, no Save, no New (tested) |
+| `-B` | D-Flat's monochrome colour scheme, for a monochrome screen (tested) |
+| `-I` | D-Flat's reverse colour scheme (not tested; it works as `-B` does) |
+| `-H` | nothing: on DOS it asks for 43 or 50 rows on EGA or VGA; the OO-2's console is 30 rows and stays so |
+| `-?` | the usage text on the console, then EDIT ends |
 
 Not covered by a test: Options, Display (whose dialog is laid out for DOS's adapters), word wrap and tab sizes, and
 Help's other pages.
@@ -166,7 +174,7 @@ oocc's oodos target.
 - **Printing** and the **DOS shell**: there is no printer device and no shell to drop into.
 - **FreeDOS's changes to D-Flat**: the block commands, raw tabs, the Calendar and the ASCII table. Each could be
   added later, either from its meaning in our library, or under the GPL in Edit's folder.
-- **`/H`** has no meaning on the OO-2 (see the options above).
+- **`-H`** has no meaning on the OO-2 (see the options above).
 
 ## The block commands, assessed ##
 

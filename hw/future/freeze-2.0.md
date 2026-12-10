@@ -363,7 +363,32 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
   call's `E_NOFUNC`.
 - **Limits** os.inc names are minimums, but the names' and the command line's lengths (question 10).
 - **Anything that would break** an existing caller or program, card or volume, or remove anything, goes to the owner
-  first, named, with why.
+  first, named, with why. The one such change decided so far is [below](#deprecations).
+
+## Deprecations ##
+
+**Switches start with `-`; `/` is always a path** (the owner, 2026-12-10: "switches everywhere, change EDIT in 2.5.
+Mark mount and anything legacy using / instead of - as deprecated, add - in 2.6 for them then in 2.7 remove
+support."). OODOS's paths start from a volume's root with `/`, so a `/` switch, as DOS has them, can't be told from a
+path.
+
+| Release | What changes |
+|---|---|
+| 2.5 | EDIT takes `-R`, `-B`, `-I`, `-H` and `-?`, and a word starting with `/` is a file (EDIT was new in 2.5, so nothing that worked before is lost). Every other `/` switch is marked deprecated in the books. Nothing else in the code changes. |
+| 2.6 | Each deprecated switch gets its `-` form beside the `/` one, with the shell's version raised for the shell's commands. |
+| 2.7 | The `/` forms are removed. |
+
+The deprecated `/` switches (2.5), each marked in the [User's Guide](../../docs/oodos2-users-guide/README.md):
+
+- the shell's `MOUNT`: `/RO`, `/U:n`, `/F:format` and `/D`;
+- `OOBASIC` on the system card: `/F:n`, `/S:n`, `/C:n` and `/M:n` (oobasic's repository makes the change; OODOS
+  takes it at its pin).
+
+**The removal in 2.7 is a breaking change the owner chose,** with this notice period of two releases, as an exception
+to "only grow" above: a Startup, a script or a habit that types `MOUNT X: A.IMG /RO` works through 2.6 and fails
+from 2.7. Nothing else is removed by it.
+
+**New commands and programs use `-` only,** from 2.5: no new `/` switch is added anywhere.
 
 ## (d) Deferred and dropped ##
 

@@ -5,7 +5,7 @@ Read this before writing a program, a driver or a test for OODOS on the OO-1. It
 
 This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI
 and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
-OO-2: 2.4, the current release (tag `oodos-2.4`; jobs that wait for FG, OOBASIC's native files), 2.3.1 (tag `oodos-2.3.1`; 2.3 with fast loading) and 2.3 (tag `oodos-2.3`; programs side by side, redirection, OOBASIC), and 2.2 and 2.1
+OO-2: 2.5, the current release (tag `oodos-2.5`; EDIT and D-Flat), 2.4 (tag `oodos-2.4`; jobs that wait for FG, OOBASIC's native files), 2.3.1 (tag `oodos-2.3.1`; 2.3 with fast loading) and 2.3 (tag `oodos-2.3`; programs side by side, redirection, OOBASIC), and 2.2 and 2.1
 (tags `oodos-2.2` and `oodos-2.1`; all add to 2.0's interfaces), and 2.0, which froze them (tag `oodos-2.0`)**; it won't run on the OO-1, and there are no tests of older OODOS.
 **BASIC is the oobasic repository's** (GW-BASIC's code and tests went there, 2026-12-08): OODOS takes it at a pin,
 `OOBASIC_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt), and keeps one quick suite of it, `oo2_basic`.
@@ -141,6 +141,10 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   remove anything, goes to the owner first, named, with why. OODOS never refuses a caller for its version: a program
   detects an addition by the version that brought it (`>=`, never `=`), in `OS_VERSION`'s table of group versions,
   or by the call's `E_NOFUNC`.
+
+  **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
+  deprecated in 2.5, get their `-` forms in 2.6 and are removed in 2.7, and new ones use `-` only
+  ([hw/future/freeze-2.0.md, Deprecations](hw/future/freeze-2.0.md#deprecations)).
 
   **It covers:**
   - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high

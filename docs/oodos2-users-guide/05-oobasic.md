@@ -52,6 +52,10 @@ OOBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
 
 Any other switch with a `:`, or a number out of range, is `Error detected in command line`, and the prompt comes back.
 
+**`/F:n`, `/S:n`, `/C:n` and `/M:n` are deprecated in 2.5; the `-` form comes in 2.6; the `/` form is removed in 2.7**
+(on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
+Deprecations](../../hw/future/freeze-2.0.md#deprecations)).
+
 Started with `&`, OOBASIC waits, with nothing on the screen, until [`FG`](03-commands.md#sh-fg) brings it up
 ([chapter 2](02-volumes-and-programs.md#jobs)).
 

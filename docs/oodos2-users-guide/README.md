@@ -17,6 +17,7 @@ A program's side, the calls the shell makes, is the [OODOS 2.x Programmer's Guid
 | [3. Commands](03-commands.md) | an entry for each of the shell's built-in commands |
 | [4. Making a card](04-making-a-card.md) | the card's files, building one, adding commands and volumes |
 | [5. OOBASIC](05-oobasic.md) | starting it, files, the screen, sound and the devices, and what differs from a PC's and the OO-1's |
+| [6. EDIT](06-edit.md) | the text editor: starting it, its switches, menus, the clipboard, saving, and where its settings are kept |
 
 The conventions are the 1.x books' ([docs/README.md](../README.md#conventions)). What you type is shown as it is
 typed; the shell takes a command's name in either case, and OOFS's names in either case too. Keys are named as
