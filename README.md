@@ -153,3 +153,6 @@ MIT; `EDIT.APP` as a whole, and a system card that carries it, carries it under 
 
 [THIRD-PARTY.md](THIRD-PARTY.md) lists the third-party material here: what, from where, under which licence, in which
 folder.
+
+The One Off names and logos (OODOS, OO-2 and the rest) are trademarks of One Off Endeavors, LLC, not under the
+licence: [TRADEMARKS.md](TRADEMARKS.md).
