@@ -1,7 +1,12 @@
 # EDIT on the OO-2 #
 
 FreeDOS Edit, the text editor FreeDOS ships, ported to OODOS 2.x on oodos's D-Flat ([dflat.md](dflat.md)) and shipped
-as `EDIT.APP`, a bundle in the system card's `/System/Commands`. Typing `EDIT` at the shell starts it with an empty
+as `EDIT.APP`, a bundle in the system card's `/System/Commands`. **From OODOS 2.5.1 it is Edit 1.0** (the owner,
+2026-12-10: it is our fork): `VERSION` is "1.0", its title bar "Edit 1.0" (or "Edit 1.0 (viewer mode)"), its usage's
+first line "Edit 1.0 for OODOS, from FreeDOS Edit 0.7d.", and its About box, "About Edit", says it is Edit 1.0 for
+OODOS, forked from FreeDOS Edit 0.7d by Shaun Raven, Joe Cosentino, Eric Auer, Jeremy Davis and Patric Rufflar
+(contrib.txt's names), built on D-Flat by Al Stevens, under the GNU GPL v2. Its help's first page is titled "Edit
+1.0". `contrib.txt`, `COPYING` and the GPL notices in the source are as they were, with their copyright lines. Typing `EDIT` at the shell starts it with an empty
 window; `EDIT file.txt` opens the file.
 
 ## Licence ##
@@ -57,6 +62,16 @@ run of EDIT reads it (tested: see below).
 
 Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
 
+- **Busy** (2.5.1): opening a file, EDIT calls D-Flat's `WatchIconMessage("Loading...")` where it called `WatchIcon()`,
+  so the status bar says what it is doing.
+- **Loading** (2.5.1): `LoadFile` read a line at a time with `fgets` (about 2 ms a line on the OO-2), grew its
+  buffer by a `DFrealloc` for every line (so the copying grew with the square of the file's size), cleared 1 KB a
+  line, let messages flow on every line, and moved 1 KB for every tab it expanded. Under `OODOS2` it reads the file
+  whole at once and takes its lines from memory, doubles the buffer when it needs more, clears nothing it doesn't
+  read, lets messages flow every 16 lines, moves only the rest of the line for a tab, and looks at each character only
+  in a line with a tab to expand. `COPYING.TXT` (18 KB, 339 lines), from Yes to the text shown, in the machine's
+  time: 2.9 s in 2.5, 1.3 s in 2.5.1 (from the command to the text, less the question's wait: 4.6 s and 3.2 s).
+  D-Flat's own `SETTEXT` of the text is about 0.4 s of what is left.
 - **The command line** comes from `proc_args()`, split into words, and `main` returns rather than calling `exit`.
 - **Paths.** A file named on the command line, or opened from a dialog, is made into a whole path, starting from the
   current folder. Names are split on `/`. There are no wildcards: OODOS has none, so `EDIT *.txt` is one file's name.
@@ -112,7 +127,8 @@ These are checked by `test_oo2_dflat`, in eight cases:
   CR LF, the old file is as it was, and the **Window** menu lists both windows.
 - **The clipboard**: Shift+End selects a line; **Edit, Copy**, then **Edit, Paste** at the end; the line selected again
   and **Edit, Cut**; **Ctrl+V** pastes it once more. **Ctrl+S** saves, and the saved file holds exactly the result.
-- **The mouse**: a click on a menu bar's title opens its menu, a click on an item runs it (Search, Find); a click in
+- **The mouse**: given as one point on the screen, as the Mac app and the web page give it (2.5.1), the pointer is
+  there and a click on File opens its menu; a click on a menu bar's title opens its menu, a click on an item runs it (Search, Find); a click in
   the text moves the cursor there (the status line's line and column); the button held and dragged selects text, which
   Del then deletes.
 - **Options, Insert** turns overtype on (`OVER` on the status line); **Options, Save options** writes `Edit.cfg` into
@@ -120,6 +136,13 @@ These are checked by `test_oo2_dflat`, in eight cases:
 - **`-R`** opens the file read-only: the title says "(viewer mode)", the status line's flag is `R`, and typing changes
   nothing. **`-b`** (a switch is taken in either case) gives D-Flat's monochrome colours (the title bar's attribute
   changes from black on cyan to black on light grey).
+- **Busy** (2.5.1): `EDIT Docs/tabs.txt`, a file of 640 lines with tabs: D-Flat's question about the tabs is drawn and
+  stays as drawn for over two seconds (no cell changes; its No button keeps its colour), with the arrow for a pointer
+  and "Loading..." in the status bar; after Yes, while the file loads, the pointer is the hourglass and the status
+  bar still says "Loading..."; then the text, the arrow, and the status bar's line and column
+  ([dflat.md, "Busy"](dflat.md#the-port-layer)).
+- **The cursor** (2.5.1): moved to a character, it is seen in the frame over the cell (the rows its shape covers
+  differ from the cell's background) in one frame, and the character under it in another, half a blink apart.
 - **Names and paths** (2.5): `EDIT hello.txt` in `SYSTEM:/Docs` opens that folder's file; `EDIT /Docs/hello.txt`, a path
   from the volume's root, opens it from anywhere; and `EDIT /R` is a file `R` in the root, not a switch: EDIT makes it,
   and File, Save writes it there.

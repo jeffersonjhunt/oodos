@@ -63,7 +63,7 @@ menu.
 ; -----------------------------------------
 <MEMOPAD>
 [>>]<Application>
-FreeDOS Edit
+Edit 1.0
 Edit is a multi-window notepad program.
 
 ; -----------------------------------------

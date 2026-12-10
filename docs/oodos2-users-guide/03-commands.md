@@ -750,6 +750,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.5 build 44; ROM BIOS 0.12; the shell 6
+OODOS 2.5.1 build 45; ROM BIOS 0.12; the shell 6
 Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 3, $13 1, $14 1
 ```

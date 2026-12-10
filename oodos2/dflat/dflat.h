@@ -491,6 +491,10 @@ void DrawVector(WINDOW, int, int, int, int);
 void DrawBox(WINDOW, int, int, int, int);
 void DrawBar(WINDOW, enum VectTypes, int, int, int, int);
 WINDOW WatchIcon(void);
+#ifdef OODOS2
+WINDOW WatchIconMessage(const char *);  /* (the OO-2's port) busy, saying what in the status bar (watch.c) */
+PARAM WatchStatus(PARAM);               /* (the OO-2's port) the status bar's message while busy (watch.c) */
+#endif
 
 /* ------------- help box prototypes ------------- */
 void LoadHelpFile(char *);
