@@ -1,0 +1,384 @@
+/* oo2input.c: D-Flat on the OO-2 (hw/future/dflat.md), the keyboard, the mouse and the timers. What D-Flat's
+ * console.c did by the PC's keyboard BIOS (int 16h) and mouse.c by the mouse driver (int 33h), and message.c's timer
+ * interrupt, done by OODOS 2.x's input group ($12) and timing group ($13) (the Programmer's Guide, chapter 7):
+ *
+ * - The program owns the input device, keys and mouse, with INO_TAKE: what is typed is its alone while it runs.
+ * - A key event (its USB usage, the modifiers, the character the card made) becomes the code the PC's BIOS would have
+ *   given D-Flat: the character, or 0x1000 with the key's PC scan code (set 1, its bit 7 set) for a key that makes
+ *   none (keys.h's F1, ALT_X, CTRL_FWD and the rest). The modifiers become the BIOS's shift flags.
+ * - The mouse is relative, its place kept here in pixels and given to D-Flat in cells (8 x 16 pixels), within the
+ *   travel D-Flat sets; the pointer is a sprite (oo2screen.c).
+ * - D-Flat's timers count the PC's ticks, 18.2 a second: they are counted down here from TM_MS's milliseconds.
+ *
+ * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
+ */
+#include "dflat.h"
+#include "os.h"
+
+void dfp_sync(void);
+void dfp_pointer(int x, int y, int shown);
+
+/* ---- the keys ---- */
+
+#define KEYQ 32
+static int keyq[KEYQ];
+static unsigned kq_in, kq_out;
+static unsigned mods;                   /* USB's: bit 0 left Ctrl, 1 left Shift, 2 left Alt, 4-6 the right ones */
+
+/* USB HID usages */
+#define U_A      0x04
+#define U_Z      0x1D
+#define U_1      0x1E
+#define U_0      0x27
+#define U_ENTER  0x28
+#define U_ESC    0x29
+#define U_BS     0x2A
+#define U_TAB    0x2B
+#define U_MINUS  0x2D
+#define U_EQUAL  0x2E
+#define U_F1     0x3A
+#define U_F10    0x43
+#define U_INS    0x49
+#define U_UP     0x52
+#define U_KPENT  0x58
+#define U_KP1    0x59
+#define U_KPDOT  0x63
+
+#define M_CTRL   0x11
+#define M_SHIFT  0x22
+#define M_ALT    0x44
+
+/* A key that makes no character, as getkey() gave it: 0x1000 and the PC scan code with bit 7 set. */
+#define EXT(sc)  (OFFSET | (((sc) | 0x80) & 0xff))
+
+/* The PC's scan codes of the letters a-z. */
+static const unsigned char letter_sc[26] = {
+    0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
+    0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C,
+};
+
+/* The editing keys, USB's $49-$52 (Insert, Home, Page Up, Delete, End, Page Down, Right, Left, Down, Up): their scan
+ * codes, and with Ctrl held (0: the plain one). */
+static const unsigned char nav_sc[10] = { 0x52, 0x47, 0x49, 0x53, 0x4F, 0x51, 0x4D, 0x4B, 0x50, 0x48 };
+static const unsigned char nav_ctrl[10] = { 0, 0x77, 0x84, 0x93, 0x75, 0x76, 0x74, 0x73, 0x91, 0x8D };
+/* The keypad's 1-9, 0 and . without Num Lock: which editing key each is (an index into nav_sc, or 10 for none). */
+static const unsigned char kp_nav[11] = { 4, 8, 5, 7, 10, 6, 1, 9, 2, 0, 3 };
+
+static int nav(unsigned i)
+{
+    if (i > 9)
+        return 0;
+    if (i == 0 && (mods & M_CTRL))
+        return CTRL_INS;
+    if ((mods & M_CTRL) && nav_ctrl[i])
+        return EXT(nav_ctrl[i]);
+    return EXT(nav_sc[i]);
+}
+
+/* A key pressed (or repeating) as D-Flat's code, or 0 for none. */
+static int keycode(const struct in_event *e)
+{
+    unsigned u = e->code;
+    int c = (e->flags & IEF_CHAR) ? e->ch : -1;
+
+    if (u >= U_F1 && u <= U_F10) {
+        unsigned n = u - U_F1;
+        if (mods & M_ALT)
+            return EXT(0x68 + n);
+        if (mods & M_CTRL)
+            return EXT(0x5E + n);
+        if (mods & M_SHIFT)
+            return EXT(0x54 + n);
+        return EXT(0x3B + n);
+    }
+    if (mods & M_ALT) {
+        if (u >= U_A && u <= U_Z)
+            return EXT(letter_sc[u - U_A]);
+        if (u >= U_1 && u <= U_0)
+            return EXT(0x78 + (u - U_1));
+        if (u == U_MINUS)
+            return ALT_HYPHEN;
+        if (u == U_EQUAL)
+            return EXT(0x83);
+        if (u == U_BS)
+            return ALT_BS;
+        if (u == U_INS + 3)             /* Delete */
+            return ALT_DEL;
+    }
+    if (u >= U_INS && u <= U_UP)
+        return nav(u - U_INS);
+    if (u >= U_KP1 && u <= U_KPDOT && c < 0)
+        return nav(kp_nav[u - U_KP1]);
+    switch (u) {
+    case U_ENTER:
+    case U_KPENT:
+        return '\r';
+    case U_ESC:
+        return ESC;
+    case U_BS:
+        return RUBOUT;
+    case U_TAB:
+        return (mods & M_SHIFT) ? SHIFT_HT : '\t';
+    }
+    if ((mods & M_CTRL) && u >= U_A && u <= U_Z)
+        return (int)(u - U_A + 1);
+    return c > 0 ? c : 0;
+}
+
+static void putkey(int c)
+{
+    if (c && kq_in - kq_out < KEYQ)
+        keyq[kq_in++ % KEYQ] = c;
+}
+
+BOOL keyhit(void)
+{
+    return kq_in != kq_out;
+}
+
+int getkey(void)
+{
+    while (!keyhit()) {
+        dfp_poll();
+        dfp_idle();
+    }
+    return keyq[kq_out++ % KEYQ];
+}
+
+/* The BIOS's shift flags from USB's modifiers. */
+int getshift(void)
+{
+    int sk = 0;
+
+    if (mods & 0x20)
+        sk |= RIGHTSHIFT;
+    if (mods & 0x02)
+        sk |= LEFTSHIFT;
+    if (mods & M_CTRL)
+        sk |= CTRLKEY;
+    if (mods & M_ALT)
+        sk |= ALTKEY;
+    return sk;
+}
+
+void beep(void)
+{
+    con_putc(BELL);
+}
+
+/* ---- the mouse ---- */
+
+static int opened;                      /* the input device is the program's */
+static int mx, my;                      /* the pointer, in pixels */
+static int tlf, trt = DFP_COLS * 8 - 1, ttp, tbt = DFP_ROWS * 16 - 1; /* its travel, in pixels */
+static unsigned buttons, releases;
+static int hidden = 1;                  /* the driver's count: shown when 0, hidden below */
+
+static void clampmouse(void)
+{
+    if (mx < tlf)
+        mx = tlf;
+    if (mx > trt)
+        mx = trt;
+    if (my < ttp)
+        my = ttp;
+    if (my > tbt)
+        my = tbt;
+    dfp_pointer(mx, my, opened && hidden == 0);
+}
+
+void resetmouse(void)
+{
+    hidden = 1;
+    mx = DFP_COLS * 4;
+    my = DFP_ROWS * 8;
+    tlf = ttp = 0;
+    trt = DFP_COLS * 8 - 1;
+    tbt = DFP_ROWS * 16 - 1;
+    clampmouse();
+}
+
+BOOL mouse_installed(void)
+{
+    return opened;
+}
+
+int mousebuttons(void)
+{
+    return (int)(buttons & 3);
+}
+
+void get_mouseposition(int *x, int *y)
+{
+    *x = mx / 8;
+    *y = my / 16;
+}
+
+void set_mouseposition(int x, int y)
+{
+    mx = x * 8;
+    my = y * 16;
+    clampmouse();
+}
+
+void show_mousecursor(void)
+{
+    if (hidden < 0)
+        hidden++;
+    if (hidden > 0)
+        hidden = 0;
+    clampmouse();
+}
+
+void hide_mousecursor(void)
+{
+    --hidden;
+    clampmouse();
+}
+
+int button_releases(void)
+{
+    int n = (int)releases;
+
+    releases = 0;
+    return n;
+}
+
+void set_mousetravel(int minx, int maxx, int miny, int maxy)
+{
+    tlf = minx * 8;
+    trt = maxx * 8 + 7;
+    ttp = miny * 16;
+    tbt = maxy * 16 + 15;
+    clampmouse();
+}
+
+/* ---- the events ---- */
+
+#define EVQ 16
+static struct in_event evq[EVQ];
+static unsigned ev_at, ev_n;
+
+/* The input device taken (oo2screen.c's dfp_open calls this). */
+int dfp_input_open(void)
+{
+    struct in_config c;
+
+    if (opened)
+        return 1;
+    if (in_open(INK_KEY | INK_MOUSE, INO_TAKE))
+        return 0;
+    c.which = ICW_MOUSE;
+    c.repeat = c.layout = c.leds = 0;
+    c.mouse = 0;                        /* relative: the place is kept here */
+    c.maxx = c.maxy = 0;
+    c.caps = c.reserved = 0;
+    c.len = sizeof c;
+    in_config(&c);
+    opened = 1;
+    kq_in = kq_out = 0;
+    ev_at = ev_n = 0;
+    buttons = releases = 0;
+    resetmouse();
+    return 1;
+}
+
+void dfp_input_close(void)
+{
+    if (opened) {
+        in_close();
+        opened = 0;
+    }
+}
+
+/* The input device's events taken in, in order, up to and including the first that changes the mouse's buttons or
+ * the modifiers: D-Flat looks at the buttons and the shift flags once a pass, so each change is seen in its own. The
+ * rest wait for the next pass. */
+void dfp_poll(void)
+{
+    unsigned done;
+
+    if (opened) {
+        for (;;) {
+            const struct in_event *e;
+
+            if (ev_at == ev_n) {
+                ev_at = ev_n = 0;
+                if (in_read(evq, EVQ, 0, &done) || done == 0)
+                    break;
+                ev_n = done;
+            }
+            e = &evq[ev_at++];
+            if (e->kind == IEK_KEY) {
+                unsigned was = mods;
+                mods = e->mods;
+                if (!(e->flags & IEF_UP))
+                    putkey(keycode(e));
+                if (mods != was)
+                    break;
+            } else if (e->kind == IEK_MOUSE) {
+                unsigned b = e->code & 3;
+                mx += e->x;
+                my += e->y;
+                clampmouse();
+                if (b != buttons) {
+                    releases += (buttons & ~b) != 0;
+                    buttons = b;
+                    break;
+                }
+            }
+        }
+    }
+    dfp_sync();
+}
+
+/* ---- the timers ---- */
+
+static unsigned long last_ms;
+static unsigned long spare_ms;
+
+int dfp_ticks(void)
+{
+    unsigned long now = tm_ms();
+    int n = 0;
+
+    if (last_ms == 0)
+        last_ms = now;
+    spare_ms += now - last_ms;
+    last_ms = now;
+    while (spare_ms >= 55) {            /* the PC's tick: 1,000 / 18.2 ms */
+        spare_ms -= 55;
+        if (n < 100)
+            n++;
+    }
+    return n;
+}
+
+void dfp_idle(void)
+{
+    proc_yield();
+}
+
+/* ---- console.c's last: Alt+ keys back to their letters ---- */
+
+static int altconvert[] = {
+    ALT_A,ALT_B,ALT_C,ALT_D,ALT_E,ALT_F,ALT_G,ALT_H,
+    ALT_I,ALT_J,ALT_K,ALT_L,ALT_M,ALT_N,ALT_O,ALT_P,
+    ALT_Q,ALT_R,ALT_S,ALT_T,ALT_U,ALT_V,ALT_W,ALT_X,
+    ALT_Y,ALT_Z,ALT_0,ALT_1,ALT_2,ALT_3,ALT_4,ALT_5,
+    ALT_6,ALT_7,ALT_8,ALT_9
+};
+
+int AltConvert(int c)
+{
+    int i, a = 0;
+
+    for (i = 0; i < 36; i++)
+        if (c == altconvert[i])
+            break;
+    if (i < 26)
+        a = 'a' + i;
+    else if (i < 36)
+        a = '0' + i - 26;
+    return a;
+}
