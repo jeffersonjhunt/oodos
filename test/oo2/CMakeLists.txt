@@ -138,9 +138,10 @@ set(READ816 "${OODOS_ROOT}/tools/read816.py")
 file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_ROOT}/oodos2/include/os.h")
 
 # S6: OOFS mounted. oofs at its pin, from its repository into the build tree. The pin is oofs's tag `format-1`, OOFS
-# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), and (build 40) its reads made fast; by hash, since
-# oodos2/Makefile reads the line below as lowercase hex.
-set(OOFS_PIN 60b4ca5f567a528753649b2df21b2cd12056cdee)
+# format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), (build 40) its reads made fast, and OOFS_CRC_EXTERN,
+# which lets OOFS.BIN bring its own CRCs (oodos2/fs/crc.s); by hash, since oodos2/Makefile reads the line below as
+# lowercase hex.
+set(OOFS_PIN f92241bc78ed380ebab8f828192fc69f0e2e698d)
 # (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main (since oocc 1.0.0; for OODOS 2.5),
 # by hash (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that
 # commit's source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md,
@@ -221,6 +222,15 @@ set(CARD_OOFSBIN "${OOCC_BUILD}/oofsbin/OOFS.BIN")
 set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
 add_custom_target(oo2_oofsbin ALL DEPENDS "${CARD_OOFSBIN}")
 message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh)")
+
+# (OODOS 2.6) OOFS.BIN's CRCs, in 65C816 assembly (oodos2/fs/crc.s), run in the package's 65816 core against the
+# host's liboofs, the C they replace.
+add_executable(test_oo2_crc test_oo2_crc.cpp)
+add_dependencies(test_oo2_crc oo2_oofsbin)
+target_link_libraries(test_oo2_crc PRIVATE ooe::test_api oofs_host)
+target_compile_options(test_oo2_crc PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_crc PRIVATE OODOS_OOFS_BIN="${CARD_OOFSBIN}" OODOS_OOFS_LBL="${CARD_OOFSSYM}")
+add_test(NAME oo2_crc COMMAND test_oo2_crc)
 
 # ---- the programs: each a .816 ----------------------------------------------------------------------------------
 # oo2_asm816(NAME SOURCE): progs/SOURCE by oocc's ca65, NAME.816 written by its ld65 (oocc.sh asm816) by prog1.cfg:
