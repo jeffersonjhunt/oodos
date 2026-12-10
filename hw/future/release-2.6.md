@@ -1,8 +1,14 @@
 # OODOS 2.6: `-` switches, faster writes, room for more programs #
 
 Prepared 2026-12-10 on branch `release/2.6`, off main 1581ed3 (build 45, after 2.5.1), on the owner's word that day,
-as [release-2.5.md](release-2.5.md) was. **Status: prepared, not released.** Not merged, not tagged, not uploaded;
-`latest.json` still names 2.5.1.
+as [release-2.5.md](release-2.5.md) was. **Released 2026-12-10** on the owner's word ("a"): merged as oodos main
+946b49d, tagged `oodos-2.6`, the card uploaded. One change after the checks above, at 1a87207: the User's Guide's
+OOBASIC chapter says IOCTL gives Advanced feature, as the source does, not Syntax error. The guide is not on the card,
+so the card is the one checked; the docs gate passed on it.
+
+**Published** 2026-12-10, in https://assets.oneoffendeavors.com/oo-2/oodos/2.6/: `oodos2-2.6.img.gz`,
+`oodos2-2.6.img` and `oodos2-2.6.sha256`, fetched back and checked; the tag `oodos-2.6` on the merge;
+`latest.json` names 2.6, and `oodos-v2-latest.img.gz` is 2.6's.
 
 **OODOS 2.6, build 46.** `OS_TITLE` "OODOS 2.6", `OS_MINOR` 6, `OS_PATCH` 0, `OS_BUILD` 46: the banner's first line
 reads "OODOS 2.6 build 46", `OS_VERSION` returns A `$0206` and `OSV_PATCH` 0, and `VER` says "OODOS 2.6 build 46; ROM
