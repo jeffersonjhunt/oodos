@@ -61,6 +61,9 @@ static void DeleteFile(WINDOW);
 #endif
 static int EditorProc(WINDOW, MESSAGE, PARAM, PARAM);
 static char *NameComponent(char *);
+#ifdef OODOS2
+static void ShowPosition(WINDOW);
+#endif
 static int PrintSetupProc(WINDOW, MESSAGE, PARAM, PARAM);
 static void FixTabMenu(void);
 
@@ -902,7 +905,18 @@ static void SaveFile(WINDOW wnd, int Saveas)
                     }
                 }
             else
+#ifdef OODOS2
+                {
+                /* (the OO-2's port) the status line's "*" taken off now:
+                   it was redrawn only when the cursor next moved, so a
+                   save by Ctrl+S left it showing the text changed */
+                wnd->TextChanged = FALSE;
+                if (wnd == inFocus)
+                    ShowPosition(wnd);
+                }
+#else
                 wnd->TextChanged = FALSE;	/* give up */
+#endif
             }
         else
             {
