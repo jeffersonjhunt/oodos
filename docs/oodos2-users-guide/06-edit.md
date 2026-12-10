@@ -1,0 +1,84 @@
+# 6. EDIT
+
+The text editor on the OO-2's card, from OODOS 2.5: a full-screen editor with menus, several files open at once, the
+keyboard and the mouse. It is FreeDOS Edit 0.7d, ported to OODOS on the D-Flat window library, and it is under the GNU
+GPL, version 2, not the MIT licence of the rest of the system: `COPYING.TXT` and `README.TXT` in its bundle say so,
+and where its source is. The port's design record is [hw/future/edit.md](../../hw/future/edit.md).
+
+## Starting and leaving it
+
+EDIT is a bundle, `EDIT.APP`, in `SYSTEM:/System/Commands`, so it runs by name from any folder:
+
+```
+SYSTEM:/> EDIT
+SYSTEM:/> EDIT notes.txt
+SYSTEM:/Docs> EDIT /Docs/letter.txt
+SYSTEM:/> EDIT WORK:/plan.txt -R
+```
+
+- **With no file,** it opens an empty window, "Untitled".
+- **With a file,** it opens it, each in a window of its own if more than one is named. A name is looked for in the
+  current folder; a path may start from the volume's root (`/Docs/letter.txt`) or name a volume (`WORK:/plan.txt`).
+  A file that isn't there is made when you first save it. There are no wildcards: `*` and `?` are part of a name.
+- **Alt+X**, or File, Exit, ends it. If a window holds changes not yet saved, EDIT asks first whether to save them.
+  The shell's screen comes back as it was.
+
+## Switches
+
+A switch starts with `-`, in either case, and may come before or after the files. A word starting with `/` is always a
+path, never a switch.
+
+| Switch | What it does |
+|---|---|
+| `-R` | Opens the files read-only: the title says "(viewer mode)", the status line shows `R`, and typing changes nothing. |
+| `-B` | Black, white and grey only, for a monochrome screen. |
+| `-I` | The colours reversed. |
+| `-H` | Nothing on the OO-2: the console always has 30 lines. |
+| `-?` | Prints how to start EDIT on the console, and ends. |
+
+## The screen
+
+The top line is the title; below it, the menu bar: **File**, **Edit**, **Search**, **Options**, **Window** and
+**Help**. Each file is in a window of its own, with its name in its title. The bottom line is the status line: the
+cursor's line and column, `INS` or `OVER` for insert or overtype, and `*` while the window holds unsaved changes.
+
+A menu opens with **Alt** and its underlined letter (Alt+F for File), with **F10** and the arrow keys, or with a click
+on its name; an item runs by its letter, by Enter, or by a click. **Escape** closes a menu or a dialog. In a dialog,
+**Tab** moves between its fields and buttons.
+
+## The menus, in brief
+
+- **File:** New (Ctrl+N), a new empty window; Open (Ctrl+O), a dialog listing the current folder's files and folders and
+  the mounted volumes, to move between them and choose a file; Save (Ctrl+S); Save as, the same dialog, for a new name
+  or place; Close, the window; Exit (Alt+X).
+- **Edit:** Undo (Ctrl+Z); Cut (Ctrl+X), Copy (Ctrl+C) and Paste (Ctrl+V); Clear and Delete, the marked text; Paragraph
+  (Alt+P), the paragraph's lines joined and broken again to fit the window.
+- **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change.
+- **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
+  screen's colours (its dialog is laid out for a PC's screens); Save options, below.
+- **Window:** Close all, then the open windows, to choose one.
+- **Help:** help on EDIT's keys and menus, read from `EDIT.HLP` in its bundle, and About.
+
+## Text and the clipboard
+
+Text is marked by holding **Shift** while moving the cursor (Shift+End marks to the line's end), or by dragging the
+mouse with its button held. Cut and Copy put the marked text on the clipboard, and Paste puts it at the cursor, in the
+same window or another. A click in the text moves the cursor there.
+
+## Saving
+
+Save writes the window's file where it came from; Save as asks for a name. Every line, the last one too, is written
+with CR LF at its end, as OODOS's text files and OOBASIC's have them; a file read with LF alone is written back with CR
+LF. If the file can't be written (the volume is full, say), EDIT says so.
+
+## Where its settings are kept
+
+**Options, Save options** writes EDIT's settings (insert or overtype, word wrap, tabs, the colours) to `Edit.cfg` in its
+bundle, and EDIT reads them each time it starts. The bundle is `EDIT.APP` in the current folder if there is one there,
+otherwise `SYSTEM:/System/Commands/EDIT.APP`. A copy of the bundle in a folder of your own therefore keeps settings
+of its own.
+
+## What isn't there
+
+Printing, a DOS shell, the calendar and the ASCII table of FreeDOS Edit, and its upper case, lower case and word count
+of a marked block. Wildcards in names. On DOS, `-H` gave 43 or 50 lines.
