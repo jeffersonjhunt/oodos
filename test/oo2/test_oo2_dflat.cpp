@@ -1028,8 +1028,15 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
         CHECK((glass[7 * 16 + x] != 0) == (x >= 4 && x < 12));
 
     // Done: the file shown, the arrow back, and the busy message gone (EDIT's own line and column in its place).
-    const unsigned first = m.find("1   A line with a tab in it,", 2);
-    CHECK(m.row_has(first + 1, "2   A line with a tab in it,"));
+    // (Each tab to the next column of 4.)
+    const unsigned first = m.find("1   A line with a tab in it,    and another, for EDIT", 2);
+    CHECK(m.row_has(first + 1, "2   A line with a tab in it,    and another, for EDIT"));
+    CHECK(m.row_has(first + 9, "10  A line with a tab in it,    and another, for EDIT"));
+    // Ctrl+End: the file's last lines, whole (it was read in pieces).
+    m.with(U_LCTRL, U_END);
+    const unsigned last = m.find("640 A line with a tab in it,    and another, for EDIT", 2);
+    CHECK(m.row_has(last - 1, "639 A line with a tab in it,    and another, for EDIT"));
+    m.with(U_LCTRL, U_HOME);
     CHECK(m.row_has(STATUS, "Line:    1  Col:   1"));
     CHECK(m.row_lacks(STATUS, "Busy"));
     CHECK(m.sprite(0).image == 0);

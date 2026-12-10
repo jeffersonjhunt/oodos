@@ -644,12 +644,79 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
 
 }
 
+#ifdef OODOS2
+/* (the OO-2's port) the load's buffer grown by doubling, not by each line's
+   1 KB: a realloc copies what was read so far, so a line at a time cost the
+   square of the file's size. Its size is kept in *cap; 0 if `need` is more
+   than the 16-bit size can hold */
+#define LOAD_MAX 0xFFF0U
+static char *LoadRoom(char *Buf, unsigned int *cap, unsigned long need)
+{
+    unsigned long c;
+    if (need <= *cap)
+        return Buf;
+    if (need > LOAD_MAX)
+        return NULL;
+    c = *cap ? (unsigned long)*cap * 2 : 4096UL;
+    if (c < need)
+        c = need;
+    if (c > LOAD_MAX)
+        c = LOAD_MAX;
+    *cap = (unsigned int)c;
+    return DFrealloc(Buf, *cap);
+}
+
+/* (the OO-2's port) the file read whole, at once, then taken a line at a
+   time as fgets would give it: fgets cost about 2 ms a line */
+static char *LoadText;
+static unsigned int LoadLen, LoadAt;
+
+static void LoadWhole(FILE *fp)
+{
+    unsigned int cap = 0, n;
+    char *grown;
+    LoadText = NULL;
+    LoadLen = LoadAt = 0;
+    for (;;)
+        {
+        if ((grown = LoadRoom(LoadText, &cap, (unsigned long)LoadLen+4096)) == NULL)
+            break;
+        LoadText = grown;
+        n = fread(LoadText+LoadLen, 1, 4096, fp);
+        LoadLen += n;
+        if (n < 4096)
+            break;
+        }
+}
+
+static char *LoadGets(char *dst, unsigned int max)
+{
+    unsigned int n = LoadLen - LoadAt;
+    char *nl;
+    if (n == 0)
+        return NULL;
+    if (n > max-1)
+        n = max-1;
+    if ((nl = memchr(LoadText+LoadAt, '\n', n)) != NULL)
+        n = (unsigned int)(nl - (LoadText+LoadAt)) + 1;
+    memcpy(dst, LoadText+LoadAt, n);
+    dst[n] = '\0';
+    LoadAt += n;
+    return dst;
+}
+#endif
+
 /* --- Load the notepad file into the editor text buffer --- */
 static void LoadFile(WINDOW wnd)
 {
     char *Buf = NULL;
     unsigned int recptr = 0;
     FILE *fp;
+#ifdef OODOS2
+    unsigned int cap = 0;   /* (the OO-2's port) Buf's size */
+    unsigned int lines = 0;
+    char *grown;
+#endif
 
     if (!strcmp(wnd->extension, Untitled))
     {
@@ -670,13 +737,32 @@ static void LoadFile(WINDOW wnd)
         int theColumn = 0;
         unsigned int i;
         unsigned int rmax;
+#ifdef OODOS2
+        LoadWhole(fp);
+        while (LoadAt < LoadLen)
+#else
         while (!feof(fp))
+#endif
         {
+#ifdef OODOS2
+            /* (the OO-2's port) messages let flow every 16 lines, not each
+               one; the buffer grown by doubling (LoadRoom) */
+            if ((lines++ & 15) == 0)
+                handshake();
+            rmax = 1024;
+            if ((grown = LoadRoom(Buf, &cap, (unsigned long)recptr+rmax)) == NULL)
+                break;			/* (no more fits in 64 KB) */
+            Buf = grown;
+            LoadGets(Buf+recptr, 512);		/* (no area to clear: the
+                                                   tabs' expansion below
+                                                   reads to the line's 0) */
+#else
             handshake();			/* let messages flow */
             rmax = 1024;
             Buf = DFrealloc(Buf, recptr+rmax);	/* inflate buffer */
             memset(Buf+recptr, 0, rmax);	/* clear new area */
             fgets(Buf+recptr, 512, fp);		/* read more data */
+#endif
 #ifdef OODOS2
             {   /* a line's CR LF, or a lone CR, to LF */
                 char *cr;
@@ -699,6 +785,17 @@ static void LoadFile(WINDOW wnd)
                 expandTabs = (YesNoBox(tMsg))
                    ? 1 : 0;
             }
+#ifdef OODOS2
+            /* (the OO-2's port) a line with no tab to expand: only its
+               column kept, not each character looked at */
+            if (expandTabs != 1 || strchr(Buf+recptr, '\t') == NULL)
+            {
+                char *nl = strrchr(Buf+recptr, '\n');
+                theColumn = nl ? (int)strlen(nl+1)
+                               : theColumn + (int)strlen(Buf+recptr);
+            }
+            else
+#endif
             for (i=0; Buf[recptr+i]; i++)
             {
                 switch (Buf[recptr+i])
@@ -715,8 +812,18 @@ static void LoadFile(WINDOW wnd)
 	                    /* changed extra offset from 5 to 8 for 0.7b */
         	            {
                 	        rmax += 512;
+#ifdef OODOS2
+	                        if ((grown = LoadRoom(Buf, &cap, (unsigned long)recptr+rmax)) == NULL)
+	                        {
+	                            rmax -= 512;    /* (no more fits: left as a tab) */
+	                            theColumn++;
+	                            break;
+	                        }
+	                        Buf = grown;
+#else
 	                        Buf = DFrealloc(Buf, recptr+rmax);
         	                memset(Buf+recptr+rmax-512, 0, 512);
+#endif
                 	    };
                             {   /* limit scope of j */
                                 int j = cfg.Tabs - (theColumn % cfg.Tabs);
@@ -724,7 +831,14 @@ static void LoadFile(WINDOW wnd)
 /* BROKEN 0.7a version:
                                 strcpy(Buf+recptr+i+j, Buf+recptr+i+1);
  */ /* Fixed 0.7b version: */
+#ifdef OODOS2
+				/* (the OO-2's port) the rest of the line moved,
+				   its 0 with it, not the whole 1 KB area */
+				memmove(Buf+recptr+i+j, Buf+recptr+i+1,
+				    strlen(Buf+recptr+i+1)+1);
+#else
 				memmove(Buf+recptr+i+j, Buf+recptr+i+1, rmax-i-j);
+#endif
 /* end of 0.7b fix */
                                 /* ... +1 as we do not copy the \t itself */
                                 memset(Buf+recptr+i, ' ', j);
@@ -743,6 +857,12 @@ static void LoadFile(WINDOW wnd)
         } /* while not eof */
 
 	fclose(fp);
+#ifdef OODOS2
+        free(LoadText);
+        LoadText = NULL;
+        if (Buf == NULL)	/* (an empty file: no line was read) */
+            Buf = DFcalloc(1, 1);
+#endif
         if (Buf != NULL)
         {
             SendMessage(wnd, SETTEXT, (PARAM) Buf, 0); /* paste read text */

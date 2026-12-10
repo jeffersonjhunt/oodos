@@ -59,6 +59,14 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
 
 - **Busy** (2.5.1): opening a file, EDIT calls D-Flat's `WatchIconMessage("Loading...")` where it called `WatchIcon()`,
   so the status bar says what it is doing.
+- **Loading** (2.5.1): `LoadFile` read a line at a time with `fgets` (about 2 ms a line on the OO-2), grew its
+  buffer by a `DFrealloc` for every line (so the copying grew with the square of the file's size), cleared 1 KB a
+  line, let messages flow on every line, and moved 1 KB for every tab it expanded. Under `OODOS2` it reads the file
+  whole at once and takes its lines from memory, doubles the buffer when it needs more, clears nothing it doesn't
+  read, lets messages flow every 16 lines, moves only the rest of the line for a tab, and looks at each character only
+  in a line with a tab to expand. `COPYING.TXT` (18 KB, 339 lines), from Yes to the text shown, in the machine's
+  time: 2.9 s in 2.5, 1.3 s in 2.5.1 (from the command to the text, less the question's wait: 4.6 s and 3.2 s).
+  D-Flat's own `SETTEXT` of the text is about 0.4 s of what is left.
 - **The command line** comes from `proc_args()`, split into words, and `main` returns rather than calling `exit`.
 - **Paths.** A file named on the command line, or opened from a dialog, is made into a whole path, starting from the
   current folder. Names are split on `/`. There are no wildcards: OODOS has none, so `EDIT *.txt` is one file's name.
