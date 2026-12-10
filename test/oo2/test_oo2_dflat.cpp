@@ -36,9 +36,10 @@ namespace
     constexpr uint16_t K_H_FONT = 0x41, K_H_TEXT = 0x42;
     constexpr unsigned COLS = 80, W = 640;
     // USB HID usages
-    constexpr uint8_t U_A = 0x04, U_D = 0x07, U_F = 0x09, U_H = 0x0B, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16,
-                      U_V = 0x19, U_W = 0x1A, U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_TAB = 0x2B,
-                      U_END = 0x4D, U_LCTRL = 0xE0, U_LALT = 0xE2;
+    constexpr uint8_t U_A = 0x04, U_C = 0x06, U_D = 0x07, U_E = 0x08, U_F = 0x09, U_H = 0x0B, U_I = 0x0C, U_N = 0x11,
+                      U_O = 0x12, U_P = 0x13, U_R = 0x15, U_S = 0x16, U_T = 0x17, U_V = 0x19, U_W = 0x1A, U_X = 0x1B,
+                      U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_TAB = 0x2B, U_HOME = 0x4A, U_DEL = 0x4C,
+                      U_END = 0x4D, U_LCTRL = 0xE0, U_LSHIFT = 0xE1, U_LALT = 0xE2;
 
     // D-Flat's colours (config.c's): attribute = foreground | background << 4.
     constexpr uint8_t APPL = 0x17;     // the application window: light grey on blue
@@ -104,6 +105,8 @@ namespace
             }, 15000);
             REQUIRE(shown);
             took((line + " typed to its screen up").c_str(), t);
+            px = 320; // (the port's pointer, at the screen's middle)
+            py = 240;
             text = static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8);
             CHECK(text >= 0x0100 && text <= 0x011F);
         }
@@ -251,11 +254,14 @@ namespace
 
         /// A file's bytes on the card's SYSTEM volume (path from its root): SYSTEM.OOF taken from the card's FAT root
         /// as the OO-2 left it, and the file copied out of it by oofs.
-        std::vector<uint8_t> system_file(const std::string &path) const
+        std::vector<uint8_t> system_file(const std::string &path) const { return volume_file("SYSTEM.OOF", path); }
+
+        /// A file's bytes on a volume the card's FAT root holds (SYSTEM.OOF, WORK.OOF), as system_file.
+        std::vector<uint8_t> volume_file(const std::string &volume, const std::string &path) const
         {
-            const std::vector<uint8_t> oof = fat_file(media->bytes(), "SYSTEM.OOF");
+            const std::vector<uint8_t> oof = fat_file(media->bytes(), volume);
             std::system(("mkdir -p '" + SCRATCH + "'").c_str());
-            const std::string img = SCRATCH + "/SYSTEM.OOF", got = SCRATCH + "/got";
+            const std::string img = SCRATCH + "/" + volume, got = SCRATCH + "/got";
             {
                 std::ofstream f(img, std::ios::binary);
                 f.write(reinterpret_cast<const char *>(oof.data()), static_cast<std::streamsize>(oof.size()));
@@ -309,6 +315,22 @@ namespace
                 rig.run_for(ms(20));
             }
             rig.run_for(ms(50));
+        }
+        /// The mouse to the middle of cell (x, y), from where the pointer is (px, py: in pixels; the port starts it at
+        /// the screen's middle, and a program's start resets it there).
+        int px = 320, py = 240;
+        void to(unsigned x, unsigned y)
+        {
+            const int nx = static_cast<int>(x * 8 + 4), ny = static_cast<int>(y * 16 + 8);
+            move(nx - px, ny - py);
+            px = nx;
+            py = ny;
+        }
+        /// The left button pressed, or let go.
+        void button(bool down)
+        {
+            usb().mouse_buttons(down ? 1 : 0);
+            rig.run_for(ms(80));
         }
         /// The left button clicked.
         void click()
@@ -540,9 +562,6 @@ TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows
     const unsigned first = m.find("Hello from the OO-2.", title);
     CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
     const unsigned status = m.find("Line:    1  Col:   1", first);
-    // (A key pressed in the moment after the status line first shows was lost, in testing: EDIT is still
-    // maximizing the window. A person's first key comes later; the test waits half a second.)
-    m.rig.run_for(ms(500));
 
     // Search, Find: "editor" typed, Enter: the cursor to it, on line 2.
     m.alt(U_S);
@@ -572,7 +591,7 @@ TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows
     m.alt(U_F);
     m.find("Save as");
     m.key(U_S);
-    m.rig.run_for(ms(500));
+    REQUIRE(m.row_lacks(status, "*")); // (the status line's flag for changed text)
 
     // File, New: a second window, untitled. The Window menu lists both.
     m.alt(U_F);
@@ -624,6 +643,219 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
     m.key(U_N);
     REQUIRE(prompt(m));
     CHECK(m.card().handles() == KERNEL_HANDLES);
+}
+
+/// EDIT typed with a file, up with the file shown and its status line: the rows of the file's first line and of the
+/// status line.
+static void edit_up(Demo &m, const std::string &line, unsigned &first, unsigned &status, const char *first_text)
+{
+    m.start_shown(line);
+    REQUIRE(m.row_has(1, "Search"));
+    first = m.find(first_text, 3);
+    status = m.find("Line:    1  Col:   1", first);
+}
+
+TEST(edit_opens_through_folders_and_volumes_and_saves_as_another_name_on_the_other_volume)
+{
+    Demo m;
+    command(m, "MOUNT WORK: WORK.OOF");
+    REQUIRE(prompt(m));
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+
+    // File, Open: D-Flat's dialog in the shell's folder; into Docs, then Notes by the list, inner.txt there.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_O);
+    const unsigned top = m.find("Open File"), path = m.find("SYSTEM:/", top);
+    const unsigned lists = m.find("Volumes:", top) + 1;
+    m.name("Docs");
+    REQUIRE(m.row_has(path, "SYSTEM:/Docs"));
+    m.alt(U_D);
+    m.type("n");
+    m.key(U_ENTER);
+    REQUIRE(m.row_has(path, "SYSTEM:/Docs/Notes"));
+    CHECK(m.find("inner.txt", lists) >= lists);
+    // The other volume by the list: its root, away.txt opened by its name, in a second window.
+    m.alt(U_V);
+    m.type("w");
+    m.key(U_ENTER);
+    REQUIRE(m.row_has(path, "WORK:/"));
+    m.alt(U_F);
+    m.name("away.txt");
+    REQUIRE(m.gone("Open File"));
+    // (Its window opens, then is maximized: its place is taken once its title is on row 2.)
+    REQUIRE(m.row_has(2, "away.txt"));
+    const unsigned away = m.find("On the other volume.", 3);
+    REQUIRE(away == first);
+
+    // A line typed at its end; File, Save as: the dialog where the file is (WORK:/), "copy.txt" typed: written there,
+    // the window's title the new name.
+    m.with(U_LCTRL, U_END);
+    m.type("\rCopied in EDIT.");
+    REQUIRE(m.row_has(away + 1, "Copied in EDIT."));
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    const unsigned save = m.find("Save As", 3); // (the dialog's title; the menu's item is "Save as...")
+    CHECK(m.find("WORK:/", save) > save);
+    m.name("copy.txt");
+    REQUIRE(m.gone("Save As", 3));
+    m.find("copy.txt", 2);
+
+    // The Window menu: hello.txt's window and copy.txt's.
+    m.alt(U_W);
+    const unsigned list = m.find("hello.txt", 3);
+    CHECK(m.find("copy.txt", 3) <= list + 1);
+    m.key(U_ESC);
+
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+    // On WORK: copy.txt, the line added; away.txt as it was.
+    const std::vector<uint8_t> copy = m.volume_file("WORK.OOF", "copy.txt");
+    const std::vector<uint8_t> was = m.volume_file("WORK.OOF", "away.txt");
+    CHECK(std::string(copy.begin(), copy.end()) == "On the other volume.\r\nCopied in EDIT.\r\n");
+    CHECK(std::string(was.begin(), was.end()) == "On the other volume.\n");
+}
+
+TEST(edit_cuts_copies_and_pastes_through_the_clipboard)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+
+    // Shift+End: the first line selected. Edit, Copy. Ctrl+End, Enter, Edit, Paste: the line again, third.
+    m.with(U_LSHIFT, U_END);
+    m.alt(U_E);
+    m.find("Paste", 3);
+    m.key(U_C);
+    m.with(U_LCTRL, U_END);
+    m.key(U_ENTER);
+    m.alt(U_E);
+    m.find("Paste", 3);
+    m.key(U_P);
+    REQUIRE(m.row_has(first + 2, "Hello from the OO-2."));
+
+    // Ctrl+Home, Shift+End: the first line selected again. Edit, Cut: that line empty. Ctrl+End, Enter, Ctrl+V (the
+    // Edit menu's key): it pasted fourth.
+    m.with(U_LCTRL, U_HOME);
+    m.with(U_LSHIFT, U_END);
+    m.alt(U_E);
+    m.find("Paste", 3);
+    m.key(U_T);
+    REQUIRE(m.row_lacks(first, "Hello"));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    m.with(U_LCTRL, U_END);
+    m.key(U_ENTER);
+    m.with(U_LCTRL, U_V);
+    REQUIRE(m.row_has(first + 3, "Hello from the OO-2."));
+
+    // Ctrl+S saves; Alt+X ends EDIT; the file holds the four lines.
+    m.with(U_LCTRL, U_S);
+    REQUIRE(m.row_lacks(status, "*"));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    const std::vector<uint8_t> got = m.system_file("Docs/hello.txt");
+    const std::string want = "\r\nD-Flat's editor read this.\r\nHello from the OO-2.\r\nHello from the OO-2.\r\n";
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  hello.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+TEST(edit_takes_the_mouse_on_its_menus_its_text_and_a_dragged_selection)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+
+    // A click on Search on the menu bar: its menu; a click on Find: the dialog. Escape closes it.
+    m.to(m.col(1, "Search") + 1, 1);
+    m.click();
+    const unsigned find = m.find("Find", 3);
+    m.to(m.col(find, "Find") + 1, find);
+    m.click();
+    m.find("Search Text");
+    m.key(U_ESC);
+    REQUIRE(m.gone("Search Text"));
+
+    // A click on "editor" in the second line: the cursor there (the status line's column).
+    const unsigned ed = m.col(first + 1, "editor");
+    m.to(ed, first + 1);
+    m.click();
+    REQUIRE(m.row_has(status, "Line:    2"));
+    CHECK(m.row_has(status, "Col:  " + std::to_string(ed - m.col(first + 1, "D-Flat") + 1)));
+
+    // The button held at the line's start and dragged over "D-Flat's ", let go; Del: the selection gone.
+    const unsigned d = m.col(first + 1, "D-Flat");
+    m.to(d, first + 1);
+    m.button(true);
+    m.to(d + 9, first + 1);
+    m.button(false);
+    m.key(U_DEL);
+    REQUIRE(m.row_has(first + 1, "editor read this."));
+    CHECK(m.row_lacks(first + 1, "D-Flat"));
+
+    // Alt+X: the question (the text changed); No: EDIT ends.
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+}
+
+TEST(edit_saves_its_options_in_its_bundle_and_reads_them_back_next_time)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    REQUIRE(m.row_has(status, "INS"));
+
+    // Options, Insert: overtype (OVER on the status line). Options, Save options: Edit.cfg in the bundle.
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_I);
+    REQUIRE(m.row_has(status, "OVER"));
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_S);
+    REQUIRE(m.gone("Save options", 3));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    CHECK(!m.system_file("System/Commands/EDIT.APP/Edit.cfg").empty());
+
+    // EDIT again: overtype from the start, from Edit.cfg.
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(m.row_has(status, "OVER"));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
+TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    // /R: the viewer: its title says so, the status line's flag is R, and a key typed changes nothing.
+    edit_up(m, "EDIT /R Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(m.row_has(0, "(viewer mode)"));
+    CHECK(m.row(status).find(" R ") != std::string::npos);
+    // (End after it: once the cursor is at the line's end, the x has been taken, and refused.)
+    m.type("x");
+    m.key(U_END);
+    REQUIRE(m.row_has(status, "Col:  21"));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_lacks(first, "xHello"));
+    const uint16_t colour = m.cell(m.col(0, "FreeDOS") , 0);
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+
+    // /B: D-Flat's monochrome colours: the title's attribute not the colour scheme's.
+    edit_up(m, "EDIT /B Docs/hello.txt", first, status, "Hello from the OO-2.");
+    const uint16_t mono = m.cell(m.col(0, "FreeDOS"), 0);
+    std::printf("  the title's cell: %04X in colour, %04X with /B\n", colour, mono);
+    CHECK((mono >> 8) != (colour >> 8));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
 }
 
 int main()

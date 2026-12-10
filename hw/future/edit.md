@@ -48,8 +48,8 @@ help window's position and size. It was written from what those programs do, not
 
 **Settings.** D-Flat looks for `Edit.cfg` and `Edit.hlp` beside the program, using `Argv[0]`. A program on OODOS
 can't learn its own path, so EDIT works out where its bundle is: `EDIT.APP` in the current folder if there is one,
-otherwise `SYSTEM:/System/Commands/EDIT.APP`. Options, Save options writes `Edit.cfg` into the bundle. That has not
-been tested.
+otherwise `SYSTEM:/System/Commands/EDIT.APP`. Options, Save options writes `Edit.cfg` into the bundle, and the next
+run of EDIT reads it (tested: see below).
 
 ## What the port changed ##
 
@@ -76,6 +76,9 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   - The library's own system menu is used.
   - D-Flat 20's `EDITOR` class already uses the name `EditorProc`, so Edit's procedure of that name is renamed by a
     `#define`.
+- **A fix** (found by the clipboard test): after a save, the status line's `*` (text changed) is taken off at once.
+  Edit redrew the status line only when the cursor next moved, so a save by Ctrl+S, which closes no menu, left the
+  `*` showing until then. A save from the File menu hid this, because closing the menu redraws it.
 
 ### In D-Flat (MIT, ours, small and generic) ###
 
@@ -91,7 +94,7 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
 
 ## What works ##
 
-These are checked by `test_oo2_dflat`, in two cases:
+These are checked by `test_oo2_dflat`, in seven cases:
 
 - `EDIT Docs/hello.txt` shows the file in a maximized window with its name as the title. The status bar shows the
   line and column.
@@ -103,12 +106,37 @@ These are checked by `test_oo2_dflat`, in two cases:
 - **Alt+X** with nothing unsaved ends EDIT. The console is shown again and every handle is closed.
 - **Help, Help for help** opens a help window from `EDIT.HLP` in the bundle, and Escape closes it.
 - Text typed in an untitled window, then **Alt+X**: EDIT asks whether to save; **No** ends it.
+- **File, Open** with the volume `WORK:` mounted: into `Docs`, then `Notes` from the folder list, then `WORK:` from the
+  volume list; a file there opened by its name, in a second window. A line typed, then **File, Save as** in the same
+  dialog, under a new name: the new file on `WORK:` (read back from the card's `WORK.OOF` by `oofs`) holds the text with
+  CR LF, the old file is as it was, and the **Window** menu lists both windows.
+- **The clipboard**: Shift+End selects a line; **Edit, Copy**, then **Edit, Paste** at the end; the line selected again
+  and **Edit, Cut**; **Ctrl+V** pastes it once more. **Ctrl+S** saves, and the saved file holds exactly the result.
+- **The mouse**: a click on a menu bar's title opens its menu, a click on an item runs it (Search, Find); a click in
+  the text moves the cursor there (the status line's line and column); the button held and dragged selects text, which
+  Del then deletes.
+- **Options, Insert** turns overtype on (`OVER` on the status line); **Options, Save options** writes `Edit.cfg` into
+  `SYSTEM:/System/Commands/EDIT.APP`; EDIT run again starts in overtype.
+- **`/R`** opens the file read-only: the title says "(viewer mode)", the status line's flag is `R`, and typing changes
+  nothing. **`/B`** gives D-Flat's monochrome colours (the title bar's attribute changes from black on cyan to black on
+  light grey).
 
-Built, but not covered by the test: the Open and Save As dialogs (`fileopen.c`, already tested with `DFEDIT`), the
-Edit menu's clipboard, the mouse, Options and saving the settings.
+The options, on OODOS:
 
-One thing seen in testing: a key pressed in the half second after EDIT's first screen appears can be lost, because
-EDIT is still maximizing its window. The test waits half a second before its first key.
+| Option | What it does |
+|---|---|
+| `/R` | read-only viewer: no typing, no Save, no New (tested) |
+| `/B` | D-Flat's monochrome colour scheme, for a monochrome screen (tested) |
+| `/I` | D-Flat's reverse colour scheme (not tested; it works as `/B` does) |
+| `/H` | nothing: on DOS it asks for 43 or 50 rows on EGA or VGA; the OO-2's console is 30 rows and stays so |
+| `/?` | the usage text on the console, then EDIT ends |
+
+Not covered by a test: Options, Display (whose dialog is laid out for DOS's adapters), word wrap and tab sizes, and
+Help's other pages.
+
+The first slice's test waited half a second before its first key, because a key typed straight after EDIT's screen came
+up seemed to be lost. That was the port's modifier bug (see "In D-Flat" above), fixed in the same slice; the wait is
+gone, and the tests wait only for what is on the screen.
 
 ## Memory and size ##
 
@@ -138,4 +166,27 @@ oocc's oodos target.
 - **Printing** and the **DOS shell**: there is no printer device and no shell to drop into.
 - **FreeDOS's changes to D-Flat**: the block commands, raw tabs, the Calendar and the ASCII table. Each could be
   added later, either from its meaning in our library, or under the GPL in Edit's folder.
-- **The `/B` and `/R` options** are parsed but have not been tested.
+- **`/H`** has no meaning on the OO-2 (see the options above).
+
+## The block commands, assessed ##
+
+FreeDOS Edit 0.7d added three commands on a marked block: **Upcase block**, **Downcase block** and **Stats of block**
+(lines, words and bytes in a message box). They were left out because FreeDOS put them in its own copy of D-Flat: the
+commands' IDs in `commands.h`, the three functions in `clipbord.c` (about 60 lines of C), and their cases in
+`editbox.c`'s command handling, with read-only mode refusing the first two.
+
+They need nothing from D-Flat that ours lacks: a marked block's first and last line and column are fields of every
+window (`BlkBegLine`, `BlkBegCol`, `BlkEndLine`, `BlkEndCol`), and the text is the window's to change. So they could
+be done in either of two places:
+
+- **In EDIT's own folder (GPL)**, which is the simpler choice. Their IDs would go in `edit.h` (as `ID_CLOSE` does),
+  their work in `EditorProc`'s command cases (EDIT's own edit-box procedure, which already handles Search and
+  Replace), and their menu items and `PrepEditMenu` lines back in. They would go in `CODE`, which has about 31 KB
+  free. A rough size, by comparison with code of the same shape in `edit.c`: 1 to 1.5 KB of code and some 100 bytes
+  of strings. That is no pressure on any bank.
+- **In our D-Flat (MIT)**, written from the meaning, as general edit-box commands any program could use. That code
+  would go in a D-Flat bank (`CODE2` has about 8 KB free, `CODE3` 5.7 KB, `CODE4` 8.9 KB), where room is tighter, and
+  it would make the library differ from D-Flat 20's API.
+
+The recommendation is the first. The commands are an editor's features, not a window library's. If the owner wants
+them, they are a small slice with one test (mark a block, upcase it, check the saved bytes; Stats' message box).
