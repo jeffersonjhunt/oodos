@@ -57,6 +57,8 @@ run of EDIT reads it (tested: see below).
 
 Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
 
+- **Busy** (2.5.1): opening a file, EDIT calls D-Flat's `WatchIconMessage("Loading...")` where it called `WatchIcon()`,
+  so the status bar says what it is doing.
 - **The command line** comes from `proc_args()`, split into words, and `main` returns rather than calling `exit`.
 - **Paths.** A file named on the command line, or opened from a dialog, is made into a whole path, starting from the
   current folder. Names are split on `/`. There are no wildcards: OODOS has none, so `EDIT *.txt` is one file's name.
@@ -120,6 +122,11 @@ These are checked by `test_oo2_dflat`, in eight cases:
 - **`-R`** opens the file read-only: the title says "(viewer mode)", the status line's flag is `R`, and typing changes
   nothing. **`-b`** (a switch is taken in either case) gives D-Flat's monochrome colours (the title bar's attribute
   changes from black on cyan to black on light grey).
+- **Busy** (2.5.1): `EDIT Docs/tabs.txt`, a file of 640 lines with tabs: D-Flat's question about the tabs is drawn and
+  stays as drawn for over two seconds (no cell changes; its No button keeps its colour), with the arrow for a pointer
+  and "Loading..." in the status bar; after Yes, while the file loads, the pointer is the hourglass and the status
+  bar still says "Loading..."; then the text, the arrow, and the status bar's line and column
+  ([dflat.md, "Busy"](dflat.md#the-port-layer)).
 - **Names and paths** (2.5): `EDIT hello.txt` in `SYSTEM:/Docs` opens that folder's file; `EDIT /Docs/hello.txt`, a path
   from the volume's root, opens it from anywhere; and `EDIT /R` is a file `R` in the root, not a switch: EDIT makes it,
   and File, Save writes it there.

@@ -88,6 +88,19 @@ nothing, because D-Flat has no codes for them. Pause is OODOS's Break, as everyw
 sets, and gives D-Flat cells (8 x 16 pixels). The pointer is sprite 0, an 8 x 16 white arrow with a black edge, drawn
 `VDF_FULL` over the text. Show and hide count the way int 33h's do.
 
+**Busy** (OODOS 2.5.1, the owner's design, 2026-12-10). D-Flat's `WatchIcon()` drew a small box at the mouse's place
+whose hand turned on each clock tick, written straight to the screen, over a dialog if one was open (EDIT's "Tabs
+detected" question lost its No button to it). On the OO-2 `watch.c` keeps D-Flat's interface, `WatchIcon()` to start
+being busy and closing the window it returns to end it, and does instead:
+- the pointer, sprite 0, is a 16 x 16 hourglass (our own drawing, in the arrow's black and white), and the arrow again
+  when done (the port's `dfp_busy`);
+- the application's status bar says "Busy..." (or what `WatchIconMessage` is given: EDIT says "Loading..."); what the
+  program gives the status bar meanwhile is kept and shown when done, else it is cleared. This works with no mouse;
+- its window is never shown, so nothing is drawn over a window or a dialog; it holds the keyboard and the mouse, as
+  D-Flat's watch did, so what is typed meanwhile goes nowhere;
+- a modal dialog opened while busy (`DialogBox`, so `YesNoBox`, `MessageBox` and the rest) shows the arrow while it
+  is up, and the hourglass comes back after it. This is done in the library, not in each program.
+
 **Idle.** When D-Flat's queue is empty, `dispatch_message` calls `dfp_idle`, which is `proc_yield`. The program still
 polls: it gives way to other programs on each pass, but it never sleeps.
 
@@ -108,7 +121,8 @@ polls: it gives way to other programs on each pass, but it never sleeps.
 - **Help files.** `helpbox.c` is built, but D-Flat's help comes from a Huffman-compressed `.HLP` file, made by
   `huffc` and `fixhelp`, which are DOS tools. They would need building as host tools (or loading a plain text help
   file instead). The demo has no help file.
-- **The clock.** `watch.c` (the clock in the status bar) uses `time()`. It isn't linked by the demo and not tried.
+- **The clock.** The status bar's clock (`statbar.c`, from `message.c`'s `time_string`) uses `time()`. It isn't
+  tried. (`watch.c` is the busy pointer, above.)
 - **Code pages.** Box-drawing and the other characters above 127 are code page 437, the console's font, so they show
   as D-Flat meant.
 

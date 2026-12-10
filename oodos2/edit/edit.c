@@ -567,7 +567,13 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
 
         } /* actual filename given */
 
+#ifdef OODOS2
+    /* (the OO-2's port) busy: the hourglass, and the status bar says why */
+    wwnd = WatchIconMessage(NewFileName == NULL && strcmp(FileName, Untitled)
+        ? "Loading..." : "Busy...");
+#else
     wwnd = WatchIcon();
+#endif
     wndpos += 2;
     if (NewFileName != NULL)
         Fname = NameComponent(NewFileName);

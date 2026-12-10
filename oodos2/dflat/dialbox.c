@@ -262,6 +262,10 @@ BOOL DialogBox(WINDOW wnd, DBOX *db, BOOL Modal,
     BOOL rtn = FALSE;
     int x = db->dwnd.x, y = db->dwnd.y;
     WINDOW DialogWnd;
+#ifdef OODOS2
+    /* (the OO-2's port) the arrow while a modal dialog is up, even when busy (watch.c), and busy again after */
+    int busy = Modal ? dfp_busy(FALSE) : 0;
+#endif
 
     DialogWnd = CreateWindow(DIALOG,
                         db->dwnd.title,
@@ -286,6 +290,10 @@ BOOL DialogBox(WINDOW wnd, DBOX *db, BOOL Modal,
         SendMessage(DialogWnd, RELEASE_KEYBOARD, 0, 0);
 	    SendMessage(DialogWnd, CLOSE_WINDOW, TRUE, 0);
     }
+#ifdef OODOS2
+    if (busy)
+        dfp_busy(TRUE);
+#endif
     return rtn;
 }
 

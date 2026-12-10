@@ -6,8 +6,8 @@
  * Open and Save As dialogs move between folders and volumes, and the file it saved is read back from the card by oofs.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt
- * and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a volume with away.txt. Each demo says
+ * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
+ * SYSTEM:/Docs/tabs.txt (640 lines with tabs) and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a volume with away.txt. Each demo says
  * "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone while it holds the display): N is
  * its text surface, the card's handle, whose bytes are the cells (a character, then an attribute, 80 a row), read by
  * the test API.
@@ -326,6 +326,34 @@ namespace
             px = nx;
             py = ny;
         }
+        /// Sprite n's entry in the program's sprite table (the card's VIDEO_SPRTAB, $0C): its image, in 256-byte units
+        /// of the image surface, its place in pixels, its depth (0 off) and its width in pixels.
+        struct Sprite
+        {
+            unsigned image = 0, x = 0, y = 0, depth = 0, width = 0;
+        };
+        Sprite sprite(unsigned n) const
+        {
+            const unsigned tab = card().peek(0x0C) | card().peek(0x0D) << 8;
+            const std::vector<uint8_t> e = rig.dp_read(VIDEO_MODULE, static_cast<uint16_t>(tab), n * 8, 8);
+            REQUIRE(e.size() == 8);
+            Sprite s;
+            s.image = e[0] | (e[1] & 0x7F) << 8;
+            s.x = e[2] | (e[3] & 3) << 8;
+            s.y = e[4] | (e[5] & 3) << 8;
+            s.depth = (e[6] >> 2) & 3;
+            s.width = 8u << ((e[7] >> 4) & 3);
+            return s;
+        }
+        /// The image surface's bytes for image `image` (the card's VIDEO_SPRIMG, $40), `len` of them.
+        std::vector<uint8_t> sprite_image(unsigned image, unsigned len) const
+        {
+            const unsigned surf = card().peek(0x40) | card().peek(0x41) << 8;
+            return rig.dp_read(VIDEO_MODULE, static_cast<uint16_t>(surf), image * 256, len);
+        }
+        /// Rows 0 to `rows` - 1's cells, characters and attributes, as the card holds them.
+        std::vector<uint8_t> screen(unsigned rows) const { return rig.dp_read(VIDEO_MODULE, text, 0, rows * COLS * 2); }
+
         /// The left button pressed, or let go.
         void button(bool down)
         {
@@ -904,6 +932,74 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     if (std::string(got.begin(), got.end()) != "Made by EDIT.\r\n")
         std::printf("  R holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
     CHECK(std::string(got.begin(), got.end()) == "Made by EDIT.\r\n");
+}
+
+// Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
+// the "Tabs detected" question's No button), and the busy state left on after a load.
+TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_question)
+{
+    Demo m;
+    constexpr unsigned STATUS = 29;
+    m.start_shown("EDIT Docs/tabs.txt");
+    // The tabs found: D-Flat's question, while EDIT is busy loading. The pointer is the arrow while it waits.
+    const unsigned q = m.find("Tabs detected", 2, 15000);
+    const unsigned buttons = m.find("Yes", q);
+    REQUIRE(m.row_has(buttons, " No ")); // (the dialog drawn, and its focus set, a moment later)
+    m.rig.run_for(ms(300));
+    const unsigned no = m.col(buttons, " No ") + 1;
+    const uint16_t no_cell = m.cell(no, buttons);
+    CHECK(m.row_has(STATUS, "Loading..."));
+    CHECK(m.sprite(0).image == 0);
+    CHECK(m.sprite(0).width == 8);
+    // Over two seconds and more, not a cell above the status bar changes: nothing is drawn over the question.
+    const std::vector<uint8_t> was = m.screen(STATUS);
+    unsigned changed = 0;
+    for (int i = 0; i < 25; ++i)
+    {
+        m.rig.run_for(ms(100));
+        const std::vector<uint8_t> now = m.screen(STATUS);
+        for (size_t b = 0; b < was.size() && b < now.size(); ++b)
+            if (now[b] != was[b] && changed++ < 4)
+                std::printf("  cell (%zu, %zu) changed: %02X to %02X\n", (b / 2) % COLS, b / 2 / COLS, was[b], now[b]);
+    }
+    CHECK(changed == 0);
+    CHECK(m.cell(no, buttons) == no_cell);
+    CHECK(m.sprite(0).image == 0);
+
+    // Yes: the tabs expanded as the file loads. Meanwhile the pointer is the hourglass (16 x 16, its image white and
+    // black, not the arrow's) and the status bar says it is loading.
+    const unsigned long t = m.now();
+    m.key(U_ENTER);
+    std::vector<uint8_t> glass; // the busy pointer's image, as first seen
+    const bool loaded = m.wait([&] {
+        const Demo::Sprite p = m.sprite(0);
+        if (glass.empty() && p.image != 0 && p.width == 16 && m.row(STATUS).find("Loading...") != std::string::npos)
+            glass = m.sprite_image(p.image, 256);
+        return m.row(STATUS).find("Loading...") == std::string::npos;
+    }, 30000);
+    REQUIRE(loaded);
+    m.took("tabs.txt loaded, from Yes", t);
+    REQUIRE(glass.size() == 256);
+    // An hourglass: full across at the top and the foot, narrow at the waist (clear at its sides, drawn in its middle).
+    for (unsigned x = 0; x < 16; ++x)
+    {
+        CHECK(glass[x] != 0);
+        CHECK(glass[15 * 16 + x] != 0);
+    }
+    for (unsigned x = 0; x < 16; ++x)
+        CHECK((glass[7 * 16 + x] != 0) == (x >= 4 && x < 12));
+
+    // Done: the file shown, the arrow back, and the busy message gone (EDIT's own line and column in its place).
+    const unsigned first = m.find("1   A line with a tab in it,", 2);
+    CHECK(m.row_has(first + 1, "2   A line with a tab in it,"));
+    CHECK(m.row_has(STATUS, "Line:    1  Col:   1"));
+    CHECK(m.row_lacks(STATUS, "Busy"));
+    CHECK(m.sprite(0).image == 0);
+    CHECK(m.sprite(0).width == 8);
+
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
 int main()
