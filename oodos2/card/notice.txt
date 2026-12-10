@@ -1,3 +1,5 @@
 Third-party components are covered by their own licences, as stated in their source.
-All other code and assets are Copyright (c) 2024-2026 Jefferson J. Hunt. Released under the MIT License.
+All other code is Copyright (c) 2024-2026 Jefferson J. Hunt. Released under the MIT License.
+One Off Endeavors, OOCS, OO-1, OO-2, OODOS and One Off Emulator, and their logos, are trademarks of
+One Off Endeavors, LLC, used only with its written permission.
 Source: https://github.com/jeffersonjhunt
