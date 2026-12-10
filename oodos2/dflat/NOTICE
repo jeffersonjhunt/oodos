@@ -1,0 +1,44 @@
+D-Flat on the OO-2
+==================
+
+This folder is D-Flat, a text-mode window library, ported to the OO-2 under OODOS 2.x. It is under oodos's MIT
+licence (LICENSE, at the top of this repository).
+
+D-Flat was written by Al Stevens and first published by Dr. Dobb's Journal, in its C Programming column from 1991
+to 1995. Credit for it goes to Al Stevens, and to Dr. Dobb's Journal as its original publisher.
+
+Its last version, 20 (February 1995), says of itself, in its README.DOC:
+
+    "The source files in the DFLAT archive constitute the D-Flat windowing system. This is public domain code. You
+    may use it in your applications without restriction. You may freely distribute source code. It would be nice if
+    you would give credit to Dr. Dobb's Journal as the original publisher of the source code."
+
+Where the source came from
+--------------------------
+
+The D-Flat files here (*.c and *.h in this folder) are version 20's, from:
+
+    https://github.com/ercanersoy/D-Flat, commit 70a7485b53da35089313077a95f99dae6cd621b9
+    ("Add original D-Flat version 20 code", 2017-02-02)
+
+That commit's readme.doc is version 20's README.DOC, word for word the one in the Simtel archive dflat_4g.zip, which
+https://github.com/mooseman/D-Flat carries (commit 69dbf2e41472a4ef2d03de9c881ccf1511eed1a2); 41 of the commit's 62 C
+files and headers are byte for byte that archive's (line endings aside). The other 21 of the archive's were changed
+by a later hand for Watcom C and DOS4GW (its read.me, 1999), with no terms stated: none of those changes is taken
+here. Nothing is taken from FreeDOS EDIT's copy of D-Flat (GPL v2), nor from any other later copy.
+
+No file taken carries a copyright notice or a licence.
+
+What was changed
+----------------
+
+- Every file: CR LF line endings made LF, and the trailing ^Z removed.
+- The port: dflat.h, system.h, keys.h, rect.h, rect.c, message.c, video.c, applicat.c, config.c, menus.c and the
+  files below, each change marked "the OO-2's port" where it is one (OODOS2 is defined), and plain C portability
+  fixes elsewhere (casts between char * and unsigned char *, a declaration split from its first assignment), as
+  hw/future/dflat.md lists.
+- Not taken: console.c and mouse.c (the PC's keyboard, video and mouse BIOS calls, replaced by port/), memopad.c and
+  its help text (the example application), huffc.c, fixhelp.c and htree.c (tools that build help files on DOS),
+  makefile.bcc, memopad.lnk, dflat.doc and readme.doc.
+
+port/ (the OO-2's port layer), demo/ and the Makefile are new, written for OODOS, under the same MIT licence.

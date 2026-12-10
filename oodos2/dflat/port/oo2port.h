@@ -1,0 +1,63 @@
+/* oo2port.h: D-Flat on the OO-2 (hw/future/dflat.md). What dflat.h took from a DOS compiler's headers
+ * (dos.h, conio.h, bios.h, dir.h and the rest), given in OODOS's and oocc's terms, and the port layer's own calls.
+ * dflat.h includes this in place of those headers when OODOS2 is defined (the Makefile defines it).
+ *
+ * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
+ */
+#ifndef OO2PORT_H
+#define OO2PORT_H
+
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+#include <time.h>
+#include <setjmp.h>
+#include <unistd.h>
+
+/* ---- the 16-bit x86's pointer words: a 65C816 pointer is 24 bits, its bank in place of a segment ---- */
+#define far
+#define near
+#define huge
+#define FP_SEG(p)    ((unsigned)((unsigned long)(p) >> 16))
+#define FP_OFF(p)    ((unsigned)(unsigned long)(p))
+#define MK_FP(s,o)   ((void *)(((unsigned long)(s) << 16) | (unsigned)(o)))
+
+/* ---- Borland's stdlib.h had these ---- */
+#ifndef min
+#define min(a,b)     (((a) < (b)) ? (a) : (b))
+#endif
+#ifndef max
+#define max(a,b)     (((a) > (b)) ? (a) : (b))
+#endif
+
+/* ---- dir.h's sizes (an OODOS path is longer than a DOS one: OODOS's own limit is os.h's) ---- */
+#define MAXPATH      128
+#define MAXDRIVE     16
+#define MAXDIR       128
+#define MAXFILE      32
+#define MAXEXT       16
+
+/* ---- the screen: the console's 80 by 30 cells (OODOS 2.x Programmer's Guide, chapter 8) ---- */
+#define DFP_COLS     80
+#define DFP_ROWS     30
+
+/* ---- the port layer (port/oo2screen.c, port/oo2input.c) ---- */
+int dfp_open(void);                     /* the display held, the screen, the input device: 1, or 0 */
+void dfp_close(void);                   /* all given back (the program's end does it too) */
+unsigned dfp_getcell(unsigned off);     /* a cell (character low, attribute high) at a byte offset */
+void dfp_putcell(unsigned off, unsigned c);
+void dfp_toscreen(const void *bf, unsigned off, unsigned len);   /* len bytes of cells */
+void dfp_fromscreen(void *bf, unsigned off, unsigned len);
+void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr); /* a rectangle one line, the new line blank */
+void dfp_poll(void);                    /* the input device's events taken in: once a pass of collect_events */
+int dfp_ticks(void);                    /* the 18.2 Hz ticks since the last call, for D-Flat's timers */
+void dfp_idle(void);                    /* nothing to do: the CPU given up for the rest of the slice */
+unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
+void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
+
+/* ---- dir.h's calls, on OODOS's (port/oo2dos.c; getcwd and chdir are unistd.h's) ---- */
+int getdisk(void);
+void setdisk(int);
+
+#endif

@@ -1,0 +1,82 @@
+# D-Flat on the OO-2 (hw/future/dflat.md): the library, dflat.lib, and its demo, DFDEMO.816, by oocc (cl65 -t oodos
+# -O, the large model), as oodos2/lib's Makefile builds a program. oocc is the pin's (tools/toolchain/oocc.sh builds it
+# the first time and says where), unless OOCC names another build; os.lib is built into OUT unless OSLIB names one:
+#
+#   make OUT=<dir> [OOCC=<oocc's build>] [OSLIB=<os.lib>]   # OUT/dflat.lib, OUT/DFDEMO.816, OUT/DFDEMO.map
+#
+# test/oo2's build runs it for test_oo2_dflat.
+#
+# dflat.lib holds D-Flat's files (this folder, as published but for the port's changes, each marked "the OO-2's
+# port") and the port layer (port/). A program links it with os.lib (oodos2/lib), and takes only the modules it uses.
+#
+# Code: a program's files' CODE segments all go in one bank (oocc's doc/oodos.md, "How much code"), and D-Flat's are
+# more than that, so its files are compiled into code segments of their own, CODE2-CODE4 (each a bank the loader
+# places), by the groups below; the program's own code and the port's stay in CODE.
+#
+# Warnings: the port's and the demo's fail the build, but pointer-sign's (D-Flat's own menu and dialog macros make
+# them). D-Flat's own files, written for 16-bit DOS compilers, make hundreds of pointer-sign warnings and some unused
+# ones; those are turned off for them, and so are const-comparison and unreachable-code, after a look at each
+# (isDerivedFrom's `!= -1`, a real fault under oocc's unsigned enums, is fixed in system.h; popdown.c's
+# SCREENHEIGHT == 25 is only constant here).
+
+OOCC   ?= $(shell sh ../../tools/toolchain/oocc.sh)
+OUT    ?= build
+OSLIB  ?= $(OUT)/os.lib
+CL65   := $(OOCC)/bin/cl65
+AR65   := $(OOCC)/bin/ar65
+
+CFLAGS  := -t oodos -O -DOODOS2 -I . -I port -I ../include
+DFWARN  := -W -pointer-sign,-pointer-types,-unused-var,-unused-param,-unused-set-var,-unused-func,-const-comparison,-unreachable-code
+OWNWARN := -W -pointer-sign
+
+# D-Flat's files in the library, by code segment. Not built yet: direct.c and fileopen.c (DOS's directory calls, to
+# port to OODOS's FS_READDIR), and barchart.c, calendar.c and pictbox.c (the picture box, INCLUDE_PICTUREBOX).
+DF_CODE2 := normal.c window.c message.c video.c rect.c applicat.c dfalloc.c lists.c keys.c config.c sysmenu.c \
+            menu.c menus.c
+DF_CODE3 := textbox.c listbox.c editbox.c editor.c search.c clipbord.c combobox.c
+DF_CODE4 := menubar.c popdown.c dialbox.c dialogs.c msgbox.c button.c checkbox.c radio.c spinbutt.c slidebox.c \
+            text.c box.c statbar.c watch.c helpbox.c decomp.c log.c
+PORT     := port/oo2screen.c port/oo2input.c port/oo2dos.c
+DEMO     := demo/dfdemo.c
+
+obj = $(OUT)/obj/$(basename $(notdir $(1))).o
+
+# A C file to an object, a warning failing it: $(call cc,SOURCE,OBJECT,MORE FLAGS), one shell command.
+cc = $(CL65) $(CFLAGS) $(3) -c -o $(2) $(1) 2> $(2).warn || { cat $(2).warn; exit 1; }; \
+     if [ -s $(2).warn ]; then cat $(2).warn; exit 1; fi
+
+HEADERS := $(wildcard *.h) port/oo2port.h
+
+all: $(OUT)/DFDEMO.816
+
+define dfrule
+$(call obj,$(1)): $(1) $(HEADERS)
+	@mkdir -p $(OUT)/obj
+	@echo "cl65 --code-name $(2) $(1)"
+	@$(call cc,$(1),$$@,--code-name $(2) $(DFWARN))
+endef
+$(foreach f,$(DF_CODE2),$(eval $(call dfrule,$(f),CODE2)))
+$(foreach f,$(DF_CODE3),$(eval $(call dfrule,$(f),CODE3)))
+$(foreach f,$(DF_CODE4),$(eval $(call dfrule,$(f),CODE4)))
+
+define ownrule
+$(call obj,$(1)): $(1) $(HEADERS) ../include/os.h
+	@mkdir -p $(OUT)/obj
+	@echo "cl65 $(1)"
+	@$(call cc,$(1),$$@,$(OWNWARN))
+endef
+$(foreach f,$(PORT) $(DEMO),$(eval $(call ownrule,$(f))))
+
+LIBOBJ := $(foreach f,$(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(PORT),$(call obj,$(f)))
+
+$(OUT)/dflat.lib: $(LIBOBJ)
+	@rm -f $@
+	$(AR65) r $@ $(LIBOBJ)
+
+$(OUT)/os.lib: ../lib/os.c ../lib/oscall.s ../include/os.h
+	$(MAKE) -C ../lib oslib OOCC=$(OOCC) LIBOUT=$(abspath $(OUT))
+
+$(OUT)/DFDEMO.816: $(call obj,$(DEMO)) $(OUT)/dflat.lib $(OSLIB)
+	$(CL65) -t oodos -m $(OUT)/DFDEMO.map -o $@ $(call obj,$(DEMO)) $(OUT)/dflat.lib $(OSLIB)
+
+.PHONY: all
