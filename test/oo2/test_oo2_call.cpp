@@ -337,6 +337,24 @@ TEST(a_kernel_stack_whose_guard_changed_in_a_call_ends_the_program_at_the_calls_
     CHECK(!m.rig.stopped());
 }
 
+// (DS2, hw/future/d2-switch.md; at 2 KB from OODOS 2.6, hw/future/sched.md, section 8) The file stack's guard, its
+// lowest word, checked at each return from OOFS.BIN's C (fs.s's ofs_enter): changed, the kernel's own bug, said and
+// halted. At the prompt no file call is under way, so the word is changed there, as if the C had run over it, and the
+// next file call (the shell's search for the program) finds it.
+TEST(a_file_call_that_overran_the_file_stacks_guard_is_said_and_the_machine_halts)
+{
+    Run m;
+    const uint16_t lo = m.word(label(m, "k_fstk"));
+    REQUIRE(m.word(lo) == K_GUARD); // boot.s's, in the file stack's lowest word
+    m.rig.poke_physical(lo, 0x00);
+    command(m, "HELLO");
+    REQUIRE(m.until("; halted\r\n"));
+    CHECK(m.said("\r\nOODOS: OOFS.BIN overran the file stack's guard at ")); // FK_FSTK's words
+    CHECK(!m.said("Hello from assembly")); // the program never ran
+    m.rig.run_for(ms(10));
+    CHECK(m.rig.stopped());
+}
+
 // ---- (P1) the kernel lock ------------------------------------------------------------------------------------------
 
 // hw/future/sched.md, P1: k_lock is taken at OS_CALL's entry and dropped at its return, and a program's own code runs

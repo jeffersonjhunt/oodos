@@ -201,7 +201,7 @@ start:
         lda     #OWN_KERNEL
         jsr     b0_alloc               ; the kernel's handlers' direct page, a page of the pool
         stx     k_idp
-        ldx     #OS_KSTACK_PAGES       ; S4: the kernel's 8 KB stack from the pool (S3's P8); (P2) the file stack,
+        ldx     #OS_KSTACK_PAGES       ; S4: the kernel's stack from the pool (S3's P8); (P2) the file stack (2 KB),
         lda     #OWN_KERNEL            ;   OOFS.BIN's C's (fs.s's ofs_enter). The boot stays on its own stack, which
         jsr     b0_alloc               ;   is the idle context's when it is done (8)
         A16

@@ -7,7 +7,7 @@
 ;
 ; k_procs holds K_PROCS records; k_cur is the running one's address (in bank 1: P2, its CPU's PC_CUR, 0 while the
 ; CPU is idle). proc_init makes the kernel's own record at boot, ID OWN_KERNEL, with its stack (P2: its own kernel
-; stack, K_KSTK_PAGES from the pool, guarded; the 8 KB boot.s took at S4 is the file stack now) and its direct page
+; stack, K_KSTK_PAGES from the pool, guarded; the stack boot.s took at S4 is the file stack now) and its direct page
 ; OS_DP; boot.s starts it as a thread (sched.s's k_start) that runs the shell. S4's OS_CALL saves a caller's S, D and data bank in the current record (PR_SAVES-PR_SAVEB);
 ; S7's loader makes a program's record, and its end frees what its ID holds (k_owner_free).
 ;
@@ -16,7 +16,7 @@
 ;
 ; (P2: sched.md, sections 1 and 8) k_cur and k_prog are CPU 0's PC_CUR and PC_PROG, labelled: the kernel reads them as
 ; K_CUR and K_PROG. Each process has a kernel stack of its own (PR_KSTK, K_KSTK_PAGES of the pool, OWN_KERNEL's but
-; private: the kernel's own process's taken here), and the 8 KB that was the kernel's stack is the file stack (k_fstk:
+; private: the kernel's own process's taken here), and what was the kernel's stack is the file stack (k_fstk, 2 KB:
 ; OOFS.BIN's C runs on it). The kernel's own process is a thread (boot.s's k_main) on its kernel stack, which is its
 ; only stack: its PR_STACK and PR_STKSZ name it too.
 

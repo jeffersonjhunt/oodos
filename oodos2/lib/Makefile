@@ -3,7 +3,7 @@
 # (the pin's build) and the rest:
 #
 #   make oslib OOCC=<oocc's build> LIBOUT=<dir>                       # LIBOUT/os.lib
-#   make OOCC=<oocc's build> SRC="<a.c> ..." [FAR="<b.c> ..."] NAME=<NAME> OUT=<dir> [OSLIB=<os.lib>]
+#   make OOCC=<oocc's build> SRC="<a.c> ..." [FAR="<b.c> ..."] NAME=<NAME> OUT=<dir> [OSLIB=<os.lib>] [STACK=<n>]
 #                                                                     # OUT/NAME.816, OUT/NAME.map
 #
 # os.lib is os.c (the wrappers, compiled unchanged) and oscall.s (os_call, in ca65), an archive: built once
@@ -11,13 +11,16 @@
 # the large model, links oocc's crt0 and oodos.lib by oodos.cfg, and ld65 writes the .816 itself (o816, format
 # version 1: the Programmer's Guide, chapter 6). FAR's files are compiled with --code-name CODE2, a second code
 # segment (oodos.cfg), which the loader places as it places any segment: TWO.816's far half. Nothing else needs one:
-# oocc's CODE holds a bank. cl65 is called by full path, and finds
+# oocc's CODE holds a bank. STACK, if given, is the header's stack in bytes (cl65 --stack-size; oocc's default, 4096,
+# without it): a program whose deepest use is measured asks for less, so more programs fit bank 0's pool (the shell,
+# hw/future/sched.md, section 8). cl65 is called by full path, and finds
 # oocc's cc65, ca65 and ld65 beside itself: they share cc65's names, which a system cc65 may have on PATH. A compiler
 # warning fails the build, as ld65's do the kernel's.
 
 OOCC   ?=
 SRC    ?=
 FAR    ?=
+STACK  ?=
 NAME   ?= PROG
 OUT    ?= build
 LIBOUT ?= $(OUT)
@@ -40,12 +43,17 @@ $(LIBOUT)/os.lib: os.c oscall.s ../include/os.h
 	$(CL65) -t oodos -c -o $(LIBOUT)/oslib/oscall.o oscall.s
 	$(AR65) r $@ $(LIBOUT)/oslib/os.o $(LIBOUT)/oslib/oscall.o
 
-$(OUT)/$(NAME).816: $(SRC) $(FAR) $(OSLIB)
+# (STACK in a file of its own, rewritten only when it changes: a new stack relinks the program)
+$(OUT)/stack.txt: FORCE
+	@mkdir -p $(OUT); echo '$(STACK)' | cmp -s - $@ || echo '$(STACK)' > $@
+
+$(OUT)/$(NAME).816: $(SRC) $(FAR) $(OSLIB) $(OUT)/stack.txt
 	@mkdir -p $(OUT)/obj
 	@set -e; for f in $(SRC); do o=$(OUT)/obj/$$(basename $$f .c).o; \
 	    echo "cl65 $$f"; $(call cc,$$f,$$o); done
 	@set -e; for f in $(FAR); do o=$(OUT)/obj/$$(basename $$f .c).o; \
 	    echo "cl65 --code-name CODE2 $$f"; $(call cc,$$f,$$o,--code-name CODE2); done
-	$(CL65) -t oodos -m $(OUT)/$(NAME).map -o $@ $(patsubst %.c,$(OUT)/obj/%.o,$(notdir $(SRC) $(FAR))) $(OSLIB)
+	$(CL65) -t oodos $(if $(STACK),--stack-size $(STACK)) -m $(OUT)/$(NAME).map -o $@ $(patsubst %.c,$(OUT)/obj/%.o,$(notdir $(SRC) $(FAR))) $(OSLIB)
 
-.PHONY: all oslib
+.PHONY: all oslib FORCE
+FORCE:
