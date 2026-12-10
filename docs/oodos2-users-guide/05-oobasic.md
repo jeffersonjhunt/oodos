@@ -34,26 +34,26 @@ much is left. **SYSTEM** (p. 339) closes the files and goes back to the shell, w
 program and keep it, press **^C**, as Ctrl-Break on a PC.
 
 ```
-OOBASIC [name] [/F:n] [/S:n] [/C:n] [/M:n]
+OOBASIC [name] [-F:n] [-S:n] [-C:n] [-M:n]
 ```
 
 - **name** is a program to load and run at once, as `RUN "name"` would; the heading isn't shown then. It may be a path
   ([below](#files-and-folders)), as the shell's Tab completes one: `OOBASIC TUNE`, `OOBASIC /Demos/TUNE.BAS`,
   `OOBASIC "My program.BAS"`. If it can't be loaded, OOBASIC says why and ends.
-- **The switches** follow, in any order. A `/` starts one only if a letter and a `:` come after it; any other is
-  part of the name.
+- **The switches** follow, in any order. A `-` starts one if it begins a word and a letter and a `:` come after it,
+  so a name may hold a `-` (`MY-GAME.BAS`); a `/` is always part of the name or its path.
 
 | Switch | On the OO-2 |
 |---|---|
-| `/F:n` (p. 220) | Read and ignored. Three files may be open, #1 to #3, as with the PC's default. |
-| `/S:n` (p. 221) | The longest record a random file may have, its LEN, 1 to 32,767; 128 without it. An OPEN with no LEN takes the smaller of 128 and n. |
-| `/C:n` (pp. 170, 175, C-4) | Read and ignored: the serial port's buffer is OODOS's. |
-| `/M:n` (B-5) | The top of BASIC's memory, up to `&HFFFF`, as `CLEAR ,n` sets it ([below](#call-calls-and-usr)). Its second value isn't taken. |
+| `-F:n` (p. 220) | Read and ignored. Three files may be open, #1 to #3, as with the PC's default. |
+| `-S:n` (p. 221) | The longest record a random file may have, its LEN, 1 to 32,767; 128 without it. An OPEN with no LEN takes the smaller of 128 and n. |
+| `-C:n` (pp. 170, 175, C-4) | Read and ignored: the serial port's buffer is OODOS's. |
+| `-M:n` (B-5) | The top of BASIC's memory, up to `&HFFFF`, as `CLEAR ,n` sets it ([below](#call-calls-and-usr)). Its second value isn't taken. |
 
 Any other switch with a `:`, or a number out of range, is `Error detected in command line`, and the prompt comes back.
 
-**`/F:n`, `/S:n`, `/C:n` and `/M:n` are deprecated in 2.5; the `-` form comes in 2.6; the `/` form is removed in 2.7**
-(on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
+**Since 2.6** the switches start with `-`. **Deprecated:** the older `/F:n`, `/S:n`, `/C:n` and `/M:n` still work in
+2.6, and are removed in 2.7 (on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
 Deprecations](../../hw/future/freeze-2.0.md#deprecations)).
 
 Started with `&`, OOBASIC waits, with nothing on the screen, until [`FG`](03-commands.md#sh-fg) brings it up

@@ -112,7 +112,7 @@ A CP/M disk image on the card, an OODOS 1.x drive's (`oodos-8m`, `oodos-32m`, `o
 disk's (`apple-do`), the formats oodos's `diskdefs` gives cpmtools, is mounted **one user area at a time**, for data
 exchange: [`FS_MOUNT`](03-function-reference.md#os-0300) with
 `FSM_CPM`, `MTB_USER` 0-15 and `MTB_FORMAT` a format's name, or 0 to find the format by the image's size (each
-format is one size: 8 MB, 32 MB, 128 KB and 140 KB). The shell's `MOUNT` takes `/U:n` and `/F:format`, and mounts an
+format is one size: 8 MB, 32 MB, 128 KB and 140 KB). The shell's `MOUNT` takes `-U:n` and `-F:format`, and mounts an
 image that isn't OOFS as user 0 by its size. A volume of it is a **flat folder**: its root holds the user area's
 files, and nothing else. 1.x's programs on it are files to copy or read; OODOS doesn't run them
 ([`PROC_RUN`](03-function-reference.md#os-0400) is `E_UNSUPP`).
