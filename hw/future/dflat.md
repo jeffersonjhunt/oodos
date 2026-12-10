@@ -105,11 +105,13 @@ the screen's middle.
 (`IE_CODE`), not a press or a release: the USB card keeps only the buttons' state (`MBTN`), and its mouse interrupt says
 something changed. The port takes the events in order and stops a pass at each change of the buttons, so a press and
 its release that come in one `IN_READ` (a quick click, inside one pass) reach D-Flat as the press, then the release.
-What no program can see is a press let go before the kernel's handler has read the card: on the emulator, about 30-60
-µs of the machine's time at 10 MHz. The web page on a slow host can do that: it gives the card the browser's press and
-release as they come, and when both come between two of its runs of the machine, the card's buttons are as they were,
-and the click is gone below OODOS. Holding a change of the buttons on the card until the machine has read the last one
-(as the card already paces queued keys) would keep it; that is the emulator's change, not OODOS's.
+A press and its release given to the card back to back, with no machine time between, are seen too: the web page on a
+slow host does that when the browser's press and release both come between two of its runs of the machine. Until
+ooe-6502 456d258 the card then made the release before the kernel's handler had read the press (about 30-60 µs of the
+machine's time at 10 MHz), and the click was gone below OODOS. The emulator's USB card now paces button changes as a
+real mouse's reports are paced: it makes a change once the machine has read the last one and 1 ms has passed, holding
+the rest in order, as it already paced queued keys. Nothing in OODOS or the port changed for it; `test_oo2_dflat` has a
+click given back to back opening EDIT's File menu.
 
 D-Flat's push button, pressed by the mouse, waits for the buttons to be let go (`WAITMOUSE`, `waitformouse`). It asked
 `mousebuttons()`, which on the OO-2 is the port's note of the buttons, brought up to date only by a pass, so a click
