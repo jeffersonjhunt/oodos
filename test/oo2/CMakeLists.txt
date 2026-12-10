@@ -9,9 +9,9 @@
 # oo2/0.11, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
 #
 # S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
-# BOOT.BIN (make, with ca65 and ld65) and the card holding it alone (tools/mkcard.py, with Python 3), into this build
-# tree: with no OOFS.BIN and no SYSTEM.OOF, the kernel comes to its console. S3's allocator test (test_oo2_mem) runs
-# BOOT.BIN's own allocator in the package's 65816 core, with no machine.
+# BOOT.BIN (make, with oocc's ca65 and ld65) and the card holding it alone (tools/mkcard.py, with Python 3), into this
+# build tree: with no OOFS.BIN and no SYSTEM.OOF, the kernel comes to its console. S3's allocator test (test_oo2_mem)
+# runs BOOT.BIN's own allocator in the package's 65816 core, with no machine.
 #
 # The tests of the stages that run programs, S4's (test_oo2_call), S5's (test_oo2_blk), S6's (test_oo2_fs), S7's
 # (test_oo2_run), the key queue's (test_oo2_kbd) and the clock's (test_oo2_rtc), boot one card (progcard.img, made
@@ -70,19 +70,30 @@ target_compile_options(test_oo2_monitor PRIVATE -Wall -Wextra)
 target_compile_definitions(test_oo2_monitor PRIVATE OODOS_OO2_KIT="${OO2_KIT}")
 add_test(NAME oo2_monitor COMMAND test_oo2_monitor)
 
-# S2: the kernel's BOOT.BIN, its labels, and the card that holds it alone.
+# S2: the kernel's BOOT.BIN, its labels, and the card that holds it alone. The kernel is assembled and linked by
+# oocc's ca65 and ld65 (the owner, 2026-12-09): its Makefile takes oocc at OOCC_PIN (below) from
+# tools/toolchain/oocc.sh, given OOCC_REPO as the rest of oocc's commands are (below, DS1).
 find_program(OODOS_MAKE make REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(OODOS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(OOCC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oocc")
+set(OOCC_SH "${OODOS_ROOT}/tools/toolchain/oocc.sh")
+if(DEFINED OOCC_REPO)
+    set(OOCC_ENV_VARS "OOCC_REPO=${OOCC_REPO}")
+    set(OOCC_ENV ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS})
+else()
+    set(OOCC_ENV_VARS)
+    set(OOCC_ENV)
+endif()
 set(KERNEL_DIR "${OODOS_ROOT}/oodos2/kernel")
 set(KERNEL_BUILD "${CMAKE_CURRENT_BINARY_DIR}/kernel")
 file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS "${KERNEL_DIR}/*.s" "${KERNEL_DIR}/*.inc" "${KERNEL_DIR}/*.cfg"
      "${OODOS_ROOT}/oodos2/include/os.inc")
 add_custom_command(
     OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl"
-    COMMAND "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
+    COMMAND ${OOCC_ENV} "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
     DEPENDS ${KERNEL_SOURCES} "${KERNEL_DIR}/Makefile" "${OODOS_ROOT}/oo2/backplane.inc" "${OODOS_ROOT}/oo2/bios.inc"
-            "${OODOS_ROOT}/oo2/font/vga8x16.bin"
+            "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
     COMMENT "BOOT.BIN, OODOS 2.x's kernel")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card.img"
@@ -195,19 +206,10 @@ set_target_properties(oofs.tool PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON 
 file(GLOB FS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS "${FS_DIR}/*")
 # (DS1, hw/future/d2-switch.md) oocc at OOCC_PIN, built natively from its source and cached per pin by
 # tools/toolchain/oocc.sh (OOCC_REPO, or the environment's, default ~/workspace/oocc: read by git archive, never
-# changed), and called by full path only, never on PATH: its tools share cc65's names, and the kernel is the system's
-# cc65's. The OOFS.BIN the cards carry (oocc's large model at -O), its link's labels (test_oo2_fs reads them:
-# fs_rig.h), the shell and the test programs, in C and in ca65, are oocc's.
-set(OOCC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oocc")
+# changed), and called by full path only, never on PATH: its tools share cc65's names, which a system cc65 may have
+# there. The kernel (above), the OOFS.BIN the cards carry (oocc's large model at -O), its link's labels (test_oo2_fs
+# reads them: fs_rig.h), the shell and the test programs, in C and in ca65, are oocc's.
 file(CONFIGURE OUTPUT "${OOCC_BUILD}/pin.txt" CONTENT "${OOCC_PIN}\n${OOFS_PIN}\n") # (touched only when a pin moves)
-set(OOCC_SH "${OODOS_ROOT}/tools/toolchain/oocc.sh")
-if(DEFINED OOCC_REPO)
-    set(OOCC_ENV_VARS "OOCC_REPO=${OOCC_REPO}")
-    set(OOCC_ENV ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS})
-else()
-    set(OOCC_ENV_VARS)
-    set(OOCC_ENV)
-endif()
 add_custom_command(
     OUTPUT "${OOCC_BUILD}/oofsbin/OOFS.BIN" "${OOCC_BUILD}/oofsbin/OOFS.lbl" "${OOCC_BUILD}/oofsbin/OOFS.map"
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" oofs "${OOFS_SRC}" "${OOCC_BUILD}/oofsbin"

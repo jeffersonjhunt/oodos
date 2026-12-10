@@ -13,12 +13,14 @@
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
 #      the RSXs, OOLIB, OOUI, the examples), OODOS.SYS and its test programs (make -C oodos/sys), OOLDR
 #      (make -C oodos/ldr) and the books' examples (make -C docs/examples); and OODOS 2.x's kernel, BOOT.BIN
-#      (make -C oodos2/kernel, ld65's warnings fatal; native code, so not through the rules gate, which is 1.x's);
+#      (make -C oodos2/kernel, by oocc's ca65 and ld65, built first: tools/toolchain/oocc.sh; ld65's warnings fatal;
+#      native code, so not through the rules gate, which is 1.x's);
 #   3. make -C oodos/sys check (mksys.py's tests);
 #   4. the BDOS model's own tests, with its RAM card (oodos/test/test_model.py, test/sd/oodos-ram.sparse);
 #   5. the Guides against the sources they describe, then the check's own tests (make -C docs check);
 #   6. no clock figure written as a number where HZ should be (tools/clock_literals.py);
-#   7. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles (tools/oo2_refresh.py --check);
+#   7. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles by oocc's ca65
+#      (tools/oo2_refresh.py --check);
 #   8. OODOS 2.x's system call names, oodos2/include's os.inc and os.h, the same (tools/os_names.py); (DS3,
 #      hw/future/d2-switch.md) their blocks the same, every struct's sizeof and offsets in os.h under oocc against
 #      os.inc's (tools/os_layout.py, oocc built first: tools/toolchain/oocc.sh); and tools/read816.py's own tests
@@ -33,11 +35,12 @@
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped;
 #
-# Needs cc65 (ca65, ld65, ar65), Python 3, and oocc's repository (OOCC_REPO, default ~/workspace/oocc; a C compiler
-# and make to build it, no network) from step 8; step 9 CMake, a C++17 compiler, and Docker for oodos-cpmtools:dev,
-# which build.sh cpmtools builds the first time (its apt the only network used). Not here yet, as they need
-# the emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case) and
-# the books' examples on the emulator (test/test_docs_examples.cpp with test/oodos_rig.h).
+# Needs cc65 (ca65, ld65, ar65) for OODOS 1.x's programs in step 2, Python 3, and oocc's repository (OOCC_REPO,
+# default ~/workspace/oocc; a C compiler and make to build it, no network) for the kernel in step 2 and from step 7;
+# step 9 CMake, a C++17 compiler, and Docker for oodos-cpmtools:dev, which build.sh cpmtools builds the first time
+# (its apt the only network used). Not here yet, as they need the emulator's sources (the ooe-6502 repository's since
+# the split): make -C oodos check (its run6502 case) and the books' examples on the emulator
+# (test/test_docs_examples.cpp with test/oodos_rig.h).
 set -u
 mode=all
 case ${1:-} in
@@ -87,7 +90,8 @@ programs() {
         make -s -C "$root/oodos/sys" BUILD="$build/sys" &&
         make -s -C "$root/oodos/ldr" BUILD="$build/ldr" &&
         make -s -C "$root/docs/examples" BUILD="$build/examples" &&
-        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel"
+        oocc=$(sh "$root/tools/toolchain/oocc.sh") &&             # (the kernel: oocc's ca65 and ld65)
+        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel" OOCC="$oocc"
 }
 
 step test-map python3 -I "$root/tools/test_map.py" check

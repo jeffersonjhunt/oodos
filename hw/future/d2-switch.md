@@ -476,6 +476,9 @@ with ld65's overflow error as the guard; 6, the shell's size accepted, the lean 
 after the first release that passes on oocc; 8, `mk816.py` kept for now; 9, the kernel, 1.x and GW-BASIC on the
 system's cc65 2.19; 10, the asks passed to oocc's agent (by the owner), ask 1 before DS2. DS1 starts after P4 merges.
 
+(2026-12-09) Answer 9, for the kernel: the owner moved BOOT.BIN to oocc's ca65 and ld65 at `OOCC_PIN`
+(`chore/kernel-oocc`; the same bytes as cc65 2.19's). 1.x stays on the system's cc65 2.19.
+
 ## DS1, as built (`feat/ds1-oocc-pin`, 2026-12-07) ##
 
 - **The pin:** `OOCC_PIN` `3b32b042706015b0f76065e6b67258169a314e7d` (oocc `main`, C6(b) merged), beside `OOFS_PIN`.

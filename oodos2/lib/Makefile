@@ -12,8 +12,8 @@
 # version 1: the Programmer's Guide, chapter 6). FAR's files are compiled with --code-name CODE2, a second code
 # segment (oodos.cfg), which the loader places as it places any segment: TWO.816's far half. Nothing else needs one:
 # oocc's CODE holds a bank. cl65 is called by full path, and finds
-# oocc's cc65, ca65 and ld65 beside itself: they share cc65's names, and the kernel is built by the system's cc65
-# 2.19. A compiler warning fails the build, as ld65's do the kernel's.
+# oocc's cc65, ca65 and ld65 beside itself: they share cc65's names, which a system cc65 may have on PATH. A compiler
+# warning fails the build, as ld65's do the kernel's.
 
 OOCC   ?=
 SRC    ?=
