@@ -509,30 +509,33 @@ OODOS 2.0
 ```
 MOUNT
 MOUNT NAME: FILE
-MOUNT NAME: FILE /RO
-MOUNT NAME: FILE /U:n
-MOUNT NAME: FILE /F:format
-MOUNT NAME: /D
+MOUNT NAME: FILE -RO
+MOUNT NAME: FILE -U:n
+MOUNT NAME: FILE -F:format
+MOUNT NAME: -D
 ```
 
-The switches after `FILE` go in any order: `MOUNT OLD: A.IMG /U:3 /F:oodos-8m /RO`.
+The switches after `FILE` go in any order, their letters in either case: `MOUNT OLD: A.IMG -U:3 -F:oodos-8m -RO`.
+`FILE` is always the word after the name, so a file whose name starts with `-` is given as it is (`MOUNT X: -X.IMG`),
+but for one named `-D`, which is given from the card's root: `MOUNT X: /-D`.
 
-**`/RO`, `/U:n`, `/F:format` and `/D` are deprecated in 2.5; the `-` form comes in 2.6; the `/` form is removed in
-2.7** (on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
+**Deprecated: `/RO`, `/U:n`, `/F:format` and `/D`,** the `/` forms of the switches, still work as their `-` forms do,
+and are removed in 2.7 (on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
 Deprecations](../../hw/future/freeze-2.0.md#deprecations)). A Startup that mounts with one of them should change to
-the `-` form once 2.6 has it.
+the `-` form.
 
 #### Output
 
-Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, for a CP/M image its user area and format, `read-only` if it is, and its label. With a name and a file: the image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `/RO` mounts it read-only (said with `, read-only` before the closing bracket). An OOFS image is mounted as itself; any other is taken for a **CP/M image** (an OODOS 1.x drive, or an Apple II CP/M disk) and its user area 0 mounted, its format found by its size, said as `NAME: mounted (FILE, CP/M user 0, oodos-8m)`. `/U:n` mounts the CP/M image's user area `n` (0-15) instead; `/F:format` names its format (`oodos-8m`, `oodos-32m`, `oodos-ram` or `apple-do`), for an image whose size doesn't say. Two user areas of one image may be mounted at once, under two names. A CP/M volume is one folder of files with CP/M's names (8 characters, a dot, 3 more): `MKDIR` on it says `the volume can't do that`, and its programs, 1.x's, aren't run, only copied and read. With `/D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
+Alone: each volume mounted, a line each: its name, its size and free space, its files and folders, for a CP/M image its user area and format, `read-only` if it is, and its label. With a name and a file: the image `FILE` on the card's FAT side mounted as `NAME:`, said as `NAME: mounted (FILE)`; `-RO` mounts it read-only (said with `, read-only` before the closing bracket). An OOFS image is mounted as itself; any other is taken for a **CP/M image** (an OODOS 1.x drive, or an Apple II CP/M disk) and its user area 0 mounted, its format found by its size, said as `NAME: mounted (FILE, CP/M user 0, oodos-8m)`. `-U:n` mounts the CP/M image's user area `n` (0-15) instead; `-F:format` names its format (`oodos-8m`, `oodos-32m`, `oodos-ram` or `apple-do`), for an image whose size doesn't say. Two user areas of one image may be mounted at once, under two names. A CP/M volume is one folder of files with CP/M's names (8 characters, a dot, 3 more): `MKDIR` on it says `the volume can't do that`, and its programs, 1.x's, aren't run, only copied and read. With `-D`: the volume unmounted, after what was waiting is written; nothing said. The colon after the name may be left out.
 
 #### Errors
 
-`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `/F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: NAME: not found` (to unmount: no volume of that name), `MOUNT: /U:16? (a user area is 0-15)`, `MOUNT: /X? (/RO, /U:n, /F:format, or /D alone)`.
+`MOUNT: FILE: not found` (no such file on the card), `MOUNT: FILE: not an OOFS or CP/M volume OODOS reads` (neither, or a CP/M image of no format's size: name it with `-F:`), `MOUNT: FILE: the name is taken` (a volume of that name is mounted), `MOUNT: FILE: in use` (that file, or that user area of it, is mounted already), `MOUNT: FILE: an argument is out of range` (a format OODOS doesn't know), `MOUNT: FILE: too many open (a table is full)` (8 are mounted), `MOUNT: NAME: in use` (to unmount: a file open on it), `MOUNT: NAME: not found` (to unmount: no volume of that name), `MOUNT: -U:16? (a user area is 0-15)`, `MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)`.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; the `-` forms of its switches in 2.6 (the shell's version 6), the `/` forms deprecated in 2.5 and removed
+in 2.7
 
 #### Status
 
@@ -548,7 +551,7 @@ SYSTEM:   2048 KB, 1931 KB free; 4 files, 3 folders; "System"
 APPS:     512 KB, 408 KB free; 8 files, 4 folders; "Apps"
 SYSTEM:/> MOUNT OLD: A.IMG
 OLD: mounted (A.IMG, CP/M user 0, oodos-8m)
-SYSTEM:/> MOUNT OLD3: A.IMG /U:3
+SYSTEM:/> MOUNT OLD3: A.IMG -U:3
 OLD3: mounted (A.IMG, CP/M user 3, oodos-8m)
 SYSTEM:/> COPY OLD:/README.TXT APPS:/readme.txt
 ```
@@ -747,6 +750,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.5.1 build 45; ROM BIOS 0.12; the shell 5
+OODOS 2.5.1 build 45; ROM BIOS 0.12; the shell 6
 Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 3, $13 1, $14 1
 ```
