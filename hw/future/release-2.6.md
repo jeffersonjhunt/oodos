@@ -106,8 +106,59 @@ A Startup or script that mounts with `/RO` or `/U:n`, or starts OOBASIC with `/F
 
 ## The gate
 
-_To come: the full check and oobasic's tests at its pin, at the candidate._
+Both at baf8cad, the candidate, 2026-12-10, in fresh build folders, under the gate lock, on ooe-6502 `456d258fd` (its
+main, with the USB card's paced button changes; the test API 0.12.0, as `OODOS_TEST_API_PIN` asks) and kit `oo2/0.11`.
+What follows baf8cad on this branch is this record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 24 suites among them, none skipped
+  (`OODOS_SEED=1054513148`, 4 min 37 s). `test_oo2_dflat` has 18 cases, one of them new in this branch: a click whose
+  press and release are given to the USB card back to back, with no machine time between, opens EDIT's File menu.
+  `test_oo2_crc` (2.6's CRCs against liboofs's C) and `test_oo2_wait`'s full P6c stress are among the 24.
+- **oobasic's `make test-oo2`,** once, at `OOBASIC_PIN` `dd611cb` (a detached checkout), against this candidate
+  (`OODOS_PIN=baf8cad`), with `OOCC` from `tools/toolchain/oocc.sh`: 16 of 16 (`OODOS_SEED=2588437093`, 3 min 5 s).
+
+**An earlier run,** at 62cda5d (`OODOS_SEED=655175596`), failed one case alone: `test_oo2_call`'s assembly program
+prints `OS_VERSION` as 02.06, and the version's bump had left the expected line at 02.05. That line was corrected
+(baf8cad), and both checks above were run afresh with new seeds.
 
 ## The card
 
-_To come._
+`make -C oodos2 card OUT=<dir>` from baf8cad, in a fresh folder, copied as `oodos2-2.6.img` (17,237,504 bytes, as
+2.5.1's) and compressed by `gzip -9 -k`; `oodos2-2.6.sha256` holds both lines. The gzip unpacks to the image byte for
+byte, and `fsck.oofs` (oofs at `OOFS_PIN`) finds the card's `SYSTEM.OOF` clean (1,404 of 2,048 blocks free). The card
+isn't byte-reproducible, so these belong to the one image built for this record, the one to upload:
+
+- the image, `oodos2-2.6.img`: `1786b8f8e378957afc751934da0f95becad9ff2b8fdcee3bc3c15b31b8157454`;
+- the gzip, `oodos2-2.6.img.gz` (335,749 bytes): `a863fd88dbdff35afbafb83e9e3e943f9499bfa89fdfc512561919dff0924e1c`.
+
+`SYSTEM:/` holds `Demos/`, `System/` and `NOTICE.TXT`, as 2.5.1's; `/System/SHELL.816` is 47,789 bytes, and
+`/System/Commands` holds `EDIT.APP/` (`COMMAND.816` 306,943 bytes), `OOBASIC.816` (95,793 bytes) and the two licence
+files.
+
+**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `456d258fd`'s emulator, from copies of the image (one
+with a small OOFS image, `T.OOF`, added to its FAT root for `MOUNT`). The banner's first line "OODOS 2.6 build 46", and
+`VER` as above; `STATUS` at the prompt: "bank 0's pool 57088 bytes free".
+
+- **`MOUNT`:** `MOUNT T: T.OOF -RO` said "T: mounted (T.OOF, read-only)", `TYPE` read its file and `MKDIR` there was
+  refused as read-only; `MOUNT T: -D` unmounted it, and `-ro` and `-d` did the same in lower case. The deprecated
+  `/RO` and `/D` did the same again. Mounted without a switch, a file written there read back; `MOUNT U: T.OOF -X`
+  said "MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)".
+- **`OOBASIC`:** with `-F:3` and with `/F:3` it came up with 60,671 bytes free, `PRINT 6*7` gave 42, and `SYSTEM` went
+  back to the shell; with `-M:&HC000` and with `/M:&HC000`, 44,288 bytes free. `OOBASIC -Q:3` said "Error detected in
+  command line".
+- **EDIT:** `EDIT /System/Commands/EDIT.APP/COPYING.TXT`, its screen up in 850 ms of the machine's time: the "Tabs
+  detected" question with "Loading..." in the status bar. The pointer, given as points on the screen as the host gives
+  them, moved onto Yes, and a click answered it: then the hourglass, the question gone, "Loading...", and the text in
+  1.2 s, with the arrow back and the status bar's line and column; the title "Edit 1.0". A click on File opened the
+  File menu (New, Open...). Escape, Alt+X back to the shell.
+- **Side by side:** three shells started with `&`, each reading a script of 11 lines (five `DIR`s, five `TYPE`s, `EXIT`) and
+  writing its output to a file, and two `OOBASIC &`. `JOBS` listed the three shells ready and both OOBASICs waiting
+  until `FG`; `STATUS` said 6 programs running and 50,432 bytes of the pool free. The shells ended on their own, each
+  file the same 4,211 bytes, with every listing in it. `FG` brought each OOBASIC up (`PRINT 7*6`, 42), and `SYSTEM`
+  ended it; then the pool was back at 57,088 bytes free.
+- **With 2.5.1's card:** fetched from the assets site, its sha256s checked. 2.5.1, booted from a copy of its card,
+  wrote a file. 2.6 was booted from its own card, wrote a file there, and the 2.5.1 copy was put in its place: the
+  first `TYPE` said the card was changed and the shell mounted `SYSTEM.OOF` again; then 2.6 read the file the same,
+  added a line to it and wrote a second. 2.5.1, booted from that copy again, read both as 2.6 had; then the 2.6 card
+  was put in its place, and 2.5.1 read 2.6's file, after the same "card was changed", and added a line to it. 2.6,
+  booted from its card again, read both lines. The sha256s of both cards checked after it all.
