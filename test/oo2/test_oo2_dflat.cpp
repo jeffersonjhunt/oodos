@@ -835,8 +835,8 @@ TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
 {
     Demo m;
     unsigned first = 0, status = 0;
-    // /R: the viewer: its title says so, the status line's flag is R, and a key typed changes nothing.
-    edit_up(m, "EDIT /R Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // -R: the viewer: its title says so, the status line's flag is R, and a key typed changes nothing.
+    edit_up(m, "EDIT -R Docs/hello.txt", first, status, "Hello from the OO-2.");
     CHECK(m.row_has(0, "(viewer mode)"));
     CHECK(m.row(status).find(" R ") != std::string::npos);
     // (End after it: once the cursor is at the line's end, the x has been taken, and refused.)
@@ -849,13 +849,61 @@ TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
     m.alt(U_X);
     REQUIRE(prompt(m));
 
-    // /B: D-Flat's monochrome colours: the title's attribute not the colour scheme's.
-    edit_up(m, "EDIT /B Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // -b (a switch in either case): D-Flat's monochrome colours: the title's attribute not the colour scheme's.
+    edit_up(m, "EDIT -b Docs/hello.txt", first, status, "Hello from the OO-2.");
     const uint16_t mono = m.cell(m.col(0, "FreeDOS"), 0);
-    std::printf("  the title's cell: %04X in colour, %04X with /B\n", colour, mono);
+    std::printf("  the title's cell: %04X in colour, %04X with -b\n", colour, mono);
     CHECK((mono >> 8) != (colour >> 8));
     m.alt(U_X);
     REQUIRE(prompt(m));
+}
+
+// Guards a word starting with '/' taken for a switch (on OODOS it is a path from the root: the owner, 2026-12-10), and a
+// name not found from the current folder.
+TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switches_and_slash_r_is_a_file)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    const std::string DOCS = "SYSTEM:/Docs> ";
+    command(m, "CD Docs");
+    REQUIRE(m.until(DOCS));
+
+    // A plain name: the current folder's file.
+    edit_up(m, "EDIT hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(m.row_lacks(0, "(viewer mode)"));
+    m.alt(U_X);
+    REQUIRE(m.until(DOCS));
+
+    // A path from the root, from that folder: the same file, not a switch.
+    edit_up(m, "EDIT /Docs/Notes/inner.txt", first, status, "A file in a folder in a folder.");
+    CHECK(m.row_lacks(0, "(viewer mode)"));
+    m.alt(U_X);
+    REQUIRE(m.until(DOCS));
+
+    // A switch with a file: -R, the viewer.
+    edit_up(m, "EDIT -R hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(m.row_has(0, "(viewer mode)"));
+    CHECK(m.row(status).find(" R ") != std::string::npos);
+    m.alt(U_X);
+    REQUIRE(m.until(DOCS));
+
+    // /R: a file R in the root, made new; a line typed and File, Save: written there.
+    m.start_shown("EDIT /R");
+    REQUIRE(m.row_has(1, "Search"));
+    CHECK(m.row_lacks(0, "(viewer mode)"));
+    status = m.find("Line:    1  Col:   1", 2);
+    m.type("Made by EDIT.");
+    REQUIRE(m.row_has(status, "*"));
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_S);
+    REQUIRE(m.row_lacks(status, "*"));
+    m.alt(U_X);
+    REQUIRE(m.until(DOCS));
+    const std::vector<uint8_t> got = m.system_file("R");
+    if (std::string(got.begin(), got.end()) != "Made by EDIT.\r\n")
+        std::printf("  R holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == "Made by EDIT.\r\n");
 }
 
 int main()

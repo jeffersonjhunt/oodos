@@ -78,7 +78,13 @@ int classify_args(int argc, char *rawargs[], char *fileargs[], char *optargs[])
     for (index=1,jndex=0,kndex=0;index<argc;index++)
         {
         argptr = rawargs[index];
+#ifdef OODOS2
+        /* (the OO-2's port) on OODOS a switch starts with '-', and a word
+           starting with '/' is a path from the root (the owner, 2026-12-10) */
+        if (*argptr == '-')
+#else
         if (*argptr == '/')
+#endif
             {
             argptr++;
             optargs[kndex++] = argptr;
@@ -180,7 +186,11 @@ void main(int argc, char *argv[])
             /* 0.7a and before: cfg.ScreenLines = SCREENHEIGHT; */
         else
             {
+#ifdef OODOS2
+            printf("Invalid parameter - -%s\n", strupr(optargs[index]));
+#else
             printf("Invalid parameter - /%s\n", strupr(optargs[index]));
+#endif
 #ifdef OODOS2
             return 1;
 #else
@@ -192,6 +202,19 @@ void main(int argc, char *argv[])
 
     if (help_flag)
         {
+#ifdef OODOS2
+        /* (the OO-2's port) '-' switches; no wildcards; -H has no effect */
+        printf("FreeDOS Editor    Version " VERSION ".\n\n"
+               "Syntax: EDIT [-B] [-I] [-R] [-?] [file(s)]\n"
+               "  -B     Force monochrome mode\n"
+               "  -I     Use inverse color scheme\n"
+               "  -H     No effect: the console has 30 lines\n"
+               "  -R     Open all files read-only\n"
+               "  -?     Display this help message\n"
+               "  [file] Specify file(s) to load: a name, a path\n"
+               "         from the root (/...), or VOLUME:/...\n"
+               );
+#else
         printf("FreeDOS Editor    Version " VERSION ".\n\n"
                "Syntax: EDIT [/B] [/H] [/?] [file(s)]\n"
                "  /B     Force monochrome mode\n"
@@ -200,10 +223,9 @@ void main(int argc, char *argv[])
                "  /R     Open all files read-only\n"
                "  /?     Display this help message\n"
                "  [file] Specify file(s) to load.\n"
-#ifndef OODOS2
                "         Wildcards can be used here.\n"
-#endif
                );
+#endif
 #ifdef OODOS2
         return 1;
 #else
