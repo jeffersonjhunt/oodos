@@ -468,8 +468,15 @@ void BuildFileName(char *path, const char *fn, const char *ext)
 {
     char *cp;
 
+#ifdef OODOS2
+	/* (the OO-2's port) an OODOS path separates by '/'; with no Argv (a
+	   program that didn't set it), the current folder */
+	strcpy(path, Argv != NULL ? Argv[0] : "");
+	cp = strrchr(path, '/');
+#else
 	strcpy(path, Argv[0]);
 	cp = strrchr(path, '\\');
+#endif
 	if (cp == NULL)
 		cp = path;
 	else 

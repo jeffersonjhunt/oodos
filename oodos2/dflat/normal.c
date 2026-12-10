@@ -730,8 +730,10 @@ static RECT PositionIcon(WINDOW wnd)
     RectRight(rc) = SCREENWIDTH-1;
     RectBottom(rc) = SCREENHEIGHT-1;
     if (pwnd != NULL)    {
-        RECT prc = WindowRect(pwnd);
-		WINDOW cwnd = FirstWindow(pwnd);
+        RECT prc;
+		WINDOW cwnd;
+        prc = WindowRect(pwnd);
+		cwnd = FirstWindow(pwnd);
         rc = LowerRight(prc);
         /* - search for icon available location - */
 		while (cwnd != NULL)	{

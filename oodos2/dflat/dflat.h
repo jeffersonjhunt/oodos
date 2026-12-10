@@ -2,6 +2,17 @@
 #ifndef DFLAT_H
 #define DFLAT_H
 
+#ifdef OODOS2
+/* (the OO-2's port) D-Flat's own switches for several document windows that
+   an application (EDIT) moves, maximizes, minimizes and restores: on, as a
+   full build has them. The rest of a full build's (logging, the DOS shell,
+   window options, the picture box, extended selections) stay off. */
+#define INCLUDE_MULTI_WINDOWS
+#define INCLUDE_MINIMIZE
+#define INCLUDE_MAXIMIZE
+#define INCLUDE_RESTORE
+#endif
+
 #ifdef BUILD_FULL_DFLAT
 #define INCLUDE_MULTI_WINDOWS
 #define INCLUDE_LOGGING

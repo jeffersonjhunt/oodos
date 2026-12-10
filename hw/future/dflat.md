@@ -234,6 +234,9 @@ The mouse works in the dialogs as anywhere in D-Flat, but the test drives them b
 
 ## The next step toward EDIT ##
 
+*Done in the third slice: [edit.md](edit.md) says how EDIT was ported, what works, and its sizes. What follows is the
+plan as it was written.*
+
 EDIT (to be ported under its own GPL v2, by the owner's answer) is FreeDOS's editor on D-Flat. On top of this slice
 it needs:
 - several documents in windows (MemoPad's way), and the Window menu;

@@ -36,9 +36,9 @@ namespace
     constexpr uint16_t K_H_FONT = 0x41, K_H_TEXT = 0x42;
     constexpr unsigned COLS = 80, W = 640;
     // USB HID usages
-    constexpr uint8_t U_A = 0x04, U_D = 0x07, U_F = 0x09, U_H = 0x0B, U_N = 0x11, U_O = 0x12, U_V = 0x19, U_X = 0x1B,
-                      U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_END = 0x4D, U_LCTRL = 0xE0,
-                      U_LALT = 0xE2;
+    constexpr uint8_t U_A = 0x04, U_D = 0x07, U_F = 0x09, U_H = 0x0B, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16,
+                      U_V = 0x19, U_W = 0x1A, U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_TAB = 0x2B,
+                      U_END = 0x4D, U_LCTRL = 0xE0, U_LALT = 0xE2;
 
     // D-Flat's colours (config.c's): attribute = foreground | background << 4.
     constexpr uint8_t APPL = 0x17;     // the application window: light grey on blue
@@ -89,6 +89,22 @@ namespace
             REQUIRE(until("\r\n"));
             const size_t at = out.find(at_text);
             text = static_cast<uint16_t>(std::stoul(out.substr(at + at_text.size())));
+            CHECK(text >= 0x0100 && text <= 0x011F);
+        }
+
+        /// A program that says nothing of its screen (EDIT) typed at the prompt: its text surface is the one layer 0
+        /// shows once it holds the display (the layer's map, the card's register $11).
+        void start_shown(const std::string &line)
+        {
+            const unsigned long t = now();
+            command(*this, line);
+            const bool shown = wait([&] {
+                const unsigned h = card().peek(0x11) | card().peek(0x12) << 8;
+                return h >= 0x0100 && h <= 0x011F; // a program's surface (the kernel's are $4x; 0 while it sets up)
+            }, 15000);
+            REQUIRE(shown);
+            took((line + " typed to its screen up").c_str(), t);
+            text = static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8);
             CHECK(text >= 0x0100 && text <= 0x011F);
         }
 
@@ -508,6 +524,106 @@ TEST(the_editor_asks_before_changed_text_is_lost)
     REQUIRE(m.until("dfedit: done\r\n"));
     REQUIRE(prompt(m));
     CHECK(m.out.find("dfedit: saved") == std::string::npos);
+}
+
+// ---- EDIT.APP: FreeDOS Edit on D-Flat (hw/future/edit.md) -----------------------------------------------------------
+
+TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows_and_quits)
+{
+    Demo m;
+    m.start_shown("EDIT Docs/hello.txt");
+    REQUIRE(m.row_has(0, "FreeDOS Edit 0.7d"));
+    REQUIRE(m.row_has(1, "Search"));
+    CHECK(m.row_has(1, "Window"));
+    // The file in a document window, maximized, its name in its title; the status line at the foot.
+    const unsigned title = m.find("hello.txt", 2);
+    const unsigned first = m.find("Hello from the OO-2.", title);
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    const unsigned status = m.find("Line:    1  Col:   1", first);
+    // (A key pressed in the moment after the status line first shows was lost, in testing: EDIT is still
+    // maximizing the window. A person's first key comes later; the test waits half a second.)
+    m.rig.run_for(ms(500));
+
+    // Search, Find: "editor" typed, Enter: the cursor to it, on line 2.
+    m.alt(U_S);
+    REQUIRE(m.find("Replace", 2) > 1);
+    m.key(U_F);
+    m.find("Search Text");
+    m.type("editor\r");
+    REQUIRE(m.gone("Search Text"));
+    REQUIRE(m.row_has(status, "Line:    2"));
+
+    // Search, Replace: "read" by "opened", after the cursor on that line; Yes to D-Flat's question.
+    m.alt(U_S);
+    m.key(U_R);
+    m.find("Replace Text");
+    m.type("read");
+    m.key(U_TAB);
+    m.type("opened\r");
+    REQUIRE(m.gone("Replace Text"));
+    m.find("Replace the text?");
+    m.type("y");
+    REQUIRE(m.row_has(first + 1, "D-Flat's editor opened this."));
+
+    // A line typed at the end, then File, Save: the file written where it came from.
+    m.with(U_LCTRL, U_END);
+    m.type("\rTyped in EDIT.");
+    REQUIRE(m.row_has(first + 2, "Typed in EDIT."));
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_S);
+    m.rig.run_for(ms(500));
+
+    // File, New: a second window, untitled. The Window menu lists both.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_N);
+    m.find("Untitled", 2);
+    m.alt(U_W);
+    const unsigned list = m.find("Untitled", 3);
+    CHECK(m.find("hello.txt", 3) <= list + 1);
+    m.key(U_ESC);
+
+    // Alt+X: nothing unsaved, so no question; EDIT ends, the console back.
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    m.rig.run_for(ms(100));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK((m.card().peek(0x11) | m.card().peek(0x12) << 8) == K_H_TEXT);
+
+    // The file on the card, read by oofs: the replaced line and the typed one, each line with CR LF.
+    const std::string want = "Hello from the OO-2.\r\nD-Flat's editor opened this.\r\nTyped in EDIT.\r\n";
+    const std::vector<uint8_t> got = m.system_file("Docs/hello.txt");
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  hello.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
+{
+    Demo m;
+    m.start_shown("EDIT");
+    REQUIRE(m.row_has(0, "FreeDOS Edit 0.7d"));
+    // Help, Help for help: a help window from EDIT.HLP in the bundle. Escape closes it.
+    m.alt(U_H);
+    m.find("About...");
+    m.key(U_H);
+    const unsigned help = m.find("Help for Help");
+    CHECK(m.find("There are three ways to get into the Help system:", help) > help);
+    m.key(U_ESC);
+    REQUIRE(m.gone("Help for Help"));
+
+    // File, New, a word typed; Alt+X: the question; No: EDIT ends, nothing saved.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_N);
+    m.find("Untitled", 2);
+    m.type("Not kept.");
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
 int main()
