@@ -1,8 +1,11 @@
 # OODOS 2.5: EDIT, and D-Flat #
 
 Prepared 2026-12-10 on branch `release/2.5`, off main 5e86c16 (build 43), on the owner's word that day ("prepare the
-OODOS 2.5 release"), as [release-2.4.md](release-2.4.md) was. Not yet released: merging, the tag `oodos-2.5` and the
-upload wait for the owner's word.
+OODOS 2.5 release"), as [release-2.4.md](release-2.4.md) was. **Released 2026-12-10** on the owner's word
+("release 2.5"): merged as oodos main 0e24ebc, tagged `oodos-2.5`, the card uploaded.
+
+**Published** 2026-12-10, in https://assets.oneoffendeavors.com/oo-2/oodos/2.5/: `oodos2-2.5.img.gz`, `oodos2-2.5.img`
+and `oodos2-2.5.sha256`, fetched back and checked; the tag `oodos-2.5` on the merge; `latest.json` names 2.5.
 
 **OODOS 2.5, build 44.** `OS_TITLE` "OODOS 2.5", `OS_MINOR` 5, `OS_PATCH` 0, `OS_BUILD` 44: the banner's first line reads
 "OODOS 2.5 build 44", `OS_VERSION` returns A `$0205` and `OSV_PATCH` 0, and `VER` says "OODOS 2.5 build 44; ROM BIOS
