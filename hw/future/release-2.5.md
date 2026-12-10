@@ -51,8 +51,35 @@ kernel's changes since 2.4 are the build's (oocc's ca65 and ld65, the same bytes
 
 ## The gate
 
-(To be filled from the full check and oobasic's tests.)
+Both at c046c4c, the candidate, 2026-12-10, in fresh build folders, under the gate lock, on ooe-6502 `87880625a` (its
+main; the test API 0.12.0, as `OODOS_TEST_API_PIN` asks) and kit `oo2/0.11`. What follows c046c4c on this branch is this
+record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 23 suites among them (`OODOS_SEED=485116530`, 4 min 31 s).
+- **oobasic's `make test-oo2`,** once, from its main `c7f6fd0` (the same tree as `OOBASIC_PIN` `bcb3162`), with `OOCC`
+  from `tools/toolchain/oocc.sh`: 16 of 16 (`OODOS_SEED=2026475109`, 3 min 1 s).
 
 ## The card
 
-(To be filled from the card built from the candidate that passed.)
+`make -C oodos2 card OUT=<dir>` from c046c4c, in a fresh folder, copied as `oodos2-2.5.img` (17,237,504 bytes) and
+compressed by `gzip -9 -k`; `oodos2-2.5.sha256` holds both lines. The card isn't byte-reproducible, so these belong to
+the one image built for this record, the one to upload:
+
+- the image, `oodos2-2.5.img`: `141614d934585728b00022f4689fc70adc76166a0e6eb81cb24d8414e6d7b7f4`;
+- the gzip, `oodos2-2.5.img.gz` (334,150 bytes): `6f5189bd409b0663a0dd70101a6a9320938155a7eb814b01d966e20422b92fc2`.
+
+`/System/Commands` holds `EDIT.APP/` (`COMMAND.816` 305,593 bytes, `COPYING.TXT`, `EDIT.HLP`, `README.TXT`: 354,936
+bytes), `OOBASIC.816` and the two licence files.
+
+**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `87880625a`'s emulator, from a copy. The banner's first
+line "OODOS 2.5 build 44", and `VER` as above. A file made by `ECHO ... > /REL.TXT` was opened by `EDIT SYSTEM:/REL.TXT`
+(its screen up in 850 ms), a line typed at its end, File, Save, and Alt+X: `TYPE` showed both lines, and `oofs` read
+them from the card's `SYSTEM.OOF` with CR LF. **`OOBASIC`** came up with 60,671 bytes free, `PRINT 6*7` gave 42, and
+`SYSTEM` went back to the shell. **`DFDEMO`**, which isn't on the release card, was put on a second card made from the
+same build's files (`mksyscard.py`, with `--command DFDEMO.816`): its screen came up in 944 ms and Alt+X ended it, the
+console given back.
+
+**With 2.4's card:** fetched from the assets site, its sha256s checked. 2.4, booted from a copy of its card, wrote a
+file. 2.5 was booted from its own card and that copy put in its place: the first `TYPE` said the card was changed and
+the shell mounted `SYSTEM.OOF` again; then 2.5 read the file the same, added a line to it and wrote a second. 2.4,
+booted from the copy again, read both as 2.5 had. The sha256s of both cards checked after it all.
