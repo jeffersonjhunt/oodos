@@ -375,7 +375,7 @@ path.
 | Release | What changes |
 |---|---|
 | 2.5 | EDIT takes `-R`, `-B`, `-I`, `-H` and `-?`, and a word starting with `/` is a file (EDIT was new in 2.5, so nothing that worked before is lost). Every other `/` switch is marked deprecated in the books. Nothing else in the code changes. |
-| 2.6 | Each deprecated switch gets its `-` form beside the `/` one, with the shell's version raised for the shell's commands. |
+| 2.6 | Each deprecated switch gets its `-` form beside the `/` one, with the shell's version raised for the shell's commands. **Done for MOUNT** (branch `feat/dash-switches`): `-RO`, `-U:n`, `-F:format` and `-D`, in either case, the shell 6; the `/` forms work as before. **OOBASIC's** `-F:n`, `-S:n`, `-C:n` and `-M:n` are made in oobasic's repository (its branch `feat/dash-switches`) and reach the card when `OOBASIC_PIN` moves to it; chapter 5 of the User's Guide changes then. No other `/` switch was found on the card: the shell's other commands take none, and EDIT has only `-` ones. |
 | 2.7 | The `/` forms are removed. |
 
 The deprecated `/` switches (2.5), each marked in the [User's Guide](../../docs/oodos2-users-guide/README.md):

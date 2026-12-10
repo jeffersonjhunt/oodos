@@ -889,7 +889,7 @@ TEST(the_shell_mounts_a_cpm_image_by_user_and_format_lists_it_and_refuses_what_i
     CHECK(says(line("MOUNT D: ODD1X.DSK"), "MOUNT: ODD1X.DSK: not an OOFS or CP/M volume OODOS reads"));
     CHECK(says(line("MOUNT D: CRAM.IMG /U:16"), "MOUNT: /U:16? (a user area is 0-15)"));
     CHECK(says(line("MOUNT D: CRAM.IMG /F:nosuch"), "MOUNT: CRAM.IMG: an argument is out of range"));
-    CHECK(says(line("MOUNT D: CRAM.IMG /X"), "MOUNT: /X? (/RO, /U:n, /F:format, or /D alone)"));
+    CHECK(says(line("MOUNT D: CRAM.IMG /X"), "MOUNT: /X? (-RO, -U:n, -F:format, or -D alone)"));
     CHECK(says(line("MOUNT E: C8M.IMG /U:3"), "MOUNT: C8M.IMG: in use"));
     line("MOUNT B: /D");
     o = line("MOUNT");
@@ -902,6 +902,42 @@ TEST(the_shell_mounts_a_cpm_image_by_user_and_format_lists_it_and_refuses_what_i
     const Report r = cpmtools({{"C8M.IMG", m.image("C8M.IMG")}}, "shell");
     CHECK(r.fsck.at("C8M.IMG") == 0);
     CHECK(r.files.count("C8M.IMG 0 STARTUP.TXT") == 1);
+}
+
+// The '-' switches (the shell 6) do what the deprecated '/' ones above do, in either case (the owner, 2026-12-10:
+// hw/future/freeze-2.0.md, Deprecations).
+TEST(the_shell_mounts_a_cpm_image_by_the_dash_switches_as_by_the_slash_ones)
+{
+    Fs m(CPMCARD);
+    auto line = [&](const std::string &l) {
+        command(m, l);
+        REQUIRE(prompt(m));
+        return m.out;
+    };
+    auto says = [&](const std::string &o, const std::string &text) {
+        const bool got = o.find(text) != std::string::npos;
+        if (!got)
+            std::printf("  no \"%s\" in:\n%s\n", text.c_str(), o.c_str());
+        return got;
+    };
+    CHECK(says(line("MOUNT B: C8M.IMG -U:3"), "B: mounted (C8M.IMG, CP/M user 3, oodos-8m)"));
+    CHECK(says(line("MOUNT C: APPLEX.DSK -f:apple-do -ro"),
+               "C: mounted (APPLEX.DSK, CP/M user 0, apple-do, read-only)"));
+    CHECK(says(line("MOUNT X: A1X.IMG -u:0 /RO"), "X: mounted (A1X.IMG, CP/M user 0, oodos-8m, read-only)"));
+    CHECK(says(line("DIR B:"), "U3.TXT"));
+    CHECK(says(line("MKDIR C:/SUB"), "the volume can't do that"));
+    CHECK(says(line("MOUNT D: CRAM.IMG -U:16"), "MOUNT: -U:16? (a user area is 0-15)"));
+    CHECK(says(line("MOUNT D: CRAM.IMG -F:nosuch"), "MOUNT: CRAM.IMG: an argument is out of range"));
+    CHECK(says(line("MOUNT D: CRAM.IMG -X"), "MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)"));
+    CHECK(says(line("MOUNT E: C8M.IMG -U:3"), "MOUNT: C8M.IMG: in use"));
+    line("MOUNT B: -D");
+    line("MOUNT C: -d");
+    std::string o = line("MOUNT");
+    CHECK(o.find("B:") == std::string::npos);
+    CHECK(o.find("C:") == std::string::npos);
+    CHECK(says(o, "X:"));
+    line("MOUNT X: /D");
+    CHECK(line("MOUNT").find("X:") == std::string::npos);
 }
 
 int main()
