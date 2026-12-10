@@ -13,10 +13,11 @@ upload wait for the owner's word.
 
 - **EDIT, a full-screen text editor, on the system card** ([edit.md](edit.md)). `EDIT` at the prompt opens an empty
   window, `EDIT file.txt` a file. It is FreeDOS Edit 0.7d, ported: menus, several windows, Find and Replace, the
-  clipboard, the mouse, its help, Save options kept in its bundle, `/R` to view a file read-only and `/B` for
-  monochrome colours. Files are read and written with CR LF line endings. It is the bundle
-  `SYSTEM:/System/Commands/EDIT.APP`, under the GNU GPL, version 2, with its licence (`COPYING.TXT`) and its notice
-  (`README.TXT`) in the bundle.
+  clipboard, the mouse, its help, Save options kept in its bundle, `-R` to view a file read-only and `-B` for
+  monochrome colours. A word starting with `/` is a path, never a switch: `EDIT /Docs/notes.txt`. Files are read and
+  written with CR LF line endings. It is the bundle `SYSTEM:/System/Commands/EDIT.APP`, under the GNU GPL, version 2,
+  with its licence (`COPYING.TXT`) and its notice (`README.TXT`, which says where its source is) in the bundle. The
+  User's Guide has a chapter for it, [6. EDIT](../../docs/oodos2-users-guide/06-edit.md).
 - **D-Flat 20 for OODOS 2.x programs** ([dflat.md](dflat.md)): Al Stevens's text-mode window library from Dr. Dobb's
   Journal (public domain; oodos's port is MIT), in `oodos2/dflat/`, built by oocc: windows, menus, dialogs, an edit
   box, help, the mouse, and its Open and Save As dialogs on OODOS's folders and volumes. Two demonstrations are built
@@ -38,48 +39,37 @@ now says oocc's ld65 writes it, where it named `mk816.py`), OOFS's format is unt
 switch was added, and the shell is still 5. EDIT and D-Flat are programs and a library built on the frozen calls; the
 kernel's changes since 2.4 are the build's (oocc's ca65 and ld65, the same bytes) and the version. `OSV_PATCH` is 0.
 
+**A deprecation, the first:** the owner decided on 2026-12-10 that on OODOS `-` starts a switch and `/` is always a
+path ([freeze-2.0.md, Deprecations](freeze-2.0.md#deprecations)). 2.5 changes nothing that was there before: it marks
+the `/` switches deprecated in the books, 2.6 adds their `-` forms, and 2.7 removes the `/` forms, a breaking change
+the owner chose with that notice. EDIT, new in 2.5, takes `-` only.
+
 ## What a 2.4 user or program notices
 
 - **`EDIT` is a command.** A program of one's own named `EDIT` is still found first in the current folder, as before;
   the search reaches `/System/Commands` after it.
 - **The card carries GPL v2 code:** `EDIT.APP`, with the GPL's text and a notice of where it came from, beside the
-  MIT-licensed system and OOBASIC (whose `LICENSE.TXT` is unchanged). Its source is `oodos2/edit/` in the oodos
-  repository, at the tag `oodos-2.5`; D-Flat, which it links, is MIT.
+  MIT-licensed system and OOBASIC (whose `LICENSE.TXT` is unchanged). Its source is `oodos2/edit/` and `oodos2/dflat/`
+  in the oodos repository (https://github.com/jeffersonjhunt/oodos), at the tag `oodos-2.5`, as its `README.TXT`
+  says; D-Flat, which it links, is MIT. **An archive of those two folders, `oodos2-2.5-edit-src.tar.gz`** (with its
+  `.sha256`), is published beside the card, as the GPL v2 asks of whoever passes the program on.
+- **`MOUNT`'s switches `/RO`, `/U:n`, `/F:format` and `/D`, and OOBASIC's `/F:n`, `/S:n`, `/C:n` and `/M:n`, are
+  deprecated:** they work in 2.5 and 2.6, which adds their `-` forms, and are removed in 2.7. A Startup that mounts
+  with one should change to the `-` form once 2.6 has it.
 - **Programs built for 2.4 run unchanged;** a C program rebuilt at the new pin is a little different only where it uses
   `malloc` and `free`, or the C library's new functions.
 - **The whole card is replaced.**
 
 ## The gate
 
-Both at c046c4c, the candidate, 2026-12-10, in fresh build folders, under the gate lock, on ooe-6502 `87880625a` (its
-main; the test API 0.12.0, as `OODOS_TEST_API_PIN` asks) and kit `oo2/0.11`. What follows c046c4c on this branch is this
-record alone.
+(To be filled from the second candidate's full check and oobasic's tests.)
 
-- **`tools/check.sh` in full,** once: all passed, test/oo2's 23 suites among them (`OODOS_SEED=485116530`, 4 min 31 s).
-- **oobasic's `make test-oo2`,** once, from its main `c7f6fd0` (the same tree as `OOBASIC_PIN` `bcb3162`), with `OOCC`
-  from `tools/toolchain/oocc.sh`: 16 of 16 (`OODOS_SEED=2026475109`, 3 min 1 s).
+**The first candidate**, c046c4c, passed both (`tools/check.sh` in full, 23 suites, `OODOS_SEED=485116530`, 4 min 31 s;
+oobasic's `make test-oo2`, 16 of 16, `OODOS_SEED=2026475109`, 3 min 1 s), and its card was built and booted. Its boot
+check found that EDIT took a path from the root for a DOS switch (`EDIT /REL.TXT` opened an empty viewer), and the
+owner's decisions of 2026-12-10 followed: EDIT's `-` switches, the deprecations, the source pointer and archive, and
+the User's Guide's chapter. Its card is kept aside, not to be uploaded.
 
 ## The card
 
-`make -C oodos2 card OUT=<dir>` from c046c4c, in a fresh folder, copied as `oodos2-2.5.img` (17,237,504 bytes) and
-compressed by `gzip -9 -k`; `oodos2-2.5.sha256` holds both lines. The card isn't byte-reproducible, so these belong to
-the one image built for this record, the one to upload:
-
-- the image, `oodos2-2.5.img`: `141614d934585728b00022f4689fc70adc76166a0e6eb81cb24d8414e6d7b7f4`;
-- the gzip, `oodos2-2.5.img.gz` (334,150 bytes): `6f5189bd409b0663a0dd70101a6a9320938155a7eb814b01d966e20422b92fc2`.
-
-`/System/Commands` holds `EDIT.APP/` (`COMMAND.816` 305,593 bytes, `COPYING.TXT`, `EDIT.HLP`, `README.TXT`: 354,936
-bytes), `OOBASIC.816` and the two licence files.
-
-**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `87880625a`'s emulator, from a copy. The banner's first
-line "OODOS 2.5 build 44", and `VER` as above. A file made by `ECHO ... > /REL.TXT` was opened by `EDIT SYSTEM:/REL.TXT`
-(its screen up in 850 ms), a line typed at its end, File, Save, and Alt+X: `TYPE` showed both lines, and `oofs` read
-them from the card's `SYSTEM.OOF` with CR LF. **`OOBASIC`** came up with 60,671 bytes free, `PRINT 6*7` gave 42, and
-`SYSTEM` went back to the shell. **`DFDEMO`**, which isn't on the release card, was put on a second card made from the
-same build's files (`mksyscard.py`, with `--command DFDEMO.816`): its screen came up in 944 ms and Alt+X ended it, the
-console given back.
-
-**With 2.4's card:** fetched from the assets site, its sha256s checked. 2.4, booted from a copy of its card, wrote a
-file. 2.5 was booted from its own card and that copy put in its place: the first `TYPE` said the card was changed and
-the shell mounted `SYSTEM.OOF` again; then 2.5 read the file the same, added a line to it and wrote a second. 2.4,
-booted from the copy again, read both as 2.5 had. The sha256s of both cards checked after it all.
+(To be filled from the card built from the second candidate.)
