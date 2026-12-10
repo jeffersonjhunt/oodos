@@ -2,6 +2,9 @@
 
 #include "dflat.h"
 
+#ifndef OODOS2
+/* (the OO-2's port) MemoPad's menu, not the library's: its Prep functions
+   are MemoPad's, and an application gives its own menu bar */
 /* --------------------- the main menu --------------------- */
 DEFMENU(MainMenu)
     /* --------------- the File popdown menu ----------------*/
@@ -100,6 +103,7 @@ DEFMENU(MainMenu)
     ENDPOPDOWN
 
 ENDMENU
+#endif
 
 /* ------------- the System Menu --------------------- */
 DEFMENU(SystemMenu)

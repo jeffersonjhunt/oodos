@@ -2,10 +2,12 @@
 #ifndef SYSTEM_H
 #define SYSTEM_H
 
+#ifndef OODOS2
 #if MSC | WATCOM
 #include <direct.h>
 #else
 #include <dir.h>
+#endif
 #endif
 
 #define swap(a,b){int x=a;a=b;b=x;}
@@ -23,12 +25,21 @@
 #define COUNT (1193280L / FREQUENCY)
 #define ZEROFLAG 0x40
 #define MAXSAVES 50
+#ifdef OODOS2
+/* (the OO-2's port) the console's 80 by 30 cells; no BIOS key buffer, and no
+   key port to watch (the port makes Alt+Backspace and the rest itself) */
+#define SCREENWIDTH  DFP_COLS
+#define SCREENHEIGHT DFP_ROWS
+#define clearBIOSbuffer()
+#define waitforkeyboard()
+#else
 #define SCREENWIDTH  (peekb(0x40,0x4a) & 255)
 #define SCREENHEIGHT (isVGA() || isEGA() ? peekb(0x40,0x84)+1 : 25)
 #define clearBIOSbuffer() *(int far *)(MK_FP(0x40,0x1a)) = \
 		        	      *(int far *)(MK_FP(0x40,0x1c));
 #define waitforkeyboard() while ((keyportvalue & 0x80) == 0) \
 						  clearBIOSbuffer()
+#endif
 /* ----- keyboard BIOS (0x16) functions -------- */
 #define READKB 0
 #define KBSTAT 1
@@ -108,7 +119,9 @@ void Set50(void);
 #define LIGHTMAGENTA 13
 #define YELLOW       14
 #define WHITE        15
+#ifndef OODOS2
 #define keyhit       kbhit
+#endif
 #endif
 #endif
 
@@ -151,7 +164,9 @@ int getdisk(void);
 #endif
 
 typedef enum messages {
-#ifdef WATCOM
+#if defined(WATCOM) || defined(OODOS2)
+	/* (the OO-2's port, as Watcom's) oocc gives an enum of small values an
+	   unsigned char: -1 makes it signed, for the -1s D-Flat compares with */
 	WATCOMFIX1 = -1,
 #endif
 	#undef DFlatMsg
@@ -161,7 +176,7 @@ typedef enum messages {
 } MESSAGE;
 
 typedef enum window_class    {
-#ifdef WATCOM
+#if defined(WATCOM) || defined(OODOS2)
 	WATCOMFIX2 = -1,
 #endif
 	#define ClassDef(c,b,p,a) c,

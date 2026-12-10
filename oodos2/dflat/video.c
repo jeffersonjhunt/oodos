@@ -5,6 +5,15 @@
 BOOL ClipString;
 static BOOL snowy;
 
+#ifdef OODOS2
+/* (the OO-2's port) the screen's cells are the port's (port/oo2screen.c):
+   a cell is read and written by its byte offset, as vad() gives it */
+#undef peek
+#undef poke
+#define peek(seg, off)       dfp_getcell(off)
+#define poke(seg, off, c)    dfp_putcell(off, c)
+#endif
+
 static unsigned video_address;
 static int near vpeek(int far *vp);
 static void near vpoke(int far *vp, int c);
@@ -133,7 +142,13 @@ void wputs(WINDOW wnd, void *s, int x, int y)
 	int x2 = x1;
 	int y1 = GetTop(wnd)+y;
     if (x1 < SCREENWIDTH && y1 < SCREENHEIGHT && isVisible(wnd))	{
+#ifdef OODOS2
+		/* (the OO-2's port) oocc reaches a local only within 255
+		   bytes of the stack pointer: the line kept static */
+		static int ln[200];
+#else
 		int ln[200];
+#endif
 		int *cp1 = ln;
 	    unsigned char *str = s;
 	    int fg = foreground;
@@ -173,8 +188,9 @@ void wputs(WINDOW wnd, void *s, int x, int y)
 
 		if (!ClipString && !TestAttribute(wnd, NOCLIP))	{
 			/* -- clip the line to within ancestor windows -- */
-			RECT rc = WindowRect(wnd);
+			RECT rc;
 			WINDOW nwnd = GetParent(wnd);
+			rc = WindowRect(wnd);
 			while (len > 0 && nwnd != NULL)	{
 				if (!isVisible(nwnd))	{
 					len = 0;
@@ -205,6 +221,14 @@ void wputs(WINDOW wnd, void *s, int x, int y)
 
 /* --------- get the current video mode -------- */
 void get_videomode(void)
+#ifdef OODOS2
+{
+    /* (the OO-2's port) colour text, never snowy */
+    videomode();
+    snowy = FALSE;
+    video_address = 0;
+}
+#else
 {
     videomode();
     /* ---- Monochrome Display Adaptor or text mode ---- */
@@ -219,9 +243,18 @@ void get_videomode(void)
 			snowy = cfg.snowy;
 	}
 }
+#endif
 
 /* --------- scroll the window. d: 1 = up, 0 = dn ---------- */
 void scroll_window(WINDOW wnd, RECT rc, int d)
+#ifdef OODOS2
+{
+	/* (the OO-2's port) as the video BIOS's scroll by one line */
+	if (RectTop(rc) != RectBottom(rc))
+		dfp_scroll(RectLeft(rc), RectTop(rc), RectRight(rc), RectBottom(rc),
+			d, clr(WndForeground(wnd),WndBackground(wnd)));
+}
+#else
 {
 	if (RectTop(rc) != RectBottom(rc))	{
 		union REGS regs;
@@ -237,11 +270,12 @@ void scroll_window(WINDOW wnd, RECT rc, int d)
     	show_mousecursor();
 	}
 }
+#endif
 
 
 static void near waitforretrace(void)
 {
-#ifndef WATCOM
+#if !defined(WATCOM) && !defined(OODOS2)
 asm		mov		dx,3dah
 loop1:
 asm		mov		cx,6
@@ -265,14 +299,22 @@ void movetoscreen(void *bf, int offset, int len)
 {
 	if (snowy)
 		waitforretrace();
+#ifdef OODOS2
+	dfp_toscreen(bf, offset, len);
+#else
 	movedata(FP_SEG(bf), FP_OFF(bf), video_address, offset, len);
+#endif
 }
 
 void movefromscreen(void *bf, int offset, int len)
 {
 	if (snowy)
 		waitforretrace();
+#ifdef OODOS2
+	dfp_fromscreen(bf, offset, len);
+#else
 	movedata(video_address, offset,	FP_SEG(bf), FP_OFF(bf),	len);
+#endif
 }
 
 

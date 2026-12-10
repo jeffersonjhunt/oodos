@@ -324,8 +324,13 @@ static int CloseWindowMsg(WINDOW wnd)
     UnLoadHelpFile();
 	DisplayModified = FALSE;
 	ApplicationWindow = NULL;
+#ifdef OODOS2
+	/* (the OO-2's port) an OODOS path names its volume: no drive letter */
+	chdir(Cwd);
+#else
 	setdisk(toupper(*Cwd) - 'A');
 	chdir(Cwd+2);
+#endif
     return rtn;
 }
 
@@ -652,7 +657,12 @@ static void SelectColors(WINDOW wnd)
 /* ---- select screen lines ---- */
 static void SelectLines(WINDOW wnd)
 {
+#ifdef OODOS2
+    /* (the OO-2's port) the console's rows, which don't change */
+    cfg.ScreenLines = SCREENHEIGHT;
+#else
     cfg.ScreenLines = 25;
+#endif
     if (isEGA() || isVGA())    {
         if (RadioButtonSetting(&Display, ID_43LINES))
             cfg.ScreenLines = 43;

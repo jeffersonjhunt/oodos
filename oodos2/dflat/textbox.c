@@ -843,7 +843,7 @@ void BuildTextPointers(WINDOW wnd)
             wnd->TextPointers = DFrealloc(wnd->TextPointers,
                     (wnd->wlines + INITLINES) * sizeof(int));
         }
-        off = (unsigned int) (cp - wnd->text);
+        off = (unsigned int) ((unsigned char *) cp - wnd->text);
         *((wnd->TextPointers) + wnd->wlines) = off;
         wnd->wlines++;
         incrs++;

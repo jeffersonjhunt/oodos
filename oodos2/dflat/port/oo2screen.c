@@ -1,0 +1,424 @@
+/* oo2screen.c: D-Flat on the OO-2 (hw/future/dflat.md), the screen. What D-Flat's console.c did by the PC's video
+ * BIOS and video.c by the PC's text memory, done on the OO-2's video card through OODOS 2.x's group $10 (the
+ * Programmer's Guide, chapter 8):
+ *
+ * - The program holds the display (VID_OPEN) and shows its own text layer: layer 0, VLT_TEXT80, its MAP a surface of
+ *   80 x 30 cells (a character, then an attribute, as the PC's text memory has them) mapped in the aperture, where
+ *   D-Flat's cells are read and written; its TILE a font of the program's own, drawn from the console's font by
+ *   VOP_TEXT (a program can't name the console's font as a layer's tile).
+ * - The text cursor and the mouse pointer are sprites over the text, so D-Flat writes no cell for either: sprite 0 the
+ *   pointer, sprite 1 the cursor.
+ * - VID_CLOSE gives the console back, and the program's end does the same however it ends.
+ *
+ * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
+ */
+#include "dflat.h"
+#include "os.h"
+
+int dfp_input_open(void);
+void dfp_input_close(void);
+
+#define ROWBYTES    (DFP_COLS * 2)
+#define CELLBYTES   (DFP_ROWS * ROWBYTES)
+
+/* The sprites' images, 256 bytes apart in one surface: the pointer, then the cursor. */
+#define IMG_POINTER 0
+#define IMG_CURSOR  1
+#define PAL_OUTLINE 16                  /* the pointer's outline: a palette entry made black (entry 0 is clear) */
+#define PAL_WHITE   15
+#define PAL_CURSOR  7
+
+unsigned video_mode = 3;                /* (console.c's) colour text, 80 columns */
+unsigned video_page;
+
+static int held;                        /* the display is the program's */
+static unsigned s_text, s_font, s_img;  /* its surfaces */
+static unsigned long cells;             /* the text surface's address in the aperture */
+static unsigned long img;               /* the images' */
+
+/* The text cursor: where, its shape (the BIOS's start and end lines, 0-7), shown or not; the stack console.c kept. */
+static int cur_x, cur_y, cur_shape = 0x0607, cur_hidden = 1;
+static int cursorpos[MAXSAVES], cursorshape[MAXSAVES], cursorhid[MAXSAVES];
+static int cs;
+/* The pointer: its place in pixels, shown or not (oo2input.c moves it). */
+static int ptr_x, ptr_y, ptr_shown;
+/* What the sprites show now, so a change is sent once, at the next pass (dfp_sync). */
+static int shown_cx = -1, shown_cy, shown_shape, shown_chid = -1, shown_px = -1, shown_py, shown_pon = -1;
+
+/* A byte of the surface mapped at `base`: by its address, so that a surface across a bank is reached (chapter 8). */
+static unsigned char *at(unsigned long base, unsigned off)
+{
+    return (unsigned char *)(base + off);
+}
+
+static unsigned make(unsigned w, unsigned h, unsigned format, unsigned flags, unsigned *n)
+{
+    struct vid_surface s;
+
+    s.width = w;
+    s.height = h;
+    s.format = format;
+    s.flags = flags;
+    return vid_alloc(&s, n);
+}
+
+/* The console's font as a font of the program's: its 256 characters drawn by VOP_TEXT (font 0, the console's) into a
+ * 1-bit surface 2,048 pixels wide, a character every 8 (a row of 256 bytes, character c's row r at r * 256 + c), then
+ * turned into a text layer's font (character c's row r at c * 16 + r). */
+static unsigned font(void)
+{
+    static unsigned char cmd[15 + 128];
+    unsigned glyphs, e, i, half;
+    void *ap;
+    unsigned long g, f;
+
+    if ((e = make(2048, 16, VFMT_I1, VSF_CLEAR | VSF_MAPPABLE, &glyphs)) != 0)
+        return e;
+    for (half = 0; half < 2; half++) {
+        memset(cmd, 0, sizeof cmd);
+        cmd[0] = (unsigned char)glyphs;
+        cmd[1] = (unsigned char)(glyphs >> 8);
+        cmd[2] = 0;                     /* x: 0, then 1,024 */
+        cmd[3] = (unsigned char)(half * 4);
+        cmd[8] = 16;                    /* the font's height */
+        cmd[10] = 1;                    /* foreground 1, background 0, opaque */
+        cmd[14] = 128;
+        for (i = 0; i < 128; i++)
+            cmd[15 + i] = (unsigned char)(half * 128 + i);
+        if ((e = vid_draw(VOP_TEXT, cmd, sizeof cmd)) != 0)
+            return e;
+    }
+    if ((e = make(4096, 1, VFMT_I8, VSF_MAPPABLE, &s_font)) != 0)
+        return e;
+    if ((e = vid_map(glyphs, &ap)) != 0)
+        return e;
+    g = (unsigned long)ap;
+    if ((e = vid_map(s_font, &ap)) != 0)
+        return e;
+    f = (unsigned long)ap;
+    for (i = 0; i < 4096; i++)
+        *at(f, i) = *at(g, (i & 15) * 256 + (i >> 4));
+    vid_unmap(s_font);
+    vid_free(glyphs);
+    return 0;
+}
+
+/* The pointer: an arrow 8 x 16, white with a black edge ('#' the edge, 'o' white). */
+static const char arrow[16][9] = {
+    "#.......", "##......", "#o#.....", "#oo#....", "#ooo#...", "#oooo#..", "#ooooo#.", "#oooooo#",
+    "#oooo###", "#o#oo#..", "##.#oo#.", "#..#oo#.", "....#oo#", "....#oo#", ".....##.", "........",
+};
+
+static void draw_cursor_image(void)
+{
+    unsigned r, x, top = ((cur_shape >> 8) & 7) * 2, bot = (cur_shape & 7) * 2 + 1;
+
+    for (r = 0; r < 16; r++)
+        for (x = 0; x < 8; x++)
+            *at(img, IMG_CURSOR * 256 + r * 8 + x) = (unsigned char)(r >= top && r <= bot ? PAL_CURSOR : 0);
+}
+
+static unsigned images(void)
+{
+    unsigned e, r, x;
+    void *ap;
+    struct vid_display d;
+    static const uint16_t black = 0x000;
+
+    if ((e = make(256, 2, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_img)) != 0)
+        return e;
+    if ((e = vid_map(s_img, &ap)) != 0)
+        return e;
+    img = (unsigned long)ap;
+    for (r = 0; r < 16; r++)
+        for (x = 0; x < 8; x++)
+            *at(img, IMG_POINTER * 256 + r * 8 + x) =
+                (unsigned char)(arrow[r][x] == '#' ? PAL_OUTLINE : arrow[r][x] == 'o' ? PAL_WHITE : 0);
+    draw_cursor_image();
+    if ((e = vid_palset(PAL_OUTLINE, 1, &black)) != 0)
+        return e;
+    d.which = VDW_SPRITES | VDW_SPRIMG | VDW_BORDER;
+    d.flags = VDF_SPRITES | VDF_FULL;
+    d.border = 0;
+    d.sprimg = s_img;
+    return vid_display(&d);
+}
+
+/* Sprite n: image `image` at (x, y) in pixels, 8 x 16, in front of both layers, or off. */
+static void sprite(unsigned n, unsigned image, int x, int y, int on)
+{
+    uint16_t e[4];
+
+    e[0] = (uint16_t)(image | 0x8000u);         /* 8 bits a pixel */
+    e[1] = (uint16_t)((unsigned)x | 0x8000u);   /* FULL: 1 x 1 pixels in 640 x 480 */
+    e[2] = (uint16_t)y;
+    e[3] = (uint16_t)(on ? 0x400Cu : 0x4000u);  /* depth 3 (front) or 0 (off); 8 wide, 16 high */
+    vid_sprites(n, 1, e);
+}
+
+int dfp_open(void)
+{
+    struct vid_layer l;
+    void *ap;
+    unsigned i;
+
+    if (held)
+        return 1;
+    if (vid_open())
+        return 0;
+    held = 1;
+    if (font() || make(ROWBYTES, DFP_ROWS, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_text) || vid_map(s_text, &ap) ||
+        images()) {
+        dfp_close();
+        return 0;
+    }
+    cells = (unsigned long)ap;
+    for (i = 0; i < CELLBYTES; i += 2)
+        dfp_putcell(i, 0x0720);
+    l.layer = 0;
+    l.which = VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS;
+    l.flags = VLF_ON;
+    l.config = VLT_TEXT80;
+    l.map = s_text;
+    l.tile = s_font;
+    l.hscroll = l.vscroll = l.palofs = 0;
+    if (vid_layer(&l) || !dfp_input_open()) {
+        dfp_close();
+        return 0;
+    }
+    return 1;
+}
+
+void dfp_close(void)
+{
+    dfp_input_close();
+    if (held) {
+        vid_close();
+        if (s_text)
+            vid_free(s_text);
+        if (s_font)
+            vid_free(s_font);
+        if (s_img)
+            vid_free(s_img);
+        s_text = s_font = s_img = 0;
+        held = 0;
+    }
+}
+
+/* What the sprites show brought up to date, once a pass (oo2input.c's dfp_poll): D-Flat moves the cursor and hides
+ * and shows the pointer around every write, and only where they end up matters. */
+void dfp_sync(void)
+{
+    if (!held)
+        return;
+    if (cur_shape != shown_shape) {
+        draw_cursor_image();
+        shown_shape = cur_shape;
+    }
+    if (cur_x != shown_cx || cur_y != shown_cy || cur_hidden != shown_chid) {
+        sprite(1, IMG_CURSOR, cur_x * 8, cur_y * 16, !cur_hidden && cur_x < DFP_COLS && cur_y < DFP_ROWS);
+        shown_cx = cur_x;
+        shown_cy = cur_y;
+        shown_chid = cur_hidden;
+    }
+    if (ptr_x != shown_px || ptr_y != shown_py || ptr_shown != shown_pon) {
+        sprite(0, IMG_POINTER, ptr_x, ptr_y, ptr_shown);
+        shown_px = ptr_x;
+        shown_py = ptr_y;
+        shown_pon = ptr_shown;
+    }
+}
+
+void dfp_pointer(int x, int y, int shown)
+{
+    ptr_x = x;
+    ptr_y = y;
+    ptr_shown = shown;
+}
+
+unsigned dfp_text_surface(void)
+{
+    return s_text;
+}
+
+void dfp_say(const char *s)
+{
+    con_puts(s);
+}
+
+/* ---- the cells ---- */
+
+unsigned dfp_getcell(unsigned off)
+{
+    if (!held || off >= CELLBYTES)
+        return 0x0720;
+    return *at(cells, off) | (unsigned)*at(cells, off + 1) << 8;
+}
+
+void dfp_putcell(unsigned off, unsigned c)
+{
+    if (held && off < CELLBYTES) {
+        *at(cells, off) = (unsigned char)c;
+        *at(cells, off + 1) = (unsigned char)(c >> 8);
+    }
+}
+
+/* A run of cells, as video.c's movedata: within one bank by memcpy, else a byte at a time. */
+void dfp_toscreen(const void *bf, unsigned off, unsigned len)
+{
+    const unsigned char *b = bf;
+    unsigned long a = cells + off;
+
+    if (!held || off >= CELLBYTES)
+        return;
+    if (len > CELLBYTES - off)
+        len = CELLBYTES - off;
+    if ((a >> 16) == ((a + len - 1) >> 16))
+        memcpy(at(cells, off), b, len);
+    else
+        while (len--)
+            *at(cells, off++) = *b++;
+}
+
+void dfp_fromscreen(void *bf, unsigned off, unsigned len)
+{
+    unsigned char *b = bf;
+    unsigned long a = cells + off;
+
+    if (!held || off >= CELLBYTES)
+        return;
+    if (len > CELLBYTES - off)
+        len = CELLBYTES - off;
+    if ((a >> 16) == ((a + len - 1) >> 16))
+        memcpy(b, at(cells, off), len);
+    else
+        while (len--)
+            *b++ = *at(cells, off++);
+}
+
+/* As the video BIOS's scroll by a line: the rectangle's rows moved up (or down), the row left blank in `attr`. */
+void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr)
+{
+    static unsigned char row[ROWBYTES];
+    unsigned w = (unsigned)(rt - lf + 1) * 2;
+    int y, x;
+
+    if (lf < 0 || tp < 0 || rt >= DFP_COLS || bt >= DFP_ROWS || lf > rt || tp > bt)
+        return;
+    if (up)
+        for (y = tp; y < bt; y++) {
+            dfp_fromscreen(row, vad(lf, y + 1), w);
+            dfp_toscreen(row, vad(lf, y), w);
+        }
+    else
+        for (y = bt; y > tp; y--) {
+            dfp_fromscreen(row, vad(lf, y - 1), w);
+            dfp_toscreen(row, vad(lf, y), w);
+        }
+    for (x = lf; x <= rt; x++)
+        dfp_putcell(vad(x, up ? bt : tp), ' ' | (unsigned)attr << 8);
+}
+
+/* ---- console.c's calls: the cursor, the video mode, the screen ---- */
+
+void clearscreen(void)
+{
+    unsigned i;
+
+    cursor(0, 0);
+    for (i = 0; i < CELLBYTES; i += 2)
+        dfp_putcell(i, 0x0720);
+}
+
+void SwapCursorStack(void)
+{
+    if (cs > 1) {
+        swap(cursorpos[cs - 2], cursorpos[cs - 1]);
+        swap(cursorshape[cs - 2], cursorshape[cs - 1]);
+        swap(cursorhid[cs - 2], cursorhid[cs - 1]);
+    }
+}
+
+void videomode(void)
+{
+    video_mode = 3;
+    video_page = 0;
+}
+
+void cursor(int x, int y)
+{
+    cur_x = x;
+    cur_y = y;
+}
+
+void curr_cursor(int *x, int *y)
+{
+    *x = cur_x;
+    *y = cur_y;
+}
+
+void savecursor(void)
+{
+    if (cs < MAXSAVES) {
+        cursorpos[cs] = (cur_y << 8) | cur_x;
+        cursorshape[cs] = cur_shape;
+        cursorhid[cs] = cur_hidden;
+        cs++;
+    }
+}
+
+void restorecursor(void)
+{
+    if (cs) {
+        --cs;
+        cur_x = cursorpos[cs] & 0xff;
+        cur_y = cursorpos[cs] >> 8;
+        cur_shape = cursorshape[cs];
+        cur_hidden = cursorhid[cs];
+    }
+}
+
+void normalcursor(void)
+{
+    set_cursor_type(0x0607);
+}
+
+void hidecursor(void)
+{
+    cur_hidden = 1;
+}
+
+void unhidecursor(void)
+{
+    cur_hidden = 0;
+}
+
+void set_cursor_type(unsigned t)
+{
+    cur_shape = (int)(t & 0x0707);
+    if (t & (HIDECURSOR << 8))
+        cur_hidden = 1;
+}
+
+/* No EGA or VGA line modes: the console is 30 rows, and stays so. */
+BOOL isEGA(void)
+{
+    return FALSE;
+}
+
+BOOL isVGA(void)
+{
+    return FALSE;
+}
+
+void Set25(void)
+{
+}
+
+void Set43(void)
+{
+}
+
+void Set50(void)
+{
+}

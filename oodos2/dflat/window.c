@@ -290,7 +290,8 @@ static RECT ParamRect(WINDOW wnd, RECT *rcc)
 void PaintShadow(WINDOW wnd)
 {
 	int y;
-	RECT rc = ParamRect(wnd, NULL);
+	RECT rc;
+	rc = ParamRect(wnd, NULL);
 	for (y = 1; y < WindowHeight(wnd); y++)
 		shadow_char(wnd, y);
     shadowline(wnd, rc);
@@ -446,10 +447,14 @@ void ClearWindow(WINDOW wnd, RECT *rcc, int clrchar)
 {
     if (isVisible(wnd))    {
         int y;
-        RECT rc = rcc ? *rcc : RelativeWindowRect(wnd, WindowRect(wnd));
+        RECT rc;
 
 		int top = TopBorderAdj(wnd);
 		int bot = WindowHeight(wnd)-1-BottomBorderAdj(wnd);
+		if (rcc)
+			rc = *rcc;
+		else
+			rc = RelativeWindowRect(wnd, WindowRect(wnd));
 
         if (RectLeft(rc) == 0)
             RectLeft(rc) = BorderAdj(wnd);

@@ -232,7 +232,8 @@ static int DoubleClickMsg(WINDOW wnd, PARAM p1, PARAM p2)
     if (WindowMoving || WindowSizing)
         return FALSE;
     if (wnd->wlines)    {
-        RECT rc = ClientRect(wnd);
+        RECT rc;
+        rc = ClientRect(wnd);
         BaseWndProc(LISTBOX, wnd, DOUBLE_CLICK, p1, p2);
         if (InsideRect(p1, p2, rc))
             SendMessage(wnd, LB_CHOOSE, wnd->selection, 0);

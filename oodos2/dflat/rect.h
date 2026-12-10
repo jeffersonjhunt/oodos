@@ -2,8 +2,16 @@
 #ifndef RECT_H
 #define RECT_H
 
+#ifdef OODOS2
+/* (the OO-2's port) oocc passes and returns a struct of at most 4 bytes by
+   value, and D-Flat passes RECTs so: a coordinate in a signed char, which
+   holds the 80 by 30 screen and the -1 D-Flat uses for none */
+typedef signed char RECTCOORD;
+#else
+typedef int RECTCOORD;
+#endif
 typedef struct    {
-    int lf,tp,rt,bt;
+    RECTCOORD lf,tp,rt,bt;
 } RECT;
 #define within(p,v1,v2)   ((p)>=(v1)&&(p)<=(v2))
 #define RectTop(r)        (r.tp)

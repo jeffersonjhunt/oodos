@@ -36,8 +36,10 @@ static int MsgQueueCtr;
 
 static int lagdelay = FIRSTDELAY;
 
+#ifndef OODOS2
 static void (interrupt far *oldtimer)(void);
 static void (interrupt far *oldkeyboard)(void);
+#endif
 
 static int keyportvalue;	/* for watching for key release */
 
@@ -53,6 +55,22 @@ char time_string[] = "         ";
 
 static WINDOW Cwnd;
 
+#ifdef OODOS2
+/* (the OO-2's port) no interrupt of the program's own: the timers counted
+   down by the ticks that have passed, at each pass of collect_events */
+static void counttimers(void)
+{
+    int n = dfp_ticks();
+    while (n-- > 0)    {
+        if (timer_running(doubletimer))
+            countdown(doubletimer);
+        if (timer_running(delaytimer))
+            countdown(delaytimer);
+        if (timer_running(clocktimer))
+            countdown(clocktimer);
+    }
+}
+#else
 static void interrupt far newkeyboard(void)
 {
 	keyportvalue = inp(KEYBOARDPORT);
@@ -70,6 +88,7 @@ static void interrupt far newtimer(void)
         countdown(clocktimer);
     oldtimer();
 }
+#endif
 
 static char ermsg[] = "Error accessing drive x";
 
@@ -86,6 +105,7 @@ int TestCriticalError(void)
     return rtn;
 }
 
+#ifndef OODOS2
 /* ------ critical error interrupt service routine ------ */
 static void interrupt far newcrit(IREGS ir)
 {
@@ -95,9 +115,11 @@ static void interrupt far newcrit(IREGS ir)
     }
     ir.ax = 0;
 }
+#endif
 
 static void StopMsg(void)
 {
+#ifndef OODOS2
     if (oldtimer != NULL)    {
         setvect(TIMER, oldtimer);
         oldtimer = NULL;
@@ -106,17 +128,27 @@ static void StopMsg(void)
         setvect(KEYBOARDVECT, oldkeyboard);
         oldkeyboard = NULL;
     }
+#endif
 	ClearClipboard();
 	ClearDialogBoxes();
 	restorecursor();	
 	unhidecursor();
     hide_mousecursor();
+#ifdef OODOS2
+    /* (the OO-2's port) the display and the input device given back */
+    dfp_close();
+#endif
 }
 
 /* ------------ initialize the message system --------- */
 BOOL init_messages(void)
 {
 	AllocTesting = TRUE;
+#ifdef OODOS2
+    /* (the OO-2's port) the display and the input device taken */
+    if (!dfp_open())
+        return FALSE;
+#endif
 	if (setjmp(AllocError) != 0)	{
 		StopMsg();
 		return FALSE;
@@ -133,6 +165,7 @@ BOOL init_messages(void)
     NoChildCaptureKeyboard = FALSE;
     MsgQueueOnCtr = MsgQueueOffCtr = MsgQueueCtr = 0;
     EventQueueOnCtr = EventQueueOffCtr = EventQueueCtr = 0;
+#ifndef OODOS2
     if (oldtimer == NULL)    {
         oldtimer = getvect(TIMER);
         setvect(TIMER, newtimer);
@@ -142,6 +175,7 @@ BOOL init_messages(void)
         setvect(KEYBOARDVECT, newkeyboard);
     }
     setvect(CRIT, newcrit);
+#endif
     PostMessage(NULL,START,0,0);
     lagdelay = FIRSTDELAY;
 	return TRUE;
@@ -169,6 +203,11 @@ static void near collect_events(void)
     static BOOL flipflop = FALSE;
     int hr;
 
+#ifdef OODOS2
+    /* (the OO-2's port) the input device's events taken in, the timers counted */
+    dfp_poll();
+    counttimers();
+#endif
     /* -------- test for a clock event (one/second) ------- */
     if (timed_out(clocktimer))    {
         /* ----- get the current time ----- */
@@ -503,7 +542,8 @@ int SendMessage(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 
 static RECT VisibleRect(WINDOW wnd)
 {
-	RECT rc = WindowRect(wnd);
+	RECT rc;
+	rc = WindowRect(wnd);
 	if (!TestAttribute(wnd, NOCLIP))	{
 		WINDOW pwnd = GetParent(wnd);
 		RECT prc;
@@ -528,7 +568,8 @@ static WINDOW inWindow(WINDOW wnd, int x, int y)
 	while (wnd != NULL)	{
 		if (isVisible(wnd))	{
 			WINDOW wnd1;
-			RECT rc = VisibleRect(wnd);
+			RECT rc;
+			rc = VisibleRect(wnd);
 			if (InsideRect(x, y, rc))
 				Hit = wnd;
 			if ((wnd1 = inWindow(LastWindow(wnd), x, y)) != NULL)
@@ -625,6 +666,11 @@ BOOL dispatch_message(void)
                 break;
         }
     }
+#ifdef OODOS2
+    /* (the OO-2's port) nothing came and nothing waits: the CPU given up */
+    if (MsgQueueCtr == 0)
+        dfp_idle();
+#endif
     /* ------ dequeue and process messages ----- */
     while (MsgQueueCtr > 0)  {
         struct msgs mq;

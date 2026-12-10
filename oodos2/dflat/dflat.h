@@ -14,6 +14,10 @@
 #define INCLUDE_EXTENDEDSELECTIONS
 #endif
 
+#ifdef OODOS2
+/* (the OO-2's port) the DOS compiler's headers, in OODOS's terms */
+#include "oo2port.h"
+#else
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -27,6 +31,7 @@
 #include <sys\stat.h>
 #include <time.h>
 #include <setjmp.h>
+#endif
 
 #ifndef VERSION
 #define VERSION "Version 20"

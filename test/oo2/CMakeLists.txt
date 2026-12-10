@@ -496,6 +496,29 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
+# (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816, its demo, and dflat.lib, by oodos2/dflat's Makefile with oocc at
+# OOCC_PIN (oocc.sh's build) and the os.lib above; and dflatcard.img, the shell and DFDEMO in /System/Commands. Both
+# test_oo2_dflat's alone.
+set(DFLAT_DIR "${OODOS_ROOT}/oodos2/dflat") # (test_oo2_dflat's)
+set(DFLAT_BUILD "${PROGS_BUILD}/dflat") # (test_oo2_dflat's)
+file(GLOB DFLAT_SOURCES CONFIGURE_DEPENDS "${DFLAT_DIR}/*.c" "${DFLAT_DIR}/*.h" "${DFLAT_DIR}/port/*" "${DFLAT_DIR}/demo/*") # (test_oo2_dflat's)
+add_custom_command(
+    OUTPUT "${DFLAT_BUILD}/DFDEMO.816"
+    COMMAND ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS} "${OODOS_MAKE}" -s -C "${DFLAT_DIR}" "OUT=${DFLAT_BUILD}"
+            "OSLIB=${OOCC_BUILD}/oslib/os.lib"
+    DEPENDS ${DFLAT_SOURCES} "${DFLAT_DIR}/Makefile" "${OOCC_BUILD}/oslib/os.lib" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+    COMMENT "DFDEMO.816, D-Flat's demo, by oocc (oodos2/dflat): test_oo2_dflat's"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "DFDEMO.816=${DFLAT_BUILD}/DFDEMO.816"
+            "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816"
+    COMMENT "D-Flat's card: the shell and DFDEMO, test_oo2_dflat's"
+    VERBATIM)
+add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's
+add_dependencies(oo2_dflatcard oo2_card oo2_oofsbin oo2_progs) # (test_oo2_dflat's: the kernel, OOFS.BIN, the shell, os.lib)
+
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [SHARES n] [SOURCE file] [DEFS...]): test_NAME.cpp (or SOURCE), booting progcard.img (and card.img for the kernel's
 # console). SHARES: a slow suite as n tests, NAME_1ofn to NAME_nofn, each case in one of them (check.h's OODOS_SHARE).
@@ -564,6 +587,11 @@ oo2_progtest(oo2_redir)
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries.
 oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
+
+# (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 from the shell on dflatcard.img, keys and the mouse in, the
+# screen's cells checked.
+oo2_progtest(oo2_dflat OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img")
+add_dependencies(test_oo2_dflat oo2_dflatcard)
 
 # S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,
 # the card's output by the test API's tap, and a boot with no sound card (the kit's machine file less its line).

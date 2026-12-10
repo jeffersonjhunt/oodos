@@ -450,7 +450,11 @@ CONFIG cfg = {
     TRUE,            /* Status Bar                  */
 #endif
     TRUE,            /* Textured application window */
+#ifdef OODOS2
+    SCREENHEIGHT,    /* (the OO-2's port) its rows  */
+#else
     25,              /* Number of screen lines      */
+#endif
 	"Lpt1",			 /* Printer Port                */
 	66,              /* Lines per printer page      */
 	80,				 /* characters per printer line */
