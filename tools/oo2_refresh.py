@@ -10,8 +10,10 @@ is still being designed, so a refresh takes a newer commit, and the diff it leav
 The repository is only read (git show), never changed; COMMIT is any name git takes (main, a tag, a hash).
 
 The check also assembles a file that includes oo2/backplane.inc, and one that includes oo2/bios.inc, with ca65 --cpu
-65816, so a header that no longer assembles on its own is caught here, not at the first program that includes it
-(skipped, and said, without ca65).
+65816, so a header that no longer assembles on its own is caught here, not at the first program that includes it.
+The ca65 is oocc's, at test/oo2/CMakeLists.txt's OOCC_PIN (tools/toolchain/oocc.sh, which builds it the first time),
+the one the kernel and OODOS 2.x's programs are assembled by (the owner, 2026-12-09); skipped, and said, if oocc
+can't be built here.
 
 (S12b) oo2/font/ is the ROM's text font, vga8x16.bin, with its README (the credit) and its licence beside it, as
 oo-2 keeps them: the kernel starts the video card with it (hw/future/s12b-video.md). Unlike the rest of oodos (MIT),
@@ -20,7 +22,6 @@ the font is CC BY-SA 4.0, as oo2/font/README.md says; it is carried whole, never
 
 import hashlib
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -105,9 +106,16 @@ def check():
     for name in sorted(set(listed) - {dst for _, dst in FILES}):
         print(f"oo2: MANIFEST names {name}, which oo2_refresh.py doesn't take")
         ok = False
-    if shutil.which("ca65") is None:
-        print("oo2: no ca65, so backplane.inc not assembled")
+    oocc = subprocess.run(["sh", os.path.join(ROOT, "tools", "toolchain", "oocc.sh")],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if oocc.returncode != 0:
+        print(oocc.stderr, end="")
+        print("oo2: no oocc (tools/toolchain/oocc.sh), so backplane.inc not assembled")
         return ok
+    ca65 = os.path.join(oocc.stdout.strip(), "bin", "ca65")
+    # (oocc's own variables would send its ca65 to another oocc's includes, as oocc.sh says)
+    unset = ("OOCC_HOME", "OOCC_INC", "OOCC_ASMINC", "OOCC_LIB", "OOCC_OBJ", "OOCC_CFG")
+    env = {k: v for k, v in os.environ.items() if k not in unset}
     with tempfile.TemporaryDirectory() as tmp:
         for _, dst in FILES:
             if not dst.endswith(".inc"):
@@ -115,8 +123,8 @@ def check():
             src = os.path.join(tmp, "map.s")
             with open(src, "w") as f:
                 f.write(f'        .p816\n        .include "{dst}"\n')
-            run = subprocess.run(["ca65", "--cpu", "65816", "-I", OO2, src, "-o", os.path.join(tmp, "map.o")],
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            run = subprocess.run([ca65, "--cpu", "65816", "-I", OO2, src, "-o", os.path.join(tmp, "map.o")],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
             if run.returncode != 0 or run.stdout.strip():
                 print(f"oo2: {dst} doesn't assemble cleanly:\n" + run.stdout.decode(errors="replace"))
                 ok = False

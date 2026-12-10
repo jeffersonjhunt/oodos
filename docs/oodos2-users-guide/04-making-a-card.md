@@ -16,7 +16,8 @@ tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
 
 ## Building one
 
-From a checkout of the oodos repository, with Docker (for the C compiler's image), cc65 and a host C compiler:
+From a checkout of the oodos repository, with oocc's repository (`OOCC_REPO`, `~/workspace/oocc`; the build makes
+the C compiler and assembler from it the first time), make and a host C compiler:
 
 ```
 make -C oodos2 card

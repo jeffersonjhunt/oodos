@@ -1,8 +1,9 @@
 #!/bin/sh
 # oocc.sh: oocc, OODOS 2.x's C compiler (hw/future/d2-switch.md), built from its pinned
 # commit's source on this machine and cached per pin; never on PATH. oocc's tools keep cc65's names (cc65, ca65,
-# ld65), while the kernel and 1.x (and an OOBASIC that takes no OOCC) are built by the system's cc65 2.19 from PATH, so
-# oocc's are always called by the full path this prints.
+# ld65), while 1.x (and an OOBASIC that takes no OOCC) are built by the system's cc65 2.19 from PATH, so oocc's are
+# always called by the full path this prints. OODOS 2.x's kernel is assembled and linked by oocc's ca65 and ld65 (the
+# owner, 2026-12-09: oodos2/kernel/Makefile, given this directory as OOCC).
 #
 #   oocc.sh                      oocc at OOCC_PIN built (the first time) and its directory printed: bin/cc65,
 #                                bin/ca65, bin/ld65, bin/cl65, lib/ (oodos.lib; (DS2b) oocc-free-large.lib,
