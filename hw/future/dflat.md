@@ -101,6 +101,32 @@ D-Flat moves the pointer itself in two places: `resetmouse` (to the screen's mid
 until the next mouse event, which brings the card's place back. Until the mouse first moves, the pointer is shown at
 the screen's middle.
 
+**Buttons and clicks** (OODOS 2.6). Each mouse event carries the buttons as the card had them when the kernel read it
+(`IE_CODE`), not a press or a release: the USB card keeps only the buttons' state (`MBTN`), and its mouse interrupt says
+something changed. The port takes the events in order and stops a pass at each change of the buttons, so a press and
+its release that come in one `IN_READ` (a quick click, inside one pass) reach D-Flat as the press, then the release.
+What no program can see is a press let go before the kernel's handler has read the card: on the emulator, about 30-60
+µs of the machine's time at 10 MHz. The web page on a slow host can do that: it gives the card the browser's press and
+release as they come, and when both come between two of its runs of the machine, the card's buttons are as they were,
+and the click is gone below OODOS. Holding a change of the buttons on the card until the machine has read the last one
+(as the card already paces queued keys) would keep it; that is the emulator's change, not OODOS's.
+
+D-Flat's push button, pressed by the mouse, waits for the buttons to be let go (`WAITMOUSE`, `waitformouse`). It asked
+`mousebuttons()`, which on the OO-2 is the port's note of the buttons, brought up to date only by a pass, so a click
+on a dialog's button (OK, Yes, No) held the program for ever. Under `OODOS2`, `system.h`'s `waitformouse` is the
+port's `dfp_waitmouse`, which asks the card's buttons now (`IN_STATUS`) and gives way until they are up; the release
+stays queued and comes to D-Flat at the next pass, as the mouse driver's count of releases gave it (OODOS 2.6).
+
+**Closed and opened again** (OODOS 2.6). A program that runs another with the console (the BASIC IDE running OOBASIC,
+`DFEDIT`'s File, Run ECHO) calls `dfp_close`, `PROC_RUN`, then `dfp_open`. The display it opens again is new: its
+cells blank, its sprites off. `dfp_open` forgets what the last display's sprites showed, so the next pass sends the
+cursor (its image in its cell's colour) and the pointer, the cursor's blink starting shown. The pointer keeps its
+place, D-Flat's travel and its shown-or-hidden count across the two: only the first open puts it at the screen's
+middle, hidden (`resetmouse`), and if the mouse moved meanwhile, the card's next event brings its place. The program
+draws its windows again (`SHOW_WINDOW` on the application window). Until 2.6 the port's note of the sprites outlived
+the display, so the cursor and the pointer weren't drawn until they moved, the pointer came back at the screen's
+middle, and the IDE hid and showed both itself to bring them back.
+
 **The text cursor** (OODOS 2.5.1) is drawn in the foreground colour of the cell under it (`attr & 0x0F`; black as
 the port's black palette entry, 16, since entry 0 is clear in a sprite), its image redrawn when the cursor's cell,
 that cell's attribute or the shape changes. It blinks: every 270 ms of `TM_MS`'s time `dfp_sync` switches sprite 1's
@@ -232,6 +258,14 @@ with `away.txt`), which the editor's case mounts as `WORK:` first. That case:
 A fourth case types into an untitled document and presses Alt+X: the question "The text has changed. Save it?", No,
 and the editor ends with nothing saved.
 
+Three cases from OODOS 2.6 guard the mouse and reopening:
+- a click on the About dialog's OK button, by the mouse, closes it (`WAITMOUSE`);
+- `DFEDIT`'s File, Run ECHO: "hi." typed to `ECHO.816`, then, with nothing moved, the pointer (sprite 0) and the
+  cursor (sprite 1) shown where they were, within 200 ms, the pointer's pixels in the frame and the cursor's image in
+  its cell's colour;
+- EDIT's File opened by a click whose press and release are 100 µs apart (inside one of the port's passes, both in
+  one `IN_READ`).
+
 ## The second slice: files and an editor ##
 
 **The dialogs.** `fileopen.c` is built (in `CODE`) with these changes, each marked as the port's:
@@ -263,7 +297,10 @@ and the editor ends with nothing saved.
 - New, Open and Exit ask "The text has changed. Save it?" first when it has. Yes saves (by Save As if untitled), and
   a cancelled Save As keeps the text and stays.
 - `DFEDIT path` opens a file at the start.
-- On COM1 it says `dfedit: opened PATH (N bytes)` and `dfedit: saved PATH (N bytes)`.
+- File, Run ECHO (OODOS 2.6) gives the screen and the keyboard back, runs `ECHO.816` (keys echoed until a `.`) as a
+  child, and takes them again ([closed and opened again](#the-port-layer)).
+- On COM1 it says `dfedit: opened PATH (N bytes)` and `dfedit: saved PATH (N bytes)`, and `dfedit: run` and
+  `dfedit: back N` (`PROC_RUN`'s error, 0 if it ran) around the child.
 
 The mouse works in the dialogs as anywhere in D-Flat, but the test drives them by keys only.
 

@@ -85,7 +85,12 @@ void resetmouse(void);
 void set_mousetravel(int, int, int, int);
 #define leftbutton()     (mousebuttons()&1)
 #define rightbutton()     (mousebuttons()&2)
+#ifdef OODOS2
+/* (the OO-2's port) the buttons as the card has them: mousebuttons() is the port's note, which waits for a pass */
+#define waitformouse()     dfp_waitmouse();
+#else
 #define waitformouse()     while(mousebuttons());
+#endif
 /* ------------ timer macros -------------- */
 #define timed_out(timer)         (timer==0)
 #define set_timer(timer, secs)     timer=(secs)*182/10+1

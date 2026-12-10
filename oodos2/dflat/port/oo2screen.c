@@ -45,9 +45,10 @@ static int cursorpos[MAXSAVES], cursorshape[MAXSAVES], cursorhid[MAXSAVES];
 static int cs;
 /* The pointer: its place in pixels, shown or not (oo2input.c moves it), and busy or not (dfp_busy). */
 static int ptr_x, ptr_y, ptr_shown, ptr_busy;
-/* What the sprites show now, so a change is sent once, at the next pass (dfp_sync). */
-static int shown_cx = -1, shown_cy, shown_shape, shown_chid = -1, shown_px = -1, shown_py, shown_pon = -1,
-           shown_busy = -1, shown_ccol = -1, shown_con = -1;
+/* What the sprites show now, so a change is sent once, at the next pass (dfp_sync). -1: nothing sent yet, as after
+ * each dfp_open, whose display's sprites are new (forget_sprites). */
+static int shown_cx = -1, shown_cy = -1, shown_shape = -1, shown_chid = -1, shown_px = -1, shown_py = -1,
+           shown_pon = -1, shown_busy = -1, shown_ccol = -1, shown_con = -1;
 static unsigned long blink_at;          /* when the cursor last started a blink, shown (tm_ms) */
 
 /* A byte of the surface mapped at `base`: by its address, so that a surface across a bank is reached (chapter 8). */
@@ -191,6 +192,15 @@ static void sprite(unsigned n, unsigned image, int x, int y, int on, int wide)
     vid_sprites(n, 1, e);
 }
 
+/* Nothing sent to the sprites yet: the next dfp_sync sends the cursor (its image too) and the pointer as they are, its
+ * blink starting shown. A display opened again (dfp_close, a child run, dfp_open) has new sprites, all off, and a new
+ * image surface; what the last display's sprites showed says nothing of them. */
+static void forget_sprites(void)
+{
+    shown_cx = shown_cy = shown_shape = shown_chid = shown_px = shown_py = -1;
+    shown_pon = shown_busy = shown_ccol = shown_con = -1;
+}
+
 int dfp_open(void)
 {
     struct vid_layer l;
@@ -202,6 +212,7 @@ int dfp_open(void)
     if (vid_open())
         return 0;
     held = 1;
+    forget_sprites();
     if (font() || make(ROWBYTES, DFP_ROWS, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_text) || vid_map(s_text, &ap) ||
         images()) {
         dfp_close();

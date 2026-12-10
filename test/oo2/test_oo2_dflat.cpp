@@ -477,6 +477,27 @@ TEST(alt_x_ends_the_demo_from_the_keyboard)
     CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
+
+// Guards a click on a dialog's button: D-Flat's button waits for the mouse's buttons to be let go (WAITMOUSE), and it
+// asked the port's note of them, which only the next pass brings up to date, so the program waited for ever.
+TEST(a_click_on_a_dialogs_button_presses_it)
+{
+    Demo m;
+    m.start();
+    REQUIRE(m.row_has(1, "File"));
+    m.alt(U_H);
+    REQUIRE(m.row_has(3, "About..."));
+    m.key(U_ENTER);
+    const unsigned dy = m.find("D-Flat on the OO-2", 2), by = m.find("OK", dy);
+    m.to(m.col(by, "OK"), by);
+    m.click();
+    REQUIRE(m.row_lacks(dy, "D-Flat on the OO-2"));
+    CHECK(m.cell(40, dy) == (APPL << 8 | APPLCHAR));
+    m.alt(U_X);
+    REQUIRE(m.until("dfdemo: done\r\n"));
+    REQUIRE(prompt(m));
+}
+
 // ---- DFEDIT: D-Flat's edit box with its Open and Save As dialogs, on OODOS's folders and volumes ----------------------
 
 // hello.txt as the card holds it (CMakeLists.txt's, its lines given CR LF by mksyscard.py), and what DFEDIT saves
@@ -594,6 +615,58 @@ TEST(the_editor_asks_before_changed_text_is_lost)
     REQUIRE(m.until("dfedit: done\r\n"));
     REQUIRE(prompt(m));
     CHECK(m.out.find("dfedit: saved") == std::string::npos);
+}
+
+
+// Guards D-Flat closed and opened again, as a program running a child does (the BASIC IDE running OOBASIC): the port's
+// note of what the sprites showed outlived the display they were on, so the new display's cursor and pointer weren't
+// drawn until they moved (or the program hid and showed them itself).
+TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
+{
+    Demo m;
+    m.start("DFEDIT", "dfedit");
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.to(40, 15);
+    const unsigned px = 40 * 8 + 4, py = 15 * 16 + 8;
+    REQUIRE(m.wait([&] { return m.sprite(0).x == px && m.sprite(0).y == py && m.sprite(0).depth == 3; }, 2000));
+    const Demo::Sprite c0 = m.sprite(1); // the cursor, where the edit box has it
+
+    // File, Run ECHO: the screen given up, ECHO.816 run with the console's keys, the screen taken again.
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_R);
+    REQUIRE(m.until("dfedit: run\r\n"));
+    REQUIRE(m.until("echo: ready\r\n"));
+    m.type("hi.");
+    REQUIRE(m.until("echo: done\r\n"));
+    REQUIRE(m.until("dfedit: back 0\r\n"));
+    REQUIRE(m.row_has(2, "Untitled"));
+
+    // Nothing moved: the pointer and the cursor shown where they were, the cursor in its cell's colour, within less
+    // than a blink.
+    const unsigned long t = m.now();
+    const bool both = m.wait([&] {
+        const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
+        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
+    }, 200);
+    const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
+    if (!both)
+        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
+                    m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
+    CHECK(both);
+    CHECK(m.pixel(px + 1, py + 2, 0xFFF)); // the pointer: white inside its black edge
+    CHECK(m.pixel(px, py + 2, 0x000));
+    unsigned fg = (m.cell(c0.x / 8, c0.y / 16) >> 8) & 0x0F;
+    const std::vector<uint8_t> img = m.sprite_image(c.image, 128);
+    REQUIRE(img.size() == 128);
+    unsigned ink = 0;
+    for (uint8_t b : img)
+        ink = b ? b : ink;
+    CHECK(ink == (fg ? fg : 16)); // (black as the port's palette entry 16)
+
+    m.alt(U_X);
+    REQUIRE(m.until("dfedit: done\r\n"));
+    REQUIRE(prompt(m));
 }
 
 // ---- EDIT.APP: Edit 1.0, FreeDOS Edit's fork on D-Flat (hw/future/edit.md) ------------------------------------------
@@ -1097,6 +1170,29 @@ TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_i
     CHECK(cursor);
     CHECK(character);
 
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
+// Guards a click whose press and release reach the program together: within one of the port's passes, both in one
+// IN_READ. Each event carries the buttons as they were, and the port takes them in order, one change a pass, so D-Flat
+// sees the press and then the release, as it does a slower click. (A press and release given to the card with no time
+// between for the machine to see the press, as the web page can on a slow host, leave the card's buttons as they were:
+// nothing above the card can see that click.)
+TEST(edit_takes_a_quick_click_whose_press_and_release_come_together)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
+    m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
+    REQUIRE(m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000));
+    m.usb().mouse_buttons(1);
+    m.rig.run_for(us(100)); // (enough for the kernel's handler to read the press; far less than a pass)
+    m.usb().mouse_buttons(0);
+    CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save as"));
     m.alt(U_X);
     REQUIRE(prompt(m));
 }

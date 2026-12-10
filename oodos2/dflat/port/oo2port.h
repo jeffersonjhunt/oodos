@@ -51,6 +51,7 @@ void dfp_toscreen(const void *bf, unsigned off, unsigned len);   /* len bytes of
 void dfp_fromscreen(void *bf, unsigned off, unsigned len);
 void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr); /* a rectangle one line, the new line blank */
 void dfp_poll(void);                    /* the input device's events taken in: once a pass of collect_events */
+void dfp_waitmouse(void);               /* until the mouse's buttons are up, as the card has them (WAITMOUSE) */
 int dfp_ticks(void);                    /* the 18.2 Hz ticks since the last call, for D-Flat's timers */
 void dfp_idle(void);                    /* nothing to do: the CPU given up for the rest of the slice */
 unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
