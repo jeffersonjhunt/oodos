@@ -1,20 +1,27 @@
 # D-Flat on the OO-2 #
 
 Phase 1 of the plan for developing on the OO-2 itself: D-Flat, Al Stevens's text-mode window library from Dr. Dobb's
-Journal, as a C library for OODOS 2.x programs, built by oocc. This first slice has the library, its port layer, a
-demo (`DFDEMO`) and a headless test (`test_oo2_dflat`). Branch `feat/dflat`, 2026-12-09.
+Journal, as a C library for OODOS 2.x programs, built by oocc. The first slice (branch `feat/dflat`, merged
+2026-12-09) has the library, its port layer, a demo (`DFDEMO`) and a headless test (`test_oo2_dflat`). The second
+(branch `feat/dflat-files`, 2026-12-09) ports D-Flat's Open and Save As dialogs to OODOS's folders and volumes, and
+adds a small editor, `DFEDIT`, on D-Flat's edit box: [below](#the-second-slice-files-and-an-editor).
 
 **The short version.**
 
 - **`oodos2/dflat/`**: D-Flat version 20 (February 1995, public domain), 59 of its files. Its `Makefile` builds
-  `dflat.lib` and `DFDEMO.816` with oocc. `NOTICE` gives the credit, the public-domain statement and the source.
+  `dflat.lib`, `DFDEMO.816` and `DFEDIT.816` with oocc. `NOTICE` gives the credit, the public-domain statement and
+  the source.
 - **`oodos2/dflat/port/`**: the port layer. It does what D-Flat's `console.c` and `mouse.c` did through the PC's BIOS
   (int 10h, int 16h, int 33h), and what `message.c` did with the timer interrupt, by OODOS's video, input and timing
   groups. About 6.5 KB of code.
 - **`DFDEMO`**: an application window with a menu bar, File and Help menus, an About dialog with an OK button, and
   the mouse. It ends by File, Exit (keys or mouse) or Alt+X, and gives the console back.
-- **`test_oo2_dflat`**: two cases. The demo is started from the shell; menus and the dialog are opened and closed by
+- **`DFEDIT`**: one document in an edit box; File, New, Open, Save, Save As and Exit; changed text offered for saving
+  first. The dialogs list a folder's files and folders and the mounted volumes, and move between them.
+- **`test_oo2_dflat`**: four cases. The demo is started from the shell; menus and the dialog are opened and closed by
   keys and by the mouse; a few cells are checked at each step; then the end of the demo and the console are checked.
+  The editor opens a file through folders and volumes, a line is typed, it is saved as another name, reopened, and
+  the saved file's bytes are read back from the card by `oofs`; and its question about changed text is checked.
 - **Nothing in the kernel or in a frozen interface changed.** What OODOS or oocc lack is listed below.
 
 ## The source ##
@@ -31,7 +38,8 @@ Characters above 127 stay as published: they are code page 437, which the consol
 | Kept | Why |
 |---|---|
 | the window classes, messages, menus, dialogs, controls, edit box, help box, clipboard, search (34 files built) | the library |
-| `direct.c`, `fileopen.c` | the file-open dialog: kept, not built yet (below) |
+| `fileopen.c` | the Open and Save As dialogs: built, with the port's changes (the second slice) |
+| `direct.c` | DOS's side of the dialogs: kept, not built; `port/oo2dir.c` does its work on OODOS |
 | `barchart.c`, `calendar.c`, `pictbox.c` | the picture box: kept, not built (`INCLUDE_PICTUREBOX` is off) |
 
 | Not taken | Why |
@@ -57,6 +65,7 @@ the like away, makes `MK_FP` and the others work on 24-bit pointers, and declare
 | the timer interrupt (int 8, 18.2 Hz) | `tm_ms()` counted into 55 ms ticks on each pass of the message loop | `dfp_ticks`, `message.c`'s `counttimers` |
 | the keyboard interrupt (int 9), the critical-error handler (int 24h) | not needed: events are polled | `message.c` |
 | `getdisk`/`setdisk`, `getcwd`/`chdir` | no drive letters (a volume is named in a path); `PROC_CWD` and `FS_CHDIR` | `oo2dos.c` |
+| `findfirst`/`findnext`, `fnsplit`/`fnmerge`, the drive letters (`direct.c`) | `FS_OPEN` on a folder and `FS_READDIR`; OODOS's paths split and joined; the volumes by `FS_VOLINFO` | `oo2dir.c` |
 
 `init_messages` opens the port (`VID_OPEN`, the surfaces, the input), and `StopMsg` closes it. If a program ends
 without closing it, the kernel takes back the display and the input in any case.
@@ -93,9 +102,9 @@ polls: it gives way to other programs on each pass, but it never sleeps.
   `VID_LAYER` flag) would remove this. That is an interface change, for the owner.
 - **No blocking wait for input with a timeout** is used. D-Flat's timers need the loop to keep running, so the port
   polls with `proc_yield`. An `in_read` that waits up to the next timer's due time would let it sleep.
-- **Files.** `fileopen.c` and `direct.c` (the Open and Save As dialogs) use DOS's `findfirst`/`findnext`, drive
-  letters and `int86`. They are kept and not built. They need porting to `FS_OPEN` on a folder with `FS_READDIR`,
-  and to volume names in place of drives. This is the next piece an editor needs.
+- **Files.** Ported in the second slice (below). What remains: the dialogs' list boxes are as wide as DOS's 8.3
+  names wanted (14, 13 and 10 columns), so a longer OODOS name is cut off on the screen, though it is opened whole;
+  and the dialogs' paths are 128 bytes (`MAXPATH`), not OODOS's 511.
 - **Help files.** `helpbox.c` is built, but D-Flat's help comes from a Huffman-compressed `.HLP` file, made by
   `huffc` and `fixhelp`, which are DOS tools. They would need building as host tools (or loading a plain text help
   file instead). The demo has no help file.
@@ -147,6 +156,11 @@ data segment.
 An editor built on this (EDIT's size) would need its own code in `CODE` and less of D-Flat moved around. A fifth code
 bank, if oocc's target gave one, would help.
 
+`DFEDIT.816` is 270,924 bytes: `CODE` 24,186 (the port, `fileopen.c` 2,616, `oo2dir.c` 3,434, the editor 4,369),
+`LIBCODE` 28,819, the data segment 34,571; `CODE2`-`CODE4` as `DFDEMO`'s. So the second slice used only `CODE`'s
+room, and about 41 KB of it is left: EDIT's own code would go there. The banks D-Flat fills (`CODE3` with 6 KB
+free) are the limit for anything more of D-Flat itself.
+
 ## The test ##
 
 `test_oo2_dflat` boots `dflatcard.img`, which holds the shell and `DFDEMO.816` in `/System/Commands`, and types
@@ -164,7 +178,71 @@ cells through the test API.
 
 A second case ends the demo with Alt+X. Times are printed, not checked.
 
-## The next slice ##
+The card also holds `DFEDIT.816`, `SYSTEM:/Docs/hello.txt`, `SYSTEM:/Docs/Notes/inner.txt`, and `WORK.OOF` (a volume
+with `away.txt`), which the editor's case mounts as `WORK:` first. That case:
 
-Port `fileopen.c` and `direct.c` to OODOS's folder calls, then build a small editor window on `EDITBOX` with Open,
-Save and Save As. That is the base for porting EDIT, or for an IDE.
+1. Starts `DFEDIT`: its title, the menu bar, "Untitled".
+2. File, Open: the dialog's path line `SYSTEM:/`, the folders `Docs` and `System`, the volumes `SYSTEM:` and `WORK:`.
+3. "Docs" typed and Enter: into it, `hello.txt` listed. Alt+D, "n", Enter: into `Notes`, `inner.txt` listed. ".."
+   typed: back in `Docs`. Alt+V, "w", Enter: `WORK:/`, `away.txt` listed.
+4. `SYSTEM:/Docs/hello.txt` typed: opened (its line on COM1 with its length), its two lines on the screen.
+5. Ctrl+End, Enter and a line typed; File, Save As, `saved.txt`: saved (its line on COM1 with its length), the title
+   the new name.
+6. File, New: empty and untitled, no question (nothing changed since the save). File, Open, `saved.txt`: the three
+   lines back.
+7. Alt+X: the editor ends with no question, the prompt, the kernel's handles alone.
+8. The card's bytes, as the OO-2 left them: `SYSTEM.OOF` taken from the FAT root and `Docs/saved.txt` copied out of
+   it by `oofs`: the two lines and the typed one, each ended by CR LF.
+
+A fourth case types into an untitled document and presses Alt+X: the question "The text has changed. Save it?", No,
+and the editor ends with nothing saved.
+
+## The second slice: files and an editor ##
+
+**The dialogs.** `fileopen.c` is built (in `CODE`) with these changes, each marked as the port's:
+- the dialog's names are 256 bytes, not DOS's 15, and the two list buffers it fills are static (a local over 255
+  bytes from the stack pointer is beyond oocc);
+- a volume chosen from the list is moved to by `chdir("NAME:")`, not `setdisk`;
+- a name typed that is a folder is moved into, as a name ending in `/` is (on DOS a folder had to be typed with its
+  `\`);
+- a name ending in `/` counts as no name yet, as one ending in `\` or `:` did.
+
+`dialogs.c`'s Open and Save As dialogs call their third list "Volumes" (Alt+V) under `OODOS2`.
+
+`direct.c` isn't built: `port/oo2dir.c` gives its five functions (`CreatePath`, `BuildFileList`,
+`BuildDirectoryList`, `BuildDriveList`, `BuildPathDisplay`) and `fnsplit`/`fnmerge` by OODOS's rules.
+- A path is `VOLUME:/folder/name`. `fnsplit` gives `VOLUME:` as the drive, the folders as the directory, and a name's
+  last `.` part as its extension, which is only so that `fileopen.c` can join them again.
+- The file list is the current folder's files that the pattern matches (`*` and `?`, case aside; `*.*` is all). The
+  folder list is its folders, with `..` first except at a volume's root. Both are in the volume's name order, from
+  `FS_READDIR`.
+- The volume list is `FS_VOLINFO`'s mounted volumes, each as `NAME:`.
+- The dialogs move the program's own current folder (`FS_CHDIR`), as they moved DOS's.
+
+**`DFEDIT`** (`demo/dfedit.c`) follows MemoPad's file handling, D-Flat 20's example, with one document:
+- A file is read whole, CR LF (or LF, or a lone CR) taken as D-Flat's `\n`. It is written with every line ended by
+  CR LF, the last one too: the edit box keeps no break after the last line. OODOS's text files (the shell's, those
+  `mksyscard.py` writes) are CR LF.
+- The file's whole path is kept, from the folder the dialog left and the name it gave, so Save writes where the file
+  came from wherever the dialogs have moved since.
+- New, Open and Exit ask "The text has changed. Save it?" first when it has. Yes saves (by Save As if untitled), and
+  a cancelled Save As keeps the text and stays.
+- `DFEDIT path` opens a file at the start.
+- On COM1 it says `dfedit: opened PATH (N bytes)` and `dfedit: saved PATH (N bytes)`.
+
+The mouse works in the dialogs as anywhere in D-Flat, but the test drives them by keys only.
+
+## The next step toward EDIT ##
+
+EDIT (to be ported under its own GPL v2, by the owner's answer) is FreeDOS's editor on D-Flat. On top of this slice
+it needs:
+- several documents in windows (MemoPad's way), and the Window menu;
+- the Edit menu over D-Flat's clipboard, and Search and Replace with their dialogs (`search.c`, already built);
+- the status bar with the line and column (`statbar.c`, already built);
+- help, which needs `huffc` and `fixhelp` built as host tools;
+- printing, which can be left out.
+
+**Space** is what to watch. EDIT's own code fits in `CODE` (about 41 KB free). D-Flat's banks are nearly full,
+though: `CODE3` has 6 KB free, `CODE4` 11 KB and `CODE2` 18 KB. If EDIT's own changes to D-Flat grow them, oocc's
+oodos target would need a fifth code segment (a `CODE5` bank in its linker configuration), or `CODE`'s room would have
+to be shared with D-Flat. That is oocc's change, for the owner.
