@@ -142,6 +142,10 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   detects an addition by the version that brought it (`>=`, never `=`), in `OS_VERSION`'s table of group versions,
   or by the call's `E_NOFUNC`.
 
+  **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
+  deprecated in 2.5, get their `-` forms in 2.6 and are removed in 2.7, and new ones use `-` only
+  ([hw/future/freeze-2.0.md, Deprecations](hw/future/freeze-2.0.md#deprecations)).
+
   **It covers:**
   - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high
     and its operation low; A, and Y's low byte for a pointer's bank; carry and A (and X) back; what is kept;
