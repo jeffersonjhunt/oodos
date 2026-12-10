@@ -226,7 +226,7 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
     m.rig.run_for(ms(40)); // the scroll is latched at the next vertical blank
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("line 29\n") != std::string::npos);
-    CHECK(screen.find("OODOS 2.5.1 build") == std::string::npos);
+    CHECK(screen.find("OODOS 2.6 build") == std::string::npos);
 }
 
 TEST(break_at_idle_is_said_and_a_second_within_a_second_leaves_to_the_roms_monitor)
@@ -373,7 +373,7 @@ TEST(a_record_too_short_too_old_or_whose_table_doesnt_fit_is_refused_and_the_rom
         m.rig.poke_physical(rec + c.offset + 1, static_cast<uint8_t>(v >> 8));
         const bool back = m.until(MONITOR);
         const bool ok = back && m.said("OODOS: the boot record is refused: " + c.said) &&
-                        m.said("boot: BOOT.BIN came back") && !m.said("OODOS 2.5.1 build");
+                        m.said("boot: BOOT.BIN came back") && !m.said("OODOS 2.6 build");
         if (!ok)
             std::printf("  %s\n", c.what);
         CHECK(ok);

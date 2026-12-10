@@ -1177,8 +1177,7 @@ TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_i
 // Guards a click whose press and release reach the program together: within one of the port's passes, both in one
 // IN_READ. Each event carries the buttons as they were, and the port takes them in order, one change a pass, so D-Flat
 // sees the press and then the release, as it does a slower click. (A press and release given to the card with no time
-// between for the machine to see the press, as the web page can on a slow host, leave the card's buttons as they were:
-// nothing above the card can see that click.)
+// between, as the web page can on a slow host, are the next case's.)
 TEST(edit_takes_a_quick_click_whose_press_and_release_come_together)
 {
     Demo m;
@@ -1189,6 +1188,27 @@ TEST(edit_takes_a_quick_click_whose_press_and_release_come_together)
     REQUIRE(m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000));
     m.usb().mouse_buttons(1);
     m.rig.run_for(us(100)); // (enough for the kernel's handler to read the press; far less than a pass)
+    m.usb().mouse_buttons(0);
+    CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save as"));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
+// Guards a click whose press and release are given to the card back to back, with no machine time between, as the web
+// page can on a slow host when both land between two of its runs of the machine. The USB card paces button changes as
+// a real mouse's reports are paced (ooe-6502 456d258: it makes the release only once the machine has read the press,
+// 1 ms after it at least), so the kernel's handler reads the press, then the release, and EDIT's File menu opens.
+TEST(edit_takes_a_click_whose_press_and_release_are_given_back_to_back)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
+    m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
+    REQUIRE(m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000));
+    m.usb().mouse_buttons(1);
     m.usb().mouse_buttons(0);
     CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
     m.key(U_ESC);

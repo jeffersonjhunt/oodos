@@ -298,7 +298,8 @@ saved there loads and runs here, but for these:
 - **COM1:** and **LPT1:, LPRINT, LLIST**: Device unavailable, until OODOS lends a program the first serial port and
   has a printer.
 - **Pause as Ctrl-Break.** Use ^C.
-- **SHELL, ENVIRON, ENVIRON$, IOCTL and IOCTL$** (pp. 317-321, 81-86, 139-141): Syntax error.
+- **SHELL, ENVIRON, ENVIRON$ and IOCTL$** (pp. 317-321, 81-86, 139-141): Syntax error.
+- **IOCTL** (pp. 139-141): Advanced feature, as in the 1983 source.
 - **`/D`,** and double-precision ATN, COS, EXP, LOG, SIN, SQR and TAN: they are single precision.
 - **`DELETE 100-`,** to the program's end (p. 68): name the last line.
 - **`<` and `>`** for OOBASIC's own input and output, and EOF(0) (p. 87).
