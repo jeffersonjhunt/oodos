@@ -10,8 +10,9 @@
 ; kernel says why and carries on with no files: group $03's calls return E_NOFUNC, and OS_VERSION gives the group
 ; version 0.
 ;
-; The shim (ofs_enter): the C runs on the file stack (8 KB, S4's P12: the kernel's own stack until P2, which gave each
-; process a 512-byte kernel stack and kept the 8 KB for the C alone, hw/future/sched.md, section 1) with its own direct page (oocc's
+; The shim (ofs_enter): the C runs on the file stack (8 KB at S4's P12: the kernel's own stack until P2, which gave each
+; process a kernel stack of its own and kept the 8 KB for the C alone, hw/future/sched.md, section 1; 2 KB from
+; OODOS 2.6, its deepest use measured at 843 bytes, section 8) with its own direct page (oocc's
 ; pseudo-registers) and the data bank its header gives (DS1: OFH_DBANK, hw/future/d2-switch.md; oocc's code reaches
 ; its static data through it); an entry is called by JSL with A, X and Y 16 bits and decimal clear, A/X a
 ; pointer to of_args (fs.h's struct fs_args, in this bank), and gives its result in A. While it runs, ofs_busy is set:
@@ -411,7 +412,7 @@ ofs_enter:
         plb                            ; the kernel's again
         sta     ofs_res
         ldx     k_fstk                 ; (DS2) the file stack's guard, its lowest word (boot.s): changed, the C
-        lda     f:$000000,x            ;   overran its 8 KB, the kernel's own bug, said and halted
+        lda     f:$000000,x            ;   overran its 2 KB, the kernel's own bug, said and halted
         cmp     #K_GUARD
         beq     :+
         jsl     k_fstkhalt             ; (never back)

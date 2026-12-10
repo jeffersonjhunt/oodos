@@ -967,31 +967,31 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
 {
     // P5's stress (test_oo2_io) in P6's form: four of P3's STRESS writing long lines (40-239 of their digit, a BEL in
     // one line of four), two COPYT file stresses, LINES with a BEL in every third line, a reader and SPIN, all at
-    // once. (P6c) The reader is CARDW C, holding both cards: a 320 KB SND_FLOAD of SRC2.BIN (P6b's reader read it),
-    // then two 300 KB VID_FLOADs with 60 blanks between, so the cards' locks, the FLOAD lock, the file lock, the
-    // console lock and the bell's pending ring are each taken beside the others. (In the reader's place, not beside
-    // it: bank 0's pool, which limits the processes, holds these nine programs beside the shell and the launcher but
-    // not always a tenth, STRESS's children taking pages meanwhile: on seed 31337 a tenth's start was E_NOMEM. One
-    // CARDW for both cards for the same reason; two cards' loads at once are P6c 3's.) Every check held, every
-    // console line whole, every load right, the console lock, the kernel lock, the cards' locks and the FLOAD lock
-    // free at the end, nothing asleep on WQ_CON or WQ_C1TX. (The file stress's own checks, fsck among them, are
-    // test_oo2_io's.)
+    // once; and (P6c) CARDW V filling a surface from a file twice with vertical blanks between, and CARDW S loading a
+    // sample from a file twice, so the cards' locks, the FLOAD lock, the file lock, the console lock and the bell's
+    // pending ring are each taken beside the others. Eleven programs beside the shell and the launcher: bank 0's pool
+    // holds them from OODOS 2.6 (the file stack 2 KB and the shell's stack 1 KB, hw/future/sched.md, section 8), where
+    // before a tenth program's start could find it full (E_NOMEM). Every check held, every console line whole, every
+    // load right, every start made, the console lock, the kernel lock, the cards' locks and the FLOAD lock free at the
+    // end, nothing asleep on WQ_CON or WQ_C1TX. (The file stress's own checks, fsck among them, are test_oo2_io's.)
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed, IOCARD);
     const auto copyt = [](const std::string &a) { return CMD + "COPYT.816 " + a; };
-    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader (P6c: CARDW C) 11, SPIN 12.
+    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12, (P6c) CARDW V 13 and S 14.
     std::string script = "mount IO IO.IMG\n";
     for (unsigned i = 1; i <= 2; ++i)
         script += "start " + copyt("stress " + std::to_string(i) + " " + std::to_string(g() % 100000u)) + "\nsleep " +
                   std::to_string(g() % 5) + "\n";
     for (unsigned i = 5; i <= 8; ++i)
         script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " + std::to_string(g() % 100000u) + " l\n";
-    script += "start " + CMD + "LINES.816 S 60 b 3\nstart " + CMD +
-              "CARDW.816 C vopen;sopen;sfl IO:/SRC2.BIN;mk IO:/P6V.BIN 300;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;"
-              "sclose;vclose\nstart " + CMD + "SPIN.816\n";
-    for (unsigned id = 4; id <= 11; ++id)
-        script += "wait " + std::to_string(id) + "\n";
+    script += "start " + CMD + "LINES.816 S 60 b 3\nstart " + copyt("read IO:/SRC2.BIN 2") + "\nstart " + CMD +
+              "SPIN.816\n";
+    script += "start " + CMD + "CARDW.816 V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\n"
+              "start " + CMD + "CARDW.816 S mk IO:/P6S.BIN 128;sopen;sfl IO:/P6S.BIN;sfl IO:/P6S.BIN;sclose\n";
+    for (unsigned id = 4; id <= 14; ++id)
+        if (id != 12)
+            script += "wait " + std::to_string(id) + "\n";
     script += "kill 12\nwait 12\numount IO\n";
     m.begin(script);
     bool room = false, lock = false;
@@ -1020,12 +1020,15 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     CHECK(said_line(o, "wait: id 10 code 0"));
     CHECK(said_line(o, "wait: id 11 code 0"));
     CHECK(said_line(o, "wait: id 12 code " + std::to_string(E_BREAK)));
-    // (P6c) the reader, CARDW C: every call right, each load whole.
+    // (P6c) the cards' programs: every call right, both loads whole each time; and every start made.
+    CHECK(said_line(o, "wait: id 13 code 0"));
+    CHECK(said_line(o, "wait: id 14 code 0"));
     CHECK(o.find("start: error") == std::string::npos);
-    for (const char *l : {"cw C: vopen e=0", "cw C: sopen e=0", "cw C: sfl e=0 kb=320 ", "cw C: mk e=0",
-                          "cw C: vsync e=0 n=60", "cw C: sclose e=0", "cw C: vclose e=0"})
+    for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0", "cw S: mk e=0",
+                          "cw S: sopen e=0", "cw S: sclose e=0"})
         CHECK(o.find(l) != std::string::npos);
-    CHECK(count_of(o, "cw C: vfl e=0 kb=300 ") == 2);
+    CHECK(count_of(o, "cw V: vfl e=0 kb=300 ") == 2);
+    CHECK(count_of(o, "cw S: sfl e=0 kb=128 ") == 2);
     CHECK(o.find(": bad ") == std::string::npos);
     CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);
     // Every long line whole: STRESS's "sN:", its digit, a BEL at most, "."; and LINES's.

@@ -248,8 +248,8 @@ function(oo2_asm816 name source)
         COMMENT "${name}.816, a test program in ca65 (oocc's ca65 and ld65)"
         VERBATIM)
 endfunction()
-# oo2_c816(NAME SOURCE... [-far FAR...]): a .816 in C, by oocc's cl65 -t oodos -O (oocc.sh prog816, with os.lib built
-# once, below: -far's files in a second code segment).
+# oo2_c816(NAME SOURCE... [-far FAR...] [-stack BYTES]): a .816 in C, by oocc's cl65 -t oodos -O (oocc.sh prog816, with
+# os.lib built once, below: -far's files in a second code segment; -stack its header's stack, oocc's 4 KB without it).
 add_custom_command(
     OUTPUT "${OOCC_BUILD}/oslib/os.lib"
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" oslib "${OOCC_BUILD}/oslib"
@@ -259,8 +259,13 @@ add_custom_command(
 add_custom_target(oo2_oslib DEPENDS "${OOCC_BUILD}/oslib/os.lib")
 function(oo2_c816 name)
     set(deps)
+    set(value FALSE)
     foreach(f ${ARGN})
-        if(NOT f MATCHES "^-")
+        if(value)
+            set(value FALSE) # (-stack's bytes: not a file)
+        elseif(f STREQUAL "-stack")
+            set(value TRUE)
+        elseif(NOT f MATCHES "^-")
             list(APPEND deps "${f}")
         endif()
     endforeach()
@@ -311,9 +316,16 @@ oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
 oo2_c816(STDT "${PROGS_DIR}/stdt.c")
 # (P5) COPYT.816: files read, copied and checked, timed, and the file stress (test_oo2_io).
 oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
-# The shell.
+# The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
-oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")
+file(STRINGS "${OODOS_ROOT}/oodos2/Makefile" SHELL_STACK_LINE REGEX "^SHELL_STACK := [0-9]+$")
+string(REGEX REPLACE "^SHELL_STACK := " "" SHELL_STACK "${SHELL_STACK_LINE}")
+if(NOT SHELL_STACK)
+    message(FATAL_ERROR "no SHELL_STACK in oodos2/Makefile")
+endif()
+oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c"
+         -stack ${SHELL_STACK})
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" asm816 "${PROGS_BUILD}/asm816/ASM.816" "${PROGS_DIR}/prog816.cfg"

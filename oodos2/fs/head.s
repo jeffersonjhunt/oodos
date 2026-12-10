@@ -25,7 +25,7 @@
 ;   - the CPU as spec section 1 has it at every call: ofs_enter's REP #$38 (native, A, X and Y 16 bits, decimal
 ;     clear) before the JSL;
 ;   - the stack in bank 0, its memory executable (memcpy's, memmove's and memset's block-move stub is built on it and
-;     run there): ofs_enter runs the C on the file stack, 8 KB in bank 0 (boot.s's k_fstk).
+;     run there): ofs_enter runs the C on the file stack, 2 KB in bank 0 (boot.s's k_fstk).
 ; Spec 9.7's guarantee is what the image relies on in return: every routine reaches its data only through its
 ; arguments, the stack and D, assumes neither DBR 0 nor any D, reads no crt0 variable or static data, and the mem*
 ; functions are safe in an interrupt that interrupted one of them.

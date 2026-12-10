@@ -25,6 +25,11 @@ OOFS_PIN  := $(shell sed -n 's/^set(OOFS_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test
 OOBASIC_REPO ?= $(HOME)/workspace/oobasic
 OOBASIC_PIN  := $(shell sed -n 's/^set(OOBASIC_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
 SIZE      ?= 2M
+# The shell's stack, its header's (OODOS 2.6, the owner, 2026-12-10; hw/future/sched.md, section 8): 1 KB, 4 pages of
+# bank 0's pool where oocc's default 4 KB took 16, for the shell is in every chain of programs. Its deepest use, painted
+# and read back across every oo2 suite, three shells deep, a 255-character line and every built-in, was 189 bytes; its
+# guard word ends it as a fault if it ever runs over. test/oo2/CMakeLists.txt reads this line.
+SHELL_STACK := 1024
 CC        ?= cc
 O         := $(abspath $(OUT))
 SRC       := $(O)/oofs-$(OOFS_PIN)
@@ -52,7 +57,8 @@ $(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh oofs $(SRC) $(O)/oofsbin
 
 $(O)/shell/SHELL.816: FORCE
-	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c shell/cmds.c shell/tab.c
+	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/shell SHELL shell/shell.h shell/shell.c shell/cmds.c shell/tab.c \
+	    -stack $(SHELL_STACK)
 
 # OOBASIC: the program, its licences' texts, and the BASIC programs for /Demos (not cpi.bas, three points on a circle: a
 # test, not a demo). LICENSE.TXT is for a reader with only the card: card/license.txt, then the notices of OOBASIC's

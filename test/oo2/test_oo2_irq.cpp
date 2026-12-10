@@ -94,11 +94,11 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     const unsigned long kb = std::strtoul(k.c_str() + ram + 5, nullptr, 10);
     // The page allocator: the RAM less bank 0 (the pool and the system area), bank 1 (the kernel) and (P6a) bank 2
     // (its FARBSS, hw/future/p6.md). The pool:
-    // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page, (S4) the 8 KB that was the
-    // kernel's stack and is (P2) the file stack, 32 pages (kernel.inc's OS_KSTACK_PAGES), and (P2) the kernel's
+    // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page, (S4) what was the
+    // kernel's stack and is (P2) the file stack, (OODOS 2.6) 8 pages (kernel.inc's OS_KSTACK_PAGES), and (P2) the kernel's
     // process's own kernel stack, (P3) 1 page (K_KSTK_PAGES).
     const std::string mem = "Memory: " + std::to_string(kb - 192) + " KB free; bank 0's pool " +
-                            std::to_string(0xF800 - 0x800 - 0x100 - 0x2000 - 0x100) + " bytes free\r\n";
+                            std::to_string(0xF800 - 0x800 - 0x100 - 0x800 - 0x100) + " bytes free\r\n";
     if (k.find(mem) == std::string::npos)
         std::printf("  wanted \"%s\" in:\n%s\n", mem.c_str(), k.c_str());
     CHECK(k.find(mem) != std::string::npos);
@@ -115,7 +115,7 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     CHECK(word(procs + PR_LEN) >= PR_NAME + 16);
     CHECK(m.rig.peek_physical(procs + PR_ID) == OWN_KERNEL);
     CHECK(m.rig.peek_physical(procs + PR_FLAGS) & 1);
-    // Its stack: (P2) its kernel stack, (P3) 256 bytes of the pool, the kernel's (the 8 KB it had until then is the file
+    // Its stack: (P2) its kernel stack, (P3) 256 bytes of the pool, the kernel's (the stack it had until then is the file
     // stack), as the banner says.
     const uint16_t stk = word(procs + PR_STACK);
     CHECK((stk & 0xFF) == 0 && stk < 0xF000 && word(procs + PR_STKSZ) == 0x100 && word(procs + PR_DP) == 0xF900);

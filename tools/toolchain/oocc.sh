@@ -15,12 +15,12 @@
 #                                cards carry.
 #   oocc.sh oslib OUT            (DS3) OUT/os.lib: oodos2/lib's wrappers, os.c and oscall.s (os_call in ca65), by
 #                                oodos2/lib's Makefile
-#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...]
+#   oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-stack BYTES]
 #                                (DS1) a .816 by cl65 -t oodos -O with os.lib (the environment's OSLIB, or one built
 #                                into OUT), by oodos2/lib's Makefile, into OUT: NAME.816, NAME.map, make.log. (DS3)
 #                                The programs' build. -far's files go in a second code segment (CODE2: --code-name),
 #                                which the loader puts in a bank of its own; a .h is found beside the sources, not
-#                                compiled
+#                                compiled. -stack: the header's stack (cl65 --stack-size), oocc's 4096 without it
 #   oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...]
 #                                a .816 in ca65: SOURCE.s by oocc's ca65 (--cpu 65816 -g, and the options given),
 #                                linked by its ld65 with CFG, a config whose output is its o816 format (test/oo2/
@@ -118,9 +118,13 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     srcs=""
     fars=""
     far=0
+    stack=""
+    want_stack=0
     for f in "$@"; do
+        if [ $want_stack = 1 ]; then stack=$f; want_stack=0; continue; fi
         case "$f" in
         -far) far=1; continue ;;
+        -stack) want_stack=1; continue ;;
         *.h) continue ;;                # (a header the sources include, found beside them)
         esac
         f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
@@ -129,7 +133,7 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     oslib=${OSLIB:-$out/os.lib}
     # shellcheck disable=SC2086
     if make -C "$root/oodos2/lib" OOCC="$dir" OUT="$out" LIBOUT="$out" OSLIB="$oslib" NAME="$name" SRC="$srcs" \
-            FAR="$fars" > "$out/make.log" 2>&1; then
+            FAR="$fars" STACK="$stack" > "$out/make.log" 2>&1; then
         echo "make exit 0" >> "$out/make.log"
     else
         echo "make exit $?" >> "$out/make.log"
@@ -157,6 +161,6 @@ if [ "$1" = oobasic ] && [ $# -eq 3 ]; then
 fi
 
 echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh oslib OUT |" \
-     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] |" \
+     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-stack BYTES] |" \
      "oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...] | oocc.sh oobasic SRC OUT" >&2
 exit 2

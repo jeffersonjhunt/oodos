@@ -59,9 +59,12 @@ OS_KSTACK_TOP   = $F7FF                ; $F000-$F7FF: the boot's stack, in the b
 OS_KSTACK       = $F000
 OS_KSTACK_SIZE  = $0800
 ; (S3's P8, S4; P2) the file stack: OS_KSTACK_PAGES of the pool owned by OWN_KERNEL, the kernel's 8 KB stack until P2.
-; OOFS.BIN's C runs on it (fs.s's ofs_enter moves there), so its deep frames never land on a 512-byte kernel stack.
-; One is enough: one caller at a time is in the C (the kernel lock now, P5's file lock later).
-OS_KSTACK_PAGES = 32
+; OOFS.BIN's C runs on it (fs.s's ofs_enter moves there), so its deep frames never land on a one-page kernel stack.
+; One is enough: one caller at a time is in the C (the kernel lock now, P5's file lock later). (OODOS 2.6, the owner,
+; 2026-12-10) 2 KB, 8 pages, from 8 KB: its deepest use across every oo2 suite was 843 bytes, and its guard word (boot.s,
+; fs.s's ofs_enter) halts the kernel if the C ever runs over it. 24 pages of the pool freed for programs
+; (hw/future/sched.md, section 8).
+OS_KSTACK_PAGES = 8
 ; (P2) each process's kernel stack: K_KSTK_PAGES of the pool, OWN_KERNEL's but private, taken with its record
 ; (run.s's run_load; proc_init for the kernel's own) and freed by whoever collects it (sched.s's k_collect), never by
 ; itself. A call of the process's runs on it from its empty top, and a wait leaves its frame there. (P3) One page, at
