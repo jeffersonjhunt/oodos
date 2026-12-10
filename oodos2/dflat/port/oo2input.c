@@ -308,7 +308,12 @@ void dfp_poll(void)
                     break;
                 ev_n = done;
             }
-            e = &evq[ev_at++];
+            e = &evq[ev_at];
+            /* Keys still queued go to D-Flat before a change of the modifiers is taken: D-Flat reads the modifiers
+             * (getshift) with each key, so a key typed before Alt went down must not be read with Alt down. */
+            if (e->kind == IEK_KEY && e->mods != mods && kq_in != kq_out)
+                break;
+            ev_at++;
             if (e->kind == IEK_KEY) {
                 unsigned was = mods;
                 mods = e->mods;
