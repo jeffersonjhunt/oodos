@@ -10,8 +10,8 @@
 # to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing
 # the card again with mksyscard.py.
 #
-# What each piece needs: the kernel ca65 and ld65 (cc65), and OOBASIC those or oocc's; OOFS.BIN and the shell oocc,
-# from its repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh; mkfs.oofs and oofs, built here with the host's cc from oofs at
+# What each piece needs: the kernel, OOFS.BIN, the shell and OOBASIC oocc (the kernel its ca65 and ld65), from its
+# repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh; mkfs.oofs and oofs, built here with the host's cc from oofs at
 # the pin the tests use (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive; OOBASIC
 # likewise, at OOBASIC_PIN from OOBASIC_REPO.
 

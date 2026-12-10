@@ -33,7 +33,8 @@ default.
 
 ## Building
 
-Needs cc65 (ca65, ld65, ar65; 1.0 was built with ca65 V2.18) and Python 3.
+Needs cc65 (ca65, ld65, ar65; 1.0 was built with ca65 V2.18) and Python 3. That is OODOS 1.x's build; OODOS 2.x's,
+the kernel among it, is oocc's ([below](#the-oo-2s-tests)).
 
 ```sh
 make -C oodos all utils     # the utilities, the RSXs, OOLIB, OOUI and the examples, through the 65C816 rules gate
@@ -53,7 +54,8 @@ tools/check.sh              # a release: everything
 ```
 
 `changed` picks the steps and the OO-2 suites from the paths the branch changed; a path with no rule in
-[`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but cc65 and Python, and fails if any fails: the builds above, `make -C oodos/sys
+[`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but cc65, oocc and Python, and fails if any fails: the builds above
+and OODOS 2.x's kernel, `make -C oodos/sys
 check`, the BDOS model's own tests with its RAM
 card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, and `oo2/`
 held to its MANIFEST. With `OOE_6502_BUILD` set it runs the OO-2's tests too (below); without it, it says it skipped
@@ -70,8 +72,8 @@ OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](hw/future/oodos
 emulator's OO-2 kit through ooe-6502's test API, which they take as a package from an ooe-6502 build tree. They want
 the API at **0.12.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); 0.12.0's
 `fault_sd_read(unit, lba)` fails a sector of a mounted volume; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.11` from that build's source tree (or
-`OO2_KIT`). They need CMake 3.18, a C++17 compiler, cc65 and Python 3: the build makes the kernel's `BOOT.BIN` and the
-card it boots from (`tools/mkcard.py`). Their programs, in C (the shell among them) and in ca65, are built by oocc
+`OO2_KIT`). They need CMake 3.18, a C++17 compiler and Python 3: the build makes the kernel's `BOOT.BIN` (by oocc's ca65 and
+ld65, below) and the card it boots from (`tools/mkcard.py`). Their programs, in C (the shell among them) and in ca65, are built by oocc
 (below), whose ld65 writes each `.816`. S6's file tests
 take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git repository at the commit `OOFS_PIN`
 names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes), by `git archive` into the build tree, and build `OOFS.BIN` from it (by oocc, below): `OOFS_REPO` (a CMake
@@ -80,8 +82,9 @@ oofs's `oofs` command from the same tree to put their `.816` programs on a volum
 `tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. S9's CP/M tests make their
 images with cpmtools and read back what the OO-2 wrote with it, in a container, `oodos-cpmtools:dev`
 (`tools/toolchain/cpmtools.Dockerfile`, Debian's cpmtools and mtools; `tools/toolchain/build.sh cpmtools-image`
-builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's C (the
-cards' `OOFS.BIN`, the shell and the C test programs) is built by oocc
+builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's kernel (by
+oocc's ca65 and ld65, since 2026-12-09) and its C (the cards' `OOFS.BIN`, the shell and the C test programs) are
+built by oocc
 ([hw/future/d2-switch.md](hw/future/d2-switch.md)), at the commit `OOCC_PIN` names, built natively from `OOCC_REPO`
 (default `~/workspace/oocc`, read by `git archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by
 `tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`.

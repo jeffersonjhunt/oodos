@@ -4,7 +4,7 @@
 #
 #   make OOCC=<oocc's build> OOFS=<liboofs's tree, unpatched> OUT=<dir>   # OUT/OOFS.BIN, OUT/OOFS.map, OOFS.lbl
 #
-# oocc's tools are called by full path: they share cc65's names, and the kernel is built by the system's cc65 2.19.
+# oocc's tools are called by full path: they share cc65's names, which a system cc65 may have on PATH.
 # Each C file's code goes in its bank's segment by the table below (BANK3 with the header, BANK4, BANK5; the rest
 # in bank 6); a bank that overflows is ld65's error naming it, and the table is rebalanced then (the owner's answer
 # 5). liboofs's objects go into an archive, so ld65 takes only the modules the file group needs. The library is

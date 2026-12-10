@@ -142,7 +142,7 @@ OODOS's C is built by **oocc**, a C compiler for the 65C816 derived from cc65, i
 [hw/future/d2-switch.md](../../hw/future/d2-switch.md)). oocc isn't part of this repository:
 [`tools/toolchain/oocc.sh`](../../tools/toolchain/oocc.sh) builds it from its source, at the commit
 `test/oo2/CMakeLists.txt`'s `OOCC_PIN` names, once per machine, and says where. Its tools keep cc65's names, so they
-are called by that full path, never from `PATH`, where the system's cc65 builds the kernel. A program:
+are called by that full path, never from `PATH`, where a system's cc65 may have the same names. A program:
 
 ```sh
 tools/toolchain/oocc.sh prog816 OUT NAME a.c ... [-far b.c ...]     # OUT/NAME.816
