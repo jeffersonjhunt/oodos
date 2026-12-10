@@ -8,9 +8,16 @@ static void InitDlgBox(WINDOW);
 static void StripPath(char *);
 static BOOL IncompleteFilename(char *);
 
-static char FileSpec[15];
-static char SrchSpec[15];
-static char FileName[15];
+#ifdef OODOS2
+/* (the OO-2's port) an OODOS name is up to 255 characters, not DOS's 8.3 */
+#define FNLEN 256
+BOOL dfp_isfolder(const char *);
+#else
+#define FNLEN 15
+#endif
+static char FileSpec[FNLEN];
+static char SrchSpec[FNLEN];
+static char FileName[FNLEN];
 
 extern DBOX FileOpen;
 extern DBOX SaveAs;
@@ -36,8 +43,8 @@ static BOOL DlgFileOpen(char *Fspec, char *Sspec, char *Fname, DBOX *db)
 {
     BOOL rtn;
 
-    strncpy(FileSpec, Fspec, 15);
-    strncpy(SrchSpec, Sspec, 15);
+    strncpy(FileSpec, Fspec, FNLEN);
+    strncpy(SrchSpec, Sspec, FNLEN);
 
     if ((rtn = DialogBox(NULL, db, TRUE, DlgFnOpen)) != FALSE)
         strcpy(Fname, FileName);
@@ -74,6 +81,13 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 						strcpy(FileName, nm);
 						strcat(FileName, ext);
 						CreatePath(NULL, fn, FALSE, TRUE);
+#ifdef OODOS2
+						/* (the OO-2's port) a folder's name: into it */
+						if (*FileName && dfp_isfolder(FileName))	{
+							chdir(FileName);
+							strcpy(FileName, SrchSpec);
+						}
+#endif
                     	if (IncompleteFilename(FileName))    {
                         	/* --- no file name yet --- */
             				DBOX *db = wnd->extension;
@@ -112,7 +126,11 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                     	case LB_CHOOSE:
 						{
                         	/* chose dir */
+#ifdef OODOS2
+                        	static char dd[FNLEN];
+#else
                         	char dd[15];
+#endif
                         	GetDlgListText(wnd, dd, ID_DIRECTORY);
 							chdir(dd);
                         	InitDlgBox(wnd);
@@ -132,9 +150,16 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                     	case LB_CHOOSE:
 						{
                         	/* chose dir */
+#ifdef OODOS2
+                        	/* (the OO-2's port) a volume, "NAME:" */
+                        	static char dr[FNLEN];
+                        	GetDlgListText(wnd, dr, ID_DRIVE);
+							chdir(dr);
+#else
                         	char dr[15];
                         	GetDlgListText(wnd, dr, ID_DRIVE);
 							setdisk(*dr - 'A');
+#endif
                         	InitDlgBox(wnd);
                             SendMessage(wnd, COMMAND, ID_OK, 0);
 	                    }
@@ -197,7 +222,7 @@ static BOOL IncompleteFilename(char *s)
     int lc = strlen(s)-1;
     if (strchr(s, '?') || strchr(s, '*') || !*s)
         return TRUE;
-    if (*(s+lc) == ':' || *(s+lc) == '\\')
+    if (*(s+lc) == ':' || *(s+lc) == '\\' || *(s+lc) == '/')
         return TRUE;
     return FALSE;
 }

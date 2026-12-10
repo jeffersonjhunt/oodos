@@ -1,21 +1,28 @@
 /**
  * @file test_oo2_dflat.cpp
- * @brief D-Flat on the OO-2 (hw/future/dflat.md): DFDEMO.816, D-Flat's demo, run from the shell, keys typed on the
- * USB keyboard and the mouse moved and clicked, and the screen's cells checked at each step: a few characters and
- * attributes in known places, not the whole screen. Then the demo ends and the console is back.
+ * @brief D-Flat on the OO-2 (hw/future/dflat.md): DFDEMO.816 and DFEDIT.816, D-Flat's demos, run from the shell,
+ * keys typed on the USB keyboard and the mouse moved and clicked, and the screen's cells checked at each step: a few
+ * characters and attributes in known places, not the whole screen. Then the demo ends and the console is back. DFEDIT's
+ * Open and Save As dialogs move between folders and volumes, and the file it saved is read back from the card by oofs.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is dflatcard.img: the shell and DFDEMO.816 in SYSTEM:/System/Commands. The demo says "dfdemo: at text=N" on
- * COM1 once its screen is up (the console being COM1's alone while it holds the display): N is its text surface, the
- * card's handle, whose bytes are the cells (a character, then an attribute, 80 a row), read by the test API.
+ * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt
+ * and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a volume with away.txt. Each demo says
+ * "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone while it holds the display): N is
+ * its text surface, the card's handle, whose bytes are the cells (a character, then an attribute, 80 a row), read by
+ * the test API.
  */
 
 #include "kernel_rig.h"
 
+#include "fs_rig.h"
 #include "usb_card.h"
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -23,13 +30,15 @@ using namespace oodos_rig;
 
 namespace
 {
-    const std::string DFCARD = OODOS_DFCARD;
+    const std::string DFCARD = OODOS_DFCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
     constexpr uint16_t K_H_FONT = 0x41, K_H_TEXT = 0x42;
     constexpr unsigned COLS = 80, W = 640;
     // USB HID usages
-    constexpr uint8_t U_F = 0x09, U_H = 0x0B, U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_LALT = 0xE2;
+    constexpr uint8_t U_A = 0x04, U_D = 0x07, U_F = 0x09, U_H = 0x0B, U_N = 0x11, U_O = 0x12, U_V = 0x19, U_X = 0x1B,
+                      U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_END = 0x4D, U_LCTRL = 0xE0,
+                      U_LALT = 0xE2;
 
     // D-Flat's colours (config.c's): attribute = foreground | background << 4.
     constexpr uint8_t APPL = 0x17;     // the application window: light grey on blue
@@ -39,11 +48,28 @@ namespace
     constexpr uint8_t DIALOG = 0x17;   // light grey on blue
     constexpr uint8_t APPLCHAR = 0xB0; // the application window's texture
 
+    /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
+    /// case is swapped.
+    std::string keys(std::string text)
+    {
+        for (char &c : text)
+            if (c >= 'a' && c <= 'z')
+                c = static_cast<char>(c - 32);
+            else if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c + 32);
+        return text;
+    }
+
     struct Demo : Boot
     {
-        uint16_t text = 0; // the demo's text surface
+        std::shared_ptr<ooe::emu::MemoryMedia> media; // the card, its bytes the test's to read
+        uint16_t text = 0;                            // the demo's text surface
 
-        Demo() : Boot(card_media(DFCARD)) { REQUIRE(prompt(*this)); }
+        Demo() : Demo(card_media(DFCARD)) {}
+        explicit Demo(std::shared_ptr<ooe::emu::MemoryMedia> m) : Boot(m), media(std::move(m))
+        {
+            REQUIRE(prompt(*this));
+        }
 
         ooe::emu::DpCard &card() const
         {
@@ -52,16 +78,17 @@ namespace
             return *c;
         }
 
-        /// DFDEMO typed at the prompt, and its line "dfdemo: at text=N" waited for.
-        void start()
+        /// A demo typed at the prompt (DFDEMO, DFEDIT), and its line "name: at text=N" waited for.
+        void start(const std::string &line = "DFDEMO", const std::string &name = "dfdemo")
         {
             const unsigned long t = now();
-            command(*this, "DFDEMO");
-            REQUIRE(until("dfdemo: at text="));
-            took("DFDEMO typed to its screen up", t);
+            const std::string at_text = name + ": at text=";
+            command(*this, line);
+            REQUIRE(until(at_text));
+            took((line + " typed to its screen up").c_str(), t);
             REQUIRE(until("\r\n"));
-            const size_t at = out.find("dfdemo: at text=");
-            text = static_cast<uint16_t>(std::stoul(out.substr(at + 16)));
+            const size_t at = out.find(at_text);
+            text = static_cast<uint16_t>(std::stoul(out.substr(at + at_text.size())));
             CHECK(text >= 0x0100 && text <= 0x011F);
         }
 
@@ -122,6 +149,40 @@ namespace
             }
             return got;
         }
+        /// The first row from `from` that holds `s`, within `limit_ms` (REQUIREd: the screen said if none does).
+        unsigned find(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
+        {
+            unsigned y = 0;
+            const bool got = wait([&] {
+                for (y = from; y < 30; ++y)
+                    if (row(y).find(s) != std::string::npos)
+                        return true;
+                return false;
+            }, limit_ms);
+            if (!got)
+            {
+                std::printf("  no row held \"%s\":\n", s.c_str());
+                dump();
+            }
+            REQUIRE(got);
+            return y;
+        }
+        /// No row from `from` holds `s` any more.
+        bool gone(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
+        {
+            const bool got = wait([&] {
+                for (unsigned y = from; y < 30; ++y)
+                    if (row(y).find(s) != std::string::npos)
+                        return false;
+                return true;
+            }, limit_ms);
+            if (!got)
+            {
+                std::printf("  a row still holds \"%s\":\n", s.c_str());
+                dump();
+            }
+            return got;
+        }
         /// The column of `s` in row y (REQUIREd there).
         unsigned col(unsigned y, const std::string &s) const
         {
@@ -147,14 +208,49 @@ namespace
             REQUIRE(rig.usb_key(usage, false));
             rig.run_for(ms(30));
         }
-        /// Alt held with a key.
-        void alt(uint8_t usage)
+        /// A modifier held with a key.
+        void with(uint8_t mod, uint8_t usage)
         {
-            REQUIRE(rig.usb_key(U_LALT, true));
+            REQUIRE(rig.usb_key(mod, true));
             rig.run_for(ms(30));
             key(usage);
-            REQUIRE(rig.usb_key(U_LALT, false));
+            REQUIRE(rig.usb_key(mod, false));
             rig.run_for(ms(30));
+        }
+        void alt(uint8_t usage) { with(U_LALT, usage); }
+        /// Text typed on the USB keyboard, as written.
+        void type(const std::string &t)
+        {
+            REQUIRE(rig.type_usb(keys(t)));
+            rig.run_for(ms(100));
+        }
+        /// A dialog's name field emptied (End, then Backspace enough) and `name` typed in it, then Enter.
+        void name(const std::string &n)
+        {
+            key(U_END);
+            for (int i = 0; i < 24; ++i)
+                key(U_BS);
+            type(n + "\r");
+        }
+
+        /// A file's bytes on the card's SYSTEM volume (path from its root): SYSTEM.OOF taken from the card's FAT root
+        /// as the OO-2 left it, and the file copied out of it by oofs.
+        std::vector<uint8_t> system_file(const std::string &path) const
+        {
+            const std::vector<uint8_t> oof = fat_file(media->bytes(), "SYSTEM.OOF");
+            std::system(("mkdir -p '" + SCRATCH + "'").c_str());
+            const std::string img = SCRATCH + "/SYSTEM.OOF", got = SCRATCH + "/got";
+            {
+                std::ofstream f(img, std::ios::binary);
+                f.write(reinterpret_cast<const char *>(oof.data()), static_cast<std::streamsize>(oof.size()));
+            }
+            std::remove(got.c_str());
+            const std::string cmd = "'" + OOFS + "' '" + img + "' cp ':" + path + "' '" + got + "'";
+            const int rc = std::system(cmd.c_str());
+            if (rc != 0)
+                std::printf("  %s: %d\n", cmd.c_str(), rc);
+            std::ifstream f(got, std::ios::binary);
+            return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
         }
 
         /// The machine's milliseconds since power-on.
@@ -293,6 +389,125 @@ TEST(alt_x_ends_the_demo_from_the_keyboard)
     REQUIRE(m.until("dfdemo: done\r\n"));
     REQUIRE(prompt(m));
     CHECK(m.card().handles() == KERNEL_HANDLES);
+}
+
+// ---- DFEDIT: D-Flat's edit box with its Open and Save As dialogs, on OODOS's folders and volumes ----------------------
+
+// hello.txt as the card holds it (CMakeLists.txt's, its lines given CR LF by mksyscard.py), and what DFEDIT saves
+// after a line is typed at its end.
+const std::string HELLO = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\n",
+                  SAVED = HELLO + "Typed on the OO-2.\r\n";
+
+TEST(the_editor_opens_a_file_through_folders_and_volumes_saves_it_as_another_and_reopens_it)
+{
+    Demo m;
+    command(m, "MOUNT WORK: WORK.OOF"); // a second volume, for the dialog's list of them
+    REQUIRE(prompt(m));
+    m.start("DFEDIT", "dfedit");
+    REQUIRE(m.row_has(0, "D-Flat Editor"));
+    REQUIRE(m.row_has(1, "File"));
+    REQUIRE(m.row_has(2, "Untitled"));
+
+    // File, Open: the dialog, in the shell's folder (SYSTEM:/), its folders and the volumes listed.
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_O);
+    const unsigned top = m.find("Open File"), path = m.find("SYSTEM:/", top); // the dialog's path line
+    const unsigned lists = m.find("Volumes:", top) + 1;
+    CHECK(m.find("Docs", lists) >= lists);
+    CHECK(m.find("System", lists) >= lists);
+    CHECK(m.find("WORK:", lists) >= lists);
+    m.find("SYSTEM:", lists);
+
+    // A folder's name typed, then Enter: into it. Its own folder, Notes, chosen from the list (Alt+D, its first
+    // letter, Enter): into that, inner.txt there. ".." typed: back up to Docs, hello.txt among its files.
+    m.name("Docs");
+    REQUIRE(m.row_has(path, "SYSTEM:/Docs"));
+    CHECK(m.find("hello.txt", lists) >= lists);
+    m.alt(U_D);
+    m.type("n"); // (D-Flat's list box finds a line by its first letter in lower case)
+    m.key(U_ENTER);
+    REQUIRE(m.row_has(path, "SYSTEM:/Docs/Notes"));
+    CHECK(m.find("inner.txt", lists) >= lists);
+    m.alt(U_F); // the name field ("~Filename:")
+    m.name("..");
+    REQUIRE(m.row_lacks(path, "Notes"));
+    REQUIRE(m.row_has(path, "SYSTEM:/Docs"));
+
+    // The other volume, chosen from the list (Alt+V, its letter, Enter): its root, away.txt there.
+    m.alt(U_V);
+    m.type("w");
+    m.key(U_ENTER);
+    REQUIRE(m.row_has(path, "WORK:/"));
+    CHECK(m.find("away.txt", lists) >= lists);
+    // And back to SYSTEM:'s Docs by a whole path, the file named in it: opened.
+    m.alt(U_F);
+    m.name("SYSTEM:/Docs/hello.txt");
+    REQUIRE(m.until("dfedit: opened SYSTEM:/Docs/hello.txt (" + std::to_string(HELLO.size()) + " bytes)\r\n"));
+    REQUIRE(m.gone("Open File"));
+    REQUIRE(m.row_has(2, "hello.txt"));
+    const unsigned first = m.find("Hello from the OO-2.");
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+
+    // A line typed at the end (Ctrl+End, Enter: the edit box keeps no line break after the last line), then File,
+    // Save As: the name typed, the file written where the dialog was (SYSTEM:/Docs), its title the new name.
+    m.with(U_LCTRL, U_END);
+    m.type("\rTyped on the OO-2.");
+    REQUIRE(m.row_has(first + 2, "Typed on the OO-2."));
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_A);
+    const unsigned save_top = m.find("Save As");
+    CHECK(m.find("SYSTEM:/Docs", save_top) > save_top);
+    CHECK(m.row_has(save_top + 2, "Filename: hello.txt"));
+    m.name("saved.txt");
+    REQUIRE(m.until("dfedit: saved SYSTEM:/Docs/saved.txt (" + std::to_string(SAVED.size()) + " bytes)\r\n"));
+    REQUIRE(m.gone("Save As"));
+    REQUIRE(m.row_has(2, "saved.txt"));
+
+    // New: an empty, untitled document (nothing changed since the save, so no question). Then Open saved.txt again:
+    // the three lines back.
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_N);
+    REQUIRE(m.row_has(2, "Untitled"));
+    REQUIRE(m.gone("Hello from the OO-2."));
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_O);
+    m.find("Open File");
+    m.name("saved.txt");
+    REQUIRE(m.until("dfedit: opened SYSTEM:/Docs/saved.txt (" + std::to_string(SAVED.size()) + " bytes)\r\n"));
+    CHECK(m.row_has(first + 2, "Typed on the OO-2."));
+
+    // Alt+X: nothing changed, so no question; the editor ends, the console back.
+    m.alt(U_X);
+    REQUIRE(m.until("dfedit: done\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+
+    // The file on the card, read by oofs from the card's bytes: the two lines and the typed one, each with CR LF.
+    const std::vector<uint8_t> got = m.system_file("Docs/saved.txt");
+    if (std::string(got.begin(), got.end()) != SAVED)
+        std::printf("  saved.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == SAVED);
+}
+
+TEST(the_editor_asks_before_changed_text_is_lost)
+{
+    Demo m;
+    m.start("DFEDIT", "dfedit");
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.type("Not kept.");
+    REQUIRE(m.row_has(3, "Not kept."));
+    // Alt+X: the question; No: the editor ends, nothing written.
+    m.alt(U_X);
+    const unsigned q = m.find("The text has changed.");
+    CHECK(m.find("Save it?", q) == q + 1);
+    m.key(U_N);
+    REQUIRE(m.until("dfedit: done\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(m.out.find("dfedit: saved") == std::string::npos);
 }
 
 int main()

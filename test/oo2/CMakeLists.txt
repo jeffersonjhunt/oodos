@@ -483,25 +483,40 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
-# (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816, its demo, and dflat.lib, by oodos2/dflat's Makefile with oocc at
-# OOCC_PIN (oocc.sh's build) and the os.lib above; and dflatcard.img, the shell and DFDEMO in /System/Commands. Both
+# (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816, its demos, and dflat.lib, by oodos2/dflat's
+# Makefile with oocc at OOCC_PIN (oocc.sh's build) and the os.lib above; and dflatcard.img, the shell and both demos in
+# /System/Commands, two text files in SYSTEM:/Docs, and WORK.OOF, a second volume with one, for DFEDIT's dialogs. All
 # test_oo2_dflat's alone.
 set(DFLAT_DIR "${OODOS_ROOT}/oodos2/dflat") # (test_oo2_dflat's)
 set(DFLAT_BUILD "${PROGS_BUILD}/dflat") # (test_oo2_dflat's)
 file(GLOB DFLAT_SOURCES CONFIGURE_DEPENDS "${DFLAT_DIR}/*.c" "${DFLAT_DIR}/*.h" "${DFLAT_DIR}/port/*" "${DFLAT_DIR}/demo/*") # (test_oo2_dflat's)
 add_custom_command(
-    OUTPUT "${DFLAT_BUILD}/DFDEMO.816"
+    OUTPUT "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816"
     COMMAND ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS} "${OODOS_MAKE}" -s -C "${DFLAT_DIR}" "OUT=${DFLAT_BUILD}"
             "OSLIB=${OOCC_BUILD}/oslib/os.lib"
     DEPENDS ${DFLAT_SOURCES} "${DFLAT_DIR}/Makefile" "${OOCC_BUILD}/oslib/os.lib" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
-    COMMENT "DFDEMO.816, D-Flat's demo, by oocc (oodos2/dflat): test_oo2_dflat's"
+    COMMENT "DFDEMO.816 and DFEDIT.816, D-Flat's demos, by oocc (oodos2/dflat): test_oo2_dflat's"
+    VERBATIM)
+file(WRITE "${DFLAT_BUILD}/hello.txt" "Hello from the OO-2.\nD-Flat's editor read this.\n") # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/inner.txt" "A file in a folder in a folder.\n") # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/away.txt" "On the other volume.\n") # (test_oo2_dflat's)
+add_custom_command(
+    OUTPUT "${DFLAT_BUILD}/WORK.OOF"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${DFLAT_BUILD}/WORK.OOF"
+    COMMAND $<TARGET_FILE:mkfs.oofs> -q -s 512K -b 1024 -n 2048 -L Work -T 2026-12-04T12:00:00 "${DFLAT_BUILD}/WORK.OOF"
+    COMMAND $<TARGET_FILE:oofs.tool> "${DFLAT_BUILD}/WORK.OOF" cp "${DFLAT_BUILD}/away.txt" :away.txt
+    DEPENDS mkfs.oofs oofs.tool
+    COMMENT "WORK.OOF, a second volume for DFEDIT's dialogs: test_oo2_dflat's"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "DFDEMO.816=${DFLAT_BUILD}/DFDEMO.816"
+            --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
+            --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
-    DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816"
-    COMMENT "D-Flat's card: the shell and DFDEMO, test_oo2_dflat's"
+    DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
+            "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt"
+    COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT and their files, test_oo2_dflat's"
     VERBATIM)
 add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's
 add_dependencies(oo2_dflatcard oo2_card oo2_oofsbin oo2_progs) # (test_oo2_dflat's: the kernel, OOFS.BIN, the shell, os.lib)
@@ -575,10 +590,11 @@ oo2_progtest(oo2_redir)
 # the frames' pixels, and the font the kernel carries.
 oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
 
-# (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 from the shell on dflatcard.img, keys and the mouse in, the
-# screen's cells checked.
-oo2_progtest(oo2_dflat OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img")
-add_dependencies(test_oo2_dflat oo2_dflatcard)
+# (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816 from the shell on dflatcard.img, keys and the
+# mouse in, the screen's cells checked; the files DFEDIT wrote read back from the card by oofs.
+oo2_progtest(oo2_dflat OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img" OODOS_OOFS="$<TARGET_FILE:oofs.tool>"
+             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/dflatscratch")
+add_dependencies(test_oo2_dflat oo2_dflatcard oofs.tool)
 
 # S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,
 # the card's output by the test API's tap, and a boot with no sound card (the kit's machine file less its line).

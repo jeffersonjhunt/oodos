@@ -12,7 +12,11 @@ DIALOGBOX( FileOpen )
     CONTROL(LISTBOX, NULL,            3, 6,10,14, ID_FILES )
     CONTROL(TEXT,    "~Directories:",19, 5, 1,12, ID_DIRECTORY )
     CONTROL(LISTBOX, NULL,           19, 6,10,13, ID_DIRECTORY )
+#ifdef OODOS2
+    CONTROL(TEXT,    "~Volumes:",    34, 5, 1, 8, ID_DRIVE )
+#else
     CONTROL(TEXT,    "Dri~ves:",     34, 5, 1, 7, ID_DRIVE )
+#endif
     CONTROL(LISTBOX, NULL,           34, 6,10,10, ID_DRIVE )
     CONTROL(BUTTON,  "   ~OK   ",    46, 7, 1, 8, ID_OK)
     CONTROL(BUTTON,  " ~Cancel ",    46,10, 1, 8, ID_CANCEL)
@@ -29,7 +33,11 @@ DIALOGBOX( SaveAs )
     CONTROL(LISTBOX, NULL,            3, 6,10,14, ID_FILES )
     CONTROL(TEXT,    "~Directories:",19, 5, 1,12, ID_DIRECTORY )
     CONTROL(LISTBOX, NULL,           19, 6,10,13, ID_DIRECTORY )
+#ifdef OODOS2
+    CONTROL(TEXT,    "~Volumes:",    34, 5, 1, 8, ID_DRIVE )
+#else
     CONTROL(TEXT,    "Dri~ves:",     34, 5, 1, 7, ID_DRIVE )
+#endif
     CONTROL(LISTBOX, NULL,           34, 6,10,10, ID_DRIVE )
     CONTROL(BUTTON,  "   ~OK   ",    46, 7, 1, 8, ID_OK)
     CONTROL(BUTTON,  " ~Cancel ",    46,10, 1, 8, ID_CANCEL)

@@ -33,12 +33,13 @@ What was changed
 ----------------
 
 - Every file: CR LF line endings made LF, and the trailing ^Z removed.
-- The port: dflat.h, system.h, keys.h, rect.h, rect.c, message.c, video.c, applicat.c, config.c, menus.c and the
-  files below, each change marked "the OO-2's port" where it is one (OODOS2 is defined), and plain C portability
-  fixes elsewhere (casts between char * and unsigned char *, a declaration split from its first assignment), as
-  hw/future/dflat.md lists.
+- The port: dflat.h, system.h, keys.h, rect.h, rect.c, message.c, video.c, applicat.c, config.c, menus.c,
+  fileopen.c, dialogs.c and the files below, each change marked "the OO-2's port" where it is one (OODOS2 is
+  defined), and plain C portability fixes elsewhere (casts between char * and unsigned char *, a declaration split
+  from its first assignment), as hw/future/dflat.md lists.
 - Not taken: console.c and mouse.c (the PC's keyboard, video and mouse BIOS calls, replaced by port/), memopad.c and
   its help text (the example application), huffc.c, fixhelp.c and htree.c (tools that build help files on DOS),
-  makefile.bcc, memopad.lnk, dflat.doc and readme.doc.
+  makefile.bcc, memopad.lnk, dflat.doc and readme.doc. direct.c is here but not built: port/oo2dir.c does its work.
+- demo/dfedit.c's file handling follows memopad.c's (public domain, as the rest).
 
 port/ (the OO-2's port layer), demo/ and the Makefile are new, written for OODOS, under the same MIT licence.

@@ -33,7 +33,7 @@
 
 /* ---- dir.h's sizes (an OODOS path is longer than a DOS one: OODOS's own limit is os.h's) ---- */
 #define MAXPATH      128
-#define MAXDRIVE     16
+#define MAXDRIVE     33              /* a volume's name, 31 at most, its ':' and the 0 */
 #define MAXDIR       128
 #define MAXFILE      32
 #define MAXEXT       16
@@ -56,8 +56,10 @@ void dfp_idle(void);                    /* nothing to do: the CPU given up for t
 unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
 void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
 
-/* ---- dir.h's calls, on OODOS's (port/oo2dos.c; getcwd and chdir are unistd.h's) ---- */
+/* ---- dir.h's calls, on OODOS's (port/oo2dos.c, port/oo2dir.c; getcwd and chdir are unistd.h's) ---- */
 int getdisk(void);
 void setdisk(int);
+void fnsplit(const char *path, char *drive, char *dir, char *name, char *ext);
+void fnmerge(char *path, const char *drive, const char *dir, const char *name, const char *ext);
 
 #endif
