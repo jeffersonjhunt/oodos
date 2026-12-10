@@ -15,7 +15,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP, CMAKE = "tools/test-map.txt", "test/oo2/CMakeLists.txt"
-STEPS = {"build", "sys", "model", "os-layout", "mk816"}
+STEPS = {"build", "sys", "model", "os-layout", "read816"}
 SUITE = re.compile(r"^(?:oo2_progtest\(|add_test\(NAME )(oo2_\w+)", re.M)
 # The lines every kernel branch changes: a change to these alone is a new build number.
 BUILD_LINE = {"oodos2/kernel/kernel.inc": r"OS_BUILD\s*=", "test/oo2/kernel_rig.h": r'\s*const std::string TITLE = "OODOS '}

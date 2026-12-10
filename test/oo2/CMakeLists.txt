@@ -16,8 +16,8 @@
 # The tests of the stages that run programs, S4's (test_oo2_call), S5's (test_oo2_blk), S6's (test_oo2_fs), S7's
 # (test_oo2_run), the key queue's (test_oo2_kbd) and the clock's (test_oo2_rtc), boot one card (progcard.img, made
 # by tools/mksyscard.py) and type each program's name at the shell, which runs it from SYSTEM:/System/Commands: the
-# .816 programs in progs/, in ca65 (made .816s by tools/mk816.py from ld65's links) and in C (DS3: by oocc,
-# tools/toolchain/oocc.sh prog816, below). Beside SYSTEM.OOF the card holds DISK.IMG (S5's, for a unit to mount), S6's
+# .816 programs in progs/, in ca65 (oocc's ca65, its ld65 writing the .816: tools/toolchain/oocc.sh asm816) and in C
+# (DS3: by oocc, tools/toolchain/oocc.sh prog816, below). Beside SYSTEM.OOF the card holds DISK.IMG (S5's, for a unit to mount), S6's
 # OOFS volumes and S7's APPS.IMG. (Build 9: until then those tests booted a debugging kernel, `make DEBUG=1`, whose
 # console's ^R started an OO2P image the test had written at $020000. hw/future/s8-shell.md, P2.)
 #
@@ -118,13 +118,12 @@ target_compile_definitions(test_oo2_mem PRIVATE OODOS_BOOT_BIN="${KERNEL_BUILD}/
                            OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_mem COMMAND test_oo2_mem)
 
-# The tools: ca65 and ld65 for the programs in assembly, Docker for cpmtools' image, and mk816.py.
-find_program(OODOS_CA65 ca65 REQUIRED)
-find_program(OODOS_LD65 ld65 REQUIRED)
+# The tools: Docker for cpmtools' image, and read816.py, the loader's checks in Python, for S7's bad programs. (The
+# programs, in ca65 and in C, are all oocc's, below.)
 find_program(OODOS_DOCKER docker REQUIRED)
 set(PROGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/progs")
 set(PROGS_BUILD "${CMAKE_CURRENT_BINARY_DIR}/progs")
-set(MK816 "${OODOS_ROOT}/tools/mk816.py")
+set(READ816 "${OODOS_ROOT}/tools/read816.py")
 file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_ROOT}/oodos2/include/os.h")
 
 # S6: OOFS mounted. oofs at its pin, from its repository into the build tree. The pin is oofs's tag `format-1`, OOFS
@@ -196,9 +195,9 @@ set_target_properties(oofs.tool PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON 
 file(GLOB FS_SOURCES LIST_DIRECTORIES false CONFIGURE_DEPENDS "${FS_DIR}/*")
 # (DS1, hw/future/d2-switch.md) oocc at OOCC_PIN, built natively from its source and cached per pin by
 # tools/toolchain/oocc.sh (OOCC_REPO, or the environment's, default ~/workspace/oocc: read by git archive, never
-# changed), and called by full path only, never on PATH: its tools share cc65's names, and the kernel and the ca65
-# programs here are the system's cc65's. The OOFS.BIN the cards carry (oocc's large model at -O), its link's labels
-# (test_oo2_fs reads them: fs_rig.h), the shell and the C test programs are oocc's.
+# changed), and called by full path only, never on PATH: its tools share cc65's names, and the kernel is the system's
+# cc65's. The OOFS.BIN the cards carry (oocc's large model at -O), its link's labels (test_oo2_fs reads them:
+# fs_rig.h), the shell and the test programs, in C and in ca65, are oocc's.
 set(OOCC_BUILD "${CMAKE_CURRENT_BINARY_DIR}/oocc")
 file(CONFIGURE OUTPUT "${OOCC_BUILD}/pin.txt" CONTENT "${OOCC_PIN}\n${OOFS_PIN}\n") # (touched only when a pin moves)
 set(OOCC_SH "${OODOS_ROOT}/tools/toolchain/oocc.sh")
@@ -221,29 +220,19 @@ add_custom_target(oo2_oofsbin ALL DEPENDS "${CARD_OOFSBIN}")
 message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh)")
 
 # ---- the programs: each a .816 ----------------------------------------------------------------------------------
-# oo2_asm816(NAME SOURCE [BUF]): progs/SOURCE by ca65, made NAME.816 by mk816.py from ld65's links by prog1.cfg: one
-# segment, code, constants, data and BSS in a bank (the data bank the program's own), and with BUF a second, a bank
-# of zeroes in no file. (S7's ASM.816 is linked by prog816.cfg instead, below.)
+# oo2_asm816(NAME SOURCE): progs/SOURCE by oocc's ca65, NAME.816 written by its ld65 (oocc.sh asm816) by prog1.cfg:
+# one segment, code, constants, data and BSS in a bank (the data bank the program's own), and, if the program has a
+# BUF segment, a second, a bank of zeroes in no file. (S7's ASM.816 is linked by prog816.cfg instead, below.) Built
+# after os.lib, as the C programs are, so that oocc is built once before them.
 function(oo2_asm816 name source)
-    cmake_parse_arguments(A "BUF" "" "" ${ARGN})
-    set(work "${PROGS_BUILD}/${name}")
-    set(segs --seg prog=code,bss=__BSS_SIZE__,align=bank)
-    set(bufbase 16711680) # (no BUF: any base for prog1.cfg's M_BUF, which holds nothing)
-    if(A_BUF)
-        list(APPEND segs --seg buf=bss,bss=65536,align=bank)
-        set(bufbase "{buf}")
-    endif()
     add_custom_command(
         OUTPUT "${PROGS_BUILD}/${name}.816"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${work}"
-        COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" -I "${PROGS_DIR}"
-                "${PROGS_DIR}/${source}" -o "${work}/${name}.o"
-        COMMAND "${Python3_EXECUTABLE}" -I "${MK816}" -o "${PROGS_BUILD}/${name}.816" ${segs} --entry start --dbr prog
-                --link "${OODOS_LD65} -C ${PROGS_DIR}/prog1.cfg -D B_prog={prog} -D B_buf=${bufbase} ${work}/${name}.o -o {dir}/p -Ln {dir}/p.lbl"
-                --file "{dir}/p.{seg}" --syms "{dir}/p.lbl"
+        COMMAND ${OOCC_ENV} sh "${OOCC_SH}" asm816 "${PROGS_BUILD}/${name}/${name}.816" "${PROGS_DIR}/prog1.cfg"
+                "${PROGS_DIR}/${source}" -I "${OODOS_ROOT}/oodos2/include" -I "${PROGS_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/${name}/${name}.816" "${PROGS_BUILD}/${name}.816"
         DEPENDS "${PROGS_DIR}/${source}" "${PROGS_DIR}/prog1.cfg" "${PROGS_DIR}/say_at.inc"
-                "${OODOS_ROOT}/oodos2/include/os.inc" "${MK816}"
-        COMMENT "${name}.816, a test program in ca65 (ld65's links, by mk816.py)"
+                "${OODOS_ROOT}/oodos2/include/os.inc" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+        COMMENT "${name}.816, a test program in ca65 (oocc's ca65 and ld65)"
         VERBATIM)
 endfunction()
 # oo2_c816(NAME SOURCE... [-far FAR...]): a .816 in C, by oocc's cl65 -t oodos -O (oocc.sh prog816, with os.lib built
@@ -284,7 +273,7 @@ endfunction()
 oo2_asm816(HELLO hello.s)
 oo2_asm816(KEYS keys.s)
 oo2_asm816(CLK clk.s)
-oo2_asm816(BLKT blkt.s BUF)
+oo2_asm816(BLKT blkt.s)
 oo2_c816(CTEST "${PROGS_DIR}/ctest.c")
 oo2_c816(FSTEST "${PROGS_DIR}/fstest.c")
 oo2_c816(LAUNCH "${PROGS_DIR}/launch.c")
@@ -314,16 +303,12 @@ set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c")
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/asm816"
-    COMMAND "${OODOS_CA65}" --cpu 65816 -g -I "${OODOS_ROOT}/oodos2/include" "${PROGS_DIR}/asm816.s"
-            -o "${PROGS_BUILD}/asm816/asm816.o"
-    COMMAND "${Python3_EXECUTABLE}" -I "${MK816}" -o "${PROGS_BUILD}/ASM.816"
-            --seg code=code --seg code2=code,align=bank --seg rodata=rodata --seg data=data,align=bank,bss=__BSS_SIZE__
-            --entry start --dbr data
-            --link "${OODOS_LD65} -C ${PROGS_DIR}/prog816.cfg -D B_code={code} -D B_code2={code2} -D B_rodata={rodata} -D B_data={data} ${PROGS_BUILD}/asm816/asm816.o -o {dir}/p -Ln {dir}/p.lbl"
-            --file "{dir}/p.{seg}" --syms "{dir}/p.lbl"
-    DEPENDS "${PROGS_DIR}/asm816.s" "${PROGS_DIR}/prog816.cfg" "${OODOS_ROOT}/oodos2/include/os.inc" "${MK816}"
-    COMMENT "ASM.816, S7's program in ca65 (ld65's links, by mk816.py)"
+    COMMAND ${OOCC_ENV} sh "${OOCC_SH}" asm816 "${PROGS_BUILD}/asm816/ASM.816" "${PROGS_DIR}/prog816.cfg"
+            "${PROGS_DIR}/asm816.s" -I "${OODOS_ROOT}/oodos2/include"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/asm816/ASM.816" "${PROGS_BUILD}/ASM.816"
+    DEPENDS "${PROGS_DIR}/asm816.s" "${PROGS_DIR}/prog816.cfg" "${OODOS_ROOT}/oodos2/include/os.inc" "${OOCC_SH}"
+            "${OOCC_BUILD}/pin.txt"
+    COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
           ECHO CARDW STDT)
@@ -368,9 +353,9 @@ add_custom_command(
     OUTPUT "${FS_IMAGES}/APPS.IMG"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${FS_IMAGES}"
     COMMAND "${Python3_EXECUTABLE}" -I "${PROGS_DIR}/mkapps.py" $<TARGET_FILE:mkfs.oofs> $<TARGET_FILE:oofs.tool>
-            "${OODOS_ROOT}/tools" "${FS_IMAGES}/APPS.IMG" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
+            "${READ816}" "${FS_IMAGES}/APPS.IMG" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
             "${PROGS_BUILD}/bad816"
-    DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkapps.py" "${MK816}" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
+    DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkapps.py" "${READ816}" "${PROGS_BUILD}/TWO.816" "${PROGS_BUILD}/ASM.816"
     COMMENT "S7's volume, APPS.IMG: the .816 programs by oofs cp, and the bad ones"
     VERBATIM)
 # (P5) IO.IMG: test_oo2_io's volume, 2 MB, with SRC1.BIN and SRC2.BIN, 320 KB each of fstest.c's pattern (seeds 1

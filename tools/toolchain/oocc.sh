@@ -20,6 +20,11 @@
 #                                The programs' build. -far's files go in a second code segment (CODE2: --code-name),
 #                                which the loader puts in a bank of its own; a .h is found beside the sources, not
 #                                compiled
+#   oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...]
+#                                a .816 in ca65: SOURCE.s by oocc's ca65 (--cpu 65816 -g, and the options given),
+#                                linked by its ld65 with CFG, a config whose output is its o816 format (test/oo2/
+#                                progs/prog1.cfg and prog816.cfg), into OUT.816, with OUT.o beside it; a warning of
+#                                either is an error
 #   oocc.sh oobasic SRC OUT      OUT/OOBASIC.816 by OOBASIC's own Makefile, from SRC, its source, which is given this
 #                                oocc as OOCC (an OOBASIC from before oocc 1.0 takes no notice of it)
 #
@@ -134,6 +139,16 @@ if [ "$1" = prog816 ] && [ $# -ge 4 ]; then
     exit 0
 fi
 
+if [ "$1" = asm816 ] && [ $# -ge 4 ]; then
+    out=$2
+    cfg=$3
+    src=$4
+    shift 4
+    mkdir -p "$(dirname "$out")"
+    "$dir/bin/ca65" --cpu 65816 -g --warnings-as-errors "$@" -o "${out%.816}.o" "$src"
+    exec "$dir/bin/ld65" --warnings-as-errors -C "$cfg" -o "$out" "${out%.816}.o"
+fi
+
 if [ "$1" = oobasic ] && [ $# -eq 3 ]; then
     mkdir -p "$3"
     out=$(cd "$3" && pwd)
@@ -141,5 +156,6 @@ if [ "$1" = oobasic ] && [ $# -eq 3 ]; then
 fi
 
 echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh oslib OUT |" \
-     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] | oocc.sh oobasic SRC OUT" >&2
+     "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] |" \
+     "oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...] | oocc.sh oobasic SRC OUT" >&2
 exit 2
