@@ -66,7 +66,7 @@ oodos2/kernel/                   build @all
 # --- OODOS 2.x's C: the file group, the loader, the shell, the wrappers
 oodos2/fs/cpm.*                  @core cpm fs basic
 oodos2/fs/ld.c                   @core run jobs sched redir basic
-oodos2/fs/                       @core run fs cpm io wait redir basic
+oodos2/fs/                       @core crc run fs cpm io wait redir basic
 oodos2/shell/                    @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout

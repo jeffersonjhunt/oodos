@@ -222,6 +222,15 @@ set(CARD_OOFSSYM "${OOCC_BUILD}/oofsbin/OOFS.lbl")
 add_custom_target(oo2_oofsbin ALL DEPENDS "${CARD_OOFSBIN}")
 message(STATUS "oocc ${OOCC_PIN} (tools/toolchain/oocc.sh)")
 
+# (OODOS 2.6) OOFS.BIN's CRCs, in 65C816 assembly (oodos2/fs/crc.s), run in the package's 65816 core against the
+# host's liboofs, the C they replace.
+add_executable(test_oo2_crc test_oo2_crc.cpp)
+add_dependencies(test_oo2_crc oo2_oofsbin)
+target_link_libraries(test_oo2_crc PRIVATE ooe::test_api oofs_host)
+target_compile_options(test_oo2_crc PRIVATE -Wall -Wextra)
+target_compile_definitions(test_oo2_crc PRIVATE OODOS_OOFS_BIN="${CARD_OOFSBIN}" OODOS_OOFS_LBL="${CARD_OOFSSYM}")
+add_test(NAME oo2_crc COMMAND test_oo2_crc)
+
 # ---- the programs: each a .816 ----------------------------------------------------------------------------------
 # oo2_asm816(NAME SOURCE): progs/SOURCE by oocc's ca65, NAME.816 written by its ld65 (oocc.sh asm816) by prog1.cfg:
 # one segment, code, constants, data and BSS in a bank (the data bank the program's own), and, if the program has a
