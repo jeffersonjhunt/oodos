@@ -62,3 +62,42 @@ mode, which 2.0 froze.
   it came from. It is started as before, with the same switches, and its `Edit.cfg` is read as before.
 - **Programs built for 2.5 run unchanged.** A program that reads `OSV_PATCH` sees 1.
 - **The whole card is replaced.**
+
+## The gate
+
+Both at 3929a3c, the candidate, 2026-12-10, in fresh build folders, under the gate lock, on ooe-6502 `87880625a` (its
+main; the test API 0.12.0, as `OODOS_TEST_API_PIN` asks) and kit `oo2/0.11`. What follows 3929a3c on this branch is this
+record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 23 suites among them (`OODOS_SEED=3706633768`, 4 min 37 s).
+  `test_oo2_dflat` has 14 cases, two of them new: EDIT busy loading a file of tabs (its question untouched for 2.5 s,
+  then the hourglass and "Loading...", then the arrow), and the cursor seen and blinking. EDIT's mouse case gives the
+  pointer as one point first, as the host does.
+- **oobasic's `make test-oo2`,** once, at `OOBASIC_PIN` `bcb3162`, with `OOCC` from `tools/toolchain/oocc.sh`: 16 of 16
+  (`OODOS_SEED=2256713417`, 3 min 0 s).
+
+## The card
+
+`make -C oodos2 card OUT=<dir>` from 3929a3c, in a fresh folder, copied as `oodos2-2.5.1.img` (17,237,504 bytes, as
+2.5's) and compressed by `gzip -9 -k`; `oodos2-2.5.1.sha256` holds both lines. The card isn't byte-reproducible, so these
+belong to the one image built for this record, the one to upload:
+
+- the image, `oodos2-2.5.1.img`: `a6f17ec7758448f6d2c173cab9bfd7b6569c93ece3d3c5df27713119ebd4437b`;
+- the gzip, `oodos2-2.5.1.img.gz` (334,545 bytes): `2806505d40e5287638de56f5e910022b31c56e8f6192cb96786c7f03ee10e66b`.
+
+`EDIT.APP` holds `COMMAND.816` (306,745 bytes), `COPYING.TXT`, `EDIT.HLP` and `README.TXT` (headed "Edit 1.0").
+
+**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `87880625a`'s emulator, from a copy. The banner's first
+line "OODOS 2.5.1 build 45", and `VER` as above. `EDIT /System/Commands/EDIT.APP/COPYING.TXT`: the "Tabs detected"
+question with the arrow and "Loading..." in the status bar, and no cell above the status bar changed in 2.4 s; after
+Yes, the hourglass and "Loading...", then the text in 1.2 s of the machine's time (from the command to the text, less
+the question's wait, 3.1 s), the arrow, and the status bar's line and column. The title "Edit 1.0". The cursor moved:
+a block in black over grey text in one frame, the character under it in the next. One point given by `mouse_to` on
+File: the pointer there, and a click opened the File menu. Help, About: "About Edit", with the fork's history and the
+GPL. Alt+X back to the shell. **`OOBASIC`** came up with 60,671 bytes free, `PRINT 6*7` gave 42, and `SYSTEM` went back
+to the shell.
+
+**With 2.5's card:** fetched from the assets site, its sha256s checked. 2.5, booted from a copy of its card, wrote a
+file. 2.5.1 was booted from its own card and that copy put in its place: the first `TYPE` said the card was changed and
+the shell mounted `SYSTEM.OOF` again; then 2.5.1 read the file the same, added a line to it and wrote a second. 2.5,
+booted from the copy again, read both as 2.5.1 had. The sha256s of both cards checked after it all.
