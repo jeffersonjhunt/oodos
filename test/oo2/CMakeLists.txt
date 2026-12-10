@@ -508,8 +508,9 @@ add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimag
 
 # (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816, its demos, and dflat.lib, by oodos2/dflat's
 # Makefile with oocc at OOCC_PIN (oocc.sh's build) and the os.lib above; (hw/future/edit.md) EDIT.APP, FreeDOS Edit's
-# bundle, by oodos2/edit's; and dflatcard.img, the shell, both demos and EDIT.APP in /System/Commands, three text files
-# in SYSTEM:/Docs (one with tabs, for EDIT's busy pointer), and WORK.OOF, a second volume with one, for DFEDIT's dialogs. All test_oo2_dflat's alone.
+# bundle, by oodos2/edit's; and dflatcard.img, the shell, both demos, EDIT.APP and ECHO.816 (DFEDIT's child) in
+# /System/Commands, three text files in SYSTEM:/Docs (one with tabs, for EDIT's busy pointer), and WORK.OOF, a second
+# volume with one, for DFEDIT's dialogs. All test_oo2_dflat's alone.
 set(DFLAT_DIR "${OODOS_ROOT}/oodos2/dflat") # (test_oo2_dflat's)
 set(DFLAT_BUILD "${PROGS_BUILD}/dflat") # (test_oo2_dflat's)
 file(GLOB DFLAT_SOURCES CONFIGURE_DEPENDS "${DFLAT_DIR}/*.c" "${DFLAT_DIR}/*.h" "${DFLAT_DIR}/port/*" "${DFLAT_DIR}/demo/*") # (test_oo2_dflat's)
@@ -553,9 +554,10 @@ add_custom_command(
             --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt"
-            --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP"
+            --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
+            "${PROGS_BUILD}/ECHO.816"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816"
             "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt"
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"

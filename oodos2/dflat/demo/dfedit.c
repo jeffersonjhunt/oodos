@@ -6,9 +6,14 @@
  * A file is read with its lines' CR LF (or LF) taken as D-Flat's '\n', and written with each line ended by CR LF,
  * OODOS's text files' way. DFEDIT [path] opens a file at the start.
  *
+ * File, Run ECHO gives the screen and the keyboard back, runs ECHO.816 (which echoes keys until a '.') as a child,
+ * as a program that runs another does (the BASIC IDE running OOBASIC), and takes them again: D-Flat closed by the
+ * port (dfp_close) and opened again (dfp_open), its windows drawn again.
+ *
  * It says on COM1 (the console is COM1's alone while a program holds the display): "dfedit: at text=N" once its
  * screen is up (N its text surface, for a test to read the cells), "dfedit: opened PATH (N bytes)" and
- * "dfedit: saved PATH (N bytes)" as it reads and writes files, and "dfedit: done" as it ends.
+ * "dfedit: saved PATH (N bytes)" as it reads and writes files, "dfedit: run" and "dfedit: back N" (N PROC_RUN's
+ * error, 0 if it ran) around the child, and "dfedit: done" as it ends.
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (oodos2/dflat/NOTICE).
  */
@@ -30,6 +35,7 @@ DEFMENU(EditMenu)
         SELECTION( "~Open...",    ID_OPEN,   0,     0 )
         SELECTION( "~Save",       ID_SAVE,   0,     0 )
         SELECTION( "Save ~as...", ID_SAVEAS, 0,     0 )
+        SELECTION( "~Run ECHO",   ID_DOS,    0,     0 )
         SEPARATOR
         SELECTION( "E~xit",       ID_EXIT,   ALT_X, 0 )
     ENDPOPDOWN
@@ -199,6 +205,25 @@ static void open_file(void)
     }
 }
 
+/* ---- a child ---- */
+
+/* ECHO.816 run with the console, and the screen taken again: the new screen's cells are blank, so the windows are
+ * drawn again. The cursor and the pointer are where they were, and the port shows them again by itself. */
+static void run_child(WINDOW wnd)
+{
+    unsigned code = 0, how = 0, e;
+
+    dfp_say("dfedit: run\r\n");
+    dfp_close();
+    e = proc_run("SYSTEM:/System/Commands/ECHO.816", "", &code, &how);
+    if (!dfp_open())
+        exit(1);                        /* (no screen to come back to: the program's end gives all back) */
+    SendMessage(wnd, SHOW_WINDOW, 0, 0);
+    dfp_say("dfedit: back ");
+    saynum(e);
+    dfp_say("\r\n");
+}
+
 /* ---- the windows ---- */
 
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
@@ -216,6 +241,9 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             break;
         case ID_SAVEAS:
             save(TRUE);
+            break;
+        case ID_DOS:
+            run_child(wnd);
             break;
         case ID_EXIT:
             if (!keep_or_save())

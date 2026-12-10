@@ -10,7 +10,10 @@
  *   pixels, whether a USB mouse moves it or the host (the Mac app, the web page) sets it, and each event gives it. It
  *   is given to D-Flat in cells (8 x 16 pixels), held within the travel D-Flat sets; the pointer is a sprite
  *   (oo2screen.c). D-Flat's own moves of the pointer (set_mouseposition, resetmouse) last until the next event: a
- *   program can't set the card's place.
+ *   program can't set the card's place. Opened again (after a child), the pointer keeps its place, travel and count.
+ * - Each mouse event carries the buttons as they were (the card keeps their state, not presses), and the events are
+ *   taken in order, a pass stopping at each change, so a press and release read together reach D-Flat both, in turn.
+ *   WAITMOUSE asks the card's buttons now (IN_STATUS), since the port's note of them waits for the next pass.
  * - D-Flat's timers count the PC's ticks, 18.2 a second: they are counted down here from TM_MS's milliseconds.
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
@@ -172,6 +175,7 @@ void beep(void)
 /* ---- the mouse ---- */
 
 static int opened;                      /* the input device is the program's */
+static int reopened;                    /* it was before: the pointer's place, travel and count are D-Flat's still */
 static int mx, my;                      /* the pointer, in pixels: the card's, or D-Flat's until the next event */
 static int tlf, trt = DFP_COLS * 8 - 1, ttp, tbt = DFP_ROWS * 16 - 1; /* its travel, in pixels */
 static unsigned buttons, releases;
@@ -283,7 +287,13 @@ int dfp_input_open(void)
     kq_in = kq_out = 0;
     ev_at = ev_n = 0;
     buttons = releases = 0;
-    resetmouse();
+    /* The first open: the pointer at the screen's middle, hidden. Opened again (after a child), D-Flat's own state of
+     * it stands: where it was, shown or hidden as D-Flat last said, until the card's next event. */
+    if (reopened)
+        clampmouse();
+    else
+        resetmouse();
+    reopened = 1;
     return 1;
 }
 
@@ -339,6 +349,23 @@ void dfp_poll(void)
         }
     }
     dfp_sync();
+}
+
+/* WAITMOUSE (system.h's waitformouse): until the mouse's buttons are up. D-Flat asked the mouse driver for the buttons
+ * as they are (int 33h); the port's note of them is brought up to date only by a pass (dfp_poll), which doesn't run
+ * meanwhile, so the card's are asked by IN_STATUS. The release stays queued, and comes to D-Flat at the next pass, as
+ * the driver's count of releases gave it. */
+void dfp_waitmouse(void)
+{
+    struct in_status s;
+
+    while (opened) {
+        s.len = sizeof s;
+        if (in_status(&s) || !(s.mbuttons & 3))
+            break;
+        dfp_sync();
+        dfp_idle();
+    }
 }
 
 /* ---- the timers ---- */
