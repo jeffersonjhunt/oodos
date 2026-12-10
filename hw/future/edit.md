@@ -128,6 +128,8 @@ These are checked by `test_oo2_dflat`, in eight cases:
   and "Loading..." in the status bar; after Yes, while the file loads, the pointer is the hourglass and the status
   bar still says "Loading..."; then the text, the arrow, and the status bar's line and column
   ([dflat.md, "Busy"](dflat.md#the-port-layer)).
+- **The cursor** (2.5.1): moved to a character, it is seen in the frame over the cell (the rows its shape covers
+  differ from the cell's background) in one frame, and the character under it in another, half a blink apart.
 - **Names and paths** (2.5): `EDIT hello.txt` in `SYSTEM:/Docs` opens that folder's file; `EDIT /Docs/hello.txt`, a path
   from the volume's root, opens it from anywhere; and `EDIT /R` is a file `R` in the root, not a switch: EDIT makes it,
   and File, Save writes it there.

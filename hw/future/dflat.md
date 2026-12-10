@@ -58,7 +58,7 @@ the like away, makes `MK_FP` and the others work on 24-bit pointers, and declare
 |---|---|---|
 | video memory at B800:0 by `peek`/`poke`/`movedata` | the program's own text surface (I8, 160 x 30 bytes: 80 x 30 cells), mapped through the aperture and shown on layer 0 as `VLT_TEXT80` | `oo2screen.c`'s `dfp_getcell`, `dfp_putcell`, `dfp_toscreen`, `dfp_fromscreen` |
 | int 10h scroll | the same move done in the cells | `dfp_scroll` |
-| int 10h cursor (position, shape, hide) | sprite 1, an 8 x 16 image redrawn from the cursor's shape | `cursor`, `set_cursor_type` and the rest |
+| int 10h cursor (position, shape, hide) | sprite 1, an 8 x 16 image redrawn from the cursor's shape, in the colour of the text under it, blinking | `cursor`, `set_cursor_type` and the rest; `dfp_sync` |
 | the console's font | a copy, drawn by `VOP_TEXT` with font 0 and turned into a font surface (below) | `font()` |
 | int 16h (`getkey`, `keyhit`, `getshift`) | the input group's key events, taken by `INO_TAKE`, mapped to BIOS codes | `oo2input.c` |
 | int 33h | the mouse's absolute events (the card's place in pixels), given in cells; the pointer is sprite 0 | `oo2input.c` |
@@ -100,6 +100,13 @@ D-Flat moves the pointer itself in two places: `resetmouse` (to the screen's mid
 `set_mouseposition` (moving or sizing a window by keys). A program can't set the card's place, so such a move lasts
 until the next mouse event, which brings the card's place back. Until the mouse first moves, the pointer is shown at
 the screen's middle.
+
+**The text cursor** (OODOS 2.5.1) is drawn in the foreground colour of the cell under it (`attr & 0x0F`; black as
+the port's black palette entry, 16, since entry 0 is clear in a sprite), its image redrawn when the cursor's cell,
+that cell's attribute or the shape changes. It blinks: every 270 ms of `TM_MS`'s time `dfp_sync` switches sprite 1's
+depth between in front and off, so the character under a block cursor shows half the time; a move, a new shape or
+the cursor shown again starts a blink shown. Until 2.5.1 it was always light grey, which on EDIT's black on light grey
+couldn't be seen, and as an opaque block in insert mode it hid the character under it.
 
 **Busy** (OODOS 2.5.1, the owner's design, 2026-12-10). D-Flat's `WatchIcon()` drew a small box at the mouse's place
 whose hand turned on each clock tick, written straight to the screen, over a dialog if one was open (EDIT's "Tabs

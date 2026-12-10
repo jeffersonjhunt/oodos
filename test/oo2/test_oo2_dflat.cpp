@@ -360,6 +360,16 @@ namespace
             const unsigned surf = card().peek(0x40) | card().peek(0x41) << 8;
             return rig.dp_read(VIDEO_MODULE, static_cast<uint16_t>(surf), image * 256, len);
         }
+        /// The next frame the card draws, whole (640 x 480, a pixel a word).
+        std::vector<uint32_t> frame()
+        {
+            const uint64_t f = rig.session().video_frames();
+            while (rig.session().video_frames() < f + 1)
+                rig.run_for(ms(2));
+            const uint32_t *p = rig.session().video_frame();
+            REQUIRE(p != nullptr);
+            return std::vector<uint32_t>(p, p + 640 * 480);
+        }
         /// Rows 0 to `rows` - 1's cells, characters and attributes, as the card holds them.
         std::vector<uint8_t> screen(unsigned rows) const { return rig.dp_read(VIDEO_MODULE, text, 0, rows * COLS * 2); }
 
@@ -1028,6 +1038,49 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     m.alt(U_X);
     REQUIRE(prompt(m));
     CHECK(m.card().handles() == KERNEL_HANDLES);
+}
+
+// Guards the text cursor drawn in light grey whatever the text's colours: on EDIT's black on light grey it couldn't be
+// seen, and as an opaque block in insert mode it hid the character under it.
+TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_it)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // Down: the cursor to "D-Flat's" on the second line.
+    m.key(0x51);
+    REQUIRE(m.row_has(status, "Line:    2"));
+    const unsigned cx = m.col(first + 1, "D-Flat"), cy = first + 1;
+    REQUIRE(m.wait([&] { return m.sprite(1).x == cx * 8 && m.sprite(1).y == cy * 16; }, 2000));
+    // The rows its shape covers: its image's rows that are drawn.
+    const std::vector<uint8_t> img = m.sprite_image(m.sprite(1).image, 128);
+    REQUIRE(img.size() == 128);
+    std::vector<unsigned> rows;
+    for (unsigned r = 0; r < 16; ++r)
+        if (img[r * 8])
+            rows.push_back(r);
+    REQUIRE(!rows.empty());
+
+    // Frames a little under half a blink apart, over two blinks: in one at least, every pixel of those rows of the cell
+    // differs from the cell's background (the cursor, seen); in one at least, some do and some don't (the "D", seen).
+    bool cursor = false, character = false;
+    for (int i = 0; i < 7; ++i)
+    {
+        const std::vector<uint32_t> f = m.frame();
+        const uint32_t bg = f[(cy * 16) * 640 + cx * 8]; // (the cell's top row: blank in the font, and no cursor)
+        unsigned ink = 0, all = 0;
+        for (unsigned r : rows)
+            for (unsigned x = 0; x < 8; ++x, ++all)
+                ink += f[(cy * 16 + r) * 640 + cx * 8 + x] != bg;
+        cursor = cursor || ink == all;
+        character = character || (ink > 0 && ink < all);
+        m.rig.run_for(ms(90));
+    }
+    CHECK(cursor);
+    CHECK(character);
+
+    m.alt(U_X);
+    REQUIRE(prompt(m));
 }
 
 int main()

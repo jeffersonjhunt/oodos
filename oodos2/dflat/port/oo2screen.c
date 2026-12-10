@@ -7,7 +7,8 @@
  *   D-Flat's cells are read and written; its TILE a font of the program's own, drawn from the console's font by
  *   VOP_TEXT (a program can't name the console's font as a layer's tile).
  * - The text cursor and the mouse pointer are sprites over the text, so D-Flat writes no cell for either: sprite 0 the
- *   pointer (an arrow, or an hourglass while the program is busy: dfp_busy, watch.c), sprite 1 the cursor.
+ *   pointer (an arrow, or an hourglass while the program is busy: dfp_busy, watch.c), sprite 1 the cursor, drawn in
+ *   the foreground colour of the cell under it and blinking, so that the character under a block shows half the time.
  * - VID_CLOSE gives the console back, and the program's end does the same however it ends.
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
@@ -28,7 +29,7 @@ void dfp_input_close(void);
 #define IMAGES      3
 #define PAL_OUTLINE 16                  /* the pointer's outline: a palette entry made black (entry 0 is clear) */
 #define PAL_WHITE   15
-#define PAL_CURSOR  7
+#define BLINK_MS    270                 /* the text cursor shown, then not, for this long each */
 
 unsigned video_mode = 3;                /* (console.c's) colour text, 80 columns */
 unsigned video_page;
@@ -46,7 +47,8 @@ static int cs;
 static int ptr_x, ptr_y, ptr_shown, ptr_busy;
 /* What the sprites show now, so a change is sent once, at the next pass (dfp_sync). */
 static int shown_cx = -1, shown_cy, shown_shape, shown_chid = -1, shown_px = -1, shown_py, shown_pon = -1,
-           shown_busy = -1;
+           shown_busy = -1, shown_ccol = -1, shown_con = -1;
+static unsigned long blink_at;          /* when the cursor last started a blink, shown (tm_ms) */
 
 /* A byte of the surface mapped at `base`: by its address, so that a surface across a bank is reached (chapter 8). */
 static unsigned char *at(unsigned long base, unsigned off)
@@ -138,13 +140,14 @@ static unsigned char pen(char c)
     return (unsigned char)(c == '#' ? PAL_OUTLINE : c == 'o' ? PAL_WHITE : 0);
 }
 
-static void draw_cursor_image(void)
+/* The cursor's image: its shape (the BIOS's start and end lines, 0-7, two pixel rows each) in colour `c`. */
+static void draw_cursor_image(unsigned c)
 {
     unsigned r, x, top = ((cur_shape >> 8) & 7) * 2, bot = (cur_shape & 7) * 2 + 1;
 
     for (r = 0; r < 16; r++)
         for (x = 0; x < 8; x++)
-            *at(img, IMG_CURSOR * 256 + r * 8 + x) = (unsigned char)(r >= top && r <= bot ? PAL_CURSOR : 0);
+            *at(img, IMG_CURSOR * 256 + r * 8 + x) = (unsigned char)(r >= top && r <= bot ? c : 0);
 }
 
 static unsigned images(void)
@@ -165,7 +168,7 @@ static unsigned images(void)
     for (r = 0; r < 16; r++)
         for (x = 0; x < 16; x++)
             *at(img, IMG_BUSY * 256 + r * 16 + x) = pen(hourglass[r][x]);
-    draw_cursor_image();
+    draw_cursor_image(PAL_WHITE);
     if ((e = vid_palset(PAL_OUTLINE, 1, &black)) != 0)
         return e;
     d.which = VDW_SPRITES | VDW_SPRIMG | VDW_BORDER;
@@ -241,18 +244,36 @@ void dfp_close(void)
  * and shows the pointer around every write, and only where they end up matters. */
 void dfp_sync(void)
 {
+    int in, col, on;
+    unsigned long now;
+
     if (!held)
         return;
-    if (cur_shape != shown_shape) {
-        draw_cursor_image();
+    /* The cursor: in the foreground colour of the cell under it (black as the palette's black entry, 0 being clear),
+     * its image redrawn when that colour or the shape changes; blinking, its depth switched every BLINK_MS, and shown
+     * at once when it moves, changes or comes back. */
+    in = cur_x >= 0 && cur_y >= 0 && cur_x < DFP_COLS && cur_y < DFP_ROWS;
+    col = in ? (int)((dfp_getcell(vad(cur_x, cur_y)) >> 8) & 0x0F) : PAL_WHITE;
+    if (col == 0)
+        col = PAL_OUTLINE;
+    now = tm_ms();
+    if (cur_shape != shown_shape || col != shown_ccol) {
+        draw_cursor_image((unsigned)col);
+        if (cur_shape != shown_shape)
+            blink_at = now;
         shown_shape = cur_shape;
+        shown_ccol = col;
     }
-    if (cur_x != shown_cx || cur_y != shown_cy || cur_hidden != shown_chid) {
-        sprite(1, IMG_CURSOR, cur_x * 8, cur_y * 16, !cur_hidden && cur_x < DFP_COLS && cur_y < DFP_ROWS, 0);
+    if (cur_x != shown_cx || cur_y != shown_cy || cur_hidden != shown_chid)
+        blink_at = now;
+    on = !cur_hidden && in && ((now - blink_at) / BLINK_MS) % 2 == 0;
+    if (cur_x != shown_cx || cur_y != shown_cy || on != shown_con) {
+        sprite(1, IMG_CURSOR, cur_x * 8, cur_y * 16, on, 0);
         shown_cx = cur_x;
         shown_cy = cur_y;
-        shown_chid = cur_hidden;
+        shown_con = on;
     }
+    shown_chid = cur_hidden;
     if (ptr_x != shown_px || ptr_y != shown_py || ptr_shown != shown_pon || ptr_busy != shown_busy) {
         if (ptr_busy)
             sprite(0, IMG_BUSY, ptr_x > 7 ? ptr_x - 7 : 0, ptr_y > 7 ? ptr_y - 7 : 0, ptr_shown, 1);
