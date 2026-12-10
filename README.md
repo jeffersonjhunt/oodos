@@ -149,3 +149,6 @@ anything that redistributes `BOOT.BIN` (a system card) carries the font under th
 GPL, version 2 ([its NOTICE](oodos2/edit/NOTICE) and [COPYING](oodos2/edit/COPYING)), and is the only GPL code in
 oodos. The D-Flat library it links ([`oodos2/dflat/`](oodos2/dflat/), from Al Stevens's public-domain D-Flat) stays
 MIT; `EDIT.APP` as a whole, and a system card that carries it, carries it under the GPL v2.
+
+[THIRD-PARTY.md](THIRD-PARTY.md) lists the third-party material here: what, from where, under which licence, in which
+folder.
