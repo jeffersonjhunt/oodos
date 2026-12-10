@@ -7,10 +7,10 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
- * SYSTEM:/Docs/tabs.txt (640 lines with tabs) and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a volume with away.txt. Each demo says
- * "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone while it holds the display): N is
- * its text surface, the card's handle, whose bytes are the cells (a character, then an attribute, 80 a row), read by
- * the test API.
+ * SYSTEM:/Docs/tabs.txt (640 lines with tabs) and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a
+ * volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone
+ * while it holds the display): N is its text surface, the card's handle, whose bytes are the cells (a character, then
+ * an attribute, 80 a row), read by the test API.
  */
 
 #include "kernel_rig.h"
@@ -596,13 +596,13 @@ TEST(the_editor_asks_before_changed_text_is_lost)
     CHECK(m.out.find("dfedit: saved") == std::string::npos);
 }
 
-// ---- EDIT.APP: FreeDOS Edit on D-Flat (hw/future/edit.md) -----------------------------------------------------------
+// ---- EDIT.APP: Edit 1.0, FreeDOS Edit's fork on D-Flat (hw/future/edit.md) ------------------------------------------
 
 TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows_and_quits)
 {
     Demo m;
     m.start_shown("EDIT Docs/hello.txt");
-    REQUIRE(m.row_has(0, "FreeDOS Edit 0.7d"));
+    REQUIRE(m.row_has(0, "Edit 1.0"));
     REQUIRE(m.row_has(1, "Search"));
     CHECK(m.row_has(1, "Window"));
     // The file in a document window, maximized, its name in its title; the status line at the foot.
@@ -670,7 +670,7 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
 {
     Demo m;
     m.start_shown("EDIT");
-    REQUIRE(m.row_has(0, "FreeDOS Edit 0.7d"));
+    REQUIRE(m.row_has(0, "Edit 1.0"));
     // Help, Help for help: a help window from EDIT.HLP in the bundle. Escape closes it.
     m.alt(U_H);
     m.find("About...");
@@ -679,6 +679,17 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
     CHECK(m.find("There are three ways to get into the Help system:", help) > help);
     m.key(U_ESC);
     REQUIRE(m.gone("Help for Help"));
+    // Help, About: Edit 1.0, where it came from, its licence. Enter closes it.
+    m.alt(U_H);
+    m.find("About...");
+    m.key(U_A);
+    const unsigned about = m.find("About Edit");
+    CHECK(m.find("Edit 1.0 for OODOS", about) > about);
+    CHECK(m.find("Forked from FreeDOS Edit 0.7d", about) > about);
+    CHECK(m.find("Built on D-Flat, by Al Stevens", about) > about);
+    CHECK(m.find("GNU GPL, version 2", about) > about);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("About Edit"));
 
     // File, New, a word typed; Alt+X: the question; No: EDIT ends, nothing saved.
     m.alt(U_F);
@@ -903,7 +914,7 @@ TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
     unsigned first = 0, status = 0;
     // -R: the viewer: its title says so, the status line's flag is R, and a key typed changes nothing.
     edit_up(m, "EDIT -R Docs/hello.txt", first, status, "Hello from the OO-2.");
-    CHECK(m.row_has(0, "(viewer mode)"));
+    CHECK(m.row_has(0, "Edit 1.0 (viewer mode)"));
     CHECK(m.row(status).find(" R ") != std::string::npos);
     // (End after it: once the cursor is at the line's end, the x has been taken, and refused.)
     m.type("x");
@@ -911,13 +922,13 @@ TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
     REQUIRE(m.row_has(status, "Col:  21"));
     CHECK(m.row_has(first, "Hello from the OO-2."));
     CHECK(m.row_lacks(first, "xHello"));
-    const uint16_t colour = m.cell(m.col(0, "FreeDOS") , 0);
+    const uint16_t colour = m.cell(m.col(0, "Edit 1.0"), 0);
     m.alt(U_X);
     REQUIRE(prompt(m));
 
     // -b (a switch in either case): D-Flat's monochrome colours: the title's attribute not the colour scheme's.
     edit_up(m, "EDIT -b Docs/hello.txt", first, status, "Hello from the OO-2.");
-    const uint16_t mono = m.cell(m.col(0, "FreeDOS"), 0);
+    const uint16_t mono = m.cell(m.col(0, "Edit 1.0"), 0);
     std::printf("  the title's cell: %04X in colour, %04X with -b\n", colour, mono);
     CHECK((mono >> 8) != (colour >> 8));
     m.alt(U_X);

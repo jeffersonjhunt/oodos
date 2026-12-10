@@ -1,7 +1,12 @@
 # EDIT on the OO-2 #
 
 FreeDOS Edit, the text editor FreeDOS ships, ported to OODOS 2.x on oodos's D-Flat ([dflat.md](dflat.md)) and shipped
-as `EDIT.APP`, a bundle in the system card's `/System/Commands`. Typing `EDIT` at the shell starts it with an empty
+as `EDIT.APP`, a bundle in the system card's `/System/Commands`. **From OODOS 2.5.1 it is Edit 1.0** (the owner,
+2026-12-10: it is our fork): `VERSION` is "1.0", its title bar "Edit 1.0" (or "Edit 1.0 (viewer mode)"), its usage's
+first line "Edit 1.0 for OODOS, from FreeDOS Edit 0.7d.", and its About box, "About Edit", says it is Edit 1.0 for
+OODOS, forked from FreeDOS Edit 0.7d by Shaun Raven, Joe Cosentino, Eric Auer, Jeremy Davis and Patric Rufflar
+(contrib.txt's names), built on D-Flat by Al Stevens, under the GNU GPL v2. Its help's first page is titled "Edit
+1.0". `contrib.txt`, `COPYING` and the GPL notices in the source are as they were, with their copyright lines. Typing `EDIT` at the shell starts it with an empty
 window; `EDIT file.txt` opens the file.
 
 ## Licence ##

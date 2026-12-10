@@ -8,12 +8,13 @@
 
 #ifdef OODOS2
 /* (the OO-2's port, hw/future/edit.md) OODOS's calls; Edit's own version
-   (D-Flat's is the library's); what Edit's copy of D-Flat had and oodos's
+   (D-Flat's is the library's): Edit 1.0, OODOS's fork of FreeDOS Edit 0.7d
+   (the owner, 2026-12-10); what Edit's copy of D-Flat had and oodos's
    hasn't, done here (edit.h) */
 #include "os.h"
 #include "edit.h"
 #undef VERSION
-#define VERSION "0.7d"
+#define VERSION "1.0"
 #define EditorProc EditDocProc /* D-Flat 20's EDITOR class has the name */
 #define NOCALENDAR
 #define WITH_ASCIITAB 0
@@ -204,7 +205,7 @@ void main(int argc, char *argv[])
         {
 #ifdef OODOS2
         /* (the OO-2's port) '-' switches; no wildcards; -H has no effect */
-        printf("FreeDOS Editor    Version " VERSION ".\n\n"
+        printf("Edit " VERSION " for OODOS, from FreeDOS Edit 0.7d.\n\n"
                "Syntax: EDIT [-B] [-I] [-R] [-?] [file(s)]\n"
                "  -B     Force monochrome mode\n"
                "  -I     Use inverse color scheme\n"
@@ -246,11 +247,16 @@ void main(int argc, char *argv[])
 
     /* (LoadConfig was called at this place in pre-0.7b versions) */
 
+#ifdef OODOS2
+#define EDITNAME "Edit "        /* (the OO-2's port) Edit 1.0 */
+#else
+#define EDITNAME "FreeDOS Edit "
+#endif
     if (CFG_READONLY) {
-        wnd = CreateWindow(APPLICATION, "FreeDOS Edit " VERSION " (viewer mode)", 0, 0, -1, -1,
+        wnd = CreateWindow(APPLICATION, EDITNAME VERSION " (viewer mode)", 0, 0, -1, -1,
             &MainMenu, NULL, MemoPadProc, MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
     } else {
-        wnd = CreateWindow(APPLICATION, "FreeDOS Edit " VERSION, 0, 0, -1, -1,
+        wnd = CreateWindow(APPLICATION, EDITNAME VERSION, 0, 0, -1, -1,
             &MainMenu, NULL, MemoPadProc, MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
     }
 
@@ -428,6 +434,21 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                     return TRUE;
 #endif
 		case ID_ABOUT:
+#ifdef OODOS2
+		    /* (the OO-2's port) Edit 1.0: where it came from */
+		    MessageBox("About Edit",
+		        "           Edit " VERSION " for OODOS\n"
+		        "\n"
+		        " Forked from FreeDOS Edit 0.7d, by\n"
+		        " Shaun Raven, Joe Cosentino, Eric Auer,\n"
+		        " Jeremy Davis and Patric Rufflar.\n"
+		        "\n"
+		        " Built on D-Flat, by Al Stevens, first\n"
+		        " published in Dr. Dobb's Journal.\n"
+		        "\n"
+		        " Under the GNU GPL, version 2.");
+		    return TRUE;
+#else
 		    {
 		    char aboutMsg [] =
 		               "          FreeDOS Edit           \n"
@@ -449,6 +470,7 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                     MessageBox("About FreeDOS Edit", aboutMsg);
                     }
 		    return TRUE;
+#endif
 		default:
 		    break;
 
