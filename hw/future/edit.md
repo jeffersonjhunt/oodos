@@ -114,7 +114,8 @@ These are checked by `test_oo2_dflat`, in eight cases:
   CR LF, the old file is as it was, and the **Window** menu lists both windows.
 - **The clipboard**: Shift+End selects a line; **Edit, Copy**, then **Edit, Paste** at the end; the line selected again
   and **Edit, Cut**; **Ctrl+V** pastes it once more. **Ctrl+S** saves, and the saved file holds exactly the result.
-- **The mouse**: a click on a menu bar's title opens its menu, a click on an item runs it (Search, Find); a click in
+- **The mouse**: given as one point on the screen, as the Mac app and the web page give it (2.5.1), the pointer is
+  there and a click on File opens its menu; a click on a menu bar's title opens its menu, a click on an item runs it (Search, Find); a click in
   the text moves the cursor there (the status line's line and column); the button held and dragged selects text, which
   Del then deletes.
 - **Options, Insert** turns overtype on (`OVER` on the status line); **Options, Save options** writes `Edit.cfg` into

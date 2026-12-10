@@ -61,7 +61,7 @@ the like away, makes `MK_FP` and the others work on 24-bit pointers, and declare
 | int 10h cursor (position, shape, hide) | sprite 1, an 8 x 16 image redrawn from the cursor's shape | `cursor`, `set_cursor_type` and the rest |
 | the console's font | a copy, drawn by `VOP_TEXT` with font 0 and turned into a font surface (below) | `font()` |
 | int 16h (`getkey`, `keyhit`, `getshift`) | the input group's key events, taken by `INO_TAKE`, mapped to BIOS codes | `oo2input.c` |
-| int 33h | the mouse's relative events, kept in pixels, given in cells; the pointer is sprite 0 | `oo2input.c` |
+| int 33h | the mouse's absolute events (the card's place in pixels), given in cells; the pointer is sprite 0 | `oo2input.c` |
 | the timer interrupt (int 8, 18.2 Hz) | `tm_ms()` counted into 55 ms ticks on each pass of the message loop | `dfp_ticks`, `message.c`'s `counttimers` |
 | the keyboard interrupt (int 9), the critical-error handler (int 24h) | not needed: events are polled | `message.c` |
 | `getdisk`/`setdisk`, `getcwd`/`chdir` | no drive letters (a volume is named in a path); `PROC_CWD` and `FS_CHDIR` | `oo2dos.c` |
@@ -84,9 +84,22 @@ would: `0x1000 | (scan | 0x80)`, `keys.h`'s codes. These cover:
 The USB modifiers become the BIOS's shift flags (right Shift 1, left Shift 2, Ctrl 4, Alt 8). F11 and F12 give
 nothing, because D-Flat has no codes for them. Pause is OODOS's Break, as everywhere.
 
-**The mouse** is relative. The port keeps the pointer's place in the 640 x 480 pixels, inside the travel D-Flat
-sets, and gives D-Flat cells (8 x 16 pixels). The pointer is sprite 0, an 8 x 16 white arrow with a black edge, drawn
-`VDF_FULL` over the text. Show and hide count the way int 33h's do.
+**The mouse** is absolute (the owner's decision, 2026-12-10, a design change in OODOS 2.5.1). The port opens it with
+`IN_CONFIG`'s `ICB_MOUSE` bit 0 set and the limits 639 and 479, so the card keeps the pointer's place in the screen's
+640 x 480 pixels, and each event's `IE_X` and `IE_Y` are that place. A USB mouse's own movement moves it, and so does
+the host: the Mac app and the web page give the card points on the screen (the emulator's `mouse_to`). The port holds
+the place inside the travel D-Flat sets and gives D-Flat cells (8 x 16 pixels). The pointer is sprite 0, an 8 x 16
+white arrow with a black edge, drawn `VDF_FULL` over the text, its tip at the place. Show and hide count the way int
+33h's do.
+
+Until 2.5.1 the mouse was relative, its place kept by the port, with limits of 0: points from the host were held at
+0 by the card, so nothing moved, and the pointer stayed at the screen's middle. EDIT's tests moved the mouse by
+relative steps, so they passed.
+
+D-Flat moves the pointer itself in two places: `resetmouse` (to the screen's middle, at the start) and
+`set_mouseposition` (moving or sizing a window by keys). A program can't set the card's place, so such a move lasts
+until the next mouse event, which brings the card's place back. Until the mouse first moves, the pointer is shown at
+the screen's middle.
 
 **Busy** (OODOS 2.5.1, the owner's design, 2026-12-10). D-Flat's `WatchIcon()` drew a small box at the mouse's place
 whose hand turned on each clock tick, written straight to the screen, over a dialog if one was open (EDIT's "Tabs
@@ -185,8 +198,9 @@ cells through the test API.
 2. Alt+F: "Exit" in the pull-down. Esc: it goes.
 3. Alt+H, then Enter on "About...": the dialog's title, its two lines and its OK button. Enter: it goes, and the
    texture is back.
-4. The mouse moved to "File": the pointer's pixels are in the frame, white inside a black edge. A click opens the
-   menu. A click on "Exit" ends the demo.
+4. The mouse moved to "File" as the host moves it (points on the screen): the pointer's pixels are in the frame,
+   white inside a black edge. A click opens the menu. The mouse moved on to "Exit" by its own (relative) movement,
+   from where the host left it, and a click there ends the demo.
 5. `dfdemo: done`, the prompt, only the kernel's three handles left, and layer 0 showing the kernel's text and font
    again.
 

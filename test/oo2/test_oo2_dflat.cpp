@@ -105,7 +105,7 @@ namespace
             }, 15000);
             REQUIRE(shown);
             took((line + " typed to its screen up").c_str(), t);
-            px = 320; // (the port's pointer, at the screen's middle)
+            px = 320; // (where the host's pointer starts its path: the screen's middle)
             py = 240;
             text = static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8);
             CHECK(text >= 0x0100 && text <= 0x011F);
@@ -303,9 +303,12 @@ namespace
             REQUIRE(u != nullptr);
             return *u;
         }
-        /// The mouse moved by (dx, dy), a little at a time, as a hand moves it.
+        /// The mouse moved by (dx, dy), a little at a time, as a hand moves a USB mouse: relative movement, which the
+        /// card adds to the pointer's place (the port takes the mouse as absolute, the card keeping the place).
         void move(int dx, int dy)
         {
+            px += dx;
+            py += dy;
             while (dx || dy)
             {
                 const int sx = dx > 40 ? 40 : dx < -40 ? -40 : dx, sy = dy > 40 ? 40 : dy < -40 ? -40 : dy;
@@ -316,15 +319,21 @@ namespace
             }
             rig.run_for(ms(50));
         }
-        /// The mouse to the middle of cell (x, y), from where the pointer is (px, py: in pixels; the port starts it at
-        /// the screen's middle, and a program's start resets it there).
+        /// The mouse to the middle of cell (x, y), as the Mac app and the web page move it: the host's pointer given
+        /// as a point on the screen (mouse_to) at each step of a hand's path from where it was (px, py, in pixels).
         int px = 320, py = 240;
         void to(unsigned x, unsigned y)
         {
             const int nx = static_cast<int>(x * 8 + 4), ny = static_cast<int>(y * 16 + 8);
-            move(nx - px, ny - py);
-            px = nx;
-            py = ny;
+            while (px != nx || py != ny)
+            {
+                const int dx = nx - px, dy = ny - py;
+                px += dx > 40 ? 40 : dx < -40 ? -40 : dx;
+                py += dy > 40 ? 40 : dy < -40 ? -40 : dy;
+                usb().mouse_to(px, py);
+                rig.run_for(ms(20));
+            }
+            rig.run_for(ms(50));
         }
         /// Sprite n's entry in the program's sprite table (the card's VIDEO_SPRTAB, $0C): its image, in 256-byte units
         /// of the image surface, its place in pixels, its depth (0 off) and its width in pixels.
@@ -423,14 +432,15 @@ TEST(the_demo_runs_its_menus_and_dialog_by_keys_and_the_mouse_and_gives_the_cons
     REQUIRE(m.row_lacks(dy, "D-Flat on the OO-2"));
     CHECK(m.cell(40, dy) == (APPL << 8 | APPLCHAR));
 
-    // The mouse: to File on the menu bar (from the screen's middle, 320, 240 in pixels) and clicked: the menu opens.
-    m.move(static_cast<int>(file * 8 + 4) - 320, 1 * 16 + 8 - 240);
+    // The mouse: to File on the menu bar, as the host moves it, and clicked: the menu opens.
+    m.to(file, 1);
     // The pointer is drawn there, a sprite over the text: white inside its black edge.
     CHECK(m.pixel(file * 8 + 4 + 1, 1 * 16 + 8 + 2, 0xFFF));
     CHECK(m.pixel(file * 8 + 4, 1 * 16 + 8 + 2, 0x000));
     m.click();
     REQUIRE(m.row_has(3, "Exit"));
-    // A click on Exit: the demo ends, and says so.
+    // A click on Exit, the mouse moved there by its own movement from where the host left it: the demo ends, and says
+    // so.
     m.move(static_cast<int>(m.col(3, "Exit") - file) * 8, 2 * 16);
     m.click();
     REQUIRE(m.until("dfdemo: done\r\n"));
@@ -796,6 +806,24 @@ TEST(edit_takes_the_mouse_on_its_menus_its_text_and_a_dragged_selection)
     Demo m;
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+
+    // Guards the mouse taken as relative with no limits, when the Mac app and the web page give the card points on the
+    // screen: the pointer stayed at the screen's middle. One point given (mouse_to): the pointer, sprite 0, is there,
+    // and a click on File opens its menu.
+    const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
+    m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
+    const bool there = m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000);
+    const Demo::Sprite p = m.sprite(0);
+    if (!there)
+        std::printf("  the pointer is at (%u, %u), not (%u, %u)\n", p.x, p.y, fx, fy);
+    CHECK(there);
+    CHECK(p.depth == 3);
+    m.click();
+    CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save as"));
+    m.px = static_cast<int>(fx);
+    m.py = static_cast<int>(fy);
 
     // A click on Search on the menu bar: its menu; a click on Find: the dialog. Escape closes it.
     m.to(m.col(1, "Search") + 1, 1);
