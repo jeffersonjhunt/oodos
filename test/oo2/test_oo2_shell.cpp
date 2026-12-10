@@ -138,9 +138,9 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child; the version is 2.5.1's, build 45; group $00's interface 5,
     // $01's 3 (CON_FG), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 3 (Caps
-    // Lock), the shell's 5 (jobs and redirection).
+    // Lock), the shell's 6 (MOUNT's '-' switches).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.5.1 build 45; ROM BIOS " + oodos_kit::bios() + "; the shell 5"));
+    CHECK(m.on_screen("OODOS 2.5.1 build 45; ROM BIOS " + oodos_kit::bios() + "; the shell 6"));
     CHECK(m.on_screen("Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 3, $13 1, $14 1"));
 }
 
@@ -214,6 +214,18 @@ TEST(dir_cd_type_and_mount_on_the_usb_keyboard)
     CHECK(m.on_screen("APPS: mounted (APPS.OOF, read-only)"));
     o = m.usb("MKDIR APPS:/NEW");
     CHECK(m.on_screen("MKDIR: APPS:/NEW: write-protected or read-only"));
+    // The same by the '-' switches (the shell 6), in either case, beside the deprecated '/' ones above; a file named
+    // from the card's FAT root with a '/' is a path, not a switch.
+    o = m.usb("MOUNT APPS: -d");
+    o = m.usb("MOUNT");
+    CHECK(o.find("APPS:") == std::string::npos);
+    o = m.usb("MOUNT APPS: /APPS.OOF -ro");
+    CHECK(m.on_screen("APPS: mounted (/APPS.OOF, read-only)"));
+    o = m.usb("MKDIR APPS:/NEW2");
+    CHECK(m.on_screen("MKDIR: APPS:/NEW2: write-protected or read-only"));
+    o = m.usb("MOUNT APPS: -D");
+    o = m.usb("MOUNT APPS: APPS.OOF -RO");
+    CHECK(m.on_screen("APPS: mounted (APPS.OOF, read-only)"));
     // Errors as words.
     o = m.usb("TYPE NOPE");
     CHECK(m.on_screen("TYPE: NOPE: not found"));
@@ -261,7 +273,7 @@ TEST(status_help_echo_and_ctrl_t)
     CHECK(m.screen.find(" KB free; bank 0's pool ") != std::string::npos);
     o = m.usb("HELP");
     CHECK(has(o, "DIR      a folder's entries: DIR [path]\r\n"));
-    CHECK(has(o, "MOUNT    the volumes; mount one: MOUNT NAME: FILE [/RO] [/U:n] [/F:format]; unmount: MOUNT NAME: /D\r\n"));
+    CHECK(has(o, "MOUNT    the volumes; mount one: MOUNT NAME: FILE [-RO] [-U:n] [-F:format]; unmount: MOUNT NAME: -D\r\n"));
     o = m.usb("ECHO hello, world");
     CHECK(m.on_screen("hello, world"));
     // ^T while a line is being typed: the status, then the prompt and the line again.
