@@ -5,15 +5,16 @@
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
-# /System/Commands with OOBASIC (OOBASIC.816, its licence, LICENSE.TXT, and its font's, LICENSE-FONT.TXT) and /Demos, the
-# BASIC programs to try; made by tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it
-# to the emulator's slot. OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing
-# the card again with mksyscard.py.
+# /System/Commands with OOBASIC (OOBASIC.816, its licence, LICENSE.TXT, and its font's, LICENSE-FONT.TXT) and EDIT.APP
+# (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), and /Demos, the BASIC programs to try; made by
+# tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it to the emulator's slot.
+# OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing the card again with
+# mksyscard.py.
 #
 # What each piece needs: the kernel, OOFS.BIN, the shell and OOBASIC oocc (the kernel its ca65 and ld65), from its
 # repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh; mkfs.oofs and oofs, built here with the host's cc from oofs at
 # the pin the tests use (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive; OOBASIC
-# likewise, at OOBASIC_PIN from OOBASIC_REPO.
+# likewise, at OOBASIC_PIN from OOBASIC_REPO. EDIT.APP: oocc, by edit/Makefile (with dflat/'s), and python3.
 
 ROOT      := $(abspath ..)
 OUT       ?= build/card
@@ -70,15 +71,19 @@ $(O)/oobasic/LICENSE.TXT: card/license.txt $(BASIC)/Makefile FORCE
 	grep -q -e '^$(NOTICES)$$' $(BASIC)/LICENSE
 	{ cat card/license.txt; sed -n '/^$(NOTICES)$$/,$$p' $(BASIC)/LICENSE; } > $@
 
+$(O)/edit/EDIT.APP/COMMAND.816: FORCE
+	$(MAKE) -C edit OUT=$(O)/edit
+
 $(O)/oobasic/LICENSE-FONT.TXT: $(BASIC)/Makefile FORCE
 	@mkdir -p $(@D)
 	sed 's/“/"/g; s/”/"/g' $(BASIC)/docs/VGA8X16-LICENSE-CC-BY-SA-4.0.txt > $@
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
-                 $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT $(O)/oobasic/LICENSE-FONT.TXT
+                 $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT $(O)/oobasic/LICENSE-FONT.TXT \
+                 $(O)/edit/EDIT.APP/COMMAND.816
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
-	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 \
+	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 --command EDIT.APP=$(O)/edit/EDIT.APP \
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text System/Commands/LICENSE-FONT.TXT=$(O)/oobasic/LICENSE-FONT.TXT \
 	    $$(cd $(BASIC)/demos && for d in *.bas; do [ $$d = cpi.bas ] || \

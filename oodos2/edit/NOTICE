@@ -36,4 +36,5 @@ What was changed
 
 The port's changes are each marked "the OO-2's port" (OODOS2 is defined), and hw/future/edit.md lists them: the
 command line from OODOS, paths and the help and settings files in the bundle, files read and written with CR LF, and
-the menu items whose D-Flat changes aren't here left out. Makefile and the bundle's README.TXT are new.
+the menu items whose D-Flat changes aren't here left out. Makefile and edit.h are new; in the bundle, this file is
+README.TXT and COPYING is COPYING.TXT.

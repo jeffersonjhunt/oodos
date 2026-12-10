@@ -1,6 +1,13 @@
 /* -------------- menus.c ------------- */
 
 #include "dflat.h"
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/edit.md) Edit's menus on oodos's D-Flat: what
+   it hasn't is left out (printing, the DOS shell, the Utilities, Edit's own
+   block commands and raw tabs), and File, Close's number is edit.h's */
+#include "edit.h"
+#define NOCALENDAR
+#endif
 
 /* --------------------- the main menu --------------------- */
 DEFMENU(MainMenu)
@@ -16,10 +23,12 @@ DEFMENU(MainMenu)
 /*      SELECTION( "D~elete",     ID_DELETEFILE,   0, INACTIVE) */
 #endif
         SEPARATOR
+#ifndef OODOS2
         SELECTION( "~Print",      ID_PRINT,        0, INACTIVE)
         SELECTION( "P~rinter setup...", ID_PRINTSETUP, 0, 0)
         SEPARATOR
         SELECTION( "~DOS Shell",  ID_DOS,          0, 0)
+#endif
         SELECTION( "E~xit",       ID_EXIT,     ALT_X, 0)
     ENDPOPDOWN
 
@@ -40,10 +49,12 @@ DEFMENU(MainMenu)
         SELECTION( "~Delete",    ID_DELETETEXT, DEL,  INACTIVE)
         SEPARATOR
         SELECTION( "Pa~ragraph", ID_PARAGRAPH,  ALT_P,INACTIVE)
+#ifndef OODOS2
         /* new 0.7d stuff follows: */
         SELECTION( "Upc~ase Block", ID_UPCASE, 0,     INACTIVE)
         SELECTION( "Do~wncase Block", ID_DOWNCASE, 0, INACTIVE)
         SELECTION( "Stats of ~Block", ID_WORDCOUNT, 0, 0)
+#endif
     ENDPOPDOWN
 
     /* --------------- the Search popdown menu ----------------*/
@@ -54,6 +65,7 @@ DEFMENU(MainMenu)
         SELECTION( "~Replace",ID_REPLACE,     0,    INACTIVE)
     ENDPOPDOWN
 
+#ifndef OODOS2
     /* ------------ the Utilities popdown menu --------------- */
     POPDOWN( "~Utilities", NULL, "Utility programs" )
 #ifndef NOCALENDAR
@@ -63,6 +75,7 @@ DEFMENU(MainMenu)
         SELECTION( "~ASCII Table",   ID_ASCIITAB,     0,   0)	/* new 0.7c */
 #endif
     ENDPOPDOWN
+#endif
 
     /* ------------- the Options popdown menu ---------------*/
     POPDOWN( "~Options", NULL, "Commands for setting editor and display options" )
@@ -110,7 +123,9 @@ DEFMENU(MainMenu)
 
 	/* ----- cascaded pulldown from Tabs... above ----- */
 	CASCADED_POPDOWN( ID_TABS, NULL )
+#ifndef OODOS2
 		SELECTION( "raw tabs ~0", ID_TAB0, 0, 0) /* -ea */
+#endif
 		SELECTION( "tab size ~2", ID_TAB2, 0, 0)
 		SELECTION( "tab size ~4", ID_TAB4, 0, 0)
 		SELECTION( "tab size ~6", ID_TAB6, 0, 0)
@@ -119,6 +134,8 @@ DEFMENU(MainMenu)
 
 ENDMENU
 
+#ifndef OODOS2
+/* (the OO-2's port) the System Menu is the library's, D-Flat 20's */
 /* ------------- the System Menu --------------------- */
 DEFMENU(SystemMenu)
     POPDOWN("System Menu", NULL, NULL)
@@ -137,3 +154,4 @@ DEFMENU(SystemMenu)
         SELECTION("~Close",    ID_SYSCLOSE,    CTRL_F4,   0 )
     ENDPOPDOWN
 ENDMENU
+#endif

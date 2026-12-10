@@ -6,7 +6,33 @@
 
 #include "dflat.h"
 
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/edit.md) OODOS's calls; Edit's own version
+   (D-Flat's is the library's); what Edit's copy of D-Flat had and oodos's
+   hasn't, done here (edit.h) */
+#include "os.h"
+#include "edit.h"
+#undef VERSION
+#define VERSION "0.7d"
+#define EditorProc EditDocProc /* D-Flat 20's EDITOR class has the name */
+#define NOCALENDAR
+#define WITH_ASCIITAB 0
+static BOOL ReadOnlyMode;      /* Edit's D-Flat kept it in cfg */
+#define CFG_READONLY ReadOnlyMode
+static char *strupr(char *s)
+{
+    char *cp;
+    for (cp = s; *cp; cp++)
+        *cp = toupper(*cp);
+    return s;
+}
+#endif
+
 /* D E F I N E S ///////////////////////////////////////////////////////// */
+
+#ifndef OODOS2
+#define CFG_READONLY cfg.ReadOnlyMode
+#endif
 
 #define CHARSLINE 80
 #define LINESPAGE 66
@@ -65,12 +91,63 @@ int classify_args(int argc, char *rawargs[], char *fileargs[], char *optargs[])
 
 } /* end classify_args. */
 
+#ifdef OODOS2
+/* (the OO-2's port) argv[0] a file in Edit's bundle (D-Flat's config.c and
+   decomp.c find Edit.cfg and Edit.hlp beside it): EDIT.APP in the current
+   folder if it is there, as the shell looks first, else in
+   SYSTEM:/System/Commands; the rest, the command line's words */
+#define MAXARGS 16
+static char *argv0[MAXARGS + 1];
+static char bundle[64];
+static char line[256];
+
+static int edit_args(void)
+{
+    struct fs_info *fi = DFcalloc(1, sizeof(struct fs_info));
+    char *cp;
+    int argc = 1;
+
+    if (getcwd(bundle, 24) != NULL && strlen(bundle) < 24)	{
+        if (bundle[strlen(bundle)-1] != '/')
+            strcat(bundle, "/");
+        strcat(bundle, "EDIT.APP");
+        fi->len = sizeof(struct fs_info);
+        fi->path = bundle;
+        if (fs_info(fi) != 0 || fi->kind != FSK_FOLDER)
+            *bundle = '\0';
+    }
+    else
+        *bundle = '\0';
+    free(fi);
+    if (*bundle == '\0')
+        strcpy(bundle, "SYSTEM:/System/Commands/EDIT.APP");
+    strcat(bundle, "/COMMAND.816");
+    argv0[0] = bundle;
+    strncpy(line, proc_args(), sizeof line - 1);
+    for (cp = strtok(line, " "); cp != NULL && argc < MAXARGS; cp = strtok(NULL, " "))
+        argv0[argc++] = cp;
+    argv0[argc] = NULL;
+    return argc;
+}
+
+int main(void)
+{
+    WINDOW wnd;
+    FILE *fp;
+    static char *fileargs[MAXARGS], *optargs[MAXARGS];
+    int n_options, n_files, index, help_flag=0;
+    int argc = edit_args();
+    char **argv = argv0;
+
+    Argv = argv;
+#else
 void main(int argc, char *argv[])
 {
     WINDOW wnd;
     FILE *fp;
     char *fileargs[64], *optargs[64];
     int n_options, n_files, index, help_flag=0;
+#endif
 
     if (!LoadConfig()) {
         /* LoadConfig moved to early moment in 0.7b, fixes /B handling */
@@ -88,7 +165,11 @@ void main(int argc, char *argv[])
         else if (optargs[index][0] == 'i' || optargs[index][0] == 'I')
             cfg.mono=2;	/* "reverse" color scheme */
         else if (optargs[index][0] == 'r' || optargs[index][0] == 'R')
-            cfg.ReadOnlyMode=TRUE;
+#ifdef OODOS2
+            ReadOnlyMode=TRUE;
+#else
+            CFG_READONLY=TRUE;
+#endif
         else if (optargs[index][0] == 'H' || optargs[index][0] == 'h') {
             cfg.ScreenLines = (isEGA() || isVGA()) ? (isVGA() ? 50 : 43)
                 : SCREENHEIGHT; /* improved in 0.7b */
@@ -97,7 +178,11 @@ void main(int argc, char *argv[])
         else
             {
             printf("Invalid parameter - /%s\n", strupr(optargs[index]));
+#ifdef OODOS2
+            return 1;
+#else
             exit(1);
+#endif
             }
 
         }
@@ -112,12 +197,23 @@ void main(int argc, char *argv[])
                "  /R     Open all files read-only\n"
                "  /?     Display this help message\n"
                "  [file] Specify file(s) to load.\n"
-               "         Wildcards can be used here.\n");
+#ifndef OODOS2
+               "         Wildcards can be used here.\n"
+#endif
+               );
+#ifdef OODOS2
+        return 1;
+#else
         exit(1);
+#endif
         }
 
     if (!init_messages())
+#ifdef OODOS2
+        return 1;
+#else
         return;
+#endif
 
 #ifdef ENABLEGLOBALARGV
     Argv = argv;
@@ -125,7 +221,7 @@ void main(int argc, char *argv[])
 
     /* (LoadConfig was called at this place in pre-0.7b versions) */
 
-    if (cfg.ReadOnlyMode) {
+    if (CFG_READONLY) {
         wnd = CreateWindow(APPLICATION, "FreeDOS Edit " VERSION " (viewer mode)", 0, 0, -1, -1,
             &MainMenu, NULL, MemoPadProc, MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
     } else {
@@ -145,9 +241,21 @@ void main(int argc, char *argv[])
         /* that contain wildcards, otherwise you may NewFile  */
         /* files with wildcards in their names. Sigh! 11/2002 */
         fp = NULL;
+#ifdef OODOS2
+        /* (the OO-2's port) no text mode */
+        if (((strchr(fileargs[index],'*') == NULL)) && ((strchr(fileargs[index],'?') == NULL)) && ((fp = fopen(fileargs[index],"rb")) == NULL))
+#else
         if (((strchr(fileargs[index],'*') == NULL)) && ((strchr(fileargs[index],'?') == NULL)) && ((fp = fopen(fileargs[index],"rt")) == NULL))
+#endif
             {
+#ifdef OODOS2
+            /* (the OO-2's port) a new file by its whole path */
+            static char path[MAXPATH+1];
+            CreatePath(path, fileargs[index], TRUE, FALSE);
+            NewFile(wnd,path);
+#else
             NewFile(wnd,fileargs[index]);
+#endif
             }
         else
             {
@@ -160,10 +268,23 @@ void main(int argc, char *argv[])
         }
 
     while (dispatch_message());
+#ifdef OODOS2
+    return 0;
+#endif
 
 }
 
 /* ------ open text files and put them into editboxes ----- */
+#ifdef OODOS2
+/* (the OO-2's port) one file, by its whole path: OODOS has no wildcards */
+static void PadWindow(WINDOW wnd, char *FileName)
+{
+    static char path[MAXPATH+1];
+
+    CreatePath(path, FileName, TRUE, FALSE);
+    OpenPadWindow(wnd, path, NULL);
+}
+#else
 static void PadWindow(WINDOW wnd, char *FileName)
 {
     int ax, criterr = 1;
@@ -188,6 +309,7 @@ static void PadWindow(WINDOW wnd, char *FileName)
         }
 
 }
+#endif
 
 /* ------- window processing module for the Edit application window ----- */
 static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
@@ -230,12 +352,15 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 		    DeleteFile(inFocus);
 		    return TRUE;
 #endif
+#ifndef OODOS2
+                /* (the OO-2's port) no printer */
                 case ID_PRINTSETUP:
                     DialogBox(wnd, &PrintSetup, TRUE, PrintSetupProc);
                     return TRUE;
 		case ID_PRINT:
 		    PrintPad(inFocus);
 		    return TRUE;
+#endif
                 case ID_EXIT: 
                     break;
                 case ID_WRAP:
@@ -244,10 +369,13 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                 case ID_INSERT:
                     cfg.InsertMode = GetCommandToggle(&MainMenu, ID_INSERT);
                     return TRUE;
+#ifndef OODOS2
+		/* (the OO-2's port) raw tabs are Edit's D-Flat's */
 		case ID_TAB0:
 		    cfg.Tabs = 1; /* type-through TAB char mode -ea */
                     FixTabMenu(); /* show current value in tab menu */
 		    return TRUE;
+#endif
                 case ID_TAB2:
                     cfg.Tabs = 2;
                     FixTabMenu(); /* show current value in tab menu */
@@ -316,12 +444,35 @@ static void NewFile(WINDOW wnd, char *FileName)
 }
 
 /* --- The Open... command. Select a file  --- */
+#ifdef OODOS2
+/* (the OO-2's port) a name the dialogs gave made whole, the current folder's
+   (where the dialog left it): a window's file is kept by its whole path */
+static void WholePath(char *path, char *name)
+{
+    unsigned n;
+
+    if (getcwd(path, MAXPATH) == NULL)
+        *path = '\0';
+    n = strlen(path);
+    if (n && path[n-1] != '/')
+        strcat(path, "/");
+    strncat(path, name, MAXPATH - strlen(path));
+}
+#endif
+
 static void SelectFile(WINDOW wnd)
 {
+#ifdef OODOS2
+    static char FileName[MAXPATH+1], name[256];
+
+    if (OpenFileDialogBox("*", name) && (WholePath(FileName, name), TRUE))
+        {
+#else
     char FileName[64];
 
     if (OpenFileDialogBox("*.*", FileName))
         {
+#endif
         /* See if the document is already in a window */
 	WINDOW wnd1 = FirstWindow(wnd);
 
@@ -347,13 +498,26 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
 {
     static WINDOW wnd1 = NULL;
     WINDOW wwnd;
+#ifdef OODOS2
+    /* (the OO-2's port) OODOS's FS_INFO for stat() */
+    static struct fs_info sb;
+#define st_size length
+#else
     struct stat sb;
+#endif
     char *Fname = FileName, *ermsg;
 /*	char *Fnewname = NewFileName; */ /* ??? why is this here, not used */
 
     if (strcmp(FileName, Untitled))
         {
+#ifdef OODOS2
+	sb.len = sizeof sb;
+	sb.handle = 0;
+	sb.path = FileName;
+	if (fs_info(&sb) != 0 || sb.kind != FSK_FILE)
+#else
 	if (stat(FileName, &sb))
+#endif
             {
 	    ermsg = DFmalloc(strlen(FileName)+20);
 	    strcpy(ermsg, "No such file:\n");
@@ -400,7 +564,7 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
 		SIZEABLE   |
                 MULTILINE);
 
-    if (cfg.ReadOnlyMode)		/* new feature in 0.7b */
+    if (CFG_READONLY)		/* new feature in 0.7b */
         AddAttribute(wnd1, READONLY);
         /* needed because ReadOnlyMode must not make ALL text */
         /* entry fields read only, only EDITBOXes become r/o! */
@@ -428,6 +592,12 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
 	wnd1->extension = DFmalloc(strlen(NewFileName) + 1);
 	strcpy(wnd1->extension,NewFileName);
         }
+#ifdef OODOS2
+    /* (the OO-2's port) an untitled window has no file: nothing copied to
+       its extension, which is NULL (DOS let the copy go to address 0) */
+    else if (!strcmp(FileName,Untitled))
+        SendMessage(wnd1, SETTEXT, (PARAM) "", 0);
+#endif
     else
         {
         if (strcmp(FileName,Untitled))
@@ -457,7 +627,12 @@ static void LoadFile(WINDOW wnd)
       return;
     } /* not a real file load */
 
+#ifdef OODOS2
+    /* (the OO-2's port) OODOS has no text mode: the CRs dropped below */
+    if ((fp = fopen(wnd->extension, "rb")) != NULL)
+#else
     if ((fp = fopen(wnd->extension, "rt")) != NULL) /* why "t"ext mode? */
+#endif
     {
         /* (could use ExpandTabs() here alternatively!?) */
         int expandTabs = -1;
@@ -471,6 +646,18 @@ static void LoadFile(WINDOW wnd)
             Buf = DFrealloc(Buf, recptr+rmax);	/* inflate buffer */
             memset(Buf+recptr, 0, rmax);	/* clear new area */
             fgets(Buf+recptr, 512, fp);		/* read more data */
+#ifdef OODOS2
+            {   /* a line's CR LF, or a lone CR, to LF */
+                char *cr;
+                while ((cr = strchr(Buf+recptr, '\r')) != NULL)
+                    {
+                    if (cr[1] == '\n' || cr[1] == '\0')
+                        memmove(cr, cr+1, strlen(cr+1)+1);
+                    else
+                        *cr = '\n';
+                    }
+            }
+#endif
             if ( (expandTabs == -1) && (cfg.Tabs > 1) &&
                  (strchr(Buf+recptr,'\t') != NULL) )
             {
@@ -543,6 +730,7 @@ static void LoadFile(WINDOW wnd)
 
 }
 
+#ifndef OODOS2
 /* ------- print a character -------- */
 static void PrintChar(FILE *prn, int c)
 {
@@ -618,6 +806,29 @@ static void PrintPad(WINDOW wnd)
 	else
 		ErrorMessage("No printer selected");
 }
+#endif
+
+#ifdef OODOS2
+/* (the OO-2's port) the text's lines, each ended by CR LF: 1 if all were
+   written, else 0 (as fwrite's one item) */
+static size_t WriteLines(FILE *fp, char *t)
+{
+    char *e;
+    size_t n;
+
+    while (t != NULL && *t)
+        {
+        e = strchr(t, '\n');
+        if (e == NULL)
+            e = t + strlen(t);
+        n = (size_t) (e - t);
+        if (fwrite(t, 1, n, fp) != n || fwrite("\r\n", 1, 2, fp) != 2)
+            return 0;
+        t = *e ? e + 1 : e;
+        }
+    return 1;
+}
+#endif
 
 /* ---------- save a file to disk ------------ */
 static void SaveFile(WINDOW wnd, int Saveas)
@@ -626,6 +837,16 @@ static void SaveFile(WINDOW wnd, int Saveas)
 
     if (wnd->extension == NULL || Saveas) /* ask for new name? */
         {
+#ifdef OODOS2
+        static char FileName[MAXPATH+1], name[256];
+
+	FileName[0] = 0;
+	trySaveAgain:	/* moved label up in 0.7c */
+
+        if (SaveAsDialogBox("*", NULL, name))
+            {
+            WholePath(FileName, name);
+#else
         char FileName[64];
 
 	FileName[0] = 0;
@@ -633,6 +854,7 @@ static void SaveFile(WINDOW wnd, int Saveas)
 
         if (SaveAsDialogBox("*.*", NULL, FileName))
             {
+#endif
             if (wnd->extension != NULL)
                 free(wnd->extension);
 
@@ -654,12 +876,22 @@ static void SaveFile(WINDOW wnd, int Saveas)
         /* trySaveAgain: */
         mwnd = MomentaryMessage("Saving...");
 
+#ifdef OODOS2
+        /* (the OO-2's port) each line written with CR LF, the last too:
+           OODOS's text files' way, with no text mode to do it */
+        if ((fp = fopen(wnd->extension, "wb")) != NULL)
+            {
+            size_t howmuch = WriteLines(fp, (char *) GetText(wnd));
+            if (fclose(fp) != 0)
+                howmuch = 0;
+#else
         if ((fp = fopen(wnd->extension, "wt")) != NULL)
             {
             /* could use CollapseTabs() here if user wants us to do so!? */
             size_t howmuch = strlen(GetText(wnd));
             howmuch = fwrite(GetText(wnd), howmuch, 1, fp); /* ONE item, SIZE howmuch */
             fclose(fp);
+#endif
             SendMessage(mwnd, CLOSE_WINDOW, 0, 0);
             if (howmuch != 1) /* ONE item actually written? */
                 {
@@ -724,14 +956,14 @@ static void ShowPosition(WINDOW wnd)
     if (WindowWidth(wnd) < 50) /* auto-condense new in EDIT 0.7 */
         {
         sprintf(status, "%c %c Li:%d Co:%d", 
-            (cfg.ReadOnlyMode) ? 'R' : (wnd->TextChanged ? '*' : ' '),
+            (CFG_READONLY) ? 'R' : (wnd->TextChanged ? '*' : ' '),
             InsModeText[0], (wnd->CurrLine)+1, (wnd->CurrCol)+1);
             /* 1-based column / row are nicer for humans (EDIT 0.7b) */
             /* new flag char R for readonly added 0.7b */
         }
     else
         sprintf(status, "%c %4s  Line: %4d  Col: %3d ",
-            (cfg.ReadOnlyMode) ? 'R' : (wnd->TextChanged ? '*' : ' '),
+            (CFG_READONLY) ? 'R' : (wnd->TextChanged ? '*' : ' '),
             InsModeText, (wnd->CurrLine)+1, (wnd->CurrCol)+1);
             /* 1-based column / row are nicer for humans (EDIT 0.7b) */
             /* new flag char R for readonly added 0.7b */
@@ -760,7 +992,7 @@ static int EditorProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 	    ShowPosition(wnd);
 	    return rtn;
 	case COMMAND:
-	    if (cfg.ReadOnlyMode && TestAttribute(wnd, READONLY)) {
+	    if (CFG_READONLY && TestAttribute(wnd, READONLY)) {
     	    	/* read only mode added 0.7b */
 	        switch ((int)p1) {
 	            case ID_REPLACE:
@@ -859,12 +1091,18 @@ static int EditorProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 static char *NameComponent(char *FileName)
 {
     char *Fname;
+#ifdef OODOS2
+    /* (the OO-2's port) OODOS's paths separate by '/' */
+    if ((Fname = strrchr(FileName, '/')) == NULL)
+#else
     if ((Fname = strrchr(FileName, '\\')) == NULL)
+#endif
 	if ((Fname = strrchr(FileName, ':')) == NULL)
 	    Fname = FileName-1;
     return Fname + 1;
 }
 
+#ifndef OODOS2
 static char *ports[] = {
 	"Lpt1", "Lpt2", "Lpt3",
 	"Com1", "Com2", "Com3", "Com4",
@@ -927,6 +1165,7 @@ static int PrintSetupProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 	}
     return DefaultWndProc(wnd, msg, p1, p2);
 }
+#endif
 
 static void FixTabMenu(void)
 {
@@ -952,24 +1191,30 @@ void PrepFileMenu(void *w, struct Menu *mnu)
     DeactivateCommand(&MainMenu, ID_SAVEAS);
     DeactivateCommand(&MainMenu, ID_CLOSE);
 /*  DeactivateCommand(&MainMenu, ID_DELETEFILE); */
+#ifndef OODOS2
     DeactivateCommand(&MainMenu, ID_PRINT);
+#endif
 
-    if (cfg.ReadOnlyMode) {		/* new in 0.7b */
+    if (CFG_READONLY) {		/* new in 0.7b */
         DeactivateCommand(&MainMenu, ID_NEW);
+#ifndef OODOS2
         DeactivateCommand(&MainMenu, ID_DOS); /* make viewer mode "safe" */
+#endif
     }
 
     if (wnd != NULL && GetClass(wnd) == EDITBOX)
         {
         if (isMultiLine(wnd))
             {
-            if (!cfg.ReadOnlyMode) {	/* new in 0.7b */
+            if (!CFG_READONLY) {	/* new in 0.7b */
                 ActivateCommand(&MainMenu, ID_SAVE);
                 ActivateCommand(&MainMenu, ID_SAVEAS);
             }
             ActivateCommand(&MainMenu, ID_CLOSE);
 /*          ActivateCommand(&MainMenu, ID_DELETEFILE);  */
+#ifndef OODOS2
             ActivateCommand(&MainMenu, ID_PRINT);
+#endif
             }
 
 	}
@@ -989,7 +1234,7 @@ void PrepSearchMenu(void *w, struct Menu *mnu)
     if (wnd != NULL && GetClass(wnd) == EDITBOX) {
 	if (isMultiLine(wnd))   {
 	    ActivateCommand(&MainMenu, ID_SEARCH);
-            if (!cfg.ReadOnlyMode) {	/* new in 0.7b */
+            if (!CFG_READONLY) {	/* new in 0.7b */
 	        ActivateCommand(&MainMenu, ID_REPLACE);
 	    }
 	    ActivateCommand(&MainMenu, ID_SEARCHNEXT);
@@ -1010,20 +1255,25 @@ void PrepEditMenu(void *w, struct Menu *mnu)
     DeactivateCommand(&MainMenu, ID_PARAGRAPH);
     DeactivateCommand(&MainMenu, ID_PASTE);
     DeactivateCommand(&MainMenu, ID_UNDO);
+#ifndef OODOS2
+    /* (the OO-2's port) these three are Edit's D-Flat's */
     DeactivateCommand(&MainMenu, ID_UPCASE);	/* new in 0.7d */
     DeactivateCommand(&MainMenu, ID_DOWNCASE);	/* new in 0.7d */
     ActivateCommand(&MainMenu, ID_WORDCOUNT);	/* new in 0.7d */
+#endif
     if (wnd != NULL && GetClass(wnd) == EDITBOX) {
 	if (isMultiLine(wnd) &&
-	    (!cfg.ReadOnlyMode)) {	/* new mode in 0.7b */
+	    (!CFG_READONLY)) {	/* new mode in 0.7b */
 
 	    if (TextBlockMarked(wnd))       {
 		ActivateCommand(&MainMenu, ID_CUT);
 		ActivateCommand(&MainMenu, ID_COPY);
 		ActivateCommand(&MainMenu, ID_CLEAR);
 		ActivateCommand(&MainMenu, ID_DELETETEXT);
+#ifndef OODOS2
                 ActivateCommand(&MainMenu, ID_UPCASE); /* new in 0.7d */
                 ActivateCommand(&MainMenu, ID_DOWNCASE); /* new in 0.7d */
+#endif
 	    }
 	    ActivateCommand(&MainMenu, ID_PARAGRAPH);
 	    if (!TestAttribute(wnd, READONLY) &&

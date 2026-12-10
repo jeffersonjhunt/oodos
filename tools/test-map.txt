@@ -71,6 +71,7 @@ oodos2/shell/                    @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
 oodos2/dflat/                    dflat
+oodos2/edit/                     dflat
 oodos2/Makefile                  @core
 oodos2/card/                     none
 oo2/                             @all build
