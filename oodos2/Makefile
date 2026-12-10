@@ -5,7 +5,8 @@
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
-# /System/Commands with OOBASIC (OOBASIC.816, its licence, LICENSE.TXT, and its font's, LICENSE-FONT.TXT) and EDIT.APP
+# /System/Commands with OOBASIC (OOBASIC.816, its licence, LICENSE.TXT, and its font's, LICENSE-FONT.TXT), BASIC.APP
+# (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /Demos, the BASIC programs to try, and /NOTICE.TXT
 # (card/notice.txt: third-party components under their own licences, the rest the repository's; the owner,
 # 2026-12-10); made by tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it to
@@ -16,7 +17,9 @@
 # What each piece needs: the kernel, OOFS.BIN, the shell and OOBASIC oocc (the kernel its ca65 and ld65), from its
 # repository (OOCC_REPO), built at test/oo2/CMakeLists.txt's OOCC_PIN by tools/toolchain/oocc.sh; mkfs.oofs and oofs, built here with the host's cc from oofs at
 # the pin the tests use (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive; OOBASIC
-# likewise, at OOBASIC_PIN from OOBASIC_REPO. EDIT.APP: oocc, by edit/Makefile (with dflat/'s), and python3.
+# likewise, at OOBASIC_PIN from OOBASIC_REPO. EDIT.APP: oocc, by edit/Makefile (with dflat/'s), and python3. BASIC.APP
+# likewise, by OOBASIC's ide/Makefile on this tree's D-Flat and os.lib, with oocc at the pin (its Makefile asks
+# tools/toolchain/oocc.sh), and python3.
 
 ROOT      := $(abspath ..)
 OUT       ?= build/card
@@ -79,6 +82,11 @@ $(O)/oobasic/LICENSE.TXT: card/license.txt $(BASIC)/Makefile FORCE
 	grep -q -e '^$(NOTICES)$$' $(BASIC)/LICENSE
 	{ cat card/license.txt; sed -n '/^$(NOTICES)$$/,$$p' $(BASIC)/LICENSE; } > $@
 
+# BASIC.APP: OOBASIC's IDE (oobasic's ide/), linked with this tree's D-Flat and os.lib, as EDIT.APP is. The bundle:
+# COMMAND.816, BASIC.HLP (its help), LICENSE.TXT (oobasic's LICENSE) and DFLAT.TXT (D-Flat's NOTICE and oodos's LICENSE).
+$(O)/basic-ide/BASIC.APP/COMMAND.816: $(BASIC)/Makefile FORCE
+	$(MAKE) -s -C $(BASIC)/ide OODOS_SRC=$(ROOT) OUT=$(O)/basic-ide
+
 $(O)/edit/EDIT.APP/COMMAND.816: FORCE
 	$(MAKE) -C edit OUT=$(O)/edit
 
@@ -88,10 +96,11 @@ $(O)/oobasic/LICENSE-FONT.TXT: $(BASIC)/Makefile FORCE
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT $(O)/oobasic/LICENSE-FONT.TXT \
-                 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt
+                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
-	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 --command EDIT.APP=$(O)/edit/EDIT.APP \
+	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 --command BASIC.APP=$(O)/basic-ide/BASIC.APP \
+	    --command EDIT.APP=$(O)/edit/EDIT.APP \
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text System/Commands/LICENSE-FONT.TXT=$(O)/oobasic/LICENSE-FONT.TXT \
 	    --text NOTICE.TXT=card/notice.txt \

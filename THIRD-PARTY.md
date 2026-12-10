@@ -10,5 +10,7 @@ notes in its folder.
 | IBM VGA 8x16, the console font, in `BOOT.BIN` | The Ultimate Oldschool PC Font Pack v2.2 by VileR (<https://int10h.org/oldschool-pc-fonts/>), by way of oo-2 | CC BY-SA 4.0 ([LICENSE-CC-BY-SA-4.0.txt](oo2/font/LICENSE-CC-BY-SA-4.0.txt), [credit](oo2/font/README.md)) | [`oo2/font/`](oo2/font/) |
 | GW-BASIC's licence, for the OO-1 card's `GWBASIC.COM` (built in the oobasic repository, which holds the code) | Microsoft GW-BASIC (1983), <https://github.com/microsoft/GW-BASIC> | MIT, Microsoft's notice ([GWBASIC.LICENSE](oodos/card/GWBASIC.LICENSE)) | [`oodos/card/`](oodos/card/) |
 
-OODOS 2.x's card takes OOBASIC from the oobasic repository at a pin; its licence goes on the card as `LICENSE.TXT`
-([`oodos2/card/license.txt`](oodos2/card/license.txt)).
+OODOS 2.x's card takes OOBASIC and its IDE, `BASIC.APP`, from the oobasic repository at a pin (oobasic's own
+THIRD-PARTY.md lists what they hold); OOBASIC's licence goes on the card as `LICENSE.TXT`
+([`oodos2/card/license.txt`](oodos2/card/license.txt)), and `BASIC.APP`'s bundle carries oobasic's `LICENSE` as
+`LICENSE.TXT` and D-Flat's NOTICE, with this repository's LICENSE, as `DFLAT.TXT`.

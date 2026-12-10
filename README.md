@@ -26,10 +26,10 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
 | [`hw/`](hw/) | the design record: [oodos.md](hw/oodos.md), [oolib.md](hw/oolib.md), [ooui.md](hw/ooui.md), GW-BASIC's pass against IBM's manual, the memory map, the file system to come |
 
-The BASIC on the cards is the oobasic repository's: OOBASIC, an altered version of Microsoft's GW-BASIC. The OO-2's card
-takes it at the commit `OOBASIC_PIN` names ([test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt)), the OO-1's at its tag
-`oobasic-1.0` ([make_card.sh](oodos/tools/make_card.sh)), by `git archive` from `OOBASIC_REPO`, `~/workspace/oobasic` by
-default.
+The BASIC on the cards is the oobasic repository's: OOBASIC, an altered version of Microsoft's GW-BASIC, and on the OO-2's
+card its IDE, `BASIC.APP`, built on this repository's D-Flat. The OO-2's card takes them at the commit `OOBASIC_PIN`
+names ([test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt)), the OO-1's at its tag `oobasic-1.0`
+([make_card.sh](oodos/tools/make_card.sh)), by `git archive` from `OOBASIC_REPO`, `~/workspace/oobasic` by default.
 
 ## Building
 
@@ -89,9 +89,9 @@ built by oocc
 (default `~/workspace/oocc`, read by `git archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by
 `tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`.
 
-OOBASIC comes likewise, at `OOBASIC_PIN`, and one quick suite (`oo2_basic`) runs it. The rest of its tests are oobasic's
-(`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's tests to this build, and
-`-DOOBASIC_SRC=<a working tree>` builds that instead of the pin.
+OOBASIC comes likewise, at `OOBASIC_PIN`, with its IDE, and one quick suite (`oo2_basic`) runs both. The rest of their
+tests are oobasic's (`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's
+tests to this build, and `-DOOBASIC_SRC=<a working tree>` builds that instead of the pin.
 
 An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
 library is built):
@@ -139,7 +139,8 @@ its nearest kept ancestor).
 ## Licence
 
 MIT ([LICENSE](LICENSE)). The BASIC the cards carry is derived from Microsoft's GW-BASIC, under Microsoft's MIT licence
-too (oobasic's LICENSE; on the cards, `LICENSE.TXT`). OODOS 2.x's console font, [`oo2/font/vga8x16.bin`](oo2/font/),
+too (oobasic's LICENSE; on the cards, `LICENSE.TXT`, and in the IDE's bundle, `BASIC.APP`, with D-Flat's notice as
+`DFLAT.TXT`). OODOS 2.x's console font, [`oo2/font/vga8x16.bin`](oo2/font/),
 is not MIT: it is IBM VGA 8x16 from VileR's Ultimate Oldschool PC Font Pack, under the Creative Commons
 Attribution-ShareAlike 4.0 licence ([its credit](oo2/font/README.md) and
 [licence](oo2/font/LICENSE-CC-BY-SA-4.0.txt), copied from oo-2 with it). The kernel carries it in `BOOT.BIN`, so

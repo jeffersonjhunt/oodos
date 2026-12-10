@@ -149,7 +149,7 @@ set(OOFS_PIN f92241bc78ed380ebab8f828192fc69f0e2e698d)
 set(OOCC_PIN a06ad0a2db8228cc2cfb0fad3dab2151f0140835)
 # OOBASIC, the BASIC on the card, at a commit of its repository's main, by hash (oodos2/Makefile reads the line below as
 # lowercase hex). To move it: the new hash here, then test_oo2_basic.
-set(OOBASIC_PIN dd611cbf566d79676186ec9440ec10a29102760f)
+set(OOBASIC_PIN 691f5c8885b58e3e17262e652a87573d5c9d0ef8)
 if(NOT OOFS_REPO)
     if(DEFINED ENV{OOFS_REPO})
         set(OOFS_REPO "$ENV{OOFS_REPO}")
@@ -707,17 +707,36 @@ add_custom_command(
     COMMENT "OOBASIC.816"
     VERBATIM)
 add_custom_target(oo2_oobasic ALL DEPENDS "${BASIC_BUILD}/OOBASIC.816")
-# basiccard.img: the shell, the default Startup, and OOBASIC in /System/Commands.
+# BASIC.APP, OOBASIC's IDE (Basic), by oobasic's ide/Makefile on this tree's D-Flat and os.lib, as the card's is
+# (oodos2/Makefile). (test_oo2_basic's)
+set(BASIC_IDE "${BASIC_SRC}/ide") # (test_oo2_basic's)
+set(BASIC_IDE_BUILD "${CMAKE_CURRENT_BINARY_DIR}/basic-ide") # (test_oo2_basic's)
+file(GLOB BASIC_IDE_SOURCES CONFIGURE_DEPENDS "${BASIC_IDE}/*" "${BASIC_SRC}/LICENSE" "${BASIC_SRC}/IBMRES.ASM"
+     "${BASIC_SRC}/GWDATA.ASM" "${DFLAT_DIR}/*.c" "${DFLAT_DIR}/*.h" "${DFLAT_DIR}/port/*" "${DFLAT_DIR}/NOTICE"
+     "${DFLAT_DIR}/Makefile" "${DFLAT_DIR}/mkhelp.py") # (test_oo2_basic's)
+add_custom_command(
+    OUTPUT "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP"
+    COMMAND ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS} "${OODOS_MAKE}" -s -C "${BASIC_IDE}" "OODOS_SRC=${OODOS_ROOT}"
+            "OUT=${BASIC_IDE_BUILD}" "OSLIB=${OOCC_BUILD}/oslib/os.lib"
+    DEPENDS ${BASIC_IDE_SOURCES} "${OOCC_BUILD}/oslib/os.lib" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+    COMMENT "BASIC.APP, OOBASIC's IDE, by oocc (oobasic's ide/): test_oo2_basic's"
+    VERBATIM)
+# basiccard.img: the shell, the default Startup, OOBASIC and BASIC.APP in /System/Commands, and in /Demos a program for
+# BASIC to open (fib.bas, as the card has it).
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "OOBASIC.816=${BASIC_BUILD}/OOBASIC.816"
+            --command "BASIC.APP=${BASIC_IDE_BUILD}/BASIC.APP" --text "Demos/FIB.BAS=${BASIC_SRC}/demos/fib.bas" # (test_oo2_basic's)
             "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img"
     DEPENDS ${SYSCARD_DEPS} "${BASIC_BUILD}/OOBASIC.816"
+            "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP" "${BASIC_SRC}/demos/fib.bas"
     COMMENT "the card with OOBASIC"
     VERBATIM)
 add_custom_target(oo2_basiccard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(oo2_basiccard oo2_card oo2_oofsbin oo2_progs oo2_oobasic)
-# OOBASIC started, a program run, saved and loaded, and back to the shell. The rest of its tests are oobasic's own.
+add_dependencies(oo2_basiccard oo2_oslib) # (BASIC.APP's os.lib: test_oo2_basic's)
+# OOBASIC started, a program run, saved and loaded, and back to the shell; BASIC, the IDE, started, a program typed and
+# run by F5, and BASIC NAME opening a file. The rest of their tests are oobasic's own.
 oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(test_oo2_basic oo2_basiccard)
 
