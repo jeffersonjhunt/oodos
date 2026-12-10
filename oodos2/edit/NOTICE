@@ -9,13 +9,11 @@ EDIT links D-Flat, the window library in ../dflat/. That library stays under ood
 Al Stevens published it (public domain), with oodos's own port. None of FreeDOS Edit's changes to D-Flat is in it.
 EDIT.APP, the program built from this folder and that library, is distributed under the GPL v2 as a whole.
 
-This port's source
-------------------
+Source
+------
 
-The source of this port, and of the D-Flat library it links, is the oodos repository,
-https://github.com/jeffersonjhunt/oodos, at the tag oodos-2.5, in the folders oodos2/edit and oodos2/dflat. An
-archive of those two folders, oodos2-2.5-edit-src.tar.gz, is published beside the card, at
-https://assets.oneoffendeavors.com/oo-2/oodos/2.5/.
+EDIT is FreeDOS Edit, under the GNU GPL v2 (COPYING.TXT beside this file in the bundle), ported to D-Flat (MIT). Its
+source is in the oodos repository, https://github.com/jeffersonjhunt/oodos.
 
 Where it came from
 ------------------
