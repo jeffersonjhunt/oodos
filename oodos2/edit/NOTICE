@@ -1,0 +1,39 @@
+FreeDOS Edit on the OO-2
+========================
+
+This folder is FreeDOS Edit, a text editor, ported to the OO-2 under OODOS 2.x as EDIT.APP. It is under the GNU
+General Public License, version 2 (COPYING, beside this file), as FreeDOS Edit is. It is the only code in oodos under
+the GPL: the rest of the repository is MIT (LICENSE, at its top).
+
+EDIT links D-Flat, the window library in ../dflat/. That library stays under oodos's MIT licence: it is D-Flat 20 as
+Al Stevens published it (public domain), with oodos's own port. None of FreeDOS Edit's changes to D-Flat is in it.
+EDIT.APP, the program built from this folder and that library, is distributed under the GPL v2 as a whole.
+
+Where it came from
+------------------
+
+    https://github.com/FDOS/edit, commit 4ed5d50a4d2d516e857478ab437985d1e07b9eb3
+    (FreeDOS Edit 0.7d, Eric Auer's series, 2005, as imported in 2006; the commit fixes its build, 2021)
+
+FreeDOS Edit was begun by Shaun Raven from D-Flat's MemoPad, and continued by Joe Cosentino, Eric Auer, Jeremy
+Davis and others: contrib.txt (theirs) says who did what. D-Flat was written by Al Stevens and published by Dr.
+Dobb's Journal.
+
+Files taken from that commit, as published but for their line endings (CR LF made LF, a trailing ^Z removed):
+
+    copying            as COPYING: the GNU GPL, version 2
+    contrib.txt        who worked on FreeDOS Edit
+    source/edit.c      the editor: its windows, files, menus' commands, status line
+    source/edit.txt    its help text (made into EDIT.HLP by ../dflat/mkhelp.py at build time)
+    source/menus.c     its menu bar (its version of D-Flat's menus.c; only the menus are used)
+
+Not taken: FreeDOS Edit's own copy of D-Flat (every other file in source/: D-Flat changed for Edit), its DOS build
+files, and edit.lsm. Where edit.c used those changes, the port does without them or does the work in this folder,
+as hw/future/edit.md lists.
+
+What was changed
+----------------
+
+The port's changes are each marked "the OO-2's port" (OODOS2 is defined), and hw/future/edit.md lists them: the
+command line from OODOS, paths and the help and settings files in the bundle, files read and written with CR LF, and
+the menu items whose D-Flat changes aren't here left out. Makefile and the bundle's README.TXT are new.
