@@ -65,7 +65,15 @@ the owner chose with that notice. EDIT, new in 2.5, takes `-` only.
 
 ## The gate
 
-(To be filled from the third candidate's full check and oobasic's tests.)
+Both at 5c43c41, the third candidate, 2026-12-10, in fresh build folders, under the gate lock, on ooe-6502 `87880625a`
+(its main; the test API 0.12.0, as `OODOS_TEST_API_PIN` asks) and kit `oo2/0.11`. What follows 5c43c41 on this branch
+is this record alone.
+
+- **`tools/check.sh` in full,** once: all passed, test/oo2's 23 suites among them (`OODOS_SEED=1842868504`, 4 min 27 s).
+  `test_oo2_dflat` has EDIT's case from `SYSTEM:/Docs`: a plain name, a path from the root, `-R` with a file, and `/R`
+  as a file EDIT makes and saves.
+- **oobasic's `make test-oo2`,** once, from its main `c7f6fd0` (the same tree as `OOBASIC_PIN` `bcb3162`), with `OOCC`
+  from `tools/toolchain/oocc.sh`: 16 of 16 (`OODOS_SEED=3619394248`, 2 min 58 s).
 
 **Earlier candidates,** each set aside, their cards not to be uploaded:
 
@@ -80,4 +88,27 @@ the owner chose with that notice. EDIT, new in 2.5, takes `-` only.
 
 ## The card
 
-(To be filled from the card built from the third candidate.)
+`make -C oodos2 card OUT=<dir>` from 5c43c41, in a fresh folder, copied as `oodos2-2.5.img` (17,237,504 bytes) and
+compressed by `gzip -9 -k`; `oodos2-2.5.sha256` holds both lines. The card isn't byte-reproducible, so these belong to
+the one image built for this record, the one to upload:
+
+- the image, `oodos2-2.5.img`: `1d605cd521f490ab5bd53c43a61baccefdd15299731cefe475552861a40f326c`;
+- the gzip, `oodos2-2.5.img.gz` (334,375 bytes): `9d80c543bc6ec8787bfc450ed69e1090ae7eab6d69e77e27b3917c712f7eba7a`.
+
+`SYSTEM:/` holds `Demos/`, `System/` and `NOTICE.TXT` (221 bytes). `/System/Commands` holds `EDIT.APP/`
+(`COMMAND.816` 305,668 bytes, `COPYING.TXT`, `EDIT.HLP`, `README.TXT`: 355,220 bytes), `OOBASIC.816` and the two
+licence files.
+
+**Booted** through the test API on kit `oo2/0.12`, with ooe-6502 `87880625a`'s emulator, from a copy. The banner's first
+line "OODOS 2.5 build 44", and `VER` as above. `TYPE /NOTICE.TXT` showed its three lines, and `TYPE` of EDIT's
+`README.TXT` its "Source" paragraph, naming the oodos repository and no tag or folder. In a folder made by
+`MKDIR /Notes`, a file made by `ECHO ... > note.txt`: `EDIT note.txt` opened it (its screen up in 880 ms), a line was
+typed at its end, File, Save, Alt+X; `EDIT /Notes/note.txt`, from the same folder, showed both lines, not in viewer
+mode; `EDIT -R note.txt` was the viewer, its title "(viewer mode)", its status line's flag `R`, and a key typed changed
+nothing. `TYPE` showed both lines, and `oofs` read them from the card's `SYSTEM.OOF` with CR LF. **`OOBASIC`** came up
+with 60,671 bytes free, `PRINT 6*7` gave 42, and `SYSTEM` went back to the shell.
+
+**With 2.4's card:** fetched from the assets site, its sha256s checked. 2.4, booted from a copy of its card, wrote a
+file. 2.5 was booted from its own card and that copy put in its place: the first `TYPE` said the card was changed and
+the shell mounted `SYSTEM.OOF` again; then 2.5 read the file the same, added a line to it and wrote a second. 2.4,
+booted from the copy again, read both as 2.5 had. The sha256s of both cards checked after it all.
