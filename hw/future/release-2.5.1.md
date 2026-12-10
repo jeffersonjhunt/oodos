@@ -1,8 +1,12 @@
 # OODOS 2.5.1: Edit 1.0, with the mouse, the cursor and a busy pointer #
 
 Prepared 2026-12-10 on branch `release/2.5.1`, off main c99f99b (tag `oodos-2.5`, build 44), on the owner's word that
-day ("yes, prepare 2.5.1"), as [release-2.3.1.md](release-2.3.1.md) was for a patch release. Not merged, not tagged,
-not uploaded: those wait for the owner's word.
+day ("yes, prepare 2.5.1"), as [release-2.3.1.md](release-2.3.1.md) was for a patch release. **Released 2026-12-10**
+on the owner's word ("release 2.5.1"): merged as oodos main 33e54cc, tagged `oodos-2.5.1`, the card uploaded.
+
+**Published** 2026-12-10, in https://assets.oneoffendeavors.com/oo-2/oodos/2.5.1/: `oodos2-2.5.1.img.gz`,
+`oodos2-2.5.1.img` and `oodos2-2.5.1.sha256`, fetched back and checked; the tag `oodos-2.5.1` on the merge;
+`latest.json` names 2.5.1.
 
 **OODOS 2.5.1, build 45.** `OS_TITLE` "OODOS 2.5.1", `OS_MINOR` 5, `OS_PATCH` 1, `OS_BUILD` 45: the banner's first
 line reads "OODOS 2.5.1 build 45", and `VER` says "OODOS 2.5.1 build 45; ROM BIOS 0.12; the shell 5" and
