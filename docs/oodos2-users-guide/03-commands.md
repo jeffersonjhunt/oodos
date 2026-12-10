@@ -663,7 +663,7 @@ OODOS 2.0
 SYSTEM:/> STATUS
 Status: up 25310 ms, 2531 ticks; IRQs: 0 spurious, 0 unclaimed
 Keys: 0 lost to a full queue; programs: 1 running
-Memory: 15153 KB free; bank 0's pool 45824 bytes free
+Memory: 15153 KB free; bank 0's pool 57088 bytes free
 ```
 
 <a id="sh-time"></a>

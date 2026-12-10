@@ -761,6 +761,55 @@ The shell is among them. A program's other memory (its code, data and what it al
 doesn't count here. A load that finds no room in bank 0 fails as today (`E_NOMEM`); `PROC_LIST` and `MEM_INFO`
 show what's left.
 
+### The pool for 2.6, as built (`fix/kernel-pool`, 2026-12-10) ###
+
+The owner's decision (2026-12-10): the file stack from 8 KB to 2 KB and the shell's header stack to 1 KB, each from
+its measured deepest use, and P6c's stress back to the eleven programs it was first written with.
+
+**Where the pool stood** (main at 2.5.1, measured headless): 248 pages of bank 0. The kernel held 8 for the boot's
+stack, 1 for its handlers' direct page, 32 for the file stack (8 KB), 1 for `OOFS.BIN`'s direct page and 1 for its own
+process's kernel stack: 205 pages free. A program at the default stack takes 18 (its 16-page stack, its direct page
+and its one-page kernel stack), the shell too, so 205 held 11 processes: the shell, a launcher and 9 programs. No leak
+and no fragmentation: 14 SPINs started, killed and waited for, three rounds, and the pool came back to 187 pages free
+(the shell's 18 taken) each time. P6c's stress (`3ed619f`) was cut to one CARDW for this, a tenth program's start
+being `E_NOMEM`; its message's reason, STRESS's children taking pages, was wrong: STRESS starts none.
+
+**The measurements** (a scratch build, not committed: the kernel painted the file stack at boot and each program's
+stack at its load with `$C3`, and the rig read back how far down the paint was gone when each case ended):
+
+| Stack | Measured under | Deepest use | Its new size |
+|---|---|---|---|
+| The file stack (`OOFS.BIN`'s C) | every oo2 suite, 23: `test_oo2_fs`'s scripts (deep paths, long names, the volume checks), `test_oo2_io`'s copies and file stress, `test_oo2_redir`, `test_oo2_cpm` and the rest | 843 bytes (`test_oo2_redir`; `test_oo2_fs` 793, `test_oo2_io` 752) | 2,048 bytes: 41% used, 1,205 spare |
+| The shell's (`SHELL.816`) | every oo2 suite, and a scratch case: three shells deep (a script running `SHELL.816` with a script that runs another), a 255-character line, a line of about 120 words redirected, every built-in but those that end the shell (which the suites run), Tab's lists, 40 lines of history and ^T | 189 bytes (`test_oo2_run`; the scratch case 184) | 1,024 bytes: 18% used, 835 spare |
+
+The shell's figure is small because its large tables are static (the line, the script's buffer, Tab's pool,
+`PROC_LIST`'s block), and an `OS_CALL` costs a program's stack only its `JSL`'s three bytes and what the caller
+pushed (the call runs on the kernel stack). 512 bytes would hold it too; 1 KB, the owner's figure, keeps more than
+four times the deepest use for a shell that grows.
+
+**What changed:** `kernel.inc`'s `OS_KSTACK_PAGES` 32 to 8; the shell linked with `--stack-size 1024`
+(`oodos2/Makefile`'s `SHELL_STACK`, which `test/oo2/CMakeLists.txt` reads; `oocc.sh prog816`'s `-stack`, passed to
+`oodos2/lib`'s Makefile as `STACK`). Both guards stay: the file stack's lowest word, checked at each return from the
+C (a new case, `test_oo2_call`'s `a_file_call_that_overran_the_file_stacks_guard_is_said_and_the_machine_halts`,
+changes the word at the prompt and sees the next file call halt the kernel with "OOFS.BIN overran the file stack's
+guard"), and the shell's, checked at each switch and call's return (P2's cases). Nothing frozen changed: `os.inc`,
+`os.h` and the `.816` format are as they were (a header's stack of 0 is still 4,096 bytes); the file stack is the
+kernel's own.
+
+**The pool now** (bank 0's):
+
+| | Pages | Bytes |
+|---|---|---|
+| In use by the kernel: the boot's stack 8, its handlers' direct page 1, the file stack 8, `OOFS.BIN`'s direct page 1, its process's kernel stack 1 | 19 (43 before) | 4,864 |
+| Free at boot | 229 (205 before: **24 freed**) | 58,624 |
+| In use by the shell: its stack 4, its direct page 1, its kernel stack 1 | 6 (18 before: **12 freed**) | 1,536 |
+| Free at the shell's prompt | 223 (187 before: **36 freed**) | 57,088 |
+
+So at the default stack 12 programs run beside the shell (216 pages; 10 before), or 11 beside the shell and a
+launcher (P6c's stress: CARDW V and S beside its nine, 7 pages to spare). At 2 KB a program takes 10 pages (22 fit),
+at 1 KB 6 (37). The Programmer's Guide (chapter 2, "Programs side by side") says that the pool, not the 64 IDs, is
+the limit, with these figures as 2.6's.
+
 **Memory beyond bank 0:** unchanged. Pages and blocks carry the owner's ID, and a program's end frees them. One
 program can still take all the free memory (`MEM_ALLOC` has no limit a program, frozen at 2.0 as "one program at a
 time"): a second program then gets `E_NOMEM`. A quota is an addition if wanted; none is proposed now.

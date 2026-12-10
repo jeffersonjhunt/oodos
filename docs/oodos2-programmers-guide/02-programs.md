@@ -183,6 +183,16 @@ nearest ancestor that asked for orphans ([`$040B PROC_ADOPT`](03-function-refere
 it, or, with none, to OODOS, which collects it when it ends.
 [`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) ends a process and everything it started.
 
+**Bank 0's pool, not the 64 process IDs, limits how many programs run at once.** Every program running, waiting for
+a child or in the background holds its pages of the pool until it ends: its stack (the header's, 4 KB if it doesn't
+ask: 16 pages of 256 bytes), its direct page (1 page) and a page OODOS keeps for its calls, 18 pages at the default
+stack. In OODOS 2.6, with the shell at its prompt, the pool has 223 pages free (57,088 bytes): room for **12 programs
+at the default stack** beside the shell. A program that knows its deepest stack use can ask for less, in its header
+([chapter 6](06-the-816-format.md#the-header); in C, `cl65 --stack-size`, [chapter 4](04-c-wrappers.md)), and more
+then fit: at 2 KB a program takes 10 pages, and 22 fit; at 1 KB 6 pages, and 37 fit. The shell asks for 1 KB. A start
+that finds no room gets `E_NOMEM`. These figures are OODOS 2.6's, not a promise:
+[`OS_STATUS`](03-function-reference.md#os-0004)'s `STB_POOL`, and `STATUS` at the prompt, say what is free.
+
 ## Standard streams
 
 From OODOS 2.3 a program has three **streams**: its **input**, which [`CON_IN`](03-function-reference.md#os-0101) and
