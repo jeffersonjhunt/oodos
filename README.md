@@ -145,7 +145,7 @@ Attribution-ShareAlike 4.0 licence ([its credit](oo2/font/README.md) and
 [licence](oo2/font/LICENSE-CC-BY-SA-4.0.txt), copied from oo-2 with it). The kernel carries it in `BOOT.BIN`, so
 anything that redistributes `BOOT.BIN` (a system card) carries the font under that licence, with that credit.
 
-[`oodos2/edit/`](oodos2/edit/), the editor `EDIT.APP`, is not MIT either: it is FreeDOS Edit, ported under the GNU
+[`oodos2/edit/`](oodos2/edit/), the editor `EDIT.APP`, is not MIT either: it is Edit 1.0, our fork of FreeDOS Edit, under the GNU
 GPL, version 2 ([its NOTICE](oodos2/edit/NOTICE) and [COPYING](oodos2/edit/COPYING)), and is the only GPL code in
 oodos. The D-Flat library it links ([`oodos2/dflat/`](oodos2/dflat/), from Al Stevens's public-domain D-Flat) stays
 MIT; `EDIT.APP` as a whole, and a system card that carries it, carries it under the GPL v2.

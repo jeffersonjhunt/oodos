@@ -6,8 +6,11 @@
  * - A key event (its USB usage, the modifiers, the character the card made) becomes the code the PC's BIOS would have
  *   given D-Flat: the character, or 0x1000 with the key's PC scan code (set 1, its bit 7 set) for a key that makes
  *   none (keys.h's F1, ALT_X, CTRL_FWD and the rest). The modifiers become the BIOS's shift flags.
- * - The mouse is relative, its place kept here in pixels and given to D-Flat in cells (8 x 16 pixels), within the
- *   travel D-Flat sets; the pointer is a sprite (oo2screen.c).
+ * - The mouse is absolute (the owner, 2026-12-10): the card keeps the pointer's place in the screen's 640 x 480
+ *   pixels, whether a USB mouse moves it or the host (the Mac app, the web page) sets it, and each event gives it. It
+ *   is given to D-Flat in cells (8 x 16 pixels), held within the travel D-Flat sets; the pointer is a sprite
+ *   (oo2screen.c). D-Flat's own moves of the pointer (set_mouseposition, resetmouse) last until the next event: a
+ *   program can't set the card's place.
  * - D-Flat's timers count the PC's ticks, 18.2 a second: they are counted down here from TM_MS's milliseconds.
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
@@ -169,7 +172,7 @@ void beep(void)
 /* ---- the mouse ---- */
 
 static int opened;                      /* the input device is the program's */
-static int mx, my;                      /* the pointer, in pixels */
+static int mx, my;                      /* the pointer, in pixels: the card's, or D-Flat's until the next event */
 static int tlf, trt = DFP_COLS * 8 - 1, ttp, tbt = DFP_ROWS * 16 - 1; /* its travel, in pixels */
 static unsigned buttons, releases;
 static int hidden = 1;                  /* the driver's count: shown when 0, hidden below */
@@ -270,8 +273,9 @@ int dfp_input_open(void)
         return 0;
     c.which = ICW_MOUSE;
     c.repeat = c.layout = c.leds = 0;
-    c.mouse = 0;                        /* relative: the place is kept here */
-    c.maxx = c.maxy = 0;
+    c.mouse = 1;                        /* absolute: the place is the card's, in the screen's pixels */
+    c.maxx = DFP_COLS * 8 - 1;
+    c.maxy = DFP_ROWS * 16 - 1;
     c.caps = c.reserved = 0;
     c.len = sizeof c;
     in_config(&c);
@@ -323,8 +327,8 @@ void dfp_poll(void)
                     break;
             } else if (e->kind == IEK_MOUSE) {
                 unsigned b = e->code & 3;
-                mx += e->x;
-                my += e->y;
+                mx = e->x;
+                my = e->y;
                 clampmouse();
                 if (b != buttons) {
                     releases += (buttons & ~b) != 0;

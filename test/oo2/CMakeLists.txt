@@ -486,8 +486,8 @@ add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimag
 
 # (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816, its demos, and dflat.lib, by oodos2/dflat's
 # Makefile with oocc at OOCC_PIN (oocc.sh's build) and the os.lib above; (hw/future/edit.md) EDIT.APP, FreeDOS Edit's
-# bundle, by oodos2/edit's; and dflatcard.img, the shell, both demos and EDIT.APP in /System/Commands, two text files
-# in SYSTEM:/Docs, and WORK.OOF, a second volume with one, for DFEDIT's dialogs. All test_oo2_dflat's alone.
+# bundle, by oodos2/edit's; and dflatcard.img, the shell, both demos and EDIT.APP in /System/Commands, three text files
+# in SYSTEM:/Docs (one with tabs, for EDIT's busy pointer), and WORK.OOF, a second volume with one, for DFEDIT's dialogs. All test_oo2_dflat's alone.
 set(DFLAT_DIR "${OODOS_ROOT}/oodos2/dflat") # (test_oo2_dflat's)
 set(DFLAT_BUILD "${PROGS_BUILD}/dflat") # (test_oo2_dflat's)
 file(GLOB DFLAT_SOURCES CONFIGURE_DEPENDS "${DFLAT_DIR}/*.c" "${DFLAT_DIR}/*.h" "${DFLAT_DIR}/port/*" "${DFLAT_DIR}/demo/*") # (test_oo2_dflat's)
@@ -511,6 +511,12 @@ add_custom_command(
 file(WRITE "${DFLAT_BUILD}/hello.txt" "Hello from the OO-2.\nD-Flat's editor read this.\n") # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/inner.txt" "A file in a folder in a folder.\n") # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/away.txt" "On the other volume.\n") # (test_oo2_dflat's)
+# A file with tabs, large enough that EDIT is busy loading it for a while (EDIT's busy pointer). (test_oo2_dflat's)
+set(DFLAT_TABS "")
+foreach(n RANGE 1 640)
+    string(APPEND DFLAT_TABS "${n}\tA line with a tab in it,\tand another, for EDIT to load and expand.\n")
+endforeach()
+file(WRITE "${DFLAT_BUILD}/tabs.txt" "${DFLAT_TABS}") # (test_oo2_dflat's)
 add_custom_command(
     OUTPUT "${DFLAT_BUILD}/WORK.OOF"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${DFLAT_BUILD}/WORK.OOF"
@@ -524,11 +530,12 @@ add_custom_command(
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "DFDEMO.816=${DFLAT_BUILD}/DFDEMO.816"
             --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
+            --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP"
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816"
-            "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt"
+            "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt"
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)
 add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's

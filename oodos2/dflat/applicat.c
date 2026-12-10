@@ -143,6 +143,9 @@ static int CreateWindowMsg(WINDOW wnd)
 /* --------- ADDSTATUS Message ---------- */
 static void AddStatusMsg(WINDOW wnd, PARAM p1)
 {
+#ifdef OODOS2
+    p1 = WatchStatus(p1);   /* (the OO-2's port) busy: its text stays until done */
+#endif
     if (wnd->StatusBar != NULL)    {
         if (p1 && *(char *)p1)
             SendMessage(wnd->StatusBar, SETTEXT, p1, 0);

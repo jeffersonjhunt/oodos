@@ -1,9 +1,9 @@
-FreeDOS Edit on the OO-2
-========================
+Edit 1.0
+========
 
-This folder is FreeDOS Edit, a text editor, ported to the OO-2 under OODOS 2.x as EDIT.APP. It is under the GNU
-General Public License, version 2 (COPYING, beside this file), as FreeDOS Edit is. It is the only code in oodos under
-the GPL: the rest of the repository is MIT (LICENSE, at its top).
+Edit 1.0 is OODOS's text editor, EDIT.APP on the OO-2: a fork of FreeDOS Edit 0.7d, ported to OODOS 2.x on D-Flat.
+This folder is its source. It is under the GNU General Public License, version 2 (COPYING, beside this file), as
+FreeDOS Edit is. It is the only code in oodos under the GPL: the rest of the repository is MIT (LICENSE, at its top).
 
 EDIT links D-Flat, the window library in ../dflat/. That library stays under oodos's MIT licence: it is D-Flat 20 as
 Al Stevens published it (public domain), with oodos's own port. None of FreeDOS Edit's changes to D-Flat is in it.
@@ -12,7 +12,7 @@ EDIT.APP, the program built from this folder and that library, is distributed un
 Source
 ------
 
-EDIT is FreeDOS Edit, under the GNU GPL v2 (COPYING.TXT beside this file in the bundle), ported to D-Flat (MIT). Its
+Edit 1.0 is FreeDOS Edit's fork, under the GNU GPL v2 (COPYING.TXT beside this file in the bundle), ported to D-Flat (MIT). Its
 source is in the oodos repository, https://github.com/jeffersonjhunt/oodos.
 
 Where it came from
@@ -42,5 +42,7 @@ What was changed
 
 The port's changes are each marked "the OO-2's port" (OODOS2 is defined), and hw/future/edit.md lists them: the
 command line from OODOS, paths and the help and settings files in the bundle, files read and written with CR LF, and
-the menu items whose D-Flat changes aren't here left out. Makefile and edit.h are new; in the bundle, this file is
+the menu items whose D-Flat changes aren't here left out. From OODOS 2.5.1 it is named Edit 1.0, its own version
+(the owner, 2026-12-10): its title bar, its About box and its usage say so, and its About box names FreeDOS Edit
+0.7d's authors and D-Flat's. Makefile and edit.h are new; in the bundle, this file is
 README.TXT and COPYING is COPYING.TXT.

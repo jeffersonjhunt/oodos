@@ -55,6 +55,7 @@ int dfp_ticks(void);                    /* the 18.2 Hz ticks since the last call
 void dfp_idle(void);                    /* nothing to do: the CPU given up for the rest of the slice */
 unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
 void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
+int dfp_busy(int on);                   /* the pointer an hourglass (1) or the arrow (0); the setting before */
 
 /* ---- dir.h's calls, on OODOS's (port/oo2dos.c, port/oo2dir.c; getcwd and chdir are unistd.h's) ---- */
 int getdisk(void);

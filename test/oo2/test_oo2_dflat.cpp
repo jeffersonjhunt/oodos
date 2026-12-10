@@ -6,11 +6,11 @@
  * Open and Save As dialogs move between folders and volumes, and the file it saved is read back from the card by oofs.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt
- * and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a volume with away.txt. Each demo says
- * "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone while it holds the display): N is
- * its text surface, the card's handle, whose bytes are the cells (a character, then an attribute, 80 a row), read by
- * the test API.
+ * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
+ * SYSTEM:/Docs/tabs.txt (640 lines with tabs) and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a
+ * volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone
+ * while it holds the display): N is its text surface, the card's handle, whose bytes are the cells (a character, then
+ * an attribute, 80 a row), read by the test API.
  */
 
 #include "kernel_rig.h"
@@ -105,7 +105,7 @@ namespace
             }, 15000);
             REQUIRE(shown);
             took((line + " typed to its screen up").c_str(), t);
-            px = 320; // (the port's pointer, at the screen's middle)
+            px = 320; // (where the host's pointer starts its path: the screen's middle)
             py = 240;
             text = static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8);
             CHECK(text >= 0x0100 && text <= 0x011F);
@@ -303,9 +303,12 @@ namespace
             REQUIRE(u != nullptr);
             return *u;
         }
-        /// The mouse moved by (dx, dy), a little at a time, as a hand moves it.
+        /// The mouse moved by (dx, dy), a little at a time, as a hand moves a USB mouse: relative movement, which the
+        /// card adds to the pointer's place (the port takes the mouse as absolute, the card keeping the place).
         void move(int dx, int dy)
         {
+            px += dx;
+            py += dy;
             while (dx || dy)
             {
                 const int sx = dx > 40 ? 40 : dx < -40 ? -40 : dx, sy = dy > 40 ? 40 : dy < -40 ? -40 : dy;
@@ -316,16 +319,60 @@ namespace
             }
             rig.run_for(ms(50));
         }
-        /// The mouse to the middle of cell (x, y), from where the pointer is (px, py: in pixels; the port starts it at
-        /// the screen's middle, and a program's start resets it there).
+        /// The mouse to the middle of cell (x, y), as the Mac app and the web page move it: the host's pointer given
+        /// as a point on the screen (mouse_to) at each step of a hand's path from where it was (px, py, in pixels).
         int px = 320, py = 240;
         void to(unsigned x, unsigned y)
         {
             const int nx = static_cast<int>(x * 8 + 4), ny = static_cast<int>(y * 16 + 8);
-            move(nx - px, ny - py);
-            px = nx;
-            py = ny;
+            while (px != nx || py != ny)
+            {
+                const int dx = nx - px, dy = ny - py;
+                px += dx > 40 ? 40 : dx < -40 ? -40 : dx;
+                py += dy > 40 ? 40 : dy < -40 ? -40 : dy;
+                usb().mouse_to(px, py);
+                rig.run_for(ms(20));
+            }
+            rig.run_for(ms(50));
         }
+        /// Sprite n's entry in the program's sprite table (the card's VIDEO_SPRTAB, $0C): its image, in 256-byte units
+        /// of the image surface, its place in pixels, its depth (0 off) and its width in pixels.
+        struct Sprite
+        {
+            unsigned image = 0, x = 0, y = 0, depth = 0, width = 0;
+        };
+        Sprite sprite(unsigned n) const
+        {
+            const unsigned tab = card().peek(0x0C) | card().peek(0x0D) << 8;
+            const std::vector<uint8_t> e = rig.dp_read(VIDEO_MODULE, static_cast<uint16_t>(tab), n * 8, 8);
+            REQUIRE(e.size() == 8);
+            Sprite s;
+            s.image = e[0] | (e[1] & 0x7F) << 8;
+            s.x = e[2] | (e[3] & 3) << 8;
+            s.y = e[4] | (e[5] & 3) << 8;
+            s.depth = (e[6] >> 2) & 3;
+            s.width = 8u << ((e[7] >> 4) & 3);
+            return s;
+        }
+        /// The image surface's bytes for image `image` (the card's VIDEO_SPRIMG, $40), `len` of them.
+        std::vector<uint8_t> sprite_image(unsigned image, unsigned len) const
+        {
+            const unsigned surf = card().peek(0x40) | card().peek(0x41) << 8;
+            return rig.dp_read(VIDEO_MODULE, static_cast<uint16_t>(surf), image * 256, len);
+        }
+        /// The next frame the card draws, whole (640 x 480, a pixel a word).
+        std::vector<uint32_t> frame()
+        {
+            const uint64_t f = rig.session().video_frames();
+            while (rig.session().video_frames() < f + 1)
+                rig.run_for(ms(2));
+            const uint32_t *p = rig.session().video_frame();
+            REQUIRE(p != nullptr);
+            return std::vector<uint32_t>(p, p + 640 * 480);
+        }
+        /// Rows 0 to `rows` - 1's cells, characters and attributes, as the card holds them.
+        std::vector<uint8_t> screen(unsigned rows) const { return rig.dp_read(VIDEO_MODULE, text, 0, rows * COLS * 2); }
+
         /// The left button pressed, or let go.
         void button(bool down)
         {
@@ -395,14 +442,15 @@ TEST(the_demo_runs_its_menus_and_dialog_by_keys_and_the_mouse_and_gives_the_cons
     REQUIRE(m.row_lacks(dy, "D-Flat on the OO-2"));
     CHECK(m.cell(40, dy) == (APPL << 8 | APPLCHAR));
 
-    // The mouse: to File on the menu bar (from the screen's middle, 320, 240 in pixels) and clicked: the menu opens.
-    m.move(static_cast<int>(file * 8 + 4) - 320, 1 * 16 + 8 - 240);
+    // The mouse: to File on the menu bar, as the host moves it, and clicked: the menu opens.
+    m.to(file, 1);
     // The pointer is drawn there, a sprite over the text: white inside its black edge.
     CHECK(m.pixel(file * 8 + 4 + 1, 1 * 16 + 8 + 2, 0xFFF));
     CHECK(m.pixel(file * 8 + 4, 1 * 16 + 8 + 2, 0x000));
     m.click();
     REQUIRE(m.row_has(3, "Exit"));
-    // A click on Exit: the demo ends, and says so.
+    // A click on Exit, the mouse moved there by its own movement from where the host left it: the demo ends, and says
+    // so.
     m.move(static_cast<int>(m.col(3, "Exit") - file) * 8, 2 * 16);
     m.click();
     REQUIRE(m.until("dfdemo: done\r\n"));
@@ -548,13 +596,13 @@ TEST(the_editor_asks_before_changed_text_is_lost)
     CHECK(m.out.find("dfedit: saved") == std::string::npos);
 }
 
-// ---- EDIT.APP: FreeDOS Edit on D-Flat (hw/future/edit.md) -----------------------------------------------------------
+// ---- EDIT.APP: Edit 1.0, FreeDOS Edit's fork on D-Flat (hw/future/edit.md) ------------------------------------------
 
 TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows_and_quits)
 {
     Demo m;
     m.start_shown("EDIT Docs/hello.txt");
-    REQUIRE(m.row_has(0, "FreeDOS Edit 0.7d"));
+    REQUIRE(m.row_has(0, "Edit 1.0"));
     REQUIRE(m.row_has(1, "Search"));
     CHECK(m.row_has(1, "Window"));
     // The file in a document window, maximized, its name in its title; the status line at the foot.
@@ -622,7 +670,7 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
 {
     Demo m;
     m.start_shown("EDIT");
-    REQUIRE(m.row_has(0, "FreeDOS Edit 0.7d"));
+    REQUIRE(m.row_has(0, "Edit 1.0"));
     // Help, Help for help: a help window from EDIT.HLP in the bundle. Escape closes it.
     m.alt(U_H);
     m.find("About...");
@@ -631,6 +679,17 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
     CHECK(m.find("There are three ways to get into the Help system:", help) > help);
     m.key(U_ESC);
     REQUIRE(m.gone("Help for Help"));
+    // Help, About: Edit 1.0, where it came from, its licence. Enter closes it.
+    m.alt(U_H);
+    m.find("About...");
+    m.key(U_A);
+    const unsigned about = m.find("About Edit");
+    CHECK(m.find("Edit 1.0 for OODOS", about) > about);
+    CHECK(m.find("Forked from FreeDOS Edit 0.7d", about) > about);
+    CHECK(m.find("Built on D-Flat, by Al Stevens", about) > about);
+    CHECK(m.find("GNU GPL, version 2", about) > about);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("About Edit"));
 
     // File, New, a word typed; Alt+X: the question; No: EDIT ends, nothing saved.
     m.alt(U_F);
@@ -769,6 +828,24 @@ TEST(edit_takes_the_mouse_on_its_menus_its_text_and_a_dragged_selection)
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
 
+    // Guards the mouse taken as relative with no limits, when the Mac app and the web page give the card points on the
+    // screen: the pointer stayed at the screen's middle. One point given (mouse_to): the pointer, sprite 0, is there,
+    // and a click on File opens its menu.
+    const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
+    m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
+    const bool there = m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000);
+    const Demo::Sprite p = m.sprite(0);
+    if (!there)
+        std::printf("  the pointer is at (%u, %u), not (%u, %u)\n", p.x, p.y, fx, fy);
+    CHECK(there);
+    CHECK(p.depth == 3);
+    m.click();
+    CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save as"));
+    m.px = static_cast<int>(fx);
+    m.py = static_cast<int>(fy);
+
     // A click on Search on the menu bar: its menu; a click on Find: the dialog. Escape closes it.
     m.to(m.col(1, "Search") + 1, 1);
     m.click();
@@ -837,7 +914,7 @@ TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
     unsigned first = 0, status = 0;
     // -R: the viewer: its title says so, the status line's flag is R, and a key typed changes nothing.
     edit_up(m, "EDIT -R Docs/hello.txt", first, status, "Hello from the OO-2.");
-    CHECK(m.row_has(0, "(viewer mode)"));
+    CHECK(m.row_has(0, "Edit 1.0 (viewer mode)"));
     CHECK(m.row(status).find(" R ") != std::string::npos);
     // (End after it: once the cursor is at the line's end, the x has been taken, and refused.)
     m.type("x");
@@ -845,13 +922,13 @@ TEST(edit_r_opens_files_read_only_and_b_shows_it_in_monochrome)
     REQUIRE(m.row_has(status, "Col:  21"));
     CHECK(m.row_has(first, "Hello from the OO-2."));
     CHECK(m.row_lacks(first, "xHello"));
-    const uint16_t colour = m.cell(m.col(0, "FreeDOS") , 0);
+    const uint16_t colour = m.cell(m.col(0, "Edit 1.0"), 0);
     m.alt(U_X);
     REQUIRE(prompt(m));
 
     // -b (a switch in either case): D-Flat's monochrome colours: the title's attribute not the colour scheme's.
     edit_up(m, "EDIT -b Docs/hello.txt", first, status, "Hello from the OO-2.");
-    const uint16_t mono = m.cell(m.col(0, "FreeDOS"), 0);
+    const uint16_t mono = m.cell(m.col(0, "Edit 1.0"), 0);
     std::printf("  the title's cell: %04X in colour, %04X with -b\n", colour, mono);
     CHECK((mono >> 8) != (colour >> 8));
     m.alt(U_X);
@@ -904,6 +981,124 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     if (std::string(got.begin(), got.end()) != "Made by EDIT.\r\n")
         std::printf("  R holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
     CHECK(std::string(got.begin(), got.end()) == "Made by EDIT.\r\n");
+}
+
+// Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
+// the "Tabs detected" question's No button), and the busy state left on after a load.
+TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_question)
+{
+    Demo m;
+    constexpr unsigned STATUS = 29;
+    m.start_shown("EDIT Docs/tabs.txt");
+    // The tabs found: D-Flat's question, while EDIT is busy loading. The pointer is the arrow while it waits.
+    const unsigned q = m.find("Tabs detected", 2, 15000);
+    const unsigned buttons = m.find("Yes", q);
+    REQUIRE(m.row_has(buttons, " No ")); // (the dialog drawn, and its focus set, a moment later)
+    m.rig.run_for(ms(300));
+    const unsigned no = m.col(buttons, " No ") + 1;
+    const uint16_t no_cell = m.cell(no, buttons);
+    CHECK(m.row_has(STATUS, "Loading..."));
+    CHECK(m.sprite(0).image == 0);
+    CHECK(m.sprite(0).width == 8);
+    // Over two seconds and more, not a cell above the status bar changes: nothing is drawn over the question.
+    const std::vector<uint8_t> was = m.screen(STATUS);
+    unsigned changed = 0;
+    for (int i = 0; i < 25; ++i)
+    {
+        m.rig.run_for(ms(100));
+        const std::vector<uint8_t> now = m.screen(STATUS);
+        for (size_t b = 0; b < was.size() && b < now.size(); ++b)
+            if (now[b] != was[b] && changed++ < 4)
+                std::printf("  cell (%zu, %zu) changed: %02X to %02X\n", (b / 2) % COLS, b / 2 / COLS, was[b], now[b]);
+    }
+    CHECK(changed == 0);
+    CHECK(m.cell(no, buttons) == no_cell);
+    CHECK(m.sprite(0).image == 0);
+
+    // Yes: the tabs expanded as the file loads. Meanwhile the pointer is the hourglass (16 x 16, its image white and
+    // black, not the arrow's) and the status bar says it is loading.
+    const unsigned long t = m.now();
+    m.key(U_ENTER);
+    std::vector<uint8_t> glass; // the busy pointer's image, as first seen
+    const bool loaded = m.wait([&] {
+        const Demo::Sprite p = m.sprite(0);
+        if (glass.empty() && p.image != 0 && p.width == 16 && m.row(STATUS).find("Loading...") != std::string::npos)
+            glass = m.sprite_image(p.image, 256);
+        return m.row(STATUS).find("Loading...") == std::string::npos;
+    }, 30000);
+    REQUIRE(loaded);
+    m.took("tabs.txt loaded, from Yes", t);
+    REQUIRE(glass.size() == 256);
+    // An hourglass: full across at the top and the foot, narrow at the waist (clear at its sides, drawn in its middle).
+    for (unsigned x = 0; x < 16; ++x)
+    {
+        CHECK(glass[x] != 0);
+        CHECK(glass[15 * 16 + x] != 0);
+    }
+    for (unsigned x = 0; x < 16; ++x)
+        CHECK((glass[7 * 16 + x] != 0) == (x >= 4 && x < 12));
+
+    // Done: the file shown, the arrow back, and the busy message gone (EDIT's own line and column in its place).
+    // (Each tab to the next column of 4.)
+    const unsigned first = m.find("1   A line with a tab in it,    and another, for EDIT", 2);
+    CHECK(m.row_has(first + 1, "2   A line with a tab in it,    and another, for EDIT"));
+    CHECK(m.row_has(first + 9, "10  A line with a tab in it,    and another, for EDIT"));
+    // Ctrl+End: the file's last lines, whole (it was read in pieces).
+    m.with(U_LCTRL, U_END);
+    const unsigned last = m.find("640 A line with a tab in it,    and another, for EDIT", 2);
+    CHECK(m.row_has(last - 1, "639 A line with a tab in it,    and another, for EDIT"));
+    m.with(U_LCTRL, U_HOME);
+    CHECK(m.row_has(STATUS, "Line:    1  Col:   1"));
+    CHECK(m.row_lacks(STATUS, "Busy"));
+    CHECK(m.sprite(0).image == 0);
+    CHECK(m.sprite(0).width == 8);
+
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+}
+
+// Guards the text cursor drawn in light grey whatever the text's colours: on EDIT's black on light grey it couldn't be
+// seen, and as an opaque block in insert mode it hid the character under it.
+TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_it)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // Down: the cursor to "D-Flat's" on the second line.
+    m.key(0x51);
+    REQUIRE(m.row_has(status, "Line:    2"));
+    const unsigned cx = m.col(first + 1, "D-Flat"), cy = first + 1;
+    REQUIRE(m.wait([&] { return m.sprite(1).x == cx * 8 && m.sprite(1).y == cy * 16; }, 2000));
+    // The rows its shape covers: its image's rows that are drawn.
+    const std::vector<uint8_t> img = m.sprite_image(m.sprite(1).image, 128);
+    REQUIRE(img.size() == 128);
+    std::vector<unsigned> rows;
+    for (unsigned r = 0; r < 16; ++r)
+        if (img[r * 8])
+            rows.push_back(r);
+    REQUIRE(!rows.empty());
+
+    // Frames a little under half a blink apart, over two blinks: in one at least, every pixel of those rows of the cell
+    // differs from the cell's background (the cursor, seen); in one at least, some do and some don't (the "D", seen).
+    bool cursor = false, character = false;
+    for (int i = 0; i < 7; ++i)
+    {
+        const std::vector<uint32_t> f = m.frame();
+        const uint32_t bg = f[(cy * 16) * 640 + cx * 8]; // (the cell's top row: blank in the font, and no cursor)
+        unsigned ink = 0, all = 0;
+        for (unsigned r : rows)
+            for (unsigned x = 0; x < 8; ++x, ++all)
+                ink += f[(cy * 16 + r) * 640 + cx * 8 + x] != bg;
+        cursor = cursor || ink == all;
+        character = character || (ink > 0 && ink < all);
+        m.rig.run_for(ms(90));
+    }
+    CHECK(cursor);
+    CHECK(character);
+
+    m.alt(U_X);
+    REQUIRE(prompt(m));
 }
 
 int main()

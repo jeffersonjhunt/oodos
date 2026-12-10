@@ -49,7 +49,8 @@ The books are written in phases of their own (decided 2026-10-31):
   [hw/future/release-2.3.md](../hw/future/release-2.3.md); 2.3.1: programs load faster,
   [hw/future/release-2.3.1.md](../hw/future/release-2.3.1.md); 2.4: jobs that wait for `FG`, OOBASIC's native files,
   [hw/future/release-2.4.md](../hw/future/release-2.4.md); 2.5: EDIT and D-Flat,
-  [hw/future/release-2.5.md](../hw/future/release-2.5.md)).
+  [hw/future/release-2.5.md](../hw/future/release-2.5.md); 2.5.1: Edit 1.0, with the mouse, the cursor and a busy
+  pointer, [hw/future/release-2.5.1.md](../hw/future/release-2.5.1.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 

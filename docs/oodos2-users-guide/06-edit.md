@@ -1,8 +1,8 @@
 # 6. EDIT
 
-The text editor on the OO-2's card, from OODOS 2.5: a full-screen editor with menus, several files open at once, the
-keyboard and the mouse. It is FreeDOS Edit 0.7d, ported to OODOS on the D-Flat window library, and it is under the GNU
-GPL, version 2, not the MIT licence of the rest of the system: `COPYING.TXT` and `README.TXT` in its bundle say so,
+The text editor on the OO-2's card, from OODOS 2.5: **Edit 1.0**, a full-screen editor with menus, several files open
+at once, the keyboard and the mouse. It is OODOS's own fork of FreeDOS Edit 0.7d, built on Al Stevens's D-Flat window
+library. It is under the GNU GPL, version 2, not the MIT licence of the rest of the system: `COPYING.TXT` and `README.TXT` in its bundle say so,
 and where its source is. The port's design record is [hw/future/edit.md](../../hw/future/edit.md).
 
 ## Starting and leaving it
@@ -38,9 +38,11 @@ path, never a switch.
 
 ## The screen
 
-The top line is the title; below it, the menu bar: **File**, **Edit**, **Search**, **Options**, **Window** and
+The top line is the title, "Edit 1.0"; below it, the menu bar: **File**, **Edit**, **Search**, **Options**, **Window** and
 **Help**. Each file is in a window of its own, with its name in its title. The bottom line is the status line: the
-cursor's line and column, `INS` or `OVER` for insert or overtype, and `*` while the window holds unsaved changes.
+cursor's line and column, `INS` or `OVER` for insert or overtype, and `*` while the window holds unsaved changes. While
+EDIT is busy, opening a file, the status line says "Loading..." and the mouse's pointer is an hourglass. The text
+cursor blinks, in the colour of the text under it.
 
 A menu opens with **Alt** and its underlined letter (Alt+F for File), with **F10** and the arrow keys, or with a click
 on its name; an item runs by its letter, by Enter, or by a click. **Escape** closes a menu or a dialog. In a dialog,
@@ -57,7 +59,8 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 - **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
   screen's colours (its dialog is laid out for a PC's screens); Save options, below.
 - **Window:** Close all, then the open windows, to choose one.
-- **Help:** help on EDIT's keys and menus, read from `EDIT.HLP` in its bundle, and About.
+- **Help:** help on EDIT's keys and menus, read from `EDIT.HLP` in its bundle, and About: Edit 1.0, where it came
+  from, and its licence.
 
 ## Text and the clipboard
 
