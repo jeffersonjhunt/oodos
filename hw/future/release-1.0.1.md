@@ -178,10 +178,8 @@ ooe-6502's kit `test/host/sd/demo.sparse`, `be2e9e9d...`), each unpacked (mtools
      the web app's e2e (`demo.spec.ts` reads "GW-BASIC for the OO-1" and "Bytes free", no figure), and the text that
      names "OODOS 1.0's demo card" (README.md, apps/web/ui/README.md, `scripts/copy-core.mjs`, the card's size in
      docs/plans/oo2-web.md). The Mac app takes its card from a file, not the kit.
-   - **ooe-site:** `scripts/vendor-emulator.sh` reads the card's source from the MANIFEST by the pattern
-     `6502 <sha> (tag oodos-X;`, so a line naming oodos's repository needs the pattern widened (or the line kept in
-     that shape); then `make emulator` from the ooe-6502 commit, the ROM scan, staging, e2e, rollback drill, prod, as
-     every emulator release. The project page's "OODOS 1.0" lines (`002-oo-1.mdx`: the spec row, the Catalog
+   - **The website:** it publishes the build from the ooe-6502 commit, with the ROM scan, staging, e2e, rollback
+     drill and prod, as every emulator release. The project page's "OODOS 1.0" lines (the spec row, the Catalog
      paragraph) say 1.0.1 if the page moves.
 
 ## Released (2026-12-07) ##
