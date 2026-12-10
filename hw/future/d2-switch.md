@@ -883,3 +883,20 @@ history.
   `225b0ca4` and 1.0.0, so the build number isn't raised.
 - **OOBASIC is given oocc:** `oocc.sh oobasic` runs its Makefile with `OOCC`. The OOBASIC at `OOBASIC_PIN` is still
   cc65's and `mk816.py`'s; oobasic's branch `feat/oocc-ld65` assembles and links by `OOCC`.
+
+## The pin after oocc 1.0.0 (`release/2.5`, 2026-12-10; for OODOS 2.5) ##
+
+- **The pin:** `OOCC_PIN` `a06ad0a2db8228cc2cfb0fad3dab2151f0140835`, oocc `main`'s merge of `fix/oodosrun-hang`, moved
+  by a commit of its own on the release branch (so that it can be dropped from the release alone). Since 1.0.0 it
+  brings OODOS's `malloc` and `free` in about constant time however big the heap, with `posix_memalign`'s seed-7 heap
+  corruption fixed; `fgetc`, `getc` and `fread` reading from the buffer in place; `getcwd`, `chdir`, `stat`, `access`,
+  `isatty`, `utime`, `getpid`, `realpath` and `spawnv`/`spawnvp`; code segments `CODE5` to `CODE14`; `sizeof (*p)` in
+  `p`'s own initialiser; tools that no longer loop when `PATH` lacks their name; and its test runner's hang fixed.
+- **What it changed in our code:** `BOOT.BIN`, `OOFS.BIN`, the shell, `OOBASIC.816` and every C test program are
+  byte-identical under 1.0.0 and this pin, so the build number isn't raised for it. The three programs on D-Flat,
+  which take `malloc` and `free`, are each 984 bytes longer: `EDIT.APP`'s `COMMAND.816` 304,609 to 305,593 bytes,
+  `DFDEMO.816` 270,629 to 271,613, `DFEDIT.816` 281,816 to 282,800. `test_oo2_dflat` (EDIT's suite among them),
+  `test_oo2_call`, `test_oo2_run` and `test_oo2_memory` pass, and os.h's layouts under it (`tools/os_layout.py`).
+- **Nothing in os.h or os.inc is asked for by it.** oocc's `<oodos.h>` holds `PROC_STDIO`, `SIF_IN`, `SIF_OUT`,
+  `SIF_ERR` and `PROC_CONSOLE` "pending" until its own pin of oodos (older than OODOS 2.3) moves; os.h has had them,
+  spelled token for token the same, since 2.3.

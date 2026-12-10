@@ -141,10 +141,11 @@ file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_
 # format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), and (build 40) its reads made fast; by hash, since
 # oodos2/Makefile reads the line below as lowercase hex.
 set(OOFS_PIN 60b4ca5f567a528753649b2df21b2cd12056cdee)
-# (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main (the tag oocc-1.0.0's), by hash
-# (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that commit's
-# source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md, section 4).
-set(OOCC_PIN 9cd17a761489639318ea8634a59dcb0d71995a0e)
+# (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main (since oocc 1.0.0; for OODOS 2.5),
+# by hash (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that
+# commit's source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md,
+# section 4).
+set(OOCC_PIN a06ad0a2db8228cc2cfb0fad3dab2151f0140835)
 # OOBASIC, the BASIC on the card, at a commit of its repository's main, by hash (oodos2/Makefile reads the line below as
 # lowercase hex). To move it: the new hash here, then test_oo2_basic.
 set(OOBASIC_PIN bcb3162f53e6121619fc64a3ca8e9ca901d9d29c)
