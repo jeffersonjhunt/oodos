@@ -900,3 +900,17 @@ history.
 - **Nothing in os.h or os.inc is asked for by it.** oocc's `<oodos.h>` holds `PROC_STDIO`, `SIF_IN`, `SIF_OUT`,
   `SIF_ERR` and `PROC_CONSOLE` "pending" until its own pin of oodos (older than OODOS 2.3) moves; os.h has had them,
   spelled token for token the same, since 2.3.
+
+## The pin for files fully buffered (`chore/oocc-pin-stdio`, 2026-12-11; for OODOS 2.7) ##
+
+- **The pin:** `OOCC_PIN` `6a497e263d7cf4f86f58464f03d097bef2ea54f2`, oocc `main`'s merge of `fix/stdio-full-buffer`
+  (the owner, 2026-12-11). OOCLib's streams on files are fully buffered, with a 2 KB buffer from the heap, as C has a
+  stream known not to be an interactive device; `stdin`, `stdout` and `stderr` are as they were (line-buffered,
+  `stderr` unbuffered). A program writing a file a line at a time made one `FS_WRITE` a line, each costing about the
+  same whatever its size: 200 lines took about 40 s on the emulated OO-2, and take about 2 s. `fflush` after a read
+  no longer writes what was read ahead back to the file, and an update stream may be read after `fflush`. Each open
+  file takes about 1.8 KB more of the heap, and Break or a fault loses what is still in a file's buffer (up to 2 KB),
+  where it lost at most a line before.
+- **What it changed in our code:** `BASIC.APP`'s and `EDIT.APP`'s `COMMAND.816`, which use C's files, are each 81
+  bytes longer (343,156 to 343,237; 328,326 to 328,407, on main at `ec1ecfe`), and Basic 1.0's Save writes a program
+  in a few writes, not one a line. `BOOT.BIN`, `OOFS.BIN`, the shell and `OOBASIC.816` are byte-identical.

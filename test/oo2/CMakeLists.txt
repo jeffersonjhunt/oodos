@@ -146,7 +146,7 @@ set(OOFS_PIN f92241bc78ed380ebab8f828192fc69f0e2e698d)
 # by hash (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that
 # commit's source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md,
 # section 4).
-set(OOCC_PIN a06ad0a2db8228cc2cfb0fad3dab2151f0140835)
+set(OOCC_PIN 6a497e263d7cf4f86f58464f03d097bef2ea54f2)
 # OOBASIC, the BASIC on the card, at a commit of its repository's main, by hash (oodos2/Makefile reads the line below as
 # lowercase hex). To move it: the new hash here, then test_oo2_basic.
 set(OOBASIC_PIN 94acad23a78d0d08e94e117314a11cff79cad199)
