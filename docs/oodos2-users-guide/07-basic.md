@@ -63,9 +63,17 @@ lines, and lines with only a number, are dropped: the text then shows the progra
 | Run, Auto numbers | | when on (a check mark beside it), Enter at the end of a numbered line starts the next with a number: the last one plus the step, or half way to the next line's if that is nearer |
 | Search, Go to line... | Ctrl+G | asks for a BASIC line number, and puts the cursor at that line |
 
-The Edit menu has the clipboard (Ctrl+X, Ctrl+C and Ctrl+V, or Shift+Del, Ctrl+Ins and Shift+Ins) and Undo
-(Alt+Backspace) for text cut or deleted; the Search menu has Find (Ctrl+F), Find next (F3) and Replace. The File
-menu has New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S) and Save as....
+The Edit menu has Undo (Ctrl+Z or Alt+Backspace) and Redo (Ctrl+Y or Shift+Alt+Backspace), as in EDIT: Undo takes
+back the last change, and again the one before it, typing a word at a time; Redo makes again what was undone. The
+sort on Save and Run, and a Renumber, are each one step. The Edit menu also has the clipboard (Ctrl+X, Ctrl+C and
+Ctrl+V, or Shift+Del, Ctrl+Ins and Shift+Ins).
+
+The Search menu has Find (Ctrl+F), Find next (F3) and Replace, as in EDIT, with its **Wrap around** box (Alt+W), on
+at first: a search that reaches the end of the program goes on from the top, as far as where it began, and the status
+bar says "Search wrapped to the top" until the next key. With Wrap around and Replace every match, every match in the
+program is changed, and one Undo takes them all back.
+
+The File menu has New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S) and Save as....
 
 ## Help
 
