@@ -151,25 +151,29 @@ static void draw_cursor_image(unsigned c)
             *at(img, IMG_CURSOR * 256 + r * 8 + x) = (unsigned char)(r >= top && r <= bot ? c : 0);
 }
 
+/* The sprites' images, drawn once, and the display's sprites shown from them at each open (the palette and the sprite
+ * table being the open's). */
 static unsigned images(void)
 {
-    unsigned e, r, x;
+    unsigned e, r, x, fresh = s_img == 0;
     void *ap;
     struct vid_display d;
     static const uint16_t black = 0x000;
 
-    if ((e = make(256, IMAGES, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_img)) != 0)
+    if (fresh && (e = make(256, IMAGES, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_img)) != 0)
         return e;
     if ((e = vid_map(s_img, &ap)) != 0)
         return e;
     img = (unsigned long)ap;
-    for (r = 0; r < 16; r++)
-        for (x = 0; x < 8; x++)
-            *at(img, IMG_POINTER * 256 + r * 8 + x) = pen(arrow[r][x]);
-    for (r = 0; r < 16; r++)
-        for (x = 0; x < 16; x++)
-            *at(img, IMG_BUSY * 256 + r * 16 + x) = pen(hourglass[r][x]);
-    draw_cursor_image(PAL_WHITE);
+    if (fresh) {
+        for (r = 0; r < 16; r++)
+            for (x = 0; x < 8; x++)
+                *at(img, IMG_POINTER * 256 + r * 8 + x) = pen(arrow[r][x]);
+        for (r = 0; r < 16; r++)
+            for (x = 0; x < 16; x++)
+                *at(img, IMG_BUSY * 256 + r * 16 + x) = pen(hourglass[r][x]);
+        draw_cursor_image(PAL_WHITE);
+    }
     if ((e = vid_palset(PAL_OUTLINE, 1, &black)) != 0)
         return e;
     d.which = VDW_SPRITES | VDW_SPRIMG | VDW_BORDER;
@@ -201,11 +205,29 @@ static void forget_sprites(void)
     shown_pon = shown_busy = shown_ccol = shown_con = -1;
 }
 
+/* A failed open's surfaces freed (while the display is held), so that none half made is kept. */
+static void free_surfaces(void)
+{
+    if (s_text)
+        vid_free(s_text);
+    if (s_font)
+        vid_free(s_font);
+    if (s_img)
+        vid_free(s_img);
+    s_text = s_font = s_img = 0;
+}
+
+/* The display taken, and shown from the program's surfaces: the font, the cells and the sprites' images, made at the
+ * first open and kept from then on (VID_CLOSE keeps a program's surfaces, unmapped, for its next VID_OPEN; the
+ * program's end frees them). So a program that gives the display up to run another (dfp_close, PROC_RUN, dfp_open)
+ * comes back to its screen as it left it, at once: making the font again from the console's, the images, and setting
+ * every cell blank before the program repainted them was some 300 ms of each return (OODOS 2.7). They hold some
+ * 9.6 KB of the card's 8 MB, and 3 of its 32 surfaces, while the other program runs. */
 int dfp_open(void)
 {
     struct vid_layer l;
     void *ap;
-    unsigned i;
+    unsigned i, fresh = s_text == 0;
 
     if (held)
         return 1;
@@ -213,14 +235,17 @@ int dfp_open(void)
         return 0;
     held = 1;
     forget_sprites();
-    if (font() || make(ROWBYTES, DFP_ROWS, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_text) || vid_map(s_text, &ap) ||
+    if ((!s_font && font()) ||
+        (fresh && make(ROWBYTES, DFP_ROWS, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_text)) || vid_map(s_text, &ap) ||
         images()) {
+        free_surfaces();
         dfp_close();
         return 0;
     }
     cells = (unsigned long)ap;
-    for (i = 0; i < CELLBYTES; i += 2)
-        dfp_putcell(i, 0x0720);
+    if (fresh)
+        for (i = 0; i < CELLBYTES; i += 2)
+            dfp_putcell(i, 0x0720);
     l.layer = 0;
     l.which = VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS;
     l.flags = VLF_ON;
@@ -229,24 +254,19 @@ int dfp_open(void)
     l.tile = s_font;
     l.hscroll = l.vscroll = l.palofs = 0;
     if (vid_layer(&l) || !dfp_input_open()) {
+        free_surfaces();
         dfp_close();
         return 0;
     }
     return 1;
 }
 
+/* The display and the input given back; the surfaces kept, for the next dfp_open (the program's end frees them). */
 void dfp_close(void)
 {
     dfp_input_close();
     if (held) {
         vid_close();
-        if (s_text)
-            vid_free(s_text);
-        if (s_font)
-            vid_free(s_font);
-        if (s_img)
-            vid_free(s_img);
-        s_text = s_font = s_img = 0;
         held = 0;
     }
 }

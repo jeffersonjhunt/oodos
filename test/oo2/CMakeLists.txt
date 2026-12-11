@@ -540,6 +540,12 @@ foreach(n RANGE 1 640)
     string(APPEND DFLAT_TABS "${n}\tA line with a tab in it,\tand another, for EDIT to load and expand.\n")
 endforeach()
 file(WRITE "${DFLAT_BUILD}/tabs.txt" "${DFLAT_TABS}") # (test_oo2_dflat's)
+# 200 lines, for EDIT's save in one write (test_oo2_dflat's)
+set(DFLAT_LINES "") # (test_oo2_dflat's)
+foreach(n RANGE 1 200) # (test_oo2_dflat's)
+    string(APPEND DFLAT_LINES "Line ${n} of 200, for EDIT to save in one write, or a few.\n")
+endforeach() # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/lines.txt" "${DFLAT_LINES}") # (test_oo2_dflat's)
 add_custom_command(
     OUTPUT "${DFLAT_BUILD}/WORK.OOF"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${DFLAT_BUILD}/WORK.OOF"
@@ -553,13 +559,13 @@ add_custom_command(
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "DFDEMO.816=${DFLAT_BUILD}/DFDEMO.816"
             --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
-            --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt"
+            --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt" --text "Docs/lines.txt=${DFLAT_BUILD}/lines.txt"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
             "${PROGS_BUILD}/ECHO.816"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816"
-            "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt"
+            "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt" "${DFLAT_BUILD}/lines.txt"
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)
 add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's
