@@ -410,3 +410,11 @@ The IDE (oobasic's `BASIC.APP`) opens these dialogs from D-Flat, so it has the b
 oodos with it, with no change of its own. The status bar's words, though, are the IDE's: it paints its own line and
 column over what D-Flat says there a moment later, so "Search wrapped to the top" shows only if the IDE takes it into
 its message, a change in oobasic.
+
+## Arranging windows and comparing files (designed for OODOS 2.8) ##
+
+[dflat-compare.md](dflat-compare.md) designs, for the owner's decision, Window menu commands to tile document windows
+side by side or stacked and to cascade them, and a line-by-line Compare of two windows or a window and a file: the
+differences coloured and marked in the frame, the two windows scrolling together, next and previous difference, and a
+difference copied from one side to the other as one Undo step. Both would be D-Flat's (`arrange.c` and `compare.c`, in
+`CODE5`), so EDIT and Basic get them with a few menu lines each. Nothing is built yet.
