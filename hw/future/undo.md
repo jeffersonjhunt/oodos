@@ -1,7 +1,8 @@
 # Undo and redo in D-Flat's edit box #
 
-A design for undo and redo of many steps in D-Flat's edit box on the OO-2, for EDIT and the BASIC IDE. **Design**
-(the owner approved writing it, 2026-12-10, and decided it the same day: section 7). Each section gives its
+A design for undo and redo of many steps in D-Flat's edit box on the OO-2, for EDIT and the BASIC IDE. **Built**
+(the owner approved writing it, 2026-12-10, and decided it the same day: section 7; milestones 1 and 2 built together
+on `feat/undo`, for OODOS 2.7: [section 8](#8-as-built)). Each section gives its
 recommendation first; the questions are at the end.
 
 Written 2026-12-10 against oodos `main` at `63fd921` (OODOS 2.6: D-Flat in `oodos2/dflat`, EDIT 1.0 in
@@ -428,3 +429,24 @@ and Ctrl+Y as above. Built after the EDIT speed work merges, for OODOS 2.7.
    oodos? *Recommended: yes.*
 10. **The Ctrl+Del and Ctrl+Down codes** (section 2), found on the way: a separate fix to the port? *Recommended:
     yes, separately, after a look on the machine.*
+
+## 8. As built ##
+
+Milestones 1 and 2 were built together, on `feat/undo`, as above, with these differences:
+
+- **`ID_REDO` is `ID_INPUTTEXT + 64`,** not the number after the last command. EDIT (`ID_CLOSE`) and the IDE
+  (`ID_RUN` and nine more) number their own commands from `ID_INPUTTEXT + 1`, so the next number would have been one
+  of theirs; 64 leaves them room.
+- **`undo.c` is about 11.8 KB in `CODE5`,** not the prototype's 8.8 KB: the saved-state rule, Replace All's hold, the
+  limits' batches and the guards round a full log. `CODE5` has room; no full bank grows by more than about 1 KB
+  (`CODE3`).
+- **Replace All** uses two small functions, `UndoHold` and `UndoHeld`, around `search.c`'s loop: the copy of the text
+  before, and one record of what differs after. `UndoSetText` remains for the IDE.
+- **A step whose undo leaves no room for its redo** (a change of nearly 64 KB, with other steps in the log) is undone,
+  and what there was to redo is let go, rather than the Undo refused.
+- **The tests** are in `test_oo2_dflat`: the log's on the host (built from `undo.c` with a small header standing in
+  for D-Flat's), and EDIT's on the machine. DFEDIT has no Undo menu, so EDIT's cases cover the library too.
+
+For milestone 3 (the IDE, in oobasic, after its `OODOS_PIN` moves to an oodos with this): the Edit menu's Redo item
+and its prepare function's `CanUndo`/`CanRedo`; the menu showing Ctrl+Z, not Alt+Backspace; `UndoSetText` in place of
+`SETTEXT` for the sort and Renumber; its help. Its own commands, `ID_INPUTTEXT + 1` to `+ 10`, are clear of `ID_REDO`.

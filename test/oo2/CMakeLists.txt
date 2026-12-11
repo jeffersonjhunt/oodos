@@ -639,6 +639,11 @@ oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
 oo2_progtest(oo2_dflat OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img" OODOS_OOFS="$<TARGET_FILE:oofs.tool>"
              OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/dflatscratch")
 add_dependencies(test_oo2_dflat oo2_dflatcard oofs.tool)
+# (hw/future/undo.md) The edit box's log of changes, oodos2/dflat/undo.c, compiled for the host too: test_oo2_dflat's
+# own test of it, a window with only the fields it uses (host/undo_host.h).
+target_sources(test_oo2_dflat PRIVATE "${DFLAT_DIR}/undo.c")
+set_source_files_properties("${DFLAT_DIR}/undo.c" PROPERTIES COMPILE_DEFINITIONS UNDO_HOST
+                            INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host") # (test_oo2_dflat's)
 
 # S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,
 # the card's output by the test API's tap, and a boot with no sound card (the kit's machine file less its line).

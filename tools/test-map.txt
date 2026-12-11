@@ -81,6 +81,7 @@ test/oo2/test_oo2_*.cpp          self
 test/oo2/CMakeLists.txt          lines os-layout
 test/oo2/kernel_rig.h            lines
 test/oo2/fs_rig.h                fs cpm io
+test/oo2/host/undo_host.h        dflat
 test/oo2/host/                   fs cpm
 test/oo2/cpm/                    cpm
 test/oo2/progs/blkt.s            blk rtc

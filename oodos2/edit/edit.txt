@@ -366,8 +366,10 @@ From a [..Document Window]<docwindow>
   Backspace       Delete character to the left of
                   the cursor. If a block is marked,
                   delete the block.
-  Ctrl+Z          Undo the last block deletion
-                  (alias: Alt-BackSpace).
+  Ctrl+Z          [..Undo]<ID_UNDO> the last change, one
+                  step at a time (alias: Alt+Backspace).
+  Ctrl+Y          [..Redo]<ID_REDO> what was undone (alias:
+                  Shift+Alt+Backspace).
   PgUp/PgDn       Scroll forward and back one page.
   Ctrl+PgUp/PgDn  Scroll horizontally one page.
   Home/End        Move the cursor to the beginning
@@ -376,9 +378,6 @@ From a [..Document Window]<docwindow>
                   and end of the document.
   Alt+P           Form a paragraph from the cursor 
                   position to the next blank line.
-  Ctrl+P          The next key which you type after
-                  Ctrl-P will be inserted verbatim,
-                  even if it is a control character. ; *** ^P ... new 0.7 ***
   Ins             Toggle Insert/Overstrike mode.
   Tab             Tab to the next Tab Stop position.
 
@@ -552,16 +551,36 @@ them and allow you to do so, one at a time.
 ; -----------------------------------------
 <ID_UNDO>
 [<<]<Edit>
-[>>]<ID_CUT>
+[>>]<ID_REDO>
 The Undo Command
-This command "undoes" the most recent [..Delete]<ID_DELETETEXT> or
-[..Clear]<ID_CLEAR> command. The text that was deleted by one of
-these commands is written into the document at the
-current cursor location.
+This command takes back the last change to the
+document, and each time you use it again, the change
+before that. Typing is taken back a word at a time;
+a run of Backspace or Del, a cut, a paste, or a
+replacement of every match is one step. The cursor
+and any marked block go back to where they were.
+
+Each document keeps its own changes, as many as
+1,000 or some 64 KB of them; past that, the oldest
+are let go. Saving keeps them: undo back to what you
+saved, and the document shows as unchanged again.
+
+Shortcut keys: Ctrl+Z or Alt+Backspace.
+
+; -----------------------------------------
+<ID_REDO>
+[<<]<ID_UNDO>
+[>>]<ID_CUT>
+The Redo Command
+This command makes again a change that [..Undo]<ID_UNDO> took
+back, one step at a time. A new change to the text
+ends what there is to redo.
+
+Shortcut keys: Ctrl+Y or Shift+Alt+Backspace.
 
 ; -----------------------------------------
 <ID_CUT>
-[<<]<ID_UNDO>
+[<<]<ID_REDO>
 [>>]<ID_COPY>
 The Cut Command
 This command is active only when the current
@@ -1086,9 +1105,10 @@ The Edit menu contains commands that support
 text editing. Following are the commands and 
 associated [**function keys]<shortcut>.
 
-    [..Undo]<ID_UNDO>         (Ctrl+U)
+    [..Undo]<ID_UNDO>         (Ctrl+Z)
+    [..Redo]<ID_REDO>         (Ctrl+Y)
     [..Cut]<ID_CUT>         (Ctrl+X)
-    [..Copy]<ID_COPY>         (Ctrl+K)
+    [..Copy]<ID_COPY>         (Ctrl+C)
     [..Paste]<ID_PASTE>         (Ctrl+V)
     [..Clear]<ID_CLEAR>
     [..Delete]<ID_DELETETEXT>        (Del)

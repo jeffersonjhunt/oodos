@@ -142,8 +142,14 @@ typedef struct window {
     int WndRow;       /* Current window row                 */
     BOOL TextChanged; /* TRUE if text has changed           */
 	BOOL protect;	  /* TRUE to display '*'                */
+#ifdef OODOS2
+    /* (the OO-2's port, hw/future/undo.md) undo and redo of many steps: the
+       document's log of changes (undo.c), made at its first change */
+    void *undo;
+#else
     unsigned char *DeletedText; /* for undo                 */
     unsigned DeletedLength; /* Length of deleted field      */
+#endif
 	BOOL InsertMode;   /* TRUE or FALSE for text insert     */
 	BOOL WordWrapMode; /* TRUE or FALSE for word wrap       */
 	unsigned int MaxTextLength; /* maximum text length      */
@@ -414,6 +420,26 @@ BOOL ItemSelected(WINDOW, int);
 void SearchText(WINDOW);
 void ReplaceText(WINDOW);
 void SearchNext(WINDOW);
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/undo.md) the edit box's undo and redo (undo.c):
+   each change recorded just before it is made, at an offset in the text, the
+   bytes it takes out (oldlen) and the number it puts in (newlen); the kinds
+   tell which changes run on into one step (a word typed, a run of Del or
+   Backspace; UK_AUX, a change inside a key's step that doesn't move its run) */
+enum { UK_TYPE, UK_OVER, UK_DEL, UK_BACK, UK_OTHER, UK_AUX };
+extern unsigned UndoSerial;      /* one more for each event or message taken (message.c) */
+void UndoChange(WINDOW, unsigned, unsigned, unsigned, int);
+void UndoKey(WINDOW, unsigned, int, BOOL);  /* a key typed: inserted, or over the character there */
+void UndoBreak(WINDOW);          /* the open step ends: the cursor moved */
+void UndoClear(WINDOW);          /* a new history: the whole text set */
+BOOL CanUndo(WINDOW);
+BOOL CanRedo(WINDOW);
+BOOL UndoStep(WINDOW);           /* Undo: FALSE if there is nothing to undo */
+BOOL RedoStep(WINDOW);           /* Redo: FALSE if there is nothing to redo */
+void UndoSetText(WINDOW, char *); /* the whole text replaced, as one step */
+void UndoHold(WINDOW);           /* a change to much of the text begins: nothing recorded until */
+void UndoHeld(WINDOW);           /* it ends, then one step of what differs */
+#endif
 /* ------------- editor prototypes ----------- */
 void CollapseTabs(WINDOW wnd);
 void ExpandTabs(WINDOW wnd);

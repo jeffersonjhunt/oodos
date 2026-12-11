@@ -41,6 +41,10 @@ BOOL PasteText(WINDOW wnd, char *SaveTo, unsigned len)
             	wnd->text = DFrealloc(wnd->text, plen+3);
             	wnd->textlen = plen+1;
         	}
+#ifdef OODOS2
+			/* (the OO-2's port, hw/future/undo.md) recorded for Undo */
+			UndoChange(wnd, (unsigned)((char *)CurrChar - (char *)wnd->text), 0, len, UK_OTHER);
+#endif
           	memmove(CurrChar+len, CurrChar, strlen(CurrChar)+1);
            	memmove(CurrChar, SaveTo, len);
            	BuildTextPointers(wnd);

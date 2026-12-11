@@ -116,6 +116,13 @@ enum commands {
 	ID_BOTTOMMARGIN,
 	/* ----------- InputBox dialog box ------------ */
 	ID_INPUTTEXT
+#ifdef OODOS2
+	/* (the OO-2's port, hw/future/undo.md) Edit, Redo: after the last, so no
+	   other command's number moves, and well past it, as programs number
+	   their own commands from ID_INPUTTEXT + 1 (EDIT's File, Close; Basic's
+	   Run and the rest) */
+	, ID_REDO = ID_INPUTTEXT + 64
+#endif
 };
 
 #endif
