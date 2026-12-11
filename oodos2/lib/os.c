@@ -104,6 +104,21 @@ unsigned con_eputs(const char *s)
     return r.a;
 }
 
+unsigned con_clear(void)
+{
+    return os_call(CON_CLEAR, 0, 0, 0);
+}
+
+unsigned con_mode(unsigned mode, unsigned *was)
+{
+    struct os_regs r;
+    unsigned e = os_call(CON_MODE, mode, 0, &r);
+
+    if (!e && was)
+        *was = r.a;
+    return e;
+}
+
 /* ---- memory, group $02 (stage S12f; hw/future/s12f-memory.md) ---- */
 
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)

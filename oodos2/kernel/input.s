@@ -3,7 +3,7 @@
 ; console's key queue (S4's P9's P2: "S12's raw events are a separate path").
 ;
 ; The card is kbd.s's: its handler (usb_irq, or kb_poll with interrupts off) calls in_service with ISR's bits while a
-; program holds the device, then in_char with KEY's character, if there is one. So one driver reads the card, and the
+; program holds the device (each key event handed to kbd.s's kb_event too: 2.8's editing keys), then in_char with KEY's character, if there is one. So one driver reads the card, and the
 ; console's keys and the events come from the same pass:
 ;
 ;   - the keys: every event in the card's FIFO (a HID usage, then its flags: bit 7 a release) becomes an IEK_KEY
@@ -105,6 +105,9 @@ in_service:
         sta     in_ev
         lda     f:USB_EVENT
         sta     in_ev + 1
+        asl     a                      ; (2.8) kbd.s's too: the modifiers and the editing keys (the release bit the
+        lda     in_ev                  ;   carry)
+        jsr     kb_event
         lda     in_ev
         cmp     #$E0
         bcc     @plain

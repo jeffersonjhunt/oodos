@@ -515,6 +515,37 @@ con_fg:
         clc
         rts
 
+; CON_MODE: (2.8, interface 4) A the caller's console mode, its CNM_ bits (CNM_KEYS: kbd.s sends the USB keyboard's
+; editing keys to it as a terminal's sequences while it is the foreground), or $FFFF only to ask. A the mode as it was.
+; A bit not defined: E_BADARG, nothing changed. The mode is the process's own: 0 at its start (run.s clears the
+; record), never its children's.
+con_mode:
+        .a16
+        .i16
+        ldx     K_CUR
+        cmp     #$FFFF
+        beq     @ask
+        bit     #$FFFF ^ CNM_KEYS
+        beq     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       tay
+        lda     a:PR_CMODE,x
+        and     #$00FF
+        pha
+        tya
+        A8
+        sta     a:PR_CMODE,x           ; (one byte: kbd.s's handler reads it whole)
+        A16
+        pla
+        clc
+        rts
+@ask:   lda     a:PR_CMODE,x
+        and     #$00FF
+        clc
+        rts
+
 ; k_park: (build 42: hw/future/sched.md, "Jobs that park") the first thing a call that takes the display or the input
 ; does, before any lock: a caller that PRF_PARK started, and that hasn't been the foreground yet (SF_PARK), waits until
 ; it is, and then its call starts again (os_wait); a Break or a kill meanwhile ends it. Any other caller: straight
@@ -560,7 +591,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $05-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   8, 6, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
+grp_n:          .word   8, 8, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
                 .res    2 * ($10 - $05)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
@@ -583,6 +614,8 @@ g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_g
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
                 .word   .loword(con_ewrite)                                   ; (P8)
                 .word   .loword(con_fg)                                       ; (build 42)
+                .word   .loword(con_clear), .loword(con_mode)                 ; (2.8, interface 4)
+        .assert CON_CLEAR = $0106 && CON_MODE = $0107, error, "g_con"
         .assert CON_EWRITE = $0104 && CON_FG = $0105, error, "g_con"
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"

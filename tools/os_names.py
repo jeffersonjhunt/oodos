@@ -6,7 +6,7 @@
 oodos2/include/os.inc is the system call's names for ca65 programs and the kernel; oodos2/include/os.h is the same
 for C (hw/future/s4-oscall.md; D9: "a generated copy ... in the other syntax, made by a script and checked"). Each
 is written by hand, so this checks them: every function number, group, interface version, error code and OSVF_ flag
-(names starting OS_, CON_, E_, OSVF_, S12f's memory group's MEM_ and MAF_, S6's file group's FS_ and its flags'
+(names starting OS_, CON_, CNM_, E_, OSVF_, S12f's memory group's MEM_ and MAF_, S6's file group's FS_ and its flags'
 FSM_, FSO_, FSS_, FSK_, FSF_, FSW_ and FSV_, S7's process group's PROC_ and PW_ (P8: SIF_), S12b's video group's VID_ and its
 values' VFMT_, VSF_, VLT_, VCF_, VLW_, VLF_, VDW_, VDF_, VIF_ and VOP_, S12c's sound group's SND_ and its values'
 SNF_, SOP_, STF_, SMF_, SSRC_ and SNR_, S12e's sound events' SEV_, and S12a's device groups' IN_, INK_, INO_, IEK_,
@@ -24,7 +24,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INC = os.path.join(ROOT, "oodos2", "include", "os.inc")
 HDR = os.path.join(ROOT, "oodos2", "include", "os.h")
-NAME = re.compile(r"^(OS_|CON_|MEM_|MAF_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PWF?_|PL[SF]_|SIF_|IN[KO]?_|IE[KF]_|IRF_|ISF_|ICW_|ICC_|TM_|SIO_|SRF_|SS[EF]_|VID_|VFMT_|VSF_|VLT_|VCF_|VLW_|VLF_|VDW_|VDF_|VIF_|VOP_|SND_|SNF_|SOP_|STF_|SMF_|SSRC_|SNR_|SEV_)")
+NAME = re.compile(r"^(OS_|CON_|CNM_|MEM_|MAF_|E_|OSVF_|FS[MOSKFWV]?_|PROC_|PWF?_|PL[SF]_|SIF_|IN[KO]?_|IE[KF]_|IRF_|ISF_|ICW_|ICC_|TM_|SIO_|SRF_|SS[EF]_|VID_|VFMT_|VSF_|VLT_|VCF_|VLW_|VLF_|VDW_|VDF_|VIF_|VOP_|SND_|SNF_|SOP_|STF_|SMF_|SSRC_|SNR_|SEV_)")
 SKIP = {"OS_CALL", "OS_INC"}
 
 

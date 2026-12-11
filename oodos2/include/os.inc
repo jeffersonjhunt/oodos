@@ -33,6 +33,9 @@ CON_STATUS      = $0102                ; A 1 if a key is waiting, else 0
 CON_WRITE       = $0103                ; the 0-ended string at A/Y to the console; A the characters written
 CON_EWRITE      = $0104                ; (interface 2) the same, to the errors stream; A the characters written
 CON_FG          = $0105                ; (interface 3) wait until the caller has the console (the foreground)
+CON_CLEAR       = $0106                ; (interface 4) clear the screen, and a terminal on COM1
+CON_MODE        = $0107                ; (interface 4) the caller's console mode: A the CNM_ bits, $FFFF to ask; A as it was
+CNM_KEYS        = $0001                ; CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...)
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -138,7 +141,8 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
 OS_IFACE_SYS    = 5                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1)
-OS_IFACE_CON    = 3                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4)
+OS_IFACE_CON    = 4                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
+                                       ; 4: CON_CLEAR and CON_MODE, OODOS 2.8)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
