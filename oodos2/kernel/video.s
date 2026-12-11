@@ -10,10 +10,10 @@
 ; The start (S2's P3, done here: the kernel starts the card from FREEALL with its own font): the card found from the
 ; boot record's card table and checked on the bus, READY, CTRL's RESET (the rings emptied, the registers cleared),
 ; READY again, FREEALL (whatever the ROM left in card memory freed: its palette, font and text), then the console's
-; palette (16 colours, held through the aperture), its font (the ROM's font, oo2/font/vga8x16.bin, carried in
-; BOOT.BIN: CC BY-SA 4.0, oo2/font/README.md), copied in through the aperture and let go, and its text surface (80 x
-; 30 cells, held through the aperture: console.s writes it), then the registers: layer 0 that text over that font,
-; the display on.
+; palette (16 colours, held through the aperture), its font (carried in BOOT.BIN: OO Term 8x16 from OODOS 2.8, or
+; the ROM's IBM VGA 8x16, as the Makefile's CONSOLE_FONT chooses; font:, below), copied in through the aperture and
+; let go, and its text surface (80 x 30 cells, held through the aperture: console.s writes it), then the registers:
+; layer 0 that text over that font, the display on.
 ;
 ; The display (VID_OPEN) is exclusive: one program at a time holds it, its process ID in vd_owner. While it does,
 ; the console is COM1's alone (console.s's sc_on clear), the program has a palette of its own (a copy of the
@@ -1641,9 +1641,11 @@ palette:        .word   $0000, $000A, $00A0, $00AA, $0A00, $0A0A, $0A50, $0AAA
                 .word   $0555, $055F, $05F5, $05FF, $0F55, $0F5F, $0FF5, $0FFF
 K_PALETTE_BYTES   = * - palette
 
-; The console's font: the ROM's, IBM VGA 8x16 from VileR's Ultimate Oldschool PC Font Pack, CC BY-SA 4.0 (not MIT
-; as the rest of OODOS: oo2/font/README.md and its licence beside it), carried whole from oo-2 by tools/oo2_refresh.py.
-font:           .incbin "font/vga8x16.bin"
+; The console's font, the one the Makefile's CONSOLE_FONT chose, copied into the build as console.fnt: by default
+; OO Term 8x16 (oodos2/fonts/ooterm/ooterm16.bin, derived from Terminus Font 4.48 by Dimitar Zhekov, under the SIL Open Font
+; License 1.1: oodos2/fonts/README.md and OFL.TXT beside it); or IBM VGA 8x16, the ROM's (oo2/font/vga8x16.bin, from
+; VileR's Ultimate Oldschool PC Font Pack, CC BY-SA 4.0: oo2/font/README.md). Neither is MIT as the rest of OODOS.
+font:           .incbin "console.fnt"
         .assert * - font = K_FONT_SIZE, error, "font: 256 characters of 16 bytes"
 
 s_video:        .byte   "video: ", 0

@@ -1,0 +1,13 @@
+VGA 8x16
+
+8x16.PSF, beside this file, is IBM VGA 8x16, the OO-2 ROM's font and OODOS's
+console font to OODOS 2.7. It is not under OODOS's licence (MIT).
+
+    IBM VGA 8x16, from The Ultimate Oldschool PC Font Pack by VileR
+    https://int10h.org/oldschool-pc-fonts/
+
+It is converted to PSF2, its glyphs unchanged, under the Creative Commons
+Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0): LICENSE.TXT,
+beside this file, and https://creativecommons.org/licenses/by-sa/4.0/
+
+Whoever passes it on passes LICENSE.TXT and this file on with it.

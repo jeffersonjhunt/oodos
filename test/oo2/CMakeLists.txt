@@ -93,7 +93,8 @@ add_custom_command(
     OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl"
     COMMAND ${OOCC_ENV} "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
     DEPENDS ${KERNEL_SOURCES} "${KERNEL_DIR}/Makefile" "${OODOS_ROOT}/oo2/backplane.inc" "${OODOS_ROOT}/oo2/bios.inc"
-            "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+            "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OODOS_ROOT}/oodos2/fonts/ooterm/ooterm16.bin" "${OOCC_SH}"
+            "${OOCC_BUILD}/pin.txt"
     COMMENT "BOOT.BIN, OODOS 2.x's kernel")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card.img"
@@ -637,8 +638,8 @@ oo2_progtest(oo2_jobs)
 oo2_progtest(oo2_redir)
 
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
-# the frames' pixels, and the font the kernel carries.
-oo2_progtest(oo2_video OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
+# the frames' pixels, and the font the kernel carries: the one its build chose (CONSOLE_FONT), as the build copied it.
+oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt")
 
 # (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816 from the shell on dflatcard.img, keys and the
 # mouse in, the screen's cells checked; the files DFEDIT wrote read back from the card by oofs.

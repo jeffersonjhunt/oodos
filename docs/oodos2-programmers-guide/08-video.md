@@ -14,8 +14,9 @@ gives what a program needs of it. The design records are
 
 OODOS starts the video card itself (the ROM's start is undone: everything the ROM left in card memory is freed).
 It makes three things of its own: the **console's palette** (its first 16 entries the PC's text colours, the rest
-black), the **console's font** (IBM VGA 8x16, the ROM's font, carried in `BOOT.BIN`; its licence is CC BY-SA 4.0,
-[oo2/font/README.md](../../oo2/font/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
+black), the **console's font** (carried in `BOOT.BIN`: from OODOS 2.8 OO Term 8x16, derived from Terminus Font,
+under the SIL Open Font License 1.1, and before it IBM VGA 8x16, the ROM's font, under CC BY-SA 4.0, which a build
+may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
 console is COM1's alone; the video group's version stays as it is (2) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.

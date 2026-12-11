@@ -2,14 +2,19 @@
 #
 #   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M]
 #                  [OOBASIC_REPO=~/workspace/oobasic] [OOBASIC_SRC=<an oobasic working tree, instead of the pin>]
+#                  [CONSOLE_FONT=ooterm|ibmvga]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
 # /System/Commands with OOBASIC (OOBASIC.816, its licence, LICENSE.TXT, and its font's, LICENSE-FONT.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
-# (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /Demos, the BASIC programs to try, and /NOTICE.TXT
+# (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (the console's two fonts as PSF2, each in
+# its family's folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
+# /NOTICE.TXT
 # (card/notice.txt: third-party components under their own licences, the rest the repository's; the owner,
-# 2026-12-10); made by tools/mksyscard.py. Write it to an SD card with any raw writer (dd on Linux), or give it to
+# 2026-12-10); made by tools/mksyscard.py. CONSOLE_FONT, the font BOOT.BIN carries, goes down to kernel/Makefile
+# (ooterm, OO Term 8x16, by default; ibmvga, the ROM's IBM VGA 8x16).
+# Write it to an SD card with any raw writer (dd on Linux), or give it to
 # the emulator's slot.
 # OUT/SYSTEM.OOF is kept beside it, for `oofs OUT/SYSTEM.OOF ...` to add to before writing the card again with
 # mksyscard.py.
@@ -94,9 +99,28 @@ $(O)/oobasic/LICENSE-FONT.TXT: $(BASIC)/Makefile FORCE
 	@mkdir -p $(@D)
 	sed 's/“/"/g; s/”/"/g' $(BASIC)/docs/VGA8X16-LICENSE-CC-BY-SA-4.0.txt > $@
 
+# /System/Fonts (hw/future/font-manager.md, section 3): a folder for each family, a PSF2 file for each cell size
+# (tools/oo2font.py, from the very bytes BOOT.BIN may carry), the family's licence and our ABOUT.TXT beside them:
+# OO Term/ (8x16.PSF, OFL.TXT as it came, ABOUT.TXT) and VGA/ (8x16.PSF, LICENSE.TXT, the CC BY-SA licence, its
+# quotation marks made ASCII, ABOUT.TXT). For the font manager (OODOS 2.9): nothing reads them yet.
+FONTS := $(O)/fonts/ooterm.psf $(O)/fonts/vga.psf $(O)/fonts/vga-license.txt
+
+$(O)/fonts/ooterm.psf: fonts/ooterm/ooterm16.bin $(ROOT)/tools/oo2font.py
+	@mkdir -p $(@D)
+	python3 -I $(ROOT)/tools/oo2font.py --raw 8x16 fonts/ooterm/ooterm16.bin $@
+
+$(O)/fonts/vga.psf: $(ROOT)/oo2/font/vga8x16.bin $(ROOT)/tools/oo2font.py
+	@mkdir -p $(@D)
+	python3 -I $(ROOT)/tools/oo2font.py --raw 8x16 $(ROOT)/oo2/font/vga8x16.bin $@
+
+$(O)/fonts/vga-license.txt: $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt
+	@mkdir -p $(@D)
+	sed 's/“/"/g; s/”/"/g' $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt > $@
+
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT $(O)/oobasic/LICENSE-FONT.TXT \
-                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt
+                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS) \
+                 fonts/ooterm/OFL.TXT fonts/ooterm/ABOUT.TXT fonts/vga/ABOUT.TXT
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
 	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 --command BASIC.APP=$(O)/basic-ide/BASIC.APP \
@@ -104,6 +128,12 @@ $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text System/Commands/LICENSE-FONT.TXT=$(O)/oobasic/LICENSE-FONT.TXT \
 	    --text NOTICE.TXT=card/notice.txt \
+	    --data "System/Fonts/OO Term/8x16.PSF=$(O)/fonts/ooterm.psf" \
+	    --text "System/Fonts/OO Term/OFL.TXT=fonts/ooterm/OFL.TXT" \
+	    --text "System/Fonts/OO Term/ABOUT.TXT=fonts/ooterm/ABOUT.TXT" \
+	    --data "System/Fonts/VGA/8x16.PSF=$(O)/fonts/vga.psf" \
+	    --text "System/Fonts/VGA/LICENSE.TXT=$(O)/fonts/vga-license.txt" \
+	    --text "System/Fonts/VGA/ABOUT.TXT=fonts/vga/ABOUT.TXT" \
 	    $$(cd $(BASIC)/demos && for d in *.bas; do [ $$d = cpi.bas ] || \
 	        echo "--text Demos/$$(echo $$d | tr a-z A-Z)=$(BASIC)/demos/$$d"; done) \
 	    $(if $(STARTUP),--startup $(STARTUP)) --sysoof $(O)/SYSTEM.OOF $@
