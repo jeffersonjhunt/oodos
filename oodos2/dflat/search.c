@@ -26,6 +26,10 @@ static void replacetext(WINDOW wnd, char *cp1, DBOX *db)
     int newlen = strlen(cr); /* length of replacing text      */
     int dif;
 	lastsize = newlen;
+#ifdef OODOS2
+	/* (the OO-2's port, hw/future/undo.md) recorded for Undo */
+	UndoChange(wnd, (unsigned)(cp1 - (char *)wnd->text), oldlen, newlen, UK_OTHER);
+#endif
     if (oldlen < newlen)    {
         /* ---- new text expands text size ---- */
         dif = newlen-oldlen;
@@ -134,6 +138,21 @@ static void SearchTextBox(WINDOW wnd, int incr)
         MessageBox("Search/Replace Text", "No match found");
 }
 
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/undo.md) a search, and with "replace every
+   match" one step of Undo for all of them: the text kept as it was and the
+   matches not recorded, then one record of what differs */
+static void ReplaceAllHeld(WINDOW wnd, int incr)
+{
+    BOOL all = Replacing && CheckBoxSetting(&ReplaceTextDB, ID_REPLACEALL);
+    if (all)
+        UndoHold(wnd);
+    SearchTextBox(wnd, incr);
+    if (all)
+        UndoHeld(wnd);
+}
+#endif
+
 /* ------- search for the occurrance of a string,
         replace it with a specified string ------- */
 void ReplaceText(WINDOW wnd)
@@ -144,7 +163,11 @@ void ReplaceText(WINDOW wnd)
         SetCheckBox(&ReplaceTextDB, ID_MATCHCASE);
     if (DialogBox(NULL, &ReplaceTextDB, TRUE, NULL))    {
         CheckCase=CheckBoxSetting(&ReplaceTextDB,ID_MATCHCASE);
+#ifdef OODOS2
+        ReplaceAllHeld(wnd, FALSE);
+#else
         SearchTextBox(wnd, FALSE);
+#endif
     }
 }
 
@@ -164,5 +187,9 @@ void SearchText(WINDOW wnd)
 /* ------- search for the next occurrance of a string ------- */
 void SearchNext(WINDOW wnd)
 {
+#ifdef OODOS2
+    ReplaceAllHeld(wnd, TRUE);
+#else
     SearchTextBox(wnd, TRUE);
+#endif
 }

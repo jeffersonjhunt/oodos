@@ -6,7 +6,9 @@
 #define Ch(c) ((c)&0x7f)
 #define isWhite(c) (Ch(c)==' '||Ch(c)=='\n'||Ch(c)=='\f'||Ch(c)=='\t')
 /* ---------- local prototypes ----------- */
+#ifndef OODOS2
 static void SaveDeletedText(WINDOW, char *, int);
+#endif
 static void Forward(WINDOW);
 static void Backward(WINDOW);
 static void End(WINDOW);
@@ -23,6 +25,13 @@ static BOOL KeyBoardMarking, ButtonDown;
 static BOOL TextMarking;
 static int ButtonX, ButtonY;
 static int PrevY = -1;
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/undo.md) Backspace under way: its move is part
+   of the change, not a cursor move ending Undo's step, and its Del is of
+   Backspace's kind */
+static BOOL InBackspace;
+#define TextOffset(wnd, cp) ((unsigned)((char *)(cp) - (char *)(wnd)->text))
+#endif
 
 /* ----------- CREATE_WINDOW Message ---------- */
 static int CreateWindowMsg(WINDOW wnd)
@@ -43,6 +52,9 @@ static int SetTextMsg(WINDOW wnd, PARAM p1)
     if (strlen((char *)p1) <= wnd->MaxTextLength)	{
         rtn = BaseWndProc(EDITBOX, wnd, SETTEXT, p1, 0);
 	    wnd->TextChanged = FALSE;
+#ifdef OODOS2
+	    UndoClear(wnd);	/* (the OO-2's port) a new text, a new history */
+#endif
 	}
     return rtn;
 }
@@ -61,6 +73,9 @@ static int ClearTextMsg(WINDOW wnd)
     wnd->wtop = 0;
     wnd->textwidth = 0;
     wnd->TextChanged = FALSE;
+#ifdef OODOS2
+    UndoClear(wnd);	/* (the OO-2's port) a new text, a new history */
+#endif
     return rtn;
 }
 /* ----------- ADDTEXT Message ---------- */
@@ -69,6 +84,9 @@ static int AddTextMsg(WINDOW wnd, PARAM p1, PARAM p2)
     int rtn = FALSE;
     if (strlen((char *)p1)+wnd->textlen <= wnd->MaxTextLength) {
         rtn = BaseWndProc(EDITBOX, wnd, ADDTEXT, p1, p2);
+#ifdef OODOS2
+        UndoClear(wnd);	/* (the OO-2's port) text added by the program: a new history */
+#endif
         if (rtn != FALSE)    {
             if (!isMultiLine(wnd))    {
                 wnd->CurrLine = 0;
@@ -109,6 +127,9 @@ static int SetTextLengthMsg(WINDOW wnd, unsigned int len)
             *((wnd->text)+len) = '\0';
             *((wnd->text)+len+1) = '\0';
             BuildTextPointers(wnd);
+#ifdef OODOS2
+            UndoClear(wnd);	/* (the OO-2's port) the text cut short: a new history */
+#endif
         }
         return TRUE;
     }
@@ -276,6 +297,9 @@ static int LeftButtonMsg(WINDOW wnd, PARAM p1, PARAM p2)
     }
     if (!InsideRect(p1, p2, rc))
         return FALSE;
+#ifdef OODOS2
+    UndoBreak(wnd);	/* (the OO-2's port) a click ends Undo's step */
+#endif
     if (TextBlockMarked(wnd))    {
         ClearTextBlock(wnd);
         SendMessage(wnd, PAINT, 0, 0);
@@ -445,6 +469,11 @@ static int DoScrolling(WINDOW wnd, int c, PARAM p2)
         default:
             return FALSE;
     }
+#ifdef OODOS2
+    /* (the OO-2's port) a cursor key ends Undo's step: not Backspace's own move */
+    if (!InBackspace)
+        UndoBreak(wnd);
+#endif
     if (!KeyBoardMarking && TextBlockMarked(wnd))    {
         ClearTextBlock(wnd);
         SendMessage(wnd, PAINT, 0, 0);
@@ -481,7 +510,8 @@ static void DelKey(WINDOW wnd)
     if (isMultiLine(wnd) && *currchar == '\n' && *(currchar+1) == '\0')
         return;
 #ifdef OODOS2
-	/* (the OO-2's port) the same move, its length found quickly */
+	/* (the OO-2's port) recorded for Undo; the same move, its length found quickly */
+    UndoChange(wnd, TextOffset(wnd, currchar), 1, 0, InBackspace ? UK_BACK : UK_DEL);
     memmove(currchar, currchar+1, RestLength(wnd, currchar+1)+1);
 #else
     strcpy(currchar, currchar+1);
@@ -545,6 +575,10 @@ static void KeyTyped(WINDOW wnd, int c)
     }
     if (*currchar == '\0')    {
         /* --- insert a newline at end of text --- */
+#ifdef OODOS2
+        /* (the OO-2's port) recorded for Undo, in the key's step */
+        UndoChange(wnd, TextOffset(wnd, currchar), 0, 1, UK_AUX);
+#endif
         *currchar = '\n';
         *(currchar+1) = '\0';
         BuildTextPointers(wnd);
@@ -569,7 +603,8 @@ static void KeyTyped(WINDOW wnd, int c)
             currchar = CurrChar;
         }
 #ifdef OODOS2
-		/* (the OO-2's port) the rest's length found quickly */
+		/* (the OO-2's port) recorded for Undo; the rest's length found quickly */
+        UndoKey(wnd, TextOffset(wnd, currchar), c, FALSE);
         memmove(currchar+1, currchar, RestLength(wnd, currchar)+1);
 #else
         memmove(currchar+1, currchar, strlen(currchar)+1);
@@ -585,6 +620,10 @@ static void KeyTyped(WINDOW wnd, int c)
         WriteTextLine(wnd, NULL,
             wnd->wtop+wnd->WndRow, FALSE);
     }
+#ifdef OODOS2
+    else
+        UndoKey(wnd, TextOffset(wnd, currchar), c, TRUE);	/* (the OO-2's port) over a character */
+#endif
     /* ----- put the char in the buffer ----- */
     *currchar = c;
     wnd->TextChanged = TRUE;
@@ -641,8 +680,14 @@ static void DoKeyStroke(WINDOW wnd, int c, PARAM p2)
         case RUBOUT:
 			if (wnd->CurrCol == 0 && wnd->CurrLine == 0)
 				break;
+#ifdef OODOS2
+			InBackspace = TRUE;	/* (the OO-2's port) for Undo */
+#endif
 			SendMessage(wnd, KEYBOARD, BS, 0);
 			SendMessage(wnd, KEYBOARD, DEL, 0);
+#ifdef OODOS2
+			InBackspace = FALSE;
+#endif
 			break;
         case DEL:
             DelKey(wnd);
@@ -672,6 +717,22 @@ static void DoKeyStroke(WINDOW wnd, int c, PARAM p2)
 static int KeyboardMsg(WINDOW wnd, PARAM p1, PARAM p2)
 {
     int c = (int) p1;
+#ifdef OODOS2
+    /* (the OO-2's port, hw/future/undo.md) Undo's keys and Redo's, taken by
+       the edit box before the menus see them: Ctrl+Z and Alt+Backspace,
+       Ctrl+Y and Shift+Alt+Backspace */
+    if (isMultiLine(wnd) && !TestAttribute(wnd, READONLY) &&
+            !(WindowMoving || WindowSizing))    {
+        if (c == CTRL_Z || c == ALT_BS)    {
+            SendMessage(wnd, COMMAND, ID_UNDO, 0);
+            return TRUE;
+        }
+        if (c == CTRL_Y || c == SHIFT_ALT_BS)    {
+            SendMessage(wnd, COMMAND, ID_REDO, 0);
+            return TRUE;
+        }
+    }
+#endif
     if (WindowMoving || WindowSizing || ((int)p2 & ALTKEY))
         return FALSE;
     switch (c)    {
@@ -737,7 +798,11 @@ static void DeleteTextCmd(WINDOW wnd)
         char *bbl=TextLine(wnd,wnd->BlkBegLine)+wnd->BlkBegCol;
         char *bel=TextLine(wnd,wnd->BlkEndLine)+wnd->BlkEndCol;
         int len = (int) (bel - bbl);
+#ifdef OODOS2
+        UndoChange(wnd, TextOffset(wnd, bbl), len, 0, UK_OTHER);	/* (the OO-2's port) for Undo */
+#else
         SaveDeletedText(wnd, bbl, len);
+#endif
         wnd->TextChanged = TRUE;
         strcpy(bbl, bel);
         wnd->CurrLine = TextLineNumber(wnd, bbl-wnd->BlkBegCol);
@@ -759,7 +824,17 @@ static void ClearCmd(WINDOW wnd)
         char *bbl=TextLine(wnd,wnd->BlkBegLine)+wnd->BlkBegCol;
         char *bel=TextLine(wnd,wnd->BlkEndLine)+wnd->BlkEndCol;
         int len = (int) (bel - bbl);
+#ifdef OODOS2
+        /* (the OO-2's port) for Undo: the block out, its line ends left */
+        unsigned nl = 0;
+        char *cp;
+        for (cp = bbl; cp < bel; cp++)
+            if (*cp == '\n')
+                nl++;
+        UndoChange(wnd, TextOffset(wnd, bbl), len, nl, UK_OTHER);
+#else
         SaveDeletedText(wnd, bbl, len);
+#endif
         wnd->CurrLine = TextLineNumber(wnd, bbl);
         wnd->CurrCol = wnd->BlkBegCol;
         wnd->WndRow = wnd->BlkBegLine - wnd->wtop;
@@ -785,6 +860,11 @@ static void ClearCmd(WINDOW wnd)
 /* ----------- ID_UNDO Command ---------- */
 static void UndoCmd(WINDOW wnd)
 {
+#ifdef OODOS2
+    /* (the OO-2's port, hw/future/undo.md) the last step taken back */
+    if (TestAttribute(wnd, READONLY) || !UndoStep(wnd))
+        beep();
+#else
     if (wnd->DeletedText != NULL)    {
         PasteText(wnd, wnd->DeletedText, wnd->DeletedLength);
         free(wnd->DeletedText);
@@ -792,12 +872,16 @@ static void UndoCmd(WINDOW wnd)
         wnd->DeletedLength = 0;
         SendMessage(wnd, PAINT, 0, 0);
     }
+#endif
 }
 /* ----------- ID_PARAGRAPH Command ---------- */
 static void ParagraphCmd(WINDOW wnd)
 {
     int bc, fl;
     char *bl, *bbl, *bel, *bb;
+#ifdef OODOS2
+    int col = wnd->CurrCol;	/* (the OO-2's port) the cursor's, for Undo */
+#endif
 
     ClearTextBlock(wnd);
     /* ---- forming paragraph from cursor position --- */
@@ -831,6 +915,13 @@ static void ParagraphCmd(WINDOW wnd)
         --bel;
     if (*bel == '\n')
         --bel;
+#ifdef OODOS2
+    /* (the OO-2's port) for Undo: the paragraph rewritten in place, the
+       cursor where it was before Home */
+    wnd->CurrCol = col;
+    UndoChange(wnd, TextOffset(wnd, bbl), (unsigned)(bel-bbl)+1, (unsigned)(bel-bbl)+1, UK_OTHER);
+    wnd->CurrCol = 0;
+#endif
     /* --- change all newlines in block to spaces --- */
     while ((char *)CurrChar < bel)    {
         if (*CurrChar == '\n')    {
@@ -908,6 +999,14 @@ static int CommandMsg(WINDOW wnd, PARAM p1)
             UndoCmd(wnd);
 			SendMessage(wnd, PAINT, 0, 0);
             return TRUE;
+#ifdef OODOS2
+        case ID_REDO:
+            /* (the OO-2's port, hw/future/undo.md) the step undone last made again */
+            if (TestAttribute(wnd, READONLY) || !RedoStep(wnd))
+                beep();
+			SendMessage(wnd, PAINT, 0, 0);
+            return TRUE;
+#endif
         case ID_PARAGRAPH:
             ParagraphCmd(wnd);
 			SendMessage(wnd, PAINT, 0, 0);
@@ -922,8 +1021,12 @@ static int CloseWindowMsg(WINDOW wnd, PARAM p1, PARAM p2)
 {
 	int rtn;
     SendMessage(NULL, HIDE_CURSOR, 0, 0);
+#ifdef OODOS2
+    UndoClear(wnd);	/* (the OO-2's port) the history goes with the window */
+#else
     if (wnd->DeletedText != NULL)
         free(wnd->DeletedText);
+#endif
     rtn = BaseWndProc(EDITBOX, wnd, CLOSE_WINDOW, p1, p2);
 	if (wnd->text != NULL)	{
 		free(wnd->text);
@@ -999,6 +1102,7 @@ int EditBoxProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
     }
     return BaseWndProc(EDITBOX, wnd, msg, p1, p2);
 }
+#ifndef OODOS2
 /* ------ save deleted text for the Undo command ------ */
 static void SaveDeletedText(WINDOW wnd, char *bbl, int len)
 {
@@ -1006,6 +1110,7 @@ static void SaveDeletedText(WINDOW wnd, char *bbl, int len)
     wnd->DeletedText=DFrealloc(wnd->DeletedText,len);
     memmove(wnd->DeletedText, bbl, len);
 }
+#endif
 /* ---- cursor right key: right one character position ---- */
 static void Forward(WINDOW wnd)
 {

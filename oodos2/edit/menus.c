@@ -39,6 +39,10 @@ DEFMENU(MainMenu)
 #else
         SELECTION( "~Undo",      ID_UNDO,  CTRL_Z,    INACTIVE)
 #endif
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/undo.md) D-Flat's redo */
+        SELECTION( "Red~o",      ID_REDO,  CTRL_Y,    INACTIVE)
+#endif
         SEPARATOR
         SELECTION( "Cu~t",       ID_CUT,   CTRL_X, INACTIVE)
         SELECTION( "~Copy",      ID_COPY,  CTRL_C,  INACTIVE)

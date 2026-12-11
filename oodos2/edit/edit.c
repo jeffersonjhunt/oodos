@@ -1489,6 +1489,9 @@ void PrepEditMenu(void *w, struct Menu *mnu)
     DeactivateCommand(&MainMenu, ID_PARAGRAPH);
     DeactivateCommand(&MainMenu, ID_PASTE);
     DeactivateCommand(&MainMenu, ID_UNDO);
+#ifdef OODOS2
+    DeactivateCommand(&MainMenu, ID_REDO);  /* (the OO-2's port, hw/future/undo.md) */
+#endif
 #ifndef OODOS2
     /* (the OO-2's port) these three are Edit's D-Flat's */
     DeactivateCommand(&MainMenu, ID_UPCASE);	/* new in 0.7d */
@@ -1513,8 +1516,16 @@ void PrepEditMenu(void *w, struct Menu *mnu)
 	    if (!TestAttribute(wnd, READONLY) &&
 		Clipboard != NULL)
 		ActivateCommand(&MainMenu, ID_PASTE);
+#ifdef OODOS2
+	    /* (the OO-2's port, hw/future/undo.md) D-Flat's undo of many steps, and redo */
+	    if (CanUndo(wnd))
+		ActivateCommand(&MainMenu, ID_UNDO);
+	    if (CanRedo(wnd))
+		ActivateCommand(&MainMenu, ID_REDO);
+#else
 	    if (wnd->DeletedText != NULL)
 		ActivateCommand(&MainMenu, ID_UNDO);
+#endif
 	} /* editable non-empty EDITBOX */
     }
 }
