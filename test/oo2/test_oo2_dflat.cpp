@@ -1217,6 +1217,148 @@ TEST(edit_takes_a_click_whose_press_and_release_are_given_back_to_back)
     REQUIRE(prompt(m));
 }
 
+/// The status line's column (its "Col:" number).
+static int status_col(Demo &m, unsigned status)
+{
+    const std::string r = m.row(status);
+    const size_t at = r.find("Col:");
+    return at == std::string::npos ? -1 : std::atoi(r.c_str() + at + 4);
+}
+
+/// The machine's time from a key going down (`mod` held, if not 0) to the status line changing: a measurement, said,
+/// not checked.
+static void key_time(Demo &m, const char *what, uint8_t usage, uint8_t mod, unsigned status)
+{
+    m.rig.run_for(ms(500)); // (the last key's drawing done)
+    if (mod)
+    {
+        REQUIRE(m.rig.usb_key(mod, true));
+        m.rig.run_for(ms(30));
+    }
+    const std::string was = m.row(status);
+    const uint64_t c0 = m.rig.cycles();
+    REQUIRE(m.rig.usb_key(usage, true));
+    bool changed = false;
+    for (int i = 0; i < 20000 && !changed; ++i)
+    {
+        m.rig.run_for(us(100));
+        changed = m.row(status) != was;
+    }
+    const double t = static_cast<double>(m.rig.cycles() - c0) * 1000.0 / static_cast<double>(m.rig.cpu_hz());
+    REQUIRE(m.rig.usb_key(usage, false));
+    m.rig.run_for(ms(30));
+    if (mod)
+    {
+        REQUIRE(m.rig.usb_key(mod, false));
+        m.rig.run_for(ms(30));
+    }
+    REQUIRE(changed);
+    std::printf("  %s, key down to the status line: %.1f ms of the machine's\n", what, t);
+}
+
+// Guards the keyboard after a click on the application window's resize corner (its bottom right cell, 79,29): D-Flat
+// starts sizing the window, and sizing hides and shows it; it had the focus from the click, so hidden it left the focus
+// with no window and every key went nowhere. Shown again, the focus goes to the document (the port's applicat.c).
+TEST(edit_keeps_the_keyboard_after_a_click_on_its_resize_corner)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    key_time(m, "EDIT, the first character typed in a two-line file", U_X, 0, status);
+    key_time(m, "EDIT, the next", U_X, 0, status);
+    key_time(m, "EDIT, Right", 0x4F, 0, status);
+    m.key(U_HOME);
+    m.key(U_DEL);
+    m.key(U_DEL);
+    REQUIRE(m.row_lacks(first, "XHello"));
+    m.to(79, 29);
+    m.click();
+    m.rig.run_for(ms(300));
+    m.alt(U_F);
+    CHECK(m.find("Save as", 2) > 1);
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save as"));
+    m.type("Q");
+    CHECK(m.row_has(first, "QHello from the OO-2."));
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+}
+
+// Guards a held key against running on after it is let go. The USB card repeats a held key every 33 ms; typing at the
+// top of Docs/tabs.txt (640 lines) takes EDIT longer than that for each character, so repeats came faster than they
+// were taken, queued, and went on being typed for a second and more after the key was let go. The port now drops a
+// repeat that comes while D-Flat hasn't taken the key before it (oo2input.c), so the typing stops within a repeat.
+TEST(edit_stops_typing_a_held_key_when_it_is_let_go)
+{
+    Demo m;
+    constexpr unsigned STATUS = 29;
+    m.start_shown("EDIT Docs/tabs.txt");
+    m.find("Tabs detected", 2, 15000);
+    m.rig.run_for(ms(300));
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:") != std::string::npos; }, 30000));
+    m.with(U_LCTRL, U_HOME);
+    REQUIRE(m.row_has(STATUS, "Line:    1  Col:   1"));
+    key_time(m, "EDIT, a character typed at the top of a 640-line file", U_X, 0, STATUS);
+    key_time(m, "EDIT, the next", U_X, 0, STATUS);
+    key_time(m, "EDIT, Down", 0x51, 0, STATUS);
+    key_time(m, "EDIT, Up", 0x52, 0, STATUS);
+    // X held for the card's delay (500 ms) and some 24 repeats, then let go.
+    REQUIRE(m.rig.usb_key(U_X, true));
+    m.rig.run_for(ms(1300));
+    const int held = status_col(m, STATUS);
+    const unsigned long up = m.now();
+    REQUIRE(m.rig.usb_key(U_X, false));
+    int last = held;
+    unsigned long last_at = up;
+    for (int i = 0; i < 300; ++i)
+    {
+        m.rig.run_for(ms(10));
+        const int c = status_col(m, STATUS);
+        if (c != last)
+        {
+            last = c;
+            last_at = m.now();
+        }
+    }
+    std::printf("  X held 1,300 ms: column %d when let go, %d at the end, the last change %lu ms after\n", held, last,
+                last_at - up);
+    CHECK(held > 5);            // (it repeated)
+    CHECK(last - held <= 2);    // the character in hand, and one repeat taken while it was
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+}
+
+// Guards Ctrl+Down and Ctrl+Del as keys of their own. The PC's BIOS codes for them (0x91, 0x93), with D-Flat's rule
+// (0x1000 | scan | 0x80), were Alt+W's and Alt+R's, so Ctrl+Down opened EDIT's Window menu (and the keypad's Ctrl+Del
+// the IDE's Run menu). The port gives them codes of their own (keys.h), which nothing in D-Flat or EDIT acts on, as
+// D-Flat's keys table has neither.
+TEST(edit_takes_ctrl_down_and_ctrl_del_as_keys_of_their_own)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.with(U_LCTRL, 0x51);
+    m.rig.run_for(ms(800));
+    CHECK(m.gone("Close all", 2, 0)); // (the Window menu's first line)
+    // (Ctrl with the Delete key is the USB card's Ctrl-Reset, which no program sees; the keypad's Delete, Num Lock
+    // off, comes to the port as the same editing key.)
+    m.with(U_LCTRL, 0x63);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(status, "Line:    1  Col:   1"));
+    m.type("Q");
+    CHECK(m.row_has(first, "QHello from the OO-2."));
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
