@@ -1,11 +1,20 @@
 # OODOS 2.7: Basic 1.0, Undo and Redo, an idle CPU, and the `/` switches removed #
 
-**Prepared, not released.** The owner accepted 2.7 beta build 48 on 2026-12-11 ("looks good"), with the Mac app 1.3.1
-beta, and the release was prepared that day on branch `release/2.7`, as oocs `docs/releases.md` step 1 says: main
-(e865f25, the beta as accepted) merged in, "beta" dropped, `OSVF_DEV` cleared, the next build. Not merged, not tagged,
-not uploaded to `oo-2/oodos/2.7/`, and `latest.json` still names 2.6.1: the owner's final look (step 7) and the release
-wait on the owner's word. **The Mac app 1.3.1 accompanies it** (ooe-6502 `release/mac-1.3.1`): 2.7's Basic turns the
-card's Caps Lock on as it starts, which 1.3 left out of step with the Mac's.
+**Released and published, 2026-12-11, on the owner's word.** The owner accepted 2.7 beta build 48 that day ("looks
+good"), with the Mac app 1.3.1 beta, and the release was prepared on branch `release/2.7`, as oocs `docs/releases.md`
+step 1 says: main (e865f25, the beta as accepted) merged in, "beta" dropped, `OSVF_DEV` cleared, the next build.
+
+- **Tagged** `oodos-2.7` at the branch's head `209dffc`, whose tree is the card's (with this record). Merged into
+  `main` as `c6edbf6`.
+- **On the assets site:** `oo-2/oodos/2.7/` (`oodos2-2.7.img`, `.img.gz`, `.sha256`), fetched back and checked: the
+  `.img.gz` `d0a8da3f78d0a5ba6cfa72161e730b88820bf71e9f41ede6fa5cbdf163bc33ae`, the `.img`
+  `12b122036d8b556e9046bf3dfbdca949c8f8a21cd9a0a87dcdd4bbf5b2e53b99`. The final candidates stay in
+  `oo-2/oodos/candidates/2.7-final/`.
+- **The latest pointer:** `latest.json` names 2.7, with `oodos-v2-latest.img.gz` the 2.7 card; the pointer put up
+  last, then fetched back and checked.
+- **The Mac app 1.3.1 accompanies it,** released with it (`ooe/mac/1.3.1/`; ooe-6502 `release/mac-1.3.1`): 2.7's
+  Basic turns the card's Caps Lock on as it starts, which 1.3 left out of step with the Mac's.
+- **After the release,** `main` moved to 2.8 beta, build 50 (oocs `docs/releases.md` step 0).
 
 **OODOS 2.7, build 49.** `OS_TITLE` "OODOS 2.7", `OS_MINOR` 7, `OS_PATCH` 0 (2.7.0), `OS_DEV` 0, `OS_BUILD` 49 (the next
 after the accepted beta's 48): the banner's first line reads "OODOS 2.7 build 49", `OS_VERSION` returns A `$0207`,
