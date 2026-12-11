@@ -50,17 +50,22 @@ as you left it.
 - **Pause (Break)** ends OOBASIC itself, not BASIC: BASIC comes back and says "Stopped by Break", with no line.
 - A program that runs to its end says "Ended".
 
-A run doesn't write your file. BASIC writes the program to `RUN.BAS` in its own bundle and runs that, so a program
-can be run before it has a name, and `RUN.BAS` keeps the last program run (a second run of an unchanged program
-leaves it as it is, which is quicker). Save your work with **Ctrl+S**. Each run
-starts afresh: `CONT` can't carry on from where one stopped.
+A run doesn't write your file, and doesn't change the program in the window. BASIC writes the program to `RUN.BAS`
+in its own bundle, in line-number order and without blank lines, and runs that, so a program can be run before it has
+a name, and `RUN.BAS` keeps the last program run (a second run of an unchanged program leaves it as it is, which is
+quicker). Save your work with **Ctrl+S**. Each run starts afresh: `CONT` can't carry on from where one stopped.
 
 ## The line tools
 
 Each line must start with a line number from 0 to 65529, be at most 255 characters long, and have a number no other
 line has. **Save** and **Run** check this first: the first fault is named on the status bar ("Line 40 appears
-twice"), the cursor is put on it, and nothing is saved or run. Then the lines are put in number order, and blank
-lines, and lines with only a number, are dropped: the text then shows the program as OOBASIC will hold it.
+twice"), the cursor is put on it, and nothing is saved or run.
+
+OOBASIC holds a program in line-number order, without blank lines or lines with only a number. BASIC never makes the
+text so without asking: if the program has any of these, or lines out of order, Save and Run first ask whether to
+**tidy** it in the window too. **Yes** (Y or Enter) tidies it, then saves or runs; **No** (N) saves exactly the text
+as it is, or runs the tidy copy and leaves the text alone, and isn't asked again until the program is changed or
+another is opened; **Cancel** (Esc) does neither. A Renumber tidies the text first without asking.
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -71,7 +76,7 @@ lines, and lines with only a number, are dropped: the text then shows the progra
 
 The Edit menu has Undo (Ctrl+Z or Alt+Backspace) and Redo (Ctrl+Y or Shift+Alt+Backspace), as in EDIT: Undo takes
 back the last change, and again the one before it, typing a word at a time; Redo makes again what was undone. The
-sort on Save and Run, and a Renumber, are each one step. The Edit menu also has the clipboard (Ctrl+X, Ctrl+C and
+tidy, when you say Yes, and a Renumber are each one step. The Edit menu also has the clipboard (Ctrl+X, Ctrl+C and
 Ctrl+V, or Shift+Del, Ctrl+Ins and Shift+Ins).
 
 The Search menu has Find (Ctrl+F), Find next (F3) and Replace, as in EDIT, with its **Wrap around** box (Alt+W), on
