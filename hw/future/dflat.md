@@ -206,7 +206,8 @@ change in the time a key takes.
   the port draws all 256 characters with `VOP_TEXT` (font 0) into a 1-bit surface and rearranges them into its own
   4 KB font surface. This works, but it costs card memory, and part of the demo's start, which takes about 0.9 s of
   the machine's time from typing `DFDEMO` to its screen. A way to name the console's font as a tile (a handle, or a
-  `VID_LAYER` flag) would remove this. That is an interface change, for the owner.
+  `VID_LAYER` flag) would remove this. That is an interface change, for the owner. OODOS 2.9's font manager is the
+  plan for it: [font-manager.md](font-manager.md).
 - **No blocking wait for input with a timeout** was used: D-Flat's timers need the loop to keep running, so the port
   polled with `proc_yield`. OODOS 2.7's `IN_WAIT` is that wait, and the port sleeps in it (above, "Idle").
 - **Files.** Ported in the second slice (below). What remains: the dialogs' list boxes are as wide as DOS's 8.3
