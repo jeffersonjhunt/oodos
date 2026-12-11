@@ -42,7 +42,7 @@ is the USB card's firmware 1.1 feature (its feature bit 0). A card or firmware n
 what OODOS knows, and the boot says so. The group is there all
 the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
 
-**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2 at 2.0, 3 at 2.1;
+**Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2 at 2.0, 3 at 2.1, 4 at 2.7;
 `OS_IFACE_TM` and `OS_IFACE_SIO` 1). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
 
 **The calls are the other groups' kind:** a byte or word in A, a block by a pointer in A and Y with its length word
@@ -71,6 +71,9 @@ asks for, so an old program asks for none of them.
 Each event is 16 bytes, timestamped in milliseconds by `TM_MS`'s clock (a sound card's event, when the card had it). The program chooses the kinds at the open
 and changes them with `IN_ENABLE`; a kind not enabled makes no events. It reads with `IN_READ`, waiting or not,
 throws away what is waiting with `IN_FLUSH`, and sees the device's state now (and who owns it) with `IN_STATUS`.
+A program that has other work at set times (a cursor to blink, a clock to tick) waits with `IN_WAIT` (interface 4):
+asleep until an event comes or a number of milliseconds pass, whichever is first, the events left for `IN_READ`. So it
+uses no CPU while nothing happens, and polling the queue in a loop is never needed.
 
 **The queue** holds `IN_QUEUE` events (64; a program doesn't rely on the number). When it is full the newest event is
 dropped and counted (`ISB_LOST`), and the next event put carries `IEF_LOST`, so a program knows its picture of the

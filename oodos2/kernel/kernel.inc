@@ -589,6 +589,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .globalzp dv_p, dv_q
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
+.global in_wait                                                              ; (interface 4) input.s
 .global in_kinds, in_sound                                                   ; (S12e) input.s
 .global tm_open, tm_close, tm_getms, tm_ticks, tm_sleep, tm_info, tm_end
 .global sio_open, sio_close, sio_config, sio_read, sio_write, sio_status, sio_end, sio_irq, so_own

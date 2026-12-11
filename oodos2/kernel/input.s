@@ -732,6 +732,93 @@ in_read:
         sec
         rts
 
+; IN_WAIT: (interface 4: hw/future/input-wait.md) A the most milliseconds to wait (0: none). Until an event is in the
+; queue or the time has passed: its deadline (now + A, on the mirror) on its own kernel stack, as TM_SLEEP keeps its,
+; and each turn asleep on WQ_INPUT with that deadline (k_sleepct), iq_f its condition, so iq_put's wake or the tick at
+; or after the deadline ends the sleep; a source not on its interrupt read by kb_poll and the CPU yielded instead, as
+; IN_READ does. Break or a kill ends the program. A the events waiting (they stay queued, for IN_READ), 0 if the time
+; passed and none came.
+in_wait:
+        .a16
+        .i16
+        pha                            ; the milliseconds
+        ldx     #.loword(in_own)
+        jsr     dv_mine
+        bcc     :+
+        plx
+        rts
+:       A8
+        jsr     k_ms_read              ; X, Y: now
+        A16
+        txa
+        clc
+        adc     1,s
+        tax                            ; the deadline's low word
+        tya
+        adc     #0
+        sta     1,s                    ; its high word, for the milliseconds
+        phx                            ; 1,s and 3,s: the deadline
+@loop:  ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        pla
+        pla
+        jmp     prog_killed
+:       A8
+        jsr     kb_poll                ; (the card read here if it isn't on its interrupt, or the caller's are off)
+        lda     iq_head
+        sec
+        sbc     iq_tail
+        A16
+        and     #$00FF
+        bne     @ret                   ; events waiting: A how many
+        A8
+        jsr     k_ms_read
+        A16
+        txa
+        sec
+        sbc     1,s
+        tya
+        sbc     3,s
+        bmi     :+                     ; now before the deadline
+        lda     #0                     ; the time passed
+        bra     @ret
+:       cli                            ; waiting, with interrupts on
+        A8
+        lda     kb_have
+        and     kb_on
+        cmp     kb_have
+        beq     @sleep
+        A16
+        jsr     k_yield                ; a source polled: the CPU yielded, then the turn again
+        bra     @loop
+@sleep: ILOCK   input                  ; every source on its interrupt: asleep, unless one came since the look
+        lda     iq_tail
+        cmp     iq_head
+        bne     @came
+        stz     iq_f
+        IUNLOCK input
+        A16
+        lda     1,s
+        sta     k_dl
+        lda     3,s
+        sta     k_dl + 2
+        lda     #WQ_INPUT
+        ldx     #.loword(iq_f)
+        jsr     k_sleepct
+        bcc     @loop
+        pla
+        pla
+        jmp     prog_guard             ; the guard changed at the switch: a fault
+@came:  IUNLOCK input
+        A16
+        bra     @loop
+@ret:   plx
+        plx
+        clc
+        rts
+
 ; IN_FLUSH: the events waiting thrown away. A how many.
 in_flush:
         .a16

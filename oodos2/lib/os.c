@@ -729,6 +729,17 @@ unsigned in_config(struct in_config *c)
     return fs_ptr(IN_CONFIG, c, 0);
 }
 
+/* (interface 4) Until an event is queued or ms milliseconds pass: the events waiting, 0 if the time passed. */
+unsigned in_wait(unsigned ms, unsigned *waiting)
+{
+    struct os_regs r;
+    unsigned e = os_call(IN_WAIT, ms, 0, &r);
+
+    if (!e && waiting)
+        *waiting = r.a;
+    return e;
+}
+
 /* Group $13, timing. */
 unsigned tm_open(unsigned timer)
 {

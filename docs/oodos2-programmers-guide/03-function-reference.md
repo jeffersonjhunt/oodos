@@ -3004,8 +3004,8 @@ OODOS 2.0
 
 The USB card's keyboard, mouse and gamepads and the game port, as events in a queue of the program's own, apart from
 the console's keys ([chapter 7](07-devices.md#input)). One owner at a time; the device is put back at its close or
-the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 3 (2:
-`INK_SOUND`; 3, OODOS 2.1: Caps Lock in [`IN_CONFIG`](#os-1206)). The
+the owner's end ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). Interface version 4 (2:
+`INK_SOUND`; 3, OODOS 2.1: Caps Lock in [`IN_CONFIG`](#os-1206); 4, OODOS 2.7: [`IN_WAIT`](#os-1207)). The
 queue also carries the sound card's events, for an
 owner that holds the sound card too and asks for them ([chapter 9](09-sound.md#events)).
 
@@ -3284,6 +3284,47 @@ The settings last until the close or the owner's end, when the open's are put ba
 OODOS 2.0
 
 Caps Lock (`ICW_CAPS`, `ICB_CAPS`, `ICC_ON`, `ICC_NONE`): OODOS 2.1, the input group's interface 3.
+
+#### Status
+
+**built**
+
+<a id="os-1207"></a>
+### $1207 IN_WAIT: wait for an event, or a time
+
+#### Entry
+
+X `$1207`. A the most milliseconds to wait, 0 to 65,535; 0 doesn't wait.
+
+#### Exit
+
+Carry clear. A the events waiting in the queue, 1 or more, as soon as one is there; or 0 if the time passed first. The
+events stay in the queue: [`IN_READ`](#os-1202) takes them, and says what came.
+
+#### Errors
+
+`E_NOTFOUND`: no program has the device open; `E_BUSY`: another has.
+
+#### Side effects
+
+The call waits with interrupts on, asleep: the program uses no CPU until the USB card's interrupt puts an event in
+the queue (a key, a move of the mouse, its buttons or wheel, the game port, a gamepad, a device; the sound card's
+events too, for an owner that asked for them) or the time passes. It comes back within a tick (10 ms) of the time.
+Break ends the program, as it does in `IN_READ`.
+
+For a program that has other work at set times as well as input to wait for: an editor's blinking cursor, a clock,
+an animation's next frame. One that waits for nothing but input reads with `IN_READ`'s `IRF_WAIT`; one that waits
+for nothing but the time, with [`TM_SLEEP`](#os-1304). A program detects the call by `OS_IFACE_IN` 4 or more in
+`OS_VERSION`'s table, or by its `E_NOFUNC` on an earlier OODOS.
+
+#### C
+
+`unsigned in_wait(unsigned ms, unsigned *waiting)`: 0 and the events waiting, 0 if the time passed (`waiting` may be
+0), or the error.
+
+#### Since
+
+OODOS 2.7
 
 #### Status
 

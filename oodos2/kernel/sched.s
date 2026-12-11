@@ -579,13 +579,18 @@ kw_tag: phx
         cmp     2,s                    ; (the tag, under ILOCK's P)
         bne     @next
         jsr     k_wake
+        lda     2,s                    ; (IN_WAIT, hw/future/input-wait.md) the last asleep on it woken (k_wake counts
+        asl     a                      ;   each down): the rest not walked, so a key that wakes an idle program costs
+        tay                            ;   a few records' look, not all K_PROCS
+        lda     k_nslp,y
+        beq     @done
 @next:  txa
         clc
         adc     #PR_SIZE
         tax
         cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
         bcc     @rec
-        IUNLOCK sched
+@done:  IUNLOCK sched
         pla
 kw_none:
         plx

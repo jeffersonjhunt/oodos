@@ -587,17 +587,18 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
 ; (S12a) the device groups: input.s's, time.s's and serial.s's, in os.inc's order.
-IN_OPS          = (IN_CONFIG & $FF) + 1
+IN_OPS          = (IN_WAIT & $FF) + 1
 TM_OPS          = (TM_INFO & $FF) + 1
 SIO_OPS         = (SIO_STATUS & $FF) + 1
 g_in:           .word   .loword(in_open), .loword(in_close), .loword(in_read), .loword(in_flush)
                 .word   .loword(in_status), .loword(in_enable), .loword(in_config)
+                .word   .loword(in_wait)       ; (interface 4)
 g_tm:           .word   .loword(tm_open), .loword(tm_close), .loword(tm_getms), .loword(tm_ticks)
                 .word   .loword(tm_sleep), .loword(tm_info)
 g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_config), .loword(sio_read)
                 .word   .loword(sio_write), .loword(sio_status)
         .assert IN_CLOSE = $1201 && IN_READ = $1202 && IN_FLUSH = $1203 && IN_STATUS = $1204, error, "g_in"
-        .assert IN_ENABLE = $1205 && IN_CONFIG = $1206, error, "g_in"
+        .assert IN_ENABLE = $1205 && IN_CONFIG = $1206 && IN_WAIT = $1207, error, "g_in"
         .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"

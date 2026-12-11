@@ -116,6 +116,8 @@ IN_FLUSH        = $1203                ; the events waiting thrown away; A how m
 IN_STATUS       = $1204                ; the device's state (ISB_); anyone may ask
 IN_ENABLE       = $1205                ; the kinds of event wanted: A INK_ bits; A the kinds now
 IN_CONFIG       = $1206                ; the keyboard's repeat, layout and lights, the mouse's mode (ICB_)
+IN_WAIT         = $1207                ; (interface 4) wait until an event is queued or A milliseconds pass; A the
+                                       ;   events waiting, 0 if the time passed (they stay queued, for IN_READ)
 ; group $13, timing (S12a): the clocks, a sleep, and the VIA's timer 1 for the program's own use
 TM_OPEN         = $1300                ; own a timer: A TM_T1; then its registers are the program's
 TM_CLOSE        = $1301                ; give it back, its registers put back: A TM_T1
@@ -143,7 +145,8 @@ OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (e
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
 OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
-OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
+OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
+                                       ; 4: IN_WAIT, OODOS 2.7)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
 
