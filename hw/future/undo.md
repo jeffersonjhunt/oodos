@@ -1,7 +1,7 @@
 # Undo and redo in D-Flat's edit box #
 
-A design for undo and redo of many steps in D-Flat's edit box on the OO-2, for EDIT and the BASIC IDE. **Design
-only** (the owner approved writing it, 2026-12-10): nothing is built until the owner decides. Each section gives its
+A design for undo and redo of many steps in D-Flat's edit box on the OO-2, for EDIT and the BASIC IDE. **Design**
+(the owner approved writing it, 2026-12-10, and decided it the same day: section 7). Each section gives its
 recommendation first; the questions are at the end.
 
 Written 2026-12-10 against oodos `main` at `63fd921` (OODOS 2.6: D-Flat in `oodos2/dflat`, EDIT 1.0 in
@@ -404,6 +404,11 @@ reach the machine rather than macOS. Then the owner tries it (step 7).
 Milestones 1 and 2 could be one branch; two keep the GPL change on its own, which is easier to read.
 
 ## 7. Questions for the owner ##
+
+**Decided (the owner, 2026-12-10):** yes to all ten, as recommended. With one addition on the Mac app's side: the
+app maps the Mac's Command shortcuts (Cmd-Z, Cmd-Y and the like) to the machine's Control keys (Ctrl+Z, Ctrl+Y), and
+the mapping is configurable in the app's settings. That is ooe-6502's work, not D-Flat's; D-Flat still takes Ctrl+Z
+and Ctrl+Y as above. Built after the EDIT speed work merges, for OODOS 2.7.
 
 1. **The design:** a log of changes in D-Flat (MIT), one per document, in a new `CODE5` segment, with EDIT's GPL
    code changed only by its menu item, `PrepEditMenu` and its help? *Recommended: yes.*
