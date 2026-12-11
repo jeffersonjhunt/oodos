@@ -99,6 +99,16 @@
 #define ALT_9      (0x80+OFFSET)
 #define ALT_0      (0x81+OFFSET)
 #define ALT_HYPHEN  (130+OFFSET)
+#ifdef OODOS2
+/* (the OO-2's port) keys the PC's BIOS gave codes that D-Flat's scan-code
+   rule (0x1000 | scan | 0x80) made the same as Alt with a letter (Ctrl+Dn's
+   0x91 was Alt+W, Ctrl+Del's 0x93 Alt+R), and one it gave none for: codes of
+   their own, from values no key gives (Alt with ',', '.' and '/', which the
+   port doesn't give) */
+#define CTRL_DN      (0xb3+OFFSET)
+#define CTRL_DEL     (0xb4+OFFSET)
+#define SHIFT_ALT_BS (0xb5+OFFSET)
+#endif
 
 #define RIGHTSHIFT 0x01
 #define LEFTSHIFT  0x02

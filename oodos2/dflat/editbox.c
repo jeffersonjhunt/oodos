@@ -452,6 +452,22 @@ static int DoScrolling(WINDOW wnd, int c, PARAM p2)
     SendMessage(wnd, KEYBOARD_CURSOR, WndCol, wnd->WndRow);
     return TRUE;
 }
+#ifdef OODOS2
+/* (the OO-2's port) strlen(cp), cp in the text: from the last line's start
+   (TextPointers, which every change to the text keeps) when cp is before it,
+   so a key typed or deleted near the top of a long file doesn't scan all the
+   rest of it for its end (some 55 ms of each key in a 40 KB file) */
+static unsigned RestLength(WINDOW wnd, char *cp)
+{
+	if (wnd->wlines > 0)	{
+		char *last = (char *)TextLine(wnd, wnd->wlines-1);
+		if (last > cp)
+			return (unsigned)(last-cp) + strlen(last);
+	}
+	return strlen(cp);
+}
+#endif
+
 /* -------------- Del key ---------------- */
 static void DelKey(WINDOW wnd)
 {
@@ -464,7 +480,12 @@ static void DelKey(WINDOW wnd)
     }
     if (isMultiLine(wnd) && *currchar == '\n' && *(currchar+1) == '\0')
         return;
+#ifdef OODOS2
+	/* (the OO-2's port) the same move, its length found quickly */
+    memmove(currchar, currchar+1, RestLength(wnd, currchar+1)+1);
+#else
     strcpy(currchar, currchar+1);
+#endif
     if (repaint)    {
         BuildTextPointers(wnd);
         SendMessage(wnd, PAINT, 0, 0);
@@ -547,7 +568,12 @@ static void KeyTyped(WINDOW wnd, int c)
             wnd->text[wnd->textlen-1] = '\0';
             currchar = CurrChar;
         }
+#ifdef OODOS2
+		/* (the OO-2's port) the rest's length found quickly */
+        memmove(currchar+1, currchar, RestLength(wnd, currchar)+1);
+#else
         memmove(currchar+1, currchar, strlen(currchar)+1);
+#endif
         ModTextPointers(wnd, wnd->CurrLine+1, 1);
         if (isMultiLine(wnd) && wnd->wlines > 1)
             wnd->textwidth = max(wnd->textwidth,

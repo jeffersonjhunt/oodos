@@ -66,7 +66,8 @@ static const unsigned char letter_sc[26] = {
 /* The editing keys, USB's $49-$52 (Insert, Home, Page Up, Delete, End, Page Down, Right, Left, Down, Up): their scan
  * codes, and with Ctrl held (0: the plain one). */
 static const unsigned char nav_sc[10] = { 0x52, 0x47, 0x49, 0x53, 0x4F, 0x51, 0x4D, 0x4B, 0x50, 0x48 };
-static const unsigned char nav_ctrl[10] = { 0, 0x77, 0x84, 0x93, 0x75, 0x76, 0x74, 0x73, 0x91, 0x8D };
+static const unsigned char nav_ctrl[10] = { 0, 0x77, 0x84, 0x93, 0x75, 0x76, 0x74, 0x73, 0x91, 0x8D }; /* (Ins, Del and
+                                                                                        Dn with Ctrl: nav()) */
 /* The keypad's 1-9, 0 and . without Num Lock: which editing key each is (an index into nav_sc, or 10 for none). */
 static const unsigned char kp_nav[11] = { 4, 8, 5, 7, 10, 6, 1, 9, 2, 0, 3 };
 
@@ -76,6 +77,11 @@ static int nav(unsigned i)
         return 0;
     if (i == 0 && (mods & M_CTRL))
         return CTRL_INS;
+    /* Ctrl+Del and Ctrl+Dn: codes of their own (keys.h), not the BIOS's, which D-Flat's rule made Alt+R and Alt+W */
+    if (i == 3 && (mods & M_CTRL))
+        return CTRL_DEL;
+    if (i == 8 && (mods & M_CTRL))
+        return CTRL_DN;
     if ((mods & M_CTRL) && nav_ctrl[i])
         return EXT(nav_ctrl[i]);
     return EXT(nav_sc[i]);
@@ -107,7 +113,7 @@ static int keycode(const struct in_event *e)
         if (u == U_EQUAL)
             return EXT(0x83);
         if (u == U_BS)
-            return ALT_BS;
+            return (mods & M_SHIFT) ? SHIFT_ALT_BS : ALT_BS;
         if (u == U_INS + 3)             /* Delete */
             return ALT_DEL;
     }
@@ -331,7 +337,11 @@ void dfp_poll(void)
             if (e->kind == IEK_KEY) {
                 unsigned was = mods;
                 mods = e->mods;
-                if (!(e->flags & IEF_UP))
+                /* A key held: its repeats come at the keyboard's rate, and one that comes while D-Flat hasn't yet
+                 * taken the key before is dropped, so a key that takes longer than the repeat to act on doesn't go
+                 * on acting after it is let go (the PC's BIOS buffer was emptied after each such key, for the same
+                 * end: message.c's clearBIOSbuffer) */
+                if (!(e->flags & IEF_UP) && !((e->flags & IEF_REPEAT) && kq_in != kq_out))
                     putkey(keycode(e));
                 if (mods != was)
                     break;
