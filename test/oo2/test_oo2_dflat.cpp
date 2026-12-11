@@ -2589,6 +2589,45 @@ TEST(edit_search_time_over_a_large_file_is_measured)
     edit_quit(m, false);
 }
 
+// Guards EDIT asleep while nothing happens (hw/future/input-wait.md). Before OODOS 2.7 the port's idle only yielded the
+// CPU, so EDIT with nothing to do kept it busy. Now it sleeps in IN_WAIT until an event, D-Flat's next timer or the
+// cursor's next blink: left alone 2 s, the CPU idles most of the time, and the cursor still blinks and the status
+// line's clock still ticks. The CPU's idle share is said (sampled every 250 us: k_cur 0, its idle context).
+TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its_clock)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.rig.run_for(ms(500));
+    const auto cur = m.rig.label_long("k_cur");
+    REQUIRE(cur.has_value());
+    unsigned idle = 0, samples = 0, blinks = 0, ticks = 0;
+    unsigned depth = m.sprite(1).depth;
+    std::string clock = m.row(status).substr(COLS - 8);
+    for (unsigned t = 0; t < 2000; t += 10)
+    {
+        for (unsigned k = 0; k < 40; ++k)
+        {
+            m.rig.run_for(us(250));
+            ++samples;
+            idle += m.word(*cur) == 0;
+        }
+        const unsigned d = m.sprite(1).depth;
+        blinks += d != depth;
+        depth = d;
+        const std::string c = m.row(status).substr(COLS - 8);
+        ticks += c != clock;
+        clock = c;
+    }
+    std::printf("  EDIT left alone 2 s: the CPU idle %.1f%% of the time (%u samples); the cursor changed %u times, the "
+                "clock %u\n", 100.0 * idle / samples, samples, blinks, ticks);
+    CHECK(idle * 2 > samples); // asleep most of the time (yielding, it was never idle)
+    CHECK(blinks >= 4);        // 270 ms shown, 270 hidden: some 7 changes in 2 s
+    CHECK(ticks >= 1);         // the clock's colon, each second
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

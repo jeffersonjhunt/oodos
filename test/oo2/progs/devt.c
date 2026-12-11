@@ -8,6 +8,7 @@
  *   ie KINDS          in_enable        if                 in_flush
  *   ir MAX WAIT       in_read: "ir: e=E n=N", then a line an event "ev KIND FLAGS UNIT MODS TIME CODE X Y Z CHAR"
  *   is                in_status        ik WHICH REPEAT LAYOUT LEDS MOUSE MAXX MAXY   in_config
+ *   iw MS             (interface 4) in_wait: "iw: e=E n=N ms=M", N the events waiting, M the milliseconds by tm_ms
  *   kc WHICH CAPS     (interface 3) in_config with the settings as read, then WHICH and CAPS (ICB_CAPS) set:
  *                     "kc: e=E caps=C leds=L"; k12 the same with the block's length 2.0's, 12 (os_call)
  *   cs                con_status       cg                 con_getc
@@ -195,6 +196,13 @@ static void one(char *c)
         for (i = 0; !e && i < n; i++)
             ev(&evs[i]);
         return;
+    } else if (is(w, "iw")) {
+        unsigned ms = (unsigned)num(&c);
+        unsigned long t0 = tm_ms();
+        e = in_wait(ms, &n);
+        kv("iw: e=", e);
+        kv(" n=", n);
+        kv(" ms=", (unsigned)(tm_ms() - t0));
     } else if (is(w, "is")) {
         struct in_status s;
         s.len = sizeof s;

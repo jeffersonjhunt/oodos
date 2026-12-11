@@ -740,6 +740,98 @@ TEST(sio_read_and_in_read_sleep_until_their_data_comes_and_break_ends_each)
     CHECK(m.settled());
 }
 
+// ---- IN_WAIT (the input group's interface 4: hw/future/input-wait.md) ----------------------------------------
+
+namespace
+{
+    /// A field of DEVT's line, in hex ("n=1F"), as devt.c writes them.
+    unsigned hexf(const std::string &line, const std::string &key)
+    {
+        const size_t f = line.find(key);
+        REQUIRE(f != std::string::npos);
+        return static_cast<unsigned>(std::stoul(line.substr(f + key.size()), nullptr, 16));
+    }
+} // namespace
+
+TEST(in_wait_returns_on_a_key_a_mouse_move_a_button_or_its_time_asleep_meanwhile)
+{
+    // DEVT (ID 5) beside SPIN (4): IN_WAIT before the open (E_NOTFOUND); with 0 (no wait); with 300 and 50 ms and
+    // nothing coming (0 events, at least that long, the time it took said); then with 5 s, ended by a key, a mouse
+    // move and a mouse button, each time with the event still queued for IN_READ (read 50 ms on, so that the key's
+    // release, which may come in a later pass, is read with it); asleep on the input queue
+    // meanwhile, switched out by a wait and not a yield. Then Break while it waits. Fails if the call polls, returns
+    // early, misses the mouse's interrupt or the key's, or takes the events.
+    Wait m;
+    m.begin("start " + CMD + "SPIN.816\nrun " + CMD +
+            "DEVT.816 iw 5;io 3 0;iw 0;sync 1;iw 300;iw 50;sync 2;iw 5000;sl 50;ir 8 0;sync 3;iw 5000;sl 50;ir 8 0;"
+            "sync 4;iw 5000;sl 50;ir 8 0;iw 60000;ic\nkill 4\nwait 4\n");
+    const uint32_t go = m.devt_go();
+    CHECK(hexf(m.line("iw: "), "e=") == 4); // E_NOTFOUND: not open
+    CHECK(m.line("io: ") == "io: e=0");
+    const std::string now = m.line("iw: ");
+    CHECK(hexf(now, "e=") == 0);
+    CHECK(hexf(now, "n=") == 0);
+    // The timeouts, with SPIN beside: asleep, not yielding.
+    m.sync(1);
+    m.seen_sw.clear();
+    m.rig.poke_physical(go, 1);
+    REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_INPUT); }, 2000));
+    m.run_ms(100);
+    CHECK(m.asleep_on(5, WQ_INPUT));
+    for (const unsigned want : {300u, 50u})
+    {
+        const std::string l = m.line("iw: ");
+        CHECK(hexf(l, "e=") == 0);
+        CHECK(hexf(l, "n=") == 0);
+        const unsigned took = hexf(l, "ms=");
+        CHECK(took >= want);
+        std::printf("  IN_WAIT %u ms, nothing coming: back after %u ms by TM_MS (beside SPIN)\n", want, took);
+    }
+    CHECK(m.switched(5, TR_WAIT));
+    CHECK(!m.switched(5, TR_YIELD));
+    CHECK(m.switched_to(4));
+    // A key, a mouse move, a mouse button: each ends the wait at once, its event left for IN_READ.
+    struct Wake
+    {
+        const char *what;
+        unsigned kind;
+    };
+    const Wake wakes[] = {{"a key", 1}, {"a mouse move", 2}, {"a mouse button", 2}};
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        m.sync(2 + i);
+        m.rig.poke_physical(go, static_cast<uint8_t>(2 + i));
+        REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_INPUT); }, 2000));
+        m.run_ms(200);
+        CHECK(m.asleep_on(5, WQ_INPUT));
+        if (i == 0)
+        {
+            REQUIRE(m.rig.usb_key(0x04, true)); // A, pressed and let go
+            m.rig.usb_key(0x04, false);
+        }
+        else if (i == 1)
+            m.rig.session().usb()->mouse_move(5, -3);
+        else
+            m.rig.session().usb()->mouse_buttons(1);
+        const std::string l = m.line("iw: ");
+        CHECK(hexf(l, "e=") == 0);
+        CHECK(hexf(l, "n=") >= 1);
+        CHECK(hexf(l, "ms=") < 5000);
+        std::printf("  IN_WAIT 5,000 ms, %s after about 200: back after %u ms, %u waiting\n", wakes[i].what,
+                    hexf(l, "ms="), hexf(l, "n="));
+        const std::string r = m.line("ir: ");
+        CHECK(hexf(r, "n=") >= 1);
+        CHECK(hexf(m.line("ev "), "ev ") == wakes[i].kind);
+    }
+    // Break while it waits.
+    REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_INPUT); }, 5000));
+    m.brk();
+    REQUIRE(m.until("run: code " + std::to_string(E_BREAK), 5000));
+    const std::string o = m.finish();
+    CHECK(said_line(o, "wait: id 4 code " + std::to_string(E_BREAK)));
+    CHECK(m.settled());
+}
+
 // ---- P6c (hw/future/p6.md, section 8): the cards --------------------------------------------------------------
 
 // ---- P6c 1: VOP_VSYNC asleep -----------------------------------------------------------------------------------

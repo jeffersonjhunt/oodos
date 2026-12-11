@@ -76,6 +76,25 @@ static void counttimers(void)
             countdown(clocktimer);
     }
 }
+
+/* (the OO-2's port, hw/future/input-wait.md) the ticks until the soonest
+   running timer runs out, -1 if none runs: how long an idle pass may sleep
+   (port/oo2input.c's dfp_idle). 0 in a handshake: the caller is busy (EDIT
+   loading a file lets messages flow every 16 lines) and wants the pass back
+   at once, not a sleep */
+int dfp_timer_ticks(void)
+{
+    int n = -1;
+    if (handshaking)
+        return 0;
+    if (timer_running(doubletimer))
+        n = doubletimer;
+    if (timer_running(delaytimer) && (n < 0 || delaytimer < n))
+        n = delaytimer;
+    if (timer_running(clocktimer) && (n < 0 || clocktimer < n))
+        n = clocktimer;
+    return n;
+}
 #else
 static void interrupt far newkeyboard(void)
 {

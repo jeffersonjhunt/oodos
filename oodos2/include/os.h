@@ -98,6 +98,7 @@
 #define IN_STATUS       0x1204u /* the device's state, into a struct in_status */
 #define IN_ENABLE       0x1205u /* the kinds of event wanted */
 #define IN_CONFIG       0x1206u /* the keyboard's repeat, layout and lights, the mouse's mode */
+#define IN_WAIT         0x1207u /* (interface 4) until an event is queued or the milliseconds pass: the events waiting */
 #define TM_OPEN         0x1300u /* (S12a) own the VIA's timer 1 */
 #define TM_CLOSE        0x1301u /* give it back */
 #define TM_MS           0x1302u /* the milliseconds since the machine started */
@@ -120,7 +121,8 @@
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
 #define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
-#define OS_IFACE_IN     3u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1) */
+#define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
+                                   4: IN_WAIT, 2.7) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
 
@@ -816,6 +818,7 @@ unsigned in_flush(unsigned *thrown);
 unsigned in_status(struct in_status *s);        /* s->len set to sizeof first */
 unsigned in_enable(unsigned kinds, unsigned *now);
 unsigned in_config(struct in_config *c);        /* c->which and the fields it names set first */
+unsigned in_wait(unsigned ms, unsigned *waiting); /* (interface 4) the events waiting, 0 if the time passed */
 
 /* Group $13, timing. */
 unsigned tm_open(unsigned timer);

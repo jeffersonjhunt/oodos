@@ -53,7 +53,9 @@ void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr); /* a rectangl
 void dfp_poll(void);                    /* the input device's events taken in: once a pass of collect_events */
 void dfp_waitmouse(void);               /* until the mouse's buttons are up, as the card has them (WAITMOUSE) */
 int dfp_ticks(void);                    /* the 18.2 Hz ticks since the last call, for D-Flat's timers */
-void dfp_idle(void);                    /* nothing to do: the CPU given up for the rest of the slice */
+void dfp_idle(void);                    /* nothing to do: asleep until input, a timer or the cursor's blink */
+unsigned long dfp_blink_ms(void);       /* the milliseconds until the cursor's blink changes, or ~0 if it doesn't */
+int dfp_timer_ticks(void);              /* (message.c) the ticks until D-Flat's soonest timer runs out, -1 none */
 unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
 void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
 int dfp_busy(int on);                   /* the pointer an hourglass (1) or the arrow (0); the setting before */

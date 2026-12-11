@@ -94,6 +94,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.
 | `unsigned in_status(struct in_status *s)` | [`$1204 IN_STATUS`](03-function-reference.md#os-1204) | 0, or the error; `s->len` set to `sizeof *s` (or less) first |
 | `unsigned in_enable(unsigned kinds, unsigned *now)` | [`$1205 IN_ENABLE`](03-function-reference.md#os-1205) | 0, and the kinds now (if `now` isn't 0), or the error |
 | `unsigned in_config(struct in_config *c)` | [`$1206 IN_CONFIG`](03-function-reference.md#os-1206) | 0, and every field as it is now, or the error; `c->which` and the fields it names set first |
+| `unsigned in_wait(unsigned ms, unsigned *waiting)` | [`$1207 IN_WAIT`](03-function-reference.md#os-1207) | 0, and the events waiting in `*waiting` (0 if the time passed), or the error (interface 4) |
 | `unsigned tm_open(unsigned timer)` | [`$1300 TM_OPEN`](03-function-reference.md#os-1300) | 0, or the error; `timer` `TM_T1` |
 | `unsigned tm_close(unsigned timer)` | [`$1301 TM_CLOSE`](03-function-reference.md#os-1301) | 0, or the error |
 | `unsigned long tm_ms(void)` | [`$1302 TM_MS`](03-function-reference.md#os-1302) | the milliseconds since the machine started |

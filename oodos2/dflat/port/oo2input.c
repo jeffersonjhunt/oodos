@@ -15,6 +15,8 @@
  *   taken in order, a pass stopping at each change, so a press and release read together reach D-Flat both, in turn.
  *   WAITMOUSE asks the card's buttons now (IN_STATUS), since the port's note of them waits for the next pass.
  * - D-Flat's timers count the PC's ticks, 18.2 a second: they are counted down here from TM_MS's milliseconds.
+ * - Idle, it sleeps in IN_WAIT (OODOS 2.7, the input group's interface 4) until an event, D-Flat's next timer or the
+ *   cursor's next blink (the port's change: hw/future/input-wait.md).
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
  */
@@ -400,9 +402,39 @@ int dfp_ticks(void)
     return n;
 }
 
+/* Nothing to do (hw/future/input-wait.md): asleep in IN_WAIT until an event comes, D-Flat's soonest timer runs out
+ * (its ticks counted on from where dfp_ticks left off), the cursor's blink changes, or IDLE_MS pass. The CPU only
+ * yielded, as before 2.7, while the port still holds something for D-Flat (events read and not yet passed, keys
+ * queued), with the device not open, or on an OODOS without IN_WAIT. */
+#define IDLE_MS 1000
+static int no_wait;                     /* IN_WAIT gave E_NOFUNC: an OODOS before the input group's interface 4 */
+
 void dfp_idle(void)
 {
-    proc_yield();
+    unsigned long ms = IDLE_MS, t, past;
+    int ticks;
+
+    if (!opened || no_wait || ev_at != ev_n || kq_in != kq_out) {
+        proc_yield();
+        return;
+    }
+    ticks = dfp_timer_ticks();
+    if (ticks >= 0) {
+        t = (unsigned long)ticks * 55;
+        past = spare_ms + (last_ms ? tm_ms() - last_ms : 0);
+        t = t > past ? t - past : 0;
+        if (t < ms)
+            ms = t;
+    }
+    t = dfp_blink_ms();
+    if (t < ms)
+        ms = t;
+    if (ms == 0)
+        proc_yield();
+    else if (in_wait((unsigned)ms, 0) == E_NOFUNC) {
+        no_wait = 1;
+        proc_yield();
+    }
 }
 
 /* ---- console.c's last: Alt+ keys back to their letters ---- */

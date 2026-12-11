@@ -729,6 +729,15 @@
   "status": "built"
  },
  {
+  "number": "$1207",
+  "name": "IN_WAIT",
+  "documented": true,
+  "anchor": "os-1207",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.7",
+  "status": "built"
+ },
+ {
   "number": "$1300",
   "name": "TM_OPEN",
   "documented": true,
