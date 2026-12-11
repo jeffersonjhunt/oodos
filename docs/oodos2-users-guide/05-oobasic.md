@@ -52,9 +52,11 @@ OOBASIC [name] [-F:n] [-S:n] [-C:n] [-M:n]
 
 Any other switch with a `:`, or a number out of range, is `Error detected in command line`, and the prompt comes back.
 
-**Since 2.6** the switches start with `-`. **Deprecated:** the older `/F:n`, `/S:n`, `/C:n` and `/M:n` still work in
-2.6, and are removed in 2.7 (on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
-Deprecations](../../hw/future/freeze-2.0.md#deprecations)).
+**Since 2.6** the switches start with `-`. **Removed in 2.7:** the older `/F:n`, `/S:n`, `/C:n` and `/M:n`, deprecated
+since 2.5 (on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
+Deprecations](../../hw/future/freeze-2.0.md#deprecations)). A `/F:3` is now part of the name: `OOBASIC GAME.BAS /F:3`
+looks for a program called `GAME.BAS /F:3` and says `File not found`, and `OOBASIC /F:3` alone says `Bad file name`.
+After a switch, a `/` is `Error detected in command line`.
 
 Started with `&`, OOBASIC waits, with nothing on the screen, until [`FG`](03-commands.md#sh-fg) brings it up
 ([chapter 2](02-volumes-and-programs.md#jobs)).
@@ -300,10 +302,10 @@ saved there loads and runs here, but for these:
 - **Pause as Ctrl-Break.** Use ^C.
 - **SHELL, ENVIRON, ENVIRON$ and IOCTL$** (pp. 317-321, 81-86, 139-141): Syntax error.
 - **IOCTL** (pp. 139-141): Advanced feature, as in the 1983 source.
-- **`/D`,** and double-precision ATN, COS, EXP, LOG, SIN, SQR and TAN: they are single precision.
+- **GW-BASIC's `/D` switch** (there's no `-D`), and double-precision ATN, COS, EXP, LOG, SIN, SQR and TAN: they are single precision.
 - **`DELETE 100-`,** to the program's end (p. 68): name the last line.
 - **`<` and `>`** for OOBASIC's own input and output, and EOF(0) (p. 87).
-- `/M:`'s second value; Ctrl-PrtSc; Alt with the keypad's digits; OPEN "COM2:..."'s PE; USB gamepads as joysticks.
+- `-M:`'s second value; Ctrl-PrtSc; Alt with the keypad's digits; OPEN "COM2:..."'s PE; USB gamepads as joysticks.
 
 Cassette BASIC's statements (MOTOR, CAS1:) aren't there, as they aren't in Advanced BASIC.
 

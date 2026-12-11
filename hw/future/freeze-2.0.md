@@ -376,9 +376,9 @@ path.
 |---|---|
 | 2.5 | EDIT takes `-R`, `-B`, `-I`, `-H` and `-?`, and a word starting with `/` is a file (EDIT was new in 2.5, so nothing that worked before is lost). Every other `/` switch is marked deprecated in the books. Nothing else in the code changes. |
 | 2.6 | Each deprecated switch gets its `-` form beside the `/` one, with the shell's version raised for the shell's commands. **Done for MOUNT** (branch `feat/dash-switches`): `-RO`, `-U:n`, `-F:format` and `-D`, in either case, the shell 6; the `/` forms work as before. **Done for OOBASIC:** `-F:n`, `-S:n`, `-C:n` and `-M:n`, made in oobasic's repository and on the card with `OOBASIC_PIN` at oobasic main dd611cb; chapter 5 of the User's Guide shows them. No other `/` switch was found on the card: the shell's other commands take none, and EDIT has only `-` ones. |
-| 2.7 | The `/` forms are removed. |
+| 2.7 | The `/` forms are removed. **Done for MOUNT** (branch `chore/drop-slash-switches`): a word starting with `/` is never a switch, as `/` starts a path; after `FILE` it is refused as an unknown word (`MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)`, nothing mounted), and in `FILE`'s place it is the file's path (`MOUNT X: /D` says `MOUNT: /D: not found`), the shell 7; the `-` forms work as in 2.6. **Done for OOBASIC:** made in oobasic's repository (branch `chore/drop-slash-switches`) and on the card with `OOBASIC_PIN` at oobasic main 9bd535f; before the first switch a `/` is part of the program's name (`OOBASIC X.BAS /F:3` says `File not found`, `OOBASIC /F:3` `Bad file name`), after one it is `Error detected in command line`. Chapters 3 and 5 of the User's Guide say so. |
 
-The deprecated `/` switches (2.5), each marked in the [User's Guide](../../docs/oodos2-users-guide/README.md):
+The deprecated `/` switches (2.5), removed in 2.7, each marked in the [User's Guide](../../docs/oodos2-users-guide/README.md):
 
 - the shell's `MOUNT`: `/RO`, `/U:n`, `/F:format` and `/D`;
 - `OOBASIC` on the system card: `/F:n`, `/S:n`, `/C:n` and `/M:n` (oobasic's repository makes the change; OODOS
