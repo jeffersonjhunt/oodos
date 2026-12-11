@@ -477,6 +477,14 @@ void ClearWindow(WINDOW wnd, RECT *rcc, int clrchar)
 
 /* ------ compute the logical line length of a window ------ */
 int LineLength(char *ln)
+#ifdef OODOS2
+{
+	/* (the OO-2's port) the same count in one pass (port/oo2str.s):
+	   oocc's strchr is slow, and an edit box asks this several times
+	   for each key */
+	return dfp_linelength(ln);
+}
+#else
 {
     int len = strlen(ln);
     char *cp = ln;
@@ -491,6 +499,7 @@ int LineLength(char *ln)
     }
     return len;
 }
+#endif
 
 void InitWindowColors(WINDOW wnd)
 {

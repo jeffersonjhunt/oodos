@@ -58,6 +58,14 @@ unsigned dfp_text_surface(void);        /* the text surface's number (a test rea
 void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
 int dfp_busy(int on);                   /* the pointer an hourglass (1) or the arrow (0); the setting before */
 
+/* ---- a faster strlen and strncpy (port/oo2str.s): the same functions, some three times quicker than the library's ---- */
+size_t dfp_strlen(const char *s);
+char *dfp_strncpy(char *s1, const char *s2, size_t n);
+int dfp_linelength(const char *s);       /* window.c's LineLength */
+int dfp_cells(int *ln, const unsigned char *s, int attr); /* video.c's wputs's cells, up to a colour code */
+#define strlen(s)          dfp_strlen(s)
+#define strncpy(a, b, n)   dfp_strncpy(a, b, n)
+
 /* ---- dir.h's calls, on OODOS's (port/oo2dos.c, port/oo2dir.c; getcwd and chdir are unistd.h's) ---- */
 int getdisk(void);
 void setdisk(int);

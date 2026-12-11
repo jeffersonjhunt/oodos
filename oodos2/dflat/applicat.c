@@ -337,6 +337,27 @@ static int CloseWindowMsg(WINDOW wnd)
     return rtn;
 }
 
+#ifdef OODOS2
+/* (the OO-2's port) the focus to the top visible document window (the last
+   child but the menu bar and status bar), or to its child that had it */
+static void FocusTopDocument(WINDOW wnd)
+{
+	WINDOW cwnd = LastWindow(wnd);
+	while (cwnd != NULL)	{
+		if (isVisible(cwnd) && GetClass(cwnd) != MENUBAR &&
+				GetClass(cwnd) != STATUSBAR)
+			break;
+		cwnd = PrevWindow(cwnd);
+	}
+	if (cwnd != NULL)	{
+		while (cwnd->childfocus != NULL)
+			cwnd = cwnd->childfocus;
+		if (cwnd->condition != ISCLOSING)
+			SendMessage(cwnd, SETFOCUS, TRUE, 0);
+	}
+}
+#endif
+
 /* --- APPLICATION Window Class window processing module --- */
 int ApplicationProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
@@ -347,6 +368,19 @@ int ApplicationProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             if (wnd == inFocus)
                 inFocus = NULL;
             break;
+#ifdef OODOS2
+        case SHOW_WINDOW:	{
+			/* (the OO-2's port) the application window hidden while it
+			   had the focus (a click on it, then sizing it, which hides
+			   and shows it) left the focus with no window, so every key
+			   went nowhere: shown again with none, the top document
+			   window gets it */
+			int rtn = BaseWndProc(APPLICATION, wnd, msg, p1, p2);
+			if (inFocus == NULL && isVisible(wnd))
+				FocusTopDocument(wnd);
+			return rtn;
+		}
+#endif
         case ADDSTATUS:
             AddStatusMsg(wnd, p1);
             return TRUE;

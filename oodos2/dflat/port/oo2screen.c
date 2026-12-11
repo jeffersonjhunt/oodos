@@ -277,7 +277,9 @@ void dfp_sync(void)
     }
     if (cur_x != shown_cx || cur_y != shown_cy || cur_hidden != shown_chid)
         blink_at = now;
-    on = !cur_hidden && in && ((now - blink_at) / BLINK_MS) % 2 == 0;
+    /* (now - blink_at) / BLINK_MS, even or odd: the 32-bit division only once the blink is past its second phase */
+    on = now - blink_at < BLINK_MS ? 1 : now - blink_at < 2 * BLINK_MS ? 0 : ((now - blink_at) / BLINK_MS) % 2 == 0;
+    on = on && !cur_hidden && in;
     if (cur_x != shown_cx || cur_y != shown_cy || on != shown_con) {
         sprite(1, IMG_CURSOR, cur_x * 8, cur_y * 16, on, 0);
         shown_cx = cur_x;
@@ -374,7 +376,9 @@ void dfp_fromscreen(void *bf, unsigned off, unsigned len)
             *b++ = *at(cells, off++);
 }
 
-/* As the video BIOS's scroll by a line: the rectangle's rows moved up (or down), the row left blank in `attr`. */
+/* As the video BIOS's scroll by a line: the rectangle's rows moved up (or down), the row left blank in `attr`. When
+ * the surface is in one bank, as it nearly always is, each row is one memcpy and the blank row another (a cell at a
+ * time, this was some 16 ms of an edit box's scroll by a line). */
 void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr)
 {
     static unsigned char row[ROWBYTES];
@@ -383,6 +387,24 @@ void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr)
 
     if (lf < 0 || tp < 0 || rt >= DFP_COLS || bt >= DFP_ROWS || lf > rt || tp > bt)
         return;
+    if (!held)
+        return;
+    if ((cells >> 16) == ((cells + CELLBYTES - 1) >> 16)) {
+        unsigned char *p;
+
+        if (up)
+            for (p = at(cells, vad(lf, tp)), y = tp; y < bt; y++, p += ROWBYTES)
+                memcpy(p, p + ROWBYTES, w);
+        else
+            for (p = at(cells, vad(lf, bt)), y = bt; y > tp; y--, p -= ROWBYTES)
+                memcpy(p, p - ROWBYTES, w);
+        for (x = 0; x < (int)w; x += 2) {
+            row[x] = ' ';
+            row[x + 1] = (unsigned char)attr;
+        }
+        memcpy(at(cells, vad(lf, up ? bt : tp)), row, w);
+        return;
+    }
     if (up)
         for (y = tp; y < bt; y++) {
             dfp_fromscreen(row, vad(lf, y + 1), w);
