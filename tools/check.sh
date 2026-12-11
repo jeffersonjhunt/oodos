@@ -4,10 +4,10 @@
 #   tools/check.sh changed [BASE]   # what the branch's changes choose (tools/test-map.txt): once, at a branch's end
 #   tools/check.sh                  # everything: before a release
 #
-# changed: the paths that differ from BASE's merge base (origin/main by default), in the working tree, choose the steps
-# and test/oo2's suites; the quick steps (oo1, docs, clock, oo2, os-names) always run. If it chose a step or suite that
-# needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at once (half the CPUs by
-# default): each is an emulator of its own, the cards read into its memory, its files in names of its own.
+# changed: the paths that differ from BASE's merge base (origin/main by default, fetched first), in the working tree,
+# choose the steps and test/oo2's suites; the quick steps (oo1, docs, clock, oo2, os-names) always run. If it chose a
+# step or suite that needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at once (half
+# the CPUs by default): each is an emulator of its own, the cards read into its memory, its files in names of its own.
 #
 #   1. oo1/, the frozen register map, is what oo1/MANIFEST says;
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
@@ -58,6 +58,14 @@ failed=""
 steps=
 suites=
 if [ "$mode" = changed ]; then
+    # The default base is Gitea's main as it is now: fetch it first, so a stale copy doesn't choose too much.
+    if [ -z "${2:-}" ]; then
+        if git -C "$root" fetch -q origin main 2>/dev/null; then
+            echo "changed: origin/main fetched now, at $(git -C "$root" rev-parse --short origin/main)"
+        else
+            echo "changed: could not fetch origin; comparing with origin/main as last fetched"
+        fi
+    fi
     chosen=$(python3 -I "$root/tools/test_map.py" select "$base") || exit 1
     steps=" $(echo "$chosen" | sed -n 's/^steps *//p') "
     suites=$(echo "$chosen" | sed -n 's/^suites *//p')
