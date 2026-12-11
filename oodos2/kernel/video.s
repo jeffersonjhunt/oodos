@@ -1642,7 +1642,7 @@ palette:        .word   $0000, $000A, $00A0, $00AA, $0A00, $0A0A, $0A50, $0AAA
 K_PALETTE_BYTES   = * - palette
 
 ; The console's font, the one the Makefile's CONSOLE_FONT chose, copied into the build as console.fnt: by default
-; OO Term 8x16 (oodos2/fonts/ooterm16.bin, derived from Terminus Font 4.48 by Dimitar Zhekov, under the SIL Open Font
+; OO Term 8x16 (oodos2/fonts/ooterm/ooterm16.bin, derived from Terminus Font 4.48 by Dimitar Zhekov, under the SIL Open Font
 ; License 1.1: oodos2/fonts/README.md and OFL.TXT beside it); or IBM VGA 8x16, the ROM's (oo2/font/vga8x16.bin, from
 ; VileR's Ultimate Oldschool PC Font Pack, CC BY-SA 4.0: oo2/font/README.md). Neither is MIT as the rest of OODOS.
 font:           .incbin "console.fnt"

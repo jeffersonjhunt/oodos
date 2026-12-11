@@ -141,13 +141,13 @@ its nearest kept ancestor).
 MIT ([LICENSE](LICENSE)). The BASIC the cards carry is derived from Microsoft's GW-BASIC, under Microsoft's MIT licence
 too (oobasic's LICENSE; on the cards, `LICENSE.TXT`, and in the IDE's bundle, `BASIC.APP`, with D-Flat's notice as
 `DFLAT.TXT`). OODOS 2.x's console fonts ([`oodos2/fonts/`](oodos2/fonts/README.md)) are not MIT. From OODOS 2.8 it is
-OO Term 8x16, [`oodos2/fonts/ooterm16.bin`](oodos2/fonts/), derived from Terminus Font 4.48 by Dimitar Toshkov Zhekov,
-under the SIL Open Font License 1.1 ([OFL.TXT](oodos2/fonts/OFL.TXT)). The other, a build's choice
+OO Term 8x16, [`oodos2/fonts/ooterm/ooterm16.bin`](oodos2/fonts/), derived from Terminus Font 4.48 by Dimitar Toshkov Zhekov,
+under the SIL Open Font License 1.1 ([OFL.TXT](oodos2/fonts/ooterm/OFL.TXT)). The other, a build's choice
 (`CONSOLE_FONT=ibmvga`) and the console's to 2.7, [`oo2/font/vga8x16.bin`](oo2/font/), is IBM VGA 8x16 from VileR's
 Ultimate Oldschool PC Font Pack, under the Creative Commons Attribution-ShareAlike 4.0 licence
 ([its credit](oo2/font/README.md) and [licence](oo2/font/LICENSE-CC-BY-SA-4.0.txt), copied from oo-2 with it). The
-kernel carries the one chosen in `BOOT.BIN`, and a system card carries both in `/System/Fonts`, each with its licence
-beside it, so anything that redistributes them carries the fonts under those licences, with those credits.
+kernel carries the one chosen in `BOOT.BIN`, and a system card carries both in `/System/Fonts` (`OO Term/` and
+`VGA/`), each with its licence beside it, so anything that redistributes them carries the fonts under those licences, with those credits.
 
 [`oodos2/edit/`](oodos2/edit/), the editor `EDIT.APP`, is not MIT either: it is Edit 1.0, our fork of FreeDOS Edit, under the GNU
 GPL, version 2 ([its NOTICE](oodos2/edit/NOTICE) and [COPYING](oodos2/edit/COPYING)), and is the only GPL code in

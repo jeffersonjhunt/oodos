@@ -111,8 +111,8 @@ test/oo2/                        @all
 
 # --- the tools
 tools/read816.py                 read816 run
-tools/fontconv.py                fonts @core
-tools/test_fontconv.py           fonts
+tools/oo2font.py                 fonts @core
+tools/test_oo2font.py            fonts
 tools/test_read816.py            read816
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @core blk

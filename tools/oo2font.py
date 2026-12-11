@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""fontconv.py: an 8 x 16 bitmap font as code page 437's 256 glyphs, for the console and the card's /System/Fonts.
+"""oo2font.py: an 8 x 16 bitmap font as code page 437's 256 glyphs, for the console and SYSTEM:/System/Fonts.
 
-    python3 -I tools/fontconv.py SRC OUT [--format raw|psf2]
+    python3 -I tools/oo2font.py [--raw 8x16] [--format psf2|raw] INPUT OUTPUT
 
-SRC is a BDF font (.bdf), its glyphs found by Unicode, or a raw font (any other name): 256 glyphs of 16 bytes in
-code page 437's order, as oo2/font/vga8x16.bin is. OUT is written as:
+INPUT is a BDF font, its glyphs found by Unicode, or with --raw 8x16 a raw font: 256 glyphs of 16 bytes in code page
+437's order, as oo2/font/vga8x16.bin is. OUTPUT is written as:
 
+    psf2    (the default) a PC Screen Font, version 2: its 32-byte header, the 256 glyphs, and a Unicode table saying
+            which character each glyph is (code page 437's); for the font manager (hw/future/font-manager.md, which
+            names this tool oo2font)
     raw     4,096 bytes, character c's row r at c * 16 + r, its leftmost pixel in bit 7: the kernel's console font
             (oodos2/kernel/video.s carries it in BOOT.BIN; the video card's text layer reads it so)
-    psf2    a PC Screen Font, version 2: its 32-byte header, the same 256 glyphs, and a Unicode table saying which
-            character each glyph is (code page 437's); for the font manager (hw/future/font-manager.md)
 
 Code page 437 is the IBM PC's, the console's: codes 1-31 its graphic symbols (smiling faces, card suits, arrows),
 127 a house, 128-255 accented letters, box drawing, shading, Greek and mathematics. Code 0 is blank. A BDF that lacks
 a character code page 437 needs is refused, never quietly left blank, as is a glyph that doesn't fit the 8 x 16 cell.
+So far: BDF and raw input, the 8 x 16 cell; the design's other inputs, sizes and options come with the font manager.
 
 Our own code (MIT, as oodos is), the Python standard library only. It reads a font as data and runs nothing from it.
 """
@@ -148,30 +150,33 @@ def read_psf2(data):
     return width, height, glyphs, unicode
 
 
-def convert(src):
-    """SRC (a BDF, or a raw font) as the raw 4,096 bytes."""
-    if src.lower().endswith(".bdf"):
+def convert(src, raw=False):
+    """INPUT (a BDF, or with raw a raw font) as the raw 4,096 bytes."""
+    if not raw:
         return from_bdf(src)
     with open(src, "rb") as f:
-        raw = f.read()
-    if len(raw) != RAW_SIZE:
-        raise ValueError(f"{src}: a raw font is {RAW_SIZE} bytes, not {len(raw)}")
-    return raw
+        data = f.read()
+    if len(data) != RAW_SIZE:
+        raise ValueError(f"{src}: a raw 8x16 font is {RAW_SIZE} bytes, not {len(data)}")
+    return data
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description="an 8 x 16 font as code page 437's 256 glyphs")
-    ap.add_argument("src", help="a BDF font (.bdf), or a raw 4,096-byte font in code page 437's order")
-    ap.add_argument("out", help="the font written")
-    ap.add_argument("--format", choices=("raw", "psf2"), default="raw", help="raw (default) or psf2")
+    ap.add_argument("input", help="a BDF font, or with --raw a raw font in code page 437's order")
+    ap.add_argument("output", help="the font written")
+    ap.add_argument("--raw", metavar="WxH", help="INPUT is raw glyphs of this cell (8x16 only, so far)")
+    ap.add_argument("--format", choices=("psf2", "raw"), default="psf2", help="psf2 (default) or raw")
     a = ap.parse_args(argv)
+    if a.raw not in (None, f"{WIDTH}x{HEIGHT}"):
+        ap.error(f"--raw {a.raw}: only {WIDTH}x{HEIGHT} so far")
     try:
-        raw = convert(a.src)
+        glyphs = convert(a.input, raw=a.raw is not None)
     except (OSError, ValueError) as e:
-        print(f"fontconv: {e}", file=sys.stderr)
+        print(f"oo2font: {e}", file=sys.stderr)
         return 1
-    with open(a.out, "wb") as f:
-        f.write(raw if a.format == "raw" else to_psf2(raw))
+    with open(a.output, "wb") as f:
+        f.write(glyphs if a.format == "raw" else to_psf2(glyphs))
     return 0
 
 

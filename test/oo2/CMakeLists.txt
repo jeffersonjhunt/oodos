@@ -93,7 +93,7 @@ add_custom_command(
     OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl"
     COMMAND ${OOCC_ENV} "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
     DEPENDS ${KERNEL_SOURCES} "${KERNEL_DIR}/Makefile" "${OODOS_ROOT}/oo2/backplane.inc" "${OODOS_ROOT}/oo2/bios.inc"
-            "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OODOS_ROOT}/oodos2/fonts/ooterm16.bin" "${OOCC_SH}"
+            "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OODOS_ROOT}/oodos2/fonts/ooterm/ooterm16.bin" "${OOCC_SH}"
             "${OOCC_BUILD}/pin.txt"
     COMMENT "BOOT.BIN, OODOS 2.x's kernel")
 add_custom_command(

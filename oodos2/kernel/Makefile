@@ -13,8 +13,8 @@
 # oo2/'s (backplane.inc and the ROM's bios.inc), copies of oo-2's (oo2/MANIFEST).
 #
 # The console's font, which BOOT.BIN carries (video.s's .incbin of $(BUILD)/console.fnt, a copy of the one chosen):
-#   CONSOLE_FONT=ooterm  OO Term 8x16, the default from OODOS 2.8: ../fonts/ooterm16.bin, derived from Terminus Font
-#                        by tools/fontconv.py, under the SIL Open Font License 1.1 (../fonts/README.md)
+#   CONSOLE_FONT=ooterm  OO Term 8x16, the default from OODOS 2.8: ../fonts/ooterm/ooterm16.bin, derived from Terminus Font
+#                        by tools/oo2font.py, under the SIL Open Font License 1.1 (../fonts/README.md)
 #   CONSOLE_FONT=ibmvga  IBM VGA 8x16, the ROM's font and the console's to 2.7: oo2/font/vga8x16.bin, a copy of oo-2's,
 #                        under CC BY-SA 4.0 (oo2/font/README.md)
 
@@ -30,7 +30,7 @@ LD65   := $(OOCC)/bin/ld65
 # (oocc's own variables would send its tools to another oocc's includes and configurations, as oocc.sh says)
 unexport OOCC_HOME OOCC_INC OOCC_ASMINC OOCC_LIB OOCC_OBJ OOCC_CFG
 CONSOLE_FONT ?= ooterm
-FONT_ooterm := ../fonts/ooterm16.bin
+FONT_ooterm := ../fonts/ooterm/ooterm16.bin
 FONT_ibmvga := ../../oo2/font/vga8x16.bin
 FONT   := $(FONT_$(CONSOLE_FONT))
 ifeq ($(FONT),)

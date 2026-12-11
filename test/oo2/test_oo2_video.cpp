@@ -154,7 +154,7 @@ TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_wo
 
 // Every one of code page 437's 256 characters is drawn from the kernel's font: each code put in a cell of the banner's
 // row on the console's text surface (light grey on black), and its 8 x 16 pixels on the frame the font's glyph for it,
-// as the build's font file (tools/fontconv.py's, from its BDF) has it. Guards a glyph lost or misplaced on its way to
+// as the build's font file (tools/oo2font.py's, from its BDF) has it. Guards a glyph lost or misplaced on its way to
 // the screen: a font cut short, codes shifted, a row out of place.
 TEST(every_code_page_437_character_is_drawn_from_the_kernels_font)
 {

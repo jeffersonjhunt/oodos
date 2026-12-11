@@ -1,0 +1,13 @@
+OO Term 8x16
+
+8x16.PSF, beside this file, is OO Term, OODOS's console font from OODOS 2.8;
+BOOT.BIN, OODOS's kernel, carries the same glyphs. It is not under OODOS's
+licence (MIT): it is under the SIL Open Font License, Version 1.1, OFL.TXT,
+beside this file, with the original's copyright notice.
+
+OO Term is a Modified Version of Terminus Font 4.48 by Dimitar Toshkov Zhekov
+(https://terminus-font.sourceforge.net/), its 8x16 medium face: its glyphs,
+unchanged, cut to code page 437's 256 characters, chosen by Unicode, and
+converted to PSF2 and to the OO-2's console format. It is not Terminus Font.
+
+Whoever passes OO Term on passes OFL.TXT on with it.
