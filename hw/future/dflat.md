@@ -381,3 +381,21 @@ For a program, besides the keys:
 In EDIT, `CODE5` is about 11.8 KB; the hooks added about 1 KB to `CODE3`, and some tens of bytes to `CODE`, `CODE2`
 and the data segment. The log itself is heap memory, grown as it is used. The test is on the host (the log, with
 seeded random edits undone and redone byte for byte) and in EDIT (`test_oo2_dflat`).
+
+## Search and Replace that wrap around (OODOS 2.7) ##
+
+D-Flat's search went from the cursor to the end of the text and stopped there. The Search Text and Replace Text
+dialogs now have a "Wrap around" box (`ID_WRAPAROUND`, after `ID_REDO`, for the same reason), on at first and kept for
+the session, as Match case is. With it on, `search.c`'s search goes on from the top after the end, as far as where it
+began: the wrapped part takes only a match that begins before that place, so one that spans it is found once. When
+what it found is in the wrapped part, it sends "Search wrapped to the top" to the application's status bar
+(`ADDSTATUS`). Find, Next (F3) and Replace, asking, each go round at most once. Replace of every match changes every
+match in the text, from the cursor round to it again, under Undo's hold (`UndoHold`, `UndoHeld`), so one step: a
+replacement's text is stepped over, and in the wrapped part a match must also end before the first replacement made
+below it, so no replacement's text is searched again ("a" by "aa" changes each "a" once). With the box off the search
+is D-Flat's. In EDIT, `CODE3` grows by 720 bytes (3,874 free), `RODATA` by 54 and the data by 2.
+
+The IDE (oobasic's `BASIC.APP`) opens these dialogs from D-Flat, so it has the box when its `OODOS_PIN` moves to an
+oodos with it, with no change of its own. The status bar's words, though, are the IDE's: it paints its own line and
+column over what D-Flat says there a moment later, so "Search wrapped to the top" shows only if the IDE takes it into
+its message, a change in oobasic.

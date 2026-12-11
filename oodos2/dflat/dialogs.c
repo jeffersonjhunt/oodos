@@ -65,19 +65,37 @@ ENDDB
 
 /* -------------- the Search Text dialog box --------------- */
 DIALOGBOX( SearchTextDB )
+#ifdef OODOS2
+    /* (the OO-2's port) and "Wrap around", a row below Match case */
+    DB_TITLE(        "Search Text",    -1,-1,10,48)
+#else
     DB_TITLE(        "Search Text",    -1,-1,9,48)
+#endif
     CONTROL(TEXT,    "~Search for:",          2, 1, 1, 11, ID_SEARCHFOR)
     CONTROL(EDITBOX, NULL,                   14, 1, 1, 29, ID_SEARCHFOR)
     CONTROL(TEXT, "~Match upper/lower case:", 2, 3, 1, 23, ID_MATCHCASE)
 	CONTROL(CHECKBOX,  NULL,                 26, 3, 1,  3, ID_MATCHCASE)
+#ifdef OODOS2
+    CONTROL(TEXT, "~Wrap around:",            2, 4, 1, 13, ID_WRAPAROUND)
+	CONTROL(CHECKBOX,  NULL,                 26, 4, 1,  3, ID_WRAPAROUND)
+    CONTROL(BUTTON, "   ~OK   ",              7, 6, 1,  8, ID_OK)
+    CONTROL(BUTTON, " ~Cancel ",             19, 6, 1,  8, ID_CANCEL)
+    CONTROL(BUTTON, "  ~Help  ",             31, 6, 1,  8, ID_HELP)
+#else
     CONTROL(BUTTON, "   ~OK   ",              7, 5, 1,  8, ID_OK)
     CONTROL(BUTTON, " ~Cancel ",             19, 5, 1,  8, ID_CANCEL)
     CONTROL(BUTTON, "  ~Help  ",             31, 5, 1,  8, ID_HELP)
+#endif
 ENDDB
 
 /* -------------- the Replace Text dialog box --------------- */
 DIALOGBOX( ReplaceTextDB )
+#ifdef OODOS2
+    /* (the OO-2's port) and "Wrap around", a row below Replace every match */
+    DB_TITLE(        "Replace Text",    -1,-1,13,50)
+#else
     DB_TITLE(        "Replace Text",    -1,-1,12,50)
+#endif
     CONTROL(TEXT,    "~Search for:",          2, 1, 1, 11, ID_SEARCHFOR)
     CONTROL(EDITBOX, NULL,                   16, 1, 1, 29, ID_SEARCHFOR)
     CONTROL(TEXT,    "~Replace with:",        2, 3, 1, 13, ID_REPLACEWITH)
@@ -86,9 +104,17 @@ DIALOGBOX( ReplaceTextDB )
 	CONTROL(CHECKBOX,  NULL,                 26, 5, 1,  3, ID_MATCHCASE)
     CONTROL(TEXT, "Replace ~Every Match:",    2, 6, 1, 23, ID_REPLACEALL)
 	CONTROL(CHECKBOX,  NULL,                 26, 6, 1,  3, ID_REPLACEALL)
+#ifdef OODOS2
+    CONTROL(TEXT, "~Wrap around:",            2, 7, 1, 13, ID_WRAPAROUND)
+	CONTROL(CHECKBOX,  NULL,                 26, 7, 1,  3, ID_WRAPAROUND)
+    CONTROL(BUTTON, "   ~OK   ",              7, 9, 1,  8, ID_OK)
+    CONTROL(BUTTON, " ~Cancel ",             20, 9, 1,  8, ID_CANCEL)
+    CONTROL(BUTTON, "  ~Help  ",             33, 9, 1,  8, ID_HELP)
+#else
     CONTROL(BUTTON, "   ~OK   ",              7, 8, 1,  8, ID_OK)
     CONTROL(BUTTON, " ~Cancel ",             20, 8, 1,  8, ID_CANCEL)
     CONTROL(BUTTON, "  ~Help  ",             33, 8, 1,  8, ID_HELP)
+#endif
 ENDDB
 
 /* -------------- generic message dialog box --------------- */

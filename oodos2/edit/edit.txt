@@ -670,6 +670,7 @@ different text string.
 The Next Command
 This command continues the most recent [..Search]<ID_SEARCH>
 command beginning at the current cursor position.
+With [..Wrap around]<ID_WRAPAROUND> on, it goes on from the top.
 
 ; -----------------------------------------
 <ID_INSERT>
@@ -933,9 +934,25 @@ strings.
 ; -----------------------------------------
 <ID_REPLACEALL>
 [<<]<ID_MATCHCASE>
+[>>]<ID_WRAPAROUND>
 The Replace Every Match Check Box
 Use this checkbox to select whether the search 
 will replace every match in the document.
+With [..Wrap around]<ID_WRAPAROUND> on, that is every match
+in the whole document, from the cursor round to
+it again. Undo takes them all back in one step.
+
+; -----------------------------------------
+<ID_WRAPAROUND>
+[<<]<ID_REPLACEALL>
+The Wrap Around Check Box
+With this checkbox on (as it is at first), a
+search that reaches the end of the document goes
+on from the top, as far as where it began, and the
+status bar says "Search wrapped to the top" when
+the match is above where it began. Turn it off to
+search only from the cursor down. Edit remembers
+it until you quit.
 
 ; -----------------------------------------
 <ID_TITLE>
@@ -1443,6 +1460,9 @@ Finds text in a file.
    To find text with the same combination of uppercase and
     lowercase letters as the find text, click Match Case.
 
+   To search only from the cursor down, and not go on
+    from the top, clear Wrap Around.
+
    You can press ESC at any time to cancel the search.
 
 ; -----------------------------------------
@@ -1461,6 +1481,9 @@ Finds specified text and replaces it with new text.
 
    To find text with the same combination of uppercase and
     lowercase letters as the find text, click Match Case.
+
+   To search only from the cursor down, and not go on
+    from the top, clear Wrap Around.
 
 The first occurrence of the text is selected, and you are
 prompted to either Replace this match, or Skip this match
