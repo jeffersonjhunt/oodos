@@ -18,11 +18,15 @@
 #include "fs_rig.h"
 #include "usb_card.h"
 
+#include "host/undo_host.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <random>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -1357,6 +1361,1232 @@ TEST(edit_takes_ctrl_down_and_ctrl_del_as_keys_of_their_own)
     m.find("has not been saved yet");
     m.key(U_N);
     REQUIRE(prompt(m));
+}
+
+// ---- EDIT's Undo and Redo (hw/future/undo.md): D-Flat's edit box, many steps back and forward ----------------------
+
+namespace
+{
+    unsigned undo_seed();
+    constexpr uint8_t U_Y = 0x1C, U_Z = 0x1D, U_UP = 0x52, U_DOWN = 0x51, U_LEFT = 0x50, U_RIGHT = 0x4F;
+
+    /// A key with two modifiers held (Shift+Ctrl+End, Shift+Alt+Backspace).
+    void with2(Demo &m, uint8_t mod1, uint8_t mod2, uint8_t usage)
+    {
+        REQUIRE(m.rig.usb_key(mod1, true));
+        REQUIRE(m.rig.usb_key(mod2, true));
+        m.rig.run_for(ms(30));
+        m.key(usage);
+        REQUIRE(m.rig.usb_key(mod2, false));
+        REQUIRE(m.rig.usb_key(mod1, false));
+        m.rig.run_for(ms(30));
+    }
+    /// A key pressed n times with Shift held throughout (a block marked from the keyboard).
+    void shifted(Demo &m, uint8_t usage, unsigned n)
+    {
+        REQUIRE(m.rig.usb_key(U_LSHIFT, true));
+        m.rig.run_for(ms(30));
+        for (unsigned i = 0; i < n; ++i)
+            m.key(usage);
+        REQUIRE(m.rig.usb_key(U_LSHIFT, false));
+        m.rig.run_for(ms(30));
+    }
+    void undo(Demo &m) { m.with(U_LCTRL, U_Z); }
+    void redo(Demo &m) { m.with(U_LCTRL, U_Y); }
+
+    /// EDIT ended: Alt+X, and No if it asks to save.
+    void edit_quit(Demo &m, bool asks)
+    {
+        m.alt(U_X);
+        if (asks)
+        {
+            m.find("has not been saved yet");
+            m.key(U_N);
+        }
+        REQUIRE(prompt(m));
+    }
+} // namespace
+
+// Guards Undo and Redo by all four keys, and typing taken back a word at a time: a word and the blanks after it is a
+// step, Enter the last of its step; Undo puts the cursor back where it was, Redo after what it made again.
+TEST(edit_undoes_and_redoes_typing_a_word_at_a_time_by_all_four_keys)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.with(U_LCTRL, U_END);
+    m.type("\rone two three");
+    REQUIRE(m.row_has(first + 2, "one two three"));
+    undo(m); // Ctrl+Z: "three"
+    REQUIRE(m.row_lacks(first + 2, "three"));
+    CHECK(m.row_has(first + 2, "one two"));
+    CHECK(m.row_has(status, "Line:    3  Col:   9"));
+    m.alt(U_BS); // Alt+Backspace: "two "
+    REQUIRE(m.row_lacks(first + 2, "two"));
+    CHECK(m.row_has(first + 2, "one"));
+    undo(m); // "one "
+    REQUIRE(m.row_lacks(first + 2, "one"));
+    CHECK(m.row_has(status, "Line:    3  Col:   1"));
+    undo(m); // Enter
+    REQUIRE(m.row_has(status, "Line:    2  Col:  27"));
+    redo(m); // Ctrl+Y: Enter again
+    REQUIRE(m.row_has(status, "Line:    3  Col:   1"));
+    with2(m, U_LSHIFT, U_LALT, U_BS); // Shift+Alt+Backspace: "one "
+    REQUIRE(m.row_has(first + 2, "one"));
+    CHECK(m.row_has(status, "Line:    3  Col:   5"));
+    redo(m);
+    redo(m);
+    REQUIRE(m.row_has(first + 2, "one two three"));
+    CHECK(m.row_has(status, "Line:    3  Col:  14"));
+    // Nothing more to redo: the text as it is.
+    redo(m);
+    m.rig.run_for(ms(200));
+    CHECK(m.row_has(first + 2, "one two three"));
+    edit_quit(m, true);
+}
+
+// Guards a run of Backspace and a run of Del each one step, the cursor back where it was before the run, and a block
+// typed over: its deletion and the word typed one step, Undo giving the block back, marked.
+TEST(edit_undoes_a_run_of_backspace_or_del_and_a_block_typed_over_as_one_step_with_the_block_back)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.key(U_END);
+    for (int i = 0; i < 3; ++i)
+        m.key(U_BS);
+    REQUIRE(m.row_lacks(first, "OO-2"));
+    CHECK(m.row_has(first, "Hello from the OO"));
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(status, "Col:  21"));
+    m.key(U_HOME);
+    for (int i = 0; i < 6; ++i)
+        m.key(U_DEL);
+    REQUIRE(m.row_lacks(first, "Hello"));
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(status, "Col:   1"));
+
+    // "from" marked (Shift+Right four times from its start) and typed over by "to": one step.
+    for (int i = 0; i < 6; ++i)
+        m.key(U_RIGHT);
+    const unsigned x = m.col(first, "from");
+    const uint8_t plain = static_cast<uint8_t>(m.cell(x, first) >> 8);
+    shifted(m, U_RIGHT, 4);
+    m.type("to");
+    REQUIRE(m.row_has(first, "Hello to the OO-2."));
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    // The block marked again: its cells in the block's colours, the cell after it not.
+    const uint8_t marked = static_cast<uint8_t>(m.cell(x, first) >> 8);
+    if (marked == plain)
+        std::printf("  'from' is in %02X after Undo, as it was unmarked\n", marked);
+    CHECK(marked != plain);
+    CHECK(static_cast<uint8_t>(m.cell(x + 3, first) >> 8) == marked);
+    CHECK(static_cast<uint8_t>(m.cell(x + 5, first) >> 8) == plain);
+    CHECK(m.row_has(status, "Col:  11")); // where it was when "to" was typed: the block's end
+    redo(m);
+    REQUIRE(m.row_has(first, "Hello to the OO-2."));
+    edit_quit(m, true);
+}
+
+// Guards Cut, Paste and Replace's "replace every match" each as one step of Undo and of Redo.
+TEST(edit_undoes_and_redoes_a_cut_a_paste_and_a_replace_of_every_match_each_as_one_step)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.with(U_LSHIFT, U_END);
+    m.with(U_LCTRL, U_X);
+    REQUIRE(m.row_lacks(first, "Hello"));
+    m.key(U_DOWN);
+    m.key(U_END);
+    m.with(U_LCTRL, U_V);
+    REQUIRE(m.row_has(first + 1, "read this.Hello from the OO-2."));
+    undo(m); // the paste
+    REQUIRE(m.row_lacks(first + 1, "this.Hello"));
+    CHECK(m.row_lacks(first, "Hello"));
+    undo(m); // the cut
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    redo(m);
+    REQUIRE(m.row_lacks(first, "Hello"));
+    redo(m);
+    REQUIRE(m.row_has(first + 1, "read this.Hello from the OO-2."));
+    undo(m);
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+
+    // Search, Replace: every "e" by "E", from the top.
+    m.with(U_LCTRL, U_HOME);
+    m.alt(U_S);
+    m.find("Replace", 2);
+    m.key(U_R);
+    m.find("Replace Text");
+    m.type("e");
+    m.key(U_TAB);
+    m.type("E");
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    undo(m); // every match back at once
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    redo(m);
+    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    edit_quit(m, true);
+}
+
+// Guards Save keeping the history, and the changed mark following the text: undone back to what was saved, the text
+// is unchanged (no "*", and Alt+X asks nothing); undone past it, changed again.
+TEST(edit_keeps_its_history_past_a_save_and_its_changed_mark_follows_the_text)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.with(U_LCTRL, U_END);
+    m.type("\rSaved.");
+    REQUIRE(m.row_has(status, "*"));
+    m.with(U_LCTRL, U_S);
+    REQUIRE(m.row_lacks(status, "*"));
+    m.type("More");
+    REQUIRE(m.row_has(first + 2, "Saved.More"));
+    REQUIRE(m.row_has(status, "*"));
+    undo(m);
+    REQUIRE(m.row_lacks(first + 2, "More"));
+    CHECK(m.row_lacks(status, "*"));
+    undo(m);
+    REQUIRE(m.row_lacks(first + 2, "Saved."));
+    CHECK(m.row_has(status, "*"));
+    redo(m);
+    REQUIRE(m.row_has(first + 2, "Saved."));
+    CHECK(m.row_lacks(status, "*"));
+    edit_quit(m, false);
+    const std::vector<uint8_t> got = m.system_file("Docs/hello.txt");
+    const std::string want = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\nSaved.\r\n";
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  hello.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+// Guards a history for each window: Undo in one changes nothing in another. And the one-line boxes in dialogs keep
+// none: Ctrl+Z in Find's text changes neither it nor the document.
+TEST(edit_keeps_a_history_for_each_window_and_none_in_a_dialogs_text_box)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.type("AAA");
+    REQUIRE(m.row_has(first, "AAAHello"));
+    // Find: "abc" typed, Ctrl+Z: the box still holds it, the document still "AAAHello". Escape.
+    m.alt(U_S);
+    m.find("Replace", 2);
+    m.key(U_F);
+    const unsigned dlg = m.find("Search Text");
+    m.type("abc");
+    const unsigned field = m.find("abc", dlg);
+    undo(m);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(field, "abc"));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Search Text"));
+    CHECK(m.row_has(first, "AAAHello"));
+
+    // File, New: "BBB" typed there, then undone. Back to hello.txt (Alt+F6): "AAA" still; undone there.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_N);
+    m.find("Untitled", 2);
+    m.type("BBB");
+    const unsigned b = m.find("BBB", 2);
+    undo(m);
+    REQUIRE(m.row_lacks(b, "BBB"));
+    m.alt(0x3F); // Alt+F6
+    REQUIRE(m.find("AAAHello", 2) == first);
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_lacks(first, "AAA"));
+    // The other window's Redo still there.
+    m.alt(0x3F);
+    m.find("Untitled", 2);
+    redo(m);
+    CHECK(m.find("BBB", 2) == b);
+    edit_quit(m, true);
+}
+
+// Guards the Edit menu: Undo and Redo dim with nothing to undo or redo, enabled once there is, Redo showing Ctrl+Y;
+// and in the viewer (-R), both dim and Ctrl+Z changing nothing.
+TEST(edit_menu_shows_undo_and_redo_dim_or_enabled_and_the_viewer_has_neither)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // The menu's item colours: Paragraph is always enabled in an editable document, Cut dim with no block.
+    auto look = [&](bool undo_on, bool redo_on) {
+        m.alt(U_E);
+        const unsigned para = m.find("Paragraph", 2);
+        const unsigned u = m.find("Undo", 2), r = m.find("Redo", 2), c = m.find("Cut", 2);
+        CHECK(m.row_has(r, "Ctrl+Y"));
+        CHECK(m.row_has(u, "Ctrl+Z"));
+        // (Each read at a letter that isn't the item's highlighted one: "P", "C", "R" and Undo's "n".)
+        const uint8_t on = static_cast<uint8_t>(m.cell(m.col(para, "Paragraph"), para) >> 8);
+        const uint8_t off = static_cast<uint8_t>(m.cell(m.col(c, "Cut"), c) >> 8);
+        const uint8_t ua = static_cast<uint8_t>(m.cell(m.col(u, "Undo") + 1, u) >> 8);
+        const uint8_t ra = static_cast<uint8_t>(m.cell(m.col(r, "Redo"), r) >> 8);
+        // (Undo, the first item, may carry the selection bar: then it is neither colour, and isn't checked here.)
+        if (ua == on || ua == off)
+            CHECK((ua == on) == undo_on);
+        CHECK(on != off);
+        if (ra != (redo_on ? on : off))
+            std::printf("  Redo's colour %02X; enabled %02X, dim %02X\n", ra, on, off);
+        CHECK(ra == (redo_on ? on : off));
+        m.key(U_ESC);
+        m.key(U_ESC);
+        REQUIRE(m.gone("Paragraph", 2));
+    };
+    look(false, false);
+    m.type("Q");
+    REQUIRE(m.row_has(first, "QHello"));
+    look(true, false);
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from"));
+    CHECK(m.row_lacks(first, "QHello"));
+    look(false, true);
+    // Edit, Redo from the menu, by its letter.
+    m.alt(U_E);
+    m.find("Paragraph", 2);
+    m.key(0x12); // o
+    REQUIRE(m.row_has(first, "QHello"));
+    edit_quit(m, true);
+
+    // The viewer: Undo and Redo dim, and Ctrl+Z or Alt+Backspace changes nothing.
+    edit_up(m, "EDIT -R Docs/hello.txt", first, status, "Hello from the OO-2.");
+    undo(m);
+    m.alt(U_BS);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    m.alt(U_E);
+    const unsigned r = m.find("Redo", 2), c = m.find("Cut", 2);
+    const uint8_t off = static_cast<uint8_t>(m.cell(m.col(c, "Cut"), c) >> 8);
+    CHECK(static_cast<uint8_t>(m.cell(m.col(r, "Redo"), r) >> 8) == off);
+    m.key(U_ESC);
+    m.key(U_ESC);
+    edit_quit(m, false);
+}
+
+// Guards the log's limit in use: a 640-line file (some 48 KB) all cut (one step of all its bytes), pasted, and cut
+// again: the first cut no longer fits beside the second and is dropped. Undo twice gives the text and then nothing;
+// a third Undo changes nothing.
+TEST(edit_drops_the_oldest_step_when_its_log_is_full)
+{
+    Demo m;
+    constexpr unsigned STATUS = 29;
+    m.start_shown("EDIT Docs/tabs.txt");
+    m.find("Tabs detected", 2, 15000);
+    m.rig.run_for(ms(300));
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:") != std::string::npos; }, 30000));
+    const unsigned first = m.find("A line with a tab in it,", 2);
+    auto cut_all = [&] {
+        m.with(U_LCTRL, U_HOME);
+        with2(m, U_LSHIFT, U_LCTRL, U_END);
+        m.with(U_LCTRL, U_X);
+        REQUIRE(m.gone("A line with a tab", 2, 15000));
+    };
+    cut_all();
+    m.with(U_LCTRL, U_V);
+    REQUIRE(m.find("A line with a tab in it,", 2, 15000) == first);
+    cut_all();
+    undo(m); // the second cut
+    REQUIRE(m.find("A line with a tab in it,", 2, 15000) == first);
+    undo(m); // the paste
+    REQUIRE(m.gone("A line with a tab", 2, 15000));
+    undo(m); // the first cut: dropped
+    m.rig.run_for(ms(1000));
+    CHECK(m.gone("A line with a tab", 2, 0));
+    CHECK(m.row_has(STATUS, "Line:    1  Col:   1"));
+    edit_quit(m, true);
+}
+
+namespace
+{
+    /// A file's bytes, as text, from the card's SYSTEM volume.
+    std::string file_text(Demo &m, const std::string &path)
+    {
+        const std::vector<uint8_t> b = m.system_file(path);
+        return std::string(b.begin(), b.end());
+    }
+} // namespace
+
+// Guards Undo and Redo against what a user does: seeded random keys in EDIT (words and blanks typed, Enter, Tab,
+// Backspace and Del, the cursor moved, a block marked with Shift and deleted or typed over, cut, copied and pasted,
+// Insert toggled), saved as one file; then everything undone and saved as another, which must be the file as it was
+// opened; then everything redone and saved as a third, byte for byte the first. The seed is printed; OODOS_SEED runs
+// it again.
+TEST(edit_undoes_and_redoes_seeded_random_editing_byte_for_byte)
+{
+    const unsigned seed = undo_seed();
+    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
+    std::mt19937 rng(seed);
+    auto r = [&](unsigned n) { return static_cast<unsigned>(rng() % n); };
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    int events = 0;
+    for (int op = 0; op < 60; ++op)
+    {
+        const unsigned k = r(100);
+        if (k < 35)
+        {
+            std::string w;
+            for (unsigned i = 0, n = 1 + r(6); i < n; ++i)
+                w += "etaoinshrdlu"[r(12)];
+            m.type(w + (r(3) ? " " : r(2) ? "\r" : "  "));
+        }
+        else if (k < 40)
+            m.key(U_TAB);
+        else if (k < 50)
+            for (unsigned i = 0, n = 1 + r(4); i < n; ++i)
+                m.key(U_BS);
+        else if (k < 57)
+            for (unsigned i = 0, n = 1 + r(4); i < n; ++i)
+                m.key(U_DEL);
+        else if (k < 75)
+        {
+            static const uint8_t moves[] = {U_LEFT, U_RIGHT, U_UP, U_DOWN, U_HOME, U_END};
+            m.key(moves[r(6)]);
+        }
+        else if (k < 85)
+        {
+            // a block marked, then deleted, typed over, cut or copied
+            shifted(m, r(4) ? U_RIGHT : U_DOWN, 1 + r(8));
+            const unsigned what = r(4);
+            if (what == 0)
+                m.key(U_DEL);
+            else if (what == 1)
+                m.type("X");
+            else
+                m.with(U_LCTRL, what == 2 ? U_X : U_C);
+        }
+        else if (k < 92)
+            m.with(U_LCTRL, U_V);
+        else if (k < 95)
+            m.key(0x49); // Insert: overtype, or back to insert
+        else
+            m.with(U_LCTRL, r(2) ? U_HOME : U_END);
+        ++events;
+    }
+    m.rig.run_for(ms(500));
+    auto save_as = [&](const std::string &name) {
+        m.alt(U_F);
+        m.find("Save as");
+        m.key(U_A);
+        m.find("Save As", 3);
+        m.name(name);
+        REQUIRE(m.gone("Save As", 3));
+    };
+    save_as("rnd1.txt");
+    // Everything undone (Undo pressed more times than there were changes: the rest beep), saved; everything redone.
+    for (int i = 0; i < events + 5; ++i)
+        undo(m);
+    m.rig.run_for(ms(500));
+    save_as("rnd0.txt");
+    for (int i = 0; i < events + 5; ++i)
+        redo(m);
+    m.rig.run_for(ms(500));
+    save_as("rnd2.txt");
+    edit_quit(m, false);
+    const std::string was = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\n";
+    const std::string r0 = file_text(m, "rnd0.txt"), r1 = file_text(m, "rnd1.txt"),
+                      r2 = file_text(m, "rnd2.txt");
+    std::printf("  %d events of keys, %zu bytes saved\n", events, r1.size());
+    if (r0 != was)
+        std::printf("  everything undone: \"%s\"\n", r0.c_str());
+    CHECK(r0 == was);
+    if (r2 != r1)
+        std::printf("  everything redone: \"%s\"\n  as typed: \"%s\"\n", r2.c_str(), r1.c_str());
+    CHECK(!r1.empty() && r2 == r1);
+}
+
+// ---- The edit box's log of changes (hw/future/undo.md): oodos2/dflat/undo.c, compiled for the host -------------------
+//
+// A document is a window with only the fields undo.c uses (host/undo_host.h). Each change is made as the edit box makes
+// it: recorded by UndoChange or UndoKey just before, then made to the text; each event of D-Flat's is UndoSerial counted
+// on. The seeded case's seed is printed, and OODOS_SEED runs it again.
+
+extern "C"
+{
+    unsigned UndoSerial;
+    static int undo_beeps;
+    void beep(void) { ++undo_beeps; }
+    /// D-Flat's: each line's offset, a line after each '\n' that has text after it.
+    void BuildTextPointers(WINDOW wnd)
+    {
+        std::vector<unsigned> at;
+        for (unsigned i = 0; wnd->text[i]; ++i)
+            if (i == 0 || wnd->text[i - 1] == '\n')
+                at.push_back(i);
+        free(wnd->TextPointers);
+        wnd->TextPointers = static_cast<unsigned *>(malloc((at.size() + 1) * sizeof(unsigned)));
+        std::copy(at.begin(), at.end(), wnd->TextPointers);
+        wnd->wlines = static_cast<int>(at.size());
+    }
+    /// D-Flat's: the line `lp` is in.
+    int TextLineNumber(WINDOW wnd, char *lp)
+    {
+        int n = 0;
+        for (; n < wnd->wlines; ++n)
+        {
+            char *cp = reinterpret_cast<char *>(wnd->text) + wnd->TextPointers[n];
+            if (cp == lp)
+                return n;
+            if (cp > lp)
+                break;
+        }
+        return n - 1;
+    }
+}
+
+namespace
+{
+    /// A document: its text, changed and recorded as the edit box does it.
+    struct Doc
+    {
+        struct window w = {};
+        explicit Doc(const std::string &t = "")
+        {
+            w.multiline = TRUE;
+            w.height = 25;
+            w.width = 78;
+            put(t);
+            w.TextChanged = FALSE;
+        }
+        ~Doc()
+        {
+            UndoClear(&w);
+            free(w.text);
+            free(w.TextPointers);
+        }
+        Doc(const Doc &) = delete;
+        Doc &operator=(const Doc &) = delete;
+        std::string text() const { return reinterpret_cast<char *>(w.text); }
+        /// The text set, not recorded.
+        void put(const std::string &t)
+        {
+            if (w.text == nullptr || t.size() + 1 > w.textlen)
+            {
+                w.text = static_cast<unsigned char *>(realloc(w.text, t.size() + 3));
+                w.textlen = static_cast<unsigned>(t.size() + 1);
+            }
+            std::memcpy(w.text, t.c_str(), t.size() + 1);
+            BuildTextPointers(&w);
+        }
+        /// The cursor at offset `pos`.
+        void at(unsigned pos)
+        {
+            const std::string t = text();
+            w.CurrLine = w.CurrCol = 0;
+            for (unsigned i = 0; i < pos; ++i)
+                if (t[i] == '\n')
+                    ++w.CurrLine, w.CurrCol = 0;
+                else
+                    ++w.CurrCol;
+        }
+        unsigned pos() const
+        {
+            return w.wlines ? w.TextPointers[w.CurrLine] + static_cast<unsigned>(w.CurrCol) : 0;
+        }
+        /// The text changed at `pos`: `out` bytes out, `in` put in, after the record (none if kind < 0).
+        void change(unsigned pos, unsigned out, const std::string &in, int kind)
+        {
+            if (kind >= 0)
+                UndoChange(&w, pos, out, static_cast<unsigned>(in.size()), kind);
+            std::string t = text();
+            t.replace(pos, out, in);
+            put(t);
+            w.TextChanged = TRUE;
+        }
+        /// A key typed at `pos`, put in or over the character there.
+        void key(unsigned pos, char c, bool over = false)
+        {
+            UndoKey(&w, pos, static_cast<unsigned char>(c), over ? TRUE : FALSE);
+            std::string t = text();
+            t.replace(pos, over ? 1 : 0, std::string(1, c));
+            put(t);
+            w.TextChanged = TRUE;
+        }
+        /// Keys typed from `pos`, each an event of its own.
+        void type(unsigned pos, const std::string &s)
+        {
+            for (char c : s)
+            {
+                ++UndoSerial;
+                at(pos);
+                key(pos++, c);
+            }
+        }
+        bool undo() { return UndoStep(&w) != FALSE; }
+        bool redo() { return RedoStep(&w) != FALSE; }
+    };
+} // namespace
+
+// Guards the steps a user sees: a word typed and the blanks after it, Enter the last of its step; a run of Backspace,
+// of Del, and of keys typed over, one step each; a cursor move ending a step; the cursor put back where it was.
+TEST(undo_log_on_the_host_takes_back_a_word_a_run_of_backspace_or_del_and_a_moved_cursors_step)
+{
+    Doc d;
+    d.type(0, "one two  three\nfour");
+    CHECK(d.undo() && d.text() == "one two  three\n");
+    CHECK(d.undo() && d.text() == "one two  ");
+    CHECK(d.w.CurrLine == 0 && d.w.CurrCol == 9);
+    CHECK(d.undo() && d.text() == "one ");
+    CHECK(d.redo() && d.text() == "one two  ");
+    CHECK(d.w.CurrCol == 9 && CanUndo(&d.w) && CanRedo(&d.w));
+    CHECK(d.redo() && d.redo() && d.text() == "one two  three\nfour");
+    CHECK(!d.redo());
+
+    // Backspace three times from the end: one step, the cursor back after "four".
+    for (int i = 0; i < 3; ++i)
+    {
+        ++UndoSerial;
+        const unsigned p = static_cast<unsigned>(d.text().size()) - 1;
+        d.at(p);
+        d.change(p, 1, "", UK_BACK);
+    }
+    CHECK(d.text() == "one two  three\nf");
+    CHECK(d.undo() && d.text() == "one two  three\nfour");
+    CHECK(d.w.CurrLine == 1 && d.w.CurrCol == 4);
+    // Del three times at the start: one step. Then the cursor moved, and Del again: a step of its own.
+    for (int i = 0; i < 3; ++i)
+    {
+        ++UndoSerial;
+        d.at(0);
+        d.change(0, 1, "", UK_DEL);
+    }
+    ++UndoSerial;
+    UndoBreak(&d.w);
+    d.at(0);
+    d.change(0, 1, "", UK_DEL);
+    CHECK(d.text() == "two  three\nfour");
+    CHECK(d.undo() && d.text() == " two  three\nfour");
+    CHECK(d.undo() && d.text() == "one two  three\nfour");
+    // Keys typed over "two": one step; the redo (of the Del runs) ended by a new change.
+    CHECK(CanRedo(&d.w));
+    for (int i = 0; i < 3; ++i)
+    {
+        ++UndoSerial;
+        d.at(4 + i);
+        d.key(4 + i, "TWO"[i], true);
+    }
+    CHECK(d.text() == "one TWO  three\nfour");
+    CHECK(!CanRedo(&d.w));
+    CHECK(d.undo() && d.text() == "one two  three\nfour");
+    CHECK(d.redo() && d.text() == "one TWO  three\nfour");
+}
+
+// Guards the changed mark following the text: undone back to the state last saved, the text is unchanged; a key typed
+// just after a save, in the word before it, is a step of its own, so that state can be reached.
+TEST(undo_log_on_the_host_knows_the_saved_state_and_keeps_the_history_past_a_save)
+{
+    Doc d;
+    d.type(0, "abc");
+    d.w.TextChanged = FALSE; // (saved)
+    d.type(3, "d");
+    CHECK(d.w.TextChanged);
+    CHECK(d.undo() && d.text() == "abc" && !d.w.TextChanged);
+    CHECK(d.undo() && d.text() == "" && d.w.TextChanged);
+    CHECK(d.redo() && d.text() == "abc" && !d.w.TextChanged);
+    CHECK(d.redo() && d.text() == "abcd" && d.w.TextChanged);
+    // Undone to the saved state and changed another way: that state can't be reached by Redo, only by the undo of it.
+    CHECK(d.undo() && !d.w.TextChanged);
+    d.type(3, "X");
+    CHECK(d.w.TextChanged && !CanRedo(&d.w));
+    CHECK(d.undo() && d.text() == "abc" && !d.w.TextChanged);
+}
+
+// Guards one event's changes as one step (Cut's delete, a block typed over), Replace's "every match" held as one
+// step, and the whole text replaced by the program (Basic's sort and Renumber) as one step of what differs.
+TEST(undo_log_on_the_host_makes_one_step_of_an_event_a_held_change_and_a_new_whole_text)
+{
+    Doc d("alpha beta gamma\n");
+    // A block "beta" marked, typed over by "XY": the block's delete and the keys one step; the block back marked.
+    ++UndoSerial;
+    d.at(6);
+    d.w.BlkBegLine = 0, d.w.BlkBegCol = 6, d.w.BlkEndLine = 0, d.w.BlkEndCol = 10;
+    d.change(6, 4, "", UK_OTHER);
+    ClearTextBlock((&d.w));
+    d.key(6, 'X');
+    d.type(7, "Y");
+    CHECK(d.text() == "alpha XY gamma\n");
+    CHECK(d.undo() && d.text() == "alpha beta gamma\n");
+    CHECK(d.w.BlkBegCol == 6 && d.w.BlkEndCol == 10 && d.w.CurrCol == 6);
+    CHECK(!CanUndo(&d.w));
+
+    // Held: every "a" made "AA", each a change not recorded, then one step.
+    ++UndoSerial;
+    d.at(0);
+    UndoHold(&d.w);
+    for (unsigned p = 0; p < d.text().size(); ++p)
+        if (d.text()[p] == 'a')
+        {
+            d.change(p, 1, "AA", UK_OTHER);
+            ++p;
+        }
+    UndoHeld(&d.w);
+    CHECK(d.text() == "AAlphAA betAA gAAmmAA\n");
+    CHECK(d.undo() && d.text() == "alpha beta gamma\n");
+    CHECK(!CanUndo(&d.w));
+    CHECK(d.redo() && d.text() == "AAlphAA betAA gAAmmAA\n");
+
+    // A new whole text: one step.
+    ++UndoSerial;
+    UndoSetText(&d.w, const_cast<char *>("10 PRINT\n20 END\n"));
+    CHECK(d.text() == "10 PRINT\n20 END\n" && d.w.TextChanged);
+    CHECK(d.undo() && d.text() == "AAlphAA betAA gAAmmAA\n");
+    CHECK(d.redo() && d.text() == "10 PRINT\n20 END\n");
+}
+
+// Guards the limits: at 1,000 steps the oldest go, down to 900; at 64 KB of log the oldest go to make room; a change
+// as large as the whole text (65,000 bytes) is still undone and redone; and one event whose changes outgrow the log
+// clears the history (with a beep), its later changes not recorded, the next event's again.
+TEST(undo_log_on_the_host_drops_the_oldest_steps_at_its_limits_and_undoes_a_whole_texts_change)
+{
+    {
+        Doc d;
+        std::string want;
+        std::vector<std::string> was;
+        for (int i = 0; i < 1100; ++i)
+        {
+            was.push_back(d.text());
+            d.type(static_cast<unsigned>(d.text().size()), "a ");
+        }
+        int n = 0;
+        while (d.undo())
+            ++n;
+        std::printf("  1,100 words typed: %d undone\n", n);
+        CHECK(n >= 900 && n <= 1000);
+        CHECK(n > 0 && n <= 1100 && d.text() == was[1100 - n]);
+        for (int i = 0; i < n; ++i)
+            d.redo();
+        CHECK(d.text().size() == 2200);
+    }
+    {
+        const std::string big(40000, 'x');
+        Doc d(big);
+        ++UndoSerial;
+        d.change(0, 40000, "", UK_OTHER); // all cut
+        ++UndoSerial;
+        d.change(0, 0, big, UK_OTHER); // pasted
+        ++UndoSerial;
+        d.change(0, 40000, "", UK_OTHER); // cut again: the first cut dropped for room
+        CHECK(d.undo() && d.text() == big);
+        CHECK(d.undo() && d.text().empty());
+        CHECK(!d.undo() && d.text().empty());
+        CHECK(d.redo() && d.text() == big);
+        CHECK(d.redo() && d.text().empty());
+    }
+    {
+        const std::string whole(65000, 'y');
+        Doc d(whole);
+        ++UndoSerial;
+        d.change(0, 65000, "", UK_OTHER);
+        ++UndoSerial;
+        d.at(0);
+        d.key(0, 'z');
+        CHECK(d.undo() && d.text().empty());
+        CHECK(d.undo() && d.text() == whole);
+        CHECK(d.redo() && d.text().empty());
+        CHECK(d.undo() && d.text() == whole);
+    }
+    {
+        const std::string whole(65000, 'w');
+        Doc d(whole);
+        ++UndoSerial;
+        d.type(0, "q"); // a step before
+        const int beeps = undo_beeps;
+        ++UndoSerial;
+        d.change(0, 40000, "", UK_OTHER);
+        d.change(0, 0, std::string(40000, 'v'), UK_OTHER);
+        d.change(0, 40000, "", UK_OTHER); // 80,000 bytes held in one step: more than the log
+        CHECK(undo_beeps == beeps + 1);
+        CHECK(!CanUndo(&d.w));
+        d.change(0, 1, "", UK_OTHER); // (the same event: not recorded)
+        CHECK(!CanUndo(&d.w));
+        const std::string after = d.text();
+        ++UndoSerial;
+        d.at(0);
+        d.key(0, 'k');
+        CHECK(d.undo() && d.text() == after);
+        CHECK(!d.undo());
+    }
+}
+
+namespace
+{
+    unsigned undo_seed()
+    {
+        if (const char *s = std::getenv("OODOS_SEED"))
+            return static_cast<unsigned>(std::strtoul(s, nullptr, 0));
+        return static_cast<unsigned>(std::random_device{}());
+    }
+} // namespace
+
+// Guards Undo and Redo against any mix of changes: seeded random keys typed, typed over, Del and Backspace runs, cursor
+// moves, blocks deleted, cleared and pasted, replacements, held changes, new whole texts, saves, and Undo and Redo
+// between them. Each Undo must give back a text the document had before (an earlier one each time), each Redo a later
+// one; an unchanged mark only on the text last saved; and at the end, everything undone gives the first text and
+// everything redone the last, byte for byte.
+TEST(undo_log_on_the_host_undoes_and_redoes_seeded_random_changes_byte_for_byte)
+{
+    const unsigned seed = undo_seed();
+    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
+    std::mt19937 rng(seed);
+    auto r = [&](unsigned n) { return n ? static_cast<unsigned>(rng() % n) : 0u; };
+    auto word = [&](unsigned n) {
+        std::string s;
+        for (unsigned i = 0; i < n; ++i)
+            s += "abcde  \n"[r(8)];
+        return s;
+    };
+    for (int run = 0; run < 20; ++run)
+    {
+        Doc d(word(r(200)));
+        std::vector<std::string> states{d.text()}; // the text after each event, in order
+        size_t now = 0;                            // which of them the text is
+        std::string saved = d.text();
+        unsigned pos = 0, undos = 0, redos = 0;
+        bool ok = true;
+        for (int op = 0; op < 300 && ok; ++op)
+        {
+            ++UndoSerial;
+            std::string t = d.text();
+            const unsigned len = static_cast<unsigned>(t.size());
+            pos = std::min(pos, len);
+            const unsigned k = r(100);
+            if (k < 8 && CanUndo(&d.w))
+            {
+                ok = d.undo();
+                size_t j = now;
+                while (j > 0 && states[--j] != d.text())
+                    ;
+                if (!ok || states[j] != d.text() || j >= now)
+                {
+                    std::printf("  run %d op %d: Undo gave a text not had before it\n", run, op);
+                    ok = false;
+                }
+                now = j;
+                pos = d.pos();
+                ++undos;
+            }
+            else if (k < 13 && CanRedo(&d.w))
+            {
+                ok = d.redo();
+                size_t j = now + 1;
+                while (j < states.size() && states[j] != d.text())
+                    ++j;
+                if (!ok || j >= states.size())
+                {
+                    std::printf("  run %d op %d: Redo gave a text not had after it\n", run, op);
+                    ok = false;
+                }
+                now = j;
+                pos = d.pos();
+                ++redos;
+            }
+            else
+            {
+                if (k < 15)
+                {
+                    d.w.TextChanged = FALSE; // saved
+                    saved = t;
+                    continue;
+                }
+                if (k < 22)
+                {
+                    UndoBreak(&d.w); // the cursor moved
+                    pos = r(len + 1);
+                    continue;
+                }
+                d.at(pos);
+                if (k < 60)
+                    d.key(pos, "abcd  \n"[r(7)]), ++pos; // a key typed
+                else if (k < 64 && pos < len && t[pos] != '\n')
+                    d.key(pos, t[pos] == 'x' ? 'y' : 'x', true), ++pos; // typed over
+                else if (k < 70 && pos < len)
+                    d.change(pos, 1, "", UK_DEL);
+                else if (k < 76 && pos > 0)
+                {
+                    d.at(--pos);
+                    d.change(pos, 1, "", UK_BACK);
+                }
+                else if (k < 80)
+                {
+                    // a block marked and deleted, or typed over (its delete and a key, one event)
+                    const unsigned a = r(len + 1), b = a + r(len - a + 1);
+                    d.at(a);
+                    d.w.BlkBegLine = d.w.CurrLine, d.w.BlkBegCol = d.w.CurrCol;
+                    d.at(b);
+                    d.w.BlkEndLine = d.w.CurrLine, d.w.BlkEndCol = d.w.CurrCol;
+                    d.at(a);
+                    d.change(a, b - a, "", UK_OTHER);
+                    ClearTextBlock((&d.w));
+                    if (r(2))
+                        d.key(a, a < len && t[a] == 'T' ? 'U' : 'T');
+                    pos = a;
+                }
+                else if (k < 84)
+                    d.change(pos, 0, word(r(30)), UK_OTHER); // pasted
+                else if (k < 87)
+                {
+                    // cleared: a block's text out, its line ends kept
+                    const unsigned a = r(len + 1), b = a + r(len - a + 1);
+                    std::string nl;
+                    for (unsigned i = a; i < b; ++i)
+                        if (t[i] == '\n')
+                            nl += '\n';
+                    if (nl.size() < b - a) // (a block of line ends alone: nothing to clear)
+                        d.change(a, b - a, nl, UK_OTHER);
+                }
+                else if (k < 91)
+                {
+                    // held: some replacements, then one step
+                    UndoHold(&d.w);
+                    for (int n = r(4); n >= 0; --n)
+                    {
+                        const unsigned l = static_cast<unsigned>(d.text().size()), a = r(l + 1);
+                        d.change(a, r(std::min(5u, l - a) + 1), word(r(5)), UK_OTHER);
+                    }
+                    UndoHeld(&d.w);
+                }
+                else if (k < 94)
+                {
+                    // a new whole text, from this one
+                    std::string n = t;
+                    const unsigned a = r(len + 1);
+                    n.replace(a, r(len - a + 1), word(r(20)));
+                    UndoSetText(&d.w, const_cast<char *>(n.c_str()));
+                }
+                else
+                {
+                    // one event of several changes: a word wrapped (a blank made a line end), a key typed after it
+                    const unsigned a = r(len + 1);
+                    d.change(a, 0, "w", UK_TYPE);
+                    if (a < static_cast<unsigned>(d.text().size()) - 1)
+                        d.change(a + 1, 1, "\n", UK_OTHER);
+                    pos = a + 1;
+                }
+                if (d.text() != states[now])
+                {
+                    states.resize(now + 1);
+                    states.push_back(d.text());
+                    now = states.size() - 1;
+                }
+            }
+            if (!d.w.TextChanged && d.text() != saved)
+            {
+                std::printf("  run %d op %d: unchanged, but not the text saved\n", run, op);
+                ok = false;
+            }
+        }
+        CHECK(ok);
+        // Everything undone: the first text; everything redone: the last.
+        const std::string last = states.back();
+        while (now + 1 < states.size() && d.redo())
+            ;
+        CHECK(d.text() == last);
+        int steps = 0;
+        while (d.undo())
+            ++steps;
+        if (d.text() != states[0])
+            std::printf("  run %d: everything undone (%d steps) isn't the first text\n", run, steps);
+        CHECK(d.text() == states[0]);
+        while (d.redo())
+            ;
+        if (d.text() != last)
+            std::printf("  run %d: everything redone isn't the last text\n", run);
+        CHECK(d.text() == last);
+        if (run == 0)
+            std::printf("  run 0: %zu states, %u Undos and %u Redos on the way, %d steps undone at the end\n",
+                        states.size(), undos, redos, steps);
+    }
+}
+
+// ---- Search and Replace that wrap around (D-Flat's search.c, the OO-2's port), in EDIT ------------------------------
+
+namespace
+{
+    constexpr uint8_t U_F3 = 0x3C, U_PGDN = 0x4E;
+    const char *const WRAPPED = "Search wrapped to the top";
+
+    /// The focused text box emptied (End, then Backspace enough): the dialogs keep what was last typed.
+    void emptied(Demo &m)
+    {
+        m.key(U_END);
+        for (int i = 0; i < 12; ++i)
+            m.key(U_BS);
+    }
+
+    /// Search, Find (Ctrl+F's dialog), its text box emptied: the dialog's row of its "Wrap around" box.
+    unsigned find_dialog(Demo &m)
+    {
+        m.alt(U_S);
+        m.find("Replace", 2);
+        m.key(U_F);
+        const unsigned dlg = m.find("Search Text");
+        const unsigned wrap = m.find("Wrap around:", dlg);
+        emptied(m);
+        return wrap;
+    }
+
+    /// Search, Replace: the dialog's row of its "Wrap around" box; `from` typed, Tab, `to` typed, each box emptied
+    /// first.
+    unsigned replace_dialog(Demo &m, const std::string &from, const std::string &to)
+    {
+        m.alt(U_S);
+        m.find("Replace", 2);
+        m.key(U_R);
+        const unsigned dlg = m.find("Replace Text");
+        const unsigned wrap = m.find("Wrap around:", dlg);
+        emptied(m);
+        m.type(from);
+        m.key(U_TAB);
+        emptied(m);
+        m.type(to);
+        return wrap;
+    }
+
+    /// Ctrl+Home, then Down `down` times and Right `right` times.
+    void cursor_to(Demo &m, unsigned down, unsigned right)
+    {
+        m.with(U_LCTRL, U_HOME);
+        for (unsigned i = 0; i < down; ++i)
+            m.key(U_DOWN);
+        for (unsigned i = 0; i < right; ++i)
+            m.key(U_RIGHT);
+    }
+} // namespace
+
+// Guards Find going on from the top for a match above the cursor, saying so; F3 the same; and the box on at first.
+TEST(edit_finds_text_above_the_cursor_by_wrapping_around_and_f3_wraps_too)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+
+    // At the end of the text, Find "Hello": the box is on at first; the match on line 1, and the status bar says the
+    // search wrapped.
+    m.with(U_LCTRL, U_END);
+    const unsigned wrap = find_dialog(m);
+    CHECK(m.row_has(wrap, "[X]"));
+    m.type("Hello\r");
+    REQUIRE(m.gone("Search Text"));
+    REQUIRE(m.row_has(status, WRAPPED));
+    m.key(U_RIGHT);
+    CHECK(m.row_has(status, "Line:    1  Col:   2"));
+    CHECK(m.row_lacks(status, WRAPPED));
+
+    // From the top, Find "o": line 1, column 5, not wrapped; F3: column 9; F3: line 2's "editor"; F3: round to the
+    // first again, wrapped.
+    m.with(U_LCTRL, U_HOME);
+    find_dialog(m);
+    m.type("o\r");
+    REQUIRE(m.gone("Search Text"));
+    REQUIRE(m.row_has(status, "Line:    1  Col:   5"));
+    m.key(U_F3);
+    REQUIRE(m.row_has(status, "Line:    1  Col:   9"));
+    m.key(U_F3);
+    REQUIRE(m.row_has(status, "Line:    2  Col:  14"));
+    m.key(U_F3);
+    REQUIRE(m.row_has(status, WRAPPED));
+    m.key(U_RIGHT);
+    CHECK(m.row_has(status, "Line:    1  Col:   6"));
+    // F3 again: on to column 9, not wrapped.
+    m.key(U_F3);
+    CHECK(m.row_has(status, "Line:    1  Col:   9"));
+    edit_quit(m, false);
+}
+
+// Guards a search for text that isn't there: one pass round, "No match found", and EDIT still takes keys; Replace of
+// every match likewise.
+TEST(edit_says_no_match_found_once_round_the_text_when_nothing_matches)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    cursor_to(m, 1, 5);
+    find_dialog(m);
+    m.type("zzz\r");
+    REQUIRE(m.gone("Search Text"));
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    m.key(U_F3);
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    replace_dialog(m, "zzz", "y");
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    CHECK(m.row_lacks(status, WRAPPED));
+    m.key(U_RIGHT);
+    CHECK(m.row_has(status, "Line:    2  Col:   7"));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    edit_quit(m, false);
+}
+
+// Guards Replace of every match over the whole text from the middle, as one step of Undo and of Redo, and the text
+// undone saved byte for byte as it was.
+TEST(edit_replaces_every_match_round_the_whole_text_from_the_middle_as_one_step)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // The cursor in line 1's "from": its "the" and line 2's two below it, "Hello" above. Four in all.
+    cursor_to(m, 0, 7);
+    const unsigned wrap = replace_dialog(m, "e", "E");
+    CHECK(m.row_has(wrap, "[X]"));
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    CHECK(m.row_has(status, WRAPPED));
+    CHECK(m.row_lacks(first, "e"));
+    CHECK(m.row_lacks(first + 1, "e"));
+    undo(m); // every one back at once
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    redo(m);
+    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    REQUIRE(m.row_lacks(status, "*")); // back to the text as loaded
+    // File, Save, then Alt+X: the file as it was (each line ended CR LF, as EDIT writes it).
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_S);
+    edit_quit(m, false);
+    const std::string want = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\n";
+    const std::vector<uint8_t> got = m.system_file("Docs/hello.txt");
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  hello.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+// Guards a replacement that holds the text it replaces: each match replaced once, the new text never searched again,
+// and the search ending.
+TEST(edit_replaces_a_with_aa_round_the_text_each_once_and_ends)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // The cursor on the "a" of "read": it first, then on from the top to the "a" of "Flat".
+    cursor_to(m, 1, 18);
+    replace_dialog(m, "a", "aa");
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first + 1, "D-Flaat's editor reaad this."));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(status, WRAPPED));
+    m.key(U_RIGHT); // EDIT takes keys: the search ended
+    CHECK(m.row_has(status, "Line:    2"));
+    undo(m); // both back in one step
+    REQUIRE(m.row_has(first + 1, "D-Flat's editor read this."));
+    CHECK(m.row_lacks(status, "*"));
+    edit_quit(m, false);
+}
+
+// Guards the box off: the search from the cursor down only, as D-Flat's did, and the box remembered so, in both
+// dialogs, until EDIT ends.
+TEST(edit_with_wrap_around_off_searches_and_replaces_from_the_cursor_down_only)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    cursor_to(m, 1, 0);
+    unsigned wrap = find_dialog(m);
+    REQUIRE(m.row_has(wrap, "[X]"));
+    m.type("Hello");
+    m.alt(U_W); // Wrap around, off
+    REQUIRE(m.row_has(wrap, "[ ]"));
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Search Text"));
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    CHECK(m.row_lacks(status, WRAPPED));
+
+    // Replace, every "e" by "E": the box still off; only line 2's.
+    cursor_to(m, 1, 0);
+    wrap = replace_dialog(m, "e", "E");
+    CHECK(m.row_has(wrap, "[ ]"));
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_lacks(status, WRAPPED));
+    undo(m);
+    REQUIRE(m.row_has(first + 1, "D-Flat's editor read this."));
+
+    // Find, the box still off; on again, and kept on.
+    wrap = find_dialog(m);
+    CHECK(m.row_has(wrap, "[ ]"));
+    m.alt(U_W);
+    CHECK(m.row_has(wrap, "[X]"));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Search Text"));
+    wrap = find_dialog(m);
+    CHECK(m.row_has(wrap, "[ ]")); // Cancel: what it was left at isn't kept
+    m.key(U_ESC);
+    REQUIRE(m.gone("Search Text"));
+    edit_quit(m, false); // (the replacement undone: nothing to save)
+}
+
+// A measurement, not a check: Find over Docs/tabs.txt (640 lines, some 40 KB), for text that isn't there from the
+// middle (once round the whole text) and for the last line's text from the top.
+TEST(edit_search_time_over_a_large_file_is_measured)
+{
+    Demo m;
+    constexpr unsigned STATUS = 29;
+    m.start_shown("EDIT Docs/tabs.txt");
+    m.find("Tabs detected", 2, 15000);
+    m.rig.run_for(ms(300));
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:    1") != std::string::npos; }, 30000));
+
+    // From line 320, for "zzz": once round.
+    for (int i = 0; i < 319; i += 25)
+        m.key(U_PGDN);
+    find_dialog(m);
+    m.type("zzz");
+    unsigned long t = m.now();
+    m.key(U_ENTER);
+    m.find("No match found", 0, 30000);
+    m.took("Find, no match once round tabs.txt, Enter to its box", t);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+
+    // From the top, "640 A": the last line.
+    m.with(U_LCTRL, U_HOME);
+    find_dialog(m);
+    m.type("640 A");
+    t = m.now();
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:  640") != std::string::npos; }, 30000));
+    m.took("Find, tabs.txt's last line from the top, Enter to the status line", t);
+    edit_quit(m, false);
 }
 
 // Guards EDIT asleep while nothing happens (hw/future/input-wait.md). Before OODOS 2.7 the port's idle only yielded the

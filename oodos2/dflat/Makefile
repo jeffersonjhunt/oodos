@@ -10,8 +10,9 @@
 # port") and the port layer (port/). A program links it with os.lib (oodos2/lib), and takes only the modules it uses.
 #
 # Code: a program's files' CODE segments all go in one bank (oocc's doc/oodos.md, "How much code"), and D-Flat's are
-# more than that, so its files are compiled into code segments of their own, CODE2-CODE4 (each a bank the loader
-# places), by the groups below; the program's own code, the port's and fileopen.c's stay in CODE.
+# more than that, so its files are compiled into code segments of their own, CODE2-CODE5 (each a bank the loader
+# places), by the groups below; the program's own code, the port's and fileopen.c's stay in CODE. CODE5 is undo.c's,
+# the edit box's undo and redo (hw/future/undo.md), new for OODOS: the banks before it were nearly full.
 #
 # Warnings: the port's and the demo's fail the build, but pointer-sign's (D-Flat's own menu and dialog macros make
 # them). D-Flat's own files, written for 16-bit DOS compilers, make hundreds of pointer-sign warnings and some unused
@@ -37,6 +38,7 @@ DF_CODE2 := normal.c window.c message.c video.c rect.c applicat.c dfalloc.c list
 DF_CODE3 := textbox.c listbox.c editbox.c editor.c search.c clipbord.c combobox.c
 DF_CODE4 := menubar.c popdown.c dialbox.c dialogs.c msgbox.c button.c checkbox.c radio.c spinbutt.c slidebox.c \
             text.c box.c statbar.c watch.c helpbox.c decomp.c log.c
+DF_CODE5 := undo.c
 PORT     := port/oo2screen.c port/oo2input.c port/oo2dos.c port/oo2dir.c
 PORTASM  := port/oo2str.s
 DEMO     := demo/dfdemo.c demo/dfedit.c
@@ -61,6 +63,7 @@ $(foreach f,$(DF_CODE),$(eval $(call dfrule,$(f),CODE)))
 $(foreach f,$(DF_CODE2),$(eval $(call dfrule,$(f),CODE2)))
 $(foreach f,$(DF_CODE3),$(eval $(call dfrule,$(f),CODE3)))
 $(foreach f,$(DF_CODE4),$(eval $(call dfrule,$(f),CODE4)))
+$(foreach f,$(DF_CODE5),$(eval $(call dfrule,$(f),CODE5)))
 
 define ownrule
 $(call obj,$(1)): $(1) $(HEADERS) ../include/os.h
@@ -75,7 +78,7 @@ $(call obj,$(PORTASM)): $(PORTASM)
 	@echo "cl65 $(PORTASM)"
 	@$(CL65) -t oodos -c -o $@ $(PORTASM)
 
-LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(PORT) $(PORTASM),$(call obj,$(f)))
+LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(DF_CODE5) $(PORT) $(PORTASM),$(call obj,$(f)))
 
 $(OUT)/dflat.lib: $(LIBOBJ)
 	@rm -f $@

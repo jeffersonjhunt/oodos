@@ -91,6 +91,10 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   - The library's own system menu is used.
   - D-Flat 20's `EDITOR` class already uses the name `EditorProc`, so Edit's procedure of that name is renamed by a
     `#define`.
+- **Undo and redo** (2.7, [undo.md](undo.md)): the Edit menu has Redo (Ctrl+Y) after Undo (Ctrl+Z), and
+  `PrepEditMenu` enables each when D-Flat's `CanUndo` or `CanRedo` says there is something to undo or redo. The help
+  describes both, and its key lists are corrected (Ctrl+Z and Ctrl+C, not Ctrl+U and Ctrl+K; no Ctrl+P, which this
+  D-Flat doesn't have).
 - **A fix** (found by the clipboard test): after a save, the status line's `*` (text changed) is taken off at once.
   Edit redrew the status line only when the cursor next moved, so a save by Ctrl+S, which closes no menu, left the
   `*` showing until then. A save from the File menu hid this, because closing the menu redraws it.
@@ -185,6 +189,7 @@ The figures are from `EDIT.map`, built by oocc at the pin:
 - In the data segment, EDIT's menus take 5.7 KB and its own data about 3.2 KB.
 - Turning on D-Flat's multi-window switches made `CODE2` to `CODE4` grow by about 12 KB in total, most of it in
   `CODE2`, compared with the figures in dflat.md.
+- Undo (2.7) put its log in a fifth code bank, `CODE5` (about 11.8 KB), and added about 1 KB to `CODE3`.
 - `COMMAND.816` is 297 KB on the card, since every bank is stored at its full size. The whole bundle is about 350 KB.
 
 **EDIT's own code fits in `CODE`, with room to spare.** D-Flat's banks are what is tight. Adding more of D-Flat,

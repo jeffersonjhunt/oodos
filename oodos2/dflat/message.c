@@ -56,6 +56,12 @@ char time_string[] = "         ";
 static WINDOW Cwnd;
 
 #ifdef OODOS2
+/* (the OO-2's port, hw/future/undo.md) the events and posted messages taken,
+   counted: the edit box's changes while one is handled are one step of Undo */
+unsigned UndoSerial;
+#endif
+
+#ifdef OODOS2
 /* (the OO-2's port) no interrupt of the program's own: the timers counted
    down by the ticks that have passed, at each pass of collect_events */
 static void counttimers(void)
@@ -637,6 +643,11 @@ BOOL dispatch_message(void)
         if (++EventQueueOffCtr == MAXMESSAGES)
             EventQueueOffCtr = 0;
         --EventQueueCtr;
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/undo.md) a new event: what the edit
+           box changes from here is a new step for its Undo */
+        UndoSerial++;
+#endif
 
         /* ------ get the window in which a
                         keyboard event occurred ------ */
@@ -698,6 +709,9 @@ BOOL dispatch_message(void)
         if (++MsgQueueOffCtr == MAXMESSAGES)
             MsgQueueOffCtr = 0;
         --MsgQueueCtr;
+#ifdef OODOS2
+        UndoSerial++;   /* (the OO-2's port) and a posted message */
+#endif
         SendMessage(mq.wnd, mq.msg, mq.p1, mq.p2);
         if (mq.msg == ENDDIALOG)
 			return FALSE;

@@ -84,8 +84,8 @@ would: `0x1000 | (scan | 0x80)`, `keys.h`'s codes. These cover:
 Three keys have codes of the port's own (`keys.h`, OODOS 2.6.1). By D-Flat's rule (the scan code with bit 7 set),
 the BIOS's Ctrl+Down (`0x91`) and Ctrl+Del (`0x93`) were Alt+W's and Alt+R's codes, so Ctrl+Down opened EDIT's Window
 menu and the keypad's Ctrl+Del the IDE's Run menu; they are `CTRL_DN` and `CTRL_DEL` now, which nothing acts on yet.
-Shift+Alt+Backspace, which the BIOS gave no code, is `SHIFT_ALT_BS`, for Redo (hw/future/undo.md); until then it does
-nothing, where it was Alt+Backspace's Undo. (Ctrl with the Delete key itself is the USB card's Ctrl-Reset and never
+Shift+Alt+Backspace, which the BIOS gave no code, is `SHIFT_ALT_BS`: Redo, with Ctrl+Y, since the edit box's undo of
+many steps (OODOS 2.7, below). (Ctrl with the Delete key itself is the USB card's Ctrl-Reset and never
 reaches a program.)
 
 The USB modifiers become the BIOS's shift flags (right Shift 1, left Shift 2, Ctrl 4, Alt 8). F11 and F12 give
@@ -363,3 +363,44 @@ it needs:
 though: `CODE3` has 6 KB free, `CODE4` 11 KB and `CODE2` 18 KB. If EDIT's own changes to D-Flat grow them, oocc's
 oodos target would need a fifth code segment (a `CODE5` bank in its linker configuration), or `CODE`'s room would have
 to be shared with D-Flat. That is oocc's change, for the owner.
+
+## Undo and redo (OODOS 2.7) ##
+
+The edit box undoes and redoes many steps, as [undo.md](undo.md) designs it. `undo.c`, in a code segment of its own
+(`CODE5`), keeps a log of changes for each multi-line edit box: what each change took out and put in, with the
+cursor and the marked block as they were. The edit box's changes call it (typing, Del and Backspace, Enter, Clear,
+Delete, Paragraph), as do Paste (`clipbord.c`) and Replace (`search.c`); `message.c` numbers each event, so that one
+event's changes are one step. Typing is grouped by word. Ctrl+Z and Alt+Backspace undo, Ctrl+Y and
+Shift+Alt+Backspace redo; the edit box takes them before a menu sees them. A log is 64 KB and 1,000 steps at most,
+the oldest dropped in batches. One-line boxes keep none.
+
+For a program, besides the keys:
+- `ID_UNDO` and `ID_REDO` are commands to the edit box; `CanUndo(wnd)` and `CanRedo(wnd)` say whether there is
+  anything to undo or redo, for a menu's prepare function. `ID_REDO` is `ID_INPUTTEXT + 64`, clear of the commands
+  EDIT and the IDE number from `ID_INPUTTEXT + 1`.
+- `UndoSetText(wnd, text)` puts new text in the box as one step (the difference from the old text is recorded), for a
+  program that rewrites the text itself; `SETTEXT` clears the log.
+- `TextChanged` follows the log: undone back to the text last saved (the program clearing `TextChanged`), the text is
+  unchanged again.
+
+In EDIT, `CODE5` is about 11.8 KB; the hooks added about 1 KB to `CODE3`, and some tens of bytes to `CODE`, `CODE2`
+and the data segment. The log itself is heap memory, grown as it is used. The test is on the host (the log, with
+seeded random edits undone and redone byte for byte) and in EDIT (`test_oo2_dflat`).
+
+## Search and Replace that wrap around (OODOS 2.7) ##
+
+D-Flat's search went from the cursor to the end of the text and stopped there. The Search Text and Replace Text
+dialogs now have a "Wrap around" box (`ID_WRAPAROUND`, after `ID_REDO`, for the same reason), on at first and kept for
+the session, as Match case is. With it on, `search.c`'s search goes on from the top after the end, as far as where it
+began: the wrapped part takes only a match that begins before that place, so one that spans it is found once. When
+what it found is in the wrapped part, it sends "Search wrapped to the top" to the application's status bar
+(`ADDSTATUS`). Find, Next (F3) and Replace, asking, each go round at most once. Replace of every match changes every
+match in the text, from the cursor round to it again, under Undo's hold (`UndoHold`, `UndoHeld`), so one step: a
+replacement's text is stepped over, and in the wrapped part a match must also end before the first replacement made
+below it, so no replacement's text is searched again ("a" by "aa" changes each "a" once). With the box off the search
+is D-Flat's. In EDIT, `CODE3` grows by 720 bytes (3,874 free), `RODATA` by 54 and the data by 2.
+
+The IDE (oobasic's `BASIC.APP`) opens these dialogs from D-Flat, so it has the box when its `OODOS_PIN` moves to an
+oodos with it, with no change of its own. The status bar's words, though, are the IDE's: it paints its own line and
+column over what D-Flat says there a moment later, so "Search wrapped to the top" shows only if the IDE takes it into
+its message, a change in oobasic.

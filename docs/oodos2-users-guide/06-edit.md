@@ -53,9 +53,9 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 - **File:** New (Ctrl+N), a new empty window; Open (Ctrl+O), a dialog listing the current folder's files and folders and
   the mounted volumes, to move between them and choose a file; Save (Ctrl+S); Save as, the same dialog, for a new name
   or place; Close, the window; Exit (Alt+X).
-- **Edit:** Undo (Ctrl+Z); Cut (Ctrl+X), Copy (Ctrl+C) and Paste (Ctrl+V); Clear and Delete, the marked text; Paragraph
+- **Edit:** Undo (Ctrl+Z) and Redo (Ctrl+Y), below; Cut (Ctrl+X), Copy (Ctrl+C) and Paste (Ctrl+V); Clear and Delete, the marked text; Paragraph
   (Alt+P), the paragraph's lines joined and broken again to fit the window.
-- **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change.
+- **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change; below.
 - **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
   screen's colours (its dialog is laid out for a PC's screens); Save options, below.
 - **Window:** Close all, then the open windows, to choose one.
@@ -67,6 +67,28 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 Text is marked by holding **Shift** while moving the cursor (Shift+End marks to the line's end), or by dragging the
 mouse with its button held. Cut and Copy put the marked text on the clipboard, and Paste puts it at the cursor, in the
 same window or another. A click in the text moves the cursor there.
+
+## Find and Replace
+
+Find looks for its text from the cursor. Its dialog and Replace's have **Wrap around**, on at first: a search that
+reaches the end of the text goes on from the top, as far as where it began, and the status bar says "Search wrapped to
+the top" when what it found is above where it began. Text that isn't anywhere gives "No match found". Next (F3) looks
+for the same text again, wrapping the same way. With **Match upper/lower case**, the case must match too. Wrap around
+is kept as you leave it, for both dialogs, until EDIT ends.
+
+Replace asks before each change, one match at a time (F3 for the next). With **Replace every match** it changes them
+all at once: with Wrap around on, every match in the text, from the cursor round to it again, and one Undo takes them
+all back. What a replacement puts in is never searched again, so replacing "a" by "aa" changes each "a" once. With
+Wrap around off, Find and Replace look only from the cursor to the end, as before.
+
+## Undo and Redo
+
+**Ctrl+Z** (or Alt+Backspace) takes back the last change, and again the one before it, and so on; **Ctrl+Y** (or
+Shift+Alt+Backspace) makes it again. Typing goes back a word at a time; a run of Backspace or Del, a cut, a paste, or a
+Replace of every match goes back in one step. The cursor and any marked text go back to where they were. Each window
+keeps its own changes, up to 1,000 or about 64 KB of them, letting the oldest go past that. Saving keeps them: undone
+back to what was saved, the window shows as unchanged (no `*`). On the Mac, ⌘Z and ⇧⌘Z (or ⌘Y) are Ctrl+Z and Ctrl+Y.
+A new change ends what there is to redo.
 
 ## Saving
 
