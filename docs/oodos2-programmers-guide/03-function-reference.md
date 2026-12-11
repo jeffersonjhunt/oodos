@@ -19,7 +19,7 @@ least.
 
 #### Exit
 
-Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0207` for 2.7 (`$0206` for 2.6 and 2.6.1, `$0205` for 2.5 and 2.5.1, `$0204` for 2.4, `$0203` for 2.3 and 2.3.1). The block
+Carry clear. A OODOS's version, its major in the high byte and its minor in the low: `$0207` for 2.7 and its betas (`$0206` for 2.6 and 2.6.1, `$0205` for 2.5 and 2.5.1, `$0204` for 2.4, `$0203` for 2.3 and 2.3.1). The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
 `OSV_SIZE`, 56 bytes for the 21 groups `$00`-`$14`):
 
@@ -29,7 +29,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
 | 3 | 1 | `OSV_MINOR` | its minor: 7 in 2.7 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen (clear in a release) |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.7 beta build 48). Clear in a release |
 | 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1 and 2.6.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |

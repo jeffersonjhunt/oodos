@@ -65,7 +65,7 @@ int main(void)
         con_putc('.');
         putu(v.patch);
     }
-    con_puts((v.flags & OSVF_DEV) ? "-dev" : "");
+    con_puts((v.flags & OSVF_DEV) ? " beta" : "");
     con_puts(" build ");
     putu(v.build);
     con_puts(", ROM ");

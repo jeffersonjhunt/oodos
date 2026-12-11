@@ -113,7 +113,7 @@ no one has opened. The video group has 25, `E_APERTURE`, and maps the video card
 ## Versions
 
 [`$0000 OS_VERSION`](03-function-reference.md#os-0000) gives OODOS's version (2.7, say, with a build number, and a
-flag that is clear in a release), the ROM BIOS's, the boot record's, and **each group's interface version**. A program that
+flag that is set in a beta, a build of the next version made before its release, and clear in the release), the ROM BIOS's, the boot record's, and **each group's interface version**. A program that
 needs a function a later version added tests that group's version with **`>=`, never `=`**: an interface version
 only goes up, and a later OODOS keeps every earlier function. A group that isn't there has version 0. A device
 group's version is there whether or not its card is: a missing card is `E_NODEV` at the group's open

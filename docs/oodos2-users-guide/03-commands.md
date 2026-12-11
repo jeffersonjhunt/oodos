@@ -735,7 +735,7 @@ VER
 
 #### Output
 
-Two lines: OODOS's version and build, the ROM BIOS's version and the shell's own; then the interface version of each group of calls that is there (a group whose version is 0 isn't listed), the Programmer's Guide's `OSV_GROUPS`, its number in hex.
+Two lines: OODOS's version and build ("beta" after the version in a build made for trying before that version's release), the ROM BIOS's version and the shell's own; then the interface version of each group of calls that is there (a group whose version is 0 isn't listed), the Programmer's Guide's `OSV_GROUPS`, its number in hex.
 
 #### Errors
 
@@ -753,6 +753,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.7 build 48; ROM BIOS 0.12; the shell 7
+OODOS 2.7 build 49; ROM BIOS 0.12; the shell 7
 Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
 ```

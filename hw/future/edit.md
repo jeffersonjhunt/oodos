@@ -77,6 +77,9 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   current folder. Names are split on `/`. There are no wildcards: OODOS has none, so `EDIT *.txt` is one file's name.
 - **Files.** Files are read and written in binary, because OODOS has no text mode. Carriage returns are dropped on
   reading, and each line, the last included, is written with CR LF. A failed write or close is reported as a failure.
+  From 2.7 the file is written by OODOS's calls in one `FS_WRITE` (a few past 32 KB), its lines gathered with their
+  CR LF by D-Flat's `dfp_crlf`: through stdio, whose stream is line-buffered, each line was a write of its own, some
+  0.12 s each, so 200 lines took 25.8 s to save; now 0.43 s, most of it OOFS's open and write.
   A file's size comes from `fs_info` rather than `stat`.
 - **Left out:**
   - printing and the printer setup;

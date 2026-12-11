@@ -295,7 +295,11 @@ os_version:
         sta     ov_buf + OSV_MAJOR
         lda     #OS_BUILD
         sta     ov_buf + OSV_BUILD
+.if OS_DEV
+        lda     #OS_PATCH << 8 | OSVF_DEV ; a pre-release (kernel.inc's OS_DEV): OSVF_DEV set; and OSV_PATCH
+.else
         lda     #OS_PATCH << 8         ; a release: OSVF_DEV clear; and OSV_PATCH
+.endif
         sta     ov_buf + OSV_FLAGS
         lda     kr_hdr + RB_ROMMAJ     ; and RB_ROMMIN
         sta     ov_buf + OSV_ROMMAJ

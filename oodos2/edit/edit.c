@@ -982,31 +982,76 @@ static void PrintPad(WINDOW wnd)
 #endif
 
 #ifdef OODOS2
-/* (the OO-2's port) the text's lines, each ended by CR LF: 1 if all were
-   written, else 0 (as fwrite's one item) */
-static size_t WriteLines(FILE *fp, char *t)
-{
-    char *e;
-    size_t n;
+/* (the OO-2's port) the text written to the file open at SaveHandle, each
+   line ended by CR LF, the last too: 1 if all was written, else 0 (as
+   fwrite's one item). The lines are gathered in a buffer with room for the
+   whole text, up to 32 KB (D-Flat's dfp_crlf), which FS_WRITE writes when it
+   is full and at the end: one write, or a few for a large file. Through
+   stdio each line was a write of its own (fopen's stream is line-buffered),
+   some 0.12 s each, so 200 lines took 25 s to save (OODOS 2.7). With no
+   memory for the buffer, a smaller one */
+static unsigned SaveHandle;
+static char SaveSmall[256];
 
-    while (t != NULL && *t)
+static int SaveOut(char *buf, unsigned n)
+{
+    unsigned done;
+
+    return fs_write(SaveHandle, buf, n, &done) == 0 && done == n;
+}
+
+static size_t WriteText(char *t)
+{
+    unsigned long r;
+    unsigned len, cap, n = 0;
+    char *buf, last;
+    int ok = 1;
+
+    if (t == NULL)
+        return 1;
+    len = strlen(t);
+    last = len != 0 ? t[len - 1] : '\n';
+    /* at most twice the text (every character a line's end), and the last
+       line's CR LF */
+    r = 2ul * len + 2;
+    cap = r > 32767 ? 32767 : (unsigned) r;
+    while ((buf = malloc(cap)) == NULL && cap > sizeof SaveSmall)
+        cap /= 2;
+    if (buf == NULL)
         {
-        e = strchr(t, '\n');
-        if (e == NULL)
-            e = t + strlen(t);
-        n = (size_t) (e - t);
-        if (fwrite(t, 1, n, fp) != n || fwrite("\r\n", 1, 2, fp) != 2)
-            return 0;
-        t = *e ? e + 1 : e;
+        buf = SaveSmall;
+        cap = sizeof SaveSmall;
         }
-    return 1;
+    while (ok && *t)
+        {
+        r = dfp_crlf(buf + n, t, cap - n);
+        n += (unsigned) r;
+        t += (unsigned) (r >> 16);
+        if (*t || cap - n < 2)
+            {
+            ok = SaveOut(buf, n);
+            n = 0;
+            }
+        }
+    if (ok && last != '\n')
+        {
+        buf[n++] = '\r';               /* the last line, without its LF */
+        buf[n++] = '\n';
+        }
+    if (ok && n != 0)
+        ok = SaveOut(buf, n);
+    if (buf != SaveSmall)
+        free(buf);
+    return ok ? 1 : 0;
 }
 #endif
 
 /* ---------- save a file to disk ------------ */
 static void SaveFile(WINDOW wnd, int Saveas)
 {
+#ifndef OODOS2
     FILE *fp;
+#endif
 
     if (wnd->extension == NULL || Saveas) /* ask for new name? */
         {
@@ -1051,11 +1096,13 @@ static void SaveFile(WINDOW wnd, int Saveas)
 
 #ifdef OODOS2
         /* (the OO-2's port) each line written with CR LF, the last too:
-           OODOS's text files' way, with no text mode to do it */
-        if ((fp = fopen(wnd->extension, "wb")) != NULL)
+           OODOS's text files' way, with no text mode to do it; the file
+           opened and written by OODOS's calls, in one write (WriteText) */
+        if (fs_open(wnd->extension, FSO_WRITE | FSO_CREATE | FSO_TRUNC,
+                    &SaveHandle) == 0)
             {
-            size_t howmuch = WriteLines(fp, (char *) GetText(wnd));
-            if (fclose(fp) != 0)
+            size_t howmuch = WriteText((char *) GetText(wnd));
+            if (fs_close(SaveHandle) != 0)
                 howmuch = 0;
 #else
         if ((fp = fopen(wnd->extension, "wt")) != NULL)

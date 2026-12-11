@@ -1,5 +1,6 @@
 ; oo2str.s: D-Flat on the OO-2 (hw/future/dflat.md). A faster strlen and strncpy for D-Flat and the programs on it,
-; and two of D-Flat's own inner loops (a line's length less its colour codes, and its characters made into cells).
+; two of D-Flat's own inner loops (a line's length less its colour codes, and its characters made into cells), and a
+; text's lines with CR LF for a program writing them to a file (EDIT's save).
 ;
 ; Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
 ;
@@ -18,7 +19,7 @@
         .a16
         .i16
 
-        .export _dfp_strlen, _dfp_strncpy, _dfp_linelength, _dfp_cells
+        .export _dfp_strlen, _dfp_strncpy, _dfp_linelength, _dfp_cells, _dfp_crlf
         .forceimport __oocc_model_large ; 24-bit pointers: the large model's
 
 r0      = $00                   ; scratch, through D
@@ -134,6 +135,44 @@ _dfp_cells:
         clc
         adc     #2
         sta     r0
+        iny
+        bra     @next
+@end:   tya
+        rtl
+
+; unsigned long dfp_crlf(char *dst, const char *src, unsigned room): dst in A and X, src at 4,s, room at 8,s (2 or
+; more); a text's lines as a file holds them: src's characters copied to dst, each LF as CR LF, up to src's 0 or until
+; dst holds room - 1 bytes or more, so a line's end always fits. The bytes written in A, the characters taken in X.
+; Some 40 cycles a character, where a loop in C was some 280 and fwrite, a byte at a time, some 500. A character is
+; stored as a word, its 0 high byte overwritten by the next: with room - 2 or fewer written before it, the word stays
+; in room.
+_dfp_crlf:
+        sta     r0              ; dst
+        stx     r0+2
+        lda     4,s
+        sta     r1              ; src
+        lda     6,s
+        sta     r1+2
+        lda     8,s
+        dec     a
+        sta     r2              ; room - 1
+        ldy     #0              ; written
+        ldx     #0              ; taken
+@next:  cpy     r2
+        bcs     @end
+        lda     [r1]
+        and     #$00FF
+        beq     @end
+        inc     r1              ; (a string never crosses a bank)
+        inx
+        cmp     #10
+        beq     @lf
+        sta     [r0],y
+        iny
+        bra     @next
+@lf:    lda     #$0A0D          ; CR, then LF
+        sta     [r0],y
+        iny
         iny
         bra     @next
 @end:   tya

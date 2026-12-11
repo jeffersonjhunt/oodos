@@ -7,10 +7,10 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
- * SYSTEM:/Docs/tabs.txt (640 lines with tabs) and SYSTEM:/Docs/Notes/inner.txt, and WORK.OOF in the FAT root, a
- * volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (the console being COM1's alone
- * while it holds the display): N is its text surface, the card's handle, whose bytes are the cells (a character, then
- * an attribute, 80 a row), read by the test API.
+ * SYSTEM:/Docs/tabs.txt (640 lines with tabs), SYSTEM:/Docs/lines.txt (200 lines) and SYSTEM:/Docs/Notes/inner.txt,
+ * and WORK.OOF in the FAT root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up
+ * (the console being COM1's alone while it holds the display): N is its text surface, the card's handle, whose bytes
+ * are the cells (a character, then an attribute, 80 a row), read by the test API.
  */
 
 #include "kernel_rig.h"
@@ -671,6 +671,81 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     m.alt(U_X);
     REQUIRE(m.until("dfedit: done\r\n"));
     REQUIRE(prompt(m));
+}
+
+// Guards D-Flat's return from a child being quick, with the screen as it was. Coming back cost some 460 ms each time
+// (the BASIC IDE's every run, F5): the port made its font again from the console's glyphs a byte at a time, drew its
+// sprites' images and set every cell blank, before the program repainted every cell. The port now keeps its surfaces
+// (VID_CLOSE keeps a program's surfaces for its next VID_OPEN), so the font, the images and the cells are there again
+// at once, and only the program's repaint is left. Traced an instruction at a time from the child's last key: from
+// DFEDIT's VID_OPEN (dfp_open, just after PROC_RUN comes back) to its CON_WRITE of "dfedit: back" (after its
+// repaint, SHOW_WINDOW), within a bound, the time said; and the cells, the layer's font and the sprites' images byte
+// for byte as before.
+TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_as_they_were)
+{
+    constexpr double BOUND_MS = 250.0;
+    constexpr uint16_t VID_OPEN = 0x1001, CON_WRITE = 0x0103;
+    Demo m;
+    m.start("DFEDIT", "dfedit");
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.type("Text on the screen before the child,\rand after it.");
+    REQUIRE(m.row_has(4, "and after it."));
+    m.rig.run_for(ms(300));
+    auto tile = [&] { return static_cast<uint16_t>(m.card().peek(0x13) | m.card().peek(0x14) << 8); };
+    auto sprimg = [&] { return static_cast<uint16_t>(m.card().peek(0x40) | m.card().peek(0x41) << 8); };
+    const std::vector<uint8_t> cells = m.screen(30), font = m.rig.dp_read(VIDEO_MODULE, tile(), 0, 4096),
+                               images = m.rig.dp_read(VIDEO_MODULE, sprimg(), 0, 3 * 256);
+    REQUIRE(cells.size() == 30 * COLS * 2);
+    REQUIRE(font.size() == 4096);
+    REQUIRE(images.size() == 3 * 256);
+    // (The program's font is the console's, as a text layer's font: character c's row r at c * 16 + r.)
+    CHECK(font == m.rig.dp_read(VIDEO_MODULE, K_H_FONT, 0, 4096));
+
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_R);
+    REQUIRE(m.until("echo: ready\r\n"));
+    REQUIRE(m.rig.type_usb(keys("hi.")));
+    const double hz = static_cast<double>(m.rig.cpu_hz());
+    const uint64_t c0 = m.rig.cycles(), limit = c0 + m.rig.cpu_hz() * 5;
+    uint64_t opened = 0, back = 0;
+    while (!back && m.rig.cycles() < limit)
+    {
+        const auto &r = m.rig.regs816();
+        if (r.pbr == 0 && r.pc == 0xF800)
+        {
+            if (r.x == VID_OPEN && !opened)
+                opened = m.rig.cycles();
+            else if (r.x == CON_WRITE && opened)
+                back = m.rig.cycles();
+        }
+        m.rig.run(1);
+    }
+    REQUIRE(opened != 0);
+    REQUIRE(back != 0);
+    const double took = static_cast<double>(back - opened) * 1000.0 / hz;
+    std::printf("  DFEDIT's return from its child, VID_OPEN to repainted: %.1f ms of the machine's\n", took);
+    CHECK(took <= BOUND_MS);
+    REQUIRE(m.until("dfedit: back 0\r\n"));
+
+    m.text = static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8);
+    const std::vector<uint8_t> after = m.screen(30);
+    if (after != cells)
+    {
+        std::printf("  the screen came back changed:\n");
+        m.dump();
+    }
+    CHECK(after == cells);
+    CHECK(m.rig.dp_read(VIDEO_MODULE, tile(), 0, 4096) == font);
+    CHECK(m.rig.dp_read(VIDEO_MODULE, sprimg(), 0, 3 * 256) == images);
+
+    m.alt(U_X);
+    m.find("Save it?");
+    m.key(U_N);
+    REQUIRE(m.until("dfedit: done\r\n"));
+    REQUIRE(prompt(m));
+    m.rig.run_for(ms(100));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
 // ---- EDIT.APP: Edit 1.0, FreeDOS Edit's fork on D-Flat (hw/future/edit.md) ------------------------------------------
@@ -2587,6 +2662,70 @@ TEST(edit_search_time_over_a_large_file_is_measured)
     REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:  640") != std::string::npos; }, 30000));
     m.took("Find, tabs.txt's last line from the top, Enter to the status line", t);
     edit_quit(m, false);
+}
+
+// Guards EDIT writing a file in one write, or a few for a large one. Before OODOS 2.7 it wrote each line by itself,
+// and the C library's stream, line-buffered, made each line a FS_WRITE of its own, some 0.12 s each on OOFS: saving
+// 200 lines took some 25 s. Its stream now has room for the whole text. Ctrl+S on Docs/lines.txt (200 lines, 12 KB)
+// traced an instruction at a time: the FS_WRITEs counted, and the time from the key to the status line's "*" gone,
+// within a bound, said; the file read back from the card.
+TEST(edit_saves_a_200_line_file_in_one_write_and_soon)
+{
+    constexpr unsigned MAX_WRITES = 2;
+    constexpr double BOUND_MS = 1000.0;
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/lines.txt", first, status, "Line 1 of 200,");
+    m.type("x");
+    REQUIRE(m.row_has(first, "xLine 1 of 200,"));
+    REQUIRE(m.row_has(status, "*"));
+    m.rig.run_for(ms(300));
+
+    const double hz = static_cast<double>(m.rig.cpu_hz());
+    const uint64_t ms1 = m.rig.cpu_hz() / 1000;
+    REQUIRE(m.rig.usb_key(U_LCTRL, true));
+    m.rig.run_for(ms(30));
+    REQUIRE(m.rig.usb_key(U_S, true));
+    const uint64_t c0 = m.rig.cycles();
+    uint64_t next = c0 + ms1;
+    unsigned writes = 0, calls = 0;
+    bool down = true, saved = false;
+    double t = 0;
+    while (!saved && t < 40000.0)
+    {
+        const auto &r = m.rig.regs816();
+        if (r.pbr == 0 && r.pc == 0xF800)
+        {
+            ++calls;
+            writes += r.x == 0x0307; // FS_WRITE
+        }
+        m.rig.run(1);
+        if (m.rig.cycles() >= next)
+        {
+            next += ms1;
+            t = static_cast<double>(m.rig.cycles() - c0) * 1000.0 / hz;
+            if (down && t >= 30.0)
+            {
+                REQUIRE(m.rig.usb_key(U_S, false));
+                REQUIRE(m.rig.usb_key(U_LCTRL, false));
+                down = false;
+            }
+            saved = !down && m.row(status).find('*') == std::string::npos;
+        }
+    }
+    std::printf("  Ctrl+S on 200 lines: %u FS_WRITEs (%u system calls), key to saved %.1f ms of the machine's\n", writes,
+                calls, t);
+    REQUIRE(saved);
+    CHECK(writes >= 1);
+    CHECK(writes <= MAX_WRITES);
+    CHECK(t <= BOUND_MS);
+    edit_quit(m, false);
+
+    std::string want = "x";
+    for (int n = 1; n <= 200; ++n)
+        want += "Line " + std::to_string(n) + " of 200, for EDIT to save in one write, or a few.\r\n";
+    const std::vector<uint8_t> got = m.system_file("Docs/lines.txt");
+    CHECK(std::string(got.begin(), got.end()) == want);
 }
 
 // Guards EDIT asleep while nothing happens (hw/future/input-wait.md). Before OODOS 2.7 the port's idle only yielded the
