@@ -227,7 +227,9 @@ TEST(dir_cd_type_and_mount_on_the_usb_keyboard)
     o = m.usb("MKDIR APPS:/NEW2");
     CHECK(m.on_screen("MKDIR: APPS:/NEW2: write-protected or read-only"));
     o = m.usb("MOUNT APPS: /D");
-    CHECK(m.on_screen("MOUNT: /D: not found"));
+    CHECK(m.on_screen("MOUNT: /D: the name is taken"));
+    o = m.usb("MOUNT");
+    CHECK(o.find("APPS:") != std::string::npos);
     o = m.usb("MOUNT APPS: -D");
     o = m.usb("MOUNT APPS: APPS.OOF -RO");
     CHECK(m.on_screen("APPS: mounted (APPS.OOF, read-only)"));

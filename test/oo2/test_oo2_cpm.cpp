@@ -906,7 +906,8 @@ TEST(the_shell_mounts_a_cpm_image_by_user_and_format_lists_it_and_refuses_what_i
 
 // The switches in either case; and a word starting with '/' is never one, as a path starts so: the '/' forms, deprecated
 // in 2.5, are removed in 2.7 (the shell 7; the owner, 2026-12-10: hw/future/freeze-2.0.md, Deprecations). A "/RO" after
-// the file is an unknown word, and "/D" in the file's place is a file's path.
+// the file is an unknown word, and "/D" in the file's place is a file's path: to mount as a name that is mounted, "the
+// name is taken", and the volume stays.
 TEST(the_shell_mounts_by_the_dash_switches_in_either_case_and_a_word_starting_with_a_slash_is_never_a_switch)
 {
     Fs m(CPMCARD);
@@ -930,7 +931,8 @@ TEST(the_shell_mounts_by_the_dash_switches_in_either_case_and_a_word_starting_wi
     CHECK(says(line("MOUNT X: A1X.IMG -u:0 /RO"), "MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)"));
     CHECK(says(line("MOUNT X: A1X.IMG /U:3"), "MOUNT: /U:3? (-RO, -U:n, -F:format, or -D alone)"));
     CHECK(says(line("MOUNT X: A1X.IMG /F:oodos-8m"), "MOUNT: /F:oodos-8m? (-RO, -U:n, -F:format, or -D alone)"));
-    CHECK(says(line("MOUNT B: /D"), "MOUNT: /D: not found"));
+    CHECK(says(line("MOUNT B: /D"), "MOUNT: /D: the name is taken")); // (a file to mount as B:, which is)
+    CHECK(says(line("MOUNT Y: /D"), "MOUNT: /D: not found"));
     std::string o = line("MOUNT");
     CHECK(o.find("X:") == std::string::npos);
     CHECK(says(o, "B:"));

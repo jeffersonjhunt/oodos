@@ -523,7 +523,8 @@ but for one named `-D`, which is given from the card's root: `MOUNT X: /-D`.
 a switch starts with `-` and `/` starts a path ([freeze-2.0.md, Deprecations](../../hw/future/freeze-2.0.md#deprecations)),
 so a word starting with `/` is never a switch: after `FILE` it is refused (`MOUNT X: A.IMG /RO` says
 `MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)` and mounts nothing), and in `FILE`'s place it is a file's path
-(`MOUNT X: /D` looks for a file `D` in the card's root). A Startup that mounts with one of them is changed to the `-`
+(`MOUNT X: /D` is a file `D` in the card's root to mount as `X:`; with `X:` mounted it says
+`MOUNT: /D: the name is taken` and `X:` stays mounted). A Startup that mounts with one of them is changed to the `-`
 form.
 
 #### Output
