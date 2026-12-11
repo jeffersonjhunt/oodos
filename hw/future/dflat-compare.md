@@ -2,7 +2,7 @@
 
 A design for arranging document windows (tiled side by side, stacked, cascaded) and for comparing two texts line by
 line, in D-Flat on the OO-2, for EDIT and Basic 2.0 in OODOS 2.8. The owner asked for it on 2026-12-11: several
-documents open at once, side-by-side views and diffs. **Design only:** nothing is built until the owner decides. Each
+documents open at once, side-by-side views and diffs. **Decided** (the owner, 2026-12-11: every recommendation, [section 9](#9-questions-for-the-owner)); for OODOS 2.8. Each
 section gives its recommendation first; the questions are at the end ([section 9](#9-questions-for-the-owner)).
 
 Written 2026-12-11 against oodos `main` at `e865f25` (D-Flat in `oodos2/dflat`, EDIT in `oodos2/edit`, undo and the
@@ -600,3 +600,9 @@ Not changed by this note; each is mended in milestone A if a look on the machine
 14. **Milestones:** A, B and C in oodos for OODOS 2.8, each with an EDIT candidate; D in oobasic after Basic's
     milestone 1 and before its 5? *Recommended: yes.*
 15. **Found on the way** (section 8): mended in milestone A after a look on the machine? *Recommended: yes.*
+
+### The owner's answers (2026-12-11) ###
+
+The owner took every recommendation above as the answer: questions 1-11 and 13-15 yes as recommended, and question 12
+(linked scrolling on its own) not built. The work is in OODOS 2.8, by the milestones of section 6, each ending with a
+candidate the owner tries before the next starts.
