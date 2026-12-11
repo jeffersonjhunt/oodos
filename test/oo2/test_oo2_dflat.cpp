@@ -2314,6 +2314,281 @@ TEST(undo_log_on_the_host_undoes_and_redoes_seeded_random_changes_byte_for_byte)
     }
 }
 
+// ---- Search and Replace that wrap around (D-Flat's search.c, the OO-2's port), in EDIT ------------------------------
+
+namespace
+{
+    constexpr uint8_t U_F3 = 0x3C, U_PGDN = 0x4E;
+    const char *const WRAPPED = "Search wrapped to the top";
+
+    /// The focused text box emptied (End, then Backspace enough): the dialogs keep what was last typed.
+    void emptied(Demo &m)
+    {
+        m.key(U_END);
+        for (int i = 0; i < 12; ++i)
+            m.key(U_BS);
+    }
+
+    /// Search, Find (Ctrl+F's dialog), its text box emptied: the dialog's row of its "Wrap around" box.
+    unsigned find_dialog(Demo &m)
+    {
+        m.alt(U_S);
+        m.find("Replace", 2);
+        m.key(U_F);
+        const unsigned dlg = m.find("Search Text");
+        const unsigned wrap = m.find("Wrap around:", dlg);
+        emptied(m);
+        return wrap;
+    }
+
+    /// Search, Replace: the dialog's row of its "Wrap around" box; `from` typed, Tab, `to` typed, each box emptied
+    /// first.
+    unsigned replace_dialog(Demo &m, const std::string &from, const std::string &to)
+    {
+        m.alt(U_S);
+        m.find("Replace", 2);
+        m.key(U_R);
+        const unsigned dlg = m.find("Replace Text");
+        const unsigned wrap = m.find("Wrap around:", dlg);
+        emptied(m);
+        m.type(from);
+        m.key(U_TAB);
+        emptied(m);
+        m.type(to);
+        return wrap;
+    }
+
+    /// Ctrl+Home, then Down `down` times and Right `right` times.
+    void cursor_to(Demo &m, unsigned down, unsigned right)
+    {
+        m.with(U_LCTRL, U_HOME);
+        for (unsigned i = 0; i < down; ++i)
+            m.key(U_DOWN);
+        for (unsigned i = 0; i < right; ++i)
+            m.key(U_RIGHT);
+    }
+} // namespace
+
+// Guards Find going on from the top for a match above the cursor, saying so; F3 the same; and the box on at first.
+TEST(edit_finds_text_above_the_cursor_by_wrapping_around_and_f3_wraps_too)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+
+    // At the end of the text, Find "Hello": the box is on at first; the match on line 1, and the status bar says the
+    // search wrapped.
+    m.with(U_LCTRL, U_END);
+    const unsigned wrap = find_dialog(m);
+    CHECK(m.row_has(wrap, "[X]"));
+    m.type("Hello\r");
+    REQUIRE(m.gone("Search Text"));
+    REQUIRE(m.row_has(status, WRAPPED));
+    m.key(U_RIGHT);
+    CHECK(m.row_has(status, "Line:    1  Col:   2"));
+    CHECK(m.row_lacks(status, WRAPPED));
+
+    // From the top, Find "o": line 1, column 5, not wrapped; F3: column 9; F3: line 2's "editor"; F3: round to the
+    // first again, wrapped.
+    m.with(U_LCTRL, U_HOME);
+    find_dialog(m);
+    m.type("o\r");
+    REQUIRE(m.gone("Search Text"));
+    REQUIRE(m.row_has(status, "Line:    1  Col:   5"));
+    m.key(U_F3);
+    REQUIRE(m.row_has(status, "Line:    1  Col:   9"));
+    m.key(U_F3);
+    REQUIRE(m.row_has(status, "Line:    2  Col:  14"));
+    m.key(U_F3);
+    REQUIRE(m.row_has(status, WRAPPED));
+    m.key(U_RIGHT);
+    CHECK(m.row_has(status, "Line:    1  Col:   6"));
+    // F3 again: on to column 9, not wrapped.
+    m.key(U_F3);
+    CHECK(m.row_has(status, "Line:    1  Col:   9"));
+    edit_quit(m, false);
+}
+
+// Guards a search for text that isn't there: one pass round, "No match found", and EDIT still takes keys; Replace of
+// every match likewise.
+TEST(edit_says_no_match_found_once_round_the_text_when_nothing_matches)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    cursor_to(m, 1, 5);
+    find_dialog(m);
+    m.type("zzz\r");
+    REQUIRE(m.gone("Search Text"));
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    m.key(U_F3);
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    replace_dialog(m, "zzz", "y");
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    CHECK(m.row_lacks(status, WRAPPED));
+    m.key(U_RIGHT);
+    CHECK(m.row_has(status, "Line:    2  Col:   7"));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    edit_quit(m, false);
+}
+
+// Guards Replace of every match over the whole text from the middle, as one step of Undo and of Redo, and the text
+// undone saved byte for byte as it was.
+TEST(edit_replaces_every_match_round_the_whole_text_from_the_middle_as_one_step)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // The cursor in line 1's "from": its "the" and line 2's two below it, "Hello" above. Four in all.
+    cursor_to(m, 0, 7);
+    const unsigned wrap = replace_dialog(m, "e", "E");
+    CHECK(m.row_has(wrap, "[X]"));
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    CHECK(m.row_has(status, WRAPPED));
+    CHECK(m.row_lacks(first, "e"));
+    CHECK(m.row_lacks(first + 1, "e"));
+    undo(m); // every one back at once
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    redo(m);
+    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    undo(m);
+    REQUIRE(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
+    REQUIRE(m.row_lacks(status, "*")); // back to the text as loaded
+    // File, Save, then Alt+X: the file as it was (each line ended CR LF, as EDIT writes it).
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_S);
+    edit_quit(m, false);
+    const std::string want = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\n";
+    const std::vector<uint8_t> got = m.system_file("Docs/hello.txt");
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  hello.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+// Guards a replacement that holds the text it replaces: each match replaced once, the new text never searched again,
+// and the search ending.
+TEST(edit_replaces_a_with_aa_round_the_text_each_once_and_ends)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // The cursor on the "a" of "read": it first, then on from the top to the "a" of "Flat".
+    cursor_to(m, 1, 18);
+    replace_dialog(m, "a", "aa");
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first + 1, "D-Flaat's editor reaad this."));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_has(status, WRAPPED));
+    m.key(U_RIGHT); // EDIT takes keys: the search ended
+    CHECK(m.row_has(status, "Line:    2"));
+    undo(m); // both back in one step
+    REQUIRE(m.row_has(first + 1, "D-Flat's editor read this."));
+    CHECK(m.row_lacks(status, "*"));
+    edit_quit(m, false);
+}
+
+// Guards the box off: the search from the cursor down only, as D-Flat's did, and the box remembered so, in both
+// dialogs, until EDIT ends.
+TEST(edit_with_wrap_around_off_searches_and_replaces_from_the_cursor_down_only)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    cursor_to(m, 1, 0);
+    unsigned wrap = find_dialog(m);
+    REQUIRE(m.row_has(wrap, "[X]"));
+    m.type("Hello");
+    m.alt(U_W); // Wrap around, off
+    REQUIRE(m.row_has(wrap, "[ ]"));
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Search Text"));
+    m.find("No match found");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+    CHECK(m.row_lacks(status, WRAPPED));
+
+    // Replace, every "e" by "E": the box still off; only line 2's.
+    cursor_to(m, 1, 0);
+    wrap = replace_dialog(m, "e", "E");
+    CHECK(m.row_has(wrap, "[ ]"));
+    m.alt(U_E); // Replace Every Match
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Replace Text"));
+    REQUIRE(m.row_has(first + 1, "D-Flat's Editor rEad this."));
+    CHECK(m.row_has(first, "Hello from the OO-2."));
+    CHECK(m.row_lacks(status, WRAPPED));
+    undo(m);
+    REQUIRE(m.row_has(first + 1, "D-Flat's editor read this."));
+
+    // Find, the box still off; on again, and kept on.
+    wrap = find_dialog(m);
+    CHECK(m.row_has(wrap, "[ ]"));
+    m.alt(U_W);
+    CHECK(m.row_has(wrap, "[X]"));
+    m.key(U_ESC);
+    REQUIRE(m.gone("Search Text"));
+    wrap = find_dialog(m);
+    CHECK(m.row_has(wrap, "[ ]")); // Cancel: what it was left at isn't kept
+    m.key(U_ESC);
+    REQUIRE(m.gone("Search Text"));
+    edit_quit(m, false); // (the replacement undone: nothing to save)
+}
+
+// A measurement, not a check: Find over Docs/tabs.txt (640 lines, some 40 KB), for text that isn't there from the
+// middle (once round the whole text) and for the last line's text from the top.
+TEST(edit_search_time_over_a_large_file_is_measured)
+{
+    Demo m;
+    constexpr unsigned STATUS = 29;
+    m.start_shown("EDIT Docs/tabs.txt");
+    m.find("Tabs detected", 2, 15000);
+    m.rig.run_for(ms(300));
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:    1") != std::string::npos; }, 30000));
+
+    // From line 320, for "zzz": once round.
+    for (int i = 0; i < 319; i += 25)
+        m.key(U_PGDN);
+    find_dialog(m);
+    m.type("zzz");
+    unsigned long t = m.now();
+    m.key(U_ENTER);
+    m.find("No match found", 0, 30000);
+    m.took("Find, no match once round tabs.txt, Enter to its box", t);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No match found"));
+
+    // From the top, "640 A": the last line.
+    m.with(U_LCTRL, U_HOME);
+    find_dialog(m);
+    m.type("640 A");
+    t = m.now();
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:  640") != std::string::npos; }, 30000));
+    m.took("Find, tabs.txt's last line from the top, Enter to the status line", t);
+    edit_quit(m, false);
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

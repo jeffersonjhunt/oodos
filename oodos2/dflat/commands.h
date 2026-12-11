@@ -122,6 +122,9 @@ enum commands {
 	   their own commands from ID_INPUTTEXT + 1 (EDIT's File, Close; Basic's
 	   Run and the rest) */
 	, ID_REDO = ID_INPUTTEXT + 64
+	/* (the OO-2's port) the Search Text and Replace Text dialogs' "Wrap
+	   around" box, after Redo for the same reason */
+	, ID_WRAPAROUND
 #endif
 };
 

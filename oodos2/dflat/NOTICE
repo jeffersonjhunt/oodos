@@ -44,5 +44,7 @@ What was changed
 - Undo and redo of many steps (hw/future/undo.md): undo.c is new, and editbox.c, clipbord.c, search.c, message.c,
   dflat.h and commands.h carry its hooks, each marked "the OO-2's port". D-Flat 20's one-level undo (DeletedText,
   DeletedLength, SaveDeletedText) is replaced by it.
+- Search and Replace that wrap around (OODOS 2.7): search.c, dialogs.c and commands.h, each change marked "the OO-2's
+  port".
 
 port/ (the OO-2's port layer), demo/, undo.c and the Makefile are new, written for OODOS, under the same MIT licence.
