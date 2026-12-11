@@ -673,6 +673,81 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     REQUIRE(prompt(m));
 }
 
+// Guards D-Flat's return from a child being quick, with the screen as it was. Coming back cost some 460 ms each time
+// (the BASIC IDE's every run, F5): the port made its font again from the console's glyphs a byte at a time, drew its
+// sprites' images and set every cell blank, before the program repainted every cell. The port now keeps its surfaces
+// (VID_CLOSE keeps a program's surfaces for its next VID_OPEN), so the font, the images and the cells are there again
+// at once, and only the program's repaint is left. Traced an instruction at a time from the child's last key: from
+// DFEDIT's VID_OPEN (dfp_open, just after PROC_RUN comes back) to its CON_WRITE of "dfedit: back" (after its
+// repaint, SHOW_WINDOW), within a bound, the time said; and the cells, the layer's font and the sprites' images byte
+// for byte as before.
+TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_as_they_were)
+{
+    constexpr double BOUND_MS = 250.0;
+    constexpr uint16_t VID_OPEN = 0x1001, CON_WRITE = 0x0103;
+    Demo m;
+    m.start("DFEDIT", "dfedit");
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.type("Text on the screen before the child,\rand after it.");
+    REQUIRE(m.row_has(4, "and after it."));
+    m.rig.run_for(ms(300));
+    auto tile = [&] { return static_cast<uint16_t>(m.card().peek(0x13) | m.card().peek(0x14) << 8); };
+    auto sprimg = [&] { return static_cast<uint16_t>(m.card().peek(0x40) | m.card().peek(0x41) << 8); };
+    const std::vector<uint8_t> cells = m.screen(30), font = m.rig.dp_read(VIDEO_MODULE, tile(), 0, 4096),
+                               images = m.rig.dp_read(VIDEO_MODULE, sprimg(), 0, 3 * 256);
+    REQUIRE(cells.size() == 30 * COLS * 2);
+    REQUIRE(font.size() == 4096);
+    REQUIRE(images.size() == 3 * 256);
+    // (The program's font is the console's, as a text layer's font: character c's row r at c * 16 + r.)
+    CHECK(font == m.rig.dp_read(VIDEO_MODULE, K_H_FONT, 0, 4096));
+
+    m.alt(U_F);
+    REQUIRE(m.row_has(3, "New"));
+    m.key(U_R);
+    REQUIRE(m.until("echo: ready\r\n"));
+    REQUIRE(m.rig.type_usb(keys("hi.")));
+    const double hz = static_cast<double>(m.rig.cpu_hz());
+    const uint64_t c0 = m.rig.cycles(), limit = c0 + m.rig.cpu_hz() * 5;
+    uint64_t opened = 0, back = 0;
+    while (!back && m.rig.cycles() < limit)
+    {
+        const auto &r = m.rig.regs816();
+        if (r.pbr == 0 && r.pc == 0xF800)
+        {
+            if (r.x == VID_OPEN && !opened)
+                opened = m.rig.cycles();
+            else if (r.x == CON_WRITE && opened)
+                back = m.rig.cycles();
+        }
+        m.rig.run(1);
+    }
+    REQUIRE(opened != 0);
+    REQUIRE(back != 0);
+    const double took = static_cast<double>(back - opened) * 1000.0 / hz;
+    std::printf("  DFEDIT's return from its child, VID_OPEN to repainted: %.1f ms of the machine's\n", took);
+    CHECK(took <= BOUND_MS);
+    REQUIRE(m.until("dfedit: back 0\r\n"));
+
+    m.text = static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8);
+    const std::vector<uint8_t> after = m.screen(30);
+    if (after != cells)
+    {
+        std::printf("  the screen came back changed:\n");
+        m.dump();
+    }
+    CHECK(after == cells);
+    CHECK(m.rig.dp_read(VIDEO_MODULE, tile(), 0, 4096) == font);
+    CHECK(m.rig.dp_read(VIDEO_MODULE, sprimg(), 0, 3 * 256) == images);
+
+    m.alt(U_X);
+    m.find("Save it?");
+    m.key(U_N);
+    REQUIRE(m.until("dfedit: done\r\n"));
+    REQUIRE(prompt(m));
+    m.rig.run_for(ms(100));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+}
+
 // ---- EDIT.APP: Edit 1.0, FreeDOS Edit's fork on D-Flat (hw/future/edit.md) ------------------------------------------
 
 TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows_and_quits)
