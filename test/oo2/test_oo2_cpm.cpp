@@ -867,8 +867,8 @@ TEST(the_shell_mounts_a_cpm_image_by_user_and_format_lists_it_and_refuses_what_i
         return got;
     };
     CHECK(says(line("MOUNT A: C8M.IMG"), "A: mounted (C8M.IMG, CP/M user 0, oodos-8m)"));
-    CHECK(says(line("MOUNT B: C8M.IMG /U:3"), "B: mounted (C8M.IMG, CP/M user 3, oodos-8m)"));
-    CHECK(says(line("MOUNT C: APPLEX.DSK /F:apple-do /RO"),
+    CHECK(says(line("MOUNT B: C8M.IMG -U:3"), "B: mounted (C8M.IMG, CP/M user 3, oodos-8m)"));
+    CHECK(says(line("MOUNT C: APPLEX.DSK -F:apple-do -RO"),
                "C: mounted (APPLEX.DSK, CP/M user 0, apple-do, read-only)"));
     CHECK(says(line("MOUNT X: A1X.IMG"), "X: mounted (A1X.IMG, CP/M user 0, oodos-8m)"));
     std::string o = line("MOUNT");
@@ -887,26 +887,28 @@ TEST(the_shell_mounts_a_cpm_image_by_user_and_format_lists_it_and_refuses_what_i
     line("COPY SYSTEM:/System/Commands/FSTEST.816 A:/FSTEST.816");
     CHECK(says(line("A:/FSTEST.816"), "A:/FSTEST.816: the volume can't do that"));
     CHECK(says(line("MOUNT D: ODD1X.DSK"), "MOUNT: ODD1X.DSK: not an OOFS or CP/M volume OODOS reads"));
-    CHECK(says(line("MOUNT D: CRAM.IMG /U:16"), "MOUNT: /U:16? (a user area is 0-15)"));
-    CHECK(says(line("MOUNT D: CRAM.IMG /F:nosuch"), "MOUNT: CRAM.IMG: an argument is out of range"));
-    CHECK(says(line("MOUNT D: CRAM.IMG /X"), "MOUNT: /X? (-RO, -U:n, -F:format, or -D alone)"));
-    CHECK(says(line("MOUNT E: C8M.IMG /U:3"), "MOUNT: C8M.IMG: in use"));
-    line("MOUNT B: /D");
+    CHECK(says(line("MOUNT D: CRAM.IMG -U:16"), "MOUNT: -U:16? (a user area is 0-15)"));
+    CHECK(says(line("MOUNT D: CRAM.IMG -F:nosuch"), "MOUNT: CRAM.IMG: an argument is out of range"));
+    CHECK(says(line("MOUNT D: CRAM.IMG -X"), "MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)"));
+    CHECK(says(line("MOUNT E: C8M.IMG -U:3"), "MOUNT: C8M.IMG: in use"));
+    line("MOUNT B: -D");
     o = line("MOUNT");
     CHECK(o.find("B:") == std::string::npos);
     CHECK(says(o, "A:"));
-    line("MOUNT A: /D");
-    line("MOUNT C: /D");
-    line("MOUNT X: /D");
+    line("MOUNT A: -D");
+    line("MOUNT C: -D");
+    line("MOUNT X: -D");
     // What the shell wrote, cpmtools reads.
     const Report r = cpmtools({{"C8M.IMG", m.image("C8M.IMG")}}, "shell");
     CHECK(r.fsck.at("C8M.IMG") == 0);
     CHECK(r.files.count("C8M.IMG 0 STARTUP.TXT") == 1);
 }
 
-// The '-' switches (the shell 6) do what the deprecated '/' ones above do, in either case (the owner, 2026-12-10:
-// hw/future/freeze-2.0.md, Deprecations).
-TEST(the_shell_mounts_a_cpm_image_by_the_dash_switches_as_by_the_slash_ones)
+// The switches in either case; and a word starting with '/' is never one, as a path starts so: the '/' forms, deprecated
+// in 2.5, are removed in 2.7 (the shell 7; the owner, 2026-12-10: hw/future/freeze-2.0.md, Deprecations). A "/RO" after
+// the file is an unknown word, and "/D" in the file's place is a file's path: to mount as a name that is mounted, "the
+// name is taken", and the volume stays.
+TEST(the_shell_mounts_by_the_dash_switches_in_either_case_and_a_word_starting_with_a_slash_is_never_a_switch)
 {
     Fs m(CPMCARD);
     auto line = [&](const std::string &l) {
@@ -920,24 +922,25 @@ TEST(the_shell_mounts_a_cpm_image_by_the_dash_switches_as_by_the_slash_ones)
             std::printf("  no \"%s\" in:\n%s\n", text.c_str(), o.c_str());
         return got;
     };
-    CHECK(says(line("MOUNT B: C8M.IMG -U:3"), "B: mounted (C8M.IMG, CP/M user 3, oodos-8m)"));
     CHECK(says(line("MOUNT C: APPLEX.DSK -f:apple-do -ro"),
                "C: mounted (APPLEX.DSK, CP/M user 0, apple-do, read-only)"));
-    CHECK(says(line("MOUNT X: A1X.IMG -u:0 /RO"), "X: mounted (A1X.IMG, CP/M user 0, oodos-8m, read-only)"));
-    CHECK(says(line("DIR B:"), "U3.TXT"));
     CHECK(says(line("MKDIR C:/SUB"), "the volume can't do that"));
-    CHECK(says(line("MOUNT D: CRAM.IMG -U:16"), "MOUNT: -U:16? (a user area is 0-15)"));
-    CHECK(says(line("MOUNT D: CRAM.IMG -F:nosuch"), "MOUNT: CRAM.IMG: an argument is out of range"));
-    CHECK(says(line("MOUNT D: CRAM.IMG -X"), "MOUNT: -X? (-RO, -U:n, -F:format, or -D alone)"));
-    CHECK(says(line("MOUNT E: C8M.IMG -U:3"), "MOUNT: C8M.IMG: in use"));
+    CHECK(says(line("MOUNT B: C8M.IMG -u:3"), "B: mounted (C8M.IMG, CP/M user 3, oodos-8m)"));
+    CHECK(says(line("DIR B:"), "U3.TXT"));
+    // The '/' forms: each refused, nothing mounted or unmounted.
+    CHECK(says(line("MOUNT X: A1X.IMG -u:0 /RO"), "MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)"));
+    CHECK(says(line("MOUNT X: A1X.IMG /U:3"), "MOUNT: /U:3? (-RO, -U:n, -F:format, or -D alone)"));
+    CHECK(says(line("MOUNT X: A1X.IMG /F:oodos-8m"), "MOUNT: /F:oodos-8m? (-RO, -U:n, -F:format, or -D alone)"));
+    CHECK(says(line("MOUNT B: /D"), "MOUNT: /D: the name is taken")); // (a file to mount as B:, which is)
+    CHECK(says(line("MOUNT Y: /D"), "MOUNT: /D: not found"));
+    std::string o = line("MOUNT");
+    CHECK(o.find("X:") == std::string::npos);
+    CHECK(says(o, "B:"));
     line("MOUNT B: -D");
     line("MOUNT C: -d");
-    std::string o = line("MOUNT");
+    o = line("MOUNT");
     CHECK(o.find("B:") == std::string::npos);
     CHECK(o.find("C:") == std::string::npos);
-    CHECK(says(o, "X:"));
-    line("MOUNT X: /D");
-    CHECK(line("MOUNT").find("X:") == std::string::npos);
 }
 
 int main()

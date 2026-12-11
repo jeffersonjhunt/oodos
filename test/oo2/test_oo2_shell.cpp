@@ -138,9 +138,9 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child; the version is 2.6.1's, build 47; group $00's interface 5,
     // $01's 3 (CON_FG), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
-    // shell's 6 (MOUNT's '-' switches).
+    // shell's 7 (MOUNT's '/' switches removed).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.6.1 build 47; ROM BIOS " + oodos_kit::bios() + "; the shell 6"));
+    CHECK(m.on_screen("OODOS 2.6.1 build 47; ROM BIOS " + oodos_kit::bios() + "; the shell 7"));
     CHECK(m.on_screen("Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 
@@ -207,22 +207,29 @@ TEST(dir_cd_type_and_mount_on_the_usb_keyboard)
     CHECK(m.on_screen("ECHO Startup ran"));
     CHECK(m.on_screen("MOUNT APPS: APPS.OOF   ; the second volume, an OOFS image in the card's FAT root"));
     // Unmount and mount again, read-only.
-    o = m.usb("MOUNT APPS: /D");
+    o = m.usb("MOUNT APPS: -D");
     o = m.usb("MOUNT");
     CHECK(o.find("APPS:") == std::string::npos);
-    o = m.usb("MOUNT APPS: APPS.OOF /RO");
+    o = m.usb("MOUNT APPS: APPS.OOF -RO");
     CHECK(m.on_screen("APPS: mounted (APPS.OOF, read-only)"));
     o = m.usb("MKDIR APPS:/NEW");
     CHECK(m.on_screen("MKDIR: APPS:/NEW: write-protected or read-only"));
-    // The same by the '-' switches (the shell 6), in either case, beside the deprecated '/' ones above; a file named
-    // from the card's FAT root with a '/' is a path, not a switch.
+    // The same in lower case; a file named from the card's FAT root with a '/' is a path. A word starting with '/' is
+    // never a switch (the shell 7: the '/' forms, deprecated in 2.5, removed in 2.7): "/RO" is refused and "/D" is a
+    // file's path.
     o = m.usb("MOUNT APPS: -d");
     o = m.usb("MOUNT");
     CHECK(o.find("APPS:") == std::string::npos);
+    o = m.usb("MOUNT APPS: /APPS.OOF /RO");
+    CHECK(m.on_screen("MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)"));
     o = m.usb("MOUNT APPS: /APPS.OOF -ro");
     CHECK(m.on_screen("APPS: mounted (/APPS.OOF, read-only)"));
     o = m.usb("MKDIR APPS:/NEW2");
     CHECK(m.on_screen("MKDIR: APPS:/NEW2: write-protected or read-only"));
+    o = m.usb("MOUNT APPS: /D");
+    CHECK(m.on_screen("MOUNT: /D: the name is taken"));
+    o = m.usb("MOUNT");
+    CHECK(o.find("APPS:") != std::string::npos);
     o = m.usb("MOUNT APPS: -D");
     o = m.usb("MOUNT APPS: APPS.OOF -RO");
     CHECK(m.on_screen("APPS: mounted (APPS.OOF, read-only)"));

@@ -143,7 +143,8 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   or by the call's `E_NOFUNC`.
 
   **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
-  deprecated in 2.5, get their `-` forms in 2.6 and are removed in 2.7, and new ones use `-` only
+  deprecated in 2.5, got their `-` forms in 2.6 and are removed in 2.7 (done: a word starting with `/` is never a
+  switch), and new ones use `-` only
   ([hw/future/freeze-2.0.md, Deprecations](hw/future/freeze-2.0.md#deprecations)).
 
   **It covers:**

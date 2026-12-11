@@ -62,7 +62,7 @@ namespace
             return o == text;
         }
         bool holds(const std::string &file, const std::string &text) { return says("TYPE W:/" + file, text); }
-        bool unmounts() { return says("MOUNT W: /D", ""); }
+        bool unmounts() { return says("MOUNT W: -D", ""); }
         uint8_t state(unsigned id) const { return rig.peek_physical(record(*this, id) + PR_STATE); }
         /// Process `id` ended.
         bool ended(unsigned id, unsigned limit_ms = 60000)
@@ -226,7 +226,7 @@ TEST(a_background_programs_output_to_a_file_leaves_the_console_alone_and_a_kill_
     // Killed while it writes. Its file is the volume's to keep mounted until then.
     CHECK(m.says("STDT z > W:/K.TXT &", "[3] STDT\r\n"));
     CHECK(m.in_file_call(3));
-    CHECK(m.says("MOUNT W: /D", "MOUNT: W: in use\r\n"));
+    CHECK(m.says("MOUNT W: -D", "MOUNT: W: in use\r\n"));
     CHECK(Redir::has(m.cmd("KILL 3"), "[3] STDT: ended by Break\r\n"));
     unsigned long n = m.length("K.TXT");
     CHECK(n > 0 && n % 100 == 0);
@@ -300,11 +300,11 @@ TEST(the_buffers_size_is_set_by_BUFFER)
 TEST(output_to_a_CPM_volume_is_whole)
 {
     Redir m;
-    REQUIRE(Redir::has(m.cmd("MOUNT C: BLANKR.IMG /U:0"), "C: mounted"));
+    REQUIRE(Redir::has(m.cmd("MOUNT C: BLANKR.IMG -U:0"), "C: mounted"));
     CHECK(m.says("STDT w > C:/O.TXT 2>&1", ""));
     CHECK(m.says("STDT o 5000 >> C:/O.TXT", ""));
     CHECK(m.says("TYPE C:/O.TXT", OUT1 + ERR1 + OUT2 + pattern(5000)));
-    CHECK(m.says("MOUNT C: /D", ""));
+    CHECK(m.says("MOUNT C: -D", ""));
     CHECK(m.unmounts());
 }
 
@@ -341,7 +341,7 @@ TEST(a_full_volume_is_a_short_count_and_said)
     CHECK(m.says("", "[3] STDT: done\r\n[3] " + lost));
     CHECK(m.says("DELETE S:/B.TXT", ""));
     CHECK(m.says("STDT f > S:/F.TXT", "stdt: cut short\r\n" + lost));
-    CHECK(m.says("MOUNT S: /D", ""));
+    CHECK(m.says("MOUNT S: -D", ""));
     CHECK(m.unmounts());
 }
 
