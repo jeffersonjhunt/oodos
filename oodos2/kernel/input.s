@@ -410,8 +410,7 @@ iq_put:
         inc     iq_head                ; put after the record is in its slot
         lda     #1                     ; (P6b) a reader asleep for an event woken (IN_READ's IRF_WAIT)
         sta     iq_f
-        lda     #WQ_INPUT
-        jmp     k_wakeq                ; (A, X and Y kept)
+        jmp     iq_wake                ; (A, X and Y kept)
 @full:  lda     #$80
         sta     iq_lostf
         A16
@@ -423,6 +422,42 @@ iq_put:
         ldx     #$FFFF
         rts
         .assert IE_SIZE = 16, error, "iq_put: an event is 16 bytes"
+
+; iq_wake: (IN_WAIT: hw/future/input-wait.md) the reader asleep on WQ_INPUT woken. Only the device's owner reads the
+; queue, so it is woken directly (k_rec, k_wake) when it sleeps there: a key that wakes an idle program costs a look
+; at one record, not k_wakeq's walk of every record, which took some 0.2 ms of a key in EDIT. Any other still counted
+; asleep on the tag (k_nslp) is woken by k_wakeq as before. Any widths, X and Y 16 bits; A, X and Y kept.
+iq_wake:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        lda     k_nslp + 2 * WQ_INPUT
+        beq     @done                  ; no one asleep on it
+        lda     in_own
+        and     #$00FF
+        beq     @all
+        jsr     k_rec                  ; X the owner's record
+        ILOCK   sched
+        lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     :+
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_INPUT
+        bne     :+
+        jsr     k_wake
+:       IUNLOCK sched
+@all:   lda     k_nslp + 2 * WQ_INPUT
+        beq     @done
+        lda     #WQ_INPUT
+        jsr     k_wakeq
+@done:  plx
+        pla
+        plp
+        rts
 
 ; game_now: A (8 bits) the game port's buttons now, bits 0-2. X and Y kept.
 game_now:

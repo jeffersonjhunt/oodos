@@ -137,11 +137,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child; the version is 2.6.1's, build 47; group $00's interface 5,
-    // $01's 3 (CON_FG), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 3 (Caps
-    // Lock), the shell's 6 (MOUNT's '-' switches).
+    // $01's 3 (CON_FG), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
+    // shell's 6 (MOUNT's '-' switches).
     const std::string o = m.usb("VER");
     CHECK(m.on_screen("OODOS 2.6.1 build 47; ROM BIOS " + oodos_kit::bios() + "; the shell 6"));
-    CHECK(m.on_screen("Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 3, $13 1, $14 1"));
+    CHECK(m.on_screen("Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)

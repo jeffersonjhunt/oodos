@@ -53,12 +53,15 @@ If a source isn't on its interrupt (the USB card's handler couldn't be registere
 So it returns at most a tick late (10 ms; the test reports what it measures). That is fine for its use: D-Flat's
 timers count 55 ms ticks, and the blink and the clock are 270 ms and a second.
 
-**The wake's cost** (`sched.s`'s `k_wakeq`). An event put while a program sleeps on `WQ_INPUT` walked all `K_PROCS`
-(64) records under the scheduler's lock, looking for sleepers on the tag. Before, a busy D-Flat program was never
-asleep, so the walk never ran (`k_nslp` 0); now each key paid it, about 0.2 ms on EDIT's median key. The walk now ends
-when the tag's last sleeper is woken (`k_wake` counts each down, as the count's own test at the walk's start already
-relies on), so a wake costs a look at the records up to the sleeper's. Every `k_wakeq` (the file lock, the console,
-serial, the cards) gains the same.
+**The wake's cost.** `iq_put` woke a reader by `k_wakeq`, which walks all `K_PROCS` (64) records under the
+scheduler's lock looking for sleepers on the tag. Before, a busy D-Flat program was never asleep, so the walk never
+ran (`k_nslp` 0); now each key paid it, about 0.2 ms on EDIT's median key. Only the device's owner reads the queue,
+so `iq_put` now wakes the owner's record directly when it sleeps on `WQ_INPUT` (`input.s`'s `iq_wake`: `k_rec`,
+`k_wake`), and calls `k_wakeq` only if another is still counted asleep there. `k_wakeq` itself is unchanged. (A first
+try ended `k_wakeq`'s walk at the tag's last sleeper, for every tag; the sleeper counts were exact, but the shorter
+wakes shifted the timing of the cards' locks enough that test_oo2_wait's VID_INFO and SND_INFO case, which passes on
+main, saw the sound card's load already over when its second program asked. That change was taken back, so the other
+waits keep 2.6.1's timing.)
 
 ## What wakes it: the USB card's interrupt
 
@@ -100,7 +103,9 @@ Only the port's idle changes (`port/oo2input.c`), with one helper in the port's 
 - It doesn't wait, but yields as before, while anything is still held on the port's side for D-Flat (events read but
   not yet passed, keys queued), when the device isn't open, or on an OODOS without `IN_WAIT` (its `E_NOFUNC`).
 - **`message.c`** gains one function, beside `counttimers` in its `#ifdef OODOS2` part, the port's already: the ticks
-  until the soonest of its three timers runs out. Its timers are its own statics, so this is the least that tells the
+  until the soonest of its three timers runs out, or 0 in a `handshake` (a busy caller letting messages flow: EDIT's
+  load does one every 16 lines), so that pass only yields and the load isn't slowed by sleeps (found by
+  test_oo2_dflat's loading cases). Its timers are its own statics, so this is the least that tells the
   port. (The undo work changes other lines of `message.c`; this touches none of them.)
 
 ## Tests, and what they measured (2026-12-10)
@@ -114,7 +119,8 @@ Only the port's idle changes (`port/oo2input.c`), with one helper in the port's 
   **98.2%** of the time (origin/main, the same test: **0.0%**, which the test fails). The cursor changed 7 times and the
   clock's colon twice, as before.
 - **Typing latency**, EDIT on LIFE.BAS by the emulator harness, origin/main then this branch, medians: a character
-  14.9 and 14.9 ms, Down 8.0 and 7.9, Right 7.7 and 7.7, a scrolling Down 26.2 and 26.1; a held key stops within
-  10-11 ms of its release in both. Over 200 characters at spacings that move against EDIT's own timers: median 15.92
-  and 16.00 ms, mean 16.05 and 16.08, two slow keys (+6 to +11 ms) in each. A slow key is one that comes while EDIT
-  is in its own pass for the blink or the clock, which both have, at different moments.
+  14.9 and 14.9 ms, Down 8.0 and 7.9, Right 7.7 and 7.6, a scrolling Down 26.2 and 26.1; a held key stops within
+  10 ms of its release in both. Over 200 characters at spacings that move against EDIT's own timers: median 15.92
+  and 16.01 ms, mean 16.05 and 16.16, slow keys (+5 to +11 ms) 2 and 4. A slow key is one that comes while EDIT is in
+  its own pass for the blink or the clock, which both have, at different moments. Loading the 640-line tabs.txt
+  takes 3,320 ms in both, and a character typed at its top 54.6 ms (54.8 on main).
