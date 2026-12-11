@@ -5,7 +5,7 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys model os-layout read816; the quick ones (oo1 docs clock oo2 os-names) always run
+#   steps   build sys model os-layout read816 fonts; the quick ones (oo1 docs clock oo2 os-names) always run
 #   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
 #   none    only the quick steps
@@ -74,6 +74,7 @@ oodos2/dflat/                    dflat basic
 oodos2/edit/                     dflat
 oodos2/Makefile                  @core
 oodos2/card/                     none
+oodos2/fonts/                    fonts build @core video dflat
 oo2/                             @all build
 
 # --- OODOS 2.x's tests
@@ -110,6 +111,8 @@ test/oo2/                        @all
 
 # --- the tools
 tools/read816.py                 read816 run
+tools/fontconv.py                fonts @core
+tools/test_fontconv.py           fonts
 tools/test_read816.py            read816
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @core blk

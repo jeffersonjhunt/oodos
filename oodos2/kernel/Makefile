@@ -7,10 +7,16 @@
 #   make                    # build/BOOT.BIN, with build/BOOT.lbl (ld65 -Ln, the tests' labels) and build/BOOT.map
 #   make BUILD=<dir>        # the same into <dir>
 #   make OOCC=<oocc's build> # with an oocc already built (tools/check.sh and test/oo2's build pass it)
+#   make CONSOLE_FONT=ibmvga # with the other console font (below)
 #
 # As in ../../oodos/Makefile, an ld65 warning fails the build. The register map and the boot record's names are
-# oo2/'s (backplane.inc and the ROM's bios.inc), copies of oo-2's (oo2/MANIFEST); so is the console's font (S12b:
-# video.s's .incbin of oo2/font/vga8x16.bin, CC BY-SA 4.0 as oo2/font/README.md says, so BOOT.BIN carries it).
+# oo2/'s (backplane.inc and the ROM's bios.inc), copies of oo-2's (oo2/MANIFEST).
+#
+# The console's font, which BOOT.BIN carries (video.s's .incbin of $(BUILD)/console.fnt, a copy of the one chosen):
+#   CONSOLE_FONT=ooterm  OO Term 8x16, the default from OODOS 2.8: ../fonts/ooterm16.bin, derived from Terminus Font
+#                        by tools/fontconv.py, under the SIL Open Font License 1.1 (../fonts/README.md)
+#   CONSOLE_FONT=ibmvga  IBM VGA 8x16, the ROM's font and the console's to 2.7: oo2/font/vga8x16.bin, a copy of oo-2's,
+#                        under CC BY-SA 4.0 (oo2/font/README.md)
 
 BUILD  ?= build
 ifeq ($(OOCC),)
@@ -23,7 +29,14 @@ CA65   := $(OOCC)/bin/ca65
 LD65   := $(OOCC)/bin/ld65
 # (oocc's own variables would send its tools to another oocc's includes and configurations, as oocc.sh says)
 unexport OOCC_HOME OOCC_INC OOCC_ASMINC OOCC_LIB OOCC_OBJ OOCC_CFG
-AFLAGS = --cpu 65816 -g -I ../../oo2 -I ../include -I . --bin-include-dir ../../oo2
+CONSOLE_FONT ?= ooterm
+FONT_ooterm := ../fonts/ooterm16.bin
+FONT_ibmvga := ../../oo2/font/vga8x16.bin
+FONT   := $(FONT_$(CONSOLE_FONT))
+ifeq ($(FONT),)
+$(error CONSOLE_FONT=$(CONSOLE_FONT): it is ooterm or ibmvga)
+endif
+AFLAGS = --cpu 65816 -g -I ../../oo2 -I ../include -I . --bin-include-dir $(BUILD)
 INCS   = kernel.inc ../include/os.inc ../../oo2/backplane.inc ../../oo2/bios.inc
 OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o $(BUILD)/irq.o $(BUILD)/time.o $(BUILD)/mem.o \
          $(BUILD)/proc.o $(BUILD)/oscall.o $(BUILD)/sd.o $(BUILD)/blk.o \
@@ -42,7 +55,11 @@ $(BUILD):
 $(BUILD)/%.o: %.s $(INCS) | $(BUILD)
 	$(CA65) $(AFLAGS) $< -o $@
 
-$(BUILD)/video.o: ../../oo2/font/vga8x16.bin
+# The chosen font, copied only when it differs, so a change of CONSOLE_FONT rebuilds video.o and nothing else does.
+$(BUILD)/console.fnt: $(FONT) FORCE | $(BUILD)
+	@cmp -s $(FONT) $@ || cp $(FONT) $@
+
+$(BUILD)/video.o: $(BUILD)/console.fnt
 
 $(BUILD)/BOOT.BIN: $(OBJS) kernel.cfg
 	$(call ld65,-C kernel.cfg $(OBJS) -o $@ -m $(BUILD)/BOOT.map -Ln $(BUILD)/BOOT.lbl,$@)
@@ -50,4 +67,6 @@ $(BUILD)/BOOT.BIN: $(OBJS) kernel.cfg
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all clean
+.PHONY: all clean FORCE
+
+FORCE:

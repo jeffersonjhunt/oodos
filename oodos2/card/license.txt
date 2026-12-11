@@ -7,8 +7,9 @@ Two licences apply to OOBASIC, both MIT, and both are below: Microsoft's, to
 what is derived from GW-BASIC, and the OOBASIC project's, to the rest of the
 program and to the BASIC programs in /Demos.
 
-The font is under neither. OOBASIC.816 carries a copy of it, and so does
-BOOT.BIN, OODOS's kernel:
+The font is under neither. OOBASIC.816 carries a copy of it (OODOS's
+console font from OODOS 2.8, in BOOT.BIN, is another, OO Term: its licence is
+/System/Fonts/OOTERM16.TXT):
 
     IBM VGA 8x16, from The Ultimate Oldschool PC Font Pack by VileR
     https://int10h.org/oldschool-pc-fonts/

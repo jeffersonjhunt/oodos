@@ -122,7 +122,7 @@ TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_wo
     CHECK(m.kernel().find("video: ") == std::string::npos);
     ooe::emu::DpCard *c = m.rig.dp_card(VIDEO_MODULE);
     REQUIRE(c != nullptr);
-    // The ROM's handles (1-3) gone, FREEALL's work; the kernel's three, its font the font oo2/font carries.
+    // The ROM's handles (1-3) gone, FREEALL's work; the kernel's three, its font the one its build chose.
     CHECK(c->handles() == KERNEL_HANDLES);
     for (uint16_t h = 1; h <= 3; ++h)
         CHECK(c->handle(h) == nullptr);
@@ -149,6 +149,72 @@ TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_wo
             const bool on = font['O' * 16 + y] & (0x80 >> x);
             wrong += f[(row * 16 + y) * W + x] != rgba(on ? 0x0AAA : 0x0000);
         }
+    CHECK(wrong == 0);
+}
+
+// Every one of code page 437's 256 characters is drawn from the kernel's font: each code put in a cell of the banner's
+// row on the console's text surface (light grey on black), and its 8 x 16 pixels on the frame the font's glyph for it,
+// as the build's font file (tools/fontconv.py's, from its BDF) has it. Guards a glyph lost or misplaced on its way to
+// the screen: a font cut short, codes shifted, a row out of place.
+TEST(every_code_page_437_character_is_drawn_from_the_kernels_font)
+{
+    Boot m;
+    REQUIRE(m.until(IDLE));
+    ooe::emu::DpCard *c = m.rig.dp_card(VIDEO_MODULE);
+    REQUIRE(c != nullptr);
+    const std::vector<uint8_t> font = read_file(FONT);
+    REQUIRE(font.size() == 4096);
+
+    // The banner's row: on the screen (the frame's row), and on the text surface (80 cells of character and colour).
+    const std::vector<std::string> rows = lines_of(m.rig.screen_text());
+    size_t row = rows.size();
+    for (size_t i = 0; i < rows.size() && row == rows.size(); ++i)
+        if (rows[i].rfind("OODOS ", 0) == 0)
+            row = i;
+    REQUIRE(row < rows.size());
+    constexpr unsigned COLS = 80, CELLS_ROWS = 30, ROW_BYTES = COLS * 2;
+    const std::vector<uint8_t> text = c->handle_read(K_H_TEXT, 0, ROW_BYTES * CELLS_ROWS);
+    REQUIRE(text.size() == ROW_BYTES * CELLS_ROWS);
+    unsigned at = CELLS_ROWS;
+    for (unsigned r = 0; r < CELLS_ROWS && at == CELLS_ROWS; ++r)
+    {
+        std::string s;
+        for (unsigned x = 0; x < COLS; ++x)
+            s += static_cast<char>(text[r * ROW_BYTES + x * 2]);
+        if (s.rfind(rows[row].substr(0, 20), 0) == 0)
+            at = r;
+    }
+    REQUIRE(at < CELLS_ROWS);
+
+    // 64 codes at a time in the row's first 64 cells, each drawn and checked pixel by pixel.
+    unsigned wrong = 0;
+    for (unsigned first = 0; first < 256; first += 64)
+    {
+        std::vector<uint8_t> cells;
+        for (unsigned k = 0; k < 64; ++k)
+        {
+            cells.push_back(static_cast<uint8_t>(first + k));
+            cells.push_back(0x07);
+        }
+        REQUIRE(c->handle_write(K_H_TEXT, at * ROW_BYTES, cells));
+        m.rig.run_for(ms(50));
+        const uint32_t *f = m.rig.session().video_frame();
+        REQUIRE(f != nullptr);
+        for (unsigned k = 0; k < 64; ++k)
+        {
+            const unsigned code = first + k;
+            unsigned bad = 0;
+            for (unsigned y = 0; y < 16; ++y)
+                for (unsigned x = 0; x < 8; ++x)
+                {
+                    const bool on = font[code * 16 + y] & (0x80 >> x);
+                    bad += f[(row * 16 + y) * W + k * 8 + x] != rgba(on ? 0x0AAA : 0x0000);
+                }
+            if (bad)
+                std::printf("  code %u: %u pixels differ from the font's glyph\n", code, bad);
+            wrong += bad != 0;
+        }
+    }
     CHECK(wrong == 0);
 }
 

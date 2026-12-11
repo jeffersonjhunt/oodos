@@ -34,6 +34,8 @@
 #      (tools/toolchain/oocc.sh): the cards' OOFS.BIN (DS2), the shell and the C programs (DS3) are oocc's:
 #      only when OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built (README.md, "The OO-2's
 #      tests"); else said, and skipped;
+#  10. the console's fonts and their converter: oodos2/fonts/ooterm16.bin what tools/fontconv.py makes of its BDF,
+#      code page 437's table, every glyph there, and PSF2 read back (tools/test_fontconv.py);
 #
 # Needs cc65 (ca65, ld65, ar65) for OODOS 1.x's programs in step 2, Python 3, and oocc's repository (OOCC_REPO,
 # default ~/workspace/oocc; a C compiler and make to build it, no network) for the kernel in step 2 and from step 7;
@@ -105,6 +107,7 @@ step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 step os-names python3 -I "$root/tools/os_names.py"
 wants os-layout && step os-layout python3 -I "$root/tools/os_layout.py"
 wants read816 && step read816 python3 -I "$root/tools/test_read816.py"
+wants fonts && step fonts python3 -I "$root/tools/test_fontconv.py"
 
 oo2_tests() {
     oocc=$(sh "$root/tools/toolchain/oocc.sh") || return 1     # (DS1) oocc at its pin, built once per machine
