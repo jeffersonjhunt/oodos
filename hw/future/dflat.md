@@ -184,8 +184,13 @@ starts sizing it, which hides and shows it; hidden, it left the focus with no wi
 as D-Flat has it), so every key went nowhere. Shown again with the focus nowhere, the application window gives it to
 its top document window (`applicat.c`, the port's change).
 
-**Idle.** When D-Flat's queue is empty, `dispatch_message` calls `dfp_idle`, which is `proc_yield`. The program still
-polls: it gives way to other programs on each pass, but it never sleeps.
+**Idle.** When D-Flat's queue is empty, `dispatch_message` calls `dfp_idle`. Until OODOS 2.7 that was `proc_yield`: the
+program gave way to other programs on each pass but never slept, so EDIT kept the CPU busy with nothing to do. From
+2.7 it sleeps in `IN_WAIT` (the input group's interface 4, [input-wait.md](input-wait.md)) until an event, D-Flat's
+soonest timer (`message.c`'s `dfp_timer_ticks`, in the port's part of it) or the cursor's next blink
+(`oo2screen.c`'s `dfp_blink_ms`), a second at most; it only yields while the port holds events or keys D-Flat hasn't
+taken, or on an OODOS without the call. EDIT left alone now leaves the CPU idle 98% of the time (0% before), with no
+change in the time a key takes.
 
 ## What doesn't fit ##
 
@@ -196,8 +201,8 @@ polls: it gives way to other programs on each pass, but it never sleeps.
   4 KB font surface. This works, but it costs card memory, and part of the demo's start, which takes about 0.9 s of
   the machine's time from typing `DFDEMO` to its screen. A way to name the console's font as a tile (a handle, or a
   `VID_LAYER` flag) would remove this. That is an interface change, for the owner.
-- **No blocking wait for input with a timeout** is used. D-Flat's timers need the loop to keep running, so the port
-  polls with `proc_yield`. An `in_read` that waits up to the next timer's due time would let it sleep.
+- **No blocking wait for input with a timeout** was used: D-Flat's timers need the loop to keep running, so the port
+  polled with `proc_yield`. OODOS 2.7's `IN_WAIT` is that wait, and the port sleeps in it (above, "Idle").
 - **Files.** Ported in the second slice (below). What remains: the dialogs' list boxes are as wide as DOS's 8.3
   names wanted (14, 13 and 10 columns), so a longer OODOS name is cut off on the screen, though it is opened whole;
   and the dialogs' paths are 128 bytes (`MAXPATH`), not OODOS's 511.

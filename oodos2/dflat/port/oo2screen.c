@@ -299,6 +299,15 @@ void dfp_sync(void)
     }
 }
 
+/* (hw/future/input-wait.md) The milliseconds until the cursor's blink next changes, as dfp_sync last showed it: for
+ * oo2input.c's dfp_idle, which sleeps no longer. ~0 if it doesn't blink (hidden, off the screen, the display not held). */
+unsigned long dfp_blink_ms(void)
+{
+    if (!held || cur_hidden || cur_x < 0 || cur_y < 0 || cur_x >= DFP_COLS || cur_y >= DFP_ROWS)
+        return ~0UL;
+    return BLINK_MS - (tm_ms() - blink_at) % BLINK_MS;
+}
+
 /* Busy or not: the pointer's image, shown at once. */
 int dfp_busy(int on)
 {
