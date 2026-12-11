@@ -41,5 +41,8 @@ What was changed
   its help text (the example application), huffc.c, fixhelp.c and htree.c (tools that build help files on DOS),
   makefile.bcc, memopad.lnk, dflat.doc and readme.doc. direct.c is here but not built: port/oo2dir.c does its work.
 - demo/dfedit.c's file handling follows memopad.c's (public domain, as the rest).
+- Undo and redo of many steps (hw/future/undo.md): undo.c is new, and editbox.c, clipbord.c, search.c, message.c,
+  dflat.h and commands.h carry its hooks, each marked "the OO-2's port". D-Flat 20's one-level undo (DeletedText,
+  DeletedLength, SaveDeletedText) is replaced by it.
 
-port/ (the OO-2's port layer), demo/ and the Makefile are new, written for OODOS, under the same MIT licence.
+port/ (the OO-2's port layer), demo/, undo.c and the Makefile are new, written for OODOS, under the same MIT licence.
