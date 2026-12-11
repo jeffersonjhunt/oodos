@@ -1,7 +1,19 @@
 # OODOS 2.6.1: EDIT about four times faster a key #
 
-**A candidate, not released.** Prepared 2026-12-10 on branch `release/2.6.1`, on the owner's word that day (a
-candidate), as [release-2.5.1.md](release-2.5.1.md) was for a patch release. Not merged, not tagged, not uploaded.
+**Released and published, 2026-12-10, on the owner's word** (after the owner tried the candidate in Mac app 1.3's
+candidate: "Speed it much better, mouse works."). Prepared that day on branch `release/2.6.1`, as
+[release-2.5.1.md](release-2.5.1.md) was for a patch release.
+
+- **Tagged** `oodos-2.6.1` at the branch's head `bb4d1fe`, not at its merge into `main`: the branch's tree is the
+  card's (with this record), while `main` also carries Basic 1.0 (`BASIC.APP`, OOBASIC at `0189d4c`), which waits for
+  2.7. Merged into `main` as `3c31f49`.
+- **On the assets site:** `oo-2/oodos/2.6.1/` (`oodos2-2.6.1.img`, `.img.gz`, `.sha256`), fetched back and checked
+  (both sums, each file identical to the one built). The candidate copies stay in `oo-2/oodos/candidates/2.6.1/`.
+- **The latest pointer:** `latest.json` names 2.6.1 (kit `oo2/0.12`, both sums), with `oodos-v2-latest.img.gz` the
+  2.6.1 card; both put up with a five-minute cache, the pointer last, then fetched back and checked.
+- **Step 6** (the real Mac app, oocs `docs/releases.md`): the OODOSCard UI tests on this card passed in Mac app 1.3's
+  candidate, and failed the mouse checks (1, 2, 4) in the released 1.2, as expected: 1.3 fixes the app's OO-2 mouse.
+  **Step 7:** the owner tried the candidates.
 
 **OODOS 2.6.1, build 47.** `OS_TITLE` "OODOS 2.6.1", `OS_MINOR` 6, `OS_PATCH` 1, `OS_BUILD` 47: the banner's first
 line reads "OODOS 2.6.1 build 47", and `VER` says "OODOS 2.6.1 build 47; ROM BIOS 0.12; the shell 6" and
