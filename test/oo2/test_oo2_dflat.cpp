@@ -2628,6 +2628,115 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
     REQUIRE(prompt(m));
 }
 
+// Guards the text cursor keeping up with the typing while EDIT sleeps between keys (hw/future/input-wait.md). The
+// port shows the cursor's moves (a sprite) once a pass; after a key, D-Flat went to sleep in IN_WAIT with the move not
+// yet shown, so the cursor stayed behind until the next event or the next blink: 29 to 152 ms after the key, where
+// OODOS 2.6.1 took 13 to 15. The port now shows what is pending before it sleeps. A character typed by a short press
+// and by a held key: from the key going down to the cursor shown in the next cell, within 2.6.1's time with room and
+// under the 60 ms press's release, which let the cursor catch up; and while the key repeats, from the status line's
+// column changing to the cursor shown at that column, which the same pass does (it waited for the next repeat, some
+// 22 ms). The times are said.
+TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_held)
+{
+    constexpr double BOUND_MS = 25.0, LAG_MS = 10.0;
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    const double hz = static_cast<double>(m.rig.cpu_hz());
+    // The cursor's column, from the sprite: shown (depth 3) on the first file row, or -1.
+    auto cursor_col = [&]() -> int {
+        const Demo::Sprite c = m.sprite(1);
+        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
+    };
+    m.rig.run_for(ms(500));
+    REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
+    const int x0 = cursor_col(), col0 = status_col(m, status); // the status line's column is 1 at the cursor's x0
+
+    // X down, the key-down to the cursor in column `to_x` timed (100 us steps); let go after `hold_ms` (0: held).
+    auto press = [&](int to_x, unsigned hold_ms) {
+        const uint64_t c0 = m.rig.cycles();
+        REQUIRE(m.rig.usb_key(U_X, true));
+        bool down = true, there = false;
+        double t = 0;
+        for (int i = 0; i < 10000 && !there; ++i)
+        {
+            m.rig.run_for(us(100));
+            t = static_cast<double>(m.rig.cycles() - c0) * 1000.0 / hz;
+            if (down && hold_ms && t >= hold_ms)
+            {
+                REQUIRE(m.rig.usb_key(U_X, false));
+                down = false;
+            }
+            there = cursor_col() == to_x;
+        }
+        REQUIRE(there);
+        return std::make_pair(t, down);
+    };
+    // Short presses: X down 60 ms, three times.
+    double worst = 0;
+    for (int i = 1; i <= 3; ++i)
+    {
+        m.rig.run_for(ms(500));
+        const auto r = press(x0 + i, 60);
+        if (r.second)
+        {
+            REQUIRE(m.rig.usb_key(U_X, false));
+        }
+        m.rig.run_for(ms(30));
+        std::printf("  X pressed 60 ms, key down to the cursor in the next cell: %.1f ms of the machine's\n", r.first);
+        worst = std::max(worst, r.first);
+    }
+    CHECK(worst <= BOUND_MS);
+
+    // A held key: down to the cursor in the next cell, then held on through some 20 repeats (the card's delay 500 ms,
+    // then every 33), each column the status line shows timed to the cursor shown there.
+    m.rig.run_for(ms(500));
+    REQUIRE(status_col(m, status) == col0 + 3);
+    const auto held = press(x0 + 4, 0);
+    std::printf("  X held, key down to the cursor in the next cell: %.1f ms of the machine's\n", held.first);
+    CHECK(held.first <= BOUND_MS);
+    const uint64_t h0 = m.rig.cycles();
+    int col = status_col(m, status), shown = cursor_col();
+    double col_at = 0, lag_worst = 0;
+    std::vector<double> lags;
+    bool waiting = false;
+    // (Columns are taken for 1,200 ms; the last taken is given up to 100 ms more to be shown.)
+    for (double t = 0; t < 1200.0 || (waiting && t < 1300.0);)
+    {
+        m.rig.run_for(us(100));
+        t = static_cast<double>(m.rig.cycles() - h0) * 1000.0 / hz;
+        const int c = status_col(m, status), s = cursor_col();
+        if (c != col && t < 1200.0)
+        {
+            col = c;
+            col_at = t;
+            waiting = true;
+        }
+        if (s >= 0)
+            shown = s;
+        if (waiting && shown == x0 + (col - col0))
+        {
+            lags.push_back(t - col_at);
+            lag_worst = std::max(lag_worst, t - col_at);
+            waiting = false;
+        }
+    }
+    REQUIRE(m.rig.usb_key(U_X, false));
+    m.rig.run_for(ms(300));
+    std::sort(lags.begin(), lags.end());
+    std::printf("  X held 1,200 ms more: %zu columns, the status line's column to the cursor there: median %.1f ms, "
+                "at most %.1f%s\n", lags.size(), lags.empty() ? 0.0 : lags[lags.size() / 2], lag_worst,
+                waiting ? "; the last never shown" : "");
+    CHECK(lags.size() >= 10); // (it repeated)
+    CHECK(!waiting);
+    CHECK(lag_worst <= LAG_MS);
+
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

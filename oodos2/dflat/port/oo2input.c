@@ -375,7 +375,6 @@ void dfp_waitmouse(void)
         s.len = sizeof s;
         if (in_status(&s) || !(s.mbuttons & 3))
             break;
-        dfp_sync();
         dfp_idle();
     }
 }
@@ -405,7 +404,11 @@ int dfp_ticks(void)
 /* Nothing to do (hw/future/input-wait.md): asleep in IN_WAIT until an event comes, D-Flat's soonest timer runs out
  * (its ticks counted on from where dfp_ticks left off), the cursor's blink changes, or IDLE_MS pass. The CPU only
  * yielded, as before 2.7, while the port still holds something for D-Flat (events read and not yet passed, keys
- * queued), with the device not open, or on an OODOS without IN_WAIT. */
+ * queued), with the device not open, or on an OODOS without IN_WAIT.
+ *
+ * What D-Flat has moved since the pass began (the cursor, the pointer) is shown first (dfp_sync): message.c comes
+ * here straight after handling a pass's events, a key typed among them, and the cursor's move would otherwise wait
+ * for the next event or blink to be shown. Its blink is timed from there too. */
 #define IDLE_MS 1000
 static int no_wait;                     /* IN_WAIT gave E_NOFUNC: an OODOS before the input group's interface 4 */
 
@@ -414,6 +417,7 @@ void dfp_idle(void)
     unsigned long ms = IDLE_MS, t, past;
     int ticks;
 
+    dfp_sync();
     if (!opened || no_wait || ev_at != ev_n || kq_in != kq_out) {
         proc_yield();
         return;
