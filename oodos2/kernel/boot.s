@@ -1022,7 +1022,11 @@ s_small:        .byte   "its RAM ends in bank 2 or below", 0
 s_rec:          .byte   " (length $", 0
 s_rec2:         .byte   ", version $", 0
 s_eol:          .byte   ")", $0D, $0A, 0
-s_title:        .byte   $0D, $0A, OS_TITLE, " build ", 0
+s_title:        .byte   $0D, $0A, OS_TITLE
+.if OS_DEV
+                .byte   " beta"                ; a pre-release (kernel.inc's OS_DEV)
+.endif
+                .byte   " build ", 0
 s_rom:          .byte   "ROM: BIOS ", 0
 s_recver:       .byte   ", boot record version ", 0
 s_ram:          .byte   "RAM: ", 0

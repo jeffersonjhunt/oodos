@@ -145,10 +145,10 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // conditional's long and pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.6.1 build 47, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.7 beta build 48, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
-        "a 4-byte block: error 0, filled 4, 2.6, build left 65535\r\n",
+        "a 4-byte block: error 0, filled 4, 2.7, build left 65535\r\n",
         "function $7F00: error 1\r\n",
         "function $0042: error 1\r\n",
         "function $01FF: error 1\r\n",
@@ -212,7 +212,7 @@ TEST(an_assembly_program_calls_os_call_itself_and_ends_by_rtl_with_its_exit_code
 {
     Run m;
     REQUIRE(m.start("HELLO", "HELLO: exit code 3\r\n"));
-    CHECK(m.said("Hello from assembly\r\nOS_VERSION: 02.06\r\nfunction $7F00: E_NOFUNC\r\n"));
+    CHECK(m.said("Hello from assembly\r\nOS_VERSION: 02.07\r\nfunction $7F00: E_NOFUNC\r\n"));
     CHECK(!m.said("unexpected"));
     REQUIRE(prompt(m));
     CHECK(m.word(m.rec() + PR_EXIT) == 3);
