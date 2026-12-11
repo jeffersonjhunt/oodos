@@ -225,12 +225,12 @@ own pointer and keys: **the Mac app 1.3 as released** (build 202612110355, its D
 release build** (build 202612111936, signed, notarized and stapled, from its DMG). Then the Caps Lock test
 (`OOEOO2UITests`, its launch given the same app) in each.
 
-- **1.3.1:** 9 of 10 cases passed in the first run; Basic's (check 1, the OO-2's pointer after F5's return) failed
+- **1.3.1:** 7 of 8 cases passed in the first run; Basic's (check 1, the OO-2's pointer after F5's return) failed
   once, as it has before (1 in 5 at uat2), and passed in 3 of 3 runs of it alone after. The About panel "Version 1.3.1
   (202612111936)", no "beta"; the window "One Off Emulator — OO-2"; `VER` "OODOS 2.7 build 49; ROM BIOS 0.12; the
   shell 7", `$12 4`. FIB.BAS: F5 asked the tidy question (407 cells), No ran it in OOBASIC, a key back to Basic with
   no cell of the text and no title or menu cell changed. **Caps Lock passed.**
-- **1.3:** all 10 cases passed; About "Version 1.3 (202612110355)". **Caps Lock failed** (a program's Caps Lock not put
+- **1.3:** all 8 cases passed; About "Version 1.3 (202612110355)". **Caps Lock failed** (a program's Caps Lock not put
   back to the Mac's), as expected: the fault 1.3.1 fixes, why 1.3.1 accompanies 2.7.
 
 The tests stopped the app at their end; the scratch checkout and the copies of the DMGs, the apps and the card were
