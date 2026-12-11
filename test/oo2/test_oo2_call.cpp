@@ -145,7 +145,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // conditional's long and pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.7 beta build 48, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.7 build 49, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.7, build left 65535\r\n",

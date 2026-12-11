@@ -52,7 +52,9 @@ The books are written in phases of their own (decided 2026-10-31):
   [hw/future/release-2.5.md](../hw/future/release-2.5.md); 2.5.1: Edit 1.0, with the mouse, the cursor and a busy
   pointer, [hw/future/release-2.5.1.md](../hw/future/release-2.5.1.md); 2.6: `-` switches for `MOUNT` and OOBASIC,
   faster file writes and room for more programs, [hw/future/release-2.6.md](../hw/future/release-2.6.md); 2.6.1: EDIT
-  and D-Flat about four times faster a key, [hw/future/release-2.6.1.md](../hw/future/release-2.6.1.md)).
+  and D-Flat about four times faster a key, [hw/future/release-2.6.1.md](../hw/future/release-2.6.1.md); 2.7: Basic 1.0 on the card,
+  Undo and Redo, Search's wrap-around, `IN_WAIT` and an idle CPU, and the `/` switches removed,
+  [hw/future/release-2.7.md](../hw/future/release-2.7.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 
