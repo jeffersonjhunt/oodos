@@ -6,8 +6,8 @@
 #
 # changed: the paths that differ from BASE's merge base (origin/main by default, fetched first), in the working tree,
 # choose the steps and test/oo2's suites; the quick steps (oo1, docs, clock, oo2, os-names) always run. If it chose a
-# step or suite that needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at once (half the CPUs by
-# default): each is an emulator of its own, the cards read into its memory, its files in names of its own.
+# step or suite that needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at once (half
+# the CPUs by default): each is an emulator of its own, the cards read into its memory, its files in names of its own.
 #
 #   1. oo1/, the frozen register map, is what oo1/MANIFEST says;
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
