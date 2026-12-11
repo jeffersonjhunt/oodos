@@ -65,6 +65,9 @@ size_t dfp_strlen(const char *s);
 char *dfp_strncpy(char *s1, const char *s2, size_t n);
 int dfp_linelength(const char *s);       /* window.c's LineLength */
 int dfp_cells(int *ln, const unsigned char *s, int attr); /* video.c's wputs's cells, up to a colour code */
+/* src's characters to dst, each LF as CR LF, until src's 0 or room - 1 bytes written: the bytes written low, the
+   characters taken high (a text written to a file: EDIT's save) */
+unsigned long dfp_crlf(char *dst, const char *src, unsigned room);
 #define strlen(s)          dfp_strlen(s)
 #define strncpy(a, b, n)   dfp_strncpy(a, b, n)
 
