@@ -279,3 +279,9 @@ gwbasic, gwlocale, model, docs, clock, oo2, os-names, mk816, oo2-tests: 11 of 11
 - **S12,** the device groups (video, sound, input, timing for native programs; D10), then **2.0's freeze** (D13).
 - From S8: nothing (P2's move and P12's `REBOOT` are done: "S8's follow-up", above). The partition map waits until
   after 2.0; the Finder after OOUI's 2.x form (D6).
+
+## After 2.7: commands as programs ##
+
+**OODOS 2.8 (designed 2026-12-11, waiting on the owner):** CLS, a history of 10 lines that the USB keyboard's arrows
+reach, and most of the built-ins moved into programs in `/System/Commands`, with TREE, MOVE, ZIP and UNZIP:
+[shell-programs.md](shell-programs.md).
