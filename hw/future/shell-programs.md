@@ -3,8 +3,8 @@
 A design for OODOS 2.8's shell: a command to clear the screen, a history of 10 lines that the up and down arrows reach
 on the OO-2's own screen and keyboard, and most of the built-in commands moved out of the shell into programs in
 `SYSTEM:/System/Commands`, with new ones beside them (TREE, MOVE, ZIP, UNZIP) and wildcards and folders for DIR, COPY
-and DELETE. The owner asked for it on 2026-12-11. **Design only: nothing here is built, and nothing is decided until
-the owner answers [section 12](#12-questions-for-the-owner).** Each section gives its recommendation first.
+and DELETE. The owner asked for it on 2026-12-11. **Decided** (the owner, 2026-12-11: every recommendation of
+[section 12](#12-questions-for-the-owner), and line editing added to milestone 1, below); for OODOS 2.8. Each section gives its recommendation first.
 
 Written 2026-12-11 against oodos `main` at `e657cf5` (the shell in `oodos2/shell`, the kernel in `oodos2/kernel`, the
 shell version 7, the console group's interface 3), oocc at the test pin `6a497e2` and ooe-6502 at `4c32199bf` (the
@@ -609,3 +609,22 @@ Not changed by this note:
     only if you would rather have proven code? *Recommended: our own.*
 12. **Milestones:** the four of section 9, each with a candidate you try in the Mac app before the next starts?
     *Recommended: yes.*
+
+### The owner's answers (2026-12-11) ###
+
+The owner took every recommendation of questions 1-12, and added to **milestone 1** real line editing at the
+prompt, with the keys `CON_MODE` already delivers:
+
+| Key | At the prompt |
+|---|---|
+| Left, Right | move along the line; typing inserts at the cursor |
+| Home, End | the line's start and end |
+| Delete | the character under the cursor (Backspace the one before it, as now) |
+| Insert | insert and overtype in turn |
+| Ctrl+Left, Ctrl+Right | a word back and forward |
+| Page Up, Page Down | the oldest and the newest line in the history |
+
+Scrolling back through earlier output needs a console scrollback and is left for later. In the Mac app, Command plus
+the arrows send Home, End, Page Up and Page Down, and Option plus Left and Right send Ctrl+Left and Ctrl+Right
+(Settings > Keyboard; ooe-6502), so a Mac keyboard without those keys reaches all of them.
+
