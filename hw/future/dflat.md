@@ -128,8 +128,14 @@ stays queued and comes to D-Flat at the next pass, as the mouse driver's count o
 
 **Closed and opened again** (OODOS 2.6). A program that runs another with the console (the BASIC IDE running OOBASIC,
 `DFEDIT`'s File, Run ECHO) calls `dfp_close`, `PROC_RUN`, then `dfp_open`. The display it opens again is new: its
-cells blank, its sprites off. `dfp_open` forgets what the last display's sprites showed, so the next pass sends the
-cursor (its image in its cell's colour) and the pointer, the cursor's blink starting shown. The pointer keeps its
+sprites off, its palette the console's. `dfp_open` forgets what the last display's sprites showed, so the next pass
+sends the cursor (its image in its cell's colour) and the pointer, the cursor's blink starting shown. From 2.7 the
+port's surfaces (the font, the cells, the sprites' images: some 9.6 KB of the card's 8 MB, and 3 of its 32 surfaces)
+are made at the first open and kept across `dfp_close` until the program ends, as `VID_CLOSE` allows: the cells come
+back as they were left, and `dfp_open` again is some 3 ms (the calls that show them, the palette entry and the input).
+Making the font again from the console's glyphs a byte at a time, the images, and every cell set blank had been some
+300 ms of each return; `DFEDIT`'s return, from `VID_OPEN` to its repaint done, went from 462 ms to 159, now nearly
+all the program's own repaint. The pointer keeps its
 place, D-Flat's travel and its shown-or-hidden count across the two: only the first open puts it at the screen's
 middle, hidden (`resetmouse`), and if the mouse moved meanwhile, the card's next event brings its place. The program
 draws its windows again (`SHOW_WINDOW` on the application window). Until 2.6 the port's note of the sprites outlived
