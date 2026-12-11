@@ -912,5 +912,5 @@ history.
   file takes about 1.8 KB more of the heap, and Break or a fault loses what is still in a file's buffer (up to 2 KB),
   where it lost at most a line before.
 - **What it changed in our code:** `BASIC.APP`'s and `EDIT.APP`'s `COMMAND.816`, which use C's files, are each 81
-  bytes longer (342,961 to 343,042; 327,752 to 327,833), and Basic 1.0's Save writes a program in a few writes, not
-  one a line. `BOOT.BIN`, `OOFS.BIN`, the shell and `OOBASIC.816` are byte-identical.
+  bytes longer (343,156 to 343,237; 328,326 to 328,407, on main at `ec1ecfe`), and Basic 1.0's Save writes a program
+  in a few writes, not one a line. `BOOT.BIN`, `OOFS.BIN`, the shell and `OOBASIC.816` are byte-identical.
