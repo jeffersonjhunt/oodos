@@ -21,13 +21,18 @@ SYSTEM:/Work> BASIC GAME.BAS
 - **With a name,** it opens that program. A name is looked for in the current folder; a path may start from the
   volume's root or name a volume, as for any command.
 - **Alt+X**, or File, Exit, ends it. If the program has changed since it was last saved, BASIC asks whether to save
-  it first. The shell's screen comes back as it was.
+  it first. The shell's screen comes back as it was. **Alt+F4**, or Close on BASIC's own system menu, asks the same.
 
 The window holds one program, as text, each line starting with its number, as OOBASIC's `LIST` shows it. Type it as
 you would in any editor; the lines needn't be in order while you work. A program is saved as plain text, each line
 ended by CR and LF, which is what OOBASIC's `SAVE "name",A` writes and what `LOAD` reads. A file saved in OOBASIC's
 own compact form can't be opened: load it in OOBASIC and save it again with `,A`. A name saved without a `.` gets
 `.BAS`.
+
+The program's window has EDIT's frame: a system menu, buttons to maximize and restore it, a scroll bar at the right
+and one at the bottom, and it can be moved and sized. A long line stays one line and scrolls sideways. There is one
+program window, so its Close (Ctrl+F4) is File, New. **Ins** switches between inserting and typing over, as in EDIT;
+the status bar says `OVER` while typing over.
 
 The status bar, at the bottom, says the last thing that happened at its left, and the BASIC line number and column
 the cursor is on at its right.
@@ -46,7 +51,8 @@ as you left it.
 - A program that runs to its end says "Ended".
 
 A run doesn't write your file. BASIC writes the program to `RUN.BAS` in its own bundle and runs that, so a program
-can be run before it has a name, and `RUN.BAS` keeps the last program run. Save your work with **Ctrl+S**. Each run
+can be run before it has a name, and `RUN.BAS` keeps the last program run (a second run of an unchanged program
+leaves it as it is, which is quicker). Save your work with **Ctrl+S**. Each run
 starts afresh: `CONT` can't carry on from where one stopped.
 
 ## The line tools
