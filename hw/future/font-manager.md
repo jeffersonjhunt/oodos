@@ -744,3 +744,9 @@ A measurement, reported, not pinned.
 17. **The set's sources:** the 310 BDF files stay in the private bucket as the durable copy, and the families that
     go on the card come into oodos's `fonts/` with their licences (the public repository being their source, as
     licensing.md and the GPL for Neep want), in milestones 1 and 4? *Recommended: yes.*
+
+### The owner's answers (2026-12-11) ###
+
+The owner read the note and took every recommendation: questions 1-17 as recommended. The font manager is built in
+OODOS 2.9 by milestones 1-4, each ending with a candidate the owner tries; smooth fonts (milestone 5) follow later,
+once the video card's blending is designed.
