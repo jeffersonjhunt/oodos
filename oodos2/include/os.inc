@@ -35,7 +35,6 @@ CON_EWRITE      = $0104                ; (interface 2) the same, to the errors s
 CON_FG          = $0105                ; (interface 3) wait until the caller has the console (the foreground)
 CON_CLEAR       = $0106                ; (interface 4) clear the screen, and a terminal on COM1
 CON_MODE        = $0107                ; (interface 4) the caller's console mode: A the CNM_ bits, $FFFF to ask; A as it was
-CNM_KEYS        = $0001                ; CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...)
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -226,6 +225,9 @@ STB_PROCS       = 18                   ; 2: programs there are, the caller among
 STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
 STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
 STB_SIZE        = 28
+
+; --- group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8) --------------------------------------------
+CNM_KEYS        = $0001                ; CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...)
 
 ; --- group $02, memory: the unit, the flags and the blocks (os.h's, byte for byte; S12f) ------------------------
 ; Every block is in the CPU's RAM, below $F00000, so DMA reaches it too; never in banks 0 and 1, which are OODOS's.

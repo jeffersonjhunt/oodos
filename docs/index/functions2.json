@@ -126,6 +126,24 @@
   "status": "built"
  },
  {
+  "number": "$0106",
+  "name": "CON_CLEAR",
+  "documented": true,
+  "anchor": "os-0106",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.8 (group `$01`'s interface 4)",
+  "status": "built"
+ },
+ {
+  "number": "$0107",
+  "name": "CON_MODE",
+  "documented": true,
+  "anchor": "os-0107",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.8 (group `$01`'s interface 4)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,

@@ -53,14 +53,27 @@ A line is 255 characters at most.
 
 | Key | What it does |
 |---|---|
-| Backspace (or Delete) | takes back the last character |
-| ^U or ^X | takes back the whole line |
-| ^P, or the up arrow on a terminal | the line before, from the last 8 typed; again for the one before that |
-| ^N, or the down arrow | the next line back toward the newest; past it, an empty line |
+| Left, Right | move the cursor along the line; what you type goes in at the cursor |
+| Home, End | to the line's start, or its end |
+| Ctrl+Left, Ctrl+Right | a word back, or on to the next word |
+| Backspace | takes back the character before the cursor |
+| Delete | takes back the character under the cursor (on a terminal whose Backspace key sends `$7F`, that key is Backspace) |
+| Insert | typing overtypes the line, or inserts again: one and the other in turn (each line starts inserting) |
+| ^U or ^X, or Esc | takes back the whole line |
+| Up, or ^P | the line before, from the last 10 typed; again for the one before that |
+| Down, or ^N | the next line back toward the newest; past it, an empty line |
+| Page Up, Page Down | the oldest of the last 10 lines, or the newest |
+| ^L | clears the screen, then shows the prompt and the line again at its top (as [`CLS`](03-commands.md#sh-cls)) |
 | ^T | the status (as [`STATUS`](03-commands.md#sh-status) says it), then the prompt and the line again |
 | ^C | drops the line, and gives a new prompt |
 | Tab | completes the last word: a command's name, a volume's, a folder's or a file's (below) |
-| Return | runs the line |
+| Return | runs the line, wherever the cursor is |
+
+The keys work on the OO-2's own keyboard and from a terminal on COM1 alike (a terminal's arrows, Home, End and the
+rest send the sequences a VT220 or an xterm does, which the shell reads). The screen shows the cursor as a cell in
+the colours swapped. In the Mac app, Command with the arrows gives Home, End, Page Up and Page Down, and Option with
+Left and Right gives Ctrl+Left and Ctrl+Right, for a Mac keyboard without those keys. A line longer than the screen
+is wide goes on at the next row; Backspace and Left don't go back up to the row before.
 
 On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held, until the
 Caps Lock key turns it off (a program may set it too). On a USB card whose firmware has Caps Lock (firmware 1.1) its

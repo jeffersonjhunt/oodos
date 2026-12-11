@@ -3,6 +3,8 @@
 ; 9: until then an OO2P image the debugging kernel's ^R started; prog1.cfg, one segment). By its command line:
 ;   (none): "keys: ready", then for each key: CON_STATUS asked until it says one is waiting, then CON_IN, the key said
 ;      as two hex digits and a space; "." ends it, with exit code 0.
+;   "m" first (2.8): CON_MODE with CNM_KEYS asked for, then as the rest of the line says ("m", "mh"): the USB
+;      keyboard's editing keys come as a terminal's sequences, each byte said.
 ;   "h": "keys: at go=XXXXXX" (the address of `go`) and "keys: holding", then it spins, reading nothing, until the
 ;      test sets `go`; then every key waiting is taken (CON_STATUS, CON_IN) and counted, "drained n" said, and exit
 ;      code 0.
@@ -24,7 +26,15 @@ start:
         sty     args + 2
         lda     [args]
         and     #$00DF                 ; (either case)
-        cmp     #'H'
+        cmp     #'M'
+        bne     :+
+        lda     #CNM_KEYS              ; (2.8) the editing keys as sequences
+        ldx     #CON_MODE
+        jsl     OS_CALL
+        inc     args
+        lda     [args]
+        and     #$00DF
+:       cmp     #'H'
         beq     hold
         lda     #.loword(s_ready)
         jsr     puts

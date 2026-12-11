@@ -28,6 +28,10 @@ namespace
     const std::string DEFCARD = OODOS_DEFCARD, NOSYS = OODOS_NOSYS;
     const std::string ROOT = "SYSTEM:/> ";
     constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break: its NMI
+    // (the shell 8) the editing keys' HID usages, Escape, Backspace and the modifiers
+    constexpr uint8_t UP = 0x52, DOWN = 0x51, RIGHT = 0x4F, LEFT = 0x50, HOME = 0x4A, END = 0x4D, INSERT = 0x49,
+                      DELETE = 0x4C, PAGE_UP = 0x4B, PAGE_DOWN = 0x4E, ESCAPE = 0x29, BACKSPACE = 0x2A,
+                      LEFT_CTRL = 0xE0;
 
     bool has(const std::string &o, const std::string &line)
     {
@@ -116,6 +120,49 @@ namespace
                 std::printf("  no line \"%s\" on the screen:\n%s\n", line.c_str(), screen.c_str());
             return got;
         }
+        /// A key pressed and let go on the USB keyboard, `mod` held round it if it isn't 0; `times` over.
+        void key(uint8_t usage, uint8_t mod = 0, unsigned times = 1)
+        {
+            while (times--)
+            {
+                if (mod)
+                    REQUIRE(rig.usb_key(mod, true));
+                REQUIRE(rig.usb_key(usage, true));
+                REQUIRE(rig.usb_key(usage, false));
+                if (mod)
+                    REQUIRE(rig.usb_key(mod, false));
+            }
+        }
+        /// What was said so far cleared.
+        void fresh()
+        {
+            rig.take_output();
+            out.clear();
+        }
+        /// `text` typed on the USB keyboard, no Return.
+        void typed(const std::string &text) { REQUIRE(rig.type_usb(keys(text))); }
+        /// `line` typed on the USB keyboard with Return, and the screen cleared by it: the prompt comes after the
+        /// terminal's clear, not after a new line. What was said; the screen then, in `screen`.
+        std::string cleared(const std::string &line)
+        {
+            fresh();
+            REQUIRE(rig.type_usb(keys(line + "\r")));
+            const bool got = rig.wait_for("\x1b[H\x1b[2J" + ROOT, ms(10000));
+            out += rig.take_output();
+            if (!got)
+                std::printf("  no clear and prompt in:\n%s\n", out.c_str());
+            REQUIRE(got);
+            screen = rig.screen_text();
+            return out;
+        }
+        /// Return on the USB keyboard, then COM1 until the prompt; the screen then, in `screen`.
+        std::string enter()
+        {
+            REQUIRE(rig.type_usb("\r"));
+            const std::string o = wait(ROOT, 30000);
+            screen = rig.screen_text();
+            return o;
+        }
         void press_break()
         {
             REQUIRE(rig.usb_key(PAUSE, true));
@@ -137,11 +184,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child; the version is 2.8 beta's, build 50; group $00's interface 5,
-    // $01's 3 (CON_FG), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
-    // shell's 7 (MOUNT's '/' switches removed).
+    // $01's 4 (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
+    // shell's 8 (CLS, line editing and the USB keyboard's editing keys).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.8 beta build 50; ROM BIOS " + oodos_kit::bios() + "; the shell 7"));
-    CHECK(m.on_screen("Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
+    CHECK(m.on_screen("OODOS 2.8 beta build 50; ROM BIOS " + oodos_kit::bios() + "; the shell 8"));
+    CHECK(m.on_screen("Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)
@@ -559,6 +606,174 @@ TEST(tab_completes_a_volumes_name)
     o = m.com1("DIR APPS:BA\t", "APPS:/> ");
     CHECK(has(o, "DIR APPS:BAD/\r\n"));
     CHECK(has(o, "MAGIC.816"));
+}
+
+// ---- the line's keys (the shell 8, OODOS 2.8: hw/future/shell-programs.md, milestone 1) -------------------------
+
+// Guards CLS and CLEAR missing, the screen left as it was, a terminal on COM1 not told, a word after them taken, and
+// the screen cleared when the output goes to a file.
+TEST(cls_and_clear_clear_the_screen_and_com1s_terminal_and_nothing_for_a_file)
+{
+    Shell m;
+    std::string o = m.usb("ECHO before");
+    o = m.cleared("CLS");
+    CHECK(m.screen.find("before") == std::string::npos);
+    CHECK(m.screen.rfind("SYSTEM:/>", 0) == 0); // the prompt at the top
+    o = m.usb("ECHO again");
+    o = m.cleared("CLEAR");
+    CHECK(m.screen.find("again") == std::string::npos);
+    o = m.usb("CLS x");
+    CHECK(has(o, "CLS: takes no argument\r\n"));
+    o = m.usb("ECHO kept");
+    o = m.usb("CLS > CLS.TXT");
+    CHECK(o.find("\x1b[2J") == std::string::npos);
+    CHECK(m.on_screen("kept"));
+}
+
+// Guards ^L lost at the prompt, or the line typed so far lost with the screen.
+TEST(ctrl_l_clears_the_screen_and_shows_the_line_again_at_its_top)
+{
+    Shell m;
+    std::string o = m.usb("ECHO before");
+    m.fresh();
+    m.typed("ECHO ab");
+    m.key(0x0F, LEFT_CTRL); // ^L
+    REQUIRE(m.rig.wait_for("\x1b[H\x1b[2JSYSTEM:/> ECHO ab", ms(5000)));
+    m.fresh();
+    m.typed("c");
+    o = m.enter();
+    CHECK(has(o, "\r\nabc\r\n"));
+    CHECK(m.screen.rfind("SYSTEM:/> ECHO abc\n", 0) == 0);
+    CHECK(m.screen.find("before") == std::string::npos);
+}
+
+// Guards the USB keyboard's up arrow doing nothing (the card's $0B), the down arrow running a half-typed line (its
+// $0A), history kept short of 10 lines or past them, the held arrow not repeating, and Page Up and Page Down.
+TEST(the_usb_keyboards_arrows_step_through_ten_lines_and_down_never_runs_a_line)
+{
+    Shell m;
+    std::string o;
+    for (unsigned i = 1; i <= 11; ++i)
+        o = m.com1("ECHO h" + std::to_string(i));
+    // Back 10 (h2), and no further: an 11th up stays there.
+    m.fresh();
+    m.key(UP, 0, 11);
+    o = m.enter();
+    CHECK(has(o, "\r\nh2\r\n"));
+    // Held, the card's repeat steps back to the oldest kept (h3, as h2 is now the newest).
+    m.fresh();
+    REQUIRE(m.rig.usb_key(UP, true));
+    m.rig.run_for(ms(1500));
+    REQUIRE(m.rig.usb_key(UP, false));
+    o = m.enter();
+    CHECK(has(o, "\r\nh3\r\n"));
+    // Page Up: the oldest (h4); Page Down: the newest, from three back.
+    m.fresh();
+    m.key(PAGE_UP);
+    o = m.enter();
+    CHECK(has(o, "\r\nh4\r\n"));
+    m.fresh();
+    m.key(UP, 0, 3);
+    m.key(PAGE_DOWN);
+    o = m.enter();
+    CHECK(has(o, "\r\nh4\r\n"));
+    CHECK(o.find("\r\nh2\r\n") == std::string::npos);
+    // Down past the newest: an empty line, which runs nothing.
+    m.fresh();
+    m.key(UP);
+    m.key(DOWN);
+    o = m.enter();
+    CHECK(o.find("\r\nh4\r\n") == std::string::npos);
+    // The down arrow at a half-typed line does nothing: the line runs only at Return.
+    m.fresh();
+    m.typed("ECHO x");
+    m.key(DOWN);
+    m.rig.run_for(ms(300));
+    m.out += m.rig.take_output();
+    CHECK(m.out.find("\r\nx\r\n") == std::string::npos);
+    o = m.enter();
+    CHECK(has(o, "\r\nx\r\n"));
+}
+
+// Guards the right arrow erasing the line (the card's $15, ^U), and the line's editing: Left, Right, Home and End
+// moving, typing inserting at the cursor, Insert's overtype, Delete under the cursor, Backspace before it, Ctrl with
+// Left and Right a word; and the screen showing the line as edited.
+TEST(left_right_home_end_insert_delete_and_ctrl_arrows_edit_the_line)
+{
+    Shell m;
+    m.fresh();
+    m.typed("ECHO bd");
+    m.key(LEFT);
+    m.typed("c");
+    m.key(HOME);
+    m.key(RIGHT, 0, 5);
+    m.typed("a");
+    m.key(END);
+    m.typed("e");
+    m.key(RIGHT); // at the end: nothing, never the line erased
+    std::string o = m.enter();
+    CHECK(has(o, "\r\nabcde\r\n"));
+    CHECK(m.on_screen("SYSTEM:/> ECHO abcde"));
+    m.fresh();
+    m.typed("ECHO xyz");
+    m.key(LEFT, 0, 2);
+    m.key(INSERT);
+    m.typed("Q");
+    o = m.enter();
+    CHECK(has(o, "\r\nxQz\r\n"));
+    m.fresh();
+    m.typed("ECHO abc");
+    m.key(LEFT, 0, 3);
+    m.key(DELETE);
+    o = m.enter();
+    CHECK(has(o, "\r\nbc\r\n"));
+    CHECK(m.on_screen("SYSTEM:/> ECHO bc"));
+    m.fresh();
+    m.typed("ECHO abc");
+    m.key(LEFT);
+    m.key(BACKSPACE);
+    o = m.enter();
+    CHECK(has(o, "\r\nac\r\n"));
+    m.fresh();
+    m.typed("ECHO one two");
+    m.key(HOME);
+    m.key(RIGHT, LEFT_CTRL);
+    m.typed("Z");
+    m.key(RIGHT, LEFT_CTRL);
+    m.typed("Y");
+    m.key(END);
+    m.key(LEFT, LEFT_CTRL);
+    m.typed("X");
+    o = m.enter();
+    CHECK(has(o, "\r\nZone XYtwo\r\n"));
+    CHECK(m.on_screen("SYSTEM:/> ECHO Zone XYtwo"));
+}
+
+// Guards Esc swallowing the key after it (the shell before 8 waited for a '[' and dropped what came), Esc alone not
+// taking back the line, a sequence leaving its tail on the line, a terminal's arrows on COM1, and LF still Return.
+TEST(esc_alone_takes_back_the_line_and_a_terminals_sequences_are_read_whole)
+{
+    Shell m;
+    m.fresh();
+    m.typed("ECHO gone");
+    m.key(ESCAPE);
+    m.rig.run_for(ms(200));
+    m.fresh();
+    m.typed("ECHO kept");
+    std::string o = m.enter();
+    CHECK(has(o, "\r\nkept\r\n"));
+    CHECK(o.find("gone\r\n") == std::string::npos);
+    o = m.com1("ECHO gone\x1b" "ECHO next"); // the key right after Esc is a key of its own
+    CHECK(has(o, "\r\nnext\r\n"));
+    o = m.com1("ECHO a\x1b[3~\x1b[15~b"); // Delete at the end (nothing), F5 (dropped whole)
+    CHECK(has(o, "\r\nab\r\n"));
+    o = m.com1("ECHO ac\x1b[Db\x1b[1;5D\x1b[CZ"); // left, a word back, right
+    CHECK(has(o, "\r\naZbc\r\n"));
+    m.rig.take_output();
+    m.out.clear();
+    m.rig.type("ECHO lf\n");
+    o = m.wait(ROOT, 30000);
+    CHECK(has(o, "\r\nlf\r\n"));
 }
 
 // ---- REBOOT (build 9) ----------------------------------------------------------------------------------------------

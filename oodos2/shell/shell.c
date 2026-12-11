@@ -366,7 +366,7 @@ static void sys_again(void)
 
 static char line[SH_LINE + 1];
 static char cwd[SH_PATH];
-#define HIST 8u
+#define HIST 10u
 static char hist[HIST][SH_LINE + 1];
 static unsigned hist_n;                     /* lines kept, counting up; the newest is hist[(hist_n - 1) % HIST] */
 
@@ -410,17 +410,113 @@ static void erase(unsigned n)
         out("\b \b");
 }
 
-/* A line typed into line[]: its length. Backspace (or DEL) takes back a character; ^U or ^X the line; ^P and ^N
- * (or the arrow keys' ESC [ A and ESC [ B) step through the last 8 lines; ^T says the status; ^C drops the line;
- * Tab completes the last word (tab.c; a second Tab in a row lists the matches). */
+static void left(unsigned n)
+{
+    while (n--)
+        outc('\b');
+}
+
+/* ---- the line editor (the shell 8, OODOS 2.8: hw/future/shell-programs.md) ----
+ * The keys come from COM1's terminal and, with CON_MODE's CNM_KEYS, from the USB keyboard as the same sequences. The
+ * cursor is moved only by what every console has: Backspace back a column, a character printed forward one; what
+ * follows the cursor is printed again after an insert or a delete, then Backspace back to it. */
+
+enum { K_NONE, K_UP, K_DOWN, K_RIGHT, K_LEFT, K_HOME, K_END, K_INS, K_DEL, K_PGUP, K_PGDN, K_WLEFT, K_WRIGHT };
+
+static int pend = -1;                       /* a key read after a lone Esc, given back */
+#define ESC_MS 50u                          /* a lone Esc: nothing more in this long */
+
+static int getkey(void)
+{
+    int c;
+
+    if (pend >= 0) {
+        c = pend;
+        pend = -1;
+        return c;
+    }
+    return con_getc();
+}
+
+/* The next key if one comes within ms milliseconds, else -1. */
+static int key_within(unsigned ms)
+{
+    unsigned long t0 = tm_ms();
+
+    for (;;) {
+        if (con_status())
+            return con_getc();
+        if (tm_ms() - t0 >= ms)
+            return -1;
+        tm_sleep(1);
+    }
+}
+
+/* After an ESC: a whole sequence read (ESC [ or ESC O, any digits and ';', then a final character from '@' to '~')
+ * and what it means, K_NONE for one that means nothing here (dropped whole). -1: Esc alone. */
+static int esc_seq(void)
+{
+    int c, intro, n = 0, p1 = 0, p2 = 0;
+
+    c = key_within(ESC_MS);
+    if (c < 0)
+        return -1;
+    if (c != '[' && c != 'O') {
+        pend = c;                           /* Esc alone, then a key of its own */
+        return -1;
+    }
+    intro = c;
+    for (;;) {
+        c = key_within(ESC_MS);
+        if (c < 0)
+            return K_NONE;                  /* cut short */
+        if (c >= '0' && c <= '9') {
+            if (n == 0)
+                p1 = p1 * 10 + (c - '0');
+            else
+                p2 = p2 * 10 + (c - '0');
+        } else if (c == ';')
+            n++;
+        else if (c >= 0x40 && c <= 0x7E)
+            break;
+        else if (c < 0x20 || c > 0x3F)
+            return K_NONE;                  /* not a sequence's byte: dropped with it */
+    }
+    if (c == '~' && intro == '[') {
+        switch (p1) {
+        case 1: case 7: return K_HOME;
+        case 4: case 8: return K_END;
+        case 2: return K_INS;
+        case 3: return K_DEL;
+        case 5: return K_PGUP;
+        case 6: return K_PGDN;
+        }
+        return K_NONE;
+    }
+    switch (c) {
+    case 'A': return K_UP;
+    case 'B': return K_DOWN;
+    case 'C': return p2 && ((p2 - 1) & 4) ? K_WRIGHT : K_RIGHT;  /* xterm's 1 + Ctrl 4: a word */
+    case 'D': return p2 && ((p2 - 1) & 4) ? K_WLEFT : K_LEFT;
+    case 'H': return K_HOME;
+    case 'F': return K_END;
+    }
+    return K_NONE;
+}
+
+/* A line typed into line[]: its length. Backspace (or DEL) takes back the character before the cursor, Delete the one
+ * under it; Left, Right, Home, End and Ctrl with Left and Right move; typing inserts, or with Insert overtypes; ^U, ^X
+ * or Esc take back the line; ^P and ^N (or Up and Down) step through the last 10 lines, Page Up and Page Down to the
+ * oldest and the newest; ^L clears the screen; ^T says the status; ^C drops the line; Tab completes the last word
+ * (tab.c; a second Tab in a row lists the matches). */
 static unsigned read_line(void)
 {
-    unsigned len = 0, back = 0;
-    int c, last = 0, tabbed = 0, again, listed;
+    unsigned len = 0, pos = 0, back = 0, i, n;
+    int c, k, last = 0, tabbed = 0, again, listed, over = 0;
 
     for (;;) {
         oflush();
-        c = con_getc();
+        c = getkey();
         if (c == 0x1A && in_file()) {       /* (P8) its input a file, at its end: this shell ends */
             outnl();
             sh_exiting = 1;
@@ -434,66 +530,130 @@ static unsigned read_line(void)
         last = c;
         again = tabbed;
         tabbed = c == '\t';
+        k = K_NONE;
+        if (c == 0x1B) {
+            k = esc_seq();
+            if (k < 0)
+                c = 0x15;                   /* Esc alone: the line taken back */
+            else if (k == K_NONE)
+                continue;
+        } else if (c == 0x10)
+            k = K_UP;
+        else if (c == 0x0E)
+            k = K_DOWN;
         if (c == '\r' || c == '\n') {
             outnl();
             line[len] = 0;
             return len;
         }
-        if (c == 8 || c == 127) {
-            if (len) {
-                len--;
-                erase(1);
-            }
-        } else if (c == 0x15 || c == 0x18) {
+        if (k == K_UP || k == K_DOWN || k == K_PGUP || k == K_PGDN) {
+            n = hist_n < HIST ? hist_n : HIST;  /* the lines there are to go back to */
+            if (k == K_UP && back < n)
+                back++;
+            else if (k == K_DOWN && back > 0)
+                back--;
+            else if (k == K_PGUP && n && back != n)
+                back = n;
+            else if (k == K_PGDN && n && back != 1)
+                back = 1;
+            else
+                continue;
+            show(pos, len);
             erase(len);
-            len = 0;
+            if (back)
+                scpy(line, hist[(hist_n - back) % HIST], sizeof line);
+            else
+                line[0] = 0;
+            len = pos = slen(line);
+            show(0, len);
+        } else if (k == K_LEFT) {
+            if (pos) {
+                pos--;
+                left(1);
+            }
+        } else if (k == K_RIGHT) {
+            if (pos < len)
+                outc(line[pos++]);
+        } else if (k == K_HOME) {
+            left(pos);
+            pos = 0;
+        } else if (k == K_END) {
+            show(pos, len);
+            pos = len;
+        } else if (k == K_WLEFT) {
+            i = pos;
+            while (i && line[i - 1] == ' ')
+                i--;
+            while (i && line[i - 1] != ' ')
+                i--;
+            left(pos - i);
+            pos = i;
+        } else if (k == K_WRIGHT) {
+            i = pos;
+            while (i < len && line[i] != ' ')
+                i++;
+            while (i < len && line[i] == ' ')
+                i++;
+            show(pos, i);
+            pos = i;
+        } else if (k == K_INS) {
+            over = !over;
+        } else if (k == K_DEL || c == 8 || c == 127) {
+            if (k != K_DEL) {
+                if (!pos)
+                    continue;
+                pos--;
+                left(1);
+            } else if (pos == len)
+                continue;
+            memmove(line + pos, line + pos + 1, len - pos - 1);
+            len--;
+            show(pos, len);
+            outc(' ');
+            left(len - pos + 1);
+        } else if (c == 0x15 || c == 0x18) {
+            show(pos, len);
+            erase(len);
+            len = pos = 0;
         } else if (c == 3) {
             out("^C");
             outnl();
             line[0] = 0;
             return 0;
-        } else if (c == 0x14) {
-            outnl();
-            sh_status();
+        } else if (c == 0x0C || c == 0x14) {
+            if (c == 0x0C) {                /* ^L: the screen cleared, the prompt and the line at its top */
+                oflush();
+                if (con_clear())
+                    outnl();                /* (a kernel before 2.8: on a new line instead) */
+            } else {
+                outnl();
+                sh_status();
+            }
             out(cwd);
             out("> ");
             show(0, len);
+            left(len - pos);
         } else if (c == '\t') {
+            show(pos, len);                 /* (it completes the line's last word: from its end) */
             len = sh_tab(line, len, again, &listed);
             if (listed) {
                 out(cwd);
                 out("> ");
                 show(0, len);
             }
-        } else if (c == 0x10 || c == 0x0E || c == 0x1B) {
-            if (c == 0x1B) {                /* an arrow key's ESC [ A (up) or ESC [ B (down); anything else dropped */
-                c = con_getc();
-                if (c != '[' && c != 'O')
-                    continue;
-                c = con_getc();
-                if (c == 'A')
-                    c = 0x10;
-                else if (c == 'B')
-                    c = 0x0E;
-                else
-                    continue;
+            pos = len;
+        } else if ((c >= 32 && c < 127) || c >= 160) {
+            if (over && pos < len) {
+                line[pos++] = (char)c;
+                outc(c);
+            } else if (len < SH_LINE) {
+                memmove(line + pos + 1, line + pos, len - pos);
+                line[pos] = (char)c;
+                len++;
+                show(pos, len);
+                pos++;
+                left(len - pos);
             }
-            if (c == 0x10 && back < hist_n && back < HIST)
-                back++;
-            else if (c == 0x0E && back > 0)
-                back--;
-            else
-                continue;
-            erase(len);
-            if (back)
-                scpy(line, hist[(hist_n - back) % HIST], sizeof line);
-            else
-                line[0] = 0;
-            len = slen(line);
-            show(0, len);
-        } else if (((c >= 32 && c < 127) || c >= 160) && len < SH_LINE) {
-            line[len++] = (char)c;
-            outc(c);
         }
     }
 }
@@ -1031,6 +1191,8 @@ int main(void)
 {
     const char *a = proc_args();
 
+    con_mode(CNM_KEYS, 0);                  /* (the shell 8) the USB keyboard's editing keys as a terminal's; E_NOFUNC
+                                               before OODOS 2.8, and the shell goes on without them */
     while (*a == ' ')
         a++;
     if (*a)

@@ -31,7 +31,6 @@
 #define CON_FG          0x0105u /* (interface 3) wait until the caller has the console */
 #define CON_CLEAR       0x0106u /* (interface 4) clear the screen, and a terminal on COM1 */
 #define CON_MODE        0x0107u /* (interface 4) the caller's console mode (CNM_), or 0xFFFF to ask; the mode as it was */
-#define CNM_KEYS        0x0001u /* CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...) */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -195,6 +194,9 @@ struct os_status {
     uint32_t free;              /* the memory free, in bytes */
     uint32_t pool;              /* bank 0's pool free, in bytes */
 };
+
+/* Group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8). */
+#define CNM_KEYS        0x0001u /* CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...) */
 
 /* Group $02, memory (S12f; hw/future/s12f-memory.md): blocks of whole pages of the CPU's RAM, each owned by the
  * caller's process ID and freed at its end if it hasn't freed it. Every block is below 0xF00000 (DMA reaches it) and

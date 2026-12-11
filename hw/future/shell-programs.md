@@ -628,3 +628,20 @@ Scrolling back through earlier output needs a console scrollback and is left for
 the arrows send Home, End, Page Up and Page Down, and Option plus Left and Right send Ctrl+Left and Ctrl+Right
 (Settings > Keyboard; ooe-6502), so a Mac keyboard without those keys reaches all of them.
 
+
+### Milestone 1, as built (`feat/shell-keys`) ###
+
+- **The modifiers:** with Shift, Alt, Ctrl or GUI held, an editing key comes as xterm's modified form (`ESC [ 1 ; 5 D`
+  for Ctrl+Left, `ESC [ 5 ; 5 ~` for Ctrl+Page Up), not as the card's character: left as it was, Shift with the down
+  arrow would still have run the line. The shell reads Ctrl with Left and Right as a word and ignores the rest. Ctrl
+  with Delete is the card's Reset and sends nothing.
+- **The screen's cursor:** the kernel's console showed no cursor at all, so Left and Right would have moved an unseen
+  place. The screen now shows the cursor's cell in the colours swapped (`console.s`'s `scr_show`); its text and what
+  `CON_OUT` does are unchanged.
+- **Moving on the line** uses only what every console has: Backspace a column back, a character printed a column on;
+  after an insert or a delete the rest of the line is printed again, then Backspace back to the cursor. So it works
+  on the screen and on any terminal on COM1 alike. A line longer than the screen is wide still can't be moved back
+  across its wrap (Backspace doesn't go up a row, on the screen or a terminal), as before.
+- **Page Down** gives the newest line of the history (not the empty line past it), Page Up the oldest; Insert's
+  overtype lasts until Insert again or the line's end. The `KEYS` test program gained an `M` form that asks for the
+  mode.

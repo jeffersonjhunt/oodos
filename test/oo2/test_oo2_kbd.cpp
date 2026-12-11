@@ -32,7 +32,10 @@ namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
     // HID usages (the USB HID usage tables' keyboard page): the letters from 'a' at 4, left Ctrl, Pause.
-    constexpr uint8_t LEFT_CTRL = 0xE0, PAUSE = 0x48;
+    constexpr uint8_t LEFT_CTRL = 0xE0, LEFT_SHIFT = 0xE1, PAUSE = 0x48;
+    // (2.8) the editing keys
+    constexpr uint8_t UP = 0x52, DOWN = 0x51, RIGHT = 0x4F, LEFT = 0x50, HOME = 0x4A, END = 0x4D, INSERT = 0x49,
+                      DELETE = 0x4C, PAGE_UP = 0x4B, PAGE_DOWN = 0x4E;
     constexpr uint8_t letter(char c) { return static_cast<uint8_t>(0x04 + (c - 'a')); }
 
     uint32_t label(const Boot &m, const std::string &name)
@@ -49,6 +52,13 @@ namespace
     {
         return m.rig.usb_key(LEFT_CTRL, true) && m.rig.usb_key(letter(c), true) && m.rig.usb_key(letter(c), false) &&
                m.rig.usb_key(LEFT_CTRL, false);
+    }
+
+    /// A key pressed and let go on the USB keyboard, with a modifier held round it if `mod` isn't 0.
+    bool press(Boot &m, uint8_t usage, uint8_t mod = 0)
+    {
+        return (!mod || m.rig.usb_key(mod, true)) && m.rig.usb_key(usage, true) && m.rig.usb_key(usage, false) &&
+               (!mod || m.rig.usb_key(mod, false));
     }
 
     /// The kit booted to the shell's prompt.
@@ -227,6 +237,100 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
     REQUIRE(m.rig.type_usb("on\r"));
     REQUIRE(m.until("ON\r\n"));
     CHECK(!m.rig.stopped());
+}
+
+// ---- (2.8) CON_MODE's CNM_KEYS: the USB keyboard's editing keys as a terminal's sequences --------------------------
+
+// Guards the arrows reaching a program that asked as the card's Apple codes (down $0A, a line feed that runs a line;
+// right $15, ^U), Home and the rest as nothing, a modifier lost, or the card's own character queued beside the
+// sequence.
+TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
+{
+    Keys m;
+    command(m, "KEYS M");
+    REQUIRE(m.until("keys: ready\r\n"));
+    for (const uint8_t k : {UP, DOWN, RIGHT, LEFT, HOME, END, INSERT, DELETE, PAGE_UP, PAGE_DOWN})
+        REQUIRE(press(m, k));
+    REQUIRE(m.rig.type_usb("a"));
+    REQUIRE(press(m, LEFT, LEFT_CTRL));
+    REQUIRE(press(m, RIGHT, LEFT_CTRL));
+    REQUIRE(press(m, UP, LEFT_SHIFT));
+    REQUIRE(press(m, PAGE_UP, LEFT_CTRL));
+    REQUIRE(m.rig.type_usb("."));
+    REQUIRE(m.until("keys: end\r\n"));
+    CHECK(m.said("1B 5B 41 1B 5B 42 1B 5B 43 1B 5B 44 1B 5B 48 1B 5B 46 1B 5B 32 7E 1B 5B 33 7E 1B 5B 35 7E "
+                 "1B 5B 36 7E 41 1B 5B 31 3B 35 44 1B 5B 31 3B 35 43 1B 5B 31 3B 32 41 1B 5B 35 3B 35 7E 2E \r\n"));
+    REQUIRE(prompt(m));
+}
+
+// Guards the mode passed to a child, or kept by the kernel for every process: the shell asks for it, and KEYS, run
+// by it without asking, still gets the card's characters as OODOS 2.7 gave them (Home none).
+TEST(a_program_that_doesnt_ask_gets_the_cards_characters_though_the_shell_asked)
+{
+    Keys m;
+    command(m, "KEYS");
+    REQUIRE(m.until("keys: ready\r\n"));
+    for (const uint8_t k : {UP, DOWN, RIGHT, LEFT, HOME, DELETE})
+        REQUIRE(press(m, k));
+    REQUIRE(m.rig.type_usb("."));
+    REQUIRE(m.until("keys: end\r\n"));
+    CHECK(m.said("ready\r\n0B 0A 15 08 7F 2E \r\n"));
+    REQUIRE(prompt(m));
+}
+
+// Guards the card's repeat of a held arrow coming as its Apple code, or not at all, to a program that asked.
+TEST(a_held_arrow_repeats_its_sequence)
+{
+    Keys m;
+    command(m, "KEYS M");
+    REQUIRE(m.until("keys: ready\r\n"));
+    REQUIRE(m.rig.usb_key(UP, true));
+    m.rig.run_for(ms(1500)); // past the card's delay, then its repeats
+    REQUIRE(m.rig.usb_key(UP, false));
+    REQUIRE(m.rig.type_usb("."));
+    REQUIRE(m.until("keys: end\r\n"));
+    unsigned n = 0;
+    for (size_t at = m.out.find("1B 5B 41 "); at != std::string::npos; at = m.out.find("1B 5B 41 ", at + 1))
+        ++n;
+    if (n < 3)
+        std::printf("  %u up arrows in:\n%s\n", n, m.out.c_str());
+    CHECK(n >= 3);
+    CHECK(m.out.find("0B ") == std::string::npos);
+    REQUIRE(prompt(m));
+}
+
+// Guards part of a sequence put in a queue with room for less than all of it (a reader would see ESC [ and lose the
+// rest, or take what follows as its end): it goes whole, or not at all and counted as one key lost.
+TEST(a_queue_without_room_for_a_whole_sequence_drops_all_of_it)
+{
+    Keys m;
+    const auto held = start_at(m, "KEYS MH", "keys");
+    REQUIRE(m.until("keys: holding\r\n"));
+    const uint32_t klost = label(m, "k_klost"), head = label(m, "kq_head"), tail = label(m, "kq_tail");
+    unsigned typed = 0;
+    while (m.word(klost) == 0 && typed < 300)
+    {
+        REQUIRE(m.rig.type_usb("abcdefghijklmnopqrst"));
+        typed += 20;
+        m.rig.run_for(ms(20 * 16 + 40));
+    }
+    REQUIRE(m.word(klost) > 0);
+    m.rig.run_for(ms(100));
+    const unsigned lost = m.word(klost);
+    const uint8_t h = m.rig.peek_physical(head), t = m.rig.peek_physical(tail);
+    // Two keys taken, as a reader would: room for two bytes, not for ESC [ A.
+    m.rig.poke_physical(tail, static_cast<uint8_t>(t + 2));
+    REQUIRE(press(m, UP));
+    m.rig.run_for(ms(50));
+    CHECK(m.word(klost) == lost + 1);
+    CHECK(m.rig.peek_physical(head) == h);
+    // A plain key still fits.
+    REQUIRE(m.rig.type_usb("b"));
+    m.rig.run_for(ms(50));
+    CHECK(m.word(klost) == lost + 1);
+    CHECK(m.rig.peek_physical(head) == static_cast<uint8_t>(h + 1));
+    m.rig.poke_physical(held.at("go"), 1);
+    REQUIRE(prompt(m));
 }
 
 int main()
