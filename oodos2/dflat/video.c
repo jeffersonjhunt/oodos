@@ -119,6 +119,73 @@ BOOL CharInView(WINDOW wnd, int x, int y)
     return (x1 < SCREENWIDTH && y1 < SCREENHEIGHT);
 }
 
+#ifdef OODOS2
+/* (the OO-2's port) CharInView for a run of n characters of one row at once:
+   vis[i] is what CharInView(wnd, x+i, y) gives, for i from 0 to n-1. The
+   ancestors' client rectangles and the later windows' rectangles are found
+   once for the run, not once for each character, which on the OO-2 took most
+   of the time of a key typed in an edit box (the status bar's line, written
+   clipped, was 70 calls of CharInView) */
+static void RunInView(WINDOW wnd, int x, int y, int n, char *vis)
+{
+	WINDOW nwnd = NextWindow(wnd);
+	WINDOW pwnd;
+	RECT rc;
+    int x1 = GetLeft(wnd)+x;
+    int y1 = GetTop(wnd)+y;
+	int lo = x1;				/* the columns still in view, lo to hi */
+	int hi = x1+n-1;
+	int a, b;
+
+	memset(vis, 0, n);
+	if (!TestAttribute(wnd, VISIBLE) || y1 >= SCREENHEIGHT)
+		return;
+	if (hi > SCREENWIDTH-1)
+		hi = SCREENWIDTH-1;
+    if (!TestAttribute(wnd, NOCLIP))    {
+        WINDOW wnd1 = GetParent(wnd);
+        while (wnd1 != NULL)    {
+			if (!TestAttribute(wnd1, VISIBLE))
+				return;
+			rc = ClientRect(wnd1);
+			if (!within(y1, RectTop(rc), RectBottom(rc)))
+				return;
+			if (lo < RectLeft(rc))
+				lo = RectLeft(rc);
+			if (hi > RectRight(rc))
+				hi = RectRight(rc);
+            wnd1 = GetParent(wnd1);
+        }
+    }
+	if (lo > hi)
+		return;
+	memset(vis+(lo-x1), 1, hi-lo+1);
+	while (nwnd != NULL)	{
+		if (!isHidden(nwnd))	{
+			rc = WindowRect(nwnd);
+    		if (TestAttribute(nwnd, SHADOW))    {
+        		RectBottom(rc)++;
+        		RectRight(rc)++;
+    		}
+			if (!TestAttribute(nwnd, NOCLIP))	{
+				pwnd = nwnd;
+				while (GetParent(pwnd))	{
+					pwnd = GetParent(pwnd);
+					rc = subRectangle(rc, ClientRect(pwnd));
+				}
+			}
+			if (within(y1, RectTop(rc), RectBottom(rc)))	{
+				a = RectLeft(rc) < lo ? lo : RectLeft(rc);
+				b = RectRight(rc) > hi ? hi : RectRight(rc);
+				if (a <= b)
+					memset(vis+(a-x1), 0, b-a+1);
+			}
+		}
+		nwnd = NextWindow(nwnd);
+	}
+}
+#endif
+
 /* -------- write a character to a window ------- */
 void wputch(WINDOW wnd, int c, int x, int y)
 {
@@ -146,6 +213,8 @@ void wputs(WINDOW wnd, void *s, int x, int y)
 		/* (the OO-2's port) oocc reaches a local only within 255
 		   bytes of the stack pointer: the line kept static */
 		static int ln[200];
+		static char vis[200];
+		int x0 = x;
 #else
 		int ln[200];
 #endif
@@ -155,6 +224,36 @@ void wputs(WINDOW wnd, void *s, int x, int y)
     	int bg = background;
 	    int len;
 		int off = 0;
+#ifdef OODOS2
+		/* (the OO-2's port) the same line, built with the attribute
+		   worked out at each change of colour, not for each character,
+		   and the clipping done after it for the run (RunInView) */
+		int attr = clr(foreground, background) << 8;
+		int n = 0, k;
+		unsigned char c;
+        while ((c = *str) != 0)    {
+            if (c == CHANGECOLOR)    {
+                str++;
+                foreground = (*str++) & 0x7f;
+                background = (*str++) & 0x7f;
+				attr = clr(foreground, background) << 8;
+                continue;
+            }
+            if (c == RESETCOLOR)    {
+                foreground = fg & 0x7f;
+                background = bg & 0x7f;
+				attr = clr(foreground, background) << 8;
+                str++;
+                continue;
+            }
+			/* a run of characters to the next colour code or the end
+			   (port/oo2str.s): a tab or form feed mark as a space */
+			k = dfp_cells(ln+n, str, attr);
+			n += k;
+			str += k;
+        }
+		cp1 = ln+n;
+#else
         while (*str)    {
             if (*str == CHANGECOLOR)    {
                 str++;
@@ -180,9 +279,37 @@ void wputs(WINDOW wnd, void *s, int x, int y)
 			x++;
 			x2++;
         }
+#endif
         foreground = fg;
         background = bg;
    		len = (int)(cp1-ln);
+#ifdef OODOS2
+		if (ClipString)	{
+			/* (the OO-2's port) the characters out of view, found for the
+			   run at once (RunInView), keep what the screen has there:
+			   the runs in view are written, the rest left as they are */
+			int i = 0, j;
+			if (len > 0)
+				RunInView(wnd, x0, y, len, vis);
+			if (x1+len > SCREENWIDTH)
+				len = SCREENWIDTH-x1;
+			if (len <= 0)
+				return;
+        	hide_mousecursor();
+			while (i < len)	{
+				if (!vis[i])	{
+					i++;
+					continue;
+				}
+				for (j = i; j < len && vis[j]; j++)
+					;
+				movetoscreen(ln+i, vad(x1+i,y1), (j-i)*2);
+				i = j;
+			}
+        	show_mousecursor();
+			return;
+		}
+#endif
    		if (x1+len > SCREENWIDTH)
        		len = SCREENWIDTH-x1;
 

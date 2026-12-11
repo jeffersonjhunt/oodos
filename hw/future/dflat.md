@@ -81,6 +81,13 @@ would: `0x1000 | (scan | 0x80)`, `keys.h`'s codes. These cover:
 - Alt with a letter, a digit or minus;
 - Shift+Tab, and D-Flat's own Alt+Backspace, Alt+Del and Ctrl+Ins.
 
+Three keys have codes of the port's own (`keys.h`, OODOS 2.6.1). By D-Flat's rule (the scan code with bit 7 set),
+the BIOS's Ctrl+Down (`0x91`) and Ctrl+Del (`0x93`) were Alt+W's and Alt+R's codes, so Ctrl+Down opened EDIT's Window
+menu and the keypad's Ctrl+Del the IDE's Run menu; they are `CTRL_DN` and `CTRL_DEL` now, which nothing acts on yet.
+Shift+Alt+Backspace, which the BIOS gave no code, is `SHIFT_ALT_BS`, for Redo (hw/future/undo.md); until then it does
+nothing, where it was Alt+Backspace's Undo. (Ctrl with the Delete key itself is the USB card's Ctrl-Reset and never
+reaches a program.)
+
 The USB modifiers become the BIOS's shift flags (right Shift 1, left Shift 2, Ctrl 4, Alt 8). F11 and F12 give
 nothing, because D-Flat has no codes for them. Pause is OODOS's Break, as everywhere.
 
@@ -148,6 +155,34 @@ being busy and closing the window it returns to end it, and does instead:
   D-Flat's watch did, so what is typed meanwhile goes nowhere;
 - a modal dialog opened while busy (`DialogBox`, so `YesNoBox`, `MessageBox` and the rest) shows the arrow while it
   is up, and the hourglass comes back after it. This is done in the library, not in each program.
+
+**Speed** (OODOS 2.6.1). EDIT took 45-61 ms of the machine's time from a key going down to its status line changing,
+37 ms for a cursor move and about 100 ms for a move that scrolls, all of it D-Flat's and EDIT's own code as oocc
+compiles it. The port now does the same work more cheaply, every screen cell the same (EDIT's sessions of random keys,
+menus and marked blocks compared cell by cell, before and after):
+- `wputs` (`video.c`) clipped a line written "clipped" (`ClipString`: the status bar, frames, a window without the
+  focus) one character at a time, each `CharInView` walking the windows above and their parents' rectangles. Now
+  `RunInView` finds the row's visible runs once, and each run is written in one move.
+- `wputs` builds its cells, and `window.c`'s `LineLength` counts a line, in `port/oo2str.s`'s loops; `strlen` and
+  `strncpy` are `port/oo2str.s`'s too (`oo2port.h` names them so), about a third of the library's time a byte.
+- The edit box (`editbox.c`'s `KeyTyped` and `DelKey`) found the rest of its text's length from the cursor on each key;
+  now from the last line's start, which `TextPointers` keeps, so typing near the top of a long file doesn't scan it all.
+- `dfp_scroll` moves the rows by `memcpy` when the surface is in one bank, not a cell at a time.
+- The cursor's blink does its 32-bit division only once past its second phase.
+- EDIT's status line (`ShowPosition`) is made without `sprintf`, which took some 6 ms of each key.
+
+Typed in LIFE.BAS (2,263 bytes) a character now takes about 15 ms, a cursor move 8 and a scroll 26. What is left grows
+with the file only by `memmove`'s 7 cycles a byte for the text after the cursor.
+
+**A key held** (OODOS 2.6.1). The card repeats a held key every 33 ms. A key that took EDIT longer than that queued its
+repeats, which went on acting after the key was let go (holding Down 2 s, the cursor went on 1.6 s). The PC's BIOS
+buffer was emptied after each such key (`message.c`'s `clearBIOSbuffer`, which does nothing here). The port now drops
+a repeat that comes while D-Flat hasn't taken the key before it, so a held key stops within a repeat of being let go.
+
+**The focus after sizing** (OODOS 2.6.1). A click on the application window's resize corner gives it the focus and
+starts sizing it, which hides and shows it; hidden, it left the focus with no window (`ApplicationProc`'s HIDE_WINDOW,
+as D-Flat has it), so every key went nowhere. Shown again with the focus nowhere, the application window gives it to
+its top document window (`applicat.c`, the port's change).
 
 **Idle.** When D-Flat's queue is empty, `dispatch_message` calls `dfp_idle`, which is `proc_yield`. The program still
 polls: it gives way to other programs on each pass, but it never sleeps.

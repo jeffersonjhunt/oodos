@@ -80,5 +80,11 @@ struct keys keys[] = {
 	{ALT_X,		"Alt+X"},
 	{ALT_Y,		"Alt+Y"},
 	{ALT_Z,		"Alt+Z"},
+#ifdef OODOS2
+	/* (the OO-2's port) the port's own codes (keys.h) */
+	{CTRL_DN,	"Ctrl+Dn"},
+	{CTRL_DEL,	"Ctrl+Del"},
+	{SHIFT_ALT_BS,	"Shift+Alt+BS"},
+#endif
 	{-1,		NULL}
 };

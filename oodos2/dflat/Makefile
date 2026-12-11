@@ -38,6 +38,7 @@ DF_CODE3 := textbox.c listbox.c editbox.c editor.c search.c clipbord.c combobox.
 DF_CODE4 := menubar.c popdown.c dialbox.c dialogs.c msgbox.c button.c checkbox.c radio.c spinbutt.c slidebox.c \
             text.c box.c statbar.c watch.c helpbox.c decomp.c log.c
 PORT     := port/oo2screen.c port/oo2input.c port/oo2dos.c port/oo2dir.c
+PORTASM  := port/oo2str.s
 DEMO     := demo/dfdemo.c demo/dfedit.c
 
 obj = $(OUT)/obj/$(basename $(notdir $(1))).o
@@ -69,7 +70,12 @@ $(call obj,$(1)): $(1) $(HEADERS) ../include/os.h
 endef
 $(foreach f,$(PORT) $(DEMO),$(eval $(call ownrule,$(f))))
 
-LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(PORT),$(call obj,$(f)))
+$(call obj,$(PORTASM)): $(PORTASM)
+	@mkdir -p $(OUT)/obj
+	@echo "cl65 $(PORTASM)"
+	@$(CL65) -t oodos -c -o $@ $(PORTASM)
+
+LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(PORT) $(PORTASM),$(call obj,$(f)))
 
 $(OUT)/dflat.lib: $(LIBOBJ)
 	@rm -f $@

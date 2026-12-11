@@ -1123,6 +1123,26 @@ static void DeleteFile(WINDOW wnd)
 }
 #endif
 
+#ifdef OODOS2
+/* (the OO-2's port) n in decimal at p, right-aligned in width columns, as
+   sprintf's %Nd does for n >= 0; the end returned. oocc's sprintf took some
+   6 ms of the machine's time for the status line, on every key */
+static char *PutNumber(char *p, unsigned n, int width)
+{
+    char d[6];
+    int i = 0;
+    do {
+        d[i++] = (char)('0' + n % 10);
+        n /= 10;
+    } while (n);
+    while (width-- > i)
+        *p++ = ' ';
+    while (i)
+        *p++ = d[--i];
+    return p;
+}
+#endif
+
 /* ------ display the row and column in the statusbar ------ */
 static void ShowPosition(WINDOW wnd)
 {
@@ -1137,6 +1157,36 @@ static void ShowPosition(WINDOW wnd)
         InsModeText = "OVER";           /* "Insert" (Overtype!?) is on */
         }
 
+#ifdef OODOS2
+    if (wnd->CurrLine >= 0 && wnd->CurrCol >= 0 &&
+            wnd->CurrLine < 32767 && wnd->CurrCol < 32767)
+        {
+        /* (the OO-2's port) the same text as the sprintf below */
+        char *p = status;
+        *p++ = (CFG_READONLY) ? 'R' : (wnd->TextChanged ? '*' : ' ');
+        *p++ = ' ';
+        if (WindowWidth(wnd) < 50)
+            {
+            *p++ = InsModeText[0];
+            strcpy(p, " Li:");
+            p = PutNumber(p + 4, (wnd->CurrLine)+1, 0);
+            strcpy(p, " Co:");
+            p = PutNumber(p + 4, (wnd->CurrCol)+1, 0);
+            }
+        else
+            {
+            strcpy(p, InsModeText);
+            p += 4;
+            strcpy(p, "  Line: ");
+            p = PutNumber(p + 8, (wnd->CurrLine)+1, 4);
+            strcpy(p, "  Col: ");
+            p = PutNumber(p + 7, (wnd->CurrCol)+1, 3);
+            *p++ = ' ';
+            }
+        *p = '\0';
+        }
+    else
+#endif
     if (WindowWidth(wnd) < 50) /* auto-condense new in EDIT 0.7 */
         {
         sprintf(status, "%c %c Li:%d Co:%d", 
