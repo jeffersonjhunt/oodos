@@ -20,7 +20,11 @@
    A step is what Undo takes back at once: everything changed while D-Flat handled one event (message.c counts them,
    UndoSerial), and a run of keys after it, if they go on where it left off and are of its kind: a word typed and the
    blanks after it (Enter ends it, in the same step), a run of Del, of Backspace, of keys typed over. A cursor key or
-   a click ends a step (UndoBreak). At 1,000 steps, or at 64 KB of log, the oldest steps go, a batch at a time. */
+   a click ends a step (UndoBreak). At 1,000 steps, or at 64 KB of log, the oldest steps go, a batch at a time.
+
+   Every change to a document's text comes here first, so a compare of two texts (compare.c,
+   hw/future/dflat-compare.md) is told of each, as it is made (CompareTouched) or as the whole text is new
+   (CompareCleared). */
 
 #ifdef UNDO_HOST
 #include "undo_host.h"       /* (test/oo2/host: the test of the log on the host) */
@@ -360,6 +364,8 @@ static void record(WINDOW wnd, unsigned pos, unsigned oldlen, unsigned newlen, i
 
 void UndoChange(WINDOW wnd, unsigned pos, unsigned oldlen, unsigned newlen, int kind)
 {
+    if (CompareOn)
+        CompareTouched(wnd, pos, oldlen, newlen);  /* (hw/future/dflat-compare.md) a compare follows the change */
     record(wnd, pos, oldlen, newlen, kind, 0, wnd->text + pos, NULL);
 }
 
@@ -368,6 +374,8 @@ void UndoKey(WINDOW wnd, unsigned pos, int c, BOOL over)
 {
     UNDOLOG *u = wnd->undo;
     unsigned char *r;
+    if (CompareOn)
+        CompareTouched(wnd, pos, over ? 1 : 0, 1);
     /* the common case quickly: a key typed inside a word, just after the last */
     if (u != NULL && !over && u->open && u->kind == UK_TYPE && pos == u->runpos && pos > 0 &&
             wnd->TextChanged && holdwnd == NULL && !undoing) {
@@ -394,6 +402,8 @@ void UndoBreak(WINDOW wnd)
 void UndoClear(WINDOW wnd)
 {
     UNDOLOG *u = wnd->undo;
+    if (CompareOn)
+        CompareCleared(wnd);  /* (a new text: matched again whole) */
     if (holdwnd == wnd) {
         free(holdtext);
         holdwnd = NULL;
@@ -491,6 +501,8 @@ BOOL UndoStep(WINDOW wnd)
                 *b-- = t;
             }
         }
+        if (CompareOn)
+            CompareTouched(wnd, pos, put, held);
         tlen = splice(wnd, tlen, pos, put, r + len, held);
         u->top = at;
     }
@@ -563,6 +575,8 @@ BOOL RedoStep(WINDOW wnd)
             put16(r + len + put, ul);
             u->top += ul;
         }
+        if (CompareOn)
+            CompareTouched(wnd, pos, put, held);
         tlen = splice(wnd, tlen, pos, put, q + len, held);
         endpos = pos + held;
         u->rbot += len + held + TRAIL;
@@ -611,6 +625,8 @@ void UndoSetText(WINDOW wnd, char *nt)
     unsigned olen = strlen((char *)wnd->text);
     if (!differ(wnd, wnd->text, (unsigned char *)nt, NULL))
         return;
+    if (CompareOn)
+        CompareCleared(wnd);
     undoing = TRUE;
     splice(wnd, olen, 0, olen, (unsigned char *)nt, strlen(nt));
     undoing = FALSE;

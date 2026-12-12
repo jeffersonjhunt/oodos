@@ -106,6 +106,13 @@ DEFMENU(MainMenu)
         SELECTION(  "Tile s~tacked",      ID_TILESTACK,       0, 0)
         SELECTION(  "C~ascade",           ID_CASCADE,         0, 0)
         SEPARATOR
+        /* (the OO-2's port, hw/future/dflat-compare.md) D-Flat's Compare,
+           and its commands while comparing */
+        SELECTION(  "Co~mpare...",          ID_COMPARE,         0, 0)
+        SELECTION(  "~Next difference",     ID_NEXTDIFF,   ALT_DN, 0)
+        SELECTION(  "~Previous difference", ID_PREVDIFF,   ALT_UP, 0)
+        SELECTION(  "~End compare",         ID_ENDCOMPARE,      0, 0)
+        SEPARATOR
 #endif
         SELECTION(  NULL,  ID_CLOSEALL, 0, 0)
         SEPARATOR

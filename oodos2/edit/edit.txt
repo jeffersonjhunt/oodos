@@ -351,6 +351,8 @@ From the Desktop
   Alt+F6          Change focus to another document.
   Shift+F4        [..Tile]<ID_TILESIDE> the documents side by side;
                   again, stacked.
+  Alt+Down        While [..comparing]<ID_COMPARE>, the next difference.
+  Alt+Up          While comparing, the previous one.
   Alt+X           Exit the application.
 
 From a [..Document Window]<docwindow>
@@ -432,6 +434,7 @@ titles to view the help screens related to each one.
     [..The MsgBox Dialog Box]<MsgBox>
     [..The Display Dialog Box]<Display>
     [..The Windows Dialog Box]<Windows>
+    [..The Compare Dialog Box]<CompareDB>
     [..The Log Dialog Box]<Log>
   [..The Help System]<Help>
     [..Help for help...]<ID_HELPHELP>
@@ -771,7 +774,7 @@ long lines whole.
 ; -----------------------------------------
 <ID_CASCADE>
 [<<]<ID_TILESTACK>
-[>>]<ID_CLOSEALL>
+[>>]<ID_COMPARE>
 The Cascade Command
 This command makes the document windows all one
 size and lays them over one another, each a row
@@ -783,8 +786,76 @@ starts again at the top left. Minimized windows
 stay icons.
 
 ; -----------------------------------------
-<ID_CLOSEALL>
+<ID_COMPARE>
 [<<]<ID_CASCADE>
+[>>]<ID_NEXTDIFF>
+The Compare Command
+This command compares the active document with
+another, line by line. Choose the other in the
+[..Compare]<CompareDB> dialog box, or open it from a file there.
+The two windows are put side by side, the active
+one on the left, and the lines that differ are
+coloured and marked in the window's left frame:
+
+  *  a changed line: it has a partner on the
+     other side, which is changed too (cyan).
+  +  a line only in this window (green).
+  ^  lines are missing here: the other window has
+     lines, marked +, just above this one.
+
+The status bar counts the differences, or says
+which one the cursor is in. While comparing, the
+other window scrolls with the one you work in, so
+that matching lines stay level, and the marks
+follow your changes as you type. [..Next difference]<ID_NEXTDIFF>
+and [..Previous difference]<ID_PREVDIFF> move from one to the next.
+
+Choose Compare again to compare with other choices
+or with another window. [..End compare]<ID_ENDCOMPARE> stops comparing;
+so does closing either window.
+
+Each document may have up to 8,000 lines. When
+more than 128 lines differ, lines found only once
+in each are matched first, which is quick, but can
+mark a few more lines than are needed.
+
+; -----------------------------------------
+<ID_NEXTDIFF>
+[<<]<ID_COMPARE>
+[>>]<ID_PREVDIFF>
+The Next Difference Command
+While comparing, this command moves the cursor to
+the first line of the next difference, a few rows
+below the top of the window, and the other window
+to its partner. The difference's marks are shown
+reversed. At the last difference it beeps.
+
+Shortcut key: Alt+Down.
+
+; -----------------------------------------
+<ID_PREVDIFF>
+[<<]<ID_NEXTDIFF>
+[>>]<ID_ENDCOMPARE>
+The Previous Difference Command
+While comparing, this command moves the cursor to
+the first line of the difference before the one it
+is in, or before it, and the other window with it.
+At the first difference it beeps.
+
+Shortcut key: Alt+Up.
+
+; -----------------------------------------
+<ID_ENDCOMPARE>
+[<<]<ID_PREVDIFF>
+[>>]<ID_CLOSEALL>
+The End Compare Command
+This command stops comparing: the colours, the
+marks and the count go. The windows stay where
+they are, with any changes made while comparing.
+
+; -----------------------------------------
+<ID_CLOSEALL>
+[<<]<ID_ENDCOMPARE>
 [>>]<ID_WINDOW>
 The Close All Command
 This command closes all the document windows on the
@@ -1231,6 +1302,9 @@ The Window Menu
 The Window menu's first commands arrange the
 document windows: [..Tile side by side]<ID_TILESIDE>, [..Tile stacked]<ID_TILESTACK>
 and [..Cascade]<ID_CASCADE>. They need two windows or more.
+The next compare two documents: [..Compare]<ID_COMPARE>, then
+[..Next difference]<ID_NEXTDIFF> (Alt+Down), [..Previous difference]<ID_PREVDIFF>
+(Alt+Up) and [..End compare]<ID_ENDCOMPARE>.
 When documents are displayed, the Window menu also
 contains a [..Close All]<ID_CLOSEALL> command and an entry for
 the first nine document windows. 
@@ -1570,6 +1644,51 @@ The Windows Dialog Box
 This dialog box lists all the open windows.
 Select one and choose OK to make that window
 the active one.
+; -----------------------------------------
+<CompareDB>
+The Compare Dialog Box
+Chooses the document to compare the active one
+with, and how lines are compared.
+
+    [..The list of documents]<ID_COMPARELIST>
+    [..File...]<ID_COMPAREFILE>
+    [..Ignore blanks]<ID_IGNOREBLANKS>
+    [..Ignore case]<ID_IGNORECASE>
+
+Choose OK to compare. See [..Compare]<ID_COMPARE>.
+; -----------------------------------------
+<ID_COMPARELIST>
+[>>]<ID_COMPAREFILE>
+The List of Documents
+The other open documents. Select the one to compare
+with the active document and choose OK, or press
+Enter. While comparing, the one being compared with
+is selected at first; otherwise the next window.
+
+; -----------------------------------------
+<ID_COMPAREFILE>
+[<<]<ID_COMPARELIST>
+[>>]<ID_IGNOREBLANKS>
+The File... Button
+Opens a file, as the File menu's [..Open]<ID_OPEN> does, and
+compares the active document with it at once.
+
+; -----------------------------------------
+<ID_IGNOREBLANKS>
+[<<]<ID_COMPAREFILE>
+[>>]<ID_IGNORECASE>
+The Ignore Blanks Check Box
+When it is checked, spaces and tabs are left out as
+lines are compared: two lines that differ only in
+their blanks are alike.
+
+; -----------------------------------------
+<ID_IGNORECASE>
+[<<]<ID_IGNOREBLANKS>
+The Ignore Case Check Box
+When it is checked, capital and small letters are
+alike as lines are compared.
+
 ; -----------------------------------------
 <Log>
 The Log Message Dialog Box

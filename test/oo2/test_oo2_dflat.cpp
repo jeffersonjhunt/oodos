@@ -3168,6 +3168,614 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     REQUIRE(prompt(m));
 }
 
+// ---- Compare's matching (hw/future/dflat-compare.md, milestone B): oodos2/dflat/compare.c, compiled for the host -----
+//
+// Two documents (the undo tests' Doc, a window with a text and its line table) compared as Window, Compare compares
+// them; their changes made as the edit box makes them, so undo.c tells compare.c of each (CompareTouched), and
+// CompareSync matches again where they changed, as compare.c does after each event. The reference is a plain table of
+// the longest common run of lines (the fewest lines out of one and into the other), on the host.
+
+#include "host/compare_host.h"
+
+namespace
+{
+    std::vector<std::string> lines_of(const std::string &t)
+    {
+        std::vector<std::string> v;
+        size_t at = 0;
+        while (at < t.size())
+        {
+            const size_t nl = t.find('\n', at);
+            if (nl == std::string::npos)
+            {
+                v.push_back(t.substr(at));
+                break;
+            }
+            v.push_back(t.substr(at, nl - at));
+            at = nl + 1;
+        }
+        return v;
+    }
+    /// A line as compare.c compares it under the choices: blanks out, case folded.
+    std::string as_compared(const std::string &l, unsigned flags)
+    {
+        std::string s;
+        for (char c : l)
+        {
+            const unsigned char u = static_cast<unsigned char>(c);
+            if ((flags & CF_BLANKS) && (u == ' ' || u == '\t' || u == 137 || u == 140))
+                continue;
+            s += (flags & CF_CASE) && u >= 'a' && u <= 'z' ? static_cast<char>(u - 32) : c;
+        }
+        return s;
+    }
+    struct Diff
+    {
+        unsigned a, na, b, nb;
+    };
+    std::vector<Diff> diffs()
+    {
+        std::vector<Diff> v;
+        for (unsigned i = 0; i < CompareCount(); ++i)
+        {
+            Diff d{};
+            CompareDiff(i, &d.a, &d.na, &d.b, &d.nb);
+            v.push_back(d);
+        }
+        return v;
+    }
+    /// The differences say what a user would act on: in order, each with lines, at least one line alike between two,
+    /// and every line outside them the same as its partner, in step. Their lines counted in *moved; "" if all holds,
+    /// else what didn't.
+    std::string check_diffs(const std::vector<std::string> &A, const std::vector<std::string> &B, unsigned flags,
+                            unsigned *moved = nullptr)
+    {
+        const std::vector<Diff> d = diffs();
+        unsigned i = 0, j = 0, total = 0;
+        char why[160];
+        for (size_t k = 0; k < d.size(); ++k)
+        {
+            if (d[k].na == 0 && d[k].nb == 0)
+                return "an empty difference";
+            if (d[k].a < i || d[k].b < j || d[k].a - i != d[k].b - j || (k > 0 && d[k].a == i))
+            {
+                std::snprintf(why, sizeof why, "difference %zu at %u,%u out of step (after %u,%u)", k, d[k].a, d[k].b, i,
+                              j);
+                return why;
+            }
+            for (; i < d[k].a; ++i, ++j)
+                if (as_compared(A[i], flags) != as_compared(B[j], flags))
+                {
+                    std::snprintf(why, sizeof why, "lines %u and %u differ but aren't marked", i, j);
+                    return why;
+                }
+            i = d[k].a + d[k].na;
+            j = d[k].b + d[k].nb;
+            total += d[k].na + d[k].nb;
+        }
+        if (i > A.size() || j > B.size() || A.size() - i != B.size() - j)
+            return "the ends out of step";
+        for (; i < A.size(); ++i, ++j)
+            if (as_compared(A[i], flags) != as_compared(B[j], flags))
+            {
+                std::snprintf(why, sizeof why, "lines %u and %u differ but aren't marked", i, j);
+                return why;
+            }
+        if (moved)
+            *moved = total;
+        return "";
+    }
+    /// The fewest lines out of A and into B: n + m less twice the longest common run (a table, on the host).
+    unsigned fewest(const std::vector<std::string> &A, const std::vector<std::string> &B, unsigned flags)
+    {
+        const size_t n = A.size(), m = B.size();
+        std::vector<std::string> a, b;
+        for (auto &l : A)
+            a.push_back(as_compared(l, flags));
+        for (auto &l : B)
+            b.push_back(as_compared(l, flags));
+        std::vector<unsigned> row(m + 1, 0), prev(m + 1, 0);
+        for (size_t i = 1; i <= n; ++i)
+        {
+            for (size_t j = 1; j <= m; ++j)
+                row[j] = a[i - 1] == b[j - 1] ? prev[j - 1] + 1 : std::max(prev[j], row[j - 1]);
+            std::swap(row, prev);
+        }
+        return static_cast<unsigned>(n + m - 2 * prev[m]);
+    }
+    std::string join(const std::vector<std::string> &v)
+    {
+        std::string t;
+        for (auto &l : v)
+            t += l + "\n";
+        return t;
+    }
+} // namespace
+
+// Guards the lines a user sees marked: a changed line against its partner, an inserted line only on its side, a
+// deleted one only on the other, and the lines between them alike; two lines whose hashes are the same but whose text
+// isn't (compare.c's hash is h * 33 + c: "aA" and "b " collide) are told apart; with no differences, none.
+TEST(compare_on_the_host_marks_a_changed_an_inserted_and_a_deleted_line)
+{
+    Doc a("one\ntwo\nthree\nfour\nfive\nsix\naA\n"), b("one\nTWO\nthree\nnew\nfour\nsix\nb \n");
+    REQUIRE(CompareStart(&a.w, &b.w, 0));
+    const std::vector<Diff> d = diffs();
+    REQUIRE(d.size() == 4);
+    CHECK(d[0].a == 1 && d[0].na == 1 && d[0].b == 1 && d[0].nb == 1); // two / TWO: changed
+    CHECK(d[1].a == 3 && d[1].na == 0 && d[1].b == 3 && d[1].nb == 1); // new: only on the right
+    CHECK(d[2].a == 4 && d[2].na == 1 && d[2].b == 5 && d[2].nb == 0); // five: only on the left
+    CHECK(d[3].a == 6 && d[3].na == 1 && d[3].b == 6 && d[3].nb == 1); // aA / "b ": the same hash, not the same line
+    CompareStop();
+    // Ignore case: TWO matches two; ignore blanks too: "b " is "b", still not "aA".
+    REQUIRE(CompareStart(&a.w, &b.w, CF_CASE | CF_BLANKS));
+    CHECK(check_diffs(lines_of(a.text()), lines_of(b.text()), CF_CASE | CF_BLANKS).empty());
+    CHECK(CompareCount() == 3);
+    CompareStop();
+    Doc c(a.text());
+    REQUIRE(CompareStart(&a.w, &c.w, 0));
+    CHECK(CompareCount() == 0);
+    CompareStop();
+}
+
+// Guards the matching against a reference on seeded random texts: lines from a small stock (so many repeat), in
+// mixed case and spacing, the second text the first with random lines changed, put in and taken out. Every result
+// is valid (every line not marked is the same as its partner, in step); when the fewest differing lines are 128 or
+// under (Myers's reach), compare.c finds exactly the fewest; past that (the anchors), it may mark more, and how many
+// more is said. Each choice of blanks and case is run.
+TEST(compare_on_the_host_matches_seeded_random_texts_validly_and_fewest_when_it_can)
+{
+    const unsigned seed = undo_seed();
+    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
+    std::mt19937 rng(seed);
+    auto r = [&](unsigned n) { return n ? static_cast<unsigned>(rng() % n) : 0u; };
+    const char *stock[] = {"10 PRINT X", "20 GOTO 10", "RETURN", "", "  indented", "\tTabbed", "next  word",
+                           "NEXT WORD", "a b c", "abc", "END", "rem comment"};
+    unsigned exact = 0, over = 0, extra = 0;
+    for (int run = 0; run < 60; ++run)
+    {
+        const unsigned n = r(run < 40 ? 120 : 600), flags = r(4);
+        const bool unique = r(2); // most lines distinct, as a program's nearly are, or many alike
+        std::vector<std::string> A;
+        for (unsigned i = 0; i < n; ++i)
+            A.push_back(unique && r(4) ? "line " + std::to_string(r(100000)) : std::string(stock[r(12)]));
+        std::vector<std::string> B = A;
+        const unsigned edits = r(run % 3 == 0 ? 300 : 20);
+        for (unsigned e = 0; e < edits; ++e)
+        {
+            const unsigned k = r(3), at = r(static_cast<unsigned>(B.size()) + 1);
+            const std::string l = unique && r(2) ? "new " + std::to_string(r(100000)) : std::string(stock[r(12)]);
+            if (k == 0 || B.empty())
+                B.insert(B.begin() + at, l);
+            else if (k == 1 && at < B.size())
+                B.erase(B.begin() + at);
+            else if (at < B.size())
+                B[at] = l;
+        }
+        Doc a(join(A)), b(join(B));
+        REQUIRE(CompareStart(&a.w, &b.w, flags));
+        unsigned moved = 0;
+        const std::string why = check_diffs(A, B, flags, &moved);
+        if (!why.empty())
+            std::printf("  run %d (%u and %zu lines, flags %u): %s\n", run, n, B.size(), flags, why.c_str());
+        CHECK(why.empty());
+        const unsigned best = fewest(A, B, flags);
+        if (best <= 128)
+        {
+            if (moved != best)
+                std::printf("  run %d: %u lines marked, the fewest %u\n", run, moved, best);
+            CHECK(moved == best);
+            ++exact;
+        }
+        else
+        {
+            CHECK(moved >= best);
+            ++over;
+            extra += moved - best;
+        }
+        CompareStop();
+    }
+    std::printf("  %u runs within Myers's reach, all the fewest; %u past it, %u lines marked more than the fewest\n",
+                exact, over, extra);
+}
+
+// Guards the marks following edits: seeded random changes to either text, made as the edit box makes them (undo.c
+// tells compare.c), then Undo and Redo of some, and new whole texts; after each event the region is matched again and
+// the differences must still be valid for the texts as they are. The region's matching may mark more than a whole
+// compare would (it can't see a better match far away); how often is said.
+TEST(compare_on_the_host_follows_seeded_random_edits_to_either_side)
+{
+    const unsigned seed = undo_seed();
+    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
+    std::mt19937 rng(seed);
+    auto r = [&](unsigned n) { return n ? static_cast<unsigned>(rng() % n) : 0u; };
+    auto text = [&](unsigned n) {
+        std::string s;
+        for (unsigned i = 0; i < n; ++i)
+            s += "abAB  \n\n"[r(8)];
+        return s;
+    };
+    unsigned events = 0, worse = 0;
+    for (int run = 0; run < 25; ++run)
+    {
+        const std::string t = text(r(400));
+        std::string u = t;
+        for (unsigned i = 0, n = r(6); i < n && !u.empty(); ++i)
+            u.replace(r(static_cast<unsigned>(u.size())), r(10), text(r(10)));
+        Doc a(t), b(u);
+        const unsigned flags = r(4);
+        REQUIRE(CompareStart(&a.w, &b.w, flags));
+        bool ok = true;
+        for (int op = 0; op < 80 && ok; ++op)
+        {
+            Doc &d = r(2) ? a : b;
+            ++UndoSerial;
+            const unsigned k = r(100), len = static_cast<unsigned>(d.text().size());
+            if (k < 40)
+                d.type(r(len + 1), text(1 + r(3)));
+            else if (k < 70 && len)
+            {
+                const unsigned at = r(len);
+                d.change(at, std::min(r(20), len - at), text(r(12)), UK_OTHER);
+            }
+            else if (k < 80)
+                d.undo();
+            else if (k < 88)
+                d.redo();
+            else if (k < 92)
+            {
+                // a new whole text, as SETTEXT gives it
+                const std::string nt = text(r(300));
+                d.put(nt);
+                UndoClear(&d.w);
+            }
+            else
+            {
+                // several changes in one event
+                for (unsigned i = 0, n = 1 + r(4); i < n; ++i)
+                {
+                    const unsigned l2 = static_cast<unsigned>(d.text().size()), at = r(l2 + 1);
+                    d.change(at, std::min(r(5), l2 - at), text(r(5)), UK_OTHER);
+                }
+            }
+            ++events;
+            const int changed = CompareSync();
+            REQUIRE(changed >= 0);
+            unsigned moved = 0;
+            const std::string why = check_diffs(lines_of(a.text()), lines_of(b.text()), flags, &moved);
+            if (!why.empty())
+            {
+                std::printf("  run %d, op %d: %s\n", run, op, why.c_str());
+                ok = false;
+            }
+            if (moved > fewest(lines_of(a.text()), lines_of(b.text()), flags))
+                ++worse;
+        }
+        CHECK(ok);
+        CompareStop();
+    }
+    std::printf("  %u events; after %u of them more lines were marked than the fewest\n", events, worse);
+}
+
+// Guards the anchors on two texts of 2,000 distinct lines with every other line changed (Myers alone would take
+// minutes on the OO-2): each changed line is a difference of its own, against its partner.
+TEST(compare_on_the_host_matches_every_other_line_changed_line_for_line)
+{
+    std::string t, u;
+    for (unsigned i = 0; i < 2000; ++i)
+    {
+        t += "Line " + std::to_string(i) + "\n";
+        u += (i % 2 ? "Changed " : "Line ") + std::to_string(i) + "\n";
+    }
+    Doc a(t), b(u);
+    REQUIRE(CompareStart(&a.w, &b.w, 0));
+    CHECK(CompareCount() == 1000);
+    unsigned moved = 0;
+    CHECK(check_diffs(lines_of(t), lines_of(u), 0, &moved).empty());
+    CHECK(moved == 2000);
+    CompareStop();
+}
+
+// ---- EDIT's Compare (hw/future/dflat-compare.md, milestone B) ------------------------------------------------------
+//
+// Docs/Cmp's files (dflat_cmpfiles.py): cmpb.txt is cmpa.txt with line 5 changed, a line put in after line 20, line 40
+// taken out and line 50 in other case and spacing. Compared from cmpb.txt's window, cmpb.txt is on the left (its frame
+// in column 1, its text from 2), cmpa.txt on the right (40, 41). A repaint of both windows takes the machine some
+// hundreds of milliseconds, so each check waits for what it looks for.
+
+namespace
+{
+    constexpr uint8_t U_M = 0x10, U_B = 0x05, U_ALTUP = 0x52, U_ALTDN = 0x51;
+
+    /// EDIT with `files` (the last one's window in front, its title `front`), Window, Compare: the dialog's first row.
+    unsigned compare_dialog(Demo &m, const std::string &files, const std::string &front, unsigned &first,
+                            unsigned &status)
+    {
+        edit_up(m, "EDIT " + files, first, status, "Line ");
+        m.find(front, 2, 15000);
+        m.rig.run_for(ms(300));
+        m.alt(U_W);
+        m.find("Tile side by side", 2);
+        m.key(U_M);
+        return m.find("Compare " + front + " with:", 2);
+    }
+    /// The status bar's count is n: "n differences", or "Difference i of n" with the cursor in one.
+    bool count_is(Demo &m, unsigned status, unsigned n, unsigned limit_ms = 5000)
+    {
+        const std::string a = " " + std::to_string(n) + " difference", b = " of " + std::to_string(n) + " ";
+        const bool ok = m.wait([&] {
+            const std::string r = m.row(status);
+            return r.find(a) != std::string::npos || r.find(b) != std::string::npos;
+        }, limit_ms);
+        if (!ok)
+        {
+            std::printf("  the status bar never said %u differences:\n", n);
+            m.dump();
+        }
+        return ok;
+    }
+    /// The two files compared as they are: the dialog's OK (Enter, its choice preselected), and the count shown.
+    void compare_ok(Demo &m, unsigned status, unsigned count, unsigned limit_ms = 5000)
+    {
+        m.find("Ignore case:", 2);
+        m.rig.run_for(ms(500)); // (the dialog's focus set)
+        m.key(U_ENTER);
+        REQUIRE(count_is(m, status, count, limit_ms));
+    }
+    /// Cell (x, y)'s colour: its ground (the attribute's high four bits).
+    unsigned ground(Demo &m, unsigned x, unsigned y) { return (m.cell(x, y) >> 12) & 15; }
+    /// The character at (x, y): a window's left frame there, or the mark in it.
+    char mark(Demo &m, unsigned x, unsigned y) { return static_cast<char>(m.cell(x, y) & 0xFF); }
+    bool marked(char c) { return c == '*' || c == '+' || c == '^'; }
+    /// `ok()` holds within 5 s; the screen and `what` said if it never does.
+    template <typename F> bool until(Demo &m, const char *what, F ok)
+    {
+        const bool got = m.wait(ok);
+        if (!got)
+        {
+            std::printf("  never: %s\n", what);
+            m.dump();
+        }
+        return got;
+    }
+} // namespace
+
+// Guards what Compare marks and where: the two windows side by side, the one it was chosen from on the left; a
+// changed line marked '*' in both, cyan; a line put in marked '+' and green on its side, '^' at the place on the
+// other; the count on the status bar; and lines alike left plain.
+TEST(edit_compares_two_windows_side_by_side_and_marks_changed_and_put_in_lines)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    const unsigned dlg = compare_dialog(m, "Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", "cmpb.txt", first, status);
+    CHECK(m.row_has(dlg + 2, "cmpa.txt")); // the other window, chosen already
+    compare_ok(m, status, 4);
+    CHECK(title_in(m, 2, 1, 40, "cmpb.txt"));
+    CHECK(title_in(m, 2, 40, 79, "cmpa.txt"));
+    const unsigned l5 = first + 4, l21 = first + 20; // line 5's row; line 21's, cmpb's line put in
+    CHECK(until(m, "line 5 marked changed on both sides", [&] {
+        return m.row(l5).find("Line 5 was changed here.") == 2 && m.row(l5).find("Line 5 of the first") == 41 &&
+               mark(m, 1, l5) == '*' && mark(m, 40, l5) == '*';
+    }));
+    CHECK(ground(m, 3, l5) == 3 && ground(m, 42, l5) == 3); // cyan: changed
+    CHECK(until(m, "the line put in marked on the left, its place on the right", [&] {
+        return m.row(l21).find("A line put in after line 20.") == 2 && mark(m, 1, l21) == '+' &&
+               mark(m, 40, l21) == '^';
+    }));
+    CHECK(ground(m, 3, l21) == 2);                             // green: only on the left
+    CHECK(ground(m, 42, l21) == ground(m, 42, first));         // its partner's line is alike, plain
+    for (unsigned y : {first, first + 3, first + 5, l21 - 1, l21 + 1})
+    {
+        CHECK(!marked(mark(m, 1, y)) && !marked(mark(m, 40, y)));
+        CHECK(ground(m, 3, y) == ground(m, 3, first));
+    }
+    CHECK(ground(m, 3, first) != 3 && ground(m, 3, first) != 2);
+    edit_quit(m, false);
+}
+
+// Guards Next and Previous difference (Alt+Down, Alt+Up): each difference in turn, none skipped, the cursor on its
+// first line, the second window scrolled with the first so the two are level, its mark reversed; at the last, Next
+// stays; Previous goes back the same way. And the windows scroll together: Page Down in one moves the other to the
+// matching lines, past the line put in.
+TEST(edit_compare_steps_through_every_difference_and_scrolls_the_windows_together)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    compare_dialog(m, "Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", "cmpb.txt", first, status);
+    compare_ok(m, status, 4);
+    // each difference's first line, left (cmpb) and right (cmpa), and the left's line number
+    const char *left[] = {"Line 5 was changed here.", "A line put in after line 20.", "Line 41 of the first text.",
+                          "LINE  50 OF THE  FIRST TEXT."};
+    const char *right[] = {"Line 5 of the first text.", "Line 21 of the first text.", "Line 41 of the first text.",
+                           "Line 50 of the first text."}; // (the third: line 40, only on the right, is just above)
+    const char marks[] = {'*', '+', '^', '*'};
+    const unsigned lline[] = {5, 21, 41, 50};
+    auto at = [&](int d, unsigned long since) {
+        char want[40];
+        std::snprintf(want, sizeof want, "Li:%u Co:1  Difference %d of 4", lline[d], d + 1);
+        CHECK(m.row_has(status, want));
+        // level: its first line on the left beside its partner, the mark reversed (the frame's colours swapped)
+        const bool level = until(m, left[d], [&] {
+            for (unsigned y = 3; y < 28; ++y)
+                if (m.row(y).find(left[d]) == 2)
+                {
+                    const uint8_t a = static_cast<uint8_t>(m.cell(1, y) >> 8),
+                                  p = static_cast<uint8_t>(m.cell(1, 28) >> 8);
+                    return m.row(y).find(right[d], 41) == 41 && mark(m, 1, y) == marks[d] &&
+                           a == static_cast<uint8_t>((p >> 4) | (p << 4));
+                }
+            return false;
+        });
+        CHECK(level);
+        if (since)
+            m.took("Next difference, the two windows level", since);
+    };
+    for (int d = 0; d < 4; ++d)
+    {
+        const unsigned long t = m.now();
+        m.alt(U_ALTDN);
+        at(d, d == 3 ? t : 0);
+    }
+    m.alt(U_ALTDN); // past the last: it stays
+    m.rig.run_for(ms(1000));
+    at(3, 0);
+    for (int d = 2; d >= 0; --d)
+    {
+        m.alt(U_ALTUP);
+        at(d, 0);
+    }
+    // Page Down in the left window: the right one follows, its lines level with their partners
+    m.with(U_LCTRL, U_HOME);
+    m.key(U_PGDN);
+    CHECK(until(m, "line 30 level on both sides after Page Down", [&] {
+        for (unsigned y = 3; y < 28; ++y)
+            if (m.row(y).find("Line 30 of the first text.") == 2)
+                return m.row(y).find("Line 30 of the first text.", 41) == 41;
+        return false;
+    }));
+    edit_quit(m, false);
+}
+
+// Guards the marks following an edit: a line typed into on either side becomes a difference at once, and Undo puts
+// the count back; the line put in, deleted, ends its difference and the lines below are level again; and Ignore case
+// and Ignore blanks, by Compare again, leave line 50 unmarked.
+TEST(edit_compare_marks_follow_edits_and_the_options_leave_case_and_blanks_out)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    compare_dialog(m, "Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", "cmpb.txt", first, status);
+    compare_ok(m, status, 4);
+    cursor_to(m, 1, 0); // line 2, alike, on the left
+    m.type("X");
+    CHECK(count_is(m, status, 5));
+    CHECK(until(m, "line 2 marked changed", [&] {
+        return m.row(first + 1).find("XLine 2") == 2 && mark(m, 1, first + 1) == '*' && mark(m, 40, first + 1) == '*' &&
+               ground(m, 42, first + 1) == 3;
+    }));
+    undo(m);
+    CHECK(count_is(m, status, 4));
+    CHECK(until(m, "line 2 plain again", [&] {
+        return m.row(first + 1).find("Line 2") == 2 && !marked(mark(m, 1, first + 1)) &&
+               !marked(mark(m, 40, first + 1));
+    }));
+    // the line put in (line 21 on the left) deleted: its difference goes, line 21 level with its partner
+    cursor_to(m, 20, 0);
+    shifted(m, U_DOWN, 1);
+    m.key(U_DEL);
+    CHECK(count_is(m, status, 3));
+    CHECK(until(m, "line 21 level after the line put in is deleted", [&] {
+        const std::string r = m.row(first + 20);
+        return r.find("Line 21 of the first text.") == 2 && r.find("Line 21 of the first text.", 41) == 41 &&
+               !marked(mark(m, 1, first + 20)) && !marked(mark(m, 40, first + 20));
+    }));
+    undo(m);
+    CHECK(count_is(m, status, 4));
+    // Compare again, Ignore blanks and Ignore case: line 50 alike
+    m.alt(U_W);
+    m.find("Compare again...", 2);
+    m.key(U_M);
+    const unsigned blanks = m.find("Ignore blanks:", 2);
+    m.rig.run_for(ms(300));
+    m.alt(U_B);
+    m.alt(U_A);
+    CHECK(m.row_has(blanks, "[X]"));
+    CHECK(m.row_has(blanks + 1, "[X]"));
+    compare_ok(m, status, 3);
+    edit_quit(m, false);
+}
+
+// Guards the ends of a compare: End compare takes the marks and the count away and leaves the windows as they are;
+// closing either window of a compare ends it too, and the other's marks go.
+TEST(edit_compare_ends_by_end_compare_and_by_closing_either_window)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    compare_dialog(m, "Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", "cmpb.txt", first, status);
+    compare_ok(m, status, 4);
+    const unsigned l5 = first + 4;
+    CHECK(until(m, "line 5 marked", [&] { return mark(m, 1, l5) == '*' && mark(m, 40, l5) == '*'; }));
+    m.alt(U_W);
+    m.find("End compare", 2);
+    m.key(U_E);
+    CHECK(m.row_lacks(status, "ifference"));
+    CHECK(until(m, "line 5 plain after End compare", [&] {
+        return !marked(mark(m, 1, l5)) && !marked(mark(m, 40, l5)) && ground(m, 3, l5) == ground(m, 3, first) &&
+               ground(m, 42, l5) == ground(m, 42, first);
+    }));
+    CHECK(title_in(m, 2, 40, 79, "cmpa.txt")); // still side by side
+    m.alt(U_W);
+    m.find("Compare...", 2);
+    m.key(U_M);
+    m.find("Compare cmpb.txt with:", 2);
+    compare_ok(m, status, 4);
+    CHECK(until(m, "line 5 marked again", [&] { return mark(m, 1, l5) == '*' && mark(m, 40, l5) == '*'; }));
+    m.with(U_LCTRL, U_F4); // the left window closed
+    REQUIRE(m.gone("cmpb.txt", 2));
+    CHECK(m.row_lacks(status, "ifference"));
+    CHECK(until(m, "cmpa.txt's line 5 plain after the other window closed", [&] {
+        for (unsigned y = 3; y < 28; ++y)
+        {
+            const size_t x = m.row(y).find("Line 5 of the first text.");
+            if (x != std::string::npos && x > 0)
+                return !marked(mark(m, static_cast<unsigned>(x) - 1, y)) &&
+                       ground(m, static_cast<unsigned>(x) + 1, y) == ground(m, static_cast<unsigned>(x) + 1, y - 1);
+        }
+        return false;
+    }));
+    edit_quit(m, false);
+}
+
+// Guards Compare with one window: its File... opens another file, and the two are compared at once, the one Compare
+// was chosen from on the left. And F1 in the dialog shows its help.
+TEST(edit_compare_file_opens_the_other_and_compares)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    const unsigned dlg = compare_dialog(m, "Docs/Cmp/cmpa.txt", "cmpa.txt", first, status);
+    m.find("Ignore case:", dlg);
+    m.rig.run_for(ms(500));
+    m.key(0x3A); // F1: the list's help, from EDIT.HLP
+    const unsigned help = m.find("The List of Documents", 2);
+    CHECK(m.find("Select the one to compare", help) > help);
+    m.key(U_ESC);
+    REQUIRE(m.gone("The List of Documents", 2));
+    m.alt(U_F);
+    m.find("Open File", 2);
+    m.name("Docs/Cmp/cmpb.txt");
+    CHECK(count_is(m, status, 4));
+    CHECK(title_in(m, 2, 1, 40, "cmpa.txt"));
+    CHECK(title_in(m, 2, 40, 79, "cmpb.txt"));
+    CHECK(until(m, "line 5 marked", [&] { return mark(m, 1, first + 4) == '*' && mark(m, 40, first + 4) == '*'; }));
+    edit_quit(m, false);
+}
+
+// Measures (reports, doesn't pin) the time Compare takes, from Enter on OK to the count shown (the lines matched, the
+// two windows tiled and drawn), on 2,000-line texts with 10, 100 and every other line changed, and on two of 61,440
+// bytes (the most EDIT loads) with 96 changed; and guards that each finds that many.
+TEST(edit_compare_times_on_two_thousand_line_texts_said)
+{
+    struct Case
+    {
+        const char *other;
+        unsigned count;
+    } cases[] = {{"c10.txt", 10}, {"c100.txt", 100}, {"alt.txt", 1000}, {"big2.txt", 96}};
+    for (const Case &c : cases)
+    {
+        Demo m;
+        unsigned first = 0, status = 0;
+        const std::string one = c.other[0] == 'b' ? "big1.txt" : "base.txt";
+        compare_dialog(m, "Docs/Cmp/" + std::string(c.other) + " Docs/Cmp/" + one, one, first, status);
+        m.find("Ignore case:", 2);
+        m.rig.run_for(ms(500)); // (the dialog's focus set)
+        const unsigned long t = m.now();
+        m.key(U_ENTER);
+        REQUIRE(count_is(m, status, c.count, 120000));
+        char what[64];
+        std::snprintf(what, sizeof what, "%s and %s compared", one.c_str(), c.other);
+        m.took(what, t);
+        edit_quit(m, false);
+    }
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

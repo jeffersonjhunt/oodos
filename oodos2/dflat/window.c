@@ -357,6 +357,13 @@ void RepaintBorder(WINDOW wnd, RECT *rcc)
         if (y == 0 || y >= WindowHeight(wnd)-1)
             continue;
         if (RectLeft(rc) == 0)
+#ifdef OODOS2
+            /* (the OO-2's port, hw/future/dflat-compare.md) a compared
+               window's marks */
+            if (CompareOn)
+                CompareFrame(wnd, side, y);
+            else
+#endif
             wputch(wnd, side, 0, y);
         if (RectLeft(rc) < WindowWidth(wnd) &&
                 RectRight(rc) >= WindowWidth(wnd)-1)    {

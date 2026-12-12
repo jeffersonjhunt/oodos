@@ -118,6 +118,14 @@
 #define SHIFT_F7    (218+OFFSET)
 #define SHIFT_F9    (220+OFFSET)
 #define SHIFT_F10   (221+OFFSET)
+/* (the OO-2's port, hw/future/dflat-compare.md) Alt with the arrows (the
+   BIOS's Alt+Up and Alt+Down are Alt+O's and Alt+D's by D-Flat's rule):
+   codes of their own, from values no key gives (Alt with ';', ''', '`' and
+   '\', which the port doesn't give) */
+#define ALT_UP      (0xa7+OFFSET)
+#define ALT_DN      (0xa8+OFFSET)
+#define ALT_LEFT    (0xa9+OFFSET)
+#define ALT_RIGHT   (0xab+OFFSET)
 #endif
 
 #define RIGHTSHIFT 0x01

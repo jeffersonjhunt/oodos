@@ -417,7 +417,7 @@ its message, a change in oobasic.
 [dflat-compare.md](dflat-compare.md) designs, and the owner decided (2026-12-11), Window menu commands to arrange the
 document windows and a line-by-line Compare. Its milestone A is built: Tile side by side, Tile stacked and Cascade, in
 D-Flat (`arrange.c`, in `CODE5`, new and ours), so a program gets them with a few lines of its menu. Compare is
-milestones B and C, not built yet.
+milestones B and C: B is built ([below](#comparing-two-windows-oodos-28)), C (copying across) is not yet.
 
 - **The commands** `ID_TILESIDE`, `ID_TILESTACK` and `ID_CASCADE` (after `ID_WRAPAROUND`) reach the application
   window's procedure (`applicat.c`), which calls `ArrangeWindows`. They place the windows once: tiles in a grid that
@@ -455,3 +455,75 @@ window's frame corners), Maximize then Restore back to the tile, a key typed int
 from the Window menu below the new items; two windows each way and four (2 x 2), and four cascaded (71 x 23 each); a
 minimized window left an icon with the tiles above it; the items dim with one window and Shift+F4 then changing
 nothing, their help page; and the two mends above. In the Mac app: three files tiled each way and cascaded.
+
+## Comparing two windows (OODOS 2.8) ##
+
+Milestone B of [dflat-compare.md](dflat-compare.md) (section 2; section 11 lists the choices made in the building):
+Window, Compare... in D-Flat (`compare.c`, in `CODE5`, new and ours), so a program gets it with five lines of its menu.
+EDIT has them; Basic's is milestone D.
+
+- **The commands** `ID_COMPARE`, `ID_NEXTDIFF`, `ID_PREVDIFF` and `ID_ENDCOMPARE` (after `ID_CASCADE`) reach the
+  application window's procedure, which calls `CompareCommand`. `PrepArrangeItems` calls `PrepCompareItems`, which
+  names the first "Compare again..." while comparing, enables it with one window or more (its dialog's File... opens a
+  second), and the other three only while comparing. `MAXSELECTIONS` is 24 under `OODOS2` (it was 20): the Window
+  menu's items above its nine windows now take 12, and milestone C adds two.
+- **The dialog** (`CompareDB`): the other document windows in a list, the one being compared with (while comparing)
+  or the next window chosen at first; File..., which sends the application `ID_OPEN` and compares with the window that opens;
+  Ignore blanks and Ignore case (kept for the session, as D-Flat keeps a dialog's boxes). On OK the hourglass and
+  "Comparing...", the texts matched, the two windows restored and placed side by side by `ArrangePair` (`arrange.c`,
+  the chosen-from window on the left, the area above any icons), the others left behind.
+- **The matching**, as section 2 designs it: each line's 16-bit hash (`dfp_linehash`, in the port's `oo2str.s`,
+  `h * 33 + c`, blanks and case left out if asked) kept per side; a chained table numbering the region's lines,
+  confirming an equal hash by `dfp_lineeq`; the common head and tail; Myers forward to 128 differing lines, keeping
+  each step's diagonals for the way back (16.8 KB while it runs; simpler than the linear-space form, and exact within
+  its reach); past that the unique lines as anchors, by patience sorting, and each gap again; a gap with no anchor
+  one changed block; a one-line-against-one gap a changed line without Myers's setting up. 8,000 lines a side at
+  most: past that it says so and doesn't compare.
+- **Shown** by three hooks: `textbox.c`'s `WriteTextLine` asks `CompareLineColor` (cyan changed, green only on this
+  side; monochrome, bright text; reverse, a bright ground), `window.c`'s `RepaintBorder` asks `CompareFrame` for the
+  left frame's `*`, `+` and `^` (the current difference's reversed), and `applicat.c`'s `ADDSTATUS` asks
+  `CompareStatus` to add "Difference 2 of 5", "5 differences" or "No differences" to the program's status text (EDIT's
+  line and column are sent there already, so the count follows the cursor).
+- **After each event** (`message.c`, after each dispatched event and each posted message), `CompareAfter`: the texts
+  matched again where they changed; the other window scrolled so the line matching the leader's cursor line is on the
+  same row, from the same column, its cursor on that line; the marks and the count redrawn when the current difference
+  changes. **Changes** come from `undo.c`, which every change already passes (`UndoChange`, the typing fast path,
+  Undo, Redo; a whole new text, `UndoSetText` or `UndoClear`, is matched again whole): `CompareTouched` keeps the
+  first line touched and the bytes after the change that weren't; the region between them is hashed again and matched
+  against the other side's lines there, and the differences below it moved.
+- **Keys**: the port gives Alt with each arrow a code of its own (`ALT_UP`, `ALT_DN`, `ALT_LEFT`, `ALT_RIGHT`, from
+  values no key gave); the edit box passes Alt keys up already, and the menu's accelerators take Alt+Down and Alt+Up.
+  Left and Right wait for milestone C.
+- **The end**: End compare, closing either window (`normal.c`'s `CloseWindowMsg` calls `CompareGone`), or Compare
+  again; the colours and marks go, the windows stay.
+
+**Sizes** (EDIT's `EDIT.map`, against `main` at `a38424b`): `compare.c` is 20,757 bytes of `CODE5` (the design
+guessed some 9,000-10,000: its matching alone was 3,549 in the bench; the dialog, the region re-matching and the
+window hooks are the rest), its data 919 bytes (the dialog), read-only 384, BSS 909. The hooks: `CODE2` 138 bytes
+(`applicat.c` 80, `window.c` 43, `normal.c` 17, `message.c` 2 fewer), `CODE3` 33 (`textbox.c`), `CODE` 330 (the hash
+and compare in `oo2str.s` 278, the Alt+arrow codes 52); the menus' data 896 more (`MAXSELECTIONS`, the items). In use
+after it, in EDIT: `CODE2` 59,865 (5,671 free), `CODE3` 61,752 (3,784 free), `CODE5` 40,716 (24,820 free), the data
+bank 46,695 (18,841 free). `COMMAND.816` grows by 30,142 bytes (331,189 to 361,331).
+
+**Memory while comparing** (by reading the code; the heap's objects, freed at the end): kept, each line's hash (2
+bytes a line a side) and the differences (8 bytes each); while a region is matched, its lines' numbers (2 bytes a
+line), the table (at most 8,192 heads of 2 bytes, and 4 bytes a line), Myers's trace (16.8 KB), the anchors' arrays
+(about 11 bytes a line), the gaps' stack (8 bytes a line) and the differences found (8 bytes each): for two
+2,000-line texts about 9 KB kept and some 125 KB more for the moment of a whole compare. Re-matching after an edit uses the same for the region's lines only.
+
+**Times** (the machine's, said by `test_oo2_dflat`, from Enter on OK to the count on the status bar, the two windows
+tiled and drawn; not pinned): two 2,000-line texts (38,000 bytes each) with 10 lines changed, 1.5 s; with 100, 3.0 s;
+with every other line, 2.7 s; two of 61,440 bytes with 96 changed, 3.3 s. Of the 1.5 s, the matching is about 0.6 s,
+the tiling and drawing the rest (sampled by the program counter). Next difference, the two windows level, 0.2 s. The
+first build took 6.9 s on every other line: Myers's array was set up whole for each of the 1,000 one-line gaps;
+now only the two diagonals a step adds are.
+
+**Tested** in `test_oo2_dflat`: on the host, `compare.c`'s matching (`COMPARE_HOST`, with `undo.c`): a changed, an
+inserted and a deleted line, two lines with the same hash told apart, the choices; seeded random texts against a
+host table of the fewest differing lines (every result valid; within Myers's reach, the fewest); seeded random edits
+to either side, with Undo, Redo and new texts, matched again after each event and checked valid; 2,000 lines with
+every other changed. In EDIT: the marks and colours where they belong; Alt+Down and Alt+Up through every difference,
+none skipped, the two windows level, the current one's mark reversed, the end staying; Page Down followed; a line typed
+into and taken back by Undo, the line put in deleted, and Ignore blanks with Ignore case; End compare and closing
+either window; File... with one window, and the dialog's help; the times above.
+

@@ -68,6 +68,10 @@ int dfp_cells(int *ln, const unsigned char *s, int attr); /* video.c's wputs's c
 /* src's characters to dst, each LF as CR LF, until src's 0 or room - 1 bytes written: the bytes written low, the
    characters taken high (a text written to a file: EDIT's save) */
 unsigned long dfp_crlf(char *dst, const char *src, unsigned room);
+/* (hw/future/dflat-compare.md) a line (to its LF or 0) for comparing two texts, with flags 1 (blanks left out) and 2
+   (case left out): its 16-bit hash, and whether it is the same as another (compare.c) */
+unsigned dfp_linehash(const char *s, unsigned flags);
+int dfp_lineeq(const char *p, const char *q, unsigned flags);
 #define strlen(s)          dfp_strlen(s)
 #define strncpy(a, b, n)   dfp_strncpy(a, b, n)
 

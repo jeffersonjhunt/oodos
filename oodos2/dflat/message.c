@@ -695,6 +695,12 @@ BOOL dispatch_message(void)
             default:
                 break;
         }
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/dflat-compare.md) a compare follows
+           what the event changed */
+        if (CompareOn)
+            CompareAfter();
+#endif
     }
 #ifdef OODOS2
     /* (the OO-2's port) nothing came and nothing waits: the CPU given up */
@@ -713,6 +719,10 @@ BOOL dispatch_message(void)
         UndoSerial++;   /* (the OO-2's port) and a posted message */
 #endif
         SendMessage(mq.wnd, mq.msg, mq.p1, mq.p2);
+#ifdef OODOS2
+        if (CompareOn)  /* (the OO-2's port) and what a posted message did */
+            CompareAfter();
+#endif
         if (mq.msg == ENDDIALOG)
 			return FALSE;
         if (mq.msg == STOP)	{

@@ -49,6 +49,9 @@ What was changed
 - Arranging windows (OODOS 2.8, hw/future/dflat-compare.md): arrange.c is new, and applicat.c, normal.c, editbox.c,
   keys.h, keys.c, dflat.h and commands.h carry its hooks, each marked "the OO-2's port". normal.c's PositionIcon,
   which could put a third icon on the second, gives way to it.
+- Comparing two windows (OODOS 2.8, hw/future/dflat-compare.md): compare.c is new, and applicat.c, arrange.c,
+  message.c, window.c, textbox.c, normal.c, undo.c, menu.h, keys.h, keys.c, dflat.h, commands.h and port/oo2input.c
+  carry its hooks, each marked "the OO-2's port" or naming hw/future/dflat-compare.md.
 
-port/ (the OO-2's port layer), demo/, undo.c, arrange.c and the Makefile are new, written for OODOS, under the same MIT
-licence.
+port/ (the OO-2's port layer), demo/, undo.c, arrange.c, compare.c and the Makefile are new, written for OODOS, under
+the same MIT licence.

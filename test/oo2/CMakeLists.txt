@@ -566,6 +566,21 @@ foreach(n RANGE 1 200) # (test_oo2_dflat's)
     string(APPEND DFLAT_LINES "Line ${n} of 200, for EDIT to save in one write, or a few.\n")
 endforeach() # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/lines.txt" "${DFLAT_LINES}") # (test_oo2_dflat's)
+# (hw/future/dflat-compare.md) Compare's files: two short versions of a text, and 2,000-line texts with 10, 100 and
+# every other line changed, and two of 61,440 bytes, for the time a compare takes (dflat_cmpfiles.py). (test_oo2_dflat's)
+set(DFLAT_CMPFILES cmpa.txt cmpb.txt base.txt c10.txt c100.txt alt.txt big1.txt big2.txt) # (test_oo2_dflat's)
+set(DFLAT_CMPOUT "") # (test_oo2_dflat's)
+set(DFLAT_CMPARGS "") # (test_oo2_dflat's)
+foreach(f ${DFLAT_CMPFILES}) # (test_oo2_dflat's)
+    list(APPEND DFLAT_CMPOUT "${DFLAT_BUILD}/cmp/${f}")
+    list(APPEND DFLAT_CMPARGS --data "Docs/Cmp/${f}=${DFLAT_BUILD}/cmp/${f}") # (as written, LF alone: their sizes kept)
+endforeach() # (test_oo2_dflat's)
+add_custom_command(
+    OUTPUT ${DFLAT_CMPOUT}
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/dflat_cmpfiles.py" "${DFLAT_BUILD}/cmp"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dflat_cmpfiles.py"
+    COMMENT "Compare's files for EDIT: test_oo2_dflat's"
+    VERBATIM)
 add_custom_command(
     OUTPUT "${DFLAT_BUILD}/WORK.OOF"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${DFLAT_BUILD}/WORK.OOF"
@@ -581,11 +596,13 @@ add_custom_command(
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt" --text "Docs/lines.txt=${DFLAT_BUILD}/lines.txt"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
+            ${DFLAT_CMPARGS} # (test_oo2_dflat's)
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
             "${PROGS_BUILD}/ECHO.816"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP" # (test_oo2_dflat's)
             "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt" "${DFLAT_BUILD}/lines.txt"
+            ${DFLAT_CMPOUT} # (test_oo2_dflat's)
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)
 add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's
@@ -669,6 +686,10 @@ add_dependencies(test_oo2_dflat oo2_dflatcard oofs.tool)
 # own test of it, a window with only the fields it uses (host/undo_host.h).
 target_sources(test_oo2_dflat PRIVATE "${DFLAT_DIR}/undo.c")
 set_source_files_properties("${DFLAT_DIR}/undo.c" PROPERTIES COMPILE_DEFINITIONS UNDO_HOST
+                            INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host") # (test_oo2_dflat's)
+# (hw/future/dflat-compare.md) And compare.c's matching, the same way (host/compare_host.h): undo.c tells it of changes.
+target_sources(test_oo2_dflat PRIVATE "${DFLAT_DIR}/compare.c")
+set_source_files_properties("${DFLAT_DIR}/compare.c" PROPERTIES COMPILE_DEFINITIONS COMPARE_HOST
                             INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host") # (test_oo2_dflat's)
 
 # S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,

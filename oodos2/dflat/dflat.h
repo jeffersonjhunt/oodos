@@ -447,6 +447,20 @@ int DocumentWindows(WINDOW);     /* the application window's, minimized or not *
 RECT IconPlace(WINDOW);          /* the first free place in the icon row */
 int WindowMenuSlots(struct Menu *, int *, int *); /* the first ID_WINDOW's, Close all's, More Windows' */
 void PrepArrangeItems(struct Menu *, int, int);   /* Close all's slot, the windows listed */
+void ArrangePair(WINDOW, WINDOW, WINDOW); /* the application window, Compare's two: side by side */
+/* (the OO-2's port, hw/future/dflat-compare.md) Window, Compare (compare.c) */
+#define CF_BLANKS 1              /* blanks left out when lines are compared */
+#define CF_CASE   2              /* case left out */
+extern BOOL CompareOn;           /* a compare is open: the hooks below are called only then */
+void CompareCommand(WINDOW, int);                 /* the application window, ID_COMPARE and the rest */
+void PrepCompareItems(struct Menu *, int, int);   /* as PrepArrangeItems */
+void CompareTouched(WINDOW, unsigned, unsigned, unsigned); /* (undo.c) a change at, bytes out, bytes in */
+void CompareCleared(WINDOW);     /* (undo.c) a whole new text */
+void CompareGone(WINDOW);        /* (normal.c) a window closing */
+void CompareAfter(void);         /* (message.c) after each event */
+void CompareLineColor(WINDOW, int); /* (textbox.c) a line's colour */
+void CompareFrame(WINDOW, int, int); /* (window.c) the left frame's character at a row */
+PARAM CompareStatus(PARAM);      /* (applicat.c) the status bar's text */
 #endif
 /* ------------- editor prototypes ----------- */
 void CollapseTabs(WINDOW wnd);

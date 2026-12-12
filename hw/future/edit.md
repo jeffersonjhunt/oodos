@@ -101,6 +101,11 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
 - **Arranging windows** (2.8, [dflat-compare.md](dflat-compare.md), milestone A): the Window menu has D-Flat's Tile
   side by side (Shift+F4), Tile stacked and Cascade above Close all, and the help a page for each, and Shift+F4 in its
   keys. Cascade's letter is A, since C is Close all's. Nothing else: the commands are D-Flat's (`arrange.c`).
+- **Comparing two windows** (2.8, [dflat-compare.md](dflat-compare.md), milestone B): the Window menu has D-Flat's
+  Compare..., Next difference (Alt+Down), Previous difference (Alt+Up) and End compare between Cascade and Close all,
+  the help a page for each and for the Compare dialog and its controls, and the two keys in its keys list. Nothing
+  else: the commands are D-Flat's (`compare.c`), and the count reaches EDIT's status line through D-Flat's
+  `ADDSTATUS`.
 - **A fix** (found by the clipboard test): after a save, the status line's `*` (text changed) is taken off at once.
   Edit redrew the status line only when the cursor next moved, so a save by Ctrl+S, which closes no menu, left the
   `*` showing until then. A save from the File menu hid this, because closing the menu redraws it.
