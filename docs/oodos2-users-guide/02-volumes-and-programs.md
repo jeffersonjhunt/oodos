@@ -27,7 +27,9 @@ there (`MOUNT WORK: WORK.OOF`).
 ## Programs
 
 A command that isn't a built-in is a **program**: a `.816` file, or a **bundle** (a folder flagged as one, holding
-its program as `COMMAND.816`). The shell looks for it:
+its program as `COMMAND.816`). Some of the commands of [chapter 3](03-commands.md) are programs too, in
+`SYSTEM:/System/Commands`, found the same way (from OODOS 2.8: `COPY`, `DELETE`, `DIR`, `MKDIR`, `MOVE`, `RENAME`); a
+built-in is always the shell's own, whatever programs there are. The shell looks for a program:
 
 1. in the **current folder**, then
 2. in **`SYSTEM:/System/Commands`**,
@@ -74,7 +76,8 @@ SYSTEM:/>
 
 - The `&` is a word of its own, at the end: `SPIN &`, not `SPIN&`. In double quotes it is part of an argument.
   Only a program runs in the background; a built-in with `&` is refused:
-  `DIR: a built-in command runs in the shell, not in the background`.
+  `VER: a built-in command runs in the shell, not in the background`. The commands that are programs (from OODOS
+  2.8: `COPY`, `DELETE`, `DIR`, `MKDIR`, `MOVE`, `RENAME`; [chapter 3](03-commands.md)) run there as any program does.
 - **The keyboard and Break** stay with the foreground: the shell at its prompt, or the program it runs and waits for.
 - **A job that needs you waits for `FG`** (from OODOS 2.4, for the screen too). A program that only prints runs on in
   the background. One that reads a key, uses the mouse or a gamepad, or takes the screen for itself (OOBASIC, a game,

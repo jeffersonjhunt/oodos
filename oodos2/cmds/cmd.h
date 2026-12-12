@@ -1,0 +1,42 @@
+/* cmd.h: what the shell and its command programs share (OODOS 2.8: hw/future/shell-programs.md, section 4), cmd.c's:
+ * the output buffer, errors as words, strings and words, and dates. The shell (oodos2/shell) links cmd.c, and so does
+ * each program in oodos2/cmds, so that a command says its messages word for word as the built-in did.
+ *
+ * Built by oocc (oodos2/lib/Makefile): int is 16 bits. */
+#ifndef OODOS2_CMD_H
+#define OODOS2_CMD_H
+
+#include "os.h"
+
+#define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
+#define SH_PATH         256u    /* a path built, its 0 included */
+
+/* ---- output: a buffer, written by CON_WRITE when full, at a line's end, or before a wait ---- */
+void out(const char *s);
+void outc(int c);
+void outu(unsigned long n);                     /* decimal */
+void outu2(unsigned n);                         /* two digits, a leading 0 */
+void outpad(const char *s, unsigned width);     /* s, then spaces to width */
+void outnl(void);
+void oflush(void);
+void oerr(int on);                              /* what follows to the errors stream (1), or the output again (0) */
+
+/* ---- errors as words ---- */
+const char *err_word(unsigned e);
+void say_bad(const char *a, const char *b, const char *c);      /* the three, a line of the errors stream */
+void say_err(const char *what, const char *name, unsigned e);   /* "WHAT: NAME: word" (name may be 0) */
+
+/* ---- strings: the C library has none but memcpy, memset and memcmp (D2) ---- */
+unsigned slen(const char *s);
+void scpy(char *d, const char *s, unsigned cap);    /* at most cap - 1 characters, 0-ended */
+void scat(char *d, const char *s, unsigned cap);
+int same(const char *a, const char *b);         /* equal, ASCII letters in either case */
+int ends_with(const char *s, const char *tail); /* likewise */
+char *word(char **p);                           /* the next word at *p, 0-ended in place ("" none); "..." quotes */
+char *wordq(char **p, int *quoted);             /* the same; *quoted 1 if it was in double quotes */
+
+/* ---- dates ---- */
+void sh_date(const struct os_time *t);          /* yyyy-mm-dd hh:mm:ss */
+void sh_fatdate(unsigned long d);               /* FAT's packed date, as sh_date; "none" for 0 */
+
+#endif

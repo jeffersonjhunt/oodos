@@ -325,8 +325,21 @@ string(REGEX REPLACE "^SHELL_STACK := " "" SHELL_STACK "${SHELL_STACK_LINE}")
 if(NOT SHELL_STACK)
     message(FATAL_ERROR "no SHELL_STACK in oodos2/Makefile")
 endif()
-oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c" "${SHELL_DIR}/tab.c"
-         -stack ${SHELL_STACK})
+set(CMDS_DIR "${OODOS_ROOT}/oodos2/cmds")
+oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${CMDS_DIR}/cmd.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c"
+         "${SHELL_DIR}/tab.c" "${CMDS_DIR}/cmd.c" -stack ${SHELL_STACK})
+# (OODOS 2.8, hw/future/shell-programs.md, milestone 2) The shell's commands that are programs, oodos2/cmds, with the
+# shell's stack (1 KB): every card mksyscard.py makes here carries them in /System/Commands (SYSCARD_ARGS, below), as
+# `make -C oodos2 card` does, RENAME.816 as MOVE.816 again. CMDS is their names; each one's sources follow.
+set(CMD_FILES "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/files.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/files.c")
+set(CMD_COPY "${CMDS_DIR}/tree.h" "${CMDS_DIR}/tree.c")
+set(CMD_DEL "${CMDS_DIR}/tree.h" "${CMDS_DIR}/deltree.c")
+oo2_c816(MKDIR "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mkdir.c" -stack ${SHELL_STACK})
+oo2_c816(DIR ${CMD_FILES} "${CMDS_DIR}/dir.c" -stack ${SHELL_STACK})
+oo2_c816(COPY ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/copy.c" -stack ${SHELL_STACK})
+oo2_c816(DELETE ${CMD_FILES} ${CMD_DEL} "${CMDS_DIR}/delete.c" -stack ${SHELL_STACK})
+oo2_c816(MOVE ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/deltree.c" "${CMDS_DIR}/move.c" -stack ${SHELL_STACK})
+set(CMDS DIR COPY DELETE MOVE MKDIR)
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" asm816 "${PROGS_BUILD}/asm816/ASM.816" "${PROGS_DIR}/prog816.cfg"
@@ -337,7 +350,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT)
+          ECHO CARDW STDT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
@@ -441,6 +454,11 @@ set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.
                  "${CARD_OOFSBIN}" "${CARD_SHELL}")
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
                  --oofsbin "${CARD_OOFSBIN}" --shell "${CARD_SHELL}")
+foreach(c ${CMDS})
+    list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/${c}.816")
+    list(APPEND SYSCARD_ARGS --command "${c}.816=${PROGS_BUILD}/${c}.816")
+endforeach()
+list(APPEND SYSCARD_ARGS --command "RENAME.816=${PROGS_BUILD}/MOVE.816")
 set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")

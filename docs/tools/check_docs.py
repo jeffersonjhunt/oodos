@@ -52,8 +52,10 @@ Checks, against the sources the books describe:
     'OODOS 2.n' (2.0 froze them), and every os- entry is one of them; a line there it can't read fails; docs/index/functions2.json
     is what those entries generate;
   - OODOS 2.x's User's Guide (docs/oodos2-users-guide, stage S8): every
-    built-in of the shell, each line of oodos2/shell/cmds.c's table between
-    its "built-ins:" and "(end of the built-ins)" comments, has an sh- entry
+    command of the shell, each line of oodos2/shell/cmds.c's table between
+    its "built-ins:" and "(end of the built-ins)" comments, and (OODOS 2.8)
+    of its table of the commands that are programs, between "programs:" and
+    "(end of the programs)", has an sh- entry
     (its name in lower case) in the book's chapter 3, from
     docs/templates/shell-command.md, built with a Since of 'OODOS 2.n', and
     every sh- entry is one of them; a
@@ -74,7 +76,7 @@ import sys
 BOOKS = ("oodos-programmers-guide", "oodos-users-guide")
 BOOK2 = "oodos2-programmers-guide"            # OODOS 2.x's (S4 on): its entries are os- functions only
 PG2_FNS = "03-function-reference.md"
-BOOK3 = "oodos2-users-guide"                  # OODOS 2.x's User's Guide (S8): its entries are sh- built-ins only
+BOOK3 = "oodos2-users-guide"                  # OODOS 2.x's User's Guide (S8): its entries are sh- commands only
 UG2_CMDS = "03-commands.md"
 SHELL_CMDS = os.path.join("oodos2", "shell", "cmds.c")
 SW_STATUS = ("built", "proposed")              # OODOS's functions and utilities
@@ -175,23 +177,27 @@ class Check:
         return out
 
     def shell_builtins(self):
-        """The shell's built-ins: {sh-name: NAME}, from cmds.c's table, between its "/* built-ins: */" and
-        "/* (end of the built-ins) */" lines, one { "NAME", c_fn, "what" } a line. Another line there fails."""
+        """The shell's commands: {sh-name: NAME}, from cmds.c's two tables: the built-ins, between its
+        "/* built-ins: */" and "/* (end of the built-ins) */" lines, one { "NAME", c_fn, "what" } a line; and (OODOS
+        2.8) the commands that are programs, between "/* programs: */" and "/* (end of the programs) */", one
+        { "NAME", "what" } a line. Another line in either fails."""
         path = os.path.join(self.root, SHELL_CMDS)
-        out, on = {}, False
+        out, on = {}, None
         if not os.path.exists(path):
             self.fail(SHELL_CMDS, "isn't there")
             return out
+        forms = {"built-ins": r'^\{ "([A-Z][A-Z0-9]*)", c_[a-z0-9_]+, ".*" \},$',
+                 "programs": r'^\{ "([A-Z][A-Z0-9]*)", ".*" \},$'}
         for n, line in enumerate(self.read(path).splitlines(), 1):
             t = line.strip()
-            if t == "/* built-ins: */":
-                on = True
-            elif on and t == "/* (end of the built-ins) */":
-                break
+            if not on and t in ("/* built-ins: */", "/* programs: */"):
+                on = t[3:-4]
+            elif on and t == f"/* (end of the {on}) */":
+                on = None
             elif on and t:
-                m = re.match(r'^\{ "([A-Z][A-Z0-9]*)", c_[a-z0-9_]+, ".*" \},$', t)
+                m = re.match(forms[on], t)
                 if not m:
-                    self.fail(f"{self.rel(path)}:{n}", f"can't read '{t}' among the built-ins")
+                    self.fail(f"{self.rel(path)}:{n}", f"can't read '{t}' among the {on}")
                     continue
                 out[f"sh-{m.group(1).lower()}"] = m.group(1)
         return out
@@ -502,7 +508,7 @@ class Check:
                            names=sum(len(v) for v in self.names.values()))
         for what, n in (("function numbers in oodos.inc", len(fns)),
                         ("function numbers in oodos2/include/os.inc", len(self.fns2)),
-                        ("built-ins in oodos2/shell/cmds.c", len(self.shell)),
+                        ("commands in oodos2/shell/cmds.c", len(self.shell)),
                         ("utilities in oodos/utils", len(self.utils)), ("built-ins in ccp.s", len(builtins)),
                         ("ui_ calls on ooui.inc's .global lines", len(self.calls)),
                         *((f"names in {inc}", len(self.names[inc])) for inc, _ in NAME_INCS),
@@ -860,7 +866,7 @@ class Check:
             if e["id"] != f"sh-{m.group(1).lower()}":
                 self.fail(where, f"{e['id']}: the heading says {m.group(1)}")
             if e["id"] not in self.shell:
-                self.fail(where, f"{e['id']}: cmds.c's table of built-ins has no {m.group(1)}")
+                self.fail(where, f"{e['id']}: cmds.c's tables of built-ins and programs have no {m.group(1)}")
             since = e["fields"].get("Since", "")
             if status == "built" and not re.match(r"^OODOS 2\.\d+(?![-.\d])", since):
                 self.fail(where, f"{e['id']}: a built 2.x command's Since is 'OODOS 2.n'")

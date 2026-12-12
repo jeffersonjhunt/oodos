@@ -8,12 +8,7 @@
 #include "shell.h"
 
 static int c_buffer(char *a);
-static int c_dir(char *a);
 static int c_type(char *a);
-static int c_copy(char *a);
-static int c_rename(char *a);
-static int c_delete(char *a);
-static int c_mkdir(char *a);
 static int c_cd(char *a);
 static int c_cls(char *a);
 static int c_clear(char *a);
@@ -45,22 +40,17 @@ static const struct cmd cmds[] = {
     { "CD", c_cd, "the current folder: CD [path]" },
     { "CLEAR", c_clear, "clear the screen (CLS's second name; ^L at the prompt too)" },
     { "CLS", c_cls, "clear the screen (^L at the prompt too)" },
-    { "COPY", c_copy, "copy a file: COPY from to" },
     { "DATE", c_date, "the date and time, or set them: DATE [yyyy-mm-dd [hh:mm[:ss]]]" },
-    { "DELETE", c_delete, "delete a file or an empty folder: DELETE path" },
-    { "DIR", c_dir, "a folder's entries: DIR [path]" },
     { "ECHO", c_echo, "say the rest of the line: ECHO text" },
     { "EXIT", c_exit, "end this shell: EXIT [code]" },
     { "FG", c_fg, "bring a job to the foreground and wait for it: FG [n]" },
-    { "HELP", c_help, "the built-in commands" },
+    { "HELP", c_help, "the commands" },
     { "INFO", c_info, "a file's or folder's details: INFO path" },
     { "JOBS", c_jobs, "the processes: their IDs, states and names" },
     { "KILL", c_kill, "end a process, as Break would: KILL n" },
-    { "MKDIR", c_mkdir, "make a folder: MKDIR path" },
     { "MONITOR", c_monitor, "leave OODOS for the ROM's monitor" },
     { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [-RO] [-U:n] [-F:format]; unmount: MOUNT NAME: -D" },
     { "REBOOT", c_reboot, "write and unmount the volumes, then start the machine again" },
-    { "RENAME", c_rename, "rename or move within a volume: RENAME from to" },
     { "SETTYPE", c_settype, "a file's type and creator: SETTYPE path TYPE [CREATOR]" },
     { "STATUS", c_status, "the uptime, interrupts, keys lost, programs and memory (^T too)" },
     { "TIME", c_time, "the time, or set it: TIME [hh:mm[:ss]]" },
@@ -69,6 +59,26 @@ static const struct cmd cmds[] = {
     /* (end of the built-ins) */
 };
 #define NCMDS (sizeof cmds / sizeof cmds[0])
+
+/* The commands that are programs in SYSTEM:/System/Commands (the shell 9, OODOS 2.8: hw/future/shell-programs.md;
+ * oodos2/cmds), for HELP: each an entry of chapter 3 too, which check_docs.py holds to the lines between "programs:"
+ * and "(end of the programs)", one a program, in name order. */
+struct prog {
+    const char *name;
+    const char *what;
+};
+
+static const struct prog progs[] = {
+    /* programs: */
+    { "COPY", "copy a file, a folder or a pattern's matches: COPY from to" },
+    { "DELETE", "delete a file, a folder or a pattern's matches: DELETE path [-Y]" },
+    { "DIR", "a folder's entries: DIR [path] [-W] [-O:N|S|D|T] [-D] [-S] [-P]" },
+    { "MKDIR", "make a folder: MKDIR path" },
+    { "MOVE", "move or rename a file, a folder or a pattern's matches: MOVE from to" },
+    { "RENAME", "rename or move: RENAME from to (MOVE's second name)" },
+    /* (end of the programs) */
+};
+#define NPROGS (sizeof progs / sizeof progs[0])
 
 int builtin(const char *name, char *args)
 {
@@ -94,14 +104,32 @@ const char *builtin_name(unsigned i)
     return n;
 }
 
+/* Before: 1 if name a comes before name b (both in capitals). */
+static int before(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return (unsigned char)*a < (unsigned char)*b;
+}
+
+/* HELP: the built-ins and the programs, a line each, in name order; then how programs, jobs and files are given. */
 void help(void)
 {
-    unsigned i;
+    unsigned i = 0, j = 0;
     const char *n, *w;
 
-    for (i = 0; i < NCMDS; i++) {
-        n = cmds[i].name;
-        w = cmds[i].what;
+    while (i < NCMDS || j < NPROGS) {
+        if (j >= NPROGS || (i < NCMDS && before(cmds[i].name, progs[j].name))) {
+            n = cmds[i].name;
+            w = cmds[i].what;
+            i++;
+        } else {
+            n = progs[j].name;
+            w = progs[j].what;
+            j++;
+        }
         outpad(n, 9);
         out(w);
         outnl();
@@ -117,9 +145,7 @@ void help(void)
 /* ---- shared ---- */
 
 static struct fs_info fi;
-static struct fs_info fi2;
 static char buf[4096];
-static char path2[SH_PATH];
 
 /* The entry at path into fi: 0 or the error. */
 static unsigned info(const char *path)
@@ -137,75 +163,6 @@ static int need(const char *cmd, const char *w)
         return 0;
     say_bad(cmd, ": what? (HELP says how)", "");
     return 1;
-}
-
-/* ---- DIR ---- */
-
-static int c_dir(char *a)
-{
-    const char *path = word(&a);
-    unsigned h, e, files = 0, folders = 0;
-    unsigned long bytes = 0;
-
-    if (!*path)
-        path = ".";
-    if ((e = info(path)) != 0) {
-        say_err("DIR", path, e);
-        return 0;
-    }
-    if (fi.kind == FSK_FILE) {
-        outpad(fi.name, 32);
-        outu(fi.length);
-        outnl();
-        return 0;
-    }
-    if ((e = fs_open(path, FSO_READ, &h)) != 0) {
-        say_err("DIR", path, e);
-        return 0;
-    }
-    for (;;) {
-        memset(&fi, 0, sizeof fi);
-        fi.len = sizeof fi;
-        fi.handle = (uint16_t)h;
-        if ((e = fs_readdir(&fi)) != 0)
-            break;
-        if (fi.kind == FSK_FOLDER) {
-            folders++;
-            out(fi.name);
-            outc('/');
-            if (fi.flags & FSF_BUNDLE) {
-                outpad("", fi.name_length < 31 ? 31 - fi.name_length : 1);
-                out("bundle");
-            }
-        } else {
-            char t[5];
-
-            files++;
-            bytes += fi.length;
-            outpad(fi.name, 32);
-            memcpy(t, fi.type, 4);
-            t[4] = 0;
-            outu(fi.length);
-            if (t[0] && t[0] != ' ') {
-                out("  ");
-                out(t);
-            }
-        }
-        outnl();
-    }
-    fs_close(h);
-    if (e != E_NOTFOUND) {
-        say_err("DIR", path, e);
-        return 0;
-    }
-    outu(files);
-    out(files == 1 ? " file, " : " files, ");
-    outu(bytes);
-    out(" bytes; ");
-    outu(folders);
-    out(folders == 1 ? " folder" : " folders");
-    outnl();
-    return 0;
 }
 
 /* ---- TYPE ---- */
@@ -248,118 +205,6 @@ static int c_type(char *a)
         oflush();
     if (e)
         say_err("TYPE", path, e);
-    return 0;
-}
-
-/* ---- COPY ---- */
-
-/* The last name of a path. */
-static const char *leaf(const char *p)
-{
-    const char *l = p;
-
-    for (; *p; p++)
-        if (*p == '/' || *p == ':')
-            l = p + 1;
-    return l;
-}
-
-static int c_copy(char *a)
-{
-    const char *from = word(&a), *to = word(&a);
-    unsigned hi, ho, e, got, put;
-    unsigned long n = 0;
-
-    if (need("COPY", from) || need("COPY", to))
-        return 0;
-    if ((e = info(from)) != 0) {
-        say_err("COPY", from, e);
-        return 0;
-    }
-    if (fi.kind != FSK_FILE) {
-        say_err("COPY", from, E_ISDIR);
-        return 0;
-    }
-    fi2 = fi;                               /* its type and creator, for the copy */
-    scpy(path2, to, sizeof path2);
-    if (!info(to) && fi.kind == FSK_FOLDER) {   /* into a folder: the same name there */
-        unsigned m = slen(path2);
-        if (m && path2[m - 1] != '/' && path2[m - 1] != ':')
-            scat(path2, "/", sizeof path2);
-        scat(path2, leaf(from), sizeof path2);
-    }
-    if ((e = fs_open(from, FSO_READ, &hi)) != 0) {
-        say_err("COPY", from, e);
-        return 0;
-    }
-    if ((e = fs_open(path2, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &ho)) != 0) {
-        fs_close(hi);
-        say_err("COPY", path2, e);
-        return 0;
-    }
-    for (;;) {
-        if ((e = fs_read(hi, buf, sizeof buf, &got)) != 0 || !got)
-            break;
-        if ((e = fs_write(ho, buf, got, &put)) != 0)
-            break;
-        n += got;
-    }
-    fs_close(hi);
-    if (fs_close(ho) && !e)
-        e = E_IO;
-    if (e) {
-        say_err("COPY", path2, e);
-        return 0;
-    }
-    memset(&fi, 0, sizeof fi);              /* the type and creator go with it */
-    fi.len = sizeof fi;
-    fi.path = path2;
-    fi.which = FSW_TYPE | FSW_CREATOR;
-    memcpy(fi.type, fi2.type, 4);
-    memcpy(fi.creator, fi2.creator, 4);
-    fs_setinfo(&fi);
-    outu(n);
-    out(" bytes copied to ");
-    out(path2);
-    outnl();
-    return 0;
-}
-
-/* ---- RENAME, DELETE, MKDIR ---- */
-
-static int c_rename(char *a)
-{
-    const char *from = word(&a), *to = word(&a);
-    unsigned e;
-
-    if (need("RENAME", from) || need("RENAME", to))
-        return 0;
-    if ((e = fs_rename(from, to)) != 0)
-        say_err("RENAME", from, e);
-    return 0;
-}
-
-static int c_delete(char *a)
-{
-    const char *path = word(&a);
-    unsigned e;
-
-    if (need("DELETE", path))
-        return 0;
-    if ((e = fs_delete(path)) != 0)
-        say_err("DELETE", path, e);
-    return 0;
-}
-
-static int c_mkdir(char *a)
-{
-    const char *path = word(&a);
-    unsigned e;
-
-    if (need("MKDIR", path))
-        return 0;
-    if ((e = fs_mkdir(path)) != 0)
-        say_err("MKDIR", path, e);
     return 0;
 }
 

@@ -645,3 +645,77 @@ the arrows send Home, End, Page Up and Page Down, and Option plus Left and Right
 - **Page Down** gives the newest line of the history (not the empty line past it), Page Up the oldest; Insert's
   overtype lasts until Insert again or the line's end. The `KEYS` test program gained an `M` form that asks for the
   mode.
+
+### Milestone 2, as built (`feat/shell-programs-2`) ###
+
+- **The programs:** `oodos2/cmds/`: `cmd.c` (the shell's output, error words, strings and dates, moved from
+  `shell.c` as they were; the shell links it too), `files.c` (what the file commands share: paths, volumes, patterns,
+  `each()` over a pattern's matches, the question), `tree.c` (a file or folder copied with everything that goes with
+  it) and `deltree.c` (deleted whole, and counted), then a `.c` a command. Each is built with the shell's 1 KB stack
+  and put in `/System/Commands` by `mksyscard.py`, `RENAME.816` as `MOVE.816` again; every card the tests make carries
+  them. MOVE knows its name from its own `PROC_LIST` entry (a name starting `RENAME` speaks as RENAME). No interface
+  grew: everything is `os.h`'s calls as they are.
+- **`os.lib` a function an object:** `oodos2/lib/split.awk` cuts `os.c` at each function into its own file, each
+  with `os.c`'s helpers' prototypes (the helpers, made non-static and named `osl_`, are a piece of their own), so a
+  program links only the wrappers it calls. `os.c` stays one file to read and change.
+- **The shell 9.** Its built-ins lost DIR, COPY, DELETE, MKDIR and RENAME. HELP lists both tables in name order: the
+  built-ins' and (new) `cmds.c`'s table of the commands that are programs, which the docs check reads as it reads the
+  built-ins'. A program not found says "(SYSTEM: isn't mounted)" when it isn't.
+- **What changed for a user,** beside what section 4 adds (patterns, folders, MOVE, DIR's switches, DELETE's
+  question): `DELETE` of a folder with anything in it asks instead of saying "the folder isn't empty" (with input
+  from a file and no `-Y`, it refuses with that and how `-Y` does it); `COPY` keeps a file's flags, dates, Finder
+  information and attribute stream as well as its type and creator; `RENAME` moves to another volume and into a
+  folder `to` names, where it said "an argument is out of range" or "the name is taken"; these commands run in the
+  background with `&` (a built-in is refused), and Break ends one of them, not the shell; without `SYSTEM:` they
+  aren't there. Everything else is the built-ins' output word for word: the shell's tests pass with three changed
+  expectations (VER's 9, DELETE of a folder asking, HELP's DIR line with its switches) and the jobs test's
+  background built-in is VER now, not DIR.
+- **Sorting:** a record of 19 bytes and the name for each entry, in one `MEM_ALLOC` block of up to 64 KB, a heap sort
+  over 2-byte offsets; past it, DIR says so and lists them in the folder's order.
+
+**Measured** (the rig of section 6, the gate's ooe-6502 build `7fe583e4e`, kit `oo2/0.11`; Return to the prompt, the
+median of four runs; main at `4bdd254` against this branch, each with its own card):
+
+| Line typed | 2.8 beta's built-in | The program | More |
+|---|---|---|---|
+| `ECHO hi` (still built in) | 17.1 ms | 16.8 ms | |
+| `DIR` (the root of `SYSTEM:`) | 44.7 ms | 203 ms | 159 ms |
+| `SYSTEM:/System/Commands/DIR.816` (no search) | | 169 ms | 124 ms |
+| `MKDIR T1` | 185 ms | 304 ms | 119 ms |
+| `COPY F/A.TXT C1.TXT` (133 bytes) | 475 ms | 786 ms | 311 ms |
+| `DELETE C1.TXT` | 165 ms | 350 ms | 185 ms |
+| `RENAME T1 V1` | 38 ms (221 the first time) | 476 ms | 438 ms |
+
+So a program costs **about 120-190 ms more than its built-in** for DIR, MKDIR and DELETE, more than section 6's
+estimate of 100-130, and COPY and RENAME more again. A profile of
+the OS calls (the time from each call to the next) says where: the search about 75 ms (five `FS_INFO`s, about 15 ms
+each, for the current folder's `NAME`, `NAME.816` and `NAME.APP`, then `Commands/NAME` before `Commands/NAME.816`), the
+loading and start 55-85 ms (`PROC_RUN`), and the program's own extra checks a few `FS_INFO`s more (is the word a
+pattern, is `to` a folder, the volume's flags). RENAME pays most: the built-in's rename was 38 ms once the folder was
+cached, the program's lookups first come to about 95 ms of `FS_INFO`. COPY's extra `FS_SETINFO` (flags, dates, Finder
+information) and its attribute stream's `FS_ANEXT` cost about 100 ms of the 311. A cheaper search (the commands'
+folder first for the names in `cmds.c`'s table) would take about 60 ms off each; it changes which program a name finds,
+so it is the owner's to decide.
+
+**Sizes** (pages as the loader gives them: each segment group rounded up to 256 bytes):
+
+| | File | Code | Library code | Constants, data and BSS | Pages in use |
+|---|---|---|---|---|---|
+| The shell, 2.8 beta | 50,489 | 35,974, 141 | 765, 3 | 24,275, 95 | 239 |
+| The shell 9 | 42,680 | 29,108, 114 | 765, 3 | 23,818, 94 | **211** |
+| DIR | 18,851 | 13,758, 54 | 667, 3 | 4,456, 18 | 75 |
+| COPY | 16,139 | 11,665, 46 | 611, 3 | 10,139, 40 | 89 |
+| DELETE | 13,390 | 9,360, 37 | 611, 3 | 5,239, 21 | 61 |
+| MOVE (and RENAME) | 18,392 | 13,454, 53 | 611, 3 | 12,685, 50 | 106 |
+| MKDIR | 4,725 | 2,744, 11 | 503, 2 | 1,264, 5 | 18 |
+
+The shell is 28 pages (7 KB) smaller in use; TYPE, still built in, keeps the 4 KB buffer, so the BSS barely moves
+until milestone 3. The programs are about twice section 6's estimates: the patterns, the walk and the metadata are
+more code than estimated, and COPY and MOVE hold a 4 KB buffer. A program is in memory only while it runs. On the card
+they take 89,889 bytes (RENAME.816 a second copy of MOVE's), with `SYSTEM.OOF` at about 1.1 MB of its 2 MB. **Bank 0's
+pool:** a command program holds 1,536 bytes of it while it runs (its 1 KB stack, its direct page and its command
+line's page; measured with a DELETE parked in the background waiting for its answer); at the prompt the pool's free
+bytes are the same as 2.8 beta's (57,088). **The stacks:** the deepest each used, painted at its start and read after
+it ended, 62 bytes (MKDIR) to 227 (MOVE of a folder four levels deep across volumes) of the 1,024.
+
+A measurement, reported, not pinned.

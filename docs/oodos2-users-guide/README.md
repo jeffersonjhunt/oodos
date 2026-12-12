@@ -14,7 +14,7 @@ A program's side, the calls the shell makes, is the [OODOS 2.x Programmer's Guid
 |---|---|
 | [1. Starting](01-starting.md) | the card, the boot, the prompt, typing a line, Break, and what happens when there is no shell |
 | [2. Volumes and programs](02-volumes-and-programs.md) | volumes and paths, the current folder, programs and bundles by name, how a program ended, Startup, errors |
-| [3. Commands](03-commands.md) | an entry for each of the shell's built-in commands |
+| [3. Commands](03-commands.md) | an entry for each of the shell's commands, built in or programs |
 | [4. Making a card](04-making-a-card.md) | the card's files, building one, adding commands and volumes |
 | [5. OOBASIC](05-oobasic.md) | starting it, files, the screen, sound and the devices, and what differs from a PC's and the OO-1's |
 | [6. EDIT](06-edit.md) | the text editor: starting it, its switches, menus, the clipboard, saving, and where its settings are kept |

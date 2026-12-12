@@ -10,7 +10,9 @@
  * says "Startup ran") and /System/Commands with ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816). ASM.816
  * says its command line ("asm: args [...]"), then ends by it: "x" and a digit that exit code, "b" BRK, "s" spins, else
  * exit code 3. TWO.816 (APPS:/BIN) says its current folder too. defcard.img is the card `make -C oodos2 card` makes;
- * nosys.img has no SYSTEM.OOF. What is checked is what the shell says, never an address or a size.
+ * nosys.img has no SYSTEM.OOF. Every card carries the commands that are programs (the shell 9: DIR, COPY, DELETE,
+ * MOVE, RENAME and MKDIR, oodos2/cmds) in /System/Commands. What is checked is what the shell and its commands say,
+ * never an address or a size.
  */
 
 #include "kernel_rig.h"
@@ -185,9 +187,10 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child; the version is 2.8 beta's, build 51; group $00's interface 5,
     // $01's 4 (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
-    // shell's 8 (CLS, line editing and the USB keyboard's editing keys).
+    // shell's 9 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY, DELETE, MKDIR and RENAME
+    // programs, with MOVE, patterns and folders).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.8 beta build 51; ROM BIOS " + oodos_kit::bios() + "; the shell 8"));
+    CHECK(m.on_screen("OODOS 2.8 beta build 51; ROM BIOS " + oodos_kit::bios() + "; the shell 9"));
     CHECK(m.on_screen("Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 
@@ -307,8 +310,15 @@ TEST(mkdir_copy_rename_info_settype_and_delete_on_com1)
     CHECK(m.on_screen("  flags: none"));
     o = m.usb("INFO WORK");
     CHECK(m.on_screen("WORK: a folder, 1 entry"));
-    o = m.com1("DELETE WORK");
-    CHECK(has(o, "DELETE: WORK: the folder isn't empty\r\n"));
+    // (the shell 9: DELETE is a program) A folder with something in it is asked about, not refused; N keeps it.
+    m.rig.take_output();
+    m.out.clear();
+    m.rig.type("DELETE WORK\r");
+    REQUIRE(m.rig.wait_for("Delete 1 file in WORK? (Y/N) ", ms(30000)));
+    m.rig.type("N");
+    REQUIRE(m.rig.wait_for("(Y/N) N\r\n" + ROOT, ms(30000)));
+    o = m.usb("INFO WORK");
+    CHECK(m.on_screen("WORK: a folder, 1 entry"));
     o = m.com1("DELETE WORK/NOTES.TXT");
     o = m.com1("DELETE WORK");
     o = m.com1("INFO WORK");
@@ -326,7 +336,7 @@ TEST(status_help_echo_and_ctrl_t)
     CHECK(m.on_screen("Keys: 0 lost to a full queue; programs: 1 running"));
     CHECK(m.screen.find(" KB free; bank 0's pool ") != std::string::npos);
     o = m.usb("HELP");
-    CHECK(has(o, "DIR      a folder's entries: DIR [path]\r\n"));
+    CHECK(has(o, "DIR      a folder's entries: DIR [path] [-W] [-O:N|S|D|T] [-D] [-S] [-P]\r\n")); // (a program, 2.8)
     CHECK(has(o, "MOUNT    the volumes; mount one: MOUNT NAME: FILE [-RO] [-U:n] [-F:format]; unmount: MOUNT NAME: -D\r\n"));
     o = m.usb("ECHO hello, world");
     CHECK(m.on_screen("hello, world"));
@@ -803,6 +813,309 @@ TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
     CHECK(has(o, "KEPT.TXT"));
     o = m.com1("TYPE KEEP/KEPT.TXT");
     CHECK(has(o, "ECHO Startup ran"));
+}
+
+// ---- the commands that are programs (the shell 9, OODOS 2.8: hw/future/shell-programs.md, milestone 2) ------------
+// DIR, COPY, DELETE, MOVE (RENAME its second name) and MKDIR, programs in SYSTEM:/System/Commands. The cases above
+// that use them, unchanged, are the check that their forms and output are the built-ins'; these are what they add.
+
+namespace
+{
+    const std::string Q = " (Y/N) ";
+
+    /// `line` typed on COM1, then COM1 until `upto` (a question): what was said.
+    std::string asked(Shell &m, const std::string &line, const std::string &upto)
+    {
+        m.rig.take_output();
+        m.out.clear();
+        m.rig.type(line + "\r");
+        const bool got = m.rig.wait_for(upto, ms(30000));
+        std::string o = m.rig.take_output();
+        if (!got)
+            std::printf("  no \"%s\" after \"%s\":\n%s\n", upto.c_str(), line.c_str(), o.c_str());
+        REQUIRE(got);
+        return o;
+    }
+
+    /// The key `k` typed (no Return) as the answer to a question, then COM1 until the prompt.
+    void answer(Shell &m, char k)
+    {
+        m.rig.type(std::string(1, k));
+        const bool got = m.rig.wait_for(std::string(1, k) + "\r\n" + ROOT, ms(60000));
+        if (!got)
+            std::printf("  no prompt after the answer %c:\n%s\n", k, m.rig.take_output().c_str());
+        REQUIRE(got);
+    }
+
+    /// The bytes COPY said it copied ("n bytes copied to ...").
+    unsigned long copied(const std::string &o)
+    {
+        const size_t at = o.find(" bytes copied to ");
+        REQUIRE(at != std::string::npos);
+        size_t b = at;
+        while (b > 0 && o[b - 1] >= '0' && o[b - 1] <= '9')
+            b--;
+        return std::stoul(o.substr(b, at - b));
+    }
+
+    /// The text from the line that starts with `name` to its end.
+    std::string line_of(const std::string &o, const std::string &name)
+    {
+        const size_t at = ("\n" + o).find("\n" + name);
+        if (at == std::string::npos)
+            return "";
+        return o.substr(at, o.find("\r\n", at) - at);
+    }
+
+    /// The lines of `o` before `upto`, counted.
+    unsigned lines_before(const std::string &o, const std::string &upto)
+    {
+        const std::string head = o.substr(0, o.find(upto));
+        unsigned n = 0;
+        for (size_t at = head.find("\r\n"); at != std::string::npos; at = head.find("\r\n", at + 2))
+            n++;
+        return n;
+    }
+} // namespace
+
+TEST(dir_lists_a_patterns_matches_and_sorts_widens_dates_and_walks_down_by_its_switches)
+{
+    Shell m;
+    std::string o = m.com1("MKDIR D");
+    o = m.com1("COPY /System/Startup D/B.TXT");
+    const unsigned long text = copied(o);
+    o = m.com1("COPY /System/Commands/ASM.816 D/A.816");
+    o = m.com1("MKDIR D/Sub");
+    o = m.com1("COPY /System/Startup D/Sub/C.TXT");
+    // Without a switch, the built-in's lines.
+    o = m.com1("DIR D");
+    CHECK(in_order(o, {"A.816", "B.TXT", "Sub/\r\n", "2 files, "}));
+    char b[48];
+    std::snprintf(b, sizeof b, "%-32s%lu  TEXT", "B.TXT", text);
+    CHECK(line_of(o, "B.TXT") == b);
+    // A pattern: its matches only, and the count counts them; letters in either case, ? one character; *.* every name.
+    o = m.com1("DIR D/*.TXT");
+    CHECK(has(o, "B.TXT"));
+    CHECK(o.find("A.816") == std::string::npos);
+    CHECK(has(o, "1 file, " + std::to_string(text) + " bytes; 0 folders\r\n"));
+    o = m.com1("DIR d/?.txt");
+    CHECK(has(o, "1 file, "));
+    o = m.com1("DIR D/*.*");
+    CHECK(has(o, "2 files, "));
+    CHECK(has(o, "; 1 folder\r\n"));
+    o = m.com1("DIR D/*.XYZ");
+    CHECK(has(o, "DIR: D/*.XYZ: not found\r\n"));
+    // -O: by size (largest first, a folder last), by name, by type (folders first); in either case.
+    o = m.com1("DIR D -O:S");
+    CHECK(in_order(o, {"A.816", "B.TXT", "Sub/", "2 files, "}));
+    o = m.com1("DIR D -o:t");
+    CHECK(in_order(o, {"Sub/", "B.TXT", "A.816", "2 files, "}));
+    o = m.com1("DIR D -O:N");
+    CHECK(in_order(o, {"A.816", "B.TXT", "Sub/", "2 files, "}));
+    // -W: names in columns, a folder's with its '/'.
+    o = m.com1("DIR D -W");
+    CHECK(has(o, "\r\nA.816  B.TXT  Sub/\r\n2 files, "));
+    // -D: the length to column 42, then the date modified (the copy keeps Startup's, from when the card was made).
+    o = m.com1("DIR D -D");
+    std::snprintf(b, sizeof b, "%-32s%-10lu", "B.TXT", text);
+    const std::string dated = line_of(o, "B.TXT");
+    CHECK(dated.size() == 42 + 19 + 6);
+    CHECK(dated.compare(0, 42, b) == 0);
+    CHECK(dated.compare(42, 2, "20") == 0 && dated[46] == '-' && dated[55] == ':');
+    CHECK(dated.compare(61, 6, "  TEXT") == 0);
+    // -S: each folder under its path, then the count of all; with a pattern, its matches all the way down.
+    o = m.com1("DIR D -S");
+    CHECK(in_order(o, {"\r\nD\r\n", "A.816", "B.TXT", "Sub/", "\r\n\r\nD/Sub\r\n", "C.TXT", "\r\n\r\n3 files, "}));
+    CHECK(has(o, "; 1 folder\r\n"));
+    o = m.com1("DIR D/*.TXT -S");
+    CHECK(in_order(o, {"\r\nD\r\n", "B.TXT", "\r\n\r\nD/Sub\r\n", "C.TXT", "2 files, "}));
+    o = m.com1("DIR -X");
+    CHECK(has(o, "DIR: -X? (-W, -O:N, -O:S, -O:D, -O:T, -D, -S or -P)\r\n"));
+    // An entry whose name holds a '*' is itself: a pattern only when no entry has that name, never in quotes.
+    o = m.com1("COPY /System/Startup D/S*");
+    o = m.com1("DIR D/S*");
+    CHECK(has(o, "\r\nS*  "));
+    CHECK(o.find("Sub/") == std::string::npos);
+    o = m.com1("DIR D/S?");
+    CHECK(has(o, "1 file, "));
+    o = m.com1("DIR \"D/S?\"");
+    CHECK(has(o, "DIR: D/S?: not found\r\n"));
+}
+
+TEST(dir_stops_after_each_screenful_with_its_p_switch_and_ctrl_c_ends_it)
+{
+    Shell m;
+    // A folder of ten files, then six copies of it in another: DIR -S lists 79 lines, so it stops twice.
+    std::string o = m.com1("MKDIR P");
+    for (int i = 0; i < 10; i++)
+        o = m.com1("COPY /System/Startup P/" + std::to_string(i) + ".TXT");
+    o = m.com1("MKDIR S");
+    for (int i = 0; i < 6; i++)
+        o = m.com1("COPY P S/P" + std::to_string(i));
+    const std::string more = "-- more: a key goes on, ^C ends it --";
+    o = asked(m, "DIR S -S -P", more);
+    CHECK(lines_before(o, more) == 30); // the line typed, then a screenful of 29
+    m.rig.type(" ");
+    REQUIRE(m.rig.wait_for(more, ms(30000)));
+    m.rig.type("\x03");
+    REQUIRE(m.rig.wait_for("^C\r\n" + ROOT, ms(30000)));
+    // Its output a file: no stop.
+    o = m.com1("DIR S -S -P > LIST.TXT");
+    o = m.com1("DIR LIST.TXT");
+    CHECK(has(o, "LIST.TXT"));
+    o = m.com1("TYPE LIST.TXT");
+    CHECK(o.find(more) == std::string::npos);
+    CHECK(has(o, "60 files, "));
+}
+
+TEST(copy_takes_a_folder_whole_with_its_metadata_and_a_patterns_matches_and_never_into_itself)
+{
+    Shell m;
+    std::string o = m.com1("MKDIR F");
+    o = m.com1("COPY /System/Startup F/A.TXT");
+    o = m.com1("SETTYPE F/A.TXT ABCD OOD2");
+    o = m.com1("MKDIR F/In");
+    o = m.com1("COPY /System/Startup F/In/B.TXT");
+    // A folder to another volume, made as `to`: each file's line, then the count.
+    o = m.com1("COPY F APPS:/G");
+    CHECK(in_order(o, {" bytes copied to APPS:/G/A.TXT\r\n", " bytes copied to APPS:/G/In/B.TXT\r\n", "2 files, "}));
+    CHECK(has(o, " bytes copied\r\n"));
+    // What goes with a file goes with it: its type and creator, flags and dates.
+    const std::string was = m.com1("INFO F/A.TXT"), now = m.com1("INFO APPS:/G/A.TXT");
+    CHECK(has(now, "type ABCD, creator OOD2\r\n"));
+    CHECK(line_of(now, "  flags:") == line_of(was, "  flags:"));
+    CHECK(line_of(now, "  created ") == line_of(was, "  created "));
+    // Into a folder that is there: under its own name.
+    o = m.com1("COPY F APPS:/G");
+    CHECK(has(o, " bytes copied to APPS:/G/F/In/B.TXT\r\n"));
+    // A bundle stays a bundle, and runs.
+    o = m.com1("COPY /System/Commands/TOOL.APP APPS:/");
+    o = m.com1("INFO APPS:/TOOL.APP");
+    CHECK(has(o, "TOOL.APP: a bundle, "));
+    o = m.com1("APPS:/TOOL.APP x0");
+    CHECK(has(o, "asm: args [x0]\r\n"));
+    // Never into itself, nor a file onto itself.
+    o = m.com1("COPY F F/In");
+    CHECK(has(o, "COPY: F: a folder can't be copied into itself\r\n"));
+    o = m.com1("COPY F/A.TXT F");
+    CHECK(has(o, "COPY: F/A.TXT: can't be copied onto itself\r\n"));
+    // A pattern: every match into a folder, then the count; into what isn't a folder, refused.
+    o = m.com1("MKDIR H");
+    o = m.com1("COPY F/* H");
+    CHECK(in_order(o, {" bytes copied to H/A.TXT\r\n", " bytes copied to H/In/B.TXT\r\n", "2 files, "}));
+    o = m.com1("COPY F/*.TXT F/A.TXT");
+    CHECK(has(o, "COPY: F/A.TXT: not a folder\r\n"));
+    o = m.com1("COPY F/*.XYZ H");
+    CHECK(has(o, "COPY: F/*.XYZ: not found\r\n"));
+}
+
+TEST(move_renames_within_a_volume_and_copies_then_deletes_across_and_rename_speaks_as_rename)
+{
+    Shell m;
+    std::string o = m.com1("MKDIR M");
+    o = m.com1("COPY /System/Startup M/A.TXT");
+    o = m.com1("MKDIR M/In");
+    o = m.com1("COPY /System/Startup M/In/B.TXT");
+    // Within a volume, quiet: into a folder that is there, under its name; RENAME as before.
+    o = m.com1("MKDIR N");
+    o = m.com1("MOVE M/A.TXT N");
+    CHECK(o == "MOVE M/A.TXT N\r\n" + ROOT);
+    o = m.com1("RENAME N/A.TXT N/R.TXT");
+    CHECK(o == "RENAME N/A.TXT N/R.TXT\r\n" + ROOT);
+    o = m.com1("DIR N");
+    CHECK(has(o, "R.TXT"));
+    // Across volumes: copied, the source deleted, "n bytes moved to PATH"; a folder whole.
+    o = m.com1("MOVE M APPS:/M2");
+    CHECK(has(o, " bytes moved to APPS:/M2\r\n"));
+    o = m.com1("INFO M");
+    CHECK(has(o, "INFO: M: not found\r\n"));
+    o = m.com1("INFO APPS:/M2/In/B.TXT");
+    CHECK(has(o, "B.TXT: a file, "));
+    // RENAME, which couldn't, moves across volumes too, and speaks as RENAME.
+    o = m.com1("RENAME N/R.TXT APPS:/R.TXT");
+    CHECK(has(o, " bytes moved to APPS:/R.TXT\r\n"));
+    o = m.com1("RENAME NOPE X");
+    CHECK(has(o, "RENAME: NOPE: not found\r\n"));
+    o = m.com1("MOVE NOPE X");
+    CHECK(has(o, "MOVE: NOPE: not found\r\n"));
+    // A pattern: every match into a folder.
+    o = m.com1("MOVE APPS:/*.TXT N");
+    CHECK(has(o, " bytes moved to N/R.TXT\r\n"));
+    // A copy that fails leaves the source; and nothing is copied from a volume it couldn't be deleted from.
+    o = m.com1("MOUNT APPS: -D");
+    o = m.com1("MOUNT APPS: APPS.OOF -RO");
+    o = m.com1("MOVE N/R.TXT APPS:/");
+    CHECK(has(o, "MOVE: APPS:/R.TXT: write-protected or read-only\r\n"));
+    o = m.com1("INFO N/R.TXT");
+    CHECK(has(o, "R.TXT: a file, "));
+    o = m.com1("MOVE APPS:/M2 M3");
+    CHECK(has(o, "MOVE: APPS:/M2: write-protected or read-only\r\n"));
+    o = m.com1("INFO M3");
+    CHECK(has(o, "INFO: M3: not found\r\n"));
+}
+
+TEST(delete_asks_before_a_folders_contents_or_a_patterns_matches_and_y_or_its_switch_deletes)
+{
+    Shell m;
+    std::string o = m.com1("MKDIR X");
+    o = m.com1("COPY /System/Startup X/A.TXT");
+    o = m.com1("COPY /System/Startup X/B.TXT");
+    o = m.com1("MKDIR X/In");
+    o = m.com1("COPY /System/Startup X/In/C.TXT");
+    // A pattern matching more than one entry: asked; N keeps them, Y deletes them.
+    o = asked(m, "DELETE X/*.TXT", "Delete 2 files in X/?" + Q);
+    answer(m, 'n');
+    o = m.com1("DIR X/*.TXT");
+    CHECK(has(o, "2 files, "));
+    o = asked(m, "DELETE X/*.TXT", "Delete 2 files in X/?" + Q);
+    answer(m, 'Y');
+    o = m.com1("DIR X/*.TXT");
+    CHECK(has(o, "DIR: X/*.TXT: not found\r\n"));
+    // One match: no question.
+    o = m.com1("COPY /System/Startup X/D.TXT");
+    o = m.com1("DELETE X/*.TXT");
+    CHECK(o == "DELETE X/*.TXT\r\n" + ROOT);
+    // A folder with something in it: asked, all of it counted; y deletes it all.
+    o = asked(m, "DELETE X", "Delete 1 file and 1 folder in X?" + Q);
+    answer(m, 'y');
+    o = m.com1("INFO X");
+    CHECK(has(o, "INFO: X: not found\r\n"));
+    // -Y doesn't ask; with its input a file DELETE doesn't take its answer from it, and refuses.
+    o = m.com1("MKDIR Y");
+    o = m.com1("COPY /System/Startup Y/A.TXT");
+    o = m.com1("DELETE Y -Y");
+    CHECK(o == "DELETE Y -Y\r\n" + ROOT);
+    o = m.com1("MKDIR Z");
+    o = m.com1("COPY /System/Startup Z/A.TXT");
+    o = m.com1("ECHO Y > ANSWER.TXT");
+    o = m.com1("DELETE Z < ANSWER.TXT");
+    CHECK(has(o, "DELETE: Z: the folder isn't empty: -Y deletes it and everything in it\r\n"));
+    o = m.com1("INFO Z");
+    CHECK(has(o, "Z: a folder, 1 entry\r\n"));
+    o = m.com1("DELETE Z -Q");
+    CHECK(has(o, "DELETE: -Q? (-Y)\r\n"));
+    o = m.com1("DELETE Z/*.XYZ");
+    CHECK(has(o, "DELETE: Z/*.XYZ: not found\r\n"));
+    // A name with a '*' in quotes is itself: only it goes.
+    o = m.com1("COPY /System/Startup Z/A*");
+    o = m.com1("DELETE \"Z/A*\"");
+    o = m.com1("DIR Z");
+    CHECK(has(o, "1 file, "));
+}
+
+TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
+{
+    Shell m;
+    // A script, run by a second shell, that unmounts SYSTEM: and tries each; the first shell mounts it again.
+    std::string o = m.com1("ECHO MOUNT SYSTEM: -D > APPS:/T.TXT");
+    for (const char *c : {"DIR", "COPY A B", "DELETE A", "MOVE A B", "RENAME A B", "MKDIR A", "EXIT"})
+        o = m.com1(std::string("ECHO ") + c + " >> APPS:/T.TXT");
+    o = m.com1("SYSTEM:/System/SHELL.816 APPS:/T.TXT");
+    for (const char *c : {"DIR", "COPY", "DELETE", "MOVE", "RENAME", "MKDIR"})
+        CHECK(has(o, std::string(c) + ": no such command or program (SYSTEM: isn't mounted)\r\n"));
+    CHECK(has(o, "shell: SYSTEM.OOF mounted again as SYSTEM:\r\n"));
+    o = m.com1("DIR");
+    CHECK(has(o, " bytes; 1 folder\r\n"));
 }
 
 int main()

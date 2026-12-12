@@ -1,7 +1,8 @@
 # Template: a command of the OODOS 2.x shell
 
-One entry for each built-in command of the 2.x shell, each line of the table in
-[`oodos2/shell/cmds.c`](../../oodos2/shell/cmds.c) between its `built-ins:` and `(end of the built-ins)` comments, in
+One entry for each command of the 2.x shell, each line of the tables in
+[`oodos2/shell/cmds.c`](../../oodos2/shell/cmds.c) between its `built-ins:` and `(end of the built-ins)` comments
+and (from OODOS 2.8, the commands that are programs, in `oodos2/cmds`) its `programs:` and `(end of the programs)`, in
 the [OODOS 2.x User's Guide](../oodos2-users-guide/README.md)'s
 [chapter 3](../oodos2-users-guide/03-commands.md), in alphabetical order. Copy the block below. The headings are
 fixed, in this order: `check_docs.py` fails an entry that leaves one out, renames one or moves one. Only
