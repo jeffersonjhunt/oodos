@@ -6,7 +6,7 @@
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
-# /System/Commands with OOBASIC (OOBASIC.816, its licence, LICENSE.TXT, and its font's, LICENSE-FONT.TXT), BASIC.APP
+# /System/Commands with OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (the console's two fonts as PSF2, each in
 # its family's folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
@@ -70,7 +70,7 @@ $(O)/shell/SHELL.816: FORCE
 
 # OOBASIC: the program, its licences' texts, and the BASIC programs for /Demos (not cpi.bas, three points on a circle: a
 # test, not a demo). LICENSE.TXT is for a reader with only the card: card/license.txt, then the notices of OOBASIC's
-# LICENSE. LICENSE-FONT.TXT, which it names, is the CC BY-SA licence, its quotation marks made ASCII.
+# LICENSE. OOBASIC carries no font (it draws with the console's), so it has no font licence of its own.
 ifeq ($(OOBASIC_SRC),)
 $(BASIC)/Makefile:
 	@test -n "$(OOBASIC_PIN)" || { echo "no OOBASIC_PIN in test/oo2/CMakeLists.txt" >&2; exit 1; }
@@ -95,10 +95,6 @@ $(O)/basic-ide/BASIC.APP/COMMAND.816: $(BASIC)/Makefile FORCE
 $(O)/edit/EDIT.APP/COMMAND.816: FORCE
 	$(MAKE) -C edit OUT=$(O)/edit
 
-$(O)/oobasic/LICENSE-FONT.TXT: $(BASIC)/Makefile FORCE
-	@mkdir -p $(@D)
-	sed 's/“/"/g; s/”/"/g' $(BASIC)/docs/VGA8X16-LICENSE-CC-BY-SA-4.0.txt > $@
-
 # /System/Fonts (hw/future/font-manager.md, section 3): a folder for each family, a PSF2 file for each cell size
 # (tools/oo2font.py, from the very bytes BOOT.BIN may carry), the family's licence and our ABOUT.TXT beside them:
 # OO Term/ (8x16.PSF, OFL.TXT as it came, ABOUT.TXT) and VGA/ (8x16.PSF, LICENSE.TXT, the CC BY-SA licence, its
@@ -118,7 +114,7 @@ $(O)/fonts/vga-license.txt: $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt
 	sed 's/“/"/g; s/”/"/g' $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt > $@
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
-                 $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT $(O)/oobasic/LICENSE-FONT.TXT \
+                 $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT \
                  $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS) \
                  fonts/ooterm/OFL.TXT fonts/ooterm/ABOUT.TXT fonts/vga/ABOUT.TXT
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
@@ -126,7 +122,6 @@ $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS
 	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 --command BASIC.APP=$(O)/basic-ide/BASIC.APP \
 	    --command EDIT.APP=$(O)/edit/EDIT.APP \
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
-	    --text System/Commands/LICENSE-FONT.TXT=$(O)/oobasic/LICENSE-FONT.TXT \
 	    --text NOTICE.TXT=card/notice.txt \
 	    --data "System/Fonts/OO Term/8x16.PSF=$(O)/fonts/ooterm.psf" \
 	    --text "System/Fonts/OO Term/OFL.TXT=fonts/ooterm/OFL.TXT" \
