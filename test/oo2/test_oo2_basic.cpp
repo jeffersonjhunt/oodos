@@ -234,7 +234,7 @@ namespace
         m.rig.run_for(ms(30));
         if (changed)
         {
-            REQUIRE(m.shows("Save it?"));
+            REQUIRE(m.shows("The program has changed."));
             m.key(U_N);
         }
         CHECK(m.until("basic: done\r\n", 10000));
