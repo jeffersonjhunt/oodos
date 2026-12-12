@@ -366,8 +366,8 @@ static unsigned add(const char *path, struct fs_info *f)
     const char *l = leaf(path);
 
     scpy(sp, path, sizeof sp);
-    scpy(an, l, sizeof an);
-    if (!strcmp(an, ".") || !strcmp(an, ".."))
+    scpy(an, f->name[0] ? f->name : l, sizeof an);    /* (its name as the volume has it, not as typed) */
+    if (!strcmp(l, ".") || !strcmp(l, ".."))
         an[0] = 0;
     if (f->kind == FSK_FOLDER)
         return add_folder(f);

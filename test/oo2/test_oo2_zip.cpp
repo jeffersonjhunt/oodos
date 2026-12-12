@@ -158,7 +158,7 @@ TEST(deflate_against_zlib)
 TEST(folder_round_trip)
 {
     Zip m;
-    std::string o = m.cmd("ZIP Z:/OUT Z:/SRC");
+    std::string o = m.cmd("ZIP Z:/OUT Z:/src"); // (named in the volume's case, SRC, in the archive)
     CHECK(shows(o, "SRC/Notes/A.TXT: 3000 bytes, deflated to "));
     CHECK(shows(o, "SRC/Notes/NOISE.BIN: 8192 bytes, stored"));
     CHECK(shows(o, "SRC/Notes/EMPTY.DAT: 0 bytes, stored"));

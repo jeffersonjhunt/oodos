@@ -866,9 +866,17 @@ A measurement, reported, not pinned.
   UTF-8 and the archive's system isn't MS-DOS, else as code page 437, as section 5 has it; a flagged name, or one with
   Info-ZIP's Unicode path field whose CRC matches, is UTF-8. Accents after a letter are composed to Latin-1.
 - **What a user would notice:** ZIP and UNZIP are new; VER says the shell 11; `HELP ZIP` and `HELP UNZIP`. A folder
-  zipped on the OO-2 opens on a Mac (checked with its `unzip -t` and `ditto -x -k`), and one made on a Mac expands
-  here without its `__MACOSX`. A bundle zipped and unzipped on the OO-2 is a bundle again. ZIP is slow on text (6 KB
-  a second, below); `-0` stores at 33.
+  zipped on the OO-2 opens on a Mac, and one made on a Mac expands here without its `__MACOSX`. A bundle zipped and
+  unzipped on the OO-2 is a bundle again. ZIP is slow on text (6 KB a second, below); `-0` stores at 33.
+- **In the Mac app** (ooe-6502 `c736636`, Release, on macdev, typed on the OO-2's own keyboard by XCUITest; a card
+  from this branch with an OOFS image on its FAT side mounted as `X:`): `SYSTEM:/Demos` and the bundle `EDIT.APP`
+  zipped (16 files, 443,324 bytes into 172,074, in about 87 s of the app's time); the card the app wrote back, its
+  archive read by macOS: `unzip -t` found no errors and `ditto -x -k` expanded it, `EDIT.APP`'s four files byte for
+  byte the card's. An archive `ditto -c -k --sequesterRsrc --keepParent` made of a Mac folder (data descriptors, a
+  `__MACOSX` folder, a decomposed name without the flag) unzipped on the OO-2: `Café.txt`, `noise.bin` and
+  `notes/readme.txt` as the Mac had them, no `__MACOSX`; and `EDIT.APP` unzipped from the OO-2's archive a bundle
+  again. The screen draws the name's `é` (Latin-1's `$E9`) as code page 437's glyph for that byte, a theta (TREE's
+  and TYPE's screenshots): the console's font, not UNZIP's; the name on the volume is right (read back by `oofs`).
 - **Tests:** `test_oo2_zip`. On the host, `zip_host.py` builds the codec with `zcore.c` (`zhost`) and runs it against
   Python's zlib both ways: 17 inputs (empty, a byte, runs, 200 KB of zeros, incompressible, text, matches reaching
   back 32 KB and exactly 32 KB, the ring's turn, SHELL.816), zlib's streams at ten levels, windows and strategies,
@@ -886,7 +894,7 @@ machine's own time; a 100,000-byte text made of the User's Guide, on an OOFS vol
 
 | | Time | Speed |
 |---|---|---|
-| `ZIP` the text (deflated to 35,350) | 16.1 s | 6.1 KB/s |
+| `ZIP` the text (an archive of 35,370 bytes) | 16.1 s | 6.1 KB/s |
 | `ZIP -0` (stored) | 3.0 s | 33 KB/s |
 | `UNZIP` it | 4.3 s | 23 KB/s |
 | `UNZIP` 270 KB of Python's (level 9) | 10.0 s | 27 KB/s |
@@ -902,7 +910,7 @@ second was an estimate for a parse in assembly too; this one is in C. UNZIP's: t
 
 | File | Bytes | Ours | zlib -6 | Ours / zlib |
 |---|---|---|---|---|
-| the 100 KB text | 100,000 | 35,208 | 32,086 | 110% |
+| the 100 KB text | 100,000 | 35,228 | 32,118 | 110% |
 | SHELL.816 | 31,850 | 14,212 | 14,430 | 98.5% |
 | `shell-programs.md` | 62,072 | 25,668 | 23,152 | 111% |
 | `03-commands.md` | 36,117 | 12,314 | 11,543 | 107% |
