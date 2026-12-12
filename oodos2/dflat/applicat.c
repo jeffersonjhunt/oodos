@@ -233,9 +233,17 @@ static int KeyboardMsg(WINDOW wnd, PARAM p1, PARAM p2)
 static void ShiftChangedMsg(WINDOW wnd, PARAM p1)
 {
 	extern BOOL AltDown;
+#ifdef OODOS2
+    /* (the OO-2's port, hw/future/dflat-compare.md, milestone C) Alt's
+       press is message.c's to note, when Alt goes down: set again here at
+       every change with Alt held, Shift let go after Alt+Shift+Right (before
+       Alt) made Alt's release a tap, which opens the menu bar */
+    if (!((int)p1 & ALTKEY) && AltDown)    {
+#else
     if ((int)p1 & ALTKEY)
         AltDown = TRUE;
     else if (AltDown)    {
+#endif
         AltDown = FALSE;
         if (wnd->MenuBarWnd != inFocus)
             SendMessage(NULL, HIDE_CURSOR, 0, 0);
@@ -319,6 +327,8 @@ static void CommandMsg(WINDOW wnd, PARAM p1, PARAM p2)
         case ID_NEXTDIFF:
         case ID_PREVDIFF:
         case ID_ENDCOMPARE:
+        case ID_COPYTORIGHT:
+        case ID_COPYTOLEFT:
             CompareCommand(wnd, (int) p1);
             break;
 #endif

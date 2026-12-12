@@ -21,8 +21,9 @@ oobasic's `docs/basic-ide-2.8.md` should link this note once it is decided; this
 - **Compare:** Window, Compare... picks another window or a file; the two are tiled side by side and scroll
   together. Lines that differ are coloured (green: only on this side; cyan: changed) and marked in the window's left
   frame (`+`, `*`, and `^` where the other side has lines this side lacks). **Alt+Down** and **Alt+Up** go to the
-  next and previous difference; **Alt+Right** and **Alt+Left** copy the difference at the cursor across, one Undo step
-  in the window that receives it. Options: ignore blanks, ignore case; in Basic, match lines **by line number**.
+  next and previous difference; **Alt+Shift+Right** and **Alt+Shift+Left** copy the difference at the cursor across,
+  one Undo step in the window that receives it (Alt+Right and Alt+Left at first; changed by the owner, 2026-12-12:
+  [section 12](#12-milestone-c-as-built-featdflat-merge)). Options: ignore blanks, ignore case; in Basic, match lines **by line number**.
 - **How lines are matched:** each line becomes a number (a 16-bit hash, confirmed byte by byte), the common head and
   tail are set aside, then Myers's O(ND) diff, allowed up to 128 differing lines; past that, the lines unique on both
   sides anchor the match (the "patience" method) and Myers works in the gaps between them. Two 64 KB texts of 2,000
@@ -142,7 +143,11 @@ design, D-Flat and the port already use:
 |---|---|---|
 | Shift+F4 | Tile | nothing (no menu, no class takes it) |
 | Alt+Down, Alt+Up | next, previous difference | nothing (by reading): the port gives the plain arrow with the Alt flag, which the edit box passes up and nothing takes |
-| Alt+Right, Alt+Left | copy the difference across | the same |
+| Alt+Shift+Right, Alt+Shift+Left | copy the difference across (the owner, 2026-12-12; [section 12](#12-milestone-c-as-built-featdflat-merge)) | nothing: the port gave them Alt+Right's and Alt+Left's codes, which nothing takes |
+
+Alt+Right and Alt+Left were proposed for copying at first, and aren't used: the Mac app and the web page on a Mac send
+Option with Left and Right as Ctrl with them (a word left and right), so on a Mac they never reach the machine as Alt
+(the owner, 2026-12-12).
 
 Already taken, so not proposed: F1 and Shift+F1 (help), F3 (Find next), F5 (Basic's Run), F7 (Basic's Check lines;
 also the key most diff viewers use for the next difference), F8 (Basic's Last error), F10 (the menu bar), Ctrl+F4
@@ -399,8 +404,9 @@ again...** (the dialog, its choices kept, OK matching the same pair) matches the
 **Recommended: in, as its own milestone after the compare** ([section 6](#6-milestones)). It is what makes compare a
 merge: two versions of a program, the good lines of each taken into one.
 
-- **Alt+Right** replaces the right window's lines in the current difference (the one the cursor is in, or the last
-  one moved to) with the left window's; **Alt+Left** the other way. With the windows stacked, Right is down. Also in
+- **Alt+Shift+Right** replaces the right window's lines in the current difference (the one the cursor is in, or the
+  last one moved to) with the left window's; **Alt+Shift+Left** the other way (Alt+Right and Alt+Left in the first
+  version of this note). With the windows stacked, Right is down. Also in
   the Window menu as Copy to the right and Copy to the left. A difference with nothing on the copying side deletes the
   other side's lines; nothing on the other side inserts them at the place the `^` marks.
 - **Undo:** the copy is **one step in the window that receives it**, through D-Flat's own paths (the lines selected and
@@ -513,7 +519,7 @@ an estimate. A measurement, reported, not pinned.
   above it; two icons and a third don't overlap; a maximized window restored and tiled. Compare of two files with a
   line changed, one inserted and one deleted: the cells' colours and the frame's marks; Alt+Down and Alt+Up and the
   status bar's count; scrolling one scrolls the other to the matching line; ignore case; a line typed in a difference
-  that makes it equal: its colour goes; Alt+Right copies, Ctrl+Z in that window brings the difference back; End
+  that makes it equal: its colour goes; Alt+Shift+Right copies, Ctrl+Z in that window brings the difference back; End
   compare; closing one window ends it. Shift+F4 with a block marked leaves the block.
 - **oobasic's `ob_ide`:** two programs by line number: line 120 changed shows one changed line against 120; a line only
   in one; by text with a renumbered copy, the lines matched; Basic's status bar's count.
@@ -531,7 +537,7 @@ on the owner's word.
 |---|---|---|---|---|
 | A | `feat/dflat-arrange` | `arrange.c`; the Window menu's slots by command; Tile side by side, stacked, Cascade; the icon row (the overlap mended); Shift+F4 and the edit box's Shift+F-keys; EDIT's items and help; `dflat.md`, `edit.md`, the user's guide's EDIT chapter | oodos | EDIT: open four files, tile them each way |
 | B | `feat/dflat-compare` | `compare.c` (matching, the dialog, colours, marks, linked scrolling, next and previous, re-matching, End compare); the hash loop in `oo2str.s`; the Alt+arrow codes; EDIT's items and help; the host test | oodos | EDIT: compare two versions of a file, edit one, step through the differences |
-| C | `feat/dflat-merge` | copying across with Alt+Right and Alt+Left, Undo; EDIT's items and help | oodos | EDIT: merge two versions into one |
+| C | `feat/dflat-merge` | copying across with Alt+Shift+Right and Alt+Shift+Left (the owner, 2026-12-12), Undo; EDIT's items and help | oodos | EDIT: merge two versions into one |
 | D | `feat/ide-compare` | Basic: the Window menu's arrange and compare items, the line-number key, its status bar's count, help | oobasic, after its `OODOS_PIN` moves to an oodos with A-C | Basic: compare two programs by number and by text, merge them |
 
 **With Basic 2.0's five milestones** (`basic-ide-2.8.md`, section 5): A can be built in oodos while Basic's milestone 1
@@ -670,3 +676,53 @@ with every other line, 3.3 s for two of 61,440 bytes (section 2 estimated the ma
 4 KB more than `LOAD_MAX`, 65,520, allows, and stops), saying nothing, though it accepts files to 64,000 bytes: a file
 of 61,441-64,000 bytes is cut short, and saved so. Seen on the emulator with a 64,000-byte file; not changed here.
 Fixed for 2.8 ([edit.md](edit.md), "What the port changed").
+
+## 12. Milestone C, as built (`feat/dflat-merge`) ##
+
+Section 2's "Copying a difference across", in D-Flat (`compare.c`'s `copyacross`; [dflat.md](dflat.md#copying-a-difference-across-oodos-28)
+has the code, the tests and the sizes), with the owner's change of keys and these choices made in the building:
+
+- **Keys** (the owner, 2026-12-12): **Alt+Shift+Right** copies the current difference from the left window to the
+  right, **Alt+Shift+Left** from the right to the left; Window, Copy to the right and Copy to the left (between
+  Previous difference and End compare). The port gives Alt and Shift with Left and Right codes of their own
+  (`ALT_SHIFT_LEFT`, `ALT_SHIFT_RIGHT`, from values no key gives); Alt+Right and Alt+Left keep the codes milestone B
+  gave them, and nothing takes them.
+- **How the keys arrive:** on the OO-2's own USB keyboard as Alt+Shift+Right and Left (the port reads the USB
+  modifiers; tested on the emulator's USB keyboard), and on the web page on Windows and Linux the same (it sends Alt,
+  Shift and the arrow as they are and keeps the browser from acting on them; by reading `usb-keyboard.ts` and
+  `main.ts`, not tried; on Windows with two input languages, Alt+Shift is also the system's key for switching them). **In
+  the Mac app, and on the web page on a Mac, Option+Shift+Left and Right don't reach the machine as Alt+Shift**: with
+  Settings ▸ Keyboard's Option-arrows on (the default) the app sends Option with Left and Right as Ctrl with them, and
+  passes Shift through, so the machine gets Ctrl+Shift+Left and Right, which select a word in EDIT (seen in the real
+  Mac app; the web page's code does the same, by reading, and has no switch). With the two switches off, Option+Shift
+  with the arrows arrives as Alt+Shift with them, and copies (seen in the real Mac app). Option+Up and Down aren't
+  mapped, so Next and Previous difference work on a Mac as they are. Until ooe-6502 changes, a Mac user copies by the
+  Window menu; the User's Guide says so. The smallest change there, for the owner to decide: Option with Shift and
+  Left or Right passed to the machine as Alt+Shift with the arrow, not turned into Ctrl+Shift (in the Mac app,
+  `ArrowKeyMap.press` in `apps/mac/Kit/CommandKeys.swift` skipping the Option chords when Shift is held; on the web
+  page, `arrowPress` in `apps/web/ui/src/crt/usb-keyboard.ts` returning null for Alt with Shift). What a Mac user
+  gives up by it: Option+Shift+Left and Right selecting a word (Ctrl+Shift with the arrows), which has no other Mac
+  key.
+- **Which side is right:** the window further right on the screen, or, with the two level (stacked, or both maximized),
+  the lower one; with both at the same place, the window Compare was chosen from is left. By the windows' places, not
+  the order Compare gave them, so it stays true after the user tiles the two again (Tile stacked puts the active one on
+  top).
+- **The current difference:** the one the cursor is in, in the window with the focus, or the one Next or Previous
+  difference went to; elsewhere both keys beep, as they do outside a compare (their menu items are dim then).
+- **The copy** replaces the receiving window's lines in the difference with the other's, as one change through
+  `UndoChange`, so Undo in that window takes it back in one step and the compare matches the region again after the
+  event, as for any edit. A copy at the end of a text whose last line has no LF puts one before the lines; a last line
+  without an LF copied into the middle of a text gets one. The receiving window's marked block is let go, and its
+  cursor goes to the lines' place (its partner follows, as in any compare). Into a read-only window (EDIT's `-R`), or
+  one the lines would take past its limit: a beep, and nothing changes.
+- **Found in the building, and mended:** Shift let go before Alt, after Alt+Shift+Right, opened the menu bar, as a tap
+  of Alt does: D-Flat noted Alt as newly pressed at every change of the shift keys while Alt was held (`message.c`) and
+  again when the application window took the change (`applicat.c`). Now it is noted only when Alt goes down. Alt alone,
+  pressed and let go, still opens the menu bar.
+- **The Window menu** now has 25 items in EDIT: `MAXSELECTIONS` is 26 (milestone B's 24 had no room for the two, with
+  Close all's separator and the eleven window slots).
+
+**Sizes:** the copying is 2,380 bytes of `CODE5` (section 4 guessed about 1,000), leaving 22,440 free in EDIT; the
+hooks 34 bytes of `CODE2` (the Alt fix in `message.c` and `applicat.c`, the commands' cases), 28 of `CODE` (the port's
+codes), `CODE3` unchanged; the data bank 1,005 bytes more (most of it `MAXSELECTIONS`' two more slots in every menu
+table). `COMMAND.816` grows by 3,659 bytes, `EDIT.HLP` by 1,224.

@@ -3809,6 +3809,143 @@ TEST(edit_compare_file_opens_the_other_and_compares)
     edit_quit(m, false);
 }
 
+// ---- EDIT's Copy to the right and to the left (hw/future/dflat-compare.md, milestone C) -----------------------------
+
+namespace
+{
+    /// Alt and Shift held with a key: Copy to the right (Right) or to the left (Left).
+    void alt_shift(Demo &m, uint8_t usage)
+    {
+        REQUIRE(m.rig.usb_key(U_LALT, true));
+        m.rig.run_for(ms(30));
+        m.with(U_LSHIFT, usage);
+        REQUIRE(m.rig.usb_key(U_LALT, false));
+        m.rig.run_for(ms(30));
+    }
+    /// The screen's rows that have `s` at column `x`.
+    unsigned rows_with(Demo &m, const std::string &s, unsigned x)
+    {
+        unsigned n = 0;
+        for (unsigned y = 2; y < 29; ++y)
+            n += m.row(y).find(s) == x;
+        return n;
+    }
+    /// The row with `s` at column 2 (the left window) and at 41 (the right), unmarked on both: level and alike.
+    bool level_alike(Demo &m, const std::string &s)
+    {
+        for (unsigned y = 2; y < 29; ++y)
+            if (m.row(y).find(s) == 2)
+                return m.row(y).find(s, 41) == 41 && !marked(mark(m, 1, y)) && !marked(mark(m, 40, y));
+        return false;
+    }
+    /// EDIT ended without saving: Alt+X, and No to each window it asks about.
+    void edit_quit_unsaved(Demo &m)
+    {
+        m.alt(U_X);
+        for (int i = 0; i < 3; ++i)
+        {
+            bool asks = false;
+            m.wait([&] {
+                if ((m.card().peek(0x11) | m.card().peek(0x12) << 8) != m.text)
+                    return true; // EDIT's screen gone: it ended
+                for (unsigned y = 0; y < 30 && !asks; ++y)
+                    asks = m.row(y).find("has not been saved yet") != std::string::npos;
+                return asks;
+            }, 3000);
+            if (!asks)
+                break;
+            m.key(U_N);
+            m.rig.run_for(ms(300));
+        }
+        REQUIRE(prompt(m));
+    }
+} // namespace
+
+// Guards copying a difference across: Alt+Shift+Right puts the left window's changed line in place of the right's, and
+// the two are alike there; Undo in the left window, which didn't change, takes nothing back, and in the right one takes
+// the copy back in one step. Alt+Shift+Left with no lines on the right deletes the left's line put in, and with lines
+// only on the right puts them in on the left. Stacked, Right is down: the copy goes from the upper window to the lower.
+TEST(edit_compare_copies_a_difference_across_each_way_and_undo_takes_it_back)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    compare_dialog(m, "Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", "cmpb.txt", first, status);
+    compare_ok(m, status, 4);
+    const unsigned l5 = first + 4;
+    // line 5, changed: the left's (cmpb) copied to the right (cmpa)
+    cursor_to(m, 4, 0);
+    alt_shift(m, U_RIGHT);
+    CHECK(count_is(m, status, 3));
+    CHECK(until(m, "line 5 copied to the right, alike", [&] { return level_alike(m, "Line 5 was changed here."); }));
+    CHECK(m.row(l5).find("Line 5 was changed here.") == 2);
+    // Undo in the left window: nothing of the copy's there
+    undo(m);
+    m.rig.run_for(ms(1000));
+    CHECK(count_is(m, status, 3));
+    // in the right one, the copy taken back whole
+    m.alt(0x3F); // Alt+F6
+    m.rig.run_for(ms(500));
+    undo(m);
+    CHECK(count_is(m, status, 4));
+    CHECK(until(m, "line 5 changed again after Undo", [&] {
+        return m.row(l5).find("Line 5 was changed here.") == 2 && m.row(l5).find("Line 5 of the first text.") == 41 &&
+               mark(m, 1, l5) == '*' && mark(m, 40, l5) == '*';
+    }));
+    // the line put in after line 20 on the left: the right has none there (its ^), so Copy to the left deletes it
+    cursor_to(m, 20, 0); // the right window's line 21, the ^ above it
+    alt_shift(m, U_LEFT);
+    CHECK(count_is(m, status, 3));
+    CHECK(until(m, "line 21 level after the line put in was copied over", [&] {
+        return level_alike(m, "Line 21 of the first text.");
+    }));
+    CHECK(rows_with(m, "A line put in after line 20.", 2) == 0);
+    // line 40, only on the right: Copy to the left puts it in on the left
+    cursor_to(m, 39, 0);
+    alt_shift(m, U_LEFT);
+    CHECK(count_is(m, status, 2));
+    CHECK(until(m, "line 40 put in on the left", [&] { return level_alike(m, "Line 40 of the first text."); }));
+    // stacked, the right window (cmpa, the active one) on top: Right copies down, its line 5 over cmpb's
+    m.alt(U_W);
+    m.find("Tile stacked", 2);
+    m.key(U_T);
+    m.rig.run_for(ms(1000));
+    m.with(U_LCTRL, U_HOME);
+    m.alt(U_ALTDN);
+    CHECK(m.row_has(status, "Difference 1 of 2"));
+    alt_shift(m, U_RIGHT);
+    CHECK(count_is(m, status, 1));
+    CHECK(until(m, "line 5 the upper window's in both", [&] {
+        return rows_with(m, "Line 5 of the first text.", 2) == 2 && rows_with(m, "Line 5 was changed here.", 2) == 0;
+    }));
+    edit_quit_unsaved(m);
+}
+
+// Guards Copy to the right into a window opened read-only (EDIT -R): it changes nothing, and the difference stays; the
+// menu's item does the same as its key.
+TEST(edit_compare_copies_nothing_into_a_read_only_window)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT -R Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", first, status, "Line ");
+    m.find("cmpb.txt", 2, 15000);
+    m.rig.run_for(ms(300));
+    m.alt(U_W);
+    m.find("Tile side by side", 2);
+    m.key(U_M);
+    m.find("Compare cmpb.txt with:", 2);
+    compare_ok(m, status, 4);
+    const unsigned l5 = first + 4;
+    cursor_to(m, 4, 0);
+    alt_shift(m, U_RIGHT);
+    m.alt(U_W);
+    m.find("Copy to the right", 2);
+    m.key(U_R);
+    m.rig.run_for(ms(1500));
+    CHECK(count_is(m, status, 4));
+    CHECK(m.row(l5).find("Line 5 of the first text.") == 41 && mark(m, 40, l5) == '*');
+    edit_quit(m, false);
+}
+
 // Measures (reports, doesn't pin) the time Compare takes, from Enter on OK to the count shown (the lines matched, the
 // two windows tiled and drawn), on 2,000-line texts with 10, 100 and every other line changed, and on two of 61,440
 // bytes (the most EDIT loads) with 96 changed; and guards that each finds that many.

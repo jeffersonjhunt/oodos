@@ -141,6 +141,10 @@ enum commands {
 	, ID_COMPAREFILE
 	, ID_IGNOREBLANKS
 	, ID_IGNORECASE
+	/* (the OO-2's port, hw/future/dflat-compare.md, milestone C) the
+	   Window menu's Copy to the right and Copy to the left, after the same */
+	, ID_COPYTORIGHT
+	, ID_COPYTOLEFT
 #endif
 };
 

@@ -59,8 +59,9 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 - **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
   screen's colours (its dialog is laid out for a PC's screens); Save options, below.
 - **Window:** Tile side by side (Shift+F4), Tile stacked and Cascade, which arrange the open windows (below); Compare,
-  Next difference (Alt+Down), Previous difference (Alt+Up) and End compare, which compare two of them (below); Close
-  all; then the open windows, to choose one.
+  Next difference (Alt+Down), Previous difference (Alt+Up), Copy to the right (Alt+Shift+Right), Copy to the left
+  (Alt+Shift+Left) and End compare, which compare two of them and merge them (below); Close all; then the open
+  windows, to choose one.
 - **Help:** help on EDIT's keys and menus, read from `EDIT.HLP` in its bundle, and About: Edit 1.0, where it came
   from, and its licence.
 
@@ -129,6 +130,14 @@ The status bar says how many differences there are, or "Difference 2 of 5" while
 with its marks shown reversed. The other window scrolls with the one you are in, so matching lines stay level.
 
 You can edit either file while comparing: the marks follow each change. Undo takes a change back, its marks too.
+
+**Copy to the right** (Alt+Shift+Right) makes the difference the cursor is in alike by putting the left window's
+lines in place of the right window's; **Copy to the left** (Alt+Shift+Left) does it the other way. Where one side has
+no lines (its `^`), the other side's are deleted, or put in at the `^`. With the windows one above the other, right is
+the lower one. Only the window that receives the lines changes, and Undo in that window takes the whole copy back.
+Into a file opened with `-R`, nothing is copied (EDIT beeps). Copying difference by difference, and saving, merges two
+versions of a file into one. In the Mac app and the web page on a Mac, Option with Shift and Left or Right selects a
+word (it is Ctrl with Shift and the arrow there): use the Window menu's items instead.
 **Compare again...** compares the two afresh (or another pair, or with other choices), and **End compare**, or closing
 either window, stops. Each file may have up to 8,000 lines. Two files with many differences are matched by their
 distinctive lines first, which is quick but can mark a few more lines than strictly differ.

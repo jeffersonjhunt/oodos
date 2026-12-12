@@ -26,8 +26,9 @@
 
    The rest is the window: colours (textbox.c's WriteTextLine asks CompareLineColor), marks in the left frame
    (window.c's RepaintBorder asks CompareFrame), the status bar's count (applicat.c's ADDSTATUS asks CompareStatus),
-   Next and Previous difference, linked scrolling and the end of the compare (CompareAfter, after each event), and
-   the Compare dialog. Compiled for the host too (COMPARE_HOST, test/oo2's test of the matching), without the window
+   Next and Previous difference, linked scrolling and the end of the compare (CompareAfter, after each event), Copy
+   to the right and to the left (milestone C: a difference's lines put in place of the other side's), and the Compare
+   dialog. Compiled for the host too (COMPARE_HOST, test/oo2's test of the matching), without the window
    part. */
 
 #ifdef COMPARE_HOST
@@ -1117,6 +1118,95 @@ static void step(BOOL next)
     SendMessage(w, KEYBOARD_CURSOR, w->CurrCol - w->wleft, w->WndRow);
 }
 
+/* ---- wnd's line i's first byte in its text: the text's end past its last line ---- */
+static unsigned lineat(WINDOW wnd, unsigned i)
+{
+    return i < (unsigned) (wnd->wlines > 0 ? wnd->wlines : 0) ? wnd->TextPointers[i] : textlen(wnd);
+}
+
+/* ---- Copy to the right (right) or to the left: the current difference's lines on one side put in place of the
+        other's, through the edit box's own way of changing a text, so it is one step of Undo in the window that takes
+        them (the event's only change there). Right is the window further right, or lower when the two are level
+        (stacked). With no lines on the copying side the other's are deleted; with none on the other, they are put in
+        at the place its ^ marks. The window that takes them read-only, or too full: a beep ---- */
+static void copyacross(BOOL right)
+{
+    WINDOW f, r;
+    int s = side(docfocus()), d, from;
+    unsigned a, n, p, q, tlen, lead = 0, trail = 0, len, at, rest;
+    unsigned char *t;
+    HUNK h;
+    if (s < 0 || (d = atdiff(s)) < 0) {
+        beep();
+        return;
+    }
+    h = hk[d];
+    /* which is left (or above) */
+    f = cw[0];
+    r = cw[1];
+    from = GetLeft(r) < GetLeft(f) || (GetLeft(r) == GetLeft(f) && GetTop(r) < GetTop(f));
+    if (from != !right) {
+        f = cw[1];
+        r = cw[0];
+        from = 1;
+    }
+    else
+        from = 0;
+    if (TestAttribute(r, READONLY)) {
+        beep();
+        return;
+    }
+    a = lineat(f, h.at[from]);
+    n = lineat(f, h.at[from] + h.n[from]) - a;
+    at = h.at[1 - from];
+    p = lineat(r, at);
+    q = lineat(r, at + h.n[1 - from]);
+    tlen = (unsigned) strlen((char *) r->text);
+    if (q > tlen)
+        q = tlen;
+    if (p > q)
+        p = q;
+    if (n > 0) {
+        /* lines put in after a last line without its LF: one first; the copying side's last line without one, put
+           in before more lines: one after */
+        if (p == tlen && p > 0 && r->text[p - 1] != '\n')
+            lead = 1;
+        else if (q < tlen && f->text[a + n - 1] != '\n')
+            trail = 1;
+    }
+    len = lead + n + trail;
+    rest = tlen - (q - p);
+    if ((unsigned long) rest + len > (unsigned long) r->MaxTextLength) {
+        beep();
+        return;
+    }
+    UndoChange(r, p, q - p, len, UK_OTHER);
+    if (rest + len + 1 > r->textlen) {
+        r->text = DFrealloc(r->text, rest + len + 3);
+        r->textlen = rest + len + 1;
+    }
+    t = r->text + p;
+    memmove(t + len, r->text + q, tlen - q + 1);
+    if (lead)
+        *t++ = '\n';
+    memmove(t, f->text + a, n);
+    if (trail)
+        t[n] = '\n';
+    ClearTextBlock(r);
+    BuildTextPointers(r);
+    r->TextChanged = TRUE;
+    /* its cursor on the lines put in (or where they were); the window that leads places the other's after */
+    if ((int) at >= r->wlines)
+        at = r->wlines > 0 ? r->wlines - 1 : 0;
+    r->CurrLine = at;
+    r->CurrCol = 0;
+    if (r->wtop > (int) at || (int) at >= r->wtop + ClientHeight(r))
+        r->wtop = at > 3 ? at - 3 : 0;
+    r->WndRow = at - r->wtop;
+    if (r == inFocus)
+        SendMessage(r, KEYBOARD_CURSOR, 0 - r->wleft, r->WndRow);
+}
+
 /* ---- the Compare dialog's window ---- */
 static int CompareProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
@@ -1272,6 +1362,13 @@ void CompareCommand(WINDOW app, int cmd)
             if (CompareOn)
                 finish(NULL);
             break;
+        case ID_COPYTORIGHT:
+        case ID_COPYTOLEFT:
+            if (CompareOn)
+                copyacross(cmd == ID_COPYTORIGHT);
+            else
+                beep();
+            break;
         default:
             break;
     }
@@ -1294,6 +1391,8 @@ void PrepCompareItems(struct Menu *mnu, int closeall, int listed)
             case ID_NEXTDIFF:
             case ID_PREVDIFF:
             case ID_ENDCOMPARE:
+            case ID_COPYTORIGHT:
+            case ID_COPYTOLEFT:
                 if (CompareOn)
                     pd[i].Attrib &= ~INACTIVE;
                 else

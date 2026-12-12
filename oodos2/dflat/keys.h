@@ -126,6 +126,13 @@
 #define ALT_DN      (0xa8+OFFSET)
 #define ALT_LEFT    (0xa9+OFFSET)
 #define ALT_RIGHT   (0xab+OFFSET)
+/* (the OO-2's port, hw/future/dflat-compare.md, milestone C) Alt and Shift
+   with Left and Right, compare's Copy to the left and to the right: the
+   Mac app sends Option with Left and Right as Ctrl with them (a word), so
+   Alt alone isn't theirs. From values no key gives (Alt with the left and
+   right Shift keys' scan codes) */
+#define ALT_SHIFT_LEFT  (0xaa+OFFSET)
+#define ALT_SHIFT_RIGHT (0xb6+OFFSET)
 #endif
 
 #define RIGHTSHIFT 0x01

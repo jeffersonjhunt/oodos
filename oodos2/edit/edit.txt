@@ -353,6 +353,9 @@ From the Desktop
                   again, stacked.
   Alt+Down        While [..comparing]<ID_COMPARE>, the next difference.
   Alt+Up          While comparing, the previous one.
+  Alt+Shift+Right While comparing, [..copy]<ID_COPYTORIGHT> the difference
+                  to the right-hand window.
+  Alt+Shift+Left  While comparing, copy it to the left.
   Alt+X           Exit the application.
 
 From a [..Document Window]<docwindow>
@@ -809,6 +812,8 @@ other window scrolls with the one you work in, so
 that matching lines stay level, and the marks
 follow your changes as you type. [..Next difference]<ID_NEXTDIFF>
 and [..Previous difference]<ID_PREVDIFF> move from one to the next.
+[..Copy to the right]<ID_COPYTORIGHT> and [..Copy to the left]<ID_COPYTOLEFT> make
+one difference alike, to merge the two.
 
 Choose Compare again to compare with other choices
 or with another window. [..End compare]<ID_ENDCOMPARE> stops comparing;
@@ -835,7 +840,7 @@ Shortcut key: Alt+Down.
 ; -----------------------------------------
 <ID_PREVDIFF>
 [<<]<ID_NEXTDIFF>
-[>>]<ID_ENDCOMPARE>
+[>>]<ID_COPYTORIGHT>
 The Previous Difference Command
 While comparing, this command moves the cursor to
 the first line of the difference before the one it
@@ -845,8 +850,45 @@ At the first difference it beeps.
 Shortcut key: Alt+Up.
 
 ; -----------------------------------------
-<ID_ENDCOMPARE>
+<ID_COPYTORIGHT>
 [<<]<ID_PREVDIFF>
+[>>]<ID_COPYTOLEFT>
+The Copy to the Right Command
+While comparing, this command copies the
+difference the cursor is in (or the one Next or
+Previous difference went to) from the left-hand
+window to the right-hand one: its lines there
+take the place of the right-hand window's. If the
+left-hand window has no lines in it (marked ^),
+the right-hand window's lines are deleted; if the
+right-hand window has none, the lines are put in
+where its ^ is. With the windows one above the
+other, the right-hand window is the lower one.
+
+The two sides are then alike there, and the
+difference goes. Only the window that receives
+the lines changes; Undo (Ctrl+Z) in it takes the
+whole copy back in one step. A window opened
+read-only can't receive lines: it beeps.
+
+Shortcut key: Alt+Shift+Right.
+
+; -----------------------------------------
+<ID_COPYTOLEFT>
+[<<]<ID_COPYTORIGHT>
+[>>]<ID_ENDCOMPARE>
+The Copy to the Left Command
+While comparing, this command copies the
+difference the cursor is in from the right-hand
+window to the left-hand one (from the lower window
+to the upper one, if they are one above the other).
+It works as [..Copy to the right]<ID_COPYTORIGHT> does, the other way.
+
+Shortcut key: Alt+Shift+Left.
+
+; -----------------------------------------
+<ID_ENDCOMPARE>
+[<<]<ID_COPYTOLEFT>
 [>>]<ID_CLOSEALL>
 The End Compare Command
 This command stops comparing: the colours, the
@@ -1304,7 +1346,8 @@ document windows: [..Tile side by side]<ID_TILESIDE>, [..Tile stacked]<ID_TILEST
 and [..Cascade]<ID_CASCADE>. They need two windows or more.
 The next compare two documents: [..Compare]<ID_COMPARE>, then
 [..Next difference]<ID_NEXTDIFF> (Alt+Down), [..Previous difference]<ID_PREVDIFF>
-(Alt+Up) and [..End compare]<ID_ENDCOMPARE>.
+(Alt+Up), [..Copy to the right]<ID_COPYTORIGHT> (Alt+Shift+Right),
+[..Copy to the left]<ID_COPYTOLEFT> (Alt+Shift+Left) and [..End compare]<ID_ENDCOMPARE>.
 When documents are displayed, the Window menu also
 contains a [..Close All]<ID_CLOSEALL> command and an entry for
 the first nine document windows. 

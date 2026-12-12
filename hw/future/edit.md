@@ -106,6 +106,9 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   the help a page for each and for the Compare dialog and its controls, and the two keys in its keys list. Nothing
   else: the commands are D-Flat's (`compare.c`), and the count reaches EDIT's status line through D-Flat's
   `ADDSTATUS`.
+- **Merging** (2.8, [dflat-compare.md](dflat-compare.md), milestone C): Copy to the right (Alt+Shift+Right) and Copy
+  to the left (Alt+Shift+Left) between Previous difference and End compare, a help page for each, and the two keys in
+  its keys list. Nothing else: the copying is D-Flat's (`compare.c`).
 - **A fix** (2.8, found by Compare's work, [dflat-compare.md](dflat-compare.md)): EDIT opens every file it accepts,
   up to 64,000 bytes, whole. Through 2.7 it read the file 4 KB at a time, asking each time for room for 4 KB more,
   which the load's 65,520-byte ceiling refused once 61,440 bytes were in: a file of 61,441 to 64,000 bytes was cut
