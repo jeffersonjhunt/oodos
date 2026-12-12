@@ -48,7 +48,7 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.8 beta build 50\r\n";
+    const std::string TITLE = "OODOS 2.8 beta build 51\r\n";
     /// (S8) The kernel's console, where a card with no SYSTEM.OOF (card.img: BOOT.BIN alone) ends its boot.
     const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
