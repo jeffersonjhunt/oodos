@@ -90,6 +90,10 @@ struct keys keys[] = {
 	/* (hw/future/dflat-compare.md) Window, Next and Previous difference's */
 	{ALT_DN,	"Alt+Down"},
 	{ALT_UP,	"Alt+Up"},
+	/* (hw/future/dflat-compare.md, milestone C) Copy to the right's and to
+	   the left's */
+	{ALT_SHIFT_RIGHT,	"Alt+Shift+Right"},
+	{ALT_SHIFT_LEFT,	"Alt+Shift+Left"},
 #endif
 	{-1,		NULL}
 };

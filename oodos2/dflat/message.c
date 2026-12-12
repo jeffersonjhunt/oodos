@@ -257,11 +257,23 @@ static void near collect_events(void)
 
     /* --------- keyboard events ---------- */
     if ((sk = getshift()) != ShiftKeys)    {
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/dflat-compare.md, milestone C) Alt
+           pressed, not another shift key changed while it is held: Shift let
+           go after Alt+Shift+Right, before Alt, made Alt's release a tap,
+           which opens the menu bar (as F10) */
+        if ((sk & ALTKEY) && !(ShiftKeys & ALTKEY))
+            AltDown = TRUE;
+        ShiftKeys = sk;
+        /* ---- the shift status changed ---- */
+        PostEvent(SHIFT_CHANGED, sk, 0);
+#else
         ShiftKeys = sk;
         /* ---- the shift status changed ---- */
         PostEvent(SHIFT_CHANGED, sk, 0);
     	if (sk & ALTKEY)
 			AltDown = TRUE;
+#endif
     }
 
     /* ---- build keyboard events for key combinations that

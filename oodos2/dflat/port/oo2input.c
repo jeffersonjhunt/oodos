@@ -118,15 +118,16 @@ static int keycode(const struct in_event *e)
             return (mods & M_SHIFT) ? SHIFT_ALT_BS : ALT_BS;
         if (u == U_INS + 3)             /* Delete */
             return ALT_DEL;
-        /* Alt with the arrows: codes of their own (keys.h; compare.c's Next and Previous difference) */
+        /* Alt with the arrows: codes of their own (keys.h; compare.c's Next and Previous difference), and with Shift
+           too, Left and Right (its Copy to the left and to the right) */
         if (u == U_UP)
             return ALT_UP;
         if (u == U_UP - 1)
             return ALT_DN;
         if (u == U_UP - 2)
-            return ALT_LEFT;
+            return (mods & M_SHIFT) ? ALT_SHIFT_LEFT : ALT_LEFT;
         if (u == U_UP - 3)
-            return ALT_RIGHT;
+            return (mods & M_SHIFT) ? ALT_SHIFT_RIGHT : ALT_RIGHT;
     }
     if (u >= U_INS && u <= U_UP)
         return nav(u - U_INS);

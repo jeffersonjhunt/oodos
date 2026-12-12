@@ -111,6 +111,9 @@ DEFMENU(MainMenu)
         SELECTION(  "Co~mpare...",          ID_COMPARE,         0, 0)
         SELECTION(  "~Next difference",     ID_NEXTDIFF,   ALT_DN, 0)
         SELECTION(  "~Previous difference", ID_PREVDIFF,   ALT_UP, 0)
+        /* (milestone C) the current difference copied across */
+        SELECTION(  "Copy to the ~right",   ID_COPYTORIGHT, ALT_SHIFT_RIGHT, 0)
+        SELECTION(  "Copy to the ~left",    ID_COPYTOLEFT,  ALT_SHIFT_LEFT,  0)
         SELECTION(  "~End compare",         ID_ENDCOMPARE,      0, 0)
         SEPARATOR
 #endif

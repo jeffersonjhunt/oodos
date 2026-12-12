@@ -7,8 +7,9 @@
 #ifdef OODOS2
 /* (the OO-2's port, hw/future/dflat-compare.md) room for the Window menu's
    arranging and comparing commands above its windows, and milestone C's
-   two copying ones */
-#define MAXSELECTIONS 24
+   two copying ones (EDIT's Window menu: 11 above Close all, Close all, a
+   separator, 11 window slots and More Windows) */
+#define MAXSELECTIONS 26
 #else
 #define MAXSELECTIONS 20
 #endif
