@@ -127,6 +127,9 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   Edit's. The other switches of a full build stay off.
 - **`normal.c`**: one declaration that was initialised from a function's returned `RECT` is split into a declaration
   and an assignment. oocc rejects the initialised form (`'{' expected`, `Constant expression expected`).
+- **`menubar.c` and `msgbox.c`**, a fix (2.8, found by the fix above): a key's code is lowered by `tolower` only if it
+  is a character. D-Flat lowered every key, and `tolower` of a key's code (`ALT_H` is `0x10A3`) read past the C
+  library's table, whatever lay there: once EDIT's code moved, Alt+H with no document open opened the Edit menu.
 - **`port/oo2input.c`**, a fix to the port: keys still waiting in the queue now go to D-Flat before a change of the
   modifier keys is taken. D-Flat reads the modifiers with each key, so before this fix a letter typed just before
   Alt was pressed could be read as an Alt combination. EDIT's test found it.
