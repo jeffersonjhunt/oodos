@@ -446,7 +446,9 @@ milestones B and C, not built yet.
 1,500: oocc's code for the RECTs and window walks is larger than its 14-17 bytes a line); `applicat.c` grew by 403
 bytes and `normal.c` by 40 (`CODE2`, 443 in all), `editbox.c` by 57 (`CODE3`); the data segment by 97 (the menu items,
 the key's label). In use after it, in EDIT: `CODE2` 59,727 (5,809 free), `CODE3` 61,719 (3,817 free), `CODE5` 18,906
-(46,630 free). BASIC_SIZES
+(46,630 free). Basic's IDE (oobasic `main` at `2223aff`, built on this) links the same D-Flat modules, so the same
+bytes in the same banks, and the same room left (its `CODE2`-`CODE5` are EDIT's to the byte); its data segment grows by
+19, and its `COMMAND.816` by 7,857 bytes, EDIT's by 7,963.
 
 **Tested** in `test_oo2_dflat`, in EDIT: three windows tiled side by side and stacked by the menu and by Shift+F4 (each
 window's frame corners), Maximize then Restore back to the tile, a key typed into the active window, a window chosen
