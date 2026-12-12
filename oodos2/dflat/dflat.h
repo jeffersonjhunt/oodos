@@ -451,6 +451,12 @@ void ArrangePair(WINDOW, WINDOW, WINDOW); /* the application window, Compare's t
 /* (the OO-2's port, hw/future/dflat-compare.md) Window, Compare (compare.c) */
 #define CF_BLANKS 1              /* blanks left out when lines are compared */
 #define CF_CASE   2              /* case left out */
+#define CF_KEY    4              /* matched by the program's key for a line first (CompareKeyed) */
+#define CF_SKIPKEY 8             /* by text, the key's characters left out */
+#define CK_NONE   0xFFFFU        /* a line without a key */
+extern BOOL CompareOwnStatus;    /* the program shows the count: CompareStatus leaves its text */
+void CompareKeyed(unsigned (*)(const char *, unsigned *), const char *); /* the program's key for a line, its box's label */
+int CompareWhere(WINDOW, unsigned *); /* the difference at wnd's cursor (-1 none, -2 not compared), the count */
 extern BOOL CompareOn;           /* a compare is open: the hooks below are called only then */
 void CompareCommand(WINDOW, int);                 /* the application window, ID_COMPARE and the rest */
 void PrepCompareItems(struct Menu *, int, int);   /* as PrepArrangeItems */

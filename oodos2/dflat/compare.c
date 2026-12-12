@@ -14,6 +14,11 @@
    4. Past that, the lines that occur once in each are paired, the longest chain of pairs in order in both is kept
       (patience sorting), and each gap between two of them is matched by 2-4 again.
    5. A gap with no such line that Myers can't match within MAXD is one changed block.
+   A program may give a key for a line (CompareKeyed: Basic's, the line's number). Matching by key (CF_KEY), the lines
+   whose key is once on each side are paired first, in the longest chain in order on both, each pair alike the same
+   and otherwise one line changed against one, and the lines between pairs are matched by 2-5. Matching by text with a
+   key (CF_SKIPKEY), the key's own characters at the line's start are left out of its hash and its comparing, so a
+   renumbered copy matches line for line.
 
    The differences are a list of blocks ("hunks"), each the lines from at[0] (n[0] of them) of the first window and
    from at[1] (n[1]) of the second, in order, with at least one line alike between two. A side's lines in a block
@@ -62,6 +67,8 @@ static HUNK *hk;            /* the differences, in order */
 static unsigned nh;         /* how many */
 static unsigned hcap;       /* room for */
 static BOOL toomany;        /* a side has more than MAXLINES lines */
+static unsigned (*keyfn)(const char *, unsigned *); /* the program's key for a line (CompareKeyed), or NULL */
+static const char *keylabel; /* and its check box's label */
 
 #ifdef COMPARE_HOST
 /* the port's dfp_linehash and dfp_lineeq (port/oo2str.s), in C */
@@ -108,6 +115,25 @@ static int lineeq(const char *p, const char *q, unsigned f)
 #endif
 
 #define TLINE(s, i) ((char *) cw[s]->text + cw[s]->TextPointers[i])
+#define LF (cmpflags & (CF_BLANKS | CF_CASE)) /* the choices the line hash and compare take */
+
+/* ---- (the program, once) its key for a line: the key, or CK_NONE, and in *skip the characters it takes at the line's
+        start; and the label of the dialog's check box that matches by it ---- */
+void CompareKeyed(unsigned (*key)(const char *, unsigned *), const char *label)
+{
+    keyfn = key;
+    keylabel = label;
+}
+
+/* ---- side s's line i as it is compared: past its key's characters when they are set aside ---- */
+static char *cmpline(int s, unsigned i)
+{
+    char *p = TLINE(s, i);
+    unsigned skip = 0;
+    if ((cmpflags & CF_SKIPKEY) && keyfn != NULL && keyfn(p, &skip) != CK_NONE)
+        p += skip;
+    return p;
+}
 
 /* ---- which of the two a window is: 0, 1, or -1 neither ---- */
 static int side(WINDOW wnd)
@@ -158,7 +184,7 @@ static BOOL hashall(int s)
     if (!hashroom(s, n))
         return FALSE;
     for (i = 0; i < n; i++)
-        lh[s][i] = linehash(TLINE(s, i), cmpflags);
+        lh[s][i] = linehash(cmpline(s, i), LF);
     nl[s] = n;
     tl[s] = textlen(cw[s]);
     dirty[s] = 0;
@@ -240,7 +266,7 @@ static BOOL number(unsigned na, unsigned nb)
             for (id = heads[h & (buckets - 1)]; id != NONE; id = nxt[id]) {
                 r = rep[id];
                 if (lh[r >> 15][r & 0x7FFF] == h &&
-                        lineeq(TLINE(r >> 15, r & 0x7FFF), TLINE(s, ln), cmpflags))
+                        lineeq(cmpline(r >> 15, r & 0x7FFF), cmpline(s, ln), LF))
                     break;
             }
             if (id == NONE) {
@@ -440,6 +466,103 @@ static void gaps(void)
     }
 }
 
+/* ---- by key: the region's lines whose key is once on each side paired, the longest chain of pairs in order on both
+        kept (patience sorting, as anchors), and in order each gap before a pair matched by text, then the pair: alike,
+        the same; else one line changed against one. FALSE if there was no room ---- */
+static BOOL bykey(unsigned na, unsigned nb)
+{
+    unsigned total = na + nb, buckets = 16, *key, *heads, *kid, *nxt, *at, i, k, id, nk = 0, np = 0, len = 0, lo2, hi,
+             mid, p, t, ea, eb, skip;
+    unsigned char *kc;
+    BOOL ok = FALSE;
+    while (buckets < total && buckets < 8192)
+        buckets <<= 1;
+    key = malloc((total + 1) * sizeof(unsigned));   /* each key's value, by its number here */
+    heads = malloc(buckets * sizeof(unsigned));
+    kid = malloc((total + 1) * sizeof(unsigned));   /* each line's key's number, NONE without one */
+    nxt = malloc((total + 1) * sizeof(unsigned));
+    at = malloc((total + 1) * sizeof(unsigned));    /* where on the second side */
+    kc = malloc(total + 1);                         /* the count on each side, as anchors' cnt */
+    if (key == NULL || heads == NULL || kid == NULL || nxt == NULL || at == NULL || kc == NULL)
+        goto done;
+    memset(heads, 0xFF, buckets * sizeof(unsigned));
+    for (i = 0; i < total; i++) {
+        k = keyfn(i < na ? TLINE(0, oa + i) : TLINE(1, ob + i - na), &skip);
+        kid[i] = NONE;
+        if (k == CK_NONE)
+            continue;
+        for (id = heads[k & (buckets - 1)]; id != NONE && key[id] != k; id = nxt[id])
+            ;
+        if (id == NONE) {
+            id = nk++;
+            key[id] = k;
+            kc[id] = 0;
+            nxt[id] = heads[k & (buckets - 1)];
+            heads[k & (buckets - 1)] = id;
+        }
+        kid[i] = id;
+        if (i < na) {
+            if ((kc[id] & 3) < 2)
+                kc[id]++;
+        }
+        else if ((kc[id] >> 2) < 2) {
+            kc[id] += 4;
+            at[id] = i - na;
+        }
+    }
+    for (i = 0; i < na; i++)
+        if ((id = kid[i]) != NONE && kc[id] == 5) {
+            pa[np] = i;
+            pb[np] = at[id];
+            np++;
+        }
+    for (p = 0; p < np; p++) {
+        lo2 = 0;
+        hi = len;
+        while (lo2 < hi) {
+            mid = (lo2 + hi) / 2;
+            if (pb[tails[mid]] < pb[p])
+                lo2 = mid + 1;
+            else
+                hi = mid;
+        }
+        pv[p] = lo2 ? tails[lo2 - 1] : NONE;
+        tails[lo2] = p;
+        if (lo2 == len)
+            len++;
+    }
+    if (len > 0) {
+        p = tails[len - 1];
+        for (t = len; t-- > 0; ) {
+            tails[t] = p;
+            p = pv[p];
+        }
+    }
+    ea = eb = 0;
+    for (t = 0; t < len; t++) {
+        p = tails[t];
+        sp = 0;
+        push(ea, pa[p] - ea, eb, pb[p] - eb);
+        gaps();
+        if (ida[pa[p]] != idb[pb[p]])
+            emit(pa[p], 1, pb[p], 1);
+        ea = pa[p] + 1;
+        eb = pb[p] + 1;
+    }
+    sp = 0;
+    push(ea, na - ea, eb, nb - eb);
+    gaps();
+    ok = TRUE;
+done:
+    free(key);
+    free(heads);
+    free(kid);
+    free(nxt);
+    free(at);
+    free(kc);
+    return ok;
+}
+
 #define FREE(p) (free(p), (p) = NULL)
 
 /* ---- the lines a0.. (na of them) of the first side and b0.. (nb) of the second matched: their differences in out
@@ -473,7 +596,12 @@ static BOOL region(unsigned a0, unsigned na, unsigned b0, unsigned nb)
         goto done;
     smax = total;
     sp = 0;
-    push(0, na, 0, nb);
+    if ((cmpflags & CF_KEY) && keyfn != NULL) {
+        if (!bykey(na, nb))
+            goto done;
+    }
+    else
+        push(0, na, 0, nb);
     gaps();
     ok = TRUE;
 done:
@@ -602,7 +730,7 @@ static int rematch(int s)
     /* the hashes: old [a, oldn-k) out, new [a, newn-k) in */
     memmove(lh[s] + newn - k, lh[s] + oldn - k, k * sizeof(unsigned));
     for (i = a; i < newn - k; i++)
-        lh[s][i] = linehash(TLINE(s, i), cmpflags);
+        lh[s][i] = linehash(cmpline(s, i), LF);
     nl[s] = newn;
     tl[s] = textlen(w);
     dirty[s] = 0;
@@ -731,6 +859,8 @@ static BOOL pickfile;       /* the dialog's File... */
 static int chosen;          /* its list's choice */
 static WINDOW first;        /* the window Compare was chosen from */
 static char label[40];      /* "Compare NAME with:" */
+BOOL CompareOwnStatus;      /* the program shows the count itself (CompareWhere): CompareStatus leaves the text */
+static BOOL keyset;         /* the key's box set on, its first time */
 static char st[81];         /* the status bar's text, with the count, */
 static unsigned stlen;      /* its own part's length */
 
@@ -746,7 +876,11 @@ DIALOGBOX( CompareDB )
     CONTROL(CHECKBOX, NULL,                18,11, 1, 3, ID_IGNOREBLANKS)
     CONTROL(TEXT,    "Ignore c~ase:",       2,12, 1,13, ID_IGNORECASE)
     CONTROL(CHECKBOX, NULL,                18,12, 1, 3, ID_IGNORECASE)
+    /* (KEYCTL) the program's key's box, only with a key (CompareKeyed): its label and place set by dialog() */
+    CONTROL(TEXT,    NULL,                  2,13, 1,22, ID_COMPAREKEY)
+    CONTROL(CHECKBOX, NULL,                25,13, 1, 3, ID_COMPAREKEY)
 ENDDB
+#define KEYCTL 10           /* the key's label's control; its box the next */
 
 /* ---- a document window: the application window's child, but its menu bar, its status bar and a dialog, shown ---- */
 static BOOL isDoc(WINDOW wnd)
@@ -985,7 +1119,7 @@ PARAM CompareStatus(PARAM p1)
     char *p;
     int s, d;
     unsigned len;
-    if (!CompareOn || working || p1 == 0 || *(char *) p1 == '\0' || (s = side(docfocus())) < 0)
+    if (!CompareOn || CompareOwnStatus || working || p1 == 0 || *(char *) p1 == '\0' || (s = side(docfocus())) < 0)
         return p1;
     len = strlen((char *) p1);
     if (len > 50)
@@ -1016,6 +1150,15 @@ PARAM CompareStatus(PARAM p1)
     }
     *p = '\0';
     return (PARAM) st;
+}
+
+/* ---- (the program) the difference wnd's cursor is at, or -1 if none; -2 if wnd isn't one of a compare's two. The
+        differences in *count ---- */
+int CompareWhere(WINDOW wnd, unsigned *count)
+{
+    int s = side(wnd);
+    *count = CompareOn ? nh : 0;
+    return s < 0 ? -2 : atdiff(s);
 }
 
 /* ---- (message.c) after each event: the texts matched again where they changed, the other window following the
@@ -1312,6 +1455,7 @@ static void dialog(WINDOW app)
     WINDOW other = NULL, w;
     const char *name;
     unsigned len;
+    CTLWINDOW *kt;
     first = docfocus();
     if (first == NULL)    {
         beep();
@@ -1327,6 +1471,24 @@ static void dialog(WINDOW app)
     SetDlgText(&CompareDB, ID_COMPARELIST, label);
     pickfile = FALSE;
     chosen = -1;
+    /* the program's key's box, below the others, if it gave a key; on at first */
+    kt = CompareDB.ctl + KEYCTL;
+    if (keyfn != NULL && keylabel != NULL) {
+        len = strlen(keylabel);
+        kt[0].Class = TEXT;
+        kt[0].itext = (char *) keylabel;
+        kt[0].dwnd.w = (int) len;
+        kt[1].dwnd.x = 3 + (int) len;
+        CompareDB.dwnd.h = 16;
+        if (!keyset) {
+            SetCheckBox(&CompareDB, ID_COMPAREKEY);
+            keyset = TRUE;
+        }
+    }
+    else {
+        kt[0].Class = 0;    /* (the controls' end) */
+        CompareDB.dwnd.h = 15;
+    }
     if (!DialogBox(app, &CompareDB, TRUE, CompareProc))
         return;
     if (pickfile) {
@@ -1341,7 +1503,8 @@ static void dialog(WINDOW app)
     if (other == NULL)
         return;
     start(app, first, other, (CheckBoxSetting(&CompareDB, ID_IGNOREBLANKS) ? CF_BLANKS : 0) |
-                             (CheckBoxSetting(&CompareDB, ID_IGNORECASE) ? CF_CASE : 0));
+                             (CheckBoxSetting(&CompareDB, ID_IGNORECASE) ? CF_CASE : 0) |
+                             (keyfn == NULL ? 0 : CheckBoxSetting(&CompareDB, ID_COMPAREKEY) ? CF_KEY : CF_SKIPKEY));
 }
 
 /* ---- (applicat.c) the Window menu's compare commands ---- */

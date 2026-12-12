@@ -145,6 +145,10 @@ enum commands {
 	   Window menu's Copy to the right and Copy to the left, after the same */
 	, ID_COPYTORIGHT
 	, ID_COPYTOLEFT
+	/* (the OO-2's port, hw/future/dflat-compare.md, milestone D) the Compare
+	   dialog's box for the program's key (Basic's: Match lines by number),
+	   after the same */
+	, ID_COMPAREKEY
 #endif
 };
 

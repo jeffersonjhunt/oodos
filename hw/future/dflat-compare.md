@@ -306,7 +306,8 @@ renumbering match line for line, and the lines whose `GOTO` and `GOSUB` targets 
 are. That is the choice for a renumbered copy; by line number is the choice for everything else.
 
 **How Basic tells D-Flat:** `compare.c` takes, from the program, a key for a line (Basic's: the line's number, or
-none) and a label for the check box. EDIT gives none, so the box isn't there. D-Flat knows nothing of BASIC.
+none) and a label for the check box. EDIT gives none, so the box isn't there. D-Flat knows nothing of BASIC. (As built: `CompareKeyed`, after
+milestone C, [section 13](#13-the-key-for-basic-as-built-featdflat-compare-key).)
 
 ### How differences are shown ###
 
@@ -538,7 +539,7 @@ on the owner's word.
 | A | `feat/dflat-arrange` | `arrange.c`; the Window menu's slots by command; Tile side by side, stacked, Cascade; the icon row (the overlap mended); Shift+F4 and the edit box's Shift+F-keys; EDIT's items and help; `dflat.md`, `edit.md`, the user's guide's EDIT chapter | oodos | EDIT: open four files, tile them each way |
 | B | `feat/dflat-compare` | `compare.c` (matching, the dialog, colours, marks, linked scrolling, next and previous, re-matching, End compare); the hash loop in `oo2str.s`; the Alt+arrow codes; EDIT's items and help; the host test | oodos | EDIT: compare two versions of a file, edit one, step through the differences |
 | C | `feat/dflat-merge` | copying across with Alt+Shift+Right and Alt+Shift+Left (the owner, 2026-12-12), Undo; EDIT's items and help | oodos | EDIT: merge two versions into one |
-| D | `feat/ide-compare` | Basic: the Window menu's arrange and compare items, the line-number key, its status bar's count, help | oobasic, after its `OODOS_PIN` moves to an oodos with A-C | Basic: compare two programs by number and by text, merge them |
+| D | `feat/ide-compare` | Basic: the Window menu's arrange and compare items, the line-number key, its status bar's count, help | oobasic, after its `OODOS_PIN` moves to an oodos with A-C and the line-key hook (`CompareKeyed`, the count for the program: [section 13](#13-the-key-for-basic-as-built-featdflat-compare-key)) | Basic: compare two programs by number and by text, merge them |
 
 **With Basic 2.0's five milestones** (`basic-ide-2.8.md`, section 5): A can be built in oodos while Basic's milestone 1
 (several programs) is built, both after OODOS 2.7's release. B and C follow in oodos. D needs Basic's milestone 1 (it
@@ -726,3 +727,24 @@ has the code, the tests and the sizes), with the owner's change of keys and thes
 hooks 34 bytes of `CODE2` (the Alt fix in `message.c` and `applicat.c`, the commands' cases), 28 of `CODE` (the port's
 codes), `CODE3` unchanged; the data bank 1,005 bytes more (most of it `MAXSELECTIONS`' two more slots in every menu
 table). `COMMAND.816` grows by 3,659 bytes, `EDIT.HLP` by 1,224.
+
+## 13. The key for Basic, as built (`feat/dflat-compare-key`) ##
+
+Found when milestone D began in oobasic: milestone B built neither section 2's key for a line nor a way for Basic to
+show the count itself (`CompareStatus` cut Basic's status text to 50 characters, losing its line and column). Both
+are D-Flat's, so they came first, on their own branch ([dflat.md](dflat.md#comparing-by-a-programs-key-oodos-28) has the
+code, the tests and the sizes):
+
+- **`CompareKeyed(key, label)`**: the program's key for a line (or none) and the characters it takes, and the label of
+  the dialog's box. The box (`ID_COMPAREKEY`) shows only with a key, on at first, kept for the session: on, lines
+  are paired by key first (`CF_KEY`), as section 2 says; off, by text with the key's characters set aside
+  (`CF_SKIPKEY`). EDIT gives none and is unchanged.
+- **`CompareWhere(wnd, &count)`** and **`CompareOwnStatus`**: the current difference and the count for a program that
+  lays out its status line itself; with the switch set, `CompareStatus` adds nothing.
+- **One thing section 2 says that the marks can't:** "a number on one side only is a line only on that side". A
+  difference is a block between alike lines, so a line only on one side next to a changed line, or next to a line only
+  on the other side, joins it in one block marked changed (`*`) on both sides. Showing them apart would need blocks
+  that touch, which the stepping, the following and the copying all assume never happen; not done.
+
+**Sizes:** `CODE5` 2,630 bytes more in EDIT (section 4 guessed Basic's key at about 300 bytes of Basic's own: the
+pairing by key is D-Flat's, 2.6 KB), the data bank 28; `COMMAND.816` 3,180 more.
