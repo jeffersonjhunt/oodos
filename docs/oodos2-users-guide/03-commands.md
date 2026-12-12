@@ -7,9 +7,9 @@ hold spaces. `[ ]` in a form marks what may be left out, and a switch starts wit
 ([chapter 2](02-volumes-and-programs.md#redirection)). An error is said as the command's name, what it failed on and
 the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
-**Built in, or a program.** Most commands are built into the shell. From OODOS 2.8, `COPY`, `DELETE`, `DIR`, `MKDIR`,
-`MOVE` and `RENAME` are programs in `SYSTEM:/System/Commands` instead, with the same names, forms and output: the
-shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
+**Built in, or a program.** Most commands are built into the shell. From OODOS 2.8, `COPY`, `DELETE`, `DIR`, `HELP`,
+`MKDIR`, `MOVE` and `RENAME` are programs in `SYSTEM:/System/Commands` instead, with the same names, forms and output
+(HELP's grew: [`HELP`](#sh-help)): the shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back), they can run
 in the background with `&` at the line's end ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of
 them, not the shell. A built-in can't run in the background. Any other name is a program too.
@@ -35,7 +35,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`ECHO`](#sh-echo) | say the rest of the line |
 | [`EXIT`](#sh-exit) | end this shell |
 | [`FG`](#sh-fg) | bring a job to the foreground |
-| [`HELP`](#sh-help) | the commands |
+| [`HELP`](#sh-help) | the help: the commands, the topics, and programs' books (a program) |
 | [`INFO`](#sh-info) | a file's or folder's details |
 | [`JOBS`](#sh-jobs) | the processes |
 | [`KILL`](#sh-kill) | end a process |
@@ -423,29 +423,67 @@ SYSTEM:/>
 ```
 
 <a id="sh-help"></a>
-### HELP: the commands
+### HELP: the help
 
 #### Forms
 
 ```
-HELP
+HELP [-T]
+HELP word [-T]
+HELP book/word [-T]
 ```
 
 #### Output
 
-Each command, built in or a program, with a few words and its forms, a line each; then where other names are looked for, how one runs in the background (`&`), and how output and input are redirected (`>`, `<`).
+The help is in **books**, each a `.HLP` file: the system's, `SYSTEM:/System/Help/OODOS.HLP`, made from this book's
+chapters 1-4 when the card is made, so the two never differ; any other `.HLP` in `SYSTEM:/System/Help`; and each
+bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in
+`SYSTEM:/System/Commands` and in the current folder, where the shell finds programs. HELP looks for them each time it
+runs. A page is shown as its title, an empty line, then its text, a link as its words.
+
+`HELP` alone shows the system's book's first page, its contents: each command a line, with what it does, and the
+topics of chapters 1-4; then the books found, a line each, its name and its file. `HELP word` shows the page the
+word finds, in any book, in either case: a command's name (`HELP DIR`), a topic's (`HELP PATTERNS`,
+`HELP REDIRECTION`), a Basic keyword (`HELP PRINT`), or a book's name for its first page (`HELP EDIT`). When the
+word finds pages in several books, HELP lists them, a line each, the system's book first: its `book/word` and its
+title, so that `HELP BASIC/DELETE` shows that one. `HELP book/word` looks in that book only, and shows the first page
+the word finds there (or the page of that name). A word that finds no page is looked for in the pages' titles, as a whole word.
+
+On the console (HELP's input and output both the console, and not a job in the background) it stops after each
+screenful (29 lines) until a key, as [`DIR -P`](#sh-dir) does; `^C` there ends it. To a file (`HELP DIR > D.TXT`)
+or in the background it writes the whole page. `-T` asks for text, whatever the console: that is all HELP shows yet,
+so it changes nothing today (a full-screen viewer is to come).
 
 #### Errors
 
-None.
+`HELP: word: no help found (HELP alone shows every book)` (no page, by its words or its title);
+`HELP: SYSTEM:/System/Help: no help found (no books there or in the bundles)` (HELP alone, and no book found);
+`HELP: -X? (-T)` (a switch it hasn't).
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8, with the books, `HELP word`, `HELP book/word` and `-T`
 
 #### Status
 
 **built**
+
+#### Examples
+
+```
+SYSTEM:/> HELP MKDIR
+MKDIR: make a folder
+
+Forms
+  MKDIR path
+...
+SYSTEM:/> HELP DELETE
+DELETE: several pages; HELP book/word for one:
+  OODOS/DELETE  DELETE: delete a file, a folder or a pattern's matches
+  BASIC/DELETE  DELETE statement
+SYSTEM:/> HELP FROB
+HELP: FROB: no help found (HELP alone shows every book)
+```
 
 <a id="sh-info"></a>
 ### INFO: a file's or folder's details

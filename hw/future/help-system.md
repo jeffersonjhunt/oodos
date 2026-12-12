@@ -7,7 +7,7 @@ go straight to DIR's page when only one page matches; the help in EDIT and Basic
 so the same data serves twice; apps keep their help in their bundles, and the shell's lives in a help area on the
 system volume. **Decided** (the owner, 2026-12-12): every recommendation below is taken; see
 [the owner's answers](#the-owners-answers-2026-12-12). Each section gives its recommendation first; the questions are at the end
-([section 9](#9-questions-for-the-owner)).
+([section 9](#9-questions-for-the-owner)). Milestone 1 is built: [as built](#milestone-1-as-built-feathelp-text).
 
 **This note replaces the HELP part of [shell-programs.md](shell-programs.md#help)** (its section 4's "HELP" and
 question 9's answer: a plain-text `NAME.HELP` beside each command, `HELP` listing their first lines). That part
@@ -362,6 +362,79 @@ entry a page); on the rig, HELP's text forms against the card's `OODOS.HLP`, the
 `test_oo2_dflat` reads D-Flat's, and EDIT's and Basic's help boxes opening a file with the block. **The freeze:**
 `HELP` keeps its form; `HELP word`, `HELP book/word` and `-T` are additions, with the shell's version raised. What
 `HELP` alone shows changes, but the wording of messages isn't frozen; `HELP > FILE` still gives the list as text.
+
+### Milestone 1, as built (`feat/help-text`) ###
+
+What differs from the design above, and what was measured. Built against oodos `main` at `a38424b`, oobasic `main`
+at `cba9da4` (the pin), ooe-6502 `7fe583e4e` (the kit `oo2/0.11`).
+
+- **The extension block's layout** (section 1 left it to this milestone; `oodos2/dflat/mkhelp.py`'s doc has it
+  byte by byte). Besides the name, first page, titles and words of section 1, it has an offset for each first
+  letter of the words (29 of them) and a record for each page (its text's place and height, its title's offset), so
+  HELP reads a book's head when it starts and seeks straight to what a lookup needs: no title or table is walked to
+  find a word or show a page. A first layout that walked them took HELP DIR 0.78 s to its first line on the card,
+  HELP PRINT 1.05 s; this one 0.57 s each (below). The block is 2,635 bytes in `OODOS.HLP`, 6,576 in `EDIT.HLP`
+  (31,174 bytes became 37,746) and 13,628 in `BASIC.HLP` (111,511 became 125,135). Both files are what they were up
+  to the table's end, byte for byte, and end with the table's offset as before (checked on the files built from
+  `main` and from this branch).
+- **mkhelp.py** takes `[=]` lines, `{WORD}` and `{text|NAME}` (help.py's forms, a line's width what it shows), and
+  `--book` and `--start`; it fails on a link to no page, a page's name over 29 characters, over 50 links on a page,
+  a word over 29 characters or with a `/`, and a line over 158 characters or showing over 70 (blanks at its end not
+  counted: help.py pads lines to their width). It has a reader too, `read()`, for the tests. Basic's `help.py` still
+  expands its own `{}` links, so nothing reaches mkhelp.py from it; its change is milestone 3's, in oobasic.
+- **ug2help.py** (`tools/`) makes 47 pages: the contents (the commands, a line each with what its heading says,
+  then the topics by chapter), the 26 commands, and 20 topics. A topic's words are its anchor's, its heading's before
+  any `:`, and a marker's, `<!-- help: WORD, WORD -->`, never a command's name; three markers were added (Typing a
+  line: `KEYS`, `EDITING`; Jobs: `BACKGROUND`; Volumes and paths: `VOLUMES`, `PATHS`). A phrase is a word too
+  (`HELP volumes and paths`): HELP joins its words with spaces. `OODOS.TXT` is 50,734 bytes, `OODOS.HLP` 35,432.
+- **HELP** (`oodos2/cmds/help.c`, with `files.c` and `pager.c`, DIR's stop after a screenful moved out of `dir.c` for
+  both): `HELP.816`, 24,385
+  bytes, in the shell's programs table (commands first), out of its built-ins. The books: `/System/Help/OODOS.HLP`
+  first, the other `.HLP` files there, then each bundle's `NAME.HLP` in `/System/Commands` and in the current
+  folder. A word is looked up in every book's words, then as a book's name (its first page), then in the titles,
+  as a whole word. Several pages: a line each, the system's book first, `book/word` and the title; a page the word
+  can't reach in its book (a book's first page, or a second page there) is listed by its page's name, which
+  `HELP book/name` finds (`HELP EDIT` on the card: `BASIC/EDIT`, `EDIT/Application`, `EDIT/Edit`). `-T` is
+  accepted and changes nothing yet.
+- **The shell** lost HELP and the built-ins' one-line descriptions, which only HELP used (the book says what each
+  does now): `SHELL.816` 42,893 bytes became 40,539. Its version stays 9, as in shell-programs' milestone 2: the
+  shell 9 is in no release yet, so `HELP word`, `HELP book/word` and `-T` come with it in 2.8, not as a 10. (Section
+  8's "the shell's version raised" was written for a release after 2.8.)
+- **The docs check** holds every command of `cmds.c`'s tables to a page ug2help.py makes, fails if it can't make
+  the book, and holds a help marker to its form and to chapters 1-4.
+- **Tests:** `tools/test_help.py` (check.sh's new step `help`: mkhelp.py's additions made and read back, the block
+  after the table, a file without the block read by its names, three of the limits, every command a page);
+  `test_oo2_shell`'s HELP case (the contents and the stop, to a file, a command, a topic, book/word, the pager on a
+  long page, the errors, a bundle's book in the current folder and the pick list); `test_oo2_basic`'s (BASIC.APP's
+  book beside the system's: `HELP DELETE`'s list, `HELP basic/delete`, `HELP PRINT`); test_check_docs's cases for
+  the markers and the book. EDIT's F1 on the new `EDIT.HLP` is `test_oo2_dflat`'s help cases; Basic's F1 on the new
+  `BASIC.HLP` is oobasic's `test_ide` (`make test-oo2`), run against this branch.
+- **Found on the way:** oobasic's `ide/Makefile` makes `BASIC.HLP` again only when `BASIC.TXT` changes, not when
+  mkhelp.py does, so a build tree kept from before keeps the old file (a fresh build is right). Its fix is oobasic's.
+
+**The sizes:** on the card `make -C oodos2 card` makes, `SYSTEM.OOF` in use went from 1,245 KB to 1,325 KB (80 KB:
+`HELP.816` 24,385 bytes, `OODOS.HLP` 35,432, the blocks in `EDIT.HLP` and `BASIC.HLP` 20,204), against section 6's
+estimate of 75-100 KB.
+
+**The times** (that card, on the emulator, from Return; the median of 4, each within 25 ms of it):
+
+| Typed | First line | To the prompt, or the stop after a screenful |
+|---|---|---|
+| `HELP` | 453 ms | 1,023 ms (the stop); `main`'s built-in list: 925 ms to the prompt, its first line at 5 ms |
+| `HELP DIR` | 566 ms | 1,225 ms (the stop) |
+| `HELP MKDIR` | 521 ms | 639 ms |
+| `HELP DELETE` (the list) | 522 ms | 646 ms |
+| `HELP PRINT` (Basic's book) | 573 ms | 1,057 ms |
+| `HELP FROB` (every title read) | 1,253 ms | 1,286 ms |
+
+Before the first line: about 0.12 s to start the program, and most of the rest finding the books (listing
+`/System/Commands` and opening each book). After it, a screenful takes as long as any program's: about 20 ms a line
+to the console, as `TYPE` of the same page shows. Section 6 estimated 0.7-0.9 s for `HELP DIR`'s page.
+
+How: `test/oo2` built in a scratch place with a scratch case (not committed) that boots the card's image, types
+each line on COM1 and runs the machine 0.1 ms at a time until the first byte after the line's echo, then until the
+prompt or the pager's stop; the time is the CPU's cycles between, at the kit's clock. `SYSTEM.OOF`'s free space is
+MOUNT's, on the card built from `main` and from this branch. A measurement, reported, not pinned.
 
 ## 9. Questions for the owner ##
 

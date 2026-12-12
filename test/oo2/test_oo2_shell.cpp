@@ -11,7 +11,8 @@
  * says its command line ("asm: args [...]"), then ends by it: "x" and a digit that exit code, "b" BRK, "s" spins, else
  * exit code 3. TWO.816 (APPS:/BIN) says its current folder too. defcard.img is the card `make -C oodos2 card` makes;
  * nosys.img has no SYSTEM.OOF. Every card carries the commands that are programs (the shell 9: DIR, COPY, DELETE,
- * MOVE, RENAME and MKDIR, oodos2/cmds) in /System/Commands. What is checked is what the shell and its commands say,
+ * MOVE, RENAME, MKDIR and HELP, oodos2/cmds) in /System/Commands, and the system's help, OODOS.HLP, in /System/Help.
+ * What is checked is what the shell and its commands say,
  * never an address or a size.
  */
 
@@ -328,16 +329,13 @@ TEST(mkdir_copy_rename_info_settype_and_delete_on_com1)
     CHECK(has(o, "done; not a comment\r\n"));
 }
 
-TEST(status_help_echo_and_ctrl_t)
+TEST(status_echo_and_ctrl_t)
 {
     Shell m;
     std::string o = m.usb("STATUS");
     CHECK(m.screen.find("Status: up ") != std::string::npos);
     CHECK(m.on_screen("Keys: 0 lost to a full queue; programs: 1 running"));
     CHECK(m.screen.find(" KB free; bank 0's pool ") != std::string::npos);
-    o = m.usb("HELP");
-    CHECK(has(o, "DIR      a folder's entries: DIR [path] [-W] [-O:N|S|D|T] [-D] [-S] [-P]\r\n")); // (a program, 2.8)
-    CHECK(has(o, "MOUNT    the volumes; mount one: MOUNT NAME: FILE [-RO] [-U:n] [-F:format]; unmount: MOUNT NAME: -D\r\n"));
     o = m.usb("ECHO hello, world");
     CHECK(m.on_screen("hello, world"));
     // ^T while a line is being typed: the status, then the prompt and the line again.
@@ -996,6 +994,58 @@ TEST(dir_stops_after_each_screenful_with_its_p_switch_and_ctrl_c_ends_it)
     o = m.com1("TYPE LIST.TXT");
     CHECK(o.find(more) == std::string::npos);
     CHECK(has(o, "60 files, "));
+}
+
+TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each_screenful)
+{
+    // (OODOS 2.8, hw/future/help-system.md, milestone 1) HELP, a program: SYSTEM:/System/Help/OODOS.HLP, the User's
+    // Guide's chapters 1-4, and the bundles' books (this card's TOOL.APP has none).
+    Shell m;
+    const std::string more = "-- more: a key goes on, ^C ends it --";
+    // Alone, on the console: the contents, a screenful, then a stop; ^C ends it.
+    std::string o = asked(m, "HELP", more);
+    CHECK(has(o, "\r\nOODOS: the commands, and the topics of the User's Guide\r\n\r\n"));
+    CHECK(lines_before(o, more) == 30);
+    m.rig.type("\x03");
+    REQUIRE(m.rig.wait_for("^C\r\n" + ROOT, ms(30000)));
+    // To a file, the whole of it, no stop: the contents, then the books.
+    o = m.com1("HELP > H.TXT");
+    o = m.com1("TYPE H.TXT");
+    CHECK(o.find(more) == std::string::npos);
+    CHECK(in_order(o, {"OODOS: the commands, and the topics of the User's Guide\r\n", "  MKDIR ",
+                       "The books (HELP word looks in each; HELP book/word in one):\r\n",
+                       "  OODOS     SYSTEM:/System/Help/OODOS.HLP\r\n"}));
+    // A command's name, in either case: its page, the title, an empty line, the entry; a link as its words.
+    o = m.com1("HELP mkdir");
+    CHECK(has(o, "\r\nMKDIR: make a folder\r\n\r\nForms\r\n"));
+    CHECK(o.find("[..") == std::string::npos);
+    // A topic's word; book/word; a page's name in book/word.
+    o = m.com1("HELP PATTERNS");
+    CHECK(has(o, "\r\nPatterns\r\n\r\nWhere COPY, DELETE, DIR and MOVE take a path"));
+    o = m.com1("HELP OODOS/PATTERNS");
+    CHECK(has(o, "\r\nPatterns\r\n\r\n"));
+    // A page longer than a screen stops; to a file it doesn't, and -T changes nothing (text is all HELP shows yet).
+    o = asked(m, "HELP DIR", more);
+    CHECK(has(o, "\r\nDIR: a folder's entries\r\n"));
+    m.rig.type(" ");
+    REQUIRE(m.rig.wait_for("\r\n" + ROOT, ms(30000)));
+    o = m.com1("HELP DIR -T > D.TXT");
+    o = m.com1("TYPE D.TXT");
+    CHECK(in_order(o, {"DIR: a folder's entries\r\n", "Errors\r\n", "Examples\r\n"}));
+    CHECK(o.find(more) == std::string::npos);
+    // A word no page has, as a word or in a title; a switch HELP hasn't.
+    o = m.com1("HELP FROB");
+    CHECK(has(o, "HELP: FROB: no help found (HELP alone shows every book)\r\n"));
+    o = m.com1("HELP NOBOOK/DIR");
+    CHECK(has(o, "HELP: NOBOOK/DIR: no help found (HELP alone shows every book)\r\n"));
+    o = m.com1("HELP -X");
+    CHECK(has(o, "HELP: -X? (-T)\r\n"));
+    // A bundle with a book in the current folder: found there, its name its block's; a word in two books, a list.
+    o = m.com1("COPY /System/Commands/TOOL.APP B.APP");
+    o = m.com1("COPY /System/Help/OODOS.HLP B.APP/B.HLP");
+    o = m.com1("HELP MKDIR");
+    CHECK(in_order(o, {"MKDIR: several pages; HELP book/word for one:\r\n",
+                       "  OODOS/MKDIR  MKDIR: make a folder\r\n", "  OODOS/MKDIR  MKDIR: make a folder\r\n"}));
 }
 
 TEST(copy_takes_a_folder_whole_with_its_metadata_and_a_patterns_matches_and_never_into_itself)

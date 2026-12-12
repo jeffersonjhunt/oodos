@@ -59,7 +59,10 @@ Checks, against the sources the books describe:
     (its name in lower case) in the book's chapter 3, from
     docs/templates/shell-command.md, built with a Since of 'OODOS 2.n', and
     every sh- entry is one of them; a
-    line in the table it can't read fails.
+    line in the table it can't read fails;
+  - (OODOS 2.8) the system's help, which tools/ug2help.py makes from that
+    book's chapters 1-4, can be made, and has a page for every command;
+    a help marker, "<!-- help: WORD, WORD -->", is in those chapters only.
 
 The OO-1 Technical Reference, and its checks of backplane.inc's registers,
 are in the oo-1 repository: nothing here reads backplane.inc. It says how
@@ -178,16 +181,16 @@ class Check:
 
     def shell_builtins(self):
         """The shell's commands: {sh-name: NAME}, from cmds.c's two tables: the built-ins, between its
-        "/* built-ins: */" and "/* (end of the built-ins) */" lines, one { "NAME", c_fn, "what" } a line; and (OODOS
-        2.8) the commands that are programs, between "/* programs: */" and "/* (end of the programs) */", one
-        { "NAME", "what" } a line. Another line in either fails."""
+        "/* built-ins: */" and "/* (end of the built-ins) */" lines, one { "NAME", c_fn } a line; and (OODOS 2.8)
+        the commands that are programs, between "/* programs: */" and "/* (end of the programs) */", one "NAME", a
+        line. Another line in either fails."""
         path = os.path.join(self.root, SHELL_CMDS)
         out, on = {}, None
         if not os.path.exists(path):
             self.fail(SHELL_CMDS, "isn't there")
             return out
-        forms = {"built-ins": r'^\{ "([A-Z][A-Z0-9]*)", c_[a-z0-9_]+, ".*" \},$',
-                 "programs": r'^\{ "([A-Z][A-Z0-9]*)", ".*" \},$'}
+        forms = {"built-ins": r'^\{ "([A-Z][A-Z0-9]*)", c_[a-z0-9_]+ \},$',
+                 "programs": r'^"([A-Z][A-Z0-9]*)",$'}
         for n, line in enumerate(self.read(path).splitlines(), 1):
             t = line.strip()
             if not on and t in ("/* built-ins: */", "/* programs: */"):
@@ -561,6 +564,7 @@ class Check:
         self.counts["unnamed"] = sum(1 for k in unnamed.values() if k not in self.pruned)
 
         self.links_and_listings(files)
+        self.help_pages(files)
         self.unassigned(fns)
         self.iface_version()
         self.ui_iface_version()
@@ -1056,6 +1060,43 @@ class Check:
                 elif a not in self.anchors(where, report=False):
                     self.fail(f"docs/index/{fname}", f"anchor {a} isn't in {rec.get('file')}")
 
+    def help_pages(self, files):
+        """(OODOS 2.8: hw/future/help-system.md, section 5) Every command of cmds.c's tables has a page in the system's
+        help, OODOS.TXT, which tools/ug2help.py makes from the 2.x User's Guide's chapters 1-4 (it fails, saying why,
+        if it can't); and a help marker, "<!-- help: WORD, WORD -->", the words that find a topic's page, is only in
+        those chapters, its words capitals, digits and spaces."""
+        chapters = ("01-", "02-", "03-", "04-")
+        for path in files:
+            book, name = os.path.basename(os.path.dirname(path)), os.path.basename(path)
+            for n, line in enumerate(self.read(path).splitlines(), 1):
+                if "<!-- help" not in line:
+                    continue
+                m = re.match(r"^<!-- help: ([A-Z0-9 ]+(?:, [A-Z0-9 ]+)*) -->$", line.strip())
+                if not m:
+                    self.fail(f"{self.rel(path)}:{n}", "a help marker that isn't '<!-- help: WORD, WORD -->', "
+                                                       "the words in capitals")
+                elif book != BOOK3 or not name.startswith(chapters):
+                    self.fail(f"{self.rel(path)}:{n}", "a help marker outside the 2.x User's Guide's chapters 1-4, "
+                                                       "which the help is made from")
+        tool = os.path.join(self.root, "tools", "ug2help.py")
+        if not os.path.isfile(tool):
+            self.fail("tools/ug2help.py", "isn't there")
+            return
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ug2help", tool)
+        ug2help = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ug2help)
+        try:
+            _, pages = ug2help.build(os.path.join(self.docs, BOOK3))
+        except ug2help.Fail as e:
+            self.fail("tools/ug2help.py", f"can't make the help from the User's Guide: {e}")
+            return
+        have = {p["name"] for p in pages}
+        self.counts["help"] = len(pages)
+        for anchor, name in sorted(self.shell.items()):
+            if name not in have:
+                self.fail("tools/ug2help.py", f"{anchor}: no page {name} in the help it makes")
+
     def report(self):
         c = self.counts
         print(f"check_docs: {c.get('functions', 0)} function numbers, {c.get('functions2', 0)} of 2.x's, "
@@ -1064,7 +1105,7 @@ class Check:
               f"{c.get('calls', 0)} OOUI calls, {c.get('names', 0)} include names; "
               f"{c.get('files', 0)} Markdown files, {c.get('entries', 0)} "
               f"entries, {c.get('unwritten', 0)} unwritten, {c.get('unnamed', 0)} names unwritten, {c.get('links', 0)} "
-              f"links, {c.get('listings', 0)} listings")
+              f"links, {c.get('listings', 0)} listings, {c.get('help', 0)} help pages")
         for f in self.failures:
             print(f"FAIL {f}")
         print("check_docs: " + (f"{len(self.failures)} failures" if self.failures else "OK"))

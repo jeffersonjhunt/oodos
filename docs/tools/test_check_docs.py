@@ -4,7 +4,7 @@
     python3 -I -B docs/tools/test_check_docs.py
 
 Copies what the check reads (docs/, hw/, AGENTS.md, README.md, oodos.inc,
-oolib.inc and ooui.inc, OODOS 2.x's os.inc and its shell's cmds.c, the utilities' sources, ccp.s and
+oolib.inc and ooui.inc, OODOS 2.x's os.inc and its shell's cmds.c, tools/ug2help.py, the utilities' sources, ccp.s and
 the files the books link to) into a scratch directory, checks the copy as
 it is (it must pass), then breaks a fresh copy one way at a time and expects the check to fail, saying
 what it found. Python 3's standard library only.
@@ -40,6 +40,9 @@ OS_INC = "oodos2/include/os.inc"
 PG2_3 = "docs/oodos2-programmers-guide/03-function-reference.md"
 SHELL_CMDS = "oodos2/shell/cmds.c"
 UG2_3 = "docs/oodos2-users-guide/03-commands.md"
+UG2_1 = "docs/oodos2-users-guide/01-starting.md"
+UG2_5 = "docs/oodos2-users-guide/05-oobasic.md"
+UG2HELP = "tools/ug2help.py"
 
 # An OOUI call's entry as its template has it (guard D3).
 UILOAD = """
@@ -143,7 +146,7 @@ def copy_tree(dest):
     for d in ("docs", "hw", UTILS):
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
     for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, CCP, SYSINC, OS_INC,
-                       SHELL_CMDS} | links_out(REPO)):
+                       SHELL_CMDS, UG2HELP} | links_out(REPO)):
         src = os.path.join(REPO, f)
         if os.path.isdir(src):
             os.makedirs(os.path.join(dest, f), exist_ok=True)  # a link to a directory: it need only exist
@@ -611,23 +614,36 @@ CASES = [
      "examined no function numbers in oodos2/include/os.inc"),
     # OODOS 2.x's User's Guide (stage S8): the shell's built-ins and their sh- entries
     ("a shell built-in with no entry",
-     lambda r: edit(r, SHELL_CMDS, '    /* (end of the built-ins) */', '    { "FROB", c_frob, "frob" },\n    /* (end of the built-ins) */'),
+     lambda r: edit(r, SHELL_CMDS, '    /* (end of the built-ins) */', '    { "FROB", c_frob },\n    /* (end of the built-ins) */'),
      "no entry sh-frob (the 2.x shell's FROB)"),
     ("a line among the built-ins the check can't read",
-     lambda r: edit(r, SHELL_CMDS, '    /* (end of the built-ins) */', '    { "FROB", c_frob },\n    /* (end of the built-ins) */'),
-     "can't read '{ \"FROB\", c_frob },' among the built-ins"),
+     lambda r: edit(r, SHELL_CMDS, '    /* (end of the built-ins) */', '    { "FROB", c_frob, "frob" },\n    /* (end of the built-ins) */'),
+     "can't read '{ \"FROB\", c_frob, \"frob\" },' among the built-ins"),
     ("an sh- entry for a command the shell hasn't",
-     lambda r: edit(r, SHELL_CMDS, '    { "ECHO", c_echo,', '    { "ECHOX", c_echo,'),
+     lambda r: edit(r, SHELL_CMDS, '    { "ECHO", c_echo }', '    { "ECHOX", c_echo }'),
      "sh-echo: cmds.c's tables of built-ins and programs have no ECHO"),
     ("a command that is a program with no entry",
-     lambda r: edit(r, SHELL_CMDS, '    /* (end of the programs) */', '    { "FROB", "frob" },\n    /* (end of the programs) */'),
+     lambda r: edit(r, SHELL_CMDS, '    /* (end of the programs) */', '    "FROB",\n    /* (end of the programs) */'),
      "no entry sh-frob (the 2.x shell's FROB)"),
     ("a line among the programs the check can't read",
-     lambda r: edit(r, SHELL_CMDS, '    /* (end of the programs) */', '    { "FROB", c_frob, "frob" },\n    /* (end of the programs) */'),
-     "can't read '{ \"FROB\", c_frob, \"frob\" },' among the programs"),
+     lambda r: edit(r, SHELL_CMDS, '    /* (end of the programs) */', '    { "FROB", "frob" },\n    /* (end of the programs) */'),
+     "can't read '{ \"FROB\", \"frob\" },' among the programs"),
     ("an sh- entry for a program the table hasn't",
-     lambda r: edit(r, SHELL_CMDS, '    { "MOVE", "', '    { "MOVEX", "'),
+     lambda r: edit(r, SHELL_CMDS, '    "MOVE",', '    "MOVEX",'),
      "sh-move: cmds.c's tables of built-ins and programs have no MOVE"),
+    # (OODOS 2.8) the system's help, made from the User's Guide's chapters 1-4 by tools/ug2help.py
+    ("a word two of the help's topics claim",
+     lambda r: edit(r, UG2_1, "## The boot\n", "## The boot\n\n<!-- help: CARD -->\n"),
+     "can't make the help from the User's Guide: 01-starting.md:14: the word CARD is claimed by c1-the-card too"),
+    ("a help marker that isn't one",
+     lambda r: edit(r, UG2_1, "## The boot\n", "## The boot\n\n<!-- help: boot -->\n"),
+     "a help marker that isn't '<!-- help: WORD, WORD -->'"),
+    ("a help marker outside chapters 1-4",
+     lambda r: edit(r, UG2_5, "\n## ", "\n<!-- help: OOBASIC -->\n\n## "),
+     "a help marker outside the 2.x User's Guide's chapters 1-4"),
+    ("a link in chapters 1-4 to nothing",
+     lambda r: edit(r, UG2_1, "[chapter 4](04-making-a-card.md)", "[chapter 4](04-making-a-card.md#frob)"),
+     "a link to 04-making-a-card.md#frob, which names nothing in chapters 1-4"),
     ("a 2.x command entry missing a template heading",
      lambda r: edit_entry(r, UG2_3, "sh-dir", "#### Errors\n", ""), "sh-dir: no '#### Errors'"),
     ("a 2.x command entry's Since still the development series'",

@@ -20,7 +20,6 @@ static int c_time(char *a);
 static int c_status(char *a);
 static int c_ver(char *a);
 static int c_echo(char *a);
-static int c_help(char *a);
 static int c_exit(char *a);
 static int c_fg(char *a);
 static int c_jobs(char *a);
@@ -31,51 +30,46 @@ static int c_reboot(char *a);
 struct cmd {
     const char *name;
     int (*fn)(char *);
-    const char *what;
 };
 
 static const struct cmd cmds[] = {
     /* built-ins: */
-    { "BUFFER", c_buffer, "the buffer for output sent to a file: BUFFER [bytes], 0 for none" },
-    { "CD", c_cd, "the current folder: CD [path]" },
-    { "CLEAR", c_clear, "clear the screen (CLS's second name; ^L at the prompt too)" },
-    { "CLS", c_cls, "clear the screen (^L at the prompt too)" },
-    { "DATE", c_date, "the date and time, or set them: DATE [yyyy-mm-dd [hh:mm[:ss]]]" },
-    { "ECHO", c_echo, "say the rest of the line: ECHO text" },
-    { "EXIT", c_exit, "end this shell: EXIT [code]" },
-    { "FG", c_fg, "bring a job to the foreground and wait for it: FG [n]" },
-    { "HELP", c_help, "the commands" },
-    { "INFO", c_info, "a file's or folder's details: INFO path" },
-    { "JOBS", c_jobs, "the processes: their IDs, states and names" },
-    { "KILL", c_kill, "end a process, as Break would: KILL n" },
-    { "MONITOR", c_monitor, "leave OODOS for the ROM's monitor" },
-    { "MOUNT", c_mount, "the volumes; mount one: MOUNT NAME: FILE [-RO] [-U:n] [-F:format]; unmount: MOUNT NAME: -D" },
-    { "REBOOT", c_reboot, "write and unmount the volumes, then start the machine again" },
-    { "SETTYPE", c_settype, "a file's type and creator: SETTYPE path TYPE [CREATOR]" },
-    { "STATUS", c_status, "the uptime, interrupts, keys lost, programs and memory (^T too)" },
-    { "TIME", c_time, "the time, or set it: TIME [hh:mm[:ss]]" },
-    { "TYPE", c_type, "show a text file: TYPE path" },
-    { "VER", c_ver, "OODOS's, the ROM's and the shell's versions" },
+    { "BUFFER", c_buffer },
+    { "CD", c_cd },
+    { "CLEAR", c_clear },
+    { "CLS", c_cls },
+    { "DATE", c_date },
+    { "ECHO", c_echo },
+    { "EXIT", c_exit },
+    { "FG", c_fg },
+    { "INFO", c_info },
+    { "JOBS", c_jobs },
+    { "KILL", c_kill },
+    { "MONITOR", c_monitor },
+    { "MOUNT", c_mount },
+    { "REBOOT", c_reboot },
+    { "SETTYPE", c_settype },
+    { "STATUS", c_status },
+    { "TIME", c_time },
+    { "TYPE", c_type },
+    { "VER", c_ver },
     /* (end of the built-ins) */
 };
 #define NCMDS (sizeof cmds / sizeof cmds[0])
 
 /* The commands that are programs in SYSTEM:/System/Commands (the shell 9, OODOS 2.8: hw/future/shell-programs.md;
- * oodos2/cmds), for HELP: each an entry of chapter 3 too, which check_docs.py holds to the lines between "programs:"
- * and "(end of the programs)", one a program, in name order. */
-struct prog {
-    const char *name;
-    const char *what;
-};
-
-static const struct prog progs[] = {
+ * oodos2/cmds; HELP from milestone 1 of hw/future/help-system.md), looked for there first: each an entry of chapter 3
+ * too, which check_docs.py holds to the lines between "programs:" and "(end of the programs)", one a program, in name
+ * order. (What each does is HELP's to say, from the User's Guide: SYSTEM:/System/Help/OODOS.HLP.) */
+static const char *const progs[] = {
     /* programs: */
-    { "COPY", "copy a file, a folder or a pattern's matches: COPY from to" },
-    { "DELETE", "delete a file, a folder or a pattern's matches: DELETE path [-Y]" },
-    { "DIR", "a folder's entries: DIR [path] [-W] [-O:N|S|D|T] [-D] [-S] [-P]" },
-    { "MKDIR", "make a folder: MKDIR path" },
-    { "MOVE", "move or rename a file, a folder or a pattern's matches: MOVE from to" },
-    { "RENAME", "rename or move: RENAME from to (MOVE's second name)" },
+    "COPY",
+    "DELETE",
+    "DIR",
+    "HELP",
+    "MKDIR",
+    "MOVE",
+    "RENAME",
     /* (end of the programs) */
 };
 #define NPROGS (sizeof progs / sizeof progs[0])
@@ -87,7 +81,7 @@ int prog_cmd(const char *name)
     unsigned i;
 
     for (i = 0; i < NPROGS; i++)
-        if (same(name, progs[i].name))
+        if (same(name, progs[i]))
             return 1;
     return 0;
 }
@@ -114,44 +108,6 @@ const char *builtin_name(unsigned i)
     if (i < NCMDS)
         n = cmds[i].name;
     return n;
-}
-
-/* Before: 1 if name a comes before name b (both in capitals). */
-static int before(const char *a, const char *b)
-{
-    while (*a && *a == *b) {
-        a++;
-        b++;
-    }
-    return (unsigned char)*a < (unsigned char)*b;
-}
-
-/* HELP: the built-ins and the programs, a line each, in name order; then how programs, jobs and files are given. */
-void help(void)
-{
-    unsigned i = 0, j = 0;
-    const char *n, *w;
-
-    while (i < NCMDS || j < NPROGS) {
-        if (j >= NPROGS || (i < NCMDS && before(cmds[i].name, progs[j].name))) {
-            n = cmds[i].name;
-            w = cmds[i].what;
-            i++;
-        } else {
-            n = progs[j].name;
-            w = progs[j].what;
-            j++;
-        }
-        outpad(n, 9);
-        out(w);
-        outnl();
-    }
-    out("Any other name runs a program: from the current folder, then SYSTEM:/System/Commands.");
-    outnl();
-    out("A program with & at the line's end runs in the background: NAME args &");
-    outnl();
-    out("Output to a file: NAME > file (>> adds to it, 2> its errors); input from one: NAME < file");
-    outnl();
 }
 
 /* ---- shared ---- */
@@ -616,7 +572,7 @@ static int c_time(char *a)
     return 0;
 }
 
-/* ---- STATUS, VER, ECHO, HELP ---- */
+/* ---- STATUS, VER, ECHO ---- */
 
 static int c_status(char *a)
 {
@@ -678,13 +634,6 @@ static int c_echo(char *a)
 {
     out(a);
     outnl();
-    return 0;
-}
-
-static int c_help(char *a)
-{
-    a = a;
-    help();
     return 0;
 }
 

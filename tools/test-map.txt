@@ -5,7 +5,7 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys model os-layout read816 fonts; the quick ones (oo1 docs clock oo2 os-names) always run
+#   steps   build sys model os-layout read816 fonts help; the quick ones (oo1 docs clock oo2 os-names) always run
 #   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
 #   none    only the quick steps
@@ -17,6 +17,7 @@
 # --- prose, and what no check runs
 hw/                              none
 docs/examples/                   build
+docs/oodos2-users-guide/0[1-4]-* help shell
 docs/                            none
 *.md                             none
 split/                           none
@@ -68,9 +69,13 @@ oodos2/fs/cpm.*                  @core cpm fs basic
 oodos2/fs/ld.c                   @core run jobs sched redir basic
 oodos2/fs/                       @core crc run fs cpm io wait redir basic
 oodos2/shell/                    @core run jobs cpm redir
+oodos2/cmds/help.c               shell basic
+oodos2/cmds/pager.c              @core run jobs cpm redir basic
+oodos2/cmds/files.*              @core run jobs cpm redir basic
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
+oodos2/dflat/mkhelp.py           help dflat basic shell
 oodos2/dflat/                    dflat basic
 oodos2/edit/                     dflat
 oodos2/Makefile                  @core
@@ -115,6 +120,8 @@ tools/read816.py                 read816 run
 tools/oo2font.py                 fonts @core
 tools/test_oo2font.py            fonts
 tools/test_read816.py            read816
+tools/ug2help.py                 help shell basic
+tools/test_help.py               help
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @core blk
 tools/mksyscard.py               @core run basic

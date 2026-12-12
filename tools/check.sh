@@ -36,6 +36,8 @@
 #      tests"); else said, and skipped;
 #  10. the console's fonts and their converter: oodos2/fonts/ooterm/ooterm16.bin what tools/oo2font.py makes of its BDF,
 #      code page 437's table, every glyph there, and PSF2 read back (tools/test_oo2font.py);
+#  11. (OODOS 2.8) the help's tools: oodos2/dflat/mkhelp.py's additions made and read back, and tools/ug2help.py's
+#      book from the User's Guide, a page for every command (tools/test_help.py);
 #
 # Needs cc65 (ca65, ld65, ar65) for OODOS 1.x's programs in step 2, Python 3, and oocc's repository (OOCC_REPO,
 # default ~/workspace/oocc; a C compiler and make to build it, no network) for the kernel in step 2 and from step 7;
@@ -116,6 +118,7 @@ step os-names python3 -I "$root/tools/os_names.py"
 wants os-layout && step os-layout python3 -I "$root/tools/os_layout.py"
 wants read816 && step read816 python3 -I "$root/tools/test_read816.py"
 wants fonts && step fonts python3 -I "$root/tools/test_oo2font.py"
+wants help && step help python3 -I "$root/tools/test_help.py"
 
 oo2_tests() {
     oocc=$(sh "$root/tools/toolchain/oocc.sh") || return 1     # (DS1) oocc at its pin, built once per machine

@@ -19,53 +19,16 @@
 #include <string.h>
 #include "files.h"
 
-#define PAGE    29u                     /* lines a screenful, the 30th for the stop */
 #define COLS    80u                     /* the screen's width (the kernel's console) */
 
-static int wide, dates, sub, paging, stopped;
+static int wide, dates, sub;          /* (-P's paging and stopped: files.c's) */
 static int order;                       /* 0, or 'N', 'S', 'D' or 'T' */
-static unsigned lines;                  /* said since the last stop */
 static unsigned long nfiles, nbytes, nfolders;
 static const char *pat;                 /* the pattern (the last name of the word), or 0 */
 static char path[SH_PATH];              /* the folder listed (-S adds a name a level down) */
 static int headed, heads;               /* (-S) this folder's path said; folders said so far */
 static unsigned width, col, pad;        /* (-W) a column's width; the next column; the spaces owed before it */
 static struct fs_info de;               /* FS_READDIR's entry */
-
-/* ---- lines, and -P's stop ---- */
-
-static void nl(void)
-{
-    outnl();
-    lines++;
-}
-
-/* 1 if a line may be said: after a stop if a screenful has been, 0 once ^C has ended it. */
-static int room_for_line(void)
-{
-    static const char more[] = "-- more: a key goes on, ^C ends it --";
-    int c;
-
-    if (stopped)
-        return 0;
-    if (!paging || lines < PAGE)
-        return 1;
-    out(more);
-    oflush();
-    c = con_getc();
-    outc('\r');
-    outpad("", sizeof more - 1);
-    outc('\r');
-    oflush();
-    lines = 0;
-    if (c == 3) {
-        out("^C");
-        outnl();
-        stopped = 1;
-        return 0;
-    }
-    return 1;
-}
 
 /* ---- an entry's line ---- */
 
@@ -82,10 +45,10 @@ static void head(void)
         return;
     headed = 1;
     if (heads++ && room_for_line())
-        nl();
+        pnl();
     if (room_for_line()) {
         out(path[0] ? path : ".");
-        nl();
+        pnl();
     }
 }
 
@@ -124,7 +87,7 @@ static void show(const struct row *r)
             outc('/');
         pad = width - n - (r->kind == FSK_FOLDER);
         if (++col >= COLS / width) {
-            nl();
+            pnl();
             col = 0;
         }
         return;
@@ -154,7 +117,7 @@ static void show(const struct row *r)
             out(r->type);
         }
     }
-    nl();
+    pnl();
 }
 
 static void row_of(struct row *r, const struct fs_info *f)
@@ -394,7 +357,7 @@ static unsigned list(void)
         return e;
 done:
     if (wide && col && !stopped)
-        nl();
+        pnl();
     return 0;
 }
 
@@ -436,7 +399,7 @@ static void counted(void)
     out(" bytes; ");
     outu(nfolders);
     out(nfolders == 1 ? " folder" : " folders");
-    nl();
+    pnl();
 }
 
 int main(void)
@@ -527,7 +490,7 @@ int main(void)
         goto done;
     }
     if (sub && !stopped && room_for_line())
-        nl();
+        pnl();
     counted();
 done:
     if (room)
