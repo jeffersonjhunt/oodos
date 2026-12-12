@@ -6,9 +6,9 @@ BASIC 3.0): what that manual says, OOBASIC does, but for what this chapter lists
 appendix's page) is that manual's printed page.
 
 OOBASIC is an altered version of Microsoft's GW-BASIC, whose 1983 source Microsoft released under the MIT licence; it
-isn't the original, and Microsoft isn't responsible for it. `LICENSE.TXT`, beside it on the card, has its licences and
-its font's credit. It came to OODOS 2.x in 2.3. Its source and tests are the oobasic repository's; the port's design
-record is [hw/future/gwbasic2.md](../../hw/future/gwbasic2.md).
+isn't the original, and Microsoft isn't responsible for it. `LICENSE.TXT`, beside it on the card, has its licences (from
+OODOS 2.8 it draws with the console's font and carries none). It came to OODOS 2.x in 2.3. Its source and tests
+are the oobasic repository's; the port's design record is [hw/future/gwbasic2.md](../../hw/future/gwbasic2.md).
 
 ## Starting and leaving it
 

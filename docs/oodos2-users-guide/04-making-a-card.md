@@ -11,7 +11,7 @@ tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
 |---|---|
 | `/System/SHELL.816` | the shell, which OODOS runs at boot (type `X816`) |
 | `/System/Startup` | the shell's commands at boot ([chapter 2](02-volumes-and-programs.md#startup); type `TEXT`) |
-| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere: from OODOS 2.3, [OOBASIC](05-oobasic.md), `OOBASIC.816`, with its licences, `LICENSE.TXT`, and its font's, `LICENSE-FONT.TXT`; from 2.5, [EDIT](06-edit.md), the bundle `EDIT.APP`; from 2.7, [BASIC](07-basic.md), the IDE, the bundle `BASIC.APP` |
+| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere: from OODOS 2.3, [OOBASIC](05-oobasic.md), `OOBASIC.816`, with its licences, `LICENSE.TXT` (and to 2.7 its font's, `LICENSE-FONT.TXT`: from 2.8 it draws with the console's font and carries none); from 2.5, [EDIT](06-edit.md), the bundle `EDIT.APP`; from 2.7, [BASIC](07-basic.md), the IDE, the bundle `BASIC.APP` |
 | `/System/Fonts/` | from OODOS 2.8, the console's two fonts as PC Screen Fonts (PSF2), a folder for each family, each with its licence and an `ABOUT.TXT` beside it: `OO Term/8x16.PSF`, OO Term 8x16, the console's (`OFL.TXT`), and `VGA/8x16.PSF`, IBM VGA 8x16, the ROM's (`LICENSE.TXT`); for the font manager to come |
 | `/Demos/` | BASIC programs to try ([chapter 5](05-oobasic.md#programs-to-try); OODOS 2.3) |
 
