@@ -8,11 +8,11 @@ hold spaces. `[ ]` in a form marks what may be left out, and a switch starts wit
 the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Most commands are built into the shell. From OODOS 2.8, `COPY`, `DELETE`, `DIR`, `MKDIR`,
-`MOVE` and `RENAME` are programs in `SYSTEM:/System/Commands` instead, with the same names, forms and output: they are
-found as any other program is ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without it,
-the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back), they can run in
-the background with `&` at the line's end ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them,
-not the shell. A built-in can't run in the background. Any other name is a program too.
+`MOVE` and `RENAME` are programs in `SYSTEM:/System/Commands` instead, with the same names, forms and output: the
+shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
+it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back), they can run
+in the background with `&` at the line's end ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of
+them, not the shell. A built-in can't run in the background. Any other name is a program too.
 
 <a id="patterns"></a>
 **Patterns.** Where `COPY`, `DELETE`, `DIR` and `MOVE` take a path, its last name may be a pattern: `*` stands for any

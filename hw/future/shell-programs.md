@@ -695,7 +695,7 @@ pattern, is `to` a folder, the volume's flags). RENAME pays most: the built-in's
 cached, the program's lookups first come to about 95 ms of `FS_INFO`. COPY's extra `FS_SETINFO` (flags, dates, Finder
 information) and its attribute stream's `FS_ANEXT` cost about 100 ms of the 311. A cheaper search (the commands'
 folder first for the names in `cmds.c`'s table) would take about 60 ms off each; it changes which program a name finds,
-so it is the owner's to decide.
+so it is the owner's to decide. (Decided, the owner, 2026-12-12: [Commands first](#commands-first-featcommands-first).)
 
 **Sizes** (pages as the loader gives them: each segment group rounded up to 256 bytes):
 
@@ -717,5 +717,39 @@ pool:** a command program holds 1,536 bytes of it while it runs (its 1 KB stack,
 line's page; measured with a DELETE parked in the background waiting for its answer); at the prompt the pool's free
 bytes are the same as 2.8 beta's (57,088). **The stacks:** the deepest each used, painted at its start and read after
 it ended, 62 bytes (MKDIR) to 227 (MOVE of a folder four levels deep across volumes) of the 1,024.
+
+A measurement, reported, not pinned.
+
+### Commands first (`feat/commands-first`) ###
+
+**The owner's decision (2026-12-12):** the shell looks for the names in `cmds.c`'s table of the commands that are
+programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR) in `SYSTEM:/System/Commands` first, ahead of the search path, to
+save the program search; if the file isn't there, the name is searched for as any other.
+
+**As built:** `find()` in `shell.c`, for a name with no `:` or `/` that `cmds.c`'s `prog_cmd()` finds in the table
+(in either case), tries `SYSTEM:/System/Commands/NAME.816` first: one `FS_INFO` in place of five. If it isn't a
+program there, the search runs as before, from the current folder. So a `DIR.816` in the current folder no longer
+takes the place of DIR (as it couldn't when DIR was a built-in, to 2.7), and still runs by its own name, `DIR.816`;
+with the system's `DIR.816` gone, `DIR` finds the current folder's. A path is taken as it is, as before. The shell's
+version stays 9: the search for these names is part of the shell 9, which no release has had. `test_oo2_shell`'s
+`the_commands_that_are_programs_are_the_systems_first_whatever_the_current_folder_holds` checks both, with copies of
+ASM.816 as `DIR.816` and `RENAME.816` in `APPS:/`. The User's Guide says it in chapter 2, "Programs", and chapter 3.
+
+**Measured** (milestone 2's rig and lines, the gate's ooe-6502 build `7fe583e4e`, kit `oo2/0.11`; Return to the
+prompt, the median of four runs; main at `3112ef8` against this branch, each with its own card):
+
+| Line typed | Main (the search) | Commands first | Less |
+|---|---|---|---|
+| `ECHO hi` (built in) | 16.7 ms | 16.5 ms | |
+| `DIR` (the root of `SYSTEM:`) | 214 ms | 178 ms | 36 ms |
+| `SYSTEM:/System/Commands/DIR.816` (no search) | 180 ms | 180 ms | |
+| `MKDIR T1` | 313 ms | 266 ms | 47 ms |
+| `COPY F/A.TXT C1.TXT` | 772 ms | 733 ms | 39 ms |
+| `DELETE C1.TXT` | 335 ms | 294 ms | 40 ms |
+| `RENAME T1 V1` | 413 ms | 366 ms | 47 ms |
+
+So **36-47 ms less** for each, not the 60 estimated: the four lookups that fail cost about 9-12 ms each, not 15. `DIR`
+by name is now as quick as by its path. Main's times are a few ms above milestone 2's own (203 ms for `DIR` then),
+which ran other lines first on its card; not looked into further.
 
 A measurement, reported, not pinned.

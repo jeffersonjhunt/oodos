@@ -28,8 +28,10 @@ there (`MOUNT WORK: WORK.OOF`).
 
 A command that isn't a built-in is a **program**: a `.816` file, or a **bundle** (a folder flagged as one, holding
 its program as `COMMAND.816`). Some of the commands of [chapter 3](03-commands.md) are programs too, in
-`SYSTEM:/System/Commands`, found the same way (from OODOS 2.8: `COPY`, `DELETE`, `DIR`, `MKDIR`, `MOVE`, `RENAME`); a
-built-in is always the shell's own, whatever programs there are. The shell looks for a program:
+`SYSTEM:/System/Commands` (from OODOS 2.8: `COPY`, `DELETE`, `DIR`, `MKDIR`, `MOVE`, `RENAME`). A built-in is always
+the shell's own, whatever programs there are, and so is one of these: the shell looks for it in
+`SYSTEM:/System/Commands` first (`DIR` as `DIR.816` there), so a `DIR.816` in the current folder doesn't take its
+place, and only if it isn't there does it look as for any other name. The shell looks for any other program:
 
 1. in the **current folder**, then
 2. in **`SYSTEM:/System/Commands`**,
