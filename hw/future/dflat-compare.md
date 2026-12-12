@@ -669,3 +669,4 @@ with every other line, 3.3 s for two of 61,440 bytes (section 2 estimated the ma
 **Found on the way:** **EDIT loads only the first 61,440 bytes of a larger file** (`edit.c`'s `LoadWhole` asks for
 4 KB more than `LOAD_MAX`, 65,520, allows, and stops), saying nothing, though it accepts files to 64,000 bytes: a file
 of 61,441-64,000 bytes is cut short, and saved so. Seen on the emulator with a 64,000-byte file; not changed here.
+Fixed for 2.8 ([edit.md](edit.md), "What the port changed").

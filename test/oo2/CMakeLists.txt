@@ -591,6 +591,13 @@ foreach(f ${DFLAT_CMPFILES}) # (test_oo2_dflat's)
     list(APPEND DFLAT_CMPOUT "${DFLAT_BUILD}/cmp/${f}")
     list(APPEND DFLAT_CMPARGS --data "Docs/Cmp/${f}=${DFLAT_BUILD}/cmp/${f}") # (as written, LF alone: their sizes kept)
 endforeach() # (test_oo2_dflat's)
+# and files at EDIT's limit on a file's size, 64,000 bytes, either side of it, in Docs/Size (CR LF as written)
+set(DFLAT_SIZEFILES size61440.txt size61441.txt size63999.txt size64000.txt size64001.txt # (test_oo2_dflat's)
+    tabsover.txt)
+foreach(f ${DFLAT_SIZEFILES}) # (test_oo2_dflat's)
+    list(APPEND DFLAT_CMPOUT "${DFLAT_BUILD}/cmp/${f}")
+    list(APPEND DFLAT_CMPARGS --data "Docs/Size/${f}=${DFLAT_BUILD}/cmp/${f}")
+endforeach() # (test_oo2_dflat's)
 add_custom_command(
     OUTPUT ${DFLAT_CMPOUT}
     COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/dflat_cmpfiles.py" "${DFLAT_BUILD}/cmp"
@@ -612,7 +619,7 @@ add_custom_command(
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt" --text "Docs/lines.txt=${DFLAT_BUILD}/lines.txt"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
-            ${DFLAT_CMPARGS} # (test_oo2_dflat's)
+            ${DFLAT_CMPARGS} --size 4M # (test_oo2_dflat's: 4 MB, for Compare's and the size files)
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
             "${PROGS_BUILD}/ECHO.816"

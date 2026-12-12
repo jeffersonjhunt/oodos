@@ -15,6 +15,9 @@ step 1 says: main (e865f25, the beta as accepted) merged in, "beta" dropped, `OS
 - **The Mac app 1.3.1 accompanies it,** released with it (`ooe/mac/1.3.1/`; ooe-6502 `release/mac-1.3.1`): 2.7's
   Basic turns the card's Caps Lock on as it starts, which 1.3 left out of step with the Mac's.
 - **After the release,** `main` moved to 2.8 beta, build 50 (oocs `docs/releases.md` step 0).
+- **Found after release** (2026-12-12, by Compare's work): EDIT cuts a file of 61,441 to 64,000 bytes to its first
+  61,440 bytes when it opens it, saying nothing, and a save writes it so. It is fixed in 2.8 ([edit.md](edit.md),
+  "What the port changed"); there is no 2.7.1.
 
 **OODOS 2.7, build 49.** `OS_TITLE` "OODOS 2.7", `OS_MINOR` 7, `OS_PATCH` 0 (2.7.0), `OS_DEV` 0, `OS_BUILD` 49 (the next
 after the accepted beta's 48): the banner's first line reads "OODOS 2.7 build 49", `OS_VERSION` returns A `$0207`,
