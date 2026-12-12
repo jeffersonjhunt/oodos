@@ -623,3 +623,49 @@ sizes), with these choices made in the building, for the owner to judge at the c
   away, as section 1 says.
 - **Sizes:** `arrange.c` is 6,722 bytes of `CODE5`, not the 1,500 guessed; the hooks in `CODE2` 443 bytes, not 250.
   Both banks keep the room section 4 counts on for compare.
+
+## 11. Milestone B, as built (`feat/dflat-compare`) ##
+
+Section 2 as designed, without copying across (milestone C) and without Basic (D), in D-Flat
+([dflat.md](dflat.md#comparing-two-windows-oodos-28) has the code, the tests, the sizes and the times). Choices made in
+the building, for the owner to judge at the candidate:
+
+- **Keys:** Alt+Down and Alt+Up, as decided (question 8), in the Window menu as Next difference and Previous
+  difference. Alt+Left and Alt+Right have their codes from the port, for milestone C, and do nothing yet.
+- **One window:** Compare... is enabled with one window, since its dialog's File... opens the second; Next, Previous
+  and End compare are dim except while comparing. While comparing, the first item reads Compare again....
+- **The dialog's first choice:** while comparing, the window being compared with; otherwise the window after the
+  active one in the Window menu's list (after the last, the first). File... is File, Open's own dialog; the window it
+  opens is compared at once, and Cancel there compares nothing.
+- **Which is left:** the window Compare was chosen from, as section 2 says; it keeps the focus.
+- **Next and Previous** put the cursor on the difference's first line, three rows below the window's top (less near
+  the text's end), in column 1. For a difference with lines only on the other side, that is the line below the `^`.
+  They work from the window the cursor is in, and the other follows. At either end they beep and stay.
+- **Following:** the other window takes the leader's row for the matching line and the leader's left column, and its
+  cursor goes to that line too (so switching windows starts from the same place). When the leader's cursor is out of
+  sight (scrolled by the scroll bar), its top line is matched instead.
+- **Colours in the other schemes:** monochrome (`-B`) shows a difference's lines in bright text, reverse (`-I`) on a
+  bright ground; the marks say which kind.
+- **Ignore blanks** leaves out spaces, tabs and D-Flat's two tab marks (EDIT's expanded tabs); Ignore case folds
+  `a`-`z` only, as section 2 says.
+- **What's kept:** each line's hash only, not its number (section 4 counted both): a region is numbered again when it
+  is matched, which costs little and saves 2 bytes a line.
+- **Myers's form:** forward, keeping each step's diagonals for the way back (16.8 KB at 128 steps), not the
+  linear-space form; the same differences within 128, simpler code.
+- **The limit:** past 8,000 lines on either side (Basic's limit, which sizes the arrays) Compare says so and doesn't
+  start; EDIT's texts stop well short of it.
+- **Alike after an edit:** a region matched again can mark more lines than a whole compare would (it can't see a better
+  match beyond the unchanged lines around it). The random test says how often (on its small, repetitive texts, after
+  about a third of the edits; on texts of distinct lines, seldom). Compare again matches the whole.
+
+**Sizes:** `compare.c` is 20,757 bytes of `CODE5` (section 4 guessed about 9,000-10,000 with copying), leaving
+24,820 free in EDIT; `COMMAND.816` grows by 30,142 bytes (guessed 13 KB). The hooks in the full banks are as guessed:
+138 bytes in `CODE2`, 33 in `CODE3`.
+
+**Times:** from OK to the count shown, 1.5 s for two 2,000-line texts with 10 lines changed, 3.0 s with 100, 2.7 s
+with every other line, 3.3 s for two of 61,440 bytes (section 2 estimated the matching alone at 0.16 s, 1.3 s and
+1.7 s; the figures here include hashing, tiling and drawing both windows, about 1 s of each).
+
+**Found on the way:** **EDIT loads only the first 61,440 bytes of a larger file** (`edit.c`'s `LoadWhole` asks for
+4 KB more than `LOAD_MAX`, 65,520, allows, and stops), saying nothing, though it accepts files to 64,000 bytes: a file
+of 61,441-64,000 bytes is cut short, and saved so. Seen on the emulator with a 64,000-byte file; not changed here.

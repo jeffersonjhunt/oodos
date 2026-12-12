@@ -60,6 +60,11 @@ void UndoSetText(WINDOW, char *);
 void UndoHold(WINDOW);
 void UndoHeld(WINDOW);
 
+/* (hw/future/dflat-compare.md) compare.c's, which undo.c tells of each change (host/compare_host.h) */
+extern BOOL CompareOn;
+void CompareTouched(WINDOW, unsigned, unsigned, unsigned);
+void CompareCleared(WINDOW);
+
 #ifdef __cplusplus
 }
 #endif

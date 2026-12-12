@@ -150,6 +150,8 @@ static void AddStatusMsg(WINDOW wnd, PARAM p1)
 {
 #ifdef OODOS2
     p1 = WatchStatus(p1);   /* (the OO-2's port) busy: its text stays until done */
+    if (CompareOn)          /* (hw/future/dflat-compare.md) and a compare's count */
+        p1 = CompareStatus(p1);
 #endif
     if (wnd->StatusBar != NULL)    {
         if (p1 && *(char *)p1)
@@ -312,6 +314,12 @@ static void CommandMsg(WINDOW wnd, PARAM p1, PARAM p2)
         case ID_TILESTACK:
         case ID_CASCADE:
             ArrangeWindows(wnd, (int) p1, FALSE);
+            break;
+        case ID_COMPARE:
+        case ID_NEXTDIFF:
+        case ID_PREVDIFF:
+        case ID_ENDCOMPARE:
+            CompareCommand(wnd, (int) p1);
             break;
 #endif
         case ID_CLOSEALL:

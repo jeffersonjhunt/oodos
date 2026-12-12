@@ -4,7 +4,14 @@
 #define MENU_H
 
 #define MAXPULLDOWNS 15
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/dflat-compare.md) room for the Window menu's
+   arranging and comparing commands above its windows, and milestone C's
+   two copying ones */
+#define MAXSELECTIONS 24
+#else
 #define MAXSELECTIONS 20
+#endif
 #define MAXCASCADES 3  /* nesting level of cascaded menus */
 
 /* ----------- popdown menu selection structure

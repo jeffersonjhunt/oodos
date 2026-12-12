@@ -1,6 +1,7 @@
 ; oo2str.s: D-Flat on the OO-2 (hw/future/dflat.md). A faster strlen and strncpy for D-Flat and the programs on it,
 ; two of D-Flat's own inner loops (a line's length less its colour codes, and its characters made into cells), and a
-; text's lines with CR LF for a program writing them to a file (EDIT's save).
+; text's lines with CR LF for a program writing them to a file (EDIT's save), and a line's hash and a line compared with
+; another, for comparing two texts (compare.c, hw/future/dflat-compare.md).
 ;
 ; Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
 ;
@@ -20,11 +21,13 @@
         .i16
 
         .export _dfp_strlen, _dfp_strncpy, _dfp_linelength, _dfp_cells, _dfp_crlf
+        .export _dfp_linehash, _dfp_lineeq
         .forceimport __oocc_model_large ; 24-bit pointers: the large model's
 
 r0      = $00                   ; scratch, through D
 r1      = $04
 r2      = $08
+r3      = $0C
 
         .segment "CODE"
 
@@ -177,3 +180,159 @@ _dfp_crlf:
         bra     @next
 @end:   tya
         rtl
+
+; Comparing two texts (compare.c, hw/future/dflat-compare.md): a line is its characters up to its LF or the text's 0.
+; With flags 1 (blanks left out), a space, a tab and D-Flat's tab marks (137, 140) don't count; with flags 2 (case
+; left out), a-z count as A-Z. Characters above 127 count as they are.
+
+; unsigned dfp_linehash(const char *s, unsigned flags): s in A and X, flags at 4,s; the line's hash, 16 bits: h =
+; h * 33 + c for each character that counts, from 0. Some 40 cycles a character (C's was 125), 60 with flags.
+_dfp_linehash:
+        sta     r0
+        stx     r0+2
+        lda     4,s
+        sta     r1              ; the flags
+        stz     r2              ; the hash
+        ldy     #0
+        lda     r1
+        bne     @slow
+@fast:  lda     [r0],y
+        and     #$00FF
+        beq     @end
+        cmp     #10
+        beq     @end
+        sta     r3              ; the character
+        lda     r2
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        clc
+        adc     r2
+        clc
+        adc     r3
+        sta     r2
+        iny
+        bra     @fast
+@end:   lda     r2
+        rtl
+@slow:  lda     [r0],y
+        and     #$00FF
+        beq     @end
+        cmp     #10
+        beq     @end
+        iny
+        jsr     counts
+        bcs     @slow           ; a blank left out
+        sta     r3
+        lda     r2
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        clc
+        adc     r2
+        clc
+        adc     r3
+        sta     r2
+        bra     @slow
+
+; The character in A (not 0 or LF) as it counts under the flags in r1: carry set if it is a blank left out, else
+; carry clear and A the character, its case folded if asked. (A near subroutine: these functions' own.)
+counts:
+        pha
+        lda     r1
+        lsr     a
+        pla
+        bcc     @case
+        cmp     #' '
+        beq     @blank
+        cmp     #9
+        beq     @blank
+        cmp     #137
+        beq     @blank
+        cmp     #140
+        beq     @blank
+@case:  pha
+        lda     r1
+        and     #2
+        beq     @as
+        pla
+        cmp     #'a'
+        bcc     @kept
+        cmp     #'z'+1
+        bcs     @kept
+        sec
+        sbc     #$20
+@kept:  clc
+        rts
+@as:    pla
+        clc
+        rts
+@blank: sec
+        rts
+
+; int dfp_lineeq(const char *p, const char *q, unsigned flags): p in A and X, q at 4,s, flags at 8,s; 1 if the two
+; lines are the same under the flags, else 0. Some 30 cycles a character without flags.
+_dfp_lineeq:
+        sta     r0              ; p
+        stx     r0+2
+        lda     4,s
+        sta     r2              ; q
+        lda     6,s
+        sta     r2+2
+        lda     8,s
+        sta     r1              ; the flags
+        ldy     #0
+        lda     r1
+        bne     @slow
+@fast:  lda     [r0],y
+        and     #$00FF
+        cmp     #10
+        bne     @f1
+        lda     #0
+@f1:    sta     r3
+        lda     [r2],y
+        and     #$00FF
+        cmp     #10
+        bne     @f2
+        lda     #0
+@f2:    cmp     r3
+        bne     @no
+        cmp     #0
+        beq     @yes
+        iny
+        bra     @fast
+@yes:   lda     #1
+        rtl
+@no:    lda     #0
+        rtl
+        ; with flags: each pointer moved on by itself (a line never crosses a bank), Y kept 0
+@slow:  lda     [r0]
+        and     #$00FF
+        beq     @s1
+        cmp     #10
+        beq     @s0
+        inc     r0
+        jsr     counts
+        bcs     @slow
+        bra     @s1
+@s0:    lda     #0
+@s1:    sta     r3
+@sq:    lda     [r2]
+        and     #$00FF
+        beq     @s3
+        cmp     #10
+        beq     @s2
+        inc     r2
+        jsr     counts
+        bcs     @sq
+        bra     @s3
+@s2:    lda     #0
+@s3:    cmp     r3
+        bne     @no
+        cmp     #0
+        beq     @yes
+        bra     @slow

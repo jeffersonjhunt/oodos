@@ -58,7 +58,8 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 - **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change; below.
 - **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
   screen's colours (its dialog is laid out for a PC's screens); Save options, below.
-- **Window:** Tile side by side (Shift+F4), Tile stacked and Cascade, which arrange the open windows (below); Close
+- **Window:** Tile side by side (Shift+F4), Tile stacked and Cascade, which arrange the open windows (below); Compare,
+  Next difference (Alt+Down), Previous difference (Alt+Up) and End compare, which compare two of them (below); Close
   all; then the open windows, to choose one.
 - **Help:** help on EDIT's keys and menus, read from `EDIT.HLP` in its bundle, and About: Edit 1.0, where it came
   from, and its licence.
@@ -109,6 +110,28 @@ along the bottom of the screen, from the right, and the tiles go above them. No 
 by 4 rows of text, so past that, or past twelve windows, the rest stay behind the tiles. A window opened afterwards
 fills the screen as usual; choose the command again to take it in. Maximizing a tiled window and restoring it puts it
 back in its tile.
+
+## Comparing two files
+
+**Window, Compare...** compares the window you are in with another, line by line. Its dialog lists the other open
+windows (choose one and OK), or **File...** opens a file to compare with. **Ignore blanks** treats lines that differ
+only in their spaces and tabs as the same; **Ignore case**, lines that differ only in capitals.
+
+The two windows go side by side, yours on the left, and the lines that differ are coloured and marked in the window's
+left edge:
+
+- `*`, cyan: a changed line, with its partner on the other side;
+- `+`, green: a line only in this window;
+- `^`: the other window has lines here, just above this one, that this one lacks.
+
+The status bar says how many differences there are, or "Difference 2 of 5" while the cursor is in one.
+**Alt+Down** goes to the next difference and **Alt+Up** to the previous one, a few rows below the top of the window,
+with its marks shown reversed. The other window scrolls with the one you are in, so matching lines stay level.
+
+You can edit either file while comparing: the marks follow each change. Undo takes a change back, its marks too.
+**Compare again...** compares the two afresh (or another pair, or with other choices), and **End compare**, or closing
+either window, stops. Each file may have up to 8,000 lines. Two files with many differences are matched by their
+distinctive lines first, which is quick but can mark a few more lines than strictly differ.
 
 ## Saving
 

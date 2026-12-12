@@ -803,8 +803,14 @@ void WriteTextLine(WINDOW wnd, RECT *rcc, int y, BOOL reverse)
         if (*(unsigned char *)line == CHANGECOLOR)
             dif = 3;
     }
-    else
+    else    {
         SetStandardColor(wnd);
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/dflat-compare.md) a compared line's */
+        if (CompareOn)
+            CompareLineColor(wnd, y);
+#endif
+    }
     /* ------- display the line -------- */
     writeline(wnd, line+dif,
                 RectLeft(rc)+BorderAdj(wnd),

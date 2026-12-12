@@ -130,6 +130,17 @@ enum commands {
 	, ID_TILESIDE
 	, ID_TILESTACK
 	, ID_CASCADE
+	/* (the OO-2's port, hw/future/dflat-compare.md) the Window menu's
+	   Compare and the commands while comparing (compare.c), and the Compare
+	   dialog's controls, after the same */
+	, ID_COMPARE
+	, ID_NEXTDIFF
+	, ID_PREVDIFF
+	, ID_ENDCOMPARE
+	, ID_COMPARELIST
+	, ID_COMPAREFILE
+	, ID_IGNOREBLANKS
+	, ID_IGNORECASE
 #endif
 };
 

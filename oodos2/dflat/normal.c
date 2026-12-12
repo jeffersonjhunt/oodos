@@ -563,6 +563,12 @@ static void CloseWindowMsg(WINDOW wnd)
 {
     WINDOW cwnd;
     wnd->condition = ISCLOSING;
+#ifdef OODOS2
+    /* (the OO-2's port, hw/future/dflat-compare.md) closing either of two
+       compared windows ends the compare */
+    if (CompareOn)
+        CompareGone(wnd);
+#endif
     /* ----------- hide this window ------------ */
     SendMessage(wnd, HIDE_WINDOW, 0, 0);
 

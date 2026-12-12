@@ -75,6 +75,7 @@ void PrepArrangeItems(struct Menu *mnu, int closeall, int listed)
                 pd[i].Attrib |= INACTIVE;
         }
     }
+    PrepCompareItems(mnu, closeall, listed);
 }
 
 /* A document window of the application window: its child, not the menu bar or status bar, shown, not closing. */
@@ -235,6 +236,34 @@ static void Place(WINDOW wnd, RECT rc, BOOL shadow)
     wnd->wasCleared = FALSE;
     SendMessage(wnd, MOVE, RectLeft(rc), RectTop(rc));
     SendMessage(wnd, SIZE, RectRight(rc), RectBottom(rc));
+}
+
+/* Compare's two windows (compare.c) side by side, the first on the left, restored if minimized or maximized, in the
+   area above the icons; the other windows left as they are, behind them. */
+void ArrangePair(WINDOW app, WINDOW a, WINDOW b)
+{
+    WINDOW wnd;
+    RECT ca, ar;
+    struct grid g;
+    int icons = 0;
+    if (a->condition == ISMINIMIZED)
+        SendMessage(a, RESTORE, 0, 0);
+    if (b->condition == ISMINIMIZED)
+        SendMessage(b, RESTORE, 0, 0);
+    ca = ClientRect(app);
+    for (wnd = FirstWindow(app); wnd != NULL; wnd = NextWindow(wnd))
+        if (isDocument(wnd) && wnd->condition == ISMINIMIZED)
+            icons++;
+    ar = ca;
+    if (icons)
+        RectBottom(ar) -= ((icons + IconsAcross(ca) - 1) / IconsAcross(ca)) * ICONHEIGHT;
+    Grid(&g, 2, FALSE);
+    SendMessage(app, HIDE_WINDOW, 0, 0);
+    Place(a, TileRect(&g, ar, 0), FALSE);
+    Place(b, TileRect(&g, ar, 1), FALSE);
+    SendMessage(app, SHOW_WINDOW, 0, 0);
+    SendMessage(b, SETFOCUS, TRUE, 0);
+    SendMessage(a, SETFOCUS, TRUE, 0);
 }
 
 /* Window, Tile side by side (ID_TILESIDE), Tile stacked (ID_TILESTACK) or Cascade (ID_CASCADE). By Shift+F4

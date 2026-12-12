@@ -87,6 +87,9 @@ struct keys keys[] = {
 	{SHIFT_ALT_BS,	"Shift+Alt+BS"},
 	/* (hw/future/dflat-compare.md) Window, Tile side by side's */
 	{SHIFT_F4,	"Shift+F4"},
+	/* (hw/future/dflat-compare.md) Window, Next and Previous difference's */
+	{ALT_DN,	"Alt+Down"},
+	{ALT_UP,	"Alt+Up"},
 #endif
 	{-1,		NULL}
 };
