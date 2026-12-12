@@ -93,7 +93,7 @@ int main(void)
 {
     char *a, *from, *w;
     int qf, qt;
-    unsigned e, n;
+    unsigned e, te, n;
     static struct fs_info src;
 
     start(named());
@@ -112,12 +112,23 @@ int main(void)
             say_err(me, from, E_NOTFOUND);
         goto done;
     }
+    /* `to` first: a folder to move into, or a new name. The common case, a new name on the same volume, is renamed
+     * with no FS_INFO of `from`, which only said its error first; if the rename fails, the long way below asks it,
+     * and says what it always said. A card changed is said of `from`, as the long way's first call said
+     * it: only the first call after a change hears of it (the volume is dropped). */
+    te = info(to, &fi);
+    if (te == E_CHANGED && same_vol(from, to)) {
+        say_err(me, from, te);
+        goto done;
+    }
+    if (te == E_NOTFOUND && same_vol(from, to) && !fs_rename(from, to))
+        goto done;
     if ((e = info(from, &src)) != 0) {
         say_err(me, from, e);
         goto done;
     }
     scpy(dst, to, sizeof dst);
-    if (!info(to, &fi) && fi.kind == FSK_FOLDER && !(fi.id == src.id && same_vol(from, to)) && *leaf(from)) {
+    if (!te && fi.kind == FSK_FOLDER && !(fi.id == src.id && same_vol(from, to)) && *leaf(from)) {
         if ((e = addname(dst, leaf(from))) != 0) {  /* into a folder: the same name there */
             say_err(me, to, e);
             goto done;
