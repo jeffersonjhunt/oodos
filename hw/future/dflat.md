@@ -527,3 +527,32 @@ none skipped, the two windows level, the current one's mark reversed, the end st
 into and taken back by Undo, the line put in deleted, and Ignore blanks with Ignore case; End compare and closing
 either window; File... with one window, and the dialog's help; the times above.
 
+
+## Copying a difference across (OODOS 2.8) ##
+
+Milestone C of [dflat-compare.md](dflat-compare.md) (section 2; section 12 lists the choices made in the building):
+Copy to the right and Copy to the left, which make the current difference alike by putting one side's lines in place
+of the other's.
+
+- **The commands** `ID_COPYTORIGHT` and `ID_COPYTOLEFT` (after `ID_IGNORECASE`) reach `CompareCommand` as the other
+  compare commands do; `PrepCompareItems` enables them only while comparing. `MAXSELECTIONS` is 26 under `OODOS2`.
+- **The copy** (`compare.c`'s `copyacross`): the source and receiving windows by their places on the screen (right,
+  or lower), the difference by `atdiff`; the bytes of the receiving window's lines replaced by the source's in one
+  `UndoChange` (`UK_OTHER`), the text grown with `DFrealloc` as `PasteText` does, the line table built again, the
+  block let go. `CompareAfter` matches the region again after the event, as after any edit.
+- **Keys:** the port gives Alt and Shift with Left and Right `ALT_SHIFT_LEFT` and `ALT_SHIFT_RIGHT`; `keys.c` labels
+  them for the menus. `message.c` notes Alt as pressed only when it goes down, and `applicat.c` no longer notes it at
+  every shift change, so Shift let go before Alt after Alt+Shift+Right isn't taken for a tap of Alt (the menu bar).
+
+**Sizes** (EDIT's `EDIT.map`, against `main` at `6065e7c`): `compare.c` 23,137 bytes of `CODE5` (2,380 more); `CODE2`
+34 more (`message.c` 21, `applicat.c` 13); `CODE` 28 more (`oo2input.c`); `CODE3` unchanged; the data bank 1,005 more
+(the menus' two more slots, the items, `keys.c`'s labels). In use after it, in EDIT: `CODE2` 59,899 (5,637 free),
+`CODE3` 61,752 (3,784 free), `CODE5` 43,096 (22,440 free), the data bank 47,832 (17,704 free). `COMMAND.816` 366,196
+bytes (3,659 more).
+
+**Tested** in `test_oo2_dflat`: a changed line copied to the right, the two alike and the count one less; Undo in the
+window copied from takes nothing back, in the receiving one the whole copy; Copy to the left with no lines on the right
+deletes the left's line put in, and with lines only on the right puts them in on the left; stacked, Right copies from
+the upper window to the lower; into EDIT `-R` nothing is copied, by the key or the menu. In the Mac app: two files
+merged by the Window menu and, with Settings ▸ Keyboard's Option-arrows off, by Option+Shift with the arrows; Ctrl+Z
+in the receiving window.
