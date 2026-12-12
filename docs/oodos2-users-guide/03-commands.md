@@ -985,7 +985,8 @@ A file keeps the date and time in the archive. An archive made on an OO-2 brings
 flags, and a bundle (an `.APP` folder) is a bundle again; from another system, a file read-only there is locked
 here, and hidden is hidden. A name written in UTF-8 (as a Mac, Windows or Linux writes one) becomes OODOS's Latin-1,
 a letter and its accent written apart (as a Mac does) taken together, and a character Latin-1 hasn't becomes `_`; a
-name not marked as UTF-8 is read as the PC's old character set. A Mac's `__MACOSX` folder (its own copies of
+name not marked as UTF-8 is still read as UTF-8 if it is UTF-8 and came from a system other than MS-DOS (a Mac's
+`ditto` doesn't mark its names), else as the PC's old character set. A Mac's `__MACOSX` folder (its own copies of
 details OODOS doesn't keep) is passed over.
 
 For safety, an entry whose path starts with `/`, names a volume (`SYSTEM:X.TXT`) or goes up out of `folder` with `..`

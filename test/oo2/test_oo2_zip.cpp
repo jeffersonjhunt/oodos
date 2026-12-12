@@ -226,6 +226,7 @@ TEST(python_archives)
     CHECK(shows(o, "3 files, "));
     o = m.cmd("UNZIP Z:/PY/MAC Z:/M");
     CHECK(shows(o, "bytes unzipped to Z:/M/Folder/Caf\xE9.txt"));
+    CHECK(shows(o, "bytes unzipped to Z:/M/Folder/Na\xEFve.txt")); // (UTF-8 without the flag, as ditto writes it)
     CHECK(hasnt(o, "__MACOSX"));
     o = m.cmd("UNZIP Z:/PY/FAR Z:/F");
     CHECK(shows(o, "2 files, "));

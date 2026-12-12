@@ -15,7 +15,8 @@ On the volume:
     /PY/DESC.ZIP             written to a stream that can't seek, so each entry's CRC and sizes follow its data in a
                              data descriptor
     /PY/MAC.ZIP              as a Mac's Archive Utility makes one: data descriptors, a name decomposed (e and an
-                             accent after it), and a __MACOSX folder of AppleDouble files
+                             accent after it), and a __MACOSX folder of AppleDouble files; and a UTF-8 name without
+                             the flag for it, as macOS's ditto writes one
     /PY/EVIL.ZIP             paths UNZIP refuses (../, /, a volume's name, a/../../) among two it expands
     /PY/FAR.ZIP              200 KB of text, and matches reaching back 32 KB, deflated by zlib at level 9
     /PY/BAD.ZIP              a stored entry with a byte changed: its CRC is wrong
@@ -40,6 +41,21 @@ def entry(z, name, data, method=zipfile.ZIP_DEFLATED, when=WHEN, system=None, at
     if attr is not None:
         i.external_attr = attr
     z.writestr(i, data)
+
+
+def unflag(a, name):
+    """The archive a with the UTF-8 flag cleared on the entry named name (bytes), in its local and central headers,
+    as macOS's ditto writes a UTF-8 name."""
+    a = bytearray(a)
+    for sig, at in ((b"PK\x03\x04", 26), (b"PK\x01\x02", 28)):
+        i = a.find(sig)
+        while i >= 0:
+            n = int.from_bytes(a[i + at:i + at + 2], "little")
+            if a[i + at + (4 if at == 26 else 18):][:n] == name:
+                f = 6 if at == 26 else 8
+                a[i + f + 1] &= ~0x08 & 0xFF
+            i = a.find(sig, i + 4)
+    return bytes(a)
 
 
 class NoSeek(io.RawIOBase):
@@ -118,8 +134,10 @@ def main():
         entry(z, "__MACOSX/Folder/", b"", system=3)
         entry(z, "__MACOSX/Folder/._Café.txt", b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        " + bytes(64),
               system=3)
-    archives["MAC.ZIP"] = bytes(s.b)
+        entry(z, "Folder/Nai\u0308ve.txt", b"no flag\n", system=3, attr=0o100644 << 16)
+    archives["MAC.ZIP"] = unflag(bytes(s.b), "Folder/Nai\u0308ve.txt".encode())
     expect("MAC", "Folder/Café.txt", text[:3000])
+    expect("MAC", "Folder/Naïve.txt", b"no flag\n")
     expect("MAC", "Folder/plain.txt", b"plain\n")
 
     b = io.BytesIO()

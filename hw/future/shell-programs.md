@@ -838,3 +838,94 @@ deepest each used was 73 bytes (SETTYPE) to 158 (TYPE of a pattern) of the 1,024
 column 80 is 2.9's.
 
 A measurement, reported, not pinned.
+
+### Milestone 4, as built (`feat/zip`) ###
+
+- **The programs:** ZIP (`zip.c`) and UNZIP (`unzip.c`) in `oodos2/cmds/`, each with the shell's 1 KB stack, on every
+  card the tests and `make -C oodos2 card` make. Their forms are section 5's: `ZIP archive path... [-0] [-Y]` and
+  `UNZIP archive [folder] [-L] [-Y]`. **The shell 11** has them in `cmds.c`'s table of programs; chapter 3 has their
+  entries, which make `HELP ZIP` and `HELP UNZIP`. No interface grew.
+- **DEFLATE, our own** (`zcodec.h`), as section 5 recommends, written from what RFC 1951 and PKWARE's format note say
+  the formats are: `inflate.c` (stored, fixed and dynamic blocks; a 9-bit table for the codes, longer ones a bit at a
+  time; a 64 KB window, one bank, so a 32 KB reach back from anywhere in it), `deflate.c` (a 64 KB ring of input, a
+  12-bit hash of three bytes, chains reaching back 8 KB, 32 candidates or 8 once a match of 8 is held, a match of 64
+  ending the search, lazy matching; each block of up to 4,096 symbols written stored, with the fixed codes or with
+  its own, whichever is smallest, its own lengths limited to 15 bits). 8,192 symbols a block made text under 0.5%
+  smaller and didn't fit the data bank. `ztables.c` holds the format's length and distance tables.
+- **The hot loops in assembly:** `zcrc.s` (CRC-32, a table split into its words, made at assembly time, as
+  `fs/crc.s`), `zinf.s` (a block's codes: the bit reader, the table decode, the copy by MVN in the window's bank) and
+  `zdef.s` (the match search, which tests two bytes at the best length first; the hash chains; the bit writer and a
+  block's symbols put out). `zcore.c` is the same in C, which the host's tests build. `oodos2/lib`'s Makefile and
+  `oocc.sh prog816` take a `.s` among a program's sources.
+- **The extra field `$4F4F`, checked:** the format note's lists of extra-field IDs (PKWARE's own, its section 4.5.2,
+  and the third parties', 4.6.1; APPNOTE 6.3.11 of 2026-11-06) don't use `$4F4F`; the nearest is `$4F4C` (Xceed's
+  original location field). The ID isn't registered with PKWARE; the note invites registrations, which is the
+  owner's to decide. Its bytes are section 5's: a version (1), the type, the creator and the flags.
+- **Names, found on the way:** macOS's `ditto` (checked on macdev) writes UTF-8 names without the format's flag for
+  them, and decomposed (an `e` with the accent after it). UNZIP reads a name without the flag as UTF-8 when it is
+  UTF-8 and the archive's system isn't MS-DOS, else as code page 437, as section 5 has it; a flagged name, or one with
+  Info-ZIP's Unicode path field whose CRC matches, is UTF-8. Accents after a letter are composed to Latin-1.
+- **What a user would notice:** ZIP and UNZIP are new; VER says the shell 11; `HELP ZIP` and `HELP UNZIP`. A folder
+  zipped on the OO-2 opens on a Mac (checked with its `unzip -t` and `ditto -x -k`), and one made on a Mac expands
+  here without its `__MACOSX`. A bundle zipped and unzipped on the OO-2 is a bundle again. ZIP is slow on text (6 KB
+  a second, below); `-0` stores at 33.
+- **Tests:** `test_oo2_zip`. On the host, `zip_host.py` builds the codec with `zcore.c` (`zhost`) and runs it against
+  Python's zlib both ways: 17 inputs (empty, a byte, runs, 200 KB of zeros, incompressible, text, matches reaching
+  back 32 KB and exactly 32 KB, the ring's turn, SHELL.816), zlib's streams at ten levels, windows and strategies,
+  damaged and cut streams refused. On the emulator, `zipcard.img` with `ZIPS.IMG` (`progs/mkzips.py`): a folder with a
+  bundle, a locked and hidden file, an empty file, noise and `Café Menu.txt` zipped, the archive read by `zipfile`
+  (`zip_check.py`: bytes, CRCs, dates, the UTF-8 flag, made by MS-DOS, the attributes and `$4F4F`) and unzipped back
+  the same (bytes, type, creator, flags and dates, by `oofs`), the bundle then run; Python's archives (folders, a
+  stored entry, a flagged name and one in code page 437; data descriptors; a Mac's, with `__MACOSX`, a decomposed
+  name and an unflagged UTF-8 one; 200 KB at level 9 with matches 32 KB back) unzipped to what the host says they
+  hold; `EVIL.ZIP`'s `/`, `SYSTEM:`, `../` and `a/../../` refused with the rest expanded; a damaged entry said; `-L`;
+  `-0`; both questions and `-Y`; the 100 KB text, timed.
+
+**Measured** (the gate's ooe-6502 build `7fe583e4e`, kit `oo2/0.11`, `zipcard.img`; Return to the prompt, the
+machine's own time; a 100,000-byte text made of the User's Guide, on an OOFS volume of 1 KB blocks):
+
+| | Time | Speed |
+|---|---|---|
+| `ZIP` the text (deflated to 35,350) | 16.1 s | 6.1 KB/s |
+| `ZIP -0` (stored) | 3.0 s | 33 KB/s |
+| `UNZIP` it | 4.3 s | 23 KB/s |
+| `UNZIP` 270 KB of Python's (level 9) | 10.0 s | 27 KB/s |
+
+ZIP's time, by where the CPU was (sampled every 997 cycles): the match search 37% (most of it passing over
+candidates), the chains 10%, the parse in C 10%, the rest of the C (blocks, codes, counting) 10%, the bit writer and
+the symbols put out 7%, CRC-32 3%, the kernel and the card 23%. The same ZIP with `zcore.c` in place of the assembly took 30.5 s: the assembly
+halves it. A chain of 8 (`GOOD` 4) took 13.6 s and made the text 5% larger; 16, 1.5% larger. Section 5's 15-25 KB a
+second was an estimate for a parse in assembly too; this one is in C. UNZIP's: the kernel and the card 39%, CRC-32
+14%, `zinf.s` 31%, `inflate.c` 11%.
+
+**Compression** against zlib at level 6 (raw DEFLATE, 32 KB window; ours, 8 KB):
+
+| File | Bytes | Ours | zlib -6 | Ours / zlib |
+|---|---|---|---|---|
+| the 100 KB text | 100,000 | 35,208 | 32,086 | 110% |
+| SHELL.816 | 31,850 | 14,212 | 14,430 | 98.5% |
+| `shell-programs.md` | 62,072 | 25,668 | 23,152 | 111% |
+| `03-commands.md` | 36,117 | 12,314 | 11,543 | 107% |
+| `deflate.c` | 14,613 | 4,796 | 4,716 | 102% |
+
+**Memory in use** while each runs (STATUS's free memory a second into a job, against before): **ZIP 159 KB** (its
+program 314 pages, 78 KB, most of it the data bank's chains, symbols and buffers; the 64 KB ring, a bank; the central
+directory's first 16 KB block); **UNZIP 100 KB** (141 pages, 35 KB; the 64 KB window). Section 5's estimates, 50 and
+40 KB, counted the codec's buffers only.
+
+**Sizes** (pages as the loader gives them):
+
+| | File | Code | Library code | Constants, data and BSS | Pages in use |
+|---|---|---|---|---|---|
+| ZIP | 33,080 | 23,782, 93 | 715, 3 | 55,664, 218 | 314 |
+| UNZIP | 30,723 | 20,904, 82 | 929, 4 | 13,836, 55 | 141 |
+
+Of the code, the codec: `deflate.c` 7,420 and `zdef.s` 842; `inflate.c` 3,470 and `zinf.s` 1,047; `zcrc.s` 137 (and
+its 1 KB table); section 5 estimated 10-14 KB both ways. **On the card** the two files take 63,803 bytes; `SYSTEM.OOF`
+(2 MB) has 503 KB free where main's (`fb7d0b9`) has 570.
+
+**Left out:** reading a Mac's type and creator out of `__MACOSX` (section 5: later), the attribute stream (question
+10), ZIP64, encryption and archives on many disks (UNZIP says so). ZIP's speed is as measured above; a faster parse
+would be the parse loop in assembly too.
+
+A measurement, reported, not pinned.

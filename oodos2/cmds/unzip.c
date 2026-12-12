@@ -16,7 +16,9 @@
  *
  * Names: with the UTF-8 flag (or a Unicode path field whose CRC matches the name) a name is UTF-8, taken to Latin-1,
  * OOFS's names, a letter and an accent after it (as a Mac writes them) made the one letter, and any character
- * Latin-1 hasn't made "_"; without it, the PC's old code page (437), mapped to Latin-1 where it has the character.
+ * Latin-1 hasn't made "_". Without the flag, a name from a system other than MS-DOS that is UTF-8 is read as UTF-8
+ * all the same (macOS's ditto sets no flag); any other, as the PC's old code page (437), mapped to Latin-1 where it
+ * has the character.
  * Our extra field gives back the type, creator and flags (a bundle is a bundle again); without it, an archive made
  * on MS-DOS or Windows gives its read-only, hidden, system and archive bits. Each file's date is its entry's; each
  * folder's flags and date are set last, after what went in it. */
@@ -206,6 +208,25 @@ static unsigned put_latin1(unsigned o, unsigned long u)
 }
 
 /* raw's name into name, Latin-1. 0, or 1 if it is too long. */
+/* The n bytes at s are UTF-8, with at least one character from 0x80 up: a name without the format's flag for it,
+ * from a system other than MS-DOS (macOS's own ditto writes them so), is read as UTF-8 if it is, else as code page
+ * 437. */
+static int utf8(const uint8_t *s, unsigned n)
+{
+    unsigned i = 0, k, wide = 0;
+
+    while (i < n) {
+        k = s[i] < 0x80u ? 0 : s[i] >= 0xF8u ? 9 : s[i] >= 0xF0u ? 3 : s[i] >= 0xE0u ? 2 : s[i] >= 0xC2u ? 1 : 9;
+        if (k == 9)
+            return 0;
+        wide |= k;
+        for (i++; k; k--, i++)
+            if (i >= n || (s[i] & 0xC0u) != 0x80u)
+                return 0;
+    }
+    return wide != 0;
+}
+
 static unsigned latin1(void)
 {
     unsigned i = 0, o = 0, n = nlen, k, l;
@@ -223,7 +244,7 @@ static unsigned latin1(void)
             rec[ZC_FLAGS + 1] |= ZF_UTF8 >> 8;
         }
     }
-    if (!(get16(rec + ZC_FLAGS) & ZF_UTF8)) {
+    if (!(get16(rec + ZC_FLAGS) & ZF_UTF8) && (rec[ZC_MADEBY + 1] == 0 || !utf8(s, n))) {
         for (; i < n; i++)
             o = put_latin1(o, s[i] < 0x80u ? s[i] : cp437[s[i] - 0x80u]);
     } else
