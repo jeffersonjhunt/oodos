@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <random>
 #include <algorithm>
 #include <string>
@@ -3534,6 +3535,207 @@ TEST(compare_on_the_host_matches_every_other_line_changed_line_for_line)
     CHECK(check_diffs(lines_of(t), lines_of(u), 0, &moved).empty());
     CHECK(moved == 2000);
     CompareStop();
+}
+
+// ---- Compare by a program's key (hw/future/dflat-compare.md, milestone D): Basic's line numbers ---------------------
+//
+// A key as Basic gives it: the digits a line starts with (blanks before them allowed), up to 65529, and the blanks
+// after them its characters; none otherwise.
+
+namespace
+{
+    unsigned basic_key(const char *line, unsigned *skip)
+    {
+        unsigned i = 0, n = 0, d = 0;
+        while (line[i] == ' ')
+            ++i;
+        while (line[i] >= '0' && line[i] <= '9' && n <= 65529)
+            n = n * 10 + static_cast<unsigned>(line[i++] - '0'), ++d;
+        if (d == 0 || n > 65529)
+            return CK_NONE;
+        while (line[i] == ' ')
+            ++i;
+        *skip = i;
+        return n;
+    }
+    unsigned number_of(const std::string &l)
+    {
+        unsigned skip = 0;
+        return basic_key(l.c_str(), &skip);
+    }
+    /// A tidy program: n lines numbered in order from a random start and step, their statements from a small stock.
+    std::vector<std::string> program(std::mt19937 &rng, unsigned n)
+    {
+        const char *stmt[] = {"PRINT X", "GOTO 10", "RETURN", "X = X + 1", "NEXT I", "END", "REM", "GOSUB 1000"};
+        std::vector<std::string> v;
+        unsigned at = 1 + rng() % 20;
+        for (unsigned i = 0; i < n; ++i, at += 1 + rng() % 15)
+            v.push_back(std::to_string(at) + " " + stmt[rng() % 8]);
+        return v;
+    }
+} // namespace
+
+// Guards what a Basic user reads from the marks: line 120 edited is one changed line against 120, a line put in only
+// on its side, one taken out only on the other, and lines without a number between numbered ones matched by text.
+TEST(compare_by_key_on_the_host_pairs_lines_by_their_numbers)
+{
+    CompareKeyed(basic_key, "Match lines by ~number:");
+    Doc a("100 PRINT A\n110 GOSUB 200\n120 PRINT B\n130 END\n140 REM\n150 STOP\n"),
+        b("100 PRINT A\n110 GOSUB 200\n120 PRINT C\n130 END\n135 REM NEW\n140 REM\n150 STOP\n");
+    REQUIRE(CompareStart(&a.w, &b.w, CF_KEY));
+    std::vector<Diff> d = diffs();
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].a == 2 && d[0].na == 1 && d[0].b == 2 && d[0].nb == 1); // 120: changed, against 120
+    CHECK(d[1].a == 4 && d[1].na == 0 && d[1].b == 4 && d[1].nb == 1); // 135: only on the right
+    CompareStop();
+    // By number, a line whose text is the same as another number's isn't paired with it: 120 PRINT A, put in, is only
+    // on its side, and 100's partner is 100.
+    Doc c("100 PRINT A\n110 END\n"), e("100 PRINT B\n110 END\n120 PRINT A\n");
+    REQUIRE(CompareStart(&c.w, &e.w, CF_KEY));
+    d = diffs();
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].a == 0 && d[0].na == 1 && d[0].b == 0 && d[0].nb == 1);
+    CHECK(d[1].a == 2 && d[1].na == 0 && d[1].b == 2 && d[1].nb == 1);
+    CompareStop();
+    // Unnumbered lines in the gaps, matched by text; a number twice on one side is no pair, its lines by text too.
+    Doc f("10 A\nplain\nother\n20 B\n20 B\n30 C\n"), g("10 A\nplain\nnew\n20 B\n30 C\n");
+    REQUIRE(CompareStart(&f.w, &g.w, CF_KEY));
+    unsigned moved = 0;
+    CHECK(check_diffs(lines_of(f.text()), lines_of(g.text()), 0, &moved).empty());
+    CHECK(moved == 3); // other / new, and one 20 B
+    CompareStop();
+    CompareKeyed(nullptr, nullptr);
+}
+
+// Guards the renumbered copy: by text with the numbers set aside (CF_SKIPKEY) it matches line for line, only the
+// lines whose GOTO's target moved marked; by number nearly every line is changed; with no key given, CF_SKIPKEY
+// changes nothing.
+TEST(compare_by_text_on_the_host_sets_the_numbers_aside_for_a_renumbered_copy)
+{
+    CompareKeyed(basic_key, "Match lines by ~number:");
+    Doc a("5 PRINT 1\n7 PRINT 2\n9 GOTO 5\n11 END\n"), b("10 PRINT 1\n20 PRINT 2\n30 GOTO 10\n40 END\n");
+    REQUIRE(CompareStart(&a.w, &b.w, CF_SKIPKEY));
+    std::vector<Diff> d = diffs();
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].a == 2 && d[0].na == 1 && d[0].b == 2 && d[0].nb == 1);
+    CompareStop();
+    REQUIRE(CompareStart(&a.w, &b.w, CF_KEY));
+    d = diffs();
+    REQUIRE(d.size() == 1);
+    CHECK(d[0].na == 4 && d[0].nb == 4);
+    CompareStop();
+    // ignore case and blanks after the number too: "5 print  1" is "10 PRINT 1"
+    Doc c("5 print  1\n"), e("10 PRINT 1\n");
+    REQUIRE(CompareStart(&c.w, &e.w, CF_SKIPKEY | CF_CASE | CF_BLANKS));
+    CHECK(CompareCount() == 0);
+    CompareStop();
+    CompareKeyed(nullptr, nullptr);
+    REQUIRE(CompareStart(&a.w, &b.w, CF_SKIPKEY));
+    CHECK(CompareCount() == 1);
+    CHECK(diffs()[0].na == 4);
+    CompareStop();
+}
+
+// Guards the pairing by number on seeded random tidy programs, edited as a user would (a line's statement changed, a
+// line taken out, a new number put in), whole and then as the edits are made one by one (the region matched again
+// each time): every line unmarked is the same as its partner, in step; every number on both sides with the same
+// statement is unmarked, its partner the same number; every number on both sides with another statement is marked
+// on both.
+TEST(compare_by_key_on_the_host_pairs_seeded_random_programs_by_number)
+{
+    const unsigned seed = undo_seed();
+    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
+    std::mt19937 rng(seed);
+    CompareKeyed(basic_key, "Match lines by ~number:");
+    auto holds = [](const std::vector<std::string> &A, const std::vector<std::string> &B) -> std::string {
+        std::string why = check_diffs(A, B, 0);
+        if (!why.empty())
+            return why;
+        const std::vector<Diff> d = diffs();
+        std::map<unsigned, unsigned> inb;
+        for (unsigned j = 0; j < B.size(); ++j)
+            inb[number_of(B[j])] = j;
+        // each line's partner, or -1 if it is in a difference
+        std::vector<int> partner(A.size(), -1);
+        std::vector<bool> markedb(B.size(), false);
+        unsigned i = 0, j = 0;
+        for (const Diff &k : d)
+        {
+            for (; i < k.a; ++i, ++j)
+                partner[i] = static_cast<int>(j);
+            for (unsigned x = 0; x < k.nb; ++x)
+                markedb[k.b + x] = true;
+            i = k.a + k.na;
+            j = k.b + k.nb;
+        }
+        for (; i < A.size(); ++i, ++j)
+            partner[i] = static_cast<int>(j);
+        for (unsigned x = 0; x < A.size(); ++x)
+        {
+            const auto it = inb.find(number_of(A[x]));
+            if (it == inb.end())
+                continue;
+            if (A[x] == B[it->second] && partner[x] != static_cast<int>(it->second))
+                return "line " + A[x] + " isn't paired with its number";
+            if (A[x] != B[it->second] && (partner[x] >= 0 || !markedb[it->second]))
+                return "line " + A[x] + " against " + B[it->second] + " isn't marked on both sides";
+        }
+        return "";
+    };
+    for (int run = 0; run < 40; ++run)
+    {
+        const std::vector<std::string> A = program(rng, 1 + rng() % (run < 30 ? 80 : 400));
+        std::vector<std::string> B = A;
+        Doc a(join(A)), b(join(B));
+        REQUIRE(CompareStart(&a.w, &b.w, CF_KEY));
+        REQUIRE(CompareCount() == 0);
+        const unsigned edits = 1 + rng() % (run % 4 == 0 ? 200 : 12);
+        for (unsigned e = 0; e < edits; ++e)
+        {
+            const unsigned k = rng() % 3, at = static_cast<unsigned>(rng() % B.size());
+            if (k == 0)
+            {
+                // a statement changed, its number kept
+                const unsigned n = number_of(B[at]);
+                B[at] = std::to_string(n) + " PRINT " + std::to_string(rng() % 1000);
+            }
+            else if (k == 1 && B.size() > 1)
+                B.erase(B.begin() + at);
+            else
+            {
+                // a new number between two, if there is one
+                const unsigned lo = at ? number_of(B[at - 1]) : 0, hi = number_of(B[at]);
+                if (hi - lo > 1)
+                    B.insert(B.begin() + at, std::to_string(lo + 1 + rng() % (hi - lo - 1)) + " REM " +
+                                                 std::to_string(rng() % 1000));
+            }
+            // made in b as the edit box makes it: the whole line put in place of the old text's
+            ++UndoSerial;
+            const std::string old = b.text(), now = join(B);
+            size_t p = 0;
+            while (p < old.size() && p < now.size() && old[p] == now[p])
+                ++p;
+            size_t q = 0;
+            while (q < old.size() - p && q < now.size() - p && old[old.size() - 1 - q] == now[now.size() - 1 - q])
+                ++q;
+            b.change(static_cast<unsigned>(p), static_cast<unsigned>(old.size() - p - q),
+                     now.substr(p, now.size() - p - q), UK_OTHER);
+            REQUIRE(b.text() == now);
+            REQUIRE(CompareSync() >= 0);
+            const std::string why = holds(A, B);
+            if (!why.empty())
+                std::printf("  run %d, edit %u, after the region's match: %s\n", run, e, why.c_str());
+            CHECK(why.empty());
+        }
+        CompareStop();
+        REQUIRE(CompareStart(&a.w, &b.w, CF_KEY));
+        const std::string why = holds(A, B);
+        if (!why.empty())
+            std::printf("  run %d, whole: %s\n", run, why.c_str());
+        CHECK(why.empty());
+        CompareStop();
+    }
+    CompareKeyed(nullptr, nullptr);
 }
 
 // ---- EDIT's Compare (hw/future/dflat-compare.md, milestone B) ------------------------------------------------------

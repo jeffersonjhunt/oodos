@@ -556,3 +556,39 @@ deletes the left's line put in, and with lines only on the right puts them in on
 the upper window to the lower; into EDIT `-R` nothing is copied, by the key or the menu. In the Mac app: two files
 merged by the Window menu and, with Settings ▸ Keyboard's Option-arrows off, by Option+Shift with the arrows; Ctrl+Z
 in the receiving window.
+
+## Comparing by a program's key (OODOS 2.8) ##
+
+For milestone D of [dflat-compare.md](dflat-compare.md) (Basic's compare; section 13 there): section 2's "In Basic: by
+line number or by text", the part of the matching a program supplies. D-Flat knows nothing of BASIC; EDIT gives no
+key and is as before.
+
+- **`CompareKeyed(key, label)`** (`dflat.h`), called once by the program: `key(line, &skip)` gives a line's key, or
+  `CK_NONE`, and in `skip` the characters it takes at the line's start; `label` is the dialog's check box for it
+  (Basic's "Match lines by ~number:").
+- **The dialog** has the box (`ID_COMPAREKEY`, after `ID_COPYTOLEFT`) only with a key: its two controls are
+  `CompareDB`'s last, and without a key the first is made the controls' end (class 0), the dialog a row shorter.
+  On at first, then kept for the session as the other boxes are. On gives `CF_KEY`, off `CF_SKIPKEY`.
+- **`CF_KEY`** (`compare.c`'s `bykey`, from `region`): the region's lines whose key is once on each side are paired,
+  the longest chain of pairs in order on both kept (patience sorting, as the anchors), and in order each gap before
+  a pair is matched by text (the head and tail, Myers, the anchors), then the pair itself: alike, the same; else one
+  line changed against one. A re-match after an edit goes through `region` too, so it pairs by key the same way.
+- **`CF_SKIPKEY`**: a line is hashed and confirmed from past its key's characters (`cmpline`), so two programs that
+  differ only by their numbers match line for line.
+- **The count for the program:** `CompareWhere(wnd, &count)` gives the difference at `wnd`'s cursor (-1 none, -2 if
+  `wnd` isn't one of the two) and the count; with `CompareOwnStatus` set, `CompareStatus` leaves the program's status
+  text alone, for a program that lays out its own status line (Basic's line and column are at its right).
+- **What the marks can show:** a difference is a block with an alike line on each side of it, so a changed line next
+  to a line only on one side is one block, marked changed on both sides (`*`), as in any compare.
+
+**Sizes** (EDIT's `EDIT.map`, against `main` at `fb7d0b9`): `CODE5` 2,630 bytes more (45,726 in use, 19,810 free),
+the data bank 28 more (the box's two controls, the switches), `COMMAND.816` 369,376 bytes (3,180 more). The rest
+unchanged.
+
+**Tested** in `test_oo2_dflat`, on the host: by number, line 120 edited one changed line against 120, a line put in
+only on its side, a line with another number's text not paired with it, unnumbered lines and a number twice matched by
+text between pairs; by text with the numbers set aside, a renumbered copy matched line for line with only the moved
+`GOTO` marked, by number every line changed, and without a key `CF_SKIPKEY` doing nothing; seeded random tidy
+programs, edited a line at a time and matched again by region, then whole: every number on both sides with the same
+statement unmarked and paired with its number, with another statement marked on both. EDIT's compare cases as they
+were. Basic's dialog and status are oobasic's `ob_ide`.
