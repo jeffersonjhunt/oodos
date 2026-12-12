@@ -373,7 +373,7 @@ at `cba9da4` (the pin), ooe-6502 `7fe583e4e` (the kit `oo2/0.11`).
   letter of the words (29 of them) and a record for each page (its text's place and height, its title's offset), so
   HELP reads a book's head when it starts and seeks straight to what a lookup needs: no title or table is walked to
   find a word or show a page. A first layout that walked them took HELP DIR 0.78 s to its first line on the card,
-  HELP PRINT 1.05 s; this one 0.57 s each (below). The block is 2,613 bytes in `OODOS.HLP`, 6,576 in `EDIT.HLP`
+  HELP PRINT 1.05 s; this one 0.57 s each (below). The block is 2,635 bytes in `OODOS.HLP`, 6,576 in `EDIT.HLP`
   (31,174 bytes became 37,746) and 13,628 in `BASIC.HLP` (111,511 became 125,135). Both files are what they were up
   to the table's end, byte for byte, and end with the table's offset as before (checked on the files built from
   `main` and from this branch).
@@ -386,7 +386,7 @@ at `cba9da4` (the pin), ooe-6502 `7fe583e4e` (the kit `oo2/0.11`).
   then the topics by chapter), the 26 commands, and 20 topics. A topic's words are its anchor's, its heading's before
   any `:`, and a marker's, `<!-- help: WORD, WORD -->`, never a command's name; three markers were added (Typing a
   line: `KEYS`, `EDITING`; Jobs: `BACKGROUND`; Volumes and paths: `VOLUMES`, `PATHS`). A phrase is a word too
-  (`HELP volumes and paths`): HELP joins its words with spaces. `OODOS.TXT` is 50,718 bytes, `OODOS.HLP` 35,410.
+  (`HELP volumes and paths`): HELP joins its words with spaces. `OODOS.TXT` is 50,734 bytes, `OODOS.HLP` 35,432.
 - **HELP** (`oodos2/cmds/help.c`, with `files.c` and `pager.c`, DIR's stop after a screenful moved out of `dir.c` for
   both): `HELP.816`, 24,385
   bytes, in the shell's programs table (commands first), out of its built-ins. The books: `/System/Help/OODOS.HLP`
@@ -413,7 +413,7 @@ at `cba9da4` (the pin), ooe-6502 `7fe583e4e` (the kit `oo2/0.11`).
   mkhelp.py does, so a build tree kept from before keeps the old file (a fresh build is right). Its fix is oobasic's.
 
 **The sizes:** on the card `make -C oodos2 card` makes, `SYSTEM.OOF` in use went from 1,245 KB to 1,325 KB (80 KB:
-`HELP.816` 24,385 bytes, `OODOS.HLP` 35,410, the blocks in `EDIT.HLP` and `BASIC.HLP` 20,204), against section 6's
+`HELP.816` 24,385 bytes, `OODOS.HLP` 35,432, the blocks in `EDIT.HLP` and `BASIC.HLP` 20,204), against section 6's
 estimate of 75-100 KB.
 
 **The times** (that card, on the emulator, from Return; the median of 4, each within 25 ms of it):
