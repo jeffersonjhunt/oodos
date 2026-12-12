@@ -43,6 +43,7 @@
         .include "kernel.inc"
 
 ATTR_K          = $07                  ; the console's colours: light grey on black
+ATTR_CUR        = $70                  ; (2.8) the cursor's cell: the colours swapped
 ROWS            = 30
 COLS            = 80
 PITCH           = COLS * 2             ; a row's bytes: a character and its attribute a cell
@@ -71,6 +72,7 @@ c_b:            .res    1              ; k_putc's byte for COM1
 c_inl:          .res    1              ; bit 7: a console write's line being copied: a BEL is counted, not rung
 c_bel:          .res    1              ;   the bells counted, rung once the lock is dropped
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
+c_noscr:        .res    1              ; (2.8) bit 7: k_putc's bytes to COM1 alone (CON_CLEAR's sequence)
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
 cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FSK_STREAM's block, and
 cf_b:           .res    1              ;   the byte read: under the file lock
@@ -129,8 +131,12 @@ k_putc:
 :       jsr     snd_bell
 @scr:   bit     sc_on
         bpl     :+
+        bit     c_noscr
+        bmi     :+
+        jsr     scr_hide               ; (2.8) the cursor's cell moves with it
         lda     3,s
         jsr     scr_putc
+        jsr     scr_show
 :       plx
         pla
         rts
@@ -408,6 +414,42 @@ cw_to:  tax
         clc
         rts
 
+; CON_CLEAR: (2.8, interface 4) the screen cleared, its cursor home, and COM1 sent ESC [ H ESC [ 2 J, which a
+; terminal takes as home and clear: as a line is written (cw_run, its kind $8000: the sequence to COM1 alone, then
+; scr_cls, under the console lock), so it never lands inside another's line. While a program holds the display only
+; COM1's terminal is cleared (the screen isn't the console's: sc_on); with the output stream a file, nothing. A 0.
+con_clear:
+        .a16
+        .i16
+        ldx     K_CUR
+        lda     a:PR_STDOUT,x
+        bne     @done                  ; a file can't be cleared
+        A8
+        jsr     c_canq
+        A16
+        bcs     @lines
+        A8                             ; (the polled way)
+        lda     #$80
+        sta     c_noscr
+        ldx     #.loword(s_clear)
+        jsr     k_puts
+        stz     c_noscr
+        jsr     scr_cls
+        A16
+        bra     @done
+@lines: pea     ^s_clear               ; its bank
+        pea     .loword(s_clear)       ; its address
+        pea     $8000                  ; a string, COM1's alone, then the screen cleared
+        pea     0                      ; written
+        jsr     cw_run
+        plx
+        plx
+        plx
+        plx
+@done:  lda     #0
+        clc
+        rts
+
 ; cw_run: the console write whose frame is under the return address: 3,s the characters written so far, 5,s 1 for
 ; one character (CON_OUT's) or 0 for a string, 7,s the line's address, 9,s its bank. Written line by line (above),
 ; the frame's count kept up. A the characters written (carry clear); Break or a kill while it waited ends it early,
@@ -632,6 +674,7 @@ cw_scan:
         and     #$00FF
         sta     cw_p + 2
         lda     7,s
+        and     #1                     ; (CON_CLEAR's $8000: a string)
         beq     @str
         lda     5,s
         eor     #1                     ; (0 written: 1; then 0)
@@ -659,12 +702,17 @@ cw_scan:
 
 ; cw_copy: cw_n characters from cw_p to COM1's ring and the screen (k_putc), the room for them there already: no
 ; waiting. A16 XY16. A and Y changed.
+; (2.8) A write whose kind (cw_run's 5,s, here 7,s) has bit 15 is CON_CLEAR's: its bytes to COM1 alone, then the
+; screen cleared.
 cw_copy:
         .a16
         .i16
         A8
         lda     #$80
         sta     c_inl
+        lda     8,s                    ; (the kind's high byte)
+        and     #$80
+        sta     c_noscr
         ldy     #0
 :       cpy     cw_n
         bcs     :+
@@ -673,7 +721,11 @@ cw_copy:
         iny
         bra     :-
 :       stz     c_inl
-        A16
+        bit     c_noscr
+        bpl     :+
+        stz     c_noscr
+        jsr     scr_cls
+:       A16
         rts
 
 ; c1_free: A COM1's ring's free bytes. A16. X and Y kept.
@@ -862,6 +914,44 @@ scr_clear:
         dec     sc_row
         bpl     :-
         stz     sc_row
+        jsr     scr_show               ; (2.8)
+        pla
+        rts
+
+; scr_cls: (2.8, CON_CLEAR) if the screen is up, every row cleared and the cursor home, the scroll left where it is
+; (the screen's top row is still sc_top's). A, X and Y kept.
+scr_cls:
+        bit     sc_on
+        bpl     @none
+        pha
+        stz     sc_col
+        lda     #ROWS - 1
+        sta     sc_row
+:       jsr     scr_clear_row
+        dec     sc_row
+        bpl     :-
+        stz     sc_row
+        jsr     scr_show
+        pla
+@none:  rts
+
+; scr_hide, scr_show: (2.8) the cursor's cell in the console's colours, or in the cursor's (swapped), so the screen
+; shows where the next character goes. A, X and Y kept.
+scr_hide:
+        pha
+        lda     #ATTR_K
+        bra     scr_attr
+scr_show:
+        pha
+        lda     #ATTR_CUR
+scr_attr:
+        phy
+        pha
+        jsr     scr_at
+        pla
+        ldy     #1
+        sta     [sc_cur],y
+        ply
         pla
         rts
 
@@ -926,5 +1016,6 @@ scr_at:
         rts
 
         .rodata
+s_clear:        .byte   $1B, "[H", $1B, "[2J", 0 ; (2.8) CON_CLEAR's, to COM1: home, then clear
 tens:           .dword  1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1
 TENS_LAST       = * - tens - 4

@@ -29,6 +29,21 @@
 ;     UART fills (and a sender with flow control by RTS, later, can be told to); the first key taken turns it on
 ;     again. COM1 loses nothing to a full queue: a paste longer than the queue is echoed whole at the idle loop.
 ;
+;
+; (2.8: hw/future/shell-programs.md, section 2) The editing keys as a terminal sends them. KEY's character follows the
+; Apple's conventions (up $0B, down $0A, right $15, left $08), which a line editor can't tell from LF, ^U and
+; Backspace, and Home, End and the page keys make none. So every pass also reads the card's raw events (kb_event:
+; input.s's in_service hands it each one while a program holds the device; kb_usb reads them itself otherwise),
+; keeping the modifiers and the key the card repeats. While the foreground asked for it (CON_MODE's CNM_KEYS, its
+; record's PR_CMODE) and the console has its keys (no owner took them with INO_TAKE), a press of one of the ten
+; editing keys queues the VT220's and xterm's sequence instead of the card's character (kb_ktab): up ESC [ A, down
+; ESC [ B, right ESC [ C, left ESC [ D, Home ESC [ H, End ESC [ F, Insert ESC [ 2 ~, Delete ESC [ 3 ~, Page Up
+; ESC [ 5 ~, Page Down ESC [ 6 ~; with Shift, Alt, Ctrl or the GUI key held, xterm's modified form, a parameter
+; 1 + Shift + 2 Alt + 4 Ctrl + 8 GUI (Ctrl with left ESC [ 1 ; 5 D). The card's repeat of a held arrow or Delete (a
+; character with no press in its pass) sends the sequence again. A sequence goes into the queue whole or, with no room
+; for all of it, not at all (one key counted lost). Ctrl with Delete is the card's Reset: never sent. Every other
+; process, and the foreground without the mode, gets KEY's characters as before.
+;
 ; With interrupts off, nothing comes into the queue by itself, so k_key and k_keyhit, called so, read the cards
 ; themselves (kb_poll) before they look: CON_STATUS from a program that has turned interrupts off still sees a key.
 ; The same is done for a source whose handler couldn't be registered (its ID taken: not at boot today).
@@ -44,6 +59,14 @@ kb_have:        .res    1              ; KB_ bits: the sources there
 kb_on:          .res    1              ; KB_ bits: the sources on their interrupt
 kb_held:        .res    1              ; KB_COM1: COM1's interrupt turned off for a full queue
 kb_rec:         .res    IH_REC         ; a handler's record, for irq_register (which copies it)
+kb_mods:        .res    1              ; (2.8) the modifiers held, from the card's events (MODS's bit order)
+kb_last:        .res    1              ;   the pass's last press that may have made KEY's character, 0 none
+kb_lastx:       .res    1              ;   bit 7: kb_last's sequence was queued, so its character isn't
+kb_rep:         .res    1              ;   the key the card repeats (the last press that made a character), 0 none
+kb_u:           .res    1              ;   kb_event's usage
+kb_i:           .res    2              ;   an editing key's index in kb_ktab
+kb_sn:          .res    2              ;   the sequence's length
+kb_seq:         .res    8              ;   the sequence: at most ESC [ 6 ; 1 6 ~
 
         .code
         .a8
@@ -89,6 +112,8 @@ kbd_init:
         ldx     #.loword(kb_rec)
         jsr     irq_register
         bcs     @done                  ; (taken: the keyboard polled, by k_key)
+        lda     f:USB_MODS             ; (2.8) the modifiers held now; the events keep them from here
+        sta     kb_mods
         lda     f:USB_KEYCLR           ; (any access clears the strobe: a key from before the boot isn't queued)
         lda     #USB_IRQ_ALL
         sta     f:USB_ISR
@@ -210,31 +235,273 @@ kb_com1:
 @done:  rts
 
 ; kb_usb: the card's pass: ISR cleared (1s written back, before anything is read: an event after it interrupts
-; again); (S12a) while a program holds the input device, its events (input.s's in_service); then KEY's character, if
-; its strobe is set: the strobe cleared, the character the owner's events' (in_char) and, unless it took the
-; console's keys, queued for the console. Interrupts off. A, X and Y changed.
+; again); (S12a) while a program holds the input device, its events (input.s's in_service, which hands each key event
+; to kb_event), else (2.8) the card's events read here for kb_event alone; then KEY's character, if its strobe is set:
+; the strobe cleared, the character the owner's events' (in_char) and, unless it took the console's keys, queued for
+; the console (kb_char: or its key's sequence instead). Interrupts off. A, X and Y changed.
 kb_usb:
         .a8
         .i16
+        stz     kb_last
         lda     f:USB_ISR
         sta     f:USB_ISR
         pha
         lda     in_own
         beq     :+
         pla
-        jsr     in_service
-        pha
+        jsr     in_service             ; (A ISR's bits)
+        bra     @key
 :       pla
-        lda     f:USB_KEY
-        bpl     :+                     ; no strobe: a release, or nothing new
+@evs:   lda     f:USB_EVCOUNT          ; (2.8) no owner: the events, for the modifiers and the editing keys
+        cmp     #2
+        bcc     @key
+        lda     f:USB_EVENT
+        sta     kb_u
+        lda     f:USB_EVENT
+        asl     a                      ; (the release bit into the carry)
+        lda     kb_u
+        jsr     kb_event
+        bra     @evs
+@key:   lda     f:USB_KEY
+        bpl     @done                  ; no strobe: a release, or nothing new
         sta     f:USB_KEYCLR           ; any access clears it
         and     #$7F
         pha
         jsr     in_char
         pla
-        bcs     :+                     ; the owner's alone
-        jsr     kq_put
-:       rts
+        bcs     @took                  ; the owner's alone
+        jmp     kb_char
+@took:  lda     kb_last                ; (the key the card repeats, all the same)
+        beq     @done
+        sta     kb_rep
+@done:  rts
+
+; --- (2.8) the editing keys ---------------------------------------------------------------------------------------
+; kb_event: A (8 bits) a key event's usage, carry set for a release (the card's FIFO's, in order; input.s's in_service
+; or kb_usb, interrupts off). The modifiers kept; a press noted as the pass's last (kb_last) unless it makes no
+; character; an editing key's press queued as its sequence for a foreground that asked (kb_send). A changed; X and Y
+; kept.
+kb_event:
+        .a8
+        .i16
+        phx
+        phy
+        sta     kb_u
+        bcs     @up
+        cmp     #$E0
+        bcs     @modon
+        jsr     kb_find
+        bcs     @edit
+        lda     kb_u                   ; any other key: it may make a character
+        sta     kb_last
+        stz     kb_lastx
+        bra     @done
+@edit:  lda     kb_kchr,x
+        beq     :+                     ; Home, End, Insert and the page keys make none
+        lda     kb_u
+        sta     kb_last
+        stz     kb_lastx
+:       jsr     kb_send
+        bcc     @done
+        ldx     kb_i
+        lda     kb_kchr,x
+        beq     @done
+        lda     #$80                   ; its character, coming in this pass, isn't the console's
+        sta     kb_lastx
+        bra     @done
+@up:    cmp     #$E0
+        bcs     @modoff
+        cmp     kb_rep
+        bne     @done
+        stz     kb_rep                 ; the key that repeats let go
+        bra     @done
+@modon: jsr     kb_mod
+        tsb     kb_mods
+        bra     @done
+@modoff:
+        jsr     kb_mod
+        trb     kb_mods
+@done:  ply
+        plx
+        rts
+
+; kb_mod: A (8 bits) a modifier's usage, $E0-$E7: A its bit in MODS's order. X changed.
+kb_mod:
+        .a8
+        .i16
+        A16
+        and     #$0007
+        tax
+        A8
+        lda     kb_mbit,x
+        rts
+
+; kb_char: A (8 bits) KEY's character, the console's (in_char said so). Its press in this pass: the key the card
+; repeats from now, and the character queued unless its sequence was (kb_lastx). No press: the card's repeat of
+; kb_rep, queued as its sequence if it is an editing key and the foreground asked, else as it is. A, X and Y changed.
+kb_char:
+        .a8
+        .i16
+        pha
+        lda     kb_last
+        beq     @rep
+        sta     kb_rep
+        bit     kb_lastx
+        bmi     @drop
+        bra     @put
+@rep:   lda     kb_rep
+        beq     @put
+        jsr     kb_find
+        bcc     @put
+        jsr     kb_send
+        bcs     @drop
+@put:   pla
+        jmp     kq_put
+@drop:  pla
+        rts
+
+; kb_find: A (8 bits) a usage: carry set and X its index in kb_ktab if it is one of the editing keys, else carry
+; clear. A kept.
+kb_find:
+        .a8
+        .i16
+        ldx     #0
+:       cmp     kb_ktab,x
+        beq     @yes
+        inx
+        cpx     #KB_KEYS
+        bcc     :-
+        clc
+        rts
+@yes:   stx     kb_i
+        sec
+        rts
+
+; kb_send: the editing key kb_i pressed (or repeated): if the foreground asked for CNM_KEYS and the console has its
+; keys, its sequence queued whole (or, without room, counted as one key lost) and carry set; else carry clear and
+; nothing done. A, X and Y changed.
+kb_send:
+        .a8
+        .i16
+        jsr     kb_want
+        bcs     :+
+        rts
+:       lda     kb_mods
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        ora     kb_mods
+        A16
+        and     #$000F                 ; bit 0 Ctrl, 1 Shift, 2 Alt, 3 GUI (left or right)
+        tay
+        A8
+        ldx     kb_i
+        lda     kb_ktab,x
+        cmp     #$4C                   ; Ctrl with Delete: the card's Reset, no key
+        bne     :+
+        tya
+        lsr     a
+        bcc     :+
+        clc                            ; (Ctrl) not sent
+        rts
+:       lda     #$1B
+        sta     kb_seq
+        lda     #'['
+        sta     kb_seq + 1
+        ldx     kb_i
+        lda     kb_knum,x              ; ESC [ n ~, or ESC [ X
+        ldx     #2
+        cmp     #0
+        beq     :+
+        sta     kb_seq,x
+        inx
+        bra     @mods
+:       lda     kb_mtab,y
+        beq     @fin                   ; no modifier: ESC [ X
+        lda     #'1'
+        sta     kb_seq,x
+        inx
+@mods:  lda     kb_mtab,y              ; ; and 1 + the modifiers, if any
+        beq     @fin
+        lda     #';'
+        sta     kb_seq,x
+        inx
+        lda     kb_mtab,y
+        inc     a
+        cmp     #10
+        bcc     :+
+        sbc     #10
+        pha
+        lda     #'1'
+        sta     kb_seq,x
+        inx
+        pla
+:       ora     #'0'
+        sta     kb_seq,x
+        inx
+@fin:   phx
+        ldx     kb_i
+        lda     kb_kfin,x
+        plx
+        sta     kb_seq,x
+        inx
+        stx     kb_sn
+        jsr     kq_putn
+        sec
+        rts
+
+; kb_want: carry set if the foreground (on the CPU or asleep) asked for CNM_KEYS and the console has its keys (no
+; owner of the input device that took them with INO_TAKE is the foreground). A and X changed.
+kb_want:
+        .a8
+        .i16
+        ldx     k_fg
+        lda     a:PR_CMODE,x
+        and     #<CNM_KEYS
+        beq     @no
+        bit     in_flags
+        bpl     @yes
+        lda     a:PR_ID,x
+        cmp     in_own
+        beq     @no
+@yes:   sec
+        rts
+@no:    clc
+        rts
+
+; kq_putn: kb_sn bytes of kb_seq into the queue, all of them, or (no room for all) none and one key counted lost.
+; Interrupts off. A, X and Y changed.
+kq_putn:
+        .a8
+        .i16
+        lda     kq_head
+        sec
+        sbc     kq_tail
+        clc
+        adc     kb_sn
+        cmp     #KQ_SIZE + 1
+        bcs     @full
+        ldy     #0
+:       A16
+        lda     kq_head
+        and     #KQ_SIZE - 1
+        tax
+        A8
+        lda     kb_seq,y
+        sta     kq_buf,x
+        inc     kq_head                ; each put after it is in its slot: the taker reads kq_head first
+        iny
+        cpy     kb_sn
+        bcc     :-
+        jmp     k_keywake
+@full:  A16
+        lda     k_klost
+        inc     a
+        beq     :+                     ; stops at $FFFF
+        sta     k_klost
+:       A8
+        rts
 
 ; kq_put: A into the queue; dropped and counted if it is full. Only with interrupts off (a handler, or kb_poll).
 ; A and X changed.
@@ -407,6 +674,16 @@ kb_poll:
         rts
 
         .rodata
+; (2.8) The editing keys: their HID usages, whether the card makes a character for them (and so repeats them), the
+; number of their ESC [ n ~ form (0: ESC [ X), and their final character.
+KB_KEYS         = 10
+kb_ktab:        .byte   $52, $51, $4F, $50, $4A, $4D, $49, $4C, $4B, $4E
+kb_kchr:        .byte   1,   1,   1,   1,   0,   0,   0,   1,   0,   0
+kb_knum:        .byte   0,   0,   0,   0,   0,   0,   '2', '3', '5', '6'
+kb_kfin:        .byte   'A', 'B', 'C', 'D', 'H', 'F', '~', '~', '~', '~'
+; xterm's modifier parameter less 1, for kb_send's bits (Ctrl 1, Shift 2, Alt 4, GUI 8): Shift 1, Alt 2, Ctrl 4, GUI 8.
+kb_mtab:        .byte   0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15
+kb_mbit:        .byte   $01, $02, $04, $08, $10, $20, $40, $80 ; a modifier's usage ($E0-$E7) as its MODS bit
 s_keys:         .byte   "Keys: COM1", 0
 s_usb:          .byte   " and the USB keyboard, by their interrupts, into one queue", $0D, $0A, 0
 s_nousb:        .byte   " (no USB card: its ID isn't $B2 to $BF)", $0D, $0A, 0

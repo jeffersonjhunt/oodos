@@ -297,7 +297,9 @@ PR_STDIN        = 76                   ; 2: (P8: hw/future/sched.md, section 7) 
 PR_STDOUT       = 78                   ; 2:   its output stream
 PR_STDERR       = 80                   ; 2:   its errors stream (set by fs.c alone: PROC_STDIO, a start, FS_CLOSE)
 PR_OUTERR       = PR_STDOUT            ; once it has ended: the error of its redirected output's lost bytes, 0 none (prog_end)
-PR_SIZE         = 82
+PR_CMODE        = 82                   ; 1: (2.8) its console mode, CON_MODE's CNM_ bits: 0 at its start, not passed to its
+                                       ;   children (kbd.s reads the foreground's); +83 reserved, 0
+PR_SIZE         = 84
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
 PS_LOADING      = 2                    ; (S7) taken by the loader, not yet started
@@ -593,8 +595,9 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .globalzp dv_p, dv_q
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
+.global kb_event, con_clear                                              ; (2.8) kbd.s, console.s
 .global in_wait                                                              ; (interface 4) input.s
-.global in_kinds, in_sound                                                   ; (S12e) input.s
+.global in_kinds, in_flags, in_sound                                                 ; (S12e) input.s
 .global tm_open, tm_close, tm_getms, tm_ticks, tm_sleep, tm_info, tm_end
 .global sio_open, sio_close, sio_config, sio_read, sio_write, sio_status, sio_end, sio_irq, so_own
 .global kb_poll, kb_usbid, kb_usbcaps, prog_break

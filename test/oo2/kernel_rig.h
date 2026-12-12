@@ -53,7 +53,7 @@ namespace oodos_rig
     const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;
-    constexpr uint32_t PR_SIZE = 82; // kernel.inc's process record (P8's streams at its end)
+    constexpr uint32_t PR_SIZE = 84; // kernel.inc's process record (2.8's console mode at its end)
 
     std::vector<uint8_t> read_file(const std::string &path)
     {

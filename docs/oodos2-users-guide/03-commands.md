@@ -12,6 +12,8 @@ what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md
 |---|---|
 | [`BUFFER`](#sh-buffer) | the buffer for output sent to a file |
 | [`CD`](#sh-cd) | the current folder |
+| [`CLEAR`](#sh-clear) | clear the screen: `CLS`'s second name |
+| [`CLS`](#sh-cls) | clear the screen |
 | [`COPY`](#sh-copy) | copy a file |
 | [`DATE`](#sh-date) | the date and time, or set them |
 | [`DELETE`](#sh-delete) | delete a file or an empty folder |
@@ -102,6 +104,58 @@ APPS:/BIN> CD ..
 APPS:/> CD
 APPS:/
 ```
+
+<a id="sh-clear"></a>
+### CLEAR: clear the screen
+
+#### Forms
+
+```
+CLEAR
+```
+
+#### Output
+
+The same as [`CLS`](#sh-cls): `CLEAR` is its second name, for those used to Unix.
+
+#### Errors
+
+`CLEAR: takes no argument`.
+
+#### Since
+
+OODOS 2.8 (the shell 8)
+
+#### Status
+
+**built**
+
+<a id="sh-cls"></a>
+### CLS: clear the screen
+
+#### Forms
+
+```
+CLS
+```
+
+#### Output
+
+None: the screen is cleared and the prompt comes back at its top. A terminal on COM1 is cleared too (it is sent
+`ESC [ H ESC [ 2 J`). With its output sent to a file (`>`), nothing is cleared and nothing written. ^L at the prompt
+does the same, keeping the line typed so far ([chapter 1](01-starting.md#typing-a-line)).
+
+#### Errors
+
+`CLS: takes no argument`.
+
+#### Since
+
+OODOS 2.8 (the shell 8)
+
+#### Status
+
+**built**
 
 <a id="sh-copy"></a>
 ### COPY: copy a file
@@ -753,6 +807,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.8 beta build 50; ROM BIOS 0.12; the shell 7
-Interfaces: $00 5, $01 3, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
+OODOS 2.8 beta build 50; ROM BIOS 0.12; the shell 8
+Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
 ```

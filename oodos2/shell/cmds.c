@@ -15,6 +15,8 @@ static int c_rename(char *a);
 static int c_delete(char *a);
 static int c_mkdir(char *a);
 static int c_cd(char *a);
+static int c_cls(char *a);
+static int c_clear(char *a);
 static int c_mount(char *a);
 static int c_info(char *a);
 static int c_settype(char *a);
@@ -41,6 +43,8 @@ static const struct cmd cmds[] = {
     /* built-ins: */
     { "BUFFER", c_buffer, "the buffer for output sent to a file: BUFFER [bytes], 0 for none" },
     { "CD", c_cd, "the current folder: CD [path]" },
+    { "CLEAR", c_clear, "clear the screen (CLS's second name; ^L at the prompt too)" },
+    { "CLS", c_cls, "clear the screen (^L at the prompt too)" },
     { "COPY", c_copy, "copy a file: COPY from to" },
     { "DATE", c_date, "the date and time, or set them: DATE [yyyy-mm-dd [hh:mm[:ss]]]" },
     { "DELETE", c_delete, "delete a file or an empty folder: DELETE path" },
@@ -1033,6 +1037,30 @@ static int c_exit(char *a)
     sh_exit_code = (unsigned)n;
     sh_exiting = 1;
     return 0;
+}
+
+/* CLS and CLEAR (the shell 8, OODOS 2.8): CON_CLEAR, the screen and a terminal on COM1; nothing to a file. */
+static int cls(const char *name, char *a)
+{
+    char *w = word(&a);
+
+    if (*w) {
+        say_bad(name, ": takes no argument", "");
+        return 0;
+    }
+    oflush();
+    con_clear();
+    return 0;
+}
+
+static int c_cls(char *a)
+{
+    return cls("CLS", a);
+}
+
+static int c_clear(char *a)
+{
+    return cls("CLEAR", a);
 }
 
 static int c_monitor(char *a)

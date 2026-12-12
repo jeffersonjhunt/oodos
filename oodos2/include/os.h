@@ -29,6 +29,8 @@
 #define CON_WRITE       0x0103u /* a 0-ended string to the console */
 #define CON_EWRITE      0x0104u /* (interface 2) the same, to the errors stream */
 #define CON_FG          0x0105u /* (interface 3) wait until the caller has the console */
+#define CON_CLEAR       0x0106u /* (interface 4) clear the screen, and a terminal on COM1 */
+#define CON_MODE        0x0107u /* (interface 4) the caller's console mode (CNM_), or 0xFFFF to ask; the mode as it was */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -115,7 +117,7 @@
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
 #define OS_IFACE_SYS    5u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1 */
-#define OS_IFACE_CON    3u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4 */
+#define OS_IFACE_CON    4u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
@@ -192,6 +194,9 @@ struct os_status {
     uint32_t free;              /* the memory free, in bytes */
     uint32_t pool;              /* bank 0's pool free, in bytes */
 };
+
+/* Group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8). */
+#define CNM_KEYS        0x0001u /* CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...) */
 
 /* Group $02, memory (S12f; hw/future/s12f-memory.md): blocks of whole pages of the CPU's RAM, each owned by the
  * caller's process ID and freed at its end if it hasn't freed it. Every block is below 0xF00000 (DMA reaches it) and
@@ -731,6 +736,8 @@ int con_status(void);                           /* 1 if a key is waiting, else 0
 unsigned con_puts(const char *s);               /* the characters written */
 unsigned con_fg(void);                          /* (interface 3) waits until the caller has the console */
 unsigned con_eputs(const char *s);              /* (interface 2) to the errors stream; the characters written */
+unsigned con_clear(void);                       /* (interface 4) 0, or E_NOFUNC before OODOS 2.8 */
+unsigned con_mode(unsigned mode, unsigned *was); /* (interface 4) mode CNM_ bits, 0xFFFF only to ask; 0 or the error */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */

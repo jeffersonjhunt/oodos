@@ -342,8 +342,8 @@ OODOS 2.0
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
 Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
 program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
-version 3 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
-[`CON_FG`](#os-0105)).
+version 4 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
+[`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107)).
 
 **The streams** (OODOS 2.3): a program's output, errors and input are each the console unless redirected to a file,
 by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-programs.md#standard-streams)). The entries
@@ -352,7 +352,9 @@ below say what each call does on the console, and then on a file.
 **Input:** COM1 gives its bytes as they come. The USB keyboard gives the card's cooked characters, `$00-$7F` (the
 card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
 held, until the Caps Lock key or, on a card whose firmware has Caps Lock, a program ([`IN_CONFIG`](#os-1206)) turns it off; Ctrl
-with a letter gives `$01-$1A`). Neither source's control characters are acted on by OODOS while a program
+with a letter gives `$01-$1A`; the arrows give the Apple's codes, up `$0B`, down `$0A`, right `$15`, left `$08`, and
+Home, End, Insert and the page keys nothing, unless the program asks for them as a terminal sends them, by
+[`CON_MODE`](#os-0107)). Neither source's control characters are acted on by OODOS while a program
 runs: ^C, ^T and ^R are keys like any other (the shell reads ^C and ^T at its prompt itself). **Pause/Break** is never a key: it is Break
 ([chapter 2](02-programs.md#how-a-program-ends)). The queue holds 128 keys in this build (a program doesn't rely on
 the number); a key from the USB keyboard that finds it full is lost (and counted: [`OS_STATUS`](#os-0004) says how
@@ -362,7 +364,8 @@ keys in the queue ([chapter 2](02-programs.md#how-a-program-ends)).
 **Control characters:** COM1 is sent every byte as it is. On the screen, CR moves to the line's start, LF down a line
 (the screen scrolls at its foot), backspace back one column (not past the first). The other control characters,
 `$00-$1F` but those three (tab and BEL among them), show nothing and don't move the cursor. A line past the 80th
-column goes on at the next.
+column goes on at the next. From OODOS 2.8 the screen shows its cursor, the cell where the next character goes, in
+the colours swapped.
 
 <a id="os-0100"></a>
 ### $0100 CON_OUT: a character to the console
@@ -407,7 +410,8 @@ X `$0101`.
 #### Exit
 
 Carry clear. A the character, `$0000-$00FF`, the next in the console's input queue, from COM1 or the USB keyboard:
-not echoed, not translated. With the input stream a file (OODOS 2.3), the file's next byte; at its end, or if it
+not echoed, not translated (but for a program that asked for the USB keyboard's editing keys as sequences:
+[`CON_MODE`](#os-0107)). With the input stream a file (OODOS 2.3), the file's next byte; at its end, or if it
 can't be read, `$1A` (^Z), on every call.
 
 #### Errors
@@ -563,6 +567,99 @@ it says after this call is seen when the person can answer. The shell calls it b
 #### Since
 
 OODOS 2.4 (group `$01`'s interface 3)
+
+#### Status
+
+**built**
+
+<a id="os-0106"></a>
+### $0106 CON_CLEAR: clear the screen
+
+#### Entry
+
+X `$0106`.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+The screen's text cleared, every row blank in the console's colours, and its cursor at the top left; COM1 is sent
+`ESC [ H ESC [ 2 J` (`$1B $5B $48 $1B $5B $32 $4A`), which a terminal on it takes as "home" and "clear". It goes as a
+line written by [`CON_WRITE`](#os-0103) does, whole, never inside another program's line. While a program holds the
+display ([`VID_OPEN`](#os-1001)) the screen isn't the console's, so only COM1 is sent the sequence. With the output
+stream a file it does nothing: a file can't be cleared. `CON_OUT` of a form feed (`$0C`) still shows nothing. The
+shell's `CLS` and `CLEAR`, and ^L at its prompt.
+
+#### C
+
+`unsigned con_clear(void)`: 0, or `E_NOFUNC` before OODOS 2.8.
+
+#### Since
+
+OODOS 2.8 (group `$01`'s interface 4)
+
+#### Status
+
+**built**
+
+<a id="os-0107"></a>
+### $0107 CON_MODE: the caller's console mode
+
+#### Entry
+
+X `$0107`. A the mode's bits, which become the caller's mode, or `$FFFF` only to ask:
+
+| Bit | Name | Meaning |
+|---|---|---|
+| 0 | `CNM_KEYS` (`$0001`) | the USB keyboard's editing keys come to the caller's [`CON_IN`](#os-0101) as a terminal's sequences |
+| 1-15 | | reserved, 0 |
+
+#### Exit
+
+Carry clear. A the mode as it was before the call.
+
+#### Errors
+
+`E_BADARG`: a reserved bit set (and A not `$FFFF`): nothing changed.
+
+#### Side effects
+
+The mode is the calling process's own: 0 when it starts, and never passed to a program it runs, so a program that
+doesn't ask gets the USB card's characters as before. **`CNM_KEYS`:** while the caller is the foreground and has the
+console's keys (no program that opened the input device with `INO_TAKE`, [`IN_OPEN`](#os-1200), is the foreground),
+a press of one of these keys on the USB keyboard puts the sequence the VT220 and xterm send into the key queue,
+instead of the card's character:
+
+| Key | Sequence | Key | Sequence |
+|---|---|---|---|
+| Up | `ESC [ A` | Home | `ESC [ H` |
+| Down | `ESC [ B` | End | `ESC [ F` |
+| Right | `ESC [ C` | Insert | `ESC [ 2 ~` |
+| Left | `ESC [ D` | Delete | `ESC [ 3 ~` |
+| Page Up | `ESC [ 5 ~` | Page Down | `ESC [ 6 ~` |
+
+With Shift, Alt, Ctrl or the GUI key held, xterm's form with the modifiers as a number, 1 plus Shift 1, Alt 2, Ctrl 4
+and GUI 8: Ctrl with Left is `ESC [ 1 ; 5 D`, Ctrl with Page Up `ESC [ 5 ; 5 ~`. Ctrl with Delete is the card's Reset
+and sends nothing. The card's repeat of a held arrow or Delete sends the sequence again. A sequence goes into the queue
+whole, or, if the queue hasn't room for all of it, not at all, counted as one key lost ([`OS_STATUS`](#os-0004)).
+COM1's bytes are never changed: a terminal on it sends the same sequences itself. A program reads a sequence's bytes
+from `CON_IN` one at a time; they are in the queue together, so it may wait a few milliseconds after an `ESC` to tell
+the Escape key alone from a sequence, as the shell does.
+
+#### C
+
+`unsigned con_mode(unsigned mode, unsigned *was)`: 0 and the mode as it was in `*was` (if `was` isn't 0), or the
+error: `E_BADARG`, or `E_NOFUNC` before OODOS 2.8.
+
+#### Since
+
+OODOS 2.8 (group `$01`'s interface 4)
 
 #### Status
 
