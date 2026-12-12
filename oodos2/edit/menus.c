@@ -130,7 +130,12 @@ DEFMENU(MainMenu)
         SELECTION(  NULL,  ID_WINDOW, 0, 0 )
         SELECTION(  NULL,  ID_WINDOW, 0, 0 )
         SELECTION(  NULL,  ID_WINDOW, 0, 0 )
+#ifdef OODOS2
+        /* (the OO-2's port) More Windows by O: Compare takes M, as in Basic */
+        SELECTION(  "M~ore Windows...", ID_MOREWINDOWS, 0, 0)
+#else
         SELECTION(  "~More Windows...", ID_MOREWINDOWS, 0, 0)
+#endif
         SELECTION(  NULL,  ID_WINDOW, 0, 0 )
     ENDPOPDOWN
 
