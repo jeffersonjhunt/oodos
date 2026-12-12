@@ -121,7 +121,8 @@ Tab came in OODOS 2.2, with the shell's version 4 (`VER`).
 ([chapter 2](02-volumes-and-programs.md#jobs-programs-in-the-background)) go on:
 
 - in a program, the program ends, the shell says so ("`NAME: ended by Break`") and gives its prompt again;
-- at the prompt, or in a built-in command, the shell itself ends: OODOS says
+- at the prompt, or in a built-in command (not one of the commands that are programs, such as `DIR`), the shell
+  itself ends: OODOS says
   "`OODOS: Break (another within a second: the ROM's monitor)`" and starts the shell again, in the folder it was in,
   without Startup.
 

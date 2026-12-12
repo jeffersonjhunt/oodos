@@ -164,8 +164,8 @@ TEST(a_job_runs_beside_the_shell_jobs_lists_it_and_kill_ends_it_said_at_the_next
     CHECK(has(o, "KILL: x? (a process ID, as JOBS lists it)\r\n"));
     o = m.usb("FG");
     CHECK(has(o, "FG: no job (a program started with &) to bring back\r\n"));
-    o = m.usb("DIR &");
-    CHECK(has(o, "DIR: a built-in command runs in the shell, not in the background\r\n"));
+    o = m.usb("VER &"); // (a built-in; DIR is a program from the shell 9, and runs in the background with &)
+    CHECK(has(o, "VER: a built-in command runs in the shell, not in the background\r\n"));
     CHECK(m.none_held());
 }
 

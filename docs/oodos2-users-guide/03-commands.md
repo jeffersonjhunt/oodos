@@ -1,12 +1,26 @@
 # 3. Commands
 
-An entry for each of the shell's built-in commands, in alphabetical order, from
-[the template](../templates/shell-command.md). A command's name is taken in either case; its arguments are words,
-split at spaces, and a word in double quotes may hold spaces. `[ ]` in a form marks what may be left out. Any
-other name is a program ([chapter 2](02-volumes-and-programs.md#programs)), run in the background with `&` at the
-line's end ([chapter 2](02-volumes-and-programs.md#jobs)); `>` and `<` send any command's output to a file or its
-input from one ([chapter 2](02-volumes-and-programs.md#redirection)). An error is said as the command's name,
-what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
+An entry for each of the shell's commands, in alphabetical order, from [the template](../templates/shell-command.md).
+A command's name is taken in either case; its arguments are words, split at spaces, and a word in double quotes may
+hold spaces. `[ ]` in a form marks what may be left out, and a switch starts with `-`, its letters in either case.
+`>` and `<` send any command's output to a file or its input from one
+([chapter 2](02-volumes-and-programs.md#redirection)). An error is said as the command's name, what it failed on and
+the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
+
+**Built in, or a program.** Most commands are built into the shell. From OODOS 2.8, `COPY`, `DELETE`, `DIR`, `MKDIR`,
+`MOVE` and `RENAME` are programs in `SYSTEM:/System/Commands` instead, with the same names, forms and output: they are
+found as any other program is ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without it,
+the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back), they can run in
+the background with `&` at the line's end ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them,
+not the shell. A built-in can't run in the background. Any other name is a program too.
+
+<a id="patterns"></a>
+**Patterns.** Where `COPY`, `DELETE`, `DIR` and `MOVE` take a path, its last name may be a pattern: `*` stands for any
+run of characters (none too) and `?` for one, letters in either case, so `WORK:/Notes/*.TXT` is every name in
+`WORK:/Notes` ending in `.TXT`. A pattern ending in `.*` also matches a name with no dot, so `*.*` is every name.
+Only the last name may have them (`WORK:/*/A.TXT` isn't one). As a name may hold `*` and `?`, a word is a pattern
+only if no entry has exactly that name, and a word in double quotes is never one. A pattern that matches nothing is
+`not found`, as a missing name is.
 
 | Command | What |
 |---|---|
@@ -14,22 +28,23 @@ what it failed on and the error in words ([chapter 2](02-volumes-and-programs.md
 | [`CD`](#sh-cd) | the current folder |
 | [`CLEAR`](#sh-clear) | clear the screen: `CLS`'s second name |
 | [`CLS`](#sh-cls) | clear the screen |
-| [`COPY`](#sh-copy) | copy a file |
+| [`COPY`](#sh-copy) | copy a file, a folder or a pattern's matches (a program) |
 | [`DATE`](#sh-date) | the date and time, or set them |
-| [`DELETE`](#sh-delete) | delete a file or an empty folder |
-| [`DIR`](#sh-dir) | a folder's entries |
+| [`DELETE`](#sh-delete) | delete a file, a folder or a pattern's matches (a program) |
+| [`DIR`](#sh-dir) | a folder's entries (a program) |
 | [`ECHO`](#sh-echo) | say the rest of the line |
 | [`EXIT`](#sh-exit) | end this shell |
 | [`FG`](#sh-fg) | bring a job to the foreground |
-| [`HELP`](#sh-help) | the built-in commands |
+| [`HELP`](#sh-help) | the commands |
 | [`INFO`](#sh-info) | a file's or folder's details |
 | [`JOBS`](#sh-jobs) | the processes |
 | [`KILL`](#sh-kill) | end a process |
-| [`MKDIR`](#sh-mkdir) | make a folder |
+| [`MKDIR`](#sh-mkdir) | make a folder (a program) |
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
 | [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one |
+| [`MOVE`](#sh-move) | move or rename a file, a folder or a pattern's matches (a program) |
 | [`REBOOT`](#sh-reboot) | start the machine again |
-| [`RENAME`](#sh-rename) | rename, or move within a volume |
+| [`RENAME`](#sh-rename) | rename or move: `MOVE`'s second name (a program) |
 | [`SETTYPE`](#sh-settype) | a file's type and creator |
 | [`STATUS`](#sh-status) | the system's counts |
 | [`TIME`](#sh-time) | the time, or set it |
@@ -158,7 +173,7 @@ OODOS 2.8 (the shell 8)
 **built**
 
 <a id="sh-copy"></a>
-### COPY: copy a file
+### COPY: copy a file, a folder or a pattern's matches
 
 #### Forms
 
@@ -168,15 +183,19 @@ COPY from to
 
 #### Output
 
-`n bytes copied to PATH`. The copy takes the file's type and creator. If `to` is a folder, the copy goes in it under the same name; a file of that name there is replaced.
+- **A file:** `n bytes copied to PATH`. If `to` is a folder, the copy goes in it under the same name; a file of that name there is replaced.
+- **A folder:** copied whole, everything in it, as a Mac's Finder copies one: into `to` under its own name if `to` is a folder (`COPY WORK:/Notes SYSTEM:/Backup` makes `Backup/Notes`), else as `to` itself. A line for each file, then `n files, n bytes copied`. A bundle stays a bundle.
+- **A [pattern](#patterns):** every match into the folder `to`, a line for each file, then `n files, n bytes copied`.
+
+A copy takes everything that goes with a file or folder: its type and creator, its flags, its dates, its Finder information and its attribute stream. A CP/M volume keeps none of these: there they are left behind without a word.
 
 #### Errors
 
-`COPY: from: a folder` (only files are copied), `COPY: what? (HELP says how)` (a path left out), `COPY: path: not found`, `COPY: path: the volume is full`, `COPY: path: write-protected or read-only`.
+`COPY: from: a folder can't be copied into itself`, `COPY: path: can't be copied onto itself` (a file to itself), `COPY: to: not a folder` (a pattern's matches go into a folder), `COPY: what? (HELP says how)` (a path left out), `COPY: path: not found`, `COPY: path: the volume is full`, `COPY: path: write-protected or read-only`. Copying a folder stops at its first error.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; folders, patterns and what goes with a file in OODOS 2.8, when it became a program
 
 #### Status
 
@@ -187,6 +206,10 @@ OODOS 2.0
 ```
 SYSTEM:/> COPY /System/Startup APPS:/
 133 bytes copied to APPS:/Startup
+SYSTEM:/> COPY APPS:/Notes SYSTEM:/Backup
+211 bytes copied to SYSTEM:/Backup/Notes/A.TXT
+96 bytes copied to SYSTEM:/Backup/Notes/Old/B.TXT
+2 files, 307 bytes copied
 ```
 
 <a id="sh-date"></a>
@@ -225,29 +248,38 @@ SYSTEM:/> DATE 2027-03-04 05:06
 ```
 
 <a id="sh-delete"></a>
-### DELETE: delete a file or an empty folder
+### DELETE: delete a file, a folder or a pattern's matches
 
 #### Forms
 
 ```
 DELETE path
+DELETE path -Y
 ```
 
 #### Output
 
-Nothing.
+A file or an empty folder: nothing; it goes. A folder with anything in it, or a [pattern](#patterns) that matches more than one entry: DELETE says what it would delete and asks, `Delete 12 files and 3 folders in WORK:/Old? (Y/N)`; `Y` deletes it all, any other key nothing. `-Y` deletes without asking, for scripts and Startup. With its input from a file (`<`), DELETE without `-Y` refuses rather than take the file's next character as the answer. An entry that can't be deleted (a locked one) is said and left, and the rest go.
 
 #### Errors
 
-`DELETE: path: the folder isn't empty`, `DELETE: path: not found`, `DELETE: path: write-protected or read-only` (a read-only volume, or a locked file), `DELETE: what? (HELP says how)`.
+`DELETE: path: not found`, `DELETE: path: write-protected or read-only` (a read-only volume, or a locked file), `DELETE: path: the folder isn't empty: -Y deletes it and everything in it` (input from a file, no `-Y`), `DELETE: path: matches more than one entry: -Y deletes them without asking` (likewise), `DELETE: -X? (-Y)` (a switch it hasn't), `DELETE: what? (HELP says how)`.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; folders with what is in them, patterns and `-Y` in OODOS 2.8, when it became a program
 
 #### Status
 
 **built**
+
+#### Examples
+
+```
+SYSTEM:/> DELETE WORK:/Old
+Delete 12 files and 3 folders in WORK:/Old? (Y/N) Y
+SYSTEM:/> DELETE WORK:/*.BAK -Y
+```
 
 <a id="sh-dir"></a>
 ### DIR: a folder's entries
@@ -255,21 +287,33 @@ OODOS 2.0
 #### Forms
 
 ```
-DIR
-DIR path
+DIR [path] [-W] [-O:N|S|D|T] [-D] [-S] [-P]
 ```
 
 #### Output
 
-Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as its name, its length and its type; then the count: `n files, n bytes; n folders`. With no path, the current folder's. A path to a file gives that file's name and length.
+Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as its name, its length and its type; then the count: `n files, n bytes; n folders`. With no path, the current folder's. A path to a file gives that file's name and length. A [pattern](#patterns) lists only the entries that match, and the count counts them. The entries come in the volume's order: an OOFS folder keeps its entries in name order; a CP/M volume's are in its directory's order. The switches, in any order, their letters in either case:
+
+| Switch | What |
+|---|---|
+| `-W` | names only, in columns across the screen, a folder's ending in `/` |
+| `-O:N` | sorted by name |
+| `-O:S` | sorted by size, the largest first (folders, which have none, last) |
+| `-O:D` | sorted by the date modified, the newest first |
+| `-O:T` | sorted by type, then name (folders first) |
+| `-D` | a column of the date modified |
+| `-S` | the folders inside too, all the way down: each folder's entries under its path, then the count of them all |
+| `-P` | a stop after each screenful (29 lines) until a key; `^C` there ends it. Only when DIR's input and output are both the console |
+
+To sort, DIR keeps the entries in memory (19 bytes each and its name); past what it can have, it says so and lists them in the folder's order.
 
 #### Errors
 
-`DIR: path: not found`, and the other errors of [chapter 2](02-volumes-and-programs.md#errors).
+`DIR: path: not found`, `DIR: -X? (-W, -O:N, -O:S, -O:D, -O:T, -D, -S or -P)` (a switch it hasn't), `DIR: too many entries to sort in the memory there is: in the folder's order`, and the other errors of [chapter 2](02-volumes-and-programs.md#errors).
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; patterns and the switches in OODOS 2.8, when it became a program
 
 #### Status
 
@@ -283,6 +327,9 @@ ASM.816                         424  X816
 PLAIN/
 TOOL/                           bundle
 TWO.816                         5781  X816
+2 files, 6205 bytes; 2 folders
+APPS:/BIN> DIR -W -O:S
+TWO.816  ASM.816  PLAIN/   TOOL/
 2 files, 6205 bytes; 2 folders
 ```
 
@@ -376,7 +423,7 @@ SYSTEM:/>
 ```
 
 <a id="sh-help"></a>
-### HELP: the built-in commands
+### HELP: the commands
 
 #### Forms
 
@@ -386,7 +433,7 @@ HELP
 
 #### Output
 
-Each built-in, with a few words and its forms, a line each; then where other names are looked for, how one runs in the background (`&`), and how output and input are redirected (`>`, `<`).
+Each command, built in or a program, with a few words and its forms, a line each; then where other names are looked for, how one runs in the background (`&`), and how output and input are redirected (`>`, `<`).
 
 #### Errors
 
@@ -524,7 +571,7 @@ Nothing.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8
 
 #### Status
 
@@ -613,6 +660,43 @@ OLD3: mounted (A.IMG, CP/M user 3, oodos-8m)
 SYSTEM:/> COPY OLD:/README.TXT APPS:/readme.txt
 ```
 
+<a id="sh-move"></a>
+### MOVE: move or rename a file, a folder or a pattern's matches
+
+#### Forms
+
+```
+MOVE from to
+```
+
+#### Output
+
+- **Within a volume:** nothing; the file or folder (all of it) is renamed or moved in place, at once. If `to` is a folder, it goes in it under the same name.
+- **To another volume:** it is copied as [`COPY`](#sh-copy) copies it, with everything that goes with it; each copy is checked closed without an error, and then the source is deleted: `n bytes moved to PATH`. If a copy fails, the part copied is deleted and the source stays. Nothing is copied from a read-only volume or a locked entry, which couldn't then be deleted, nor onto an entry that is there.
+- **A [pattern](#patterns):** every match into the folder `to`.
+
+`RENAME` is the same program by its second name: its messages say `RENAME`.
+
+#### Errors
+
+`MOVE: from: not found`, `MOVE: from: the name is taken` (`to` is there, within a volume), `MOVE: to: the name is taken` (across volumes), `MOVE: path: write-protected or read-only`, `MOVE: path: the volume is full`, `MOVE: to: not a folder` (a pattern's matches go into a folder), `MOVE: what? (HELP says how)`.
+
+#### Since
+
+OODOS 2.8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> MOVE WORK:/Notes SYSTEM:/Notes
+2187 bytes moved to SYSTEM:/Notes
+SYSTEM:/> MOVE Notes/A.TXT Notes/B.TXT
+```
+
 <a id="sh-reboot"></a>
 ### REBOOT: start the machine again
 
@@ -642,7 +726,7 @@ OODOS 2.0
 **built**
 
 <a id="sh-rename"></a>
-### RENAME: rename, or move within a volume
+### RENAME: rename or move
 
 #### Forms
 
@@ -652,15 +736,15 @@ RENAME from to
 
 #### Output
 
-Nothing.
+`MOVE`'s second name: the same program, its messages saying `RENAME` ([`MOVE`](#sh-move)). Within a volume, nothing, as always; from OODOS 2.8 it also moves to another volume (`n bytes moved to PATH`), and into a folder that `to` names.
 
 #### Errors
 
-`RENAME: from: not found`, `RENAME: from: the name is taken` (`to` is there), `RENAME: from: an argument is out of range` (a move to another volume: copy it, then delete it), `RENAME: what? (HELP says how)`.
+`RENAME: from: not found`, `RENAME: from: the name is taken` (`to` is there), `RENAME: what? (HELP says how)`, and `MOVE`'s.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program, `MOVE`'s second name, from OODOS 2.8
 
 #### Status
 

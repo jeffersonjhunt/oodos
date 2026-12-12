@@ -68,6 +68,7 @@ oodos2/fs/cpm.*                  @core cpm fs basic
 oodos2/fs/ld.c                   @core run jobs sched redir basic
 oodos2/fs/                       @core crc run fs cpm io wait redir basic
 oodos2/shell/                    @core run jobs cpm redir
+oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
 oodos2/dflat/                    dflat basic

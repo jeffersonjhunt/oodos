@@ -1,6 +1,19 @@
 /* os.c: OODOS 2.x's C wrappers (stage S4; os.h; hw/future/s4-oscall.md), each over os_call (oscall.s). Built by
- * oocc's large model at -O into os.lib (Makefile; hw/future/d2-switch.md, DS3), like all of OODOS's C. */
+ * oocc's large model at -O into os.lib (Makefile; hw/future/d2-switch.md, DS3), like all of OODOS's C.
+ *
+ * One function an object (OODOS 2.8: hw/future/shell-programs.md, section 4): the Makefile cuts this file into one
+ * file a function (split.awk), each beginning with what is above the line "the functions", so that a program links
+ * only the wrappers it calls. So every function ends with a "}" alone on its line, nothing but functions and comments
+ * follows that line, and what several share is a function of its own, declared here, its name osl_ (os.lib's own). */
 #include "os.h"
+
+unsigned osl_ptr(unsigned fn, const void *p, unsigned *ra);
+unsigned osl_rw(unsigned fn, unsigned handle, const void *buf, unsigned count, unsigned *done);
+unsigned osl_a(unsigned fn, unsigned a, unsigned *out);
+unsigned osl_range(unsigned fn, unsigned first, unsigned count, const void *buf);
+unsigned osl_sio(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done);
+
+/* ---- the functions ---- */
 
 unsigned os_version(struct os_version *v)
 {
@@ -155,7 +168,7 @@ unsigned mem_info(struct mem_info *b)
 /* ---- files, group $03 (stage S6; hw/future/s6-oofs.md) ---- */
 
 /* A call whose A/Y is a pointer: its result A into *ra if ra isn't 0. */
-static unsigned fs_ptr(unsigned fn, const void *p, unsigned *ra)
+unsigned osl_ptr(unsigned fn, const void *p, unsigned *ra)
 {
     unsigned long a = (unsigned long)p;
     struct os_regs r;
@@ -169,18 +182,18 @@ static unsigned fs_ptr(unsigned fn, const void *p, unsigned *ra)
 unsigned fs_mount(struct fs_mount *b, unsigned *vol)
 {
     b->len = sizeof *b;
-    return fs_ptr(FS_MOUNT, b, vol);
+    return osl_ptr(FS_MOUNT, b, vol);
 }
 
 unsigned fs_unmount(const char *name)
 {
-    return fs_ptr(FS_UNMOUNT, name, 0);
+    return osl_ptr(FS_UNMOUNT, name, 0);
 }
 
 unsigned fs_volinfo(struct fs_volinfo *b)
 {
     b->len = sizeof *b;
-    return fs_ptr(FS_VOLINFO, b, 0);
+    return osl_ptr(FS_VOLINFO, b, 0);
 }
 
 unsigned fs_sync(void)
@@ -195,7 +208,7 @@ unsigned fs_open(const char *path, unsigned mode, unsigned *handle)
     b.len = sizeof b;
     b.mode = mode;
     b.path = path;
-    return fs_ptr(FS_OPEN, &b, handle);
+    return osl_ptr(FS_OPEN, &b, handle);
 }
 
 unsigned fs_close(unsigned handle)
@@ -203,7 +216,7 @@ unsigned fs_close(unsigned handle)
     return os_call(FS_CLOSE, handle, 0, 0);
 }
 
-static unsigned fs_rw(unsigned fn, unsigned handle, const void *buf, unsigned count, unsigned *done)
+unsigned osl_rw(unsigned fn, unsigned handle, const void *buf, unsigned count, unsigned *done)
 {
     struct fs_rw b;
     unsigned e;
@@ -213,7 +226,7 @@ static unsigned fs_rw(unsigned fn, unsigned handle, const void *buf, unsigned co
     b.buf = (void *)buf;
     b.count = count;
     b.done = 0;
-    e = fs_ptr(fn, &b, 0);
+    e = osl_ptr(fn, &b, 0);
     if (done)
         *done = b.done;
     return e;
@@ -221,12 +234,12 @@ static unsigned fs_rw(unsigned fn, unsigned handle, const void *buf, unsigned co
 
 unsigned fs_read(unsigned handle, void *buf, unsigned count, unsigned *done)
 {
-    return fs_rw(FS_READ, handle, buf, count, done);
+    return osl_rw(FS_READ, handle, buf, count, done);
 }
 
 unsigned fs_write(unsigned handle, const void *buf, unsigned count, unsigned *done)
 {
-    return fs_rw(FS_WRITE, handle, buf, count, done);
+    return osl_rw(FS_WRITE, handle, buf, count, done);
 }
 
 unsigned fs_seek(unsigned handle, long offset, unsigned whence, unsigned long *pos)
@@ -253,32 +266,32 @@ unsigned fs_truncate(unsigned handle, unsigned long length)
     b.len = sizeof b;
     b.handle = handle;
     b.length = length;
-    return fs_ptr(FS_TRUNCATE, &b, 0);
+    return osl_ptr(FS_TRUNCATE, &b, 0);
 }
 
 unsigned fs_info(struct fs_info *b)
 {
-    return fs_ptr(FS_INFO, b, 0);
+    return osl_ptr(FS_INFO, b, 0);
 }
 
 unsigned fs_setinfo(struct fs_info *b)
 {
-    return fs_ptr(FS_SETINFO, b, 0);
+    return osl_ptr(FS_SETINFO, b, 0);
 }
 
 unsigned fs_readdir(struct fs_info *b)
 {
-    return fs_ptr(FS_READDIR, b, 0);
+    return osl_ptr(FS_READDIR, b, 0);
 }
 
 unsigned fs_mkdir(const char *path)
 {
-    return fs_ptr(FS_MKDIR, path, 0);
+    return osl_ptr(FS_MKDIR, path, 0);
 }
 
 unsigned fs_delete(const char *path)
 {
-    return fs_ptr(FS_DELETE, path, 0);
+    return osl_ptr(FS_DELETE, path, 0);
 }
 
 unsigned fs_rename(const char *from, const char *to)
@@ -289,32 +302,32 @@ unsigned fs_rename(const char *from, const char *to)
     b.reserved = 0;
     b.from = from;
     b.to = to;
-    return fs_ptr(FS_RENAME, &b, 0);
+    return osl_ptr(FS_RENAME, &b, 0);
 }
 
 unsigned fs_chdir(const char *path)
 {
-    return fs_ptr(FS_CHDIR, path, 0);
+    return osl_ptr(FS_CHDIR, path, 0);
 }
 
 unsigned fs_aget(struct fs_attr *b)
 {
-    return fs_ptr(FS_AGET, b, 0);
+    return osl_ptr(FS_AGET, b, 0);
 }
 
 unsigned fs_aset(struct fs_attr *b)
 {
-    return fs_ptr(FS_ASET, b, 0);
+    return osl_ptr(FS_ASET, b, 0);
 }
 
 unsigned fs_adel(struct fs_attr *b)
 {
-    return fs_ptr(FS_ADEL, b, 0);
+    return osl_ptr(FS_ADEL, b, 0);
 }
 
 unsigned fs_anext(struct fs_attr *b)
 {
-    return fs_ptr(FS_ANEXT, b, 0);
+    return osl_ptr(FS_ANEXT, b, 0);
 }
 
 /* ---- processes, group $04 (stage S7; hw/future/s7-loader.md) ---- */
@@ -366,7 +379,7 @@ unsigned proc_start(const char *path, const char *args, unsigned *id)
 unsigned proc_waitb(struct proc_wait *b)
 {
     b->len = sizeof *b;
-    return fs_ptr(PROC_WAIT, b, 0);
+    return osl_ptr(PROC_WAIT, b, 0);
 }
 
 unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, unsigned *how)
@@ -388,7 +401,7 @@ unsigned proc_wait(unsigned id, unsigned flags, unsigned *got, unsigned *code, u
     return e;
 }
 
-static unsigned proc_a(unsigned fn, unsigned a, unsigned *out)
+unsigned osl_a(unsigned fn, unsigned a, unsigned *out)
 {
     struct os_regs r;
     unsigned e = os_call(fn, a, 0, &r);
@@ -399,7 +412,7 @@ static unsigned proc_a(unsigned fn, unsigned a, unsigned *out)
 
 unsigned proc_kill(unsigned id)
 {
-    return proc_a(PROC_KILL, id, 0);
+    return osl_a(PROC_KILL, id, 0);
 }
 
 unsigned proc_list(struct proc_list *b, unsigned *n)
@@ -414,38 +427,38 @@ unsigned proc_list(struct proc_list *b, unsigned *n)
 
 unsigned proc_yield(void)
 {
-    return proc_a(PROC_YIELD, 0, 0);
+    return osl_a(PROC_YIELD, 0, 0);
 }
 
 unsigned proc_fg(unsigned id, unsigned *had)
 {
-    return proc_a(PROC_FG, id, had);
+    return osl_a(PROC_FG, id, had);
 }
 
 unsigned proc_hold(unsigned ms, unsigned *granted)
 {
-    return proc_a(PROC_HOLD, ms, granted);
+    return osl_a(PROC_HOLD, ms, granted);
 }
 
 unsigned proc_adopt(unsigned on, unsigned *was)
 {
-    return proc_a(PROC_ADOPT, on, was);
+    return osl_a(PROC_ADOPT, on, was);
 }
 
 unsigned proc_killtree(unsigned id, unsigned *n)
 {
-    return proc_a(PROC_KILLTREE, id, n);
+    return osl_a(PROC_KILLTREE, id, n);
 }
 
 unsigned proc_stdio(struct proc_stdio *b)
 {
     b->len = sizeof *b;
-    return fs_ptr(PROC_STDIO, b, 0);
+    return osl_ptr(PROC_STDIO, b, 0);
 }
 
 unsigned proc_outbuf(unsigned size, unsigned *was)
 {
-    return proc_a(PROC_OUTBUF, size, was);
+    return osl_a(PROC_OUTBUF, size, was);
 }
 
 const char *proc_args(void)
@@ -478,14 +491,14 @@ unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)
     b.len = sizeof b;
     b.cap = cap;
     b.buf = buf;
-    return fs_ptr(PROC_CWD, &b, len);
+    return osl_ptr(PROC_CWD, &b, len);
 }
 
 /* ---- video, group $10 (S12b, hw/future/s12b-video.md) ---- */
 
 unsigned vid_info(struct vid_info *b)
 {
-    return fs_ptr(VID_INFO, b, 0);
+    return osl_ptr(VID_INFO, b, 0);
 }
 
 unsigned vid_open(void)
@@ -501,7 +514,7 @@ unsigned vid_close(void)
 unsigned vid_alloc(struct vid_surface *b, unsigned *surf)
 {
     b->len = sizeof *b;
-    return fs_ptr(VID_ALLOC, b, surf);
+    return osl_ptr(VID_ALLOC, b, surf);
 }
 
 unsigned vid_free(unsigned surf)
@@ -524,7 +537,7 @@ unsigned vid_unmap(unsigned surf)
     return os_call(VID_UNMAP, surf, 0, 0);
 }
 
-static unsigned vid_range(unsigned fn, unsigned first, unsigned count, const void *buf)
+unsigned osl_range(unsigned fn, unsigned first, unsigned count, const void *buf)
 {
     struct vid_range b;
 
@@ -532,34 +545,34 @@ static unsigned vid_range(unsigned fn, unsigned first, unsigned count, const voi
     b.first = first;
     b.count = count;
     b.buf = (void *)buf;
-    return fs_ptr(fn, &b, 0);
+    return osl_ptr(fn, &b, 0);
 }
 
 unsigned vid_palset(unsigned first, unsigned count, const uint16_t *rgb)
 {
-    return vid_range(VID_PALSET, first, count, rgb);
+    return osl_range(VID_PALSET, first, count, rgb);
 }
 
 unsigned vid_palget(unsigned first, unsigned count, uint16_t *rgb)
 {
-    return vid_range(VID_PALGET, first, count, rgb);
+    return osl_range(VID_PALGET, first, count, rgb);
 }
 
 unsigned vid_sprites(unsigned first, unsigned count, const void *entries)
 {
-    return vid_range(VID_SPRITES, first, count, entries);
+    return osl_range(VID_SPRITES, first, count, entries);
 }
 
 unsigned vid_layer(struct vid_layer *b)
 {
     b->len = sizeof *b;
-    return fs_ptr(VID_LAYER, b, 0);
+    return osl_ptr(VID_LAYER, b, 0);
 }
 
 unsigned vid_display(struct vid_display *b)
 {
     b->len = sizeof *b;
-    return fs_ptr(VID_DISPLAY, b, 0);
+    return osl_ptr(VID_DISPLAY, b, 0);
 }
 
 unsigned vid_draw(unsigned op, const void *args, unsigned arglen)
@@ -570,7 +583,7 @@ unsigned vid_draw(unsigned op, const void *args, unsigned arglen)
     b.op = op;
     b.arglen = arglen;
     b.args = args;
-    return fs_ptr(VID_DRAW, &b, 0);
+    return osl_ptr(VID_DRAW, &b, 0);
 }
 
 unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value)
@@ -603,7 +616,7 @@ unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned 
     b.flags = 0;
     b.offset = offset;
     b.length = length;
-    e = fs_ptr(VID_FLOAD, &b, 0);
+    e = osl_ptr(VID_FLOAD, &b, 0);
     if (!e && loaded)
         *loaded = b.length;
     return e;
@@ -612,7 +625,7 @@ unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned 
 /* Group $11, sound (S12c: hw/future/s12c-sound.md). */
 unsigned snd_info(struct snd_info *b)
 {
-    return fs_ptr(SND_INFO, b, 0);
+    return osl_ptr(SND_INFO, b, 0);
 }
 
 unsigned snd_open(void)
@@ -637,7 +650,7 @@ unsigned snd_load(unsigned op, const void *args, unsigned arglen, const void *da
     b.args = args;
     b.data = data;
     b.length = length;
-    e = fs_ptr(SND_LOAD, &b, obj);
+    e = osl_ptr(SND_LOAD, &b, obj);
     if (!e && result)
         for (i = 0; i < sizeof b.result; i++)
             ((uint8_t *)result)[i] = b.result[i];
@@ -660,7 +673,7 @@ unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsi
     b.args = args;
     b.res = res;
     b.reslen = (res && reslen) ? *reslen : 0;
-    e = fs_ptr(SND_CMD, &b, 0);
+    e = osl_ptr(SND_CMD, &b, 0);
     if (!e && reslen)
         *reslen = b.reslen;
     return e;
@@ -679,7 +692,7 @@ unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file
     b.args = args;
     b.data = (const void *)(unsigned long)file;
     b.length = length;
-    e = fs_ptr(SND_FLOAD, &b, obj);
+    e = osl_ptr(SND_FLOAD, &b, obj);
     if (!e && result)
         for (i = 0; i < sizeof b.result; i++)
             ((uint8_t *)result)[i] = b.result[i];
@@ -710,7 +723,7 @@ unsigned in_read(struct in_event *buf, unsigned max, unsigned flags, unsigned *d
     b.buf = buf;
     b.max = max;
     b.done = 0;
-    return fs_ptr(IN_READ, &b, done);
+    return osl_ptr(IN_READ, &b, done);
 }
 
 unsigned in_flush(unsigned *thrown)
@@ -725,7 +738,7 @@ unsigned in_flush(unsigned *thrown)
 
 unsigned in_status(struct in_status *s)
 {
-    return fs_ptr(IN_STATUS, s, 0);
+    return osl_ptr(IN_STATUS, s, 0);
 }
 
 unsigned in_enable(unsigned kinds, unsigned *now)
@@ -741,7 +754,7 @@ unsigned in_enable(unsigned kinds, unsigned *now)
 unsigned in_config(struct in_config *c)
 {
     c->len = sizeof *c;
-    return fs_ptr(IN_CONFIG, c, 0);
+    return osl_ptr(IN_CONFIG, c, 0);
 }
 
 /* (interface 4) Until an event is queued or ms milliseconds pass: the events waiting, 0 if the time passed. */
@@ -789,7 +802,7 @@ unsigned tm_sleep(unsigned ms)
 
 unsigned tm_info(struct tm_info *t)
 {
-    return fs_ptr(TM_INFO, t, 0);
+    return osl_ptr(TM_INFO, t, 0);
 }
 
 /* Group $14, serial. */
@@ -805,10 +818,10 @@ unsigned sio_close(unsigned port)
 
 unsigned sio_config(struct sio_config *c)
 {
-    return fs_ptr(SIO_CONFIG, c, 0);
+    return osl_ptr(SIO_CONFIG, c, 0);
 }
 
-static unsigned sio_rw(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done)
+unsigned osl_sio(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done)
 {
     struct sio_rw b;
 
@@ -818,20 +831,20 @@ static unsigned sio_rw(unsigned fn, unsigned port, const void *buf, unsigned cou
     b.buf = (void *)buf;
     b.count = count;
     b.done = 0;
-    return fs_ptr(fn, &b, done);
+    return osl_ptr(fn, &b, done);
 }
 
 unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done)
 {
-    return sio_rw(SIO_READ, port, buf, count, flags, done);
+    return osl_sio(SIO_READ, port, buf, count, flags, done);
 }
 
 unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done)
 {
-    return sio_rw(SIO_WRITE, port, buf, count, 0, done);
+    return osl_sio(SIO_WRITE, port, buf, count, 0, done);
 }
 
 unsigned sio_status(struct sio_status *s)
 {
-    return fs_ptr(SIO_STATUS, s, 0);
+    return osl_ptr(SIO_STATUS, s, 0);
 }

@@ -6,7 +6,7 @@
 #   make OOCC=<oocc's build> SRC="<a.c> ..." [FAR="<b.c> ..."] NAME=<NAME> OUT=<dir> [OSLIB=<os.lib>] [STACK=<n>]
 #                                                                     # OUT/NAME.816, OUT/NAME.map
 #
-# os.lib is os.c (the wrappers, compiled unchanged) and oscall.s (os_call, in ca65), an archive: built once
+# os.lib is os.c (the wrappers, a function an object) and oscall.s (os_call, in ca65), an archive: built once
 # (test/oo2's build makes one for all its programs), or into OUT when OSLIB isn't given. cl65 -t oodos compiles in
 # the large model, links oocc's crt0 and oodos.lib by oodos.cfg, and ld65 writes the .816 itself (o816, format
 # version 1: the Programmer's Guide, chapter 6). FAR's files are compiled with --code-name CODE2, a second code
@@ -37,11 +37,17 @@ oslib: $(LIBOUT)/os.lib
 cc = $(CL65) $(CFLAGS) $(3) -c -o $(2) $(1) 2> $(2).warn || { cat $(2).warn; exit 1; }; \
      if [ -s $(2).warn ]; then cat $(2).warn; exit 1; fi
 
-$(LIBOUT)/os.lib: os.c oscall.s ../include/os.h
-	@mkdir -p $(LIBOUT)/oslib
-	$(call cc,os.c,$(LIBOUT)/oslib/os.o)
+# os.c is cut into a file a function (split.awk) and each compiled alone, so that a program links only the wrappers
+# it calls (OODOS 2.8: hw/future/shell-programs.md, section 4; os.h is the source API, not how the library is built).
+# An os.lib of before, with os.c whole as its member os.o, has that member taken out (ar65 d) before the rest replace
+# theirs: the functions only grow, so the files a function keep their names.
+$(LIBOUT)/os.lib: os.c oscall.s split.awk ../include/os.h
+	@mkdir -p $(LIBOUT)/oslib/c
+	awk -v out=$(LIBOUT)/oslib/c -f split.awk os.c
+	@set -e; for f in $(LIBOUT)/oslib/c/*.c; do o=$${f%.c}.o; $(call cc,$$f,$$o); done
 	$(CL65) -t oodos -c -o $(LIBOUT)/oslib/oscall.o oscall.s
-	$(AR65) r $@ $(LIBOUT)/oslib/os.o $(LIBOUT)/oslib/oscall.o
+	@if [ -f $@ ] && $(AR65) t $@ | grep -qx os.o; then $(AR65) d $@ os.o; fi
+	$(AR65) r $@ $(LIBOUT)/oslib/c/*.o $(LIBOUT)/oslib/oscall.o
 
 # (STACK in a file of its own, rewritten only when it changes: a new stack relinks the program)
 $(OUT)/stack.txt: FORCE
