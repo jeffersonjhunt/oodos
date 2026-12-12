@@ -185,12 +185,12 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is 2.8 beta's, build 51; group $00's interface 5,
+    // The shell is the second process, the kernel's child; the version is 2.8 beta's, build 52; group $00's interface 5,
     // $01's 4 (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
     // shell's 9 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY, DELETE, MKDIR and RENAME
     // programs, with MOVE, patterns and folders).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.8 beta build 51; ROM BIOS " + oodos_kit::bios() + "; the shell 9"));
+    CHECK(m.on_screen("OODOS 2.8 beta build 52; ROM BIOS " + oodos_kit::bios() + "; the shell 9"));
     CHECK(m.on_screen("Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 
