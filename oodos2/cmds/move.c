@@ -1,6 +1,6 @@
 /* move.c: MOVE, and RENAME its second name, a command program (OODOS 2.8: hw/future/shell-programs.md, section 4;
  * the User's Guide's chapter 3, sh-move and sh-rename). RENAME was the shell's built-in until then; the card holds
- * this program twice, as MOVE.816 and RENAME.816, and it speaks as the name it was started by (its PROC_LIST entry).
+ * this program twice, as MOVE.816 and RENAME.816, and it speaks as the name it was started by (self.c).
  *
  *   MOVE from to          RENAME from to
  *
@@ -13,27 +13,6 @@
 
 static char to[SH_PATH];
 static char dst[SH_PATH];
-static union {
-    struct proc_list b;
-    char room[4 + 64 * sizeof(struct proc_entry)];
-} pl;
-
-/* The name it was started by: "RENAME" if its file's name starts so, else "MOVE". */
-static const char *named(void)
-{
-    unsigned id, parent, n, i;
-
-    pl.b.len = sizeof pl;
-    if (!proc_self(&id, &parent) && !proc_list(&pl.b, &n))
-        for (i = 0; i < pl.b.count; i++)
-            if (pl.b.e[i].id == id) {
-                pl.b.e[i].name[6] = 0;
-                if (same(pl.b.e[i].name, "RENAME"))
-                    return "RENAME";
-            }
-    return "MOVE";
-}
-
 /* from (its entry in *f) moved to dst on another volume. */
 static unsigned across(const char *from, const struct fs_info *f)
 {
@@ -96,7 +75,7 @@ int main(void)
     unsigned e, n;
     static struct fs_info src;
 
-    start(named());
+    start(started_as("RENAME") ? "RENAME" : "MOVE");
     a = line;
     from = wordq(&a, &qf);
     w = wordq(&a, &qt);

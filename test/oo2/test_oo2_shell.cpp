@@ -11,9 +11,9 @@
  * says its command line ("asm: args [...]"), then ends by it: "x" and a digit that exit code, "b" BRK, "s" spins, else
  * exit code 3. TWO.816 (APPS:/BIN) says its current folder too. defcard.img is the card `make -C oodos2 card` makes;
  * nosys.img has no SYSTEM.OOF. Every card carries the commands that are programs (the shell 9: DIR, COPY, DELETE,
- * MOVE, RENAME, MKDIR and HELP, oodos2/cmds) in /System/Commands, and the system's help, OODOS.HLP, in /System/Help.
- * What is checked is what the shell and its commands say,
- * never an address or a size.
+ * MOVE, RENAME, MKDIR and HELP; the shell 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE, KILL and TREE; oodos2/cmds) in
+ * /System/Commands, and the system's help, OODOS.HLP, in /System/Help. What is checked is what the shell and its
+ * commands say, never an address or a size.
  */
 
 #include "kernel_rig.h"
@@ -188,10 +188,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child; the version is 2.8 beta's, build 53; group $00's interface 5,
     // $01's 4 (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
-    // shell's 9 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY, DELETE, MKDIR and RENAME
-    // programs, with MOVE, patterns and folders).
+    // shell's 10 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY, DELETE, MKDIR and RENAME
+    // programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and KILL programs, with
+    // TREE).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.8 beta build 53; ROM BIOS " + oodos_kit::bios() + "; the shell 9"));
+    CHECK(m.on_screen("OODOS 2.8 beta build 53; ROM BIOS " + oodos_kit::bios() + "; the shell 10"));
     CHECK(m.on_screen("Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 
@@ -1019,9 +1020,14 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
     o = m.com1("HELP mkdir");
     CHECK(has(o, "\r\nMKDIR: make a folder\r\n\r\nForms\r\n"));
     CHECK(o.find("[..") == std::string::npos);
+    // (the shell 10's new command) TREE's page, more than a screenful: ^C at its stop.
+    o = asked(m, "HELP TREE", more);
+    CHECK(has(o, "\r\nTREE: the folders below a folder, drawn as a tree\r\n\r\nForms\r\n"));
+    m.rig.type("\x03");
+    REQUIRE(m.rig.wait_for("^C\r\n" + ROOT, ms(30000)));
     // A topic's word; book/word; a page's name in book/word.
     o = m.com1("HELP PATTERNS");
-    CHECK(has(o, "\r\nPatterns\r\n\r\nWhere COPY, DELETE, DIR and MOVE take a path"));
+    CHECK(has(o, "\r\nPatterns\r\n\r\nWhere COPY, DELETE, DIR, INFO, MOVE and TYPE take a path"));
     o = m.com1("HELP OODOS/PATTERNS");
     CHECK(has(o, "\r\nPatterns\r\n\r\n"));
     // A page longer than a screen stops; to a file it doesn't, and -T changes nothing (text is all HELP shows yet).
@@ -1183,15 +1189,111 @@ TEST(delete_asks_before_a_folders_contents_or_a_patterns_matches_and_y_or_its_sw
     CHECK(has(o, "1 file, "));
 }
 
+// ---- (the shell 10: hw/future/shell-programs.md, milestone 3) TREE, and TYPE, INFO and KILL as programs -------------
+
+TEST(tree_draws_the_folders_below_a_path_and_with_its_f_switch_their_files_and_sizes)
+{
+    Shell m;
+    for (const char *c : {"MKDIR T", "MKDIR T/A", "MKDIR T/A/X", "MKDIR T/B", "MKDIR \"T/B/Y Z\"", "ECHO hi > T/A/F.TXT",
+                          "ECHO hello > T/G.TXT"})
+        m.com1(c);
+    std::string o = m.com1("TREE T");
+    CHECK(has(o, "\r\nSYSTEM:/T/\r\n+-- A/\r\n|   \\-- X/\r\n\\-- B/\r\n    \\-- Y Z/\r\n" + ROOT));
+    o = m.com1("TREE T -F");
+    CHECK(has(o, "\r\nSYSTEM:/T/\r\n+-- A/\r\n|   +-- F.TXT (4 bytes)\r\n|   \\-- X/\r\n+-- B/\r\n|   \\-- Y Z/\r\n"
+                 "\\-- G.TXT (7 bytes)\r\n" + ROOT));
+    // The current folder by default; the shell's own isn't changed by TREE's path.
+    o = m.com1("CD T/B", "SYSTEM:/T/B> ");
+    o = m.com1("TREE", "SYSTEM:/T/B> ");
+    CHECK(has(o, "\r\nSYSTEM:/T/B/\r\n\\-- Y Z/\r\n"));
+    o = m.com1("TREE SYSTEM:/T/A", "SYSTEM:/T/B> ");
+    CHECK(has(o, "\r\nSYSTEM:/T/A/\r\n\\-- X/\r\n"));
+    o = m.com1("CD /");
+    o = m.com1("TREE T/G.TXT");
+    CHECK(has(o, "TREE: T/G.TXT: not a folder\r\n"));
+    o = m.com1("TREE NOPE");
+    CHECK(has(o, "TREE: NOPE: not found\r\n"));
+    o = m.com1("TREE -Q");
+    CHECK(has(o, "TREE: -Q? (-F)\r\n"));
+    // 26 levels: 25 drawn, each a level further in, and the last one's contents said and left out.
+    std::string deep = "D";
+    m.com1("MKDIR D");
+    for (int i = 0; i < 26; i++)
+        m.com1("MKDIR " + (deep += "/a"));
+    o = m.com1("TREE D");
+    std::string a25;
+    for (int i = 0; i < 25; i++)
+        a25 += i ? "/a" : "a";
+    CHECK(has(o, std::string(4 * 24, ' ') + "\\-- a/\r\n"));
+    CHECK(has(o, "TREE: " + a25 + ": too many levels down to draw here (TREE it alone)\r\n"));
+    size_t lines = 0;
+    for (size_t f = o.find("\\-- a/"); f != std::string::npos; f = o.find("\\-- a/", f + 1))
+        lines++;
+    CHECK(lines == 25);
+}
+
+TEST(type_and_info_take_a_pattern_and_break_ends_type_not_the_shell)
+{
+    Shell m;
+    for (const char *c : {"ECHO one > P1.TXT", "ECHO two > P2.TXT", "MKDIR PDIR.TXT"})
+        m.com1(c);
+    // Each file that matches under its path; the folder it matches passed over.
+    std::string o = m.com1("TYPE P*.TXT");
+    CHECK(has(o, "\r\nP1.TXT\r\none\r\nP2.TXT\r\ntwo\r\n" + ROOT));
+    o = m.com1("TYPE Q*.TXT");
+    CHECK(has(o, "TYPE: Q*.TXT: not found\r\n"));
+    o = m.com1("INFO P?.TXT");
+    CHECK(in_order(o, {"P1.TXT: a file, 5 bytes; type ", "  attributes: 0 bytes\r\n", "P2.TXT: a file, 5 bytes; type ",
+                       "  attributes: 0 bytes\r\n"}));
+    o = m.com1("INFO PD*");
+    CHECK(has(o, "PDIR.TXT: a folder, 0 entries\r\n"));
+    o = m.com1("INFO Q*");
+    CHECK(has(o, "INFO: Q*: not found\r\n"));
+    // A file of about 6 KB, three seconds of COM1: Break while TYPE shows it ends TYPE, not the shell (a Break to the
+    // shell, as when TYPE was built in, has OODOS say so and start the shell again).
+    m.com1("ECHO 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567 > B.TXT");
+    for (int i = 0; i < 3; i++)
+    {
+        m.com1("TYPE B.TXT > C.TXT");
+        m.com1("TYPE B.TXT >> C.TXT");
+        m.com1("TYPE C.TXT > B.TXT");
+        m.com1("TYPE C.TXT >> B.TXT");
+    }
+    m.fresh();
+    m.rig.type("TYPE B.TXT\r");
+    REQUIRE(m.rig.wait_for("0123456789", ms(10000)));
+    m.rig.run_for(ms(300));
+    m.press_break();
+    o = m.wait(ROOT, 10000);
+    CHECK(has(o, "TYPE: ended by Break\r\n"));
+    CHECK(o.find("OODOS: Break") == std::string::npos);
+    CHECK(o.size() < 5000); // (ended, not shown whole)
+    o = m.com1("ECHO after");
+    CHECK(has(o, "after\r\n"));
+}
+
+TEST(kill_as_a_program_refuses_the_shell_that_runs_it)
+{
+    Shell m;
+    std::string o = m.com1("KILL 2");
+    CHECK(has(o, "KILL: 2: an argument is out of range\r\n"));
+    o = m.com1("KILL");
+    CHECK(has(o, "KILL: what? (HELP says how)\r\n"));
+    o = m.com1("ECHO still here");
+    CHECK(has(o, "still here\r\n"));
+}
+
 TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
 {
     Shell m;
     // A script, run by a second shell, that unmounts SYSTEM: and tries each; the first shell mounts it again.
     std::string o = m.com1("ECHO MOUNT SYSTEM: -D > APPS:/T.TXT");
-    for (const char *c : {"DIR", "COPY A B", "DELETE A", "MOVE A B", "RENAME A B", "MKDIR A", "EXIT"})
+    for (const char *c : {"DIR", "COPY A B", "DELETE A", "MOVE A B", "RENAME A B", "MKDIR A", "DATE", "TIME", "MOUNT",
+                          "TYPE A", "INFO A", "SETTYPE A B", "KILL 9", "TREE", "EXIT"})
         o = m.com1(std::string("ECHO ") + c + " >> APPS:/T.TXT");
     o = m.com1("SYSTEM:/System/SHELL.816 APPS:/T.TXT");
-    for (const char *c : {"DIR", "COPY", "DELETE", "MOVE", "RENAME", "MKDIR"})
+    for (const char *c : {"DIR", "COPY", "DELETE", "MOVE", "RENAME", "MKDIR", "DATE", "TIME", "MOUNT", "TYPE", "INFO",
+                          "SETTYPE", "KILL", "TREE"})
         CHECK(has(o, std::string(c) + ": no such command or program (SYSTEM: isn't mounted)\r\n"));
     CHECK(has(o, "shell: SYSTEM.OOF mounted again as SYSTEM:\r\n"));
     o = m.com1("DIR");

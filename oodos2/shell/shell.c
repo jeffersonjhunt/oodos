@@ -13,8 +13,8 @@
  * Tab completes the line's last word: tab.c (OODOS 2.2, hw/future/s-tab.md).
  *
  * Jobs (OODOS 2.3, hw/future/sched.md's P4): a program with `&` at the line's end is started beside the shell
- * (PROC_START) and said as "[n] NAME"; JOBS, FG and KILL are cmds.c's. Before each prompt the jobs that ended are
- * collected and said.
+ * (PROC_START) and said as "[n] NAME"; JOBS and FG are cmds.c's, KILL a program (../cmds/kill.c). Before each
+ * prompt the jobs that ended are collected and said.
  *
  * Redirection (OODOS 2.3, hw/future/sched.md's P8): `>`, `>>`, `<`, `2>`, `2>>` and `2>&1` are taken off the line
  * (operators), their files opened and made the shell's own streams (redir_on: PROC_STDIO) while the built-in runs or
