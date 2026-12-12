@@ -136,8 +136,9 @@ lines in place of the right window's; **Copy to the left** (Alt+Shift+Left) does
 no lines (its `^`), the other side's are deleted, or put in at the `^`. With the windows one above the other, right is
 the lower one. Only the window that receives the lines changes, and Undo in that window takes the whole copy back.
 Into a file opened with `-R`, nothing is copied (EDIT beeps). Copying difference by difference, and saving, merges two
-versions of a file into one. In the Mac app and the web page on a Mac, Option with Shift and Left or Right selects a
-word (it is Ctrl with Shift and the arrow there): use the Window menu's items instead.
+versions of a file into one. In the Mac app and the web page on a Mac, Option with Shift and Left or Right is Alt with
+Shift and the arrow, so it copies too; if the Mac app's Settings, Keyboard has it select a word instead (Ctrl with Shift
+and the arrow), use the Window menu's items.
 **Compare again...** compares the two afresh (or another pair, or with other choices), and **End compare**, or closing
 either window, stops. Each file may have up to 8,000 lines. Two files with many differences are matched by their
 distinctive lines first, which is quick but can mark a few more lines than strictly differ.

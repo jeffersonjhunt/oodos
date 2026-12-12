@@ -990,6 +990,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.8 beta build 53; ROM BIOS 0.12; the shell 10
+OODOS 2.8 beta build 54; ROM BIOS 0.12; the shell 10
 Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
 ```
