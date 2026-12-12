@@ -2,28 +2,24 @@
  * entry of the User's Guide's chapter 3 (docs/oodos2-users-guide/03-commands.md#sh-NAME), which check_docs.py holds
  * to the table below: the lines between "built-ins:" and "(end of the built-ins)", one a built-in.
  *
+ * What stays built in (hw/future/shell-programs.md, section 3) changes or reports the shell's own state, or must work
+ * when no program can be loaded; every other command is a program (the table after it).
+ *
  * A built-in's arguments are words, split at spaces; "..." holds a name with spaces. Its errors are said as
  * "NAME: what: word" (shell.c's say_err). */
 #include <string.h>
 #include "shell.h"
 
 static int c_buffer(char *a);
-static int c_type(char *a);
 static int c_cd(char *a);
 static int c_cls(char *a);
 static int c_clear(char *a);
-static int c_mount(char *a);
-static int c_info(char *a);
-static int c_settype(char *a);
-static int c_date(char *a);
-static int c_time(char *a);
 static int c_status(char *a);
 static int c_ver(char *a);
 static int c_echo(char *a);
 static int c_exit(char *a);
 static int c_fg(char *a);
 static int c_jobs(char *a);
-static int c_kill(char *a);
 static int c_monitor(char *a);
 static int c_reboot(char *a);
 
@@ -38,38 +34,40 @@ static const struct cmd cmds[] = {
     { "CD", c_cd },
     { "CLEAR", c_clear },
     { "CLS", c_cls },
-    { "DATE", c_date },
     { "ECHO", c_echo },
     { "EXIT", c_exit },
     { "FG", c_fg },
-    { "INFO", c_info },
     { "JOBS", c_jobs },
-    { "KILL", c_kill },
     { "MONITOR", c_monitor },
-    { "MOUNT", c_mount },
     { "REBOOT", c_reboot },
-    { "SETTYPE", c_settype },
     { "STATUS", c_status },
-    { "TIME", c_time },
-    { "TYPE", c_type },
     { "VER", c_ver },
     /* (end of the built-ins) */
 };
 #define NCMDS (sizeof cmds / sizeof cmds[0])
 
 /* The commands that are programs in SYSTEM:/System/Commands (the shell 9, OODOS 2.8: hw/future/shell-programs.md;
- * oodos2/cmds; HELP from milestone 1 of hw/future/help-system.md), looked for there first: each an entry of chapter 3
+ * oodos2/cmds; HELP from milestone 1 of hw/future/help-system.md; the shell 10, its milestone 3: DATE, TIME, MOUNT,
+ * TYPE, INFO, SETTYPE and KILL, which were built in, and TREE), looked for there first: each an entry of chapter 3
  * too, which check_docs.py holds to the lines between "programs:" and "(end of the programs)", one a program, in name
  * order. (What each does is HELP's to say, from the User's Guide: SYSTEM:/System/Help/OODOS.HLP.) */
 static const char *const progs[] = {
     /* programs: */
     "COPY",
+    "DATE",
     "DELETE",
     "DIR",
     "HELP",
+    "INFO",
+    "KILL",
     "MKDIR",
+    "MOUNT",
     "MOVE",
     "RENAME",
+    "SETTYPE",
+    "TIME",
+    "TREE",
+    "TYPE",
     /* (end of the programs) */
 };
 #define NPROGS (sizeof progs / sizeof progs[0])
@@ -112,332 +110,7 @@ const char *builtin_name(unsigned i)
 
 /* ---- shared ---- */
 
-static struct fs_info fi;
-static char buf[4096];
-
-/* The entry at path into fi: 0 or the error. */
-static unsigned info(const char *path)
-{
-    memset(&fi, 0, sizeof fi);
-    fi.len = sizeof fi;
-    fi.path = path;
-    return fs_info(&fi);
-}
-
-/* 1 if a word is needed and there is none (said). */
-static int need(const char *cmd, const char *w)
-{
-    if (*w)
-        return 0;
-    say_bad(cmd, ": what? (HELP says how)", "");
-    return 1;
-}
-
-/* ---- TYPE ---- */
-
-static int c_type(char *a)
-{
-    const char *path = word(&a);
-    unsigned h, e, got, i;
-    int prev = 0;
-
-    if (need("TYPE", path))
-        return 0;
-    if ((e = fs_open(path, FSO_READ, &h)) != 0) {
-        say_err("TYPE", path, e);
-        return 0;
-    }
-    for (;;) {
-        if ((e = fs_read(h, buf, sizeof buf, &got)) != 0 || !got)
-            break;
-        for (i = 0; i < got; i++) {
-            int c = (unsigned char)buf[i];
-
-            if (c == '\n' && prev != '\r')
-                outc('\r');                 /* a line ended by LF alone, as most text files are */
-            outc(c);
-            prev = c;
-        }
-        oflush();
-        if (con_status()) {                 /* ^C stops it; another key is dropped */
-            if (con_getc() == 3) {
-                out("^C");
-                break;
-            }
-        }
-    }
-    fs_close(h);
-    if (prev != '\n')
-        outnl();
-    else
-        oflush();
-    if (e)
-        say_err("TYPE", path, e);
-    return 0;
-}
-
-/* ---- CD ---- */
-
-static int c_cd(char *a)
-{
-    const char *path = word(&a);
-    unsigned e, n;
-
-    if (!*path) {
-        if ((e = proc_cwd(buf, SH_PATH, &n)) != 0)
-            say_err("CD", 0, e);
-        else {
-            out(buf);
-            outnl();
-        }
-        return 0;
-    }
-    if ((e = fs_chdir(path)) != 0)
-        say_err("CD", path, e);
-    return 0;
-}
-
-/* ---- MOUNT ---- */
-
-static struct fs_volinfo vi;
-static struct fs_mount mt;
-
-/* "-U:" or "-F:" (either case): the switch's value, or 0. */
-static char *sw(char *opt, char letter)
-{
-    if (opt[0] == '-' && (opt[1] == letter || opt[1] == letter + 32) && opt[2] == ':')
-        return opt + 3;
-    return 0;
-}
-
-/* The mounted volume named name: its FS_VOLINFO into vi; 0 or the error. */
-static unsigned vol_info(const char *name)
-{
-    unsigned i, e;
-
-    for (i = 0; i < FS_VOLUMES; i++) {
-        memset(&vi, 0, sizeof vi);
-        vi.len = sizeof vi;
-        vi.index = i;
-        if ((e = fs_volinfo(&vi)) != 0)
-            return e;
-        if (same(vi.name, name))
-            return 0;
-    }
-    return E_NOTFOUND;
-}
-
-/* MOUNT (S8's P14; S9: a CP/M image's user area, -U: and -F:, the owner's decision 1 of 2026-12-04): alone, the
- * volumes; NAME: FILE mounts the image (OOFS, or else CP/M's user 0 by the image's size), -RO read-only, -U:n a CP/M
- * user area, -F:format its format (oodos-8m, oodos-32m, oodos-ram, apple-do); NAME: -D unmounts it. The switches'
- * letters in either case. A word starting with '/' is never a switch, as a path starts so: the "/" forms, deprecated
- * in 2.5, are removed in 2.7 (the shell 7; the owner, 2026-12-10: hw/future/freeze-2.0.md, Deprecations), so "/D" is
- * a FILE and a "/RO" after FILE an unknown word. FILE is always the second word, so a name starting with '-' is a
- * file but for "-D" itself, which is given as "/-D" (the card's FAT volume from its root). */
-static int c_mount(char *a)
-{
-    char *name = word(&a), *file = word(&a), *opt, *v;
-    unsigned i, e, vol, n, user;
-
-    if (!*name) {                           /* the volumes */
-        for (i = 0; i < FS_VOLUMES; i++) {
-            memset(&vi, 0, sizeof vi);
-            vi.len = sizeof vi;
-            vi.index = i;
-            if (fs_volinfo(&vi))
-                break;
-            scpy(buf, vi.name, 40);
-            scat(buf, ":", 40);
-            outpad(buf, 10);
-            outu(vi.blocks * (vi.block_size / 1024UL));
-            out(" KB, ");
-            outu(vi.free * (vi.block_size / 1024UL));
-            out(" KB free; ");
-            outu(vi.files);
-            out(" files, ");
-            outu(vi.folders);
-            out(" folders");
-            if (vi.flags & FSV_CPM) {
-                out("; CP/M user ");
-                outu(vi.user);
-                out(", ");
-                out(vi.format);
-            }
-            if (vi.flags & FSV_RDONLY)
-                out("; read-only");
-            if (vi.label[0]) {
-                out("; \"");
-                out(vi.label);
-                outc('"');
-            }
-            outnl();
-        }
-        return 0;
-    }
-    n = slen(name);
-    if (n > 1 && name[n - 1] == ':')
-        name[n - 1] = 0;
-    if (same(file, "-D")) {
-        if ((e = fs_unmount(name)) != 0)
-            say_err("MOUNT", name, e);
-        return 0;
-    }
-    if (need("MOUNT", file))
-        return 0;
-    memset(&mt, 0, sizeof mt);
-    mt.len = sizeof mt;
-    mt.path = file;
-    mt.name = name;
-    for (;;) {
-        opt = word(&a);
-        if (!*opt)
-            break;
-        if (same(opt, "-RO"))
-            mt.flags |= FSM_RDONLY;
-        else if ((v = sw(opt, 'U')) != 0) {
-            for (user = 0, i = 0; v[i] >= '0' && v[i] <= '9' && user < 100; i++)
-                user = user * 10 + (unsigned)(v[i] - '0');
-            if (i == 0 || v[i] || user > 15) {
-                say_bad("MOUNT: ", opt, "? (a user area is 0-15)");
-                return 0;
-            }
-            mt.user = (uint16_t)user;
-            mt.flags |= FSM_CPM;
-        } else if ((v = sw(opt, 'F')) != 0 && *v) {
-            mt.format = v;
-            mt.flags |= FSM_CPM;
-        } else {
-            say_bad("MOUNT: ", opt, "? (-RO, -U:n, -F:format, or -D alone)");
-            return 0;
-        }
-    }
-    e = fs_mount(&mt, &vol);
-    if (e == E_BADFS && !(mt.flags & FSM_CPM)) {   /* not OOFS: a CP/M image, user 0, its format by its size? */
-        mt.flags |= FSM_CPM;
-        e = fs_mount(&mt, &vol);
-        if (e == E_BADFS)
-            mt.flags &= ~FSM_CPM;
-    }
-    if (e) {
-        say_err("MOUNT", file, e);
-        return 0;
-    }
-    out(name);
-    out(": mounted (");
-    out(file);
-    if ((mt.flags & FSM_CPM) && !vol_info(name)) {
-        out(", CP/M user ");
-        outu(vi.user);
-        out(", ");
-        out(vi.format);
-    }
-    out(mt.flags & FSM_RDONLY ? ", read-only)" : ")");
-    outnl();
-    return 0;
-}
-
-/* ---- INFO ---- */
-
-static void four(const uint8_t *c)
-{
-    unsigned i;
-
-    for (i = 0; i < 4 && c[i]; i++)
-        outc(c[i]);
-    if (!c[0])
-        out("none");
-}
-
-static const char *const flagn[] = { "locked", "hidden", "system", "bundle", "custom icon", "archived" };
-
-static int c_info(char *a)
-{
-    const char *path = word(&a), *f;
-    unsigned e, i, any = 0;
-
-    if (need("INFO", path))
-        return 0;
-    if ((e = info(path)) != 0) {
-        say_err("INFO", path, e);
-        return 0;
-    }
-    out(fi.name[0] ? fi.name : "(the root)");
-    out(": ");
-    if (fi.kind == FSK_FOLDER) {
-        out(fi.flags & FSF_BUNDLE ? "a bundle, " : "a folder, ");
-        outu(fi.entries);
-        out(fi.entries == 1 ? " entry" : " entries");
-    } else {
-        out("a file, ");
-        outu(fi.length);
-        out(" bytes; type ");
-        four(fi.type);
-        out(", creator ");
-        four(fi.creator);
-    }
-    outnl();
-    out("  flags:");
-    for (i = 0; i < 6; i++)
-        if (fi.flags & (1u << i)) {
-            f = flagn[i];
-            outc(' ');
-            out(f);
-            any = 1;
-        }
-    if (!any)
-        out(" none");
-    outnl();
-    out("  created ");
-    sh_fatdate(fi.created);
-    out("; modified ");
-    sh_fatdate(fi.modified);
-    outnl();
-    out("  attributes: ");
-    outu(fi.attr_length);
-    out(" bytes");
-    outnl();
-    return 0;
-}
-
-/* ---- SETTYPE ---- */
-
-static int code4(const char *w, uint8_t *c)
-{
-    unsigned i, n = slen(w);
-
-    if (n < 1 || n > 4)
-        return 0;
-    for (i = 0; i < 4; i++)
-        c[i] = (uint8_t)(i < n ? w[i] : ' ');
-    return 1;
-}
-
-static int c_settype(char *a)
-{
-    const char *path = word(&a), *t = word(&a), *c = word(&a);
-    unsigned e;
-
-    if (need("SETTYPE", path) || need("SETTYPE", t))
-        return 0;
-    memset(&fi, 0, sizeof fi);
-    fi.len = sizeof fi;
-    fi.path = path;
-    fi.which = FSW_TYPE;
-    if (!code4(t, fi.type) || (*c && !code4(c, fi.creator))) {
-        say_bad("SETTYPE: a type or creator is 1 to 4 characters", "", "");
-        return 0;
-    }
-    if (*c)
-        fi.which |= FSW_CREATOR;
-    if ((e = fs_setinfo(&fi)) != 0)
-        say_err("SETTYPE", path, e);
-    return 0;
-}
-
-/* ---- DATE and TIME ---- */
-
-static struct os_time tm;
-static const char *const wdays[] = { "", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static char buf[SH_PATH];
 
 /* The number at *p (up to `digits` digits), then the character sep (0 for none, the end). -1 if not. */
 static long num(const char **p, unsigned digits, char sep)
@@ -460,115 +133,24 @@ static long num(const char **p, unsigned digits, char sep)
     return n;
 }
 
-/* hh:mm[:ss] at w into tm: 1, or 0 if it isn't one. */
-static int hms(const char *w)
+/* ---- CD ---- */
+
+static int c_cd(char *a)
 {
-    long h, m, s = 0;
+    const char *path = word(&a);
+    unsigned e, n;
 
-    if ((h = num(&w, 2, ':')) < 0 || (m = num(&w, 2, 0)) < 0)
-        return 0;
-    if (*w == ':') {
-        w++;
-        if ((s = num(&w, 2, 0)) < 0)
-            return 0;
-    }
-    if (*w)
-        return 0;
-    tm.hour = (uint8_t)h;
-    tm.minute = (uint8_t)m;
-    tm.second = (uint8_t)s;
-    return 1;
-}
-
-static void show_time(int date)
-{
-    unsigned e = os_time_get(&tm);
-    const char *d;
-
-    if (e) {
-        say_err(date ? "DATE" : "TIME", 0, e);
-        return;
-    }
-    if (date) {
-        sh_date(&tm);
-        d = wdays[tm.weekday < 8 ? tm.weekday : 0];
-        outc(' ');
-        out(d);
-    } else {
-        outu2(tm.hour);
-        outc(':');
-        outu2(tm.minute);
-        outc(':');
-        outu2(tm.second);
-    }
-    outnl();
-}
-
-static int set_time(const char *cmd)
-{
-    unsigned e;
-
-    tm.len = sizeof tm;
-    if ((e = os_time_set(&tm)) != 0) {
-        say_err(cmd, 0, e);
-        return 0;
-    }
-    return 1;
-}
-
-static int c_date(char *a)
-{
-    const char *d = word(&a), *t = word(&a), *p = d;
-    long y, mo, dd;
-
-    if (!*d) {
-        show_time(1);
-        return 0;
-    }
-    memset(&tm, 0, sizeof tm);
-    if ((y = num(&p, 4, '-')) < 0 || (mo = num(&p, 2, '-')) < 0 || (dd = num(&p, 2, 0)) < 0 || *p
-        || (*t && !hms(t))) {
-        say_bad("DATE: yyyy-mm-dd, then hh:mm or hh:mm:ss if the time too", "", "");
-        return 0;
-    }
-    if (!*t) {                              /* the date alone: the time kept, if the clock has one */
-        struct os_time now;
-        if (!os_time_get(&now)) {
-            tm.hour = now.hour;
-            tm.minute = now.minute;
-            tm.second = now.second;
+    if (!*path) {
+        if ((e = proc_cwd(buf, SH_PATH, &n)) != 0)
+            say_err("CD", 0, e);
+        else {
+            out(buf);
+            outnl();
         }
-    }
-    tm.year = (uint16_t)y;
-    tm.month = (uint8_t)mo;
-    tm.day = (uint8_t)dd;
-    if (set_time("DATE"))
-        show_time(1);
-    return 0;
-}
-
-static int c_time(char *a)
-{
-    const char *t = word(&a);
-    struct os_time now;
-    unsigned e;
-
-    if (!*t) {
-        show_time(0);
         return 0;
     }
-    if ((e = os_time_get(&now)) != 0) {
-        say_err("TIME", 0, e);
-        say_bad("TIME: set the date with it first: DATE yyyy-mm-dd hh:mm", "", "");
-        return 0;
-    }
-    tm = now;
-    if (!hms(t)) {
-        say_bad("TIME: hh:mm or hh:mm:ss", "", "");
-        return 0;
-    }
-    if (set_time("TIME"))
-        show_time(0);
+    if ((e = fs_chdir(path)) != 0)
+        say_err("CD", path, e);
     return 0;
 }
 
@@ -778,24 +360,6 @@ static int c_fg(char *a)
         return 0;
     }
     while (alive(id))                       /* not the shell's child: until it ends */
-        tm_sleep(20);
-    return 0;
-}
-
-/* KILL n: process n ended as Break would end it (PROC_KILL), at its next safe point. The shell waits a second at
- * most for it to end, so that a job's end is said before the next prompt. */
-static int c_kill(char *a)
-{
-    const char *w = word(&a);
-    unsigned id, e, t;
-
-    if (need("KILL", w) || (id = id_of("KILL", w)) == 0)
-        return 0;
-    if ((e = proc_kill(id)) != 0) {
-        say_err("KILL", w, e);
-        return 0;
-    }
-    for (t = 0; t < 50u && alive(id); t++)
         tm_sleep(20);
     return 0;
 }

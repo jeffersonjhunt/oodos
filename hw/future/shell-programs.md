@@ -753,3 +753,88 @@ by name is now as quick as by its path. Main's times are a few ms above mileston
 which ran other lines first on its card; not looked into further.
 
 A measurement, reported, not pinned.
+
+### Milestone 3, as built (`feat/cmds-rest`) ###
+
+- **The programs:** DATE (`date.c`; `TIME.816` the same file again, speaking as TIME by its name), MOUNT (`mount.c`),
+  TYPE (`type.c`), INFO (`info.c`), SETTYPE (`settype.c`), KILL (`kill.c`) and the new TREE (`treecmd.c`: `tree.c` is
+  COPY's walk), in `oodos2/cmds/`, each with the shell's 1 KB stack, on every card the tests and `make -C oodos2 card`
+  make. Their code is `cmds.c`'s as it was, their forms and messages too. `self.c` says the name a program was
+  started by (`started_as()`, from its `PROC_LIST` entry), for DATE/TIME and MOVE/RENAME, which used to have it
+  inline. No interface grew.
+- **The shell 10.** Its built-ins are the 11 of section 3 (12 names, with CLEAR): BUFFER, CD, CLEAR, CLS, ECHO, EXIT,
+  FG, JOBS, MONITOR, REBOOT, STATUS, VER. `cmds.c`'s table of the commands that are programs, which the shell looks
+  for in `SYSTEM:/System/Commands` first and the docs check holds to chapter 3, gained DATE, INFO, KILL, MOUNT,
+  SETTYPE, TIME, TREE and TYPE. Its 4 KB buffer went with TYPE (CD's is a path's 256 bytes).
+- **HELP** isn't this milestone's (help-system milestone 1 built it from the User's Guide): no `.HELP` files. Each
+  moved command's entry still makes its page, and TREE's entry makes TREE's (`HELP TREE`, checked).
+- **TYPE and INFO take a pattern** (files.h's): TYPE shows each matching file under its path, a line of its own, and
+  passes over the folders it matches; INFO says each match in turn. **Break ends TYPE, not the shell** (checked: the
+  shell says `TYPE: ended by Break` and goes on, where Break during the built-in TYPE was Break to the shell, which
+  started it again).
+- **TREE** as section 4 drew it; `-F` adds each folder's files among its folders, `NAME (n bytes)`. It reads one
+  entry ahead in each folder to know the last (a first pass that counted them cost a third of its time, measured:
+  570 ms against 394 for the test card's `SYSTEM:/`), keeping the entry read ahead a level in a pool of names, so its
+  walk is tables, not recursion on the 1 KB stack. 24 levels below the path are drawn; a folder deeper is drawn,
+  said (`too many levels down to draw here (TREE it alone)`) and not entered. A bundle is a folder to it.
+- **KILL as a program** keeps the built-in's output: its parent (the shell that runs it) is refused with
+  `an argument is out of range`, as the kernel refused the built-in for the shell's own ID, and its own ID, free when
+  the line was typed, is `not found`, as it was (the jobs suite's `KILL 3` after its job had gone found this: KILL
+  itself had become process 3).
+- **What changed for a user:** these commands need `SYSTEM:` (the shell mounts it again by itself at the next
+  prompt); they can run with `&`; Break ends one of them, not the shell; TYPE and INFO take patterns; TREE is new;
+  each takes 100-120 ms longer (below); VER says the shell 10. Startup's MOUNTs run as before (the test card's
+  Startup mounts `APPS:` with the program).
+- **Tests:** the shell's suite passes with two expectations changed: VER's 10, and HELP PATTERNS's first line, which
+  is the User's Guide's (it names INFO and TYPE now). New cases: TREE (drawn, `-F`, by default the current folder, a
+  path, a file, a missing path, a bad switch, 26 levels), TYPE's and INFO's patterns, Break in TYPE, KILL of the shell,
+  HELP TREE, and every moved command without `SYSTEM:`. The jobs, redirection, CP/M, Basic and D-Flat suites, which
+  type MOUNT, TYPE, INFO and KILL, pass unchanged.
+
+**Measured** (the rig of section 6, the gate's ooe-6502 build `7fe583e4e`, kit `oo2/0.11`, test card `syscard.img`;
+Return to the prompt, the median of four runs; main at `6065e7c` against this branch, each with its own card):
+
+| Line typed | Built in (main) | The program | More |
+|---|---|---|---|
+| `ECHO hi` (still built in) | 16.4 ms | 16.3 ms | |
+| `DATE` | 20.8 ms | 136 ms | 116 ms |
+| `TIME` | 18.7 ms | 130 ms | 111 ms |
+| `SYSTEM:/System/Commands/DATE.816` (no search) | | 139 ms | |
+| `MOUNT` (two volumes) | 72.2 ms | 172 ms | 99 ms |
+| `TYPE T.TXT` (17 bytes) | 62.9 ms | 177 ms | 114 ms |
+| `INFO T.TXT` | 97.6 ms | 199 ms | 102 ms |
+| `SETTYPE T.TXT TEXT` | 48.0 ms | 163 ms | 115 ms |
+| `KILL 99` (none) | 19.0 ms | 134 ms | 115 ms |
+| `TREE` (the test card's `SYSTEM:/`, 4 folders) | | 394 ms | |
+| `TREE -F` (the same, 21 files) | | 579 ms | |
+
+So **about 100-115 ms more a command**, the cost commands-first left (the program's load and start; the search is
+one `FS_INFO`). A Startup line `MOUNT` costs the same 100 ms more at the boot. On the card `make -C oodos2 card`
+makes, `TREE` of `SYSTEM:/` took 700 ms and `TREE /System -F` (46 lines) 850 ms, most of it COM1's 19,200 baud.
+
+**Sizes** (pages as the loader gives them: each segment group rounded up to 256 bytes):
+
+| | File | Code | Library code | Constants, data and BSS | Pages in use |
+|---|---|---|---|---|---|
+| The shell 9 (main) | 40,539 | 28,782, 113 | 765, 3 | 22,207, 87 | 203 |
+| The shell 10 | 31,828 | 22,796, 90 | 765, 3 | 17,134, 67 | **160** |
+| DATE (and TIME) | 7,789 | 5,021, 20 | 564, 3 | 3,022, 12 | 35 |
+| MOUNT | 7,732 | 4,761, 19 | 564, 3 | 1,671, 7 | 29 |
+| TYPE | 10,644 | 7,615, 30 | 611, 3 | 7,656, 30 | 63 |
+| INFO | 11,115 | 7,705, 31 | 611, 3 | 3,771, 15 | 49 |
+| SETTYPE | 5,459 | 3,231, 13 | 564, 3 | 1,664, 7 | 23 |
+| KILL | 5,751 | 3,621, 15 | 503, 2 | 2,845, 12 | 29 |
+| TREE | 12,357 | 8,648, 34 | 611, 3 | 11,431, 45 | 82 |
+
+**The shell is 43 pages (11 KB) smaller in use** than the shell 9, 79 pages (20 KB) smaller than 2.8 beta's before
+milestone 2 (239); section 6 estimated 160-169. TREE's data is mostly its pool of names read ahead (6.4 KB, 25 levels of
+256 bytes); TYPE's its 4 KB buffer; DATE's and KILL's the process list (64 entries). MOVE is 37 bytes larger, for
+`self.c`'s name test. A program is in memory only while it runs. **On the card** the eight new files take 68,636 bytes
+(TIME.816 a second copy of DATE's), the shell 8,711 fewer; `SYSTEM.OOF` (2 MB) has 593 KB free where main's has 671
+(78 KB more in use, by its blocks). **The stacks** (painted before each command and read after, a scratch test): the
+deepest each used was 73 bytes (SETTYPE) to 158 (TYPE of a pattern) of the 1,024; TREE 26 levels deep, 105.
+
+**Left out:** nothing of the milestone but the `.HELP` files (help-system's books do that job). The VER line past
+column 80 is 2.9's.
+
+A measurement, reported, not pinned.

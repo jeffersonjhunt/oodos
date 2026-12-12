@@ -1,5 +1,6 @@
 /* files.h: what the file commands share (OODOS 2.8: hw/future/shell-programs.md, section 4): DIR, COPY, DELETE,
- * MOVE (RENAME) and HELP link files.c; COPY, DELETE and MOVE tree.c too; DIR and HELP pager.c. With cmd.h's output, errors and words.
+ * MOVE (RENAME), HELP, TYPE, INFO and TREE link files.c; COPY, DELETE and MOVE tree.c too; DIR and HELP pager.c.
+ * With cmd.h's output, errors and words.
  *
  * Wildcards: `*` any run of characters (none too), `?` one, in a path's last name only, letters in either case as
  * OOFS's names; a pattern ending in `.*` also matches a name with no dot, so `*.*` is every name. A word is a pattern

@@ -39,4 +39,7 @@ char *wordq(char **p, int *quoted);             /* the same; *quoted 1 if it was
 void sh_date(const struct os_time *t);          /* yyyy-mm-dd hh:mm:ss */
 void sh_fatdate(unsigned long d);               /* FAT's packed date, as sh_date; "none" for 0 */
 
+/* ---- a program's own name (self.c: only the programs on the card under two names link it) ---- */
+int started_as(const char *name);               /* 1 if its file's name starts with name (either case) */
+
 #endif

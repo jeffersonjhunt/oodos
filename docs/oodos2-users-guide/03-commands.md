@@ -7,15 +7,20 @@ hold spaces. `[ ]` in a form marks what may be left out, and a switch starts wit
 ([chapter 2](02-volumes-and-programs.md#redirection)). An error is said as the command's name, what it failed on and
 the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
-**Built in, or a program.** Most commands are built into the shell. From OODOS 2.8, `COPY`, `DELETE`, `DIR`, `HELP`,
-`MKDIR`, `MOVE` and `RENAME` are programs in `SYSTEM:/System/Commands` instead, with the same names, forms and output
-(HELP's grew: [`HELP`](#sh-help)): the shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
-it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back), they can run
-in the background with `&` at the line's end ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of
-them, not the shell. A built-in can't run in the background. Any other name is a program too.
+**Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
+that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `COPY`, `DATE`, `DELETE`,
+`DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE` and `TYPE`, are programs
+in `SYSTEM:/System/Commands`, with the same names, forms and output as when they were built in (HELP's grew:
+[`HELP`](#sh-help); `TREE` is new): the shell looks for them there first
+([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without it, the shell says
+`DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts again by itself at
+the next prompt), they can run in the background with `&` at the line's end
+([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them, not the shell. A built-in can't run in the
+background. Any other name is a program too.
 
 <a id="patterns"></a>
-**Patterns.** Where `COPY`, `DELETE`, `DIR` and `MOVE` take a path, its last name may be a pattern: `*` stands for any
+**Patterns.** Where `COPY`, `DELETE`, `DIR`, `INFO`, `MOVE` and `TYPE` take a path, its last name may be a pattern: `*` stands for any
 run of characters (none too) and `?` for one, letters in either case, so `WORK:/Notes/*.TXT` is every name in
 `WORK:/Notes` ending in `.TXT`. A pattern ending in `.*` also matches a name with no dot, so `*.*` is every name.
 Only the last name may have them (`WORK:/*/A.TXT` isn't one). As a name may hold `*` and `?`, a word is a pattern
@@ -29,26 +34,27 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`CLEAR`](#sh-clear) | clear the screen: `CLS`'s second name |
 | [`CLS`](#sh-cls) | clear the screen |
 | [`COPY`](#sh-copy) | copy a file, a folder or a pattern's matches (a program) |
-| [`DATE`](#sh-date) | the date and time, or set them |
+| [`DATE`](#sh-date) | the date and time, or set them (a program) |
 | [`DELETE`](#sh-delete) | delete a file, a folder or a pattern's matches (a program) |
 | [`DIR`](#sh-dir) | a folder's entries (a program) |
 | [`ECHO`](#sh-echo) | say the rest of the line |
 | [`EXIT`](#sh-exit) | end this shell |
 | [`FG`](#sh-fg) | bring a job to the foreground |
 | [`HELP`](#sh-help) | the help: the commands, the topics, and programs' books (a program) |
-| [`INFO`](#sh-info) | a file's or folder's details |
+| [`INFO`](#sh-info) | a file's or folder's details (a program) |
 | [`JOBS`](#sh-jobs) | the processes |
-| [`KILL`](#sh-kill) | end a process |
+| [`KILL`](#sh-kill) | end a process (a program) |
 | [`MKDIR`](#sh-mkdir) | make a folder (a program) |
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
-| [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one |
+| [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one (a program) |
 | [`MOVE`](#sh-move) | move or rename a file, a folder or a pattern's matches (a program) |
 | [`REBOOT`](#sh-reboot) | start the machine again |
 | [`RENAME`](#sh-rename) | rename or move: `MOVE`'s second name (a program) |
-| [`SETTYPE`](#sh-settype) | a file's type and creator |
+| [`SETTYPE`](#sh-settype) | a file's type and creator (a program) |
 | [`STATUS`](#sh-status) | the system's counts |
-| [`TIME`](#sh-time) | the time, or set it |
-| [`TYPE`](#sh-type) | show a text file |
+| [`TIME`](#sh-time) | the time, or set it: `DATE`'s second name (a program) |
+| [`TREE`](#sh-tree) | the folders below a folder, drawn as a tree (a program) |
+| [`TYPE`](#sh-type) | show a text file (a program) |
 | [`VER`](#sh-ver) | the versions |
 
 <a id="sh-buffer"></a>
@@ -234,7 +240,7 @@ DATE yyyy-mm-dd hh:mm:ss
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8 (`DATE.816`, and `TIME.816` the same program again)
 
 #### Status
 
@@ -492,19 +498,20 @@ HELP: FROB: no help found (HELP alone shows every book)
 
 ```
 INFO path
+INFO pattern
 ```
 
 #### Output
 
-Its name and kind: for a file its length, type and creator, for a folder (or a bundle) its entries; its flags (`locked`, `hidden`, `system`, `bundle`, `custom icon`, `archived`, or `none`); when it was made and last changed; the bytes of its attributes.
+Its name and kind: for a file its length, type and creator, for a folder (or a bundle) its entries; its flags (`locked`, `hidden`, `system`, `bundle`, `custom icon`, `archived`, or `none`); when it was made and last changed; the bytes of its attributes. A [pattern](#patterns): the same for each entry that matches, in the folder's order.
 
 #### Errors
 
-`INFO: path: not found`, `INFO: what? (HELP says how)`.
+`INFO: path: not found` (a pattern that matches nothing too), `INFO: what? (HELP says how)`.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8, with patterns
 
 #### Status
 
@@ -572,11 +579,11 @@ Nothing. Process `n` is ended as Break would end it, at the next moment it safel
 
 #### Errors
 
-`KILL: what? (HELP says how)` (no `n`); `KILL: n: not found` (no such process running); `KILL: n: an argument is out of range` (OODOS's own, ID 1, or the shell itself: `EXIT` ends the shell); `KILL: n? (a process ID, as JOBS lists it)`.
+`KILL: what? (HELP says how)` (no `n`); `KILL: n: not found` (no such process running); `KILL: n: an argument is out of range` (OODOS's own, ID 1, or the shell that runs `KILL`: `EXIT` ends the shell); `KILL: n? (a process ID, as JOBS lists it)`.
 
 #### Since
 
-OODOS 2.3
+OODOS 2.3; a program from OODOS 2.8
 
 #### Status
 
@@ -677,7 +684,8 @@ Alone: each volume mounted, a line each: its name, its size and free space, its 
 #### Since
 
 OODOS 2.0; the `-` forms of its switches in 2.6 (the shell's version 6), the `/` forms deprecated in 2.5 and removed
-in 2.7 (the shell's version 7)
+in 2.7 (the shell's version 7); a program from OODOS 2.8, so it needs `SYSTEM:` mounted (Startup's `MOUNT` lines run
+once `SYSTEM:` is)
 
 #### Status
 
@@ -808,7 +816,7 @@ Nothing. The type, and the creator if given, each 1 to 4 characters, padded with
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8
 
 #### Status
 
@@ -869,11 +877,63 @@ TIME hh:mm:ss
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8: `DATE`'s, by its second name (`TIME.816`)
 
 #### Status
 
 **built**
+
+<a id="sh-tree"></a>
+### TREE: the folders below a folder, drawn as a tree
+
+#### Forms
+
+```
+TREE [path] [-F]
+```
+
+#### Output
+
+The folder's whole path, then each folder below it, all the way down, a line each in the volume's order, drawn in
+plain ASCII so that a terminal on COM1 shows it as the screen does: `+-- ` before a folder, `\-- ` before the last in
+its folder, and a level down four columns further in, with `|   ` below a folder that has more after it. A folder's
+name ends in `/`; a bundle is drawn as the folder it is, with what it holds. `path` is the current folder if left
+out. `-F` draws each folder's files too, among its folders, each with its length: `+-- NOTES.TXT (211 bytes)`. A
+folder more than 24 levels below `path` is said and left out: `TREE` it on its own.
+
+#### Errors
+
+`TREE: path: not found`, `TREE: path: not a folder`, `TREE: path: too many levels down to draw here (TREE it alone)`
+(a folder past 24 levels: its line is drawn, what is in it isn't), `TREE: -X? (-F)` (a switch it hasn't).
+
+#### Since
+
+OODOS 2.8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> TREE
+SYSTEM:/
++-- Demos/
+\-- System/
+    +-- Commands/
+    |   +-- BASIC.APP/
+    |   \-- EDIT.APP/
+    +-- Fonts/
+    |   +-- OO Term/
+    |   \-- VGA/
+    \-- Help/
+SYSTEM:/> TREE APPS:/Notes -F
+APPS:/Notes/
++-- A.TXT (211 bytes)
+\-- Old/
+    \-- B.TXT (96 bytes)
+```
 
 <a id="sh-type"></a>
 ### TYPE: show a text file
@@ -882,19 +942,20 @@ OODOS 2.0
 
 ```
 TYPE path
+TYPE pattern
 ```
 
 #### Output
 
-The file's bytes, as they are, on the console; a line ended by LF alone is shown as a line. ^C stops it (checked between each 4 KB); another key is ignored.
+The file's bytes, as they are, on the console; a line ended by LF alone is shown as a line. ^C stops it (checked between each 4 KB); another key is ignored. Break ends it too, and not the shell. A [pattern](#patterns): each file that matches, in the folder's order, under its path, a line of its own; the folders it matches are passed over.
 
 #### Errors
 
-`TYPE: path: not found`, `TYPE: path: a folder`, `TYPE: what? (HELP says how)`.
+`TYPE: path: not found` (a pattern that matches nothing too), `TYPE: path: a folder`, `TYPE: what? (HELP says how)`.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a program from OODOS 2.8, with patterns
 
 #### Status
 
@@ -929,6 +990,6 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.8 beta build 53; ROM BIOS 0.12; the shell 9
+OODOS 2.8 beta build 53; ROM BIOS 0.12; the shell 10
 Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
 ```
