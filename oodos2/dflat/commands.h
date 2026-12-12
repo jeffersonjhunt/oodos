@@ -125,6 +125,11 @@ enum commands {
 	/* (the OO-2's port) the Search Text and Replace Text dialogs' "Wrap
 	   around" box, after Redo for the same reason */
 	, ID_WRAPAROUND
+	/* (the OO-2's port, hw/future/dflat-compare.md) the Window menu's Tile
+	   side by side, Tile stacked and Cascade (arrange.c), after the same */
+	, ID_TILESIDE
+	, ID_TILESTACK
+	, ID_CASCADE
 #endif
 };
 

@@ -723,6 +723,15 @@ static RECT LowerRight(RECT prc)
 /* ----- compute a position for a minimized window icon ---- */
 static RECT PositionIcon(WINDOW wnd)
 {
+#ifdef OODOS2
+	/* (the OO-2's port, hw/future/dflat-compare.md) the first free place in
+	   the row along the bottom of the parent's client area (arrange.c): the
+	   search below moved past the first icon in its way and stopped looking,
+	   so a third icon could lie on the second */
+	if (GetParent(wnd) != NULL)
+		return IconPlace(wnd);
+#endif
+	{
 	WINDOW pwnd = GetParent(wnd);
     RECT rc;
     RectLeft(rc) = SCREENWIDTH-ICONWIDTH;
@@ -761,6 +770,7 @@ static RECT PositionIcon(WINDOW wnd)
         }
     }
     return rc;
+	}
 }
 #endif
 /* ----- terminate the move or size operation ----- */

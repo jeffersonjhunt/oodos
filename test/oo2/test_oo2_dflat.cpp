@@ -1423,7 +1423,7 @@ TEST(edit_takes_ctrl_down_and_ctrl_del_as_keys_of_their_own)
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     m.with(U_LCTRL, 0x51);
     m.rig.run_for(ms(800));
-    CHECK(m.gone("Close all", 2, 0)); // (the Window menu's first line)
+    CHECK(m.gone("Close all", 2, 0)); // (a line of the Window menu)
     // (Ctrl with the Delete key is the USB card's Ctrl-Reset, which no program sees; the keypad's Delete, Num Lock
     // off, comes to the port as the same editing key.)
     m.with(U_LCTRL, 0x63);
@@ -1884,6 +1884,298 @@ TEST(edit_undoes_and_redoes_seeded_random_editing_byte_for_byte)
     if (r2 != r1)
         std::printf("  everything redone: \"%s\"\n  as typed: \"%s\"\n", r2.c_str(), r1.c_str());
     CHECK(!r1.empty() && r2 == r1);
+}
+
+// ---- EDIT's windows arranged (hw/future/dflat-compare.md, milestone A): Tile side by side, Tile stacked, Cascade --------
+
+namespace
+{
+    constexpr uint8_t U_SPACE = 0x2C, U_F2 = 0x3B, U_F4 = 0x3D;
+    // D-Flat's frame corners (dflat.h): the window with the focus has a double line, the others a single one.
+    constexpr uint8_t C_NW = 0xDA, C_SW = 0xC0, C_FNW = 0xC9, C_FSW = 0xC8;
+
+    /// A window's frame has its top left corner at (x, y) and its bottom left at (x, b), within `limit_ms`: either
+    /// line, as the focus gives it.
+    bool frame_at(Demo &m, unsigned x, unsigned y, unsigned b, unsigned limit_ms = 5000)
+    {
+        uint8_t nw = 0, sw = 0;
+        const bool ok = m.wait([&] {
+            nw = static_cast<uint8_t>(m.cell(x, y));
+            sw = static_cast<uint8_t>(m.cell(x, b));
+            return (nw == C_NW || nw == C_FNW) && (sw == C_SW || sw == C_FSW);
+        }, limit_ms);
+        if (!ok)
+        {
+            std::printf("  no frame from (%u, %u) to row %u: %02X, %02X\n", x, y, b, nw, sw);
+            m.dump();
+        }
+        return ok;
+    }
+    /// The character at (x, y) is c, within 5 s.
+    bool char_at(Demo &m, unsigned x, unsigned y, uint8_t c)
+    {
+        const bool ok = m.wait([&] { return static_cast<uint8_t>(m.cell(x, y)) == c; });
+        if (!ok)
+            std::printf("  (%u, %u) holds %02X, not %02X\n", x, y, static_cast<uint8_t>(m.cell(x, y)), c);
+        return ok;
+    }
+    /// The window with the focus minimized by its system menu (Alt+Space, Minimize).
+    void minimize(Demo &m)
+    {
+        m.alt(U_SPACE);
+        m.find("Minimize", 2);
+        m.key(U_N);
+        REQUIRE(m.gone("Minimize", 2));
+        m.rig.run_for(ms(300));
+    }
+} // namespace
+
+// Guards Shift with F2 to F10 against deleting a marked block. The edit box passed F1-F10 up to the menus but not their
+// Shift forms, so one of those went on to the edit box's typing, which deletes a marked block before it types (and the
+// key typed nothing). The edit box passes them up now, as it does the plain keys.
+TEST(edit_leaves_a_marked_block_alone_at_shift_with_a_function_key)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    shifted(m, U_RIGHT, 6); // "Hello " marked
+    m.with(U_LSHIFT, U_F2);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(first, "Hello from the OO-2.", 0));
+    m.with(U_LSHIFT, U_F4);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(first, "Hello from the OO-2.", 0));
+    // The block is still marked: typing replaces it.
+    m.type("Hi ");
+    CHECK(m.row_has(first, "Hi from the OO-2."));
+    edit_quit(m, true);
+}
+
+// Guards three minimized windows' icons each in a place of its own. D-Flat looked for the first icon in the place it
+// wanted, moved one place left of it and stopped looking, so the third icon went where the second already was. The
+// icons now take the first free place in a row along the bottom of the application's client area, right to left.
+TEST(edit_puts_three_minimized_windows_icons_side_by_side)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt Docs/lines.txt Docs/Notes/inner.txt", first, status, "A file in a folder");
+    for (int i = 0; i < 3; ++i)
+        minimize(m);
+    // Ten columns each, along rows 26-28, from the right (the client area's right column is 78).
+    for (unsigned x : {69u, 59u, 49u})
+        CHECK(frame_at(m, x, 26, 28));
+    edit_quit(m, false);
+}
+
+namespace
+{
+    /// Window, then an item by its letter.
+    void window_menu(Demo &m, uint8_t letter)
+    {
+        m.alt(U_W);
+        m.find("Tile side by side", 2);
+        m.key(letter);
+        REQUIRE(m.gone("Tile side by side", 2));
+        m.rig.run_for(ms(300));
+    }
+    /// A window's title is in row y between columns x0 and x1, within 5 s.
+    bool title_in(Demo &m, unsigned y, unsigned x0, unsigned x1, const std::string &name)
+    {
+        const bool ok = m.wait([&] {
+            const size_t at = m.row(y).find(name, x0 + 1);
+            return at != std::string::npos && at + name.size() <= x1;
+        });
+        if (!ok)
+        {
+            std::printf("  \"%s\" not in row %u between columns %u and %u\n", name.c_str(), y, x0, x1);
+            m.dump();
+        }
+        return ok;
+    }
+} // namespace
+
+// Guards Tile side by side and Tile stacked, by the menu and by Shift+F4, with three windows: the client area's 78 x 27
+// cells (columns 1-78, rows 2-28) cut in three columns of 26, or three rows of 9, the active window first and then the
+// others from front to back, each maximized window restored. Shift+F4 tiles side by side, and pressed again while they
+// are so, stacked. A tile is its window's restored place: Maximize, then Restore, brings it back. The text is still
+// typed into the active window.
+TEST(edit_tiles_three_windows_side_by_side_and_stacked_by_the_menu_and_shift_f4)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt Docs/lines.txt Docs/Notes/inner.txt", first, status, "A file in a folder");
+    auto side = [&] {
+        for (unsigned x : {1u, 27u, 53u})
+            CHECK(frame_at(m, x, 2, 28));
+        CHECK(char_at(m, 1, 2, C_FNW)); // the active window, first, has the focus
+        CHECK(title_in(m, 2, 1, 26, "inner.txt"));
+        CHECK(title_in(m, 2, 27, 52, "lines.txt"));
+        CHECK(title_in(m, 2, 53, 78, "hello.txt"));
+    };
+    auto stacked = [&] {
+        CHECK(frame_at(m, 1, 2, 10));
+        CHECK(frame_at(m, 1, 11, 19));
+        CHECK(frame_at(m, 1, 20, 28));
+        CHECK(title_in(m, 2, 1, 78, "inner.txt"));
+        CHECK(title_in(m, 11, 1, 78, "lines.txt"));
+        CHECK(title_in(m, 20, 1, 78, "hello.txt"));
+    };
+    window_menu(m, U_S);
+    side();
+    window_menu(m, U_T);
+    stacked();
+    // Shift+F4: side by side (they were stacked), then again, stacked. (The time to the last tile's frame, said.)
+    const unsigned long t = m.now();
+    m.with(U_LSHIFT, U_F4);
+    CHECK(frame_at(m, 53, 2, 28));
+    CHECK(m.row_has(1, "Help"));
+    m.took("Shift+F4 to three tiles drawn", t);
+    side();
+    m.with(U_LSHIFT, U_F4);
+    m.rig.run_for(ms(300));
+    stacked();
+    // Maximize, then Restore (the window's system menu): back to its tile.
+    m.alt(U_SPACE);
+    m.find("Maximize", 2);
+    m.key(U_X);
+    REQUIRE(m.gone("Maximize", 2));
+    CHECK(m.gone("lines.txt", 2));
+    m.alt(U_SPACE);
+    m.find("Restore", 2);
+    m.key(U_R);
+    REQUIRE(m.gone("Restore", 2));
+    m.rig.run_for(ms(300));
+    stacked();
+    // A key typed goes into the active window, at its cursor.
+    m.type("Q");
+    CHECK(m.row_has(3, "QA file in a folder"));
+    // The Window menu's list, below the new items, still chooses the window by its number: lines.txt's.
+    m.alt(U_W);
+    m.find("Close all", 2);
+    const unsigned at = m.find(". lines.txt", 3); // ("2. lines.txt": not its title)
+    const char digit = m.row(at)[m.col(at, ". lines.txt") - 1];
+    REQUIRE(digit >= '1' && digit <= '3');
+    m.key(static_cast<uint8_t>(0x1E + (digit - '1')));
+    REQUIRE(m.gone("Tile side by side", 2));
+    CHECK(char_at(m, 1, 11, C_FNW));
+    CHECK(char_at(m, 1, 2, C_NW));
+    edit_quit(m, true);
+}
+
+// Guards two and four windows tiled each way, and Cascade: two side by side are 39 columns each, stacked 13 rows and
+// 14 (the remainder to the last); four are 2 x 2 either way. Cascaded, four windows are the same size, 71 x 23 (each a
+// row down and two columns right of the one behind, less a column and a row for the shadow), the active one in front.
+TEST(edit_tiles_two_and_four_windows_and_cascades_them)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt Docs/lines.txt", first, status, "Line 1 of 200");
+    window_menu(m, U_S);
+    CHECK(frame_at(m, 1, 2, 28));
+    CHECK(frame_at(m, 40, 2, 28));
+    CHECK(title_in(m, 2, 1, 39, "lines.txt"));
+    CHECK(title_in(m, 2, 40, 78, "hello.txt"));
+    window_menu(m, U_T);
+    CHECK(frame_at(m, 1, 2, 14));
+    CHECK(frame_at(m, 1, 15, 28));
+    CHECK(title_in(m, 15, 1, 78, "hello.txt"));
+
+    // File, New twice: four windows, the new ones maximized over the others; tiled, 2 x 2 either way.
+    for (int i = 0; i < 2; ++i)
+    {
+        m.alt(U_F);
+        m.find("Save as");
+        m.key(U_N);
+        m.rig.run_for(ms(300));
+    }
+    for (uint8_t how : {U_S, U_T})
+    {
+        window_menu(m, how);
+        CHECK(frame_at(m, 1, 2, 14));
+        CHECK(frame_at(m, 40, 2, 14));
+        CHECK(frame_at(m, 1, 15, 28));
+        CHECK(frame_at(m, 40, 15, 28));
+        CHECK(title_in(m, 2, 1, 39, "Untitled"));
+        CHECK(title_in(m, 2, 40, 78, "Untitled"));
+        CHECK(title_in(m, 15, 1, 39, "lines.txt") || title_in(m, 15, 1, 39, "hello.txt"));
+    }
+
+    // Cascade: from the back, each a row down and two columns right; the active window in front, with the focus.
+    window_menu(m, U_A);
+    for (unsigned i = 0; i < 4; ++i)
+        CHECK(frame_at(m, 1 + 2 * i, 2 + i, 24 + i));
+    CHECK(char_at(m, 7, 5, C_FNW));
+    CHECK(char_at(m, 7 + 70, 5, 0xBB)); // its top right corner: 71 wide
+    edit_quit(m, false);
+}
+
+// Guards minimized windows left as icons: a tile command lines them up along the bottom of the client area and tiles
+// the other windows in the rows above them (24 rows with one row of icons).
+TEST(edit_leaves_minimized_windows_as_icons_and_tiles_above_them)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt Docs/lines.txt Docs/Notes/inner.txt", first, status, "A file in a folder");
+    minimize(m);
+    window_menu(m, U_S);
+    CHECK(frame_at(m, 1, 2, 25));
+    CHECK(frame_at(m, 40, 2, 25));
+    CHECK(frame_at(m, 69, 26, 28));
+    CHECK(m.row_has(27, "A file i")); // the icon (its text's first line)
+    window_menu(m, U_T);
+    CHECK(frame_at(m, 1, 2, 13));
+    CHECK(frame_at(m, 1, 14, 25));
+    CHECK(frame_at(m, 69, 26, 28));
+    edit_quit(m, false);
+}
+
+// Guards the arranging commands dim with one window, and Shift+F4 then changing nothing; enabled with two.
+TEST(edit_dims_tile_and_cascade_with_one_window)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // (Each read at a letter that isn't the item's highlighted one; Close all's "l" is always enabled.)
+    auto look = [&](bool on) {
+        m.alt(U_W);
+        const unsigned side = m.find("Tile side by side", 2), stack = m.find("Tile stacked", 2),
+                       cas = m.find("Cascade", 2), all = m.find("Close all", 2);
+        CHECK(m.row_has(side, "Shift+F4"));
+        const uint8_t en = static_cast<uint8_t>(m.cell(m.col(all, "Close all") + 1, all) >> 8);
+        for (const auto &[y, s] : {std::pair<unsigned, const char *>{side, "Tile side"}, {stack, "Tile st"},
+                                   {cas, "Cascade"}})
+        {
+            const uint8_t a = static_cast<uint8_t>(m.cell(m.col(y, s), y) >> 8);
+            if ((a == en) != on)
+                std::printf("  %s's colour %02X, Close all's %02X\n", s, a, en);
+            CHECK((a == en) == on);
+        }
+        m.key(U_ESC);
+        m.key(U_ESC);
+        REQUIRE(m.gone("Tile side by side", 2));
+    };
+    look(false);
+    m.with(U_LSHIFT, U_F4);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(first, "Hello from the OO-2.", 0));
+    CHECK(static_cast<uint8_t>(m.cell(0, 2)) != C_FNW); // still maximized: its frame isn't drawn at the left
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_N);
+    m.find("Untitled", 2);
+    look(true);
+    // F1 on Tile side by side (the menu opens at the active window's line; Home goes to the first): its help.
+    m.alt(U_W);
+    m.find("Tile side by side", 2);
+    m.key(U_HOME);
+    m.key(0x3A); // F1
+    const unsigned help = m.find("The Tile Side by Side Command", 2);
+    CHECK(m.find("Shortcut key: Shift+F4.", help) > help);
+    m.key(U_ESC);
+    REQUIRE(m.gone("The Tile Side by Side Command", 2));
+    m.key(U_ESC);
+    m.key(U_ESC);
+    edit_quit(m, false);
 }
 
 // ---- The edit box's log of changes (hw/future/undo.md): oodos2/dflat/undo.c, compiled for the host -------------------

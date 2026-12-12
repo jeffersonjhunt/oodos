@@ -439,6 +439,14 @@ BOOL RedoStep(WINDOW);           /* Redo: FALSE if there is nothing to redo */
 void UndoSetText(WINDOW, char *); /* the whole text replaced, as one step */
 void UndoHold(WINDOW);           /* a change to much of the text begins: nothing recorded until */
 void UndoHeld(WINDOW);           /* it ends, then one step of what differs */
+/* (the OO-2's port, hw/future/dflat-compare.md) the Window menu's Tile side
+   by side, Tile stacked and Cascade, and the minimized windows' icon row
+   (arrange.c) */
+void ArrangeWindows(WINDOW, int, BOOL); /* the application window, the command, by Shift+F4 */
+int DocumentWindows(WINDOW);     /* the application window's, minimized or not */
+RECT IconPlace(WINDOW);          /* the first free place in the icon row */
+int WindowMenuSlots(struct Menu *, int *, int *); /* the first ID_WINDOW's, Close all's, More Windows' */
+void PrepArrangeItems(struct Menu *, int, int);   /* Close all's slot, the windows listed */
 #endif
 /* ------------- editor prototypes ----------- */
 void CollapseTabs(WINDOW wnd);
