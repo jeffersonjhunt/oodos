@@ -6,7 +6,8 @@
  * none whenever it ends. Its command line, if any, names a script: each of its lines is run as if typed, then the
  * prompt comes. A command is a built-in, or a program: a name with no ':' or '/' is looked for in the current folder,
  * then in SYSTEM:/System/Commands, as NAME, NAME.816 or NAME.APP (a bundle); a path is taken as it is (or with
- * .816). The program gets the rest of the line as its command line, and the shell says how it ended unless it ended
+ * .816). The commands that are programs (cmds.c's table: DIR, COPY...) are looked for as SYSTEM:/System/Commands/
+ * NAME.816 first, then as any other name. The program gets the rest of the line as its command line, and the shell says how it ended unless it ended
  * with exit code 0 (the kernel says nothing for a child: s7-loader.md).
  *
  * Tab completes the line's last word: tab.c (OODOS 2.2, hw/future/s-tab.md).
@@ -454,6 +455,10 @@ static int find(const char *name)
     for (p = name; *p; p++)
         if (*p == ':' || *p == '/')
             nd = 1;                         /* a path: as it is, not on the search path */
+    /* (the owner, 2026-12-12) a command that is a program (DIR, COPY...): the system's NAME.816 first, one look
+     * instead of five, and never one of the current folder's; if it isn't there, the search as for any name */
+    if (nd == 2 && prog_cmd(name) && try_path(dirs[1], name, tails[1]))
+        return 1;
     for (d = 0; d < nd; d++)
         for (t = 0; t < 3; t++) {
             dir = dirs[d];

@@ -80,6 +80,18 @@ static const struct prog progs[] = {
 };
 #define NPROGS (sizeof progs / sizeof progs[0])
 
+/* 1 if name is one of the commands that are programs: the shell looks for it in SYSTEM:/System/Commands first (the
+ * owner, 2026-12-12: hw/future/shell-programs.md, "Commands first"). */
+int prog_cmd(const char *name)
+{
+    unsigned i;
+
+    for (i = 0; i < NPROGS; i++)
+        if (same(name, progs[i].name))
+            return 1;
+    return 0;
+}
+
 int builtin(const char *name, char *args)
 {
     unsigned i;

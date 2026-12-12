@@ -26,6 +26,7 @@ extern unsigned sh_exit_code;
 int builtin(const char *name, char *args);      /* 1 if name is a built-in (run with args), else 0 */
 const char *builtin_name(unsigned i);           /* the ith built-in's name, 0 past the last */
 void help(void);                                /* the built-ins and the command programs, a line each */
+int prog_cmd(const char *name);                 /* 1 if name is a command that is a program (cmds.c's table) */
 
 /* ---- jobs (shell.c, OODOS 2.3: hw/future/sched.md, P4): the programs this shell started with `&`, its children
  * running beside it. The table keeps each one's ID and its name as typed, for "[n] NAME" and FG with no n. ---- */

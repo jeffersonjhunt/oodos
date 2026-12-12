@@ -429,6 +429,36 @@ TEST(programs_and_bundles_run_by_name_from_the_commands_folder_and_the_current_o
     CHECK(has(o, "PLAIN: no such command or program\r\n"));
 }
 
+TEST(the_commands_that_are_programs_are_the_systems_first_whatever_the_current_folder_holds)
+{
+    Shell m;
+    // A DIR.816 and a RENAME.816 in the current folder (ASM.816's copies, which say "asm: args"): DIR and RENAME are
+    // still the system's, found in SYSTEM:/System/Commands first; the copy runs by its own name.
+    std::string o = m.com1("CD APPS:/", "APPS:/> ");
+    o = m.com1("COPY SYSTEM:/System/Commands/ASM.816 DIR.816", "APPS:/> ");
+    o = m.com1("COPY SYSTEM:/System/Commands/ASM.816 RENAME.816", "APPS:/> ");
+    o = m.com1("dir", "APPS:/> ");
+    CHECK(has(o, "DIR.816"));
+    CHECK(has(o, "RENAME.816"));
+    CHECK(o.find("asm: args") == std::string::npos);
+    o = m.com1("MKDIR R1", "APPS:/> ");
+    o = m.com1("RENAME R1 R2", "APPS:/> ");
+    CHECK(o.find("asm: args") == std::string::npos);
+    o = m.com1("DIR R*", "APPS:/> ");
+    CHECK(has(o, "R2/"));
+    CHECK(o.find("R1/") == std::string::npos);
+    o = m.com1("DIR.816 x0", "APPS:/> ");
+    CHECK(has(o, "asm: args [x0]\r\n"));
+    // Without the system's DIR.816 the search is as for any name: the current folder's DIR.816 runs.
+    o = m.com1("MOVE SYSTEM:/System/Commands/DIR.816 SYSTEM:/D.816", "APPS:/> ");
+    o = m.com1("DIR x5", "APPS:/> ");
+    CHECK(in_order(o, {"asm: args [x5]\r\n", "DIR: exit code 5\r\n"}));
+    // And with none anywhere, it isn't found.
+    o = m.com1("DELETE DIR.816", "APPS:/> ");
+    o = m.com1("DIR", "APPS:/> ");
+    CHECK(has(o, "DIR: no such command or program\r\n"));
+}
+
 TEST(a_program_that_faults_is_said_and_the_shell_goes_on)
 {
     Shell m;
