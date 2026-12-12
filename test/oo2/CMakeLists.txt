@@ -524,8 +524,9 @@ add_custom_command(
     VERBATIM)
 set(EDIT_DIR "${OODOS_ROOT}/oodos2/edit") # (test_oo2_dflat's)
 file(GLOB EDIT_SOURCES CONFIGURE_DEPENDS "${EDIT_DIR}/*") # (test_oo2_dflat's)
+# (Its help, EDIT.HLP, an output too, so that a change to edit.txt alone makes the card again.) (test_oo2_dflat's)
 add_custom_command(
-    OUTPUT "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816"
+    OUTPUT "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP" # (test_oo2_dflat's)
     COMMAND ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS} "${OODOS_MAKE}" -s -C "${EDIT_DIR}" "OUT=${DFLAT_BUILD}/edit"
             "OSLIB=${OOCC_BUILD}/oslib/os.lib" "DFLAT=${DFLAT_BUILD}/dflat.lib" "PYTHON=${Python3_EXECUTABLE}"
     DEPENDS ${EDIT_SOURCES} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_DIR}/Makefile" "${DFLAT_DIR}/mkhelp.py"
@@ -565,7 +566,7 @@ add_custom_command(
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
     DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816" "${DFLAT_BUILD}/WORK.OOF"
             "${PROGS_BUILD}/ECHO.816"
-            "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816"
+            "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP" # (test_oo2_dflat's)
             "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt" "${DFLAT_BUILD}/lines.txt"
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)

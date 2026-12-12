@@ -46,5 +46,9 @@ What was changed
   DeletedLength, SaveDeletedText) is replaced by it.
 - Search and Replace that wrap around (OODOS 2.7): search.c, dialogs.c and commands.h, each change marked "the OO-2's
   port".
+- Arranging windows (OODOS 2.8, hw/future/dflat-compare.md): arrange.c is new, and applicat.c, normal.c, editbox.c,
+  keys.h, keys.c, dflat.h and commands.h carry its hooks, each marked "the OO-2's port". normal.c's PositionIcon,
+  which could put a third icon on the second, gives way to it.
 
-port/ (the OO-2's port layer), demo/, undo.c and the Makefile are new, written for OODOS, under the same MIT licence.
+port/ (the OO-2's port layer), demo/, undo.c, arrange.c and the Makefile are new, written for OODOS, under the same MIT
+licence.

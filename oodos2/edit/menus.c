@@ -98,6 +98,15 @@ DEFMENU(MainMenu)
 
     /* --------------- the Window popdown menu --------------*/
     POPDOWN( "~Window", PrepWindowMenu, "Select/close document windows" )
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/dflat-compare.md) D-Flat's arranging
+           commands (Cascade by A: C is Close all's); D-Flat finds the slots
+           below by their commands */
+        SELECTION(  "Tile ~side by side", ID_TILESIDE, SHIFT_F4, 0)
+        SELECTION(  "Tile s~tacked",      ID_TILESTACK,       0, 0)
+        SELECTION(  "C~ascade",           ID_CASCADE,         0, 0)
+        SEPARATOR
+#endif
         SELECTION(  NULL,  ID_CLOSEALL, 0, 0)
         SEPARATOR
         SELECTION(  NULL,  ID_WINDOW, 0, 0 )

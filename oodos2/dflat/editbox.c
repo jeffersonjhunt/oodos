@@ -748,6 +748,20 @@ static int KeyboardMsg(WINDOW wnd, PARAM p1, PARAM p2)
         case F8:
         case F9:
         case F10:
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/dflat-compare.md) and Shift with them:
+           left to the typing below, a marked block was deleted before the
+           key, which types nothing, was dropped */
+        case SHIFT_F2:
+        case SHIFT_F3:
+        case SHIFT_F4:
+        case SHIFT_F5:
+        case SHIFT_F6:
+        case SHIFT_F7:
+        case SHIFT_F8:
+        case SHIFT_F9:
+        case SHIFT_F10:
+#endif
         case INS:
         case SHIFT_INS:
         case SHIFT_DEL:

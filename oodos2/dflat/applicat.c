@@ -38,6 +38,11 @@ static void CloseAll(WINDOW, int);
 static void MoreWindows(WINDOW);
 static void ChooseWindow(WINDOW, int);
 static int WindowSel;
+#ifdef OODOS2
+/* (the OO-2's port, hw/future/dflat-compare.md) the Window menu's first
+   ID_WINDOW slot, found by PrepWindowMenu: a program may put items above it */
+static int WindowSlot = 2;
+#endif
 static char *Menus[9] = {
     "~1.                      ",
     "~2.                      ",
@@ -198,6 +203,18 @@ static int KeyboardMsg(WINDOW wnd, PARAM p1, PARAM p2)
         case ALT_F6:
             SetNextFocus();
             return TRUE;
+#ifdef OODOS2
+        case SHIFT_F4:
+            /* (the OO-2's port, hw/future/dflat-compare.md) Tile side by
+               side, and pressed again, stacked: where the program's menu has
+               the command */
+            if (wnd->extension != NULL &&
+                    GetCommandText(wnd->extension, ID_TILESIDE) != NULL)    {
+                ArrangeWindows(wnd, ID_TILESIDE, TRUE);
+                return TRUE;
+            }
+            break;
+#endif
 #endif
         case ALT_HYPHEN:
 			if (TestAttribute(wnd, CONTROLBOX))
@@ -283,8 +300,20 @@ static void CommandMsg(WINDOW wnd, PARAM p1, PARAM p2)
             break;
 #ifdef INCLUDE_MULTI_WINDOWS
         case ID_WINDOW:
+#ifdef OODOS2
+            ChooseWindow(wnd, CurrentMenuSelection-WindowSlot);
+#else
             ChooseWindow(wnd, CurrentMenuSelection-2);
+#endif
             break;
+#ifdef OODOS2
+        /* (the OO-2's port, hw/future/dflat-compare.md) */
+        case ID_TILESIDE:
+        case ID_TILESTACK:
+        case ID_CASCADE:
+            ArrangeWindows(wnd, (int) p1, FALSE);
+            break;
+#endif
         case ID_CLOSEALL:
             CloseAll(wnd, FALSE);
             break;
@@ -510,11 +539,26 @@ static char *WindowName(WINDOW wnd)
 void PrepWindowMenu(void *w, struct Menu *mnu)
 {
     WINDOW wnd = w;
+#ifdef OODOS2
+    /* (the OO-2's port, hw/future/dflat-compare.md) the slots found by their
+       commands, not their places, so a program may put items above them:
+       Close all, the first ID_WINDOW (WindowSlot) and More Windows */
+    struct PopDown *p0, *pd, *ca;
+    int MenuNo = 0, cl, more, first = WindowMenuSlots(mnu, &cl, &more);
+    WINDOW cwnd;
+    if (first < 0)
+        return;
+    WindowSlot = first;
+    p0 = mnu->Selections + cl;
+    pd = mnu->Selections + first;
+    ca = mnu->Selections + more;
+#else
     struct PopDown *p0 = mnu->Selections;
     struct PopDown *pd = mnu->Selections + 2;
     struct PopDown *ca = mnu->Selections + 13;
     int MenuNo = 0;
     WINDOW cwnd;
+#endif
     mnu->Selection = 0;
     oldFocus = NULL;
     if (GetClass(wnd) != APPLICATION)    {
@@ -533,7 +577,11 @@ void PrepWindowMenu(void *w, struct Menu *mnu)
                 if (cwnd == oldFocus)    {
                     /* -- mark the current document -- */
                     pd->Attrib |= CHECKED;
+#ifdef OODOS2
+                    mnu->Selection = MenuNo+WindowSlot;
+#else
                     mnu->Selection = MenuNo+2;
+#endif
                 }
                 else
                     pd->Attrib &= ~CHECKED;
@@ -547,11 +595,21 @@ void PrepWindowMenu(void *w, struct Menu *mnu)
         p0->SelectionTitle = "~Close all";
     else
         p0->SelectionTitle = NULL;
+#ifdef OODOS2
+    /* the items above Close all: Tile and Cascade (arrange.c) */
+    PrepArrangeItems(mnu, cl, MenuNo);
+    if (MenuNo >= 9)    {
+        *pd++ = *ca;
+        if (mnu->Selection == 0)
+            mnu->Selection = WindowSlot+9;
+    }
+#else
     if (MenuNo >= 9)    {
         *pd++ = *ca;
         if (mnu->Selection == 0)
             mnu->Selection = 11;
     }
+#endif
     pd->SelectionTitle = NULL;
 }
 

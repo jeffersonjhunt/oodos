@@ -108,6 +108,16 @@
 #define CTRL_DN      (0xb3+OFFSET)
 #define CTRL_DEL     (0xb4+OFFSET)
 #define SHIFT_ALT_BS (0xb5+OFFSET)
+/* (the OO-2's port, hw/future/dflat-compare.md) Shift with F2-F10, as the
+   BIOS gives them (SHIFT_F8, D-Flat's, among them) */
+#define SHIFT_F2    (213+OFFSET)
+#define SHIFT_F3    (214+OFFSET)
+#define SHIFT_F4    (215+OFFSET)
+#define SHIFT_F5    (216+OFFSET)
+#define SHIFT_F6    (217+OFFSET)
+#define SHIFT_F7    (218+OFFSET)
+#define SHIFT_F9    (220+OFFSET)
+#define SHIFT_F10   (221+OFFSET)
 #endif
 
 #define RIGHTSHIFT 0x01

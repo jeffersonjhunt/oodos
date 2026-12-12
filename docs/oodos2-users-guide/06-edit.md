@@ -58,7 +58,8 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 - **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change; below.
 - **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
   screen's colours (its dialog is laid out for a PC's screens); Save options, below.
-- **Window:** Close all, then the open windows, to choose one.
+- **Window:** Tile side by side (Shift+F4), Tile stacked and Cascade, which arrange the open windows (below); Close
+  all; then the open windows, to choose one.
 - **Help:** help on EDIT's keys and menus, read from `EDIT.HLP` in its bundle, and About: Edit 1.0, where it came
   from, and its licence.
 
@@ -89,6 +90,25 @@ Replace of every match goes back in one step. The cursor and any marked text go 
 keeps its own changes, up to 1,000 or about 64 KB of them, letting the oldest go past that. Saving keeps them: undone
 back to what was saved, the window shows as unchanged (no `*`). On the Mac, ⌘Z and ⇧⌘Z (or ⌘Y) are Ctrl+Z and Ctrl+Y.
 A new change ends what there is to redo.
+
+## Arranging windows
+
+Each file opens in a window that fills EDIT's screen, over the ones before it. The Window menu's first three items lay
+them out once, so that several can be seen together:
+
+- **Tile side by side** (**Shift+F4**) puts the windows next to one another: two or three in columns, four two by two,
+  and more in a grid three across, up to twelve. The window you were in comes first, at the top left; the others
+  follow from front to back. Pressed again while the windows are side by side, Shift+F4 stacks them.
+- **Tile stacked** puts them one above another, each as wide as the screen: two or three in rows, five or six in two
+  columns. With four, or seven or more, it tiles as side by side does.
+- **Cascade** makes the windows one size and lays them over one another, each a row lower and two columns to the right
+  of the one behind, with the window you were in at the front, so that every title shows.
+
+They need two windows or more, and are dim in the menu otherwise. A minimized window stays an icon: the icons line up
+along the bottom of the screen, from the right, and the tiles go above them. No tile is made smaller than 24 columns
+by 4 rows of text, so past that, or past twelve windows, the rest stay behind the tiles. A window opened afterwards
+fills the screen as usual; choose the command again to take it in. Maximizing a tiled window and restoring it puts it
+back in its tile.
 
 ## Saving
 

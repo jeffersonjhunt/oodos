@@ -349,6 +349,8 @@ From the Desktop
   Esc             Deactivate the Action Bar.
   Alt+letter      Open the associated [..Pull-down menu]<Pulldowns>.
   Alt+F6          Change focus to another document.
+  Shift+F4        [..Tile]<ID_TILESIDE> the documents side by side;
+                  again, stacked.
   Alt+X           Exit the application.
 
 From a [..Document Window]<docwindow>
@@ -731,8 +733,58 @@ configuration file that the application reads when
 it first starts up.
 
 ; -----------------------------------------
-<ID_CLOSEALL>
+<ID_TILESIDE>
 [<<]<Window>
+[>>]<ID_TILESTACK>
+The Tile Side by Side Command
+This command places the document windows side by
+side, so that together they fill the desktop: in
+columns, then in a grid (four windows two by two,
+up to twelve three across). The active window comes
+first, at the top left, then the others from front
+to back. Minimized windows stay icons, lined up
+along the bottom, and the tiles go above them.
+
+A maximized window is restored first, and its tile
+becomes its restored place: maximize it, restore it,
+and it goes back to its tile. A window opened
+afterwards opens maximized, over the others; choose
+the command again to take it in. No tile is made
+smaller than 24 columns by 4 rows of text: past
+that, or past twelve windows, the rest stay behind.
+
+Shortcut key: Shift+F4. Pressed again while the
+windows are side by side, it tiles them stacked.
+
+; -----------------------------------------
+<ID_TILESTACK>
+[<<]<ID_TILESIDE>
+[>>]<ID_CASCADE>
+The Tile Stacked Command
+This command places the document windows one above
+another, each the full width of the desktop: two or
+three in rows, five or six in two columns of three.
+Four, and seven or more, are tiled as
+[..Tile side by side]<ID_TILESIDE> tiles them. Stacked windows show
+long lines whole.
+
+; -----------------------------------------
+<ID_CASCADE>
+[<<]<ID_TILESTACK>
+[>>]<ID_CLOSEALL>
+The Cascade Command
+This command makes the document windows all one
+size and lays them over one another, each a row
+lower and two columns to the right of the one
+behind it, with the active window in front. Every
+title can be seen, and a click on one brings its
+window to the front. Past eight windows the series
+starts again at the top left. Minimized windows
+stay icons.
+
+; -----------------------------------------
+<ID_CLOSEALL>
+[<<]<ID_CASCADE>
 [>>]<ID_WINDOW>
 The Close All Command
 This command closes all the document windows on the
@@ -1176,11 +1228,12 @@ Following are the commands on the Options menu.
 [<<]<Options>
 [>>]<Help>
 The Window Menu
-The Window menu has no selections unless the
-[..Application window]<Application> has one or more document
-windows displayed. When documents are displayed,
-the Window menu contains a [..Close All]<ID_CLOSEALL> command
-and an entry for the first nine document windows. 
+The Window menu's first commands arrange the
+document windows: [..Tile side by side]<ID_TILESIDE>, [..Tile stacked]<ID_TILESTACK>
+and [..Cascade]<ID_CASCADE>. They need two windows or more.
+When documents are displayed, the Window menu also
+contains a [..Close All]<ID_CLOSEALL> command and an entry for
+the first nine document windows. 
 You can select a document window from the Window
 menu. If the Application window has more than nine
 document windows, the Window menu has the [**More Windows]<MoreWins>

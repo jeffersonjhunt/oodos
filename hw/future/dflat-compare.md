@@ -606,3 +606,20 @@ Not changed by this note; each is mended in milestone A if a look on the machine
 The owner took every recommendation above as the answer: questions 1-11 and 13-15 yes as recommended, and question 12
 (linked scrolling on its own) not built. The work is in OODOS 2.8, by the milestones of section 6, each ending with a
 candidate the owner tries before the next starts.
+
+## 10. Milestone A, as built (`feat/dflat-arrange`) ##
+
+Section 1 as designed, in D-Flat ([dflat.md](dflat.md#arranging-windows-oodos-28) has the code, the tests and the
+sizes), with these choices made in the building, for the owner to judge at the candidate:
+
+- **One window:** Tile side by side, Tile stacked and Cascade are dim in the menu with fewer than two document windows
+  (minimized ones count), and Shift+F4 then beeps and changes nothing. Section 1's table gives one window the whole
+  client area, unmaximized; with a single window that is only a smaller maximize, so the commands wait for a second.
+- **Cascade's letter is A** (`C~ascade`), not C: D-Flat takes a menu's letters first come first served, so `~Cascade`
+  above Close all would have taken Close all's C.
+- **Shift+F4 toggles only as a key:** chosen from the menu, Tile side by side is always side by side; Shift+F4 pressed
+  while the Window menu is open is the menu's shortcut, so side by side too.
+- **Cascade gives each window a shadow** (both programs make their document windows with one), and tiling takes it
+  away, as section 1 says.
+- **Sizes:** `arrange.c` is 6,722 bytes of `CODE5`, not the 1,500 guessed; the hooks in `CODE2` 443 bytes, not 250.
+  Both banks keep the room section 4 counts on for compare.

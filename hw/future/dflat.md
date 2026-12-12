@@ -412,10 +412,44 @@ oodos with it, with no change of its own. The status bar's words, though, are th
 column over what D-Flat says there a moment later, so "Search wrapped to the top" shows only if the IDE takes it into
 its message, a change in oobasic.
 
-## Arranging windows and comparing files (designed for OODOS 2.8) ##
+## Arranging windows (OODOS 2.8) ##
 
-[dflat-compare.md](dflat-compare.md) designs, for the owner's decision, Window menu commands to tile document windows
-side by side or stacked and to cascade them, and a line-by-line Compare of two windows or a window and a file: the
-differences coloured and marked in the frame, the two windows scrolling together, next and previous difference, and a
-difference copied from one side to the other as one Undo step. Both would be D-Flat's (`arrange.c` and `compare.c`, in
-`CODE5`), so EDIT and Basic get them with a few menu lines each. Nothing is built yet.
+[dflat-compare.md](dflat-compare.md) designs, and the owner decided (2026-12-11), Window menu commands to arrange the
+document windows and a line-by-line Compare. Its milestone A is built: Tile side by side, Tile stacked and Cascade, in
+D-Flat (`arrange.c`, in `CODE5`, new and ours), so a program gets them with a few lines of its menu. Compare is
+milestones B and C, not built yet.
+
+- **The commands** `ID_TILESIDE`, `ID_TILESTACK` and `ID_CASCADE` (after `ID_WRAPAROUND`) reach the application
+  window's procedure (`applicat.c`), which calls `ArrangeWindows`. They place the windows once: tiles in a grid that
+  never makes a window's text smaller than 24 x 4 cells (at most 12 tiles), the active window first, then the others
+  from front to back; Cascade each a row down and two columns right of the one behind, the active one in front, the
+  series starting again past 8. A maximized window is restored first and its tile becomes its restored place
+  (`RestoredRC`); tiles lose their shadow, cascaded windows have one. Everything is moved while the application window
+  is hidden, then it is shown once: about a quarter of a second for three windows (a measurement, said by the test).
+- **Shift+F4** tiles side by side, and pressed again while the windows are so, stacked. `applicat.c` takes it when the
+  program's menu has `ID_TILESIDE`, so a program without the items (Basic until its milestone D) is unchanged. The
+  edit box now passes Shift+F2-F10 up, as it does F1-F10 (`keys.h` names them under `OODOS2`; `keys.c` labels
+  Shift+F4): before, one of them went on to its typing, which **deleted a marked block** (dflat-compare.md, section 8;
+  seen on the emulator, and now a test).
+- **The Window menu's slots by command.** `PrepWindowMenu` finds Close all, the first `ID_WINDOW` and More Windows by
+  their commands (`WindowMenuSlots`), and `ChooseWindow` counts from that first slot, so a program puts items above
+  them. Tile and Cascade are dim with fewer than two windows, and with none the separator above Close all goes with it
+  (`PrepArrangeItems`). Basic fills its own Window menu by command already (oobasic's `docs/basic-ide-2.8.md`, section
+  11), and its `ob_ide` suite passes against this D-Flat.
+- **The icon row.** Minimized windows' icons line up along the bottom of the client area, right to left, as many to a
+  row as fit (seven at 78 columns); the tiles go above them. A window minimized takes the first place no other icon
+  covers (`IconPlace`, from `normal.c`'s `PositionIcon`): D-Flat's own search moved past the first icon in its way and
+  stopped looking, so **a third icon lay on the second** (dflat-compare.md, section 8; seen on the emulator, and now a
+  test).
+
+**Sizes** (EDIT's `EDIT.map`, against `main` at `4bdd254`): `arrange.c` is 6,722 bytes of `CODE5` (the design guessed
+1,500: oocc's code for the RECTs and window walks is larger than its 14-17 bytes a line); `applicat.c` grew by 403
+bytes and `normal.c` by 40 (`CODE2`, 443 in all), `editbox.c` by 57 (`CODE3`); the data segment by 97 (the menu items,
+the key's label). In use after it, in EDIT: `CODE2` 59,727 (5,809 free), `CODE3` 61,719 (3,817 free), `CODE5` 18,906
+(46,630 free). BASIC_SIZES
+
+**Tested** in `test_oo2_dflat`, in EDIT: three windows tiled side by side and stacked by the menu and by Shift+F4 (each
+window's frame corners), Maximize then Restore back to the tile, a key typed into the active window, a window chosen
+from the Window menu below the new items; two windows each way and four (2 x 2), and four cascaded (71 x 23 each); a
+minimized window left an icon with the tiles above it; the items dim with one window and Shift+F4 then changing
+nothing, their help page; and the two mends above. In the Mac app: three files tiled each way and cascaded.
