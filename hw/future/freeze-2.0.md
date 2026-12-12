@@ -320,6 +320,12 @@ ROM's version and the boot record's, `OSV_NGROUPS` and each group's version). Th
 16; ROM BIOS m.n; the shell 3" and the interfaces line (question 5). The banner's first line ("OODOS 2.0 build 16").
 The shell's version (3) and the `.816` format's (1).
 
+**A change approved (the owner, 2026-12-12), in 2.9:** the shell's `VER` takes the layout of
+[command-output.md](command-output.md): the version, the ROM and the shell on lines of their own, the shell named
+"OOShell", and the interfaces named, in two columns. Why: VER is for a person to read, and the one-line form doesn't say
+what the groups are. No program is known to read VER's text; programs read `OS_VERSION`, which doesn't change. The
+banner's first line doesn't change.
+
 ## (b) What isn't covered ##
 
 - **The kernel's internals:** `BOOT.BIN`'s and `OOFS.BIN`'s contents and layout, `OOFS.BIN`'s header and imports,

@@ -4,8 +4,8 @@ A design for OODOS 2.9: what `VER`, `INFO` and `STATUS` print, laid out the way 
 (a label, a colon and a value on each line; details indented two spaces; a blank line between groups), and the rules
 that the rest of the commands follow when they are tidied the same way afterwards. The owner's rule for anything a
 user sees is **mockups first**: the owner picks from the finished screens below before anything is built. So this
-note is mostly those screens, exact to the character, 80 columns wide. **Proposed**; the questions are in
-[section 6](#6-questions-for-the-owner), each with a recommendation.
+note is mostly those screens, exact to the character, 80 columns wide. **Decided** (the owner, 2026-12-12): every
+recommendation in [section 6](#6-questions-for-the-owner) taken; built in 2.9.
 
 Written 2026-12-12 against oodos `main` at `6065e7c` (2.8 beta build 53, the shell 9), with `feat/cmds-rest` at
 `f6533da` (2.8's shell-programs milestone 3, not merged: INFO becomes a program there) and ooe-6502 at `cb8fd0e28`
@@ -558,3 +558,12 @@ gate's ooe-6502 build (`cb8fd0e28`, kit `oo2/0.11`) with oodos `main` at `6065e7
 command typed on the USB keyboard or COM1 and COM1's bytes and the screen's text read until the next prompt. `WORK`
 was made and `/System/Startup` copied into it as `NOTICE.TXT` for INFO. DIR's line in section 3 is from the same run.
 `feat/cmds-rest`'s INFO was read from its source at `f6533da`, not run.
+
+### The owner's answers (2026-12-12) ###
+
+The owner took every recommendation above: VER's interfaces in two columns with names; values aligned in one column
+per command; ISO dates; INFO's attributes one line per item, the line left out when there are none; a root named by
+its volume and a bundle's type and creator shown; `STATUS -v` adding the seconds, IRQs and keys; uptime past 49 days
+worked out in the shell from the ticks; "OOShell" as in section 2, the `shell:` prefix kept; VER's change recorded in
+freeze-2.0.md; the common rules for every command tidied later; one milestone in 2.9 with one candidate card, then the
+other commands one at a time, mockups first.
