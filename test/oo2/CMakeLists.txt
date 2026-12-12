@@ -350,7 +350,14 @@ oo2_c816(INFO ${CMD_FILES} "${CMDS_DIR}/info.c" -stack ${SHELL_STACK})
 oo2_c816(SETTYPE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/settype.c" -stack ${SHELL_STACK})
 oo2_c816(KILL "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/kill.c" -stack ${SHELL_STACK})
 oo2_c816(TREE ${CMD_FILES} "${CMDS_DIR}/treecmd.c" -stack ${SHELL_STACK})
-set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE)
+# (milestone 4) ZIP and UNZIP: our DEFLATE (zcodec.h: deflate.c, inflate.c), its hot loops in assembly (zcrc.s, zdef.s,
+# zinf.s; zcore.c is the same in C, the host's: test_oo2_zip).
+set(CMD_ZCODEC "${CMDS_DIR}/zcodec.h" "${CMDS_DIR}/zipfmt.h" "${CMDS_DIR}/ztables.c" "${CMDS_DIR}/zcrc.s")
+oo2_c816(ZIP ${CMD_FILES} ${CMD_ZCODEC} "${CMDS_DIR}/deflate.c" "${CMDS_DIR}/zdef.s" "${CMDS_DIR}/zip.c"
+         -stack ${SHELL_STACK})
+oo2_c816(UNZIP ${CMD_FILES} ${CMD_ZCODEC} "${CMDS_DIR}/inflate.c" "${CMDS_DIR}/zinf.s" "${CMDS_DIR}/unzip.c"
+         -stack ${SHELL_STACK})
+set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP)
 # OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
 file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
 set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
@@ -752,6 +759,45 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_DEFCARD="${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                            OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
+
+# (hw/future/shell-programs.md, milestone 4) ZIP and UNZIP. On the host: zhost, our DEFLATE built with zcore.c (the hot
+# loops in C), against Python's zlib (zip_host.py). On the emulator: zipcard.img, the system card with ZIPS.IMG in its
+# FAT root (progs/mkzips.py: a folder to zip with a bundle and odd names, a 100 KB text, archives Python's zipfile
+# made), and in zipref/ what UNZIP is to make of those; what the OO-2 wrote read back by oofs and checked by
+# zipfile (zip_check.py).
+add_executable(zhost host/zhost.c "${CMDS_DIR}/deflate.c" "${CMDS_DIR}/inflate.c" "${CMDS_DIR}/zcore.c"
+               "${CMDS_DIR}/ztables.c")
+target_include_directories(zhost PRIVATE "${CMDS_DIR}")
+target_compile_options(zhost PRIVATE -Wall -Wextra -Werror)
+set_target_properties(zhost PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+set(ZIPREF "${CMAKE_CURRENT_BINARY_DIR}/zipref")
+add_custom_command(
+    OUTPUT "${FS_IMAGES}/ZIPS.IMG"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${FS_IMAGES}"
+    COMMAND "${Python3_EXECUTABLE}" -I "${PROGS_DIR}/mkzips.py" $<TARGET_FILE:mkfs.oofs> $<TARGET_FILE:oofs.tool>
+            "${FS_IMAGES}/ZIPS.IMG" "${ZIPREF}" "${PROGS_BUILD}/ASM.816" ${UG2_HELP_MD}
+    DEPENDS mkfs.oofs oofs.tool "${PROGS_DIR}/mkzips.py" "${PROGS_BUILD}/ASM.816" ${UG2_HELP_MD}
+    COMMENT "test_oo2_zip's volume, ZIPS.IMG, and what its archives hold"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/zipcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --file "ZIPS.IMG=${FS_IMAGES}/ZIPS.IMG"
+            "${CMAKE_CURRENT_BINARY_DIR}/zipcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${FS_IMAGES}/ZIPS.IMG"
+    COMMENT "test_oo2_zip's card: the system, and ZIPS.IMG"
+    VERBATIM)
+add_custom_target(oo2_zipcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/zipcard.img")
+add_dependencies(oo2_zipcard oo2_card oo2_oofsbin oo2_progs)
+oo2_progtest(oo2_zip OODOS_ZIPCARD="${CMAKE_CURRENT_BINARY_DIR}/zipcard.img"
+             OODOS_PYTHON="${Python3_EXECUTABLE}"
+             OODOS_ZHOST="$<TARGET_FILE:zhost>"
+             OODOS_ZIP_HOST="${CMAKE_CURRENT_SOURCE_DIR}/zip_host.py"
+             OODOS_ZIP_CHECK="${CMAKE_CURRENT_SOURCE_DIR}/zip_check.py"
+             OODOS_OOFS="$<TARGET_FILE:oofs.tool>"
+             OODOS_ZIPREF="${ZIPREF}"
+             OODOS_CORPUS="${PROGS_BUILD}/SHELL.816"
+             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/zipscratch")
+add_dependencies(test_oo2_zip oo2_zipcard zhost oofs.tool)
 
 # ---- OOBASIC -------------------------------------------------------------------------------------------------------
 # OOBASIC.816, built by its own Makefile from its repository at OOBASIC_PIN, by `git archive` into the build tree as oofs

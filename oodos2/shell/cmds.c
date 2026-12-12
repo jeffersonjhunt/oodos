@@ -48,9 +48,10 @@ static const struct cmd cmds[] = {
 
 /* The commands that are programs in SYSTEM:/System/Commands (the shell 9, OODOS 2.8: hw/future/shell-programs.md;
  * oodos2/cmds; HELP from milestone 1 of hw/future/help-system.md; the shell 10, its milestone 3: DATE, TIME, MOUNT,
- * TYPE, INFO, SETTYPE and KILL, which were built in, and TREE), looked for there first: each an entry of chapter 3
- * too, which check_docs.py holds to the lines between "programs:" and "(end of the programs)", one a program, in name
- * order. (What each does is HELP's to say, from the User's Guide: SYSTEM:/System/Help/OODOS.HLP.) */
+ * TYPE, INFO, SETTYPE and KILL, which were built in, and TREE; the shell 11, its milestone 4: ZIP and UNZIP), looked
+ * for there first: each an entry of chapter 3 too, which check_docs.py holds to the lines between "programs:" and
+ * "(end of the programs)", one a program, in name order. (What each does is HELP's to say, from the User's Guide:
+ * SYSTEM:/System/Help/OODOS.HLP.) */
 static const char *const progs[] = {
     /* programs: */
     "COPY",
@@ -68,6 +69,8 @@ static const char *const progs[] = {
     "TIME",
     "TREE",
     "TYPE",
+    "UNZIP",
+    "ZIP",
     /* (end of the programs) */
 };
 #define NPROGS (sizeof progs / sizeof progs[0])

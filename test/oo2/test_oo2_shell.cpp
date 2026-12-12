@@ -192,7 +192,7 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     // programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and KILL programs, with
     // TREE).
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.8 beta build 54; ROM BIOS " + oodos_kit::bios() + "; the shell 10"));
+    CHECK(m.on_screen("OODOS 2.8 beta build 54; ROM BIOS " + oodos_kit::bios() + "; the shell 11"));
     CHECK(m.on_screen("Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
 }
 

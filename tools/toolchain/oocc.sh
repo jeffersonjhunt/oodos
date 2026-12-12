@@ -20,7 +20,8 @@
 #                                into OUT), by oodos2/lib's Makefile, into OUT: NAME.816, NAME.map, make.log. (DS3)
 #                                The programs' build. -far's files go in a second code segment (CODE2: --code-name),
 #                                which the loader puts in a bank of its own; a .h is found beside the sources, not
-#                                compiled. -stack: the header's stack (cl65 --stack-size), oocc's 4096 without it
+#                                compiled; a .s is assembled by cl65 too (ZIP's and UNZIP's hot loops). -stack: the
+#                                header's stack (cl65 --stack-size), oocc's 4096 without it
 #   oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...]
 #                                a .816 in ca65: SOURCE.s by oocc's ca65 (--cpu 65816 -g, and the options given),
 #                                linked by its ld65 with CFG, a config whose output is its o816 format (test/oo2/

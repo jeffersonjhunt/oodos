@@ -10,9 +10,9 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `COPY`, `DATE`, `DELETE`,
-`DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE` and `TYPE`, are programs
-in `SYSTEM:/System/Commands`, with the same names, forms and output as when they were built in (HELP's grew:
-[`HELP`](#sh-help); `TREE` is new): the shell looks for them there first
+`DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`, `UNZIP` and
+`ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and output as when they were built in
+(HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new): the shell looks for them there first
 ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without it, the shell says
 `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts again by itself at
 the next prompt), they can run in the background with `&` at the line's end
@@ -55,7 +55,9 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`TIME`](#sh-time) | the time, or set it: `DATE`'s second name (a program) |
 | [`TREE`](#sh-tree) | the folders below a folder, drawn as a tree (a program) |
 | [`TYPE`](#sh-type) | show a text file (a program) |
+| [`UNZIP`](#sh-unzip) | expand a ZIP archive, or list it (a program) |
 | [`VER`](#sh-ver) | the versions |
+| [`ZIP`](#sh-zip) | make a ZIP archive of files and folders (a program) |
 
 <a id="sh-buffer"></a>
 ### BUFFER: the buffer for output sent to a file
@@ -961,6 +963,72 @@ OODOS 2.0; a program from OODOS 2.8, with patterns
 
 **built**
 
+<a id="sh-unzip"></a>
+### UNZIP: expand a ZIP archive, or list it
+
+#### Forms
+
+```
+UNZIP archive [folder] [-L] [-Y]
+```
+
+#### Output
+
+Each file in the archive expanded into `folder` (the current folder if left out, made if it isn't there), under its
+path in the archive, the folders on that path made too, and a line for each: `5000 bytes unzipped to
+WORK:/Docs/READ.ME`; then the count: `7 files, 12010 bytes unzipped`. `archive` with no `.ZIP` at its end is tried
+as it is, then with `.ZIP`. A file that is there already is replaced only after a question,
+`Replace WORK:/Docs/READ.ME? (Y/N)`, a key's answer (with the input from a file, it is said and left as it is); `-Y`
+replaces without asking.
+
+A file keeps the date and time in the archive. An archive made on an OO-2 brings back each file's type, creator and
+flags, and a bundle (an `.APP` folder) is a bundle again; from another system, a file read-only there is locked
+here, and hidden is hidden. A name written in UTF-8 (as a Mac, Windows or Linux writes one) becomes OODOS's Latin-1,
+a letter and its accent written apart (as a Mac does) taken together, and a character Latin-1 hasn't becomes `_`; a
+name not marked as UTF-8 is read as the PC's old character set. A Mac's `__MACOSX` folder (its own copies of
+details OODOS doesn't keep) is passed over.
+
+For safety, an entry whose path starts with `/`, names a volume (`SYSTEM:X.TXT`) or goes up out of `folder` with `..`
+is not expanded, and said; the rest of the archive is. An entry whose check (its CRC) or length is wrong is expanded
+as it came, and said, and counted at the end: `..., 1 damaged`.
+
+`-L` lists the archive instead and expands nothing: each entry's size, its size in the archive, its date and its
+path, a line each, and the totals.
+
+#### Errors
+
+`UNZIP: archive: not found`, `UNZIP: archive: not a ZIP archive (no end to its directory)`,
+`UNZIP: archive: a ZIP64 or many-disk archive, which UNZIP doesn't read`, and for an entry (the rest still expanded):
+`name: starts at a volume's root: not unzipped`, `name: names a volume: not unzipped`,
+`name: goes up out of the folder: not unzipped`, `name: encrypted: not unzipped`,
+`name: compressed in a way UNZIP doesn't know: not unzipped`, `name: too large (ZIP64): not unzipped`,
+`name: damaged in the archive (its CRC or length is wrong): unzipped as it came`; `UNZIP: -X? (-L, -Y)` (a switch it
+hasn't), `UNZIP: word? (one archive and one folder)`.
+
+#### Since
+
+OODOS 2.8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> UNZIP WORK:/DOCS -L
+      Size      Packed  Date                 Name
+         0           0  2021-03-04 05:06:08  Docs/
+      5000        2311  2021-03-04 05:06:08  Docs/READ.ME
+        10          10  2021-03-04 05:06:08  Docs/NOTES.TXT
+----------  ----------
+      5010        2321  3 entries
+SYSTEM:/> UNZIP WORK:/DOCS WORK:/Back
+5000 bytes unzipped to WORK:/Back/Docs/READ.ME
+10 bytes unzipped to WORK:/Back/Docs/NOTES.TXT
+2 files, 5010 bytes unzipped
+```
+
 <a id="sh-ver"></a>
 ### VER: the versions
 
@@ -990,6 +1058,55 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.8 beta build 54; ROM BIOS 0.12; the shell 10
+OODOS 2.8 beta build 54; ROM BIOS 0.12; the shell 11
 Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
+```
+
+<a id="sh-zip"></a>
+### ZIP: make a ZIP archive of files and folders
+
+#### Forms
+
+```
+ZIP archive path... [-0] [-Y]
+```
+
+#### Output
+
+`archive` made (`.ZIP` added if its last name has no dot), holding each path: a file, or a folder with everything in
+it, under the folder's own name; a [pattern](#patterns) too. A line for each file, `Notes/A.TXT: 3000 bytes, deflated
+to 1210` (or `stored`, kept as it is when deflating doesn't make it smaller); then the count:
+`3 files, 11592 bytes, zipped into WORK:/NOTES.ZIP (10318 bytes)`. `-0` stores every file without deflating, which is
+quicker. An archive that is there already is replaced only after a question, `Replace WORK:/NOTES.ZIP? (Y/N)`, a key's
+answer (with the input from a file, it is said and left as it is); `-Y` replaces without asking. The archive itself
+is left out if it is in a folder being zipped.
+
+The archive is an ordinary one, which a Mac, Windows or Linux opens: each file deflated, its date and time kept, a
+name with a character from `$80` up written in UTF-8 and marked so. A file's type, creator and flags go in a field of
+OODOS's own that other systems pass over, so `UNZIP` on an OO-2 brings them back, and a bundle is a bundle again;
+locked, hidden and a folder are also written as a PC's read-only, hidden and folder marks. If `ZIP` fails part way,
+the archive it was making is deleted.
+
+#### Errors
+
+`ZIP: path: not found` (a pattern that matches nothing too; the other paths are still zipped),
+`ZIP: archive: a folder`, `ZIP: archive: is there: -Y replaces it` (asked from a file), `ZIP: -X? (-0, -Y)` (a switch
+it hasn't), `ZIP: what? (HELP says how)`, and a volume's errors (`the volume is full`).
+
+#### Since
+
+OODOS 2.8
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> ZIP WORK:/NOTES WORK:/Notes
+Notes/A.TXT: 3000 bytes, deflated to 1210
+Notes/Old/B.TXT: 400 bytes, deflated to 251
+Notes/NOISE.BIN: 8192 bytes, stored
+3 files, 11592 bytes, zipped into WORK:/NOTES.ZIP (10318 bytes)
 ```
