@@ -109,7 +109,14 @@ static void KeyboardMsg(WINDOW wnd, PARAM p1)
 	int sel;
     if (mwnd == NULL)    {
         /* ----- search for menu bar shortcut keys ---- */
+#ifdef OODOS2
+        /* (the OO-2's port) only a character lowered: tolower of a key's
+           code (ALT_H, 0x10A3) read past the C library's table, whatever
+           lay there, so Alt+H could open the Edit menu */
+        int c = (p1 >= 0 && p1 < 256) ? tolower((int)p1) : (int)p1;
+#else
         int c = tolower((int)p1);
+#endif
         int a = AltConvert((int)p1);
         int j;
         for (j = 0; j < mctr; j++)    {

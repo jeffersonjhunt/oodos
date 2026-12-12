@@ -35,7 +35,12 @@ int YesNoBoxProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             ClearAttribute(wnd, CONTROLBOX);
             break;
         case KEYBOARD:    {
+#ifdef OODOS2
+            /* (the OO-2's port) only a character lowered, as in menubar.c */
+            int c = (p1 >= 0 && p1 < 256) ? tolower((int)p1) : (int)p1;
+#else
             int c = tolower((int)p1);
+#endif
             if (c == 'y')
                 SendMessage(wnd, COMMAND, ID_OK, 0);
             else if (c == 'n')

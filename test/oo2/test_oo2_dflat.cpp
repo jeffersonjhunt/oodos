@@ -7,10 +7,11 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
- * SYSTEM:/Docs/tabs.txt (640 lines with tabs), SYSTEM:/Docs/lines.txt (200 lines) and SYSTEM:/Docs/Notes/inner.txt,
- * and WORK.OOF in the FAT root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up
- * (the console being COM1's alone while it holds the display): N is its text surface, the card's handle, whose bytes
- * are the cells (a character, then an attribute, 80 a row), read by the test API.
+ * SYSTEM:/Docs/tabs.txt (640 lines with tabs), SYSTEM:/Docs/lines.txt (200 lines), SYSTEM:/Docs/Notes/inner.txt,
+ * Compare's files in SYSTEM:/Docs/Cmp and files at EDIT's size limit in SYSTEM:/Docs/Size, and WORK.OOF in the FAT
+ * root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (the console being
+ * COM1's alone while it holds the display): N is its text surface, the card's handle, whose bytes are the cells (a
+ * character, then an attribute, 80 a row), read by the test API.
  */
 
 #include "kernel_rig.h"
@@ -3018,6 +3019,66 @@ TEST(edit_saves_a_200_line_file_in_one_write_and_soon)
         want += "Line " + std::to_string(n) + " of 200, for EDIT to save in one write, or a few.\r\n";
     const std::vector<uint8_t> got = m.system_file("Docs/lines.txt");
     CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+// Guards EDIT loading every file it opens whole. Through OODOS 2.7 it took files to 64,000 bytes but read at most
+// 61,440 of them, saying nothing: a file of 61,441-64,000 bytes was cut short, and saved so. Files either side of
+// those sizes (Docs/Size, numbered lines of 64 bytes, CR LF), each opened, an "x" typed at its start and saved by
+// Ctrl+S: read back from the card, each is "x" and the file, byte for byte.
+TEST(edit_loads_and_saves_back_whole_a_file_of_up_to_64000_bytes)
+{
+    Demo m;
+    for (const unsigned n : {61440u, 61441u, 63999u, 64000u})
+    {
+        const std::string path = "Docs/Size/size" + std::to_string(n) + ".txt";
+        const std::vector<uint8_t> was = m.system_file(path);
+        REQUIRE(was.size() == n);
+        m.start_shown("EDIT " + path);
+        const unsigned first = m.find("Line 00001 of a file", 3, 60000);
+        const unsigned status = m.find("Line:    1  Col:   1", first);
+        m.type("x");
+        REQUIRE(m.row_has(first, "xLine 00001"));
+        REQUIRE(m.row_has(status, "*"));
+        const unsigned long t = m.now();
+        m.with(U_LCTRL, U_S);
+        REQUIRE(m.wait([&] { return m.row(status).find('*') == std::string::npos; }, 30000));
+        m.took(("Ctrl+S on " + std::to_string(n) + " bytes").c_str(), t);
+        edit_quit(m, false);
+        const std::vector<uint8_t> got = m.system_file(path);
+        const std::string want = "x" + std::string(was.begin(), was.end());
+        if (std::string(got.begin(), got.end()) != want)
+            std::printf("  %s: saved %zu bytes, %zu wanted\n", path.c_str(), got.size(), want.size());
+        CHECK(std::string(got.begin(), got.end()) == want);
+    }
+}
+
+// Guards EDIT refusing, and saying so, a file it can't hold whole: one of 64,001 bytes, by its size; and one of
+// 43,000 bytes whose tabs, expanded, make it more than its window holds (65,000 bytes), which before OODOS 2.8 it cut
+// short or left empty, saying nothing. Neither is left open in a window to be saved over; the files stay as they were.
+TEST(edit_refuses_with_a_message_a_file_too_large_by_its_size_or_its_tabs_expanded)
+{
+    Demo m;
+    const std::vector<uint8_t> big = m.system_file("Docs/Size/size64001.txt");
+    REQUIRE(big.size() == 64001);
+    m.start_shown("EDIT Docs/Size/size64001.txt");
+    m.find("File too large for this version of Edit", 2, 15000);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("File too large"));
+    edit_quit(m, false);
+    CHECK(m.system_file("Docs/Size/size64001.txt") == big);
+
+    const std::vector<uint8_t> tabs = m.system_file("Docs/Size/tabsover.txt");
+    m.start_shown("EDIT Docs/Size/tabsover.txt");
+    m.find("Tabs detected", 2, 15000);
+    m.rig.run_for(ms(300));
+    m.key(U_ENTER); // (Yes: expand them)
+    m.find("too large for this version of Edit", 2, 60000);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("too large"));
+    for (unsigned y = 2; y < 29; ++y) // (no window of it left)
+        CHECK(m.row(y).find("tabsover.txt") == std::string::npos);
+    edit_quit(m, false);
+    CHECK(m.system_file("Docs/Size/tabsover.txt") == tabs);
 }
 
 // Guards EDIT asleep while nothing happens (hw/future/input-wait.md). Before OODOS 2.7 the port's idle only yielded the

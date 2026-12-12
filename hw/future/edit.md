@@ -106,6 +106,15 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   the help a page for each and for the Compare dialog and its controls, and the two keys in its keys list. Nothing
   else: the commands are D-Flat's (`compare.c`), and the count reaches EDIT's status line through D-Flat's
   `ADDSTATUS`.
+- **A fix** (2.8, found by Compare's work, [dflat-compare.md](dflat-compare.md)): EDIT opens every file it accepts,
+  up to 64,000 bytes, whole. Through 2.7 it read the file 4 KB at a time, asking each time for room for 4 KB more,
+  which the load's 65,520-byte ceiling refused once 61,440 bytes were in: a file of 61,441 to 64,000 bytes was cut
+  to 61,440 bytes, saying nothing, and saved so. Now it reads up to 64,000 bytes and one more, and a file it can't
+  hold whole is refused with a message, never opened in part: one over 64,000 bytes (grown since its size was
+  checked), one it can't read to the end, and one whose tabs, expanded, make more than the window holds (65,000
+  bytes, D-Flat's `MAXTEXTLEN`), which before was cut short or opened empty. A refused file's window is closed, so
+  nothing can be saved over it. The limits agree: 64,000 bytes a file (`EDIT_MAX`, the size check's and the load's),
+  within the load's 65,520 and the window's 65,000, which leaves room for typing and for tabs.
 - **A fix** (found by the clipboard test): after a save, the status line's `*` (text changed) is taken off at once.
   Edit redrew the status line only when the cursor next moved, so a save by Ctrl+S, which closes no menu, left the
   `*` showing until then. A save from the File menu hid this, because closing the menu redraws it.
@@ -118,6 +127,9 @@ Each change is under `#ifdef OODOS2` and marked "the OO-2's port".
   Edit's. The other switches of a full build stay off.
 - **`normal.c`**: one declaration that was initialised from a function's returned `RECT` is split into a declaration
   and an assignment. oocc rejects the initialised form (`'{' expected`, `Constant expression expected`).
+- **`menubar.c` and `msgbox.c`**, a fix (2.8, found by the fix above): a key's code is lowered by `tolower` only if it
+  is a character. D-Flat lowered every key, and `tolower` of a key's code (`ALT_H` is `0x10A3`) read past the C
+  library's table, whatever lay there: once EDIT's code moved, Alt+H with no document open opened the Edit menu.
 - **`port/oo2input.c`**, a fix to the port: keys still waiting in the queue now go to D-Flat before a change of the
   modifier keys is taken. D-Flat reads the modifiers with each key, so before this fix a letter typed just before
   Alt was pressed could be read as an Alt combination. EDIT's test found it.

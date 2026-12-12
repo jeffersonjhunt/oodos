@@ -36,6 +36,10 @@ static char *strupr(char *s)
 #endif
 
 #define CHARSLINE 80
+/* the largest file EDIT opens. (The OO-2's port) LoadFile reads all of it
+   (LoadWhole, within LOAD_MAX, 65,520); the edit box holds MAXTEXTLEN,
+   65,000, which leaves room for typing and for tabs expanded */
+#define EDIT_MAX 64000UL
 #define LINESPAGE 66
 /* define DELFILE to create a "delete file" menu item */
 
@@ -54,7 +58,7 @@ static void NewFile(WINDOW,char *);
 static void SelectFile(WINDOW);
 static void PadWindow(WINDOW, char *);
 static void OpenPadWindow(WINDOW, char *,char *);
-static void LoadFile(WINDOW);
+static BOOL LoadFile(WINDOW);
 static void PrintPad(WINDOW);
 static void SaveFile(WINDOW, int);
 #ifdef DELFILE
@@ -577,7 +581,7 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
 	Fname = NameComponent(FileName);
 
         /* check file size */
-        if (sb.st_size > 64000UL)
+        if (sb.st_size > EDIT_MAX)
             {
             ermsg = DFmalloc(strlen(FileName)+100); /* alloc fixed 0.7a */
 	    strcpy(ermsg, "File too large for this version of Edit:\n");
@@ -657,7 +661,18 @@ static void OpenPadWindow(WINDOW wnd, char *FileName,char *NewFileName)
             wnd1->extension = DFmalloc(strlen(FileName)+1);
 
 	strcpy(wnd1->extension, FileName);
+#ifdef OODOS2
+	/* (the OO-2's port) a file not loaded whole: no window left with
+	   part of it, or none of it, to be saved over the file */
+	if (!LoadFile(wnd1))
+	    {
+	    SendMessage(wnd1, CLOSE_WINDOW, 0, 0);
+	    SendMessage(wwnd, CLOSE_WINDOW, 0, 0);
+	    return;
+	    }
+#else
 	LoadFile(wnd1); /* Only load if not a new file */
+#endif
         }
 
     SendMessage(wwnd, CLOSE_WINDOW, 0, 0);
@@ -689,26 +704,49 @@ static char *LoadRoom(char *Buf, unsigned int *cap, unsigned long need)
 }
 
 /* (the OO-2's port) the file read whole, at once, then taken a line at a
-   time as fgets would give it: fgets cost about 2 ms a line */
+   time as fgets would give it: fgets cost about 2 ms a line. Up to EDIT_MAX
+   bytes, and one more to know the file is larger (grown since its size was
+   checked): LOAD_OK, or LOAD_LARGE or LOAD_ERROR, never part of it unsaid.
+   (Through 2.7 it asked for 4 KB more each time, which LOAD_MAX refused past
+   61,440 bytes, and stopped there saying nothing.) */
+#define LOAD_OK    0
+#define LOAD_LARGE 1
+#define LOAD_ERROR 2
 static char *LoadText;
 static unsigned int LoadLen, LoadAt;
 
-static void LoadWhole(FILE *fp)
+static int LoadWhole(FILE *fp)
 {
-    unsigned int cap = 0, n;
+    unsigned int cap = 0, n, want;
     char *grown;
     LoadText = NULL;
     LoadLen = LoadAt = 0;
     for (;;)
         {
-        if ((grown = LoadRoom(LoadText, &cap, (unsigned long)LoadLen+4096)) == NULL)
-            break;
+        want = 4096;
+        if ((unsigned long)LoadLen+want > EDIT_MAX+1)
+            want = (unsigned int)(EDIT_MAX+1 - LoadLen);
+        if ((grown = LoadRoom(LoadText, &cap, (unsigned long)LoadLen+want)) == NULL)
+            return LOAD_LARGE;	/* (not reached: EDIT_MAX+1 is within LOAD_MAX) */
         LoadText = grown;
-        n = fread(LoadText+LoadLen, 1, 4096, fp);
+        n = fread(LoadText+LoadLen, 1, want, fp);
         LoadLen += n;
-        if (n < 4096)
-            break;
+        if (LoadLen > EDIT_MAX)
+            return LOAD_LARGE;
+        if (n < want)
+            return ferror(fp) ? LOAD_ERROR : LOAD_OK;
         }
+}
+
+/* (the OO-2's port) why a file wasn't loaded, said with its name */
+static void LoadFailed(WINDOW wnd, const char *why)
+{
+    char *ermsg = DFmalloc(strlen(wnd->extension)+strlen(why)+4);
+    strcpy(ermsg, why);
+    strcat(ermsg, ":\n");
+    strcat(ermsg, wnd->extension);
+    ErrorMessage(ermsg);
+    free(ermsg);
 }
 
 static char *LoadGets(char *dst, unsigned int max)
@@ -729,7 +767,9 @@ static char *LoadGets(char *dst, unsigned int max)
 #endif
 
 /* --- Load the notepad file into the editor text buffer --- */
-static void LoadFile(WINDOW wnd)
+/* (the OO-2's port) FALSE if the file wasn't loaded whole: what went wrong
+   said, and nothing put in the window */
+static BOOL LoadFile(WINDOW wnd)
 {
     char *Buf = NULL;
     unsigned int recptr = 0;
@@ -738,13 +778,15 @@ static void LoadFile(WINDOW wnd)
     unsigned int cap = 0;   /* (the OO-2's port) Buf's size */
     unsigned int lines = 0;
     char *grown;
+    int loaded;
+    BOOL toolarge = FALSE;  /* (more than the window holds, tabs expanded) */
 #endif
 
     if (!strcmp(wnd->extension, Untitled))
     {
       SendMessage(wnd, SETTEXT, (PARAM) "", 0); /* fill with empty string */
       /* could show a messagebox of some kind here */
-      return;
+      return TRUE;
     } /* not a real file load */
 
 #ifdef OODOS2
@@ -760,7 +802,16 @@ static void LoadFile(WINDOW wnd)
         unsigned int i;
         unsigned int rmax;
 #ifdef OODOS2
-        LoadWhole(fp);
+        if ((loaded = LoadWhole(fp)) != LOAD_OK)
+            {
+            fclose(fp);
+            free(LoadText);
+            LoadText = NULL;
+            LoadFailed(wnd, loaded == LOAD_LARGE
+                ? "File too large for this version of Edit"
+                : "Could not read the whole file");
+            return FALSE;
+            }
         while (LoadAt < LoadLen)
 #else
         while (!feof(fp))
@@ -773,7 +824,11 @@ static void LoadFile(WINDOW wnd)
                 handshake();
             rmax = 1024;
             if ((grown = LoadRoom(Buf, &cap, (unsigned long)recptr+rmax)) == NULL)
-                break;			/* (no more fits in 64 KB) */
+                {
+                toolarge = TRUE;	/* (no more fits in 64 KB: only
+                                           when tabs were expanded) */
+                break;
+                }
             Buf = grown;
             LoadGets(Buf+recptr, 512);		/* (no area to clear: the
                                                    tabs' expansion below
@@ -837,8 +892,7 @@ static void LoadFile(WINDOW wnd)
 #ifdef OODOS2
 	                        if ((grown = LoadRoom(Buf, &cap, (unsigned long)recptr+rmax)) == NULL)
 	                        {
-	                            rmax -= 512;    /* (no more fits: left as a tab) */
-	                            theColumn++;
+	                            toolarge = TRUE;	/* (no more fits) */
 	                            break;
 	                        }
 	                        Buf = grown;
@@ -875,6 +929,10 @@ static void LoadFile(WINDOW wnd)
                         theColumn++;
                 } /* switch */
             } /* for */
+#ifdef OODOS2
+            if (toolarge)
+                break;
+#endif
             recptr += strlen(Buf+recptr);	/* add read-len */
         } /* while not eof */
 
@@ -882,6 +940,15 @@ static void LoadFile(WINDOW wnd)
 #ifdef OODOS2
         free(LoadText);
         LoadText = NULL;
+        /* (the text, tabs expanded, more than the edit box holds: its
+           SETTEXT would refuse it, leaving the window empty) */
+        if (toolarge || recptr > wnd->MaxTextLength)
+            {
+            free(Buf);
+            LoadFailed(wnd, "File too large for this version of Edit\n"
+                            "once its tabs are expanded");
+            return FALSE;
+            }
         if (Buf == NULL)	/* (an empty file: no line was read) */
             Buf = DFcalloc(1, 1);
 #endif
@@ -899,8 +966,9 @@ static void LoadFile(WINDOW wnd)
         sprintf(fMsg,"Could not load %s",
                     (strlen(wnd->extension)>120) ? "file" : wnd->extension);
         ErrorMessage(fMsg);
+        return FALSE;
     }
-
+    return TRUE;
 }
 
 #ifndef OODOS2
