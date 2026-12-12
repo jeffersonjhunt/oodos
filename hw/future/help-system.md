@@ -5,7 +5,8 @@ works like a manual reader. The owner asked for it on 2026-12-12: today `HELP` r
 has no scrollback, and the list only grows; `HELP` alone should open an index you move around in; `HELP DIR` should
 go straight to DIR's page when only one page matches; the help in EDIT and Basic should be the format for all help,
 so the same data serves twice; apps keep their help in their bundles, and the shell's lives in a help area on the
-system volume. **Proposed;** not decided. Each section gives its recommendation first; the questions are at the end
+system volume. **Decided** (the owner, 2026-12-12): every recommendation below is taken; see
+[the owner's answers](#the-owners-answers-2026-12-12). Each section gives its recommendation first; the questions are at the end
 ([section 9](#9-questions-for-the-owner)).
 
 **This note replaces the HELP part of [shell-programs.md](shell-programs.md#help)** (its section 4's "HELP" and
@@ -389,6 +390,13 @@ entry a page); on the rig, HELP's text forms against the card's `OODOS.HLP`, the
     1 could still go into 2.8 if you want HELP off the scroll sooner.*
 12. **Milestones:** the three of section 8, each with a candidate you try in the Mac app before the next starts?
     *Recommended: yes.*
+
+### The owner's answers (2026-12-12) ###
+
+All twelve as recommended, with one change to 11: **milestone 1 (the format additions, `OODOS.HLP`, and HELP as
+text with the pager) goes into 2.8**, so HELP no longer runs off the screen; milestones 2 and 3 (the full-screen
+viewer, and EDIT's and Basic's changes) follow in 2.9. The `.HLP` format, with its extension block at version 1, is
+frozen in the release that ships milestone 1.
 
 ### How the figures were measured ###
 
