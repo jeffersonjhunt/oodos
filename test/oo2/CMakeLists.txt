@@ -330,16 +330,31 @@ oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${CMDS_DIR}/cmd.h" "${SHELL_DIR}/shell.c"
          "${SHELL_DIR}/tab.c" "${CMDS_DIR}/cmd.c" -stack ${SHELL_STACK})
 # (OODOS 2.8, hw/future/shell-programs.md, milestone 2) The shell's commands that are programs, oodos2/cmds, with the
 # shell's stack (1 KB): every card mksyscard.py makes here carries them in /System/Commands (SYSCARD_ARGS, below), as
-# `make -C oodos2 card` does, RENAME.816 as MOVE.816 again. CMDS is their names; each one's sources follow.
+# `make -C oodos2 card` does, RENAME.816 as MOVE.816 again; and HELP (hw/future/help-system.md, milestone 1), with
+# the system's help, OODOS.HLP, in /System/Help. CMDS is their names; each one's sources follow.
 set(CMD_FILES "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/files.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/files.c")
 set(CMD_COPY "${CMDS_DIR}/tree.h" "${CMDS_DIR}/tree.c")
 set(CMD_DEL "${CMDS_DIR}/tree.h" "${CMDS_DIR}/deltree.c")
 oo2_c816(MKDIR "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mkdir.c" -stack ${SHELL_STACK})
-oo2_c816(DIR ${CMD_FILES} "${CMDS_DIR}/dir.c" -stack ${SHELL_STACK})
+oo2_c816(DIR ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/dir.c" -stack ${SHELL_STACK})
 oo2_c816(COPY ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/copy.c" -stack ${SHELL_STACK})
 oo2_c816(DELETE ${CMD_FILES} ${CMD_DEL} "${CMDS_DIR}/delete.c" -stack ${SHELL_STACK})
 oo2_c816(MOVE ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/deltree.c" "${CMDS_DIR}/move.c" -stack ${SHELL_STACK})
-set(CMDS DIR COPY DELETE MOVE MKDIR)
+oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.c" -stack ${SHELL_STACK})
+set(CMDS DIR COPY DELETE MOVE MKDIR HELP)
+# OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
+file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
+set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
+add_custom_command(
+    OUTPUT "${OODOS_HLP}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/help"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/ug2help.py" --book "${OODOS_ROOT}/docs/oodos2-users-guide"
+            "${PROGS_BUILD}/help/OODOS.TXT"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/oodos2/dflat/mkhelp.py" --book OODOS --start contents
+            "${PROGS_BUILD}/help/OODOS.TXT" "${OODOS_HLP}"
+    DEPENDS ${UG2_HELP_MD} "${OODOS_ROOT}/tools/ug2help.py" "${OODOS_ROOT}/oodos2/dflat/mkhelp.py"
+    COMMENT "OODOS.HLP, the system's help, from the User's Guide's chapters 1-4"
+    VERBATIM)
 add_custom_command(
     OUTPUT "${PROGS_BUILD}/ASM.816"
     COMMAND ${OOCC_ENV} sh "${OOCC_SH}" asm816 "${PROGS_BUILD}/asm816/ASM.816" "${PROGS_DIR}/prog816.cfg"
@@ -353,7 +368,7 @@ set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT M
           ECHO CARDW STDT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
-add_custom_target(oo2_progs ALL DEPENDS ${PROGS})
+add_custom_target(oo2_progs ALL DEPENDS ${PROGS} "${OODOS_HLP}")
 add_dependencies(oo2_progs oo2_oslib)    # (os.lib made once, before the programs that link it)
 
 # ---- the volumes and images the cards carry ------------------------------------------------------------------------
@@ -458,7 +473,8 @@ foreach(c ${CMDS})
     list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/${c}.816")
     list(APPEND SYSCARD_ARGS --command "${c}.816=${PROGS_BUILD}/${c}.816")
 endforeach()
-list(APPEND SYSCARD_ARGS --command "RENAME.816=${PROGS_BUILD}/MOVE.816")
+list(APPEND SYSCARD_ARGS --command "RENAME.816=${PROGS_BUILD}/MOVE.816" --data "System/Help/OODOS.HLP=${OODOS_HLP}")
+list(APPEND SYSCARD_DEPS "${OODOS_HLP}")
 set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")

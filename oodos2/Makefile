@@ -6,8 +6,8 @@
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
-# /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME and MKDIR, from
-# cmds/), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
+# /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR and HELP, from
+# cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (the console's two fonts as PSF2, each in
 # its family's folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
@@ -70,20 +70,31 @@ $(O)/shell/SHELL.816: FORCE
 	    shell/tab.c cmds/cmd.c -stack $(SHELL_STACK)
 
 # The shell's commands that are programs (OODOS 2.8: hw/future/shell-programs.md, milestone 2), oodos2/cmds, each with
-# the shell's 1 KB stack, in /System/Commands: DIR, COPY, DELETE, MOVE (RENAME.816 the same file again) and MKDIR.
-CMDS     := DIR COPY DELETE MOVE MKDIR
+# the shell's 1 KB stack, in /System/Commands: DIR, COPY, DELETE, MOVE (RENAME.816 the same file again) and MKDIR; and
+# HELP (hw/future/help-system.md, milestone 1).
+CMDS     := DIR COPY DELETE MOVE MKDIR HELP
 CMD_DIR  := cmds/cmd.h cmds/files.h cmds/cmd.c cmds/files.c
 CMD_COPY := cmds/tree.h cmds/tree.c
 CMD_DEL  := cmds/tree.h cmds/deltree.c
-CMD_SRC_DIR    := $(CMD_DIR) cmds/dir.c
+CMD_SRC_DIR    := $(CMD_DIR) cmds/pager.c cmds/dir.c
 CMD_SRC_COPY   := $(CMD_DIR) $(CMD_COPY) cmds/copy.c
 CMD_SRC_DELETE := $(CMD_DIR) $(CMD_DEL) cmds/delete.c
 CMD_SRC_MOVE   := $(CMD_DIR) $(CMD_COPY) cmds/deltree.c cmds/move.c
 CMD_SRC_MKDIR  := cmds/cmd.h cmds/cmd.c cmds/mkdir.c
+CMD_SRC_HELP   := $(CMD_DIR) cmds/pager.c cmds/help.c
 
 $(O)/cmds/%.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/cmds/$* $* $(CMD_SRC_$*) -stack $(SHELL_STACK)
 	cp $(O)/cmds/$*/$*.816 $@
+
+# The system's help, SYSTEM:/System/Help/OODOS.HLP (hw/future/help-system.md, milestone 1): the User's Guide's
+# chapters 1-4 made into help text by tools/ug2help.py, then into a help file by dflat/mkhelp.py, so the two never
+# differ. Its first page, the contents, is what HELP alone shows.
+UG2 := $(ROOT)/docs/oodos2-users-guide
+$(O)/help/OODOS.HLP: $(wildcard $(UG2)/0[1-4]-*.md) $(ROOT)/tools/ug2help.py dflat/mkhelp.py
+	@mkdir -p $(@D)
+	python3 -I $(ROOT)/tools/ug2help.py --book $(UG2) $(O)/help/OODOS.TXT
+	python3 -I dflat/mkhelp.py --book OODOS --start contents $(O)/help/OODOS.TXT $@
 
 # OOBASIC: the program, its licences' texts, and the BASIC programs for /Demos (not cpi.bas, three points on a circle: a
 # test, not a demo). LICENSE.TXT is for a reader with only the card: card/license.txt, then the notices of OOBASIC's
@@ -131,7 +142,7 @@ $(O)/fonts/vga-license.txt: $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt
 	sed 's/“/"/g; s/”/"/g' $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt > $@
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
-                 $(patsubst %,$(O)/cmds/%.816,$(CMDS)) \
+                 $(patsubst %,$(O)/cmds/%.816,$(CMDS)) $(O)/help/OODOS.HLP \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT \
                  $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS) \
                  fonts/ooterm/OFL.TXT fonts/ooterm/ABOUT.TXT fonts/vga/ABOUT.TXT
@@ -142,6 +153,7 @@ $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS
 	    --command EDIT.APP=$(O)/edit/EDIT.APP \
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text NOTICE.TXT=card/notice.txt \
+	    --data System/Help/OODOS.HLP=$(O)/help/OODOS.HLP \
 	    --data "System/Fonts/OO Term/8x16.PSF=$(O)/fonts/ooterm.psf" \
 	    --text "System/Fonts/OO Term/OFL.TXT=fonts/ooterm/OFL.TXT" \
 	    --text "System/Fonts/OO Term/ABOUT.TXT=fonts/ooterm/ABOUT.TXT" \

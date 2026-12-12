@@ -49,6 +49,8 @@ a built-in ([chapter 3](03-commands.md)), or the name of a program ([chapter 2](
 
 ## Typing a line
 
+<!-- help: KEYS, EDITING -->
+
 A line is 255 characters at most.
 
 | Key | What it does |

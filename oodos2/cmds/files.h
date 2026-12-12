@@ -1,5 +1,5 @@
-/* files.h: what the file commands share (OODOS 2.8: hw/future/shell-programs.md, section 4): DIR, COPY, DELETE and
- * MOVE (RENAME) link files.c; COPY, DELETE and MOVE tree.c too. With cmd.h's output, errors and words.
+/* files.h: what the file commands share (OODOS 2.8: hw/future/shell-programs.md, section 4): DIR, COPY, DELETE,
+ * MOVE (RENAME) and HELP link files.c; COPY, DELETE and MOVE tree.c too; DIR and HELP pager.c. With cmd.h's output, errors and words.
  *
  * Wildcards: `*` any run of characters (none too), `?` one, in a path's last name only, letters in either case as
  * OOFS's names; a pattern ending in `.*` also matches a name with no dot, so `*.*` is every name. A word is a pattern
@@ -35,6 +35,14 @@ int is_pattern(const char *w, int quoted);      /* as the header says */
 /* Each entry of the pattern's folder that matches it: fn called with its path and its entry (in *e, which fn may use
  * until it returns; the folder stays open meanwhile). 0, or the first error that stopped it (said); *n the matches. */
 unsigned each(const char *pat, unsigned (*fn)(const char *path, struct fs_info *e), unsigned *n);
+
+/* ---- a stop after each screenful (pager.c, DIR's and HELP's): only when the input and the output are both the console ---- */
+#define PAGE    29u                     /* lines a screenful, the 30th for the stop */
+extern int paging;                      /* 1: stop after each screenful */
+extern int stopped;                     /* 1: ^C at a stop ended it */
+extern unsigned plines;                 /* lines said since the last stop */
+void pnl(void);                         /* a line ended (outnl) and counted */
+int room_for_line(void);                /* 1 if a line may be said: after a stop, if a screenful has been; 0 once ^C ended it */
 
 /* ---- yes or no ---- */
 int ask(void);                          /* after a question said: a key; 1 for Y (either case), the key and a line said */

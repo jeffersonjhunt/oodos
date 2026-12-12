@@ -16,7 +16,8 @@
                                    removed, for 2.7; 8: CLS and CLEAR, line editing, the USB keyboard's arrows, Esc
                                    and ^L, history of 10, for 2.8; 9: DIR, COPY, DELETE, MKDIR and RENAME programs,
                                    not built in, with MOVE, patterns, folders and DIR's and DELETE's switches, for
-                                   2.8: hw/future/shell-programs.md, milestone 2) */
+                                   2.8: hw/future/shell-programs.md, milestone 2; HELP a program too, with HELP word,
+                                   HELP book/word and -T, for 2.8: hw/future/help-system.md, milestone 1) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(void);                           /* STATUS's lines, ^T's too */
 extern int sh_exiting;                          /* EXIT was given: the shell ends, its code sh_exit_code */
@@ -25,7 +26,6 @@ extern unsigned sh_exit_code;
 /* ---- the built-ins (cmds.c) ---- */
 int builtin(const char *name, char *args);      /* 1 if name is a built-in (run with args), else 0 */
 const char *builtin_name(unsigned i);           /* the ith built-in's name, 0 past the last */
-void help(void);                                /* the built-ins and the command programs, a line each */
 int prog_cmd(const char *name);                 /* 1 if name is a command that is a program (cmds.c's table) */
 
 /* ---- jobs (shell.c, OODOS 2.3: hw/future/sched.md, P4): the programs this shell started with `&`, its children
