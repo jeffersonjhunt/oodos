@@ -10,7 +10,8 @@ the next build.
 - **On the assets site:** `oo-2/oodos/2.8/` (`oodos2-2.8.img`, `.img.gz`, `.sha256`), fetched back and checked: the
   `.img.gz` `1c20e5a68b15a78224fb169198c506089fca2a6cf534277508d02a911f0633af`, the `.img`
   `44ca905cfc045ed295f979ad5950c6f670f61b5e7d2068d302a9a3fdca38c562`.
-- **The latest pointer:** `latest.json` names 2.8; the pointer put up last, then fetched back and checked.
+- **The latest pointer:** `latest.json` names 2.8, with `oodos-v2-latest.img.gz` the 2.8 card; the pointer put up
+  last, both paths invalidated on the assets site's CDN, then fetched back and checked.
 - **The Mac app 1.4 accompanies it,** released with it (`ooe/mac/1.4/`; ooe-6502 `release/mac-1.4`), its built-in
   card 2.8: the Command and Option arrows for the shell's line editing, and their choice in Settings, are 1.4's.
 - **The website's update** for 2.8 is on staging, not yet in production.
