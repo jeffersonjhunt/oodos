@@ -1364,6 +1364,7 @@ static int pick_step(void)
 struct item {
     const char *lab;
     unsigned char len, book, x, aside;  /* aside: the book's name after it (Words A to Z) */
+    unsigned char cut;                  /* 1: longer than its column, shown cut with "..." at the column's edge */
     unsigned page, vrow;
 };
 static struct item items[ITEMS];
@@ -1386,7 +1387,8 @@ static const char *about(unsigned b)
     return "";
 }
 
-static void add_item(unsigned b, unsigned p, const char *lab, unsigned n, unsigned x, unsigned vrow)
+/* An item, its label n characters, in a column `w` wide: a longer label is cut to w - 3 and "..." shown after it. */
+static void add_item(unsigned b, unsigned p, const char *lab, unsigned n, unsigned w, unsigned x, unsigned vrow)
 {
     struct item *it;
 
@@ -1400,6 +1402,9 @@ static void add_item(unsigned b, unsigned p, const char *lab, unsigned n, unsign
     it->x = (unsigned char)x;
     it->vrow = vrow;
     it->aside = 0;
+    it->cut = n > w;
+    if (it->cut)
+        it->len = (unsigned char)(w - 3);
 }
 
 /* 1 if page p is named by a word in capitals, its title starting with it (DIR, PRINT, LINE INPUT): a command or a
@@ -1445,7 +1450,7 @@ static void build_book(unsigned b)
                 t = title_of_page(b, p, &n);
                 n = short_len(t, n);
             }
-            add_item(b, p, t, n < 26u ? n : 26u, 25 + 27 * (i / rows), v + i % rows);
+            add_item(b, p, t, n, 26, 25 + 27 * (i / rows), v + i % rows);
             i++;
         }
         v += rows + 1;
@@ -1458,7 +1463,7 @@ static void build_book(unsigned b)
             if (!capital(b, p))
                 continue;
             t = name_of(b, p, &n);
-            add_item(b, p, t, n, 25 + 13 * (i / rows), v + i % rows);
+            add_item(b, p, t, n, 12, 25 + 13 * (i / rows), v + i % rows);
             i++;
         }
         v += rows + 1;
@@ -1493,7 +1498,7 @@ static void build_words(void)
         if (best == BOOKS || nitems >= ITEMS)
             break;
         add_item(best, u16(wp[best] + skip(wp[best])), (const char *)wp[best] + 2,
-                 slen16(wp[best]) < 13u ? slen16(wp[best]) : 13u, 0, 0);
+                 slen16(wp[best]), 13, 0, 0);
         items[nitems - 1].aside = 1;
         wp[best] += skip(wp[best]) + 2;
         n++;
@@ -1618,6 +1623,8 @@ static void draw_index(void)
         y = 2 + it->vrow - ix_top;
         a = ix_pane && i == ix_sel ? A_SEL : A_LINK;
         putn(it->x, y, it->lab, it->len, a);
+        if (it->cut)
+            put(it->x + it->len, y, "...", a);
         if (it->aside)
             put(it->x + 14, y, books[it->book].name, A_PAGE);
     }

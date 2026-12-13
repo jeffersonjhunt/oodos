@@ -310,6 +310,10 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     CHECK(m.attr(m.col(dir, " DIR ") + 1, m.col(dir, " DIR ") + 3, dir, LINK));
     CHECK(m.row_has(cmds + 1, "BUFFER", 5000, 25));
     m.find("Made from the User's Guide, chapters 1-4.", cmds);
+    // A title longer than its column, cut with "..." at the column's edge, clear of the frame.
+    const unsigned add = m.find("Adding commands and vol...");
+    CHECK(m.col(add, "Adding commands and vol...") == 52);
+    CHECK(m.ch(78, add, ' '));
     m.find("Type a word to jump: ", cmds);
     // The key line: black on cyan, each key in red.
     CHECK(m.row_has(29, "Tab Pane"));
@@ -322,6 +326,13 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     CHECK(m.row_has(1, basic == 5 ? " BASIC: the IDE's book " : " EDIT: the editor's book "));
     CHECK(m.attr(1, 20, 5, SEL));
     CHECK(m.attr(2, 6, 3, LINK));
+    // (Basic's pane: no row runs into the frame; a long title ends "..." with a cell to spare)
+    CHECK(m.wait([&] {
+        for (unsigned y = 2; y < 28; ++y)
+            if (m.row(y)[78] != ' ')
+                return false;
+        return true;
+    }));
     m.key(U_DOWN);
     CHECK(m.row_has(1, basic == 5 ? " EDIT: the editor's book " : " BASIC: the IDE's book "));
     m.key(U_DOWN);
