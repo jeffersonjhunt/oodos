@@ -7,7 +7,7 @@ OODOS 2.x starts from the SD card. The card is an ordinary FAT card, as a PC for
 
 - `BOOT.BIN`, the kernel, which the ROM loads and runs;
 - `OOFS.BIN`, the file system's code, which the kernel loads;
-- `SYSTEM.OOF`, an OOFS volume in a file: the **system volume**, which holds the shell and its commands.
+- `SYSTEM.OOF`, an OOFS volume in a file: the **system volume**, which holds OOShell, the shell, and its commands.
 
 Further OOFS volumes in files may sit beside them; the shell mounts them (Startup, [chapter 2](02-volumes-and-programs.md#startup)).
 
@@ -115,7 +115,7 @@ SYSTEM:/> TYPE /System/Startup
 ```
 
 On a CP/M volume the names are the disk's, in capitals: `TYPE A:/hel` and Tab gives `TYPE A:/HELLO.TXT `.
-Tab came in OODOS 2.2, with the shell's version 4 (`VER`).
+Tab came in OODOS 2.2, with OOShell 4 (`VER`).
 
 ## Break
 

@@ -3,6 +3,14 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
+- **Tidier output** from `VER`, `INFO` and `STATUS`: a label and its value a line, the values lined up, within 80
+  columns, the same on the screen, on COM1 and in a file. `VER` names the interface groups, in two columns; `INFO`
+  lists an entry's attribute items by name and size; `STATUS` says the uptime as a time, and `STATUS -v` adds its
+  seconds, the interrupts and the keys lost. The shell is named **OOShell**, version 12. `VER`'s change to a frozen
+  report is the owner's (2026-12-12), recorded in [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
+
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 
 The shell's line editing and history; most commands as programs on the card, with patterns; TREE, MOVE, ZIP and
