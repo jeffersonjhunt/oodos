@@ -328,7 +328,10 @@ The shell's version (3) and the `.816` format's (1).
 [command-output.md](https://github.com/jeffersonjhunt/oodos/blob/15b9a1c2e0504aba1cdbd8d8bf1be8f64b0e7285/hw/future/command-output.md): the version, the ROM and the shell on lines of their own, the shell named
 "OOShell", and the interfaces named, in two columns. Why: VER is for a person to read, and the one-line form doesn't say
 what the groups are. No program is known to read VER's text; programs read `OS_VERSION`, which doesn't change. The
-banner's first line doesn't change.
+banner's first line doesn't change. **Built in 2.9, OOShell 12:** VER says OODOS's version and build, then
+`ROM BIOS m.n` and `OOShell 12` on lines of their own, a blank line, `Interfaces:`, and the groups there two to a
+line, each `$nn Name v` (the [User's Guide's entry](oodos2-users-guide/03-commands.md#sh-ver)). The same release
+adds `STATUS -v`, a switch, which is growth (OOShell's version raised to 12).
 
 ### Help files: the `.HLP` format (from 2.8) ###
 

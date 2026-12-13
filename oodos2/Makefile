@@ -67,7 +67,7 @@ $(O)/oofsbin/OOFS.BIN: $(SRC)/include/oofs.h FORCE
 
 $(O)/shell/SHELL.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/shell SHELL shell/shell.h cmds/cmd.h shell/shell.c shell/cmds.c \
-	    shell/tab.c cmds/cmd.c -stack $(SHELL_STACK)
+	    shell/tab.c shell/uptime.c cmds/cmd.c -stack $(SHELL_STACK)
 
 # The shell's commands that are programs (OODOS 2.8: hw/future/shell-programs.md, milestones 2 and 3), oodos2/cmds,
 # each with the shell's 1 KB stack, in /System/Commands: DIR, COPY, DELETE, MOVE (RENAME.816 the same file again),

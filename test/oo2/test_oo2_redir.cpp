@@ -101,9 +101,9 @@ namespace
         unsigned long length(const std::string &file)
         {
             const std::string o = cmd("INFO W:/" + file);
-            const size_t at = o.find("a file, ");
+            const size_t at = o.find("  Size:");
             REQUIRE(at != std::string::npos);
-            return std::strtoul(o.c_str() + at + 8, nullptr, 10);
+            return std::strtoul(o.c_str() + at + 7, nullptr, 10);
         }
     };
 

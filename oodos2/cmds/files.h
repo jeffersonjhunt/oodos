@@ -27,6 +27,8 @@ const char *leaf(const char *p);        /* the last name of a path */
 unsigned addname(char *path, const char *name);  /* path + '/' (if it needs one) + name: 0, or E_BADNAME if too long */
 void folder_of(char *dir, const char *path);    /* the folder part of path ("" for none), its '/' kept */
 int same_vol(const char *a, const char *b);     /* 1 if the two paths are on one volume */
+void volname(const char *p, char *v);   /* the volume's name a path is on, into v (32 bytes): before its ':', or the
+                                           current folder's */
 unsigned vol_flags(const char *path, unsigned *flags);  /* the path's volume's FSV_ flags: 0 or the error */
 int inside(unsigned long id, const char *src, const char *folder);   /* 1 if folder is entry id (at src) or within it */
 

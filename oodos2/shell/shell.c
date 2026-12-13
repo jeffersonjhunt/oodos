@@ -28,39 +28,53 @@
 int sh_exiting;
 unsigned sh_exit_code;
 
-/* ---- STATUS (^T's content) ---- */
+/* ---- STATUS (^T's content) ----
+ * OOShell 12 (OODOS 2.9, hw/future/command-output.md): a label and its value a line, the values at column 11; the
+ * uptime as a time (uptime.c), not OS_STATUS's milliseconds and ticks. -v (v) adds the uptime's seconds, then a blank
+ * line and the counts that are for finding a fault: the interrupts and the keys lost. */
 
 static struct os_status st;
+static struct tm_info ti;
 
-void sh_status(void)
+#define ST_COL  11u                         /* STATUS's value column: two past "Programs:" */
+
+void sh_status(int v)
 {
-    unsigned e = os_status(&st);
+    unsigned e = os_status(&st), tick = 10u;    /* (the tick's period, if TM_INFO can't say) */
 
     if (e) {
         say_err("STATUS", 0, e);
         return;
     }
-    out("Status: up ");
-    outu(st.ms);
-    out(" ms, ");
-    outu(st.ticks);
-    out(" ticks; IRQs: ");
+    ti.len = sizeof ti;
+    if (!tm_info(&ti) && ti.tick_ms)
+        tick = ti.tick_ms;
+    outpad("Status:", ST_COL);
+    out("up ");
+    sh_uptime(st.ms, st.ticks, tick, v);
+    outnl();
+    outpad("Programs:", ST_COL);
+    outu(st.procs);
+    out(" running");
+    outnl();
+    outpad("Memory:", ST_COL);
+    outu(st.free / 1024UL);
+    out(" KB free; bank 0's pool ");
+    outu(st.pool);
+    out(" bytes free");
+    outnl();
+    if (!v)
+        return;
+    outnl();
+    outpad("IRQs:", ST_COL);
     outu(st.spurious);
     out(" spurious, ");
     outu(st.unclaimed);
     out(" unclaimed");
     outnl();
-    out("Keys: ");
+    outpad("Keys:", ST_COL);
     outu(st.keys_lost);
-    out(" lost to a full queue; programs: ");
-    outu(st.procs);
-    out(" running");
-    outnl();
-    out("Memory: ");
-    outu(st.free / 1024UL);
-    out(" KB free; bank 0's pool ");
-    outu(st.pool);
-    out(" bytes free");
+    out(" lost to a full queue");
     outnl();
 }
 
@@ -373,7 +387,7 @@ static unsigned read_line(void)
                     outnl();                /* (a kernel before 2.8: on a new line instead) */
             } else {
                 outnl();
-                sh_status();
+                sh_status(0);
             }
             out(cwd);
             out("> ");
