@@ -3,8 +3,8 @@
 The files OODOS runs: the .COM, linked at `$0300`, and the relocatable .PRL; the rules that keep a program fit for a
 65C816; RSXs and chaining.
 
-The design record, for the reasons: [hw/oodos.md, "RSXs and programs"](../../hw/oodos.md#rsxs-and-programs), ["The
-.PRL file"](../../hw/oodos.md#the-prl-file).
+The design record, for the reasons: [hw/oodos.md, "RSXs and programs"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#rsxs-and-programs), ["The
+.PRL file"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-prl-file).
 
 ## .COM files
 
@@ -125,7 +125,7 @@ channels, the north bridge's windows, the sound card (drive it through function 
 
 A resident system extension sits between programs and the BDOS: every call through `$0203` reaches it first, and it
 handles the functions it is written for and passes the rest on. The design record:
-[hw/oodos.md, "The RSXs, phase 5"](../../hw/oodos.md#the-rsxs-phase-5).
+[hw/oodos.md, "The RSXs, phase 5"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-rsxs-phase-5).
 
 **The file.** An RSX is a `.PRL` with header flag bit 1 set too (flags `$03`), file type `.RSX`, linked with
 [`cfg/rsx.cfg`](../../oodos/cfg/rsx.cfg): three links, as for a `.PRL`, the `RSXHDR` segment first in the image.

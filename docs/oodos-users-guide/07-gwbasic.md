@@ -5,8 +5,8 @@ manual. It is written for a reader with one at hand, the IBM Personal Computer B
 1984, BASIC 3.0), which is GW-BASIC's specification here: what that manual says, GW-BASIC does, but for what this
 chapter lists. A page number (p. 312, or A-8 for an appendix's page) is that manual's printed page.
 
-The design record, for the reasons: [hw/oodos.md, "GW-BASIC"](../../hw/oodos.md#gw-basic); the pass that set
-every entry of the manual against the port: [hw/gwbasic-ibm-pass.md](../../hw/gwbasic-ibm-pass.md).
+The design record, for the reasons: [hw/oodos.md, "GW-BASIC"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#gw-basic); the pass that set
+every entry of the manual against the port: [test/gwbasic-ibm-pass.md](../../test/gwbasic-ibm-pass.md).
 
 GW-BASIC is ported from Microsoft's 1983 source, released under the MIT licence; `LICENSE.TXT`, beside it on the
 card, is that licence. The OO-1's own parts are the OO-1's, under its own MIT licence.
@@ -373,8 +373,8 @@ through its functions, and a CALLed routine keeps to that too.
 
 Every place the OO-1's GW-BASIC knowingly differs from the manual, or decides what the manual leaves open, with
 the reason in a few words. The sections above say more about most of them; the record of each is in
-[hw/oodos.md](../../hw/oodos.md#the-sub-phases), and the pass that checked them against the manual, entry by entry,
-in [hw/gwbasic-ibm-pass.md](../../hw/gwbasic-ibm-pass.md).
+[hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-sub-phases), and the pass that checked them against the manual, entry by entry,
+in [test/gwbasic-ibm-pass.md](../../test/gwbasic-ibm-pass.md).
 
 | Statement | Page | On the OO-1 | Why |
 |---|---|---|---|

@@ -3,7 +3,7 @@
 A C program never calls `OS_CALL` itself. It includes [`os.h`](../../oodos2/include/os.h) and calls its wrappers,
 which make the call and turn the carry into a return value. So the compiler's own calling convention never becomes
 OODOS's interface: a program in C and one in assembly meet OODOS the same way, and a change of compiler changes no
-program's contract with OODOS ([hw/future/oodos2.md, D1](../../hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
+program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d1-the-interface-how-a-native-program-calls-oodos)).
 
 ## What os.h gives
 
@@ -141,8 +141,8 @@ with it.
 ## How a C program is built
 
 OODOS's C is built by **oocc**, a C compiler for the 65C816 derived from cc65, in its large data model at `-O`
-([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi),
-[hw/future/d2-switch.md](../../hw/future/d2-switch.md)). oocc isn't part of this repository:
+([D2](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi),
+[hw/future/d2-switch.md](https://github.com/jeffersonjhunt/oodos/blob/435b8e614f2558bd55cc0f9f60e6b3da73b7de9a/hw/future/d2-switch.md)). oocc isn't part of this repository:
 [`tools/toolchain/oocc.sh`](../../tools/toolchain/oocc.sh) builds it from its source, at the commit
 `test/oo2/CMakeLists.txt`'s `OOCC_PIN` names, once per machine, and says where. Its tools keep cc65's names, so they
 are called by that full path, never from `PATH`, where a system's cc65 may have the same names. A program:
@@ -181,7 +181,7 @@ tested on every run.
 
 ## Rules for C
 
-The same as OODOS's own C ([D2](../../hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): the large data model,
+The same as OODOS's own C ([D2](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d2-the-c-compiler-and-the-c-abi)): the large data model,
 `-O`; no `long long`; an object never crosses a bank (a video surface in the aperture may: reach it by address, as
 [chapter 8](08-video.md#the-aperture) shows). A data pointer and a function pointer don't convert to each other: to
 run code in data, go through an integer, `(void (*)(void))(unsigned long)p`. `main`'s address can't be taken. C's

@@ -759,7 +759,7 @@ An FCB in the I/O hole (`$C000`–`$C7FF`) returns A = X = `$FF`, with nothing d
 #### Cycles
 
 6,694 cycles on an `oodos-8m` drive, BDOSENT to its return, measured by `test_oodos_sys`'s FSTEST
-([hw/oodos.md](../../hw/oodos.md#the-archive-bit-and-the-update-stamp-item-10), 2026-11-04). The BDOS stub adds 220.
+([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-archive-bit-and-the-update-stamp-item-10), 2026-11-04). The BDOS stub adds 220.
 CR `$FF` costs a second look through the directory, for the file's last entry, as [function 35](#bdos-35) looks: on
 M:, about 2,400 cycles more for a file of one entry and 3,900 for one of three (`test_oodos_load`, 2026-11-08),
 more on a drive with more entries in use. On O: and P: the look may read directory sectors from the Disk II, each a
@@ -1014,7 +1014,7 @@ a read-only window, or with a DMA segment memory OODOS keeps for itself, is A = 
 #### Cycles
 
 Measured by `test_oodos_load` from the program's `JSR BDOS` to its return, the buffers in use as a long read
-finds them ([hw/oodos.md](../../hw/oodos.md#multi-record-reads-whole-sectors-straight-to-the-program), 2026-11-26):
+finds them ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#multi-record-reads-whole-sectors-straight-to-the-program), 2026-11-26):
 on an `oodos-8m` drive about 7,800 cycles a call with a count of 1; with a count of 96, 317 cycles a record, and of
 128, 310; on M:, 475 and 466. With a count, the whole sectors of the call's records go straight from the drive to
 the program's memory, 8 sectors (4 KB) at a time, and only the records at a run's ends (and a sector a buffer holds,
@@ -1096,7 +1096,7 @@ That error is said after the write is done: the record is written and CR has mov
 Measured by `test_oodos_sys`'s FSTEST on an `oodos-8m` drive, BDOSENT to its return: 7,818 cycles to a sector in a
 buffer, 78,451 for a record that takes a new block, 161,986 for the cheapest that must write buffers back first; with
 a count of 128 on M:, 786,294 cycles, 6,142 a record
-([hw/oodos.md](../../hw/oodos.md#the-archive-bit-and-the-update-stamp-item-10), measured again 2026-11-04). The
+([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-archive-bit-and-the-update-stamp-item-10), measured again 2026-11-04). The
 first write after an open writes the stamp's SFCB, and a write to an archived extent its entry, besides. The BDOS
 stub adds 220.
 
@@ -1611,7 +1611,7 @@ move off a written extent on a read-only drive; 4 Invalid Drive. The buffer is c
 
 With a count of 128 and a DMA segment, on an `oodos-8m` drive: 283 cycles a record, from the program's `JSR BDOS`
 to its return, the whole sectors straight from the drive as for [function 20](#bdos-20), measured by
-`test_oodos_load` ([hw/oodos.md](../../hw/oodos.md#multi-record-reads-whole-sectors-straight-to-the-program),
+`test_oodos_load` ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#multi-record-reads-whole-sectors-straight-to-the-program),
 2026-11-26). With a count of 1, about what 20 takes.
 
 #### Since
@@ -2868,7 +2868,7 @@ OODOS 0.4
 
 #### CP/M 3
 
-OODOS's own: CP/M 3 has no function 72 (hw/oodos.md, ["OODOS's own"](../../hw/oodos.md#oodoss-own)). FARCALL is in
+OODOS's own: CP/M 3 has no function 72 (hw/oodos.md, ["OODOS's own"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#oodoss-own)). FARCALL is in
 [chapter 5](05-memory-and-banking.md#far-calls-farcall).
 
 <a id="bdos-73"></a>
@@ -2975,7 +2975,7 @@ OODOS 0.4
 #### CP/M 3
 
 OODOS's own: CP/M 3 has no function 74. It does what the loader does for each line of `DRIVES.TXT`
-([hw/oodos.md, "Drives"](../../hw/oodos.md#drives)).
+([hw/oodos.md, "Drives"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#drives)).
 
 <a id="bdos-75"></a>
 ### 75 O_ROM: leave OODOS for the ROM
@@ -3400,7 +3400,7 @@ OODOS 0.4
 #### CP/M 3
 
 OODOS's own: CP/M 3 has no function 80 (OODOS's range, 72 on). It is the first of OOLIB's service areas, one
-function each from 80 ([hw/oolib.md](../../hw/oolib.md#the-plan)).
+function each from 80 ([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan)).
 
 <a id="bdos-81"></a>
 ### 81 O_INPUT: input
@@ -3480,7 +3480,7 @@ OODOS 0.4
 #### CP/M 3
 
 OODOS's own: CP/M 3 has no function 81 (OODOS's range, 72 on). It is OOLIB's second service area
-([hw/oolib.md](../../hw/oolib.md#the-plan)).
+([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan)).
 
 <a id="bdos-82"></a>
 ### 82 O_SOUND: sound
@@ -3686,7 +3686,7 @@ program finds one by `FT_INFO`'s interface version, `>=`, or by its A = X = `$FF
 #### CP/M 3
 
 OODOS's own: CP/M 3 has no function 82 (OODOS's range, 72 on). It is OOLIB's third service area
-([hw/oolib.md](../../hw/oolib.md#the-plan)).
+([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan)).
 
 <a id="bdos-83"></a>
 ### 83 O_DMA: DMA and loading
@@ -3894,7 +3894,7 @@ OODOS 0.5; operations 7–10 and the card addresses since OODOS 0.9 (interface v
 #### CP/M 3
 
 OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fourth service area
-([hw/oolib.md](../../hw/oolib.md#the-plan)).
+([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan)).
 
 #### Example
 

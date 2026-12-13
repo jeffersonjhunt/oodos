@@ -668,7 +668,7 @@ The switches after `FILE` go in any order, their letters in either case: `MOUNT 
 but for one named `-D`, which is given from the card's root: `MOUNT X: /-D`.
 
 **Removed in 2.7: `/RO`, `/U:n`, `/F:format` and `/D`,** the `/` forms of the switches, deprecated since 2.5. On OODOS
-a switch starts with `-` and `/` starts a path ([freeze-2.0.md, Deprecations](../../hw/future/freeze-2.0.md#deprecations)),
+a switch starts with `-` and `/` starts a path ([oodos2-freeze.md, Deprecations](../oodos2-freeze.md#deprecations)),
 so a word starting with `/` is never a switch: after `FILE` it is refused (`MOUNT X: A.IMG /RO` says
 `MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)` and mounts nothing), and in `FILE`'s place it is a file's path
 (`MOUNT X: /D` is a file `D` in the card's root to mount as `X:`; with `X:` mounted it says

@@ -4,8 +4,8 @@ OODOS 2.x's files are OOFS's: the OO-2's own file system, with folders, long nam
 for each file, and an attribute stream of tagged items beside its data; and, for data exchange, CP/M images' user
 areas ([CP/M volumes](#cpm-volumes)). The calls are group `$03`
 ([chapter 3](03-function-reference.md#group-03-files)); this chapter says how volumes, paths and handles work under
-them. The design record is [hw/future/fs.md](../../hw/future/fs.md) and stage S6's
-[hw/future/s6-oofs.md](../../hw/future/s6-oofs.md).
+them. The design record is [hw/future/fs.md](https://github.com/jeffersonjhunt/oodos/blob/dd33f9813d166f236aaac80e2c6134e8dec27a6b/hw/future/fs.md) and stage S6's
+[hw/future/s6-oofs.md](https://github.com/jeffersonjhunt/oodos/blob/dd33f9813d166f236aaac80e2c6134e8dec27a6b/hw/future/s6-oofs.md).
 
 ## Where the file system lives
 
@@ -126,7 +126,7 @@ user area is mounted once; the image isn't mounted as OOFS meanwhile, nor in ano
 control character or one of `< > . , ; : = ? * [ ] % | ( ) / \`. They are found in any case and made in capitals.
 A longer name is `E_BADNAME`.
 
-**What is kept,** as the owner decided (2026-12-04; [hw/future/fs.md](../../hw/future/fs.md#cpm-volumes)):
+**What is kept,** as the owner decided (2026-12-04; [hw/future/fs.md](https://github.com/jeffersonjhunt/oodos/blob/dd33f9813d166f236aaac80e2c6134e8dec27a6b/hw/future/fs.md#cpm-volumes)):
 
 | CP/M 3 | On the volume |
 |---|---|

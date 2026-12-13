@@ -2,7 +2,7 @@
 
 The .PRL file byte by byte: the header, the image, the two relocation bitmaps.
 
-The design record, for the reasons: [hw/oodos.md, "The .PRL file"](../../hw/oodos.md#the-prl-file). How a `.PRL` is
+The design record, for the reasons: [hw/oodos.md, "The .PRL file"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-prl-file). How a `.PRL` is
 made and what it is for: [chapter 6](06-program-formats.md#prl-files). Function 59 loads one as an overlay, and the
 loader loads RSXs, `.PRL`s with flag bit 1 too ([chapter 6](06-program-formats.md#rsxs)).
 

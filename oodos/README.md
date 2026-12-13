@@ -1,6 +1,6 @@
 # OODOS #
 
-The One Off DOS: CP/M 3 for the OO-1. The plan and the decisions are in [hw/oodos.md](../hw/oodos.md); this
+The One Off DOS: CP/M 3 for the OO-1. The plan and the decisions are in [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md); this
 directory holds the work.
 
 - [`diskdefs`](diskdefs): OODOS's disk formats for cpmtools.
@@ -25,7 +25,7 @@ directory holds the work.
 ## Building a program ##
 
 Needs cc65 (ca65 and ld65) and python3. An OODOS program is a `.COM`, linked to run at `$0300`, or a `.PRL`,
-relocatable by page and zero page; both start with OODOS's 16-byte header ([hw/oodos.md](../hw/oodos.md#the-program-header)).
+relocatable by page and zero page; both start with OODOS's 16-byte header ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-program-header)).
 Write it in ca65 with `oodos.inc`, which has the header macro, the base page and the BDOS's function numbers:
 
 ```
@@ -60,7 +60,7 @@ bytes, as its third link puts it at `$05`), `CODE`, `RODATA`, `DATA` and `BSS` (
 not cleared). Only `CODE` is disassembled by the rules check, so keep data out of it. Any ld65 warning fails the
 build.
 
-**The 65C816 rules** ([hw/oodos.md](../hw/oodos.md#rules-for-programs-the-65c816)) are checked by
+**The 65C816 rules** ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#rules-for-programs-the-65c816)) are checked by
 `tools/rules.py` in `CODE`, the `.COM`'s and the `.PRL`'s first link's (only `CODE`), and a violation fails the
 build: no RMB, SMB, BBR or BBS; zero page only through zero page operands; no absolute access to the stack page;
 no JSR or JMP out of the program but to `BDOS` (`$0203`) and `WBOOT` (`$0200`). Pass a zero page address in X, as
@@ -74,13 +74,13 @@ cc65 and linked with `cfg/c.cfg`, `build/oodosc.lib` (`c/*.s`: the start, the co
 and `argv`, `bdos()`, cc65's `_printf.s` altered for rule 2) and cc65's `none.lib`, through the same gate over
 `STARTUP`, `ONCE` and `CODE`; a cc65 warning fails the build. `include/oodos.h` has the names, written from
 `oodos.inc` by `tools/oodosh.py` and checked by the build. The Programmer's Guide, appendix F, "A program in C";
-[hw/oodos.md](../hw/oodos.md#programs-in-c-plan-c1).
+[hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#programs-in-c-plan-c1).
 
 **What a `.PRL` may contain:** addresses and their high and low bytes, and zero page addresses. mkprl.py refuses
 any byte that doesn't move between the three links as nothing does, as a page does (1, then 2) or as the zero page
 does (2, then 5), and says where; so an expression like `>(label*2)`, which moves by 2 and 4, is refused.
 
-**Loading by hand,** by the loader's steps and refusals ([hw/oodos.md](../hw/oodos.md#the-prl-file)):
+**Loading by hand,** by the loader's steps and refusals ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-prl-file)):
 
 ```
 python3 -I tools/mkprl.py --load build/NAME.prl --page 0x80 --zp 0x40 -o NAME.img  # at $8000, zero page $40
@@ -106,18 +106,18 @@ And phase 1's tooling:
 
 ## The system: OODOS.SYS ##
 
-Phase 2's system ([hw/oodos.md](../hw/oodos.md#the-system-phase-2)) with phase 3a's BDOS, 3b1's file extras, 3b2's system extras and 3c's memory functions
-([hw/oodos.md](../hw/oodos.md#the-bdos-phase-3)), in [`sys/`](sys/):
+Phase 2's system ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-system-phase-2)) with phase 3a's BDOS, 3b1's file extras, 3b2's system extras and 3c's memory functions
+([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-bdos-phase-3)), in [`sys/`](sys/):
 
 | File | What |
 |---|---|
 | `common.s` | common memory, `$F800–$FFFF` in block 62: the BIOS's jump table, the BDOS stub, the warm boot, FARCALL, IRQ, Break and BRK, the vectors |
 | `bdos.s`, `bdosfile.s`, `bdosdisk.s`, `bdosxtra.s`, `bdossys.s`, `bdosmem.s`, `bdos.inc` | the BDOS, block 60: the entry and errors; the file functions; the drives, buffers, directory hash, allocation vectors and stamps; the file extras (phase 3b1: labels, XFCBs, passwords, the multi-sector count); the system extras (phase 3b2: the console set and function 10's line editing, the SCB, chain, the return code, the serial number, parse filename); the memory functions (phase 3c: the DMA segment, CP/M-86's memory blocks, a CPU address's physical one, mounting drives) |
 | `bios.s`, `crt.s` | the BIOS, block 61: drives, M:, TIME, MOVE, the devices; the text screen's VT52 subset |
-| `cold.s`, `ccp.s` | block 62's code window: cold boot (OODOS.SYS's entry) and the CCP (phase 4a, [hw/oodos.md](../hw/oodos.md#the-ccp-phase-4)): the prompt, `!` and `:`, the built-ins `DIR`, `DIRSYS`, `ERA`, `REN`, `TYPE`, `USER`, `d:`, and `GO`; programs by the search chain |
+| `cold.s`, `ccp.s` | block 62's code window: cold boot (OODOS.SYS's entry) and the CCP (phase 4a, [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-ccp-phase-4)): the prompt, `!` and `:`, the built-ins `DIR`, `DIRSYS`, `ERA`, `REN`, `TYPE`, `USER`, `d:`, and `GO`; programs by the search chain |
 | [`include/cmd.inc`](include/cmd.inc) | the CCP's console helpers, for 4b's utilities too: paged output with ^C, a Y/N question, a file's name shown, decimal in and out, a line owed (`CM_EOL`, the utilities'), a page's stop kept off the printer echo |
 | `sys.inc`, `sys.cfg` | the system block's layout and the SCB; the one ld65 link, a file for each block's part |
-| `mksys.py` | makes OODOS.SYS of those parts (its header: hw/oodos.md), and reads one as OOLDR will |
+| `mksys.py` | makes OODOS.SYS of those parts (its header: [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md)), and reads one as OOLDR will |
 | `test/` | the test programs (`.COM`s: ARGS (what the CCP gave a program, phase 4a), CMDTEST and UTTEST (`cmd.inc`'s and `util.inc`'s routines), BIOSTEST, STUBTEST, FARTEST, TIMETEST, LINETEST, WPTEST, IRQTEST, VT52TEST, BANKTEST, HOLETEST; the BDOS's FSTEST, DIRTEST, ERRTEST, STAMPTEST, LOGINTEST, RULETEST (the review's findings against the Programmer's Guide, and the model comparison's), XTRATEST (phase 3b1's labels, XFCBs, passwords and multi-sector count), SYSTEST (phase 3b2's functions against the Guide), MEMTEST (phase 3c's 51–58, 73, 74 and XMOVE's physical bank), with `fs.inc` and `fszp.inc`; WRITEOO1, on the card), `check_mksys.py`, `make_mdisk.sh` |
 
 ```
@@ -165,7 +165,7 @@ sys/test/make_mdisk.sh      # mkfs.cpm -f oodos-ram -t at 2026-10-27 12:00, the 
 
 ## The utilities (phase 4b) ##
 
-The transient utilities ([hw/oodos.md](../hw/oodos.md#the-utilities-phase-4b)) are `.COM`s, one a file,
+The transient utilities ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-utilities-phase-4b)) are `.COM`s, one a file,
 `utils/NAME.s`. The Makefile builds every one there is (a wildcard: a new one needs no change to it), through the
 65C816 rules gate as any program, into `build/NAME.com`; `make` builds them too. Each includes `oodos.inc`, then
 `cmd.inc` and [`include/util.inc`](include/util.inc), whose header lists every routine: the tail and its option
@@ -233,7 +233,7 @@ OODOS_SYS_DIR=/some/build ./build/dev/test/host/test_oodos_utils   # another bui
 ## The BDOS's model test (phase 3a) ##
 
 A model of CP/M 3's file system, ours, in Python (standard library only), that seeded random scripts of file
-operations run on, compared with what the BDOS does on the emulator ([hw/oodos.md](../hw/oodos.md#testing)):
+operations run on, compared with what the BDOS does on the emulator ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#testing)):
 
 | File | What |
 |---|---|
@@ -436,13 +436,13 @@ compared right). It takes each day's low byte from the other stamp (`fsck.cpm.c`
 bookworm, trixie and sid, and upstream). So the tests run a fixed one: `test/fsck_fixed.sh` builds `fsck.cpm` from
 Debian's cpmtools source with [`test/cpmtools-fsck-stamps.patch`](test/cpmtools-fsck-stamps.patch), in the
 container, and `check_diskdefs.sh`, `interop.sh` and `model_cpmtools.sh` use it; `interop.sh` checks the order with
-`sfcb.py` too ([hw/oodos.md](../hw/oodos.md#testing)).
+`sfcb.py` too ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#testing)).
 
 
 ## The loader (phase 2) ##
 
 OOLDR is `/BOOT.BIN` on an OODOS card: the ROM BIOS's `C80CR` loads it at `$1000`, and it reads
-`/OODOS/DRIVES.TXT`, mounts the drives and loads OODOS.SYS from A: ([hw/oodos.md](../hw/oodos.md#the-system-phase-2)).
+`/OODOS/DRIVES.TXT`, mounts the drives and loads OODOS.SYS from A: ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-system-phase-2)).
 [`ldr/`](ldr/) builds it, with its own Makefile, and the test system the card carries as TESTSYS.SYS:
 
 ```

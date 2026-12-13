@@ -7,7 +7,7 @@ from the program's OOLIB event area, and hands the program back one event a call
 itself.
 
 This chapter is the reference: the calls, the records, the events, the errors, the themes and the `OOUI.BNK` file.
-The design record, with the reasons and the options turned down, is [hw/ooui.md](../../hw/ooui.md).
+The design record, with the reasons and the options turned down, is [hw/ooui.md](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md).
 [`oodos/include/ooui.inc`](../../oodos/include/ooui.inc) is the include a program assembles against, after
 `oodos.inc` and `oolib.inc`.
 
@@ -17,7 +17,7 @@ after `ui_load` the program finds the loaded bank's in `UI_BANKIF` (below). Vers
 (phase U3a); 2 split the picker's old flag in two, `UP_ADD` and `UP_STAY`; 3 is OODOS 1.0's interface audit: a
 two-byte `UV_Y`, a 16-byte `UI_EV`, a `UISTATE` of 2,048 bytes, format 2 of `OOUI.BNK` with 1 to 4 blocks,
 `UI_BANKIF`, and later banks and event areas taken
-([hw/ooui.md, "The 1.0 interface audit"](../../hw/ooui.md#the-10-interface-audit-ui_iface-3)). A program may report
+([hw/ooui.md, "The 1.0 interface audit"](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md#the-10-interface-audit-ui_iface-3)). A program may report
 the version it got; it never refuses to run on a later one.
 
 ## What OOUI is
@@ -42,7 +42,7 @@ the version it got; it never refuses to run on a later one.
 
 Status: **built**. OOUI's core and text backend came in phase U1, the rest of the widgets, the message box and the
 file picker in U2; U3a made it the banked library, and U3b added what OO-Amp's port needed and made the repaint
-cheaper ([hw/ooui.md, "The plan"](../../hw/ooui.md#the-plan)).
+cheaper ([hw/ooui.md, "The plan"](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md#the-plan)).
 
 ## What a program does
 
@@ -1769,8 +1769,8 @@ Records, not promises: each was measured by `test_oodos_ui`, or OO-Amp's tests, 
 - **`ui_load`** from M: took about 2.1 million cycles at U3a; OO-Amp's start-up spent 17.5 frames in it then.
 - **Memory:** the program part (about 1.5 KB with the stubs), `UISTATE` (2 KB), 3 blocks, a card bank.
 
-hw/ooui.md has the measurements, and why the paint costs what it does
-([U3b: the outcome](../../hw/ooui.md#u3b-the-outcome), [S3](../../hw/ooui.md#u3b-speed-step-s3-the-faster-paint-pass)).
+[hw/ooui.md](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md) has the measurements, and why the paint costs what it does
+([U3b: the outcome](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md#u3b-the-outcome), [S3](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md#u3b-speed-step-s3-the-faster-paint-pass)).
 
 ## Rules for a program
 

@@ -4,7 +4,7 @@ Every difference in one place, for someone porting a CP/M 3 program's logic: reg
 refused, the file formats.
 
 Each function's own difference is its entry's **CP/M 3** heading in [chapter 7](07-function-reference.md); this
-appendix gathers them. The reasons are in [hw/oodos.md](../../hw/oodos.md#goals), which marks each choice of ours
+appendix gathers them. The reasons are in [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#goals), which marks each choice of ours
 as "ours".
 
 ## What doesn't differ

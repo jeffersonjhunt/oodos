@@ -2,7 +2,7 @@
 
 Drives and what they are on the card, user numbers, file names and wildcards, attributes and passwords.
 
-The design record, for the reasons: [hw/oodos.md, "Drives"](../../hw/oodos.md#drives).
+The design record, for the reasons: [hw/oodos.md, "Drives"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#drives).
 
 ## Drives
 

@@ -3,7 +3,7 @@
 The commands the CCP runs itself: CP/M 3's DIR, DIRSYS, ERASE, RENAME, TYPE and USER, and our GO, CLEAR, CLS,
 WOZMON, APPLE2 and DIAG. A built-in and the utility of the same name share one entry here, with the forms the utility adds.
 
-The design record, for the reasons: [hw/oodos.md, "The CCP, phase 4"](../../hw/oodos.md#the-ccp-phase-4).
+The design record, for the reasons: [hw/oodos.md, "The CCP, phase 4"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-ccp-phase-4).
 
 **Built-ins and their utilities.** A built-in runs from any drive and user, as it is part of the CCP. DIR, ERASE,
 RENAME and TYPE do their short forms themselves and hand the rest (an option list, a wildcard where the built-in

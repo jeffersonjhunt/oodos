@@ -19,12 +19,13 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oodos/test/`](oodos/test/) | the tools' tests and the BDOS's model test |
 | [`oo1/`](oo1/MANIFEST) | the OO-1's register map: a frozen copy of oo-1 v1.0's `backplane.inc` and `oohw/` |
 | [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: copies of oo-2's `backplane.inc` and its ROM's `bios.inc` (the boot record's names), refreshed by `tools/oo2_refresh.py` |
-| [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot (stages S2, [hw/future/s2-boot.md](hw/future/s2-boot.md), and S3, interrupts, time and memory, [hw/future/s3-irq-mem.md](hw/future/s3-irq-mem.md)); `tools/mkcard.py` puts it on a test card |
-| [`oodos2/shell/`](oodos2/shell/), [`oodos2/Makefile`](oodos2/Makefile) | OODOS 2.x's shell, `SHELL.816` (stage S8, [hw/future/s8-shell.md](hw/future/s8-shell.md)); `make -C oodos2 card` builds a bootable card (`tools/mksyscard.py`); its book is the [2.x User's Guide](docs/oodos2-users-guide/README.md) |
+| [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot (stages S2, [hw/future/s2-boot.md](https://github.com/jeffersonjhunt/oodos/blob/2ca339765b8b4c90b0650880a84f21a685e61eef/hw/future/s2-boot.md), and S3, interrupts, time and memory, [hw/future/s3-irq-mem.md](https://github.com/jeffersonjhunt/oodos/blob/881afe3b31eb5caff1716a2d7788f705164f5136/hw/future/s3-irq-mem.md)); `tools/mkcard.py` puts it on a test card |
+| [`oodos2/shell/`](oodos2/shell/), [`oodos2/Makefile`](oodos2/Makefile) | OODOS 2.x's shell, `SHELL.816` (stage S8, [hw/future/s8-shell.md](https://github.com/jeffersonjhunt/oodos/blob/a6404e9b7d788962a1b49dbe3af94ade737aaff6/hw/future/s8-shell.md)); `make -C oodos2 card` builds a bootable card (`tools/mksyscard.py`); its book is the [2.x User's Guide](docs/oodos2-users-guide/README.md) |
 | [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
 | [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API; the kernel's allocator run on the host in the API's 65816 core |
 | [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
-| [`hw/`](hw/) | the design record: [oodos.md](hw/oodos.md), [oolib.md](hw/oolib.md), [ooui.md](hw/ooui.md), GW-BASIC's pass against IBM's manual, the memory map, the file system to come |
+| [`hw/`](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw) | the design record, out of the tree since 2026-12-13 (planning moved to Gitea) and kept in git history: [oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md), [oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md), [ooui.md](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md), the memory map, the file system's design; OODOS 2.0's freeze is now [docs/oodos2-freeze.md](docs/oodos2-freeze.md), and GW-BASIC's pass against IBM's manual [test/gwbasic-ibm-pass.md](test/gwbasic-ibm-pass.md) |
+| [`CHANGELOG.md`](CHANGELOG.md) | each release, newest first |
 
 The BASIC on the cards is the oobasic repository's: OOBASIC, an altered version of Microsoft's GW-BASIC, and on the OO-2's
 card its IDE, `BASIC.APP`, built on this repository's D-Flat. The OO-2's card takes them at the commit `OOBASIC_PIN`
@@ -68,7 +69,7 @@ test API, which the OO-2's tests already use (below): it still includes ooe-6502
 
 ## The OO-2's tests
 
-OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](hw/future/oodos2.md), D11 and S0) run on the
+OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md), D11 and S0) run on the
 emulator's OO-2 kit through ooe-6502's test API, which they take as a package from an ooe-6502 build tree. They want
 the API at **0.12.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); 0.12.0's
 `fault_sd_read(unit, lba)` fails a sector of a mounted volume; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.11` from that build's source tree (or
@@ -85,7 +86,7 @@ images with cpmtools and read back what the OO-2 wrote with it, in a container, 
 builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's kernel (by
 oocc's ca65 and ld65, since 2026-12-09) and its C (the cards' `OOFS.BIN`, the shell and the C test programs) are
 built by oocc
-([hw/future/d2-switch.md](hw/future/d2-switch.md)), at the commit `OOCC_PIN` names, built natively from `OOCC_REPO`
+([hw/future/d2-switch.md](https://github.com/jeffersonjhunt/oodos/blob/435b8e614f2558bd55cc0f9f60e6b3da73b7de9a/hw/future/d2-switch.md)), at the commit `OOCC_PIN` names, built natively from `OOCC_REPO`
 (default `~/workspace/oocc`, read by `git archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by
 `tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`.
 

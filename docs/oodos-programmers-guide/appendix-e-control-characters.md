@@ -3,8 +3,8 @@
 The console's control characters: line editing, ^C, ^S, ^Q, ^P, and the VT52 subset.
 
 The keyboard and the serial line both give a control key as its ASCII code: ^C is `$03`, ^S `$13`. The design
-record, for the reasons: [hw/oodos.md, "The BDOS, phase 3"](../../hw/oodos.md#the-bdos-phase-3) (3b2) and
-["BIOS"](../../hw/oodos.md#bios).
+record, for the reasons: [hw/oodos.md, "The BDOS, phase 3"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-bdos-phase-3) (3b2) and
+["BIOS"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#bios).
 
 ## Line editing
 

@@ -13,8 +13,8 @@ playback, which PLAYSID uses; that is [function 82](07-function-reference.md#bdo
 into video memory by DMA, copies and fills, copies at the vertical blank and the mouse's pointer, which is [function
 83](07-function-reference.md#bdos-83), and OOLIB's linked graphics library, its asset files and VIEW.
 
-The design record, for the reasons: [hw/oolib.md](../../hw/oolib.md#goals), and its plan, step by step:
-[hw/oolib.md, "The plan"](../../hw/oolib.md#the-plan).
+The design record, for the reasons: [hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#goals), and its plan, step by step:
+[hw/oolib.md, "The plan"](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan).
 
 ## Asking what there is
 
@@ -188,7 +188,7 @@ A **hook** is a routine of the program's that OODOS calls from its interrupt han
 An address of 0, or the call with X = 0, takes the hook off. A hook ends with RTS. OODOS has saved A, X, Y and the
 flags, and puts back the windows and the stack it found.
 
-**The rules a hook keeps** ([hw/oolib.md](../../hw/oolib.md#open-questions), question 3):
+**The rules a hook keeps** ([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#open-questions), question 3):
 
 - **Its windows** are the ones the program had when it set the hook, all four: OODOS puts them on before the call
   and puts the interrupted ones back after. The program's zero page is the hook's too, to share as it likes.
@@ -312,7 +312,7 @@ queue has no repeats to turn off. `IN_LEDS` sets the keyboard's three lights.
 **The console's keys go on as before.** Functions 1, 6, 10 and the rest still read the card's cooked keys, so a
 program that reads both sees each key twice, once cooked and once in the queue, and uses one or the other. Every
 key reaches the queue, ^C, ^S and ^P too; whether they also act on the console is function 109's console mode
-([question 4](../../hw/oolib.md#open-questions)). A game that doesn't want ^C to end it, or ^S to stop it, sets
+([question 4](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#open-questions)). A game that doesn't want ^C to end it, or ^S to stop it, sets
 bits 3 and 1 (`$000A`) first, and puts the mode back before it ends. Break (Pause) stops any program whatever
 the mode.
 
@@ -808,7 +808,7 @@ registers hold: PALBASE, SPRBASE, a layer's MAPBASE and TILEBASE, and a sprite's
 
 `$000000–$03FFFF` is OODOS's: the console's palette (`$000000`), font (`$000400`) and text (`$002000`), and the rest
 kept. No card destination of function 83 may touch it, so the console's text, written on while a game has the
-screen ([hw/oolib.md, question 10](../../hw/oolib.md#open-questions)), shows again as it was at the warm boot. A
+screen ([hw/oolib.md, question 10](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#open-questions)), shows again as it was at the warm boot. A
 program may read it: the console's font, for text on a bitmap. `$1C0000–$1FFFFF` is Apple II mode's, never a
 program's. The running program has `$040000–$1BFFFF` whole, card pages `$0400–$1BFF`, as it has its TPA, and the
 library hands it out:
@@ -1105,11 +1105,11 @@ B7's final build. In the frames sampled it ended inside the vertical blank even 
 piece holding the interrupt off (`test_oodos_video`: line 505 at the latest under a USB batch and under 64 KB loads,
 19 lines to spare in the frames sampled; the blank is lines 480–524). That is a sampled figure, not a worst case:
 the worst seen for a single 512-byte slot under loads is line 522, 2 lines from the blank's end, and a sweep for
-the worst case is later work ([hw/oolib.md](../../hw/oolib.md#open-questions), question 3). These are
+the worst case is later work ([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#open-questions), question 3). These are
 measured on DMA revision 2 (B2, *proposed*), where each copy selected channel 1 and put the controller's CONTROL
 back, and each card transfer begins with a poll of the cards; since OODOS 0.21 (revision 3, WIDE on channel 1) the
 copies take half the cycles and a frame with a 512-byte slot about 953 cycles, against 1,209. The figures are
-recorded with their source in [hw/oolib.md, "Video card revision 2"](../../hw/oolib.md#the-plan).
+recorded with their source in [hw/oolib.md, "Video card revision 2"](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan).
 
 The 640×480 colour layers (since OODOS 0.12; measured in test_oodos_gfx, recorded in
 [hw/video640.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/video640.md)): a whole direct 640 screen filled by `GX_FRECT` takes 0.116 s (`DM_VFILLW`,
@@ -1220,11 +1220,11 @@ monitor with the machine's interrupts off, as it always has; booting OODOS again
 
 USB gamepads as controller 4; for graphics, a scan-line hook and a collision hook, software sprites and a C target
 for the library; for sound, a MOD player, which would come as the card's own commands on its digital path (a
-stream's codec 2 is unassigned, no longer MOD's): [hw/oolib.md, "The plan"](../../hw/oolib.md#the-plan). Until a
+stream's codec 2 is unassigned, no longer MOD's): [hw/oolib.md, "The plan"](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md#the-plan). Until a
 service is built, a program has none for it: see [AGENTS.md](../../AGENTS.md) for what not to take over in the
 meantime.
 
 The library has no FARCALL copy of its own. A program short of TPA links the modules it calls into its own
 far-called blocks, keeping everything that moves W1 in one block so that there is one copy of the library's video
 state: GW-BASIC links `gxmem` and `gxmode` into one block (P5) and `mu` and `physof` into another (P7)
-([hw/oodos.md, "The memory layout on revision 2"](../../hw/oodos.md#the-memory-layout-on-revision-2)).
+([hw/oodos.md, "The memory layout on revision 2"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-memory-layout-on-revision-2)).

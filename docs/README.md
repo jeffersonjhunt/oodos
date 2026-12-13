@@ -2,7 +2,8 @@
 
 Two books, for people and for agents: the OODOS Programmer's Guide and the OODOS User's Guide. The third book of
 the OO-1, the [OO-1 Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/README.md), is the oo-1
-repository's, with the hardware it describes. [hw/](../hw/) is the design record: the why, the decisions, the
+repository's, with the hardware it describes. [hw/](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw) is the design record (out of the tree since
+2026-12-13, kept in git history): the why, the decisions, the
 options turned down. These are the reference: the what, written from hw/'s as-built sections and the code, linking
 back to hw/ for the reasons. For the interfaces OODOS 1.0 froze ([AGENTS.md](../AGENTS.md) lists them), the book is
 right: where the code differs, the code is the bug, and making it do what the entry says is a fix, not a change (an
@@ -14,12 +15,12 @@ book is a bug.
 |---|---|---|
 | [OODOS Programmer's Guide](oodos-programmers-guide/README.md) | anyone writing a `.COM` or `.PRL` program | the BDOS call, the file system, the console and the SCB, memory and banking, the program formats, every function |
 | [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors, GW-BASIC |
-| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | OODOS 2.0, frozen: the system call, its groups, the errors and blocks, the `.816` format, the C wrappers ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)) |
+| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | OODOS 2.0, frozen: the system call, its groups, the errors and blocks, the `.816` format, the C wrappers ([oodos2-freeze.md](oodos2-freeze.md)) |
 | [OODOS 2.x User's Guide](oodos2-users-guide/README.md) | whoever types at OODOS 2.x's prompt on the OO-2 | OODOS 2.0, frozen: the boot, volumes and paths, programs by name, Startup, the shell's commands, making a card |
 
 The Programmer's and User's Guides follow the outlines of CP/M 3's two guides and keep the meaning of every
 function number, but every word is ours: no Digital Research text or code goes into them, as none goes into OODOS
-([hw/oodos.md, "Goals"](../hw/oodos.md#goals)). An agent starting on OO-1 code reads [AGENTS.md](../AGENTS.md)
+([hw/oodos.md, "Goals"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#goals)). An agent starting on OO-1 code reads [AGENTS.md](../AGENTS.md)
 first. The Technical Reference ([in oo-1](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/README.md)) is for BIOS,
 driver and OOLIB writers and bare-metal and ROM programs: the backplane, banking, the boot, interrupts, DMA, each card's registers, Apple II mode.
 
@@ -32,7 +33,7 @@ The books are written in phases of their own (decided 2026-10-31):
 - **G1:** the Programmer's Guide for what OODOS phases 0-4 have built, and the User's Guide.
 - **G2:** the Technical Reference (now oo-1's), for what the emulator implements: every chapter, and an entry for
   each of the 155 registers backplane.inc names.
-- **G3:** with the OOLIB phase, which settles [hw/oolib.md](../hw/oolib.md)'s open questions first: the
+- **G3:** with the OOLIB phase, which settles [hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md)'s open questions first: the
   Programmer's Guide's chapter 8. Done: chapter 8 covers OOLIB's steps L1-L6.
 - **G4:** the books for OODOS 1.0 (roadmap phase 4,
   [oo-1's hw/roadmap.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/roadmap.md#phase-4-the-books-for-10)),
@@ -40,23 +41,23 @@ The books are written in phases of their own (decided 2026-10-31):
   name the includes define, OOUI's version); the Programmer's Guide's chapter 9, OOUI, and the names left in the
   rest of it; the User's Guide's chapter 7, GW-BASIC; a check pass of the Technical Reference.
 - **1.0:** the Programmer's Guide is the reference for the interfaces OODOS 1.0 froze (roadmap phase 5).
-- **2.x:** OODOS 2.x's own books, in folders of their own ([hw/future/oodos2.md, D12](../hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
+- **2.x:** OODOS 2.x's own books, in folders of their own ([hw/future/oodos2.md, D12](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d12-versions-branches-and-the-1x-line)):
   the [Programmer's Guide](oodos2-programmers-guide/README.md) and the
   [User's Guide](oodos2-users-guide/README.md), the reference for what OODOS 2.0 froze
-  ([hw/future/freeze-2.0.md](../hw/future/freeze-2.0.md)); a later 2.x release adds to them (2.1: Caps Lock,
-  [hw/future/release-2.1.md](../hw/future/release-2.1.md); 2.2: the shell's Tab,
-  [hw/future/release-2.2.md](../hw/future/release-2.2.md); 2.3: programs side by side, redirection and OOBASIC,
-  [hw/future/release-2.3.md](../hw/future/release-2.3.md); 2.3.1: programs load faster,
-  [hw/future/release-2.3.1.md](../hw/future/release-2.3.1.md); 2.4: jobs that wait for `FG`, OOBASIC's native files,
-  [hw/future/release-2.4.md](../hw/future/release-2.4.md); 2.5: EDIT and D-Flat,
-  [hw/future/release-2.5.md](../hw/future/release-2.5.md); 2.5.1: Edit 1.0, with the mouse, the cursor and a busy
-  pointer, [hw/future/release-2.5.1.md](../hw/future/release-2.5.1.md); 2.6: `-` switches for `MOUNT` and OOBASIC,
-  faster file writes and room for more programs, [hw/future/release-2.6.md](../hw/future/release-2.6.md); 2.6.1: EDIT
-  and D-Flat about four times faster a key, [hw/future/release-2.6.1.md](../hw/future/release-2.6.1.md); 2.7: Basic 1.0 on the card,
+  ([oodos2-freeze.md](oodos2-freeze.md)); a later 2.x release adds to them (2.1: Caps Lock,
+  [hw/future/release-2.1.md](https://github.com/jeffersonjhunt/oodos/blob/f0cb684165fe63b6c9e9ecfac0c997d1452ffba4/hw/future/release-2.1.md); 2.2: the shell's Tab,
+  [hw/future/release-2.2.md](https://github.com/jeffersonjhunt/oodos/blob/ad352d7c524122dad547d11f24099316d0fbede2/hw/future/release-2.2.md); 2.3: programs side by side, redirection and OOBASIC,
+  [hw/future/release-2.3.md](https://github.com/jeffersonjhunt/oodos/blob/11b84c2f187f7f335c6cbf73a54784649b8ee9c3/hw/future/release-2.3.md); 2.3.1: programs load faster,
+  [hw/future/release-2.3.1.md](https://github.com/jeffersonjhunt/oodos/blob/6f2701af4f56805c0c401d87df7a76ad165cbdba/hw/future/release-2.3.1.md); 2.4: jobs that wait for `FG`, OOBASIC's native files,
+  [hw/future/release-2.4.md](https://github.com/jeffersonjhunt/oodos/blob/dc24ccc6531dc408f1570489d2d91e68d18fbe4d/hw/future/release-2.4.md); 2.5: EDIT and D-Flat,
+  [hw/future/release-2.5.md](https://github.com/jeffersonjhunt/oodos/blob/ce053d69fa1728bc079fe32afb82980ac24e0fbb/hw/future/release-2.5.md); 2.5.1: Edit 1.0, with the mouse, the cursor and a busy
+  pointer, [hw/future/release-2.5.1.md](https://github.com/jeffersonjhunt/oodos/blob/edcdb57d67a5251d784c29071aa50f86f2eb6bb6/hw/future/release-2.5.1.md); 2.6: `-` switches for `MOUNT` and OOBASIC,
+  faster file writes and room for more programs, [hw/future/release-2.6.md](https://github.com/jeffersonjhunt/oodos/blob/b4ec22ccc80d7e907848dc219555c67dd16aeb27/hw/future/release-2.6.md); 2.6.1: EDIT
+  and D-Flat about four times faster a key, [hw/future/release-2.6.1.md](https://github.com/jeffersonjhunt/oodos/blob/79861949902b76123d4f4a98a76d12fa8d063d25/hw/future/release-2.6.1.md); 2.7: Basic 1.0 on the card,
   Undo and Redo, Search's wrap-around, `IN_WAIT` and an idle CPU, and the `/` switches removed,
-  [hw/future/release-2.7.md](../hw/future/release-2.7.md); 2.8: the shell's line editing and history, its commands as
+  [hw/future/release-2.7.md](https://github.com/jeffersonjhunt/oodos/blob/ecb3f97596ef1d59c0faafa5eee1f60c98cd0adf/hw/future/release-2.7.md); 2.8: the shell's line editing and history, its commands as
   programs, ZIP and UNZIP, HELP as text, EDIT's Tile, Cascade and Compare, and Basic 2.0,
-  [hw/future/release-2.8.md](../hw/future/release-2.8.md)).
+  [hw/future/release-2.8.md](https://github.com/jeffersonjhunt/oodos/blob/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw/future/release-2.8.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 
@@ -85,7 +86,7 @@ Every entry says how far what it describes has got, in its `#### Status`:
   `ui_` (`ui-load`), `os-` and a 2.x function's number in four hex digits (`os-0103`), `sh-` and a 2.x shell
   command's name (`sh-dir`). Link to an entry as
   `07-function-reference.md#bdos-14`; to a section by GitHub's heading anchor.
-- **Prose.** As [hw/oodos.md](../hw/oodos.md): plain, short sentences, "ours" for what OODOS does its own way, no
+- **Prose.** As [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md): plain, short sentences, "ours" for what OODOS does its own way, no
   selling.
 
 ## Entries

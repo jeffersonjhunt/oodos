@@ -17,7 +17,7 @@ One that runs another waits in `PROC_RUN` until the child ends, gets its exit co
 The child starts with its parent's current volume and folder, and its own process ID (the lowest one free, up to 64:
 a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.md#os-0402)).
 
-**The shell is a program too** ([hw/future/s8-shell.md](../../hw/future/s8-shell.md)). At boot the
+**The shell is a program too** ([hw/future/s8-shell.md](https://github.com/jeffersonjhunt/oodos/blob/a6404e9b7d788962a1b49dbe3af94ade737aaff6/hw/future/s8-shell.md)). At boot the
 kernel mounts the card's `SYSTEM.OOF` as `SYSTEM:` and runs `SYSTEM:/System/SHELL.816` as process 2, with the path
 of `SYSTEM:/System/Startup` as its command line; whenever the shell ends (`EXIT`, Break at its prompt), the kernel
 runs it again, with none, in the folder it was in. Every program typed at the prompt is the shell's child, through
@@ -46,7 +46,7 @@ stack's top, with a return address on it that ends the program (below), and **th
 
 A program's memory is its segments, as the loader gave them ([chapter 6](06-the-816-format.md#segments)), and its
 direct page and stack in bank 0. For more, it asks group `$02`
-([hw/future/s12f-memory.md](../../hw/future/s12f-memory.md)) for **blocks**:
+([hw/future/s12f-memory.md](https://github.com/jeffersonjhunt/oodos/blob/0b1c053f2ab60c67aa9040d9a4ba202337044434/hw/future/s12f-memory.md)) for **blocks**:
 
 - **The unit is a page**, 256 bytes; a block is whole pages and starts on one. That is the kernel's own unit, the one
   the loader gives segments in, so nothing is rounded twice.

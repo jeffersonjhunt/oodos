@@ -3,7 +3,7 @@
 The text editor on the OO-2's card, from OODOS 2.5: **Edit 1.0**, a full-screen editor with menus, several files open
 at once, the keyboard and the mouse. It is OODOS's own fork of FreeDOS Edit 0.7d, built on Al Stevens's D-Flat window
 library. It is under the GNU GPL, version 2, not the MIT licence of the rest of the system: `COPYING.TXT` and `README.TXT` in its bundle say so,
-and where its source is. The port's design record is [hw/future/edit.md](../../hw/future/edit.md).
+and where its source is. The port's design record is [hw/future/edit.md](https://github.com/jeffersonjhunt/oodos/blob/b24731b2773670b734373f4edb2f18006764bd3b/hw/future/edit.md).
 
 ## Starting and leaving it
 

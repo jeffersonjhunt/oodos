@@ -3,7 +3,7 @@
 A card for OODOS 2.x is an SD card formatted FAT, as a PC formats it, holding `BOOT.BIN`, `OOFS.BIN` and
 `SYSTEM.OOF` ([chapter 1](01-starting.md#the-card)). `SYSTEM.OOF` is an OOFS volume made on a host by oofs's own
 tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
-([hw/future/oodos2.md, D6](../../hw/future/oodos2.md#d6-the-shell-the-loader-and-the-users-view)).
+([hw/future/oodos2.md, D6](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d6-the-shell-the-loader-and-the-users-view)).
 
 ## What SYSTEM.OOF holds
 
@@ -62,4 +62,4 @@ X816`.
 
 **Partitions** aren't used: the card is one FAT file system, and OODOS's volumes are files in it. A partition map, so
 that an OOFS volume could have a partition of its own, waits until after 2.0 (the owner, 2026-12-04;
-[hw/future/fs.md](../../hw/future/fs.md#open-questions)).
+[hw/future/fs.md](https://github.com/jeffersonjhunt/oodos/blob/dd33f9813d166f236aaac80e2c6134e8dec27a6b/hw/future/fs.md#open-questions)).

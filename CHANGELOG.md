@@ -1,0 +1,63 @@
+# Changelog
+
+OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
+release in Gitea; the cards are on the assets site.
+
+## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
+
+The shell's line editing and history; most commands as programs on the card, with patterns; TREE, MOVE, ZIP and
+UNZIP; HELP as text, from the User's Guide; EDIT's Tile, Cascade and Compare; Basic 2.0; the OO Term console font.
+
+## 2.7 (2026-12-11, tag `oodos-2.7`, build 49)
+
+Basic 1.0 on the card; Undo and Redo in EDIT and Basic; Search's wrap-around; IN_WAIT and an idle CPU; MOUNT's and
+OOBASIC's `/` switches removed.
+
+## 2.6.1 (2026-12-10, tag `oodos-2.6.1`, build 47)
+
+EDIT and D-Flat about four times faster a key; held keys that stop when let go.
+
+## 2.6 (2026-12-10, tag `oodos-2.6`, build 46)
+
+`-` switches for MOUNT and OOBASIC; faster file writes; room for 12 programs; D-Flat's fixes.
+
+## 2.5.1 (2026-12-10, tag `oodos-2.5.1`, build 45)
+
+Edit 1.0, with the mouse, the cursor and a busy pointer.
+
+## 2.5 (2026-12-10, tag `oodos-2.5`, build 44)
+
+EDIT, the text editor, on D-Flat.
+
+## 2.4 (2026-12-09, tag `oodos-2.4`, build 43)
+
+Jobs that wait for FG; OOBASIC's own (native) files.
+
+## 2.3.1 (2026-12-08, tag `oodos-2.3.1`, build 41)
+
+2.3 with programs that load faster.
+
+## 2.3 (2026-12-08, tag `oodos-2.3`, build 39)
+
+Programs side by side, redirection, and OOBASIC.
+
+## 2.2 (2026-12-06, tag `oodos-2.2`, build 21)
+
+Tab completion in the shell.
+
+## 2.1 (2026-12-05, tag `oodos-2.1`, build 19)
+
+Caps Lock by the USB card's firmware (1.1), and every card taken at its revision or later.
+
+## 2.0 (2026-12-05, tag `oodos-2.0`, build 16)
+
+The first OODOS for the OO-2, with its interfaces frozen ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)).
+
+## 1.0.1 (2026-12-07, tag `oodos-1.0.1`)
+
+OODOS 1.0 with GW-BASIC's two overflow fixes, and nothing else: only `GWBASIC.COM` and `GWBASIC.OVL` change.
+
+## 1.0 (2026-12-01, tags `oodos-1.0` and `v1.0`)
+
+OODOS for the OO-1, its interfaces frozen: OODOS 1.0, BIOS interface 1.0, OOLIB interface 24, UI_IFACE 3, on ROM
+BIOS 0.26; the GW-BASIC demo card.

@@ -16,6 +16,7 @@
 
 # --- prose, and what no check runs
 hw/                              none
+.gitea/                          none
 docs/examples/                   build
 docs/oodos2-users-guide/0[1-4]-* help shell
 docs/                            none

@@ -2,7 +2,7 @@
 
 Typing and editing a command, several on a line, and how the CCP finds what to run.
 
-The design record, for the reasons: [hw/oodos.md, "The CCP, phase 4"](../../hw/oodos.md#the-ccp-phase-4).
+The design record, for the reasons: [hw/oodos.md, "The CCP, phase 4"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-ccp-phase-4).
 
 ## Typing a command
 

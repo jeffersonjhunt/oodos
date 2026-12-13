@@ -1,5 +1,9 @@
 # S12d: OODOS 2.0's freeze #
 
+*Moved here from `hw/future/freeze-2.0.md` on 2026-12-13, when planning moved to Gitea: it is the interface
+contract, so it stays with the code. The plans it names (`oodos2.md`, `fs.md` and the stages' files) were
+`hw/future/`'s; its links to them point at the GitHub mirror.*
+
 **Frozen at 2.0 (pending the tag).** The owner answered [the questions](#questions-for-the-owner) and
 [the open choices](#e-the-proposed-choices-still-open) on 2026-12-05, "as recommended", but for question 8 (the
 memory group built before the freeze, as stage S12f, rather than deferred). The release change is the branch
@@ -9,15 +13,15 @@ banner's first line "OODOS 2.0 build 16", OOFS format version 1 (oofs's tag `for
 say where each stands. The tag `oodos-2.0` waits for the owner's final word. Written 2026-12-05 as a proposal on
 branch `docs/freeze-2.0`, off oodos main `b4ad2d7` (S12e merged, build 14), and brought up to S12f on `release/2.0`.
 
-**The scope** is D13's ([oodos2.md](oodos2.md#d13-what-the-first-20-is)): stages S0-S9 and S12 (S12a-c, S12e and,
-by the owner's decision 8, S12f, [s12f-memory.md](s12f-memory.md)), with the two steps between them (the USB
-keyboard, [s-usbkbd.md](s-usbkbd.md); the real-time clock, [s-rtc.md](s-rtc.md)). S8b (a native compiler) isn't in
+**The scope** is D13's ([oodos2.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d13-what-the-first-20-is)): stages S0-S9 and S12 (S12a-c, S12e and,
+by the owner's decision 8, S12f, [s12f-memory.md](https://github.com/jeffersonjhunt/oodos/blob/0b1c053f2ab60c67aa9040d9a4ba202337044434/hw/future/s12f-memory.md)), with the two steps between them (the USB
+keyboard, [s-usbkbd.md](https://github.com/jeffersonjhunt/oodos/blob/c4655f27526ee379b9446e67b4a25fdcdf181cd2/hw/future/s-usbkbd.md); the real-time clock, [s-rtc.md](https://github.com/jeffersonjhunt/oodos/blob/0b51372bc01807cc7f36d6b724ff12d26a3c1387/hw/future/s-rtc.md)). S8b (a native compiler) isn't in
 it and 2.0 doesn't wait for it. The two pieces of test-only work that were in progress beside this (the branch
 `test/fload-read-error`, and ooe-6502's test API 0.12.0 with `fault_sd_read` on any unit) have merged; the tests pin
 the test API 0.12.0. Neither changed an interface.
 
 **The model** is 1.0's freeze: AGENTS.md's section "OODOS 1.0's interfaces are stable", its agreed wording in
-[hw/oodos.md, "Frozen at 1.0"](../oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5), and the docs README's
+[hw/oodos.md, "Frozen at 1.0"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5), and the docs README's
 phases. 2.x differs from 1.x in three ways that shape the wording: functions are a group and an operation, each group
 with its own interface version; every block has a length word first, so a block grows at its end instead of "a
 longer one is a new operation"; and the error is carry with a code in A, so "no function" is `E_NOFUNC`, not
@@ -76,7 +80,7 @@ Raised by preparing the freeze. Each has a recommendation.
    firmware that changed one is translated by OODOS. The protocol itself, and any command OODOS doesn't allow, stay
    oo-2's.
 3. **`OOFS.BIN`'s header and imports.** Only OODOS builds it, from oofs's library and `oodos2/fs`, and the kernel
-   loads exactly its own header version (3) ([s6-oofs.md](s6-oofs.md#oofsbin-and-the-shim)); nothing a third
+   loads exactly its own header version (3) ([s6-oofs.md](https://github.com/jeffersonjhunt/oodos/blob/dd33f9813d166f236aaac80e2c6134e8dec27a6b/hw/future/s6-oofs.md#oofsbin-and-the-shim)); nothing a third
    party writes would be loaded. *Recommendation:* internal, not covered. What is covered is that the card holds a
    file of that name.
 4. **The ROM's side.** D7 decided "freeze (b)": the five ROM entries OODOS uses frozen at 2.0, the rest oo-2's.
@@ -119,13 +123,13 @@ Raised by preparing the freeze. Each has a recommendation.
 ## (a) What the freeze covers ##
 
 Everything here only grows from 2.0 ([c](#c-the-growth-rules-for-2x)). The books are the reference for each:
-the [OODOS 2.x Programmer's Guide](../../docs/oodos2-programmers-guide/README.md) and the
-[OODOS 2.x User's Guide](../../docs/oodos2-users-guide/README.md); `oodos2/include/os.inc` and `os.h` are their
+the [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) and the
+[OODOS 2.x User's Guide](oodos2-users-guide/README.md); `oodos2/include/os.inc` and `os.h` are their
 names, held together by `tools/os_names.py`.
 
 ### The system call ###
 
-[Chapter 1](../../docs/oodos2-programmers-guide/01-the-system-call.md). `JSL OS_CALL`, `$00F800`, in native mode with
+[Chapter 1](oodos2-programmers-guide/01-the-system-call.md). `JSL OS_CALL`, `$00F800`, in native mode with
 A, X and Y 16 bits. The function in X: its group in the high byte, its operation in the low. A 16-bit argument in A,
 or a 24-bit pointer with its low word in A and its bank in Y's low byte. Back with A, X and Y 16 bits: carry clear
 and the result in A (A and X for 32 bits), or carry set and the error in A. Y isn't kept, nor X without a 32-bit
@@ -142,7 +146,7 @@ number with no function: carry set, `E_NOFUNC`.
 |---|---|---|---|
 | `$00` | the system | `$0000 OS_VERSION`, `$0001 OS_EXIT`, `$0002 OS_TIME_GET`, `$0003 OS_TIME_SET`, `$0004 OS_STATUS`, `$0005 OS_NOTICE`, `$0006 OS_MONITOR`, `$0007 OS_REBOOT` (8) | 4 |
 | `$01` | the console | `$0100 CON_OUT`, `$0101 CON_IN`, `$0102 CON_STATUS`, `$0103 CON_WRITE` (4) | 1 |
-| `$02` | memory: blocks of whole pages, the caller's ([s12f-memory.md](s12f-memory.md)) | `$0200 MEM_ALLOC`, `$0201 MEM_FREE`, `$0202 MEM_INFO` (3) | 1 |
+| `$02` | memory: blocks of whole pages, the caller's ([s12f-memory.md](https://github.com/jeffersonjhunt/oodos/blob/0b1c053f2ab60c67aa9040d9a4ba202337044434/hw/future/s12f-memory.md)) | `$0200 MEM_ALLOC`, `$0201 MEM_FREE`, `$0202 MEM_INFO` (3) | 1 |
 | `$03` | files, OOFS and CP/M volumes | `$0300 FS_MOUNT` ... `$0314 FS_ANEXT` (21: mount, unmount, volinfo, sync, open, close, read, write, seek, truncate, info, setinfo, readdir, mkdir, delete, rename, chdir, and the attribute stream's aget, aset, adel, anext) | 2 |
 | `$04` | processes | `$0400 PROC_RUN`, `$0401 PROC_ARGS`, `$0402 PROC_SELF`, `$0403 PROC_CWD` (4) | 1 |
 | `$05`-`$0F` | reserved | | 0 |
@@ -154,7 +158,7 @@ number with no function: carry set, `E_NOFUNC`.
 | `$15` on | reserved | | (not in the table) |
 
 Each function's number, registers, block, results, errors and meaning are its entry's in
-[chapter 3](../../docs/oodos2-programmers-guide/03-function-reference.md). With each group: its values (os.inc's
+[chapter 3](oodos2-programmers-guide/03-function-reference.md). With each group: its values (os.inc's
 `FSM_`, `FSO_`, `FSS_`, `FSK_`, `FSF_`, `FSW_`, `FSV_`, `PW_`, `INK_`, `INO_`, `IEK_`, `IEF_`, `IRF_`, `ISF_`,
 `ICW_`, `TM_T1`, `SIO_`, `SRF_`, `SSE_`, `SSF_`, `VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`,
 `VIF_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`, `MAF_`, and the memory group's unit and bank,
@@ -163,7 +167,7 @@ Each function's number, registers, block, results, errors and meaning are its en
 
 ### The errors ###
 
-[Chapter 1, "Errors"](../../docs/oodos2-programmers-guide/01-the-system-call.md#errors). One set of 16-bit codes,
+[Chapter 1, "Errors"](oodos2-programmers-guide/01-the-system-call.md#errors). One set of 16-bit codes,
 carry set and the code in A; 0 is never an error. 7 and 8 are exit codes, not a call's errors.
 
 | | | | | |
@@ -223,20 +227,20 @@ a program's command line (0-ended, 255 characters at most); and the `.816` file'
 
 ### The event record and its kinds ###
 
-[Chapter 7, "Input"](../../docs/oodos2-programmers-guide/07-devices.md#input). One queue a program owns, events of 16
+[Chapter 7, "Input"](oodos2-programmers-guide/07-devices.md#input). One queue a program owns, events of 16
 bytes (`IE_KIND`, `IE_FLAGS`, `IE_UNIT`, `IE_MODS`, `IE_TIME` in `TM_MS`'s milliseconds, `IE_CODE`, `IE_X`,
 `IE_Y`, `IE_Z`, `IE_CHAR`); the kinds `IEK_KEY` 1, `IEK_MOUSE` 2, `IEK_GAME` 3, `IEK_DEVICE` 4, `IEK_PAD` 5 and
 `IEK_SOUND` 6, each asked for by its bit (`INK_KEY` `$01` ... `INK_SOUND` `$20`); the flags `IEF_UP`, `IEF_REPEAT`,
 `IEF_CHAR`, `IEF_LOST`. `IEK_SOUND`'s record (`IES_EVENT`, `IES_STATUS`, `IES_DATA`'s eight bytes) and the card's
 event kinds as OODOS passes them (`SEV_LOST` and `SEV_TUNE_STARTED` ... `SEV_MOD_ENDED`, 19), delivered only to a
 program that holds the sound card and owns the input device with `INK_SOUND`
-([chapter 9, "Events"](../../docs/oodos2-programmers-guide/09-sound.md#events)). A program ignores a kind it
+([chapter 9, "Events"](oodos2-programmers-guide/09-sound.md#events)). A program ignores a kind it
 doesn't know.
 
 ### The device rules ###
 
-D10's common rules ([oodos2.md](oodos2.md#the-device-groups-common-rules);
-[chapter 7](../../docs/oodos2-programmers-guide/07-devices.md#the-rules-every-device-group-shares)): a program opens
+D10's common rules ([oodos2.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#the-device-groups-common-rules);
+[chapter 7](oodos2-programmers-guide/07-devices.md#the-rules-every-device-group-shares)): a program opens
 a device and owns it by its process ID until it closes it or ends; an exclusive device has one owner, a second open
 (its own included) `E_BUSY`; a call on a device the caller hasn't opened is `E_NOTFOUND` (no one has it) or `E_BUSY`
 (another has); a card that isn't fitted, or isn't a revision OODOS drives, is `E_NODEV` at the open; the close, and
@@ -245,13 +249,13 @@ then its devices put back, then its memory freed; a child owns its own devices. 
 all of them (the input device, timer 1, COM2, the display, the sound card). The calls that only read shared state
 and are open to any program: `IN_STATUS`, `TM_INFO`, `TM_MS`, `TM_TICKS`, `TM_SLEEP`, `VID_INFO`, `SND_INFO`, and
 `SND_CMD`'s status and report commands. The events of more than one device come through the input queue (S12e). The
-aperture's contract ([chapter 8, "The aperture"](../../docs/oodos2-programmers-guide/08-video.md#the-aperture)) and
+aperture's contract ([chapter 8, "The aperture"](oodos2-programmers-guide/08-video.md#the-aperture)) and
 timer 1's (its registers the owner's after `TM_OPEN`, never its `IER` bit) are part of it.
 
 ### Programs: the `.816` format and how a program runs ###
 
-[Chapter 6](../../docs/oodos2-programmers-guide/06-the-816-format.md) and
-[chapter 2](../../docs/oodos2-programmers-guide/02-programs.md). The format at **version 1**: the 32-byte header
+[Chapter 6](oodos2-programmers-guide/06-the-816-format.md) and
+[chapter 2](oodos2-programmers-guide/02-programs.md). The format at **version 1**: the 32-byte header
 (`O816`, its length, the version, flags 0, the CPU 1, 1-16 segments, the entry's and the data bank's segments, the
 entry, the stack and direct page sizes, the relocations), the 16-byte segment entries (kinds 1-4, "one bank", the
 alignment, the sizes), the 4-byte relocations (kinds 1 high, 2 bank, 3 long), every reserved field and flag 0 and a
@@ -271,7 +275,7 @@ S6's P7) and the dates it writes (from the real-time clock, FAT's packed form at
 is oofs's, by its version rule; OODOS taking a new format version is an addition to the file group, with its version
 raised. **CP/M volumes:** the image formats in oodos's `diskdefs` (oodos-8m, oodos-32m, oodos-ram, apple-do) found
 by size or named by `/F:`, one user area a mount, and what the driver keeps and drops (fs.md's table, decided
-2026-12-04), as S9 built it ([chapter 5, "CP/M volumes"](../../docs/oodos2-programmers-guide/05-files.md#cpm-volumes)).
+2026-12-04), as S9 built it ([chapter 5, "CP/M volumes"](oodos2-programmers-guide/05-files.md#cpm-volumes)).
 
 ### `OOFS.BIN` ###
 
@@ -282,7 +286,7 @@ OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups
 
 ### The card, the boot and the names ###
 
-[The User's Guide, chapters 1 and 4](../../docs/oodos2-users-guide/04-making-a-card.md). The SD card is a **FAT
+[The User's Guide, chapters 1 and 4](oodos2-users-guide/04-making-a-card.md). The SD card is a **FAT
 card** any PC formats, holding in its root `BOOT.BIN` (the kernel the ROM loads), `OOFS.BIN` and `SYSTEM.OOF`, an
 OOFS volume in a file, mounted at boot as **`SYSTEM:`**; further OOFS (and CP/M) image files beside them are volumes
 for Startup or `MOUNT`. On `SYSTEM:`: `/System/SHELL.816`, the shell; `/System/Startup`, its first command line;
@@ -293,7 +297,7 @@ name. What the ROM does to reach `BOOT.BIN`, and the boot record it passes, are 
 
 ### The shell ###
 
-[The User's Guide, chapters 1-3](../../docs/oodos2-users-guide/03-commands.md). Its 19 built-ins and their forms:
+[The User's Guide, chapters 1-3](oodos2-users-guide/03-commands.md). Its 19 built-ins and their forms:
 `CD [path]`, `COPY from to`, `DATE [yyyy-mm-dd [hh:mm[:ss]]]`, `DELETE path`, `DIR [path]`, `ECHO text`,
 `EXIT [code]`, `HELP`, `INFO path`, `MKDIR path`, `MONITOR`, `MOUNT` (alone the list; `NAME: FILE` with `/RO`,
 `/U:n`, `/F:format` in any order; `NAME: /D`), `REBOOT`, `RENAME from to`, `SETTYPE path TYPE [CREATOR]`,
@@ -307,7 +311,7 @@ ignored, CR, LF or both, 255 characters a line, the first 4095 bytes read, run o
 
 ### The C wrappers ###
 
-[Chapter 4](../../docs/oodos2-programmers-guide/04-c-wrappers.md): `os.h` as a **source API**, as 1.0 froze
+[Chapter 4](oodos2-programmers-guide/04-c-wrappers.md): `os.h` as a **source API**, as 1.0 froze
 OOLIB's linked library: every wrapper's name, arguments and return (83 of them: one a function, `os_call` the raw call,
 and `vid_fill` and `vid_vsync` over `VID_DRAW`), its structs (byte for byte os.inc's blocks) and its names. Not the
 binary convention between a C program and the wrappers, which is the compiler's (D1: a change of compiler changes
@@ -321,16 +325,16 @@ ROM's version and the boot record's, `OSV_NGROUPS` and each group's version). Th
 The shell's version (3) and the `.816` format's (1).
 
 **A change approved (the owner, 2026-12-12), in 2.9:** the shell's `VER` takes the layout of
-[command-output.md](command-output.md): the version, the ROM and the shell on lines of their own, the shell named
+[command-output.md](https://github.com/jeffersonjhunt/oodos/blob/15b9a1c2e0504aba1cdbd8d8bf1be8f64b0e7285/hw/future/command-output.md): the version, the ROM and the shell on lines of their own, the shell named
 "OOShell", and the interfaces named, in two columns. Why: VER is for a person to read, and the one-line form doesn't say
 what the groups are. No program is known to read VER's text; programs read `OS_VERSION`, which doesn't change. The
 banner's first line doesn't change.
 
 ### Help files: the `.HLP` format (from 2.8) ###
 
-**Frozen in 2.8** (the owner, 2026-12-12, [help-system.md](help-system.md) question 10), the release that ships HELP,
+**Frozen in 2.8** (the owner, 2026-12-12, [help-system.md](https://github.com/jeffersonjhunt/oodos/blob/fe6774dc7ab96bf1c8fcda8c18d063dcccdf6f34/hw/future/help-system.md) question 10), the release that ships HELP,
 so that anyone can write a book that HELP, EDIT's and Basic's help boxes all read. The format is as
-[`oodos2/dflat/mkhelp.py`](../../oodos2/dflat/mkhelp.py) describes it at the `oodos-2.8` tag:
+[`oodos2/dflat/mkhelp.py`](../oodos2/dflat/mkhelp.py) describes it at the `oodos-2.8` tag:
 
 - **The file:** D-Flat's, as its help box reads it: the Huffman tree, the compressed text, the page table, and the
   table's offset in the last 4 bytes.
@@ -362,7 +366,7 @@ the freeze.
 - **The emulator,** its test API and kits (ooe-6502's), and the tests.
 - **Messages' wording:** the banner past its first line, the kernel's console, and the shell's sentences, which a
   program doesn't read. (The shell's error words are listed in the User's Guide; their numbers are the frozen part.)
-- **The toolchain:** vbcc (oocc from [D2-switch](d2-switch.md)), its options, `build.sh`, `mk816.py`'s command line (but the `.816` it writes is covered).
+- **The toolchain:** vbcc (oocc from [D2-switch](https://github.com/jeffersonjhunt/oodos/blob/435b8e614f2558bd55cc0f9f60e6b3da73b7de9a/hw/future/d2-switch.md)), its options, `build.sh`, `mk816.py`'s command line (but the `.816` it writes is covered).
 
 ## (c) The growth rules for 2.x ##
 
@@ -406,7 +410,7 @@ path.
 | 2.6 | Each deprecated switch gets its `-` form beside the `/` one, with the shell's version raised for the shell's commands. **Done for MOUNT** (branch `feat/dash-switches`): `-RO`, `-U:n`, `-F:format` and `-D`, in either case, the shell 6; the `/` forms work as before. **Done for OOBASIC:** `-F:n`, `-S:n`, `-C:n` and `-M:n`, made in oobasic's repository and on the card with `OOBASIC_PIN` at oobasic main dd611cb; chapter 5 of the User's Guide shows them. No other `/` switch was found on the card: the shell's other commands take none, and EDIT has only `-` ones. |
 | 2.7 | The `/` forms are removed. **Done for MOUNT** (branch `chore/drop-slash-switches`): a word starting with `/` is never a switch, as `/` starts a path; after `FILE` it is refused as an unknown word (`MOUNT: /RO? (-RO, -U:n, -F:format, or -D alone)`, nothing mounted), and in `FILE`'s place it is the file's path (`MOUNT X: /D` with `X:` mounted says `MOUNT: /D: the name is taken` and unmounts nothing; with no `X:`, `MOUNT: /D: not found`), the shell 7; the `-` forms work as in 2.6. **Done for OOBASIC:** made in oobasic's repository (branch `chore/drop-slash-switches`) and on the card with `OOBASIC_PIN` at oobasic main 9bd535f; before the first switch a `/` is part of the program's name (`OOBASIC X.BAS /F:3` says `File not found`, `OOBASIC /F:3` `Bad file name`), after one it is `Error detected in command line`. Chapters 3 and 5 of the User's Guide say so. |
 
-The deprecated `/` switches (2.5), removed in 2.7, each marked in the [User's Guide](../../docs/oodos2-users-guide/README.md):
+The deprecated `/` switches (2.5), removed in 2.7, each marked in the [User's Guide](oodos2-users-guide/README.md):
 
 - the shell's `MOUNT`: `/RO`, `/U:n`, `/F:format` and `/D`;
 - `OOBASIC` on the system card: `/F:n`, `/S:n`, `/C:n` and `/M:n` (oobasic's repository makes the change; OODOS
@@ -432,7 +436,7 @@ library's row.)
 | deferred | **Drivers as loaded modules** with an entry table, and `irq_register` for them: not built (the kernel's are built in) | D5, S3 P1, P3 |
 | deferred | **An `OS_CALL` chain** for an extension that sees every call (the RSXs' successor): not built; rules to write with it | D1, D3 |
 | deferred | **A debugger hook** for `BRK` (now it ends the program) and a use for `COP`: not built | D5, S4 P8 |
-| built after 2.0 | **Background helpers** (D8's (b)) **and a scheduler:** OODOS 2.3 ([sched.md](sched.md), P1-P6): preemption, the process calls (group `$04`'s interface 2), the shell's `&`, which Startup can use | D6, D8 |
+| built after 2.0 | **Background helpers** (D8's (b)) **and a scheduler:** OODOS 2.3 ([sched.md](https://github.com/jeffersonjhunt/oodos/blob/560d3d3d202c2ab5a06bb7abb1a4f65462e27b43/hw/future/sched.md), P1-P6): preemption, the process calls (group `$04`'s interface 2), the shell's `&`, which Startup can use | D6, D8 |
 | deferred | **A periodic tick callback:** not built (the scheduler it waited for came in 2.3) | S12a P6 |
 | built after 2.0 | **`TM_SLEEP` as a real wait** (same meaning): OODOS 2.3 (P3) | S12a P7 |
 | built after 2.0 | **A block device's completion interrupt** letting another process run: OODOS 2.3 (P5) | S5 P1 |
@@ -451,18 +455,18 @@ library's row.)
 | deferred | **The Finder and the desktop database:** blocked by OOUI's 2.x form | D6, fs.md |
 | deferred | **OOUI's 2.x form:** not designed | D10 |
 | deferred | **A native OOLIB** (a linked graphics library over surfaces): not designed | D10 |
-| built after 2.0 | **GW-BASIC's native port:** OODOS 2.3, as OOBASIC, from the oobasic repository ([gwbasic2.md](gwbasic2.md)) | D4, D10 |
+| built after 2.0 | **GW-BASIC's native port:** OODOS 2.3, as OOBASIC, from the oobasic repository ([gwbasic2.md](https://github.com/jeffersonjhunt/oodos/blob/8029a99b0b9814687c6a024a46f9597677a0aab5/hw/future/gwbasic2.md)) | D4, D10 |
 | deferred | **OO-Amp's port** to the device groups: its own project's | D4, D10 |
-| planned | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: oocc's own library with an OODOS back end, built in oocc after its C4 (the owner, 2026-12-06: [oocc-programs.md](oocc-programs.md)) | D14, S8b, S12f |
+| planned | **The hosted C library** (stdio, `malloc` over the memory group, `argv`, time) for 2.x programs: oocc's own library with an OODOS back end, built in oocc after its C4 (the owner, 2026-12-06: [oocc-programs.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oocc-programs.md)) | D14, S8b, S12f |
 | deferred | **A native compiler** (S8b): parked; expected from oocc's stage C5, not vbcc | D13, D14 |
-| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; by 2026-12-06 (oocc's figures) the small model is under vbcc on every figure, and the large model, the one OODOS programs use, 33-34% behind, which oocc's speed work is aimed at; D2 stayed "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](oocc-programs.md#order)); **D2 changed to oocc** (the owner, 2026-12-07): vbcc's build kept until a release passes on oocc; the switch planned in [d2-switch.md](d2-switch.md) | D2 |
-| built after 2.0, in part | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: OODOS 2.3 has oocc's `memcpy`, `memmove`, `memset` and `memcmp`, in assembly ([d2-switch.md](d2-switch.md)); CRC-32C's is still deferred | S1 open point 6 |
+| done | **oocc measured against vbcc** by S1's trial: oocc's C2 and C3 (2026-12-05). After C3, liboofs's code 3.5% smaller than vbcc `-O0`'s and the whole trial 8% slower; by 2026-12-06 (oocc's figures) the small model is under vbcc on every figure, and the large model, the one OODOS programs use, 33-34% behind, which oocc's speed work is aimed at; D2 stayed "keep vbcc for now and revisit", revisited after oocc programs run under OODOS ([oocc-programs.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oocc-programs.md#order)); **D2 changed to oocc** (the owner, 2026-12-07): vbcc's build kept until a release passes on oocc; the switch planned in [d2-switch.md](https://github.com/jeffersonjhunt/oodos/blob/435b8e614f2558bd55cc0f9f60e6b3da73b7de9a/hw/future/d2-switch.md) | D2 |
+| built after 2.0, in part | **memcpy, memset and CRC-32C in assembly** for OOFS's speed: OODOS 2.3 has oocc's `memcpy`, `memmove`, `memset` and `memcmp`, in assembly ([d2-switch.md](https://github.com/jeffersonjhunt/oodos/blob/435b8e614f2558bd55cc0f9f60e6b3da73b7de9a/hw/future/d2-switch.md)); CRC-32C's is still deferred | S1 open point 6 |
 | deferred | **`DIAG` and `APPLE` from OODOS** (through `BIOS_DIAG`, `BIOS_APPLE`): not built; the ROM's monitor reaches both | D4, D7 |
 | deferred | **The printer port** as port 3 of the serial group (`SIO_LPT`): not built | S12a P10, S3 P15 |
 | deferred | **Lending COM1** to a program when the console is elsewhere: not built | S12a P8 |
 | built after 2.0 | **A send buffer** by the transmit interrupt (same call): OODOS 2.3 (P6b) | S12a P9 |
 | deferred | **COM1's RTS** following the console's hold: not built, until a real terminal needs it | s-usbkbd P4 |
-| built after 2.0 | **Setting Caps Lock:** OODOS 2.1, build 19 (2026-12-05): the input group's interface 3 (`IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`). It is the USB card's firmware 1.1, found by `FWFEAT` bit 0 and set through `LOCKS`; the card stays `$B2` (kit `oo2/0.11`). The first build, 18, used a card revision `$B3` on kit `oo2/0.10`; it was never tagged, and the revision was withdrawn: a firmware feature never spends a card's ID revision ([release-2.1.md](release-2.1.md), [caps-lock.md](caps-lock.md)) | S12a P13 |
+| built after 2.0 | **Setting Caps Lock:** OODOS 2.1, build 19 (2026-12-05): the input group's interface 3 (`IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`). It is the USB card's firmware 1.1, found by `FWFEAT` bit 0 and set through `LOCKS`; the card stays `$B2` (kit `oo2/0.11`). The first build, 18, used a card revision `$B3` on kit `oo2/0.10`; it was never tagged, and the revision was withdrawn: a firmware feature never spends a card's ID revision ([release-2.1.md](https://github.com/jeffersonjhunt/oodos/blob/f0cb684165fe63b6c9e9ecfac0c997d1452ffba4/hw/future/release-2.1.md), [caps-lock.md](https://github.com/jeffersonjhunt/oodos/blob/6e3eec8605b8b838b2893f4bab1bff1af9c4cd31/hw/future/caps-lock.md)) | S12a P13 |
 | deferred | **A time zone or UTC** at `TMB_`'s end: not built | s-rtc P1 |
 | deferred | **Surfaces without the display held:** not built | S12b P3 |
 | deferred | **Video's `RECT_WRITE`, `RECT_READ` and `MEM_FILL`**, and a surface read back (`MEM_READ`) to a file: not built | S12b P9, S12e |
@@ -507,7 +511,7 @@ S12f's 13 among them, was decided as recommended by the owner on 2026-12-05** (q
 Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 internal, some of those partly overtaken),
 16 superseded, 7 done, 3 decided before, 4 deferred into (d), 1 not a choice.
 
-### S2, the boot ([s2-boot.md](s2-boot.md#what-d1-d14-didnt-settle-proposed)) ###
+### S2, the boot ([s2-boot.md](https://github.com/jeffersonjhunt/oodos/blob/2ca339765b8b4c90b0650880a84f21a685e61eef/hw/future/s2-boot.md#what-d1-d14-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -525,7 +529,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 12 | the spurious IRQ through the test's device | a test API call | done (test API 0.11.0) |
 | 13 | `OS_CALL` answers carry set until S4 | as built | superseded (S4) |
 
-### S3, interrupts, time and memory ([s3-irq-mem.md](s3-irq-mem.md#what-d1-d14-didnt-settle-proposed)) ###
+### S3, interrupts, time and memory ([s3-irq-mem.md](https://github.com/jeffersonjhunt/oodos/blob/881afe3b31eb5caff1716a2d7788f705164f5136/hw/future/s3-irq-mem.md#what-d1-d14-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -545,7 +549,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 14 | the allocator's tests on the host | as built | internal (tests) |
 | 15 | the LPT's interrupt not silenced | the serial driver owns it | internal; the port deferred (d) |
 
-### S4, the system call and the console ([s4-oscall.md](s4-oscall.md#what-d1-d14-didnt-settle-proposed)) ###
+### S4, the system call and the console ([s4-oscall.md](https://github.com/jeffersonjhunt/oodos/blob/0b1c053f2ab60c67aa9040d9a4ba202337044434/hw/future/s4-oscall.md#what-d1-d14-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -564,7 +568,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 13 | ^T and the report at the idle loop | until S8 | superseded (S8) |
 | 14 | the kernel's C bridge | with S5/S6 | superseded (S5 P9) |
 
-### S5, block devices and the cache ([s5-block.md](s5-block.md#what-d1-d14-didnt-settle-proposed)) ###
+### S5, block devices and the cache ([s5-block.md](https://github.com/jeffersonjhunt/oodos/blob/5c23aba1b4ab748cadc11320fe0837ba8e24194d/hw/future/s5-block.md#what-d1-d14-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -581,7 +585,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 11 | 128 sectors a request at most | as built | internal |
 | 12 | the device table, units by eight | as built | internal |
 
-### S6, OOFS mounted ([s6-oofs.md](s6-oofs.md#what-d1-d14-didnt-settle-proposed)) ###
+### S6, OOFS mounted ([s6-oofs.md](https://github.com/jeffersonjhunt/oodos/blob/dd33f9813d166f236aaac80e2c6134e8dec27a6b/hw/future/s6-oofs.md#what-d1-d14-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -598,7 +602,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 11 | `dpfix.s` for libvc's two routines | as built | internal (toolchain) |
 | 12 | an image unit read-only under the card's switch | as built | **freezes** |
 
-### S7, the loader and `.816` ([s7-loader.md](s7-loader.md#what-d1-d14-didnt-settle-proposed)) ###
+### S7, the loader and `.816` ([s7-loader.md](https://github.com/jeffersonjhunt/oodos/blob/0b51372bc01807cc7f36d6b724ff12d26a3c1387/hw/future/s7-loader.md#what-d1-d14-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -618,7 +622,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 14 | bank alignment the build's | keep | **freezes** (format: alignment 16) |
 | 15 | an empty segment left out | keep | internal (the tool) |
 
-### S8, the shell ([s8-shell.md](s8-shell.md#choices-proposed)) ###
+### S8, the shell ([s8-shell.md](https://github.com/jeffersonjhunt/oodos/blob/a6404e9b7d788962a1b49dbe3af94ade737aaff6/hw/future/s8-shell.md#choices-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -639,7 +643,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 15 | a bundle runs `COMMAND.816` | as S7's | **freezes** (S7 P9) |
 | 16 | the line editor | keep for 2.0 | **freezes**; in-line editing deferred (d) |
 
-### S9, CP/M volumes ([s9-cpm.md](s9-cpm.md#choices-proposed)) ###
+### S9, CP/M volumes ([s9-cpm.md](https://github.com/jeffersonjhunt/oodos/blob/3b02ccaa0614211ef2b5ff68e5864e5c3bfcaf51/hw/future/s9-cpm.md#choices-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -665,7 +669,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 20 | the shell's words for `E_BADFS`, `E_UNSUPP`; shell version 3 | keep | **freezes** (the version) |
 | 21 | a Break's time is its press's | keep | internal (a fix) |
 
-### S12a, input, timing, serial ([s12a-devices.md](s12a-devices.md#choices-proposed)) ###
+### S12a, input, timing, serial ([s12a-devices.md](https://github.com/jeffersonjhunt/oodos/blob/4d45093b7e96757ea378687726bd7086a0085df6/hw/future/s12a-devices.md#choices-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -681,9 +685,9 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 10 | no printer port | after 2.0 | deferred (d) |
 | 11 | `E_NODEV` (24) | keep | **freezes** |
 | 12 | `OS_GROUPS` `$15`; `VER` lists the groups there | keep | **freezes** |
-| 13 | Caps Lock can't be set | raise with oo-2 | deferred (d), blocked by the card; **built after 2.0** (2026-12-05: the card's revision 3, interface 3, [caps-lock.md](caps-lock.md)) |
+| 13 | Caps Lock can't be set | raise with oo-2 | deferred (d), blocked by the card; **built after 2.0** (2026-12-05: the card's revision 3, interface 3, [caps-lock.md](https://github.com/jeffersonjhunt/oodos/blob/6e3eec8605b8b838b2893f4bab1bff1af9c4cd31/hw/future/caps-lock.md)) |
 
-### S12b, video ([s12b-video.md](s12b-video.md#the-proposed-choices)) ###
+### S12b, video ([s12b-video.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/future/s12b-video.md#the-proposed-choices)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -700,7 +704,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 11 | replies polled | as built | **freezes** as built; video events deferred (d) |
 | 12 | `VER` lists the groups there, in hex | as built | **freezes** |
 
-### S12c, sound ([s12c-sound.md](s12c-sound.md#the-proposed-choices)) ###
+### S12c, sound ([s12c-sound.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/future/s12c-sound.md#the-proposed-choices)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -714,7 +718,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 8 | `SND_CMD` an allow-list | as built | **freezes** (question 2) |
 | 9 | `dp.s` reads the rings' places each command | as built | internal |
 
-### S12e, loads and events ([s12e-loads-events.md](s12e-loads-events.md#the-proposed-choices)) ###
+### S12e, loads and events ([s12e-loads-events.md](https://github.com/jeffersonjhunt/oodos/blob/059d8b4818349e99e9167eca4d20e20c40bb4d3f/hw/future/s12e-loads-events.md#the-proposed-choices)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -729,7 +733,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 9 | the time the card's stamp on the kernel's clock | as built | **freezes** |
 | 10 | `LOST` delivered with the class events | as built | **freezes** |
 
-### S12f, the memory group ([s12f-memory.md](s12f-memory.md#what-d1-d14-and-the-brief-didnt-settle-proposed)) ###
+### S12f, the memory group ([s12f-memory.md](https://github.com/jeffersonjhunt/oodos/blob/0b1c053f2ab60c67aa9040d9a4ba202337044434/hw/future/s12f-memory.md#what-d1-d14-and-the-brief-didnt-settle-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -747,7 +751,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 12 | a block lent, not given: a child uses its parent's, can't free it | as built | **freezes** |
 | 13 | the book's section is chapter 2's "Memory while it runs" | as built | internal (the book's layout) |
 
-### The real-time clock ([s-rtc.md](s-rtc.md#the-choices-proposed)) ###
+### The real-time clock ([s-rtc.md](https://github.com/jeffersonjhunt/oodos/blob/0b51372bc01807cc7f36d6b724ff12d26a3c1387/hw/future/s-rtc.md#the-choices-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -762,7 +766,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 9 | write-protect drops dirty sectors; read-only until the card is identified again | as built | **freezes** |
 | 10 | the banner's words for the clock | as built | internal (messages) |
 
-### The USB keyboard ([s-usbkbd.md](s-usbkbd.md#the-choices-proposed)) ###
+### The USB keyboard ([s-usbkbd.md](https://github.com/jeffersonjhunt/oodos/blob/c4655f27526ee379b9446e67b4a25fdcdf181cd2/hw/future/s-usbkbd.md#the-choices-proposed)) ###
 
 | P | Choice | Recommendation | Stands |
 |---|---|---|---|
@@ -891,9 +895,9 @@ on `release/2.0` for S12f only (the groups name `$02` memory, 80 functions, and 
 is in AGENTS.md as it stands here, the date the owner's word.
 
 > **OODOS 2.0's interfaces are stable** (the owner, 2026-12-05; the wording agreed in
-> [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
-> and the 2.x books ([Programmer's Guide](docs/oodos2-programmers-guide/README.md),
-> [User's Guide](docs/oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the
+> [docs/oodos2-freeze.md](#the-agentsmd-section)). From 2.0 the interfaces below only grow,
+> and the 2.x books ([Programmer's Guide](oodos2-programmers-guide/README.md),
+> [User's Guide](oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the
 > entry says what the call does, and making the call do it is a fix, not a change. An addition (a function, an
 > operation, a flag, a value, an event kind, an operation on `SND_CMD`'s or `VID_DRAW`'s list, a shell command or
 > switch, or a meaning given to a byte or bit reserved at 2.0) comes with its version raised (its group's interface

@@ -1,7 +1,10 @@
 # Writing code for OODOS
 
 Read this before writing a program, a driver or a test for OODOS on the OO-1. It is short on purpose: the books in
-[docs/](docs/README.md) are the reference, and [hw/](hw/) is the design record behind them.
+[docs/](docs/README.md) are the reference, and hw/ was the design record behind them. The design record and the
+plans left the tree when planning moved to Gitea (2026-12-13): the code's comments still cite them by path
+(`hw/oodos.md`, `hw/oolib.md`, `hw/ooui.md`, `hw/future/s4-oscall.md` and the rest), and they are on the GitHub
+mirror at [the last commit that had them](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw). The OODOS 2.0 freeze is [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
 
 This repository is **OODOS 1.0** (tag `v1.0`, split from the 6502 repository on 2026-12-01): OODOS, OOLIB, OOUI
 and the Programmer's and User's Guides. **OODOS 1.x tags serve the OO-1. Main is OODOS 2.x, for the
@@ -42,8 +45,8 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
 - **A native program for OODOS 2.x on the OO-2:** the
   [OODOS 2.x Programmer's Guide](docs/oodos2-programmers-guide/README.md), the reference for what OODOS 2.0 froze
   (below); what a user types at its prompt, the [OODOS 2.x User's Guide](docs/oodos2-users-guide/README.md).
-- **Why something is the way it is:** [hw/oodos.md](hw/oodos.md), [hw/oolib.md](hw/oolib.md),
-  [hw/ooui.md](hw/ooui.md); for the hardware, oo-1's [hw/design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md).
+- **Why something is the way it is:** [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md), [hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md),
+  [hw/ooui.md](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md); for the hardware, oo-1's [hw/design.md](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/design.md).
 
 The books are written ([docs/README.md](docs/README.md#phases)). For the interfaces OODOS 1.0 froze (below), the
 book is the reference: where the code and an entry differ, the entry says what the call does, and making the code do
@@ -71,7 +74,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   [the Programmer's Guide, chapter 5](docs/oodos-programmers-guide/05-memory-and-banking.md#the-w1-contract)); a
   program draws through OOLIB, not by writing `NB_WIN1` or `NB_WIN1H` itself, and keeps its code and data out of
   `$4000-$7FFF` meanwhile. The console's video memory, units 0-12, is OODOS's. Go through OOLIB
-  ([hw/oolib.md](hw/oolib.md), phase G3) for the screen, sound, timing and input; for what it doesn't cover yet,
+  ([hw/oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md), phase G3) for the screen, sound, timing and input; for what it doesn't cover yet,
   ask before a program touches that hardware.
 - **The system tool's exception** (the owner's, 2026-11-13:
   [oo-1's hw/diag.md, answer 1](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/hw/diag.md#the-owners-answers);
@@ -98,9 +101,9 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
     (LBA and COUNT stay), SYSINFO reads DATA by the CPU with CTRL's DMA bit clear and puts CTRL back as it found it,
     and OODOS's next command writes UNIT, LBA, COUNT and CTRL afresh.
 - **Keep to the 65C816 rules:** the build checks them (`oodos/tools/rules.py`) and fails a program that breaks them
-  ([hw/oodos.md](hw/oodos.md#rules-for-programs-the-65c816)).
+  ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#rules-for-programs-the-65c816)).
 - **OODOS 1.0's interfaces are stable** (the owner, 2026-12-01; the wording agreed in
-  [hw/oodos.md, "Frozen at 1.0"](hw/oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5)). From 1.0 the
+  [hw/oodos.md, "Frozen at 1.0"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#frozen-at-10-the-wording-for-agentsmd-phase-5)). From 1.0 the
   interfaces below only grow, and the books are their reference: where the code and an entry differ, the entry says
   what the call does, and making the call do it is a fix, not a change. An addition (a function, an operation, a
   flag, an endpoint or event kind, or a meaning given to a byte reserved at 1.0) comes with its version raised and
@@ -137,7 +140,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
 
   **It doesn't cover:** OODOS.SYS's segments, system.inc, cycle timing, the ROM BIOS's entries, or the emulator.
 - **OODOS 2.0's interfaces are stable** (the owner, 2026-12-05; the wording agreed in
-  [hw/future/freeze-2.0.md](hw/future/freeze-2.0.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
+  [docs/oodos2-freeze.md](docs/oodos2-freeze.md#the-agentsmd-section)). From 2.0 the interfaces below only grow,
   and the 2.x books ([Programmer's Guide](docs/oodos2-programmers-guide/README.md),
   [User's Guide](docs/oodos2-users-guide/README.md)) are their reference: where the code and an entry differ, the
   entry says what the call does, and making the call do it is a fix, not a change. An addition (a function, an
@@ -158,7 +161,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
   deprecated in 2.5, got their `-` forms in 2.6 and are removed in 2.7 (done: a word starting with `/` is never a
   switch), and new ones use `-` only
-  ([hw/future/freeze-2.0.md, Deprecations](hw/future/freeze-2.0.md#deprecations)).
+  ([docs/oodos2-freeze.md, Deprecations](docs/oodos2-freeze.md#deprecations)).
 
   **It covers:**
   - `OS_CALL` (`$00F800`, `JSL`, native, A, X and Y 16 bits) and its convention: the function in X, its group high

@@ -121,7 +121,7 @@ group's version is there whether or not its card is: a missing card is `E_NODEV`
 
 ## What 2.0 froze, and how it grows
 
-**OODOS 2.0's interface is frozen** ([hw/future/freeze-2.0.md](../../hw/future/freeze-2.0.md)): from 2.0 it only
+**OODOS 2.0's interface is frozen** ([docs/oodos2-freeze.md](../oodos2-freeze.md)): from 2.0 it only
 grows, and this book is its reference. Where the code and an entry differ, the entry says what the call does, and
 making the code do it is a fix.
 
