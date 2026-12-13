@@ -3,8 +3,8 @@
 What OODOS is, where it comes from, and what a program sees when it runs. For anyone writing a .COM or .PRL program
 for the OO-1, in ca65 or cc65.
 
-The design record, for the reasons: [hw/oodos.md, "Goals"](../../hw/oodos.md#goals) and ["What a program
-sees"](../../hw/oodos.md#what-a-program-sees).
+The design record, for the reasons: [hw/oodos.md, "Goals"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#goals) and ["What a program
+sees"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#what-a-program-sees).
 
 ## What OODOS is
 

@@ -57,4 +57,4 @@ function 105, so a value set by 49 lasts only until then; function 104 sets the 
 **The page length and mode** (`$1C`, `$2C`) are kept for the CCP and the utilities, which page their output by
 them; the BDOS doesn't use them.
 
-[hw/oodos.md, "The BDOS, phase 3"](../../hw/oodos.md#the-bdos-phase-3) (3b2) has the reasons for each value.
+[hw/oodos.md, "The BDOS, phase 3"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-bdos-phase-3) (3b2) has the reasons for each value.

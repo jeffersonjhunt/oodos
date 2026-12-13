@@ -10,7 +10,7 @@ choice, `CONSOLE_FONT` (`oodos2/kernel/Makefile`, passed down by `make -C oodos2
 | `ibmvga` (the console's to OODOS 2.7) | **IBM VGA 8x16**, the ROM's | [`oo2/font/vga8x16.bin`](../../oo2/font/), oo-2's | CC BY-SA 4.0 ([its credit](../../oo2/font/README.md)) |
 
 `make -C oodos2 card` also puts both on the card as PC Screen Fonts (PSF2, with a Unicode table), as the font
-manager's design lays them out ([hw/future/font-manager.md](../../hw/future/font-manager.md), section 3): a folder
+manager's design lays them out ([hw/future/font-manager.md](https://github.com/jeffersonjhunt/oodos/blob/94734d96008a114650a921644519bc495936a29f/hw/future/font-manager.md), section 3): a folder
 for each family, the licence and our `ABOUT.TXT` beside the font. Nothing reads them yet (OODOS 2.9).
 
 ```

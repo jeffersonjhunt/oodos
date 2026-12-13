@@ -2,7 +2,7 @@
 
 What OODOS is from the prompt: starting it, the A> prompt, and what this guide covers.
 
-The design record, for the reasons: [hw/oodos.md, "Goals"](../../hw/oodos.md#goals).
+The design record, for the reasons: [hw/oodos.md, "Goals"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#goals).
 
 ## What OODOS is
 

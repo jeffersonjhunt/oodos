@@ -3,8 +3,8 @@
 How a program calls OODOS, and what OODOS hands it: the BDOS call on the 6502, the program header, the base page,
 the command tail, file control blocks, and how errors come back.
 
-The design record, for the reasons: [hw/oodos.md, "Registers"](../../hw/oodos.md#registers), ["The program
-header"](../../hw/oodos.md#the-program-header).
+The design record, for the reasons: [hw/oodos.md, "Registers"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#registers), ["The program
+header"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-program-header).
 
 ## Calling the BDOS
 
@@ -200,7 +200,7 @@ each program.
 
 From OODOS 1.0 the interface only grows. A later OODOS adds functions, operations, flags and fields, and keeps
 every call as its entry says ([hw/oodos.md, "OODOS 0.25: the interface audit before
-1.0"](../../hw/oodos.md#oodos-025-the-interface-audit-before-10), for the reasons). The rules a program can count on:
+1.0"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#oodos-025-the-interface-audit-before-10), for the reasons). The rules a program can count on:
 
 - **A block keeps its length.** A parameter block OODOS reads, or one it fills, has the length its entry gives at
   1.0, and a later OODOS never reads or writes past it. An answer that needs more room is a new operation, not a

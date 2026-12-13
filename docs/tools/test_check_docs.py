@@ -143,7 +143,7 @@ def targets(root, path):
 
 def copy_tree(dest):
     ignore = shutil.ignore_patterns("build", "__pycache__")
-    for d in ("docs", "hw", UTILS):
+    for d in ("docs", UTILS):  # hw/, the design record, left the tree on 2026-12-13 (planning moved to Gitea)
         shutil.copytree(os.path.join(REPO, d), os.path.join(dest, d), ignore=ignore)
     for f in sorted({"AGENTS.md", "README.md", INC, OOLIB, OOUI, VMEM, BIOSFN, CCP, SYSINC, OS_INC,
                        SHELL_CMDS, UG2HELP} | links_out(REPO)):
@@ -375,11 +375,13 @@ CASES = [
      lambda r: append(r, "docs/oodos-users-guide/06-errors.md",
                       "\nSee [it](../oodos-programmers-guide/07-function-reference.md#bdos-201).\n"),
      "no anchor bdos-201 in docs/oodos-programmers-guide/07-function-reference.md"),
-    ("a link to a heading of hw/ that isn't there",
-     lambda r: append(r, "docs/oodos-users-guide/06-errors.md", "\nSee [it](../../hw/oodos.md#no-such-heading).\n"),
-     "no anchor no-such-heading in hw/oodos.md"),
+    ("a link to a heading outside docs/ that isn't there",
+     lambda r: append(r, "docs/oodos-users-guide/06-errors.md",
+                      "\nSee [it](../../test/gwbasic-ibm-pass.md#no-such-heading).\n"),
+     "no anchor no-such-heading in test/gwbasic-ibm-pass.md"),
     ("a link from hw/ into docs/ to a file that isn't there",
-     lambda r: append(r, "hw/oodos.md", "\nSee [nothing](../docs/no-such-file.md).\n"),
+     lambda r: (os.makedirs(os.path.join(r, "hw"), exist_ok=True),
+                write(r, "hw/note.md", "# A note\n\nSee [nothing](../docs/no-such-file.md).\n")),
      "link to ../docs/no-such-file.md: no docs/no-such-file.md"),
     ("a link from README.md into docs/ to an anchor that isn't there",
      lambda r: edit(r, "README.md", "](docs/README.md)", "](docs/README.md#no-such-heading)"),

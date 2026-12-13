@@ -2,8 +2,8 @@
 
 The console and the other character devices, the System Control Block, direct BIOS calls, and the date and time.
 
-The design record, for the reasons: [hw/oodos.md, "BIOS"](../../hw/oodos.md#bios), ["Real-time
-clock"](../../hw/oodos.md#real-time-clock).
+The design record, for the reasons: [hw/oodos.md, "BIOS"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#bios), ["Real-time
+clock"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#real-time-clock).
 
 ## Console modes
 

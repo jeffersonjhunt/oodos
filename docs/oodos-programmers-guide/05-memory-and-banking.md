@@ -3,8 +3,8 @@
 The 1 MB beyond a program's 64 KB: 16 KB blocks, allocating them, calling code in them, and reading and writing
 records anywhere in physical memory.
 
-The design record, for the reasons: [hw/oodos.md, "Banking"](../../hw/oodos.md#banking), ["Memory: CP/M-86's
-functions"](../../hw/oodos.md#memory-cpm-86s-functions), ["Far calls"](../../hw/oodos.md#far-calls).
+The design record, for the reasons: [hw/oodos.md, "Banking"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#banking), ["Memory: CP/M-86's
+functions"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#memory-cpm-86s-functions), ["Far calls"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#far-calls).
 
 ## Blocks
 
@@ -35,7 +35,7 @@ aperture slot 1 in W1 (writing `NB_WIN1`, and since interface version 12 `NB_WIN
 | 58–59 | E | OODOS's: its media block (the sound and video drivers) and its CCP's block (since OODOS 0.19, OOLIB interface 19) |
 | 60–63 | F | the BDOS, the BIOS, OODOS's resident block, and the ROM BIOS's copy |
 
-The design record has the layout and why: [hw/oodos.md, "Banking"](../../hw/oodos.md#banking).
+The design record has the layout and why: [hw/oodos.md, "Banking"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#banking).
 
 ## Allocating memory
 
@@ -105,7 +105,7 @@ the host has called `GX_BANK8`, is the same: GW-BASIC's.
 ## OODOS's own functions: 72-74
 
 Functions from 72 are OODOS's own, a range no Digital Research system uses
-([hw/oodos.md, "OODOS's own"](../../hw/oodos.md#oodoss-own)).
+([hw/oodos.md, "OODOS's own"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#oodoss-own)).
 
 - **[72 O_VERSION](07-function-reference.md#bdos-72)** fills 10 bytes at A/X: OODOS's version (+0 major, +1 minor),
   its BIOS's interface version (+2, +3: 1.0 since OODOS 1.0), the memory fitted in KB (+4–5: 1,024), the memory programs may allocate in KB (+6–7: 320, the

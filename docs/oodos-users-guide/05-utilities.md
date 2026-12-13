@@ -5,7 +5,7 @@ GENCOM, GET and PUT (phase 5b), which work with RSXs; SUBMIT (phase 5c); DOS33 (
 firmware. DIR's, ERASE's, RENAME's and TYPE's full forms are with the
 built-ins, in [chapter 4](04-built-in-commands.md).
 
-The design record, for the reasons: [hw/oodos.md, "Phases"](../../hw/oodos.md#phases).
+The design record, for the reasons: [hw/oodos.md, "Phases"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#phases).
 
 ## SET
 

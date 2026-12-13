@@ -5,7 +5,7 @@ runs by its path, as the shell does for a name typed at its prompt ([chapter 2](
 program's **segments**, each a run of bytes that goes within one bank wherever OODOS puts it, and the
 **relocations** that patch the addresses in them once OODOS has chosen. So a program's code, constants and data can
 each have a bank, its code more than one, and none of it assumes where it was linked. The design record is
-[hw/future/s7-loader.md](../../hw/future/s7-loader.md).
+[hw/future/s7-loader.md](https://github.com/jeffersonjhunt/oodos/blob/0b51372bc01807cc7f36d6b724ff12d26a3c1387/hw/future/s7-loader.md).
 
 `.816` isn't tied to a compiler or a linker: any linker may write one. oocc's ld65 does, for C and for assembly
 alike: [how a .816 is made](#how-a-816-is-made) says how. Everything is little-endian. Nothing in the file is

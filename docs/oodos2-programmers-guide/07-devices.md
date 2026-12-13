@@ -5,8 +5,8 @@ mouse and gamepads and the game port as events (group `$12`), the clocks and the
 (`$14`). Video (`$10`, [chapter 8](08-video.md)) and sound (`$11`, [chapter 9](09-sound.md)) follow the same rules,
 and the sound card's events come through the input queue. Each call has its entry in
 [chapter 3](03-function-reference.md); the design records are
-[hw/future/s12a-devices.md](../../hw/future/s12a-devices.md) and, for the sound card's events and loads from a file,
-[hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md).
+[hw/future/s12a-devices.md](https://github.com/jeffersonjhunt/oodos/blob/4d45093b7e96757ea378687726bd7086a0085df6/hw/future/s12a-devices.md) and, for the sound card's events and loads from a file,
+[hw/future/s12e-loads-events.md](https://github.com/jeffersonjhunt/oodos/blob/059d8b4818349e99e9167eca4d20e20c40bb4d3f/hw/future/s12e-loads-events.md).
 
 ## The rules every device group shares
 

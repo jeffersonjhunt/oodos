@@ -7,8 +7,8 @@ and playing, stopping, the volumes, the mix and the EQ are its commands, with it
 What OODOS adds is ownership: one program holds the card at a time, every object it loads is its own, and the card
 is put back when it is done, however it ends. The card's book is oo-2's `hw/design.md`, "Sound"; this chapter gives
 what a program needs of it. The design records are
-[hw/future/s12c-sound.md](../../hw/future/s12c-sound.md) and, for loading from a file and the card's events in the
-input queue, [hw/future/s12e-loads-events.md](../../hw/future/s12e-loads-events.md). The sound group keeps the rules every device group shares
+[hw/future/s12c-sound.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/future/s12c-sound.md) and, for loading from a file and the card's events in the
+input queue, [hw/future/s12e-loads-events.md](https://github.com/jeffersonjhunt/oodos/blob/059d8b4818349e99e9167eca4d20e20c40bb4d3f/hw/future/s12e-loads-events.md). The sound group keeps the rules every device group shares
 ([chapter 7](07-devices.md#the-rules-every-device-group-shares)): what follows is what is its own.
 
 ## The card at boot

@@ -3,8 +3,8 @@
 Files on OODOS's drives: how they are named and found, protected and stamped, and read and written a record or many
 records at a time.
 
-The design record, for the reasons: [hw/oodos.md, "Disk format"](../../hw/oodos.md#disk-format), ["The BDOS, phase
-3"](../../hw/oodos.md#the-bdos-phase-3).
+The design record, for the reasons: [hw/oodos.md, "Disk format"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#disk-format), ["The BDOS, phase
+3"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-bdos-phase-3).
 
 ## Drives
 
@@ -24,7 +24,7 @@ also be a 140 KB Apple CP/M disk image (cpmtools's `apple-do`, the SoftCard's fo
 entries, 3 boot tracks, and 8 sectors of 512 bytes a track (SPT 32, OFF 3; the BIOS makes each of two of the disk's
 256-byte sectors). O: and P: have the same format on 5.25" floppies, with CKS 16 (below). The format is CP/M 3's,
 byte for byte, so cpmtools reads and writes the images on a PC
-([hw/oodos.md, "Disk format"](../../hw/oodos.md#disk-format)). A drive's DPB is CP/M 3's, and function 31 returns
+([hw/oodos.md, "Disk format"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#disk-format)). A drive's DPB is CP/M 3's, and function 31 returns
 the address of a copy in common memory.
 
 A drive is logged in the first time a function uses it after a reset: the BDOS reads its whole directory once, to
@@ -150,7 +150,7 @@ is the last thing a function checks, so a call that fails for another reason fai
 Function 103 gives a file its mode and password; Make (22) with f6' does it as the file is made, from the DMA
 buffer's bytes 0–7 (the password) and byte 8 (the mode). On the disk a password is kept as CP/M 3 keeps one, so
 cpmtools reads it: in bytes 16–23 of the XFCB or label, in reverse order, each byte XORed with byte 13, which is
-the 8 bytes' sum ([hw/oodos.md, 3b1](../../hw/oodos.md#the-bdos-phase-3)).
+the 8 bytes' sum ([hw/oodos.md, 3b1](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-bdos-phase-3)).
 
 ## Extended FCBs
 

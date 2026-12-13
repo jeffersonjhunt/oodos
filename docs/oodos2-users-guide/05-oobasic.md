@@ -8,7 +8,7 @@ appendix's page) is that manual's printed page.
 OOBASIC is an altered version of Microsoft's GW-BASIC, whose 1983 source Microsoft released under the MIT licence; it
 isn't the original, and Microsoft isn't responsible for it. `LICENSE.TXT`, beside it on the card, has its licences (from
 OODOS 2.8 it draws with the console's font and carries none). It came to OODOS 2.x in 2.3. Its source and tests
-are the oobasic repository's; the port's design record is [hw/future/gwbasic2.md](../../hw/future/gwbasic2.md).
+are the oobasic repository's; the port's design record is [hw/future/gwbasic2.md](https://github.com/jeffersonjhunt/oodos/blob/8029a99b0b9814687c6a024a46f9597677a0aab5/hw/future/gwbasic2.md).
 
 ## Starting and leaving it
 
@@ -53,8 +53,8 @@ OOBASIC [name] [-F:n] [-S:n] [-C:n] [-M:n]
 Any other switch with a `:`, or a number out of range, is `Error detected in command line`, and the prompt comes back.
 
 **Since 2.6** the switches start with `-`. **Removed in 2.7:** the older `/F:n`, `/S:n`, `/C:n` and `/M:n`, deprecated
-since 2.5 (on OODOS a switch starts with `-`, and `/` starts a path: [freeze-2.0.md,
-Deprecations](../../hw/future/freeze-2.0.md#deprecations)). A `/F:3` is now part of the name: `OOBASIC GAME.BAS /F:3`
+since 2.5 (on OODOS a switch starts with `-`, and `/` starts a path: [oodos2-freeze.md,
+Deprecations](../oodos2-freeze.md#deprecations)). A `/F:3` is now part of the name: `OOBASIC GAME.BAS /F:3`
 looks for a program called `GAME.BAS /F:3` and says `File not found`, and `OOBASIC /F:3` alone says `Bad file name`.
 After a switch, a `/` is `Error detected in command line`.
 
