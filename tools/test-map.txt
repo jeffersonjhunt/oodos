@@ -113,6 +113,7 @@ test/oo2/progs/mkio.py           io wait
 test/oo2/progs/launch.c          run sched io wait
 test/oo2/progs/letter.c          jobs sched io wait
 test/oo2/progs/echo.c            jobs wait shell
+test/oo2/progs/attr.c            shell
 test/oo2/progs/sndt.c            sound
 test/oo2/progs/vidt.c            video
 test/oo2/progs/devt.c            dev wait

@@ -169,13 +169,11 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
         std::printf("  %lu kept and %u lost, of %u typed\n", kept, lost, typed + 3);
     CHECK(kept + lost == typed + 3);
     CHECK(m.word(klost) == lost);
-    // ^T at the shell's prompt says the count.
+    // STATUS -v at the shell's prompt says the count (OOShell 12: -v's line, no longer ^T's), typed on COM1: the queue
+    // takes keys again, and the shell echoes them.
     m.rig.take_output();
-    m.rig.type("\x14");
-    REQUIRE(m.until("Keys: " + std::to_string(lost) + " lost to a full queue")); // (the shell's line goes on)
-    // The queue takes keys again: the shell echoes them.
-    m.rig.type("on\r");
-    REQUIRE(m.until("on\r\n"));
+    m.rig.type("STATUS -v\r");
+    REQUIRE(m.until("Keys:      " + std::to_string(lost) + " lost to a full queue\r\n"));
 }
 
 // Guards COM1's own bytes taken for an interrupt with no driver (reported, then the machine halted): each comes after the

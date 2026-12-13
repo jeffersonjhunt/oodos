@@ -1,7 +1,7 @@
 # OODOS 2.x User's Guide
 
 For whoever types at OODOS 2.x's prompt on the OO-2: what the machine does when it starts, the volumes and paths,
-the shell's commands, and how a card is made. OODOS 1.x's [User's Guide](../oodos-users-guide/README.md), for the
+the commands of OOShell, the shell, and how a card is made. OODOS 1.x's [User's Guide](../oodos-users-guide/README.md), for the
 OO-1's `A>`, is beside this one and unchanged; nothing in it applies here.
 
 **The reference for what OODOS 2.0 froze** of the shell ([docs/oodos2-freeze.md](../oodos2-freeze.md)):

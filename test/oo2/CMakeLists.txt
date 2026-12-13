@@ -317,6 +317,8 @@ oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
 oo2_c816(STDT "${PROGS_DIR}/stdt.c")
 # (P5) COPYT.816: files read, copied and checked, timed, and the file stress (test_oo2_io).
 oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
+# (OOShell 12, hw/future/command-output.md) ATTR.816: three attribute items set on a file, for test_oo2_shell's INFO.
+oo2_c816(ATTR "${PROGS_DIR}/attr.c")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")
@@ -327,7 +329,7 @@ if(NOT SHELL_STACK)
 endif()
 set(CMDS_DIR "${OODOS_ROOT}/oodos2/cmds")
 oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${CMDS_DIR}/cmd.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c"
-         "${SHELL_DIR}/tab.c" "${CMDS_DIR}/cmd.c" -stack ${SHELL_STACK})
+         "${SHELL_DIR}/tab.c" "${SHELL_DIR}/uptime.c" "${CMDS_DIR}/cmd.c" -stack ${SHELL_STACK})
 # (OODOS 2.8, hw/future/shell-programs.md, milestone 2) The shell's commands that are programs, oodos2/cmds, with the
 # shell's stack (1 KB): every card mksyscard.py makes here carries them in /System/Commands (SYSCARD_ARGS, below), as
 # `make -C oodos2 card` does, RENAME.816 as MOVE.816 again; and HELP (hw/future/help-system.md, milestone 1), with
@@ -381,7 +383,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ${CMDS})
+          ECHO CARDW STDT ATTR ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 add_custom_target(oo2_progs ALL DEPENDS ${PROGS} "${OODOS_HLP}")
@@ -470,8 +472,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
 #                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
-#   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816 and the bundle TOOL.APP (ASM.816 as its COMMAND.816) in
-#                 /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
+#   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816, the bundle TOOL.APP (ASM.816 as its COMMAND.816) and
+#                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
 #                 in the FAT root) as APPS:
 #   defcard.img   the card `make -C oodos2 card` makes: the shell, the default Startup, no commands
 #   nosys.img     BOOT.BIN and OOFS.BIN, no SYSTEM.OOF
@@ -524,9 +526,11 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/ASM.816" "${PROGS_BUILD}/TOOL.APP/COMMAND.816"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --startup "${PROGS_DIR}/startup.txt"
             --command "ASM.816=${PROGS_BUILD}/ASM.816" --command "TOOL.APP=${PROGS_BUILD}/TOOL.APP"
+            --command "ATTR.816=${PROGS_BUILD}/ATTR.816"
             --file "APPS.OOF=${FS_IMAGES}/APPS.IMG" --sysoof "${CMAKE_CURRENT_BINARY_DIR}/SYSTEM.OOF"
             "${CMAKE_CURRENT_BINARY_DIR}/syscard.img"
-    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/ASM.816" "${FS_IMAGES}/APPS.IMG" "${PROGS_DIR}/startup.txt"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/ASM.816" "${PROGS_BUILD}/ATTR.816" "${FS_IMAGES}/APPS.IMG"
+            "${PROGS_DIR}/startup.txt"
     COMMENT "S8's card: the kernel, OOFS.BIN, SYSTEM.OOF (the shell, commands, Startup) and APPS.OOF"
     VERBATIM)
 add_custom_command(
@@ -770,6 +774,12 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_DEFCARD="${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                            OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
+# (OOShell 12, hw/future/command-output.md) STATUS's uptime, oodos2/shell/uptime.c, compiled for the host too: its
+# forms at the day's boundary, the plurals and the milliseconds' wrap, which no run on the emulator reaches. The test
+# gives it cmd.h's output.
+target_sources(test_oo2_shell PRIVATE "${SHELL_DIR}/uptime.c")
+set_source_files_properties("${SHELL_DIR}/uptime.c" PROPERTIES
+                            INCLUDE_DIRECTORIES "${OODOS_ROOT}/oodos2/include") # (test_oo2_shell's)
 
 # (hw/future/shell-programs.md, milestone 4) ZIP and UNZIP. On the host: zhost, our DEFLATE built with zcore.c (the hot
 # loops in C), against Python's zlib (zip_host.py). On the emulator: zipcard.img, the system card with ZIPS.IMG in its
