@@ -1,7 +1,7 @@
 /**
  * @file test_oo2_basic.cpp
  * @brief OOBASIC on OODOS 2.x, quickly: started from the shell's prompt, a program typed and run, saved and loaded, and
- * SYSTEM back to the shell. Then BASIC, its IDE (BASIC.APP, Basic 1.0): started, a program typed and run by F5 in
+ * SYSTEM back to the shell. Then BASIC, its IDE (BASIC.APP, Basic 2.0): started, a program typed and run by F5 in
  * OOBASIC and the IDE back with it; and BASIC NAME opening a program. The rest of their tests are oobasic's own, on
  * this rig.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
@@ -216,12 +216,12 @@ namespace
     constexpr uint8_t U_N = 0x11, U_X = 0x1B, U_F5 = 0x3E, U_LALT = 0xE2;
     constexpr unsigned EDIT_Y = 3, STATUS_Y = 29;
 
-    /// BASIC typed at the prompt (with `args`), and the IDE's screen up, "Basic 1.0" its title.
+    /// BASIC typed at the prompt (with `args`), and the IDE's screen up, "Basic 2.0" its title.
     void start_ide(Basic &m, const std::string &args = "")
     {
         command(m, "BASIC" + args);
         REQUIRE(m.until("basic: at text=", 60000));
-        REQUIRE(m.row_has(0, "Basic 1.0"));
+        REQUIRE(m.row_has(0, "Basic 2.0"));
     }
     /// Alt+X: the IDE ends (if the program has changed, No to saving it), and the shell's prompt is back.
     void quit_ide(Basic &m, bool changed = false)
@@ -270,7 +270,7 @@ TEST(basic_starts_the_ide_runs_a_program_with_f5_and_comes_back)
     REQUIRE(m.until("basic: ran ", 10000));
     REQUIRE(m.until("\r\n"));
     CHECK(m.said("basic: ran code 0 how 0 end 0 "));
-    CHECK(m.row_has(0, "Basic 1.0"));
+    CHECK(m.row_has(0, "Basic 2.0"));
     CHECK(m.row_has(STATUS_Y, "Ended"));
     CHECK(m.row_has(EDIT_Y, "10 FOR I=1 TO 3: PRINT I*I;: NEXT"));
     CHECK(m.row_has(EDIT_Y + 1, "20 PRINT \"FROM THE IDE\""));
