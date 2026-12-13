@@ -26,8 +26,9 @@
 #endif
 
 #ifdef OODOS2
-/* (the OO-2's port) the DOS compiler's headers, in OODOS's terms */
-#include "oo2port.h"
+/* (the OO-2's port) the DOS compiler's headers, in OODOS's terms (by its path from here, so that a program built
+   without D-Flat's include paths finds it: HELP, which links the port alone) */
+#include "port/oo2port.h"
 #else
 #include <stdio.h>
 #include <string.h>

@@ -295,16 +295,16 @@ TEST(basic_name_opens_the_program_in_the_ide)
 
 // (OODOS 2.8, hw/future/help-system.md, milestone 1) HELP finds BASIC.APP's book, BASIC.HLP, beside the system's: a
 // word in both lists the pages, the system's first, each by its book/word; book/word shows that one; a word only
-// Basic's book has, its page. Guards a bundle's book not found, or a page of it not read as F1 reads it.
+// Basic's book has, its page. As text (-T: on the console HELP would take the whole screen). Guards a bundle's book not found, or a page of it not read as F1 reads it.
 TEST(help_finds_basic_s_book_in_its_bundle_beside_the_system_s)
 {
     Basic m;
-    command(m, "HELP DELETE");
+    command(m, "HELP -T DELETE");
     CHECK(m.until("DELETE: several pages; HELP book/word for one:\r\n"));
     CHECK(m.until("  OODOS/DELETE  DELETE: delete a file, a folder or a pattern's matches\r\n"));
     CHECK(m.until("  BASIC/DELETE  DELETE statement\r\n"));
     REQUIRE(prompt(m));
-    command(m, "HELP basic/delete");
+    command(m, "HELP -T basic/delete");
     CHECK(m.until("\r\nDELETE statement\r\n\r\n Removes lines from the program.\r\n"));
     REQUIRE(prompt(m));
     command(m, "HELP PRINT > P.TXT");

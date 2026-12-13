@@ -3,6 +3,12 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
+- HELP on the whole screen: the index of every book, pages with links, Back, Prev and Next, definitions, a find line
+  and the mouse; EDIT's and Basic's books in it. `-T`, a file, a job or no video card keep the text (oodos#8).
+- EDIT's help for Copy says the text stays where it is (oodos#36).
+
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 
 The shell's line editing and history; most commands as programs on the card, with patterns; TREE, MOVE, ZIP and

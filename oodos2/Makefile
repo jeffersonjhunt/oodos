@@ -72,7 +72,8 @@ $(O)/shell/SHELL.816: FORCE
 # The shell's commands that are programs (OODOS 2.8: hw/future/shell-programs.md, milestones 2 and 3), oodos2/cmds,
 # each with the shell's 1 KB stack, in /System/Commands: DIR, COPY, DELETE, MOVE (RENAME.816 the same file again),
 # MKDIR, DATE (TIME.816 the same file again), MOUNT, TYPE, INFO, SETTYPE, KILL and TREE; and HELP
-# (hw/future/help-system.md, milestone 1); and (milestone 4) ZIP and UNZIP, with our DEFLATE (cmds/zcodec.h), its hot
+# (hw/future/help-system.md, milestone 1; its full screen, milestone 2, on D-Flat's port layer alone: cmds/helpview.c
+# with dflat/port's screen and input files); and (milestone 4) ZIP and UNZIP, with our DEFLATE (cmds/zcodec.h), its hot
 # loops in assembly (zcrc.s, zdef.s, zinf.s).
 CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP
 CMD_DIR  := cmds/cmd.h cmds/files.h cmds/cmd.c cmds/files.c
@@ -83,7 +84,8 @@ CMD_SRC_COPY   := $(CMD_DIR) $(CMD_COPY) cmds/copy.c
 CMD_SRC_DELETE := $(CMD_DIR) $(CMD_DEL) cmds/delete.c
 CMD_SRC_MOVE   := $(CMD_DIR) $(CMD_COPY) cmds/deltree.c cmds/self.c cmds/move.c
 CMD_SRC_MKDIR  := cmds/cmd.h cmds/cmd.c cmds/mkdir.c
-CMD_SRC_HELP   := $(CMD_DIR) cmds/pager.c cmds/help.c
+CMD_SRC_HELP   := $(CMD_DIR) cmds/pager.c cmds/help.h cmds/help.c cmds/helpview.c dflat/port/oo2screen.c \
+                  dflat/port/oo2input.c
 CMD_SRC_DATE   := cmds/cmd.h cmds/cmd.c cmds/self.c cmds/date.c
 CMD_SRC_MOUNT  := cmds/cmd.h cmds/cmd.c cmds/mount.c
 CMD_SRC_TYPE   := $(CMD_DIR) cmds/type.c

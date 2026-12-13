@@ -1000,11 +1000,13 @@ TEST(dir_stops_after_each_screenful_with_its_p_switch_and_ctrl_c_ends_it)
 TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each_screenful)
 {
     // (OODOS 2.8, hw/future/help-system.md, milestone 1) HELP, a program: SYSTEM:/System/Help/OODOS.HLP, the User's
-    // Guide's chapters 1-4, and the bundles' books (this card's TOOL.APP has none).
+    // Guide's chapters 1-4, and the bundles' books (this card's TOOL.APP has none). On the console it is typed with
+    // -T, HELP as text (OODOS 2.9: without it, with a video card, HELP takes the whole screen, test_oo2_help's); a
+    // word no page has says so as text either way.
     Shell m;
     const std::string more = "-- more: a key goes on, ^C ends it --";
     // Alone, on the console: the contents, a screenful, then a stop; ^C ends it.
-    std::string o = asked(m, "HELP", more);
+    std::string o = asked(m, "HELP -T", more);
     CHECK(has(o, "\r\nOODOS: the commands, and the topics of the User's Guide\r\n\r\n"));
     CHECK(lines_before(o, more) == 30);
     m.rig.type("\x03");
@@ -1017,21 +1019,21 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
                        "The books (HELP word looks in each; HELP book/word in one):\r\n",
                        "  OODOS     SYSTEM:/System/Help/OODOS.HLP\r\n"}));
     // A command's name, in either case: its page, the title, an empty line, the entry; a link as its words.
-    o = m.com1("HELP mkdir");
+    o = m.com1("HELP -T mkdir");
     CHECK(has(o, "\r\nMKDIR: make a folder\r\n\r\nForms\r\n"));
     CHECK(o.find("[..") == std::string::npos);
     // (the shell 10's new command) TREE's page, more than a screenful: ^C at its stop.
-    o = asked(m, "HELP TREE", more);
+    o = asked(m, "HELP -T TREE", more);
     CHECK(has(o, "\r\nTREE: the folders below a folder, drawn as a tree\r\n\r\nForms\r\n"));
     m.rig.type("\x03");
     REQUIRE(m.rig.wait_for("^C\r\n" + ROOT, ms(30000)));
     // A topic's word; book/word; a page's name in book/word.
-    o = m.com1("HELP PATTERNS");
+    o = m.com1("HELP -T PATTERNS");
     CHECK(has(o, "\r\nPatterns\r\n\r\nWhere COPY, DELETE, DIR, INFO, MOVE and TYPE take a path"));
-    o = m.com1("HELP OODOS/PATTERNS");
+    o = m.com1("HELP -T OODOS/PATTERNS");
     CHECK(has(o, "\r\nPatterns\r\n\r\n"));
-    // A page longer than a screen stops; to a file it doesn't, and -T changes nothing (text is all HELP shows yet).
-    o = asked(m, "HELP DIR", more);
+    // A page longer than a screen stops; to a file it doesn't, with -T or without.
+    o = asked(m, "HELP -T DIR", more);
     CHECK(has(o, "\r\nDIR: a folder's entries\r\n"));
     m.rig.type(" ");
     REQUIRE(m.rig.wait_for("\r\n" + ROOT, ms(30000)));
@@ -1049,7 +1051,7 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
     // A bundle with a book in the current folder: found there, its name its block's; a word in two books, a list.
     o = m.com1("COPY /System/Commands/TOOL.APP B.APP");
     o = m.com1("COPY /System/Help/OODOS.HLP B.APP/B.HLP");
-    o = m.com1("HELP MKDIR");
+    o = m.com1("HELP -T MKDIR");
     CHECK(in_order(o, {"MKDIR: several pages; HELP book/word for one:\r\n",
                        "  OODOS/MKDIR  MKDIR: make a folder\r\n", "  OODOS/MKDIR  MKDIR: make a folder\r\n"}));
 }

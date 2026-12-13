@@ -19,8 +19,14 @@
  *   cursor's next blink (the port's change: hw/future/input-wait.md).
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
+ *
+ * Built with D-Flat (dflat.lib) or without it, by a program of its own on the port alone (HELP, oodos2/cmds/helpview.c,
+ * built as the shell's commands are): so OODOS2 is set here, and dflat.h found by its path from here.
  */
-#include "dflat.h"
+#ifndef OODOS2
+#define OODOS2
+#endif
+#include "../dflat.h"
 #include "os.h"
 
 void dfp_sync(void);
