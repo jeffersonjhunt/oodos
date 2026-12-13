@@ -14,7 +14,8 @@ the next build.
   last, both paths invalidated on the assets site's CDN, then fetched back and checked.
 - **The Mac app 1.4 accompanies it,** released with it (`ooe/mac/1.4/`; ooe-6502 `release/mac-1.4`), its built-in
   card 2.8: the Command and Option arrows for the shell's line editing, and their choice in Settings, are 1.4's.
-- **The website's update** for 2.8 is on staging, not yet in production.
+- **The website** has 2.8 in production, 2026-12-13, on the owner's word: the OO-2 page and its emulator on the
+  2.8 card, the Mac page on 1.4, and the OOCS page; checked on staging first, then smoke-tested in production.
 - **After the release,** `main` moved to 2.9 beta, build 57 (oocs `docs/releases.md` step 0).
 
 **OODOS 2.8, build 56.** `OS_TITLE` "OODOS 2.8", `OS_MINOR` 8, `OS_PATCH` 0 (2.8.0), `OS_DEV` 0, `OS_BUILD` 56 (the
