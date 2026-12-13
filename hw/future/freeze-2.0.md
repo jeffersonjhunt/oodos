@@ -326,6 +326,28 @@ The shell's version (3) and the `.816` format's (1).
 what the groups are. No program is known to read VER's text; programs read `OS_VERSION`, which doesn't change. The
 banner's first line doesn't change.
 
+### Help files: the `.HLP` format (from 2.8) ###
+
+**Frozen in 2.8** (the owner, 2026-12-12, [help-system.md](help-system.md) question 10), the release that ships HELP,
+so that anyone can write a book that HELP, EDIT's and Basic's help boxes all read. The format is as
+[`oodos2/dflat/mkhelp.py`](../../oodos2/dflat/mkhelp.py) describes it at the `oodos-2.8` tag:
+
+- **The file:** D-Flat's, as its help box reads it: the Huffman tree, the compressed text, the page table, and the
+  table's offset in the last 4 bytes.
+- **The extension block, at version 1:** after the page table, the book's name, its first page, each page's place
+  and title, and the words that find a page, bucketed by first capital; then the block's offset and the mark
+  `HELP`, 8 bytes from the end. A file without the block is still a book: its name the file's, its first page the
+  first, each page found by its name.
+- **The text it is made from:** `<name>` pages, `[<<]` and `[>>]`, `[*]` comments, `[=]` words, `[..text]<name>`
+  links and `[**text]<name>` definitions, `{WORD}` and `{text|NAME}` links, `;` comments and `<end>`; and the help
+  box's limits, which mkhelp.py checks (a name of 29 characters, 50 links a page, a line of 158 characters with its
+  marks and 70 shown).
+- **Where books are found:** an app's in its bundle, the system's in `SYSTEM:/System/Help`.
+
+It only grows from here: a new header line or a later block version is an addition, and a reader of version 1 still
+reads every file made to it. Links between books (`<BOOK/name>`) are HELP's from 2.9 (milestone 3), not yet part of
+the freeze.
+
 ## (b) What isn't covered ##
 
 - **The kernel's internals:** `BOOT.BIN`'s and `OOFS.BIN`'s contents and layout, `OOFS.BIN`'s header and imports,
