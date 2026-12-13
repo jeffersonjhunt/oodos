@@ -1,5 +1,5 @@
 ; zcrc.s: CRC-32 for ZIP and UNZIP (zcodec.h's crc_init and crc_add; OODOS 2.8: hw/future/shell-programs.md,
-; section 5), in 65C816 assembly: zcore.c's C on the host, this on the OO-2. Copyright (c) 2026 Jefferson J. Hunt (MIT).
+; section 5), in 65C816 assembly: zcore.c's C on the host, this on the OO-2.
 ;
 ;   void crc_init(void);                                       nothing: the table is made at assembly time
 ;   uint32_t crc_add(uint32_t crc, const uint8_t *p, unsigned n);

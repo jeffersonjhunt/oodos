@@ -1,6 +1,5 @@
 ; zinf.s: inflate's hot loop, a block's codes (zcodec.h's zi_codes; OODOS 2.8: hw/future/shell-programs.md, section
-; 5), in 65C816 assembly: zcore.c's C on the host, this on the OO-2, over the same globals (inflate.c's). Copyright (c)
-; 2026 Jefferson J. Hunt (MIT).
+; 5), in 65C816 assembly: zcore.c's C on the host, this on the OO-2, over the same globals (inflate.c's).
 ;
 ;   unsigned zi_codes(void);    ZC_END (the block's end), ZC_INPUT (zi_ip reached zi_lim), ZC_FLUSH (32 KB not yet
 ;                               written out), ZC_BAD (a code no table has, or a distance before the start)

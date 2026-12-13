@@ -1,6 +1,6 @@
 ; zdef.s: deflate's hot loops, the match search, the chains and the bit writer (zcodec.h's zd_match, zd_insert, zd_bits
 ; and zd_emit; OODOS 2.8: hw/future/shell-programs.md, section 5), in 65C816 assembly: zcore.c's C on the host, this on
-; the OO-2, over the same globals (deflate.c's). Copyright (c) 2026 Jefferson J. Hunt (MIT).
+; the OO-2, over the same globals (deflate.c's).
 ;
 ;   uint16_t zd_match(uint16_t cur, uint16_t cand, uint16_t best, uint16_t max);
 ;   uint16_t zd_insert(uint16_t p, uint16_t n);
