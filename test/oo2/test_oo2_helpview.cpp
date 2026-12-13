@@ -90,6 +90,22 @@ namespace
             text = static_cast<uint16_t>(shown());
             REQUIRE(row_has(0, row0, 15000));
             took((line + " typed to its first screen").c_str(), t);
+            still();
+        }
+
+        /// Until the whole screen, characters and colours, is the same two reads 50 ms apart: HELP's screen copied
+        /// to the card a part at a time, a check made mid-copy would see the screen before.
+        void still()
+        {
+            std::vector<uint8_t> last;
+            REQUIRE(wait([&] {
+                std::vector<uint8_t> now = rig.dp_read(VIDEO_MODULE, text, 0, COLS * 30 * 2);
+                const bool same = now == last;
+                last = std::move(now);
+                if (!same)
+                    rig.run_for(ms(40));
+                return same;
+            }));
         }
 
         uint16_t cell(unsigned x, unsigned y) const
@@ -253,6 +269,7 @@ namespace
             key(k);
             REQUIRE(row_has(0, s));
             took(what, t);
+            still();
         }
 
         unsigned long now() const { return static_cast<unsigned long>(rig.cycles() * 1000 / rig.cpu_hz()); }
