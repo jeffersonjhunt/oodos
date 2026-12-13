@@ -1,10 +1,22 @@
 # OODOS 2.8: the shell's line editing, commands as programs, ZIP, HELP as text, Compare in EDIT, and Basic 2.0 #
 
-**Prepared, not released.** The owner accepted 2.8 beta build 55 and the merges after it (main 723cde4) on
-2026-12-12 and asked for the release to be prepared ("prepare the 2.8 release"). Prepared on branch `release/2.8`,
-off main 723cde4, as oocs `docs/releases.md` step 1 says: "beta" dropped, `OSVF_DEV` cleared, the next build. Not
-merged, not tagged, not uploaded but as a candidate; the owner's look at the final card (step 7) and the release wait
-on the owner's word.
+**Released and published, 2026-12-13, on the owner's word.** The owner accepted 2.8 beta build 55 and the merges
+after it (main 723cde4) on 2026-12-12 and asked for the release to be prepared ("prepare the 2.8 release"). Prepared
+on branch `release/2.8`, off main 723cde4, as oocs `docs/releases.md` step 1 says: "beta" dropped, `OSVF_DEV` cleared,
+the next build.
+
+- **Tagged** `oodos-2.8` at the branch's head `813e7b1`, whose tree is the card's (with this record). Merged into
+  `main` as `899ec48`.
+- **On the assets site:** `oo-2/oodos/2.8/` (`oodos2-2.8.img`, `.img.gz`, `.sha256`), fetched back and checked: the
+  `.img.gz` `1c20e5a68b15a78224fb169198c506089fca2a6cf534277508d02a911f0633af`, the `.img`
+  `44ca905cfc045ed295f979ad5950c6f670f61b5e7d2068d302a9a3fdca38c562`.
+- **The latest pointer:** `latest.json` names 2.8, with `oodos-v2-latest.img.gz` the 2.8 card; the pointer put up
+  last, both paths invalidated on the assets site's CDN, then fetched back and checked.
+- **The Mac app 1.4 accompanies it,** released with it (`ooe/mac/1.4/`; ooe-6502 `release/mac-1.4`), its built-in
+  card 2.8: the Command and Option arrows for the shell's line editing, and their choice in Settings, are 1.4's.
+- **The website** has 2.8 in production, 2026-12-13, on the owner's word: the OO-2 page and its emulator on the
+  2.8 card, the Mac page on 1.4, and the OOCS page; checked on staging first, then smoke-tested in production.
+- **After the release,** `main` moved to 2.9 beta, build 57 (oocs `docs/releases.md` step 0).
 
 **OODOS 2.8, build 56.** `OS_TITLE` "OODOS 2.8", `OS_MINOR` 8, `OS_PATCH` 0 (2.8.0), `OS_DEV` 0, `OS_BUILD` 56 (the
 next after the accepted beta's 55): the banner's first line reads "OODOS 2.8 build 56", `OS_VERSION` returns A
