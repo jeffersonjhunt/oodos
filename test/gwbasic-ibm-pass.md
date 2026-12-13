@@ -1,11 +1,11 @@
 # GW-BASIC against the IBM BASIC Reference 3.0: the pass, entry by entry
 
 The record of 7g's G6 (2026-11-30): every entry of the IBM Personal Computer BASIC Reference, third edition (May
-1984, BASIC 3.0), GW-BASIC's specification ([hw/oodos.md, "GW-BASIC"](oodos.md#gw-basic)), set against the port as
+1984, BASIC 3.0), GW-BASIC's specification ([hw/oodos.md, "GW-BASIC"](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#gw-basic)), set against the port as
 it stood on main `edb72184` (7g's branches A and B merged). Kept here, out of the session it was made in, as the
 source of the User's Guide's list of the OO-1's differences
 ([its chapter 7, GW-BASIC](../docs/oodos-users-guide/07-gwbasic.md)). What branch C then did
-with each finding is in [hw/oodos.md's 7g branch C](oodos.md#the-sub-phases) ("As built, branch C") and, row by
+with each finding is in [hw/oodos.md's 7g branch C](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-sub-phases) ("As built, branch C") and, row by
 row, in the tables' last column below.
 
 Nothing of the manual's text is here: each row says in our words what the entry means and what the port did, and
@@ -38,7 +38,7 @@ file, then the source module it was translated from (or OEM, the OO-1's own laye
 - **AM:** as the manual says.
 - **RD:** a recorded OO-1 deviation, the record cited.
 - **EXT:** an OO-1 extension past the manual, the record cited.
-- **G7:** after 1.0 (the list in [hw/oodos.md](oodos.md#the-sub-phases), "For after 1.0").
+- **G7:** after 1.0 (the list in [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-sub-phases), "For after 1.0").
 - **FINDING Fn:** different from the manual and not recorded at the time; the number is the findings' list's
   below, and the row says how branch C settled it.
 - **Q1, Q2:** a question the pass put to the owner; the row says the answer.
