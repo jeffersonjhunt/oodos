@@ -4,6 +4,7 @@
 #
 #   make oslib OOCC=<oocc's build> LIBOUT=<dir>                       # LIBOUT/os.lib
 #   make OOCC=<oocc's build> SRC="<a.c> ..." [FAR="<b.c> ..."] NAME=<NAME> OUT=<dir> [OSLIB=<os.lib>] [STACK=<n>]
+#                                                                     # (a .s among them: ca65's, by cl65 too)
 #                                                                     # OUT/NAME.816, OUT/NAME.map
 #
 # os.lib is os.c (the wrappers, a function an object) and oscall.s (os_call, in ca65), an archive: built once
@@ -55,11 +56,11 @@ $(OUT)/stack.txt: FORCE
 
 $(OUT)/$(NAME).816: $(SRC) $(FAR) $(OSLIB) $(OUT)/stack.txt
 	@mkdir -p $(OUT)/obj
-	@set -e; for f in $(SRC); do o=$(OUT)/obj/$$(basename $$f .c).o; \
+	@set -e; for f in $(SRC); do o=$$(basename $$f); o=$(OUT)/obj/$${o%.*}.o; \
 	    echo "cl65 $$f"; $(call cc,$$f,$$o); done
-	@set -e; for f in $(FAR); do o=$(OUT)/obj/$$(basename $$f .c).o; \
+	@set -e; for f in $(FAR); do o=$$(basename $$f); o=$(OUT)/obj/$${o%.*}.o; \
 	    echo "cl65 --code-name CODE2 $$f"; $(call cc,$$f,$$o,--code-name CODE2); done
-	$(CL65) -t oodos $(if $(STACK),--stack-size $(STACK)) -m $(OUT)/$(NAME).map -o $@ $(patsubst %.c,$(OUT)/obj/%.o,$(notdir $(SRC) $(FAR))) $(OSLIB)
+	$(CL65) -t oodos $(if $(STACK),--stack-size $(STACK)) -m $(OUT)/$(NAME).map -o $@ $(addprefix $(OUT)/obj/,$(addsuffix .o,$(basename $(notdir $(SRC) $(FAR))))) $(OSLIB)
 
 .PHONY: all oslib FORCE
 FORCE:

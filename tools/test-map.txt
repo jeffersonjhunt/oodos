@@ -72,6 +72,11 @@ oodos2/shell/                    @core run jobs cpm redir
 oodos2/cmds/help.c               shell basic
 oodos2/cmds/pager.c              @core run jobs cpm redir basic
 oodos2/cmds/files.*              @core run jobs cpm redir basic
+oodos2/cmds/z*                   zip shell
+oodos2/cmds/deflate.c            zip shell
+oodos2/cmds/inflate.c            zip shell
+oodos2/cmds/zip.c                zip shell
+oodos2/cmds/unzip.c              zip shell
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
@@ -89,6 +94,8 @@ test/oo2/CMakeLists.txt          lines os-layout
 test/oo2/kernel_rig.h            lines
 test/oo2/fs_rig.h                fs cpm io
 test/oo2/host/undo_host.h        dflat
+test/oo2/host/zhost.c            zip
+test/oo2/zip_*.py                zip
 test/oo2/host/compare_host.h     dflat
 test/oo2/dflat_cmpfiles.py       dflat
 test/oo2/host/                   fs cpm
@@ -114,6 +121,7 @@ test/oo2/progs/fstest.c          fs cpm io
 test/oo2/progs/asm816.s          run
 test/oo2/progs/two*.c            run
 test/oo2/progs/startup.txt       shell jobs
+test/oo2/progs/mkzips.py         zip
 test/oo2/progs/                  @all
 test/oo2/                        @all
 
