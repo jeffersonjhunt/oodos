@@ -105,8 +105,7 @@ void folder_of(char *dir, const char *path)
     dir[n] = 0;
 }
 
-/* The volume's name a path is on, into v (32 bytes): before its ':', or the current folder's. */
-static void volname(const char *p, char *v)
+void volname(const char *p, char *v)
 {
     const char *c = p;
     unsigned n = 0, len;

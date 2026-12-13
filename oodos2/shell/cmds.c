@@ -159,19 +159,49 @@ static int c_cd(char *a)
 
 /* ---- STATUS, VER, ECHO ---- */
 
+/* STATUS [-v] (-v from OOShell 12, OODOS 2.9): sh_status's lines. Any other word is passed over, as before -v. */
 static int c_status(char *a)
 {
-    a = a;                                  /* (unused: oocc would warn of it) */
-    sh_status();
+    sh_status(same(word(&a), "-V"));
     return 0;
 }
 
+/* VER (OOShell 12, OODOS 2.9: hw/future/command-output.md): OODOS's version (the banner's first line, word for word),
+ * the ROM BIOS's and OOShell's on lines of their own; then the interface groups OS_VERSION says are there (version not
+ * 0), each by number, name and version, in two columns: the core groups ($00-$0F) on the left, the device groups
+ * ($10 on) on the right, a column left short when the other is longer. */
 static struct os_version ver;
+
+static const char *const gname[] = { "System", "Console", "Memory", "Files", "Processes",
+                                     "Video", "Sound", "Input", "Timing", "Serial" };
+
+/* Group g's entry: "$gg Name      vv", 18 characters (more only for a version past 99). */
+static void group(unsigned g)
+{
+    unsigned n = g < 5u ? g : g >= 0x10u && g < 0x15u ? g - 0x10u + 5u : 99u;
+
+    outc('$');
+    outc("0123456789ABCDEF"[g >> 4 & 15]);
+    outc("0123456789ABCDEF"[g & 15]);
+    outc(' ');
+    outpad(n < 99u ? gname[n] : "(group)", 10);
+    if (ver.group[g] < 10u)
+        outc(' ');
+    outu(ver.group[g]);
+}
+
+/* The next group there from *g, below end: its number, and *g past it; or NONE. */
+#define NONE    0xFFFFu
+static unsigned next_group(unsigned *g, unsigned end)
+{
+    while (*g < end && !ver.group[*g])
+        (*g)++;
+    return *g < end ? (*g)++ : NONE;
+}
 
 static int c_ver(char *a)
 {
-    unsigned e, i;
-    int first;
+    unsigned e, n, l = 0, r = 0x10u, gl, gr;
 
     a = a;
     memset(&ver, 0, sizeof ver);
@@ -192,26 +222,35 @@ static int c_ver(char *a)
         out(" beta");
     out(" build ");
     outu(ver.build);
-    out("; ROM BIOS ");
+    outnl();
+    out("ROM BIOS ");
     outu(ver.rom_major);
     outc('.');
     outu(ver.rom_minor);
-    out("; the shell ");
+    outnl();
+    out("OOShell ");
     outu(SH_VERSION);
     outnl();
-    out("Interfaces:");                     /* each group's version, OS_VERSION's: the groups there (not 0) */
-    first = 1;
-    for (i = 0; i < ver.ngroups && i < OS_GROUPS; i++) {
-        if (!ver.group[i])
-            continue;
-        out(first ? " $" : ", $");
-        first = 0;
-        outc("0123456789ABCDEF"[i >> 4 & 15]);
-        outc("0123456789ABCDEF"[i & 15]);
-        outc(' ');
-        outu(ver.group[i]);
-    }
     outnl();
+    out("Interfaces:");
+    outnl();
+    n = ver.ngroups < OS_GROUPS ? ver.ngroups : OS_GROUPS;
+    for (;;) {
+        gl = next_group(&l, n < 0x10u ? n : 0x10u);
+        gr = next_group(&r, n);
+        if (gl == NONE && gr == NONE)
+            break;
+        out("  ");
+        if (gl != NONE)
+            group(gl);
+        else
+            outpad("", 18);
+        if (gr != NONE) {
+            out("      ");
+            group(gr);
+        }
+        outnl();
+    }
     return 0;
 }
 

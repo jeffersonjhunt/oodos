@@ -147,7 +147,7 @@ The same as [`CLS`](#sh-cls): `CLEAR` is its second name, for those used to Unix
 
 #### Since
 
-OODOS 2.8 (the shell 8)
+OODOS 2.8 (OOShell 8)
 
 #### Status
 
@@ -174,7 +174,7 @@ does the same, keeping the line typed so far ([chapter 1](01-starting.md#typing-
 
 #### Since
 
-OODOS 2.8 (the shell 8)
+OODOS 2.8 (OOShell 8)
 
 #### Status
 
@@ -514,7 +514,21 @@ INFO pattern
 
 #### Output
 
-Its name and kind: for a file its length, type and creator, for a folder (or a bundle) its entries; its flags (`locked`, `hidden`, `system`, `bundle`, `custom icon`, `archived`, or `none`); when it was made and last changed; the bytes of its attributes. A [pattern](#patterns): the same for each entry that matches, in the folder's order.
+The entry's name and a colon (a volume's root is named as the volume, `SYSTEM:/`), then a line for each of its
+details, a label and its value, the labels indented two spaces and the values lined up in one column:
+
+- `Kind:` `file`, `folder` or `bundle` (a folder the system runs as a program);
+- `Size:` a file's length in bytes, or `Entries:` how many entries a folder or bundle holds;
+- `Type:` and `Creator:` a file's or bundle's four-letter codes, `none` when not set;
+- `Flags:` those set, with commas between: `locked`, `hidden`, `system`, `bundle`, `custom icon`, `archived`; or
+  `none`;
+- `Created:` and `Modified:` the dates, `yyyy-mm-dd hh:mm:ss`, `none` when not set;
+- `Attributes:` only when the entry has any: one line an item of its attribute stream (the extra data a program may
+  keep beside a file), its tag, the system's name for it if it is one of the system's own (`ICON` custom icon, `CMNT`
+  comment, `PREV` preview, `BKUP` backup date, `CPMF` CP/M bits), and the size of its value.
+
+A [pattern](#patterns): the same for each entry that matches, in the folder's order, a blank line between them.
+Every line is plain text, so the screen, COM1 and a file the output is sent to (`>`) get the same.
 
 #### Errors
 
@@ -522,7 +536,7 @@ Its name and kind: for a file its length, type and creator, for a folder (or a b
 
 #### Since
 
-OODOS 2.0; a program from OODOS 2.8, with patterns
+OODOS 2.0; a program from OODOS 2.8, with patterns; its lines as they are now from OODOS 2.9
 
 #### Status
 
@@ -531,11 +545,25 @@ OODOS 2.0; a program from OODOS 2.8, with patterns
 #### Examples
 
 ```
-SYSTEM:/> INFO /System/SHELL.816
-SHELL.816: a file, 23751 bytes; type X816, creator none
-  flags: none
-  created 2026-12-04 17:15:40; modified 2026-12-04 17:15:40
-  attributes: 0 bytes
+SYSTEM:/> INFO WORK/LETTER.TXT
+LETTER.TXT:
+  Kind:        file
+  Size:        2310 bytes
+  Type:        TEXT
+  Creator:     OOED
+  Flags:       locked, archived
+  Created:     2026-12-11 13:39:56
+  Modified:    2026-12-12 09:02:14
+  Attributes:  BKUP  backup date   4 bytes
+               CMNT  comment      31 bytes
+               edit                6 bytes
+SYSTEM:/> INFO WORK
+WORK:
+  Kind:        folder
+  Entries:     3
+  Flags:       none
+  Created:     2026-12-11 13:40:02
+  Modified:    2026-12-12 09:02:14
 ```
 
 <a id="sh-jobs"></a>
@@ -694,8 +722,8 @@ Alone: each volume mounted, a line each: its name, its size and free space, its 
 
 #### Since
 
-OODOS 2.0; the `-` forms of its switches in 2.6 (the shell's version 6), the `/` forms deprecated in 2.5 and removed
-in 2.7 (the shell's version 7); a program from OODOS 2.8, so it needs `SYSTEM:` mounted (Startup's `MOUNT` lines run
+OODOS 2.0; the `-` forms of its switches in 2.6 (OOShell 6), the `/` forms deprecated in 2.5 and removed in 2.7
+(OOShell 7); a program from OODOS 2.8, so it needs `SYSTEM:` mounted (Startup's `MOUNT` lines run
 once `SYSTEM:` is)
 
 #### Status
@@ -840,11 +868,19 @@ OODOS 2.0; a program from OODOS 2.8
 
 ```
 STATUS
+STATUS -v
 ```
 
 #### Output
 
-Three lines: how long OODOS has been up, in milliseconds and ticks, and the interrupts it counted (spurious ones, and ones from a card with no driver); the keys lost to a full queue and the programs running (the shell counts as one); the memory free, and bank 0's pool free. ^T at the prompt says the same.
+Three lines, a label and its value, the values lined up: `Status:` how long OODOS has been up, as hours and minutes
+(`up 0:05`), and from a day the days before them (`up 1 day, 13:14`, `up 12 days, 4:05`); `Programs:` the programs
+running (the shell counts as one); `Memory:` the memory free, in KB, and bank 0's pool free, in bytes. ^T at the
+prompt says the same three lines.
+
+`-v` adds the uptime's seconds (`up 1 day, 13:14:07`), then, after a blank line, the counts for finding a fault:
+`IRQs:` the interrupts that came with no cause (spurious) and from a card with no driver (unclaimed), and `Keys:`
+the keys lost to a full queue.
 
 #### Errors
 
@@ -852,7 +888,7 @@ None.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; `-v`, and its lines as they are now, from OODOS 2.9 (OOShell 12)
 
 #### Status
 
@@ -862,9 +898,16 @@ OODOS 2.0
 
 ```
 SYSTEM:/> STATUS
-Status: up 25310 ms, 2531 ticks; IRQs: 0 spurious, 0 unclaimed
-Keys: 0 lost to a full queue; programs: 1 running
-Memory: 15153 KB free; bank 0's pool 57088 bytes free
+Status:    up 1 day, 13:14
+Programs:  1 running
+Memory:    14849 KB free; bank 0's pool 57088 bytes free
+SYSTEM:/> STATUS -v
+Status:    up 1 day, 13:14:07
+Programs:  1 running
+Memory:    14849 KB free; bank 0's pool 57088 bytes free
+
+IRQs:      0 spurious, 0 unclaimed
+Keys:      0 lost to a full queue
 ```
 
 <a id="sh-time"></a>
@@ -1050,7 +1093,12 @@ VER
 
 #### Output
 
-Two lines: OODOS's version and build ("beta" after the version in a build made for trying before that version's release), the ROM BIOS's version and the shell's own; then the interface version of each group of calls that is there (a group whose version is 0 isn't listed), the Programmer's Guide's `OSV_GROUPS`, its number in hex.
+OODOS's version and build on the first line, as the banner says it at the boot ("beta" after the version in a build
+made for trying before that version's release); the ROM BIOS's version; OOShell's, the shell's own. Then, after a
+blank line, the interfaces: each group of the system's calls that is there, its number in hex, its name and its
+interface version (the Programmer's Guide's `OSV_GROUPS`), the core groups on the left and the device groups on the
+right. A group's version goes up each time it gains a call, a flag or a field; a group whose version is 0 isn't
+there and isn't listed. A program reads the versions from `OS_VERSION`, not from VER's lines.
 
 #### Errors
 
@@ -1058,7 +1106,7 @@ None.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.9 (OOShell 12)
 
 #### Status
 
@@ -1068,8 +1116,16 @@ OODOS 2.0
 
 ```
 SYSTEM:/> VER
-OODOS 2.9 beta build 57; ROM BIOS 0.12; the shell 11
-Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1
+OODOS 2.9 beta build 57
+ROM BIOS 0.12
+OOShell 12
+
+Interfaces:
+  $00 System     5      $10 Video      2
+  $01 Console    4      $11 Sound      2
+  $02 Memory     2      $12 Input      4
+  $03 Files      2      $13 Timing     1
+  $04 Processes  3      $14 Serial     1
 ```
 
 <a id="sh-zip"></a>

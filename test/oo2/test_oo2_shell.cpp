@@ -12,8 +12,9 @@
  * exit code 3. TWO.816 (APPS:/BIN) says its current folder too. defcard.img is the card `make -C oodos2 card` makes;
  * nosys.img has no SYSTEM.OOF. Every card carries the commands that are programs (the shell 9: DIR, COPY, DELETE,
  * MOVE, RENAME, MKDIR and HELP; the shell 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE, KILL and TREE; oodos2/cmds) in
- * /System/Commands, and the system's help, OODOS.HLP, in /System/Help. What is checked is what the shell and its
- * commands say, never an address or a size.
+ * /System/Commands, and the system's help, OODOS.HLP, in /System/Help; syscard.img ATTR.816 too (OOShell 12: attribute
+ * items and flags set on a file, for INFO). What is checked is what the shell and its commands say, never an address or
+ * a size. (OOShell 12) STATUS's uptime arithmetic, oodos2/shell/uptime.c, is compiled into this test for the host too.
  */
 
 #include "kernel_rig.h"
@@ -21,6 +22,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -173,6 +175,44 @@ namespace
         }
         std::string screen;
     };
+
+    /// (OOShell 12) VER's lines, as the build and the kit's ROM say them.
+    std::string ver_lines()
+    {
+        return "OODOS 2.9 beta build 57\r\n"
+               "ROM BIOS " +
+               oodos_kit::bios() +
+               "\r\n"
+               "OOShell 12\r\n"
+               "\r\n"
+               "Interfaces:\r\n"
+               "  $00 System     5      $10 Video      2\r\n"
+               "  $01 Console    4      $11 Sound      2\r\n"
+               "  $02 Memory     2      $12 Input      4\r\n"
+               "  $03 Files      2      $13 Timing     1\r\n"
+               "  $04 Processes  3      $14 Serial     1\r\n";
+    }
+
+    /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".
+    std::vector<std::string> lines_of(const std::string &text)
+    {
+        std::vector<std::string> v;
+        for (size_t at = 0, end; (end = text.find("\r\n", at)) != std::string::npos; at = end + 2)
+            v.push_back(text.substr(at, end - at));
+        return v;
+    }
+
+    /// `o` matches the regular expression `re` somewhere (std::regex_search).
+    bool like(const std::string &o, const std::string &re)
+    {
+        const bool got = std::regex_search(o, std::regex(re));
+        if (!got)
+            std::printf("  no match for /%s/ in:\n%s\n", re.c_str(), o.c_str());
+        return got;
+    }
+
+    /// The date INFO says, as a pattern: yyyy-mm-dd hh:mm:ss.
+    const std::string DATE = R"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)";
 } // namespace
 
 // ---- the boot ------------------------------------------------------------------------------------------------------
@@ -186,14 +226,16 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child; the version is 2.9 beta's, build 57; group $00's interface 5,
-    // $01's 4 (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT), the
-    // shell's 11 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY, DELETE, MKDIR and RENAME
-    // programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and KILL programs, with
-    // TREE; 11: ZIP and UNZIP).
+    // The shell is the second process, the kernel's child. VER (OOShell 12: hw/future/command-output.md): the version
+    // is 2.9 beta's, build 57; OOShell's 12 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
+    // DELETE, MKDIR and RENAME programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and
+    // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines); group $00's interface 5, $01's 4
+    // (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT): the
+    // core groups on the left, the device groups on the right, each named. The screen's lines are COM1's.
     const std::string o = m.usb("VER");
-    CHECK(m.on_screen("OODOS 2.9 beta build 57; ROM BIOS " + oodos_kit::bios() + "; the shell 11"));
-    CHECK(m.on_screen("Interfaces: $00 5, $01 4, $02 2, $03 2, $04 3, $10 2, $11 2, $12 4, $13 1, $14 1"));
+    CHECK(has(o, "VER\r\n" + ver_lines() + ROOT));
+    for (const std::string &l : lines_of(ver_lines()))
+        CHECK(m.on_screen(l));
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)
@@ -307,11 +349,14 @@ TEST(mkdir_copy_rename_info_settype_and_delete_on_com1)
     o = m.com1("SETTYPE WORK/NOTES.TXT ABCD OOD2");
     // INFO, typed on the keyboard, read from the screen.
     o = m.usb("INFO WORK/NOTES.TXT");
-    CHECK(m.screen.find("NOTES.TXT: a file, ") != std::string::npos);
-    CHECK(m.screen.find("bytes; type ABCD, creator OOD2") != std::string::npos);
-    CHECK(m.on_screen("  flags: none"));
+    CHECK(m.on_screen("NOTES.TXT:"));
+    CHECK(m.on_screen("  Kind:        file"));
+    CHECK(m.on_screen("  Type:        ABCD"));
+    CHECK(m.on_screen("  Creator:     OOD2"));
+    CHECK(m.on_screen("  Flags:       none"));
     o = m.usb("INFO WORK");
-    CHECK(m.on_screen("WORK: a folder, 1 entry"));
+    CHECK(m.on_screen("WORK:"));
+    CHECK(m.on_screen("  Entries:     1"));
     // (the shell 9: DELETE is a program) A folder with something in it is asked about, not refused; N keeps it.
     m.rig.take_output();
     m.out.clear();
@@ -320,7 +365,7 @@ TEST(mkdir_copy_rename_info_settype_and_delete_on_com1)
     m.rig.type("N");
     REQUIRE(m.rig.wait_for("(Y/N) N\r\n" + ROOT, ms(30000)));
     o = m.usb("INFO WORK");
-    CHECK(m.on_screen("WORK: a folder, 1 entry"));
+    CHECK(m.on_screen("  Entries:     1"));
     o = m.com1("DELETE WORK/NOTES.TXT");
     o = m.com1("DELETE WORK");
     o = m.com1("INFO WORK");
@@ -332,19 +377,40 @@ TEST(mkdir_copy_rename_info_settype_and_delete_on_com1)
 
 TEST(status_echo_and_ctrl_t)
 {
+    // (OOShell 12: hw/future/command-output.md) The values at column 11; the uptime as h:mm (just after the boot, 0:00),
+    // -v's with its seconds; checked by form, as the figures move.
+    const std::string plain = "Status:    up \\d+:\\d\\d\r\n"
+                              "Programs:  1 running\r\n"
+                              "Memory:    \\d+ KB free; bank 0's pool \\d+ bytes free\r\n",
+                      verbose = "Status:    up \\d+:\\d\\d:\\d\\d\r\n"
+                                "Programs:  1 running\r\n"
+                                "Memory:    \\d+ KB free; bank 0's pool \\d+ bytes free\r\n"
+                                "\r\n"
+                                "IRQs:      \\d+ spurious, \\d+ unclaimed\r\n"
+                                "Keys:      0 lost to a full queue\r\n";
     Shell m;
     std::string o = m.usb("STATUS");
-    CHECK(m.screen.find("Status: up ") != std::string::npos);
-    CHECK(m.on_screen("Keys: 0 lost to a full queue; programs: 1 running"));
-    CHECK(m.screen.find(" KB free; bank 0's pool ") != std::string::npos);
+    CHECK(like(o, "STATUS\r\n" + plain + ROOT + "$"));
+    CHECK(m.on_screen("Programs:  1 running"));
+    o = m.usb("STATUS -v");
+    CHECK(like(o, "STATUS -v\r\n" + verbose + ROOT + "$"));
+    CHECK(m.on_screen("Keys:      0 lost to a full queue"));
+    // On COM1, and into a file, the same lines.
+    o = m.com1("STATUS -V");
+    CHECK(like(o, "STATUS -V\r\n" + verbose + ROOT + "$"));
+    o = m.com1("STATUS -v > S.TXT");
+    CHECK(o == "STATUS -v > S.TXT\r\n" + ROOT);
+    o = m.com1("TYPE S.TXT");
+    CHECK(like(o, "TYPE S.TXT\r\n" + verbose + ROOT + "$"));
     o = m.usb("ECHO hello, world");
     CHECK(m.on_screen("hello, world"));
-    // ^T while a line is being typed: the status, then the prompt and the line again.
+    // ^T while a line is being typed: STATUS's three lines, then the prompt and the line again.
     m.rig.take_output();
     m.out.clear();
     REQUIRE(m.rig.type_usb(keys("ECHO ab")));
     m.rig.type("\x14");
     REQUIRE(m.rig.wait_for(" bytes free\r\nSYSTEM:/> ECHO ab", ms(5000)));
+    CHECK(like(m.rig.take_output(), "\r\n" + plain + "SYSTEM:/> ECHO ab$"));
     o = m.com1("c");
     CHECK(has(o, "\r\nabc\r\n"));
 }
@@ -520,7 +586,7 @@ TEST(exit_starts_the_shell_again_and_monitor_leaves)
     // A shell run by name is a program like another: EXIT ends it, back to the one that ran it.
     o = m.com1("SYSTEM:/System/SHELL.816", "APPS:/> ");
     o = m.com1("STATUS", "APPS:/> ");
-    CHECK(has(o, "programs: 2 running"));
+    CHECK(has(o, "Programs:  2 running\r\n"));
     o = m.com1("EXIT 5", "APPS:/> ");
     CHECK(has(o, "SYSTEM:/System/SHELL.816: exit code 5\r\n"));
     m.rig.take_output();
@@ -1070,16 +1136,19 @@ TEST(copy_takes_a_folder_whole_with_its_metadata_and_a_patterns_matches_and_neve
     CHECK(has(o, " bytes copied\r\n"));
     // What goes with a file goes with it: its type and creator, flags and dates.
     const std::string was = m.com1("INFO F/A.TXT"), now = m.com1("INFO APPS:/G/A.TXT");
-    CHECK(has(now, "type ABCD, creator OOD2\r\n"));
-    CHECK(line_of(now, "  flags:") == line_of(was, "  flags:"));
-    CHECK(line_of(now, "  created ") == line_of(was, "  created "));
+    CHECK(has(now, "  Type:        ABCD\r\n  Creator:     OOD2\r\n"));
+    for (const char *l : {"  Flags:", "  Created:", "  Modified:"})
+    {
+        CHECK(!line_of(now, l).empty());
+        CHECK(line_of(now, l) == line_of(was, l));
+    }
     // Into a folder that is there: under its own name.
     o = m.com1("COPY F APPS:/G");
     CHECK(has(o, " bytes copied to APPS:/G/F/In/B.TXT\r\n"));
     // A bundle stays a bundle, and runs.
     o = m.com1("COPY /System/Commands/TOOL.APP APPS:/");
     o = m.com1("INFO APPS:/TOOL.APP");
-    CHECK(has(o, "TOOL.APP: a bundle, "));
+    CHECK(has(o, "TOOL.APP:\r\n  Kind:        bundle\r\n"));
     o = m.com1("APPS:/TOOL.APP x0");
     CHECK(has(o, "asm: args [x0]\r\n"));
     // Never into itself, nor a file onto itself.
@@ -1118,7 +1187,7 @@ TEST(move_renames_within_a_volume_and_copies_then_deletes_across_and_rename_spea
     o = m.com1("INFO M");
     CHECK(has(o, "INFO: M: not found\r\n"));
     o = m.com1("INFO APPS:/M2/In/B.TXT");
-    CHECK(has(o, "B.TXT: a file, "));
+    CHECK(has(o, "B.TXT:\r\n  Kind:        file\r\n"));
     // RENAME, which couldn't, moves across volumes too, and speaks as RENAME.
     o = m.com1("RENAME N/R.TXT APPS:/R.TXT");
     CHECK(has(o, " bytes moved to APPS:/R.TXT\r\n"));
@@ -1135,7 +1204,7 @@ TEST(move_renames_within_a_volume_and_copies_then_deletes_across_and_rename_spea
     o = m.com1("MOVE N/R.TXT APPS:/");
     CHECK(has(o, "MOVE: APPS:/R.TXT: write-protected or read-only\r\n"));
     o = m.com1("INFO N/R.TXT");
-    CHECK(has(o, "R.TXT: a file, "));
+    CHECK(has(o, "R.TXT:\r\n  Kind:        file\r\n"));
     o = m.com1("MOVE APPS:/M2 M3");
     CHECK(has(o, "MOVE: APPS:/M2: write-protected or read-only\r\n"));
     o = m.com1("INFO M3");
@@ -1179,7 +1248,7 @@ TEST(delete_asks_before_a_folders_contents_or_a_patterns_matches_and_y_or_its_sw
     o = m.com1("DELETE Z < ANSWER.TXT");
     CHECK(has(o, "DELETE: Z: the folder isn't empty: -Y deletes it and everything in it\r\n"));
     o = m.com1("INFO Z");
-    CHECK(has(o, "Z: a folder, 1 entry\r\n"));
+    CHECK(has(o, "Z:\r\n  Kind:        folder\r\n  Entries:     1\r\n"));
     o = m.com1("DELETE Z -Q");
     CHECK(has(o, "DELETE: -Q? (-Y)\r\n"));
     o = m.com1("DELETE Z/*.XYZ");
@@ -1245,10 +1314,10 @@ TEST(type_and_info_take_a_pattern_and_break_ends_type_not_the_shell)
     o = m.com1("TYPE Q*.TXT");
     CHECK(has(o, "TYPE: Q*.TXT: not found\r\n"));
     o = m.com1("INFO P?.TXT");
-    CHECK(in_order(o, {"P1.TXT: a file, 5 bytes; type ", "  attributes: 0 bytes\r\n", "P2.TXT: a file, 5 bytes; type ",
-                       "  attributes: 0 bytes\r\n"}));
+    CHECK(in_order(o, {"P1.TXT:\r\n  Kind:        file\r\n  Size:        5 bytes\r\n", "\r\n\r\n",
+                       "P2.TXT:\r\n  Kind:        file\r\n  Size:        5 bytes\r\n"}));
     o = m.com1("INFO PD*");
-    CHECK(has(o, "PDIR.TXT: a folder, 0 entries\r\n"));
+    CHECK(has(o, "PDIR.TXT:\r\n  Kind:        folder\r\n  Entries:     0\r\n"));
     o = m.com1("INFO Q*");
     CHECK(has(o, "INFO: Q*: not found\r\n"));
     // A file of about 6 KB, three seconds of COM1: Break while TYPE shows it ends TYPE, not the shell (a Break to the
@@ -1306,4 +1375,179 @@ int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
     return oodos_test::run_all();
+}
+
+// ---- (OOShell 12: hw/future/command-output.md) VER's, INFO's and STATUS's lines --------------------------------------
+
+TEST(info_says_a_label_and_a_value_a_line_for_a_file_a_folder_a_bundle_a_root_and_a_patterns_matches)
+{
+    Shell m;
+    for (const char *c : {"MKDIR WORK", "COPY /System/Startup WORK/NOTICE.TXT", "COPY /System/Startup WORK/LETTER.TXT",
+                          "SETTYPE WORK/LETTER.TXT TEXT OOED"})
+        m.com1(c);
+    std::string o = m.com1("ATTR WORK/LETTER.TXT");
+    REQUIRE(has(o, "attr: done\r\n"));
+    o = m.com1("ATTR +WORK/X.TXT");
+    REQUIRE(has(o, "attr: done\r\n"));
+    // A file: its name, then each label at two spaces and its value at column 15; no Attributes line, as it has none.
+    const std::string notice = "NOTICE.TXT:\r\n"
+                               "  Kind:        file\r\n"
+                               "  Size:        \\d+ bytes\r\n"
+                               "  Type:        TEXT\r\n"
+                               "  Creator:     none\r\n"
+                               "  Flags:       none\r\n"
+                               "  Created:     " + DATE + "\r\n"
+                               "  Modified:    " + DATE + "\r\n";
+    o = m.com1("INFO WORK/NOTICE.TXT");
+    CHECK(like(o, "^INFO WORK/NOTICE.TXT\r\n" + notice + ROOT + "$"));
+    // A file with attribute items: one a line, in the stream's order, OOFS's name for a tag of its own, an
+    // application's tag with none, the sizes right-aligned; flags with commas.
+    const std::string letter = "LETTER.TXT:\r\n"
+                               "  Kind:        file\r\n"
+                               "  Size:        \\d+ bytes\r\n"
+                               "  Type:        TEXT\r\n"
+                               "  Creator:     OOED\r\n"
+                               "  Flags:       locked, archived\r\n"
+                               "  Created:     " + DATE + "\r\n"
+                               "  Modified:    " + DATE + "\r\n"
+                               "  Attributes:  BKUP  backup date   4 bytes\r\n"
+                               "               CMNT  comment      31 bytes\r\n"
+                               "               edit                6 bytes\r\n";
+    o = m.com1("INFO WORK/LETTER.TXT");
+    CHECK(like(o, "^INFO WORK/LETTER.TXT\r\n" + letter + ROOT + "$"));
+    const std::string x = "X.TXT:\r\n"
+                          "  Kind:        file\r\n"
+                          "  Size:        1 byte\r\n"
+                          "  Type:        TEXT\r\n"
+                          "  Creator:     none\r\n"
+                          "  Flags:       none\r\n"
+                          "  Created:     " + DATE + "\r\n"
+                          "  Modified:    " + DATE + "\r\n";
+    // A pattern: each match's block in the folder's order, a blank line between, none after the last.
+    o = m.com1("INFO WORK/*.TXT");
+    CHECK(like(o, "^INFO WORK/\\*.TXT\r\n" + letter + "\r\n" + notice + "\r\n" + x + ROOT + "$"));
+    // A folder: its entries, no size, type or creator.
+    o = m.com1("INFO WORK");
+    CHECK(like(o, "^INFO WORK\r\n"
+                  "WORK:\r\n"
+                  "  Kind:        folder\r\n"
+                  "  Entries:     3\r\n"
+                  "  Flags:       none\r\n"
+                  "  Created:     " + DATE + "\r\n"
+                  "  Modified:    " + DATE + "\r\n" + ROOT + "$"));
+    // A bundle: its type and creator too.
+    o = m.com1("INFO /System/Commands/TOOL.APP");
+    CHECK(like(o, "^INFO /System/Commands/TOOL.APP\r\n"
+                  "TOOL.APP:\r\n"
+                  "  Kind:        bundle\r\n"
+                  "  Entries:     1\r\n"
+                  "  Type:        none\r\n"
+                  "  Creator:     none\r\n"
+                  "  Flags:       bundle\r\n"
+                  "  Created:     " + DATE + "\r\n"
+                  "  Modified:    " + DATE + "\r\n" + ROOT + "$"));
+    // A volume's root: named as the volume, whichever way it was asked for.
+    for (const char *root : {"/", "APPS:/"})
+    {
+        o = m.com1(std::string("INFO ") + root);
+        const std::string vol = root[0] == '/' ? "SYSTEM:/" : "APPS:/";
+        CHECK(like(o, std::string("^INFO ") + root + "\r\n" + vol + "\r\n  Kind:        folder\r\n  Entries:     \\d+\r\n"));
+    }
+    // Errors as they were.
+    o = m.com1("INFO WORK/NONE.TXT");
+    CHECK(has(o, "INFO: WORK/NONE.TXT: not found\r\n"));
+}
+
+TEST(ver_and_info_say_the_same_bytes_on_the_screen_on_com1_and_into_a_file)
+{
+    Shell m;
+    m.com1("COPY /System/Startup NOTICE.TXT");
+    m.com1("ATTR NOTICE.TXT");
+    // VER: typed on COM1, on the USB keyboard (the screen's lines), and redirected, the file then typed.
+    std::string o = m.com1("VER");
+    CHECK(o == "VER\r\n" + ver_lines() + ROOT);
+    o = m.usb("VER");
+    for (const std::string &l : lines_of(ver_lines()))
+        CHECK(m.on_screen(l));
+    o = m.com1("VER > V.TXT");
+    CHECK(o == "VER > V.TXT\r\n" + ROOT);
+    o = m.com1("TYPE V.TXT");
+    CHECK(o == "TYPE V.TXT\r\n" + ver_lines() + ROOT);
+    // INFO of a file with attributes: COM1's bytes, the screen's lines and the file's bytes the same.
+    const std::string com1 = m.com1("INFO NOTICE.TXT");
+    const std::string said = com1.substr(com1.find("\r\n") + 2, com1.size() - com1.find("\r\n") - 2 - ROOT.size());
+    CHECK(like(said, "^NOTICE.TXT:\r\n  Kind:        file\r\n(.*\r\n)*               edit                6 bytes\r\n$"));
+    o = m.usb("INFO NOTICE.TXT");
+    for (const std::string &l : lines_of(said))
+        CHECK(m.on_screen(l));
+    o = m.com1("INFO NOTICE.TXT > I.TXT");
+    CHECK(o == "INFO NOTICE.TXT > I.TXT\r\n" + ROOT);
+    o = m.com1("TYPE I.TXT");
+    CHECK(o == "TYPE I.TXT\r\n" + said + ROOT);
+    // Every line within 79 columns, and nothing in them but printable ASCII.
+    for (const std::string &l : lines_of(ver_lines() + said))
+    {
+        CHECK(l.size() < 80);
+        for (char c : l)
+            CHECK((c >= 0x20 && c <= 0x7E));
+    }
+}
+
+// ---- (OOShell 12) STATUS's uptime on the host: oodos2/shell/uptime.c, given cmd.h's output here ---------------------
+
+namespace
+{
+    std::string said_up; // what uptime.c said
+}
+
+extern "C"
+{
+    void sh_uptime(uint32_t ms, uint32_t ticks, unsigned tick_ms, int secs);
+    void outc(int c) { said_up += static_cast<char>(c); }
+    void out(const char *s) { said_up += s; }
+    void outu(unsigned long n) { said_up += std::to_string(n); }
+    void outu2(unsigned n)
+    {
+        said_up += static_cast<char>('0' + n / 10 % 10);
+        said_up += static_cast<char>('0' + n % 10);
+    }
+}
+
+namespace
+{
+    /// The uptime STATUS says when the machine has been up `real` ms, its ticks of 10 ms starting 5 s after the
+    /// milliseconds (as the kernel's do, about), both 32 bits; with secs, -v's.
+    std::string uptime(uint64_t real, bool secs)
+    {
+        said_up.clear();
+        const uint64_t ticks = real > 5000 ? (real - 5000) / 10 : 0;
+        sh_uptime(static_cast<uint32_t>(real), static_cast<uint32_t>(ticks), 10, secs ? 1 : 0);
+        return said_up;
+    }
+} // namespace
+
+TEST(the_uptime_reads_as_hours_and_minutes_then_days_and_past_the_milliseconds_wrap)
+{
+    constexpr uint64_t S = 1000, MIN = 60 * S, H = 60 * MIN, DAY = 24 * H, WRAP = uint64_t(1) << 32;
+    CHECK(uptime(0, false) == "0:00");
+    CHECK(uptime(0, true) == "0:00:00");
+    CHECK(uptime(59 * MIN + 59 * S, false) == "0:59");
+    CHECK(uptime(59 * MIN + 59 * S, true) == "0:59:59");
+    CHECK(uptime(H, false) == "1:00");
+    CHECK(uptime(DAY - 1, true) == "23:59:59");
+    CHECK(uptime(DAY, false) == "1 day, 0:00");
+    CHECK(uptime(DAY + 13 * H + 14 * MIN + 7 * S, false) == "1 day, 13:14");
+    CHECK(uptime(DAY + 13 * H + 14 * MIN + 7 * S, true) == "1 day, 13:14:07");
+    CHECK(uptime(2 * DAY, false) == "2 days, 0:00");
+    CHECK(uptime(12 * DAY + 4 * H + 5 * MIN, false) == "12 days, 4:05");
+    // The milliseconds' last before they wrap, then the first after, by the ticks: 49 days, 17:02:47.296 is 2^32 ms.
+    CHECK(uptime(WRAP - 1, true) == "49 days, 17:02:47");
+    CHECK(uptime(WRAP + 704, true) == "49 days, 17:02:48");
+    CHECK(uptime(50 * DAY, true) == "50 days, 0:00:00");
+    // Nine wraps, the ticks near their own end (497 days): each wrap's 0.296 s added back.
+    CHECK(uptime(9 * WRAP, true) == "447 days, 9:25:05");
+    // Just after the boot, the ticks behind the milliseconds: the milliseconds' figure.
+    said_up.clear();
+    sh_uptime(6332, 120, 10, 1);
+    CHECK(said_up == "0:00:06");
 }

@@ -5,6 +5,11 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Tidier output** from `VER`, `INFO` and `STATUS`: a label and its value a line, the values lined up, within 80
+  columns, the same on the screen, on COM1 and in a file. `VER` names the interface groups, in two columns; `INFO`
+  lists an entry's attribute items by name and size; `STATUS` says the uptime as a time, and `STATUS -v` adds its
+  seconds, the interrupts and the keys lost. The shell is named **OOShell**, version 12. `VER`'s change to a frozen
+  report is the owner's (2026-12-12), recorded in [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
 - HELP on the whole screen: the index of every book, pages with links, Back, Prev and Next, definitions, a find line
   and the mouse; EDIT's and Basic's books in it. `-T`, a file, a job or no video card keep the text (oodos#8).
 - EDIT's help for Copy says the text stays where it is (oodos#36).
