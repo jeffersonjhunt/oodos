@@ -10,4 +10,15 @@
  * procedure (edit.c's MemoPadProc), so one past D-Flat 20's last will do: D-Flat itself never sees it. */
 #define ID_CLOSE (ID_INPUTTEXT + 1)
 
+/* (oodos#11) Options, Wrap: its cascade and its choices, Off, Soft (D-Flat's soft wrap, the line folded on the screen)
+ * and Hard (D-Flat's word wrap, ID_WRAP, as Word wrap was). */
+#define ID_WRAPMENU (ID_INPUTTEXT + 2)
+#define ID_WRAPOFF  (ID_INPUTTEXT + 3)
+#define ID_WRAPSOFT (ID_INPUTTEXT + 4)
+
+/* cfg.WordWrap's values: Off and Hard as FALSE and TRUE were, so an Edit.cfg saved before Soft still reads */
+#define WRAP_OFF  0
+#define WRAP_HARD 1
+#define WRAP_SOFT 2
+
 #endif

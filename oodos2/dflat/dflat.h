@@ -152,6 +152,16 @@ typedef struct window {
 #endif
 	BOOL InsertMode;   /* TRUE or FALSE for text insert     */
 	BOOL WordWrapMode; /* TRUE or FALSE for word wrap       */
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#11) soft wrap (softwrap.c): long lines shown
+       folded at the window's edge, the text unchanged. While it is on, the
+       text box's "lines" (TextPointers, wlines, wtop, CurrLine, WndRow, the
+       block's lines) are rows on the screen, and RowLine gives each row's
+       line in the text */
+    BOOL SoftWrap;
+    unsigned *RowLine;     /* each row's line (ROWPAD on a padding row)  */
+    int RowCap;            /* the rows TextPointers and RowLine have room for */
+#endif
 	unsigned int MaxTextLength; /* maximum text length      */
     /* ---------------- dialog box fields ----------------- */
     int ReturnCode;        /* return code from a dialog box */
@@ -467,6 +477,30 @@ void CompareAfter(void);         /* (message.c) after each event */
 void CompareLineColor(WINDOW, int); /* (textbox.c) a line's colour */
 void CompareFrame(WINDOW, int, int); /* (window.c) the left frame's character at a row */
 PARAM CompareStatus(PARAM);      /* (applicat.c) the status bar's text */
+/* (the OO-2's port, oodos#11) soft wrap in the edit box (softwrap.c) */
+#define ROWPAD 0x8000U           /* RowLine's mark of a padding row (Compare's, to keep lines level) */
+#define RowLineOf(wnd, r) ((wnd)->RowLine[r] & ~ROWPAD)
+#define isPadRow(wnd, r) (((wnd)->RowLine[r] & ROWPAD) != 0)
+extern unsigned SoftRows;        /* one more each time a window's rows are made again */
+void SoftSet(WINDOW, BOOL);      /* soft wrap on or off, the cursor and the view kept */
+void SoftBuild(WINDOW);          /* (textbox.c's BuildTextPointers) the rows made again */
+int SoftRowEnd(WINDOW, int);     /* a row's last column the cursor can be in */
+int SoftRowShown(WINDOW, int);   /* the characters a row shows */
+BOOL SoftContinues(WINDOW, int); /* the row's line goes on in the next row */
+int SoftRowOf(WINDOW, unsigned); /* the row an offset in the text is on */
+void SoftEdit(WINDOW, unsigned, BOOL); /* (editbox.c) a key's change made: the line folded again, the cursor at the offset */
+void SoftKeepCursor(WINDOW);     /* off a padding row, in view */
+void SoftHomeEnd(WINDOW, BOOL);  /* Home (TRUE) or End: the row's, and pressed again the line's */
+int SoftFileCol(WINDOW);         /* the cursor's column in its line of the text */
+void SoftCursorLine(WINDOW, int *, int *); /* the cursor's line and column in the text */
+void SoftMarks(WINDOW);          /* the right frame's marks of rows that go on */
+int SoftFrameChar(WINDOW, int, int); /* (window.c) the right frame's character at a row */
+int SoftLines(WINDOW);           /* the text's lines, */
+unsigned SoftLinePos(WINDOW, int); /* a line's first byte, */
+int SoftLineRow(WINDOW, int);    /* its first row */
+void SoftToText(WINDOW, int *, int *);   /* (undo.c) a row and column as the text's line and column */
+void SoftFromText(WINDOW, int *, int *); /* and back */
+void SoftPad(WINDOW, unsigned char *); /* (compare.c) padding rows after lines, from a count for each line; NULL none */
 #endif
 /* ------------- editor prototypes ----------- */
 void CollapseTabs(WINDOW wnd);

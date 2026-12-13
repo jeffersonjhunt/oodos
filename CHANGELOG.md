@@ -3,6 +3,12 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
+- EDIT: Options, Wrap: Off, Soft or Hard. Soft folds a long line on the screen and leaves the file as it is, with `»` in
+  the right frame on each row that goes on; Compare keeps two soft-wrapped windows' lines level. Hard is Word wrap,
+  renamed. Off is the default (it was Word wrap); an `Edit.cfg` saved with Word wrap on reads as Hard.
+
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 
 The shell's line editing and history; most commands as programs on the card, with patterns; TREE, MOVE, ZIP and
