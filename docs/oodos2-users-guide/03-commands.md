@@ -456,8 +456,10 @@ Screen Font (PSF2) of code page 437's 256 characters, its size read from the fil
 names, on its line that starts `Licence:`; the licence's own text is beside the fonts, in `LICENSE.TXT` (or
 `OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. Fonts are made on another computer
 by OODOS's font tool, `tools/oo2font.py`, from BDF, PCF, OTB or PSF fonts
-([chapter 4](04-making-a-card.md#adding-commands-and-volumes)). The card carries OO Term (the console's font, from
-Terminus), VGA (the IBM PC's, the console's to OODOS 2.7), Spleen, Gohufont and Fixed.
+([chapter 4](04-making-a-card.md#adding-commands-and-volumes)). A family with more sizes than its line holds goes
+on over the next, its sizes under its first. The card carries OO Term (6x12, 8x14 and 8x16, the console's font, from
+Terminus), VGA (8x16, the IBM PC's, the console's to OODOS 2.7), Spleen (8x16), Unifont (8x16), Gohufont (6x11 and
+8x14), Cozette (8x13) and Fixed (ten sizes from 4x6 to 8x13).
 
 `FONT family [WxH]` makes that font the **console's**: the screen changes at once, every character in it. A family's
 name may hold spaces (`FONT OO Term`); the last word, if it is a size, is the size. With no size, the family's 8x16,
@@ -509,13 +511,16 @@ OODOS 2.9
 ```
 SYSTEM:/> FONT Gohufont
 SYSTEM:/> FONT
-Family    Sizes                  Licence
-Fixed     8x13                   Public domain
-Gohufont  6x11  8x14 (console)*  WTFPL
-OO Term   8x16*                  OFL-1.1 (Terminus)
-Spleen    8x16                   BSD-2-Clause
-VGA       8x16                   CC-BY-SA-4.0
-5 families, 6 fonts; * on the card
+Family    Sizes                                              Licence
+Cozette   8x13                                               MIT
+Fixed     4x6  5x7  5x8  6x9  6x10  6x12  6x13  7x13  7x14   Public domain
+          8x13
+Gohufont  6x11  8x14 (console)*                              WTFPL
+OO Term   6x12  8x14  8x16*                                  OFL-1.1 (Terminus)
+Spleen    8x16                                               BSD-2-Clause
+Unifont   8x16                                               OFL-1.1
+VGA       8x16                                               CC-BY-SA-4.0
+7 families, 19 fonts; * on the card
 SYSTEM:/> FONT -L
 Font   Family                            Size  Users
 $0200  OO Term                           8x16  0 built-in
@@ -1078,10 +1083,12 @@ SYSTEM:/
     |   +-- BASIC.APP/
     |   \-- EDIT.APP/
     +-- Fonts/
+    |   +-- Cozette/
     |   +-- Fixed/
     |   +-- Gohufont/
     |   +-- OO Term/
     |   +-- Spleen/
+    |   +-- Unifont/
     |   \-- VGA/
     \-- Help/
 SYSTEM:/> TREE APPS:/Notes -F

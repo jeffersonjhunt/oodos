@@ -1,0 +1,46 @@
+# The card's /System/Fonts (fonts/README.md; hw/future/font-manager.md, section 3), read by tools/mkfonts.py for
+# `make -C oodos2 card` and for the tests' cards (test/oo2/CMakeLists.txt), so both carry the same fonts.
+#
+# One file a line:  Family | its name in the family's folder | its source, from the repository's root | oo2font's options
+# A .PSF is made from its source by tools/oo2font.py, and its cell must be the one its name says; any other file is a
+# text (a licence, ABOUT.TXT), put on the card as ASCII. Every family has its fonts, its licence and our ABOUT.TXT.
+
+OO Term  | 6x12.PSF    | oodos2/fonts/ooterm/ter-u12n.bdf
+OO Term  | 8x14.PSF    | oodos2/fonts/ooterm/ter-u14n.bdf
+OO Term  | 8x16.PSF    | oodos2/fonts/ooterm/ooterm16.bin       | --raw 8x16
+OO Term  | OFL.TXT     | oodos2/fonts/ooterm/OFL.TXT
+OO Term  | ABOUT.TXT   | oodos2/fonts/ooterm/ABOUT.TXT
+
+VGA      | 8x16.PSF    | oo2/font/vga8x16.bin                   | --raw 8x16
+VGA      | LICENSE.TXT | oo2/font/LICENSE-CC-BY-SA-4.0.txt
+VGA      | ABOUT.TXT   | oodos2/fonts/vga/ABOUT.TXT
+
+Spleen   | 8x16.PSF    | oodos2/fonts/spleen/spleen-8x16.bdf
+Spleen   | LICENSE.TXT | oodos2/fonts/spleen/LICENSE
+Spleen   | ABOUT.TXT   | oodos2/fonts/spleen/ABOUT.TXT
+
+Gohufont | 6x11.PSF    | oodos2/fonts/gohufont/gohufont-uni-11.bdf
+Gohufont | 8x14.PSF    | oodos2/fonts/gohufont/gohufont-uni-14.bdf
+Gohufont | LICENSE.TXT | oodos2/fonts/gohufont/COPYING-LICENSE
+Gohufont | ABOUT.TXT   | oodos2/fonts/gohufont/ABOUT.TXT
+
+Fixed    | 4x6.PSF     | oodos2/fonts/fixed/4x6.bdf
+Fixed    | 5x7.PSF     | oodos2/fonts/fixed/5x7.bdf
+Fixed    | 5x8.PSF     | oodos2/fonts/fixed/5x8.bdf
+Fixed    | 6x9.PSF     | oodos2/fonts/fixed/6x9.bdf
+Fixed    | 6x10.PSF    | oodos2/fonts/fixed/6x10.bdf
+Fixed    | 6x12.PSF    | oodos2/fonts/fixed/6x12.bdf
+Fixed    | 6x13.PSF    | oodos2/fonts/fixed/6x13.bdf
+Fixed    | 7x13.PSF    | oodos2/fonts/fixed/7x13.bdf
+Fixed    | 7x14.PSF    | oodos2/fonts/fixed/7x14.bdf
+Fixed    | 8x13.PSF    | oodos2/fonts/fixed/8x13.bdf
+Fixed    | LICENSE.TXT | oodos2/fonts/fixed/COPYING
+Fixed    | ABOUT.TXT   | oodos2/fonts/fixed/ABOUT.TXT
+
+Cozette  | 8x13.PSF    | oodos2/fonts/cozette/cozette.bdf       | --size 8x13
+Cozette  | LICENSE.TXT | oodos2/fonts/cozette/LICENSE
+Cozette  | ABOUT.TXT   | oodos2/fonts/cozette/ABOUT.TXT
+
+Unifont  | 8x16.PSF    | oodos2/fonts/unifont/unifont-15.1.01.bdf | --size 8x16
+Unifont  | LICENSE.TXT | oodos2/fonts/unifont/OFL-1.1.txt
+Unifont  | ABOUT.TXT   | oodos2/fonts/unifont/ABOUT.TXT

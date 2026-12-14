@@ -91,7 +91,7 @@ oodos2/dflat/                    dflat basic helpview
 oodos2/edit/                     dflat helpview
 oodos2/Makefile                  @core
 oodos2/card/                     none
-oodos2/fonts/                    fonts build @core video dflat
+oodos2/fonts/                    fonts build @core video dflat font shell
 oo2/                             @all build
 
 # --- OODOS 2.x's tests
@@ -136,6 +136,7 @@ test/oo2/                        @all
 # --- the tools
 tools/read816.py                 read816 run
 tools/oo2font.py                 fonts @core
+tools/mkfonts.py                 fonts @core video dflat font shell
 tools/test_oo2font.py            fonts
 tools/test_oo2font/              fonts
 tools/test_read816.py            read816

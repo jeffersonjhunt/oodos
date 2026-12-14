@@ -1382,17 +1382,21 @@ TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
 TEST(font_lists_each_family_its_sizes_and_its_licence)
 {
     Shell m;
-    // Every card's /System/Fonts (test/oo2/CMakeLists.txt's FONT_FILES, as oodos2/Makefile's card): in name order,
-    // the sizes from each file's header, the licence from ABOUT.TXT's "Licence:" line; (milestone 2) the console's
-    // font marked, and a * after a size the video card holds (at boot the built-in alone, OO Term 8x16).
+    // Every card's /System/Fonts (oodos2/fonts/card.txt, as oodos2/Makefile's card): in name order, the sizes from
+    // each file's header, the licence from ABOUT.TXT's "Licence:" line; (milestone 2) the console's font marked, and a
+    // * after a size the video card holds (at boot the built-in alone, OO Term 8x16); (milestone 4) within 79
+    // columns, a family's sizes that don't fit going on over the next line.
     std::string o = m.com1("FONT");
-    CHECK(has(o, "\r\nFamily    Sizes            Licence\r\n"
-                 "Fixed     8x13             Public domain\r\n"
-                 "Gohufont  6x11  8x14       WTFPL\r\n"
-                 "OO Term   8x16 (console)*  OFL-1.1 (Terminus)\r\n"
-                 "Spleen    8x16             BSD-2-Clause\r\n"
-                 "VGA       8x16             CC-BY-SA-4.0\r\n"
-                 "5 families, 6 fonts; * on the card\r\n" + ROOT));
+    CHECK(has(o, "\r\nFamily    Sizes                                              Licence\r\n"
+                 "Cozette   8x13                                               MIT\r\n"
+                 "Fixed     4x6  5x7  5x8  6x9  6x10  6x12  6x13  7x13  7x14   Public domain\r\n"
+                 "          8x13\r\n"
+                 "Gohufont  6x11  8x14                                         WTFPL\r\n"
+                 "OO Term   6x12  8x14  8x16 (console)*                        OFL-1.1 (Terminus)\r\n"
+                 "Spleen    8x16                                               BSD-2-Clause\r\n"
+                 "Unifont   8x16                                               OFL-1.1\r\n"
+                 "VGA       8x16                                               CC-BY-SA-4.0\r\n"
+                 "7 families, 19 fonts; * on the card\r\n" + ROOT));
     // A family of our own: a copy of a font under another size's name is listed by its header's size; a file that
     // isn't a font is said, and left out; with no ABOUT.TXT, no licence; letters in either case in name order.
     for (const char *c : {"MKDIR \"/System/Fonts/aa Mine\"",
@@ -1401,8 +1405,8 @@ TEST(font_lists_each_family_its_sizes_and_its_licence)
         m.com1(c);
     o = m.com1("FONT");
     CHECK(has(o, "FONT: SYSTEM:/System/Fonts/aa Mine/8x8.PSF: not a PSF2 font\r\n"));
-    CHECK(has(o, "\r\nFamily    Sizes            Licence\r\naa Mine   8x16\r\nFixed     8x13 "));
-    CHECK(has(o, "6 families, 7 fonts; * on the card\r\n"));
+    CHECK(has(o, "\r\naa Mine   8x16\r\nCozette   8x13 "));
+    CHECK(has(o, "8 families, 20 fonts; * on the card\r\n"));
     // (milestone 2) A family not installed, and a switch FONT hasn't, are said.
     o = m.com1("FONT Nope");
     CHECK(has(o, "FONT: Nope 8x16: not installed (FONT lists the fonts)\r\n"));

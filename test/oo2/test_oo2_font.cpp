@@ -11,10 +11,25 @@
 
 #include "kernel_rig.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <sstream>
 #include <string>
 #include <vector>
+
+/// CHECK, and what was checked said when it fails.
+#define CHECK_MSG(cond, what)                                                                                       \
+    do                                                                                                              \
+    {                                                                                                               \
+        if (!(cond))                                                                                                \
+            std::printf("  (%s)\n", std::string(what).c_str());                                                     \
+        CHECK(cond);                                                                                                \
+    } while (0)
 
 #include "os.h"
 
@@ -54,6 +69,37 @@ namespace
         std::string c = cell;
         c.resize(6, ' ');
         return s + c + std::to_string(users);
+    }
+
+    /// The fonts the build put on the card (tools/mkfonts.py's folder, which mksyscard.py's --fonts copies): each
+    /// family's cells, "WxH", from its files' names.
+    std::map<std::string, std::set<std::string>> built_fonts()
+    {
+        std::map<std::string, std::set<std::string>> fonts;
+        for (const auto &fam : std::filesystem::directory_iterator(FONTS))
+        {
+            if (!fam.is_directory())
+                continue;
+            for (const auto &f : std::filesystem::directory_iterator(fam.path()))
+            {
+                const std::string n = f.path().filename().string();
+                if (n.size() > 4 && n.substr(n.size() - 4) == ".PSF")
+                    fonts[fam.path().filename().string()].insert(n.substr(0, n.size() - 4));
+            }
+        }
+        return fonts;
+    }
+
+    /// 1 if FONT -L's output o has a line for family at cell (the columns listed() makes).
+    bool on_card(const std::string &o, const std::string &family, const std::string &cell)
+    {
+        std::string name = family, c = cell;
+        name.resize(34, ' ');
+        c.resize(6, ' ');
+        for (size_t at = o.find(name); at != std::string::npos; at = o.find(name, at + 1))
+            if (at >= 7 && o.compare(at - 7, 1, "$") == 0 && o.compare(at + 34, 6, c) == 0)
+                return true;
+        return false;
     }
 
     /// A PSF2 file's glyphs as a text layer's font: 256 of 16 bytes, the rows below its height 0.
@@ -145,7 +191,7 @@ TEST(open_find_close_list_and_forget_and_a_programs_end_closes_its_fonts)
     CHECK(has(l, "3 fonts, 12 KB of card memory; 1 in use; the cache keeps 512 KB unused"));
     CHECK(m.card().handles() == KERNEL_HANDLES + 2);
     // The bytes on the card are the file's glyphs, each spread to 16 rows.
-    CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("gohufont-8x14.psf"));
+    CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("Gohufont/8x14.PSF"));
 }
 
 // With the budget at two fonts, four opened and closed in turn: the two opened least recently given up, the newest
@@ -216,7 +262,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
     CHECK(lacks(o, "FONT: "));
     m.frames();
     CHECK(m.tile(0) == 0x201);
-    const std::vector<uint8_t> font = card_font("gohufont-8x14.psf");
+    const std::vector<uint8_t> font = card_font("Gohufont/8x14.PSF");
     CHECK(m.card().handle_read(0x201, 0, 4096) == font);
     // The prompt's 'S', at its row's first cell, drawn in it: rows 14 and 15 empty.
     const std::string screen = m.rig.screen_text();
@@ -279,7 +325,7 @@ TEST(an_open_font_draws_text_and_is_a_layers_tile_and_one_not_open_is_refused)
     CHECK(m.tile(1) == 0x201);
     CHECK((m.card().peek(0x20) & 7) == VLT_TEXT80);
     // 'A' at (16, 32), 14 rows of Gohufont 8x14 in entry 1 on 0.
-    const std::vector<uint8_t> font = card_font("gohufont-8x14.psf");
+    const std::vector<uint8_t> font = card_font("Gohufont/8x14.PSF");
     unsigned wrong = 0;
     for (unsigned y = 0; y < 14; ++y)
     {
@@ -318,8 +364,10 @@ TEST(font_p_preloads_font_c_sets_the_budget_and_the_list_marks_the_card)
     CHECK(has(o, "FONT: -C takes a size in KB, 0-2048"));
 }
 
-// FONTS, the demonstration: every installed font drawn, then the display given back at a key, and the fonts it drew
-// kept on the card, unused. Guards the demonstration failing to run.
+// FONTS, the demonstration: every installed font drawn, a page at a time (each cleared first), a key for the next,
+// then the display given back at a key after the last, and the fonts it drew kept on the card, unused: every font the
+// build put on the card. Guards the demonstration failing to run, stopping at the first page, or leaving the page
+// before's fonts under a shorter last page.
 TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
 {
     Apps m;
@@ -328,16 +376,113 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
         m.rig.run_for(ms(10));
     m.frames();
     CHECK(m.card().peek(0x10) == VLT_BITMAP640);
-    m.rig.run_for(ms(300));
-    m.rig.type("x");
-    REQUIRE(prompt(m));
+    // FONTS's pages, laid out as it lays them (a family's sizes narrowest first, the families in name order): each
+    // font its label's 16 rows, its own height and 6 more, from row 40 until the next would reach row 456.
+    std::vector<std::pair<std::string, std::vector<std::pair<unsigned, unsigned>>>> order;
+    for (const auto &[family, cells] : built_fonts())
+    {
+        std::vector<std::pair<unsigned, unsigned>> wh;
+        for (const std::string &c : cells)
+            wh.emplace_back(std::stoul(c), std::stoul(c.substr(c.find('x') + 1)));
+        std::sort(wh.begin(), wh.end());
+        order.emplace_back(family, wh);
+    }
+    auto upper = [](std::string t) {
+        for (char &c : t)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return t;
+    };
+    std::sort(order.begin(), order.end(), [&](const auto &a, const auto &b) { return upper(a.first) < upper(b.first); });
+    unsigned pages = 1, y = 40;
+    for (const auto &f : order)
+        for (const auto &[w, h] : f.second)
+        {
+            if (y + 16 + h + 6 > 480 - 24)
+                pages++, y = 40;
+            y += 16 + h + 6;
+        }
+    // A key a page; the last page blank below its last font down to its last line (nothing of the page before left
+    // there), and a key after it ends FONTS.
+    bool back = false;
+    for (unsigned page = 1; page <= pages + 1 && !back; ++page)
+    {
+        m.rig.run_for(ms(3000));
+        if (page == pages)
+        {
+            const std::vector<uint8_t> below = m.card().handle_read(VID_SURF_FIRST, y * W, (480 - 24 - y) * W);
+            CHECK(below == std::vector<uint8_t>(below.size(), 0));
+        }
+        m.rig.type("x");
+        back = m.until(PROMPT, 5000);
+        CHECK(back == (page == pages));
+    }
+    REQUIRE(back);
     CHECK(lacks(m.out, "FONTS: "));
     m.frames();
     CHECK(m.tile(0) == 0x200);
     const std::string o = m.run("FONT -L");
-    for (const char *f : {"Fixed", "Gohufont", "Spleen", "VGA"})
-        CHECK(o.find(f) != std::string::npos);
-    CHECK(has(o, "6 fonts, 24 KB of card memory; 1 in use; the cache keeps 512 KB unused"));
+    unsigned fonts = 0;
+    for (const auto &[family, cells] : built_fonts())
+    {
+        for (const std::string &cell : cells)
+            CHECK_MSG(on_card(o, family, cell), family + " " + cell);
+        fonts += static_cast<unsigned>(cells.size());
+    }
+    // Every font the build made is on the card (OO Term 8x16 the built-in), one in use: the console's.
+    CHECK(has(o, std::to_string(fonts) + " fonts, " + std::to_string(4 * fonts) +
+                     " KB of card memory; 1 in use; the cache keeps 512 KB unused"));
+}
+
+// (Milestone 4, the curated set) Every font on the card, found by reading SYSTEM:/System/Fonts on the machine (FNTT
+// each), opens by FNT_OPEN with its family and cell, and its glyphs on the video card are its file's; the fonts found
+// are those the build made (tools/mkfonts.py from oodos2/fonts/card.txt), and FONT's list has each family with each
+// of its sizes. Guards a font of the set that the kernel refuses or loads wrong, one left off the card, and one FONT
+// doesn't list.
+TEST(every_font_on_the_card_opens_and_is_in_fonts_list)
+{
+    Apps m;
+    const std::string o = m.run("FNTT each");
+    CHECK(has(o, "fntt: done"));
+    std::map<std::string, std::set<std::string>> found;
+    std::istringstream lines(o);
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.rfind("fntt: each ", 0) != 0 || line.rfind("fntt: each end", 0) == 0)
+            continue;
+        std::istringstream w(line.substr(11));
+        std::string cell, family;
+        unsigned e = 99, font = 0, fw = 0, fh = 0;
+        w >> cell >> e >> font >> fw >> fh;
+        std::getline(w >> std::ws, family);
+        const std::string what = family + " " + cell;
+        CHECK_MSG(e == 0, what);
+        CHECK_MSG(cell == std::to_string(fw) + "x" + std::to_string(fh), what);
+        if (e == 0)
+            CHECK_MSG(m.card().handle_read(font, 0, 4096) == card_font(family + "/" + cell + ".PSF"), what);
+        found[family].insert(cell);
+    }
+    const std::map<std::string, std::set<std::string>> built = built_fonts();
+    CHECK(!built.empty());
+    CHECK(found == built);
+    // FONT's list: a line a family, its sizes among the words after its name, and on the lines under it that go on
+    // with them (begun by spaces).
+    const std::string l = m.run("FONT");
+    for (const auto &[family, cells] : built)
+    {
+        const size_t at = l.find("\r\n" + family + "  ");
+        CHECK_MSG(at != std::string::npos, family);
+        if (at == std::string::npos)
+            continue;
+        size_t end = l.find("\r\n", at + 2);
+        while (end != std::string::npos && l.compare(end + 2, 1, " ") == 0)
+            end = l.find("\r\n", end + 2);
+        const std::string row = l.substr(at + 2, end - at - 2);
+        for (const std::string &cell : cells)
+            CHECK_MSG(row.find(" " + cell) != std::string::npos, family + " " + cell);
+    }
 }
 
 // (Milestone 3) FONT -I installs a font file as a family's <W>x<H>.PSF, its size from its header, with the licence's file
@@ -367,7 +512,7 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     CHECK(lacks(o, "FONT: "));
     m.frames();
     CHECK(m.tile(0) == 0x201);
-    CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("spleen-8x16.psf"));
+    CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("Spleen/8x16.PSF"));
 
     // The console's font: not removed, not replaced; nor the built-in.
     o = m.run("FONT -R My Font 8x16");
@@ -386,7 +531,7 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     CHECK(has(o, "Installed My Font 8x16"));
     o = m.run("FONT My Font");
     m.frames();
-    CHECK(m.card().handle_read(m.tile(0), 0, 4096) == card_font("vga.psf"));
+    CHECK(m.card().handle_read(m.tile(0), 0, 4096) == card_font("VGA/8x16.PSF"));
     o = m.run("FONT OO Term");
     o = m.run("FONT -R My Font 8x16");
     CHECK(has(o, "Removed My Font 8x16"));

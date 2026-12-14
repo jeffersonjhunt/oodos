@@ -36,6 +36,12 @@ release in Gitea; the cards are on the assets site.
   layer set, 306 ms to 141 ms on the emulator), and 4 KB of card memory and a surface less while it runs. `FONT -I
   file family [licence]` installs a font file (checked, refused if the system wouldn't load it) and `FONT -R family
   [WxH]` removes a size or a family; neither touches the console's font, one in use or the built-in.
+- **The whole font set** (oodos#6): every font of the owner's set that OODOS loads (8 wide or narrower, 16 high or
+  shorter, nearly all of code page 437) is on the card, 19 fonts in 7 families: OO Term gains 6x12 and 8x14 (from
+  Terminus), Fixed nine more sizes from 4x6 to 7x14, and two new families, Cozette 8x13 (MIT) and Unifont 8x16 (GNU
+  Unifont, under the OFL), each with its licence and credit. EDIT's and Basic's Font lists gain Unifont. `FONT`'s list
+  keeps within 79 columns, a family's sizes going on over the next line when they don't fit; `FONTS` shows the fonts a
+  page at a time, a key for the next. `oodos2/fonts/card.txt` lists the card's fonts, for the card and the tests alike.
 - **HELP's contents, laid out as its index:** the system's book's first page lists the topics by chapter, as links,
   then every command's name in four columns, as text, so the commands no longer count against a page's 50 links (21
   now, where there were 50); `HELP -T` writes it on one screen, then the books on one line. The index's Topics no
