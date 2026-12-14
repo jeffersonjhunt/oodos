@@ -308,6 +308,8 @@ struct fs_trunc {               /* FS_TRUNCATE */
     uint16_t len, handle;
     uint32_t length;
 };
+/* FS_SETINFO sets only the description's fields which names (FSW_); any other is ignored, whatever it holds, and the
+ * call still returns 0. */
 struct fs_info {                /* FS_INFO, FS_SETINFO, FS_READDIR */
     uint16_t len;
     uint16_t handle;            /* in: the handle (FS_READDIR's folder; FS_INFO's and FS_SETINFO's when path is 0) */
@@ -463,6 +465,8 @@ struct vid_range {              /* VID_PALSET, VID_PALGET (2-byte 0x0RGB entries
     uint16_t len, first, count;
     void *buf;                  /* count entries (not crossing a bank) */
 };
+/* VID_LAYER writes only what which names (VLW_); a field it doesn't name is ignored, whatever it holds (config, the
+ * scrolls and palofs must still be in range), and the call still returns 0. */
 struct vid_layer {              /* VID_LAYER */
     uint16_t len, layer;        /* layer: 0 or 1 */
     uint16_t which, flags;      /* VLW_, VLF_ */
@@ -471,6 +475,9 @@ struct vid_layer {              /* VID_LAYER */
     uint16_t hscroll, vscroll;  /* 0-1,023 */
     uint16_t palofs;            /* 0-255 */
 };
+/* VID_DISPLAY writes only what which names (VDW_); a field it doesn't name is ignored, whatever it holds (border must
+ * still be in range), and the call still returns 0: sprimg set with which = VDW_SPRITES alone sets no image surface,
+ * and the sprites show nothing. Name VDW_SPRIMG too. */
 struct vid_display {            /* VID_DISPLAY */
     uint16_t len, which, flags; /* VDW_, VDF_ */
     uint16_t border;            /* a palette index */
@@ -661,6 +668,8 @@ struct in_status {              /* IN_STATUS */
     uint8_t devices, pads, mods, mbuttons, game, flags; /* flags: ISF_ */
     uint8_t paddle[4];
 };
+/* IN_CONFIG sets only what which names (ICW_); a field it doesn't name is not set, whatever it holds (though every
+ * field must be in range), and every field comes back as it is now. */
 struct in_config {              /* IN_CONFIG: which names what is set; every field comes back as it is now */
     uint16_t len, which;        /* ICW_ */
     uint8_t repeat, layout, leds, mouse;
