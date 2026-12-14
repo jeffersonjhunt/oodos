@@ -224,7 +224,9 @@ static void near collect_events(void)
 {
     static int ShiftKeys = 0;
 	int sk;
+#ifndef OODOS2
     struct tm *now;
+#endif
     static BOOL flipflop = FALSE;
     int hr;
 
@@ -235,6 +237,28 @@ static void near collect_events(void)
 #endif
     /* -------- test for a clock event (one/second) ------- */
     if (timed_out(clocktimer))    {
+#ifdef OODOS2
+        /* (the OO-2's port) the hour and minute from the clock as OODOS
+           has them (port/oo2dos.c), and their digits put by hand: with
+           localtime(time(NULL)) and sprintf's "%2d:%02d" (its widths read
+           by strtol, its digits by 32-bit division) the tick took some
+           12 ms of the machine's, now 4, and a key typed meanwhile waited
+           for it; blank if the clock can't be read */
+        int hr24, mn;
+        if (dfp_clock(&hr24, &mn))    {
+            hr = hr24 > 12 ? hr24 - 12 : hr24;
+            if (hr == 0)
+                hr = 12;
+            time_string[0] = hr > 9 ? '1' : ' ';
+            time_string[1] = '0' + hr % 10;
+            time_string[2] = ':';
+            time_string[3] = '0' + mn / 10;
+            time_string[4] = '0' + mn % 10;
+            strcpy(time_string+5, hr24 > 11 ? "pm " : "am ");
+        }
+        else
+            strcpy(time_string, "        ");
+#else
         /* ----- get the current time ----- */
         time_t t = time(NULL);
         now = localtime(&t);
@@ -245,6 +269,7 @@ static void near collect_events(void)
             hr = 12;
         sprintf(time_string, "%2d:%02d", hr, now->tm_min);
         strcpy(time_string+5, now->tm_hour > 11 ? "pm " : "am ");
+#endif
         /* ------- blink the : at one-second intervals ----- */
         if (flipflop)
             *(time_string+2) = ' ';

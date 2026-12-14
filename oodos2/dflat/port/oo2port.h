@@ -59,6 +59,7 @@ int dfp_timer_ticks(void);              /* (message.c) the ticks until D-Flat's 
 unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
 void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
 int dfp_busy(int on);                   /* the pointer an hourglass (1) or the arrow (0); the setting before */
+int dfp_clock(int *hour, int *minute);  /* (port/oo2dos.c) the clock's hour (0-23) and minute: 1, or 0 */
 
 /* ---- a faster strlen and strncpy (port/oo2str.s): the same functions, some three times quicker than the library's ---- */
 size_t dfp_strlen(const char *s);
