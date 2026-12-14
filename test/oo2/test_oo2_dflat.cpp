@@ -4176,6 +4176,440 @@ TEST(edit_compare_times_on_two_thousand_line_texts_said)
     }
 }
 
+// ---- EDIT's Wrap (oodos#11) ----------------------------------------------------------------------------------------
+//
+// Options, Wrap: Off, Soft or Hard. Soft folds a long line over rows at the window's width (EDIT's maximized window:
+// 76 columns, from 2; side by side: 37, from 2 and from 41), breaking after the last blank that fits (a word longer
+// than a row cut at the edge); each row that goes on below has » (CP437 $AF) in the right frame, unless the scroll
+// bar's arrow or box is there. Docs/NOTICE.TXT is the card's notice, NOTICE.BAK it with line 2 changed and longer.
+
+namespace
+{
+    constexpr unsigned SOFT_W = 76, HALF_W = 37;
+
+    /// Options, Wrap, and its item by its letter (O, S or H).
+    void wrap(Demo &m, uint8_t letter)
+    {
+        m.alt(U_O);
+        m.find("Save options", 2);
+        m.key(U_W);
+        m.find("Hard (as you type)", 2);
+        m.key(letter);
+        REQUIRE(m.gone("Hard (as you type)", 2));
+    }
+    /// A line's rows as soft wrap folds it at width w: each up to w characters, the blank it breaks after with it.
+    std::vector<std::string> fold(const std::string &l, unsigned w)
+    {
+        std::vector<std::string> rows;
+        size_t s = 0;
+        for (;;)
+        {
+            if (l.size() - s < w)
+            {
+                rows.push_back(l.substr(s));
+                return rows;
+            }
+            size_t e = s + w;
+            for (size_t i = s + w; i-- > s;)
+                if (l[i] == ' ' || l[i] == '\t')
+                {
+                    e = i + 1;
+                    break;
+                }
+            rows.push_back(l.substr(s, e - s));
+            s = e;
+        }
+    }
+    std::string rtrim(std::string s)
+    {
+        while (!s.empty() && s.back() == ' ')
+            s.pop_back();
+        return s;
+    }
+    /// A text file's lines (LF or CR LF ended).
+    std::vector<std::string> lines_of(const std::vector<uint8_t> &b)
+    {
+        std::vector<std::string> l;
+        std::string cur;
+        for (uint8_t c : b)
+            if (c == '\n')
+            {
+                l.push_back(cur);
+                cur.clear();
+            }
+            else if (c != '\r')
+                cur += static_cast<char>(c);
+        if (!cur.empty())
+            l.push_back(cur);
+        return l;
+    }
+    std::string crlf(const std::vector<std::string> &l)
+    {
+        std::string s;
+        for (const std::string &x : l)
+            s += x + "\r\n";
+        return s;
+    }
+    /// The status bar's position, as EDIT writes it.
+    std::string pos(unsigned line, unsigned col)
+    {
+        char b[32];
+        std::snprintf(b, sizeof b, "Line: %4u  Col: %3u", line, col);
+        return b;
+    }
+    bool is_mark(uint8_t c) { return c == 0xAF; }
+    bool covers_mark(uint8_t c) { return c == 0x1E || c == 0x1F || c == 0xB2; } // the scroll bar's arrows and box
+    /// `L` shown folded from row `y`, text at column x0, w wide: why not, or empty. With `pads`, after each line the
+    /// rows of padding pads[i] says, blank and unmarked.
+    std::string folded(Demo &m, const std::vector<std::string> &L, unsigned y, unsigned x0, unsigned w,
+                       const std::vector<unsigned> &pads = {})
+    {
+        for (size_t i = 0; i < L.size() && y < 28; ++i)
+        {
+            const std::vector<std::string> rows = fold(L[i], w);
+            for (size_t k = 0; k < rows.size() && y < 28; ++k, ++y)
+            {
+                const std::string got = rtrim(m.row(y).substr(x0, w));
+                const uint8_t c = static_cast<uint8_t>(m.cell(x0 + w, y) & 0xFF);
+                if (got != rtrim(rows[k]))
+                    return "row " + std::to_string(y) + " is \"" + got + "\", not \"" + rtrim(rows[k]) + "\"";
+                if (k + 1 < rows.size() ? !is_mark(c) && !covers_mark(c) : is_mark(c))
+                    return "row " + std::to_string(y) + "'s frame mark is wrong";
+            }
+            for (unsigned p = 0; i < pads.size() && p < pads[i] && y < 28; ++p, ++y)
+                if (!rtrim(m.row(y).substr(x0, w)).empty() || is_mark(static_cast<uint8_t>(m.cell(x0 + w, y))) ||
+                    marked(mark(m, x0 - 1, y)))
+                    return "row " + std::to_string(y) + " isn't a blank padding row";
+        }
+        return "";
+    }
+    bool shows(Demo &m, const char *what, const std::vector<std::string> &L, unsigned y, unsigned x0, unsigned w,
+               const std::vector<unsigned> &pads = {})
+    {
+        std::string why;
+        const bool ok = m.wait([&] { return (why = folded(m, L, y, x0, w, pads)).empty(); });
+        if (!ok)
+        {
+            std::printf("  %s: %s\n", what, why.c_str());
+            m.dump();
+        }
+        return ok;
+    }
+} // namespace
+
+// Guards soft wrap's folding and its cursor: Off at first (a long line one row, nothing on the status bar); Soft folds
+// every line at the last blank that fits, marked », the status bar's right end "Wrap: soft"; Line and Col the file's;
+// Down and Up by a row; End to the row's end, again to the line's; Home to the row's start, again to the line's; a key
+// typed into a folded line folds it again; and the file saved holds only what was typed, no line ends of the folds.
+TEST(edit_soft_wrap_folds_long_lines_moves_by_rows_and_saves_the_lines_as_they_were)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/NOTICE.TXT", first, status, "Third-party");
+    std::vector<std::string> L = lines_of(m.system_file("Docs/NOTICE.TXT"));
+    REQUIRE(L.size() == 5);
+    CHECK(m.row_lacks(status, "Wrap:", 0));
+    CHECK(m.row_has(first + 1, L[1].substr(0, 30))); // off: line 2 on the next row
+    CHECK(m.row(first + 1).find(L[1].substr(0, 30)) == 2);
+
+    wrap(m, U_S);
+    CHECK(m.row_has(status, "Wrap: soft"));
+    CHECK(shows(m, "the notice folded", L, first, 2, SOFT_W));
+    const std::vector<std::string> r1 = fold(L[0], SOFT_W), r2 = fold(L[1], SOFT_W);
+    REQUIRE(r1.size() == 2);
+    REQUIRE(r2.size() == 2);
+
+    // the cursor: by rows, the status bar's the file's line and column
+    m.with(U_LCTRL, U_HOME);
+    m.key(U_DOWN);
+    CHECK(m.row_has(status, pos(1, static_cast<unsigned>(r1[0].size()) + 1)));
+    m.key(U_DOWN);
+    CHECK(m.row_has(status, pos(2, 1)));
+    m.key(U_END);
+    CHECK(m.row_has(status, pos(2, static_cast<unsigned>(r2[0].size()))));
+    m.key(U_END);
+    CHECK(m.row_has(status, pos(2, static_cast<unsigned>(L[1].size()) + 1)));
+    m.key(U_HOME);
+    CHECK(m.row_has(status, pos(2, static_cast<unsigned>(r2[0].size()) + 1)));
+    m.key(U_HOME);
+    CHECK(m.row_has(status, pos(2, 1)));
+    m.key(U_UP);
+    CHECK(m.row_has(status, pos(1, static_cast<unsigned>(r1[0].size()) + 1)));
+
+    // typed into line 1, folded again; at line 5's end
+    m.with(U_LCTRL, U_HOME);
+    for (int i = 0; i < 10; ++i)
+        m.key(U_RIGHT);
+    m.type("XYZ ");
+    L[0].insert(10, "XYZ ");
+    CHECK(shows(m, "line 1 folded again after typing", L, first, 2, SOFT_W));
+    CHECK(m.row_has(status, pos(1, 15)));
+    // Undo and Redo: the line as it was and back, the cursor with it
+    std::vector<std::string> before = L;
+    before[0].erase(10, 4);
+    undo(m);
+    CHECK(shows(m, "line 1 after Undo", before, first, 2, SOFT_W));
+    CHECK(m.row_has(status, pos(1, 11)));
+    redo(m);
+    CHECK(shows(m, "line 1 after Redo", L, first, 2, SOFT_W));
+    // Del at line 3's end: lines 3 and 4 one line, folded as one; Undo: two again
+    m.with(U_LCTRL, U_HOME);
+    for (size_t r = 0; r < fold(L[0], SOFT_W).size() + fold(L[1], SOFT_W).size(); ++r)
+        m.key(U_DOWN);
+    CHECK(m.row_has(status, pos(3, 1)));
+    m.key(U_END);
+    m.key(U_END);
+    m.key(U_DEL);
+    std::vector<std::string> joined = L;
+    joined[2] += joined[3];
+    joined.erase(joined.begin() + 3);
+    CHECK(shows(m, "lines 3 and 4 joined", joined, first, 2, SOFT_W));
+    undo(m);
+    CHECK(shows(m, "lines 3 and 4 apart again", L, first, 2, SOFT_W));
+    m.with(U_LCTRL, U_END);
+    m.key(U_END);
+    m.type(" (soft)");
+    L[4] += " (soft)";
+    CHECK(shows(m, "line 5 typed at", L, first, 2, SOFT_W));
+    m.with(U_LCTRL, U_S);
+    REQUIRE(m.row_lacks(status, "*"));
+    edit_quit(m, false);
+    const std::vector<uint8_t> got = m.system_file("Docs/NOTICE.TXT");
+    CHECK(std::string(got.begin(), got.end()) == crlf(L));
+}
+
+// Guards a block marked across a fold: coloured on both rows, copied as the file's text (no line end at the fold) and
+// pasted; and Find matching text across a fold.
+TEST(edit_soft_wrap_marks_copies_and_finds_text_across_a_fold)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/NOTICE.TXT", first, status, "Third-party");
+    std::vector<std::string> L = lines_of(m.system_file("Docs/NOTICE.TXT"));
+    wrap(m, U_S);
+    REQUIRE(shows(m, "the notice folded", L, first, 2, SOFT_W));
+    const std::vector<std::string> r1 = fold(L[0], SOFT_W);
+    const uint8_t plain = static_cast<uint8_t>(m.cell(2, first + 2) >> 8);
+
+    // from 6 before line 1's first row's end, 12 to the right: over the fold
+    m.with(U_LCTRL, U_HOME);
+    m.key(U_END);
+    for (int i = 0; i < 5; ++i)
+        m.key(U_LEFT);
+    const unsigned a = static_cast<unsigned>(r1[0].size()) - 6;
+    CHECK(m.row_has(status, pos(1, a + 1)));
+    shifted(m, U_RIGHT, 12);
+    CHECK(m.row_has(status, pos(1, a + 13)));
+    CHECK(m.attr(2 + a, first, static_cast<uint8_t>(m.cell(2, first + 1) >> 8)));
+    CHECK(static_cast<uint8_t>(m.cell(2, first + 1) >> 8) != plain);
+    CHECK(m.attr(2, first + 2, plain));
+    m.with(U_LCTRL, U_C);
+    m.with(U_LCTRL, U_END);
+    m.key(U_END);
+    m.key(U_ENTER);
+    m.with(U_LCTRL, U_V);
+    L.push_back(L[0].substr(a, 12));
+    CHECK(shows(m, "the block pasted as a line of its own", L, first, 2, SOFT_W));
+
+    // Find: text over line 2's fold, from the top
+    m.with(U_LCTRL, U_HOME);
+    const std::vector<std::string> r2 = fold(L[1], SOFT_W);
+    const std::string over = r2[0].substr(r2[0].size() - 6) + r2[1].substr(0, 4);
+    find_dialog(m);
+    m.type(over + "\r");
+    CHECK(m.row_has(status, "Line:    2"));
+    CHECK(static_cast<uint8_t>(m.cell(2, first + 3) >> 8) != plain);  // the match's end, on line 2's second row
+    m.with(U_LCTRL, U_S);
+    REQUIRE(m.row_lacks(status, "*"));
+    edit_quit(m, false);
+    const std::vector<uint8_t> got = m.system_file("Docs/NOTICE.TXT");
+    CHECK(std::string(got.begin(), got.end()) == crlf(L));
+}
+
+// Guards Hard, today's Word wrap renamed: a line typed past the window's edge broken at a blank, the break saved in
+// the file; and Save options keeping each choice for the next time EDIT starts (Hard, the value Word wrap on had, so
+// an Edit.cfg saved before Soft reads as Hard), the status bar saying which.
+TEST(edit_hard_wrap_breaks_lines_as_typed_and_save_options_keeps_the_wrap)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    wrap(m, U_H);
+    CHECK(m.row_has(status, "Wrap: hard"));
+    m.with(U_LCTRL, U_END);
+    m.key(U_ENTER);
+    const std::string typed = "Typing past the window's edge with Hard wrap on breaks the line at the last space, "
+                              "and the break is saved.";
+    m.type(typed);
+    const unsigned y = m.find("Typing past", first);
+    CHECK(m.row_has(y + 1, "and the break is saved."));
+    m.with(U_LCTRL, U_S);
+    REQUIRE(m.row_lacks(status, "*"));
+    for (const char c : {'H', 'S', 'O'})
+    {
+        if (c != 'H')
+            wrap(m, c == 'S' ? U_S : U_O);
+        m.alt(U_O);
+        m.find("Save options", 2);
+        m.key(U_S);
+        REQUIRE(m.gone("Save options", 2));
+        edit_quit(m, false);
+        edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+        if (c == 'O')
+            CHECK(m.row_lacks(status, "Wrap:", 1000));
+        else
+            CHECK(m.row_has(status, c == 'S' ? "Wrap: soft" : "Wrap: hard"));
+        m.alt(U_O);
+        m.find("Save options", 2);
+        m.key(U_W);
+        const unsigned off = m.find("Off", 2), item = m.find(c == 'O' ? "Off" : c == 'S' ? "Soft (" : "Hard (", 2);
+        CHECK(static_cast<uint8_t>(m.cell(m.col(item, c == 'O' ? "Off" : c == 'S' ? "Soft (" : "Hard (") - 2, item)) != ' ');
+        (void) off;
+        m.key(U_ESC);
+        m.key(U_ESC);
+        m.rig.run_for(ms(500));
+    }
+    edit_quit(m, false);
+    const std::vector<std::string> L = lines_of(m.system_file("Docs/hello.txt"));
+    CHECK(L.size() == 4); // the two lines, and the typed one broken in two
+    if (L.size() == 4)
+    {
+        // (D-Flat's word wrap, as it was: the blank it broke at moved to the new line's end)
+        const bool whole = rtrim(L[2]) + " " + rtrim(L[3]) == typed;
+        if (!whole)
+            std::printf("  [%s] [%s]\n", L[2].c_str(), L[3].c_str());
+        CHECK(whole);
+    }
+}
+
+// Guards Compare with soft wrap: lines kept level, the side whose line takes fewer rows padded with blank rows beside
+// the other's (unmarked, no » ); the changed line marked on its first row only; Next difference; and Copy to the
+// right, after which the two are alike and unpadded.
+TEST(edit_compare_with_soft_wrap_pads_the_shorter_side_to_keep_lines_level)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/NOTICE.BAK Docs/NOTICE.TXT", first, status, "Third-party");
+    m.find("NOTICE.TXT", 2, 15000);
+    m.rig.run_for(ms(300));
+    const std::vector<std::string> A = lines_of(m.system_file("Docs/NOTICE.TXT")),
+                                   B = lines_of(m.system_file("Docs/NOTICE.BAK"));
+    wrap(m, U_S);
+    m.alt(U_W);
+    m.find("Tile side by side", 2);
+    m.key(U_M);
+    m.find("Compare NOTICE.TXT with:", 2);
+    compare_ok(m, status, 1);
+    CHECK(m.row_has(status, "Wrap: soft"));
+    std::vector<unsigned> pa(A.size()), pb(B.size());
+    for (size_t i = 0; i < A.size(); ++i)
+    {
+        const size_t na = fold(A[i], HALF_W).size(), nb = fold(B[i], HALF_W).size();
+        pa[i] = nb > na ? static_cast<unsigned>(nb - na) : 0;
+        pb[i] = na > nb ? static_cast<unsigned>(na - nb) : 0;
+    }
+    REQUIRE(pa[1] > 0); // line 2 takes more rows on the right
+    CHECK(shows(m, "the left, padded", A, first, 2, HALF_W, pa));
+    CHECK(shows(m, "the right, padded", B, first, 41, HALF_W, pb));
+    const unsigned l2 = first + static_cast<unsigned>(fold(A[0], HALF_W).size());
+    // the changed line's rows marked on both sides, as the screens show; the padding row beside them not
+    for (unsigned k = 0; k < fold(A[1], HALF_W).size(); ++k)
+        CHECK(mark(m, 1, l2 + k) == '*');
+    for (unsigned k = 0; k < fold(B[1], HALF_W).size(); ++k)
+        CHECK(mark(m, 40, l2 + k) == '*');
+    m.alt(U_ALTDN);
+    CHECK(m.row_has(status, "Difference 1 of 1"));
+    CHECK(m.row_has(status, "Li:2 Co:1"));
+    alt_shift(m, U_RIGHT);
+    CHECK(m.row_has(status, "No differences"));
+    CHECK(shows(m, "the right, as the left", A, first, 41, HALF_W));
+    CHECK(shows(m, "the left, unpadded", A, first, 2, HALF_W));
+    edit_quit_unsaved(m);
+}
+
+// Guards Compare's stepping and scrolling together with soft wrap on long texts (Docs/Cmp/wrapa.txt and wrapb.txt):
+// each difference's first rows level, and Page Down in one window bringing the other's matching line level beside it.
+TEST(edit_compare_with_soft_wrap_steps_and_scrolls_the_windows_level)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/Cmp/wrapa.txt Docs/Cmp/wrapb.txt", first, status, "Line 1 is long");
+    m.find("wrapb.txt", 2, 15000);
+    m.rig.run_for(ms(300));
+    wrap(m, U_S);
+    m.alt(U_W);
+    m.find("Tile side by side", 2);
+    m.key(U_M);
+    m.find("Compare wrapb.txt with:", 2);
+    compare_ok(m, status, 2);
+    auto level = [&](const char *left, const char *right) {
+        return until(m, left, [&] {
+            for (unsigned y = 3; y < 28; ++y)
+                if (m.row(y).find(left) == 2)
+                    return m.row(y).find(right, 41) == 41;
+            return false;
+        });
+    };
+    m.alt(U_ALTDN);
+    CHECK(m.row_has(status, "Difference 1 of 2"));
+    CHECK(level("Line 9 is long", "Line 9 is long"));
+    m.alt(U_ALTDN);
+    CHECK(m.row_has(status, "Difference 2 of 2"));
+    CHECK(level("Line 30 was changed", "Line 30 of the wrap"));
+    m.alt(U_ALTUP);
+    CHECK(m.row_has(status, "Difference 1 of 2"));
+    m.with(U_LCTRL, U_HOME);
+    for (int i = 0; i < 3; ++i)
+    {
+        m.key(U_PGDN);
+        m.rig.run_for(ms(500));
+    }
+    // whatever line starts the left window's top row now, its partner beside it
+    bool ok = false;
+    m.wait([&] {
+        for (unsigned y = 3; y < 28 && !ok; ++y)
+        {
+            const std::string r = m.row(y);
+            if (r.compare(2, 5, "Line ") == 0 && !marked(mark(m, 1, y)))
+            {
+                const std::string head = r.substr(2, r.find(' ', 7) - 2 + 1);
+                ok = r.find(head, 41) == 41;
+                if (!ok)
+                    return false;
+            }
+        }
+        return ok;
+    });
+    if (!ok)
+        m.dump();
+    CHECK(ok);
+    edit_quit(m, false);
+}
+
+// A measurement, not a check: Page Down over Docs/Cmp/long.txt (60 lines of some 200 bytes), a full screen drawn
+// again, with wrapping off and with soft wrap (every row a fold).
+TEST(edit_soft_wrap_redraw_time_said)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/Cmp/long.txt", first, status, "Line 1 is long");
+    for (const bool soft : {false, true})
+    {
+        if (soft)
+            wrap(m, U_S);
+        m.with(U_LCTRL, U_HOME);
+        REQUIRE(m.row_has(status, pos(1, 1)));
+        m.rig.run_for(ms(500));
+        const unsigned long t = m.now();
+        m.key(U_PGDN);
+        REQUIRE(m.row_lacks(status, pos(1, 1)));
+        REQUIRE(m.wait([&] { return m.row(first).find("Line 1 is") == std::string::npos; }));
+        m.took(soft ? "Page Down, a screen of folded lines drawn (soft wrap)" : "Page Down, a screen drawn (wrap off)",
+               t);
+    }
+    edit_quit(m, false);
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

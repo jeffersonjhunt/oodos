@@ -12,7 +12,10 @@ into a folder:
 - and for EDIT's limit on a file, 64,000 bytes: size61440.txt, size61441.txt, size63999.txt, size64000.txt and
   size64001.txt, of those sizes, lines of 64 bytes ended by CR LF, numbered (so that one dropped or cut shows), the last
   line shorter; and tabsover.txt, 1,000 lines of 40 tabs and a letter (43,000 bytes), over what EDIT's window holds,
-  65,000 bytes, once its tabs are expanded at any width from 2.
+  65,000 bytes, once its tabs are expanded at any width from 2;
+- and for EDIT's soft wrap (oodos#11): wrapa.txt and wrapb.txt, 60 lines, every fourth long enough to fold, b with
+  line 9 made longer (more rows) and line 30 changed; and long.txt, 60 lines of some 200 bytes, a screen of folded
+  lines for the time a redraw takes.
 """
 import os
 import sys
@@ -56,6 +59,16 @@ def main():
     write(os.path.join(out, "big1.txt"), big)
     write(os.path.join(out, "big2.txt"),
           ["Line %04d of two full texts, NO" % (i + 1) if i % 20 == 10 else l for i, l in enumerate(big)])
+
+    def long_line(i, words):
+        return "Line %d is long: " % i + " ".join("w%d-%d" % (i, j) for j in range(words))
+    wa = [long_line(i + 1, 20) if i % 4 == 0 else "Line %d of the wrap texts." % (i + 1) for i in range(60)]
+    wb = list(wa)
+    wb[8] = long_line(9, 40)
+    wb[29] = "Line 30 was changed here."
+    write(os.path.join(out, "wrapa.txt"), wa)
+    write(os.path.join(out, "wrapb.txt"), wb)
+    write(os.path.join(out, "long.txt"), [long_line(i + 1, 30) for i in range(60)])
 
     for n in (61440, 61441, 63999, 64000, 64001):
         with open(os.path.join(out, "size%d.txt" % n), "wb") as f:

@@ -114,7 +114,18 @@ static int lineeq(const char *p, const char *q, unsigned f)
 #define lineeq(p, q, f) dfp_lineeq(p, q, f)
 #endif
 
-#define TLINE(s, i) ((char *) cw[s]->text + cw[s]->TextPointers[i])
+/* (oodos#11) a window's lines: with soft wrap its TextPointers are rows on the screen, and softwrap.c gives its
+   lines; ROWLINE is a row's line, LINEROW a line's first row */
+#ifdef COMPARE_HOST
+#define NLINES(w)     ((w)->wlines > 0 ? (unsigned) (w)->wlines : 0U)
+#define LINEPOS(w, i) ((w)->TextPointers[i])
+#else
+#define NLINES(w)     ((w)->SoftWrap ? (unsigned) SoftLines(w) : (w)->wlines > 0 ? (unsigned) (w)->wlines : 0U)
+#define LINEPOS(w, i) ((w)->SoftWrap ? SoftLinePos(w, i) : (w)->TextPointers[i])
+#define ROWLINE(w, r) ((w)->SoftWrap && (r) >= 0 && (r) < (w)->wlines ? (int) RowLineOf(w, r) : (r))
+#define LINEROW(w, i) ((w)->SoftWrap ? SoftLineRow(w, i) : (i))
+#endif
+#define TLINE(s, i) ((char *) cw[s]->text + LINEPOS(cw[s], i))
 #define LF (cmpflags & (CF_BLANKS | CF_CASE)) /* the choices the line hash and compare take */
 
 /* ---- (the program, once) its key for a line: the key, or CK_NONE, and in *skip the characters it takes at the line's
@@ -180,7 +191,7 @@ static BOOL hashroom(int s, unsigned n)
 /* ---- side s's lines all hashed ---- */
 static BOOL hashall(int s)
 {
-    unsigned n = cw[s]->wlines > 0 ? cw[s]->wlines : 0, i;
+    unsigned n = NLINES(cw[s]), i;
     if (!hashroom(s, n))
         return FALSE;
     for (i = 0; i < n; i++)
@@ -643,6 +654,10 @@ static unsigned lineof(WINDOW wnd, unsigned pos)
     unsigned lo2 = 0, hi = wnd->wlines > 0 ? wnd->wlines : 0, mid;
     if (hi == 0 || wnd->TextPointers == NULL)
         return 0;
+#ifndef COMPARE_HOST
+    if (wnd->SoftWrap)
+        return RowLineOf(wnd, SoftRowOf(wnd, pos));    /* (oodos#11) */
+#endif
     while (lo2 < hi) {
         mid = (lo2 + hi) / 2;
         if (wnd->TextPointers[mid] <= pos)
@@ -694,7 +709,7 @@ void CompareCleared(WINDOW wnd)
 static int rematch(int s)
 {
     WINDOW w = cw[s];
-    unsigned oldn = nl[s], newn = w->wlines > 0 ? w->wlines : 0, a, k, x1, i0, i1, ra0, ra1, rb0, rb1, es, eo, i,
+    unsigned oldn = nl[s], newn = NLINES(w), a, k, x1, i0, i1, ra0, ra1, rb0, rb1, es, eo, i,
              cnt2, lo2, hi, mid;
     int o = 1 - s, changed;
     HUNK *h;
@@ -716,7 +731,7 @@ static int rematch(int s)
         hi = newn;
         while (lo2 < hi) {
             mid = (lo2 + hi) / 2;
-            if (w->TextPointers[mid] < es)
+            if (LINEPOS(w, mid) < es)
                 lo2 = mid + 1;
             else
                 hi = mid;
@@ -851,6 +866,7 @@ void CompareDiff(unsigned i, unsigned *a, unsigned *na, unsigned *b, unsigned *n
 /* ---------------------------------- the window ---------------------------------- */
 
 static BOOL working;        /* CompareAfter, or the match, at work: not again */
+static unsigned padded;     /* (oodos#11) SoftRows when the two were last padded */
 static int seen[2][3];      /* each window's top line, left column and cursor line, as last seen */
 static int shown = -1;      /* the difference whose marks are reversed */
 static int jumped = -1;     /* Next or Previous difference's, */
@@ -861,7 +877,8 @@ static WINDOW first;        /* the window Compare was chosen from */
 static char label[40];      /* "Compare NAME with:" */
 BOOL CompareOwnStatus;      /* the program shows the count itself (CompareWhere): CompareStatus leaves the text */
 static BOOL keyset;         /* the key's box set on, its first time */
-static char st[81];         /* the status bar's text, with the count, */
+static char st[100];        /* the status bar's text, with the count, */
+static char right[20];      /* (oodos#11) and the program's part after a tab */
 static unsigned stlen;      /* its own part's length */
 
 DIALOGBOX( CompareDB )
@@ -923,8 +940,8 @@ static int finddiff(int s, int line)
 /* ---- the difference side s's cursor is at: in it, or on the line Next or Previous put it ---- */
 static int atdiff(int s)
 {
-    int d = finddiff(s, cw[s]->CurrLine);
-    if (d < 0 && jumped >= 0 && (unsigned) jumped < nh && cw[s]->CurrLine == jl[s])
+    int L = ROWLINE(cw[s], cw[s]->CurrLine), d = finddiff(s, L);
+    if (d < 0 && jumped >= 0 && (unsigned) jumped < nh && L == jl[s])
         d = jumped;
     return d;
 }
@@ -963,6 +980,12 @@ void CompareLineColor(WINDOW wnd, int line)
     int s = side(wnd), d;
     if (s < 0 || wnd->condition == ISMINIMIZED)
         return;
+    if (wnd->SoftWrap) {
+        /* (oodos#11) a row: its line's colour, none on a padding row */
+        if (line < 0 || line >= wnd->wlines || isPadRow(wnd, line))
+            return;
+        line = (int) RowLineOf(wnd, line);
+    }
     d = finddiff(s, line);
     if (d < 0 || (unsigned) line >= hk[d].at[s] + hk[d].n[s])
         return;
@@ -977,10 +1000,24 @@ void CompareLineColor(WINDOW wnd, int line)
 /* ---- (window.c) the left frame's character c at row y of a compared window: a difference's mark there ---- */
 void CompareFrame(WINDOW wnd, int c, int y)
 {
-    int s = side(wnd), d, f, b;
-    BOOL rev = FALSE;
+    int s = side(wnd), d, f, b, line;
+    BOOL rev = FALSE, first = TRUE;
     if (s >= 0 && wnd->condition != ISMINIMIZED) {
-        d = finddiff(s, wnd->wtop + y - TopBorderAdj(wnd));
+        line = wnd->wtop + y - TopBorderAdj(wnd);
+        if (wnd->SoftWrap) {
+            /* (oodos#11) a row: its line's mark, ^ on its first row only, none on a padding row */
+            if (line >= wnd->wlines)
+                line = SoftLines(wnd) + line - wnd->wlines;
+            else if (line < 0 || isPadRow(wnd, line))
+                line = -1;
+            else {
+                first = line == 0 || RowLineOf(wnd, line - 1) != RowLineOf(wnd, line);
+                line = (int) RowLineOf(wnd, line);
+            }
+        }
+        d = finddiff(s, line);
+        if (d >= 0 && hk[d].n[s] == 0 && !first)
+            d = -1;
         if (d >= 0) {
             c = hk[d].n[s] == 0 ? '^' : hk[d].n[1 - s] == 0 ? '+' : '*';
             rev = d == shown;
@@ -1038,6 +1075,26 @@ static void see(int s)
 
 /* ---- the other window scrolled to follow side s's: the line matching s's cursor line (or its top line, if the
         cursor is out of sight) on the same row, from the same column; its cursor on the matching line ---- */
+/* ---- (oodos#11) the row of w that matches row r of the other window: the same row into the matching line (its
+        last row if it has fewer), by mapline; a line's row with soft wrap off ---- */
+static int matchrow(int s, int r)
+{
+    WINDOW w = cw[s], f = cw[1 - s];
+    int L = ROWLINE(w, r), M, sub, fr, maxrow = f->wlines > 0 ? f->wlines - 1 : 0;
+    sub = w->SoftWrap ? r - LINEROW(w, L) : 0;
+    M = mapline(s, L);
+    if (!f->SoftWrap)
+        return M > maxrow ? maxrow : M;
+    fr = LINEROW(f, M);
+    if (fr > maxrow)
+        return maxrow;
+    while (sub > 0 && fr < maxrow && RowLineOf(f, fr + 1) == (unsigned) M) {
+        fr++;
+        sub--;
+    }
+    return fr;
+}
+
 static void follow(int s)
 {
     WINDOW w = cw[s], f = cw[1 - s];
@@ -1049,20 +1106,21 @@ static void follow(int s)
     }
     else
         L = w->CurrLine;
-    M = mapline(s, L);
-    top = M - row;
+    top = matchrow(s, L) - row;
     maxtop = f->wlines > 0 ? f->wlines - 1 : 0;
     if (top > maxtop)
         top = maxtop;
     if (top < 0)
         top = 0;
     /* its cursor on the line matching s's cursor's */
-    M = mapline(s, w->CurrLine);
+    M = matchrow(s, w->CurrLine);
     if (M > maxtop)
         M = maxtop;
     f->CurrLine = M;
     len = 0;
-    if (f->wlines > 0) {
+    if (f->SoftWrap)
+        len = SoftRowEnd(f, M);
+    else if (f->wlines > 0) {
         p = TLINE(1 - s, M);
         while (p[len] && p[len] != '\n')
             len++;
@@ -1083,6 +1141,11 @@ static void follow(int s)
 static void finish(WINDOW gone)
 {
     WINDOW a = cw[0], b = cw[1];
+    /* (oodos#11) their padding rows out */
+    if (a != gone && a != NULL)
+        SoftPad(a, NULL);
+    if (b != gone && b != NULL)
+        SoftPad(b, NULL);
     release();
     jumped = shown = -1;
     if (a != gone && a != NULL)
@@ -1116,16 +1179,22 @@ static char *putnum(char *p, unsigned n)
 /* ---- (applicat.c) the status bar's text, with the count after it while a compared window has the focus ---- */
 PARAM CompareStatus(PARAM p1)
 {
-    char *p;
+    char *p, *tab;
     int s, d;
     unsigned len;
     if (!CompareOn || CompareOwnStatus || working || p1 == 0 || *(char *) p1 == '\0' || (s = side(docfocus())) < 0)
         return p1;
-    len = strlen((char *) p1);
+    /* (oodos#11) the program's text after a tab (statbar.c's right-hand part) is kept for after the count */
+    tab = strchr((char *) p1, '\t');
+    len = tab != NULL ? (unsigned) (tab - (char *) p1) : strlen((char *) p1);
     if (len > 50)
         len = 50;
-    if ((char *) p1 != st)
+    if ((char *) p1 != st) {
         memmove(st, (char *) p1, len);
+        right[0] = '\0';
+        if (tab != NULL && strlen(tab) < sizeof right)
+            strcpy(right, tab);
+    }
     else
         len = stlen;
     stlen = len;
@@ -1148,7 +1217,7 @@ PARAM CompareStatus(PARAM p1)
         strcpy(p, nh == 1 ? " difference" : " differences");
         p += nh == 1 ? 11 : 12;
     }
-    *p = '\0';
+    strcpy(p, right);
     return (PARAM) st;
 }
 
@@ -1159,6 +1228,108 @@ int CompareWhere(WINDOW wnd, unsigned *count)
     int s = side(wnd);
     *count = CompareOn ? nh : 0;
     return s < 0 ? -2 : atdiff(s);
+}
+
+/* ---- (oodos#11) the real rows line i of side s takes ---- */
+static unsigned rowsof(int s, unsigned i)
+{
+    WINDOW w = cw[s];
+    int r = SoftLineRow(w, (int) i);
+    unsigned n = 0;
+    while (r < w->wlines && RowLineOf(w, r) == i && !isPadRow(w, r)) {
+        n++;
+        r++;
+    }
+    return n;
+}
+
+/* ---- (oodos#11) the padding rows a window has after each line are pads's ---- */
+static BOOL samepads(WINDOW w, unsigned char *pads, unsigned n)
+{
+    int r = 0;
+    unsigned L, c;
+    for (L = 0; L < n; L++) {
+        while (r < w->wlines && RowLineOf(w, r) == L && !isPadRow(w, r))
+            r++;
+        for (c = 0; r < w->wlines && isPadRow(w, r); r++)
+            c++;
+        if (c != pads[L])
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* ---- (oodos#11) the window has padding rows ---- */
+static BOOL haspads(WINDOW w)
+{
+    int r;
+    for (r = 0; r < w->wlines; r++)
+        if (isPadRow(w, r))
+            return TRUE;
+    return FALSE;
+}
+
+/* ---- (oodos#11) a pair of lines, i on the left and j on the right, made level: padding after the shorter ---- */
+static void level(unsigned char **p, unsigned i, unsigned j)
+{
+    unsigned a = rowsof(0, i), b = rowsof(1, j);
+    if (a < b)
+        p[0][i] = (unsigned char) (b - a > 255 ? 255 : b - a);
+    else if (b < a)
+        p[1][j] = (unsigned char) (a - b > 255 ? 255 : a - b);
+}
+
+/* ---- (oodos#11) with soft wrap on in both, each pair of lines (alike, or a changed line and its partner) kept level
+        by padding rows after the one with fewer rows: TRUE if either window's rows changed ---- */
+static BOOL padrows(void)
+{
+    unsigned char *p[2];
+    unsigned n[2], i = 0, j = 0, h = 0, k, t;
+    int s;
+    BOOL changed = FALSE;
+    padded = SoftRows;
+    if (!cw[0]->SoftWrap || !cw[1]->SoftWrap) {
+        for (s = 0; s < 2; s++)
+            if (cw[s]->SoftWrap && haspads(cw[s])) {
+                SoftPad(cw[s], NULL);
+                changed = TRUE;
+            }
+        padded = SoftRows;
+        return changed;
+    }
+    for (s = 0; s < 2; s++) {
+        n[s] = NLINES(cw[s]);
+        p[s] = calloc(n[s] + 1, 1);
+    }
+    if (p[0] == NULL || p[1] == NULL) {
+        FREE(p[0]);
+        FREE(p[1]);
+        return FALSE;
+    }
+    while (i < n[0] && j < n[1]) {
+        if (h < nh && hk[h].at[0] <= i && hk[h].at[1] <= j) {
+            k = hk[h].n[0] < hk[h].n[1] ? hk[h].n[0] : hk[h].n[1];
+            for (t = 0; t < k && i + t < n[0] && j + t < n[1]; t++)
+                level(p, i + t, j + t);
+            i = hk[h].at[0] + hk[h].n[0];
+            j = hk[h].at[1] + hk[h].n[1];
+            h++;
+        }
+        else {
+            level(p, i, j);
+            i++;
+            j++;
+        }
+    }
+    for (s = 0; s < 2; s++) {
+        if (!samepads(cw[s], p[s], n[s])) {
+            SoftPad(cw[s], p[s]);
+            changed = TRUE;
+        }
+        free(p[s]);
+    }
+    padded = SoftRows;
+    return changed;
 }
 
 /* ---- (message.c) after each event: the texts matched again where they changed, the other window following the
@@ -1177,8 +1348,12 @@ void CompareAfter(void)
         ErrorMessage(toomany ? "Too many lines to compare:\nat most 8,000 in each." : "Not enough memory to compare.");
         return;
     }
-    if (r) {
+    if (r)
         jumped = -1;
+    /* (oodos#11) with soft wrap, the two padded to keep their lines level, again when their rows changed */
+    if ((r || SoftRows != padded) && padrows())
+        r = 1;
+    if (r) {
         repaint(cw[0]);
         repaint(cw[1]);
     }
@@ -1214,7 +1389,7 @@ static void step(BOOL next)
         w = cw[0];
     }
     o = 1 - s;
-    L = w->CurrLine;
+    L = ROWLINE(w, w->CurrLine);
     at = atdiff(s);
     /* the first difference starting after L (next), or the count starting before it */
     lo2 = 0;
@@ -1235,11 +1410,14 @@ static void step(BOOL next)
         return;
     }
     target = (int) hk[d].at[s];
-    if (target >= w->wlines)
-        target = w->wlines > 0 ? w->wlines - 1 : 0;
+    if (target >= (int) NLINES(w))
+        target = NLINES(w) > 0 ? (int) NLINES(w) - 1 : 0;
     jumped = d;
     jl[s] = target;
-    jl[o] = (int) hk[d].at[o] < cw[o]->wlines ? (int) hk[d].at[o] : (cw[o]->wlines > 0 ? cw[o]->wlines - 1 : 0);
+    jl[o] = hk[d].at[o] < NLINES(cw[o]) ? (int) hk[d].at[o] : (NLINES(cw[o]) > 0 ? (int) NLINES(cw[o]) - 1 : 0);
+    target = LINEROW(w, target);    /* (oodos#11) its first row */
+    if (target >= w->wlines)
+        target = w->wlines > 0 ? w->wlines - 1 : 0;
     maxtop = w->wlines - ClientHeight(w);
     if (maxtop < 0)
         maxtop = 0;
@@ -1264,7 +1442,7 @@ static void step(BOOL next)
 /* ---- wnd's line i's first byte in its text: the text's end past its last line ---- */
 static unsigned lineat(WINDOW wnd, unsigned i)
 {
-    return i < (unsigned) (wnd->wlines > 0 ? wnd->wlines : 0) ? wnd->TextPointers[i] : textlen(wnd);
+    return i < NLINES(wnd) ? LINEPOS(wnd, i) : textlen(wnd);
 }
 
 /* ---- Copy to the right (right) or to the left: the current difference's lines on one side put in place of the
@@ -1339,6 +1517,9 @@ static void copyacross(BOOL right)
     BuildTextPointers(r);
     r->TextChanged = TRUE;
     /* its cursor on the lines put in (or where they were); the window that leads places the other's after */
+    if (at >= NLINES(r))
+        at = NLINES(r) > 0 ? NLINES(r) - 1 : 0;
+    at = (unsigned) LINEROW(r, (int) at);  /* (oodos#11) its first row */
     if ((int) at >= r->wlines)
         at = r->wlines > 0 ? r->wlines - 1 : 0;
     r->CurrLine = at;

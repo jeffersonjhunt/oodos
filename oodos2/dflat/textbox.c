@@ -607,6 +607,11 @@ static char *GetTextLine(WINDOW wnd, int selection)
     int len = 0;
     char *cp, *cp1;
     cp = cp1 = TextLine(wnd, selection);
+#ifdef OODOS2
+    if (wnd->SoftWrap)
+        len = SoftRowShown(wnd, selection);  /* (oodos#11) a row of a folded line */
+    else
+#endif
     while (*cp && *cp != '\n')    {
         len++;
         cp++;
@@ -832,6 +837,9 @@ void ClearTextPointers(WINDOW wnd)
 {
     wnd->TextPointers = DFrealloc(wnd->TextPointers, sizeof(int));
     *(wnd->TextPointers) = 0;
+#ifdef OODOS2
+    wnd->RowCap = 0;    /* (oodos#11) soft wrap's room for rows gone with it */
+#endif
 }
 
 #define INITLINES 100
@@ -842,6 +850,12 @@ void BuildTextPointers(WINDOW wnd)
     char *cp = wnd->text, *cp1;
     int incrs = INITLINES;
     unsigned int off;
+#ifdef OODOS2
+    if (wnd->SoftWrap)  {
+        SoftBuild(wnd);  /* (oodos#11) the rows of the folded lines */
+        return;
+    }
+#endif
     wnd->textwidth = wnd->wlines = 0;
     while (*cp)    {
         if (incrs == INITLINES)    {
@@ -878,6 +892,10 @@ int TextLineNumber(WINDOW wnd, char *lp)
 {
     int lineno;
     char *cp;
+#ifdef OODOS2
+    if (wnd->SoftWrap)  /* (oodos#11) the row it is on */
+        return SoftRowOf(wnd, (unsigned) ((unsigned char *) lp - wnd->text));
+#endif
     for (lineno = 0; lineno < wnd->wlines; lineno++)    {
         cp = wnd->text + *((wnd->TextPointers) + lineno);
         if (cp == lp)

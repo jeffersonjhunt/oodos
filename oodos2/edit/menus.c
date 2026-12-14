@@ -90,7 +90,12 @@ DEFMENU(MainMenu)
         SEPARATOR
 #endif
         SELECTION( "~Insert",       ID_INSERT,     INS, TOGGLE)
+#ifdef OODOS2
+        /* (oodos#11) Off, Soft or Hard, a cascade */
+        SELECTION( "~Wrap",         ID_WRAPMENU,    0,  CASCADED)
+#else
         SELECTION( "~Word wrap",    ID_WRAP,        0,  TOGGLE)
+#endif
         SELECTION( "~Tabs ( )",     ID_TABS,        0,  CASCADED)
         SEPARATOR
         SELECTION( "~Save options", ID_SAVEOPTIONS, 0,      0 )
@@ -149,6 +154,15 @@ DEFMENU(MainMenu)
         SELECTION(  "~About...",          ID_ABOUT,     0, 0 )
     ENDPOPDOWN
 
+#ifdef OODOS2
+	/* ----- (oodos#11) cascaded pulldown from Wrap above: one of three ----- */
+	CASCADED_POPDOWN( ID_WRAPMENU, NULL )
+		SELECTION( "~Off",                ID_WRAPOFF,  0, TOGGLE)
+		SELECTION( "~Soft (folded)",      ID_WRAPSOFT, 0, TOGGLE)
+		SELECTION( "~Hard (as you type)", ID_WRAP,     0, TOGGLE)
+    ENDPOPDOWN
+
+#endif
 	/* ----- cascaded pulldown from Tabs... above ----- */
 	CASCADED_POPDOWN( ID_TABS, NULL )
 #ifndef OODOS2

@@ -606,9 +606,18 @@ foreach(n RANGE 1 200) # (test_oo2_dflat's)
     string(APPEND DFLAT_LINES "Line ${n} of 200, for EDIT to save in one write, or a few.\n")
 endforeach() # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/lines.txt" "${DFLAT_LINES}") # (test_oo2_dflat's)
+# (oodos#11) EDIT's wrapping: the card's NOTICE.TXT, with long lines, and a copy with its second line changed and
+# longer, NOTICE.BAK, for Compare with soft wrap on. (test_oo2_dflat's)
+file(READ "${OODOS_ROOT}/oodos2/card/notice.txt" DFLAT_NOTICE) # (test_oo2_dflat's)
+string(REPLACE "2024-2026 Jefferson J. Hunt. Released under the MIT License."
+       "2024-2026 One Off Endeavors, LLC. Released under the MIT License: see LICENSE in each repository."
+       DFLAT_NOTICE_BAK "${DFLAT_NOTICE}") # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/notice.txt" "${DFLAT_NOTICE}") # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/notice.bak" "${DFLAT_NOTICE_BAK}") # (test_oo2_dflat's)
 # (hw/future/dflat-compare.md) Compare's files: two short versions of a text, and 2,000-line texts with 10, 100 and
 # every other line changed, and two of 61,440 bytes, for the time a compare takes (dflat_cmpfiles.py). (test_oo2_dflat's)
-set(DFLAT_CMPFILES cmpa.txt cmpb.txt base.txt c10.txt c100.txt alt.txt big1.txt big2.txt) # (test_oo2_dflat's)
+set(DFLAT_CMPFILES cmpa.txt cmpb.txt base.txt c10.txt c100.txt alt.txt big1.txt big2.txt # (test_oo2_dflat's)
+    wrapa.txt wrapb.txt long.txt) # (test_oo2_dflat's; soft wrap's, oodos#11)
 set(DFLAT_CMPOUT "") # (test_oo2_dflat's)
 set(DFLAT_CMPARGS "") # (test_oo2_dflat's)
 foreach(f ${DFLAT_CMPFILES}) # (test_oo2_dflat's)
@@ -642,6 +651,7 @@ add_custom_command(
             --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt" --text "Docs/lines.txt=${DFLAT_BUILD}/lines.txt"
+            --text "Docs/NOTICE.TXT=${DFLAT_BUILD}/notice.txt" --text "Docs/NOTICE.BAK=${DFLAT_BUILD}/notice.bak"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
             ${DFLAT_CMPARGS} --size 4M # (test_oo2_dflat's: 4 MB, for Compare's and the size files)
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
@@ -649,6 +659,7 @@ add_custom_command(
             "${PROGS_BUILD}/ECHO.816"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP" # (test_oo2_dflat's)
             "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt" "${DFLAT_BUILD}/lines.txt"
+            "${DFLAT_BUILD}/notice.txt" "${DFLAT_BUILD}/notice.bak" # (test_oo2_dflat's)
             ${DFLAT_CMPOUT} # (test_oo2_dflat's)
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)

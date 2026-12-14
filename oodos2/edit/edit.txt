@@ -684,7 +684,7 @@ With [..Wrap around]<ID_WRAPAROUND> on, it goes on from the top.
 ; -----------------------------------------
 <ID_INSERT>
 [<<]<Options>
-[>>]<ID_WRAP>
+[>>]<ID_WRAPMENU>
 The Insert Toggle
 This [**toggle]<toggle> command turns the editor's insert mode
 on and off. When insert mode is on, the editor
@@ -693,16 +693,63 @@ character typed overwrites the one at the current
 cursor position.
 
 ; -----------------------------------------
-<ID_WRAP>
+<ID_WRAPMENU>
 [<<]<ID_INSERT>
+[>>]<ID_WRAPOFF>
+The Wrap Menu
+Wrap says what the editor does with a line that is
+longer than the document window is wide. Choose one:
+
+    [..Off]<ID_WRAPOFF>    the window scrolls sideways
+    [..Soft]<ID_WRAPSOFT>   the line is folded on the screen
+    [..Hard]<ID_WRAP>   line ends are put in as you type
+
+The choice is for every document window. The right
+end of the status bar says "Wrap: soft" or "Wrap: hard"
+while one of those is on. [..Save Options]<ID_SAVEOPTIONS> keeps it
+for the next time.
+
+; -----------------------------------------
+<ID_WRAPOFF>
+[<<]<ID_WRAPMENU>
+[>>]<ID_WRAPSOFT>
+Wrap Off
+With wrapping off, each line of the file is one row
+of the window, however long it is. Typing past the
+window's right edge scrolls the text sideways.
+This is how the editor starts until you save
+another choice.
+
+; -----------------------------------------
+<ID_WRAPSOFT>
+[<<]<ID_WRAPOFF>
+[>>]<ID_WRAP>
+Soft Wrap
+Soft wrap shows a long line folded over as many rows
+as it needs, broken after the last space that fits
+(a word too long for a row is cut at the edge).
+A ¯ in the window's right frame marks each row that
+goes on below. The file is not changed: the line is
+saved as one line, as it was.
+
+Line and Col in the status bar count the file's
+lines and columns. Up and Down move one row on the
+screen. Home and End go to the start and end of the
+row; pressed again, to the start and end of the line.
+Blocks, Cut, Copy, Paste, Search and Replace all work
+on the file's text across the folds.
+
+; -----------------------------------------
+<ID_WRAP>
+[<<]<ID_WRAPSOFT>
 [>>]<ID_TABS>
-Word Wrap
-This [**toggle]<toggle> command turns the editor's word wrap
-feature on and off. When word wrap is on, the editor
-will wrap words as you type at the right margin of
-the document window. When word wrap is off, the
-editor will scroll the display horizontally as you
-type beyond the right margin. 
+Hard Wrap
+Hard wrap (called Word wrap before) breaks the line
+for you as you type past the window's right edge:
+the word that does not fit moves to a new line.
+Each break is a real line end, put in the file and
+saved with it. Use it for writing new text; for a
+file whose lines must stay as they are, use [..Soft]<ID_WRAPSOFT>.
 
 ; -----------------------------------------
 <ID_TAB?>
@@ -1332,7 +1379,7 @@ You can save the options in a configuration file.
 Following are the commands on the Options menu.
 
     [..Insert]<ID_INSERT>     (Ins)
-    [..Word wrap]<ID_WRAP>
+    [..Wrap]<ID_WRAPMENU>
     [..Tabs]<ID_TABS>
     [..Display]<ID_DISPLAY>
     [..Log Messages]<ID_LOG>
