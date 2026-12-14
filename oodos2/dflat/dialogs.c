@@ -149,6 +149,28 @@ ENDDB
 #endif
 
 /* ------------ Display dialog box -------------- */
+#ifdef OODOS2
+/* (the OO-2's port, OODOS 2.9, the font manager) the colours and the screen's
+   font (fontlist.c); no screen lines (the OO-2's console has 30) and no
+   Snowy box (no CGA) */
+DIALOGBOX( Display )
+    DB_TITLE(     "Display", -1, -1, 13, 44)
+    CONTROL(BOX,      "Colors",    2, 1, 5,15, 0)
+    CONTROL(RADIOBUTTON, NULL,     4, 2, 1, 3,ID_COLOR)
+    CONTROL(TEXT,     "Co~lor",    8, 2, 1, 5,ID_COLOR)
+    CONTROL(RADIOBUTTON, NULL,     4, 3, 1, 3,ID_MONO)
+    CONTROL(TEXT,     "~Mono",     8, 3, 1, 4,ID_MONO)
+    CONTROL(RADIOBUTTON, NULL,     4, 4, 1, 3,ID_REVERSE)
+    CONTROL(TEXT,     "~Reverse",  8, 4, 1, 7,ID_REVERSE)
+
+    CONTROL(TEXT,     "~Font:",   19, 1, 1, 5,ID_FONTLIST)
+    CONTROL(LISTBOX,  NULL,       19, 2, 6,22,ID_FONTLIST)
+
+    CONTROL(BUTTON, "   ~OK   ",   7, 9, 1, 8,ID_OK)
+    CONTROL(BUTTON, " ~Cancel ",  18, 9, 1, 8,ID_CANCEL)
+    CONTROL(BUTTON, "  ~Help  ",  29, 9, 1, 8,ID_HELP)
+ENDDB
+#else
 DIALOGBOX( Display )
     DB_TITLE(     "Display", -1, -1, 12+offset, 35)
 #ifdef INCLUDE_WINDOWOPTIONS
@@ -185,6 +207,7 @@ DIALOGBOX( Display )
     CONTROL(BUTTON, " ~Cancel ",  12, 8+offset,1,8,ID_CANCEL)
     CONTROL(BUTTON, "  ~Help  ",  22, 8+offset,1,8,ID_HELP)
 ENDDB
+#endif
 
 /* ------------ Windows dialog box -------------- */
 DIALOGBOX( Windows )

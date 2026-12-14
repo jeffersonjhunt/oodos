@@ -59,6 +59,11 @@ int dfp_timer_ticks(void);              /* (message.c) the ticks until D-Flat's 
 unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
 void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
 int dfp_busy(int on);                   /* the pointer an hourglass (1) or the arrow (0); the setting before */
+/* (OODOS 2.9, the font manager) the screen's font: "Family WxH" (or "Family", its 8x16), or "" (or NULL) for the
+   console's, at each dfp_open; shown at once if the display is held. 0, or OODOS's error (E_NOTFOUND not installed,
+   E_BADFONT, E_BADARG not 8 wide, E_NOFUNC an OODOS before 2.9), the font as it was */
+unsigned dfp_font(const char *spec);
+const char *dfp_fontname(void);         /* the one chosen: "Family WxH", or "" for the console's */
 int dfp_clock(int *hour, int *minute);  /* (port/oo2dos.c) the clock's hour (0-23) and minute: 1, or 0 */
 
 /* ---- a faster strlen and strncpy (port/oo2str.s): the same functions, some three times quicker than the library's ---- */

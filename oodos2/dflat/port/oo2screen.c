@@ -4,8 +4,10 @@
  *
  * - The program holds the display (VID_OPEN) and shows its own text layer: layer 0, VLT_TEXT80, its MAP a surface of
  *   80 x 30 cells (a character, then an attribute, as the PC's text memory has them) mapped in the aperture, where
- *   D-Flat's cells are read and written; its TILE a font of the program's own, drawn from the console's font by
- *   VOP_TEXT (a program can't name the console's font as a layer's tile).
+ *   D-Flat's cells are read and written; its TILE a font by its number, opened from the kernel's font manager (OODOS
+ *   2.9, group $05): the console's, or the one the program chose (dfp_font, Options Display's Font list), so the
+ *   program copies no font (on an OODOS before 2.9, which has no font manager, a copy of the console's font of its
+ *   own, drawn by VOP_TEXT, as before).
  * - The text cursor and the mouse pointer are sprites over the text, so D-Flat writes no cell for either: sprite 0 the
  *   pointer (an arrow, or an hourglass while the program is busy: dfp_busy, watch.c), sprite 1 the cursor, drawn in
  *   the foreground colour of the cell under it and blinking, so that the character under a block shows half the time.
@@ -41,7 +43,12 @@ unsigned video_mode = 3;                /* (console.c's) colour text, 80 columns
 unsigned video_page;
 
 static int held;                        /* the display is the program's */
-static unsigned s_text, s_font, s_img;  /* its surfaces */
+static unsigned s_text, s_font, s_img;  /* its surfaces (s_font: the copy of the console's font, before 2.9 only) */
+/* (OODOS 2.9) The font layer 0 shows, open by the program (0: none yet), and the one chosen by dfp_font: "Family WxH",
+ * or "" for the console's. nofm: no font manager (FNT_ calls are E_NOFUNC), so the copy, font(), as before 2.9. */
+static unsigned s_fnt;
+static char f_want[FNT_NAME_MAX + 8];
+static int nofm;
 static unsigned long cells;             /* the text surface's address in the aperture */
 static unsigned long img;               /* the images' */
 
@@ -113,6 +120,125 @@ static unsigned font(void)
     vid_unmap(s_font);
     vid_free(glyphs);
     return 0;
+}
+
+/* (OODOS 2.9) "Family WxH" (or "Family", 8x16) opened: its number in *n. 0, or the error. */
+static unsigned open_spec(const char *spec, unsigned *n)
+{
+    char fam[FNT_NAME_MAX + 1];
+    const char *sp = strrchr(spec, ' ');
+    unsigned w = 8, h = 16, len = 0;
+
+    while (spec[len])                   /* (not strlen: the port's dfp_strlen, which HELP doesn't link) */
+        len++;
+    if (sp != NULL && sp[1] >= '1' && sp[1] <= '9') {
+        w = h = 0;
+        for (++sp; *sp >= '0' && *sp <= '9'; sp++)
+            w = w * 10 + (unsigned)(*sp - '0');
+        if (*sp == 'x' || *sp == 'X')
+            for (++sp; *sp >= '0' && *sp <= '9'; sp++)
+                h = h * 10 + (unsigned)(*sp - '0');
+        if (*sp || !w || !h || w > 99 || h > 99)
+            return E_BADARG;
+        len = (unsigned)(strrchr(spec, ' ') - spec);
+    }
+    if (!len || len > FNT_NAME_MAX)
+        return E_BADARG;
+    memcpy(fam, spec, len);
+    fam[len] = 0;
+    if (w != 8)                         /* (a text layer's cells are 8 wide) */
+        return E_BADARG;
+    return fnt_open(fam, w, h, n);
+}
+
+/* (OODOS 2.9) The console's font opened by the program: its number in *n. 0, or the error (E_NOFUNC: no font
+ * manager). The console's font found among FNT_HELD's by its number, and opened by its family and cell (or its path);
+ * failing that, the built-in. */
+static unsigned open_console(unsigned *n)
+{
+    static struct fnt_held fh;
+    unsigned c, i, e;
+
+    if ((e = fnt_console(0xFFFFu, &c)) != 0)
+        return e;
+    for (i = 0; i < FNT_MAX; i++) {
+        fh.len = sizeof fh;
+        fh.index = (uint16_t)i;
+        if (fnt_held(&fh))
+            break;
+        if (fh.font == c) {
+            if ((fh.flags & FHF_PATH ? fnt_open(fh.name, 0, 0, n) : fnt_open(fh.name, fh.width, fh.height, n)) == 0)
+                return 0;
+            break;
+        }
+    }
+    return fnt_open("OO Term", 8, 16, n);
+}
+
+/* (OODOS 2.9) The font layer 0 is to show, open by the program, in *n: the one chosen (f_want), or if it can't be
+ * had (a file gone or spoilt since it was chosen), the console's, the choice forgotten, with no word to the user. 0, or
+ * the error (E_NOFUNC: no font manager). */
+static unsigned want(unsigned *n)
+{
+    if (f_want[0]) {
+        if (open_spec(f_want, n) == 0)
+            return 0;
+        f_want[0] = 0;
+    }
+    return open_console(n);
+}
+
+/* (OODOS 2.9) Font n shown on layer 0 (the display held), and the one shown before closed. */
+static unsigned show_font(unsigned n)
+{
+    struct vid_layer l;
+    unsigned e = 0;
+
+    if (held) {
+        memset(&l, 0, sizeof l);        /* (VID_LAYER checks every field, those it doesn't write too) */
+        l.which = VLW_TILE;
+        l.tile = n;
+        e = vid_layer(&l);
+    }
+    if (e) {
+        if (n != s_fnt)
+            fnt_close(n);
+        return e;
+    }
+    if (s_fnt && s_fnt != n)
+        fnt_close(s_fnt);
+    s_fnt = n;
+    return 0;
+}
+
+/* (OODOS 2.9) The font the screen shows: spec "Family WxH" (or "Family", its 8x16), or NULL or "" for the console's
+ * (as it is at each dfp_open: a FONT typed meanwhile at the prompt is followed). Shown at once if the display is held,
+ * else at the next dfp_open. 0, or the error, and nothing changed: E_NOTFOUND (not installed), E_BADFONT, E_BADARG (not
+ * 8 wide, or not a size), E_NOFUNC (no font manager: an OODOS before 2.9). */
+unsigned dfp_font(const char *spec)
+{
+    unsigned e, n;
+
+    if (nofm)
+        return E_NOFUNC;
+    if (spec != NULL && *spec) {
+        if (memchr(spec, 0, sizeof f_want) == NULL)
+            return E_BADARG;
+        e = open_spec(spec, &n);
+    } else
+        e = open_console(&n);
+    if (e == E_NOFUNC)
+        nofm = 1;
+    if (e || (e = show_font(n)) != 0)
+        return e;
+    strcpy(f_want, spec != NULL ? spec : "");
+    return 0;
+}
+
+/* (OODOS 2.9) The font chosen by dfp_font: "Family WxH", or "" for the console's. */
+const char *dfp_fontname(void)
+{
+    return f_want;
 }
 
 /* The pointer: an arrow 8 x 16, white with a black edge ('#' the edge, 'o' white). */
@@ -228,12 +354,14 @@ static void free_surfaces(void)
  * program's end frees them). So a program that gives the display up to run another (dfp_close, PROC_RUN, dfp_open)
  * comes back to its screen as it left it, at once: making the font again from the console's, the images, and setting
  * every cell blank before the program repainted them was some 300 ms of each return (OODOS 2.7). They hold some
- * 9.6 KB of the card's 8 MB, and 3 of its 32 surfaces, while the other program runs. */
+ * 5.6 KB of the card's 8 MB, and 2 of its 32 surfaces, while the other program runs. (OODOS 2.9) The font is the font
+ * manager's, open by the program (want): the console's as it is now, or the one chosen; no copy is made, but before
+ * 2.9 (font(): some 167 ms of each program's first screen, 4 KB more and a third surface). */
 int dfp_open(void)
 {
     struct vid_layer l;
     void *ap;
-    unsigned i, fresh = s_text == 0;
+    unsigned i, fresh = s_text == 0, f = 0, e;
 
     if (held)
         return 1;
@@ -241,7 +369,15 @@ int dfp_open(void)
         return 0;
     held = 1;
     forget_sprites();
-    if ((!s_font && font()) ||
+    if (!nofm) {
+        if ((e = want(&f)) == E_NOFUNC)
+            nofm = 1;
+        else if (e) {
+            dfp_close();
+            return 0;
+        }
+    }
+    if ((nofm && !s_font && font()) ||
         (fresh && make(ROWBYTES, DFP_ROWS, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_text)) || vid_map(s_text, &ap) ||
         images()) {
         free_surfaces();
@@ -257,12 +393,17 @@ int dfp_open(void)
     l.flags = VLF_ON;
     l.config = VLT_TEXT80;
     l.map = s_text;
-    l.tile = s_font;
+    l.tile = nofm ? s_font : f;
     l.hscroll = l.vscroll = l.palofs = 0;
     if (vid_layer(&l) || !dfp_input_open()) {
         free_surfaces();
         dfp_close();
         return 0;
+    }
+    if (!nofm) {                        /* (f open, and shown: the one before, if another, closed) */
+        if (s_fnt && s_fnt != f)
+            fnt_close(s_fnt);
+        s_fnt = f;
     }
     return 1;
 }

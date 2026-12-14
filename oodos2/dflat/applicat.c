@@ -67,6 +67,11 @@ static int CreateWindowMsg(WINDOW wnd)
 	ApplicationWindow = wnd;
     ScreenHeight = SCREENHEIGHT;
 	getcwd(Cwd, 64);
+#ifdef OODOS2
+    /* (the OO-2's port) the Display dialog is laid out for the OO-2 already
+       (dialogs.c): nothing to take out of it */
+    DisplayModified = TRUE;
+#endif
     if (!DisplayModified)    {
        	int i;
        	CTLWINDOW *ct, *ct1;
@@ -285,7 +290,12 @@ static void CommandMsg(WINDOW wnd, PARAM p1, PARAM p2)
             PostMessage(wnd, CLOSE_WINDOW, 0, 0);
             break;
         case ID_DISPLAY:
+#ifdef OODOS2
+            /* (the OO-2's port, OODOS 2.9) with its Font list (fontlist.c) */
+            if (DialogBox(wnd, &Display, TRUE, FontListProc))    {
+#else
             if (DialogBox(wnd, &Display, TRUE, NULL))    {
+#endif
 				if (inFocus == wnd->MenuBarWnd || inFocus == wnd->StatusBar)
 					oldFocus = ApplicationWindow;
 				else 
@@ -303,7 +313,14 @@ static void CommandMsg(WINDOW wnd, PARAM p1, PARAM p2)
                 CreateStatusBar(wnd);
                 SendMessage(wnd, SHOW_WINDOW, 0, 0);
 			    SendMessage(oldFocus, SETFOCUS, TRUE, 0);
+#ifdef OODOS2
+                FontListDone(TRUE);
+#endif
             }
+#ifdef OODOS2
+            else
+                FontListDone(FALSE);
+#endif
             break;
         case ID_SAVEOPTIONS:
             SaveConfig();

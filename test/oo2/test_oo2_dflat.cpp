@@ -36,7 +36,7 @@ using namespace oodos_rig;
 
 namespace
 {
-    const std::string DFCARD = OODOS_DFCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
+    const std::string DFCARD = OODOS_DFCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, FONTS = OODOS_FONTS_BUILD;
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42;
@@ -483,6 +483,47 @@ TEST(alt_x_ends_the_demo_from_the_keyboard)
     CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
+// (OODOS 2.9, the font manager's milestone 3) A D-Flat program's screen shows the console's font by its number, as the
+// font manager holds it: layer 0's TILE is the font ($0200, the built-in), and the program makes no font of its own
+// (its surfaces are its cells and its sprites' images alone). Guards the port's copy coming back: some 167 ms of every
+// D-Flat program's first screen, 4 KB of card memory and a surface. The time from the program's VID_OPEN to its layer
+// set, and to its screen up ("dfdemo: at text="), traced an instruction at a time, is said: a measurement, not a check.
+TEST(a_dflat_programs_screen_shows_the_consoles_font_by_its_number_and_makes_no_copy_of_it)
+{
+    constexpr uint16_t VID_OPEN = 0x1001, VID_LAYER = 0x1009;
+    Demo m;
+    command(m, "DFDEMO");
+    const double hz = static_cast<double>(m.rig.cpu_hz());
+    const uint64_t limit = m.rig.cycles() + m.rig.cpu_hz() * 10;
+    uint64_t opened = 0, layer = 0;
+    while (!layer && m.rig.cycles() < limit)
+    {
+        const auto &r = m.rig.regs816();
+        if (r.pbr == 0 && r.pc == 0xF800)
+        {
+            if (r.x == VID_OPEN && !opened)
+                opened = m.rig.cycles();
+            else if (r.x == VID_LAYER && opened)
+                layer = m.rig.cycles();
+        }
+        m.rig.run(1);
+    }
+    REQUIRE(opened != 0);
+    REQUIRE(layer != 0);
+    REQUIRE(m.until("dfdemo: at text="));
+    const uint64_t up = m.rig.cycles();
+    std::printf("  DFDEMO's first screen: VID_OPEN to its layer set %.1f ms, to its screen up (within 16 ms) %.1f ms "
+                "of the machine's\n",
+                static_cast<double>(layer - opened) * 1000.0 / hz, static_cast<double>(up - opened) * 1000.0 / hz);
+    m.text = static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8);
+    REQUIRE(m.row_has(1, "File"));
+    CHECK((m.card().peek(0x13) | m.card().peek(0x14) << 8) == K_H_FONT);
+    CHECK(m.card().handles() == KERNEL_HANDLES + 4); // its cells and sprites' images, the display's palette, sprites
+    m.alt(U_X);
+    REQUIRE(m.until("dfdemo: done\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+}
 
 // Guards a click on a dialog's button: D-Flat's button waits for the mouse's buttons to be let go (WAITMOUSE), and it
 // asked the port's note of them, which only the next pass brings up to date, so the program waited for ever.
@@ -1058,6 +1099,151 @@ TEST(edit_saves_its_options_in_its_bundle_and_reads_them_back_next_time)
     // EDIT again: overtype from the start, from Edit.cfg.
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     CHECK(m.row_has(status, "OVER"));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
+// ---- (OODOS 2.9, the font manager's milestone 3) the screen's font: Options, Display's Font list, OPTIONS.TXT ----
+
+/// A PSF2 file of the card's fonts (the build's) as a text layer's font: 256 glyphs of 16 bytes.
+static std::vector<uint8_t> psf_glyphs(const std::string &psf)
+{
+    const std::vector<uint8_t> f = read_file(FONTS + "/" + psf);
+    REQUIRE(f.size() >= 32 + 4096);
+    return std::vector<uint8_t>(f.begin() + 32, f.begin() + 32 + 4096);
+}
+
+/// Layer 0's TILE, the font the screen shows (the card's register $13).
+static uint16_t screen_font(Demo &m)
+{
+    return static_cast<uint16_t>(m.card().peek(0x13) | m.card().peek(0x14) << 8);
+}
+
+/// The screen's font, once it is `want` (or, `other` true, once it is anything but `want`), within 3 s of the
+/// machine's: a font chosen is shown after the dialog's repaint, loaded from its file if it isn't on the card.
+static uint16_t screen_font_now(Demo &m, uint16_t want, bool other = false)
+{
+    m.wait([&] { return (screen_font(m) == want) != other; }, 3000);
+    return screen_font(m);
+}
+
+/// Options, Display...: the dialog up, the row of its "Font:" said.
+static unsigned display_dialog(Demo &m)
+{
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_D);
+    return m.find("Font:", 2);
+}
+
+/// A line at the prompt, and the prompt again.
+static void at_prompt(Demo &m, const std::string &line)
+{
+    command(m, line);
+    REQUIRE(prompt(m));
+}
+
+// The Font list lists the console's font first, marked, then each family with an 8x16 font, in name order (not
+// Gohufont's 8x14 or Fixed's 8x13); a font chosen there is shown at once (layer 0's TILE, its glyphs the file's), Save
+// options writes it to OPTIONS.TXT in the bundle, the console keeps its own font when EDIT ends, and the next EDIT
+// starts in it. The console's entry chosen again follows the console, saved as an empty FONT=; and with nothing chosen
+// EDIT shows whatever FONT made the console's. Guards the choice lost at a restart, the wrong font shown, and the
+// console's font changed by a program's choice. EDIT's start, with the font saved and without, is said.
+TEST(edit_shows_the_font_chosen_in_display_saves_it_in_options_txt_and_starts_in_it_again)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(screen_font(m) == K_H_FONT);
+    const unsigned fy = display_dialog(m);
+    const unsigned cy = m.find("OO Term (console)", fy), sy = m.find("Spleen", fy), vy = m.find("VGA", fy);
+    CHECK(cy < sy);
+    CHECK(sy < vy);
+    CHECK(m.gone("Gohufont", fy));
+    CHECK(m.gone("Fixed", fy));
+    // Alt+F to the list, Down to Spleen, Enter: chosen, the dialog closed by OK, the screen in Spleen at once.
+    m.alt(U_F);
+    m.key(0x51); // Down
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Font:", 2));
+    const uint16_t spleen = screen_font_now(m, K_H_FONT, true);
+    CHECK(spleen > K_H_FONT && spleen <= 0x27F);
+    CHECK(m.rig.dp_read(VIDEO_MODULE, spleen, 0, 4096) == psf_glyphs("spleen-8x16.psf"));
+    // Save options: OPTIONS.TXT beside Edit.cfg.
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_S);
+    REQUIRE(m.gone("Save options", 3));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    const std::vector<uint8_t> opts = m.system_file("System/Commands/EDIT.APP/OPTIONS.TXT");
+    CHECK(std::string(opts.begin(), opts.end()) == "FONT=Spleen 8x16\r\n");
+    CHECK(screen_font_now(m, K_H_FONT) == K_H_FONT); // the console's own, as it was
+
+    // EDIT again: in Spleen from its first screen; the list has it chosen, and OK (Enter, the focus on Color) keeps it,
+    // the menus answering after (the list, which never had the focus, once left the keyboard lost).
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(screen_font(m) == spleen);
+    display_dialog(m);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Font:", 2));
+    CHECK(screen_font(m) == spleen);
+    // The console's entry: the built-in again, followed; saved as FONT= alone.
+    display_dialog(m);
+    m.alt(U_F);
+    m.key(U_HOME);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Font:", 2));
+    CHECK(screen_font_now(m, K_H_FONT) == K_H_FONT);
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_S);
+    REQUIRE(m.gone("Save options", 3));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    const std::vector<uint8_t> none = m.system_file("System/Commands/EDIT.APP/OPTIONS.TXT");
+    CHECK(std::string(none.begin(), none.end()) == "FONT=\r\n");
+
+    // Nothing chosen: EDIT follows the console's font, as FONT set it.
+    at_prompt(m, "FONT Spleen");
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(screen_font(m) == spleen);
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    CHECK(screen_font(m) == spleen);
+}
+
+// A saved font that can't be had falls back to the console's font with no error box: one whose file is spoilt, and one
+// not installed. Chosen in the Font list, the spoilt one is refused with a message, and the screen keeps its font.
+// Guards EDIT failing to start, or starting with an error box, because a font went away or went bad after it was saved.
+TEST(edit_falls_back_to_the_consoles_font_without_a_word_when_its_saved_font_is_spoilt_or_gone)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    at_prompt(m, "MKDIR SYSTEM:/System/Fonts/Spoilt");
+    at_prompt(m, "ECHO not a font at all > SYSTEM:/System/Fonts/Spoilt/8x16.PSF");
+    at_prompt(m, "ECHO FONT=Spoilt 8x16 > SYSTEM:/System/Commands/EDIT.APP/OPTIONS.TXT");
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(screen_font(m) == K_H_FONT);
+    CHECK(m.gone("Error", 2));
+    // Chosen in the list (the console's, Spleen, Spoilt, VGA): refused, said, and the screen as it was.
+    const unsigned fy = display_dialog(m);
+    CHECK(m.find("Spoilt", fy) > m.find("Spleen", fy));
+    m.alt(U_F);
+    m.key(0x51); // Down
+    m.key(0x51);
+    m.key(U_ENTER);
+    m.find("can't be shown", 2);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("can't be shown", 2));
+    CHECK(screen_font(m) == K_H_FONT);
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+
+    at_prompt(m, "ECHO FONT=Nothing 8x16 > SYSTEM:/System/Commands/EDIT.APP/OPTIONS.TXT");
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(screen_font(m) == K_H_FONT);
+    CHECK(m.gone("Error", 2));
     m.alt(U_X);
     REQUIRE(prompt(m));
 }

@@ -798,7 +798,8 @@ to turn message logging on and off.
 The Save Options Command
 This command saves the current options in a
 configuration file that the application reads when
-it first starts up.
+it first starts up. The font is kept in OPTIONS.TXT
+in Edit's bundle, the rest in Edit.cfg.
 
 ; -----------------------------------------
 <ID_TILESIDE>
@@ -1251,13 +1252,26 @@ Select this option for a monochrome display.
 ; -----------------------------------------
 <ID_REVERSE>
 [<<]<ID_MONO>
-[>>]<ID_25LINES>
+[>>]<ID_FONTLIST>
 The Reverse Option Button
 Select this option for a reverse monochrome
 display. You might find that this option
 works well with the LCD screens of some laptop
 computers, particularly when you turn off the
 [..Texture]<ID_TEXTURE> check box.
+
+; -----------------------------------------
+<ID_FONTLIST>
+[<<]<ID_REVERSE>
+The Font List
+The font the screen shows. The first is the
+console's font, marked (console): Edit then uses
+whatever font the console has, so a font chosen
+with FONT at the prompt shows here too. Then come
+the fonts installed in SYSTEM:/System/Fonts that
+fill the screen's 8x16 cells (FONT lists them
+all). OK shows the font at once; Save Options
+keeps it for the next time Edit starts.
 
 ; -----------------------------------------
 <ID_25LINES>
@@ -1762,6 +1776,8 @@ Changes the way Edit looks.
     [..Color]<ID_COLOR>
     [..Mono]<ID_MONO>
     [..Reverse]<ID_REVERSE>
+
+    [..Font]<ID_FONTLIST>
 
 ; -----------------------------------------
 <Windows>

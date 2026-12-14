@@ -6,6 +6,9 @@
  *   FONT -L                    the fonts on the video card
  *   FONT -P family [WxH]       a font put on the card, unused, for a program to open without a disk trip
  *   FONT -C [kb]               the cache's budget: what unused fonts may hold of the card's memory, told or set
+ *   FONT -I file family [licence]  a PSF2 file installed as the family's <W>x<H>.PSF (a new family with its licence)
+ *   FONT -R family [WxH]       a size removed, or the whole family with its folder (never the console's font, or the
+ *                              built-in OO Term 8x16)
  *
  * The fonts installed in SYSTEM:/System/Fonts: a folder for each family, a PSF2 file for each cell size
  * (<W>x<H>.PSF, made by tools/oo2font.py), the family's licence and an ABOUT.TXT beside them. A line a family, in
@@ -15,7 +18,13 @@
  *
  * The rest is the kernel's font manager, group $05 (os.h's fnt_): a family is opened, made the console's and closed
  * (the console keeps its own use of it), or opened and closed (it stays on the card, unused); -L lists FNT_HELD's
- * entries; -C is FNT_CACHE. A family's name may hold spaces ("OO Term"): the words before the size are joined. */
+ * entries; -C is FNT_CACHE. A family's name may hold spaces ("OO Term"): the words before the size are joined.
+ *
+ * (OODOS 2.9, the font manager's milestone 3) -I and -R change /System/Fonts, then FNT_FORGET the family, so that the
+ * next open reads the files as they are now. -I checks the file's header as the kernel does (E_BADFONT for one it
+ * wouldn't load: not a PSF2, or fewer glyphs than 256, or shorter than its glyphs) and takes the size from it; a family
+ * new to the card needs its licence's file, copied beside the font under its own name, so that no font is installed
+ * without its terms. Neither changes a font a program has open, or the console's: that is refused. */
 #include <string.h>
 #include "cmd.h"
 
@@ -442,6 +451,264 @@ static void choose(char *a, int console)
     fnt_close(f);
 }
 
+/* (OODOS 2.9) The family fam1's font at w x h (w 0: any of its sizes) on the card and in use: a program has it open,
+ * or it is the console's. 1 and its words into tbuf if so. */
+static int in_use(unsigned w, unsigned h)
+{
+    unsigned i;
+
+    for (i = 0; i < FNT_MAX; i++) {
+        fh.len = sizeof fh;
+        fh.index = (uint16_t)i;
+        if (fnt_held(&fh))
+            return 0;
+        if (!(fh.flags & FHF_PATH) && same(fh.name, fam1) && (!w || (fh.width == w && fh.height == h)) &&
+            (fh.users || (fh.flags & (FHF_CONSOLE | FHF_BUILTIN)))) {
+            named(fh.width, fh.height);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* (OODOS 2.9) The file at path checked as the kernel loads a font (a PSF2 header, version 0, at least 256 glyphs of
+ * height x its rows' bytes, the file long enough for them): 0 and its cell in *w and *h, or E_BADFONT, or the error
+ * reading it. */
+static unsigned check_psf(unsigned *w, unsigned *h)
+{
+    static struct fs_info fi;
+    uint32_t hl, n, g;
+    unsigned e, k = 0, f;
+
+    memset(&fi, 0, sizeof fi);
+    fi.len = sizeof fi;
+    fi.path = path;
+    if ((e = fs_info(&fi)) != 0)
+        return e;
+    if (fi.kind != FSK_FILE)
+        return E_ISDIR;
+    if ((e = fs_open(path, FSO_READ, &f)) != 0)
+        return e;
+    e = fs_read(f, head, sizeof head, &k);
+    fs_close(f);
+    if (e)
+        return e;
+    if (k < sizeof head)
+        return E_BADFONT;
+    hl = le32(head + 8);
+    n = le32(head + 16);
+    g = le32(head + 20);
+    *h = (unsigned)le32(head + 24);
+    *w = (unsigned)le32(head + 28);
+    if (le32(head) != 0x864AB572UL || le32(head + 4) != 0 || hl < 32 || hl > 4096 || n < 256 || *w < 1 ||
+        *w > 255 || *h < 1 || *h > 255 || g != (uint32_t)*h * ((*w + 7) / 8) || fi.length < hl + 256 * g)
+        return E_BADFONT;
+    return 0;
+}
+
+/* (OODOS 2.9) The file at `from` copied to `to`, made or replaced. 0, or the error (said). */
+static unsigned copy_file(const char *from, const char *to)
+{
+    unsigned s, d, e, k, put;
+
+    if ((e = fs_open(from, FSO_READ, &s)) != 0) {
+        say_err("FONT", from, e);
+        return e;
+    }
+    if ((e = fs_open(to, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &d)) != 0) {
+        fs_close(s);
+        say_err("FONT", to, e);
+        return e;
+    }
+    for (;;) {
+        if ((e = fs_read(s, tbuf, sizeof tbuf, &k)) != 0 || !k)
+            break;
+        if ((e = fs_write(d, tbuf, k, &put)) != 0)
+            break;
+    }
+    fs_close(s);
+    if (fs_close(d) && !e)
+        e = E_IO;
+    if (e)
+        say_err("FONT", to, e);
+    return e;
+}
+
+/* (OODOS 2.9) The name at the end of a path: after its last / or :. */
+static const char *leaf(const char *p)
+{
+    const char *l = p;
+
+    for (; *p; p++)
+        if (*p == '/' || *p == ':')
+            l = p + 1;
+    return l;
+}
+
+static char src[SH_PATH];               /* -I's file */
+static char licf[SH_PATH];              /* -I's licence's file */
+
+/* (OODOS 2.9) FONT -I file family [licence]: the font file installed in /System/Fonts/family as <W>x<H>.PSF, its
+ * size from its header. The last word is the licence's file if it holds a '.', ':' or '/' (a family's name holds none). */
+static void install(char *a)
+{
+    char *v, *last;
+    unsigned w, h, e;
+    int newfam;
+
+    v = word(&a);
+    if (!*v) {
+        say_bad("FONT: -I ", "", "takes a font's file and a family (FONT -I file family [licence])");
+        return;
+    }
+    scpy(src, v, sizeof src);
+    licf[0] = 0;
+    /* The words left: the family's, and perhaps the licence's file last. */
+    last = 0;
+    for (v = a; *v; v++)
+        if (*v == ' ' && v[1] && v[1] != ' ')
+            last = v + 1;
+    if (last && (strchr(last, '.') || strchr(last, ':') || strchr(last, '/'))) {
+        scpy(licf, last, sizeof licf);
+        while (last > a && last[-1] == ' ')
+            last--;
+        *last = 0;
+    }
+    if (!family_words(a, &w, &h))
+        return;
+    if (w) {
+        say_bad("FONT: -I ", "", "takes its size from the file: FONT -I file family [licence]");
+        return;
+    }
+    if (slen(fam1) >= NAMECAP || strchr(fam1, '/') || strchr(fam1, ':')) {
+        say_bad("FONT: ", fam1, ": a family's name is 1-31 characters, with no / or :");
+        return;
+    }
+    scpy(path, src, sizeof path);
+    if ((e = check_psf(&w, &h)) != 0) {
+        say_err("FONT", src, e);
+        return;
+    }
+    if (licf[0]) {
+        scpy(path, licf, sizeof path);
+        memset(&ff, 0, sizeof ff);
+        ff.len = sizeof ff;
+        ff.path = path;
+        if ((e = fs_info(&ff)) != 0 || ff.kind != FSK_FILE) {
+            say_err("FONT", licf, e ? e : E_ISDIR);
+            return;
+        }
+    }
+    scpy(path, FONTS "/", sizeof path);
+    scat(path, fam1, sizeof path);
+    memset(&ff, 0, sizeof ff);
+    ff.len = sizeof ff;
+    ff.path = path;
+    newfam = fs_info(&ff) != 0;
+    if (!newfam && ff.kind != FSK_FOLDER) {
+        say_err("FONT", path, E_NOTDIR);
+        return;
+    }
+    if (newfam && !licf[0]) {
+        say_bad("FONT: ", fam1, ": a new family needs its licence (FONT -I file family licence-file)");
+        return;
+    }
+    if (in_use(w, h)) {
+        say_bad("FONT: ", tbuf, ": in use (the console's, a program's or the built-in); not replaced");
+        return;
+    }
+    if (newfam && (e = fs_mkdir(path)) != 0) {
+        say_err("FONT", path, e);
+        return;
+    }
+    scat(path, "/", sizeof path);
+    cell(path + slen(path), w, h);
+    scat(path, ".PSF", sizeof path);
+    if (copy_file(src, path))
+        return;
+    if (licf[0]) {
+        scpy(path, FONTS "/", sizeof path);
+        scat(path, fam1, sizeof path);
+        scat(path, "/", sizeof path);
+        scat(path, leaf(licf), sizeof path);
+        if (copy_file(licf, path))
+            return;
+    }
+    fnt_forget(fam1);                       /* (E_BUSY: another size in use, which stays as it was) */
+    named(w, h);
+    out("Installed ");
+    out(tbuf);
+    outnl();
+}
+
+/* (OODOS 2.9) FONT -R family [WxH]: a size's file removed, or every file in the family's folder and the folder. */
+static void remove_font(char *a)
+{
+    unsigned w, h, e, d;
+
+    if (!family_words(a, &w, &h))
+        return;
+    scpy(path, FONTS "/", sizeof path);
+    scat(path, fam1, sizeof path);
+    memset(&ff, 0, sizeof ff);
+    ff.len = sizeof ff;
+    ff.path = path;
+    if (fs_info(&ff) || ff.kind != FSK_FOLDER) {
+        say_bad("FONT: ", fam1, ": not installed (FONT lists the fonts)");
+        return;
+    }
+    if (in_use(w, h)) {
+        say_bad("FONT: ", tbuf, ": in use (the console's, a program's or the built-in); not removed");
+        return;
+    }
+    if (w) {
+        named(w, h);
+        scat(path, "/", sizeof path);
+        cell(path + slen(path), w, h);
+        scat(path, ".PSF", sizeof path);
+        if ((e = fs_delete(path)) != 0) {
+            if (e == E_NOTFOUND)
+                say_bad("FONT: ", tbuf, ": not installed (FONT lists the fonts)");
+            else
+                say_err("FONT", path, e);
+            return;
+        }
+    } else {
+        /* Every file, a name at a time from the folder's first (each read afresh, as each delete changes it), then
+           the folder. */
+        for (;;) {
+            if ((e = fs_open(path, FSO_READ, &d)) != 0)
+                break;
+            do {
+                memset(&ff, 0, sizeof ff);
+                ff.len = sizeof ff;
+                ff.handle = (uint16_t)d;
+                e = fs_readdir(&ff);
+            } while (!e && ff.kind != FSK_FILE);
+            fs_close(d);
+            if (e)
+                break;
+            scat(path, "/", sizeof path);
+            scat(path, ff.name, sizeof path);
+            e = fs_delete(path);
+            path[slen(path) - slen(ff.name) - 1] = 0;
+            if (e) {
+                say_err("FONT", ff.name, e);
+                return;
+            }
+        }
+        if ((e = fs_delete(path)) != 0) {
+            say_err("FONT", path, e);
+            return;
+        }
+        scpy(tbuf, fam1, sizeof tbuf);
+    }
+    fnt_forget(fam1);                       /* (E_BUSY: another size in use, which stays as it was) */
+    out("Removed ");
+    out(tbuf);
+    outnl();
+}
+
 /* FONT -L: the fonts on the video card. */
 static void held(void)
 {
@@ -553,8 +820,14 @@ int main(void)
         case 'c':
             cache(a);
             break;
+        case 'i':
+            install(a);
+            break;
+        case 'r':
+            remove_font(a);
+            break;
         default:
-            say_bad("FONT: ", word(&w), "? (-L, -P or -C)");
+            say_bad("FONT: ", word(&w), "? (-L, -P, -C, -I or -R)");
         }
     } else
         choose(a, 1);

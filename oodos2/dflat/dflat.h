@@ -478,6 +478,11 @@ void CompareAfter(void);         /* (message.c) after each event */
 void CompareLineColor(WINDOW, int); /* (textbox.c) a line's colour */
 void CompareFrame(WINDOW, int, int); /* (window.c) the left frame's character at a row */
 PARAM CompareStatus(PARAM);      /* (applicat.c) the status bar's text */
+/* (the OO-2's port, OODOS 2.9, the font manager) the Display dialog's Font
+   list (fontlist.c): the installed 8x16 fonts, the console's first; the one
+   chosen shown by the port's dfp_font when the dialog is closed by OK */
+int FontListProc(WINDOW, MESSAGE, PARAM, PARAM); /* the Display dialog's procedure */
+void FontListDone(BOOL);         /* the dialog closed: by OK (TRUE), the font chosen shown; the list let go */
 /* (the OO-2's port, oodos#11) soft wrap in the edit box (softwrap.c) */
 #define ROWPAD 0x8000U           /* RowLine's mark of a padding row (Compare's, to keep lines level) */
 #define RowLineOf(wnd, r) ((wnd)->RowLine[r] & ~ROWPAD)

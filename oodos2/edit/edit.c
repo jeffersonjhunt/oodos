@@ -152,6 +152,70 @@ static int edit_args(void)
     return argc;
 }
 
+/* (OODOS 2.9, the font manager) OPTIONS.TXT in the bundle, beside Edit.cfg
+   (D-Flat's CONFIG as bytes, which can't grow): a NAME=value a line, as
+   Basic's. Edit's one name is FONT, the screen's font as Options, Display's
+   Font list chose it ("Spleen 8x16"), empty for the console's. Read at the
+   start, before the screen is taken; a font that can't be had (gone, or its
+   file spoilt) is the console's, with no word. A name not known here, or a
+   line with no "=", is passed over. Written by Options, Save options, with
+   Edit.cfg. */
+#define OPT_MAX 512
+
+static char *optpath(void)
+{
+    static char path[sizeof bundle];
+    char *cp;
+
+    strcpy(path, bundle);
+    cp = strrchr(path, '/');
+    strcpy(cp != NULL ? cp + 1 : path, "OPTIONS.TXT");
+    return path;
+}
+
+static void ReadOptions(void)
+{
+    static char b[OPT_MAX + 1];
+    FILE *fp;
+    char *p, *e, *v, *n;
+    unsigned len;
+
+    if ((fp = fopen(optpath(), "rb")) == NULL)
+        return;
+    len = fread(b, 1, OPT_MAX, fp);
+    fclose(fp);
+    b[len] = '\0';
+    for (p = b; *p; p = e) {
+        e = p + strcspn(p, "\r\n");
+        if (*e)
+            *e++ = '\0';
+        if ((v = strchr(p, '=')) == NULL)
+            continue;
+        for (n = v; n > p && (n[-1] == ' ' || n[-1] == '\t'); n--)
+            ;
+        *n = '\0';
+        while (*p == ' ' || *p == '\t')
+            p++;
+        for (v++; *v == ' ' || *v == '\t'; v++)
+            ;
+        for (n = v + strlen(v); n > v && (n[-1] == ' ' || n[-1] == '\t'); n--)
+            ;
+        *n = '\0';
+        if (strcmp(strupr(p), "FONT") == 0 && *v)
+            dfp_font(v);
+    }
+}
+
+static void SaveOptions(void)
+{
+    FILE *fp = fopen(optpath(), "wb");
+
+    if (fp != NULL) {
+        fprintf(fp, "FONT=%s\r\n", dfp_fontname());
+        fclose(fp);
+    }
+}
+
 int main(void)
 {
     WINDOW wnd;
@@ -249,6 +313,9 @@ void main(int argc, char *argv[])
 #endif
         }
 
+#ifdef OODOS2
+    ReadOptions();
+#endif
     if (!init_messages())
 #ifdef OODOS2
         return 1;
@@ -414,6 +481,10 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                 case ID_EXIT: 
                     break;
 #ifdef OODOS2
+                /* (OODOS 2.9) OPTIONS.TXT, then D-Flat's Edit.cfg */
+                case ID_SAVEOPTIONS:
+                    SaveOptions();
+                    break;
                 /* (oodos#11) Options, Wrap: Off, Soft or Hard, in every
                    document window */
                 case ID_WRAPOFF:

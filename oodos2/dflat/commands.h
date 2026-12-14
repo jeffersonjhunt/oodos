@@ -149,6 +149,9 @@ enum commands {
 	   dialog's box for the program's key (Basic's: Match lines by number),
 	   after the same */
 	, ID_COMPAREKEY
+	/* (the OO-2's port, OODOS 2.9, the font manager) the Display dialog's
+	   Font list (fontlist.c), after the same */
+	, ID_FONTLIST
 #endif
 };
 

@@ -57,7 +57,7 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
   (Alt+P), the paragraph's lines joined and broken again to fit the window.
 - **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change; below.
 - **Options:** Insert (or the Insert key) turns overtype on and off; Wrap, Off, Soft or Hard (below); Tabs, their
-  width; Display, the screen's colours (its dialog is laid out for a PC's screens); Save options, below.
+  width; Display, the screen's colours and its font (below); Save options, below.
 - **Window:** Tile side by side (Shift+F4), Tile stacked and Cascade, which arrange the open windows (below); Compare,
   Next difference (Alt+Down), Previous difference (Alt+Up), Copy to the right (Alt+Shift+Right), Copy to the left
   (Alt+Shift+Left) and End compare, which compare two of them and merge them (below); Close all; then the open
@@ -168,8 +168,15 @@ LF. If the file can't be written (the volume is full, say), EDIT says so.
 
 ## Where its settings are kept
 
+**Options, Display** chooses the colours (Color, Mono or Reverse) and the screen's **Font**: the list holds the
+console's font first, marked `(console)`, then each installed family with an 8x16 font (`FONT` lists them all;
+shorter fonts would leave a gap under each line, so they aren't offered). OK shows the font at once. The console's
+entry follows the console: a font set by `FONT` at the prompt shows in EDIT too.
+
 **Options, Save options** writes EDIT's settings (insert or overtype, wrap, tabs, the colours) to `Edit.cfg` in its
-bundle, and EDIT reads them each time it starts. The bundle is `EDIT.APP` in the current folder if there is one there,
+bundle, and the font to `OPTIONS.TXT` beside it (a line `FONT=Spleen 8x16`, or `FONT=` for the console's), and EDIT
+reads them each time it starts. If the font saved has since been removed, or its file is spoilt, EDIT starts in the
+console's font. The bundle is `EDIT.APP` in the current folder if there is one there,
 otherwise `SYSTEM:/System/Commands/EDIT.APP`. A copy of the bundle in a folder of your own therefore keeps settings
 of its own.
 

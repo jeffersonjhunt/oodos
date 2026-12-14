@@ -340,6 +340,66 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
     CHECK(has(o, "6 fonts, 24 KB of card memory; 1 in use; the cache keeps 512 KB unused"));
 }
 
+// (Milestone 3) FONT -I installs a font file as a family's <W>x<H>.PSF, its size from its header, with the licence's file
+// a new family needs, and the next open reads it (its glyphs on the card are the file's); FONT -R removes a size, or the
+// family with its folder. Refused, and nothing changed: a file that isn't a font OODOS loads (E_BADFONT's words), a new
+// family without its licence, removing the console's font or the built-in OO Term, replacing the console's. Guards a
+// bad font installed, a font copied wrong, a font removed under the console, and a stale copy kept on the card.
+TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_file)
+{
+    Apps m;
+    // A file that isn't a font: refused with E_BADFONT's words, nothing made.
+    std::string o = m.run("ECHO not a font at all > SYSTEM:/BAD.PSF");
+    o = m.run("FONT -I SYSTEM:/BAD.PSF Mine SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
+    CHECK(has(o, "FONT: SYSTEM:/BAD.PSF: not a font OODOS loads"));
+    // A new family with no licence: refused.
+    o = m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF Mine");
+    CHECK(has(o, "FONT: Mine: a new family needs its licence (FONT -I file family licence-file)"));
+    o = m.run("FONT");
+    CHECK(lacks(o, "Mine"));
+
+    // Installed, with its licence's file beside it; listed; and the console's font, its glyphs the file's.
+    o = m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF My Font SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
+    CHECK(has(o, "Installed My Font 8x16"));
+    o = m.run("FONT");
+    CHECK(o.find("My Font   8x16") != std::string::npos);
+    o = m.run("FONT My Font");
+    CHECK(lacks(o, "FONT: "));
+    m.frames();
+    CHECK(m.tile(0) == 0x201);
+    CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("spleen-8x16.psf"));
+
+    // The console's font: not removed, not replaced; nor the built-in.
+    o = m.run("FONT -R My Font 8x16");
+    CHECK(has(o, "FONT: My Font 8x16: in use (the console's, a program's or the built-in); not removed"));
+    o = m.run("FONT -R My Font");
+    CHECK(has(o, "FONT: My Font 8x16: in use (the console's, a program's or the built-in); not removed"));
+    o = m.run("FONT -I SYSTEM:/System/Fonts/VGA/8x16.PSF My Font");
+    CHECK(has(o, "FONT: My Font 8x16: in use (the console's, a program's or the built-in); not replaced"));
+    o = m.run("FONT -R OO Term");
+    CHECK(has(o, "FONT: OO Term 8x16: in use (the console's, a program's or the built-in); not removed"));
+
+    // Once the console has another font: replaced by another file (the next open reads it, not the copy on the card),
+    // then the size removed, then the family.
+    o = m.run("FONT OO Term");
+    o = m.run("FONT -I SYSTEM:/System/Fonts/VGA/8x16.PSF My Font");
+    CHECK(has(o, "Installed My Font 8x16"));
+    o = m.run("FONT My Font");
+    m.frames();
+    CHECK(m.card().handle_read(m.tile(0), 0, 4096) == card_font("vga.psf"));
+    o = m.run("FONT OO Term");
+    o = m.run("FONT -R My Font 8x16");
+    CHECK(has(o, "Removed My Font 8x16"));
+    o = m.run("FONT My Font");
+    CHECK(has(o, "FONT: My Font 8x16: not installed (FONT lists the fonts)"));
+    o = m.run("FONT -R My Font");
+    CHECK(has(o, "Removed My Font"));
+    o = m.run("FONT");
+    CHECK(lacks(o, "My Font"));
+    o = m.run("FONT -R My Font");
+    CHECK(has(o, "FONT: My Font: not installed (FONT lists the fonts)"));
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
