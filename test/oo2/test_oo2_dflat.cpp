@@ -1484,6 +1484,66 @@ namespace
     }
 } // namespace
 
+// (oodos#9) EDIT's Help, All help...: HELP runs on the whole screen, at its index of every book; Esc, and EDIT is back
+// as it was, its document in focus. F1 on All help... shows its page, whose link to the system's book (<OODOS/HELP>)
+// is plain text in the help box, in the page's colours, and Tab and Enter find no link to follow. Guards HELP not run,
+// EDIT not back or not taking keys, or a link to another book shown as one that leads nowhere.
+TEST(edit_s_all_help_runs_help_and_comes_back_and_a_link_to_another_book_is_plain_text)
+{
+    constexpr uint8_t U_L = 0x0F, U_F1 = 0x3A;
+    Demo m;
+    m.start_shown("EDIT Docs/hello.txt");
+    REQUIRE(m.row_has(0, "Edit 1.0"));
+    m.find("Hello from the OO-2.", 2);
+    m.alt(U_H);
+    m.find("All help...");
+    // HELP's screen is its own surface: the one the card shows (its register $11) while HELP runs.
+    const uint16_t edit_text = m.text;
+    const auto shown = [&] { return static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8); };
+    const unsigned long t = m.now();
+    m.key(U_L);
+    REQUIRE(m.wait([&] { return shown() != edit_text && shown() >= 0x0100 && shown() <= 0x011F; }, 15000));
+    m.text = shown();
+    REQUIRE(m.row_has(0, " HELP  .  Index", 15000));
+    m.find("OODOS  the system");
+    m.find("EDIT   the editor");
+    m.took("All help... to HELP's index", t);
+    const unsigned long back = m.now();
+    m.key(U_ESC);
+    REQUIRE(m.wait([&] { return shown() == edit_text; }, 15000));
+    m.text = edit_text;
+    REQUIRE(m.row_has(0, "Edit 1.0"));
+    m.find("Hello from the OO-2.", 2);
+    m.took("Esc in HELP to EDIT's screen again", back);
+    m.type("Z");
+    m.find("ZHello from the OO-2.", 2);
+
+    // F1 on All help...: its page; "HELP" at the end of its last line is plain, not a link.
+    m.alt(U_H);
+    m.find("All help...");
+    m.key(U_HOME); // (the menu opens at the item chosen last)
+    for (int i = 0; i < 4; ++i)
+        m.key(U_DOWN);
+    m.key(U_F1);
+    const unsigned title = m.find("The All Help Command");
+    const unsigned y = m.find("the system's book says more, under HELP.", title);
+    const unsigned x = m.col(y, "under HELP.");
+    const uint8_t page = static_cast<uint8_t>(m.cell(x, y) >> 8);
+    for (unsigned i = 6; i < 10; ++i)
+        CHECK(m.attr(x + i, y, page));
+    m.key(U_TAB);
+    m.key(U_ENTER);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(title, "The All Help Command"));
+    for (unsigned i = 6; i < 10; ++i)
+        CHECK(m.attr(x + i, y, page));
+    m.key(U_ESC);
+    REQUIRE(m.gone("The All Help Command"));
+    m.key(U_ESC);
+    m.key(U_ESC);
+    edit_quit(m, true);
+}
+
 // Guards Undo and Redo by all four keys, and typing taken back a word at a time: a word and the blanks after it is a
 // step, Enter the last of its step; Undo puts the cursor back where it was, Redo after what it made again.
 TEST(edit_undoes_and_redoes_typing_a_word_at_a_time_by_all_four_keys)

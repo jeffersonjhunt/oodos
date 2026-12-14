@@ -51,7 +51,7 @@ $(APP)/COMMAND.816: $(OBJ) $(DFLAT) $(OSLIB)
 
 $(APP)/EDIT.HLP: edit.txt ../dflat/mkhelp.py
 	@mkdir -p $(APP)
-	$(PYTHON) -I ../dflat/mkhelp.py edit.txt $@
+	$(PYTHON) -I ../dflat/mkhelp.py --book EDIT --start HelpIndex edit.txt $@
 
 $(APP)/COPYING.TXT: COPYING
 	@mkdir -p $(APP)

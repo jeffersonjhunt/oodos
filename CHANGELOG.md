@@ -25,6 +25,11 @@ release in Gitea; the cards are on the assets site.
   then every command's name in four columns, as text, so the commands no longer count against a page's 50 links (21
   now, where there were 50); `HELP -T` writes it on one screen, then the books on one line. The index's Topics no
   longer lists Contents. Chapter 1's "The prompt" is a topic of its own again (oodos#45).
+- **EDIT's help, faster, and All help:** the help box in EDIT and Basic sets a page's text once, not a line at a
+  time: a page shows a tenth to a sixth sooner, and a link followed some five times sooner; a link to another book's
+  page shows as plain text there, where it once led nowhere. EDIT's Help menu gains **All help...**, which runs HELP
+  at its index and comes back to EDIT as it was; `HELP UNDO`, `HELP TILE` and the like find EDIT's pages, and EDIT's
+  book starts at its index (oodos#9).
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 

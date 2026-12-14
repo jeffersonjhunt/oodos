@@ -76,6 +76,9 @@ static void WrapWindows(WINDOW);
 #endif
 static int PrintSetupProc(WINDOW, MESSAGE, PARAM, PARAM);
 static void FixTabMenu(void);
+#ifdef OODOS2
+static void AllHelp(WINDOW);            /* (oodos#9) */
+#endif
 
 /* F U N C T I O N S ///////////////////////////////////////////////////// */
 
@@ -462,6 +465,11 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                     Asciitable(wnd); 
                     return TRUE;
 #endif
+#ifdef OODOS2
+		case ID_ALLHELP:
+		    AllHelp(wnd);
+		    return TRUE;
+#endif
 		case ID_ABOUT:
 #ifdef OODOS2
 		    /* (the OO-2's port) Edit 1.0: where it came from */
@@ -514,6 +522,29 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 }
 
 /* The New command. Open an empty editor window */
+#ifdef OODOS2
+/* (oodos#9) Help, All help...: HELP run as a child, with no word, so that it opens its index of every book on the
+ * system on the whole screen (hw/future/help-system.md, section 7). The screen and the keyboard are given up for it
+ * and taken again when it ends, the windows drawn again and the one in focus given it back, as Basic does for a run.
+ * Nothing of the documents changes meanwhile. If the screen can't be had again, nothing is drawn (the program's end
+ * gives all back). */
+static void AllHelp(WINDOW wnd)
+{
+    WINDOW was = inFocus;
+    unsigned e, code = 0, how = 0;
+
+    dfp_close();
+    e = proc_run("SYSTEM:/System/Commands/HELP.816", "", &code, &how);
+    if (!dfp_open())
+        return;
+    SendMessage(wnd, SHOW_WINDOW, 0, 0);
+    if (was != NULL)
+        SendMessage(was, SETFOCUS, TRUE, 0);
+    if (e)
+        ErrorMessage("HELP couldn't be run");
+}
+#endif
+
 static void NewFile(WINDOW wnd, char *FileName)
 {
     OpenPadWindow(wnd, Untitled,FileName);

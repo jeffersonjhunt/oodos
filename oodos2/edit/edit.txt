@@ -444,6 +444,7 @@ titles to view the help screens related to each one.
     [..Extended help...]<ID_EXTHELP>
     [..Keys help...]<ID_KEYSHELP>
     [..Help index...]<ID_HELPINDEX>
+    [..All help...]<ID_ALLHELP>
     [..Reload Help Database]<ID_LOADHELP>
 
 ; -----------------------------------------
@@ -489,6 +490,7 @@ command works just like the [..Save as]<ID_SAVEAS> command.
 
 ; -----------------------------------------
 <ID_SAVEAS>
+[=]SAVE AS
 [<<]<ID_SAVE>
 [>>]<ID_DELETEFILE>
 The Save As Command
@@ -558,6 +560,7 @@ them and allow you to do so, one at a time.
 
 ; -----------------------------------------
 <ID_UNDO>
+[=]UNDO
 [<<]<Edit>
 [>>]<ID_REDO>
 The Undo Command
@@ -577,6 +580,7 @@ Shortcut keys: Ctrl+Z or Alt+Backspace.
 
 ; -----------------------------------------
 <ID_REDO>
+[=]REDO
 [<<]<ID_UNDO>
 [>>]<ID_CUT>
 The Redo Command
@@ -588,6 +592,7 @@ Shortcut keys: Ctrl+Y or Shift+Alt+Backspace.
 
 ; -----------------------------------------
 <ID_CUT>
+[=]CUT
 [<<]<ID_REDO>
 [>>]<ID_COPY>
 The Cut Command
@@ -611,6 +616,7 @@ is in the document: nothing is removed. Use
 
 ; -----------------------------------------
 <ID_PASTE>
+[=]PASTE
 [<<]<ID_COPY>
 [>>]<ID_CLEAR>
 The Paste Command
@@ -647,6 +653,7 @@ You can undo the text deletion with the
 
 ; -----------------------------------------
 <ID_PARAGRAPH>
+[=]PARAGRAPH
 [<<]<ID_DELETETEXT>
 The Paragraph Command
 This command reforms a paragraph beginning at the
@@ -656,6 +663,7 @@ line.
 
 ; -----------------------------------------
 <ID_SEARCH>
+[=]SEARCH, FIND
 [<<]<Search>
 [>>]<ID_REPLACE>
 The Search Command
@@ -665,6 +673,7 @@ matching string.
 
 ; -----------------------------------------
 <ID_REPLACE>
+[=]REPLACE
 [<<]<ID_SEARCH>
 [>>]<ID_SEARCHNEXT>
 The Replace Command
@@ -683,6 +692,7 @@ With [..Wrap around]<ID_WRAPAROUND> on, it goes on from the top.
 
 ; -----------------------------------------
 <ID_INSERT>
+[=]INSERT
 [<<]<Options>
 [>>]<ID_WRAPMENU>
 The Insert Toggle
@@ -694,6 +704,7 @@ cursor position.
 
 ; -----------------------------------------
 <ID_WRAPMENU>
+[=]WRAP
 [<<]<ID_INSERT>
 [>>]<ID_WRAPOFF>
 The Wrap Menu
@@ -722,6 +733,7 @@ another choice.
 
 ; -----------------------------------------
 <ID_WRAPSOFT>
+[=]SOFT WRAP
 [<<]<ID_WRAPOFF>
 [>>]<ID_WRAP>
 Soft Wrap
@@ -741,6 +753,7 @@ on the file's text across the folds.
 
 ; -----------------------------------------
 <ID_WRAP>
+[=]HARD WRAP, WORD WRAP
 [<<]<ID_WRAPSOFT>
 [>>]<ID_TABS>
 Hard Wrap
@@ -753,6 +766,7 @@ file whose lines must stay as they are, use [..Soft]<ID_WRAPSOFT>.
 
 ; -----------------------------------------
 <ID_TAB?>
+[=]TABS
 [<<]<ID_WRAP>
 [>>]<ID_DISPLAY>
 The Tabs Command
@@ -788,6 +802,7 @@ it first starts up.
 
 ; -----------------------------------------
 <ID_TILESIDE>
+[=]TILE, TILE SIDE BY SIDE
 [<<]<Window>
 [>>]<ID_TILESTACK>
 The Tile Side by Side Command
@@ -812,6 +827,7 @@ windows are side by side, it tiles them stacked.
 
 ; -----------------------------------------
 <ID_TILESTACK>
+[=]TILE, TILE STACKED
 [<<]<ID_TILESIDE>
 [>>]<ID_CASCADE>
 The Tile Stacked Command
@@ -824,6 +840,7 @@ long lines whole.
 
 ; -----------------------------------------
 <ID_CASCADE>
+[=]CASCADE
 [<<]<ID_TILESTACK>
 [>>]<ID_COMPARE>
 The Cascade Command
@@ -838,6 +855,7 @@ stay icons.
 
 ; -----------------------------------------
 <ID_COMPARE>
+[=]COMPARE
 [<<]<ID_CASCADE>
 [>>]<ID_NEXTDIFF>
 The Compare Command
@@ -1003,7 +1021,7 @@ the index by selecting the subject's name.
 ; -----------------------------------------
 <ID_LOADHELP>
 [<<]<ID_HELPINDEX>
-[>>]<ID_ABOUT>
+[>>]<ID_ALLHELP>
 Reload Help Database
 This command allows you to reload the Help
 database. It is useful when you use the
@@ -1020,8 +1038,23 @@ help database in order for this program to
 load the most recent changes.
 
 ; -----------------------------------------
-<ID_ABOUT>
+<ID_ALLHELP>
 [<<]<ID_LOADHELP>
+[>>]<ID_ABOUT>
+[=]ALL HELP
+The All Help Command
+This command runs HELP, the system's help, on its
+index of every book on the system: the system's
+own, Edit's, and those of the other programs.
+Esc leaves HELP and comes back to Edit, with its
+documents as they were.
+
+At the prompt, HELP and a word go straight to its
+page: the system's book says more, under [..HELP]<OODOS/HELP>.
+
+; -----------------------------------------
+<ID_ABOUT>
+[<<]<ID_ALLHELP>
 The About Command
 This command displays a message that tells you what
 the application is.
@@ -1414,6 +1447,7 @@ application and the desktop. The selections are:
     [..Extended help...]<ID_EXTHELP>
     [..Keys help...]<ID_KEYSHELP>
     [..Help index...]<ID_HELPINDEX>
+    [..All help...]<ID_ALLHELP>
     [..About...]<ID_ABOUT>
 
 ; -----------------------------------------
@@ -1830,6 +1864,7 @@ uses to interface with the processes
 of a function library.
 ; -----------------------------------------
 <Block>
+[=]BLOCK, MARKING TEXT
 Marking Text Blocks
 Marked text blocks affect the operation of these
 commands:
@@ -1865,6 +1900,7 @@ Mark a text block by using one of these operations:
 
 ; -----------------------------------------
 <Clipboard>
+[=]CLIPBOARD
 The Clipboard
 The Clipboard is a scratchpad where you can save
 text that can be pasted into a different location
@@ -1884,6 +1920,7 @@ This command displays a calendar to demonstrate
 the use of the PICTUREBOX class to draw line
 vectors.
 <Calendar>
+[=]CALENDAR
 Calendar
 This calendar is an example of a picture box
 with line vectors. The PgUp and PgDn keys
@@ -1894,6 +1931,7 @@ ASCII Table
 This command displays a simple ASCII table. You
 can navigate in the table with the cursor keys.
 <ASCII Table>
+[=]ASCII TABLE
 ASCII Table
 The ASCII Table window gives a  quick overview of
 your screen font. The cursor keys navigate through
