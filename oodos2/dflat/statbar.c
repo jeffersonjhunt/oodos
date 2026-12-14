@@ -23,7 +23,18 @@ int StatusBarProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 			*(statusbar+WindowWidth(wnd)) = '\0';
 			strncpy(statusbar+1, "F1=Help", 7);
 			if (wnd->text)	{
+#ifdef OODOS2
+				/* (the OO-2's port, oodos#11) a text after a tab goes at the
+				   right, before the clock; the rest is centred as it was */
+				char *tab = strchr((char *)wnd->text, '\t');
+				int len = min(tab ? (int)(tab - (char *)wnd->text) : (int)strlen(wnd->text),
+						WindowWidth(wnd)-17);
+				if (tab != NULL && strlen(tab+1) < 20)
+					strncpy(statusbar+WindowWidth(wnd)-9-strlen(tab+1), tab+1,
+						strlen(tab+1));
+#else
 				int len = min(strlen(wnd->text), WindowWidth(wnd)-17);
+#endif
 				if (len > 0)	{
 					int off=(WindowWidth(wnd)-len)/2;
 					strncpy(statusbar+off, wnd->text, len);

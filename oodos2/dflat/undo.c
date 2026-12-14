@@ -80,13 +80,35 @@ static BOOL holdchanged;     /* and its TextChanged */
 /* ---- the cursor and the block, as a step's first record keeps them ---- */
 static void getinfo(WINDOW wnd, int *info)
 {
+#ifndef UNDO_HOST
+    int i;
+#endif
     info[0] = wnd->CurrLine;
     info[1] = wnd->CurrCol;
     info[2] = wnd->BlkBegLine;
     info[3] = wnd->BlkBegCol;
     info[4] = wnd->BlkEndLine;
     info[5] = wnd->BlkEndCol;
+#ifndef UNDO_HOST
+    /* (oodos#11) with soft wrap, rows: kept as the text's lines, which a fold doesn't change */
+    if (wnd->SoftWrap)
+        for (i = 0; i < 6; i += 2)
+            if (i == 0 || TextBlockMarked(wnd))
+                SoftToText(wnd, info + i, info + i + 1);
+#endif
 }
+
+#ifndef UNDO_HOST
+/* ---- (oodos#11) a step's places, kept as the text's lines and columns, as rows with soft wrap ---- */
+static void putinfo(WINDOW wnd, int *info)
+{
+    int i;
+    if (wnd->SoftWrap)
+        for (i = 0; i < 6; i += 2)
+            if (i == 0 || info[2] || info[3] || info[4] || info[5])
+                SoftFromText(wnd, info + i, info + i + 1);
+}
+#endif
 
 /* ---- the cursor's line and column scrolled into view, if they aren't ---- */
 static void showcursor(WINDOW wnd)
@@ -511,6 +533,9 @@ BOOL UndoStep(WINDOW wnd)
     u->depth--;
     applied(wnd, u);
     /* the cursor and the block as they were before the step */
+#ifndef UNDO_HOST
+    putinfo(wnd, info);
+#endif
     wnd->CurrLine = info[0];
     wnd->CurrCol = info[1];
     wnd->BlkBegLine = info[2];

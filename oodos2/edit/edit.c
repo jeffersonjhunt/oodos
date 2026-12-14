@@ -68,6 +68,11 @@ static int EditorProc(WINDOW, MESSAGE, PARAM, PARAM);
 static char *NameComponent(char *);
 #ifdef OODOS2
 static void ShowPosition(WINDOW);
+#ifdef OODOS2
+static void WrapMenu(void);             /* (oodos#11) */
+static void WrapWindow(WINDOW);
+static void WrapWindows(WINDOW);
+#endif
 #endif
 static int PrintSetupProc(WINDOW, MESSAGE, PARAM, PARAM);
 static void FixTabMenu(void);
@@ -163,6 +168,9 @@ void main(int argc, char *argv[])
     int n_options, n_files, index, help_flag=0;
 #endif
 
+#ifdef OODOS2
+    cfg.WordWrap = WRAP_OFF;    /* (oodos#11) wrapping off until Edit.cfg says otherwise */
+#endif
     if (!LoadConfig()) {
         /* LoadConfig moved to early moment in 0.7b, fixes /B handling */
         cfg.ScreenLines = SCREENHEIGHT; /* use current height */
@@ -358,8 +366,12 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
             if (cfg.InsertMode)
                 SetCommandToggle(&MainMenu, ID_INSERT);
 
+#ifdef OODOS2
+            WrapMenu();
+#else
             if (cfg.WordWrap)
                 SetCommandToggle(&MainMenu, ID_WRAP);
+#endif
 
             FixTabMenu();
             return rtn;
@@ -398,9 +410,22 @@ static int MemoPadProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 #endif
                 case ID_EXIT: 
                     break;
+#ifdef OODOS2
+                /* (oodos#11) Options, Wrap: Off, Soft or Hard, in every
+                   document window */
+                case ID_WRAPOFF:
+                case ID_WRAPSOFT:
+                case ID_WRAP:
+                    cfg.WordWrap = (int)p1 == ID_WRAP ? WRAP_HARD :
+                        (int)p1 == ID_WRAPSOFT ? WRAP_SOFT : WRAP_OFF;
+                    WrapMenu();
+                    WrapWindows(wnd);
+                    return TRUE;
+#else
                 case ID_WRAP:
                     cfg.WordWrap = GetCommandToggle(&MainMenu, ID_WRAP);
 		    return TRUE;
+#endif
                 case ID_INSERT:
                     cfg.InsertMode = GetCommandToggle(&MainMenu, ID_INSERT);
                     return TRUE;
@@ -1258,11 +1283,55 @@ static char *PutNumber(char *p, unsigned n, int width)
 }
 #endif
 
+#ifdef OODOS2
+/* ------ (oodos#11) Options, Wrap: the one of three in use checked ------ */
+static void WrapMenu(void)
+{
+    ClearCommandToggle(&MainMenu, ID_WRAPOFF);
+    ClearCommandToggle(&MainMenu, ID_WRAPSOFT);
+    ClearCommandToggle(&MainMenu, ID_WRAP);
+    SetCommandToggle(&MainMenu, cfg.WordWrap == WRAP_SOFT ? ID_WRAPSOFT :
+        cfg.WordWrap == WRAP_OFF ? ID_WRAPOFF : ID_WRAP);
+}
+
+/* ------ (oodos#11) a document window wrapped as Options, Wrap says: hard,
+   D-Flat's word wrap as you type; soft, its lines folded on the screen ------ */
+static void WrapWindow(WINDOW wnd)
+{
+    wnd->WordWrapMode = cfg.WordWrap == WRAP_HARD;
+    SoftSet(wnd, cfg.WordWrap == WRAP_SOFT);
+}
+
+/* ------ (oodos#11) ... every document window, drawn again ------ */
+static void WrapWindows(WINDOW app)
+{
+    WINDOW wnd;
+    for (wnd = FirstWindow(app); wnd != NULL; wnd = NextWindow(wnd))
+        if (GetClass(wnd) == EDITBOX && isMultiLine(wnd))
+            {
+            BOOL was = wnd->SoftWrap;
+            WrapWindow(wnd);
+            if (was != wnd->SoftWrap && isVisible(wnd))
+                {
+                SendMessage(wnd, BORDER, 0, 0);
+                SendMessage(wnd, PAINT, 0, 0);
+                }
+            }
+    if (inFocus != NULL && GetClass(inFocus) == EDITBOX)
+        ShowPosition(inFocus);
+}
+#endif
+
 /* ------ display the row and column in the statusbar ------ */
 static void ShowPosition(WINDOW wnd)
 {
     /* This is where we place the "INS" display */
-    char status[40], *InsModeText;
+    char status[56], *InsModeText;
+#ifdef OODOS2
+    int line = wnd->CurrLine, col = wnd->CurrCol;
+    if (wnd->SoftWrap)
+        SoftCursorLine(wnd, &line, &col);   /* (oodos#11) the text's, not the screen's */
+#endif
     if (wnd->InsertMode)
         {
         InsModeText = "INS ";           /* Not on */
@@ -1273,8 +1342,7 @@ static void ShowPosition(WINDOW wnd)
         }
 
 #ifdef OODOS2
-    if (wnd->CurrLine >= 0 && wnd->CurrCol >= 0 &&
-            wnd->CurrLine < 32767 && wnd->CurrCol < 32767)
+    if (line >= 0 && col >= 0 && line < 32767 && col < 32767)
         {
         /* (the OO-2's port) the same text as the sprintf below */
         char *p = status;
@@ -1284,21 +1352,28 @@ static void ShowPosition(WINDOW wnd)
             {
             *p++ = InsModeText[0];
             strcpy(p, " Li:");
-            p = PutNumber(p + 4, (wnd->CurrLine)+1, 0);
+            p = PutNumber(p + 4, line+1, 0);
             strcpy(p, " Co:");
-            p = PutNumber(p + 4, (wnd->CurrCol)+1, 0);
+            p = PutNumber(p + 4, col+1, 0);
             }
         else
             {
             strcpy(p, InsModeText);
             p += 4;
             strcpy(p, "  Line: ");
-            p = PutNumber(p + 8, (wnd->CurrLine)+1, 4);
+            p = PutNumber(p + 8, line+1, 4);
             strcpy(p, "  Col: ");
-            p = PutNumber(p + 7, (wnd->CurrCol)+1, 3);
+            p = PutNumber(p + 7, col+1, 3);
             *p++ = ' ';
             }
-        *p = '\0';
+        /* (oodos#11) the wrapping, at the status bar's right (statbar.c's
+           text after a tab) */
+        if (cfg.WordWrap == WRAP_SOFT)
+            strcpy(p, "\tWrap: soft");
+        else if (cfg.WordWrap == WRAP_HARD)
+            strcpy(p, "\tWrap: hard");
+        else
+            *p = '\0';
         }
     else
 #endif
@@ -1328,7 +1403,11 @@ static int EditorProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 	case SETFOCUS:
 			if ((int)p1)    {
 				wnd->InsertMode = GetCommandToggle(&MainMenu, ID_INSERT);
+#ifdef OODOS2
+				WrapWindow(wnd);	/* (oodos#11) */
+#else
 				wnd->WordWrapMode = GetCommandToggle(&MainMenu, ID_WRAP);
+#endif
 			}
 	    rtn = DefaultWndProc(wnd, msg, p1, p2);
 	    if ((int)p1 == FALSE)
@@ -1386,9 +1465,15 @@ static int EditorProc(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 			case ID_HELP:
 				DisplayHelp(wnd, "MEMOPADDOC");
 				return TRUE;
+#ifdef OODOS2
+			case ID_WRAPOFF:
+			case ID_WRAPSOFT:
+#endif
 			case ID_WRAP:
-				SendMessage(GetParent(wnd), COMMAND, ID_WRAP, 0);
+				SendMessage(GetParent(wnd), COMMAND, p1, 0);
+#ifndef OODOS2
 				wnd->WordWrapMode = cfg.WordWrap;
+#endif
 				return TRUE;
 			case ID_INSERT:
 				SendMessage(GetParent(wnd), COMMAND, ID_INSERT, 0);

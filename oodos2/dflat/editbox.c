@@ -31,6 +31,17 @@ static int PrevY = -1;
    Backspace's kind */
 static BOOL InBackspace;
 #define TextOffset(wnd, cp) ((unsigned)((char *)(cp) - (char *)(wnd)->text))
+/* (oodos#11) soft wrap: a row's length and its end, the cursor on a padding
+   row, the column the Tab key's stops count from (the line's, in the text) */
+#define RowLength(wnd, r, lp) ((wnd)->SoftWrap ? SoftRowEnd(wnd, r) : \
+                               (int) (strchr(lp, '\n') - (lp)))
+#define AtRowEnd(wnd) ((wnd)->SoftWrap && (wnd)->CurrCol >= SoftRowEnd(wnd, (wnd)->CurrLine))
+#define OnPadRow(wnd) ((wnd)->SoftWrap && (wnd)->CurrLine < (wnd)->wlines && isPadRow(wnd, (wnd)->CurrLine))
+#define TabCol(wnd) ((wnd)->SoftWrap ? SoftFileCol(wnd) : (wnd)->CurrCol)
+#else
+#define RowLength(wnd, r, lp) ((int) (strchr(lp, '\n') - (lp)))
+#define AtRowEnd(wnd) FALSE
+#define TabCol(wnd) ((wnd)->CurrCol)
 #endif
 
 /* ----------- CREATE_WINDOW Message ---------- */
@@ -153,6 +164,12 @@ static void KeyboardCursorMsg(WINDOW wnd, PARAM p1, PARAM p2)
 int SizeMsg(WINDOW wnd, PARAM p1, PARAM p2)
 {
     int rtn = BaseWndProc(EDITBOX, wnd, SIZE, p1, p2);
+#ifdef OODOS2
+    if (wnd->SoftWrap)  {
+        SoftBuild(wnd);     /* (oodos#11) folded again at the new width */
+        SendMessage(wnd, PAINT, 0, 0);
+    }
+#endif
     if (WndCol > ClientWidth(wnd)-1)
         wnd->CurrCol = ClientWidth(wnd)-1 + wnd->wleft;
     if (wnd->WndRow > ClientHeight(wnd)-1)    {
@@ -189,6 +206,9 @@ static int ScrollMsg(WINDOW wnd, PARAM p1)
                     wnd->WndRow++;
             }
             SendMessage(wnd,KEYBOARD_CURSOR,WndCol,wnd->WndRow);
+#ifdef OODOS2
+            SoftMarks(wnd);     /* (oodos#11) the folded lines' marks with them */
+#endif
         }
     }
     return rtn;
@@ -198,6 +218,10 @@ static int HorizScrollMsg(WINDOW wnd, PARAM p1)
 {
     int rtn = FALSE;
     char *currchar = CurrChar;
+#ifdef OODOS2
+    if (wnd->SoftWrap)
+        return FALSE;   /* (oodos#11) folded: nothing to the side */
+#endif
     if (!(p1 &&
             wnd->CurrCol == wnd->wleft && *currchar == '\n'))  {
         rtn = BaseWndProc(EDITBOX, wnd, HORIZSCROLL, p1, 0);
@@ -219,6 +243,9 @@ static int ScrollPageMsg(WINDOW wnd, PARAM p1)
         rtn = BaseWndProc(EDITBOX, wnd, SCROLLPAGE, p1, 0);
         SetLinePointer(wnd, wnd->wtop+wnd->WndRow);
         StickEnd(wnd);
+#ifdef OODOS2
+        SoftKeepCursor(wnd);    /* (oodos#11) */
+#endif
         SendMessage(wnd, KEYBOARD_CURSOR,WndCol, wnd->WndRow);
     }
     return rtn;
@@ -226,7 +253,12 @@ static int ScrollPageMsg(WINDOW wnd, PARAM p1)
 /* ----------- HORIZSCROLLPAGE Message ---------- */
 static int HorizPageMsg(WINDOW wnd, PARAM p1)
 {
-    int rtn = BaseWndProc(EDITBOX, wnd, HORIZPAGE, p1, 0);
+    int rtn;
+#ifdef OODOS2
+    if (wnd->SoftWrap)
+        return FALSE;   /* (oodos#11) folded: nothing to the side */
+#endif
+    rtn = BaseWndProc(EDITBOX, wnd, HORIZPAGE, p1, 0);
     if ((int) p1 == FALSE)    {
         if (wnd->CurrCol > wnd->wleft+ClientWidth(wnd)-1)
             wnd->CurrCol = wnd->wleft+ClientWidth(wnd)-1;
@@ -243,7 +275,7 @@ static void ExtendBlock(WINDOW wnd, int x, int y)
     int ptop = min(wnd->BlkBegLine, wnd->BlkEndLine);
     int pbot = max(wnd->BlkBegLine, wnd->BlkEndLine);
     char *lp = TextLine(wnd, wnd->wtop+y);
-    int len = (int) (strchr(lp, '\n') - lp);
+    int len = RowLength(wnd, wnd->wtop+y, lp);
     x = max(0, min(x, len));
 	y = max(0, y);
     wnd->BlkEndCol = min(len, x+wnd->wleft);
@@ -308,7 +340,7 @@ static int LeftButtonMsg(WINDOW wnd, PARAM p1, PARAM p2)
         if (MouseY > wnd->wlines-1)
             return TRUE;
         lp = TextLine(wnd, MouseY+wnd->wtop);
-        len = (int) (strchr(lp, '\n') - lp);
+        len = RowLength(wnd, MouseY+wnd->wtop, lp);
         MouseX = min(MouseX, len);
         if (MouseX < wnd->wleft)    {
             MouseX = 0;
@@ -327,6 +359,9 @@ static int LeftButtonMsg(WINDOW wnd, PARAM p1, PARAM p2)
         (!TextBlockMarked(wnd)
             && MouseX+wnd->wleft < strlen(wnd->text)))
         wnd->CurrCol = MouseX+wnd->wleft;
+#ifdef OODOS2
+    SoftKeepCursor(wnd);    /* (oodos#11) a click on a padding row: its line's end */
+#endif
     SendMessage(wnd, KEYBOARD_CURSOR, WndCol, wnd->WndRow);
     return TRUE;
 }
@@ -421,9 +456,21 @@ static int DoScrolling(WINDOW wnd, int c, PARAM p2)
             BaseWndProc(EDITBOX, wnd, KEYBOARD, c, p2);
             break;
         case HOME:
+#ifdef OODOS2
+            if (wnd->SoftWrap)  {
+                SoftHomeEnd(wnd, TRUE); /* (oodos#11) the row's start, again the line's */
+                break;
+            }
+#endif
             Home(wnd);
             break;
         case END:
+#ifdef OODOS2
+            if (wnd->SoftWrap)  {
+                SoftHomeEnd(wnd, FALSE);
+                break;
+            }
+#endif
             End(wnd);
             break;
         case CTRL_FWD:
@@ -513,6 +560,13 @@ static void DelKey(WINDOW wnd)
 	/* (the OO-2's port) recorded for Undo; the same move, its length found quickly */
     UndoChange(wnd, TextOffset(wnd, currchar), 1, 0, InBackspace ? UK_BACK : UK_DEL);
     memmove(currchar, currchar+1, RestLength(wnd, currchar+1)+1);
+    if (wnd->SoftWrap)  {
+        /* (oodos#11) the line folded again (with the next, if its end went) */
+        ModTextPointers(wnd, wnd->CurrLine+1, -1);
+        wnd->TextChanged = TRUE;
+        SoftEdit(wnd, TextOffset(wnd, currchar), repaint);
+        return;
+    }
 #else
     strcpy(currchar, currchar+1);
 #endif
@@ -538,7 +592,7 @@ static void TabKey(WINDOW wnd, PARAM p2)
             if (wnd->textlen == wnd->MaxTextLength)
                 break;
             SendMessage(wnd,KEYBOARD,insmd ? ' ' : FWD,0);
-        } while (wnd->CurrCol % cfg.Tabs);
+        } while (TabCol(wnd) % cfg.Tabs);
     }
 	else
 	    PostMessage(GetParent(wnd), KEYBOARD, '\t', p2);
@@ -551,7 +605,7 @@ static void ShiftTabKey(WINDOW wnd, PARAM p2)
             if (CurrChar == GetText(wnd))
                 break;
             SendMessage(wnd,KEYBOARD,BS,0);
-        } while (wnd->CurrCol % cfg.Tabs);
+        } while (TabCol(wnd) % cfg.Tabs);
     }
 	else
 	    PostMessage(GetParent(wnd), KEYBOARD, SHIFT_HT, p2);
@@ -627,6 +681,13 @@ static void KeyTyped(WINDOW wnd, int c)
     /* ----- put the char in the buffer ----- */
     *currchar = c;
     wnd->TextChanged = TRUE;
+#ifdef OODOS2
+    if (wnd->SoftWrap)  {
+        /* (oodos#11) the line folded again, the cursor after the key */
+        SoftEdit(wnd, TextOffset(wnd, currchar)+1, FALSE);
+        return;
+    }
+#endif
     if (c == '\n')    {
         wnd->wleft = 0;
         BuildTextPointers(wnd);
@@ -1022,6 +1083,16 @@ static int CommandMsg(WINDOW wnd, PARAM p1)
             return TRUE;
 #endif
         case ID_PARAGRAPH:
+#ifdef OODOS2
+            if (wnd->SoftWrap)  {
+                /* (oodos#11) by the text's lines, then folded again */
+                SoftSet(wnd, FALSE);
+                ParagraphCmd(wnd);
+                SoftSet(wnd, TRUE);
+				SendMessage(wnd, PAINT, 0, 0);
+                return TRUE;
+            }
+#endif
             ParagraphCmd(wnd);
 			SendMessage(wnd, PAINT, 0, 0);
             return TRUE;
@@ -1037,6 +1108,11 @@ static int CloseWindowMsg(WINDOW wnd, PARAM p1, PARAM p2)
     SendMessage(NULL, HIDE_CURSOR, 0, 0);
 #ifdef OODOS2
     UndoClear(wnd);	/* (the OO-2's port) the history goes with the window */
+    if (wnd->RowLine != NULL)   {
+        free(wnd->RowLine);     /* (oodos#11) */
+        wnd->RowLine = NULL;
+    }
+    wnd->SoftWrap = FALSE;
 #else
     if (wnd->DeletedText != NULL)
         free(wnd->DeletedText);
@@ -1074,6 +1150,10 @@ int EditBoxProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         case PAINT:
         case MOVE:
             rtn = BaseWndProc(EDITBOX, wnd, msg, p1, p2);
+#ifdef OODOS2
+            if (msg == PAINT)
+                SoftMarks(wnd);     /* (oodos#11) the folded lines' marks */
+#endif
             SendMessage(wnd,KEYBOARD_CURSOR,WndCol,wnd->WndRow);
             return rtn;
         case SIZE:
@@ -1131,7 +1211,7 @@ static void Forward(WINDOW wnd)
     char *cc = CurrChar+1;
     if (*cc == '\0')
         return;
-    if (*CurrChar == '\n')    {
+    if (*CurrChar == '\n' || AtRowEnd(wnd))    {
         Home(wnd);
         Downward(wnd);
     }
@@ -1147,6 +1227,10 @@ static void StickEnd(WINDOW wnd)
     char *cp = TextLine(wnd, wnd->CurrLine);
     char *cp1 = strchr(cp, '\n');
     int len = cp1 ? (int) (cp1 - cp) : 0;
+#ifdef OODOS2
+    if (wnd->SoftWrap)
+        len = SoftRowEnd(wnd, wnd->CurrLine);   /* (oodos#11) the row's */
+#endif
     wnd->CurrCol = min(len, wnd->CurrCol);
     if (wnd->wleft > wnd->CurrCol)    {
         wnd->wleft = max(0, wnd->CurrCol - 4);
@@ -1160,6 +1244,9 @@ static void StickEnd(WINDOW wnd)
 /* --------- cursor down key: down one line --------- */
 static void Downward(WINDOW wnd)
 {
+#ifdef OODOS2
+    do
+#endif
     if (isMultiLine(wnd) &&
             wnd->WndRow+wnd->wtop+1 < wnd->wlines)  {
         wnd->CurrLine++;
@@ -1168,10 +1255,18 @@ static void Downward(WINDOW wnd)
         wnd->WndRow++;
         StickEnd(wnd);
     }
+#ifdef OODOS2
+    /* (oodos#11) over a compared window's padding rows */
+    while (OnPadRow(wnd) && wnd->WndRow+wnd->wtop+1 < wnd->wlines);
+    SoftKeepCursor(wnd);
+#endif
 }
 /* -------- cursor up key: up one line ------------ */
 static void Upward(WINDOW wnd)
 {
+#ifdef OODOS2
+    do
+#endif
     if (isMultiLine(wnd) && wnd->CurrLine != 0)    {
         --wnd->CurrLine;
         if (wnd->WndRow == 0)
@@ -1179,6 +1274,10 @@ static void Upward(WINDOW wnd)
         --wnd->WndRow;
         StickEnd(wnd);
     }
+#ifdef OODOS2
+    /* (oodos#11) over a compared window's padding rows */
+    while (OnPadRow(wnd) && wnd->CurrLine != 0);
+#endif
 }
 /* ---- cursor left key: left one character position ---- */
 static void Backward(WINDOW wnd)
@@ -1196,6 +1295,12 @@ static void Backward(WINDOW wnd)
 /* -------- End key: to end of line ------- */
 static void End(WINDOW wnd)
 {
+#ifdef OODOS2
+    if (wnd->SoftWrap)  {
+        wnd->CurrCol = SoftRowEnd(wnd, wnd->CurrLine);  /* (oodos#11) the row's end */
+        return;
+    }
+#endif
     while (*CurrChar && *CurrChar != '\n')
         ++wnd->CurrCol;
     if (WndCol >= ClientWidth(wnd))    {

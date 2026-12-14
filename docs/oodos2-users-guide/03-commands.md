@@ -497,20 +497,28 @@ The help is in **books**, each a `.HLP` file: the system's, `SYSTEM:/System/Help
 chapters 1-4 when the card is made, so the two never differ; any other `.HLP` in `SYSTEM:/System/Help`; and each
 bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in
 `SYSTEM:/System/Commands` and in the current folder, where the shell finds programs. HELP looks for them each time it
-runs. A page is shown as its title, an empty line, then its text, a link as its words.
+runs.
 
-`HELP` alone shows the system's book's first page, its contents: each command a line, with what it does, and the
-topics of chapters 1-4; then the books found, a line each, its name and its file. `HELP word` shows the page the
-word finds, in any book, in either case: a command's name (`HELP DIR`), a topic's (`HELP PATTERNS`,
-`HELP REDIRECTION`), a Basic keyword (`HELP PRINT`), or a book's name for its first page (`HELP EDIT`). When the
-word finds pages in several books, HELP lists them, a line each, the system's book first: its `book/word` and its
-title, so that `HELP BASIC/DELETE` shows that one. `HELP book/word` looks in that book only, and shows the first page
-the word finds there (or the page of that name). A word that finds no page is looked for in the pages' titles, as a whole word.
+`HELP` alone shows the index of every book. `HELP word` shows the page the word finds, in any book, in either case: a
+command's name (`HELP DIR`), a topic's (`HELP PATTERNS`, `HELP REDIRECTION`), a Basic keyword (`HELP PRINT`), or a
+book's name for its first page (`HELP EDIT`). When the word finds pages in several books, HELP lists them, the
+system's book first, to choose one from. `HELP book/word` looks in that book only, and shows the first page the word
+finds there (or the page of that name), never asking. A word that finds no page is looked for in the pages' titles,
+as a whole word.
 
-On the console (HELP's input and output both the console, and not a job in the background) it stops after each
-screenful (29 lines) until a key, as [`DIR -P`](#sh-dir) does; `^C` there ends it. To a file (`HELP DIR > D.TXT`)
-or in the background it writes the whole page. `-T` asks for text, whatever the console: that is all HELP shows yet,
-so it changes nothing today (a full-screen viewer is to come).
+**On the screen.** When HELP's input and output are both the console, it isn't a job in the background and there is
+a video card, HELP takes the whole screen: the index in two panes, the books and the chosen one's pages; a page with
+its links, scrolled 28 rows at a time; Back across books; a find line; the mouse. [Using
+help](01-starting.md#using-help) has its keys, and is the page `F1` shows. `Esc` leaves HELP, and the console is as
+it was.
+
+**As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; or with `-T`, for a terminal on
+COM1, whose person HELP can't tell from one at the OO-2's screen), a page is its title, an empty line, then its text,
+a link as its words. `HELP` alone writes the system's book's first page, its contents: each command a line, with
+what it does, and the topics of chapters 1-4; then the books found, a line each, its name and its file. A word in
+several books gives a line each: its `book/word` and its title, so that `HELP BASIC/DELETE` shows that one. When the
+console is both its input and its output it stops after each screenful (29 lines) until a key, as
+[`DIR -P`](#sh-dir) does; `^C` there ends it.
 
 #### Errors
 
@@ -520,7 +528,8 @@ so it changes nothing today (a full-screen viewer is to come).
 
 #### Since
 
-OODOS 2.0; a program from OODOS 2.8, with the books, `HELP word`, `HELP book/word` and `-T`
+OODOS 2.0; a program from OODOS 2.8, with the books, `HELP word`, `HELP book/word` and `-T`; the whole screen in
+OODOS 2.9
 
 #### Status
 
@@ -529,13 +538,13 @@ OODOS 2.0; a program from OODOS 2.8, with the books, `HELP word`, `HELP book/wor
 #### Examples
 
 ```
-SYSTEM:/> HELP MKDIR
+SYSTEM:/> HELP -T MKDIR
 MKDIR: make a folder
 
 Forms
   MKDIR path
 ...
-SYSTEM:/> HELP DELETE
+SYSTEM:/> HELP -T DELETE
 DELETE: several pages; HELP book/word for one:
   OODOS/DELETE  DELETE: delete a file, a folder or a pattern's matches
   BASIC/DELETE  DELETE statement

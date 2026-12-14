@@ -10,6 +10,12 @@ release in Gitea; the cards are on the assets site.
   lists an entry's attribute items by name and size; `STATUS` says the uptime as a time, and `STATUS -v` adds its
   seconds, the interrupts and the keys lost. The shell is named **OOShell**, version 12. `VER`'s change to a frozen
   report is the owner's (2026-12-12), recorded in [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
+- **Wrap in EDIT:** Options, Wrap: Off, Soft or Hard. Soft folds a long line on the screen and leaves the file as it
+  is, with `»` in the right frame on each row that goes on; Compare keeps two soft-wrapped windows' lines level. Hard
+  is Word wrap, renamed. Off is the default (it was Word wrap); an `Edit.cfg` saved with Word wrap on reads as Hard.
+- HELP on the whole screen: the index of every book, pages with links, Back, Prev and Next, definitions, a find line
+  and the mouse; EDIT's and Basic's books in it. `-T`, a file, a job or no video card keep the text (oodos#8).
+- EDIT's help for Copy says the text stays where it is (oodos#36).
 - **Fonts on the card, and `FONT`** (the font manager's first step): `SYSTEM:/System/Fonts` gains three families
   beside OO Term and VGA, Spleen 8x16, Gohufont 6x11 and 8x14, and Fixed 8x13, each with its licence, and `FONT`
   lists the installed fonts, their sizes and licences. Nothing changes on the screen yet. `tools/oo2font.py`, the

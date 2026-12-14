@@ -343,7 +343,10 @@ oo2_c816(COPY ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/copy.c" -stack ${SHELL_STACK
 oo2_c816(DELETE ${CMD_FILES} ${CMD_DEL} "${CMDS_DIR}/delete.c" -stack ${SHELL_STACK})
 oo2_c816(MOVE ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/deltree.c" "${CMDS_DIR}/self.c" "${CMDS_DIR}/move.c"
          -stack ${SHELL_STACK})
-oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.c" -stack ${SHELL_STACK})
+# (OODOS 2.9, milestone 2) HELP's full screen, helpview.c, on D-Flat's port layer alone: its screen and input files.
+oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.h" "${CMDS_DIR}/help.c" "${CMDS_DIR}/helpview.c"
+         "${OODOS_ROOT}/oodos2/dflat/port/oo2screen.c" "${OODOS_ROOT}/oodos2/dflat/port/oo2input.c"
+         "${OODOS_ROOT}/oodos2/dflat/port/oo2port.h" "${OODOS_ROOT}/oodos2/dflat/keys.h" -stack ${SHELL_STACK})
 # (milestone 3) DATE (TIME.816 the same file again), MOUNT, TYPE, INFO, SETTYPE, KILL and TREE.
 oo2_c816(DATE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/self.c" "${CMDS_DIR}/date.c" -stack ${SHELL_STACK})
 oo2_c816(MOUNT "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mount.c" -stack ${SHELL_STACK})
@@ -639,9 +642,18 @@ foreach(n RANGE 1 200) # (test_oo2_dflat's)
     string(APPEND DFLAT_LINES "Line ${n} of 200, for EDIT to save in one write, or a few.\n")
 endforeach() # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/lines.txt" "${DFLAT_LINES}") # (test_oo2_dflat's)
+# (oodos#11) EDIT's wrapping: the card's NOTICE.TXT, with long lines, and a copy with its second line changed and
+# longer, NOTICE.BAK, for Compare with soft wrap on. (test_oo2_dflat's)
+file(READ "${OODOS_ROOT}/oodos2/card/notice.txt" DFLAT_NOTICE) # (test_oo2_dflat's)
+string(REPLACE "2024-2026 Jefferson J. Hunt. Released under the MIT License."
+       "2024-2026 One Off Endeavors, LLC. Released under the MIT License: see LICENSE in each repository."
+       DFLAT_NOTICE_BAK "${DFLAT_NOTICE}") # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/notice.txt" "${DFLAT_NOTICE}") # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/notice.bak" "${DFLAT_NOTICE_BAK}") # (test_oo2_dflat's)
 # (hw/future/dflat-compare.md) Compare's files: two short versions of a text, and 2,000-line texts with 10, 100 and
 # every other line changed, and two of 61,440 bytes, for the time a compare takes (dflat_cmpfiles.py). (test_oo2_dflat's)
-set(DFLAT_CMPFILES cmpa.txt cmpb.txt base.txt c10.txt c100.txt alt.txt big1.txt big2.txt) # (test_oo2_dflat's)
+set(DFLAT_CMPFILES cmpa.txt cmpb.txt base.txt c10.txt c100.txt alt.txt big1.txt big2.txt # (test_oo2_dflat's)
+    wrapa.txt wrapb.txt long.txt) # (test_oo2_dflat's; soft wrap's, oodos#11)
 set(DFLAT_CMPOUT "") # (test_oo2_dflat's)
 set(DFLAT_CMPARGS "") # (test_oo2_dflat's)
 foreach(f ${DFLAT_CMPFILES}) # (test_oo2_dflat's)
@@ -675,6 +687,7 @@ add_custom_command(
             --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt" --text "Docs/lines.txt=${DFLAT_BUILD}/lines.txt"
+            --text "Docs/NOTICE.TXT=${DFLAT_BUILD}/notice.txt" --text "Docs/NOTICE.BAK=${DFLAT_BUILD}/notice.bak"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
             ${DFLAT_CMPARGS} --size 4M # (test_oo2_dflat's: 4 MB, for Compare's and the size files)
             "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
@@ -682,6 +695,7 @@ add_custom_command(
             "${PROGS_BUILD}/ECHO.816"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP" # (test_oo2_dflat's)
             "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt" "${DFLAT_BUILD}/lines.txt"
+            "${DFLAT_BUILD}/notice.txt" "${DFLAT_BUILD}/notice.bak" # (test_oo2_dflat's)
             ${DFLAT_CMPOUT} # (test_oo2_dflat's)
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)
@@ -916,6 +930,22 @@ add_dependencies(oo2_basiccard oo2_oslib) # (BASIC.APP's os.lib: test_oo2_basic'
 # run by F5, and BASIC NAME opening a file. The rest of their tests are oobasic's own.
 oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(test_oo2_basic oo2_basiccard)
+
+# (OODOS 2.9, hw/future/help-system.md, milestone 2) HELP's full screen: helpcard.img, the shell and its commands with
+# OODOS.HLP, EDIT.APP and BASIC.APP in /System/Commands, so three books; HELP driven by keys and the mouse on the USB
+# keyboard, the screen's cells and colours checked. (test_oo2_helpview's)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/helpcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP"
+            --command "BASIC.APP=${BASIC_IDE_BUILD}/BASIC.APP" "${CMAKE_CURRENT_BINARY_DIR}/helpcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP"
+            "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP"
+    COMMENT "HELP's card: the shell, EDIT.APP and BASIC.APP, test_oo2_helpview's"
+    VERBATIM)
+add_custom_target(oo2_helpcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/helpcard.img") # (test_oo2_helpview's)
+add_dependencies(oo2_helpcard oo2_card oo2_oofsbin oo2_progs oo2_oslib) # (test_oo2_helpview's)
+oo2_progtest(oo2_helpview OODOS_HELPCARD="${CMAKE_CURRENT_BINARY_DIR}/helpcard.img")
+add_dependencies(test_oo2_helpview oo2_helpcard)
 
 # ---- another repository's tests on this rig ------------------------------------------------------------------------
 # OODOS_OUTSIDE's file is included here, last, so it may use anything above (oo2_progtest's SOURCE for its own files).

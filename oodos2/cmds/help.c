@@ -1,10 +1,11 @@
 /* help.c: HELP, a command program (OODOS 2.8: hw/future/help-system.md, milestone 1; the User's Guide's chapter 3,
- * sh-help), the shell's built-in until then: the books' pages, as text.
+ * sh-help), the shell's built-in until then: the books' pages. From OODOS 2.9 (milestone 2) on the full screen,
+ * helpview.c's viewer, when it can have it; as text otherwise.
  *
- *   HELP                   the system's book's contents, then the books found
- *   HELP word              the page the word finds, in any book; several: a line for each, to pick one by
+ *   HELP                   the index of every book (as text: the system's book's contents, then the books found)
+ *   HELP word              the page the word finds, in any book; several: a list to pick one from
  *   HELP book/word         the page in that book, never asking
- *   -T                     text, whatever the console (all HELP does yet: the full screen is milestone 2)
+ *   -T                     text, whatever the console (a terminal on COM1)
  *
  * A book is a .HLP file (oodos2/dflat/mkhelp.py has the format): SYSTEM:/System/Help/OODOS.HLP, the system's, made
  * from the User's Guide; any other .HLP there; and each bundle's NAME.HLP (EDIT.APP/EDIT.HLP), in
@@ -14,45 +15,26 @@
  * name.
  *
  * A word is looked up in every book's words in either case, and is a book's name for its first page. One page: it
- * is shown. Several: a line for each, "HELP BOOK/WORD" and the page's title, the system's book first. None: the
- * pages' titles that hold the word; still none, "HELP: WORD: no help found (HELP alone shows every book)".
+ * is shown. Several: a list, the system's book first. None: the pages' titles that hold the word; still none,
+ * "HELP: WORD: no help found (HELP alone shows every book)", as text, whatever the console.
  *
- * A page is its title, an empty line, then its text, the links shown as their text. When the input and the output
- * are both the console and HELP has it (not a job in the background), it stops after each screenful until a key, as
- * DIR -P does (files.c). */
+ * The full screen (helpview.c) when HELP's input and output are both the console, it has the console (not a job in
+ * the background), -T isn't given and there is a video card to hold. Otherwise text: a page is its title, an empty
+ * line, then its text, the links shown as their text; a list a line for each, "HELP BOOK/WORD" and the page's title.
+ * On the console it stops after each screenful until a key, as DIR -P does (files.c). */
 #include <string.h>
-#include "files.h"
+#include "help.h"
 
-#define BOOKS   24u                     /* books found at most */
-#define POOL    1536u                   /* their paths */
-#define PICKS   24u                     /* pages a word may find at most */
-#define TEXT    160u                    /* a line, as D-Flat's help box's (helpbox.c's hline) */
-#define NAME    30u                     /* a page's or book's name, as FixedHelp[30] */
-#define HELPDIR "SYSTEM:/System/Help"
+#define POOL    1536u                   /* the books' paths */
 #define CMDDIR  "SYSTEM:/System/Commands"
 
-struct book {
-    const char *path;
-    char name[NAME];
-    unsigned start, pages;              /* its first page; its page count */
-    unsigned long table;                /* where its table starts */
-    unsigned long recs, titles, buckets;    /* where the block's pages' records, titles and words' buckets start (0:
-                                           no block) */
-};
-
-struct pick {
-    unsigned char book;
-    unsigned char named;                /* to be listed by its page's name: not found by the word in its book */
-    unsigned page;
-};
-
-static struct book books[BOOKS];
-static unsigned nbooks;
+struct book books[BOOKS];
+unsigned nbooks;
 static char pool[POOL];
 static unsigned pooled;
-static struct pick picks[PICKS];
-static unsigned npicks;
-static char text[TEXT];                 /* a line read, or a string */
+struct pick picks[PICKS];
+unsigned npicks;
+char text[TEXT];
 static char lookfor[SH_LINE + 1];       /* the word asked for */
 static char dir[SH_PATH], path[SH_PATH];
 static struct fs_info de;
@@ -64,10 +46,10 @@ static union {
 /* ---- one file read at a time, through a buffer: kept open, and its buffer kept, until another is read (a book is
  * opened once, not for each thing read of it: an open costs as much as reading a page's index) ---- */
 
-static unsigned fh, rn, rp, rerr;
+unsigned fh, rn, rp, rerr;
 static int is_open;
 static unsigned long rat;               /* the file's place of rb[0] */
-static unsigned char rb[256];
+unsigned char rb[256];
 static char opened[SH_PATH];
 
 static void r_shut(void)
@@ -77,7 +59,7 @@ static void r_shut(void)
     is_open = 0;
 }
 
-static int r_open(const char *p)
+int r_open(const char *p)
 {
     rerr = 0;
     if (is_open && strcmp(opened, p) == 0)
@@ -92,7 +74,7 @@ static int r_open(const char *p)
     return 1;
 }
 
-static void r_seek(unsigned long at)
+void r_seek(unsigned long at)
 {
     unsigned long got;
 
@@ -111,7 +93,7 @@ static unsigned long r_tell(void)
     return rat + rp;
 }
 
-static int r_byte(void)
+int r_byte(void)
 {
     if (rp >= rn) {
         rat += rn;
@@ -125,9 +107,7 @@ static int r_byte(void)
     return rb[rp++];
 }
 
-#define R_BYTE() (rp < rn ? (int)rb[rp++] : r_byte())     /* (the buffer's next, without a call) */
-
-static unsigned r_u16(void)
+unsigned r_u16(void)
 {
     unsigned lo = (unsigned)R_BYTE() & 255u;
 
@@ -139,6 +119,27 @@ static unsigned long r_u32(void)
     unsigned long lo = r_u16();
 
     return lo | (unsigned long)r_u16() << 16;
+}
+
+/* n bytes from the file's place `at` into dst, by the file's own reads, the buffer left for the next r_seek: 1, or 0
+ * if they aren't all there. */
+int r_read(unsigned long at, void *dst, unsigned n)
+{
+    unsigned long got;
+    unsigned done;
+    unsigned char *d = dst;
+
+    rn = rp = 0;                        /* (the buffer, emptied: the next r_seek seeks) */
+    rat = at + n;
+    if (fs_seek(fh, (long)at, FSS_SET, &got))
+        return 0;
+    while (n) {
+        if (fs_read(fh, d, n, &done) || !done)
+            return 0;
+        d += done;
+        n -= done;
+    }
+    return 1;
 }
 
 /* A string as the table and the block keep one: its length (2), its bytes and a 0 if it has any. Up to cap - 1 of
@@ -200,7 +201,9 @@ static int add_book(const char *p)
     for (i = 0; i < 4; i++)
         mark[i] = (char)r_byte();
     b->table = r_u32();
+    b->length = length;
     if (memcmp(mark, "HELP", 4) == 0) {         /* the block, version 1 or later: its head, and nothing more */
+        b->block = at;
         r_seek(at);
         if (r_u16() < 1)
             goto none;
@@ -215,7 +218,7 @@ static int add_book(const char *p)
             goto none;
     } else {
 none:
-        b->recs = b->titles = b->buckets = 0;
+        b->recs = b->titles = b->buckets = b->block = 0;
         b->start = 0;
         r_seek(b->table);
         b->pages = r_u16();
@@ -299,7 +302,7 @@ static void find_books(void)
 
 /* ---- finding pages ---- */
 
-static void pick(unsigned b, unsigned page, int named)
+void pick(unsigned b, unsigned page, int named)
 {
     unsigned i;
 
@@ -343,7 +346,7 @@ static int holds(const char *s, const char *w)
 }
 
 /* a's order against b's, in capitals: below 0, 0 or above, as strcmp. */
-static int order(const char *a, const char *b)
+int order(const char *a, const char *b)
 {
     int x, y;
 
@@ -361,7 +364,7 @@ static int order(const char *a, const char *b)
 
 /* Book b's pages found by w: by its words (a page's name, in a book without them), or (titles 1) its titles. The
  * words are in the order of their capitals, so the look ends at the first past w. */
-static void look(unsigned b, const char *w, int titles)
+void look(unsigned b, const char *w, int titles)
 {
     struct book *k = &books[b];
     unsigned i, page;
@@ -440,7 +443,7 @@ static void title_of(unsigned b, unsigned page, int names)
 static unsigned kid0[512], kid1[512];   /* the Huffman tree's inner nodes' two branches, by node (256 up) */
 
 /* A line of the page with its links' marks taken out, as the help box shows it, and its blanks at the end. */
-static void show(char *s)
+void show(char *s)
 {
     char *d = s, *p = s;
     unsigned n;
@@ -477,29 +480,88 @@ static int say(const char *s)
     return 1;
 }
 
+/* The tree's book (decode reads a book's tree once, until another book's page is read). */
+static unsigned tree_of = BOOKS;
+static unsigned root;
+
+int decode(unsigned b, unsigned long place, unsigned bit, unsigned height, int (*fn)(char *line))
+{
+    struct book *k = &books[b];
+    unsigned i, nodes, got, cur = 0, h, left;
+    int c;
+
+    if (!r_open(k->path))
+        return 0;
+    if (tree_of != b) {
+        tree_of = BOOKS;
+        r_seek(2);
+        nodes = r_u16();
+        root = r_u16();
+        for (i = 256; i < nodes && i < 512u; i++) {
+            kid0[i] = r_u16();
+            kid1[i] = r_u16();
+            if (kid0[i] >= nodes || kid1[i] >= nodes)
+                break;
+        }
+        if (rerr || nodes < 257u || nodes > 511u || i < nodes || root < 256u || root >= nodes)
+            return 0;
+        tree_of = b;
+    }
+    r_seek(place);
+    left = 0;                               /* the bits of cur not yet taken, its highest first */
+    if (bit < 8u) {
+        cur = ((unsigned)R_BYTE() << bit) & 255u;
+        left = 8u - bit;
+    }
+    for (i = 0; i <= height && !rerr; i++) {
+        got = 0;
+        for (;;) {                          /* decomp.c's GetHelpLine: the tree walked a bit at a time */
+            h = root;
+            do {
+                if (!left) {
+                    if ((c = R_BYTE()) < 0)
+                        return 1;
+                    cur = (unsigned)c;
+                    left = 8;
+                }
+                h = cur & 0x80u ? kid0[h] : kid1[h];
+                cur <<= 1;
+                left--;
+            } while (h > 255u);
+            if (h == '\n')
+                break;
+            if (h != '\r' && got + 1 < sizeof text)
+                text[got++] = (char)h;
+        }
+        text[got] = 0;
+        if (!fn(text))
+            break;
+    }
+    return 1;
+}
+
+static unsigned said;                   /* lines said of the page */
+
+/* A line of a page said as text (decode's fn): 0 once ^C ended it. */
+static int say_line(char *s)
+{
+    show(s);
+    if (!say(s))
+        return 0;
+    if (said++ == 0 && !say(""))            /* (after the title) */
+        return 0;
+    return !stopped;
+}
+
 /* Book b's page: its title, an empty line, its text. */
 static void page_of(unsigned b, unsigned page)
 {
     struct book *k = &books[b];
-    unsigned i, nodes, root, height, bit = 8, got, cur = 0, h, left;
+    unsigned i, bit = 8, height = 0;
     unsigned long place = 0;
-    int c;
 
     if (!r_open(k->path)) {
         say_err("HELP", k->path, E_NOTFOUND);
-        return;
-    }
-    r_seek(2);
-    nodes = r_u16();
-    root = r_u16();
-    for (i = 256; i < nodes && i < 512u; i++) {
-        kid0[i] = r_u16();
-        kid1[i] = r_u16();
-        if (kid0[i] >= nodes || kid1[i] >= nodes)
-            break;
-    }
-    if (nodes < 257u || nodes > 511u || i < nodes || root < 256u || root >= nodes) {
-        say_why(k->path, "not a help file");
         return;
     }
     if (k->recs) {                          /* the page's record */
@@ -519,41 +581,9 @@ static void page_of(unsigned b, unsigned page)
             r_u32();
         }
     }
-    r_seek(place);
-    left = 0;                               /* the bits of cur not yet taken, its highest first */
-    if (bit < 8u) {
-        cur = ((unsigned)R_BYTE() << bit) & 255u;
-        left = 8u - bit;
-    }
-    for (i = 0; i <= height && !rerr && !stopped; i++) {
-        got = 0;
-        for (;;) {                          /* decomp.c's GetHelpLine: the tree walked a bit at a time */
-            h = root;
-            do {
-                if (!left) {
-                    if ((c = R_BYTE()) < 0)
-                        goto end;
-                    cur = (unsigned)c;
-                    left = 8;
-                }
-                h = cur & 0x80u ? kid0[h] : kid1[h];
-                cur <<= 1;
-                left--;
-            } while (h > 255u);
-            if (h == '\n')
-                break;
-            if (h != '\r' && got + 1 < sizeof text)
-                text[got++] = (char)h;
-        }
-        text[got] = 0;
-        show(text);
-        if (!say(text))
-            break;
-        if (i == 0 && !say(""))             /* (after the title) */
-            break;
-    }
-end:
-    ;
+    said = 0;
+    if (!decode(b, place, bit, height, say_line))
+        say_why(k->path, "not a help file");
 }
 
 /* ---- HELP ---- */
@@ -651,7 +681,7 @@ static void pick_list(const char *w)
 int main(void)
 {
     char *a, *w, *slash;
-    int q;
+    int q, full, text_only = 0;
     unsigned i, only = BOOKS;
 
     start("HELP");
@@ -666,6 +696,7 @@ int main(void)
                 say_bad("HELP: ", w, "? (-T)");
                 goto done;
             }
+            text_only = 1;
             continue;
         }
         if (lookfor[0])
@@ -673,11 +704,12 @@ int main(void)
         scat(lookfor, w, sizeof lookfor);
     }
     paging = !in_file() && !out_file() && foreground();
+    full = paging && !text_only;        /* (the full screen, if the display is to be had: view says) */
     find_books();
     if (!lookfor[0]) {
         if (!nbooks)
             say_why("SYSTEM:/System/Help", "no help found (no books there or in the bundles)");
-        else
+        else if (!full || !view(V_INDEX, lookfor))
             contents();
         goto done;
     }
@@ -720,9 +752,10 @@ int main(void)
             scat(path, w, sizeof path);
         }
         say_why(path, "no help found (HELP alone shows every book)");
-    } else if (npicks == 1 || only < BOOKS)
-        page_of(picks[0].book, picks[0].page);
-    else
+    } else if (npicks == 1 || only < BOOKS) {
+        if (!full || !view(V_PAGE, w))
+            page_of(picks[0].book, picks[0].page);
+    } else if (!full || !view(V_PICK, w))
         pick_list(w);
 done:
     r_shut();
