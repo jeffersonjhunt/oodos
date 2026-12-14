@@ -604,9 +604,10 @@ document that the text previously occupied.
 The Copy Command
 This command is active only when the current
 document window has a [..marked block]<Block>. The command
-copies the text in the marked block to the 
-[..Clipboard]<Clipboard>, and closes up the space in the document 
-that the text previously occupied.
+puts a copy of the marked block's text on the
+[..Clipboard]<Clipboard>. The text itself stays where it
+is in the document: nothing is removed. Use
+[..Paste]<ID_PASTE> to put the copy in at the cursor.
 
 ; -----------------------------------------
 <ID_PASTE>

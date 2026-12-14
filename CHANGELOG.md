@@ -13,6 +13,9 @@ release in Gitea; the cards are on the assets site.
 - **Wrap in EDIT:** Options, Wrap: Off, Soft or Hard. Soft folds a long line on the screen and leaves the file as it
   is, with `»` in the right frame on each row that goes on; Compare keeps two soft-wrapped windows' lines level. Hard
   is Word wrap, renamed. Off is the default (it was Word wrap); an `Edit.cfg` saved with Word wrap on reads as Hard.
+- HELP on the whole screen: the index of every book, pages with links, Back, Prev and Next, definitions, a find line
+  and the mouse; EDIT's and Basic's books in it. `-T`, a file, a job or no video card keep the text (oodos#8).
+- EDIT's help for Copy says the text stays where it is (oodos#36).
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 

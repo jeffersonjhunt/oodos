@@ -117,6 +117,41 @@ SYSTEM:/> TYPE /System/Startup
 On a CP/M volume the names are the disk's, in capitals: `TYPE A:/hel` and Tab gives `TYPE A:/HELLO.TXT `.
 Tab came in OODOS 2.2, with OOShell 4 (`VER`).
 
+## Using help
+
+[`HELP`](03-commands.md#sh-help) shows the help on the whole screen: the system's book, made from this book's
+chapters 1-4, EDIT's and Basic's books, and the book of any program that brings one. `HELP` alone opens the index;
+`HELP DIR` goes straight to DIR's page; a word that several books have (`HELP DELETE`) gives a short list to choose
+from, the system's book first; `HELP BASIC/DELETE` names the book and never asks.
+
+**The index** has two panes. On the left, the books, then Words A to Z (every book's words, each with its book)
+and Using help (this page). On the right, the chosen book's pages: its topics, then its commands or keywords in
+columns. Up and Down move in a pane, Tab goes to the other one, Enter opens; typing a word's first letters jumps to
+the first page that starts with them.
+
+**A page** fills the screen. The top row names its book and its title, and on the right how far down the page is,
+and the pages before and after it when its book chains them (Basic's keywords, A to Z); the bottom row shows the
+keys.
+
+| Key | What it does |
+|---|---|
+| Up, Down, Page Up, Page Down, Home, End | scroll the page |
+| Tab, Shift+Tab | choose the next link, or the one before |
+| Enter | follow the chosen link; a definition opens in a box until a key |
+| Backspace, or Alt+B | back to the page before, in any book, up to 100 pages back |
+| Alt+P, Alt+N | the page before or after, in the book's own chain |
+| I | the index |
+| / | find: the words and titles that start with what you type, listed as you type; Up and Down choose, Enter opens, Esc goes back |
+| F1 | this page |
+| Esc | leave HELP |
+
+A page of a program's book ends with links to that book's contents and to the index. A click follows a link,
+scrolls with the bar at the right, or, on the top row, opens the page before or after.
+
+HELP takes the whole screen only when its input and output are both the console, it isn't a job in the background,
+and there is a video card. Otherwise it writes the page as text, as it does with `-T`, for a terminal on COM1 (HELP
+can't tell a person there from one at the OO-2's own screen).
+
 ## Break
 
 **Break** (Pause/Break on the USB keyboard) stops the program that has the console, at once; jobs in the background
