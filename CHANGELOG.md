@@ -30,6 +30,10 @@ release in Gitea; the cards are on the assets site.
   page shows as plain text there, where it once led nowhere. EDIT's Help menu gains **All help...**, which runs HELP
   at its index and comes back to EDIT as it was; `HELP UNDO`, `HELP TILE` and the like find EDIT's pages, and EDIT's
   book starts at its index (oodos#9).
+- **EDIT answers a key as quickly whenever it comes:** the status bar's clock, updated each second, took some 12 ms
+  of the machine's, and a key typed during it waited that much longer to show; now it takes about 4. A key's cursor
+  shows in some 14-17 ms wherever in the second it is pressed, where it was up to 25. If the clock can't be read the
+  status bar leaves its place blank.
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 
