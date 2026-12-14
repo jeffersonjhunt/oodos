@@ -13,7 +13,8 @@ font embedding exception; OODOS takes it under the SIL Open Font License,
 Version 1.1, LICENSE.TXT, beside this file. Unifont reserves no font name.
 
 Its glyphs are Unifont's, unchanged, cut to code page 437's 256 characters,
-chosen by Unicode, and converted to PSF2 by OODOS's font tool, oo2font.
+chosen by Unicode, and converted to PSF2 by OODOS's font tool, oo2font. The
+source kept with OODOS is likewise cut; the whole font is at the address above.
 
 Whoever passes it on passes LICENSE.TXT and this file on with it.
 

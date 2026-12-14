@@ -28,7 +28,7 @@ SYSTEM:/System/Fonts/
   OO Term/   6x12.PSF  8x14.PSF  8x16.PSF   OFL.TXT      ABOUT.TXT   (ooterm/: Terminus's ter-u12n, ter-u14n, and
                                                                       ooterm16.bin, BOOT.BIN's; OFL.TXT)
   Spleen/    8x16.PSF                       LICENSE.TXT  ABOUT.TXT   (spleen/: spleen-8x16.bdf; BSD 2-Clause)
-  Unifont/   8x16.PSF                       LICENSE.TXT  ABOUT.TXT   (unifont/: unifont-15.1.01.bdf; OFL-1.1.txt)
+  Unifont/   8x16.PSF                       LICENSE.TXT  ABOUT.TXT   (unifont/: unifont-15.1.01-cp437.bdf; OFL-1.1.txt)
   VGA/       8x16.PSF                       LICENSE.TXT  ABOUT.TXT   (oo2/font/vga8x16.bin and its licence)
 ```
 
@@ -53,7 +53,9 @@ What came in, and what each lacks (blank on the card):
 Two need a word on their cells. **Cozette**'s letters are 6 pixels wide, but some of its pictures (codes 01-1F) are
 wider, so it is set in an 8 x 13 cell (`--size 8x13`), its letters a pixel in from the left. **Unifont** is a
 16 x 16 font for the world's scripts, whose code page 437 characters are all 8 x 16: it is taken at that cell
-(`--size 8x16`). Its source is the whole of Unifont's BDF (9 MB), as it came.
+(`--size 8x16`). Its source here is Unifont's BDF cut to the glyphs of code page 437's characters (and U+FFFD), by Unicode,
+the glyphs unchanged, the one font here not kept whole: the whole is 9 MB, of which the card takes 4 KB. The PSF2 is
+the same either way. The whole font is at <https://unifoundry.com/unifont/>.
 
 Left out, and why:
 

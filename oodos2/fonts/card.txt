@@ -41,6 +41,6 @@ Cozette  | 8x13.PSF    | oodos2/fonts/cozette/cozette.bdf       | --size 8x13
 Cozette  | LICENSE.TXT | oodos2/fonts/cozette/LICENSE
 Cozette  | ABOUT.TXT   | oodos2/fonts/cozette/ABOUT.TXT
 
-Unifont  | 8x16.PSF    | oodos2/fonts/unifont/unifont-15.1.01.bdf | --size 8x16
+Unifont  | 8x16.PSF    | oodos2/fonts/unifont/unifont-15.1.01-cp437.bdf | --size 8x16
 Unifont  | LICENSE.TXT | oodos2/fonts/unifont/OFL-1.1.txt
 Unifont  | ABOUT.TXT   | oodos2/fonts/unifont/ABOUT.TXT
