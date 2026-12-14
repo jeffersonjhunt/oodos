@@ -34,6 +34,7 @@ from contextlib import redirect_stderr, redirect_stdout
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import oo2font  # noqa: E402
+import mkfonts  # noqa: E402
 
 FONTS = os.path.join(ROOT, "oodos2", "fonts")
 OOTERM_BDF = os.path.join(FONTS, "ooterm", "ter-u16n.bdf")
@@ -358,22 +359,31 @@ class Preview(Case):
 
 class CardFonts(Case):
     def test_each_family_converts_and_carries_its_licence(self):
-        families = sorted(d for d in os.listdir(FONTS) if os.path.isdir(os.path.join(FONTS, d)))
-        self.assertIn("ooterm", families)
-        for d in families:
-            folder = os.path.join(FONTS, d)
-            with open(os.path.join(folder, "ABOUT.TXT"), encoding="ascii") as f:
-                about = f.read()
+        # oodos2/fonts/card.txt made as the card's build makes it (tools/mkfonts.py): each family a font or more that
+        # OODOS loads, with an A; its licence; and ABOUT.TXT with the Licence: line FONT shows. Every font source in
+        # oodos2/fonts/ goes on the card: none is kept and forgotten.
+        manifest = os.path.join(FONTS, "card.txt")
+        out = os.path.join(self.tmp.name, "fonts")
+        fams = mkfonts.make(manifest, out)
+        self.assertIn("OO Term", fams)
+        for fam, files in fams.items():
+            names = [n for n, _ in files]
+            about = dict(files)["ABOUT.TXT"].decode("ascii")
             self.assertTrue(any(line.startswith("Licence: ") and line[9:].strip() for line in about.splitlines()),
-                            f"{d}/ABOUT.TXT: no Licence: line for FONT")
-            names = os.listdir(folder)
-            self.assertTrue(d == "vga" or any(n.upper().startswith(("LICENSE", "COPYING", "OFL")) for n in names),
-                            f"{d}: no licence file")       # (VGA's is oo2/font's, with the font)
-            for n in names:
-                if n.endswith(".bdf"):
-                    cells, w, h, _, _ = oo2font.convert(os.path.join(folder, n))
-                    self.assertTrue(1 <= w <= oo2font.LOAD_W and 1 <= h <= oo2font.LOAD_H, f"{d}/{n}: {w}x{h}")
-                    self.assertTrue(any(cells[ord("A")]), f"{d}/{n}: no A")
+                            f"{fam}/ABOUT.TXT: no Licence: line for FONT")
+            self.assertTrue(any(n.upper().startswith(("LICENSE", "OFL")) for n in names), f"{fam}: no licence file")
+            for n, data in files:
+                if n.endswith(".PSF"):
+                    w, h, cells, _ = oo2font.read_psf2(data, n)
+                    self.assertTrue(1 <= w <= oo2font.LOAD_W and 1 <= h <= oo2font.LOAD_H, f"{fam}/{n}: {w}x{h}")
+                    self.assertTrue(any(cells[ord("A")]), f"{fam}/{n}: no A")
+        used = {os.path.normpath(os.path.join(mkfonts.ROOT, src)) for _, _, src, _ in mkfonts.read_manifest(manifest)}
+        used.add(OOTERM_BDF)            # (OO Term 8x16's, by way of ooterm16.bin: the test below)
+        for d in sorted(os.listdir(FONTS)):
+            folder = os.path.join(FONTS, d)
+            for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+                if n.endswith((".bdf", ".bin")):
+                    self.assertTrue(os.path.join(folder, n) in used, f"{d}/{n}: not in card.txt")
 
     def test_the_command_writes_what_the_builds_use(self):
         # The kernel's raw bytes from the BDF, and the card's PSF2 from them (oodos2/kernel's and oodos2's Makefiles).

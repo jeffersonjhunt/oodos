@@ -395,35 +395,21 @@ set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT M
           ECHO CARDW STDT ATTR FNTT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
-# (OODOS 2.9, the font manager's milestone 1) /System/Fonts's fonts, as oodos2/Makefile makes them by tools/oo2font.py:
-# each family's PSF2 files and its ABOUT.TXT, whose Licence: line FONT shows (its licence's text is the card's, not
-# these). FONT_FILES pairs each one's place on the card with its file.
+# (OODOS 2.9, the font manager) /System/Fonts, as oodos2/Makefile's card has it: oodos2/fonts/card.txt's fonts, each
+# family's folder (its PSF2 files, its licence and ABOUT.TXT, whose Licence: line FONT shows) made in FONTS_BUILD by
+# tools/mkfonts.py, for mksyscard.py's --fonts. The tests read a font's file there as FONTS_BUILD/<family>/<W>x<H>.PSF.
 set(FONTS_DIR "${OODOS_ROOT}/oodos2/fonts")
 set(FONTS_BUILD "${PROGS_BUILD}/fonts")
-set(OO2FONT "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/oo2font.py" --quiet)
+file(GLOB FONT_SOURCES CONFIGURE_DEPENDS "${FONTS_DIR}/*/*")
 add_custom_command(
-    OUTPUT "${FONTS_BUILD}/ooterm.psf" "${FONTS_BUILD}/vga.psf" "${FONTS_BUILD}/spleen-8x16.psf"
-           "${FONTS_BUILD}/gohufont-6x11.psf" "${FONTS_BUILD}/gohufont-8x14.psf" "${FONTS_BUILD}/fixed-8x13.psf"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${FONTS_BUILD}"
-    COMMAND ${OO2FONT} --raw 8x16 "${FONTS_DIR}/ooterm/ooterm16.bin" "${FONTS_BUILD}/ooterm.psf"
-    COMMAND ${OO2FONT} --raw 8x16 "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${FONTS_BUILD}/vga.psf"
-    COMMAND ${OO2FONT} "${FONTS_DIR}/spleen/spleen-8x16.bdf" "${FONTS_BUILD}/spleen-8x16.psf"
-    COMMAND ${OO2FONT} "${FONTS_DIR}/gohufont/gohufont-uni-11.bdf" "${FONTS_BUILD}/gohufont-6x11.psf"
-    COMMAND ${OO2FONT} "${FONTS_DIR}/gohufont/gohufont-uni-14.bdf" "${FONTS_BUILD}/gohufont-8x14.psf"
-    COMMAND ${OO2FONT} "${FONTS_DIR}/fixed/8x13.bdf" "${FONTS_BUILD}/fixed-8x13.psf"
-    DEPENDS "${OODOS_ROOT}/tools/oo2font.py" "${FONTS_DIR}/ooterm/ooterm16.bin" "${OODOS_ROOT}/oo2/font/vga8x16.bin"
-            "${FONTS_DIR}/spleen/spleen-8x16.bdf" "${FONTS_DIR}/gohufont/gohufont-uni-11.bdf"
-            "${FONTS_DIR}/gohufont/gohufont-uni-14.bdf" "${FONTS_DIR}/fixed/8x13.bdf"
-    COMMENT "/System/Fonts's PSF2 fonts, by tools/oo2font.py"
+    OUTPUT "${PROGS_BUILD}/fonts.made"
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkfonts.py" "${FONTS_DIR}/card.txt" "${FONTS_BUILD}"
+    COMMAND ${CMAKE_COMMAND} -E touch "${PROGS_BUILD}/fonts.made"
+    DEPENDS "${OODOS_ROOT}/tools/mkfonts.py" "${OODOS_ROOT}/tools/oo2font.py" "${FONTS_DIR}/card.txt" ${FONT_SOURCES}
+            "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OODOS_ROOT}/oo2/font/LICENSE-CC-BY-SA-4.0.txt"
+    COMMENT "/System/Fonts, by tools/mkfonts.py"
     VERBATIM)
-set(FONT_FILES "OO Term/8x16.PSF=${FONTS_BUILD}/ooterm.psf" "OO Term/ABOUT.TXT=${FONTS_DIR}/ooterm/ABOUT.TXT"
-               "VGA/8x16.PSF=${FONTS_BUILD}/vga.psf" "VGA/ABOUT.TXT=${FONTS_DIR}/vga/ABOUT.TXT"
-               "Spleen/8x16.PSF=${FONTS_BUILD}/spleen-8x16.psf" "Spleen/ABOUT.TXT=${FONTS_DIR}/spleen/ABOUT.TXT"
-               "Gohufont/6x11.PSF=${FONTS_BUILD}/gohufont-6x11.psf"
-               "Gohufont/8x14.PSF=${FONTS_BUILD}/gohufont-8x14.psf"
-               "Gohufont/ABOUT.TXT=${FONTS_DIR}/gohufont/ABOUT.TXT"
-               "Fixed/8x13.PSF=${FONTS_BUILD}/fixed-8x13.psf" "Fixed/ABOUT.TXT=${FONTS_DIR}/fixed/ABOUT.TXT")
-add_custom_target(oo2_progs ALL DEPENDS ${PROGS} "${OODOS_HLP}" "${FONTS_BUILD}/ooterm.psf")
+add_custom_target(oo2_progs ALL DEPENDS ${PROGS} "${OODOS_HLP}" "${PROGS_BUILD}/fonts.made")
 add_dependencies(oo2_progs oo2_oslib)    # (os.lib made once, before the programs that link it)
 
 # ---- the volumes and images the cards carry ------------------------------------------------------------------------
@@ -531,12 +517,8 @@ endforeach()
 list(APPEND SYSCARD_ARGS --command "RENAME.816=${PROGS_BUILD}/MOVE.816" --command "TIME.816=${PROGS_BUILD}/DATE.816"
                          --data "System/Help/OODOS.HLP=${OODOS_HLP}")
 list(APPEND SYSCARD_DEPS "${OODOS_HLP}")
-foreach(f ${FONT_FILES})                # (every card's, as the card make -C oodos2 card makes)
-    string(REGEX REPLACE "=.*" "" to "${f}")
-    string(REGEX REPLACE "^[^=]*=" "" from "${f}")
-    list(APPEND SYSCARD_ARGS --data "System/Fonts/${to}=${from}")
-    list(APPEND SYSCARD_DEPS "${from}")
-endforeach()
+list(APPEND SYSCARD_ARGS --fonts "${FONTS_BUILD}")    # (every card's, as the card make -C oodos2 card makes)
+list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/fonts.made")
 set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")

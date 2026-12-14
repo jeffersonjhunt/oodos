@@ -16,6 +16,9 @@
  *   FNTT text     the display taken, Gohufont 8x14 drawn by VOP_TEXT and set as layer 1's tile (interface 3), and
  *                 refused as a tile layer's tiles; a key; then the same with a font not open (refused), and the display
  *                 given back
+ *   FNTT each     (the font manager's milestone 4) every font in SYSTEM:/System/Fonts, found by reading its folders,
+ *                 opened by its family and cell and closed: "fntt: each <W>x<H> <error> <number> <w> <h> <family>",
+ *                 then "fntt: each end <fonts>"
  *
  * No printf: numbers by hand. */
 #include "os.h"
@@ -338,6 +341,128 @@ static void text(void)
     say1("vid close", vid_close());
 }
 
+/* ---- each: every installed font opened, by reading the folders, not by a list ---- */
+
+#define EACHFAM  32u
+#define EACHSIZE 16u
+
+static char efam[EACHFAM][32];
+static uint8_t ecell[EACHFAM][EACHSIZE][2];
+static uint8_t ecells[EACHFAM];
+static unsigned efams;
+static char epath[96];
+static struct fs_info ent;
+
+/* n's digits, with no space before them (a cell's "WxH"). */
+static void digits(unsigned n)
+{
+    char b[4];
+    int i = 0;
+
+    do {
+        b[i++] = (char)('0' + n % 10u);
+        n /= 10u;
+    } while (n && i < 4);
+    while (i)
+        line[at++] = b[--i];
+}
+
+static void cat(char *d, const char *t)
+{
+    while (*d)
+        d++;
+    while (*t)
+        *d++ = *t++;
+    *d = 0;
+}
+
+/* "WxH.PSF" at t: 1, and w and h. */
+static int cell_name(const char *t, uint8_t *wh)
+{
+    unsigned i, v;
+
+    for (i = 0; i < 2; i++) {
+        if (*t < '0' || *t > '9')
+            return 0;
+        for (v = 0; *t >= '0' && *t <= '9'; t++)
+            v = v * 10u + (unsigned)(*t - '0');
+        if (v == 0 || v > 99 || *t++ != (i ? '.' : 'x'))
+            return 0;
+        wh[i] = (uint8_t)v;
+    }
+    return (t[0] == 'P' || t[0] == 'p') && (t[1] == 'S' || t[1] == 's') && (t[2] == 'F' || t[2] == 'f') && !t[3];
+}
+
+/* The folder at epath's entries of kind: each a family (f < 0) or a font of family f. */
+static void entries(unsigned kind, int f)
+{
+    unsigned h;
+
+    if (fs_open(epath, FSO_READ, &h)) {
+        start("each cannot read ");
+        put(epath);
+        end();
+        return;
+    }
+    for (;;) {
+        ent.len = sizeof ent;
+        ent.handle = (uint16_t)h;
+        ent.path = 0;
+        if (fs_readdir(&ent))
+            break;
+        if (ent.kind != kind)
+            continue;
+        if (f < 0) {
+            if (efams < EACHFAM && ent.name_length < sizeof efam[0]) {
+                efam[efams][0] = 0;
+                cat(efam[efams++], ent.name);
+            }
+        } else if (ecells[f] < EACHSIZE && cell_name(ent.name, ecell[f][ecells[f]]))
+            ecells[f]++;
+    }
+    fs_close(h);
+}
+
+static void each(void)
+{
+    struct fnt_open b;
+    unsigned f, i, e, n = 0;
+
+    epath[0] = 0;
+    cat(epath, "SYSTEM:/System/Fonts");
+    entries(FSK_FOLDER, -1);
+    for (f = 0; f < efams; f++) {
+        epath[0] = 0;
+        cat(epath, "SYSTEM:/System/Fonts/");
+        cat(epath, efam[f]);
+        entries(FSK_FILE, (int)f);
+        for (i = 0; i < ecells[f]; i++) {
+            b.name = efam[f];
+            b.width = ecell[f][i][0];
+            b.height = ecell[f][i][1];
+            b.font = 0;
+            b.fwidth = b.fheight = 0;
+            b.flags = 0;
+            e = fnt_openb(&b);
+            start("each ");
+            digits(ecell[f][i][0]);
+            put("x");
+            digits(ecell[f][i][1]);
+            num(e);
+            num(b.font);
+            num(b.fwidth);
+            num(b.fheight);
+            put(" ");
+            put(efam[f]);
+            end();
+            if (!e)
+                fnt_close(b.font);
+            n++;
+        }
+    }
+    say1("each end", n);
+}
+
 int main(void)
 {
     const char *a = proc_args();
@@ -356,8 +481,10 @@ int main(void)
         console();
     else if (same(a, "text"))
         text();
+    else if (same(a, "each"))
+        each();
     else
-        con_puts("fntt: calls, lru, room, bad, console or text\r\n");
+        con_puts("fntt: calls, lru, room, bad, console, text or each\r\n");
     con_puts("fntt: done\r\n");
     return 0;
 }

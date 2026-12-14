@@ -9,8 +9,8 @@
 # /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR, DATE, TIME,
 # MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT and FONTS, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
-# (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (the console's two fonts and three more
-# families as PSF2, each in its family's folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
+# (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (fonts/card.txt's fonts as PSF2, each family
+# in its folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
 # /NOTICE.TXT
 # (card/notice.txt: third-party components under their own licences, the rest the repository's; the owner,
 # 2026-12-10); made by tools/mksyscard.py. CONSOLE_FONT, the font BOOT.BIN carries, goes down to kernel/Makefile
@@ -140,50 +140,23 @@ $(O)/basic-ide/BASIC.APP/COMMAND.816: $(BASIC)/Makefile FORCE
 $(O)/edit/EDIT.APP/COMMAND.816: FORCE
 	$(MAKE) -C edit OUT=$(O)/edit
 
-# /System/Fonts (hw/future/font-manager.md, section 3): a folder for each family, a PSF2 file for each cell size
-# (tools/oo2font.py), the family's licence and our ABOUT.TXT beside them (fonts/README.md): OO Term/ (8x16.PSF, from
-# the very bytes BOOT.BIN may carry, OFL.TXT as it came, ABOUT.TXT), VGA/ (8x16.PSF, LICENSE.TXT, the CC BY-SA
-# licence, its quotation marks made ASCII, ABOUT.TXT), and (the font manager's milestone 1, OODOS 2.9) Spleen/
-# (8x16.PSF), Gohufont/ (6x11.PSF, 8x14.PSF) and Fixed/ (8x13.PSF), each from its BDF, with its licence as it came, as
-# LICENSE.TXT, and ABOUT.TXT. FONT lists them; the kernel's font manager (group $05, kernel/font.s) loads them.
-OO2FONT := python3 -I $(ROOT)/tools/oo2font.py --quiet
-FONTS := $(O)/fonts/ooterm.psf $(O)/fonts/vga.psf $(O)/fonts/vga-license.txt $(O)/fonts/spleen-8x16.psf \
-         $(O)/fonts/gohufont-6x11.psf $(O)/fonts/gohufont-8x14.psf $(O)/fonts/fixed-8x13.psf
+# /System/Fonts (hw/future/font-manager.md, section 3): a folder for each family, a PSF2 file for each cell size, the
+# family's licence and our ABOUT.TXT beside them (fonts/README.md), as fonts/card.txt lists them: tools/mkfonts.py
+# makes each font by tools/oo2font.py (OO Term's 8x16 from the very bytes BOOT.BIN may carry, VGA's from oo2's) and
+# each licence ASCII, and mksyscard.py's --fonts puts the folder on the card. FONT lists them; the kernel's font
+# manager (group $05, kernel/font.s) loads them. The tests' cards take the same list (test/oo2/CMakeLists.txt).
+FONTS := $(O)/fonts/made
 
-$(O)/fonts/ooterm.psf: fonts/ooterm/ooterm16.bin $(ROOT)/tools/oo2font.py
+$(FONTS): fonts/card.txt $(wildcard fonts/*/*) $(ROOT)/oo2/font/vga8x16.bin $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt \
+          $(ROOT)/tools/oo2font.py $(ROOT)/tools/mkfonts.py
 	@mkdir -p $(@D)
-	$(OO2FONT) --raw 8x16 fonts/ooterm/ooterm16.bin $@
-
-$(O)/fonts/vga.psf: $(ROOT)/oo2/font/vga8x16.bin $(ROOT)/tools/oo2font.py
-	@mkdir -p $(@D)
-	$(OO2FONT) --raw 8x16 $(ROOT)/oo2/font/vga8x16.bin $@
-
-$(O)/fonts/vga-license.txt: $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt
-	@mkdir -p $(@D)
-	sed 's/“/"/g; s/”/"/g' $(ROOT)/oo2/font/LICENSE-CC-BY-SA-4.0.txt > $@
-
-$(O)/fonts/spleen-8x16.psf: fonts/spleen/spleen-8x16.bdf $(ROOT)/tools/oo2font.py
-	@mkdir -p $(@D)
-	$(OO2FONT) fonts/spleen/spleen-8x16.bdf $@
-
-$(O)/fonts/gohufont-6x11.psf: fonts/gohufont/gohufont-uni-11.bdf $(ROOT)/tools/oo2font.py
-	@mkdir -p $(@D)
-	$(OO2FONT) fonts/gohufont/gohufont-uni-11.bdf $@
-
-$(O)/fonts/gohufont-8x14.psf: fonts/gohufont/gohufont-uni-14.bdf $(ROOT)/tools/oo2font.py
-	@mkdir -p $(@D)
-	$(OO2FONT) fonts/gohufont/gohufont-uni-14.bdf $@
-
-$(O)/fonts/fixed-8x13.psf: fonts/fixed/8x13.bdf $(ROOT)/tools/oo2font.py
-	@mkdir -p $(@D)
-	$(OO2FONT) fonts/fixed/8x13.bdf $@
+	python3 -I $(ROOT)/tools/mkfonts.py fonts/card.txt $(O)/fonts/System
+	@touch $@
 
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
                  $(patsubst %,$(O)/cmds/%.816,$(CMDS)) $(O)/help/OODOS.HLP \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT \
-                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS) \
-                 $(wildcard fonts/*/ABOUT.TXT) fonts/ooterm/OFL.TXT fonts/spleen/LICENSE \
-                 fonts/gohufont/COPYING-LICENSE fonts/fixed/COPYING
+                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS)
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
 	    $(foreach c,$(CMDS),--command $(c).816=$(O)/cmds/$(c).816) --command RENAME.816=$(O)/cmds/MOVE.816 \
@@ -193,22 +166,7 @@ $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text NOTICE.TXT=card/notice.txt \
 	    --data System/Help/OODOS.HLP=$(O)/help/OODOS.HLP \
-	    --data "System/Fonts/OO Term/8x16.PSF=$(O)/fonts/ooterm.psf" \
-	    --text "System/Fonts/OO Term/OFL.TXT=fonts/ooterm/OFL.TXT" \
-	    --text "System/Fonts/OO Term/ABOUT.TXT=fonts/ooterm/ABOUT.TXT" \
-	    --data "System/Fonts/VGA/8x16.PSF=$(O)/fonts/vga.psf" \
-	    --text "System/Fonts/VGA/LICENSE.TXT=$(O)/fonts/vga-license.txt" \
-	    --text "System/Fonts/VGA/ABOUT.TXT=fonts/vga/ABOUT.TXT" \
-	    --data "System/Fonts/Spleen/8x16.PSF=$(O)/fonts/spleen-8x16.psf" \
-	    --text "System/Fonts/Spleen/LICENSE.TXT=fonts/spleen/LICENSE" \
-	    --text "System/Fonts/Spleen/ABOUT.TXT=fonts/spleen/ABOUT.TXT" \
-	    --data "System/Fonts/Gohufont/6x11.PSF=$(O)/fonts/gohufont-6x11.psf" \
-	    --data "System/Fonts/Gohufont/8x14.PSF=$(O)/fonts/gohufont-8x14.psf" \
-	    --text "System/Fonts/Gohufont/LICENSE.TXT=fonts/gohufont/COPYING-LICENSE" \
-	    --text "System/Fonts/Gohufont/ABOUT.TXT=fonts/gohufont/ABOUT.TXT" \
-	    --data "System/Fonts/Fixed/8x13.PSF=$(O)/fonts/fixed-8x13.psf" \
-	    --text "System/Fonts/Fixed/LICENSE.TXT=fonts/fixed/COPYING" \
-	    --text "System/Fonts/Fixed/ABOUT.TXT=fonts/fixed/ABOUT.TXT" \
+	    --fonts $(O)/fonts/System \
 	    $$(cd $(BASIC)/demos && for d in *.bas; do [ $$d = cpi.bas ] || \
 	        echo "--text Demos/$$(echo $$d | tr a-z A-Z)=$(BASIC)/demos/$$d"; done) \
 	    $(if $(STARTUP),--startup $(STARTUP)) --sysoof $(O)/SYSTEM.OOF $@

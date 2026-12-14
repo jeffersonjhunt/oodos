@@ -3,17 +3,18 @@
  *
  *   FONTS
  *
- * Every font installed in SYSTEM:/System/Fonts shown at once: the display taken (VID_OPEN), a 640 x 480 bitmap of a
- * byte a pixel on layer 0, and for each family, in name order, each of its sizes: its name and size in the console's
- * font, then a line of sample text in the font itself, opened by FNT_OPEN and drawn by VOP_TEXT (OODOS 2.9's video
- * interface 3: a font the program has open). A key ends it; the display goes back to the console. The fonts it opened
- * stay on the card, unused, for the next program (FONT -L lists them). */
+ * Every font installed in SYSTEM:/System/Fonts shown: the display taken (VID_OPEN), a 640 x 480 bitmap of a byte a
+ * pixel on layer 0, and for each family, in name order, each of its sizes: its name and size in the console's font,
+ * then a line of sample text in the font itself, opened by FNT_OPEN and drawn by VOP_TEXT (OODOS 2.9's video
+ * interface 3: a font the program has open). When the screen is full, a key shows the next page (the font manager's
+ * milestone 4, whose set takes more than a screen); after the last, a key ends it, and the display goes back to the
+ * console. The fonts it opened stay on the card, unused, for the next program (FONT -L lists them). */
 #include <string.h>
 #include "cmd.h"
 
 #define FONTS     "SYSTEM:/System/Fonts"
-#define MAXFAM    32u
-#define MAXSIZE   8u
+#define MAXFAM    64u                   /* as FONT's */
+#define MAXSIZE   16u
 #define NAMECAP   32u
 #define W         640u
 #define H         480u
@@ -99,6 +100,12 @@ static void a_size(void)
     nsz[f]++;
 }
 
+/* The bitmap cleared to colour 0, below the title. */
+static void clear(void)
+{
+    vid_fill(surf, 0, 40, W, H - 40, 0);
+}
+
 /* text at x, y in font (0 the console's), h rows high, colour fg on 0. */
 static unsigned text(unsigned x, unsigned y, unsigned font, unsigned h, unsigned fg, const char *t)
 {
@@ -171,8 +178,13 @@ static unsigned show(void)
         for (i = 0; i < nsz[f]; i++) {
             w = sz[f][i] >> 8;
             h = sz[f][i] & 255u;
-            if (y + 16 + h + 6 > H - 24)
-                break;
+            if (y + 16 + h + 6 > H - 24) {     /* the page full: the next at a key */
+                text(LEFT, H - 22, 0, 16, 2, "Any key for more");
+                vid_vsync();
+                con_getc();
+                clear();
+                y = 40;
+            }
             scpy(label, fam[f], sizeof label);
             scat(label, " ", sizeof label);
             decat(label, w);

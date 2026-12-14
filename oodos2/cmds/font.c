@@ -261,9 +261,30 @@ static void sizes(unsigned f, char *d)
     d[k] = 0;
 }
 
+#define COLS 79u                        /* the list's lines at most (the 80-column screen's, as VER's) */
+
+/* The next piece of the sizes at s that fits in room columns, cut where two spaces part two sizes (one size alone,
+   however long, if none fits); its length, and *next where the rest starts (0 at the end). */
+static unsigned piece(const char *s, unsigned room, const char **next)
+{
+    unsigned n = 0, i;
+
+    for (i = 0; s[i]; i++)
+        if (s[i] == ' ' && s[i + 1] == ' ') {
+            if (n && i > room)
+                break;
+            n = i;
+        }
+    if (!s[i] && (i <= room || !n))
+        n = i;
+    *next = s[n] ? s + n + 2 : 0;
+    return n;
+}
+
 static void list(void)
 {
-    unsigned h, e, f, i, j, wname = 8, wsizes = 7, fonts = 0;
+    unsigned h, e, f, i, j, n, wname = 8, wsizes = 7, wlic = 0, fonts = 0;
+    const char *at;
 
     if ((e = fs_open(FONTS, FSO_READ, &h)) != 0) {
         say_err("FONT", FONTS, e);
@@ -302,8 +323,12 @@ static void list(void)
         sizes(f, tbuf);
         if (slen(tbuf) + 2 > wsizes)
             wsizes = slen(tbuf) + 2;
+        if (slen(lic[f]) > wlic)
+            wlic = slen(lic[f]);
         fonts += nsz[f];
     }
+    if (wname + wsizes + wlic > COLS && wname + 7 + wlic < COLS)
+        wsizes = COLS - wname - wlic;  /* (a family with many sizes: its sizes go on over the next lines) */
     outpad("Family", wname);
     outpad("Sizes", wsizes);
     out("Licence");
@@ -312,12 +337,23 @@ static void list(void)
         f = order[j];
         outpad(fam[f], wname);
         sizes(f, tbuf);
+        n = piece(tbuf, wsizes - 2, &at);
+        tbuf[n] = 0;
         if (lic[f][0]) {
             outpad(tbuf, wsizes);
             out(lic[f]);
         } else
             out(tbuf);
         outnl();
+        while (at) {                            /* the rest of its sizes, under the first */
+            const char *rest = at;
+
+            outpad("", wname);
+            n = piece(rest, wsizes - 2, &at);
+            for (i = 0; i < n; i++)
+                outc(rest[i]);
+            outnl();
+        }
     }
     outu(nfam);
     out(nfam == 1 ? " family, " : " families, ");

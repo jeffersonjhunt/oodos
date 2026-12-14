@@ -3,7 +3,7 @@
 
     python3 -I tools/mksyscard.py --mkfs MKFS --oofs OOFS --boot BOOT.BIN --oofsbin OOFS.BIN --shell SHELL.816
                                   [--startup FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--size SIZE]
-                                  [--data TO=PATH ...]
+                                  [--data TO=PATH ...] [--fonts DIR]
                                   [--file NAME=PATH ...] [--sysoof OUT.OOF] OUT.IMG
 
 The card is FAT, as a PC formats it (tools/mkcard.py), holding:
@@ -15,7 +15,9 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
                       /System/Startup        the shell's script at boot (one command a line, ';' comments)
                       /System/Commands/      the commands beyond the built-ins (--command), each NAME there
                       (--text)               text files anywhere on it (OOBASIC's licences, the BASIC demos)
-                      (--data)               other files anywhere on it, as they are (the fonts in /System/Fonts)
+                      (--data)               other files anywhere on it, as they are
+                      /System/Fonts/         (--fonts) DIR's folders, a font family each, as tools/mkfonts.py makes
+                                             them: each .PSF as it is, each other file (a licence, ABOUT.TXT) a text
     (--file)        anything else for the FAT root: further OOFS images for Startup to mount, say
 
 SYSTEM.OOF is made by oofs's own tools, as S7's volume was: mkfs.oofs (MKFS), its creation time fixed, then the oofs
@@ -62,6 +64,7 @@ def main(argv):
                     help="an ASCII text file for SYSTEM.OOF, at TO, its lines ended by CR LF")
     ap.add_argument("--data", action="append", default=[], metavar="TO=PATH",
                     help="a file for SYSTEM.OOF, at TO, as it is")
+    ap.add_argument("--fonts", metavar="DIR", help="/System/Fonts's families, a folder each (tools/mkfonts.py)")
     ap.add_argument("--size", default="2M", help="SYSTEM.OOF's size (default 2M)")
     ap.add_argument("--file", action="append", default=[], metavar="NAME=PATH", help="another file for the FAT root")
     ap.add_argument("--sysoof", help="keep SYSTEM.OOF here too")
@@ -93,7 +96,13 @@ def main(argv):
             else:
                 oofs("cp", path, ":" + to)
                 oofs("settype", to, "X816")
-        for t in a.text:
+        texts, datas = list(a.text), list(a.data)
+        if a.fonts:
+            for fam in sorted(os.listdir(a.fonts)):
+                for name in sorted(os.listdir(os.path.join(a.fonts, fam))):
+                    pair = f"System/Fonts/{fam}/{name}={os.path.join(a.fonts, fam, name)}"
+                    (datas if name.upper().endswith(".PSF") else texts).append(pair)
+        for t in texts:
             to, path = t.split("=", 1)
             lines = open(path, encoding="ascii").read().splitlines()
             text = os.path.join(tmp, "text")
@@ -103,7 +112,7 @@ def main(argv):
                 oofs("mkdir", "-p", os.path.dirname(to))
             oofs("cp", text, ":" + to)
             oofs("settype", to, "TEXT")
-        for d in a.data:
+        for d in datas:
             to, path = d.split("=", 1)
             if os.path.dirname(to):
                 oofs("mkdir", "-p", os.path.dirname(to))

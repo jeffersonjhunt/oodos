@@ -1168,7 +1168,7 @@ TEST(edit_shows_the_font_chosen_in_display_saves_it_in_options_txt_and_starts_in
     REQUIRE(m.gone("Font:", 2));
     const uint16_t spleen = screen_font_now(m, K_H_FONT, true);
     CHECK(spleen > K_H_FONT && spleen <= 0x27F);
-    CHECK(m.rig.dp_read(VIDEO_MODULE, spleen, 0, 4096) == psf_glyphs("spleen-8x16.psf"));
+    CHECK(m.rig.dp_read(VIDEO_MODULE, spleen, 0, 4096) == psf_glyphs("Spleen/8x16.PSF"));
     // Save options: OPTIONS.TXT beside Edit.cfg.
     m.alt(U_O);
     m.find("Save options", 3);

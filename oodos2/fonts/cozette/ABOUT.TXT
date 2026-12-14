@@ -1,0 +1,16 @@
+Cozette 8x13
+
+8x13.PSF, beside this file, is Cozette 1.300's 13-pixel face, from
+https://github.com/the-moonwitch/Cozette (its authors are named in its
+copyright notice). It is not under OODOS's licence (MIT): it is under the MIT
+License, LICENSE.TXT, beside this file, with its copyright notice.
+
+Its glyphs are Cozette's, unchanged, cut to code page 437's 256 characters,
+chosen by Unicode, and converted to PSF2 by OODOS's font tool, oo2font.
+Cozette's letters are 6 pixels wide, and some of its pictures (codes 01-1F)
+are wider, so it is set in an 8-pixel cell, the letters a pixel in from the
+left.
+
+Whoever passes it on passes LICENSE.TXT on with it.
+
+Licence: MIT
