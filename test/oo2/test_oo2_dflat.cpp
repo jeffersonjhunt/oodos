@@ -1484,6 +1484,66 @@ namespace
     }
 } // namespace
 
+// (oodos#9) EDIT's Help, All help...: HELP runs on the whole screen, at its index of every book; Esc, and EDIT is back
+// as it was, its document in focus. F1 on All help... shows its page, whose link to the system's book (<OODOS/HELP>)
+// is plain text in the help box, in the page's colours, and Tab and Enter find no link to follow. Guards HELP not run,
+// EDIT not back or not taking keys, or a link to another book shown as one that leads nowhere.
+TEST(edit_s_all_help_runs_help_and_comes_back_and_a_link_to_another_book_is_plain_text)
+{
+    constexpr uint8_t U_L = 0x0F, U_F1 = 0x3A;
+    Demo m;
+    m.start_shown("EDIT Docs/hello.txt");
+    REQUIRE(m.row_has(0, "Edit 1.0"));
+    m.find("Hello from the OO-2.", 2);
+    m.alt(U_H);
+    m.find("All help...");
+    // HELP's screen is its own surface: the one the card shows (its register $11) while HELP runs.
+    const uint16_t edit_text = m.text;
+    const auto shown = [&] { return static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8); };
+    const unsigned long t = m.now();
+    m.key(U_L);
+    REQUIRE(m.wait([&] { return shown() != edit_text && shown() >= 0x0100 && shown() <= 0x011F; }, 15000));
+    m.text = shown();
+    REQUIRE(m.row_has(0, " HELP  .  Index", 15000));
+    m.find("OODOS  the system");
+    m.find("EDIT   the editor");
+    m.took("All help... to HELP's index", t);
+    const unsigned long back = m.now();
+    m.key(U_ESC);
+    REQUIRE(m.wait([&] { return shown() == edit_text; }, 15000));
+    m.text = edit_text;
+    REQUIRE(m.row_has(0, "Edit 1.0"));
+    m.find("Hello from the OO-2.", 2);
+    m.took("Esc in HELP to EDIT's screen again", back);
+    m.type("Z");
+    m.find("ZHello from the OO-2.", 2);
+
+    // F1 on All help...: its page; "HELP" at the end of its last line is plain, not a link.
+    m.alt(U_H);
+    m.find("All help...");
+    m.key(U_HOME); // (the menu opens at the item chosen last)
+    for (int i = 0; i < 4; ++i)
+        m.key(U_DOWN);
+    m.key(U_F1);
+    const unsigned title = m.find("The All Help Command");
+    const unsigned y = m.find("the system's book says more, under HELP.", title);
+    const unsigned x = m.col(y, "under HELP.");
+    const uint8_t page = static_cast<uint8_t>(m.cell(x, y) >> 8);
+    for (unsigned i = 6; i < 10; ++i)
+        CHECK(m.attr(x + i, y, page));
+    m.key(U_TAB);
+    m.key(U_ENTER);
+    m.rig.run_for(ms(300));
+    CHECK(m.row_has(title, "The All Help Command"));
+    for (unsigned i = 6; i < 10; ++i)
+        CHECK(m.attr(x + i, y, page));
+    m.key(U_ESC);
+    REQUIRE(m.gone("The All Help Command"));
+    m.key(U_ESC);
+    m.key(U_ESC);
+    edit_quit(m, true);
+}
+
 // Guards Undo and Redo by all four keys, and typing taken back a word at a time: a word and the blanks after it is a
 // step, Enter the last of its step; Undo puts the cursor back where it was, Redo after what it made again.
 TEST(edit_undoes_and_redoes_typing_a_word_at_a_time_by_all_four_keys)
@@ -3073,7 +3133,9 @@ TEST(edit_refuses_with_a_message_a_file_too_large_by_its_size_or_its_tabs_expand
     m.find("Tabs detected", 2, 15000);
     m.rig.run_for(ms(300));
     m.key(U_ENTER); // (Yes: expand them)
-    m.find("too large for this version of Edit", 2, 60000);
+    // (Enter once the message is up, its OK shown, as a user would: Enter typed while the box was still being drawn
+    // left it half shown and open, a key in a dialog's opening as oodos#47 has for a list's)
+    m.find("OK", m.find("too large for this version of Edit", 2, 60000));
     m.key(U_ENTER);
     REQUIRE(m.gone("too large"));
     for (unsigned y = 2; y < 29; ++y) // (no window of it left)
@@ -3223,6 +3285,92 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     CHECK(lags.size() >= 10); // (it repeated)
     CHECK(!waiting);
     CHECK(lag_worst <= LAG_MS);
+
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+}
+
+// The status bar's clock, D-Flat's CLOCKTICK about once a second, is work EDIT does while it waits for a key: a key
+// pressed at any point of the clock's second, the moments just before the clock changes among them (where that work
+// is), shows the cursor in the next cell within the bound above. (Its time from localtime and sprintf was some 12 ms
+// of the machine's, and a key that came then waited for it, past the bound.)
+TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in_the_clocks_second)
+{
+    constexpr double BOUND_MS = 25.0;
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    const double hz = static_cast<double>(m.rig.cpu_hz());
+    auto now_ms = [&] { return static_cast<double>(m.rig.cycles()) * 1000.0 / hz; };
+    auto cursor_col = [&]() -> int {
+        const Demo::Sprite c = m.sprite(1);
+        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
+    };
+    // The clock's colon, which it shows and hides by turns, one each CLOCKTICK ("12:34pm").
+    auto colon = [&]() -> char {
+        const std::string r = m.row(status);
+        size_t at = r.rfind("am ");
+        if (at == std::string::npos)
+            at = r.rfind("pm ");
+        REQUIRE(at != std::string::npos && at >= 3);
+        return r[at - 3];
+    };
+    // The machine's time when the colon next changes, watched each 100 us.
+    auto next_tick = [&]() -> double {
+        const char c = colon();
+        const double t0 = now_ms();
+        while (colon() == c)
+        {
+            REQUIRE(now_ms() - t0 < 3000.0);
+            m.rig.run_for(us(100));
+        }
+        return now_ms();
+    };
+    m.rig.run_for(ms(500));
+    REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
+    const int x0 = cursor_col();
+    next_tick();
+    const double t1 = next_tick(), period = next_tick() - t1;
+    REQUIRE(period > 500.0 && period < 2000.0);
+    std::printf("  the status bar's clock changes every %.1f ms of the machine's\n", period);
+
+    // X pressed `before` ms before the clock's next change, and the key-down to the cursor in the next cell timed; X
+    // let go, Backspace, and the cursor back. Each ms through the 16 before the change, then across the second.
+    std::vector<double> befores;
+    for (int b = 1; b <= 16; ++b)
+        befores.push_back(b);
+    for (const double b : {150.0, 400.0, 650.0, 900.0})
+        befores.push_back(b);
+    double worst = 0, worst_at = 0;
+    for (const double before : befores)
+    {
+        const double at = next_tick() + period - before;
+        m.rig.run_for(us(static_cast<unsigned>((at - now_ms()) * 1000.0)));
+        const uint64_t c0 = m.rig.cycles();
+        REQUIRE(m.rig.usb_key(U_X, true));
+        double t = 0;
+        for (int i = 0; i < 10000 && cursor_col() != x0 + 1; ++i)
+        {
+            m.rig.run_for(us(100));
+            t = static_cast<double>(m.rig.cycles() - c0) * 1000.0 / hz;
+        }
+        REQUIRE(cursor_col() == x0 + 1);
+        REQUIRE(m.rig.usb_key(U_X, false));
+        std::printf("  X pressed %.0f ms before the clock's change: key down to the cursor in the next cell %.1f ms\n",
+                    before, t);
+        if (t > worst)
+        {
+            worst = t;
+            worst_at = before;
+        }
+        m.rig.run_for(ms(60));
+        m.key(U_BS);
+        REQUIRE(m.wait([&] { return cursor_col() == x0; }, 1000));
+    }
+    std::printf("  at most %.1f ms (%.0f ms before the change)\n", worst, worst_at);
+    CHECK(worst <= BOUND_MS);
 
     m.alt(U_X);
     m.find("has not been saved yet");

@@ -150,6 +150,10 @@ DEFMENU(MainMenu)
         SELECTION(  "~Extended help...",  ID_EXTHELP,   0, 0 )
         SELECTION(  "~Keys help...",      ID_KEYSHELP,  0, 0 )
         SELECTION(  "Help ~index...",     ID_HELPINDEX, 0, 0 )
+#ifdef OODOS2
+        /* (oodos#9) HELP, every book on the system */
+        SELECTION(  "A~ll help...",       ID_ALLHELP,   0, 0 )
+#endif
         SEPARATOR
         SELECTION(  "~About...",          ID_ABOUT,     0, 0 )
     ENDPOPDOWN
