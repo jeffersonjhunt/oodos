@@ -2,7 +2,7 @@
  * sh-help), the shell's built-in until then: the books' pages. From OODOS 2.9 (milestone 2) on the full screen,
  * helpview.c's viewer, when it can have it; as text otherwise.
  *
- *   HELP                   the index of every book (as text: the system's book's contents, then the books found)
+ *   HELP                   the index of every book (as text: the system's book's contents, then the books' names)
  *   HELP word              the page the word finds, in any book; several: a list to pick one from
  *   HELP book/word         the page in that book, never asking
  *   -T                     text, whatever the console (a terminal on COM1)
@@ -541,6 +541,7 @@ int decode(unsigned b, unsigned long place, unsigned bit, unsigned height, int (
 }
 
 static unsigned said;                   /* lines said of the page */
+static int gap = 1;                     /* 1: an empty line after the title (not the contents': one screen) */
 
 /* A line of a page said as text (decode's fn): 0 once ^C ended it. */
 static int say_line(char *s)
@@ -548,7 +549,7 @@ static int say_line(char *s)
     show(s);
     if (!say(s))
         return 0;
-    if (said++ == 0 && !say(""))            /* (after the title) */
+    if (said++ == 0 && gap && !say(""))     /* (after the title) */
         return 0;
     return !stopped;
 }
@@ -601,27 +602,27 @@ static int foreground(void)
     return 1;
 }
 
-/* HELP alone: the system's book's first page, then the books. */
+/* HELP alone: the system's book's first page, its contents (its title, then straight on: one screen), then the
+ * books' names on one line. */
 static void contents(void)
 {
     unsigned i;
 
     if (nbooks && same(books[0].path, HELPDIR "/OODOS.HLP")) {
+        gap = 0;
         page_of(0, books[0].start);
+        gap = 1;
         if (!say(""))
             return;
     }
-    if (!say("The books (HELP word looks in each; HELP book/word in one):"))
-        return;
+    scpy(text, "Books: ", sizeof text);
     for (i = 0; i < nbooks; i++) {
-        scpy(path, "  ", sizeof path);
-        scat(path, books[i].name, sizeof path);
-        while (slen(path) < 12u)
-            scat(path, " ", sizeof path);
-        scat(path, books[i].path, sizeof path);
-        if (!say(path))
-            return;
+        if (i)
+            scat(text, ", ", sizeof text);
+        scat(text, books[i].name, sizeof text);
     }
+    scat(text, " (HELP word looks in each; HELP book/word in one)", sizeof text);
+    say(text);
 }
 
 /* 1 if pick i is to be listed by its page's name: found other than by the word in its book, or a page the word

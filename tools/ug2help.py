@@ -7,8 +7,11 @@ mksyscard.py puts in SYSTEM:/System/Help for HELP. The book is the one source: t
 
 The pages (mkhelp.py's text: "<name>", "[=]" words, the title, the text; links "[..text]<name>"):
 
-  - contents, the book's first page: each command a line, with what it does (its entry's heading), as a link to its
-    page; then the topics, by chapter.
+  - contents, the book's first page, laid out as HELP's index (oodos#45): "Topics", then each chapter (a link if it
+    has a page of its own) with its topics' short titles (before any ':') in two columns, as links; then
+    "Commands", every command's name in four columns, filled down, as text (HELP name shows one). Only the topics
+    are links, so the commands never count against a page's 50. A short title too long for its column puts its
+    chapter's topics one a line.
   - A page for each command, each entry of chapter 3 ("### NAME: what"): named NAME, found by NAME, titled by its
     heading; its Forms, Output, Errors, Since and Examples as text (Status left out).
   - A page for each topic: each "##" section of chapters 1, 2 and 4, the text of chapter 3 before its entries, and
@@ -73,6 +76,7 @@ class Book:
         self.anchors = {}               # (chapter file, anchor) -> page name
         self.pages = []                 # {"name", "title", "words", "body": [md lines], "where"}
         self.commands = []              # (NAME, what)
+        self.chapters = {}              # "cN" -> the chapter's title ("Starting")
 
     def read(self, f):
         with open(os.path.join(self.folder, f), encoding="ascii") as fh:
@@ -83,6 +87,10 @@ class Book:
     def split(self):
         for ch, f in enumerate(CHAPTERS, 1):
             lines = self.read(f)
+            h = next((HEADING.match(l) for l in lines if HEADING.match(l)), None)
+            if not h or len(h.group(1)) != 1:
+                raise Fail("%s: no title ('# %d. Title') at its start" % (f, ch))
+            self.chapters["c%d" % ch] = re.sub(r"^\d+\.\s*", "", h.group(2))
             if f == COMMANDS:
                 self.split_commands(ch, f, lines)
             else:
@@ -390,31 +398,22 @@ class Book:
     # ---- the help text ----
 
     def contents(self):
-        body = ["The commands, built in or programs (HELP name shows one):"]
-        for name, what in self.commands:
-            words = self.pieces(COMMANDS, what)
-            first = "  [..%s]<%s>%s" % (name, name, " " * max(1, 10 - len(name)))
-            body += self.wrap(words, first, " " * 12, "contents")
+        """The book's first page, laid out as the viewer's index: the topics by chapter, two columns, as links (a
+        chapter with a page of its own a link too); then every command's name, four columns filled down, as text.
+        Only the topics are links, so the commands never count against a page's 50 (mkhelp.py's MAX_LINKS)."""
+        body = ["Topics"]
+        topics = [p for p in self.pages if not p.get("command")]
+        for ch in sorted({p["name"].split("-")[0] for p in topics}, key=lambda c: int(c[1:])):
+            own = any(p["name"] == ch for p in topics)
+            title = self.chapters[ch]
+            body.append("  %s. %s" % (ch[1:], "[..%s]<%s>" % (title, ch) if own else title))
+            cells = [(p["title"].split(":")[0], "[..%s]<%s>" % (p["title"].split(":")[0], p["name"]))
+                     for p in topics if p["name"].startswith(ch + "-")]
+            body += columns(cells, 5, 36, 2)
         body.append("")
-        body.append("Topics:")
-        chapter = None
-        for p in self.pages:
-            if p.get("command"):
-                continue
-            ch = p["name"].split("-")[0]
-            if ch != chapter:
-                chapter = ch
-                title = next((q["title"] for q in self.pages if q["name"] == ch), None)
-                if title is None:
-                    title = {"c1": "Starting", "c2": "Volumes and programs", "c3": "Commands",
-                             "c4": "Making a card"}[ch]
-                body.append("  %s. %s" % (ch[1:], title) if p["name"] != ch else
-                            "  %s. [..%s]<%s>" % (ch[1:], title, ch))
-                if p["name"] == ch:
-                    continue
-            body += self.wrap([[(p["title"], "[..%s]<%s>" % (p["title"], p["name"]))]], "     ", "     ",
-                              "contents")
-        return {"name": "contents", "title": "OODOS: the commands, and the topics of the User's Guide",
+        body.append("Commands (HELP name shows one)")
+        body += columns([(name, name) for name, _ in self.commands], 2, 13, 4)
+        return {"name": "contents", "title": "OODOS: the topics and commands of the User's Guide",
                 "words": ["CONTENTS"], "lines": body}
 
     def make(self):
@@ -443,6 +442,33 @@ class Book:
                 out.append(padded(line))
         out.append("<end>")
         return out, pages
+
+
+def columns(cells, indent, width, most):
+    """Lines of cells, each (shown, written), in up to `most` columns `width` apart, filled down, after `indent`
+    blanks. Fewer columns if a cell doesn't fit its column (it would meet the next) or the line would show wider than
+    WIDTH; one a line, wrapped, if even that won't do."""
+    if not cells:
+        return []
+    longest = max(len(s) for s, _ in cells)
+    n = most
+    while n > 1 and (longest >= width or indent + (n - 1) * width + longest > WIDTH):
+        n -= 1
+    if n == 1:
+        out = []
+        for s, w in cells:
+            out += Book.wrap([[(s, w)]], " " * indent, " " * indent, "contents")
+        return out
+    rows = (len(cells) + n - 1) // n
+    out = []
+    for r in range(rows):
+        line = " " * indent
+        for c in range(r, len(cells), rows):
+            if c != r:
+                line += " " * (width - len(cells[c - rows][0]))
+            line += cells[c][1]
+        out.append(line)
+    return out
 
 
 def shown(line):

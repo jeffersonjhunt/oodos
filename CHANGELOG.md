@@ -21,6 +21,10 @@ release in Gitea; the cards are on the assets site.
   lists the installed fonts, their sizes and licences. Nothing changes on the screen yet. `tools/oo2font.py`, the
   font tool, now reads BDF, PCF, OTB, PSF and raw fonts, checks the cell and code page 437's characters, and writes
   PSF2 and a PNG preview.
+- **HELP's contents, laid out as its index:** the system's book's first page lists the topics by chapter, as links,
+  then every command's name in four columns, as text, so the commands no longer count against a page's 50 links (21
+  now, where there were 50); `HELP -T` writes it on one screen, then the books on one line. The index's Topics no
+  longer lists Contents. Chapter 1's "The prompt" is a topic of its own again (oodos#45).
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 
