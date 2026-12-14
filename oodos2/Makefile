@@ -7,7 +7,7 @@
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), OOFS.BIN
 # and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
 # /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR, DATE, TIME,
-# MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP and FONT, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
+# MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT and FONTS, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (the console's two fonts and three more
 # families as PSF2, each in its family's folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
@@ -74,8 +74,9 @@ $(O)/shell/SHELL.816: FORCE
 # MKDIR, DATE (TIME.816 the same file again), MOUNT, TYPE, INFO, SETTYPE, KILL and TREE; and HELP
 # (hw/future/help-system.md, milestone 1; its full screen, milestone 2, on D-Flat's port layer alone: cmds/helpview.c
 # with dflat/port's screen and input files); and (milestone 4) ZIP and UNZIP, with our DEFLATE (cmds/zcodec.h), its hot
-# loops in assembly (zcrc.s, zdef.s, zinf.s); and (OODOS 2.9, hw/future/font-manager.md, milestone 1) FONT.
-CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT
+# loops in assembly (zcrc.s, zdef.s, zinf.s); and (OODOS 2.9, hw/future/font-manager.md, milestones 1 and 2) FONT, and
+# FONTS, the fonts' demonstration (a program there, not one of the shell's commands).
+CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS
 CMD_DIR  := cmds/cmd.h cmds/files.h cmds/cmd.c cmds/files.c
 CMD_COPY := cmds/tree.h cmds/tree.c
 CMD_DEL  := cmds/tree.h cmds/deltree.c
@@ -97,6 +98,7 @@ CMD_ZCODEC     := cmds/zcodec.h cmds/zipfmt.h cmds/ztables.c cmds/zcrc.s
 CMD_SRC_ZIP    := $(CMD_DIR) $(CMD_ZCODEC) cmds/deflate.c cmds/zdef.s cmds/zip.c
 CMD_SRC_UNZIP  := $(CMD_DIR) $(CMD_ZCODEC) cmds/inflate.c cmds/zinf.s cmds/unzip.c
 CMD_SRC_FONT   := cmds/cmd.h cmds/cmd.c cmds/font.c
+CMD_SRC_FONTS  := cmds/cmd.h cmds/cmd.c cmds/fonts.c
 
 $(O)/cmds/%.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/cmds/$* $* $(CMD_SRC_$*) -stack $(SHELL_STACK)
@@ -143,7 +145,7 @@ $(O)/edit/EDIT.APP/COMMAND.816: FORCE
 # the very bytes BOOT.BIN may carry, OFL.TXT as it came, ABOUT.TXT), VGA/ (8x16.PSF, LICENSE.TXT, the CC BY-SA
 # licence, its quotation marks made ASCII, ABOUT.TXT), and (the font manager's milestone 1, OODOS 2.9) Spleen/
 # (8x16.PSF), Gohufont/ (6x11.PSF, 8x14.PSF) and Fixed/ (8x13.PSF), each from its BDF, with its licence as it came, as
-# LICENSE.TXT, and ABOUT.TXT. FONT lists them; nothing loads them yet (the font manager's milestone 2).
+# LICENSE.TXT, and ABOUT.TXT. FONT lists them; the kernel's font manager (group $05, kernel/font.s) loads them.
 OO2FONT := python3 -I $(ROOT)/tools/oo2font.py --quiet
 FONTS := $(O)/fonts/ooterm.psf $(O)/fonts/vga.psf $(O)/fonts/vga-license.txt $(O)/fonts/spleen-8x16.psf \
          $(O)/fonts/gohufont-6x11.psf $(O)/fonts/gohufont-8x14.psf $(O)/fonts/fixed-8x13.psf

@@ -48,7 +48,8 @@ oo1/                             build sys model
 
 # --- OODOS 2.x's kernel: a driver its own suites, what every program runs on everything
 oodos2/kernel/kernel.inc         lines build
-oodos2/kernel/video.s            build @core video wait basic
+oodos2/kernel/video.s            build @core video font wait basic dflat
+oodos2/kernel/font.s             build @core video font wait basic
 oodos2/kernel/sound.s            build @core sound wait basic
 oodos2/kernel/dp.s               build @core video sound wait basic
 oodos2/kernel/fload.s            build @core video sound wait
@@ -80,7 +81,8 @@ oodos2/cmds/deflate.c            zip shell
 oodos2/cmds/inflate.c            zip shell
 oodos2/cmds/zip.c                zip shell
 oodos2/cmds/unzip.c              zip shell
-oodos2/cmds/font.c               shell
+oodos2/cmds/font.c               shell font
+oodos2/cmds/fonts.c              font
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
@@ -118,7 +120,8 @@ test/oo2/progs/letter.c          jobs sched io wait
 test/oo2/progs/echo.c            jobs wait shell
 test/oo2/progs/attr.c            shell
 test/oo2/progs/sndt.c            sound
-test/oo2/progs/vidt.c            video
+test/oo2/progs/vidt.c            video font
+test/oo2/progs/fntt.c            font
 test/oo2/progs/devt.c            dev wait
 test/oo2/progs/memt.c            memory
 test/oo2/progs/ctest.c           call

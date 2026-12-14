@@ -79,6 +79,16 @@ PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's d
 PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
 PROC_STDIO      = $040D                ; the caller's input, output and errors streams, told and set (SIB_)
 PROC_OUTBUF     = $040E                ; A the bytes of a redirected output's buffer, $FFFF only told; A as it was
+; group $05, fonts (OODOS 2.9, interface 1: the font manager). Fonts installed in SYSTEM:/System/Fonts, loaded into
+; the video card's memory when a program first opens one and kept there for the next; a font is named by its number,
+; the card's handle (FNT_FIRST up), and is the caller's to use while it has it open. None of them needs the display
+FNT_INFO        = $0500                ; the manager's state, into a block (FNI_)
+FNT_OPEN        = $0501                ; open a font by its family and size, or a path (FOB_); A its number
+FNT_CLOSE       = $0502                ; close the font in A (it stays on the card, unused, until its room is wanted)
+FNT_HELD        = $0503                ; the nth font on the card, into a block (FHB_)
+FNT_CONSOLE     = $0504                ; the console's font: A a font the caller has open, $FFFF to ask; A the one before
+FNT_FORGET      = $0505                ; drop the unused copies of the family or path at A/Y, so the next open reads it
+FNT_CACHE       = $0506                ; the cache's budget: A kilobytes, $FFFF to ask; A the budget before
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
 ; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
 ; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
@@ -137,7 +147,7 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
+OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($06-$0F)
 OS_IFACE_SYS    = 5                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1)
 OS_IFACE_CON    = 4                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
@@ -146,7 +156,9 @@ OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARE
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
-OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
+OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
+OS_IFACE_VID    = 3                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
+                                       ;   TILE and VOP_TEXT's font, OODOS 2.9)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
                                        ; 4: IN_WAIT, OODOS 2.7)
@@ -185,6 +197,7 @@ E_UNSUPP        = $0017                ; the volume can't do that: a folder or a
 ; The device groups' (S12):
 E_NODEV         = $0018                ; no such device: its card isn't fitted, or isn't a revision OODOS drives
 E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first (S12b)
+E_BADFONT       = $001A                ; (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -433,6 +446,51 @@ CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
 CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
 CWB_SIZE        = 8
+
+; --- group $05, fonts: limits, values and the blocks (os.h's, byte for byte; OODOS 2.9, the font manager) --------
+; A font is a PSF2 file, SYSTEM:/System/Fonts/<family>/<W>x<H>.PSF, its glyphs in code page 437's order: a cell 1-8
+; pixels wide and 1-16 high (a larger one is E_UNSUPP), 4,096 bytes of card memory whatever its height, laid out as
+; a text layer's font (glyph n at n * 16, its rows from the top, the rows below its height 0).
+FNT_MAX         = 128                  ; fonts on the card at once, in use or kept (may rise)
+FNT_FIRST       = $0200                ; the first font number (the card's handle); they run to $027F
+FNT_BUILTIN     = $0200                ; the console's font BOOT.BIN carries, OO Term 8x16: always there, never dropped
+FNT_NAME_MAX    = 55                   ; a family's or a path's characters at most
+FNT_CACHE_DEF   = 512                  ; the cache's budget at boot, in KB: unused fonts kept, 4 KB each
+FNT_CACHE_TOP   = 2048                 ; the most FNT_CACHE takes
+FNF_LOADED      = $0001                ; FOB_FLAGS: this open read the font from its file (it wasn't on the card)
+FHF_BUILTIN     = $01                  ; FHB_FLAGS: the built-in font, FNT_BUILTIN
+FHF_CONSOLE     = $02                  ;   the console's font
+FHF_PATH        = $04                  ;   opened by a path, not a family
+; FNT_INFO's block
+FNI_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+FNI_IFACE       = 2                    ; 2: the group's interface version, OS_IFACE_FNT
+FNI_HELD        = 4                    ; 2: fonts on the card, the built-in among them
+FNI_INUSE       = 6                    ; 2: those open by a program, or the console's
+FNI_CONSOLE     = 8                    ; 2: the console's font
+FNI_BUDGET      = 10                   ; 4: the cache's budget, in bytes: what unused fonts may hold
+FNI_BYTES       = 14                   ; 4: card memory the fonts on the card hold, in bytes
+FNI_MAX         = 18                   ; 2: FNT_MAX
+FNI_SIZE        = 20
+; FNT_OPEN's
+FOB_LEN         = 0                    ; 2: 14
+FOB_NAME        = 2                    ; 4: the 0-ended family ("Gohufont"), or a path (a name holding : or /)
+FOB_WIDTH       = 6                    ; 1: the cell's width, 1-8 (0: 8; for a path, 0: the file's)
+FOB_HEIGHT      = 7                    ; 1: its height, 1-16 (0: 16; for a path, 0: the file's)
+FOB_FONT        = 8                    ; 2: out: the font's number
+FOB_FWIDTH      = 10                   ; 1: out: its width
+FOB_FHEIGHT     = 11                   ; 1: out: its height
+FOB_FLAGS       = 12                   ; 2: out: FNF_
+FOB_SIZE        = 14
+; FNT_HELD's
+FHB_LEN         = 0                    ; 2: in, its room (6 at least); out, the bytes filled
+FHB_INDEX       = 2                    ; 2: in: which, from 0 (E_NOTFOUND past the last)
+FHB_FONT        = 4                    ; 2: out: its number
+FHB_WIDTH       = 6                    ; 1: out: its width
+FHB_HEIGHT      = 7                    ; 1: out: its height
+FHB_USERS       = 8                    ; 1: out: the programs that have it open
+FHB_FLAGS       = 9                    ; 1: out: FHF_
+FHB_NAME        = 10                   ; 32: out: its family or path, 0-ended (cut to 31 characters)
+FHB_SIZE        = 42
 
 ; --- the device groups (S12): what every one shares ---------------------------------------------------------------
 ; A device is opened by a program, which owns it (its process ID) until it closes it or ends; then OODOS puts the

@@ -432,32 +432,54 @@ SYSTEM:/>
 ```
 
 <a id="sh-font"></a>
-### FONT: the fonts installed
+### FONT: the fonts, and the console's
 
 #### Forms
 
 ```
 FONT
+FONT family [WxH]
+FONT -L
+FONT -P family [WxH]
+FONT -C [kilobytes]
 ```
 
 #### Output
 
-The fonts in `SYSTEM:/System/Fonts`, a line a family, in name order (letters in either case): the family's name,
-its sizes, narrowest first, and its licence; then how many families and fonts. A family is a folder there, and each
-of its fonts a file named for its cell, `<W>x<H>.PSF` (8x16.PSF: 8 pixels wide and 16 high), a PC Screen Font
-(PSF2) of code page 437's 256 characters, its size read from the file itself. The licence is the one the family's
-`ABOUT.TXT` names, on its line that starts `Licence:`; the licence's own text is beside the fonts, in `LICENSE.TXT`
-(or `OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. Fonts are made on another
-computer by OODOS's font tool, `tools/oo2font.py`, from BDF, PCF, OTB or PSF fonts
-([chapter 4](04-making-a-card.md#adding-commands-and-volumes)).
+`FONT` alone lists the fonts in `SYSTEM:/System/Fonts`, a line a family, in name order (letters in either case): the
+family's name, its sizes, narrowest first, and its licence; then how many families and fonts. A family is a folder
+there, and each of its fonts a file named for its cell, `<W>x<H>.PSF` (8x16.PSF: 8 pixels wide and 16 high), a PC
+Screen Font (PSF2) of code page 437's 256 characters, its size read from the file itself. The console's font is marked
+`(console)`, and a `*` follows each size the video card holds now. The licence is the one the family's `ABOUT.TXT`
+names, on its line that starts `Licence:`; the licence's own text is beside the fonts, in `LICENSE.TXT` (or
+`OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. Fonts are made on another computer
+by OODOS's font tool, `tools/oo2font.py`, from BDF, PCF, OTB or PSF fonts
+([chapter 4](04-making-a-card.md#adding-commands-and-volumes)). The card carries OO Term (the console's font, from
+Terminus), VGA (the IBM PC's, the console's to OODOS 2.7), Spleen, Gohufont and Fixed.
 
-The card carries OO Term (the console's font, from Terminus), VGA (the IBM PC's, the console's to OODOS 2.7),
-Spleen, Gohufont and Fixed. From OODOS 2.9 `FONT` only lists them: nothing changes on the screen.
+`FONT family [WxH]` makes that font the **console's**: the screen changes at once, every character in it. A family's
+name may hold spaces (`FONT OO Term`); the last word, if it is a size, is the size. With no size, the family's 8x16,
+or if it hasn't one its tallest 8 wide (`FONT Gohufont` is Gohufont 8x14). The console's font must be 8 wide. A font
+shorter than 16 shows with blank lines under each row of text, since the screen's rows are 16 lines. `FONT OO Term`
+puts the built-in font back. The choice lasts until the machine restarts: to keep it, put the line in
+`/System/Startup` ([chapter 2](02-volumes-and-programs.md#startup)). A program that takes the whole screen gives it back in the console's
+font.
+
+The video card keeps each font it has been given, so a font used once is quick to use again (some 40 ms the first
+time). `FONT -L` lists the fonts on the card: the number, family, size and how many programs have each open, and
+which is the console's and the built-in one; then the card memory they hold and the **cache**, what the fonts no
+program is using may hold of it. `FONT -P family [WxH]` puts a font on the card now, unused, for a program to find
+there (a line for `/System/Startup`). `FONT -C` says the cache's size and `FONT -C kilobytes` sets it, 0 to 2,048 (512
+at each start): past it, the fonts used longest ago are let go, and a program that needs the card's memory always
+comes first.
 
 #### Errors
 
-`FONT: SYSTEM:/System/Fonts: not found` (the card has no fonts), `FONT: path: not a PSF2 font` (a `.PSF` file that
-isn't one of 256 characters or more: it is left out of the list), `FONT: word? (FONT alone lists the fonts)`.
+`FONT: SYSTEM:/System/Fonts: not found` (the card has no fonts); `FONT: path: not a PSF2 font` (a `.PSF` file that
+isn't one of 256 characters or more: it is left out of the list); `FONT: family WxH: not installed (FONT lists the
+fonts)`; `FONT: family WxH: the console needs a font 8 wide`; `FONT: family WxH: not a font OODOS loads` (a file the
+system refuses); `FONT: family WxH: larger than the card's text cell, 8x16`; `FONT: family WxH: no such device (its
+card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FONT: word? (-L, -P or -C)`.
 
 #### Since
 
@@ -470,14 +492,21 @@ OODOS 2.9
 #### Examples
 
 ```
+SYSTEM:/> FONT Gohufont
 SYSTEM:/> FONT
-Family    Sizes       Licence
-Fixed     8x13        Public domain
-Gohufont  6x11  8x14  WTFPL
-OO Term   8x16        OFL-1.1 (Terminus)
-Spleen    8x16        BSD-2-Clause
-VGA       8x16        CC-BY-SA-4.0
-5 families, 6 fonts
+Family    Sizes                  Licence
+Fixed     8x13                   Public domain
+Gohufont  6x11  8x14 (console)*  WTFPL
+OO Term   8x16*                  OFL-1.1 (Terminus)
+Spleen    8x16                   BSD-2-Clause
+VGA       8x16                   CC-BY-SA-4.0
+5 families, 6 fonts; * on the card
+SYSTEM:/> FONT -L
+Font   Family                            Size  Users
+$0200  OO Term                           8x16  0 built-in
+$0201  Gohufont                          8x14  0 console
+2 fonts, 8 KB of card memory; 1 in use; the cache keeps 512 KB unused
+SYSTEM:/> FONT OO Term
 ```
 
 <a id="sh-help"></a>
@@ -1170,16 +1199,17 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.9 beta build 57
+OODOS 2.9 beta build 58
 ROM BIOS 0.12
 OOShell 12
 
 Interfaces:
-  $00 System     5      $10 Video      2
+  $00 System     5      $10 Video      3
   $01 Console    4      $11 Sound      2
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
   $04 Processes  3      $14 Serial     1
+  $05 Fonts      1
 ```
 
 <a id="sh-zip"></a>

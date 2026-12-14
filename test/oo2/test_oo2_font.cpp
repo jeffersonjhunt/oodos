@@ -1,0 +1,347 @@
+/**
+ * @file test_oo2_font.cpp
+ * @brief OODOS 2.9's font manager on the emulator (hw/future/font-manager.md, section 5): group $05, fonts loaded into
+ * the video card's memory from /System/Fonts and kept there, by FNTT.816 (progs/fntt.c) and FONT from the shell.
+ * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
+ *
+ * FNTT says each call's result on COM1 ("fntt: ..."); the test reads those lines, and the card's own state: its
+ * handles, layer 0's TILE register (the console's font), and a font's bytes in card memory against its PSF2 file.
+ * Each test boots progcard.img afresh, so the card holds the built-in font alone at its start.
+ */
+
+#include "kernel_rig.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "os.h"
+
+using namespace oodos_rig;
+
+namespace
+{
+    const std::string PROGCARD = OODOS_PROGCARD;
+    const std::string FONTS = OODOS_FONTS_BUILD;
+    constexpr uint8_t VIDEO_MODULE = 9;
+    constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
+    constexpr unsigned W = 640;
+
+    bool has(const std::string &o, const std::string &line)
+    {
+        const bool got = o.find(line + "\r\n") != std::string::npos;
+        if (!got)
+            std::printf("  no line \"%s\" in:\n%s\n", line.c_str(), o.c_str());
+        return got;
+    }
+
+    bool lacks(const std::string &o, const std::string &text)
+    {
+        const bool got = o.find(text) == std::string::npos;
+        if (!got)
+            std::printf("  \"%s\" should not be in:\n%s\n", text.c_str(), o.c_str());
+        return got;
+    }
+
+    /// FONT -L's line for a font: its number, family, cell and users.
+    std::string listed(unsigned font, const std::string &name, const std::string &cell, unsigned users)
+    {
+        char n[8];
+        std::snprintf(n, sizeof n, "$%04X  ", font);
+        std::string s = n + name;
+        s.resize(7 + 34, ' ');
+        std::string c = cell;
+        c.resize(6, ' ');
+        return s + c + std::to_string(users);
+    }
+
+    /// A PSF2 file's glyphs as a text layer's font: 256 of 16 bytes, the rows below its height 0.
+    std::vector<uint8_t> card_font(const std::string &psf)
+    {
+        const std::vector<uint8_t> f = read_file(FONTS + "/" + psf);
+        REQUIRE(f.size() > 32);
+        const unsigned head = f[8] | f[9] << 8, size = f[20], h = f[24];
+        std::vector<uint8_t> out(4096, 0);
+        REQUIRE(f.size() >= head + 256u * size);
+        for (unsigned g = 0; g < 256; ++g)
+            for (unsigned r = 0; r < h && r < 16; ++r)
+                out[g * 16 + r] = f[head + g * size + r];
+        return out;
+    }
+
+    /// The kit booted from progcard.img to the shell's prompt.
+    struct Apps : Boot
+    {
+        Apps() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+
+        ooe::emu::DpCard &card() const
+        {
+            ooe::emu::DpCard *c = rig.dp_card(VIDEO_MODULE);
+            REQUIRE(c != nullptr);
+            return *c;
+        }
+        /// `line` at the prompt, and what it said until the prompt came again.
+        std::string run(const std::string &line)
+        {
+            command(*this, line);
+            REQUIRE(prompt(*this));
+            return out;
+        }
+        /// A few frames on, so the frame shows what the last vertical blank latched.
+        void frames()
+        {
+            const uint64_t f = rig.session().video_frames();
+            while (rig.session().video_frames() < f + 3)
+                rig.run_for(ms(5));
+        }
+        uint16_t tile(unsigned layer) const
+        {
+            const unsigned r = 0x13 + layer * 0x10;
+            return static_cast<uint16_t>(card().peek(r) | card().peek(r + 1) << 8);
+        }
+    };
+} // namespace
+
+// Open, a second open found on the card, close, list, forget and the refusals, each as FNTT says it; then the end of
+// a program with fonts still open: the kernel closes them, and they stay on the card, unused. Guards a font loaded
+// twice, a number or cell wrong, a pair (a program's use) lost or kept, and a refusal that changes something.
+TEST(open_find_close_list_and_forget_and_a_programs_end_closes_its_fonts)
+{
+    Apps m;
+    const std::string o = m.run("FNTT calls");
+    // At the start: the built-in font alone, the console's, $0200; the budget 512 KB.
+    CHECK(has(o, "fntt: info 0 20 1 1 1 512 524288 4096 128"));
+    CHECK(has(o, "fntt: open Gohufont 0 513 8 14 1"));
+    CHECK(has(o, "fntt: open Gohufont 0 513 8 14 0"));
+    CHECK(has(o, "fntt: open gohufont 0 513 8 14 0"));
+    CHECK(has(o, "fntt: held 512 8 16 0 3 OO Term"));
+    CHECK(has(o, "fntt: held 513 8 14 1 0 Gohufont"));
+    CHECK(has(o, "fntt: held end 2 4"));
+    CHECK(has(o, "fntt: info 0 20 1 2 2 512 524288 8192 128"));
+    CHECK(has(o, "fntt: open Gohufont 4 0 0 0 0")); // no 8x16
+    CHECK(has(o, "fntt: open Nope 4 0 0 0 0"));
+    CHECK(has(o, "fntt: open SYSTEM:/System/Fonts/Spleen/8x16.PSF 0 514 8 16 1"));
+    CHECK(has(o, "fntt: open Gohufont 0 515 6 11 1"));
+    CHECK(has(o, "fntt: console narrow 2"));
+    CHECK(has(o, "fntt: forget busy 6"));
+    CHECK(has(o, "fntt: close 0"));
+    CHECK(has(o, "fntt: close again 4"));
+    CHECK(has(o, "fntt: close never 4"));
+    CHECK(has(o, "fntt: forget 0"));
+    // After the forget: Gohufont's copies gone; the path's font by its path, cut to 31 characters.
+    CHECK(has(o, "fntt: held 514 8 16 1 4 SYSTEM:/System/Fonts/Spleen/8x1"));
+    CHECK(has(o, "fntt: held end 2 4"));
+    CHECK(has(o, "fntt: open Gohufont 0 513 8 14 1")); // read from its file again
+    CHECK(has(o, "fntt: cache ask 0"));
+    CHECK(has(o, "fntt: cache was 512"));
+    CHECK(has(o, "fntt: cache top 2"));
+    CHECK(has(o, "fntt: close path 0"));
+    CHECK(has(o, "fntt: done"));
+    // Its end closed Gohufont 8x14; the card keeps it, and Spleen's path, unused; three fonts on the card.
+    const std::string l = m.run("FONT -L");
+    CHECK(has(l, listed(0x200, "OO Term", "8x16", 0) + " console built-in"));
+    CHECK(has(l, listed(0x201, "Gohufont", "8x14", 0)));
+    CHECK(has(l, "3 fonts, 12 KB of card memory; 1 in use; the cache keeps 512 KB unused"));
+    CHECK(m.card().handles() == KERNEL_HANDLES + 2);
+    // The bytes on the card are the file's glyphs, each spread to 16 rows.
+    CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("gohufont-8x14.psf"));
+}
+
+// With the budget at two fonts, four opened and closed in turn: the two opened least recently given up, the newest
+// two kept. Guards the cache growing past its budget, and the wrong font given up.
+TEST(the_cache_keeps_its_budget_giving_up_the_font_opened_least_recently)
+{
+    Apps m;
+    const std::string o = m.run("FNTT lru");
+    CHECK(has(o, "fntt: cache 0"));
+    CHECK(has(o, "fntt: held 512 8 16 0 3 OO Term"));
+    CHECK(has(o, "fntt: held 513 8 14 0 0 Gohufont")); // (Spleen's entry, given up, taken again)
+    CHECK(has(o, "fntt: held 515 8 13 0 0 Fixed"));
+    CHECK(has(o, "fntt: held end 3 4"));
+    CHECK(lacks(o, "fntt: held 514 "));
+    CHECK(m.card().handles() == KERNEL_HANDLES + 2);
+}
+
+// A program fills the card's memory by VID_ALLOC: the unused font is given up for it, the font still open is not,
+// and nothing is refused while an unused font's room is there. Guards the cache holding memory a program needs.
+TEST(the_cache_gives_way_to_a_programs_vid_alloc_but_not_a_font_in_use)
+{
+    Apps m;
+    const std::string o = m.run("FNTT room");
+    CHECK(has(o, "fntt: held 513 8 16 0 0 Spleen"));
+    CHECK(has(o, "fntt: held 514 8 16 1 0 VGA"));
+    CHECK(has(o, "fntt: held end 3 4"));
+    CHECK(has(o, "fntt: vid open 0"));
+    CHECK(lacks(o, "fntt: alloc "));
+    // Once full: the built-in and VGA, open, alone.
+    const size_t full = o.find("fntt: surfaces ");
+    REQUIRE(full != std::string::npos);
+    const std::string after = o.substr(full);
+    CHECK(has(after, "fntt: held 512 8 16 0 3 OO Term"));
+    CHECK(has(after, "fntt: held 514 8 16 1 0 VGA"));
+    CHECK(has(after, "fntt: held end 2 4"));
+    CHECK(has(o, "fntt: vid close 0"));
+    CHECK(has(o, "fntt: done"));
+    // Its end: the surfaces freed, VGA closed and kept.
+    CHECK(m.card().handles() == KERNEL_HANDLES + 1);
+}
+
+// Files that aren't fonts OODOS loads are refused, and nothing is left on the card. Guards a bad header read as a
+// font, a short file loaded part way, and a font wider than a cell loaded at all.
+TEST(a_bad_font_file_is_refused_with_e_badfont_and_a_wide_one_with_e_unsupp)
+{
+    Apps m;
+    const std::string o = m.run("FNTT bad");
+    CHECK(has(o, "fntt: open Bad 26 0 0 0 0"));
+    CHECK(has(o, "fntt: open Short 26 0 0 0 0"));
+    CHECK(has(o, "fntt: open Wide 23 0 0 0 0"));
+    CHECK(has(o, "fntt: open Spleen 23 0 0 0 0"));
+    CHECK(has(o, "fntt: held end 1 4"));
+    CHECK(m.card().handles() == KERNEL_HANDLES);
+    // The shell's word for it.
+    const std::string f = m.run("FONT -P Spleen 4x4");
+    CHECK(has(f, "FONT: Spleen 4x4: not installed (FONT lists the fonts)"));
+}
+
+// FONT family: the console's font, shown at once (layer 0's TILE), its glyphs on the card and on the screen; a program
+// that takes the display and ends without giving it back leaves the console in that font; FONT OO Term puts the
+// built-in back. Guards the console's font lost at a program's end, and a cell's rows misplaced.
+TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
+{
+    Apps m;
+    std::string o = m.run("FONT Gohufont 6x11");
+    CHECK(has(o, "FONT: Gohufont 6x11: the console needs a font 8 wide"));
+    o = m.run("FONT Gohufont"); // its tallest 8 wide: 8x14
+    CHECK(lacks(o, "FONT: "));
+    m.frames();
+    CHECK(m.tile(0) == 0x201);
+    const std::vector<uint8_t> font = card_font("gohufont-8x14.psf");
+    CHECK(m.card().handle_read(0x201, 0, 4096) == font);
+    // The prompt's 'S', at its row's first cell, drawn in it: rows 14 and 15 empty.
+    const std::string screen = m.rig.screen_text();
+    size_t row = 99, r = 0;
+    for (size_t at = 0, nl = 0; nl != std::string::npos; at = nl + 1, ++r)
+    {
+        nl = screen.find('\n', at);
+        if (screen.compare(at, 9, "SYSTEM:/>") == 0)
+            row = r;
+    }
+    REQUIRE(row < 30);
+    const uint32_t *f = m.rig.session().video_frame();
+    REQUIRE(f != nullptr);
+    unsigned wrong = 0;
+    for (unsigned y = 0; y < 16; ++y)
+        for (unsigned x = 0; x < 8; ++x)
+        {
+            const bool on = font['S' * 16 + y] & (0x80 >> x);
+            wrong += ((f[(row * 16 + y) * W + x] & 0xFFFFFF) != 0) != on;
+        }
+    CHECK(wrong == 0);
+    o = m.run("FONT");
+    CHECK(o.find("Gohufont  6x11  8x14 (console)*") != std::string::npos);
+
+    command(m, "VIDT exit");
+    REQUIRE(m.until("vidt: held "));
+    m.rig.type("x");
+    REQUIRE(m.until("VIDT: exit code 5\r\n"));
+    REQUIRE(prompt(m));
+    m.frames();
+    CHECK(m.tile(0) == 0x201);
+
+    // A program's own font made the console's: kept when it ends.
+    o = m.run("FNTT console");
+    CHECK(has(o, "fntt: console 0"));
+    CHECK(has(o, "fntt: console was 513"));
+    CHECK(has(o, "fntt: console now 514"));
+    m.frames();
+    CHECK(m.tile(0) == 0x202);
+    o = m.run("FONT -L");
+    CHECK(has(o, listed(0x202, "Spleen", "8x16", 0) + " console"));
+
+    o = m.run("FONT OO Term");
+    m.frames();
+    CHECK(m.tile(0) == 0x200);
+    o = m.run("FONT -L");
+    CHECK(has(o, listed(0x200, "OO Term", "8x16", 0) + " console built-in"));
+}
+
+// (Video interface 3) A font the program has open is VOP_TEXT's font and a text layer's TILE; one it hasn't is refused,
+// and so is a font as a tile layer's tiles.
+TEST(an_open_font_draws_text_and_is_a_layers_tile_and_one_not_open_is_refused)
+{
+    Apps m;
+    command(m, "FNTT text");
+    REQUIRE(m.until("fntt: drawn\r\n"));
+    CHECK(has(m.out, "fntt: draw 0"));
+    CHECK(has(m.out, "fntt: layer 0"));
+    CHECK(has(m.out, "fntt: layer tiles 2")); // a tile layer: E_BADARG, and nothing changed
+    CHECK(m.tile(1) == 0x201);
+    CHECK((m.card().peek(0x20) & 7) == VLT_TEXT80);
+    // 'A' at (16, 32), 14 rows of Gohufont 8x14 in entry 1 on 0.
+    const std::vector<uint8_t> font = card_font("gohufont-8x14.psf");
+    unsigned wrong = 0;
+    for (unsigned y = 0; y < 14; ++y)
+    {
+        const std::vector<uint8_t> px = m.card().handle_read(VID_SURF_FIRST, (32 + y) * W + 16, 8);
+        REQUIRE(px.size() == 8);
+        for (unsigned x = 0; x < 8; ++x)
+            wrong += px[x] != ((font['A' * 16 + y] & (0x80 >> x)) ? 1 : 0);
+    }
+    CHECK(wrong == 0);
+    m.rig.type("x");
+    REQUIRE(m.until("fntt: done\r\n"));
+    CHECK(has(m.out, "fntt: draw closed 4"));
+    CHECK(has(m.out, "fntt: layer closed 4"));
+    CHECK(has(m.out, "fntt: vid close 0"));
+    REQUIRE(prompt(m));
+}
+
+// FONT -P puts a font on the card unused; FONT -C sets the budget, 0 keeping none; FONT's list marks what is there.
+TEST(font_p_preloads_font_c_sets_the_budget_and_the_list_marks_the_card)
+{
+    Apps m;
+    std::string o = m.run("FONT -C");
+    CHECK(has(o, "Font cache: 512 KB"));
+    o = m.run("FONT -P Spleen");
+    CHECK(lacks(o, "FONT: "));
+    o = m.run("FONT");
+    CHECK(o.find("Spleen    8x16*") != std::string::npos);
+    o = m.run("FONT -L");
+    CHECK(has(o, listed(0x201, "Spleen", "8x16", 0)));
+    o = m.run("FONT -C 0");
+    CHECK(has(o, "Font cache: 0 KB"));
+    o = m.run("FONT -L");
+    CHECK(lacks(o, "Spleen"));
+    CHECK(has(o, "1 font, 4 KB of card memory; 1 in use; the cache keeps 0 KB unused"));
+    o = m.run("FONT -C 4096");
+    CHECK(has(o, "FONT: -C takes a size in KB, 0-2048"));
+}
+
+// FONTS, the demonstration: every installed font drawn, then the display given back at a key, and the fonts it drew
+// kept on the card, unused. Guards the demonstration failing to run.
+TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
+{
+    Apps m;
+    command(m, "FONTS");
+    for (int i = 0; i < 400 && m.card().peek(0x10) != VLT_BITMAP640; ++i)
+        m.rig.run_for(ms(10));
+    m.frames();
+    CHECK(m.card().peek(0x10) == VLT_BITMAP640);
+    m.rig.run_for(ms(300));
+    m.rig.type("x");
+    REQUIRE(prompt(m));
+    CHECK(lacks(m.out, "FONTS: "));
+    m.frames();
+    CHECK(m.tile(0) == 0x200);
+    const std::string o = m.run("FONT -L");
+    for (const char *f : {"Fixed", "Gohufont", "Spleen", "VGA"})
+        CHECK(o.find(f) != std::string::npos);
+    CHECK(has(o, "6 fonts, 24 KB of card memory; 1 in use; the cache keeps 512 KB unused"));
+}
+
+int main()
+{
+    std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
+    return oodos_test::run_all();
+}

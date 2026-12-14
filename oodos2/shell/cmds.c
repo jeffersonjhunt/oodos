@@ -174,13 +174,13 @@ static int c_status(char *a)
  * ($10 on) on the right, a column left short when the other is longer. */
 static struct os_version ver;
 
-static const char *const gname[] = { "System", "Console", "Memory", "Files", "Processes",
+static const char *const gname[] = { "System", "Console", "Memory", "Files", "Processes", "Fonts",
                                      "Video", "Sound", "Input", "Timing", "Serial" };
 
 /* Group g's entry: "$gg Name      vv", 18 characters (more only for a version past 99). */
 static void group(unsigned g)
 {
-    unsigned n = g < 5u ? g : g >= 0x10u && g < 0x15u ? g - 0x10u + 5u : 99u;
+    unsigned n = g < 6u ? g : g >= 0x10u && g < 0x15u ? g - 0x10u + 6u : 99u; /* ($05, Fonts: OODOS 2.9) */
 
     outc('$');
     outc("0123456789ABCDEF"[g >> 4 & 15]);
@@ -220,7 +220,7 @@ static int c_ver(char *a)
         outc('.');
         outu(ver.patch);
     }
-    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.9 beta build 57" */
+    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.9 beta build 58" */
         out(" beta");
     out(" build ");
     outu(ver.build);

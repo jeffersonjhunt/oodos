@@ -158,7 +158,7 @@ char *word(char **p)
     return wordq(p, &q);
 }
 
-/* ---- errors as words: os.h's E_ codes, 1-25 ---- */
+/* ---- errors as words: os.h's E_ codes, 1-26 ---- */
 
 static const char *const errs[] = {
     "error",
@@ -187,6 +187,7 @@ static const char *const errs[] = {
     "the volume can't do that",             /* E_UNSUPP (S9: a CP/M volume's folders, say) */
     "no such device (its card isn't fitted)", /* E_NODEV (S12a) */
     "no room in the video card's aperture", /* E_APERTURE (S12b) */
+    "not a font OODOS loads",               /* E_BADFONT (OODOS 2.9) */
 };
 
 const char *err_word(unsigned e)

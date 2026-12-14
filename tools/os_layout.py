@@ -50,6 +50,9 @@ TABLE = {
     "proc_list": ("PLB", "PLB_ENTRY+PLE_SIZE", {"e": "PLB_ENTRY"}),         # (one entry declared)
     "proc_stdio": ("SIB", "SIB_SIZE", {}),
     "proc_cwd": ("CWB", "CWB_SIZE", {}),
+    "fnt_info": ("FNI", "FNI_SIZE", {}),
+    "fnt_open": ("FOB", "FOB_SIZE", {}),
+    "fnt_held": ("FHB", "FHB_SIZE", {}),
     "vid_info": ("VIN", "VIN_SIZE", {"fw_major": "VIN_FWVER", "fw_minor": "VIN_FWVER+1",
                                      "vfeatures": "VIN_FEATURES+1"}),
     "vid_surface": ("VSB", "VSB_BLOCK", {"size": "VSB_BYTES"}),

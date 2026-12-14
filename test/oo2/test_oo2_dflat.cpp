@@ -39,7 +39,7 @@ namespace
     const std::string DFCARD = OODOS_DFCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
-    constexpr uint16_t K_H_FONT = 0x41, K_H_TEXT = 0x42;
+    constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42;
     constexpr unsigned COLS = 80, W = 640;
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_C = 0x06, U_D = 0x07, U_E = 0x08, U_F = 0x09, U_H = 0x0B, U_I = 0x0C, U_N = 0x11,

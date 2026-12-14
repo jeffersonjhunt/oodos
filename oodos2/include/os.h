@@ -70,6 +70,13 @@
 #define PROC_KILLTREE   0x040Cu /*   end a process and its descendants (0: the caller's); how many */
 #define PROC_STDIO      0x040Du /*   the caller's input, output and errors streams, told and set */
 #define PROC_OUTBUF     0x040Eu /*   the bytes of a redirected output's buffer, told and set */
+#define FNT_INFO        0x0500u /* (OODOS 2.9) the font manager's state, into a struct fnt_info */
+#define FNT_OPEN        0x0501u /*   open a font by family and size, or path, by a struct fnt_open */
+#define FNT_CLOSE       0x0502u /*   close a font (it stays on the card, unused, until its room is wanted) */
+#define FNT_HELD        0x0503u /*   the nth font on the card, into a struct fnt_held */
+#define FNT_CONSOLE     0x0504u /*   the console's font, told and set */
+#define FNT_FORGET      0x0505u /*   drop a family's unused copies, so the next open reads its file */
+#define FNT_CACHE       0x0506u /*   the cache's budget in KB, told and set */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
 #define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
@@ -115,13 +122,15 @@
 #define SIO_STATUS      0x1405u /* bytes waiting, line errors, the modem lines */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
-#define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 */
+#define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
 #define OS_IFACE_SYS    5u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1 */
 #define OS_IFACE_CON    4u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
-#define OS_IFACE_VID    2u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD) */
+#define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
+#define OS_IFACE_VID    3u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
+                                   VOP_TEXT's font, OODOS 2.9) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
                                    4: IN_WAIT, 2.7) */
@@ -154,6 +163,7 @@
 #define E_UNSUPP        0x0017u /* the volume can't do that: a folder or an item a CP/M volume doesn't keep (S9) */
 #define E_NODEV         0x0018u /* no such device: its card isn't fitted, or isn't a revision OODOS drives (S12) */
 #define E_APERTURE      0x0019u /* no room in the video aperture: unmap a surface first (S12b) */
+#define E_BADFONT       0x001Au /* (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -390,6 +400,45 @@ struct proc_stdio {             /* PROC_STDIO (interface 2): each stream a file'
 struct proc_cwd {               /* PROC_CWD: A the path's length */
     uint16_t len, cap;          /* cap: buf's room, its 0 included */
     char *buf;
+};
+
+/* Group $05, fonts (OODOS 2.9, the font manager). A font is a PSF2 file, SYSTEM:/System/Fonts/<family>/<W>x<H>.PSF,
+ * its glyphs in code page 437's order, a cell 1-8 pixels wide and 1-16 high. FNT_OPEN loads it into the video card's
+ * memory, or finds it there already; it stays there when closed, unused, until its room is wanted (the cache, its
+ * budget FNT_CACHE's). A font is named by its number, the card's handle: VID_LAYER's tile and VOP_TEXT's font take it
+ * while the caller has it open. A program's fonts are closed when it ends. The blocks are os.inc's, byte for byte. */
+#define FNT_MAX         128u    /* fonts on the card at once (may rise) */
+#define FNT_FIRST       0x0200u /* the first font number; they run to 0x027F */
+#define FNT_BUILTIN     0x0200u /* the built-in console font, OO Term 8x16: always there */
+#define FNT_NAME_MAX    55u     /* a family's or path's characters at most */
+#define FNT_CACHE_DEF   512u    /* the cache's budget at boot, in KB (4 KB a font) */
+#define FNT_CACHE_TOP   2048u   /* the most fnt_cache takes */
+#define FNF_LOADED      0x0001u /* fnt_open's flags: read from its file (it wasn't on the card) */
+#define FHF_BUILTIN     0x01u   /* fnt_held's flags: the built-in font */
+#define FHF_CONSOLE     0x02u   /*   the console's */
+#define FHF_PATH        0x04u   /*   opened by a path, not a family */
+struct fnt_info {               /* FNT_INFO: len set first; OODOS fills as much as fits */
+    uint16_t len, iface;        /* iface: OS_IFACE_FNT */
+    uint16_t held, inuse;       /* fonts on the card; those open or the console's */
+    uint16_t console;           /* the console's font */
+    uint32_t budget;            /* the cache's budget, in bytes */
+    uint32_t bytes;             /* card memory the fonts hold */
+    uint16_t max;               /* FNT_MAX */
+};
+struct fnt_open {               /* FNT_OPEN */
+    uint16_t len;               /* 14 */
+    const char *name;           /* a family ("Gohufont"), or a path (a name holding : or /) */
+    uint8_t width, height;      /* 1-8 and 1-16; 0: 8 and 16 for a family, the file's for a path */
+    uint16_t font;              /* out: its number */
+    uint8_t fwidth, fheight;    /* out: its cell */
+    uint16_t flags;             /* out: FNF_ */
+};
+struct fnt_held {               /* FNT_HELD: len and index set first */
+    uint16_t len, index;        /* index: from 0; E_NOTFOUND past the last */
+    uint16_t font;              /* out: its number */
+    uint8_t width, height;      /* out: its cell */
+    uint8_t users, flags;       /* out: the programs that have it open; FHF_ */
+    char name[32];              /* out: its family or path, cut to 31 characters */
 };
 
 /* The device groups (S12): a device is opened by a program, which owns it until it closes it or ends; then OODOS puts
@@ -785,6 +834,16 @@ unsigned proc_adopt(unsigned on, unsigned *was);
 unsigned proc_killtree(unsigned id, unsigned *n);       /* id 0: the caller's descendants */
 unsigned proc_stdio(struct proc_stdio *b);              /* b->flags the streams to set (SIF_), b->len set for you */
 unsigned proc_outbuf(unsigned size, unsigned *was);     /* 0xFFFF: only told */
+
+/* Group $05, fonts (OODOS 2.9). Each returns 0 or the error (E_); a result goes where its comment says. */
+unsigned fnt_info(struct fnt_info *b);          /* b->len set first */
+unsigned fnt_open(const char *name, unsigned w, unsigned h, unsigned *font); /* w, h 0: 8 and 16 (a path: its own) */
+unsigned fnt_openb(struct fnt_open *b);         /* the same by its block: b->name, width and height set first */
+unsigned fnt_close(unsigned font);
+unsigned fnt_held(struct fnt_held *b);          /* b->len and b->index set first */
+unsigned fnt_console(unsigned font, unsigned *was); /* font 0xFFFF: only told */
+unsigned fnt_forget(const char *name);          /* E_BUSY: a copy is in use (it stays) */
+unsigned fnt_cache(unsigned kb, unsigned *was); /* kb 0xFFFF: only told */
 
 /* Group $10, video (S12b). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned vid_info(struct vid_info *b);          /* b->len set first */

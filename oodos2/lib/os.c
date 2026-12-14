@@ -496,6 +496,56 @@ unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)
 
 /* ---- video, group $10 (S12b, hw/future/s12b-video.md) ---- */
 
+unsigned fnt_info(struct fnt_info *b)
+{
+    return osl_ptr(FNT_INFO, b, 0);
+}
+
+unsigned fnt_openb(struct fnt_open *b)
+{
+    b->len = sizeof *b;
+    return osl_ptr(FNT_OPEN, b, 0);
+}
+
+unsigned fnt_open(const char *name, unsigned w, unsigned h, unsigned *font)
+{
+    struct fnt_open b;
+    unsigned e;
+
+    b.name = name;
+    b.width = (uint8_t)w;
+    b.height = (uint8_t)h;
+    e = fnt_openb(&b);
+    if (!e && font)
+        *font = b.font;
+    return e;
+}
+
+unsigned fnt_close(unsigned font)
+{
+    return os_call(FNT_CLOSE, font, 0, 0);
+}
+
+unsigned fnt_held(struct fnt_held *b)
+{
+    return osl_ptr(FNT_HELD, b, 0);
+}
+
+unsigned fnt_console(unsigned font, unsigned *was)
+{
+    return osl_a(FNT_CONSOLE, font, was);
+}
+
+unsigned fnt_forget(const char *name)
+{
+    return osl_ptr(FNT_FORGET, name, 0);
+}
+
+unsigned fnt_cache(unsigned kb, unsigned *was)
+{
+    return osl_a(FNT_CACHE, kb, was);
+}
+
 unsigned vid_info(struct vid_info *b)
 {
     return osl_ptr(VID_INFO, b, 0);

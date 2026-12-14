@@ -319,6 +319,8 @@ oo2_c816(STDT "${PROGS_DIR}/stdt.c")
 oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
 # (OOShell 12, hw/future/command-output.md) ATTR.816: three attribute items set on a file, for test_oo2_shell's INFO.
 oo2_c816(ATTR "${PROGS_DIR}/attr.c")
+# (OODOS 2.9, the font manager) FNTT.816: group $05's calls from C, test_oo2_font's.
+oo2_c816(FNTT "${PROGS_DIR}/fntt.c")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")
@@ -362,9 +364,11 @@ oo2_c816(ZIP ${CMD_FILES} ${CMD_ZCODEC} "${CMDS_DIR}/deflate.c" "${CMDS_DIR}/zde
          -stack ${SHELL_STACK})
 oo2_c816(UNZIP ${CMD_FILES} ${CMD_ZCODEC} "${CMDS_DIR}/inflate.c" "${CMDS_DIR}/zinf.s" "${CMDS_DIR}/unzip.c"
          -stack ${SHELL_STACK})
-# (OODOS 2.9, hw/future/font-manager.md, milestone 1) FONT, the fonts in /System/Fonts listed.
+# (OODOS 2.9, hw/future/font-manager.md, milestones 1 and 2) FONT, the fonts in /System/Fonts listed and chosen, and
+# FONTS, their demonstration.
 oo2_c816(FONT "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/font.c" -stack ${SHELL_STACK})
-set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT)
+oo2_c816(FONTS "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/fonts.c" -stack ${SHELL_STACK})
+set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS)
 # OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
 file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
 set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
@@ -388,7 +392,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ATTR ${CMDS})
+          ECHO CARDW STDT ATTR FNTT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 # (OODOS 2.9, the font manager's milestone 1) /System/Fonts's fonts, as oodos2/Makefile makes them by tools/oo2font.py:
@@ -503,7 +507,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816, the bundle TOOL.APP (ASM.816 as its COMMAND.816) and
 #                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -534,7 +538,7 @@ foreach(f ${FONT_FILES})                # (every card's, as the card make -C ood
     list(APPEND SYSCARD_DEPS "${from}")
 endforeach()
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
@@ -770,6 +774,9 @@ oo2_progtest(oo2_redir)
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries: the one its build chose (CONSOLE_FONT), as the build copied it.
 oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt")
+# (OODOS 2.9) test_oo2_font: the font manager, group $05, by FNTT.816 and FONT on progcard.img; the fonts' PSF2 files
+# for their glyphs on the card.
+oo2_progtest(oo2_font OODOS_FONTS_BUILD="${FONTS_BUILD}")
 
 # (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816 from the shell on dflatcard.img, keys and the
 # mouse in, the screen's cells checked; the files DFEDIT wrote read back from the card by oofs.

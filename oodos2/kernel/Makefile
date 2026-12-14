@@ -37,11 +37,14 @@ ifeq ($(FONT),)
 $(error CONSOLE_FONT=$(CONSOLE_FONT): it is ooterm or ibmvga)
 endif
 AFLAGS = --cpu 65816 -g -I ../../oo2 -I ../include -I . --bin-include-dir $(BUILD)
+ifeq ($(CONSOLE_FONT),ibmvga)
+AFLAGS += -D CONSOLE_VGA=1             # (2.9) font.s: the built-in font's family, VGA (else OO Term)
+endif
 INCS   = kernel.inc ../include/os.inc ../../oo2/backplane.inc ../../oo2/bios.inc
 OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o $(BUILD)/irq.o $(BUILD)/time.o $(BUILD)/mem.o \
          $(BUILD)/proc.o $(BUILD)/oscall.o $(BUILD)/sd.o $(BUILD)/blk.o \
          $(BUILD)/kbd.o $(BUILD)/fs.o $(BUILD)/rtc.o $(BUILD)/run.o \
-         $(BUILD)/dev.o $(BUILD)/input.o $(BUILD)/serial.o $(BUILD)/dp.o $(BUILD)/video.o \
+         $(BUILD)/dev.o $(BUILD)/input.o $(BUILD)/serial.o $(BUILD)/dp.o $(BUILD)/video.o $(BUILD)/font.o \
          $(BUILD)/sound.o $(BUILD)/fload.o $(BUILD)/memgrp.o $(BUILD)/sched.o
 
 ld65 = @echo ld65 $(1); $(LD65) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
@@ -59,7 +62,7 @@ $(BUILD)/%.o: %.s $(INCS) | $(BUILD)
 $(BUILD)/console.fnt: $(FONT) FORCE | $(BUILD)
 	@cmp -s $(FONT) $@ || cp $(FONT) $@
 
-$(BUILD)/video.o: $(BUILD)/console.fnt
+$(BUILD)/video.o $(BUILD)/font.o: $(BUILD)/console.fnt
 
 $(BUILD)/BOOT.BIN: $(OBJS) kernel.cfg
 	$(call ld65,-C kernel.cfg $(OBJS) -o $@ -m $(BUILD)/BOOT.map -Ln $(BUILD)/BOOT.lbl,$@)

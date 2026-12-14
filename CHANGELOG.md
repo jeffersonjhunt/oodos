@@ -18,9 +18,15 @@ release in Gitea; the cards are on the assets site.
 - EDIT's help for Copy says the text stays where it is (oodos#36).
 - **Fonts on the card, and `FONT`** (the font manager's first step): `SYSTEM:/System/Fonts` gains three families
   beside OO Term and VGA, Spleen 8x16, Gohufont 6x11 and 8x14, and Fixed 8x13, each with its licence, and `FONT`
-  lists the installed fonts, their sizes and licences. Nothing changes on the screen yet. `tools/oo2font.py`, the
-  font tool, now reads BDF, PCF, OTB, PSF and raw fonts, checks the cell and code page 437's characters, and writes
-  PSF2 and a PNG preview.
+  lists the installed fonts, their sizes and licences. `tools/oo2font.py`, the font tool, now reads BDF, PCF, OTB,
+  PSF and raw fonts, checks the cell and code page 437's characters, and writes PSF2 and a PNG preview.
+- **The font manager** (oodos#4): the kernel loads installed fonts onto the video card and keeps them there, so a
+  font used once costs nothing the next time, and gives their room up to a program that needs the card's memory.
+  `FONT Gohufont 8x14` makes it the console's font, at once (`FONT OO Term` the built-in again); `FONT -L` lists the
+  fonts on the card, `FONT -P` loads one ahead, and `FONT -C` sets the cache (512 KB). `FONTS` shows every installed
+  font on the screen. For programs: a new group, `$05` (`FNT_OPEN`, `FNT_CLOSE`, `FNT_CONSOLE` and four more,
+  interface 1; the Programmer's Guide's chapter 10), a new error, `E_BADFONT` (26), and the video group's interface
+  3, where a text layer's tile and `VOP_TEXT`'s font take a font the program has open. `VER` lists group `$05`.
 - **HELP's contents, laid out as its index:** the system's book's first page lists the topics by chapter, as links,
   then every command's name in four columns, as text, so the commands no longer count against a page's 50 links (21
   now, where there were 50); `HELP -T` writes it on one screen, then the books on one line. The index's Topics no

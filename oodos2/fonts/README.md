@@ -13,7 +13,8 @@ choice, `CONSOLE_FONT` (`oodos2/kernel/Makefile`, passed down by `make -C oodos2
 manager's design lays them out ([hw/future/font-manager.md](https://github.com/jeffersonjhunt/oodos/blob/94734d96008a114650a921644519bc495936a29f/hw/future/font-manager.md), section 3): a folder
 for each family, the licence and our `ABOUT.TXT` beside the font; and, from OODOS 2.9 (the font manager's milestone
 1), three more families, each from its BDF here, as it came, with its licence as it came. `FONT` lists them (its
-licence column is each `ABOUT.TXT`'s `Licence:` line); nothing loads them yet (milestone 2).
+licence column is each `ABOUT.TXT`'s `Licence:` line); from milestone 2 the kernel's font manager (group `$05`,
+`kernel/font.s`) loads them onto the video card, and `FONT family` makes one the console's.
 
 ```
 SYSTEM:/System/Fonts/
