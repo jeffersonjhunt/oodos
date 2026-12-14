@@ -150,7 +150,7 @@ set(OOFS_PIN f92241bc78ed380ebab8f828192fc69f0e2e698d)
 set(OOCC_PIN 6a497e263d7cf4f86f58464f03d097bef2ea54f2)
 # OOBASIC, the BASIC on the card, at a commit of its repository's main, by hash (oodos2/Makefile reads the line below as
 # lowercase hex). To move it: the new hash here, then test_oo2_basic.
-set(OOBASIC_PIN 1d609038fd16107b3df7d223421716dc9e600c6c)
+set(OOBASIC_PIN 9c936e99c7e4c3c79f0736e127add0b5e6284949)
 if(NOT OOFS_REPO)
     if(DEFINED ENV{OOFS_REPO})
         set(OOFS_REPO "$ENV{OOFS_REPO}")
