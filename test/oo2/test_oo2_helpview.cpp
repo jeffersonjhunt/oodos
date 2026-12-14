@@ -445,6 +445,8 @@ TEST(help_dir_opens_its_page_which_scrolls_and_follows_its_links_and_comes_back)
     m.timed(U_ENTER, "OODOS", "Enter to a link's page");
     REQUIRE(m.wait([&] { return m.row(0) != top; }));
     m.alt(U_B);
+    REQUIRE(m.wait([&] { return m.row(0) == top; })); // (Back drawn: then the copy to the card finished)
+    m.still();
     CHECK(m.row_has(0, top.substr(0, 30)));
     CHECK(m.row(0) == top);
     CHECK(m.attr(x, y, SEL)); // (the link still chosen)
@@ -504,6 +506,7 @@ TEST(the_systems_contents_lists_the_topics_as_links_and_the_commands_as_names_on
     m.timed(U_ENTER, "The card", "Enter to The card");
     m.key(U_BS);
     CHECK(m.row_has(0, "Contents"));
+    m.still();
     CHECK(m.row_has(1, "Topics", 5000, 1));
     m.key(U_I);
     CHECK(m.row_has(0, "Index"));
