@@ -56,8 +56,8 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 - **Edit:** Undo (Ctrl+Z) and Redo (Ctrl+Y), below; Cut (Ctrl+X), Copy (Ctrl+C) and Paste (Ctrl+V); Clear and Delete, the marked text; Paragraph
   (Alt+P), the paragraph's lines joined and broken again to fit the window.
 - **Search:** Find (Ctrl+F), Next (F3), and Replace, which asks before each change; below.
-- **Options:** Insert (or the Insert key) turns overtype on and off; Word wrap; Tabs, their width; Display, the
-  screen's colours (its dialog is laid out for a PC's screens); Save options, below.
+- **Options:** Insert (or the Insert key) turns overtype on and off; Wrap, Off, Soft or Hard (below); Tabs, their
+  width; Display, the screen's colours (its dialog is laid out for a PC's screens); Save options, below.
 - **Window:** Tile side by side (Shift+F4), Tile stacked and Cascade, which arrange the open windows (below); Compare,
   Next difference (Alt+Down), Previous difference (Alt+Up), Copy to the right (Alt+Shift+Right), Copy to the left
   (Alt+Shift+Left) and End compare, which compare two of them and merge them (below); Close all; then the open
@@ -70,6 +70,23 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 Text is marked by holding **Shift** while moving the cursor (Shift+End marks to the line's end), or by dragging the
 mouse with its button held. Cut and Copy put the marked text on the clipboard, and Paste puts it at the cursor, in the
 same window or another. A click in the text moves the cursor there.
+
+## Wrapping long lines
+
+**Options, Wrap** says what EDIT does with a line longer than the window is wide. It is one of three, for every window,
+and starts **Off** until you save another choice:
+
+- **Off:** each line of the file is one row; the window scrolls sideways to show a long line's end.
+- **Soft:** a long line is shown folded over as many rows as it needs, broken after the last space that fits (a word
+  longer than a row is cut at the edge). A `»` in the window's right frame marks each row that goes on below. The file
+  isn't changed: the line is saved as one line. Line and Col on the status line are the file's; Up and Down move a row
+  on the screen; Home and End go to the row's start and end, and pressed again to the line's. A marked block, Cut,
+  Copy, Paste, Find and Replace work on the file's text across the folds. Comparing two windows with Soft on keeps
+  their lines level: where one side's line takes more rows, the other side has blank rows beside it.
+- **Hard:** Word wrap, as it was: typing past the window's edge moves the word that doesn't fit to a new line, and that
+  line end is put in the file and saved with it.
+
+The status line's right end says `Wrap: soft` or `Wrap: hard` while one is on.
 
 ## Find and Replace
 
@@ -151,7 +168,7 @@ LF. If the file can't be written (the volume is full, say), EDIT says so.
 
 ## Where its settings are kept
 
-**Options, Save options** writes EDIT's settings (insert or overtype, word wrap, tabs, the colours) to `Edit.cfg` in its
+**Options, Save options** writes EDIT's settings (insert or overtype, wrap, tabs, the colours) to `Edit.cfg` in its
 bundle, and EDIT reads them each time it starts. The bundle is `EDIT.APP` in the current folder if there is one there,
 otherwise `SYSTEM:/System/Commands/EDIT.APP`. A copy of the bundle in a folder of your own therefore keeps settings
 of its own.
