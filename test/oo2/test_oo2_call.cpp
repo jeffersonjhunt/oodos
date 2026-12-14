@@ -118,6 +118,7 @@ namespace
             case 0x02: v = OS_IFACE_MEM; break;
             case 0x03: v = OS_IFACE_FS; break;
             case 0x04: v = OS_IFACE_PROC; break;
+            case 0x05: v = OS_IFACE_FNT; break; // (OODOS 2.9, the font manager)
             case 0x10: v = OS_IFACE_VID; break;
             case 0x11: v = OS_IFACE_SND; break;
             case 0x12: v = OS_IFACE_IN; break;
