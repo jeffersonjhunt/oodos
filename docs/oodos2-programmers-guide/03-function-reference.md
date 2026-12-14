@@ -1279,7 +1279,9 @@ OODOS 2.0
 
 X `$030B`. A/Y a pointer to a `struct fs_info` as [`FS_INFO`](#os-030a)'s, the entry named the same way, and
 `FIB_WHICH` the fields to set from the block: `FSW_FLAGS` 1, `FSW_CREATED` 2, `FSW_MODIFIED` 4, `FSW_ACCESSED` 8,
-`FSW_TYPE` `$10`, `FSW_CREATOR` `$20`, `FSW_FINDER` `$40`.
+`FSW_TYPE` `$10`, `FSW_CREATOR` `$20`, `FSW_FINDER` `$40`. Of the description's fields, only those `FIB_WHICH`
+names are read and set; any other is ignored, whatever it holds, and the call still succeeds: a field filled in but
+not named leaves the entry's as it was.
 
 #### Exit
 
@@ -2566,7 +2568,9 @@ OODOS 2.0
 
 #### Entry
 
-X `$1009`. A/Y a pointer to a block, `VLB_SIZE` (20) bytes; only what `VLB_WHICH` names is changed:
+X `$1009`. A/Y a pointer to a block, `VLB_SIZE` (20) bytes; only what `VLB_WHICH` names is changed. A field it
+doesn't name is ignored, whatever it holds (though `VLB_CONFIG`, the scrolls and `VLB_PALOFS` must be in range, named
+or not), and the call still returns 0: a map filled in without `VLW_MAP` leaves the layer's map as it was.
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -2617,7 +2621,10 @@ OODOS 2.0
 
 #### Entry
 
-X `$100A`. A/Y a pointer to a block, `VDB_SIZE` (10) bytes; only what `VDB_WHICH` names is changed:
+X `$100A`. A/Y a pointer to a block, `VDB_SIZE` (10) bytes; only what `VDB_WHICH` names is changed. A field it
+doesn't name is ignored, whatever it holds (though `VDB_BORDER` must be in range, named or not), and the call still
+returns 0: `VDB_SPRIMG` filled in with `VDB_WHICH` `VDW_SPRITES` alone sets no image surface, so the sprites are
+turned on with none to show. Name `VDW_SPRIMG` too.
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -3345,7 +3352,7 @@ OODOS 2.0
 
 #### Entry
 
-X `$1206`. A/Y a pointer to a block (`ICB_`): `ICB_WHICH` says which settings to set; every field must be in range, named or not (0 is always in range):
+X `$1206`. A/Y a pointer to a block (`ICB_`): `ICB_WHICH` says which settings to set; a field it doesn't name is not set, whatever it holds, though every field must be in range, named or not (0 is always in range):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
