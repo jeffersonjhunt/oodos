@@ -11,3 +11,5 @@ Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0): LICENSE.TXT,
 beside this file, and https://creativecommons.org/licenses/by-sa/4.0/
 
 Whoever passes it on passes LICENSE.TXT and this file on with it.
+
+Licence: CC-BY-SA-4.0

@@ -22,7 +22,8 @@
                                    TYPE's and INFO's patterns, for 2.8: hw/future/shell-programs.md, milestone 3; 11:
                                    ZIP and UNZIP, for 2.8: hw/future/shell-programs.md, milestone 4; 12: STATUS -v,
                                    and VER's and STATUS's tidier lines, the shell named OOShell, for 2.9:
-                                   hw/future/command-output.md) */
+                                   hw/future/command-output.md; FONT, a program, for 2.9: hw/future/font-manager.md,
+                                   milestone 1) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 /* ---- uptime.c (OOShell 12): OS_STATUS's milliseconds and ticks said as a time; with secs, its seconds too ---- */

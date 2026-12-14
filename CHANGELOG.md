@@ -10,6 +10,11 @@ release in Gitea; the cards are on the assets site.
   lists an entry's attribute items by name and size; `STATUS` says the uptime as a time, and `STATUS -v` adds its
   seconds, the interrupts and the keys lost. The shell is named **OOShell**, version 12. `VER`'s change to a frozen
   report is the owner's (2026-12-12), recorded in [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
+- **Fonts on the card, and `FONT`** (the font manager's first step): `SYSTEM:/System/Fonts` gains three families
+  beside OO Term and VGA, Spleen 8x16, Gohufont 6x11 and 8x14, and Fixed 8x13, each with its licence, and `FONT`
+  lists the installed fonts, their sizes and licences. Nothing changes on the screen yet. `tools/oo2font.py`, the
+  font tool, now reads BDF, PCF, OTB, PSF and raw fonts, checks the cell and code page 437's characters, and writes
+  PSF2 and a PNG preview.
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 

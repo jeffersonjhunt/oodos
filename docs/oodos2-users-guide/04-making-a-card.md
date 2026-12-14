@@ -11,9 +11,9 @@ tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
 |---|---|
 | `/System/SHELL.816` | the shell, which OODOS runs at boot (type `X816`) |
 | `/System/Startup` | the shell's commands at boot ([chapter 2](02-volumes-and-programs.md#startup); type `TEXT`) |
-| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere: from OODOS 2.8, the shell's commands that are programs (`COPY.816`, `DATE.816`, `DELETE.816`, `DIR.816`, `HELP.816`, `INFO.816`, `KILL.816`, `MKDIR.816`, `MOUNT.816`, `MOVE.816`, `RENAME.816` (`MOVE.816` again), `SETTYPE.816`, `TIME.816` (`DATE.816` again), `TREE.816` and `TYPE.816`); from OODOS 2.3, [OOBASIC](05-oobasic.md), `OOBASIC.816`, with its licences, `LICENSE.TXT` (and to 2.7 its font's, `LICENSE-FONT.TXT`: from 2.8 it draws with the console's font and carries none); from 2.5, [EDIT](06-edit.md), the bundle `EDIT.APP`; from 2.7, [BASIC](07-basic.md), the IDE, the bundle `BASIC.APP` |
+| `/System/Commands/` | programs and bundles beyond the built-ins, found by name from anywhere: from OODOS 2.8, the shell's commands that are programs (`COPY.816`, `DATE.816`, `DELETE.816`, `DIR.816`, `HELP.816`, `INFO.816`, `KILL.816`, `MKDIR.816`, `MOUNT.816`, `MOVE.816`, `RENAME.816` (`MOVE.816` again), `SETTYPE.816`, `TIME.816` (`DATE.816` again), `TREE.816` and `TYPE.816`; from 2.9, `FONT.816`); from OODOS 2.3, [OOBASIC](05-oobasic.md), `OOBASIC.816`, with its licences, `LICENSE.TXT` (and to 2.7 its font's, `LICENSE-FONT.TXT`: from 2.8 it draws with the console's font and carries none); from 2.5, [EDIT](06-edit.md), the bundle `EDIT.APP`; from 2.7, [BASIC](07-basic.md), the IDE, the bundle `BASIC.APP` |
 | `/System/Help/` | from OODOS 2.8, the help that isn't in a bundle, for [`HELP`](03-commands.md#sh-help): `OODOS.HLP`, the system's, made from this book's chapters 1-4 when the card is made (`tools/ug2help.py`, then `oodos2/dflat/mkhelp.py`); a program that isn't a bundle may put its own `NAME.HLP` here |
-| `/System/Fonts/` | from OODOS 2.8, the console's two fonts as PC Screen Fonts (PSF2), a folder for each family, each with its licence and an `ABOUT.TXT` beside it: `OO Term/8x16.PSF`, OO Term 8x16, the console's (`OFL.TXT`), and `VGA/8x16.PSF`, IBM VGA 8x16, the ROM's (`LICENSE.TXT`); for the font manager to come |
+| `/System/Fonts/` | from OODOS 2.8, the console's two fonts as PC Screen Fonts (PSF2), a folder for each family, each with its licence and an `ABOUT.TXT` beside it: `OO Term/8x16.PSF`, OO Term 8x16, the console's (`OFL.TXT`), and `VGA/8x16.PSF`, IBM VGA 8x16, the ROM's (`LICENSE.TXT`); from 2.9, three more families, `Spleen/8x16.PSF`, `Gohufont/6x11.PSF` and `8x14.PSF`, and `Fixed/8x13.PSF` (each with `LICENSE.TXT`), which [`FONT`](03-commands.md#sh-font) lists ([below](#adding-commands-and-volumes)) |
 | `/Demos/` | BASIC programs to try ([chapter 5](05-oobasic.md#programs-to-try); OODOS 2.3) |
 
 ## Building one
@@ -59,6 +59,28 @@ python3 -I tools/mksyscard.py --mkfs mkfs.oofs --oofs oofs --boot BOOT.BIN --oof
 A volume's files can also be changed later, on a PC, with the card's `SYSTEM.OOF` copied off and back:
 `oofs SYSTEM.OOF cp prog.816 :System/Commands/prog.816`, then `oofs SYSTEM.OOF settype System/Commands/prog.816
 X816`.
+
+**Fonts.** A font on the card is a PC Screen Font, version 2 (PSF2), as Linux's console uses: a 32-byte header, then
+256 glyphs in code page 437's order (glyph *n* draws code *n*), then a table saying which Unicode character each
+glyph is. It goes in `SYSTEM:/System/Fonts/<Family>/<W>x<H>.PSF`, the family's licence and an `ABOUT.TXT` beside it,
+whose `Licence:` line [`FONT`](03-commands.md#sh-font) shows. OODOS 2.9 uses fonts of cells up to 8 pixels wide and
+16 high.
+
+**`tools/oo2font.py`** makes one, on any computer with Python 3.9 or later (macOS's and Linux's own; nothing to
+install). It reads BDF, PCF, OTB and PSF fonts (gzipped too), or raw glyphs (`--raw 8x16`), takes the 256
+characters of code page 437 by their Unicode values, checks that each fits the cell, and writes the PSF2 and, with
+`--preview`, a picture of the 256 to look at:
+
+```
+python3 -I tools/oo2font.py --preview spleen.png spleen-8x16.bdf 8x16.PSF
+```
+
+It says what it did: the characters the font lacks (left blank, or refused with `--strict`), what it cut, and a
+cell too large for OODOS 2.9. `--fill-boxes` draws the box and block characters a font lacks, so that EDIT's and
+Basic's frames still show. A 9-pixel-wide font (the VGA's) is made 8 wide when its ninth column holds nothing of
+its own. `--size WxH` chooses the cell, or an OTB's size; `--name` the name in the picture. Put the file on the card
+with `mksyscard.py`'s `--data "System/Fonts/My Font/8x16.PSF=8x16.PSF"`, with its licence beside it. The tool's
+own text, `python3 tools/oo2font.py --help`, says the rest.
 
 **Partitions** aren't used: the card is one FAT file system, and OODOS's volumes are files in it. A partition map, so
 that an OOFS volume could have a partition of its own, waits until after 2.0 (the owner, 2026-12-04;

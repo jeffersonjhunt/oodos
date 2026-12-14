@@ -1,0 +1,15 @@
+Spleen 8x16
+
+8x16.PSF, beside this file, is Spleen 2.3.0's 8x16 face, by Frederic Cambus
+(https://github.com/fcambus/spleen). It is not under OODOS's licence (MIT):
+it is under the BSD 2-Clause License, LICENSE.TXT, beside this file, with its
+copyright notice.
+
+Its glyphs are Spleen's, unchanged, cut to code page 437's 256 characters,
+chosen by Unicode, and converted to PSF2 by OODOS's font tool, oo2font.
+Spleen has no glyphs for codes 10, 11 and 1C (two pointers and a right
+angle): they are blank.
+
+Whoever passes it on passes LICENSE.TXT on with it.
+
+Licence: BSD-2-Clause
