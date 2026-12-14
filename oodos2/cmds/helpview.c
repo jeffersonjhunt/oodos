@@ -591,8 +591,22 @@ static int open_page(unsigned b, unsigned p)
     }
     while (nlines > 2 && !pglen[nlines - 1])
         nlines--;
-    for (i = 0; i < nlines; i++)
-        pghead[i] = (unsigned char)heading(i);
+    if (is_sys(b) && p == books[b].start && nlines > 2) {
+        /* The system's contents, laid out as the index's pane (oodos#45): no title (row 0 names it Contents); its
+         * headings Topics, each chapter's number and title, and Commands, the lines that don't start with a blank
+         * or have a chapter's number after two. */
+        nlines -= 2;
+        for (i = 0; i < nlines; i++) {
+            pgoff[i] = pgoff[i + 2];
+            pglen[i] = pglen[i + 2];
+            pghead[i] = pglen[i] > 3u && (pg[pgoff[i]] != ' ' || (pg[pgoff[i] + 2] >= '1' &&
+                                                                  pg[pgoff[i] + 2] <= '9'));
+        }
+        for (i = 0; i < nlinks; i++)
+            links[i].line -= 2;
+    } else
+        for (i = 0; i < nlines; i++)
+            pghead[i] = (unsigned char)heading(i);
     if (!is_sys(b)) {                   /* a book's page links to its contents and to every book's index */
         add_shown("", 0);
         add_shown("", 0);
@@ -974,7 +988,10 @@ static void draw_page(void)
     scpy(lft, " HELP  \x10  ", sizeof lft);
     catn(lft, books[b].name, NAME, sizeof lft);
     catn(lft, "  \x10  ", 5, sizeof lft);
-    catn(lft, pg + pgoff[0], short_len(pg + pgoff[0], pglen[0]), sizeof lft);
+    if (is_sys(b) && here.page == books[b].start)       /* (its title is the book's: "OODOS: the topics...") */
+        catn(lft, "Contents", 8, sizeof lft);
+    else
+        catn(lft, pg + pgoff[0], short_len(pg + pgoff[0], pglen[0]), sizeof lft);
     rgt[0] = 0;
     if (nlines > ROWS) {
         catn(rgt, "lines ", 6, sizeof rgt);
@@ -1425,10 +1442,11 @@ static int capital(unsigned b, unsigned p)
 }
 
 /* The right pane's items for book b: its topics by their short titles, two columns; then the pages named by a word
- * in capitals, four columns. */
+ * in capitals, four columns. The system's book's first page, its contents, isn't one: the pane is its contents
+ * (oodos#45); another book's is, as "Contents". */
 static void build_book(unsigned b)
 {
-    unsigned p, n, nt = 0, ng = 0, rows, i = 0, v = 0;
+    unsigned p, n, nt = 0, ng = 0, rows, i = 0, v = 0, skip_p = is_sys(b) ? books[b].start : 0xFFFFu;
     const char *t;
 
     if (!load(b))
@@ -1436,13 +1454,13 @@ static void build_book(unsigned b)
     for (p = 0; p < books[b].pages; p++)
         if (capital(b, p))
             ng++;
-        else
+        else if (p != skip_p)
             nt++;
     if (nt) {
         head1 = v++;
         rows = (nt + 1) / 2;
         for (p = 0; p < books[b].pages; p++) {
-            if (capital(b, p))
+            if (capital(b, p) || p == skip_p)
                 continue;
             if (p == books[b].start)
                 t = "Contents", n = 8;

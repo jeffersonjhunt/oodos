@@ -1071,19 +1071,21 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
     // word no page has says so as text either way.
     Shell m;
     const std::string more = "-- more: a key goes on, ^C ends it --";
-    // Alone, on the console: the contents, a screenful, then a stop; ^C ends it.
-    std::string o = asked(m, "HELP -T", more);
-    CHECK(has(o, "\r\nOODOS: the commands, and the topics of the User's Guide\r\n\r\n"));
-    CHECK(lines_before(o, more) == 30);
-    m.rig.type("\x03");
-    REQUIRE(m.rig.wait_for("^C\r\n" + ROOT, ms(30000)));
+    // Alone, on the console (oodos#45): the contents, its title and straight on, the topics by chapter in two
+    // columns, the commands' names in four; then the books on one line. One screen: no stop.
+    std::string o = m.com1("HELP -T");
+    CHECK(o.find(more) == std::string::npos);
+    CHECK(has(o, "\r\nOODOS: the topics and commands of the User's Guide\r\nTopics\r\n  1. Starting\r\n"));
+    CHECK(has(o, "\r\n     Jobs" + std::string(32, ' ') + "Errors\r\n"));
+    CHECK(has(o, "\r\nCommands (HELP name shows one)\r\n  BUFFER       "));
+    CHECK(has(o, "\r\n\r\nBooks: OODOS (HELP word looks in each; HELP book/word in one)\r\n"));
+    CHECK(o.find("[..") == std::string::npos);
     // To a file, the whole of it, no stop: the contents, then the books.
     o = m.com1("HELP > H.TXT");
     o = m.com1("TYPE H.TXT");
     CHECK(o.find(more) == std::string::npos);
-    CHECK(in_order(o, {"OODOS: the commands, and the topics of the User's Guide\r\n", "  MKDIR ",
-                       "The books (HELP word looks in each; HELP book/word in one):\r\n",
-                       "  OODOS     SYSTEM:/System/Help/OODOS.HLP\r\n"}));
+    CHECK(in_order(o, {"OODOS: the topics and commands of the User's Guide\r\n", "  MKDIR ",
+                       "Books: OODOS (HELP word looks in each; HELP book/word in one)\r\n"}));
     // A command's name, in either case: its page, the title, an empty line, the entry; a link as its words.
     o = m.com1("HELP -T mkdir");
     CHECK(has(o, "\r\nMKDIR: make a folder\r\n\r\nForms\r\n"));
@@ -1096,6 +1098,8 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
     // A topic's word; book/word; a page's name in book/word.
     o = m.com1("HELP -T PATTERNS");
     CHECK(has(o, "\r\nPatterns\r\n\r\nWhere COPY, DELETE, DIR, INFO, MOVE and TYPE take a path"));
+    o = m.com1("HELP -T prompt");
+    CHECK(has(o, "\r\nThe prompt\r\n\r\nThe prompt is the current folder"));
     o = m.com1("HELP -T OODOS/PATTERNS");
     CHECK(has(o, "\r\nPatterns\r\n\r\n"));
     // A page longer than a screen stops; to a file it doesn't, with -T or without.

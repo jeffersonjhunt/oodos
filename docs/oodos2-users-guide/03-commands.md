@@ -514,8 +514,9 @@ it was.
 
 **As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; or with `-T`, for a terminal on
 COM1, whose person HELP can't tell from one at the OO-2's screen), a page is its title, an empty line, then its text,
-a link as its words. `HELP` alone writes the system's book's first page, its contents: each command a line, with
-what it does, and the topics of chapters 1-4; then the books found, a line each, its name and its file. A word in
+a link as its words. `HELP` alone writes the system's book's first page, its contents, on one screen: its title,
+then the topics of chapters 1-4 by chapter and every command's name, in columns; then the books found, on one line
+(`Books: OODOS, BASIC, EDIT`, and how to look in them). A word in
 several books gives a line each: its `book/word` and its title, so that `HELP BASIC/DELETE` shows that one. When the
 console is both its input and its output it stops after each screenful (29 lines) until a key, as
 [`DIR -P`](#sh-dir) does; `^C` there ends it.

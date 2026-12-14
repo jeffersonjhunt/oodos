@@ -115,6 +115,19 @@ def system_book():
     mk = r["pages"][words[b"MKDIR"]]
     check("MKDIR finds its page, titled by its entry's heading", mk["title"] == b"MKDIR: make a folder")
     check("a topic found by its words (PATTERNS)", r["pages"][words[b"PATTERNS"]]["title"] == b"Patterns")
+    # (oodos#45) The contents: the topics as links, every one and nothing else, so that a command never counts
+    # against the page's 50; every command's name as text, in the columns.
+    c = next(p for p in pages if p["name"] == "contents")
+    linked = re.findall(r"\[\.\.[^\]]*\]<([^>]*)>", "\n".join(c["lines"]))
+    topics = [p["name"] for p in pages if p["name"] != "contents" and not p["name"].isupper()]
+    check("the contents links each topic once (%d), and no command" % len(linked), sorted(linked) == sorted(topics))
+    shown = [ug2help.shown(l) for l in c["lines"]]
+    at = shown.index("Commands (HELP name shows one)")
+    named = " ".join(shown[at + 1:]).split()
+    check("the contents names every command, as text",
+          sorted(named) == sorted(n for n in names if n.isupper()) and cmds <= set(named))
+    check("the contents' topics by chapter, short titles, two columns",
+          "     Jobs" + " " * 32 + "Errors" in shown and "  3. Commands" in shown and "Topics" == shown[0])
 
 
 additions()

@@ -314,7 +314,9 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     CHECK(m.row_has(1, " OODOS: the system's book "));
     CHECK(m.row_has(2, "Topics", 5000, 24));
     CHECK(m.attr(24, 29, 2, HEAD));
-    CHECK(m.row_has(3, "Contents", 5000, 25));
+    CHECK(m.row_has(3, "The card", 5000, 25)); // (oodos#45: no Contents among the system's topics; the pane is it)
+    for (unsigned y = 2; y < 28; ++y)
+        CHECK(m.row(y).find("Contents") == std::string::npos);
     unsigned cmds = 3; // (the heading, at column 24; a topic of that name is at 25)
     REQUIRE(m.wait([&] {
         for (cmds = 3; cmds < 28; ++cmds)
@@ -443,6 +445,8 @@ TEST(help_dir_opens_its_page_which_scrolls_and_follows_its_links_and_comes_back)
     m.timed(U_ENTER, "OODOS", "Enter to a link's page");
     REQUIRE(m.wait([&] { return m.row(0) != top; }));
     m.alt(U_B);
+    REQUIRE(m.wait([&] { return m.row(0) == top; })); // (Back drawn: then the copy to the card finished)
+    m.still();
     CHECK(m.row_has(0, top.substr(0, 30)));
     CHECK(m.row(0) == top);
     CHECK(m.attr(x, y, SEL)); // (the link still chosen)
@@ -461,6 +465,51 @@ TEST(help_dir_opens_its_page_which_scrolls_and_follows_its_links_and_comes_back)
     CHECK(m.row_has(1, "Using help", 5000, 1));
     m.key(U_BS);
     CHECK(m.row_has(0, " DIR "));
+    m.leave();
+}
+
+// (oodos#45) The system's contents, its first page, laid out as the index's pane: row 0 names it Contents, and the
+// page has no title row; Topics, then each chapter, its topics two columns of links by their short titles; then
+// Commands, every command's name in four columns, as text, not links. One screen. Tab chooses the first topic, Enter
+// opens it, Back returns; I is the index. Guards a command a link again (the page's 50) or the layout lost.
+TEST(the_systems_contents_lists_the_topics_as_links_and_the_commands_as_names_on_one_screen)
+{
+    Help m;
+    m.start("HELP OODOS/CONTENTS", "Contents");
+    CHECK(m.row_has(0, " HELP  .  OODOS  .  Contents", 5000, 0));
+    CHECK(m.row(0).find("lines ") == std::string::npos); // (one screen: no scrolling)
+    CHECK(m.row_has(1, "Topics", 5000, 1));
+    CHECK(m.attr(1, 6, 1, HEAD));
+    CHECK(m.row_has(2, "1. Starting", 5000, 3));
+    CHECK(m.attr(3, 13, 2, HEAD));
+    CHECK(m.row_has(3, "The card", 5000, 6));
+    CHECK(m.attr(6, 13, 3, LINK));
+    const unsigned jobs = m.find("     Jobs ");
+    CHECK(m.row_has(jobs, "Jobs", 5000, 6));
+    CHECK(m.attr(6, 9, jobs, LINK));
+    CHECK(m.attr(10, 41, jobs, PAGE));
+    CHECK(m.row_has(jobs, "Errors", 5000, 42));
+    CHECK(m.attr(42, 47, jobs, LINK));
+    const unsigned c3 = m.find("3. Commands");
+    CHECK(m.attr(3, 5, c3, HEAD));
+    CHECK(m.attr(6, 13, c3, LINK));
+    const unsigned cmds = m.find("Commands (HELP name shows one)", c3 + 1);
+    CHECK(m.row_has(cmds, "Commands (HELP name shows one)", 5000, 1));
+    CHECK(m.attr(1, 30, cmds, HEAD));
+    CHECK(m.row_has(cmds + 1, "BUFFER", 5000, 3));
+    CHECK(m.attr(1, 78, cmds + 1, PAGE));
+    const unsigned dir = m.find(" DIR ", cmds);
+    CHECK(m.attr(1, 78, dir, PAGE));
+    // Tab: The card chosen; Enter opens it; Back: the contents again.
+    m.key(U_TAB);
+    CHECK(m.wait([&] { return (m.cell(6, 3) >> 8) == SEL && (m.cell(13, 3) >> 8) == SEL; }));
+    m.timed(U_ENTER, "The card", "Enter to The card");
+    m.key(U_BS);
+    CHECK(m.row_has(0, "Contents"));
+    m.still();
+    CHECK(m.row_has(1, "Topics", 5000, 1));
+    m.key(U_I);
+    CHECK(m.row_has(0, "Index"));
     m.leave();
 }
 

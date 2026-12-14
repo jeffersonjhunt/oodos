@@ -41,8 +41,9 @@ SYSTEM:/>
 Everything is said on COM1 and on the screen alike, and a key may come from either: the USB keyboard or a terminal
 on COM1, set to 19,200 baud, 8 data bits, no parity and 1 stop bit.
 
-<!-- help: PROMPT -->
-**The prompt** is the current folder, the volume's name, a colon and the folder's path, then `> `. `SYSTEM:/` is the
+## The prompt
+
+The prompt is the current folder, the volume's name, a colon and the folder's path, then `> `. `SYSTEM:/` is the
 system volume's root; `APPS:/BIN> ` would be the folder `BIN` on the volume `APPS:`. Type a command and Return:
 a built-in ([chapter 3](03-commands.md)), or the name of a program ([chapter 2](02-volumes-and-programs.md#programs)).
 
@@ -126,7 +127,8 @@ from, the system's book first; `HELP BASIC/DELETE` names the book and never asks
 **The index** has two panes. On the left, the books, then Words A to Z (every book's words, each with its book)
 and Using help (this page). On the right, the chosen book's pages: its topics, then its commands or keywords in
 columns. Up and Down move in a pane, Tab goes to the other one, Enter opens; typing a word's first letters jumps to
-the first page that starts with them.
+the first page that starts with them. The system's book's first page, its contents (`HELP OODOS`), is laid out the
+same way: the topics by chapter, as links, then every command's name (`HELP name` shows one).
 
 **A page** fills the screen. The top row names its book and its title, and on the right how far down the page is,
 and the pages before and after it when its book chains them (Basic's keywords, A to Z); the bottom row shows the
