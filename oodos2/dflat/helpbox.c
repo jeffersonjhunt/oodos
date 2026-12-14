@@ -235,16 +235,62 @@ int HelpTextProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 }
 
 /* -------- read the help text into the editbox ------- */
+#ifdef OODOS2
+/* (the OO-2's port, oodos#9) A link whose page isn't in this file, as
+   <BOOK/name> (a page of another book, for HELP) or a name no page has: its
+   marks taken out, so it shows as plain text and does nothing (it was a
+   keyword with no page, and Enter on it read through a null pointer). cp is
+   at its '['; 1 if it was taken out, else its page in *found (looked for
+   once: a search of every page's name). */
+static BOOL PlainLink(char *cp, struct helps **found)
+{
+    char *rb = strchr(cp, ']'), *lt, *gt;
+    char hname[80];
+    int len;
+    *found = NULL;
+    if (rb == NULL || (lt = strchr(rb, '<')) == NULL ||
+            (gt = strchr(lt, '>')) == NULL)
+        return FALSE;
+    len = (int) (gt - lt) - 1;
+    if (len > 79)
+        len = 79;
+    memset(hname, 0, 80);
+    strncpy(hname, lt+1, len);
+    if ((*found = FindHelp(hname)) != NULL)
+        return FALSE;
+    memmove(lt, gt+1, strlen(gt+1)+1);      /* <name> */
+    memmove(rb, rb+1, strlen(rb+1)+1);      /* ] */
+    memmove(cp, cp+3, strlen(cp+3)+1);      /* [.. or [** */
+    return TRUE;
+}
+#endif
+
 static void ReadHelp(WINDOW wnd)
 {
     WINDOW cwnd = ControlWindow(wnd->extension, ID_HELPTEXT);
     int linectr = 0;
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#9) the page's lines gathered here and set
+       once: added a line at a time, the text box copied its whole text and
+       built its table of lines again for each, about a quarter of a page's
+       time (hw/future/help-system.md, section 6) */
+    char *buf;
+    unsigned used = 0, room;
+    struct helps *found = NULL;
+#endif
     if (cwnd == NULL)
         return;
     thisword = KeyWords;
 	keywordcount = 0;
     cwnd->wndproc = HelpTextProc;
 	SendMessage(cwnd, CLEARTEXT, 0, 0);
+#ifdef OODOS2
+    {   /* room for the page as its table says it is, a little over */
+        long want = (long) (ThisHelp->hheight + 1) * (ThisHelp->hwidth + 8) + 1;
+        room = want > 0x8000L ? 0x8000u : (unsigned) want;
+    }
+    buf = DFmalloc(room);
+#endif
     /* ----- read the help text ------- */
     while (TRUE)    {
         unsigned char *cp = hline, *cp1;
@@ -262,7 +308,13 @@ static void ReadHelp(WINDOW wnd)
                     cp++;
                     continue;
                 }
+#ifdef OODOS2
+                if (PlainLink((char *) cp, &found))
+                    continue;
+                thisword->lineno = linectr;
+#else
                 thisword->lineno = cwnd->wlines;
+#endif
                 thisword->off1 = (int) ((char *) cp - hline);
                 thisword->off2 = thisword->off1 - colorct * 4;
                 thisword->isDefinition = *(cp+1) == '*';
@@ -286,7 +338,11 @@ static void ReadHelp(WINDOW wnd)
                         int len = (int) (cp1 - (char *) cp);
 						memset(hname, 0, 80);
                         strncpy(hname, cp+1, len-1);
+#ifdef OODOS2
+						thisword->hkey = found;
+#else
 						thisword->hkey = FindHelp(hname);
+#endif
                         memmove(cp, cp1+1, strlen(cp1));
                     }
                 }
@@ -294,6 +350,28 @@ static void ReadHelp(WINDOW wnd)
 				keywordcount++;
             }
         }
+#ifdef OODOS2
+        {
+            unsigned n = strlen(hline);
+            if (used + n + 2 > room)    {
+                room = used + n + 2 + 512;
+                buf = DFrealloc(buf, room);
+            }
+            memcpy(buf + used, hline, n);
+            used += n;
+            buf[used++] = '\n';
+        }
+        /* -- the box's first screenful shown as soon as it is read, as
+           before; the rest set with it when the page is read -- */
+        if (++linectr == ClientHeight(cwnd))	{
+            struct keywords *holdthis = thisword;
+            buf[used] = '\0';
+            SendMessage(cwnd, SETTEXT, (PARAM) buf, 0);
+		    thisword = NULL;
+            SendMessage(cwnd, PAINT, 0, 0);
+		    thisword = holdthis;
+        }
+#else
         PutItemText(wnd, ID_HELPTEXT, hline);
         /* -- display help text as soon as window is full -- */
         if (++linectr == ClientHeight(cwnd))	{
@@ -307,8 +385,23 @@ static void ReadHelp(WINDOW wnd)
             AddAttribute(cwnd, VSCROLLBAR);
             SendMessage(cwnd, BORDER, 0, 0);
         }
+#endif
     }
     thisword = NULL;
+#ifdef OODOS2
+    if (linectr != ClientHeight(cwnd))    {
+        buf[used] = '\0';
+        SendMessage(cwnd, SETTEXT, (PARAM) buf, 0);
+        if (linectr < ClientHeight(cwnd))
+            SendMessage(cwnd, PAINT, 0, 0);
+    }
+    free(buf);
+    if (linectr > ClientHeight(cwnd) &&
+            !TestAttribute(cwnd, VSCROLLBAR))    {
+        AddAttribute(cwnd, VSCROLLBAR);
+        SendMessage(cwnd, BORDER, 0, 0);
+    }
+#endif
 }
 
 /* ---- compute the displayed length of a help text line --- */

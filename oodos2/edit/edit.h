@@ -16,6 +16,9 @@
 #define ID_WRAPOFF  (ID_INPUTTEXT + 3)
 #define ID_WRAPSOFT (ID_INPUTTEXT + 4)
 
+/* (oodos#9) Help, All help...: HELP run, every book on the system in its index. */
+#define ID_ALLHELP  (ID_INPUTTEXT + 5)
+
 /* cfg.WordWrap's values: Off and Hard as FALSE and TRUE were, so an Edit.cfg saved before Soft still reads */
 #define WRAP_OFF  0
 #define WRAP_HARD 1
