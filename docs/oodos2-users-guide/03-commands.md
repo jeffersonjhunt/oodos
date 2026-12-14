@@ -442,6 +442,8 @@ FONT family [WxH]
 FONT -L
 FONT -P family [WxH]
 FONT -C [kilobytes]
+FONT -I file family [licence-file]
+FONT -R family [WxH]
 ```
 
 #### Output
@@ -473,13 +475,26 @@ there (a line for `/System/Startup`). `FONT -C` says the cache's size and `FONT 
 at each start): past it, the fonts used longest ago are let go, and a program that needs the card's memory always
 comes first.
 
+`FONT -I file family` **installs** a font: the file, a PSF2 font (one made on another computer by the font tool,
+`tools/oo2font.py`, say), is copied into the family's folder as `<W>x<H>.PSF`, its size read from the file. The file is checked as the
+system checks a font it loads, and refused if it isn't one. A family new to the card needs its licence: give the
+licence's file after the family (`FONT -I MYFONT.PSF My Font LICENSE.TXT`), and it is copied beside the font under its
+own name; the last word is taken as the licence's file when it holds a `.`, `/` or `:`, which a family's name doesn't.
+A font already installed at that size is replaced, and the next program to open it reads the new file. `FONT -R
+family WxH` **removes** that size, and `FONT -R family` the whole family, its folder and every file in it. Neither
+touches a font in use: the console's, one a program has open, or the built-in OO Term 8x16 is refused, left as it
+was (`FONT OO Term` first, to remove the console's).
+
 #### Errors
 
 `FONT: SYSTEM:/System/Fonts: not found` (the card has no fonts); `FONT: path: not a PSF2 font` (a `.PSF` file that
 isn't one of 256 characters or more: it is left out of the list); `FONT: family WxH: not installed (FONT lists the
 fonts)`; `FONT: family WxH: the console needs a font 8 wide`; `FONT: family WxH: not a font OODOS loads` (a file the
 system refuses); `FONT: family WxH: larger than the card's text cell, 8x16`; `FONT: family WxH: no such device (its
-card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FONT: word? (-L, -P or -C)`.
+card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FONT: file: not a font OODOS loads`
+(`-I` given a file that isn't a font); `FONT: family: a new family needs its licence (FONT -I file family
+licence-file)`; `FONT: family WxH: in use (the console's, a program's or the built-in); not removed` (or `not
+replaced`); `FONT: word? (-L, -P, -C, -I or -R)`.
 
 #### Since
 
@@ -507,6 +522,10 @@ $0200  OO Term                           8x16  0 built-in
 $0201  Gohufont                          8x14  0 console
 2 fonts, 8 KB of card memory; 1 in use; the cache keeps 512 KB unused
 SYSTEM:/> FONT OO Term
+SYSTEM:/> FONT -I MYFONT.PSF My Font LICENSE.TXT
+Installed My Font 8x16
+SYSTEM:/> FONT -R My Font
+Removed My Font
 ```
 
 <a id="sh-help"></a>

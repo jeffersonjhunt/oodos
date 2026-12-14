@@ -86,7 +86,7 @@ costs a look in a table. The unused fonts are the **cache**:
 TILE, shown at once, or when the display is given back if a program holds it. The console holds a use of its own,
 so the font stays on the card when the caller closes it or ends; the font it replaces loses the console's use. The
 choice lasts until it is changed or the machine restarts: `FONT Gohufont 8x14` in `/System/Startup` sets it at each
-boot. A program that wants the console's font asks with `$FFFF`; a D-Flat program draws with it as font 0.
+boot. A program that wants the console's font asks with `$FFFF`.
 
 ## Drawing with a font
 
@@ -101,6 +101,31 @@ From OODOS 2.9 the video group is at interface 3, which takes a font the caller 
 
 Both need the display held, as any video call does; the font calls don't. A font closed, or never opened by the
 caller, is `E_NOTFOUND` there, as a surface not its own is.
+
+## In a D-Flat program
+
+From OODOS 2.9 D-Flat's port shows its text layer in a font by its number, and copies no font: the console's, as it
+is each time the program takes the display (the port opens it: `FNT_CONSOLE` with `$FFFF`, then `FNT_OPEN` of the
+family and cell `FNT_HELD` gives for that number), or one the program chose. Before 2.9 the port drew the console's
+font into a surface of its own, some 167 ms of each D-Flat program's first screen, 4 KB of card memory and a surface
+while it ran; it still does on an OODOS without group `$05` (`E_NOFUNC`), so a program built now runs there too.
+
+Options, **Display** has a **Font** list: the console's font first, marked `(console)`, then each family in
+`/System/Fonts` with an 8x16 font, in name order. Only 8x16 fonts are listed: a shorter font leaves a blank line under
+each row of text, since a text layer's cells are 16 lines high. OK shows the font chosen at once; a font whose file
+is gone or spoilt is refused with a message, and the screen keeps its font. The console's entry means "follow the
+console": `FONT` at the prompt then changes the program's font too.
+
+The port's calls (`oo2port.h`), for a program that keeps the choice:
+
+- `unsigned dfp_font(const char *spec)`: the screen's font, `"Spleen 8x16"` (or `"Spleen"`, its 8x16), or `""` for
+  the console's; shown at once if the display is held, else at the next open. 0, or the error (`E_NOTFOUND`,
+  `E_BADFONT`, `E_BADARG` for a font not 8 wide, `E_NOFUNC` before 2.9), the font as it was.
+- `const char *dfp_fontname(void)`: the one chosen, as `dfp_font` takes it, or `""`.
+
+EDIT keeps it in `OPTIONS.TXT` in its bundle as `FONT=Spleen 8x16` (an empty value for the console's), read at its
+start before it takes the display; BASIC keeps it in its own `OPTIONS.TXT` the same way. A saved font that can't be
+had (removed, or its file spoilt) is the console's, with no word.
 
 ## Errors
 
@@ -118,6 +143,5 @@ caller, is `E_NOTFOUND` there, as a surface not its own is.
 
 ## Not in 2.9
 
-Deferred (an addition, later): fonts larger than a cell, and smooth or proportional fonts (the design's section 9);
-installing and removing fonts by `FONT` (`-I`, `-R`); and the Font list in D-Flat programs' Options, Display, which
-for now draw with the console's font.
+Deferred (an addition, later): fonts larger than a cell, and smooth or proportional fonts (the design's section 9).
+`FONT -I` and `-R` install and remove fonts ([the User's Guide](../oodos2-users-guide/03-commands.md#sh-font)).

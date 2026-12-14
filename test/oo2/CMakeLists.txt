@@ -779,9 +779,10 @@ oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt")
 oo2_progtest(oo2_font OODOS_FONTS_BUILD="${FONTS_BUILD}")
 
 # (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816 from the shell on dflatcard.img, keys and the
-# mouse in, the screen's cells checked; the files DFEDIT wrote read back from the card by oofs.
+# mouse in, the screen's cells checked; the files DFEDIT wrote read back from the card by oofs; (OODOS 2.9) the fonts'
+# PSF2 files, for a font on the card checked against its file.
 oo2_progtest(oo2_dflat OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img" OODOS_OOFS="$<TARGET_FILE:oofs.tool>"
-             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/dflatscratch")
+             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/dflatscratch" OODOS_FONTS_BUILD="${FONTS_BUILD}")
 add_dependencies(test_oo2_dflat oo2_dflatcard oofs.tool)
 # (hw/future/undo.md) The edit box's log of changes, oodos2/dflat/undo.c, compiled for the host too: test_oo2_dflat's
 # own test of it, a window with only the fields it uses (host/undo_host.h).

@@ -27,6 +27,15 @@ release in Gitea; the cards are on the assets site.
   font on the screen. For programs: a new group, `$05` (`FNT_OPEN`, `FNT_CLOSE`, `FNT_CONSOLE` and four more,
   interface 1; the Programmer's Guide's chapter 10), a new error, `E_BADFONT` (26), and the video group's interface
   3, where a text layer's tile and `VOP_TEXT`'s font take a font the program has open. `VER` lists group `$05`.
+- **Fonts in EDIT, and installing fonts** (oodos#5): EDIT's Options, Display has a **Font** list, the console's font
+  first, then each installed family with an 8x16 font; OK shows it at once, and Save options keeps it in a new
+  `OPTIONS.TXT` in EDIT's bundle (`FONT=Spleen 8x16`), so EDIT starts in it next time. With none chosen, EDIT follows
+  the console's font, as `FONT` sets it; a saved font removed or spoilt since is the console's, with no message.
+  Every D-Flat program (EDIT, BASIC, HELP, the demos) shows its screen in the font manager's font by its number
+  instead of drawing its own copy: some 165 ms off each one's first screen (DFDEMO's, from its `VID_OPEN` to its
+  layer set, 306 ms to 141 ms on the emulator), and 4 KB of card memory and a surface less while it runs. `FONT -I
+  file family [licence]` installs a font file (checked, refused if the system wouldn't load it) and `FONT -R family
+  [WxH]` removes a size or a family; neither touches the console's font, one in use or the built-in.
 - **HELP's contents, laid out as its index:** the system's book's first page lists the topics by chapter, as links,
   then every command's name in four columns, as text, so the commands no longer count against a page's 50 links (21
   now, where there were 50); `HELP -T` writes it on one screen, then the books on one line. The index's Topics no

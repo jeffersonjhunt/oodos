@@ -1407,7 +1407,7 @@ TEST(font_lists_each_family_its_sizes_and_its_licence)
     o = m.com1("FONT Nope");
     CHECK(has(o, "FONT: Nope 8x16: not installed (FONT lists the fonts)\r\n"));
     o = m.com1("FONT -X");
-    CHECK(has(o, "FONT: -X? (-L, -P or -C)\r\n"));
+    CHECK(has(o, "FONT: -X? (-L, -P, -C, -I or -R)\r\n"));
 }
 
 int main()
