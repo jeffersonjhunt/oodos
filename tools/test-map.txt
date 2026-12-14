@@ -80,6 +80,7 @@ oodos2/cmds/deflate.c            zip shell
 oodos2/cmds/inflate.c            zip shell
 oodos2/cmds/zip.c                zip shell
 oodos2/cmds/unzip.c              zip shell
+oodos2/cmds/font.c               shell
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
@@ -133,6 +134,7 @@ test/oo2/                        @all
 tools/read816.py                 read816 run
 tools/oo2font.py                 fonts @core
 tools/test_oo2font.py            fonts
+tools/test_oo2font/              fonts
 tools/test_read816.py            read816
 tools/ug2help.py                 help shell basic helpview
 tools/test_help.py               help

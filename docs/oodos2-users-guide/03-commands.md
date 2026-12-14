@@ -10,14 +10,14 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `COPY`, `DATE`, `DELETE`,
-`DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`, `UNZIP` and
-`ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and output as when they were built in
-(HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new): the shell looks for them there first
-([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without it, the shell says
-`DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts again by itself at
-the next prompt), they can run in the background with `&` at the line's end
-([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them, not the shell. A built-in can't run in the
-background. Any other name is a program too.
+`DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`,
+`UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and output as when they
+were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, and from OODOS 2.9 `FONT`): the
+shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
+it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
+again by itself at the next prompt), they can run in the background with `&` at the line's end
+([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them, not the shell. A built-in can't run in
+the background. Any other name is a program too.
 
 <a id="patterns"></a>
 **Patterns.** Where `COPY`, `DELETE`, `DIR`, `INFO`, `MOVE` and `TYPE` take a path, its last name may be a pattern: `*` stands for any
@@ -40,6 +40,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`ECHO`](#sh-echo) | say the rest of the line |
 | [`EXIT`](#sh-exit) | end this shell |
 | [`FG`](#sh-fg) | bring a job to the foreground |
+| [`FONT`](#sh-font) | the fonts installed (a program) |
 | [`HELP`](#sh-help) | the help: the commands, the topics, and programs' books (a program) |
 | [`INFO`](#sh-info) | a file's or folder's details (a program) |
 | [`JOBS`](#sh-jobs) | the processes |
@@ -428,6 +429,55 @@ letter F: key q
 F
 letter F: done
 SYSTEM:/>
+```
+
+<a id="sh-font"></a>
+### FONT: the fonts installed
+
+#### Forms
+
+```
+FONT
+```
+
+#### Output
+
+The fonts in `SYSTEM:/System/Fonts`, a line a family, in name order (letters in either case): the family's name,
+its sizes, narrowest first, and its licence; then how many families and fonts. A family is a folder there, and each
+of its fonts a file named for its cell, `<W>x<H>.PSF` (8x16.PSF: 8 pixels wide and 16 high), a PC Screen Font
+(PSF2) of code page 437's 256 characters, its size read from the file itself. The licence is the one the family's
+`ABOUT.TXT` names, on its line that starts `Licence:`; the licence's own text is beside the fonts, in `LICENSE.TXT`
+(or `OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. Fonts are made on another
+computer by OODOS's font tool, `tools/oo2font.py`, from BDF, PCF, OTB or PSF fonts
+([chapter 4](04-making-a-card.md#adding-commands-and-volumes)).
+
+The card carries OO Term (the console's font, from Terminus), VGA (the IBM PC's, the console's to OODOS 2.7),
+Spleen, Gohufont and Fixed. From OODOS 2.9 `FONT` only lists them: nothing changes on the screen.
+
+#### Errors
+
+`FONT: SYSTEM:/System/Fonts: not found` (the card has no fonts), `FONT: path: not a PSF2 font` (a `.PSF` file that
+isn't one of 256 characters or more: it is left out of the list), `FONT: word? (FONT alone lists the fonts)`.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> FONT
+Family    Sizes       Licence
+Fixed     8x13        Public domain
+Gohufont  6x11  8x14  WTFPL
+OO Term   8x16        OFL-1.1 (Terminus)
+Spleen    8x16        BSD-2-Clause
+VGA       8x16        CC-BY-SA-4.0
+5 families, 6 fonts
 ```
 
 <a id="sh-help"></a>
@@ -979,7 +1029,10 @@ SYSTEM:/
     |   +-- BASIC.APP/
     |   \-- EDIT.APP/
     +-- Fonts/
+    |   +-- Fixed/
+    |   +-- Gohufont/
     |   +-- OO Term/
+    |   +-- Spleen/
     |   \-- VGA/
     \-- Help/
 SYSTEM:/> TREE APPS:/Notes -F

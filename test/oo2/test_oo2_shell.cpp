@@ -1360,15 +1360,46 @@ TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
     // A script, run by a second shell, that unmounts SYSTEM: and tries each; the first shell mounts it again.
     std::string o = m.com1("ECHO MOUNT SYSTEM: -D > APPS:/T.TXT");
     for (const char *c : {"DIR", "COPY A B", "DELETE A", "MOVE A B", "RENAME A B", "MKDIR A", "DATE", "TIME", "MOUNT",
-                          "TYPE A", "INFO A", "SETTYPE A B", "KILL 9", "TREE", "EXIT"})
+                          "TYPE A", "INFO A", "SETTYPE A B", "KILL 9", "TREE", "FONT", "EXIT"})
         o = m.com1(std::string("ECHO ") + c + " >> APPS:/T.TXT");
     o = m.com1("SYSTEM:/System/SHELL.816 APPS:/T.TXT");
     for (const char *c : {"DIR", "COPY", "DELETE", "MOVE", "RENAME", "MKDIR", "DATE", "TIME", "MOUNT", "TYPE", "INFO",
-                          "SETTYPE", "KILL", "TREE"})
+                          "SETTYPE", "KILL", "TREE", "FONT"})
         CHECK(has(o, std::string(c) + ": no such command or program (SYSTEM: isn't mounted)\r\n"));
     CHECK(has(o, "shell: SYSTEM.OOF mounted again as SYSTEM:\r\n"));
     o = m.com1("DIR");
     CHECK(has(o, " bytes; 1 folder\r\n"));
+}
+
+// ---- (OOShell 12, OODOS 2.9: hw/future/font-manager.md, milestone 1) FONT: the fonts in /System/Fonts listed -------
+
+TEST(font_lists_each_family_its_sizes_and_its_licence)
+{
+    Shell m;
+    // Every card's /System/Fonts (test/oo2/CMakeLists.txt's FONT_FILES, as oodos2/Makefile's card): in name order,
+    // the sizes from each file's header, the licence from ABOUT.TXT's "Licence:" line.
+    std::string o = m.com1("FONT");
+    CHECK(has(o, "\r\nFamily    Sizes       Licence\r\n"
+                 "Fixed     8x13        Public domain\r\n"
+                 "Gohufont  6x11  8x14  WTFPL\r\n"
+                 "OO Term   8x16        OFL-1.1 (Terminus)\r\n"
+                 "Spleen    8x16        BSD-2-Clause\r\n"
+                 "VGA       8x16        CC-BY-SA-4.0\r\n"
+                 "5 families, 6 fonts\r\n" + ROOT));
+    // A family of our own: a copy of a font under another size's name is listed by its header's size; a file that
+    // isn't a font is said, and left out; with no ABOUT.TXT, no licence; letters in either case in name order.
+    for (const char *c : {"MKDIR \"/System/Fonts/aa Mine\"",
+                          "COPY /System/Fonts/Spleen/8x16.PSF \"/System/Fonts/aa Mine/4x4.PSF\"",
+                          "COPY /System/Startup \"/System/Fonts/aa Mine/8x8.PSF\""})
+        m.com1(c);
+    o = m.com1("FONT");
+    CHECK(has(o, "FONT: SYSTEM:/System/Fonts/aa Mine/8x8.PSF: not a PSF2 font\r\n"));
+    CHECK(has(o, "\r\nFamily    Sizes       Licence\r\naa Mine   8x16\r\nFixed     8x13 "));
+    CHECK(has(o, "6 families, 7 fonts\r\n"));
+    o = m.com1("FONT Spleen");
+    CHECK(has(o, "FONT: Spleen? (FONT alone lists the fonts)\r\n"));
+    o = m.com1("FONT -L");
+    CHECK(has(o, "FONT: -L? (FONT alone lists the fonts)\r\n"));
 }
 
 int main()

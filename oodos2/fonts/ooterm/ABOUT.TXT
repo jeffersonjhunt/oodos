@@ -11,3 +11,5 @@ unchanged, cut to code page 437's 256 characters, chosen by Unicode, and
 converted to PSF2 and to the OO-2's console format. It is not Terminus Font.
 
 Whoever passes OO Term on passes OFL.TXT on with it.
+
+Licence: OFL-1.1 (Terminus)

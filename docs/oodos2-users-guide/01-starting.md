@@ -41,9 +41,8 @@ SYSTEM:/>
 Everything is said on COM1 and on the screen alike, and a key may come from either: the USB keyboard or a terminal
 on COM1, set to 19,200 baud, 8 data bits, no parity and 1 stop bit.
 
-## The prompt
-
-The prompt is the current folder, the volume's name, a colon and the folder's path, then `> `. `SYSTEM:/` is the
+<!-- help: PROMPT -->
+**The prompt** is the current folder, the volume's name, a colon and the folder's path, then `> `. `SYSTEM:/` is the
 system volume's root; `APPS:/BIN> ` would be the folder `BIN` on the volume `APPS:`. Type a command and Return:
 a built-in ([chapter 3](03-commands.md)), or the name of a program ([chapter 2](02-volumes-and-programs.md#programs)).
 

@@ -16,6 +16,11 @@ release in Gitea; the cards are on the assets site.
 - HELP on the whole screen: the index of every book, pages with links, Back, Prev and Next, definitions, a find line
   and the mouse; EDIT's and Basic's books in it. `-T`, a file, a job or no video card keep the text (oodos#8).
 - EDIT's help for Copy says the text stays where it is (oodos#36).
+- **Fonts on the card, and `FONT`** (the font manager's first step): `SYSTEM:/System/Fonts` gains three families
+  beside OO Term and VGA, Spleen 8x16, Gohufont 6x11 and 8x14, and Fixed 8x13, each with its licence, and `FONT`
+  lists the installed fonts, their sizes and licences. Nothing changes on the screen yet. `tools/oo2font.py`, the
+  font tool, now reads BDF, PCF, OTB, PSF and raw fonts, checks the cell and code page 437's characters, and writes
+  PSF2 and a PNG preview.
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 

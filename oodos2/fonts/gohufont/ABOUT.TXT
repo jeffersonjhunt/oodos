@@ -1,0 +1,14 @@
+Gohufont 6x11 and 8x14
+
+6x11.PSF and 8x14.PSF, beside this file, are Gohufont's 11- and 14-pixel
+faces (gohufont-uni-11 and gohufont-uni-14), by Hugo Chargois
+(https://font.gohu.org/). They are not under OODOS's licence (MIT): they are
+under the Do What The F*ck You Want To Public License, Version 2,
+LICENSE.TXT, beside this file.
+
+Their glyphs are Gohufont's, unchanged, cut to code page 437's 256
+characters, chosen by Unicode, and converted to PSF2 by OODOS's font tool,
+oo2font. The 8x14 face has no glyphs for codes 10 and 11 (two pointers):
+they are blank.
+
+Licence: WTFPL
