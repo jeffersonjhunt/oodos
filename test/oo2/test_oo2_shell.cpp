@@ -179,18 +179,19 @@ namespace
     /// (OOShell 12) VER's lines, as the build and the kit's ROM say them.
     std::string ver_lines()
     {
-        return "OODOS 2.9 beta build 57\r\n"
+        return "OODOS 2.9 beta build 58\r\n"
                "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
                "OOShell 12\r\n"
                "\r\n"
                "Interfaces:\r\n"
-               "  $00 System     5      $10 Video      2\r\n"
+               "  $00 System     5      $10 Video      3\r\n"
                "  $01 Console    4      $11 Sound      2\r\n"
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
-               "  $04 Processes  3      $14 Serial     1\r\n";
+               "  $04 Processes  3      $14 Serial     1\r\n"
+               "  $05 Fonts      1\r\n";
     }
 
     /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".
@@ -227,10 +228,11 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child. VER (OOShell 12: hw/future/command-output.md): the version
-    // is 2.9 beta's, build 57; OOShell's 12 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
+    // is 2.9 beta's, build 58; OOShell's 12 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
     // DELETE, MKDIR and RENAME programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and
     // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines); group $00's interface 5, $01's 4
-    // (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), $12's 4 (IN_WAIT): the
+    // (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), (2.9) $05's 1 (the
+    // font manager), $10's 3 (an open font as a layer's tile and VOP_TEXT's font), $12's 4 (IN_WAIT): the
     // core groups on the left, the device groups on the right, each named. The screen's lines are COM1's.
     const std::string o = m.usb("VER");
     CHECK(has(o, "VER\r\n" + ver_lines() + ROOT));
@@ -1375,21 +1377,22 @@ TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
     CHECK(has(o, " bytes; 1 folder\r\n"));
 }
 
-// ---- (OOShell 12, OODOS 2.9: hw/future/font-manager.md, milestone 1) FONT: the fonts in /System/Fonts listed -------
+// ---- (OOShell 12, OODOS 2.9: hw/future/font-manager.md, milestones 1 and 2) FONT: the fonts in /System/Fonts listed
 
 TEST(font_lists_each_family_its_sizes_and_its_licence)
 {
     Shell m;
     // Every card's /System/Fonts (test/oo2/CMakeLists.txt's FONT_FILES, as oodos2/Makefile's card): in name order,
-    // the sizes from each file's header, the licence from ABOUT.TXT's "Licence:" line.
+    // the sizes from each file's header, the licence from ABOUT.TXT's "Licence:" line; (milestone 2) the console's
+    // font marked, and a * after a size the video card holds (at boot the built-in alone, OO Term 8x16).
     std::string o = m.com1("FONT");
-    CHECK(has(o, "\r\nFamily    Sizes       Licence\r\n"
-                 "Fixed     8x13        Public domain\r\n"
-                 "Gohufont  6x11  8x14  WTFPL\r\n"
-                 "OO Term   8x16        OFL-1.1 (Terminus)\r\n"
-                 "Spleen    8x16        BSD-2-Clause\r\n"
-                 "VGA       8x16        CC-BY-SA-4.0\r\n"
-                 "5 families, 6 fonts\r\n" + ROOT));
+    CHECK(has(o, "\r\nFamily    Sizes            Licence\r\n"
+                 "Fixed     8x13             Public domain\r\n"
+                 "Gohufont  6x11  8x14       WTFPL\r\n"
+                 "OO Term   8x16 (console)*  OFL-1.1 (Terminus)\r\n"
+                 "Spleen    8x16             BSD-2-Clause\r\n"
+                 "VGA       8x16             CC-BY-SA-4.0\r\n"
+                 "5 families, 6 fonts; * on the card\r\n" + ROOT));
     // A family of our own: a copy of a font under another size's name is listed by its header's size; a file that
     // isn't a font is said, and left out; with no ABOUT.TXT, no licence; letters in either case in name order.
     for (const char *c : {"MKDIR \"/System/Fonts/aa Mine\"",
@@ -1398,12 +1401,13 @@ TEST(font_lists_each_family_its_sizes_and_its_licence)
         m.com1(c);
     o = m.com1("FONT");
     CHECK(has(o, "FONT: SYSTEM:/System/Fonts/aa Mine/8x8.PSF: not a PSF2 font\r\n"));
-    CHECK(has(o, "\r\nFamily    Sizes       Licence\r\naa Mine   8x16\r\nFixed     8x13 "));
-    CHECK(has(o, "6 families, 7 fonts\r\n"));
-    o = m.com1("FONT Spleen");
-    CHECK(has(o, "FONT: Spleen? (FONT alone lists the fonts)\r\n"));
-    o = m.com1("FONT -L");
-    CHECK(has(o, "FONT: -L? (FONT alone lists the fonts)\r\n"));
+    CHECK(has(o, "\r\nFamily    Sizes            Licence\r\naa Mine   8x16\r\nFixed     8x13 "));
+    CHECK(has(o, "6 families, 7 fonts; * on the card\r\n"));
+    // (milestone 2) A family not installed, and a switch FONT hasn't, are said.
+    o = m.com1("FONT Nope");
+    CHECK(has(o, "FONT: Nope 8x16: not installed (FONT lists the fonts)\r\n"));
+    o = m.com1("FONT -X");
+    CHECK(has(o, "FONT: -X? (-L, -P or -C)\r\n"));
 }
 
 int main()

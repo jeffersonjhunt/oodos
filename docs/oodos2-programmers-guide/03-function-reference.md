@@ -29,7 +29,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
 | 3 | 1 | `OSV_MINOR` | its minor: 9 in 2.9 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.9 beta build 57). Clear in a release |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.9 beta build 58). Clear in a release |
 | 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1 and 2.6.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
@@ -2220,6 +2220,300 @@ OODOS 2.3
 
 **built**
 
+## Group $05: fonts
+
+The font manager (OODOS 2.9; [chapter 10](10-fonts.md) is the guide). Fonts are installed in
+`SYSTEM:/System/Fonts`, a folder for each family and a PSF2 file for each cell size, `<W>x<H>.PSF`. The first open
+of a font loads it into the video card's memory; it stays there when it is closed, unused, so the next open of it,
+by any program, is a look in a table, not a trip to the card. A font is named by its **number**, `$0200`-`$027F`
+(`FNT_FIRST` up), the card's handle for it: [`VID_LAYER`](#os-1009)'s TILE and [`VID_DRAW`](#os-100c)'s DRAWTEXT take
+it while the caller has it open. `$0200`, `FNT_BUILTIN`, is the console's font that `BOOT.BIN` carries (OO Term 8x16),
+always there. A program's opens are its own, closed at its end, however it ends; a second open of a font it has open
+gives the same number and needs one close. None of these calls needs the display held. Interface version 1;
+`OS_VERSION`'s version for the group is 0 before OODOS 2.9, when every call here is `E_NOFUNC`. With no video card
+the group is there all the same: [`FNT_INFO`](#os-0500) says no fonts held, and the calls that need the card return
+`E_NODEV`.
+
+The cell a font has, 1-8 pixels wide and 1-16 high, is what a text layer can show; a font taller than 16 or wider than
+8 is `E_UNSUPP`. A font shorter than 16 rows is kept with its rows from the top and the rest 0, so a text layer,
+whose rows are always 16 lines, shows it with a gap below.
+
+<a id="os-0500"></a>
+### $0500 FNT_INFO: the font manager's state
+
+#### Entry
+
+X `$0500`. A/Y a pointer to a block, `FNI_LEN` its room (2 at least, `FNI_SIZE` 20 for all of it); OODOS fills as much
+as fits:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `FNI_LEN` | in, the room; out, the bytes filled |
+| 2 | 2 | `FNI_IFACE` | the group's interface version, `OS_IFACE_FNT` (1) |
+| 4 | 2 | `FNI_HELD` | fonts on the card, the built-in among them; 0 with no video card |
+| 6 | 2 | `FNI_INUSE` | those open by a program, or the console's |
+| 8 | 2 | `FNI_CONSOLE` | the console's font's number |
+| 10 | 4 | `FNI_BUDGET` | the cache's budget, in bytes: what unused fonts may hold ([`FNT_CACHE`](#os-0506)) |
+| 14 | 4 | `FNI_BYTES` | card memory the fonts on the card hold, in bytes (4,096 each) |
+| 18 | 2 | `FNI_MAX` | `FNT_MAX`, the fonts the card holds at once (128) |
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG`: a room under 2.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fnt_info(struct fnt_info *b)`: 0 or the error; `b->len` set first.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+<a id="os-0501"></a>
+### $0501 FNT_OPEN: open a font by family and size, or by path
+
+#### Entry
+
+X `$0501`. A/Y a pointer to a block, `FOB_SIZE` (14) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `FOB_LEN` | 14 |
+| 2 | 4 | `FOB_NAME` | a pointer to the 0-ended family (`Gohufont`, in either case), or a path to a PSF2 file (a name holding `:` or `/`); 55 characters at most (`FNT_NAME_MAX`) |
+| 6 | 1 | `FOB_WIDTH` | the cell's width, 1-8; 0 means 8 for a family, the file's for a path |
+| 7 | 1 | `FOB_HEIGHT` | its height, 1-16; 0 means 16 for a family, the file's for a path |
+| 8 | 2 | `FOB_FONT` | out: the font's number |
+| 10 | 1 | `FOB_FWIDTH` | out: its width |
+| 11 | 1 | `FOB_FHEIGHT` | out: its height |
+| 12 | 2 | `FOB_FLAGS` | out: `FNF_LOADED` (1) if this call read it from its file; 0 if it was on the card |
+
+A family's font is the file `SYSTEM:/System/Fonts/<family>/<W>x<H>.PSF`.
+
+#### Exit
+
+Carry clear. A the font's number, and the block's out fields filled. The caller has it open until
+[`FNT_CLOSE`](#os-0502) or its end.
+
+#### Errors
+
+`E_BADARG` (the block's length, an empty name); `E_BADNAME` (a name over 55 characters); `E_NODEV` (no video card);
+`E_NOTFOUND` (a family or size not installed, a path with no file); `E_BADFONT` (not a PSF2 font OODOS loads: its
+magic, version, header or glyph size wrong, fewer than 256 glyphs, the cell not the one asked, the file ending
+before its glyphs); `E_UNSUPP` (a cell wider than 8 or taller than 16); `E_FULL` (128 fonts on the card all in use,
+or 256 opens at once); `E_NOMEM` (no room on the card even with every unused font given up); the file group's
+errors reading the file (`E_IO`, `E_NOTDIR`).
+
+#### Side effects
+
+A font not on the card is loaded: its file read (some 40 ms) and 4,096 bytes of card memory taken. To make room, the
+unused font opened least recently may be given up first. A font is found on the card by its name, in either case,
+and cell: a path's by its whole text, so a family and a path to the same file are two fonts.
+
+#### C
+
+`unsigned fnt_open(const char *name, unsigned w, unsigned h, unsigned *font)`: 0 and the number (`font` may be 0),
+or the error. `unsigned fnt_openb(struct fnt_open *b)`, the same by its block, for its out fields: `b->name`, `width`
+and `height` set first; the wrapper sets `b->len`.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+<a id="os-0502"></a>
+### $0502 FNT_CLOSE: close a font
+
+#### Entry
+
+X `$0502`. A a font's number the caller has open.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_NOTFOUND`: not a font the caller has open (or closed already).
+
+#### Side effects
+
+The font stays on the card. If no program has it open and it isn't the console's, it is unused: kept for the next
+open while the cache's budget allows ([`FNT_CACHE`](#os-0506)); past it, the unused fonts opened least recently are
+given up.
+
+#### C
+
+`unsigned fnt_close(unsigned font)`: 0 or the error.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+<a id="os-0503"></a>
+### $0503 FNT_HELD: a font on the card
+
+#### Entry
+
+X `$0503`. A/Y a pointer to a block, `FHB_LEN` its room (6 at least, `FHB_SIZE` 42 for all of it); OODOS fills as
+much as fits:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `FHB_LEN` | in, the room; out, the bytes filled |
+| 2 | 2 | `FHB_INDEX` | in: which, from 0 |
+| 4 | 2 | `FHB_FONT` | out: its number |
+| 6 | 1 | `FHB_WIDTH` | out: its width |
+| 7 | 1 | `FHB_HEIGHT` | out: its height |
+| 8 | 1 | `FHB_USERS` | out: the programs that have it open |
+| 9 | 1 | `FHB_FLAGS` | out: `FHF_BUILTIN` (1) the built-in font; `FHF_CONSOLE` (2) the console's; `FHF_PATH` (4) opened by a path |
+| 10 | 32 | `FHB_NAME` | out: its family or path as first opened, 0-ended, cut to 31 characters |
+
+#### Exit
+
+Carry clear, A 0. The fonts come in number order; the index counts only those on the card.
+
+#### Errors
+
+`E_BADARG`: a room under 6. `E_NOTFOUND`: past the last (with no video card, at once).
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned fnt_held(struct fnt_held *b)`: 0 or the error; `b->len` and `b->index` set first.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+<a id="os-0504"></a>
+### $0504 FNT_CONSOLE: the console's font
+
+#### Entry
+
+X `$0504`. A a font's number the caller has open, 8 pixels wide; or `$FFFF`, only to ask.
+
+#### Exit
+
+Carry clear. A the console's font as it was before the call.
+
+#### Errors
+
+`E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a font not 8 wide: a narrower
+one would leave gaps between the letters).
+
+#### Side effects
+
+The font is the console's text layer's: shown at once if no program holds the display, otherwise when it is given
+back ([`VID_CLOSE`](#os-1002), or the holder's end). The console holds a use of its own, so the font stays on the card
+after the caller closes it or ends; the font it replaces loses that use, and may become unused. DRAWTEXT's font 0
+is the console's font from then on. `$0200` puts the built-in back. Nothing is saved: a restart starts with the
+built-in (a `FONT` line in `/System/Startup` sets it at each boot).
+
+#### C
+
+`unsigned fnt_console(unsigned font, unsigned *was)`: 0 and the font before (`was` may be 0), or the error.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+<a id="os-0505"></a>
+### $0505 FNT_FORGET: drop a family's unused copies
+
+#### Entry
+
+X `$0505`. A/Y a pointer to a 0-ended family or path, as [`FNT_OPEN`](#os-0501) takes it.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG` (an empty name); `E_BADNAME` (over 55 characters); `E_BUSY` (a copy of it, of some size, is in use or the
+console's: it stays, and the unused ones are dropped all the same).
+
+#### Side effects
+
+Every unused font on the card of that name, of any cell, is given up, so that the next open reads its file again: for
+a font whose file was replaced. The built-in font is never dropped.
+
+#### C
+
+`unsigned fnt_forget(const char *name)`: 0 or the error.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
+<a id="os-0506"></a>
+### $0506 FNT_CACHE: the cache's budget
+
+#### Entry
+
+X `$0506`. A the budget in KB, 0-2,048 (`FNT_CACHE_TOP`); or `$FFFF`, only to ask.
+
+#### Exit
+
+Carry clear. A the budget as it was before the call.
+
+#### Errors
+
+`E_BADARG`: a budget over 2,048.
+
+#### Side effects
+
+The budget is what unused fonts may hold of the card's memory, 4 KB each; 512 KB (`FNT_CACHE_DEF`) at boot, so all
+128 fonts the card holds may stay. It is never a refusal: fonts in use don't count. A lower budget gives up the
+unused fonts opened least recently at once; 0 keeps none. The budget is the whole system's, and lasts until the
+next restart.
+
+#### C
+
+`unsigned fnt_cache(unsigned kb, unsigned *was)`: 0 and the budget before (`was` may be 0), or the error.
+
+#### Since
+
+OODOS 2.9
+
+#### Status
+
+**built**
+
 ## Group $10: video
 
 The OO-2's video card, in its own terms ([chapter 8](08-video.md) is the guide; the card's book is oo-2's
@@ -2228,7 +2522,9 @@ The OO-2's video card, in its own terms ([chapter 8](08-video.md) is the guide; 
 back. Every call but [`VID_INFO`](#os-1000) and [`VID_OPEN`](#os-1001) needs the display held by the caller, and
 returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). A **surface** is named by its number, `$0100`-`$011F` (the card's handle), and is the
-program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. Interface version 2,
+program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. From OODOS 2.9 a **font** the caller has open
+([group $05](#group-05-fonts)) may also stand where a layer's TILE or DRAWTEXT's font is named. Interface version 3
+(2 before OODOS 2.9: no fonts; 1 before S12e: no `VID_FLOAD`),
 whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
 but `VID_INFO` `E_NOTFOUND`, since no one holds the display. The card's own refusals come
 back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range or format `E_BADARG`; a handle
@@ -2381,7 +2677,9 @@ width times the format's bits, rounded up to 16 bits.
 
 #### Side effects
 
-The surface is the caller's: freed by [`VID_FREE`](#os-1004) or at its end, however it ends.
+The surface is the caller's: freed by [`VID_FREE`](#os-1004) or at its end, however it ends. (OODOS 2.9) If the card
+has no room for it, fonts the font manager keeps on the card unused ([group $05](#group-05-fonts)) are given up,
+those opened least recently first, until it has; `E_NOMEM` only when none is left to give.
 
 #### C
 
@@ -2580,7 +2878,7 @@ or not), and the call still returns 0: a map filled in without `VLW_MAP` leaves 
 | 6 | 2 | `VLB_FLAGS` | `VLF_ON` (1): the layer shown |
 | 8 | 2 | `VLB_CONFIG` | the card's CONFIG byte: a type `VLT_` (bits 2-0) and the `VCF_` bits |
 | 10 | 2 | `VLB_MAP` | a surface of the caller's, or 0 for none |
-| 12 | 2 | `VLB_TILE` | a surface of the caller's, or 0 for none |
+| 12 | 2 | `VLB_TILE` | a surface of the caller's, a font it has open ([`FNT_OPEN`](#os-0501), OODOS 2.9), or 0 for none |
 | 14 | 2 | `VLB_HSCROLL` | 0-1,023 |
 | 16 | 2 | `VLB_VSCROLL` | 0-1,023 |
 | 18 | 2 | `VLB_PALOFS` | 0-255 |
@@ -2597,7 +2895,7 @@ Carry clear, A 0. Everything is checked before anything is written, so a refused
 #### Errors
 
 `E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, the layer, a value out of its range); `E_NOTFOUND` (MAP or TILE not 0
-and not a surface of the caller's).
+and not a surface of the caller's; TILE not a font it has open either).
 
 #### Side effects
 
@@ -2610,7 +2908,7 @@ the next line drawn.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; a font as TILE OODOS 2.9 (interface 3)
 
 #### Status
 
@@ -2707,7 +3005,8 @@ X `$100C`. A/Y a pointer to a block, `VWB_SIZE` (10) bytes:
 
 The arguments are the card's ([chapter 8](08-video.md#drawing)). Each surface they name must be the caller's:
 FILL's and DRAWLINE's at +0, COPY's and BLIT's at +0 and +6, DRAWTEXT's at +0 and its font at +6, where 0 means the
-console's font.
+console's font (from OODOS 2.9, the one [`FNT_CONSOLE`](#os-0504) chose), and (OODOS 2.9) a font the caller has open
+([`FNT_OPEN`](#os-0501)) is taken as well as a surface of its own.
 
 #### Exit
 
@@ -2716,7 +3015,8 @@ Carry clear, A 0, once the card has done it (VSYNC: at the start of the next ver
 #### Errors
 
 `E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, an operation not listed, arguments too long or too short to hold the
-surfaces, or the card's refusal of a value); `E_NOTFOUND` (a surface not the caller's); `E_IO`.
+surfaces, or the card's refusal of a value); `E_NOTFOUND` (a surface not the caller's, or DRAWTEXT's font neither
+that nor a font it has open); `E_IO`.
 
 #### Side effects
 
@@ -2729,7 +3029,7 @@ A surface a command names is taken back from the aperture: [`VID_MAP`](#os-1005)
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; DRAWTEXT's font a font the caller has open OODOS 2.9 (interface 3)
 
 #### Status
 

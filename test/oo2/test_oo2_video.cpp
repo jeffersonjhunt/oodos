@@ -32,7 +32,7 @@ namespace
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr uint8_t PAUSE = 0x48;               // the USB keyboard's Pause/Break
     constexpr unsigned KERNEL_HANDLES = 3;        // the console's palette, font and text
-    constexpr uint16_t K_H_FONT = 0x41, K_H_TEXT = 0x42;
+    constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42; // (2.9: the font manager's FNT_BUILTIN)
     constexpr unsigned W = 640;
     // vidt.c's places and colours.
     constexpr unsigned RECT_X = 100, RECT_Y = 50, RECT_W = 64, ROW = 300, SCROLL = 100, SPR_X = 300, SPR_Y = 200;

@@ -118,6 +118,7 @@ namespace
             case 0x02: v = OS_IFACE_MEM; break;
             case 0x03: v = OS_IFACE_FS; break;
             case 0x04: v = OS_IFACE_PROC; break;
+            case 0x05: v = OS_IFACE_FNT; break; // (OODOS 2.9, the font manager)
             case 0x10: v = OS_IFACE_VID; break;
             case 0x11: v = OS_IFACE_SND; break;
             case 0x12: v = OS_IFACE_IN; break;
@@ -145,7 +146,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     // conditional's long and pointer.
     const std::string want[] = {
         "Hello from C\r\n",
-        "OODOS 2.9 beta build 57, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
+        "OODOS 2.9 beta build 58, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
         "block filled: " + std::to_string(14 + 2 * OS_GROUPS) + "\r\n",
         "a 4-byte block: error 0, filled 4, 2.9, build left 65535\r\n",

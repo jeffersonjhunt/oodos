@@ -37,7 +37,7 @@
         .include "kernel.inc"
 
 K_H_PAL         = $0040                ; the kernel's handles: the console's palette,
-K_H_FONT        = $0041                ;   its font,
+K_H_FONT        = FNT_BUILTIN          ;   its font (2.9: font.s's entry 0, the built-in),
 K_H_TEXT        = $0042                ;   its text surface,
 K_H_UPAL        = $0043                ;   the display's palette while a program holds it,
 K_H_USPR        = $0044                ;   and its sprite table
@@ -107,6 +107,7 @@ vd_irec:        .res    IH_REC         ;   and the handler's record, for irq_reg
 ; vid_init: the video card started by the kernel, the console's screen up on it (sc_on), or a line on COM1 saying why
 ; not (the console is then COM1's alone). A, X and Y changed.
 vid_init:
+        jsr     fnt_init               ; (2.9) the font manager's table: the built-in font the console's
         stz     sc_on
         stz     vd_up
         stz     vd_owner
@@ -262,6 +263,9 @@ con_regs:
         cpx     #REGS_SIZE
         bcc     :-
         A16
+        lda     fn_conh                ; (2.9) layer 0's font: the console's (FNT_CONSOLE), regs' K_H_FONT till now
+        ldy     #VIDEO_L0_TILE - VIDEO
+        sta     [vb],y                 ; low byte, then the high one, which takes it
         lda     sc_top
         and     #$00FF
         asl     a
@@ -476,6 +480,8 @@ vid_end:
         inx
         cpx     #VID_SURFACES
         bcc     @each
+        lda     vd_me                  ; (2.9) the fonts it had open closed
+        jsr     fnt_end
 @ret:   jmp     vd_unlock
 
 ; vd_close: the display given back: the console's registers (its palette, its text where it was, CTRL last), the
@@ -754,7 +760,7 @@ vid_alloc:
         .a8
 :       stx     vd_slot
         A16
-        txa
+@ask:   lda     vd_slot
         clc
         adc     #VID_SURF_FIRST
         sta     dp_cmd + DP_CR_ARGS    ; +0-1 the handle
@@ -776,7 +782,14 @@ vid_alloc:
         jsr     dp_hdr
         jsr     vd_do
         bcc     :+
-        jmp     vd_cerr
+        lda     dp_stat                ; (2.9) no room: a font the cache keeps unused given up, and asked again
+        cmp     #DP_E_MEMORY
+        bne     @cerr
+        A16
+        jsr     fn_giveway
+        bcc     @ask
+        A8
+@cerr:  jmp     vd_cerr
 :       ldx     vd_slot
         jsr     vd_caller
         sta     vs_own,x
@@ -1023,7 +1036,7 @@ vid_layer:
         and     #VLW_TILE
         beq     :+
         ldy     #VLB_TILE
-        jsr     vd_surf0
+        jsr     vd_tile0               ; (2.9, interface 3) or a font the caller has open
         LCS     @ret
 :       ;  The layer's registers: Y's base, its offset in the block plus $10 for layer 1.
         ldy     #VLB_LAYER
@@ -1281,14 +1294,15 @@ vid_draw:
         beq     @ok
         cmp     #DR_FONT
         bne     :+
-        lda     #6                     ; DRAWTEXT's font at +6: 0 is the console's
+        lda     #6                     ; DRAWTEXT's font at +6: 0 is the console's (2.9: FNT_CONSOLE's)
         tay
         lda     dp_cmd + DP_CR_ARGS,y
-        bne     @surf
-        lda     #K_H_FONT
+        bne     @font
+        lda     fn_conh
         sta     dp_cmd + DP_CR_ARGS,y
 @ok:    clc
         rts
+@font:  jmp     vd_font                ; (2.9, interface 3) a surface of the caller's, or a font it has open
 :       tay
         lda     dp_cmd + DP_CR_ARGS,y
 @surf:  jmp     vd_surf
@@ -1468,6 +1482,71 @@ vd_surf0:
         jmp     vd_surf
 :       clc
         rts
+
+; vd_tile0: (2.9, interface 3) as vd_surf0, for VID_LAYER's TILE: 0, a surface of the caller's, or a font it has open
+; (font.s's FNT_OPEN) for a text layer: the type the block gives it (VLW_CONFIG), else the one it has. Carry set and A
+; the error: E_NOTFOUND, or E_BADARG for a font on a layer that isn't text. A16 XY16; A, X and Y changed.
+vd_tile0:
+        .a16
+        .i16
+        lda     [vd_p],y
+        bne     :+
+        clc
+        rts
+:       pha
+        jsr     vd_surf
+        bcc     @ok
+        lda     1,s
+        jsr     fn_mine
+        bcs     @not
+        ldy     #VLB_WHICH             ; a font: the layer's type
+        lda     [vd_p],y
+        and     #VLW_CONFIG
+        beq     :+
+        ldy     #VLB_CONFIG
+        lda     [vd_p],y
+        bra     @type
+:       ldy     #VLB_LAYER
+        lda     [vd_p],y
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        clc
+        adc     #VIDEO_L0_CONFIG - VIDEO
+        tay
+        A8
+        lda     [vb],y
+        A16
+@type:  and     #$0007
+        cmp     #VLT_TEXT40 + 1        ; (VLT_TEXT80 0, VLT_TEXT40 1: carry clear for text)
+        pla                            ; (carry kept)
+        bcs     :+
+        rts
+:       lda     #E_BADARG
+        rts
+@ok:    pla
+        clc
+        rts
+@not:   pla
+        lda     #E_NOTFOUND
+        sec
+        rts
+
+; vd_font: A (16 bits) a surface of the caller's or a font it has open: carry clear; else carry set, A E_NOTFOUND.
+; A16 XY16; X and Y changed.
+vd_font:
+        .a16
+        .i16
+        pha
+        jsr     vd_surf
+        bcc     @yes
+        lda     1,s
+        jsr     fn_mine
+@yes:   pla                            ; (PLA's flags only: carry kept)
+        bcc     :+
+        lda     #E_NOTFOUND
+:       rts
 
 vd_ok:
         A16

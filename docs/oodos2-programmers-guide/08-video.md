@@ -16,9 +16,10 @@ OODOS starts the video card itself (the ROM's start is undone: everything the RO
 It makes three things of its own: the **console's palette** (its first 16 entries the PC's text colours, the rest
 black), the **console's font** (carried in `BOOT.BIN`: from OODOS 2.8 OO Term 8x16, derived from Terminus Font,
 under the SIL Open Font License 1.1, and before it IBM VGA 8x16, the ROM's font, under CC BY-SA 4.0, which a build
-may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
+may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md); from OODOS 2.9 the font manager's `$0200`, and the console may take
+another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version stays as it is (2) (a device group's is there whether or not its card is),
+console is COM1's alone; the video group's version stays as it is (3) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
@@ -72,7 +73,7 @@ own: the console's comes back at the close untouched.
 
 Two background layers, 0 behind 1, each set by [`VID_LAYER`](03-function-reference.md#os-1009): shown or not, its
 **CONFIG** byte (a type in bits 2-0 and the `VCF_` bits), the surfaces it reads (**MAP** and **TILE**, surfaces of
-the program's or 0), its scroll (**HSCROLL** and **VSCROLL**, 0-1,023 pixels) and **PALOFS**. `VLB_WHICH` says which of
+the program's or 0; from OODOS 2.9 a text layer's TILE may be a font the program has open, [chapter 10](10-fonts.md)), its scroll (**HSCROLL** and **VSCROLL**, 0-1,023 pixels) and **PALOFS**. `VLB_WHICH` says which of
 these a call changes, so a program can scroll without restating the rest. A call checks everything before it writes
 anything.
 
@@ -120,11 +121,13 @@ the card takes them, and comes back when the card has done it. The commands, the
 | `VOP_COPY` `$41` | +0 the source surface; +2 x; +4 y; +6 the destination surface; +8 x; +10 y; +12 the width; +14 the height |
 | `VOP_BLIT` `$42` | COPY's, then +16 the flags (the operation, a colour key, an I1 source expanded), +17 reserved, +18 the key, +20 the foreground, +22 the background |
 | `VOP_LINE` `$43` | +0 a surface; +2 x0; +4 y0; +6 x1; +8 y1; +10 the pixel value |
-| `VOP_TEXT` `$44` | +0 a surface; +2 x; +4 y; +6 a font surface (0: the console's font); +8 the font's height; +9 flags; +10 the foreground; +12 the background; +14 the characters' count; +15 the characters |
+| `VOP_TEXT` `$44` | +0 a surface; +2 x; +4 y; +6 a font surface, or (OODOS 2.9) a font the program has open (0: the console's font); +8 the font's height; +9 flags; +10 the foreground; +12 the background; +14 the characters' count; +15 the characters |
 | `VOP_VSYNC` `$50` | none: it comes back at the start of the next vertical blank |
 
 Each surface a command names must be the program's, but a `VOP_TEXT` font of 0, which OODOS makes the console's
-font. A command the card refuses comes back as an error ([errors](#errors)). C has two helpers over it,
+font, and (OODOS 2.9, interface 3) a `VOP_TEXT` font the program has open by
+[`FNT_OPEN`](03-function-reference.md#os-0501). The card draws each character 8 pixels wide and the height given
+at +8 high: a font's own height ([chapter 10](10-fonts.md#drawing-with-a-font)). A command the card refuses comes back as an error ([errors](#errors)). C has two helpers over it,
 `vid_fill()` and `vid_vsync()`:
 
 ```c

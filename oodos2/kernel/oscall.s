@@ -590,23 +590,27 @@ con_status:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-; Each group's operations (0: none yet: $05-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
+; Each group's operations (0: none yet: $06-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
 grp_n:          .word   8, 8, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
-                .res    2 * ($10 - $05)
+                .word   FNT_OPS                                               ; (2.9) $05, fonts
+                .res    2 * ($10 - $06)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(g_fs), .loword(g_proc)
-                .res    2 * ($10 - $05)
+                .word   .loword(g_fnt)
+                .res    2 * ($10 - $06)
                 .word   .loword(g_vid), .loword(g_snd)
                 .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
-                .res    2 * ($10 - $05)
+                .word   OS_IFACE_FNT
+                .res    2 * ($10 - $06)
                 .word   OS_IFACE_VID, OS_IFACE_SND
                 .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
         .assert (grp_ver - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
         .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
         .assert IN_OPEN = $1200 && TM_OPEN = $1300 && SIO_OPEN = $1400, error, "grp_n: S12a's groups at $12-$14"
         .assert VID_INFO = $1000, error, "grp_n: S12b's video at $10"
+        .assert FNT_INFO = $0500, error, "grp_n: 2.9's fonts at $05"
         .assert SND_INFO = $1100, error, "grp_n: S12c's sound at $11"
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
@@ -639,6 +643,7 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
+FNT_OPS         = (FNT_CACHE & $FF) + 1 ; (2.9) font.s's g_fnt
 VID_OPS         = (VID_FLOAD & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD)
 SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
 MEM_OPS         = (MEM_INFO & $FF) + 1  ; (S12f) memgrp.s's g_mem
