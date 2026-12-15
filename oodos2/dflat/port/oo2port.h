@@ -52,6 +52,7 @@ void dfp_fromscreen(void *bf, unsigned off, unsigned len);
 void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr); /* a rectangle one line, the new line blank */
 void dfp_poll(void);                    /* the input device's events taken in: once a pass of collect_events */
 void dfp_waitmouse(void);               /* until the mouse's buttons are up, as the card has them (WAITMOUSE) */
+void dfp_waitinput(void);               /* until a key or a click (a help definition's box: helpbox.c) */
 int dfp_ticks(void);                    /* the 18.2 Hz ticks since the last call, for D-Flat's timers */
 void dfp_idle(void);                    /* nothing to do: asleep until input, a timer or the cursor's blink */
 unsigned long dfp_blink_ms(void);       /* the milliseconds until the cursor's blink changes, or ~0 if it doesn't */

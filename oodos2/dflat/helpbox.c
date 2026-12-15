@@ -636,7 +636,14 @@ static void DisplayDefinition(WINDOW wnd, char *def)
                 SendMessage(dwnd,ADDTEXT,(PARAM)hline,0);
             }
             SendMessage(dwnd, SHOW_WINDOW, 0, 0);
+#ifdef OODOS2
+            /* (the OO-2's port, oodos#60) WAITKEYBOARD waited for the
+               key that opened the box to be let go, which the port can't
+               see: the box stays until a key or a click instead */
+            dfp_waitinput();
+#else
             SendMessage(NULL, WAITKEYBOARD, 0, 0);
+#endif
             SendMessage(NULL, WAITMOUSE, 0, 0);
             SendMessage(dwnd, CLOSE_WINDOW, 0, 0);
         }

@@ -42,6 +42,7 @@ namespace
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
     constexpr unsigned W = 640;
+    const std::string IN_USE = "  (the console's, a program's or the built-in); "; // FONT -R's and -I's second line
 
     bool has(const std::string &o, const std::string &line)
     {
@@ -516,13 +517,17 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
 
     // The console's font: not removed, not replaced; nor the built-in.
     o = m.run("FONT -R My Font 8x16");
-    CHECK(has(o, "FONT: My Font 8x16: in use (the console's, a program's or the built-in); not removed"));
+    CHECK(has(o, "FONT: My Font 8x16: in use"));
+    CHECK(has(o, IN_USE + "not removed"));
     o = m.run("FONT -R My Font");
-    CHECK(has(o, "FONT: My Font 8x16: in use (the console's, a program's or the built-in); not removed"));
+    CHECK(has(o, "FONT: My Font 8x16: in use"));
+    CHECK(has(o, IN_USE + "not removed"));
     o = m.run("FONT -I SYSTEM:/System/Fonts/VGA/8x16.PSF My Font");
-    CHECK(has(o, "FONT: My Font 8x16: in use (the console's, a program's or the built-in); not replaced"));
+    CHECK(has(o, "FONT: My Font 8x16: in use"));
+    CHECK(has(o, IN_USE + "not replaced"));
     o = m.run("FONT -R OO Term");
-    CHECK(has(o, "FONT: OO Term 8x16: in use (the console's, a program's or the built-in); not removed"));
+    CHECK(has(o, "FONT: OO Term 8x16: in use"));
+    CHECK(has(o, IN_USE + "not removed"));
 
     // Once the console has another font: replaced by another file (the next open reads it, not the copy on the card),
     // then the size removed, then the family.
@@ -543,6 +548,32 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     CHECK(lacks(o, "My Font"));
     o = m.run("FONT -R My Font");
     CHECK(has(o, "FONT: My Font: not installed (FONT lists the fonts)"));
+}
+
+// FONT -R's refusal of a font in use (oodos#59) fits the 80-column screen with the longest family it can be said for:
+// 31 characters, the most FONT -I takes and the most a font on the card keeps of its name (struct fnt_held's). Its
+// words on two lines, neither wider than 80.
+TEST(font_r_s_in_use_refusal_fits_80_columns_with_the_longest_family)
+{
+    Apps m;
+    const std::string fam(31, 'W');
+    std::string o = m.run("MKDIR SYSTEM:/System/Fonts/" + fam);
+    o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF SYSTEM:/System/Fonts/" + fam);
+    o = m.run("FONT " + fam);
+    CHECK(lacks(o, "FONT: "));
+    o = m.run("FONT -R " + fam);
+    CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
+    CHECK(has(o, IN_USE + "not removed"));
+    size_t at = o.find("FONT: " + fam);
+    REQUIRE(at != std::string::npos);
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        const size_t end = o.find("\r\n", at);
+        REQUIRE(end != std::string::npos);
+        CHECK_MSG(end - at <= 80, o.substr(at, end - at));
+        at = end + 2;
+    }
+    o = m.run("FONT OO Term");
 }
 
 int main()

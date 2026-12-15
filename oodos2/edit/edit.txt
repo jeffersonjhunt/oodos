@@ -291,8 +291,7 @@ highlighted the same as references. When you select
 the definition, a window displays in the upper left
 corner of the desktop. The window contains the
 definition of the selected term and stays in view
-until you release the Enter key or the mouse
-button.
+until you press a key or click the mouse.
 
 Command Buttons on the Help Windows
 -----------------------------------

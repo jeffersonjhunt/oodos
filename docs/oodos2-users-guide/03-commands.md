@@ -495,8 +495,8 @@ fonts)`; `FONT: family WxH: the console needs a font 8 wide`; `FONT: family WxH:
 system refuses); `FONT: family WxH: larger than the card's text cell, 8x16`; `FONT: family WxH: no such device (its
 card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FONT: file: not a font OODOS loads`
 (`-I` given a file that isn't a font); `FONT: family: a new family needs its licence (FONT -I file family
-licence-file)`; `FONT: family WxH: in use (the console's, a program's or the built-in); not removed` (or `not
-replaced`); `FONT: word? (-L, -P, -C, -I or -R)`.
+licence-file)`; `FONT: family WxH: in use`, with `(the console's, a program's or the built-in); not removed` (or
+`not replaced`) on the line under it; `FONT: word? (-L, -P, -C, -I or -R)`.
 
 #### Since
 

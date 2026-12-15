@@ -507,6 +507,15 @@ static int in_use(unsigned w, unsigned h)
     return 0;
 }
 
+/* (OODOS 2.9) tbuf's font in use, so not changed (`what`, "not removed"): two lines, each within 80 columns for any
+ * family FONT takes (the first 75 at most, with FNT_NAME_MAX's 55 characters and a size of 5; one line was 81 with
+ * a family of 4). */
+static void in_use_said(const char *what)
+{
+    say_bad("FONT: ", tbuf, ": in use");
+    say_bad("  (the console's, a program's or the built-in); ", what, "");
+}
+
 /* (OODOS 2.9) The file at path checked as the kernel loads a font (a PSF2 header, version 0, at least 256 glyphs of
  * height x its rows' bytes, the file long enough for them): 0 and its cell in *w and *h, or E_BADFONT, or the error
  * reading it. */
@@ -650,7 +659,7 @@ static void install(char *a)
         return;
     }
     if (in_use(w, h)) {
-        say_bad("FONT: ", tbuf, ": in use (the console's, a program's or the built-in); not replaced");
+        in_use_said("not replaced");
         return;
     }
     if (newfam && (e = fs_mkdir(path)) != 0) {
@@ -694,7 +703,7 @@ static void remove_font(char *a)
         return;
     }
     if (in_use(w, h)) {
-        say_bad("FONT: ", tbuf, ": in use (the console's, a program's or the built-in); not removed");
+        in_use_said("not removed");
         return;
     }
     if (w) {

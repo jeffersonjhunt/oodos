@@ -457,6 +457,56 @@ void dfp_idle(void)
     }
 }
 
+/* WAITKEYBOARD as a help definition's box uses it (helpbox.c's DisplayDefinition): until a key is typed or a mouse
+ * button pressed, asleep meanwhile. On the PC it waited for the key that opened the box to be let go, the
+ * box shown while it was held; the port has no key port to watch, so the box stays until the next key or click
+ * instead. Keys typed before it showed are dropped (as clearBIOSbuffer did); the key that closes it is taken, and a
+ * click's button waited up for, so that what closes the box does nothing else. A button held when it showed (the
+ * click that opened it) is let go first, without closing it.
+ *
+ * Asleep in IN_WAIT as dfp_idle is, but for the cursor's blink alone: D-Flat's timers aren't counted down meanwhile
+ * (message.c does that, a pass at a time), so dfp_idle, which wakes for the soonest of them, would find it due at
+ * once and only yield, the CPU never given up. */
+static void wait_input(void)
+{
+    unsigned long ms = dfp_blink_ms();
+
+    if (ms > IDLE_MS)
+        ms = IDLE_MS;
+    dfp_sync();
+    if (!opened || no_wait || ev_at != ev_n)
+        proc_yield();
+    else if (in_wait((unsigned)ms, 0) == E_NOFUNC) {
+        no_wait = 1;
+        proc_yield();
+    }
+}
+
+void dfp_waitinput(void)
+{
+    unsigned held = buttons & 3;
+
+    kq_out = kq_in;
+    while (opened) {
+        dfp_poll();
+        if (kq_in != kq_out) {
+            kq_out = kq_in;
+            break;
+        }
+        if ((buttons & 3) & ~held) {
+            while (opened && (buttons & 3)) {
+                dfp_poll();
+                if (buttons & 3)
+                    wait_input();
+            }
+            kq_out = kq_in;
+            break;
+        }
+        held = buttons & 3;
+        wait_input();
+    }
+}
+
 /* ---- console.c's last: Alt+ keys back to their letters ---- */
 
 static int altconvert[] = {
