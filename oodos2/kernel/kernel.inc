@@ -24,12 +24,12 @@
 
 ; --- the version (D12): 2.10 beta, the next release while it is made, with a build number --------------------------
 .define OS_TITLE "OODOS 2.10"
-OS_BUILD        = 62                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62)
+OS_BUILD        = 63                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.10, its beta (a byte each: A $020A, not $0210)
 OS_MINOR        = 10
 OS_PATCH        = 0                    ; OSV_PATCH (2.3.1: 1; 2.5.1: 1; 2.6.1: 1)
 OS_DEV          = 1                    ; 1: a pre-release, "beta" (the owner, 2026-12-11; oocs docs/releases.md): the
-                                       ;   banner says "OODOS 2.10 beta build 62" and OS_VERSION sets OSVF_DEV. 0 in a
+                                       ;   banner says "OODOS 2.10 beta build 63" and OS_VERSION sets OSVF_DEV. 0 in a
                                        ;   release, which drops "beta" and clears the flag: preparing one sets this to 0
                                        ;   (2.7, the release: 0, build 49; 2.8, the release: 0, build 56; 2.9, the release: 0, build 61)
 
@@ -526,6 +526,15 @@ DP_TIMEOUT      = $FF                  ; dp_stat: no answer within 1 s
 LK_GUARD        = $FFFF                ; (P6c) dp.s's lk_call: not taken, the caller's guard changed (never an error code)
 DP_EV_ROOM      = DP_ER_HDR + 248      ; an event's bytes kept: the longest there is
 
+; --- (2.10) the console's scrollback (console.s; video.s makes its handles, kbd.s takes its keys) -------------------
+K_H_TEXT        = $0042                ; video.s's handles: the console's text surface (the screen),
+K_H_HIST        = $0045                ;   the scrollback's lines kept, a ring of SB_ROWS rows,
+K_H_VIEW        = $0046                ;   the view of them, the 30 rows layer 0 shows while looking back,
+K_H_BAR         = $0047                ;   and layer 1's text, the bar on its top row, held through the aperture
+SB_ROWS         = 1000                 ; the lines kept (160 bytes each, on the card)
+SB_PAGE         = 29                   ; a page back or forward (Shift+PgUp, Shift+PgDn): the rows the bar leaves
+SB_TEXT_SIZE    = 80 * 30 * 2          ; a text surface's cells: the screen's, the view's, the bar's
+
 ; --- a register bit backplane.inc doesn't name -------------------------------------------------------------------
 UART_LSR_TEMT   = $40                  ; LSR: the transmitter empty, its last bit sent
 UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's deltas: COM2's CTS under flow control)
@@ -598,6 +607,9 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .globalzp dv_p, dv_q
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
 .global kb_event, con_clear                                              ; (2.8) kbd.s, console.s
+.global sb_run, sb_off, sb_up, sb_req, sb_end, sb_back, con_forget       ; (2.10) console.s: the scrollback
+.globalzp sb_bar
+.global dp_kind, dp_nosl                                                 ; (2.10) dp.s, for console.s
 .global in_wait                                                              ; (interface 4) input.s
 .global in_kinds, in_flags, in_sound                                                 ; (S12e) input.s
 .global tm_open, tm_close, tm_getms, tm_ticks, tm_sleep, tm_info, tm_end

@@ -38,7 +38,8 @@
 
 K_H_PAL         = $0040                ; the kernel's handles: the console's palette,
 K_H_FONT        = FNT_BUILTIN          ;   its font (2.9: font.s's entry 0, the built-in),
-K_H_TEXT        = $0042                ;   its text surface,
+                                       ;   its text surface (kernel.inc's K_H_TEXT, $0042, with (2.10) the
+                                       ;   scrollback's K_H_HIST, K_H_VIEW and K_H_BAR, $0045-$0047),
 K_H_UPAL        = $0043                ;   the display's palette while a program holds it,
 K_H_USPR        = $0044                ;   and its sprite table
 K_PAL_SIZE        = 512                  ; 256 entries of 2 bytes
@@ -177,12 +178,13 @@ vid_init:
         jsr     dp_hdr
         jsr     vd_do
         LCS     @fail
-        ;  The console's palette, held through the aperture, its first 16 entries the PC's text colours.
+        ;  The console's palette, held through the aperture, its first 16 entries the PC's text colours, (2.10) the
+        ;  next 16 the scrollback's bar's.
         ldx     #K_H_PAL
         ldy     #K_PAL_SIZE
         lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
         jsr     vd_alloc
-        bcs     @fail
+        LCS     @fail
         ldx     #K_H_PAL
         jsr     vd_host
         bcs     @fail
@@ -195,7 +197,7 @@ vid_init:
 :       lda     palette,y
         sta     [vd_ap],y
         iny
-        cpy     #K_PALETTE_BYTES
+        cpy     #K_CONPAL_BYTES        ; (2.10) and the scrollback's bar's slice
         bcc     :-
         ;  The font, copied in through the aperture, then let go of: the display reads it by its handle.
         ldx     #K_H_FONT
@@ -231,6 +233,7 @@ vid_init:
         dex
         bpl     :-
         jsr     scr_clear
+        jsr     vd_sbinit              ; (2.10) the scrollback's handles: without them, no scrollback
         jsr     con_regs               ; shown: layer 0 the text over the font, the display on
         lda     #$80
         sta     vd_up
@@ -245,6 +248,49 @@ vid_init:
         jsr     k_puts
         ldx     #.loword(s_alone)
         jmp     k_puts
+
+; vd_sbinit: (2.10) console.s's scrollback's handles made: the ring of the lines kept (K_H_HIST, SB_ROWS rows, card
+; memory alone: MEM_COPY fills it and reads it), the view (K_H_VIEW, 30 rows, the same) and the bar's text (K_H_BAR,
+; cleared, so every cell is colour 0 and transparent, held through the aperture: sb_bar), then sb_up. A refusal
+; leaves the console without a scrollback, as before 2.10. A, X and Y changed.
+vd_sbinit:
+        .a8
+        .i16
+        A16
+        lda     #K_H_HIST              ; MEM_ALLOC by hand: the ring is past 64 KB
+        sta     dp_cmd + DP_CR_ARGS
+        lda     #.loword(SB_ROWS * 160)
+        sta     dp_cmd + DP_CR_ARGS + 2
+        lda     #.hiword(SB_ROWS * 160)
+        sta     dp_cmd + DP_CR_ARGS + 4
+        stz     dp_cmd + DP_CR_ARGS + 6 ; (no flags, +7 0)
+        A8
+        lda     #DP_MEM_ALLOC
+        ldx     #8
+        jsr     dp_hdr
+        jsr     vd_do
+        bcs     @ret
+        ldx     #K_H_VIEW
+        ldy     #SB_TEXT_SIZE
+        lda     #0
+        jsr     vd_alloc
+        bcs     @ret
+        ldx     #K_H_BAR
+        ldy     #SB_TEXT_SIZE
+        lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
+        jsr     vd_alloc
+        bcs     @ret
+        ldx     #K_H_BAR
+        jsr     vd_host
+        bcs     @ret
+        ldx     #2
+:       lda     vd_ap,x
+        sta     sb_bar,x
+        dex
+        bpl     :-
+        lda     #$80
+        sta     sb_up
+@ret:   rts
 
 ; con_regs: the console's screen on the card's registers: its palette, the border black, layer 0 the console's text
 ; over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming nothing, then
@@ -647,11 +693,11 @@ vid_open:
         dex
         bpl     :-
         stz     vd_q + 3
-        ldy     #0                     ; the console's colours, to start with
-:       lda     [vd_q],y
+        ldy     #0                     ; the console's colours, to start with (2.10: its first 16, the rest 0 as
+:       lda     [vd_q],y               ;   the console's were before its bar's slice)
         sta     [vd_ap],y
         iny
-        cpy     #K_PAL_SIZE
+        cpy     #K_PALETTE_BYTES
         bcc     :-
         ldx     #K_H_USPR
         ldy     #K_SPR_SIZE
@@ -696,6 +742,7 @@ vid_open:
         lda     sc_on
         sta     vd_scr
         stz     sc_on                  ; the console COM1's alone
+        jsr     sb_off                 ; (2.10) not looking back: the screen it gives back is the console's end
         jsr     cl_drop
         jmp     vd_ok
 @undo2: lda     dp_stat
@@ -1719,6 +1766,11 @@ OREGS_SIZE      = * - oregs
 palette:        .word   $0000, $000A, $00A0, $00AA, $0A00, $0A0A, $0A50, $0AAA
                 .word   $0555, $055F, $05F5, $05FF, $0F55, $0F5F, $0FF5, $0FFF
 K_PALETTE_BYTES   = * - palette
+; (2.10) The second slice, entries 16-31, layer 1's with PALOFS 1 for console.s's scrollback bar: the PC's colours
+; again but 1, black, since a colour of 0 is transparent: black on cyan is 1 on 3, the keys red 4.
+                .word   $0000, $0000, $00A0, $00AA, $0A00, $0A0A, $0A50, $0AAA
+                .word   $0555, $055F, $05F5, $05FF, $0F55, $0F5F, $0FF5, $0FFF
+K_CONPAL_BYTES    = * - palette
 
 ; The console's font, the one the Makefile's CONSOLE_FONT chose, copied into the build as console.fnt: by default
 ; OO Term 8x16 (oodos2/fonts/ooterm/ooterm16.bin, derived from Terminus Font 4.48 by Dimitar Zhekov, under the SIL Open Font

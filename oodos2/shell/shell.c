@@ -385,6 +385,7 @@ static unsigned read_line(void)
                 oflush();
                 if (con_clear())
                     outnl();                /* (a kernel before 2.8: on a new line instead) */
+                con_forget();               /* (OODOS 2.10) and the scrollback emptied, as CLEAR does */
             } else {
                 outnl();
                 sh_status(0);

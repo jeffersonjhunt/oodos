@@ -29,7 +29,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
 | 3 | 1 | `OSV_MINOR` | its minor: 10 in 2.10 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.10 beta build 62). Clear in a release |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.10 beta build 63). Clear in a release |
 | 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1 and 2.6.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
@@ -342,8 +342,17 @@ OODOS 2.0
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
 Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
 program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
-version 4 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
-[`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107)).
+version 5 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
+[`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107); 4 before OODOS
+2.10: no [`CON_FORGET`](#os-0108)).
+
+**Looking back** (OODOS 2.10): the lines that scroll off the screen's top are kept on the video card, the last 1,000,
+and the user looks back at them with Shift and Page Up, Page Down, Up or Down on the USB keyboard (the User's Guide,
+chapter 1, "Looking back"). The kernel does it itself, only while the screen is the console's and no program that
+opened the input device with `INO_TAKE` ([`IN_OPEN`](#os-1200)) is the foreground: then those four keys, and Esc
+while looking back, never reach a program; any other key ends the looking back and comes to the program as ever. A
+program that holds the display ([`VID_OPEN`](#os-1001)) or takes the keys gets every key as before. Output while the
+user looks back goes on the screen out of sight; the view doesn't move.
 
 **The streams** (OODOS 2.3): a program's output, errors and input are each the console unless redirected to a file,
 by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-programs.md#standard-streams)). The entries
@@ -594,7 +603,9 @@ The screen's text cleared, every row blank in the console's colours, and its cur
 line written by [`CON_WRITE`](#os-0103) does, whole, never inside another program's line. While a program holds the
 display ([`VID_OPEN`](#os-1001)) the screen isn't the console's, so only COM1 is sent the sequence. With the output
 stream a file it does nothing: a file can't be cleared. `CON_OUT` of a form feed (`$0C`) still shows nothing. The
-shell's `CLS` and `CLEAR`, and ^L at its prompt.
+rows the screen showed are kept with the lines to look back at (OODOS 2.10), and the view, if the user was looking
+back, goes back to the end; [`CON_FORGET`](#os-0108) throws them away. The shell's `CLS` and `CLEAR`, and ^L at its
+prompt.
 
 #### C
 
@@ -650,7 +661,9 @@ and sends nothing. The card's repeat of a held arrow or Delete sends the sequenc
 whole, or, if the queue hasn't room for all of it, not at all, counted as one key lost ([`OS_STATUS`](#os-0004)).
 COM1's bytes are never changed: a terminal on it sends the same sequences itself. A program reads a sequence's bytes
 from `CON_IN` one at a time; they are in the queue together, so it may wait a few milliseconds after an `ESC` to tell
-the Escape key alone from a sequence, as the shell does.
+the Escape key alone from a sequence, as the shell does. (OODOS 2.10) While the screen is the console's, Shift with Page
+Up, Page Down, Up and Down are the kernel's, for looking back ([the group's text](#group-01-the-console)), and send
+nothing.
 
 #### C
 
@@ -660,6 +673,40 @@ error: `E_BADARG`, or `E_NOFUNC` before OODOS 2.8.
 #### Since
 
 OODOS 2.8 (group `$01`'s interface 4)
+
+#### Status
+
+**built**
+
+<a id="os-0108"></a>
+### $0108 CON_FORGET: throw away the lines kept to look back at
+
+#### Entry
+
+X `$0108`.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+The lines kept from the screen's scroll, to look back at, are thrown away: Shift+Page Up then has nothing to show
+until more lines scroll off. If the user was looking back, the view goes back to the end. The screen itself and COM1
+are untouched; with no video card, or none kept, it does nothing. Any process may call it; the output stream's being a
+file makes no difference. The shell's `CLEAR` and ^L call it after [`CON_CLEAR`](#os-0106).
+
+#### C
+
+`unsigned con_forget(void)`: 0, or `E_NOFUNC` before OODOS 2.10.
+
+#### Since
+
+OODOS 2.10 (group `$01`'s interface 5)
 
 #### Status
 

@@ -1,0 +1,317 @@
+/**
+ * @file test_oo2_scrollback.cpp
+ * @brief OODOS 2.10's console scrollback (oodos issue 28, console.s): the lines that scroll off the screen kept on the
+ * video card, looked back at with the USB keyboard's Shift+PgUp, Shift+PgDn, Shift+Up and Shift+Down, Esc or any
+ * other key back to the end; on the console only, never while a program holds the display.
+ * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
+ *
+ * Booted from progcard.img to the shell's prompt (kernel_rig.h); keys typed on the USB card's keyboard by the test
+ * API's usb_key(). What the screen shows is the rig's screen_text(), which reads layer 0's text through its MAP and
+ * VSCROLL: the screen's text surface at the end, the view while looking back. The bar is layer 1's top row, read from
+ * its handle. Lines come from LINES.816 (progs/lines.c: a line is 207 characters, so three rows on the screen, the
+ * third ending in its number) and from the shell's DIR.
+ *
+ * With OODOS_SHOTS set to a folder, the cases also write the frames of the four states there as PPM files (the end,
+ * a page back, the oldest line kept, new lines below while looking back), for a person to look at; nothing is
+ * checked against them.
+ */
+
+#include "kernel_rig.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+using namespace oodos_rig;
+
+namespace
+{
+    const std::string PROGCARD = OODOS_PROGCARD;
+    constexpr uint8_t VIDEO_MODULE = 9;
+    // HID usages (the keyboard page): left Shift, Esc, the page keys and the arrows, Pause (Break).
+    constexpr uint8_t LEFT_SHIFT = 0xE1, ESC = 0x29, PAGE_UP = 0x4B, PAGE_DOWN = 0x4E, UP = 0x52, DOWN = 0x51;
+    constexpr uint8_t PAUSE = 0x48;
+    constexpr uint16_t K_H_TEXT = 0x42, K_H_VIEW = 0x46, K_H_BAR = 0x47; // kernel.inc's
+    constexpr unsigned ROWS = 30, COLS = 80, W = 640, H = 480;
+    // The card's registers (oo-2's hw/design.md): CTRL, and layer 0's MAP.
+    constexpr uint16_t CTRL = 0x00, L0_MAP = 0x11;
+    constexpr uint8_t CTRL_L1 = 0x04;
+
+
+    std::vector<std::string> rows_of(const std::string &s)
+    {
+        std::vector<std::string> v;
+        size_t at = 0;
+        for (size_t nl; (nl = s.find('\n', at)) != std::string::npos; at = nl + 1)
+            v.push_back(s.substr(at, nl - at));
+        return v;
+    }
+
+    /// The kit booted from progcard.img to the shell's prompt.
+    struct Console : Boot
+    {
+        Console() : Boot(card_media(PROGCARD))
+        {
+            REQUIRE(prompt(*this));
+        }
+
+        ooe::emu::DpCard &card() const
+        {
+            ooe::emu::DpCard *c = rig.dp_card(VIDEO_MODULE);
+            REQUIRE(c != nullptr);
+            return *c;
+        }
+        /// A few frames on, so the frame and the registers show what the last vertical blank latched.
+        void frames()
+        {
+            const uint64_t f = rig.session().video_frames();
+            while (rig.session().video_frames() < f + 3)
+                rig.run_for(ms(5));
+        }
+        /// A key pressed and let go on the USB keyboard, Shift held round it if `shift`, then time for the console
+        /// to act on it and a frame to show it.
+        void key(uint8_t usage, bool shift = false)
+        {
+            REQUIRE((!shift || rig.usb_key(LEFT_SHIFT, true)) && rig.usb_key(usage, true) &&
+                    rig.usb_key(usage, false) && (!shift || rig.usb_key(LEFT_SHIFT, false)));
+            rig.run_for(ms(50));
+            frames();
+        }
+        /// The screen's rows as layer 0 shows them.
+        std::vector<std::string> screen() const { return rows_of(rig.screen_text()); }
+        /// Layer 0 shows the view (looking back), and layer 1 the bar.
+        bool looking() const
+        {
+            const ooe::emu::DpCard &c = card();
+            return (c.peek(L0_MAP) | c.peek(L0_MAP + 1) << 8) == K_H_VIEW && (c.peek(CTRL) & CTRL_L1);
+        }
+        /// Layer 0 shows the screen's text surface, layer 1 off: the end, as before 2.10.
+        bool at_end() const
+        {
+            const ooe::emu::DpCard &c = card();
+            return (c.peek(L0_MAP) | c.peek(L0_MAP + 1) << 8) == K_H_TEXT && c.peek(CTRL) == 0x03;
+        }
+        /// The bar's words: layer 1's top row.
+        std::string bar() const
+        {
+            const std::vector<uint8_t> b = card().handle_read(K_H_BAR, 0, COLS * 2);
+            std::string s;
+            for (size_t i = 0; i < b.size(); i += 2)
+                s += b[i] >= 0x20 && b[i] < 0x7F ? static_cast<char>(b[i]) : '.';
+            s.erase(s.find_last_not_of(' ') + 1);
+            return s;
+        }
+        /// With OODOS_SHOTS set: the last frame as <folder>/<name>.ppm.
+        void shot(const char *name)
+        {
+            const char *dir = std::getenv("OODOS_SHOTS");
+            if (!dir || !*dir)
+                return;
+            const uint32_t *f = rig.session().video_frame();
+            REQUIRE(f != nullptr);
+            const std::string path = std::string(dir) + "/" + name + ".ppm";
+            FILE *o = std::fopen(path.c_str(), "wb");
+            REQUIRE(o != nullptr);
+            std::fprintf(o, "P6\n%u %u\n255\n", W, H);
+            for (unsigned i = 0; i < W * H; ++i)
+            {
+                const uint8_t px[3] = {static_cast<uint8_t>(f[i]), static_cast<uint8_t>(f[i] >> 8),
+                                       static_cast<uint8_t>(f[i] >> 16)};
+                std::fwrite(px, 1, 3, o);
+            }
+            std::fclose(o);
+        }
+        /// `line` run at the prompt and the prompt waited for.
+        void run(const std::string &line)
+        {
+            command(*this, line);
+            REQUIRE(prompt(*this));
+            frames();
+        }
+    };
+
+    bool has(const std::string &s, const std::string &what)
+    {
+        const bool got = s.find(what) != std::string::npos;
+        if (!got)
+            std::printf("  no \"%s\" in \"%s\"\n", what.c_str(), s.c_str());
+        return got;
+    }
+} // namespace
+
+// The keys move the view and come back: Shift+PgUp shows the page before the screen (its last row the screen's first,
+// the bar saying how far back), Shift+Up and Shift+Down a line, Shift+PgDn back to the end; at the oldest line kept the
+// bar says so; Esc goes back to the end from anywhere. Guards a view off by a row or a page, the ring read in the wrong
+// place, and a way back that leaves the view or the bar showing.
+TEST(the_keys_move_the_view_and_come_back_to_the_end)
+{
+    Console m;
+    m.run("DIR /System/Commands");
+    m.run("LINES A 12");
+    CHECK(m.at_end());
+    m.shot("1-the-end");
+    const std::vector<std::string> live = m.screen();
+    REQUIRE(live.size() == ROWS);
+
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    m.shot("2-a-page-back");
+    const std::vector<std::string> page = m.screen();
+    REQUIRE(page.size() == ROWS);
+    CHECK(page[ROWS - 1] == live[0]);          // a page back: 29 rows, the screen's first row last
+    CHECK(page[ROWS - 2] != live[0]);
+    CHECK(has(m.bar(), " 29 of "));
+    CHECK(has(m.bar(), " lines back"));
+    CHECK(has(m.bar(), "Esc the end"));
+
+    m.key(UP, true);
+    REQUIRE(m.looking());
+    const std::vector<std::string> up = m.screen();
+    for (unsigned r = 0; r + 1 < ROWS; ++r)
+        CHECK(up[r + 1] == page[r]);           // a line further back: every row one down
+    CHECK(has(m.bar(), " 30 of "));
+    m.key(DOWN, true);
+    CHECK(m.screen() == page);
+
+    m.key(PAGE_DOWN, true);                    // forward a page: the end
+    CHECK(m.at_end());
+    CHECK(m.screen() == live);
+
+    // Back as far as it goes: the oldest line kept, the boot's first on the screen.
+    for (unsigned i = 0; i < 40 && m.bar().find("the oldest line kept") == std::string::npos; ++i)
+        m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    CHECK(has(m.bar(), "the oldest line kept (up to 1,000)"));
+    m.shot("3-the-oldest-line");
+    const std::vector<std::string> oldest = m.screen();
+    m.key(UP, true);
+    CHECK(m.screen() == oldest);               // no further back
+    CHECK(has(oldest[0] + oldest[1], "OODOS"));
+
+    m.key(ESC);                                // Esc: the end, from anywhere
+    CHECK(m.at_end());
+    CHECK(m.screen() == live);
+}
+
+// Esc and Shift's keys are the scrollback's while it looks back and while a program reads the console: KEYS (CON_IN)
+// gets neither Esc nor Shift+Up's character; any other key goes back to the end and still reaches the program. Guards
+// the keys leaking to the program, or a key lost on the way back.
+TEST(esc_is_taken_and_any_other_key_goes_back_and_reaches_the_program)
+{
+    Console m;
+    m.run("LINES A 12");
+    command(m, "KEYS");
+    REQUIRE(m.until("keys: ready\r\n"));
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    m.key(UP, true);                           // (the card's character for Up, $0B, taken with it)
+    m.key(ESC);
+    CHECK(m.at_end());
+    REQUIRE(m.rig.type_usb("a"));
+    REQUIRE(m.until("41 "));
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    REQUIRE(m.rig.type_usb("b"));              // any other key: the end, and the key the program's
+    REQUIRE(m.until("42 "));
+    m.frames();
+    CHECK(m.at_end());
+    REQUIRE(m.rig.type_usb("."));
+    REQUIRE(m.until("keys: end\r\n"));
+    CHECK(m.said("keys: ready\r\n41 42 2E \r\nkeys: end\r\n")); // no 1B, no 0B
+}
+
+// A program that holds the display gets Shift's keys as it always did: VIDT, waiting for a key at each step, takes
+// Shift+Up's character and goes on, and no view or bar is put on its screen; given back, the console is at its end.
+// Guards the scrollback taking EDIT's or BASIC's keys, or drawing over a program's screen.
+TEST(a_program_holding_the_display_gets_the_keys_as_ever)
+{
+    Console m;
+    m.run("LINES A 12");
+    command(m, "VIDT draw");
+    REQUIRE(m.until("vidt: filled\r\n"));
+    m.frames();
+    const uint8_t ctrl = m.card().peek(CTRL);
+    m.key(PAGE_UP, true);                      // (no character: VIDT sees nothing, as before)
+    CHECK(m.card().peek(CTRL) == ctrl);
+    CHECK((m.card().peek(L0_MAP) | m.card().peek(L0_MAP + 1) << 8) != K_H_VIEW);
+    m.key(UP, true);                           // Shift+Up's character: VIDT's key
+    REQUIRE(m.until("vidt: palette\r\n"));
+    CHECK(m.card().peek(CTRL) == ctrl);
+    REQUIRE(m.rig.usb_key(PAUSE, true) && m.rig.usb_key(PAUSE, false)); // Break: the display given back
+    REQUIRE(prompt(m));
+    m.frames();
+    CHECK(m.at_end());
+    m.key(PAGE_UP, true);                      // the console's again: its scrollback works
+    CHECK(m.looking());
+    m.key(ESC);
+    CHECK(m.at_end());
+}
+
+// CLS clears the screen and keeps the scrollback, what the screen showed among it; CLEAR and ^L empty it. Guards the
+// lines kept thrown away by CLS, or kept by CLEAR.
+TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
+{
+    Console m;
+    m.run("LINES A 12");
+    m.run("CLS");
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    std::string back;
+    for (const std::string &r : m.screen())
+        back += r + "\n";
+    CHECK(has(back, "lines A: done"));         // the screen's last lines, kept by CLS
+    m.key(ESC);
+    CHECK(m.at_end());
+
+    m.run("CLEAR");
+    m.key(PAGE_UP, true);
+    CHECK(m.at_end());                         // nothing kept: nothing to look back at
+
+    m.run("LINES A 12");
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    m.key(ESC);
+    m.rig.type("\x0c");                        // ^L at the prompt
+    m.rig.run_for(ms(200));
+    m.frames();
+    m.key(PAGE_UP, true);
+    CHECK(m.at_end());
+}
+
+// Output while looking back doesn't move the view: LINES prints without end, the view stays as it was, and the bar
+// says new lines came below; Esc shows the screen, the newest lines on it. Guards the view following the output, or
+// the screen's own scroll moving the view.
+TEST(output_while_looking_back_keeps_the_view)
+{
+    Console m;
+    m.run("DIR /System/Commands");
+    command(m, "LINES B 0");
+    REQUIRE(m.until("BBBB 0040"));
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    const std::vector<std::string> view = m.screen();
+    REQUIRE(m.until("BBBB 0080"));             // more lines printed behind the view
+    m.frames();
+    CHECK(m.looking());
+    CHECK(m.screen() == view);
+    CHECK(has(m.bar(), "new lines below"));
+    CHECK(has(m.bar(), "Esc the end"));        // the words whole on the row, however many lines back
+    m.shot("4-new-lines-below");
+    m.key(ESC);
+    CHECK(m.at_end());
+    std::string now;
+    for (const std::string &r : m.screen())
+        now += r;
+    CHECK(now != std::string());
+    CHECK(m.screen() != view);
+    REQUIRE(m.rig.usb_key(PAUSE, true) && m.rig.usb_key(PAUSE, false)); // Break ends LINES
+    REQUIRE(prompt(m));
+}
+
+int main()
+{
+    std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
+    return oodos_test::run_all();
+}

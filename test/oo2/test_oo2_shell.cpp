@@ -179,15 +179,15 @@ namespace
     /// (OOShell 12) VER's lines, as the build and the kit's ROM say them.
     std::string ver_lines()
     {
-        return "OODOS 2.10 beta build 62\r\n"
+        return "OODOS 2.10 beta build 63\r\n"
                "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 12\r\n"
+               "OOShell 13\r\n"
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     5      $10 Video      3\r\n"
-               "  $01 Console    4      $11 Sound      2\r\n"
+               "  $01 Console    5      $11 Sound      2\r\n"
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"
@@ -228,12 +228,13 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child. VER (OOShell 12: hw/future/command-output.md): the version
-    // is 2.10 beta's, build 62; OOShell's 12 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
+    // is 2.10 beta's, build 63; OOShell's 13 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
     // DELETE, MKDIR and RENAME programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and
-    // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines); group $00's interface 5, $01's 4
-    // (CON_CLEAR, CON_MODE), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes), $04's 3 (PRF_PARK), (2.9) $05's 1 (the
-    // font manager), $10's 3 (an open font as a layer's tile and VOP_TEXT's font), $12's 4 (IN_WAIT): the
-    // core groups on the left, the device groups on the right, each named. The screen's lines are COM1's.
+    // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines; 13: CLEAR's CON_FORGET); group $00's
+    // interface 5, $01's 5 (CON_CLEAR, CON_MODE, (2.10) CON_FORGET), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes),
+    // $04's 3 (PRF_PARK), (2.9) $05's 1 (the font manager), $10's 3 (an open font as a layer's tile and VOP_TEXT's
+    // font), $12's 4 (IN_WAIT): the core groups on the left, the device groups on the right, each named. The screen's
+    // lines are COM1's.
     const std::string o = m.usb("VER");
     CHECK(has(o, "VER\r\n" + ver_lines() + ROOT));
     for (const std::string &l : lines_of(ver_lines()))

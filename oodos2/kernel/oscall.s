@@ -491,7 +491,8 @@ con_in:
         beq     :+
         lda     #WQ_FG
         jmp     os_wait
-:       A8
+:       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
+        A8
         jsr     k_key
         A16
         bcs     @got
@@ -580,6 +581,7 @@ con_status:
 @con:   cpx     k_fg
         clc
         bne     :+
+        jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
         A8
         jsr     k_keyhit
         A16
@@ -591,7 +593,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $06-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   8, 8, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory
+grp_n:          .word   8, 9, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory; (2.10) $01's 9th
                 .word   FNT_OPS                                               ; (2.9) $05, fonts
                 .res    2 * ($10 - $06)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
@@ -619,7 +621,8 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
                 .word   .loword(con_ewrite)                                   ; (P8)
                 .word   .loword(con_fg)                                       ; (build 42)
                 .word   .loword(con_clear), .loword(con_mode)                 ; (2.8, interface 4)
-        .assert CON_CLEAR = $0106 && CON_MODE = $0107, error, "g_con"
+                .word   .loword(con_forget)                                   ; (2.10, interface 5)
+        .assert CON_CLEAR = $0106 && CON_MODE = $0107 && CON_FORGET = $0108, error, "g_con"
         .assert CON_EWRITE = $0104 && CON_FG = $0105, error, "g_con"
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"

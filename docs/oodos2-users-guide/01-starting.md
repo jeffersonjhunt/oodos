@@ -65,7 +65,7 @@ A line is 255 characters at most.
 | Up, or ^P | the line before, from the last 10 typed; again for the one before that |
 | Down, or ^N | the next line back toward the newest; past it, an empty line |
 | Page Up, Page Down | the oldest of the last 10 lines, or the newest |
-| ^L | clears the screen, then shows the prompt and the line again at its top (as [`CLS`](03-commands.md#sh-cls)) |
+| ^L | clears the screen and the lines kept to look back at, then shows the prompt and the line again at its top (as [`CLEAR`](03-commands.md#sh-clear)) |
 | ^T | the status (as [`STATUS`](03-commands.md#sh-status) says it), then the prompt and the line again |
 | ^C | drops the line, and gives a new prompt |
 | Tab | completes the last word: a command's name, a volume's, a folder's or a file's (below) |
@@ -116,6 +116,31 @@ SYSTEM:/> TYPE /System/Startup
 
 On a CP/M volume the names are the disk's, in capitals: `TYPE A:/hel` and Tab gives `TYPE A:/HELLO.TXT `.
 Tab came in OODOS 2.2, with OOShell 4 (`VER`).
+
+## Looking back
+
+<!-- help: SCROLLBACK -->
+
+The screen keeps the last 1,000 lines that scrolled off its top, and on the OO-2's USB keyboard you can look back at
+them whenever the console is showing: at the prompt, and while a program prints to it or waits for a line.
+
+| Key | What it does |
+|---|---|
+| Shift+Page Up, Shift+Page Down | back a screen, or forward one |
+| Shift+Up, Shift+Down | back a line, or forward one |
+| Esc | back to the end, the screen as it is now; nothing else (the line you were typing stays) |
+| any other key | back to the end, and the key does what it always does (a letter is typed) |
+
+While you look back, a bar across the top says how far back you are (`28 of 72 lines back`, after an arrow up)
+and which keys move you; at the start of what is kept it says `the oldest line kept (up to 1,000)`. What a program
+prints in the meantime doesn't move what you are looking at: it goes on the screen as usual, out of sight, and the
+bar says `new lines below`, after an arrow down, until you go back to the end.
+
+[`CLS`](03-commands.md#sh-cls) clears the screen but keeps what was on it to look back at;
+[`CLEAR`](03-commands.md#sh-clear) and ^L clear both. Looking back is the console's alone: a program that takes the
+screen or the keyboard for itself, as EDIT and Basic do, gets Shift with Page Up, Page Down, Up and Down as it always
+has, and the lines it shows are not kept. A terminal on COM1 has its own scrollback and is unchanged. Looking back
+came in OODOS 2.10.
 
 ## Using help
 
