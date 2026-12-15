@@ -3,58 +3,32 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.9 (2026-12-15, tag `oodos-2.9`, build 61)
 
-- **Tidier output** from `VER`, `INFO` and `STATUS`: a label and its value a line, the values lined up, within 80
-  columns, the same on the screen, on COM1 and in a file. `VER` names the interface groups, in two columns; `INFO`
-  lists an entry's attribute items by name and size; `STATUS` says the uptime as a time, and `STATUS -v` adds its
-  seconds, the interrupts and the keys lost. The shell is named **OOShell**, version 12. `VER`'s change to a frozen
-  report is the owner's (2026-12-12), recorded in [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
-- **Wrap in EDIT:** Options, Wrap: Off, Soft or Hard. Soft folds a long line on the screen and leaves the file as it
-  is, with `»` in the right frame on each row that goes on; Compare keeps two soft-wrapped windows' lines level. Hard
-  is Word wrap, renamed. Off is the default (it was Word wrap); an `Edit.cfg` saved with Word wrap on reads as Hard.
-- HELP on the whole screen: the index of every book, pages with links, Back, Prev and Next, definitions, a find line
-  and the mouse; EDIT's and Basic's books in it. `-T`, a file, a job or no video card keep the text (oodos#8).
-- EDIT's help for Copy says the text stays where it is (oodos#36).
-- **Fonts on the card, and `FONT`** (the font manager's first step): `SYSTEM:/System/Fonts` gains three families
-  beside OO Term and VGA, Spleen 8x16, Gohufont 6x11 and 8x14, and Fixed 8x13, each with its licence, and `FONT`
-  lists the installed fonts, their sizes and licences. `tools/oo2font.py`, the font tool, now reads BDF, PCF, OTB,
-  PSF and raw fonts, checks the cell and code page 437's characters, and writes PSF2 and a PNG preview.
-- **The font manager** (oodos#4): the kernel loads installed fonts onto the video card and keeps them there, so a
-  font used once costs nothing the next time, and gives their room up to a program that needs the card's memory.
-  `FONT Gohufont 8x14` makes it the console's font, at once (`FONT OO Term` the built-in again); `FONT -L` lists the
-  fonts on the card, `FONT -P` loads one ahead, and `FONT -C` sets the cache (512 KB). `FONTS` shows every installed
-  font on the screen. For programs: a new group, `$05` (`FNT_OPEN`, `FNT_CLOSE`, `FNT_CONSOLE` and four more,
-  interface 1; the Programmer's Guide's chapter 10), a new error, `E_BADFONT` (26), and the video group's interface
-  3, where a text layer's tile and `VOP_TEXT`'s font take a font the program has open. `VER` lists group `$05`.
-- **Fonts in EDIT, and installing fonts** (oodos#5): EDIT's Options, Display has a **Font** list, the console's font
-  first, then each installed family with an 8x16 font; OK shows it at once, and Save options keeps it in a new
-  `OPTIONS.TXT` in EDIT's bundle (`FONT=Spleen 8x16`), so EDIT starts in it next time. With none chosen, EDIT follows
-  the console's font, as `FONT` sets it; a saved font removed or spoilt since is the console's, with no message.
-  Every D-Flat program (EDIT, BASIC, HELP, the demos) shows its screen in the font manager's font by its number
-  instead of drawing its own copy: some 165 ms off each one's first screen (DFDEMO's, from its `VID_OPEN` to its
-  layer set, 306 ms to 141 ms on the emulator), and 4 KB of card memory and a surface less while it runs. `FONT -I
-  file family [licence]` installs a font file (checked, refused if the system wouldn't load it) and `FONT -R family
-  [WxH]` removes a size or a family; neither touches the console's font, one in use or the built-in.
-- **The whole font set** (oodos#6): every font of the owner's set that OODOS loads (8 wide or narrower, 16 high or
-  shorter, nearly all of code page 437) is on the card, 19 fonts in 7 families: OO Term gains 6x12 and 8x14 (from
-  Terminus), Fixed nine more sizes from 4x6 to 7x14, and two new families, Cozette 8x13 (MIT) and Unifont 8x16 (GNU
-  Unifont, under the OFL), each with its licence and credit. EDIT's and Basic's Font lists gain Unifont. `FONT`'s list
-  keeps within 79 columns, a family's sizes going on over the next line when they don't fit; `FONTS` shows the fonts a
-  page at a time, a key for the next. `oodos2/fonts/card.txt` lists the card's fonts, for the card and the tests alike.
-- **HELP's contents, laid out as its index:** the system's book's first page lists the topics by chapter, as links,
-  then every command's name in four columns, as text, so the commands no longer count against a page's 50 links (21
-  now, where there were 50); `HELP -T` writes it on one screen, then the books on one line. The index's Topics no
-  longer lists Contents. Chapter 1's "The prompt" is a topic of its own again (oodos#45).
-- **EDIT's help, faster, and All help:** the help box in EDIT and Basic sets a page's text once, not a line at a
-  time: a page shows a tenth to a sixth sooner, and a link followed some five times sooner; a link to another book's
-  page shows as plain text there, where it once led nowhere. EDIT's Help menu gains **All help...**, which runs HELP
-  at its index and comes back to EDIT as it was; `HELP UNDO`, `HELP TILE` and the like find EDIT's pages, and EDIT's
-  book starts at its index (oodos#9).
-- **EDIT answers a key as quickly whenever it comes:** the status bar's clock, updated each second, took some 12 ms
-  of the machine's, and a key typed during it waited that much longer to show; now it takes about 4. A key's cursor
-  shows in some 14-17 ms wherever in the second it is pressed, where it was up to 25. If the clock can't be read the
-  status bar leaves its place blank.
+The font manager, with FONT, FONTS and 19 fonts on the card; fonts in EDIT and Basic; EDIT's soft wrap; HELP on the
+whole screen; VER, INFO and STATUS tidied, and the shell named OOShell.
+
+- **The font manager** (oodos#4, #5, #6): the kernel keeps installed fonts on the video card, so a font used once
+  costs nothing the next time, and gives their room up to a program that needs it. `FONT` lists, chooses (`FONT
+  Gohufont 8x14`), preloads, installs (`-I`) and removes (`-R`) fonts; `FONTS` shows them all. The card holds 19 fonts
+  in 7 families (OO Term, VGA, Spleen, Gohufont, Fixed, Cozette, Unifont), each with its licence. For programs: group
+  `$05` (interface 1, the Programmer's Guide's chapter 10), error `E_BADFONT` (26), and the video group's interface 3,
+  where a text layer and `VOP_TEXT` take an open font.
+- **Fonts in EDIT and Basic:** Options, Display's **Font** list, saved in the bundle's `OPTIONS.TXT`. Every D-Flat
+  program draws in the font manager's font: some 165 ms off its first screen, and 4 KB of card memory less.
+- **Wrap in EDIT:** Options, Wrap: Off, Soft or Hard. Soft folds long lines on the screen only, `»` marking each row
+  that goes on, and Compare keeps soft-wrapped windows level; Hard is Word wrap renamed. Off is the default; a saved
+  Word wrap reads as Hard.
+- **HELP on the whole screen** (oodos#8): the index of every book, links, Back, Prev and Next, definitions, a find line
+  and the mouse; its contents laid out as the index (oodos#45). `-T`, a file, a job or no video card keep the text.
+  EDIT's and Basic's help boxes show a page a tenth to a sixth sooner and follow a link some five times sooner, and
+  EDIT's Help menu gains **All help...** (oodos#9). EDIT's help for Copy says the text stays (oodos#36).
+- **Tidier output** from `VER`, `INFO` and `STATUS`: a label and its value a line, within 80 columns; `VER` names the
+  interface groups in two columns, and `STATUS -v` adds detail. The shell is **OOShell 12**. `VER`'s new layout is the
+  owner's change to a frozen report (2026-12-12), recorded in [docs/oodos2-freeze.md](docs/oodos2-freeze.md).
+- **EDIT answers a key as quickly whenever it comes:** the status bar's clock takes about 4 ms a second, not 12, so
+  a key's cursor shows in some 14-17 ms, where it was up to 25.
+- `tools/oo2font.py`, the font tool, reads BDF, PCF, OTB, PSF and raw fonts and writes PSF2 and a PNG preview.
 
 ## 2.8 (2026-12-13, tag `oodos-2.8`, build 56)
 
