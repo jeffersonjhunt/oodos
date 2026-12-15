@@ -617,6 +617,32 @@ TEST(the_find_line_lists_the_matches_as_a_word_is_typed_and_opens_one)
     m.leave();
 }
 
+// The find line's box holds a long match (oodos#58): UND matches a title of 34 characters, longer than the word's
+// column, so its line is cut with "..." inside the box's width and the box's right frame stays whole on every row.
+TEST(a_long_match_in_the_find_box_is_cut_inside_the_box)
+{
+    Help m;
+    m.start("HELP DIR", "DIR");
+    m.key(U_SLASH);
+    REQUIRE(m.row_has(29, "Find:", 5000, 1));
+    m.type("UND");
+    REQUIRE(m.row_has(29, "Find: UND", 15000, 1));
+    REQUIRE(m.row_has(20, " match", 15000));
+    const unsigned y = m.find("Undefined user function", 21);
+    CHECK(y <= 27);
+    const std::string r = m.row(y);
+    CHECK(r.compare(41, 3, "...") == 0);
+    for (unsigned i = 21; i <= 27; ++i)
+    {
+        CHECK(m.ch(0, i, 0xB3));
+        CHECK(m.ch(44, i, 0xB3));
+    }
+    CHECK(m.ch(44, 28, 0xD9));
+    m.key(U_ESC);
+    CHECK(m.row_has(29, "Tab Link"));
+    m.leave();
+}
+
 // EDIT's book in the same viewer (edit-page): Copy's page (oodos#36: Copy leaves the text where it is), Prev and Next
 // named short on row 0, the links to EDIT's contents and to the index at its foot; a definition's box (define); Back
 // across books, to the system's.

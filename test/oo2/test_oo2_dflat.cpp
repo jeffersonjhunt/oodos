@@ -1730,6 +1730,41 @@ TEST(edit_s_all_help_runs_help_and_comes_back_and_a_link_to_another_book_is_plai
     edit_quit(m, true);
 }
 
+// (oodos#60) A definition in EDIT's help stays until a key or a click: EDIT with no file, F1, Tab to "function keys",
+// Enter: its box shows, and is still there a second later (on the PC it waited for Enter to be let go, which the
+// port can't see, so it closed at once). A key closes it, and only it: the help window stays. Enter again, and a click
+// closes it the same way. Guards the box closing at once, or the key or click that closes it acting on the help too.
+TEST(edit_s_help_shows_a_definition_until_a_key_or_a_click)
+{
+    constexpr uint8_t U_F1 = 0x3A;
+    Demo m;
+    m.start_shown("EDIT");
+    REQUIRE(m.row_has(0, "Edit 1.0"));
+    m.key(U_F1);
+    const unsigned page = m.find("function keys");
+    m.key(U_TAB);
+    m.key(U_ENTER);
+    const unsigned def = m.find("Function keys are key combinations that");
+    m.rig.run_for(ms(1000));
+    CHECK(m.row_has(def, "Function keys are key combinations that"));
+    // A key: the box goes, the help window stays (Esc taken by the box, not passed to the help).
+    m.key(U_ESC);
+    CHECK(m.gone("Function keys are key combinations that"));
+    CHECK(m.row_has(page, "function keys"));
+    // Enter again: the box; a click (away from any link): the box goes, the help stays.
+    m.key(U_ENTER);
+    m.find("Function keys are key combinations that");
+    m.rig.run_for(ms(1000));
+    CHECK(m.row_has(def, "Function keys are key combinations that"));
+    m.to(70, 28);
+    m.click();
+    CHECK(m.gone("Function keys are key combinations that"));
+    CHECK(m.row_has(page, "function keys"));
+    m.key(U_ESC);
+    REQUIRE(m.gone("function keys"));
+    edit_quit(m, false);
+}
+
 // Guards Undo and Redo by all four keys, and typing taken back a word at a time: a word and the blanks after it is a
 // step, Enter the last of its step; Undo puts the cursor back where it was, Redo after what it made again.
 TEST(edit_undoes_and_redoes_typing_a_word_at_a_time_by_all_four_keys)

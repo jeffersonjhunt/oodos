@@ -835,29 +835,31 @@ static void matches(void)
             }
 }
 
-/* A match's line: its word, its book, then what its title says, cut to the width w (an end cut "..."). */
+/* A match's line: its word, its book, then what its title says, cut to the width w with "..." at its end: a long
+ * word (a title matched) can fill the width before its book, so the whole line is cut, not only its title. */
 static void match_line(char *d, unsigned cap, const struct match *m, unsigned w)
 {
-    unsigned n, k, r;
+    unsigned n, r;
     const char *t;
 
+    if (cap > w + 2u)
+        cap = w + 2u;    /* one past the width says the line was longer */
     d[0] = 0;
     catn(d, m->lab, m->len, cap);
     do
         catn(d, " ", 1, cap);
-    while (slen(d) < 9u);
+    while (slen(d) < 9u && slen(d) + 1u < cap);
     catn(d, books[m->book].name, NAME, cap);
     do
         catn(d, " ", 1, cap);
-    while (slen(d) < 16u);
+    while (slen(d) < 16u && slen(d) + 1u < cap);
     t = title_of_page(m->book, m->page, &n);
     r = title_rest(t, n);
-    k = slen(d);
-    if (k + n - r > w) {
-        catn(d, t + r, w > k + 3 ? w - k - 3 : 0, cap);
-        catn(d, "...", 3, cap);
-    } else
-        catn(d, t + r, n - r, cap);
+    catn(d, t + r, n - r, cap);
+    if (slen(d) > w) {
+        d[w > 3u ? w - 3u : 0] = 0;
+        catn(d, "...", w < 3u ? w : 3u, cap);
+    }
 }
 
 /* The find line on row 29, its matches in a box above it, as typed: Enter opens one, Esc goes back. */
