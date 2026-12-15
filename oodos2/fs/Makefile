@@ -20,7 +20,7 @@ CC65 := $(OOCC)/bin/cc65
 CA65 := $(OOCC)/bin/ca65
 LD65 := $(OOCC)/bin/ld65
 AR65 := $(OOCC)/bin/ar65
-CFLAGS := --data-model large -O --standard c99 -I $(OOCC)/include -I ../include \
+CFLAGS := --model large -O --standard c99 -I $(OOCC)/include -I ../include \
           -I $(OOFS)/include -I $(OOFS)/lib
 AFLAGS := --cpu 65816 -D __OOCC_LARGE__=1
 
