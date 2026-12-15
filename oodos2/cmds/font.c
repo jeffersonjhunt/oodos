@@ -487,20 +487,58 @@ static void choose(char *a, int console)
     fnt_close(f);
 }
 
-/* (OODOS 2.9) The family fam1's font at w x h (w 0: any of its sizes) on the card and in use: a program has it open,
- * or it is the console's. 1 and its words into tbuf if so. */
-static int in_use(unsigned w, unsigned h)
+static uint16_t maybe[FNT_MAX];         /* in_use's fonts that may be fam1's: the number, */
+static uint16_t maycell[FNT_MAX];       /* and the cell, width high and height low */
+
+/* 1 if fh's name, cut to 31 characters by FNT_HELD, is fam1's whole, or starts fam1 (letters in either case). */
+static int starts_fam1(void)
 {
     unsigned i;
+
+    for (i = 0; fh.name[i]; i++)
+        if (upper(fh.name[i]) != upper(fam1[i]))
+            return 0;
+    return !fam1[i] || i == NAMECAP - 1;
+}
+
+/* (OODOS 2.9) The family fam1's font at w x h (w 0: any of its sizes) on the card and in use: a program has it open,
+ * or it is the console's. 1 and its words into tbuf if so.
+ *
+ * (oodos#62) FNT_HELD keeps 31 characters of a name, and FONT takes FNT_NAME_MAX: a font in use whose held name is 31
+ * characters that fam1 starts with may be fam1's, or another family's that starts the same. The kernel keeps the
+ * whole name, so an FNT_OPEN of fam1 at that cell finds that font itself on the card (its number) if it is fam1's.
+ * Those are asked once the entries are all read, as an open may load a copy and give up an unused font (moving
+ * FNT_HELD's entries; a font in use keeps its number). An open that fails but for E_NOTFOUND (fam1 has no file at
+ * that cell, so isn't on the card there) is taken as fam1's: refused in doubt. */
+static int in_use(unsigned w, unsigned h)
+{
+    static struct fnt_open fo;
+    unsigned i, n = 0, e;
 
     for (i = 0; i < FNT_MAX; i++) {
         fh.len = sizeof fh;
         fh.index = (uint16_t)i;
         if (fnt_held(&fh))
-            return 0;
-        if (!(fh.flags & FHF_PATH) && same(fh.name, fam1) && (!w || (fh.width == w && fh.height == h)) &&
+            break;
+        if (!(fh.flags & FHF_PATH) && starts_fam1() && (!w || (fh.width == w && fh.height == h)) &&
             (fh.users || (fh.flags & (FHF_CONSOLE | FHF_BUILTIN)))) {
-            named(fh.width, fh.height);
+            if (slen(fh.name) < NAMECAP - 1) {  /* (the whole name: fam1's) */
+                named(fh.width, fh.height);
+                return 1;
+            }
+            maybe[n] = fh.font;
+            maycell[n++] = (uint16_t)(fh.width << 8 | fh.height);
+        }
+    }
+    for (i = 0; i < n; i++) {
+        fo.len = sizeof fo;
+        fo.name = fam1;
+        fo.width = (uint8_t)(maycell[i] >> 8);
+        fo.height = (uint8_t)maycell[i];
+        if ((e = fnt_openb(&fo)) == 0)
+            fnt_close(fo.font);         /* (a copy loaded stays unused; -I and -R forget fam1's after) */
+        if (e ? e != E_NOTFOUND : fo.font == maybe[i]) {
+            named(maycell[i] >> 8, maycell[i] & 255u);
             return 1;
         }
     }

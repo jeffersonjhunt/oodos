@@ -576,6 +576,53 @@ TEST(font_r_s_in_use_refusal_fits_80_columns_with_the_longest_family)
     o = m.run("FONT OO Term");
 }
 
+// (oodos#62) A family longer than the 31 characters a font on the card keeps of its name (struct fnt_held's), up to
+// the 38 FONT takes, as the console's font: FONT -R refuses it and its folder stays; once the console has OO Term again,
+// it is removed. Another family that starts with the same 31 characters isn't taken for it: a longer one removed, and
+// the 31 alone installed by FONT -I and removed, while the first is the console's, which stays. Guards a font removed
+// under the console because its name was cut, and a family refused, or removed, for another's.
+TEST(font_r_never_removes_a_font_in_use_whatever_its_names_length)
+{
+    Apps m;
+    const std::string stem(31, 'L');
+    const std::string other = stem + "ongFamB";
+    for (const std::string &fam : {stem + "A", stem + "ongFamA"})
+    {
+        const std::string dir = "SYSTEM:/System/Fonts/" + fam;
+        std::string o = m.run("MKDIR " + dir);
+        o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF " + dir);
+        o = m.run("FONT " + fam);
+        CHECK(lacks(o, "FONT: "));
+        m.frames();
+        CHECK(m.tile(0) != 0x200);
+        o = m.run("FONT -R " + fam);
+        CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
+        CHECK(has(o, IN_USE + "not removed"));
+        o = m.run("FONT -R " + fam + " 8x16");
+        CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
+        o = m.run("DIR " + dir);
+        CHECK(o.find("8x16") != std::string::npos);
+
+        // Other families, their first 31 characters the same: not in use, so changed; the console's stays.
+        o = m.run("MKDIR SYSTEM:/System/Fonts/" + other);
+        o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF SYSTEM:/System/Fonts/" + other);
+        o = m.run("FONT -R " + other);
+        CHECK(has(o, "Removed " + other));
+        o = m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF " + stem + " SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
+        CHECK(has(o, "Installed " + stem + " 8x16"));
+        o = m.run("FONT -R " + stem);
+        CHECK(has(o, "Removed " + stem));
+        o = m.run("FONT -R " + fam);
+        CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
+
+        o = m.run("FONT OO Term");
+        o = m.run("FONT -R " + fam);
+        CHECK(has(o, "Removed " + fam));
+        o = m.run("DIR SYSTEM:/System/Fonts");
+        CHECK(lacks(o, stem));
+    }
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
