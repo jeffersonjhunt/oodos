@@ -31,7 +31,8 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     constexpr uint8_t VIDEO_MODULE = 9;
     // HID usages (the keyboard page): left Shift, Esc, the page keys and the arrows, Pause (Break).
-    constexpr uint8_t LEFT_SHIFT = 0xE1, ESC = 0x29, PAGE_UP = 0x4B, PAGE_DOWN = 0x4E, UP = 0x52, DOWN = 0x51;
+    constexpr uint8_t LEFT_SHIFT = 0xE1, ESC = 0x29, PAGE_UP = 0x4B, PAGE_DOWN = 0x4E, UP = 0x52, DOWN = 0x51,
+                      LEFT = 0x50;
     constexpr uint8_t PAUSE = 0x48;
     constexpr uint16_t K_H_TEXT = 0x42, K_H_VIEW = 0x46, K_H_BAR = 0x47; // kernel.inc's
     constexpr unsigned ROWS = 30, COLS = 80, W = 640, H = 480;
@@ -220,6 +221,28 @@ TEST(esc_is_taken_and_any_other_key_goes_back_and_reaches_the_program)
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
     CHECK(m.said("keys: ready\r\n41 42 2E \r\nkeys: end\r\n")); // no 1B, no 0B
+}
+
+// A program at the console that asked for CON_MODE's CNM_KEYS doesn't get Shift with Page Up, Page Down, Up or Down:
+// the console keeps them for looking back (the owner's change to 2.8's freeze, 2026-12-15), as a terminal window
+// keeps Shift+PgUp; Shift with another key still comes as its sequence. Guards a scrollback key reaching the program
+// as well as moving the view, or the console taking more than those four.
+TEST(a_program_with_cnm_keys_at_the_console_doesnt_get_the_scrollbacks_keys)
+{
+    Console m;
+    m.run("LINES A 12");
+    command(m, "KEYS M");
+    REQUIRE(m.until("keys: ready\r\n"));
+    m.key(PAGE_UP, true);
+    REQUIRE(m.looking());
+    m.key(UP, true);
+    m.key(DOWN, true);
+    m.key(PAGE_DOWN, true);
+    CHECK(m.at_end());
+    m.key(LEFT, true);                         // Shift+Left: the program's, ESC [ 1 ; 2 D
+    REQUIRE(m.rig.type_usb("."));
+    REQUIRE(m.until("keys: end\r\n"));
+    CHECK(m.said("keys: ready\r\n1B 5B 31 3B 32 44 2E \r\nkeys: end\r\n"));
 }
 
 // A program that holds the display gets Shift's keys as it always did: VIDT, waiting for a key at each step, takes

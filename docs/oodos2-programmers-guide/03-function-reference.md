@@ -661,9 +661,18 @@ and sends nothing. The card's repeat of a held arrow or Delete sends the sequenc
 whole, or, if the queue hasn't room for all of it, not at all, counted as one key lost ([`OS_STATUS`](#os-0004)).
 COM1's bytes are never changed: a terminal on it sends the same sequences itself. A program reads a sequence's bytes
 from `CON_IN` one at a time; they are in the queue together, so it may wait a few milliseconds after an `ESC` to tell
-the Escape key alone from a sequence, as the shell does. (OODOS 2.10) While the screen is the console's, Shift with Page
-Up, Page Down, Up and Down are the kernel's, for looking back ([the group's text](#group-01-the-console)), and send
-nothing.
+the Escape key alone from a sequence, as the shell does.
+
+**From OODOS 2.10, the console keeps four of these keys** (the owner's change to 2.8's freeze, 2026-12-15,
+[the freeze's record](../oodos2-freeze.md#deprecations)): Shift alone (no Ctrl, Alt or GUI with it) with Page Up, Page
+Down, Up or Down is the kernel's, for looking back ([the group's text](#group-01-the-console)), and sends nothing,
+neither its sequence nor the card's character, while the screen is the console's: no program holds the display
+([`VID_OPEN`](#os-1001)) and no foreground program took the input device with `INO_TAKE`. So a console program with
+`CNM_KEYS` no longer receives `ESC [ 5 ; 2 ~`, `ESC [ 6 ; 2 ~`, `ESC [ 1 ; 2 A` or `ESC [ 1 ; 2 B` there, as a program
+in a terminal window doesn't get the Shift+Page Up the window keeps. Every other key and modifier comes as before:
+Shift with any other key, and these four with Ctrl, Alt or GUI, held with Shift or not. Esc pressed while the user is
+looking back is taken too, to go back to the end. A program that holds the display or took the keys gets all of them
+as in 2.8.
 
 #### C
 
