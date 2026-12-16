@@ -323,7 +323,15 @@ static void near collect_events(void)
         }
 	}
     /* ----------- test for keystroke ------- */
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#47) not in a handshake: a pass there drops the
+       keyboard's events, so a key typed while EDIT loads a file was lost
+       (Enter for the message box that follows, say). Left in the port's
+       queue, it goes to what comes after, in order. */
+    if (!handshaking && keyhit())    {
+#else
     if (keyhit())    {
+#endif
         static int cvt[] = {SHIFT_INS,END,DN,PGDN,BS,'5',
                         FWD,HOME,UP,PGUP};
         int c = getkey();

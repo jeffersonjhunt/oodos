@@ -899,6 +899,70 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
     CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
+/// Key changes (a HID usage, down or up) given to the USB keyboard all at once, each taken at the keyboard's pace, with
+/// nothing waited for between them: as fast typing gives them, ahead of what the program does with each.
+static void at_once(Demo &m, std::initializer_list<std::pair<uint8_t, bool>> changes)
+{
+    for (const auto &c : changes)
+        REQUIRE(m.rig.usb_key(c.first, c.second));
+    m.rig.run_for(ms(100));
+}
+
+// Up and Enter typed straight after Window, More Windows, as the dialog opens and before its list of windows is filled:
+// ten windows, each with a line of its own, the tenth in front. Up reaches the filled list, where the tenth is chosen,
+// and moves to the ninth; Enter brings the ninth to the front. Guards a key typed while a dialog opens taken before
+// the dialog's list was filled (oodos#47): Up went to the empty list and was lost, and Enter kept the tenth. Every
+// D-Flat dialog opens the same way, in EDIT and in Basic.
+TEST(edit_gives_keys_typed_as_a_dialog_opens_to_its_filled_list_in_order)
+{
+    constexpr uint8_t U_UP = 0x52;
+    Demo m;
+    m.start_shown("EDIT");
+    REQUIRE(m.row_has(0, "Edit 1.0"));
+    for (int i = 0; i < 10; ++i)
+    {
+        m.alt(U_F);
+        m.find("Save as");
+        m.key(U_N);
+        REQUIRE(m.gone("Save as"));
+        const std::string line = std::string("Text ") + static_cast<char>('A' + i);
+        m.type(line);
+        m.find(line, 2);
+    }
+    const unsigned text = m.find("Text J", 2);
+    m.alt(U_W);
+    m.find("More Windows", 2);
+    at_once(m, {{U_O, true}, {U_O, false}, {U_UP, true}, {U_UP, false}, {U_ENTER, true}, {U_ENTER, false}});
+    CHECK(m.row_has(text, "Text I"));
+    REQUIRE(m.gone("More Windows", 2));
+    m.alt(U_X);
+    for (int i = 0; i < 10; ++i)
+    {
+        m.find("has not been saved yet");
+        m.key(U_N);
+    }
+    REQUIRE(prompt(m));
+}
+
+// Enter typed straight after Yes to "Tabs detected", while EDIT loads the file, is the OK of the message that the file
+// is too large once its tabs are expanded, which follows the load: the box closes, all of it, and no window of the file
+// is left. Guards a key typed during a load, before the message box opens, lost (oodos#47): the load's passes dropped
+// the keyboard's events, and the box was left up.
+TEST(edit_keeps_a_key_typed_while_it_loads_for_the_message_box_that_follows)
+{
+    Demo m;
+    m.start_shown("EDIT Docs/Size/tabsover.txt");
+    m.find("Tabs detected", 2, 15000);
+    m.rig.run_for(ms(300));
+    at_once(m, {{U_ENTER, true}, {U_ENTER, false}, {U_ENTER, true}, {U_ENTER, false}}); // (Yes: expand them; OK)
+    REQUIRE(m.wait([&] { return m.row(29).find("Loading...") == std::string::npos; }, 60000));
+    m.rig.run_for(ms(500));
+    for (const char *line : {"Error", "too large for this version of Edit", "tabsover.txt"})
+        CHECK(m.gone(line, 2, 0));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
 /// EDIT typed with a file, up with the file shown and its status line: the rows of the file's first line and of the
 /// status line.
 static void edit_up(Demo &m, const std::string &line, unsigned &first, unsigned &status, const char *first_text)
