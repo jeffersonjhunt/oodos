@@ -61,6 +61,28 @@ namespace
         return got;
     }
 
+    /// The n lines of o from the one that starts with `first`: each no wider than the 80-column screen.
+    bool fit_80(const std::string &o, const std::string &first, unsigned n)
+    {
+        size_t at = o.find(first);
+        if (at == std::string::npos)
+        {
+            std::printf("  no \"%s\" in:\n%s\n", first.c_str(), o.c_str());
+            return false;
+        }
+        for (unsigned i = 0; i < n; ++i)
+        {
+            const size_t end = o.find("\r\n", at);
+            if (end == std::string::npos || end - at > 80)
+            {
+                std::printf("  line %u from \"%s\" too wide or unended in:\n%s\n", i + 1, first.c_str(), o.c_str());
+                return false;
+            }
+            at = end + 2;
+        }
+        return true;
+    }
+
     /// FONT -L's line for a font: its number, family, cell and users.
     std::string listed(unsigned font, const std::string &name, const std::string &cell, unsigned users)
     {
@@ -575,6 +597,28 @@ TEST(font_r_s_in_use_refusal_fits_80_columns_with_the_longest_family)
         at = end + 2;
     }
     o = m.run("FONT OO Term");
+}
+
+// (oodos#66) FONT -I's refusal of a name that isn't a family's fits the 80-column screen: a name of 32 characters or
+// more, and one with a / in it, each refused on two lines, the name and what a family's name may be, neither wider
+// than 80; nothing installed. Guards the refusal running past the screen's edge (it was one line of 89 or more).
+TEST(font_i_s_refusal_of_a_family_s_name_fits_80_columns)
+{
+    Apps m;
+    const std::string NAME_RULE = "  (a family's name is 1-31 characters, with no / or :)";
+    const std::string fam = std::string(18, 'N') + " " + std::string(18, 'M'); // 37 characters
+    std::string o =
+        m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF " + fam + " SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
+    CHECK(has(o, "FONT: " + fam.substr(0, 31) + "...: not a family's name"));
+    CHECK(has(o, NAME_RULE));
+    CHECK(fit_80(o, "FONT: ", 2));
+    o = m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF A/B Font SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
+    CHECK(has(o, "FONT: A/B Font: not a family's name"));
+    CHECK(has(o, NAME_RULE));
+    CHECK(fit_80(o, "FONT: ", 2));
+    o = m.run("FONT");
+    CHECK(lacks(o, "NNNN"));
+    CHECK(lacks(o, "A/B"));
 }
 
 // (oodos#62) A family longer than the 31 characters a font on the card keeps of its name (struct fnt_held's), up to

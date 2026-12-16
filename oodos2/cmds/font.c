@@ -628,6 +628,19 @@ static const char *leaf(const char *p)
     return l;
 }
 
+/* (oodos#66) A name refused as a family's: two lines, each within 80 columns whatever the name (said to its 31st
+ * character, then "..."): "FONT: name: what", and under it what a family's name may be. */
+static void bad_name(const char *name, const char *what)
+{
+    char nm[NAMECAP + 3];
+
+    scpy(nm, name, NAMECAP);
+    if (slen(name) >= NAMECAP)
+        scat(nm, "...", sizeof nm);
+    say_bad("FONT: ", nm, what);
+    say_bad("  (a family's name is 1-31 characters, with no / or :)", "", "");
+}
+
 static char src[SH_PATH];               /* -I's file */
 static char licf[SH_PATH];              /* -I's licence's file */
 
@@ -664,7 +677,7 @@ static void install(char *a)
         return;
     }
     if (slen(fam1) >= NAMECAP || strchr(fam1, '/') || strchr(fam1, ':')) {
-        say_bad("FONT: ", fam1, ": a family's name is 1-31 characters, with no / or :");
+        bad_name(fam1, ": not a family's name");
         return;
     }
     scpy(path, src, sizeof path);
