@@ -169,6 +169,7 @@ in_service:
         sta     ie_rec + IE_Y + 1
         lda     f:USB_MWHEEL
         sta     ie_rec + IE_Z
+        jsr     sb_wheel               ; (2.10) the console's scrollback's too, at the console (kbd.s; A, X, Y kept)
         lda     f:USB_MBTN
         sta     ie_rec + IE_CODE
         jsr     iq_put
@@ -487,7 +488,8 @@ pad_now:
 
 ; in_setkinds: A (8 bits) the kinds wanted (INK_, checked): each newly enabled kind's state taken as it is now (the
 ; mouse's movement so far thrown away, the buttons noted), so its first event is a change; ISR's bits for them
-; cleared, then IEN the kinds and the key's (the console's). Interrupts off. A, X changed.
+; cleared, then IEN the kinds and the key's (the console's; 2.10, and the mouse's for its wheel). Interrupts off. A, X
+; changed.
 in_setkinds:
         .a8
         .i16
@@ -522,20 +524,21 @@ in_setkinds:
         sta     f:USB_ISR              ;   isn't the card's)
         lda     in_kinds
         and     #USB_IRQ_ALL
-        ora     #USB_IRQ_KEY
+        ora     #KB_USBIEN             ; (2.10: and the mouse's, for the console's wheel, kbd.s's kb_mouse)
         sta     f:USB_IEN
         rts
         .assert INK_KEY = USB_IRQ_KEY && INK_MOUSE = USB_IRQ_MOUSE && INK_GAME = USB_IRQ_GAME, error, "INK_: IEN's bits"
         .assert INK_DEVICE = USB_IRQ_DEVICE && INK_PAD = USB_IRQ_PAD, error, "INK_: IEN's bits"
         .assert (INK_SOUND & USB_IRQ_ALL) = 0, error, "INK_SOUND: no USB card's bit"
 
-; in_release: the device given back: the card's settings as the open found them, its interrupts the key's alone, the
-; queue emptied, no owner. Interrupts off. A, X changed.
+; in_release: the device given back: the card's settings as the open found them, its interrupts the console's alone
+; (the key's, and 2.10's mouse's for the wheel), the queue emptied, no owner. Interrupts off. A, X changed.
 in_release:
         .a8
         .i16
-        lda     #USB_IRQ_KEY
+        lda     #KB_USBIEN             ; (2.10: the mouse's for the console's wheel)
         sta     f:USB_IEN
+        lda     f:USB_MX               ; (2.10) the latch: the owner's movement and wheel not yet read gone
         lda     #<~USB_IRQ_KEY
         sta     f:USB_ISR
         lda     sv_repeat

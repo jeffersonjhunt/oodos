@@ -22,6 +22,7 @@
  *   ss P              sio_status
  *   sb N              (P6b) sio_write of N bytes (at most 4,096) by one call, byte i (i + i / 256) & 255: "sb: e=E n=N"
  *   run PATH ARGS     proc_run of PATH, ARGS with '|' for ';' (a child's script): "run: e=E code=C how=H"
+ *   vo, vc            vid_open, vid_close: the display held, given back (the scrollback's wheel, oodos issue 74)
  *   sync N            above            spin               loop for ever (for Break)
  *   brk               BRK, run from data through a pointer
  *   x CODE            exit with CODE
@@ -343,6 +344,10 @@ static void one(char *c)
     } else if (is(w, "run")) {
         run(c);
         return;
+    } else if (is(w, "vo")) {
+        kv("vo: e=", vid_open());
+    } else if (is(w, "vc")) {
+        kv("vc: e=", vid_close());
     } else if (is(w, "sync")) {
         unsigned k = (unsigned)num(&c);
         kv("sync ", k);

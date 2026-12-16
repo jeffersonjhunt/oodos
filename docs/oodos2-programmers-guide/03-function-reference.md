@@ -29,7 +29,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
 | 3 | 1 | `OSV_MINOR` | its minor: 10 in 2.10 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.10 beta build 63). Clear in a release |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.10 beta build 64). Clear in a release |
 | 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1 and 2.6.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
@@ -351,8 +351,10 @@ and the user looks back at them with Shift and Page Up, Page Down, Up or Down on
 chapter 1, "Looking back"). The kernel does it itself, only while the screen is the console's and no program that
 opened the input device with `INO_TAKE` ([`IN_OPEN`](#os-1200)) is the foreground: then those four keys, and Esc
 while looking back, never reach a program; any other key ends the looking back and comes to the program as ever. A
-program that holds the display ([`VID_OPEN`](#os-1001)) or takes the keys gets every key as before. Output while the
-user looks back goes on the screen out of sight; the view doesn't move.
+program that holds the display ([`VID_OPEN`](#os-1001)) or takes the keys gets every key as before. The mouse's wheel
+looks back too, a line a step, by the same rule; it takes nothing from a program: one that reads the mouse's events
+gets the wheel in `IE_Z` as ever, whether or not the console moves too. Output while the user looks back goes on the
+screen out of sight; the view doesn't move.
 
 **The streams** (OODOS 2.3): a program's output, errors and input are each the console unless redirected to a file,
 by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-programs.md#standard-streams)). The entries

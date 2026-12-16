@@ -11,12 +11,19 @@
  * its handle. Lines come from LINES.816 (progs/lines.c: a line is 207 characters, so three rows on the screen, the
  * third ending in its number) and from the shell's DIR.
  *
+ * (oodos issue 74) The mouse's wheel moves the view too, a line a step, by the same rule: turned by the USB card's
+ * mouse_wheel() (less than 0 up, toward the top, as the Mac app and the web page send it); DEVT (progs/devt.c) holds
+ * the display or reads the mouse's events, for the cases where the wheel is a program's.
+ *
  * With OODOS_SHOTS set to a folder, the cases also write the frames of the four states there as PPM files (the end,
  * a page back, the oldest line kept, new lines below while looking back), for a person to look at; nothing is
  * checked against them.
  */
 
 #include "kernel_rig.h"
+
+#include "os.h"
+#include "usb_card.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -123,6 +130,47 @@ namespace
                 std::fwrite(px, 1, 3, o);
             }
             std::fclose(o);
+        }
+        /// The mouse's wheel turned `steps` (less than 0 up), then time for the console to act and a frame.
+        void wheel(int steps)
+        {
+            REQUIRE(rig.session().usb() != nullptr);
+            rig.session().usb()->mouse_wheel(steps);
+            rig.run_for(ms(50));
+            frames();
+        }
+        /// DEVT run with `script`, its "sync 1" waited for: its `go` byte's address.
+        uint32_t devt(const std::string &script)
+        {
+            const auto a = start_at(*this, "DEVT " + script, "devt");
+            REQUIRE(a.count("go"));
+            REQUIRE(until("sync 1\r\n"));
+            return a.at("go");
+        }
+        /// IN_READ's line ("ir: e=0 n=N"), its events' lines and IN_CLOSE's after them: IE_Z of each IEK_MOUSE event,
+        /// summed (the card may latch the steps in one event or several).
+        int wheel_read()
+        {
+            REQUIRE(until("ic: "));
+            const size_t from = out.rfind("ir: e=0 n=");
+            REQUIRE(from != std::string::npos);
+            std::vector<std::string> lines = rows_of(out.substr(from, out.rfind("ic: ") - from));
+            REQUIRE(!lines.empty());
+            const unsigned long n = std::strtoul(lines[0].c_str() + 10, nullptr, 16);
+            int z = 0;
+            unsigned long seen_ev = 0;
+            for (const std::string &l : lines)
+            {
+                unsigned long f[10] = {};
+                if (std::sscanf(l.c_str(), "ev %lx %lx %lx %lx %lx %lx %lx %lx %lx %lx", &f[0], &f[1], &f[2], &f[3],
+                                &f[4], &f[5], &f[6], &f[7], &f[8], &f[9]) != 10)
+                    continue;
+                ++seen_ev;
+                if (f[0] == IEK_MOUSE)
+                    z += static_cast<int8_t>(f[8]);
+            }
+            CHECK(seen_ev == n);
+            return z;
         }
         /// `line` run at the prompt and the prompt waited for.
         void run(const std::string &line)
@@ -331,6 +379,95 @@ TEST(output_while_looking_back_keeps_the_view)
     CHECK(m.screen() != view);
     REQUIRE(m.rig.usb_key(PAUSE, true) && m.rig.usb_key(PAUSE, false)); // Break ends LINES
     REQUIRE(prompt(m));
+}
+
+// (oodos issue 74) The wheel moves the view a line a step, as Shift+Up and Shift+Down do: up a step is a line back,
+// down forward, down at the end nothing. Guards the wheel not reaching the console (its interrupt off with no program
+// reading the mouse), its way turned round, or a step taken as more than a line.
+TEST(the_wheel_moves_the_view_a_line_a_step)
+{
+    Console m;
+    m.run("DIR /System/Commands");
+    m.run("LINES A 12");
+    CHECK(m.at_end());
+    const std::vector<std::string> live = m.screen();
+    REQUIRE(live.size() == ROWS);
+
+    m.wheel(-1);
+    REQUIRE(m.looking());
+    const std::vector<std::string> one = m.screen();
+    REQUIRE(one.size() == ROWS);
+    for (unsigned r = 0; r + 1 < ROWS; ++r)
+        CHECK(one[r + 1] == live[r]);          // a line back: every row one down
+    CHECK(has(m.bar(), " 1 of "));
+    CHECK(has(m.bar(), " lines back"));
+
+    m.wheel(-3);
+    CHECK(has(m.bar(), " 4 of "));
+    m.wheel(3);
+    CHECK(m.screen() == one);
+    m.wheel(1);                                // down to the end
+    CHECK(m.at_end());
+    CHECK(m.screen() == live);
+    m.wheel(1);                                // and no further
+    CHECK(m.at_end());
+    CHECK(m.screen() == live);
+}
+
+// A program that holds the display gets the wheel as ever, in its mouse events' IE_Z, and no view or bar is put on its
+// screen; given back, the console is at its end, nothing left asked for. Guards the scrollback taking EDIT's or a
+// game's wheel, or drawing over a program's screen.
+TEST(a_program_holding_the_display_gets_the_wheel_and_the_view_stays)
+{
+    Console m;
+    m.run("LINES A 12");
+    const uint32_t go = m.devt("vo;io " + std::to_string(INK_MOUSE) + " 0;sync 1;ir 64 0;ic;vc");
+    m.frames();
+    const uint8_t ctrl = m.card().peek(CTRL);
+    m.wheel(-2);
+    m.wheel(-1);
+    CHECK(m.card().peek(CTRL) == ctrl);
+    CHECK((m.card().peek(L0_MAP) | m.card().peek(L0_MAP + 1) << 8) != K_H_VIEW);
+    m.rig.poke_physical(go, 1);
+    CHECK(m.wheel_read() == -3);
+    REQUIRE(m.until("devt: end\r\n"));
+    REQUIRE(prompt(m));
+    m.frames();
+    CHECK(m.at_end());
+}
+
+// A program at the console that reads the mouse (IN_OPEN with INK_MOUSE, not INO_TAKE) still gets the wheel in IE_Z,
+// and the console looks back too, as with Shift's keys, whose events it gets as well; one that took the keys with
+// INO_TAKE, the foreground, gets the wheel alone. Guards a wheel taken from a program that asked for it, or the
+// console moving under a program that took the input.
+TEST(a_program_reading_the_mouse_gets_the_wheel_and_ino_take_keeps_it)
+{
+    Console m;
+    m.run("DIR /System/Commands");
+    m.run("LINES A 12");
+    char script[64];
+    std::snprintf(script, sizeof script, "io %u 0;sync 1;ir 64 0;ic", static_cast<unsigned>(INK_MOUSE));
+    uint32_t go = m.devt(script);
+    m.wheel(-1);
+    m.rig.poke_physical(go, 1);
+    CHECK(m.wheel_read() == -1);
+    REQUIRE(m.until("devt: end\r\n"));
+    REQUIRE(prompt(m));
+    m.frames();
+    CHECK(m.looking());                        // (asked at the wheel, done at DEVT's next line)
+    m.key(ESC);
+    REQUIRE(m.at_end());
+
+    std::snprintf(script, sizeof script, "io %u %u;sync 1;ir 64 0;ic", static_cast<unsigned>(INK_MOUSE),
+                  static_cast<unsigned>(INO_TAKE));
+    go = m.devt(script);
+    m.wheel(-1);
+    m.rig.poke_physical(go, 1);
+    CHECK(m.wheel_read() == -1);
+    REQUIRE(m.until("devt: end\r\n"));
+    REQUIRE(prompt(m));
+    m.frames();
+    CHECK(m.at_end());
 }
 
 int main()
