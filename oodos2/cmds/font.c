@@ -14,11 +14,16 @@
  * (<W>x<H>.PSF, made by tools/oo2font.py), the family's licence and an ABOUT.TXT beside them. A line a family, in
  * name order (letters in either case): its name, its sizes from each file's header (narrowest first; "(console)"
  * after the console's font, a * after one on the video card), and its licence, from the line of its ABOUT.TXT that
- * starts "Licence:"; then how many families and fonts. A .PSF whose header isn't a PSF2 font of at least 256 glyphs is said, and left out.
+ * starts "Licence:" (else its licence's file named, or "none given"); then how many families and fonts. A .PSF whose header isn't a PSF2 font of at least 256 glyphs is said, and left out.
  *
  * The rest is the kernel's font manager, group $05 (os.h's fnt_): a family is opened, made the console's and closed
  * (the console keeps its own use of it), or opened and closed (it stays on the card, unused); -L lists FNT_HELD's
  * entries; -C is FNT_CACHE. A family's name may hold spaces ("OO Term"): the words before the size are joined.
+ *
+ * (oodos#64) A family's name is 1-31 characters, everywhere FONT takes one (choosing, -P, -I, -R) and in its list: the
+ * most FNT_HELD keeps of a name, so the list's marks and the in-use refusals see the whole name. The kernel takes
+ * FNT_NAME_MAX's 55 (a path, or a family a program opens); a folder in /System/Fonts named longer is said, and left
+ * out of the list.
  *
  * (OODOS 2.9, the font manager's milestone 3) -I and -R change /System/Fonts, then FNT_FORGET the family, so that the
  * next open reads the files as they are now. -I checks the file's header as the kernel does (E_BADFONT for one it
@@ -42,7 +47,7 @@ static uint8_t head[32];                /* a PSF2 header; ABOUT.TXT read into tb
 static char tbuf[2048];                 /* an ABOUT.TXT, whole; a family's sizes as said */
 
 static struct fnt_held fh;             /* a font on the card */
-static char fam1[NAMECAP + 8];          /* a family given, its words joined */
+static char fam1[NAMECAP];              /* a family given, its words joined */
 static unsigned conw, conh;             /* the console's font's cell, its family in conn */
 static char conn[32];
 
@@ -134,11 +139,16 @@ static void licence(char *d)
     }
 }
 
-/* Family f's folder read: its sizes, in order, and its licence. */
+static char lfile[LICCAP];              /* family's: its licence's file, if its ABOUT.TXT names none */
+
+/* Family f's folder read: its sizes, in order, and its licence: its ABOUT.TXT's "Licence:" line, or else (oodos#71: a
+ * family FONT -I installed, its licence's file copied beside the fonts under that file's name) "see" and the name of a
+ * file there that is neither a font nor ABOUT.TXT, or else "none given". */
 static void family(unsigned f)
 {
     unsigned h, e, s, i;
 
+    lfile[0] = 0;
     scpy(path, FONTS "/", sizeof path);
     scat(path, fam[f], sizeof path);
     if ((e = fs_open(path, FSO_READ, &h)) != 0) {
@@ -161,7 +171,12 @@ static void family(unsigned f)
             licence(lic[f]);
             continue;
         }
-        if (!ends_with(ff.name, ".PSF") || (s = psf_size()) == 0)
+        if (!ends_with(ff.name, ".PSF")) {
+            if (!lfile[0])
+                scpy(lfile, ff.name, sizeof lfile);
+            continue;
+        }
+        if ((s = psf_size()) == 0)
             continue;
         if (nsz[f] == MAXSIZE) {
             say_bad("FONT: ", path, ": more sizes than are listed");
@@ -175,6 +190,10 @@ static void family(unsigned f)
     fs_close(h);
     if (e != E_NOTFOUND)
         say_err("FONT", fam[f], e);
+    if (!lic[f][0]) {
+        scpy(lic[f], lfile[0] ? "see " : "none given", LICCAP);
+        scat(lic[f], lfile, LICCAP);
+    }
 }
 
 /* 1 if the font family name at w x h is on the video card (FNT_HELD's entries; none without a card). */
@@ -232,6 +251,19 @@ static void cell(char *d, unsigned w, unsigned h)
     d[k++] = 'x';
     dec(d, &k, h);
     d[k] = 0;
+}
+
+/* (oodos#66) A name refused as a family's: two lines, each within 80 columns whatever the name (said to its 31st
+ * character, then "..."): "FONT: name: what", and under it what a family's name may be. */
+static void bad_name(const char *name, const char *what)
+{
+    char nm[NAMECAP + 3];
+
+    scpy(nm, name, NAMECAP);
+    if (slen(name) >= NAMECAP)
+        scat(nm, "...", sizeof nm);
+    say_bad("FONT: ", nm, what);
+    say_bad("  (a family's name is 1-31 characters, with no / or :)", "", "");
 }
 
 static int card;                        /* 1: a video card, and conn, conw and conh the console's font */
@@ -298,8 +330,12 @@ static void list(void)
             break;
         if (fe.kind != FSK_FOLDER)
             continue;
-        if (nfam == MAXFAM || fe.name_length >= NAMECAP) {
-            say_bad("FONT: ", fe.name, nfam == MAXFAM ? ": more families than are listed" : ": a name too long");
+        if (fe.name_length >= NAMECAP) {
+            bad_name(fe.name, ": not listed");
+            continue;
+        }
+        if (nfam == MAXFAM) {
+            say_bad("FONT: ", fe.name, ": more families than are listed");
             continue;
         }
         scpy(fam[nfam], fe.name, NAMECAP);
@@ -432,8 +468,12 @@ static int family_words(char *a, unsigned *w, unsigned *h)
             }
             break;
         }
-        if (slen(fam1) + slen(v) + 1 > FNT_NAME_MAX || slen(fam1) + slen(v) + 2 > sizeof fam1) {
-            say_bad("FONT: ", v, ": the family's name is too long");
+        if (slen(fam1) + (fam1[0] ? 1 : 0) + slen(v) >= NAMECAP) {
+            scpy(tbuf, fam1, sizeof tbuf);       /* (the name as given, said to its 31st character) */
+            if (fam1[0])
+                scat(tbuf, " ", sizeof tbuf);
+            scat(tbuf, v, sizeof tbuf);
+            bad_name(tbuf, ": not a family's name");
             return 0;
         }
         if (fam1[0])
@@ -504,8 +544,9 @@ static int starts_fam1(void)
 /* (OODOS 2.9) The family fam1's font at w x h (w 0: any of its sizes) on the card and in use: a program has it open,
  * or it is the console's. 1 and its words into tbuf if so.
  *
- * (oodos#62) FNT_HELD keeps 31 characters of a name, and FONT takes FNT_NAME_MAX: a font in use whose held name is 31
- * characters that fam1 starts with may be fam1's, or another family's that starts the same. The kernel keeps the
+ * (oodos#62) FNT_HELD keeps 31 characters of a name, and a program may open a family named longer (FNT_NAME_MAX; FONT
+ * takes 31, oodos#64): a font in use whose held name is 31 characters that fam1 is may be fam1's, or a longer family's
+ * that starts the same. The kernel keeps the
  * whole name, so an FNT_OPEN of fam1 at that cell finds that font itself on the card (its number) if it is fam1's.
  * Those are asked once the entries are all read, as an open may load a copy and give up an unused font (moving
  * FNT_HELD's entries; a font in use keeps its number). An open that fails but for E_NOTFOUND (fam1 has no file at
@@ -546,8 +587,7 @@ static int in_use(unsigned w, unsigned h)
 }
 
 /* (OODOS 2.9) tbuf's font in use, so not changed (`what`, "not removed"): two lines, each within 80 columns for any
- * family FONT takes (the first 75 at most, with FNT_NAME_MAX's 55 characters and a size of 5; one line was 81 with
- * a family of 4). */
+ * family FONT takes (the first 51 at most, with 31 characters and a size of 5; one line was 81 with a family of 4). */
 static void in_use_said(const char *what)
 {
     say_bad("FONT: ", tbuf, ": in use");
@@ -664,7 +704,7 @@ static void install(char *a)
         return;
     }
     if (slen(fam1) >= NAMECAP || strchr(fam1, '/') || strchr(fam1, ':')) {
-        say_bad("FONT: ", fam1, ": a family's name is 1-31 characters, with no / or :");
+        bad_name(fam1, ": not a family's name");
         return;
     }
     scpy(path, src, sizeof path);

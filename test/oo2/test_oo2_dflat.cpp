@@ -4547,14 +4547,15 @@ TEST(edit_compare_times_on_two_thousand_line_texts_said)
 
 // ---- EDIT's Wrap (oodos#11) ----------------------------------------------------------------------------------------
 //
-// Options, Wrap: Off, Soft or Hard. Soft folds a long line over rows at the window's width (EDIT's maximized window:
-// 76 columns, from 2; side by side: 37, from 2 and from 41), breaking after the last blank that fits (a word longer
-// than a row cut at the edge); each row that goes on below has » (CP437 $AF) in the right frame, unless the scroll
-// bar's arrow or box is there. Docs/NOTICE.TXT is the card's notice, NOTICE.BAK it with line 2 changed and longer.
+// Options, Wrap: Off, Soft or Hard. Soft folds a long line over rows at the window's width less its last column
+// (EDIT's maximized window: 75 columns, from 2; side by side: 36, from 2 and from 41), breaking after the last blank
+// that fits (a word longer than a row cut at the edge); each row that goes on below has » (CP437 $AF) in that last
+// column, beside the row and clear of the right frame and its scroll bar (oodos#70: in the frame, the scroll bar's
+// box and arrows drew over it). Docs/NOTICE.TXT is the card's notice, NOTICE.BAK it with line 2 changed and longer.
 
 namespace
 {
-    constexpr unsigned SOFT_W = 76, HALF_W = 37;
+    constexpr unsigned SOFT_W = 75, HALF_W = 36;
 
     /// Options, Wrap, and its item by its letter (O, S or H).
     void wrap(Demo &m, uint8_t letter)
@@ -4627,7 +4628,6 @@ namespace
         return b;
     }
     bool is_mark(uint8_t c) { return c == 0xAF; }
-    bool covers_mark(uint8_t c) { return c == 0x1E || c == 0x1F || c == 0xB2; } // the scroll bar's arrows and box
     /// `L` shown folded from row `y`, text at column x0, w wide: why not, or empty. With `pads`, after each line the
     /// rows of padding pads[i] says, blank and unmarked.
     std::string folded(Demo &m, const std::vector<std::string> &L, unsigned y, unsigned x0, unsigned w,
@@ -4642,8 +4642,10 @@ namespace
                 const uint8_t c = static_cast<uint8_t>(m.cell(x0 + w, y) & 0xFF);
                 if (got != rtrim(rows[k]))
                     return "row " + std::to_string(y) + " is \"" + got + "\", not \"" + rtrim(rows[k]) + "\"";
-                if (k + 1 < rows.size() ? !is_mark(c) && !covers_mark(c) : is_mark(c))
-                    return "row " + std::to_string(y) + "'s frame mark is wrong";
+                if (k + 1 < rows.size() ? !is_mark(c) : is_mark(c))
+                    return "row " + std::to_string(y) + "'s mark is wrong";
+                if (is_mark(static_cast<uint8_t>(m.cell(x0 + w + 1, y) & 0xFF)))
+                    return "row " + std::to_string(y) + "'s mark is in the frame";
             }
             for (unsigned p = 0; i < pads.size() && p < pads[i] && y < 28; ++p, ++y)
                 if (!rtrim(m.row(y).substr(x0, w)).empty() || is_mark(static_cast<uint8_t>(m.cell(x0 + w, y))) ||

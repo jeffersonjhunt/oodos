@@ -499,8 +499,8 @@ void SoftKeepCursor(WINDOW);     /* off a padding row, in view */
 void SoftHomeEnd(WINDOW, BOOL);  /* Home (TRUE) or End: the row's, and pressed again the line's */
 int SoftFileCol(WINDOW);         /* the cursor's column in its line of the text */
 void SoftCursorLine(WINDOW, int *, int *); /* the cursor's line and column in the text */
-void SoftMarks(WINDOW);          /* the right frame's marks of rows that go on */
-int SoftFrameChar(WINDOW, int, int); /* (window.c) the right frame's character at a row */
+void SoftMark(WINDOW, int);      /* (textbox.c) a row's mark in the window's last column, if it goes on */
+void SoftMarks(WINDOW);          /* every row's in view */
 int SoftLines(WINDOW);           /* the text's lines, */
 unsigned SoftLinePos(WINDOW, int); /* a line's first byte, */
 int SoftLineRow(WINDOW, int);    /* its first row */
