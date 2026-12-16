@@ -6,6 +6,8 @@
  *   go N           "cw T: sync N", then it waits until the test has written N there
  *   vopen          VID_OPEN and a 640 x 480 I8 surface (cleared, mappable): "vopen e=E s=S"
  *   vsync N        VID_DRAW's VOP_VSYNC N times: "vsync e=E n=N"
+ *   vspin N        (oodos issue 75) VOP_VSYNC again and again until the test has written N to `go` (or an error):
+ *                  "vspin e=E n=COUNT"
  *   vclose         VID_CLOSE: "vclose e=E"
  *   vinfo          VID_INFO: "vinfo e=E f=FLAGS o=OWNER"
  *   mk PATH KB     PATH made anew, KB kilobytes of pat() (below), then "mk e=E"
@@ -15,6 +17,8 @@
  *                  h=H"
  *   sclose         SND_CLOSE: "sclose e=E"
  *   sinfo          SND_INFO: "sinfo e=E f=FLAGS o=OWNER id=ID"
+ *   sspin PATH N   (oodos issue 75) PATH loaded by SND_FLOAD as sfl does, and the sample freed, again and again
+ *                  until the test has written N to `go` (or an error): "sspin e=E n=COUNT"
  *   bell N         N lines "cw T: bell K" with a BEL before each CR LF, one CON_WRITE each
  *
  * Then "cw T: end". Byte i of a file mk makes is (i ^ (i >> 8) ^ (i >> 16) ^ 0x5A) & 255; the test checks the
@@ -197,6 +201,14 @@ static void one(char *c)
         }
         kv("vsync e=", e);
         kv(" n=", n);
+    } else if (is(w, "vspin")) {
+        k = (unsigned)num(&c);
+        while (go != (unsigned char)k && !e) {
+            e = vid_vsync();
+            n++;
+        }
+        kv("vspin e=", e);
+        kv(" n=", n);
     } else if (is(w, "vclose")) {
         kv("vclose e=", vid_close());
     } else if (is(w, "vinfo")) {
@@ -251,6 +263,29 @@ static void one(char *c)
         kv(" f=", s.flags);
         kv(" o=", s.owner);
         kv(" id=", s.id);
+    } else if (is(w, "sspin")) {
+        char *p = word(&c);
+        uint8_t a[18];
+        unsigned h;
+        unsigned long at, got;
+
+        k = (unsigned)num(&c);
+        e = fs_open(p, FSO_READ, &fh);
+        if (!e) {
+            e = fs_seek(fh, 0, FSS_END, &size);
+            sample_args(a, size);
+            while (!e && go != (unsigned char)k) {
+                e = fs_seek(fh, 0, FSS_SET, &at);
+                if (!e)
+                    e = snd_fload(SOP_SAMPLE_LOAD, a, sizeof a, fh, 0, &h, 0, &got);
+                if (!e)
+                    e = snd_free(h);
+                n++;
+            }
+            fs_close(fh);
+        }
+        kv("sspin e=", e);
+        kv(" n=", n);
     } else if (is(w, "bell")) {
         k = (unsigned)num(&c);
         for (n = 1; n <= k; n++) {

@@ -1035,7 +1035,7 @@ sn_hon:
 
 ; sn_give: sn_take's end: (P6c) at the lock's last drop, the bells counted meanwhile rung first (the lock still
 ; held); sn_hold counted down, and at 0, with a listener, the card's interrupt on again (DP_IEN's EVT: a level, so
-; events that came meanwhile are served at once); then the lock dropped (its waiters woken). Any widths; A, X, Y and
+; events that came meanwhile are served at once); then the lock dropped (handed to its first waiter). Any widths; A, X, Y and
 ; the flags kept.
 sn_give:
         php

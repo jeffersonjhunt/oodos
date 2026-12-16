@@ -284,7 +284,8 @@ PR_KSTK         = 52                   ; 2: its kernel stack's lowest address (K
 PR_SP           = 54                   ; 2: its saved S while it isn't on a CPU: the top of the frame the switch left
 PR_LINK         = 56                   ; 2: the next record on the run queue, 0 the end
 PR_WAITQ        = 58                   ; 2: what it sleeps on (WQ_, or its own record: waiting for a child), 0 none
-PR_WAKE         = 60                   ; 4: (P3) a timed wait's deadline, in the mirror's milliseconds (SF_TIMED)
+PR_WAKE         = 60                   ; 4: (P3) a timed wait's deadline, in the mirror's milliseconds (SF_TIMED); (oodos
+                                       ;   issue 75) waiting for a sleep lock, its place in the line (sched.s's k_slq)
 PR_SFLAGS       = 64                   ; 1: (P3) SF_ bits
 PR_SLICE        = 65                   ; 1: (P3) ticks left in its slice (K_SLICE_FG or K_SLICE_BG at each switch in)
 PR_CPU          = 66                   ; 1: the CPU it is on, $FF none (two CPUs must never resume it at once)
@@ -344,7 +345,8 @@ WQ_DMA          = 16                   ;   (P6c) DMA channel 1's or 2's terminal
 WQ_N            = 17                   ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
 ; (P6b) A sleep lock (sched.s's k_sltake, k_sltakei, k_sldrop: the file lock, the console lock; P6c, the video card's,
 ; the sound card's and the FLOAD lock): a lock a process may sleep holding, taken and dropped only with the kernel lock
-; held, its waiters asleep on its WQ_ tag.
+; held, its waiters asleep on its WQ_ tag. (oodos issue 75) Dropped while some wait, it is handed to the first of them
+; (sched.s's k_sldrop), so a holder that drops it between calls can't take it again before they have had it.
 ;   (P6c: hw/future/p6.md, section 5) The order they are taken in, never the other way: a card's lock (video's
 ; vd_lk, sound's sn_lk), then the FLOAD lock (fl_own), then the file lock (fk_own), which is always the last; and a
 ; card's lock (video's, at VID_OPEN's and VID_CLOSE's handover of the screen), then the console lock (cl_own), which

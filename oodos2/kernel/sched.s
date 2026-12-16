@@ -90,6 +90,10 @@ ke_rec:         .res    2              ; k_ended: the record ending,
 ke_new:         .res    2              ;   its orphans' new parent's record,
 ke_id:          .res    1              ;   the ending one's ID,
 ke_nid:         .res    1              ;   and the new parent's
+k_slseq:        .res    4              ; (oodos issue 75) k_slq: the next place in a sleep lock's line
+kh_lk:          .res    2              ;   k_sldrop: the lock,
+kh_tag:         .res    2              ;   its tag,
+kh_rec:         .res    2              ;   and the waiter it goes to, 0 none yet
 
         .code
 
@@ -847,27 +851,36 @@ ksi_back:                              ; resumed: interrupts off, A16 XY16
 ; --- (P6b: hw/future/p6.md, sections 3 and 4) the sleep locks, and a deadline ---------------------------------------
 
 ; k_sltake: a sleep lock (X its address in this bank: SL_OWN, SL_N), its WQ_ tag in A, taken for the running process,
-; nested if it holds it already; held by another, the process sleeps on the tag uninterruptibly (k_sleepu) until it
-; is dropped, then tries again. The file lock (fs.s's fk_take) is one. k_sltakei: the same, interruptibly (k_sleep):
-; carry clear, taken; carry set, not taken, A 0 for an end pending (SF_KILL: the caller returns what it has done, for
-; os_ret to end it) or 1 for its guard found changed (the caller ends it as a fault: oscall.s's prog_guard). Taken
-; and dropped only with the kernel lock held, never by a handler. A16 XY16, the kernel's D and data bank. k_sltake
-; keeps A, X and Y; k_sltakei keeps X, and changes A and Y.
+; nested if it holds it already; held by another, the process takes its place in the lock's line (k_slq) and sleeps
+; on the tag uninterruptibly (k_sleepu) until the lock is handed to it, then looks again. The file lock (fs.s's
+; fk_take) is one. k_sltakei: the same, interruptibly (k_sleep): carry clear, taken; carry set, not taken, A 0 for an
+; end pending (SF_KILL: the caller returns what it has done, for os_ret to end it) or 1 for its guard found changed
+; (the caller ends it as a fault: oscall.s's prog_guard). Taken and dropped only with the kernel lock held, never by
+; a handler. A16 XY16, the kernel's D and data bank. k_sltake keeps A, X and Y; k_sltakei keeps X, and changes A and
+; Y.
+;   (oodos issue 75) A lock dropped while others wait for it is handed to the first of them (k_sldrop), so it is
+; theirs before its holder can take it again: a waiter woken finds it its own (SL_OWN its record, SL_N 0) and takes
+; it by the nested path. A waiter's place is taken once a take, and kept if it is woken for anything else.
 k_sltake:
         .a16
         .i16
         pha
         phx
         phy
-@try:   lda     a:SL_OWN,x
+        lda     a:SL_OWN,x
         beq     @take
         cmp     K_CUR
         beq     @nest
-        lda     5,s                    ; the tag
+        jsr     k_slq
+@wait:  lda     5,s                    ; the tag
         jsr     k_sleepu
         lda     3,s
         tax
-        bra     @try
+        lda     a:SL_OWN,x
+        beq     @take                  ; (free: no one was asleep on it when it was dropped)
+        cmp     K_CUR
+        bne     @wait
+        bra     @nest                  ; (handed to it)
 @take:  lda     K_CUR
         sta     a:SL_OWN,x
 @nest:  inc     a:SL_N,x
@@ -880,11 +893,12 @@ k_sltakei:
         .i16
         phx
         pha                            ; 1,s: the tag; 3,s: the lock
-@try:   lda     a:SL_OWN,x
+        lda     a:SL_OWN,x
         beq     @take
         cmp     K_CUR
         beq     @nest
-        ldx     K_CUR
+        jsr     k_slq
+@try:   ldx     K_CUR
         lda     a:PR_SFLAGS,x
         and     #SF_KILL
         bne     @kill
@@ -893,7 +907,11 @@ k_sltakei:
         bcs     @guard
         lda     3,s
         tax
-        bra     @try
+        lda     a:SL_OWN,x
+        beq     @take                  ; (free: no one was asleep on it when it was dropped)
+        cmp     K_CUR
+        bne     @try
+        bra     @nest                  ; (handed to it: taken, even with an end pending, which os_ret acts on)
 @take:  lda     K_CUR
         sta     a:SL_OWN,x
 @nest:  inc     a:SL_N,x
@@ -909,16 +927,77 @@ k_sltakei:
         sec
         rts
 
-; k_sldrop: the sleep lock at X, its tag in A, dropped once (a take undone); at the last, free, and every process
-; asleep on its tag woken (k_wakeq). A16 XY16, the kernel lock held. A, X and Y kept.
+; k_slq: (oodos issue 75) the running process's place in a sleep lock's line: the next number (k_slseq), in its
+; PR_WAKE, which only a timed wait uses (SF_TIMED), and a lock's waiters never have one. A16 XY16. X kept; A and Y
+; changed.
+k_slq:
+        .a16
+        .i16
+        ldy     K_CUR
+        lda     k_slseq
+        sta     a:PR_WAKE,y
+        lda     k_slseq + 2
+        sta     a:PR_WAKE + 2,y
+        inc     k_slseq
+        bne     :+
+        inc     k_slseq + 2
+:       rts
+
+; k_sldrop: the sleep lock at X, its tag in A, dropped once (a take undone). At the last, (oodos issue 75) handed to
+; the process that has waited for it longest (asleep on its tag: the least PR_WAKE, k_slq's), which alone is woken,
+; or else free. A16 XY16, the kernel lock held. A, X and Y kept.
 k_sldrop:
         .a16
         .i16
         dec     a:SL_N,x
-        bne     :+
-        stz     a:SL_OWN,x
-        jsr     k_wakeq
-:       rts
+        beq     :+
+        rts
+:       pha
+        phx
+        phy
+        ILOCK   sched
+        stx     kh_lk
+        and     #$00FF
+        sta     kh_tag
+        stz     kh_rec
+        asl     a
+        tax
+        lda     k_nslp,x
+        beq     @give                  ; no one asleep on it: nothing walked
+        ldy     #.loword(k_procs)
+@rec:   lda     a:PR_STATE,y
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     @next
+        lda     a:PR_WAITQ,y
+        cmp     kh_tag
+        bne     @next
+        ldx     kh_rec
+        beq     @pick
+        lda     a:PR_WAKE,y            ; waited longer than kh_rec's: its number less (by the difference's sign, so
+        sec                            ;   the count may wrap)
+        sbc     a:PR_WAKE,x
+        lda     a:PR_WAKE + 2,y
+        sbc     a:PR_WAKE + 2,x
+        bpl     @next
+@pick:  sty     kh_rec
+@next:  tya
+        clc
+        adc     #PR_SIZE
+        tay
+        cpy     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @rec
+@give:  ldx     kh_lk
+        lda     kh_rec
+        sta     a:SL_OWN,x             ; (0: free)
+        beq     :+
+        tax
+        jsr     k_wake
+:       IUNLOCK sched
+        ply
+        plx
+        pla
+        rts
 
 ; k_dlin: k_dl (k_sleept's, k_sleepct's and k_sleepio's deadline) A milliseconds from now. A16 XY16. A, X and Y
 ; changed.
