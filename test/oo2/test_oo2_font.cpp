@@ -573,6 +573,40 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     CHECK(has(o, "FONT: My Font: not installed (FONT lists the fonts)"));
 }
 
+// (oodos#71) FONT's Licence column for a family with no ABOUT.TXT: one installed by FONT -I with its licence's file
+// shows "see" and that file's name; one copied onto the card with no licence at all says "none given"; a family with an
+// ABOUT.TXT shows its "Licence:" line as before. Guards the column left blank.
+TEST(font_s_list_says_a_licence_for_every_family)
+{
+    Apps m;
+    std::string o =
+        m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF Licensed SYSTEM:/System/Fonts/Spleen/LICENSE.TXT");
+    CHECK(has(o, "Installed Licensed 8x16"));
+    o = m.run("MKDIR SYSTEM:/System/Fonts/Bare");
+    o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF SYSTEM:/System/Fonts/Bare");
+    o = m.run("FONT");
+    // a family's line: its name, its sizes, then its licence, the columns' blanks between
+    auto row = [&](const std::string &family) {
+        const size_t at = o.find("\r\n" + family + " ");
+        if (at == std::string::npos)
+            return std::string();
+        return o.substr(at + 2, o.find("\r\n", at + 2) - at - 2);
+    };
+    auto ends = [](const std::string &l, const std::string &end) {
+        const bool got = l.size() > end.size() && l.compare(l.size() - end.size(), end.size(), end) == 0 &&
+                         l[l.size() - end.size() - 1] == ' ';
+        if (!got)
+            std::printf("  \"%s\" doesn't end \"%s\"\n", l.c_str(), end.c_str());
+        return got;
+    };
+    CHECK(ends(row("Licensed"), "see LICENSE.TXT"));
+    CHECK(ends(row("Bare"), "none given"));
+    CHECK(ends(row("Spleen"), "BSD-2-Clause"));
+    o = m.run("FONT -R Licensed");
+    o = m.run("FONT -R Bare");
+    CHECK(has(o, "Removed Bare"));
+}
+
 // FONT -R's refusal of a font in use (oodos#59) fits the 80-column screen with the longest family it can be said for:
 // 31 characters, the most FONT -I takes and the most a font on the card keeps of its name (struct fnt_held's). Its
 // words on two lines, neither wider than 80.

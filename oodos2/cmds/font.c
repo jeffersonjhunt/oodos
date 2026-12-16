@@ -14,7 +14,7 @@
  * (<W>x<H>.PSF, made by tools/oo2font.py), the family's licence and an ABOUT.TXT beside them. A line a family, in
  * name order (letters in either case): its name, its sizes from each file's header (narrowest first; "(console)"
  * after the console's font, a * after one on the video card), and its licence, from the line of its ABOUT.TXT that
- * starts "Licence:"; then how many families and fonts. A .PSF whose header isn't a PSF2 font of at least 256 glyphs is said, and left out.
+ * starts "Licence:" (else its licence's file named, or "none given"); then how many families and fonts. A .PSF whose header isn't a PSF2 font of at least 256 glyphs is said, and left out.
  *
  * The rest is the kernel's font manager, group $05 (os.h's fnt_): a family is opened, made the console's and closed
  * (the console keeps its own use of it), or opened and closed (it stays on the card, unused); -L lists FNT_HELD's
@@ -139,11 +139,16 @@ static void licence(char *d)
     }
 }
 
-/* Family f's folder read: its sizes, in order, and its licence. */
+static char lfile[LICCAP];              /* family's: its licence's file, if its ABOUT.TXT names none */
+
+/* Family f's folder read: its sizes, in order, and its licence: its ABOUT.TXT's "Licence:" line, or else (oodos#71: a
+ * family FONT -I installed, its licence's file copied beside the fonts under that file's name) "see" and the name of a
+ * file there that is neither a font nor ABOUT.TXT, or else "none given". */
 static void family(unsigned f)
 {
     unsigned h, e, s, i;
 
+    lfile[0] = 0;
     scpy(path, FONTS "/", sizeof path);
     scat(path, fam[f], sizeof path);
     if ((e = fs_open(path, FSO_READ, &h)) != 0) {
@@ -166,7 +171,12 @@ static void family(unsigned f)
             licence(lic[f]);
             continue;
         }
-        if (!ends_with(ff.name, ".PSF") || (s = psf_size()) == 0)
+        if (!ends_with(ff.name, ".PSF")) {
+            if (!lfile[0])
+                scpy(lfile, ff.name, sizeof lfile);
+            continue;
+        }
+        if ((s = psf_size()) == 0)
             continue;
         if (nsz[f] == MAXSIZE) {
             say_bad("FONT: ", path, ": more sizes than are listed");
@@ -180,6 +190,10 @@ static void family(unsigned f)
     fs_close(h);
     if (e != E_NOTFOUND)
         say_err("FONT", fam[f], e);
+    if (!lic[f][0]) {
+        scpy(lic[f], lfile[0] ? "see " : "none given", LICCAP);
+        scat(lic[f], lfile, LICCAP);
+    }
 }
 
 /* 1 if the font family name at w x h is on the video card (FNT_HELD's entries; none without a card). */

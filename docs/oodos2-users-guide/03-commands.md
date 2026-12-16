@@ -457,7 +457,9 @@ there, and each of its fonts a file named for its cell, `<W>x<H>.PSF` (8x16.PSF:
 Screen Font (PSF2) of code page 437's 256 characters, its size read from the file itself. The console's font is marked
 `(console)`, and a `*` follows each size the video card holds now. The licence is the one the family's `ABOUT.TXT`
 names, on its line that starts `Licence:`; the licence's own text is beside the fonts, in `LICENSE.TXT` (or
-`OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. Fonts are made on another computer
+`OFL.TXT`), and `ABOUT.TXT` says where the font came from and what was done to it. A family with no `ABOUT.TXT`, as
+one installed by `FONT -I` with its licence's file, shows `see` and that file's name (`see LICENSE.TXT`), and one with
+no licence beside it at all, `none given`. Fonts are made on another computer
 by OODOS's font tool, `tools/oo2font.py`, from BDF, PCF, OTB or PSF fonts
 ([chapter 4](04-making-a-card.md#adding-commands-and-volumes)). A family with more sizes than its line holds goes
 on over the next, its sizes under its first. The card carries OO Term (6x12, 8x14 and 8x16, the console's font, from
