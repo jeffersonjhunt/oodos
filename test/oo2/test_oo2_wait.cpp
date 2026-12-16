@@ -1019,26 +1019,33 @@ TEST(vid_info_and_snd_info_from_a_second_program_wait_for_the_holders_command_an
     // meanwhile CARDW I (6) asks VID_INFO and SND_INFO: each waits for the card's lock (I seen asleep on WQ_VIDEO and
     // WQ_SOUND), then answers right (the card up and held, by 4 and 5), and the holders' commands end right. Fails if
     // dp_cmd, dp_ev or a card's ring is used by two at once (a reply taken by the wrong caller, a holder's wait
-    // timed out).
+    // timed out). Each question is let go only once its holder is seen in its command (V asleep on its vertical
+    // blanks, S on its load's reads or pieces), and V and S keep their cards until both are answered, so what each
+    // answer says comes by construction, not by a margin of time the code's speed could close.
     Wait m;
-    m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vsync 120;vclose\nstart " + CMD +
-            "CARDW.816 S mk LW:P6I.BIN 256;sopen;go 1;sfl LW:P6I.BIN;sclose\nstart " + CMD +
-            "CARDW.816 I go 1;vinfo;sinfo\nwait 4\nwait 5\nwait 6\n");
+    m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vsync 120;go 2;vclose\nstart " + CMD +
+            "CARDW.816 S mk LW:P6I.BIN 256;sopen;go 1;sfl LW:P6I.BIN;go 2;sclose\nstart " + CMD +
+            "CARDW.816 I go 1;vinfo;go 2;sinfo\nwait 4\nwait 5\nwait 6\n");
     const uint32_t gv = m.go_of('V'), gs = m.go_of('S'), gi = m.go_of('I');
     m.cw('V', "sync 1");
     m.cw('S', "sync 1", 60000);
     m.cw('I', "sync 1");
     m.rig.poke_physical(gv, 1);
+    REQUIRE(m.run_while([&] { return m.word(m.label("vd_lk")) == m.rec16(4) && m.asleep_on(4, WQ_DPV); }, 10000));
+    m.seen_wq.clear();
+    m.rig.poke_physical(gi, 1);
+    REQUIRE(m.run_while([&] { return m.cw_said('I', "vinfo "); }, 30000));
+    // Then the load, and once it is under way (the card's lock S's, S asleep on its reads or its pieces), SND_INFO.
     m.rig.poke_physical(gs, 1);
     REQUIRE(m.run_while(
         [&] {
-            return m.word(m.label("vd_lk")) == m.rec16(4) && m.asleep_on(4, WQ_DPV) &&
-                   m.word(m.label("sn_lk")) == m.rec16(5);
+            return m.word(m.label("sn_lk")) == m.rec16(5) && (m.asleep_on(5, WQ_SD) || m.asleep_on(5, WQ_DMA));
         },
         10000));
-    m.seen_wq.clear();
-    m.rig.poke_physical(gi, 1);
+    m.rig.poke_physical(gi, 2);
     REQUIRE(m.run_while([&] { return m.cw_said('I', "sinfo "); }, 30000));
+    m.rig.poke_physical(gv, 2); // (the cards given up now, both answers in)
+    m.rig.poke_physical(gs, 2);
     const std::string vi = m.cw('I', "vinfo "), si = m.cw('I', "sinfo ");
     std::printf("  %s; %s\n", vi.c_str(), si.c_str());
     CHECK(vi == "vinfo e=0 f=3 o=4");

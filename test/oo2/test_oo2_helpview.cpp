@@ -343,6 +343,7 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     // Down: the next book chosen, the right pane its pages.
     m.key(U_DOWN);
     CHECK(m.row_has(1, basic == 5 ? " BASIC: the IDE's book " : " EDIT: the editor's book "));
+    m.still();
     CHECK(m.attr(1, 20, 5, SEL));
     CHECK(m.attr(2, 6, 3, LINK));
     // (Basic's pane: no row runs into the frame; a long title ends "..." with a cell to spare)
@@ -366,6 +367,7 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     m.key(U_TAB);
     m.type("DI");
     CHECK(m.row_has(m.find("Type a word to jump: "), "Type a word to jump: DI"));
+    m.still();
     CHECK(m.attr(m.col(dir, " DIR ") + 1, m.col(dir, " DIR ") + 3, dir, SEL));
     m.timed(U_ENTER, "OODOS", "Enter to DIR's page");
     CHECK(m.row_has(0, "DIR"));
@@ -373,6 +375,7 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     // Back: the index again, as it was.
     m.key(U_BS);
     CHECK(m.row_has(0, "Index"));
+    m.still();
     CHECK(m.attr(m.col(dir, " DIR ") + 1, m.col(dir, " DIR ") + 3, dir, SEL));
 
     // Esc: the prompt, the console's surface shown, and HELP's memory given back.
@@ -421,6 +424,7 @@ TEST(help_dir_opens_its_page_which_scrolls_and_follows_its_links_and_comes_back)
     CHECK(m.row_has(0, "lines 2-29 of "));
     m.key(U_END);
     CHECK(m.row_has(0, "lines " + std::to_string(n - 27) + "-" + std::to_string(n) + " of " + std::to_string(n)));
+    m.still(); // (row 0 drawn first: the bar's thumb comes later in the same copy)
     CHECK(m.ch(79, 27, C_THUMB));
     m.find("Examples");
     m.key(U_PGUP);
@@ -594,6 +598,7 @@ TEST(the_find_line_lists_the_matches_as_a_word_is_typed_and_opens_one)
     m.type("LE");
     CHECK(m.row_has(29, "Find: DELE", 15000, 1));
     CHECK(m.row_has(20, " 2 matches ", 15000));
+    m.still();
     CHECK(m.ch(0, 20, 0xDA));
     CHECK(m.ch(44, 20, 0xBF));
     CHECK(m.ch(0, 28, 0xC0));
@@ -629,6 +634,7 @@ TEST(a_long_match_in_the_find_box_is_cut_inside_the_box)
     REQUIRE(m.row_has(29, "Find: UND", 15000, 1));
     REQUIRE(m.row_has(20, " match", 15000));
     const unsigned y = m.find("Undefined user function", 21);
+    m.still();
     CHECK(y <= 27);
     const std::string r = m.row(y);
     CHECK(r.compare(41, 3, "...") == 0);
@@ -700,6 +706,7 @@ TEST(edit_s_pages_open_like_any_other_with_their_chain_definitions_and_back_acro
     m.key(U_TAB);
     m.key(U_ENTER);
     const unsigned box = m.find("A toggle command is one that is");
+    m.still();
     const unsigned x = m.col(box, "A toggle command");
     CHECK(m.attr(x, x + 10, box, BOX));
     CHECK(m.row_has(box - 1, " toggle "));
