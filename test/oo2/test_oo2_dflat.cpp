@@ -38,7 +38,7 @@ namespace
 {
     const std::string DFCARD = OODOS_DFCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, FONTS = OODOS_FONTS_BUILD;
     constexpr uint8_t VIDEO_MODULE = 9;
-    constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
+    constexpr unsigned KERNEL_HANDLES = 6; // the console's palette, font and text, and (2.10) its scrollback's
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42;
     constexpr unsigned COLS = 80, W = 640;
     // USB HID usages

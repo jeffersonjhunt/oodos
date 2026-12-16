@@ -265,7 +265,8 @@ k_console:
         bit     k_brk
         bpl     :+
         jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
-:       jsr     k_key                  ; (P9) the key queue: COM1's and the USB keyboard's
+:       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
+        jsr     k_key                  ; (P9) the key queue: COM1's and the USB keyboard's
         bcs     :+
         jsr     kc_wait                ; (P3) none: asleep until one comes, or the next tick
         bra     @loop

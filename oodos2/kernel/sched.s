@@ -750,7 +750,11 @@ ks_body:
         A8
         lda     kq_tail                ; a key came since the caller looked: no sleep
         cmp     kq_head
-        A16
+        bne     @sbq
+        lda     sb_req                 ; (2.10) nor if the scrollback was asked for something (kbd.s's sb_key)
+        ora     sb_req + 1
+        ora     sb_end
+@sbq:   A16
         bne     @met
 @sleep: lda     ks_q
         cmp     #WQ_N                  ; (P6b) its tag's sleepers counted, for k_wakeq

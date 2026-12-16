@@ -52,6 +52,7 @@ dp_spin:        .res    2              ; (P6c) dp_wait's looks left before it sl
 dp_flg:         .res    2              ; (P6c) a card's event came (k_sleepio's condition): +0 video's, +1 sound's
 dp_ok:          .res    2              ; (P6c) bit 7: the card's handler is registered, its waits may sleep (as dp_flg)
 dm_f:           .res    DMA_CH2 + 1    ; (P6c) channel n's terminal count came (sd_dirq's), at dm_f + DMA_CHn
+dp_nosl:        .res    1              ; (2.10) bit 7: the waits poll, never asleep (console.s's scrollback, inside a line)
         .assert dp_wq = dp_kind + 1, error, "dp_kind, dp_wq: one word, kept together across a sleep"
         .assert WQ_DPS = WQ_DPV + 1, error, "dp_flg, dp_ok: by the tag"
 
@@ -285,8 +286,9 @@ dp_send:
 ; --- (P6c: hw/future/p6.md, section 5) the waits asleep -----------------------------------------------------------
 
 ; dp_cansleep: carry set if the running process may sleep in a card's wait: the scheduler runs (k_up), a process
-; (K_CUR) holds the kernel lock, and its interrupts are on (not a handler, a fault's report or the boot). Else carry
-; clear: the wait polls, as before P6c. A changed; X, Y and the widths kept.
+; (K_CUR) holds the kernel lock, its interrupts are on (not a handler, a fault's report or the boot), and (2.10) the
+; console's scrollback isn't using the card (dp_nosl). Else carry clear: the wait polls, as before P6c. A changed; X,
+; Y and the widths kept.
 dp_cansleep:
         php
         sep     #$20
@@ -294,6 +296,8 @@ dp_cansleep:
         lda     1,s
         and     #$04                   ; the caller's I
         bne     @no
+        bit     dp_nosl                ; (2.10) the console's scrollback: polled
+        bmi     @no
         A16
         lda     k_up
         beq     @no

@@ -220,7 +220,7 @@ static int c_ver(char *a)
         outc('.');
         outu(ver.patch);
     }
-    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.10 beta build 62" */
+    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.10 beta build 63" */
         out(" beta");
     out(" build ");
     outu(ver.build);
@@ -453,8 +453,9 @@ static int c_exit(char *a)
     return 0;
 }
 
-/* CLS and CLEAR (the shell 8, OODOS 2.8): CON_CLEAR, the screen and a terminal on COM1; nothing to a file. */
-static int cls(const char *name, char *a)
+/* CLS and CLEAR (the shell 8, OODOS 2.8): CON_CLEAR, the screen and a terminal on COM1; nothing to a file. (OODOS
+ * 2.10) CLS keeps the screen's scrollback, what it showed among it; CLEAR empties it too (CON_FORGET). */
+static int cls(const char *name, char *a, int forget)
 {
     char *w = word(&a);
 
@@ -464,17 +465,19 @@ static int cls(const char *name, char *a)
     }
     oflush();
     con_clear();
+    if (forget)
+        con_forget();
     return 0;
 }
 
 static int c_cls(char *a)
 {
-    return cls("CLS", a);
+    return cls("CLS", a, 0);
 }
 
 static int c_clear(char *a)
 {
-    return cls("CLEAR", a);
+    return cls("CLEAR", a, 1);
 }
 
 static int c_monitor(char *a)

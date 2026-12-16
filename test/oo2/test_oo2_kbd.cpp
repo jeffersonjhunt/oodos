@@ -241,7 +241,9 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
 
 // Guards the arrows reaching a program that asked as the card's Apple codes (down $0A, a line feed that runs a line;
 // right $15, ^U), Home and the rest as nothing, a modifier lost, or the card's own character queued beside the
-// sequence.
+// sequence. (From 2.10, Shift alone with Page Up, Page Down, Up or Down is the console's scrollback's, the owner's
+// change to 2.8's freeze, 2026-12-15, so Shift is shown on Left and Up's modifier by Ctrl; test_oo2_scrollback
+// guards the keys the console keeps.)
 TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
 {
     Keys m;
@@ -252,12 +254,14 @@ TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
     REQUIRE(m.rig.type_usb("a"));
     REQUIRE(press(m, LEFT, LEFT_CTRL));
     REQUIRE(press(m, RIGHT, LEFT_CTRL));
-    REQUIRE(press(m, UP, LEFT_SHIFT));
+    REQUIRE(press(m, UP, LEFT_CTRL));
+    REQUIRE(press(m, LEFT, LEFT_SHIFT));
     REQUIRE(press(m, PAGE_UP, LEFT_CTRL));
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
     CHECK(m.said("1B 5B 41 1B 5B 42 1B 5B 43 1B 5B 44 1B 5B 48 1B 5B 46 1B 5B 32 7E 1B 5B 33 7E 1B 5B 35 7E "
-                 "1B 5B 36 7E 41 1B 5B 31 3B 35 44 1B 5B 31 3B 35 43 1B 5B 31 3B 32 41 1B 5B 35 3B 35 7E 2E \r\n"));
+                 "1B 5B 36 7E 41 1B 5B 31 3B 35 44 1B 5B 31 3B 35 43 1B 5B 31 3B 35 41 1B 5B 31 3B 32 44 "
+                 "1B 5B 35 3B 35 7E 2E \r\n"));
     REQUIRE(prompt(m));
 }
 
