@@ -820,6 +820,10 @@ void WriteTextLine(WINDOW wnd, RECT *rcc, int y, BOOL reverse)
     writeline(wnd, line+dif,
                 RectLeft(rc)+BorderAdj(wnd),
                     y-wnd->wtop+TopBorderAdj(wnd), FALSE);
+#ifdef OODOS2
+    if (wnd->SoftWrap)
+        SoftMark(wnd, y);   /* (oodos#70) a folded line's mark, beside its row */
+#endif
     free(svlp);
 }
 

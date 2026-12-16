@@ -9,10 +9,11 @@
    as they are; a marked block's ends are offsets in the text all the same, so Cut, Copy, Paste and Search work on
    the text.
 
-   Where a line folds: a row holds at most the window's width, its last character included, which is the blank it
-   breaks at, or the line's end (so the cursor always has a cell on its row). A line that doesn't fit breaks after
-   the last blank (a space or a tab) that does; a word longer than the row is cut at the edge. A row that goes on in
-   the next is marked with SOFTMARK in the window's right frame (the left frame is Compare's).
+   Where a line folds: a row holds at most the window's width less one, its last character included, which is the
+   blank it breaks at, or the line's end (so the cursor always has a cell on its row). A line that doesn't fit breaks
+   after the last blank (a space or a tab) that does; a word longer than the row is cut at the edge. A row that goes
+   on in the next is marked with SOFTMARK in the window's last column, which no text takes (oodos#70: not in the right
+   frame, where the scroll bar is, and whose box and arrows drew over it).
 
    Compare (compare.c) keeps two windows' lines level: where a line takes more rows on one side than its partner on
    the other, the other gets padding rows after it (SoftPad), each marked ROWPAD in RowLine, its offset that of its
@@ -30,10 +31,10 @@
 
 unsigned SoftRows;          /* one more each time any window's rows are made again (Compare pads after it) */
 
-/* ---- the width a row may take ---- */
+/* ---- the width a row may take: the window's, less its last column, the marks' ---- */
 static int width(WINDOW wnd)
 {
-    int w = ClientWidth(wnd);
+    int w = ClientWidth(wnd) - 1;
     return w > 1 ? w : 1;
 }
 
@@ -458,33 +459,28 @@ unsigned SoftLinePos(WINDOW wnd, int i)
     return r < wnd->wlines ? wnd->TextPointers[r] : 0;
 }
 
-/* ---- the character for the right frame at row y of the window (1 the first below the title): ch, or SOFTMARK where
-        the row's line goes on and ch is the frame's side or the scroll bar's track ---- */
-int SoftFrameChar(WINDOW wnd, int ch, int y)
+/* ---- (textbox.c's WriteTextLine) row r's mark, in the window's last column, in the colours its text was just drawn
+        in: SOFTMARK if its line goes on in the next row, else a blank ---- */
+void SoftMark(WINDOW wnd, int r)
 {
-    if (wnd->SoftWrap && wnd->condition != ISMINIMIZED &&
-            (ch == SCROLLBARCHAR || ch == SIDE || ch == FOCUS_SIDE) &&
-            SoftContinues(wnd, wnd->wtop + y - TopBorderAdj(wnd)))
-        return SOFTMARK;
-    return ch;
+    if (!wnd->SoftWrap || wnd->condition == ISMINIMIZED || ClientWidth(wnd) < 2 ||
+            r < wnd->wtop || r >= wnd->wtop + ClientHeight(wnd))
+        return;
+    wputch(wnd, SoftContinues(wnd, r) ? SOFTMARK : ' ', BorderAdj(wnd) + ClientWidth(wnd) - 1,
+           r - wnd->wtop + TopBorderAdj(wnd));
 }
 
-/* ---- the right frame's marks drawn again (after the rows scroll or fold again) ---- */
+/* ---- the rows' marks drawn again (after the rows scroll or fold again) ---- */
 void SoftMarks(WINDOW wnd)
 {
-    int y, ch, side;
-    if (!wnd->SoftWrap || !isVisible(wnd) || wnd->condition == ISMINIMIZED || !TestAttribute(wnd, HASBORDER))
+    int r;
+    if (!wnd->SoftWrap || !isVisible(wnd) || wnd->condition == ISMINIMIZED)
         return;
-    side = wnd == inFocus ? FOCUS_SIDE : SIDE;
-    foreground = FrameForeground(wnd);
-    background = FrameBackground(wnd);
-    for (y = 1; y < WindowHeight(wnd) - 1; y++) {
-        if (TestAttribute(wnd, VSCROLLBAR))
-            ch = y == 1 ? UPSCROLLBOX : y == WindowHeight(wnd) - 2 ? DOWNSCROLLBOX :
-                 y - 1 == wnd->VScrollBox ? SCROLLBOXCHAR : SCROLLBARCHAR;
-        else
-            ch = side;
-        wputch(wnd, SoftFrameChar(wnd, ch, y), WindowWidth(wnd) - 1, y);
+    for (r = wnd->wtop; r < wnd->wtop + ClientHeight(wnd); r++) {
+        SetStandardColor(wnd);
+        if (CompareOn)
+            CompareLineColor(wnd, r);
+        SoftMark(wnd, r);
     }
 }
 

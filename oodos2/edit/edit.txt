@@ -739,8 +739,8 @@ Soft Wrap
 Soft wrap shows a long line folded over as many rows
 as it needs, broken after the last space that fits
 (a word too long for a row is cut at the edge).
-A ¯ in the window's right frame marks each row that
-goes on below. The file is not changed: the line is
+A ¯ in the window's last column, just inside the
+scroll bar, marks each row that goes on below. The file is not changed: the line is
 saved as one line, as it was.
 
 Line and Col in the status bar count the file's

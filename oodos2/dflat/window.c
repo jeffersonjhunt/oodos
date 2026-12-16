@@ -376,11 +376,6 @@ void RepaintBorder(WINDOW wnd, RECT *rcc)
                           SCROLLBARCHAR );
             else
                 ch = side;
-#ifdef OODOS2
-            /* (the OO-2's port, oodos#11) a folded line's mark */
-            if (wnd->SoftWrap)
-                ch = SoftFrameChar(wnd, ch, y);
-#endif
             wputch(wnd, ch, WindowWidth(wnd)-1, y);
         }
         if (RectRight(rc) == WindowWidth(wnd))

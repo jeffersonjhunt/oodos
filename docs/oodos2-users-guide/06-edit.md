@@ -78,7 +78,7 @@ and starts **Off** until you save another choice:
 
 - **Off:** each line of the file is one row; the window scrolls sideways to show a long line's end.
 - **Soft:** a long line is shown folded over as many rows as it needs, broken after the last space that fits (a word
-  longer than a row is cut at the edge). A `»` in the window's right frame marks each row that goes on below. The file
+  longer than a row is cut at the edge). A `»` in the window's last column, just inside the scroll bar, marks each row that goes on below. The file
   isn't changed: the line is saved as one line. Line and Col on the status line are the file's; Up and Down move a row
   on the screen; Home and End go to the row's start and end, and pressed again to the line's. A marked block, Cut,
   Copy, Paste, Find and Replace work on the file's text across the folds. Comparing two windows with Soft on keeps

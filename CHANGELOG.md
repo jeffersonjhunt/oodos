@@ -18,6 +18,10 @@ release in Gitea; the cards are on the assets site.
   `CNM_KEYS` no longer receives Shift with Page Up, Page Down, Up or Down (Shift alone held): the console keeps them for
   looking back, as a terminal window keeps Shift+Page Up. Every other key and modifier comes as before, and a program
   that holds the display or took the keys gets all of them.
+- **Soft wrap's marks show** (oodos#70): with Options, Wrap, Soft in EDIT, a row that goes on in the next ends with a
+  `»` in the window's last column, just inside the scroll bar, on every such row. In 2.9 the mark was drawn in the
+  scroll bar's own column, where the bar's arrows and box hid it, so a folded row looked like an ordinary one. Each row
+  now holds one character fewer, to leave the mark its column.
 
 ## 2.9 (2026-12-15, tag `oodos-2.9`, build 61)
 
@@ -32,8 +36,9 @@ whole screen; VER, INFO and STATUS tidied, and the shell named OOShell.
   where a text layer and `VOP_TEXT` take an open font.
 - **Fonts in EDIT and Basic:** Options, Display's **Font** list, saved in the bundle's `OPTIONS.TXT`. Every D-Flat
   program draws in the font manager's font: some 165 ms off its first screen, and 4 KB of card memory less.
-- **Wrap in EDIT:** Options, Wrap: Off, Soft or Hard. Soft folds long lines on the screen only, `»` marking each row
-  that goes on, and Compare keeps soft-wrapped windows level; Hard is Word wrap renamed. Off is the default; a saved
+- **Wrap in EDIT:** Options, Wrap: Off, Soft or Hard. Soft folds long lines on the screen only (the file keeps them
+  whole), a `»` meant to mark each row that goes on (drawn in the scroll bar's column, which hid it: shown from 2.10,
+  above), and Compare keeps soft-wrapped windows level; Hard is Word wrap renamed. Off is the default; a saved
   Word wrap reads as Hard.
 - **HELP on the whole screen** (oodos#8): the index of every book, links, Back, Prev and Next, definitions, a find line
   and the mouse; its contents laid out as the index (oodos#45). `-T`, a file, a job or no video card keep the text.
