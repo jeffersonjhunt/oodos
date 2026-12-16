@@ -252,6 +252,7 @@ K_SD_E_UNIT     = 6                    ;   a unit not mounted, or not 1-7
 K_SD_E_NOTFOUND = 8                    ;   MOUNT's file not found
 K_SD_ID_SECTORS = $000                 ; IDENTIFY's sector: the card's sectors (4)
 K_SD_ID_FLAGS   = $005                 ;   its flags: bit 0 write-protected, bit 2 the word port works (SD_IDENT_WORD)
+K_SD_ID_FWVER   = $006                 ;   (2.10) its firmware's version, major then minor (oo-2's hw/design.md)
 K_SD_ID_UNITS   = $040                 ;   a 32-byte entry a unit 1-7: sectors (4), flags (bit 0 mounted, bit 1 RO)
 K_SD_ID_UNITSZ  = 32
 SDU_UP          = $01                  ; sd_uf: the unit is there (unit 0: a card; 1-7: mounted)
@@ -604,6 +605,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_copy, bc_n, bc_base, bc_space, bc_lost, bc_chg, bc_wpn
 .global sd_init, sd_ident, sd_read, sd_write, sd_flush, sd_mount, sd_unmount, sd_take_change, sr_list
 .global sd_dmh, sd_state, sd_chg, sd_wide, sd_swapped, sd_secs, sd_uf, sd_known, sd_lerr
+.global sd_id: far                     ; (2.10) IDENTIFY's sector, in FARBSS: for OS_CARDS
 ; (S12a) the device groups: dev.s's shared code, input.s's, time.s's and serial.s's
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .globalzp dv_p, dv_q

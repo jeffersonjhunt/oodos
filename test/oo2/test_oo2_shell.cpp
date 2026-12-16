@@ -15,11 +15,14 @@
  * /System/Commands, and the system's help, OODOS.HLP, in /System/Help; syscard.img ATTR.816 too (OOShell 12: attribute
  * items and flags set on a file, for INFO). What is checked is what the shell and its commands say, never an address or
  * a size. (OOShell 12) STATUS's uptime arithmetic, oodos2/shell/uptime.c, is compiled into this test for the host too.
+ * (OOShell 14, OODOS 2.10) CARDS: the cards and their firmware against the machine as the bus answers, and an unknown
+ * feature bit (the kernel's read of it patched) shown by -v.
  */
 
 #include "kernel_rig.h"
 #include "kit.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <regex>
@@ -183,10 +186,10 @@ namespace
                "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 13\r\n"
+               "OOShell 14\r\n"
                "\r\n"
                "Interfaces:\r\n"
-               "  $00 System     5      $10 Video      3\r\n"
+               "  $00 System     6      $10 Video      3\r\n"
                "  $01 Console    5      $11 Sound      2\r\n"
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
@@ -228,10 +231,10 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child. VER (OOShell 12: hw/future/command-output.md): the version
-    // is 2.10 beta's, build 64; OOShell's 13 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
+    // is 2.10 beta's, build 64; OOShell's 14 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
     // DELETE, MKDIR and RENAME programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and
-    // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines; 13: CLEAR's CON_FORGET); group $00's
-    // interface 5, $01's 5 (CON_CLEAR, CON_MODE, (2.10) CON_FORGET), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes),
+    // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines; 13: CLEAR's CON_FORGET; 14: CARDS);
+    // group $00's interface 6 ((2.10) OS_CARDS), $01's 5 (CON_CLEAR, CON_MODE, (2.10) CON_FORGET), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes),
     // $04's 3 (PRF_PARK), (2.9) $05's 1 (the font manager), $10's 3 (an open font as a layer's tile and VOP_TEXT's
     // font), $12's 4 (IN_WAIT): the core groups on the left, the device groups on the right, each named. The screen's
     // lines are COM1's.
@@ -1367,11 +1370,11 @@ TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
     // A script, run by a second shell, that unmounts SYSTEM: and tries each; the first shell mounts it again.
     std::string o = m.com1("ECHO MOUNT SYSTEM: -D > APPS:/T.TXT");
     for (const char *c : {"DIR", "COPY A B", "DELETE A", "MOVE A B", "RENAME A B", "MKDIR A", "DATE", "TIME", "MOUNT",
-                          "TYPE A", "INFO A", "SETTYPE A B", "KILL 9", "TREE", "FONT", "EXIT"})
+                          "TYPE A", "INFO A", "SETTYPE A B", "KILL 9", "TREE", "FONT", "CARDS", "EXIT"})
         o = m.com1(std::string("ECHO ") + c + " >> APPS:/T.TXT");
     o = m.com1("SYSTEM:/System/SHELL.816 APPS:/T.TXT");
     for (const char *c : {"DIR", "COPY", "DELETE", "MOVE", "RENAME", "MKDIR", "DATE", "TIME", "MOUNT", "TYPE", "INFO",
-                          "SETTYPE", "KILL", "TREE", "FONT"})
+                          "SETTYPE", "KILL", "TREE", "FONT", "CARDS"})
         CHECK(has(o, std::string(c) + ": no such command or program (SYSTEM: isn't mounted)\r\n"));
     CHECK(has(o, "shell: SYSTEM.OOF mounted again as SYSTEM:\r\n"));
     o = m.com1("DIR");
@@ -1594,4 +1597,176 @@ TEST(the_uptime_reads_as_hours_and_minutes_then_days_and_past_the_milliseconds_w
     said_up.clear();
     sh_uptime(6332, 120, 10, 1);
     CHECK(said_up == "0:00:06");
+}
+
+// ---- (OOShell 14, OODOS 2.10: oodos issue 32) CARDS: the cards, their boards and their firmware ----------------------
+
+namespace
+{
+    /// A card as the bus answers for it, and what CARDS should say of it: oo-2's hw/design.md's reading ("A card's
+    /// firmware version and features"), the CPU card's own blocks (8 and D) having no firmware, and the SD card's
+    /// version from its IDENTIFY sector (the kernel's copy, sd_id) while it has no version registers.
+    struct BusCard
+    {
+        unsigned module = 0, id = 0, board = 0;
+        std::string name, fw = "none", features;
+        std::vector<std::string> detail; // -v's lines
+    };
+
+    std::string hex(unsigned v, int digits)
+    {
+        char b[16];
+        std::snprintf(b, sizeof b, "%0*X", digits, v);
+        return b;
+    }
+
+    std::vector<BusCard> bus_cards(const Shell &m)
+    {
+        static const char *const names[16] = {nullptr, nullptr, nullptr, nullptr, nullptr, "OO-AP", "Serial", "SD",
+                                               "DMA",   "Video", "Sound", "USB",   "Disk II", "North bridge", "Console",
+                                               nullptr};
+        std::vector<BusCard> v;
+        const auto sd_id = m.rig.label_long("sd_id");
+        REQUIRE(sd_id.has_value());
+        for (unsigned mod = 0; mod < 15; ++mod)
+        {
+            const uint32_t blk = IO + mod * BLOCK;
+            auto at = [&](unsigned off) { return unsigned(m.rig.peek_cpu(blk + off)); };
+            const unsigned id = at(0x7F);
+            if (id == 0xFF)
+                continue;
+            BusCard c;
+            c.module = mod;
+            c.id = id;
+            c.board = id & 15;
+            REQUIRE(names[id >> 4] != nullptr); // (the emulator's cards are all types CARDS names)
+            c.name = names[id >> 4];
+            std::string label = "$" + hex(mod, 1) + " " + c.name + ":";
+            label += std::string(label.size() < 11 ? 11 - label.size() : 1, ' ');
+            const std::string indent(11, ' ');
+            if (at(0x80) == 'D' && at(0x81) == 'P')
+            {
+                c.fw = std::to_string(at(0x8A)) + "." + std::to_string(at(0x8B));
+                const unsigned mem = at(0x90) | at(0x91) << 8;
+                const std::string mb = std::to_string(mem * 64 / 1024) + " MB"; // (8 MB on the video and sound cards)
+                c.features = mb + ", protocol " + std::to_string(at(0x82));
+                c.detail.push_back(label + "ID $" + hex(id, 2) + ", firmware " + c.fw + " build " +
+                                   std::to_string(at(0x8C) | at(0x8D) << 8) + ", protocol " + std::to_string(at(0x82)) +
+                                   ", " + mb);
+                std::string f = indent + "features $";
+                for (unsigned i = 0; i < 8; i += 2)
+                    f += (i ? " " : "") + hex(at(0x98 + i + 1), 2) + hex(at(0x98 + i), 2);
+                c.detail.push_back(f);
+            }
+            else if (mod == 8 || mod == 0xD)
+                ; // the CPU card's DMA controller and north bridge: no firmware
+            else if (at(0x7C) != 0xFF)
+            {
+                c.fw = std::to_string(at(0x7C)) + "." + std::to_string(at(0x7D));
+                const unsigned feat = at(0x7E);
+                std::string bits;
+                for (unsigned b = 0; b < 8; ++b)
+                    if (feat & 1u << b)
+                    {
+                        const bool caps = (id >> 4) == 0xB && b == 0;
+                        bits += (bits.empty() ? "" : ", ") + std::string("bit ") + std::to_string(b) +
+                                (caps ? " Caps Lock" : "");
+                        if (caps)
+                            c.features = "Caps Lock";
+                    }
+                c.detail.push_back(label + "ID $" + hex(id, 2) + ", firmware " + c.fw + ", features $" + hex(feat, 2) +
+                                   (bits.empty() ? "" : " (" + bits + ")"));
+            }
+            else if ((id >> 4) == 7 && mod == 7)
+            {
+                c.fw = std::to_string(m.rig.peek_physical(*sd_id + 6)) + "." +
+                       std::to_string(m.rig.peek_physical(*sd_id + 7));
+                c.detail.push_back(label + "firmware " + c.fw + " (from its IDENTIFY sector; version registers come");
+                c.detail.push_back(indent + "with its next firmware)");
+            }
+            v.push_back(c);
+        }
+        return v;
+    }
+
+    /// CARDS's lines for `cards` (with -v, the details too), its header first and its count last.
+    std::string cards_said(const std::vector<BusCard> &cards, bool v)
+    {
+        auto pad = [](std::string s, size_t w) {
+            s.resize(std::max(s.size(), w), ' ');
+            return s;
+        };
+        std::string o = "Module  Card          Board  Firmware  Features\r\n";
+        for (const BusCard &c : cards)
+            o += "  $" + hex(c.module, 1) + "    " + pad(c.name, 14) + pad(std::to_string(c.board), 7) +
+                 (c.features.empty() ? c.fw : pad(c.fw, 10) + c.features) + "\r\n";
+        if (v)
+            for (const BusCard &c : cards)
+                for (const std::string &l : c.detail)
+                    o += l + "\r\n";
+        return o + std::to_string(cards.size()) + (cards.size() == 1 ? " card" : " cards") + "\r\n";
+    }
+} // namespace
+
+TEST(cards_lists_each_card_its_board_and_firmware_and_v_its_id_build_and_feature_bits)
+{
+    Shell m;
+    const std::vector<BusCard> cards = bus_cards(m);
+    // The machine's cards, as the approved screens have them: the serial card, the SD card, the CPU card's DMA
+    // controller and north bridge (no firmware), the video and sound cards (protocol cards), the USB card, the Disk II
+    // and the Console card.
+    REQUIRE(cards.size() == 9);
+    std::string o = m.com1("CARDS");
+    CHECK(o == "CARDS\r\n" + cards_said(cards, false) + ROOT);
+    // What the emulator's cards report, said as the machine's: the SD card's firmware 0.2 (its IDENTIFY sector), the
+    // video and sound cards' 1.0 with 8 MB, and (kit oo2/0.11 on) the USB card's 1.1 with Caps Lock.
+    CHECK(has(o, "  $7    SD            2      0.2\r\n"));
+    CHECK(has(o, "  $8    DMA           4      none\r\n"));
+    CHECK(has(o, "  $9    Video         3      1.0       8 MB, protocol 1\r\n"));
+    CHECK(has(o, "  $D    North bridge  5      none\r\n"));
+    if (oodos_kit::usb_fw_at_least(1, 1, "the USB card's Caps Lock"))
+        CHECK(has(o, "  $B    USB           2      1.1       Caps Lock\r\n"));
+    // -v, in either case; on the screen too, and into a file the same bytes.
+    o = m.com1("CARDS -v");
+    CHECK(o == "CARDS -v\r\n" + cards_said(cards, true) + ROOT);
+    CHECK(has(o, "$7 SD:     firmware 0.2 (from its IDENTIFY sector; version registers come\r\n"
+                 "           with its next firmware)\r\n"));
+    o = m.usb("CARDS -V");
+    for (const std::string &l : lines_of(cards_said(cards, true)))
+        CHECK(m.on_screen(l));
+    o = m.com1("CARDS -v > C.TXT");
+    CHECK(o == "CARDS -v > C.TXT\r\n" + ROOT);
+    o = m.com1("TYPE C.TXT");
+    CHECK(o == "TYPE C.TXT\r\n" + cards_said(cards, true) + ROOT);
+    // Every line within 79 columns, printable ASCII.
+    for (const std::string &l : lines_of(cards_said(cards, true)))
+    {
+        CHECK(l.size() < 80);
+        for (char c : l)
+            CHECK((c >= 0x20 && c <= 0x7E));
+    }
+    // A word it doesn't take.
+    o = m.com1("CARDS -x");
+    CHECK(o == "CARDS -x\r\nCARDS: -x? (-v)\r\n" + ROOT);
+}
+
+TEST(a_feature_bit_oodos_doesnt_know_is_shown_by_cards_v_as_a_bit)
+{
+    // The USB card's IO_FWFEAT read patched in the kernel's OS_CARDS (cd_fwfeat's `lda f:IO_BASE + IO_FWFEAT,x` made
+    // `lda #$41` and two NOPs): bit 0, Caps Lock, and bit 6, which no firmware has yet. CARDS names Caps Lock alone in
+    // its line; -v shows both bits.
+    if (!oodos_kit::usb_fw_at_least(1, 1, "the USB card's feature bits"))
+        return;
+    Shell m;
+    const auto at = m.rig.label_long("cd_fwfeat");
+    REQUIRE(at.has_value());
+    REQUIRE(m.rig.peek_physical(*at) == 0xBF); // lda long,X
+    m.rig.poke_physical(*at, 0xA9);           // lda #$41 (A 8 bits)
+    m.rig.poke_physical(*at + 1, 0x41);
+    m.rig.poke_physical(*at + 2, 0xEA);
+    m.rig.poke_physical(*at + 3, 0xEA);
+    std::string o = m.com1("CARDS");
+    CHECK(has(o, "  $B    USB           2      1.1       Caps Lock\r\n"));
+    o = m.com1("CARDS -v");
+    CHECK(has(o, "$B USB:    ID $B2, firmware 1.1, features $41 (bit 0 Caps Lock, bit 6)\r\n"));
 }

@@ -78,6 +78,13 @@ k_tpbr:         .res    1              ;   and its bank
 rb_vib:         .res    VIB_SIZE       ; (build 9) OS_REBOOT: FS_VOLINFO's block, each volume's name for FS_UNMOUNT
 rb_idx:         .res    2              ;   the volume to try next
 rb_rec:         .res    2              ;   the process record whose files are closed next
+cd_ent:         .res    CDE_SIZE       ; (2.10) OS_CARDS: the entry made for the card, copied to the caller's block
+cd_room:        .res    2              ;   the block's room
+cd_esz:         .res    2              ;   an entry's size in it
+cd_pos:         .res    2              ;   the next entry's offset in it
+cd_n:           .res    2              ;   the entries filled
+cd_left:        .res    2              ;   the cards left
+cd_rc:          .res    2              ;   the card's entry's offset in kr_cards
 
         .code
 
@@ -467,6 +474,198 @@ os_reboot:
         A8
         jmp     k_reboot
 
+; OS_CARDS: (interface 6, OODOS 2.10: oodos issue 32) A/Y the caller's block, its CDB_LEN the room it has (CDB_ENTRY
+; at least) and its CDB_ESIZE the entry's size it reads (0: the whole of CDE_SIZE; more is taken as CDE_SIZE). An
+; entry for each card in the boot's table (kr_cards, the ROM's, in module order), as many whole ones as fit: the
+; module, the ID and the ROM's name from the table; the rest read from the card now, as oo-2's hw/design.md ("A card's
+; firmware version and features") says: a protocol card (the ROM's RCF_DP) its DP_ registers; a register card its
+; version registers (IO_FWMAJ not IO_FW_NONE), but the CPU card's own blocks; else the SD card in module 7 the
+; version in its IDENTIFY sector (sd.s's sd_id, while sd_known says it is the card in the slot). Shown, never decided
+; by. Then CDB_LEN, CDB_COUNT and CDB_ESIZE. A the cards there are.
+os_cards:
+        .a16
+        .i16
+        sta     oc_p
+        tya
+        and     #$00FF
+        sta     oc_p + 2
+        lda     [oc_p]                 ; CDB_LEN: the room
+        cmp     #CDB_ENTRY
+        bcs     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       sta     cd_room
+        ldy     #CDB_ESIZE
+        lda     [oc_p],y
+        and     #$00FF
+        beq     :+                     ; 0: the whole entry
+        cmp     #CDE_SIZE
+        bcc     :++
+:       lda     #CDE_SIZE
+:       sta     cd_esz
+        lda     #CDB_ENTRY
+        sta     cd_pos
+        stz     cd_n
+        stz     cd_rc
+        lda     kr_n
+        and     #$00FF
+        sta     cd_left
+        beq     @head
+@card:  lda     cd_pos
+        clc
+        adc     cd_esz
+        cmp     cd_room
+        beq     :+
+        bcs     @head                  ; no room for another whole entry
+:       jsr     cd_make
+        A8
+        ldx     #0
+        ldy     cd_pos
+:       lda     cd_ent,x
+        sta     [oc_p],y
+        iny
+        inx
+        cpx     cd_esz
+        bcc     :-
+        A16
+        sty     cd_pos
+        inc     cd_n
+        lda     cd_rc
+        clc
+        adc     #RC_SIZE
+        sta     cd_rc
+        dec     cd_left
+        bne     @card
+@head:  lda     cd_pos
+        sta     [oc_p]                 ; CDB_LEN: the bytes filled
+        A8
+        ldy     #CDB_COUNT
+        lda     cd_n
+        sta     [oc_p],y
+        ldy     #CDB_ESIZE
+        lda     cd_esz
+        sta     [oc_p],y
+        A16
+        lda     kr_n
+        and     #$00FF
+        clc
+        rts
+        .assert CDB_COUNT = 2 && CDB_ESIZE = 3 && CDB_ENTRY = 4, error, "os_cards: os.inc's header"
+        .assert RC_NAMELEN = 32 && CDE_NAME + 32 = CDE_SIZE, error, "os_cards: the name, the entry's last 32 bytes"
+
+; cd_make: cd_ent made for kr_cards's entry at cd_rc. Called and returning A, X and Y 16 bits; A, X and Y changed.
+cd_make:
+        .a16
+        .i16
+        ldx     #CDE_SIZE - 2
+:       stz     cd_ent,x
+        dex
+        dex
+        bpl     :-
+        ldx     cd_rc
+        A8
+        lda     kr_cards + RC_MODULE,x
+        sta     cd_ent + CDE_MODULE
+        lda     kr_cards + RC_ID,x
+        sta     cd_ent + CDE_ID
+        and     #$0F
+        sta     cd_ent + CDE_BOARD
+        lda     #$FF                   ; no version until one is found
+        sta     cd_ent + CDE_FWMAJ
+        sta     cd_ent + CDE_FWMIN
+        ldy     #0
+:       lda     kr_cards + RC_NAME,x
+        sta     cd_ent + CDE_NAME,y
+        inx
+        iny
+        cpy     #RC_NAMELEN
+        bcc     :-
+        ldx     cd_rc
+        lda     kr_cards + RC_FLAGS,x
+        pha
+        A16
+        lda     kr_cards + RC_MODULE,x
+        and     #$000F
+        xba
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        tax                            ; X: the card's block, $m000
+        A8
+        pla
+        and     #RCF_DP
+        beq     cd_reg
+        ;  A protocol card: its registers.
+        lda     #CDF_DP | CDF_FW
+        sta     cd_ent + CDE_FLAGS
+        lda     f:IO_BASE + DP_CLASS,x
+        sta     cd_ent + CDE_CLASS
+        lda     f:IO_BASE + DP_VERSION,x
+        sta     cd_ent + CDE_PROTO
+        lda     f:IO_BASE + DP_HWREV,x
+        sta     cd_ent + CDE_HWREV
+        lda     f:IO_BASE + DP_FWVER,x
+        sta     cd_ent + CDE_FWMAJ
+        lda     f:IO_BASE + DP_FWVER + 1,x
+        sta     cd_ent + CDE_FWMIN
+        lda     f:IO_BASE + DP_FWBUILD,x
+        sta     cd_ent + CDE_FWBUILD
+        lda     f:IO_BASE + DP_FWBUILD + 1,x
+        sta     cd_ent + CDE_FWBUILD + 1
+        lda     f:IO_BASE + DP_MEMSIZE,x
+        sta     cd_ent + CDE_MEM
+        lda     f:IO_BASE + DP_MEMSIZE + 1,x
+        sta     cd_ent + CDE_MEM + 1
+        ldy     #0
+:       lda     f:IO_BASE + DP_FEATURES,x
+        sta     cd_ent + CDE_FEATURES,y
+        inx
+        iny
+        cpy     #8
+        bcc     :-
+        bra     cd_end
+cd_reg: ;  A register card: its version registers, if it has them. Not the CPU card's own blocks, the DMA controller's
+        ;  and the north bridge's, which have no firmware (oo-2's hw/design.md): their +$07C-$07E may be registers of
+        ;  their own (the emulator's DMA reads channel 7's there).
+        lda     cd_ent + CDE_MODULE
+        cmp     #(DMA - IO_BASE) >> 12
+        beq     cd_end
+        cmp     #(NB - IO_BASE) >> 12
+        beq     cd_end
+        lda     f:IO_BASE + IO_FWMAJ,x
+        cmp     #IO_FW_NONE
+        beq     cd_sd
+        sta     cd_ent + CDE_FWMAJ
+        lda     f:IO_BASE + IO_FWMIN,x
+        sta     cd_ent + CDE_FWMIN
+cd_fwfeat:                             ; (the tests patch it: an unknown feature bit)
+        lda     f:IO_BASE + IO_FWFEAT,x
+        sta     cd_ent + CDE_FEATURES
+        lda     #CDF_FW | CDF_FWREG
+        sta     cd_ent + CDE_FLAGS
+        bra     cd_end
+cd_sd:  ;  None: the SD card's version is in its IDENTIFY sector, until its next firmware.
+        lda     cd_ent + CDE_ID
+        and     #$F0
+        cmp     #SD_ID_V2 & $F0
+        bne     cd_end
+        lda     cd_ent + CDE_MODULE
+        cmp     #(SD - IO_BASE) >> 12
+        bne     cd_end
+        lda     sd_known
+        beq     cd_end
+        lda     f:sd_id + K_SD_ID_FWVER
+        sta     cd_ent + CDE_FWMAJ
+        lda     f:sd_id + K_SD_ID_FWVER + 1
+        sta     cd_ent + CDE_FWMIN
+        lda     #CDF_FW | CDF_IDENT
+        sta     cd_ent + CDE_FLAGS
+cd_end:
+        A16
+        rts
+
 ; --- group $01: the console ----------------------------------------------------------------------------------------
 ; COM1 and, once it is up, the screen (console.s's k_putc). COM1 is sent every byte as it is; the screen moves its
 ; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
@@ -593,7 +792,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $06-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   8, 9, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02, memory; (2.10) $01's 9th
+grp_n:          .word   9, 9, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02; (2.10) $00's 9th, $01's 9th
                 .word   FNT_OPS                                               ; (2.9) $05, fonts
                 .res    2 * ($10 - $06)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
@@ -617,6 +816,7 @@ grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, O
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
                 .word   .loword(os_reboot)                                    ; (build 9)
+                .word   .loword(os_cards)                                     ; (2.10, interface 6)
 g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), .loword(con_write)
                 .word   .loword(con_ewrite)                                   ; (P8)
                 .word   .loword(con_fg)                                       ; (build 42)
@@ -628,6 +828,7 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
         .assert OS_TIME_GET = $0002 && OS_TIME_SET = $0003, error, "g_sys: the clock's (rtc.s)"
         .assert OS_STATUS = $0004 && OS_NOTICE = $0005 && OS_MONITOR = $0006, error, "g_sys: S8's"
         .assert OS_REBOOT = $0007, error, "g_sys: build 9's"
+        .assert OS_CARDS = $0008, error, "g_sys: 2.10's"
         .assert CON_OUT = $0100 && CON_IN = $0101 && CON_STATUS = $0102 && CON_WRITE = $0103, error, "g_con"
         .assert (grp_tab - grp_n) / 2 = OS_GROUPS, error, "grp_n: a count for each of OS_GROUPS"
 ; (S12a) the device groups: input.s's, time.s's and serial.s's, in os.inc's order.

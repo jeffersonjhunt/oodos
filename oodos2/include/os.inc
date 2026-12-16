@@ -26,6 +26,7 @@ OS_STATUS       = $0004                ; (S8) the uptime, interrupts, keys lost,
 OS_NOTICE       = $0005                ; (S8) what the kernel has kept to say (an unclaimed IRQ, a card change), said now
 OS_MONITOR      = $0006                ; (S8) leave OODOS for the ROM's monitor; back only with an older ROM (E_NOFUNC)
 OS_REBOOT       = $0007                ; (build 9) the volumes unmounted, then the ROM's cold boot; never returns
+OS_CARDS        = $0008                ; (interface 6, OODOS 2.10) the cards fitted, into a block (CDB_); A how many
 ; group $01, the console
 CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
@@ -149,8 +150,8 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($06-$0F)
-OS_IFACE_SYS    = 5                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
-                                       ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1)
+OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
+                                       ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
 OS_IFACE_CON    = 5                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
                                        ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
@@ -239,6 +240,39 @@ STB_PROCS       = 18                   ; 2: programs there are, the caller among
 STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
 STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
 STB_SIZE        = 28
+
+; --- OS_CARDS's block (interface 6, OODOS 2.10): a header, then an entry for each card, in module order ----------
+; An entry is CDB_ESIZE bytes: what the caller asked for, or OODOS's whole entry (CDE_SIZE now), whichever is less.
+; A later OODOS may make the entry longer at its end: a caller that asks for the size it knows gets that size.
+OS_CARDS_MAX    = 15                   ; the cards there can be: modules 0-$E
+CDB_LEN         = 0                    ; 2: in, the block's room (CDB_ENTRY at least); out, the bytes filled
+CDB_COUNT       = 2                    ; 1: out: the entries filled (whole ones)
+CDB_ESIZE       = 3                    ; 1: in, the entry's size the caller reads (0: OODOS's whole entry); out, each
+                                       ;    entry's size in the block, the step from one to the next
+CDB_ENTRY       = 4                    ; the entries, from here
+CDE_MODULE      = 0                    ; 1: the card's module, 0-$E (its registers at $F8m000)
+CDE_ID          = 1                    ; 1: its ID byte: the type in the high nibble, the board's revision in the low
+CDE_FLAGS       = 2                    ; 1: CDF_ bits
+CDE_CLASS       = 3                    ; 1: a protocol card's class (DP_CLASS), else 0
+CDE_BOARD       = 4                    ; 1: the board's revision, the ID's low nibble
+CDE_PROTO       = 5                    ; 1: a protocol card's protocol version (DP_VERSION), else 0
+CDE_FWMAJ       = 6                    ; 1: the firmware's version, major (with CDF_FW; else $FF)
+CDE_FWMIN       = 7                    ; 1:   and minor (with CDF_FW; else $FF)
+CDE_FWBUILD     = 8                    ; 2: a protocol card's firmware build (DP_FWBUILD), else 0
+CDE_MEM         = 10                   ; 2: a protocol card's memory in 64 KB units (DP_MEMSIZE), else 0
+CDE_HWREV       = 12                   ; 1: a protocol card's board revision as it reports it (DP_HWREV), else 0
+                                       ; 13-15: reserved, 0
+CDE_FEATURES    = 16                   ; 8: the firmware's feature bits: a protocol card's DP_FEATURES (bytes 0-1 the
+                                       ;    protocol's, 2-7 its class's); a register card's IO_FWFEAT in byte 0
+                                       ;    (with CDF_FWREG); else 0
+CDE_NAME        = 24                   ; 32: the ROM's name for the card, ASCII, 0-padded
+CDE_SIZE        = 56
+CDF_DP          = $01                  ; CDE_FLAGS: a protocol card: CLASS, PROTO, FWBUILD, MEM, HWREV and the 8
+                                       ;   feature bytes are its registers'
+CDF_FW          = $02                  ;   FWMAJ and FWMIN are its running firmware's version
+CDF_FWREG       = $04                  ;   a register card's version registers (IO_FWMAJ-IO_FWFEAT): the version and
+                                       ;   FEATURES' byte 0 are theirs
+CDF_IDENT       = $08                  ;   the version is from the SD card's IDENTIFY sector (it has no registers for it)
 
 ; --- group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8) --------------------------------------------
 CNM_KEYS        = $0001                ; CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...)

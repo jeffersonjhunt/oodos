@@ -13,6 +13,11 @@ release in Gitea; the cards are on the assets site.
 - **The mouse's wheel looks back too** (oodos#74), a line a step, up to go back and down to come forward, by the same
   rule as the keys: at the console only. A program that holds the display or took the keys gets the wheel as before,
   and a program that reads the mouse's events gets it in `IE_Z` as before, wherever it is.
+- **`CARDS`** (oodos#32): the cards fitted, a line each, with each board's revision, its firmware's version (`none`
+  for a card with none) and the features OODOS knows by name (a protocol card's memory and protocol version, the USB
+  card's Caps Lock); `CARDS -v` adds each card's ID, its firmware's build and its feature bits as they are, an
+  unknown one shown by its number. The shell is **OOShell 14**. For programs: `OS_CARDS` (`$0008`), the system
+  group's interface 6.
 - **A change to 2.8's freeze, the owner's** (2026-12-15, recorded in
   [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)): at the console, a program that asked for `CON_MODE`'s
   `CNM_KEYS` no longer receives Shift with Page Up, Page Down, Up or Down (Shift alone held): the console keeps them for

@@ -9,7 +9,7 @@
 
 #include "../cmds/cmd.h"         /* the output, errors, strings and dates, shared with the commands */
 
-#define SH_VERSION      13u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
+#define SH_VERSION      14u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
                                    5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; redirection, P8,
                                    build 36; BUFFER, build 38; all first released in 2.3; 6: MOUNT's -RO, -U:n, -F:format
                                    and -D, for 2.6: hw/future/freeze-2.0.md, Deprecations; 7: MOUNT's "/" forms
@@ -24,7 +24,7 @@
                                    and VER's and STATUS's tidier lines, the shell named OOShell, for 2.9:
                                    hw/future/command-output.md; FONT, a program, for 2.9: hw/future/font-manager.md,
                                    milestone 1; 13: CLEAR and ^L throw away the console's scrollback, CON_FORGET,
-                                   for 2.10: oodos issue 28) */
+                                   for 2.10: oodos issue 28; 14: CARDS, a program, for 2.10: oodos issue 32) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 /* ---- uptime.c (OOShell 12): OS_STATUS's milliseconds and ticks said as a time; with secs, its seconds too ---- */

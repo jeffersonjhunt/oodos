@@ -6,8 +6,9 @@ pointer's bank) in, carry and A (and X) out, Y not kept, D, the data bank and th
 
 ## Group $00: the system
 
-The versions, a program's end, the date and time, the system's status, its notices, and the ways out to the ROM:
-its monitor and its cold boot. Interface version 5 (4 before OODOS 2.3.1: no `OSV_PATCH`).
+The versions, a program's end, the date and time, the system's status, its notices, the ways out to the ROM (its
+monitor and its cold boot), and (OODOS 2.10) the cards fitted. Interface version 6 (4 before OODOS 2.3.1: no
+`OSV_PATCH`; 5 before OODOS 2.10: no [`OS_CARDS`](#os-0008)).
 
 <a id="os-0000"></a>
 ### $0000 OS_VERSION: OODOS's version, and each group's
@@ -332,6 +333,75 @@ Every file closed, every volume written to the card and unmounted; OODOS left, e
 #### Since
 
 OODOS 2.0
+
+#### Status
+
+**built**
+
+<a id="os-0008"></a>
+### $0008 OS_CARDS: the cards fitted, and their firmware
+
+#### Entry
+
+X `$0008`. A/Y a pointer to a block, `struct os_cards`, whose first word, `CDB_LEN`, is its room in bytes (4 or
+more), and whose `CDB_ESIZE` is the size of an entry the caller reads: `CDE_SIZE` (56) for the whole entry as this
+book has it, or 0 for whatever OODOS's whole entry is.
+
+#### Exit
+
+Carry clear, A the cards there are. The block's header, then an entry for each card, in module order, as many whole
+entries as its room holds (a card that doesn't fit is left out, not cut short), each `CDB_ESIZE` bytes: the size
+asked for, or OODOS's whole entry if that is shorter (larger than OODOS's, or 0, is OODOS's).
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `CDB_LEN` | in: the block's room; out: the bytes filled, the header's 4 and the entries' |
+| 2 | 1 | `CDB_COUNT` | out: the entries filled |
+| 3 | 1 | `CDB_ESIZE` | in: the entry's size the caller reads (0: OODOS's whole entry); out: each entry's size in the block, the step from one to the next |
+| 4 | | `CDB_ENTRY` | the entries, from here |
+
+An entry, `struct os_card`:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 1 | `CDE_MODULE` | the card's module, `$0`-`$E`: its registers are at `$F8m000` |
+| 1 | 1 | `CDE_ID` | its ID byte: its type in the high four bits, its board's revision in the low four |
+| 2 | 1 | `CDE_FLAGS` | `CDF_DP` (`$01`): a protocol card, whose `CDE_CLASS`, `CDE_PROTO`, `CDE_FWBUILD`, `CDE_MEM`, `CDE_HWREV` and `CDE_FEATURES` are its registers'. `CDF_FW` (`$02`): `CDE_FWMAJ` and `CDE_FWMIN` are its running firmware's version. `CDF_FWREG` (`$04`): a register card's version registers, which give the version and `CDE_FEATURES`' first byte. `CDF_IDENT` (`$08`): the version is the SD card's, from its IDENTIFY sector, as its firmware has no version registers yet. The other bits are 0 |
+| 3 | 1 | `CDE_CLASS` | a protocol card's class (1 video, 2 sound, 3 network, 4 the coprocessor); 0 for another card |
+| 4 | 1 | `CDE_BOARD` | the board's revision: the ID's low four bits |
+| 5 | 1 | `CDE_PROTO` | a protocol card's protocol version; 0 for another card |
+| 6 | 1 | `CDE_FWMAJ` | with `CDF_FW`, the firmware's major version; `$FF` without |
+| 7 | 1 | `CDE_FWMIN` | with `CDF_FW`, its minor version; `$FF` without |
+| 8 | 2 | `CDE_FWBUILD` | a protocol card's firmware build; 0 for another card |
+| 10 | 2 | `CDE_MEM` | a protocol card's memory, in units of 64 KB (128 for 8 MB); 0 for another card |
+| 12 | 1 | `CDE_HWREV` | a protocol card's board revision as it reports it; 0 for another card |
+| 13 | 3 | | reserved, 0 |
+| 16 | 8 | `CDE_FEATURES` | the firmware's feature bits, 1 for each feature it has: a protocol card's 64, bytes 0-1 the protocol's and 2-7 its class's; a register card's seven in byte 0 (with `CDF_FWREG`), each card type numbering its own (the USB card's bit 0 is Caps Lock); 0 for a card with none |
+| 24 | 32 | `CDE_NAME` | the ROM's name for the card, ASCII, 0-padded |
+
+The module, the ID and the name are the ROM's card table's, from the boot; the rest is read from the card at the
+call. The CPU card's own blocks, the DMA controller (`$8`) and the north bridge (`$D`), have no firmware. **Show a
+version; never decide by it**: a program uses a feature only when its bit is set, and a later firmware keeps every
+bit it had. A later OODOS may make the entry longer at its end, never otherwise: a program that asks for the size it
+knows gets that size, and one that asks for 0 steps by `CDB_ESIZE`.
+
+#### Errors
+
+`E_BADARG`: `CDB_LEN` less than 4. Nothing is written.
+
+#### Side effects
+
+None. The cards' identity registers are read, which changes nothing on them.
+
+#### C
+
+`unsigned os_cards(struct os_cards *b, unsigned *n)`: 0, or the error; `b->len` and `b->esize` set for it, room for
+`OS_CARDS_MAX` (15) cards; `*n`, if `n` isn't 0, the cards there are. `E_NOFUNC` before OODOS 2.10. The shell's
+`CARDS` says it ([the User's Guide](../oodos2-users-guide/03-commands.md#sh-cards)).
+
+#### Since
+
+OODOS 2.10 (group `$00`'s interface 6)
 
 #### Status
 

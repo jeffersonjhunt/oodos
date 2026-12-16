@@ -72,6 +72,15 @@
   "status": "built"
  },
  {
+  "number": "$0008",
+  "name": "OS_CARDS",
+  "documented": true,
+  "anchor": "os-0008",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.10 (group `$00`'s interface 6)",
+  "status": "built"
+ },
+ {
   "number": "$0100",
   "name": "CON_OUT",
   "documented": true,
