@@ -19,6 +19,12 @@ release in Gitea; the cards are on the assets site.
   looking back, as a terminal window keeps Shift+Page Up. Every other key and modifier comes as before, and a program
   that holds the display or took the keys gets all of them.
 
+- **A program waiting for a card is no longer passed over** (oodos#75): a status call such as `VID_INFO` or
+  `SND_INFO` from one program, made while another uses the video or sound card call after call, was answered only
+  once the other stopped or closed the card; now it is answered at the end of the other's call it waited behind.
+  The kernel's other waits of the same kind (the file lock, the console's lines, the FLOAD lock) are served in the
+  order they came, too. What every call returns is unchanged.
+
 ## 2.9 (2026-12-15, tag `oodos-2.9`, build 61)
 
 The font manager, with FONT, FONTS and 19 fonts on the card; fonts in EDIT and Basic; EDIT's soft wrap; HELP on the

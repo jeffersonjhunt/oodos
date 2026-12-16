@@ -5,7 +5,8 @@
  * Break while a writer waits for room, SIO_WRITE through COM2's ring, SIO_READ and IN_READ asleep, and P5's stress
  * with long lines and bells. And P6c's (section 5): VOP_VSYNC and the FLOADs asleep beside SPIN, two cards' FLOADs at
  * once, the bell during a long load, VID_INFO and SND_INFO from a second program while a holder's command waits for
- * its reply, and the stress with the cards' programs beside it.
+ * its reply, and (oodos issue 75) a second program's VID_INFO and SND_INFO answered while a holder still uses its card
+ * call after call; and the stress with the cards' programs beside it.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is progcard.img (the stress's, iocard.img): LAUNCH.816 (progs/launch.c), which the shell runs, runs a
@@ -49,7 +50,7 @@ namespace
     constexpr uint8_t PS_SLEEP = 4;
     constexpr uint8_t WQ_CON = 6, WQ_C1TX = 7, WQ_INPUT = 8, WQ_SIORX = 9, WQ_SIOTX = 10;
     // (P6c) the cards' locks, the FLOAD lock, the cards' events, DMA's terminal counts; the SD card's and the file lock.
-    constexpr uint8_t WQ_FILE = 4, WQ_SD = 5, WQ_VIDEO = 11, WQ_SOUND = 12, WQ_FLOAD = 13, WQ_DPV = 14, WQ_DMA = 16;
+    constexpr uint8_t WQ_FILE = 4, WQ_SD = 5, WQ_VIDEO = 11, WQ_SOUND = 12, WQ_FLOAD = 13, WQ_DPV = 14, WQ_DPS = 15, WQ_DMA = 16;
     constexpr uint8_t VIDEO_MODULE = 9, SOUND_MODULE = 0xA;
     constexpr unsigned LOUD = 1000; // the bell heard (test_oo2_sound's)
     constexpr uint8_t TR_WAIT = 1, TR_YIELD = 5;
@@ -1057,6 +1058,64 @@ TEST(vid_info_and_snd_info_from_a_second_program_wait_for_the_holders_command_an
     const std::string o = m.finish();
     for (unsigned id = 4; id <= 6; ++id)
         CHECK(said_line(o, "wait: id " + std::to_string(id) + " code 0"));
+    CHECK(m.cards_free());
+}
+
+// ---- P6c 6: a card's lock handed to its waiter (oodos issue 75) ---------------------------------------------------
+
+TEST(a_card_lock_dropped_between_a_holders_calls_goes_to_the_program_waiting_for_it)
+{
+    // CARDW V (ID 4) holds the display making VOP_VSYNC calls one after another, and CARDW S (5) the sound card loading
+    // a sample from a file by SND_FLOAD and freeing it, again and again, each until the test lets it stop; CARDW I (6)
+    // asks VID_INFO, then SND_INFO. Each question is let go once its holder is seen asleep in a call, holding the
+    // card's lock, so I waits for the lock (seen asleep on WQ_VIDEO, WQ_SOUND); the holder drops it at the end of that
+    // call with I waiting, so it is I's then, and I is answered (the card held, by 4 and 5) while the holder is still
+    // at it. SPIN (7) keeps the CPU busy throughout, so a holder woken by its card isn't switched in at once with the
+    // switch flag set (as it is when the CPU idles), which would make it give the CPU up as its call returns, before
+    // its next. A kernel that lets a holder take its lock again between its calls passes I over until the holder
+    // stops: here, never (V and S stop only once both answers are in), so the case fails at its limit. How long I
+    // waited is printed.
+    Wait m;
+    m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vspin 2;vclose\nstart " + CMD +
+            "CARDW.816 S mk LW:P6H.BIN 256;sopen;go 1;sspin LW:P6H.BIN 2;sclose\nstart " + CMD +
+            "CARDW.816 I go 1;vinfo;go 2;sinfo\nstart " + CMD + "SPIN.816\nwait 4\nwait 5\nwait 6\nkill 7\nwait 7\n");
+    const uint32_t gv = m.go_of('V'), gs = m.go_of('S'), gi = m.go_of('I');
+    m.cw('V', "sync 1");
+    m.cw('S', "sync 1", 60000);
+    m.cw('I', "sync 1");
+    m.rig.poke_physical(gv, 1);
+    m.rig.poke_physical(gs, 1);
+    REQUIRE(m.run_while([&] { return m.word(m.label("vd_lk")) == m.rec16(4) && m.asleep_on(4, WQ_DPV); }, 10000));
+    m.seen_wq.clear();
+    m.rig.poke_physical(gi, 1);
+    const uint64_t tv = m.rig.cycles();
+    REQUIRE(m.run_while([&] { return m.cw_said('I', "vinfo "); }, 10000));
+    const double vms = static_cast<double>(m.rig.cycles() - tv) * 1000.0 / m.rig.cpu_hz();
+    REQUIRE(m.run_while(
+        [&] {
+            return m.word(m.label("sn_lk")) == m.rec16(5) && (m.asleep_on(5, WQ_SD) || m.asleep_on(5, WQ_DMA));
+        },
+        10000));
+    m.rig.poke_physical(gi, 2);
+    const uint64_t ts = m.rig.cycles();
+    REQUIRE(m.run_while([&] { return m.cw_said('I', "sinfo "); }, 10000));
+    const double sms = static_cast<double>(m.rig.cycles() - ts) * 1000.0 / m.rig.cpu_hz();
+    std::printf("  I answered %.1f ms after its VID_INFO was let go, %.1f ms after its SND_INFO\n", vms, sms);
+    CHECK(m.slept(6, WQ_VIDEO));
+    CHECK(m.slept(6, WQ_SOUND));
+    CHECK(!m.cw_said('V', "vspin ") && !m.cw_said('S', "sspin ")); // (the holders still at it)
+    m.rig.poke_physical(gv, 2);
+    m.rig.poke_physical(gs, 2);
+    CHECK(m.cw('I', "vinfo ") == "vinfo e=0 f=3 o=4");
+    CHECK(m.cw('I', "sinfo ") == "sinfo e=0 f=3 o=5 id=" + std::to_string(0xA3));
+    const std::string vs = m.cw('V', "vspin "), ss = m.cw('S', "sspin ", 60000);
+    std::printf("  %s; %s\n", vs.c_str(), ss.c_str());
+    CHECK(Wait::field(vs, "e=") == 0);
+    CHECK(Wait::field(ss, "e=") == 0);
+    const std::string o = m.finish();
+    for (unsigned id = 4; id <= 6; ++id)
+        CHECK(said_line(o, "wait: id " + std::to_string(id) + " code 0"));
+    CHECK(said_line(o, "wait: id 7 code " + std::to_string(E_BREAK)));
     CHECK(m.cards_free());
 }
 

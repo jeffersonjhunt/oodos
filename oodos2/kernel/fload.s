@@ -51,7 +51,7 @@ fl_buf:         .res    FL_BUF         ; (in bank OS_FBANK, which it can't cross
         .i16
 
 ; fl_take: (P6c) the FLOAD lock taken at a call's top, interruptibly (dp.s's lk_call), the caller's A and Y kept.
-; Carry clear: taken; carry set: A E_BREAK or LK_GUARD, as lk_call's. fl_drop: dropped (its waiters woken); A, X,
+; Carry clear: taken; carry set: A E_BREAK or LK_GUARD, as lk_call's. fl_drop: dropped (handed to its first waiter); A, X,
 ; Y and the flags kept. A16 XY16, the kernel lock held.
 fl_take:
         .a16

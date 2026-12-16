@@ -348,7 +348,8 @@ fk_take:
         plp
         rts
 
-; fk_drop: the file lock dropped once (a take undone); at the last, free, and every process asleep on it woken. Any widths, the kernel's data bank, the kernel lock held; A, X, Y and the flags kept.
+; fk_drop: the file lock dropped once (a take undone); at the last, handed to the process that has waited
+; for it longest (sched.s's k_sldrop), or else free. Any widths, the kernel's data bank, the kernel lock held; A, X, Y and the flags kept.
 fk_drop:
         php
         rep     #$30

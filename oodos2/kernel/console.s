@@ -514,7 +514,7 @@ cw_run:
 :       lda     cl_own
         beq     @take
         ldx     K_CUR                  ; held: the foreground's line at once if it fits, without the lock (its holder
-        cpx     k_fg                   ;   is asleep for room, its own line not begun)
+        cpx     k_fg                   ;   is asleep for room, or handed it and not yet run: its own line not begun)
         bne     @take
         jsr     c1_free
         cmp     cw_n
