@@ -34,6 +34,13 @@ release in Gitea; the cards are on the assets site.
   The kernel's other waits of the same kind (the file lock, the console's lines, the FLOAD lock) are served in the
   order they came, too. What every call returns is unchanged.
 
+- **FONT's family names** (oodos#64, oodos#66, oodos#71): a family's name is 1-31 characters everywhere in FONT
+  (choosing, `-P`, `-I`, `-R` and the list), where 2.9's FONT took up to 38 when choosing; a longer one is refused on
+  two lines that fit in 80 columns, its name shown to its 31st character and `...`. The list's Licence column is never
+  blank: the family's ABOUT.TXT line as before, else `see` and the licence's file beside the fonts (as FONT -I leaves
+  it), else `none given`.
+- **Basic ends quietly** (oobasic#15): leaving the IDE no longer prints `basic: done`; the shell's prompt comes back.
+
 ## 2.9 (2026-12-15, tag `oodos-2.9`, build 61)
 
 The font manager, with FONT, FONTS and 19 fonts on the card; fonts in EDIT and Basic; EDIT's soft wrap; HELP on the

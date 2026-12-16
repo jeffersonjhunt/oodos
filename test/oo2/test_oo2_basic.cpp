@@ -237,7 +237,6 @@ namespace
             REQUIRE(m.shows("The program has changed."));
             m.key(U_N);
         }
-        CHECK(m.until("basic: done\r\n", 10000));
         CHECK(prompt(m, 10000));
     }
 } // namespace
