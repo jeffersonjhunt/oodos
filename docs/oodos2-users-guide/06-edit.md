@@ -69,8 +69,8 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 
 Text is marked by holding **Shift** while moving the cursor (Shift+End marks to the line's end), or by dragging the
 mouse with its button held. Shift with a cursor key again, with the cursor at either end of the marked text, makes the
-mark longer or shorter from there, whether or not Shift was let go between. Cut and Copy put the marked text on the clipboard, and Paste puts it at the cursor, in the
-same window or another. A click in the text moves the cursor there.
+mark longer or shorter from there, whether or not Shift was let go between. Cut and Copy put the marked text on the
+clipboard, and Paste puts it at the cursor, in the same window or another. A click in the text moves the cursor there.
 
 ## Wrapping long lines
 
@@ -94,8 +94,9 @@ The status line's right end says `Wrap: soft` or `Wrap: hard` while one is on.
 Find looks for its text from the cursor. Its dialog and Replace's have **Wrap around**, on at first: a search that
 reaches the end of the text goes on from the top, as far as where it began, and the status bar says "Search wrapped to
 the top" when what it found is above where it began. Text that isn't anywhere gives "No match found". Next (F3) looks
-for the same text again, wrapping the same way. With **Match upper/lower case**, the case must match too. Wrap around
-is kept as you leave it, for both dialogs, until EDIT ends.
+for the same text again, wrapping the same way. With **Match upper/lower case**, the case must match too. Wrap around is
+kept as you leave it, for both dialogs, until EDIT ends. What Find finds is marked, with the cursor at its start, so
+Shift with a cursor key makes that mark longer or shorter; an arrow without Shift unmarks it first.
 
 Replace asks before each change, one match at a time (F3 for the next). With **Replace every match** it changes them
 all at once: with Wrap around on, every match in the text, from the cursor round to it again, and one Undo takes them
