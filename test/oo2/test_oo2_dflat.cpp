@@ -2298,6 +2298,75 @@ TEST(edit_leaves_a_marked_block_alone_at_shift_with_a_function_key)
     edit_quit(m, true);
 }
 
+/// Row y holds the line `s` from column x0, where the line starts (so not a line ending in `s`).
+static void line_is(Demo &m, unsigned y, unsigned x0, const std::string &s)
+{
+    REQUIRE(m.row_has(y, s));
+    CHECK(m.col(y, s) == x0);
+}
+
+// Guards Shift with a cursor key, pressed again after Shift was let go, going on with the mark the cursor is at an end
+// of (oodos#84): it started a new mark at the cursor, so Shift+Right tapped three times marked one character. Each mark
+// is checked by typing over it.
+TEST(edit_extends_and_shrinks_a_mark_by_shift_with_a_key_pressed_again)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    REQUIRE(m.row_has(first, "Hello from the OO-2.")); // (drawn, as it may be again after edit_up found it)
+    const unsigned x0 = m.col(first, "Hello");
+    // Shift+Right three times, Shift let go each time: "Hel" marked.
+    for (int i = 0; i < 3; ++i)
+        m.with(U_LSHIFT, U_RIGHT);
+    m.type("J");
+    line_is(m, first, x0, "Jlo from the OO-2.");
+    // Shift+Right four times, then Shift+Left back over the mark: it shrinks to "Jlo".
+    m.key(U_HOME);
+    for (int i = 0; i < 4; ++i)
+        m.with(U_LSHIFT, U_RIGHT);
+    m.with(U_LSHIFT, U_LEFT);
+    m.type("X");
+    line_is(m, first, x0, "X from the OO-2.");
+    // From the line's end, Shift+Left six times: " OO-2." marked, the mark grown leftward from its beginning.
+    m.key(U_END);
+    for (int i = 0; i < 6; ++i)
+        m.with(U_LSHIFT, U_LEFT);
+    m.type(".");
+    line_is(m, first, x0, "X from the.");
+    CHECK(m.row_lacks(first, "OO-2"));
+    // Ctrl+Shift+Right twice, a word at a time: "X from " marked.
+    m.key(U_HOME);
+    with2(m, U_LSHIFT, U_LCTRL, U_RIGHT);
+    with2(m, U_LSHIFT, U_LCTRL, U_RIGHT);
+    m.type("Y ");
+    line_is(m, first, x0, "Y the.");
+    edit_quit(m, true);
+}
+
+// Guards the cases around it (oodos#84): with the cursor moved off a mark, Shift with a key starts a new mark at the
+// cursor; and Shift held across the presses marks as it did.
+TEST(edit_starts_a_new_mark_away_from_one_and_marks_with_shift_held)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    REQUIRE(m.row_has(first, "Hello from the OO-2.")); // (drawn, as it may be again after edit_up found it)
+    const unsigned x0 = m.col(first, "Hello");
+    // Shift held across five presses: "Hello" marked.
+    shifted(m, U_RIGHT, 5);
+    m.type("Howdy");
+    line_is(m, first, x0, "Howdy from the OO-2.");
+    // "Ho" marked by two taps, the cursor moved on by Right, then Shift+Right: only "d" marked, a new mark.
+    m.key(U_HOME);
+    m.with(U_LSHIFT, U_RIGHT);
+    m.with(U_LSHIFT, U_RIGHT);
+    m.key(U_RIGHT);
+    m.with(U_LSHIFT, U_RIGHT);
+    m.type("Z");
+    line_is(m, first, x0, "HowZy from the OO-2.");
+    edit_quit(m, true);
+}
+
 // Guards three minimized windows' icons each in a place of its own. D-Flat looked for the first icon in the place it
 // wanted, moved one place left of it and stopped looking, so the third icon went where the second already was. The
 // icons now take the first free place in a row along the bottom of the application's client area, right to left.

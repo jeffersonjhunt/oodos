@@ -68,7 +68,8 @@ on its name; an item runs by its letter, by Enter, or by a click. **Escape** clo
 ## Text and the clipboard
 
 Text is marked by holding **Shift** while moving the cursor (Shift+End marks to the line's end), or by dragging the
-mouse with its button held. Cut and Copy put the marked text on the clipboard, and Paste puts it at the cursor, in the
+mouse with its button held. Shift with a cursor key again, with the cursor at either end of the marked text, makes the
+mark longer or shorter from there, whether or not Shift was let go between. Cut and Copy put the marked text on the clipboard, and Paste puts it at the cursor, in the
 same window or another. A click in the text moves the cursor there.
 
 ## Wrapping long lines

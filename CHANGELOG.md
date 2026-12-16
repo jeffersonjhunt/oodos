@@ -5,6 +5,9 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Shift with a cursor key goes on with the mark** (oodos#84): in EDIT, Basic and any D-Flat text box, Shift with an
+  arrow, Home, End, Page Up or Page Down (or Ctrl+Shift with Left or Right) at either end of the marked text makes it
+  longer or shorter, Shift let go between presses or not; it started a new mark at the cursor.
 - **Ctrl and Alt with Up and Down do nothing at the prompt** (oodos#27): they stepped through the last lines typed as
   Up and Down alone do; Up, Down, ^P and ^N are unchanged.
 - **Keys typed as a dialog opens are kept** (oodos#47): in EDIT and Basic, a key typed while a D-Flat dialog opens
