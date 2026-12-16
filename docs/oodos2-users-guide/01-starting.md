@@ -131,6 +131,9 @@ them whenever the console is showing: at the prompt, and while a program prints 
 | Esc | back to the end, the screen as it is now; nothing else (the line you were typing stays) |
 | any other key | back to the end, and the key does what it always does (a letter is typed) |
 
+The mouse's wheel looks back too, a line a step: roll it up to go back, down to come forward again. On the emulator
+(the Mac app or the web page) a trackpad's two-finger scroll does the same.
+
 While you look back, a bar across the top says how far back you are (`28 of 72 lines back`, after an arrow up)
 and which keys move you; at the start of what is kept it says `the oldest line kept (up to 1,000)`. What a program
 prints in the meantime doesn't move what you are looking at: it goes on the screen as usual, out of sight, and the
@@ -138,9 +141,9 @@ bar says `new lines below`, after an arrow down, until you go back to the end.
 
 [`CLS`](03-commands.md#sh-cls) clears the screen but keeps what was on it to look back at;
 [`CLEAR`](03-commands.md#sh-clear) and ^L clear both. Looking back is the console's alone: a program that takes the
-screen or the keyboard for itself, as EDIT and Basic do, gets Shift with Page Up, Page Down, Up and Down as it always
-has, and the lines it shows are not kept. A terminal on COM1 has its own scrollback and is unchanged. Looking back
-came in OODOS 2.10.
+screen or the keyboard for itself, as EDIT and Basic do, gets Shift with Page Up, Page Down, Up and Down, and the
+mouse's wheel, as it always has, and the lines it shows are not kept. A terminal on COM1 has its own scrollback and
+is unchanged. Looking back came in OODOS 2.10.
 
 ## Using help
 

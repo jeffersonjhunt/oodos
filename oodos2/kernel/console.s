@@ -50,7 +50,9 @@
 ; off while the card is another's isn't kept. Only while the screen is the console's (sc_on) and the console has its
 ; keys: a program that holds the display (VID_OPEN), or took the keys (INO_TAKE), gets its keys as ever (kbd.s's
 ; sb_key). The keys come in kbd.s's handler, which asks (sb_req, sb_end); the asking is done here by the main line,
-; at a console call (sb_run: CON_IN, CON_STATUS, the writes, CON_CLEAR, CON_FORGET), never by a handler.
+; at a console call (sb_run: CON_IN, CON_STATUS, the writes, CON_CLEAR, CON_FORGET), never by a handler. (oodos issue
+; 74) The mouse's wheel asks the same way, a line a step, up back and down forward, by the same rule (kbd.s's
+; sb_wheel); a program that reads the mouse's events still gets the wheel in IE_Z.
 ;
 ; (P8: hw/future/sched.md, section 7, and "P8, as built") The streams: a process's output (CON_OUT, CON_WRITE), errors
 ; (CON_EWRITE) and input (CON_IN, CON_STATUS: oscall.s) are each the console, or a file's handle (PR_STDOUT,

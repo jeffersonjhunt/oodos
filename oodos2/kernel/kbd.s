@@ -3,7 +3,8 @@
 ;
 ; A register driver (D5): kbd_init registers two handlers, one an ID.
 ;
-;   - ID $B, the USB card (usb_irq): its key interrupt (IEN's USB_IRQ_KEY) on; on each, ISR cleared, then KEY read
+;   - ID $B, the USB card (usb_irq): its key interrupt (IEN's USB_IRQ_KEY) on, and (2.10) its mouse's, for the
+;     wheel's lines back and forward in the scrollback (kb_mouse, sb_wheel); on each, ISR cleared, then KEY read
 ;     and, if its strobe is set, KEYCLR touched and the character (bit 7 gone) queued. A release or a key that
 ;     cooks to nothing sets ISR with no strobe: nothing queued. KBCFG isn't touched: Pause/Break stays the NMI the
 ;     ROM routed and S2's take-over kept, so Break is oscall.s's nmi_k, never a key. The card's ID byte must be a
@@ -115,9 +116,10 @@ kbd_init:
         lda     f:USB_MODS             ; (2.8) the modifiers held now; the events keep them from here
         sta     kb_mods
         lda     f:USB_KEYCLR           ; (any access clears the strobe: a key from before the boot isn't queued)
+        lda     f:USB_MX               ; (2.10) the latch: the mouse's movement and wheel from before the boot gone
         lda     #USB_IRQ_ALL
         sta     f:USB_ISR
-        lda     #USB_IRQ_KEY
+        lda     #KB_USBIEN             ; (2.10) the key's, and the mouse's for the wheel (sb_wheel)
         sta     f:USB_IEN
         lda     #KB_USB
         tsb     kb_on
@@ -235,16 +237,18 @@ kb_com1:
 @done:  rts
 
 ; kb_usb: the card's pass: ISR cleared (1s written back, before anything is read: an event after it interrupts
-; again); (S12a) while a program holds the input device, its events (input.s's in_service, which hands each key event
-; to kb_event), else (2.8) the card's events read here for kb_event alone; then KEY's character, if its strobe is set:
-; the strobe cleared, the character the owner's events' (in_char) and, unless it took the console's keys, queued for
-; the console (kb_char: or its key's sequence instead). Interrupts off. A, X and Y changed.
+; again); (2.10) the mouse's wheel for the scrollback, when no owner's events take the mouse (kb_mouse); (S12a) while
+; a program holds the input device, its events (input.s's in_service, which hands each key event to kb_event), else
+; (2.8) the card's events read here for kb_event alone; then KEY's character, if its strobe is set: the strobe
+; cleared, the character the owner's events' (in_char) and, unless it took the console's keys, queued for the console
+; (kb_char: or its key's sequence instead). Interrupts off. A, X and Y changed.
 kb_usb:
         .a8
         .i16
         stz     kb_last
         lda     f:USB_ISR
         sta     f:USB_ISR
+        jsr     kb_mouse               ; (2.10) the wheel, when the mouse isn't the owner's events' (A kept)
         pha
         lda     in_own
         beq     :+
@@ -441,6 +445,62 @@ sb_key:
 @no:    plx
         pla
         clc
+        rts
+
+; kb_mouse: (2.10, oodos issue 74) A (8 bits) ISR's bits, from kb_usb's pass (interrupts off). The mouse's
+; interrupt is on whoever holds the input (KB_USBIEN), for the wheel: if it came and no owner's events take the mouse
+; (no owner, or one without INK_MOUSE), MX latched here, its movement let go as before, and MWHEEL handed to sb_wheel.
+; An owner with INK_MOUSE latches it itself (input.s's in_service), its IEK_MOUSE event as ever, and hands the wheel on
+; the same way. A, X and Y kept.
+kb_mouse:
+        .a8
+        .i16
+        pha
+        and     #USB_IRQ_MOUSE
+        beq     @ret
+        lda     in_own
+        beq     :+
+        lda     in_kinds
+        and     #INK_MOUSE
+        bne     @ret                   ; (the owner's events': in_service's)
+:       lda     f:USB_MX               ; the latch
+        lda     f:USB_MWHEEL
+        jsr     sb_wheel
+@ret:   pla
+        rts
+
+; sb_wheel: (2.10, oodos issue 74) A (8 bits) the wheel's steps since the last latch (MWHEEL, signed: less than 0
+; up, toward the top), from the card's pass (interrupts off): a step a line, up back and down forward, asked of
+; console.s as Shift+Up and Shift+Down ask (sb_req, done by the next console call's sb_run), when sb_key would take
+; those: the scrollback up, the screen the console's (sc_on) and the console has its keys (kb_mine). Else nothing:
+; the wheel is the program's alone. Nothing is taken from an owner's events: its IEK_MOUSE keeps its IE_Z either way.
+; A, X and Y kept.
+sb_wheel:
+        .a8
+        .i16
+        pha
+        cmp     #0
+        beq     @no
+        bit     sb_up
+        bpl     @no
+        lda     f:OS_DP + sc_on        ; (the kernel's direct page's: a handler runs on k_idp's)
+        bpl     @no
+        jsr     kb_mine
+        bcc     @no
+        lda     1,s                    ; the steps, made a word
+        A16
+        and     #$00FF
+        cmp     #$0080
+        bcc     :+
+        ora     #$FF00                 ; (less than 0)
+:       eor     #$FFFF                 ; negated: up (less than 0) is lines back (more than 0)
+        inc     a
+        clc
+        adc     sb_req                 ; added to what is asked already
+        sta     sb_req
+        A8
+        jsr     k_keywake              ; whoever sleeps for a key woken: the console call that does it
+@no:    pla
         rts
 
 ; kb_mine: carry set if the console has its keys: no owner of the input device that took them with INO_TAKE is the

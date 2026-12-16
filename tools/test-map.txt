@@ -55,7 +55,7 @@ oodos2/kernel/dp.s               build @core scrollback video sound wait basic
 oodos2/kernel/fload.s            build @core video sound wait
 oodos2/kernel/console.s          build @core scrollback kbd dev video jobs sched wait redir
 oodos2/kernel/serial.s           build @core dev io wait basic
-oodos2/kernel/input.s            build @core kbd dev jobs wait basic
+oodos2/kernel/input.s            build @core scrollback kbd dev jobs wait basic
 oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic
 oodos2/kernel/dev.s              build @core dev wait basic
 oodos2/kernel/rtc.s              build @core irq rtc fs
@@ -122,7 +122,7 @@ test/oo2/progs/attr.c            shell
 test/oo2/progs/sndt.c            sound
 test/oo2/progs/vidt.c            video font
 test/oo2/progs/fntt.c            font
-test/oo2/progs/devt.c            dev wait
+test/oo2/progs/devt.c            dev wait scrollback
 test/oo2/progs/memt.c            memory
 test/oo2/progs/ctest.c           call
 test/oo2/progs/fstest.c          fs cpm io
