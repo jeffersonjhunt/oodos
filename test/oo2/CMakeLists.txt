@@ -759,6 +759,9 @@ oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt")
 # (OODOS 2.9) test_oo2_font: the font manager, group $05, by FNTT.816 and FONT on progcard.img; the fonts' PSF2 files
 # for their glyphs on the card.
 oo2_progtest(oo2_font OODOS_FONTS_BUILD="${FONTS_BUILD}")
+# (OODOS 2.10) test_oo2_scrollback: the console's scrollback (oodos issue 28), its keys on the USB keyboard at the
+# shell's prompt and while LINES, KEYS and VIDT run, the view and its bar read from the card.
+oo2_progtest(oo2_scrollback)
 
 # (hw/future/dflat.md) D-Flat on the OO-2: DFDEMO.816 and DFEDIT.816 from the shell on dflatcard.img, keys and the
 # mouse in, the screen's cells checked; the files DFEDIT wrote read back from the card by oofs; (OODOS 2.9) the fonts'

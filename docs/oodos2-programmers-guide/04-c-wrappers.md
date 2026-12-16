@@ -25,6 +25,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned con_fg(void)` | [`$0105 CON_FG`](03-function-reference.md#os-0105) | 0, once the caller has the console (OODOS 2.4) |
 | `unsigned con_clear(void)` | [`$0106 CON_CLEAR`](03-function-reference.md#os-0106) | 0 (OODOS 2.8) |
 | `unsigned con_mode(unsigned mode, unsigned *was)` | [`$0107 CON_MODE`](03-function-reference.md#os-0107) | 0, and the mode as it was in `*was`; `mode` `0xFFFF` only asks (OODOS 2.8) |
+| `unsigned con_forget(void)` | [`$0108 CON_FORGET`](03-function-reference.md#os-0108) | 0 (OODOS 2.10) |
 | `unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr)` | [`$0200 MEM_ALLOC`](03-function-reference.md#os-0200) | 0, and the block's address; `bank` 0 but with `MAF_INBANK` |
 | `unsigned mem_free(void *addr)` | [`$0201 MEM_FREE`](03-function-reference.md#os-0201) | 0, or the error |
 | `unsigned mem_info(struct mem_info *b)` | [`$0202 MEM_INFO`](03-function-reference.md#os-0202) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |

@@ -40,7 +40,8 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string FONTS = OODOS_FONTS_BUILD;
     constexpr uint8_t VIDEO_MODULE = 9;
-    constexpr unsigned KERNEL_HANDLES = 3; // the console's palette, font and text
+    constexpr unsigned KERNEL_HANDLES = 6; // the console's palette, font and text, and (2.10) its scrollback's
+                                           // lines kept, view and bar
     constexpr unsigned W = 640;
     const std::string IN_USE = "  (the console's, a program's or the built-in); "; // FONT -R's and -I's second line
 

@@ -122,6 +122,11 @@ unsigned con_clear(void)
     return os_call(CON_CLEAR, 0, 0, 0);
 }
 
+unsigned con_forget(void)
+{
+    return os_call(CON_FORGET, 0, 0, 0);
+}
+
 unsigned con_mode(unsigned mode, unsigned *was)
 {
     struct os_regs r;

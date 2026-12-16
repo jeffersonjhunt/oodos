@@ -31,7 +31,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 |---|---|
 | [`BUFFER`](#sh-buffer) | the buffer for output sent to a file |
 | [`CD`](#sh-cd) | the current folder |
-| [`CLEAR`](#sh-clear) | clear the screen: `CLS`'s second name |
+| [`CLEAR`](#sh-clear) | clear the screen and the lines kept to look back at |
 | [`CLS`](#sh-cls) | clear the screen |
 | [`COPY`](#sh-copy) | copy a file, a folder or a pattern's matches (a program) |
 | [`DATE`](#sh-date) | the date and time, or set them (a program) |
@@ -130,7 +130,7 @@ APPS:/
 ```
 
 <a id="sh-clear"></a>
-### CLEAR: clear the screen
+### CLEAR: clear the screen and the lines kept
 
 #### Forms
 
@@ -140,7 +140,9 @@ CLEAR
 
 #### Output
 
-The same as [`CLS`](#sh-cls): `CLEAR` is its second name, for those used to Unix.
+As [`CLS`](#sh-cls), and the lines kept to look back at ([chapter 1](01-starting.md#looking-back)) are thrown away
+too (OODOS 2.10; before, `CLEAR` was only `CLS`'s second name, for those used to Unix). ^L at the prompt does the
+same.
 
 #### Errors
 
@@ -166,8 +168,9 @@ CLS
 #### Output
 
 None: the screen is cleared and the prompt comes back at its top. A terminal on COM1 is cleared too (it is sent
-`ESC [ H ESC [ 2 J`). With its output sent to a file (`>`), nothing is cleared and nothing written. ^L at the prompt
-does the same, keeping the line typed so far ([chapter 1](01-starting.md#typing-a-line)).
+`ESC [ H ESC [ 2 J`). With its output sent to a file (`>`), nothing is cleared and nothing written. What the screen
+showed is kept with the lines to look back at (Shift+Page Up, [chapter 1](01-starting.md#looking-back)); `CLEAR`
+throws those away too.
 
 #### Errors
 
@@ -1225,13 +1228,13 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.10 beta build 62
+OODOS 2.10 beta build 63
 ROM BIOS 0.12
-OOShell 12
+OOShell 13
 
 Interfaces:
   $00 System     5      $10 Video      3
-  $01 Console    4      $11 Sound      2
+  $01 Console    5      $11 Sound      2
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
   $04 Processes  3      $14 Serial     1

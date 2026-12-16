@@ -144,6 +144,15 @@
   "status": "built"
  },
  {
+  "number": "$0108",
+  "name": "CON_FORGET",
+  "documented": true,
+  "anchor": "os-0108",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.10 (group `$01`'s interface 5)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,

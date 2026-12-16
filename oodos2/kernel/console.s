@@ -34,6 +34,24 @@
 ; written so far (whole lines) returned, for os_ret to end the program. A BEL in a line rings the bell once the lock
 ; is dropped. A caller with interrupts off, or before the scheduler, writes the polled way, as 2.0 did.
 ;
+; (2.10: oodos issue 28, the owner's option A as amended, 2026-12-15) The scrollback: the last SB_ROWS lines that
+; scrolled off the screen, kept on the video card, and looked back at with the USB keyboard's Shift+PgUp, Shift+PgDn,
+; Shift+Up and Shift+Down. A text layer shows 30 rows and wraps at them (oo-2's hw/design.md, the layer types), so the
+; lines aren't kept on the text surface: they go into a ring of SB_ROWS rows in a handle of their own (K_H_HIST), each
+; row copied there on the card (MEM_COPY) as it scrolls off, before it is cleared (sb_push); naming the text surface in
+; a command hands it back to the card, so a MEM_HOST follows, whose reply is waited for, and the screen is written
+; again only after it. To look back, the 30 rows asked for are copied on the card into a view (K_H_VIEW: from the ring,
+; and from the screen for the rows still on it) and layer 0 shows the view (its MAP; VSCROLL 0); a bar on layer 1's
+; top row (K_H_BAR, held through the aperture; its other rows colour 0, transparent) says where. Back at the end,
+; layer 0 shows the text surface again. Output meanwhile goes to the screen as ever, behind the view, which stays put:
+; its lines move up the ring and the bar says new lines came. The card is the console's for this only while its lock
+; is free (vd_lk: no call of the video group is under way, and nothing of another's waits in its ring), and its
+; replies are waited for by polling, never asleep (dp_nosl), so a line is never cut by a sleep; a line that scrolls
+; off while the card is another's isn't kept. Only while the screen is the console's (sc_on) and the console has its
+; keys: a program that holds the display (VID_OPEN), or took the keys (INO_TAKE), gets its keys as ever (kbd.s's
+; sb_key). The keys come in kbd.s's handler, which asks (sb_req, sb_end); the asking is done here by the main line,
+; at a console call (sb_run: CON_IN, CON_STATUS, the writes, CON_CLEAR, CON_FORGET), never by a handler.
+;
 ; (P8: hw/future/sched.md, section 7, and "P8, as built") The streams: a process's output (CON_OUT, CON_WRITE), errors
 ; (CON_EWRITE) and input (CON_IN, CON_STATUS: oscall.s) are each the console, or a file's handle (PR_STDOUT,
 ; PR_STDERR, PR_STDIN: not 0). To a file, cf_put writes by FSK_STREAM (fs.s's ofs_kcall; fs.c's buffer: hw/future/redir-buffer.md) in pieces of CF_PIECE
@@ -47,6 +65,8 @@ ATTR_CUR        = $70                  ; (2.8) the cursor's cell: the colours sw
 ROWS            = 30
 COLS            = 80
 PITCH           = COLS * 2             ; a row's bytes: a character and its attribute a cell
+ATTR_BAR        = $31                  ; the bar's colours: black on cyan, by layer 1's PALOFS 1 (video.s's palette's
+ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red), the keys red
 
         .zeropage
 sc_on:          .res    1              ; bit 7: the screen is up
@@ -59,6 +79,7 @@ c_ch:           .res    1              ; k_putc's character
 c_dig:          .res    1              ; k_dec32's digit
 k_n32:          .res    4              ; k_dec32's value
 cw_p:           .res    4              ; (P6b) a console write's line (+3 0)
+sb_bar:         .res    3              ; (2.10) the bar's cells, layer 1's top row, at their aperture address
 
         .bss
 c1_head:        .res    2              ; (P6b) COM1's ring: bytes put, counting up (the main line's)
@@ -77,6 +98,29 @@ cw_n:           .res    2              ; a console write's line: its characters 
 cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FSK_STREAM's block, and
 cf_b:           .res    1              ;   the byte read: under the file lock
         .assert cl_n = cl_own + SL_N && SL_SIZE = 4, error, "cl_own: a sleep lock's layout"
+sb_up:          .res    1              ; (2.10) bit 7: the scrollback's handles made (sb_init)
+sb_head:        .res    2              ;   the ring's next row, 0 to SB_ROWS - 1
+sb_n:           .res    2              ;   the lines kept, 0 to SB_ROWS
+sb_back:        .res    2              ;   the lines the view is back from the screen, 0 at the end (the screen shown)
+sb_new:         .res    1              ;   bit 7: lines came below while looking back
+sb_req:         .res    2              ;   kbd.s's: the lines asked for, back (+) or forward (-), not yet done
+sb_end:         .res    1              ;   kbd.s's: bit 7, the end asked for (Esc, or another key)
+sb_k:           .res    1              ;   the card's replies to wait for (sb_copy's, sb_host's)
+sb_bad:         .res    1              ;   bit 7: a reply refused
+sb_sv:          .res    7              ;   dp.s's state while the console uses the card: dpb, dp_kind and dp_wq, k_t0
+sb_sh:          .res    2              ;   sb_copy's: the source's handle and row,
+sb_sr:          .res    2
+sb_dh:          .res    2              ;   the destination's handle and row,
+sb_dr:          .res    2
+sb_nr:          .res    2              ;   the rows
+sb_t:           .res    4              ;   sb_mul's product
+sb_v:           .res    2              ;   sb_show's line (from the oldest kept), sb_push's screen row
+sb_i:           .res    2              ;   sb_show's view row, sb_push's rows left
+sb_x:           .res    1              ;   sb_draw's attribute
+sb_z:           .res    1              ;   sb_num's: bit 7, a digit said
+sb_dry:         .res    1              ;   sb_draw's: bit 7, the bar measured, not written (sb_cell)
+sb_ex:          .res    1              ;   sb_draw's: the cells too many for the row, taken from the gaps
+sb_g:           .res    1              ;   sb_draw's: a gap's width
 
         .segment "FARBSS": far
 c1_rb:          .res    C1_RING        ; (P6b) COM1's transmit ring
@@ -323,7 +367,8 @@ con_out:
         plx
         plx
         bra     @ret
-:       pha                            ; the character, on the kernel stack: the line, in bank 0 (its low byte)
+:       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done first
+        pha                            ; the character, on the kernel stack: the line, in bank 0 (its low byte)
         A8
         jsr     c_canq
         A16
@@ -384,7 +429,8 @@ cw_to:  tax
         plx
         clc
         rts
-@con:   sta     cw_p
+@con:   jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done first
+        sta     cw_p
         tya
         and     #$00FF
         sta     cw_p + 2
@@ -424,6 +470,7 @@ con_clear:
         ldx     K_CUR
         lda     a:PR_STDOUT,x
         bne     @done                  ; a file can't be cleared
+        jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done first
         A8
         jsr     c_canq
         A16
@@ -873,7 +920,9 @@ scr_putc:
         stz     sc_col                 ; past the last column: on to the next line
         ; (on into scr_lf)
 
-; scr_lf: the cursor down a line; on the last, the screen scrolled. A, X and Y kept.
+; scr_lf: the cursor down a line; on the last, the screen scrolled, (2.10) its top row kept first (sb_push). Looking
+; back, layer 0 shows the view, so its VSCROLL is left at the view's 0 (sb_live puts the screen's back). A, X and Y
+; kept.
 scr_lf:
         pha
         phy
@@ -882,6 +931,10 @@ scr_lf:
         cmp     #ROWS
         bcc     @done
         dec     sc_row                 ; the last row again,
+        A16
+        lda     #1
+        jsr     sb_push                ; (2.10) the top row into the scrollback, before it is cleared
+        A8
         lda     sc_top
         inc     a
         cmp     #ROWS
@@ -890,6 +943,8 @@ scr_lf:
 :       sta     sc_top                 ;   the surface's next row at the top,
         jsr     scr_clear_row          ;   the old top row, now the bottom, cleared
         A16
+        lda     sb_back
+        bne     @view
         lda     sc_top
         and     #$00FF
         asl     a
@@ -898,7 +953,7 @@ scr_lf:
         asl     a                      ; 16 lines a row
         ldy     #VIDEO_L0_VSCROLL - VIDEO
         sta     [vb],y                 ; low byte, then the high one, which takes it
-        A8
+@view:  A8
 @done:  ply
         pla
         rts
@@ -919,12 +974,23 @@ scr_clear:
         rts
 
 ; scr_cls: (2.8, CON_CLEAR) if the screen is up, every row cleared and the cursor home, the scroll left where it is
-; (the screen's top row is still sc_top's). A, X and Y kept.
+; (the screen's top row is still sc_top's). (2.10) The rows to the cursor's (its own if anything is on it) kept in the
+; scrollback first, as they show, the cursor's cell plain. A, X and Y kept.
 scr_cls:
         bit     sc_on
         bpl     @none
         pha
-        stz     sc_col
+        jsr     scr_hide
+        lda     sc_col
+        cmp     #1                     ; (carry: the cursor's row has something on it)
+        lda     sc_row
+        adc     #0
+        beq     :+
+        A16
+        and     #$00FF
+        jsr     sb_push
+        A8
+:       stz     sc_col
         lda     #ROWS - 1
         sta     sc_row
 :       jsr     scr_clear_row
@@ -1015,7 +1081,776 @@ scr_at:
         pla
         rts
 
+; --- (2.10) the scrollback ------------------------------------------------------------------------------------------
+; (The head of this file says how it works.) The lines kept are numbered from the oldest, 0 to sb_n - 1, in the ring
+; from row sb_head - sb_n (mod SB_ROWS); the screen's rows follow them, sb_n to sb_n + 29. Looking back sb_back lines,
+; the view's top row is line sb_n - sb_back.
+
+; sb_run: what kbd.s's handler asked of the scrollback done (sb_req, sb_end), by a process inside a console call: the
+; end first, then the lines back or forward, sb_back kept from 0 to sb_n. A move that needs the card while it is
+; another's is left asked for, for the next call. Nothing asked while the screen isn't the console's. Any widths; A, X,
+; Y and the flags kept.
+sb_run:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+        A8
+        lda     sb_req
+        ora     sb_req + 1
+        ora     sb_end
+        bne     :+
+        jmp     @ret
+:       lda     sb_up
+        and     sc_on
+        bmi     @take
+        jmp     @drop                  ; (no scrollback, or the screen isn't the console's)
+@take:  php                            ; what was asked, taken with the handler held off
+        sei
+        lda     sb_end
+        stz     sb_end
+        A16
+        ldx     sb_req
+        stz     sb_req
+        A8
+        plp
+        asl     a
+        bcc     @move                  ; (bit 7: the end)
+        A16
+        lda     sb_back
+        beq     @move
+        jsr     sb_live
+@move:  A16
+        txa
+        beq     @ret
+        clc
+        adc     sb_back                ; the line asked for: 0 at least,
+        bpl     :+
+        lda     #0
+:       cmp     sb_n                   ;   sb_n at most
+        bcc     :+
+        lda     sb_n
+:       cmp     sb_back
+        beq     @ret
+        cmp     #0
+        bne     @back
+        jsr     sb_live                ; forward to the end
+        bra     @ret
+@back:  pha
+        jsr     sb_can
+        pla
+        bcc     :+
+        A8                             ; the card another's: asked again, for the next call
+        php
+        sei
+        A16
+        txa
+        clc
+        adc     sb_req
+        sta     sb_req
+        A8
+        plp
+        A16
+        bra     @ret
+:       ldy     sb_back
+        sta     sb_back
+        cpy     #0
+        bne     :+
+        A8
+        stz     sb_new                 ; (from the end: no new lines yet)
+        A16
+:       jsr     sb_go
+        jsr     sb_show
+        bcs     @fail
+        jsr     sb_draw
+        jsr     sb_look
+        jsr     sb_stop
+        bra     @ret
+@fail:  jsr     sb_stop
+        jsr     sb_live
+        bra     @ret
+@drop:  php
+        sei
+        stz     sb_end
+        stz     sb_req
+        stz     sb_req + 1
+        plp
+@ret:   A16
+        ply
+        plx
+        pla
+        plp
+        rts
+
+; sb_off: (video.s's VID_OPEN, its registers its own) not looking back, nothing asked: the display it gives back shows
+; the console's screen. Any widths; A, X, Y and the flags kept.
+sb_off:
+        php
+        sep     #$20
+        .a8
+        sei
+        stz     sb_end
+        stz     sb_req
+        stz     sb_req + 1
+        stz     sb_new
+        stz     sb_back
+        stz     sb_back + 1
+        plp
+        rts
+
+; CON_FORGET: (2.10, interface 5) the scrollback emptied: back at the end if looking back, and every line kept
+; forgotten (the shell's CLEAR and ^L). A 0.
+con_forget:
+        .a16
+        .i16
+        A8
+        php
+        sei
+        stz     sb_end
+        stz     sb_req
+        stz     sb_req + 1
+        plp
+        A16
+        lda     sb_back
+        beq     :+
+        jsr     sb_live
+:       stz     sb_n
+        stz     sb_head
+        lda     #0
+        clc
+        rts
+
+; sb_can: carry clear if the console may use the video card now: its scrollback up, the screen the console's, and the
+; card's lock free (no call of the video group under way, so nothing waits in its ring). Any widths; A changed.
+sb_can:
+        php
+        sep     #$20
+        .a8
+        bit     sb_up
+        bpl     @no
+        bit     sc_on
+        bpl     @no
+        lda     vd_lk + SL_OWN
+        ora     vd_lk + SL_OWN + 1
+        bne     @no
+        plp
+        clc
+        rts
+@no:    plp
+        sec
+        rts
+
+; sb_go: dp.s's state for a wait (dpb, dp_kind and dp_wq, k_t0) kept, since a process asleep in its own wait has
+; them on its stack and may be the one interrupted only by a fault's report; then the video card the card in use, its
+; waits polled (dp_nosl). sb_stop: put back. Any widths; A, X, Y and the flags kept.
+sb_go:
+        php
+        sep     #$20
+        .a8
+        pha
+        lda     dpb
+        sta     sb_sv
+        lda     dpb + 1
+        sta     sb_sv + 1
+        lda     dpb + 2
+        sta     sb_sv + 2
+        lda     dp_kind
+        sta     sb_sv + 3
+        lda     dp_wq
+        sta     sb_sv + 4
+        lda     k_t0
+        sta     sb_sv + 5
+        lda     k_t0 + 1
+        sta     sb_sv + 6
+        lda     #$80
+        sta     dp_nosl
+        stz     sb_k
+        stz     sb_bad
+        jsr     vd_use
+        pla
+        plp
+        rts
+sb_stop:
+        php
+        sep     #$20
+        .a8
+        pha
+        lda     sb_sv
+        sta     dpb
+        lda     sb_sv + 1
+        sta     dpb + 1
+        lda     sb_sv + 2
+        sta     dpb + 2
+        lda     sb_sv + 3
+        sta     dp_kind
+        lda     sb_sv + 4
+        sta     dp_wq
+        lda     sb_sv + 5
+        sta     k_t0
+        lda     sb_sv + 6
+        sta     k_t0 + 1
+        stz     dp_nosl
+        pla
+        plp
+        rts
+
+; sb_push: A (16 bits, 1 to 30) rows from the screen's top kept in the scrollback, in order, if the card may be used
+; (sb_can; else they aren't kept): copied on the card into the ring, in a run or two (where the screen's surface or
+; the ring wraps), then the text surface held again (sb_host). Looking back, the view stays where it was, its lines
+; that many further back (to sb_n at most), new lines said on the bar. A16 XY16; A changed, X and Y kept.
+sb_push:
+        .a16
+        .i16
+        phx
+        phy
+        sta     sb_i
+        jsr     sb_can
+        bcc     :+
+        jmp     @ret
+:       jsr     sb_go
+        lda     sc_top
+        and     #$00FF
+        sta     sb_v                   ; the screen's top row on its surface
+@run:   lda     sb_i
+        bne     :+
+        jmp     @host
+:       lda     #ROWS                  ; a run: to the surface's end,
+        sec
+        sbc     sb_v
+        cmp     sb_i
+        bcc     :+
+        lda     sb_i                   ;   the rows left,
+:       sta     sb_nr
+        lda     #SB_ROWS               ;   the ring's end
+        sec
+        sbc     sb_head
+        cmp     sb_nr
+        bcs     :+
+        sta     sb_nr
+:       lda     #K_H_TEXT
+        sta     sb_sh
+        lda     sb_v
+        sta     sb_sr
+        lda     #K_H_HIST
+        sta     sb_dh
+        lda     sb_head
+        sta     sb_dr
+        jsr     sb_copy
+        lda     sb_head                ; the ring on,
+        clc
+        adc     sb_nr
+        cmp     #SB_ROWS
+        bcc     :+
+        sbc     #SB_ROWS
+:       sta     sb_head
+        lda     sb_n                   ;   the lines kept, SB_ROWS at most,
+        clc
+        adc     sb_nr
+        cmp     #SB_ROWS
+        bcc     :+
+        lda     #SB_ROWS
+:       sta     sb_n
+        lda     sb_back                ;   the view as far back as it was
+        beq     @next
+        clc
+        adc     sb_nr
+        cmp     sb_n
+        bcc     :+
+        lda     sb_n
+:       sta     sb_back
+        A8
+        lda     #$80
+        sta     sb_new
+        A16
+@next:  lda     sb_v
+        clc
+        adc     sb_nr
+        cmp     #ROWS
+        bcc     :+
+        sbc     #ROWS
+:       sta     sb_v
+        lda     sb_i
+        sec
+        sbc     sb_nr
+        sta     sb_i
+        jmp     @run
+@host:  jsr     sb_host
+        bcs     @fail
+        lda     sb_back
+        beq     :+
+        jsr     sb_draw                ; (the bar's count and its new lines)
+:       jsr     sb_stop
+        bra     @ret
+@fail:  jsr     sb_stop
+        jsr     sb_live
+@ret:   ply
+        plx
+        rts
+
+; sb_show: the view made for sb_back (1 to sb_n): its 30 rows copied on the card from the ring (the lines kept) and
+; from the screen (the rows after them), in runs that stop where either wraps, then the text surface held again
+; (sb_host). Carry set if the card refused. A16 XY16; A, X and Y changed.
+sb_show:
+        .a16
+        .i16
+        lda     sb_n
+        sec
+        sbc     sb_back
+        sta     sb_v                   ; the view's top line
+        stz     sb_i                   ; the view's row
+@run:   lda     sb_i
+        cmp     #ROWS
+        bcc     :+
+        jmp     sb_host
+:       lda     #K_H_VIEW
+        sta     sb_dh
+        lda     sb_i
+        sta     sb_dr
+        lda     #ROWS
+        sec
+        sbc     sb_i
+        sta     sb_nr                  ; the view's rows left, at most
+        lda     sb_v
+        cmp     sb_n
+        bcs     @scr
+        lda     #K_H_HIST              ; a line kept: no further than the last kept,
+        sta     sb_sh
+        lda     sb_n
+        sec
+        sbc     sb_v
+        cmp     sb_nr
+        bcs     :+
+        sta     sb_nr
+:       lda     sb_head                ;   its ring row, sb_head - sb_n + the line (mod SB_ROWS),
+        clc
+        adc     sb_v
+        sec
+        sbc     sb_n
+        bcs     :+
+        adc     #SB_ROWS
+:       sta     sb_sr
+        lda     #SB_ROWS               ;   and no further than the ring's end
+        sec
+        sbc     sb_sr
+        bra     @fit
+@scr:   lda     #K_H_TEXT              ; a row of the screen's: its surface's row,
+        sta     sb_sh
+        lda     sb_v
+        sec
+        sbc     sb_n
+        sta     sb_sr
+        lda     sc_top
+        and     #$00FF
+        clc
+        adc     sb_sr
+        cmp     #ROWS
+        bcc     :+
+        sbc     #ROWS
+:       sta     sb_sr
+        lda     #ROWS                  ;   no further than the surface's end
+        sec
+        sbc     sb_sr
+@fit:   cmp     sb_nr
+        bcs     :+
+        sta     sb_nr
+:       jsr     sb_copy
+        lda     sb_i
+        clc
+        adc     sb_nr
+        sta     sb_i
+        lda     sb_v
+        clc
+        adc     sb_nr
+        sta     sb_v
+        jmp     @run
+
+; sb_copy: MEM_COPY of sb_nr rows from handle sb_sh's row sb_sr to sb_dh's row sb_dr, sent; its reply counted, for
+; sb_host to wait for. A16 XY16; A and X changed, Y kept.
+sb_copy:
+        .a16
+        .i16
+        lda     sb_sh
+        sta     dp_cmd + DP_CR_ARGS    ; +0-1 the source,
+        lda     sb_sr
+        jsr     sb_mul
+        lda     sb_t
+        sta     dp_cmd + DP_CR_ARGS + 2 ; +2-5 its offset,
+        lda     sb_t + 2
+        sta     dp_cmd + DP_CR_ARGS + 4
+        lda     sb_dh
+        sta     dp_cmd + DP_CR_ARGS + 6 ; +6-7 the destination,
+        lda     sb_dr
+        jsr     sb_mul
+        lda     sb_t
+        sta     dp_cmd + DP_CR_ARGS + 8 ; +8-11 its offset,
+        lda     sb_t + 2
+        sta     dp_cmd + DP_CR_ARGS + 10
+        lda     sb_nr
+        jsr     sb_mul
+        lda     sb_t
+        sta     dp_cmd + DP_CR_ARGS + 12 ; +12-15 the bytes
+        lda     sb_t + 2
+        sta     dp_cmd + DP_CR_ARGS + 14
+        A8
+        phy
+        lda     #DP_MEM_COPY
+        ldx     #16
+        jsr     dp_hdr
+        jsr     dp_send
+        ply
+        inc     sb_k
+        A16
+        rts
+
+; sb_host: MEM_HOST of the text surface sent, after the copies that named it (which handed it back to the card), and
+; every reply counted waited for in order, polled: the last, MEM_HOST's, gives the surface's aperture address again
+; (sc_cells), and the screen may be written once it has come. Carry set if any was refused, or didn't come: the
+; scrollback is given up then (sb_up clear), a card that refuses these being one it can't use. A16 XY16; A, X and Y
+; changed.
+sb_host:
+        .a16
+        .i16
+        A8
+        ldx     #K_H_TEXT
+        stx     dp_cmd + DP_CR_ARGS
+        lda     #DP_MEM_HOST
+        ldx     #2
+        jsr     dp_hdr
+        jsr     dp_send
+        inc     sb_k
+@wait:  lda     #DP_EV_REPLY
+        jsr     dp_wait
+        bcc     :+
+        lda     #$80
+        sta     sb_bad
+:       dec     sb_k
+        bne     @wait
+        bcs     :+                     ; (MEM_HOST's carry)
+        ldx     #2
+@addr:  lda     dp_ev + DP_ER_DATA,x
+        sta     sc_cells,x
+        dex
+        bpl     @addr
+:       bit     sb_bad
+        bmi     :+
+        A16
+        clc
+        rts
+        .a8
+:       stz     sb_up
+        A16
+        sec
+        rts
+
+; sb_mul: sb_t (32 bits) A rows' bytes, A x 160. A16 XY16; A and X changed.
+sb_mul:
+        .a16
+        .i16
+        sta     sb_t
+        stz     sb_t + 2
+        ldx     #5
+:       asl     sb_t
+        rol     sb_t + 2
+        dex
+        bne     :-                     ; x 32
+        lda     sb_t + 2
+        pha
+        lda     sb_t
+        pha
+        asl     sb_t
+        rol     sb_t + 2
+        asl     sb_t
+        rol     sb_t + 2               ; x 128
+        pla
+        clc
+        adc     sb_t
+        sta     sb_t
+        pla
+        adc     sb_t + 2
+        sta     sb_t + 2               ; x 160
+        rts
+
+; sb_look: layer 0 the view (VSCROLL 0: its rows in order), layer 1 the bar's text over the console's font, its
+; colours the palette's second slice (PALOFS 1), then CTRL with layer 1 on. The handles and scrolls take at the next
+; vertical blank, so the view and its bar come in one frame. A16 XY16; A and Y changed.
+sb_look:
+        .a16
+        .i16
+        lda     #K_H_VIEW
+        ldy     #VIDEO_L0_MAP - VIDEO
+        sta     [vb],y                 ; (16 bits: low, then high, which takes it)
+        lda     #0
+        ldy     #VIDEO_L0_VSCROLL - VIDEO
+        sta     [vb],y
+        ldy     #VIDEO_L1_HSCROLL - VIDEO
+        sta     [vb],y
+        ldy     #VIDEO_L1_VSCROLL - VIDEO
+        sta     [vb],y
+        lda     #K_H_BAR
+        ldy     #VIDEO_L1_MAP - VIDEO
+        sta     [vb],y
+        lda     fn_conh
+        ldy     #VIDEO_L1_TILE - VIDEO
+        sta     [vb],y
+        A8
+        lda     #VIDEO_TEXT80
+        ldy     #VIDEO_L1_CONFIG - VIDEO
+        sta     [vb],y
+        lda     #1
+        ldy     #VIDEO_L1_PALOFS - VIDEO
+        sta     [vb],y
+        lda     #VIDEO_ON_L0 | $04     ; (CTRL's bit 2: layer 1)
+        ldy     #VIDEO_CTRL - VIDEO
+        sta     [vb],y
+        A16
+        rts
+
+; sb_live: back at the end: layer 0 the screen again, scrolled to its top row, layer 1 off; not looking back (sb_back
+; 0). Only while the screen is the console's. Any widths; A, X, Y and the flags kept.
+sb_live:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phy
+        stz     sb_back
+        lda     #K_H_TEXT
+        ldy     #VIDEO_L0_MAP - VIDEO
+        sta     [vb],y
+        lda     sc_top
+        and     #$00FF
+        asl     a
+        asl     a
+        asl     a
+        asl     a                      ; 16 lines a row
+        ldy     #VIDEO_L0_VSCROLL - VIDEO
+        sta     [vb],y
+        A8
+        stz     sb_new
+        lda     #VIDEO_ON_L0
+        ldy     #VIDEO_CTRL - VIDEO
+        sta     [vb],y
+        A16
+        ply
+        pla
+        plp
+        rts
+
+; sb_draw: the bar, layer 1's top row, written through the aperture: where the view is (sb_back of sb_n lines back),
+; or that it is at the oldest line kept, or that new lines came below (sb_new); the keys in red; the rest of the row
+; the bar's colours. Measured first: the words' gaps (SBC_GAP) narrowed, none below two spaces, by what the numbers
+; take past the row ("1,000 of 1,000" is six cells more than "28 of 72"). Any widths; A, X, Y and the flags kept.
+sb_draw:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+        A8
+        ldx     #.loword(s_bar_new)
+        bit     sb_new
+        bmi     @have
+        ldx     #.loword(s_bar_back)
+        A16
+        lda     sb_back
+        cmp     sb_n
+        A8
+        bcc     @have
+        ldx     #.loword(s_bar_old)
+@have:  phx
+        lda     #$80                   ; measured: its cells past the row's, sb_ex
+        sta     sb_dry
+        stz     sb_ex
+        jsr     @line
+        stz     sb_dry
+        A16
+        tya
+        sec
+        sbc     #PITCH
+        bcs     :+
+        lda     #0
+:       lsr     a                      ; (2 bytes a cell)
+        A8
+        sta     sb_ex
+        plx
+        jsr     @line                  ; then written
+@pad:   cpy     #PITCH
+        bcs     @done
+        lda     #' '
+        jsr     sb_cell
+        bra     @pad
+@done:  A16
+        ply
+        plx
+        pla
+        plp
+        rts
+
+; (sb_draw's) the words at X on the bar, from its first cell; Y past the last. A8 XY16; A and X changed.
+        .a8                            ; (@line's: entered A8)
+@line:  ldy     #0
+        lda     #ATTR_BAR
+        sta     sb_x
+@next:  lda     a:0,x
+        bne     :+
+        rts
+:       inx
+        cmp     #SBC_KEY
+        bne     :+
+        lda     #ATTR_KEY
+        sta     sb_x
+        bra     @next
+:       cmp     #SBC_TEXT
+        bne     :+
+        lda     #ATTR_BAR
+        sta     sb_x
+        bra     @next
+:       cmp     #SBC_WHERE
+        bne     :+
+        A16
+        lda     sb_back
+        jsr     sb_num
+        A8
+        phx
+        ldx     #.loword(s_bar_of)
+        jsr     sb_str
+        plx
+        A16
+        lda     sb_n
+        jsr     sb_num
+        A8
+        bra     @next
+:       cmp     #SBC_ROWS
+        bne     :+
+        A16
+        lda     #SB_ROWS
+        jsr     sb_num
+        A8
+        bra     @next
+:       cmp     #SBC_GAP
+        bne     @cell
+        lda     a:0,x                  ; a gap: its width, less what is too many (down to 2)
+        inx
+        sta     sb_g
+@nar:   lda     sb_g
+        cmp     #3
+        bcc     @gap
+        lda     sb_ex
+        beq     @gap
+        dec     sb_ex
+        dec     sb_g
+        bra     @nar
+@gap:   lda     #' '
+        jsr     sb_cell
+        dec     sb_g
+        bne     @gap
+        jmp     @next
+@cell:  jsr     sb_cell
+        jmp     @next
+
+; sb_str: the 0-ended string at X, in this bank, on the bar (sb_cell). A8 XY16; A and X changed.
+sb_str:
+        .a8
+        .i16
+:       lda     a:0,x
+        beq     :+
+        jsr     sb_cell
+        inx
+        bra     :-
+:       rts
+
+; sb_cell: A on the bar at Y (a cell's offset in its row), in sb_x's colours; Y the next cell's. Past the row's end,
+; nothing; while sb_draw measures (sb_dry), only Y moved, past the row's end too. A8 XY16; A kept.
+sb_cell:
+        .a8
+        .i16
+        bit     sb_dry
+        bpl     :+
+        iny
+        iny
+        rts
+:       cpy     #PITCH
+        bcs     :+
+        sta     [sb_bar],y
+        iny
+        pha
+        lda     sb_x
+        sta     [sb_bar],y
+        pla
+        iny
+:       rts
+
+; sb_num: A (16 bits) on the bar in decimal, no leading zeros, a comma before the thousands. A16 XY16; A changed, X
+; kept.
+sb_num:
+        .a16
+        .i16
+        phx
+        sta     sb_t
+        A8
+        stz     sb_z
+        A16
+        ldx     #0                     ; the power of ten's offset in sb_tens
+@pow:   stz     sb_t + 2               ; its digit
+@sub:   lda     sb_t
+        cmp     sb_tens,x
+        bcc     @dig
+        sbc     sb_tens,x
+        sta     sb_t
+        inc     sb_t + 2
+        bra     @sub
+@dig:   lda     sb_t + 2
+        bne     @say
+        cpx     #(SB_DIGITS - 1) * 2   ; the units always
+        beq     @say
+        A8
+        bit     sb_z
+        A16
+        bpl     @skip
+@say:   A8
+        lda     sb_t + 2
+        ora     #'0'
+        jsr     sb_cell
+        lda     #$80
+        sta     sb_z
+        cpx     #2                     ; the thousands' digit: a comma after it
+        bne     :+
+        lda     #','
+        jsr     sb_cell
+:       A16
+@skip:  inx
+        inx
+        cpx     #SB_DIGITS * 2
+        bcc     @pow
+        plx
+        rts
+
         .rodata
 s_clear:        .byte   $1B, "[H", $1B, "[2J", 0 ; (2.8) CON_CLEAR's, to COM1: home, then clear
 tens:           .dword  1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1
 TENS_LAST       = * - tens - 4
+
+; (2.10) The scrollback's bar (sb_draw): its words, with SBC_KEY and SBC_TEXT for the keys' colours and back,
+; SBC_WHERE for "N of M", SBC_ROWS for SB_ROWS, SBC_GAP and a width for a gap that narrows when the row is too
+; short for the words (sb_draw); code page 437's arrows ($1E up, $1F down, $18 and $19 the small ones).
+SBC_KEY         = 1
+SBC_TEXT        = 2
+SBC_WHERE       = 3
+SBC_ROWS        = 4
+SBC_GAP         = 5
+s_bar_back:     .byte   " ", $1E, " ", SBC_WHERE, " lines back", SBC_GAP, 4, SBC_KEY, "Shift+PgUp", SBC_TEXT, "/"
+                .byte   SBC_KEY, "PgDn", SBC_TEXT, " page", SBC_GAP, 3, SBC_KEY, "Shift+", $18, $19, SBC_TEXT, " line"
+                .byte   SBC_GAP, 3, SBC_KEY, "Esc", SBC_TEXT, " the end", 0
+s_bar_old:      .byte   " ", $1E, " the oldest line kept (up to ", SBC_ROWS, ")", SBC_GAP, 4, SBC_KEY, "Shift+PgDn"
+                .byte   SBC_TEXT, " forward", SBC_GAP, 3, SBC_KEY, "Esc", SBC_TEXT, " the end", 0
+s_bar_new:      .byte   " ", $1E, " ", SBC_WHERE, " lines back", SBC_GAP, 4, $1F, " new lines below", SBC_GAP, 4
+                .byte   SBC_KEY, "Shift+PgDn", SBC_TEXT, " forward", SBC_GAP, 3, SBC_KEY, "Esc", SBC_TEXT, " the end", 0
+s_bar_of:       .byte   " of ", 0
+sb_tens:        .word   10000, 1000, 100, 10, 1
+SB_DIGITS       = (* - sb_tens) / 2

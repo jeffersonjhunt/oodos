@@ -3,6 +3,19 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
+- **Looking back** (oodos#28): the screen keeps the last 1,000 lines that scrolled off it, on the video card, and
+  Shift+Page Up, Shift+Page Down, Shift+Up and Shift+Down on the USB keyboard look back at them, with a bar at the top
+  saying how far back; Esc, or any other key, goes back to the end. Output meanwhile doesn't move the view. The
+  console's only: EDIT, Basic and any program with the screen get those keys as before. `CLS` keeps the lines;
+  `CLEAR` and ^L throw them away too. For programs: `CON_FORGET` (`$0108`), the console group's interface 5.
+- **A change to 2.8's freeze, the owner's** (2026-12-15, recorded in
+  [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)): at the console, a program that asked for `CON_MODE`'s
+  `CNM_KEYS` no longer receives Shift with Page Up, Page Down, Up or Down (Shift alone held): the console keeps them for
+  looking back, as a terminal window keeps Shift+Page Up. Every other key and modifier comes as before, and a program
+  that holds the display or took the keys gets all of them.
+
 ## 2.9 (2026-12-15, tag `oodos-2.9`, build 61)
 
 The font manager, with FONT, FONTS and 19 fonts on the card; fonts in EDIT and Basic; EDIT's soft wrap; HELP on the

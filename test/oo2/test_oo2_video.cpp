@@ -31,7 +31,8 @@ namespace
     const std::string FONT = OODOS_FONT;
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr uint8_t PAUSE = 0x48;               // the USB keyboard's Pause/Break
-    constexpr unsigned KERNEL_HANDLES = 3;        // the console's palette, font and text
+    constexpr unsigned KERNEL_HANDLES = 6;        // the console's palette, font and text, and (2.10) its
+                                                  // scrollback's lines kept, view and bar
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42; // (2.9: the font manager's FNT_BUILTIN)
     constexpr unsigned W = 640;
     // vidt.c's places and colours.

@@ -398,7 +398,7 @@ Adapted from 1.0's. They are the AGENTS.md text [below](#the-agentsmd-section), 
   call's `E_NOFUNC`.
 - **Limits** os.inc names are minimums, but the names' and the command line's lengths (question 10).
 - **Anything that would break** an existing caller or program, card or volume, or remove anything, goes to the owner
-  first, named, with why. The one such change decided so far is [below](#deprecations).
+  first, named, with why. The changes decided so far are [below](#deprecations).
 
 ## Deprecations ##
 
@@ -424,6 +424,20 @@ to "only grow" above: a Startup, a script or a habit that types `MOUNT X: A.IMG 
 from 2.7. Nothing else is removed by it.
 
 **New commands and programs use `-` only,** from 2.5: no new `/` switch is added anywhere.
+
+**The console keeps Shift's four scrollback keys, from 2.10** (the owner, 2026-12-15, oodos#28, option 1: the console
+keeps those four keys for looking back, the way a terminal window keeps Shift+Page Up). A change to what 2.8 froze,
+[`CON_MODE`](oodos2-programmers-guide/03-function-reference.md#os-0107)'s `CNM_KEYS`, chosen as an exception to "only
+grow" above. **What changed:** Shift alone (no Ctrl, Alt or GUI held with it) with Page Up, Page Down, Up or Down on the
+USB keyboard is the console's scrollback's while the screen is the console's: no program holds the display (`VID_OPEN`)
+and no foreground program took the input device (`IN_OPEN` with `INO_TAKE`). There those four keys reach no program: a
+console program with `CNM_KEYS` no longer receives `ESC [ 5 ; 2 ~`, `ESC [ 6 ; 2 ~`, `ESC [ 1 ; 2 A` or `ESC [ 1 ; 2 B`,
+and one without it no longer receives the card's character for Shift+Up or Shift+Down. Esc pressed while the user looks
+back is taken too, to go back to the end. **What didn't:** every other key and modifier arrives as before (Shift with
+any other key; the four with Ctrl, Alt or GUI, Shift held or not), a program that holds the display or took the keys
+(EDIT, Basic) gets all of them, and COM1's bytes are never changed. Why: a console that keeps what scrolls off needs
+keys to look back with, and these are the ones a terminal uses. At the shell's prompt Shift+Up and Shift+Down are
+looking back, which settles Shift for the history keys with a modifier held (oodos#27).
 
 ## (d) Deferred and dropped ##
 

@@ -160,7 +160,8 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
 
   **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
   deprecated in 2.5, got their `-` forms in 2.6 and are removed in 2.7 (done: a word starting with `/` is never a
-  switch), and new ones use `-` only
+  switch), and new ones use `-` only. From 2.10 the console keeps Shift alone with Page Up, Page Down, Up and Down for
+  looking back, so a console program with `CNM_KEYS` no longer gets them (the owner, 2026-12-15)
   ([docs/oodos2-freeze.md, Deprecations](docs/oodos2-freeze.md#deprecations)).
 
   **It covers:**

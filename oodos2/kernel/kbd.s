@@ -290,7 +290,20 @@ kb_event:
         bcs     @up
         cmp     #$E0
         bcs     @modon
+        jsr     sb_key                 ; (2.10) the console's scrollback's keys
+        bcc     @key
+        cmp     #KB_ESC                ; taken: Up's, Down's and Esc's character with it, in this pass (and the
+        beq     :+                     ;   card's repeat of Up and Down, kb_char's)
         jsr     kb_find
+        bcc     @done
+        lda     kb_kchr,x
+        beq     @done
+:       lda     kb_u
+        sta     kb_last
+        lda     #$80
+        sta     kb_lastx
+        bra     @done
+@key:   jsr     kb_find
         bcs     @edit
         lda     kb_u                   ; any other key: it may make a character
         sta     kb_last
@@ -351,6 +364,8 @@ kb_char:
         bra     @put
 @rep:   lda     kb_rep
         beq     @put
+        jsr     sb_key                 ; (2.10) held with Shift, the scrollback's still
+        bcs     @drop
         jsr     kb_find
         bcc     @put
         jsr     kb_send
@@ -358,6 +373,92 @@ kb_char:
 @put:   pla
         jmp     kq_put
 @drop:  pla
+        rts
+
+; sb_key: (2.10) A (8 bits) a key's usage, pressed or repeated by the card (interrupts off): the console's
+; scrollback's keys taken while the screen is the console's (sc_on: no program holds the display) and the console has
+; its keys (kb_mine: no foreground took them with INO_TAKE), its scrollback up. Shift alone held with Page Up, Page
+; Down, Up or Down: SB_PAGE or a line back or forward asked of console.s (sb_req, done by the next console call's
+; sb_run), and carry set: the key goes no further, to the queue or as its sequence. Looking back (or asked to), Esc
+; asks for the end and is taken too; any other key asks for the end and goes on as ever (carry clear). Else carry
+; clear, nothing done. A, X and Y kept.
+sb_key:
+        .a8
+        .i16
+        pha
+        phx
+        bit     sb_up
+        bpl     @no
+        lda     f:OS_DP + sc_on        ; (the kernel's direct page's: a handler runs on k_idp's)
+        bpl     @no
+        jsr     kb_mine
+        bcc     @no
+        lda     kb_mods
+        and     #KB_SHIFTS
+        beq     @other
+        lda     kb_mods
+        and     #<~KB_SHIFTS
+        bne     @other                 ; (Shift with Ctrl, Alt or GUI: not the scrollback's)
+        lda     3,s                    ; the usage
+        ldx     #0
+:       cmp     sb_ktab,x
+        beq     @move
+        inx
+        inx
+        inx
+        cpx     #SB_KEYS * 3
+        bcc     :-
+@other: A16                            ; another key: looking back (or asked to), the end asked for
+        lda     sb_req
+        bne     @end
+        lda     sb_back
+        beq     @no16
+        A8
+        bit     sb_end
+        A16
+        bmi     @no16                  ; (the end asked for already: this key is the program's)
+@end:   stz     sb_req
+        A8
+        lda     #$80
+        sta     sb_end
+        jsr     k_keywake
+        lda     3,s
+        cmp     #KB_ESC
+        bne     @no
+        bra     @yes                   ; Esc: taken
+@move:  A16
+        lda     sb_kdel,x              ; the lines asked for, added to what is asked already
+        clc
+        adc     sb_req
+        sta     sb_req
+        A8
+        jsr     k_keywake              ; (P3) whoever sleeps for a key woken: the console call that does it
+@yes:   plx
+        pla
+        sec
+        rts
+@no16:  A8
+@no:    plx
+        pla
+        clc
+        rts
+
+; kb_mine: carry set if the console has its keys: no owner of the input device that took them with INO_TAKE is the
+; foreground (kb_want's second half). A changed; X and Y kept.
+kb_mine:
+        .a8
+        .i16
+        bit     in_flags
+        bpl     @yes
+        phx
+        ldx     k_fg
+        lda     a:PR_ID,x
+        plx
+        cmp     in_own
+        beq     @no
+@yes:   sec
+        rts
+@no:    clc
         rts
 
 ; kb_find: A (8 bits) a usage: carry set and X its index in kb_ktab if it is one of the editing keys, else carry
@@ -684,6 +785,19 @@ kb_kfin:        .byte   'A', 'B', 'C', 'D', 'H', 'F', '~', '~', '~', '~'
 ; xterm's modifier parameter less 1, for kb_send's bits (Ctrl 1, Shift 2, Alt 4, GUI 8): Shift 1, Alt 2, Ctrl 4, GUI 8.
 kb_mtab:        .byte   0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15
 kb_mbit:        .byte   $01, $02, $04, $08, $10, $20, $40, $80 ; a modifier's usage ($E0-$E7) as its MODS bit
+; (2.10) The scrollback's keys with Shift (sb_key): a usage, then the lines asked for (+ back, - forward), a word.
+KB_ESC          = $29                  ; Esc's usage
+KB_SHIFTS       = $22                  ; MODS's left and right Shift
+sb_ktab:        .byte   $4B
+                .word   SB_PAGE        ; Page Up
+                .byte   $4E
+                .word   .loword(-SB_PAGE) ; Page Down
+                .byte   $52
+                .word   1              ; Up
+                .byte   $51
+                .word   .loword(-1)    ; Down
+SB_KEYS         = (* - sb_ktab) / 3
+sb_kdel         = sb_ktab + 1
 s_keys:         .byte   "Keys: COM1", 0
 s_usb:          .byte   " and the USB keyboard, by their interrupts, into one queue", $0D, $0A, 0
 s_nousb:        .byte   " (no USB card: its ID isn't $B2 to $BF)", $0D, $0A, 0
