@@ -254,8 +254,8 @@ static int esc_seq(void)
         return K_NONE;
     }
     switch (c) {
-    case 'A': return K_UP;
-    case 'B': return K_DOWN;
+    case 'A': return p2 > 1 ? K_NONE : K_UP;    /* (oodos#27) with Ctrl or Alt (or Shift, or the GUI key) held: */
+    case 'B': return p2 > 1 ? K_NONE : K_DOWN;  /* nothing, the history kept to Up and Down alone */
     case 'C': return p2 && ((p2 - 1) & 4) ? K_WRIGHT : K_RIGHT;  /* xterm's 1 + Ctrl 4: a word */
     case 'D': return p2 && ((p2 - 1) & 4) ? K_WLEFT : K_LEFT;
     case 'H': return K_HOME;
@@ -266,9 +266,9 @@ static int esc_seq(void)
 
 /* A line typed into line[]: its length. Backspace (or DEL) takes back the character before the cursor, Delete the one
  * under it; Left, Right, Home, End and Ctrl with Left and Right move; typing inserts, or with Insert overtypes; ^U, ^X
- * or Esc take back the line; ^P and ^N (or Up and Down) step through the last 10 lines, Page Up and Page Down to the
- * oldest and the newest; ^L clears the screen; ^T says the status; ^C drops the line; Tab completes the last word
- * (tab.c; a second Tab in a row lists the matches). */
+ * or Esc take back the line; ^P and ^N (or Up and Down, with no modifier held) step through the last 10 lines, Page
+ * Up and Page Down to the oldest and the newest; ^L clears the screen; ^T says the status; ^C drops the line; Tab
+ * completes the last word (tab.c; a second Tab in a row lists the matches). */
 static unsigned read_line(void)
 {
     unsigned len = 0, pos = 0, back = 0, i, n;

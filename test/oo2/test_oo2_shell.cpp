@@ -39,7 +39,7 @@ namespace
     // (the shell 8) the editing keys' HID usages, Escape, Backspace and the modifiers
     constexpr uint8_t UP = 0x52, DOWN = 0x51, RIGHT = 0x4F, LEFT = 0x50, HOME = 0x4A, END = 0x4D, INSERT = 0x49,
                       DELETE = 0x4C, PAGE_UP = 0x4B, PAGE_DOWN = 0x4E, ESCAPE = 0x29, BACKSPACE = 0x2A,
-                      LEFT_CTRL = 0xE0;
+                      LEFT_CTRL = 0xE0, LEFT_ALT = 0xE2;
 
     bool has(const std::string &o, const std::string &line)
     {
@@ -862,6 +862,29 @@ TEST(left_right_home_end_insert_delete_and_ctrl_arrows_edit_the_line)
 
 // Guards Esc swallowing the key after it (the shell before 8 waited for a '[' and dropped what came), Esc alone not
 // taking back the line, a sequence leaving its tail on the line, a terminal's arrows on COM1, and LF still Return.
+// Guards Up and Down with Ctrl or Alt held stepping through the history as plain Up and Down (oodos#27: with a
+// modifier they do nothing), and plain Up no longer recalling once they're dropped.
+TEST(up_and_down_with_ctrl_or_alt_leave_the_line_and_the_history_alone)
+{
+    Shell m;
+    m.fresh();
+    m.typed("ECHO old");
+    std::string o = m.enter();
+    CHECK(has(o, "\r\nold\r\n"));
+    m.fresh();
+    m.typed("ECHO new");
+    m.key(UP, LEFT_CTRL);
+    m.key(UP, LEFT_ALT);
+    m.key(DOWN, LEFT_CTRL);
+    m.key(DOWN, LEFT_ALT);
+    o = m.enter();
+    CHECK(has(o, "\r\nnew\r\n"));
+    m.fresh();
+    m.key(UP);
+    o = m.enter();
+    CHECK(has(o, "\r\nnew\r\n")); // plain Up: the last line, as before
+}
+
 TEST(esc_alone_takes_back_the_line_and_a_terminals_sequences_are_read_whole)
 {
     Shell m;

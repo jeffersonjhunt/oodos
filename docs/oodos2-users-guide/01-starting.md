@@ -64,6 +64,7 @@ A line is 255 characters at most.
 | ^U or ^X, or Esc | takes back the whole line |
 | Up, or ^P | the line before, from the last 10 typed; again for the one before that |
 | Down, or ^N | the next line back toward the newest; past it, an empty line |
+| Ctrl or Alt with Up or Down | nothing: the lines kept are stepped through by Up and Down alone |
 | Page Up, Page Down | the oldest of the last 10 lines, or the newest |
 | ^L | clears the screen and the lines kept to look back at, then shows the prompt and the line again at its top (as [`CLEAR`](03-commands.md#sh-clear)) |
 | ^T | the status (as [`STATUS`](03-commands.md#sh-status) says it), then the prompt and the line again |
