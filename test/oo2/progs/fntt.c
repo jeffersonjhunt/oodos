@@ -13,6 +13,7 @@
  *   FNTT bad      bad fonts written to /System/Fonts (Bad: not a PSF2 file; Short: a header and too few glyphs; Wide:
  *                 9 pixels wide) and opened: each error said; then removed
  *   FNTT console  Spleen 8x16 opened and made the console's, then the end without a close (the console keeps it)
+ *   FNTT console family   (oodos#64) the same with that family's 8x16: a family named longer than FONT takes
  *   FNTT text     the display taken, Gohufont 8x14 drawn by VOP_TEXT and set as layer 1's tile (interface 3), and
  *                 refused as a tile layer's tiles; a key; then the same with a font not open (refused), and the display
  *                 given back
@@ -151,6 +152,13 @@ static int same(const char *a, const char *b)
     return *a == *b;
 }
 
+static int same_n(const char *a, const char *b, unsigned n)
+{
+    while (n && *a && *a == *b)
+        a++, b++, n--;
+    return !n;
+}
+
 static void calls(void)
 {
     unsigned f, g, p, n, was = 0;
@@ -276,9 +284,9 @@ static void bad(void)
     fs_delete("SYSTEM:/System/Fonts/Wide");
 }
 
-static void console(void)
+static void console(const char *family)
 {
-    unsigned was = 0, f = opened("Spleen", 8, 16);
+    unsigned was = 0, f = opened(family, 8, 16);
 
     say1("console", fnt_console(f, &was));
     say1("console was", was);
@@ -478,7 +486,9 @@ int main(void)
     else if (same(a, "bad"))
         bad();
     else if (same(a, "console"))
-        console();
+        console("Spleen");
+    else if (same_n(a, "console ", 8))
+        console(a + 8);
     else if (same(a, "text"))
         text();
     else if (same(a, "each"))

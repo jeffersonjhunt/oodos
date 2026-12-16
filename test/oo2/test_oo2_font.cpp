@@ -621,51 +621,88 @@ TEST(font_i_s_refusal_of_a_family_s_name_fits_80_columns)
     CHECK(lacks(o, "A/B"));
 }
 
-// (oodos#62) A family longer than the 31 characters a font on the card keeps of its name (struct fnt_held's), up to
-// the 38 FONT takes, as the console's font: FONT -R refuses it and its folder stays; once the console has OO Term again,
-// it is removed. Another family that starts with the same 31 characters isn't taken for it: a longer one removed, and
-// the 31 alone installed by FONT -I and removed, while the first is the console's, which stays. Guards a font removed
-// under the console because its name was cut, and a family refused, or removed, for another's.
+// (oodos#62, #64) A family longer than the 31 characters FONT takes and a font on the card keeps of its name (struct
+// fnt_held's), made the console's by a program (FNTT console family): FONT -R doesn't take its name, so its folder
+// stays. The family of its first 31 characters, which its held name is, isn't taken for it: installed by FONT -I and
+// removed by FONT -R while the long one is the console's, which stays. Guards a font removed under the console because
+// its name was cut, and a family refused, or removed, for another's.
 TEST(font_r_never_removes_a_font_in_use_whatever_its_names_length)
 {
     Apps m;
     const std::string stem(31, 'L');
-    const std::string other = stem + "ongFamB";
     for (const std::string &fam : {stem + "A", stem + "ongFamA"})
     {
         const std::string dir = "SYSTEM:/System/Fonts/" + fam;
         std::string o = m.run("MKDIR " + dir);
         o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF " + dir);
-        o = m.run("FONT " + fam);
-        CHECK(lacks(o, "FONT: "));
+        o = m.run("FNTT console " + fam);
+        CHECK(has(o, "fntt: console 0"));
         m.frames();
-        CHECK(m.tile(0) != 0x200);
+        const unsigned tile = m.tile(0);
+        CHECK(tile != 0x200);
         o = m.run("FONT -R " + fam);
-        CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
-        CHECK(has(o, IN_USE + "not removed"));
-        o = m.run("FONT -R " + fam + " 8x16");
-        CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
+        CHECK(has(o, "FONT: " + stem + "...: not a family's name"));
         o = m.run("DIR " + dir);
         CHECK(o.find("8x16") != std::string::npos);
 
-        // Other families, their first 31 characters the same: not in use, so changed; the console's stays.
-        o = m.run("MKDIR SYSTEM:/System/Fonts/" + other);
-        o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF SYSTEM:/System/Fonts/" + other);
-        o = m.run("FONT -R " + other);
-        CHECK(has(o, "Removed " + other));
+        // The family of its first 31 characters: not in use, so installed and removed; the console's stays.
         o = m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF " + stem + " SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
         CHECK(has(o, "Installed " + stem + " 8x16"));
         o = m.run("FONT -R " + stem);
         CHECK(has(o, "Removed " + stem));
-        o = m.run("FONT -R " + fam);
-        CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
+        o = m.run("DIR " + dir);
+        CHECK(o.find("8x16") != std::string::npos);
+        m.frames();
+        CHECK(m.tile(0) == tile);
 
         o = m.run("FONT OO Term");
-        o = m.run("FONT -R " + fam);
-        CHECK(has(o, "Removed " + fam));
+        o = m.run("DELETE " + dir + "/8x16.PSF");
+        o = m.run("DELETE " + dir);
         o = m.run("DIR SYSTEM:/System/Fonts");
         CHECK(lacks(o, stem));
     }
+}
+
+// (oodos#64) A family's name is 1-31 characters wherever FONT takes one: 31 installed by FONT -I, listed, made the
+// console's and removed; 32 refused by FONT -I, FONT, FONT -P and FONT -R alike, on two lines within 80 columns, and a
+// folder of 32 copied onto the card by hand said by FONT's list and left out of it. Guards the limits parting again
+// (FONT took 38, its list 31, the headers 55).
+TEST(font_takes_a_family_of_31_characters_and_refuses_32_everywhere)
+{
+    Apps m;
+    const std::string NAME_RULE = "  (a family's name is 1-31 characters, with no / or :)";
+    const std::string fam31 = std::string(15, 'K') + " " + std::string(15, 'Q');
+    const std::string fam32 = fam31 + "Z";
+    std::string o =
+        m.run("FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF " + fam31 + " SYSTEM:/System/Fonts/Spleen/ABOUT.TXT");
+    CHECK(has(o, "Installed " + fam31 + " 8x16"));
+    o = m.run("FONT");
+    CHECK(o.find("\r\n" + fam31 + "  8x16") != std::string::npos);
+    o = m.run("FONT " + fam31);
+    CHECK(lacks(o, "FONT: "));
+    o = m.run("FONT -L");
+    CHECK(on_card(o, fam31, "8x16"));
+    o = m.run("FONT OO Term");
+
+    for (const std::string &how : {"FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF " + fam32 +
+                                        " SYSTEM:/System/Fonts/Spleen/ABOUT.TXT",
+                                    "FONT " + fam32, "FONT -P " + fam32, "FONT -R " + fam32})
+    {
+        o = m.run(how);
+        CHECK_MSG(has(o, "FONT: " + fam31 + "...: not a family's name"), how);
+        CHECK_MSG(has(o, NAME_RULE), how);
+        CHECK_MSG(fit_80(o, "FONT: ", 2), how);
+    }
+    o = m.run("FONT -R " + fam31);
+    CHECK(has(o, "Removed " + fam31));
+
+    const std::string hand(32, 'H');
+    o = m.run("MKDIR SYSTEM:/System/Fonts/" + hand);
+    o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF SYSTEM:/System/Fonts/" + hand);
+    o = m.run("FONT");
+    CHECK(has(o, "FONT: " + hand.substr(0, 31) + "...: not listed"));
+    CHECK(has(o, NAME_RULE));
+    CHECK(lacks(o, "\r\n" + hand.substr(0, 31) + "H"));
 }
 
 int main()

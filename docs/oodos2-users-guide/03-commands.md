@@ -465,7 +465,8 @@ Terminus), VGA (8x16, the IBM PC's, the console's to OODOS 2.7), Spleen (8x16), 
 8x14), Cozette (8x13) and Fixed (ten sizes from 4x6 to 8x13).
 
 `FONT family [WxH]` makes that font the **console's**: the screen changes at once, every character in it. A family's
-name may hold spaces (`FONT OO Term`); the last word, if it is a size, is the size. With no size, the family's 8x16,
+name is 1-31 characters and may hold spaces (`FONT OO Term`); the last word, if it is a size, is the size. A folder in
+`SYSTEM:/System/Fonts` named longer is said, and left out of the list. With no size, the family's 8x16,
 or if it hasn't one its tallest 8 wide (`FONT Gohufont` is Gohufont 8x14). The console's font must be 8 wide. A font
 shorter than 16 shows with blank lines under each row of text, since the screen's rows are 16 lines. `FONT OO Term`
 puts the built-in font back. The choice lasts until the machine restarts: to keep it, put the line in
@@ -499,8 +500,8 @@ system refuses); `FONT: family WxH: larger than the card's text cell, 8x16`; `FO
 card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FONT: file: not a font OODOS loads`
 (`-I` given a file that isn't a font); `FONT: family: a new family needs its licence (FONT -I file family
 licence-file)`; `FONT: name: not a family's name`, with `(a family's name is 1-31 characters, with no / or :)` on
-the line under it (`-I` given a longer name, or one with a `/` or `:`; a name past 31 characters is said to its 31st
-and `...`); `FONT: family WxH: in use`, with `(the console's, a program's or the built-in); not removed` (or
+the line under it (a longer name, or one with a `/` or `:` given to `-I`; a name past 31 characters is said to its
+31st and `...`); `FONT: name...: not listed` and the same line under it (a family's folder named longer); `FONT: family WxH: in use`, with `(the console's, a program's or the built-in); not removed` (or
 `not replaced`) on the line under it; `FONT: word? (-L, -P, -C, -I or -R)`.
 
 #### Since
