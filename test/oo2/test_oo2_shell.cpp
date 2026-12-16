@@ -182,7 +182,7 @@ namespace
     /// (OOShell 12) VER's lines, as the build and the kit's ROM say them.
     std::string ver_lines()
     {
-        return "OODOS 2.10 beta build 65\r\n"
+        return "OODOS 2.10 build 66\r\n"
                "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
@@ -231,7 +231,7 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
     // The shell is the second process, the kernel's child. VER (OOShell 12: hw/future/command-output.md): the version
-    // is 2.10 beta's, build 65; OOShell's 14 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
+    // is 2.10's, build 66; OOShell's 14 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
     // DELETE, MKDIR and RENAME programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and
     // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines; 13: CLEAR's CON_FORGET; 14: CARDS);
     // group $00's interface 6 ((2.10) OS_CARDS), $01's 5 (CON_CLEAR, CON_MODE, (2.10) CON_FORGET), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes),
