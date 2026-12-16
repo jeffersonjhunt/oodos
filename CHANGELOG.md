@@ -3,52 +3,34 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 
-- **Shift with a cursor key goes on with the mark** (oodos#84): in EDIT, Basic and any D-Flat text box, Shift with an
-  arrow, Home, End, Page Up or Page Down (or Ctrl+Shift with Left or Right) at either end of the marked text makes it
-  longer or shorter, Shift let go between presses or not; it started a new mark at the cursor. So after Find, Shift
-  with a cursor key changes the found text's mark instead of starting a new one.
-- **Ctrl and Alt with Up and Down do nothing at the prompt** (oodos#27): they stepped through the last lines typed as
-  Up and Down alone do; Up, Down, ^P and ^N are unchanged.
-- **Keys typed as a dialog opens are kept** (oodos#47): in EDIT and Basic, a key typed while a D-Flat dialog opens
-  reaches it once its list is filled, in order, and a key typed while EDIT loads a file goes to what follows (Enter for
-  its message box, say), where both were lost.
-- **Looking back** (oodos#28): the screen keeps the last 1,000 lines that scrolled off it, on the video card, and
-  Shift+Page Up, Shift+Page Down, Shift+Up and Shift+Down on the USB keyboard look back at them, with a bar at the top
-  saying how far back; Esc, or any other key, goes back to the end. Output meanwhile doesn't move the view. The
-  console's only: EDIT, Basic and any program with the screen get those keys as before. `CLS` keeps the lines;
-  `CLEAR` and ^L throw them away too. For programs: `CON_FORGET` (`$0108`), the console group's interface 5.
-- **The mouse's wheel looks back too** (oodos#74), a line a step, up to go back and down to come forward, by the same
-  rule as the keys: at the console only. A program that holds the display or took the keys gets the wheel as before,
-  and a program that reads the mouse's events gets it in `IE_Z` as before, wherever it is.
-- **`CARDS`** (oodos#32): the cards fitted, a line each, with each board's revision, its firmware's version (`none`
-  for a card with none) and the features OODOS knows by name (a protocol card's memory and protocol version, the USB
-  card's Caps Lock); `CARDS -v` adds each card's ID, its firmware's build and its feature bits as they are, an
-  unknown one shown by its number. The shell is **OOShell 14**. For programs: `OS_CARDS` (`$0008`), the system
+Looking back at the console's last 1,000 lines, `CARDS`, Shift going on with the mark, keys typed as a dialog opens
+kept, EDIT's soft-wrap mark shown, FONT's names and Licence column, and Basic's quiet exit.
+
+- **Looking back** (oodos#28, oodos#74): the console keeps the last 1,000 lines that scrolled off, on the video card;
+  Shift with Page Up, Page Down, Up or Down, or the mouse's wheel, looks back at them, a bar at the top saying how far,
+  and Esc or any other key comes back. At the console only. `CLS` keeps the lines; `CLEAR` and ^L drop them. For
+  programs: `CON_FORGET` (`$0108`), the console group's interface 5.
+- **A change to 2.8's freeze, the owner's** (2026-12-15, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
+  a console program with `CNM_KEYS` no longer gets Shift with Page Up, Page Down, Up or Down; the console keeps them.
+- **`CARDS`** (oodos#32): the cards fitted, with each board's revision, firmware version and known features; `-v`
+  adds IDs, builds and feature bits. The shell is **OOShell 14**. For programs: `OS_CARDS` (`$0008`), the system
   group's interface 6.
-- **A change to 2.8's freeze, the owner's** (2026-12-15, recorded in
-  [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)): at the console, a program that asked for `CON_MODE`'s
-  `CNM_KEYS` no longer receives Shift with Page Up, Page Down, Up or Down (Shift alone held): the console keeps them for
-  looking back, as a terminal window keeps Shift+Page Up. Every other key and modifier comes as before, and a program
-  that holds the display or took the keys gets all of them.
-- **Soft wrap's marks show** (oodos#70): with Options, Wrap, Soft in EDIT, a row that goes on in the next ends with a
-  `»` in the window's last column, just inside the scroll bar, on every such row. In 2.9 the mark was drawn in the
-  scroll bar's own column, where the bar's arrows and box hid it, so a folded row looked like an ordinary one. Each row
-  now holds one character fewer, to leave the mark its column.
-
-- **A program waiting for a card is no longer passed over** (oodos#75): a status call such as `VID_INFO` or
-  `SND_INFO` from one program, made while another uses the video or sound card call after call, was answered only
-  once the other stopped or closed the card; now it is answered at the end of the other's call it waited behind.
-  The kernel's other waits of the same kind (the file lock, the console's lines, the FLOAD lock) are served in the
-  order they came, too. What every call returns is unchanged.
-
-- **FONT's family names** (oodos#64, oodos#66, oodos#71): a family's name is 1-31 characters everywhere in FONT
-  (choosing, `-P`, `-I`, `-R` and the list), where 2.9's FONT took up to 38 when choosing; a longer one is refused on
-  two lines that fit in 80 columns, its name shown to its 31st character and `...`. The list's Licence column is never
-  blank: the family's ABOUT.TXT line as before, else `see` and the licence's file beside the fonts (as FONT -I leaves
-  it), else `none given`.
-- **Basic ends quietly** (oobasic#15): leaving the IDE no longer prints `basic: done`; the shell's prompt comes back.
+- **Shift with a cursor key goes on with the mark** (oodos#84) in EDIT, Basic and any D-Flat text box, from either
+  end, Shift let go between presses or not; so after Find, it changes the found text's mark.
+- **Keys typed as a dialog opens are kept** (oodos#47), in order, and a key typed while EDIT loads a file goes to what
+  follows; both were lost.
+- **Ctrl and Alt with Up and Down do nothing at the prompt** (oodos#27); Up, Down, ^P and ^N step through the history
+  as before.
+- **Soft wrap's marks show** (oodos#70): EDIT's `»` sits in the window's last column, inside the scroll bar, which
+  hid it in 2.9; a row holds one character fewer.
+- **A program waiting for a card is no longer passed over** (oodos#75): the kernel's waits are served in the order
+  they came; what every call returns is unchanged.
+- **FONT's family names** (oodos#64, oodos#66, oodos#71) are 1-31 characters everywhere, a longer one refused on two
+  lines within 80 columns; the list's Licence column is never blank (the ABOUT.TXT line, `see` a licence file, or
+  `none given`).
+- **Basic ends quietly** (oobasic#15): no `basic: done` on leaving the IDE.
 
 ## 2.9 (2026-12-15, tag `oodos-2.9`, build 61)
 
