@@ -5,6 +5,8 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Ctrl and Alt with Up and Down do nothing at the prompt** (oodos#27): they stepped through the last lines typed as
+  Up and Down alone do; Up, Down, ^P and ^N are unchanged.
 - **Keys typed as a dialog opens are kept** (oodos#47): in EDIT and Basic, a key typed while a D-Flat dialog opens
   reaches it once its list is filled, in order, and a key typed while EDIT loads a file goes to what follows (Enter for
   its message box, say), where both were lost.
