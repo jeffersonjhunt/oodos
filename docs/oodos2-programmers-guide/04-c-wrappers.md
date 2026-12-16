@@ -17,6 +17,7 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `void os_notice(void)` | [`$0005 OS_NOTICE`](03-function-reference.md#os-0005) | |
 | `unsigned os_monitor(void)` | [`$0006 OS_MONITOR`](03-function-reference.md#os-0006) | never, but `E_NOFUNC` with a ROM older than BIOS 0.8 |
 | `void os_reboot(void)` | [`$0007 OS_REBOOT`](03-function-reference.md#os-0007) | never |
+| `unsigned os_cards(struct os_cards *b, unsigned *n)` | [`$0008 OS_CARDS`](03-function-reference.md#os-0008) | 0, and the cards there are in `*n`; `b->len` and `b->esize` set for it (OODOS 2.10) |
 | `void con_putc(int c)` | [`$0100 CON_OUT`](03-function-reference.md#os-0100) | |
 | `int con_getc(void)` | [`$0101 CON_IN`](03-function-reference.md#os-0101) | the character |
 | `int con_status(void)` | [`$0102 CON_STATUS`](03-function-reference.md#os-0102) | 1 if a key is waiting, else 0 |
@@ -118,7 +119,7 @@ are in `os.h` with `os.inc`'s values.
 
 A program in C, from S4's test program, which the emulator's tests run (`test/oo2/progs/ctest.c`):
 
-<!-- listing: ../../test/oo2/progs/ctest.c:46-59 -->
+<!-- listing: ../../test/oo2/progs/ctest.c:135-148 -->
 ```
 int main(void)
 {

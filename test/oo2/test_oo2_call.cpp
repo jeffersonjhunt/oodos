@@ -9,7 +9,8 @@
  * oodos2/include/os.h's wrappers) as CTEST and progs/hello.s (ca65, through OS_CALL itself) as HELLO, whose command
  * line makes it spin ("s") or run BRK ("b") instead, saying where first, or (P2) overrun its stack ("o", "p").
  *
- * The cases: the C program's output on COM1 and the screen (its versions, three numbers with no function and their
+ * The cases: the C program's output on COM1 and the screen (its versions, (OODOS 2.10) the cards OS_CARDS gives, a
+ * card each module answers for, and its block's room and entry size, three numbers with no function and their
  * E_NOFUNC, a call through a pointer with its direct page where the kernel put it, a string of control characters,
  * the status with no key, two keys typed on COM1), its exit code, the caller's state kept in its record while it
  * waits in a call, and everything its ID held freed after; the assembly program's, which ends by RTL; Break ending a
@@ -130,6 +131,34 @@ namespace
         }
         return g + "\r\n";
     }
+
+    /// (OODOS 2.10) ctest.c's OS_CARDS lines: a card for each module whose ID byte isn't $FF (the ROM's table), in
+    /// module order, each entry os.inc's CDE_SIZE; then the blocks it tries: room for less than the header (E_BADARG),
+    /// for the header alone, for one entry and all but a byte of the next (the next byte left as it was, $A5), with
+    /// 8-byte entries asked for (each the whole entry's first 8 bytes), and with 200 (the whole entry's size back).
+    std::vector<std::string> cards_lines(const Boot &m)
+    {
+        static_assert(sizeof(os_card) == 56, "os.h's struct os_card: os.inc's CDE_SIZE");
+        std::string ids = "cards:";
+        unsigned n = 0;
+        for (unsigned mod = 0; mod < 15; ++mod)
+        {
+            const uint8_t id = m.rig.peek_cpu(IO + mod * BLOCK + 0x7F);
+            if (id == 0xFF)
+                continue;
+            ids += " " + std::to_string(mod) + "/" + std::to_string(id);
+            ++n;
+        }
+        const std::string ns = std::to_string(n);
+        return {"cards: " + ns + " there, " + ns + " filled, entry 56, length " + std::to_string(4 + 56 * n) + "\r\n",
+                ids + "\r\n",
+                "cards, room 3: error " + std::to_string(E_BADARG) + "\r\n",
+                "cards, room 4: error 0, filled 0, length 4, entry 56\r\n",
+                "cards, room for 1 and part: error 0, filled 1, length 60, the byte after 165\r\n",
+                "cards, entry 8: error 0, filled " + ns + ", length " + std::to_string(4 + 8 * n) +
+                    ", entry 8, as the whole's 1\r\n",
+                "cards, entry 200: error 0, entry 56\r\n"};
+    }
 } // namespace
 
 // ---- a program in C --------------------------------------------------------------------------------------------
@@ -142,9 +171,9 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     REQUIRE(m.start("CTEST", "type two keys: "));
 
     // What it said so far: the versions (OODOS's, the ROM's and the record's, from the banner's), the block's
-    // length, a 4-byte block filled to 4, three numbers with no function, the call through a pointer, (DS2c) a nested
-    // conditional's long and pointer.
-    const std::string want[] = {
+    // length, a 4-byte block filled to 4, (2.10) the cards and OS_CARDS's blocks, three numbers with no function, the
+    // call through a pointer, (DS2c) a nested conditional's long and pointer.
+    std::vector<std::string> want = {
         "Hello from C\r\n",
         "OODOS 2.10 beta build 64, ROM " + oodos_kit::bios() + ", boot record 1\r\n",
         groups_line(), // (os.h's: OOFS.BIN is up, and the video and sound cards)
@@ -159,6 +188,8 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
         "controls: A\tB\aC\bD\r\n", // COM1 is sent every byte as it is
         "status, no key: 0\r\n",
     };
+    const std::vector<std::string> cards = cards_lines(m);
+    want.insert(want.begin() + 5, cards.begin(), cards.end()); // (after the 4-byte block's line)
     size_t at = 0;
     for (const std::string &w : want)
     {

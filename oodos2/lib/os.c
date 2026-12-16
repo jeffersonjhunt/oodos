@@ -71,6 +71,13 @@ void os_reboot(void)
     os_call(OS_REBOOT, 0, 0, 0);
 }
 
+unsigned os_cards(struct os_cards *b, unsigned *n)
+{
+    b->len = sizeof *b;
+    b->esize = sizeof b->e[0];
+    return osl_ptr(OS_CARDS, b, n);
+}
+
 void con_putc(int c)
 {
     os_call(CON_OUT, (unsigned)c & 0xFFu, 0, 0);

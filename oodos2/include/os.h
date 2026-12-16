@@ -23,6 +23,7 @@
 #define OS_NOTICE       0x0005u /* (S8) what the kernel has kept to say (an unclaimed IRQ, a card change), said now */
 #define OS_MONITOR      0x0006u /* (S8) leave OODOS for the ROM's monitor; back only with an older ROM (E_NOFUNC) */
 #define OS_REBOOT       0x0007u /* (build 9) the volumes unmounted, then the ROM's cold boot; never returns */
+#define OS_CARDS        0x0008u /* (interface 6, OODOS 2.10) the cards fitted, into a struct os_cards */
 #define CON_OUT         0x0100u /* a character to the console */
 #define CON_IN          0x0101u /* wait for a key */
 #define CON_STATUS      0x0102u /* is a key waiting? */
@@ -124,7 +125,8 @@
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
-#define OS_IFACE_SYS    5u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1 */
+#define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
+                                   6: OS_CARDS, 2.10 */
 #define OS_IFACE_CON    5u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
                                    5: CON_FORGET, 2.10 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
@@ -205,6 +207,35 @@ struct os_status {
     uint16_t procs;             /* programs running, the caller among them */
     uint32_t free;              /* the memory free, in bytes */
     uint32_t pool;              /* bank 0's pool free, in bytes */
+};
+
+/* OS_CARDS's block (interface 6, OODOS 2.10; os.inc's CDB_ and CDE_): an entry for each card, in module order. Set len
+ * to the room and esize to the entry's size you read (os_cards does both); OODOS fills as many whole entries as fit,
+ * each esize bytes or its own whole entry if that is shorter, and says how many in count and their size in esize. A
+ * later OODOS may make the entry longer at its end: asked for this size, it still gives this size. */
+#define OS_CARDS_MAX    15u     /* the cards there can be: modules 0-0xE */
+#define CDF_DP          0x01u   /* os_card's flags: a protocol card: cls, proto, fw_build, mem, hwrev and features are
+                                   its registers' */
+#define CDF_FW          0x02u   /*   fw_major and fw_minor are its running firmware's version (else 0xFF) */
+#define CDF_FWREG       0x04u   /*   a register card's version registers: the version and features[0] are theirs */
+#define CDF_IDENT       0x08u   /*   the version is from the SD card's IDENTIFY sector (it has no registers for it) */
+struct os_card {                /* OS_CARDS's entry */
+    uint8_t module, id;         /* its module, 0-0xE; its ID byte: the type high, the board's revision low */
+    uint8_t flags, cls;         /* CDF_ bits; a protocol card's class (DP_CLASS), else 0 */
+    uint8_t board, proto;       /* the board's revision (the ID's low nibble); a protocol card's protocol version */
+    uint8_t fw_major, fw_minor; /* the firmware's version, with CDF_FW */
+    uint16_t fw_build;          /* a protocol card's firmware build, else 0 */
+    uint16_t mem;               /* a protocol card's memory in 64 KB units, else 0 */
+    uint8_t hwrev;              /* a protocol card's board revision as it reports it (DP_HWREV), else 0 */
+    uint8_t reserved[3];        /* 0 */
+    uint8_t features[8];        /* a protocol card's DP_FEATURES; a register card's IO_FWFEAT in [0]; else 0 */
+    char name[32];              /* the ROM's name for the card, 0-padded */
+};
+struct os_cards {               /* OS_CARDS (interface 6): A how many cards there are */
+    uint16_t len;               /* in: the room, 4 at least; out: the bytes filled */
+    uint8_t count;              /* out: the entries filled */
+    uint8_t esize;              /* in: the entry's size read (0: OODOS's whole entry); out: each entry's size */
+    struct os_card e[OS_CARDS_MAX];
 };
 
 /* Group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8). */
@@ -788,6 +819,7 @@ unsigned os_status(struct os_status *s);        /* (S8) 0 or the error; s->len s
 void os_notice(void);                           /* (S8) the kernel's notices said on the console now */
 unsigned os_monitor(void);                      /* (S8) never returns, but E_NOFUNC with a ROM older than BIOS 0.8 */
 void os_reboot(void);                           /* (build 9) never returns */
+unsigned os_cards(struct os_cards *b, unsigned *n); /* (interface 6) b->len and b->esize set for you; n: the cards */
 
 /* Group 1, the console. */
 void con_putc(int c);                           /* c's low 8 bits */

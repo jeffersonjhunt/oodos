@@ -9,10 +9,11 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `COPY`, `DATE`, `DELETE`,
-`DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`,
-`UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and output as when they
-were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, and from OODOS 2.9 `FONT`): the
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
+`DATE`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`,
+`TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and output
+as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
+`FONT`, and from OODOS 2.10 `CARDS`): the
 shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
 again by itself at the next prompt), they can run in the background with `&` at the line's end
@@ -30,6 +31,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | Command | What |
 |---|---|
 | [`BUFFER`](#sh-buffer) | the buffer for output sent to a file |
+| [`CARDS`](#sh-cards) | the cards fitted, and their firmware (a program) |
 | [`CD`](#sh-cd) | the current folder |
 | [`CLEAR`](#sh-clear) | clear the screen and the lines kept to look back at |
 | [`CLS`](#sh-cls) | clear the screen |
@@ -92,6 +94,82 @@ OODOS 2.3
 SYSTEM:/> BUFFER
 Output sent to a file: 4096 bytes of buffer
 SYSTEM:/> BUFFER 16384
+```
+
+<a id="sh-cards"></a>
+### CARDS: the cards fitted, and their firmware
+
+#### Forms
+
+```
+CARDS
+CARDS -v
+```
+
+#### Output
+
+A line for each card in the machine, in module order, under a heading: its module in hex (where its registers are);
+its name; its board's revision; its firmware's version, or `none` for a card with no firmware of its own (the serial
+card, the Disk II, the Console card, and the CPU card's DMA controller and north bridge, which are the CPU card's
+logic); and what OODOS knows of its features by name: a protocol card's memory and protocol version (the video and
+sound cards: `8 MB, protocol 1`), and the USB card's `Caps Lock`. Then the count: `9 cards`.
+
+`-v` adds, before the count, a line or two for each card with firmware: its ID byte in hex and its version as the card
+reports it, with a protocol card's build, protocol version and memory, then its feature bits as they are, in hex (64
+of them, as four groups of four hex digits: bits 15-0, the protocol's, first, then the card's own); a register card's
+feature bits in hex with each set bit named, `bit 0 Caps Lock`, or numbered alone, `bit 6`, when OODOS doesn't know it
+yet. The SD card's version comes from what it says of itself when OODOS starts it (its IDENTIFY sector), as its
+firmware has no version registers yet, and `-v` says so.
+
+The versions are there to show and to report; a program asks for a feature by its bit, never by a version. A program
+reads the same from [`OS_CARDS`](../oodos2-programmers-guide/03-function-reference.md#os-0008), not from CARDS's lines.
+
+#### Errors
+
+`CARDS: word? (-v)` (a word it doesn't take).
+
+#### Since
+
+OODOS 2.10 (OOShell 14)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> CARDS
+Module  Card          Board  Firmware  Features
+  $6    Serial        1      none
+  $7    SD            2      0.2
+  $8    DMA           4      none
+  $9    Video         3      1.0       8 MB, protocol 1
+  $A    Sound         3      1.0       8 MB, protocol 1
+  $B    USB           2      1.1       Caps Lock
+  $C    Disk II       1      none
+  $D    North bridge  5      none
+  $E    Console       2      none
+9 cards
+SYSTEM:/> CARDS -v
+Module  Card          Board  Firmware  Features
+  $6    Serial        1      none
+  $7    SD            2      0.2
+  $8    DMA           4      none
+  $9    Video         3      1.0       8 MB, protocol 1
+  $A    Sound         3      1.0       8 MB, protocol 1
+  $B    USB           2      1.1       Caps Lock
+  $C    Disk II       1      none
+  $D    North bridge  5      none
+  $E    Console       2      none
+$7 SD:     firmware 0.2 (from its IDENTIFY sector; version registers come
+           with its next firmware)
+$9 Video:  ID $93, firmware 1.0 build 1, protocol 1, 8 MB
+           features $001F 0003 0000 0000
+$A Sound:  ID $A3, firmware 1.0 build 1, protocol 1, 8 MB
+           features $0015 0FFF 0000 0000
+$B USB:    ID $B2, firmware 1.1, features $01 (bit 0 Caps Lock)
+9 cards
 ```
 
 <a id="sh-cd"></a>
@@ -1235,10 +1313,10 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 SYSTEM:/> VER
 OODOS 2.10 beta build 64
 ROM BIOS 0.12
-OOShell 13
+OOShell 14
 
 Interfaces:
-  $00 System     5      $10 Video      3
+  $00 System     6      $10 Video      3
   $01 Console    5      $11 Sound      2
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
