@@ -434,6 +434,24 @@ static void DoMultiLines(WINDOW wnd, int c, PARAM p2)
                 case FWD:
                 case CTRL_FWD:
                     KeyBoardMarking = TextMarking = TRUE;
+#ifdef OODOS2
+                    /* (oodos#84) Shift pressed again with the cursor at an
+                       end of the mark: the mark goes on from its other end,
+                       as if Shift had been held. ExtendBlock moves BlkEnd,
+                       so the other end becomes BlkBeg. Away from the mark,
+                       or with none, a new mark starts at the cursor. */
+                    if (TextBlockMarked(wnd))   {
+                        if (wnd->CurrLine == wnd->BlkEndLine &&
+                                wnd->CurrCol == wnd->BlkEndCol)
+                            break;
+                        if (wnd->CurrLine == wnd->BlkBegLine &&
+                                wnd->CurrCol == wnd->BlkBegCol)    {
+                            swap(wnd->BlkBegLine, wnd->BlkEndLine);
+                            swap(wnd->BlkBegCol, wnd->BlkEndCol);
+                            break;
+                        }
+                    }
+#endif
                     SetAnchor(wnd, wnd->CurrCol, wnd->CurrLine);
                     break;
                 default:
