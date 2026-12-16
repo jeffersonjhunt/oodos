@@ -5,6 +5,9 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Keys typed as a dialog opens are kept** (oodos#47): in EDIT and Basic, a key typed while a D-Flat dialog opens
+  reaches it once its list is filled, in order, and a key typed while EDIT loads a file goes to what follows (Enter for
+  its message box, say), where both were lost.
 - **Looking back** (oodos#28): the screen keeps the last 1,000 lines that scrolled off it, on the video card, and
   Shift+Page Up, Shift+Page Down, Shift+Up and Shift+Down on the USB keyboard look back at them, with a bar at the top
   saying how far back; Esc, or any other key, goes back to the end. Output meanwhile doesn't move the view. The

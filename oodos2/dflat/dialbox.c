@@ -279,10 +279,24 @@ BOOL DialogBox(WINDOW wnd, DBOX *db, BOOL Modal,
 	SendMessage(DialogWnd, SETFOCUS, TRUE, 0);
     DialogWnd->Modal = Modal;
 	FirstFocus(db);
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#47) INITIATE_DIALOG sent, not posted: a posted
+       one ran after the events already waiting, so a key typed as the dialog
+       opened went to it before its controls were filled (a list still empty)
+       and was lost. Sent once the keyboard is captured, as a posted one ran,
+       so that the keys after it reach the dialog as it is, in order. */
+    if (Modal)    {
+        SendMessage(DialogWnd, CAPTURE_MOUSE, 0, 0);
+        SendMessage(DialogWnd, CAPTURE_KEYBOARD, 0, 0);
+    }
+    SendMessage(DialogWnd, INITIATE_DIALOG, 0, 0);
+    if (Modal)    {
+#else
     PostMessage(DialogWnd, INITIATE_DIALOG, 0, 0);
     if (Modal)    {
         SendMessage(DialogWnd, CAPTURE_MOUSE, 0, 0);
         SendMessage(DialogWnd, CAPTURE_KEYBOARD, 0, 0);
+#endif
 	    while (dispatch_message())
     	    ;
         rtn = DialogWnd->ReturnCode == ID_OK;
