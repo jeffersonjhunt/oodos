@@ -1399,14 +1399,15 @@ TEST(font_lists_each_family_its_sizes_and_its_licence)
                  "VGA       8x16                                               CC-BY-SA-4.0\r\n"
                  "7 families, 19 fonts; * on the card\r\n" + ROOT));
     // A family of our own: a copy of a font under another size's name is listed by its header's size; a file that
-    // isn't a font is said, and left out; with no ABOUT.TXT, no licence; letters in either case in name order.
+    // isn't a font is said, and left out; with no ABOUT.TXT and no licence's file beside it, "none given" (oodos#71: it
+    // was a blank); letters in either case in name order.
     for (const char *c : {"MKDIR \"/System/Fonts/aa Mine\"",
                           "COPY /System/Fonts/Spleen/8x16.PSF \"/System/Fonts/aa Mine/4x4.PSF\"",
                           "COPY /System/Startup \"/System/Fonts/aa Mine/8x8.PSF\""})
         m.com1(c);
     o = m.com1("FONT");
     CHECK(has(o, "FONT: SYSTEM:/System/Fonts/aa Mine/8x8.PSF: not a PSF2 font\r\n"));
-    CHECK(has(o, "\r\naa Mine   8x16\r\nCozette   8x13 "));
+    CHECK(has(o, "\r\naa Mine   8x16                                               none given\r\nCozette   8x13 "));
     CHECK(has(o, "8 families, 20 fonts; * on the card\r\n"));
     // (milestone 2) A family not installed, and a switch FONT hasn't, are said.
     o = m.com1("FONT Nope");
