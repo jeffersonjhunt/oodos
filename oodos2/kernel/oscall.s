@@ -858,7 +858,7 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
 FNT_OPS         = (FNT_CACHE & $FF) + 1 ; (2.9) font.s's g_fnt
-VID_OPS         = (VID_FLOAD & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD)
+VID_OPS         = (VID_SCREEN & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD; 2.12: VID_SCREEN)
 SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
 MEM_OPS         = (MEM_INFO & $FF) + 1  ; (S12f) memgrp.s's g_mem
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.

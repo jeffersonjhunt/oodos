@@ -66,6 +66,7 @@ TABLE = {
     "vid_display": ("VDB", "VDB_SIZE", {}),
     "vid_draw": ("VWB", "VWB_SIZE", {}),
     "vid_fload": ("VFB", "VFB_SIZE", {}),
+    "vid_mode": ("VMB", "VMB_SIZE", {"reserved1": None, "reserved2": None}),
     "snd_info": ("SNI", "SNI_SIZE", {"fw_major": "SNI_FWVER", "fw_minor": "SNI_FWVER+1", "fw_build": "SNI_FWBUILD",
                                      "cls": "SNI_CLASS"}),
     "snd_load": ("SNL", "SNL_SIZE", {}),

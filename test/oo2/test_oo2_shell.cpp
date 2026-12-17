@@ -189,7 +189,7 @@ namespace
                "OOShell 14\r\n"
                "\r\n"
                "Interfaces:\r\n"
-               "  $00 System     6      $10 Video      3\r\n"
+               "  $00 System     6      $10 Video      4\r\n"
                "  $01 Console    6      $11 Sound      2\r\n"
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"

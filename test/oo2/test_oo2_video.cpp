@@ -268,6 +268,58 @@ TEST(a_program_draws_a_fill_a_palette_change_the_aperture_a_scroll_and_a_sprite)
     CHECK(m.out.find("VIDT: exit code") == std::string::npos); // 0: nothing said
 }
 
+// (2.12, oodos issue 92) The done-when of video modes: a program lists the card's modes, opens the display at 800 x 600,
+// draws, changes to 640 x 480 and closes, and the console comes back as it was, in its own mode.
+TEST(a_program_lists_the_modes_draws_at_800x600_changes_to_640x480_and_the_console_comes_back)
+{
+    Apps m;
+    const std::string before = m.rig.screen_text();
+    command(m, "VIDT modes");
+    REQUIRE(m.until("vidt: big\r\n"));
+    CHECK(has(m.out, "vidt: mode 0 640x480")); // entry 0, the card's default; the others in the card's order
+    const size_t big = m.out.find(" 800x600\r\n");
+    REQUIRE(big != std::string::npos);
+    const size_t line = m.out.rfind("vidt: mode ", big);
+    REQUIRE(line != std::string::npos);
+    const std::string index = m.out.substr(line + 11, big - line - 11);
+    CHECK(has(m.out, "vidt: shown " + index)); // VID_MODE's VSM_CURRENT: the mode VID_OPEN took
+    m.frames();
+    auto at = [&](unsigned x, unsigned y, uint16_t c) {
+        const unsigned w = m.rig.session().video_width();
+        const uint32_t *f = m.rig.session().video_frame();
+        REQUIRE(f != nullptr);
+        if (f[y * w + x] != rgba(c))
+            std::printf("  pixel (%u, %u) is %08X, not %08X ($%04X)\n", x, y, f[y * w + x], rgba(c), c);
+        return f[y * w + x] == rgba(c);
+    };
+    CHECK(m.rig.session().video_width() == 800);
+    CHECK(m.rig.session().video_height() == 600);
+    CHECK(at(10, 10, RED));
+    CHECK(at(800 - RECT_W + 2, 600 - 2, GREEN)); // past 640 x 480: drawn at 800 x 600
+
+    m.key_then("vidt: small\r\n");
+    CHECK(has(m.out, "vidt: was " + index)); // VID_SCREEN's A: the mode before
+    m.frames();
+    CHECK(m.rig.session().video_width() == 640);
+    CHECK(m.rig.session().video_height() == 480);
+    CHECK(at(10, 10, RED));
+    CHECK(at(640 - RECT_W + 2, 480 - 2, BLUE));
+
+    m.key_then("vidt: closed\r\n");
+    REQUIRE(prompt(m));
+    m.console_back();
+    CHECK((m.card().peek(0x46) | m.card().peek(0x47) << 8) == 0); // SCREEN: the console's entry 0
+    CHECK(m.rig.session().video_width() == 640);
+    CHECK(m.rig.session().video_height() == 480);
+    // The screen as it was, with the command line and the prompt after it.
+    const std::string screen = m.rig.screen_text();
+    CHECK(screen.find("VIDT modes") != std::string::npos);
+    CHECK(screen.find("vidt: big") == std::string::npos);
+    const std::string first = lines_of(before).front();
+    CHECK(screen.find(first) != std::string::npos);
+    CHECK(m.out.find("VIDT: exit code") == std::string::npos); // 0: nothing said
+}
+
 // ---- the rules ------------------------------------------------------------------------------------------------------
 
 TEST(the_display_is_exclusive_and_the_calls_refuse_what_they_should)

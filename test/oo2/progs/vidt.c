@@ -18,6 +18,10 @@
  *                 band of entry 2) written to LW:, LW: unmounted (its cache written and dropped) and mounted again;
  *                 the surface of 1 shown; a key (the test fails one of RDERR.BIN's sectors on the card); RDERR.BIN
  *                 loaded by VID_FLOAD, its error and the file's position said; a key; then GOOD.BIN loaded (a key)
+ *   VIDT modes    (2.12, oodos issue 92) the card's list of screen modes said, each "vidt: mode I WxH"; the display
+ *                 opened in the 800 x 600 entry, a surface the mode's size filled with 1 on layer 0 and a rectangle of
+ *                 2 at its bottom right (a key); the mode changed to the 640 x 480 entry, a rectangle of 3 at that
+ *                 screen's bottom right (a key); then closed
  *
  * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
@@ -41,6 +45,7 @@ typedef char vlb_size[sizeof(struct vid_layer) == 20 ? 1 : -1];
 typedef char vdb_size[sizeof(struct vid_display) == 10 ? 1 : -1];
 typedef char vwb_size[sizeof(struct vid_draw) == 10 ? 1 : -1];
 typedef char vfb_size[sizeof(struct vid_fload) == 16 ? 1 : -1];
+typedef char vmb_size[sizeof(struct vid_mode) == 40 ? 1 : -1];
 
 #define BAND (W * 120ul)                /* (S12e) BANDS.BIN: a band's bytes */
 #define PIECE 4096u
@@ -333,6 +338,66 @@ static void rderr(void)
     say("rderr done");
 }
 
+/* (2.12) The entry of the card's list that is w x h: said and the end with code 1 if there is none. */
+static unsigned mode_of(unsigned w, unsigned h)
+{
+    struct vid_mode m;
+    unsigned i, n = 1;
+
+    for (i = 0; i < n; i++) {
+        check("mode", vid_mode(i, &m));
+        n = m.count;
+        if (m.width == w && m.height == h)
+            return i;
+    }
+    say("no such mode");
+    os_exit(1);
+    return 0;
+}
+
+/* (2.12) The list said; the display opened at 800 x 600, drawn, changed to 640 x 480, drawn, closed. */
+static void modes(void)
+{
+    struct vid_mode m;
+    unsigned i, n = 1, big, small, s, was;
+
+    for (i = 0; i < n; i++) {
+        check("mode", vid_mode(i, &m));
+        n = m.count;
+        con_puts("vidt: mode ");
+        putn(i);
+        con_putc(' ');
+        putn(m.width);
+        con_putc('x');
+        putn(m.height);
+        con_puts("\r\n");
+    }
+    big = mode_of(800, 600);
+    small = mode_of(640, 480);
+    check("open", vid_openm(big));
+    check("mode", vid_mode(VSM_CURRENT, &m));
+    sayn("shown", m.index);
+    check("palset", vid_palset(1, 4, colours));
+    s = surface(m.width, m.height, VFMT_I8, VSF_CLEAR);
+    check("fill", vid_fill(s, 0, 0, m.width, m.height, 1));
+    check("rect", vid_fill(s, m.width - RECT_W, m.height - RECT_H, RECT_W, RECT_H, 2));
+    show(s, 0);
+    check("vsync", vid_vsync());
+    check("vsync", vid_vsync());
+    wait_key("big");
+
+    check("screen", vid_screen(small, &was));
+    sayn("was", was);
+    check("mode", vid_mode(VSM_CURRENT, &m));
+    check("rect", vid_fill(s, m.width - RECT_W, m.height - RECT_H, RECT_W, RECT_H, 3));
+    check("vsync", vid_vsync());
+    check("vsync", vid_vsync());
+    wait_key("small");
+
+    check("close", vid_close());
+    say("closed");
+}
+
 static void child(void)
 {
     sayn("child open", vid_open());
@@ -355,6 +420,8 @@ int main(void)
         fload();
     else if (same(a, "rderr"))
         rderr();
+    else if (same(a, "modes"))
+        modes();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         s = start();
         sayn("held", s);
@@ -369,6 +436,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("draw, checks, fload, rderr, exit, fault or spin");
+        say("draw, checks, fload, rderr, modes, exit, fault or spin");
     return 0;
 }
