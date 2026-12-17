@@ -52,162 +52,34 @@ kf_of:          .res    2              ;   the owner and the flags
 of_req:         .res    BR_SIZE        ; ofs_load's block requests
 of_secs:        .res    2              ;   the sectors to read: the file's, up to its BSS
 of_lba:         .res    2              ;   the next one
+bl_d:           .res    2              ; (2.11) bin_load's descriptor
+bl_pages:       .res    2              ;   the image's pages
+term_up:        .res    2              ; (2.11) $8080: TERM.BIN is loaded and the screen is its (either width's BIT)
 
         .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
 of_sec:         .res    SECTOR         ; ofs_load: the image's first sector, read before its pages are taken
 
         .code
 
-; --- loading OOFS.BIN ------------------------------------------------------------------------------------------------
+; --- loading OOFS.BIN and TERM.BIN -----------------------------------------------------------------------------------
 
-; ofs_load: at boot, after the banner: OOFS.BIN from the card, started; one line on the console says how it went.
-; A, X and Y changed.
+; ofs_load: at boot, after the banner and TERM.BIN (term_load): OOFS.BIN from the card, started; one line on the
+; console says how it went. A, X and Y changed.
 ofs_load:
         .a8
         .i16
         ldx     #.loword(s_files)
         jsr     k_puts
-        jsr     of_rq                  ; OOFS.BIN as unit OFS_UNIT, read-only
-        lda     #BRF_RO
-        sta     of_req + BR_FLAGS
-        ldx     #.loword(s_path)
-        stx     of_req + BR_BUF
-        lda     #^s_path
-        sta     of_req + BR_BUF + 2
-        ldx     #.loword(of_req)
-        jsr     blk_mount
-        bcc     @info
-        cmp     #K_E_NOTFOUND
-        beq     :+
-        jmp     @err
-:       ldx     #.loword(s_none)       ; no such file: no files, said
-        jmp     k_puts
-@info:  jsr     of_rq                  ; its size
-        ldx     #.loword(of_req)
-        jsr     blk_info
+        ldx     #.loword(ofs_desc)
+        jsr     bin_load
         bcc     :+
-        jmp     @errun
+        rts                            ; (why not, said)
 :       A16
-        lda     of_req + BR_LBA + 2
-        beq     :+
-        jmp     @badun16               ; (over 32 MB: not an image of ours)
-:
-        lda     of_req + BR_LBA
-        sta     of_secs
-        A8
-        jsr     of_rq                  ; its header: the first sector
-        lda     #1
-        sta     of_req + BR_COUNT
-        ldx     #.loword(of_sec)
-        stx     of_req + BR_BUF
-        lda     #^of_sec               ; (P6a) its bank, OS_FBANK: the buffer's own, never the kernel's
-        sta     of_req + BR_BUF + 2
-        .assert ^of_sec = OS_FBANK, error, "ofs_load: of_sec in bank 2 (FARBSS)"
-        ldx     #.loword(of_req)
-        jsr     blk_read
-        bcs     @errun
-        ldx     #0
-:       lda     of_sec + OFH_MAGIC,x
-        cmp     s_magic,x
-        bne     @badun
-        inx
-        cpx     #4
-        bcc     :-
-        A16
-        lda     of_sec + OFH_LEN
-        cmp     #OFH_SIZE
-        bcc     @badun16
-        lda     of_sec + OFH_VER
-        cmp     #OFH_VERSION
-        bne     @badun16
-        lda     of_sec + OFH_BASE
-        cmp     #OFS_BASE >> 8
-        bne     @badun16
-        jsr     of_dbank               ; (DS1) its data bank, a bank of its pages
-        bcs     @badun16
-        lda     of_sec + OFH_BSS
-        beq     @badun16
-        cmp     of_sec + OFH_PAGES
-        bcs     @badun16               ; (the BSS inside its pages)
-        inc     a
-        lsr     a                      ; the file's sectors at most: up to the BSS, rounded up
-        cmp     of_secs
-        bcs     :+
-        sta     of_secs
-:       lda     of_sec + OFH_PAGES
+        lda     bl_pages
         sta     ofs_pages
+        lda     of_sec + OFH_DBANK     ; (DS1) its data bank, for ofs_enter's DBR (bin_load checked it)
+        sta     ofs_dbr
         A8
-        lda     #OWN_KERNEL            ; its pages, where it is linked
-        ldx     #OFS_BASE >> 8
-        ldy     ofs_pages
-        jsr     mem_take
-        bcc     @read
-        jsr     of_unmount
-        ldx     #.loword(s_room)
-        jmp     k_puts
-@badun16:
-        A8
-@badun: jsr     of_unmount
-        ldx     #.loword(s_bad)
-        jmp     k_puts
-@errun: pha
-        jsr     of_unmount
-        pla
-@err:   jsr     k_oserr
-        stx     k_num
-        ldx     #.loword(s_err)
-        jsr     k_puts
-        jsr     k_dec
-        jmp     k_crlf
-@read:  ;  The file into its pages, a bank (128 sectors) a request.
-        ldx     #0
-        stx     of_lba
-@chunk: A16
-        lda     of_secs
-        sec
-        sbc     of_lba
-        beq     @loaded
-        cmp     #BLK_MAX + 1
-        bcc     :+
-        lda     #BLK_MAX
-:       pha
-        A8
-        jsr     of_rq
-        A16
-        pla
-        sta     of_req + BR_COUNT
-        lda     of_lba
-        sta     of_req + BR_LBA
-        asl     a
-        xba
-        and     #$00FF                 ; the bank: of_lba / 128 (of_lba is a multiple of 128)
-        clc
-        adc     #^OFS_BASE
-        A8
-        sta     of_req + BR_BUF + 2
-        ldx     #.loword(of_req)
-        jsr     blk_read
-        bcs     @rderr
-        A16
-        lda     of_lba
-        clc
-        adc     #BLK_MAX
-        cmp     of_secs
-        bcc     :+
-        lda     of_secs
-:       sta     of_lba
-        bra     @chunk
-@rderr: pha
-        jsr     of_unmount
-        lda     #OWN_KERNEL
-        ldx     #OFS_BASE >> 8
-        jsr     mem_free
-        pla
-        bra     @err
-@loaded:
-        A8
-        jsr     of_unmount
-        jsr     of_zero                ; its BSS
         ;  The imports: each JML's operand, a far entry's address.
         ldy     #0
         ldx     #0
@@ -256,6 +128,243 @@ ofs_load:
         ldx     #.loword(s_up_b)
         jmp     k_puts
 
+; term_load: (2.11, oodos issue 90) at boot, after the banner and before OOFS.BIN: TERM.BIN from the card, if the
+; screen is up, started (its TE_INIT: the scrollback's handles, the cursor), and from then the screen is its
+; (term_up). Nothing is said when it loads. Missing, or not an image of this build, or unreadable: why, said on the
+; screen and COM1 as OOFS.BIN's are, and the screen is the console's no more (sc_on clear; it keeps what it shows),
+; as with no video card: the console is COM1's alone. A, X and Y changed.
+term_load:
+        .a8
+        .i16
+        bit     sc_on
+        bpl     @ret                   ; (no screen: nothing to draw)
+        ldx     #.loword(tm_desc)
+        jsr     bin_load
+        bcc     :+
+        stz     sc_on                  ; (why not, said)
+        rts
+:       jsl     TERM_BASE + OFH_ENTRY + TE_INIT
+        lda     #$80
+        sta     term_up
+        sta     term_up + 1
+@ret:   rts
+
+; bin_load: (2.11, oodos issue 90: OOFS.BIN's loading made the two images') X a descriptor (BLD_): the image its
+; BLD_PATH names, from the card's FAT root (S5's blk_mount: the card serves the file as block unit OFS_UNIT, then
+; unmounted), its header checked (its first four characters the magic, its version BLD_VER, linked at BLD_BASE, its
+; BSS and data bank among its pages), its pages at BLD_BASE taken for the kernel (mem_take, OWN_KERNEL: never freed),
+; the rest read into them, its BSS zeroed. Carry clear: loaded, bl_pages its pages, of_sec its header. Carry set: why
+; not said on the console, then BLD_TAIL. A, X and Y changed.
+bin_load:
+        .a8
+        .i16
+        stx     bl_d
+        jsr     of_rq                  ; the file as unit OFS_UNIT, read-only
+        lda     #BRF_RO
+        sta     of_req + BR_FLAGS
+        ldx     bl_d
+        A16
+        lda     a:BLD_PATH,x
+        sta     of_req + BR_BUF
+        A8
+        lda     #^ofs_desc             ; (the kernel's bank: its names')
+        sta     of_req + BR_BUF + 2
+        ldx     #.loword(of_req)
+        jsr     blk_mount
+        bcc     @info
+        cmp     #K_E_NOTFOUND
+        beq     :+
+        jmp     @err
+:       ldx     #.loword(s_no)         ; no such file
+        jsr     k_puts
+        jsr     bl_name
+        ldx     #.loword(s_none)
+        jmp     bl_tail
+@info:  jsr     of_rq                  ; its size
+        ldx     #.loword(of_req)
+        jsr     blk_info
+        bcc     :+
+        jmp     @errun
+:       A16
+        lda     of_req + BR_LBA + 2
+        beq     :+
+        jmp     @badun16               ; (over 32 MB: not an image of ours)
+:
+        lda     of_req + BR_LBA
+        sta     of_secs
+        A8
+        jsr     of_rq                  ; its header: the first sector
+        lda     #1
+        sta     of_req + BR_COUNT
+        ldx     #.loword(of_sec)
+        stx     of_req + BR_BUF
+        lda     #^of_sec               ; (P6a) its bank, OS_FBANK: the buffer's own, never the kernel's
+        sta     of_req + BR_BUF + 2
+        .assert ^of_sec = OS_FBANK, error, "bin_load: of_sec in bank 2 (FARBSS)"
+        ldx     #.loword(of_req)
+        jsr     blk_read
+        bcc     :+
+        jmp     @errun
+:       ldx     bl_d                   ; the magic: the name's first four characters
+        ldy     a:BLD_PATH,x
+        ldx     #0
+:       lda     of_sec + OFH_MAGIC,x
+        cmp     a:0,y
+        bne     @badun
+        iny
+        inx
+        cpx     #4
+        bcc     :-
+        ldx     bl_d
+        A16
+        lda     of_sec + OFH_LEN
+        cmp     #OFH_SIZE
+        bcc     @badun16
+        lda     of_sec + OFH_VER
+        cmp     a:BLD_VER,x
+        bne     @badun16
+        lda     of_sec + OFH_BASE
+        cmp     a:BLD_BASE,x
+        bne     @badun16
+        jsr     of_dbank               ; (DS1) its data bank, a bank of its pages
+        bcs     @badun16
+        lda     of_sec + OFH_BSS
+        beq     @badun16
+        cmp     of_sec + OFH_PAGES
+        bcs     @badun16               ; (the BSS inside its pages)
+        inc     a
+        lsr     a                      ; the file's sectors at most: up to the BSS, rounded up
+        cmp     of_secs
+        bcs     :+
+        sta     of_secs
+:       lda     of_sec + OFH_PAGES
+        sta     bl_pages
+        ldx     bl_d                   ; its pages, where it is linked
+        lda     a:BLD_BASE,x
+        tax
+        A8
+        lda     #OWN_KERNEL
+        ldy     bl_pages
+        jsr     mem_take
+        bcc     @read
+        jsr     of_unmount
+        ldx     #.loword(s_room)       ; no room
+        jsr     k_puts
+        jsr     bl_name
+        ldx     #.loword(s_at)
+        jsr     k_puts
+        ldx     bl_d
+        lda     a:BLD_BASE + 1,x       ; (its bank)
+        jsr     k_hex
+        ldx     #.loword(s_page)
+        jmp     bl_tail
+@badun16:
+        A8
+@badun: jsr     of_unmount
+        jsr     bl_name
+        ldx     #.loword(s_bad)
+        jmp     bl_tail
+@errun: pha
+        jsr     of_unmount
+        pla
+@err:   jsr     k_oserr
+        stx     k_num
+        jsr     bl_name
+        ldx     #.loword(s_err)
+        jsr     k_puts
+        ldx     bl_d
+        ldy     a:BLD_TAIL,x
+        tyx
+        jsr     k_puts
+        ldx     #.loword(s_errn)
+        jsr     k_puts
+        jsr     k_dec
+        jsr     k_crlf
+        sec
+        rts
+@read:  ;  The file into its pages, a bank (128 sectors) a request.
+        ldx     #0
+        stx     of_lba
+@chunk: A16
+        lda     of_secs
+        sec
+        sbc     of_lba
+        beq     @loaded
+        cmp     #BLK_MAX + 1
+        bcc     :+
+        lda     #BLK_MAX
+:       pha
+        A8
+        jsr     of_rq
+        A16
+        pla
+        sta     of_req + BR_COUNT
+        lda     of_lba
+        sta     of_req + BR_LBA
+        asl     a
+        xba
+        and     #$00FF                 ; the bank: of_lba / 128 (of_lba is a multiple of 128)
+        clc
+        ldx     bl_d
+        adc     a:BLD_BASE + 1,x       ; (and the first bank: the low byte's sum, all that is stored)
+        A8
+        sta     of_req + BR_BUF + 2
+        ldx     #.loword(of_req)
+        jsr     blk_read
+        bcs     @rderr
+        A16
+        lda     of_lba
+        clc
+        adc     #BLK_MAX
+        cmp     of_secs
+        bcc     :+
+        lda     of_secs
+:       sta     of_lba
+        bra     @chunk
+@rderr: pha
+        jsr     of_unmount
+        A16
+        ldx     bl_d
+        lda     a:BLD_BASE,x
+        tax
+        A8
+        lda     #OWN_KERNEL
+        jsr     mem_free
+        pla
+        jmp     @err
+@loaded:
+        A8
+        jsr     of_unmount
+        jsr     of_zero                ; its BSS
+        clc
+        rts
+
+; bl_name: bin_load's file's name said. A and X kept; Y changed.
+bl_name:
+        .a8
+        .i16
+        phx
+        ldx     bl_d
+        ldy     a:BLD_PATH,x
+        tyx
+        jsr     k_puts
+        plx
+        rts
+
+; bl_tail: (bin_load's) the string at X said, then what the failure means (BLD_TAIL), then the line's end; carry set.
+; A, X and Y changed.
+bl_tail:
+        .a8
+        .i16
+        jsr     k_puts
+        ldx     bl_d
+        ldy     a:BLD_TAIL,x
+        tyx
+        jsr     k_puts
+        jsr     k_crlf
+        sec
+        rts
+
 ; of_rq: of_req zeroed, its unit OFS_UNIT. X changed.
 of_rq:
         .a8
@@ -276,9 +385,8 @@ of_unmount:
         ldx     #.loword(of_req)
         jmp     blk_unmount
 
-; of_dbank: (DS1, hw/future/d2-switch.md) the header's data bank (of_sec's OFH_DBANK) kept in ofs_dbr, for
-; ofs_enter's DBR: carry clear; or carry set, nothing kept, if it isn't a bank of the image's pages (OFH_PAGES from
-; OFS_BASE). A 16 bits. A changed.
+; of_dbank: (DS1, hw/future/d2-switch.md) carry clear if the header's data bank (of_sec's OFH_DBANK) is a bank of the
+; image's pages (OFH_PAGES from the descriptor's BLD_BASE); else carry set. A 16 bits. A and X changed.
 of_dbank:
         .a16
         lda     of_sec + OFH_DBANK
@@ -286,29 +394,29 @@ of_dbank:
         bcs     @no                    ; (+15 not 0)
         xba                            ; its first page
         sec
-        sbc     #OFS_BASE >> 8
+        ldx     bl_d
+        sbc     a:BLD_BASE,x
         bcc     @below                 ; (below the image)
         cmp     of_sec + OFH_PAGES
         bcs     @no                    ; (past it)
-        lda     of_sec + OFH_DBANK
-        sta     ofs_dbr
         clc
         rts
 @below: sec
 @no:    rts
 
-; of_zero: the image's BSS, its pages from OFH_BSS to OFH_PAGES, zeroed. A, X and Y changed.
+; of_zero: the image's BSS, its pages from OFH_BSS to OFH_PAGES (of_sec's header), zeroed. A, X and Y changed.
 of_zero:
         .a8
         .i16
         A16
-        lda     f:OFS_BASE + OFH_BSS
-        sta     of_i                   ; the page, from OFS_BASE's
+        lda     of_sec + OFH_BSS
+        sta     of_i                   ; the page, from the image's first
 @page:  lda     of_i
-        cmp     ofs_pages
+        cmp     bl_pages
         bcs     @done
         clc
-        adc     #OFS_BASE >> 8         ; its number: its address / 256
+        ldx     bl_d
+        adc     a:BLD_BASE,x           ; its number: its address / 256
         xba
         pha
         and     #$FF00
@@ -704,16 +812,28 @@ ofs_imports:    .faraddr bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, 
 ofs_imports_end:
         .assert (ofs_imports_end - ofs_imports) / 3 * 4 = 40, error, "ofs_imports: head.s's ten, +32 to +71"
         .assert OFH_IMPORT + 40 <= OFH_SIZE, error, "ofs_imports: within the header"
-s_magic:        .byte   "OOFS"
+; (2.11) The loader's descriptors (BLD_) and words (bin_load's), and OOFS.BIN's own.
+ofs_desc:       .word   .loword(s_path), .loword(s_nofs), OFS_BASE >> 8, OFH_VERSION
+tm_desc:        .word   .loword(s_tpath), .loword(s_alone), TERM_BASE >> 8
+tm_stamp:       .word   0                      ; BLD_VER: the build's stamp, written by tools/termstamp.py
+        .assert tm_stamp - tm_desc = BLD_VER && BLD_SIZE = 8, error, "tm_desc: BLD_'s layout"
 s_path:         .byte   "OOFS.BIN", 0
+s_tpath:        .byte   "TERM.BIN", 0
+s_nofs:         .byte   ": no file calls", 0
+s_alone:        .byte   ": the console is COM1's alone", 0
+s_no:           .byte   "no ", 0
+s_none:         .byte   " on the card", 0
+s_bad:          .byte   " isn't an image this kernel loads", 0
+s_room:         .byte   "no room for ", 0
+s_at:           .byte   " at ", 0
+s_page:         .byte   ":0000", 0
+s_err:          .byte   " couldn't be read", 0
+s_errn:         .byte   "; error ", 0
 s_files:        .byte   "Files: ", 0
-s_none:         .byte   "no OOFS.BIN on the card: no file calls", $0D, $0A, 0
-s_bad:          .byte   "OOFS.BIN isn't an image this kernel loads: no file calls", $0D, $0A, 0
-s_room:         .byte   "no room for OOFS.BIN at 03:0000: no file calls", $0D, $0A, 0
 s_nodp:         .byte   "no direct page for OOFS.BIN: no file calls", $0D, $0A, 0
 s_init:         .byte   "OOFS.BIN didn't start: no file calls", $0D, $0A, 0
-s_err:          .byte   "OOFS.BIN couldn't be read: no file calls; error ", 0
 s_up_a:         .byte   "OOFS.BIN, ", 0
-s_up_b:         .byte   " KB at 03:0000; the file calls ($03) are on", $0D, $0A, 0
+s_up_b:         .byte   " KB at 04:0000; the file calls ($03) are on", $0D, $0A, 0
+        .assert OFS_BASE = $040000, error, "s_up_b: OOFS.BIN's address, said"
 s_lost:         .byte   "OODOS: not all of a program's redirected output was written: error ", 0
 s_sync:         .byte   "OODOS: a volume couldn't be synced at the program's end: error ", 0

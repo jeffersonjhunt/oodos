@@ -180,7 +180,8 @@ BCF_NEW         = $04                  ;   taken for a read under way, not yet f
 ; --- OOFS.BIN, the file group's C (fs.s: S6, hw/future/s6-oofs.md) -----------------------------------------------
 ; liboofs and oodos2/fs's file group, a second image the kernel loads from the card's FAT root at boot and calls
 ; through a shim (ofs_enter). Its header, at OFS_BASE (oodos2/fs/head.s):
-OFS_BASE        = $030000              ; where it is linked and loaded: the banks from 3 up, held as the kernel's
+OFS_BASE        = $040000              ; where it is linked and loaded: the banks from 4 up, held as the kernel's
+                                       ;   (from 3 up until 2.11, when TERM.BIN took bank 3: oodos issue 90)
 OFS_UNIT        = 7                    ; the block unit the kernel mounts it as while it reads it (then unmounted)
 OFH_MAGIC       = 0                    ; 4: "OOFS"
 OFH_LEN         = 4                    ; 2: the header's length, OFH_SIZE or more
@@ -198,6 +199,28 @@ OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENT
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
 OFE_LOAD        = 12                   ;   (S7) ld_call, the loader (oodos2/fs/ld.c): a program loaded, PROC_CWD
+; (2.11, oodos issue 90) The loader both images share (fs.s's bin_load): a descriptor, in the kernel's bank.
+BLD_PATH        = 0                    ; 2: the file's name in the FAT root, 0-ended; its first four characters the magic
+BLD_TAIL        = 2                    ; 2: what a failure means, said after why (": no file calls")
+BLD_BASE        = 4                    ; 2: the page it is linked at, which its header's +8 must give
+BLD_VER         = 6                    ; 2: the version its header's +6 must give
+BLD_SIZE        = 8
+
+; --- (2.11, oodos issue 90) TERM.BIN, the console's terminal (term.s) --------------------------------------------
+; The screen's side of the console: its characters and controls, the scrolling, the cursor's cell and the scrollback,
+; linked with the kernel (kernel.cfg's TERM area, its own file) at TERM_BASE, loaded at boot by bin_load into bank 3,
+; held as the kernel's, and called by JSL through its header's entries. Its header is OOFS.BIN's layout (OFH_), its
+; +6 the build's stamp (tools/termstamp.py writes it into TERM.BIN and into the kernel's descriptor, tm_desc, so a
+; TERM.BIN from another build is refused), its +14 bank 3, its imports none: it reaches the kernel's routines by the
+; far stubs kt_ (console.s) and its data by the kernel's direct page and long addressing. An entry keeps A, X, Y and
+; the flags (TE_WRITE's X is its count), and sets its own data bank and D (OS_DP).
+TERM_BASE       = $030000
+TE_INIT         = 0                    ; the entries, each's offset from OFH_ENTRY: the scrollback's handles, the cursor
+TE_PUTC         = 4                    ;   A (8 bits) on the screen
+TE_WRITE        = 8                    ;   X characters at [cw_p] on the screen
+TE_CLS          = 12                   ;   CON_CLEAR's screen: cleared, the rows kept in the scrollback first
+TE_RUN          = 16                   ;   what the scrollback's keys asked for, done (sb_run)
+TE_FORGET       = 20                   ;   CON_FORGET's: the scrollback emptied
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -557,7 +580,9 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 ; --- what the files share ----------------------------------------------------------------------------------------
 .global k_putc, k_puts, k_crlf, k_hex, k_dec, k_dec32, k_halt, k_ms_start, k_ms_late, k_ms_read
 .global con_init, vid_init, vid_end, g_vid, vd_up, scr_clear
-.globalzp vb, sc_on, sc_cells, sc_top
+.globalzp vb, sc_on, sc_cells, sc_top, sc_cur, sc_row, sc_col, cw_p, vd_ap
+.global term_load, term_up, kt_dp_hdr, kt_dp_send, kt_dp_wait, kt_vd_use, kt_vd_do  ; (2.11) TERM.BIN
+.global kt_vd_alloc, kt_vd_host, bin_load, vd_host
 .global vd_alloc, vd_hcmd, vd_do, vd_use, vd_cerr, vd_caller, vd_unlock     ; (2.9) video.s, for font.s
 .global fnt_init, fnt_end, fn_giveway, fn_mine, fn_conh, g_fnt              ; (2.9) font.s: group $05
 .global dp_ready, dp_hdr, dp_do, dp_wait, dp_send, dp_cmd, dp_ev, dp_stat   ; (S12c) dp.s

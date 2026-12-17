@@ -310,7 +310,7 @@ TEST(bad_arguments_and_blocks_not_the_callers_are_refused)
     CHECK(m.line("f: ")["e"] == E_BADARG);   // bank 0
     CHECK(m.line("f: ")["e"] == E_BADARG);   // bank 1, the kernel's
     CHECK(m.line("f: ")["e"] == E_BADARG);   // past the RAM
-    CHECK(m.line("f: ")["e"] == E_NOTFOUND); // OOFS.BIN's pages at 03:0000, the kernel's
+    CHECK(m.line("f: ")["e"] == E_NOTFOUND); // (2.11) TERM.BIN's pages at 03:0000, the kernel's
     CHECK(m.line("f: ")["e"] == E_NOTFOUND); // (P6a) bank 2, the kernel's FARBSS: no block of the caller's
     // One of its own segments: its ID's, but not a block MEM_ALLOC gave.
     m.sync(1);

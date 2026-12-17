@@ -1,7 +1,7 @@
 # 4. Making a card
 
-A card for OODOS 2.x is an SD card formatted FAT, as a PC formats it, holding `BOOT.BIN`, `OOFS.BIN` and
-`SYSTEM.OOF` ([chapter 1](01-starting.md#the-card)). `SYSTEM.OOF` is an OOFS volume made on a host by oofs's own
+A card for OODOS 2.x is an SD card formatted FAT, as a PC formats it, holding `BOOT.BIN`, `TERM.BIN` (from 2.11),
+`OOFS.BIN` and `SYSTEM.OOF` ([chapter 1](01-starting.md#the-card)). `SYSTEM.OOF` is an OOFS volume made on a host by oofs's own
 tools, `mkfs.oofs` and `oofs`; the decision is the owner's of 2026-12-04
 ([hw/future/oodos2.md, D6](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md#d6-the-shell-the-loader-and-the-users-view)).
 
@@ -42,11 +42,14 @@ or give it to the emulator's SD slot. The card is then an ordinary FAT card: a P
 `tools/mksyscard.py` is what `make card` runs, and takes more:
 
 ```
-python3 -I tools/mksyscard.py --mkfs mkfs.oofs --oofs oofs --boot BOOT.BIN --oofsbin OOFS.BIN \
+python3 -I tools/mksyscard.py --mkfs mkfs.oofs --oofs oofs --boot BOOT.BIN [--term TERM.BIN] --oofsbin OOFS.BIN \
     --shell SHELL.816 [--startup FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--file NAME=PATH ...] \
     [--size SIZE] [--sysoof OUT.OOF] OUT.IMG
 ```
 
+- `--term TERM.BIN` names the screen's terminal (OODOS 2.11); without it, the `TERM.BIN` beside `--boot`'s
+  `BOOT.BIN` goes on the card, as the kernel's build makes the two together. A `TERM.BIN` from another build is
+  refused at boot.
 - `--command NAME=PATH` puts a program in `/System/Commands` as `NAME`: a `.816` file (given the type `X816`), or a
   folder, which goes in as a bundle with everything in it (`--command TOOL.APP=dir`, run as `TOOL`).
 - `--text TO=PATH` puts an ASCII text file on `SYSTEM.OOF` at `TO` (`--text Demos/TUNE.BAS=tune.bas`), its folders made

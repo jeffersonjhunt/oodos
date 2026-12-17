@@ -280,7 +280,7 @@ by size or named by `/F:`, one user area a mount, and what the driver keeps and 
 ### `OOFS.BIN` ###
 
 **Internal** (question 3): its header (version 3, 80 bytes), its entries and its imports are the kernel's and
-built with it. Covered only as a file on the card. Without it the kernel boots to its own console and says "no
+built with it (and, from 2.11, where it loads: bank `$04` up, `$03` being `TERM.BIN`'s, [below](#the-card-the-boot-and-the-names)). Covered only as a file on the card. Without it the kernel boots to its own console and says "no
 OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups `$03` and `$04` are always present
 (at versions 2 and 1) for any program that does (the owner, 2026-12-05: the table's "0 without `OOFS.BIN`" removed).
 
@@ -294,6 +294,16 @@ for Startup or `MOUNT`. On `SYSTEM:`: `/System/SHELL.816`, the shell; `/System/S
 a name too, 1-31 characters), paths `VOLUME:/folder/name`, `folder/name` and `..`; programs as `.816` files or files
 of type `X816`; **bundles** as folders flagged `FSF_BUNDLE`, run by their `COMMAND.816`, found with `.APP` after the
 name. What the ROM does to reach `BOOT.BIN`, and the boot record it passes, are oo-2's (question 4).
+
+**`TERM.BIN`, from 2.11** (an addition: the owner, 2026-12-16, oodos#90, bank `$03` "yes to A", and "TERM.BIN is part
+of the system, like BOOT.BIN and OOFS.BIN; a card without it is a broken card"). The card's root holds a fourth
+file, `TERM.BIN`, the screen's terminal: the console's drawing, scrolling and scrollback, which the kernel loads at
+boot into bank `$03` as it loads `OOFS.BIN`. Like `OOFS.BIN` it is covered only as a file on the card: its header,
+entries and contents are the kernel's internals, and it is made by the kernel's own link, so a `TERM.BIN` goes with
+the `BOOT.BIN` built beside it and the kernel refuses another build's. Missing or refused, the kernel says why, as it
+does for `OOFS.BIN` ("no TERM.BIN on the card: the console is COM1's alone"), and the console goes on at COM1 alone.
+`OOFS.BIN` moved up a bank with it, to `$04` (an internal address; the boot line says `04:0000`). Nothing a program
+calls changed, nor what the screen shows.
 
 ### The shell ###
 

@@ -178,7 +178,7 @@ TEST(the_kernel_loads_oofs_bin_or_says_it_isnt_there_and_the_file_calls_are_e_no
     {
         Fs m;
         CHECK(m.said("Files: OOFS.BIN, "));
-        CHECK(m.said(" KB at 03:0000; the file calls ($03) are on\r\n"));
+        CHECK(m.said(" KB at 04:0000; the file calls ($03) are on\r\n"));
         // Its header's entries and its imports, as the kernel filled them: each a JML to the kernel's far entries.
         const auto o = symbols(OOFS_SYM);
         CHECK(m.rig.peek_physical(sym(o, "imp_read")) == 0x5C);
@@ -209,7 +209,7 @@ TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_an
     auto u16 = [](const uint8_t *p) { return static_cast<unsigned>(p[0] | p[1] << 8); };
     CHECK(std::memcmp(bin.data(), "OOFS", 4) == 0);
     CHECK(u16(&bin[6]) == 4);                                                // the version
-    CHECK(u16(&bin[14]) >= 3 && (u16(&bin[14]) - 3) * 256 < u16(&bin[10])); // the data bank, within its pages
+    CHECK(u16(&bin[14]) >= 4 && (u16(&bin[14]) - 4) * 256 < u16(&bin[10])); // the data bank, within its pages (bank 4 up)
     // The image's first sector on the card (mkcard.py puts each file on a sector's start).
     size_t at = 0;
     while (at + 512 <= card.size() && !std::equal(bin.begin(), bin.begin() + 512, card.begin() + at))
@@ -224,8 +224,8 @@ TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_an
     } bad[] = {
         {6, 3, "a version 3 header (before the data bank)"},
         {6, 5, "a later version"},
-        {14, 2, "a data bank below the image"},
-        {14, 3 + (pages + 255) / 256, "a data bank past its pages"},
+        {14, 3, "a data bank below the image (TERM.BIN's bank, from 2.11)"},
+        {14, 4 + (pages + 255) / 256, "a data bank past its pages"},
         {14, 0x0103, "a data bank's high byte not 0"},
     };
     for (const auto &b : bad)

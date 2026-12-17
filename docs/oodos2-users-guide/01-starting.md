@@ -2,10 +2,12 @@
 
 ## The card
 
-OODOS 2.x starts from the SD card. The card is an ordinary FAT card, as a PC formats it, and holds three files
-([chapter 4](04-making-a-card.md) makes one):
+OODOS 2.x starts from the SD card. The card is an ordinary FAT card, as a PC formats it, and holds four files (three
+before OODOS 2.11) ([chapter 4](04-making-a-card.md) makes one):
 
 - `BOOT.BIN`, the kernel, which the ROM loads and runs;
+- `TERM.BIN` (OODOS 2.11), the screen's terminal: its drawing and its look back, which the kernel loads; it is made
+  with `BOOT.BIN`, and the two go together;
 - `OOFS.BIN`, the file system's code, which the kernel loads;
 - `SYSTEM.OOF`, an OOFS volume in a file: the **system volume**, which holds OOShell, the shell, and its commands.
 
@@ -15,7 +17,8 @@ Further OOFS volumes in files may sit beside them; the shell mounts them (Startu
 
 At power-up the ROM tests the machine, shows its splash and, if the card is in, loads `BOOT.BIN` (a key while it
 says "a key for the monitor" stays in the ROM's monitor instead). The kernel then says what it finds, a line each:
-its version, the ROM's, the memory, the cards, the clock, the SD card, the keyboard, `OOFS.BIN`. If a card, or its
+its version, the ROM's, the memory, the cards, the clock, the SD card, the keyboard, `OOFS.BIN` (`TERM.BIN` is loaded
+just before it, and says nothing unless it can't be). If a card, or its
 firmware, is newer than this OODOS knows, it says so in a line of its own and goes on, driving the card as the one
 it knows:
 
@@ -206,7 +209,10 @@ OODOS: no SYSTEM.OOF on the card: no system volume and no shell; error 4
 OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.
 ```
 
-Other reasons it gives: no `OOFS.BIN` on the card ("no file calls"), `SYSTEM.OOF` there but not a volume OODOS
+Without `TERM.BIN`, or with one from another build of OODOS, the kernel says so ("no TERM.BIN on the card: the
+console is COM1's alone", or "TERM.BIN isn't an image this kernel loads: ..."), and from then the screen keeps what
+it shows: the console goes on at COM1 alone, as it does with no video card. Other reasons it gives: no `OOFS.BIN` on
+the card ("no file calls"), `SYSTEM.OOF` there but not a volume OODOS
 reads ("can't be mounted as SYSTEM:: error n"), or `SHELL.816` missing or refused ("can't be run: error n"); and
 "the shell faulted" if the shell itself ran into `BRK` or `COP`. The error numbers are chapter 2's
 ([Errors](02-volumes-and-programs.md#errors)).

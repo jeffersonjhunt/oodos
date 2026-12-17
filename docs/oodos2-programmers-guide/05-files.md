@@ -10,10 +10,11 @@ them. The design record is [hw/future/fs.md](https://github.com/jeffersonjhunt/o
 ## Where the file system lives
 
 OOFS's library, liboofs, is C. The kernel loads it at boot, as `OOFS.BIN` from the card's FAT root, into the banks
-from `$03` up, and says so on the console (the size is one build's; it changes with OOFS.BIN):
+from `$04` up (from `$03` up before OODOS 2.11, when `TERM.BIN`, the screen's terminal, took bank `$03`), and says so
+on the console (the size is one build's; it changes with OOFS.BIN):
 
 ```
-Files: OOFS.BIN, 152 KB at 03:0000; the file calls ($03) are on
+Files: OOFS.BIN, 239 KB at 04:0000; the file calls ($03) are on
 ```
 
 If the card has no `OOFS.BIN`, or one this kernel can't load, the line says why, and OODOS runs without files:

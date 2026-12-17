@@ -415,7 +415,7 @@ sb_key:
 @other: A16                            ; another key: looking back (or asked to), the end asked for
         lda     sb_req
         bne     @end
-        lda     sb_back
+        lda     f:sb_back              ; (2.11) TERM.BIN's (term.s), there while sb_up is
         beq     @no16
         A8
         bit     sb_end

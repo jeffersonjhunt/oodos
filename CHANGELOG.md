@@ -10,6 +10,12 @@ release in Gitea; the cards are on the assets site.
   tab showed nothing there. COM1 gets every byte as before; the Tab key and the shell's completion are unchanged.
 - **A change to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
   the console's tab moves the screen's cursor.
+- **`TERM.BIN`, the screen's terminal** (oodos#90): the console's drawing, scrolling and scrollback move out of the
+  kernel's bank into a fourth file on the card, `TERM.BIN`, which the kernel loads at boot into bank `$03`; the
+  kernel hands it a whole line at a time. `OOFS.BIN` moves up to bank `$04` (the boot line says `04:0000`). Nothing
+  on the screen changes. Bank 1, the kernel's, has about 1.6 KB more free for what comes next (escape codes, more
+  terminals). A card without `TERM.BIN`, or with one from another build, says so at boot and the console goes on at
+  COM1 alone. Made by the kernel's own build; `make -C oodos2 card` and `tools/mksyscard.py` put it on the card.
 
 ## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 

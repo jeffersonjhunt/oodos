@@ -5,8 +5,8 @@
 #   make OOCC=<oocc's build> OOFS=<liboofs's tree, unpatched> OUT=<dir>   # OUT/OOFS.BIN, OUT/OOFS.map, OOFS.lbl
 #
 # oocc's tools are called by full path: they share cc65's names, which a system cc65 may have on PATH.
-# Each C file's code goes in its bank's segment by the table below (BANK3 with the header, BANK4, BANK5; the rest
-# in bank 6); a bank that overflows is ld65's error naming it, and the table is rebalanced then (the owner's answer
+# Each C file's code goes in its bank's segment by the table below (BANK4 with the header, BANK5, BANK6; the rest
+# in bank 7; banks 3 to 6 until 2.11, when TERM.BIN took bank 3: oodos issue 90); a bank that overflows is ld65's error naming it, and the table is rebalanced then (the owner's answer
 # 5). liboofs's objects go into an archive, so ld65 takes only the modules the file group needs. The library is
 # (DS2b) oocc's freestanding large-model one, oocc-free-large.lib (oocc's doc/oodos.md, spec/abi-65816.md 9.7),
 # of which string.h's functions, the runtime helpers and the model's mark are taken. liboofs's two CRCs,
@@ -25,11 +25,11 @@ CFLAGS := --model large -O --standard c99 -I $(OOCC)/include -I ../include \
 AFLAGS := --cpu 65816 -D __OOCC_LARGE__=1
 
 # The bank table: each file's code segment (d2-switch.md, section 2's measured layout); a file not named here goes
-# in bank 6, before the library and the data (file.c from build 38, fs.c having grown).
-BANK3 := fs cpm name order
-BANK4 := catalog btree walk node ld types
-BANK5 := stream own log attr check hdr
-seg = $(if $(filter $(1),$(BANK3)),CODE,$(if $(filter $(1),$(BANK4)),CODE2,$(if $(filter $(1),$(BANK5)),CODE3,CODE4)))
+# in bank 7, before the library and the data (file.c from build 38, fs.c having grown).
+BANK4 := fs cpm name order
+BANK5 := catalog btree walk node ld types
+BANK6 := stream own log attr check hdr
+seg = $(if $(filter $(1),$(BANK4)),CODE,$(if $(filter $(1),$(BANK5)),CODE2,$(if $(filter $(1),$(BANK6)),CODE3,CODE4)))
 
 LIB  := $(notdir $(basename $(wildcard $(OOFS)/lib/*.c)))
 LOBJ := $(LIB:%=$(OUT)/lib/%.o)
