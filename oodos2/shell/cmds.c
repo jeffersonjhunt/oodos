@@ -221,7 +221,7 @@ static int c_ver(char *a)
         outc('.');
         outu(ver.patch);
     }
-    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.11 beta build 68" */
+    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.12 beta build 70" */
         out(" beta");
     out(" build ");
     outu(ver.build);
