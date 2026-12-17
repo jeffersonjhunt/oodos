@@ -29,6 +29,7 @@
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 /* ---- uptime.c (OOShell 12): OS_STATUS's milliseconds and ticks said as a time; with secs, its seconds too ---- */
 void sh_uptime(uint32_t ms, uint32_t ticks, unsigned tick_ms, int secs);
+unsigned sh_cols(void);                         /* (OODOS 2.12) the terminal's width, in columns */
 extern int sh_exiting;                          /* EXIT was given: the shell ends, its code sh_exit_code */
 extern unsigned sh_exit_code;
 

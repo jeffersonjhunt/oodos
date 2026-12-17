@@ -88,6 +88,13 @@ so the font stays on the card when the caller closes it or ends; the font it rep
 choice lasts until it is changed or the machine restarts: `FONT Gohufont 8x14` in `/System/Startup` sets it at each
 boot. A program that wants the console's font asks with `$FFFF`.
 
+From OODOS 2.12 the console's font may be of any cell from 4 x 4 to 8 x 16, set by
+[`CON_FONT`](03-function-reference.md#os-010a), and the console's size follows it: the screen, 640 x 480, divided by
+the cell (Gohufont 6 x 11 gives 106 columns and 43 rows). [`CON_SIZE`](03-function-reference.md#os-0109) gives the
+size, and [`CON_MODE`](03-function-reference.md#os-0107)'s `CNM_SIZE` tells a program when it changes. `FNT_CONSOLE`
+still sets only a font 8 wide, and its `$FFFF` still answers with one, the built-in if the console's is narrower: a
+program that draws in the console's font in 8 x 16 cells, as DRAWTEXT's font 0 does, gets a font that fits them.
+
 ## Drawing with a font
 
 From OODOS 2.9 the video group is at interface 3, which takes a font the caller has open wherever a font is named:

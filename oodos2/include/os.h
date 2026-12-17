@@ -33,6 +33,9 @@
 #define CON_CLEAR       0x0106u /* (interface 4) clear the screen, and a terminal on COM1 */
 #define CON_MODE        0x0107u /* (interface 4) the caller's console mode (CNM_), or 0xFFFF to ask; the mode as it was */
 #define CON_FORGET      0x0108u /* (interface 5) empty the screen's scrollback, the lines kept that scrolled off it */
+#define CON_SIZE        0x0109u /* (interface 6) the terminal's size, its cell and its font, into a struct con_size */
+#define CON_FONT        0x010Au /* (interface 6) the terminal's font, of any cell the screen shows; 0xFFFF to ask */
+#define CON_CELLS       0x010Bu /* (interface 6) a rectangle of cells written to the terminal (struct con_cells) */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -127,8 +130,8 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
-#define OS_IFACE_CON    5u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
-                                   5: CON_FORGET, 2.10 */
+#define OS_IFACE_CON    6u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
+                                   5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CNM_SIZE, 2.12 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
@@ -240,6 +243,22 @@ struct os_cards {               /* OS_CARDS (interface 6): A how many cards ther
 
 /* Group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8). */
 #define CNM_KEYS        0x0001u /* CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...) */
+#define CNM_SIZE        0x0002u /*   (interface 6) a change of the terminal's size reported in its input, before its
+                                       next key: ESC [ 8 ; rows ; cols t */
+/* (interface 6, OODOS 2.12) The terminal's size (CON_SIZE) and the cell block (CON_CELLS); os.inc's CSB_ and CCB_. */
+struct con_size {               /* CON_SIZE: len set first; OODOS fills as much as fits */
+    uint16_t len;               /* in: the room, 2 at least; out: the bytes filled */
+    uint16_t cols, rows;        /* the size, in cells */
+    uint8_t cellw, cellh;       /* a cell, in pixels; 0 if the terminal has no screen */
+    uint16_t font;              /* the font it draws in, of any cell; 0 none */
+};
+struct con_cells {              /* CON_CELLS */
+    uint16_t len;               /* 16 */
+    uint16_t col, row;          /* the rectangle's top left, from 0 */
+    uint16_t w, h;              /* its width and height, in cells; what falls past the terminal's edges isn't written */
+    const void *cells;          /* 2 bytes a cell: the character (code page 437), then the attribute */
+    uint16_t pitch;             /* the bytes from a row's first cell to the next row's; 0: w * 2 */
+};
 
 /* Group $02, memory (S12f; hw/future/s12f-memory.md): blocks of whole pages of the CPU's RAM, each owned by the
  * caller's process ID and freed at its end if it hasn't freed it. Every block is below 0xF00000 (DMA reaches it) and
@@ -831,6 +850,9 @@ unsigned con_eputs(const char *s);              /* (interface 2) to the errors s
 unsigned con_clear(void);                       /* (interface 4) 0, or E_NOFUNC before OODOS 2.8 */
 unsigned con_mode(unsigned mode, unsigned *was); /* (interface 4) mode CNM_ bits, 0xFFFF only to ask; 0 or the error */
 unsigned con_forget(void);                      /* (interface 5) 0, or E_NOFUNC before OODOS 2.10 */
+unsigned con_size(struct con_size *b);          /* (interface 6) b->len set for you; 0, or E_NOFUNC before 2.12 */
+unsigned con_font(unsigned font, unsigned *was); /* (interface 6) font 0xFFFF only to ask; 0 or the error */
+unsigned con_cells(const struct con_cells *b);  /* (interface 6) 0 or the error */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */

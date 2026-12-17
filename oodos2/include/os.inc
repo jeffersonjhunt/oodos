@@ -37,6 +37,10 @@ CON_FG          = $0105                ; (interface 3) wait until the caller has
 CON_CLEAR       = $0106                ; (interface 4) clear the screen, and a terminal on COM1
 CON_MODE        = $0107                ; (interface 4) the caller's console mode: A the CNM_ bits, $FFFF to ask; A as it was
 CON_FORGET      = $0108                ; (interface 5) empty the screen's scrollback, the lines kept that scrolled off it
+CON_SIZE        = $0109                ; (interface 6) the terminal's size, its cell and its font, into a block (CSB_)
+CON_FONT        = $010A                ; (interface 6) the terminal's font: A a font the caller has open, of any cell the
+                                       ;   screen shows, $FFFF to ask; A the one before
+CON_CELLS       = $010B                ; (interface 6) a rectangle of cells written to the terminal from a block (CCB_)
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -152,8 +156,9 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($06-$0F)
 OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
-OS_IFACE_CON    = 5                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
-                                       ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10)
+OS_IFACE_CON    = 6                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
+                                       ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
+                                       ; CON_FONT, CON_CELLS and CNM_SIZE, OODOS 2.12)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
@@ -276,6 +281,25 @@ CDF_IDENT       = $08                  ;   the version is from the SD card's IDE
 
 ; --- group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8) --------------------------------------------
 CNM_KEYS        = $0001                ; CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...)
+CNM_SIZE        = $0002                ;   (interface 6) a change of the terminal's size reported in its input, before its
+                                       ;   next key: ESC [ 8 ; rows ; cols t
+; (interface 6, OODOS 2.12) CON_SIZE's block
+CSB_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+CSB_COLS        = 2                    ; 2: the columns
+CSB_ROWS        = 4                    ; 2: the rows
+CSB_CELLW       = 6                    ; 1: a cell's width in pixels, 0 if the terminal has no screen
+CSB_CELLH       = 7                    ; 1: its height
+CSB_FONT        = 8                    ; 2: the font the terminal draws in (a font number, of any cell), 0 none
+CSB_SIZE        = 10
+; CON_CELLS's
+CCB_LEN         = 0                    ; 2: 16
+CCB_COL         = 2                    ; 2: the rectangle's left column, from 0
+CCB_ROW         = 4                    ; 2: its top row, from 0
+CCB_W           = 6                    ; 2: its width, in cells
+CCB_H           = 8                    ; 2: its height
+CCB_BUF         = 10                   ; 4: the cells, 2 bytes each: the character, then the attribute (+13 0)
+CCB_PITCH       = 14                   ; 2: the bytes from a row's first cell to the next row's; 0: the width x 2
+CCB_SIZE        = 16
 
 ; --- group $02, memory: the unit, the flags and the blocks (os.h's, byte for byte; S12f) ------------------------
 ; Every block is in the CPU's RAM, below $F00000, so DMA reaches it too; never in banks 0 and 1, which are OODOS's.

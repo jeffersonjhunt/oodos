@@ -355,7 +355,7 @@ fnt_info:
         bpl     :-
         lda     #OS_IFACE_FNT
         sta     fn_ans + FNI_IFACE
-        lda     fn_conh
+        jsr     fn_con8                ; (2.12) FNT_CONSOLE's answer: 8 wide
         sta     fn_ans + FNI_CONSOLE
         lda     #FNT_MAX
         sta     fn_ans + FNI_MAX
@@ -669,8 +669,44 @@ fnt_held:
 
 ; FNT_CONSOLE: A a font the caller has open and 8 wide, made the console's (the console holds a use of its own): shown
 ; at once on layer 0 if no program holds the display, else when it is given back; or $FFFF, only to ask. A the
-; console's font before.
+; console's font before. (2.12, oodos issue 93) Made the console's by fn_term, so the terminal's size follows its
+; height (OO Term 8x14: 80 x 34). The answer, asked or before, is the terminal's font if it is 8 wide, else the
+; built-in (fn_con8): a font 8 wide and 16 high at most, as 2.x programs have had it; CON_FONT gives any.
 fnt_console:
+        .a16
+        .i16
+        jsr     fn_enter
+        A8
+        bit     vd_up
+        bmi     :+
+        jmp     fn_nodev
+:       A16
+        lda     fn_a
+        cmp     #$FFFF
+        bne     :+
+        jmp     fn_con8
+:       jsr     fn_mine
+        bcc     :+
+        rts
+:       lda     fn_i
+        jsr     fn_rec
+        A8
+        lda     f:fn_tab + FR_W,x
+        cmp     #8
+        A16
+        beq     :+
+        jmp     fn_badarg
+:       jsr     fn_term
+        bcs     :+
+        jsr     fn_8                   ; (the one before, as this call has always given it)
+:       rts
+
+; CON_FONT: (2.12, oodos issue 93; the console group's, interface 6, by w_cfont under the card's lock) A a font the
+; caller has open, of a cell the screen shows (4 wide and 4 high at least: the font manager's fonts are 8 x 16 at
+; most), made the terminal's (fn_term): the size follows it; or $FFFF, only to ask. A the terminal's font before, of
+; any cell. E_NODEV with no video card; E_NOTFOUND not a font the caller has open; E_BADARG a cell too small;
+; E_NOMEM the card's memory refused the new size (nothing changed).
+fnt_cfont:
         .a16
         .i16
         jsr     fn_enter
@@ -692,11 +728,63 @@ fnt_console:
         jsr     fn_rec
         A8
         lda     f:fn_tab + FR_W,x
-        cmp     #8
+        cmp     #TZ_CMIN
+        bcc     :+
+        lda     f:fn_tab + FR_H,x
+        cmp     #TZ_CMIN
         A16
-        beq     :+
-        jmp     fn_badarg
-:       lda     fn_conh                ; the one before: no longer the console's
+        bcc     :+
+        jmp     fn_term
+:       jmp     fn_badarg
+
+; fn_term: (2.12) the caller's font, entry fn_i, made the terminal's: TERM.BIN's TE_SIZE given its cell (4 x 4 at
+; least: a font under 4 either way shows in a cell of 4) and its number, under the console lock (after the card's, as
+; VID_OPEN takes them), which lays the screen out afresh at the new size; then the console's use of it (FHF_CONSOLE)
+; moved to it, and, if the size changed, a report due to the programs that asked (console.s's cz_note). Without
+; TERM.BIN, the font alone, on layer 0, in the cell it has (as before 2.12). Carry clear and A the terminal's font
+; before; carry set and A E_NOMEM if the card refused (nothing changed). A16 XY16; A, X and Y changed.
+fn_term:
+        .a16
+        .i16
+        lda     fn_i
+        jsr     fn_rec
+        A8
+        lda     f:fn_tab + FR_W,x
+        cmp     #TZ_CMIN
+        bcs     :+
+        lda     #TZ_CMIN
+:       sta     tz_w
+        lda     f:fn_tab + FR_H,x
+        cmp     #TZ_CMIN
+        bcs     :+
+        lda     #TZ_CMIN
+:       sta     tz_h
+        stz     tz_bad
+        A16
+        lda     fn_i
+        clc
+        adc     #FNT_FIRST
+        sta     tz_font
+        A8
+        bit     term_up
+        bpl     @old
+        jsr     cl_take
+        jsl     TERM_BASE + OFH_ENTRY + TE_SIZE
+        jsr     cl_drop
+        bit     tz_bad
+        bpl     @set
+        A16
+        lda     #E_NOMEM
+        sec
+        rts
+@old:   lda     vd_owner               ; (no TERM.BIN: shown now, unless a program holds the display)
+        bne     @set
+        A16
+        lda     tz_font
+        ldy     #VIDEO_L0_TILE - VIDEO
+        sta     [vb],y                 ; (low, then the high byte, which takes it)
+@set:   A16
+        lda     fn_conh                ; the one before: no longer the console's
         pha
         sec
         sbc     #FNT_FIRST
@@ -713,19 +801,44 @@ fnt_console:
         ora     #FHF_CONSOLE
         sta     f:fn_tab + FR_FLAGS,x
         A16
-        lda     fn_i
-        clc
-        adc     #FNT_FIRST
+        lda     tz_font
         sta     fn_conh
         A8
-        lda     vd_owner               ; shown now, unless a program holds the display (VID_CLOSE shows it)
-        A16
-        bne     :+
-        lda     fn_conh
-        ldy     #VIDEO_L0_TILE - VIDEO
-        sta     [vb],y                 ; (low, then the high byte, which takes it)
-:       jsr     fn_trim
+        bit     tz_bad
+        bvc     :+
+        jsr     cz_note                ; (the size changed)
+:       A16
+        jsr     fn_trim
         pla
+        clc
+        rts
+
+; fn_con8: (2.12) A (16 bits) the terminal's font if it is 8 wide, else the built-in: the console's font as FNT_CONSOLE,
+; FNI_CONSOLE and DRAWTEXT's font 0 give it, one that fits an 8 x 16 cell. Carry clear. A16 XY16; X changed.
+fn_con8:
+        .a16
+        .i16
+        lda     fn_conh
+        ; (on into fn_8)
+
+; fn_8: A (16 bits) the font A if it is 8 wide, else FNT_BUILTIN. Carry clear. A16 XY16; X changed.
+fn_8:
+        .a16
+        .i16
+        pha
+        sec
+        sbc     #FNT_FIRST
+        jsr     fn_rec
+        A8
+        lda     f:fn_tab + FR_W,x
+        cmp     #8
+        A16
+        beq     :+
+        pla
+        lda     #FNT_BUILTIN
+        clc
+        rts
+:       pla
         clc
         rts
 
@@ -1359,6 +1472,14 @@ w_fnt:
 :       rts
 @guard: jmp     prog_guard
 
+; w_cfont: (2.12) CON_FONT, the console group's (oscall.s's g_con), as a call of this group: through w_fnt, under the
+; card's lock, to fn_ops's entry past the group's own, fnt_cfont.
+w_cfont:
+        .a16
+        .i16
+        ldx     #.loword(g_fnt) + FN_OPS * 2
+        jmp     w_fnt
+
 fn_ok:
         A16
         lda     #0
@@ -1389,6 +1510,7 @@ fn_full:
 fn_ops:         .word   .loword(fnt_info), .loword(fnt_open), .loword(fnt_close), .loword(fnt_held)
                 .word   .loword(fnt_console), .loword(fnt_forget), .loword(fnt_cache)
 FN_OPS          = (* - fn_ops) / 2
+                .word   .loword(fnt_cfont)     ; (2.12) the console group's CON_FONT (w_cfont), past the group's
 g_fnt:
         .repeat FN_OPS
                 .word   .loword(w_fnt)

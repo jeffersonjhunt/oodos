@@ -16,7 +16,6 @@
 #include "shell.h"
 
 #define POOL    2048u                       /* the matches, each 0-ended, in the order found */
-#define COLS    80u                         /* the screen's width (the kernel's console.s, COLS): the list's */
 
 static char pool[POOL];
 static unsigned pool_n;                     /* bytes of pool used */
@@ -145,7 +144,7 @@ static void list(void)
         if ((n = slen(p)) > w)
             w = n;
     w += 2;
-    cols = COLS / w;
+    cols = sh_cols() / w;                   /* (OODOS 2.12) the terminal's width */
     if (!cols)
         cols = 1;
     outnl();

@@ -45,7 +45,6 @@ K_H_USPR        = $0044                ;   and its sprite table
 K_PAL_SIZE        = 512                  ; 256 entries of 2 bytes
 K_SPR_SIZE        = 512                  ; 64 entries of 8 bytes
 K_FONT_SIZE       = 4096                 ; 256 characters of 16 bytes
-K_TEXT_SIZE       = 80 * 30 * 2          ; the console's cells
 VCTRL_DISPLAY   = $01                  ; CTRL: the display on,
 VCTRL_L0        = $02                  ;   layer 0,
 VCTRL_L1        = $04                  ;   layer 1,
@@ -187,7 +186,7 @@ vid_init:
         LCS     @fail
         ldx     #K_H_PAL
         jsr     vd_host
-        bcs     @fail
+        LCS     @fail
         ldx     #2
 :       lda     vd_ap,x
         sta     vd_pal,x
@@ -204,10 +203,10 @@ vid_init:
         ldy     #K_FONT_SIZE
         lda     #DP_MA_MAPPABLE
         jsr     vd_alloc
-        bcs     @fail
+        LCS     @fail
         ldx     #K_H_FONT
         jsr     vd_host
-        bcs     @fail
+        LCS     @fail
         ldy     #0
 :       lda     font,y
         sta     [vd_ap],y
@@ -217,16 +216,31 @@ vid_init:
         lda     #DP_MEM_UNMAP
         ldx     #K_H_FONT
         jsr     vd_hcmd
-        bcs     @fail
-        ;  The text surface, held through the aperture: console.s writes its cells there.
-        ldx     #K_H_TEXT
-        ldy     #K_TEXT_SIZE
-        lda     #DP_MA_MAPPABLE
-        jsr     vd_alloc
-        bcs     @fail
+        LCS     @fail
+        ;  The text surface, held through the aperture: console.s writes its cells there. (2.12) An I8 surface (a byte
+        ;  a pixel) a row of cells wide, so that the card's COPY moves its rows to the scrollback's, of another width.
+        A16
+        lda     #K_H_TEXT
+        sta     dp_cmd + DP_CR_ARGS    ; +0-1 the handle,
+        lda     sc_pitch
+        sta     dp_cmd + DP_CR_ARGS + 2 ; +2-3 the width,
+        lda     sc_nrow
+        sta     dp_cmd + DP_CR_ARGS + 4 ; +4-5 the height,
+        lda     #VIDEO_FMT_I8 | (DP_MA_MAPPABLE << 8)
+        sta     dp_cmd + DP_CR_ARGS + 6 ; +6 the format, +7 the flags
+        lda     #8                     ;   and the font's cell, the built-in's
+        sta     sc_cw
+        lda     #16
+        sta     sc_ch
+        A8
+        lda     #VIDEO_SURF_ALLOC
+        ldx     #8
+        jsr     dp_hdr
+        jsr     vd_do
+        LCS     @fail
         ldx     #K_H_TEXT
         jsr     vd_host
-        bcs     @fail
+        LCS     @fail
         ldx     #2
 :       lda     vd_ap,x
         sta     sc_cells,x
@@ -268,12 +282,25 @@ con_regs:
         lda     fn_conh                ; (2.9) layer 0's font: the console's (FNT_CONSOLE), regs' K_H_FONT till now
         ldy     #VIDEO_L0_TILE - VIDEO
         sta     [vb],y                 ; low byte, then the high one, which takes it
+        lda     sc_th                  ; (2.12) its text surface, its cell and its size (console.s's sc_)
+        ldy     #VIDEO_L0_MAP - VIDEO
+        sta     [vb],y
+        A8
+        ldx     #0
+        ldy     #VIDEO_L0_CELLW - VIDEO
+:       lda     sc_cw,x
+        sta     [vb],y
+        iny
+        inx
+        inx
+        cpx     #8
+        bcc     :-
+        .assert sc_ch = sc_cw + 2 && sc_ncol = sc_cw + 4 && sc_nrow = sc_cw + 6, error, "con_regs: the layer's order"
+        A16
         lda     sc_top
         and     #$00FF
-        asl     a
-        asl     a
-        asl     a
-        asl     a                      ; 16 lines a row
+        ldx     sc_ch                  ; (2.12) a row is sc_ch lines
+        jsr     sc_mul
         ldy     #VIDEO_L0_VSCROLL - VIDEO
         sta     [vb],y                 ; low byte, then the high one, which takes it
         A8
@@ -1301,7 +1328,8 @@ vid_draw:
         tay
         lda     dp_cmd + DP_CR_ARGS,y
         bne     @font
-        lda     fn_conh
+        jsr     fn_con8                ; (2.12) the console's as FNT_CONSOLE gives it: 8 wide
+        ldy     #6
         sta     dp_cmd + DP_CR_ARGS,y
 @ok:    clc
         rts
@@ -1715,8 +1743,11 @@ oregs:          .byte   VIDEO_BORDER - VIDEO, VIDEO_SPRIMG - VIDEO, VIDEO_SPRIMG
                 .byte   VIDEO_L0_HSCROLL - VIDEO + L * $10, VIDEO_L0_HSCROLL - VIDEO + L * $10 + 1
                 .byte   VIDEO_L0_VSCROLL - VIDEO + L * $10, VIDEO_L0_VSCROLL - VIDEO + L * $10 + 1
                 .byte   VIDEO_L0_PALOFS - VIDEO + L * $10
+                .byte   VIDEO_L0_CELLW - VIDEO + L * $10, VIDEO_L0_CELLH - VIDEO + L * $10 ; (2.12) today's text layer,
+                .byte   VIDEO_L0_COLS - VIDEO + L * $10, VIDEO_L0_ROWS - VIDEO + L * $10   ;   whatever the console's
                 .endrepeat
 OREGS_SIZE      = * - oregs
+        .assert VIDEO_L1 - VIDEO_L0 = $10, error, "oregs: the layers $10 apart"
 
 ; The console's palette's first 16 entries, $0RGB: the PC's text colours.
 palette:        .word   $0000, $000A, $00A0, $00AA, $0A00, $0A0A, $0A50, $0AAA

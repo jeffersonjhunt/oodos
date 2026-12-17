@@ -71,9 +71,6 @@
         .include "kernel.inc"
 
 ATTR_K          = $07                  ; the console's colours: light grey on black
-ROWS            = 30
-COLS            = 80
-PITCH           = COLS * 2             ; a row's bytes: a character and its attribute a cell
 
         .zeropage
 sc_on:          .res    1              ; bit 7: the screen is up
@@ -109,6 +106,20 @@ sb_up:          .res    1              ; (2.10) bit 7: the scrollback's handles 
 sb_req:         .res    2              ;   kbd.s's: the lines asked for, back (+) or forward (-), not yet done
 sb_end:         .res    1              ;   kbd.s's: bit 7, the end asked for (Esc, or another key)
                                        ;   (the rest of the scrollback's state is TERM.BIN's: term.s)
+; (2.12, oodos issue 93) The terminal's size, terminal 0's: the screen divided by the font's cell (TERM.BIN's te_size
+; sets it; 80 x 30 of 8 x 16 cells at the start). Each 16 bits, the high byte 0.
+sc_cw:          .res    2              ; the font's cell, its width and height in pixels (0 without a screen),
+sc_ch:          .res    2
+sc_ncol:        .res    2              ;   the columns,
+sc_nrow:        .res    2              ;   the rows (video.s's con_regs: these four in the layer's order),
+sc_pitch:       .res    2              ;   a row's bytes (a character and its attribute a cell),
+sc_th:          .res    2              ;   the text surface's handle (K_H_TEXT, or K_H_TEXT2)
+tz_w:           .res    1              ; TE_SIZE's (font.s's fn_term): the cell asked for,
+tz_h:           .res    1
+tz_font:        .res    2              ;   its font,
+tz_bad:         .res    1              ;   bit 7: refused; bit 6: the size changed
+cz_seq:         .res    14             ; (CNM_SIZE) the size report, ESC [ 8 ; rows ; cols t, as it is given (con_in)
+cz_ans:         .res    CSB_SIZE       ; CON_SIZE's answer, before it is copied out
 
         .segment "FARBSS": far
 c1_rb:          .res    C1_RING        ; (P6b) COM1's transmit ring
@@ -138,6 +149,16 @@ con_init:
         lda     #UART_MCR_DTR | UART_MCR_RTS
         sta     f:COM1 + UART_MCR
         stz     sc_on
+        A16                            ; (2.12) the size at the start: 80 x 30, no screen yet
+        lda     #80
+        sta     sc_ncol
+        asl     a
+        sta     sc_pitch
+        lda     #30
+        sta     sc_nrow
+        lda     #K_H_TEXT
+        sta     sc_th
+        A8
         rts
 
 ; --- printing ------------------------------------------------------------------------------------------------------
@@ -910,7 +931,7 @@ scr_putc:
         ply
         inc     sc_col
         lda     sc_col
-        cmp     #COLS
+        cmp     sc_ncol
         bcc     @none
         stz     sc_col                 ; past the last column: on to the next line
         bra     scr_lf
@@ -921,36 +942,54 @@ scr_lf:
         pha
         inc     sc_row
         lda     sc_row
-        cmp     #ROWS
+        cmp     sc_nrow
         bcc     @done
         dec     sc_row                 ; the last row again,
         lda     sc_top
         inc     a
-        cmp     #ROWS
+        cmp     sc_nrow
         bcc     :+
         lda     #0
 :       sta     sc_top                 ;   the surface's next row at the top,
         jsr     scr_clear_row          ;   the old top row, now the bottom, cleared
         phy
+        phx
         A16
         and     #$00FF
-        asl     a
-        asl     a
-        asl     a
-        asl     a                      ; 16 lines a row
+        ldx     sc_ch                  ; (2.12) a row is sc_ch lines
+        jsr     sc_mul
         ldy     #VIDEO_L0_VSCROLL - VIDEO
         sta     [vb],y                 ; low byte, then the high one, which takes it
         A8
+        plx
         ply
 @done:  pla
         rts
+
+; sc_mul: (2.12) A (16 bits) times X, A small (a row: 0-119). A16 XY16; A the product, k_tmp changed, X and Y kept.
+sc_mul:
+        .a16
+        .i16
+        phx
+        stx     k_tmp
+        tax
+        lda     #0
+:       dex
+        bmi     :+
+        clc
+        adc     k_tmp
+        bra     :-
+:       plx
+        rts
+        .a8
 
 ; scr_clear: every row cleared, the scroll at 0, the cursor home (video.s's vid_init). A, X and Y kept.
 scr_clear:
         pha
         stz     sc_top
         stz     sc_col
-        lda     #ROWS - 1
+        lda     sc_nrow
+        dec     a
         sta     sc_row
 :       jsr     scr_clear_row
         dec     sc_row
@@ -974,7 +1013,7 @@ scr_clear_row:
         lda     #ATTR_K
         sta     [sc_cur],y
         iny
-        cpy     #PITCH
+        cpy     sc_pitch
         bcc     :-
         pla
         sta     sc_col
@@ -982,27 +1021,22 @@ scr_clear_row:
         pla
         rts
 
-; scr_at: sc_cur at the cursor's cell, the surface's row (sc_top + sc_row) mod 30. A, X and Y kept.
+; scr_at: sc_cur at the cursor's cell, the surface's row (sc_top + sc_row) mod sc_nrow, (2.12) sc_pitch bytes a row.
+; A, X and Y kept.
 scr_at:
         pha
+        phx
         lda     sc_top
         clc
         adc     sc_row
-        cmp     #ROWS
+        cmp     sc_nrow
         bcc     :+
-        sbc     #ROWS
+        sbc     sc_nrow
 :       A16
         and     #$00FF
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        asl     a                      ; x 32
-        sta     k_tmp
-        asl     a
-        asl     a                      ; x 128
-        clc
-        adc     k_tmp                  ; x 160, a row's bytes
+        ldx     sc_pitch
+        jsr     sc_mul
+        plx
         sta     k_tmp
         lda     sc_col
         and     #$00FF
@@ -1091,8 +1125,251 @@ kt_vd_alloc:
 kt_vd_host:
         jsr     vd_host
         rtl
+kt_vd_hcmd:                            ; (2.12)
+        jsr     vd_hcmd
+        rtl
+
+; --- (2.12, oodos issue 93) the terminal's size, its report, and the cell block ------------------------------------
+
+; CON_SIZE: (interface 6) A/Y the caller's block, CSB_LEN its room (2 at least): the terminal's size, its cell and its
+; font (CSB_), as much as fits; CSB_LEN the bytes filled. A 0. Terminal 0's: the screen's (sc_), its font font.s's
+; fn_conh; without a video card its cell and font are 0. (cw_p is a console write's, worked out again after any wait.)
+con_size:
+        .a16
+        .i16
+        sta     cw_p
+        tya
+        and     #$00FF
+        sta     cw_p + 2
+        lda     [cw_p]
+        cmp     #2
+        bcs     :+
+        lda     #E_BADARG
+        sec
+        rts
+:       cmp     #CSB_SIZE
+        bcc     :+
+        lda     #CSB_SIZE
+:       sta     cz_ans + CSB_LEN
+        tay
+        lda     sc_ncol
+        sta     cz_ans + CSB_COLS
+        lda     sc_nrow
+        sta     cz_ans + CSB_ROWS
+        stz     cz_ans + CSB_CELLW     ; (and CSB_CELLH)
+        stz     cz_ans + CSB_FONT
+        A8
+        bit     vd_up
+        bpl     :+
+        lda     sc_cw
+        sta     cz_ans + CSB_CELLW
+        lda     sc_ch
+        sta     cz_ans + CSB_CELLH
+        A16
+        lda     fn_conh
+        sta     cz_ans + CSB_FONT
+        A8
+:       dey
+        bmi     :+
+        lda     cz_ans,y
+        sta     [cw_p],y
+        bra     :-
+:       A16
+        lda     #0
+        clc
+        rts
+        .assert CSB_CELLH = CSB_CELLW + 1, error, "con_size: the cell's two bytes"
+
+; CON_CELLS: (interface 6) A/Y the caller's block (CCB_, CCB_SIZE bytes): its rectangle of cells copied to the screen
+; (TERM.BIN's TE_CELLS), under the console lock, so it never lands inside another's line. E_BADARG for a shorter
+; block; E_UNSUPP if the terminal has no screen to copy to: the output stream a file, no video card or no TERM.BIN, or
+; a program holding the display (sc_on). A 0.
+con_cells:
+        .a16
+        .i16
+        pha
+        tya
+        and     #$00FF
+        pha
+        ldx     K_CUR
+        lda     a:PR_STDOUT,x
+        bne     @uns
+        jsr     sb_run                 ; (what the scrollback's keys asked for, done first)
+        ldx     #.loword(cl_own)
+        lda     #WQ_CON
+        jsr     k_sltakei
+        bcs     @stop
+        pla
+        sta     cw_p + 2
+        pla
+        sta     cw_p
+        lda     [cw_p]
+        cmp     #CCB_SIZE
+        bcc     @bad
+        A8
+        lda     sc_on
+        and     term_up
+        A16
+        bpl     @uns2
+        jsl     TERM_BASE + OFH_ENTRY + TE_CELLS
+        lda     #0
+        bra     @drop
+@bad:   lda     #E_BADARG
+        bra     @drop
+@uns2:  lda     #E_UNSUPP
+@drop:  jsr     cw_drop
+        cmp     #1                     ; (carry: an error)
+        rts
+@uns:   pla
+        pla
+        lda     #E_UNSUPP
+        sec
+        rts
+@stop:  plx
+        plx
+        cmp     #0
+        bne     :+
+        clc                            ; an end pending, the lock not taken: os_ret ends the program
+        rts
+:       jmp     prog_guard
+
+; cz_note: (2.12, CNM_SIZE) the terminal's size changed: a report due to every process that asked for it (PR_CEV's bit
+; 7), and whoever waits for a key woken, to find it. A, X and Y kept.
+cz_note:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     #.loword(k_procs)
+@each:  lda     a:PR_CMODE,x
+        and     #CNM_SIZE
+        beq     :+
+        A8
+        lda     #$80
+        ora     a:PR_CEV,x
+        sta     a:PR_CEV,x
+        A16
+:       txa
+        clc
+        adc     #PR_SIZE
+        tax
+        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        bcc     @each
+        sei
+        jsr     k_keywake
+        plx
+        pla
+        plp
+        rts
+
+; cz_byte: (2.12, CNM_SIZE: oscall.s's CON_IN and CON_STATUS) X the foreground's record. With Y not 0: carry set and
+; A (8 bits) its size report's next byte, taken, if one is due or under way, else carry clear. With Y 0, only asked:
+; carry set if one is. The report is made (cz_make) as its first byte is taken; PR_CEV's bits 3-0 then the next byte's
+; place, 0 once the last is taken. A8 XY16; A and Y changed, X kept.
+cz_byte:
+        .a8
+        .i16
+        lda     a:PR_CMODE,x
+        and     #<CNM_SIZE
+        beq     @no
+        lda     a:PR_CEV,x
+        beq     @no
+        cpy     #0
+        beq     @yes                   ; (only asked)
+        and     #$0F
+        bne     @at
+        jsr     cz_make                ; the first byte: the report made, the one due taken
+        lda     a:PR_CEV,x
+        and     #$7F
+        sta     a:PR_CEV,x
+        lda     #0
+@at:    A16
+        and     #$00FF
+        tay
+        A8
+        lda     cz_seq,y
+        pha
+        lda     cz_seq + 1,y           ; the next byte's place, or 0 at the report's end
+        beq     :+
+        iny
+        tya
+:       sta     k_tmp
+        lda     a:PR_CEV,x
+        and     #$80                   ; (another due meanwhile: after this one)
+        ora     k_tmp
+        sta     a:PR_CEV,x
+        pla
+@yes:   sec
+        rts
+@no:    clc
+        rts
+
+; cz_make: the size report, ESC [ 8 ; rows ; cols t (xterm's form), into cz_seq, 0-ended. A8 XY16; A and Y changed,
+; X kept.
+cz_make:
+        .a8
+        .i16
+        phx
+        ldy     #0
+        ldx     #0
+:       lda     s_csz,x                ; ESC [ 8 ;
+        sta     cz_seq,y
+        iny
+        inx
+        cpx     #4
+        bcc     :-
+        lda     sc_nrow
+        jsr     cz_dec
+        lda     #';'
+        sta     cz_seq,y
+        iny
+        lda     sc_ncol
+        jsr     cz_dec
+        lda     #'t'
+        sta     cz_seq,y
+        iny
+        lda     #0
+        sta     cz_seq,y
+        plx
+        rts
+
+; cz_dec: A (8 bits, 10-255: a size) in decimal into cz_seq at Y, no leading zero; Y past it. A8 XY16; A and X changed.
+cz_dec:
+        .a8
+        ldx     #0
+:       cmp     #100
+        bcc     :+
+        sbc     #100
+        inx
+        bra     :-
+:       pha
+        txa
+        beq     :+
+        ora     #'0'
+        sta     cz_seq,y
+        iny
+:       pla
+        ldx     #0
+:       cmp     #10
+        bcc     :+
+        sbc     #10
+        inx
+        bra     :-
+:       pha
+        txa
+        ora     #'0'
+        sta     cz_seq,y
+        iny
+        pla
+        ora     #'0'
+        sta     cz_seq,y
+        iny
+        rts
 
         .rodata
 s_clear:        .byte   $1B, "[H", $1B, "[2J", 0 ; (2.8) CON_CLEAR's, to COM1: home, then clear
+s_csz:          .byte   $1B, "[8;"     ; (2.12) the size report's start (cz_make)
 tens:           .dword  1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1
 TENS_LAST       = * - tens - 4

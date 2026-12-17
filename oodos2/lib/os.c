@@ -134,6 +134,22 @@ unsigned con_forget(void)
     return os_call(CON_FORGET, 0, 0, 0);
 }
 
+unsigned con_size(struct con_size *b)
+{
+    b->len = sizeof *b;
+    return osl_ptr(CON_SIZE, b, 0);
+}
+
+unsigned con_font(unsigned font, unsigned *was)
+{
+    return osl_a(CON_FONT, font, was);
+}
+
+unsigned con_cells(const struct con_cells *b)
+{
+    return osl_ptr(CON_CELLS, b, 0);
+}
+
 unsigned con_mode(unsigned mode, unsigned *was)
 {
     struct os_regs r;
