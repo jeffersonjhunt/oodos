@@ -638,6 +638,9 @@ k_ended:
         cpy     #.loword(k_procs) + K_PROCS * PR_SIZE
         bcc     @sh
 @give:  jsr     k_setfg
+        bit     term_up                ; (2.11, oodos issue 91) the screen's colours and an unfinished escape code
+        bpl     @orph                  ;   reset (TERM.BIN's)
+        jsl     TERM_BASE + OFH_ENTRY + TE_RESET
 @orph:  ;  The orphans' new parent: the nearest living ancestor that takes them, else OODOS's own.
         ldx     ke_rec
 @anc:   lda     a:PR_PARENT,x

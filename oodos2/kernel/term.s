@@ -5,8 +5,8 @@
 ; pages taken as the kernel's), and called by JSL through its header's entries (TE_, kernel.inc).
 ;
 ; What it does: a character, or a line (a run of bytes: CON_OUT's, CON_WRITE's line, as console.s's cw_copy hands it
-; over, one call a line) drawn on the screen (CR, LF, backspace and the tab move the cursor; the cursor's cell shown in
-; the cursor's colours); the screen scrolled, its top row kept in the scrollback first; CON_CLEAR's screen; and the
+; over, one call a line) drawn on the screen (CR, LF, backspace and the tab move the cursor; (2.11, oodos issue 91)
+; the escape codes of group 1 act, below; the cursor's cell shown in its colours swapped); the screen scrolled, its top row kept in the scrollback first; CON_CLEAR's screen; and the
 ; scrollback (console.s's head says how it works): its handles made at the start (TE_INIT), and what kbd.s's handler
 ; asked of it done, the view and its bar drawn (TE_RUN). The kernel keeps the rest: the console's state (sc_ on its
 ; direct page), its lock and waits, the calls, COM1's driver (every byte still goes there), the scrollback's keys
@@ -27,9 +27,9 @@
         .import __TBSS_RUN__, __TBSS_SIZE__
 
 ATTR_K          = $07                  ; the console's colours: light grey on black
-ATTR_CUR        = $70                  ; (2.8) the cursor's cell: the colours swapped
 ROWS            = 30
 COLS            = 80
+T_NUMS          = 16                   ; (2.11) the numbers an escape code keeps (t_p); each held to 9,999
 PITCH           = COLS * 2             ; a row's bytes: a character and its attribute a cell
 ATTR_BAR        = $31                  ; the bar's colours: black on cyan, by layer 1's PALOFS 1 (video.s's palette's
 ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red), the keys red
@@ -59,11 +59,13 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_cls               ; +28
         jml     f:te_run               ; +32
         jml     f:te_forget            ; +36
-        .res    OFH_SIZE - 40, 0       ; +40: reserved
+        jml     f:te_reset             ; +40: (oodos issue 91)
+        .res    OFH_SIZE - 44, 0       ; +44: reserved
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
+        .assert TE_RESET = 24, error, "TE_RESET"
 
         .segment "TBSS"
-t_ch:           .res    1              ; scr_putc's character
+t_ch:           .res    1              ; t_feed's byte
 t_tmp:          .res    2              ; scr_at's
 t_n:            .res    2              ; te_write's count
 sb_head:        .res    2              ; (2.10) the scrollback: the ring's next row, 0 to SB_ROWS - 1
@@ -87,6 +89,28 @@ sb_z:           .res    1              ;   sb_num's: bit 7, a digit said
 sb_dry:         .res    1              ;   sb_draw's: bit 7, the bar measured, not written (sb_cell)
 sb_ex:          .res    1              ;   sb_draw's: the cells too many for the row, taken from the gaps
 sb_g:           .res    1              ;   sb_draw's: a gap's width
+t_st:           .res    1              ; (2.11, oodos issue 91) the parser's state (TS_)
+t_osc:          .res    1              ;   bit 7: the string is ESC ]'s, which BEL ends too
+t_prv:          .res    1              ;   ESC ['s private marker (< to ?), 0 none
+t_bad:          .res    1              ;   bit 7: an intermediate byte, or a marker out of place: dropped at the end
+t_any:          .res    1              ;   bit 7: a number or a separator read
+t_np:           .res    1              ;   the number being read, 0 to T_NUMS - 1; T_NUMS past the last kept
+t_end:          .res    2              ;   the numbers' bytes (2 a number), once the final byte has come
+t_p:            .res    T_NUMS * 2     ;   the numbers, 0 if missing
+t_fg:           .res    1              ; the colours: the foreground (the palette's 0-15),
+t_bg:           .res    1              ;   the background,
+t_sgr:          .res    1              ;   bit 0 bright (SGR 1), bit 1 swapped (SGR 7)
+t_attr:         .res    1              ;   the characters' attribute (t_mk)
+t_erase:        .res    1              ;   the erased cells'
+t_sv:           .res    5              ; ESC 7's: the cursor's row and column, t_fg, t_bg and t_sgr
+t_hid:          .res    1              ; bit 7: the cursor hidden (ESC [ ? 25 l)
+t_shown:        .res    1              ; bit 7: the cursor's cell is shown swapped
+t_wrap:         .res    1              ; bit 7: a character was written in the last column, the cursor left there
+t_k:            .res    1              ; a count
+t_c0:           .res    1              ; scr_erase's columns, from
+t_c1:           .res    1              ;   and to (not erased)
+t_r0:           .res    1              ; t_rows's rows, from
+t_r1:           .res    1              ;   and to (not cleared)
 
         .segment "TCODE"
         .a8
@@ -127,23 +151,25 @@ te_ret:
         rtl
         .a8
 
-; te_init: the scrollback's handles made, then the cursor's cell shown.
+; te_init: the scrollback's handles made, (2.11) the default colours, then the cursor's cell shown.
 te_init:
         TENTER
+        jsr     t_dfc
+        jsr     t_unsave
         jsr     sb_init
         jsr     scr_show
         jmp     te_ret
 
-; te_putc: A (8 bits) on the screen, the cursor's cell moving with it.
+; te_putc: A (8 bits) on the screen (t_feed), the cursor's cell moving with it.
 te_putc:
         TENTER
         jsr     scr_hide
-        jsr     scr_putc
+        jsr     t_feed
         jsr     scr_show
         jmp     te_ret
 
-; te_write: X characters at [cw_p] (the kernel's direct page's: console.s's cw_copy) on the screen, the cursor's cell
-; moving with them.
+; te_write: X characters at [cw_p] (the kernel's direct page's: console.s's cw_copy) on the screen (t_feed), the
+; cursor's cell moving with them.
 te_write:
         TENTER
         stx     t_n
@@ -152,7 +178,7 @@ te_write:
 :       cpy     t_n
         bcs     :+
         lda     [cw_p],y
-        jsr     scr_putc
+        jsr     t_feed
         iny
         bra     :-
 :       jsr     scr_show
@@ -170,10 +196,30 @@ te_run:
         jsr     sb_do
         jmp     te_ret
 
-; te_forget: (2.10, CON_FORGET, interface 5) the scrollback emptied: nothing asked, back at the end if looking back,
-; and every line kept forgotten (the shell's CLEAR and ^L).
+; te_forget: (2.10, CON_FORGET, interface 5) the scrollback emptied (sb_forget: the shell's CLEAR and ^L).
 te_forget:
         TENTER
+        jsr     sb_forget
+        jmp     te_ret
+
+; te_reset: (2.11, oodos issue 91) the foreground program ended (sched.s's k_ended): the default colours, any
+; unfinished sequence ended, and the cursor shown if the program hid it.
+te_reset:
+        TENTER
+        stz     t_st
+        jsr     t_dfc
+        bit     t_hid
+        bpl     :+
+        stz     t_hid
+        bit     sc_on
+        bpl     :+
+        jsr     scr_show
+:       jmp     te_ret
+
+; sb_forget: (2.10) the scrollback emptied: nothing asked, back at the end if looking back, and every line kept
+; forgotten (CON_FORGET's, and (2.11) ESC [ 3 J's). A8 XY16; A changed.
+sb_forget:
+        .a8
         php
         sei
         lda     #0
@@ -187,7 +233,8 @@ te_forget:
         jsr     sb_live
 :       stz     sb_n
         stz     sb_head
-        jmp     te_ret
+        A8
+        rts
 
 ; sb_init: (2.10, video.s's until 2.11) the scrollback's handles made: the ring of the lines kept (K_H_HIST, SB_ROWS
 ; rows, card memory alone: MEM_COPY fills it and reads it), the view (K_H_VIEW, 30 rows, the same) and the bar's text
@@ -234,50 +281,654 @@ sb_init:
 @ret:   rts
 
 ; --- the screen ----------------------------------------------------------------------------------------------------
-; scr_putc: A on the screen: CR, LF and backspace move the cursor, (2.11, oodos#89) and a tab to the next multiple of
-; 8, stopping at the last column, the cells it passes left as they are; other control characters show nothing. X and
-; Y kept, and A but for backspace.
-scr_putc:
-        cmp     #$0D
+; (2.11, oodos issue 91; the plan: the oocs wiki's "oodos-terminals", "Escape codes", group 1) What a program writes
+; goes through t_feed, a byte at a time: plain characters drawn in the current colours (t_attr); CR, LF, backspace and
+; the tab moving the cursor; and the escape codes of group 1, VT220's and xterm's forms, acted on: the cursor moved, the
+; screen or the line erased, the colours set (SGR), the cursor's place and colours saved and restored, the cursor shown
+; or hidden, the terminal reset. Any other sequence is read to its end and dropped (the plan's "Read and dropped"); the
+; parser's state is kept between calls, so a sequence may be split across writes. COM1 is sent every byte as it is, by
+; the kernel (console.s's cw_copy), whatever is done here.
+;
+; The last column: a character written there leaves the cursor on it (t_wrap), and only the next character goes to the
+; next line first; CR, LF, backspace, the tab and every move of the cursor end that, as a terminal's do.
+;
+; The colours: the numbers are ANSI's (1 red, 4 blue), the palette the PC's (1 blue, 4 red), so t_pc swaps bits 0 and 2.
+; A cell's attribute is its foreground low, its background high. Erased cells, and the row a scroll brings in, take the
+; background set and the foreground set (t_erase: not brightened by SGR 1, not swapped by SGR 7). The cursor's cell
+; shows its own colours swapped (scr_show, scr_hide), while the cursor is shown.
+
+TS_GND          = 0                    ; t_st, the parser's state: plain text,
+TS_ESC          = 1                    ;   after ESC,
+TS_ESCI         = 2                    ;   ESC and intermediates ($20-$2F): to the final byte, dropped,
+TS_CHS          = 3                    ;   ESC ( ) * or +: the byte after, dropped,
+TS_CSI          = 4                    ;   ESC [: numbers to the final byte ($40-$7E),
+TS_STR          = 5                    ;   ESC P, ] ^ or _: a string, to ESC \ (ESC ]'s to BEL too), dropped,
+TS_STRE         = 6                    ;   an ESC in a string
+
+; t_feed: A (8 bits) through the parser, onto the screen. A8 XY16; A changed, X and Y kept.
+t_feed:
+        phx
+        phy
+        jsr     t_do
+        ply
+        plx
+        rts
+
+t_do:
+        sta     t_ch
+        lda     t_st
+        bne     @seq
+        lda     t_ch
+        cmp     #$1B
+        beq     @esc
+        cmp     #' '
+        bcc     :+
+        jmp     t_char                 ; ($20-$FF: code page 437's, $80-$9F never controls)
+:       jmp     t_ctl
+@esc:   lda     #TS_ESC                ; a sequence started, or an unfinished one ended and another started
+        sta     t_st
+        rts
+@seq:   lda     t_ch
+        cmp     #$18                   ; CAN and SUB: an unfinished sequence ended
+        beq     @end
+        cmp     #$1A
+        beq     @end
+        lda     t_st
+        cmp     #TS_STR
+        bcc     @act
+        cmp     #TS_STRE
+        bne     @str
+        lda     t_ch                   ; ESC in a string: \ ends it; another byte ends it and goes on as after ESC
+        cmp     #'\'
+        beq     @end
+        lda     #TS_ESC
+        sta     t_st
+        bra     @seq
+@str:   lda     t_ch
+        cmp     #$1B
         bne     :+
+        lda     #TS_STRE
+        sta     t_st
+        rts
+:       cmp     #$07
+        bne     @ret
+        lda     f:c_bel                ; a BEL in a string isn't rung: the one a line counted (console.s's) taken back
+        beq     :+
+        dec     a
+        sta     f:c_bel
+:       bit     t_osc                  ;   and it ends ESC ]'s
+        bmi     @end
+        rts
+@act:   lda     t_ch
+        cmp     #$1B
+        beq     @esc
+        cmp     #' '
+        bcs     :+
+        jmp     t_ctl                  ; (a control inside a sequence acts, as on a terminal)
+:       lda     t_st
+        cmp     #TS_CSI
+        bne     :+
+        jmp     t_csi
+:       cmp     #TS_ESC
+        beq     t_esc
+        cmp     #TS_CHS
+        beq     @end
+        lda     t_ch                   ; TS_ESCI: to the final byte
+        cmp     #$30
+        bcc     @ret
+@end:   stz     t_st
+@ret:   rts
+
+; t_esc: the byte after ESC (t_ch).
+t_esc:
+        stz     t_st
+        lda     t_ch
+        cmp     #'['
+        beq     @csi
+        cmp     #'7'
+        bne     :+
+        jmp     t_save
+:       cmp     #'8'
+        bne     :+
+        jmp     t_rest
+:       cmp     #'c'
+        bne     :+
+        jmp     t_ris
+:       cmp     #']'
+        beq     @osc
+        cmp     #'P'
+        beq     @dcs
+        cmp     #'^'
+        beq     @dcs
+        cmp     #'_'
+        beq     @dcs
+        ldx     #TS_CHS
+        cmp     #'('
+        bcc     :+
+        cmp     #'+' + 1
+        bcc     @st
+:       ldx     #TS_ESCI
+        cmp     #$30
+        bcc     @st
+        rts                            ; (any other: the sequence dropped)
+@osc:   lda     #$80
+        bra     :+
+@dcs:   lda     #0
+:       sta     t_osc
+        ldx     #TS_STR
+@st:    txa
+        sta     t_st
+        rts
+@csi:   lda     #TS_CSI
+        sta     t_st
+        stz     t_prv
+        stz     t_bad
+        stz     t_any
+        stz     t_np
+        ldx     #T_NUMS * 2 - 1
+:       stz     t_p,x
+        dex
+        bpl     :-
+        rts
+
+; t_csi: a byte of ESC ['s (t_ch): a number's digit, ; or : between numbers, a private marker (< to ?) first, an
+; intermediate ($20-$2F), or the final byte, which acts (t_fin) unless the sequence is one to drop. DEL is passed over;
+; a byte from $80 ends the sequence, dropped.
+t_csi:
+        lda     t_ch
+        cmp     #$7F
+        bne     :+
+@rt:    rts
+:       bcc     :+
+        stz     t_st
+        rts
+:       cmp     #$40
+        bcs     @final
+        cmp     #$30
+        bcc     @bad                   ; an intermediate: the sequence dropped at its end
+        cmp     #$3A
+        bcc     @dig
+        cmp     #$3C
+        bcc     @sep
+        bit     t_any                  ; a marker: first, and once
+        bmi     @bad
+        sta     t_prv
+        lda     #$80
+        sta     t_any
+        rts
+@bad:   lda     #$80
+        sta     t_bad
+        rts
+@sep:   lda     #$80
+        sta     t_any
+        lda     t_np
+        cmp     #T_NUMS
+        bcs     @rt                    ; (past the last kept: read past)
+        inc     t_np
+        rts
+@dig:   lda     #$80
+        sta     t_any
+        lda     t_np
+        cmp     #T_NUMS
+        bcs     @ret
+        A16
+        and     #$00FF
+        asl     a
+        tax
+        lda     t_p,x
+        cmp     #1000
+        bcc     :+
+        lda     #9999                  ; (held to 9,999)
+        bra     @put
+:       asl     a
+        sta     t_tmp
+        asl     a
+        asl     a
+        adc     t_tmp                  ; x 10 (carry clear: less than 10,000)
+        sta     t_tmp
+        lda     t_ch
+        and     #$000F
+        adc     t_tmp
+@put:   sta     t_p,x
+        A8
+        rts
+@final: stz     t_st
+        bit     t_bad
+        bmi     @ret
+        lda     t_np                   ; the numbers given, 1 to T_NUMS (a missing one 0)
+        cmp     #T_NUMS
+        bcc     :+
+        lda     #T_NUMS - 1
+:       inc     a
+        asl     a
+        sta     t_end
+        stz     t_end + 1
+        lda     t_prv
+        beq     :+
+        cmp     #'?'
+        bne     @ret
+        jmp     t_decm
+:       ldx     #0
+@find:  lda     t_fin,x
+        beq     @ret                   ; (not group 1's: dropped)
+        cmp     t_ch
+        beq     @go
+        inx
+        bra     @find
+@go:    A16
+        txa
+        asl     a
+        tax
+        A8
+        jmp     (t_jmp,x)
+@end:   stz     t_st
+@ret:   rts
+
+; t_decm: ESC [ ? n h and l: 25 shows and hides the cursor; the others are dropped.
+t_decm:
+        ldx     #0
+@next:  cpx     t_end
+        bcs     @ret
+        A16
+        lda     t_p,x
+        inx
+        inx
+        cmp     #25
+        A8
+        bne     @next
+        lda     t_ch
+        cmp     #'l'
+        beq     :+
+        cmp     #'h'
+        bne     @ret
+        stz     t_hid
+        bra     @next
+:       lda     #$80
+        sta     t_hid
+        bra     @next
+@ret:   rts
+
+; The cursor's moves (t_fin's): each stops at the screen's edges, and ends a character's wait in the last column.
+c_up:   A16
+        jsr     t_one
+        eor     #$FFFF
+        inc     a
+        bra     c_vrel
+c_down: A16
+        jsr     t_one
+c_vrel: sta     t_tmp
+        lda     sc_row
+        and     #$00FF
+        clc
+        adc     t_tmp
+c_vabs: ldx     #ROWS
+        jsr     t_lim
+        sta     sc_row
+        stz     t_wrap
+        rts
+c_left: A16
+        jsr     t_one
+        eor     #$FFFF
+        inc     a
+        bra     c_hrel
+c_right:
+        A16
+        jsr     t_one
+c_hrel: sta     t_tmp
+        lda     sc_col
+        and     #$00FF
+        clc
+        adc     t_tmp
+c_habs: ldx     #COLS
+        jsr     t_lim
+        sta     sc_col
+        stz     t_wrap
+        rts
+c_row:  A16                            ; d: to a row
+        jsr     t_one
+        dec     a
+        bra     c_vabs
+c_col:  A16                            ; G: to a column
+        jsr     t_one
+        dec     a
+        bra     c_habs
+c_pos:  A16                            ; H and f: to a row and a column
+        jsr     t_one
+        dec     a
+        ldx     #ROWS
+        jsr     t_lim
+        sta     sc_row
+        A16
+        lda     t_p + 2
+        bne     :+
+        inc     a
+:       dec     a
+        bra     c_habs
+
+; c_ed: ESC [ n J, the screen erased: 0 from the cursor to its end, 1 from its start to the cursor, 2 all of it (the
+; rows to the cursor's kept in the scrollback first, as CON_CLEAR's; the cursor stays), 3 the scrollback.
+c_ed:   .a8
+        stz     t_wrap
+        A16
+        lda     t_p
+        cmp     #4
+        A8
+        bcs     @ret
+        cmp     #0
+        beq     @end
+        cmp     #1
+        beq     @start
+        cmp     #2
+        beq     @all
+        jmp     sb_forget
+@all:   jsr     scr_keep
+        stz     t_r0
+        lda     #ROWS
+        sta     t_r1
+        jmp     t_rows
+@end:   lda     sc_col
+        sta     t_c0
+        lda     #COLS
+        sta     t_c1
+        jsr     scr_erase
+        lda     sc_row
+        inc     a
+        sta     t_r0
+        lda     #ROWS
+        sta     t_r1
+        jmp     t_rows
+@start: stz     t_r0
+        lda     sc_row
+        sta     t_r1
+        jsr     t_rows
+        bra     c_el1
+@ret:   rts
+
+; c_el: ESC [ n K, the line erased: 0 from the cursor to its end, 1 from its start to the cursor, 2 all of it.
+c_el:   .a8
+        stz     t_wrap
+        A16
+        lda     t_p
+        cmp     #3
+        A8
+        bcs     @ret
+        cmp     #1
+        beq     c_el1
+        stz     t_c0
+        cmp     #2
+        beq     @to
+        lda     sc_col
+        sta     t_c0
+@to:    lda     #COLS
+        sta     t_c1
+        jmp     scr_erase
+@ret:   rts
+c_el1:  stz     t_c0
+        lda     sc_col
+        inc     a
+        sta     t_c1
+        jmp     scr_erase
+
+; c_sgr: ESC [ n ; ... m, the colours: 0 the default, 1 and 22 bright on and off, 7 and 27 swapped on and off, 30-37
+; and 39 the foreground, 40-47 and 49 the background, 90-97 and 100-107 the bright ones; 38's and 48's numbers (5 and
+; one more, or 2 and three more) read past; the rest ignored.
+c_sgr:  .a8
+        ldx     #0
+@next:  A8
+        cpx     t_end
+        bcc     :+
+        jmp     t_mk
+:       A16
+        lda     t_p,x
+        inx
+        inx
+        cmp     #38
+        beq     :+
+        cmp     #48
+        bne     :++
+:       jmp     @ext
+:       cmp     #108
+        bcs     @next
+        A8                             ; (less than 108: the low byte)
+        cmp     #30
+        bcc     @low
+        cmp     #38
+        bcc     @fg
+        cmp     #39
+        beq     @fgd
+        cmp     #48
+        bcc     @bg
+        cmp     #49
+        beq     @bgd
+        cmp     #90
+        bcc     @next
+        cmp     #98
+        bcc     @fgb
+        cmp     #100
+        bcc     @next
+        sbc     #100                   ; 100-107 (carry set)
+        jsr     t_pcn
+        ora     #8
+        bra     @bgs
+@bg:    sbc     #40 - 1                ; (carry clear)
+        jsr     t_pcn
+@bgs:   sta     t_bg
+        bra     @next
+@fgb:   sbc     #90 - 1
+        jsr     t_pcn
+        ora     #8
+        bra     @fgs
+@fg:    sbc     #30 - 1
+        jsr     t_pcn
+@fgs:   sta     t_fg
+        bra     @next
+@fgd:   lda     #ATTR_K
+        bra     @fgs
+@bgd:   lda     #0
+        bra     @bgs
+@low:   cmp     #0
+        bne     :+
+        jsr     t_dfc
+        bra     @more8
+:       ldy     #1
+        cmp     #1
+        beq     @on
+        cmp     #22
+        beq     @off
+        ldy     #2
+        cmp     #7
+        beq     @on
+        cmp     #27
+        bne     @more8
+@off:   tya
+        eor     #$FF
+        and     t_sgr
+        bra     @sgr
+@on:    tya
+        ora     t_sgr
+@sgr:   sta     t_sgr
+@more8: jmp     @next
+        .a16
+@ext:   lda     t_p,x                  ; 38, 48: 5 and an index, or 2 and red, green and blue, read past
+        inx
+        inx
+        cmp     #5
+        beq     @skip1
+        cmp     #2
+        bne     @more
+        inx
+        inx
+        inx
+        inx
+@skip1: inx
+        inx
+@more:  jmp     @next
+
+; t_pcn: A (8 bits, 0-7, an ANSI colour) as the palette's, the PC's. A8 XY16; X kept.
+t_pcn:  .a8
+        phx
+        A16
+        and     #$0007
+        tax
+        A8
+        lda     t_pc,x
+        plx
+        rts
+
+; t_one: A (16 bits) the first number, 1 if it is 0 or missing. A16.
+t_one:  .a16
+        lda     t_p
+        bne     :+
+        inc     a
+:       rts
+
+; t_lim: A (16 bits, signed) held to 0 to X - 1, in A (8 bits) after. A16 in, A8 out.
+t_lim:  .a16
+        ora     #0
+        bpl     :+
+        lda     #0
+:       stx     t_tmp
+        cmp     t_tmp
+        bcc     :+
+        lda     t_tmp
+        dec     a
+:       A8
+        rts
+
+; t_dfc: the default colours, light grey on black, neither bright nor swapped; then t_mk. A changed.
+t_dfc:  .a8
+        lda     #ATTR_K
+        sta     t_fg
+        stz     t_bg
+        stz     t_sgr
+        ; (on into t_mk)
+
+; t_mk: t_attr, the characters' attribute, and t_erase, the erased cells', from t_fg, t_bg and t_sgr. A changed.
+t_mk:   .a8
+        lda     t_bg
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        sta     t_k
+        ora     t_fg
+        sta     t_erase
+        lda     t_sgr
+        lsr     a                      ; (bit 0: bright)
+        lda     t_fg
+        bcc     :+
+        ora     #8
+:       ora     t_k
+        sta     t_attr
+        lda     t_sgr
+        and     #2                     ; (bit 1: swapped)
+        beq     :+
+        lda     t_attr
+        jsr     t_swap
+        sta     t_attr
+:       rts
+
+; t_swap: A's two halves swapped. A8.
+t_swap: .a8
+        asl     a
+        adc     #$80
+        rol     a
+        asl     a
+        adc     #$80
+        rol     a
+        rts
+
+; t_save, t_rest: ESC 7 and ESC 8, the cursor's place and the colours kept, and put back (the screen's top left and
+; the default colours if none were kept). t_ris: ESC c, the reset: the default colours, the cursor shown, nothing
+; kept, the screen cleared (its rows kept in the scrollback first) and the cursor home.
+t_save: lda     sc_row
+        sta     t_sv
+        lda     sc_col
+        sta     t_sv + 1
+        ldx     #2
+:       lda     t_fg,x
+        sta     t_sv + 2,x
+        dex
+        bpl     :-
+        rts
+t_rest: lda     t_sv
+        sta     sc_row
+        lda     t_sv + 1
+        sta     sc_col
+        stz     t_wrap
+        ldx     #2
+:       lda     t_sv + 2,x
+        sta     t_fg,x
+        dex
+        bpl     :-
+        bra     t_mk
+t_ris:  stz     t_hid
+        jsr     t_dfc
+        jsr     t_unsave
+        jmp     scr_home
+
+; t_unsave: nothing kept for ESC 8: the top left, the default colours. A changed.
+t_unsave:
+        stz     t_sv
+        stz     t_sv + 1
+        lda     #ATTR_K
+        sta     t_sv + 2
+        stz     t_sv + 3
+        stz     t_sv + 4
+        rts
+        .assert t_bg = t_fg + 1 && t_sgr = t_fg + 2, error, "t_save: the colours together"
+
+; t_ctl: a control character, A: CR, LF, backspace and the tab move the cursor (each ending the last column's wait);
+; the rest do nothing (BEL is rung by the kernel).
+t_ctl:  cmp     #$0D
+        bne     :+
+        stz     t_wrap
         stz     sc_col
         rts
 :       cmp     #$0A
-        beq     scr_lf
-        cmp     #$08
         bne     :+
+        stz     t_wrap
+        jmp     scr_lf
+:       cmp     #$08
+        bne     :+
+        stz     t_wrap
         lda     sc_col
         beq     @none
         dec     sc_col
 @none:  rts
 :       cmp     #$09
-        bne     :+
-        lda     sc_col                 ; (2.11) a tab: to the next multiple of 8,
+        bne     @none
+        stz     t_wrap
+        lda     sc_col                 ; (2.11, oodos#89) a tab: to the next multiple of 8,
         ora     #7
         inc     a
         cmp     #COLS
-        bcc     @tab
+        bcc     :+
         lda     #COLS - 1              ;   or the last column, never on to the next line
-@tab:   sta     sc_col
-        lda     #$09
+:       sta     sc_col
         rts
-:       cmp     #' '
-        bcc     @none
-        phy
-        sta     t_ch
-        jsr     scr_at
+
+; t_char: t_ch on the screen in the current colours: first on to the next line if the last character was written in
+; the last column; then the cursor a column on, or, in the last column, left there.
+t_char: bit     t_wrap
+        bpl     :+
+        stz     t_wrap
+        stz     sc_col
+        jsr     scr_lf
+:       jsr     scr_at
         lda     t_ch
         sta     [sc_cur]
         ldy     #1
-        lda     #ATTR_K
+        lda     t_attr
         sta     [sc_cur],y
-        ply
-        inc     sc_col
         lda     sc_col
-        cmp     #COLS
-        bcc     @none
-        stz     sc_col                 ; past the last column: on to the next line
-        ; (on into scr_lf)
+        cmp     #COLS - 1
+        bcs     :+
+        inc     sc_col
+        rts
+:       lda     #$80
+        sta     t_wrap
+        rts
 
 ; scr_lf: the cursor down a line; on the last, the screen scrolled, (2.10) its top row kept first (sb_push). Looking
 ; back, layer 0 shows the view, so its VSCROLL is left at the view's 0 (sb_live puts the screen's back). A, X and Y
@@ -317,14 +968,33 @@ scr_lf:
         pla
         rts
 
-; scr_cls: (2.8, CON_CLEAR) if the screen is up, every row cleared and the cursor home, the scroll left where it is
-; (the screen's top row is still sc_top's). (2.10) The rows to the cursor's (its own if anything is on it) kept in the
-; scrollback first, as they show, the cursor's cell plain. A, X and Y kept.
+; scr_cls: (2.8, CON_CLEAR) if the screen is up, scr_home, the cursor's cell hidden meanwhile. A, X and Y kept.
 scr_cls:
         bit     sc_on
         bpl     @none
         pha
         jsr     scr_hide
+        jsr     scr_home
+        jsr     scr_show
+        pla
+@none:  rts
+
+; scr_home: the screen cleared and the cursor home, the scroll left where it is (the screen's top row is still
+; sc_top's); (2.10) the rows to the cursor's (its own if anything is on it) kept in the scrollback first (scr_keep), as
+; they show. A changed.
+scr_home:
+        jsr     scr_keep
+        stz     t_r0
+        lda     #ROWS
+        sta     t_r1
+        jsr     t_rows
+        stz     sc_col
+        stz     sc_row
+        stz     t_wrap
+        rts
+
+; scr_keep: (2.10) the rows to the cursor's (its own if anything is on it) kept in the scrollback. A changed.
+scr_keep:
         lda     sc_col
         cmp     #1                     ; (carry: the cursor's row has something on it)
         lda     sc_row
@@ -334,57 +1004,88 @@ scr_cls:
         and     #$00FF
         jsr     sb_push
         A8
-:       stz     sc_col
-        lda     #ROWS - 1
-        sta     sc_row
-:       jsr     scr_clear_row
-        dec     sc_row
-        bpl     :-
-        stz     sc_row
-        jsr     scr_show
-        pla
-@none:  rts
+:       rts
 
-; scr_hide, scr_show: (2.8) the cursor's cell in the console's colours, or in the cursor's (swapped), so the screen
-; shows where the next character goes. A, X and Y kept.
+; scr_hide, scr_show: (2.8) the cursor's cell in its own colours, or swapped, so the screen shows where the next
+; character goes: (2.11) shown only while the cursor isn't hidden (ESC [ ? 25 l: t_hid), and swapped only once
+; (t_shown). A, X and Y kept.
 scr_hide:
         pha
-        lda     #ATTR_K
-        bra     scr_attr
+        bit     t_shown
+        bpl     scr_r
+        stz     t_shown
+        bra     scr_swap
 scr_show:
         pha
-        lda     #ATTR_CUR
-scr_attr:
+        lda     t_hid
+        ora     t_shown
+        bmi     scr_r
+        lda     #$80
+        sta     t_shown
+scr_swap:
         phy
-        pha
         jsr     scr_at
-        pla
         ldy     #1
+        lda     [sc_cur],y
+        jsr     t_swap
         sta     [sc_cur],y
         ply
+scr_r:  pla
+        rts
+
+; t_rows: the screen's rows t_r0 to t_r1 - 1 cleared (scr_clear_row). sc_row kept; A changed.
+t_rows:
+        lda     sc_row
+        pha
+:       lda     t_r0
+        cmp     t_r1
+        bcs     :+
+        sta     sc_row
+        jsr     scr_clear_row
+        inc     t_r0
+        bra     :-
+:       pla
+        sta     sc_row
+        rts
+
+; scr_clear_row: the cursor's row erased (scr_erase). A, X and Y kept.
+scr_clear_row:
+        pha
+        stz     t_c0
+        lda     #COLS
+        sta     t_c1
+        jsr     scr_erase
         pla
         rts
 
-; scr_clear_row: the cursor's row, spaces in the console's colours. A, X and Y kept.
-scr_clear_row:
+; scr_erase: the cursor's row's cells from column t_c0 to t_c1 - 1, spaces in the erased cells' colours (t_erase).
+; A, X and Y kept.
+scr_erase:
         pha
         phy
         lda     sc_col
         pha
-        stz     sc_col
+        lda     t_c0
+        sta     sc_col
         jsr     scr_at
+        pla
+        sta     sc_col
+        lda     t_c1
+        sec
+        sbc     t_c0
+        beq     @done
+        bcc     @done
+        sta     t_k
         ldy     #0
 :       lda     #' '
         sta     [sc_cur],y
         iny
-        lda     #ATTR_K
+        lda     t_erase
         sta     [sc_cur],y
         iny
-        cpy     #PITCH
-        bcc     :-
-        pla
-        sta     sc_col
-        ply
+        dec     t_k
+        bne     :-
+@done:  ply
         pla
         rts
 
@@ -1146,6 +1847,15 @@ sb_num:
         rts
 
         .segment "TRODATA"
+; (2.11, oodos issue 91) ESC ['s final bytes that act, group 1's, and what each does (t_csi).
+t_fin:          .byte   "ABCDHfGdJKm", 0
+t_jmp:          .word   .loword(c_up), .loword(c_down), .loword(c_right), .loword(c_left), .loword(c_pos)
+                .word   .loword(c_pos), .loword(c_col), .loword(c_row), .loword(c_ed), .loword(c_el), .loword(c_sgr)
+        .assert (* - t_jmp) / 2 = 11, error, "t_jmp: one for each of t_fin's"
+; The ANSI colours (0 black, 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white) as the palette's, the PC's
+; (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 light grey): bits 0 and 2 swapped.
+t_pc:           .byte   0, 4, 2, 6, 1, 5, 3, 7
+
 ; (2.10) The scrollback's bar (sb_draw): its words, with SBC_KEY and SBC_TEXT for the keys' colours and back,
 ; SBC_WHERE for "N of M", SBC_ROWS for SB_ROWS, SBC_GAP and a width for a gap that narrows when the row is too
 ; short for the words (sb_draw); code page 437's arrows ($1E up, $1F down, $18 and $19 the small ones).

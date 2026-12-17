@@ -311,6 +311,8 @@ oo2_c816(STRESS "${PROGS_DIR}/stress.c")
 # printer) and ECHO.816 (keys echoed), test_oo2_wait's.
 oo2_c816(LINES "${PROGS_DIR}/lines.c")
 oo2_c816(ECHO "${PROGS_DIR}/echo.c")
+# (2.11, oodos issue 91) TERMT.816: the console's escape codes, test_oo2_call's.
+oo2_c816(TERMT "${PROGS_DIR}/termt.c")
 # (P6c) CARDW.816: the video and sound cards' calls by a script (their locks, replies and loads asleep, the bell during
 # a load), test_oo2_wait's.
 oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
@@ -395,7 +397,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ATTR FNTT ${CMDS})
+          ECHO CARDW STDT ATTR FNTT TERMT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 # (OODOS 2.9, the font manager) /System/Fonts, as oodos2/Makefile's card has it: oodos2/fonts/card.txt's fonts, each
@@ -496,7 +498,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel, (2.11) TERM.BIN and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816, the bundle TOOL.APP (ASM.816 as its COMMAND.816) and
 #                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -523,7 +525,7 @@ list(APPEND SYSCARD_DEPS "${OODOS_HLP}")
 list(APPEND SYSCARD_ARGS --fonts "${FONTS_BUILD}")    # (every card's, as the card make -C oodos2 card makes)
 list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/fonts.made")
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT TERMT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)

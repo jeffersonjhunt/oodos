@@ -16,6 +16,17 @@ release in Gitea; the cards are on the assets site.
   on the screen changes. Bank 1, the kernel's, has about 1.6 KB more free for what comes next (escape codes, more
   terminals). A card without `TERM.BIN`, or with one from another build, says so at boot and the console goes on at
   COM1 alone. Made by the kernel's own build; `make -C oodos2 card` and `tools/mksyscard.py` put it on the card.
+- **Escape codes on the screen** (oodos#91): the screen acts on the escape codes a program writes, in VT220's and
+  xterm's forms: moving the cursor, erasing the screen or a line, the colours (16, foreground and background, bright
+  and swapped), keeping and restoring the cursor, showing and hiding it, and the reset. Other sequences show nothing
+  instead of their bytes. The colours and an unfinished sequence are reset when the foreground program ends.
+  `ESC [ 2 J` keeps the screen's lines for looking back, as `CLS` does, and `ESC [ 3 J` forgets them. The list is in
+  the [Programmer's Guide](docs/oodos2-programmers-guide/03-function-reference.md#escape-codes). COM1 gets every byte
+  as before. The work is `TERM.BIN`'s: bank 1 grows by 9 bytes.
+- **The last column** (oodos#91): a character written in the 80th column leaves the cursor there, and the next goes on
+  to the next line, as on a terminal: a line of exactly 80 characters, then CR and LF, takes one row, not two.
+- **Two changes to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
+  escape codes act on the screen instead of showing, and the last column leaves the cursor there.
 
 ## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 

@@ -445,9 +445,68 @@ keys in the queue ([chapter 2](02-programs.md#how-a-program-ends)).
 **Control characters:** COM1 is sent every byte as it is. On the screen, CR moves to the line's start, LF down a line
 (the screen scrolls at its foot), backspace back one column (not past the first), and (from OODOS 2.11) a tab, `$09`,
 on to the next column that is a multiple of 8 (columns counted from 0), or to the last column if there is none, never
-to the next line; the cells it passes keep what they show. The other control characters, `$00-$1F` but those four
-(BEL among them), show nothing and don't move the cursor. A line past the 80th column goes on at the next. From OODOS 2.8 the screen shows its cursor, the cell where the next character goes, in
-the colours swapped.
+to the next line; the cells it passes keep what they show. BEL rings the bell. CAN (`$18`) and SUB (`$1A`) end an
+unfinished escape code, and ESC (`$1B`) starts one (below). The other control characters, `$00-$1F`, show nothing
+and don't move the cursor. `$20-$FF` are characters of code page 437: `$80-$9F` are never controls. From OODOS 2.8
+the screen shows its cursor, the cell where the next character goes, in the colours swapped.
+
+**The last column** (from OODOS 2.11): a character written in the 80th column leaves the cursor there, and the next
+character goes to the start of the next line first, as on a VT220 or xterm. So a line of exactly 80 characters
+followed by CR and LF takes one row, not two. CR, LF, backspace, the tab and the escape codes that move the cursor act
+from where it is: backspace there goes back to the 79th column. To 2.10 the cursor went on to the next line at once.
+
+<a id="escape-codes"></a>
+**Escape codes** (from OODOS 2.11): the screen acts on these, in the forms VT220 and xterm use, and COM1 is sent them
+as they are, so a terminal there does the same. `ESC` is `$1B`; *n* is a number in decimal; rows and columns count from
+1, the top left being row 1, column 1. A number left out counts as 0, and where 0 would mean nothing (a move, a place)
+as 1.
+
+| Sequence | What it does |
+|---|---|
+| `ESC [` *n* `A`, `B`, `C`, `D` | the cursor up, down, right or left *n* places (1 if none), stopping at the screen's edges |
+| `ESC [` *row* `;` *col* `H`, or `f` | the cursor to a place; 1 for either left out; held to the screen |
+| `ESC [` *n* `G` | the cursor to column *n* of its row |
+| `ESC [` *n* `d` | the cursor to row *n*, in its column |
+| `ESC [` *n* `J` | erase in the screen: 0 or none from the cursor to the end, 1 from the start to the cursor, 2 all of it, 3 the lines kept for looking back |
+| `ESC [` *n* `K` | erase in the line: 0 or none from the cursor to its end, 1 from its start to the cursor, 2 all of it |
+| `ESC [` *n* `;` ... `m` | the colours, below |
+| `ESC 7`, `ESC 8` | keep the cursor's place and the colours; put them back (the top left and the default colours if none were kept) |
+| `ESC [ ? 25 h`, `l` | show the cursor; hide it |
+| `ESC c` | reset: the default colours, the cursor shown, and the screen cleared with the cursor at the top left |
+
+Erased cells are spaces in the background colour set (and the foreground set, neither brightened nor swapped), and
+so is a row that comes in at the foot when the screen scrolls. `ESC [ 2 J` leaves the cursor where it is, and, as
+[`CON_CLEAR`](#os-0106) does, keeps the screen's lines down to the cursor's for looking back first; `ESC c` does the
+same and moves the cursor to the top left. The cursor's moves, the erases and `ESC 8` end the last column's wait.
+
+**The colours** (`m`), one or more numbers, each acting in turn:
+
+| Number | Sets |
+|---|---|
+| 0, or none | the default: light grey on black, not bright, not swapped |
+| 1, 22 | the foreground bright; not bright |
+| 7, 27 | the foreground and background swapped; not swapped |
+| 30-37, 39 | the foreground; its default |
+| 40-47, 49 | the background; its default |
+| 90-97, 100-107 | a bright foreground; a bright background |
+| 38, 48 | 256 colours (`5;`*n*) and direct colour (`2;`*r*`;`*g*`;`*b*): the numbers after them are read past, and nothing changes |
+| any other | nothing |
+
+The colours are numbered as ANSI numbers them: 0 black, 1 red, 2 green, 3 yellow (brown, not bright), 4 blue, 5
+magenta, 6 cyan, 7 white (light grey, not bright). The screen's palette numbers them as the PC does (1 blue, 4 red), so
+OODOS swaps them: a program uses ANSI's numbers.
+
+**Read and dropped:** any other `ESC [` sequence, to its final byte (`$40-$7E`), including those with a mark other
+than `?` after the `[` or with bytes from `$20-$2F` before the final; `ESC P`, `ESC ]`, `ESC ^` and `ESC _`, to
+`ESC \` (`ESC ]` ends at BEL too, which then doesn't ring); `ESC (`, `ESC )`, `ESC *` and `ESC +` with the byte after
+them; and `ESC` with any other byte. A sequence keeps at most 16 numbers, each held to 9,999; the rest are read past.
+
+**What a program can rely on:** a sequence written in one [`CON_WRITE`](#os-0101), with no LF in it and within 256
+characters, is never split by another program's output on the screen. A sequence may be split across writes. The
+colours and an unfinished sequence belong to the console, not the program: when the foreground program ends they are
+reset (the default colours, no sequence under way, and the cursor shown if the program hid it), so the shell, or the
+program that ran it, starts plain. Escape codes written while a program holds the display ([`VID_OPEN`](#os-1001))
+reach COM1 alone, as all console output does then.
 
 <a id="os-0100"></a>
 ### $0100 CON_OUT: a character to the console

@@ -221,6 +221,7 @@ TE_WRITE        = 8                    ;   X characters at [cw_p] on the screen
 TE_CLS          = 12                   ;   CON_CLEAR's screen: cleared, the rows kept in the scrollback first
 TE_RUN          = 16                   ;   what the scrollback's keys asked for, done (sb_run)
 TE_FORGET       = 20                   ;   CON_FORGET's: the scrollback emptied
+TE_RESET        = 24                   ;   (oodos issue 91) the foreground program ended: the colours and the parser reset
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -639,6 +640,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
 .global kb_event, con_clear                                              ; (2.8) kbd.s, console.s
 .global sb_run, sb_off, sb_up, sb_req, sb_end, sb_back, con_forget       ; (2.10) console.s: the scrollback
+.global c_bel                                                               ; (2.11) console.s, for term.s
 .global sb_wheel                                                         ; (2.10) kbd.s: the wheel's, for input.s
 .globalzp sb_bar
 .global dp_kind, dp_nosl                                                 ; (2.10) dp.s, for console.s
