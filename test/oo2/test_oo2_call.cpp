@@ -12,7 +12,8 @@
  * The cases: the C program's output on COM1 and the screen (its versions, (OODOS 2.10) the cards OS_CARDS gives, a
  * card each module answers for, and its block's room and entry size, three numbers with no function and their
  * E_NOFUNC, a call through a pointer with its direct page where the kernel put it, a string of control characters,
- * the status with no key, two keys typed on COM1), its exit code, (2.11) tabs echoed by ECHO on the screen, the caller's state kept in its record while it
+ * the status with no key, two keys typed on COM1), its exit code, (2.11) tabs echoed by ECHO on the screen, (2.11) the
+ * escape codes TERMT writes, the screen's cells as a VT220 or xterm shows them, the caller's state kept in its record while it
  * waits in a call, and everything its ID held freed after; the assembly program's, which ends by RTL; Break ending a
  * program in its own code and in a call's wait; BRK ending one. No figure here is incidental: the exit codes, E_
  * codes, versions and block lengths are the interface's (os.inc), the process ID the shell's child's (3), the memory
@@ -259,6 +260,124 @@ TEST(a_printed_tab_moves_the_screens_cursor_to_the_next_multiple_of_8_and_stops_
         std::printf("  no tabbed row in:\n%s\n", screen.c_str());
     CHECK(screen.find("\n" + row + "\nn\necho: done\n") != std::string::npos);
     REQUIRE(prompt(m));
+}
+
+TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xterm_does)
+{
+    // (2.11, oodos#91) TERMT.816 (progs/termt.c) writes group 1's escape codes, each to a place of its own; the cells
+    // (character, and attribute: the foreground low, the background high, in the palette's PC order, ANSI's 1 red
+    // being its 4 and ANSI's 4 blue its 1) are what a VT220 or xterm shows there: erased cells in the background set,
+    // the cursor's moves held at the edges, a character in the last column leaving the cursor there for the next. COM1
+    // is sent the codes as they are. Then, the program ended with colours set, its cursor hidden and a sequence
+    // unfinished, the shell's prompt is plain and its cursor shown.
+    Run m;
+    REQUIRE(m.start("/System/Commands/TERMT.816", "termt: done\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(m.said("\x1b[38;5;196;33mq\x1b[48;2;1;2;3;45mw\x1b[mz"));
+
+    constexpr uint8_t VIDEO_MODULE = 9;
+    constexpr uint16_t K_H_TEXT = 0x42; // kernel.inc's
+    constexpr unsigned ROWS = 30, COLS = 80;
+    ooe::emu::DpCard *card = m.rig.dp_card(VIDEO_MODULE);
+    REQUIRE(card != nullptr);
+    const unsigned top = m.rig.peek_physical(0xF900 + label(m, "sc_top")); // the surface's row at the screen's top
+    const std::vector<uint8_t> text = card->handle_read(K_H_TEXT, 0, ROWS * COLS * 2);
+    REQUIRE(text.size() == ROWS * COLS * 2);
+    auto at = [&](unsigned y, unsigned x) { return ((top + y) % ROWS * COLS + x) * 2; };
+    auto row = [&](unsigned y) {
+        std::string s;
+        for (unsigned x = 0; x < COLS; ++x)
+            s += static_cast<char>(text[at(y, x)]);
+        return s;
+    };
+    bool shown = false;
+    auto dump = [&] {
+        if (shown)
+            return;
+        shown = true;
+        for (unsigned y = 0; y < ROWS; ++y)
+        {
+            std::printf("  %2u |", y);
+            for (unsigned x = 0; x < COLS; ++x)
+                std::printf("%c", text[at(y, x)] >= 0x20 && text[at(y, x)] < 0x7F ? text[at(y, x)] : '.');
+            std::printf("|\n");
+        }
+    };
+    // Cells x0 to x1 of row y: the character c and the attribute a.
+    auto cells = [&](unsigned y, unsigned x0, unsigned x1, char c, uint8_t a) {
+        for (unsigned x = x0; x <= x1; ++x)
+            if (text[at(y, x)] != static_cast<uint8_t>(c) || text[at(y, x) + 1] != a)
+            {
+                std::printf("  cell (%u, %u): '%c' %02X, not '%c' %02X\n", y, x, text[at(y, x)], text[at(y, x) + 1], c,
+                            a);
+                dump();
+                return false;
+            }
+        return true;
+    };
+    auto says = [&](unsigned y, unsigned x, const std::string &s, uint8_t a) {
+        for (unsigned i = 0; i < s.size(); ++i)
+            if (!cells(y, x + i, x + i, s[i], a))
+                return false;
+        return true;
+    };
+    constexpr uint8_t PLAIN = 0x07;
+
+    // Erase all, the cursor kept; erase to the cursor on cyan (3), the rest of row 1 kept.
+    CHECK(says(4, 39, "k", PLAIN));
+    CHECK(cells(0, 1, 78, ' ', 0x37));
+    CHECK(cells(1, 0, 2, ' ', 0x37));
+    CHECK(says(1, 3, "X", PLAIN));
+    // The moves, and the edges: Z held to the last column, Y back at the first column of the same row.
+    CHECK(says(2, 4, "A", PLAIN));
+    CHECK(says(4, 5, "B", PLAIN));
+    CHECK(says(4, 8, "DC", PLAIN));
+    CHECK(says(3, 9, "E", PLAIN));
+    CHECK(says(3, 19, "F", PLAIN));
+    CHECK(says(6, 20, "G", PLAIN));
+    CHECK(says(0, 79, "Z", PLAIN));
+    CHECK(says(0, 0, "Y", PLAIN));
+    CHECK(cells(1, 4, 79, ' ', PLAIN)); // (Y not on the row after Z's)
+    // The colours: red; bright; on blue; swapped; reset; bright green on bright yellow; the defaults; yellow, 256
+    // colours read past; on magenta, direct colour read past; reset.
+    const std::string sgr = "Rrbvnxdqwz";
+    const uint8_t want[] = {0x04, 0x0C, 0x1C, 0xC1, PLAIN, 0xEA, PLAIN, 0x06, 0x56, PLAIN};
+    for (unsigned i = 0; i < sgr.size(); ++i)
+        CHECK(cells(9, i, i, sgr[i], want[i]));
+    // Erase in the line: on green (2) to its end, and from its start; all of it on red (4).
+    CHECK(says(11, 0, "abc", PLAIN));
+    CHECK(cells(11, 3, 79, ' ', 0x27));
+    CHECK(cells(12, 0, 4, ' ', 0x27));
+    CHECK(says(12, 5, "pqrst", PLAIN));
+    CHECK(cells(13, 0, 79, ' ', 0x47));
+    // Save and restore: the place and the colours (magenta, 5).
+    CHECK(says(15, 29, "SU", 0x05));
+    CHECK(says(7, 0, "t", PLAIN));
+    // Erase to the screen's end on blue (1), under what came after.
+    CHECK(says(16, 0, "keep ", PLAIN));
+    CHECK(cells(16, 5, 79, ' ', 0x17));
+    CHECK(cells(17, 0, 79, ' ', 0x17));
+    // The last column: a full row, then "next" on the next, no blank row between; past it, on at the next row.
+    std::string digits;
+    for (unsigned i = 0; i < COLS; ++i)
+        digits += static_cast<char>('0' + i % 10);
+    CHECK(says(18, 0, digits, PLAIN));
+    CHECK(says(19, 0, "next", PLAIN));
+    CHECK(cells(19, 4, 79, ' ', 0x17));
+    CHECK(says(21, 75, "abcde", PLAIN));
+    CHECK(says(22, 0, "fgh", PLAIN));
+    CHECK(says(24, 0, "termt: done", PLAIN));
+    // The program's end: its colours and its unfinished sequence gone, the prompt plain, its cursor shown (the cell
+    // after it, blue behind from the erase, swapped).
+    unsigned y = 25;
+    while (y < ROWS && row(y).find(PROMPT) == std::string::npos)
+        ++y;
+    if (y == ROWS)
+        dump();
+    REQUIRE(y < ROWS);
+    const unsigned x = static_cast<unsigned>(row(y).find(PROMPT));
+    CHECK(says(y, x, PROMPT, PLAIN));
+    CHECK(cells(y, x + static_cast<unsigned>(PROMPT.size()), x + static_cast<unsigned>(PROMPT.size()), ' ', 0x71));
 }
 
 // ---- a program in assembly -----------------------------------------------------------------------------------

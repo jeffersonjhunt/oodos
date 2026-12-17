@@ -459,6 +459,29 @@ it is, as before, so a terminal there shows tabs as it always did; the Tab key, 
 control characters are as they were. Why: a file with tabs, typed with `TYPE`, now lines up on the screen as it does on
 a terminal.
 
+**Escape codes act on the screen, from 2.11** (the owner, 2026-12-16, oodos#91: "yes to all three", the plan's
+escape codes as listed and its two changes to the freeze). A change to what 2.0 froze, the console's control
+characters ([the Programmer's Guide](oodos2-programmers-guide/03-function-reference.md#escape-codes)), chosen as an
+exception to "only grow" above. **What changed:** an escape sequence a program writes to the console is acted on by
+the screen, in the forms VT220 and xterm use: the cursor's moves, erasing in the screen and the line, the colours, the
+cursor's place and colours kept and put back, the cursor shown and hidden, and the reset (group 1 of the plan, the
+Programmer's Guide's list); any other sequence is read to its end and shows nothing. To 2.10 the screen showed the
+bytes after `ESC` as characters (`ESC [ 2 J` as `[2J`). The colours and an unfinished sequence are reset when the
+foreground program ends. **What didn't:** COM1 is sent every byte as it is, as before, so a terminal there acts on the
+codes as it always did; plain text shows as it did, in light grey on black; the kernel's own console for its boot lines
+and a fault's report is as it was. Why: a program can then draw on the screen as it does on a terminal, with one
+stream for both.
+
+**A character in the last column leaves the cursor there, from 2.11** (the owner, 2026-12-16, oodos#91: "a character in
+the last column leaves the cursor there, and the next character goes to the next line"). A change to what 2.0 froze,
+the console's screen ([the Programmer's Guide](oodos2-programmers-guide/03-function-reference.md#group-01-the-console)),
+chosen as an exception to "only grow" above. **What changed:** a character written in the 80th column leaves the
+cursor on that column, and the next character goes to the start of the next line first; CR, LF, backspace, the tab and
+the cursor's moves act from the 80th column (backspace goes to the 79th). To 2.10 the cursor went to the next line at
+once, so a line of exactly 80 characters followed by CR and LF left a blank row after it. **What didn't:** COM1, and a
+line shorter or longer than 80 characters, which shows as before. Why: VT220 and xterm do it so, and a program that
+writes a full row then CR and LF, as one does on a terminal, gets one row, not two.
+
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by

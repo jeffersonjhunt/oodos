@@ -15,8 +15,8 @@
 ; to the bottom is cleared.
 ;
 ; (2.11, oodos issue 90) The screen's drawing is TERM.BIN's (term.s), a file on the card the kernel loads at boot into
-; bank 3 (fs.s's term_load): the characters and controls, the scrolling, the cursor's cell, CON_CLEAR's screen and the
-; scrollback below, its looking back drawn too. The kernel hands it a line at a time: k_putc's character, or a console
+; bank 3 (fs.s's term_load): the characters and controls, (oodos issue 91) the escape codes and the colours, the
+; scrolling, the cursor's cell, CON_CLEAR's screen and the scrollback below, its looking back drawn too. The kernel hands it a line at a time: k_putc's character, or a console
 ; write's line whole (cw_copy, one call). What stays here: the console's state (sc_, on the direct page), its lock and
 ; waits, the calls, COM1's driver (every byte still goes there unchanged), the scrollback's asking (kbd.s), and the
 ; plain console (scr_putc below), which draws the boot's lines before TERM.BIN is loaded and a fault's report.

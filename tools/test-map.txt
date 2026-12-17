@@ -126,6 +126,7 @@ test/oo2/progs/fntt.c            font
 test/oo2/progs/devt.c            dev wait scrollback
 test/oo2/progs/memt.c            memory
 test/oo2/progs/ctest.c           call
+test/oo2/progs/termt.c           call
 test/oo2/progs/fstest.c          fs cpm io
 test/oo2/progs/asm816.s          run
 test/oo2/progs/two*.c            run
