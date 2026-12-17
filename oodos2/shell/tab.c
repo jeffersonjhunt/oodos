@@ -170,13 +170,14 @@ static unsigned bel(unsigned len)
     return len;
 }
 
-unsigned sh_tab(char *line, unsigned len, int again, int *listed)
+unsigned sh_tab(char *line, unsigned len, int again, int *listed, unsigned *kept)
 {
     unsigned i, start, wstart, p, n = 0, quotes = 0, q = 0, d;
     int quoted, quote = 0;
     char last;
 
     *listed = 0;
+    *kept = len;
     for (i = 0; i < len; i++)
         if (line[i] == '"') {
             quotes++;
@@ -258,10 +259,7 @@ unsigned sh_tab(char *line, unsigned len, int again, int *listed)
         return bel(len);
     for (d = 0; d < len && d < n && nb[d] == line[d]; d++)
         ;
-    for (i = d; i < len; i++)
-        out("\b \b");
-    for (i = d; i < n; i++)
-        outc(nb[i]);
+    *kept = d;                              /* (oodos#108) the editor draws the change, across the screen's rows */
     memcpy(line, nb, n);
     return n;
 }
