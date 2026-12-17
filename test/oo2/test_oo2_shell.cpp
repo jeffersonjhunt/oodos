@@ -16,7 +16,8 @@
  * items and flags set on a file, for INFO). What is checked is what the shell and its commands say, never an address or
  * a size. (OOShell 12) STATUS's uptime arithmetic, oodos2/shell/uptime.c, is compiled into this test for the host too.
  * (OOShell 14, OODOS 2.10) CARDS: the cards and their firmware against the machine as the bus answers, and an unknown
- * feature bit (the kernel's read of it patched) shown by -v.
+ * feature bit (the kernel's read of it patched) shown by -v. (OOShell 15, OODOS 2.12) MODE: the card's screen modes,
+ * and the console in another.
  */
 
 #include "kernel_rig.h"
@@ -186,7 +187,7 @@ namespace
                "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 14\r\n"
+               "OOShell 15\r\n"
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     6      $10 Video      4\r\n"
@@ -1812,4 +1813,86 @@ TEST(a_feature_bit_oodos_doesnt_know_is_shown_by_cards_v_as_a_bit)
     CHECK(has(o, "  $B    USB           2      1.1       Caps Lock\r\n"));
     o = m.com1("CARDS -v");
     CHECK(has(o, "$B USB:    ID $B2, firmware 1.1, features $41 (bit 0 Caps Lock, bit 6)\r\n"));
+}
+
+// ---- (OOShell 15, OODOS 2.12, oodos#121) MODE: the console in another screen mode ------------------------------------
+
+// The done-when, from Startup as the owner asked (2026-12-17): a Startup holding a mode the card hasn't, then
+// MODE 800x600, then a line after; the boot says the bad one in a line and goes on, and comes up at 100 x 37 in the
+// built-in 8x16, the shell using the whole width (a line of 100 on one row). MODE lists the card's 640x480 and
+// 800x600, the console's marked; MODE 0 brings back 80 x 30, a long line cut off; MODE with 800x600's number goes
+// back. Guards the size left at 80 x 30, the card's mode or the layer's registers left behind, the shell's width not
+// following, and a Startup stopped by MODE.
+TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
+{
+    Shell m;
+    ooe::emu::DpCard *card = m.rig.dp_card(9);
+    REQUIRE(card != nullptr);
+    auto reg = [&](unsigned r) { return unsigned{card->peek(r)} | unsigned{card->peek(r + 1)} << 8; };
+    auto frames = [&] {
+        const uint64_t f = m.rig.session().video_frames();
+        while (m.rig.session().video_frames() < f + 3)
+            m.rig.run_for(ms(5));
+    };
+    // Layer 0's text as it shows, a string a row (its MAP surface at its columns and rows, from its top row).
+    auto screen = [&] {
+        const unsigned c = card->peek(0x1C), r = card->peek(0x1D), h = card->peek(0x1B);
+        const std::vector<uint8_t> map = card->handle_read(static_cast<uint16_t>(reg(0x11)), 0, size_t{c} * 2 * r);
+        REQUIRE(map.size() == size_t{c} * 2 * r);
+        const unsigned top = (reg(0x17) & 0x3FF) / h;
+        std::vector<std::string> v;
+        for (unsigned y = 0; y < r; ++y)
+        {
+            std::string t;
+            for (unsigned x = 0; x < c; ++x)
+                t += static_cast<char>(map[((top + y) % r) * c * 2 + x * 2]);
+            v.push_back(t);
+        }
+        return v;
+    };
+    m.com1("ECHO MODE 1x1 > /System/Startup");
+    m.com1("ECHO MODE 800x600 >> /System/Startup");
+    m.com1("ECHO ECHO after >> /System/Startup");
+    m.rig.take_output();
+    m.out.clear();
+    REQUIRE(m.rig.type_usb(keys("REBOOT\r")));
+    REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
+    m.wait(ROOT, 60000);
+    CHECK(in_order(m.out, {"MODE: 1x1: not one of the card's modes (MODE lists them)\r\n", "after\r\n", ROOT}));
+    frames();
+    CHECK(m.rig.session().video_width() == 800);
+    CHECK(m.rig.session().video_height() == 600);
+    CHECK(card->peek(0x1C) == 100);
+    CHECK(card->peek(0x1D) == 37);
+    const std::string wide(85, 'w'); // "SYSTEM:/> ECHO " and 85: the command's 100 columns, one row; then the 85
+    m.com1("ECHO " + wide);
+    frames();
+    std::vector<std::string> rows = screen();
+    REQUIRE(rows.size() == 37);
+    CHECK(std::find(rows.begin(), rows.end(), ROOT + "ECHO " + wide) != rows.end());
+    CHECK(std::find(rows.begin(), rows.end(), wide + std::string(15, ' ')) != rows.end());
+
+    std::string o = m.com1("MODE");
+    CHECK(has(o, "\r\nMode  Screen     Refresh\r\n0     640x480    "));
+    const size_t big = o.find("     800x600    ");
+    REQUIRE(big != std::string::npos);
+    const size_t at = o.rfind("\r\n", big) + 2;
+    const std::string n = o.substr(at, big - at);
+    CHECK(reg(0x46) == std::stoul(n)); // SCREEN: 800x600's entry
+    CHECK(has(o, " Hz  (console)\r\n2 modes; the console 100 x 37\r\n"));
+
+    o = m.com1("MODE 0");
+    CHECK(o == "MODE 0\r\n" + ROOT);
+    frames();
+    CHECK(reg(0x46) == 0);
+    CHECK(m.rig.session().video_width() == 640);
+    CHECK(card->peek(0x1C) == 80);
+    CHECK(card->peek(0x1D) == 30);
+    rows = screen();
+    REQUIRE(rows.size() == 30);
+    CHECK(std::find(rows.begin(), rows.end(), std::string(80, 'w')) != rows.end()); // the 85 cut off at 80
+
+    o = m.com1("MODE " + n);
+    CHECK(o == "MODE " + n + "\r\n" + ROOT);
+    CHECK(reg(0x46) == std::stoul(n));
 }

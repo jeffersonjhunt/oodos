@@ -176,6 +176,15 @@ MOUNT WORK: WORK.OOF
 CD WORK:/
 ```
 
+It is also where the console's look is set for every start: a font and (OODOS 2.12) a screen mode, each a line
+([`FONT`](03-commands.md#sh-font), [`MODE`](03-commands.md#sh-mode)):
+
+```
+; Startup: the console in 800 x 600, in Gohufont
+MODE 800x600
+FONT Gohufont
+```
+
 A line that fails says so and the next runs. `EXIT` in Startup ends the shell, which OODOS then starts again
 without Startup. Startup runs once a boot; when the shell is started again (after Break or `EXIT`), it doesn't.
 Change it with any program that writes files, or on a PC with the `oofs` tool ([chapter 4](04-making-a-card.md)).
