@@ -1,7 +1,12 @@
-; Ported from oo-1 v1.0.1 on 2026-12-02 as the OO-2's starting point. Where it differs from hw/kickoff.md, the
-; kickoff stands.
+; Ported from oo-1 v1.0.1 on 2026-12-02 as the OO-2's starting point. Where it differs from the owner's kickoff of
+; 2026-12-02, the kickoff stands.
 ;
-; Which parts are the OO-2's. The register map is rewritten with hw/design.md, batch by batch (hw/plans/spec.md):
+; The rule: a change that defines registers changes this file and hw/design.md in the same branch, and every name in
+; one is in the other's text, except the OOAP_ names past the module's own (OOAP, OOAP_ID, OOAP_ID_V1, OOAP_DEVICE):
+; they are ooap's contract (a), its contracts/host.md, not hw/design.md's (hw/design.md, "The OO-AP").
+;
+; Which parts are the OO-2's. The register map was rewritten with hw/design.md, batch by batch (the spec's six
+; batches, 2026-12-02):
 ;   - OO-2 (batch 1, 2026-12-02): the memory map and the clock, the first part below. Every name in it is in
 ;     hw/design.md's text. The windows (WIN0-WIN3, VEC, WIN0H-WIN3H, VECH, MAP), the window shadow (SHCTL-SHEXIT),
 ;     the window bits and the OO-1's aperture addresses are deleted.
@@ -18,12 +23,13 @@
 ;     rewritten in place, each headed so, at their OO-2 blocks (IO_BASE + ID x $1000, the OO-1's 128 bytes first): the
 ;     Apple IIe images (in flash pages), the serial card and its VIA (module 6), the USB card (B), the SD card (7), the
 ;     Disk II (C), the Console card (E), and the OO-AP (module 5, at the end, on the device protocol). Every name in
-;     them is in hw/design.md's text. IIE_CHARS_BLOCK, SD_ZP and the OO-1's USB_ID_V1, SD_ID_V1 and CONSOLE_ID_V1 are
-;     deleted. No part of this file is still the OO-1's.
+;     them is in hw/design.md's text, but the OO-AP's register and command names, which are ooap's contract (a).
+;     IIE_CHARS_BLOCK, SD_ZP and the OO-1's USB_ID_V1, SD_ID_V1 and CONSOLE_ID_V1 are deleted. No part of this file
+;     is still the OO-1's.
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; OO-2 (batch 1): the memory map (hw/design.md, "Memory"). One flat 24-bit map: the CPU's address is the physical
-; one in native mode. Decided by the owner, 2026-12-02 (hw/plans/spec.md, batch 1's dispositions).
+; one in native mode. Decided by the owner, 2026-12-02 (batch 1's dispositions).
 RAM_SIZE        = $1000000             ; 16 MB of RAM, the standard; the CPU sees $000000-$EFFFFF of it
 TOPMB           = $F00000              ; the top megabyte: ROM, I/O and the aperture; the RAM under it is DMA's only
 TOPMB_SIZE      = $100000
@@ -495,6 +501,10 @@ VIDEO_L0_TILE   = VIDEO_L0 + 3         ; 2 bytes, a handle
 VIDEO_L0_HSCROLL = VIDEO_L0 + 5        ; 2 bytes
 VIDEO_L0_VSCROLL = VIDEO_L0 + 7        ; 2 bytes
 VIDEO_L0_PALOFS = VIDEO_L0 + 9
+VIDEO_L0_CELLW  = VIDEO_L0 + $A        ; text: the cell's width, 4-16 (0: 8); oo-2 issue 16
+VIDEO_L0_CELLH  = VIDEO_L0 + $B        ; text: the cell's height, 4-32 (0: 16)
+VIDEO_L0_COLS   = VIDEO_L0 + $C        ; text: the columns, 1-255 (0: as many as fit)
+VIDEO_L0_ROWS   = VIDEO_L0 + $D        ; text: the rows, 1-255 (0: as many as fit)
 VIDEO_L1        = VIDEO + $20          ; layer 1, the same registers
 VIDEO_L1_CONFIG = VIDEO_L1 + 0
 VIDEO_L1_MAP    = VIDEO_L1 + 1
@@ -502,6 +512,10 @@ VIDEO_L1_TILE   = VIDEO_L1 + 3
 VIDEO_L1_HSCROLL = VIDEO_L1 + 5
 VIDEO_L1_VSCROLL = VIDEO_L1 + 7
 VIDEO_L1_PALOFS = VIDEO_L1 + 9
+VIDEO_L1_CELLW  = VIDEO_L1 + $A
+VIDEO_L1_CELLH  = VIDEO_L1 + $B
+VIDEO_L1_COLS   = VIDEO_L1 + $C
+VIDEO_L1_ROWS   = VIDEO_L1 + $D
 VIDEO_SPRIMG    = VIDEO + $40          ; 2 bytes: the sprite images' handle (an entry's offset x 256 into it)
 VIDEO_SPLASHSRC = VIDEO + $42          ; 2 bytes: the boot splash's image's handle
 VIDEO_APBASE    = VIDEO + $44          ; 2 bytes, read-only: the aperture's run in card memory, 64 KB units
@@ -531,7 +545,7 @@ VIDEO_IRQ_LINE  = $02                  ; IEN, ISR: the scan line LINE
 VIDEO_IRQ_COLLIDE = $04                ; IEN, ISR: sprite collision
 VIDEO_IRQ_ALL   = $07
 VIDEO_ST_VBLANK = $80                  ; STATUS: in vertical blank
-VIDEO_ST_SURFBAD = $40                 ; STATUS: a handle latched at the last vertical blank shows nothing
+VIDEO_ST_SURFBAD = $40                 ; STATUS: a latched handle or text layer's shape shows nothing
 VIDEO_SPLASH_ON = $01                  ; SPLASH: play it (clears itself at the end)
 VIDEO_SPR_FULL  = $01                  ; SPRCTL: an entry's byte 3 bit 7 makes that sprite full resolution
 VIDEO_SPRX_FULL = $80                  ; a sprite entry's byte 3 (X high) bit 7: full resolution, 640x480 units
@@ -561,6 +575,7 @@ VIDEO_BL_XOR    = $03
 VIDEO_BL_KEY    = $04
 VIDEO_BL_EXPAND = $08
 VIDEO_TX_TRANSP = $01                  ; DRAWTEXT's flags: no background
+VIDEO_TX_WIDTH  = $F8                  ;   bits 7-3: the glyphs' width, 1-16 (0: 8); oo-2 issue 16
 VIDEO_T_MEMORY  = $01                  ; SELFTEST's bits: card memory, the line buffers and palette, the draw engine
 VIDEO_T_LINES   = $02
 VIDEO_T_DRAW    = $04

@@ -17,7 +17,7 @@ It makes three things of its own: the **console's palette** (its first 16 entrie
 black), the **console's font** (carried in `BOOT.BIN`: from OODOS 2.8 OO Term 8x16, derived from Terminus Font,
 under the SIL Open Font License 1.1, and before it IBM VGA 8x16, the ROM's font, under CC BY-SA 4.0, which a build
 may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md); from OODOS 2.9 the font manager's `$0200`, and the console may take
-another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells, on layer 0. The console
+another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells (from OODOS 2.12 as many as its font gives: [`CON_SIZE`](03-function-reference.md#os-0109)), on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
 console is COM1's alone; the video group's version stays as it is (3) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.

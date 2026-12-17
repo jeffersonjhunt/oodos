@@ -165,6 +165,21 @@ Each function's number, registers, block, results, errors and meaning are its en
 `MEM_PAGE` and `MEM_BANK`), surfaces' and objects' numbering
 (`VID_SURF_FIRST`, `SND_OBJ_FIRST`), and the limits (question 10).
 
+**The console group's interface 6, from 2.12** (an addition: oodos#93, the plan's T2, the owner's "long lines are cut
+off", 2026-12-17). The screen's terminal takes its size from its font: the screen, 640 x 480, divided by the font's
+cell, never under 80 x 30. Added: [`$0109 CON_SIZE`](oodos2-programmers-guide/03-function-reference.md#os-0109), the
+terminal's size, cell and font, into a block (os.inc's `CSB_`, os.h's `struct con_size`);
+[`$010A CON_FONT`](oodos2-programmers-guide/03-function-reference.md#os-010a), the terminal's font, of any cell from
+4 x 4 to 8 x 16; [`$010B CON_CELLS`](oodos2-programmers-guide/03-function-reference.md#os-010b), a rectangle of cells
+written to the screen (`CCB_`, `struct con_cells`); and `CON_MODE`'s bit 1, `CNM_SIZE` (reserved until now), a size
+report, `ESC [ 8 ; rows ; cols t`, in the caller's input when the size changes; with their C wrappers `con_size`,
+`con_font` and `con_cells`. **What stays:** every existing call's numbers, registers, results and errors.
+[`FNT_CONSOLE`](oodos2-programmers-guide/03-function-reference.md#os-0504) sets only a font 8 wide, and its answer, and
+`FNT_INFO`'s `FNI_CONSOLE`, are always a font 8 wide (the built-in if the terminal's is narrower), so a program that
+draws in the console's font in 8 x 16 cells, as DRAWTEXT's font 0 does, still can; a font it sets now sets the rows
+too (OO Term 8 x 14: 80 x 34, where to 2.11 it showed 30 rows with a gap under each). A program that takes the display
+(`VID_OPEN`) gets the 80 x 30 text layer of 2.11, whatever the console's font.
+
 ### The errors ###
 
 [Chapter 1, "Errors"](oodos2-programmers-guide/01-the-system-call.md#errors). One set of 16-bit codes,

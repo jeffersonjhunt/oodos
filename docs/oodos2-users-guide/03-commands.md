@@ -547,9 +547,11 @@ Terminus), VGA (8x16, the IBM PC's, the console's to OODOS 2.7), Spleen (8x16), 
 `FONT family [WxH]` makes that font the **console's**: the screen changes at once, every character in it. A family's
 name is 1-31 characters and may hold spaces (`FONT OO Term`); the last word, if it is a size, is the size. A folder in
 `SYSTEM:/System/Fonts` named longer is said, and left out of the list. With no size, the family's 8x16,
-or if it hasn't one its tallest 8 wide (`FONT Gohufont` is Gohufont 8x14). The console's font must be 8 wide. A font
-shorter than 16 shows with blank lines under each row of text, since the screen's rows are 16 lines. `FONT OO Term`
-puts the built-in font back. The choice lasts until the machine restarts: to keep it, put the line in
+or if it hasn't one its tallest 8 wide (`FONT Gohufont` is Gohufont 8x14). From OODOS 2.12 the font may be any size
+on the card, and the **screen's size follows it**: a smaller font gives more columns and rows. Gohufont 6x11 gives 106
+columns and 43 rows, Fixed 8x13 80 by 36, OO Term 8x14 80 by 34; the built-in 8x16 gives 80 by 30. The lines on the
+screen stay, from the bottom up, as many as fit; with a wider font a line longer than the screen is cut off at its
+edge. `FONT OO Term` puts the built-in font back. The choice lasts until the machine restarts: to keep it, put the line in
 `/System/Startup` ([chapter 2](02-volumes-and-programs.md#startup)). A program that takes the whole screen gives it back in the console's
 font.
 
@@ -575,7 +577,7 @@ was (`FONT OO Term` first, to remove the console's).
 
 `FONT: SYSTEM:/System/Fonts: not found` (the card has no fonts); `FONT: path: not a PSF2 font` (a `.PSF` file that
 isn't one of 256 characters or more: it is left out of the list); `FONT: family WxH: not installed (FONT lists the
-fonts)`; `FONT: family WxH: the console needs a font 8 wide`; `FONT: family WxH: not a font OODOS loads` (a file the
+fonts)`; `FONT: family WxH: too small for the screen's cells, 4x4 at least`; `FONT: family WxH: not a font OODOS loads` (a file the
 system refuses); `FONT: family WxH: larger than the card's text cell, 8x16`; `FONT: family WxH: no such device (its
 card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FONT: file: not a font OODOS loads`
 (`-I` given a file that isn't a font); `FONT: family: a new family needs its licence (FONT -I file family
@@ -1317,7 +1319,7 @@ OOShell 14
 
 Interfaces:
   $00 System     6      $10 Video      3
-  $01 Console    5      $11 Sound      2
+  $01 Console    6      $11 Sound      2
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
   $04 Processes  3      $14 Serial     1

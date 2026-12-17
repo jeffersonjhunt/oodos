@@ -27,10 +27,9 @@
         .import __TBSS_RUN__, __TBSS_SIZE__
 
 ATTR_K          = $07                  ; the console's colours: light grey on black
-ROWS            = 30
-COLS            = 80
 T_NUMS          = 16                   ; (2.11) the numbers an escape code keeps (t_p); each held to 9,999
-PITCH           = COLS * 2             ; a row's bytes: a character and its attribute a cell
+; (2.12, oodos issue 93) The screen's size isn't fixed: t_ncol columns and t_nrow rows, each row t_pitch bytes (a
+; character and its attribute a cell), from the font's cell (te_size); 80 x 30 at the start.
 ATTR_BAR        = $31                  ; the bar's colours: black on cyan, by layer 1's PALOFS 1 (video.s's palette's
 ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red), the keys red
 
@@ -60,9 +59,11 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_run               ; +32
         jml     f:te_forget            ; +36
         jml     f:te_reset             ; +40: (oodos issue 91)
-        .res    OFH_SIZE - 44, 0       ; +44: reserved
+        jml     f:te_size              ; +44: (2.12, oodos issue 93)
+        jml     f:te_cells             ; +48
+        .res    OFH_SIZE - 52, 0       ; +52: reserved
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
-        .assert TE_RESET = 24, error, "TE_RESET"
+        .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32, error, "TE_RESET"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
@@ -80,8 +81,9 @@ sb_sh:          .res    2              ;   sb_copy's: the source's handle and ro
 sb_sr:          .res    2
 sb_dh:          .res    2              ;   the destination's handle and row,
 sb_dr:          .res    2
-sb_nr:          .res    2              ;   the rows
-sb_t:           .res    4              ;   sb_mul's product
+sb_nr:          .res    2              ;   the rows,
+sb_w:           .res    2              ;   (2.12) and each row's bytes copied (t_pitch, or less for te_size)
+sb_t:           .res    4              ;   sb_num's
 sb_v:           .res    2              ;   sb_show's line (from the oldest kept), sb_push's screen row
 sb_i:           .res    2              ;   sb_show's view row, sb_push's rows left
 sb_x:           .res    1              ;   sb_draw's attribute
@@ -111,6 +113,23 @@ t_c0:           .res    1              ; scr_erase's columns, from
 t_c1:           .res    1              ;   and to (not erased)
 t_r0:           .res    1              ; t_rows's rows, from
 t_r1:           .res    1              ;   and to (not cleared)
+t_ncol:         .res    2              ; (2.12, oodos issue 93) the screen's columns (16 bits: the high byte 0),
+t_nrow:         .res    2              ;   its rows,
+t_pitch:        .res    2              ;   a row's bytes, t_ncol x 2,
+t_cellh:        .res    2              ;   the cell's height in lines (VSCROLL's unit),
+t_th:           .res    2              ;   the text surface's handle (K_H_TEXT, or K_H_TEXT2 after a change of size)
+t_off:          .res    TZ_ROWS * 2    ;   each row of the surface's offset in it, row x t_pitch (scr_at)
+tz_c:           .res    2              ; te_size's: the new columns,
+tz_r:           .res    2              ;   rows,
+tz_skip:        .res    2              ;   the rows taken off the top (kept in the scrollback),
+tz_nh:          .res    2              ;   the new surface's handle,
+tz_n:           .res    2              ;   rows left to copy
+cc_col:         .res    2              ; (2.12) te_cells's: the rectangle (CCB_COL, CCB_ROW, CCB_W, CCB_H),
+cc_row:         .res    2
+cc_w:           .res    2
+cc_h:           .res    2
+cc_pit:         .res    2              ;   the buffer's pitch,
+cc_n:           .res    2              ;   the bytes a row written
 
         .segment "TCODE"
         .a8
@@ -154,6 +173,7 @@ te_ret:
 ; te_init: the scrollback's handles made, (2.11) the default colours, then the cursor's cell shown.
 te_init:
         TENTER
+        jsr     t_size0
         jsr     t_dfc
         jsr     t_unsave
         jsr     sb_init
@@ -216,6 +236,27 @@ te_reset:
         jsr     scr_show
 :       jmp     te_ret
 
+; te_size: (2.12, oodos issue 93; the plan: the oocs wiki's "oodos-terminals", T2) the font's cell tz_w x tz_h (each 4
+; at least) and its font tz_font (console.s's, font.s's fn_term set them, under the card's lock and the console's):
+; the screen's size worked out again, TZ_SCRW / tz_w columns and TZ_SCRH / tz_h rows, rounded down. The same size:
+; only the cell and the font change on the layer. Another: the screen laid out afresh in a new text surface (tz_go).
+; tz_bad's bit 7 if the card refused it (nothing changed), its bit 6 if the size changed. Layer 0's registers are
+; written only while no program holds the display (vd_owner): VID_CLOSE's con_regs writes them from the size then.
+te_size:
+        TENTER
+        jsr     tz_go
+        jmp     te_ret
+
+; te_cells: (2.12, CON_CELLS) the block at [cw_p] (CCB_: console.s's con_cells checked its length, and that the screen
+; is the console's): its rectangle of cells copied from its buffer to the screen, what falls past the screen's edges
+; left out; the cursor stays where it is, its cell shown after. Under the console lock.
+te_cells:
+        TENTER
+        jsr     scr_hide
+        jsr     tc_go
+        jsr     scr_show
+        jmp     te_ret
+
 ; sb_forget: (2.10) the scrollback emptied: nothing asked, back at the end if looking back, and every line kept
 ; forgotten (CON_FORGET's, and (2.11) ESC [ 3 J's). A8 XY16; A changed.
 sb_forget:
@@ -237,31 +278,24 @@ sb_forget:
         rts
 
 ; sb_init: (2.10, video.s's until 2.11) the scrollback's handles made: the ring of the lines kept (K_H_HIST, SB_ROWS
-; rows, card memory alone: MEM_COPY fills it and reads it), the view (K_H_VIEW, 30 rows, the same) and the bar's text
-; (K_H_BAR, cleared, so every cell is colour 0 and transparent, held through the aperture: sb_bar), then sb_up. A
-; refusal leaves the console without a scrollback, as before 2.10. A8 XY16; A, X and Y changed.
+; rows, card memory alone: the card's COPY fills it and reads it), the view (K_H_VIEW, the screen's shape, the same)
+; and the bar's text (K_H_BAR, cleared, so every cell is colour 0 and transparent, held through the aperture: sb_bar),
+; then sb_up. (2.12) The ring and the view are I8 surfaces, the ring SB_PITCH bytes wide, the widest screen's row, the
+; view the screen's (te_size makes it again); the bar is the largest screen's. A refusal leaves the console without a
+; scrollback, as before 2.10. A8 XY16; A, X and Y changed.
 sb_init:
         .a8
         .i16
         A16
-        lda     #K_H_HIST              ; MEM_ALLOC by hand: the ring is past 64 KB
-        sta     f:dp_cmd + DP_CR_ARGS
-        lda     #.loword(SB_ROWS * 160)
-        sta     f:dp_cmd + DP_CR_ARGS + 2
-        lda     #.hiword(SB_ROWS * 160)
-        sta     f:dp_cmd + DP_CR_ARGS + 4
-        lda     #0
-        sta     f:dp_cmd + DP_CR_ARGS + 6 ; (no flags, +7 0)
+        lda     #SB_PITCH
+        sta     sb_w
         A8
-        lda     #DP_MEM_ALLOC
-        ldx     #8
-        KCALL   kt_dp_hdr
-        KCALL   kt_vd_do
+        ldx     #K_H_HIST
+        ldy     #SB_ROWS
+        lda     #DP_MA_CLEAR
+        jsr     sb_salloc
         bcs     @ret
-        ldx     #K_H_VIEW
-        ldy     #SB_TEXT_SIZE
-        lda     #0
-        KCALL   kt_vd_alloc
+        jsr     sb_vmake
         bcs     @ret
         ldx     #K_H_BAR
         ldy     #SB_TEXT_SIZE
@@ -279,6 +313,40 @@ sb_init:
         lda     #$80
         sta     f:sb_up
 @ret:   rts
+
+; sb_vmake: (2.12) the view, an I8 surface of the screen's shape (t_pitch x t_nrow). Carry set if the card refused it.
+; A8 XY16; A, X and Y changed.
+sb_vmake:
+        A16
+        lda     t_pitch
+        sta     sb_w
+        A8
+        ldx     #K_H_VIEW
+        ldy     t_nrow
+        lda     #0
+        ; (on into sb_salloc)
+
+; sb_salloc: (2.12) SURF_ALLOC of handle X, an I8 surface sb_w bytes wide and Y rows, flags A (DP_MA_), sent and its
+; reply waited for (vd_do: nothing else may be under way). Carry set if refused. A8 XY16; A, X and Y changed.
+sb_salloc:
+        .a8
+        .i16
+        sta     f:dp_cmd + DP_CR_ARGS + 7
+        A16
+        txa
+        sta     f:dp_cmd + DP_CR_ARGS
+        lda     sb_w
+        sta     f:dp_cmd + DP_CR_ARGS + 2
+        tya
+        sta     f:dp_cmd + DP_CR_ARGS + 4
+        A8
+        lda     #VIDEO_FMT_I8
+        sta     f:dp_cmd + DP_CR_ARGS + 6
+        lda     #VIDEO_SURF_ALLOC
+        ldx     #8
+        KCALL   kt_dp_hdr
+        KCALL   kt_vd_do
+        rts
 
 ; --- the screen ----------------------------------------------------------------------------------------------------
 ; (2.11, oodos issue 91; the plan: the oocs wiki's "oodos-terminals", "Escape codes", group 1) What a program writes
@@ -561,7 +629,7 @@ c_vrel: sta     t_tmp
         and     #$00FF
         clc
         adc     t_tmp
-c_vabs: ldx     #ROWS
+c_vabs: ldx     t_nrow
         jsr     t_lim
         sta     sc_row
         stz     t_wrap
@@ -579,7 +647,7 @@ c_hrel: sta     t_tmp
         and     #$00FF
         clc
         adc     t_tmp
-c_habs: ldx     #COLS
+c_habs: ldx     t_ncol
         jsr     t_lim
         sta     sc_col
         stz     t_wrap
@@ -595,7 +663,7 @@ c_col:  A16                            ; G: to a column
 c_pos:  A16                            ; H and f: to a row and a column
         jsr     t_one
         dec     a
-        ldx     #ROWS
+        ldx     t_nrow
         jsr     t_lim
         sta     sc_row
         A16
@@ -623,18 +691,18 @@ c_ed:   .a8
         jmp     sb_forget
 @all:   jsr     scr_keep
         stz     t_r0
-        lda     #ROWS
+        lda     t_nrow
         sta     t_r1
         jmp     t_rows
 @end:   lda     sc_col
         sta     t_c0
-        lda     #COLS
+        lda     t_ncol
         sta     t_c1
         jsr     scr_erase
         lda     sc_row
         inc     a
         sta     t_r0
-        lda     #ROWS
+        lda     t_nrow
         sta     t_r1
         jmp     t_rows
 @start: stz     t_r0
@@ -659,7 +727,7 @@ c_el:   .a8
         beq     @to
         lda     sc_col
         sta     t_c0
-@to:    lda     #COLS
+@to:    lda     t_ncol
         sta     t_c1
         jmp     scr_erase
 @ret:   rts
@@ -902,9 +970,10 @@ t_ctl:  cmp     #$0D
         lda     sc_col                 ; (2.11, oodos#89) a tab: to the next multiple of 8,
         ora     #7
         inc     a
-        cmp     #COLS
+        cmp     t_ncol
         bcc     :+
-        lda     #COLS - 1              ;   or the last column, never on to the next line
+        lda     t_ncol                 ;   or the last column, never on to the next line
+        dec     a
 :       sta     sc_col
         rts
 
@@ -922,9 +991,10 @@ t_char: bit     t_wrap
         lda     t_attr
         sta     [sc_cur],y
         lda     sc_col
-        cmp     #COLS - 1
+        inc     a
+        cmp     t_ncol
         bcs     :+
-        inc     sc_col
+        sta     sc_col
         rts
 :       lda     #$80
         sta     t_wrap
@@ -938,7 +1008,7 @@ scr_lf:
         phy
         inc     sc_row
         lda     sc_row
-        cmp     #ROWS
+        cmp     t_nrow
         bcc     @done
         dec     sc_row                 ; the last row again,
         A16
@@ -947,7 +1017,7 @@ scr_lf:
         A8
         lda     sc_top
         inc     a
-        cmp     #ROWS
+        cmp     t_nrow
         bcc     :+
         lda     #0
 :       sta     sc_top                 ;   the surface's next row at the top,
@@ -955,12 +1025,7 @@ scr_lf:
         A16
         lda     sb_back
         bne     @view
-        lda     sc_top
-        and     #$00FF
-        asl     a
-        asl     a
-        asl     a
-        asl     a                      ; 16 lines a row
+        jsr     t_vs                   ;   (2.12) a row is t_cellh lines
         ldy     #VIDEO_L0_VSCROLL - VIDEO
         sta     [vb],y                 ; low byte, then the high one, which takes it
 @view:  A8
@@ -985,7 +1050,7 @@ scr_cls:
 scr_home:
         jsr     scr_keep
         stz     t_r0
-        lda     #ROWS
+        lda     t_nrow
         sta     t_r1
         jsr     t_rows
         stz     sc_col
@@ -1052,7 +1117,7 @@ t_rows:
 scr_clear_row:
         pha
         stz     t_c0
-        lda     #COLS
+        lda     t_ncol
         sta     t_c1
         jsr     scr_erase
         pla
@@ -1089,33 +1154,26 @@ scr_erase:
         pla
         rts
 
-; scr_at: sc_cur at the cursor's cell, the surface's row (sc_top + sc_row) mod 30. A, X and Y kept.
+; scr_at: sc_cur at the cursor's cell, the surface's row (sc_top + sc_row) mod t_nrow, (2.12) its offset t_off's. A,
+; X and Y kept.
 scr_at:
         pha
+        phx
         lda     sc_top
         clc
         adc     sc_row
-        cmp     #ROWS
+        cmp     t_nrow
         bcc     :+
-        sbc     #ROWS
+        sbc     t_nrow
 :       A16
         and     #$00FF
         asl     a
-        asl     a
-        asl     a
-        asl     a
-        asl     a                      ; x 32
-        sta     t_tmp
-        asl     a
-        asl     a                      ; x 128
-        clc
-        adc     t_tmp                  ; x 160, a row's bytes
-        sta     t_tmp
+        tax
         lda     sc_col
         and     #$00FF
         asl     a
         clc
-        adc     t_tmp
+        adc     t_off,x
         clc
         adc     sc_cells
         sta     sc_cur
@@ -1123,7 +1181,76 @@ scr_at:
         lda     sc_cells + 2
         adc     #0
         sta     sc_cur + 2
+        plx
         pla
+        rts
+
+; t_vs: (2.12) A (16 bits) layer 0's VSCROLL for the screen's top row: sc_top x t_cellh. A16 XY16; X and Y kept.
+t_vs:
+        .a16
+        phx
+        lda     sc_top
+        and     #$00FF
+        tax
+        lda     #0
+:       dex
+        bmi     :+
+        clc
+        adc     t_cellh
+        bra     :-
+:       plx
+        rts
+        .a8
+
+; t_cregs: (2.12) a text layer's CELLW, CELLH, COLS and ROWS, from register Y on: the screen's cell and size. A8
+; XY16; A and Y changed.
+t_cregs:
+        .a8
+        lda     f:sc_cw
+        sta     [vb],y
+        iny
+        lda     f:sc_ch
+        sta     [vb],y
+        iny
+        lda     t_ncol
+        sta     [vb],y
+        iny
+        lda     t_nrow
+        sta     [vb],y
+        rts
+
+; t_size0: (2.12, te_init) the size at the start, the kernel's (console.s: 80 x 30, 8 x 16 cells): its copies here,
+; the rows' offsets. A changed; X and Y kept.
+t_size0:
+        A16
+        lda     f:sc_ncol
+        sta     t_ncol
+        lda     f:sc_nrow
+        sta     t_nrow
+        lda     f:sc_pitch
+        sta     t_pitch
+        lda     f:sc_ch
+        sta     t_cellh
+        lda     f:sc_th
+        sta     t_th
+        A8
+        ; (on into t_mkoff)
+
+; t_mkoff: (2.12) t_off, each surface row's offset: row x t_pitch. A changed; X and Y kept.
+t_mkoff:
+        phx
+        A16
+        ldx     #0
+        lda     #0
+:       sta     t_off,x
+        clc
+        adc     t_pitch
+        inx
+        inx
+        cpx     #TZ_ROWS * 2
+        bcc     :-
+        A8
+        plx
         rts
 
 ; --- (2.10) the scrollback ------------------------------------------------------------------------------------------
@@ -1311,10 +1438,10 @@ sb_stop:
         plp
         rts
 
-; sb_push: A (16 bits, 1 to 30) rows from the screen's top kept in the scrollback, in order, if the card may be used
-; (sb_can; else they aren't kept): copied on the card into the ring, in a run or two (where the screen's surface or
-; the ring wraps), then the text surface held again (sb_host). Looking back, the view stays where it was, its lines
-; that many further back (to sb_n at most), new lines said on the bar. A16 XY16; A changed, X and Y kept.
+; sb_push: A (16 bits, 1 to t_nrow) rows from the screen's top kept in the scrollback, in order, if the card may be
+; used (sb_can; else they aren't kept): copied on the card into the ring (sb_put), then the text surface held again
+; (sb_host). Looking back, the view stays where it was, its lines that many further back (to sb_n at most), new lines
+; said on the bar. A16 XY16; A changed, X and Y kept.
 sb_push:
         .a16
         .i16
@@ -1322,16 +1449,39 @@ sb_push:
         phy
         sta     sb_i
         jsr     sb_can
-        bcc     :+
-        jmp     @ret
-:       jsr     sb_go
+        bcs     @ret
+        jsr     sb_go
+        jsr     sb_put
+        jsr     sb_host
+        bcs     @fail
+        lda     sb_back
+        beq     :+
+        jsr     sb_draw                ; (the bar's count and its new lines)
+:       jsr     sb_stop
+        bra     @ret
+@fail:  jsr     sb_stop
+        jsr     sb_live
+@ret:   ply
+        plx
+        rts
+
+; sb_put: sb_i rows from the screen's top copied on the card into the ring, in a run or two (where the screen's
+; surface or the ring wraps), each run's commands sent and counted (sb_k), not waited for; the ring's place and count
+; and the view's (sb_back) moved on. (2.12) A row of the ring is SB_PITCH bytes: a screen's row narrower than that
+; has the rest of its ring row filled with 0 (a blank, black cell), so a wider screen later shows it blank to the
+; right, and a narrower one cuts it off. The card in use (sb_go). A16 XY16; A, X and Y changed.
+sb_put:
+        .a16
+        .i16
+        lda     t_pitch
+        sta     sb_w
         lda     sc_top
         and     #$00FF
         sta     sb_v                   ; the screen's top row on its surface
 @run:   lda     sb_i
         bne     :+
-        jmp     @host
-:       lda     #ROWS                  ; a run: to the surface's end,
+        rts
+:       lda     t_nrow                 ; a run: to the surface's end,
         sec
         sbc     sb_v
         cmp     sb_i
@@ -1344,7 +1494,7 @@ sb_push:
         cmp     sb_nr
         bcs     :+
         sta     sb_nr
-:       lda     #K_H_TEXT
+:       lda     t_th
         sta     sb_sh
         lda     sb_v
         sta     sb_sr
@@ -1353,7 +1503,11 @@ sb_push:
         lda     sb_head
         sta     sb_dr
         jsr     sb_copy
-        lda     sb_head                ; the ring on,
+        lda     t_pitch                ; (2.12) the rest of the ring's rows: 0
+        cmp     #SB_PITCH
+        bcs     :+
+        jsr     sb_fill
+:       lda     sb_head                ; the ring on,
         clc
         adc     sb_nr
         cmp     #SB_ROWS
@@ -1382,48 +1536,63 @@ sb_push:
 @next:  lda     sb_v
         clc
         adc     sb_nr
-        cmp     #ROWS
+        cmp     t_nrow
         bcc     :+
-        sbc     #ROWS
+        sbc     t_nrow
 :       sta     sb_v
         lda     sb_i
         sec
         sbc     sb_nr
         sta     sb_i
         jmp     @run
-@host:  jsr     sb_host
-        bcs     @fail
-        lda     sb_back
-        beq     :+
-        jsr     sb_draw                ; (the bar's count and its new lines)
-:       jsr     sb_stop
-        bra     @ret
-@fail:  jsr     sb_stop
-        jsr     sb_live
-@ret:   ply
-        plx
-        rts
 
-; sb_show: the view made for sb_back (1 to sb_n): its 30 rows copied on the card from the ring (the lines kept) and
+; sb_fill: (2.12) the card's FILL of the ring's rows sb_dr to sb_dr + sb_nr - 1, from byte t_pitch to the row's end,
+; with 0; sent and counted (sb_k). A16 XY16; A and X changed, Y kept.
+sb_fill:
+        .a16
+        .i16
+        lda     #K_H_HIST
+        sta     f:dp_cmd + DP_CR_ARGS    ; +0-1 the surface,
+        lda     t_pitch
+        sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-3 x,
+        lda     sb_dr
+        sta     f:dp_cmd + DP_CR_ARGS + 4 ; +4-5 y,
+        lda     #SB_PITCH
+        sec
+        sbc     t_pitch
+        sta     f:dp_cmd + DP_CR_ARGS + 6 ; +6-7 the width,
+        lda     sb_nr
+        sta     f:dp_cmd + DP_CR_ARGS + 8 ; +8-9 the height,
+        lda     #0
+        sta     f:dp_cmd + DP_CR_ARGS + 10 ; +10-11 the value
+        A8
+        lda     #VIDEO_FILL
+        ldx     #12
+        jmp     sb_send
+
+; sb_show: the view made for sb_back (1 to sb_n): its t_nrow rows copied on the card from the ring (the lines kept) and
 ; from the screen (the rows after them), in runs that stop where either wraps, then the text surface held again
-; (sb_host). Carry set if the card refused. A16 XY16; A, X and Y changed.
+; (sb_host). (2.12) Each row t_pitch bytes: a line kept from a wider screen cut off, from a narrower one blank to the
+; right (sb_put). Carry set if the card refused. A16 XY16; A, X and Y changed.
 sb_show:
         .a16
         .i16
+        lda     t_pitch
+        sta     sb_w
         lda     sb_n
         sec
         sbc     sb_back
         sta     sb_v                   ; the view's top line
         stz     sb_i                   ; the view's row
 @run:   lda     sb_i
-        cmp     #ROWS
+        cmp     t_nrow
         bcc     :+
         jmp     sb_host
 :       lda     #K_H_VIEW
         sta     sb_dh
         lda     sb_i
         sta     sb_dr
-        lda     #ROWS
+        lda     t_nrow
         sec
         sbc     sb_i
         sta     sb_nr                  ; the view's rows left, at most
@@ -1450,7 +1619,7 @@ sb_show:
         sec
         sbc     sb_sr
         bra     @fit
-@scr:   lda     #K_H_TEXT              ; a row of the screen's: its surface's row,
+@scr:   lda     t_th                   ; a row of the screen's: its surface's row,
         sta     sb_sh
         lda     sb_v
         sec
@@ -1460,11 +1629,11 @@ sb_show:
         and     #$00FF
         clc
         adc     sb_sr
-        cmp     #ROWS
+        cmp     t_nrow
         bcc     :+
-        sbc     #ROWS
+        sbc     t_nrow
 :       sta     sb_sr
-        lda     #ROWS                  ;   no further than the surface's end
+        lda     t_nrow                 ;   no further than the surface's end
         sec
         sbc     sb_sr
 @fit:   cmp     sb_nr
@@ -1481,37 +1650,38 @@ sb_show:
         sta     sb_v
         jmp     @run
 
-; sb_copy: MEM_COPY of sb_nr rows from handle sb_sh's row sb_sr to sb_dh's row sb_dr, sent; its reply counted, for
-; sb_host to wait for. A16 XY16; A and X changed, Y kept.
+; sb_copy: (2.12) the card's COPY of sb_nr rows, sb_w bytes each, from surface sb_sh's row sb_sr to sb_dh's row
+; sb_dr (I8 surfaces: a byte a pixel, so a rectangle sb_w wide; the two widths may differ), sent; its reply counted,
+; for sb_host to wait for. A16 XY16; A and X changed, Y kept.
 sb_copy:
         .a16
         .i16
         lda     sb_sh
         sta     f:dp_cmd + DP_CR_ARGS    ; +0-1 the source,
+        lda     #0
+        sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-3 x,
+        sta     f:dp_cmd + DP_CR_ARGS + 8 ; +8-9 the destination's x,
         lda     sb_sr
-        jsr     sb_mul
-        lda     sb_t
-        sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-5 its offset,
-        lda     sb_t + 2
-        sta     f:dp_cmd + DP_CR_ARGS + 4
+        sta     f:dp_cmd + DP_CR_ARGS + 4 ; +4-5 y,
         lda     sb_dh
         sta     f:dp_cmd + DP_CR_ARGS + 6 ; +6-7 the destination,
         lda     sb_dr
-        jsr     sb_mul
-        lda     sb_t
-        sta     f:dp_cmd + DP_CR_ARGS + 8 ; +8-11 its offset,
-        lda     sb_t + 2
-        sta     f:dp_cmd + DP_CR_ARGS + 10
+        sta     f:dp_cmd + DP_CR_ARGS + 10 ; +10-11 its y,
+        lda     sb_w
+        sta     f:dp_cmd + DP_CR_ARGS + 12 ; +12-13 the width,
         lda     sb_nr
-        jsr     sb_mul
-        lda     sb_t
-        sta     f:dp_cmd + DP_CR_ARGS + 12 ; +12-15 the bytes
-        lda     sb_t + 2
-        sta     f:dp_cmd + DP_CR_ARGS + 14
+        sta     f:dp_cmd + DP_CR_ARGS + 14 ; +14-15 the height
         A8
-        phy
-        lda     #DP_MEM_COPY
+        lda     #VIDEO_COPY
         ldx     #16
+        ; (on into sb_send)
+
+; sb_send: (2.12) the command A, its arguments' X bytes in dp_cmd, sent; its reply counted (sb_k), for sb_host or
+; sb_wait. A8 in, A16 out; XY16; A and X changed, Y kept.
+sb_send:
+        .a8
+        .i16
+        phy
         KCALL   kt_dp_hdr
         KCALL   kt_dp_send
         ply
@@ -1519,37 +1689,17 @@ sb_copy:
         A16
         rts
 
-; sb_host: MEM_HOST of the text surface sent, after the copies that named it (which handed it back to the card), and
-; every reply counted waited for in order, polled: the last, MEM_HOST's, gives the surface's aperture address again
+; sb_host: MEM_HOST of the text surface (t_th) sent, after the copies that named it (which handed it back to the card),
+; and every reply counted waited for in order, polled: the last, MEM_HOST's, gives the surface's aperture address again
 ; (sc_cells), and the screen may be written once it has come. Carry set if any was refused, or didn't come: the
 ; scrollback is given up then (sb_up clear), a card that refuses these being one it can't use. A16 XY16; A, X and Y
 ; changed.
 sb_host:
         .a16
         .i16
-        lda     #K_H_TEXT
-        sta     f:dp_cmd + DP_CR_ARGS
-        A8
-        lda     #DP_MEM_HOST
-        ldx     #2
-        KCALL   kt_dp_hdr
-        KCALL   kt_dp_send
-        inc     sb_k
-@wait:  lda     #DP_EV_REPLY
-        KCALL   kt_dp_wait
-        bcc     :+
-        lda     #$80
-        sta     sb_bad
-:       dec     sb_k
-        bne     @wait
-        bcs     :+                     ; (MEM_HOST's carry)
-        ldx     #2
-@addr:  lda     f:dp_ev + DP_ER_DATA,x
-        sta     sc_cells,x
-        dex
-        bpl     @addr
-:       bit     sb_bad
-        bmi     :+
+        lda     t_th
+        jsr     sb_hsend
+        bcs     :+
         A16
         clc
         rts
@@ -1560,33 +1710,43 @@ sb_host:
         sec
         rts
 
-; sb_mul: sb_t (32 bits) A rows' bytes, A x 160. A16 XY16; A and X changed.
-sb_mul:
+; sb_hsend: (2.12) MEM_HOST of handle A (16 bits) sent, then every reply counted waited for (sb_wait), the last MEM_HOST's:
+; sc_cells the address it gives. Carry set if any was refused, or didn't come. A16 in, A8 out; XY16; A, X and Y changed.
+sb_hsend:
         .a16
         .i16
-        sta     sb_t
-        stz     sb_t + 2
-        ldx     #5
-:       asl     sb_t
-        rol     sb_t + 2
+        sta     f:dp_cmd + DP_CR_ARGS
+        A8
+        lda     #DP_MEM_HOST
+        ldx     #2
+        jsr     sb_send
+        jsr     sb_wait
+        bcs     :+                     ; (MEM_HOST's carry)
+        ldx     #2
+@addr:  lda     f:dp_ev + DP_ER_DATA,x
+        sta     sc_cells,x
         dex
-        bne     :-                     ; x 32
-        lda     sb_t + 2
-        pha
-        lda     sb_t
-        pha
-        asl     sb_t
-        rol     sb_t + 2
-        asl     sb_t
-        rol     sb_t + 2               ; x 128
-        pla
-        clc
-        adc     sb_t
-        sta     sb_t
-        pla
-        adc     sb_t + 2
-        sta     sb_t + 2               ; x 160
+        bpl     @addr
+:       lda     sb_bad
+        asl     a                      ; (carry: bit 7, any refused)
         rts
+
+; sb_wait: (2.12) every reply counted (sb_k) waited for in order, polled; sb_bad bit 7 if any was refused or didn't
+; come. Carry as the last one's. Any widths in; A8 out; A and X changed, Y kept.
+sb_wait:
+        sep     #$20
+        .a8
+        clc
+@wait:  lda     sb_k
+        beq     @ret
+        lda     #DP_EV_REPLY
+        KCALL   kt_dp_wait
+        bcc     :+
+        lda     #$80
+        sta     sb_bad
+:       dec     sb_k
+        bra     @wait
+@ret:   rts
 
 ; sb_look: layer 0 the view (VSCROLL 0: its rows in order), layer 1 the bar's text over the console's font, its
 ; colours the palette's second slice (PALOFS 1), then CTRL with layer 1 on. The handles and scrolls take at the next
@@ -1614,6 +1774,8 @@ sb_look:
         lda     #VIDEO_TEXT80
         ldy     #VIDEO_L1_CONFIG - VIDEO
         sta     [vb],y
+        ldy     #VIDEO_L1_CELLW - VIDEO ; (2.12) the cells as layer 0's
+        jsr     t_cregs
         lda     #1
         ldy     #VIDEO_L1_PALOFS - VIDEO
         sta     [vb],y
@@ -1633,15 +1795,10 @@ sb_live:
         pha
         phy
         stz     sb_back
-        lda     #K_H_TEXT
+        lda     t_th
         ldy     #VIDEO_L0_MAP - VIDEO
         sta     [vb],y
-        lda     sc_top
-        and     #$00FF
-        asl     a
-        asl     a
-        asl     a
-        asl     a                      ; 16 lines a row
+        jsr     t_vs                   ; (2.12) a row is t_cellh lines
         ldy     #VIDEO_L0_VSCROLL - VIDEO
         sta     [vb],y
         A8
@@ -1687,7 +1844,7 @@ sb_draw:
         A16
         tya
         sec
-        sbc     #PITCH
+        sbc     t_pitch
         bcs     :+
         lda     #0
 :       lsr     a                      ; (2 bytes a cell)
@@ -1695,7 +1852,7 @@ sb_draw:
         sta     sb_ex
         plx
         jsr     @line                  ; then written
-@pad:   cpy     #PITCH
+@pad:   cpy     t_pitch
         bcs     @done
         lda     #' '
         jsr     sb_cell
@@ -1790,7 +1947,7 @@ sb_cell:
         iny
         iny
         rts
-:       cpy     #PITCH
+:       cpy     t_pitch
         bcs     :+
         sta     [sb_bar],y
         iny
@@ -1844,6 +2001,391 @@ sb_num:
         cpx     #SB_DIGITS * 2
         bcc     @pow
         plx
+        rts
+
+; --- (2.12, oodos issue 93) the size, and the cell block ----------------------------------------------------------
+
+; tz_go: te_size's work (above). The new layout: the screen's rows kept from the top as they were, but when there are
+; fewer rows than the cursor's row needs, those above it that don't fit are taken off the top, into the scrollback as if
+; they had scrolled off; each kept row cut off at the new last column, or blank to the right of its old one (the owner,
+; 2026-12-17: long lines are cut off, not wrapped again). Made in the text surface's other handle (K_H_TEXT2 for
+; K_H_TEXT, and back): allocated first, so a refusal changes nothing; filled with blanks; the kept rows copied in; held
+; through the aperture; then the view made again at the new shape (refused: no scrollback, as if the card had none);
+; then layer 0 shown it (with the cell, the font and the size, at one vertical blank), and the old surface freed after
+; that blank. The cursor keeps its place on the text, at the last column at most. A8 XY16; A, X and Y changed.
+tz_go:
+        .a8
+        .i16
+        lda     f:tz_w
+        sta     t_k
+        A16
+        lda     #TZ_SCRW
+        jsr     tz_div
+        sta     tz_c
+        A8
+        lda     f:tz_h
+        sta     t_k
+        A16
+        lda     #TZ_SCRH
+        jsr     tz_div
+        sta     tz_r
+        A8
+        jsr     scr_hide
+        A16
+        lda     sb_back                ; (looking back: back at the end first)
+        beq     :+
+        jsr     sb_live
+:       lda     tz_c
+        cmp     t_ncol
+        bne     @lay
+        lda     tz_r
+        cmp     t_nrow
+        bne     @lay
+        A8                             ; the same size: the cell and the font alone
+        jsr     tz_cell
+        jsr     tz_regs
+        jmp     scr_show
+@lay:   A8
+        jsr     sb_go
+        lda     t_th                   ; the other handle
+        eor     #<(K_H_TEXT ^ K_H_TEXT2)
+        sta     tz_nh
+        .assert >K_H_TEXT = >K_H_TEXT2, error, "tz_go: the two handles differ in their low byte only"
+        lda     #>K_H_TEXT
+        sta     tz_nh + 1
+        A16
+        lda     tz_c
+        asl     a
+        sta     sb_w
+        A8
+        ldx     tz_nh
+        ldy     tz_r
+        lda     #DP_MA_MAPPABLE
+        jsr     sb_salloc
+        bcc     :+
+        lda     f:tz_bad               ; refused: nothing changed
+        ora     #$80
+        sta     f:tz_bad
+        jsr     sb_stop
+        jmp     scr_show
+:       ;  The rows taken off the top: those above the cursor's that the new rows can't hold.
+        A16
+        lda     sc_row
+        and     #$00FF
+        inc     a
+        sec
+        sbc     tz_r
+        bcs     :+
+        lda     #0
+:       sta     tz_skip
+        beq     :+
+        sta     sb_i
+        A8
+        lda     f:sb_up
+        A16
+        bpl     :+
+        jsr     sb_put                 ; (kept as the scrolling keeps them)
+:       ;  The new surface blank (MEM_FILL, a cell's two bytes), then the kept rows copied in.
+        lda     tz_c
+        asl     a
+        sta     sb_w                   ; (the new row's bytes: sb_put used sb_w)
+        lda     tz_nh
+        sta     f:dp_cmd + DP_CR_ARGS    ; +0-1 the handle,
+        lda     #0
+        sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-5 the offset,
+        sta     f:dp_cmd + DP_CR_ARGS + 4
+        sta     f:dp_cmd + DP_CR_ARGS + 8 ; (+8-9: the length's high word)
+        lda     tz_r                   ; +6-9 the length: the rows x the new row's bytes (38,400 at most)
+        tax
+        lda     #0
+:       clc
+        adc     sb_w
+        dex
+        bne     :-
+        sta     f:dp_cmd + DP_CR_ARGS + 6
+        lda     #$0002 | (' ' << 8)    ; +10 the unit, 2; +11-12 the value: a space,
+        sta     f:dp_cmd + DP_CR_ARGS + 10
+        A8
+        lda     #ATTR_K                ;   in the default colours
+        sta     f:dp_cmd + DP_CR_ARGS + 12
+        lda     #DP_MEM_FILL
+        ldx     #13
+        jsr     sb_send
+        lda     t_pitch                ; each row: as much as both widths have
+        cmp     sb_w
+        bcs     :+
+        sta     sb_w
+:       lda     t_th
+        sta     sb_sh
+        lda     tz_nh
+        sta     sb_dh
+        stz     sb_dr
+        lda     sc_top                 ; from the screen's row tz_skip, on its surface
+        and     #$00FF
+        clc
+        adc     tz_skip
+        cmp     t_nrow
+        bcc     :+
+        sbc     t_nrow
+:       sta     sb_sr
+        lda     t_nrow                 ; the rows: the old less those taken off, the new at most
+        sec
+        sbc     tz_skip
+        cmp     tz_r
+        bcc     :+
+        lda     tz_r
+:       sta     tz_n
+@run:   lda     tz_n
+        beq     @host
+        lda     t_nrow                 ; a run: to the old surface's end at most
+        sec
+        sbc     sb_sr
+        cmp     tz_n
+        bcc     :+
+        lda     tz_n
+:       sta     sb_nr
+        jsr     sb_copy
+        lda     sb_dr
+        clc
+        adc     sb_nr
+        sta     sb_dr
+        lda     tz_n
+        sec
+        sbc     sb_nr
+        sta     tz_n
+        stz     sb_sr                  ; (the next run from the surface's first row)
+        bra     @run
+@host:  lda     tz_nh                  ; the new surface held: sc_cells its address
+        jsr     sb_hsend
+        bcc     :+
+        lda     f:tz_bad               ; (refused: the screen as it was, held again, the new surface freed)
+        ora     #$80
+        sta     f:tz_bad
+        A16
+        lda     t_th
+        jsr     sb_hsend
+        ldx     tz_nh
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        jsr     sb_stop
+        jmp     scr_show
+:       ;  The size now the new one: the screen's rows and the cursor.
+        A16
+        lda     t_th
+        pha                            ; (the old surface, freed below)
+        lda     tz_nh
+        sta     t_th
+        sta     f:sc_th
+        lda     tz_c
+        sta     t_ncol
+        sta     f:sc_ncol
+        asl     a
+        sta     t_pitch
+        sta     f:sc_pitch
+        lda     tz_r
+        sta     t_nrow
+        sta     f:sc_nrow
+        A8
+        jsr     t_mkoff
+        stz     sc_top
+        lda     sc_row
+        sec
+        sbc     tz_skip
+        sta     sc_row
+        lda     sc_col
+        cmp     t_ncol
+        bcc     :+
+        lda     t_ncol                 ; cut off: the last column
+        dec     a
+        sta     sc_col
+        stz     t_wrap
+:       lda     t_sv                   ; ESC 7's place, held to the screen
+        cmp     t_nrow
+        bcc     :+
+        lda     t_nrow
+        dec     a
+        sta     t_sv
+:       lda     t_sv + 1
+        cmp     t_ncol
+        bcc     :+
+        lda     t_ncol
+        dec     a
+        sta     t_sv + 1
+:       jsr     tz_cell
+        ;  The view again, at the new shape (the bar's row cleared: its old width's cells are gone).
+        lda     f:sb_up
+        bpl     @show
+        ldx     #K_H_VIEW
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        jsr     sb_vmake
+        bcc     :+
+        lda     #0
+        sta     f:sb_up
+        bra     @show
+:       ldy     #SB_PITCH - 1
+        lda     #0
+:       sta     [sb_bar],y
+        dey
+        bpl     :-
+@show:  jsr     tz_regs                ; shown at the next vertical blank,
+        lda     #VIDEO_VSYNC           ;   and the old surface freed after it
+        ldx     #0
+        KCALL   kt_dp_hdr
+        KCALL   kt_vd_do
+        plx
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        jsr     sb_stop
+        lda     f:tz_bad
+        ora     #$40                   ; (the size changed)
+        sta     f:tz_bad
+        jmp     scr_show
+
+; tz_cell: the cell's height kept (t_cellh) and the kernel's cell (sc_cw, sc_ch) the new one. A8 XY16; A changed.
+tz_cell:
+        .a8
+        lda     f:tz_w
+        sta     f:sc_cw
+        lda     f:tz_h
+        sta     f:sc_ch
+        sta     t_cellh
+        stz     t_cellh + 1
+        rts
+
+; tz_regs: layer 0 the screen, unless a program holds the display: its surface, the font, the cell and the size, and
+; VSCROLL at its top row; all taken at the next vertical blank. A8 XY16; A and Y changed.
+tz_regs:
+        .a8
+        .i16
+        lda     f:vd_owner
+        bne     @ret
+        ldy     #VIDEO_L0_CELLW - VIDEO
+        jsr     t_cregs
+        A16
+        lda     t_th
+        ldy     #VIDEO_L0_MAP - VIDEO
+        sta     [vb],y
+        lda     f:tz_font
+        ldy     #VIDEO_L0_TILE - VIDEO
+        sta     [vb],y
+        jsr     t_vs
+        ldy     #VIDEO_L0_VSCROLL - VIDEO
+        sta     [vb],y
+        A8
+@ret:   rts
+
+; tz_div: A (16 bits) / t_k (8 bits, not 0), rounded down, in A. A16 XY16; X changed.
+tz_div:
+        .a16
+        .i16
+        ldx     #0
+        sta     t_tmp
+        lda     t_k
+        and     #$00FF
+        sta     sb_t
+        lda     t_tmp
+:       cmp     sb_t
+        bcc     :+
+        sbc     sb_t
+        inx
+        bra     :-
+:       txa
+        rts
+
+; tc_go: te_cells's work (above). CCB_COL, CCB_ROW, CCB_W, CCB_H and CCB_PITCH read, CCB_BUF into cw_p (the block's
+; pointer no longer needed); the rectangle held to the screen; each row's cells copied by the CPU from the buffer to the
+; surface (scr_at's place for it), the buffer's pointer on by its pitch a row. A8 XY16; A, X and Y changed.
+tc_go:
+        .a8
+        .i16
+        A16
+        ldy     #CCB_COL
+        lda     [cw_p],y
+        sta     cc_col
+        ldy     #CCB_ROW
+        lda     [cw_p],y
+        sta     cc_row
+        ldy     #CCB_W
+        lda     [cw_p],y
+        sta     cc_w
+        ldy     #CCB_H
+        lda     [cw_p],y
+        sta     cc_h
+        ldy     #CCB_PITCH
+        lda     [cw_p],y
+        bne     :+
+        lda     cc_w
+        asl     a
+:       sta     cc_pit
+        ldy     #CCB_BUF + 2
+        lda     [cw_p],y
+        and     #$00FF
+        tax
+        ldy     #CCB_BUF
+        lda     [cw_p],y
+        sta     cw_p
+        stx     cw_p + 2
+        lda     cc_col                 ; held to the screen: nothing past its edges
+        cmp     t_ncol
+        bcs     @ret
+        lda     cc_row
+        cmp     t_nrow
+        bcs     @ret
+        lda     t_ncol
+        sec
+        sbc     cc_col
+        cmp     cc_w
+        bcs     :+
+        sta     cc_w
+:       lda     t_nrow
+        sec
+        sbc     cc_row
+        cmp     cc_h
+        bcs     :+
+        sta     cc_h
+:       lda     cc_w
+        asl     a
+        sta     cc_n
+        beq     @ret
+        A8
+        lda     sc_row
+        pha
+        lda     sc_col
+        pha
+        lda     cc_col
+        sta     sc_col
+        lda     cc_row
+        sta     sc_row
+@row:   A16
+        lda     cc_h
+        beq     @done
+        dec     cc_h
+        A8
+        jsr     scr_at
+        ldy     #0
+:       lda     [cw_p],y
+        sta     [sc_cur],y
+        iny
+        cpy     cc_n
+        bcc     :-
+        inc     sc_row
+        A16
+        lda     cw_p
+        clc
+        adc     cc_pit
+        sta     cw_p
+        A8
+        lda     cw_p + 2
+        adc     #0
+        sta     cw_p + 2
+        bra     @row
+@done:  A8
+        pla
+        sta     sc_col
+        pla
+        sta     sc_row
+@ret:   A8
         rts
 
         .segment "TRODATA"

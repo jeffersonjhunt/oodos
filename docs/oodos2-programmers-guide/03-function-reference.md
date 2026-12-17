@@ -761,7 +761,8 @@ X `$0107`. A the mode's bits, which become the caller's mode, or `$FFFF` only to
 | Bit | Name | Meaning |
 |---|---|---|
 | 0 | `CNM_KEYS` (`$0001`) | the USB keyboard's editing keys come to the caller's [`CON_IN`](#os-0101) as a terminal's sequences |
-| 1-15 | | reserved, 0 |
+| 1 | `CNM_SIZE` (`$0002`) | (OODOS 2.12) a change of the terminal's size comes to the caller's `CON_IN` as a report |
+| 2-15 | | reserved, 0 |
 
 #### Exit
 
@@ -806,6 +807,13 @@ Shift with any other key, and these four with Ctrl, Alt or GUI, held with Shift 
 looking back is taken too, to go back to the end. A program that holds the display or took the keys gets all of them
 as in 2.8.
 
+**`CNM_SIZE`** (OODOS 2.12, group `$01`'s interface 6): when the size of the caller's terminal changes (its font
+changed, by [`CON_FONT`](#os-010a), [`FNT_CONSOLE`](#os-0504) or the shell's `FONT`), `ESC [ 8 ; rows ; cols t` comes
+to its `CON_IN` ahead of its next key: xterm's report of a size in cells, rows first, each number in decimal. Until it
+is read, [`CON_STATUS`](#os-0102) says a key is waiting. Any number of changes before it is read give one report, its
+numbers the size when its first byte is read, as [`CON_SIZE`](#os-0109) gives them. A program whose input is a file
+doesn't get it. A program that draws a full screen asks for it, then reads `CON_SIZE` and draws again at the new size.
+
 #### C
 
 `unsigned con_mode(unsigned mode, unsigned *was)`: 0 and the mode as it was in `*was` (if `was` isn't 0), or the
@@ -848,6 +856,136 @@ file makes no difference. The shell's `CLEAR` and ^L call it after [`CON_CLEAR`]
 #### Since
 
 OODOS 2.10 (group `$01`'s interface 5)
+
+#### Status
+
+**built**
+
+<a id="os-0109"></a>
+### $0109 CON_SIZE: the terminal's size
+
+#### Entry
+
+X `$0109`. A/Y a block, its `CSB_LEN` set to the room it has (2 at least; `CSB_SIZE` for all of it):
+
+| Offset | Name | Bytes | Meaning |
+|---|---|---|---|
+| 0 | `CSB_LEN` | 2 | in, the block's room; out, the bytes filled |
+| 2 | `CSB_COLS` | 2 | the columns |
+| 4 | `CSB_ROWS` | 2 | the rows |
+| 6 | `CSB_CELLW` | 1 | a cell's width in pixels; 0 if the terminal has no screen |
+| 7 | `CSB_CELLH` | 1 | a cell's height |
+| 8 | `CSB_FONT` | 2 | the font the terminal draws in, a font number, of any cell; 0 for none |
+| 10 | `CSB_SIZE` | | |
+
+#### Exit
+
+Carry clear, A 0; the block filled with as much as fits.
+
+#### Errors
+
+`E_BADARG`: `CSB_LEN` under 2.
+
+#### Side effects
+
+None. The console's terminal is the screen, 640 x 480, divided by its font's cell, rounded down: 80 x 30 in the
+built-in 8 x 16 font, 106 x 43 in Gohufont 6 x 11, 80 x 36 in Fixed 8 x 13. Its size follows its font
+([`CON_FONT`](#os-010a)); it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
+card it is 80 x 30, the cell and the font 0. While a program holds the display it is the size the console has when the
+display comes back. COM1 shows the same lines, as wide: a terminal there narrower than the screen wraps them.
+
+#### C
+
+`unsigned con_size(struct con_size *b)`: 0, or the error; `b->len` set to `sizeof *b` for you.
+
+#### Since
+
+OODOS 2.12 (group `$01`'s interface 6)
+
+#### Status
+
+**built**
+
+<a id="os-010a"></a>
+### $010A CON_FONT: the terminal's font, of any cell
+
+#### Entry
+
+X `$010A`. A a font's number the caller has open ([`FNT_OPEN`](#os-0501)), 4 to 8 pixels wide and 4 to 16 high; or
+`$FFFF`, only to ask.
+
+#### Exit
+
+Carry clear. A the terminal's font as it was before the call, of any cell.
+
+#### Errors
+
+`E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a cell under 4 x 4); `E_NOMEM`
+(the card hadn't the memory for the new size: nothing changed).
+
+#### Side effects
+
+The font becomes the console's, as with [`FNT_CONSOLE`](#os-0504) (the console holds a use of its own; shown at once if
+no program holds the display, else when it is given back), and the terminal's size follows its cell
+([`CON_SIZE`](#os-0109)). The screen is laid out again at the new size: its lines kept from the bottom up, as many as
+fit, the ones that no longer fit going to the lines kept to look back at; each line keeps its first columns, and a
+line longer than the new width is cut off, not wrapped. The cursor keeps its place, moved in if it would fall outside.
+A program that asked with [`CON_MODE`](#os-0107)'s `CNM_SIZE` is told. The lines kept to look back at are kept at
+their width: a narrower one shows blank to the right.
+
+#### C
+
+`unsigned con_font(unsigned font, unsigned *was)`: 0 and the font before (`was` may be 0), or the error.
+
+#### Since
+
+OODOS 2.12 (group `$01`'s interface 6)
+
+#### Status
+
+**built**
+
+<a id="os-010b"></a>
+### $010B CON_CELLS: a rectangle of cells written to the terminal
+
+#### Entry
+
+X `$010B`. A/Y a block:
+
+| Offset | Name | Bytes | Meaning |
+|---|---|---|---|
+| 0 | `CCB_LEN` | 2 | 16 |
+| 2 | `CCB_COL` | 2 | the rectangle's left column, from 0 |
+| 4 | `CCB_ROW` | 2 | its top row, from 0 |
+| 6 | `CCB_W` | 2 | its width, in cells |
+| 8 | `CCB_H` | 2 | its height |
+| 10 | `CCB_BUF` | 4 | the cells' address: 2 bytes each, the character (code page 437), then its attribute (the foreground in the low 4 bits, the background in the high 4, the palette's order) |
+| 14 | `CCB_PITCH` | 2 | the bytes from a row's first cell to the next row's; 0 for the width x 2 |
+| 16 | `CCB_SIZE` | | |
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG` (`CCB_LEN` under 16); `E_UNSUPP` (the terminal has no screen to write to: the caller's output stream is a
+file, there is no video card, or a program holds the display).
+
+#### Side effects
+
+The cells are written to the screen as they are, no character read as a control. What falls past the terminal's
+right or bottom edge isn't written. The cursor doesn't move. Only the screen is written, not COM1. The call waits for
+the console, as [`CON_WRITE`](#os-0103) does, so it never lands inside another program's line. If the user is looking
+back, the view goes back to the end first.
+
+#### C
+
+`unsigned con_cells(const struct con_cells *b)`: 0, or the error.
+
+#### Since
+
+OODOS 2.12 (group `$01`'s interface 6)
 
 #### Status
 
@@ -2608,7 +2746,8 @@ X `$0504`. A a font's number the caller has open, 8 pixels wide; or `$FFFF`, onl
 
 #### Exit
 
-Carry clear. A the console's font as it was before the call.
+Carry clear. A the console's font as it was before the call. (OODOS 2.12) If the console's font isn't 8 wide (set by
+[`CON_FONT`](#os-010a)), A is `FNT_BUILTIN`: this call's answer is always a font that fits an 8 x 16 cell.
 
 #### Errors
 
@@ -2621,7 +2760,8 @@ The font is the console's text layer's: shown at once if no program holds the di
 back ([`VID_CLOSE`](#os-1002), or the holder's end). The console holds a use of its own, so the font stays on the card
 after the caller closes it or ends; the font it replaces loses that use, and may become unused. DRAWTEXT's font 0
 is the console's font from then on. `$0200` puts the built-in back. Nothing is saved: a restart starts with the
-built-in (a `FONT` line in `/System/Startup` sets it at each boot).
+built-in (a `FONT` line in `/System/Startup` sets it at each boot). (OODOS 2.12) The terminal's rows follow the font's
+height, as with [`CON_FONT`](#os-010a): OO Term 8 x 14 gives 80 x 34. DRAWTEXT's font 0 is this call's answer.
 
 #### C
 

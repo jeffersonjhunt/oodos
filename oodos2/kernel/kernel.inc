@@ -222,6 +222,9 @@ TE_CLS          = 12                   ;   CON_CLEAR's screen: cleared, the rows
 TE_RUN          = 16                   ;   what the scrollback's keys asked for, done (sb_run)
 TE_FORGET       = 20                   ;   CON_FORGET's: the scrollback emptied
 TE_RESET        = 24                   ;   (oodos issue 91) the foreground program ended: the colours and the parser reset
+TE_SIZE         = 28                   ;   (2.12, oodos issue 93) the terminal's cell tz_w x tz_h, its font tz_font: its
+                                       ;     size worked out again, the screen laid out afresh; tz_bad bit 7 if refused
+TE_CELLS        = 32                   ;   (2.12) CON_CELLS: the block at [cw_p] (CCB_) copied to the screen
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -324,7 +327,9 @@ PR_STDOUT       = 78                   ; 2:   its output stream
 PR_STDERR       = 80                   ; 2:   its errors stream (set by fs.c alone: PROC_STDIO, a start, FS_CLOSE)
 PR_OUTERR       = PR_STDOUT            ; once it has ended: the error of its redirected output's lost bytes, 0 none (prog_end)
 PR_CMODE        = 82                   ; 1: (2.8) its console mode, CON_MODE's CNM_ bits: 0 at its start, not passed to its
-                                       ;   children (kbd.s reads the foreground's); +83 reserved, 0
+                                       ;   children (kbd.s reads the foreground's)
+PR_CEV          = 83                   ; 1: (2.12, CNM_SIZE) its size report: bit 7 one is due; bits 3-0 the next of its
+                                       ;   bytes being given (0: none under way). 0 at its start
 PR_SIZE         = 84
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
@@ -554,13 +559,23 @@ LK_GUARD        = $FFFF                ; (P6c) dp.s's lk_call: not taken, the ca
 DP_EV_ROOM      = DP_ER_HDR + 248      ; an event's bytes kept: the longest there is
 
 ; --- (2.10) the console's scrollback (console.s; video.s makes its handles, kbd.s takes its keys) -------------------
-K_H_TEXT        = $0042                ; video.s's handles: the console's text surface (the screen),
+K_H_TEXT        = $0042                ; video.s's handles: the console's text surface (the screen), or (2.12) K_H_TEXT2,
 K_H_HIST        = $0045                ;   the scrollback's lines kept, a ring of SB_ROWS rows,
-K_H_VIEW        = $0046                ;   the view of them, the 30 rows layer 0 shows while looking back,
+K_H_VIEW        = $0046                ;   the view of them, the rows layer 0 shows while looking back,
 K_H_BAR         = $0047                ;   and layer 1's text, the bar on its top row, held through the aperture
-SB_ROWS         = 1000                 ; the lines kept (160 bytes each, on the card)
+K_H_TEXT2       = $0048                ;   (2.12) the text surface's other handle: a change of size makes the new one there
+SB_ROWS         = 1000                 ; the lines kept (SB_PITCH bytes each, on the card)
 SB_PAGE         = 29                   ; a page back or forward (Shift+PgUp, Shift+PgDn): the rows the bar leaves
-SB_TEXT_SIZE    = 80 * 30 * 2          ; a text surface's cells: the screen's, the view's, the bar's
+; (2.12, oodos issue 93) The terminal's size: the screen (640 x 480 until video modes) divided by the font's cell, each
+; way rounded down. The text surface, the view and the ring are I8 surfaces (a byte a pixel), so the card's COPY moves
+; rows between them whatever their widths; a cell is 2 of those bytes.
+TZ_SCRW         = 640                  ; the screen, in pixels
+TZ_SCRH         = 480
+TZ_CMIN         = 4                    ; a cell's width and height at least (the text layer's CELLW, CELLH)
+TZ_COLS         = 160                  ; the most columns (640 / 4) and rows (480 / 4)
+TZ_ROWS         = 120
+SB_PITCH        = TZ_COLS * 2          ; a row of the ring: the widest row's bytes; a narrower row's rest 0 (shown blank)
+SB_TEXT_SIZE    = TZ_COLS * TZ_ROWS * 2 ; the bar's cells: the largest screen's
 KB_USBIEN       = USB_IRQ_KEY | USB_IRQ_MOUSE ; (2.10, oodos issue 74) the USB card's interrupts kept on whoever holds the
                                        ;   input: the console's keys, and the mouse for the wheel (kbd.s's sb_wheel)
 
@@ -641,6 +656,8 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global kb_event, con_clear                                              ; (2.8) kbd.s, console.s
 .global sb_run, sb_off, sb_up, sb_req, sb_end, sb_back, con_forget       ; (2.10) console.s: the scrollback
 .global c_bel                                                               ; (2.11) console.s, for term.s
+.global sc_ncol, sc_nrow, sc_pitch, sc_cw, sc_ch, sc_th, tz_w, tz_h, tz_font, tz_bad ; (2.12) console.s: the size
+.global con_size, con_cells, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
 .global sb_wheel                                                         ; (2.10) kbd.s: the wheel's, for input.s
 .globalzp sb_bar
 .global dp_kind, dp_nosl                                                 ; (2.10) dp.s, for console.s

@@ -170,6 +170,36 @@ namespace
             const unsigned r = 0x13 + layer * 0x10;
             return static_cast<uint16_t>(card().peek(r) | card().peek(r + 1) << 8);
         }
+        /// (OODOS 2.12) Layer 0's text registers: its cell's width and height, its columns and rows (+$A to +$D).
+        unsigned cellw() const { return card().peek(0x1A); }
+        unsigned cellh() const { return card().peek(0x1B); }
+        unsigned cols() const { return card().peek(0x1C); }
+        unsigned rows() const { return card().peek(0x1D); }
+        /// Layer 0's text as it shows, a string a row from the top, the characters alone (a byte under ' ' as '.'),
+        /// read from its MAP surface at its size (the test API's screen_text() knows 80 x 30 of 8 x 16 alone).
+        std::vector<std::string> screen() const
+        {
+            const unsigned c = cols(), r = rows(), h = cellh();
+            REQUIRE(c > 0);
+            REQUIRE(r > 0);
+            REQUIRE(h > 0);
+            const uint16_t map = static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8);
+            const std::vector<uint8_t> m = card().handle_read(map, 0, size_t{c} * 2 * r);
+            REQUIRE(m.size() == size_t{c} * 2 * r);
+            const unsigned top = ((card().peek(0x17) | card().peek(0x18) << 8) & 0x3FF) / h;
+            std::vector<std::string> v;
+            for (unsigned y = 0; y < r; ++y)
+            {
+                std::string t;
+                for (unsigned x = 0; x < c; ++x)
+                {
+                    const uint8_t ch = m[((top + y) % r) * c * 2 + x * 2];
+                    t += ch >= 0x20 && ch < 0x7F ? static_cast<char>(ch) : '.';
+                }
+                v.push_back(t);
+            }
+            return v;
+        }
     };
 } // namespace
 
@@ -280,32 +310,28 @@ TEST(a_bad_font_file_is_refused_with_e_badfont_and_a_wide_one_with_e_unsupp)
 TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 {
     Apps m;
-    std::string o = m.run("FONT Gohufont 6x11");
-    CHECK(has(o, "FONT: Gohufont 6x11: the console needs a font 8 wide"));
-    o = m.run("FONT Gohufont"); // its tallest 8 wide: 8x14
+    std::string o = m.run("FONT Gohufont"); // its tallest 8 wide: 8x14
     CHECK(lacks(o, "FONT: "));
     m.frames();
     CHECK(m.tile(0) == 0x201);
     const std::vector<uint8_t> font = card_font("Gohufont/8x14.PSF");
     CHECK(m.card().handle_read(0x201, 0, 4096) == font);
-    // The prompt's 'S', at its row's first cell, drawn in it: rows 14 and 15 empty.
-    const std::string screen = m.rig.screen_text();
-    size_t row = 99, r = 0;
-    for (size_t at = 0, nl = 0; nl != std::string::npos; at = nl + 1, ++r)
-    {
-        nl = screen.find('\n', at);
-        if (screen.compare(at, 9, "SYSTEM:/>") == 0)
+    // The prompt's 'S', at its row's first cell, drawn in it, (2.12) its rows 14 high now.
+    CHECK(m.cellh() == 14);
+    const std::vector<std::string> screen = m.screen();
+    size_t row = 999;
+    for (size_t r = 0; r < screen.size(); ++r)
+        if (screen[r].compare(0, 9, "SYSTEM:/>") == 0)
             row = r;
-    }
-    REQUIRE(row < 30);
+    REQUIRE(row < screen.size());
     const uint32_t *f = m.rig.session().video_frame();
     REQUIRE(f != nullptr);
     unsigned wrong = 0;
-    for (unsigned y = 0; y < 16; ++y)
+    for (unsigned y = 0; y < 14; ++y)
         for (unsigned x = 0; x < 8; ++x)
         {
             const bool on = font['S' * 16 + y] & (0x80 >> x);
-            wrong += ((f[(row * 16 + y) * W + x] & 0xFFFFFF) != 0) != on;
+            wrong += ((f[(row * 14 + y) * W + x] & 0xFFFFFF) != 0) != on;
         }
     CHECK(wrong == 0);
     o = m.run("FONT");
@@ -334,6 +360,67 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
     CHECK(m.tile(0) == 0x200);
     o = m.run("FONT -L");
     CHECK(has(o, listed(0x200, "OO Term", "8x16", 0) + " console built-in"));
+}
+
+// (OODOS 2.12, oodos#93) FONT with a smaller font: the screen's rows follow its cell, and the shell uses them all,
+// its prompt on every row once enough lines are typed. Guards a size left at 80 x 30, a row's place or the scroll
+// worked out at 16 lines, and the card's registers left at the old cell.
+TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
+{
+    Apps m;
+    std::string o = m.run("FONT Fixed 8x13");
+    CHECK(lacks(o, "FONT: "));
+    m.frames();
+    const unsigned rows = 480 / 13;
+    CHECK(m.cellw() == 8);
+    CHECK(m.cellh() == 13);
+    CHECK(m.cols() == 80);
+    CHECK(m.rows() == rows);
+    for (unsigned i = 0; i < rows + 2; ++i)
+        m.run("");
+    m.frames();
+    const std::vector<std::string> screen = m.screen();
+    REQUIRE(screen.size() == rows);
+    unsigned prompts = 0;
+    for (const std::string &r : screen)
+        prompts += r.compare(0, 10, "SYSTEM:/> ") == 0;
+    CHECK_MSG(prompts == rows, "the prompt on each of the " + std::to_string(rows) + " rows: " + std::to_string(prompts));
+}
+
+// (OODOS 2.12, oodos#93) CON_FONT takes a font of any cell the screen shows: the size follows it (CON_SIZE, the card's
+// registers), a program that asked (CNM_SIZE) reads the size report ahead of its keys, FNT_CONSOLE's ask still gives
+// a font 8 wide (the built-in, here) for the programs that draw in it, and CON_CELLS writes past the 80th column.
+// Guards the report lost or garbled, the old size given, FNT_CONSOLE handing a 6-wide font to a program that draws
+// it in 8 x 16 cells, and cells written at the old pitch.
+TEST(con_font_sets_a_font_of_any_cell_and_a_program_is_told_the_new_size)
+{
+    Apps m;
+    const std::string o = m.run("FNTT size");
+    const unsigned cols = 640 / 6, rows = 480 / 11;
+    const std::string now = std::to_string(cols) + " " + std::to_string(rows);
+    CHECK(has(o, "fntt: size 0 10 80 30 8 16 512"));
+    CHECK(has(o, "fntt: mode 0"));
+    CHECK(has(o, "fntt: open Gohufont 0 513 6 11 1"));
+    CHECK(has(o, "fntt: con font 0 512"));
+    CHECK(has(o, "fntt: report ^[8;" + std::to_string(rows) + ";" + std::to_string(cols) + "t"));
+    CHECK(has(o, "fntt: size now 0 10 " + now + " 6 11 513"));
+    CHECK(has(o, "fntt: console ask 0 512"));
+    CHECK(has(o, "fntt: con font ask 0 513"));
+    CHECK(has(o, "fntt: cells 0"));
+    CHECK(has(o, "fntt: done"));
+    m.frames();
+    CHECK(m.tile(0) == 0x201);
+    CHECK(m.cellw() == 6);
+    CHECK(m.cellh() == 11);
+    CHECK(m.cols() == cols);
+    CHECK(m.rows() == rows);
+    unsigned found = 0;
+    for (const std::string &r : m.screen())
+        found += r.size() == cols && r.compare(100, 2, "HI") == 0;
+    CHECK(found == 1);
+    // The terminal keeps its use of the font when the program ends: FONT lists it as the console's.
+    const std::string l = m.run("FONT -L");
+    CHECK(has(l, listed(0x201, "Gohufont", "6x11", 0) + " console"));
 }
 
 // (Video interface 3) A font the program has open is VOP_TEXT's font and a text layer's TILE; one it hasn't is refused,

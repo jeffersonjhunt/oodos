@@ -164,20 +164,32 @@ static int in_file(void)
  * last column's rule, as a VT220's or xterm's: TERM.BIN, oodos#91). A line longer than a row runs on to the next, so
  * a cell is counted from the prompt's first: line[i] is at base + i. The prompt is taken to start a row. The cursor is
  * moved with the cursor's moves (ESC [ n A, B, C and D) and Backspace, which COM1's terminal reads too. */
-#define SH_COLS 80u                         /* the screen's width (the kernel's term.s, COLS) */
-
+static unsigned scols = 80;               /* the screen's width: (OODOS 2.12, oodos#93) the terminal's, at each prompt */
 static unsigned base;                       /* the prompt's width: line[0]'s cell */
 static unsigned crow, ccol;                 /* the cursor's row (from the prompt's) and column */
 static int cwrap;                           /* a character just written in the last column, the cursor on it */
 
+/* (OODOS 2.12, oodos#93) The terminal's width, CON_SIZE's: it follows the font (FONT); 80 if it can't be asked. */
+unsigned sh_cols(void)
+{
+    struct con_size z;
+
+    if (con_size(&z) || z.len < 4 || !z.cols)
+        return 80;
+    return z.cols;
+}
+
 /* The prompt just written: the cursor after it. */
 static void at_prompt(void)
 {
-    unsigned q = base - 1;                  /* the prompt's last cell */
+    unsigned q;
 
-    crow = q / SH_COLS;
-    ccol = q % SH_COLS;
-    cwrap = ccol == SH_COLS - 1;
+    scols = sh_cols();
+    q = base - 1;                           /* the prompt's last cell */
+
+    crow = q / scols;
+    ccol = q % scols;
+    cwrap = ccol == scols - 1;
     if (!cwrap)
         ccol++;
 }
@@ -199,7 +211,7 @@ static void put(int c)
         cwrap = 0;
     }
     outc(c);
-    if (ccol == SH_COLS - 1)
+    if (ccol == scols - 1)
         cwrap = 1;
     else
         ccol++;
@@ -220,7 +232,7 @@ static void blank(unsigned n)
 /* The cursor on cell q (counted from the prompt's first), the last column's wait ended. */
 static void to_cell(unsigned q)
 {
-    unsigned r = q / SH_COLS, c = q % SH_COLS;
+    unsigned r = q / scols, c = q % scols;
 
     if (r != crow) {                        /* (a move up or down ends the wait) */
         csi(r < crow ? crow - r : r - crow, r < crow ? 'A' : 'B');
@@ -246,8 +258,8 @@ static void go(unsigned p, unsigned len)
 {
     unsigned q = base + p;
 
-    if (p == len && q % SH_COLS == 0) {
-        if ((cwrap && (crow + 1) * SH_COLS == q) || (!cwrap && crow * SH_COLS == q && ccol == 0))
+    if (p == len && q % scols == 0) {
+        if ((cwrap && (crow + 1) * scols == q) || (!cwrap && crow * scols == q && ccol == 0))
             return;
         to_cell(q - 1);
         put(p ? line[p - 1] : ' ');         /* (p 0: the prompt's last character, its space) */

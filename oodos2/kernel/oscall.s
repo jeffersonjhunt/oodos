@@ -693,8 +693,11 @@ con_in:
         jmp     os_wait
 :       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
         A8
+        ldy     #1                     ; (2.12, CNM_SIZE) a size report's byte before the keys (console.s)
+        jsr     cz_byte
+        bcs     :+
         jsr     k_key
-        A16
+:       A16
         bcs     @got
         lda     #WQ_KEY
         jmp     os_wait
@@ -717,7 +720,8 @@ con_fg:
         rts
 
 ; CON_MODE: (2.8, interface 4) A the caller's console mode, its CNM_ bits (CNM_KEYS: kbd.s sends the USB keyboard's
-; editing keys to it as a terminal's sequences while it is the foreground), or $FFFF only to ask. A the mode as it was.
+; editing keys to it as a terminal's sequences while it is the foreground; (2.12, interface 6) CNM_SIZE: a change of
+; the terminal's size puts a report in its input, console.s's cz_byte), or $FFFF only to ask. A the mode as it was.
 ; A bit not defined: E_BADARG, nothing changed. The mode is the process's own: 0 at its start (run.s clears the
 ; record), never its children's.
 con_mode:
@@ -726,7 +730,7 @@ con_mode:
         ldx     K_CUR
         cmp     #$FFFF
         beq     @ask
-        bit     #$FFFF ^ CNM_KEYS
+        bit     #$FFFF ^ (CNM_KEYS | CNM_SIZE)
         beq     :+
         lda     #E_BADARG
         sec
@@ -780,12 +784,15 @@ con_status:
         rts
 @con:   cpx     k_fg
         clc
-        bne     :+
+        bne     @say
         jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
         A8
+        ldy     #0                     ; (2.12, CNM_SIZE) a size report waiting is a key waiting
+        jsr     cz_byte
+        bcs     :+
         jsr     k_keyhit
-        A16
-:       lda     #0
+:       A16
+@say:   lda     #0
         rol     a                      ; the carry: 1 if a key is waiting
         clc
         rts
@@ -793,7 +800,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $06-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   9, 9, MEM_OPS, FS_OPS, PROC_OPS                       ; (S12f) $02; (2.10) $00's 9th, $01's 9th
+grp_n:          .word   9, 12, MEM_OPS, FS_OPS, PROC_OPS                      ; (S12f) $02; (2.10) $00's 9th; (2.12) $01's 12th
                 .word   FNT_OPS                                               ; (2.9) $05, fonts
                 .res    2 * ($10 - $06)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
@@ -823,6 +830,8 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
                 .word   .loword(con_fg)                                       ; (build 42)
                 .word   .loword(con_clear), .loword(con_mode)                 ; (2.8, interface 4)
                 .word   .loword(con_forget)                                   ; (2.10, interface 5)
+                .word   .loword(con_size), .loword(w_cfont), .loword(con_cells) ; (2.12, interface 6)
+        .assert CON_SIZE = $0109 && CON_FONT = $010A && CON_CELLS = $010B, error, "g_con: 2.12's"
         .assert CON_CLEAR = $0106 && CON_MODE = $0107 && CON_FORGET = $0108, error, "g_con"
         .assert CON_EWRITE = $0104 && CON_FG = $0105, error, "g_con"
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"

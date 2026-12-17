@@ -2,7 +2,8 @@
  * and 7, in oodos's history; the User's Guide's chapter 3, sh-font).
  *
  *   FONT                       the installed fonts
- *   FONT family [WxH]          the console's font: the family at that size (none given: 8x16, else its tallest 8 wide)
+ *   FONT family [WxH]          the console's font: the family at that size (none given: 8x16, else its tallest 8 wide);
+ *                              (OODOS 2.12) the screen's columns and rows follow its cell (Gohufont 6x11: 106 x 43)
  *   FONT -L                    the fonts on the video card
  *   FONT -P family [WxH]       a font put on the card, unused, for a program to open without a disk trip
  *   FONT -C [kb]               the cache's budget: what unused fonts may hold of the card's memory, told or set
@@ -509,10 +510,6 @@ static void choose(char *a, int console)
             h = 16;
     }
     named(w, h);
-    if (console && w != 8) {
-        say_bad("FONT: ", tbuf, ": the console needs a font 8 wide");
-        return;
-    }
     if ((e = fnt_open(fam1, w, h, &f)) != 0) {
         if (e == E_NOTFOUND)
             say_bad("FONT: ", tbuf, ": not installed (FONT lists the fonts)");
@@ -522,8 +519,12 @@ static void choose(char *a, int console)
             say_err("FONT", tbuf, e);
         return;
     }
-    if (console && (e = fnt_console(f, 0)) != 0)
-        say_err("FONT", tbuf, e);
+    if (console && (e = con_font(f, 0)) != 0) {     /* (OODOS 2.12) any cell: the screen's size follows it */
+        if (e == E_BADARG)
+            say_bad("FONT: ", tbuf, ": too small for the screen's cells, 4x4 at least");
+        else
+            say_err("FONT", tbuf, e);
+    }
     fnt_close(f);
 }
 

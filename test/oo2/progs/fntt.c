@@ -20,6 +20,9 @@
  *   FNTT each     (the font manager's milestone 4) every font in SYSTEM:/System/Fonts, found by reading its folders,
  *                 opened by its family and cell and closed: "fntt: each <W>x<H> <error> <number> <w> <h> <family>",
  *                 then "fntt: each end <fonts>"
+ *   FNTT size     (OODOS 2.12, oodos#93) the terminal's size by CON_SIZE; CNM_SIZE asked for; Gohufont 6x11 made the
+ *                 terminal's by CON_FONT; the size report read as keys (ESC said as ^); the size again; FNT_CONSOLE's
+ *                 and CON_FONT's asks; two cells written by CON_CELLS at row 2, column 100, past the 80th
  *
  * No printf: numbers by hand. */
 #include "os.h"
@@ -28,6 +31,8 @@
 typedef char fni_size[sizeof(struct fnt_info) == 20 ? 1 : -1];
 typedef char fob_size[sizeof(struct fnt_open) == 14 ? 1 : -1];
 typedef char fhb_size[sizeof(struct fnt_held) == 42 ? 1 : -1];
+typedef char csb_size[sizeof(struct con_size) == 10 ? 1 : -1];
+typedef char ccb_size[sizeof(struct con_cells) == 16 ? 1 : -1];
 
 static char line[128];
 static unsigned at;
@@ -471,6 +476,79 @@ static void each(void)
     say1("each end", n);
 }
 
+/* ---- size: (OODOS 2.12) the terminal's size follows its font ---- */
+
+/* CON_SIZE: "fntt: <what> <error> <len> <cols> <rows> <cellw> <cellh> <font>". */
+static void sized(const char *what)
+{
+    struct con_size z;
+    unsigned e;
+
+    z.cols = z.rows = z.font = 0;
+    z.cellw = z.cellh = 0;
+    e = con_size(&z);
+    start(what);
+    num(e);
+    num(z.len);
+    num(z.cols);
+    num(z.rows);
+    num(z.cellw);
+    num(z.cellh);
+    num(z.font);
+    end();
+}
+
+static void size(void)
+{
+    static const uint8_t two[4] = { 'H', 0x1E, 'I', 0x1E };
+    struct con_cells c;
+    unsigned f, was = 0, e, n;
+    int k;
+
+    sized("size");
+    say1("mode", con_mode(CNM_SIZE, 0));
+    f = opened("Gohufont", 6, 11);
+    e = con_font(f, &was);
+    start("con font");
+    num(e);
+    num(was);
+    end();
+    fnt_close(f);                           /* (the terminal keeps its own use) */
+    start("report ");
+    for (n = 0; n < 16; n++) {
+        k = con_getc();
+        put(k == 0x1B ? "^" : k == 't' ? "t" : k == ';' ? ";" : k == '[' ? "[" : "");
+        if (k >= '0' && k <= '9') {
+            char d[2];
+            d[0] = (char)k;
+            d[1] = 0;
+            put(d);
+        }
+        if (k == 't')
+            break;
+    }
+    end();
+    sized("size now");
+    e = fnt_console(0xFFFF, &was);
+    start("console ask");
+    num(e);
+    num(was);
+    end();
+    e = con_font(0xFFFF, &was);
+    start("con font ask");
+    num(e);
+    num(was);
+    end();
+    c.len = sizeof c;
+    c.col = 100;
+    c.row = 2;
+    c.w = 2;
+    c.h = 1;
+    c.cells = two;
+    c.pitch = 0;
+    say1("cells", con_cells(&c));
+}
+
 int main(void)
 {
     const char *a = proc_args();
@@ -493,8 +571,10 @@ int main(void)
         text();
     else if (same(a, "each"))
         each();
+    else if (same(a, "size"))
+        size();
     else
-        con_puts("fntt: calls, lru, room, bad, console, text or each\r\n");
+        con_puts("fntt: calls, lru, room, bad, console, text, each or size\r\n");
     con_puts("fntt: done\r\n");
     return 0;
 }
