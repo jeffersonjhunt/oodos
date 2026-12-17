@@ -162,6 +162,33 @@
   "status": "built"
  },
  {
+  "number": "$0109",
+  "name": "CON_SIZE",
+  "documented": true,
+  "anchor": "os-0109",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$01`'s interface 6)",
+  "status": "built"
+ },
+ {
+  "number": "$010A",
+  "name": "CON_FONT",
+  "documented": true,
+  "anchor": "os-010a",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$01`'s interface 6)",
+  "status": "built"
+ },
+ {
+  "number": "$010B",
+  "name": "CON_CELLS",
+  "documented": true,
+  "anchor": "os-010b",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$01`'s interface 6)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,
