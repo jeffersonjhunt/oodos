@@ -3,34 +3,24 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.11 (2026-12-17, tag `oodos-2.11`, build 69)
 
-- **Printed tabs line up on the screen** (oodos#89): a tab a program writes moves the screen's cursor to the next
-  multiple of 8, stopping at the last column, so `TYPE` of a tabbed file lines up as it does on a terminal. To 2.10 a
-  tab showed nothing there. COM1 gets every byte as before; the Tab key and the shell's completion are unchanged.
-- **A change to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
-  the console's tab moves the screen's cursor.
-- **`TERM.BIN`, the screen's terminal** (oodos#90): the console's drawing, scrolling and scrollback move out of the
-  kernel's bank into a fourth file on the card, `TERM.BIN`, which the kernel loads at boot into bank `$03`; the
-  kernel hands it a whole line at a time. `OOFS.BIN` moves up to bank `$04` (the boot line says `04:0000`). Nothing
-  on the screen changes. Bank 1, the kernel's, has about 1.6 KB more free for what comes next (escape codes, more
-  terminals). A card without `TERM.BIN`, or with one from another build, says so at boot and the console goes on at
-  COM1 alone. Made by the kernel's own build; `make -C oodos2 card` and `tools/mksyscard.py` put it on the card.
-- **Escape codes on the screen** (oodos#91): the screen acts on the escape codes a program writes, in VT220's and
-  xterm's forms: moving the cursor, erasing the screen or a line, the colours (16, foreground and background, bright
-  and swapped), keeping and restoring the cursor, showing and hiding it, and the reset. Other sequences show nothing
-  instead of their bytes. The colours and an unfinished sequence are reset when the foreground program ends.
-  `ESC [ 2 J` keeps the screen's lines for looking back, as `CLS` does, and `ESC [ 3 J` forgets them. The list is in
-  the [Programmer's Guide](docs/oodos2-programmers-guide/03-function-reference.md#escape-codes). COM1 gets every byte
-  as before. The work is `TERM.BIN`'s: bank 1 grows by 9 bytes.
-- **The last column** (oodos#91): a character written in the 80th column leaves the cursor there, and the next goes on
-  to the next line, as on a terminal: a line of exactly 80 characters, then CR and LF, takes one row, not two.
-- **Two changes to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
-  escape codes act on the screen instead of showing, and the last column leaves the cursor there.
+The screen acts as a terminal: printed tabs, escape codes and the last column; the screen's terminal in `TERM.BIN`;
+and the shell's line edited across the rows.
+
+- **Printed tabs line up on the screen** (oodos#89): a tab a program writes moves the cursor to the next multiple of 8,
+  stopping at the last column, so `TYPE` of a tabbed file lines up; to 2.10 it showed nothing. COM1 is unchanged.
+- **Escape codes on the screen** (oodos#91): the cursor's moves, erasing, the 16 colours, keeping and restoring the
+  cursor, showing and hiding it, and the reset, in VT220's and xterm's forms; other sequences show nothing. The list is
+  in the [Programmer's Guide](docs/oodos2-programmers-guide/03-function-reference.md#escape-codes).
+- **The last column** (oodos#91): a character in the 80th column leaves the cursor there, so a line of exactly 80
+  characters, then CR and LF, takes one row, not two.
+- **Three changes to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
+  the printed tab, escape codes and the last column, above. COM1 gets every byte as before.
+- **`TERM.BIN`, the screen's terminal** (oodos#90): the console's drawing, scrolling and scrollback move to a fourth
+  file on the card, loaded at boot into bank `$03`; `OOFS.BIN` moves up to `04:0000`. Nothing on the screen changes.
 - **The shell's line over the row's end** (oodos#108): a line at the prompt longer than the row is edited right
-  across it. Backspace over the 80th column takes back the right character, and Left, Right, Home, End, Delete, the
-  history, Esc and Tab move and redraw across the rows; the shell moves the cursor with the escape codes. Return in
-  the middle of a long line goes on below its end.
+  across it, Backspace, the cursor keys, the history, Esc and Tab included.
 
 ## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 
