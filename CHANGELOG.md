@@ -3,6 +3,8 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
 ## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 
 Looking back at the console's last 1,000 lines, `CARDS`, Shift going on with the mark, keys typed as a dialog opens
