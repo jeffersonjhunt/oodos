@@ -729,6 +729,24 @@
   "status": "built"
  },
  {
+  "number": "$100E",
+  "name": "VID_MODE",
+  "documented": true,
+  "anchor": "os-100e",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$10`'s interface 4)",
+  "status": "built"
+ },
+ {
+  "number": "$100F",
+  "name": "VID_SCREEN",
+  "documented": true,
+  "anchor": "os-100f",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$10`'s interface 4)",
+  "status": "built"
+ },
+ {
   "number": "$1100",
   "name": "SND_INFO",
   "documented": true,

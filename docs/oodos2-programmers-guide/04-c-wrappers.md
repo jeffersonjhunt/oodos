@@ -72,7 +72,8 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned proc_stdio(struct proc_stdio *b)` | [`$040D PROC_STDIO`](03-function-reference.md#os-040d) | 0, and the streams as they were, or the error; `b->flags` the streams to set |
 | `unsigned proc_outbuf(unsigned size, unsigned *was)` | [`$040E PROC_OUTBUF`](03-function-reference.md#os-040e) | 0, and the size as it was, or the error |
 | `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
-| `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error |
+| `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error; the card's first screen mode |
+| `unsigned vid_openm(unsigned mode)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error; `mode` an index into the card's list, or `VSM_CURRENT` (OODOS 2.12) |
 | `unsigned vid_close(void)` | [`$1002 VID_CLOSE`](03-function-reference.md#os-1002) | 0, or the error |
 | `unsigned vid_alloc(struct vid_surface *b, unsigned *surf)` | [`$1003 VID_ALLOC`](03-function-reference.md#os-1003) | 0, and the surface's number; `b->len` set for it |
 | `unsigned vid_free(unsigned surf)` | [`$1004 VID_FREE`](03-function-reference.md#os-1004) | 0, or the error |
@@ -87,6 +88,8 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, unsigned value)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c)'s FILL | 0, or the error |
 | `unsigned vid_vsync(void)` | [`$100C VID_DRAW`](03-function-reference.md#os-100c)'s VSYNC | 0 at the next vertical blank, or the error |
 | `unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length, unsigned long *loaded)` | [`$100D VID_FLOAD`](03-function-reference.md#os-100d) | 0, and the bytes loaded (if `loaded` isn't 0), or the error |
+| `unsigned vid_mode(unsigned index, struct vid_mode *b)` | [`$100E VID_MODE`](03-function-reference.md#os-100e) | 0, or the error; `b->len` and `b->index` set for you (OODOS 2.12) |
+| `unsigned vid_screen(unsigned mode, unsigned *was)` | [`$100F VID_SCREEN`](03-function-reference.md#os-100f) | 0, and the mode before in `*was`; `mode` `VSM_CURRENT` only asks (OODOS 2.12) |
 | `unsigned snd_info(struct snd_info *b)` | [`$1100 SND_INFO`](03-function-reference.md#os-1100) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned snd_open(void)` | [`$1101 SND_OPEN`](03-function-reference.md#os-1101) | 0, or the error |
 | `unsigned snd_close(void)` | [`$1102 SND_CLOSE`](03-function-reference.md#os-1102) | 0, or the error |
