@@ -1311,7 +1311,7 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.11 build 69
+OODOS 2.12 beta build 70
 ROM BIOS 0.12
 OOShell 14
 
