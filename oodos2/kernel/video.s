@@ -34,7 +34,8 @@
 ; hw/design.md, "Screen modes": SCREEN, MODES, and MODEINFO's entry MODESEL names), and nothing here assumes a size:
 ; the console's comes from its mode's entry (vid_init), a program reads the list (VID_MODE), opens the display in any
 ; mode of it (VID_OPEN's A) and changes mode while it holds it (VID_SCREEN); the console's own mode (vd_t0, the card's
-; entry 0 for now) comes back with its registers (con_regs) when the display is given back.
+; entry 0 at boot; (oodos issue 121) CON_SCREEN, the shell's MODE, changes it) comes back with its registers (con_regs)
+; when the display is given back.
 ;
 ; S12e (hw/future/s12e-loads-events.md): VID_FLOAD, a surface's bytes from a file the program has open, by the
 ; protocol's MEM_WRITE and DMA channel 1 (the card's from reset, D5), a piece at a time through the kernel's buffer
@@ -100,7 +101,7 @@ vs_own:         .res    VID_SURFACES   ; each surface's owner, 0 free
 vd_buf:         .res    VMB_SIZE       ; VID_INFO's and (2.12) VID_MODE's answer, before it is copied out
         .assert VMB_SIZE >= VIN_SIZE, error, "vd_buf: the larger answer's room"
 vd_nm:          .res    2              ; (2.12) the card's list of screen modes: its entries (1 without the list),
-vd_t0:          .res    2              ;   the console's mode (terminal 0's: entry 0, the card's from reset),
+vd_t0:          .res    2              ;   the console's mode (terminal 0's: entry 0 at boot, CON_SCREEN's after),
 vd_cur:         .res    2              ;   the mode shown now (the console's, or the holder's),
 vd_om:          .res    2              ;   VID_OPEN's, checked
 vd_sw:          .res    2              ;   and the console's mode's width and height in pixels (term.s's te_size)
@@ -661,6 +662,100 @@ vd_close:
         jsr     vd_hcmd
         stz     vd_owner
         rts
+
+; --- (2.12, oodos issue 121) the console's mode ------------------------------------------------------------------------
+; CON_SCREEN: (the console group's, interface 6, by w_cscr under the card's lock) A an index into the card's list, the
+; console's mode (terminal 0's) from now; or VSM_CURRENT, only to ask. A the console's mode before. The terminal's size
+; follows the mode and its font: the mode's width and height (vd_entry) divided by the font's cell, laid out afresh by
+; TERM.BIN's TE_SIZE (under the console lock, after the card's, as fn_term takes them), the mode written to SCREEN
+; after, unless a program holds the display: VID_CLOSE's con_regs writes it then. A report is due to the programs that
+; asked (cz_note) if the size changed. E_NODEV with no video card; E_BADARG an index past the list; E_UNSUPP without
+; TERM.BIN; E_NOMEM the card's memory refused the new size (nothing changed).
+con_screen:
+        .a16
+        .i16
+        jsr     vd_enter
+        A8
+        bit     vd_up
+        bmi     :+
+        jmp     vd_nocard
+:       A16
+        lda     vd_a
+        cmp     #VSM_CURRENT
+        bne     :+
+        lda     vd_t0
+        clc
+        rts
+:       cmp     vd_nm
+        bcc     :+
+        jmp     vd_badarg
+:       A8
+        bit     term_up
+        A16
+        bmi     :+
+        lda     #E_UNSUPP
+        sec
+        rts
+:       lda     vd_t0
+        pha                            ; (the one before)
+        lda     vd_sw                  ; (and its size, for a refusal)
+        sta     vd_n
+        lda     vd_sh
+        sta     vd_w
+        ldx     vd_a
+        jsr     vd_entry
+        A16
+        lda     vd_buf + VMB_WIDTH
+        sta     vd_sw
+        lda     vd_buf + VMB_HEIGHT
+        sta     vd_sh
+        lda     fn_conh                ; the terminal's font and its cell, as they are
+        sta     tz_font
+        A8
+        lda     sc_cw
+        sta     tz_w
+        lda     sc_ch
+        sta     tz_h
+        stz     tz_bad
+        jsr     cl_take
+        jsl     TERM_BASE + OFH_ENTRY + TE_SIZE
+        jsr     cl_drop
+        bit     tz_bad
+        bpl     :+
+        A16                            ; refused: the size as it was
+        lda     vd_n
+        sta     vd_sw
+        lda     vd_w
+        sta     vd_sh
+        pla
+        lda     #E_NOMEM
+        sec
+        rts
+:       A16
+        lda     vd_a
+        sta     vd_t0
+        A8
+        lda     vd_owner
+        bne     :+
+        A16
+        lda     vd_t0
+        jsr     vd_setscr
+        A8
+:       bit     tz_bad
+        bvc     :+
+        jsr     cz_note                ; (the size changed)
+:       A16
+        pla
+        clc
+        rts
+
+; w_cscr: (2.12) CON_SCREEN, the console group's (oscall.s's g_con), as a call of this group: through w_vid, under the
+; card's lock, to vd_tab's entry past the group's own, con_screen.
+w_cscr:
+        .a16
+        .i16
+        ldx     #.loword(g_vid) + VID_OPS * 2
+        jmp     w_vid
 
 ; --- group $10: the calls ------------------------------------------------------------------------------------------
 ; Each handler is entered as oscall.s's table calls it: A, X and Y 16 bits, A the caller's A and Y its Y, the
@@ -1849,6 +1944,7 @@ vd_tab:         .word   .loword(vid_info), .loword(vid_open), .loword(vid_close)
                 .word   .loword(vid_draw), .loword(w_vfl)     ; (P6c: under the FLOAD lock too)
                 .word   .loword(vid_mode), .loword(vid_screen) ; (2.12, interface 4)
 VID_OPS         = (* - vd_tab) / 2
+                .word   .loword(con_screen)    ; (2.12) the console group's CON_SCREEN (w_cscr), past the group's
 g_vid:
                 .word   .loword(w_vid), .loword(w_vopen)
         .repeat VID_OPS - 2

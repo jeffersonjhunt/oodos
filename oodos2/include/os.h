@@ -36,6 +36,8 @@
 #define CON_SIZE        0x0109u /* (interface 6) the terminal's size, its cell and its font, into a struct con_size */
 #define CON_FONT        0x010Au /* (interface 6) the terminal's font, of any cell the screen shows; 0xFFFF to ask */
 #define CON_CELLS       0x010Bu /* (interface 6) a rectangle of cells written to the terminal (struct con_cells) */
+#define CON_SCREEN      0x010Cu /* (interface 6) the terminal's screen mode, an index into the video card's list (VID_MODE's);
+                                   VSM_CURRENT to ask; the one before */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -133,7 +135,7 @@
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
 #define OS_IFACE_CON    6u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
-                                   5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CNM_SIZE, 2.12 */
+                                   5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
@@ -873,6 +875,7 @@ unsigned con_forget(void);                      /* (interface 5) 0, or E_NOFUNC 
 unsigned con_size(struct con_size *b);          /* (interface 6) b->len set for you; 0, or E_NOFUNC before 2.12 */
 unsigned con_font(unsigned font, unsigned *was); /* (interface 6) font 0xFFFF only to ask; 0 or the error */
 unsigned con_cells(const struct con_cells *b);  /* (interface 6) 0 or the error */
+unsigned con_screen(unsigned mode, unsigned *was); /* (interface 6) mode VSM_CURRENT only to ask; 0 or the error */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */
