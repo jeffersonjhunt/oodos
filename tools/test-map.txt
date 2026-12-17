@@ -54,6 +54,7 @@ oodos2/kernel/sound.s            build @core sound wait basic
 oodos2/kernel/dp.s               build @core scrollback video sound wait basic
 oodos2/kernel/fload.s            build @core video sound wait
 oodos2/kernel/console.s          build @core scrollback kbd dev video jobs sched wait redir
+oodos2/kernel/term.s             build @core scrollback kbd dev video jobs sched wait redir
 oodos2/kernel/serial.s           build @core dev io wait basic
 oodos2/kernel/input.s            build @core scrollback kbd dev jobs wait basic
 oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic
@@ -144,6 +145,7 @@ tools/ug2help.py                 help shell basic helpview
 tools/test_help.py               help
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @core blk
+tools/termstamp.py               build @all
 tools/mksyscard.py               @core run basic
 tools/toolchain/oocc.sh          @all os-layout
 tools/toolchain/build.sh         cpm

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """mksyscard.py: a bootable OODOS 2.x card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
 
-    python3 -I tools/mksyscard.py --mkfs MKFS --oofs OOFS --boot BOOT.BIN --oofsbin OOFS.BIN --shell SHELL.816
+    python3 -I tools/mksyscard.py --mkfs MKFS --oofs OOFS --boot BOOT.BIN [--term TERM.BIN] --oofsbin OOFS.BIN
+                                  --shell SHELL.816
                                   [--startup FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--size SIZE]
                                   [--data TO=PATH ...] [--fonts DIR]
                                   [--file NAME=PATH ...] [--sysoof OUT.OOF] OUT.IMG
@@ -9,6 +10,8 @@
 The card is FAT, as a PC formats it (tools/mkcard.py), holding:
 
     BOOT.BIN        the kernel, which the ROM loads
+    TERM.BIN        (2.11) the screen's terminal, which the kernel loads; the same link makes it beside BOOT.BIN,
+                    where --term finds it unless told
     OOFS.BIN        the file group's C, which the kernel loads
     SYSTEM.OOF      an OOFS volume, which the kernel mounts as SYSTEM:, holding
                       /System/SHELL.816      the shell, which the kernel runs
@@ -55,6 +58,7 @@ def main(argv):
     ap.add_argument("--mkfs", required=True, help="mkfs.oofs")
     ap.add_argument("--oofs", required=True, help="oofs's command")
     ap.add_argument("--boot", required=True, help="BOOT.BIN, the kernel")
+    ap.add_argument("--term", help="TERM.BIN (default: beside --boot's BOOT.BIN, as the kernel's link makes it)")
     ap.add_argument("--oofsbin", required=True, help="OOFS.BIN")
     ap.add_argument("--shell", required=True, help="SHELL.816")
     ap.add_argument("--startup", help="/System/Startup's text (default: comments only)")
@@ -117,7 +121,8 @@ def main(argv):
             if os.path.dirname(to):
                 oofs("mkdir", "-p", os.path.dirname(to))
             oofs("cp", path, ":" + to)
-        files = [f"BOOT.BIN={a.boot}", f"OOFS.BIN={a.oofsbin}", f"SYSTEM.OOF={sysoof}"] + a.file
+        term = a.term or os.path.join(os.path.dirname(a.boot), "TERM.BIN")
+        files = [f"BOOT.BIN={a.boot}", f"TERM.BIN={term}", f"OOFS.BIN={a.oofsbin}", f"SYSTEM.OOF={sysoof}"] + a.file
         run(sys.executable, "-I", os.path.join(HERE, "mkcard.py"), a.out, *files)
         if a.sysoof:
             shutil.copyfile(sysoof, a.sysoof)

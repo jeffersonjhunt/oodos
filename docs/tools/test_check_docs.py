@@ -636,7 +636,7 @@ CASES = [
     # (OODOS 2.8) the system's help, made from the User's Guide's chapters 1-4 by tools/ug2help.py
     ("a word two of the help's topics claim",
      lambda r: edit(r, UG2_1, "## The boot\n", "## The boot\n\n<!-- help: CARD -->\n"),
-     "can't make the help from the User's Guide: 01-starting.md:14: the word CARD is claimed by c1-the-card too"),
+     "can't make the help from the User's Guide: 01-starting.md:16: the word CARD is claimed by c1-the-card too"),
     ("a help marker that isn't one",
      lambda r: edit(r, UG2_1, "## The boot\n", "## The boot\n\n<!-- help: boot -->\n"),
      "a help marker that isn't '<!-- help: WORD, WORD -->'"),

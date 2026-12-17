@@ -233,6 +233,7 @@ start:
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
         jsr     kbd_banner             ; (P9) where keys come from
         jsr     cards_new              ; (2.1) a card or firmware newer than this OODOS knows: said
+        jsr     term_load              ; (2.11) TERM.BIN from the card, the screen's terminal, or why not
         jsr     ofs_load               ; (S6) OOFS.BIN from the card, the file group's C, or why not
 
 ; --- 7-8: the kernel's thread, and the boot the idle context (P2) ---------------------------------------------------
@@ -834,6 +835,7 @@ fault:
         lda     #OS_ISTACK_TOP         ; the interrupt stack: the old one may be anything
         tcs
 fault_say:
+        stz     term_up                ; (2.11) the report by the plain console (console.s's scr_putc), not TERM.BIN's
         lda     f_kind
         cmp     #FK_BRK
         beq     :+

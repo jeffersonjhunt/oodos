@@ -232,8 +232,7 @@ vid_init:
         sta     sc_cells,x
         dex
         bpl     :-
-        jsr     scr_clear
-        jsr     vd_sbinit              ; (2.10) the scrollback's handles: without them, no scrollback
+        jsr     scr_clear              ; ((2.11) the scrollback's handles are TERM.BIN's to make: term.s's sb_init)
         jsr     con_regs               ; shown: layer 0 the text over the font, the display on
         lda     #$80
         sta     vd_up
@@ -248,49 +247,6 @@ vid_init:
         jsr     k_puts
         ldx     #.loword(s_alone)
         jmp     k_puts
-
-; vd_sbinit: (2.10) console.s's scrollback's handles made: the ring of the lines kept (K_H_HIST, SB_ROWS rows, card
-; memory alone: MEM_COPY fills it and reads it), the view (K_H_VIEW, 30 rows, the same) and the bar's text (K_H_BAR,
-; cleared, so every cell is colour 0 and transparent, held through the aperture: sb_bar), then sb_up. A refusal
-; leaves the console without a scrollback, as before 2.10. A, X and Y changed.
-vd_sbinit:
-        .a8
-        .i16
-        A16
-        lda     #K_H_HIST              ; MEM_ALLOC by hand: the ring is past 64 KB
-        sta     dp_cmd + DP_CR_ARGS
-        lda     #.loword(SB_ROWS * 160)
-        sta     dp_cmd + DP_CR_ARGS + 2
-        lda     #.hiword(SB_ROWS * 160)
-        sta     dp_cmd + DP_CR_ARGS + 4
-        stz     dp_cmd + DP_CR_ARGS + 6 ; (no flags, +7 0)
-        A8
-        lda     #DP_MEM_ALLOC
-        ldx     #8
-        jsr     dp_hdr
-        jsr     vd_do
-        bcs     @ret
-        ldx     #K_H_VIEW
-        ldy     #SB_TEXT_SIZE
-        lda     #0
-        jsr     vd_alloc
-        bcs     @ret
-        ldx     #K_H_BAR
-        ldy     #SB_TEXT_SIZE
-        lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
-        jsr     vd_alloc
-        bcs     @ret
-        ldx     #K_H_BAR
-        jsr     vd_host
-        bcs     @ret
-        ldx     #2
-:       lda     vd_ap,x
-        sta     sb_bar,x
-        dex
-        bpl     :-
-        lda     #$80
-        sta     sb_up
-@ret:   rts
 
 ; con_regs: the console's screen on the card's registers: its palette, the border black, layer 0 the console's text
 ; over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming nothing, then

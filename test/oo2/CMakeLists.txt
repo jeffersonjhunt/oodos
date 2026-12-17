@@ -70,7 +70,8 @@ target_compile_options(test_oo2_monitor PRIVATE -Wall -Wextra)
 target_compile_definitions(test_oo2_monitor PRIVATE OODOS_OO2_KIT="${OO2_KIT}")
 add_test(NAME oo2_monitor COMMAND test_oo2_monitor)
 
-# S2: the kernel's BOOT.BIN, its labels, and the card that holds it alone. The kernel is assembled and linked by
+# S2: the kernel's BOOT.BIN, its labels, and the card that holds it with (2.11, oodos issue 90) TERM.BIN, which the
+# same link makes, the screen's terminal. The kernel is assembled and linked by
 # oocc's ca65 and ld65 (the owner, 2026-12-09): its Makefile takes oocc at OOCC_PIN (below) from
 # tools/toolchain/oocc.sh, given OOCC_REPO as the rest of oocc's commands are (below, DS1).
 find_program(OODOS_MAKE make REQUIRED)
@@ -90,18 +91,18 @@ set(KERNEL_BUILD "${CMAKE_CURRENT_BINARY_DIR}/kernel")
 file(GLOB KERNEL_SOURCES CONFIGURE_DEPENDS "${KERNEL_DIR}/*.s" "${KERNEL_DIR}/*.inc" "${KERNEL_DIR}/*.cfg"
      "${OODOS_ROOT}/oodos2/include/os.inc")
 add_custom_command(
-    OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl"
+    OUTPUT "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/BOOT.lbl" "${KERNEL_BUILD}/TERM.BIN"
     COMMAND ${OOCC_ENV} "${OODOS_MAKE}" -s -C "${KERNEL_DIR}" "BUILD=${KERNEL_BUILD}"
     DEPENDS ${KERNEL_SOURCES} "${KERNEL_DIR}/Makefile" "${OODOS_ROOT}/oo2/backplane.inc" "${OODOS_ROOT}/oo2/bios.inc"
             "${OODOS_ROOT}/oo2/font/vga8x16.bin" "${OODOS_ROOT}/oodos2/fonts/ooterm/ooterm16.bin" "${OOCC_SH}"
-            "${OOCC_BUILD}/pin.txt"
-    COMMENT "BOOT.BIN, OODOS 2.x's kernel")
+            "${OOCC_BUILD}/pin.txt" "${OODOS_ROOT}/tools/termstamp.py"
+    COMMENT "BOOT.BIN and TERM.BIN, OODOS 2.x's kernel")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/card.img"
-            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN"
-    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${OODOS_ROOT}/tools/mkcard.py"
-    COMMENT "the kernel's card: BOOT.BIN alone in a FAT16 root")
+            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "TERM.BIN=${KERNEL_BUILD}/TERM.BIN"
+    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/TERM.BIN" "${OODOS_ROOT}/tools/mkcard.py"
+    COMMENT "the kernel's card: BOOT.BIN and TERM.BIN alone in a FAT16 root")
 add_custom_target(oo2_card ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/card.img" "${KERNEL_BUILD}/BOOT.lbl")
 
 add_executable(test_oo2_boot test_oo2_boot.cpp)
@@ -493,7 +494,7 @@ add_custom_command(
 add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 
 # ---- the cards ---------------------------------------------------------------------------------------------------
-# Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel and OOFS.BIN:
+# Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel, (2.11) TERM.BIN and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
 #                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
@@ -501,7 +502,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
 #                 in the FAT root) as APPS:
 #   defcard.img   the card `make -C oodos2 card` makes: the shell, the default Startup, no commands
-#   nosys.img     BOOT.BIN and OOFS.BIN, no SYSTEM.OOF
+#   nosys.img     BOOT.BIN, TERM.BIN and OOFS.BIN, no SYSTEM.OOF
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
@@ -509,9 +510,9 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
 set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
 set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_BUILD}/BOOT.BIN"
-                 "${CARD_OOFSBIN}" "${CARD_SHELL}")
+                 "${KERNEL_BUILD}/TERM.BIN" "${CARD_OOFSBIN}" "${CARD_SHELL}")
 set(SYSCARD_ARGS --mkfs $<TARGET_FILE:mkfs.oofs> --oofs $<TARGET_FILE:oofs.tool> --boot "${KERNEL_BUILD}/BOOT.BIN"
-                 --oofsbin "${CARD_OOFSBIN}" --shell "${CARD_SHELL}")
+                 --term "${KERNEL_BUILD}/TERM.BIN" --oofsbin "${CARD_OOFSBIN}" --shell "${CARD_SHELL}")
 foreach(c ${CMDS})
     list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/${c}.816")
     list(APPEND SYSCARD_ARGS --command "${c}.816=${PROGS_BUILD}/${c}.816")
@@ -569,8 +570,8 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
-            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "OOFS.BIN=${CARD_OOFSBIN}"
-    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${CARD_OOFSBIN}" "${OODOS_ROOT}/tools/mkcard.py"
+            "BOOT.BIN=${KERNEL_BUILD}/BOOT.BIN" "TERM.BIN=${KERNEL_BUILD}/TERM.BIN" "OOFS.BIN=${CARD_OOFSBIN}"
+    DEPENDS "${KERNEL_BUILD}/BOOT.BIN" "${KERNEL_BUILD}/TERM.BIN" "${CARD_OOFSBIN}" "${OODOS_ROOT}/tools/mkcard.py"
     COMMENT "S8's card with no SYSTEM.OOF")
 set(CPMCARD_ARGS --command "FSTEST.816=${PROGS_BUILD}/FSTEST.816")
 foreach(i ${CPM_IMAGES})

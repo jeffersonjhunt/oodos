@@ -35,7 +35,7 @@
         .export imp_info, imp_read, imp_write, imp_barrier, imp_mount, imp_unmount, imp_alloc, imp_free
         .export imp_time, imp_own
 
-OFS_BASE = $030000
+OFS_BASE = $040000                     ; (bank 4 from 2.11: TERM.BIN has bank 3, oodos issue 90)
 
         .segment "HEAD"
         .byte   "OOFS"                  ; +0

@@ -4,7 +4,8 @@
 # OOCC is that build's directory, by default what ../../tools/toolchain/oocc.sh prints (it builds oocc the first time).
 # They are called by full path, never from PATH, where a system cc65 may have the same names.
 #
-#   make                    # build/BOOT.BIN, with build/BOOT.lbl (ld65 -Ln, the tests' labels) and build/BOOT.map
+#   make                    # build/BOOT.BIN and (2.11) build/TERM.BIN, with build/BOOT.lbl (ld65 -Ln, the tests'
+#                           # labels, TERM.BIN's too) and build/BOOT.map
 #   make BUILD=<dir>        # the same into <dir>
 #   make OOCC=<oocc's build> # with an oocc already built (tools/check.sh and test/oo2's build pass it)
 #   make CONSOLE_FONT=ibmvga # with the other console font (below)
@@ -45,9 +46,9 @@ OBJS   = $(BUILD)/sysarea.o $(BUILD)/boot.o $(BUILD)/console.o $(BUILD)/irq.o $(
          $(BUILD)/proc.o $(BUILD)/oscall.o $(BUILD)/sd.o $(BUILD)/blk.o \
          $(BUILD)/kbd.o $(BUILD)/fs.o $(BUILD)/rtc.o $(BUILD)/run.o \
          $(BUILD)/dev.o $(BUILD)/input.o $(BUILD)/serial.o $(BUILD)/dp.o $(BUILD)/video.o $(BUILD)/font.o \
-         $(BUILD)/sound.o $(BUILD)/fload.o $(BUILD)/memgrp.o $(BUILD)/sched.o
+         $(BUILD)/sound.o $(BUILD)/fload.o $(BUILD)/memgrp.o $(BUILD)/sched.o $(BUILD)/term.o
 
-ld65 = @echo ld65 $(1); $(LD65) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
+ld65 = @echo ld65 $(1); cd $(BUILD) && $(LD65) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
 all: $(BUILD)/BOOT.BIN
@@ -64,8 +65,13 @@ $(BUILD)/console.fnt: $(FONT) FORCE | $(BUILD)
 
 $(BUILD)/video.o $(BUILD)/font.o: $(BUILD)/console.fnt
 
-$(BUILD)/BOOT.BIN: $(OBJS) kernel.cfg
-	$(call ld65,-C kernel.cfg $(OBJS) -o $@ -m $(BUILD)/BOOT.map -Ln $(BUILD)/BOOT.lbl,$@)
+# (2.11, oodos issue 90) The link writes TERM.BIN too (kernel.cfg's TERM area), into BUILD, its working directory; then
+# tools/termstamp.py writes the build's stamp into both (kernel.inc's TERM_BASE says why).
+$(BUILD)/BOOT.BIN: $(OBJS) kernel.cfg ../../tools/termstamp.py
+	$(call ld65,-C $(abspath kernel.cfg) $(abspath $(OBJS)) -o BOOT.BIN -m BOOT.map -Ln BOOT.lbl,BOOT.BIN)
+	python3 -I ../../tools/termstamp.py $(BUILD)/BOOT.BIN $(BUILD)/BOOT.lbl $(BUILD)/TERM.BIN
+
+$(BUILD)/TERM.BIN: $(BUILD)/BOOT.BIN
 
 clean:
 	rm -rf $(BUILD)

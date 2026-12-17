@@ -24,7 +24,7 @@
 ; Y walks p's low 16 bits over p's bank (r2 holds the bank, its low word 0), so p steps within its bank as the C's
 ; do (spec 9.5). About 52 cycles a byte. Slicing, several bytes a step from as many tables, was counted on paper:
 ; by two about 47 cycles a byte for 1 KiB more a CRC, by four about 38 for 3 KiB more a CRC: not taken, the memory
-; (OOFS.BIN's, in bank 6, taken from the pool at its load) for a few per cent of a write.
+; (OOFS.BIN's, in bank 7, taken from the pool at its load) for a few per cent of a write.
         .setcpu "65816"
         .import __oocc_model_large      ; (spec 9.1: written for the large model's 24-bit pointers)
         .export _oofs_crc32, _oofs_crc32c
@@ -133,7 +133,7 @@ done:   lda     z:CRC+2         ; ~crc, in A and X
         rtl
 .endmacro
 
-; Their code beside liboofs's bytes.c, in bank 6 (oodos2/fs/Makefile's table); the tables with the constants.
+; Their code beside liboofs's bytes.c, in bank 7 (oodos2/fs/Makefile's table); the tables with the constants.
         .segment "CODE4"
         .a16
         .i16

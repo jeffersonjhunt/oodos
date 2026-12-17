@@ -4,7 +4,7 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * oofs_crc32 and oofs_crc32c are crc.s's in OOFS.BIN, liboofs's C (oofs's lib/bytes.c) on the host. These cases load
- * OOFS.BIN at $030000 into a flat 16 MB of RAM and call the two by their labels (OOFS.lbl) in ooe-6502's W65C816S
+ * OOFS.BIN at $040000 into a flat 16 MB of RAM and call the two by their labels (OOFS.lbl) in ooe-6502's W65C816S
  * core, as OOFS.BIN's C calls them (oocc's calling convention, large model: crc in A and X, p and n on the stack, by
  * JSL from a stub; D a page of its own, DBR the image's data bank), and hold each result to the host's C over the
  * same bytes. No machine, no card, no ROM.
@@ -44,11 +44,11 @@ namespace
     const std::string BIN = OODOS_OOFS_BIN;
     const std::string LBL = OODOS_OOFS_LBL;
 
-    constexpr uint32_t OFS_BASE = 0x030000;
+    constexpr uint32_t OFS_BASE = 0x040000; // (bank 3 until 2.11, when TERM.BIN took it)
     constexpr uint32_t STUB = 0x001000;  // JSL routine, then NOP
     constexpr uint16_t STACK = 0x7FFF;   // S at the call (bank 0)
     constexpr uint16_t DP = 0x2A00;      // D: a page of its own (bank 0)
-    // Buffers: bank 0 above the stack, and the banks above OOFS.BIN's (3-6).
+    // Buffers: bank 0 above the stack, and the banks above OOFS.BIN's (4-7).
     constexpr uint32_t B0_LO = 0x8000;
 
     /// 16 MB of RAM, nothing else.
@@ -240,7 +240,7 @@ TEST(random_buffers_against_the_c)
         if (i % 5 == 0)
             p = B0_LO + rng() % (0x10000 - B0_LO - n);
         else
-            p = (7 + rng() % 0xF8) << 16 | (rng() % (0x10000 - n));
+            p = (8 + rng() % 0xF7) << 16 | (rng() % (0x10000 - n));
         im.fill(p, n, rng);
         const uint32_t crc = i % 3 == 0 ? 0 : static_cast<uint32_t>(rng());
         bad += !im.same(crc, p, n);
