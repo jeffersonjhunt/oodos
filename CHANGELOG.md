@@ -27,6 +27,10 @@ release in Gitea; the cards are on the assets site.
   to the next line, as on a terminal: a line of exactly 80 characters, then CR and LF, takes one row, not two.
 - **Two changes to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
   escape codes act on the screen instead of showing, and the last column leaves the cursor there.
+- **The shell's line over the row's end** (oodos#108): a line at the prompt longer than the row is edited right
+  across it. Backspace over the 80th column takes back the right character, and Left, Right, Home, End, Delete, the
+  history, Esc and Tab move and redraw across the rows; the shell moves the cursor with the escape codes. Return in
+  the middle of a long line goes on below its end.
 
 ## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 

@@ -158,28 +158,115 @@ static int in_file(void)
     return !proc_stdio(&b) && b.in != PROC_CONSOLE;
 }
 
+/* ---- where the line is on the screen (oodos#108) ----
+ * The editor keeps where the cursor is: its row, counted from the prompt's; its column; and whether a character was
+ * just written in the last column, the cursor left on it and the next character going to the next line first (the
+ * last column's rule, as a VT220's or xterm's: TERM.BIN, oodos#91). A line longer than a row runs on to the next, so
+ * a cell is counted from the prompt's first: line[i] is at base + i. The prompt is taken to start a row. The cursor is
+ * moved with the cursor's moves (ESC [ n A, B, C and D) and Backspace, which COM1's terminal reads too. */
+#define SH_COLS 80u                         /* the screen's width (the kernel's term.s, COLS) */
+
+static unsigned base;                       /* the prompt's width: line[0]'s cell */
+static unsigned crow, ccol;                 /* the cursor's row (from the prompt's) and column */
+static int cwrap;                           /* a character just written in the last column, the cursor on it */
+
+/* The prompt just written: the cursor after it. */
+static void at_prompt(void)
+{
+    unsigned q = base - 1;                  /* the prompt's last cell */
+
+    crow = q / SH_COLS;
+    ccol = q % SH_COLS;
+    cwrap = ccol == SH_COLS - 1;
+    if (!cwrap)
+        ccol++;
+}
+
+static void csi(unsigned n, int f)
+{
+    out("\x1b[");
+    if (n != 1)
+        outu(n);
+    outc(f);
+}
+
+/* c written where the cursor is, as the screen does it. */
+static void put(int c)
+{
+    if (cwrap) {
+        crow++;
+        ccol = 0;
+        cwrap = 0;
+    }
+    outc(c);
+    if (ccol == SH_COLS - 1)
+        cwrap = 1;
+    else
+        ccol++;
+}
+
 static void show(unsigned from, unsigned to)
 {
     while (from < to)
-        outc(line[from++]);
+        put(line[from++]);
 }
 
-static void erase(unsigned n)
+static void blank(unsigned n)
 {
     while (n--)
-        out("\b \b");
+        put(' ');
 }
 
-static void left(unsigned n)
+/* The cursor on cell q (counted from the prompt's first), the last column's wait ended. */
+static void to_cell(unsigned q)
 {
-    while (n--)
+    unsigned r = q / SH_COLS, c = q % SH_COLS;
+
+    if (r != crow) {                        /* (a move up or down ends the wait) */
+        csi(r < crow ? crow - r : r - crow, r < crow ? 'A' : 'B');
+        crow = r;
+        cwrap = 0;
+    }
+    if (cwrap && c == ccol) {
+        outc('\b');                         /* on the cell already: off it and back, the wait ended */
+        csi(1, 'C');
+    } else if (c + 1 == ccol)
         outc('\b');
+    else if (c < ccol)
+        csi(ccol - c, 'D');
+    else if (c > ccol)
+        csi(c - ccol, 'C');
+    ccol = c;
+    cwrap = 0;
+}
+
+/* The cursor where line[p] goes, len the line's length on the screen. The line's end at a row's start may have no row
+ * under it yet (the screen's last): there the character before is written again, leaving the cursor as typing does. */
+static void go(unsigned p, unsigned len)
+{
+    unsigned q = base + p;
+
+    if (p == len && q % SH_COLS == 0) {
+        if ((cwrap && (crow + 1) * SH_COLS == q) || (!cwrap && crow * SH_COLS == q && ccol == 0))
+            return;
+        to_cell(q - 1);
+        put(p ? line[p - 1] : ' ');         /* (p 0: the prompt's last character, its space) */
+    } else
+        to_cell(q);
+}
+
+/* The line shown again from `from` (the cursor there), old the length it had on the screen; then the cursor to pos. */
+static void redraw(unsigned from, unsigned len, unsigned old, unsigned pos)
+{
+    show(from, len);
+    if (old > len)
+        blank(old - len);
+    go(pos, len > old ? len : old);
 }
 
 /* ---- the line editor (the shell 8, OODOS 2.8: hw/future/shell-programs.md) ----
- * The keys come from COM1's terminal and, with CON_MODE's CNM_KEYS, from the USB keyboard as the same sequences. The
- * cursor is moved only by what every console has: Backspace back a column, a character printed forward one; what
- * follows the cursor is printed again after an insert or a delete, then Backspace back to it. */
+ * The keys come from COM1's terminal and, with CON_MODE's CNM_KEYS, from the USB keyboard as the same sequences. What
+ * follows the cursor is written again after an insert or a delete, then the cursor goes back to it (above). */
 
 enum { K_NONE, K_UP, K_DOWN, K_RIGHT, K_LEFT, K_HOME, K_END, K_INS, K_DEL, K_PGUP, K_PGDN, K_WLEFT, K_WRIGHT };
 
@@ -271,9 +358,11 @@ static int esc_seq(void)
  * completes the last word (tab.c; a second Tab in a row lists the matches). */
 static unsigned read_line(void)
 {
-    unsigned len = 0, pos = 0, back = 0, i, n;
+    unsigned len = 0, pos = 0, back = 0, i, n, old;
     int c, k, last = 0, tabbed = 0, again, listed, over = 0;
 
+    base = slen(cwd) + 2;                   /* the prompt: the folder and "> " */
+    at_prompt();
     for (;;) {
         oflush();
         c = getkey();
@@ -302,6 +391,7 @@ static unsigned read_line(void)
         else if (c == 0x0E)
             k = K_DOWN;
         if (c == '\r' || c == '\n') {
+            go(len, len);                   /* (on from the line's end, wherever the cursor was in it) */
             outnl();
             line[len] = 0;
             return len;
@@ -318,25 +408,23 @@ static unsigned read_line(void)
                 back = 1;
             else
                 continue;
-            show(pos, len);
-            erase(len);
+            go(0, len);
+            old = len;
             if (back)
                 scpy(line, hist[(hist_n - back) % HIST], sizeof line);
             else
                 line[0] = 0;
             len = pos = slen(line);
-            show(0, len);
+            redraw(0, len, old, pos);
         } else if (k == K_LEFT) {
-            if (pos) {
-                pos--;
-                left(1);
-            }
+            if (pos)
+                go(--pos, len);
         } else if (k == K_RIGHT) {
             if (pos < len)
-                outc(line[pos++]);
+                put(line[pos++]);
         } else if (k == K_HOME) {
-            left(pos);
             pos = 0;
+            go(0, len);
         } else if (k == K_END) {
             show(pos, len);
             pos = len;
@@ -346,8 +434,8 @@ static unsigned read_line(void)
                 i--;
             while (i && line[i - 1] != ' ')
                 i--;
-            left(pos - i);
             pos = i;
+            go(pos, len);
         } else if (k == K_WRIGHT) {
             i = pos;
             while (i < len && line[i] != ' ')
@@ -362,20 +450,19 @@ static unsigned read_line(void)
             if (k != K_DEL) {
                 if (!pos)
                     continue;
-                pos--;
-                left(1);
+                go(--pos, len);
             } else if (pos == len)
                 continue;
             memmove(line + pos, line + pos + 1, len - pos - 1);
             len--;
-            show(pos, len);
-            outc(' ');
-            left(len - pos + 1);
+            redraw(pos, len, len + 1, pos);
         } else if (c == 0x15 || c == 0x18) {
-            show(pos, len);
-            erase(len);
+            go(0, len);
+            old = len;
             len = pos = 0;
+            redraw(0, 0, old, 0);
         } else if (c == 3) {
+            go(len, len);
             out("^C");
             outnl();
             line[0] = 0;
@@ -387,33 +474,38 @@ static unsigned read_line(void)
                     outnl();                /* (a kernel before 2.8: on a new line instead) */
                 con_forget();               /* (OODOS 2.10) and the scrollback emptied, as CLEAR does */
             } else {
+                go(len, len);
                 outnl();
                 sh_status(0);
             }
             out(cwd);
             out("> ");
-            show(0, len);
-            left(len - pos);
+            at_prompt();
+            redraw(0, len, len, pos);
         } else if (c == '\t') {
-            show(pos, len);                 /* (it completes the line's last word: from its end) */
-            len = sh_tab(line, len, again, &listed);
+            go(len, len);                   /* (it completes the line's last word: from its end) */
+            old = len;
+            len = sh_tab(line, len, again, &listed, &n);
             if (listed) {
                 out(cwd);
                 out("> ");
+                at_prompt();
                 show(0, len);
+            } else if (n < len || n < old) {
+                go(n, old);
+                redraw(n, len, old, len);
             }
             pos = len;
         } else if ((c >= 32 && c < 127) || c >= 160) {
             if (over && pos < len) {
                 line[pos++] = (char)c;
-                outc(c);
+                put(c);
             } else if (len < SH_LINE) {
                 memmove(line + pos + 1, line + pos, len - pos);
                 line[pos] = (char)c;
                 len++;
-                show(pos, len);
+                redraw(pos, len, len, pos + 1);
                 pos++;
-                left(len - pos);
             }
         }
     }

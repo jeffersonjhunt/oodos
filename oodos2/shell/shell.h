@@ -47,8 +47,9 @@ void job_said(const struct proc_wait *w, int fg);  /* a job's end said, and its 
                                                    foreground, nothing for code 0), and its entry dropped */
 void jobs_collect(void);                        /* the ended jobs collected and said (before each prompt) */
 
-/* ---- Tab (tab.c, OODOS 2.2): the line's last word completed; echoed. The line's new length; *listed set if the
- * matches were listed under it, and the prompt and the line must be shown again. again: the key before was Tab. ---- */
-unsigned sh_tab(char *line, unsigned len, int again, int *listed);
+/* ---- Tab (tab.c, OODOS 2.2): the line's last word completed. The line's new length; *kept the characters at its
+ * start that are unchanged (the editor shows the rest: oodos#108); *listed set if the matches were listed under it,
+ * and the prompt and the line must be shown again. again: the key before was Tab. ---- */
+unsigned sh_tab(char *line, unsigned len, int again, int *listed, unsigned *kept);
 
 #endif

@@ -860,6 +860,25 @@ TEST(left_right_home_end_insert_delete_and_ctrl_arrows_edit_the_line)
     CHECK(m.on_screen("SYSTEM:/> ECHO Zone XYtwo"));
 }
 
+// Guards the line's editing across the screen's last column (oodos#108): since a character written there leaves the
+// cursor on it (oodos#91), Backspace back over the row's end took back the wrong cell, and a move back from the next
+// row landed a column short. The line's two rows read from the screen, as edited.
+TEST(the_line_editor_edits_across_the_last_column)
+{
+    Shell m;
+    const std::string as(64, 'a');
+    m.fresh();
+    m.typed("ECHO " + as + "abcd"); // "SYSTEM:/> ECHO " and 65 a's fill the row; b, c and d on the next
+    m.key(BACKSPACE, 0, 4);         // back over the row's end: the last a taken back too
+    m.typed("XY");                  // X in the last column, Y on the next row
+    m.key(LEFT, 0, 2);              // back on to X, in the last column
+    m.typed("Z");                   // inserted: Z there, X and Y on the next row
+    std::string o = m.enter();
+    CHECK(has(o, "\r\n" + as + "ZXY\r\n"));
+    CHECK(m.on_screen(ROOT + "ECHO " + as + "Z"));
+    CHECK(m.on_screen("XY"));
+}
+
 // Guards Esc swallowing the key after it (the shell before 8 waited for a '[' and dropped what came), Esc alone not
 // taking back the line, a sequence leaving its tail on the line, a terminal's arrows on COM1, and LF still Return.
 // Guards Up and Down with Ctrl or Alt held stepping through the history as plain Up and Down (oodos#27: with a
