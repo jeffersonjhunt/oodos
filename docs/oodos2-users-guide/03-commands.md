@@ -1318,7 +1318,7 @@ ROM BIOS 0.12
 OOShell 14
 
 Interfaces:
-  $00 System     6      $10 Video      3
+  $00 System     6      $10 Video      4
   $01 Console    6      $11 Sound      2
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1

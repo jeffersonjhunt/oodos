@@ -888,7 +888,8 @@ Carry clear, A 0; the block filled with as much as fits.
 
 #### Side effects
 
-None. The console's terminal is the screen, 640 x 480, divided by its font's cell, rounded down: 80 x 30 in the
+None. The console's terminal is the screen (its screen mode's size, from the card's list: 640 x 480, the card's
+entry 0, on the OO-2's card), divided by its font's cell, rounded down: 80 x 30 in the
 built-in 8 x 16 font, 106 x 43 in Gohufont 6 x 11, 80 x 36 in Fixed 8 x 13. Its size follows its font
 ([`CON_FONT`](#os-010a)); it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
 card it is 80 x 30, the cell and the font 0. While a program holds the display it is the size the console has when the
@@ -2847,12 +2848,15 @@ OODOS 2.9
 The OO-2's video card, in its own terms ([chapter 8](08-video.md) is the guide; the card's book is oo-2's
 `hw/design.md`, "Video"). **The display is exclusive:** one program at a time holds it, from
 [`VID_OPEN`](#os-1001) to [`VID_CLOSE`](#os-1002) or its end, however it ends; OODOS then puts the console's screen
-back. Every call but [`VID_INFO`](#os-1000) and [`VID_OPEN`](#os-1001) needs the display held by the caller, and
+back. Every call but [`VID_INFO`](#os-1000), [`VID_OPEN`](#os-1001) and [`VID_MODE`](#os-100e) needs the display held by the caller, and
 returns `E_NOTFOUND` if no one holds it or `E_BUSY` if another program does
 ([the shared rules](07-devices.md#the-rules-every-device-group-shares)). A **surface** is named by its number, `$0100`-`$011F` (the card's handle), and is the
 program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. From OODOS 2.9 a **font** the caller has open
-([group $05](#group-05-fonts)) may also stand where a layer's TILE or DRAWTEXT's font is named. Interface version 3
-(2 before OODOS 2.9: no fonts; 1 before S12e: no `VID_FLOAD`),
+([group $05](#group-05-fonts)) may also stand where a layer's TILE or DRAWTEXT's font is named. From OODOS 2.12 the
+**screen mode** is the program's to choose: the card lists its own modes ([`VID_MODE`](#os-100e)), and a program opens
+the display in any of them and changes between them while it holds it ([`VID_SCREEN`](#os-100f)); nothing in OODOS
+assumes a size. Interface version 4 (3 before OODOS 2.12: no screen modes; 2 before OODOS 2.9: no fonts; 1 before
+S12e: no `VID_FLOAD`),
 whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
 but `VID_INFO` `E_NOTFOUND`, since no one holds the display. The card's own refusals come
 back as D1's errors: an unknown command `E_UNSUPP`; a parameter, length, range or format `E_BADARG`; a handle
@@ -2910,18 +2914,22 @@ OODOS 2.0
 
 #### Entry
 
-X `$1001`. A 0 (reserved).
+X `$1001`. A the screen mode (OODOS 2.12; reserved, 0, before): an index into the card's list of modes
+([`VID_MODE`](#os-100e)), 0 its first, the card's default (640 x 480 on the OO-2's card), or `VSM_CURRENT` (`$FFFF`)
+for the mode shown now, the console's, with no switch.
 
 #### Exit
 
-Carry clear, A 0. The display is the caller's: a palette of its own (the console's colours to start with), a
-sprite table of its own (every entry off), both layers off and naming nothing, the sprites off, the border entry 0,
-the display on: the screen shows palette entry 0. The console is COM1's alone until the display is given back.
+Carry clear, A 0. The display is the caller's, in that mode: a palette of its own (the console's colours to start
+with), a sprite table of its own (every entry off), both layers off and naming nothing, the sprites off, the border
+entry 0, the display on: the screen shows palette entry 0. The console is COM1's alone until the display is given
+back. A program that passes 0, as every program before OODOS 2.12 did, gets the card's first mode, 640 x 480.
 
 #### Errors
 
-`E_NODEV` (no video card); `E_BUSY` (a program holds the display, the caller included); `E_NOMEM` (card memory
-for the palette and the sprite table); `E_APERTURE` (no room in the aperture for them); `E_IO`.
+`E_NODEV` (no video card); `E_BUSY` (a program holds the display, the caller included); `E_BADARG` (A not a mode in
+the card's list, nor `VSM_CURRENT`: nothing is taken); `E_NOMEM` (card memory for the palette and the sprite table);
+`E_APERTURE` (no room in the aperture for them); `E_IO`.
 
 #### Side effects
 
@@ -2932,7 +2940,8 @@ by the shell's `&` (`PRF_PARK`) waits here, whatever the result will be, until i
 
 #### C
 
-`unsigned vid_open(void)`: 0 or the error.
+`unsigned vid_open(void)`: 0 or the error; the card's first mode. `unsigned vid_openm(unsigned mode)` (OODOS 2.12):
+the same in the mode given.
 
 #### Since
 
@@ -2951,8 +2960,8 @@ X `$1002`.
 
 #### Exit
 
-Carry clear, A 0. The console's screen is back as it was at the open: its palette, its text and where it had
-scrolled to, the border, layer 1 and the sprites off. The caller's surfaces are unmapped from the aperture but kept
+Carry clear, A 0. The console's screen is back as it was at the open: (OODOS 2.12) its screen mode, its palette, its
+text and where it had scrolled to, the border, layer 1 and the sprites off, all at the same vertical blank. The caller's surfaces are unmapped from the aperture but kept
 (until [`VID_FREE`](#os-1004) or its end); its palette and sprite table are freed.
 
 #### Errors
@@ -3408,6 +3417,103 @@ byte moves leaves both as they were.
 #### Since
 
 OODOS 2.0
+
+#### Status
+
+**built**
+
+<a id="os-100e"></a>
+### $100E VID_MODE: an entry of the card's list of screen modes
+
+#### Entry
+
+X `$100E`. A/Y a pointer to a block whose first word, `VMB_LEN`, is the room the caller made for it, 8 bytes at
+least, and whose second, `VMB_INDEX`, is the entry wanted: 0 up to the list's entries less 1, or `VSM_CURRENT`
+(`$FFFF`) for the mode shown now.
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much of the record below as its room holds, and `VMB_LEN` set to the
+bytes filled (at most `VMB_SIZE`, 40). After the first 8 bytes the record is the card's own entry, byte for byte
+(oo-2's `hw/design.md`, "Screen modes"). Any program may ask: the caller needn't hold the display.
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VMB_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `VMB_INDEX` | in: the entry, or `VSM_CURRENT`; out: the entry's index |
+| 4 | 2 | `VMB_COUNT` | the entries in the card's list, 1 at least |
+| 6 | 2 | `VMB_SCREEN` | the mode shown now: the holder's while a program holds the display, else the console's |
+| 8 | 2 | `VMB_WIDTH` | the pixels a line shows |
+| 10 | 2 | `VMB_HEIGHT` | the lines a frame shows |
+| 12 | 2 | `VMB_REFRESH` | frames a second, in hundredths (5,994 is 59.94) |
+| 14 | 2 | `VMB_HTOTAL` | the pixels a line takes, blanking included |
+| 16 | 2 | `VMB_VTOTAL` | the lines a frame takes, blanking included |
+| 18 | 4 | `VMB_PCLK` | the pixel clock, in kHz |
+| 22 | 1 | `VMB_FLAGS` | `VMF_HPOS` (1) the horizontal sync positive; `VMF_VPOS` (2) the vertical |
+| 23 | 1 | `VMB_SPRWRAP` | sprite positions wrap at 2 to this power |
+| 24 | 1 | `VMB_DIRECT` | the most direct 640 layers (`VLT_DIRECT640`) the card shows at once in this mode |
+| 25 | 1 | `VMB_SPRITES` | the sprites the card draws on a line |
+| 26 | 1 | `VMB_SPRDIRECT` | the sprites it draws on a line while a direct 640 layer is shown |
+| 27 | 1 | | reserved, 0 |
+| 28 | 2 | `VMB_FETCHES` | about how many 16-byte fetches a line the card's scan-out has: a figure, not a promise |
+| 30 | 10 | | reserved, 0: a later card's fields |
+
+Entry 0 is the card's default, the mode it starts in: 640 x 480 on the OO-2's card, whose list also has 800 x 600.
+The order of the rest is the card's: a program reads the sizes, and never assumes what an index means beyond 0. A
+card with no list has one mode, 640 x 480 at 59.94 Hz, and OODOS reports it so. The limits (`VMB_DIRECT`,
+`VMB_SPRITES`, `VMB_SPRDIRECT`) are the card's to enforce: what is past them doesn't show.
+
+#### Errors
+
+`E_NODEV` (no video card); `E_BADARG` (a room under 8, or `VMB_INDEX` past the list and not `VSM_CURRENT`).
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned vid_mode(unsigned index, struct vid_mode *b)`: 0 or the error; `b->len` and `b->index` set for you.
+
+#### Since
+
+OODOS 2.12 (group `$10`'s interface 4)
+
+#### Status
+
+**built**
+
+<a id="os-100f"></a>
+### $100F VID_SCREEN: change the screen mode
+
+#### Entry
+
+X `$100F`. A the screen mode: an index into the card's list ([`VID_MODE`](#os-100e)), or `VSM_CURRENT` (`$FFFF`)
+only to ask. The caller holds the display.
+
+#### Exit
+
+Carry clear, A the mode before. The card takes the new mode at the next vertical blank, with the layers' surfaces and
+scrolls set before it, so a program changes mode and sets its layers for the new size together;
+[`VID_DRAW`](#os-100c)'s `VOP_VSYNC` waits for that blank.
+
+#### Errors
+
+`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (A not a mode in the list, nor `VSM_CURRENT`).
+
+#### Side effects
+
+Nothing else changes: the layers, their surfaces and scrolls, the sprites and the palette stay as the program set
+them, and what they show follows the new size ([chapter 8](08-video.md#screen-modes)). Fitting them to it is the
+program's. At [`VID_CLOSE`](#os-1002), or the program's end, the console's own mode comes back.
+
+#### C
+
+`unsigned vid_screen(unsigned mode, unsigned *was)`: 0 or the error; `*was` (may be 0) the mode before.
+
+#### Since
+
+OODOS 2.12 (group `$10`'s interface 4)
 
 #### Status
 

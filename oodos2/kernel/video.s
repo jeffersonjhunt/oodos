@@ -30,6 +30,12 @@
 ; (sc_on) is made under the console lock too (the order: this lock, then the console's), so it falls between two of
 ; the console's lines.
 ;
+; (2.12, oodos issue 92; the plan: the oocs wiki's "oodos-terminals", V2) Screen modes: the card lists its own (oo-2's
+; hw/design.md, "Screen modes": SCREEN, MODES, and MODEINFO's entry MODESEL names), and nothing here assumes a size:
+; the console's comes from its mode's entry (vid_init), a program reads the list (VID_MODE), opens the display in any
+; mode of it (VID_OPEN's A) and changes mode while it holds it (VID_SCREEN); the console's own mode (vd_t0, the card's
+; entry 0 for now) comes back with its registers (con_regs) when the display is given back.
+;
 ; S12e (hw/future/s12e-loads-events.md): VID_FLOAD, a surface's bytes from a file the program has open, by the
 ; protocol's MEM_WRITE and DMA channel 1 (the card's from reset, D5), a piece at a time through the kernel's buffer
 ; (fload.s), so a surface larger than the program's memory loads without its being staged.
@@ -91,7 +97,14 @@ vd_slot:        .res    2              ; a surface's slot, 0-VID_SURFACES-1
 vd_n:           .res    2              ; a count
 vd_w:           .res    2              ; a word
 vs_own:         .res    VID_SURFACES   ; each surface's owner, 0 free
-vd_buf:         .res    VIN_SIZE       ; VID_INFO's answer, before it is copied out
+vd_buf:         .res    VMB_SIZE       ; VID_INFO's and (2.12) VID_MODE's answer, before it is copied out
+        .assert VMB_SIZE >= VIN_SIZE, error, "vd_buf: the larger answer's room"
+vd_nm:          .res    2              ; (2.12) the card's list of screen modes: its entries (1 without the list),
+vd_t0:          .res    2              ;   the console's mode (terminal 0's: entry 0, the card's from reset),
+vd_cur:         .res    2              ;   the mode shown now (the console's, or the holder's),
+vd_om:          .res    2              ;   VID_OPEN's, checked
+vd_sw:          .res    2              ;   and the console's mode's width and height in pixels (term.s's te_size)
+vd_sh:          .res    2
 vd_tot:         .res    4              ; (S12e) VID_FLOAD's bytes
 vd_lk:          .res    2              ; (P6c) the card's lock (SL_OWN): a sleep lock, WQ_VIDEO
 vd_lkn:         .res    2              ;   (SL_N)
@@ -217,9 +230,43 @@ vid_init:
         ldx     #K_H_FONT
         jsr     vd_hcmd
         LCS     @fail
+        ;  (2.12, oodos issue 92) The card's list of modes: the console's, entry 0 (the card's from reset), its size
+        ;  read from its entry; the console's columns and rows that size in the built-in font's 8 x 16 cells, at most
+        ;  what the console keeps (TZ_COLS, TZ_ROWS).
+        A16
+        ldy     #VIDEO_MODES - VIDEO
+        lda     [vb],y
+        bne     :+
+        inc     a                      ; (a card without the list: one mode, vd_entry's mi0)
+:       sta     vd_nm
+        stz     vd_t0
+        stz     vd_cur
+        ldx     vd_t0
+        jsr     vd_entry
+        A16
+        lda     vd_buf + VMB_WIDTH
+        sta     vd_sw
+        lsr     a
+        lsr     a
+        lsr     a
+        cmp     #TZ_COLS + 1
+        bcc     :+
+        lda     #TZ_COLS
+:       sta     sc_ncol
+        asl     a
+        sta     sc_pitch
+        lda     vd_buf + VMB_HEIGHT
+        sta     vd_sh
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        cmp     #TZ_ROWS + 1
+        bcc     :+
+        lda     #TZ_ROWS
+:       sta     sc_nrow
         ;  The text surface, held through the aperture: console.s writes its cells there. (2.12) An I8 surface (a byte
         ;  a pixel) a row of cells wide, so that the card's COPY moves its rows to the scrollback's, of another width.
-        A16
         lda     #K_H_TEXT
         sta     dp_cmd + DP_CR_ARGS    ; +0-1 the handle,
         lda     sc_pitch
@@ -262,10 +309,14 @@ vid_init:
         ldx     #.loword(s_alone)
         jmp     k_puts
 
-; con_regs: the console's screen on the card's registers: its palette, the border black, layer 0 the console's text
-; over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming nothing, then
-; CTRL last: the display and layer 0 on. A, X and Y changed.
+; con_regs: the console's screen on the card's registers: (2.12) its mode, its palette, the border black, layer 0 the
+; console's text over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming
+; nothing, then CTRL last: the display and layer 0 on. A, X and Y changed.
 con_regs:
+        A16
+        lda     vd_t0
+        jsr     vd_setscr
+        A8
         ldx     #0
 :       A16                            ; (TAY moves all 16 bits: the offset's high byte 0)
         lda     regs,x                 ; an offset, then its value
@@ -307,6 +358,62 @@ con_regs:
         ldy     #VIDEO_CTRL - VIDEO
         lda     #VIDEO_ON_L0
         sta     [vb],y
+        rts
+
+; --- (2.12, oodos issue 92) the card's list of modes -------------------------------------------------------------------
+; vd_entry: entry X (16 bits, below vd_nm) of the card's list into vd_buf + VMB_WIDTH, its VIDEO_MI_SIZE bytes: MODESEL
+; written, then MODEINFO read. A card without the list (MODES 0) has one mode, the spec's (mi0). A8 XY16 out; A, X
+; and Y changed.
+vd_entry:
+        A16
+        ldy     #VIDEO_MODES - VIDEO
+        lda     [vb],y
+        beq     @none
+        txa
+        ldy     #VIDEO_MODESEL - VIDEO
+        sta     [vb],y                 ; low byte, then the high one, which takes it
+        A8
+        ldx     #0
+        ldy     #VIDEO_MODEINFO - VIDEO
+:       lda     [vb],y
+        sta     vd_buf + VMB_WIDTH,x
+        iny
+        inx
+        cpx     #VIDEO_MI_SIZE
+        bcc     :-
+        rts
+@none:  A8
+        ldx     #0
+:       lda     mi0,x
+        sta     vd_buf + VMB_WIDTH,x
+        inx
+        cpx     #VIDEO_MI_SIZE
+        bcc     :-
+        rts
+
+; vd_mof: A (16 bits) a mode as a caller gives it: VSM_CURRENT, the one shown now (vd_cur), or an index below vd_nm.
+; Carry clear and A the index; else carry set and A E_BADARG. A16 XY16; X and Y kept.
+vd_mof:
+        .a16
+        .i16
+        cmp     #VSM_CURRENT
+        bne     :+
+        lda     vd_cur
+        clc
+        rts
+:       cmp     vd_nm
+        bcc     :+
+        lda     #E_BADARG
+:       rts
+
+; vd_setscr: the screen mode A (16 bits, an index of the list) written to SCREEN, shown from the next vertical blank,
+; and vd_cur. A16 XY16; Y changed.
+vd_setscr:
+        .a16
+        .i16
+        sta     vd_cur
+        ldy     #VIDEO_SCREEN - VIDEO
+        sta     [vb],y                 ; low byte, then the high one, which takes it
         rts
 
 ; --- the card's memory -----------------------------------------------------------------------------------------------
@@ -633,7 +740,9 @@ vid_info:
         lda     dp_ev + DP_ER_DATA + 6
         sta     vd_buf + VIN_FREE + 2
         A8
-@copy:  ldy     #0
+@copy:  ; (on into vd_out)
+; vd_out: (VID_INFO's, VID_MODE's) vd_buf's first vd_n bytes into the caller's block, and A 0. A8 in.
+vd_out: ldy     #0
 :       lda     vd_buf,y
         sta     [vd_p],y
         iny
@@ -641,9 +750,11 @@ vid_info:
         bcc     :-
         jmp     vd_ok
 
-; VID_OPEN: A reserved, 0. The display the caller's: its palette (the console's colours to start with) and its sprite
-; table made, layers and sprites off with nothing named, the border 0, the display on (palette entry 0 showing); the
-; console then COM1's alone. E_BUSY if anyone holds it already, the caller too.
+; VID_OPEN: (2.12, interface 4) A the screen mode: an index into the card's list (0 its first, the card's default), or
+; VSM_CURRENT, the one shown now (the console's), else E_BADARG. The display the caller's, in that mode: its palette
+; (the console's colours to start with) and its sprite table made, layers and sprites off with nothing named, the
+; border 0, the display on (palette entry 0 showing); the console then COM1's alone. E_BUSY if anyone holds it
+; already, the caller too.
 vid_open:
         .a16
         .i16
@@ -659,7 +770,13 @@ vid_open:
         sec
         rts
         .a8
-:       ldx     #K_H_UPAL
+:       A16
+        lda     vd_a                   ; (2.12) the mode
+        jsr     vd_mof
+        RETCS
+        sta     vd_om
+        A8
+        ldx     #K_H_UPAL
         ldy     #K_PAL_SIZE
         lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
         jsr     vd_alloc
@@ -719,6 +836,8 @@ vid_open:
         lda     #K_H_USPR
         ldy     #VIDEO_SPRTAB - VIDEO
         sta     [vb],y
+        lda     vd_om                  ; (2.12) its mode, at the same vertical blank
+        jsr     vd_setscr
         A8
         jsr     vd_caller
         sta     vd_owner
@@ -754,6 +873,61 @@ vid_close:
         A8
         jsr     vd_close
         jmp     vd_ok
+
+; VID_MODE: (2.12, interface 4) A/Y the caller's block, VMB_LEN its room (8 at least), VMB_INDEX an entry of the
+; card's list or VSM_CURRENT (else E_BADARG): the entry's index, the list's entries, the mode shown now, then the
+; card's entry (vd_entry), as much as fits. A 0. Any program's, the display held or not; E_NODEV with no card.
+vid_mode:
+        .a16
+        .i16
+        jsr     vd_enter
+        A8
+        bit     vd_up
+        bmi     :+
+        jmp     vd_nocard
+:       A16
+        jsr     vd_block
+        lda     [vd_p]
+        cmp     #VMB_WIDTH
+        bcs     :+
+        jmp     vd_badarg
+:       cmp     #VMB_SIZE
+        bcc     :+
+        lda     #VMB_SIZE
+:       sta     vd_n
+        sta     vd_buf + VMB_LEN
+        ldy     #VMB_INDEX
+        lda     [vd_p],y
+        jsr     vd_mof
+        RETCS
+        sta     vd_buf + VMB_INDEX
+        tax
+        lda     vd_nm
+        sta     vd_buf + VMB_COUNT
+        lda     vd_cur
+        sta     vd_buf + VMB_SCREEN
+        jsr     vd_entry
+        .assert VMB_WIDTH + VIDEO_MI_SIZE = VMB_SIZE, error, "vid_mode: the card's entry ends the block"
+        jmp     vd_out
+
+; VID_SCREEN: (2.12, interface 4) A the screen mode, an index into the card's list, or VSM_CURRENT only to ask (else
+; E_BADARG): written to SCREEN, shown from the next vertical blank with whatever else the holder sets before it; its
+; layers, sprites and surfaces as they were. The display held by the caller. A the mode before.
+vid_screen:
+        .a16
+        .i16
+        jsr     vd_enter
+        jsr     vd_held
+        RETCS
+        lda     vd_a
+        jsr     vd_mof
+        RETCS
+        ldx     vd_cur
+        phx
+        jsr     vd_setscr
+        pla
+        clc
+        rts
 
 ; VID_ALLOC: A/Y the caller's block (VSB_BLOCK bytes at least). A surface made: SURF_ALLOC of its width, height,
 ; format and flags; its pitch and size into the block. A its number.
@@ -1673,6 +1847,7 @@ vd_tab:         .word   .loword(vid_info), .loword(vid_open), .loword(vid_close)
                 .word   .loword(vid_free), .loword(vid_map), .loword(vid_unmap), .loword(vid_palset)
                 .word   .loword(vid_palget), .loword(vid_layer), .loword(vid_display), .loword(vid_sprites)
                 .word   .loword(vid_draw), .loword(w_vfl)     ; (P6c: under the FLOAD lock too)
+                .word   .loword(vid_mode), .loword(vid_screen) ; (2.12, interface 4)
 VID_OPS         = (* - vd_tab) / 2
 g_vid:
                 .word   .loword(w_vid), .loword(w_vopen)
@@ -1682,7 +1857,9 @@ g_vid:
         .assert VID_INFO = $1000 && VID_OPEN = $1001 && VID_CLOSE = $1002 && VID_ALLOC = $1003, error, "g_vid"
         .assert VID_FREE = $1004 && VID_MAP = $1005 && VID_UNMAP = $1006 && VID_PALSET = $1007, error, "g_vid"
         .assert VID_PALGET = $1008 && VID_LAYER = $1009 && VID_DISPLAY = $100A, error, "g_vid"
-        .assert VID_SPRITES = $100B && VID_DRAW = $100C && VID_FLOAD = $100D, error, "g_vid: os.inc's group $10"
+        .assert VID_SPRITES = $100B && VID_DRAW = $100C && VID_FLOAD = $100D, error, "g_vid"
+        .assert VID_MODE = $100E && VID_SCREEN = $100F, error, "g_vid: os.inc's group $10"
+        .assert VID_OPS = (VID_SCREEN & $FF) + 1, error, "g_vid: oscall.s's grp_n counts as many"
         .assert VSP_SIZE = VPB_SIZE && VSP_FIRST = VPB_FIRST && VSP_COUNT = VPB_COUNT && VSP_BUF = VPB_BUF, error, "vd_range"
 
 ; VID_DRAW's operations: the opcode (a word), then the offsets of the surfaces its arguments name ($FF none; DR_FONT
@@ -1748,6 +1925,15 @@ oregs:          .byte   VIDEO_BORDER - VIDEO, VIDEO_SPRIMG - VIDEO, VIDEO_SPRIMG
                 .endrepeat
 OREGS_SIZE      = * - oregs
         .assert VIDEO_L1 - VIDEO_L0 = $10, error, "oregs: the layers $10 apart"
+
+; (2.12) A card without the list of modes (MODES 0) has one, as oo-2's hw/design.md ("Screen modes") says: its
+; only timing, this entry (vd_entry), in MODEINFO's layout.
+mi0:            .word   640, 480, 5994, 800, 525 ; WIDTH, HEIGHT, REFRESH, HTOTAL, VTOTAL
+                .dword  25175          ; PCLK
+                .byte   0, 10, 2, 32, 32, 0 ; FLAGS, SPRWRAP, DIRECT, SPRITES, SPRDIRECT, reserved
+                .word   290            ; FETCHES
+                .res    10             ; reserved
+        .assert * - mi0 = VIDEO_MI_SIZE, error, "mi0: a mode's entry"
 
 ; The console's palette's first 16 entries, $0RGB: the PC's text colours.
 palette:        .word   $0000, $000A, $00A0, $00AA, $0A00, $0A0A, $0A50, $0AAA

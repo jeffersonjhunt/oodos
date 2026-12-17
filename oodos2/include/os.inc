@@ -96,11 +96,12 @@ FNT_CONSOLE     = $0504                ; the console's font: A a font the caller
 FNT_FORGET      = $0505                ; drop the unused copies of the family or path at A/Y, so the next open reads it
 FNT_CACHE       = $0506                ; the cache's budget: A kilobytes, $FFFF to ask; A the budget before
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
-; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
-; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
-; number, A or a block's word
+; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO, VID_OPEN and VID_MODE
+; need the display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by
+; its number, A or a block's word
 VID_INFO        = $1000                ; the card and who holds the display, into a block (VIN_)
-VID_OPEN        = $1001                ; take the display (exclusive: E_BUSY if it is held); A reserved, 0
+VID_OPEN        = $1001                ; take the display (exclusive: E_BUSY if it is held); (interface 4) A the
+                                       ;   screen mode, an index into the card's list (0 its first), or VSM_CURRENT
 VID_CLOSE       = $1002                ; give the display back: the console's screen restored, the caller's surfaces unmapped
 VID_ALLOC       = $1003                ; a surface (VSB_); A its number
 VID_FREE        = $1004                ; free the surface in A
@@ -113,6 +114,9 @@ VID_DISPLAY     = $100A                ; the border, the sprites on or off, thei
 VID_SPRITES     = $100B                ; sprite entries set, in the card's layout (VSP_)
 VID_DRAW        = $100C                ; one of the card's draw commands, its arguments as the card takes them (VWB_)
 VID_FLOAD       = $100D                ; (S12e, interface 2) a surface's bytes from an open file, by DMA (VFB_)
+VID_MODE        = $100E                ; (interface 4, OODOS 2.12) an entry of the card's list of screen modes (VMB_)
+VID_SCREEN      = $100F                ; (interface 4) the screen mode changed while the display is held: A the mode
+                                       ;   (VSM_CURRENT only to ask); A the one before
 ; group $11, sound (S12c: the OO-2's sound card, revision 3; hw/future/s12c-sound.md). SND_INFO, and SND_CMD's
 ; commands that read the card's state, are open to any program; the rest need the card held by the caller
 ; (E_NOTFOUND if no one holds it, E_BUSY if another does). An object (a load, a stream) is named by its handle,
@@ -164,8 +168,9 @@ OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (e
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
-OS_IFACE_VID    = 3                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
-                                       ;   TILE and VOP_TEXT's font, OODOS 2.9)
+OS_IFACE_VID    = 4                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
+                                       ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
+                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12)
 OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
 OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
                                        ; 4: IN_WAIT, OODOS 2.7)
@@ -757,6 +762,9 @@ VOP_BLIT        = $42                  ;   BLIT,
 VOP_LINE        = $43                  ;   DRAWLINE,
 VOP_TEXT        = $44                  ;   DRAWTEXT (its font 0: the console's),
 VOP_VSYNC       = $50                  ;   VSYNC: back at the start of the next vertical blank
+VSM_CURRENT     = $FFFF                ; (interface 4) VID_OPEN's, VID_MODE's and VID_SCREEN's mode: the one shown now
+VMF_HPOS        = $01                  ; VMB_FLAGS, the card's: HSYNC positive
+VMF_VPOS        = $02                  ;   VSYNC positive
 ; VID_INFO's block
 VIN_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
 VIN_FLAGS       = 2                    ; 2: VIF_
@@ -822,6 +830,24 @@ VFB_FLAGS       = 6                    ; 2: reserved, 0
 VFB_OFFSET      = 8                    ; 4: where in the surface the bytes go, from its first byte
 VFB_LENGTH      = 12                   ; 4: in, how many (0: to the file's end); out, the bytes loaded
 VFB_SIZE        = 16
+; VID_MODE's (interface 4): the list's size and the mode shown, then the card's entry, its MODEINFO, byte for byte
+VMB_LEN         = 0                    ; 2: in, its room (8 at least); out, the bytes filled
+VMB_INDEX       = 2                    ; 2: in, an entry, 0 to VMB_COUNT less 1, or VSM_CURRENT; out, the entry's
+VMB_COUNT       = 4                    ; 2: out: the entries in the card's list (1 at least)
+VMB_SCREEN      = 6                    ; 2: out: the mode shown now (the holder's, or the console's)
+VMB_WIDTH       = 8                    ; 2: the pixels a line shows
+VMB_HEIGHT      = 10                   ; 2: the lines a frame shows
+VMB_REFRESH     = 12                   ; 2: frames a second, in hundredths
+VMB_HTOTAL      = 14                   ; 2: the pixels a line takes, blanking included
+VMB_VTOTAL      = 16                   ; 2: the lines a frame takes
+VMB_PCLK        = 18                   ; 4: the pixel clock, in kHz
+VMB_FLAGS       = 22                   ; 1: VMF_
+VMB_SPRWRAP     = 23                   ; 1: sprite positions wrap at 2 to this power
+VMB_DIRECT      = 24                   ; 1: the most VLT_DIRECT640 layers shown at once
+VMB_SPRITES     = 25                   ; 1: the sprites drawn a line
+VMB_SPRDIRECT   = 26                   ; 1: the sprites drawn a line while a VLT_DIRECT640 layer is shown
+VMB_FETCHES     = 28                   ; 2: about the scan-out's 16-byte fetches a line: a figure, not a promise
+VMB_SIZE        = 40                   ; (27 and 30-39 reserved, 0: a later card's)
 
 ; --- group $11, sound: values and the blocks (os.h's, byte for byte; S12c, hw/future/s12c-sound.md) ---------------
 ; The card's own terms throughout: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2 sound card's

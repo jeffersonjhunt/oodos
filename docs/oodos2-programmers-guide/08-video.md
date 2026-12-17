@@ -19,7 +19,7 @@ under the SIL Open Font License 1.1, and before it IBM VGA 8x16, the ROM's font,
 may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md); from OODOS 2.9 the font manager's `$0200`, and the console may take
 another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells (from OODOS 2.12 as many as its font gives: [`CON_SIZE`](03-function-reference.md#os-0109)), on layer 0. The console
 writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version stays as it is (3) (a device group's is there whether or not its card is),
+console is COM1's alone; the video group's version stays as it is (4) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
@@ -42,6 +42,45 @@ console's text is left as it was.
 they were, the border, layer 1 and the sprites off; the console's output is on the screen again. A program that
 ends holding the display gets the same, **however it ends**: `OS_EXIT`, `RTL` from its start, Break, a `BRK` or a
 `COP`. Its program's palette and sprite table are freed then.
+
+## Screen modes
+
+From OODOS 2.12 (the video group's interface 4) a program chooses the **screen mode** it draws in. The card lists its
+own modes, and OODOS assumes none of them: a program reads the list and picks by size.
+
+- [`VID_MODE`](03-function-reference.md#os-100e) gives one entry of the list: how many there are, which is shown now,
+  and the entry itself, the card's: its width and height, its refresh in hundredths of a hertz, its timing, and the
+  limits the card keeps in it (direct 640 layers at once, sprites a line). Any program may ask, holding the display
+  or not.
+- [`VID_OPEN`](03-function-reference.md#os-1001)'s A is the mode: an index into the list, or `VSM_CURRENT` for the
+  one shown now. **Entry 0 is the card's default, 640 x 480,** so a program that passes 0, as every program before
+  2.12 did, sees no change. The OO-2's card also lists 800 x 600, at 60.32 Hz; the order of the rest is the card's.
+- [`VID_SCREEN`](03-function-reference.md#os-100f) changes the mode while the program holds the display. The card
+  takes it at the next vertical blank, with the layers' surfaces and scrolls set before it, so a program changes mode
+  and sets its layers for the new size together. Nothing else changes.
+- [`VID_CLOSE`](03-function-reference.md#os-1002), or the program's end, puts the **console's own mode** back with
+  its text, at one vertical blank.
+
+```c
+struct vid_mode m;
+unsigned i, n = 1, want = 0;
+
+for (i = 0; i < n; i++) {                   /* the list: the 800 x 600 entry, if the card has one */
+    vid_mode(i, &m);
+    n = m.count;
+    if (m.width == 800 && m.height == 600)
+        want = i;
+}
+vid_openm(want);                            /* else entry 0, the card's default */
+vid_mode(VSM_CURRENT, &m);                  /* the size to draw for: m.width x m.height */
+```
+
+In a mode W x H the layers follow the screen: a text layer shows as many cells as fit, a tile layer W/2 x H/2
+doubled, mono, bitmap 640 and direct 640 cover W x H and need a surface at least that size (a smaller one shows
+nothing), and bitmap 256 and 512 keep their size, centred with the border round them. Sprites take the mode's units,
+and their positions wrap at 2 to the entry's `VMB_SPRWRAP` (1,024 in both of the OO-2's modes). A surface of the
+screen's size at 8 bits a pixel is 480,000 bytes at 800 x 600; it fits in card memory, but draw it by commands
+rather than through the aperture, which the console shares.
 
 ## Surfaces
 
@@ -91,7 +130,8 @@ anything.
 A bitmap reads its surface row by row at the surface's pitch, and its scroll wraps at the surface's width and
 height, so a surface wider or taller than the screen scrolls across it. The surfaces and the scrolls take effect at
 the next vertical blank, CONFIG and PALOFS from the next line. Where every layer is transparent the screen shows
-palette entry 0; outside a layer's area, the border's colour.
+palette entry 0; outside a layer's area, the border's colour. The sizes in the table are 640 x 480's; in another
+screen mode the layers follow the screen ([Screen modes](#screen-modes)).
 
 ## Sprites
 

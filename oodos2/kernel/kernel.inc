@@ -566,14 +566,13 @@ K_H_BAR         = $0047                ;   and layer 1's text, the bar on its to
 K_H_TEXT2       = $0048                ;   (2.12) the text surface's other handle: a change of size makes the new one there
 SB_ROWS         = 1000                 ; the lines kept (SB_PITCH bytes each, on the card)
 SB_PAGE         = 29                   ; a page back or forward (Shift+PgUp, Shift+PgDn): the rows the bar leaves
-; (2.12, oodos issue 93) The terminal's size: the screen (640 x 480 until video modes) divided by the font's cell, each
-; way rounded down. The text surface, the view and the ring are I8 surfaces (a byte a pixel), so the card's COPY moves
+; (2.12, oodos issue 93) The terminal's size: the screen (oodos issue 92: the console's mode's width and height, as the
+; card's list gives them, video.s's vd_sw and vd_sh) divided by the font's cell, each way rounded down, and at most
+; TZ_COLS x TZ_ROWS. The text surface, the view and the ring are I8 surfaces (a byte a pixel), so the card's COPY moves
 ; rows between them whatever their widths; a cell is 2 of those bytes.
-TZ_SCRW         = 640                  ; the screen, in pixels
-TZ_SCRH         = 480
 TZ_CMIN         = 4                    ; a cell's width and height at least (the text layer's CELLW, CELLH)
-TZ_COLS         = 160                  ; the most columns (640 / 4) and rows (480 / 4)
-TZ_ROWS         = 120
+TZ_COLS         = 160                  ; the most columns and rows the console keeps (its tables' and the ring's room:
+TZ_ROWS         = 120                  ;   4 x 4 cells over 640 x 480)
 SB_PITCH        = TZ_COLS * 2          ; a row of the ring: the widest row's bytes; a narrower row's rest 0 (shown blank)
 SB_TEXT_SIZE    = TZ_COLS * TZ_ROWS * 2 ; the bar's cells: the largest screen's
 KB_USBIEN       = USB_IRQ_KEY | USB_IRQ_MOUSE ; (2.10, oodos issue 74) the USB card's interrupts kept on whoever holds the
@@ -658,6 +657,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global c_bel                                                               ; (2.11) console.s, for term.s
 .global sc_ncol, sc_nrow, sc_pitch, sc_cw, sc_ch, sc_th, tz_w, tz_h, tz_font, tz_bad ; (2.12) console.s: the size
 .global con_size, con_cells, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
+.global vd_sw, vd_sh                                                     ; (2.12, oodos issue 92) video.s: the console's mode's size
 .global sb_wheel                                                         ; (2.10) kbd.s: the wheel's, for input.s
 .globalzp sb_bar
 .global dp_kind, dp_nosl                                                 ; (2.10) dp.s, for console.s

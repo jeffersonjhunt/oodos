@@ -5,6 +5,15 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Screen modes for programs** (oodos#92): a program that takes the display can choose the video card's screen mode.
+  It reads the card's own list of modes, opens the display in any of them, and changes between them while it holds
+  the display. The OO-2's card lists 640 x 480, the default, and 800 x 600. When the program gives the display back,
+  or ends, the console comes back in its own mode as it was. A program that doesn't ask for a mode gets 640 x 480 as
+  before. The console stays at 640 x 480; its size comes from the card's list rather than from a fixed figure.
+- **The video group's interface 4** (oodos#92, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `VID_OPEN`'s A, 0
+  until now, is the screen mode (an index into the card's list, or `VSM_CURRENT`); `VID_MODE` ($100E) an entry of the
+  list; `VID_SCREEN` ($100F) a change of mode while the display is held; the C wrappers `vid_openm`, `vid_mode` and
+  `vid_screen`. oo2/ refreshed from oo-2 for the card's screen-mode registers.
 - **The screen's size follows its font** (oodos#93): `FONT` takes a font of any size on the card, and a smaller font
   gives the screen more columns and rows: Gohufont 6x11 gives 106 by 43, Fixed 8x13 80 by 36, the built-in 8x16 80 by
   30 as before. The lines on the screen stay; a line longer than a narrower screen is cut off at its edge (the owner's

@@ -180,6 +180,19 @@ draws in the console's font in 8 x 16 cells, as DRAWTEXT's font 0 does, still ca
 too (OO Term 8 x 14: 80 x 34, where to 2.11 it showed 30 rows with a gap under each). A program that takes the display
 (`VID_OPEN`) gets the 80 x 30 text layer of 2.11, whatever the console's font.
 
+**The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
+the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program
+chooses one. Added: a meaning for [`VID_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1001)'s A,
+reserved and 0 until now: the screen mode, an index into the card's list, whose entry 0 is the card's default
+(640 x 480), or `VSM_CURRENT` (`$FFFF`), the mode shown now; anything else is `E_BADARG`.
+[`$100E VID_MODE`](oodos2-programmers-guide/03-function-reference.md#os-100e), an entry of the list into a block
+(os.inc's `VMB_`, os.h's `struct vid_mode`: the list's size and the mode shown, then the card's 32-byte entry), open
+to any program; [`$100F VID_SCREEN`](oodos2-programmers-guide/03-function-reference.md#os-100f), the mode changed
+while the caller holds the display; the values `VSM_CURRENT`, `VMF_HPOS` and `VMF_VPOS`; and the C wrappers
+`vid_openm`, `vid_mode` and `vid_screen`. `VID_CLOSE` and a program's end put the console's own mode back with its
+screen. **What stays:** every existing call's numbers, registers, results and errors; `vid_open()` opens in mode 0,
+so a program that passes 0, as every program before 2.12 did, gets 640 x 480 as before.
+
 ### The errors ###
 
 [Chapter 1, "Errors"](oodos2-programmers-guide/01-the-system-call.md#errors). One set of 16-bit codes,

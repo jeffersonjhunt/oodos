@@ -238,7 +238,8 @@ te_reset:
 
 ; te_size: (2.12, oodos issue 93; the plan: the oocs wiki's "oodos-terminals", T2) the font's cell tz_w x tz_h (each 4
 ; at least) and its font tz_font (console.s's, font.s's fn_term set them, under the card's lock and the console's):
-; the screen's size worked out again, TZ_SCRW / tz_w columns and TZ_SCRH / tz_h rows, rounded down. The same size:
+; the screen's size worked out again, (oodos issue 92) the console's mode's width (vd_sw) / tz_w columns and its height
+; (vd_sh) / tz_h rows, rounded down, at most TZ_COLS x TZ_ROWS. The same size:
 ; only the cell and the font change on the layer. Another: the screen laid out afresh in a new text surface (tz_go).
 ; tz_bad's bit 7 if the card refused it (nothing changed), its bit 6 if the size changed. Layer 0's registers are
 ; written only while no program holds the display (vd_owner): VID_CLOSE's con_regs writes them from the size then.
@@ -2019,16 +2020,22 @@ tz_go:
         lda     f:tz_w
         sta     t_k
         A16
-        lda     #TZ_SCRW
+        lda     f:vd_sw                ; (oodos issue 92) the console's mode's width, from the card's list
         jsr     tz_div
-        sta     tz_c
+        cmp     #TZ_COLS + 1
+        bcc     :+
+        lda     #TZ_COLS
+:       sta     tz_c
         A8
         lda     f:tz_h
         sta     t_k
         A16
-        lda     #TZ_SCRH
+        lda     f:vd_sh
         jsr     tz_div
-        sta     tz_r
+        cmp     #TZ_ROWS + 1
+        bcc     :+
+        lda     #TZ_ROWS
+:       sta     tz_r
         A8
         jsr     scr_hide
         A16

@@ -584,6 +584,23 @@ unsigned vid_open(void)
     return os_call(VID_OPEN, 0, 0, 0);
 }
 
+unsigned vid_openm(unsigned mode)
+{
+    return os_call(VID_OPEN, mode, 0, 0);
+}
+
+unsigned vid_mode(unsigned index, struct vid_mode *b)
+{
+    b->len = sizeof *b;
+    b->index = index;
+    return osl_ptr(VID_MODE, b, 0);
+}
+
+unsigned vid_screen(unsigned mode, unsigned *was)
+{
+    return osl_a(VID_SCREEN, mode, was);
+}
+
 unsigned vid_close(void)
 {
     return os_call(VID_CLOSE, 0, 0, 0);

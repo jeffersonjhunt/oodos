@@ -84,7 +84,7 @@
 #define FNT_CACHE       0x0506u /*   the cache's budget in KB, told and set */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
-#define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held) */
+#define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held); (interface 4) A the screen mode */
 #define VID_CLOSE       0x1002u /* give the display back: the console's screen restored, the caller's surfaces unmapped */
 #define VID_ALLOC       0x1003u /* a surface, from a struct vid_surface; A its number */
 #define VID_FREE        0x1004u /* free a surface */
@@ -97,6 +97,8 @@
 #define VID_SPRITES     0x100Bu /* sprite entries set, in the card's layout, from a struct vid_range */
 #define VID_DRAW        0x100Cu /* one of the card's draw commands, from a struct vid_draw */
 #define VID_FLOAD       0x100Du /* (S12e, interface 2) a surface's bytes from an open file, from a struct vid_fload */
+#define VID_MODE        0x100Eu /* (interface 4, 2.12) an entry of the card's list of screen modes, into a struct vid_mode */
+#define VID_SCREEN      0x100Fu /* (interface 4) the screen mode changed while the display is held; A the one before */
 #define SND_INFO        0x1100u /* (S12c) the sound card, its firmware and store, who holds it, into a struct snd_info */
 #define SND_OPEN        0x1101u /* take the sound card (exclusive: E_BUSY if it is held) */
 #define SND_CLOSE       0x1102u /* give it back: every sound stopped, the mix as at boot, the caller's objects freed */
@@ -136,8 +138,8 @@
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
-#define OS_IFACE_VID    3u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
-                                   VOP_TEXT's font, OODOS 2.9) */
+#define OS_IFACE_VID    4u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
+                                   VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12) */
 #define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
                                    4: IN_WAIT, 2.7) */
@@ -502,8 +504,8 @@ struct fnt_held {               /* FNT_HELD: len and index set first */
 
 /* Group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). The card's own terms throughout: the
  * surface formats, a layer's CONFIG byte, a sprite's 8-byte entry and the draw commands' arguments are the card's
- * (the Programmer's Guide, chapter 8). All but vid_info and vid_open need the display held by the caller
- * (E_NOTFOUND if no one holds it, E_BUSY if another does). */
+ * (the Programmer's Guide, chapter 8). All but vid_info, vid_open, vid_openm and vid_mode need the display held by
+ * the caller (E_NOTFOUND if no one holds it, E_BUSY if another does). */
 #define VID_SURFACES    32u     /* surfaces at once, every program's together */
 #define VID_SURF_FIRST  0x0100u /* the first surface number (the card's handle); they run to 0x011F */
 #define VFMT_I1         1u      /* the surface formats: 1 bit a pixel, the leftmost in bit 7 */
@@ -545,6 +547,9 @@ struct fnt_held {               /* FNT_HELD: len and index set first */
 #define VOP_LINE        0x43u   /*   DRAWLINE, */
 #define VOP_TEXT        0x44u   /*   DRAWTEXT (its font 0: the console's), */
 #define VOP_VSYNC       0x50u   /*   VSYNC: back at the start of the next vertical blank */
+#define VSM_CURRENT     0xFFFFu /* (interface 4) vid_openm's, vid_mode's and vid_screen's mode: the one shown now */
+#define VMF_HPOS        0x01u   /* vid_mode's flags, the card's: HSYNC positive */
+#define VMF_VPOS        0x02u   /*   VSYNC positive */
 
 struct vid_info {               /* VID_INFO: len in, the room; out, the bytes filled */
     uint16_t len, flags;        /* flags: VIF_ */
@@ -593,6 +598,21 @@ struct vid_fload {              /* VID_FLOAD (S12e): a surface's bytes from an o
     uint16_t file, flags;       /* file: a handle open for reading, from its position; flags: reserved, 0 */
     uint32_t offset;            /* where in the surface */
     uint32_t length;            /* in, how many (0: to the file's end); out, the bytes loaded */
+};
+struct vid_mode {               /* VID_MODE (interface 4): len in, the room (8 at least); out, the bytes filled */
+    uint16_t len, index;        /* index: in, an entry or VSM_CURRENT; out, the entry's */
+    uint16_t count;             /* the entries in the card's list (1 at least) */
+    uint16_t screen;            /* the mode shown now */
+    uint16_t width, height;     /* then the card's entry, byte for byte: the pixels a line and the lines a frame shown */
+    uint16_t refresh;           /* frames a second, in hundredths */
+    uint16_t htotal, vtotal;    /* a line's pixels and a frame's lines, blanking included */
+    uint32_t pclk;              /* the pixel clock, in kHz */
+    uint8_t flags, sprwrap;     /* flags: VMF_; sprite positions wrap at 2 to the power sprwrap */
+    uint8_t direct;             /* the most VLT_DIRECT640 layers shown at once */
+    uint8_t sprites, sprdirect; /* the sprites drawn a line, and while a VLT_DIRECT640 layer is shown */
+    uint8_t reserved1;
+    uint16_t fetches;           /* about the scan-out's 16-byte fetches a line: a figure, not a promise */
+    uint8_t reserved2[10];
 };
 
 /* Group $11, sound (S12c). The card's own terms: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2
@@ -929,6 +949,9 @@ unsigned vid_fill(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h,
 unsigned vid_vsync(void);
 unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned long length,
                    unsigned long *loaded);      /* (S12e) length 0: to the file's end; *loaded or 0 */
+unsigned vid_openm(unsigned mode);              /* (interface 4) vid_open in a screen mode: an index, or VSM_CURRENT */
+unsigned vid_mode(unsigned index, struct vid_mode *b); /* (interface 4) b->len and b->index set for you */
+unsigned vid_screen(unsigned mode, unsigned *was); /* (interface 4) VSM_CURRENT: only told */
 
 /* Group $11, sound (S12c). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned snd_info(struct snd_info *b);          /* b->len set first */
