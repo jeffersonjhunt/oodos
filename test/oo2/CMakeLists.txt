@@ -615,6 +615,13 @@ add_custom_command(
             "${OOCC_BUILD}/oslib/os.lib" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
     COMMENT "EDIT.APP, FreeDOS Edit on D-Flat, by oocc (oodos2/edit): test_oo2_dflat's"
     VERBATIM)
+# (oodos issue 100) D-Flat (its demos and dflat.lib) and EDIT.APP are each made by one target, which the cards that
+# carry them (dflatcard.img, helpcard.img) depend on: a card's target that ran their commands itself would run them at
+# the same moment as another card's, in a parallel build, each writing the same files.
+add_custom_target(oo2_dflat DEPENDS "${DFLAT_BUILD}/DFDEMO.816" "${DFLAT_BUILD}/DFEDIT.816")
+add_dependencies(oo2_dflat oo2_oslib)
+add_custom_target(oo2_edit DEPENDS "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP")
+add_dependencies(oo2_edit oo2_dflat)
 file(WRITE "${DFLAT_BUILD}/hello.txt" "Hello from the OO-2.\nD-Flat's editor read this.\n") # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/inner.txt" "A file in a folder in a folder.\n") # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/away.txt" "On the other volume.\n") # (test_oo2_dflat's)
@@ -689,6 +696,7 @@ add_custom_command(
     VERBATIM)
 add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's
 add_dependencies(oo2_dflatcard oo2_card oo2_oofsbin oo2_progs) # (test_oo2_dflat's: the kernel, OOFS.BIN, the shell, os.lib)
+add_dependencies(oo2_dflatcard oo2_dflat oo2_edit) # (D-Flat's demos and EDIT.APP, made once: oodos issue 100)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [SHARES n] [SOURCE file] [DEFS...]): test_NAME.cpp (or SOURCE), booting progcard.img (and card.img for the kernel's
@@ -907,6 +915,9 @@ add_custom_command(
     DEPENDS ${BASIC_IDE_SOURCES} "${OOCC_BUILD}/oslib/os.lib" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
     COMMENT "BASIC.APP, OOBASIC's IDE, by oocc (oobasic's ide/): test_oo2_basic's"
     VERBATIM)
+# (oodos issue 100) BASIC.APP made by one target, which basiccard.img's and helpcard.img's depend on, as EDIT.APP is.
+add_custom_target(oo2_basicapp DEPENDS "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP")
+add_dependencies(oo2_basicapp oo2_oslib)
 # basiccard.img: the shell, the default Startup, OOBASIC and BASIC.APP in /System/Commands, and in /Demos a program for
 # BASIC to open (fib.bas, as the card has it).
 add_custom_command(
@@ -920,7 +931,7 @@ add_custom_command(
     VERBATIM)
 add_custom_target(oo2_basiccard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(oo2_basiccard oo2_card oo2_oofsbin oo2_progs oo2_oobasic)
-add_dependencies(oo2_basiccard oo2_oslib) # (BASIC.APP's os.lib: test_oo2_basic's)
+add_dependencies(oo2_basiccard oo2_basicapp) # (BASIC.APP, made once: oodos issue 100)
 # OOBASIC started, a program run, saved and loaded, and back to the shell; BASIC, the IDE, started, a program typed and
 # run by F5, and BASIC NAME opening a file. The rest of their tests are oobasic's own.
 oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
@@ -939,6 +950,7 @@ add_custom_command(
     VERBATIM)
 add_custom_target(oo2_helpcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/helpcard.img") # (test_oo2_helpview's)
 add_dependencies(oo2_helpcard oo2_card oo2_oofsbin oo2_progs oo2_oslib) # (test_oo2_helpview's)
+add_dependencies(oo2_helpcard oo2_edit oo2_basicapp) # (EDIT.APP and BASIC.APP, made once: oodos issue 100)
 oo2_progtest(oo2_helpview OODOS_HELPCARD="${CMAKE_CURRENT_BINARY_DIR}/helpcard.img")
 add_dependencies(test_oo2_helpview oo2_helpcard)
 
