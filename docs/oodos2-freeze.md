@@ -439,6 +439,16 @@ any other key; the four with Ctrl, Alt or GUI, Shift held or not), a program tha
 keys to look back with, and these are the ones a terminal uses. At the shell's prompt Shift+Up and Shift+Down are
 looking back, which settles Shift for the history keys with a modifier held (oodos#27).
 
+**A printed tab moves the screen's cursor, from 2.11** (the owner, 2026-12-16, oodos#89: "a printed tab moves the
+cursor; it shows nothing today"). A change to what 2.0 froze, the console's control characters
+([the Programmer's Guide](oodos2-programmers-guide/03-function-reference.md#group-01-the-console)), chosen as an
+exception to "only grow" above. **What changed:** a tab (`$09`) written to the console moves the screen's cursor on to
+the next column that is a multiple of 8, or to the last column, never to the next line; the cells it passes keep what
+they show. To 2.10 a tab showed nothing and left the cursor where it was. **What didn't:** COM1 is sent every byte as
+it is, as before, so a terminal there shows tabs as it always did; the Tab key, the shell's completion, and the other
+control characters are as they were. Why: a file with tabs, typed with `TYPE`, now lines up on the screen as it does on
+a terminal.
+
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by

@@ -5,6 +5,12 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Printed tabs line up on the screen** (oodos#89): a tab a program writes moves the screen's cursor to the next
+  multiple of 8, stopping at the last column, so `TYPE` of a tabbed file lines up as it does on a terminal. To 2.10 a
+  tab showed nothing there. COM1 gets every byte as before; the Tab key and the shell's completion are unchanged.
+- **A change to 2.0's freeze, the owner's** (2026-12-16, [docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)):
+  the console's tab moves the screen's cursor.
+
 ## 2.10 (2026-12-16, tag `oodos-2.10`, build 66)
 
 Looking back at the console's last 1,000 lines, `CARDS`, Shift going on with the mark, keys typed as a dialog opens

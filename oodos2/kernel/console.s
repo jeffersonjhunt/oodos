@@ -889,8 +889,9 @@ k_dec32:
         rts
 
 ; --- the screen ----------------------------------------------------------------------------------------------------
-; scr_putc: A on the screen: CR, LF and backspace move the cursor, other control characters show nothing. A, X and
-; Y kept.
+; scr_putc: A on the screen: CR, LF and backspace move the cursor, (2.11, oodos#89) and a tab to the next multiple of
+; 8, stopping at the last column, the cells it passes left as they are; other control characters show nothing. X and
+; Y kept, and A but for backspace.
 scr_putc:
         cmp     #$0D
         bne     :+
@@ -904,6 +905,17 @@ scr_putc:
         beq     @none
         dec     sc_col
 @none:  rts
+:       cmp     #$09
+        bne     :+
+        lda     sc_col                 ; (2.11) a tab: to the next multiple of 8,
+        ora     #7
+        inc     a
+        cmp     #COLS
+        bcc     @tab
+        lda     #COLS - 1              ;   or the last column, never on to the next line
+@tab:   sta     sc_col
+        lda     #$09
+        rts
 :       cmp     #' '
         bcc     @none
         phy

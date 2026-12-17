@@ -668,7 +668,8 @@ cd_end:
 
 ; --- group $01: the console ----------------------------------------------------------------------------------------
 ; COM1 and, once it is up, the screen (console.s's k_putc). COM1 is sent every byte as it is; the screen moves its
-; cursor for CR, LF and backspace and shows nothing for the other control characters. Input is the key queue
+; cursor for CR, LF, backspace and (2.11) tab, to the next multiple of 8, and shows nothing for the other control
+; characters. Input is the key queue
 ; (kbd.s, S4's P9): COM1's keys and the USB keyboard's, in the order they came.
 
 ; CON_OUT and CON_WRITE: (P6b) console.s's, by lines under the console lock; (P8) CON_EWRITE too, and each to a file
