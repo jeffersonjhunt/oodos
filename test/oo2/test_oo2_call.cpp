@@ -12,7 +12,7 @@
  * The cases: the C program's output on COM1 and the screen (its versions, (OODOS 2.10) the cards OS_CARDS gives, a
  * card each module answers for, and its block's room and entry size, three numbers with no function and their
  * E_NOFUNC, a call through a pointer with its direct page where the kernel put it, a string of control characters,
- * the status with no key, two keys typed on COM1), its exit code, the caller's state kept in its record while it
+ * the status with no key, two keys typed on COM1), its exit code, (2.11) tabs echoed by ECHO on the screen, the caller's state kept in its record while it
  * waits in a call, and everything its ID held freed after; the assembly program's, which ends by RTL; Break ending a
  * program in its own code and in a call's wait; BRK ending one. No figure here is incidental: the exit codes, E_
  * codes, versions and block lengths are the interface's (os.inc), the process ID the shell's child's (3), the memory
@@ -200,11 +200,11 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
         if (f != std::string::npos)
             at = f + w.size();
     }
-    // The screen: the same lines; the control characters but CR and LF show nothing, and backspace moved back.
+    // The screen: the same lines; (2.11, oodos#89) the tab on to column 16, BEL nothing, and backspace moved back.
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("\nHello from C\n") != std::string::npos);
     CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
-    CHECK(screen.find("\ncontrols: ABD\n") != std::string::npos);
+    CHECK(screen.find("\ncontrols: A     BD\n") != std::string::npos);
 
     // Waiting in CON_IN: the program's record holds its S, D and data bank, as os_entry kept them; (P3) it sleeps on
     // the key queue, and its ID holds its pages (its command line's page among them, beyond bank 0), its direct page
@@ -236,6 +236,29 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(memory_line(m) == before); // all of it back
     CHECK(!m.rig.stopped());
     CHECK(m.rig.regs816().pbr == 0x01); // the shell waits for a key in CON_IN: the kernel's code
+}
+
+TEST(a_printed_tab_moves_the_screens_cursor_to_the_next_multiple_of_8_and_stops_at_the_last_column)
+{
+    // (2.11, oodos#89) ECHO.816 (progs/echo.c) writes each key typed on COM1 back by CON_OUT. On the screen a tab moves
+    // the cursor on to the next multiple of 8, the cells it passes kept as they are (CR back to "abcd"'s start, then
+    // a tab over it), from a column on a multiple (24, to 32) as from one between; within 8 of the end it stops at
+    // the last column, and a second tab there stays: the next character goes in the last column, the one after it on
+    // the next line. COM1 is sent the tabs as they are.
+    Run m;
+    REQUIRE(m.start("/System/Commands/ECHO.816", "echo: ready\r\n")); // (ECHO alone is the shell's)
+    const std::string keys = "abcd\r\tb\tcdefghij\tk\t\t\t\t\tlmn\t\tZn";
+    m.rig.type(keys + ".");
+    REQUIRE(m.until("echo: done\r\n"));
+    CHECK(m.said(keys));
+    const std::string row = "abcd" + std::string(4, ' ') + "b" + std::string(7, ' ') + "cdefghij" +
+                            std::string(8, ' ') + "k" + std::string(39, ' ') + "lmn" + std::string(4, ' ') + "Z";
+    REQUIRE(row.size() == 80);
+    const std::string screen = m.rig.screen_text();
+    if (screen.find("\n" + row + "\nn\necho: done\n") == std::string::npos)
+        std::printf("  no tabbed row in:\n%s\n", screen.c_str());
+    CHECK(screen.find("\n" + row + "\nn\necho: done\n") != std::string::npos);
+    REQUIRE(prompt(m));
 }
 
 // ---- a program in assembly -----------------------------------------------------------------------------------

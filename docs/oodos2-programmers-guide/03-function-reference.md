@@ -443,9 +443,10 @@ many, as ^T at the shell's prompt shows), while COM1's wait in its UART until th
 keys in the queue ([chapter 2](02-programs.md#how-a-program-ends)).
 
 **Control characters:** COM1 is sent every byte as it is. On the screen, CR moves to the line's start, LF down a line
-(the screen scrolls at its foot), backspace back one column (not past the first). The other control characters,
-`$00-$1F` but those three (tab and BEL among them), show nothing and don't move the cursor. A line past the 80th
-column goes on at the next. From OODOS 2.8 the screen shows its cursor, the cell where the next character goes, in
+(the screen scrolls at its foot), backspace back one column (not past the first), and (from OODOS 2.11) a tab, `$09`,
+on to the next column that is a multiple of 8 (columns counted from 0), or to the last column if there is none, never
+to the next line; the cells it passes keep what they show. The other control characters, `$00-$1F` but those four
+(BEL among them), show nothing and don't move the cursor. A line past the 80th column goes on at the next. From OODOS 2.8 the screen shows its cursor, the cell where the next character goes, in
 the colours swapped.
 
 <a id="os-0100"></a>
