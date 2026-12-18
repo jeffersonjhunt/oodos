@@ -390,6 +390,12 @@ static BOOL MouseMovedMsg(WINDOW wnd, PARAM p1, PARAM p2)
             bottommost = GetClientBottom(wnd1);
             rightmost  = GetClientRight(wnd1);
         }
+#ifdef OODOS2
+        /* (the OO-2's port, oodos#136) and its right edge no further than a
+           RECT's coordinates go (rect.h): past the screen's, at 160 columns,
+           a wide window's could be */
+        rightmost = min(rightmost, RECT_MAX-WindowWidth(wnd)+1);
+#endif
         if (x < leftmost || x > rightmost ||
                 y < topmost || y > bottommost)    {
             x = max(x, leftmost);
@@ -505,10 +511,11 @@ static void MoveMsg(WINDOW wnd, PARAM p1, PARAM p2)
 	wnd->wasCleared = FALSE;
     if (wasVisible)
         SendMessage(wnd, HIDE_WINDOW, 0, 0);
-    wnd->rc.lf = (int) p1;
-    wnd->rc.tp = (int) p2;
-    wnd->rc.rt = GetLeft(wnd)+WindowWidth(wnd)-1;
-    wnd->rc.bt = GetTop(wnd)+WindowHeight(wnd)-1;
+    /* (the OO-2's port, oodos#136) within a RECT's coordinates (rect.h) */
+    wnd->rc.lf = RectCoord((int) p1);
+    wnd->rc.tp = RectCoord((int) p2);
+    wnd->rc.rt = RectCoord(GetLeft(wnd)+WindowWidth(wnd)-1);
+    wnd->rc.bt = RectCoord(GetTop(wnd)+WindowHeight(wnd)-1);
     if (wnd->condition == ISRESTORED)
         wnd->RestoredRC = wnd->rc;
 

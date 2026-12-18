@@ -103,6 +103,17 @@ static int IconsAcross(RECT ca)
     return n < 1 ? 1 : n;
 }
 
+/* The area above the icons' rows in client area ca. (oodos#136) Its bottom no higher than its top: more rows of icons
+   than the area has (some 60 minimized windows at 80 columns) took it below its top, and could take it below 0, which
+   a RECTCOORD doesn't hold (rect.h); at its top it is still too small for a tile, as it was. */
+static RECT AboveIcons(RECT ca, int icons)
+{
+    RECT a = ca;
+    int bt = RectBottom(ca) - ((icons + IconsAcross(ca) - 1) / IconsAcross(ca)) * ICONHEIGHT;
+    RectBottom(a) = bt < RectTop(ca) ? RectTop(ca) : bt;
+    return a;
+}
+
 /* Icon place k: from the bottom right of the client area, right to left, then a row up. Past the room, the first. */
 static RECT IconRect(RECT ca, int k)
 {
@@ -254,9 +265,7 @@ void ArrangePair(WINDOW app, WINDOW a, WINDOW b)
     for (wnd = FirstWindow(app); wnd != NULL; wnd = NextWindow(wnd))
         if (isDocument(wnd) && wnd->condition == ISMINIMIZED)
             icons++;
-    ar = ca;
-    if (icons)
-        RectBottom(ar) -= ((icons + IconsAcross(ca) - 1) / IconsAcross(ca)) * ICONHEIGHT;
+    ar = icons ? AboveIcons(ca, icons) : ca;
     Grid(&g, 2, FALSE);
     SendMessage(app, HIDE_WINDOW, 0, 0);
     Place(a, TileRect(&g, ar, 0), FALSE);
@@ -289,9 +298,7 @@ void ArrangeWindows(WINDOW app, int how, BOOL toggle)
                 n++;
         }
     /* the area above the icons' rows */
-    a = ca;
-    if (icons)
-        RectBottom(a) -= ((icons + IconsAcross(ca) - 1) / IconsAcross(ca)) * ICONHEIGHT;
+    a = icons ? AboveIcons(ca, icons) : ca;
 
     /* how many tiles fit, and by Shift+F4 a second time, stacked */
     k = n < MAXTILES ? n : MAXTILES;

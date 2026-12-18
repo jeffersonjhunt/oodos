@@ -39,6 +39,10 @@ release in Gitea; the cards are on the assets site.
   Shift+Page Up and Shift+Page Down step, are the screen's size.
 - **A window moved or sized by the keyboard keeps up again** (oodos#126): every arrow counts, however fast it is typed,
   and a step of a large window takes about 25 ms, down from 68.
+- **EDIT and Basic on a screen wider than 127 columns** (oodos#136): with `FONT Fixed 4x6` (160 by 80) EDIT ended by a
+  fault opening any file, and Basic's IDE drew without its title or edit window. D-Flat's window edges now go to
+  column 253, so a very wide window moved right stops before its right edge passes it: one 158 columns wide stops with
+  its left edge at column 96.
 - **The console group's interface 7** (oodos#94, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_POINTER`
   ($010D), the mouse's pointer drawn by the terminal; and more escape codes: the scrolling region (`ESC [ t ; b r`),
   `ESC D` and `ESC M`, `ESC [ n L` and `M`, `ESC [ n @`, `P` and `X`, the second screen (`ESC [ ? 1049 h` and `l`), and the cursor's shape (`ESC [ n SP q`).

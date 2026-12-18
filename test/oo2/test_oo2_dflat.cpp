@@ -3791,6 +3791,79 @@ TEST(edit_moves_and_sizes_a_window_by_every_arrow_typed_at_once)
     REQUIRE(prompt(m));
 }
 
+// (oodos#136) FONT Fixed 4x6 makes the screen 160 by 80, and D-Flat's rectangles reach past column 127: they were
+// signed bytes, so a right edge there went negative, a frame's width with it, and drawing the frame wrote over the
+// stack (EDIT ended by a fault opening any file). EDIT opens the card's notice at that size: its first line and the
+// status line show, the frame reaches the screen's right edge, and EDIT ends to the prompt with no fault said.
+TEST(edit_opens_a_file_on_a_160_column_screen_and_ends_without_a_fault)
+{
+    Demo m;
+    at_prompt(m, "FONT Fixed 4x6");
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/NOTICE.TXT", first, status, "Third-party");
+    REQUIRE(m.cols == 160);
+    // The application window's frame: its right side, in the last column, is its left side's line.
+    const uint8_t side = static_cast<uint8_t>(m.cell(0, first));
+    CHECK(side != ' ');
+    CHECK(static_cast<uint8_t>(m.cell(159, first)) == side);
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+    CHECK(m.out.find("fault") == std::string::npos);
+}
+
+// (oodos#136) The one place a window's edge could be taken past what a RECT holds (253, rect.h): moved right, a window
+// as wide as the 160-column screen would reach column 300 or so, its moving frame's right edge wrapped past 255, and
+// the cells it saved and put back were the wrong ones (the application window's frame wiped). Two windows tiled
+// stacked are 158 columns wide; the active one moved right by the keyboard as far as it goes stops with its frame
+// whole, the screen round it as it was, and EDIT ends with no fault.
+TEST(edit_moves_a_160_column_wide_window_right_as_far_as_it_goes_and_ends_without_a_fault)
+{
+    constexpr uint8_t U_RIGHT = 0x4F, U_M = 0x10;
+    Demo m;
+    at_prompt(m, "FONT Fixed 4x6");
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt Docs/lines.txt", first, status, "Line 1 of 200");
+    REQUIRE(m.cols == 160);
+    window_menu(m, U_T);
+    const unsigned y = 2;
+    REQUIRE(char_at(m, 1, y, C_FNW));
+    unsigned b = y + 1;
+    for (; b < m.rows && static_cast<uint8_t>(m.cell(1, b)) != C_FSW; ++b)
+        ;
+    REQUIRE(b < m.rows);
+    const uint8_t side = static_cast<uint8_t>(m.cell(0, y + 1)); // (the application window's frame)
+    m.alt(U_SPACE);
+    m.find("Move", 2);
+    m.key(U_M);
+    REQUIRE(m.gone("Move", 2));
+    for (int i = 0; i < 16; ++i)
+    {
+        for (int k = 0; k < 10; ++k)
+        {
+            REQUIRE(m.rig.usb_key(U_RIGHT, true));
+            REQUIRE(m.rig.usb_key(U_RIGHT, false));
+        }
+        m.rig.run_for(ms(500));
+    }
+    m.key(U_ENTER);
+    m.rig.run_for(ms(500));
+    // The frame's top left corner, well to the right now, and its bottom left below it.
+    unsigned x = 0;
+    REQUIRE(m.wait([&] {
+        for (x = 2; x < m.cols; ++x)
+            if (static_cast<uint8_t>(m.cell(x, y)) == C_FNW)
+                return true;
+        return false;
+    }));
+    CHECK(x > 60);
+    CHECK(frame_at(m, x, y, b));
+    // The rest of the screen as it was: the application window's frame on both sides.
+    CHECK(static_cast<uint8_t>(m.cell(0, y + 1)) == side);
+    CHECK(static_cast<uint8_t>(m.cell(159, y + 1)) == side);
+    edit_quit(m, false);
+    CHECK(m.out.find("fault") == std::string::npos);
+}
+
 // ---- Compare's matching (hw/future/dflat-compare.md, milestone B): oodos2/dflat/compare.c, compiled for the host -----
 //
 // Two documents (the undo tests' Doc, a window with a text and its line table) compared as Window, Compare compares
