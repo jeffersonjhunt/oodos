@@ -55,6 +55,7 @@ TABLE = {
     "proc_cwd": ("CWB", "CWB_SIZE", {}),
     "con_size": ("CSB", "CSB_SIZE", {}),
     "con_cells": ("CCB", "CCB_SIZE", {"cells": "CCB_BUF"}),
+    "con_pointer": ("CPB", "CPB_SIZE", {}),
     "fnt_info": ("FNI", "FNI_SIZE", {}),
     "fnt_open": ("FOB", "FOB_SIZE", {}),
     "fnt_held": ("FHB", "FHB_SIZE", {}),
