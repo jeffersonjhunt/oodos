@@ -7,7 +7,7 @@
 static void subVector(RECTCOORD *v1, RECTCOORD *v2,
                         int t1, int t2, int o1, int o2)
 {
-    *v1 = *v2 = -1;
+    *v1 = *v2 = RECT_NONE;
     if (within(o1, t1, t2))    {
         *v1 = o1;
         if (within(o2, t1, t2))
@@ -49,13 +49,22 @@ RECT subRectangle(RECT r1, RECT r2)
     subVector(&RectTop(r), &RectBottom(r),
         RectTop(r1), RectBottom(r1),
         RectTop(r2), RectBottom(r2));
-    if (RectRight(r) == -1 || RectTop(r) == -1)
+    if (RectRight(r) == RECT_NONE || RectTop(r) == RECT_NONE)
         RectRight(r) =
         RectLeft(r) =
         RectTop(r) =
         RectBottom(r) = 0;
     return r;
 }
+
+#ifdef OODOS2
+/* (the OO-2's port, oodos#136) a coordinate worked out in an int, kept
+   within what a RECTCOORD holds (rect.h): 0 to RECT_MAX */
+int RectCoord(int v)
+{
+    return v < 0 ? 0 : v > RECT_MAX ? RECT_MAX : v;
+}
+#endif
 
 /* ------- return the client rectangle of a window ------ */
 RECT ClientRect(void *wnd)

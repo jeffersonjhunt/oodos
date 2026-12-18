@@ -43,6 +43,7 @@
 #define DFP_MINROWS  30
 #define DFP_MAXCOLS  200                /* D-Flat's lines are 200 cells at most (video.c, textbox.c) */
 #define DFP_MAXROWS  100
+/* (oodos#136) and a RECT's coordinates are unsigned bytes, to RECT_MAX, 253 (rect.h): no more than 253 columns or rows */
 extern int dfp_cols, dfp_rows;          /* SCREENWIDTH and SCREENHEIGHT (system.h) */
 extern int dfp_cellw, dfp_cellh;        /* a cell, in pixels (the mouse's pixels made cells) */
 #define DFP_COLS     dfp_cols

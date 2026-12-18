@@ -30,13 +30,14 @@ WINDOW CreateWindow(
             width = SCREENWIDTH;
         /* ----- coordinates -1, -1 = center the window ---- */
         if (left == -1)
-            wnd->rc.lf = (SCREENWIDTH-width)/2;
-        else
-            wnd->rc.lf = left;
+            left = (SCREENWIDTH-width)/2;
         if (top == -1)
-            wnd->rc.tp = (SCREENHEIGHT-height)/2;
-        else
-            wnd->rc.tp = top;
+            top = (SCREENHEIGHT-height)/2;
+        /* (the OO-2's port, oodos#136) within a RECT's coordinates
+           (rect.h): a window wider or taller than the screen, centred,
+           starts at its left or top edge, not before it */
+        wnd->rc.lf = RectCoord(left);
+        wnd->rc.tp = RectCoord(top);
         wnd->attrib = attrib;
         if (ttl != NULL)
 			if (*ttl != '\0')
@@ -62,8 +63,8 @@ WINDOW CreateWindow(
 			parent = ApplicationWindow;
         wnd->Class = Class;
         wnd->extension = extension;
-        wnd->rc.rt = GetLeft(wnd)+width-1;
-        wnd->rc.bt = GetTop(wnd)+height-1;
+        wnd->rc.rt = RectCoord(GetLeft(wnd)+width-1);
+        wnd->rc.bt = RectCoord(GetTop(wnd)+height-1);
         wnd->ht = height;
         wnd->wd = width;
         if (ttl != NULL)
@@ -118,16 +119,23 @@ void writeline(WINDOW wnd, char *str, int x, int y, BOOL pad)
 RECT AdjustRectangle(WINDOW wnd, RECT rc)
 {
     /* -------- adjust the rectangle ------- */
+    /* (the OO-2's port, oodos#136) a right or bottom edge at 0 is left
+       there, not taken below 0, which a RECTCOORD doesn't hold (rect.h):
+       the max() below made it 0 again */
     if (TestAttribute(wnd, HASBORDER))    {
-        if (RectLeft(rc) == 0)
-            --rc.rt;
+        if (RectLeft(rc) == 0)    {
+            if (RectRight(rc) > 0)
+                --rc.rt;
+        }
         else if (RectLeft(rc) < RectRight(rc) &&
                 RectLeft(rc) < WindowWidth(wnd)+1)
             --rc.lf;
     }
     if (TestAttribute(wnd, HASBORDER | HASTITLEBAR))    {
-        if (RectTop(rc) == 0)
-            --rc.bt;
+        if (RectTop(rc) == 0)    {
+            if (RectBottom(rc) > 0)
+                --rc.bt;
+        }
         else if (RectTop(rc) < RectBottom(rc) &&
                 RectTop(rc) < WindowHeight(wnd)+1)
             --rc.tp;
