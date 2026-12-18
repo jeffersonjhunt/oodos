@@ -2,11 +2,11 @@
 
 /* (the OO-2's port, OODOS 2.9, the font manager) Options, Display's Font
    list: the screen's font, chosen from the fonts installed in
-   SYSTEM:/System/Fonts that fill a text cell, 8x16 (a shorter one would leave
-   a gap under each row of text). The first entry is the console's font, as it
-   is now, marked "(console)": chosen, the program follows the console (FONT at
-   the prompt changes it too); then each other family with an 8x16.PSF, in name
-   order. The program's choice, if it made one, is selected when the dialog
+   SYSTEM:/System/Fonts, each family's each cell (OODOS 2.12: the screen is
+   the terminal's, its size the font's; one that would leave it smaller than
+   80 x 30 is refused when chosen). The first entry is the console's font, as
+   it is now, marked "(console)": chosen, the program follows the console (FONT
+   at the prompt changes it too); then the others, in name order. The program's choice, if it made one, is selected when the dialog
    opens. OK shows the font chosen at once (the port's dfp_font); a program
    saves the choice in its own options (EDIT's and Basic's OPTIONS.TXT, by
    dfp_fontname).
@@ -18,7 +18,7 @@
 #include "os.h"
 
 #define FONTS    "SYSTEM:/System/Fonts"
-#define MAXFONTS 32                     /* entries listed at most */
+#define MAXFONTS 48                     /* entries listed at most */
 #define SPECLEN  (FNT_NAME_MAX + 8)     /* "Family WxH" and its 0 */
 
 extern DBOX Display;
@@ -67,38 +67,48 @@ static int console(struct fnt_held *fh)
     return 0;
 }
 
+/* "WxH.PSF" (either case): its cell into *w and *h, 1; else 0. */
+static int psf_cell(const char *n, unsigned *w, unsigned *h)
+{
+    *w = *h = 0;
+    while (*n >= '0' && *n <= '9')
+        *w = *w * 10 + (unsigned)(*n++ - '0');
+    if (*n != 'x' && *n != 'X')
+        return 0;
+    for (n++; *n >= '0' && *n <= '9'; n++)
+        *h = *h * 10 + (unsigned)(*n - '0');
+    return *w && *h && cmpi(n, ".PSF") == 0;
+}
+
 /* The entries made: the console's first (its words into the list box lb),
-   then each other family with an 8x16.PSF, in name order. */
+   then each other font, a family's each cell (2.12: any the terminal shows),
+   in name order. */
 static void fill(WINDOW lb)
 {
     static struct fnt_held fh;
     static struct fs_info fe, fi;
-    static char path[sizeof FONTS + FS_NAME_MAX + 12];
-    static char words[SPECLEN + 12];
-    char *cname = NULL;
-    unsigned h;
+    static char path[sizeof FONTS + FS_NAME_MAX + 2];
+    static char words[SPECLEN + 12], cspec[SPECLEN];
+    unsigned h, h2, w, ht;
     int n, sel = 0;
     const char *want = dfp_fontname();
 
     spec = DFcalloc(MAXFONTS, SPECLEN);
     fonts = 1;
     spec[0][0] = '\0';
+    cspec[0] = '\0';
     if (console(&fh)) {
         strcpy(words, fh.name);
         if (!(fh.flags & FHF_PATH)) {
-            cname = fh.name;
-            if (fh.width != 8 || fh.height != 16) {
-                strcat(words, " ");
-                cell(words, fh.width, fh.height);
-            }
+            strcat(words, " ");
+            cell(words, fh.width, fh.height);
+            strcpy(cspec, words);       /* (its family's cell, not listed again) */
         }
         strcat(words, " (console)");
     }
     else
         strcpy(words, "The console's");
     SendMessage(lb, ADDTEXT, (PARAM) words, 0);
-    if (cname != NULL && (fh.width != 8 || fh.height != 16))
-        cname = NULL;                   /* (its family's 8x16 is listed too) */
     if (fs_open(FONTS, FSO_READ, &h) == 0) {
         for (;;) {
             memset(&fe, 0, sizeof fe);
@@ -106,33 +116,39 @@ static void fill(WINDOW lb)
             fe.handle = (uint16_t)h;
             if (fs_readdir(&fe))
                 break;
-            if (fe.kind != FSK_FOLDER || fe.name_length > FNT_NAME_MAX ||
-                    (cname != NULL && cmpi(fe.name, cname) == 0))
+            if (fe.kind != FSK_FOLDER || fe.name_length > FNT_NAME_MAX)
                 continue;
-            sprintf(path, FONTS "/%s/8x16.PSF", fe.name);
-            memset(&fi, 0, sizeof fi);
-            fi.len = sizeof fi;
-            fi.path = path;
-            if (fs_info(&fi) || fi.kind != FSK_FILE)
+            sprintf(path, FONTS "/%s", fe.name);
+            if (fs_open(path, FSO_READ, &h2))
                 continue;
-            if (fonts == MAXFONTS)
-                break;
-            for (n = fonts; n > 1 && cmpi(spec[n - 1], fe.name) > 0; n--)
-                strcpy(spec[n], spec[n - 1]);
-            sprintf(spec[n], "%s 8x16", fe.name);
-            fonts++;
+            for (;;) {
+                memset(&fi, 0, sizeof fi);
+                fi.len = sizeof fi;
+                fi.handle = (uint16_t)h2;
+                if (fs_readdir(&fi))
+                    break;
+                if (fi.kind != FSK_FILE || !psf_cell(fi.name, &w, &ht) ||
+                        fonts == MAXFONTS)
+                    continue;
+                sprintf(words, "%s %ux%u", fe.name, w, ht);
+                if (cmpi(words, cspec) == 0)
+                    continue;
+                for (n = fonts; n > 1 && cmpi(spec[n - 1], words) > 0; n--)
+                    strcpy(spec[n], spec[n - 1]);
+                strcpy(spec[n], words);
+                fonts++;
+            }
+            fs_close(h2);
         }
         fs_close(h);
     }
     for (n = 1; n < fonts; n++) {
-        strcpy(words, spec[n]);
-        words[strlen(words) - 5] = '\0';    /* (" 8x16": every one is) */
-        SendMessage(lb, ADDTEXT, (PARAM) words, 0);
+        SendMessage(lb, ADDTEXT, (PARAM) spec[n], 0);
         if (*want && cmpi(spec[n], want) == 0)
             sel = n;
     }
-    /* A choice that isn't listed (a size other than 8x16, saved by hand) is
-       listed last, so that OK keeps it. */
+    /* A choice that isn't listed (saved by hand, or its family's name only)
+       is listed last, so that OK keeps it. */
     if (*want && sel == 0 && fonts < MAXFONTS) {
         strcpy(spec[fonts], want);
         SendMessage(lb, ADDTEXT, (PARAM) want, 0);
@@ -183,7 +199,8 @@ void FontListDone(BOOL ok)
             (chosen == 0 ? *dfp_fontname() != '\0' : cmpi(spec[chosen], dfp_fontname()) != 0) &&
             (e = dfp_font(spec[chosen])) != 0)
         ErrorMessage(e == E_BADFONT ? "That font's file is spoilt:\nit can't be shown" :
-            e == E_NOTFOUND ? "That font isn't installed now" : "That font can't be shown");
+            e == E_NOTFOUND ? "That font isn't installed now" :
+            e == E_BADARG ? "That font's cell leaves the screen\nsmaller than 80 x 30" : "That font can't be shown");
     if (spec != NULL)
         free(spec);
     spec = NULL;

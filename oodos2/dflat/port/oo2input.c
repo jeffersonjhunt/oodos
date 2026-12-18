@@ -6,10 +6,10 @@
  * - A key event (its USB usage, the modifiers, the character the card made) becomes the code the PC's BIOS would have
  *   given D-Flat: the character, or 0x1000 with the key's PC scan code (set 1, its bit 7 set) for a key that makes
  *   none (keys.h's F1, ALT_X, CTRL_FWD and the rest). The modifiers become the BIOS's shift flags.
- * - The mouse is absolute (the owner, 2026-12-10): the card keeps the pointer's place in the screen's 640 x 480
- *   pixels, whether a USB mouse moves it or the host (the Mac app, the web page) sets it, and each event gives it. It
- *   is given to D-Flat in cells (8 x 16 pixels), held within the travel D-Flat sets; the pointer is a sprite
- *   (oo2screen.c). D-Flat's own moves of the pointer (set_mouseposition, resetmouse) last until the next event: a
+ * - The mouse is absolute (the owner, 2026-12-10): the card keeps the pointer's place in the screen's pixels, whether
+ *   a USB mouse moves it or the host (the Mac app, the web page) sets it, and each event gives it. It is given to
+ *   D-Flat in cells (2.12: the terminal's, dfp_cellw x dfp_cellh pixels), held within the travel D-Flat sets; the
+ *   pointer is the terminal's (oo2screen.c, CON_POINTER). D-Flat's own moves of the pointer (set_mouseposition, resetmouse) last until the next event: a
  *   program can't set the card's place. Opened again (after a child), the pointer keeps its place, travel and count.
  * - Each mouse event carries the buttons as they were (the card keeps their state, not presses), and the events are
  *   taken in order, a pass stopping at each change, so a press and release read together reach D-Flat both, in turn.
@@ -29,8 +29,6 @@
 #include "../dflat.h"
 #include "os.h"
 
-void dfp_sync(void);
-void dfp_pointer(int x, int y, int shown);
 
 /* ---- the keys ---- */
 
@@ -201,7 +199,7 @@ void beep(void)
 static int opened;                      /* the input device is the program's */
 static int reopened;                    /* it was before: the pointer's place, travel and count are D-Flat's still */
 static int mx, my;                      /* the pointer, in pixels: the card's, or D-Flat's until the next event */
-static int tlf, trt = DFP_COLS * 8 - 1, ttp, tbt = DFP_ROWS * 16 - 1; /* its travel, in pixels */
+static int tlf, trt = 80 * 8 - 1, ttp, tbt = 30 * 16 - 1;  /* its travel, in pixels */
 static unsigned buttons, releases;
 static int hidden = 1;                  /* the driver's count: shown when 0, hidden below */
 
@@ -221,11 +219,11 @@ static void clampmouse(void)
 void resetmouse(void)
 {
     hidden = 1;
-    mx = DFP_COLS * 4;
-    my = DFP_ROWS * 8;
+    mx = DFP_COLS * dfp_cellw / 2;
+    my = DFP_ROWS * dfp_cellh / 2;
     tlf = ttp = 0;
-    trt = DFP_COLS * 8 - 1;
-    tbt = DFP_ROWS * 16 - 1;
+    trt = DFP_COLS * dfp_cellw - 1;
+    tbt = DFP_ROWS * dfp_cellh - 1;
     clampmouse();
 }
 
@@ -241,14 +239,14 @@ int mousebuttons(void)
 
 void get_mouseposition(int *x, int *y)
 {
-    *x = mx / 8;
-    *y = my / 16;
+    *x = mx / dfp_cellw;
+    *y = my / dfp_cellh;
 }
 
 void set_mouseposition(int x, int y)
 {
-    mx = x * 8;
-    my = y * 16;
+    mx = x * dfp_cellw;
+    my = y * dfp_cellh;
     clampmouse();
 }
 
@@ -277,10 +275,10 @@ int button_releases(void)
 
 void set_mousetravel(int minx, int maxx, int miny, int maxy)
 {
-    tlf = minx * 8;
-    trt = maxx * 8 + 7;
-    ttp = miny * 16;
-    tbt = maxy * 16 + 15;
+    tlf = minx * dfp_cellw;
+    trt = maxx * dfp_cellw + dfp_cellw - 1;
+    ttp = miny * dfp_cellh;
+    tbt = maxy * dfp_cellh + dfp_cellh - 1;
     clampmouse();
 }
 
@@ -290,24 +288,43 @@ void set_mousetravel(int minx, int maxx, int miny, int maxy)
 static struct in_event evq[EVQ];
 static unsigned ev_at, ev_n;
 
-/* The input device taken (oo2screen.c's dfp_open calls this). */
-int dfp_input_open(void)
+/* The mouse's bounds the screen's pixels, the terminal's cells' (in_config). */
+static void mouse_bounds(void)
 {
     struct in_config c;
 
+    c.which = ICW_MOUSE;
+    c.repeat = c.layout = c.leds = 0;
+    c.mouse = 1;                        /* absolute: the place is the card's, in the screen's pixels */
+    c.maxx = (uint16_t)(DFP_COLS * dfp_cellw - 1);
+    c.maxy = (uint16_t)(DFP_ROWS * dfp_cellh - 1);
+    c.caps = c.reserved = 0;
+    c.len = sizeof c;
+    in_config(&c);
+}
+
+/* (2.12, oo2screen.c's resize) The terminal's size or cell changed: the mouse's bounds and travel the whole screen's
+ * (D-Flat sets its own again at its new layout: message.c). */
+void dfp_input_size(void)
+{
+    if (!opened)
+        return;
+    mouse_bounds();
+    tlf = ttp = 0;
+    trt = DFP_COLS * dfp_cellw - 1;
+    tbt = DFP_ROWS * dfp_cellh - 1;
+    clampmouse();
+}
+
+/* The input device taken (oo2screen.c's dfp_open calls this). */
+int dfp_input_open(void)
+{
     if (opened)
         return 1;
     if (in_open(INK_KEY | INK_MOUSE, INO_TAKE))
         return 0;
-    c.which = ICW_MOUSE;
-    c.repeat = c.layout = c.leds = 0;
-    c.mouse = 1;                        /* absolute: the place is the card's, in the screen's pixels */
-    c.maxx = DFP_COLS * 8 - 1;
-    c.maxy = DFP_ROWS * 16 - 1;
-    c.caps = c.reserved = 0;
-    c.len = sizeof c;
-    in_config(&c);
     opened = 1;
+    mouse_bounds();
     kq_in = kq_out = 0;
     ev_at = ev_n = 0;
     buttons = releases = 0;
@@ -376,6 +393,7 @@ void dfp_poll(void)
             }
         }
     }
+    dfp_sizecheck();
     dfp_sync();
 }
 

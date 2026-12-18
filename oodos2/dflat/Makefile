@@ -21,7 +21,7 @@
 # them). D-Flat's own files, written for 16-bit DOS compilers, make hundreds of pointer-sign warnings and some unused
 # ones; those are turned off for them, and so are const-comparison and unreachable-code, after a look at each
 # (isDerivedFrom's `!= -1`, a real fault under oocc's unsigned enums, is fixed in system.h; popdown.c's
-# SCREENHEIGHT == 25 is only constant here).
+# SCREENHEIGHT == 25 was constant to 2.11: from 2.12 the screen's size is read at run time).
 
 OOCC   ?= $(shell sh ../../tools/toolchain/oocc.sh)
 OUT    ?= build

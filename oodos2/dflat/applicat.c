@@ -119,6 +119,11 @@ static int CreateWindowMsg(WINDOW wnd)
         PushRadioButton(&Display, ID_REVERSE);
     else
         PushRadioButton(&Display, ID_COLOR);
+#ifdef OODOS2
+    /* (the OO-2's port, 2.12) the terminal's rows, whatever the configuration
+       kept from the last time: its size is the terminal's */
+    cfg.ScreenLines = SCREENHEIGHT;
+#endif
     if (cfg.ScreenLines == 25)
         PushRadioButton(&Display, ID_25LINES);
     else if (cfg.ScreenLines == 43)

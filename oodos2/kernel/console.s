@@ -118,6 +118,7 @@ tz_w:           .res    1              ; TE_SIZE's (font.s's fn_term): the cell 
 tz_h:           .res    1
 tz_font:        .res    2              ;   its font,
 tz_bad:         .res    1              ;   bit 7: refused; bit 6: the size changed
+cc_op:          .res    2              ; (2.12, oodos issue 94) con_cells's: bit 15, CON_POINTER's block
 cz_seq:         .res    14             ; (CNM_SIZE) the size report, ESC [ 8 ; rows ; cols t, as it is given (con_in)
 cz_ans:         .res    CSB_SIZE       ; CON_SIZE's answer, before it is copied out
 
@@ -1184,9 +1185,18 @@ con_size:
 ; (TERM.BIN's TE_CELLS), under the console lock, so it never lands inside another's line. E_BADARG for a shorter
 ; block; E_UNSUPP if the terminal has no screen to copy to: the output stream a file, no video card or no TERM.BIN, or
 ; a program holding the display (sc_on). A 0.
+; (2.12, oodos issue 94) CON_POINTER (interface 7) the same way, its block CPB_: TERM.BIN's TE_PTR shows the mouse's
+; pointer or hides it; E_BADARG for a shorter block or a shape past CPS_BUSY.
+con_pointer:
+        .a16
+        .i16
+        ldx     #$FFFF
+        bra     cc_go
 con_cells:
         .a16
         .i16
+        ldx     #0
+cc_go:  stx     cc_op
         pha
         tya
         and     #$00FF
@@ -1204,15 +1214,24 @@ con_cells:
         pla
         sta     cw_p
         lda     [cw_p]
+        bit     cc_op
+        bmi     @ptr
         cmp     #CCB_SIZE
         bcc     @bad
-        A8
-        lda     sc_on
-        and     term_up
-        A16
+        jsr     cc_scr
         bpl     @uns2
         jsl     TERM_BASE + OFH_ENTRY + TE_CELLS
-        lda     #0
+        bra     @ok
+@ptr:   cmp     #CPB_SIZE
+        bcc     @bad
+        ldy     #CPB_SHAPE
+        lda     [cw_p],y
+        cmp     #CPS_BUSY + 1
+        bcs     @bad
+        jsr     cc_scr
+        bpl     @uns2
+        jsl     TERM_BASE + OFH_ENTRY + TE_PTR
+@ok:    lda     #0
         bra     @drop
 @bad:   lda     #E_BADARG
         bra     @drop
@@ -1232,6 +1251,14 @@ con_cells:
         clc                            ; an end pending, the lock not taken: os_ret ends the program
         rts
 :       jmp     prog_guard
+
+; cc_scr: (con_cells's) N set if the screen is the console's and TERM.BIN is there. A16 in and out; A changed.
+cc_scr:
+        A8
+        lda     sc_on
+        and     term_up
+        A16
+        rts
 
 ; cz_note: (2.12, CNM_SIZE) the terminal's size changed: a report due to every process that asked for it (PR_CEV's bit
 ; 7), and whoever waits for a key woken, to find it. A, X and Y kept.

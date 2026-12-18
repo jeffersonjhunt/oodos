@@ -448,7 +448,8 @@ on to the next column that is a multiple of 8 (columns counted from 0), or to th
 to the next line; the cells it passes keep what they show. BEL rings the bell. CAN (`$18`) and SUB (`$1A`) end an
 unfinished escape code, and ESC (`$1B`) starts one (below). The other control characters, `$00-$1F`, show nothing
 and don't move the cursor. `$20-$FF` are characters of code page 437: `$80-$9F` are never controls. From OODOS 2.8
-the screen shows its cursor, the cell where the next character goes, in the colours swapped.
+the screen shows its cursor, the cell where the next character goes, in the colours swapped; from 2.12 a program may
+give it a shape instead (`ESC [` *n* ` q`, below).
 
 **The last column** (from OODOS 2.11): a character written in the 80th column leaves the cursor there, and the next
 character goes to the start of the next line first, as on a VT220 or xterm. So a line of exactly 80 characters
@@ -473,11 +474,24 @@ as 1.
 | `ESC 7`, `ESC 8` | keep the cursor's place and the colours; put them back (the top left and the default colours if none were kept) |
 | `ESC [ ? 25 h`, `l` | show the cursor; hide it |
 | `ESC c` | reset: the default colours, the cursor shown, and the screen cleared with the cursor at the top left |
+| `ESC [` *top* `;` *bottom* `r` | (2.12) the scrolling region: rows *top* to *bottom* (the whole screen if left out, or if *bottom* isn't below *top*); the cursor to the top left. LF at the region's foot scrolls the region alone |
+| `ESC D`, `ESC M` | (2.12) the cursor down a row, the region scrolling up at its foot (as LF); up a row, the region scrolling down at its top |
+| `ESC [` *n* `L`, `M` | (2.12) *n* blank rows put in at the cursor's row, those below moved down; *n* rows taken out there, those below moved up; within the region, and only when the cursor is in it; the cursor to its row's start |
+| `ESC [` *n* `@`, `P` | (2.12) *n* blanks put in at the cursor, the rest of the row moved right; *n* characters taken out there, the rest moved left |
+| `ESC [` *n* `X` | (2.12) *n* characters erased from the cursor on, in its row; nothing moves |
+| `ESC [` *n* ` q` | (2.12) the cursor's shape (a space before the `q`): 0 or none the cell's colours swapped, as at the start; 1 or 2 a block, 3 or 4 an underline, 5 or 6 a bar; others are dropped. Drawn as a sprite over the cell, in the colour of the text under it; it doesn't blink by itself, odd or even alike: a program blinks it with `ESC [ ? 25 l` and `h`. `ESC c` and the program's end give the default back |
+| `ESC [ ? 1049 h`, `l` | (2.12) the second screen: kept in place of the first (the cursor's place and the colours kept), blank, the lines it shows never kept for looking back; back to the first as it was |
 
 Erased cells are spaces in the background colour set (and the foreground set, neither brightened nor swapped), and
 so is a row that comes in at the foot when the screen scrolls. `ESC [ 2 J` leaves the cursor where it is, and, as
 [`CON_CLEAR`](#os-0106) does, keeps the screen's lines down to the cursor's for looking back first; `ESC c` does the
 same and moves the cursor to the top left. The cursor's moves, the erases and `ESC 8` end the last column's wait.
+
+**The second screen** (from OODOS 2.12) is for a program that draws on the whole screen, as EDIT and HELP do: it
+writes `ESC [ ? 1049 h` as it starts and `ESC [ ? 1049 l` as it ends, and the lines at the prompt are there again as
+they were. The second screen is the terminal's size; a size that changes while it is shown changes it at once, and the
+first is laid out again at the new size when it comes back. Looking back (Shift+Page Up) shows the first screen's
+lines meanwhile. A program that ends with the second shown gets the first back, as with the colours.
 
 **The colours** (`m`), one or more numbers, each acting in turn:
 
@@ -505,8 +519,9 @@ them; and `ESC` with any other byte. A sequence keeps at most 16 numbers, each h
 characters, is never split by another program's output on the screen. A sequence may be split across writes. The
 colours and an unfinished sequence belong to the console, not the program: when the foreground program ends they are
 reset (the default colours, no sequence under way, and the cursor shown if the program hid it), so the shell, or the
-program that ran it, starts plain. Escape codes written while a program holds the display ([`VID_OPEN`](#os-1001))
-reach COM1 alone, as all console output does then.
+program that ran it, starts plain. From OODOS 2.12 the end resets the scrolling region and the second screen too,
+and hides the pointer ([`CON_POINTER`](#os-010d)). Escape codes written while a program holds the display
+([`VID_OPEN`](#os-1001)) reach COM1 alone, as all console output does then.
 
 <a id="os-0100"></a>
 ### $0100 CON_OUT: a character to the console
@@ -1028,6 +1043,49 @@ mode lasts until the machine restarts, when the console starts in the card's ent
 #### Since
 
 OODOS 2.12 (group `$01`'s interface 6)
+
+#### Status
+
+**built**
+
+<a id="os-010d"></a>
+### $010D CON_POINTER: the mouse's pointer, drawn by the terminal
+
+#### Entry
+
+X `$010D`. A/Y a block:
+
+| Offset | Name | Bytes | Meaning |
+|---|---|---|---|
+| 0 | `CPB_LEN` | 2 | 8 |
+| 2 | `CPB_X` | 2 | the place, in the screen's pixels, from the left |
+| 4 | `CPB_Y` | 2 | from the top |
+| 6 | `CPB_SHAPE` | 2 | `CPS_NONE` (0) hidden; `CPS_ARROW` (1) the arrow, its tip at the place; `CPS_BUSY` (2) the hourglass, its middle at the place |
+| 8 | `CPB_SIZE` | | |
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG` (`CPB_LEN` under 8, or a shape past `CPS_BUSY`); `E_UNSUPP` (the terminal has no screen: the caller's
+output stream is a file, or there is no video card).
+
+#### Side effects
+
+The terminal shows the pointer, in front of its text, where the program says, in the shape it says, until it says
+otherwise. A program that reads the mouse ([`IN_OPEN`](#os-1200), its place in pixels) and draws its screen with
+[`CON_CELLS`](#os-010b) moves it there. The pointer is the terminal's, not the program's: the end of the foreground
+program hides it and frees the card memory its images took (some 1.3 KB), made again by the next call that shows it.
+
+#### C
+
+`unsigned con_pointer(unsigned x, unsigned y, unsigned shape)`: 0, or the error.
+
+#### Since
+
+OODOS 2.12 (group `$01`'s interface 7)
 
 #### Status
 

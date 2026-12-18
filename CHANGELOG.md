@@ -29,6 +29,17 @@ release in Gitea; the cards are on the assets site.
   ($010B) a rectangle of cells written to the screen; `CON_MODE`'s `CNM_SIZE`, a size report (`ESC [ 8 ; rows ; cols
   t`) in the program's input when the size changes. `FNT_CONSOLE` still sets and gives only a font 8 wide, the built-in
   if the console's is narrower. A program that takes the display still gets an 80 x 30 text layer.
+- **EDIT and HELP on the terminal** (oodos#94): they no longer take the display; they draw on the terminal's second
+  screen, at the terminal's size (80 x 30 at least: 106 x 43 with Gohufont 6x11), and the lines at the prompt are
+  there again as they were when they end. EDIT's Options, Display lists every installed font of every size, and the
+  screen follows the one chosen; the windows are laid out again when the size changes, a maximized one filling the new
+  screen. HELP fills a page's paragraphs to a wider screen's width, its tables and examples as they are. The text
+  cursor blinks as before, a block in insert and an underline in overtype, now drawn by the terminal; so is the
+  mouse's pointer. `DIR -W`'s columns, `DIR -P`'s and HELP's screenful, and the page that
+  Shift+Page Up and Shift+Page Down step, are the screen's size.
+- **The console group's interface 7** (oodos#94, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_POINTER`
+  ($010D), the mouse's pointer drawn by the terminal; and more escape codes: the scrolling region (`ESC [ t ; b r`),
+  `ESC D` and `ESC M`, `ESC [ n L` and `M`, `ESC [ n @`, `P` and `X`, the second screen (`ESC [ ? 1049 h` and `l`), and the cursor's shape (`ESC [ n SP q`).
 
 ## 2.11 (2026-12-17, tag `oodos-2.11`, build 69)
 

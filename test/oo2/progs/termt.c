@@ -3,7 +3,12 @@
  * hold them to what a VT220 or xterm shows. Positions in the comments count from 0, as the test's do: (row, column).
  *
  * Last, "termt: done", then the colours set, the cursor hidden and a sequence left unfinished as the program ends:
- * the console resets them, so the shell's prompt after it is plain and shows its cursor. */
+ * the console resets them, so the shell's prompt after it is plain and shows its cursor.
+ *
+ * (OODOS 2.12, oodos issue 94) TERMT 2: group 2's, on a screen cleared first (they move whole rows): characters put
+ * in, taken out and erased; the scrolling region with ESC D, ESC M and rows put in and taken out, inside it and not;
+ * the second screen. Last, "termt: done", then a region and the second screen left set as the program ends: the
+ * console resets them too. */
 #include "os.h"
 
 static void p(const char *s)
@@ -11,9 +16,34 @@ static void p(const char *s)
     con_puts(s);
 }
 
+/* Group 2 (TERMT 2). Rows and columns from 0 in the comments. */
+static void group2(void)
+{
+    p("\x1b[H\x1b[2J");
+    /* Row 0, "abcdefgh": 2 blanks put in at 2, the character at 7 taken out (f), the one at 1 erased (b): "a   cdegh". */
+    p("abcdefgh\x1b[1;3H\x1b[2@\x1b[1;8H\x1b[P\x1b[1;2H\x1b[X");
+    /* Rows 2-7, "r2" to "r7"; the region rows 3-5. */
+    p("\x1b[3;1Hr2\x1b[4;1Hr3\x1b[5;1Hr4\x1b[6;1Hr5\x1b[7;1Hr6\x1b[8;1Hr7\x1b[4;6r");
+    /* ESC D at its foot: up (r4 r5 -); ESC M at its top: down (- r4 r5); a row taken out at 4 (- r5 -); one put in at
+     * 3 (- - r5), then "i" at its start; a row put in at 7, below the region: nothing. Rows 2, 6 and 7 never move. */
+    p("\x1b[6;1H\x1b" "D\x1b[4;1H\x1bM\x1b[5;1H\x1b[M\x1b[4;1H\x1b[Li\x1b[8;1H\x1b[L\x1b[r");
+    /* The second screen: "first" on row 9, then on the second "second"; back, the cursor after "first": "first!". */
+    p("\x1b[10;1Hfirst\x1b[?1049h\x1b[10;1Hsecond\x1b[?1049l!");
+    p("\x1b[25;1Htermt: done\r\n");
+    p("\x1b" "7\x1b[3;9r\x1b" "8\x1b[?1049h"); /* (the region's cursor home undone: the prompt after "done") */
+}
+
 int main(void)
 {
     unsigned i;
+    const char *a = proc_args();
+
+    while (*a == ' ')
+        a++;
+    if (*a == '2') {
+        group2();
+        return 0;
+    }
 
     /* Erase all: the cursor stays where it was, 'k' at (4, 39). */
     p("\x1b[5;40H\x1b[2Jk");

@@ -38,6 +38,7 @@
 #define CON_CELLS       0x010Bu /* (interface 6) a rectangle of cells written to the terminal (struct con_cells) */
 #define CON_SCREEN      0x010Cu /* (interface 6) the terminal's screen mode, an index into the video card's list (VID_MODE's);
                                    VSM_CURRENT to ask; the one before */
+#define CON_POINTER     0x010Du /* (interface 7) the mouse's pointer shown by the terminal, or hidden (struct con_pointer) */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -134,8 +135,9 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
-#define OS_IFACE_CON    6u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
-                                   5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12 */
+#define OS_IFACE_CON    7u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
+                                   5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12;
+                                   7: CON_POINTER, 2.12 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
@@ -262,6 +264,15 @@ struct con_cells {              /* CON_CELLS */
     uint16_t w, h;              /* its width and height, in cells; what falls past the terminal's edges isn't written */
     const void *cells;          /* 2 bytes a cell: the character (code page 437), then the attribute */
     uint16_t pitch;             /* the bytes from a row's first cell to the next row's; 0: w * 2 */
+};
+/* (interface 7, OODOS 2.12) The mouse's pointer, drawn by the terminal (CON_POINTER); os.inc's CPB_ and CPS_. */
+#define CPS_NONE        0u      /* hidden */
+#define CPS_ARROW       1u      /* the arrow, its tip at the place */
+#define CPS_BUSY        2u      /* the hourglass (busy), its middle at the place */
+struct con_pointer {            /* CON_POINTER */
+    uint16_t len;               /* 8 */
+    uint16_t x, y;              /* its place in the screen's pixels */
+    uint16_t shape;             /* CPS_ */
 };
 
 /* Group $02, memory (S12f; hw/future/s12f-memory.md): blocks of whole pages of the CPU's RAM, each owned by the
@@ -876,6 +887,7 @@ unsigned con_size(struct con_size *b);          /* (interface 6) b->len set for 
 unsigned con_font(unsigned font, unsigned *was); /* (interface 6) font 0xFFFF only to ask; 0 or the error */
 unsigned con_cells(const struct con_cells *b);  /* (interface 6) 0 or the error */
 unsigned con_screen(unsigned mode, unsigned *was); /* (interface 6) mode VSM_CURRENT only to ask; 0 or the error */
+unsigned con_pointer(unsigned x, unsigned y, unsigned shape); /* (interface 7) 0 or the error */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */

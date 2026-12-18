@@ -225,6 +225,7 @@ TE_RESET        = 24                   ;   (oodos issue 91) the foreground progr
 TE_SIZE         = 28                   ;   (2.12, oodos issue 93) the terminal's cell tz_w x tz_h, its font tz_font: its
                                        ;     size worked out again, the screen laid out afresh; tz_bad bit 7 if refused
 TE_CELLS        = 32                   ;   (2.12) CON_CELLS: the block at [cw_p] (CCB_) copied to the screen
+TE_PTR          = 36                   ;   (2.12, oodos issue 94) CON_POINTER: the block at [cw_p] (CPB_): the pointer
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -564,8 +565,11 @@ K_H_HIST        = $0045                ;   the scrollback's lines kept, a ring o
 K_H_VIEW        = $0046                ;   the view of them, the rows layer 0 shows while looking back,
 K_H_BAR         = $0047                ;   and layer 1's text, the bar on its top row, held through the aperture
 K_H_TEXT2       = $0048                ;   (2.12) the text surface's other handle: a change of size makes the new one there
+K_H_ALT         = $0049                ;   (2.12, oodos issue 94) the second screen (ESC [ ? 1049 h), or K_H_ALT2 after a
+K_H_ALT2        = $004A                ;     change of its size,
+K_H_PIMG        = $004B                ;   the mouse's pointer's images (CON_POINTER),
+K_H_PSPR        = $004C                ;   and the console's sprite table, held through the aperture
 SB_ROWS         = 1000                 ; the lines kept (SB_PITCH bytes each, on the card)
-SB_PAGE         = 29                   ; a page back or forward (Shift+PgUp, Shift+PgDn): the rows the bar leaves
 ; (2.12, oodos issue 93) The terminal's size: the screen (oodos issue 92: the console's mode's width and height, as the
 ; card's list gives them, video.s's vd_sw and vd_sh) divided by the font's cell, each way rounded down, and at most
 ; TZ_COLS x TZ_ROWS. The text surface, the view and the ring are I8 surfaces (a byte a pixel), so the card's COPY moves
@@ -656,7 +660,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global sb_run, sb_off, sb_up, sb_req, sb_end, sb_back, con_forget       ; (2.10) console.s: the scrollback
 .global c_bel                                                               ; (2.11) console.s, for term.s
 .global sc_ncol, sc_nrow, sc_pitch, sc_cw, sc_ch, sc_th, tz_w, tz_h, tz_font, tz_bad ; (2.12) console.s: the size
-.global con_size, con_cells, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
+.global con_size, con_cells, con_pointer, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
 .global vd_sw, vd_sh                                                     ; (2.12, oodos issue 92) video.s: the console's mode's size
 .global w_cscr                                                           ; (2.12, oodos issue 121) video.s: CON_SCREEN
 .global sb_wheel                                                         ; (2.10) kbd.s: the wheel's, for input.s

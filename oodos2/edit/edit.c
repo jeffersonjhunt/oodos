@@ -288,7 +288,7 @@ void main(int argc, char *argv[])
                "Syntax: EDIT [-B] [-I] [-R] [-?] [file(s)]\n"
                "  -B     Force monochrome mode\n"
                "  -I     Use inverse color scheme\n"
-               "  -H     No effect: the console has 30 lines\n"
+               "  -H     No effect: the screen is the terminal's size\n"
                "  -R     Open all files read-only\n"
                "  -?     Display this help message\n"
                "  [file] Specify file(s) to load: a name, a path\n"

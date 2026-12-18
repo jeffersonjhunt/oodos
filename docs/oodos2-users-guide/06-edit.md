@@ -33,7 +33,7 @@ path, never a switch.
 | `-R` | Opens the files read-only: the title says "(viewer mode)", the status line shows `R`, and typing changes nothing. |
 | `-B` | Black, white and grey only, for a monochrome screen. |
 | `-I` | The colours reversed. |
-| `-H` | Nothing on the OO-2: the console always has 30 lines. |
+| `-H` | Nothing on the OO-2: the screen is the terminal's size (below). |
 | `-?` | Prints how to start EDIT on the console, and ends. |
 
 ## The screen
@@ -42,7 +42,13 @@ The top line is the title, "Edit 1.0"; below it, the menu bar: **File**, **Edit*
 **Help**. Each file is in a window of its own, with its name in its title. The bottom line is the status line: the
 cursor's line and column, `INS` or `OVER` for insert or overtype, and `*` while the window holds unsaved changes. While
 EDIT is busy, opening a file, the status line says "Loading..." and the mouse's pointer is an hourglass. The text
-cursor blinks, in the colour of the text under it.
+cursor blinks, in the colour of the text under it: a block in insert, an underline in overtype.
+
+From OODOS 2.12 EDIT's screen is the terminal's, the size the terminal is: 80 x 30 with an 8x16 font, more with a
+smaller one (106 x 43 with Gohufont 6x11, 80 x 36 with an 8x13). It needs 80 x 30 at least, and says so if the screen
+is smaller. EDIT draws on the terminal's second screen, so the lines at the prompt are there again as they were when
+it ends. When the size changes while EDIT runs (a font chosen in Options, Display), its windows are laid out again at
+the new size: a window that filled the screen fills it still, and one that would fall off it is moved back on.
 
 A menu opens with **Alt** and its underlined letter (Alt+F for File), with **F10** and the arrow keys, or with a click
 on its name; an item runs by its letter, by Enter, or by a click. **Escape** closes a menu or a dialog. In a dialog,
@@ -171,9 +177,12 @@ LF. If the file can't be written (the volume is full, say), EDIT says so.
 ## Where its settings are kept
 
 **Options, Display** chooses the colours (Color, Mono or Reverse) and the screen's **Font**: the list holds the
-console's font first, marked `(console)`, then each installed family with an 8x16 font (`FONT` lists them all;
-shorter fonts would leave a gap under each line, so they aren't offered). OK shows the font at once. The console's
-entry follows the console: a font set by `FONT` at the prompt shows in EDIT too.
+console's font first, marked `(console)`, then each installed font, a family's each size (`Gohufont 6x11`, `Spleen
+8x16`), as `FONT` lists them. OK shows the font at once, and the screen takes the size the font gives it; a font
+whose cell would leave it smaller than 80 x 30 is refused, and the font stays as it was. The console's entry follows
+the console: a font set by `FONT` at the prompt shows in EDIT too. The font is the terminal's while EDIT runs; when
+EDIT ends the console's font comes back (if EDIT is stopped by KILL instead, the font it chose stays, and `FONT`
+sets another).
 
 **Options, Save options** writes EDIT's settings (insert or overtype, wrap, tabs, the colours) to `Edit.cfg` in its
 bundle, and the font to `OPTIONS.TXT` beside it (a line `FONT=Spleen 8x16`, or `FONT=` for the console's), and EDIT

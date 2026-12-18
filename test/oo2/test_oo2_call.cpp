@@ -269,7 +269,10 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     // being its 4 and ANSI's 4 blue its 1) are what a VT220 or xterm shows there: erased cells in the background set,
     // the cursor's moves held at the edges, a character in the last column leaving the cursor there for the next. COM1
     // is sent the codes as they are. Then, the program ended with colours set, its cursor hidden and a sequence
-    // unfinished, the shell's prompt is plain and its cursor shown.
+    // unfinished, the shell's prompt is plain and its cursor shown. (2.12, oodos#94) TERMT 2, group 2's on a cleared
+    // screen: characters put in, taken out and erased; the scrolling region, ESC D and ESC M at its edges, rows put in
+    // and taken out inside it and not outside; the second screen, the first as it was after it; and a region and the
+    // second screen left set at the end, which the console resets.
     Run m;
     REQUIRE(m.start("/System/Commands/TERMT.816", "termt: done\r\n"));
     REQUIRE(prompt(m));
@@ -280,8 +283,8 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     constexpr unsigned ROWS = 30, COLS = 80;
     ooe::emu::DpCard *card = m.rig.dp_card(VIDEO_MODULE);
     REQUIRE(card != nullptr);
-    const unsigned top = m.rig.peek_physical(0xF900 + label(m, "sc_top")); // the surface's row at the screen's top
-    const std::vector<uint8_t> text = card->handle_read(K_H_TEXT, 0, ROWS * COLS * 2);
+    unsigned top = m.rig.peek_physical(0xF900 + label(m, "sc_top")); // the surface's row at the screen's top
+    std::vector<uint8_t> text = card->handle_read(K_H_TEXT, 0, ROWS * COLS * 2);
     REQUIRE(text.size() == ROWS * COLS * 2);
     auto at = [&](unsigned y, unsigned x) { return ((top + y) % ROWS * COLS + x) * 2; };
     auto row = [&](unsigned y) {
@@ -378,6 +381,31 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     const unsigned x = static_cast<unsigned>(row(y).find(PROMPT));
     CHECK(says(y, x, PROMPT, PLAIN));
     CHECK(cells(y, x + static_cast<unsigned>(PROMPT.size()), x + static_cast<unsigned>(PROMPT.size()), ' ', 0x71));
+
+    // Group 2.
+    REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
+    REQUIRE(prompt(m));
+    CHECK((card->peek(0x11) | card->peek(0x12) << 8) == K_H_TEXT); // (the first screen shown again)
+    top = m.rig.peek_physical(0xF900 + label(m, "sc_top"));
+    text = card->handle_read(K_H_TEXT, 0, ROWS * COLS * 2);
+    REQUIRE(text.size() == ROWS * COLS * 2);
+    shown = false;
+    CHECK(says(0, 0, "a   cdegh", PLAIN));
+    CHECK(cells(0, 9, 79, ' ', PLAIN));
+    CHECK(says(2, 0, "r2", PLAIN));
+    CHECK(says(3, 0, "i ", PLAIN));
+    CHECK(cells(4, 0, 79, ' ', PLAIN));
+    CHECK(says(5, 0, "r5", PLAIN));
+    CHECK(says(6, 0, "r6", PLAIN));
+    CHECK(says(7, 0, "r7", PLAIN));
+    CHECK(says(9, 0, "first! ", PLAIN));
+    CHECK(says(24, 0, "termt: done", PLAIN));
+    y = 25;
+    while (y < ROWS && row(y).find(PROMPT) == std::string::npos)
+        ++y;
+    if (y == ROWS)
+        dump();
+    CHECK(y < ROWS);
 }
 
 // ---- a program in assembly -----------------------------------------------------------------------------------

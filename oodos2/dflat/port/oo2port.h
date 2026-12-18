@@ -38,12 +38,18 @@
 #define MAXFILE      32
 #define MAXEXT       16
 
-/* ---- the screen: the console's 80 by 30 cells (OODOS 2.x Programmer's Guide, chapter 8) ---- */
-#define DFP_COLS     80
-#define DFP_ROWS     30
+/* ---- the screen: (OODOS 2.12) the terminal's cells, its size read at run time (CON_SIZE), 80 by 30 at least ---- */
+#define DFP_MINCOLS  80
+#define DFP_MINROWS  30
+#define DFP_MAXCOLS  200                /* D-Flat's lines are 200 cells at most (video.c, textbox.c) */
+#define DFP_MAXROWS  100
+extern int dfp_cols, dfp_rows;          /* SCREENWIDTH and SCREENHEIGHT (system.h) */
+extern int dfp_cellw, dfp_cellh;        /* a cell, in pixels (the mouse's pixels made cells) */
+#define DFP_COLS     dfp_cols
+#define DFP_ROWS     dfp_rows
 
 /* ---- the port layer (port/oo2screen.c, port/oo2input.c) ---- */
-int dfp_open(void);                     /* the display held, the screen, the input device: 1, or 0 */
+int dfp_open(void);                     /* the terminal's second screen, its size, the input device: 1, or 0 */
 void dfp_close(void);                   /* all given back (the program's end does it too) */
 unsigned dfp_getcell(unsigned off);     /* a cell (character low, attribute high) at a byte offset */
 void dfp_putcell(unsigned off, unsigned c);
@@ -57,12 +63,16 @@ int dfp_ticks(void);                    /* the 18.2 Hz ticks since the last call
 void dfp_idle(void);                    /* nothing to do: asleep until input, a timer or the cursor's blink */
 unsigned long dfp_blink_ms(void);       /* the milliseconds until the cursor's blink changes, or ~0 if it doesn't */
 int dfp_timer_ticks(void);              /* (message.c) the ticks until D-Flat's soonest timer runs out, -1 none */
-unsigned dfp_text_surface(void);        /* the text surface's number (a test reads its cells by it) */
-void dfp_say(const char *s);            /* a line to the console: COM1's alone while the display is held */
+unsigned dfp_text_surface(void);        /* (before 2.12 the text surface's number) 0: the terminal's isn't the program's */
+void dfp_say(const char *s);            /* a line for COM1 alone (ESC _ ... ESC \\, which the screen drops) */
+void dfp_sync(void);                    /* (2.12) what changed sent to the terminal: once a pass (dfp_poll, dfp_idle) */
+int dfp_newsize(void);                  /* (2.12) 1 if the terminal's size changed since the last call: lay out again */
+void dfp_sizecheck(void);               /* (2.12) the terminal's report of a new size taken (dfp_poll calls it) */
+void dfp_pointer(int x, int y, int shown); /* (2.12) the pointer's place in pixels and shown or not, at the next sync */
 int dfp_busy(int on);                   /* the pointer an hourglass (1) or the arrow (0); the setting before */
 /* (OODOS 2.9, the font manager) the screen's font: "Family WxH" (or "Family", its 8x16), or "" (or NULL) for the
-   console's, at each dfp_open; shown at once if the display is held. 0, or OODOS's error (E_NOTFOUND not installed,
-   E_BADFONT, E_BADARG not 8 wide, E_NOFUNC an OODOS before 2.9), the font as it was */
+   console's, at each dfp_open; shown at once if the program has the screen (2.12: made the terminal's, any cell it
+   shows, its size followed). 0, or OODOS's error (E_NOTFOUND not installed, E_BADFONT, E_BADARG), the font as it was */
 unsigned dfp_font(const char *spec);
 const char *dfp_fontname(void);         /* the one chosen: "Family WxH", or "" for the console's */
 int dfp_clock(int *hour, int *minute);  /* (port/oo2dos.c) the clock's hour (0-23) and minute: 1, or 0 */

@@ -40,7 +40,9 @@ int is_pattern(const char *w, int quoted);      /* as the header says */
 unsigned each(const char *pat, unsigned (*fn)(const char *path, struct fs_info *e), unsigned *n);
 
 /* ---- a stop after each screenful (pager.c, DIR's and HELP's): only when the input and the output are both the console ---- */
-#define PAGE    29u                     /* lines a screenful, the 30th for the stop */
+#define PAGE    (scr_rows() - 1u)       /* lines a screenful, the last row for the stop */
+unsigned scr_cols(void);                /* (2.12) the terminal's columns and rows (CON_SIZE), 80 x 30 if it has no screen */
+unsigned scr_rows(void);
 extern int paging;                      /* 1: stop after each screenful */
 extern int stopped;                     /* 1: ^C at a stop ended it */
 extern unsigned plines;                 /* lines said since the last stop */

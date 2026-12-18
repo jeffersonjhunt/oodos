@@ -5,6 +5,36 @@
 int paging, stopped;
 unsigned plines;
 
+/* (OODOS 2.12, oodos issue 94) The terminal's size, read once: 80 x 30 if it has no screen (CON_SIZE's cell 0) or
+ * OODOS hasn't CON_SIZE. */
+static unsigned cols, rows;
+
+static void size_of(void)
+{
+    struct con_size z;
+
+    if (cols)
+        return;
+    cols = 80;
+    rows = 30;
+    if (con_size(&z) == 0 && z.cellw && z.cols && z.rows > 1) {
+        cols = z.cols;
+        rows = z.rows;
+    }
+}
+
+unsigned scr_cols(void)
+{
+    size_of();
+    return cols;
+}
+
+unsigned scr_rows(void)
+{
+    size_of();
+    return rows;
+}
+
 void pnl(void)
 {
     outnl();

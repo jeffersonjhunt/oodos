@@ -43,6 +43,7 @@ CON_FONT        = $010A                ; (interface 6) the terminal's font: A a 
 CON_CELLS       = $010B                ; (interface 6) a rectangle of cells written to the terminal from a block (CCB_)
 CON_SCREEN      = $010C                ; (interface 6) the terminal's screen mode: A an index into the video card's list
                                        ;   (VID_MODE's), VSM_CURRENT to ask; A the one before
+CON_POINTER     = $010D                ; (interface 7) the mouse's pointer shown by the terminal, or hidden (CPB_)
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -162,9 +163,9 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($06-$0F)
 OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
-OS_IFACE_CON    = 6                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
+OS_IFACE_CON    = 7                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
                                        ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
-                                       ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12)
+                                       ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12; 7: CON_POINTER, OODOS 2.12)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
@@ -307,6 +308,15 @@ CCB_H           = 8                    ; 2: its height
 CCB_BUF         = 10                   ; 4: the cells, 2 bytes each: the character, then the attribute (+13 0)
 CCB_PITCH       = 14                   ; 2: the bytes from a row's first cell to the next row's; 0: the width x 2
 CCB_SIZE        = 16
+; (interface 7, OODOS 2.12) CON_POINTER's
+CPB_LEN         = 0                    ; 2: 8
+CPB_X           = 2                    ; 2: the pointer's place in the screen's pixels: across,
+CPB_Y           = 4                    ; 2:   and down
+CPB_SHAPE       = 6                    ; 2: CPS_
+CPB_SIZE        = 8
+CPS_NONE        = 0                    ; CPB_SHAPE: hidden
+CPS_ARROW       = 1                    ;   the arrow, its tip at the place
+CPS_BUSY        = 2                    ;   the hourglass (busy), its middle at the place
 
 ; --- group $02, memory: the unit, the flags and the blocks (os.h's, byte for byte; S12f) ------------------------
 ; Every block is in the CPU's RAM, below $F00000, so DMA reaches it too; never in banks 0 and 1, which are OODOS's.

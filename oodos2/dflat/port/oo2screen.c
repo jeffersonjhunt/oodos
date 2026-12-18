@@ -1,17 +1,24 @@
 /* oo2screen.c: D-Flat on the OO-2 (hw/future/dflat.md), the screen. What D-Flat's console.c did by the PC's video
- * BIOS and video.c by the PC's text memory, done on the OO-2's video card through OODOS 2.x's group $10 (the
- * Programmer's Guide, chapter 8):
+ * BIOS and video.c by the PC's text memory, done (OODOS 2.12, oodos issue 94; the plan: the oocs wiki's
+ * "oodos-terminals", T3) on the program's terminal, terminal 0, through OODOS 2.x's console group (the Programmer's
+ * Guide, chapter 3, group $01), not by taking the display:
  *
- * - The program holds the display (VID_OPEN) and shows its own text layer: layer 0, VLT_TEXT80, its MAP a surface of
- *   80 x 30 cells (a character, then an attribute, as the PC's text memory has them) mapped in the aperture, where
- *   D-Flat's cells are read and written; its TILE a font by its number, opened from the kernel's font manager (OODOS
- *   2.9, group $05): the console's, or the one the program chose (dfp_font, Options Display's Font list), so the
- *   program copies no font (on an OODOS before 2.9, which has no font manager, a copy of the console's font of its
- *   own, drawn by VOP_TEXT, as before).
- * - The text cursor and the mouse pointer are sprites over the text, so D-Flat writes no cell for either: sprite 0 the
- *   pointer (an arrow, or an hourglass while the program is busy: dfp_busy, watch.c), sprite 1 the cursor, drawn in
- *   the foreground colour of the cell under it and blinking, so that the character under a block shows half the time.
- * - VID_CLOSE gives the console back, and the program's end does the same however it ends.
+ * - The program's screen is the terminal's second screen (ESC [ ? 1049 h), so the lines at the prompt are there as
+ *   they were when it ends (ESC [ ? 1049 l). Its size is the terminal's (CON_SIZE), read at the start and again when
+ *   the terminal reports a change (CON_MODE's CNM_SIZE): SCREENWIDTH and SCREENHEIGHT are dfp_cols and dfp_rows,
+ *   and a change is told to D-Flat (dfp_newsize) for a new layout. A screen under 80 x 30 isn't taken.
+ * - D-Flat's cells (a character, then an attribute, as the PC's text memory has them) are a copy in the program's
+ *   memory, which D-Flat reads and writes; what it changes is sent to the terminal once a pass (dfp_sync), by
+ *   CON_CELLS: each run of rows with changes, one rectangle (a typed character: its line and the status line, two).
+ * - The text cursor is the terminal's, set by escape codes once a pass: its shape (ESC [ n SP q: insert a block,
+ *   overtype an underline, which the terminal draws as a sprite in the colour of the text under it), its place, and
+ *   shown or hidden (ESC [ ? 25 h and l), which blinks it: shown and hidden every BLINK_MS, shown at once when it
+ *   moves or changes (the terminal has no clock to blink by). The mouse's pointer is the terminal's too
+ *   (CON_POINTER): an arrow, or an hourglass while the program is busy (dfp_busy, watch.c).
+ * - The font is the terminal's: one the program chose (dfp_font, Options Display's Font list) is made the terminal's
+ *   (CON_FONT) while the program has the screen, the console's given back when it gives the screen up.
+ * - dfp_close gives everything back, and the end of the program does too, however it ends (the terminal's reset at
+ *   the end of its foreground program), but for a font it chose, which stays if it ends without dfp_close.
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
  *
@@ -26,101 +33,161 @@
 
 int dfp_input_open(void);
 void dfp_input_close(void);
-
-#define ROWBYTES    (DFP_COLS * 2)
-#define CELLBYTES   (DFP_ROWS * ROWBYTES)
-
-/* The sprites' images, 256 bytes apart in one surface: the pointer, the cursor, the busy pointer. */
-#define IMG_POINTER 0
-#define IMG_CURSOR  1
-#define IMG_BUSY    2
-#define IMAGES      3
-#define PAL_OUTLINE 16                  /* the pointer's outline: a palette entry made black (entry 0 is clear) */
-#define PAL_WHITE   15
-#define BLINK_MS    270                 /* the text cursor shown, then not, for this long each */
+void dfp_input_size(void);
 
 unsigned video_mode = 3;                /* (console.c's) colour text, 80 columns */
 unsigned video_page;
 
-static int held;                        /* the display is the program's */
-static unsigned s_text, s_font, s_img;  /* its surfaces (s_font: the copy of the console's font, before 2.9 only) */
-/* (OODOS 2.9) The font layer 0 shows, open by the program (0: none yet), and the one chosen by dfp_font: "Family WxH",
- * or "" for the console's. nofm: no font manager (FNT_ calls are E_NOFUNC), so the copy, font(), as before 2.9. */
-static unsigned s_fnt;
-static char f_want[FNT_NAME_MAX + 8];
-static int nofm;
-static unsigned long cells;             /* the text surface's address in the aperture */
-static unsigned long img;               /* the images' */
+/* SCREENWIDTH and SCREENHEIGHT (system.h), and a cell's pixels: the terminal's, from CON_SIZE. */
+int dfp_cols = DFP_MINCOLS, dfp_rows = DFP_MINROWS, dfp_cellw = 8, dfp_cellh = 16;
 
-/* The text cursor: where, its shape (the BIOS's start and end lines, 0-7), shown or not; the stack console.c kept. */
+static int held;                        /* the terminal's second screen is the program's */
+static unsigned char *cells;            /* D-Flat's cells: dfp_cols x dfp_rows, 2 bytes each, a block of pages */
+static unsigned char rx0[DFP_MAXROWS], rx1[DFP_MAXROWS]; /* each row's cells changed and not yet sent: rx0-rx1 */
+static int dirty;                       /* some are (rx0 > rx1: none in that row) */
+static int newsize;                     /* the size changed, and D-Flat not yet told (dfp_newsize) */
+static unsigned was_mode;               /* CON_MODE's bits before dfp_open */
+
+/* The font: the one chosen by dfp_font ("Family WxH", or "" for the console's), open by the program while it is the
+ * terminal's (s_fnt), and the console's own, open by the program to give it back (c_fnt); 0: none open. */
+static char f_want[FNT_NAME_MAX + 8];
+static unsigned s_fnt, c_fnt;
+
+/* The text cursor: where, its shape (the BIOS's start and end lines: 0x0106 a block, insert; 0x0607 an underline,
+ * overtype), shown or not; the stack console.c kept. */
 static int cur_x, cur_y, cur_shape = 0x0607, cur_hidden = 1;
 static int cursorpos[MAXSAVES], cursorshape[MAXSAVES], cursorhid[MAXSAVES];
 static int cs;
 /* The pointer: its place in pixels, shown or not (oo2input.c moves it), and busy or not (dfp_busy). */
 static int ptr_x, ptr_y, ptr_shown, ptr_busy;
-/* What the sprites show now, so a change is sent once, at the next pass (dfp_sync). -1: nothing sent yet, as after
- * each dfp_open, whose display's sprites are new (forget_sprites). */
-static int shown_cx = -1, shown_cy = -1, shown_shape = -1, shown_chid = -1, shown_px = -1, shown_py = -1,
-           shown_pon = -1, shown_busy = -1, shown_ccol = -1, shown_con = -1;
+/* What the terminal was last told, so a change is sent once, at the next pass (dfp_sync). -1: nothing told yet, as
+ * after each dfp_open. */
+static int shown_cx = -1, shown_cy = -1, shown_chid = -1, shown_px = -1, shown_py = -1, shown_pshape = -1;
+static int shown_shape = -1, shown_con = -1;
+#define BLINK_MS    270                 /* the text cursor shown, then not, for this long each */
 static unsigned long blink_at;          /* when the cursor last started a blink, shown (tm_ms) */
 
-/* A byte of the surface mapped at `base`: by its address, so that a surface across a bank is reached (chapter 8). */
-static unsigned char *at(unsigned long base, unsigned off)
+/* ---- the size ---- */
+
+/* Row y's columns x0 to x1 changed. */
+static void mark_row(unsigned y, unsigned x0, unsigned x1)
 {
-    return (unsigned char *)(base + off);
-}
-
-static unsigned make(unsigned w, unsigned h, unsigned format, unsigned flags, unsigned *n)
-{
-    struct vid_surface s;
-
-    s.width = w;
-    s.height = h;
-    s.format = format;
-    s.flags = flags;
-    return vid_alloc(&s, n);
-}
-
-/* The console's font as a font of the program's: its 256 characters drawn by VOP_TEXT (font 0, the console's) into a
- * 1-bit surface 2,048 pixels wide, a character every 8 (a row of 256 bytes, character c's row r at r * 256 + c), then
- * turned into a text layer's font (character c's row r at c * 16 + r). */
-static unsigned font(void)
-{
-    static unsigned char cmd[15 + 128];
-    unsigned glyphs, e, i, half;
-    void *ap;
-    unsigned long g, f;
-
-    if ((e = make(2048, 16, VFMT_I1, VSF_CLEAR | VSF_MAPPABLE, &glyphs)) != 0)
-        return e;
-    for (half = 0; half < 2; half++) {
-        memset(cmd, 0, sizeof cmd);
-        cmd[0] = (unsigned char)glyphs;
-        cmd[1] = (unsigned char)(glyphs >> 8);
-        cmd[2] = 0;                     /* x: 0, then 1,024 */
-        cmd[3] = (unsigned char)(half * 4);
-        cmd[8] = 16;                    /* the font's height */
-        cmd[10] = 1;                    /* foreground 1, background 0, opaque */
-        cmd[14] = 128;
-        for (i = 0; i < 128; i++)
-            cmd[15 + i] = (unsigned char)(half * 128 + i);
-        if ((e = vid_draw(VOP_TEXT, cmd, sizeof cmd)) != 0)
-            return e;
+    if (rx0[y] > rx1[y]) {
+        rx0[y] = (unsigned char)x0;
+        rx1[y] = (unsigned char)x1;
+    } else {
+        if (x0 < rx0[y])
+            rx0[y] = (unsigned char)x0;
+        if (x1 > rx1[y])
+            rx1[y] = (unsigned char)x1;
     }
-    if ((e = make(4096, 1, VFMT_I8, VSF_MAPPABLE, &s_font)) != 0)
-        return e;
-    if ((e = vid_map(glyphs, &ap)) != 0)
-        return e;
-    g = (unsigned long)ap;
-    if ((e = vid_map(s_font, &ap)) != 0)
-        return e;
-    f = (unsigned long)ap;
-    for (i = 0; i < 4096; i++)
-        *at(f, i) = *at(g, (i & 15) * 256 + (i >> 4));
-    vid_unmap(s_font);
-    vid_free(glyphs);
-    return 0;
+    dirty = 1;
 }
+
+/* The cells changed: from byte offset `off`, `len` bytes (a run across rows: each row's part). */
+static void mark(unsigned off, unsigned len)
+{
+    unsigned pitch = (unsigned)dfp_cols * 2, end = off + len - 1, y, y0 = off / pitch, y1 = end / pitch;
+
+    if (y0 == y1) {
+        mark_row(y0, (off - y0 * pitch) >> 1, (end - y1 * pitch) >> 1);
+        return;
+    }
+    mark_row(y0, (off - y0 * pitch) >> 1, (unsigned)dfp_cols - 1);
+    for (y = y0 + 1; y < y1; y++)
+        mark_row(y, 0, (unsigned)dfp_cols - 1);
+    mark_row(y1, 0, (end - y1 * pitch) >> 1);
+}
+
+static void mark_all(void)
+{
+    unsigned y;
+
+    for (y = 0; y < (unsigned)dfp_rows; y++) {
+        rx0[y] = 0;
+        rx1[y] = (unsigned char)(dfp_cols - 1);
+    }
+    dirty = 1;
+}
+
+/* Nothing changed: each row's span empty. */
+static void clean(void)
+{
+    unsigned y;
+
+    for (y = 0; y < DFP_MAXROWS; y++) {
+        rx0[y] = 1;
+        rx1[y] = 0;
+    }
+    dirty = 0;
+}
+
+/* The terminal's size read (CON_SIZE): a new size gets new cells, the old ones' top left kept, the rest blank; D-Flat
+ * is told at its next pass (dfp_newsize), unless these are the first. 1, or 0 if there is no screen or no memory for
+ * the cells (they stay as they were). */
+static int resize(void)
+{
+    struct con_size z;
+    unsigned c, r, x, y, n, o;
+    unsigned char *p;
+    void *a;
+
+    if (con_size(&z) || !z.cellw)
+        return 0;
+    dfp_cellw = z.cellw;
+    dfp_cellh = z.cellh;
+    c = z.cols < DFP_MINCOLS ? DFP_MINCOLS : z.cols > DFP_MAXCOLS ? DFP_MAXCOLS : z.cols;    /* (smaller: the */
+    r = z.rows < DFP_MINROWS ? DFP_MINROWS : z.rows > DFP_MAXROWS ? DFP_MAXROWS : z.rows;    /*  rest cut off) */
+    if (cells != NULL && c == (unsigned)dfp_cols && r == (unsigned)dfp_rows)
+        return 1;
+    if (mem_alloc((c * r * 2 + MEM_PAGE - 1) / MEM_PAGE, 0, 0, &a))
+        return 0;
+    p = a;
+    for (y = 0, n = 0; y < r; y++)
+        for (x = 0; x < c; x++, n += 2)
+            if (cells != NULL && x < (unsigned)dfp_cols && y < (unsigned)dfp_rows) {
+                o = (y * (unsigned)dfp_cols + x) * 2;
+                p[n] = cells[o];
+                p[n + 1] = cells[o + 1];
+            } else {
+                p[n] = ' ';
+                p[n + 1] = 0x07;
+            }
+    if (cells != NULL) {
+        mem_free(cells);
+        newsize = 1;
+    }
+    cells = p;
+    dfp_cols = (int)c;
+    dfp_rows = (int)r;
+    dfp_input_size();
+    mark_all();
+    return 1;
+}
+
+/* 1 if the size changed since the last call (D-Flat lays its windows out again: message.c; HELP its screen). */
+int dfp_newsize(void)
+{
+    int n = newsize;
+
+    newsize = 0;
+    return n;
+}
+
+/* (oo2input.c's dfp_poll, once a pass) The terminal's report of a new size (CNM_SIZE: ESC [ 8 ; rows ; cols t in the
+ * console's input) taken, with anything else there (COM1's keys, which D-Flat doesn't read), and the size read again. */
+void dfp_sizecheck(void)
+{
+    unsigned n = 0;
+
+    if (!held || !con_status())
+        return;
+    while (n++ < 64 && con_status())
+        con_getc();
+    resize();
+}
+
+/* ---- the font ---- */
 
 /* (OODOS 2.9) "Family WxH" (or "Family", 8x16) opened: its number in *n. 0, or the error. */
 static unsigned open_spec(const char *spec, unsigned *n)
@@ -146,20 +213,18 @@ static unsigned open_spec(const char *spec, unsigned *n)
         return E_BADARG;
     memcpy(fam, spec, len);
     fam[len] = 0;
-    if (w != 8)                         /* (a text layer's cells are 8 wide) */
-        return E_BADARG;
     return fnt_open(fam, w, h, n);
 }
 
-/* (OODOS 2.9) The console's font opened by the program: its number in *n. 0, or the error (E_NOFUNC: no font
- * manager). The console's font found among FNT_HELD's by its number, and opened by its family and cell (or its path);
- * failing that, the built-in. */
+/* The terminal's font opened by the program, so that it can be given back (CON_FONT takes a font the caller has
+ * open): its number in *n. Found among FNT_HELD's by its number, and opened by its family and cell (or its path);
+ * failing that, the built-in. 0, or the error. */
 static unsigned open_console(unsigned *n)
 {
     static struct fnt_held fh;
     unsigned c, i, e;
 
-    if ((e = fnt_console(0xFFFFu, &c)) != 0)
+    if ((e = con_font(0xFFFFu, &c)) != 0)
         return e;
     for (i = 0; i < FNT_MAX; i++) {
         fh.len = sizeof fh;
@@ -175,64 +240,91 @@ static unsigned open_console(unsigned *n)
     return fnt_open("OO Term", 8, 16, n);
 }
 
-/* (OODOS 2.9) The font layer 0 is to show, open by the program, in *n: the one chosen (f_want), or if it can't be
- * had (a file gone or spoilt since it was chosen), the console's, the choice forgotten, with no word to the user. 0, or
- * the error (E_NOFUNC: no font manager). */
-static unsigned want(unsigned *n)
+/* The console's font given back to the terminal, if the program made another its, and the fonts it opened for it
+ * closed. */
+static void give_font(void)
 {
-    if (f_want[0]) {
-        if (open_spec(f_want, n) == 0)
-            return 0;
-        f_want[0] = 0;
+    if (c_fnt) {
+        con_font(c_fnt, 0);
+        fnt_close(c_fnt);
+        c_fnt = 0;
     }
-    return open_console(n);
-}
-
-/* (OODOS 2.9) Font n shown on layer 0 (the display held), and the one shown before closed. */
-static unsigned show_font(unsigned n)
-{
-    struct vid_layer l;
-    unsigned e = 0;
-
-    if (held) {
-        memset(&l, 0, sizeof l);        /* (VID_LAYER checks every field, those it doesn't write too) */
-        l.which = VLW_TILE;
-        l.tile = n;
-        e = vid_layer(&l);
-    }
-    if (e) {
-        if (n != s_fnt)
-            fnt_close(n);
-        return e;
-    }
-    if (s_fnt && s_fnt != n)
+    if (s_fnt) {
         fnt_close(s_fnt);
-    s_fnt = n;
-    return 0;
+        s_fnt = 0;
+    }
 }
 
-/* (OODOS 2.9) The font the screen shows: spec "Family WxH" (or "Family", its 8x16), or NULL or "" for the console's
- * (as it is at each dfp_open: a FONT typed meanwhile at the prompt is followed). Shown at once if the display is held,
- * else at the next dfp_open. 0, or the error, and nothing changed: E_NOTFOUND (not installed), E_BADFONT, E_BADARG (not
- * 8 wide, or not a size), E_NOFUNC (no font manager: an OODOS before 2.9). */
-unsigned dfp_font(const char *spec)
+/* 1 if the terminal is smaller than 80 x 30 (a font's cell too big for it). */
+static int too_small(void)
+{
+    struct con_size z;
+
+    return con_size(&z) || z.cols < DFP_MINCOLS || z.rows < DFP_MINROWS;
+}
+
+/* The font chosen (f_want) made the terminal's, the program holding the screen: the console's opened first, to give
+ * back. "" gives the console's back. The size read again. 0, or the error, the font as it was. */
+static unsigned take_font(void)
 {
     unsigned e, n;
 
-    if (nofm)
-        return E_NOFUNC;
-    if (spec != NULL && *spec) {
-        if (memchr(spec, 0, sizeof f_want) == NULL)
-            return E_BADARG;
-        e = open_spec(spec, &n);
-    } else
-        e = open_console(&n);
-    if (e == E_NOFUNC)
-        nofm = 1;
-    if (e || (e = show_font(n)) != 0)
+    if (!f_want[0]) {
+        give_font();
+        resize();
+        return 0;
+    }
+    if ((e = open_spec(f_want, &n)) != 0)
         return e;
-    strcpy(f_want, spec != NULL ? spec : "");
+    if (!c_fnt && (e = open_console(&c_fnt)) != 0) {
+        c_fnt = 0;
+        fnt_close(n);
+        return e;
+    }
+    if ((e = con_font(n, 0)) != 0) {
+        fnt_close(n);
+        return e;
+    }
+    if (too_small()) {                  /* (a cell too big for 80 x 30: the font before it again) */
+        con_font(s_fnt ? s_fnt : c_fnt, 0);
+        fnt_close(n);
+        return E_BADARG;
+    }
+    if (s_fnt)
+        fnt_close(s_fnt);
+    s_fnt = n;
+    resize();
     return 0;
+}
+
+/* (OODOS 2.9) The font the screen shows: spec "Family WxH" (or "Family", its 8x16), or NULL or "" for the console's.
+ * (2.12) Any cell the terminal shows: the terminal's font while the program has the screen, so its size follows.
+ * Shown at once if the program has the screen, else from its next dfp_open. 0, or the error, and nothing changed:
+ * E_NOTFOUND (not installed), E_BADFONT, E_BADARG (not a size, or a cell the terminal can't show, or one that leaves
+ * it smaller than 80 x 30), E_NOMEM. */
+unsigned dfp_font(const char *spec)
+{
+    static char was[sizeof f_want];
+    unsigned e, n;
+
+    if (spec == NULL)
+        spec = "";
+    if (memchr(spec, 0, sizeof f_want) == NULL)
+        return E_BADARG;
+    if (!held) {
+        if (*spec) {
+            if ((e = open_spec(spec, &n)) != 0)
+                return e;
+            fnt_close(n);
+        }
+        strcpy(f_want, spec);
+        return 0;
+    }
+    strcpy(was, f_want);
+    strcpy(f_want, spec);
+    if ((e = take_font()) != 0)
+        strcpy(f_want, was);
+    return e;
 }
 
 /* (OODOS 2.9) The font chosen by dfp_font: "Family WxH", or "" for the console's. */
@@ -241,241 +333,169 @@ const char *dfp_fontname(void)
     return f_want;
 }
 
-/* The pointer: an arrow 8 x 16, white with a black edge ('#' the edge, 'o' white). */
-static const char arrow[16][9] = {
-    "#.......", "##......", "#o#.....", "#oo#....", "#ooo#...", "#oooo#..", "#ooooo#.", "#oooooo#",
-    "#oooo###", "#o#oo#..", "##.#oo#.", "#..#oo#.", "....#oo#", "....#oo#", ".....##.", "........",
-};
+/* ---- the screen taken and given back ---- */
 
-/* The busy pointer: an hourglass 16 x 16, white with a black edge and black sand, as the arrow's colours. Its middle
- * is the pointer's place. */
-static const char hourglass[16][17] = {
-    "################",
-    "#oooooooooooooo#",
-    "################",
-    ".#oooooooooooo#.",
-    ".#oo########oo#.",
-    "..#oo######oo#..",
-    "...#oo####oo#...",
-    "....#oo##oo#....",
-    "....#oo##oo#....",
-    "...#ooo##ooo#...",
-    "..#oooo##oooo#..",
-    ".#ooo######ooo#.",
-    ".#o##########o#.",
-    "################",
-    "#oooooooooooooo#",
-    "################",
-};
-
-static unsigned char pen(char c)
-{
-    return (unsigned char)(c == '#' ? PAL_OUTLINE : c == 'o' ? PAL_WHITE : 0);
-}
-
-/* The cursor's image: its shape (the BIOS's start and end lines, 0-7, two pixel rows each) in colour `c`. */
-static void draw_cursor_image(unsigned c)
-{
-    unsigned r, x, top = ((cur_shape >> 8) & 7) * 2, bot = (cur_shape & 7) * 2 + 1;
-
-    for (r = 0; r < 16; r++)
-        for (x = 0; x < 8; x++)
-            *at(img, IMG_CURSOR * 256 + r * 8 + x) = (unsigned char)(r >= top && r <= bot ? c : 0);
-}
-
-/* The sprites' images, drawn once, and the display's sprites shown from them at each open (the palette and the sprite
- * table being the open's). */
-static unsigned images(void)
-{
-    unsigned e, r, x, fresh = s_img == 0;
-    void *ap;
-    struct vid_display d;
-    static const uint16_t black = 0x000;
-
-    if (fresh && (e = make(256, IMAGES, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_img)) != 0)
-        return e;
-    if ((e = vid_map(s_img, &ap)) != 0)
-        return e;
-    img = (unsigned long)ap;
-    if (fresh) {
-        for (r = 0; r < 16; r++)
-            for (x = 0; x < 8; x++)
-                *at(img, IMG_POINTER * 256 + r * 8 + x) = pen(arrow[r][x]);
-        for (r = 0; r < 16; r++)
-            for (x = 0; x < 16; x++)
-                *at(img, IMG_BUSY * 256 + r * 16 + x) = pen(hourglass[r][x]);
-        draw_cursor_image(PAL_WHITE);
-    }
-    if ((e = vid_palset(PAL_OUTLINE, 1, &black)) != 0)
-        return e;
-    d.which = VDW_SPRITES | VDW_SPRIMG | VDW_BORDER;
-    d.flags = VDF_SPRITES | VDF_FULL;
-    d.border = 0;
-    d.sprimg = s_img;
-    return vid_display(&d);
-}
-
-/* Sprite n: image `image` at (x, y) in pixels, 8 x 16 (or 16 x 16, `wide`), in front of both layers, or off. */
-static void sprite(unsigned n, unsigned image, int x, int y, int on, int wide)
-{
-    uint16_t e[4];
-
-    e[0] = (uint16_t)(image | 0x8000u);         /* 8 bits a pixel */
-    e[1] = (uint16_t)((unsigned)x | 0x8000u);   /* FULL: 1 x 1 pixels in 640 x 480 */
-    e[2] = (uint16_t)y;
-    e[3] = (uint16_t)((on ? 0x400Cu : 0x4000u) | (wide ? 0x1000u : 0)); /* depth 3 (front) or 0 (off); 8 (or 16)
-                                                                           wide, 16 high */
-    vid_sprites(n, 1, e);
-}
-
-/* Nothing sent to the sprites yet: the next dfp_sync sends the cursor (its image too) and the pointer as they are, its
- * blink starting shown. A display opened again (dfp_close, a child run, dfp_open) has new sprites, all off, and a new
- * image surface; what the last display's sprites showed says nothing of them. */
-static void forget_sprites(void)
-{
-    shown_cx = shown_cy = shown_shape = shown_chid = shown_px = shown_py = -1;
-    shown_pon = shown_busy = shown_ccol = shown_con = -1;
-}
-
-/* A failed open's surfaces freed (while the display is held), so that none half made is kept. */
-static void free_surfaces(void)
-{
-    if (s_text)
-        vid_free(s_text);
-    if (s_font)
-        vid_free(s_font);
-    if (s_img)
-        vid_free(s_img);
-    s_text = s_font = s_img = 0;
-}
-
-/* The display taken, and shown from the program's surfaces: the font, the cells and the sprites' images, made at the
- * first open and kept from then on (VID_CLOSE keeps a program's surfaces, unmapped, for its next VID_OPEN; the
- * program's end frees them). So a program that gives the display up to run another (dfp_close, PROC_RUN, dfp_open)
- * comes back to its screen as it left it, at once: making the font again from the console's, the images, and setting
- * every cell blank before the program repainted them was some 300 ms of each return (OODOS 2.7). They hold some
- * 5.6 KB of the card's 8 MB, and 2 of its 32 surfaces, while the other program runs. (OODOS 2.9) The font is the font
- * manager's, open by the program (want): the console's as it is now, or the one chosen; no copy is made, but before
- * 2.9 (font(): some 167 ms of each program's first screen, 4 KB more and a third surface). */
+/* The terminal's second screen taken, D-Flat's cells shown on it (kept from the last dfp_open, so a program that gives
+ * the screen up to run another comes back to it as it left it), the chosen font made the terminal's, the size read,
+ * and the input device taken. 1, or 0: no screen (no video card, an OODOS before 2.12), one smaller than 80 x 30
+ * (said), no memory for the cells, or the input device another's. */
 int dfp_open(void)
 {
-    struct vid_layer l;
-    void *ap;
-    unsigned i, fresh = s_text == 0, f = 0, e;
+    struct con_size z;
 
     if (held)
         return 1;
-    if (vid_open())
+    if (con_size(&z) || !z.cellw)
         return 0;
+    if (z.cols < DFP_MINCOLS || z.rows < DFP_MINROWS) {
+        con_puts("The screen is smaller than 80 x 30: it needs that at least.\r\n");
+        return 0;
+    }
+    if (con_mode(0xFFFFu, &was_mode))
+        was_mode = 0;
+    con_mode(was_mode | CNM_SIZE, 0);
+    con_puts("\x1b[?1049h\x1b[?25l");
     held = 1;
-    forget_sprites();
-    if (!nofm) {
-        if ((e = want(&f)) == E_NOFUNC)
-            nofm = 1;
-        else if (e) {
-            dfp_close();
-            return 0;
-        }
-    }
-    if ((nofm && !s_font && font()) ||
-        (fresh && make(ROWBYTES, DFP_ROWS, VFMT_I8, VSF_CLEAR | VSF_MAPPABLE, &s_text)) || vid_map(s_text, &ap) ||
-        images()) {
-        free_surfaces();
+    shown_cx = shown_cy = shown_chid = shown_px = shown_py = shown_pshape = shown_shape = shown_con = -1;
+    if (f_want[0] && take_font() != 0)
+        f_want[0] = 0;                  /* (a file gone or spoilt since it was chosen: the console's, no word said) */
+    if (!resize()) {
         dfp_close();
         return 0;
     }
-    cells = (unsigned long)ap;
-    if (fresh)
-        for (i = 0; i < CELLBYTES; i += 2)
-            dfp_putcell(i, 0x0720);
-    l.layer = 0;
-    l.which = VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS;
-    l.flags = VLF_ON;
-    l.config = VLT_TEXT80;
-    l.map = s_text;
-    l.tile = nofm ? s_font : f;
-    l.hscroll = l.vscroll = l.palofs = 0;
-    if (vid_layer(&l) || !dfp_input_open()) {
-        free_surfaces();
+    mark_all();
+    if (!dfp_input_open()) {
         dfp_close();
         return 0;
     }
-    if (!nofm) {                        /* (f open, and shown: the one before, if another, closed) */
-        if (s_fnt && s_fnt != f)
-            fnt_close(s_fnt);
-        s_fnt = f;
-    }
+    dfp_sync();
     return 1;
 }
 
-/* The display and the input given back; the surfaces kept, for the next dfp_open (the program's end frees them). */
+/* The input device, the pointer, the font and the first screen given back; the cells kept, for the next dfp_open
+ * (the program's end frees them). */
 void dfp_close(void)
 {
     dfp_input_close();
     if (held) {
-        vid_close();
+        con_pointer(0, 0, CPS_NONE);
+        give_font();
+        con_puts("\x1b[0 q\x1b[?25h\x1b[?1049l");
+        con_mode(was_mode, 0);
         held = 0;
+        resize();
     }
 }
 
-/* What the sprites show brought up to date, once a pass (oo2input.c's dfp_poll): D-Flat moves the cursor and hides
- * and shows the pointer around every write, and only where they end up matters. */
+/* ---- once a pass ---- */
+
+/* n in decimal at d: the next byte. */
+static char *dec(char *d, unsigned n)
+{
+    char t[6];
+    int i = 0;
+
+    do {
+        t[i++] = (char)('0' + n % 10);
+        n /= 10;
+    } while (n);
+    while (i)
+        *d++ = t[--i];
+    return d;
+}
+
+/* What D-Flat has changed sent to the terminal, once a pass (oo2input.c's dfp_poll and dfp_idle): the cells, then
+ * the cursor (to its place and shown, or hidden), then the pointer. */
 void dfp_sync(void)
 {
-    int in, col, on;
+    static struct con_cells b;
+    char e[32], *d;
+    int hid, on, shape;
     unsigned long now;
+    unsigned y, y0, x0, x1;
 
     if (!held)
         return;
-    /* The cursor: in the foreground colour of the cell under it (black as the palette's black entry, 0 being clear),
-     * its image redrawn when that colour or the shape changes; blinking, its depth switched every BLINK_MS, and shown
-     * at once when it moves, changes or comes back. */
-    in = cur_x >= 0 && cur_y >= 0 && cur_x < DFP_COLS && cur_y < DFP_ROWS;
-    col = in ? (int)((dfp_getcell(vad(cur_x, cur_y)) >> 8) & 0x0F) : PAL_WHITE;
-    if (col == 0)
-        col = PAL_OUTLINE;
-    now = tm_ms();
-    if (cur_shape != shown_shape || col != shown_ccol) {
-        draw_cursor_image((unsigned)col);
-        if (cur_shape != shown_shape)
-            blink_at = now;
-        shown_shape = cur_shape;
-        shown_ccol = col;
+    if (dirty) {
+        b.len = sizeof b;
+        b.pitch = (uint16_t)(dfp_cols * 2);
+        for (y = 0; y < (unsigned)dfp_rows;) {
+            if (rx0[y] > rx1[y]) {
+                y++;
+                continue;
+            }
+            y0 = y;
+            x0 = rx0[y];
+            x1 = rx1[y];
+            for (y++; y < (unsigned)dfp_rows && rx0[y] <= rx1[y]; y++) {
+                if (rx0[y] < x0)
+                    x0 = rx0[y];
+                if (rx1[y] > x1)
+                    x1 = rx1[y];
+            }
+            b.col = (uint16_t)x0;
+            b.row = (uint16_t)y0;
+            b.w = (uint16_t)(x1 - x0 + 1);
+            b.h = (uint16_t)(y - y0);
+            b.cells = cells + (y0 * (unsigned)dfp_cols + x0) * 2;
+            con_cells(&b);
+        }
+        clean();
     }
-    if (cur_x != shown_cx || cur_y != shown_cy || cur_hidden != shown_chid)
+    /* The cursor: its shape, then its place, then shown or not; blinking, shown and hidden every BLINK_MS, and shown at
+     * once when it moves, changes or comes back. */
+    hid = cur_hidden || cur_x < 0 || cur_y < 0 || cur_x >= dfp_cols || cur_y >= dfp_rows;
+    now = tm_ms();
+    if (hid != shown_chid || cur_x != shown_cx || cur_y != shown_cy || cur_shape != shown_shape)
         blink_at = now;
     /* (now - blink_at) / BLINK_MS, even or odd: the 32-bit division only once the blink is past its second phase */
     on = now - blink_at < BLINK_MS ? 1 : now - blink_at < 2 * BLINK_MS ? 0 : ((now - blink_at) / BLINK_MS) % 2 == 0;
-    on = on && !cur_hidden && in;
-    if (cur_x != shown_cx || cur_y != shown_cy || on != shown_con) {
-        sprite(1, IMG_CURSOR, cur_x * 8, cur_y * 16, on, 0);
+    on = on && !hid;
+    d = e;
+    if (cur_shape != shown_shape) {
+        memcpy(d, cur_shape == 0x0106 ? "\x1b[2 q" : "\x1b[4 q", 5);
+        d += 5;
+        shown_shape = cur_shape;
+    }
+    if (!hid && (cur_x != shown_cx || cur_y != shown_cy)) {
+        *d++ = 0x1b;
+        *d++ = '[';
+        d = dec(d, (unsigned)cur_y + 1);
+        *d++ = ';';
+        d = dec(d, (unsigned)cur_x + 1);
+        *d++ = 'H';
         shown_cx = cur_x;
         shown_cy = cur_y;
+    }
+    if (on != shown_con) {
+        memcpy(d, on ? "\x1b[?25h" : "\x1b[?25l", 6);
+        d += 6;
         shown_con = on;
     }
-    shown_chid = cur_hidden;
-    if (ptr_x != shown_px || ptr_y != shown_py || ptr_shown != shown_pon || ptr_busy != shown_busy) {
-        if (ptr_busy)
-            sprite(0, IMG_BUSY, ptr_x > 7 ? ptr_x - 7 : 0, ptr_y > 7 ? ptr_y - 7 : 0, ptr_shown, 1);
-        else
-            sprite(0, IMG_POINTER, ptr_x, ptr_y, ptr_shown, 0);
+    shown_chid = hid;
+    if (d != e) {
+        *d = 0;
+        con_puts(e);
+    }
+    shape = !ptr_shown ? CPS_NONE : ptr_busy ? CPS_BUSY : CPS_ARROW;
+    if (shape != shown_pshape || (shape && (ptr_x != shown_px || ptr_y != shown_py))) {
+        con_pointer((unsigned)ptr_x, (unsigned)ptr_y, (unsigned)shape);
+        shown_pshape = shape;
         shown_px = ptr_x;
         shown_py = ptr_y;
-        shown_pon = ptr_shown;
-        shown_busy = ptr_busy;
     }
 }
 
 /* (hw/future/input-wait.md) The milliseconds until the cursor's blink next changes, as dfp_sync last showed it: for
- * oo2input.c's dfp_idle, which sleeps no longer. ~0 if it doesn't blink (hidden, off the screen, the display not held). */
+ * oo2input.c's dfp_idle, which sleeps no longer. ~0 if it doesn't blink (hidden, off the screen, the screen not held). */
 unsigned long dfp_blink_ms(void)
 {
-    if (!held || cur_hidden || cur_x < 0 || cur_y < 0 || cur_x >= DFP_COLS || cur_y >= DFP_ROWS)
+    if (!held || shown_chid)
         return ~0UL;
     return BLINK_MS - (tm_ms() - blink_at) % BLINK_MS;
 }
 
-/* Busy or not: the pointer's image, shown at once. */
+/* Busy or not: the pointer's shape, shown at once. */
 int dfp_busy(int on)
 {
     int was = ptr_busy;
@@ -492,118 +512,117 @@ void dfp_pointer(int x, int y, int shown)
     ptr_shown = shown;
 }
 
+/* (Before 2.12 the program's text surface, which a test read.) The terminal's surface isn't the program's: 0. */
 unsigned dfp_text_surface(void)
 {
-    return s_text;
+    return 0;
 }
 
+/* A line for COM1 alone (a test's, which watches for it): sent inside ESC _ and ESC \ (an application program
+ * command), which the screen reads and drops, as a terminal does, while COM1 gets every byte. A line said in pieces
+ * (a word, a number, the rest) is gathered and sent whole, at its LF (or when it fills the room). */
 void dfp_say(const char *s)
 {
-    con_puts(s);
+    static char line[128];
+    static unsigned n;
+
+    for (; *s; s++) {
+        if (n == 0) {
+            line[0] = 0x1b;
+            line[1] = '_';
+            n = 2;
+        }
+        line[n++] = *s;
+        if (*s == '\n' || n >= sizeof line - 3) {
+            line[n++] = 0x1b;
+            line[n++] = '\\';
+            line[n] = 0;
+            con_puts(line);
+            n = 0;
+        }
+    }
 }
 
 /* ---- the cells ---- */
 
 unsigned dfp_getcell(unsigned off)
 {
-    if (!held || off >= CELLBYTES)
+    if (cells == NULL || off >= (unsigned)dfp_cols * dfp_rows * 2)
         return 0x0720;
-    return *at(cells, off) | (unsigned)*at(cells, off + 1) << 8;
+    return cells[off] | (unsigned)cells[off + 1] << 8;
 }
 
 void dfp_putcell(unsigned off, unsigned c)
 {
-    if (held && off < CELLBYTES) {
-        *at(cells, off) = (unsigned char)c;
-        *at(cells, off + 1) = (unsigned char)(c >> 8);
+    if (cells != NULL && off < (unsigned)dfp_cols * dfp_rows * 2) {
+        cells[off] = (unsigned char)c;
+        cells[off + 1] = (unsigned char)(c >> 8);
+        mark(off, 2);
     }
 }
 
-/* A run of cells, as video.c's movedata: within one bank by memcpy, else a byte at a time. */
+/* A run of cells, as video.c's movedata. */
 void dfp_toscreen(const void *bf, unsigned off, unsigned len)
 {
-    const unsigned char *b = bf;
-    unsigned long a = cells + off;
+    unsigned all = (unsigned)dfp_cols * dfp_rows * 2;
 
-    if (!held || off >= CELLBYTES)
+    if (cells == NULL || off >= all || !len)
         return;
-    if (len > CELLBYTES - off)
-        len = CELLBYTES - off;
-    if ((a >> 16) == ((a + len - 1) >> 16))
-        memcpy(at(cells, off), b, len);
-    else
-        while (len--)
-            *at(cells, off++) = *b++;
+    if (len > all - off)
+        len = all - off;
+    memcpy(cells + off, bf, len);
+    mark(off, len);
 }
 
 void dfp_fromscreen(void *bf, unsigned off, unsigned len)
 {
-    unsigned char *b = bf;
-    unsigned long a = cells + off;
+    unsigned all = (unsigned)dfp_cols * dfp_rows * 2;
 
-    if (!held || off >= CELLBYTES)
+    if (cells == NULL || off >= all)
         return;
-    if (len > CELLBYTES - off)
-        len = CELLBYTES - off;
-    if ((a >> 16) == ((a + len - 1) >> 16))
-        memcpy(b, at(cells, off), len);
-    else
-        while (len--)
-            *b++ = *at(cells, off++);
+    if (len > all - off)
+        len = all - off;
+    memcpy(bf, cells + off, len);
 }
 
-/* As the video BIOS's scroll by a line: the rectangle's rows moved up (or down), the row left blank in `attr`. When
- * the surface is in one bank, as it nearly always is, each row is one memcpy and the blank row another (a cell at a
- * time, this was some 16 ms of an edit box's scroll by a line). */
+/* As the video BIOS's scroll by a line: the rectangle's rows moved up (or down), the row left blank in `attr`. */
 void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr)
 {
-    static unsigned char row[ROWBYTES];
-    unsigned w = (unsigned)(rt - lf + 1) * 2;
+    unsigned w = (unsigned)(rt - lf + 1) * 2, pitch = (unsigned)dfp_cols * 2;
+    unsigned char *p;
     int y, x;
 
-    if (lf < 0 || tp < 0 || rt >= DFP_COLS || bt >= DFP_ROWS || lf > rt || tp > bt)
+    if (cells == NULL || lf < 0 || tp < 0 || rt >= dfp_cols || bt >= dfp_rows || lf > rt || tp > bt)
         return;
-    if (!held)
-        return;
-    if ((cells >> 16) == ((cells + CELLBYTES - 1) >> 16)) {
-        unsigned char *p;
-
-        if (up)
-            for (p = at(cells, vad(lf, tp)), y = tp; y < bt; y++, p += ROWBYTES)
-                memcpy(p, p + ROWBYTES, w);
-        else
-            for (p = at(cells, vad(lf, bt)), y = bt; y > tp; y--, p -= ROWBYTES)
-                memcpy(p, p - ROWBYTES, w);
-        for (x = 0; x < (int)w; x += 2) {
-            row[x] = ' ';
-            row[x + 1] = (unsigned char)attr;
-        }
-        memcpy(at(cells, vad(lf, up ? bt : tp)), row, w);
-        return;
-    }
     if (up)
-        for (y = tp; y < bt; y++) {
-            dfp_fromscreen(row, vad(lf, y + 1), w);
-            dfp_toscreen(row, vad(lf, y), w);
-        }
+        for (p = cells + vad(lf, tp), y = tp; y < bt; y++, p += pitch)
+            memcpy(p, p + pitch, w);
     else
-        for (y = bt; y > tp; y--) {
-            dfp_fromscreen(row, vad(lf, y - 1), w);
-            dfp_toscreen(row, vad(lf, y), w);
-        }
-    for (x = lf; x <= rt; x++)
-        dfp_putcell(vad(x, up ? bt : tp), ' ' | (unsigned)attr << 8);
+        for (p = cells + vad(lf, bt), y = bt; y > tp; y--, p -= pitch)
+            memcpy(p, p - pitch, w);
+    p = cells + vad(lf, up ? bt : tp);
+    for (x = 0; x < (int)w; x += 2) {
+        p[x] = ' ';
+        p[x + 1] = (unsigned char)attr;
+    }
+    for (y = tp; y <= bt; y++)
+        mark_row((unsigned)y, (unsigned)lf, (unsigned)rt);
 }
 
 /* ---- console.c's calls: the cursor, the video mode, the screen ---- */
 
 void clearscreen(void)
 {
-    unsigned i;
+    unsigned i, all = (unsigned)dfp_cols * dfp_rows * 2;
 
     cursor(0, 0);
-    for (i = 0; i < CELLBYTES; i += 2)
-        dfp_putcell(i, 0x0720);
+    if (cells == NULL)
+        return;
+    for (i = 0; i < all; i += 2) {
+        cells[i] = ' ';
+        cells[i + 1] = 0x07;
+    }
+    mark_all();
 }
 
 void SwapCursorStack(void)
@@ -676,7 +695,7 @@ void set_cursor_type(unsigned t)
         cur_hidden = 1;
 }
 
-/* No EGA or VGA line modes: the console is 30 rows, and stays so. */
+/* No EGA or VGA line modes: the screen's rows are the terminal's. */
 BOOL isEGA(void)
 {
     return FALSE;
