@@ -3765,6 +3765,66 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
     REQUIRE(prompt(m));
 }
 
+// Guards a window moved and sized by the keyboard taking every arrow, typed however fast (oodos#126). A step moves the
+// pointer itself to the frame's new corner; the next pass took that as the mouse's move and posted it behind the next
+// arrow, so when arrows came faster than the steps were drawn, each second one was undone: 20 Lefts typed at a normal
+// rate sized Basic's edit box 10 columns. Here two Rights and two Downs typed at once move EDIT's window (restored)
+// two columns right and two rows down, and two Lefts and an Up typed at once size it two columns narrower and a row
+// shorter.
+TEST(edit_moves_and_sizes_a_window_by_every_arrow_typed_at_once)
+{
+    constexpr uint8_t U_LEFT = 0x50, U_RIGHT = 0x4F, U_DOWN = 0x51, U_UP = 0x52, U_M = 0x10, C_FNE = 0xBB;
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    m.alt(U_SPACE);
+    m.find("Restore", 2);
+    m.key(U_R);
+    REQUIRE(m.gone("Restore", 2));
+    m.rig.run_for(ms(300));
+    // The window's frame: its top left corner (the focus's double line), its bottom left, and its top right.
+    unsigned x = 0, y = 0, b = 0, r = 0;
+    for (unsigned row = 2; row < m.rows && !x; ++row)
+        for (unsigned col = 0; col < m.cols && !x; ++col)
+            if (static_cast<uint8_t>(m.cell(col, row)) == C_FNW)
+            {
+                x = col;
+                y = row;
+            }
+    REQUIRE(x != 0);
+    for (b = y + 1; b < m.rows && static_cast<uint8_t>(m.cell(x, b)) != C_FSW; ++b)
+        ;
+    for (r = m.cols - 1; r > x && static_cast<uint8_t>(m.cell(r, y)) != C_FNE; --r)
+        ;
+    REQUIRE(b < m.rows);
+    REQUIRE(r > x + 20);
+    auto arrows = [&](std::initializer_list<uint8_t> keys) {
+        for (const uint8_t k : keys)
+        {
+            REQUIRE(m.rig.usb_key(k, true));
+            REQUIRE(m.rig.usb_key(k, false));
+        }
+        m.rig.run_for(ms(500));
+        m.key(U_ENTER);
+    };
+    m.alt(U_SPACE);
+    m.find("Move", 2);
+    m.key(U_M);
+    REQUIRE(m.gone("Move", 2));
+    arrows({U_RIGHT, U_RIGHT, U_DOWN, U_DOWN});
+    CHECK(frame_at(m, x + 2, y + 2, b + 2));
+    CHECK(char_at(m, r + 2, y + 2, C_FNE));
+    m.alt(U_SPACE);
+    m.find("Size", y + 2);
+    m.key(U_S);
+    REQUIRE(m.gone("Size", y + 2));
+    arrows({U_LEFT, U_LEFT, U_UP});
+    CHECK(frame_at(m, x + 2, y + 2, b + 1));
+    CHECK(char_at(m, r, y + 2, C_FNE));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
 // ---- Compare's matching (hw/future/dflat-compare.md, milestone B): oodos2/dflat/compare.c, compiled for the host -----
 //
 // Two documents (the undo tests' Doc, a window with a text and its line table) compared as Window, Compare compares

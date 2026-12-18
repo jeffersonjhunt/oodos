@@ -12,6 +12,13 @@ static BOOL snowy;
 #undef poke
 #define peek(seg, off)       dfp_getcell(off)
 #define poke(seg, off, c)    dfp_putcell(off, c)
+/* (oodos#126) and the pointer isn't hidden round each cell, as the PC's
+   mouse driver needed: the terminal draws it apart from the cells, and the
+   port sends it once a pass, so hiding it and showing it again did nothing
+   but take time (a few hundred cycles a cell, a frame's edge moved by the
+   keyboard) */
+#define hide_mousecursor()
+#define show_mousecursor()
 #endif
 
 static unsigned video_address;

@@ -10,6 +10,10 @@
  * - D-Flat's cells (a character, then an attribute, as the PC's text memory has them) are a copy in the program's
  *   memory, which D-Flat reads and writes; what it changes is sent to the terminal once a pass (dfp_sync), by
  *   CON_CELLS: each run of rows with changes, one rectangle (a typed character: its line and the status line, two).
+ *   (oodos issue 126) A cell's place costs no multiply or divide, nor does marking it changed (each written a cell at
+ *   a time, a frame moved by the keyboard a few hundred): its row's offset is dfp_rowoff's (video.h's vad), and the
+ *   row of an offset is found from a table of the screen's 128-byte pieces (row_of). A row keeps two runs of changed
+ *   cells, so a frame's two edges go as two narrow rectangles, not as all the cells between them.
  * - The text cursor is the terminal's, set by escape codes once a pass: its shape (ESC [ n SP q: insert a block,
  *   overtype an underline, which the terminal draws as a sprite in the colour of the text under it), its place, and
  *   shown or hidden (ESC [ ? 25 h and l), which blinks it: shown and hidden every BLINK_MS, shown at once when it
@@ -42,9 +46,19 @@ unsigned video_page;
 int dfp_cols = DFP_MINCOLS, dfp_rows = DFP_MINROWS, dfp_cellw = 8, dfp_cellh = 16;
 
 static int held;                        /* the terminal's second screen is the program's */
-static unsigned char *cells;            /* D-Flat's cells: dfp_cols x dfp_rows, 2 bytes each, a block of pages */
-static unsigned char rx0[DFP_MAXROWS], rx1[DFP_MAXROWS]; /* each row's cells changed and not yet sent: rx0-rx1 */
-static int dirty;                       /* some are (rx0 > rx1: none in that row) */
+/* (The cells and what has changed in them are port/oo2cell.s's too, which writes a cell and marks it, and so not
+ * static.) */
+unsigned char *dfp_cellp;               /* D-Flat's cells: dfp_cols x dfp_rows, 2 bytes each, a block of pages */
+unsigned dfp_cellbytes;                 /* their bytes, dfp_cols x dfp_rows x 2; 0 until there are cells */
+/* (oodos issue 126) Row y's first cell's byte offset (vad), DFP_NOWHERE past the last row; and the row each 128 bytes
+ * of the cells start in (a row is 160 bytes at least, so a piece of 128 is in that row or runs into the next). */
+unsigned dfp_rowoff[DFP_MAXROWS + 1];
+#define PIECE       7                   /* (oo2cell.s's too) */
+unsigned char dfp_rowat[((unsigned long)DFP_MAXCOLS * DFP_MAXROWS * 2 >> PIECE) + 1];
+/* Each row's cells changed and not yet sent: up to two runs, dfp_rx0-dfp_rx1 and, to its right, dfp_sx0-dfp_sx1
+ * (rx0 > rx1: none in that row; sx0 > sx1: one run). The rows with any: dfp_dlo to dfp_dhi (dlo > dhi: none). */
+unsigned dfp_rx0[DFP_MAXROWS], dfp_rx1[DFP_MAXROWS], dfp_sx0[DFP_MAXROWS], dfp_sx1[DFP_MAXROWS];
+unsigned dfp_dlo = DFP_MAXROWS, dfp_dhi;
 static int newsize;                     /* the size changed, and D-Flat not yet told (dfp_newsize) */
 static unsigned was_mode;               /* CON_MODE's bits before dfp_open */
 
@@ -69,57 +83,82 @@ static unsigned long blink_at;          /* when the cursor last started a blink,
 
 /* ---- the size ---- */
 
-/* Row y's columns x0 to x1 changed. */
-static void mark_row(unsigned y, unsigned x0, unsigned x1)
+/* Two runs of a row closer than this many cells are kept as one: a rectangle of its own costs a call of CON_CELLS,
+ * whose own work is about as long as sending this many cells. (oo2cell.s's too.) */
+#define NEAR        40
+
+/* (port/oo2cell.s) Row y's columns x0 to x1 changed: added to the run they are in or near, or a second run to the right
+ * of the first (or the first, the one there moved right); else the run nearest takes them, and the two become one if
+ * they meet. */
+void dfp_mark_row(unsigned y, unsigned x0, unsigned x1);
+
+/* The row byte offset `off` is in (off < dfp_cellbytes). */
+static unsigned row_of(unsigned off)
 {
-    if (rx0[y] > rx1[y]) {
-        rx0[y] = (unsigned char)x0;
-        rx1[y] = (unsigned char)x1;
-    } else {
-        if (x0 < rx0[y])
-            rx0[y] = (unsigned char)x0;
-        if (x1 > rx1[y])
-            rx1[y] = (unsigned char)x1;
-    }
-    dirty = 1;
+    unsigned y = dfp_rowat[off >> PIECE];
+
+    if (off >= dfp_rowoff[y + 1])       /* (past the last row: DFP_NOWHERE, more than any offset) */
+        y++;
+    return y;
 }
 
 /* The cells changed: from byte offset `off`, `len` bytes (a run across rows: each row's part). */
 static void mark(unsigned off, unsigned len)
 {
-    unsigned pitch = (unsigned)dfp_cols * 2, end = off + len - 1, y, y0 = off / pitch, y1 = end / pitch;
+    unsigned end = off + len - 1, y, y0 = row_of(off), y1 = len <= 2 ? y0 : row_of(end);
 
     if (y0 == y1) {
-        mark_row(y0, (off - y0 * pitch) >> 1, (end - y1 * pitch) >> 1);
+        dfp_mark_row(y0, (off - dfp_rowoff[y0]) >> 1, (end - dfp_rowoff[y1]) >> 1);
         return;
     }
-    mark_row(y0, (off - y0 * pitch) >> 1, (unsigned)dfp_cols - 1);
+    dfp_mark_row(y0, (off - dfp_rowoff[y0]) >> 1, (unsigned)dfp_cols - 1);
     for (y = y0 + 1; y < y1; y++)
-        mark_row(y, 0, (unsigned)dfp_cols - 1);
-    mark_row(y1, 0, (end - y1 * pitch) >> 1);
+        dfp_mark_row(y, 0, (unsigned)dfp_cols - 1);
+    dfp_mark_row(y1, 0, (end - dfp_rowoff[y1]) >> 1);
+}
+
+/* Nothing changed: each row's runs empty. */
+static void clean(void)
+{
+    unsigned y;
+
+    for (y = dfp_dlo; y <= dfp_dhi; y++) {
+        dfp_rx0[y] = dfp_sx0[y] = 1;
+        dfp_rx1[y] = dfp_sx1[y] = 0;
+    }
+    dfp_dlo = DFP_MAXROWS;
+    dfp_dhi = 0;
 }
 
 static void mark_all(void)
 {
     unsigned y;
 
+    clean();
     for (y = 0; y < (unsigned)dfp_rows; y++) {
-        rx0[y] = 0;
-        rx1[y] = (unsigned char)(dfp_cols - 1);
+        dfp_rx0[y] = 0;
+        dfp_rx1[y] = (unsigned)dfp_cols - 1;
     }
-    dirty = 1;
+    dfp_dlo = 0;
+    dfp_dhi = (unsigned)dfp_rows - 1;
 }
 
-/* Nothing changed: each row's span empty. */
-static void clean(void)
+/* (oodos issue 126) dfp_rowoff and rowat for dfp_cols x dfp_rows, cellbytes, and no row changed. */
+static void place(void)
 {
-    unsigned y;
+    unsigned y, k, pitch = (unsigned)dfp_cols * 2;
 
-    for (y = 0; y < DFP_MAXROWS; y++) {
-        rx0[y] = 1;
-        rx1[y] = 0;
+    dfp_cellbytes = pitch * (unsigned)dfp_rows;
+    for (y = 0; y <= DFP_MAXROWS; y++)
+        dfp_rowoff[y] = y < (unsigned)dfp_rows ? y * pitch : DFP_NOWHERE;
+    dfp_dlo = 0;
+    dfp_dhi = DFP_MAXROWS - 1;
+    clean();
+    for (k = 0, y = 0; k < sizeof dfp_rowat; k++) {
+        while (y + 1 < (unsigned)dfp_rows && dfp_rowoff[y + 1] <= (k << PIECE))
+            y++;
+        dfp_rowat[k] = (unsigned char)y;
     }
-    dirty = 0;
 }
 
 /* The terminal's size read (CON_SIZE): a new size gets new cells, the old ones' top left kept, the rest blank; D-Flat
@@ -138,28 +177,29 @@ static int resize(void)
     dfp_cellh = z.cellh;
     c = z.cols < DFP_MINCOLS ? DFP_MINCOLS : z.cols > DFP_MAXCOLS ? DFP_MAXCOLS : z.cols;    /* (smaller: the */
     r = z.rows < DFP_MINROWS ? DFP_MINROWS : z.rows > DFP_MAXROWS ? DFP_MAXROWS : z.rows;    /*  rest cut off) */
-    if (cells != NULL && c == (unsigned)dfp_cols && r == (unsigned)dfp_rows)
+    if (dfp_cellp != NULL && c == (unsigned)dfp_cols && r == (unsigned)dfp_rows)
         return 1;
     if (mem_alloc((c * r * 2 + MEM_PAGE - 1) / MEM_PAGE, 0, 0, &a))
         return 0;
     p = a;
     for (y = 0, n = 0; y < r; y++)
         for (x = 0; x < c; x++, n += 2)
-            if (cells != NULL && x < (unsigned)dfp_cols && y < (unsigned)dfp_rows) {
+            if (dfp_cellp != NULL && x < (unsigned)dfp_cols && y < (unsigned)dfp_rows) {
                 o = (y * (unsigned)dfp_cols + x) * 2;
-                p[n] = cells[o];
-                p[n + 1] = cells[o + 1];
+                p[n] = dfp_cellp[o];
+                p[n + 1] = dfp_cellp[o + 1];
             } else {
                 p[n] = ' ';
                 p[n + 1] = 0x07;
             }
-    if (cells != NULL) {
-        mem_free(cells);
+    if (dfp_cellp != NULL) {
+        mem_free(dfp_cellp);
         newsize = 1;
     }
-    cells = p;
+    dfp_cellp = p;
     dfp_cols = (int)c;
     dfp_rows = (int)r;
+    place();
     dfp_input_size();
     mark_all();
     return 1;
@@ -410,35 +450,57 @@ void dfp_sync(void)
 {
     static struct con_cells b;
     char e[32], *d;
-    int hid, on, shape;
+    int hid, on, shape, two;
     unsigned long now;
-    unsigned y, y0, x0, x1;
+    unsigned y, y0, x0, x1, s0, s1;
 
     if (!held)
         return;
-    if (dirty) {
+    if (dfp_dlo <= dfp_dhi) {
         b.len = sizeof b;
         b.pitch = (uint16_t)(dfp_cols * 2);
-        for (y = 0; y < (unsigned)dfp_rows;) {
-            if (rx0[y] > rx1[y]) {
+        /* Each run of rows with changes, one rectangle, as wide as their first runs together; and the rows with a
+           second run, a rectangle as wide as those (a frame's two edges, say, not the cells between them). */
+        for (y = dfp_dlo; y <= dfp_dhi;) {
+            if (dfp_rx0[y] > dfp_rx1[y]) {
                 y++;
                 continue;
             }
             y0 = y;
-            x0 = rx0[y];
-            x1 = rx1[y];
-            for (y++; y < (unsigned)dfp_rows && rx0[y] <= rx1[y]; y++) {
-                if (rx0[y] < x0)
-                    x0 = rx0[y];
-                if (rx1[y] > x1)
-                    x1 = rx1[y];
+            two = dfp_sx0[y] <= dfp_sx1[y];
+            x0 = dfp_rx0[y];
+            x1 = dfp_rx1[y];
+            s0 = dfp_sx0[y];
+            s1 = dfp_sx1[y];
+            for (y++; y <= dfp_dhi && dfp_rx0[y] <= dfp_rx1[y] && (dfp_sx0[y] <= dfp_sx1[y]) == two; y++) {
+                if (dfp_rx0[y] < x0)
+                    x0 = dfp_rx0[y];
+                if (dfp_rx1[y] > x1)
+                    x1 = dfp_rx1[y];
+                if (two) {
+                    if (dfp_sx0[y] < s0)
+                        s0 = dfp_sx0[y];
+                    if (dfp_sx1[y] > s1)
+                        s1 = dfp_sx1[y];
+                }
             }
-            b.col = (uint16_t)x0;
+            if (two && s0 <= x1 + NEAR) {   /* (the runs' rectangles meet: one) */
+                if (s1 > x1)
+                    x1 = s1;
+                two = 0;
+            }
             b.row = (uint16_t)y0;
-            b.w = (uint16_t)(x1 - x0 + 1);
             b.h = (uint16_t)(y - y0);
-            b.cells = cells + (y0 * (unsigned)dfp_cols + x0) * 2;
+            b.col = (uint16_t)x0;
+            b.w = (uint16_t)(x1 - x0 + 1);
+            b.cells = dfp_cellp + dfp_rowoff[y0] + x0 * 2;
             con_cells(&b);
+            if (two) {
+                b.col = (uint16_t)s0;
+                b.w = (uint16_t)(s1 - s0 + 1);
+                b.cells = dfp_cellp + dfp_rowoff[y0] + s0 * 2;
+                con_cells(&b);
+            }
         }
         clean();
     }
@@ -545,44 +607,31 @@ void dfp_say(const char *s)
 
 /* ---- the cells ---- */
 
-unsigned dfp_getcell(unsigned off)
-{
-    if (cells == NULL || off >= (unsigned)dfp_cols * dfp_rows * 2)
-        return 0x0720;
-    return cells[off] | (unsigned)cells[off + 1] << 8;
-}
-
-void dfp_putcell(unsigned off, unsigned c)
-{
-    if (cells != NULL && off < (unsigned)dfp_cols * dfp_rows * 2) {
-        cells[off] = (unsigned char)c;
-        cells[off + 1] = (unsigned char)(c >> 8);
-        mark(off, 2);
-    }
-}
+/* (oodos issue 126) dfp_getcell and dfp_putcell are port/oo2cell.s's: a cell read and written as a word, and one
+ * written marked there, as mark does. */
 
 /* A run of cells, as video.c's movedata. */
 void dfp_toscreen(const void *bf, unsigned off, unsigned len)
 {
-    unsigned all = (unsigned)dfp_cols * dfp_rows * 2;
+    unsigned all = dfp_cellbytes;
 
-    if (cells == NULL || off >= all || !len)
+    if (dfp_cellp == NULL || off >= all || !len)
         return;
     if (len > all - off)
         len = all - off;
-    memcpy(cells + off, bf, len);
+    memcpy(dfp_cellp + off, bf, len);
     mark(off, len);
 }
 
 void dfp_fromscreen(void *bf, unsigned off, unsigned len)
 {
-    unsigned all = (unsigned)dfp_cols * dfp_rows * 2;
+    unsigned all = dfp_cellbytes;
 
-    if (cells == NULL || off >= all)
+    if (dfp_cellp == NULL || off >= all)
         return;
     if (len > all - off)
         len = all - off;
-    memcpy(bf, cells + off, len);
+    memcpy(bf, dfp_cellp + off, len);
 }
 
 /* As the video BIOS's scroll by a line: the rectangle's rows moved up (or down), the row left blank in `attr`. */
@@ -592,21 +641,21 @@ void dfp_scroll(int lf, int tp, int rt, int bt, int up, int attr)
     unsigned char *p;
     int y, x;
 
-    if (cells == NULL || lf < 0 || tp < 0 || rt >= dfp_cols || bt >= dfp_rows || lf > rt || tp > bt)
+    if (dfp_cellp == NULL || lf < 0 || tp < 0 || rt >= dfp_cols || bt >= dfp_rows || lf > rt || tp > bt)
         return;
     if (up)
-        for (p = cells + vad(lf, tp), y = tp; y < bt; y++, p += pitch)
+        for (p = dfp_cellp + vad(lf, tp), y = tp; y < bt; y++, p += pitch)
             memcpy(p, p + pitch, w);
     else
-        for (p = cells + vad(lf, bt), y = bt; y > tp; y--, p -= pitch)
+        for (p = dfp_cellp + vad(lf, bt), y = bt; y > tp; y--, p -= pitch)
             memcpy(p, p - pitch, w);
-    p = cells + vad(lf, up ? bt : tp);
+    p = dfp_cellp + vad(lf, up ? bt : tp);
     for (x = 0; x < (int)w; x += 2) {
         p[x] = ' ';
         p[x + 1] = (unsigned char)attr;
     }
     for (y = tp; y <= bt; y++)
-        mark_row((unsigned)y, (unsigned)lf, (unsigned)rt);
+        dfp_mark_row((unsigned)y, (unsigned)lf, (unsigned)rt);
 }
 
 /* ---- console.c's calls: the cursor, the video mode, the screen ---- */
@@ -616,11 +665,11 @@ void clearscreen(void)
     unsigned i, all = (unsigned)dfp_cols * dfp_rows * 2;
 
     cursor(0, 0);
-    if (cells == NULL)
+    if (dfp_cellp == NULL)
         return;
     for (i = 0; i < all; i += 2) {
-        cells[i] = ' ';
-        cells[i + 1] = 0x07;
+        dfp_cellp[i] = ' ';
+        dfp_cellp[i + 1] = 0x07;
     }
     mark_all();
 }

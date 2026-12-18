@@ -351,7 +351,8 @@ oo2_c816(MOVE ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/deltree.c" "${CMDS_DIR}/self
 # (OODOS 2.9, milestone 2) HELP's full screen, helpview.c, on D-Flat's port layer alone: its screen and input files.
 oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.h" "${CMDS_DIR}/help.c" "${CMDS_DIR}/helpview.c"
          "${OODOS_ROOT}/oodos2/dflat/port/oo2screen.c" "${OODOS_ROOT}/oodos2/dflat/port/oo2input.c"
-         "${OODOS_ROOT}/oodos2/dflat/port/oo2port.h" "${OODOS_ROOT}/oodos2/dflat/keys.h" -stack ${SHELL_STACK})
+         "${OODOS_ROOT}/oodos2/dflat/port/oo2cell.s" "${OODOS_ROOT}/oodos2/dflat/port/oo2port.h"
+         "${OODOS_ROOT}/oodos2/dflat/keys.h" -stack ${SHELL_STACK})
 # (milestone 3) DATE (TIME.816 the same file again), MOUNT, TYPE, INFO, SETTYPE, KILL and TREE.
 oo2_c816(DATE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/self.c" "${CMDS_DIR}/date.c" -stack ${SHELL_STACK})
 oo2_c816(MOUNT "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mount.c" -stack ${SHELL_STACK})

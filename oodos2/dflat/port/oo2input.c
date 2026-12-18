@@ -250,19 +250,21 @@ void set_mouseposition(int x, int y)
     clampmouse();
 }
 
+/* (oodos issue 126) Shown and hidden: the place is held within the travel already, so only told on. (video.c hides and
+ * shows the pointer round each cell it writes, as the PC's mouse driver needed.) */
 void show_mousecursor(void)
 {
     if (hidden < 0)
         hidden++;
     if (hidden > 0)
         hidden = 0;
-    clampmouse();
+    dfp_pointer(mx, my, opened && hidden == 0);
 }
 
 void hide_mousecursor(void)
 {
     --hidden;
-    clampmouse();
+    dfp_pointer(mx, my, opened && hidden == 0);
 }
 
 int button_releases(void)
