@@ -364,10 +364,18 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 
 // (OODOS 2.12, oodos#93) FONT with a smaller font: the screen's rows follow its cell, and the shell uses them all,
 // its prompt on every row once enough lines are typed. Guards a size left at 80 x 30, a row's place or the scroll
-// worked out at 16 lines, and the card's registers left at the old cell.
+// worked out at 16 lines, and the card's registers left at the old cell. (oodos#123) Straight after boot the re-layout
+// keeps every row, the top one too, with the prompt on the row after FONT's line: guards the rows copied from one too
+// far down, which lost the top row and left a blank row above the prompt.
 TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
 {
     Apps m;
+    m.frames();
+    const std::vector<std::string> before = m.screen();
+    size_t at = before.size(); // the prompt's row, FONT's line once it is typed
+    while (at > 0 && before[at - 1].compare(0, 10, "SYSTEM:/> ") != 0)
+        --at;
+    REQUIRE(at > 0);
     std::string o = m.run("FONT Fixed 8x13");
     CHECK(lacks(o, "FONT: "));
     m.frames();
@@ -376,6 +384,13 @@ TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
     CHECK(m.cellh() == 13);
     CHECK(m.cols() == 80);
     CHECK(m.rows() == rows);
+    const std::vector<std::string> after = m.screen();
+    REQUIRE(after.size() == rows);
+    for (size_t i = 0; i + 1 < at; ++i)
+        CHECK_MSG(after[i] == before[i], "row " + std::to_string(i) + " kept: \"" + after[i] + "\"");
+    const std::string font = "SYSTEM:/> FONT Fixed 8x13";
+    CHECK(after[at - 1] == font + std::string(80 - font.size(), ' '));
+    CHECK(after[at] == "SYSTEM:/> " + std::string(70, ' '));
     for (unsigned i = 0; i < rows + 2; ++i)
         m.run("");
     m.frames();

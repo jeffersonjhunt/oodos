@@ -1881,6 +1881,19 @@ TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
     CHECK(reg(0x46) == std::stoul(n)); // SCREEN: 800x600's entry
     CHECK(has(o, " Hz  (console)\r\n2 modes; the console 100 x 37\r\n"));
 
+    // (oodos#123) MODE 0 keeps every row it has room for, cut off at 80, the top one too, the prompt on the row after
+    // MODE 0's line: guards the rows copied from one too far down, which lost a row and left a blank one, or an old
+    // one, at the prompt.
+    frames();
+    const std::vector<std::string> before = screen();
+    auto last_prompt = [&](const std::vector<std::string> &v) {
+        size_t i = v.size();
+        while (i > 0 && v[i - 1].compare(0, ROOT.size(), ROOT) != 0)
+            --i;
+        return i; // the prompt's row + 1, 0 for none
+    };
+    const size_t was = last_prompt(before);
+    REQUIRE(was > 0);
     o = m.com1("MODE 0");
     CHECK(o == "MODE 0\r\n" + ROOT);
     frames();
@@ -1891,6 +1904,13 @@ TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
     rows = screen();
     REQUIRE(rows.size() == 30);
     CHECK(std::find(rows.begin(), rows.end(), std::string(80, 'w')) != rows.end()); // the 85 cut off at 80
+    const size_t now = last_prompt(rows);
+    REQUIRE(now > 1);
+    CHECK(rows[now - 1] == ROOT + std::string(80 - ROOT.size(), ' '));
+    const std::string mode0 = ROOT + "MODE 0";
+    CHECK(rows[now - 2] == mode0 + std::string(80 - mode0.size(), ' '));
+    for (size_t j = 1; j + 1 < now && j < was; ++j)
+        CHECK(rows[now - 2 - j] == before[was - 1 - j].substr(0, 80));
 
     o = m.com1("MODE " + n);
     CHECK(o == "MODE " + n + "\r\n" + ROOT);
