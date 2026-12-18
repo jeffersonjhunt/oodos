@@ -451,7 +451,7 @@ CONFIG cfg = {
 #endif
     TRUE,            /* Textured application window */
 #ifdef OODOS2
-    SCREENHEIGHT,    /* (the OO-2's port) its rows  */
+    DFP_MINROWS,     /* (the OO-2's port) its rows  */
 #else
     25,              /* Number of screen lines      */
 #endif

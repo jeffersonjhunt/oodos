@@ -189,6 +189,15 @@
   "status": "built"
  },
  {
+  "number": "$010C",
+  "name": "CON_POINTER",
+  "documented": true,
+  "anchor": "os-010c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$01`'s interface 7)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,

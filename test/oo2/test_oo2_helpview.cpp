@@ -26,9 +26,8 @@ namespace
 {
     const std::string HELPCARD = OODOS_HELPCARD;
     constexpr uint8_t VIDEO_MODULE = 9;
-    constexpr unsigned COLS = 80;
     // USB HID usages
-    constexpr uint8_t U_I = 0x0C, U_B = 0x05, U_N = 0x11, U_P = 0x13, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A,
+    constexpr uint8_t U_D = 0x07, U_F = 0x09, U_G = 0x0A, U_O = 0x12, U_X = 0x1B, U_I = 0x0C, U_B = 0x05, U_N = 0x11, U_P = 0x13, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A,
                       U_TAB = 0x2B, U_SLASH = 0x38, U_F1 = 0x3A, U_HOME = 0x4A, U_PGUP = 0x4B, U_END = 0x4D,
                       U_PGDN = 0x4E, U_RIGHT = 0x4F, U_LEFT = 0x50, U_DOWN = 0x51, U_UP = 0x52, U_LSHIFT = 0xE1,
                       U_LALT = 0xE2;
@@ -77,8 +76,14 @@ namespace
             REQUIRE(u != nullptr);
             return *u;
         }
-        /// The surface layer 0 shows (the card's register $11): a program's is $0100-$011F, the kernel's $4x.
+        /// The surface layer 0 shows (the card's register $11). (OODOS 2.12, oodos#94) HELP's screen is the terminal's
+        /// second screen (ESC [ ? 1049 h), the kernel's K_H_ALT ($49) or K_H_ALT2 ($4A); the card here keeps the
+        /// terminal at 80 x 30.
         unsigned shown() const { return card().peek(0x11) | card().peek(0x12) << 8; }
+        bool second() const { return shown() == 0x49 || shown() == 0x4A; }
+        /// The screen's size: layer 0's columns and rows (its registers $1C and $1D).
+        unsigned cols() const { return card().peek(0x1C); }
+        unsigned rows() const { return card().peek(0x1D); }
 
         /// `line` typed at the prompt on COM1, then until HELP holds the screen and row 0 holds `row0`; how long it
         /// took said.
@@ -86,7 +91,7 @@ namespace
         {
             const unsigned long t = now();
             command(*this, line);
-            REQUIRE(wait([&] { return shown() >= 0x0100 && shown() <= 0x011F; }, 15000));
+            REQUIRE(wait([&] { return second(); }, 15000));
             text = static_cast<uint16_t>(shown());
             REQUIRE(row_has(0, row0, 15000));
             took((line + " typed to its first screen").c_str(), t);
@@ -99,7 +104,7 @@ namespace
         {
             std::vector<uint8_t> last;
             REQUIRE(wait([&] {
-                std::vector<uint8_t> now = rig.dp_read(VIDEO_MODULE, text, 0, COLS * 30 * 2);
+                std::vector<uint8_t> now = rig.dp_read(VIDEO_MODULE, text, 0, cols() * rows() * 2);
                 const bool same = now == last;
                 last = std::move(now);
                 if (!same)
@@ -110,23 +115,24 @@ namespace
 
         uint16_t cell(unsigned x, unsigned y) const
         {
-            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, (y * COLS + x) * 2, 2);
+            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, (y * cols() + x) * 2, 2);
             REQUIRE(b.size() == 2);
             return static_cast<uint16_t>(b[0] | b[1] << 8);
         }
         /// Row y's characters, as text (outside $20-$7E as '.').
         std::string row(unsigned y) const
         {
-            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, y * COLS * 2, COLS * 2);
-            REQUIRE(b.size() == COLS * 2);
+            const unsigned c = cols();
+            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, y * c * 2, c * 2);
+            REQUIRE(b.size() == c * 2);
             std::string s;
-            for (unsigned x = 0; x < COLS; ++x)
+            for (unsigned x = 0; x < c; ++x)
                 s += (b[2 * x] >= 0x20 && b[2 * x] < 0x7F) ? static_cast<char>(b[2 * x]) : '.';
             return s;
         }
         void dump() const
         {
-            for (unsigned y = 0; y < 30; ++y)
+            for (unsigned y = 0; y < rows(); ++y)
                 std::printf("  %2u |%s|\n", y, row(y).c_str());
         }
         template <typename F> bool wait(F ok, unsigned limit_ms = 5000)
@@ -159,7 +165,7 @@ namespace
         {
             unsigned y = 0;
             const bool got = wait([&] {
-                for (y = from; y < 30; ++y)
+                for (y = from; y < rows(); ++y)
                     if (row(y).find(s) != std::string::npos)
                         return true;
                 return false;
@@ -252,7 +258,7 @@ namespace
         {
             key(U_ESC);
             REQUIRE(prompt(*this));
-            REQUIRE(wait([&] { return shown() < 0x0100 || shown() > 0x011F; }));
+            REQUIRE(wait([&] { return !second(); }));
         }
 
         /// The pages of RAM the kernel's allocator has given out (its m_used), in bytes.
@@ -716,6 +722,81 @@ TEST(edit_s_pages_open_like_any_other_with_their_chain_definitions_and_back_acro
     m.key(U_DOWN);
     REQUIRE(m.wait([&] { return m.row(box).find("A toggle command") == std::string::npos; }));
     CHECK(m.row_has(1, "The Insert Toggle"));
+    m.leave();
+}
+
+// (OODOS 2.12, oodos#94; the owner's "EDIT's smallest size is 80 x 30" and "HELP reflows paragraphs to the width,
+// tables and code as written", 2026-12-17) EDIT and HELP fill the terminal at 80 x 30 and at a smaller font's size,
+// Gohufont 6x11's 106 x 43, and EDIT follows a change of font made while it runs. Guards a screen drawn at 80 x 30
+// whatever the terminal's size, the windows not laid out again when it changes, and HELP's text left at its book's 70
+// columns, or a table's rows run together, on a wider screen.
+TEST(edit_and_help_fill_the_terminal_at_its_size_and_follow_a_change_of_font)
+{
+    Help m;
+    // The font list in EDIT's Options, Display, the entry starting with `letter` (with Shift: Caps Lock is on) chosen,
+    // or the first (the console's) with Home; OK.
+    auto font = [&](uint8_t letter) {
+        m.alt(U_O);
+        m.find("Save options", 2);
+        m.key(U_D);
+        m.find("Font:", 2);
+        m.alt(U_F);
+        if (letter)
+            m.with(U_LSHIFT, letter);
+        else
+            m.key(U_HOME);
+        m.key(U_ENTER);
+    };
+    // EDIT at 80 x 30: the menu bar on row 1, the status line on the last row.
+    command(m, "EDIT");
+    REQUIRE(m.wait([&] { return m.second(); }, 15000));
+    m.text = static_cast<uint16_t>(m.shown());
+    REQUIRE(m.row_has(0, "Edit 1.0", 15000));
+    CHECK(m.cols() == 80);
+    CHECK(m.rows() == 30);
+    CHECK(m.row_has(29, "F1=Help"));
+    const unsigned title80 = m.col(2, "Untitled");
+
+    // Gohufont 6x11 chosen: the terminal 106 x 43, and EDIT laid out again on it, its maximized window too (its title
+    // centred on the wider row) and the status line on the new last row, its clock at the right.
+    font(U_G);
+    REQUIRE(m.wait([&] { return m.cols() == 106 && m.rows() == 43 && m.second(); }));
+    m.text = static_cast<uint16_t>(m.shown());
+    CHECK(m.row_has(0, "Edit 1.0"));
+    CHECK(m.row_has(42, "F1=Help"));
+    const std::string foot = m.row(42);
+    const size_t clock = foot.find_last_of('m');
+    CHECK(clock != std::string::npos && clock >= 100);
+    CHECK(m.col(2, "Untitled") > title80 + 8);
+    // The console's entry again: 80 x 30, laid out again.
+    font(0);
+    REQUIRE(m.wait([&] { return m.cols() == 80 && m.rows() == 30 && m.second(); }));
+    m.text = static_cast<uint16_t>(m.shown());
+    CHECK(m.row_has(29, "F1=Help"));
+    CHECK(m.col(2, "Untitled") == title80);
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+
+    // HELP at 106 x 43 (FONT at the prompt): the keys on the last row; DIR's paragraphs filled past the 80th column,
+    // its table's rows as written, each on its own row.
+    command(m, "FONT Gohufont 6x11");
+    REQUIRE(prompt(m));
+    m.start("HELP DIR", "DIR");
+    CHECK(m.cols() == 106);
+    CHECK(m.rows() == 43);
+    CHECK(m.row_has(42, "Tab Link"));
+    size_t widest = 0;
+    for (unsigned y = 1; y < 42; ++y)
+    {
+        const size_t r = m.row(y).substr(0, 104).find_last_not_of(' ');
+        widest = r != std::string::npos && r > widest ? r : widest;
+    }
+    CHECK(widest >= 80);
+    const unsigned on = m.find("-O:N    sorted by name");
+    CHECK(m.row(on).find("-O:N") == 3);
+    CHECK(m.row(on).substr(m.col(on, "by name") + 7, 104 - m.col(on, "by name") - 7).find_first_not_of(' ') ==
+          std::string::npos);
+    CHECK(m.row(on + 1).find("-O:S") == 3);
     m.leave();
 }
 

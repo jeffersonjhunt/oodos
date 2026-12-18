@@ -383,7 +383,7 @@ static void PaintMsg(WINDOW wnd, PARAM p1, PARAM p2)
 		ClipString++;
 
     /* ----- blank line for padding ----- */
-    memset(blankline, ' ', SCREENWIDTH);
+    memset(blankline, ' ', SCREENWIDTH);    /* (the OO-2's port: DFP_MAXCOLS at most, 200) */
     blankline[RectRight(rcc)+1] = '\0';
 
     /* ------- each line within rectangle ------ */

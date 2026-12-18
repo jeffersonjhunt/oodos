@@ -162,7 +162,8 @@ columns. Up and Down move in a pane, Tab goes to the other one, Enter opens; typ
 the first page that starts with them. The system's book's first page, its contents (`HELP OODOS`), is laid out the
 same way: the topics by chapter, as links, then every command's name (`HELP name` shows one).
 
-**A page** fills the screen. The top row names its book and its title, and on the right how far down the page is,
+**A page** fills the screen, at the terminal's size; on a screen wider than 80 columns its paragraphs are filled to
+the width, its tables and examples as they are. The top row names its book and its title, and on the right how far down the page is,
 and the pages before and after it when its book chains them (Basic's keywords, A to Z); the bottom row shows the
 keys.
 

@@ -9,9 +9,10 @@
  * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
  * SYSTEM:/Docs/tabs.txt (640 lines with tabs), SYSTEM:/Docs/lines.txt (200 lines), SYSTEM:/Docs/Notes/inner.txt,
  * Compare's files in SYSTEM:/Docs/Cmp and files at EDIT's size limit in SYSTEM:/Docs/Size, and WORK.OOF in the FAT
- * root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (the console being
- * COM1's alone while it holds the display): N is its text surface, the card's handle, whose bytes are the cells (a
- * character, then an attribute, 80 a row), read by the test API.
+ * root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (inside ESC _ and
+ * ESC \, which the screen drops). (OODOS 2.12, oodos#94) A D-Flat program's screen is the terminal's second screen
+ * (ESC [ ? 1049 h): the surface layer 0 shows then, its MAP the kernel's K_H_ALT or K_H_ALT2, whose bytes are the
+ * cells (a character, then an attribute, the terminal's columns a row, layer 0's registers' size), read by the test API.
  */
 
 #include "kernel_rig.h"
@@ -40,6 +41,7 @@ namespace
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr unsigned KERNEL_HANDLES = 6; // the console's palette, font and text, and (2.10) its scrollback's
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42;
+    constexpr uint16_t K_H_ALT = 0x49, K_H_ALT2 = 0x4A; // (2.12) the terminal's second screen, by its two layouts
     constexpr unsigned COLS = 80, W = 640;
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_C = 0x06, U_D = 0x07, U_E = 0x08, U_F = 0x09, U_H = 0x0B, U_I = 0x0C, U_N = 0x11,
@@ -70,7 +72,8 @@ namespace
     struct Demo : Boot
     {
         std::shared_ptr<ooe::emu::MemoryMedia> media; // the card, its bytes the test's to read
-        uint16_t text = 0;                            // the demo's text surface
+        uint16_t text = 0;                            // the demo's text surface: the terminal's second screen
+        unsigned cols = COLS, rows = 30;              // its size (2.12: the terminal's)
 
         Demo() : Demo(card_media(DFCARD)) {}
         explicit Demo(std::shared_ptr<ooe::emu::MemoryMedia> m) : Boot(m), media(std::move(m))
@@ -85,58 +88,64 @@ namespace
             return *c;
         }
 
-        /// A demo typed at the prompt (DFDEMO, DFEDIT), and its line "name: at text=N" waited for.
+        /// The surface layer 0 shows (its MAP, the card's register $11).
+        uint16_t map() const { return static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8); }
+        /// The terminal's second screen shown: a D-Flat program's screen is up.
+        bool second() const { return map() == K_H_ALT || map() == K_H_ALT2; }
+        /// The screen's surface and size taken from layer 0's registers (MAP, and its columns and rows, $1C and $1D).
+        void screen_is()
+        {
+            text = map();
+            cols = card().peek(0x1C);
+            rows = card().peek(0x1D);
+            REQUIRE(cols >= 80);
+            REQUIRE(rows >= 30);
+        }
+
+        /// A demo typed at the prompt (DFDEMO, DFEDIT), its line "name: at text=" waited for, and its screen.
         void start(const std::string &line = "DFDEMO", const std::string &name = "dfdemo")
         {
             const unsigned long t = now();
-            const std::string at_text = name + ": at text=";
             command(*this, line);
-            REQUIRE(until(at_text));
+            REQUIRE(until(name + ": at text="));
+            REQUIRE(wait([&] { return second(); }, 15000));
             took((line + " typed to its screen up").c_str(), t);
-            REQUIRE(until("\r\n"));
-            const size_t at = out.find(at_text);
-            text = static_cast<uint16_t>(std::stoul(out.substr(at + at_text.size())));
-            CHECK(text >= 0x0100 && text <= 0x011F);
+            screen_is();
         }
 
-        /// A program that says nothing of its screen (EDIT) typed at the prompt: its text surface is the one layer 0
-        /// shows once it holds the display (the layer's map, the card's register $11).
+        /// A program that says nothing of its screen (EDIT) typed at the prompt: its screen is the terminal's second
+        /// one, once layer 0 shows it.
         void start_shown(const std::string &line)
         {
             const unsigned long t = now();
             command(*this, line);
-            const bool shown = wait([&] {
-                const unsigned h = card().peek(0x11) | card().peek(0x12) << 8;
-                return h >= 0x0100 && h <= 0x011F; // a program's surface (the kernel's are $4x; 0 while it sets up)
-            }, 15000);
-            REQUIRE(shown);
+            REQUIRE(wait([&] { return second(); }, 15000));
             took((line + " typed to its screen up").c_str(), t);
             px = 320; // (where the host's pointer starts its path: the screen's middle)
             py = 240;
-            text = static_cast<uint16_t>(card().peek(0x11) | card().peek(0x12) << 8);
-            CHECK(text >= 0x0100 && text <= 0x011F);
+            screen_is();
         }
 
         /// The cell at (x, y): its character low, its attribute high.
         uint16_t cell(unsigned x, unsigned y) const
         {
-            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, (y * COLS + x) * 2, 2);
+            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, (y * cols + x) * 2, 2);
             REQUIRE(b.size() == 2);
             return static_cast<uint16_t>(b[0] | b[1] << 8);
         }
         /// Row y's characters, as text (outside $20-$7E as '.').
         std::string row(unsigned y) const
         {
-            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, y * COLS * 2, COLS * 2);
-            REQUIRE(b.size() == COLS * 2);
+            const std::vector<uint8_t> b = rig.dp_read(VIDEO_MODULE, text, y * cols * 2, cols * 2);
+            REQUIRE(b.size() == cols * 2);
             std::string s;
-            for (unsigned x = 0; x < COLS; ++x)
+            for (unsigned x = 0; x < cols; ++x)
                 s += (b[2 * x] >= 0x20 && b[2 * x] < 0x7F) ? static_cast<char>(b[2 * x]) : '.';
             return s;
         }
         void dump() const
         {
-            for (unsigned y = 0; y < 30; ++y)
+            for (unsigned y = 0; y < rows; ++y)
                 std::printf("  %2u |%s|\n", y, row(y).c_str());
         }
 
@@ -179,7 +188,7 @@ namespace
         {
             unsigned y = 0;
             const bool got = wait([&] {
-                for (y = from; y < 30; ++y)
+                for (y = from; y < rows; ++y)
                     if (row(y).find(s) != std::string::npos)
                         return true;
                 return false;
@@ -196,7 +205,7 @@ namespace
         bool gone(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
         {
             const bool got = wait([&] {
-                for (unsigned y = from; y < 30; ++y)
+                for (unsigned y = from; y < rows; ++y)
                     if (row(y).find(s) != std::string::npos)
                         return false;
                 return true;
@@ -360,6 +369,25 @@ namespace
             s.width = 8u << ((e[7] >> 4) & 3);
             return s;
         }
+        /// (2.12, oodos#94) The text cursor, the terminal's: its column and row (the kernel's sc_col and sc_row), and
+        /// whether its cell is shown, its colours swapped (TERM.BIN's t_shown, bit 7).
+        struct Cursor
+        {
+            unsigned x = 0, y = 0;
+            bool shown = false;
+        };
+        Cursor cursor() const
+        {
+            const auto r = rig.label_long("sc_row"), c = rig.label_long("sc_col"), s = rig.label_long("t_shown");
+            REQUIRE(r.has_value());
+            REQUIRE(c.has_value());
+            REQUIRE(s.has_value());
+            Cursor k;
+            k.y = rig.peek_physical(*r);
+            k.x = rig.peek_physical(*c);
+            k.shown = (rig.peek_physical(*s) & 0x80) != 0;
+            return k;
+        }
         /// The image surface's bytes for image `image` (the card's VIDEO_SPRIMG, $40), `len` of them.
         std::vector<uint8_t> sprite_image(unsigned image, unsigned len) const
         {
@@ -377,7 +405,7 @@ namespace
             return std::vector<uint32_t>(p, p + 640 * 480);
         }
         /// Rows 0 to `rows` - 1's cells, characters and attributes, as the card holds them.
-        std::vector<uint8_t> screen(unsigned rows) const { return rig.dp_read(VIDEO_MODULE, text, 0, rows * COLS * 2); }
+        std::vector<uint8_t> screen(unsigned n) const { return rig.dp_read(VIDEO_MODULE, text, 0, n * cols * 2); }
 
         /// The left button pressed, or let go.
         void button(bool down)
@@ -484,41 +512,44 @@ TEST(alt_x_ends_the_demo_from_the_keyboard)
 }
 
 // (OODOS 2.9, the font manager's milestone 3) A D-Flat program's screen shows the console's font by its number, as the
-// font manager holds it: layer 0's TILE is the font ($0200, the built-in), and the program makes no font of its own
-// (its surfaces are its cells and its sprites' images alone). Guards the port's copy coming back: some 167 ms of every
-// D-Flat program's first screen, 4 KB of card memory and a surface. The time from the program's VID_OPEN to its layer
-// set, and to its screen up ("dfdemo: at text="), traced an instruction at a time, is said: a measurement, not a check.
+// font manager holds it: layer 0's TILE is the font ($0200, the built-in), and the program makes no font of its own.
+// (2.12, oodos#94) Its screen is the terminal's second screen, and the card holds the kernel's surfaces alone: that
+// screen and the pointer's images and table. Guards the port's copy coming back: some 167 ms of every D-Flat program's
+// first screen, 4 KB of card memory and a surface. The time from the program's first CON_SIZE to its first CON_CELLS
+// (its screen sent), and to its screen up ("dfdemo: at text="), traced an instruction at a time, is said: a
+// measurement, not a check.
 TEST(a_dflat_programs_screen_shows_the_consoles_font_by_its_number_and_makes_no_copy_of_it)
 {
-    constexpr uint16_t VID_OPEN = 0x1001, VID_LAYER = 0x1009;
+    constexpr uint16_t CON_SIZE = 0x0109, CON_CELLS = 0x010B;
     Demo m;
     command(m, "DFDEMO");
     const double hz = static_cast<double>(m.rig.cpu_hz());
     const uint64_t limit = m.rig.cycles() + m.rig.cpu_hz() * 10;
-    uint64_t opened = 0, layer = 0;
-    while (!layer && m.rig.cycles() < limit)
+    uint64_t sized = 0, sent = 0;
+    while (!sent && m.rig.cycles() < limit)
     {
         const auto &r = m.rig.regs816();
         if (r.pbr == 0 && r.pc == 0xF800)
         {
-            if (r.x == VID_OPEN && !opened)
-                opened = m.rig.cycles();
-            else if (r.x == VID_LAYER && opened)
-                layer = m.rig.cycles();
+            if (r.x == CON_SIZE && !sized)
+                sized = m.rig.cycles();
+            else if (r.x == CON_CELLS && sized)
+                sent = m.rig.cycles();
         }
         m.rig.run(1);
     }
-    REQUIRE(opened != 0);
-    REQUIRE(layer != 0);
+    REQUIRE(sized != 0);
+    REQUIRE(sent != 0);
     REQUIRE(m.until("dfdemo: at text="));
     const uint64_t up = m.rig.cycles();
-    std::printf("  DFDEMO's first screen: VID_OPEN to its layer set %.1f ms, to its screen up (within 16 ms) %.1f ms "
-                "of the machine's\n",
-                static_cast<double>(layer - opened) * 1000.0 / hz, static_cast<double>(up - opened) * 1000.0 / hz);
-    m.text = static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8);
+    std::printf("  DFDEMO's first screen: CON_SIZE to its cells sent %.1f ms, to its screen up %.1f ms of the "
+                "machine's\n",
+                static_cast<double>(sent - sized) * 1000.0 / hz, static_cast<double>(up - sized) * 1000.0 / hz);
+    REQUIRE(m.wait([&] { return m.second(); }));
+    m.screen_is();
     REQUIRE(m.row_has(1, "File"));
     CHECK((m.card().peek(0x13) | m.card().peek(0x14) << 8) == K_H_FONT);
-    CHECK(m.card().handles() == KERNEL_HANDLES + 4); // its cells and sprites' images, the display's palette, sprites
+    CHECK(m.card().handles() == KERNEL_HANDLES + 3); // the second screen, the pointer's images and its table
     m.alt(U_X);
     REQUIRE(m.until("dfdemo: done\r\n"));
     REQUIRE(prompt(m));
@@ -667,7 +698,8 @@ TEST(the_editor_asks_before_changed_text_is_lost)
 
 // Guards D-Flat closed and opened again, as a program running a child does (the BASIC IDE running OOBASIC): the port's
 // note of what the sprites showed outlived the display they were on, so the new display's cursor and pointer weren't
-// drawn until they moved (or the program hid and showed them itself).
+// drawn until they moved (or the program hid and showed them itself). (2.12) The cursor and the pointer are the
+// terminal's, which the child's end reset.
 TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
 {
     Demo m;
@@ -676,7 +708,8 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     m.to(40, 15);
     const unsigned px = 40 * 8 + 4, py = 15 * 16 + 8;
     REQUIRE(m.wait([&] { return m.sprite(0).x == px && m.sprite(0).y == py && m.sprite(0).depth == 3; }, 2000));
-    const Demo::Sprite c0 = m.sprite(1); // the cursor, where the edit box has it
+    REQUIRE(m.wait([&] { return m.cursor().shown; }, 2000));
+    const Demo::Cursor c0 = m.cursor(); // the cursor, where the edit box has it
 
     // File, Run ECHO: the screen given up, ECHO.816 run with the console's keys, the screen taken again.
     m.alt(U_F);
@@ -693,23 +726,21 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     // than a blink.
     const unsigned long t = m.now();
     const bool both = m.wait([&] {
-        const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
-        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
+        const Demo::Sprite p = m.sprite(0);
+        const Demo::Cursor c = m.cursor();
+        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.shown;
     }, 200);
-    const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
+    const Demo::Sprite p = m.sprite(0);
+    const Demo::Cursor c = m.cursor();
     if (!both)
-        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
-                    m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
+        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u)%s\n", m.now() - t, p.x,
+                    p.y, p.depth, c.x, c.y, c.shown ? "" : " hidden");
     CHECK(both);
     CHECK(m.pixel(px + 1, py + 2, 0xFFF)); // the pointer: white inside its black edge
     CHECK(m.pixel(px, py + 2, 0x000));
-    unsigned fg = (m.cell(c0.x / 8, c0.y / 16) >> 8) & 0x0F;
-    const std::vector<uint8_t> img = m.sprite_image(c.image, 128);
-    REQUIRE(img.size() == 128);
-    unsigned ink = 0;
-    for (uint8_t b : img)
-        ink = b ? b : ink;
-    CHECK(ink == (fg ? fg : 16)); // (black as the port's palette entry 16)
+    // The cursor's cell: the text's colours (its neighbour's) swapped.
+    const unsigned text = (m.cell(c0.x + 1, c0.y) >> 8) & 0xFF;
+    CHECK(((m.cell(c0.x, c0.y) >> 8) & 0xFF) == (((text >> 4) | (text << 4)) & 0xFF));
 
     m.alt(U_X);
     REQUIRE(m.until("dfedit: done\r\n"));
@@ -718,16 +749,15 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
 
 // Guards D-Flat's return from a child being quick, with the screen as it was. Coming back cost some 460 ms each time
 // (the BASIC IDE's every run, F5): the port made its font again from the console's glyphs a byte at a time, drew its
-// sprites' images and set every cell blank, before the program repainted every cell. The port now keeps its surfaces
-// (VID_CLOSE keeps a program's surfaces for its next VID_OPEN), so the font, the images and the cells are there again
-// at once, and only the program's repaint is left. Traced an instruction at a time from the child's last key: from
-// DFEDIT's VID_OPEN (dfp_open, just after PROC_RUN comes back) to its CON_WRITE of "dfedit: back" (after its
-// repaint, SHOW_WINDOW), within a bound, the time said; and the cells, the layer's font and the sprites' images byte
-// for byte as before.
+// sprites' images and set every cell blank, before the program repainted every cell. The port keeps its cells (2.12:
+// in the program's memory, sent to the terminal's second screen by CON_CELLS), so the screen is there again at once.
+// Traced an instruction at a time from the child's last key: from DFEDIT's CON_SIZE (dfp_open, just after PROC_RUN
+// comes back) to its first CON_CELLS, within a bound, the time said; and the cells, the layer's font and the pointer's
+// images byte for byte as before.
 TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_as_they_were)
 {
     constexpr double BOUND_MS = 250.0;
-    constexpr uint16_t VID_OPEN = 0x1001, CON_WRITE = 0x0103;
+    constexpr uint16_t CON_SIZE = 0x0109, CON_CELLS = 0x010B;
     Demo m;
     m.start("DFEDIT", "dfedit");
     REQUIRE(m.row_has(2, "Untitled"));
@@ -757,9 +787,9 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
         const auto &r = m.rig.regs816();
         if (r.pbr == 0 && r.pc == 0xF800)
         {
-            if (r.x == VID_OPEN && !opened)
+            if (r.x == CON_SIZE && !opened)
                 opened = m.rig.cycles();
-            else if (r.x == CON_WRITE && opened)
+            else if (r.x == CON_CELLS && opened)
                 back = m.rig.cycles();
         }
         m.rig.run(1);
@@ -767,11 +797,13 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     REQUIRE(opened != 0);
     REQUIRE(back != 0);
     const double took = static_cast<double>(back - opened) * 1000.0 / hz;
-    std::printf("  DFEDIT's return from its child, VID_OPEN to repainted: %.1f ms of the machine's\n", took);
+    std::printf("  DFEDIT's return from its child, its screen taken (CON_SIZE) to its cells sent: %.1f ms of the "
+                "machine's\n", took);
     CHECK(took <= BOUND_MS);
     REQUIRE(m.until("dfedit: back 0\r\n"));
 
-    m.text = static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8);
+    REQUIRE(m.wait([&] { return m.second(); }));
+    m.screen_is();
     const std::vector<uint8_t> after = m.screen(30);
     if (after != cells)
     {
@@ -1207,8 +1239,8 @@ static void at_prompt(Demo &m, const std::string &line)
     REQUIRE(prompt(m));
 }
 
-// The Font list lists the console's font first, marked, then each family with an 8x16 font, in name order (not
-// Gohufont's 8x14 or Fixed's 8x13); a font chosen there is shown at once (layer 0's TILE, its glyphs the file's), Save
+// The Font list lists the console's font first, marked, then (2.12, oodos#94: the screen follows any font's cell) each
+// family's each size, in name order; a font chosen there is shown at once (layer 0's TILE, its glyphs the file's), Save
 // options writes it to OPTIONS.TXT in the bundle, the console keeps its own font when EDIT ends, and the next EDIT
 // starts in it. The console's entry chosen again follows the console, saved as an empty FONT=; and with nothing chosen
 // EDIT shows whatever FONT made the console's. Guards the choice lost at a restart, the wrong font shown, and the
@@ -1220,14 +1252,15 @@ TEST(edit_shows_the_font_chosen_in_display_saves_it_in_options_txt_and_starts_in
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     CHECK(screen_font(m) == K_H_FONT);
     const unsigned fy = display_dialog(m);
-    const unsigned cy = m.find("OO Term (console)", fy), sy = m.find("Spleen", fy), vy = m.find("VGA", fy);
-    CHECK(cy < sy);
-    CHECK(sy < vy);
-    CHECK(m.gone("Gohufont", fy));
-    CHECK(m.gone("Fixed", fy));
-    // Alt+F to the list, Down to Spleen, Enter: chosen, the dialog closed by OK, the screen in Spleen at once.
+    const unsigned cy = m.find("OO Term 8x16 (consol", fy);
+    // (the list shows four: the others in name order, a family's each size, Fixed's smallest before its larger)
+    const unsigned fx = m.find("Fixed 4x6", fy);
+    CHECK(cy < fx);
+    CHECK(m.find("Fixed 5x7", fy) == fx + 1);
+    // Alt+F to the list, s to Spleen 8x16, Enter: chosen, the dialog closed by OK, the screen in Spleen at once.
     m.alt(U_F);
-    m.key(0x51); // Down
+    m.with(U_LSHIFT, U_S); // (Caps Lock is on: Shift gives 's', the list's jump)
+    REQUIRE(m.find("Spleen 8x16", fy) > fy);
     m.key(U_ENTER);
     REQUIRE(m.gone("Font:", 2));
     const uint16_t spleen = screen_font_now(m, K_H_FONT, true);
@@ -1290,12 +1323,12 @@ TEST(edit_falls_back_to_the_consoles_font_without_a_word_when_its_saved_font_is_
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     CHECK(screen_font(m) == K_H_FONT);
     CHECK(m.gone("Error", 2));
-    // Chosen in the list (the console's, Spleen, Spoilt, VGA): refused, said, and the screen as it was.
+    // Chosen in the list (Spleen 8x16, then Spoilt 8x16): refused, said, and the screen as it was.
     const unsigned fy = display_dialog(m);
-    CHECK(m.find("Spoilt", fy) > m.find("Spleen", fy));
     m.alt(U_F);
-    m.key(0x51); // Down
-    m.key(0x51);
+    m.with(U_LSHIFT, U_S);
+    m.with(U_LSHIFT, U_S);
+    CHECK(m.find("Spoilt 8x16", fy) > m.find("Spleen 8x16", fy));
     m.key(U_ENTER);
     m.find("can't be shown", 2);
     m.key(U_ENTER);
@@ -1463,8 +1496,9 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
 }
 
 // Guards the text cursor drawn in light grey whatever the text's colours: on EDIT's black on light grey it couldn't be
-// seen, and as an opaque block in insert mode it hid the character under it.
-TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_it)
+// seen, and as an opaque block in insert mode it hid the character under it. (2.12, oodos#94) The cursor is the
+// terminal's: its cell, the character kept, in the text's colours swapped.
+TEST(edit_shows_its_cursor_in_the_texts_colours_swapped_over_the_character_under_it)
 {
     Demo m;
     unsigned first = 0, status = 0;
@@ -1473,33 +1507,15 @@ TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_i
     m.key(0x51);
     REQUIRE(m.row_has(status, "Line:    2"));
     const unsigned cx = m.col(first + 1, "D-Flat"), cy = first + 1;
-    REQUIRE(m.wait([&] { return m.sprite(1).x == cx * 8 && m.sprite(1).y == cy * 16; }, 2000));
-    // The rows its shape covers: its image's rows that are drawn.
-    const std::vector<uint8_t> img = m.sprite_image(m.sprite(1).image, 128);
-    REQUIRE(img.size() == 128);
-    std::vector<unsigned> rows;
-    for (unsigned r = 0; r < 16; ++r)
-        if (img[r * 8])
-            rows.push_back(r);
-    REQUIRE(!rows.empty());
-
-    // Frames a little under half a blink apart, over two blinks: in one at least, every pixel of those rows of the cell
-    // differs from the cell's background (the cursor, seen); in one at least, some do and some don't (the "D", seen).
-    bool cursor = false, character = false;
-    for (int i = 0; i < 7; ++i)
-    {
-        const std::vector<uint32_t> f = m.frame();
-        const uint32_t bg = f[(cy * 16) * 640 + cx * 8]; // (the cell's top row: blank in the font, and no cursor)
-        unsigned ink = 0, all = 0;
-        for (unsigned r : rows)
-            for (unsigned x = 0; x < 8; ++x, ++all)
-                ink += f[(cy * 16 + r) * 640 + cx * 8 + x] != bg;
-        cursor = cursor || ink == all;
-        character = character || (ink > 0 && ink < all);
-        m.rig.run_for(ms(90));
-    }
-    CHECK(cursor);
-    CHECK(character);
+    const uint8_t text = static_cast<uint8_t>(m.cell(cx + 1, cy) >> 8); // the text's colours, beside it
+    const uint8_t swapped = static_cast<uint8_t>((text >> 4) | (text << 4));
+    const bool shown = m.wait([&] { return m.cell(cx, cy) == ('D' | swapped << 8); }, 2000);
+    if (!shown)
+        std::printf("  the cursor's cell is %04X, the text's colours %02X\n", m.cell(cx, cy), text);
+    CHECK(shown);
+    // Right: the cursor on, the "D" in the text's colours again.
+    m.key(0x4F);
+    CHECK(m.wait([&] { return m.cell(cx, cy) == ('D' | text << 8); }, 2000));
 
     m.alt(U_X);
     REQUIRE(prompt(m));
@@ -1747,22 +1763,24 @@ TEST(edit_s_all_help_runs_help_and_comes_back_and_a_link_to_another_book_is_plai
     m.find("Hello from the OO-2.", 2);
     m.alt(U_H);
     m.find("All help...");
-    // HELP's screen is its own surface: the one the card shows (its register $11) while HELP runs.
-    const uint16_t edit_text = m.text;
-    const auto shown = [&] { return static_cast<uint16_t>(m.card().peek(0x11) | m.card().peek(0x12) << 8); };
+    // (2.12) HELP's screen and EDIT's are each the terminal's second screen, in turn: told apart by row 0.
+    const auto up = [&](const char *row0) {
+        return m.wait([&] {
+            if (!m.second())
+                return false;
+            m.text = m.map();
+            return m.row(0).find(row0) != std::string::npos;
+        }, 15000);
+    };
     const unsigned long t = m.now();
     m.key(U_L);
-    REQUIRE(m.wait([&] { return shown() != edit_text && shown() >= 0x0100 && shown() <= 0x011F; }, 15000));
-    m.text = shown();
-    REQUIRE(m.row_has(0, " HELP  .  Index", 15000));
+    REQUIRE(up(" HELP  .  Index"));
     m.find("OODOS  the system");
     m.find("EDIT   the editor");
     m.took("All help... to HELP's index", t);
     const unsigned long back = m.now();
     m.key(U_ESC);
-    REQUIRE(m.wait([&] { return shown() == edit_text; }, 15000));
-    m.text = edit_text;
-    REQUIRE(m.row_has(0, "Edit 1.0"));
+    REQUIRE(up("Edit 1.0"));
     m.find("Hello from the OO-2.", 2);
     m.took("Esc in HELP to EDIT's screen again", back);
     m.type("Z");
@@ -1894,14 +1912,14 @@ TEST(edit_undoes_a_run_of_backspace_or_del_and_a_block_typed_over_as_one_step_wi
     for (int i = 0; i < 6; ++i)
         m.key(U_RIGHT);
     const unsigned x = m.col(first, "from");
-    const uint8_t plain = static_cast<uint8_t>(m.cell(x, first) >> 8);
+    const uint8_t plain = static_cast<uint8_t>(m.cell(x + 1, first) >> 8); // (not the cursor's cell: x's, swapped)
     shifted(m, U_RIGHT, 4);
     m.type("to");
     REQUIRE(m.row_has(first, "Hello to the OO-2."));
     undo(m);
     REQUIRE(m.row_has(first, "Hello from the OO-2."));
     // The block marked again: its cells in the block's colours, the cell after it not.
-    const uint8_t marked = static_cast<uint8_t>(m.cell(x, first) >> 8);
+    const uint8_t marked = static_cast<uint8_t>(m.cell(x + 1, first) >> 8);
     if (marked == plain)
         std::printf("  'from' is in %02X after Undo, as it was unmarked\n", marked);
     CHECK(marked != plain);
@@ -3500,9 +3518,10 @@ TEST(edit_refuses_with_a_message_a_file_too_large_by_its_size_or_its_tabs_expand
 
 // Guards EDIT asleep while nothing happens (hw/future/input-wait.md). Before OODOS 2.7 the port's idle only yielded the
 // CPU, so EDIT with nothing to do kept it busy. Now it sleeps in IN_WAIT until an event, D-Flat's next timer or the
-// cursor's next blink: left alone 2 s, the CPU idles most of the time, and the cursor still blinks and the status
-// line's clock still ticks. The CPU's idle share is said (sampled every 250 us: k_cur 0, its idle context).
-TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its_clock)
+// cursor's next blink: left alone 2 s, the CPU idles most of the time, and the status line's clock still ticks. The
+// CPU's idle share is said (sampled every 250 us: k_cur 0, its idle context). (2.12, oodos#94: the cursor is the
+// terminal's, which doesn't blink; it stays shown.)
+TEST(edit_sleeps_while_nothing_happens_and_still_ticks_its_clock_its_cursor_shown)
 {
     Demo m;
     unsigned first = 0, status = 0;
@@ -3510,8 +3529,7 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
     m.rig.run_for(ms(500));
     const auto cur = m.rig.label_long("k_cur");
     REQUIRE(cur.has_value());
-    unsigned idle = 0, samples = 0, blinks = 0, ticks = 0;
-    unsigned depth = m.sprite(1).depth;
+    unsigned idle = 0, samples = 0, hidden = 0, ticks = 0;
     std::string clock = m.row(status).substr(COLS - 8);
     for (unsigned t = 0; t < 2000; t += 10)
     {
@@ -3521,17 +3539,15 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
             ++samples;
             idle += m.word(*cur) == 0;
         }
-        const unsigned d = m.sprite(1).depth;
-        blinks += d != depth;
-        depth = d;
+        hidden += !m.cursor().shown;
         const std::string c = m.row(status).substr(COLS - 8);
         ticks += c != clock;
         clock = c;
     }
-    std::printf("  EDIT left alone 2 s: the CPU idle %.1f%% of the time (%u samples); the cursor changed %u times, the "
-                "clock %u\n", 100.0 * idle / samples, samples, blinks, ticks);
+    std::printf("  EDIT left alone 2 s: the CPU idle %.1f%% of the time (%u samples); the clock changed %u times\n",
+                100.0 * idle / samples, samples, ticks);
     CHECK(idle * 2 > samples); // asleep most of the time (yielding, it was never idle)
-    CHECK(blinks >= 4);        // 270 ms shown, 270 hidden: some 7 changes in 2 s
+    CHECK(hidden == 0);        // the cursor shown throughout
     CHECK(ticks >= 1);         // the clock's colon, each second
     m.alt(U_X);
     REQUIRE(prompt(m));
@@ -3552,10 +3568,10 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     const double hz = static_cast<double>(m.rig.cpu_hz());
-    // The cursor's column, from the sprite: shown (depth 3) on the first file row, or -1.
+    // The cursor's column: shown on the first file row, or -1.
     auto cursor_col = [&]() -> int {
-        const Demo::Sprite c = m.sprite(1);
-        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
+        const Demo::Cursor c = m.cursor();
+        return c.shown && c.y == first ? static_cast<int>(c.x) : -1;
     };
     m.rig.run_for(ms(500));
     REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
@@ -3659,8 +3675,8 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
     const double hz = static_cast<double>(m.rig.cpu_hz());
     auto now_ms = [&] { return static_cast<double>(m.rig.cycles()) * 1000.0 / hz; };
     auto cursor_col = [&]() -> int {
-        const Demo::Sprite c = m.sprite(1);
-        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
+        const Demo::Cursor c = m.cursor();
+        return c.shown && c.y == first ? static_cast<int>(c.x) : -1;
     };
     // The clock's colon, which it shows and hides by turns, one each CLOCKTICK ("12:34pm").
     auto colon = [&]() -> char {

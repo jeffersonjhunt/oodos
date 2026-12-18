@@ -475,7 +475,7 @@ static int say(const char *s)
         return 0;
     out(s);
     pnl();
-    for (; n > 80u; n -= 80u)
+    for (; n > scr_cols(); n -= scr_cols())
         plines++;
     return 1;
 }

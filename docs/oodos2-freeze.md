@@ -180,6 +180,16 @@ draws in the console's font in 8 x 16 cells, as DRAWTEXT's font 0 does, still ca
 too (OO Term 8 x 14: 80 x 34, where to 2.11 it showed 30 rows with a gap under each). A program that takes the display
 (`VID_OPEN`) gets the 80 x 30 text layer of 2.11, whatever the console's font.
 
+**The console group's interface 7, from 2.12** (an addition: oodos#94, the plan's T3, EDIT and HELP on the terminal;
+the owner's decisions of 2026-12-17). Added: [`$010C CON_POINTER`](oodos2-programmers-guide/03-function-reference.md#os-010c),
+the mouse's pointer drawn by the terminal, an arrow or an hourglass, or hidden, at a place in pixels (os.inc's `CPB_`
+and `CPS_`, os.h's `struct con_pointer`), with its C wrapper `con_pointer`; and to the
+[escape codes](oodos2-programmers-guide/03-function-reference.md#escape-codes) the scrolling region (`ESC [ t ; b r`),
+`ESC D` and `ESC M`, rows put in and taken out (`ESC [ n L`, `M`), characters put in, taken out and erased
+(`ESC [ n @`, `P`, `X`), and the second screen (`ESC [ ? 1049 h`, `l`), each of which 2.11 read and dropped.
+**What stays:** every existing call's numbers, registers, results and errors; the foreground program's end resets
+the region and the second screen with the colours, and hides the pointer.
+
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program
 chooses one. Added: a meaning for [`VID_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1001)'s A,

@@ -219,6 +219,38 @@ static void PostEvent(MESSAGE event, int p1, int p2)
     }
 }
 
+#ifdef OODOS2
+/* (the OO-2's port, 2.12) The terminal's size changed (a font chosen, the
+   terminal's mode): the application laid out again at the new size, its
+   maximized windows with it (normal.c's SIZE), the others moved back on the
+   screen where they fall off it, and the mouse's travel the new screen's */
+static void near newlayout(void)
+{
+    WINDOW cwnd;
+    int x, y;
+
+    set_mousetravel(0, SCREENWIDTH-1, 0, SCREENHEIGHT-1);
+    if (ApplicationWindow == NULL)
+        return;
+    SendMessage(ApplicationWindow, SIZE, (PARAM) SCREENWIDTH-1,
+        (PARAM) SCREENHEIGHT-1);
+    for (cwnd = FirstWindow(ApplicationWindow); cwnd != NULL;
+            cwnd = NextWindow(cwnd))    {
+        if (cwnd->condition == ISMAXIMIZED || GetClass(cwnd) == MENUBAR ||
+                GetClass(cwnd) == STATUSBAR)
+            continue;
+        x = GetLeft(cwnd);
+        y = GetTop(cwnd);
+        if (GetRight(cwnd) > SCREENWIDTH-1)
+            x = max(0, SCREENWIDTH-WindowWidth(cwnd));
+        if (GetBottom(cwnd) > SCREENHEIGHT-2)
+            y = max(1, SCREENHEIGHT-1-WindowHeight(cwnd));
+        if (x != GetLeft(cwnd) || y != GetTop(cwnd))
+            SendMessage(cwnd, MOVE, (PARAM) x, (PARAM) y);
+    }
+}
+#endif
+
 /* ------ collect mouse, clock, and keyboard events ----- */
 static void near collect_events(void)
 {
@@ -234,6 +266,8 @@ static void near collect_events(void)
     /* (the OO-2's port) the input device's events taken in, the timers counted */
     dfp_poll();
     counttimers();
+    if (dfp_newsize())
+        newlayout();
 #endif
     /* -------- test for a clock event (one/second) ------- */
     if (timed_out(clocktimer))    {

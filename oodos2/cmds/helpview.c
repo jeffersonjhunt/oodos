@@ -7,7 +7,7 @@
  *   help"), and the chosen one's pages: its topics by title, then the pages named by a word in capitals (the
  *   system's commands, Basic's keywords) in columns. Tab moves between the panes; a letter typed jumps.
  * - A page: row 0 the book and the page's title, and its Prev and Next (Alt+P, Alt+N) or how far it is scrolled;
- *   rows 1-28 the page; row 29 the keys. Its links (Tab, Shift+Tab, Enter or a click) go to a page of the book or of
+ *   the rows below it the page; the last row the keys. Its links (Tab, Shift+Tab, Enter or a click) go to a page of the book or of
  *   another (<BOOK/name>); a definition opens in a small box until a key. Back (Backspace, Alt+B) returns, 100 deep,
  *   across books. A page of a book other than the system's ends with links to its contents and the index.
  * - The pick list, for a word several books have (HELP DELETE), the system's book first; Esc leaves HELP.
@@ -16,6 +16,11 @@
  *
  * A book's table and extension block are read whole the first time it is needed (one read each), and every lookup
  * is in memory from then on; a page is decoded once into a buffer and the screen drawn from a copy of its cells.
+ *
+ * (OODOS 2.12, oodos issue 94) The screen is the terminal's, its size the terminal's (80 x 30 at least), read again
+ * when it changes (a font, the terminal's mode). A page's text is as its book has it at 80 columns; wider, its
+ * paragraphs are filled again to the width, ten columns in from the right as at 80, its tables and code lines as they
+ * are (reflow).
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). */
 #include <string.h>
@@ -26,6 +31,8 @@
 /* ---- the port layer's calls (oodos2/dflat/port), declared here: D-Flat's headers aren't HELP's ---- */
 int dfp_open(void);
 void dfp_close(void);
+int dfp_newsize(void);
+extern int dfp_cols, dfp_rows;          /* the terminal's size (oo2screen.c) */
 void dfp_toscreen(const void *bf, unsigned off, unsigned len);
 void dfp_poll(void);
 void dfp_idle(void);
@@ -59,17 +66,41 @@ int dfp_timer_ticks(void)
 #define A_BOXSEL 0x1Fu
 #define A_SHADOW 0x08u                  /* dark grey on black */
 
-#define ROWS     28u                    /* a page's rows on the screen */
+static unsigned W = 80, H = 30;         /* the screen's columns and rows: the terminal's */
+#define ROWS     (H - 2u)               /* a page's rows on the screen */
+#define LASTCOL  (W - 1u)
+#define KEYROW   (H - 1u)               /* the keys' row */
+#define BOOK_W   70u                    /* a book's lines at most (mkhelp.py's), filled again only if wider */
 #define P_INDEX  0xFFu                  /* a place that is the index */
 #define P_PICK   0xFEu                  /* ... the pick list */
 
 /* ---- the screen: a copy of its cells, drawn into, then sent whole ---- */
 
-static unsigned char scr[30u * 160u];
+static unsigned char *scr, *under;      /* the cells; the find line's copy of what is under it */
+
+/* The cells for the terminal's size, now: 1, or 0 if there is no memory for them (those before kept). */
+static int screen_size(void)
+{
+    unsigned n = (unsigned)dfp_cols * (unsigned)dfp_rows * 2u;
+    unsigned char *a = malloc(n), *b = malloc(n);
+
+    if (a == NULL || b == NULL) {
+        free(a);
+        free(b);
+        return scr != NULL;
+    }
+    free(scr);
+    free(under);
+    scr = a;
+    under = b;
+    W = (unsigned)dfp_cols;
+    H = (unsigned)dfp_rows;
+    return 1;
+}
 
 static unsigned char *at(unsigned x, unsigned y)
 {
-    return scr + y * 160u + x * 2u;
+    return scr + (y * W + x) * 2u;
 }
 
 /* Up to n characters of s at (x, y), in a. */
@@ -77,7 +108,7 @@ static void putn(unsigned x, unsigned y, const char *s, unsigned n, unsigned a)
 {
     unsigned char *c = at(x, y);
 
-    for (; n && *s && x < 80u; n--, x++, c += 2) {
+    for (; n && *s && x < W; n--, x++, c += 2) {
         c[0] = (unsigned char)*s++;
         c[1] = (unsigned char)a;
     }
@@ -93,7 +124,7 @@ static void fill(unsigned x0, unsigned x1, unsigned y, unsigned ch, unsigned a)
 {
     unsigned char *c = at(x0, y);
 
-    for (; x0 < x1 && x0 < 80u; x0++, c += 2) {
+    for (; x0 < x1 && x0 < W; x0++, c += 2) {
         c[0] = (unsigned char)ch;
         c[1] = (unsigned char)a;
     }
@@ -104,13 +135,13 @@ static void tint(unsigned x0, unsigned x1, unsigned y, unsigned a)
 {
     unsigned char *c = at(x0, y);
 
-    for (; x0 < x1 && x0 < 80u; x0++, c += 2)
+    for (; x0 < x1 && x0 < W; x0++, c += 2)
         c[1] = (unsigned char)a;
 }
 
 static void flush(void)
 {
-    dfp_toscreen(scr, 0, sizeof scr);
+    dfp_toscreen(scr, 0, W * H * 2u);
 }
 
 /* A box from (x0, y0) to (x1, y1), its title in its top edge, a blank inside. */
@@ -143,9 +174,9 @@ static void shadow(unsigned x0, unsigned y0, unsigned x1, unsigned y1)
 {
     unsigned y;
 
-    for (y = y0 + 1; y <= y1 + 1 && y < 29u; y++)
+    for (y = y0 + 1; y <= y1 + 1 && y < KEYROW; y++)
         tint(x1 + 1, x1 + 3, y, A_SHADOW);
-    if (y1 + 1 < 29u)
+    if (y1 + 1 < KEYROW)
         tint(x0 + 2, x1 + 3, y1 + 1, A_SHADOW);
 }
 
@@ -154,21 +185,21 @@ static void title_row(const char *left, const char *right)
 {
     unsigned n = slen(right);
 
-    fill(0, 80, 0, ' ', A_TITLE);
-    putn(0, 0, left, n + 3 < 79u ? 79u - n - 3 : 0, A_TITLE);
-    put(79 - n, 0, right, A_TITLE);
+    fill(0, W, 0, ' ', A_TITLE);
+    putn(0, 0, left, n + 3 < LASTCOL ? LASTCOL - n - 3 : 0, A_TITLE);
+    put(LASTCOL - n, 0, right, A_TITLE);
 }
 
-/* Row 29: each key in red, then what it does. */
+/* The last row: each key in red, then what it does. */
 static void keyline(const char *const *k)
 {
     unsigned x = 1;
 
-    fill(0, 80, 29, ' ', A_KEYS);
+    fill(0, W, KEYROW, ' ', A_KEYS);
     for (; *k; k += 2) {
-        put(x, 29, k[0], A_HOT);
+        put(x, KEYROW, k[0], A_HOT);
         x += slen(k[0]) + 1;
-        put(x, 29, k[1], A_KEYS);
+        put(x, KEYROW, k[1], A_KEYS);
         x += slen(k[1]) + 1;
     }
 }
@@ -575,6 +606,127 @@ static int heading(unsigned i)
     return words <= 3;
 }
 
+/* ---- a page's paragraphs filled again to the screen's width (2.12) ---- */
+
+/* A book's lines are filled to BOOK_W columns (mkhelp.py's limit): a line of text broke there because its next line's
+ * first word didn't fit. So line i runs on into line i + 1 when both are text (neither empty nor starting with a
+ * blank, as a table's rows, a list's run-on lines and a folded code line do) and i's length, a blank and i + 1's first
+ * word pass BOOK_W. The title (line 0) and the line after it are left as they are. */
+static int runs_on(unsigned i)
+{
+    const char *a = pg + pgoff[i], *b;
+    unsigned n = pglen[i], m, k;
+
+    if (i < 2 || i + 1 >= nlines || !n || a[0] == ' ')
+        return 0;
+    b = pg + pgoff[i + 1];
+    m = pglen[i + 1];
+    if (!m || b[0] == ' ')
+        return 0;
+    for (k = 0; k < m && b[k] != ' '; k++)
+        ;
+    return n + 1 + k > BOOK_W;
+}
+
+static char rf_pg[PG_BYTES];            /* the lines filled again, then copied back to pg */
+static unsigned rf_off[PG_LINES];
+static unsigned char rf_len[PG_LINES];
+static char rf_para[1024];              /* a paragraph's lines, joined by a blank */
+static unsigned rf_pos[LINKS];          /* a link's place in rf_para */
+static unsigned rf_new[LINKS];          /* its line, filled again */
+static unsigned char rf_done[LINKS];    /* 0 not yet, 1 in the paragraph being filled, 2 placed */
+static unsigned rf_n, rf_used;
+
+static void rf_line(const char *t, unsigned n)
+{
+    if (rf_n >= PG_LINES || rf_used + n > PG_BYTES)
+        return;
+    rf_off[rf_n] = rf_used;
+    rf_len[rf_n] = (unsigned char)n;
+    memcpy(rf_pg + rf_used, t, n);
+    rf_used += n;
+    rf_n++;
+}
+
+/* 1 if place k of the paragraph is inside one of its links (a link isn't broken across lines). */
+static int in_link(unsigned k)
+{
+    unsigned i;
+
+    for (i = 0; i < nlinks; i++)
+        if (rf_done[i] == 1 && k > rf_pos[i] && k < rf_pos[i] + links[i].len)
+            return 1;
+    return 0;
+}
+
+/* The page's paragraphs filled to w columns, their links moved with their words; nothing changes at BOOK_W or less,
+ * or for a page with no paragraph that runs on. */
+static void reflow(unsigned w)
+{
+    unsigned i, e, k, p, at, brk, n = 0;
+
+    if (w <= BOOK_W)
+        return;
+    rf_n = rf_used = 0;
+    memset(rf_done, 0, sizeof rf_done);
+    for (i = 0; i < nlines; i = e + 1) {
+        for (e = i, p = 0; runs_on(e); e++)
+            p += pglen[e] + 1u;
+        p += pglen[e];
+        if (e == i || p > sizeof rf_para) {         /* a line as it is, or lines too many to join */
+            for (k = i; k <= e; k++) {
+                for (n = 0; n < nlinks; n++)
+                    if (!rf_done[n] && links[n].line == k) {
+                        rf_new[n] = rf_n;
+                        rf_done[n] = 2;
+                    }
+                rf_line(pg + pgoff[k], pglen[k]);
+            }
+            continue;
+        }
+        for (k = i, p = 0; k <= e; k++) {           /* joined, each link's place in the whole */
+            for (n = 0; n < nlinks; n++)
+                if (!rf_done[n] && links[n].line == k) {
+                    rf_pos[n] = p + links[n].col;
+                    rf_done[n] = 1;
+                }
+            memcpy(rf_para + p, pg + pgoff[k], pglen[k]);
+            p += pglen[k];
+            if (k < e)
+                rf_para[p++] = ' ';
+        }
+        for (at = 0; at < p;) {                     /* then broken at the last blank that fits */
+            brk = p;
+            if (p - at > w) {
+                for (brk = at + w; brk > at && (rf_para[brk] != ' ' || in_link(brk)); brk--)
+                    ;
+                if (brk == at)                      /* (a word wider than the line: broken at its end) */
+                    for (brk = at + w; brk < p && rf_para[brk] != ' '; brk++)
+                        ;
+            }
+            if (brk - at > 255u)
+                brk = at + 255u;
+            for (n = 0; n < nlinks; n++)
+                if (rf_done[n] == 1 && rf_pos[n] >= at && rf_pos[n] < brk) {
+                    links[n].col = (unsigned char)(rf_pos[n] - at);
+                    rf_new[n] = rf_n;
+                    rf_done[n] = 2;
+                }
+            rf_line(rf_para + at, brk - at);
+            for (at = brk; at < p && rf_para[at] == ' '; at++)
+                ;
+        }
+    }
+    for (n = 0; n < nlinks; n++)
+        if (rf_done[n] == 2)
+            links[n].line = rf_new[n];
+    memcpy(pg, rf_pg, rf_used);
+    memcpy(pgoff, rf_off, rf_n * sizeof rf_off[0]);
+    memcpy(pglen, rf_len, rf_n);
+    pgused = rf_used;
+    nlines = rf_n;
+}
+
 /* Book b's page p decoded into the page: 1, or 0 if it can't be read. */
 static int open_page(unsigned b, unsigned p)
 {
@@ -589,6 +741,7 @@ static int open_page(unsigned b, unsigned p)
         nlines = pgused = nlinks = 0;
         add_shown("(This page can't be read.)", 26);
     }
+    reflow(W - 10u);                    /* (at 80 columns, 70: as the book has it) */
     while (nlines > 2 && !pglen[nlines - 1])
         nlines--;
     if (is_sys(b) && p == books[b].start && nlines > 2) {
@@ -684,14 +837,28 @@ static void using_help(void)
 
 /* ---- the events: a key, or a click (the left button let go) at a cell ---- */
 
+static unsigned max_top(void);
+
 #define EV_KEY   1
 #define EV_CLICK 2
+#define EV_SIZE  3                      /* the screen's size changed: drawn again (ev_key 0) */
 static int ev_key, ev_x, ev_y;
 
 static int event(void)
 {
     for (;;) {
         dfp_poll();
+        if (dfp_newsize()) {
+            ev_key = 0;
+            screen_size();
+            if (here.book < nbooks && open_page(here.book, here.page)) {
+                if (here.top > max_top())
+                    here.top = max_top();
+                if (here.sel >= (int)nlinks)
+                    here.sel = -1;
+            }
+            return EV_SIZE;
+        }
         if (keyhit()) {
             ev_key = getkey();
             return EV_KEY;
@@ -754,7 +921,7 @@ static void define(const struct link *l, unsigned b, int p, unsigned row)
             w = dlen[i];
     w += 4;                             /* the box: its edges and a blank each side */
     h = ndl + 5;                        /* its edges, the text, a blank, "Any key: back", a blank */
-    x0 = (80 - w) / 2;
+    x0 = (W - w) / 2;
     y0 = row + 1;
     if (y0 + h - 1 > ROWS)
         y0 = row > h ? row - h : 1;
@@ -862,20 +1029,20 @@ static void match_line(char *d, unsigned cap, const struct match *m, unsigned w)
     }
 }
 
-/* The find line on row 29, its matches in a box above it, as typed: Enter opens one, Esc goes back. */
+/* The find line on the last row, its matches in a box above it, as typed: Enter opens one, Esc goes back (and a
+ * change of the screen's size). */
 static void find(void)
 {
-    static unsigned char under[30u * 160u];
     static char row[64];
     unsigned sel = 0, top = 0, i, n, f;
     int e, k;
 
     load_all();
-    memcpy(under, scr, sizeof scr);
+    memcpy(under, scr, W * H * 2u);
     finding[0] = 0;
     nmt = 0;
     for (;;) {
-        memcpy(scr, under, sizeof scr);
+        memcpy(scr, under, W * H * 2u);
         f = slen(finding);
         if (f) {
             if (sel >= nmt)
@@ -890,25 +1057,28 @@ static void find(void)
                 catn(row, nmt == 1 ? " match" : " matches", 8, sizeof row);
             } else
                 catn(row, "no matches", 10, sizeof row);
-            frame(0, 20, 44, 28, A_BOX, row);
+            frame(0, ROWS - 8u, 44, ROWS, A_BOX, row);
             for (i = 0; i < 7u && top + i < nmt; i++) {
                 n = top + i == sel ? A_BOXSEL : A_BOX;
-                fill(1, 44, 21 + i, ' ', n);
+                fill(1, 44, ROWS - 7u + i, ' ', n);
                 match_line(row, sizeof row, &mt[top + i], 42);
-                put(2, 21 + i, row, n);
+                put(2, ROWS - 7u + i, row, n);
             }
         }
-        fill(0, 80, 29, ' ', A_KEYS);
-        put(1, 29, "Find:", A_HOT);
-        put(7, 29, finding, A_KEYS);
-        put(56, 29, "Enter Go   Esc Cancel", A_KEYS);
-        cursor((int)(7 + f), 29);
+        fill(0, W, KEYROW, ' ', A_KEYS);
+        put(1, KEYROW, "Find:", A_HOT);
+        put(7, KEYROW, finding, A_KEYS);
+        put(W - 24u, KEYROW, "Enter Go   Esc Cancel", A_KEYS);
+        cursor((int)(7 + f), (int)KEYROW);
         unhidecursor();
         flush();
         e = event();
+        if (e == EV_SIZE)
+            break;
         if (e == EV_CLICK) {
-            if (ev_y >= 21 && ev_y <= 27 && ev_x >= 1 && ev_x <= 43 && top + (unsigned)ev_y - 21 < nmt && f) {
-                sel = top + (unsigned)ev_y - 21;
+            if (ev_y >= (int)ROWS - 7 && ev_y <= (int)ROWS - 1 && ev_x >= 1 && ev_x <= 43 &&
+                top + (unsigned)ev_y - (ROWS - 7u) < nmt && f) {
+                sel = top + (unsigned)ev_y - (ROWS - 7u);
                 k = '\r';
             } else
                 continue;
@@ -1020,14 +1190,14 @@ static void draw_page(void)
         catn(rgt, " \x10", 2, sizeof rgt);
         next_x1 = slen(rgt);
     }
-    y = 79 - slen(rgt);
+    y = LASTCOL - slen(rgt);
     prev_x0 += y;
     prev_x1 += y;
     next_x0 += y;
     next_x1 += y;
     title_row(lft, rgt);
     for (y = 1; y <= ROWS; y++) {
-        fill(0, 80, y, ' ', A_PAGE);
+        fill(0, W, y, ' ', A_PAGE);
         i = top + y - 1;
         if (i < nlines)
             putn(1, y, pg + pgoff[i], pglen[i], pghead[i] ? A_HEAD : A_PAGE);
@@ -1038,11 +1208,11 @@ static void draw_page(void)
             tint(1 + l->col, 1 + l->col + l->len, 1 + l->line - top, (int)i == here.sel ? A_SEL : A_LINK);
     }
     if (nlines > ROWS) {                /* the scroll bar */
-        *at(79, 1) = 0x1E;
-        *at(79, ROWS) = 0x1F;
+        *at(LASTCOL, 1) = 0x1E;
+        *at(LASTCOL, ROWS) = 0x1F;
         for (y = 2; y < ROWS; y++)
-            *at(79, y) = 0xB0;
-        *at(79, 2 + (unsigned)((unsigned long)top * (ROWS - 3) / (nlines - ROWS))) = 0xDB;
+            *at(LASTCOL, y) = 0xB0;
+        *at(LASTCOL, 2 + (unsigned)((unsigned long)top * (ROWS - 3) / (nlines - ROWS))) = 0xDB;
     }
     keyline(page_keys);
     flush();
@@ -1138,7 +1308,7 @@ static void page_click(void)
     }
     if (y > ROWS)
         return;
-    if (x == 79 && nlines > ROWS) {
+    if (x == LASTCOL && nlines > ROWS) {
         if (y == 1)
             here.top = here.top ? here.top - 1 : 0;
         else if (y == ROWS)
@@ -1303,7 +1473,7 @@ static void draw_pick(void)
     catn(rgt, " pages match", 12, sizeof rgt);
     title_row(lft, rgt);
     for (y = 1; y <= ROWS; y++)
-        fill(0, 80, y, 0xB0, A_DIM);
+        fill(0, W, y, 0xB0, A_DIM);
     y0 = (ROWS - h) / 2;
     lft[0] = 0;
     catn(lft, word, 30, sizeof lft);
@@ -1572,7 +1742,7 @@ static unsigned left_items(void)
 /* The rows the right pane shows its items in, and where its jump line is. */
 static unsigned shown_rows(void)
 {
-    return vrows + 2 <= 26u ? vrows : 24u;
+    return vrows + 2 <= ROWS - 2u ? vrows : ROWS - 4u;
 }
 
 static void draw_index(void)
@@ -1615,7 +1785,7 @@ static void draw_index(void)
         }
     } else
         scpy(rgt, ix_left == nbooks ? "Words A to Z" : "Using help", sizeof rgt);
-    frame(22, 1, 79, ROWS, A_PAGE, rgt);
+    frame(22, 1, LASTCOL, ROWS, A_PAGE, rgt);
     /* (the selection kept in sight) */
     if (nitems && ix_sel < nitems) {
         it = &items[ix_sel];
@@ -1649,10 +1819,10 @@ static void draw_index(void)
             put(it->x + 14, y, books[it->book].name, A_PAGE);
     }
     if (vrows > vis) {                  /* the right pane's scroll bar, in its edge */
-        *at(79, 2) = 0x1E;
-        *at(79, 1 + vis) = 0x1F;
+        *at(LASTCOL, 2) = 0x1E;
+        *at(LASTCOL, 1 + vis) = 0x1F;
     }
-    y = vrows + 2 <= 26u ? 2 + vrows + 1 : 27u;
+    y = vrows + 2 <= ROWS - 2u ? 2 + vrows + 1 : ROWS - 1u;
     if (ix_left < nbooks + 1) {
         scpy(row, "Type a word to jump: ", sizeof row);
         put(24, y, row, A_PAGE);
@@ -1728,7 +1898,7 @@ static int index_step(void)
                         using_help();
                     }
                 }
-        } else if (ev_x >= 23 && ev_x <= 78)
+        } else if (ev_x >= 23 && ev_x < (int)LASTCOL)
             for (i = 0; i < nitems; i++)
                 if ((unsigned)ev_y == 2 + items[i].vrow - ix_top && items[i].vrow >= ix_top &&
                     (unsigned)ev_x >= items[i].x && (unsigned)ev_x < items[i].x + items[i].len) {
@@ -1855,6 +2025,12 @@ int view(unsigned what, const char *w)
     }
     if (!dfp_open())
         return 0;
+    if (!screen_size()) {
+        dfp_close();
+        return 0;
+    }
+    if (what == V_PAGE)                 /* (filled again to the screen's width) */
+        open_page(picks[0].book, picks[0].page);
     hidecursor();
     show_mousecursor();
     while (going) {

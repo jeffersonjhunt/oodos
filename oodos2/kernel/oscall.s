@@ -800,7 +800,7 @@ con_status:
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
 ; Each group's operations (0: none yet: $06-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
-grp_n:          .word   9, 12, MEM_OPS, FS_OPS, PROC_OPS                      ; (S12f) $02; (2.10) $00's 9th; (2.12) $01's 12th
+grp_n:          .word   9, 13, MEM_OPS, FS_OPS, PROC_OPS                      ; (S12f) $02; (2.10) $00's 9th; (2.12) $01's 13th
                 .word   FNT_OPS                                               ; (2.9) $05, fonts
                 .res    2 * ($10 - $06)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
@@ -831,7 +831,8 @@ g_con:          .word   .loword(con_out), .loword(con_in), .loword(con_status), 
                 .word   .loword(con_clear), .loword(con_mode)                 ; (2.8, interface 4)
                 .word   .loword(con_forget)                                   ; (2.10, interface 5)
                 .word   .loword(con_size), .loword(w_cfont), .loword(con_cells) ; (2.12, interface 6)
-        .assert CON_SIZE = $0109 && CON_FONT = $010A && CON_CELLS = $010B, error, "g_con: 2.12's"
+                .word   .loword(con_pointer)                                  ; (2.12, interface 7)
+        .assert CON_SIZE = $0109 && CON_FONT = $010A && CON_CELLS = $010B && CON_POINTER = $010C, error, "g_con: 2.12's"
         .assert CON_CLEAR = $0106 && CON_MODE = $0107 && CON_FORGET = $0108, error, "g_con"
         .assert CON_EWRITE = $0104 && CON_FG = $0105, error, "g_con"
         .assert OS_VERSION = $0000 && OS_EXIT = $0001, error, "g_sys: os.inc's order"

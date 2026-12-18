@@ -382,7 +382,7 @@ kb_char:
 ; sb_key: (2.10) A (8 bits) a key's usage, pressed or repeated by the card (interrupts off): the console's
 ; scrollback's keys taken while the screen is the console's (sc_on: no program holds the display) and the console has
 ; its keys (kb_mine: no foreground took them with INO_TAKE), its scrollback up. Shift alone held with Page Up, Page
-; Down, Up or Down: SB_PAGE or a line back or forward asked of console.s (sb_req, done by the next console call's
+; Down, Up or Down: a page (the screen's rows less one) or a line back or forward asked of console.s (sb_req, done by the next console call's
 ; sb_run), and carry set: the key goes no further, to the queue or as its sequence. Looking back (or asked to), Esc
 ; asks for the end and is taken too; any other key asks for the end and goes on as ever (carry clear). Else carry
 ; clear, nothing done. A, X and Y kept.
@@ -431,8 +431,16 @@ sb_key:
         bne     @no
         bra     @yes                   ; Esc: taken
 @move:  A16
-        lda     sb_kdel,x              ; the lines asked for, added to what is asked already
-        clc
+        lda     sb_kdel,x              ; the lines asked for, added to what is asked already: (2.12, oodos issue 94)
+        cpx     #2 * 3                 ;   a page is the screen's rows less the bar's, back (+) or forward (-)
+        bcs     :+
+        lda     sc_nrow
+        dec     a
+        cpx     #0
+        beq     :+
+        eor     #$FFFF
+        inc     a
+:       clc
         adc     sb_req
         sta     sb_req
         A8
@@ -845,13 +853,14 @@ kb_kfin:        .byte   'A', 'B', 'C', 'D', 'H', 'F', '~', '~', '~', '~'
 ; xterm's modifier parameter less 1, for kb_send's bits (Ctrl 1, Shift 2, Alt 4, GUI 8): Shift 1, Alt 2, Ctrl 4, GUI 8.
 kb_mtab:        .byte   0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 11, 15
 kb_mbit:        .byte   $01, $02, $04, $08, $10, $20, $40, $80 ; a modifier's usage ($E0-$E7) as its MODS bit
-; (2.10) The scrollback's keys with Shift (sb_key): a usage, then the lines asked for (+ back, - forward), a word.
+; (2.10) The scrollback's keys with Shift (sb_key): a usage, then the lines asked for (+ back, - forward), a word;
+; (2.12) Page Up and Page Down first, their lines the screen's rows less one (sb_key), the words here unused.
 KB_ESC          = $29                  ; Esc's usage
 KB_SHIFTS       = $22                  ; MODS's left and right Shift
 sb_ktab:        .byte   $4B
-                .word   SB_PAGE        ; Page Up
+                .word   0              ; Page Up
                 .byte   $4E
-                .word   .loword(-SB_PAGE) ; Page Down
+                .word   0              ; Page Down
                 .byte   $52
                 .word   1              ; Up
                 .byte   $51

@@ -150,6 +150,17 @@ unsigned con_cells(const struct con_cells *b)
     return osl_ptr(CON_CELLS, b, 0);
 }
 
+unsigned con_pointer(unsigned x, unsigned y, unsigned shape)
+{
+    struct con_pointer b;
+
+    b.len = sizeof b;
+    b.x = (uint16_t)x;
+    b.y = (uint16_t)y;
+    b.shape = (uint16_t)shape;
+    return osl_ptr(CON_POINTER, &b, 0);
+}
+
 unsigned con_mode(unsigned mode, unsigned *was)
 {
     struct os_regs r;

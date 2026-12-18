@@ -61,9 +61,10 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_reset             ; +40: (oodos issue 91)
         jml     f:te_size              ; +44: (2.12, oodos issue 93)
         jml     f:te_cells             ; +48
-        .res    OFH_SIZE - 52, 0       ; +52: reserved
+        jml     f:te_ptr               ; +52: (2.12, oodos issue 94)
+        .res    OFH_SIZE - 56, 0       ; +56: reserved
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
-        .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32, error, "TE_RESET"
+        .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32 && TE_PTR = 36, error, "TE_RESET"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
@@ -130,6 +131,26 @@ cc_w:           .res    2
 cc_h:           .res    2
 cc_pit:         .res    2              ;   the buffer's pitch,
 cc_n:           .res    2              ;   the bytes a row written
+t_top:          .res    1              ; (2.12, oodos issue 94) the rows that scroll (ESC [ r): the first,
+t_bot:          .res    1              ;   and the last (t_nrow - 1: the whole screen)
+t_g0:           .res    1              ; t_scup's and t_scdn's rows, from
+t_g1:           .res    1              ;   and to (moved),
+t_gn:           .res    1              ;   and by how many
+t_s:            .res    1              ; t_cprow's rows: from,
+t_d:            .res    1              ;   to
+t_alt:          .res    1              ; bit 7: the second screen (ESC [ ? 1049 h); bit 6: its size changed meanwhile
+m_th:           .res    2              ; the first screen's, kept while the second is shown: its handle,
+m_top:          .res    1              ;   its top row on its surface,
+m_cells:        .res    3              ;   its cells' aperture address,
+m_ncol:         .res    2              ;   its size
+m_nrow:         .res    2
+t_asv:          .res    5              ;   and the cursor's place and colours (as ESC 7's t_sv)
+p_on:           .res    1              ; (CON_POINTER) the pointer's shape (CPS_), 0 none
+p_made:         .res    1              ;   bit 7: its images and sprite table made
+p_tab:          .res    3              ;   the table's aperture address
+p_ctl:          .res    1              ;   CTRL's sprites bit while it is shown
+p_x:            .res    2              ;   its place in pixels
+p_y:            .res    2
 
         .segment "TCODE"
         .a8
@@ -174,6 +195,7 @@ te_ret:
 te_init:
         TENTER
         jsr     t_size0
+        jsr     t_reg0
         jsr     t_dfc
         jsr     t_unsave
         jsr     sb_init
@@ -224,12 +246,17 @@ te_forget:
 
 ; te_reset: (2.11, oodos issue 91) the foreground program ended (sched.s's k_ended): the default colours, any
 ; unfinished sequence ended, and the cursor shown if the program hid it.
+; (2.12, oodos issue 94) Also the pointer hidden, the first screen shown again if the program left the second
+; up, and the whole screen scrolling again.
 te_reset:
         TENTER
         stz     t_st
         jsr     t_dfc
-        bit     t_hid
-        bpl     :+
+        jsr     p_hide
+        jsr     p_free
+        jsr     scr_hide
+        jsr     t_altl
+        jsr     t_reg0
         stz     t_hid
         bit     sc_on
         bpl     :+
@@ -256,6 +283,13 @@ te_cells:
         jsr     scr_hide
         jsr     tc_go
         jsr     scr_show
+        jmp     te_ret
+
+; te_ptr: (2.12, oodos issue 94; CON_POINTER) the block at [cw_p] (CPB_: console.s's con_pointer checked its length,
+; and that the screen is the console's): the mouse's pointer shown in its shape at its place, or hidden (p_go).
+te_ptr:
+        TENTER
+        jsr     p_go
         jmp     te_ret
 
 ; sb_forget: (2.10) the scrollback emptied: nothing asked, back at the end if looking back, and every line kept
@@ -463,6 +497,13 @@ t_esc:
 :       cmp     #'c'
         bne     :+
         jmp     t_ris
+:       cmp     #'D'                   ; (2.12, oodos issue 94) ESC D: down a row, scrolling at the region's last
+        bne     :+
+        stz     t_wrap
+        jmp     scr_lf
+:       cmp     #'M'                   ;   ESC M: up a row, scrolling down at its first
+        bne     :+
+        jmp     t_ri
 :       cmp     #']'
         beq     @osc
         cmp     #'P'
@@ -593,7 +634,8 @@ t_csi:
 @end:   stz     t_st
 @ret:   rts
 
-; t_decm: ESC [ ? n h and l: 25 shows and hides the cursor; the others are dropped.
+; t_decm: ESC [ ? n h and l: 25 shows and hides the cursor; (2.12, oodos issue 94) 1049 goes to the second screen
+; and back (t_alth, t_altl); the others are dropped.
 t_decm:
         ldx     #0
 @next:  cpx     t_end
@@ -602,6 +644,8 @@ t_decm:
         lda     t_p,x
         inx
         inx
+        cmp     #1049
+        beq     @alt
         cmp     #25
         A8
         bne     @next
@@ -614,6 +658,18 @@ t_decm:
         bra     @next
 :       lda     #$80
         sta     t_hid
+        bra     @next
+@alt:   A8
+        phx
+        lda     t_ch
+        cmp     #'h'
+        bne     :+
+        jsr     t_alth
+        bra     @altd
+:       cmp     #'l'
+        bne     @altd
+        jsr     t_altl
+@altd:  plx
         bra     @next
 @ret:   rts
 
@@ -932,6 +988,8 @@ t_rest: lda     t_sv
         bpl     :-
         bra     t_mk
 t_ris:  stz     t_hid
+        jsr     t_altl                 ; ((2.12, oodos issue 94) the first screen, the whole of it scrolling)
+        jsr     t_reg0
         jsr     t_dfc
         jsr     t_unsave
         jmp     scr_home
@@ -1002,17 +1060,29 @@ t_char: bit     t_wrap
         rts
 
 ; scr_lf: the cursor down a line; on the last, the screen scrolled, (2.10) its top row kept first (sb_push). Looking
-; back, layer 0 shows the view, so its VSCROLL is left at the view's 0 (sb_live puts the screen's back). A, X and Y
-; kept.
+; back, layer 0 shows the view, so its VSCROLL is left at the view's 0 (sb_live puts the screen's back). (2.12, oodos
+; issue 94) On the region's last row (t_bot) the region scrolls: the whole first screen as before, by the card's
+; start row; a part of it, or the second screen, by its rows moved (t_scup). Below the region, down to the last row
+; and no further. A, X and Y kept.
 scr_lf:
         pha
         phy
-        inc     sc_row
         lda     sc_row
+        cmp     t_bot
+        beq     @edge
+        inc     a
         cmp     t_nrow
-        bcc     @done
-        dec     sc_row                 ; the last row again,
-        A16
+        bcs     @done                  ; (the last row, below the region: the cursor stays)
+        sta     sc_row
+        bra     @done
+@edge:  jsr     t_full
+        bcc     :+
+        lda     #1                     ; (a part, or the second screen: its rows moved)
+        sta     t_gn
+        jsr     t_g01
+        jsr     t_scup
+        bra     @done
+:       A16
         lda     #1
         jsr     sb_push                ; (2.10) the top row into the scrollback, before it is cleared
         A8
@@ -1033,6 +1103,507 @@ scr_lf:
 @done:  ply
         pla
         rts
+
+; --- (2.12, oodos issue 94) group 2: the region, lines and characters moved, the second screen ---------------------
+; (The plan: the oocs wiki's "oodos-terminals", "Escape codes", group 2.) The rows that scroll, t_top to t_bot, are
+; the whole screen until ESC [ top ; bottom r sets them. The whole first screen scrolls as it always has, by the card's
+; start row (sc_top), its top row kept in the scrollback; any other scroll moves the cells by the CPU (t_cprow), and
+; keeps nothing. The second screen (ESC [ ? 1049 h) is a text surface of its own, made when it is asked for and freed
+; when it is left: the first's cells stay as they were, and come back. Its rows are in order on its surface (sc_top
+; 0), so it never scrolls by the start row.
+
+; t_full: carry clear if a scroll at t_bot is the whole first screen's (the ring's). A changed.
+t_full:
+        bit     t_alt
+        bmi     @no
+        lda     t_top
+        bne     @no
+        lda     t_bot
+        inc     a
+        cmp     t_nrow
+        bne     @no
+        clc
+        rts
+@no:    sec
+        rts
+
+; t_g01: t_g0 and t_g1 the region's rows. A changed.
+t_g01:
+        lda     t_top
+        sta     t_g0
+        lda     t_bot
+        sta     t_g1
+        rts
+
+; t_reg0: the whole screen scrolls (t_top 0, t_bot the last row). A changed.
+t_reg0:
+        stz     t_top
+        lda     t_nrow
+        dec     a
+        sta     t_bot
+        rts
+
+; t_scup: the rows t_g0 to t_g1 moved up t_gn (1 or more; no more than there are), the rows it leaves at the bottom
+; erased in the erased cells' colours. t_scdn: down, those at the top erased. A changed; X and Y kept.
+t_scup:
+        jsr     t_gfit
+        lda     t_g0
+        sta     t_d
+@mv:    lda     t_d
+        clc
+        adc     t_gn
+        bcs     @er
+        sta     t_s
+        lda     t_g1
+        cmp     t_s
+        bcc     @er                    ; (t_s past t_g1: all moved)
+        jsr     t_cprow
+        inc     t_d
+        bra     @mv
+@er:    lda     t_d
+        sta     t_r0
+        lda     t_g1
+        inc     a
+        sta     t_r1
+        jmp     t_rows
+t_scdn:
+        jsr     t_gfit
+        lda     t_g1
+        sta     t_d
+@mv:    lda     t_d
+        sec
+        sbc     t_gn
+        bcc     @er
+        sta     t_s
+        cmp     t_g0
+        bcc     @er                    ; (t_s above t_g0: all moved)
+        jsr     t_cprow
+        dec     t_d
+        bra     @mv
+@er:    lda     t_g0
+        sta     t_r0
+        lda     t_d
+        inc     a
+        sta     t_r1
+        jmp     t_rows
+
+; t_gfit: t_gn held to the rows t_g0 to t_g1. A changed.
+t_gfit:
+        lda     t_g1
+        sec
+        sbc     t_g0
+        inc     a
+        cmp     t_gn
+        bcs     :+
+        sta     t_gn
+:       rts
+
+; QPUSH, QPULL: cw_p (a console write's pointer, which te_write reads on from) kept on the stack while t_cprow and
+; the characters' moves use it as a second pointer into the screen.
+.macro QPUSH
+        A16
+        lda     cw_p
+        pha
+        A8
+        lda     cw_p + 2
+        pha
+.endmacro
+.macro QPULL
+        A8
+        pla
+        sta     cw_p + 2
+        A16
+        pla
+        sta     cw_p
+        A8
+.endmacro
+
+; t_cprow: the screen's row t_s copied whole to its row t_d, by the CPU through the aperture. A changed; X and Y kept.
+t_cprow:
+        phy
+        lda     sc_row
+        pha
+        lda     sc_col
+        pha
+        QPUSH
+        stz     sc_col
+        lda     t_s
+        sta     sc_row
+        jsr     scr_at
+        A16
+        lda     sc_cur
+        sta     cw_p
+        A8
+        lda     sc_cur + 2
+        sta     cw_p + 2
+        lda     t_d
+        sta     sc_row
+        jsr     scr_at
+        A16
+        ldy     #0
+:       lda     [cw_p],y
+        sta     [sc_cur],y
+        iny
+        iny
+        cpy     t_pitch
+        bcc     :-
+        QPULL
+        pla
+        sta     sc_col
+        pla
+        sta     sc_row
+        ply
+        rts
+
+; t_inreg: carry clear if the cursor's row is in the region (t_top to t_bot). A changed.
+t_inreg:
+        lda     sc_row
+        cmp     t_top
+        bcc     @no
+        lda     t_bot
+        cmp     sc_row
+        bcc     @no
+        clc
+        rts
+@no:    sec
+        rts
+
+; t_n8: t_gn the first number (1 if 0 or missing), held to 255. A changed.
+t_n8:
+        A16
+        jsr     t_one
+        cmp     #256
+        bcc     :+
+        lda     #255
+:       A8
+        sta     t_gn
+        rts
+
+; c_il, c_dl: ESC [ n L and M, n lines inserted or deleted at the cursor's row, the region's rows below it moved down
+; or up, blank lines coming in; the cursor to the first column. Outside the region, nothing.
+c_il:   jsr     t_lines
+        bcs     :+
+        jmp     t_scdn
+:       rts
+c_dl:   jsr     t_lines
+        bcs     :+
+        jmp     t_scup
+:       rts
+t_lines:
+        jsr     t_inreg
+        bcs     :+
+        stz     t_wrap
+        stz     sc_col
+        jsr     t_n8
+        lda     sc_row
+        sta     t_g0
+        lda     t_bot
+        sta     t_g1
+        clc
+:       rts
+
+; t_ri: ESC M, the cursor up a row; at the region's first row, the region scrolled down a row instead.
+t_ri:   stz     t_wrap
+        lda     sc_row
+        cmp     t_top
+        beq     @sc
+        cmp     #0
+        beq     @ret
+        dec     sc_row
+@ret:   rts
+@sc:    lda     #1
+        sta     t_gn
+        jsr     t_g01
+        jmp     t_scdn
+
+; c_stbm: ESC [ top ; bottom r, the region: the rows top to bottom (from 1; 1 and the last row if missing), the
+; cursor home. A region of fewer than two rows is refused, as a VT220 does.
+c_stbm: A16
+        jsr     t_one
+        dec     a
+        sta     t_tmp
+        lda     t_p + 2
+        beq     :+
+        cmp     t_nrow
+        bcc     :++
+:       lda     t_nrow
+:       dec     a                      ; the last row, from 0
+        cmp     t_tmp
+        A8
+        beq     @no
+        bcc     @no
+        sta     t_bot
+        lda     t_tmp
+        sta     t_top
+        stz     sc_row
+        stz     sc_col
+        stz     t_wrap
+@no:    rts
+
+; t_cn: t_gn the first number (1 if 0 or missing), held to the columns from the cursor's to the last. A changed.
+t_cn:   jsr     t_n8
+        lda     t_ncol
+        sec
+        sbc     sc_col
+        cmp     t_gn
+        bcs     :+
+        sta     t_gn
+:       rts
+
+; t_cq: cw_p the cursor's cell t_gn cells on, sc_cur the cursor's own (scr_at); t_tmp the bytes of the cells from
+; there to the row's end. A8 out.
+t_cq:   jsr     scr_at
+        A16
+        lda     t_gn
+        and     #$00FF
+        asl     a
+        clc
+        adc     sc_cur
+        sta     cw_p
+        A8
+        lda     sc_cur + 2
+        adc     #0
+        sta     cw_p + 2
+        lda     t_ncol
+        sec
+        sbc     sc_col
+        sec
+        sbc     t_gn
+        A16
+        and     #$00FF
+        asl     a
+        sta     t_tmp
+        A8
+        rts
+
+; c_dch: ESC [ n P, n characters deleted at the cursor: those to its right moved left, blanks at the row's end.
+c_dch:  stz     t_wrap
+        jsr     t_cn
+        QPUSH
+        jsr     t_cq
+        A16
+        ldy     #0
+:       cpy     t_tmp
+        bcs     :+
+        lda     [cw_p],y
+        sta     [sc_cur],y
+        iny
+        iny
+        bra     :-
+:       QPULL
+        lda     t_ncol
+        sta     t_c1
+        sec
+        sbc     t_gn
+        sta     t_c0
+        jmp     scr_erase
+
+; c_ich: ESC [ n @, n blanks inserted at the cursor: the characters from it moved right, those past the row's end lost.
+c_ich:  stz     t_wrap
+        jsr     t_cn
+        QPUSH
+        jsr     t_cq
+        A16
+        ldy     t_tmp
+:       cpy     #0
+        beq     :+
+        dey
+        dey
+        lda     [sc_cur],y
+        sta     [cw_p],y
+        bra     :-
+:       QPULL
+        ; (on into t_ce: the n cells from the cursor's erased)
+
+; t_ce: the t_gn cells from the cursor's erased. A changed.
+t_ce:   lda     sc_col
+        sta     t_c0
+        clc
+        adc     t_gn
+        sta     t_c1
+        jmp     scr_erase
+
+; c_ech: ESC [ n X, n characters erased from the cursor's, none moved.
+c_ech:  stz     t_wrap
+        jsr     t_cn
+        bra     t_ce
+
+; t_other: (te_size's) A (16 bits) the text surface's other handle, for a new layout: K_H_TEXT and K_H_TEXT2 for the
+; first screen, K_H_ALT and K_H_ALT2 for the second. A16.
+t_other:
+        .a16
+        lda     t_th
+        cmp     #K_H_TEXT
+        bne     :+
+        lda     #K_H_TEXT2
+        rts
+:       cmp     #K_H_ALT
+        bne     :+
+        lda     #K_H_ALT2
+        rts
+:       cmp     #K_H_ALT2
+        bne     :+
+        lda     #K_H_ALT
+        rts
+:       lda     #K_H_TEXT
+        rts
+        .a8
+
+; t_show0: layer 0 shows the screen (t_th from its row sc_top), unless a program holds the display. A and Y changed.
+t_show0:
+        lda     f:vd_owner
+        bne     :+
+        A16
+        lda     t_th
+        ldy     #VIDEO_L0_MAP - VIDEO
+        sta     [vb],y
+        jsr     t_vs
+        ldy     #VIDEO_L0_VSCROLL - VIDEO
+        sta     [vb],y
+        A8
+:       rts
+
+; t_alth: ESC [ ? 1049 h: to the second screen, blank in the default colours, the cursor's place and colours kept for
+; t_altl. Already there, or the card another's or refusing (no memory): nothing changes, the first screen is written
+; on. The cursor's cell not shown (te_write's, te_reset's). A, X and Y changed.
+t_alth:
+        bit     t_alt
+        bmi     @r0
+        jsr     sb_can
+        bcc     @go
+@r0:    rts
+@go:    A16
+        lda     sb_back                ; (looking back: back at the end first)
+        beq     :+
+        jsr     sb_live
+:       A8
+        jsr     sb_go
+        ldx     #K_H_ALT               ; (one a refused free left: freed now)
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        A16
+        lda     #K_H_ALT
+        sta     tz_nh
+        lda     t_nrow
+        sta     tz_r
+        lda     t_pitch
+        sta     sb_w
+        A8
+        ldx     #K_H_ALT
+        ldy     t_nrow
+        lda     #DP_MA_MAPPABLE
+        jsr     sb_salloc
+        bcc     :+
+        jmp     @stop
+:       jsr     tz_blank
+        ldx     #2                     ; the first screen's kept
+:       lda     sc_cells,x
+        sta     m_cells,x
+        dex
+        bpl     :-
+        A16
+        lda     tz_nh
+        jsr     sb_hsend               ; (sc_cells the second's)
+        bcc     :+
+        ldx     #2                     ; (refused: the first screen's again, the second freed)
+@back:  lda     m_cells,x
+        sta     sc_cells,x
+        dex
+        bpl     @back
+        ldx     #K_H_ALT
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        bra     @stop
+:       A16
+        lda     t_th
+        sta     m_th
+        lda     t_ncol
+        sta     m_ncol
+        lda     t_nrow
+        sta     m_nrow
+        lda     #K_H_ALT
+        sta     t_th
+        sta     f:sc_th
+        A8
+        lda     sc_top
+        sta     m_top
+        stz     sc_top
+        lda     sc_row
+        sta     t_asv
+        lda     sc_col
+        sta     t_asv + 1
+        ldx     #2
+:       lda     t_fg,x
+        sta     t_asv + 2,x
+        dex
+        bpl     :-
+        lda     #$80
+        sta     t_alt
+        jsr     t_reg0
+        jsr     sb_stop
+        jmp     t_show0
+@stop:  jsr     sb_stop
+@ret:   rts
+
+; t_altl: ESC [ ? 1049 l (and te_reset's): back to the first screen as it was, the cursor's place and colours as they
+; were at t_alth; the second screen freed if the card may be used now (else at the next t_alth). If the size changed
+; while the second was shown, the first is laid out again at the new size (tz_go). Not on the second: nothing. The
+; cursor's cell not shown. A, X and Y changed.
+t_altl:
+        bit     t_alt
+        bmi     :+
+        rts
+:       lda     t_alt
+        stz     t_alt
+        pha
+        A16
+        lda     t_th
+        sta     tz_nh                  ; (the second's, to free)
+        lda     m_th
+        sta     t_th
+        sta     f:sc_th
+        lda     m_ncol
+        sta     t_ncol
+        sta     f:sc_ncol
+        asl     a
+        sta     t_pitch
+        sta     f:sc_pitch
+        lda     m_nrow
+        sta     t_nrow
+        sta     f:sc_nrow
+        A8
+        jsr     t_mkoff
+        jsr     t_reg0
+        lda     m_top
+        sta     sc_top
+        ldx     #2
+:       lda     m_cells,x
+        sta     sc_cells,x
+        lda     t_asv + 2,x
+        sta     t_fg,x
+        dex
+        bpl     :-
+        jsr     t_mk
+        lda     t_asv
+        sta     sc_row
+        lda     t_asv + 1
+        sta     sc_col
+        stz     t_wrap
+        jsr     t_show0
+        jsr     sb_can
+        pla
+        bcs     @ret
+        pha
+        jsr     sb_go
+        ldx     tz_nh
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        jsr     sb_stop
+        pla
+        and     #$40
+        beq     @ret
+        jsr     tz_go                  ; (the size changed meanwhile: the first laid out at the new one)
+@ret:   rts
 
 ; scr_cls: (2.8, CON_CLEAR) if the screen is up, scr_home, the cursor's cell hidden meanwhile. A, X and Y kept.
 scr_cls:
@@ -1279,8 +1850,10 @@ sb_do:
         jmp     @ret
 :       lda     f:sb_up
         and     sc_on
-        bmi     @take
-        jmp     @drop                  ; (no scrollback, or the screen isn't the console's)
+        bpl     :+
+        bit     t_alt                  ; ((2.12, oodos issue 94) nothing to look back at from the second screen)
+        bpl     @take
+:       jmp     @drop                  ; (no scrollback, or the screen isn't the console's)
 @take:  php                            ; what was asked, taken with the handler held off
         sei
         A16
@@ -1449,6 +2022,10 @@ sb_push:
         phx
         phy
         sta     sb_i
+        A8
+        bit     t_alt                  ; ((2.12, oodos issue 94) the second screen's rows aren't kept)
+        A16
+        bmi     @ret
         jsr     sb_can
         bcs     @ret
         jsr     sb_go
@@ -1781,6 +2358,7 @@ sb_look:
         ldy     #VIDEO_L1_PALOFS - VIDEO
         sta     [vb],y
         lda     #VIDEO_ON_L0 | $04     ; (CTRL's bit 2: layer 1)
+        ora     p_ctl                  ; ((2.12) the pointer's sprite, if shown)
         ldy     #VIDEO_CTRL - VIDEO
         sta     [vb],y
         A16
@@ -1805,6 +2383,7 @@ sb_live:
         A8
         stz     sb_new
         lda     #VIDEO_ON_L0
+        ora     p_ctl                  ; ((2.12) the pointer's sprite, if shown)
         ldy     #VIDEO_CTRL - VIDEO
         sta     [vb],y
         A16
@@ -2004,6 +2583,243 @@ sb_num:
         plx
         rts
 
+; --- (2.12, oodos issue 94) the mouse's pointer (CON_POINTER) ---------------------------------------------------------
+; A sprite over the screen, as a program that holds the display draws its own: sprite 0 of the console's own sprite
+; table (K_H_PSPR, held through the aperture), its images in K_H_PIMG (an arrow 8 x 16, and an hourglass 16 x 16 whose
+; middle is the place), both made at its first showing and kept. Its colours are the console's palette's: white 15,
+; and the black of the bar's slice, 17 (0 is clear). Shown while the screen is the console's; the end of the
+; foreground program hides it (te_reset).
+P_BLACK         = 17
+P_WHITE         = 15
+P_IMG_W         = 256                  ; the images' surface: a row an image,
+P_IMG_ROWS      = 3                    ;   the arrow at 0, the hourglass at 2 (an entry's image is its row)
+P_SPR_SIZE      = 512                  ; the table: 64 entries of 8 bytes
+P_CTL           = $08                  ; CTRL's bit 3: the sprites
+
+; p_go: te_ptr's work: the block's place and shape read (console.s checked the shape); shown, the images and table
+; made first if they aren't (refused, or the card another's: nothing shown); or hidden. A8 XY16; A, X and Y changed.
+p_go:
+        .a8
+        .i16
+        A16
+        ldy     #CPB_X
+        lda     [cw_p],y
+        sta     p_x
+        ldy     #CPB_Y
+        lda     [cw_p],y
+        sta     p_y
+        ldy     #CPB_SHAPE
+        lda     [cw_p],y
+        A8
+        beq     p_hide
+        sta     p_on
+        bit     p_made
+        bmi     :+
+        jsr     p_make
+        bcs     p_hide
+:       jsr     p_entry
+        lda     #P_CTL
+        sta     p_ctl
+        ; (on into p_regs)
+
+; p_regs: the card's registers for the pointer, unless a program holds the display: the console's table and images,
+; FULL (a sprite's place in the screen's pixels), and CTRL with the sprites on while it is shown (p_ctl), layer 1 on
+; while looking back. A8 XY16; A and Y changed.
+p_regs:
+        .a8
+        lda     f:vd_owner
+        bne     @ret
+        bit     p_made
+        bpl     @ret
+        A16
+        lda     #K_H_PSPR
+        ldy     #VIDEO_SPRTAB - VIDEO
+        sta     [vb],y
+        lda     #K_H_PIMG
+        ldy     #VIDEO_SPRIMG - VIDEO
+        sta     [vb],y
+        A8
+        lda     #1                     ; (SPRCTL's bit 0, FULL)
+        ldy     #VIDEO_SPRCTL - VIDEO
+        sta     [vb],y
+        jsr     t_ctl0
+        ldy     #VIDEO_CTRL - VIDEO
+        sta     [vb],y
+@ret:   rts
+
+; t_ctl0: A (8 bits) CTRL for the console's screen: the display and layer 0, layer 1 while looking back, the sprites
+; while the pointer is shown. A8.
+t_ctl0:
+        .a8
+        lda     sb_back
+        ora     sb_back + 1
+        beq     :+
+        lda     #$04                   ; (CTRL's bit 2: layer 1)
+:       ora     #VIDEO_ON_L0
+        ora     p_ctl
+        rts
+
+; p_hide: the pointer hidden (its entry's depth 0), if it was made. A8 XY16; A and Y changed.
+p_hide:
+        .a8
+        stz     p_on
+        stz     p_ctl
+        bit     p_made
+        bpl     @ret
+        jsr     p_at
+        A16
+        lda     #$4000                 ; (an entry's +6: depth 0, off)
+        ldy     #6
+        sta     [sc_cur],y
+        A8
+@ret:   rts
+
+; p_free: (te_reset: the foreground program's end) the pointer's surfaces freed and the sprites off, if they were made
+; and the card may be used now (else they stay, freed at a later end); made again at the next CON_POINTER that shows
+; it. A8 XY16; A, X and Y changed.
+p_free:
+        .a8
+        bit     p_made
+        bpl     @ret
+        jsr     sb_can
+        bcs     @ret
+        jsr     sb_go
+        ldx     #K_H_PSPR
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        ldx     #K_H_PIMG
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        stz     p_made
+        lda     f:vd_owner
+        bne     :+
+        jsr     t_ctl0
+        ldy     #VIDEO_CTRL - VIDEO
+        sta     [vb],y
+:       jsr     sb_stop
+@ret:   rts
+
+; p_at: sc_cur the table's first entry (a scratch use of it: scr_at sets it afresh). A8; A changed.
+p_at:
+        .a8
+        A16
+        lda     p_tab
+        sta     sc_cur
+        A8
+        lda     p_tab + 2
+        sta     sc_cur + 2
+        rts
+
+; p_entry: sprite 0's entry written: its image (8 bits a pixel), its place (FULL), shown in front (depth 3), 8 or 16
+; wide; the hourglass's middle at the place. A8 XY16; A, X and Y changed.
+p_entry:
+        .a8
+        jsr     p_at
+        A16
+        ldx     p_x
+        ldy     p_y
+        lda     p_on
+        and     #$00FF
+        cmp     #CPS_BUSY
+        bne     @arrow
+        txa
+        sec
+        sbc     #7
+        bcs     :+
+        lda     #0
+:       tax
+        tya
+        sec
+        sbc     #7
+        bcs     :+
+        lda     #0
+:       tay
+        lda     #$400C | $1000         ; +6: depth 3, 16 wide
+        pha
+        lda     #2 | $8000             ; +0: image 2, 8 bits a pixel
+        bra     @put
+@arrow: lda     #$400C                 ; +6: depth 3, 8 wide
+        pha
+        lda     #0 | $8000             ; +0: image 0
+@put:   phy
+        ldy     #0
+        sta     [sc_cur],y
+        txa
+        ora     #$8000                 ; +2: x, FULL
+        ldy     #2
+        sta     [sc_cur],y
+        pla
+        ldy     #4                     ; +4: y
+        sta     [sc_cur],y
+        pla
+        ldy     #6
+        sta     [sc_cur],y
+        A8
+        rts
+
+; p_make: the images' surface and the table made and held, the images copied in: p_made. Carry set if the card was
+; another's or refused (what was made stays, to be made again next time). A8 XY16; A, X and Y changed.
+p_make:
+        .a8
+        .i16
+        jsr     sb_can
+        bcc     :+
+        rts
+:       jsr     sb_go
+        ldx     #K_H_PIMG              ; (any left from a refusal freed first)
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        ldx     #K_H_PSPR
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        A16
+        lda     #P_IMG_W
+        sta     sb_w
+        A8
+        ldx     #K_H_PIMG
+        ldy     #P_IMG_ROWS
+        lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
+        jsr     sb_salloc
+        bcs     @fail
+        ldx     #K_H_PIMG
+        KCALL   kt_vd_host
+        bcs     @fail
+        ldy     #0
+:       lda     p_arrow,y
+        sta     [vd_ap],y
+        iny
+        cpy     #P_ARROW_SIZE
+        bcc     :-
+        ldx     #0
+        ldy     #2 * P_IMG_W
+:       lda     p_hour,x
+        sta     [vd_ap],y
+        inx
+        iny
+        cpx     #P_HOUR_SIZE
+        bcc     :-
+        ldx     #K_H_PSPR
+        ldy     #P_SPR_SIZE
+        lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
+        KCALL   kt_vd_alloc
+        bcs     @fail
+        ldx     #K_H_PSPR
+        KCALL   kt_vd_host
+        bcs     @fail
+        ldx     #2
+:       lda     vd_ap,x
+        sta     p_tab,x
+        dex
+        bpl     :-
+        lda     #$80
+        sta     p_made
+        jsr     sb_stop
+        clc
+        rts
+@fail:  jsr     sb_stop
+        sec
+        rts
+
 ; --- (2.12, oodos issue 93) the size, and the cell block ----------------------------------------------------------
 
 ; tz_go: te_size's work (above). The new layout: the screen's rows kept from the top as they were, but when there are
@@ -2054,13 +2870,9 @@ tz_go:
         jmp     scr_show
 @lay:   A8
         jsr     sb_go
-        lda     t_th                   ; the other handle
-        eor     #<(K_H_TEXT ^ K_H_TEXT2)
-        sta     tz_nh
-        .assert >K_H_TEXT = >K_H_TEXT2, error, "tz_go: the two handles differ in their low byte only"
-        lda     #>K_H_TEXT
-        sta     tz_nh + 1
         A16
+        jsr     t_other                ; the other handle
+        sta     tz_nh
         lda     tz_c
         asl     a
         sta     sb_w
@@ -2088,7 +2900,9 @@ tz_go:
         beq     :+
         sta     sb_i
         A8
-        lda     f:sb_up
+        lda     t_alt                  ; ((2.12, oodos issue 94) the first screen's alone)
+        eor     #$80
+        and     f:sb_up
         A16
         bpl     :+
         jsr     sb_put                 ; (kept as the scrolling keeps them)
@@ -2096,28 +2910,9 @@ tz_go:
         lda     tz_c
         asl     a
         sta     sb_w                   ; (the new row's bytes: sb_put used sb_w)
-        lda     tz_nh
-        sta     f:dp_cmd + DP_CR_ARGS    ; +0-1 the handle,
-        lda     #0
-        sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-5 the offset,
-        sta     f:dp_cmd + DP_CR_ARGS + 4
-        sta     f:dp_cmd + DP_CR_ARGS + 8 ; (+8-9: the length's high word)
-        lda     tz_r                   ; +6-9 the length: the rows x the new row's bytes (38,400 at most)
-        tax
-        lda     #0
-:       clc
-        adc     sb_w
-        dex
-        bne     :-
-        sta     f:dp_cmd + DP_CR_ARGS + 6
-        lda     #$0002 | (' ' << 8)    ; +10 the unit, 2; +11-12 the value: a space,
-        sta     f:dp_cmd + DP_CR_ARGS + 10
         A8
-        lda     #ATTR_K                ;   in the default colours
-        sta     f:dp_cmd + DP_CR_ARGS + 12
-        lda     #DP_MEM_FILL
-        ldx     #13
-        jsr     sb_send
+        jsr     tz_blank
+        A16
         lda     t_pitch                ; each row: as much as both widths have
         cmp     sb_w
         bcs     :+
@@ -2194,7 +2989,12 @@ tz_go:
         sta     f:sc_nrow
         A8
         jsr     t_mkoff
-        stz     sc_top
+        jsr     t_reg0                 ; ((2.12, oodos issue 94) the whole screen scrolling,
+        bit     t_alt                  ;   and the second screen's size noted as changed, for t_altl)
+        bpl     :+
+        lda     #$C0
+        sta     t_alt
+:       stz     sc_top
         lda     sc_row
         sec
         sbc     tz_skip
@@ -2248,6 +3048,36 @@ tz_go:
         ora     #$40                   ; (the size changed)
         sta     f:tz_bad
         jmp     scr_show
+
+; tz_blank: (2.12, oodos issue 94: t_alth's too) the card's MEM_FILL of surface tz_nh, tz_r rows of sb_w bytes: spaces
+; in the default colours; sent and counted (sb_k). A8 XY16; A and X changed, Y kept.
+tz_blank:
+        .a8
+        A16
+        lda     tz_nh
+        sta     f:dp_cmd + DP_CR_ARGS    ; +0-1 the handle,
+        lda     #0
+        sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-5 the offset,
+        sta     f:dp_cmd + DP_CR_ARGS + 4
+        sta     f:dp_cmd + DP_CR_ARGS + 8 ; (+8-9: the length's high word)
+        lda     tz_r                   ; +6-9 the length: the rows x the row's bytes (38,400 at most)
+        tax
+        lda     #0
+:       clc
+        adc     sb_w
+        dex
+        bne     :-
+        sta     f:dp_cmd + DP_CR_ARGS + 6
+        lda     #$0002 | (' ' << 8)    ; +10 the unit, 2; +11-12 the value: a space,
+        sta     f:dp_cmd + DP_CR_ARGS + 10
+        A8
+        lda     #ATTR_K                ;   in the default colours
+        sta     f:dp_cmd + DP_CR_ARGS + 12
+        lda     #DP_MEM_FILL
+        ldx     #13
+        jsr     sb_send
+        A8
+        rts
 
 ; tz_cell: the cell's height kept (t_cellh) and the kernel's cell (sc_cw, sc_ch) the new one. A8 XY16; A changed.
 tz_cell:
@@ -2397,10 +3227,12 @@ tc_go:
 
         .segment "TRODATA"
 ; (2.11, oodos issue 91) ESC ['s final bytes that act, group 1's, and what each does (t_csi).
-t_fin:          .byte   "ABCDHfGdJKm", 0
+; (2.12, oodos issue 94) Then group 2's: insert and delete lines, delete, insert and erase characters, the region.
+t_fin:          .byte   "ABCDHfGdJKmLMP@Xr", 0
 t_jmp:          .word   .loword(c_up), .loword(c_down), .loword(c_right), .loword(c_left), .loword(c_pos)
                 .word   .loword(c_pos), .loword(c_col), .loword(c_row), .loword(c_ed), .loword(c_el), .loword(c_sgr)
-        .assert (* - t_jmp) / 2 = 11, error, "t_jmp: one for each of t_fin's"
+                .word   .loword(c_il), .loword(c_dl), .loword(c_dch), .loword(c_ich), .loword(c_ech), .loword(c_stbm)
+        .assert (* - t_jmp) / 2 = 17, error, "t_jmp: one for each of t_fin's"
 ; The ANSI colours (0 black, 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white) as the palette's, the PC's
 ; (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 light grey): bits 0 and 2 swapped.
 t_pc:           .byte   0, 4, 2, 6, 1, 5, 3, 7
@@ -2423,3 +3255,42 @@ s_bar_new:      .byte   " ", $1E, " ", SBC_WHERE, " lines back", SBC_GAP, 4, $1F
 s_bar_of:       .byte   " of ", 0
 sb_tens:        .word   10000, 1000, 100, 10, 1
 SB_DIGITS       = (* - sb_tens) / 2
+
+; (2.12, oodos issue 94) The pointer's images (p_make): the arrow, 8 x 16, and the hourglass, 16 x 16, a byte a pixel:
+; 0 clear, PK the outline's black, PW white.
+PK              = P_BLACK
+PW              = P_WHITE
+p_arrow:        .byte   PK, 0, 0, 0, 0, 0, 0, 0
+                .byte   PK, PK, 0, 0, 0, 0, 0, 0
+                .byte   PK, PW, PK, 0, 0, 0, 0, 0
+                .byte   PK, PW, PW, PK, 0, 0, 0, 0
+                .byte   PK, PW, PW, PW, PK, 0, 0, 0
+                .byte   PK, PW, PW, PW, PW, PK, 0, 0
+                .byte   PK, PW, PW, PW, PW, PW, PK, 0
+                .byte   PK, PW, PW, PW, PW, PW, PW, PK
+                .byte   PK, PW, PW, PW, PW, PK, PK, PK
+                .byte   PK, PW, PK, PW, PW, PK, 0, 0
+                .byte   PK, PK, 0, PK, PW, PW, PK, 0
+                .byte   PK, 0, 0, PK, PW, PW, PK, 0
+                .byte   0, 0, 0, 0, PK, PW, PW, PK
+                .byte   0, 0, 0, 0, PK, PW, PW, PK
+                .byte   0, 0, 0, 0, 0, PK, PK, 0
+                .byte   0, 0, 0, 0, 0, 0, 0, 0
+P_ARROW_SIZE    = * - p_arrow
+p_hour:         .byte   PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK
+                .byte   PK, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PK
+                .byte   PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK
+                .byte   0, PK, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PK, 0
+                .byte   0, PK, PW, PW, PK, PK, PK, PK, PK, PK, PK, PK, PW, PW, PK, 0
+                .byte   0, 0, PK, PW, PW, PK, PK, PK, PK, PK, PK, PW, PW, PK, 0, 0
+                .byte   0, 0, 0, PK, PW, PW, PK, PK, PK, PK, PW, PW, PK, 0, 0, 0
+                .byte   0, 0, 0, 0, PK, PW, PW, PK, PK, PW, PW, PK, 0, 0, 0, 0
+                .byte   0, 0, 0, 0, PK, PW, PW, PK, PK, PW, PW, PK, 0, 0, 0, 0
+                .byte   0, 0, 0, PK, PW, PW, PW, PK, PK, PW, PW, PW, PK, 0, 0, 0
+                .byte   0, 0, PK, PW, PW, PW, PW, PK, PK, PW, PW, PW, PW, PK, 0, 0
+                .byte   0, PK, PW, PW, PW, PK, PK, PK, PK, PK, PK, PW, PW, PW, PK, 0
+                .byte   0, PK, PW, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PW, PK, 0
+                .byte   PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK
+                .byte   PK, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PK
+                .byte   PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK
+P_HOUR_SIZE     = * - p_hour

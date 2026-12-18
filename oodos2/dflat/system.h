@@ -26,7 +26,7 @@
 #define ZEROFLAG 0x40
 #define MAXSAVES 50
 #ifdef OODOS2
-/* (the OO-2's port) the console's 80 by 30 cells; no BIOS key buffer, and no
+/* (the OO-2's port) the terminal's cells, read at run time (2.12); no BIOS key buffer, and no
    key port to watch (the port makes Alt+Backspace and the rest itself) */
 #define SCREENWIDTH  DFP_COLS
 #define SCREENHEIGHT DFP_ROWS

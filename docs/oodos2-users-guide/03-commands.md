@@ -386,14 +386,14 @@ Each entry on a line: a folder as `NAME/` (and `bundle` if it is one), a file as
 
 | Switch | What |
 |---|---|
-| `-W` | names only, in columns across the screen, a folder's ending in `/` |
+| `-W` | names only, in columns across the screen (as wide as the terminal is), a folder's ending in `/` |
 | `-O:N` | sorted by name |
 | `-O:S` | sorted by size, the largest first (folders, which have none, last) |
 | `-O:D` | sorted by the date modified, the newest first |
 | `-O:T` | sorted by type, then name (folders first) |
 | `-D` | a column of the date modified |
 | `-S` | the folders inside too, all the way down: each folder's entries under its path, then the count of them all |
-| `-P` | a stop after each screenful (29 lines) until a key; `^C` there ends it. Only when DIR's input and output are both the console |
+| `-P` | a stop after each screenful (the screen's rows less one: 29 at 80 x 30) until a key; `^C` there ends it. Only when DIR's input and output are both the console |
 
 To sort, DIR keeps the entries in memory (19 bytes each and its name); past what it can have, it says so and lists them in the folder's order.
 
@@ -403,7 +403,7 @@ To sort, DIR keeps the entries in memory (19 bytes each and its name); past what
 
 #### Since
 
-OODOS 2.0; patterns and the switches in OODOS 2.8, when it became a program
+OODOS 2.0; patterns and the switches in OODOS 2.8, when it became a program; `-W` and `-P` the terminal's size in OODOS 2.12
 
 #### Status
 
@@ -649,9 +649,11 @@ as a whole word.
 
 **On the screen.** When HELP's input and output are both the console, it isn't a job in the background and there is
 a video card, HELP takes the whole screen: the index in two panes, the books and the chosen one's pages; a page with
-its links, scrolled 28 rows at a time; Back across books; a find line; the mouse. [Using
-help](01-starting.md#using-help) has its keys, and is the page `F1` shows. `Esc` leaves HELP, and the console is as
-it was.
+its links, scrolled a screenful (the rows between the top and bottom lines) at a time; Back across books; a find line;
+the mouse. [Using help](01-starting.md#using-help) has its keys, and is the page `F1` shows. `Esc` leaves HELP, and
+the console is as it was. From OODOS 2.12 the screen is the terminal's, the size it is (80 x 30 at least): on a wider
+one, a page's paragraphs are filled again to its width, its tables and examples left as they are; when the size
+changes while HELP is open, the page is laid out again.
 
 **As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; or with `-T`, for a terminal on
 COM1, whose person HELP can't tell from one at the OO-2's screen), a page is its title, an empty line, then its text,
@@ -659,7 +661,7 @@ a link as its words. `HELP` alone writes the system's book's first page, its con
 then the topics of chapters 1-4 by chapter and every command's name, in columns; then the books found, on one line
 (`Books: OODOS, BASIC, EDIT`, and how to look in them). A word in
 several books gives a line each: its `book/word` and its title, so that `HELP BASIC/DELETE` shows that one. When the
-console is both its input and its output it stops after each screenful (29 lines) until a key, as
+console is both its input and its output it stops after each screenful (the screen's rows less one) until a key, as
 [`DIR -P`](#sh-dir) does; `^C` there ends it.
 
 #### Errors
@@ -671,7 +673,7 @@ console is both its input and its output it stops after each screenful (29 lines
 #### Since
 
 OODOS 2.0; a program from OODOS 2.8, with the books, `HELP word`, `HELP book/word` and `-T`; the whole screen in
-OODOS 2.9
+OODOS 2.9; the terminal's size in OODOS 2.12
 
 #### Status
 

@@ -8,18 +8,18 @@
  * and its type; then "n files, n bytes; n folders". A path to a file gives its name and length. A pattern lists only
  * the entries that match, and the count counts them; matching nothing, it is "not found".
  *
- *   -W      names only, in columns across the 80-column screen, a folder's ending in '/'
+ *   -W      names only, in columns across the screen (2.12: its width, the terminal's), a folder's ending in '/'
  *   -O:x    sorted: N by name, S by size (largest first; folders, which have none, last), D by the date modified
  *           (newest first), T by type (then by name). The entries are kept in a block from MEM_ALLOC while they are
  *           sorted; past what it holds, DIR says so and lists them in the folder's order
  *   -D      a column of the date modified
  *   -S      the folders inside too, all the way down: each folder's entries under its path, the count at the end
- *   -P      a stop after each screenful (29 lines) until a key; ^C there ends it. Only when the input and the output
+ *   -P      a stop after each screenful (the screen's rows less one) until a key; ^C there ends it. Only when the input and the output
  *           are both the console */
 #include <string.h>
 #include "files.h"
 
-#define COLS    80u                     /* the screen's width (the kernel's console) */
+#define COLS    scr_cols()              /* the screen's width (2.12: the terminal's, pager.c) */
 
 static int wide, dates, sub;          /* (-P's paging and stopped: files.c's) */
 static int order;                       /* 0, or 'N', 'S', 'D' or 'T' */
