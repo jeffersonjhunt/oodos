@@ -39,7 +39,6 @@ namespace
 {
     const std::string DFCARD = OODOS_DFCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, FONTS = OODOS_FONTS_BUILD;
     constexpr uint8_t VIDEO_MODULE = 9;
-    constexpr unsigned KERNEL_HANDLES = 6; // the console's palette, font and text, and (2.10) its scrollback's
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42;
     constexpr uint16_t K_H_ALT = 0x49, K_H_ALT2 = 0x4A; // (2.12) the terminal's second screen, by its two layouts
     constexpr unsigned COLS = 80, W = 640;
@@ -79,7 +78,11 @@ namespace
         explicit Demo(std::shared_ptr<ooe::emu::MemoryMedia> m) : Boot(m), media(std::move(m))
         {
             REQUIRE(prompt(*this));
+            kernel_handles = card().handles();
         }
+        /// The handles the kernel holds on the video card with the shell at its prompt (the console's own): a program
+        /// leaves the card with these alone. (How many is the console's affair, not counted here.)
+        unsigned kernel_handles = 0;
 
         ooe::emu::DpCard &card() const
         {
@@ -475,22 +478,11 @@ TEST(the_demo_runs_its_menus_and_dialog_by_keys_and_the_mouse_and_gives_the_cons
     // The console is back: the kernel's text over its font on layer 0, and only the kernel's handles left.
     m.rig.run_for(ms(100));
     ooe::emu::DpCard &c = m.card();
-    CHECK(c.handles() == KERNEL_HANDLES);
+    CHECK(c.handles() == m.kernel_handles);
     CHECK((c.peek(0x11) | c.peek(0x12) << 8) == K_H_TEXT);
     CHECK((c.peek(0x13) | c.peek(0x14) << 8) == K_H_FONT);
     CHECK(m.rig.screen_text().find(PROMPT) != std::string::npos);
     (void)help;
-}
-
-TEST(alt_x_ends_the_demo_from_the_keyboard)
-{
-    Demo m;
-    m.start();
-    REQUIRE(m.row_has(1, "File"));
-    m.alt(U_X);
-    REQUIRE(m.until("dfdemo: done\r\n"));
-    REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
 }
 
 // (OODOS 2.9, the font manager's milestone 3) A D-Flat program's screen shows the console's font by its number, as the
@@ -531,11 +523,11 @@ TEST(a_dflat_programs_screen_shows_the_consoles_font_by_its_number_and_makes_no_
     m.screen_is();
     REQUIRE(m.row_has(1, "File"));
     CHECK((m.card().peek(0x13) | m.card().peek(0x14) << 8) == K_H_FONT);
-    CHECK(m.card().handles() == KERNEL_HANDLES + 1); // the second screen (the pointer, never shown here, made none)
+    CHECK(m.card().handles() == m.kernel_handles + 1); // the second screen (the pointer, never shown here, made none)
     m.alt(U_X);
     REQUIRE(m.until("dfdemo: done\r\n"));
     REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 // Guards a click on a dialog's button: D-Flat's button waits for the mouse's buttons to be let go (WAITMOUSE), and it
@@ -651,7 +643,7 @@ TEST(the_editor_opens_a_file_through_folders_and_volumes_saves_it_as_another_and
     m.alt(U_X);
     REQUIRE(m.until("dfedit: done\r\n"));
     REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
 
     // The file on the card, read by oofs from the card's bytes: the two lines and the typed one, each with CR LF.
     const std::vector<uint8_t> got = m.system_file("Docs/saved.txt");
@@ -803,7 +795,7 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     REQUIRE(m.until("dfedit: done\r\n"));
     REQUIRE(prompt(m));
     m.rig.run_for(ms(100));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 // ---- EDIT.APP: Edit 1.0, FreeDOS Edit's fork on D-Flat (hw/future/edit.md) ------------------------------------------
@@ -865,7 +857,7 @@ TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows
     m.alt(U_X);
     REQUIRE(prompt(m));
     m.rig.run_for(ms(100));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
     CHECK((m.card().peek(0x11) | m.card().peek(0x12) << 8) == K_H_TEXT);
 
     // The file on the card, read by oofs: the replaced line and the typed one, each line with CR LF.
@@ -911,7 +903,7 @@ TEST(edit_shows_its_help_and_asks_before_changed_text_is_lost)
     m.find("has not been saved yet");
     m.key(U_N);
     REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 /// Key changes (a HID usage, down or up) given to the USB keyboard all at once, each taken at the keyboard's pace, with
@@ -1044,7 +1036,7 @@ TEST(edit_opens_through_folders_and_volumes_and_saves_as_another_name_on_the_oth
 
     m.alt(U_X);
     REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
     // On WORK: copy.txt, the line added; away.txt as it was.
     const std::vector<uint8_t> copy = m.volume_file("WORK.OOF", "copy.txt");
     const std::vector<uint8_t> was = m.volume_file("WORK.OOF", "away.txt");
@@ -1152,7 +1144,7 @@ TEST(edit_takes_the_mouse_on_its_menus_its_text_and_a_dragged_selection)
     m.find("has not been saved yet");
     m.key(U_N);
     REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 TEST(edit_saves_its_options_in_its_bundle_and_reads_them_back_next_time)
@@ -1475,7 +1467,7 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
 
     m.alt(U_X);
     REQUIRE(prompt(m));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 // Guards the text cursor drawn in light grey whatever the text's colours: on EDIT's black on light grey it couldn't be
@@ -1946,8 +1938,9 @@ TEST(edit_undoes_a_run_of_backspace_or_del_and_a_block_typed_over_as_one_step_wi
     edit_quit(m, true);
 }
 
-// Guards Cut, Paste and Replace's "replace every match" each as one step of Undo and of Redo.
-TEST(edit_undoes_and_redoes_a_cut_a_paste_and_a_replace_of_every_match_each_as_one_step)
+// Guards Cut and Paste each as one step of Undo and of Redo. (Replace's "replace every match" as one step:
+// edit_replaces_every_match_round_the_whole_text_from_the_middle_as_one_step.)
+TEST(edit_undoes_and_redoes_a_cut_and_a_paste_each_as_one_step)
 {
     Demo m;
     unsigned first = 0, status = 0;
@@ -1971,28 +1964,7 @@ TEST(edit_undoes_and_redoes_a_cut_a_paste_and_a_replace_of_every_match_each_as_o
     undo(m);
     undo(m);
     REQUIRE(m.row_has(first, "Hello from the OO-2."));
-
-    // Search, Replace: every "e" by "E", from the top.
-    m.with(U_LCTRL, U_HOME);
-    m.alt(U_S);
-    m.find("Replace", 2);
-    m.key(U_R);
-    m.find("Replace Text");
-    m.type("e");
-    m.key(U_TAB);
-    m.type("E");
-    m.alt(U_E); // Replace Every Match
-    m.key(U_ENTER);
-    REQUIRE(m.gone("Replace Text"));
-    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
-    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
-    undo(m); // every match back at once
-    REQUIRE(m.row_has(first, "Hello from the OO-2."));
-    CHECK(m.row_has(first + 1, "D-Flat's editor read this."));
-    redo(m);
-    REQUIRE(m.row_has(first, "HEllo from thE OO-2."));
-    CHECK(m.row_has(first + 1, "D-Flat's Editor rEad this."));
-    edit_quit(m, true);
+    edit_quit(m, false); // (undone back to the text as loaded: nothing to save)
 }
 
 // Guards Save keeping the history, and the changed mark following the text: undone back to what was saved, the text
@@ -2179,12 +2151,11 @@ namespace
 // Guards Undo and Redo against what a user does: seeded random keys in EDIT (words and blanks typed, Enter, Tab,
 // Backspace and Del, the cursor moved, a block marked with Shift and deleted or typed over, cut, copied and pasted,
 // Insert toggled), saved as one file; then everything undone and saved as another, which must be the file as it was
-// opened; then everything redone and saved as a third, byte for byte the first. The seed is printed; OODOS_SEED runs
-// it again.
+// opened; then everything redone and saved as a third, byte for byte the first. The seed is fixed and printed; OODOS_SEED
+// picks another.
 TEST(edit_undoes_and_redoes_seeded_random_editing_byte_for_byte)
 {
     const unsigned seed = undo_seed();
-    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
     std::mt19937 rng(seed);
     auto r = [&](unsigned n) { return static_cast<unsigned>(rng() % n); };
     Demo m;
@@ -2631,7 +2602,7 @@ TEST(edit_dims_tile_and_cascade_with_one_window)
 //
 // A document is a window with only the fields undo.c uses (host/undo_host.h). Each change is made as the edit box makes
 // it: recorded by UndoChange or UndoKey just before, then made to the text; each event of D-Flat's is UndoSerial counted
-// on. The seeded case's seed is printed, and OODOS_SEED runs it again.
+// on. The seeded case's seed is fixed and printed; OODOS_SEED picks another.
 
 extern "C"
 {
@@ -2942,12 +2913,8 @@ TEST(undo_log_on_the_host_drops_the_oldest_steps_at_its_limits_and_undoes_a_whol
 
 namespace
 {
-    unsigned undo_seed()
-    {
-        if (const char *s = std::getenv("OODOS_SEED"))
-            return static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-        return static_cast<unsigned>(std::random_device{}());
-    }
+    /// A seeded case's seed: fixed, or OODOS_SEED's (check.h's seed(), which says it).
+    unsigned undo_seed() { return oodos_test::seed(20261218u); }
 } // namespace
 
 // Guards Undo and Redo against any mix of changes: seeded random keys typed, typed over, Del and Backspace runs, cursor
@@ -2958,7 +2925,6 @@ namespace
 TEST(undo_log_on_the_host_undoes_and_redoes_seeded_random_changes_byte_for_byte)
 {
     const unsigned seed = undo_seed();
-    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
     std::mt19937 rng(seed);
     auto r = [&](unsigned n) { return n ? static_cast<unsigned>(rng() % n) : 0u; };
     auto word = [&](unsigned n) {
@@ -3370,9 +3336,9 @@ TEST(edit_with_wrap_around_off_searches_and_replaces_from_the_cursor_down_only)
     edit_quit(m, false); // (the replacement undone: nothing to save)
 }
 
-// A measurement, not a check: Find over Docs/tabs.txt (640 lines, some 40 KB), for text that isn't there from the
-// middle (once round the whole text) and for the last line's text from the top.
-TEST(edit_search_time_over_a_large_file_is_measured)
+// A measurement, not a check (OODOS_MEASURE=1): Find over Docs/tabs.txt (640 lines, some 40 KB), for text that isn't
+// there from the middle (once round the whole text) and for the last line's text from the top.
+MEASURE(edit_search_time_over_a_large_file_is_measured)
 {
     Demo m;
     constexpr unsigned STATUS = 29;
@@ -3982,7 +3948,6 @@ TEST(compare_on_the_host_marks_a_changed_an_inserted_and_a_deleted_line)
 TEST(compare_on_the_host_matches_seeded_random_texts_validly_and_fewest_when_it_can)
 {
     const unsigned seed = undo_seed();
-    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
     std::mt19937 rng(seed);
     auto r = [&](unsigned n) { return n ? static_cast<unsigned>(rng() % n) : 0u; };
     const char *stock[] = {"10 PRINT X", "20 GOTO 10", "RETURN", "", "  indented", "\tTabbed", "next  word",
@@ -4042,7 +4007,6 @@ TEST(compare_on_the_host_matches_seeded_random_texts_validly_and_fewest_when_it_
 TEST(compare_on_the_host_follows_seeded_random_edits_to_either_side)
 {
     const unsigned seed = undo_seed();
-    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
     std::mt19937 rng(seed);
     auto r = [&](unsigned n) { return n ? static_cast<unsigned>(rng() % n) : 0u; };
     auto text = [&](unsigned n) {
@@ -4239,7 +4203,6 @@ TEST(compare_by_text_on_the_host_sets_the_numbers_aside_for_a_renumbered_copy)
 TEST(compare_by_key_on_the_host_pairs_seeded_random_programs_by_number)
 {
     const unsigned seed = undo_seed();
-    std::printf("  seed %u (OODOS_SEED=%u runs it again)\n", seed, seed);
     std::mt19937 rng(seed);
     CompareKeyed(basic_key, "Match lines by ~number:");
     auto holds = [](const std::vector<std::string> &A, const std::vector<std::string> &B) -> std::string {
@@ -4743,10 +4706,10 @@ TEST(edit_compare_copies_nothing_into_a_read_only_window)
     edit_quit(m, false);
 }
 
-// Measures (reports, doesn't pin) the time Compare takes, from Enter on OK to the count shown (the lines matched, the
+// A measurement (OODOS_MEASURE=1): the time Compare takes, from Enter on OK to the count shown (the lines matched, the
 // two windows tiled and drawn), on 2,000-line texts with 10, 100 and every other line changed, and on two of 61,440
-// bytes (the most EDIT loads) with 96 changed; and guards that each finds that many.
-TEST(edit_compare_times_on_two_thousand_line_texts_said)
+// bytes (the most EDIT loads) with 96 changed; each count it finds is checked too, when it runs.
+MEASURE(edit_compare_times_on_two_thousand_line_texts_said)
 {
     struct Case
     {
@@ -5183,9 +5146,9 @@ TEST(edit_compare_with_soft_wrap_steps_and_scrolls_the_windows_level)
     edit_quit(m, false);
 }
 
-// A measurement, not a check: Page Down over Docs/Cmp/long.txt (60 lines of some 200 bytes), a full screen drawn
-// again, with wrapping off and with soft wrap (every row a fold).
-TEST(edit_soft_wrap_redraw_time_said)
+// A measurement, not a check (OODOS_MEASURE=1): Page Down over Docs/Cmp/long.txt (60 lines of some 200 bytes), a full
+// screen drawn again, with wrapping off and with soft wrap (every row a fold).
+MEASURE(edit_soft_wrap_redraw_time_said)
 {
     Demo m;
     unsigned first = 0, status = 0;

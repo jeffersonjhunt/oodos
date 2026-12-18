@@ -20,7 +20,7 @@
  * puts them on the card before its FLUSH; a barrier's order (no write of a later epoch before an earlier one's);
  * the program's end flushing; eviction under pressure, of clean and dirty sectors; units (an image file mounted,
  * read and written, read-only, unmounted, a range past its end); and a seeded random run against a model
- * (OODOS_SEED to repeat one). (P5: hw/future/sched.md, section 5) BLKT makes each call as the C does, holding the
+ * (a fixed seed; OODOS_SEED picks another). (P5: hw/future/sched.md, section 5) BLKT makes each call as the C does, holding the
  * kernel lock and the file lock (blkt.s's `locked`), so the driver's transfers go by their interrupts and the caller
  * sleeps; the cases above run that way, and two more show it: a transfer's caller asleep on WQ_SD, the CPU idle,
  * until its interrupts end it, and a card that doesn't answer (channel 0 stalled) still K_E_IO after 1 s, by
@@ -756,10 +756,7 @@ TEST(an_e_io_barrier_leaves_its_sectors_owed_and_the_next_write_retries_them_fir
 
 TEST(a_random_run_of_reads_writes_and_barriers_agrees_with_a_model)
 {
-    unsigned seed = std::random_device{}();
-    if (const char *s = std::getenv("OODOS_SEED"))
-        seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-    std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
+    const unsigned seed = oodos_test::seed(20261218u);
     std::mt19937 g(seed);
     Blk b;
     b.start();

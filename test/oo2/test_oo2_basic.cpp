@@ -2,8 +2,8 @@
  * @file test_oo2_basic.cpp
  * @brief OOBASIC on OODOS 2.x, quickly: started from the shell's prompt, a program typed and run, saved and loaded, and
  * SYSTEM back to the shell. Then BASIC, its IDE (BASIC.APP, Basic 2.0): started, a program typed and run by F5 in
- * OOBASIC and the IDE back with it; and BASIC NAME opening a program. The rest of their tests are oobasic's own, on
- * this rig.
+ * OOBASIC and the IDE back with it. The rest of their tests are oobasic's own, on this rig (BASIC NAME opening a
+ * program among them).
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * With the kit's video card OOBASIC takes the display and the USB keyboard, as it does for a user, so it is typed at on
@@ -275,21 +275,6 @@ TEST(basic_starts_the_ide_runs_a_program_with_f5_and_comes_back)
     CHECK(m.row_has(EDIT_Y + 1, "20 PRINT \"FROM THE IDE\""));
     m.frame("ide-back");
     quit_ide(m, true);
-}
-
-// BASIC NAME: the IDE opens the program named, a path on the card (the demo FIB.BAS), its lines in the edit box and
-// its name on the box's title. Guards the command line not reaching the IDE, or a file on the card not read.
-TEST(basic_name_opens_the_program_in_the_ide)
-{
-    Basic m;
-    start_ide(m, " /Demos/FIB.BAS");
-    CHECK(m.until("basic: opened ", 10000)); // (its whole path, the volume's name before it)
-    CHECK(m.until("/Demos/FIB.BAS ("));
-    CHECK(m.row_has(EDIT_Y - 1, "FIB.BAS"));
-    CHECK(m.row_has(EDIT_Y, "10 INPUT \"Number of terms (2-255):\"; T"));
-    CHECK(m.row_has(EDIT_Y + 1, "20 IF T<3 THEN"));
-    m.frame("ide-opened");
-    quit_ide(m);
 }
 
 // (OODOS 2.8, hw/future/help-system.md, milestone 1) HELP finds BASIC.APP's book, BASIC.HLP, beside the system's: a

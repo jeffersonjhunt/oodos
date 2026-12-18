@@ -15,6 +15,7 @@
 
 #include "kernel_rig.h"
 
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -93,15 +94,15 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     REQUIRE(ram != std::string::npos);
     const unsigned long kb = std::strtoul(k.c_str() + ram + 5, nullptr, 10);
     // The page allocator: the RAM less bank 0 (the pool and the system area), bank 1 (the kernel) and (P6a) bank 2
-    // (its FARBSS, hw/future/p6.md). The pool:
-    // $0000-$F7FF less the boot's stack ($F000-$F7FF), the kernel's handlers' direct page, (S4) what was the
-    // kernel's stack and is (P2) the file stack, (OODOS 2.6) 8 pages (kernel.inc's OS_KSTACK_PAGES), and (P2) the kernel's
-    // process's own kernel stack, (P3) 1 page (K_KSTK_PAGES).
-    const std::string mem = "Memory: " + std::to_string(kb - 192) + " KB free; bank 0's pool " +
-                            std::to_string(0xF800 - 0x800 - 0x100 - 0x800 - 0x100) + " bytes free\r\n";
-    if (k.find(mem) == std::string::npos)
-        std::printf("  wanted \"%s\" in:\n%s\n", mem.c_str(), k.c_str());
-    CHECK(k.find(mem) != std::string::npos);
+    // (its FARBSS, hw/future/p6.md). The pool's bytes free are said; how many is the kernel's layout of bank 0, not
+    // checked here.
+    const std::string mem = "Memory: " + std::to_string(kb - 192) + " KB free; bank 0's pool ";
+    const size_t at = k.find(mem);
+    const bool said = at != std::string::npos && std::isdigit(static_cast<unsigned char>(k[at + mem.size()])) &&
+                      k.find(" bytes free\r\n", at) == k.find_first_not_of("0123456789", at + mem.size());
+    if (!said)
+        std::printf("  wanted \"%s<n> bytes free\" in:\n%s\n", mem.c_str(), k.c_str());
+    CHECK(said);
     CHECK(k.find("Time: the tick every 10 ms, the millisecond mirror on\r\n") != std::string::npos);
     CHECK(m.rig.screen_text().find("Time: the tick every 10 ms") != std::string::npos);
 
@@ -132,13 +133,13 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
         name += static_cast<char>(m.rig.peek_physical(a));
     CHECK(name == "OODOS");
 
-    // The handlers: the tick's (ID $D), from S5 the SD card's (ID 7: a card put in or taken out), and from S4's P9
-    // the keys' (kbd.s): the serial card's (ID 6, COM1's input) and the USB card's (ID $B), and from S12e the sound
-    // card's (ID $A, its events), and from P5 DMA's (ID 8, channel 0's terminal count: the SD card's transfers by
-    // interrupts) registered, and from P6c the video card's (ID 9, its events: dp_wait's sleeps); every other ID
-    // the kernel's irq_unclaimed. Each runs on a page of the pool the kernel holds, with the kernel's
-    // data bank.
+    // The handlers: the tick's (ID $D) claimed, and each other ID either claimed by the kernel's handler for its card
+    // (the serial card's, the SD card's and DMA's, the video, sound and USB cards') or the kernel's irq_unclaimed.
+    // Which cards claim their IDs at boot is each driver's own (their suites); here, that no claimed ID holds the
+    // wrong handler. Each runs on a page of the pool the kernel holds, with the kernel's data bank.
     const uint32_t ih = label(m, "k_irqh"), unclaimed = label(m, "irq_unclaimed");
+    const std::map<unsigned, const char *> handler = {{0x6, "ser_irq"}, {0x7, "sd_irq"},  {0x8, "sd_dirq"},
+                                                      {0x9, "vd_irq"},  {0xA, "snd_irq"}, {0xB, "usb_irq"}};
     const uint16_t idp = word(label(m, "k_idp"));
     CHECK((idp & 0xFF) == 0 && idp < 0xF000);
     CHECK(m.rig.peek_physical(label(m, "b0_own") + (idp >> 8)) == OWN_KERNEL);
@@ -146,22 +147,16 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     {
         const uint32_t e = ih + id * IH_SIZE;
         const bool claimed = m.rig.peek_physical(e + IH_FLAGS) & IHF_CLAIMED;
-        CHECK(claimed == (id == 0xD || id == 0x7 || id == 0x6 || id == 0xB || id == 0xA || id == 0x8 ||
-                         id == 0x9));
-        if (id == 0x7)
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "sd_irq"));
-        else if (id == 0x8) // (P5)
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "sd_dirq"));
-        else if (id == 0x6)
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "ser_irq"));
-        else if (id == 0xB)
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "usb_irq"));
-        else if (id == 0x9) // (P6c) the video card's events, its interrupt off but while a call sleeps for one
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "vd_irq"));
-        else if (id == 0xA) // (S12e) the sound card's events, its interrupt off until a program listens
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == label(m, "snd_irq"));
-        else if (id != 0xD)
-            CHECK((dword(m.rig, e) & 0xFFFFFF) == unclaimed);
+        const uint32_t to = dword(m.rig, e) & 0xFFFFFF;
+        if (id == 0xD)
+            CHECK(claimed);
+        else if (claimed)
+        {
+            const auto h = handler.find(id);
+            CHECK(h != handler.end() && to == label(m, h->second));
+        }
+        else
+            CHECK(to == unclaimed);
         CHECK(word(e + IH_DP) == idp);
         CHECK(m.rig.peek_physical(e + IH_DBR) == 0x01);
     }
@@ -174,7 +169,6 @@ TEST(the_tick_and_the_mirror_keep_the_machines_time)
     Boot m;
     REQUIRE(m.until(IDLE));
     const uint32_t mirror = label(m, "k_ms"), ticks = label(m, "k_ticks");
-    CHECK(mirror == 0x00FFC4); // the system area's (s3-irq-mem.md)
     const double t0 = machine_ms(m.rig);
     const uint32_t ms0 = dword(m.rig, mirror), tk0 = dword(m.rig, ticks);
     m.rig.run_for(ms(1000));

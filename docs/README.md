@@ -155,7 +155,8 @@ listed example without a `.out`, a marker that isn't one of these two, and a cod
 ## Checking the books
 
 ```sh
-make -C docs check      # the check, then its own negative cases
+make -C docs check      # the check
+make -C docs check-tests # its own negative cases: when tools/check_docs.py changes (tools/check.sh runs them then)
 make -C docs coverage   # what is written, and what isn't yet
 make -C docs index      # regenerate index/*.json
 make -C docs prune      # take what is written now off tools/unwritten.txt, then check

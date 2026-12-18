@@ -11,8 +11,8 @@
  * UNZIP wrote: a folder with a bundle and odd names zipped and unzipped back the same, with its types, creators,
  * flags and dates; Python's archives (data descriptors, a Mac's __MACOSX, a decomposed name, code page 437, 32 KB
  * back) unzipped to what the host says they hold; unsafe paths refused; a damaged entry said; -L, -0, and the
- * question before replacing. The 100 KB text's times, and the memory free while ZIP runs, are measured and said,
- * never checked.
+ * question before replacing. The 100 KB text's times, and the memory free while ZIP runs, are measured and said
+ * with OODOS_MEASURE=1, never checked.
  */
 
 #include "kernel_rig.h"
@@ -264,8 +264,8 @@ TEST(unsafe_and_damaged)
     CHECK(volume_info(":/B.TXT").find("kind") == std::string::npos);
 }
 
-// 100 KB of text zipped and unzipped, measured.
-TEST(big_text_measured)
+// 100 KB of text zipped and unzipped, measured (OODOS_MEASURE=1).
+MEASURE(big_text_measured)
 {
     Zip m;
     const long before = m.kb_free();

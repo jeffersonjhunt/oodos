@@ -17,7 +17,7 @@
  * every other refused; (DS3) OOFS.BIN entered on its own direct page; the golden images read, their contents
  * checked against golden.c's pattern, and a version 0 volume refused (E_BADFS: OODOS 2.0 reads format version 1); a read-write script (folders, paths, seeks, truncation, append, rename and
  * move, attribute items, LOCKED, a full volume, the errors); a seeded sequence of the model test's operations
- * (OODOS_SEED to repeat one); (DS2) a read into a buffer that crosses a bank refused; handles closed and volumes
+ * (a fixed seed; OODOS_SEED picks another); (DS2) a read into a buffer that crosses a bank refused; handles closed and volumes
  * synced at a program's end; a card change (E_CHANGED, then
  * a remount); write-protect (a read-only mount, and the card's switch); and a reset during writes, the volume as the
  * card holds it then accepted by fsck. Nothing incidental is pinned: the codes are os.h's, the numbers the script's.
@@ -432,10 +432,7 @@ vols
 
 TEST(a_seeded_sequence_of_the_model_tests_operations_gives_the_same_results_and_volume_as_the_host)
 {
-    unsigned seed = std::random_device{}();
-    if (const char *s = std::getenv("OODOS_SEED"))
-        seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-    std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
+    const unsigned seed = oodos_test::seed(20261218u);
     std::mt19937 g(seed);
     // The model test's kinds (oofs's tests/model.c, crash.c): create, mkdir, write, truncate, rename and move,
     // remove, rmdir, attribute items set and removed; over a few names in a few folders, so they collide.
@@ -669,10 +666,7 @@ TEST(a_file_written_gets_the_real_time_clocks_date_which_liboofs_on_the_host_rea
 
 TEST(a_reset_during_writes_leaves_a_volume_fsck_accepts)
 {
-    unsigned seed = std::random_device{}();
-    if (const char *s = std::getenv("OODOS_SEED"))
-        seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-    std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
+    const unsigned seed = oodos_test::seed(20261218u);
     std::mt19937 g(seed);
     Fs m;
     std::string script = "mount WORK WORK.IMG\nmkdir WORK:/d\n";

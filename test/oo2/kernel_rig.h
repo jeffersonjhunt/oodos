@@ -48,12 +48,18 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    const std::string TITLE = "OODOS 2.12 beta build 70\r\n";
+    /// The kernel's version as kernel.inc says it (test/oo2/CMakeLists.txt reads it): "2.12", and the banner's title
+    /// line, "OODOS 2.12 beta build 70" (" beta" while OS_DEV is 1), which VER says too.
+    const std::string VERSION = std::to_string(OODOS_OS_MAJOR) + "." + std::to_string(OODOS_OS_MINOR);
+    const std::string TITLE_LINE =
+        std::string(OODOS_OS_TITLE) + (OODOS_OS_DEV ? " beta" : "") + " build " + std::to_string(OODOS_OS_BUILD);
+    const std::string TITLE = TITLE_LINE + "\r\n";
+    /// The title before its build number: what a test looks for when the number doesn't matter.
+    const std::string TITLE_START = TITLE_LINE.substr(0, TITLE_LINE.rfind(' ') + 1);
     /// (S8) The kernel's console, where a card with no SYSTEM.OOF (card.img: BOOT.BIN alone) ends its boot.
     const std::string IDLE = "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.\r\n";
     const std::string MONITOR = "monitor: ? for its commands\r\n*";
     constexpr uint32_t IO = 0xF80000, BLOCK = 0x1000;
-    constexpr uint32_t PR_SIZE = 84; // kernel.inc's process record (2.8's console mode at its end)
 
     std::vector<uint8_t> read_file(const std::string &path)
     {
@@ -253,7 +259,7 @@ namespace oodos_rig
     }
 
     /// The address of process ID `id`'s record (ID n is k_procs's nth record: the kernel's is ID 1, the shell's 2),
-    /// kernel.inc's PR_SIZE bytes each.
+    /// each as long as the kernel's own says (its PR_LEN, at +0: kernel.inc's PR_SIZE, set by proc.s at boot).
     // ---- (S12e) a read error part way through a file load ----------------------------------------------------------
 
     /// The image unit (1-7) and its sector holding `sector` (512 bytes), searched on the card through each mounted
@@ -292,6 +298,8 @@ namespace oodos_rig
     {
         const auto k = m.rig.label_long("k_procs");
         REQUIRE(k.has_value());
-        return *k + (id - 1) * PR_SIZE;
+        const uint32_t size = m.word(*k); // (PR_LEN)
+        REQUIRE(size != 0);
+        return *k + (id - 1) * size;
     }
 } // namespace oodos_rig

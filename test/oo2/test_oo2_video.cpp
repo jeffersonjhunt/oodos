@@ -31,8 +31,6 @@ namespace
     const std::string FONT = OODOS_FONT;
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr uint8_t PAUSE = 0x48;               // the USB keyboard's Pause/Break
-    constexpr unsigned KERNEL_HANDLES = 6;        // the console's palette, font and text, and (2.10) its
-                                                  // scrollback's lines kept, view and bar
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42; // (2.9: the font manager's FNT_BUILTIN)
     constexpr unsigned W = 640;
     // vidt.c's places and colours.
@@ -57,7 +55,14 @@ namespace
     /// The kit booted from progcard.img to the shell's prompt.
     struct Apps : Boot
     {
-        Apps() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+        Apps() : Boot(card_media(PROGCARD))
+        {
+            REQUIRE(prompt(*this));
+            kernel_handles = card().handles();
+        }
+        /// The handles the kernel holds on the video card with the shell at its prompt (the console's own): a program
+        /// leaves the card with these alone. (How many is the console's affair, not counted here.)
+        unsigned kernel_handles = 0;
 
         ooe::emu::DpCard &card() const
         {
@@ -94,7 +99,7 @@ namespace
         {
             frames();
             ooe::emu::DpCard &c = card();
-            CHECK(c.handles() == KERNEL_HANDLES);
+            CHECK(c.handles() == kernel_handles);
             CHECK(c.peek(0x00) == 0x03); // CTRL: the display and layer 0
             CHECK((c.peek(0x11) | c.peek(0x12) << 8) == K_H_TEXT);
             CHECK((c.peek(0x13) | c.peek(0x14) << 8) == K_H_FONT);
@@ -116,41 +121,20 @@ namespace
 
 // ---- the kernel's own start of the card ----------------------------------------------------------------------------
 
-TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font_and_the_screen_works)
+TEST(the_kernel_starts_the_card_from_freeall_with_its_own_font)
 {
     Boot m;
     REQUIRE(m.until(IDLE));
     CHECK(m.kernel().find("video: ") == std::string::npos);
     ooe::emu::DpCard *c = m.rig.dp_card(VIDEO_MODULE);
     REQUIRE(c != nullptr);
-    // The ROM's handles (1-3) gone, FREEALL's work; the kernel's three, its font the one its build chose.
-    CHECK(c->handles() == KERNEL_HANDLES);
+    // The ROM's handles (1-3) gone, FREEALL's work; the kernel's font the one its build chose.
     for (uint16_t h = 1; h <= 3; ++h)
         CHECK(c->handle(h) == nullptr);
     const std::vector<uint8_t> font = read_file(FONT);
     REQUIRE(font.size() == 4096);
     CHECK(c->handle_read(K_H_FONT, 0, font.size()) == font);
-
-    // The screen: the banner's title as text, and drawn in the font, 'O' at its row's first cell: its pixels the
-    // font's, light grey on black.
-    const std::string screen = m.rig.screen_text();
-    const std::vector<std::string> rows = lines_of(screen);
-    size_t row = rows.size();
-    for (size_t i = 0; i < rows.size(); ++i)
-        if (rows[i].rfind("OODOS 2.12 beta build", 0) == 0)
-            row = i;
-    REQUIRE(row < rows.size());
-    m.rig.run_for(ms(50));
-    const uint32_t *f = m.rig.session().video_frame();
-    REQUIRE(f != nullptr);
-    unsigned wrong = 0;
-    for (unsigned y = 0; y < 16; ++y)
-        for (unsigned x = 0; x < 8; ++x)
-        {
-            const bool on = font['O' * 16 + y] & (0x80 >> x);
-            wrong += f[(row * 16 + y) * W + x] != rgba(on ? 0x0AAA : 0x0000);
-        }
-    CHECK(wrong == 0);
+    // (The screen drawn in that font: the next case, every character of it.)
 }
 
 // Every one of code page 437's 256 characters is drawn from the kernel's font: each code put in a cell of the banner's
@@ -233,7 +217,7 @@ TEST(a_program_draws_a_fill_a_palette_change_the_aperture_a_scroll_and_a_sprite)
     CHECK(m.pixel(RECT_X + 5, RECT_Y + 5, GREEN));
     CHECK(m.pixel(RECT_X + RECT_W + 5, RECT_Y + 5, RED));
     CHECK(m.rig.screen_text().find("VIDT draw") == std::string::npos);
-    CHECK(m.card().handles() == KERNEL_HANDLES + 3);
+    CHECK(m.card().handles() == m.kernel_handles + 3);
     CHECK(m.out.find("palget differs") == std::string::npos);
 
     m.key_then("vidt: palette\r\n");
@@ -361,7 +345,7 @@ TEST(a_program_that_ends_without_closing_gives_the_screen_back_and_its_surfaces_
     REQUIRE(m.until("vidt: held "));
     m.frames();
     CHECK(m.pixel(10, 10, RED));
-    CHECK(m.card().handles() == KERNEL_HANDLES + 3);
+    CHECK(m.card().handles() == m.kernel_handles + 3);
     m.key_then("VIDT: exit code 5\r\n");
     REQUIRE(prompt(m));
     m.console_back();

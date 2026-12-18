@@ -1,6 +1,6 @@
 #!/bin/sh
-# build.sh: what runs in Docker: cpmtools, for the CP/M tests; and Calypsi's half of stage S1's toolchain trial
-# (hw/future/s1-toolchain.md), kept as its record. (OODOS's own C is built by oocc, without Docker: oocc.sh.)
+# build.sh: what runs in Docker: cpmtools, for the CP/M tests. (OODOS's own C is built by oocc, without Docker:
+# oocc.sh. Stage S1's toolchain trial, Calypsi's half with test/s1, is in git's history: the trial is over.)
 #
 #   build.sh cpmtools-image                  (stage S9, hw/future/s9-cpm.md) build oodos-cpmtools:dev, cpmtools and
 #                                            mtools (cpmtools.Dockerfile; apt's network is used here only)
@@ -8,27 +8,13 @@
 #                                            it isn't there, in /work with SCRIPT and the FILEs in /work/in and a
 #                                            diskdefs of cpmtools's own and oodos/diskdefs's; what it leaves in
 #                                            /work/out comes back into OUT, its output in OUT/run.log
-#   build.sh calypsi-image                   (stage S1) build oodos-s1-calypsi:dev (linux/amd64)
-#   build.sh calypsi OOFS OUT [OPT]          build test/s1 with liboofs from OOFS (a tree holding lib/ and include/,
-#                                            e.g. `git archive` of oofs main) into OUT: s1.bin, the map, warnings.txt
 #
 # Docker here may be Docker-out-of-Docker, so nothing is bind-mounted: the sources go into the container on stdin as
 # a tar and the outputs come back the same way. The containers have no network and are removed when they end.
-#
-# Calypsi's trial copies OOFS, never changes it: the copy gets test/s1/oofs-int16.patch unless oofs has the fix (its code
-# assumed a 32-bit int: a finding of the trial). Run the result with test/s1/run816.cpp against ooe-6502's test API.
-#
-# Calypsi's licence allows personal, non-commercial use and forbids publishing comparisons with other products:
-# what its build measures stays with the owner.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-
-if [ "${1:-}" = calypsi-image ]; then
-    docker build --platform linux/amd64 -t oodos-s1-calypsi:dev -f "$here/calypsi.Dockerfile" "$here"
-    exit 0
-fi
 
 cpmtools_image() {
     ctx=$(mktemp -d)
@@ -66,32 +52,5 @@ if [ "${1:-}" = cpmtools ] && [ $# -ge 3 ]; then
     exit 0
 fi
 
-if [ $# -lt 3 ] || [ "$1" != calypsi ]; then
-    echo "usage: build.sh cpmtools-image | build.sh cpmtools OUT SCRIPT [FILE...] |" \
-         "build.sh calypsi-image | build.sh calypsi OOFS OUT [OPT]" >&2
-    exit 2
-fi
-oofs=$2
-out=$3
-opt=${4:--O2 --space}
-
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/oofs" "$out"
-(cd "$oofs" && tar cf - lib include) | tar xf - -C "$tmp/oofs"
-# oofs fixed its 16-bit int loops on 2026-12-04: the patch goes on an older tree only
-if patch -s -d "$tmp/oofs" -p1 -R --dry-run < "$root/test/s1/oofs-int16.patch" > /dev/null 2>&1; then
-    echo "oofs has the 16-bit int fix: oofs-int16.patch not applied"
-else
-    patch -s -d "$tmp/oofs" -p1 < "$root/test/s1/oofs-int16.patch"
-fi
-
-(cd "$root" && tar cf - test/s1) > "$tmp/in.tar"
-tar rf "$tmp/in.tar" -C "$tmp" oofs
-docker run --rm -i --network none --platform linux/amd64 oodos-s1-calypsi:dev sh -c "
-    mkdir -p /work && tar xf - -C /work &&
-    make -C /work/test/s1/calypsi OOFS=/work/oofs OUT=/work/out OPT='$opt' > /work/out.log 2>&1
-    echo \"make exit \$?\" >> /work/out.log
-    mkdir -p /work/out && cp /work/out.log /work/out/make.log && tar cf - -C /work/out ." < "$tmp/in.tar" | tar xf - -C "$out"
-tail -1 "$out/make.log"
-[ -f "$out/s1.bin" ]
+echo "usage: build.sh cpmtools-image | build.sh cpmtools OUT SCRIPT [FILE...]" >&2
+exit 2

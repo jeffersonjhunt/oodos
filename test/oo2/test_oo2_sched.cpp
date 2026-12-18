@@ -1,16 +1,17 @@
 /**
  * @file test_oo2_sched.cpp
  * @brief OODOS 2.x's P3 on the emulator (hw/future/sched.md): programs beside each other, the tick's preemption, the
- * foreground and Break, the sleeps, the process calls of group $04's interface 2, the orphans, and the kernel-lock
- * stress's first form; and (hw/future/p6.md) P6d's PROC_HOLD.
+ * foreground and Break, the sleeps, the process calls of group $04's interface 2, and the orphans; and
+ * (hw/future/p6.md) P6d's PROC_HOLD. (The kernel-lock stress's first form, STRESS.816 and a spinner, is in
+ * test_oo2_wait's stress now, beside P6's programs.)
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is progcard.img, as test_oo2_run's: LAUNCH.816 (progs/launch.c), which the shell runs, runs a script
  * written into its ln_script, with P3's commands (start, wait, kill, killtree, fg, adopt, list, sleep, trun, yield).
  * The programs it starts are in SYSTEM:/System/Commands: SPIN.816 (progs/spin.s: BRA * for ever, no call),
- * LETTER.816 (progs/letter.c: a letter printed N times, a busy loop between) and STRESS.816 (progs/stress.c). The
- * shell is ID 2, LAUNCH 3, and what it starts 4 on, the lowest free ID first (question 8 (a)). The seeded cases take
- * OODOS_SEED to repeat one.
+ * and LETTER.816 (progs/letter.c: a letter printed N times, a busy loop between). The
+ * shell is ID 2, LAUNCH 3, and what it starts 4 on, the lowest free ID first (question 8 (a)). The seeded cases take a
+ * fixed seed; OODOS_SEED picks another.
  *
  * The DS3231 is set before each boot to 2026-12-07 12:00:00 and some milliseconds into that second (OODOS_RTC_MS's
  * if set; else, in a seeded case, the seed's last three digits, and 0 in the rest). Left at the host's time, as the
@@ -63,11 +64,9 @@ namespace
     };
     Seed seed_of()
     {
-        unsigned seed = std::random_device{}();
-        if (const char *s = std::getenv("OODOS_SEED"))
-            seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
+        const unsigned seed = oodos_test::seed(20261218u);
         const unsigned rtc_ms = rtc_ms_of(seed);
-        std::printf("  seed %u, clock %u ms (OODOS_SEED, and OODOS_RTC_MS if set, to repeat it)\n", seed, rtc_ms);
+        std::printf("  clock %u ms (OODOS_RTC_MS picks another)\n", rtc_ms);
         return {seed, rtc_ms};
     }
 
@@ -769,65 +768,6 @@ TEST(break_ends_a_holder_at_once)
     CHECK(o.find("hold: granted") == std::string::npos);
     CHECK(m.sound());
     CHECK(m.memory_line() == before);
-}
-
-// ---- the kernel-lock stress --------------------------------------------------------------------------------------
-
-namespace
-{
-    /// Four STRESS.816s, seeded from `seed`, and a spinner, the clock `rtc_ms` into its second.
-    void stress(unsigned seed, unsigned rtc_ms)
-    {
-        Sched m(rtc_ms);
-        const std::string before = m.settled();
-        std::string script;
-        for (unsigned i = 1; i <= 4; ++i)
-            script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " +
-                      std::to_string((seed + i * 7919u) % 100000u) + "\n";
-        script += "start " + CMD + "SPIN.816\nwait 4\nwait 5\nwait 6\nwait 7\nkill 8\nwait 8\n";
-        m.begin(script);
-        // While they run: the switches the trace ring shows, from the tick and from the waits.
-        std::set<uint8_t> why;
-        for (unsigned t = 0; t < 6000 && !m.said(DONE); t += 50)
-        {
-            m.rig.run_for(ms(50));
-            m.out += m.rig.take_output();
-            for (const auto &e : m.trace())
-                why.insert(e.why);
-        }
-        const std::string o = m.finish();
-        for (unsigned i = 1; i <= 4; ++i)
-        {
-            CHECK(has(o, "wait: id " + std::to_string(3 + i) + " code 0"));
-            CHECK(o.find("stress " + std::to_string(i) + ": ok, ") != std::string::npos);
-            std::printf("  stress %u: %ld calls\n", i, number_after(o, "stress " + std::to_string(i) + ": ok, "));
-        }
-        CHECK(o.find(": bad ") == std::string::npos);
-        CHECK(has(o, "wait: id 8 code " + std::to_string(E_BREAK)));
-        CHECK(why.count(TR_TICK) == 1);
-        CHECK(why.count(TR_WAIT) == 1);
-        CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);
-        // (Where finish() left the shell: a state other than asleep (4) is the phase the guard below wants.)
-        std::printf("  at the prompt: the shell in state %u, k_lock %04X\n", m.state(2), m.word(m.label("k_lock")));
-        CHECK(m.sound());
-        CHECK(m.memory_line() == before);
-    }
-} // namespace
-
-TEST(four_stress_programs_and_a_spinner_hold_the_kernel_lock_and_free_what_they_took)
-{
-    const Seed s = seed_of();
-    stress(s.seed, s.rtc_ms);
-}
-
-// The run that shows sound()'s wait for the sleeping shell is needed: at this seed and clock, finish() returns with the
-// shell inside its call around the prompt (state 1, the lock held for it). Without the wait, the lock check fails every
-// time. (The phase is the kernel's and the card's timing: if the line above sound() says state 4 here, the run no
-// longer lands in the call, and OODOS_RTC_MS on the case above finds one that does.)
-TEST(the_kernel_lock_is_checked_once_the_shell_sleeps_at_its_prompt)
-{
-    std::printf("  seed 1643510879, clock 50 ms\n");
-    stress(1643510879u, 50);
 }
 
 int main()

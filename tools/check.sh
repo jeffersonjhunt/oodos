@@ -17,7 +17,8 @@
 #      native code, so not through the rules gate, which is 1.x's);
 #   3. make -C oodos/sys check (mksys.py's tests);
 #   4. the BDOS model's own tests, with its RAM card (oodos/test/test_model.py, test/sd/oodos-ram.sparse);
-#   5. the Guides against the sources they describe, then the check's own tests (make -C docs check);
+#   5. the Guides against the sources they describe (make -C docs check); and the check's own tests (make -C docs
+#      check-tests) when the check changed (docs-tests, tools/test-map.txt), or in the full check;
 #   6. no clock figure written as a number where HZ should be (tools/clock_literals.py);
 #   7. oo2/, the OO-2's register map, is what oo2/MANIFEST says, and assembles by oocc's ca65
 #      (tools/oo2_refresh.py --check);
@@ -112,6 +113,7 @@ wants build && step build programs
 wants sys && step sys make -s -C "$root/oodos/sys" BUILD="$build/sys" check
 wants model && step model python3 -I "$root/oodos/test/test_model.py"
 step docs make -s -C "$root/docs" check
+wants docs-tests && step docs-tests make -s -C "$root/docs" check-tests
 step clock python3 -I "$root/tools/clock_literals.py"
 step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 step os-names python3 -I "$root/tools/os_names.py"

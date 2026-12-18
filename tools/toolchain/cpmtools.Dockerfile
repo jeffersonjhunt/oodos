@@ -5,9 +5,9 @@
 #
 # Built by tools/toolchain/build.sh cpmtools-image, from a context of this file and the patch alone. The network is
 # used only here, by apt; the containers run from this image have none (--network none), and get their files by tar
-# on stdin, as build.sh's other images do. Nothing in it is committed to oodos.
+# on stdin, as build.sh's runs do. Nothing in it is committed to oodos.
 #
-# The base is pinned by its index digest (Debian 12, bookworm-slim), as the Calypsi image is.
+# The base is pinned by its index digest (Debian 12, bookworm-slim).
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 

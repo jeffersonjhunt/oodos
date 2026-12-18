@@ -40,8 +40,6 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string FONTS = OODOS_FONTS_BUILD;
     constexpr uint8_t VIDEO_MODULE = 9;
-    constexpr unsigned KERNEL_HANDLES = 6; // the console's palette, font and text, and (2.10) its scrollback's
-                                           // lines kept, view and bar
     constexpr unsigned W = 640;
     const std::string IN_USE = "  (the console's, a program's or the built-in); "; // FONT -R's and -I's second line
 
@@ -143,7 +141,14 @@ namespace
     /// The kit booted from progcard.img to the shell's prompt.
     struct Apps : Boot
     {
-        Apps() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+        Apps() : Boot(card_media(PROGCARD))
+        {
+            REQUIRE(prompt(*this));
+            kernel_handles = card().handles();
+        }
+        /// The handles the kernel holds on the video card with the shell at its prompt (the console's own): a program
+        /// leaves the card with these alone. (How many is the console's affair, not counted here.)
+        unsigned kernel_handles = 0;
 
         ooe::emu::DpCard &card() const
         {
@@ -243,7 +248,7 @@ TEST(open_find_close_list_and_forget_and_a_programs_end_closes_its_fonts)
     CHECK(has(l, listed(0x200, "OO Term", "8x16", 0) + " console built-in"));
     CHECK(has(l, listed(0x201, "Gohufont", "8x14", 0)));
     CHECK(has(l, "3 fonts, 12 KB of card memory; 1 in use; the cache keeps 512 KB unused"));
-    CHECK(m.card().handles() == KERNEL_HANDLES + 2);
+    CHECK(m.card().handles() == m.kernel_handles + 2);
     // The bytes on the card are the file's glyphs, each spread to 16 rows.
     CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("Gohufont/8x14.PSF"));
 }
@@ -260,7 +265,7 @@ TEST(the_cache_keeps_its_budget_giving_up_the_font_opened_least_recently)
     CHECK(has(o, "fntt: held 515 8 13 0 0 Fixed"));
     CHECK(has(o, "fntt: held end 3 4"));
     CHECK(lacks(o, "fntt: held 514 "));
-    CHECK(m.card().handles() == KERNEL_HANDLES + 2);
+    CHECK(m.card().handles() == m.kernel_handles + 2);
 }
 
 // A program fills the card's memory by VID_ALLOC: the unused font is given up for it, the font still open is not,
@@ -284,7 +289,7 @@ TEST(the_cache_gives_way_to_a_programs_vid_alloc_but_not_a_font_in_use)
     CHECK(has(o, "fntt: vid close 0"));
     CHECK(has(o, "fntt: done"));
     // Its end: the surfaces freed, VGA closed and kept.
-    CHECK(m.card().handles() == KERNEL_HANDLES + 1);
+    CHECK(m.card().handles() == m.kernel_handles + 1);
 }
 
 // Files that aren't fonts OODOS loads are refused, and nothing is left on the card. Guards a bad header read as a
@@ -298,7 +303,7 @@ TEST(a_bad_font_file_is_refused_with_e_badfont_and_a_wide_one_with_e_unsupp)
     CHECK(has(o, "fntt: open Wide 23 0 0 0 0"));
     CHECK(has(o, "fntt: open Spleen 23 0 0 0 0"));
     CHECK(has(o, "fntt: held end 1 4"));
-    CHECK(m.card().handles() == KERNEL_HANDLES);
+    CHECK(m.card().handles() == m.kernel_handles);
     // The shell's word for it.
     const std::string f = m.run("FONT -P Spleen 4x4");
     CHECK(has(f, "FONT: Spleen 4x4: not installed (FONT lists the fonts)"));

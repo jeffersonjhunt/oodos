@@ -15,7 +15,7 @@
  * object crosses a bank: oocc's spec/abi-65816.md, 9.3; a 64 KiB run more for each of n's high word, which only
  * the routine's own arithmetic can reach, steps within the bank as the C does); and what each call keeps: D, DBR, S,
  * the direct page past r3, the 16-bit widths, the decimal flag, the bytes read. OODOS_SEED changes the seed. The
- * cycles of a call of 32 and of 512 bytes are printed, not held.
+ * cycles of a call of 32 and of 512 bytes are printed with OODOS_MEASURE=1, not held.
  */
 
 #include "check.h"
@@ -272,7 +272,8 @@ TEST(bank_edges_against_the_c)
     CHECK(bad == 0);
 }
 
-TEST(cycles_measured)
+// The routines' cycles for 0, 32 and 512 bytes: a measurement (OODOS_MEASURE=1).
+MEASURE(cycles_measured)
 {
     Image im;
     std::mt19937 rng(seed());
