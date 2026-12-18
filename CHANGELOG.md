@@ -5,6 +5,11 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **`MODE`, the console in another screen mode** (oodos#121): `MODE` lists the video card's screen modes, the
+  console's marked; `MODE 1` or `MODE 800x600` puts the console in that mode at once, its size following the mode and
+  the font: 800 x 600 in the built-in 8x16 gives 100 by 37. `MODE 0` brings back 640 x 480 and 80 by 30, a long line
+  cut off at the edge. A line in `/System/Startup` sets it at every start. The shell is **OOShell 15**. For programs:
+  `CON_SCREEN` ($010C), part of the console group's interface 6, and its C wrapper `con_screen`.
 - **Screen modes for programs** (oodos#92): a program that takes the display can choose the video card's screen mode.
   It reads the card's own list of modes, opens the display in any of them, and changes between them while it holds
   the display. The OO-2's card lists 640 x 480, the default, and 800 x 600. When the program gives the display back,
@@ -33,7 +38,7 @@ release in Gitea; the cards are on the assets site.
   pointer is drawn by the terminal. `DIR -W`'s columns, `DIR -P`'s and HELP's screenful, and the page that
   Shift+Page Up and Shift+Page Down step, are the screen's size.
 - **The console group's interface 7** (oodos#94, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_POINTER`
-  ($010C), the mouse's pointer drawn by the terminal; and more escape codes: the scrolling region (`ESC [ t ; b r`),
+  ($010D), the mouse's pointer drawn by the terminal; and more escape codes: the scrolling region (`ESC [ t ; b r`),
   `ESC D` and `ESC M`, `ESC [ n L` and `M`, `ESC [ n @`, `P` and `X`, and the second screen (`ESC [ ? 1049 h` and `l`).
 
 ## 2.11 (2026-12-17, tag `oodos-2.11`, build 69)

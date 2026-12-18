@@ -695,6 +695,7 @@ TEST(edit_s_pages_open_like_any_other_with_their_chain_definitions_and_back_acro
     m.alt(U_P);
     m.alt(U_P);
     CHECK(m.row_has(0, "The Cut Command"));
+    m.still(); // (2.12: the screen sent to the terminal a part at a time)
     m.click(m.col(0, "Copy ") + 1, 0);
     CHECK(m.row_has(0, "The Copy Command"));
     // The foot's All help: the index; Back: Copy's page; EDIT's contents.
@@ -748,14 +749,16 @@ TEST(edit_and_help_fill_the_terminal_at_its_size_and_follow_a_change_of_font)
         m.key(U_ENTER);
     };
     // EDIT at 80 x 30: the menu bar on row 1, the status line on the last row.
-    command(m, "EDIT");
+    command(m, "EDIT NEW.TXT"); // (a file not there yet: its window, maximized, titled NEW.TXT)
     REQUIRE(m.wait([&] { return m.second(); }, 15000));
     m.text = static_cast<uint16_t>(m.shown());
     REQUIRE(m.row_has(0, "Edit 1.0", 15000));
     CHECK(m.cols() == 80);
     CHECK(m.rows() == 30);
     CHECK(m.row_has(29, "F1=Help"));
-    const unsigned title80 = m.col(2, "Untitled");
+    REQUIRE(m.row_has(2, "NEW.TXT", 15000));
+    m.still();
+    const unsigned title80 = m.col(2, "NEW.TXT");
 
     // Gohufont 6x11 chosen: the terminal 106 x 43, and EDIT laid out again on it, its maximized window too (its title
     // centred on the wider row) and the status line on the new last row, its clock at the right.
@@ -764,16 +767,20 @@ TEST(edit_and_help_fill_the_terminal_at_its_size_and_follow_a_change_of_font)
     m.text = static_cast<uint16_t>(m.shown());
     CHECK(m.row_has(0, "Edit 1.0"));
     CHECK(m.row_has(42, "F1=Help"));
+    REQUIRE(m.row_has(2, "NEW.TXT"));
+    m.still();
     const std::string foot = m.row(42);
     const size_t clock = foot.find_last_of('m');
     CHECK(clock != std::string::npos && clock >= 100);
-    CHECK(m.col(2, "Untitled") > title80 + 8);
+    CHECK(m.col(2, "NEW.TXT") > title80 + 8);
     // The console's entry again: 80 x 30, laid out again.
     font(0);
     REQUIRE(m.wait([&] { return m.cols() == 80 && m.rows() == 30 && m.second(); }));
     m.text = static_cast<uint16_t>(m.shown());
     CHECK(m.row_has(29, "F1=Help"));
-    CHECK(m.col(2, "Untitled") == title80);
+    REQUIRE(m.row_has(2, "NEW.TXT"));
+    m.still();
+    CHECK(m.col(2, "NEW.TXT") == title80);
     m.alt(U_X);
     REQUIRE(prompt(m));
 

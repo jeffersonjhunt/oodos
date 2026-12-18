@@ -150,6 +150,11 @@ unsigned con_cells(const struct con_cells *b)
     return osl_ptr(CON_CELLS, b, 0);
 }
 
+unsigned con_screen(unsigned mode, unsigned *was)
+{
+    return osl_a(CON_SCREEN, mode, was);
+}
+
 unsigned con_pointer(unsigned x, unsigned y, unsigned shape)
 {
     struct con_pointer b;

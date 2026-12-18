@@ -30,7 +30,7 @@ static void group2(void)
     /* The second screen: "first" on row 9, then on the second "second"; back, the cursor after "first": "first!". */
     p("\x1b[10;1Hfirst\x1b[?1049h\x1b[10;1Hsecond\x1b[?1049l!");
     p("\x1b[25;1Htermt: done\r\n");
-    p("\x1b[3;9r\x1b[?1049h");
+    p("\x1b" "7\x1b[3;9r\x1b" "8\x1b[?1049h"); /* (the region's cursor home undone: the prompt after "done") */
 }
 
 int main(void)

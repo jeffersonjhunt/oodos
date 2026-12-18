@@ -10,10 +10,10 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
-`DATE`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`,
-`TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and output
-as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
-`FONT`, and from OODOS 2.10 `CARDS`): the
+`DATE`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
+`TIME`, `TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and
+output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
+`FONT`, from OODOS 2.10 `CARDS`, and from OODOS 2.12 `MODE`): the
 shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
 again by itself at the next prompt), they can run in the background with `&` at the line's end
@@ -48,6 +48,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`JOBS`](#sh-jobs) | the processes |
 | [`KILL`](#sh-kill) | end a process (a program) |
 | [`MKDIR`](#sh-mkdir) | make a folder (a program) |
+| [`MODE`](#sh-mode) | the screen modes, and the console's (a program) |
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
 | [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one (a program) |
 | [`MOVE`](#sh-move) | move or rename a file, a folder or a pattern's matches (a program) |
@@ -855,6 +856,66 @@ OODOS 2.0; a program from OODOS 2.8
 
 **built**
 
+<a id="sh-mode"></a>
+### MODE: the screen modes, and the console's
+
+#### Forms
+
+```
+MODE
+MODE n
+MODE WxH
+```
+
+#### Output
+
+`MODE` alone lists the video card's screen modes, a line each in the card's own order: the mode's number, its size in
+pixels and how many times a second the screen is drawn; `(console)` follows the console's mode. Then how many modes
+there are, and the console's columns and rows. The list is the card's: OODOS names no size of its own. The OO-2's card
+has two, 640x480 (mode 0, the one the console starts in) and 800x600.
+
+`MODE n` puts the console in mode `n`, and `MODE WxH` in the mode of that size (`MODE 800x600`); the screen changes at
+once. The console's size follows the mode and its font ([`FONT`](#sh-font)): the built-in 8x16 font gives 80 columns
+by 30 rows in 640x480 and 100 by 37 in 800x600, and a smaller font more. The lines on the screen stay, from the bottom
+up, as many as fit; in a narrower mode a line longer than the screen is cut off at its edge. `MODE` with the mode the
+console is in already changes nothing. A program that takes the whole screen may choose a mode of its own, and gives
+the screen back in the console's.
+
+The choice lasts until the machine restarts. To have it at every start, put the line in `/System/Startup`
+([chapter 2](02-volumes-and-programs.md#startup)), beside a `FONT` line if you like: `MODE 800x600`. Run from Startup,
+`MODE` asks nothing; a mode the card hasn't is said in one line and the Startup's next line runs.
+
+#### Errors
+
+`MODE: word: not one of the card's modes (MODE lists them)` (a number past the list, or a size the card hasn't);
+`MODE: word? (MODE, MODE n or MODE WxH)` (more than one word); `MODE: no such device (its card isn't fitted)` (no video
+card); `MODE: n: not enough memory` (the card's memory couldn't hold the new screen: nothing changed).
+
+#### Since
+
+OODOS 2.12 (OOShell 15)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> MODE
+Mode  Screen     Refresh
+0     640x480    59.94 Hz  (console)
+1     800x600    60.32 Hz
+2 modes; the console 80 x 30
+SYSTEM:/> MODE 800x600
+SYSTEM:/> MODE
+Mode  Screen     Refresh
+0     640x480    59.94 Hz
+1     800x600    60.32 Hz  (console)
+2 modes; the console 100 x 37
+SYSTEM:/> MODE 0
+```
+
 <a id="sh-monitor"></a>
 ### MONITOR: leave OODOS for the ROM's monitor
 
@@ -1317,7 +1378,7 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 SYSTEM:/> VER
 OODOS 2.12 beta build 70
 ROM BIOS 0.12
-OOShell 14
+OOShell 15
 
 Interfaces:
   $00 System     6      $10 Video      4

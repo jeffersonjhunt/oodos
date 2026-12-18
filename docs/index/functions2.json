@@ -190,9 +190,18 @@
  },
  {
   "number": "$010C",
-  "name": "CON_POINTER",
+  "name": "CON_SCREEN",
   "documented": true,
   "anchor": "os-010c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.12 (group `$01`'s interface 6)",
+  "status": "built"
+ },
+ {
+  "number": "$010D",
+  "name": "CON_POINTER",
+  "documented": true,
+  "anchor": "os-010d",
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.12 (group `$01`'s interface 7)",
   "status": "built"

@@ -369,7 +369,8 @@ namespace
             s.width = 8u << ((e[7] >> 4) & 3);
             return s;
         }
-        /// (2.12, oodos#94) The text cursor, the terminal's: its column and row (the kernel's sc_col and sc_row), and
+        /// (2.12, oodos#94) The text cursor, the terminal's: its column and row (the kernel's sc_col and sc_row, on its
+        /// direct page), and
         /// whether its cell is shown, its colours swapped (TERM.BIN's t_shown, bit 7).
         struct Cursor
         {
@@ -383,8 +384,8 @@ namespace
             REQUIRE(c.has_value());
             REQUIRE(s.has_value());
             Cursor k;
-            k.y = rig.peek_physical(*r);
-            k.x = rig.peek_physical(*c);
+            k.y = rig.peek_physical(0xF900 + *r); // (the kernel's direct page, OS_DP)
+            k.x = rig.peek_physical(0xF900 + *c);
             k.shown = (rig.peek_physical(*s) & 0x80) != 0;
             return k;
         }
@@ -434,7 +435,8 @@ TEST(the_demo_runs_its_menus_and_dialog_by_keys_and_the_mouse_and_gives_the_cons
     REQUIRE(m.row_has(1, "File"));
     const unsigned file = m.col(1, "File"), help = m.col(1, "Help");
     CHECK(m.attr(file + 1, 1, MENUBAR)); // ('F' is the shortcut's colour)
-    CHECK(m.cell(40, 15) == (APPL << 8 | APPLCHAR));
+    // (2.12: the screen sent to the terminal a rectangle at a time, row 1 before the texture under it)
+    CHECK(m.wait([&] { return m.cell(40, 15) == (APPL << 8 | APPLCHAR); }, 2000));
 
     // Alt+F: the File menu pulled down under its name, Exit in it.
     unsigned long t = m.now();
@@ -549,7 +551,7 @@ TEST(a_dflat_programs_screen_shows_the_consoles_font_by_its_number_and_makes_no_
     m.screen_is();
     REQUIRE(m.row_has(1, "File"));
     CHECK((m.card().peek(0x13) | m.card().peek(0x14) << 8) == K_H_FONT);
-    CHECK(m.card().handles() == KERNEL_HANDLES + 3); // the second screen, the pointer's images and its table
+    CHECK(m.card().handles() == KERNEL_HANDLES + 1); // the second screen (the pointer, never shown here, made none)
     m.alt(U_X);
     REQUIRE(m.until("dfdemo: done\r\n"));
     REQUIRE(prompt(m));
@@ -804,7 +806,8 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
 
     REQUIRE(m.wait([&] { return m.second(); }));
     m.screen_is();
-    const std::vector<uint8_t> after = m.screen(30);
+    std::vector<uint8_t> after; // (2.12: the screen sent a part at a time, settled within a few frames)
+    m.wait([&] { return (after = m.screen(30)) == cells; }, 500);
     if (after != cells)
     {
         std::printf("  the screen came back changed:\n");
