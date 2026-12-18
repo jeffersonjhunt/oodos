@@ -84,6 +84,7 @@ oodos2/cmds/zip.c                zip shell
 oodos2/cmds/unzip.c              zip shell
 oodos2/cmds/font.c               shell font
 oodos2/cmds/fonts.c              font
+oodos2/cmds/mode.c               shell
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout

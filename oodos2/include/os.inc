@@ -41,6 +41,8 @@ CON_SIZE        = $0109                ; (interface 6) the terminal's size, its 
 CON_FONT        = $010A                ; (interface 6) the terminal's font: A a font the caller has open, of any cell the
                                        ;   screen shows, $FFFF to ask; A the one before
 CON_CELLS       = $010B                ; (interface 6) a rectangle of cells written to the terminal from a block (CCB_)
+CON_SCREEN      = $010C                ; (interface 6) the terminal's screen mode: A an index into the video card's list
+                                       ;   (VID_MODE's), VSM_CURRENT to ask; A the one before
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -162,7 +164,7 @@ OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
 OS_IFACE_CON    = 6                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
                                        ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
-                                       ; CON_FONT, CON_CELLS and CNM_SIZE, OODOS 2.12)
+                                       ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to

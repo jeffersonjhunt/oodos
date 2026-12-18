@@ -889,9 +889,10 @@ Carry clear, A 0; the block filled with as much as fits.
 #### Side effects
 
 None. The console's terminal is the screen (its screen mode's size, from the card's list: 640 x 480, the card's
-entry 0, on the OO-2's card), divided by its font's cell, rounded down: 80 x 30 in the
+entry 0, on the OO-2's card, at the start), divided by its font's cell, rounded down: 80 x 30 in the
 built-in 8 x 16 font, 106 x 43 in Gohufont 6 x 11, 80 x 36 in Fixed 8 x 13. Its size follows its font
-([`CON_FONT`](#os-010a)); it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
+([`CON_FONT`](#os-010a)) and its screen mode ([`CON_SCREEN`](#os-010c): 100 x 37 in 800 x 600 and the built-in
+font); in 640 x 480 it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
 card it is 80 x 30, the cell and the font 0. While a program holds the display it is the size the console has when the
 display comes back. COM1 shows the same lines, as wide: a terminal there narrower than the screen wraps them.
 
@@ -983,6 +984,46 @@ back, the view goes back to the end first.
 #### C
 
 `unsigned con_cells(const struct con_cells *b)`: 0, or the error.
+
+#### Since
+
+OODOS 2.12 (group `$01`'s interface 6)
+
+#### Status
+
+**built**
+
+<a id="os-010c"></a>
+### $010C CON_SCREEN: the terminal's screen mode
+
+#### Entry
+
+X `$010C`. A a screen mode, an index into the video card's list of modes, 0 to its count less 1
+([`VID_MODE`](#os-100e) reads the list); or `VSM_CURRENT` (`$FFFF`), only to ask.
+
+#### Exit
+
+Carry clear. A the terminal's screen mode as it was before the call.
+
+#### Errors
+
+`E_NODEV` (no video card); `E_BADARG` (an index past the card's list); `E_UNSUPP` (the system has no screen terminal:
+`TERM.BIN` isn't loaded); `E_NOMEM` (the card hadn't the memory for the new size: nothing changed).
+
+#### Side effects
+
+The console's screen, terminal 0's, is shown in that mode from now on, and the terminal's size follows the mode and
+its font ([`CON_SIZE`](#os-0109)): the mode's width and height divided by the font's cell, so the built-in 8 x 16 font
+gives 80 x 30 in 640 x 480 and 100 x 37 in 800 x 600. The screen is laid out again as [`CON_FONT`](#os-010a) lays it
+out: its lines kept from the bottom up, as many as fit, a line longer than the new width cut off, the cursor kept in
+its place; a program that asked with [`CON_MODE`](#os-0107)'s `CNM_SIZE` is told. If a program holds the display, the
+mode is the console's when the display comes back; the program's own mode ([`VID_SCREEN`](#os-100f)) is its own. The
+mode lasts until the machine restarts, when the console starts in the card's entry 0. The shell's
+[`MODE`](../oodos2-users-guide/03-commands.md#sh-mode) makes this call.
+
+#### C
+
+`unsigned con_screen(unsigned mode, unsigned *was)`: 0 and the mode before (`was` may be 0), or the error.
 
 #### Since
 

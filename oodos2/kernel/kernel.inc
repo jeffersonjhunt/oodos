@@ -658,6 +658,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global sc_ncol, sc_nrow, sc_pitch, sc_cw, sc_ch, sc_th, tz_w, tz_h, tz_font, tz_bad ; (2.12) console.s: the size
 .global con_size, con_cells, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
 .global vd_sw, vd_sh                                                     ; (2.12, oodos issue 92) video.s: the console's mode's size
+.global w_cscr                                                           ; (2.12, oodos issue 121) video.s: CON_SCREEN
 .global sb_wheel                                                         ; (2.10) kbd.s: the wheel's, for input.s
 .globalzp sb_bar
 .global dp_kind, dp_nosl                                                 ; (2.10) dp.s, for console.s

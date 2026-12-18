@@ -1,0 +1,126 @@
+/* mode.c: MODE, a command program, new in OODOS 2.12 (oodos issue 121; the User's Guide's chapter 3, sh-mode).
+ *
+ *   MODE                       the video card's screen modes, the console's marked
+ *   MODE n                     the console (terminal 0) in the card's mode n, an index into its list
+ *   MODE WxH                   the same, the mode found by its width and height (MODE 800x600)
+ *
+ * The list is the card's own (VID_MODE, oodos issue 92): nothing here names a resolution. A line a mode, in the card's
+ * order: its number, its size and its refresh; "(console)" after the console's. Then how many, and the console's
+ * columns and rows (CON_SIZE). A change is CON_SCREEN: the terminal's size follows the mode and its font, as FONT's
+ * follows the font (oodos issue 93): 800x600 in the built-in 8x16 is 100 x 37. The lines on the screen stay; a line
+ * longer than a narrower screen is cut off at its edge. The choice lasts until the machine restarts. */
+#include "cmd.h"
+
+static char line[SH_LINE + 1];
+static struct vid_mode vm;
+
+/* The mode's size, WxH. */
+static void size(const struct vid_mode *m)
+{
+    outu(m->width);
+    outc('x');
+    outu(m->height);
+}
+
+/* The word's mode: a number below count, or WxH as one of the card's modes; VSM_CURRENT if it is neither. */
+static unsigned find(const char *w, unsigned count)
+{
+    unsigned long n = 0, h = 0;
+    const char *p = w;
+    unsigned i;
+    int x = 0;
+
+    if (!*p)
+        return VSM_CURRENT;
+    for (; *p; p++) {
+        if (*p == 'x' || *p == 'X') {
+            if (x || p == w)
+                return VSM_CURRENT;
+            x = 1;
+        } else if (*p >= '0' && *p <= '9') {
+            if (x)
+                h = h * 10u + (unsigned)(*p - '0');
+            else
+                n = n * 10u + (unsigned)(*p - '0');
+            if (n > 0xFFFFu || h > 0xFFFFu)
+                return VSM_CURRENT;
+        } else
+            return VSM_CURRENT;
+    }
+    if (!x)
+        return n < count ? (unsigned)n : VSM_CURRENT;
+    if (p[-1] == 'x' || p[-1] == 'X')
+        return VSM_CURRENT;
+    for (i = 0; i < count; i++)
+        if (!vid_mode(i, &vm) && vm.width == n && vm.height == h)
+            return i;
+    return VSM_CURRENT;
+}
+
+static void list(unsigned count, unsigned con)
+{
+    struct con_size z;
+    unsigned i, r;
+
+    out("Mode  Screen     Refresh");
+    outnl();
+    for (i = 0; i < count; i++) {
+        if (vid_mode(i, &vm))
+            continue;
+        outu(i);
+        out(i < 10u ? "     " : "    ");
+        size(&vm);
+        r = (vm.width >= 1000u) + (vm.height >= 1000u);     /* the size's width: 7 to 9 */
+        outpad("", 4u - r);
+        outu(vm.refresh / 100u);
+        outc('.');
+        outu2(vm.refresh % 100u);
+        out(" Hz");
+        if (i == con)
+            out("  (console)");
+        outnl();
+    }
+    outu(count);
+    out(count == 1u ? " mode" : " modes");
+    if (!con_size(&z) && z.len >= 6) {
+        out("; the console ");
+        outu(z.cols);
+        out(" x ");
+        outu(z.rows);
+    }
+    outnl();
+}
+
+int main(void)
+{
+    char *a = line;
+    const char *w, *more;
+    unsigned e, con, m;
+
+    scpy(line, proc_args(), sizeof line);
+    w = word(&a);
+    if (*w && *(more = word(&a))) {
+        say_bad("MODE: ", more, "? (MODE, MODE n or MODE WxH)");
+        oflush();
+        return 0;
+    }
+    if ((e = vid_mode(VSM_CURRENT, &vm)) != 0 || (e = con_screen(VSM_CURRENT, &con)) != 0) {
+        say_err("MODE", 0, e);
+        oflush();
+        return 0;
+    }
+    if (!*w) {
+        list(vm.count, con);
+        oflush();
+        return 0;
+    }
+    if ((m = find(w, vm.count)) == VSM_CURRENT) {
+        say_bad("MODE: ", w, ": not one of the card's modes (MODE lists them)");
+        oflush();
+        return 0;
+    }
+    if ((e = con_screen(m, 0)) != 0)
+        say_err("MODE", w, e);
+    oflush();
+    return 0;
+}
