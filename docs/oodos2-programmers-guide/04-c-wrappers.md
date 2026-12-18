@@ -158,7 +158,7 @@ OODOS's C is built by **oocc**, a C compiler for the 65C816 derived from cc65, i
 are called by that full path, never from `PATH`, where a system's cc65 may have the same names. A program:
 
 ```sh
-tools/toolchain/oocc.sh prog816 OUT NAME a.c ... [-far b.c ...]     # OUT/NAME.816
+tools/toolchain/oocc.sh prog816 OUT NAME a.c ... [-far b.c ...] [-stack BYTES]     # OUT/NAME.816
 ```
 
 The program is a `.816` ([chapter 6](06-the-816-format.md)). The build
@@ -176,9 +176,9 @@ oocc's `oodos.cfg`; ld65 writes the `.816` itself. What is linked:
 A compiler warning fails the build. A program's segments are its code (up to a bank; a file with more is split by
 the compiler into further code segments), the library's code, a second code segment for the `-far` files' code, and
 its data segment: constants, initialised data and BSS together, at most 65,535 bytes, the data bank from the start.
-The loader places each segment and zeroes the BSS. The stack is 4 KB unless the link asks otherwise (`cl65
---stack-size N`). Nothing in the C changes for code or data in another bank: calls are `JSL`, data pointers 24 bits,
-and the data bank is the data segment's whenever C runs.
+The loader places each segment and zeroes the BSS. The stack is 4 KB unless `-stack BYTES` asks otherwise (it
+gives the link `cl65 --stack-size`). Nothing in the C changes for code or data in another bank: calls are `JSL`,
+data pointers 24 bits, and the data bank is the data segment's whenever C runs.
 
 ## The direct page
 

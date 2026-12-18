@@ -448,7 +448,7 @@ come back 0.
 
 #### Example
 
-[`docs/examples/writestr.s`](../examples/writestr.s), built and run from the CCP by `test_docs_examples`:
+[`docs/examples/writestr.s`](../examples/writestr.s), built by `make -C docs/examples` (and run from the CCP by `test_docs_examples` once its rig runs again):
 
 <!-- listing: ../examples/writestr.s -->
 ```
@@ -3214,7 +3214,7 @@ OODOS's own: CP/M 3 has no function 78 (OODOS's range, 72 on).
 
 #### Example
 
-[`docs/examples/dice.s`](../examples/dice.s), built and run from the CCP by `test_docs_examples`:
+[`docs/examples/dice.s`](../examples/dice.s), built by `make -C docs/examples` (and run from the CCP by `test_docs_examples` once its rig runs again):
 
 <!-- listing: ../examples/dice.s -->
 ```
@@ -3898,7 +3898,7 @@ OODOS's own: CP/M 3 has no function 83 (OODOS's range, 72 on). It is OOLIB's fou
 
 #### Example
 
-[`docs/examples/dmmove.s`](../examples/dmmove.s), built and run from the CCP by `test_docs_examples`: `DM_MOVE` from
+[`docs/examples/dmmove.s`](../examples/dmmove.s), built by `make -C docs/examples` (and run from the CCP by `test_docs_examples` once its rig runs again): `DM_MOVE` from
 an `EP_FILE` endpoint, the program's own file opened by [function 15](#bdos-15), to an `EP_RAM` one, its buffer's
 physical address from [function 73](#bdos-73). A file to RAM needs no lent buffer, so the block's last 4 bytes are
 0 and never read.

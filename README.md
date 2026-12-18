@@ -1,8 +1,11 @@
 One Off DOS (OODOS)
 ===================
 
-OODOS is the OO-1's operating system: a CP/M 3 of our own for the OO-1's W65C02S, with OOLIB (the services for
-games and devices: the screen, sound, timing, input, DMA), OOUI (windows and controls) and the books that describe them, the OODOS Programmer's Guide and User's Guide.
+OODOS is the One Off computers' operating system, in two lines. **OODOS 1.x** (tag `v1.0`) is the OO-1's: a CP/M 3
+of our own for the OO-1's W65C02S, with OOLIB (the services for games and devices: the screen, sound, timing,
+input, DMA), OOUI (windows and controls) and the books that describe them, the OODOS Programmer's Guide and User's
+Guide. **OODOS 2.x**, on main, is the OO-2's: a preemptive system for its W65C816S, with its shell, its commands,
+EDIT, the OOFS file system and the 2.x Programmer's and User's Guides.
 
 Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [docs/](docs/README.md).
 
@@ -21,9 +24,14 @@ Writing a program for it? Read [AGENTS.md](AGENTS.md) first; the books are in [d
 | [`oo2/`](oo2/MANIFEST) | the OO-2's register map for OODOS 2.x: copies of oo-2's `backplane.inc` and its ROM's `bios.inc` (the boot record's names), refreshed by `tools/oo2_refresh.py` |
 | [`oodos2/kernel/`](oodos2/kernel/) | OODOS 2.x's kernel, `BOOT.BIN` for the OO-2's ROM to boot, and (2.11) `TERM.BIN`, the screen's terminal its link makes too, which the kernel loads into bank 3 (stages S2, [hw/future/s2-boot.md](https://github.com/jeffersonjhunt/oodos/blob/2ca339765b8b4c90b0650880a84f21a685e61eef/hw/future/s2-boot.md), and S3, interrupts, time and memory, [hw/future/s3-irq-mem.md](https://github.com/jeffersonjhunt/oodos/blob/881afe3b31eb5caff1716a2d7788f705164f5136/hw/future/s3-irq-mem.md)); `tools/mkcard.py` puts it on a test card |
 | [`oodos2/shell/`](oodos2/shell/), [`oodos2/Makefile`](oodos2/Makefile) | OODOS 2.x's shell, `SHELL.816` (stage S8, [hw/future/s8-shell.md](https://github.com/jeffersonjhunt/oodos/blob/a6404e9b7d788962a1b49dbe3af94ade737aaff6/hw/future/s8-shell.md)); `make -C oodos2 card` builds a bootable card (`tools/mksyscard.py`); its book is the [2.x User's Guide](docs/oodos2-users-guide/README.md) |
+| [`oodos2/cmds/`](oodos2/cmds/) | the shell's commands that are programs (`DIR.816`, `COPY.816`, `FONT.816`, ...), in `/System/Commands` on the card |
+| [`oodos2/edit/`](oodos2/edit/), [`oodos2/dflat/`](oodos2/dflat/) | `EDIT.APP`, the editor (GPL v2, below), and D-Flat, the text-mode window library it and Basic are built on |
+| [`oodos2/fs/`](oodos2/fs/) | `OOFS.BIN`: the file calls, oofs's liboofs (at `OOFS_PIN`), the CP/M driver and the `.816` loader, built by oocc |
+| [`oodos2/include/`](oodos2/include/), [`oodos2/lib/`](oodos2/lib/) | what a 2.x program builds with: `os.inc` (ca65) and `os.h` (C), and `os.lib`, the C wrappers |
+| [`oodos2/fonts/`](oodos2/fonts/README.md), [`oodos2/card/`](oodos2/card/) | the console's font and the card's fonts, each family with its licence; the card's notice and OOBASIC's licence text |
 | [`test/`](test/) | the 1.x emulator rig (`oodos_rig.h`), the books' examples suite, and the test cards (`test/sd/`) |
 | [`test/oo2/`](test/oo2/) | OODOS 2.x's tests on the emulator, built against ooe-6502's test API; the kernel's allocator run on the host in the API's 65816 core |
-| [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md), the [User's Guide](docs/oodos-users-guide/README.md), their examples and their check |
+| [`docs/`](docs/README.md) | the [Programmer's Guide](docs/oodos-programmers-guide/README.md) and the [User's Guide](docs/oodos-users-guide/README.md) for 1.x, the [2.x Programmer's Guide](docs/oodos2-programmers-guide/README.md) and the [2.x User's Guide](docs/oodos2-users-guide/README.md), [OODOS 2.0's freeze](docs/oodos2-freeze.md), their examples and their check |
 | [`hw/`](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw) | the design record, out of the tree since 2026-12-13 (planning moved to Gitea) and kept in git history: [oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md), [oolib.md](https://github.com/jeffersonjhunt/oodos/blob/1f5fadd927106409034f85832c47425d6c7a916b/hw/oolib.md), [ooui.md](https://github.com/jeffersonjhunt/oodos/blob/150b955dab62f3a60d903e0b618132c74bcc095c/hw/ooui.md), the memory map, the file system's design; OODOS 2.0's freeze is now [docs/oodos2-freeze.md](docs/oodos2-freeze.md), and GW-BASIC's pass against IBM's manual [test/gwbasic-ibm-pass.md](test/gwbasic-ibm-pass.md) |
 | [`CHANGELOG.md`](CHANGELOG.md) | each release, newest first |
 
@@ -56,10 +64,11 @@ tools/check.sh              # a release: everything
 
 `changed` picks the steps and the OO-2 suites from the paths the branch changed; a path with no rule in
 [`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but cc65, oocc and Python, and fails if any fails: the builds above
-and OODOS 2.x's kernel, `make -C oodos/sys
-check`, the BDOS model's own tests with its RAM
-card (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, and `oo2/`
-held to its MANIFEST. With `OOE_6502_BUILD` set it runs the OO-2's tests too (below); without it, it says it skipped
+and OODOS 2.x's kernel, `make -C oodos/sys check`, the BDOS model's own tests with its RAM card
+(`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, `oo2/` held to its
+MANIFEST, and the tools' own checks and tests (the test map, os.inc's names and layouts, the `.816` reader, the font
+tool and the rest); [tools/check.sh](tools/check.sh)'s header lists every step. With `OOE_6502_BUILD` set it runs
+the OO-2's tests too (below); without it, it says it skipped
 them.
 
 Some checks need the emulator's sources, which are now the ooe-6502 repository's, and aren't run here yet: `make
@@ -115,11 +124,13 @@ OOE_6502_BUILD=$PWD/ooe-build tools/check.sh changed
 (any commit git names); `--check` alone is what the check runs. The diff a refresh leaves is reviewed like any
 other: the OO-2 is still being designed.
 
-## Status: 1.0
+## Status
 
-This is OODOS 1.0, tagged `v1.0` (and `oodos-1.0`, the release as it was made in the 6502 repository): the
-interfaces programs use are frozen, and from 1.0 they only grow ([AGENTS.md](AGENTS.md)). OODOS 1.x runs on the
-OO-1; OODOS 2.x, for the OO-2, will develop on main.
+OODOS 1.0, tagged `v1.0` (and `oodos-1.0`, the release as it was made in the 6502 repository), runs on the OO-1: the
+interfaces programs use are frozen, and from 1.0 they only grow ([AGENTS.md](AGENTS.md)). OODOS 2.x, for the OO-2,
+is developed on main and released from it, each release tagged `oodos-2.N` and listed in
+[CHANGELOG.md](CHANGELOG.md); 2.11 is the current one. Its interfaces froze at 2.0 and only grow
+([docs/oodos2-freeze.md](docs/oodos2-freeze.md)).
 
 ## Where the rest lives
 
@@ -148,7 +159,9 @@ under the SIL Open Font License 1.1 ([OFL.TXT](oodos2/fonts/ooterm/OFL.TXT)). Th
 Ultimate Oldschool PC Font Pack, under the Creative Commons Attribution-ShareAlike 4.0 licence
 ([its credit](oo2/font/README.md) and [licence](oo2/font/LICENSE-CC-BY-SA-4.0.txt), copied from oo-2 with it). The
 kernel carries the one chosen in `BOOT.BIN`, and a system card carries both in `/System/Fonts` (`OO Term/` and
-`VGA/`), each with its licence beside it, so anything that redistributes them carries the fonts under those licences, with those credits.
+`VGA/`), with, from OODOS 2.9, more families beside them (listed in [oodos2/fonts/README.md](oodos2/fonts/README.md)
+and [THIRD-PARTY.md](THIRD-PARTY.md)), each with its licence beside it, so anything that redistributes them carries
+the fonts under those licences, with those credits.
 
 [`oodos2/edit/`](oodos2/edit/), the editor `EDIT.APP`, is not MIT either: it is Edit 1.0, our fork of FreeDOS Edit, under the GNU
 GPL, version 2 ([its NOTICE](oodos2/edit/NOTICE) and [COPYING](oodos2/edit/COPYING)), and is the only GPL code in

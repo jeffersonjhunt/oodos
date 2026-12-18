@@ -502,4 +502,5 @@ SCREEN 0:
 200 SCREEN 0: WIDTH 80: KEY ON: END
 ```
 
-Both run in `test_gwbasic_demos`, from a card built as above, so what is shown here is what is tested.
+The two listings are oobasic's own `demos/tune.bas` and `demos/sunset13.bas`, at its tag `oobasic-1.0`, as the card
+built above carries them.

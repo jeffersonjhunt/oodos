@@ -30,7 +30,7 @@ there (`MOUNT WORK: WORK.OOF`).
 
 A command that isn't a built-in is a **program**: a `.816` file, or a **bundle** (a folder flagged as one, holding
 its program as `COMMAND.816`). Most of the commands of [chapter 3](03-commands.md) are programs too, in
-`SYSTEM:/System/Commands` (from OODOS 2.8: `COPY`, `DATE`, `DELETE`, `DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`; from 2.9, `FONT`). A built-in is always
+`SYSTEM:/System/Commands` (from OODOS 2.8: `COPY`, `DATE`, `DELETE`, `DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`, `UNZIP`, `ZIP`; from 2.9, `FONT`; from 2.10, `CARDS`). A built-in is always
 the shell's own, whatever programs there are, and so is one of these: the shell looks for it in
 `SYSTEM:/System/Commands` first (`DIR` as `DIR.816` there), so a `DIR.816` in the current folder doesn't take its
 place, and only if it isn't there does it look as for any other name. The shell looks for any other program:
@@ -83,7 +83,7 @@ SYSTEM:/>
 - The `&` is a word of its own, at the end: `SPIN &`, not `SPIN&`. In double quotes it is part of an argument.
   Only a program runs in the background; a built-in with `&` is refused:
   `VER: a built-in command runs in the shell, not in the background`. The commands that are programs (from OODOS
-  2.8: `COPY`, `DATE`, `DELETE`, `DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`; from 2.9, `FONT`; [chapter 3](03-commands.md)) run there as any program does.
+  2.8: `COPY`, `DATE`, `DELETE`, `DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`, `UNZIP`, `ZIP`; from 2.9, `FONT`; from 2.10, `CARDS`; [chapter 3](03-commands.md)) run there as any program does.
 - **The keyboard and Break** stay with the foreground: the shell at its prompt, or the program it runs and waits for.
 - **A job that needs you waits for `FG`** (from OODOS 2.4, for the screen too). A program that only prints runs on in
   the background. One that reads a key, uses the mouse or a gamepad, or takes the screen for itself (OOBASIC, a game,

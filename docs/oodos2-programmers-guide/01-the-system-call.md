@@ -139,7 +139,8 @@ making the code do it is a fix.
 - **A program ignores** event kinds, flag bits and fields it doesn't know, and gets an event kind only by asking for
   its bit.
 - **New numbers:** a new function takes the next operation of its group; a new group a number 2.0 left reserved
-  (`$05`-`$0F`, or `$15` on); a new error code the next after 25, only when none fits. A number with no function is
+  (`$05`-`$0F`, or `$15` on; `$05` is the fonts' from 2.9); a new error code the next after the last (26,
+  `E_BADFONT`, from 2.9), only when none fits. A number with no function is
   `E_NOFUNC`.
 - **Detection:** OODOS never refuses a program for its version. A program finds an addition by the version that
   brought it, `>=` and never `=` ([versions](#versions)), or by the call's `E_NOFUNC`.

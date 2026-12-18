@@ -515,7 +515,7 @@ than `?` after the `[` or with bytes from `$20-$2F` before the final; `ESC P`, `
 `ESC \` (`ESC ]` ends at BEL too, which then doesn't ring); `ESC (`, `ESC )`, `ESC *` and `ESC +` with the byte after
 them; and `ESC` with any other byte. A sequence keeps at most 16 numbers, each held to 9,999; the rest are read past.
 
-**What a program can rely on:** a sequence written in one [`CON_WRITE`](#os-0101), with no LF in it and within 256
+**What a program can rely on:** a sequence written in one [`CON_WRITE`](#os-0103), with no LF in it and within 256
 characters, is never split by another program's output on the screen. A sequence may be split across writes. The
 colours and an unfinished sequence belong to the console, not the program: when the foreground program ends they are
 reset (the default colours, no sequence under way, and the cursor shown if the program hid it), so the shell, or the

@@ -160,7 +160,7 @@ The Options menu holds what is set for BASIC as a whole, for every window:
 
 | Item | What it does |
 |---|---|
-| Display... | the colours: Color, the usual one; Mono, light grey on black; or Reverse, black on light grey |
+| Display... | the colours: Color, the usual one; Mono, light grey on black; or Reverse, black on light grey; and, from OODOS 2.9, the screen's **Font**, from the installed fonts, as in EDIT ([chapter 6](06-edit.md#where-its-settings-are-kept)) |
 | Insert (Ins) | inserting or typing over (`OVER` on the status bar) |
 | Tabs | how far the Tab key moves: every 2, 4, 6 or 8 columns (4 at first); Tab types blanks, never a tab character |
 | Save options | keeps them for the next time BASIC starts |
@@ -168,10 +168,12 @@ The Options menu holds what is set for BASIC as a whole, for every window:
 An option changed holds until BASIC ends. **Save options** writes them, with Auto numbers and Renumber's step from
 the Run menu, to `OPTIONS.TXT` in BASIC's bundle, and BASIC reads it each time it starts; the status bar says "Options
 saved". The bundle is `BASIC.APP` in the current folder if there is one there, otherwise
-`SYSTEM:/System/Commands/BASIC.APP`. `OPTIONS.TXT` is plain text, one `NAME=value` a line:
+`SYSTEM:/System/Commands/BASIC.APP`. `OPTIONS.TXT` is plain text, one `NAME=value` a line (`FONT=` is the console's
+font, `FONT=Spleen 8x16` another):
 
 ```
 COLORS=COLOR
+FONT=
 INSERT=1
 TABS=4
 AUTONUMBERS=0
