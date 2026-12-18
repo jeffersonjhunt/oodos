@@ -44,7 +44,7 @@ DF_CODE4 := menubar.c popdown.c dialbox.c dialogs.c msgbox.c button.c checkbox.c
 DF_CODE5 := undo.c arrange.c compare.c fontlist.c
 DF_CODE7 := softwrap.c
 PORT     := port/oo2screen.c port/oo2input.c port/oo2dos.c port/oo2dir.c
-PORTASM  := port/oo2str.s
+PORTASM  := port/oo2str.s port/oo2cell.s
 DEMO     := demo/dfdemo.c demo/dfedit.c
 
 obj = $(OUT)/obj/$(basename $(notdir $(1))).o
@@ -78,10 +78,13 @@ $(call obj,$(1)): $(1) $(HEADERS) ../include/os.h
 endef
 $(foreach f,$(PORT) $(DEMO),$(eval $(call ownrule,$(f))))
 
-$(call obj,$(PORTASM)): $(PORTASM)
+define asmrule
+$(call obj,$(1)): $(1)
 	@mkdir -p $(OUT)/obj
-	@echo "cl65 $(PORTASM)"
-	@$(CL65) -t oodos -c -o $@ $(PORTASM)
+	@echo "cl65 $(1)"
+	@$(CL65) -t oodos -c -o $$@ $(1)
+endef
+$(foreach f,$(PORTASM),$(eval $(call asmrule,$(f))))
 
 LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(DF_CODE5) $(DF_CODE7) $(PORT) $(PORTASM),$(call obj,$(f)))
 

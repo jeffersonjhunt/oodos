@@ -597,6 +597,14 @@ int SendMessage(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
                 break;
             case MOUSE_CURSOR:
                 set_mouseposition((int)p1, (int)p2);
+#ifdef OODOS2
+                /* (the OO-2's port, oodos#126) D-Flat's own move of the
+                   pointer isn't the mouse's: collect_events doesn't post it.
+                   A keyboard move or size step moves the pointer and sends
+                   its own MOUSE_MOVED; posted again a pass later, behind the
+                   next arrow's KEYBOARD, it put the frame back a step */
+                get_mouseposition(&px, &py);
+#endif
                 break;
             case CURRENT_MOUSE_CURSOR:
                 get_mouseposition((int*)p1,(int*)p2);

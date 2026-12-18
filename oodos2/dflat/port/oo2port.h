@@ -47,6 +47,11 @@ extern int dfp_cols, dfp_rows;          /* SCREENWIDTH and SCREENHEIGHT (system.
 extern int dfp_cellw, dfp_cellh;        /* a cell, in pixels (the mouse's pixels made cells) */
 #define DFP_COLS     dfp_cols
 #define DFP_ROWS     dfp_rows
+/* (oodos issue 126) Row y's first cell's byte offset, so that video.h's vad(x, y) needs no multiply: y * dfp_cols * 2
+   for y within the screen, DFP_NOWHERE (past any cell, the cell read as blank and written nowhere) for any other */
+extern unsigned dfp_rowoff[DFP_MAXROWS + 1];
+#define DFP_NOWHERE  0xC000u
+#define DFP_VAD(x,y) (((unsigned)(y) < DFP_MAXROWS ? dfp_rowoff[y] : DFP_NOWHERE) + (x)*2)
 
 /* ---- the port layer (port/oo2screen.c, port/oo2input.c) ---- */
 int dfp_open(void);                     /* the terminal's second screen, its size, the input device: 1, or 0 */

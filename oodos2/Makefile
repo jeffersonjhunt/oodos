@@ -87,7 +87,7 @@ CMD_SRC_DELETE := $(CMD_DIR) $(CMD_DEL) cmds/delete.c
 CMD_SRC_MOVE   := $(CMD_DIR) $(CMD_COPY) cmds/deltree.c cmds/self.c cmds/move.c
 CMD_SRC_MKDIR  := cmds/cmd.h cmds/cmd.c cmds/mkdir.c
 CMD_SRC_HELP   := $(CMD_DIR) cmds/pager.c cmds/help.h cmds/help.c cmds/helpview.c dflat/port/oo2screen.c \
-                  dflat/port/oo2input.c
+                  dflat/port/oo2input.c dflat/port/oo2cell.s
 CMD_SRC_DATE   := cmds/cmd.h cmds/cmd.c cmds/self.c cmds/date.c
 CMD_SRC_MOUNT  := cmds/cmd.h cmds/cmd.c cmds/mount.c
 CMD_SRC_TYPE   := $(CMD_DIR) cmds/type.c
