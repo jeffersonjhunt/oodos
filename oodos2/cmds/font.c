@@ -26,6 +26,11 @@
  * FNT_NAME_MAX's 55 (a path, or a family a program opens); a folder in /System/Fonts named longer is said, and left
  * out of the list.
  *
+ * (OODOS 2.12, oodos#131) A video card made before oo-2's configurable text layer (its DP_FEATURES without CELLS, as
+ * the Mac app 1.4's) draws 8x16 cells alone, and the kernel refuses the console any other cell there (E_BADARG):
+ * FONT says so ("this video card shows 8x16 fonts only"), picks 8x16 for a family named without a size, and its list
+ * ends with a line saying so.
+ *
  * (OODOS 2.9, the font manager's milestone 3) -I and -R change /System/Fonts, then FNT_FORGET the family, so that the
  * next open reads the files as they are now. -I checks the file's header as the kernel does (E_BADFONT for one it
  * wouldn't load: not a PSF2, or fewer glyphs than 256, or shorter than its glyphs) and takes the size from it; a family
@@ -269,6 +274,18 @@ static void bad_name(const char *name, const char *what)
 
 static int card;                        /* 1: a video card, and conn, conw and conh the console's font */
 
+#define VIDEO_F_CELLS 0x10u             /* oo-2's DP_FEATURES byte 2 bit 4: the configurable text layer (VID_INFO's) */
+
+/* (OODOS 2.12, oodos#131) 0 if the video card draws text in 8x16 cells alone (one without CELLS); else 1, no card
+ * included (nothing to refuse for). */
+static int any_cell(void)
+{
+    static struct vid_info vi;
+
+    vi.len = sizeof vi;
+    return vid_info(&vi) || !(vi.flags & VIF_CARD) || (vi.vfeatures & VIDEO_F_CELLS);
+}
+
 /* Family f's sizes as the list says them, into d: "6x11  8x14 (console)*" (a * on the card). */
 static void sizes(unsigned f, char *d)
 {
@@ -399,6 +416,10 @@ static void list(void)
     if (card)
         out("; * on the card");
     outnl();
+    if (!any_cell()) {
+        out("This video card shows 8x16 fonts only.");
+        outnl();
+    }
 }
 
 /* "WxH" at s: 1 and *w, *h if it is one (1-99 each). */
@@ -505,7 +526,7 @@ static void choose(char *a, int console)
         return;
     if (!w) {
         w = 8;
-        h = tallest8();
+        h = any_cell() ? tallest8() : 16;
         if (!h)
             h = 16;
     }
@@ -520,7 +541,9 @@ static void choose(char *a, int console)
         return;
     }
     if (console && (e = con_font(f, 0)) != 0) {     /* (OODOS 2.12) any cell: the screen's size follows it */
-        if (e == E_BADARG)
+        if (e == E_BADARG && !any_cell())
+            say_bad("FONT: ", tbuf, ": this video card shows 8x16 fonts only");
+        else if (e == E_BADARG)
             say_bad("FONT: ", tbuf, ": too small for the screen's cells, 4x4 at least");
         else
             say_err("FONT", tbuf, e);

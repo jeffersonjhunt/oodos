@@ -556,6 +556,11 @@ edge. `FONT OO Term` puts the built-in font back. The choice lasts until the mac
 `/System/Startup` ([chapter 2](02-volumes-and-programs.md#startup)). A program that takes the whole screen gives it back in the console's
 font.
 
+A video card made before the OO-2's text layer took other cell sizes (as the one in the Mac app 1.4) draws 8x16 cells
+only, so there `FONT` takes 8x16 fonts only: another size is refused with `this video card shows 8x16 fonts only`, and
+the screen stays as it was. A family named with no size is its 8x16, and the list ends with a line that says so. EDIT's
+and Basic's Font lists (Options, Display) list the 8x16 fonts only on such a card.
+
 The video card keeps each font it has been given, so a font used once is quick to use again (some 40 ms the first
 time). `FONT -L` lists the fonts on the card: the number, family, size and how many programs have each open, and
 which is the console's and the built-in one; then the card memory they hold and the **cache**, what the fonts no

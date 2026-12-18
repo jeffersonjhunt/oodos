@@ -608,6 +608,7 @@ VIDEO_F_DRAW    = $01                  ; DP_FEATURES byte 2: the draw commands a
 VIDEO_F_APPLE   = $02                  ;   the Apple II modes
 VIDEO_F_SNES    = $04                  ;   the SNES mode: reserved, 0
 VIDEO_F_MODES   = $08                  ;   the list of modes, SCREEN, and 16-bit positions and sizes; oo-2 issue 17
+VIDEO_F_CELLS   = $10                  ;   a text layer's CELLW, CELLH, COLS and ROWS; DRAWTEXT's widths; oo-2 issue 24
 
 ; Bank 0's low RAM and system area, and who has them: the OO-2 BIOS keeps all of its RAM in the system area
 ; ($00F800-$00FFFF, BANK0_SYS): its direct page at $00F800, its code, buffers and stack, the IRQ table at IVBASE

@@ -80,6 +80,7 @@ int dfp_busy(int on);                   /* the pointer an hourglass (1) or the a
    shows, its size followed). 0, or OODOS's error (E_NOTFOUND not installed, E_BADFONT, E_BADARG), the font as it was */
 unsigned dfp_font(const char *spec);
 const char *dfp_fontname(void);         /* the one chosen: "Family WxH", or "" for the console's */
+int dfp_anycell(void);                  /* (2.12, oodos#131) 0 if the video card draws 8x16 cells alone, else 1 */
 int dfp_clock(int *hour, int *minute);  /* (port/oo2dos.c) the clock's hour (0-23) and minute: 1, or 0 */
 
 /* ---- a faster strlen and strncpy (port/oo2str.s): the same functions, some three times quicker than the library's ---- */

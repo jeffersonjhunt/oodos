@@ -4,7 +4,8 @@
    list: the screen's font, chosen from the fonts installed in
    SYSTEM:/System/Fonts, each family's each cell (OODOS 2.12: the screen is
    the terminal's, its size the font's; one that would leave it smaller than
-   80 x 30 is refused when chosen). The first entry is the console's font, as
+   80 x 30 is refused when chosen; oodos#131: on a video card that draws
+   8x16 cells alone, only 8x16 fonts are listed). The first entry is the console's font, as
    it is now, marked "(console)": chosen, the program follows the console (FONT
    at the prompt changes it too); then the others, in name order. The program's choice, if it made one, is selected when the dialog
    opens. OK shows the font chosen at once (the port's dfp_font); a program
@@ -80,6 +81,24 @@ static int psf_cell(const char *n, unsigned *w, unsigned *h)
     return *w && *h && cmpi(n, ".PSF") == 0;
 }
 
+/* (oodos#131) 1 if the font spec ("Family WxH", or "Family", its 8x16) is
+   one the screen can show: any, or on a card that draws 8x16 cells alone,
+   an 8x16 one. */
+static int shown(const char *s, int any)
+{
+    const char *sp = strrchr(s, ' ');
+    unsigned w = 0, h = 0;
+
+    if (any || sp == NULL || sp[1] < '1' || sp[1] > '9')
+        return 1;
+    for (++sp; *sp >= '0' && *sp <= '9'; sp++)
+        w = w * 10 + (unsigned)(*sp - '0');
+    if (*sp == 'x' || *sp == 'X')
+        for (++sp; *sp >= '0' && *sp <= '9'; sp++)
+            h = h * 10 + (unsigned)(*sp - '0');
+    return !*sp && w == 8 && h == 16;
+}
+
 /* The entries made: the console's first (its words into the list box lb),
    then each other font, a family's each cell (2.12: any the terminal shows),
    in name order. */
@@ -90,7 +109,7 @@ static void fill(WINDOW lb)
     static char path[sizeof FONTS + FS_NAME_MAX + 2];
     static char words[SPECLEN + 12], cspec[SPECLEN];
     unsigned h, h2, w, ht;
-    int n, sel = 0;
+    int n, sel = 0, any = dfp_anycell();
     const char *want = dfp_fontname();
 
     spec = DFcalloc(MAXFONTS, SPECLEN);
@@ -128,7 +147,7 @@ static void fill(WINDOW lb)
                 if (fs_readdir(&fi))
                     break;
                 if (fi.kind != FSK_FILE || !psf_cell(fi.name, &w, &ht) ||
-                        fonts == MAXFONTS)
+                        fonts == MAXFONTS || (!any && (w != 8 || ht != 16)))
                     continue;
                 sprintf(words, "%s %ux%u", fe.name, w, ht);
                 if (cmpi(words, cspec) == 0)
@@ -149,7 +168,7 @@ static void fill(WINDOW lb)
     }
     /* A choice that isn't listed (saved by hand, or its family's name only)
        is listed last, so that OK keeps it. */
-    if (*want && sel == 0 && fonts < MAXFONTS) {
+    if (*want && sel == 0 && fonts < MAXFONTS && shown(want, any)) {
         strcpy(spec[fonts], want);
         SendMessage(lb, ADDTEXT, (PARAM) want, 0);
         sel = fonts++;
@@ -200,6 +219,7 @@ void FontListDone(BOOL ok)
             (e = dfp_font(spec[chosen])) != 0)
         ErrorMessage(e == E_BADFONT ? "That font's file is spoilt:\nit can't be shown" :
             e == E_NOTFOUND ? "That font isn't installed now" :
+            e == E_BADARG && !dfp_anycell() ? "This video card shows\n8x16 fonts only" :
             e == E_BADARG ? "That font's cell leaves the screen\nsmaller than 80 x 30" : "That font can't be shown");
     if (spec != NULL)
         free(spec);

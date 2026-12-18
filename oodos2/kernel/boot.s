@@ -1002,7 +1002,8 @@ cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the U
                 .byte   SOUND_FT2_TONE | SOUND_FT2_SIDMODEL | SOUND_FT2_FWUPDATE | SOUND_FT2_MOD | SOUND_FT2_SNES
                 .byte   0, 0, 0, 0                                       ; sound
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
-                .byte   VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES | VIDEO_F_MODES, 0, 0, 0, 0, 0 ; video (2.12: modes)
+                .byte   VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES | VIDEO_F_MODES | VIDEO_F_CELLS, 0, 0, 0, 0, 0
+                                                                         ; video (2.12: modes; cells, oodos#131)
         .assert * - cn_feat = CN_KINDS * 8, error, "cn_feat: 8 bytes a card"
 s_cn_usb:       .byte   "USB card", 0
 s_cn_sd:        .byte   "SD card", 0

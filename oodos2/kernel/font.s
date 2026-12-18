@@ -671,7 +671,8 @@ fnt_held:
 ; at once on layer 0 if no program holds the display, else when it is given back; or $FFFF, only to ask. A the
 ; console's font before. (2.12, oodos issue 93) Made the console's by fn_term, so the terminal's size follows its
 ; height (OO Term 8x14: 80 x 34). The answer, asked or before, is the terminal's font if it is 8 wide, else the
-; built-in (fn_con8): a font 8 wide and 16 high at most, as 2.x programs have had it; CON_FONT gives any.
+; built-in (fn_con8): a font 8 wide and 16 high at most, as 2.x programs have had it; CON_FONT gives any. (2.12,
+; oodos issue 131) On a card without the text layer's settings (fn_816), 8 x 16 only: another is E_BADARG.
 fnt_console:
         .a16
         .i16
@@ -693,9 +694,11 @@ fnt_console:
         A8
         lda     f:fn_tab + FR_W,x
         cmp     #8
+        bne     :+
+        jsr     fn_816                 ; (2.12, oodos issue 131) 8 x 16 alone, on a card without CELLS
         A16
-        beq     :+
-        jmp     fn_badarg
+        bcc     :++
+:       jmp     fn_badarg
 :       jsr     fn_term
         bcs     :+
         jsr     fn_8                   ; (the one before, as this call has always given it)
@@ -704,8 +707,9 @@ fnt_console:
 ; CON_FONT: (2.12, oodos issue 93; the console group's, interface 6, by w_cfont under the card's lock) A a font the
 ; caller has open, of a cell the screen shows (4 wide and 4 high at least: the font manager's fonts are 8 x 16 at
 ; most), made the terminal's (fn_term): the size follows it; or $FFFF, only to ask. A the terminal's font before, of
-; any cell. E_NODEV with no video card; E_NOTFOUND not a font the caller has open; E_BADARG a cell too small;
-; E_NOMEM the card's memory refused the new size (nothing changed).
+; any cell. E_NODEV with no video card; E_NOTFOUND not a font the caller has open; E_BADARG a cell too small, or
+; (oodos issue 131) a cell other than 8 x 16 on a card without the text layer's settings (fn_816); E_NOMEM the card's
+; memory refused the new size (nothing changed).
 fnt_cfont:
         .a16
         .i16
@@ -732,10 +736,36 @@ fnt_cfont:
         bcc     :+
         lda     f:fn_tab + FR_H,x
         cmp     #TZ_CMIN
-        A16
         bcc     :+
+        jsr     fn_816                 ; (oodos issue 131) 8 x 16 alone, on a card without CELLS
+        A16
+        bcs     :+
         jmp     fn_term
 :       jmp     fn_badarg
+
+; fn_816: (2.12, oodos issue 131) carry set if the video card has no text layer settings (DP_FEATURES's byte 2
+; without VIDEO_F_CELLS: a card made before oo-2's configurable text layer, such as the Mac app 1.4's) and the font
+; at fn_tab's entry X isn't 8 x 16, the only cell that card draws; else carry clear. Without this, OODOS would lay
+; the terminal out for the font's cell while the card drew 8 x 16 cells: a scrambled screen. A8 XY16; A changed.
+fn_816:
+        .a8
+        .i16
+        phy
+        ldy     #DP_FEATURES + 2
+        lda     [vb],y
+        ply
+        and     #VIDEO_F_CELLS
+        bne     @ok
+        lda     f:fn_tab + FR_W,x
+        cmp     #8
+        bne     @no
+        lda     f:fn_tab + FR_H,x
+        cmp     #16
+        bne     @no
+@ok:    clc
+        rts
+@no:    sec
+        rts
 
 ; fn_term: (2.12) the caller's font, entry fn_i, made the terminal's: TERM.BIN's TE_SIZE given its cell (4 x 4 at
 ; least: a font under 4 either way shows in a cell of 4) and its number, under the console lock (after the card's, as

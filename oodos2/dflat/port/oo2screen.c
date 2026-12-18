@@ -373,6 +373,19 @@ const char *dfp_fontname(void)
     return f_want;
 }
 
+#define VIDEO_F_CELLS 0x10u             /* oo-2's DP_FEATURES byte 2 bit 4: the configurable text layer (VID_INFO's) */
+
+/* (OODOS 2.12, oodos#131) 0 if the video card draws text in 8x16 cells alone: one made before oo-2's configurable
+ * text layer (its DP_FEATURES without CELLS, as the Mac app 1.4's), where the kernel's CON_FONT refuses any other cell
+ * (E_BADARG), so the Font list offers 8x16 fonts alone. Else 1, no card included (no screen to offer fonts for). */
+int dfp_anycell(void)
+{
+    static struct vid_info vi;
+
+    vi.len = sizeof vi;
+    return vid_info(&vi) || !(vi.flags & VIF_CARD) || (vi.vfeatures & VIDEO_F_CELLS);
+}
+
 /* ---- the screen taken and given back ---- */
 
 /* The terminal's second screen taken, D-Flat's cells shown on it (kept from the last dfp_open, so a program that gives

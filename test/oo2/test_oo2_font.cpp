@@ -438,6 +438,33 @@ TEST(con_font_sets_a_font_of_any_cell_and_a_program_is_told_the_new_size)
     CHECK(has(l, listed(0x201, "Gohufont", "6x11", 0) + " console"));
 }
 
+// (OODOS 2.12, oodos#131) A video card without the configurable text layer (oo-2#24: DP_FEATURES's byte 2 without
+// CELLS, as the Mac app 1.4's) draws 8 x 16 cells whatever OODOS lays out, so FONT is refused another cell there, and
+// says why; the screen stays 80 x 30 of the built-in 8 x 16, and FONT's list says so. Guards the 2.12 beta's scrambled
+// screen: a 106 x 43 terminal drawn by such a card in 8 x 16 cells. The emulator's card has CELLS since ooe-6502#41,
+// so this case does its work against an ooe-6502 from before it (its tag mac-1.4, the Mac app 1.4's core: built by
+// oocs's tools/ooe-gate.sh mac-1.4, given as OOE_6502_BUILD); on a card with CELLS it says so, and the cases above
+// cover the card.
+TEST(font_keeps_8x16_on_a_video_card_without_the_text_layers_cells)
+{
+    constexpr unsigned DP_FEATURES_2 = 0x098 + 2, CELLS = 0x10; // oo2/backplane.inc's DP_FEATURES, VIDEO_F_CELLS
+    Apps m;
+    if (m.card().peek(DP_FEATURES_2) & CELLS)
+    {
+        std::printf("  (the card has CELLS: this case checks a card without it, an ooe-6502 from before #41)\n");
+        return;
+    }
+    const std::string o = m.run("FONT Gohufont 6x11");
+    CHECK(has(o, "FONT: Gohufont 6x11: this video card shows 8x16 fonts only"));
+    m.frames();
+    CHECK(m.tile(0) == 0x200);
+    const std::string screen = m.rig.screen_text();
+    CHECK_MSG(screen.find("\nSYSTEM:/> FONT Gohufont 6x11\nFONT: Gohufont 6x11: this video card shows 8x16 fonts only\n"
+                          "SYSTEM:/>\n") != std::string::npos,
+              "the refusal on the screen, in 80 columns:\n" + screen);
+    CHECK(has(m.run("FONT"), "This video card shows 8x16 fonts only."));
+}
+
 // (Video interface 3) A font the program has open is VOP_TEXT's font and a text layer's TILE; one it hasn't is refused,
 // and so is a font as a tile layer's tiles.
 TEST(an_open_font_draws_text_and_is_a_layers_tile_and_one_not_open_is_refused)

@@ -937,8 +937,10 @@ Carry clear. A the terminal's font as it was before the call, of any cell.
 
 #### Errors
 
-`E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a cell under 4 x 4); `E_NOMEM`
-(the card hadn't the memory for the new size: nothing changed).
+`E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a cell under 4 x 4, or one other
+than 8 x 16 on a video card that draws 8 x 16 cells only: one without the configurable text layer, its `DP_FEATURES`
+byte 2 bit 4 clear, which [`VID_INFO`](#os-1000)'s `VIN_FEATURES` gives); `E_NOMEM` (the card hadn't the memory for the
+new size: nothing changed).
 
 #### Side effects
 
@@ -2852,7 +2854,8 @@ Carry clear. A the console's font as it was before the call. (OODOS 2.12) If the
 #### Errors
 
 `E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a font not 8 wide: a narrower
-one would leave gaps between the letters).
+one would leave gaps between the letters; or, from OODOS 2.12, not 8 x 16 on a video card that draws 8 x 16 cells
+only, as with [`CON_FONT`](#os-010a)).
 
 #### Side effects
 

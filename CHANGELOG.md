@@ -5,6 +5,10 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Fonts on an older video card** (oodos#131): a video card without the configurable text layer (oo-2#24's feature
+  bit, as in the Mac app 1.4) keeps the console at 8x16: `FONT`, `CON_FONT`, `FNT_CONSOLE` and EDIT's and Basic's Font
+  lists take 8x16 fonts only there (`E_BADARG`, and FONT says `this video card shows 8x16 fonts only`), so the screen
+  is no longer scrambled; the boot knows the card's CELLS bit. oo2/ refreshed from oo-2.
 - **`MODE`, the console in another screen mode** (oodos#121): `MODE` lists the video card's screen modes, the
   console's marked; `MODE 1` or `MODE 800x600` puts the console in that mode at once, its size following the mode and
   the font: 800 x 600 in the built-in 8x16 gives 100 by 37. `MODE 0` brings back 640 x 480 and 80 by 30, a long line

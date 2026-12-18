@@ -3,7 +3,7 @@
 # (hw/future/oodos2.md, S0 and S2; hw/future/s12b-video.md).
 #
 # Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
-# 6146bdc (6146bdc7ffd6793d16012f0901687a499b5bdba8):
+# ffe6730 (ffe673084fd552f91f2815c4f28c62ddbcfe22fd):
 #   backplane/bios/backplane.inc                  ->  oo2/backplane.inc
 #   backplane/bios/bios.inc                       ->  oo2/bios.inc
 #   backplane/bios/font/vga8x16.bin               ->  oo2/font/vga8x16.bin
@@ -13,7 +13,7 @@
 # A change to the OO-2's registers is oo-2's.
 #
 # sha256                                                            file
-2cc4f76a1f847dc658c442d43032dfaa8238fd88d5ef18f26c845e854566da34  backplane.inc
+e88d86928297cf9c9bb44120520c62b39d3c8896875ab2301e7083f840aaecb7  backplane.inc
 0d20695c9e361da347aaab01eea5726060d86829ffa08a3466e644f72d3e9710  bios.inc
 a8bad6fd78475a6bc2a05438c19207a9bb8c0f4f4099f60384e158cdc3eba580  font/vga8x16.bin
 6d392130875c4460ee3202896739045241f20a286e0f7a7c8789a384ab6cc84c  font/README.md
