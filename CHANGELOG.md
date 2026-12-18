@@ -3,7 +3,10 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
+
+Screen modes and `MODE`, with 800 x 600; the screen's size following its font; EDIT, HELP and Basic's editor on the
+terminal at its size; and more escape codes.
 
 - **`MODE`, the console in another screen mode** (oodos#121): `MODE` lists the video card's screen modes, the
   console's marked; `MODE 1` or `MODE 800x600` puts the console in that mode at once, its size following the mode and
@@ -43,6 +46,9 @@ release in Gitea; the cards are on the assets site.
   fault opening any file, and Basic's IDE drew without its title or edit window. D-Flat's window edges now go to
   column 253, so a very wide window moved right stops before its right edge passes it: one 158 columns wide stops with
   its left edge at column 96.
+- **Basic's editor on the terminal** (oodos#94, oobasic#18; `OOBASIC_PIN` dfef519): Basic's IDE draws on the
+  terminal's second screen at its size, as EDIT does, and lays itself out again when a font changes the size.
+  OOBASIC's own screen stays 40 or 80 columns.
 - **The console group's interface 7** (oodos#94, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_POINTER`
   ($010D), the mouse's pointer drawn by the terminal; and more escape codes: the scrolling region (`ESC [ t ; b r`),
   `ESC D` and `ESC M`, `ESC [ n L` and `M`, `ESC [ n @`, `P` and `X`, the second screen (`ESC [ ? 1049 h` and `l`), and the cursor's shape (`ESC [ n SP q`).
