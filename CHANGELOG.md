@@ -23,7 +23,7 @@ release in Gitea; the cards are on the assets site.
   gives the screen more columns and rows: Gohufont 6x11 gives 106 by 43, Fixed 8x13 80 by 36, the built-in 8x16 80 by
   30 as before. The lines on the screen stay; a line longer than a narrower screen is cut off at its edge (the owner's
   choice, 2026-12-17). The shell's line editing and Tab's lists use the whole width. The lines kept to look back at keep
-  their own widths.
+  their own widths. A change of size no longer loses the top row or leaves a blank or old row at the prompt (oodos#123).
 - **The console group's interface 6** (oodos#93, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_SIZE` ($0109)
   the terminal's size, cell and font; `CON_FONT` ($010A) the terminal's font of any cell, 4x4 to 8x16; `CON_CELLS`
   ($010B) a rectangle of cells written to the screen; `CON_MODE`'s `CNM_SIZE`, a size report (`ESC [ 8 ; rows ; cols
