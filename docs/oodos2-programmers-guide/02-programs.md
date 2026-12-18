@@ -227,7 +227,9 @@ normally doesn't know or ask which: the shell's `>`, `<` and `2>` choose
 ## While it runs
 
 The console's input is the program's: OODOS reads no control keys of its own while a program runs (the shell reads
-^T at its prompt, by [`$0004 OS_STATUS`](03-function-reference.md#os-0004)). Keys typed while the program runs (on
+^T at its prompt, by [`$0004 OS_STATUS`](03-function-reference.md#os-0004)), but for the keys for looking back:
+from OODOS 2.10 the console keeps Shift with Page Up, Page Down, Up or Down, and Esc while the user looks back
+([group `$01`](03-function-reference.md#group-01-the-console)). Keys typed while the program runs (on
 COM1 or the USB keyboard) wait in the console's queue for its [`CON_IN`](03-function-reference.md#os-0101); any it
 leaves are the next reader's when it ends (the shell's), unless it ended by Break. An interrupt from a card no driver
 claims is still counted and its card silenced, but the report waits until a program asks for it,

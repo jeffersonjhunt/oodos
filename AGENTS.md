@@ -167,7 +167,9 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   **Deprecations:** a switch starts with `-` and `/` is always a path (the owner, 2026-12-10); the `/` switches are
   deprecated in 2.5, got their `-` forms in 2.6 and are removed in 2.7 (done: a word starting with `/` is never a
   switch), and new ones use `-` only. From 2.10 the console keeps Shift alone with Page Up, Page Down, Up and Down for
-  looking back, so a console program with `CNM_KEYS` no longer gets them (the owner, 2026-12-15)
+  looking back, so a console program with `CNM_KEYS` no longer gets them (the owner, 2026-12-15). From 2.11 the
+  screen acts on what a program writes as a terminal does (the owner, 2026-12-16): a printed tab moves the cursor,
+  escape codes act on the screen, and a character in the last column leaves the cursor there
   ([docs/oodos2-freeze.md, Deprecations](docs/oodos2-freeze.md#deprecations)).
 
   **It covers:**
@@ -199,6 +201,10 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   imports, kernel.inc, the system area and bank 0 but `OS_CALL`), the wording of messages, cycle timing, the
   emulator, the ROM's entries and the boot record (oo-2's own freeze), or the cards' protocol and firmware
   (oo-2's).
+
+  The lists above are 2.0's, as frozen. What later releases added grows them: from 2.9 group `$05` (fonts) is taken
+  and error 26 (`E_BADFONT`) is used, so a new error code is now the next after 26; os.inc and the Programmer's
+  Guide's [chapter 1](docs/oodos2-programmers-guide/01-the-system-call.md) have the groups and codes as they are.
 - **The sound card is revision 3 (`$A3`)**: the card OODOS 1.0 drives, and the ROM, OODOS, OOLIB and the emulator
   drive no other. A program reaches the card through function 82 alone, and writes none of its registers. (The rule
   "no support or tests for a revision that has been replaced", the owner's of 2026-11-24, ended at 1.0, the owner,
@@ -229,6 +235,17 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
 - **Check** as "Testing: in proportion to the change" says, below.
 - **A program in a book** goes in [docs/examples/](docs/examples/) with its expected output, and the book shows it
   with a listing marker; `make -C docs check` holds the two together ([docs/README.md](docs/README.md#examples)).
+
+The above is OODOS 1.x's. **A native program for OODOS 2.x on the OO-2:**
+
+- **Includes:** [`oodos2/include/os.inc`](oodos2/include/os.inc) for ca65, [`oodos2/include/os.h`](oodos2/include/os.h)
+  for C; the C wrappers are `os.lib`, built from [`oodos2/lib/`](oodos2/lib/).
+- **Build** with oocc at `OOCC_PIN`, by [`tools/toolchain/oocc.sh`](tools/toolchain/oocc.sh), which builds oocc
+  once per machine and calls its tools by full path: `oocc.sh prog816 OUT NAME a.c ...` for a C program,
+  `oocc.sh asm816 OUT.816 CFG a.s` for one in ca65 (the 2.x Programmer's Guide,
+  [chapter 4](docs/oodos2-programmers-guide/04-c-wrappers.md)). `make -C oodos2 card` builds a bootable card.
+- **Test** on the emulator in [`test/oo2/`](test/oo2/), against ooe-6502's test API, as README.md's
+  [The OO-2's tests](README.md#the-oo-2s-tests) says: `ctest -R` runs a suite by name and `OODOS_CASE` one case.
 
 ## Testing: in proportion to the change
 

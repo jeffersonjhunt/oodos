@@ -164,12 +164,14 @@ refuses it.
 **In the emulator's tests.** [`test/oodos_rig.h`](../../test/oodos_rig.h)'s `CcpRig`
 boots OODOS.SYS from the test card. `put_m()` puts a `.COM` on `M:`, the RAM disk, before it is logged in, and
 `cmd("m:name")` types the command at the prompt and returns what it printed, up to the next `A>`.
-[`test_docs_examples.cpp`](../../test/test_docs_examples.cpp) is the smallest suite that does this.
+[`test_docs_examples.cpp`](../../test/test_docs_examples.cpp) is the smallest suite that does this. The emulator is
+the ooe-6502 repository's now, and these suites are parked until the 1.x rig moves onto its test API: they aren't
+built or run today.
 
 **A book's example** goes in [docs/examples/](../examples/) as `NAME.s`, or `NAME.c` in C, with `NAME.out`, what it prints. Its
 [Makefile](../examples/Makefile) builds each through oodos's rules, `test_docs_examples` runs each from the CCP
-and compares, and the book shows it with a listing marker, which `make -C docs check` holds to the file
-([docs/README.md, "Examples"](../README.md#examples)).
+and compares (once the rig runs again, above), and the book shows it with a listing marker, which
+`make -C docs check` holds to the file ([docs/README.md, "Examples"](../README.md#examples)).
 
 **On a card.** An OODOS drive is a CP/M 3 file system in an image file on the SD card's FAT partition, so cpmtools
 put a program on it from Linux: `cpmcp -f oodos-8m A.IMG build/name.com 0:NAME.COM`, with OODOS's formats from

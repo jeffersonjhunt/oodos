@@ -1,7 +1,8 @@
 # OODOS's books
 
-Two books, for people and for agents: the OODOS Programmer's Guide and the OODOS User's Guide. The third book of
-the OO-1, the [OO-1 Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/README.md), is the oo-1
+Four books, for people and for agents: the OODOS Programmer's Guide and the OODOS User's Guide, for OODOS 1.x on
+the OO-1, and the OODOS 2.x Programmer's Guide and User's Guide, for OODOS 2.x on the OO-2. The third book of the
+OO-1, the [OO-1 Technical Reference](https://github.com/jeffersonjhunt/oo-1/blob/v1.0/docs/oo1-technical-reference/README.md), is the oo-1
 repository's, with the hardware it describes. [hw/](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw) is the design record (out of the tree since
 2026-12-13, kept in git history): the why, the decisions, the
 options turned down. These are the reference: the what, written from hw/'s as-built sections and the code, linking
@@ -15,8 +16,8 @@ book is a bug.
 |---|---|---|
 | [OODOS Programmer's Guide](oodos-programmers-guide/README.md) | anyone writing a `.COM` or `.PRL` program | the BDOS call, the file system, the console and the SCB, memory and banking, the program formats, every function |
 | [OODOS User's Guide](oodos-users-guide/README.md) | whoever types at `A>` | the command line, drives and files, the built-in commands, the utilities, errors, GW-BASIC |
-| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | OODOS 2.0, frozen: the system call, its groups, the errors and blocks, the `.816` format, the C wrappers ([oodos2-freeze.md](oodos2-freeze.md)) |
-| [OODOS 2.x User's Guide](oodos2-users-guide/README.md) | whoever types at OODOS 2.x's prompt on the OO-2 | OODOS 2.0, frozen: the boot, volumes and paths, programs by name, Startup, the shell's commands, making a card |
+| [OODOS 2.x Programmer's Guide](oodos2-programmers-guide/README.md) | anyone writing a native program for OODOS 2.x on the OO-2 | what OODOS 2.0 froze ([oodos2-freeze.md](oodos2-freeze.md)) and what each later 2.x release adds: the system call, its groups, the errors and blocks, programs, the C wrappers, files, the `.816` format, the devices, video, sound and fonts |
+| [OODOS 2.x User's Guide](oodos2-users-guide/README.md) | whoever types at OODOS 2.x's prompt on the OO-2 | what OODOS 2.0 froze and what each later 2.x release adds: the boot, volumes and paths, programs by name, Startup, the shell's commands, making a card, OOBASIC, EDIT and Basic |
 
 The Programmer's and User's Guides follow the outlines of CP/M 3's two guides and keep the meaning of every
 function number, but every word is ours: no Digital Research text or code goes into them, as none goes into OODOS
@@ -57,7 +58,8 @@ The books are written in phases of their own (decided 2026-10-31):
   Undo and Redo, Search's wrap-around, `IN_WAIT` and an idle CPU, and the `/` switches removed,
   [hw/future/release-2.7.md](https://github.com/jeffersonjhunt/oodos/blob/ecb3f97596ef1d59c0faafa5eee1f60c98cd0adf/hw/future/release-2.7.md); 2.8: the shell's line editing and history, its commands as
   programs, ZIP and UNZIP, HELP as text, EDIT's Tile, Cascade and Compare, and Basic 2.0,
-  [hw/future/release-2.8.md](https://github.com/jeffersonjhunt/oodos/blob/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw/future/release-2.8.md)).
+  [hw/future/release-2.8.md](https://github.com/jeffersonjhunt/oodos/blob/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw/future/release-2.8.md);
+  from 2.9, each release's additions are in [CHANGELOG.md](../CHANGELOG.md)).
 
 After G3, an OODOS phase isn't done until its chapters, entries and indexes are.
 
@@ -166,8 +168,9 @@ make -C docs prune      # take what is written now off tools/unwritten.txt, then
 
 - every function number in `oodos/include/oodos.inc` has an entry, with oodos.inc's name, and every entry's
   number is there;
-- every built-in of the 2.x shell (a line of the table in `oodos2/shell/cmds.c`) has an `sh-` entry in the 2.x
-  User's Guide's chapter 3, and every `sh-` entry is one of them; a line in the table it can't read fails it;
+- every command of the 2.x shell, built in or a program (a line of either of the two tables in
+  `oodos2/shell/cmds.c`), has an `sh-` entry in the 2.x User's Guide's chapter 3, and every `sh-` entry is one of
+  them; a line in either table it can't read fails it;
 - every utility (`oodos/utils/NAME.s`), every built-in command (`BINAMES` in `oodos/sys/ccp.s`, by its long
   name) and every command planned with no source yet (`PLANNED` in check_docs.py: none left after phase 5c) has an
   entry, and every command's entry is one of them;
@@ -234,5 +237,5 @@ books can't fall behind the code without someone saying so. `make coverage` list
 [tools/test_check_docs.py](tools/test_check_docs.py) is the check's own test: it copies the tree, breaks the copy
 one way at a time (a function with no entry, an entry for one that doesn't exist, a wrong heading, a
 stale index, a broken link, a listing that isn't its file, and so on) and expects each to fail with its message.
-`make check` runs both, and `tools/check.sh` runs `make check`, so the books can't drift from the code
-unnoticed.
+`make check` runs the check and `make check-tests` its tests; `tools/check.sh` runs `make check` every time, and
+the tests when the check changes, so the books can't drift from the code unnoticed.

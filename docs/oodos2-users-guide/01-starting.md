@@ -79,7 +79,8 @@ The keys work on the OO-2's own keyboard and from a terminal on COM1 alike (a te
 rest send the sequences a VT220 or an xterm does, which the shell reads). The screen shows the cursor as a cell in
 the colours swapped. In the Mac app, Command with the arrows gives Home, End, Page Up and Page Down, and Option with
 Left and Right gives Ctrl+Left and Ctrl+Right, for a Mac keyboard without those keys. A line longer than the screen
-is wide goes on at the next row; Backspace and Left don't go back up to the row before.
+is wide goes on at the next row, and from OODOS 2.11 the line is edited right across the rows: Backspace and the
+cursor keys go back up to the row before, and the history, Esc and Tab take in every row of it.
 
 On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held, until the
 Caps Lock key turns it off (a program may set it too). On a USB card whose firmware has Caps Lock (firmware 1.1) its
