@@ -1,6 +1,7 @@
 # The Guides (README.md): the drift check, its own tests, the indexes.
 #
-#   make check      # tools/check_docs.py, then tools/test_check_docs.py
+#   make check      # tools/check_docs.py
+#   make check-tests # tools/test_check_docs.py, the check's own tests: when tools/check_docs.py changes
 #   make coverage   # what is written, and what isn't yet
 #   make index      # regenerate index/*.json from the entries
 #   make prune      # take what is written now off tools/unwritten.txt
@@ -12,6 +13,8 @@ PYTHON = python3 -I -B
 
 check:
 	$(PYTHON) tools/check_docs.py
+
+check-tests:
 	$(PYTHON) tools/test_check_docs.py
 
 coverage:
@@ -23,4 +26,4 @@ index:
 prune:
 	$(PYTHON) tools/check_docs.py --prune
 
-.PHONY: check coverage index prune
+.PHONY: check check-tests coverage index prune

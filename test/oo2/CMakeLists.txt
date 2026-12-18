@@ -64,11 +64,27 @@ message(STATUS "the OO-2 kit: ${OO2_KIT}")
 
 enable_testing()
 
-add_executable(test_oo2_monitor test_oo2_monitor.cpp)
-target_link_libraries(test_oo2_monitor PRIVATE ooe::test_api)
-target_compile_options(test_oo2_monitor PRIVATE -Wall -Wextra)
-target_compile_definitions(test_oo2_monitor PRIVATE OODOS_OO2_KIT="${OO2_KIT}")
-add_test(NAME oo2_monitor COMMAND test_oo2_monitor)
+# The kernel's version, read from kernel.inc (OS_TITLE, OS_BUILD, OS_MAJOR, OS_MINOR, OS_DEV) when this is configured,
+# and again whenever kernel.inc changes: what the banner, VER and OS_VERSION say, for every test here (kernel_rig.h's
+# TITLE), so that no test retypes it.
+set(OODOS_KERNEL_INC "${CMAKE_CURRENT_SOURCE_DIR}/../../oodos2/kernel/kernel.inc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_KERNEL_INC}")
+file(STRINGS "${OODOS_KERNEL_INC}" OODOS_VERSION_LINES REGEX "^(\\.define OS_TITLE|OS_BUILD|OS_MAJOR|OS_MINOR|OS_DEV) ")
+foreach(line IN LISTS OODOS_VERSION_LINES)
+    if(line MATCHES "^\\.define OS_TITLE \"([^\"]*)\"")
+        set(OODOS_OS_TITLE "${CMAKE_MATCH_1}")
+    elseif(line MATCHES "^(OS_BUILD|OS_MAJOR|OS_MINOR|OS_DEV) *= *([0-9]+)")
+        set(OODOS_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
+    endif()
+endforeach()
+foreach(v OS_TITLE OS_BUILD OS_MAJOR OS_MINOR OS_DEV)
+    if(NOT DEFINED OODOS_${v})
+        message(FATAL_ERROR "no ${v} in ${OODOS_KERNEL_INC}")
+    endif()
+endforeach()
+message(STATUS "the kernel: ${OODOS_OS_TITLE} (${OODOS_OS_MAJOR}.${OODOS_OS_MINOR}, dev ${OODOS_OS_DEV}) build ${OODOS_OS_BUILD}")
+add_compile_definitions(OODOS_OS_TITLE="${OODOS_OS_TITLE}" OODOS_OS_BUILD=${OODOS_OS_BUILD}
+                        OODOS_OS_MAJOR=${OODOS_OS_MAJOR} OODOS_OS_MINOR=${OODOS_OS_MINOR} OODOS_OS_DEV=${OODOS_OS_DEV})
 
 # S2: the kernel's BOOT.BIN, its labels, and the card that holds it with (2.11, oodos issue 90) TERM.BIN, which the
 # same link makes, the screen's terminal. The kernel is assembled and linked by
@@ -303,7 +319,8 @@ oo2_c816(TWO "${PROGS_DIR}/two.c" -far "${PROGS_DIR}/two_far.c")
 oo2_c816(DEVT "${PROGS_DIR}/devt.c")
 oo2_c816(MEMT "${PROGS_DIR}/memt.c")
 # (P3, hw/future/sched.md's tests) SPIN.816 (BRA * for ever), LETTER.816 (a letter printed with a busy loop between)
-# and STRESS.816 (the kernel-lock stress's first form), which test_oo2_sched's launcher starts beside each other.
+# and STRESS.816 (the kernel-lock stress's first form), which the launcher starts beside each other (STRESS in
+# test_oo2_io's and test_oo2_wait's stresses).
 oo2_asm816(SPIN spin.s)
 oo2_c816(LETTER "${PROGS_DIR}/letter.c")
 oo2_c816(STRESS "${PROGS_DIR}/stress.c")
@@ -745,20 +762,20 @@ oo2_progtest(oo2_dev OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 oo2_progtest(oo2_memory)
 
 # (P3) the scheduler (hw/future/sched.md): programs beside each other by LAUNCH.816's process calls, preemption,
-# the foreground, the sleeps, the orphans, and the kernel-lock stress (OODOS_SEED to repeat one).
+# the foreground, the sleeps and the orphans (a fixed seed; OODOS_SEED picks another).
 oo2_progtest(oo2_sched)
 
 # (P5) the SD card's waits by interrupts and the file lock (hw/future/sched.md): on iocard.img, COPYT.816s beside each
 # other on one volume, LETTER.816 in the foreground beside a reader, and the kernel-lock stress with files; fsck.oofs
-# on the volume they leave (OODOS_SEED to repeat one).
+# on the volume they leave (a fixed seed; OODOS_SEED picks another).
 oo2_progtest(oo2_io OODOS_IOCARD="${CMAKE_CURRENT_BINARY_DIR}/iocard.img" OODOS_FSCK="$<TARGET_FILE:fsck.oofs>"
              OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/ioscratch")
 add_dependencies(test_oo2_io fsck.oofs)
 
 # (P6b) the console's and the serial waits asleep (hw/future/p6.md, section 8): LINES.816's whole lines beside each
 # other, the foreground's echo beside a printer, the polled path's order, Break while a writer waits for room, a long
-# SIO_WRITE through COM2's ring, the reads asleep, and P5's stress with long lines and bells (OODOS_SEED to repeat
-# one); (P6c, section 8) CARDW.816's: VOP_VSYNC and the FLOADs asleep, two cards' FLOADs at once, the bell during a
+# SIO_WRITE through COM2's ring, the reads asleep, and P5's stress with long lines and bells (a fixed seed;
+# OODOS_SEED picks another); (P6c, section 8) CARDW.816's: VOP_VSYNC and the FLOADs asleep, two cards' FLOADs at once, the bell during a
 # long load, VID_INFO and SND_INFO while a holder's command waits.
 oo2_progtest(oo2_wait OODOS_IOCARD="${CMAKE_CURRENT_BINARY_DIR}/iocard.img")
 
@@ -820,7 +837,8 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/syscard.img"
                            OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
                            OODOS_DEFCARD="${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
-                           OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img")
+                           OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
+                           OODOS_FONT_LIST="${FONTS_DIR}/card.txt")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
 # (OOShell 12, hw/future/command-output.md) STATUS's uptime, oodos2/shell/uptime.c, compiled for the host too: its
 # forms at the day's boundary, the plurals and the milliseconds' wrap, which no run on the emulator reaches. The test
@@ -924,22 +942,21 @@ add_custom_command(
 # (oodos issue 100) BASIC.APP made by one target, which basiccard.img's and helpcard.img's depend on, as EDIT.APP is.
 add_custom_target(oo2_basicapp DEPENDS "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP")
 add_dependencies(oo2_basicapp oo2_oslib)
-# basiccard.img: the shell, the default Startup, OOBASIC and BASIC.APP in /System/Commands, and in /Demos a program for
-# BASIC to open (fib.bas, as the card has it).
+# basiccard.img: the shell, the default Startup, OOBASIC and BASIC.APP in /System/Commands.
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "OOBASIC.816=${BASIC_BUILD}/OOBASIC.816"
-            --command "BASIC.APP=${BASIC_IDE_BUILD}/BASIC.APP" --text "Demos/FIB.BAS=${BASIC_SRC}/demos/fib.bas" # (test_oo2_basic's)
+            --command "BASIC.APP=${BASIC_IDE_BUILD}/BASIC.APP" # (test_oo2_basic's)
             "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img"
     DEPENDS ${SYSCARD_DEPS} "${BASIC_BUILD}/OOBASIC.816"
-            "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP" "${BASIC_SRC}/demos/fib.bas"
+            "${BASIC_IDE_BUILD}/BASIC.APP/COMMAND.816" "${BASIC_IDE_BUILD}/BASIC.APP/BASIC.HLP"
     COMMENT "the card with OOBASIC"
     VERBATIM)
 add_custom_target(oo2_basiccard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(oo2_basiccard oo2_card oo2_oofsbin oo2_progs oo2_oobasic)
 add_dependencies(oo2_basiccard oo2_basicapp) # (BASIC.APP, made once: oodos issue 100)
 # OOBASIC started, a program run, saved and loaded, and back to the shell; BASIC, the IDE, started, a program typed and
-# run by F5, and BASIC NAME opening a file. The rest of their tests are oobasic's own.
+# run by F5. The rest of their tests are oobasic's own (BASIC NAME opening a file among them).
 oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(test_oo2_basic oo2_basiccard)
 

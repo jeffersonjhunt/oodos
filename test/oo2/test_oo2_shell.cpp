@@ -26,7 +26,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -183,8 +185,7 @@ namespace
     /// (OOShell 12) VER's lines, as the build and the kit's ROM say them.
     std::string ver_lines()
     {
-        return "OODOS 2.12 beta build 70\r\n"
-               "ROM BIOS " +
+        return TITLE + "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
                "OOShell 15\r\n"
@@ -218,6 +219,28 @@ namespace
 
     /// The date INFO says, as a pattern: yyyy-mm-dd hh:mm:ss.
     const std::string DATE = R"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)";
+
+    /// FONT's count line for every card's /System/Fonts, and `more_families` and `more_fonts` beside them: the
+    /// families and the .PSF files oodos2/fonts/card.txt lists ("7 families, 19 fonts; * on the card").
+    std::string fonts_line(unsigned more_families = 0, unsigned more_fonts = 0)
+    {
+        std::ifstream f(OODOS_FONT_LIST);
+        REQUIRE(f.good());
+        std::set<std::string> families;
+        unsigned fonts = 0;
+        for (std::string l; std::getline(f, l);)
+        {
+            const size_t bar = l.find('|');
+            if (l.empty() || l[0] == '#' || bar == std::string::npos)
+                continue;
+            families.insert(l.substr(0, l.find_last_not_of(' ', bar - 1) + 1));
+            const size_t name = l.find_first_not_of(' ', bar + 1), end = l.find_first_of(" |", name);
+            const std::string file = l.substr(name, end - name);
+            fonts += file.size() > 4 && file.compare(file.size() - 4, 4, ".PSF") == 0;
+        }
+        return std::to_string(families.size() + more_families) + " families, " + std::to_string(fonts + more_fonts) +
+               " fonts; * on the card\r\n";
+    }
 } // namespace
 
 // ---- the boot ------------------------------------------------------------------------------------------------------
@@ -231,18 +254,7 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     m.screen = m.rig.screen_text();
     CHECK(m.on_screen("Startup ran"));
     CHECK(m.screen.find("SYSTEM:/>") != std::string::npos); // (the screen's text has no trailing spaces)
-    // The shell is the second process, the kernel's child. VER (OOShell 12: hw/future/command-output.md): the version
-    // is 2.12 beta's, build 70; OOShell's 14 (8: CLS, line editing and the USB keyboard's editing keys; 9: DIR, COPY,
-    // DELETE, MKDIR and RENAME programs, with MOVE, patterns and folders; 10: DATE, TIME, MOUNT, TYPE, INFO, SETTYPE and
-    // KILL programs, with TREE; 11: ZIP and UNZIP; 12: STATUS -v and these lines; 13: CLEAR's CON_FORGET; 14: CARDS);
-    // group $00's interface 6 ((2.10) OS_CARDS), $01's 5 (CON_CLEAR, CON_MODE, (2.10) CON_FORGET), $02's 2 (MAF_SHARED), $03's 2 (CP/M volumes),
-    // $04's 3 (PRF_PARK), (2.9) $05's 1 (the font manager), $10's 3 (an open font as a layer's tile and VOP_TEXT's
-    // font), $12's 4 (IN_WAIT): the core groups on the left, the device groups on the right, each named. The screen's
-    // lines are COM1's.
-    const std::string o = m.usb("VER");
-    CHECK(has(o, "VER\r\n" + ver_lines() + ROOT));
-    for (const std::string &l : lines_of(ver_lines()))
-        CHECK(m.on_screen(l));
+    // (VER's lines: ver_and_info_say_the_same_bytes_on_the_screen_on_com1_and_into_a_file.)
 }
 
 TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)
@@ -1442,8 +1454,8 @@ TEST(font_lists_each_family_its_sizes_and_its_licence)
                  "OO Term   6x12  8x14  8x16 (console)*                        OFL-1.1 (Terminus)\r\n"
                  "Spleen    8x16                                               BSD-2-Clause\r\n"
                  "Unifont   8x16                                               OFL-1.1\r\n"
-                 "VGA       8x16                                               CC-BY-SA-4.0\r\n"
-                 "7 families, 19 fonts; * on the card\r\n" + ROOT));
+                 "VGA       8x16                                               CC-BY-SA-4.0\r\n" +
+                     fonts_line() + ROOT));
     // A family of our own: a copy of a font under another size's name is listed by its header's size; a file that
     // isn't a font is said, and left out; with no ABOUT.TXT and no licence's file beside it, "none given" (oodos#71: it
     // was a blank); letters in either case in name order.
@@ -1454,7 +1466,7 @@ TEST(font_lists_each_family_its_sizes_and_its_licence)
     o = m.com1("FONT");
     CHECK(has(o, "FONT: SYSTEM:/System/Fonts/aa Mine/8x8.PSF: not a PSF2 font\r\n"));
     CHECK(has(o, "\r\naa Mine   8x16                                               none given\r\nCozette   8x13 "));
-    CHECK(has(o, "8 families, 20 fonts; * on the card\r\n"));
+    CHECK(has(o, fonts_line(1, 1)));
     // (milestone 2) A family not installed, and a switch FONT hasn't, are said.
     o = m.com1("FONT Nope");
     CHECK(has(o, "FONT: Nope 8x16: not installed (FONT lists the fonts)\r\n"));

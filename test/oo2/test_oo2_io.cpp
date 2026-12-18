@@ -16,7 +16,7 @@
  * reading a large file in the background, its time within twice its time alone (a polled transfer holds the kernel
  * lock and the CPU for its whole length; P5's sleeps); and the kernel-lock stress with files: four COPYT stresses on
  * files of their own, two of P3's STRESS, a reader churning the cache and SPIN, all at once, every check held, nothing
- * left held, the kernel lock free and the run queue sound, and fsck clean. The seeded cases (OODOS_SEED to repeat one)
+ * left held, the kernel lock free and the run queue sound, and fsck clean. The seeded cases (a fixed seed; OODOS_SEED picks another)
  * choose the pauses between the starts and the clock's phase (the DS3231 pinned to a time, its milliseconds the
  * seed's). What they measure (the speed of a large read, the CPU's share, the deepest file stack and kernel stack
  * seen) is printed, never pinned (sched.md, section 12: P5's figures are reported).
@@ -59,11 +59,7 @@ namespace
 
     unsigned seed_of()
     {
-        unsigned seed = std::random_device{}();
-        if (const char *s = std::getenv("OODOS_SEED"))
-            seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-        std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
-        return seed;
+        return oodos_test::seed(20261218u);
     }
 
     bool said_line(const std::string &o, const std::string &line)

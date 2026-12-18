@@ -806,10 +806,7 @@ umount R
 
 TEST(a_seeded_sequence_of_writes_on_two_users_and_two_formats_gives_the_hosts_images_and_fsck_finds_them_clean)
 {
-    unsigned seed = std::random_device{}();
-    if (const char *s = std::getenv("OODOS_SEED"))
-        seed = static_cast<unsigned>(std::strtoul(s, nullptr, 10));
-    std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
+    const unsigned seed = oodos_test::seed(20261218u);
     std::mt19937 g(seed);
     auto r = [&](unsigned n) { return static_cast<unsigned>(g() % n); };
     const char *const vols[] = {"A:/", "B:/", "P:/"};

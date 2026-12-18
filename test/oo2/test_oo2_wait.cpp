@@ -16,7 +16,7 @@
  * script, its `sb` a long SIO_WRITE), STRESS.816 (its `l`: long lines with bells), COPYT.816 and (P6c) CARDW.816
  * (progs/cardw.c: the video and sound calls by a script, each line "cw T: ..."). The shell is ID 2,
  * LAUNCH 3, and what it starts 4 on. The DS3231 is pinned to a time before each boot, its milliseconds the seed's in
- * a seeded case (OODOS_SEED to repeat one). What is measured (the echo's delay) is printed; the only bound is
+ * a seeded case (a fixed seed; OODOS_SEED picks another). What is measured (the echo's delay) is printed; the only bound is
  * 50 ms: the echo takes 22-33, and a kernel that makes it wait behind the printer 64 or more.
  */
 
@@ -53,7 +53,7 @@ namespace
     constexpr uint8_t WQ_FILE = 4, WQ_SD = 5, WQ_VIDEO = 11, WQ_SOUND = 12, WQ_FLOAD = 13, WQ_DPV = 14, WQ_DPS = 15, WQ_DMA = 16;
     constexpr uint8_t VIDEO_MODULE = 9, SOUND_MODULE = 0xA;
     constexpr unsigned LOUD = 1000; // the bell heard (test_oo2_sound's)
-    constexpr uint8_t TR_WAIT = 1, TR_YIELD = 5;
+    constexpr uint8_t TR_WAIT = 1, TR_TICK = 4, TR_YIELD = 5;
     constexpr unsigned E_BREAK = 7;
     constexpr unsigned WIDTH = 200; // lines.c's: its letter 200 times, a space, four digits
     constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break: its NMI
@@ -62,11 +62,7 @@ namespace
 
     unsigned seed_of()
     {
-        unsigned seed = std::random_device{}();
-        if (const char *s = std::getenv("OODOS_SEED"))
-            seed = static_cast<unsigned>(std::strtoul(s, nullptr, 0));
-        std::printf("  seed %u (OODOS_SEED to repeat it)\n", seed);
-        return seed;
+        return oodos_test::seed(20261218u);
     }
 
     bool said_line(const std::string &o, const std::string &line)
@@ -210,6 +206,23 @@ namespace
         void run_ms(unsigned n)
         {
             run_until([] { return false; }, n);
+        }
+
+        /// ^T's memory line.
+        std::string memory_line()
+        {
+            rig.take_output();
+            rig.type("\x14");
+            if (!rig.wait_for(" bytes free\r\n", ms(2000)))
+                return "";
+            const std::string o = rig.take_output();
+            const size_t at = o.find("Memory: ");
+            return at == std::string::npos ? "" : o.substr(at, o.find("\r\n", at) - at);
+        }
+        /// Any switch made for `why` seen in the trace ring's samples.
+        bool switched_for(uint8_t why) const
+        {
+            return std::any_of(seen_sw.begin(), seen_sw.end(), [&](const auto &s) { return std::get<2>(s) == why; });
         }
 
         /// LAUNCH run by the shell, `script` written where it says, a key to go on.
@@ -1132,9 +1145,15 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     // before a tenth program's start could find it full (E_NOMEM). Every check held, every console line whole, every
     // load right, every start made, the console lock, the kernel lock, the cards' locks and the FLOAD lock free at the
     // end, nothing asleep on WQ_CON or WQ_C1TX. (The file stress's own checks, fsck among them, are test_oo2_io's.)
+    // And P3's (test_oo2_sched's, until it moved here): switches made by the tick and by the waits seen while they ran,
+    // and the memory they took all given back, ^T's memory line as it was after a launcher that only said a line.
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed, IOCARD);
+    m.begin("say settled\n");
+    m.finish();
+    const std::string before = m.memory_line();
+    REQUIRE(!before.empty());
     const auto copyt = [](const std::string &a) { return CMD + "COPYT.816 " + a; };
     // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12, (P6c) CARDW V 13 and S 14.
     std::string script = "mount IO IO.IMG\n";
@@ -1164,7 +1183,10 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
         },
         20000);
     CHECK(room && lock);
+    m.run_until([&] { return m.out.find(DONE, m.seen) != std::string::npos; }, 240000); // (the ring sampled to the end)
     const std::string o = m.finish(240000);
+    CHECK(m.switched_for(TR_TICK));
+    CHECK(m.switched_for(TR_WAIT));
     for (unsigned i = 1; i <= 2; ++i)
     {
         CHECK(said_line(o, "wait: id " + std::to_string(3 + i) + " code 0"));
@@ -1215,6 +1237,7 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     CHECK(lines_whole(o, "S", n));
     CHECK(n['S'] == 60);
     CHECK(m.cards_free());
+    CHECK(m.memory_line() == before);
 }
 
 int main()

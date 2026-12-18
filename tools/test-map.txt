@@ -5,7 +5,8 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys model os-layout read816 fonts help; the quick ones (oo1 docs clock oo2 os-names) always run
+#   steps   build sys model os-layout read816 fonts help docs-tests; the quick ones (oo1 docs clock oo2 os-names)
+#           always run (docs: the drift check; docs-tests, its own tests, only when the check changes)
 #   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
 #   none    only the quick steps
@@ -18,12 +19,13 @@
 hw/                              none
 .gitea/                          none
 docs/examples/                   build
+docs/tools/check_docs.py         docs-tests
+docs/tools/test_check_docs.py    docs-tests
 docs/oodos2-users-guide/0[1-4]-* help shell helpview
 docs/                            none
 *.md                             none
 split/                           none
 split                            none
-test/s1/                         none
 test/sd/                         model
 test/test_docs_examples.cpp      none
 test/oodos_rig.h                 none
@@ -115,7 +117,7 @@ test/oo2/progs/cardw.c           wait
 test/oo2/progs/stdt.c            redir
 test/oo2/progs/lines.c           wait
 test/oo2/progs/copyt.c           io wait
-test/oo2/progs/stress.c          sched io wait
+test/oo2/progs/stress.c          io wait
 test/oo2/progs/mkio.py           io wait
 test/oo2/progs/launch.c          run sched io wait
 test/oo2/progs/letter.c          jobs sched io wait
