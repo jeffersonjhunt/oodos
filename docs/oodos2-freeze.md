@@ -188,9 +188,10 @@ the mouse's pointer drawn by the terminal, an arrow or an hourglass, or hidden, 
 and `CPS_`, os.h's `struct con_pointer`), with its C wrapper `con_pointer`; and to the
 [escape codes](oodos2-programmers-guide/03-function-reference.md#escape-codes) the scrolling region (`ESC [ t ; b r`),
 `ESC D` and `ESC M`, rows put in and taken out (`ESC [ n L`, `M`), characters put in, taken out and erased
-(`ESC [ n @`, `P`, `X`), and the second screen (`ESC [ ? 1049 h`, `l`), each of which 2.11 read and dropped.
+(`ESC [ n @`, `P`, `X`), the second screen (`ESC [ ? 1049 h`, `l`), and the cursor's shape (`ESC [ n SP q`, a
+sprite; 0 the cell's colours swapped, the default), each of which 2.11 read and dropped.
 **What stays:** every existing call's numbers, registers, results and errors; the foreground program's end resets
-the region and the second screen with the colours, and hides the pointer.
+the region, the second screen and the cursor's shape with the colours, and hides the pointer.
 
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program

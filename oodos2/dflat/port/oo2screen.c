@@ -10,9 +10,11 @@
  * - D-Flat's cells (a character, then an attribute, as the PC's text memory has them) are a copy in the program's
  *   memory, which D-Flat reads and writes; what it changes is sent to the terminal once a pass (dfp_sync), by
  *   CON_CELLS: each run of rows with changes, one rectangle (a typed character: its line and the status line, two).
- * - The text cursor is the terminal's: moved, shown and hidden by escape codes once a pass (its shape, insert or
- *   overwrite, isn't shown: the terminal's cursor is its cell's colours swapped). The mouse's pointer is the
- *   terminal's too (CON_POINTER): an arrow, or an hourglass while the program is busy (dfp_busy, watch.c).
+ * - The text cursor is the terminal's, set by escape codes once a pass: its shape (ESC [ n SP q: insert a block,
+ *   overtype an underline, which the terminal draws as a sprite in the colour of the text under it), its place, and
+ *   shown or hidden (ESC [ ? 25 h and l), which blinks it: shown and hidden every BLINK_MS, shown at once when it
+ *   moves or changes (the terminal has no clock to blink by). The mouse's pointer is the terminal's too
+ *   (CON_POINTER): an arrow, or an hourglass while the program is busy (dfp_busy, watch.c).
  * - The font is the terminal's: one the program chose (dfp_font, Options Display's Font list) is made the terminal's
  *   (CON_FONT) while the program has the screen, the console's given back when it gives the screen up.
  * - dfp_close gives everything back, and the end of the program does too, however it ends (the terminal's reset at
@@ -51,8 +53,8 @@ static unsigned was_mode;               /* CON_MODE's bits before dfp_open */
 static char f_want[FNT_NAME_MAX + 8];
 static unsigned s_fnt, c_fnt;
 
-/* The text cursor: where, its shape (the BIOS's start and end lines; kept, not shown), shown or not; the stack
- * console.c kept. */
+/* The text cursor: where, its shape (the BIOS's start and end lines: 0x0106 a block, insert; 0x0607 an underline,
+ * overtype), shown or not; the stack console.c kept. */
 static int cur_x, cur_y, cur_shape = 0x0607, cur_hidden = 1;
 static int cursorpos[MAXSAVES], cursorshape[MAXSAVES], cursorhid[MAXSAVES];
 static int cs;
@@ -61,6 +63,9 @@ static int ptr_x, ptr_y, ptr_shown, ptr_busy;
 /* What the terminal was last told, so a change is sent once, at the next pass (dfp_sync). -1: nothing told yet, as
  * after each dfp_open. */
 static int shown_cx = -1, shown_cy = -1, shown_chid = -1, shown_px = -1, shown_py = -1, shown_pshape = -1;
+static int shown_shape = -1, shown_con = -1;
+#define BLINK_MS    270                 /* the text cursor shown, then not, for this long each */
+static unsigned long blink_at;          /* when the cursor last started a blink, shown (tm_ms) */
 
 /* ---- the size ---- */
 
@@ -351,7 +356,7 @@ int dfp_open(void)
     con_mode(was_mode | CNM_SIZE, 0);
     con_puts("\x1b[?1049h\x1b[?25l");
     held = 1;
-    shown_cx = shown_cy = shown_chid = shown_px = shown_py = shown_pshape = -1;
+    shown_cx = shown_cy = shown_chid = shown_px = shown_py = shown_pshape = shown_shape = shown_con = -1;
     if (f_want[0] && take_font() != 0)
         f_want[0] = 0;                  /* (a file gone or spoilt since it was chosen: the console's, no word said) */
     if (!resize()) {
@@ -375,7 +380,7 @@ void dfp_close(void)
     if (held) {
         con_pointer(0, 0, CPS_NONE);
         give_font();
-        con_puts("\x1b[?25h\x1b[?1049l");
+        con_puts("\x1b[0 q\x1b[?25h\x1b[?1049l");
         con_mode(was_mode, 0);
         held = 0;
         resize();
@@ -404,8 +409,9 @@ static char *dec(char *d, unsigned n)
 void dfp_sync(void)
 {
     static struct con_cells b;
-    char e[24], *d;
-    int hid, shape;
+    char e[32], *d;
+    int hid, on, shape;
+    unsigned long now;
     unsigned y, y0, x0, x1;
 
     if (!held)
@@ -436,29 +442,40 @@ void dfp_sync(void)
         }
         clean();
     }
+    /* The cursor: its shape, then its place, then shown or not; blinking, shown and hidden every BLINK_MS, and shown at
+     * once when it moves, changes or comes back. */
     hid = cur_hidden || cur_x < 0 || cur_y < 0 || cur_x >= dfp_cols || cur_y >= dfp_rows;
-    if (hid != shown_chid || (!hid && (cur_x != shown_cx || cur_y != shown_cy))) {
-        d = e;
-        if (hid) {
-            memcpy(d, "\x1b[?25l", 6);
-            d += 6;
-        } else {
-            *d++ = 0x1b;
-            *d++ = '[';
-            d = dec(d, (unsigned)cur_y + 1);
-            *d++ = ';';
-            d = dec(d, (unsigned)cur_x + 1);
-            *d++ = 'H';
-            if (shown_chid != 0) {
-                memcpy(d, "\x1b[?25h", 6);
-                d += 6;
-            }
-        }
-        *d = 0;
-        con_puts(e);
-        shown_chid = hid;
+    now = tm_ms();
+    if (hid != shown_chid || cur_x != shown_cx || cur_y != shown_cy || cur_shape != shown_shape)
+        blink_at = now;
+    /* (now - blink_at) / BLINK_MS, even or odd: the 32-bit division only once the blink is past its second phase */
+    on = now - blink_at < BLINK_MS ? 1 : now - blink_at < 2 * BLINK_MS ? 0 : ((now - blink_at) / BLINK_MS) % 2 == 0;
+    on = on && !hid;
+    d = e;
+    if (cur_shape != shown_shape) {
+        memcpy(d, cur_shape == 0x0106 ? "\x1b[2 q" : "\x1b[4 q", 5);
+        d += 5;
+        shown_shape = cur_shape;
+    }
+    if (!hid && (cur_x != shown_cx || cur_y != shown_cy)) {
+        *d++ = 0x1b;
+        *d++ = '[';
+        d = dec(d, (unsigned)cur_y + 1);
+        *d++ = ';';
+        d = dec(d, (unsigned)cur_x + 1);
+        *d++ = 'H';
         shown_cx = cur_x;
         shown_cy = cur_y;
+    }
+    if (on != shown_con) {
+        memcpy(d, on ? "\x1b[?25h" : "\x1b[?25l", 6);
+        d += 6;
+        shown_con = on;
+    }
+    shown_chid = hid;
+    if (d != e) {
+        *d = 0;
+        con_puts(e);
     }
     shape = !ptr_shown ? CPS_NONE : ptr_busy ? CPS_BUSY : CPS_ARROW;
     if (shape != shown_pshape || (shape && (ptr_x != shown_px || ptr_y != shown_py))) {
@@ -469,11 +486,13 @@ void dfp_sync(void)
     }
 }
 
-/* (hw/future/input-wait.md) The milliseconds until the cursor's blink next changes, for oo2input.c's dfp_idle: the
- * terminal's cursor doesn't blink, so ~0 always. */
+/* (hw/future/input-wait.md) The milliseconds until the cursor's blink next changes, as dfp_sync last showed it: for
+ * oo2input.c's dfp_idle, which sleeps no longer. ~0 if it doesn't blink (hidden, off the screen, the screen not held). */
 unsigned long dfp_blink_ms(void)
 {
-    return ~0UL;
+    if (!held || shown_chid)
+        return ~0UL;
+    return BLINK_MS - (tm_ms() - blink_at) % BLINK_MS;
 }
 
 /* Busy or not: the pointer's shape, shown at once. */

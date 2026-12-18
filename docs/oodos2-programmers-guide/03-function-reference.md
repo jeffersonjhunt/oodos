@@ -448,7 +448,8 @@ on to the next column that is a multiple of 8 (columns counted from 0), or to th
 to the next line; the cells it passes keep what they show. BEL rings the bell. CAN (`$18`) and SUB (`$1A`) end an
 unfinished escape code, and ESC (`$1B`) starts one (below). The other control characters, `$00-$1F`, show nothing
 and don't move the cursor. `$20-$FF` are characters of code page 437: `$80-$9F` are never controls. From OODOS 2.8
-the screen shows its cursor, the cell where the next character goes, in the colours swapped.
+the screen shows its cursor, the cell where the next character goes, in the colours swapped; from 2.12 a program may
+give it a shape instead (`ESC [` *n* ` q`, below).
 
 **The last column** (from OODOS 2.11): a character written in the 80th column leaves the cursor there, and the next
 character goes to the start of the next line first, as on a VT220 or xterm. So a line of exactly 80 characters
@@ -478,6 +479,7 @@ as 1.
 | `ESC [` *n* `L`, `M` | (2.12) *n* blank rows put in at the cursor's row, those below moved down; *n* rows taken out there, those below moved up; within the region, and only when the cursor is in it; the cursor to its row's start |
 | `ESC [` *n* `@`, `P` | (2.12) *n* blanks put in at the cursor, the rest of the row moved right; *n* characters taken out there, the rest moved left |
 | `ESC [` *n* `X` | (2.12) *n* characters erased from the cursor on, in its row; nothing moves |
+| `ESC [` *n* ` q` | (2.12) the cursor's shape (a space before the `q`): 0 or none the cell's colours swapped, as at the start; 1 or 2 a block, 3 or 4 an underline, 5 or 6 a bar; others are dropped. Drawn as a sprite over the cell, in the colour of the text under it; it doesn't blink by itself, odd or even alike: a program blinks it with `ESC [ ? 25 l` and `h`. `ESC c` and the program's end give the default back |
 | `ESC [ ? 1049 h`, `l` | (2.12) the second screen: kept in place of the first (the cursor's place and the colours kept), blank, the lines it shows never kept for looking back; back to the first as it was |
 
 Erased cells are spaces in the background colour set (and the foreground set, neither brightened nor swapped), and

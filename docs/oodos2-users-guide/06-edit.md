@@ -42,7 +42,7 @@ The top line is the title, "Edit 1.0"; below it, the menu bar: **File**, **Edit*
 **Help**. Each file is in a window of its own, with its name in its title. The bottom line is the status line: the
 cursor's line and column, `INS` or `OVER` for insert or overtype, and `*` while the window holds unsaved changes. While
 EDIT is busy, opening a file, the status line says "Loading..." and the mouse's pointer is an hourglass. The text
-cursor is the terminal's: its cell's colours swapped, the same in insert and overtype (the status line says which).
+cursor blinks, in the colour of the text under it: a block in insert, an underline in overtype.
 
 From OODOS 2.12 EDIT's screen is the terminal's, the size the terminal is: 80 x 30 with an 8x16 font, more with a
 smaller one (106 x 43 with Gohufont 6x11, 80 x 36 with an 8x13). It needs 80 x 30 at least, and says so if the screen

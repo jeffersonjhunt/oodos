@@ -369,26 +369,6 @@ namespace
             s.width = 8u << ((e[7] >> 4) & 3);
             return s;
         }
-        /// (2.12, oodos#94) The text cursor, the terminal's: its column and row (the kernel's sc_col and sc_row, on its
-        /// direct page), and
-        /// whether its cell is shown, its colours swapped (TERM.BIN's t_shown, bit 7).
-        struct Cursor
-        {
-            unsigned x = 0, y = 0;
-            bool shown = false;
-        };
-        Cursor cursor() const
-        {
-            const auto r = rig.label_long("sc_row"), c = rig.label_long("sc_col"), s = rig.label_long("t_shown");
-            REQUIRE(r.has_value());
-            REQUIRE(c.has_value());
-            REQUIRE(s.has_value());
-            Cursor k;
-            k.y = rig.peek_physical(0xF900 + *r); // (the kernel's direct page, OS_DP)
-            k.x = rig.peek_physical(0xF900 + *c);
-            k.shown = (rig.peek_physical(*s) & 0x80) != 0;
-            return k;
-        }
         /// The image surface's bytes for image `image` (the card's VIDEO_SPRIMG, $40), `len` of them.
         std::vector<uint8_t> sprite_image(unsigned image, unsigned len) const
         {
@@ -700,8 +680,7 @@ TEST(the_editor_asks_before_changed_text_is_lost)
 
 // Guards D-Flat closed and opened again, as a program running a child does (the BASIC IDE running OOBASIC): the port's
 // note of what the sprites showed outlived the display they were on, so the new display's cursor and pointer weren't
-// drawn until they moved (or the program hid and showed them itself). (2.12) The cursor and the pointer are the
-// terminal's, which the child's end reset.
+// drawn until they moved (or the program hid and showed them itself).
 TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
 {
     Demo m;
@@ -710,8 +689,7 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     m.to(40, 15);
     const unsigned px = 40 * 8 + 4, py = 15 * 16 + 8;
     REQUIRE(m.wait([&] { return m.sprite(0).x == px && m.sprite(0).y == py && m.sprite(0).depth == 3; }, 2000));
-    REQUIRE(m.wait([&] { return m.cursor().shown; }, 2000));
-    const Demo::Cursor c0 = m.cursor(); // the cursor, where the edit box has it
+    const Demo::Sprite c0 = m.sprite(1); // the cursor, where the edit box has it
 
     // File, Run ECHO: the screen given up, ECHO.816 run with the console's keys, the screen taken again.
     m.alt(U_F);
@@ -728,21 +706,23 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     // than a blink.
     const unsigned long t = m.now();
     const bool both = m.wait([&] {
-        const Demo::Sprite p = m.sprite(0);
-        const Demo::Cursor c = m.cursor();
-        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.shown;
+        const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
+        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
     }, 200);
-    const Demo::Sprite p = m.sprite(0);
-    const Demo::Cursor c = m.cursor();
+    const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
     if (!both)
-        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u)%s\n", m.now() - t, p.x,
-                    p.y, p.depth, c.x, c.y, c.shown ? "" : " hidden");
+        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
+                    m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
     CHECK(both);
     CHECK(m.pixel(px + 1, py + 2, 0xFFF)); // the pointer: white inside its black edge
     CHECK(m.pixel(px, py + 2, 0x000));
-    // The cursor's cell: the text's colours (its neighbour's) swapped.
-    const unsigned text = (m.cell(c0.x + 1, c0.y) >> 8) & 0xFF;
-    CHECK(((m.cell(c0.x, c0.y) >> 8) & 0xFF) == (((text >> 4) | (text << 4)) & 0xFF));
+    unsigned fg = (m.cell(c0.x / 8, c0.y / 16) >> 8) & 0x0F;
+    const std::vector<uint8_t> img = m.sprite_image(c.image, 128);
+    REQUIRE(img.size() == 128);
+    unsigned ink = 0;
+    for (uint8_t b : img)
+        ink = b ? b : ink;
+    CHECK(ink == (fg ? fg : 17)); // (black as the console's palette entry 17: 0 is clear)
 
     m.alt(U_X);
     REQUIRE(m.until("dfedit: done\r\n"));
@@ -1499,9 +1479,8 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
 }
 
 // Guards the text cursor drawn in light grey whatever the text's colours: on EDIT's black on light grey it couldn't be
-// seen, and as an opaque block in insert mode it hid the character under it. (2.12, oodos#94) The cursor is the
-// terminal's: its cell, the character kept, in the text's colours swapped.
-TEST(edit_shows_its_cursor_in_the_texts_colours_swapped_over_the_character_under_it)
+// seen, and as an opaque block in insert mode it hid the character under it.
+TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_it)
 {
     Demo m;
     unsigned first = 0, status = 0;
@@ -1510,15 +1489,48 @@ TEST(edit_shows_its_cursor_in_the_texts_colours_swapped_over_the_character_under
     m.key(0x51);
     REQUIRE(m.row_has(status, "Line:    2"));
     const unsigned cx = m.col(first + 1, "D-Flat"), cy = first + 1;
-    const uint8_t text = static_cast<uint8_t>(m.cell(cx + 1, cy) >> 8); // the text's colours, beside it
-    const uint8_t swapped = static_cast<uint8_t>((text >> 4) | (text << 4));
-    const bool shown = m.wait([&] { return m.cell(cx, cy) == ('D' | swapped << 8); }, 2000);
-    if (!shown)
-        std::printf("  the cursor's cell is %04X, the text's colours %02X\n", m.cell(cx, cy), text);
-    CHECK(shown);
-    // Right: the cursor on, the "D" in the text's colours again.
-    m.key(0x4F);
-    CHECK(m.wait([&] { return m.cell(cx, cy) == ('D' | text << 8); }, 2000));
+    REQUIRE(m.wait([&] { return m.sprite(1).x == cx * 8 && m.sprite(1).y == cy * 16; }, 2000));
+    // The rows its shape covers: its image's rows that are drawn.
+    const std::vector<uint8_t> img = m.sprite_image(m.sprite(1).image, 128);
+    REQUIRE(img.size() == 128);
+    std::vector<unsigned> rows;
+    for (unsigned r = 0; r < 16; ++r)
+        if (img[r * 8])
+            rows.push_back(r);
+    REQUIRE(!rows.empty());
+
+    // Frames a little under half a blink apart, over two blinks: in one at least, every pixel of those rows of the cell
+    // differs from the cell's background (the cursor, seen); in one at least, some do and some don't (the "D", seen).
+    bool cursor = false, character = false;
+    for (int i = 0; i < 7; ++i)
+    {
+        const std::vector<uint32_t> f = m.frame();
+        const uint32_t bg = f[(cy * 16) * 640 + cx * 8]; // (the cell's top row: blank in the font, and no cursor)
+        unsigned ink = 0, all = 0;
+        for (unsigned r : rows)
+            for (unsigned x = 0; x < 8; ++x, ++all)
+                ink += f[(cy * 16 + r) * 640 + cx * 8 + x] != bg;
+        cursor = cursor || ink == all;
+        character = character || (ink > 0 && ink < all);
+        m.rig.run_for(ms(90));
+    }
+    CHECK(cursor);
+    CHECK(character);
+
+    // (2.12, the owner 2026-12-17) Insert: overtype, in its own shape: an underline at the cell's foot, where insert's
+    // block starts higher.
+    m.key(0x49);
+    REQUIRE(m.row_has(status, "OVER"));
+    std::vector<unsigned> over;
+    REQUIRE(m.wait([&] {
+        const std::vector<uint8_t> u = m.sprite_image(m.sprite(1).image, 128);
+        over.clear();
+        for (unsigned r = 0; r < 16 && u.size() == 128; ++r)
+            if (u[r * 8])
+                over.push_back(r);
+        return over != rows;
+    }, 2000));
+    CHECK((!over.empty() && over.front() > rows.front() && over.back() == 15));
 
     m.alt(U_X);
     REQUIRE(prompt(m));
@@ -1915,14 +1927,14 @@ TEST(edit_undoes_a_run_of_backspace_or_del_and_a_block_typed_over_as_one_step_wi
     for (int i = 0; i < 6; ++i)
         m.key(U_RIGHT);
     const unsigned x = m.col(first, "from");
-    const uint8_t plain = static_cast<uint8_t>(m.cell(x + 1, first) >> 8); // (not the cursor's cell: x's, swapped)
+    const uint8_t plain = static_cast<uint8_t>(m.cell(x, first) >> 8);
     shifted(m, U_RIGHT, 4);
     m.type("to");
     REQUIRE(m.row_has(first, "Hello to the OO-2."));
     undo(m);
     REQUIRE(m.row_has(first, "Hello from the OO-2."));
     // The block marked again: its cells in the block's colours, the cell after it not.
-    const uint8_t marked = static_cast<uint8_t>(m.cell(x + 1, first) >> 8);
+    const uint8_t marked = static_cast<uint8_t>(m.cell(x, first) >> 8);
     if (marked == plain)
         std::printf("  'from' is in %02X after Undo, as it was unmarked\n", marked);
     CHECK(marked != plain);
@@ -3521,10 +3533,9 @@ TEST(edit_refuses_with_a_message_a_file_too_large_by_its_size_or_its_tabs_expand
 
 // Guards EDIT asleep while nothing happens (hw/future/input-wait.md). Before OODOS 2.7 the port's idle only yielded the
 // CPU, so EDIT with nothing to do kept it busy. Now it sleeps in IN_WAIT until an event, D-Flat's next timer or the
-// cursor's next blink: left alone 2 s, the CPU idles most of the time, and the status line's clock still ticks. The
-// CPU's idle share is said (sampled every 250 us: k_cur 0, its idle context). (2.12, oodos#94: the cursor is the
-// terminal's, which doesn't blink; it stays shown.)
-TEST(edit_sleeps_while_nothing_happens_and_still_ticks_its_clock_its_cursor_shown)
+// cursor's next blink: left alone 2 s, the CPU idles most of the time, and the cursor still blinks and the status
+// line's clock still ticks. The CPU's idle share is said (sampled every 250 us: k_cur 0, its idle context).
+TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its_clock)
 {
     Demo m;
     unsigned first = 0, status = 0;
@@ -3532,7 +3543,8 @@ TEST(edit_sleeps_while_nothing_happens_and_still_ticks_its_clock_its_cursor_show
     m.rig.run_for(ms(500));
     const auto cur = m.rig.label_long("k_cur");
     REQUIRE(cur.has_value());
-    unsigned idle = 0, samples = 0, hidden = 0, ticks = 0;
+    unsigned idle = 0, samples = 0, blinks = 0, ticks = 0;
+    unsigned depth = m.sprite(1).depth;
     std::string clock = m.row(status).substr(COLS - 8);
     for (unsigned t = 0; t < 2000; t += 10)
     {
@@ -3542,15 +3554,17 @@ TEST(edit_sleeps_while_nothing_happens_and_still_ticks_its_clock_its_cursor_show
             ++samples;
             idle += m.word(*cur) == 0;
         }
-        hidden += !m.cursor().shown;
+        const unsigned d = m.sprite(1).depth;
+        blinks += d != depth;
+        depth = d;
         const std::string c = m.row(status).substr(COLS - 8);
         ticks += c != clock;
         clock = c;
     }
-    std::printf("  EDIT left alone 2 s: the CPU idle %.1f%% of the time (%u samples); the clock changed %u times\n",
-                100.0 * idle / samples, samples, ticks);
+    std::printf("  EDIT left alone 2 s: the CPU idle %.1f%% of the time (%u samples); the cursor changed %u times, the "
+                "clock %u\n", 100.0 * idle / samples, samples, blinks, ticks);
     CHECK(idle * 2 > samples); // asleep most of the time (yielding, it was never idle)
-    CHECK(hidden == 0);        // the cursor shown throughout
+    CHECK(blinks >= 4);        // 270 ms shown, 270 hidden: some 7 changes in 2 s
     CHECK(ticks >= 1);         // the clock's colon, each second
     m.alt(U_X);
     REQUIRE(prompt(m));
@@ -3571,10 +3585,10 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     const double hz = static_cast<double>(m.rig.cpu_hz());
-    // The cursor's column: shown on the first file row, or -1.
+    // The cursor's column, from the sprite: shown (depth 3) on the first file row, or -1.
     auto cursor_col = [&]() -> int {
-        const Demo::Cursor c = m.cursor();
-        return c.shown && c.y == first ? static_cast<int>(c.x) : -1;
+        const Demo::Sprite c = m.sprite(1);
+        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
     };
     m.rig.run_for(ms(500));
     REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
@@ -3678,8 +3692,8 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
     const double hz = static_cast<double>(m.rig.cpu_hz());
     auto now_ms = [&] { return static_cast<double>(m.rig.cycles()) * 1000.0 / hz; };
     auto cursor_col = [&]() -> int {
-        const Demo::Cursor c = m.cursor();
-        return c.shown && c.y == first ? static_cast<int>(c.x) : -1;
+        const Demo::Sprite c = m.sprite(1);
+        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
     };
     // The clock's colon, which it shows and hides by turns, one each CLOCKTICK ("12:34pm").
     auto colon = [&]() -> char {

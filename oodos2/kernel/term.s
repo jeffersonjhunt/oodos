@@ -151,6 +151,28 @@ p_tab:          .res    3              ;   the table's aperture address
 p_ctl:          .res    1              ;   CTRL's sprites bit while it is shown
 p_x:            .res    2              ;   its place in pixels
 p_y:            .res    2
+p_img:          .res    3              ;   (the cursor's) the images' aperture address
+t_cur:          .res    1              ; (2.12, the owner 2026-12-17) the cursor's shape (ESC [ n SP q): 0 its cell's
+                                       ;   colours swapped; C_BLOCK, C_UNDER, C_BAR the sprite (c_put)
+t_spc:          .res    1              ;   bit 7: ESC ['s intermediate a space (for ESC [ n SP q)
+c_ks:           .res    1              ;   the image drawn last: its shape ($FF: none, or its surface new),
+c_kc:           .res    1              ;   its colour,
+c_kw:           .res    1              ;   the cell it was drawn for
+c_kh:           .res    1
+c_sz:           .res    2              ;   its entry's +6: depth 3, and its size
+c_ma:           .res    1              ; c_mul's: the numbers,
+c_mb:           .res    1
+c_mr:           .res    2              ;   the product,
+c_t:            .res    2              ;   the first shifted
+c_w:            .res    1              ; c_draw's: the sprite's width and height in pixels (8, 16 or 32),
+c_h:            .res    1
+c_r0:           .res    1              ;   the rows drawn, from
+c_r1:           .res    1              ;   and to (not drawn),
+c_x1:           .res    1              ;   the columns drawn (from 0)
+c_r:            .res    1              ;   the row being drawn,
+c_cx:           .res    1              ;   the column,
+c_on:           .res    1              ;   the row's in the shape (not 0)
+c_c:            .res    1              ; c_put's: the colour under the cursor
 
         .segment "TCODE"
         .a8
@@ -252,6 +274,8 @@ te_reset:
         TENTER
         stz     t_st
         jsr     t_dfc
+        jsr     scr_hide
+        jsr     c_none
         jsr     p_hide
         jsr     p_free
         jsr     scr_hide
@@ -533,6 +557,7 @@ t_esc:
         sta     t_st
         stz     t_prv
         stz     t_bad
+        stz     t_spc
         stz     t_any
         stz     t_np
         ldx     #T_NUMS * 2 - 1
@@ -555,7 +580,15 @@ t_csi:
 :       cmp     #$40
         bcs     @final
         cmp     #$30
-        bcc     @bad                   ; an intermediate: the sequence dropped at its end
+        bcs     :+
+        cmp     #' '                   ; (2.12) an intermediate: a space kept (ESC [ n SP q),
+        bne     @bad                   ;   any other: the sequence dropped at its end
+        bit     t_spc
+        bmi     @bad
+        lda     #$80
+        sta     t_spc
+        rts
+:
         cmp     #$3A
         bcc     @dig
         cmp     #$3C
@@ -580,8 +613,9 @@ t_csi:
         sta     t_any
         lda     t_np
         cmp     #T_NUMS
-        bcs     @ret
-        A16
+        bcc     :+
+        rts
+:       A16
         and     #$00FF
         asl     a
         tax
@@ -613,7 +647,15 @@ t_csi:
         asl     a
         sta     t_end
         stz     t_end + 1
-        lda     t_prv
+        bit     t_spc
+        bpl     :+
+        lda     t_prv                  ; (2.12) ESC [ n SP q, the cursor's shape; any other with a space dropped
+        bne     @ret
+        lda     t_ch
+        cmp     #'q'
+        bne     @ret
+        jmp     c_shape
+:       lda     t_prv
         beq     :+
         cmp     #'?'
         bne     @ret
@@ -988,6 +1030,7 @@ t_rest: lda     t_sv
         bpl     :-
         bra     t_mk
 t_ris:  stz     t_hid
+        jsr     c_none                 ; ((2.12) the cursor its cell again)
         jsr     t_altl                 ; ((2.12, oodos issue 94) the first screen, the whole of it scrolling)
         jsr     t_reg0
         jsr     t_dfc
@@ -1646,16 +1689,35 @@ scr_keep:
 ; scr_hide, scr_show: (2.8) the cursor's cell in its own colours, or swapped, so the screen shows where the next
 ; character goes: (2.11) shown only while the cursor isn't hidden (ESC [ ? 25 l: t_hid), and swapped only once
 ; (t_shown). A, X and Y kept.
+; (2.12, the owner 2026-12-17) With a shape (t_cur, ESC [ n SP q) the cursor is a sprite instead (c_put): t_shown's
+; bit 6 says so. It isn't taken off around a write, only moved after it (no flicker), or put off while hidden.
 scr_hide:
         pha
         bit     t_shown
         bpl     scr_r
-        stz     t_shown
+        bvc     :+
+        stz     t_shown                ; (the sprite's: left where it is)
+        bra     scr_r
+:       stz     t_shown
         bra     scr_swap
 scr_show:
         pha
+        bit     t_shown
+        bmi     scr_r
+        lda     t_cur
+        beq     @cell
+        phx
+        phy
+        jsr     c_put
+        ply
+        plx
+        bcs     @cell                  ; (the card refused the sprite: the cell swapped instead)
         lda     t_hid
-        ora     t_shown
+        bmi     scr_r
+        lda     #$C0
+        sta     t_shown
+        bra     scr_r
+@cell:  lda     t_hid
         bmi     scr_r
         lda     #$80
         sta     t_shown
@@ -2332,6 +2394,7 @@ sb_wait:
 sb_look:
         .a16
         .i16
+        jsr     c_off                  ; ((2.12) the cursor's sprite, if it is one, off while looking back)
         lda     #K_H_VIEW
         ldy     #VIDEO_L0_MAP - VIDEO
         sta     [vb],y                 ; (16 bits: low, then high, which takes it)
@@ -2386,6 +2449,7 @@ sb_live:
         ora     p_ctl                  ; ((2.12) the pointer's sprite, if shown)
         ldy     #VIDEO_CTRL - VIDEO
         sta     [vb],y
+        jsr     c_back                 ; ((2.12) and the cursor's again)
         A16
         ply
         pla
@@ -2592,7 +2656,8 @@ sb_num:
 P_BLACK         = 17
 P_WHITE         = 15
 P_IMG_W         = 256                  ; the images' surface: a row an image,
-P_IMG_ROWS      = 3                    ;   the arrow at 0, the hourglass at 2 (an entry's image is its row)
+P_IMG_ROWS      = 8                    ;   the arrow at 0, the hourglass at 2 (an entry's image is its row), (2.12)
+C_IMG           = 4                    ;   the text cursor at 4 (up to 32 x 32: rows 4 to 7)
 P_SPR_SIZE      = 512                  ; the table: 64 entries of 8 bytes
 P_CTL           = $08                  ; CTRL's bit 3: the sprites
 
@@ -2691,6 +2756,8 @@ p_free:
         lda     #DP_MEM_FREE
         KCALL   kt_vd_hcmd
         stz     p_made
+        lda     #$FF
+        sta     c_ks
         lda     f:vd_owner
         bne     :+
         jsr     t_ctl0
@@ -2784,6 +2851,13 @@ p_make:
         ldx     #K_H_PIMG
         KCALL   kt_vd_host
         bcs     @fail
+        ldx     #2
+:       lda     vd_ap,x
+        sta     p_img,x
+        dex
+        bpl     :-
+        lda     #$FF                   ; (the cursor's image drawn again: the surface is new)
+        sta     c_ks
         ldy     #0
 :       lda     p_arrow,y
         sta     [vd_ap],y
@@ -2819,6 +2893,325 @@ p_make:
 @fail:  jsr     sb_stop
         sec
         rts
+
+; --- (2.12, the owner 2026-12-17) the text cursor as a sprite: ESC [ n SP q -------------------------------------------
+; A program that sets a shape (as D-Flat's port does: insert a block, overtype an underline) has its cursor drawn as
+; sprite 1 of the console's sprite table (the pointer's, K_H_PSPR: made with it), at the cursor's cell, in the
+; foreground colour of the cell under it (black as P_BLACK, 0 being clear), its image C_IMG in K_H_PIMG drawn again
+; only when the shape, that colour or the cell changes. Shown, it is depth 3; hidden (ESC [ ? 25 l), depth 0, its
+; place kept: a program blinks it by showing and hiding it in time, as the port does (the terminal has no clock of its
+; own to blink by). Shape 0, the default, is the cell's colours swapped (scr_swap), as before; ESC c and the end of
+; the foreground program (te_reset) go back to it. Looking back (sb_look) puts the sprite off, and the end of it
+; (sb_live) back.
+C_BLOCK         = 1                    ; t_cur: ESC [ 1 or 2 SP q: a block, the cell's eighths 1 to 6 (as the PC's
+C_UNDER         = 2                    ;   insert shape); 3 or 4: an underline, its eighths 6 and 7;
+C_BAR           = 3                    ;   5 or 6: a bar, a quarter of the cell's width (at least a pixel), its height
+
+; c_shape: ESC [ n SP q (t_p): the cursor's shape; 0 the cell's colours swapped, 1-6 the sprite's shapes (blinking or
+; steady alike: a program blinks it), others dropped. Inside a write, so the cursor isn't shown: from a sprite to
+; another or to the cell, the sprite off; the write's scr_show shows the new one. A8 XY16; A changed.
+c_shape:
+        .a8
+        lda     t_p + 1
+        bne     @ret
+        lda     t_p
+        cmp     #7
+        bcs     @ret
+        inc     a
+        lsr     a                      ; 0 0, 1-2 1, 3-4 2, 5-6 3
+        cmp     t_cur
+        beq     @ret
+        pha
+        lda     t_cur
+        beq     :+
+        jsr     c_off
+:       pla
+        sta     t_cur
+@ret:   rts
+
+; c_none: the cursor its cell's colours again (ESC c, te_reset): the sprite off if it was one. Not shown when called.
+; A8 XY16; A and Y changed.
+c_none:
+        .a8
+        lda     t_cur
+        beq     :+
+        jsr     c_off
+        stz     t_cur
+:       rts
+
+; c_off: the cursor's sprite (entry 1) off, its place kept, if the table is made. Any widths, kept; carry clear; A and
+; Y changed.
+c_off:
+        php
+        sep     #$20
+        .a8
+        bit     p_made
+        bpl     :+
+        jsr     p_at
+        A16
+        lda     #0
+        ldy     #8 + 6
+        sta     [sc_cur],y
+:       plp
+        clc
+        rts
+
+; c_back: (sb_live) the cursor's sprite shown again after looking back, if it is one and shown. Any widths; A, X, Y
+; and the flags kept.
+c_back:
+        php
+        sep     #$20
+        .a8
+        pha
+        lda     t_cur
+        beq     @r
+        bit     t_shown
+        bvc     @r
+        phx
+        phy
+        jsr     c_put
+        ply
+        plx
+@r:     pla
+        plp
+        rts
+
+; c_put: (scr_show's, a shape set) the cursor's sprite at its cell, shown; off if it is hidden or the view looks
+; back. The table and images made first if they aren't: carry set if the card refused them (or is another's), so
+; scr_show swaps the cell instead. A8 XY16; A, X and Y changed.
+c_put:
+        .a8
+        .i16
+        lda     t_hid
+        bmi     c_off
+        lda     sb_back
+        ora     sb_back + 1
+        bne     c_off
+        bit     p_made
+        bmi     :+
+        jsr     p_make
+        bcc     :+
+        rts
+:       jsr     scr_at
+        ldy     #1
+        lda     [sc_cur],y
+        and     #$0F
+        bne     :+
+        lda     #P_BLACK
+:       sta     c_c
+        cmp     c_kc
+        bne     @draw
+        lda     t_cur
+        cmp     c_ks
+        bne     @draw
+        lda     f:sc_cw
+        cmp     c_kw
+        bne     @draw
+        lda     f:sc_ch
+        cmp     c_kh
+        beq     @ent
+@draw:  jsr     c_draw
+@ent:   lda     sc_col
+        sta     c_ma
+        lda     f:sc_cw
+        sta     c_mb
+        jsr     c_mul
+        jsr     p_at
+        A16
+        lda     c_mr
+        ora     #$8000                 ; +2: x, FULL
+        ldy     #8 + 2
+        sta     [sc_cur],y
+        A8
+        lda     sc_row
+        sta     c_ma
+        lda     f:sc_ch
+        sta     c_mb
+        jsr     c_mul
+        A16
+        lda     c_mr                   ; +4: y
+        ldy     #8 + 4
+        sta     [sc_cur],y
+        lda     #C_IMG | $8000         ; +0: its image, 8 bits a pixel
+        ldy     #8
+        sta     [sc_cur],y
+        lda     c_sz                   ; +6: depth 3, its size
+        ldy     #8 + 6
+        sta     [sc_cur],y
+        A8
+        lda     #P_CTL
+        sta     p_ctl
+        jsr     p_regs
+        clc
+        rts
+
+; c_draw: the cursor's image (C_IMG) drawn for t_cur, c_c and the cell (sc_cw x sc_ch, cut at 32 x 32): its rows of
+; the shape in c_c, the rest clear; the sprite's size 8, 16 or 32 each way, the cell's or more (c_sz). A8 XY16; A, X
+; and Y changed.
+c_draw:
+        .a8
+        .i16
+        lda     c_c
+        sta     c_kc
+        lda     t_cur
+        sta     c_ks
+        lda     f:sc_cw
+        sta     c_kw
+        lda     f:sc_ch
+        sta     c_kh
+        ldx     #0                     ; the width: 8, 16 or 32
+        lda     #8
+        sta     c_w
+        lda     c_kw
+        cmp     #9
+        bcc     :+
+        inx
+        asl     c_w
+        cmp     #17
+        bcc     :+
+        inx
+        asl     c_w
+:       txa
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        sta     c_sz + 1               ; (+7's bits 4-5)
+        ldx     #0                     ; the height, the same
+        lda     #8
+        sta     c_h
+        lda     c_kh
+        cmp     #9
+        bcc     :+
+        inx
+        asl     c_h
+        cmp     #17
+        bcc     :+
+        inx
+        asl     c_h
+:       txa
+        lsr     a                      ; (+7's bits 6-7)
+        ror     a
+        ror     a
+        ora     c_sz + 1
+        sta     c_sz + 1
+        lda     #$0C
+        sta     c_sz
+        lda     c_kh                   ; the rows drawn, of the cell (cut to the sprite's)
+        cmp     c_h
+        bcc     :+
+        lda     c_h
+:       sta     c_ma
+        sta     c_r1
+        stz     c_r0
+        lda     c_kw                   ; the columns
+        cmp     c_w
+        bcc     :+
+        lda     c_w
+:       sta     c_x1
+        lda     t_cur
+        cmp     #C_BAR
+        bne     :+
+        lda     c_x1
+        lsr     a
+        lsr     a
+        bne     @bar
+        inc     a
+@bar:   sta     c_x1
+        bra     @img
+:       cmp     #C_UNDER
+        beq     @under
+        lda     #1                     ; the block: eighths 1 to 6
+        jsr     c_eighth
+        sta     c_r0
+        lda     #7
+        jsr     c_eighth
+        sta     c_r1
+        bra     @img
+@under: lda     #6                     ; the underline: eighths 6 and 7
+        jsr     c_eighth
+        sta     c_r0
+@img:   A16
+        lda     p_img
+        clc
+        adc     #C_IMG * 256
+        sta     sc_cur
+        A8
+        lda     p_img + 2
+        adc     #0
+        sta     sc_cur + 2
+        ldy     #0
+        stz     c_r
+@row:   lda     c_r
+        cmp     c_h
+        bcs     @done
+        stz     c_on
+        cmp     c_r0
+        bcc     :+
+        cmp     c_r1
+        bcs     :+
+        inc     c_on
+:       stz     c_cx
+@col:   lda     c_cx
+        cmp     c_w
+        bcs     @next
+        lda     c_on
+        beq     @clr
+        lda     c_cx
+        cmp     c_x1
+        bcs     @clr
+        lda     c_c
+        bra     @put
+@clr:   lda     #0
+@put:   sta     [sc_cur],y
+        iny
+        inc     c_cx
+        bra     @col
+@next:  inc     c_r
+        bra     @row
+@done:  rts
+
+; c_eighth: A (8 bits) the row at A eighths of the cell's height drawn (c_ma): c_ma x A / 8. A8; A changed.
+c_eighth:
+        .a8
+        sta     c_mb
+        lda     c_ma
+        pha
+        jsr     c_mul
+        pla
+        sta     c_ma
+        A16
+        lda     c_mr
+        lsr     a
+        lsr     a
+        lsr     a
+        A8
+        rts
+
+; c_mul: c_mr (16 bits) c_ma x c_mb (bytes; c_mb used up). A8; A changed.
+c_mul:
+        .a8
+        A16
+        stz     c_mr
+        lda     c_ma
+        and     #$00FF
+        sta     c_t
+        A8
+@lp:    lda     c_mb
+        beq     @done
+        lsr     c_mb
+        bcc     @sh
+        A16
+        lda     c_mr
+        clc
+        adc     c_t
+        sta     c_mr
+        A8
+@sh:    A16
+        asl     c_t
+        A8
+        bra     @lp
+@done:  rts
 
 ; --- (2.12, oodos issue 93) the size, and the cell block ----------------------------------------------------------
 
