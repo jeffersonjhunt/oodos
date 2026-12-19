@@ -423,6 +423,76 @@ static int HelpLength(char *s)
     return len;
 }
 
+#ifdef OODOS2
+/* (the OO-2's port, oodos#148) The help file is read when help is first
+   shown, not at the program's start, where it took about half of Basic's
+   IDE's start: LoadHelpFile keeps its name, and HelpTable reads its table
+   then. HelpRead: the table is read. */
+static BOOL HelpRead;
+
+/* ---- the table at the help file's end, read from helpfp ---- */
+static void ReadHelpTable(void)
+{
+	long where;
+	int i;
+	fseek(helpfp, - (long) sizeof(long), SEEK_END);
+	fread(&where, sizeof(long), 1, helpfp);
+	fseek(helpfp, where, SEEK_SET);
+	fread(&HelpCount, sizeof(int), 1, helpfp);
+	FirstHelp = DFcalloc(sizeof(struct helps) * HelpCount, 1);
+	for (i = 0; i < HelpCount; i++)	{
+		int len;
+		fread(&len, sizeof(int), 1, helpfp);
+		if (len)	{
+			(FirstHelp+i)->hname = DFcalloc(len+1, 1);
+			fread((FirstHelp+i)->hname, len+1, 1, helpfp);
+		}
+		fread(&len, sizeof(int), 1, helpfp);
+		if (len)	{
+			(FirstHelp+i)->comment = DFcalloc(len+1, 1);
+			fread((FirstHelp+i)->comment, len+1, 1, helpfp);
+		}
+		fread(&(FirstHelp+i)->hptr, sizeof(int)*5+sizeof(long), 1, helpfp);
+	}
+	HelpRead = TRUE;
+}
+
+/* ---- the help file opened (helpfp) and its table read, if it
+   hasn't been: FALSE if no file was named or it can't be read ---- */
+static BOOL HelpTable(void)
+{
+	if (*HelpFileName == '\0')
+		return FALSE;
+	if (helpfp == NULL &&
+			(helpfp = OpenHelpFile(HelpFileName, "rb")) == NULL)
+		return FALSE;
+	if (!HelpRead)
+		ReadHelpTable();
+	return TRUE;
+}
+
+/* ---- help wanted, but its file can't be read: said ---- */
+static void NoHelpFile(void)
+{
+	char msg[40];
+	int i;
+	strcpy(msg, "No help: ");
+	for (i = 0; HelpFileName[i]; i++)
+		msg[9+i] = toupper(HelpFileName[i]);
+	strcpy(msg+9+i, ".HLP can't be read.");
+	ErrorMessage(msg);
+}
+
+/* ----------- name the help text file ------------ */
+void LoadHelpFile(char *fname)
+{
+    if (Helping)
+        return;
+    UnLoadHelpFile();
+	strncpy(HelpFileName, fname, sizeof HelpFileName - 1);
+	HelpFileName[sizeof HelpFileName - 1] = '\0';
+}
+#else
 /* ----------- load the help text file ------------ */
 void LoadHelpFile(char *fname)
 {
@@ -457,6 +527,8 @@ void LoadHelpFile(char *fname)
 	helpfp = NULL;
 }
 
+#endif
+
 /* ------ free the memory used by the help file table ------ */
 void UnLoadHelpFile(void)
 {
@@ -467,6 +539,10 @@ void UnLoadHelpFile(void)
 	}
 	free(FirstHelp);
 	FirstHelp = NULL;
+#ifdef OODOS2
+	HelpCount = 0;      /* (oodos#148) read again when next wanted */
+	HelpRead = FALSE;
+#endif
     free(HelpTree);
 	HelpTree = NULL;
 }
@@ -566,6 +642,15 @@ char *HelpComment(char *Help)
 {
 	char FixedHelp[30];
 	StripTildes(FixedHelp, Help);
+#ifdef OODOS2
+	/* (oodos#148) the table read first, if it hasn't been */
+	if (!HelpRead)	{
+		if (!HelpTable())
+			return NULL;
+		fclose(helpfp);
+		helpfp = NULL;
+	}
+#endif
     if ((ThisHelp = FindHelp(FixedHelp)) != NULL)
 		return ThisHelp->comment;
 	return NULL;
@@ -580,9 +665,33 @@ BOOL DisplayHelp(WINDOW wnd, char *Help)
         return TRUE;
 	StripTildes(FixedHelp, Help);
 	stacked = 0;
+#ifdef OODOS2
+	/* (oodos#148) the file read the first time help is shown, and opened
+	   once for it; if it can't be read, that is said, and nothing else
+	   is tried for this help */
+	if (*HelpFileName == '\0')
+		return FALSE;
+	if (!HelpRead && !HelpTable())	{
+		NoHelpFile();
+		return TRUE;
+	}
+	wnd->isHelping++;
+    if ((ThisHelp = FindHelp(FixedHelp)) == NULL)	{
+		if (helpfp != NULL)
+			fclose(helpfp);
+		helpfp = NULL;
+	}
+	else if (helpfp == NULL && !HelpTable())	{
+		NoHelpFile();
+		rtn = TRUE;
+	}
+	else	{
+		{
+#else
 	wnd->isHelping++;
     if ((ThisHelp = FindHelp(FixedHelp)) != NULL)	{
         if ((helpfp = OpenHelpFile(HelpFileName, "rb")) != NULL)    {
+#endif
 			BuildHelpBox(wnd);
 		    DisableButton(&HelpBox, ID_BACK);
             /* ------- display the help window ----- */

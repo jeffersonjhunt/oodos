@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <random>
@@ -1995,6 +1996,66 @@ TEST(edit_s_help_shows_a_definition_until_a_key_or_a_click)
     m.click();
     CHECK(m.gone("Function keys are key combinations that"));
     CHECK(m.row_has(page, "function keys"));
+    m.key(U_ESC);
+    REQUIRE(m.gone("function keys"));
+    edit_quit(m, false);
+}
+
+// (oodos#148) EDIT starts without reading its help file, and F1 reads it: EDIT typed at the prompt, and run until its
+// screen is up and for 2 s after, each system call watched, and no FS_OPEN of EDIT.HLP among them; then F1, watched the
+// same way until its help page is up, and EDIT.HLP opened for it. Guards the help file read at the start again (about
+// half of Basic's IDE's start), or help that no longer opens when it is first asked for.
+TEST(edit_starts_without_its_help_file_and_reads_it_at_f1)
+{
+    constexpr uint8_t U_F1 = 0x3A;
+    Demo m;
+    // FS_OPENs of a path ending ".HLP" (any case), counted at OS_CALL's entry: the block at A/Y, its path at +4.
+    unsigned opens = 0;
+    const auto watch = [&](const std::function<bool()> &done) {
+        return [&, done](const ooe::test_api::Rig &r) {
+            const auto &g = r.regs816();
+            if (g.x == 0x0304) // FS_OPEN
+            {
+                const uint32_t opb = static_cast<uint32_t>(g.y & 0xFF) << 16 | g.a;
+                const uint32_t at = r.peek_cpu(opb + 4) | r.peek_cpu(opb + 5) << 8 | r.peek_cpu(opb + 6) << 16;
+                std::string path;
+                for (uint32_t i = 0; i < 128; ++i)
+                {
+                    const char c = static_cast<char>(r.peek_cpu(at + i));
+                    if (c == 0)
+                        break;
+                    path += static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+                }
+                if (path.size() >= 4 && path.compare(path.size() - 4, 4, ".HLP") == 0)
+                    ++opens;
+            }
+            return done();
+        };
+    };
+    // (Looked at without running the machine, as the calls are watched.)
+    const auto shown = [&](const char *text) {
+        for (unsigned y = 0; y < m.rows; ++y)
+            if (m.row(y).find(text) != std::string::npos)
+                return true;
+        return false;
+    };
+    command(m, "EDIT");
+    m.rig.break_at_long(0x00F800, ms(15000), watch([&] { return m.second(); }));
+    REQUIRE(m.second());
+    m.screen_is();
+    m.rig.break_at_long(0x00F800, ms(15000), watch([&] { return shown("Edit 1.0"); }));
+    REQUIRE(m.row_has(0, "Edit 1.0", 0));
+    m.rig.break_at_long(0x00F800, ms(2000), watch([] { return false; }));
+    std::printf("  EDIT started: %u opens of its help file\n", opens);
+    CHECK(opens == 0);
+    // F1: the help page, and the file read for it.
+    REQUIRE(m.rig.usb_key(U_F1, true));
+    m.rig.break_at_long(0x00F800, ms(30), watch([] { return false; }));
+    REQUIRE(m.rig.usb_key(U_F1, false));
+    m.rig.break_at_long(0x00F800, ms(5000), watch([&] { return shown("function keys"); }));
+    std::printf("  F1: %u opens of the help file\n", opens);
+    CHECK(opens >= 1);
+    m.find("function keys");
     m.key(U_ESC);
     REQUIRE(m.gone("function keys"));
     edit_quit(m, false);

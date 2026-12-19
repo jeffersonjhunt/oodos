@@ -40,6 +40,10 @@ release in Gitea; the cards are on the assets site.
   in two thirds of the time (oodos#144); and a line of text is painted straight from the text, not from a copy of it
   made for each line (oodos#142), so a page of a long file is drawn in some two thirds of the time; a window's frame
   is drawn with what may hide it found once, not for each of its characters (oodos#143).
+- **EDIT and Basic's editor start sooner: their help is read when it is first wanted** (oodos#148): D-Flat read a
+  program's help file as it started, about half of Basic's editor's start. `LoadHelpFile` now keeps the file's name,
+  and the file is read the first time help is shown (F1, the Help menu, a dialog's Help button), so that first help
+  takes a little longer instead. If the file can't be read then, the help says so: "No help: EDIT.HLP can't be read."
 
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
