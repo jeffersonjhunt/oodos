@@ -319,8 +319,17 @@ void RepaintBorder(WINDOW wnd, RECT *rcc)
     unsigned int lin, side, ne, nw, se, sw;
     RECT rc, clrc;
 
+#ifdef OODOS2
+    BOOL kept;
+#endif
+
     if (!TestAttribute(wnd, HASBORDER))
         return;
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#143) the clipping found once for the frame,
+       not for each of its characters (video.c) */
+    kept = BeginView(wnd);
+#endif
 	rc = ParamRect(wnd, rcc);
     clrc = AdjustRectangle(wnd, rc);
 
@@ -429,6 +438,10 @@ void RepaintBorder(WINDOW wnd, RECT *rcc)
     if (RectBottom(rc) == WindowHeight(wnd))
         /* ---------- bottom shadow ------------- */
         shadowline(wnd, rc);
+#ifdef OODOS2
+    if (kept)
+        EndView();
+#endif
 }
 
 static void TopLine(WINDOW wnd, int lin, RECT rc)
