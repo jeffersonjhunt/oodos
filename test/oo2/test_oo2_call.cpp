@@ -414,7 +414,7 @@ TEST(an_assembly_program_calls_os_call_itself_and_ends_by_rtl_with_its_exit_code
 {
     Run m;
     REQUIRE(m.start("HELLO", "HELLO: exit code 3\r\n"));
-    char version[8]; // OS_VERSION's A as the program prints it: the major and minor bytes in hex, "02.0C" for 2.12
+    char version[8]; // OS_VERSION's A as the program prints it: the major and minor bytes in hex, "02.0D" for 2.13
     std::snprintf(version, sizeof version, "%02X.%02X", OODOS_OS_MAJOR, OODOS_OS_MINOR);
     CHECK(m.said("Hello from assembly\r\nOS_VERSION: " + std::string(version) + "\r\nfunction $7F00: E_NOFUNC\r\n"));
     CHECK(!m.said("unexpected"));
