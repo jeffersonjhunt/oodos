@@ -1003,8 +1003,8 @@ TEST(snd_fload_and_vid_fload_sleep_on_their_reads_beside_spin)
 
 TEST(two_cards_floads_at_once_each_load_their_own_bytes)
 {
-    // CARDW V (ID 4: CARDW M's, ended, the first free) fills a 300 KB surface from a file while CARDW S (5) loads a 96 KB sample from another, both let
-    // go at once (the files made first and the volume mounted again, so both read the card): one waits for the FLOAD
+    // CARDW V (ID 4: CARDW M's, ended, the first free) fills a 300 KB surface from a file while CARDW S (5) loads a 96 KB sample from another, V let
+    // go while S loads (the files made first and the volume mounted again, so both read the card): one waits for the FLOAD
     // lock (WQ_FLOAD) while the other loads, and each card holds its own file's bytes. Fails if fl_buf and fload.s's
     // state are shared without the FLOAD lock.
     Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
@@ -1015,8 +1015,12 @@ TEST(two_cards_floads_at_once_each_load_their_own_bytes)
     m.cw('V', "sync 1", 60000);
     m.cw('S', "sync 1", 60000);
     m.seen_wq.clear();
-    m.rig.poke_physical(gv, 1);
+    // ((2.13, oodos#95) S let go first, and V once S's load holds the FLOAD lock: V, holding the display, is its
+    // terminal's foreground and is run first when woken, so letting both go at once no longer meets them inside
+    // their loads together.)
     m.rig.poke_physical(gs, 1);
+    REQUIRE(m.run_while([&] { return m.word(m.label("fl_own")) == m.rec16(5); }, 60000));
+    m.rig.poke_physical(gv, 1);
     REQUIRE(m.run_while([&] { return m.cw_said('V', "vfl ") && m.cw_said('S', "sfl "); }, 60000));
     const std::string v = m.cw('V', "vfl "), s = m.cw('S', "sfl ");
     std::printf("  %s; %s\n", v.c_str(), s.c_str());
@@ -1059,7 +1063,9 @@ TEST(the_bell_during_a_long_load_waits_for_nothing_and_rings_after_it)
     m.fw().set_tap(true, ooe::emu::SoundFw::SRC_BEEP);
     m.seen_wq.clear();
     m.rig.poke_physical(gb, 1);
-    REQUIRE(m.run_while([&] { return m.cw_said('B', "bell 10"); }, 10000));
+    // ((2.13, oodos#95) B's lines on the screen, in its cells at once: its last bell counted as its CON_WRITE ends.)
+    REQUIRE(m.run_while([&] { return m.cw_said('B', "bell 10") && m.rig.peek_physical(m.label("sn_bells")) >= 10; },
+                        10000));
     const bool held = m.word(m.label("sn_lk")) == m.rec16(4) && !m.cw_said('S', "sfl ");
     const unsigned counted = m.rig.peek_physical(m.label("sn_bells"));
     std::printf("  B's ten lines out with the load %s, %u bells counted\n", held ? "still under way" : "over", counted);
@@ -1208,7 +1214,8 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     // And P3's (test_oo2_sched's, until it moved here): switches made by the tick and by the waits seen while they ran,
     // and the memory they took all given back, ^T's memory line as it was after a launcher that only said a line.
     // (2.13, oodos#95) Both terminals at once: the launcher on COM1's (its ring and console lock), and CARDW V, which
-    // takes the display, by a second launcher on the main screen's, where the display is.
+    // takes the display, typed at the main screen's shell, where the display is. (COM1's shell is one more program in
+    // bank 0's pool: with a second launcher, CARDW V's start found it full, E_NOMEM.)
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed, IOCARD);
@@ -1216,24 +1223,9 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     m.finish();
     const std::string before = m.memory_line();
     REQUIRE(!before.empty());
-    // The main screen's launcher, ID 3: CARDW V once COM1's has mounted IO: and started its programs.
-    REQUIRE(m.rig.type_usb(usb_text("LAUNCH\r")));
-    REQUIRE(screen_until(m, "launch: at "));
-    std::string shown = m.rig.screen_text();
-    for (size_t f = 0; (f = shown.find('\n', f)) != std::string::npos; f += 2)
-        shown.replace(f, 1, "\r\n");
-    const auto sa = addresses(shown, "launch");
-    REQUIRE(sa.count("script"));
-    const std::string vs = "sleep 2000\nrun " + CMD +
-                           "CARDW.816 V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\n";
-    std::vector<uint8_t> vb(vs.begin(), vs.end());
-    vb.push_back(0);
-    m.rig.write_physical(sa.at("script"), vb);
-    REQUIRE(m.rig.type_usb("g"));
-    REQUIRE(screen_until(m, "launch: running"));
     const auto copyt = [](const std::string &a) { return CMD + "COPYT.816 " + a; };
-    // IDs: COM1's launcher 4; COPYT stresses 5-6, STRESS 7-10, LINES 11, the reader 12, SPIN 13, (P6c) CARDW S 14;
-    // CARDW V, the main screen's launcher's, 15.
+    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12, (P6c) CARDW S 13; CARDW V 14, typed at
+    // the main screen's shell once COM1's launcher has started the rest.
     std::string script = "mount IO IO.IMG\n";
     for (unsigned i = 1; i <= 2; ++i)
         script += "start " + copyt("stress " + std::to_string(i) + " " + std::to_string(g() % 100000u)) + "\nsleep " +
@@ -1243,15 +1235,18 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     script += "start " + CMD + "LINES.816 S 60 b 3\nstart " + copyt("read IO:/SRC2.BIN 2") + "\nstart " + CMD +
               "SPIN.816\n";
     script += "start " + CMD + "CARDW.816 S mk IO:/P6S.BIN 128;sopen;sfl IO:/P6S.BIN;sfl IO:/P6S.BIN;sclose\n";
-    for (unsigned id = 5; id <= 14; ++id)
-        if (id != 13)
+    script += "say all started\n";
+    for (unsigned id = 4; id <= 13; ++id)
+        if (id != 12)
             script += "wait " + std::to_string(id) + "\n";
-    script += "kill 13\nwait 13\nsleep 5000\numount IO\n"; // (CARDW V's loads long done by then)
+    script += "kill 12\nwait 12\nsleep 5000\numount IO\n"; // (CARDW V's loads long done by then)
     m.begin(script);
+    REQUIRE(m.until("all started\r\n", 60000));
+    REQUIRE(m.rig.type_usb(usb_text("CARDW V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\r")));
     bool room = false, lock = false;
     m.run_until(
         [&] {
-            for (unsigned id = 5; id <= 13; ++id)
+            for (unsigned id = 4; id <= 12; ++id)
             {
                 room = room || m.asleep_on(id, WQ_C1TX);
                 lock = lock || m.asleep_on(id, WQ_CONT);
@@ -1266,26 +1261,29 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     CHECK(m.switched_for(TR_WAIT));
     for (unsigned i = 1; i <= 2; ++i)
     {
-        CHECK(said_line(o, "wait: id " + std::to_string(4 + i) + " code 0"));
+        CHECK(said_line(o, "wait: id " + std::to_string(3 + i) + " code 0"));
         CHECK(o.find("copyt stress " + std::to_string(i) + ": ok, ") != std::string::npos);
     }
     for (unsigned i = 5; i <= 8; ++i)
     {
-        CHECK(said_line(o, "wait: id " + std::to_string(2 + i) + " code 0"));
+        CHECK(said_line(o, "wait: id " + std::to_string(1 + i) + " code 0"));
         CHECK(o.find("stress " + std::to_string(i) + ": ok, ") != std::string::npos);
     }
+    CHECK(said_line(o, "wait: id 10 code 0"));
     CHECK(said_line(o, "wait: id 11 code 0"));
-    CHECK(said_line(o, "wait: id 12 code 0"));
-    CHECK(said_line(o, "wait: id 13 code " + std::to_string(E_BREAK)));
+    CHECK(said_line(o, "wait: id 12 code " + std::to_string(E_BREAK)));
     // (P6c) the cards' programs: every call right, both loads whole each time; and every start made.
-    CHECK(said_line(o, "wait: id 14 code 0"));
+    CHECK(said_line(o, "wait: id 13 code 0"));
     CHECK(o.find("start: error") == std::string::npos);
-    REQUIRE(screen_until(m, "launch: done"));
-    const std::string v = m.rig.screen_text();
+    // CARDW V's lines, on the main screen's terminal (kept in its cells while it held the display), and its end with
+    // exit code 0 (the shell says nothing for it).
+    REQUIRE(screen_until(m, "cw V: vclose "));
+    m.rig.run_for(ms(500));
+    const std::string v = console_text(m.rig);
     for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0"})
         CHECK(v.find(l) != std::string::npos);
     CHECK(count_of(v, "cw V: vfl e=0 kb=300 ") == 2);
-    CHECK(v.find("run: code 0 how 0") != std::string::npos);
+    CHECK(v.find("CARDW: ") == std::string::npos);
     for (const char *l : {"cw S: mk e=0", "cw S: sopen e=0", "cw S: sclose e=0"})
         CHECK(o.find(l) != std::string::npos);
     CHECK(count_of(o, "cw S: sfl e=0 kb=128 ") == 2);

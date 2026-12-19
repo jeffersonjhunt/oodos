@@ -262,11 +262,11 @@ TEST(esc_is_taken_and_any_other_key_goes_back_and_reaches_the_program)
     m.key(ESC);
     CHECK(m.at_end());
     REQUIRE(m.rig.type_usb("a"));
-    REQUIRE(m.until("ready\r\n41")); // (a row's trailing spaces aren't read)
+    REQUIRE(m.until("41")); // (a row's trailing spaces aren't read)
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     REQUIRE(m.rig.type_usb("b"));              // any other key: the end, and the key the program's
-    REQUIRE(m.until("41 42"));
+    REQUIRE(m.until(" 42"));
     m.frames();
     CHECK(m.at_end());
     REQUIRE(m.rig.type_usb("."));
@@ -329,7 +329,8 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
 {
     Console m;
     m.run("LINES A 12");
-    m.run("CLS");
+    REQUIRE(usb_clear(m, "CLS"));
+    m.frames();
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     std::string back;
@@ -339,7 +340,8 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
     m.key(ESC);
     CHECK(m.at_end());
 
-    m.run("CLEAR");
+    REQUIRE(usb_clear(m, "CLEAR"));
+    m.frames();
     m.key(PAGE_UP, true);
     CHECK(m.at_end());                         // nothing kept: nothing to look back at
 
@@ -347,7 +349,8 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     m.key(ESC);
-    REQUIRE(m.rig.type_usb("\x0c"));          // ^L at the prompt
+    REQUIRE(m.rig.usb_key(0xE0, true) && m.rig.usb_key(0x0F, true) && m.rig.usb_key(0x0F, false) &&
+            m.rig.usb_key(0xE0, false)); // ^L at the prompt: Left Ctrl and L's usage
     m.rig.run_for(ms(200));
     m.frames();
     m.key(PAGE_UP, true);

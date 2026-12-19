@@ -461,7 +461,7 @@ EXIT code
 
 #### Output
 
-Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The shell OODOS started is started again, without Startup, in the same folder; a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
+Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The shell OODOS started is started again, without Startup, in the same folder (on COM1, from OODOS 2.13, in the folder the main screen's shell last ended in, or the root of SYSTEM: if it hasn't); a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
 
 #### Errors
 

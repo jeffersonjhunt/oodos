@@ -421,8 +421,11 @@ TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
     const std::string font = "SYSTEM:/> FONT Fixed 8x13";
     CHECK(after[at - 1] == font + std::string(80 - font.size(), ' '));
     CHECK(after[at] == "SYSTEM:/> " + std::string(70, ' '));
-    for (unsigned i = 0; i < rows + 2; ++i)
-        m.run("");
+    for (unsigned i = 0; i < rows + 2; ++i) // ((2.13) Return on the screen, a prompt a row: a row like the last, not
+    {                                        // told apart from it on the screen, so each given its time)
+        REQUIRE(m.rig.type_usb("\r"));
+        m.rig.run_for(ms(300));
+    }
     m.frames();
     const std::vector<std::string> screen = m.screen();
     REQUIRE(screen.size() == rows);

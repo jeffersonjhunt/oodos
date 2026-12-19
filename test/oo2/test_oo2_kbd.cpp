@@ -92,7 +92,7 @@ TEST(keys_on_the_usb_keyboard_reach_con_status_and_con_in)
     REQUIRE(m.rig.type_usb("aZ9 "));
     REQUIRE(m.until("41 7A 39 20"));
     REQUIRE(ctrl(m, 'c'));
-    REQUIRE(m.until("20 03"));
+    REQUIRE(m.until(" 03"));
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
     CHECK(m.said("41 7A 39 20 03 2E\r\nkeys: end\r\n"));
@@ -248,7 +248,7 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
     REQUIRE(m.rig.type_usb("keys\r"));
     REQUIRE(m.until("keys: ready\r\n"));
     REQUIRE(m.rig.type_usb("q"));
-    REQUIRE(m.until("ready\r\n51")); // (Caps Lock)
+    REQUIRE(m.until("51")); // (Caps Lock)
     m.rig.run_for(ms(50)); // waiting in CON_STATUS's loop and CON_IN
     REQUIRE(m.rig.usb_key(PAUSE, true)); // Pause/Break: the NMI, never a key in the queue
     m.rig.usb_key(PAUSE, false);
@@ -256,7 +256,10 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
     // Nothing read after the "Q": Break isn't a key.
     const size_t q = m.out.find("ready\r\n51"), end = m.out.find("KEYS: ended by Break");
     REQUIRE(q != std::string::npos && end > q);
-    CHECK(m.out.substr(q + 9, end - q - 9).find_first_not_of("\r\n") == std::string::npos);
+    const std::string between = m.out.substr(q + 9, end - q - 9);
+    // ((2.13) read from the screen, whose rows are taken without their trailing spaces until more is written on
+    // them: KEYS's space after "51" can come late. A key read would show as its two digits.)
+    CHECK(between.find_first_not_of(" \r\n") == std::string::npos);
     // The keyboard still types at the shell's prompt after.
     REQUIRE(prompt(m));
     REQUIRE(m.rig.type_usb("on\r"));

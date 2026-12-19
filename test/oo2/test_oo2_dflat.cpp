@@ -797,9 +797,16 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     REQUIRE(m.until("dfedit: run\r\n"));
     REQUIRE(screen_until(m, "echo: ready")); // ((2.13) the main screen's
     m.type("hi.");
-    REQUIRE(screen_until(m, "echo: done"));
     REQUIRE(m.until("dfedit: back 0\r\n"));
     REQUIRE(m.row_has(2, "Untitled"));
+    {
+        // ((2.13) ECHO's end on the main screen's text surface, K_H_TEXT, under DFEDIT's second screen again.)
+        const std::vector<uint8_t> b = m.rig.dp_read(VIDEO_MODULE, 0x42, 0, COLS * 30 * 2);
+        std::string text;
+        for (size_t i = 0; i < b.size(); i += 2)
+            text += static_cast<char>(b[i]);
+        CHECK(text.find("echo: done") != std::string::npos);
+    }
 
     // Nothing moved: the pointer and the cursor shown where they were, the cursor in its cell's colour, within less
     // than a blink.

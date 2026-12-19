@@ -325,8 +325,13 @@ namespace
         /// KUNLOCK, so a lock still held is a leak.
         bool sound()
         {
-            for (unsigned i = 0; i < 100 && state(2) != PS_SLEEP; ++i)
-                rig.run_for(us(50)); // the shell asleep in CON_IN: its call's lock dropped (k_sleep)
+            // The shell asleep in CON_IN: its call's lock dropped (k_sleep). ((2.13, oodos#95) on its key queue, not
+            // in a short sleep of its own: at a prompt it asks the terminal where its cursor is, and waits for the
+            // answer among the keys.)
+            constexpr unsigned PR_WAITQ = 58;
+            constexpr uint8_t WQ_KEY = 1;
+            for (unsigned i = 0; i < 2000 && !(state(2) == PS_SLEEP && word(record(*this, 2) + PR_WAITQ) == WQ_KEY); ++i)
+                rig.run_for(us(50));
             const bool a = none_held(), b = guards_intact(), c = lock_and_queue_sound();
             return a && b && c;
         }

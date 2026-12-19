@@ -702,7 +702,14 @@ con_in:
         jsr     k_key
 :       A16
         bcs     @got
-        lda     #WQ_KEY
+        ldx     K_CUR                  ; ((2.13) its terminal's key queue's tag: WQ_KEY, or WQ_KEYT + n - 1)
+        lda     a:PR_TERM,x
+        and     #$00FF
+        beq     :+
+        clc
+        adc     #WQ_KEYT - 1
+        jmp     os_wait
+:       lda     #WQ_KEY
         jmp     os_wait
 @got:   and     #$00FF
         clc

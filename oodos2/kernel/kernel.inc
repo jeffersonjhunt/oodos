@@ -388,7 +388,9 @@ WQ_DPS          = 15                   ;   (P6c) the sound card's event, dp_wait
 WQ_DMA          = 16                   ;   (P6c) DMA channel 1's or 2's terminal count (dp.s's dm_wait: sd.s's sd_dirq)
 WQ_CONT         = 17                   ; (2.13, oodos issue 95) terminal 1's console lock, and on: WQ_CONT + n - 1 terminal
                                        ;   n's (terminal 0's is WQ_CON: console.s's tr_ctag)
-WQ_N            = WQ_CONT + K_TERMS - 1 ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
+WQ_KEYT         = WQ_CONT + K_TERMS - 1 ; (2.13) terminal 1's key queue, and on: WQ_KEYT + n - 1 terminal n's (terminal
+                                       ;   0's is WQ_KEY): a key put wakes its own terminal's readers alone (k_keywakt)
+WQ_N            = WQ_KEYT + K_TERMS - 1 ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
 ; (P6b) A sleep lock (sched.s's k_sltake, k_sltakei, k_sldrop: the file lock, the console lock; P6c, the video card's,
 ; the sound card's and the FLOAD lock): a lock a process may sleep holding, taken and dropped only with the kernel lock
 ; held, its waiters asleep on its WQ_ tag. (oodos issue 75) Dropped while some wait, it is handed to the first of them
@@ -651,6 +653,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_start, k_first, k_sleep, k_wake, k_switch, k_switch_away, k_idle, k_collect, k_reap, k_runwait ; (P2) sched.s
 .global k_guard, k_rec, k_rqh, k_rqt, k_trace, k_tri, k_nsw, k_why, k_migrate
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
+.global k_keywakt                       ; (2.13) sched.s
 .global k_desc, k_live
 .global k_sleepu, k_sleepio, k_wakeq, k_up                                    ; (P5) sched.s
 .global k_unhold, k_giveup, k_mslow, vd_owner, sn_owner                       ; (P6d) sched.s, video.s, sound.s

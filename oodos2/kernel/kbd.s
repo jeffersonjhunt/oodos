@@ -710,7 +710,7 @@ kq_putt:
         lda     kq_head,y
         inc     a
         sta     kq_head,y              ; put after the key is in its slot: the taker reads kq_head first
-        jmp     k_keywake              ; (P3) whoever sleeps for a key woken (sched.s)
+        jmp     k_keywakt              ; (P3) whoever sleeps for a key woken (sched.s): (2.13) for terminal Y's
 @full:  pla
         A16
         lda     k_klost

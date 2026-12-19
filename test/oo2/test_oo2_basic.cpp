@@ -13,6 +13,7 @@
  * them.
  */
 
+#include <cctype>
 #include "kernel_rig.h"
 
 #include <cstdint>
@@ -198,7 +199,13 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
     m.rig.run_for(ms(1000));
     CHECK(m.word(record(m, 3) + PR_TICKS) == ticks);
     line("jobs"); // typed and read at the shell's screen: nothing of OOBASIC's on it
-    CHECK(m.rig.screen_text().find("OOBASIC.816 (until FG)") != std::string::npos);
+    {
+        // ((2.13) the name as typed: on the USB keyboard, in its own case)
+        std::string s = m.rig.screen_text();
+        for (char &c : s)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        CHECK(s.find("OOBASIC.816 (UNTIL FG)") != std::string::npos);
+    }
     CHECK(m.rig.screen_text().find("Bytes free") == std::string::npos);
     REQUIRE(m.rig.type_usb("fg\r"));
     REQUIRE(m.shows("Bytes free"));

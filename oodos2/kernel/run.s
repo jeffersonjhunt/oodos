@@ -1023,8 +1023,7 @@ sys_start:
         lda     a:PR_STATE,x
         cmp     #PS_ZOMBIE
         bne     @next
-        jsr     sy_end                 ; its shell ended
-        bra     @next
+        jsr     sy_end                 ; its shell ended: (unless it left, or the terminal is down) another at once
 @none:  A8
         lda     tr_dn,y
         bmi     @down

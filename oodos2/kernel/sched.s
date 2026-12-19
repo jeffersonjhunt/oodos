@@ -605,7 +605,8 @@ k_mark:
         rts
 
 ; k_keywake: (P3) kbd.s's kq_put, a key put: every record asleep on WQ_KEY woken (the foreground's CON_IN, the kernel's
-; console). From an interrupt handler or a section with interrupts off. Any widths. A, X and Y kept.
+; console). From an interrupt handler or a section with interrupts off. Any widths. A, X and Y kept. (2.13, oodos
+; issue 95) Terminal 0's; k_keywakt: terminal Y's (16 bits), WQ_KEY or WQ_KEYT + Y - 1.
 k_keywake:
         php
         rep     #$30
@@ -613,6 +614,19 @@ k_keywake:
         .i16
         pha
         lda     #WQ_KEY
+        bra     kw_tag
+k_keywakt:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        tya
+        beq     :+
+        clc
+        adc     #WQ_KEYT - 1
+        bra     kw_tag
+:       lda     #WQ_KEY
         bra     kw_tag
 ; k_wakeq: (P5; P6b, any tag) every record asleep on the WQ_ tag in A's low byte woken, if any is (k_nslp, counted
 ; as they sleep): a sleep lock's drop (k_sldrop), a handler's event (the input queue, COM2's rings, COM1's room). From
@@ -830,8 +844,12 @@ ks_body:
 @met0:  jmp     @met
 :       lda     ks_q
         cmp     #WQ_KEY
-        bne     @sleep
-        lda     a:PR_TERM,x            ; ((2.13, oodos issue 95) its terminal's queue)
+        beq     :+
+        cmp     #WQ_KEYT               ; ((2.13) or another terminal's key queue)
+        bcc     @sleep
+        cmp     #WQ_KEYT + K_TERMS - 1
+        bcs     @sleep
+:       lda     a:PR_TERM,x            ; ((2.13, oodos issue 95) its terminal's queue)
         and     #$00FF
         tay
         A8

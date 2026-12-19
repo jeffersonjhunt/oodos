@@ -215,6 +215,7 @@ namespace oodos_rig
         std::string com1;
         std::vector<std::string> kept, shown; // screen_take's: the rows gone from the screen, and the screen
         size_t old = 0; // screen_take's: the rows at the screen's top from before the last line typed (left out)
+        size_t cursor = 0; // screen_take's: the cursor's row when it last read the screen
 
         /// What came since the last take: COM1's into `out`, or with screen_log, into `com1`, and the screen's lines
         /// into `out`.
@@ -243,16 +244,21 @@ namespace oodos_rig
                 now.push_back(s.substr(i, j == std::string::npos ? std::string::npos : j - i));
                 i = j == std::string::npos ? s.size() : j + 1;
             }
+            static const auto row = rig.label_long("sc_row");
+            const size_t cur = row ? rig.peek_physical(0xF900 + (*row & 0xFF)) : now.size();
             size_t last = shown.size();
             while (last > 0 && shown[last - 1].empty())
                 --last;
             if (last > 0 && now != shown)
             {
+                // Unmoved (k 0): the rows above the line the cursor was on, and the row before that, as they were (a
+                // line being edited across the last column changes the row before the cursor's).
+                const size_t fixed = std::min(last - 1, cursor > 0 ? cursor - 1 : 0);
                 size_t k = 0;
                 for (; k < last; ++k)
                 {
                     bool same = true;
-                    for (size_t i = 0; i + k + 1 < last && same; ++i)
+                    for (size_t i = 0; i + k + 1 < last && (k > 0 || i < fixed) && same; ++i)
                         same = i < now.size() && now[i] == shown[i + k];
                     if (same)
                         break;
@@ -263,6 +269,7 @@ namespace oodos_rig
                 old = old > k ? old - k : 0;
             }
             shown = now;
+            cursor = cur;
             out.clear();
             // A row as wide as the screen went on into the next (a line longer than a row, wrapped): no CR LF after it.
             static const auto ncol = rig.label_long("sc_ncol");
@@ -271,8 +278,6 @@ namespace oodos_rig
             for (const auto &r : kept)
                 out += r + end(r);
             // The rows above the cursor's ended; the cursor's own row is still being written: no CR LF after it.
-            static const auto row = rig.label_long("sc_row");
-            const size_t cur = row ? rig.peek_physical(0xF900 + (*row & 0xFF)) : now.size();
             size_t n = now.size();
             while (n > 0 && now[n - 1].empty())
                 --n;
@@ -486,6 +491,32 @@ namespace oodos_rig
         m.kept.clear();
         m.shown.clear();
         REQUIRE(m.rig.type_usb(usb_text(line + "\r")));
+    }
+
+    /// `line` (CLS, CLEAR) typed on the USB keyboard at the main screen's prompt, and the screen until it is cleared:
+    /// the prompt alone on its top row (any folder's). The line shown first, then Return, so a screen with the prompt
+    /// alone before it isn't taken for the clear.
+    inline bool usb_clear(Boot &m, const std::string &line, unsigned limit_ms = 15000)
+    {
+        if (m.screen_log)
+            screen_mark(m);
+        REQUIRE(m.rig.type_usb(usb_text(line)));
+        if (!screen_until(m, "> " + line, limit_ms))
+            return false;
+        REQUIRE(m.rig.type_usb("\r"));
+        for (unsigned t = 0; t <= limit_ms; t += 16)
+        {
+            m.rig.run_for(ms(16));
+            const auto rows = screen_rows(m.rig);
+            if (rows.size() == 1 && !rows[0].empty() && rows[0].back() == '>')
+            {
+                if (m.screen_log)
+                    screen_mark(m);
+                return true;
+            }
+        }
+        std::printf("  no clear on the screen:\n%s\n", console_text(m.rig).c_str());
+        return false;
     }
 
     /// The main screen's shell at its prompt: the screen until its last row is the prompt alone (after Startup, whose
