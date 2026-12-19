@@ -819,6 +819,11 @@ target_sources(test_oo2_dflat PRIVATE "${DFLAT_DIR}/compare.c")
 set_source_files_properties("${DFLAT_DIR}/compare.c" PROPERTIES COMPILE_DEFINITIONS COMPARE_HOST
                             INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host") # (test_oo2_dflat's)
 
+# (OODOS 2.13, oodos issue 158) test_oo2_vterm: the main screen's virtual terminals, Ctrl+Alt+F1 to F4 on the USB
+# keyboard, on progcard.img (LINES, VIDT) and dflatcard.img (EDIT, HELP).
+oo2_progtest(oo2_vterm OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img")
+add_dependencies(test_oo2_vterm oo2_dflatcard)
+
 # S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,
 # the card's output by the test API's tap, and a boot with no sound card (the kit's machine file less its line).
 oo2_progtest(oo2_sound OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")

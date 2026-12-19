@@ -49,10 +49,31 @@
 
 IN_PERSON       = INO_TAKE | INK_KEY | INK_MOUSE | INK_GAME | INK_PAD ; (build 42) what only the foreground's person can do
 
+; (2.13, oodos issue 158) Each of the main screen's terminals (K_VTS) has its own owner of the device: its own owner
+; byte, flags and kinds, its own queue (in FARBSS, IN_QUEUE events a terminal) and count of what was lost, and the
+; card's settings its owner set (cs_) and those it found (sv_). The card serves the shown terminal's owner alone: its
+; interrupts are that one's kinds, its settings that one's, its events go to that one's queue, and a switch (in_vt)
+; keeps the old owner's settings, puts back what that one found, then sets the new owner's. A call that changes the
+; card (IN_OPEN, IN_ENABLE, IN_CONFIG) from a terminal not shown waits until it is (oscall.s's k_vtpark); the others
+; act on the caller's terminal's state. COM1's terminal has none (in_term).
+SV_REPEAT       = 0                    ; sv_'s and cs_'s settings, a terminal's SV_SIZE bytes: REPEAT,
+SV_KBCFG        = 1                    ;   KBCFG,
+SV_LOCKS        = 2                    ;   LOCKS ($FF without the Caps Lock feature),
+SV_MCTRL        = 3                    ;   MCTRL,
+SV_LEDS         = 4                    ;   LEDS as the kernel last wrote it,
+SV_MAXX         = 5                    ;   MAXX,
+SV_MAXY         = 7                    ;   MAXY
+SV_SIZE         = 9
+
         .bss
-in_own:         .res    1              ; the owner's process ID, 0 for none
-in_flags:       .res    1              ; bit 7: INO_TAKE
-in_kinds:       .res    1              ; INK_ bits enabled
+in_own:         .res    K_VTS          ; the owner's process ID, 0 for none: (2.13, oodos issue 158) each terminal's
+in_none:        .res    1              ;   (0: COM1's terminal's, which has none: in_term)
+in_flags:       .res    K_VTS          ; bit 7: INO_TAKE
+in_kinds:       .res    K_VTS          ; INK_ bits enabled
+in_t:           .res    2              ; (2.13) the main line's call's terminal (in_term)
+iq_t:           .res    2              ;   the terminal iq_put, iq_wake, in_setkinds and in_release act on (set with
+iq_o:           .res    2              ;   interrupts off), and its queue's offset in iq_buf (iq_set)
+ih_k:           .res    1              ;   in_service's: its terminal's kinds
 in_mods:        .res    1              ; the modifiers, from the events
 in_held:        .res    1              ; the usage the card repeats: the last press that made a character, 0 none
 in_game:        .res    1              ; the game port's buttons last seen
@@ -61,19 +82,13 @@ in_isr:         .res    1              ; in_service: ISR's bits
 in_ev:          .res    2              ;   the FIFO's event: its usage, then its flags
 in_n:           .res    2              ;   a count
 in_leds:        .res    1              ; LEDS as the kernel last wrote it (0 from the boot: the card's reset)
-sv_repeat:      .res    1              ; saved at the open
-sv_kbcfg:       .res    1
-sv_locks:       .res    1              ; LOCKS at the open, with the Caps Lock feature; $FF without it
-sv_mctrl:       .res    1
-sv_leds:        .res    1
-sv_maxx:        .res    2
-sv_maxy:        .res    2
-iq_buf:         .res    IN_QUEUE * IE_SIZE
-iq_head:        .res    1              ; events put, counting up
-iq_tail:        .res    1              ; events taken
-iq_lost:        .res    2              ; events dropped for a full queue since the open; stops at $FFFF
-iq_lostf:       .res    1              ; bit 7: one was dropped since the last put
-iq_f:           .res    1              ; (P6b) 1: an event put since IN_READ found the queue empty (os_waitc's condition)
+sv_:            .res    SV_SIZE * K_VTS ; the card's settings saved at the open (SV_), each terminal's
+cs_:            .res    SV_SIZE * K_VTS ; (2.13, oodos issue 158) and its owner's own, kept while it isn't shown
+iq_head:        .res    K_VTS          ; events put, counting up
+iq_tail:        .res    K_VTS          ; events taken
+iq_lost:        .res    2 * K_VTS      ; events dropped for a full queue since the open; stops at $FFFF
+iq_lostf:       .res    K_VTS          ; bit 7: one was dropped since the last put
+iq_f:           .res    K_VTS          ; (P6b) 1: an event put since IN_READ found the queue empty (os_waitc's condition)
 iq_press:       .res    2              ; the pass's last press's slot in iq_buf, $FFFF none, $FFFE dropped (full)
 ie_rec:         .res    IE_SIZE        ; the event being made
 ie_now:         .res    4              ; the pass's time
@@ -81,6 +96,10 @@ in_blk:         .res    ISB_SIZE       ; IN_STATUS's and IN_CONFIG's block, made
 is_n:           .res    2              ; (S12e) in_sound's: the card's payload's bytes
         .assert ISB_SIZE >= ICB_SIZE, error, "in_blk: room for IN_CONFIG's block"
         .assert IN_QUEUE * IE_SIZE <= $FFFF && (IN_QUEUE & (IN_QUEUE - 1)) = 0 && IN_QUEUE <= 128, error, "IN_QUEUE"
+
+        .segment "FARBSS": far
+iq_buf:         .res    IN_QUEUE * IE_SIZE * K_VTS ; the queues: (2.13, oodos issue 158) each terminal's in turn
+        .assert IN_QUEUE * IE_SIZE = 1024, error, "iq_set: a queue's 1,024 bytes"
 
         .code
 
@@ -91,6 +110,10 @@ in_service:
         .a8
         .i16
         sta     in_isr
+        jsr     iq_shw                 ; ((2.13, oodos issue 158) the shown terminal's owner's)
+        ldx     iq_t
+        lda     in_kinds,x
+        sta     ih_k
         jsr     k_ms_read
         stx     ie_now
         sty     ie_now + 2
@@ -108,7 +131,10 @@ in_service:
         asl     a                      ; (2.8) kbd.s's too: the modifiers and the editing keys (the release bit the
         lda     in_ev                  ;   carry)
         jsr     kb_event
-        lda     in_ev
+        bit     kb_drop                ; ((2.13, oodos issue 158) a terminals' switch: no event of the owner's)
+        bpl     :+
+        jmp     @key
+:       lda     in_ev
         cmp     #$E0
         bcc     @plain
         A16
@@ -127,7 +153,7 @@ in_service:
         cmp     in_held                ; the key that repeats let go
         bne     @event
         stz     in_held
-@event: lda     in_kinds
+@event: lda     ih_k
         and     #INK_KEY
         beq     @key
         jsr     ie_start
@@ -141,10 +167,10 @@ in_service:
         sta     ie_rec + IE_FLAGS
 :       jsr     iq_put
         bit     in_ev + 1              ; a press that isn't a modifier: the character, if any, is its
-        bmi     @key
+        jmi     @key
         lda     in_ev
         cmp     #$E0
-        bcs     @key
+        jcs     @key
         sta     in_held                ; the key the card repeats
         cpx     #$FFFF
         bne     :+
@@ -153,7 +179,7 @@ in_service:
         jmp     @key
         ;  The mouse: MX's low byte latches MX, MY and MWHEEL.
 @mouse: lda     in_isr
-        and     in_kinds
+        and     ih_k
         and     #USB_IRQ_MOUSE
         beq     @game
         jsr     ie_start
@@ -175,7 +201,7 @@ in_service:
         jsr     iq_put
         ;  The game port's buttons, when they changed, with the paddles.
 @game:  lda     in_isr
-        and     in_kinds
+        and     ih_k
         and     #USB_IRQ_GAME
         beq     @pads
         jsr     game_now
@@ -198,7 +224,7 @@ in_service:
         jsr     iq_put
         ;  The gamepads: each one whose buttons changed.
 @pads:  lda     in_isr
-        and     in_kinds
+        and     ih_k
         and     #USB_IRQ_PAD
         beq     @dev
         ldx     #0
@@ -236,7 +262,7 @@ in_service:
         bcc     @pad
         ;  A device plugged in or out.
 @dev:   lda     in_isr
-        and     in_kinds
+        and     ih_k
         and     #USB_IRQ_DEVICE
         beq     @done
         jsr     ie_start
@@ -256,12 +282,14 @@ in_char:
         .a8
         .i16
         sta     in_ev
-        lda     in_own
+        jsr     iq_shw                 ; ((2.13, oodos issue 158) the shown terminal's owner's)
+        ldx     iq_t
+        lda     in_own,x
         bne     :+
         clc                            ; no owner: the console's
         rts
 :
-        lda     in_kinds
+        lda     in_kinds,x
         and     #INK_KEY
         beq     @console
         ldx     iq_press
@@ -270,10 +298,10 @@ in_char:
         cpx     #$FFFE
         beq     @taken                 ; its press was dropped: so is the character (counted with it)
         lda     in_ev                  ; the press's character
-        sta     iq_buf + IE_CHAR,x
-        lda     iq_buf + IE_FLAGS,x
+        sta     f:iq_buf + IE_CHAR,x
+        lda     f:iq_buf + IE_FLAGS,x
         ora     #IEF_CHAR
-        sta     iq_buf + IE_FLAGS,x
+        sta     f:iq_buf + IE_FLAGS,x
 @taken: ldx     #$FFFF
         stx     iq_press               ; (one character a press)
         bra     @console
@@ -289,15 +317,103 @@ in_char:
         sta     ie_rec + IE_CHAR
         jsr     iq_put
 @console:
-        bit     in_flags
-        bpl     @fed
-        ldx     k_fg                   ; the foreground, on the CPU or asleep: if it is the owner, the key is its alone
-        lda     a:PR_ID,x
-        cmp     in_own
-        bne     @fed
+        jmp     in_takes               ; the foreground, on the CPU or asleep: if it is the owner, the key is its alone
+
+; in_takes: (2.13, oodos issue 158) carry set if the shown terminal's owner took the console's keys (INO_TAKE) and is
+; that terminal's foreground (k_fgv: on the CPU or asleep). A changed; X and Y kept.
+in_takes:
+        .a8
+        .i16
+        phx
+        phy
+        A16
+        lda     vt_show
+        and     #$00FF
+        tax
+        A8
+        lda     in_flags,x
+        bpl     @no
+        ldy     k_fgv
+        lda     a:PR_ID,y
+        cmp     in_own,x
+        bne     @no
+        ply
+        plx
         sec
         rts
-@fed:   clc
+@no:    ply
+        plx
+        clc
+        rts
+
+; in_sown, in_skinds: (2.13, oodos issue 158; kbd.s's) A (8 bits) the shown terminal's owner, or its kinds; N and Z
+; as A. X and Y kept.
+in_sown:
+        .a8
+        .i16
+        phx
+        A16
+        lda     vt_show
+        and     #$00FF
+        tax
+        A8
+        lda     in_own,x
+        plx
+        cmp     #0
+        rts
+in_skinds:
+        .a8
+        .i16
+        phx
+        A16
+        lda     vt_show
+        and     #$00FF
+        tax
+        A8
+        lda     in_kinds,x
+        plx
+        cmp     #0
+        rts
+
+; iq_shw: (2.13, oodos issue 158) iq_t the shown terminal (iq_set). iq_set: iq_t A's (8 bits), and iq_o its queue's
+; offset in iq_buf. Interrupts off. A changed; X and Y kept.
+iq_shw:
+        .a8
+        lda     vt_show
+iq_set:
+        .a8
+        sta     iq_t
+        stz     iq_t + 1
+        asl     a
+        asl     a                      ; (x 1,024: the high byte x 4)
+        sta     iq_o + 1
+        stz     iq_o
+        rts
+        .assert K_VTS <= 64, error, "iq_set: the offset's high byte"
+
+; in_sndt: (2.13, oodos issue 158; sound.s's snd_listen, in_sound) A (8 bits) a process ID: carry clear and A the
+; terminal whose owner it is, with INK_SOUND enabled; else carry set. X and Y kept.
+in_sndt:
+        .a8
+        .i16
+        phx
+        ldx     #K_VTS - 1
+:       cmp     in_own,x
+        bne     @next
+        pha
+        lda     in_kinds,x
+        and     #INK_SOUND
+        beq     @nk
+        pla
+        txa
+        plx
+        clc
+        rts
+@nk:    pla
+@next:  dex
+        bpl     :-
+        plx
+        sec
         rts
 
 ; in_sound: (S12e: sound.s's sn_deliver, interrupts off, any D) the sound card's event at X (in this bank: the
@@ -308,9 +424,11 @@ in_char:
 in_sound:
         .a8
         .i16
-        lda     in_kinds
-        and     #INK_SOUND
+        lda     sn_owner               ; ((2.13, oodos issue 158) the terminal whose owner holds the sound card)
         beq     @ret
+        jsr     in_sndt
+        bcs     @ret
+        jsr     iq_set
         phx
         ldx     #IE_SIZE - 1
 :       stz     ie_rec,x
@@ -377,51 +495,59 @@ ie_start:
 
 ; iq_put: ie_rec into the queue: X its slot (its offset in iq_buf), or $FFFF if the queue was full (dropped and
 ; counted). A changed.
+; (2.13, oodos issue 158) Terminal iq_t's queue: X the slot's offset in iq_buf (with iq_o, its queue's).
 iq_put:
         .a8
         .i16
-        lda     iq_head
+        ldx     iq_t
+        lda     iq_head,x
         sec
-        sbc     iq_tail
+        sbc     iq_tail,x
         cmp     #IN_QUEUE
         bcs     @full
-        bit     iq_lostf
+        lda     iq_lostf,x
         bpl     :+
         lda     ie_rec + IE_FLAGS
         ora     #IEF_LOST
         sta     ie_rec + IE_FLAGS
-        stz     iq_lostf
-:       A16
-        lda     iq_head
+        stz     iq_lostf,x
+:       lda     iq_head,x
+        A16
         and     #IN_QUEUE - 1
         asl     a
         asl     a
         asl     a
         asl     a                      ; x IE_SIZE (16)
+        clc
+        adc     iq_o
         tax
         phx
         ldy     #0
 :       lda     ie_rec,y
-        sta     iq_buf,x
+        sta     f:iq_buf,x
         inx
         inx
         iny
         iny
         cpy     #IE_SIZE
         bcc     :-
-        plx
         A8
-        inc     iq_head                ; put after the record is in its slot
+        ldx     iq_t
+        inc     iq_head,x              ; put after the record is in its slot
         lda     #1                     ; (P6b) a reader asleep for an event woken (IN_READ's IRF_WAIT)
-        sta     iq_f
+        sta     iq_f,x
+        plx
         jmp     iq_wake                ; (A, X and Y kept)
 @full:  lda     #$80
-        sta     iq_lostf
+        sta     iq_lostf,x
         A16
-        lda     iq_lost
+        txa
+        asl     a
+        tax
+        lda     iq_lost,x
         inc     a
         beq     :+
-        sta     iq_lost
+        sta     iq_lost,x
 :       A8
         ldx     #$FFFF
         rts
@@ -440,7 +566,8 @@ iq_wake:
         phx
         lda     k_nslp + 2 * WQ_INPUT
         beq     @done                  ; no one asleep on it
-        lda     in_own
+        ldx     iq_t                   ; ((2.13, oodos issue 158) terminal iq_t's owner)
+        lda     in_own,x
         and     #$00FF
         beq     @all
         jsr     k_rec                  ; X the owner's record
@@ -490,11 +617,13 @@ pad_now:
 ; mouse's movement so far thrown away, the buttons noted), so its first event is a change; ISR's bits for them
 ; cleared, then IEN the kinds and the key's (the console's; 2.10, and the mouse's for its wheel). Interrupts off. A, X
 ; changed.
+; (2.13, oodos issue 158) Terminal iq_t's kinds; the card's IEN only if it is the shown one.
 in_setkinds:
         .a8
         .i16
         pha
-        eor     in_kinds
+        ldx     iq_t
+        eor     in_kinds,x
         and     1,s                    ; the kinds turned on
         sta     in_ev
         and     #INK_MOUSE
@@ -518,15 +647,20 @@ in_setkinds:
         inx
         cpx     #8
         bcc     :-
-@set:   pla
-        sta     in_kinds
+@set:   ldx     iq_t
+        pla
+        sta     in_kinds,x
+        lda     iq_t
+        cmp     vt_show
+        bne     @ret
+        lda     in_kinds,x
         and     #USB_IRQ_ALL & <~INK_KEY ; the others' pending bits cleared (the key's is the console's; INK_SOUND
         sta     f:USB_ISR              ;   isn't the card's)
-        lda     in_kinds
+        lda     in_kinds,x
         and     #USB_IRQ_ALL
         ora     #KB_USBIEN             ; (2.10: and the mouse's, for the console's wheel, kbd.s's kb_mouse)
         sta     f:USB_IEN
-        rts
+@ret:   rts
         .assert INK_KEY = USB_IRQ_KEY && INK_MOUSE = USB_IRQ_MOUSE && INK_GAME = USB_IRQ_GAME, error, "INK_: IEN's bits"
         .assert INK_DEVICE = USB_IRQ_DEVICE && INK_PAD = USB_IRQ_PAD, error, "INK_: IEN's bits"
         .assert (INK_SOUND & USB_IRQ_ALL) = 0, error, "INK_SOUND: no USB card's bit"
@@ -536,50 +670,183 @@ in_setkinds:
 in_release:
         .a8
         .i16
+        lda     iq_t                   ; ((2.13, oodos issue 158) terminal iq_t's: the card only if it is shown)
+        cmp     vt_show
+        bne     @state
         lda     #KB_USBIEN             ; (2.10: the mouse's for the console's wheel)
         sta     f:USB_IEN
         lda     f:USB_MX               ; (2.10) the latch: the owner's movement and wheel not yet read gone
         lda     #<~USB_IRQ_KEY
         sta     f:USB_ISR
-        lda     sv_repeat
+        jsr     sv_at
+        jsr     in_put                 ; the settings it found
+@state: ldx     iq_t
+        lda     iq_head,x
+        sta     iq_tail,x
+        stz     in_kinds,x
+        stz     in_flags,x
+        stz     in_own,x
+        rts
+
+; sv_at: (2.13, oodos issue 158) X terminal iq_t's settings' offset in sv_ (and cs_): iq_t x SV_SIZE. A changed.
+sv_at:
+        .a8
+        .i16
+        A16
+        lda     iq_t
+        asl     a
+        asl     a
+        asl     a
+        adc     iq_t                   ; (carry clear: a small number)
+        tax
+        A8
+        rts
+        .assert SV_SIZE = 9, error, "sv_at: x 9"
+
+; in_put: (2.13, oodos issue 158) the card's settings from sv_ at X (or, X + cs_ - sv_, cs_): REPEAT, KBCFG, LOCKS (with
+; the feature), LEDS, MCTRL, MAXX, MAXY. Interrupts off. A changed; X kept.
+in_put:
+        .a8
+        .i16
+        lda     sv_ + SV_REPEAT,x
         sta     f:USB_REPEAT
-        lda     sv_kbcfg
+        lda     sv_ + SV_KBCFG,x
         sta     f:USB_KBCFG
-        lda     sv_locks
+        lda     sv_ + SV_LOCKS,x
         bmi     :+                     ; (no Caps Lock feature: nothing to put back)
         sta     f:USB_LOCKS
-:       lda     sv_leds
+:       lda     sv_ + SV_LEDS,x
         sta     in_leds
         sta     f:USB_LEDS
-        lda     sv_mctrl
+        lda     sv_ + SV_MCTRL,x
         sta     f:USB_MCTRL
-        lda     sv_maxx
+        lda     sv_ + SV_MAXX,x
         sta     f:USB_MAXX
-        lda     sv_maxx + 1
+        lda     sv_ + SV_MAXX + 1,x
         sta     f:USB_MAXX + 1
-        lda     sv_maxy
+        lda     sv_ + SV_MAXY,x
         sta     f:USB_MAXY
-        lda     sv_maxy + 1
+        lda     sv_ + SV_MAXY + 1,x
         sta     f:USB_MAXY + 1
-        lda     iq_head
-        sta     iq_tail
-        stz     in_kinds
-        stz     in_flags
-        stz     in_own
         rts
+
+; in_get: (2.13, oodos issue 158) the card's settings into sv_ at X (or cs_, as in_put). Interrupts off. A changed; X
+; kept.
+in_get:
+        .a8
+        .i16
+        lda     f:USB_REPEAT
+        sta     sv_ + SV_REPEAT,x
+        lda     f:USB_KBCFG
+        sta     sv_ + SV_KBCFG,x
+        lda     #$FF
+        sta     sv_ + SV_LOCKS,x
+        jsr     kb_usbcaps
+        bne     :+
+        lda     f:USB_LOCKS
+        and     #USB_LK_CAPS
+        sta     sv_ + SV_LOCKS,x
+:       lda     in_leds
+        sta     sv_ + SV_LEDS,x
+        lda     f:USB_MCTRL
+        sta     sv_ + SV_MCTRL,x
+        lda     f:USB_MAXX
+        sta     sv_ + SV_MAXX,x
+        lda     f:USB_MAXX + 1
+        sta     sv_ + SV_MAXX + 1,x
+        lda     f:USB_MAXY
+        sta     sv_ + SV_MAXY,x
+        lda     f:USB_MAXY + 1
+        sta     sv_ + SV_MAXY + 1,x
+        rts
+
+; in_vt: (2.13, oodos issue 158; console.s's vt_kern) the USB card turned from terminal A's owner (the one shown before,
+; A 8 bits) to the shown one's (vt_show): the old owner's settings kept (cs_) and what it found put back; then the new
+; owner's set, and its kinds its interrupts; with no owner, the console's (the key's and the mouse's). A, X and Y
+; changed.
+in_vt:
+        .a8
+        .i16
+        ILOCK   input
+        jsr     iq_set
+        ldx     iq_t
+        lda     in_own,x
+        beq     @new
+        jsr     sv_at                  ; the old owner's: its own kept, what it found put back
+        A16
+        txa
+        clc
+        adc     #cs_ - sv_
+        tax
+        A8
+        jsr     in_get
+        jsr     sv_at
+        jsr     in_put
+@new:   jsr     iq_shw
+        ldx     iq_t
+        lda     in_own,x
+        bne     :+
+        lda     #KB_USBIEN             ; no owner: the console's interrupts
+        sta     f:USB_IEN
+        lda     f:USB_MX
+        bra     @ret
+:       jsr     sv_at                  ; the new owner's settings, then its kinds
+        A16
+        txa
+        clc
+        adc     #cs_ - sv_
+        tax
+        A8
+        jsr     in_put
+        lda     f:USB_MODS
+        sta     in_mods
+        stz     in_held
+        ldx     iq_t
+        lda     in_kinds,x
+        stz     in_kinds,x             ; (each kind's state taken afresh)
+        jsr     in_setkinds
+@ret:   IUNLOCK input
+        jmp     snd_listen             ; (S12e) the sound card's events: the shown terminal's owner's
 
 ; in_end: (dev_end) A (8 bits) the ID of a program that has ended: the device given back if it owned it. A, X, Y
 ; changed.
 in_end:
         .a8
         .i16
-        cmp     in_own
-        bne     :+
+        ldx     #K_VTS - 1             ; ((2.13, oodos issue 158) whichever terminal's owner it was)
+@each:  cmp     in_own,x
+        bne     @next
+        pha
+        phx
         ILOCK   input
+        txa
+        jsr     iq_set
         jsr     in_release
         IUNLOCK input
         jsr     snd_listen             ; (S12e) the sound card's events no longer its
-:       rts
+        plx
+        pla
+@next:  dex
+        bpl     @each
+        rts
+
+; in_term: (2.13, oodos issue 158) the caller's terminal (K_CUR's PR_TERM) in in_t, and X its owner byte (in_own's,
+; or in_none's for COM1's terminal, which has no owner: dv_mine says no one holds it). A16 XY16; A changed.
+in_term:
+        .a16
+        .i16
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        and     #$00FF
+        sta     in_t
+        cmp     #K_VTS
+        bcc     :+
+        ldx     #.loword(in_none)
+        rts
+:       clc
+        adc     #.loword(in_own)
+        tax
+        rts
 
 ; --- the calls (the main line: A, X and Y 16 bits, the kernel's D and data bank) ----------------------------------
 
@@ -599,7 +866,8 @@ in_open:
 :       bit     #IN_PERSON             ; (build 42) what the person does: a job waits here until it is the foreground.
         beq     :+                     ;   The sound card's events and the devices' alone don't need the person
         jsr     k_park
-:       pha
+:       jsr     k_vtpark               ; ((2.13, oodos issue 158) and until its terminal is the one shown)
+        pha
         A8
         jsr     kb_usbid               ; $B2 to $BF
         A16
@@ -608,54 +876,42 @@ in_open:
         lda     #E_NODEV
         sec
         rts
-:       ldx     #.loword(in_own)
+:       jsr     in_term                ; ((2.13, oodos issue 158) its terminal's: the one shown, k_vtpark's)
         jsr     dv_claim
         bcc     :+
         plx
         rts
 :       ILOCK   input
         A8
+        lda     in_t
+        jsr     iq_set
         lda     3,s                    ; the flags (the pushed A's high byte, under the P)
         and     #>INO_TAKE
         beq     :+
         lda     #$80
-:       sta     in_flags
-        lda     f:USB_REPEAT
-        sta     sv_repeat
-        lda     f:USB_KBCFG
-        sta     sv_kbcfg
-        lda     #$FF
-        sta     sv_locks
-        jsr     kb_usbcaps
-        bne     :+
-        lda     f:USB_LOCKS
-        and     #USB_LK_CAPS
-        sta     sv_locks
-:       lda     in_leds
-        sta     sv_leds
-        lda     f:USB_MCTRL
-        sta     sv_mctrl
-        lda     f:USB_MAXX
-        sta     sv_maxx
-        lda     f:USB_MAXX + 1
-        sta     sv_maxx + 1
-        lda     f:USB_MAXY
-        sta     sv_maxy
-        lda     f:USB_MAXY + 1
-        sta     sv_maxy + 1
+:       ldx     iq_t
+        sta     in_flags,x
+        jsr     sv_at                  ; the settings it finds, put back at its close
+        jsr     in_get
         lda     f:USB_MODS
         sta     in_mods
         stz     in_held
-        stz     in_kinds
 :       lda     f:USB_EVCOUNT          ; what the FIFO held from before: not this owner's
         beq     :+
         lda     f:USB_EVENT
         bra     :-
-:       lda     iq_head
-        sta     iq_tail
-        stz     iq_lost
-        stz     iq_lost + 1
-        stz     iq_lostf
+:       ldx     iq_t
+        lda     iq_head,x
+        sta     iq_tail,x
+        stz     iq_lostf,x
+        A16
+        txa
+        asl     a
+        tax
+        stz     iq_lost,x
+        A8
+        ldx     iq_t
+        stz     in_kinds,x
         lda     2,s                    ; the kinds (the pushed A's low byte)
         jsr     in_setkinds
         IUNLOCK input
@@ -670,11 +926,13 @@ in_open:
 in_close:
         .a16
         .i16
-        ldx     #.loword(in_own)
+        jsr     in_term                ; ((2.13, oodos issue 158) its terminal's)
         jsr     dv_mine
         bcs     :+
         ILOCK   input
         A8
+        lda     in_t
+        jsr     iq_set
         jsr     in_release
         IUNLOCK input
         A16
@@ -691,7 +949,7 @@ in_read:
         ldx     #IRB_SIZE
         jsr     dv_block
         jcs     @ret
-        ldx     #.loword(in_own)
+        jsr     in_term                ; ((2.13, oodos issue 158) its terminal's queue)
         jsr     dv_mine
         jcs     @ret
         ldy     #IRB_FLAGS
@@ -709,8 +967,9 @@ in_read:
         jsr     dv_buf
         A8
         jsr     kb_poll                ; (the card read here if the caller has interrupts off)
-@look:  lda     iq_tail
-        cmp     iq_head
+        ldx     in_t
+@look:  lda     iq_tail,x
+        cmp     iq_head,x
         bne     @take
         ldy     #IRB_FLAGS
         lda     [dv_p],y
@@ -724,33 +983,46 @@ in_read:
         A16
         jmp     os_yagain              ; (P3: hw/future/sched.md, section 5) the CPU yielded, then the call again
 :       ILOCK   input                  ; (P6b: hw/future/p6.md, section 4) every source on its interrupt: asleep until
-        lda     iq_tail                ;   iq_put puts an event (iq_f), then the call again
-        cmp     iq_head
+        ldx     in_t                   ;   iq_put puts an event (iq_f), then the call again
+        lda     iq_tail,x
+        cmp     iq_head,x
         bne     @came
-        stz     iq_f
+        stz     iq_f,x
         IUNLOCK input
         A16
+        txa
+        clc
+        adc     #.loword(iq_f)
+        tax
         lda     #WQ_INPUT
-        ldx     #.loword(iq_f)
         jmp     os_waitc
 @came:  IUNLOCK input                  ; (one came meanwhile)
         bra     @take
 @take:  ldy     #0                     ; Y: the caller's buffer's offset
-@one:   lda     iq_tail
-        cmp     iq_head
+@one:   ldx     in_t
+        lda     iq_tail,x
+        cmp     iq_head,x
         beq     @done
         A16
         lda     in_n
         beq     @done16
         dec     in_n
-        lda     iq_tail
+        lda     iq_tail,x
         and     #IN_QUEUE - 1
         asl     a
         asl     a
         asl     a
         asl     a
+        pha
+        lda     in_t                   ; ((2.13) its terminal's queue: x 1,024)
+        xba
+        asl     a
+        asl     a
+        clc
+        adc     1,s
         tax
-:       lda     iq_buf,x
+        pla
+:       lda     f:iq_buf,x
         sta     [dv_q],y
         inx
         inx
@@ -760,7 +1032,8 @@ in_read:
         and     #IE_SIZE - 1
         bne     :-
         A8
-        inc     iq_tail                ; taken after it is copied: the slot is the handler's again
+        ldx     in_t
+        inc     iq_tail,x              ; taken after it is copied: the slot is the handler's again
         bra     @one
 @done:  A16
 @done16:
@@ -787,7 +1060,7 @@ in_wait:
         .a16
         .i16
         pha                            ; the milliseconds
-        ldx     #.loword(in_own)
+        jsr     in_term                ; ((2.13, oodos issue 158) its terminal's queue)
         jsr     dv_mine
         bcc     :+
         plx
@@ -810,11 +1083,13 @@ in_wait:
         pla
         pla
         jmp     prog_killed
-:       A8
+:       jsr     in_term                ; ((2.13) in_t afresh each turn: another's call may have come between)
+        A8
         jsr     kb_poll                ; (the card read here if it isn't on its interrupt, or the caller's are off)
-        lda     iq_head
+        ldx     in_t
+        lda     iq_head,x
         sec
-        sbc     iq_tail
+        sbc     iq_tail,x
         A16
         and     #$00FF
         bne     @ret                   ; events waiting: A how many
@@ -839,18 +1114,22 @@ in_wait:
         jsr     k_yield                ; a source polled: the CPU yielded, then the turn again
         bra     @loop
 @sleep: ILOCK   input                  ; every source on its interrupt: asleep, unless one came since the look
-        lda     iq_tail
-        cmp     iq_head
+        ldx     in_t
+        lda     iq_tail,x
+        cmp     iq_head,x
         bne     @came
-        stz     iq_f
+        stz     iq_f,x
         IUNLOCK input
         A16
         lda     1,s
         sta     k_dl
         lda     3,s
         sta     k_dl + 2
+        txa
+        clc
+        adc     #.loword(iq_f)
+        tax
         lda     #WQ_INPUT
-        ldx     #.loword(iq_f)
         jsr     k_sleepct
         bcc     @loop
         pla
@@ -858,7 +1137,7 @@ in_wait:
         jmp     prog_guard             ; the guard changed at the switch: a fault
 @came:  IUNLOCK input
         A16
-        bra     @loop
+        jmp     @loop
 @ret:   plx
         plx
         clc
@@ -868,17 +1147,18 @@ in_wait:
 in_flush:
         .a16
         .i16
-        ldx     #.loword(in_own)
+        jsr     in_term                ; ((2.13, oodos issue 158) its terminal's queue)
         jsr     dv_mine
         bcs     :+
         ILOCK   input
         A8
-        lda     iq_head
+        ldx     in_t
+        lda     iq_head,x
         sec
-        sbc     iq_tail
+        sbc     iq_tail,x
         pha
-        lda     iq_head
-        sta     iq_tail
+        lda     iq_head,x
+        sta     iq_tail,x
         pla
         IUNLOCK input
         A16
@@ -897,8 +1177,8 @@ in_enable:
         sec
         rts
 :       pha
-        ldx     #.loword(in_own)
-        jsr     dv_mine
+        jsr     in_term                ; ((2.13, oodos issue 158) its terminal's: the card's interrupts only if it
+        jsr     dv_mine                ;   is the one shown, else at the switch to it)
         bcc     :+
         plx
         rts
@@ -908,13 +1188,17 @@ in_enable:
         jsr     k_park
 :       ILOCK   input
         A8
+        lda     in_t
+        jsr     iq_set
         lda     2,s
         jsr     in_setkinds
         IUNLOCK input
         A16
         pla
         jsr     snd_listen             ; (S12e) INK_SOUND turned on or off
-        lda     in_kinds
+        jsr     in_term
+        ldx     in_t
+        lda     in_kinds,x
         and     #$00FF
         clc
         rts
@@ -937,23 +1221,32 @@ in_status:
         bpl     :-
         lda     in_n
         sta     in_blk + ISB_LEN
+        jsr     in_term                ; ((2.13, oodos issue 158) the caller's terminal's owner: COM1's, none)
         A8
         jsr     kb_poll
         ILOCK   input
-        lda     in_own
+        ldx     in_t
+        cpx     #K_VTS
+        bcs     :+
+        lda     in_own,x
         sta     in_blk + ISB_OWNER
         beq     :+
-        lda     in_kinds
+        lda     in_kinds,x
         sta     in_blk + ISB_KINDS
-        lda     iq_head
+        lda     iq_head,x
         sec
-        sbc     iq_tail
+        sbc     iq_tail,x
         sta     in_blk + ISB_WAITING
-        lda     iq_lost
+        lda     in_flags,x
+        pha
+        A16
+        txa
+        asl     a
+        tax
+        lda     iq_lost,x
         sta     in_blk + ISB_LOST
-        lda     iq_lost + 1
-        sta     in_blk + ISB_LOST + 1
-        lda     in_flags
+        A8
+        pla
         asl     a
         rol     a                      ; bit 7 to bit 0: ISF_TAKEN
         and     #ISF_TAKEN
@@ -993,6 +1286,7 @@ in_status:
 in_config:
         .a16
         .i16
+        jsr     k_vtpark               ; ((2.13, oodos issue 158) the card's: its terminal shown first)
         ldx     #ICB_CAPS              ; 2.0's block: up to ICB_CAPS
         jsr     dv_block
         jcs     @ret
@@ -1000,7 +1294,7 @@ in_config:
         bcc     :+
         lda     #ICB_SIZE
 :       sta     in_n                   ; the bytes read and filled: ICB_CAPS, or ICB_SIZE with Caps Lock's
-        ldx     #.loword(in_own)
+        jsr     in_term
         jsr     dv_mine
         jcs     @ret
         stz     in_blk + ICB_CAPS      ; (with its reserved byte: 0 in a short block)

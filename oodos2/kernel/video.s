@@ -86,7 +86,9 @@ vd_ap:          .res    4              ; into the aperture (+3 kept 0)
 vd_up:          .res    1              ; bit 7: the card is up (vid_init's start went through)
 vd_owner:       .res    1              ; the process ID holding the display, 0 none
 vd_scr:         .res    1              ; sc_on as it was when the display was taken
-vd_pfg:         .res    2              ; (2.13, oodos issue 95) terminal 0's foreground before VID_OPEN made the holder it
+vd_pfg:         .res    2              ; (2.13, oodos issue 95) the holder's terminal's foreground before VID_OPEN made
+                                       ;   the holder it
+vd_ht:          .res    2              ; (2.13, oodos issue 158) the holder's terminal x 2 (k_fg's, tr_sh's index)
 vd_pal:         .res    3              ; the console's palette, at its aperture address
 vd_upal:        .res    3              ; the display's palette while a program holds it
 vd_uspr:        .res    3              ;   and its sprite table
@@ -678,7 +680,7 @@ vd_close:
         ldx     #K_H_USPR
         jsr     vd_hcmd
         ;  (2.13, oodos issue 95) The keys back to the foreground before the open, if the open took them and the holder
-        ;  still has them: if it has ended, terminal 0's shell, or OODOS's own.
+        ;  still has them: if it has ended, its terminal's shell, or OODOS's own.
         A16
         lda     vd_pfg
         beq     @fg
@@ -687,23 +689,28 @@ vd_close:
         lda     vd_owner
         and     #$00FF
         jsr     k_rec
-        cpx     k_fg
+        txa
+        ldx     vd_ht
+        cmp     k_fg,x
         bne     @fg
         tyx
         jsr     k_live
         bcs     @give
-        ldx     tr_sh
+        ldx     vd_ht                  ; ((2.13, oodos issue 158) the holder's terminal's shell)
+        lda     tr_sh,x
         beq     @own
+        tax
         jsr     k_live
         bcs     @give
 @own:   ldx     #.loword(k_procs)
-        lda     #0
+        lda     vd_ht
+        lsr     a
         jsr     k_setft
         bra     @fg
 @give:  jsr     k_setfg
 @fg:    A8
         stz     vd_owner
-        rts
+        jmp     vt_unback              ; ((2.13, oodos issue 158) the terminal shown before, if the open changed it)
 
 ; --- (2.12, oodos issue 121) the console's mode ------------------------------------------------------------------------
 ; CON_SCREEN: (the console group's, interface 6, by w_cscr under the card's lock) A an index into the card's list, the
@@ -960,6 +967,9 @@ vid_open:
         sta     vd_uspr,x
         dex
         bpl     :-
+        ;  (2.13, oodos issue 158) A program on a terminal not shown: its terminal shown first (vt_open), the one
+        ;  shown before it again at the close (vt_unback).
+        jsr     vt_open
         ;  The registers: blank first, then everything 0 but the display's palette and sprite table. (P6c) Under the
         ;  console lock, so that the handover falls between two of its lines.
         jsr     cl_take
@@ -993,12 +1003,18 @@ vid_open:
         sta     vd_scr
         stz     sc_on                  ; the screen not the console's: its lines kept in its cells meanwhile
         jsr     sb_off                 ; (2.10) not looking back: the screen it gives back is the console's end
-        A16                            ; (2.13) the keys too: the holder terminal 0's foreground
+        A16                            ; (2.13) the keys too: the holder its terminal's foreground
         stz     vd_pfg
         ldx     K_CUR
-        cpx     k_fg
+        lda     a:PR_TERM,x
+        and     #$00FF
+        asl     a
+        sta     vd_ht
+        tay
+        txa
+        cmp     k_fg,y
         beq     :+
-        lda     k_fg
+        lda     k_fg,y
         sta     vd_pfg
         jsr     k_setfg
 :       A8

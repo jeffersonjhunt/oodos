@@ -119,7 +119,7 @@ sb_up:          .res    1              ; (2.10) bit 7: the scrollback's handles 
 sb_req:         .res    2              ;   kbd.s's: the lines asked for, back (+) or forward (-), not yet done
 sb_end:         .res    1              ;   kbd.s's: bit 7, the end asked for (Esc, or another key)
                                        ;   (the rest of the scrollback's state is TERM.BIN's: term.s)
-; (2.12, oodos issue 93) The terminal's size, terminal 0's: the screen divided by the font's cell (TERM.BIN's te_size
+; (2.12, oodos issue 93) The terminal's size, the main screen's ((2.13) every main-screen terminal's): the screen divided by the font's cell (TERM.BIN's te_size
 ; sets it; 80 x 30 of 8 x 16 cells at the start). Each 16 bits, the high byte 0.
 sc_cw:          .res    2              ; the font's cell, its width and height in pixels (0 without a screen),
 sc_ch:          .res    2
@@ -131,6 +131,15 @@ tz_w:           .res    1              ; TE_SIZE's (font.s's fn_term): the cell 
 tz_h:           .res    1
 tz_font:        .res    2              ;   its font,
 tz_bad:         .res    1              ;   bit 7: refused; bit 6: the size changed
+; (2.13, oodos issue 158) The main screen's virtual terminals (kernel.inc's K_VTS): the one shown, and the one TERM.BIN's
+; next entry acts on (set before each call). vt_req: bit 7, a switch asked for by Ctrl+Alt+F1 to F4 (kbd.s's
+; handler), to terminal bits 0-6, done by the kernel's thread (run.s's vt_go). vt_back: bit 7, a hidden terminal's
+; program holds the display (video.s's VID_OPEN showed its terminal): the terminal in bits 0-6 shown again at its close.
+vt_show:        .res    1
+vt_at:          .res    1
+vt_req:         .res    1
+vt_back:        .res    1
+vt_old:         .res    1              ; vt_sw's: the terminal shown before
 cc_op:          .res    2              ; (2.12, oodos issue 94) con_cells's: bit 15, CON_POINTER's block; (2.13) bit 14
                                        ;   alone, CON_PTRSHAPE's
 cz_seq:         .res    14             ; (CNM_SIZE) the size report, ESC [ 8 ; rows ; cols t, as it is given (con_in)
@@ -189,11 +198,15 @@ k_putc:
         pla
         rts
 
-; k_scr: A on the screen, terminal 0's: BEL rings the sound card's bell (S12c); TERM.BIN draws it once it is loaded
+; k_scr: A on the screen, the shown terminal's ((2.13, oodos issue 158) vt_at set to vt_show; k_scrt: vt_at's): BEL rings the sound card's bell (S12c); TERM.BIN draws it once it is loaded
 ; (the cursor's cell moving with it), (2.13, oodos issue 95) into the cells while a program holds the display too; the
 ; plain console before it, and for a fault's report. A 8 bits; A, X and Y kept.
 k_scr:
         pha
+        lda     vt_show                ; ((2.13, oodos issue 158) the shown terminal's)
+        sta     vt_at
+        pla
+k_scrt: pha                            ; ((2.13) c_tput's: terminal vt_at's)
         phx
         cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
         bne     :+
@@ -217,8 +230,149 @@ k_scr:
 c_tput:
         .a8
         jsr     k_oncom
-        bcc     k_scr
-        jmp     c_out
+        bcs     :+
+        jsr     vt_cur                 ; ((2.13, oodos issue 158) the caller's screen terminal)
+        jmp     k_scrt
+:       jmp     c_out
+
+; vt_cur: (2.13, oodos issue 158) vt_at the caller's terminal (K_CUR's PR_TERM), for TERM.BIN's next entry. Any
+; widths; A, X, Y and the flags kept.
+vt_cur:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        sep     #$20
+        .a8
+        sta     vt_at
+        rep     #$20
+        .a16
+        plx
+        pla
+        plp
+        rts
+        .a8
+
+; vt_sw: (2.13, oodos issue 158) terminal A (8 bits, 0 to K_VTS - 1, open) shown in place of the one shown (TERM.BIN's
+; TE_SHOW, in the console's font and cell), and the kernel's side of it (vt_kern): the keys, Break and the input
+; device the new one's. The caller holds the card's lock, and no program holds the display. A8 XY16; A, X and Y
+; changed.
+vt_sw:
+        .a8
+        .i16
+        pha
+        lda     vt_show
+        sta     vt_old
+        pla
+        sta     vt_at
+        A16
+        lda     fn_conh
+        sta     tz_font
+        A8
+        lda     sc_cw
+        sta     tz_w
+        lda     sc_ch
+        sta     tz_h
+        jsl     TERM_BASE + OFH_ENTRY + TE_SHOW
+        lda     vt_show
+        cmp     vt_old
+        beq     :+
+        jsr     vt_kern
+:       rts
+
+; vt_kern: (vt_sw's) the shown terminal changed from vt_old to vt_show (TERM.BIN set it): the keys and Break the new
+; one's foreground's (k_fgv), the USB card its owner's (input.s's in_vt), and every call parked until its terminal is
+; shown woken to look again (k_vtpark's WQ_FG). A8 XY16; A, X and Y changed.
+vt_kern:
+        .a8
+        .i16
+        A16
+        ILOCK   sched
+        jsr     k_fgsh
+        IUNLOCK sched
+        A8
+        lda     vt_old
+        jsr     in_vt
+        A16
+        lda     #WQ_FG
+        jsr     k_wakeq
+        A8
+        rts
+
+; vt_open: (2.13, oodos issue 158; video.s's VID_OPEN, under the card's lock) a program on a main-screen terminal that
+; isn't the one shown takes the display: its terminal shown first (vt_sw), the one shown before it again when the
+; display is given back (vt_back, vt_unback). Any widths; A, X, Y and the flags kept.
+vt_open:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+        sep     #$20
+        .a8
+        bit     term_up
+        bpl     @ret
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        cmp     #K_VTS
+        bcs     @ret
+        cmp     vt_show
+        beq     @ret
+        pha
+        lda     vt_show
+        ora     #$80
+        sta     vt_back
+        pla
+        jsr     vt_sw
+@ret:   rep     #$30
+        ply
+        plx
+        pla
+        plp
+        rts
+
+; vt_unback: (2.13, oodos issue 158; video.s's vd_close, under the card's lock, the display given back) the terminal
+; shown before VID_OPEN showed the holder's shown again (vt_back), if it is still open. Any widths; A, X, Y and the
+; flags kept.
+vt_unback:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+        sep     #$20
+        .a8
+        lda     vt_back
+        bpl     @ret
+        stz     vt_back
+        and     #$7F
+        jsr     vt_sw
+@ret:   rep     #$30
+        ply
+        plx
+        pla
+        plp
+        rts
+
+; vt_shw: (2.13, oodos issue 158) vt_at the shown terminal. Any widths; A, X, Y and the flags kept.
+vt_shw:
+        php
+        sep     #$20
+        .a8
+        pha
+        lda     vt_show
+        sta     vt_at
+        pla
+        plp
+        rts
 
 ; k_oncom: (2.13, oodos issue 95) carry set if the caller (K_CUR) is on COM1's terminal. Any widths; A, X and Y kept.
 k_oncom:
@@ -545,6 +699,7 @@ con_clear:
         A8                             ; (the polled way)
         jsr     k_oncom
         bcs     :+
+        jsr     vt_cur                 ; ((2.13, oodos issue 158) the caller's)
         jsr     scr_cls
         bra     @d8
 :       ldx     #.loword(s_clear)      ; COM1's
@@ -868,6 +1023,7 @@ cw_copy:
         lda     cw_t
         cmp     #K_VTS
         bcs     @com                   ; COM1's: every byte (CON_CLEAR's sequence too)
+        sta     vt_at                  ; ((2.13, oodos issue 158) the writer's terminal, for TERM.BIN)
         ldy     #0
 @bel:   cpy     cw_n
         bcs     :+
@@ -1195,6 +1351,7 @@ sb_run:
         php
         bit     term_up
         bpl     :+
+        jsr     vt_shw                 ; ((2.13, oodos issue 158) the shown terminal's)
         jsl     TERM_BASE + OFH_ENTRY + TE_RUN
 :       plp
         rts
@@ -1225,6 +1382,7 @@ con_forget:
         .i16
         bit     term_up
         bpl     :+
+        jsr     vt_cur                 ; ((2.13, oodos issue 158) the caller's terminal's)
         jsl     TERM_BASE + OFH_ENTRY + TE_FORGET
 :       lda     #0
         clc
@@ -1357,6 +1515,7 @@ cc_go:  stx     cc_op
         jsr     cw_lk                  ; (2.13) the terminal's console lock
         jsr     k_sltakei
         bcs     @stop
+        jsr     vt_cur                 ; ((2.13, oodos issue 158) TERM.BIN's for that terminal)
         pla
         sta     cw_p + 2
         pla
@@ -1445,7 +1604,12 @@ cz_note:
         cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
         bcc     @each
         sei
-        jsr     k_keywake
+        phy                            ; ((2.13, oodos issue 158) every main-screen terminal's)
+        ldy     #K_VTS - 1
+:       jsr     k_keywakt
+        dey
+        bpl     :-
+        ply
         plx
         pla
         plp

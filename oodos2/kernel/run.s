@@ -1009,7 +1009,18 @@ sys_start:
         dex
         bpl     :-
         .assert tr_dn = tr_sh + 2 * K_TERMS, error, "sys_start: tr_sh, then tr_dn"
-@loop:  jsr     k_reap                 ; (P2) the reaper: (P3) the orphans that ended, collected
+        ldx     #K_TERMS - 1           ; ((2.13, oodos issue 158) terminals 1 to K_VTS - 1 closed till first shown)
+:       stz     tr_cl,x
+        cpx     #1
+        bcc     :+
+        cpx     #K_VTS
+        bcs     :+
+        lda     #$80
+        sta     tr_cl,x
+:       dex
+        bpl     :--
+@loop:  jsr     vt_go                  ; ((2.13, oodos issue 158) a switch asked for (Ctrl+Alt+F1 to F4), done)
+        jsr     k_reap                 ; (P2) the reaper: (P3) the orphans that ended, collected
         ldy     #0
 @each:  phy
         A16
@@ -1024,7 +1035,11 @@ sys_start:
         cmp     #PS_ZOMBIE
         bne     @next
         jsr     sy_end                 ; its shell ended: (unless it left, or the terminal is down) another at once
+        jsr     vt_ended               ; ((2.13, oodos issue 158) terminals 1 to 3: closed instead)
+        bcs     @next
 @none:  A8
+        lda     tr_cl,y                ; ((2.13) closed: no shell till it is shown)
+        bmi     @next
         lda     tr_dn,y
         bmi     @down
         jsr     sy_go                  ; no shell: one started
@@ -1039,8 +1054,12 @@ sys_start:
         bcc     @each
         ;  Asleep until a child ends (k_ended wakes the thread on its own record), or, with a terminal down or a Break
         ;  for terminal 0 to say, the next tick (its notices said, the keys looked at).
-        lda     tr_dn
-        ora     tr_dn + T_COM1
+        ldx     #K_TERMS - 1           ; ((2.13) any terminal down)
+        lda     #0
+:       ora     tr_dn,x
+        dex
+        bpl     :-
+        ora     #0
         bmi     :+
         A16
         lda     K_CUR
@@ -1067,7 +1086,98 @@ sys_start:
         jsr     k_sleept               ; (OODOS's own: a changed guard is said and halted there)
         A8
         jmp     @loop
-        .assert K_TERMS = 2, error, "sys_start: the terminals' tr_dn read as two"
+
+; vt_go: (2.13, oodos issue 158) a switch kbd.s's handler asked for (vt_req: Ctrl+Alt+F1 to F4), done: unless the
+; terminal is shown already or a program holds the display, a closed one opened (TERM.BIN's TE_OPEN: its surfaces made;
+; its shell is started by sys_start's next pass), then shown (console.s's vt_sw); under the card's lock. A card that
+; refuses the new terminal's surfaces: said, and nothing changes. A8 XY16; A, X and Y changed.
+vt_go:
+        .a8
+        .i16
+        php
+        sei
+        lda     vt_req
+        stz     vt_req
+        plp
+        cmp     #$80
+        bcc     @ret                   ; nothing asked
+        and     #$7F
+        sta     vt_to
+        cmp     vt_show
+        beq     @ret
+        jsr     vd_lock
+        lda     vd_owner
+        bne     @unl
+        A16
+        lda     vt_to
+        and     #$00FF
+        tay
+        A8
+        lda     tr_cl,y
+        bpl     @show
+        lda     vt_to                  ; closed: opened first
+        sta     vt_at
+        jsl     TERM_BASE + OFH_ENTRY + TE_OPEN
+        bit     tz_bad
+        bpl     :+
+        ldx     #.loword(s_novt)
+        jsr     k_puts
+        bra     @unl
+:       lda     #0
+        sta     tr_cl,y
+        sta     tr_dn,y
+@show:  lda     vt_to
+        jsr     vt_sw
+@unl:   jsr     vd_unlock
+@ret:   rts
+
+; vt_ended: (2.13, oodos issue 158) terminal Y's shell has ended (sy_end has collected it): terminals 1 to K_VTS - 1
+; are closed then (the screen back to terminal 0 if it was shown, TE_CLOSE: its surfaces freed, its keys thrown
+; away), carry set; terminal 0's and COM1's run another, carry clear. So is one whose screen a program holds (no
+; switch then). A8 XY16, Y kept; A and X changed.
+vt_ended:
+        .a8
+        .i16
+        cpy     #1
+        bcc     @no
+        cpy     #K_VTS
+        bcs     @no
+        jsr     vd_lock
+        tya
+        cmp     vt_show
+        bne     @close
+        lda     vd_owner
+        bne     @keep
+        phy
+        lda     #0
+        jsr     vt_sw
+        ply
+@close: tya
+        sta     vt_at
+        jsl     TERM_BASE + OFH_ENTRY + TE_CLOSE
+        lda     #$80
+        sta     tr_cl,y
+        lda     #0
+        sta     tr_dn,y
+        A16                            ; (its foreground, OODOS's own, set again: PF_FG no longer counts it)
+        tya
+        asl     a
+        tax
+        lda     k_fg,x
+        tax
+        tya
+        jsr     k_setft
+        A8
+        ILOCK   kbd
+        lda     kq_head,y
+        sta     kq_tail,y
+        IUNLOCK kbd
+        jsr     vd_unlock
+        sec
+        rts
+@keep:  jsr     vd_unlock
+@no:    clc
+        rts
 
 ; sy_go: terminal Y's shell started (SYSTEM: mounted first: sys_mount), made its terminal's foreground; or it can't be,
 ; said, and the terminal down (sy_dn). A8 XY16, Y kept; A and X changed.
@@ -1170,6 +1280,8 @@ sy_all:
         lda     tr_sh,x
         A8
         bne     :+
+        lda     tr_cl,y                ; ((2.13, oodos issue 158) a closed one isn't down)
+        bmi     :+
         lda     #$80
         sta     tr_dn,y
 :       dey
@@ -1292,6 +1404,8 @@ sys_mount:
 sy_first:       .res    1              ; 1: terminal 0's shell's first run, Startup its command line
 tr_sh:          .res    2 * K_TERMS    ; (2.13, oodos issue 95) each terminal's shell's record, 0 none
 tr_dn:          .res    K_TERMS        ;   bit 7: the terminal down, its shell not run (its keys the kernel's console's)
+tr_cl:          .res    K_TERMS        ;   (2.13, oodos issue 158) bit 7: the terminal closed (1 to K_VTS - 1 alone)
+vt_to:          .res    1              ; vt_go's: the terminal asked for
 
         .rodata
 s_sysoof:       .byte   "SYSTEM.OOF", 0
@@ -1305,3 +1419,4 @@ s_nosys:        .byte   "OODOS: SYSTEM.OOF can't be mounted as SYSTEM:: error ",
 s_nosys2:       .byte   "OODOS: no SYSTEM.OOF on the card: no system volume and no shell; error ", 0
 s_noshell:      .byte   "OODOS: SYSTEM:/System/SHELL.816 can't be run: error ", 0
 s_shfault:      .byte   "OODOS: the shell faulted", $0D, $0A, 0
+s_novt:         .byte   "OODOS: no room on the video card for another terminal", $0D, $0A, 0

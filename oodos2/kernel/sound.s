@@ -1094,11 +1094,8 @@ snd_listen:
         bpl     @want
         lda     sn_owner
         beq     @want
-        cmp     in_own
-        bne     @no
-        lda     in_kinds
-        and     #INK_SOUND
-        beq     @want
+        jsr     in_sndt                ; ((2.13, oodos issue 158) a terminal's owner, with INK_SOUND)
+        bcs     @no
         lda     #$80
         bra     @want
 @no:    lda     #0

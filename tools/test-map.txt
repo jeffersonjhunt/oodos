@@ -50,16 +50,16 @@ oo1/                             build sys model
 
 # --- OODOS 2.x's kernel: a driver its own suites, what every program runs on everything
 oodos2/kernel/kernel.inc         lines build
-oodos2/kernel/video.s            build @core scrollback video font wait basic dflat
+oodos2/kernel/video.s            build @core scrollback video font wait basic dflat vterm
 oodos2/kernel/font.s             build @core video font wait basic
 oodos2/kernel/sound.s            build @core sound wait basic
 oodos2/kernel/dp.s               build @core scrollback video sound wait basic
 oodos2/kernel/fload.s            build @core video sound wait
-oodos2/kernel/console.s          build @core scrollback kbd dev video jobs sched wait redir
-oodos2/kernel/term.s             build @core scrollback kbd dev video jobs sched wait redir
+oodos2/kernel/console.s          build @core scrollback kbd dev video jobs sched wait redir vterm
+oodos2/kernel/term.s             build @core scrollback kbd dev video jobs sched wait redir vterm
 oodos2/kernel/serial.s           build @core dev io wait basic
-oodos2/kernel/input.s            build @core scrollback kbd dev jobs wait basic
-oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic
+oodos2/kernel/input.s            build @core scrollback kbd dev jobs wait basic vterm
+oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic vterm
 oodos2/kernel/dev.s              build @core dev wait basic
 oodos2/kernel/rtc.s              build @core irq rtc fs
 oodos2/kernel/time.s             build @core irq rtc dev sched wait basic
@@ -73,7 +73,7 @@ oodos2/kernel/                   build @all
 oodos2/fs/cpm.*                  @core cpm fs basic
 oodos2/fs/ld.c                   @core run jobs sched redir basic
 oodos2/fs/                       @core crc run fs cpm io wait redir basic
-oodos2/shell/                    @core scrollback run jobs cpm redir
+oodos2/shell/                    @core scrollback run jobs cpm redir vterm
 oodos2/cmds/help.c               shell basic helpview
 oodos2/cmds/help.h               shell basic helpview
 oodos2/cmds/helpview.c           helpview

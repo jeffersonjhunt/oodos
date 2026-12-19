@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.13 beta, the next release while it is made, with a build number --------------------------
 .define OS_TITLE "OODOS 2.13"
-OS_BUILD        = 77                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77)
+OS_BUILD        = 78                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.13, its beta (a byte each: A $020D, not $0213)
 OS_MINOR        = 13
 OS_PATCH        = 0                    ; OSV_PATCH (2.3.1: 1; 2.5.1: 1; 2.6.1: 1)
@@ -96,10 +96,15 @@ K_IRQ_IDS       = 15                   ; IDs 0-14 have handlers; 15 is the spuri
 ; --- the console's input (kbd.s: S4's P9, hw/future/s-usbkbd.md) ---------------------------------------------------
 KQ_SIZE         = 128                  ; a key queue's room: (2.13, oodos issue 95) one queue a terminal, in FARBSS
 ; (2.13, oodos issue 95; the plan: the oocs wiki's "oodos-terminals", T4) The terminals: K_VTS on the main screen
-; (terminal 0 the console; issue 158's virtual terminals raise the count), then COM1's, T_COM1, the last. Each has a
-; foreground (console.s's tr_fg), a console lock (cl_own on: SL_SIZE bytes a terminal, its WQ_ tag tr_ctag's), a key
-; queue (kbd.s's kq_head, kq_tail and kq_buf) and a shell (run.s's tr_sh). A process's terminal is its PR_TERM.
-K_VTS           = 1                    ; the main screen's terminals
+; (terminal 0 the console), then COM1's, T_COM1, the last. Each has a foreground (sched.s's k_fg), a console lock
+; (cl_own on: SL_SIZE bytes a terminal, its WQ_ tag cw_lk's), a key queue (kbd.s's kq_head, kq_tail and kq_buf) and a
+; shell (run.s's tr_sh). A process's terminal is its PR_TERM. (2.13, oodos issue 158; the plan's T4b) The main screen's
+; terminals are virtual terminals, shown one at a time (console.s's vt_show) and switched by Ctrl+Alt+F1 to F4 (kbd.s);
+; terminal 0 is always open, the others (1 to K_VTS - 1) open when first shown and close when their shell ends.
+K_VTS           = 4                    ; the main screen's terminals
+K_H_VT          = $1000                ; (2.13, oodos issue 158) terminal n's handles on the video card: terminal 0's
+                                       ;   (K_H_TEXT, K_H_TEXT2, K_H_ALT, K_H_ALT2, K_H_HIST, K_H_PUSER) + n x K_H_VT,
+                                       ;   past the programs' surfaces ($0100-$011F) and the fonts ($0200-$027F)
 T_COM1          = K_VTS                ; COM1's
 K_TERMS         = K_VTS + 1
 C1_COLS         = 80                   ; COM1's size as CON_SIZE gives it: its terminal's is unknown, a VT220's taken
@@ -237,6 +242,13 @@ TE_CELLS        = 32                   ;   (2.12) CON_CELLS: the block at [cw_p]
 TE_PTR          = 36                   ;   (2.12, oodos issue 94) CON_POINTER: the block at [cw_p] (CPB_): the pointer
 TE_PSHAPE       = 40                   ;   (2.13, oodos issue 140) CON_PTRSHAPE: the block at [cw_p] (PSB_): the
                                        ;     program's arrow loaded, or the card's back; h_err its result (0 or E_)
+TE_SHOW         = 44                   ;   (2.13, oodos issue 158) terminal vt_at shown on the screen in place of
+                                       ;     vt_show's (which it then is)
+TE_OPEN         = 48                   ;   terminal vt_at opened: its surfaces made, its screen blank; tz_bad bit 7
+                                       ;     if the card refused them (nothing made)
+TE_CLOSE        = 52                   ;   terminal vt_at (not shown) closed: its surfaces freed
+; Each entry acts on terminal vt_at (console.s's, set by the caller): its state is TERM.BIN's while the entry runs,
+; and the shown terminal's (vt_show) again after. An entry for a terminal not open does nothing.
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -653,6 +665,8 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global k_start, k_first, k_sleep, k_wake, k_switch, k_switch_away, k_idle, k_collect, k_reap, k_runwait ; (P2) sched.s
 .global k_guard, k_rec, k_rqh, k_rqt, k_trace, k_tri, k_nsw, k_why, k_migrate
 .global k_iexit, k_tick, k_sleept, k_dl, k_yield, k_ready, k_fg, k_setfg, k_mark, k_keywake, k_ended ; (P3) sched.s
+.global k_fgv, k_fgsh, k_wchild                                          ; (2.13, oodos#158) sched.s
+.global kb_drop, in_vt, in_sown, in_skinds, in_takes, in_sndt, k_vtpark       ; (2.13, oodos#158) kbd.s, input.s, oscall.s
 .global k_keywakt                       ; (2.13) sched.s
 .global k_desc, k_live
 .global k_sleepu, k_sleepio, k_wakeq, k_up                                    ; (P5) sched.s
@@ -689,6 +703,9 @@ VD_HW_SIZE      = 19                   ; (2.13) vd_hw's bytes: CURCTL to CURCOL 
 VD_HW_PTR       = 9                    ;   the pointer's first, PTRCTL
 .global w_cscr                                                           ; (2.12, oodos issue 121) video.s: CON_SCREEN
 .global t_alt, t_c1x, t_ans, t_ansn, kq_ans, kt_kq_ans                     ; (2.13, oodos#132, #95) term.s and kbd.s
+.global vt_show, vt_at, vt_req, vt_back, vt_sw, vt_open, vt_unback       ; (2.13, oodos#158) console.s: the terminals
+.global vd_lock                                                          ; (2.13, oodos#158) video.s, for run.s's vt_go
+.global tr_cl                                                            ; (2.13, oodos#158) run.s, for sched.s's k_fgbit
 .global sb_wheel                                                         ; (2.10) kbd.s: the wheel's, for input.s
 .globalzp sb_bar
 .global dp_kind, dp_nosl                                                 ; (2.10) dp.s, for console.s

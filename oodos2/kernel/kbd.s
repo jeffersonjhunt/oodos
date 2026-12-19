@@ -68,10 +68,15 @@ kb_mods:        .res    1              ; (2.8) the modifiers held, from the card
 kb_last:        .res    1              ;   the pass's last press that may have made KEY's character, 0 none
 kb_lastx:       .res    1              ;   bit 7: kb_last's sequence was queued, so its character isn't
 kb_rep:         .res    1              ;   the key the card repeats (the last press that made a character), 0 none
+kb_drop:        .res    1              ;   (2.13, oodos issue 158) bit 7: kb_event took this event, a terminal's switch
+                                       ;   (vt_key): no owner's event either (input.s's in_service)
+kb_vtk:         .res    1              ;   the F-key that switched, its release taken too; 0 none
 kb_u:           .res    1              ;   kb_event's usage
 kb_i:           .res    2              ;   an editing key's index in kb_ktab
 kb_sn:          .res    2              ;   the sequence's length
 kb_seq:         .res    KB_SEQ         ;   the sequence: at most ESC [ 6 ; 1 6 ~; (2.13) or an answer (kq_ans)
+kb_t:           .res    1              ;   (2.13, oodos issue 158) kq_putnt's terminal
+kb_j:           .res    2              ;   and its place in the sequence
 
         .segment "FARBSS": far
 kq_buf:         .res    KQ_SIZE * K_TERMS ; (2.13) the keys: each terminal's KQ_SIZE (kq_at)
@@ -262,7 +267,7 @@ kb_usb:
         sta     f:USB_ISR
         jsr     kb_mouse               ; (2.10) the wheel, when the mouse isn't the owner's events' (A kept)
         pha
-        lda     in_own
+        jsr     in_sown                ; ((2.13, oodos issue 158) the shown terminal's owner)
         beq     :+
         pla
         jsr     in_service             ; (A ISR's bits)
@@ -302,10 +307,13 @@ kb_event:
         .i16
         phx
         phy
+        stz     kb_drop
         sta     kb_u
         bcs     @up
         cmp     #$E0
         bcs     @modon
+        jsr     vt_key                 ; ((2.13, oodos issue 158) Ctrl+Alt+F1 to F4: the terminals' switch)
+        bcs     @done
         jsr     sb_key                 ; (2.10) the console's scrollback's keys
         bcc     @key
         cmp     #KB_ESC                ; taken: Up's, Down's and Esc's character with it, in this pass (and the
@@ -340,7 +348,13 @@ kb_event:
         bra     @done
 @up:    cmp     #$E0
         bcs     @modoff
-        cmp     kb_rep
+        cmp     kb_vtk                 ; ((2.13) the switch's F-key let go: taken too)
+        bne     :+
+        stz     kb_vtk
+        lda     #$80
+        sta     kb_drop
+        bra     @done
+:       cmp     kb_rep
         bne     @done
         stz     kb_rep                 ; the key that repeats let go
         bra     @done
@@ -352,6 +366,51 @@ kb_event:
         trb     kb_mods
 @done:  ply
         plx
+        rts
+
+; vt_key: (2.13, oodos issue 158) A (8 bits) a press's usage: Ctrl+Alt+F1 to F4 (either Ctrl, either Alt) asks the
+; kernel's thread to show terminal 0 to 3 (console.s's vt_req; run.s's vt_go does it), and the event is taken (kb_drop:
+; no program's, no character the console's), carry set; unless a program holds the display (VID_OPEN: the keys are
+; its) or TERM.BIN isn't up. Else carry clear. Interrupts off. A kept; X and Y changed.
+vt_key:
+        .a8
+        .i16
+        cmp     #KB_F1
+        bcc     @no
+        cmp     #KB_F1 + K_VTS
+        bcs     @no
+        pha
+        lda     kb_mods
+        and     #KB_CTRLS
+        beq     @no1
+        lda     kb_mods
+        and     #KB_ALTS
+        beq     @no1
+        lda     vd_owner
+        bne     @no1
+        bit     term_up
+        bpl     @no1
+        lda     1,s
+        sta     kb_vtk
+        sta     kb_last                ; (its character, if any, not the console's)
+        sec
+        sbc     #KB_F1
+        ora     #$80
+        sta     vt_req
+        lda     #$80
+        sta     kb_drop
+        sta     kb_lastx
+        A16                            ; the kernel's thread woken (it waits on its own record)
+        ILOCK   sched
+        ldx     #.loword(k_procs)
+        jsr     k_wchild
+        IUNLOCK sched
+        A8
+        pla
+        sec
+        rts
+@no1:   pla
+@no:    clc
         rts
 
 ; kb_mod: A (8 bits) a modifier's usage, $E0-$E7: A its bit in MODS's order. X changed.
@@ -478,9 +537,9 @@ kb_mouse:
         pha
         and     #USB_IRQ_MOUSE
         beq     @ret
-        lda     in_own
+        jsr     in_sown                ; ((2.13, oodos issue 158) the shown terminal's)
         beq     :+
-        lda     in_kinds
+        jsr     in_skinds
         and     #INK_MOUSE
         bne     @ret                   ; (the owner's events': in_service's)
 :       lda     f:USB_MX               ; the latch
@@ -528,15 +587,9 @@ sb_wheel:
 kb_mine:
         .a8
         .i16
-        bit     in_flags
-        bpl     @yes
-        phx
-        ldx     k_fg
-        lda     a:PR_ID,x
-        plx
-        cmp     in_own
-        beq     @no
-@yes:   sec
+        jsr     in_takes               ; ((2.13, oodos issue 158) the shown terminal's)
+        bcs     @no
+        sec
         rts
 @no:    clc
         rts
@@ -637,45 +690,54 @@ kb_send:
 kb_want:
         .a8
         .i16
-        ldx     k_fg
+        ldx     k_fgv                  ; ((2.13, oodos issue 158) the shown terminal's foreground)
         lda     a:PR_CMODE,x
         and     #<CNM_KEYS
         beq     @no
-        bit     in_flags
-        bpl     @yes
-        lda     a:PR_ID,x
-        cmp     in_own
-        beq     @no
-@yes:   sec
+        jsr     in_takes
+        bcs     @no
+        sec
         rts
 @no:    clc
         rts
 
-; kq_putn: kb_sn bytes of kb_seq into terminal 0's queue (the USB keyboard's; (2.13) and TERM.BIN's answers, kq_ans),
+; kq_putn: kb_sn bytes of kb_seq into the shown terminal's queue ((2.13, oodos issue 158) vt_show's: the USB keyboard's; (2.13) and TERM.BIN's answers, kq_ans),
 ; all of them, or (no room for all) none and one key counted lost. Interrupts off. A, X and Y changed.
 kq_putn:
         .a8
         .i16
-        lda     kq_head
+        lda     vt_show                ; ((2.13, oodos issue 158) the shown terminal's)
+        sta     kb_t
+kq_putnt:                              ; ((2.13) kq_ans's: terminal kb_t's)
+        A16
+        lda     kb_t
+        and     #$00FF
+        tay
+        A8
+        lda     kq_head,y
         sec
-        sbc     kq_tail
+        sbc     kq_tail,y
         clc
         adc     kb_sn
         cmp     #KQ_SIZE + 1
         bcs     @full
-        ldy     #0
-:       A16
-        lda     kq_head                ; (the next terminal's above it: masked off)
-        and     #KQ_SIZE - 1
-        tax
-        A8
+        stz     kb_j
+        stz     kb_j + 1
+:       lda     kq_head,y
+        jsr     kq_at
+        phy
+        ldy     kb_j
         lda     kb_seq,y
+        ply
         sta     f:kq_buf,x
-        inc     kq_head                ; each put after it is in its slot: the taker reads kq_head first
-        iny
-        cpy     kb_sn
+        lda     kq_head,y              ; each put after it is in its slot: the taker reads kq_head first
+        inc     a
+        sta     kq_head,y
+        inc     kb_j
+        lda     kb_j
+        cmp     kb_sn
         bcc     :-
-        jmp     k_keywake
+        jmp     k_keywakt
 @full:  A16
         lda     k_klost
         inc     a
@@ -684,13 +746,19 @@ kq_putn:
 :       A8
         rts
 
-; kq_put: A into terminal 0's queue (the USB keyboard's); (2.13) kq_putt: into terminal Y's (16 bits). Dropped and
+; kq_put: A into the shown terminal's queue (vt_show's: the USB keyboard's); (2.13) kq_putt: into terminal Y's (16 bits). Dropped and
 ; counted if it is full. Only with interrupts off (a handler, or kb_poll). A and X changed; Y kept.
 kq_put:
         .a8
         .i16
         phy
-        ldy     #0
+        pha
+        A16
+        lda     vt_show                ; ((2.13, oodos issue 158) the shown terminal's)
+        and     #$00FF
+        tay
+        A8
+        pla
         jsr     kq_putt
         ply
         rts
@@ -754,7 +822,9 @@ kq_ans:
         sta     kb_seq,x
         inx
         bra     :-
-:       jsr     kq_putn
+:       lda     vt_at                  ; ((2.13, oodos issue 158) the terminal TERM.BIN answers for)
+        sta     kb_t
+        jsr     kq_putnt
         IUNLOCK kbd
         rts
 
@@ -787,14 +857,21 @@ k_key:
 @none:  clc
         rts
 
-; k_kflush: (S8) the keys waiting thrown away (a Break's: S4's P5, hw/future/s8-shell.md): (2.13) terminal 0's, the
-; USB keyboard's, Break's own. A changed; X and Y kept.
+; k_kflush: (S8) the keys waiting thrown away (a Break's: S4's P5, hw/future/s8-shell.md): (2.13) the shown terminal's,
+; the USB keyboard's, Break's own. A changed; X and Y kept.
 k_kflush:
         .a8
         .i16
         ILOCK   kbd
-        lda     kq_head
-        sta     kq_tail
+        phy
+        A16
+        lda     vt_show                ; ((2.13, oodos issue 158) the shown terminal's)
+        and     #$00FF
+        tay
+        A8
+        lda     kq_head,y
+        sta     kq_tail,y
+        ply
         IUNLOCK kbd
         rts
 
@@ -911,6 +988,9 @@ kb_mbit:        .byte   $01, $02, $04, $08, $10, $20, $40, $80 ; a modifier's us
 ; (2.12) Page Up and Page Down first, their lines the screen's rows less one (sb_key), the words here unused.
 KB_ESC          = $29                  ; Esc's usage
 KB_SHIFTS       = $22                  ; MODS's left and right Shift
+KB_CTRLS        = $11                  ; (2.13, oodos issue 158) MODS's left and right Ctrl,
+KB_ALTS         = $44                  ;   and Alt
+KB_F1           = $3A                  ;   F1's usage (F2 to F4 after it)
 sb_ktab:        .byte   $4B
                 .word   0              ; Page Up
                 .byte   $4E

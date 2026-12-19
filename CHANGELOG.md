@@ -5,6 +5,15 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Four terminals on the main screen** (oodos#158, the plan's T4b): Ctrl+Alt+F1 to Ctrl+Alt+F4 on the USB keyboard
+  show terminal 1 to 4, each with its own screen, scrollback, shell, programs and keys. Terminals 2 to 4 start with a
+  new shell when first shown (Startup runs on terminal 1 alone); a program on a terminal not shown goes on running
+  and its output waits on its own screen. `EXIT`, or ^D on an empty line (OOShell 16), closes terminal 2, 3 or 4 and
+  the screen goes back to terminal 1; on terminal 1 and COM1 the shell starts again. `FONT` and `MODE` act on every
+  main-screen terminal together. While a program holds the display the keys don't switch; Alt+F4 is still EDIT's and
+  Basic's. For programs: the console group's interface 9 is extended, not raised
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `IN_OPEN` and `IN_CONFIG` on a terminal not shown wait until it
+  is shown, and `VID_OPEN` on one shows it until the display is given back.
 - **COM1 is a terminal of its own** (oodos#95, the plan's T4): the main screen with the USB keyboard is one terminal
   and COM1 another, each with its own shell, prompt, current folder, programs, jobs and keys, so two people can use
   the OO-2 at once. What a program prints goes to its own terminal; what OODOS itself says goes to both. COM1 no

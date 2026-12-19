@@ -258,7 +258,7 @@ namespace
         return TITLE + "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 15\r\n"
+               "OOShell 16\r\n"
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     6      $10 Video      4\r\n"
