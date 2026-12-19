@@ -75,8 +75,20 @@ namespace
         unsigned cols = COLS, rows = 30;              // its size (2.12: the terminal's)
 
         Demo() : Demo(card_media(DFCARD)) {}
-        explicit Demo(std::shared_ptr<ooe::emu::MemoryMedia> m) : Boot(m), media(std::move(m))
+        /// (2.13) `sprites`: the card's text cursor and pointer left unused, as on a card without their bits: TERM.BIN's
+        /// h_cur and h_ptr cleared as its start has just set them (te_init, at t_size0).
+        explicit Demo(std::shared_ptr<ooe::emu::MemoryMedia> m, bool sprites = false) : Boot(m), media(std::move(m))
         {
+            if (sprites)
+            {
+                REQUIRE(rig.break_at_long("t_size0", ms(20000)));
+                for (const char *f : {"h_cur", "h_ptr"})
+                {
+                    const auto at = rig.label_long(f);
+                    REQUIRE(at.has_value());
+                    rig.poke_physical(*at, 0);
+                }
+            }
             REQUIRE(prompt(*this));
             kernel_handles = card().handles();
         }
@@ -377,6 +389,97 @@ namespace
         {
             const unsigned surf = card().peek(0x40) | card().peek(0x41) << 8;
             return rig.dp_read(VIDEO_MODULE, static_cast<uint16_t>(surf), image * 256, len);
+        }
+        /// (2.13, oodos#125 and #140) Whether OODOS has the card draw the text cursor and the mouse pointer (the card
+        /// has the feature bits, and TERM.BIN took them: its h_cur and h_ptr, bit 7), or draws them as sprites 1 and 0.
+        bool card_draws(const char *flag) const
+        {
+            auto &at = flags[flag];
+            if (!at)
+            {
+                const auto l = rig.label_long(flag);
+                REQUIRE(l.has_value());
+                at = *l;
+            }
+            return (rig.peek_physical(at) & 0x80) != 0;
+        }
+        mutable std::map<std::string, uint32_t> flags; // (their addresses, looked up once)
+        /// The text cursor, from wherever it is drawn: its cell's top left in pixels, shown or not, the cell's lines
+        /// its shape covers, and how it is coloured (`swapped`: the cell's colours swapped, the card's way; else `ink`,
+        /// the sprite's colour, a palette index).
+        struct Cursor
+        {
+            unsigned x = 0, y = 0;
+            bool shown = false, swapped = false;
+            unsigned ink = 0;
+            std::vector<unsigned> rows;
+        };
+        Cursor cursor() const
+        {
+            Cursor c;
+            if (card_draws("h_cur"))
+            {
+                const ooe::emu::DpCard &v = card();
+                const unsigned cw = v.peek(0x1A), ch = v.peek(0x1B), nrow = v.peek(0x1D);
+                const unsigned top = ch ? ((v.peek(0x17) | v.peek(0x18) << 8) / ch) : 0; // layer 0's top row (VSCROLL)
+                const unsigned cx = v.peek(0x74) | v.peek(0x75) << 8, cy = v.peek(0x76) | v.peek(0x77) << 8;
+                c.x = cx * cw;
+                c.y = nrow ? (cy + nrow - top % nrow) % nrow * ch : cy * ch;
+                c.shown = (v.peek(0x70) & 1) != 0;
+                c.swapped = (v.peek(0x70) & 4) == 0;
+                for (unsigned r = v.peek(0x72); r <= v.peek(0x73) && r < ch; ++r)
+                    c.rows.push_back(r);
+                return c;
+            }
+            const Sprite s = sprite(1);
+            c.x = s.x;
+            c.y = s.y;
+            c.shown = s.depth == 3;
+            const std::vector<uint8_t> img = sprite_image(s.image, 128);
+            for (unsigned r = 0; r < 16 && img.size() == 128; ++r)
+                if (img[r * 8])
+                {
+                    c.rows.push_back(r);
+                    c.ink = img[r * 8];
+                }
+            return c;
+        }
+        /// The mouse pointer, from wherever it is drawn: its place (the hotspot's) in pixels, shown or not, busy (the
+        /// hourglass) or not, its width, and its image's bytes (a byte a pixel; empty for the card's own arrow).
+        struct Pointer
+        {
+            unsigned x = 0, y = 0, width = 0;
+            bool shown = false, busy = false;
+            std::vector<uint8_t> image;
+        };
+        Pointer pointer() const
+        {
+            Pointer p;
+            if (card_draws("h_ptr"))
+            {
+                const ooe::emu::DpCard &v = card();
+                const uint16_t img = static_cast<uint16_t>(v.peek(0x38) | v.peek(0x39) << 8);
+                p.x = v.peek(0x32) | v.peek(0x33) << 8;
+                p.y = v.peek(0x34) | v.peek(0x35) << 8;
+                p.shown = (v.peek(0x30) & 1) != 0;
+                p.busy = img == 0x4D; // kernel.inc's K_H_PBUSY
+                p.width = 8;          // (the card's arrow)
+                if (const ooe::emu::DpCard::Handle *h = img ? v.handle(img) : nullptr)
+                {
+                    p.width = h->width;
+                    p.image = v.handle_read(img, 0, h->size);
+                }
+                return p;
+            }
+            const Sprite s = sprite(0);
+            p.shown = s.depth == 3;
+            p.busy = s.image != 0;
+            p.width = s.width;
+            p.x = s.x + (p.busy ? 7 : 0); // (the hourglass's middle at the place)
+            p.y = s.y + (p.busy ? 7 : 0);
+            if (p.busy)
+                p.image = sprite_image(s.image, 256);
+            return p;
         }
         /// The next frame the card draws, whole (640 x 480, a pixel a word).
         std::vector<uint32_t> frame()
@@ -680,8 +783,8 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     REQUIRE(m.row_has(2, "Untitled"));
     m.to(40, 15);
     const unsigned px = 40 * 8 + 4, py = 15 * 16 + 8;
-    REQUIRE(m.wait([&] { return m.sprite(0).x == px && m.sprite(0).y == py && m.sprite(0).depth == 3; }, 2000));
-    const Demo::Sprite c0 = m.sprite(1); // the cursor, where the edit box has it
+    REQUIRE(m.wait([&] { const auto p = m.pointer(); return p.x == px && p.y == py && p.shown; }, 2000));
+    const Demo::Cursor c0 = m.cursor(); // the cursor, where the edit box has it
 
     // File, Run ECHO: the screen given up, ECHO.816 run with the console's keys, the screen taken again.
     m.alt(U_F);
@@ -698,23 +801,23 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     // than a blink.
     const unsigned long t = m.now();
     const bool both = m.wait([&] {
-        const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
-        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
+        const Demo::Pointer p = m.pointer();
+        const Demo::Cursor c = m.cursor();
+        return p.x == px && p.y == py && p.shown && c.x == c0.x && c.y == c0.y && c.shown;
     }, 200);
-    const Demo::Sprite p = m.sprite(0), c = m.sprite(1);
+    const Demo::Pointer p = m.pointer();
+    const Demo::Cursor c = m.cursor();
     if (!both)
-        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
-                    m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
+        std::printf("  after %lu ms the pointer is at (%u, %u) shown %d, the cursor at (%u, %u) shown %d\n",
+                    m.now() - t, p.x, p.y, p.shown, c.x, c.y, c.shown);
     CHECK(both);
     CHECK(m.pixel(px + 1, py + 2, 0xFFF)); // the pointer: white inside its black edge
     CHECK(m.pixel(px, py + 2, 0x000));
     unsigned fg = (m.cell(c0.x / 8, c0.y / 16) >> 8) & 0x0F;
-    const std::vector<uint8_t> img = m.sprite_image(c.image, 128);
-    REQUIRE(img.size() == 128);
-    unsigned ink = 0;
-    for (uint8_t b : img)
-        ink = b ? b : ink;
-    CHECK(ink == (fg ? fg : 17)); // (black as the console's palette entry 17: 0 is clear)
+    if (m.card_draws("h_cur"))
+        CHECK(c.swapped); // (2.13) the card's: the cell's own colours swapped
+    else
+        CHECK(c.ink == (fg ? fg : 17)); // (black as the console's palette entry 17: 0 is clear)
 
     m.alt(U_X);
     REQUIRE(m.until("dfedit: done\r\n"));
@@ -739,12 +842,26 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     REQUIRE(m.row_has(4, "and after it."));
     m.rig.run_for(ms(300));
     auto tile = [&] { return static_cast<uint16_t>(m.card().peek(0x13) | m.card().peek(0x14) << 8); };
-    auto sprimg = [&] { return static_cast<uint16_t>(m.card().peek(0x40) | m.card().peek(0x41) << 8); };
+    // The pointer's and the cursor's images: the sprites' (2.12), or (2.13) the card's shape registers and the
+    // pointer's surface, if it names one.
+    auto images_now = [&] {
+        if (!m.card_draws("h_ptr"))
+        {
+            const uint16_t sprimg = static_cast<uint16_t>(m.card().peek(0x40) | m.card().peek(0x41) << 8);
+            return m.rig.dp_read(VIDEO_MODULE, sprimg, 0, 3 * 256);
+        }
+        std::vector<uint8_t> v = m.pointer().image;
+        for (unsigned r = 0x71; r <= 0x73; ++r) // (CURBLINK, CURTOP, CURBOT: not CURCTL, which blinks)
+            v.push_back(m.card().peek(r));
+        v.push_back(m.card().peek(0x38));
+        v.push_back(m.card().peek(0x39));
+        return v;
+    };
     const std::vector<uint8_t> cells = m.screen(30), font = m.rig.dp_read(VIDEO_MODULE, tile(), 0, 4096),
-                               images = m.rig.dp_read(VIDEO_MODULE, sprimg(), 0, 3 * 256);
+                               images = images_now();
     REQUIRE(cells.size() == 30 * COLS * 2);
     REQUIRE(font.size() == 4096);
-    REQUIRE(images.size() == 3 * 256);
+    REQUIRE(!images.empty());
     // (The program's font is the console's, as a text layer's font: character c's row r at c * 16 + r.)
     CHECK(font == m.rig.dp_read(VIDEO_MODULE, K_H_FONT, 0, 4096));
 
@@ -787,7 +904,7 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     }
     CHECK(after == cells);
     CHECK(m.rig.dp_read(VIDEO_MODULE, tile(), 0, 4096) == font);
-    CHECK(m.rig.dp_read(VIDEO_MODULE, sprimg(), 0, 3 * 256) == images);
+    CHECK(images_now() == images);
 
     m.alt(U_X);
     m.find("Save it?");
@@ -1099,12 +1216,12 @@ TEST(edit_takes_the_mouse_on_its_menus_its_text_and_a_dragged_selection)
     // and a click on File opens its menu.
     const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
     m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
-    const bool there = m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000);
-    const Demo::Sprite p = m.sprite(0);
+    const bool there = m.wait([&] { const auto p = m.pointer(); return p.x == fx && p.y == fy; }, 2000);
+    const Demo::Pointer p = m.pointer();
     if (!there)
         std::printf("  the pointer is at (%u, %u), not (%u, %u)\n", p.x, p.y, fx, fy);
     CHECK(there);
-    CHECK(p.depth == 3);
+    CHECK(p.shown);
     m.click();
     CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
     m.key(U_ESC);
@@ -1410,8 +1527,8 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     const unsigned no = m.col(buttons, " No ") + 1;
     const uint16_t no_cell = m.cell(no, buttons);
     CHECK(m.row_has(STATUS, "Loading..."));
-    CHECK(m.sprite(0).image == 0);
-    CHECK(m.sprite(0).width == 8);
+    CHECK(!m.pointer().busy);
+    CHECK(m.pointer().width == 8);
     // Over two seconds and more, not a cell above the status bar changes: nothing is drawn over the question.
     const std::vector<uint8_t> was = m.screen(STATUS);
     unsigned changed = 0;
@@ -1425,7 +1542,7 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     }
     CHECK(changed == 0);
     CHECK(m.cell(no, buttons) == no_cell);
-    CHECK(m.sprite(0).image == 0);
+    CHECK(!m.pointer().busy);
 
     // Yes: the tabs expanded as the file loads. Meanwhile the pointer is the hourglass (16 x 16, its image white and
     // black, not the arrow's) and the status bar says it is loading.
@@ -1433,14 +1550,14 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     m.key(U_ENTER);
     std::vector<uint8_t> glass; // the busy pointer's image, as first seen
     const bool loaded = m.wait([&] {
-        const Demo::Sprite p = m.sprite(0);
-        if (glass.empty() && p.image != 0 && p.width == 16 && m.row(STATUS).find("Loading...") != std::string::npos)
-            glass = m.sprite_image(p.image, 256);
+        const Demo::Pointer p = m.pointer();
+        if (glass.empty() && p.busy && p.width == 16 && m.row(STATUS).find("Loading...") != std::string::npos)
+            glass = p.image;
         return m.row(STATUS).find("Loading...") == std::string::npos;
     }, 30000);
     REQUIRE(loaded);
     m.took("tabs.txt loaded, from Yes", t);
-    REQUIRE(glass.size() == 256);
+    REQUIRE(glass.size() >= 256);
     // An hourglass: full across at the top and the foot, narrow at the waist (clear at its sides, drawn in its middle).
     for (unsigned x = 0; x < 16; ++x)
     {
@@ -1462,8 +1579,8 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     m.with(U_LCTRL, U_HOME);
     CHECK(m.row_has(STATUS, "Line:    1  Col:   1"));
     CHECK(m.row_lacks(STATUS, "Busy"));
-    CHECK(m.sprite(0).image == 0);
-    CHECK(m.sprite(0).width == 8);
+    CHECK(!m.pointer().busy);
+    CHECK(m.pointer().width == 8);
 
     m.alt(U_X);
     REQUIRE(prompt(m));
@@ -1481,28 +1598,40 @@ TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_i
     m.key(0x51);
     REQUIRE(m.row_has(status, "Line:    2"));
     const unsigned cx = m.col(first + 1, "D-Flat"), cy = first + 1;
-    REQUIRE(m.wait([&] { return m.sprite(1).x == cx * 8 && m.sprite(1).y == cy * 16; }, 2000));
-    // The rows its shape covers: its image's rows that are drawn.
-    const std::vector<uint8_t> img = m.sprite_image(m.sprite(1).image, 128);
-    REQUIRE(img.size() == 128);
-    std::vector<unsigned> rows;
-    for (unsigned r = 0; r < 16; ++r)
-        if (img[r * 8])
-            rows.push_back(r);
+    REQUIRE(m.wait([&] { const auto c = m.cursor(); return c.x == cx * 8 && c.y == cy * 16; }, 2000));
+    // The rows its shape covers.
+    const std::vector<unsigned> rows = m.cursor().rows;
     REQUIRE(!rows.empty());
 
     // Frames a little under half a blink apart, over two blinks: in one at least, every pixel of those rows of the cell
-    // differs from the cell's background (the cursor, seen); in one at least, some do and some don't (the "D", seen).
+    // differs from the cell's background (the sprite's cursor, seen), or (2.13) from the same pixel in another frame
+    // (the card's, the cell's colours swapped, seen); in one at least, some differ from the background and some don't
+    // (the "D", seen).
     bool cursor = false, character = false;
+    const bool swapped = m.cursor().swapped;
+    std::vector<std::vector<uint32_t>> seen;
     for (int i = 0; i < 7; ++i)
     {
         const std::vector<uint32_t> f = m.frame();
         const uint32_t bg = f[(cy * 16) * 640 + cx * 8]; // (the cell's top row: blank in the font, and no cursor)
         unsigned ink = 0, all = 0;
+        std::vector<uint32_t> px;
         for (unsigned r : rows)
             for (unsigned x = 0; x < 8; ++x, ++all)
-                ink += f[(cy * 16 + r) * 640 + cx * 8 + x] != bg;
-        cursor = cursor || ink == all;
+            {
+                px.push_back(f[(cy * 16 + r) * 640 + cx * 8 + x]);
+                ink += px.back() != bg;
+            }
+        if (!swapped)
+            cursor = cursor || ink == all;
+        for (const std::vector<uint32_t> &o : seen)
+        {
+            unsigned diff = 0;
+            for (size_t k = 0; k < px.size(); ++k)
+                diff += px[k] != o[k];
+            cursor = cursor || (swapped && diff == all);
+        }
+        seen.push_back(px);
         character = character || (ink > 0 && ink < all);
         m.rig.run_for(ms(90));
     }
@@ -1515,15 +1644,32 @@ TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_i
     REQUIRE(m.row_has(status, "OVER"));
     std::vector<unsigned> over;
     REQUIRE(m.wait([&] {
-        const std::vector<uint8_t> u = m.sprite_image(m.sprite(1).image, 128);
-        over.clear();
-        for (unsigned r = 0; r < 16 && u.size() == 128; ++r)
-            if (u[r * 8])
-                over.push_back(r);
+        over = m.cursor().rows;
         return over != rows;
     }, 2000));
     CHECK((!over.empty() && over.front() > rows.front() && over.back() == 15));
 
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+}
+
+// Guards the sprites' cursor and pointer on a card that doesn't draw them itself (2.13, oodos#125 and #140: the
+// terminal falls back to 2.12's sprites without the card's feature bits): EDIT's cursor is sprite 1 on its cell, in
+// its shape's rows, the card's own cursor and pointer unused; the pointer is sprite 0, where the mouse is.
+TEST(edit_shows_its_cursor_and_pointer_as_sprites_on_a_card_that_doesnt_draw_them)
+{
+    Demo m(card_media(DFCARD), true);
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    REQUIRE(!m.card_draws("h_cur"));
+    REQUIRE(!m.card_draws("h_ptr"));
+    REQUIRE(m.wait([&] { const auto c = m.sprite(1); return c.depth == 3 && c.y == first * 16; }, 2000));
+    CHECK(!m.cursor().rows.empty());
+    CHECK((m.card().peek(0x70) & 1) == 0); // CURCTL: the card's cursor hidden
+    const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
+    m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
+    REQUIRE(m.wait([&] { const auto p = m.sprite(0); return p.x == fx && p.y == fy && p.depth == 3; }, 2000));
+    CHECK((m.card().peek(0x30) & 1) == 0); // PTRCTL: the card's pointer hidden
     m.alt(U_X);
     REQUIRE(prompt(m));
 }
@@ -1539,7 +1685,7 @@ TEST(edit_takes_a_quick_click_whose_press_and_release_come_together)
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
     m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
-    REQUIRE(m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000));
+    REQUIRE(m.wait([&] { const auto p = m.pointer(); return p.x == fx && p.y == fy; }, 2000));
     m.usb().mouse_buttons(1);
     m.rig.run_for(us(100)); // (enough for the kernel's handler to read the press; far less than a pass)
     m.usb().mouse_buttons(0);
@@ -1561,7 +1707,7 @@ TEST(edit_takes_a_click_whose_press_and_release_are_given_back_to_back)
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     const unsigned fx = m.col(1, "File") * 8 + 4, fy = 1 * 16 + 8;
     m.usb().mouse_to(static_cast<int>(fx), static_cast<int>(fy));
-    REQUIRE(m.wait([&] { return m.sprite(0).x == fx && m.sprite(0).y == fy; }, 2000));
+    REQUIRE(m.wait([&] { const auto p = m.pointer(); return p.x == fx && p.y == fy; }, 2000));
     m.usb().mouse_buttons(1);
     m.usb().mouse_buttons(0);
     CHECK(m.find("Open...", 2) < m.find("Save as...", 2));
@@ -3510,7 +3656,7 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
     const auto cur = m.rig.label_long("k_cur");
     REQUIRE(cur.has_value());
     unsigned idle = 0, samples = 0, blinks = 0, ticks = 0;
-    unsigned depth = m.sprite(1).depth;
+    bool depth = m.cursor().shown;
     std::string clock = m.row(status).substr(COLS - 8);
     for (unsigned t = 0; t < 2000; t += 10)
     {
@@ -3520,7 +3666,7 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
             ++samples;
             idle += m.word(*cur) == 0;
         }
-        const unsigned d = m.sprite(1).depth;
+        const bool d = m.cursor().shown;
         blinks += d != depth;
         depth = d;
         const std::string c = m.row(status).substr(COLS - 8);
@@ -3551,10 +3697,10 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     const double hz = static_cast<double>(m.rig.cpu_hz());
-    // The cursor's column, from the sprite: shown (depth 3) on the first file row, or -1.
+    // The cursor's column, from wherever it is drawn (2.13: the card): shown on the first file row, or -1.
     auto cursor_col = [&]() -> int {
-        const Demo::Sprite c = m.sprite(1);
-        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
+        const Demo::Cursor c = m.cursor();
+        return c.shown && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
     };
     m.rig.run_for(ms(500));
     REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
@@ -3658,8 +3804,8 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
     const double hz = static_cast<double>(m.rig.cpu_hz());
     auto now_ms = [&] { return static_cast<double>(m.rig.cycles()) * 1000.0 / hz; };
     auto cursor_col = [&]() -> int {
-        const Demo::Sprite c = m.sprite(1);
-        return c.depth == 3 && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
+        const Demo::Cursor c = m.cursor();
+        return c.shown && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
     };
     // The clock's colon, which it shows and hides by turns, one each CLOCKTICK ("12:34pm").
     auto colon = [&]() -> char {
