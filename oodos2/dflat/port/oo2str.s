@@ -110,39 +110,42 @@ _dfp_linelength:
 ; int dfp_cells(int *ln, const unsigned char *s, int attr): ln in A and X, s at 4,s, attr at 8,s; video.c's wputs's
 ; line: s's characters as cells at ln, each the character or'ed with attr (the colour, in the high byte), a 137 or 140
 ; (D-Flat's tab and form feed marks) as a space, up to s's 0 or a colour code (174 or 175), which is left for wputs. The
-; cells written returned.
+; cells written returned. (oodos#144) The four are all 137 or more, so a character below that (all of plain text) is
+; told from them by one compare, and the cell stored by its index: 42 cycles a cell, where four compares and the cells'
+; pointer moved by an add took 63.
 _dfp_cells:
         sta     r0              ; ln
         stx     r0+2
         lda     4,s
-        sta     r1              ; s
+        sta     r1              ; s, moved on a character at a time (a string never crosses a bank)
         lda     6,s
         sta     r1+2
         lda     8,s
         sta     r2              ; attr
-        ldy     #0
-@next:  lda     [r1],y
+        ldy     #0              ; the next cell's offset
+@next:  lda     [r1]
         and     #$00FF
         beq     @end
+        cmp     #137
+        bcs     @high
+@put:   ora     r2
+        sta     [r0],y
+        inc     r1
+        iny
+        iny
+        bra     @next
+@high:  beq     @space          ; 137
+        cmp     #140
+        beq     @space
         cmp     #174
         beq     @end
         cmp     #175
-        beq     @end
-        cmp     #137
-        beq     @space
-        cmp     #140
         bne     @put
-@space: lda     #' '
-@put:   ora     r2
-        sta     [r0]
-        lda     r0
-        clc
-        adc     #2
-        sta     r0
-        iny
-        bra     @next
 @end:   tya
+        lsr     a
         rtl
+@space: lda     #' '
+        bra     @put
 
 ; void dfp_addwords(unsigned *p, unsigned n, int v): p in A and X, n at 4,s, v at 6,s; v added to each of the n words
 ; at p. (oodos#146) editbox.c's ModTextPointers: every later line's offset moved by each key typed or taken away, 600
