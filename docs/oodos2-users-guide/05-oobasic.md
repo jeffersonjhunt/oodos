@@ -68,8 +68,8 @@ OOBASIC works in one of two modes, chosen as it starts:
 - **Its own screen,** when the display is free: the VGA screen and the USB keyboard, as GW-BASIC on a PC has them, with
   the full-screen editor, the function keys' line, colours, graphics and sound. A terminal on COM1 shows nothing
   meanwhile.
-- **The console,** when there is no video card or another program holds the display: OOBASIC reads and writes as any
-  program does, on COM1 and the console's screen. A line is typed and corrected with Backspace, ^U and ^X, and PRINT's
+- **The console,** when there is no video card, another program holds the display, or it runs on COM1: OOBASIC
+  reads and writes as any program does, on the terminal it was started on. A line is typed and corrected with Backspace, ^U and ^X, and PRINT's
   output is plain text.
 
 In the console, what needs the screen or its keyboard is `Advanced feature`: SCREEN, COLOR, CLS, LOCATE, WIDTH, KEY,

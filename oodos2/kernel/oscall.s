@@ -678,7 +678,8 @@ cd_end:
 ; CON_IN: wait for a key, with interrupts on; A the character (0-255). A Break while it waits ends the program.
 ; (P3: hw/future/sched.md, sections 5 and 7) The wait is a sleep: on the key queue (WQ_KEY; kbd.s's kq_put wakes it)
 ; for the foreground; from the background, until the caller is made the foreground (WQ_FG, question 3 (a)). Woken, the
-; call starts again (os_wait), so a Break or a kill meanwhile ends the program.
+; call starts again (os_wait), so a Break or a kill meanwhile ends the program. (2.13, oodos issue 95) Its own
+; terminal's keys (PR_TERM), and its terminal's foreground (PF_FG).
 con_in:
         .a16
         .i16
@@ -687,8 +688,9 @@ con_in:
         beq     :+
         jmp     cf_get
 :       cli
-        cpx     k_fg
-        beq     :+
+        lda     a:PR_FLAGS,x
+        and     #PF_FG
+        bne     :+
         lda     #WQ_FG
         jmp     os_wait
 :       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
@@ -696,6 +698,7 @@ con_in:
         ldy     #1                     ; (2.12, CNM_SIZE) a size report's byte before the keys (console.s)
         jsr     cz_byte
         bcs     :+
+        jsr     c_term
         jsr     k_key
 :       A16
         bcs     @got
@@ -713,8 +716,9 @@ con_fg:
         ldx     K_CUR
         lda     a:PR_STDIN,x
         bne     :+
-        cpx     k_fg
-        bne     kp_wait
+        lda     a:PR_FLAGS,x           ; ((2.13) its terminal's foreground)
+        and     #PF_FG
+        beq     kp_wait
 :       lda     #0
         clc
         rts
@@ -782,19 +786,33 @@ con_status:
         lda     #1                     ; (P8) from a file: a byte, or $1A at its end, is always there
         clc
         rts
-@con:   cpx     k_fg
+@con:   lda     a:PR_FLAGS,x           ; ((2.13) its terminal's foreground, and its terminal's keys)
+        and     #PF_FG
         clc
-        bne     @say
+        beq     @say
         jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
         A8
         ldy     #0                     ; (2.12, CNM_SIZE) a size report waiting is a key waiting
         jsr     cz_byte
         bcs     :+
+        jsr     c_term
         jsr     k_keyhit
 :       A16
 @say:   lda     #0
         rol     a                      ; the carry: 1 if a key is waiting
         clc
+        rts
+
+; c_term: (2.13, oodos issue 95) Y the caller's terminal (K_CUR's PR_TERM), for k_key and k_keyhit. A8 XY16; A changed.
+c_term:
+        .a8
+        .i16
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        A16
+        and     #$00FF
+        tay
+        A8
         rts
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
@@ -1053,8 +1071,11 @@ prog_end:
         lda     K_PROG                 ; (P6b) a sleep lock still held (the file lock, the console lock; P6c, a card's,
         cmp     fk_own                 ;   the FLOAD lock): every one is dropped before a call returns, and an end is
         beq     @slock                 ;   acted on only there, so the kernel's own bug: said and halted (FK_LOCK)
-        cmp     cl_own
+        cmp     cl_own                 ; ((2.13, oodos issue 95) each terminal's console lock)
         beq     @slock
+        cmp     cl_own + SL_SIZE * T_COM1
+        beq     @slock
+        .assert K_TERMS = 2, error, "prog_end: each terminal's console lock"
         cmp     vd_lk
         beq     @slock
         cmp     sn_lk
@@ -1296,7 +1317,7 @@ trap_k:
         txa
         jmp     fault
 
-; brk_idle: from the kernel's console (boot.s's k_console), k_brk set and no program running. The keys typed ahead
+; brk_idle: from the kernel's console (sys_start's, terminal 0 without a shell), k_brk set and no program has its console. The keys typed ahead
 ; thrown away; the first Break said; a second within BREAK_MS leaves to the ROM's monitor (k_leave). A, X and Y
 ; changed.
 brk_idle:

@@ -1,5 +1,7 @@
 ; kbd.s: the console's input (S4's P9, hw/future/s-usbkbd.md): the USB card's keyboard and COM1, each on its
-; interrupt by S3's dispatcher, feeding one key queue that CON_IN, CON_STATUS and the idle loop read.
+; interrupt by S3's dispatcher, (2.13, oodos issue 95) each feeding its own terminal's key queue: the USB keyboard
+; terminal 0's (the main screen's), COM1 its own terminal's (T_COM1), which CON_IN, CON_STATUS and the kernel's
+; console read for the caller's terminal (PR_TERM; k_key's and k_keyhit's Y).
 ;
 ; A register driver (D5): kbd_init registers two handlers, one an ID.
 ;
@@ -17,7 +19,7 @@
 ;     counted and said as one no driver claims (irq.s's irq_count), as S3 did for the whole card; one still held
 ;     after that is irq.s's stuck card.
 ;
-; The queue (PROPOSED, s-usbkbd.md): KQ_SIZE bytes, both sources' keys in the order they came; the interrupt
+; A queue (PROPOSED, s-usbkbd.md): KQ_SIZE bytes, (2.13) its source's keys in the order they came; the interrupt
 ; handlers put, the main line (CON_IN, CON_STATUS, the idle loop) takes. (P3) A put wakes whoever sleeps for a key
 ; (sched.s's k_keywake: CON_IN's foreground, the kernel's console). kq_head and kq_tail are bytes that only
 ; count up (put and taken), so their difference is the keys waiting and neither side writes the other's; no
@@ -51,10 +53,12 @@
 
         .include "kernel.inc"
 
+KB_SEQ          = 16                   ; (2.13) kb_seq's room: an answer of TERM.BIN's (t_ans), ESC [ 8 ; rows ; cols t
+
         .bss
-kq_buf:         .res    KQ_SIZE        ; the keys
-kq_head:        .res    1              ; keys put, counting up (mod 256): the next one's slot, masked
-kq_tail:        .res    1              ; keys taken, likewise
+kq_head:        .res    K_TERMS        ; keys put, counting up (mod 256): the next one's slot, masked; (2.13) a
+                                       ;   terminal each, terminal 0's (the USB keyboard's) first
+kq_tail:        .res    K_TERMS        ; keys taken, likewise
 k_klost:        .res    2              ; keys dropped for a full queue; stops at $FFFF
 kb_have:        .res    1              ; KB_ bits: the sources there
 kb_on:          .res    1              ; KB_ bits: the sources on their interrupt
@@ -67,7 +71,12 @@ kb_rep:         .res    1              ;   the key the card repeats (the last pr
 kb_u:           .res    1              ;   kb_event's usage
 kb_i:           .res    2              ;   an editing key's index in kb_ktab
 kb_sn:          .res    2              ;   the sequence's length
-kb_seq:         .res    8              ;   the sequence: at most ESC [ 6 ; 1 6 ~
+kb_seq:         .res    KB_SEQ         ;   the sequence: at most ESC [ 6 ; 1 6 ~; (2.13) or an answer (kq_ans)
+
+        .segment "FARBSS": far
+kq_buf:         .res    KQ_SIZE * K_TERMS ; (2.13) the keys: each terminal's KQ_SIZE (kq_at)
+
+        .bss
 
         .code
         .a8
@@ -217,16 +226,18 @@ ser_serve:
 kb_com1:
         .a8
         .i16
-@next:  lda     kq_head
+        phy
+        ldy     #T_COM1                ; (2.13) COM1's terminal's queue
+@next:  lda     kq_head + T_COM1
         sec
-        sbc     kq_tail
+        sbc     kq_tail + T_COM1
         cmp     #KQ_SIZE
         bcs     @full
         lda     f:COM1 + UART_LSR
         and     #UART_LSR_DR
         beq     @done
         lda     f:COM1 + UART_RBR
-        jsr     kq_put
+        jsr     kq_putt
         bra     @next
 @full:  lda     c1_ier                 ; (P6b: the transmit ring's bit kept)
         and     #<~UART_IER_DATA
@@ -234,7 +245,8 @@ kb_com1:
         sta     f:COM1 + UART_IER      ; (the line let go: the bytes wait in the FIFO)
         lda     #KB_COM1
         tsb     kb_held
-@done:  rts
+@done:  ply
+        rts
 
 ; kb_usb: the card's pass: ISR cleared (1s written back, before anything is read: an event after it interrupts
 ; again); (2.10) the mouse's wheel for the scrollback, when no owner's events take the mouse (kb_mouse); (S12a) while
@@ -639,8 +651,8 @@ kb_want:
 @no:    clc
         rts
 
-; kq_putn: kb_sn bytes of kb_seq into the queue, all of them, or (no room for all) none and one key counted lost.
-; Interrupts off. A, X and Y changed.
+; kq_putn: kb_sn bytes of kb_seq into terminal 0's queue (the USB keyboard's; (2.13) and TERM.BIN's answers, kq_ans),
+; all of them, or (no room for all) none and one key counted lost. Interrupts off. A, X and Y changed.
 kq_putn:
         .a8
         .i16
@@ -653,12 +665,12 @@ kq_putn:
         bcs     @full
         ldy     #0
 :       A16
-        lda     kq_head
+        lda     kq_head                ; (the next terminal's above it: masked off)
         and     #KQ_SIZE - 1
         tax
         A8
         lda     kb_seq,y
-        sta     kq_buf,x
+        sta     f:kq_buf,x
         inc     kq_head                ; each put after it is in its slot: the taker reads kq_head first
         iny
         cpy     kb_sn
@@ -672,25 +684,32 @@ kq_putn:
 :       A8
         rts
 
-; kq_put: A into the queue; dropped and counted if it is full. Only with interrupts off (a handler, or kb_poll).
-; A and X changed.
+; kq_put: A into terminal 0's queue (the USB keyboard's); (2.13) kq_putt: into terminal Y's (16 bits). Dropped and
+; counted if it is full. Only with interrupts off (a handler, or kb_poll). A and X changed; Y kept.
 kq_put:
         .a8
         .i16
+        phy
+        ldy     #0
+        jsr     kq_putt
+        ply
+        rts
+kq_putt:
+        .a8
+        .i16
         pha
-        lda     kq_head
+        lda     kq_head,y
         sec
-        sbc     kq_tail
+        sbc     kq_tail,y
         cmp     #KQ_SIZE
         bcs     @full
-        A16
-        lda     kq_head                ; (kq_tail above it: masked off)
-        and     #KQ_SIZE - 1
-        tax
-        A8
+        lda     kq_head,y
+        jsr     kq_at
         pla
-        sta     kq_buf,x
-        inc     kq_head                ; put after the key is in its slot: the taker reads kq_head first
+        sta     f:kq_buf,x
+        lda     kq_head,y
+        inc     a
+        sta     kq_head,y              ; put after the key is in its slot: the taker reads kq_head first
         jmp     k_keywake              ; (P3) whoever sleeps for a key woken (sched.s)
 @full:  pla
         A16
@@ -702,23 +721,61 @@ kq_put:
         rts
         .assert KQ_SIZE <= 128 && (KQ_SIZE & (KQ_SIZE - 1)) = 0, error, "kq_put: KQ_SIZE a power of 2, 128 at most"
 
+; kq_at: (2.13) X the slot in kq_buf of terminal Y's (16 bits) count A (8 bits: its head or its tail): Y x KQ_SIZE + A
+; mod KQ_SIZE, made without a variable, so a handler and the main line may both use it. A changed; Y kept.
+kq_at:
+        .a8
+        .i16
+        and     #KQ_SIZE - 1
+        xba                            ; (the count, the high byte's for now)
+        tya
+        lsr     a                      ; Y x 128's high byte; its low byte's bit 7 in the carry
+        xba
+        bcc     :+
+        ora     #$80
+:       tax                            ; (all 16 bits: X is 16)
+        rts
+        .assert KQ_SIZE = 128, error, "kq_at: Y x KQ_SIZE as Y x 128"
+
+; kq_ans: (2.13, oodos issue 95) TERM.BIN's answer (group 3 of the escape codes), t_ansn bytes of t_ans, put into
+; terminal 0's queue whole as kq_putn puts a key's sequence. From the main line (TERM.BIN, by its KCALL of the far
+; stub console.s's kt_kq_ans). A, X and Y changed.
+kq_ans:
+        .a8
+        .i16
+        ILOCK   kbd
+        lda     f:t_ansn
+        sta     kb_sn
+        stz     kb_sn + 1
+        ldx     #0
+:       cpx     kb_sn
+        bcs     :+
+        lda     f:t_ans,x
+        sta     kb_seq,x
+        inx
+        bra     :-
+:       jsr     kq_putn
+        IUNLOCK kbd
+        rts
+
 ; --- taking keys (the main line) ---------------------------------------------------------------------------------
-; k_key: carry set and A the next key (8 bits), taken; carry clear, none waiting. X and Y kept.
+; k_key: carry set and A the next key (8 bits) of (2.13) terminal Y's (16 bits) queue, taken; carry clear, none
+; waiting. X and Y kept.
 k_key:
         .a8
         .i16
         jsr     kb_poll
-        lda     kq_tail
-        cmp     kq_head
+        lda     kq_tail,y
+        cmp     kq_head,y
         beq     @none
         phx
-        A16
-        lda     kq_tail                ; (kq_head above it: masked off)
-        and     #KQ_SIZE - 1
-        tax
-        A8
-        lda     kq_buf,x
-        inc     kq_tail                ; taken after it is read: the slot is the putter's again
+        jsr     kq_at
+        lda     f:kq_buf,x
+        pha
+        lda     kq_tail,y
+        inc     a
+        sta     kq_tail,y              ; taken after it is read: the slot is the putter's again
+        pla
         plx
         pha
         lda     kb_held
@@ -730,8 +787,8 @@ k_key:
 @none:  clc
         rts
 
-; k_kflush: (S8) the keys waiting thrown away (a Break's: S4's P5, hw/future/s8-shell.md), COM1's interrupt back on
-; if a full queue had held it. A changed; X and Y kept.
+; k_kflush: (S8) the keys waiting thrown away (a Break's: S4's P5, hw/future/s8-shell.md): (2.13) terminal 0's, the
+; USB keyboard's, Break's own. A changed; X and Y kept.
 k_kflush:
         .a8
         .i16
@@ -739,10 +796,7 @@ k_kflush:
         lda     kq_head
         sta     kq_tail
         IUNLOCK kbd
-        lda     kb_held
-        beq     :+
-        jsr     kb_resume
-:       rts
+        rts
 
 ; kb_resume: kb_held cleared and, if COM1 is on its interrupt, its receive interrupt turned on again (what waited in
 ; its FIFO then comes in). A changed.
@@ -761,13 +815,13 @@ kb_resume:
 :       IUNLOCK kbd
         rts
 
-; k_keyhit: carry set if a key is waiting; it stays in the queue. A changed; X and Y kept.
+; k_keyhit: carry set if a key is waiting in (2.13) terminal Y's queue; it stays there. A changed; X and Y kept.
 k_keyhit:
         .a8
         .i16
         jsr     kb_poll
-        lda     kq_tail
-        cmp     kq_head
+        lda     kq_tail,y
+        cmp     kq_head,y
         beq     :+
         sec
         rts
@@ -867,6 +921,6 @@ sb_ktab:        .byte   $4B
                 .word   .loword(-1)    ; Down
 SB_KEYS         = (* - sb_ktab) / 3
 sb_kdel         = sb_ktab + 1
-s_keys:         .byte   "Keys: COM1", 0
-s_usb:          .byte   " and the USB keyboard, by their interrupts, into one queue", $0D, $0A, 0
+s_keys:         .byte   "Keys: COM1", 0        ; (2.13: each its own terminal's)
+s_usb:          .byte   " and the USB keyboard, by their interrupts, each to its terminal", $0D, $0A, 0
 s_nousb:        .byte   " (no USB card: its ID isn't $B2 to $BF)", $0D, $0A, 0

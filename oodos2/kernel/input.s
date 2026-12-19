@@ -587,7 +587,11 @@ in_end:
 in_open:
         .a16
         .i16
-        bit     #$FFFF ^ (INK_ALL | INO_TAKE)
+        jsr     k_oncom                ; (2.13, oodos issue 95; the owner, 2026-12-19) the main screen's terminals' alone:
+        bcc     :+                     ;   E_UNSUPP on COM1's, the sound card's events too
+        lda     #E_UNSUPP
+        rts
+:       bit     #$FFFF ^ (INK_ALL | INO_TAKE)
         beq     :+
         lda     #E_BADARG
         sec

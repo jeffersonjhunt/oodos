@@ -62,7 +62,14 @@ namespace
         uint16_t text = 0; // HELP's text surface
         int px = 320, py = 240;
 
-        Help() : Boot(card_media(HELPCARD)) { REQUIRE(prompt(*this)); }
+        /// (2.13, oodos#95) HELP's full screen is the main screen's: typed on the USB keyboard at its shell, its
+        /// prompt read there.
+        Help() : Boot(card_media(HELPCARD))
+        {
+            REQUIRE(prompt(*this));
+            main_screen = true;
+            REQUIRE(screen_ready(*this));
+        }
 
         ooe::emu::DpCard &card() const
         {
@@ -85,7 +92,7 @@ namespace
         unsigned cols() const { return card().peek(0x1C); }
         unsigned rows() const { return card().peek(0x1D); }
 
-        /// `line` typed at the prompt on COM1, then until HELP holds the screen and row 0 holds `row0`; how long it
+        /// `line` typed at the prompt (the main screen's), then until HELP holds the screen and row 0 holds `row0`; how long it
         /// took said.
         void start(const std::string &line, const std::string &row0)
         {

@@ -138,12 +138,19 @@ namespace
         return out;
     }
 
-    /// The kit booted from progcard.img to the shell's prompt.
+    /// The kit booted from progcard.img to the shell's prompt: COM1's, or with `screen` (2.13, oodos#95) the main
+    /// screen's, typed on the USB keyboard and read from the screen. (The console's font is the main screen's
+    /// terminal's: CON_FONT and the display are refused on COM1's.)
     struct Apps : Boot
     {
-        Apps() : Boot(card_media(PROGCARD))
+        explicit Apps(bool screen = false) : Boot(card_media(PROGCARD))
         {
             REQUIRE(prompt(*this));
+            if (screen)
+            {
+                main_screen = screen_log = true;
+                REQUIRE(screen_ready(*this));
+            }
             kernel_handles = card().handles();
         }
         /// The handles the kernel holds on the video card with the shell at its prompt (the console's own): a program
@@ -163,6 +170,24 @@ namespace
             REQUIRE(prompt(*this));
             return out;
         }
+        /// (2.13) `line` typed at the main screen's prompt (FONT family: the console's font is its terminal's), from a
+        /// test on COM1's: the screen cleared first, and what it shows until the prompt again.
+        std::string screen_run(const std::string &line)
+        {
+            main_screen = true;
+            if (!ready)
+                REQUIRE(screen_ready(*this));
+            ready = true;
+            usb_command(*this, line);
+            const std::string o = screen_prompt(*this);
+            REQUIRE(!o.empty());
+            main_screen = false;
+            out.clear();
+            seen = 0;
+            rig.take_output();
+            return o;
+        }
+        bool ready = false;
         /// A few frames on, so the frame shows what the last vertical blank latched.
         void frames()
         {
@@ -272,7 +297,7 @@ TEST(the_cache_keeps_its_budget_giving_up_the_font_opened_least_recently)
 // and nothing is refused while an unused font's room is there. Guards the cache holding memory a program needs.
 TEST(the_cache_gives_way_to_a_programs_vid_alloc_but_not_a_font_in_use)
 {
-    Apps m;
+    Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     const std::string o = m.run("FNTT room");
     CHECK(has(o, "fntt: held 513 8 16 0 0 Spleen"));
     CHECK(has(o, "fntt: held 514 8 16 1 0 VGA"));
@@ -314,7 +339,7 @@ TEST(a_bad_font_file_is_refused_with_e_badfont_and_a_wide_one_with_e_unsupp)
 // built-in back. Guards the console's font lost at a program's end, and a cell's rows misplaced.
 TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 {
-    Apps m;
+    Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     std::string o = m.run("FONT Gohufont"); // its tallest 8 wide: 8x14
     CHECK(lacks(o, "FONT: "));
     m.frames();
@@ -344,7 +369,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 
     command(m, "VIDT exit");
     REQUIRE(m.until("vidt: held "));
-    m.rig.type("x");
+    REQUIRE(m.rig.type_usb("x"));
     REQUIRE(m.until("VIDT: exit code 5\r\n"));
     REQUIRE(prompt(m));
     m.frames();
@@ -374,7 +399,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 // far down, which lost the top row and left a blank row above the prompt.
 TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
 {
-    Apps m;
+    Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     m.frames();
     const std::vector<std::string> before = m.screen();
     size_t at = before.size(); // the prompt's row, FONT's line once it is typed
@@ -414,7 +439,7 @@ TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
 // it in 8 x 16 cells, and cells written at the old pitch.
 TEST(con_font_sets_a_font_of_any_cell_and_a_program_is_told_the_new_size)
 {
-    Apps m;
+    Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     const std::string o = m.run("FNTT size");
     const unsigned cols = 640 / 6, rows = 480 / 11;
     const std::string now = std::to_string(cols) + " " + std::to_string(rows);
@@ -447,7 +472,7 @@ TEST(con_font_sets_a_font_of_any_cell_and_a_program_is_told_the_new_size)
 // and so is a font as a tile layer's tiles.
 TEST(an_open_font_draws_text_and_is_a_layers_tile_and_one_not_open_is_refused)
 {
-    Apps m;
+    Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     command(m, "FNTT text");
     REQUIRE(m.until("fntt: drawn\r\n"));
     CHECK(has(m.out, "fntt: draw 0"));
@@ -466,7 +491,7 @@ TEST(an_open_font_draws_text_and_is_a_layers_tile_and_one_not_open_is_refused)
             wrong += px[x] != ((font['A' * 16 + y] & (0x80 >> x)) ? 1 : 0);
     }
     CHECK(wrong == 0);
-    m.rig.type("x");
+    REQUIRE(m.rig.type_usb("x"));
     REQUIRE(m.until("fntt: done\r\n"));
     CHECK(has(m.out, "fntt: draw closed 4"));
     CHECK(has(m.out, "fntt: layer closed 4"));
@@ -501,7 +526,7 @@ TEST(font_p_preloads_font_c_sets_the_budget_and_the_list_marks_the_card)
 // before's fonts under a shorter last page.
 TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
 {
-    Apps m;
+    Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     command(m, "FONTS");
     for (int i = 0; i < 400 && m.card().peek(0x10) != VLT_BITMAP640; ++i)
         m.rig.run_for(ms(10));
@@ -543,8 +568,8 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
             const std::vector<uint8_t> below = m.card().handle_read(VID_SURF_FIRST, y * W, (480 - 24 - y) * W);
             CHECK(below == std::vector<uint8_t>(below.size(), 0));
         }
-        m.rig.type("x");
-        back = m.until(PROMPT, 5000);
+        REQUIRE(m.rig.type_usb("x"));
+        back = !screen_prompt(m, 5000).empty();
         CHECK(back == (page == pages));
     }
     REQUIRE(back);
@@ -639,7 +664,7 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     CHECK(has(o, "Installed My Font 8x16"));
     o = m.run("FONT");
     CHECK(o.find("My Font   8x16") != std::string::npos);
-    o = m.run("FONT My Font");
+    o = m.screen_run("FONT My Font");
     CHECK(lacks(o, "FONT: "));
     m.frames();
     CHECK(m.tile(0) == 0x201);
@@ -661,16 +686,16 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
 
     // Once the console has another font: replaced by another file (the next open reads it, not the copy on the card),
     // then the size removed, then the family.
-    o = m.run("FONT OO Term");
+    o = m.screen_run("FONT OO Term");
     o = m.run("FONT -I SYSTEM:/System/Fonts/VGA/8x16.PSF My Font");
     CHECK(has(o, "Installed My Font 8x16"));
-    o = m.run("FONT My Font");
+    o = m.screen_run("FONT My Font");
     m.frames();
     CHECK(m.card().handle_read(m.tile(0), 0, 4096) == card_font("VGA/8x16.PSF"));
-    o = m.run("FONT OO Term");
+    o = m.screen_run("FONT OO Term");
     o = m.run("FONT -R My Font 8x16");
     CHECK(has(o, "Removed My Font 8x16"));
-    o = m.run("FONT My Font");
+    o = m.screen_run("FONT My Font");
     CHECK(has(o, "FONT: My Font 8x16: not installed (FONT lists the fonts)"));
     o = m.run("FONT -R My Font");
     CHECK(has(o, "Removed My Font"));
@@ -723,7 +748,7 @@ TEST(font_r_s_in_use_refusal_fits_80_columns_with_the_longest_family)
     const std::string fam(31, 'W');
     std::string o = m.run("MKDIR SYSTEM:/System/Fonts/" + fam);
     o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF SYSTEM:/System/Fonts/" + fam);
-    o = m.run("FONT " + fam);
+    o = m.screen_run("FONT " + fam);
     CHECK(lacks(o, "FONT: "));
     o = m.run("FONT -R " + fam);
     CHECK(has(o, "FONT: " + fam + " 8x16: in use"));
@@ -737,7 +762,7 @@ TEST(font_r_s_in_use_refusal_fits_80_columns_with_the_longest_family)
         CHECK_MSG(end - at <= 80, o.substr(at, end - at));
         at = end + 2;
     }
-    o = m.run("FONT OO Term");
+    o = m.screen_run("FONT OO Term");
 }
 
 // (oodos#66) FONT -I's refusal of a name that isn't a family's fits the 80-column screen: a name of 32 characters or
@@ -819,11 +844,11 @@ TEST(font_takes_a_family_of_31_characters_and_refuses_32_everywhere)
     CHECK(has(o, "Installed " + fam31 + " 8x16"));
     o = m.run("FONT");
     CHECK(o.find("\r\n" + fam31 + "  8x16") != std::string::npos);
-    o = m.run("FONT " + fam31);
+    o = m.screen_run("FONT " + fam31);
     CHECK(lacks(o, "FONT: "));
     o = m.run("FONT -L");
     CHECK(on_card(o, fam31, "8x16"));
-    o = m.run("FONT OO Term");
+    o = m.screen_run("FONT OO Term");
 
     for (const std::string &how : {"FONT -I SYSTEM:/System/Fonts/Spleen/8x16.PSF " + fam32 +
                                         " SYSTEM:/System/Fonts/Spleen/ABOUT.TXT",

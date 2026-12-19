@@ -202,6 +202,18 @@ draws the text cursor (`VIDEO_F_CURSOR`), the terminal has the card draw them: `
 blink and its even ones are steady (oodos#125). **What stays:** every existing call's numbers, registers, results and
 errors; `CON_POINTER`'s shapes and place; the sprites on a card without the bits.
 
+**The console group's interface 9, from 2.13** (oodos#95, the plan's T4, the owner's decisions of 2026-12-19; its
+changes to what was frozen are [below](#deprecations)). OODOS has more than one terminal: terminal 0, the main
+screen's, with the USB keyboard, and COM1's, each with its own shell, foreground program, keys and output. A
+program's terminal is the one it was started on (its parent's), and the console group's calls act on it. Added: the
+[escape codes](oodos2-programmers-guide/03-function-reference.md#escape-codes)' answers (the plan's group 3), which the
+screen's terminal puts among the foreground program's keys as a terminal sends them back: `ESC [ 5 n` (`ESC [ 0 n`),
+`ESC [ 6 n` (the cursor's place, `ESC [ row ; column R`, from 1), `ESC [ c` (`ESC [ ? 62 ; 22 c`) and `ESC [ 18 t`
+(the size, `ESC [ 8 ; rows ; cols t`). On COM1's terminal, whose cells are its own terminal's:
+`CON_CELLS`, `CON_FONT`, `CON_SCREEN`, `CON_POINTER` and `CON_PTRSHAPE` are refused with `E_UNSUPP`, and `CON_SIZE`
+gives 80 x 24 with its cell and font 0, as with no video card. **What stays:** every call's numbers, registers,
+results and errors on the main screen's terminal; the kernel's own messages (the boot's, a fault's report) go to both.
+
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program
 chooses one. Added: a meaning for [`VID_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1001)'s A,
@@ -531,6 +543,27 @@ the cursor's moves act from the 80th column (backspace goes to the 79th). To 2.1
 once, so a line of exactly 80 characters followed by CR and LF left a blank row after it. **What didn't:** COM1, and a
 line shorter or longer than 80 characters, which shows as before. Why: VT220 and xterm do it so, and a program that
 writes a full row then CR and LF, as one does on a terminal, gets one row, not two.
+
+**COM1 is a terminal of its own, from 2.13** (the owner, 2026-12-19, oodos#95, the plan's T4). Changes to what 2.0
+and later releases froze, the console's and the devices' rules, chosen as exceptions to "only grow" above:
+
+- **COM1 no longer echoes the main screen, nor shares its keys.** COM1 and the USB keyboard no longer share one input
+  queue: each terminal has its own, and its own shell, which OODOS starts for it and starts again when it ends.
+  `CON_OUT` and `CON_WRITE` (and `CON_EWRITE`, `CON_CLEAR`) go to the program's own terminal, the screen or COM1,
+  not to both; a program's `ESC _` strings, which the screen never shows, still reach COM1 from the screen (D-Flat's
+  `dfp_say`). The kernel's own messages go to both, as before.
+- **`VID_OPEN` and `IN_OPEN` work only from the main screen's terminals:** from COM1's they are refused with
+  `E_UNSUPP`, `IN_OPEN`'s sound events too. A program that takes the display has it and the keys until it gives it
+  back or ends: if it was in the background it becomes terminal 0's foreground meanwhile, and the foreground before
+  it has the keys back then. EDIT, Basic's editor and HELP's full screen, which need the cells (`CON_CELLS`), say why
+  and don't start on COM1.
+- **Text printed while a program has exclusive access is kept in the terminal's cells,** and shows when the display
+  is given back. To 2.12 it went to COM1 alone and the screen never showed it.
+
+**What didn't:** a program on the main screen calls the console as before, and sees its text, its keys and its size
+as before; a terminal on COM1 shows a shell, as it always did, but its own. Why: a terminal of its own on COM1 lets
+two people, or a person and a script, use the machine at once, and the screen's full-screen programs no longer jumble
+COM1's text.
 
 ## (d) Deferred and dropped ##
 

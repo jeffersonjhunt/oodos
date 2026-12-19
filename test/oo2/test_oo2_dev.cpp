@@ -90,7 +90,17 @@ namespace
     {
         uint32_t go = 0;
 
-        Dev() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+        /// (2.13, oodos#95) DEVT on the main screen's terminal, whose input device it is: typed on the USB keyboard,
+        /// what it says read from the screen. With `screen` false, on COM1's (a test of no input device whose lines
+        /// are longer than the screen's rows).
+        explicit Dev(bool screen = true) : Boot(card_media(PROGCARD))
+        {
+            REQUIRE(prompt(*this));
+            if (!screen)
+                return;
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
+        }
 
         /// DEVT run with `script`; its `go` byte's address noted.
         void start(const std::string &script)
@@ -783,7 +793,7 @@ TEST(com2_is_configured_written_and_read_and_put_back_at_its_close)
 
 TEST(com2s_line_errors_flow_control_and_a_full_buffer_lose_nothing)
 {
-    Dev m;
+    Dev m(false); // (its received bytes said in hex: lines of 256 characters and more)
     std::string sent;
     m.com2().on_transmit([&sent](uint8_t b) { sent += static_cast<char>(b); });
     m.start("so 2;sf 2 9600 8 0 1 1;sync 1;ss 2;sr 1 0;ss 2;sw abc;sync 2;ss 2;sr 200 0;sync 3;sr 200 0;ss 2;sc 2");

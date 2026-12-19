@@ -48,6 +48,7 @@ rn_off:         .res    2              ;   PROC_LIST's offset in the block
 rn_fl:          .res    1              ;   PROC_LIST's flags, a counter; PROC_ADOPT's setting
 rn_kstk:        .res    2              ;   (P2) its kernel stack
 rn_prf:         .res    2              ;   (build 42) prb_load: the PRF_ flags refused, then those given
+rn_last:        .res    1              ;   (2.13, oodos issue 95) bit 7: the last record, COM1's shell's (sys_start)
 sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 
         .code
@@ -457,8 +458,9 @@ proc_list:
 @st:    sta     [rn_p],y
         iny
         stz     rn_fl
-        cpx     k_fg
-        bne     :+
+        lda     a:PR_FLAGS,x           ; ((2.13) a terminal's)
+        and     #PF_FG
+        beq     :+
         lda     #PLF_FG
         tsb     rn_fl
 :       lda     a:PR_FLAGS,x
@@ -537,22 +539,32 @@ proc_yield:
 ; PROC_FG: (P3) A a process ID: the console (its keys and Break) given to it (sched.s's k_setfg; question 10 (a)). A
 ; the ID that had it: the caller's. E_BUSY: the caller isn't the foreground (only the foreground gives it).
 ; E_NOTFOUND: no such process running. E_BADARG: OODOS's own (1), whose thread reads no keys while it runs the shell.
+; (2.13, oodos issue 95) The console of the caller's terminal: E_BUSY too for a process of another terminal.
 proc_fg:
         .a16
         .i16
         ldx     K_CUR
-        cpx     k_fg
-        beq     :+
-        lda     #E_BUSY
+        tay
+        lda     a:PR_FLAGS,x
+        and     #PF_FG
+        bne     :+
+@busy:  lda     #E_BUSY
         sec
         rts
-:       cmp     #1
+:       tya
+        cmp     #1
         bne     :+
         lda     #E_BADARG
         sec
         rts
 :       jsr     rn_live
         bcs     @ret
+        A8
+        lda     a:PR_TERM,x
+        ldy     K_CUR
+        cmp     a:PR_TERM,y
+        A16
+        bne     @busy
         jsr     k_setfg
         ldx     K_CUR
         lda     a:PR_ID,x
@@ -660,8 +672,9 @@ proc_hold:
         bcc     :+
         lda     #PROC_HOLD_MAX
 :       pha                            ; 1,s: the milliseconds granted
-        cpy     k_fg
-        beq     @may
+        lda     a:PR_FLAGS,y           ; ((2.13) a terminal's foreground)
+        and     #PF_FG
+        bne     @may
         A8
         lda     a:PR_ID,y
         cmp     vd_owner
@@ -739,11 +752,15 @@ run_load:
         rts
 :       A16
         sty     rn_alen
-@free:  ;  A free record: its place is its ID.
+@free:  ;  A free record: its place is its ID. (2.13, oodos issue 95) COM1's shell (rn_last) the last record's alone.
         ldx     #.loword(k_procs) + PR_SIZE
         A8
         lda     #2
-        sta     rn_id
+        bit     rn_last
+        bpl     :+
+        ldx     #.loword(k_procs) + (K_PROCS - 1) * PR_SIZE
+        lda     #K_PROCS
+:       sta     rn_id
 :       lda     a:PR_STATE,x
         beq     @take
         inc     rn_id
@@ -784,6 +801,8 @@ run_load:
         ldy     K_CUR
         lda     a:PR_ID,y
         sta     a:PR_PARENT,x
+        lda     a:PR_TERM,y            ; (2.13, oodos issue 95) its parent's terminal
+        sta     a:PR_TERM,x
         jsr     run_name
         ;  The C: the file read into the ID's pages, relocated; the child's current volume and folder set.
         A16
@@ -972,25 +991,102 @@ run_name:
 
 ; --- the system and the shell (S8) ------------------------------------------------------------------------------------
 
-; sys_start: SYSTEM.OOF mounted as SYSTEM: (sys_mount), then the shell run, and run again each time it ends. Back
-; only when it can't be run, having said why (and then everything its ID held is freed, as for any program): no file
-; calls, no system volume, a shell the loader refuses, or one that faulted (PROPOSED: a shell that faults would
-; fault again). The shell's Break: a second within a second (oscall.s's brk_note) leaves to the ROM's monitor;
-; otherwise said, and the shell runs again. A 8 bits, X and Y 16; A, X and Y changed.
+; sys_start: (the kernel's thread, never back) SYSTEM.OOF mounted as SYSTEM: (sys_mount), then (2.13, oodos issue 95)
+; a shell run on each terminal (sy_go): terminal 0's, the main screen's, with SYSTEM:/System/Startup its command line
+; the first time, and COM1's in the last process record (its ID the last). A shell that ends is collected and run
+; again (sy_end). A terminal whose shell can't be run, having said why (no file calls, no system volume, a shell the
+; loader refuses, or one that faulted: PROPOSED, a shell that faults would fault again), is down (tr_dn): its keys the
+; kernel's console's (boot.s's kc_key), whose Return tries again. The shell's Break: a second within a second (oscall.s's
+; brk_note) leaves to the ROM's monitor; otherwise said, and the shell runs again. Meanwhile the thread sleeps until a
+; child ends, or (a terminal down) the next tick, and collects the orphans that ended (k_reap). A8 XY16.
 sys_start:
+        .a8
+        .i16
+        lda     #1
+        sta     sy_first
+        ldx     #3 * K_TERMS - 1
+:       stz     tr_sh,x                ; (tr_sh, then tr_dn)
+        dex
+        bpl     :-
+        .assert tr_dn = tr_sh + 2 * K_TERMS, error, "sys_start: tr_sh, then tr_dn"
+@loop:  jsr     k_reap                 ; (P2) the reaper: (P3) the orphans that ended, collected
+        ldy     #0
+@each:  phy
+        A16
+        tya
+        asl     a
+        tax
+        lda     tr_sh,x
+        beq     @none
+        tax
+        A8
+        lda     a:PR_STATE,x
+        cmp     #PS_ZOMBIE
+        bne     @next
+        jsr     sy_end                 ; its shell ended
+        bra     @next
+@none:  A8
+        lda     tr_dn,y
+        bmi     @down
+        jsr     sy_go                  ; no shell: one started
+        bra     @next
+@down:  jsr     kc_key                 ; down: the kernel's console's
+        bcc     @next
+        lda     #0
+        sta     tr_dn,y                ; (Return: tried again next)
+@next:  ply
+        iny
+        cpy     #K_TERMS
+        bcc     @each
+        ;  Asleep until a child ends (k_ended wakes the thread on its own record), or, with a terminal down or a Break
+        ;  for terminal 0 to say, the next tick (its notices said, the keys looked at).
+        lda     tr_dn
+        ora     tr_dn + T_COM1
+        bmi     :+
+        A16
+        lda     K_CUR
+        jsr     k_sleep
+        A8
+        jmp     @loop
+:       jsr     k_notices              ; an unclaimed IRQ silenced, an SD card put in or taken out: said here
+        bit     tr_dn                  ; terminal 0 down: a Break (S4) said, or a second to the ROM's monitor
+        bpl     :+
+        bit     k_brk
+        bpl     :+
+        jsr     brk_idle
+:       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
+        jsr     k_ms_read
+        A16
+        txa
+        clc
+        adc     #OS_TICK_MS
+        sta     k_dl
+        tya
+        adc     #0
+        sta     k_dl + 2
+        lda     K_CUR
+        jsr     k_sleept               ; (OODOS's own: a changed guard is said and halted there)
+        A8
+        jmp     @loop
+        .assert K_TERMS = 2, error, "sys_start: the terminals' tr_dn read as two"
+
+; sy_go: terminal Y's shell started (SYSTEM: mounted first: sys_mount), made its terminal's foreground; or it can't be,
+; said, and the terminal down (sy_dn). A8 XY16, Y kept; A and X changed.
+sy_go:
         .a8
         .i16
         lda     ofs_up
         bne     :+
         ldx     #.loword(s_nofs)
-        jmp     k_puts
-:       lda     #1
-        sta     sy_first
-@again: jsr     k_reap                 ; (P2) the reaper: a zombie no parent will collect (none until P3's orphans)
+        jsr     k_puts
+        jmp     sy_all
+:       phy
         jsr     sys_mount              ; (each time: a card change drops SYSTEM:, and it is mounted again)
+        ply
         bcc     :+
-        rts
+        jmp     sy_all
 :       A16
+        phy
         jsr     fk_take                ; (P5) the loader's globals under the file lock
         lda     #.loword(s_shell)
         sta     rn_path
@@ -998,36 +1094,117 @@ sys_start:
         sta     rn_path + 2
         stz     rn_args
         stz     rn_args + 2
-        lda     sy_first
+        lda     1,s
+        bne     :+                     ; (terminal 0's alone,
+        lda     sy_first               ;   the first time: SYSTEM:/System/Startup, its script)
         and     #$00FF
         beq     :+
-        lda     #.loword(s_startup)    ; the first time: SYSTEM:/System/Startup, its script
+        lda     #.loword(s_startup)
         sta     rn_args
         lda     #^s_startup
         sta     rn_args + 2
 :       stz     ld_args + LDA_DBR      ; (and LDA_FLAGS: none)
+        A8
+        lda     1,s
+        cmp     #T_COM1
+        bne     :+
+        lda     #$80                   ; COM1's: the last record
+        sta     rn_last
+:       A16
         jsr     run_load
         ldx     rn_rec
+        A8
+        stz     rn_last
+        A16
         jsr     fk_drop                ; (A, X and the carry kept)
+        ply
         bcc     :+
         sta     k_num
         A8
         ldx     #.loword(s_noshell)
         jsr     k_puts
         jsr     k_dec
-        jmp     k_crlf
+        jsr     k_crlf
+        jmp     sy_all
 :       A8
-        stz     sy_first
         lda     a:PR_FLAGS,x
         ora     #PF_SHELL
         sta     a:PR_FLAGS,x
-        stx     sy_rec
+        tya
+        sta     a:PR_TERM,x
         A16
-        jsr     k_runwait              ; (P2) started, and waited for (the kernel's thread's guard is never found
-        A8                             ;   changed here: k_sleep halts on it)
-        ;  The shell's current volume and folder kept as the kernel's, for the next shell to start in (P8: a child
-        ;  starts in its parent's). Its record is free, but what prog_end left in it is read before anything else.
-        ldx     sy_rec
+        phy
+        tya
+        asl     a
+        tay
+        txa
+        sta     tr_sh,y
+        ply
+        cpy     #0
+        bne     @start
+        A8
+        stz     sy_first
+        bit     k_brk                  ; a Break the kernel was given (no program had terminal 0's console): the
+        A16                            ;   shell's (k_runwait did this before 2.13)
+        bpl     @start
+        A8
+        stz     k_brk
+        A16
+        lda     #SF_KILL | SF_BRK
+        jsr     k_mark
+@start: jsr     k_start
+        jsr     k_setfg
+        A8
+        rts
+
+; sy_dn: terminal Y down: the kernel's console's (kc_key), said. sy_all: every terminal without a shell down (no
+; system, no shell: no other will have one either), said once. A8 XY16, Y kept; A and X changed.
+sy_all:
+        .a8
+        .i16
+        phy
+        ldy     #K_TERMS - 1
+@each:  A16
+        tya
+        asl     a
+        tax
+        lda     tr_sh,x
+        A8
+        bne     :+
+        lda     #$80
+        sta     tr_dn,y
+:       dey
+        bpl     @each
+        ply
+        bra     sy_say
+sy_dn:
+        .a8
+        .i16
+        lda     #$80
+        sta     tr_dn,y
+sy_say: ldx     #.loword(s_console)
+        jmp     k_puts
+
+; sy_end: terminal Y's shell, record X, ended: collected; how it ended acted on. A8 XY16, Y kept; A and X changed.
+sy_end:
+        .a8
+        .i16
+        phy
+        A16
+        tya
+        asl     a
+        tay
+        lda     #0
+        sta     tr_sh,y
+        jsr     k_collect
+        A8
+        ply
+        cpy     #0
+        bne     :++
+        ;  Terminal 0's shell's current volume and folder kept as the kernel's, for the next shell to start in (P8: a
+        ;  child starts in its parent's). Its record is free, but what prog_end left in it is read before anything else.
+        phx
+        phy
         ldy     #0
 :       lda     a:PR_VOLUME,x
         sta     k_procs + PR_VOLUME,y
@@ -1036,24 +1213,27 @@ sys_start:
         cpy     #6                     ; PR_VOLUME (2) and PR_FOLDER (4)
         bcc     :-
         .assert PR_FOLDER = PR_VOLUME + 2, error, "sys_start: the volume and folder side by side"
-        ldx     sy_rec
-        jsr     k_outsay               ; (bytes of its own redirected output lost: no one else will say so)
+        ply
+        plx
+:       jsr     k_outsay               ; (bytes of its own redirected output lost: no one else will say so)
         lda     a:PR_WHY,x
         cmp     #PW_FAULT
         bne     :+
         ldx     #.loword(s_shfault)    ; (prog_end has said where)
-        jmp     k_puts
+        jsr     k_puts
+        jmp     sy_dn
 :       cmp     #PW_BREAK
-        beq     :+
-        jmp     @again
-:       bit     k_brk2
+        bne     @ret
+        bit     k_brk2
         bpl     :+
+        phy
         ldx     #.loword(s_brk_mon)
         jsr     k_leave                ; (back only with a ROM older than BIOS 0.8, having said so)
-        jmp     @again
+        ply
+        rts
 :       ldx     #.loword(s_brk_one)
-        jsr     k_puts
-        jmp     @again
+        jmp     k_puts
+@ret:   rts
 
 ; sys_mount: the card's SYSTEM.OOF mounted as SYSTEM:, read-write, by the file group for the kernel (fs_h, its own
 ; record the caller), and made the kernel's current volume, its root (a child starts in its parent's: the shell
@@ -1110,8 +1290,9 @@ sys_mount:
         rts
 
         .bss
-sy_first:       .res    1              ; 1: the shell's first run, Startup its command line
-sy_rec:         .res    2              ; the shell's record
+sy_first:       .res    1              ; 1: terminal 0's shell's first run, Startup its command line
+tr_sh:          .res    2 * K_TERMS    ; (2.13, oodos issue 95) each terminal's shell's record, 0 none
+tr_dn:          .res    K_TERMS        ;   bit 7: the terminal down, its shell not run (its keys the kernel's console's)
 
         .rodata
 s_sysoof:       .byte   "SYSTEM.OOF", 0

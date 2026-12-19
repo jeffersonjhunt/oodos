@@ -149,11 +149,12 @@ m_nrow:         .res    2
 t_asv:          .res    5              ;   and the cursor's place and colours (as ESC 7's t_sv)
 t_ix:           .res    2              ; (2.13, oodos issue 132) te_write's byte being fed, from 0,
 t_eix:          .res    2              ;   the last ESC's (0 if before the line: its start),
-t_cut:          .res    1              ;   bit 7: the sequence ending moved between the screens (t_alth, t_altl),
-t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say: COM1's from either screen),
+t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say: COM1's),
 t_open:         .res    1              ;   bit 7: such a string has just begun (its ESC _ COM1's too),
 t_was:          .res    1              ;   bit 7: the byte being fed is inside such a string,
-t_c1x:          .res    CW_LINE        ;   and each of its bytes' flag, bit 7: not COM1's (console.s's cw_copy)
+t_c1x:          .res    CW_LINE        ;   and each of its bytes' flag, bit 7: (2.13, oodos issue 95) COM1's (cw_copy)
+t_ans:          .res    16             ; (2.13, oodos issue 95) an answer (group 3), for kbd.s's kq_ans, (its room kbd.s's
+t_ansn:         .res    2              ;   KB_SEQ) and its bytes
 p_on:           .res    1              ; (CON_POINTER) the pointer's shape (CPS_), 0 none
 p_made:         .res    1              ;   bit 7: its images and sprite table made
 p_tab:          .res    3              ;   the table's aperture address
@@ -256,14 +257,13 @@ te_putc:
         jmp     te_ret
 
 ; te_write: X characters at [cw_p] (the kernel's direct page's: console.s's cw_copy) on the screen (t_feed), the
-; cursor's cell moving with them. (2.13, oodos issue 132) Each byte's flag in t_c1x, for cw_copy's COM1: bit 7 if it
-; went to the second screen (t_alt's bit 7 once it is fed), or is of a sequence that moved between the screens (from
-; its ESC to its last byte: ESC [ ? 1049 h and l, ESC c from the second), so COM1 gets the first screen's alone. An
-; ESC _ string, which neither screen shows, is COM1's from either: a program's word to the far end (D-Flat's dfp_say).
+; cursor's cell moving with them. (2.13, oodos issue 132; oodos issue 95) Each byte's flag in t_c1x, for cw_copy:
+; bit 7 if it is of an ESC _ string, which the screen reads and drops: a program's word to COM1, the debugging
+; terminal (D-Flat's dfp_say), sent there whole, from its ESC to its ESC \, while the rest of the line is the screen's
+; alone.
 te_write:
         TENTER
         stx     t_n
-        stz     t_cut
         stz     t_open
         stz     t_eix
         stz     t_eix + 1
@@ -280,24 +280,16 @@ te_write:
         sta     t_was
 :       lda     [cw_p],y
         jsr     t_feed
-        bit     t_cut
-        bmi     @cut
         bit     t_open
         bmi     @open
-        lda     #0
-        bit     t_was
-        bmi     :+
-        lda     t_alt
+        lda     t_was
         and     #$80
-:       sta     t_c1x,y
+        sta     t_c1x,y
         iny
         bra     @one
-@open:  stz     t_open                 ; an ESC _ string's start, from its ESC (or the line's start): COM1's
-        lda     #0
-        bra     @mark
-@cut:   stz     t_cut                  ; the sequence's bytes, from its ESC (or the line's start) to this one
+@open:  stz     t_open                 ; an ESC _ string's start: COM1's from its ESC (or the line's start)
         lda     #$80
-@mark:  ldy     t_eix
+        ldy     t_eix
 :       sta     t_c1x,y
         cpy     t_ix
         iny
@@ -343,7 +335,7 @@ te_reset:
         jsr     t_altl
         jsr     t_reg0
         stz     t_hid
-        bit     sc_on
+        lda     f:vd_up                ; ((2.13) the display held or not)
         bpl     :+
         jsr     scr_show
 :       jmp     te_ret
@@ -625,7 +617,7 @@ t_esc:
 @st:    txa
         sta     t_st
         rts
-@apc:   stz     t_osc                  ; ((2.13, oodos issue 132) ESC _: COM1's from either screen)
+@apc:   stz     t_osc                  ; ((2.13, oodos issue 132) ESC _: COM1's)
         lda     #$80
         sta     t_apc
         sta     t_open
@@ -791,6 +783,123 @@ t_decm:
 @altd:  plx
         bra     @next
 @ret:   rts
+
+; --- (2.13, oodos issue 95; the plan: the oocs wiki's "oodos-terminals", group 3) the answers ---------------------
+; Each made in t_ans (ESC [ and the rest) and put into terminal 0's key queue whole, as a terminal sends it back
+; (kbd.s's kq_ans, by its far stub console.s's kt_kq_ans): for whoever reads the keys, the foreground. Group 3 waited
+; for COM1 to be a terminal of its own: it was sent the screen's bytes, and its terminal would have answered too.
+
+; c_dsr: ESC [ 5 n, ESC [ 0 n; ESC [ 6 n, ESC [ row ; column R, the cursor's place from 1. Any other: dropped.
+c_dsr:  A16
+        lda     t_p
+        cmp     #5
+        beq     @ok
+        cmp     #6
+        A8
+        bne     @ret
+        jsr     t_a0
+        lda     sc_row
+        inc     a
+        jsr     t_adec
+        lda     #';'
+        jsr     t_aput
+        lda     sc_col
+        inc     a
+        jsr     t_adec
+        lda     #'R'
+        jsr     t_aput
+        jmp     t_asend
+@ok:    A8
+        ldx     #.loword(s_ok)
+        bra     t_astr0
+@ret:   rts
+
+; c_da: ESC [ c (or ESC [ 0 c): ESC [ ? 62 ; 22 c, a VT220 with colour. Any other: dropped.
+c_da:   A16
+        lda     t_p
+        A8
+        bne     c_rts
+        ldx     #.loword(s_da)
+t_astr0:
+        jsr     t_a0
+        jsr     t_astr
+        jmp     t_asend
+
+; c_win: ESC [ 18 t: ESC [ 8 ; rows ; columns t, the screen's size. Any other: dropped.
+c_win:  A16
+        lda     t_p
+        cmp     #18
+        A8
+        bne     c_rts
+        jsr     t_a0
+        lda     #'8'
+        jsr     t_aput
+        lda     #';'
+        jsr     t_aput
+        lda     t_nrow
+        jsr     t_adec
+        lda     #';'
+        jsr     t_aput
+        lda     t_ncol
+        jsr     t_adec
+        lda     #'t'
+        jsr     t_aput
+t_asend:
+        KCALL   kt_kq_ans
+c_rts:  rts
+
+; t_a0: t_ans begun: ESC [. A changed.
+t_a0:   lda     #$1B
+        sta     t_ans
+        lda     #'['
+        sta     t_ans + 1
+        lda     #2
+        sta     t_ansn
+        rts
+
+; t_aput: A (8 bits) put at t_ans's end. X kept.
+t_aput: phx
+        ldx     t_ansn                 ; (its high byte 0)
+        sta     t_ans,x
+        inc     t_ansn
+        plx
+        rts
+
+; t_astr: the 0-ended string at X (this bank) put at t_ans's end. A and X changed.
+t_astr: lda     a:0,x
+        beq     c_rts
+        jsr     t_aput
+        inx
+        bra     t_astr
+
+; t_adec: A (8 bits) in decimal at t_ans's end, no leading zero. A, X and Y changed.
+t_adec: ldy     #0                     ; Y: a digit said
+        ldx     #0
+:       cmp     #100
+        bcc     :+
+        sbc     #100
+        inx
+        bra     :-
+:       jsr     @dig
+        ldx     #0
+:       cmp     #10
+        bcc     :+
+        sbc     #10
+        inx
+        bra     :-
+:       jsr     @dig
+        ldy     #1                     ; (the units always)
+        tax
+@dig:   pha                            ; X the digit, unless it is a leading 0
+        txa
+        bne     :+
+        cpy     #0
+        beq     @no
+:       ora     #'0'
+        jsr     t_aput
+        ldy     #1
+@no:    pla
+        rts
 
 ; The cursor's moves (t_fin's): each stops at the screen's edges, and ends a character's wait in the last column.
 c_up:   A16
@@ -1213,6 +1322,8 @@ scr_lf:
         lda     #0
 :       sta     sc_top                 ;   the surface's next row at the top,
         jsr     scr_clear_row          ;   the old top row, now the bottom, cleared
+        lda     f:vd_owner             ;   ((2.13, oodos issue 95) a program holding the display: VID_CLOSE's
+        bne     @view                  ;   con_regs writes VSCROLL from sc_top then)
         A16
         lda     sb_back
         bne     @view
@@ -1587,8 +1698,6 @@ t_show0:
 ; t_altl. Already there, or the card another's or refusing (no memory): nothing changes, the first screen is written
 ; on. The cursor's cell not shown (te_write's, te_reset's). A, X and Y changed.
 t_alth:
-        lda     #$80                   ; ((2.13, oodos issue 132) the sequence not COM1's, whatever comes of it)
-        sta     t_cut
         bit     t_alt
         bmi     @r0
         jsr     sb_can
@@ -1675,9 +1784,7 @@ t_altl:
         bit     t_alt
         bmi     :+
         rts
-:       lda     #$80                   ; ((2.13, oodos issue 132) the sequence that ended it not COM1's)
-        sta     t_cut
-        lda     t_alt
+:       lda     t_alt
         stz     t_alt
         pha
         A16
@@ -1731,14 +1838,14 @@ t_altl:
 
 ; scr_cls: (2.8, CON_CLEAR) if the screen is up, scr_home, the cursor's cell hidden meanwhile. A, X and Y kept.
 scr_cls:
-        bit     sc_on
-        bpl     @none
         pha
+        lda     f:vd_up                ; ((2.13, oodos issue 95) while a program holds the display too: its cells)
+        bpl     @none
         jsr     scr_hide
         jsr     scr_home
         jsr     scr_show
-        pla
-@none:  rts
+@none:  pla
+        rts
 
 ; scr_home: the screen cleared and the cursor home, the scroll left where it is (the screen's top row is still
 ; sc_top's); (2.10) the rows to the cursor's (its own if anything is on it) kept in the scrollback first (scr_keep), as
@@ -4251,11 +4358,15 @@ tc_go:
         .segment "TRODATA"
 ; (2.11, oodos issue 91) ESC ['s final bytes that act, group 1's, and what each does (t_csi).
 ; (2.12, oodos issue 94) Then group 2's: insert and delete lines, delete, insert and erase characters, the region.
-t_fin:          .byte   "ABCDHfGdJKmLMP@Xr", 0
+; (2.13, oodos issue 95) Then group 3's: the answers.
+t_fin:          .byte   "ABCDHfGdJKmLMP@Xrnct", 0
 t_jmp:          .word   .loword(c_up), .loword(c_down), .loword(c_right), .loword(c_left), .loword(c_pos)
                 .word   .loword(c_pos), .loword(c_col), .loword(c_row), .loword(c_ed), .loword(c_el), .loword(c_sgr)
                 .word   .loword(c_il), .loword(c_dl), .loword(c_dch), .loword(c_ich), .loword(c_ech), .loword(c_stbm)
-        .assert (* - t_jmp) / 2 = 17, error, "t_jmp: one for each of t_fin's"
+                .word   .loword(c_dsr), .loword(c_da), .loword(c_win)
+        .assert (* - t_jmp) / 2 = 20, error, "t_jmp: one for each of t_fin's"
+s_da:           .byte   "?62;22c", 0   ; (2.13) ESC [ c's answer's rest: a VT220 (62) with colour (22)
+s_ok:           .byte   "0n", 0        ;   ESC [ 5 n's: all is well
 ; The ANSI colours (0 black, 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white) as the palette's, the PC's
 ; (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 light grey): bits 0 and 2 swapped.
 t_pc:           .byte   0, 4, 2, 6, 1, 5, 3, 7

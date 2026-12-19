@@ -102,19 +102,43 @@ namespace
             rig.take_output();
             out.clear();
             rig.type(line + "\r");
-            return wait(prompt, limit_ms);
+            return wait_com1(prompt, limit_ms);
         }
-        /// `line` typed on the USB keyboard, then COM1 until `prompt` comes again; the screen then, in `screen`.
+        /// (2.13, oodos#95) The main screen's shell, the USB keyboard's: at its prompt, its lines read from the screen
+        /// (`out` the screen's lines from the row typed on, each ended CR LF; the last, the prompt, with its trailing
+        /// space cut, as the screen keeps it).
+        void to_screen()
+        {
+            if (main_screen)
+                return;
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
+        }
+        /// `line` typed on the USB keyboard at the main screen's shell, then the screen until `prompt` comes again:
+        /// what it shows from the line typed on; the screen then, in `screen`.
         std::string usb(const std::string &line, const std::string &prompt = ROOT, unsigned limit_ms = 30000)
         {
-            rig.take_output();
-            out.clear();
+            to_screen();
+            screen_mark(*this);
+            marked = true;
             REQUIRE(rig.type_usb(keys(line + "\r")));
             const std::string o = wait(prompt, limit_ms);
             screen = rig.screen_text();
             return o;
         }
+        /// COM1 (or, at the main screen's shell, the screen) until `prompt` comes again: what was said so far.
         std::string wait(const std::string &prompt, unsigned limit_ms)
+        {
+            if (main_screen)
+            {
+                const std::string o = screen_prompt(*this, limit_ms, prompt);
+                marked = false;
+                REQUIRE(!o.empty());
+                return o;
+            }
+            return wait_com1(prompt, limit_ms);
+        }
+        std::string wait_com1(const std::string &prompt, unsigned limit_ms)
         {
             const bool got = rig.wait_for("\r\n" + prompt, ms(limit_ms));
             out += rig.take_output();
@@ -122,6 +146,14 @@ namespace
                 std::printf("  no prompt \"%s\" in:\n%s\n", prompt.c_str(), out.c_str());
             REQUIRE(got);
             return out;
+        }
+        /// (2.13) COM1's shell again after the main screen's.
+        void to_com1()
+        {
+            main_screen = screen_log = false;
+            rig.take_output();
+            out.clear();
+            seen = 0;
         }
         /// The screen's text holds `line` (a whole line of it).
         bool on_screen(const std::string &line) const
@@ -134,6 +166,10 @@ namespace
         /// A key pressed and let go on the USB keyboard, `mod` held round it if it isn't 0; `times` over.
         void key(uint8_t usage, uint8_t mod = 0, unsigned times = 1)
         {
+            to_screen();
+            if (!marked)
+                screen_mark(*this);
+            marked = true;
             while (times--)
             {
                 if (mod)
@@ -144,31 +180,57 @@ namespace
                     REQUIRE(rig.usb_key(mod, false));
             }
         }
-        /// What was said so far cleared.
+        /// What was said so far cleared (at the main screen's shell: `out` from the cursor's row on).
         void fresh()
         {
+            if (main_screen)
+            {
+                screen_mark(*this);
+                marked = true;
+                return;
+            }
             rig.take_output();
             out.clear();
         }
-        /// `text` typed on the USB keyboard, no Return.
-        void typed(const std::string &text) { REQUIRE(rig.type_usb(keys(text))); }
-        /// `line` typed on the USB keyboard with Return, and the screen cleared by it: the prompt comes after the
-        /// terminal's clear, not after a new line. What was said; the screen then, in `screen`.
+        /// `text` typed on the USB keyboard (the main screen's shell's), no Return.
+        void typed(const std::string &text)
+        {
+            to_screen();
+            if (!marked)
+                screen_mark(*this);
+            marked = true;
+            REQUIRE(rig.type_usb(keys(text)));
+        }
+        bool marked = false; // (the main screen's shell) `out` begun at the line being typed
+        /// `line` typed on the USB keyboard with Return, and the screen cleared by it: the prompt alone on its top row
+        /// after. The screen then, in `screen`.
         std::string cleared(const std::string &line)
         {
+            to_screen();
             fresh();
             REQUIRE(rig.type_usb(keys(line + "\r")));
-            const bool got = rig.wait_for("\x1b[H\x1b[2J" + ROOT, ms(10000));
-            out += rig.take_output();
+            std::string bare = ROOT;
+            bare.erase(bare.find_last_not_of(' ') + 1);
+            bool got = false;
+            for (unsigned t = 0; t < 10000 && !got; t += 16)
+            {
+                rig.run_for(ms(16));
+                const auto rows = screen_rows(rig);
+                got = rows.size() == 1 && rows[0] == bare;
+            }
             if (!got)
-                std::printf("  no clear and prompt in:\n%s\n", out.c_str());
+                std::printf("  no clear and prompt on the screen:\n%s\n", console_text(rig).c_str());
             REQUIRE(got);
+            take();
             screen = rig.screen_text();
             return out;
         }
-        /// Return on the USB keyboard, then COM1 until the prompt; the screen then, in `screen`.
+        /// Return on the USB keyboard, then the screen until the prompt; the screen then, in `screen`.
         std::string enter()
         {
+            to_screen();
+            if (!marked)
+                screen_mark(*this);
             REQUIRE(rig.type_usb("\r"));
             const std::string o = wait(ROOT, 30000);
             screen = rig.screen_text();

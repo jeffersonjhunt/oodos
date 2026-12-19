@@ -27,7 +27,17 @@ namespace
 {
     struct Basic : Boot
     {
-        Basic() : Boot(card_media(OODOS_BASICCARD)) { REQUIRE(prompt(*this)); }
+        /// (2.13, oodos#95) With `screen`, at the main screen's shell, whose terminal OOBASIC's screen and the IDE's
+        /// are: typed on the USB keyboard, its prompt read from the screen; COM1's lines (the IDE's ESC _ lines among
+        /// them) still in `out`.
+        explicit Basic(bool screen = true) : Boot(card_media(OODOS_BASICCARD))
+        {
+            REQUIRE(prompt(*this));
+            if (!screen)
+                return;
+            main_screen = true;
+            REQUIRE(screen_ready(*this));
+        }
 
         /// Run until the screen shows `text`.
         bool shows(const std::string &text, unsigned limit_ms = 10000)
@@ -153,7 +163,7 @@ TEST(oobasic_runs_a_program_saves_and_loads_it_and_system_returns_to_the_shell)
     REQUIRE(prompt(m));
     // the shell reads the USB keyboard again, and the file is there
     REQUIRE(m.rig.type_usb("dir\r"));
-    CHECK(m.until("TRY.BAS"));
+    CHECK(m.shows("TRY.BAS"));
     // a program named on the command line runs
     command(m, "OOBASIC /TRY.BAS");
     CHECK(m.shows("TOTAL 42", 60000));
@@ -179,8 +189,8 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
         m.rig.take_output();
         m.out.clear();
         m.seen = 0;
-        REQUIRE(m.rig.type_usb(text + "\r"));
-        REQUIRE(m.until("\r\n" + PROMPT, 15000));
+        usb_command(m, text);
+        REQUIRE(!screen_prompt(m, 15000).empty());
     };
     line("oobasic &");
     REQUIRE(parked());
@@ -202,11 +212,11 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
     REQUIRE(prompt(m));
     CHECK(m.shows("(until FG)")); // the shell's screen as it was,
     line("echo back");            // and the keys its own
-    CHECK(m.said("back\r\n") || m.said("BACK\r\n"));
+    CHECK(m.shows("\nback\n"));
     line("oobasic &");
     REQUIRE(parked());
     line("kill 3");
-    CHECK(m.said("ended by Break"));
+    CHECK(m.shows("ended by Break"));
 }
 
 namespace
@@ -282,7 +292,7 @@ TEST(basic_starts_the_ide_runs_a_program_with_f5_and_comes_back)
 // Basic's book has, its page. As text (-T: on the console HELP would take the whole screen). Guards a bundle's book not found, or a page of it not read as F1 reads it.
 TEST(help_finds_basic_s_book_in_its_bundle_beside_the_system_s)
 {
-    Basic m;
+    Basic m(false); // (as text on COM1's terminal)
     command(m, "HELP -T DELETE");
     CHECK(m.until("DELETE: several pages; HELP book/word for one:\r\n"));
     CHECK(m.until("  OODOS/DELETE  DELETE: delete a file, a folder or a pattern's matches\r\n"));

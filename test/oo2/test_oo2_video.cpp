@@ -55,9 +55,13 @@ namespace
     /// The kit booted from progcard.img to the shell's prompt.
     struct Apps : Boot
     {
+        /// (2.13, oodos#95) VIDT on the main screen's terminal, whose display it is: typed on the USB keyboard, what
+        /// it says read from the terminal's cells (written there while it holds the display too).
         Apps() : Boot(card_media(PROGCARD))
         {
             REQUIRE(prompt(*this));
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
             kernel_handles = card().handles();
         }
         /// The handles the kernel holds on the video card with the shell at its prompt (the console's own): a program
@@ -87,10 +91,10 @@ namespace
                 std::printf("  pixel (%u, %u) is %08X, not %08X ($%04X)\n", x, y, got, rgba(c), c);
             return got == rgba(c);
         }
-        /// A key typed on COM1, and `next` waited for.
+        /// A key typed (the USB keyboard's: the program's terminal's), and `next` waited for.
         void key_then(const std::string &next)
         {
-            rig.type("x");
+            REQUIRE(rig.type_usb("x"));
             REQUIRE(until(next));
         }
         /// The console's screen as the kernel left it at boot: its registers (layer 0 the text over the font, the
@@ -245,10 +249,12 @@ TEST(a_program_draws_a_fill_a_palette_change_the_aperture_a_scroll_and_a_sprite)
     m.key_then("vidt: closed\r\n");
     REQUIRE(prompt(m));
     m.console_back();
-    // The lines it said while it held the display went to COM1 alone; the screen has what came before and after.
+    // (2.13, oodos#95) The lines it said while it held the display were kept in the terminal's cells (to 2.12 they
+    // went to COM1 alone): the screen has them, with what came before and after.
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("VIDT draw") != std::string::npos);
-    CHECK(screen.find("vidt: filled") == std::string::npos);
+    CHECK(screen.find("vidt: filled") != std::string::npos);
+    CHECK(m.com1.find("vidt:") == std::string::npos); // and COM1, a terminal of its own, none of them
     CHECK(m.out.find("VIDT: exit code") == std::string::npos); // 0: nothing said
 }
 
@@ -257,9 +263,9 @@ TEST(a_program_draws_a_fill_a_palette_change_the_aperture_a_scroll_and_a_sprite)
 TEST(a_program_lists_the_modes_draws_at_800x600_changes_to_640x480_and_the_console_comes_back)
 {
     Apps m;
-    const std::string before = m.rig.screen_text();
     command(m, "VIDT modes");
     REQUIRE(m.until("vidt: big\r\n"));
+    const std::string before = console_text(m.rig); // ((2.13) the terminal's cells, the display held)
     CHECK(has(m.out, "vidt: mode 0 640x480")); // entry 0, the card's default; the others in the card's order
     const size_t big = m.out.find(" 800x600\r\n");
     REQUIRE(big != std::string::npos);
@@ -298,7 +304,7 @@ TEST(a_program_lists_the_modes_draws_at_800x600_changes_to_640x480_and_the_conso
     // The screen as it was, with the command line and the prompt after it.
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("VIDT modes") != std::string::npos);
-    CHECK(screen.find("vidt: big") == std::string::npos);
+    CHECK(screen.find("vidt: big") != std::string::npos); // ((2.13) kept in the cells while it held the display)
     const std::string first = lines_of(before).front();
     CHECK(screen.find(first) != std::string::npos);
     CHECK(m.out.find("VIDT: exit code") == std::string::npos); // 0: nothing said

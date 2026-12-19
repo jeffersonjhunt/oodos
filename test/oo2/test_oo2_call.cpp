@@ -95,7 +95,18 @@ namespace
     /// The kit booted from the card with the shell, to its prompt.
     struct Run : Boot
     {
-        Run() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+        /// (2.13, oodos#95) `screen`: the programs run on the main screen's terminal, typed on the USB keyboard,
+        /// what they say read from the screen (Boot's screen_log): what needs the screen, or Break, the USB
+        /// keyboard's.
+        explicit Run(bool screen = false) : Boot(card_media(PROGCARD))
+        {
+            REQUIRE(prompt(*this));
+            if (screen)
+            {
+                main_screen = screen_log = true;
+                REQUIRE(screen_ready(*this));
+            }
+        }
         uint32_t rec() const { return record(*this, PID); }
         /// `line` typed at the prompt, then COM1 until `text`.
         bool start(const std::string &line, const std::string &text)
@@ -201,11 +212,6 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
         if (f != std::string::npos)
             at = f + w.size();
     }
-    // The screen: the same lines; (2.11, oodos#89) the tab on to column 16, BEL nothing, and backspace moved back.
-    const std::string screen = m.rig.screen_text();
-    CHECK(screen.find("\nHello from C\n") != std::string::npos);
-    CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
-    CHECK(screen.find("\ncontrols: A     BD\n") != std::string::npos);
 
     // Waiting in CON_IN: the program's record holds its S, D and data bank, as os_entry kept them; (P3) it sleeps on
     // the key queue, and its ID holds its pages (its command line's page among them, beyond bank 0), its direct page
@@ -228,7 +234,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     REQUIRE(m.until("CTEST: exit code 42\r\n")); // the shell says it: its child
     CHECK(m.said("type two keys: got k then z\r\n"));
     REQUIRE(prompt(m));
-    CHECK(m.rig.screen_text().find("CTEST: exit code 42") != std::string::npos);
+    CHECK(m.rig.screen_text().find("CTEST: exit code 42") == std::string::npos); // ((2.13) COM1's terminal's alone)
     CHECK(m.word(rec + PR_EXIT) == 42);
     CHECK(m.rig.peek_physical(rec + PR_STATE) == 0);
     CHECK(m.rig.peek_physical(record(m, 2) + PR_STATE) == 4); // the shell again, (P3) asleep in CON_IN
@@ -237,6 +243,21 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(memory_line(m) == before); // all of it back
     CHECK(!m.rig.stopped());
     CHECK(m.rig.regs816().pbr == 0x01); // the shell waits for a key in CON_IN: the kernel's code
+
+    // The screen: (2.13, oodos#95) CTEST run there too, on the main screen's terminal, its lines the same; (2.11,
+    // oodos#89) the tab on to column 16, BEL nothing, and backspace moved back. Its keys the USB keyboard's.
+    m.main_screen = true;
+    REQUIRE(screen_ready(m));
+    command(m, "CTEST");
+    REQUIRE(screen_until(m, "type two keys:")); // (a row's trailing spaces aren't read)
+    const std::string screen = m.rig.screen_text();
+    CHECK(screen.find("\nHello from C\n") != std::string::npos);
+    CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
+    CHECK(screen.find("\ncontrols: A     BD\n") != std::string::npos);
+    REQUIRE(m.rig.type_usb(usb_text("kz")));
+    REQUIRE(screen_until(m, "CTEST: exit code 42"));
+    CHECK(m.rig.screen_text().find("type two keys: got k then z") != std::string::npos);
+    CHECK(!m.said("Hello from C")); // none of it on COM1
 }
 
 TEST(a_printed_tab_moves_the_screens_cursor_to_the_next_multiple_of_8_and_stops_at_the_last_column)
@@ -245,13 +266,14 @@ TEST(a_printed_tab_moves_the_screens_cursor_to_the_next_multiple_of_8_and_stops_
     // the cursor on to the next multiple of 8, the cells it passes kept as they are (CR back to "abcd"'s start, then
     // a tab over it), from a column on a multiple (24, to 32) as from one between; within 8 of the end it stops at
     // the last column, and a second tab there stays: the next character goes in the last column, the one after it on
-    // the next line. COM1 is sent the tabs as they are.
-    Run m;
+    // the next line. (2.13, oodos#95) Run on the main screen's terminal, the keys its USB keyboard's; none of it
+    // reaches COM1, a terminal of its own (to 2.12 COM1 was sent the tabs as they are).
+    Run m(true);
     REQUIRE(m.start("/System/Commands/ECHO.816", "echo: ready\r\n")); // (ECHO alone is the shell's)
     const std::string keys = "abcd\r\tb\tcdefghij\tk\t\t\t\t\tlmn\t\tZn";
-    m.rig.type(keys + ".");
+    REQUIRE(m.rig.type_usb(usb_text(keys + ".")));
     REQUIRE(m.until("echo: done\r\n"));
-    CHECK(m.said(keys));
+    CHECK(m.com1.find("echo:") == std::string::npos);
     const std::string row = "abcd" + std::string(4, ' ') + "b" + std::string(7, ' ') + "cdefghij" +
                             std::string(8, ' ') + "k" + std::string(39, ' ') + "lmn" + std::string(4, ' ') + "Z";
     REQUIRE(row.size() == 80);
@@ -262,21 +284,43 @@ TEST(a_printed_tab_moves_the_screens_cursor_to_the_next_multiple_of_8_and_stops_
     REQUIRE(prompt(m));
 }
 
+// (2.13, oodos#95) Group 3: the screen answers ESC [ 6 n, ESC [ 5 n, ESC [ c and ESC [ 18 t among the foreground's
+// keys, whole, as a terminal sends them back; TERMT 4 (progs/termt.c) reads each to its last byte and says it. Its
+// last words, "no end", have no line's end: the shell asks where the cursor is (ESC [ 6 n) and starts its prompt on
+// the next row.
+TEST(the_screen_answers_the_escape_codes_that_ask_and_the_prompt_starts_a_row_of_its_own)
+{
+    Run m;
+    REQUIRE(screen_ready(m));
+    usb_command(m, "/System/Commands/TERMT.816 4");
+    const std::string o = screen_prompt(m);
+    CHECK(o.find("termt: 6n ^[[4;8R\r\n"
+                 "termt: 5n ^[[0n\r\n"
+                 "termt: c ^[[?62;22c\r\n"
+                 "termt: 18t ^[[8;30;80t\r\n"
+                 "termt: done\r\n"
+                 "no end\r\n" +
+                 PROMPT.substr(0, PROMPT.size() - 1) + "\r\n") != std::string::npos);
+    if (o.find("no end\r\nSYSTEM") == std::string::npos)
+        std::printf("  the screen:\n%s\n", o.c_str());
+}
+
 TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xterm_does)
 {
     // (2.11, oodos#91) TERMT.816 (progs/termt.c) writes group 1's escape codes, each to a place of its own; the cells
     // (character, and attribute: the foreground low, the background high, in the palette's PC order, ANSI's 1 red
     // being its 4 and ANSI's 4 blue its 1) are what a VT220 or xterm shows there: erased cells in the background set,
-    // the cursor's moves held at the edges, a character in the last column leaving the cursor there for the next. COM1
-    // is sent the codes as they are. Then, the program ended with colours set, its cursor hidden and a sequence
+    // the cursor's moves held at the edges, a character in the last column leaving the cursor there for the next.
+    // (2.13, oodos#95) Run on the main screen's terminal, whose cells they are; COM1, a terminal of its own, is sent
+    // none of it (to 2.12 it was sent the codes as they are). Then, the program ended with colours set, its cursor hidden and a sequence
     // unfinished, the shell's prompt is plain and its cursor shown. (2.12, oodos#94) TERMT 2, group 2's on a cleared
     // screen: characters put in, taken out and erased; the scrolling region, ESC D and ESC M at its edges, rows put in
     // and taken out inside it and not outside; the second screen, the first as it was after it; and a region and the
     // second screen left set at the end, which the console resets.
-    Run m;
+    Run m(true);
     REQUIRE(m.start("/System/Commands/TERMT.816", "termt: done\r\n"));
     REQUIRE(prompt(m));
-    CHECK(m.said("\x1b[38;5;196;33mq\x1b[48;2;1;2;3;45mw\x1b[mz"));
+    CHECK(m.com1.find("termt") == std::string::npos);
 
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr uint16_t K_H_TEXT = 0x42; // kernel.inc's
@@ -427,7 +471,7 @@ TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back
 {
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr uint16_t K_H_PUSER = 0x4E; // kernel.inc's
-    Run m;
+    Run m(true); // ((2.13) the main screen's terminal: COM1's refuses CON_PTRSHAPE)
     ooe::emu::DpCard *card = m.rig.dp_card(VIDEO_MODULE);
     REQUIRE(card != nullptr);
     REQUIRE(card->peek(0x98 + 2) & 0x20); // DP_FEATURES byte 2: VIDEO_F_POINTER
@@ -443,28 +487,34 @@ TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back
     REQUIRE(px.size() == 16);
     for (unsigned i = 0; i < 16; ++i)
         CHECK(px[i] == i + 1);
-    m.rig.type("x");
+    REQUIRE(m.rig.type_usb("x"));
     REQUIRE(m.until("termt: arrow 0\r\n"));
     m.rig.run_for(ms(50));
     CHECK(img() == 0); // the card's own arrow
     CHECK((card->peek(0x30) & 1) == 1);
-    m.rig.type("x");
+    REQUIRE(m.rig.type_usb("x"));
     REQUIRE(prompt(m));
     CHECK((card->peek(0x30) & 1) == 0); // hidden at the program's end
 }
 
-TEST(com1_gets_the_first_screens_text_and_not_a_programs_drawing_on_the_second)
+TEST(com1_gets_its_own_programs_text_and_none_of_the_screens)
 {
-    // (2.13, oodos#132) COM1 is sent what goes to the terminal's first screen, not what a program draws on its second
-    // (ESC [ ? 1049 h: EDIT's, HELP's, Basic's), nor the sequences that move between them. TERMT 2 writes "first" on
-    // row 9, then "second" on the second screen, then back on the first "!"; it ends with the second screen up, which
-    // the console puts back, and the shell's prompt comes to COM1 after it.
+    // (2.13, oodos#95; it was oodos#132's "COM1 gets the first screen's text and not a program's drawing on the
+    // second") COM1 is a terminal of its own: a program there writes to it alone, and a program on the main screen
+    // never reaches it, its first screen or its second. TERMT 2 run on the main screen writes "first" on row 9, then
+    // "second" on the second screen, then "!" on the first; HELLO run on COM1 says its lines there.
     Run m;
+    REQUIRE(m.start("HELLO", "HELLO: exit code 3\r\n"));
+    CHECK(m.said("Hello from assembly\r\n"));
+    REQUIRE(prompt(m));
+    m.main_screen = m.screen_log = true;
+    REQUIRE(screen_ready(m));
+    CHECK(m.rig.screen_text().find("Hello from assembly") == std::string::npos);
     REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
     REQUIRE(prompt(m));
-    CHECK(m.said("\x1b[10;1Hfirst!\x1b[25;1Htermt: done\r\n"));
-    CHECK(!m.said("second"));
-    CHECK(!m.said("1049"));
+    CHECK(m.com1.find("first") == std::string::npos);
+    CHECK(m.com1.find("termt") == std::string::npos);
+    CHECK(m.com1.find("1049") == std::string::npos);
 }
 
 // ---- a program in assembly -----------------------------------------------------------------------------------
@@ -490,8 +540,9 @@ TEST(an_assembly_program_calls_os_call_itself_and_ends_by_rtl_with_its_exit_code
 
 TEST(break_ends_a_program_in_its_own_code_and_in_a_calls_wait)
 {
+    // ((2.13, oodos#95) Break is the USB keyboard's: the programs run on the main screen's terminal.)
     {
-        Run m;
+        Run m(true);
         const auto at = start_at(m, "HELLO s", "hello"); // spin
         m.rig.run_for(ms(100));
         for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != at.at("") >> 16; ++i)
@@ -504,12 +555,12 @@ TEST(break_ends_a_program_in_its_own_code_and_in_a_calls_wait)
         const Held after = held(m, PID);
         CHECK(after.pages == 0 && after.pool == 0);
         REQUIRE(prompt(m)); // the shell again
-        m.rig.type("on\r");
+        REQUIRE(m.rig.type_usb(usb_text("on\r")));
         REQUIRE(m.until("on\r\n"));
     }
     {
-        Run m;
-        REQUIRE(m.start("CTEST", "type two keys: "));
+        Run m(true);
+        REQUIRE(m.start("CTEST", "type two keys:")); // (the screen's row: its trailing spaces aren't read)
         REQUIRE(m.rig.usb_key(0x48, true)); // in CON_IN's wait: the kernel's code, so noted, then acted on there
         m.rig.usb_key(0x48, false);
         REQUIRE(m.until("CTEST: ended by Break\r\n"));
@@ -627,7 +678,7 @@ TEST(a_file_call_that_overran_the_file_stacks_guard_is_said_and_the_machine_halt
 // sleeps in CON_IN, the lock dropped while it sleeps.
 TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_at_a_calls_return)
 {
-    Run m;
+    Run m(true); // ((2.13, oodos#95) Break is the USB keyboard's: the main screen's terminal)
     const uint32_t lock = label(m, "k_lock"), prog = label(m, "k_prog");
     const uint16_t child = static_cast<uint16_t>(m.rec() & 0xFFFF);
 
@@ -649,7 +700,7 @@ TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_a
     REQUIRE(m.until("HELLO: ended by Break\r\n"));
     REQUIRE(prompt(m));
 
-    m.rig.type("x"); // the shell's CON_IN returns with it
+    REQUIRE(m.rig.type_usb(usb_text("x"))); // the shell's CON_IN returns with it
     REQUIRE(m.rig.break_at_long("os_back", ms(2000)));
     CHECK(m.word(lock) == 0); // dropped
     REQUIRE(m.until("x"));

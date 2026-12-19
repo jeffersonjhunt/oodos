@@ -1473,11 +1473,16 @@ w_fnt:
 @guard: jmp     prog_guard
 
 ; w_cfont: (2.12) CON_FONT, the console group's (oscall.s's g_con), as a call of this group: through w_fnt, under the
-; card's lock, to fn_ops's entry past the group's own, fnt_cfont.
+; card's lock, to fn_ops's entry past the group's own, fnt_cfont. (2.13, oodos issue 95) E_UNSUPP on COM1's terminal,
+; which has no font of OODOS's.
 w_cfont:
         .a16
         .i16
-        ldx     #.loword(g_fnt) + FN_OPS * 2
+        jsr     k_oncom
+        bcc     :+
+        lda     #E_UNSUPP
+        rts
+:       ldx     #.loword(g_fnt) + FN_OPS * 2
         jmp     w_fnt
 
 fn_ok:

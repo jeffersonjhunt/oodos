@@ -136,9 +136,10 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
-#define OS_IFACE_CON    8u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
+#define OS_IFACE_CON    9u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
                                    5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12;
-                                   7: CON_POINTER, 2.12; 8: CON_PTRSHAPE, 2.13 */
+                                   7: CON_POINTER, 2.12; 8: CON_PTRSHAPE, 2.13; 9: COM1 a terminal of its own, the
+                                   escape codes' answers, 2.13 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */

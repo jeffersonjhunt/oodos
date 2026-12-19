@@ -28,9 +28,11 @@
 ;      its own process, then (S5) the cache and the SD card, on both;
 ;   7. (P2) starts its own process as a thread (sched.s's k_start, at k_main) and becomes CPU 0's idle context
 ;      (k_idle), which switches to it; the thread (S8, hw/future/s8-shell.md) mounts the card's SYSTEM.OOF as SYSTEM: and runs the shell, SYSTEM:/System/
-;      SHELL.816, again each time it ends (run.s's sys_start), which never comes back while the shell can run;
-;   8. if it can't (no SYSTEM.OOF, no shell, or the shell faulted, said by sys_start), the kernel's console
-;      (k_console), the idle loop of S2-S7 cut down: Return tries the system again; ^T gives a status line (the time,
+;      SHELL.816, again each time it ends (run.s's sys_start), (2.13, oodos issue 95) one on each terminal: terminal 0,
+;      the main screen's, and COM1's;
+;   8. on a terminal whose shell can't run (no SYSTEM.OOF, no shell, or the shell faulted, said by sys_start), the
+;      kernel's console (kc_key, sys_start's for that terminal's keys), the idle loop of S2-S7 cut down: Return tries
+;      the system again; ^T gives a status line (the time,
 ;      the ticks, the interrupts counted, the keys lost, the memory free); Break, twice within a second, the ROM's
 ;      monitor; an unclaimed IRQ irq.s silenced and (S5) an SD card put in or taken out are said; other keys are
 ;      echoed, so the keyboard can be seen to work. (Build 9: the debugging kernel's ^R, which started S4's OO2P
@@ -253,56 +255,30 @@ start:
 k_main:
         .a8
         .i16
-        jsr     sys_start              ; (run.s)
+        jmp     sys_start              ; (run.s: it never comes back)
 
 ; --- 8: the kernel's console ---------------------------------------------------------------------------------------
-k_console:
+; kc_key: (2.13, oodos issue 95) for a terminal without a shell (sys_start's), Y (16 bits) its number: what its next
+; key asks, if one is waiting: ^T the status; Return, carry set: the system again (a card put in since, say); another
+; key echoed (k_putc: on both). Carry clear for any other, or none. A8 XY16; A and X changed, Y kept.
+kc_key:
         .a8
         .i16
-        ldx     #.loword(s_console)
-        jsr     k_puts
-@loop:  jsr     k_reap                 ; (P2) the reaper: (P3) the orphans that ended, collected
-        jsr     k_notices              ; an unclaimed IRQ silenced, an SD card put in or taken out: said here
-        bit     k_brk
-        bpl     :+
-        jsr     brk_idle               ; a Break (S4): said, or a second to the ROM's monitor
-:       jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done
-        jsr     k_key                  ; (P9) the key queue: COM1's and the USB keyboard's
-        bcs     :+
-        jsr     kc_wait                ; (P3) none: asleep until one comes, or the next tick
-        bra     @loop
-:
+        jsr     k_key                  ; (P9) the terminal's key queue
+        bcc     @none
         cmp     #$14                   ; ^T: the status
         bne     :+
+        phy
         jsr     status
-        bra     @loop
-:       cmp     #$0D                   ; Return: the system again (a card put in since, say)
+        ply
+        bra     @none
+:       cmp     #$0D                   ; Return: the system again
         bne     :+
         jsr     k_crlf
-        jsr     sys_start
-        bra     k_console
+        sec
+        rts
 :       jsr     k_putc
-        bra     @loop
-
-; kc_wait: (P3: hw/future/sched.md, section 5) the kernel's console asleep until a key comes (WQ_KEY: kbd.s's kq_put
-; wakes it), a Break is given to it (sched.s's k_brkgo), or a tick has passed, so other processes (orphans of a shell
-; that couldn't be run again) have the CPU meanwhile and it still looks at its notices and the reaper each tick. A 8
-; bits, X and Y 16; A, X and Y changed.
-kc_wait:
-        .a8
-        .i16
-        jsr     k_ms_read
-        A16
-        txa
-        clc
-        adc     #OS_TICK_MS
-        sta     k_dl
-        tya
-        adc     #0
-        sta     k_dl + 2
-        lda     #WQ_KEY
-        jsr     k_sleept               ; (OODOS's own: a changed guard is said and halted there)
-        A8
+@none:  clc
         rts
 
 ; rec_refused: X the message's address in this bank (A 16 bits, X and Y 16). Said on the ROM's console with the

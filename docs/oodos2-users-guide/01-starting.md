@@ -41,9 +41,13 @@ shows its prompt:
 SYSTEM:/> 
 ```
 
-Everything is said on COM1 and on the screen alike, and a key may come from either: the USB keyboard or a terminal
-on COM1, set to 19,200 baud, 8 data bits, no parity and 1 stop bit. A program that draws on the whole screen, as EDIT,
-HELP and Basic's editor do, draws on the screen alone: COM1 keeps the shell's lines (from OODOS 2.13).
+The screen and the USB keyboard are one terminal, the main screen. A terminal on COM1, set to 19,200 baud, 8 data
+bits, no parity and 1 stop bit, is another, with a shell of its own (from OODOS 2.13): each has its own prompt, its
+own current folder, its own programs and jobs, and its own keys, and what a program prints goes to the terminal it
+was started on alone. Two people can use the OO-2 at once, one at its screen and one on COM1. What OODOS itself says,
+as it starts and when something goes wrong, goes to both. EDIT, HELP's full screen and Basic's editor need the main
+screen: on COM1 they say so and don't start (HELP writes its pages as text there). To OODOS 2.12 COM1 showed what the
+screen showed, and a key from either went to the same program.
 
 ## The prompt
 
@@ -148,8 +152,7 @@ bar says `new lines below`, after an arrow down, until you go back to the end.
 [`CLS`](03-commands.md#sh-cls) clears the screen but keeps what was on it to look back at;
 [`CLEAR`](03-commands.md#sh-clear) and ^L clear both. Looking back is the console's alone: a program that takes the
 screen or the keyboard for itself, as EDIT and Basic do, gets Shift with Page Up, Page Down, Up and Down, and the
-mouse's wheel, as it always has, and the lines it shows are not kept. A terminal on COM1 has its own scrollback and
-is unchanged. Looking back came in OODOS 2.10.
+mouse's wheel, as it always has, and the lines it shows are not kept. A terminal on COM1 has its own scrollback. Looking back came in OODOS 2.10.
 
 ## Using help
 
@@ -185,8 +188,8 @@ A page of a program's book ends with links to that book's contents and to the in
 scrolls with the bar at the right, or, on the top row, opens the page before or after.
 
 HELP takes the whole screen only when its input and output are both the console, it isn't a job in the background,
-and there is a video card. Otherwise it writes the page as text, as it does with `-T`, for a terminal on COM1 (HELP
-can't tell a person there from one at the OO-2's own screen).
+and there is a video card. Otherwise it writes the page as text, as it does with `-T`; on COM1 it says first that
+its full screen needs the main screen.
 
 ## Break
 

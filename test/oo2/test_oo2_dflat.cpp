@@ -90,6 +90,10 @@ namespace
                 }
             }
             REQUIRE(prompt(*this));
+            // (2.13, oodos#95) D-Flat's programs need the main screen: typed on the USB keyboard at its shell, its
+            // prompt read there; what they say (dfp_say) comes to COM1 still.
+            main_screen = true;
+            REQUIRE(screen_ready(*this));
             kernel_handles = card().handles();
         }
         /// The handles the kernel holds on the video card with the shell at its prompt (the console's own): a program
@@ -791,9 +795,9 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
     REQUIRE(m.row_has(3, "New"));
     m.key(U_R);
     REQUIRE(m.until("dfedit: run\r\n"));
-    REQUIRE(m.until("echo: ready\r\n"));
+    REQUIRE(screen_until(m, "echo: ready")); // ((2.13) the main screen's
     m.type("hi.");
-    REQUIRE(m.until("echo: done\r\n"));
+    REQUIRE(screen_until(m, "echo: done"));
     REQUIRE(m.until("dfedit: back 0\r\n"));
     REQUIRE(m.row_has(2, "Untitled"));
 
@@ -868,7 +872,7 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     m.alt(U_F);
     REQUIRE(m.row_has(3, "New"));
     m.key(U_R);
-    REQUIRE(m.until("echo: ready\r\n"));
+    REQUIRE(screen_until(m, "echo: ready")); // ((2.13) the main screen's
     REQUIRE(m.rig.type_usb(keys("hi.")));
     const double hz = static_cast<double>(m.rig.cpu_hz());
     const uint64_t c0 = m.rig.cycles(), limit = c0 + m.rig.cpu_hz() * 5;
@@ -1472,26 +1476,26 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     unsigned first = 0, status = 0;
     const std::string DOCS = "SYSTEM:/Docs> ";
     command(m, "CD Docs");
-    REQUIRE(m.until(DOCS));
+    REQUIRE(!screen_prompt(m, 30000, DOCS).empty());
 
     // A plain name: the current folder's file.
     edit_up(m, "EDIT hello.txt", first, status, "Hello from the OO-2.");
     CHECK(m.row_lacks(0, "(viewer mode)"));
     m.alt(U_X);
-    REQUIRE(m.until(DOCS));
+    REQUIRE(!screen_prompt(m, 30000, DOCS).empty());
 
     // A path from the root, from that folder: the same file, not a switch.
     edit_up(m, "EDIT /Docs/Notes/inner.txt", first, status, "A file in a folder in a folder.");
     CHECK(m.row_lacks(0, "(viewer mode)"));
     m.alt(U_X);
-    REQUIRE(m.until(DOCS));
+    REQUIRE(!screen_prompt(m, 30000, DOCS).empty());
 
     // A switch with a file: -R, the viewer.
     edit_up(m, "EDIT -R hello.txt", first, status, "Hello from the OO-2.");
     CHECK(m.row_has(0, "(viewer mode)"));
     CHECK(m.row(status).find(" R ") != std::string::npos);
     m.alt(U_X);
-    REQUIRE(m.until(DOCS));
+    REQUIRE(!screen_prompt(m, 30000, DOCS).empty());
 
     // /R: a file R in the root, made new; a line typed and File, Save: written there.
     m.start_shown("EDIT /R");
@@ -1505,7 +1509,7 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     m.key(U_S);
     REQUIRE(m.row_lacks(status, "*"));
     m.alt(U_X);
-    REQUIRE(m.until(DOCS));
+    REQUIRE(!screen_prompt(m, 30000, DOCS).empty());
     const std::vector<uint8_t> got = m.system_file("R");
     if (std::string(got.begin(), got.end()) != "Made by EDIT.\r\n")
         std::printf("  R holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
@@ -5387,6 +5391,19 @@ MEASURE(edit_soft_wrap_redraw_time_said)
                t);
     }
     edit_quit(m, false);
+}
+
+// (2.13, oodos#95) EDIT needs the main screen's cells (CON_CELLS) and display: on COM1's terminal, which has neither, it
+// says why and doesn't start; the main screen is left alone, and COM1's shell goes on.
+TEST(edit_refuses_to_start_on_com1_and_says_why)
+{
+    Demo m;
+    m.main_screen = false; // (COM1's shell)
+    command(m, "EDIT");
+    REQUIRE(m.until("This needs the main screen and its video card: it can't run on COM1.\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(!m.second());
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 int main()

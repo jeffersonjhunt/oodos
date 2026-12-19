@@ -72,7 +72,11 @@ proc_init:
         lda     #.loword(k_main)       ; (P2) its thread's start
         sta     k_procs + PR_ENTRY
         lda     #.loword(k_procs)
-        sta     k_fg                   ; (P3) the foreground: OODOS's own until it starts the shell
+        ldx     #2 * K_TERMS - 2
+:       sta     k_fg,x                 ; (P3) the foreground: OODOS's own until it starts the shell ((2.13) each
+        dex                            ;   terminal's)
+        dex
+        bpl     :-
         sta     K_CUR                  ; the running process while the boot runs (P2: at its end the boot becomes
         A8                             ;   the idle context, which switches to the kernel's thread: boot.s)
         lda     #^k_main
@@ -85,7 +89,7 @@ proc_init:
         sta     k_procs + PR_ID
         lda     #PS_RUNNING
         sta     k_procs + PR_STATE
-        lda     #PF_KERNEL
+        lda     #PF_KERNEL | PF_FG
         sta     k_procs + PR_FLAGS
         ldx     #0
 :       lda     s_name,x

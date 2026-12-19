@@ -79,7 +79,10 @@ k_up:           .res    2              ; (P5) 1: the scheduler runs (the boot is
 k_nslp:         .res    2 * WQ_N       ; (P6b) the records asleep on each WQ_ tag (k_wakeq walks the table only then)
 ks_t:           .res    2              ; k_unready: the record taken off,
 ks_p:           .res    2              ;   and the one before it
-k_fg:           .res    2              ; (P3) the foreground: the record that has the console (proc_init: OODOS's own)
+k_fg:           .res    2 * K_TERMS    ; (P3) the foreground: the record that has the console (proc_init: OODOS's own);
+                                       ;   (2.13, oodos issue 95) one a terminal, terminal 0's first (k_fg itself: the
+                                       ;   USB keyboard's and Break's), and PF_FG set in each record that is one
+ks_old:         .res    2              ; k_setfg's: the foreground before
 k_dl:           .res    4              ; (P3) k_sleept's deadline, in the mirror's milliseconds (set by its caller)
 kd_timed:       .res    2              ;   k_sleep: 1 for k_sleept's
 k_tnext:        .res    4              ; (P3) the soonest deadline of the timed sleepers, while k_tany is 1
@@ -87,6 +90,7 @@ k_tany:         .res    2              ;   1: some sleeper may have a deadline (
 kt_now:         .res    4              ;   k_twake: the time now
 kd_y:           .res    2              ; k_desc: the root
 ke_rec:         .res    2              ; k_ended: the record ending,
+ke_t:           .res    2              ;   (2.13) its terminal,
 ke_new:         .res    2              ;   its orphans' new parent's record,
 ke_id:          .res    1              ;   the ending one's ID,
 ke_nid:         .res    1              ;   and the new parent's
@@ -159,9 +163,10 @@ k_runwait:
         .i16
         phx                            ; 3,s: the child
         jsr     k_start
-        ldx     K_CUR                  ; (P3) the console passed, if the caller had it
-        cpx     k_fg
-        bne     @first
+        ldx     K_CUR                  ; (P3) the console passed, if the caller had it ((2.13) its terminal's)
+        lda     a:PR_FLAGS,x
+        and     #PF_FG
+        beq     @first
         lda     a:PR_FLAGS,x
         and     #PF_KERNEL
         beq     @pass
@@ -190,8 +195,9 @@ k_runwait:
         lda     a:PR_SFLAGS,x          ; (P3) to end: the caller's caller acts on it
         and     #SF_KILL
         bne     @killed
-        cpx     k_fg                   ; (build 42) a job brought to the foreground while the program it runs parks, or
-        bne     @mine                  ;   may: that one the foreground
+        lda     a:PR_FLAGS,x           ; (build 42) a job brought to the foreground while the program it runs parks, or
+        and     #PF_FG                 ;   may: that one the foreground
+        beq     @mine
         lda     3,s
         tax
         lda     a:PR_SFLAGS,x
@@ -216,8 +222,9 @@ k_runwait:
         ILOCK   sched
         jsr     k_unready
         IUNLOCK sched
-        cpx     k_fg                   ; (P3) the console back, if it was passed
-        bne     :+
+        lda     a:PR_FLAGS,x           ; (P3) the console back, if it was passed
+        and     #PF_FG
+        beq     :+
         phx
         ldx     K_CUR
         jsr     k_setfg
@@ -459,9 +466,10 @@ k_wake:
         A8
         lda     #PS_READY
         sta     a:PR_STATE,x
+        lda     a:PR_FLAGS,x           ; ((2.13) a terminal's foreground)
+        and     #PF_FG
         A16
-        cpx     k_fg
-        beq     @want
+        bne     @want
         lda     K_CUR
         bne     @ret
 @want:  A8
@@ -502,14 +510,38 @@ k_unready:
 ; k_setfg: record X made the foreground (it gets the keys and Break), and woken if it waits for that (WQ_FG: CON_IN
 ; from the background). (Build 42) It parks no more (SF_PARK); if it did, and waits for a child, it is woken too, for
 ; PROC_RUN's wait to pass the console on (k_runwait). Any widths, X and Y 16 bits. A, X and Y kept.
+; (2.13, oodos issue 95) The foreground of its terminal (PR_TERM); k_setft: of terminal A (16 bits) instead (OODOS's
+; own, for a terminal whose shell has ended). PF_FG kept (k_fgbit): set in the new, cleared in the old unless it is
+; another terminal's still.
 k_setfg:
         php
         rep     #$30
         .a16
         .i16
         pha
+        lda     a:PR_TERM,x
+        and     #$00FF
+        bra     ksf_go
+k_setft:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+ksf_go: phy
+        asl     a
+        tay
         ILOCK   sched
-        stx     k_fg
+        lda     k_fg,y
+        sta     ks_old
+        txa
+        sta     k_fg,y
+        jsr     k_fgbit
+        phx
+        ldx     ks_old
+        beq     :+
+        jsr     k_fgbit
+:       plx
         lda     a:PR_SFLAGS,x          ; (and PR_SLICE above it, as it was)
         bit     #SF_PARK
         beq     :+
@@ -525,8 +557,35 @@ k_setfg:
         bne     :+
         jsr     k_wake
 :       IUNLOCK sched
+        ply
         pla
         plp
+        rts
+
+; k_fgbit: (2.13, oodos issue 95) record X's PF_FG set if it is a terminal's foreground, else cleared. A16 XY16. X and
+; Y kept; A changed.
+k_fgbit:
+        .a16
+        .i16
+        phy
+        ldy     #0
+:       txa
+        cmp     k_fg,y
+        beq     @set
+        iny
+        iny
+        cpy     #2 * K_TERMS
+        bcc     :-
+        A8
+        lda     a:PR_FLAGS,x
+        and     #<~PF_FG
+        bra     @put
+@set:   A8
+        lda     a:PR_FLAGS,x
+        ora     #PF_FG
+@put:   sta     a:PR_FLAGS,x
+        A16
+        ply
         rts
 
 ; k_mark: record X to end (sched.md, section 6): A's SF_ bits (SF_KILL, and SF_BRK for Break's) set, and woken if it
@@ -607,9 +666,17 @@ k_ended:
         .a16
         .i16
         stx     ke_rec
-        ;  The console.
-        txy
-        ldx     k_fg
+        ;  The console: (2.13, oodos issue 95) its terminal's.
+        lda     a:PR_TERM,x
+        and     #$00FF
+        sta     ke_t
+        asl     a
+        tay
+        lda     k_fg,y
+        tay
+        txa
+        tyx
+        tay                            ; Y the ending one, X its terminal's foreground
         jsr     k_desc
         bcc     @orph
         ldx     ke_rec
@@ -619,11 +686,15 @@ k_ended:
         and     #PF_KERNEL
         beq     @give
         ldy     #.loword(k_procs) + PR_SIZE
-@sh:    lda     a:PR_FLAGS,y           ; OODOS's own: the shell instead, if it runs (and isn't the one ending)
+@sh:    lda     a:PR_FLAGS,y           ; OODOS's own: the terminal's shell instead, if it runs (and isn't the one ending)
         and     #PF_SHELL
         beq     @shn
         cpy     ke_rec
         beq     @shn
+        lda     a:PR_TERM,y
+        and     #$00FF
+        cmp     ke_t
+        bne     @shn
         phx
         tyx
         jsr     k_live
@@ -637,7 +708,13 @@ k_ended:
         tay
         cpy     #.loword(k_procs) + K_PROCS * PR_SIZE
         bcc     @sh
+        lda     ke_t                   ; (OODOS's own, of this terminal)
+        jsr     k_setft
+        bra     @rst
 @give:  jsr     k_setfg
+@rst:   lda     ke_t                   ; ((2.13) a terminal on the main screen)
+        cmp     #K_VTS
+        bcs     @orph
         bit     term_up                ; (2.11, oodos issue 91) the screen's colours and an unfinished escape code
         bpl     @orph                  ;   reset (TERM.BIN's)
         jsl     TERM_BASE + OFH_ENTRY + TE_RESET
@@ -754,9 +831,12 @@ ks_body:
 :       lda     ks_q
         cmp     #WQ_KEY
         bne     @sleep
+        lda     a:PR_TERM,x            ; ((2.13, oodos issue 95) its terminal's queue)
+        and     #$00FF
+        tay
         A8
-        lda     kq_tail                ; a key came since the caller looked: no sleep
-        cmp     kq_head
+        lda     kq_tail,y              ; a key came since the caller looked: no sleep
+        cmp     kq_head,y
         bne     @sbq
         lda     sb_req                 ; (2.10) nor if the scrollback was asked for something (kbd.s's sb_key)
         ora     sb_req + 1
@@ -1149,11 +1229,13 @@ k_switch_away:
         sta     a:PR_AFFIN,y
         lda     #PS_RUNNING
         sta     a:PR_STATE,y
-        lda     #K_SLICE_BG            ; (P3) its slice
-        cpy     k_fg
-        bne     :+
-        lda     #K_SLICE_FG
-:       sta     a:PR_SLICE,y
+        lda     a:PR_FLAGS,y           ; (P3) its slice ((2.13) any terminal's foreground's the longer)
+        and     #PF_FG
+        beq     :+
+        lda     #K_SLICE_FG - K_SLICE_BG
+:       clc
+        adc     #K_SLICE_BG
+        sta     a:PR_SLICE,y
         A16
         sty     K_CUR
         sty     K_PROG
@@ -1412,11 +1494,13 @@ k_iexit:
         stz     K_RESCHED
         ldy     K_CUR
         beq     @resume8
-        lda     #K_SLICE_BG            ; its slice afresh
-        cpy     k_fg
-        bne     :+
-        lda     #K_SLICE_FG
-:       sta     a:PR_SLICE,y
+        lda     a:PR_FLAGS,y           ; its slice afresh
+        and     #PF_FG
+        beq     :+
+        lda     #K_SLICE_FG - K_SLICE_BG
+:       clc
+        adc     #K_SLICE_BG
+        sta     a:PR_SLICE,y
 @resume8:
         A16
 @resume:

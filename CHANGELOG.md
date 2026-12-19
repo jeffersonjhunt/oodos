@@ -5,10 +5,18 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
-- **COM1 shows the shell's text again, not a full-screen program's drawing** (oodos#132): since EDIT, HELP and Basic's
-  editor draw on the terminal's second screen (2.12), their drawing codes reached COM1 and jumbled its text. COM1 is
-  now sent what goes to the first screen alone, as before 2.12; a program's `ESC _` strings still reach it from
-  either screen.
+- **COM1 is a terminal of its own** (oodos#95, the plan's T4): the main screen with the USB keyboard is one terminal
+  and COM1 another, each with its own shell, prompt, current folder, programs, jobs and keys, so two people can use
+  the OO-2 at once. What a program prints goes to its own terminal; what OODOS itself says goes to both. COM1 no
+  longer shows the screen's text, so the full-screen programs' drawing no longer jumbles it (oodos#132), and a key
+  typed on one no longer reaches a program on the other; a program's `ESC _` strings still reach COM1. EDIT, HELP's full
+  screen and Basic's editor need the main screen: on COM1 they say so and don't start (HELP writes its page as text).
+  A program that takes the display has the keys too until it gives it back, and what is printed meanwhile is kept on
+  the screen for when it does. The shell's prompt starts on a line of its own after a program whose last line had no
+  line's end. For programs (the console group's interface 9, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): the
+  console calls act on the caller's terminal; on COM1's, `VID_OPEN`, `IN_OPEN`, `CON_CELLS`, `CON_FONT`,
+  `CON_SCREEN`, `CON_POINTER` and `CON_PTRSHAPE` give `E_UNSUPP` and `CON_SIZE` says 80 x 24; the screen answers
+  `ESC [ 5 n`, `ESC [ 6 n`, `ESC [ c` and `ESC [ 18 t` among the keys.
 - **256 sound objects at once** (oodos#150): a program holding the sound card may have 256 loads and streams at once,
   handles `$0100`-`$01FF`, where it had 32 (`E_FULL` past them, with the card's store nearly empty). The limit was
   OODOS's table, not the card's 8 MB store. For programs: `SND_OBJECTS` is 256, and the sound group's interface is 3.
