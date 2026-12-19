@@ -145,7 +145,8 @@
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
 #define OS_IFACE_VID    4u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
                                    VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12) */
-#define OS_IFACE_SND    2u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH) */
+#define OS_IFACE_SND    3u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
+                                   3: SND_OBJECTS 256, 2.13) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
                                    4: IN_WAIT, 2.7) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
@@ -641,8 +642,8 @@ struct vid_mode {               /* VID_MODE (interface 4): len in, the room (8 a
 
 /* Group $11, sound (S12c). The card's own terms: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2
    sound card's (the Programmer's Guide, chapter 9). */
-#define SND_OBJECTS     32u     /* objects at once (the holder's loads and streams) */
-#define SND_OBJ_FIRST   0x0100u /* the first object's handle; they run to $011F */
+#define SND_OBJECTS     256u    /* objects at once (the holder's loads and streams; 32 to 2.12, interface 2) */
+#define SND_OBJ_FIRST   0x0100u /* the first object's handle; they run to $01FF */
 #define SNF_CARD        0x01u   /* SNI_FLAGS: the sound card is up */
 #define SNF_OPEN        0x02u   /* a program holds it (SNI_OWNER's) */
 #define SOP_STOP        0x02u   /* SND_CMD's commands, the card's opcodes: every sound stops (the protocol's STOP) */

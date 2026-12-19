@@ -42,7 +42,8 @@ SYSTEM:/>
 ```
 
 Everything is said on COM1 and on the screen alike, and a key may come from either: the USB keyboard or a terminal
-on COM1, set to 19,200 baud, 8 data bits, no parity and 1 stop bit.
+on COM1, set to 19,200 baud, 8 data bits, no parity and 1 stop bit. A program that draws on the whole screen, as EDIT,
+HELP and Basic's editor do, draws on the screen alone: COM1 keeps the shell's lines (from OODOS 2.13).
 
 ## The prompt
 

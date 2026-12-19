@@ -443,7 +443,8 @@ the number); a key from the USB keyboard that finds it full is lost (and counted
 many, as ^T at the shell's prompt shows), while COM1's wait in its UART until there is room. Break throws away the
 keys in the queue ([chapter 2](02-programs.md#how-a-program-ends)).
 
-**Control characters:** COM1 is sent every byte as it is. On the screen, CR moves to the line's start, LF down a line
+**Control characters:** COM1 is sent every byte as it is (from OODOS 2.13, but for what goes to the second screen:
+below). On the screen, CR moves to the line's start, LF down a line
 (the screen scrolls at its foot), backspace back one column (not past the first), and (from OODOS 2.11) a tab, `$09`,
 on to the next column that is a multiple of 8 (columns counted from 0), or to the last column if there is none, never
 to the next line; the cells it passes keep what they show. BEL rings the bell. CAN (`$18`) and SUB (`$1A`) end an
@@ -493,6 +494,10 @@ writes `ESC [ ? 1049 h` as it starts and `ESC [ ? 1049 l` as it ends, and the li
 they were. The second screen is the terminal's size; a size that changes while it is shown changes it at once, and the
 first is laid out again at the new size when it comes back. Looking back (Shift+Page Up) shows the first screen's
 lines meanwhile. A program that ends with the second shown gets the first back, as with the colours.
+From OODOS 2.13 COM1 is sent what goes to the first screen alone: what a program writes while the second is shown, and
+the `ESC [ ? 1049 h` and `l` themselves (and an `ESC c` that ends the second), don't reach it, so a terminal on COM1
+keeps the shell's lines. An `ESC _` string, which neither screen shows, reaches COM1 from either. To 2.12 COM1 was sent
+it all.
 
 **The colours** (`m`), one or more numbers, each acting in turn:
 
@@ -749,7 +754,8 @@ None.
 The screen's text cleared, every row blank in the console's colours, and its cursor at the top left; COM1 is sent
 `ESC [ H ESC [ 2 J` (`$1B $5B $48 $1B $5B $32 $4A`), which a terminal on it takes as "home" and "clear". It goes as a
 line written by [`CON_WRITE`](#os-0103) does, whole, never inside another program's line. While a program holds the
-display ([`VID_OPEN`](#os-1001)) the screen isn't the console's, so only COM1 is sent the sequence. With the output
+display ([`VID_OPEN`](#os-1001)) the screen isn't the console's, so only COM1 is sent the sequence; from OODOS 2.13,
+while the [second screen](#escape-codes) is shown, only the screen is cleared. With the output
 stream a file it does nothing: a file can't be cleared. `CON_OUT` of a form feed (`$0C`) still shows nothing. The
 rows the screen showed are kept with the lines to look back at (OODOS 2.10), and the view, if the user was looking
 back, goes back to the end; [`CON_FORGET`](#os-0108) throws them away. The shell's `CLS` and `CLEAR`, and ^L at its
@@ -3842,7 +3848,7 @@ clock, +5 SIDs and +6 flags; a MOD's +0 samples, +1 positions, +2 patterns and +
 
 `E_NOTFOUND` or `E_BUSY` (the card not the caller's); `E_BADARG` (the block's length, an operation not listed,
 arguments too long, a length of 0, bytes reaching `$F00000`, or the card's refusal: data that doesn't parse, a value
-out of range); `E_FULL` (32 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
+out of range); `E_FULL` (256 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
 card's); `E_IO` (the bytes stopped moving, or no answer).
 
 #### Side effects
@@ -3921,7 +3927,7 @@ status record, `SNR_` bytes) in `SNC_RES`, as many as its room holds.
 
 `E_BADARG` (the block's length, an operation not listed, arguments too long, or the card's refusal of a value, a
 state or a handle's kind); `E_NODEV` (no sound card, for a command that reads the card's state); `E_NOTFOUND` or
-`E_BUSY` (the card not the caller's, for the rest); `E_NOTFOUND` (a handle not the card's); `E_FULL` (32 objects, at
+`E_BUSY` (the card not the caller's, for the rest); `E_NOTFOUND` (a handle not the card's); `E_FULL` (256 objects, at
 `SOP_STREAM_OPEN`); `E_NOMEM`; `E_BUSY` (the chips a tune needs held by music); `E_UNSUPP`; `E_IO`.
 
 #### Side effects

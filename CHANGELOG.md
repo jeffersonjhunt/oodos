@@ -5,6 +5,13 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **COM1 shows the shell's text again, not a full-screen program's drawing** (oodos#132): since EDIT, HELP and Basic's
+  editor draw on the terminal's second screen (2.12), their drawing codes reached COM1 and jumbled its text. COM1 is
+  now sent what goes to the first screen alone, as before 2.12; a program's `ESC _` strings still reach it from
+  either screen.
+- **256 sound objects at once** (oodos#150): a program holding the sound card may have 256 loads and streams at once,
+  handles `$0100`-`$01FF`, where it had 32 (`E_FULL` past them, with the card's store nearly empty). The limit was
+  OODOS's table, not the card's 8 MB store. For programs: `SND_OBJECTS` is 256, and the sound group's interface is 3.
 - **The video card draws the text cursor** (oodos#125): on a card with its own cursor (oo-2's `VIDEO_F_CURSOR`, the
   OO-2's from its firmware 1.0), the terminal gives the card the cursor's cell, shape and blink, and the card draws it
   in the colours of the text under it swapped. The shell's cursor blinks now; EDIT's and Basic's editor's are a block
