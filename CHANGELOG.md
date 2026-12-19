@@ -35,6 +35,9 @@ release in Gitea; the cards are on the assets site.
   (64) filled while EDIT worked on each key. D-Flat's port now empties that queue into its own, of 128 events, at every
   look for input, so OODOS's holds only what comes during one key's work.
 
+- **EDIT and Basic's editor quicker** (oodos#146): a key typed near the top of a long file moves every later line's
+  place in the text by a loop in D-Flat's port, some three times quicker than its C.
+
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
 Screen modes and `MODE`, with 800 x 600; the screen's size following its font; EDIT, HELP and Basic's editor on the

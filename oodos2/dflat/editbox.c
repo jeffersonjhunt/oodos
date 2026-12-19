@@ -1387,8 +1387,16 @@ static void PrevWord(WINDOW wnd)
                 by a specified plus or minus amount ----- */
 static void ModTextPointers(WINDOW wnd, int lineno, int var)
 {
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#146) the port's loop: some 90 cycles a line
+       compiled, 31 there; each key typed moves every later line's */
+    if (lineno < wnd->wlines)
+        dfp_addwords(wnd->TextPointers + lineno,
+            (unsigned) (wnd->wlines - lineno), var);
+#else
     while (lineno < wnd->wlines)
         *((wnd->TextPointers) + lineno++) += var;
+#endif
 }
 /* ----- set anchor point for marking text block ----- */
 static void SetAnchor(WINDOW wnd, int mx, int my)
