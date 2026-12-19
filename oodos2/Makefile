@@ -5,7 +5,7 @@
 #                  [CONSOLE_FONT=ooterm|ibmvga]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), (2.11) TERM.BIN (the screen's terminal,
-# made by the kernel's link), OOFS.BIN and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP, or comments only),
+# made by the kernel's link), OOFS.BIN and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP: card/startup.txt by default),
 # /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR, DATE, TIME,
 # MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS and CARDS, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
@@ -34,6 +34,8 @@ OOFS_PIN  := $(shell sed -n 's/^set(OOFS_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test
 OOBASIC_REPO ?= $(HOME)/workspace/oobasic
 OOBASIC_PIN  := $(shell sed -n 's/^set(OOBASIC_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
 SIZE      ?= 2M
+# /System/Startup: the card's (2.13: the console in 800x600 and the VGA font); STARTUP=file for another
+STARTUP   ?= card/startup.txt
 # The shell's stack, its header's (OODOS 2.6, the owner, 2026-12-10; hw/future/sched.md, section 8): 1 KB, 4 pages of
 # bank 0's pool where oocc's default 4 KB took 16, for the shell is in every chain of programs. Its deepest use, painted
 # and read back across every oo2 suite, three shells deep, a 255-character line and every built-in, was 189 bytes; its
@@ -159,7 +161,7 @@ $(FONTS): fonts/card.txt $(wildcard fonts/*/*) $(ROOT)/oo2/font/vga8x16.bin $(RO
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
                  $(patsubst %,$(O)/cmds/%.816,$(CMDS)) $(O)/help/OODOS.HLP \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT \
-                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS)
+                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt $(FONTS) $(STARTUP)
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --term $(O)/kernel/TERM.BIN --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
 	    $(foreach c,$(CMDS),--command $(c).816=$(O)/cmds/$(c).816) --command RENAME.816=$(O)/cmds/MOVE.816 \

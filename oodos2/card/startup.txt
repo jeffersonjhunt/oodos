@@ -1,0 +1,9 @@
+; Startup: the commands the shell runs at boot, one a line, before its first prompt.
+; A line that starts with ';' is a comment, and so is the rest of a line after a ' ;'.
+; Mount another OOFS image from the card as a volume, for example:
+;   MOUNT WORK: WORK.OOF
+
+; Set the console to 800x600 (MODE 1)
+MODE 1
+; Change the font to VGA
+FONT VGA
