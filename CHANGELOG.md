@@ -16,6 +16,10 @@ release in Gitea; the cards are on the assets site.
   terminal's pointer (`CON_POINTER`) is the card's, in front of everything on the screen: the card's own arrow, black
   and white whatever the palette, and the hourglass, whose middle now reaches the screen's edges. On a card without
   it, the sprite as before.
+- **The console group's interface 8** (oodos#140, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_PTRSHAPE`
+  ($010E), a program's own arrow for the card's pointer (1-64 pixels each way, I4, I8 or RGB444, with its hotspot), or
+  the card's arrow back; the hourglass stays the terminal's, and the program's end gives the card's arrow back. Its C
+  wrapper is `con_ptrshape`.
 - **The video card's new feature bits are known** (oodos#125, oodos#140): the boot no longer says the card's firmware
   1.0 "features byte 2 $30 need a later OODOS". oo2/ refreshed from oo-2 for the cursor's and the pointer's registers.
 
