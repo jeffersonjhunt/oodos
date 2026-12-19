@@ -21,11 +21,17 @@
 ; waits, the calls, COM1's driver (every byte still goes there unchanged), the scrollback's asking (kbd.s), and the
 ; plain console (scr_putc below), which draws the boot's lines before TERM.BIN is loaded and a fault's report.
 ;
-; (2.13, oodos issue 132) COM1 is sent what goes to the terminal's first screen, the console's own text, and not what a
-; program draws on its second (ESC [ ? 1049 h, oodos issue 94: EDIT's, HELP's, Basic's): those bytes, and the
-; sequences that move between the screens, aren't COM1's. A console write's line goes to the screen first, TERM.BIN
-; flagging each byte (term.s's t_c1x), then to COM1 without the flagged; k_putc's byte isn't sent while the second
-; screen is shown. While the screen isn't the console's (sc_on) or before TERM.BIN, COM1 is sent everything, as before.
+; (2.13, oodos issue 95; the plan: the oocs wiki's "oodos-terminals", T4) More than one terminal: terminal 0, the
+; main screen's (the USB keyboard's), and COM1's, T_COM1, each with its shell (run.s's sys_start), its foreground
+; (sched.s's k_fg), its console lock (cl_own on, SL_SIZE bytes each, cw_lk's) and its key queue (kbd.s). A program's
+; terminal is its parent's (PR_TERM), and the console group's calls act on it: a write goes to its terminal alone,
+; the screen (TERM.BIN) or COM1's ring, so COM1 no longer echoes the screen. The kernel's own messages (k_putc, k_puts)
+; still go to both. On the screen the line is written at once under terminal 0's lock, never waiting for COM1's ring;
+; but an ESC _ string in it (a program's word for COM1, the debugging terminal: D-Flat's dfp_say), which TERM.BIN flags
+; (term.s's t_c1x), is sent to COM1 too. COM1's terminal has no cells (its own terminal keeps them): CON_CELLS,
+; CON_POINTER and CON_PTRSHAPE are refused there (E_UNSUPP), CON_SIZE gives C1_COLS x C1_ROWS with no cell or font,
+; and a BEL in its lines rings COM1's terminal alone. While a program holds the display (VID_OPEN), terminal 0's lines
+; are still written into its cells (TERM.BIN leaves the card's registers alone meanwhile), and show when it ends.
 ;
 ; (P6b: hw/future/p6.md, sections 2 and 3) COM1's output goes through a transmit ring of C1_RING bytes in bank 2
 ; (FARBSS), emptied by the serial card's handler (kbd.s's ser_irq, ID 6, calling c1_tx) on COM1's THR-empty interrupt,
@@ -97,14 +103,15 @@ c1_tail:        .res    2              ;   bytes sent to THR (the handler's; the
 c1_ier:         .res    1              ;   COM1's IER as last written (kbd.s's receive bit, the ring's THR-empty bit)
 c1_ok:          .res    1              ;   1: the room c1_want asked for came (k_sleepc's condition)
 c1_want:        .res    2              ;   the free bytes the console lock's holder waits for, 0 none
-cl_own:         .res    2              ; (P6b) the console lock (SL_OWN): a sleep lock, WQ_CON
+cl_own:         .res    2              ; (P6b) the console lock (SL_OWN): a sleep lock, WQ_CON; (2.13) terminal 0's,
 cl_n:           .res    2              ;   (SL_N)
+                .res    SL_SIZE * (K_TERMS - 1) ; (2.13) then each other terminal's (cw_lk)
 c_b:            .res    1              ; k_putc's byte for COM1
 c_bel:          .res    1              ; a console write's line's bells counted (cw_copy), rung once the lock is dropped
-c_skip:         .res    1              ; (2.13, oodos issue 132) bit 7: cw_copy's line went to TERM.BIN (its t_c1x)
+c_skip:         .res    1              ; (2.13, oodos issues 132 and 95) bit 7: only the bytes TERM.BIN flagged (t_c1x)
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
-c_noscr:        .res    1              ; (2.8) bit 7: k_putc's bytes to COM1 alone (CON_CLEAR's sequence)
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
+cw_t:           .res    2              ; (2.13) the writer's terminal (cw_lk: worked out again after each wait)
 cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FSK_STREAM's block, and
 cf_b:           .res    1              ;   the byte read: under the file lock
         .assert cl_n = cl_own + SL_N && SL_SIZE = 4, error, "cl_own: a sleep lock's layout"
@@ -170,32 +177,71 @@ con_init:
         rts
 
 ; --- printing ------------------------------------------------------------------------------------------------------
-; k_putc: A to COM1 (but (2.13, oodos issue 132) not while the terminal shows its second screen: c_alt) and, once it
-; is up, the screen; BEL rings the sound card's bell (S12c). A 8 bits; A, X and Y kept.
+; k_putc: A to COM1 and, once it is up, the screen (k_scr): the kernel's own messages, (2.13, oodos issue 95) on both
+; terminals. A 8 bits; A, X and Y kept.
 k_putc:
         pha
         phx
-        jsr     c_alt
-        bcs     @bel
-        lda     3,s
         jsr     c_out
-@bel:   lda     3,s
-        cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
-        bne     @scr
-        jsr     snd_bell
-@scr:   bit     sc_on
-        bpl     :+
-        bit     c_noscr
-        bmi     :+
         lda     3,s
-        bit     term_up                ; (2.11) TERM.BIN's, once it is loaded (the cursor's cell moving with it)
-        bpl     @plain
-        jsl     TERM_BASE + OFH_ENTRY + TE_PUTC
-        bra     :+
-@plain: jsr     scr_putc               ;   the plain console's before it, and for a fault's report
-:       plx
+        jsr     k_scr
+        plx
         pla
         rts
+
+; k_scr: A on the screen, terminal 0's: BEL rings the sound card's bell (S12c); TERM.BIN draws it once it is loaded
+; (the cursor's cell moving with it), (2.13, oodos issue 95) into the cells while a program holds the display too; the
+; plain console before it, and for a fault's report. A 8 bits; A, X and Y kept.
+k_scr:
+        pha
+        phx
+        cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
+        bne     :+
+        jsr     snd_bell
+:       lda     vd_up
+        and     term_up
+        bpl     @plain
+        lda     3,s
+        jsl     TERM_BASE + OFH_ENTRY + TE_PUTC
+        bra     @ret
+@plain: bit     sc_on
+        bpl     @ret
+        lda     3,s
+        jsr     scr_putc
+@ret:   plx
+        pla
+        rts
+
+; c_tput: (2.13, oodos issue 95) A to the caller's terminal, the polled way (a write before the scheduler, or with
+; interrupts off): COM1's, or the screen (k_scr). A 8 bits; A and X changed, Y kept.
+c_tput:
+        .a8
+        jsr     k_oncom
+        bcc     k_scr
+        jmp     c_out
+
+; k_oncom: (2.13, oodos issue 95) carry set if the caller (K_CUR) is on COM1's terminal. Any widths; A, X and Y kept.
+k_oncom:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        and     #$00FF
+        cmp     #T_COM1
+        plx
+        pla
+        bcs     :+
+        plp
+        clc
+        rts
+:       plp
+        sec
+        rts
+        .a8
 
 ; c_out: A to COM1, (P6b) the queued way or the polled (above). A 8 bits; A and X changed, Y kept.
 c_out:
@@ -205,19 +251,6 @@ c_out:
         bcc     :+
         jmp     c_put
 :       jmp     c_poll
-
-; c_alt: (2.13, oodos issue 132) carry set if the screen is the console's and TERM.BIN shows its second screen. A
-; changed; X and Y kept.
-c_alt:
-        .a8
-        clc
-        bit     sc_on
-        bpl     :+
-        bit     term_up
-        bpl     :+
-        lda     f:t_alt
-        asl     a
-:       rts
 
 ; c_canq: (P6b) carry set if k_putc goes the queued way: the scheduler up, the kernel lock held by a process (K_CUR),
 ; interrupts on, the serial card's handler registered, and OODOS not leaving. A changed; X and Y kept.
@@ -409,7 +442,7 @@ con_out:
         bcs     :+
         pla
         A8
-        jsr     k_putc                 ; (the polled way)
+        jsr     c_tput                 ; (the polled way: (2.13) to its terminal)
         A16
         bra     @ret
 :       tsc
@@ -471,10 +504,10 @@ cw_to:  tax
         A8
         jsr     c_canq
         bcs     @lines
-        ldy     #0                     ; (the polled way, as 2.0)
+        ldy     #0                     ; (the polled way, as 2.0; (2.13) to its terminal)
 :       lda     [cw_p],y
         beq     :+
-        jsr     k_putc
+        jsr     c_tput
         iny
         bne     :-
 :       A16
@@ -494,10 +527,10 @@ cw_to:  tax
         clc
         rts
 
-; CON_CLEAR: (2.8, interface 4) the screen cleared, its cursor home, and COM1 sent ESC [ H ESC [ 2 J, which a
-; terminal takes as home and clear: as a line is written (cw_run, its kind $8000: the sequence to COM1 alone, then
-; scr_cls, under the console lock), so it never lands inside another's line. While a program holds the display only
-; COM1's terminal is cleared (the screen isn't the console's: sc_on); with the output stream a file, nothing. A 0.
+; CON_CLEAR: (2.8, interface 4) the terminal cleared, its cursor home: (2.13, oodos issue 95) on the screen (scr_cls),
+; or COM1's terminal sent ESC [ H ESC [ 2 J, which a terminal takes as home and clear: as a line is written (cw_run,
+; its kind $8000), under the terminal's console lock, so it never lands inside another's line. While a program holds
+; the display, the screen's cells are cleared, and show when it ends; with the output stream a file, nothing. A 0.
 con_clear:
         .a16
         .i16
@@ -510,13 +543,19 @@ con_clear:
         A16
         bcs     @lines
         A8                             ; (the polled way)
-        lda     #$80
-        sta     c_noscr
-        ldx     #.loword(s_clear)
-        jsr     k_puts
-        stz     c_noscr
+        jsr     k_oncom
+        bcs     :+
         jsr     scr_cls
-        A16
+        bra     @d8
+:       ldx     #.loword(s_clear)      ; COM1's
+:       lda     a:0,x
+        beq     @d8
+        phx
+        jsr     c_out
+        plx
+        inx
+        bra     :-
+@d8:    A16
         bra     @done
 @lines: pea     ^s_clear               ; its bank
         pea     .loword(s_clear)       ; its address
@@ -543,25 +582,37 @@ cw_run:
         lda     cw_n
         bne     :+
         jmp     @done
-:       lda     cl_own
+:       jsr     cw_lk                  ; (2.13) X the terminal's console lock, A its tag, cw_t the terminal
+        ldy     cw_t
+        cpy     #T_COM1
+        beq     @com1
+        jsr     k_sltakei              ; (2.13) a terminal on the screen: no room to wait for
+        bcc     :+
+        jmp     @stop
+:       jsr     cw_scan                ; (again: a wait may have come between)
+        jsr     cw_lk
+        jsr     cw_copy
+        jsr     cw_drop
+        jmp     @next
+@com1:  lda     a:SL_OWN,x
         beq     @take
         ldx     K_CUR                  ; held: the foreground's line at once if it fits, without the lock (its holder
-        cpx     k_fg                   ;   is asleep for room, or handed it and not yet run: its own line not begun)
+        cpx     k_fg + 2 * T_COM1      ;   is asleep for room, or handed it and not yet run: its own line not begun)
         bne     @take
         jsr     c1_free
         cmp     cw_n
         bcc     @take
         jsr     cw_copy
-        bra     @next
-@take:  ldx     #.loword(cl_own)
-        lda     #WQ_CON
+        jmp     @next
+@take:  jsr     cw_lk
         jsr     k_sltakei
-        bcs     @stop
+        bcc     @room
+        jmp     @stop
 @room:  jsr     cw_scan                ; (again: a wait may have come between)
         ILOCK   com1
         jsr     c1_free
         ldx     K_CUR
-        cpx     k_fg
+        cpx     k_fg + 2 * T_COM1
         beq     :+
         sec                            ; a background line: the foreground's share not its
         sbc     #C1_FG
@@ -570,7 +621,7 @@ cw_run:
 :       cmp     cw_n
         bcs     @fits
         lda     cw_n
-        cpx     k_fg
+        cpx     k_fg + 2 * T_COM1
         beq     :+
         clc
         adc     #C1_FG
@@ -591,6 +642,7 @@ cw_run:
         jsr     cw_drop                ; an end pending: what is written so far
         bra     @done
 @fits:  IUNLOCK com1
+        jsr     cw_lk
         jsr     cw_copy
         jsr     cw_drop
 @next:  lda     3,s
@@ -727,18 +779,38 @@ cf_get:
         clc
         rts
 
-; cw_drop: the console lock dropped. A, X and Y kept.
+; cw_drop: the console lock dropped: (2.13) the caller's terminal's. A, X and Y kept.
 cw_drop:
         .a16
         .i16
         pha
         phx
-        ldx     #.loword(cl_own)
-        lda     #WQ_CON
+        jsr     cw_lk
         jsr     k_sldrop
         plx
         pla
         rts
+
+; cw_lk: (2.13, oodos issue 95) the caller's terminal (K_CUR's PR_TERM) in cw_t, X the address of its console lock and
+; A its tag (WQ_CON terminal 0's, WQ_CONT + n - 1 terminal n's). A16 XY16. Y kept.
+cw_lk:
+        .a16
+        .i16
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        and     #$00FF
+        sta     cw_t
+        asl     a
+        asl     a
+        adc     #.loword(cl_own)       ; (carry clear: ASL of a small number)
+        tax
+        lda     cw_t
+        beq     :+
+        adc     #WQ_CONT - 1           ; (carry clear)
+        rts
+:       lda     #WQ_CON
+        rts
+        .assert SL_SIZE = 4, error, "cw_lk: a lock's 4 bytes"
 
 ; cw_scan: cw_p the line's start (the write's address and bank, plus what is written: cw_run's frame, 5,s on from
 ; here), and cw_n its characters: to and including an LF, at most CW_LINE, or to the string's end (CON_OUT's: 1, then
@@ -781,16 +853,21 @@ cw_scan:
         sta     cw_n
 :       rts
 
-; cw_copy: cw_n characters from cw_p: their bells counted (c_bel: P6b, rung when the lock is dropped); (2.11, oodos
-; issue 90) the screen, the whole line in one call of TERM.BIN's (TE_WRITE); then COM1's ring, the room for them there
-; already: no waiting ((2.13, oodos issue 132) but for those TERM.BIN flagged as the second screen's: cw_com). The
-; bells first: TERM.BIN takes back a string's. A16 XY16. A, X and Y changed.
-; (2.8) A write whose kind (cw_run's 5,s, here 7,s) has bit 15 is CON_CLEAR's: its bytes to COM1 alone ((2.13) not
-; while the second screen is shown), then the screen cleared.
+; cw_copy: cw_n characters from cw_p to the writer's terminal (cw_t, cw_lk's). (2.13, oodos issue 95) On the screen:
+; their bells counted (c_bel: P6b, rung when the lock is dropped); (2.11, oodos issue 90) the whole line in one call of
+; TERM.BIN's (TE_WRITE), then the bytes it flagged (its ESC _ strings: oodos issue 132) to COM1's ring (cw_com); the
+; plain console's before TERM.BIN or without it. COM1's: every byte to its ring, the room for them there already: no
+; waiting. A16 XY16. A, X and Y changed.
+; (2.8) A write whose kind (cw_run's 5,s, here 7,s) has bit 15 is CON_CLEAR's: the screen cleared, or its bytes to
+; COM1's terminal.
 cw_copy:
         .a16
         .i16
         A8
+        stz     c_skip
+        lda     cw_t
+        cmp     #K_VTS
+        bcs     @com                   ; COM1's: every byte (CON_CLEAR's sequence too)
         ldy     #0
 @bel:   cpy     cw_n
         bcs     :+
@@ -800,28 +877,33 @@ cw_copy:
         inc     c_bel
 @nb:    iny
         bra     @bel
-:       stz     c_skip
-        lda     8,s                    ; (the kind's high byte)
+:       lda     8,s                    ; (the kind's high byte)
         bpl     @scr
-        jsr     c_alt
-        bcs     :+
-        jsr     cw_com
-:       jsr     scr_cls
+        jsr     scr_cls
         bra     @ret
-@scr:   bit     sc_on                  ; the screen: the line handed to TERM.BIN whole, one call
-        bpl     @com
-        bit     term_up
-        bpl     @com
+@scr:   lda     vd_up                  ; the screen: the line handed to TERM.BIN whole, one call
+        and     term_up
+        bpl     @plain
         ldx     cw_n
         jsl     TERM_BASE + OFH_ENTRY + TE_WRITE
-        lda     #$80
+        lda     #$80                   ; then its ESC _ strings to COM1
         sta     c_skip
 @com:   jsr     cw_com
+        bra     @ret
+@plain: bit     sc_on
+        bpl     @ret
+        ldy     #0
+:       cpy     cw_n
+        bcs     @ret
+        lda     [cw_p],y
+        jsr     scr_putc
+        iny
+        bra     :-
 @ret:   A16
         rts
 
-; cw_com: (2.13, oodos issue 132) cw_copy's line to COM1's ring, without the bytes TERM.BIN flagged (c_skip: its
-; t_c1x). A8 XY16. A, X and Y changed.
+; cw_com: (2.13, oodos issues 132 and 95) cw_copy's line to COM1's ring: every byte, or with c_skip only those TERM.BIN
+; flagged (t_c1x). A8 XY16. A, X and Y changed.
 cw_com:
         .a8
         ldy     #0
@@ -831,7 +913,7 @@ cw_com:
         bpl     :+
         tyx
         lda     f:t_c1x,x
-        bmi     @next
+        bpl     @next
 :       lda     [cw_p],y
         jsr     c_out
 @next:  iny
@@ -1174,12 +1256,16 @@ kt_vd_host:
 kt_vd_hcmd:                            ; (2.12)
         jsr     vd_hcmd
         rtl
+kt_kq_ans:                             ; (2.13, oodos issue 95: group 3's answers)
+        jsr     kq_ans
+        rtl
 
 ; --- (2.12, oodos issue 93) the terminal's size, its report, and the cell block ------------------------------------
 
 ; CON_SIZE: (interface 6) A/Y the caller's block, CSB_LEN its room (2 at least): the terminal's size, its cell and its
 ; font (CSB_), as much as fits; CSB_LEN the bytes filled. A 0. Terminal 0's: the screen's (sc_), its font font.s's
-; fn_conh; without a video card its cell and font are 0. (cw_p is a console write's, worked out again after any wait.)
+; fn_conh; without a video card its cell and font are 0. (2.13, oodos issue 95) COM1's: C1_COLS x C1_ROWS, a VT220's,
+; its cell and font 0. (cw_p is a console write's, worked out again after any wait.)
 con_size:
         .a16
         .i16
@@ -1198,12 +1284,20 @@ con_size:
         lda     #CSB_SIZE
 :       sta     cz_ans + CSB_LEN
         tay
-        lda     sc_ncol
+        stz     cz_ans + CSB_CELLW     ; (and CSB_CELLH)
+        stz     cz_ans + CSB_FONT
+        jsr     k_oncom
+        bcc     @scr
+        lda     #C1_COLS
+        sta     cz_ans + CSB_COLS
+        lda     #C1_ROWS
+        sta     cz_ans + CSB_ROWS
+        A8
+        bra     :+
+@scr:   lda     sc_ncol
         sta     cz_ans + CSB_COLS
         lda     sc_nrow
         sta     cz_ans + CSB_ROWS
-        stz     cz_ans + CSB_CELLW     ; (and CSB_CELLH)
-        stz     cz_ans + CSB_FONT
         A8
         bit     vd_up
         bpl     :+
@@ -1257,9 +1351,10 @@ cc_go:  stx     cc_op
         ldx     K_CUR
         lda     a:PR_STDOUT,x
         bne     @uns
+        jsr     k_oncom                ; (2.13, oodos issue 95) COM1's terminal has no cells here
+        bcs     @uns
         jsr     sb_run                 ; (what the scrollback's keys asked for, done first)
-        ldx     #.loword(cl_own)
-        lda     #WQ_CON
+        jsr     cw_lk                  ; (2.13) the terminal's console lock
         jsr     k_sltakei
         bcs     @stop
         pla
@@ -1331,7 +1426,11 @@ cz_note:
         pha
         phx
         ldx     #.loword(k_procs)
-@each:  lda     a:PR_CMODE,x
+@each:  lda     a:PR_TERM,x            ; ((2.13, oodos issue 95) a terminal on the screen's)
+        and     #$00FF
+        cmp     #K_VTS
+        bcs     :+
+        lda     a:PR_CMODE,x
         and     #CNM_SIZE
         beq     :+
         A8

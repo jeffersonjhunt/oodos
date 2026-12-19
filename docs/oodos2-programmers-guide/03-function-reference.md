@@ -409,10 +409,16 @@ OODOS 2.10 (group `$00`'s interface 6)
 
 ## Group $01: the console
 
-The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
-Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
-program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
-version 8 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
+**Terminals** (from OODOS 2.13): the console is a program's terminal, the one it was started on (its parent's).
+Terminal 0 is the main screen, when the video card's text layer is up, with the USB keyboard; COM1 is a terminal of
+its own, with the keys and the text of whatever terminal is on the other end. Each has its own shell, which OODOS
+starts for it and starts again if it ends, its own foreground program, its own input queue and its own output: a
+program's output goes to its terminal alone, and it reads its terminal's keys alone. The kernel's own messages (the
+boot's lines, a fault's report) go to both. To OODOS 2.12 the console was COM1 and the screen together: output went
+to both and the keys of both came into one queue. A program that needs the screen itself (its cells:
+[`CON_CELLS`](#os-010b), the display: [`VID_OPEN`](#os-1001), the input device: [`IN_OPEN`](#os-1200)) is refused
+on COM1's terminal with `E_UNSUPP`, and says so. Interface version 9 (8 before OODOS 2.13's terminals: COM1 an echo
+of the screen, and no answers to the escape codes; 1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
 [`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107); 4 before OODOS
 2.10: no [`CON_FORGET`](#os-0108); 5 before OODOS 2.12: no [`CON_SIZE`](#os-0109) to [`CON_SCREEN`](#os-010c); 6
 and 7 in OODOS 2.12, 7 with [`CON_POINTER`](#os-010d); 7 before OODOS 2.13: no [`CON_PTRSHAPE`](#os-010e)).
@@ -431,7 +437,7 @@ screen out of sight; the view doesn't move.
 by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-programs.md#standard-streams)). The entries
 below say what each call does on the console, and then on a file.
 
-**Input:** COM1 gives its bytes as they come. The USB keyboard gives the card's cooked characters, `$00-$7F` (the
+**Input:** COM1's terminal gives its bytes as they come. The USB keyboard, the main screen's, gives the card's cooked characters, `$00-$7F` (the
 card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
 held, until the Caps Lock key or, on a card whose firmware has Caps Lock, a program ([`IN_CONFIG`](#os-1206)) turns it off; Ctrl
 with a letter gives `$01-$1A`; the arrows give the Apple's codes, up `$0B`, down `$0A`, right `$15`, left `$08`, and
@@ -440,11 +446,11 @@ Home, End, Insert and the page keys nothing, unless the program asks for them as
 runs: ^C, ^T and ^R are keys like any other (the shell reads ^C and ^T at its prompt itself). **Pause/Break** is never a key: it is Break
 ([chapter 2](02-programs.md#how-a-program-ends)). The queue holds 128 keys in this build (a program doesn't rely on
 the number); a key from the USB keyboard that finds it full is lost (and counted: [`OS_STATUS`](#os-0004) says how
-many, as ^T at the shell's prompt shows), while COM1's wait in its UART until there is room. Break throws away the
-keys in the queue ([chapter 2](02-programs.md#how-a-program-ends)).
+many, as ^T at the shell's prompt shows), while COM1's wait in its UART until there is room. Each terminal has its
+own queue (from OODOS 2.13). Break, the USB keyboard's, throws away the keys in the main screen's queue ([chapter 2](02-programs.md#how-a-program-ends)).
 
-**Control characters:** COM1 is sent every byte as it is (from OODOS 2.13, but for what goes to the second screen:
-below). On the screen, CR moves to the line's start, LF down a line
+**Control characters:** a program on COM1's terminal has every byte sent as it is, and its terminal acts on them;
+BEL there rings that terminal's bell, not the card's. On the screen, CR moves to the line's start, LF down a line
 (the screen scrolls at its foot), backspace back one column (not past the first), and (from OODOS 2.11) a tab, `$09`,
 on to the next column that is a multiple of 8 (columns counted from 0), or to the last column if there is none, never
 to the next line; the cells it passes keep what they show. BEL rings the bell. CAN (`$18`) and SUB (`$1A`) end an
@@ -459,8 +465,8 @@ followed by CR and LF takes one row, not two. CR, LF, backspace, the tab and the
 from where it is: backspace there goes back to the 79th column. To 2.10 the cursor went on to the next line at once.
 
 <a id="escape-codes"></a>
-**Escape codes** (from OODOS 2.11): the screen acts on these, in the forms VT220 and xterm use, and COM1 is sent them
-as they are, so a terminal there does the same. `ESC` is `$1B`; *n* is a number in decimal; rows and columns count from
+**Escape codes** (from OODOS 2.11): the screen acts on these, in the forms VT220 and xterm use; on COM1's terminal
+they are sent as they are, so the terminal there does the same. `ESC` is `$1B`; *n* is a number in decimal; rows and columns count from
 1, the top left being row 1, column 1. A number left out counts as 0, and where 0 would mean nothing (a move, a place)
 as 1.
 
@@ -483,6 +489,16 @@ as 1.
 | `ESC [` *n* `X` | (2.12) *n* characters erased from the cursor on, in its row; nothing moves |
 | `ESC [` *n* ` q` | (2.12) the cursor's shape (a space before the `q`): 0 or none the cell's colours swapped, as at the start; 1 or 2 a block, 3 or 4 an underline, 5 or 6 a bar; others are dropped. (2.13) On a video card that draws the cursor itself (its `VIDEO_F_CURSOR`), the card draws it in the cell's colours swapped, the whole cell for 0, 1 and 2 and the cell's last two lines for 3 and 4, and blinks it for 0 and the odd numbers (some 0.27 s shown, as long hidden) and not for the even ones; a change of font or screen mode keeps it, at the new cell's size. The bar, and every shape on a card without the feature, is drawn as before: a sprite over the cell, in the colour of the text under it, that doesn't blink by itself (a program blinks it with `ESC [ ? 25 l` and `h`). `ESC c` and the program's end give the default back |
 | `ESC [ ? 1049 h`, `l` | (2.12) the second screen: kept in place of the first (the cursor's place and the colours kept), blank, the lines it shows never kept for looking back; back to the first as it was |
+| `ESC [ 5 n` | (2.13) the answer `ESC [ 0 n`: all is well |
+| `ESC [ 6 n` | (2.13) the answer `ESC [` *row* `;` *col* `R`: the cursor's place, from 1 |
+| `ESC [ c`, `ESC [ 0 c` | (2.13) the answer `ESC [ ? 62 ; 22 c`: a VT220 with colour |
+| `ESC [ 18 t` | (2.13) the answer `ESC [ 8 ;` *rows* `;` *cols* `t`: the screen's size |
+
+**The answers** (from OODOS 2.13): the screen puts an answer among its terminal's keys whole, as a terminal sends it
+back, for the foreground program to read with [`CON_IN`](#os-0101), after any keys typed before it. A program that
+asks reads keys until the answer's last byte, and keeps the keys it read before it: the shell does so at each prompt,
+with `ESC [ 6 n`, to start the prompt on a line of its own. A program on COM1's terminal is answered by the terminal
+there, if it answers.
 
 Erased cells are spaces in the background colour set (and the foreground set, neither brightened nor swapped), and
 so is a row that comes in at the foot when the screen scrolls. `ESC [ 2 J` leaves the cursor where it is, and, as
@@ -494,10 +510,9 @@ writes `ESC [ ? 1049 h` as it starts and `ESC [ ? 1049 l` as it ends, and the li
 they were. The second screen is the terminal's size; a size that changes while it is shown changes it at once, and the
 first is laid out again at the new size when it comes back. Looking back (Shift+Page Up) shows the first screen's
 lines meanwhile. A program that ends with the second shown gets the first back, as with the colours.
-From OODOS 2.13 COM1 is sent what goes to the first screen alone: what a program writes while the second is shown, and
-the `ESC [ ? 1049 h` and `l` themselves (and an `ESC c` that ends the second), don't reach it, so a terminal on COM1
-keeps the shell's lines. An `ESC _` string, which neither screen shows, reaches COM1 from either. To 2.12 COM1 was sent
-it all.
+An `ESC _` string, which neither screen shows, is sent to COM1 as well, from either screen: a program's word for a
+terminal there (D-Flat's `dfp_say` uses it to say what it does, for a test or a person to read). From OODOS 2.13
+nothing else a program on the screen writes reaches COM1.
 
 **The colours** (`m`), one or more numbers, each acting in turn:
 
@@ -526,8 +541,9 @@ characters, is never split by another program's output on the screen. A sequence
 colours and an unfinished sequence belong to the console, not the program: when the foreground program ends they are
 reset (the default colours, no sequence under way, and the cursor shown if the program hid it), so the shell, or the
 program that ran it, starts plain. From OODOS 2.12 the end resets the scrolling region and the second screen too,
-and hides the pointer ([`CON_POINTER`](#os-010d)). Escape codes written while a program holds the display
-([`VID_OPEN`](#os-1001)) reach COM1 alone, as all console output does then.
+and hides the pointer ([`CON_POINTER`](#os-010d)). Escape codes and text written while a program holds the display
+([`VID_OPEN`](#os-1001)) act on the screen's cells (from OODOS 2.13), which show when the display is given back; to
+OODOS 2.12 they reached COM1 alone.
 
 <a id="os-0100"></a>
 ### $0100 CON_OUT: a character to the console
@@ -546,7 +562,8 @@ None.
 
 #### Side effects
 
-The character on COM1, and on the screen when it is up. It waits while COM1's transmitter is full. With the output
+The character on the caller's terminal (OODOS 2.13): the screen, when it is up, or COM1, where it waits while COM1's
+transmitter is full. To OODOS 2.12 it went to COM1 and the screen both. With the output
 stream a file (OODOS 2.3), the character goes to the file instead, through the handle's buffer
 ([chapter 2](02-programs.md#standard-streams)); a failure isn't told (A is 0 still).
 
@@ -571,7 +588,7 @@ X `$0101`.
 
 #### Exit
 
-Carry clear. A the character, `$0000-$00FF`, the next in the console's input queue, from COM1 or the USB keyboard:
+Carry clear. A the character, `$0000-$00FF`, the next in the console's input queue, the caller's terminal's (OODOS 2.13: COM1's, or the USB keyboard's):
 not echoed, not translated (but for a program that asked for the USB keyboard's editing keys as sequences:
 [`CON_MODE`](#os-0107)). With the input stream a file (OODOS 2.3), the file's next byte; at its end, or if it
 can't be read, `$1A` (^Z), on every call.
@@ -609,7 +626,7 @@ X `$0102`.
 
 #### Exit
 
-Carry clear. A 1 if a key is waiting in the queue, from COM1 or the USB keyboard (the next [`CON_IN`](#os-0101)
+Carry clear. A 1 if a key is waiting in the queue, the caller's terminal's (the next [`CON_IN`](#os-0101)
 returns at once), else 0. From OODOS 2.3, always 0 for a program in the background: the keys are the foreground's;
 and always 1 when the input stream is a file, at its end too.
 
@@ -751,11 +768,11 @@ None.
 
 #### Side effects
 
-The screen's text cleared, every row blank in the console's colours, and its cursor at the top left; COM1 is sent
-`ESC [ H ESC [ 2 J` (`$1B $5B $48 $1B $5B $32 $4A`), which a terminal on it takes as "home" and "clear". It goes as a
-line written by [`CON_WRITE`](#os-0103) does, whole, never inside another program's line. While a program holds the
-display ([`VID_OPEN`](#os-1001)) the screen isn't the console's, so only COM1 is sent the sequence; from OODOS 2.13,
-while the [second screen](#escape-codes) is shown, only the screen is cleared. With the output
+The caller's terminal cleared (OODOS 2.13): on the screen, every row blank in the console's colours, and its cursor
+at the top left; on COM1's terminal, `ESC [ H ESC [ 2 J` (`$1B $5B $48 $1B $5B $32 $4A`) is sent, which a terminal
+takes as "home" and "clear". It goes as a line written by [`CON_WRITE`](#os-0103) does, whole, never inside another
+program's line. While a program holds the display ([`VID_OPEN`](#os-1001)) the screen's cells are cleared, and show
+so when the display comes back. To OODOS 2.12 the screen was cleared and COM1 sent the sequence both. With the output
 stream a file it does nothing: a file can't be cleared. `CON_OUT` of a form feed (`$0C`) still shows nothing. The
 rows the screen showed are kept with the lines to look back at (OODOS 2.10), and the view, if the user was looking
 back, goes back to the end; [`CON_FORGET`](#os-0108) throws them away. The shell's `CLS` and `CLEAR`, and ^L at its
@@ -916,7 +933,8 @@ built-in 8 x 16 font, 106 x 43 in Gohufont 6 x 11, 80 x 36 in Fixed 8 x 13. Its 
 ([`CON_FONT`](#os-010a)) and its screen mode ([`CON_SCREEN`](#os-010c): 100 x 37 in 800 x 600 and the built-in
 font); in 640 x 480 it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
 card it is 80 x 30, the cell and the font 0. While a program holds the display it is the size the console has when the
-display comes back. COM1 shows the same lines, as wide: a terminal there narrower than the screen wraps them.
+display comes back. On COM1's terminal (OODOS 2.13) it is 80 x 24, a VT220's, the cell and the font 0: OODOS can't
+ask the terminal there its size.
 
 #### C
 
@@ -945,7 +963,8 @@ Carry clear. A the terminal's font as it was before the call, of any cell.
 #### Errors
 
 `E_NODEV` (no video card); `E_NOTFOUND` (not a font the caller has open); `E_BADARG` (a cell under 4 x 4); `E_NOMEM`
-(the card hadn't the memory for the new size: nothing changed).
+(the card hadn't the memory for the new size: nothing changed); `E_UNSUPP` (OODOS 2.13: the caller is on COM1's
+terminal, whose font is its own).
 
 #### Side effects
 
@@ -994,7 +1013,7 @@ Carry clear, A 0.
 #### Errors
 
 `E_BADARG` (`CCB_LEN` under 16); `E_UNSUPP` (the terminal has no screen to write to: the caller's output stream is a
-file, there is no video card, or a program holds the display).
+file, there is no video card, a program holds the display, or (OODOS 2.13) the caller is on COM1's terminal).
 
 #### Side effects
 
@@ -1030,7 +1049,7 @@ Carry clear. A the terminal's screen mode as it was before the call.
 #### Errors
 
 `E_NODEV` (no video card); `E_BADARG` (an index past the card's list); `E_UNSUPP` (the system has no screen terminal:
-`TERM.BIN` isn't loaded); `E_NOMEM` (the card hadn't the memory for the new size: nothing changed).
+`TERM.BIN` isn't loaded; or, OODOS 2.13, the caller is on COM1's terminal); `E_NOMEM` (the card hadn't the memory for the new size: nothing changed).
 
 #### Side effects
 
@@ -1077,7 +1096,7 @@ Carry clear, A 0.
 #### Errors
 
 `E_BADARG` (`CPB_LEN` under 8, or a shape past `CPS_BUSY`); `E_UNSUPP` (the terminal has no screen: the caller's
-output stream is a file, or there is no video card).
+output stream is a file, there is no video card, or (OODOS 2.13) the caller is on COM1's terminal).
 
 #### Side effects
 
@@ -1133,7 +1152,7 @@ Carry clear, A 0.
 
 `E_BADARG` (`PSB_LEN` under 16, a width past 64, a height of 0 or past 64, another format, or a slice past 15);
 `E_UNSUPP` (the video card doesn't draw the pointer itself, or the terminal has no screen: the caller's output stream
-is a file, or there is no video card); `E_NOMEM` (the card's memory refused the shape); `E_BUSY` (the card was
+is a file, there is no video card, or (OODOS 2.13) the caller is on COM1's terminal); `E_NOMEM` (the card's memory refused the shape); `E_BUSY` (the card was
 another's at that moment: try again).
 
 #### Side effects
@@ -3087,19 +3106,21 @@ for the mode shown now, the console's, with no switch.
 
 Carry clear, A 0. The display is the caller's, in that mode: a palette of its own (the console's colours to start
 with), a sprite table of its own (every entry off), both layers off and naming nothing, the sprites off, the border
-entry 0, the display on: the screen shows palette entry 0. The console is COM1's alone until the display is given
-back. A program that passes 0, as every program before OODOS 2.12 did, gets the card's first mode, 640 x 480.
+entry 0, the display on: the screen shows palette entry 0. The keys are the caller's too (OODOS 2.13): if it was
+in the background it is made terminal 0's foreground until it gives the display back or ends, and the foreground
+before it has the keys back then. A program that passes 0, as every program before OODOS 2.12 did, gets the card's first mode, 640 x 480.
 
 #### Errors
 
-`E_NODEV` (no video card); `E_BUSY` (a program holds the display, the caller included); `E_BADARG` (A not a mode in
+`E_NODEV` (no video card); `E_UNSUPP` (OODOS 2.13: the caller is on COM1's terminal); `E_BUSY` (a program holds the display, the caller included); `E_BADARG` (A not a mode in
 the card's list, nor `VSM_CURRENT`: nothing is taken); `E_NOMEM` (card memory for the palette and the sprite table);
 `E_APERTURE` (no room in the aperture for them); `E_IO`.
 
 #### Side effects
 
-The console's text stays as it was, and isn't written while the display is held: the console's output goes to COM1
-only. It comes back on the screen at [`VID_CLOSE`](#os-1002) or the program's end. From OODOS 2.4 a program started
+The console's text stays as it was. From OODOS 2.13 the main screen's output while the display is held is written
+into its cells, out of sight, and shows when the display comes back at [`VID_CLOSE`](#os-1002) or the program's end;
+to OODOS 2.12 it went to COM1 only. From OODOS 2.4 a program started
 by the shell's `&` (`PRF_PARK`) waits here, whatever the result will be, until it is first the foreground
 ([chapter 2](02-programs.md#programs-side-by-side)).
 
@@ -4025,7 +4046,7 @@ Carry clear, A 0. The caller owns the device: its queue empty, the kinds asked f
 
 #### Errors
 
-`E_BADARG`: a bit outside `INK_ALL` and `INO_TAKE`. `E_NODEV`: no USB card of a revision OODOS drives: 2 (`$B2`) or, from OODOS 2.1, any later one (`$B3` to `$BF`; OODOS 2.0 drives `$B2` alone). `E_BUSY`: a program has it open, the caller included.
+`E_UNSUPP` (OODOS 2.13): the caller is on COM1's terminal; the input device is the main screen's. `E_BADARG`: a bit outside `INK_ALL` and `INO_TAKE`. `E_NODEV`: no USB card of a revision OODOS drives: 2 (`$B2`) or, from OODOS 2.1, any later one (`$B3` to `$BF`; OODOS 2.0 drives `$B2` alone). `E_BUSY`: a program has it open, the caller included.
 
 #### Side effects
 

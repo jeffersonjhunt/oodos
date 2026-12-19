@@ -377,16 +377,21 @@ const char *dfp_fontname(void)
 
 /* The terminal's second screen taken, D-Flat's cells shown on it (kept from the last dfp_open, so a program that gives
  * the screen up to run another comes back to it as it left it), the chosen font made the terminal's, the size read,
- * and the input device taken. 1, or 0: no screen (no video card, an OODOS before 2.12), one smaller than 80 x 30
- * (said), no memory for the cells, or the input device another's. */
+ * and the input device taken. 1, or 0: no screen (no video card, an OODOS before 2.12, or (OODOS 2.13, oodos#95)
+ * COM1's terminal, which has no cells of OODOS's: said), one smaller than 80 x 30 (said), no memory for the cells, or
+ * the input device another's. */
 int dfp_open(void)
 {
     struct con_size z;
 
     if (held)
         return 1;
-    if (con_size(&z) || !z.cellw)
+    if (con_size(&z))
         return 0;
+    if (!z.cellw) {
+        con_puts("This needs the main screen and its video card: it can't run on COM1.\r\n");
+        return 0;
+    }
     if (z.cols < DFP_MINCOLS || z.rows < DFP_MINROWS) {
         con_puts("The screen is smaller than 80 x 30: it needs that at least.\r\n");
         return 0;

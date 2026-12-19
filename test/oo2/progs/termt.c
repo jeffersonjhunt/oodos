@@ -12,7 +12,12 @@
  *
  * (OODOS 2.13, oodos issue 140) TERMT 3: CON_PTRSHAPE. The pointer shown as the arrow, then the program's own arrow
  * loaded (an I8 4 x 4, its hotspot (1, 2)): "termt: shape E", E the error (0). A key, then the card's arrow back
- * (width 0): "termt: arrow E". A key, and the program ends. */
+ * (width 0): "termt: arrow E". A key, and the program ends.
+ *
+ * (OODOS 2.13, oodos issue 95) TERMT 4: group 3's, the answers, on a screen cleared first: the cursor put at row 4,
+ * column 8 (from 1) and ESC [ 6 n asked, then from row 10 ESC [ 5 n, ESC [ c and ESC [ 18 t; each answer read from
+ * the keys to its last byte and said on a line of its own, ESC as "^[": "termt: 6n ^[[4;8R" and the rest. Last,
+ * "termt: done", then "no end" with no line's end: the shell's prompt starts on the next row. */
 #include "os.h"
 
 static void p(const char *s)
@@ -46,6 +51,33 @@ static void num(unsigned n)
         *--d = (char)('0' + n % 10);
     while (n /= 10);
     p(d);
+}
+
+/* An answer (TERMT 4): `ask` written, the keys read to `last`, said after `name` from row 10 on. */
+static void answer(const char *name, const char *ask, int last)
+{
+    char got[24];
+    unsigned n = 0;
+    int c;
+
+    p(ask);
+    do {
+        c = con_getc();
+        if (n < sizeof got - 1)
+            got[n++] = (char)c;
+    } while (c != last);
+    got[n] = 0;
+    if (name[0] == '6')
+        p("\x1b[10;1H");
+    p("termt: ");
+    p(name);
+    p(" ");
+    for (n = 0; got[n]; n++)
+        if (got[n] == 0x1B)
+            p("^[");
+        else
+            con_putc(got[n]);
+    p("\r\n");
 }
 
 /* CON_PTRSHAPE (TERMT 3). */
@@ -86,6 +118,15 @@ int main(void)
     }
     if (*a == '3') {
         shape();
+        return 0;
+    }
+    if (*a == '4') {
+        p("\x1b[H\x1b[2J\x1b[4;8H");
+        answer("6n", "\x1b[6n", 'R');
+        answer("5n", "\x1b[5n", 'n');
+        answer("c", "\x1b[c", 'c');
+        answer("18t", "\x1b[18t", 't');
+        p("termt: done\r\nno end");
         return 0;
     }
 

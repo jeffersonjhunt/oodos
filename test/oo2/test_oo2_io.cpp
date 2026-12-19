@@ -142,12 +142,13 @@ namespace
                 n += rig.peek_physical(own + p) == owner;
             return n;
         }
-        /// Every ID but the kernel's and the shell's holds nothing, its record free; every taken record's guards whole;
-        /// the kernel lock free and the file lock too, and the run queue's records ready.
+        /// Every ID but the kernel's and the shells' holds nothing, its record free ((2.13, oodos#95) the shells' 2,
+        /// the main screen's, and K_PROCS, COM1's); every taken record's guards whole; the kernel lock free and the
+        /// file lock too, and the run queue's records ready.
         bool sound() const
         {
             bool ok = true;
-            for (uint8_t id = 3; id <= K_PROCS; ++id)
+            for (uint8_t id = 3; id < K_PROCS; ++id)
             {
                 if (const unsigned n = held(id))
                 {

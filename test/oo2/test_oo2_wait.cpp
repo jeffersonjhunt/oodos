@@ -49,6 +49,8 @@ namespace
     constexpr unsigned PR_STATE = 3, PR_WAITQ = 58, K_TRACE_N = 64, K_TRACE_SIZE = 8, C1_RING = 512;
     constexpr uint8_t PS_SLEEP = 4;
     constexpr uint8_t WQ_CON = 6, WQ_C1TX = 7, WQ_INPUT = 8, WQ_SIORX = 9, WQ_SIOTX = 10;
+    constexpr uint8_t WQ_CONT = 17; // (2.13, oodos#95) COM1's terminal's console lock (terminal 0's is WQ_CON)
+    constexpr unsigned SL_SIZE = 4; // a sleep lock's bytes: COM1's console lock the second at cl_own
     // (P6c) the cards' locks, the FLOAD lock, the cards' events, DMA's terminal counts; the SD card's and the file lock.
     constexpr uint8_t WQ_FILE = 4, WQ_SD = 5, WQ_VIDEO = 11, WQ_SOUND = 12, WQ_FLOAD = 13, WQ_DPV = 14, WQ_DPS = 15, WQ_DMA = 16;
     constexpr uint8_t VIDEO_MODULE = 9, SOUND_MODULE = 0xA;
@@ -148,10 +150,34 @@ namespace
     {
         std::set<std::tuple<uint8_t, uint8_t, uint8_t>> seen_sw; // (from, to, why): switches sampled from the ring
 
-        explicit Wait(unsigned rtc_ms = 0, const std::string &card = PROGCARD) : Boot(media_of(card))
+        /// (2.13, oodos#95) `screen`: the launcher run on the main screen's terminal, typed on the USB keyboard, what
+        /// it says read from the screen: for the display, the input device and Break, the main screen's. Else on
+        /// COM1's, whose ring and console lock the console's tests are about.
+        explicit Wait(unsigned rtc_ms = 0, const std::string &card = PROGCARD, bool screen = false)
+            : Boot(media_of(card))
         {
             set_clock(rig, CLOCK, rtc_ms % 1000);
             REQUIRE(prompt(*this));
+            if (screen)
+                on_screen();
+        }
+        /// From now on, the main screen's terminal (as `screen` above).
+        void on_screen()
+        {
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
+        }
+        /// COM1's terminal's console lock's holder.
+        uint16_t com1_lock() const { return word(label("cl_own") + SL_SIZE); }
+        /// (2.13) The bytes in COM1's transmit ring not yet sent (console.s's c1_rb, from c1_tail to c1_head).
+        std::string com1_ring() const
+        {
+            constexpr unsigned C1_RING = 512; // kernel.inc's
+            const uint32_t rb = label("c1_rb");
+            std::string s;
+            for (uint16_t i = word(label("c1_tail")), h = word(label("c1_head")); i != h; ++i)
+                s += static_cast<char>(rig.peek_physical(rb + (i & (C1_RING - 1))));
+            return s;
         }
 
         uint32_t label(const std::string &name) const
@@ -197,7 +223,7 @@ namespace
                 if (cond())
                     return true;
                 rig.run_for(ms(1));
-                out += rig.take_output();
+                take();
                 if (t % 4 == 0)
                     sample();
             }
@@ -234,7 +260,10 @@ namespace
             s.push_back(0);
             REQUIRE(s.size() <= 2048);
             rig.write_physical(at.at("script"), s);
-            rig.type("g");
+            if (main_screen)
+                REQUIRE(rig.type_usb("g"));
+            else
+                rig.type("g");
             REQUIRE(until("launch: running\r\n"));
         }
         std::string finish(unsigned limit_ms = 120000)
@@ -247,17 +276,23 @@ namespace
             return out;
         }
 
-        /// The console lock and the kernel lock free, once the shell is asleep at its prompt (stepped until it is:
-        /// before, its call round the prompt rightly holds the kernel lock), and no record asleep on the console's
-        /// waits.
+        /// The console locks and the kernel lock free, once the shells are asleep at their prompts (stepped until
+        /// they are: before, a call round the prompt rightly holds the kernel lock), and no record asleep on the
+        /// console's waits. ((2.13, oodos#95) Two shells, the main screen's (2) and COM1's (K_PROCS), each with its
+        /// terminal's console lock.)
         bool settled()
         {
-            for (unsigned i = 0; i < 100 && state(2) != PS_SLEEP; ++i)
+            for (unsigned i = 0; i < 100 && (state(2) != PS_SLEEP || state(K_PROCS) != PS_SLEEP); ++i)
                 rig.run_for(us(50));
             bool ok = true;
             if (const uint16_t c = word(label("cl_own")); c != 0)
             {
-                std::printf("  the console lock held, by %04X\n", c);
+                std::printf("  the main screen's console lock held, by %04X\n", c);
+                ok = false;
+            }
+            if (const uint16_t c = com1_lock(); c != 0)
+            {
+                std::printf("  COM1's console lock held, by %04X\n", c);
                 ok = false;
             }
             if (const uint16_t k = word(label("k_lock")); k != 0)
@@ -266,7 +301,7 @@ namespace
                 ok = false;
             }
             for (unsigned id = 1; id <= K_PROCS; ++id)
-                if (state(id) == PS_SLEEP && (waitq(id) == WQ_CON || waitq(id) == WQ_C1TX))
+                if (state(id) == PS_SLEEP && (waitq(id) == WQ_CON || waitq(id) == WQ_CONT || waitq(id) == WQ_C1TX))
                 {
                     std::printf("  ID %u asleep on %u\n", id, waitq(id));
                     ok = false;
@@ -281,7 +316,7 @@ namespace
             for (unsigned t = 0; t < 1000 && addresses(out, "devt").empty(); ++t)
             {
                 rig.run_for(ms(1));
-                out += rig.take_output();
+                take();
             }
             const auto a = addresses(out, "devt");
             REQUIRE(a.count("go"));
@@ -373,7 +408,7 @@ namespace
                 if (cond())
                     return true;
                 rig.run_for(us(50));
-                out += rig.take_output();
+                take();
                 sample_waits();
                 if (t % 80 == 0)
                     sample();
@@ -469,14 +504,16 @@ TEST(two_programs_writing_long_lines_write_every_line_whole_on_com1_and_the_scre
 {
     // Each writes 120 lines of 207 characters, half one line to a CON_WRITE and half ten, far more than COM1's ring
     // holds: both sleep (the console lock's holder for room, the other on the lock). Fails if a writer sleeps for
-    // room in the middle of a line without the lock, or the foreground's path cuts into a line.
+    // room in the middle of a line without the lock, or the foreground's path cuts into a line. (2.13, oodos#95)
+    // On COM1's terminal (its console lock WQ_CONT's), then again on the main screen's, whose lines go to the
+    // screen alone, never waiting for room.
     Wait m;
     m.begin("start " + CMD + "LINES.816 A 120\nstart " + CMD + "LINES.816 B 120\nwait 4\nwait 5\n");
     bool room = false, lock = false;
     m.run_until(
         [&] {
             room = room || m.asleep_on(4, WQ_C1TX) || m.asleep_on(5, WQ_C1TX);
-            lock = lock || m.asleep_on(4, WQ_CON) || m.asleep_on(5, WQ_CON);
+            lock = lock || m.asleep_on(4, WQ_CONT) || m.asleep_on(5, WQ_CONT);
             return room && lock;
         },
         60000);
@@ -489,6 +526,10 @@ TEST(two_programs_writing_long_lines_write_every_line_whole_on_com1_and_the_scre
     std::printf("  the letter changed %u times on COM1\n", changes);
     CHECK(changes >= 10);
     CHECK(said_line(o, "lines A: done") && said_line(o, "lines B: done"));
+    CHECK(m.settled());
+    m.on_screen();
+    m.begin("start " + CMD + "LINES.816 A 120\nstart " + CMD + "LINES.816 B 120\nwait 4\nwait 5\n");
+    m.finish();
     // The screen, 80 columns: a line is two rows of its letter and a third of 40 and its number. Each such third row
     // there has its two before it.
     const std::vector<std::string> r = split(m.rig.screen_text(), "\n");
@@ -515,35 +556,46 @@ TEST(two_programs_writing_long_lines_write_every_line_whole_on_com1_and_the_scre
 TEST(a_background_printer_doesnt_slow_the_foregrounds_echo)
 {
     // ECHO in the foreground echoes each key (CON_IN, CON_OUT) while LINES prints in the background without end. Each
-    // key's echo is on the screen within 50 ms of machine time, typed on COM1 and
-    // then on the USB keyboard, 20 keys each at seeded intervals: the foreground's character goes into its share of
-    // COM1's ring at once, without the console lock. Fails if the foreground's line waits behind the background's
-    // for room or for the lock: checked once against P6a's kernel (build 30), where the echo waits behind each whole
-    // background CON_WRITE.
+    // key's echo is out within 50 ms of machine time, 20 keys at seeded intervals: (2.13, oodos#95) on COM1's
+    // terminal, typed on COM1 and echoed there, the foreground's character going into its share of COM1's ring at
+    // once, without the console lock (in the ring is out: the line's pace, not the kernel's, sends it after the
+    // background's bytes before it); then on the main screen's, typed on the USB keyboard and echoed on the screen.
+    // Fails if the foreground's line waits behind the background's for room or for the lock: checked once against
+    // P6a's kernel (build 30), where the echo waits behind each whole background CON_WRITE.
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed);
-    m.begin("start " + CMD + "LINES.816 P 0\nrun " + CMD + "ECHO.816\nrun " + CMD + "ECHO.816\nkill 4\nwait 4\n");
     double worst = 0;
     const std::string keys = "#$%&*+)?@!<[]^_{}~|(";
+    std::string o;
     for (int pass = 0; pass < 2; ++pass)
     {
+        if (pass == 1)
+            m.on_screen();
+        m.begin("start " + CMD + "LINES.816 P 0\nrun " + CMD + "ECHO.816\nkill 4\nwait 4\n");
         REQUIRE(m.until("echo: ready\r\n", 30000));
-        // The printer at work, asleep for room with the console lock held.
-        REQUIRE(m.run_until([&] { return m.word(m.label("cl_own")) != 0 && m.asleep_on(4, WQ_C1TX); }, 10000));
-        // Keys nothing else on the screen has, none left there from the first pass (scrolled off by now).
-        REQUIRE(m.run_until(
-            [&] {
-                const std::string t = m.rig.screen_text();
-                return t.find_first_of(keys) == std::string::npos;
-            },
-            5000));
+        if (pass == 0) // the printer at work, asleep for room with COM1's console lock held
+            REQUIRE(m.run_until([&] { return m.com1_lock() != 0 && m.asleep_on(4, WQ_C1TX); }, 10000));
+        else // the printer at work on the screen, none of the keys there yet
+            REQUIRE(m.run_until(
+                [&] {
+                    const std::string t = m.rig.screen_text();
+                    return t.find(std::string(40, 'P')) != std::string::npos && t.find_first_of(keys) == std::string::npos;
+                },
+                10000));
+        std::string com1; // (pass 0) what COM1 was sent since the keys began
         for (int k = 0; k < 20; ++k)
         {
             m.rig.run_for(ms(5 + g() % 40));
             const char c = keys[static_cast<size_t>(k)];
             const auto count = [c](const std::string &s) { return std::count(s.begin(), s.end(), c); };
-            const long n0 = count(m.rig.screen_text());
+            const auto echoed = [&] {
+                if (pass == 1)
+                    return count(m.rig.screen_text());
+                com1 += m.rig.take_output();
+                return count(com1) + count(m.com1_ring());
+            };
+            const long n0 = echoed();
             const uint64_t c0 = m.rig.cycles();
             if (pass == 0)
                 m.rig.type(std::string(1, c));
@@ -554,23 +606,28 @@ TEST(a_background_printer_doesnt_slow_the_foregrounds_echo)
             while (!got && since() < 300)
             {
                 m.rig.run_for(us(250));
-                got = count(m.rig.screen_text()) > n0;
+                got = echoed() > n0;
             }
             const double took = since();
             worst = std::max(worst, took);
             if (!got || took > 50)
                 std::printf("  %s key '%c': its echo %s after %.1f ms\n", pass ? "USB" : "COM1", c,
-                            got ? "on the screen" : "not seen", took);
+                            got ? "out" : "not seen", took);
             CHECK(got && took <= 50);
         }
         if (pass == 0)
+        {
+            m.out += com1; // (what was taken here is COM1's too)
             m.rig.type(".");
+        }
         else
             REQUIRE(m.rig.type_usb("."));
         REQUIRE(m.until("echo: done\r\n", 30000));
+        const std::string f = m.finish();
+        if (pass == 0)
+            o = f;
     }
     std::printf("  the slowest echo: %.1f ms\n", worst);
-    const std::string o = m.finish();
     // On COM1 each echo comes between the printer's lines, never in one: each key's character at a line's start (or
     // after another's). Taken out, the printer's lines are whole.
     std::string bare;
@@ -632,16 +689,19 @@ TEST(the_polled_path_sends_what_the_ring_holds_before_a_faults_report)
 
 // ---- 4: Break while a writer sleeps for room -------------------------------------------------------------------
 
-TEST(break_while_a_writer_sleeps_for_room_ends_it_with_its_lines_whole)
+TEST(an_end_while_a_writer_sleeps_for_room_leaves_its_lines_whole)
 {
-    // The foreground writes 50 lines one at a time, then 50 lines, 10,350 characters, by one CON_WRITE; Break while
+    // The foreground writes 50 lines one at a time, then 50 lines, 10,350 characters, by one CON_WRITE; ended while
     // it sleeps for room in that one: it ends by Break, the next prompt comes, and every line before the "ended" line
     // is whole. Fails if the console lock is left held (the next prompt never comes) or a half line is written.
+    // (2.13, oodos#95; it was "Break while a writer sleeps for room") A writer asleep for COM1's room is on COM1's
+    // terminal, which has no Break (the USB keyboard's is the main screen's): it is ended by KILL, typed at the main
+    // screen's shell, as Break ends one (E_BREAK, PW_BREAK).
     Wait m;
     command(m, "LINES C 100 g 50");
     REQUIRE(m.until(" 0055\r\n", 30000)); // into the long write
     REQUIRE(m.run_until([&] { return m.asleep_on(3, WQ_C1TX); }, 2000));
-    m.brk();
+    REQUIRE(m.rig.type_usb(usb_text("KILL 3\r")));
     REQUIRE(m.until("LINES: ended by Break\r\n", 5000));
     REQUIRE(prompt(m));
     const std::string o = m.out;
@@ -715,7 +775,7 @@ TEST(sio_read_and_in_read_sleep_until_their_data_comes_and_break_ends_each)
     // DEVT (ID 5) beside SPIN (4): SIO_READ waiting for a byte, then IN_READ waiting for a key; each switched out by
     // TR_WAIT (not TR_YIELD), asleep on its wait, and woken with the right data. Then Break while each sleeps. Fails
     // if a wake is lost (the reader sleeps on with data queued) or the reads still yield.
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("start " + CMD + "SPIN.816\nrun " + CMD + "DEVT.816 so 2;sync 1;sr 8 1;io 1 0;sync 2;ir 4 1;ic;sc 2\n"
             "run " + CMD + "DEVT.816 so 2;sr 8 1\nrun " + CMD + "DEVT.816 io 1 0;ir 4 1\nkill 4\nwait 4\n");
     const uint32_t go = m.devt_go();
@@ -775,7 +835,7 @@ TEST(in_wait_returns_on_a_key_a_mouse_move_a_button_or_its_time_asleep_meanwhile
     // release, which may come in a later pass, is read with it); asleep on the input queue
     // meanwhile, switched out by a wait and not a yield. Then Break while it waits. Fails if the call polls, returns
     // early, misses the mouse's interrupt or the key's, or takes the events.
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("start " + CMD + "SPIN.816\nrun " + CMD +
             "DEVT.816 iw 5;io 3 0;iw 0;sync 1;iw 300;iw 50;sync 2;iw 5000;sl 50;ir 8 0;sync 3;iw 5000;sl 50;ir 8 0;"
             "sync 4;iw 5000;sl 50;ir 8 0;iw 60000;ic\nkill 4\nwait 4\n");
@@ -855,7 +915,7 @@ TEST(vop_vsync_sleeps_on_the_video_cards_event_beside_spin)
     // CARDW (ID 5) holding the display waits for 30 vertical blanks (VID_DRAW's VOP_VSYNC) with SPIN (4) beside it:
     // each wait asleep on the card's event (WQ_DPV), switched out by TR_WAIT, SPIN run meanwhile. Fails if dp_wait
     // still polls (on P6b's kernel the drawer never sleeps on the card, and only yields at its calls' ends).
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("start " + CMD + "SPIN.816\nrun " + CMD + "CARDW.816 V vopen;go 1;vsync 30;vclose\nkill 4\nwait 4\n");
     const uint32_t go = m.go_of('V');
     m.cw('V', "sync 1");
@@ -892,7 +952,7 @@ TEST(snd_fload_and_vid_fload_sleep_on_their_reads_beside_spin)
     // the first free) beside it: the loader seen asleep on its file's reads (the SD card's transfers, WQ_SD), switched
     // out by TR_WAIT, SPIN run meanwhile; each load's bytes on the card the file's. The files are made first and the
     // volume mounted again, so the loads read the card and not the cache. Fails if a read still polls (P5's fk_poll).
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("mount LW WORK.IMG\nrun " + CMD + "CARDW.816 M mk LW:P6S.BIN 96;mk LW:P6V.BIN 300\numount LW\n"
             "mount LW WORK.IMG\nstart " + CMD + "SPIN.816\nrun " + CMD +
             "CARDW.816 S sopen;go 1;sfl LW:P6S.BIN;go 2;sclose\nrun " + CMD +
@@ -943,11 +1003,11 @@ TEST(snd_fload_and_vid_fload_sleep_on_their_reads_beside_spin)
 
 TEST(two_cards_floads_at_once_each_load_their_own_bytes)
 {
-    // CARDW V (ID 4: CARDW M's, ended, the first free) fills a 300 KB surface from a file while CARDW S (5) loads a 96 KB sample from another, both let
-    // go at once (the files made first and the volume mounted again, so both read the card): one waits for the FLOAD
+    // CARDW V (ID 4: CARDW M's, ended, the first free) fills a 300 KB surface from a file while CARDW S (5) loads a 96 KB sample from another, V let
+    // go while S loads (the files made first and the volume mounted again, so both read the card): one waits for the FLOAD
     // lock (WQ_FLOAD) while the other loads, and each card holds its own file's bytes. Fails if fl_buf and fload.s's
     // state are shared without the FLOAD lock.
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("mount LW WORK.IMG\nrun " + CMD + "CARDW.816 M mk LW:P6S.BIN 96;mk LW:P6V.BIN 300\numount LW\n"
             "mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vfl LW:P6V.BIN;go 2;vclose\n"
             "start " + CMD + "CARDW.816 S sopen;go 1;sfl LW:P6S.BIN;go 2;sclose\nwait 4\nwait 5\n");
@@ -955,8 +1015,12 @@ TEST(two_cards_floads_at_once_each_load_their_own_bytes)
     m.cw('V', "sync 1", 60000);
     m.cw('S', "sync 1", 60000);
     m.seen_wq.clear();
-    m.rig.poke_physical(gv, 1);
+    // ((2.13, oodos#95) S let go first, and V once S's load holds the FLOAD lock: V, holding the display, is its
+    // terminal's foreground and is run first when woken, so letting both go at once no longer meets them inside
+    // their loads together.)
     m.rig.poke_physical(gs, 1);
+    REQUIRE(m.run_while([&] { return m.word(m.label("fl_own")) == m.rec16(5); }, 60000));
+    m.rig.poke_physical(gv, 1);
     REQUIRE(m.run_while([&] { return m.cw_said('V', "vfl ") && m.cw_said('S', "sfl "); }, 60000));
     const std::string v = m.cw('V', "vfl "), s = m.cw('S', "sfl ");
     std::printf("  %s; %s\n", v.c_str(), s.c_str());
@@ -983,7 +1047,7 @@ TEST(the_bell_during_a_long_load_waits_for_nothing_and_rings_after_it)
     // each with a BEL. B's lines all come while the load holds the card's lock (the bells counted, none rung, B never
     // asleep on WQ_SOUND), and the bell is heard once the load drops the lock. Fails if BEL waits for the lock, or a
     // pending bell is lost.
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 S mk LW:P6B.BIN 256;sopen;go 1;sfl LW:P6B.BIN;sclose\n"
             "start " + CMD + "CARDW.816 B go 1;bell 10\nwait 4\nwait 5\n");
     const uint32_t gs = m.go_of('S'), gb = m.go_of('B');
@@ -999,7 +1063,9 @@ TEST(the_bell_during_a_long_load_waits_for_nothing_and_rings_after_it)
     m.fw().set_tap(true, ooe::emu::SoundFw::SRC_BEEP);
     m.seen_wq.clear();
     m.rig.poke_physical(gb, 1);
-    REQUIRE(m.run_while([&] { return m.cw_said('B', "bell 10"); }, 10000));
+    // ((2.13, oodos#95) B's lines on the screen, in its cells at once: its last bell counted as its CON_WRITE ends.)
+    REQUIRE(m.run_while([&] { return m.cw_said('B', "bell 10") && m.rig.peek_physical(m.label("sn_bells")) >= 10; },
+                        10000));
     const bool held = m.word(m.label("sn_lk")) == m.rec16(4) && !m.cw_said('S', "sfl ");
     const unsigned counted = m.rig.peek_physical(m.label("sn_bells"));
     std::printf("  B's ten lines out with the load %s, %u bells counted\n", held ? "still under way" : "over", counted);
@@ -1020,8 +1086,8 @@ TEST(the_bell_during_a_long_load_waits_for_nothing_and_rings_after_it)
     std::printf("  the bell's loudest: %u before the load ended, %u after\n", before, after);
     CHECK(after > LOUD);
     const std::string o = m.finish();
-    for (unsigned k = 1; k <= 10; ++k)
-        CHECK(said_line(o, "cw B: bell " + std::to_string(k) + "\x07"));
+    for (unsigned k = 1; k <= 10; ++k) // (on the screen, which shows no BEL)
+        CHECK(said_line(o, "cw B: bell " + std::to_string(k)));
     CHECK(m.cards_free());
 }
 
@@ -1036,7 +1102,7 @@ TEST(vid_info_and_snd_info_from_a_second_program_wait_for_the_holders_command_an
     // timed out). Each question is let go only once its holder is seen in its command (V asleep on its vertical
     // blanks, S on its load's reads or pieces), and V and S keep their cards until both are answered, so what each
     // answer says comes by construction, not by a margin of time the code's speed could close.
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vsync 120;go 2;vclose\nstart " + CMD +
             "CARDW.816 S mk LW:P6I.BIN 256;sopen;go 1;sfl LW:P6I.BIN;go 2;sclose\nstart " + CMD +
             "CARDW.816 I go 1;vinfo;go 2;sinfo\nwait 4\nwait 5\nwait 6\n");
@@ -1088,7 +1154,7 @@ TEST(a_card_lock_dropped_between_a_holders_calls_goes_to_the_program_waiting_for
     // its next. A kernel that lets a holder take its lock again between its calls passes I over until the holder
     // stops: here, never (V and S stop only once both answers are in), so the case fails at its limit. How long I
     // waited is printed.
-    Wait m;
+    Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("mount LW WORK.IMG\nstart " + CMD + "CARDW.816 V vopen;go 1;vspin 2;vclose\nstart " + CMD +
             "CARDW.816 S mk LW:P6H.BIN 256;sopen;go 1;sspin LW:P6H.BIN 2;sclose\nstart " + CMD +
             "CARDW.816 I go 1;vinfo;go 2;sinfo\nstart " + CMD + "SPIN.816\nwait 4\nwait 5\nwait 6\nkill 7\nwait 7\n");
@@ -1147,6 +1213,9 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     // end, nothing asleep on WQ_CON or WQ_C1TX. (The file stress's own checks, fsck among them, are test_oo2_io's.)
     // And P3's (test_oo2_sched's, until it moved here): switches made by the tick and by the waits seen while they ran,
     // and the memory they took all given back, ^T's memory line as it was after a launcher that only said a line.
+    // (2.13, oodos#95) Both terminals at once: the launcher on COM1's (its ring and console lock), and CARDW V, which
+    // takes the display, typed at the main screen's shell, where the display is. (COM1's shell is one more program in
+    // bank 0's pool: with a second launcher, CARDW V's start found it full, E_NOMEM.)
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed, IOCARD);
@@ -1155,7 +1224,8 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     const std::string before = m.memory_line();
     REQUIRE(!before.empty());
     const auto copyt = [](const std::string &a) { return CMD + "COPYT.816 " + a; };
-    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12, (P6c) CARDW V 13 and S 14.
+    // IDs: COPYT stresses 4-5, STRESS 6-9, LINES 10, the reader 11, SPIN 12, (P6c) CARDW S 13; CARDW V 14, typed at
+    // the main screen's shell once COM1's launcher has started the rest.
     std::string script = "mount IO IO.IMG\n";
     for (unsigned i = 1; i <= 2; ++i)
         script += "start " + copyt("stress " + std::to_string(i) + " " + std::to_string(g() % 100000u)) + "\nsleep " +
@@ -1164,20 +1234,22 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
         script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " + std::to_string(g() % 100000u) + " l\n";
     script += "start " + CMD + "LINES.816 S 60 b 3\nstart " + copyt("read IO:/SRC2.BIN 2") + "\nstart " + CMD +
               "SPIN.816\n";
-    script += "start " + CMD + "CARDW.816 V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\n"
-              "start " + CMD + "CARDW.816 S mk IO:/P6S.BIN 128;sopen;sfl IO:/P6S.BIN;sfl IO:/P6S.BIN;sclose\n";
-    for (unsigned id = 4; id <= 14; ++id)
+    script += "start " + CMD + "CARDW.816 S mk IO:/P6S.BIN 128;sopen;sfl IO:/P6S.BIN;sfl IO:/P6S.BIN;sclose\n";
+    script += "say all started\n";
+    for (unsigned id = 4; id <= 13; ++id)
         if (id != 12)
             script += "wait " + std::to_string(id) + "\n";
-    script += "kill 12\nwait 12\numount IO\n";
+    script += "kill 12\nwait 12\nsleep 5000\numount IO\n"; // (CARDW V's loads long done by then)
     m.begin(script);
+    REQUIRE(m.until("all started\r\n", 60000));
+    REQUIRE(m.rig.type_usb(usb_text("CARDW V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\r")));
     bool room = false, lock = false;
     m.run_until(
         [&] {
             for (unsigned id = 4; id <= 12; ++id)
             {
                 room = room || m.asleep_on(id, WQ_C1TX);
-                lock = lock || m.asleep_on(id, WQ_CON);
+                lock = lock || m.asleep_on(id, WQ_CONT);
             }
             return room && lock;
         },
@@ -1202,12 +1274,18 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     CHECK(said_line(o, "wait: id 12 code " + std::to_string(E_BREAK)));
     // (P6c) the cards' programs: every call right, both loads whole each time; and every start made.
     CHECK(said_line(o, "wait: id 13 code 0"));
-    CHECK(said_line(o, "wait: id 14 code 0"));
     CHECK(o.find("start: error") == std::string::npos);
-    for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0", "cw S: mk e=0",
-                          "cw S: sopen e=0", "cw S: sclose e=0"})
+    // CARDW V's lines, on the main screen's terminal (kept in its cells while it held the display), and its end with
+    // exit code 0 (the shell says nothing for it).
+    REQUIRE(screen_until(m, "cw V: vclose "));
+    m.rig.run_for(ms(500));
+    const std::string v = console_text(m.rig);
+    for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0"})
+        CHECK(v.find(l) != std::string::npos);
+    CHECK(count_of(v, "cw V: vfl e=0 kb=300 ") == 2);
+    CHECK(v.find("CARDW: ") == std::string::npos);
+    for (const char *l : {"cw S: mk e=0", "cw S: sopen e=0", "cw S: sclose e=0"})
         CHECK(o.find(l) != std::string::npos);
-    CHECK(count_of(o, "cw V: vfl e=0 kb=300 ") == 2);
     CHECK(count_of(o, "cw S: sfl e=0 kb=128 ") == 2);
     CHECK(o.find(": bad ") == std::string::npos);
     CHECK(o.find("fault") == std::string::npos && o.find("ended by") == std::string::npos);

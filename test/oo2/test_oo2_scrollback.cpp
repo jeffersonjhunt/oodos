@@ -57,12 +57,15 @@ namespace
         return v;
     }
 
-    /// The kit booted from progcard.img to the shell's prompt.
+    /// The kit booted from progcard.img to the shell's prompt: (2.13, oodos#95) the main screen's, whose terminal the
+    /// scrollback is, typed on the USB keyboard and read from the screen's text (its lines, not the view's).
     struct Console : Boot
     {
         Console() : Boot(card_media(PROGCARD))
         {
             REQUIRE(prompt(*this));
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
         }
 
         ooe::emu::DpCard &card() const
@@ -259,16 +262,16 @@ TEST(esc_is_taken_and_any_other_key_goes_back_and_reaches_the_program)
     m.key(ESC);
     CHECK(m.at_end());
     REQUIRE(m.rig.type_usb("a"));
-    REQUIRE(m.until("41 "));
+    REQUIRE(m.until("41")); // (a row's trailing spaces aren't read)
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     REQUIRE(m.rig.type_usb("b"));              // any other key: the end, and the key the program's
-    REQUIRE(m.until("42 "));
+    REQUIRE(m.until(" 42"));
     m.frames();
     CHECK(m.at_end());
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("keys: ready\r\n41 42 2E \r\nkeys: end\r\n")); // no 1B, no 0B
+    CHECK(m.said("keys: ready\r\n41 42 2E\r\nkeys: end\r\n")); // no 1B, no 0B
 }
 
 // A program at the console that asked for CON_MODE's CNM_KEYS doesn't get Shift with Page Up, Page Down, Up or Down:
@@ -290,7 +293,7 @@ TEST(a_program_with_cnm_keys_at_the_console_doesnt_get_the_scrollbacks_keys)
     m.key(LEFT, true);                         // Shift+Left: the program's, ESC [ 1 ; 2 D
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("keys: ready\r\n1B 5B 31 3B 32 44 2E \r\nkeys: end\r\n"));
+    CHECK(m.said("keys: ready\r\n1B 5B 31 3B 32 44 2E\r\nkeys: end\r\n"));
 }
 
 // A program that holds the display gets Shift's keys as it always did: VIDT, waiting for a key at each step, takes
@@ -326,7 +329,8 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
 {
     Console m;
     m.run("LINES A 12");
-    m.run("CLS");
+    REQUIRE(usb_clear(m, "CLS"));
+    m.frames();
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     std::string back;
@@ -336,7 +340,8 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
     m.key(ESC);
     CHECK(m.at_end());
 
-    m.run("CLEAR");
+    REQUIRE(usb_clear(m, "CLEAR"));
+    m.frames();
     m.key(PAGE_UP, true);
     CHECK(m.at_end());                         // nothing kept: nothing to look back at
 
@@ -344,7 +349,8 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     m.key(ESC);
-    m.rig.type("\x0c");                        // ^L at the prompt
+    REQUIRE(m.rig.usb_key(0xE0, true) && m.rig.usb_key(0x0F, true) && m.rig.usb_key(0x0F, false) &&
+            m.rig.usb_key(0xE0, false)); // ^L at the prompt: Left Ctrl and L's usage
     m.rig.run_for(ms(200));
     m.frames();
     m.key(PAGE_UP, true);

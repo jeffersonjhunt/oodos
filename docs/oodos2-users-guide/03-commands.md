@@ -246,8 +246,8 @@ CLS
 
 #### Output
 
-None: the screen is cleared and the prompt comes back at its top. A terminal on COM1 is cleared too (it is sent
-`ESC [ H ESC [ 2 J`). With its output sent to a file (`>`), nothing is cleared and nothing written. What the screen
+None: the screen is cleared and the prompt comes back at its top. On COM1 the terminal there is cleared instead (it is
+sent `ESC [ H ESC [ 2 J`). With its output sent to a file (`>`), nothing is cleared and nothing written. What the screen
 showed is kept with the lines to look back at (Shift+Page Up, [chapter 1](01-starting.md#looking-back)); `CLEAR`
 throws those away too.
 
@@ -461,7 +461,7 @@ EXIT code
 
 #### Output
 
-Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The shell OODOS started is started again, without Startup, in the same folder; a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
+Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The shell OODOS started is started again, without Startup, in the same folder (on COM1, from OODOS 2.13, in the folder the main screen's shell last ended in, or the root of SYSTEM: if it hasn't); a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
 
 #### Errors
 
@@ -656,8 +656,7 @@ the console is as it was. From OODOS 2.12 the screen is the terminal's, the size
 one, a page's paragraphs are filled again to its width, its tables and examples left as they are; when the size
 changes while HELP is open, the page is laid out again.
 
-**As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; or with `-T`, for a terminal on
-COM1, whose person HELP can't tell from one at the OO-2's screen), a page is its title, an empty line, then its text,
+**As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; on COM1; or with `-T`), a page is its title, an empty line, then its text,
 a link as its words. `HELP` alone writes the system's book's first page, its contents, on one screen: its title,
 then the topics of chapters 1-4 by chapter and every command's name, in columns; then the books found, on one line
 (`Books: OODOS, BASIC, EDIT`, and how to look in them). A word in
@@ -1376,13 +1375,13 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.13 beta build 73
+OODOS 2.13 beta build 77
 ROM BIOS 0.12
 OOShell 15
 
 Interfaces:
   $00 System     6      $10 Video      4
-  $01 Console    8      $11 Sound      3
+  $01 Console    9      $11 Sound      3
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
   $04 Processes  3      $14 Serial     1

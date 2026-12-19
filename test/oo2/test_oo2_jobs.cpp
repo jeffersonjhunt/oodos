@@ -51,7 +51,14 @@ namespace
     /// The kit booted from progcard.img to the shell's prompt.
     struct Jobs : Boot
     {
-        Jobs() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
+        /// (2.13, oodos#95) The jobs the main screen's shell's: typed on its USB keyboard, what it says read from the
+        /// screen (COM1's shell has jobs of its own).
+        Jobs() : Boot(card_media(PROGCARD))
+        {
+            REQUIRE(prompt(*this));
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
+        }
 
         uint32_t label(const std::string &name) const
         {
@@ -74,32 +81,37 @@ namespace
             std::printf("  ID %u isn't parked: state %u, waiting on %04X\n", id, state(id), word(r + PR_WAITQ));
             return false;
         }
-        /// `line` typed on the USB keyboard, then COM1 until `text`, which a program brought forward says.
+        /// `line` typed on the USB keyboard (its own Return in it, if any), then the screen until `text`, which a
+        /// program brought forward says.
         bool usb_until(const std::string &line, const std::string &text, unsigned limit_ms = 15000)
         {
-            rig.take_output();
-            out.clear();
-            seen = 0;
-            REQUIRE(rig.type_usb(keys(line)));
+            std::string l = line;
+            const bool enter = !l.empty() && l.back() == '\r';
+            if (enter)
+            {
+                l.pop_back();
+                usb_command(*this, l);
+            }
+            else
+            {
+                REQUIRE(rig.type_usb(keys(l)));
+            }
             return until(text, limit_ms);
         }
 
-        /// `line` typed on the USB keyboard, then COM1 until the prompt comes again: what was said between; the
-        /// screen then, in `screen`.
+        /// `line` typed on the USB keyboard, then the screen until the prompt comes again: what was said from the
+        /// line on; the screen then, in `screen`.
         std::string usb(const std::string &line, unsigned limit_ms = 15000)
         {
-            rig.take_output();
-            out.clear();
-            seen = 0;
-            REQUIRE(rig.type_usb(keys(line + "\r")));
+            usb_command(*this, line);
             return wait(limit_ms);
         }
         std::string wait(unsigned limit_ms = 15000)
         {
-            const bool got = until("\r\n" + PROMPT, limit_ms);
+            const std::string o = screen_prompt(*this, limit_ms);
             screen = rig.screen_text();
-            REQUIRE(got);
-            return out;
+            REQUIRE(!o.empty());
+            return o;
         }
         /// A line of the screen holds `text`.
         bool on_screen(const std::string &text) const
@@ -109,12 +121,13 @@ namespace
                 std::printf("  no \"%s\" on the screen:\n%s\n", text.c_str(), screen.c_str());
             return got;
         }
-        /// Every ID but the kernel's and the shell's holds no page, and its record is free.
+        /// Every ID but the kernel's and the shells' holds no page, and its record is free ((2.13, oodos#95) the
+        /// shells' 2, the main screen's, and K_PROCS, COM1's).
         bool none_held() const
         {
             bool ok = true;
             const uint32_t runs = label("m_runs"), own = label("b0_own");
-            for (uint8_t id = 3; id <= K_PROCS; ++id)
+            for (uint8_t id = 3; id < K_PROCS; ++id)
             {
                 unsigned n = 0;
                 for (unsigned i = 0, k = word(label("m_n")); i < k; ++i)
@@ -183,11 +196,7 @@ TEST(a_job_reading_a_key_waits_in_the_background_until_fg_gives_it_the_typed_key
     CHECK(has(o, "  3       2  waiting  LETTER.816 (until FG)\r\n"));
     CHECK(o.find("letter F") == std::string::npos);
     // FG with no n: the last job. It has the console now; the key typed is its.
-    m.rig.take_output();
-    m.out.clear();
-    m.seen = 0;
-    REQUIRE(m.rig.type_usb(keys("FG\r")));
-    REQUIRE(m.until("FG\r\n"));
+    REQUIRE(m.usb_until("FG\r", "FG\r\n"));
     m.rig.run_for(ms(100));
     REQUIRE(m.rig.type_usb(keys("q")));
     o = m.wait();

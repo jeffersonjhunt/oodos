@@ -97,6 +97,25 @@ namespace
             REQUIRE(rig.usb_key(PAUSE, true));
             rig.usb_key(PAUSE, false);
         }
+        /// (2.13, oodos#95) `line` typed at the main screen's shell (Break, the USB keyboard's, is its terminal's
+        /// foreground's), and the screen until it shows `text`.
+        void on_screen(const std::string &line, const std::string &text)
+        {
+            main_screen = true;
+            REQUIRE(screen_ready(*this));
+            usb_command(*this, line);
+            REQUIRE(screen_until(*this, text));
+        }
+        /// The screen until it shows `text` and its prompt after; then COM1's shell again.
+        void back_to_com1(const std::string &text)
+        {
+            REQUIRE(screen_until(*this, text));
+            REQUIRE(!screen_prompt(*this).empty());
+            main_screen = false;
+            out.clear();
+            seen = 0;
+            rig.take_output();
+        }
         /// The length INFO gives for W:/`file`.
         unsigned long length(const std::string &file)
         {
@@ -230,14 +249,12 @@ TEST(a_background_programs_output_to_a_file_leaves_the_console_alone_and_a_kill_
     CHECK(Redir::has(m.cmd("KILL 3"), "[3] STDT: ended by Break\r\n"));
     unsigned long n = m.length("K.TXT");
     CHECK(n > 0 && n % 100 == 0);
-    // Break, the writer in the foreground and inside a file call.
-    command(m, "STDT z > W:/B.TXT");
-    REQUIRE(m.until("B.TXT\r\n"));
+    // Break, the writer in the foreground (the main screen's) and inside a file call.
+    m.on_screen("STDT z > W:/B.TXT", "B.TXT");
     CHECK(m.in_file_call(3));
     REQUIRE(m.rig.usb_key(PAUSE, true));
     m.rig.usb_key(PAUSE, false);
-    REQUIRE(m.until("STDT: ended by Break\r\n"));
-    REQUIRE(prompt(m));
+    m.back_to_com1("STDT: ended by Break");
     m.length("B.TXT");
     CHECK(m.says("ECHO here", "here\r\n"));
     CHECK(m.unmounts());
@@ -266,13 +283,11 @@ TEST(output_gathers_in_a_buffer_and_reaches_the_file_whole_and_in_order)
     CHECK(m.says("STDT y W:/Y.TXT > W:/Y.TXT",
                  "length 13, read stdt: first\r\nthen stdt: second\r\nlisted 40\r\n"));
     CHECK(m.holds("Y.TXT", "stdt: first\r\nstdt: second\r\nstdt: third\r\n"));
-    // Break while the bytes wait.
-    command(m, "STDT i 600 > W:/I.TXT");
-    REQUIRE(m.until("I.TXT\r\n"));
+    // Break while the bytes wait (the writer the main screen's foreground).
+    m.on_screen("STDT i 600 > W:/I.TXT", "I.TXT");
     m.rig.run_for(ms(4000));
     m.press_break();
-    REQUIRE(m.until("STDT: ended by Break\r\n"));
-    REQUIRE(prompt(m));
+    m.back_to_com1("STDT: ended by Break");
     CHECK(m.holds("I.TXT", "stdt: before\r\n"));
     CHECK(m.unmounts());
 }

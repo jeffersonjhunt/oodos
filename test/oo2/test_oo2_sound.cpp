@@ -82,10 +82,13 @@ namespace
         return out.string();
     }
 
-    /// The kit booted from progcard.img to the shell's prompt; or, `card` false, the kit with no sound card.
+    /// The kit booted from progcard.img to the shell's prompt; or, `card` false, the kit with no sound card. With
+    /// `screen`, (2.13, oodos#95) at the main screen's shell, typed on the USB keyboard and read from the screen: its
+    /// terminal's BEL rings the card's bell, and its programs may ask for the card's events (IN_OPEN), which COM1's
+    /// may not.
     struct Apps : Boot
     {
-        explicit Apps(bool card = true) : Boot(card_media(PROGCARD))
+        explicit Apps(bool card = true, bool screen = false) : Boot(card_media(PROGCARD))
         {
             if (!card)
             {
@@ -99,6 +102,11 @@ namespace
                 }
             }
             REQUIRE(prompt(*this));
+            if (screen)
+            {
+                main_screen = screen_log = true;
+                REQUIRE(screen_ready(*this));
+            }
         }
 
         ooe::emu::DpCard &card() const
@@ -129,7 +137,12 @@ namespace
         }
         void key_then(const std::string &next, unsigned limit_ms = 15000)
         {
-            rig.type("x");
+            if (main_screen)
+            {
+                REQUIRE(rig.type_usb("x"));
+            }
+            else
+                rig.type("x");
             REQUIRE(until(next, limit_ms));
         }
         /// The number SNDT said last after `what` ("sndt: what N").
@@ -188,7 +201,7 @@ TEST(the_kernel_starts_the_card_with_freeall_and_holds_nothing_on_it)
 
 TEST(bel_rings_the_cards_bell)
 {
-    Apps m;
+    Apps m(true, true); // ((2.13) the main screen's terminal's BEL: COM1's goes to COM1 alone)
     m.fw().set_tap(true, SRC_BEEP);
     command(m, "SNDT bell");
     REQUIRE(m.until("sndt: rang\r\n"));
@@ -309,7 +322,7 @@ namespace
     /// is back too.
     template <typename End> void ends_holding(const std::string &how, End end)
     {
-        Apps m;
+        Apps m(true, true); // ((2.13) its events asked for: on the main screen's terminal)
         command(m, "SNDT " + how);
         REQUIRE(m.until("sndt: held "));
         CHECK(m.card().handles() == 1);
@@ -438,7 +451,7 @@ TEST(a_read_error_part_way_through_a_load_returns_it_frees_the_object_and_stops_
 
 TEST(the_cards_events_come_to_the_program_that_asked_with_their_kind_and_time_and_not_otherwise)
 {
-    Apps m;
+    Apps m(true, true); // ((2.13) IN_OPEN: the main screen's terminal's)
     command(m, "SNDT events");
     REQUIRE(m.until("sndt: events done\r\n", 30000));
     REQUIRE(prompt(m));

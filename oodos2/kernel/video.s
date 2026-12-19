@@ -86,6 +86,7 @@ vd_ap:          .res    4              ; into the aperture (+3 kept 0)
 vd_up:          .res    1              ; bit 7: the card is up (vid_init's start went through)
 vd_owner:       .res    1              ; the process ID holding the display, 0 none
 vd_scr:         .res    1              ; sc_on as it was when the display was taken
+vd_pfg:         .res    2              ; (2.13, oodos issue 95) terminal 0's foreground before VID_OPEN made the holder it
 vd_pal:         .res    3              ; the console's palette, at its aperture address
 vd_upal:        .res    3              ; the display's palette while a program holds it
 vd_uspr:        .res    3              ;   and its sprite table
@@ -676,6 +677,31 @@ vd_close:
         lda     #DP_MEM_FREE
         ldx     #K_H_USPR
         jsr     vd_hcmd
+        ;  (2.13, oodos issue 95) The keys back to the foreground before the open, if the open took them and the holder
+        ;  still has them: if it has ended, terminal 0's shell, or OODOS's own.
+        A16
+        lda     vd_pfg
+        beq     @fg
+        stz     vd_pfg
+        tay
+        lda     vd_owner
+        and     #$00FF
+        jsr     k_rec
+        cpx     k_fg
+        bne     @fg
+        tyx
+        jsr     k_live
+        bcs     @give
+        ldx     tr_sh
+        beq     @own
+        jsr     k_live
+        bcs     @give
+@own:   ldx     #.loword(k_procs)
+        lda     #0
+        jsr     k_setft
+        bra     @fg
+@give:  jsr     k_setfg
+@fg:    A8
         stz     vd_owner
         rts
 
@@ -770,7 +796,11 @@ con_screen:
 w_cscr:
         .a16
         .i16
-        ldx     #.loword(g_vid) + VID_OPS * 2
+        jsr     k_oncom                ; (2.13, oodos issue 95) the main screen's: E_UNSUPP on COM1's terminal
+        bcc     :+
+        lda     #E_UNSUPP
+        rts
+:       ldx     #.loword(g_vid) + VID_OPS * 2
         jmp     w_vid
 
 ; --- group $10: the calls ------------------------------------------------------------------------------------------
@@ -864,13 +894,20 @@ vd_out: ldy     #0
 ; VID_OPEN: (2.12, interface 4) A the screen mode: an index into the card's list (0 its first, the card's default), or
 ; VSM_CURRENT, the one shown now (the console's), else E_BADARG. The display the caller's, in that mode: its palette
 ; (the console's colours to start with) and its sprite table made, layers and sprites off with nothing named, the
-; border 0, the display on (palette entry 0 showing); the console then COM1's alone. E_BUSY if anyone holds it
-; already, the caller too.
+; border 0, the display on (palette entry 0 showing). E_BUSY if anyone holds it already, the caller too.
+; (2.13, oodos issue 95; the owner, 2026-12-19) Only from the main screen's terminals: E_UNSUPP from COM1's. The
+; holder has the display and the keys until it gives it back or ends: if it isn't terminal 0's foreground, it is made
+; it, and the foreground before it (vd_pfg) has it back then (vd_close). The console's lines meanwhile go into its
+; cells, and show when the display comes back.
 vid_open:
         .a16
         .i16
         jsr     vd_enter
-        A8
+        jsr     k_oncom
+        bcc     :+
+        lda     #E_UNSUPP
+        rts
+:       A8
         bit     vd_up
         bmi     :+
         jmp     vd_nocard
@@ -914,10 +951,10 @@ vid_open:
         ldy     #K_SPR_SIZE
         lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
         jsr     vd_alloc
-        bcs     @undo
+        LCS     @undo
         ldx     #K_H_USPR
         jsr     vd_host
-        bcs     @undo2
+        LCS     @undo2
         ldx     #2
 :       lda     vd_ap,x
         sta     vd_uspr,x
@@ -954,8 +991,17 @@ vid_open:
         sta     vd_owner
         lda     sc_on
         sta     vd_scr
-        stz     sc_on                  ; the console COM1's alone
+        stz     sc_on                  ; the screen not the console's: its lines kept in its cells meanwhile
         jsr     sb_off                 ; (2.10) not looking back: the screen it gives back is the console's end
+        A16                            ; (2.13) the keys too: the holder terminal 0's foreground
+        stz     vd_pfg
+        ldx     K_CUR
+        cpx     k_fg
+        beq     :+
+        lda     k_fg
+        sta     vd_pfg
+        jsr     k_setfg
+:       A8
         jsr     cl_drop
         jmp     vd_ok
 @undo2: lda     dp_stat

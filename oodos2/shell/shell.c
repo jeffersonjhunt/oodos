@@ -130,6 +130,14 @@ static char cwd[SH_PATH];
 static char hist[HIST][SH_LINE + 1];
 static unsigned hist_n;                     /* lines kept, counting up; the newest is hist[(hist_n - 1) % HIST] */
 
+#define AHEAD 32u                           /* keys read and given back: (OODOS 2.13, oodos#95) typed ahead of the */
+static unsigned char ahead[AHEAD];          /*   cursor's report (new_row), and a key read after a lone Esc */
+static unsigned ahead_n;
+static int in_file(void);
+static void new_row(void);
+static void unget_last(int c);
+static int raw_within(unsigned ms);
+
 static void prompt(void)
 {
     unsigned n;
@@ -144,6 +152,7 @@ static void prompt(void)
             scpy(cwd, "(no volume)", sizeof cwd);
     } else
         sys_again();
+    new_row();
     out(cwd);
     out("> ");
     oflush();
@@ -156,6 +165,61 @@ static int in_file(void)
 
     b.flags = 0;
     return !proc_stdio(&b) && b.in != PROC_CONSOLE;
+}
+
+/* (OODOS 2.13, oodos#95) The prompt on a row of its own: on the main screen, the terminal asked where its cursor is
+ * (ESC [ 6 n, which TERM.BIN answers as ESC [ row ; column R, among the keys), and a new line begun if it isn't at
+ * column 1, as when a program's last line had no line's end. The keys typed meanwhile are kept, in order, for the line
+ * editor (unget). Not on COM1's terminal, nor with the input or output a file. */
+#define CPR_MS 200u                         /* the answer: in this long, or not asked again until the next prompt */
+
+static void new_row(void)
+{
+    struct con_size z;
+    struct proc_stdio b;
+    unsigned char got[AHEAD];
+    unsigned n = 0, i, col = 0, semi = 0;
+    int c;
+
+    if (con_size(&z) || z.len < 6 || !z.cellw || in_file())
+        return;
+    b.flags = 0;
+    if (proc_stdio(&b) || b.out != PROC_CONSOLE)
+        return;
+    out("\x1b[6n");
+    oflush();
+    for (;;) {
+        c = raw_within(CPR_MS);
+        if (c < 0)
+            break;
+        if (n == 0 && c != 0x1B) {          /* a key typed ahead: kept */
+            unget_last(c);
+            continue;
+        }
+        got[n++] = (unsigned char)c;
+        if (n == 1 || (n == 2 && c == '['))
+            continue;
+        if (n > 2 && c >= '0' && c <= '9' && n < AHEAD) {
+            if (semi)
+                col = col * 10 + (c - '0');
+            continue;
+        }
+        if (n > 2 && c == ';' && !semi) {
+            semi = 1;
+            continue;
+        }
+        if (n > 3 && c == 'R' && semi) {
+            if (col != 1)
+                outnl();
+            return;
+        }
+        for (i = 0; i < n; i++)             /* not the answer: kept as keys */
+            unget_last(got[i]);
+        n = 0;
+        col = semi = 0;
+    }
+    for (i = 0; i < n; i++)
+        unget_last(got[i]);
 }
 
 /* ---- where the line is on the screen (oodos#108) ----
@@ -282,23 +346,55 @@ static void redraw(unsigned from, unsigned len, unsigned old, unsigned pos)
 
 enum { K_NONE, K_UP, K_DOWN, K_RIGHT, K_LEFT, K_HOME, K_END, K_INS, K_DEL, K_PGUP, K_PGDN, K_WLEFT, K_WRIGHT };
 
-static int pend = -1;                       /* a key read after a lone Esc, given back */
 #define ESC_MS 50u                          /* a lone Esc: nothing more in this long */
 
-static int getkey(void)
+/* c given back: the next key read. */
+static void unget(int c)
+{
+    if (ahead_n < AHEAD) {
+        memmove(ahead + 1, ahead, ahead_n);
+        ahead[0] = (unsigned char)c;
+        ahead_n++;
+    }
+}
+
+/* c kept after the keys given back already. */
+static void unget_last(int c)
+{
+    if (ahead_n < AHEAD)
+        ahead[ahead_n++] = (unsigned char)c;
+}
+
+/* The first key given back, or -1. */
+static int got_back(void)
 {
     int c;
 
-    if (pend >= 0) {
-        c = pend;
-        pend = -1;
-        return c;
-    }
-    return con_getc();
+    if (!ahead_n)
+        return -1;
+    c = ahead[0];
+    ahead_n--;
+    memmove(ahead, ahead + 1, ahead_n);
+    return c;
+}
+
+static int getkey(void)
+{
+    int c = got_back();
+
+    return c >= 0 ? c : con_getc();
 }
 
 /* The next key if one comes within ms milliseconds, else -1. */
 static int key_within(unsigned ms)
+{
+    int c = got_back();
+
+    return c >= 0 ? c : raw_within(ms);
+}
+
+/* The next key from the console, not one given back, if one comes within ms milliseconds, else -1. */
+static int raw_within(unsigned ms)
 {
     unsigned long t0 = tm_ms();
 
@@ -321,7 +417,7 @@ static int esc_seq(void)
     if (c < 0)
         return -1;
     if (c != '[' && c != 'O') {
-        pend = c;                           /* Esc alone, then a key of its own */
+        unget(c);                           /* Esc alone, then a key of its own */
         return -1;
     }
     intro = c;

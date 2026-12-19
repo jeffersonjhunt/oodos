@@ -108,10 +108,14 @@ namespace
     struct Sched : Boot
     {
         /// The clock set to CLOCK, `rtc_ms` into its second, before the boot.
+        /// (2.13, oodos#95) The launchers run on the main screen's terminal, typed on the USB keyboard, what they say
+        /// read from the screen: Break and the display are the main screen's.
         explicit Sched(unsigned rtc_ms = rtc_ms_of(0)) : Boot(card_media(PROGCARD))
         {
             set_clock(rig, CLOCK, rtc_ms);
             REQUIRE(prompt(*this));
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
         }
 
         uint32_t label(const std::string &name) const
@@ -136,11 +140,12 @@ namespace
                 n += rig.peek_physical(own + p) == owner;
             return n;
         }
-        /// Every ID but the kernel's and the shell's holds nothing, and its record is free.
+        /// Every ID but the kernel's and the shells' holds nothing, and its record is free ((2.13, oodos#95) the
+        /// shells' 2, the main screen's, and K_PROCS, COM1's).
         bool none_held() const
         {
             bool ok = true;
-            for (uint8_t id = 3; id <= K_PROCS; ++id)
+            for (uint8_t id = 3; id < K_PROCS; ++id)
             {
                 if (const unsigned n = held(id))
                 {
@@ -243,7 +248,7 @@ namespace
                 if (cond())
                     return true;
                 rig.run_for(us(100));
-                out += rig.take_output();
+                take();
             }
             return cond();
         }
@@ -276,7 +281,7 @@ namespace
             s.push_back(0);
             REQUIRE(s.size() <= 2048);
             rig.write_physical(at.at("script"), s);
-            rig.type("g");
+            REQUIRE(rig.type_usb("g"));
             REQUIRE(until("launch: running\r\n"));
         }
         /// LAUNCH run with `script` to its end and the shell's prompt: what was said.
@@ -310,7 +315,7 @@ namespace
                 if (cond())
                     return true;
                 rig.run_for(ms(1));
-                out += rig.take_output();
+                take();
             }
             return cond();
         }
@@ -320,8 +325,13 @@ namespace
         /// KUNLOCK, so a lock still held is a leak.
         bool sound()
         {
-            for (unsigned i = 0; i < 100 && state(2) != PS_SLEEP; ++i)
-                rig.run_for(us(50)); // the shell asleep in CON_IN: its call's lock dropped (k_sleep)
+            // The shell asleep in CON_IN: its call's lock dropped (k_sleep). ((2.13, oodos#95) on its key queue, not
+            // in a short sleep of its own: at a prompt it asks the terminal where its cursor is, and waits for the
+            // answer among the keys.)
+            constexpr unsigned PR_WAITQ = 58;
+            constexpr uint8_t WQ_KEY = 1;
+            for (unsigned i = 0; i < 2000 && !(state(2) == PS_SLEEP && word(record(*this, 2) + PR_WAITQ) == WQ_KEY); ++i)
+                rig.run_for(us(50));
             const bool a = none_held(), b = guards_intact(), c = lock_and_queue_sound();
             return a && b && c;
         }
@@ -445,7 +455,7 @@ TEST(proc_fg_gives_the_console_and_a_background_con_in_waits_for_it)
     // LETTER (4) in the background, asleep in CON_IN until it is made the foreground: a key now is the launcher's.
     REQUIRE(m.until("list: name LAUNCH"));
     REQUIRE(m.until("fg: had 3\r\n"));
-    m.rig.type("x");
+    REQUIRE(m.rig.type_usb(usb_text("x")));
     const std::string o = m.finish();
     CHECK(in_order(o, {"list: id 4 parent 3", "list: state 3 flags 16", // PLF_PARKED
                        "fg: had 3", "letter F: key x", "letter F: done", "wait: id 4 code 0",
@@ -510,7 +520,7 @@ TEST(an_orphan_goes_to_its_adopting_ancestor_and_is_collected)
     // orphan, given to LAUNCH (3), which asked for its descendants' orphans.
     m.begin("adopt 1\nrun " + CMD + "LAUNCH.816 start " + CMD + "LETTER.816 H 2 k\nlist\nfg 5\nwait 5\nadopt 0\n");
     REQUIRE(m.until("fg: had 3\r\n"));
-    m.rig.type("y");
+    REQUIRE(m.rig.type_usb(usb_text("y")));
     const std::string o = m.finish();
     CHECK(in_order(o, {"adopt: was 0", "start: id 5", "launch: inner done", "run: code 0 how 0",
                        "list: id 5 parent 3", "fg: had 3", "letter H: key y", "letter H: done",
@@ -531,9 +541,10 @@ TEST(an_orphan_with_no_adopting_ancestor_is_collected_by_the_kernel)
                        "list: id 5 parent 1", // the kernel's now
                        "wait: error " + std::to_string(E_NOTFOUND), // not LAUNCH's to collect
                        "wait: error " + std::to_string(E_NOTFOUND)}));
-    // The last list: the kernel's, the shell's and LAUNCH's records only, LETTER collected by the kernel.
+    // The last list: the kernel's, the shells' ((2.13) the main screen's and COM1's) and LAUNCH's records only,
+    // LETTER collected by the kernel.
     CHECK(has(o, "letter J: done"));
-    CHECK(has(o, "list: 3 of 3"));
+    CHECK(has(o, "list: 4 of 4"));
     CHECK(o.find("list: id 5", o.rfind("wait: error")) == std::string::npos);
     CHECK(m.sound());
     CHECK(m.memory_line() == before);
@@ -552,7 +563,8 @@ TEST(proc_killtree_ends_a_process_and_all_below_it)
                                    "start " + CMD + "SPIN.816\nstart " + CMD + "SPIN.816\nkilltree 0\n"
                                    "wait 0\nwait 0\nwait 0\n");
     CHECK(in_order(o, {"start: id 4", "list: id 6 parent 4", "killtree: n 3",
-                       "wait: id 4 code " + std::to_string(E_BREAK), "list: 3 of 3", // the kernel, the shell, LAUNCH
+                       "wait: id 4 code " + std::to_string(E_BREAK), "list: 4 of 4", // the kernel, (2.13) the
+                                                                                           // shells, LAUNCH
                        "start: id 4", "start: id 5", "killtree: n 2", "wait: how 1", "wait: how 1",
                        "wait: error " + std::to_string(E_NOTFOUND)}));
     CHECK(m.sound());
@@ -621,16 +633,18 @@ TEST(a_spinner_beside_a_holder_runs_after_the_hold_and_not_during_it)
 
 TEST(the_foreground_woken_during_a_background_programs_hold_runs_when_it_ends)
 {
-    // The inner launcher (4) holds the display, in the background, and asks for a hold; LETTER (5), the foreground,
-    // is asleep in CON_IN, and a key wakes it meanwhile, which without the hold would give it the CPU at once. Fails
-    // if: the dispatcher's exit or a call's return (TM_MS, over and over) switches away from a holder.
+    // The inner launcher (4) holds the sound card, in the background, and asks for a hold; LETTER (5), the
+    // foreground, is asleep in CON_IN, and a key wakes it meanwhile, which without the hold would give it the CPU at
+    // once. Fails if: the dispatcher's exit or a call's return (TM_MS, over and over) switches away from a holder.
+    // ((2.13, oodos#95) the sound card, not the display: a program that takes the display is its terminal's
+    // foreground while it holds it.)
     Sched m;
     const std::string before = m.settled();
-    m.begin("start " + CMD + "LAUNCH.816 sleep 1000;vid 1;hold 50 80;vid 0\ntrun " + CMD + "LETTER.816 K 2 k\nwait 4\n");
+    m.begin("start " + CMD + "LAUNCH.816 sleep 1000;snd 1;hold 50 80;snd 0\ntrun " + CMD + "LETTER.816 K 2 k\nwait 4\n");
     REQUIRE(m.step_until([&] { return m.holding(4); }, 5000));
     const uint32_t end = m.hold_end(4), sw = m.switches();
     REQUIRE(m.state(5) == PS_SLEEP);
-    m.rig.type("x");
+    REQUIRE(m.rig.type_usb(usb_text("x")));
     REQUIRE(m.step_until([&] { return m.state(5) != PS_SLEEP; }, 30));
     const uint32_t woken = m.now_ms();
     std::printf("  the key woke the foreground %u ms before the hold's time\n", static_cast<unsigned>(end - woken));

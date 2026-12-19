@@ -384,6 +384,9 @@ TEST(a_child_cant_free_its_parents_block_and_its_own_are_freed_at_its_end)
 TEST(every_block_is_freed_at_the_programs_end_by_exit_by_a_fault_and_by_break)
 {
     Mem m;
+    // (2.13, oodos#95) Break is the USB keyboard's, the main screen's: MEMT run there, what it says read there.
+    m.main_screen = m.screen_log = true;
+    REQUIRE(screen_ready(m));
     const unsigned used0 = m.used();
     const std::string blocks = "a 16 0 0;a 256 2 0;a 300 1 0;a 2 4 16;sync 1;"; // (P6a: bank 16 named, as above)
     const char *ends[] = {"x 3", "brk", "spin"};

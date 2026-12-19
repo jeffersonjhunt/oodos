@@ -77,11 +77,12 @@ namespace
                 n += rig.peek_physical(own + p) == owner;
             return n;
         }
-        /// Every program's ID but the shell's (3 to K_PROCS) holds nothing.
+        /// Every program's ID but the shells' holds nothing: 3 to K_PROCS - 1 ((2.13, oodos#95) K_PROCS, the last,
+        /// COM1's shell's; the main screen's is 2).
         bool none_held() const
         {
             bool ok = true;
-            for (uint8_t id = 3; id <= K_PROCS; ++id)
+            for (uint8_t id = 3; id < K_PROCS; ++id)
                 if (const unsigned n = held(id))
                 {
                     std::printf("  ID %u still holds %u pages\n", id, n);
@@ -151,8 +152,7 @@ namespace
         std::string launch(const std::string &script, unsigned limit_ms = 120000)
         {
             begin(script);
-            const bool ended = rig.wait_for(DONE, ms(limit_ms));
-            out += rig.take_output();
+            const bool ended = until(DONE, limit_ms);
             if (!ended)
                 std::printf("  the launcher didn't end; it said:\n%s\n", out.c_str());
             REQUIRE(ended);
@@ -168,7 +168,10 @@ namespace
             s.push_back(0);
             REQUIRE(s.size() <= 2048);
             rig.write_physical(at.at("script"), s);
-            rig.type("g");
+            if (main_screen)
+                REQUIRE(rig.type_usb("g"));
+            else
+                rig.type("g");
         }
         /// APPS.IMG mounted (by a launcher that does only that), and ^T's memory line then: what each later run
         /// must leave.
@@ -341,6 +344,9 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
     CHECK(m.guards_intact());
     CHECK(m.memory_line() == before);
     {
+        // (2.13, oodos#95) Break is the USB keyboard's, the main screen's: the launcher run there, read there.
+        m.main_screen = m.screen_log = true;
+        REQUIRE(screen_ready(m));
         m.begin("run APPS:/BIN/ASM.816 s\nsay after\n");
         REQUIRE(m.until("asm: far 2 two\r\n"));
         m.rig.run_for(ms(50)); // spinning in its own code

@@ -61,12 +61,18 @@ namespace
                (!mod || m.rig.usb_key(mod, false));
     }
 
-    /// The kit booted to the shell's prompt.
+    /// The kit booted to the shell's prompt (COM1's). With `screen`, (2.13, oodos#95) at the main screen's shell, whose
+    /// terminal the USB keyboard's keys are: typed there, what it says read from the screen.
     struct Keys : Boot
     {
-        Keys() : Boot(card_media(PROGCARD))
+        explicit Keys(bool screen = false) : Boot(card_media(PROGCARD))
         {
             REQUIRE(prompt(*this));
+            if (screen)
+            {
+                main_screen = screen_log = true;
+                REQUIRE(screen_ready(*this));
+            }
             out.clear();
             rig.take_output();
         }
@@ -75,70 +81,64 @@ namespace
 
 TEST(keys_on_the_usb_keyboard_reach_con_status_and_con_in)
 {
-    Keys m;
-    // Its name typed on the USB keyboard runs it (Caps Lock: "keys" comes as KEYS).
+    Keys m(true);
+    // Its name typed on the USB keyboard runs it (Caps Lock: "keys" comes as KEYS), at the main screen's shell.
     REQUIRE(m.rig.type_usb("keys\r"));
     REQUIRE(m.until("keys: ready\r\n"));
     // Letters, a shifted one, a digit and a space, as the card cooks them: Caps Lock is on from power-up (oo-2's
     // hw/design.md, "The USB card"), so a letter comes as a capital and Shift undoes it. Then ^C, which OODOS leaves
     // to the program as COM1's is.
+    // (Read from the screen: a row's trailing spaces aren't.)
     REQUIRE(m.rig.type_usb("aZ9 "));
-    REQUIRE(m.until("41 7A 39 20 "));
+    REQUIRE(m.until("41 7A 39 20"));
     REQUIRE(ctrl(m, 'c'));
-    REQUIRE(m.until("03 "));
+    REQUIRE(m.until(" 03"));
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("41 7A 39 20 03 2E \r\nkeys: end\r\n"));
+    CHECK(m.said("41 7A 39 20 03 2E\r\nkeys: end\r\n"));
     REQUIRE(prompt(m)); // exit code 0: the shell says nothing
 }
 
-TEST(keys_from_com1_and_the_usb_keyboard_interleave_in_the_order_typed)
+// (2.13, oodos#95) The done-when of T4: two shells at once, the main screen's and COM1's, each with its own keys, its
+// own foreground program and its own output. (To 2.12 one queue took both sources' keys, in the order typed.)
+TEST(two_shells_at_once_each_terminal_with_its_own_keys_foreground_program_and_output)
 {
     Keys m;
+    REQUIRE(screen_ready(m)); // (COM1's prompt the constructor's)
+    // KEYS on each, each its terminal's foreground: a key typed on one reaches its own alone.
     command(m, "KEYS");
     REQUIRE(m.until("keys: ready\r\n"));
-    // One source at a time, each key waited for, so the order is the test's.
-    const struct
-    {
-        bool usb;
-        char c;
-        const char *hex;
-    } seq[] = {{true, 'a', "41 "}, {false, 'b', "62 "}, {false, 'c', "63 "}, {true, 'd', "44 "},
-               {false, 'e', "65 "}, {true, 'f', "46 "}, {true, 'g', "47 "}, {false, '.', "2E "}}; // (Caps Lock)
-    std::string want;
-    for (const auto &k : seq)
-    {
-        if (k.usb)
-            REQUIRE(m.rig.type_usb(std::string(1, k.c)));
-        else
-            m.rig.type(std::string(1, k.c));
-        want += k.hex;
-        REQUIRE(m.until(k.hex)); // (what COM1 said since the last wait)
-    }
+    usb_command(m, "KEYS");
+    REQUIRE(screen_until(m, "keys: ready"));
+    REQUIRE(m.rig.type_usb("ab")); // (Caps Lock: A and B)
+    m.rig.type("xy");
+    REQUIRE(m.until("78 79 "));
+    REQUIRE(screen_until(m, "41 42"));
+    m.rig.type(".");
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("keys: ready\r\n" + want + "\r\nkeys: end\r\n"));
-    // Both typed at once, nothing waited for: every key arrives, each source's in its own order.
-    Keys n;
-    command(n, "KEYS");
-    REQUIRE(n.until("keys: ready\r\n"));
-    REQUIRE(n.rig.type_usb("xyz."));
-    n.rig.type("123");
-    REQUIRE(n.until("keys: end\r\n"));
-    const size_t from = n.out.find("keys: ready\r\n") + 13, to = n.out.find("\r\nkeys: end");
-    REQUIRE(to != std::string::npos && to > from);
-    std::string usb, com1;
-    for (size_t i = from; i + 2 < to; i += 3)
-    {
-        const char c = static_cast<char>(std::strtoul(n.out.substr(i, 2).c_str(), nullptr, 16));
-        (c >= '0' && c <= '9' ? com1 : usb) += c;
-    }
-    CHECK(com1 == "123");
-    CHECK(usb == "XYZ."); // (Caps Lock) the end last: "." is the program's last key
+    REQUIRE(prompt(m));
+    CHECK(!m.said("41 ")); // the USB keys never reached COM1's program,
+    CHECK(m.rig.screen_text().find("keys: end") == std::string::npos); // nor its end the screen's, still reading
+    CHECK(m.rig.screen_text().find("78 ") == std::string::npos);
+    // COM1's shell answers while the screen's program still runs; then the screen's ends.
+    command(m, "ECHO from com1");
+    REQUIRE(m.until("from com1\r\n"));
+    REQUIRE(prompt(m));
+    REQUIRE(m.rig.type_usb("."));
+    const std::string o = screen_prompt(m);
+    CHECK(o.find("41 42 2E\r\nkeys: end\r\n") != std::string::npos);
+    CHECK(o.find("from com1") == std::string::npos);
+    // Each shell's output is its own terminal's.
+    usb_command(m, "ECHO from the screen");
+    CHECK(screen_prompt(m).find("from the screen\r\n") != std::string::npos);
+    CHECK(!m.said("from the screen"));
 }
 
 TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_com1s)
 {
-    Keys m;
+    // (2.13, oodos#95) Each terminal has its own queue: the USB keyboard's filled by a program on the main screen that
+    // reads nothing, then COM1's by one on COM1's.
+    Keys m(true);
     const auto held = start_at(m, "KEYS H", "keys"); // holding: reading nothing until `go`
     REQUIRE(m.until("keys: holding\r\n"));
     // USB keys, a burst at a time at the keyboard's pace, until the kernel counts one lost (the queue's room isn't
@@ -156,18 +156,45 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
     for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != held.at("go") >> 16; ++i)
         m.rig.run_for(us(50)); // (P3: out of an interrupt's handler, which may take longer now)
     CHECK(m.rig.regs816().pbr == held.at("go") >> 16); // still spinning in its own code: the keys came by the interrupt
-    // COM1 typed into the full queue: held in its FIFO, not lost.
+    m.rig.poke_physical(held.at("go"), 1);
+    const std::string o = screen_prompt(m); // exit code 0: the shell says nothing
+    const size_t at = o.find("drained ");
+    REQUIRE(at != std::string::npos);
+    const unsigned long kept = std::strtoul(o.c_str() + at + 8, nullptr, 10);
+    if (kept + lost != typed)
+        std::printf("  %lu kept and %u lost, of %u typed\n", kept, lost, typed);
+    CHECK(kept + lost == typed);
+    CHECK(m.word(klost) == lost);
+
+    // COM1 typed into its own queue until the kernel holds COM1 (its interrupt off: kb_held's KB_COM1), and three
+    // more: held in its FIFO, not lost.
+    m.main_screen = m.screen_log = false;
+    m.out.clear();
+    m.seen = 0;
+    m.rig.take_output();
+    const auto held1 = start_at(m, "KEYS H", "keys");
+    REQUIRE(m.until("keys: holding\r\n"));
+    constexpr uint8_t KB_COM1 = 0x80; // kernel.inc's
+    unsigned sent = 0;
+    while (!(m.rig.peek_physical(label(m, "kb_held")) & KB_COM1) && sent < 300)
+    {
+        m.rig.type("1");
+        ++sent;
+        m.rig.run_for(ms(2)); // (a byte's time at 9,600 baud, and a little)
+    }
+    REQUIRE((m.rig.peek_physical(label(m, "kb_held")) & KB_COM1) != 0);
     m.rig.type("123");
+    sent += 3;
     m.rig.run_for(ms(50));
     CHECK(m.word(klost) == lost);
-    m.rig.poke_physical(held.at("go"), 1);
-    REQUIRE(prompt(m)); // exit code 0: the shell says nothing
-    const size_t at = m.out.find("drained ");
-    REQUIRE(at != std::string::npos);
-    const unsigned long kept = std::strtoul(m.out.c_str() + at + 8, nullptr, 10);
-    if (kept + lost != typed + 3)
-        std::printf("  %lu kept and %u lost, of %u typed\n", kept, lost, typed + 3);
-    CHECK(kept + lost == typed + 3);
+    m.rig.poke_physical(held1.at("go"), 1);
+    REQUIRE(prompt(m));
+    const size_t at1 = m.out.find("drained ");
+    REQUIRE(at1 != std::string::npos);
+    const unsigned long kept1 = std::strtoul(m.out.c_str() + at1 + 8, nullptr, 10);
+    if (kept1 != sent)
+        std::printf("  COM1: %lu kept of %u typed\n", kept1, sent);
+    CHECK(kept1 == sent);
     CHECK(m.word(klost) == lost);
     // STATUS -v at the shell's prompt says the count (OOShell 12: -v's line, no longer ^T's), typed on COM1: the queue
     // takes keys again, and the shell echoes them.
@@ -203,7 +230,7 @@ TEST(the_usb_keyboard_at_the_kernels_console_echoes_and_gives_the_status)
 {
     Boot m;
     REQUIRE(m.until(IDLE));
-    CHECK(m.said("Keys: COM1 and the USB keyboard, by their interrupts, into one queue\r\n"));
+    CHECK(m.said("Keys: COM1 and the USB keyboard, by their interrupts, each to its terminal\r\n")); // ((2.13))
     m.out.clear();
     m.rig.take_output();
     REQUIRE(m.rig.type_usb("hello\r"));
@@ -217,19 +244,22 @@ TEST(the_usb_keyboard_at_the_kernels_console_echoes_and_gives_the_status)
 
 TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
 {
-    Keys m;
+    Keys m(true); // ((2.13) the USB keyboard's keys: the main screen's terminal's)
     REQUIRE(m.rig.type_usb("keys\r"));
     REQUIRE(m.until("keys: ready\r\n"));
     REQUIRE(m.rig.type_usb("q"));
-    REQUIRE(m.until("51 ")); // (Caps Lock)
+    REQUIRE(m.until("51")); // (Caps Lock)
     m.rig.run_for(ms(50)); // waiting in CON_STATUS's loop and CON_IN
     REQUIRE(m.rig.usb_key(PAUSE, true)); // Pause/Break: the NMI, never a key in the queue
     m.rig.usb_key(PAUSE, false);
     REQUIRE(m.until("KEYS: ended by Break\r\n"));
     // Nothing read after the "Q": Break isn't a key.
-    const size_t q = m.out.find("51 "), end = m.out.find("KEYS: ended by Break");
+    const size_t q = m.out.find("ready\r\n51"), end = m.out.find("KEYS: ended by Break");
     REQUIRE(q != std::string::npos && end > q);
-    CHECK(m.out.substr(q + 3, end - q - 3).find_first_not_of("\r\n") == std::string::npos);
+    const std::string between = m.out.substr(q + 9, end - q - 9);
+    // ((2.13) read from the screen, whose rows are taken without their trailing spaces until more is written on
+    // them: KEYS's space after "51" can come late. A key read would show as its two digits.)
+    CHECK(between.find_first_not_of(" \r\n") == std::string::npos);
     // The keyboard still types at the shell's prompt after.
     REQUIRE(prompt(m));
     REQUIRE(m.rig.type_usb("on\r"));
@@ -246,7 +276,7 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
 // guards the keys the console keeps.)
 TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
 {
-    Keys m;
+    Keys m(true); // ((2.13) the USB keyboard's keys: the main screen's terminal's)
     command(m, "KEYS M");
     REQUIRE(m.until("keys: ready\r\n"));
     for (const uint8_t k : {UP, DOWN, RIGHT, LEFT, HOME, END, INSERT, DELETE, PAGE_UP, PAGE_DOWN})
@@ -261,7 +291,7 @@ TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
     REQUIRE(m.until("keys: end\r\n"));
     CHECK(m.said("1B 5B 41 1B 5B 42 1B 5B 43 1B 5B 44 1B 5B 48 1B 5B 46 1B 5B 32 7E 1B 5B 33 7E 1B 5B 35 7E "
                  "1B 5B 36 7E 41 1B 5B 31 3B 35 44 1B 5B 31 3B 35 43 1B 5B 31 3B 35 41 1B 5B 31 3B 32 44 "
-                 "1B 5B 35 3B 35 7E 2E \r\n"));
+                 "1B 5B 35 3B 35 7E 2E\r\n"));
     REQUIRE(prompt(m));
 }
 
@@ -269,21 +299,21 @@ TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
 // by it without asking, still gets the card's characters as OODOS 2.7 gave them (Home none).
 TEST(a_program_that_doesnt_ask_gets_the_cards_characters_though_the_shell_asked)
 {
-    Keys m;
+    Keys m(true); // ((2.13) the USB keyboard's keys: the main screen's terminal's)
     command(m, "KEYS");
     REQUIRE(m.until("keys: ready\r\n"));
     for (const uint8_t k : {UP, DOWN, RIGHT, LEFT, HOME, DELETE})
         REQUIRE(press(m, k));
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("ready\r\n0B 0A 15 08 7F 2E \r\n"));
+    CHECK(m.said("ready\r\n0B 0A 15 08 7F 2E\r\n"));
     REQUIRE(prompt(m));
 }
 
 // Guards the card's repeat of a held arrow coming as its Apple code, or not at all, to a program that asked.
 TEST(a_held_arrow_repeats_its_sequence)
 {
-    Keys m;
+    Keys m(true); // ((2.13) the USB keyboard's keys: the main screen's terminal's)
     command(m, "KEYS M");
     REQUIRE(m.until("keys: ready\r\n"));
     REQUIRE(m.rig.usb_key(UP, true));
@@ -292,12 +322,12 @@ TEST(a_held_arrow_repeats_its_sequence)
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
     unsigned n = 0;
-    for (size_t at = m.out.find("1B 5B 41 "); at != std::string::npos; at = m.out.find("1B 5B 41 ", at + 1))
+    for (size_t at = m.out.find("1B 5B 41"); at != std::string::npos; at = m.out.find("1B 5B 41", at + 1))
         ++n;
     if (n < 3)
         std::printf("  %u up arrows in:\n%s\n", n, m.out.c_str());
     CHECK(n >= 3);
-    CHECK(m.out.find("0B ") == std::string::npos);
+    CHECK(m.out.find("ready\r\n0B") == std::string::npos && m.out.find(" 0B") == std::string::npos);
     REQUIRE(prompt(m));
 }
 
@@ -305,7 +335,7 @@ TEST(a_held_arrow_repeats_its_sequence)
 // rest, or take what follows as its end): it goes whole, or not at all and counted as one key lost.
 TEST(a_queue_without_room_for_a_whole_sequence_drops_all_of_it)
 {
-    Keys m;
+    Keys m(true); // ((2.13) the USB keyboard's keys: the main screen's terminal's)
     const auto held = start_at(m, "KEYS MH", "keys");
     REQUIRE(m.until("keys: holding\r\n"));
     const uint32_t klost = label(m, "k_klost"), head = label(m, "kq_head"), tail = label(m, "kq_tail");
