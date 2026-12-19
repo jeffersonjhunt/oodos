@@ -226,6 +226,8 @@ TE_SIZE         = 28                   ;   (2.12, oodos issue 93) the terminal's
                                        ;     size worked out again, the screen laid out afresh; tz_bad bit 7 if refused
 TE_CELLS        = 32                   ;   (2.12) CON_CELLS: the block at [cw_p] (CCB_) copied to the screen
 TE_PTR          = 36                   ;   (2.12, oodos issue 94) CON_POINTER: the block at [cw_p] (CPB_): the pointer
+TE_PSHAPE       = 40                   ;   (2.13, oodos issue 140) CON_PTRSHAPE: the block at [cw_p] (PSB_): the
+                                       ;     program's arrow loaded, or the card's back; h_err its result (0 or E_)
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
 OFA_OP          = 0                    ; 2: the operation, the function's low byte
 OFA_A           = 2                    ; 2: the caller's A (fs_end: the owner whose program ended)
@@ -570,7 +572,8 @@ K_H_ALT2        = $004A                ;     change of its size,
 K_H_PIMG        = $004B                ;   the mouse's pointer's images (CON_POINTER),
 K_H_PSPR        = $004C                ;   and the console's sprite table, held through the aperture
 K_H_PBUSY       = $004D                ;   (2.13, oodos issue 140) the busy pointer's shape for the card's pointer: the
-                                       ;     hourglass, an I8 surface 16 x 16, held through the aperture
+                                       ;     hourglass, an I8 surface 16 x 16, held through the aperture,
+K_H_PUSER       = $004E                ;     and a program's own arrow (CON_PTRSHAPE), held while it is copied in
 SB_ROWS         = 1000                 ; the lines kept (SB_PITCH bytes each, on the card)
 ; (2.12, oodos issue 93) The terminal's size: the screen (oodos issue 92: the console's mode's width and height, as the
 ; card's list gives them, video.s's vd_sw and vd_sh) divided by the font's cell, each way rounded down, and at most
@@ -662,6 +665,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global sb_run, sb_off, sb_up, sb_req, sb_end, sb_back, con_forget       ; (2.10) console.s: the scrollback
 .global c_bel                                                               ; (2.11) console.s, for term.s
 .global sc_ncol, sc_nrow, sc_pitch, sc_cw, sc_ch, sc_th, tz_w, tz_h, tz_font, tz_bad ; (2.12) console.s: the size
+.global con_ptrshape, h_err                                             ; (2.13) console.s, term.s
 .global con_size, con_cells, con_pointer, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
 .global vd_sw, vd_sh                                                     ; (2.12, oodos issue 92) video.s: the console's mode's size
 .global vd_hw, hw_regs                                                   ; (2.13) video.s: the card's cursor and pointer

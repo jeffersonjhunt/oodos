@@ -8,7 +8,11 @@
  * (OODOS 2.12, oodos issue 94) TERMT 2: group 2's, on a screen cleared first (they move whole rows): characters put
  * in, taken out and erased; the scrolling region with ESC D, ESC M and rows put in and taken out, inside it and not;
  * the second screen. Last, "termt: done", then a region and the second screen left set as the program ends: the
- * console resets them too. */
+ * console resets them too.
+ *
+ * (OODOS 2.13, oodos issue 140) TERMT 3: CON_PTRSHAPE. The pointer shown as the arrow, then the program's own arrow
+ * loaded (an I8 4 x 4, its hotspot (1, 2)): "termt: shape E", E the error (0). A key, then the card's arrow back
+ * (width 0): "termt: arrow E". A key, and the program ends. */
 #include "os.h"
 
 static void p(const char *s)
@@ -33,6 +37,42 @@ static void group2(void)
     p("\x1b" "7\x1b[3;9r\x1b" "8\x1b[?1049h"); /* (the region's cursor home undone: the prompt after "done") */
 }
 
+static void num(unsigned n)
+{
+    char b[8], *d = b + 7;
+
+    *d = 0;
+    do
+        *--d = (char)('0' + n % 10);
+    while (n /= 10);
+    p(d);
+}
+
+/* CON_PTRSHAPE (TERMT 3). */
+static void shape(void)
+{
+    static const uint8_t px[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    struct con_ptrshape b;
+
+    con_pointer(100, 100, CPS_ARROW);
+    b.w = 4;
+    b.h = 4;
+    b.format = VFMT_I8;
+    b.hotx = 1;
+    b.hoty = 2;
+    b.pal = 0;
+    b.pixels = px;
+    p("termt: shape ");
+    num(con_ptrshape(&b));
+    p("\r\n");
+    con_getc();
+    b.w = 0;
+    p("termt: arrow ");
+    num(con_ptrshape(&b));
+    p("\r\n");
+    con_getc();
+}
+
 int main(void)
 {
     unsigned i;
@@ -42,6 +82,10 @@ int main(void)
         a++;
     if (*a == '2') {
         group2();
+        return 0;
+    }
+    if (*a == '3') {
+        shape();
         return 0;
     }
 

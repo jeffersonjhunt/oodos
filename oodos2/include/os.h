@@ -39,6 +39,7 @@
 #define CON_SCREEN      0x010Cu /* (interface 6) the terminal's screen mode, an index into the video card's list (VID_MODE's);
                                    VSM_CURRENT to ask; the one before */
 #define CON_POINTER     0x010Du /* (interface 7) the mouse's pointer shown by the terminal, or hidden (struct con_pointer) */
+#define CON_PTRSHAPE    0x010Eu /* (interface 8) the program's own arrow for the pointer, or the card's (struct con_ptrshape) */
 #define MEM_ALLOC       0x0200u /* (S12f) a block of pages, the caller's until it frees it or ends; its address */
 #define MEM_FREE        0x0201u /* free a block MEM_ALLOC gave the caller */
 #define MEM_INFO        0x0202u /* the memory free, the longest runs, what the caller holds: a struct mem_info */
@@ -135,9 +136,9 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
-#define OS_IFACE_CON    7u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
+#define OS_IFACE_CON    8u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
                                    5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12;
-                                   7: CON_POINTER, 2.12 */
+                                   7: CON_POINTER, 2.12; 8: CON_PTRSHAPE, 2.13 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
@@ -273,6 +274,16 @@ struct con_pointer {            /* CON_POINTER */
     uint16_t len;               /* 8 */
     uint16_t x, y;              /* its place in the screen's pixels */
     uint16_t shape;             /* CPS_ */
+};
+/* (interface 8, OODOS 2.13) The program's own arrow, on a video card that draws the pointer (CON_PTRSHAPE); os.inc's
+ * PSB_. */
+struct con_ptrshape {           /* CON_PTRSHAPE */
+    uint16_t len;               /* 16 */
+    uint16_t w, h;              /* the shape's size, 1-64 each way; w 0: the card's own arrow again */
+    uint16_t format;            /* VFMT_I4, VFMT_I8 or VFMT_RGB444 */
+    uint8_t hotx, hoty;         /* the hotspot: the pixel at the pointer's place */
+    uint16_t pal;               /* VFMT_I4's palette slice, 0-15 */
+    const void *pixels;         /* rows top first, each w x the format's bits rounded up to 16 bits */
 };
 
 /* Group $02, memory (S12f; hw/future/s12f-memory.md): blocks of whole pages of the CPU's RAM, each owned by the
@@ -888,6 +899,7 @@ unsigned con_font(unsigned font, unsigned *was); /* (interface 6) font 0xFFFF on
 unsigned con_cells(const struct con_cells *b);  /* (interface 6) 0 or the error */
 unsigned con_screen(unsigned mode, unsigned *was); /* (interface 6) mode VSM_CURRENT only to ask; 0 or the error */
 unsigned con_pointer(unsigned x, unsigned y, unsigned shape); /* (interface 7) 0 or the error */
+unsigned con_ptrshape(struct con_ptrshape *b);  /* (interface 8) b->len set for you; 0 or the error */
 
 /* Group 2, memory (S12f). Each returns 0 or the error (E_). */
 unsigned mem_alloc(unsigned pages, unsigned flags, unsigned bank, void **addr); /* bank: with MAF_INBANK, else 0 */

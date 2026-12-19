@@ -380,7 +380,19 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     REQUIRE(y < ROWS);
     const unsigned x = static_cast<unsigned>(row(y).find(PROMPT));
     CHECK(says(y, x, PROMPT, PLAIN));
-    CHECK(cells(y, x + static_cast<unsigned>(PROMPT.size()), x + static_cast<unsigned>(PROMPT.size()), ' ', 0x71));
+    const unsigned cx = x + static_cast<unsigned>(PROMPT.size());
+    const auto h_cur = m.rig.label_long("h_cur");
+    REQUIRE(h_cur.has_value());
+    if (m.rig.peek_physical(*h_cur) & 0x80)
+    {
+        // (2.13, oodos#125) The card draws the cursor: shown there, the cell in its own colours (0x71 unswapped).
+        CHECK(cells(y, cx, cx, ' ', 0x17));
+        CHECK((card->peek(0x70) & 1) == 1);                         // CURCTL: shown
+        CHECK((card->peek(0x74) | card->peek(0x75) << 8) == cx);    // CURX
+        CHECK((card->peek(0x76) | card->peek(0x77) << 8) == (top + y) % ROWS); // CURY, the surface's row
+    }
+    else
+        CHECK(cells(y, cx, cx, ' ', 0x71));
 
     // Group 2.
     REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
@@ -406,6 +418,39 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     if (y == ROWS)
         dump();
     CHECK(y < ROWS);
+}
+
+// Guards CON_PTRSHAPE (2.13, oodos#140): a program's own arrow loaded as the pointer the card draws, its pixels, size
+// and hotspot as the program gave them, and the card's own arrow back when the program asks for it (width 0); at the
+// program's end the pointer hidden. TERMT 3 (progs/termt.c) shows the pointer, loads an I8 4 x 4 and waits for a key.
+TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back)
+{
+    constexpr uint8_t VIDEO_MODULE = 9;
+    constexpr uint16_t K_H_PUSER = 0x4E; // kernel.inc's
+    Run m;
+    ooe::emu::DpCard *card = m.rig.dp_card(VIDEO_MODULE);
+    REQUIRE(card != nullptr);
+    REQUIRE(card->peek(0x98 + 2) & 0x20); // DP_FEATURES byte 2: VIDEO_F_POINTER
+    auto img = [&] { return static_cast<unsigned>(card->peek(0x38) | card->peek(0x39) << 8); };
+    REQUIRE(m.start("/System/Commands/TERMT.816 3", "termt: shape 0\r\n"));
+    m.rig.run_for(ms(50)); // (the registers latch at the next vertical blank; the test reads what was written)
+    CHECK((card->peek(0x30) & 1) == 1);                             // PTRCTL: shown
+    CHECK((card->peek(0x32) | card->peek(0x33) << 8) == 100);       // PTRX
+    CHECK(img() == K_H_PUSER);                                      // PTRIMG: the program's
+    CHECK(card->peek(0x36) == 1);                                   // PTRHOTX
+    CHECK(card->peek(0x37) == 2);                                   // PTRHOTY
+    const std::vector<uint8_t> px = card->handle_read(K_H_PUSER, 0, 16);
+    REQUIRE(px.size() == 16);
+    for (unsigned i = 0; i < 16; ++i)
+        CHECK(px[i] == i + 1);
+    m.rig.type("x");
+    REQUIRE(m.until("termt: arrow 0\r\n"));
+    m.rig.run_for(ms(50));
+    CHECK(img() == 0); // the card's own arrow
+    CHECK((card->peek(0x30) & 1) == 1);
+    m.rig.type("x");
+    REQUIRE(prompt(m));
+    CHECK((card->peek(0x30) & 1) == 0); // hidden at the program's end
 }
 
 // ---- a program in assembly -----------------------------------------------------------------------------------

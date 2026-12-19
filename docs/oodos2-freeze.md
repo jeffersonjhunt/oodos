@@ -193,6 +193,14 @@ sprite; 0 the cell's colours swapped, the default), each of which 2.11 read and 
 **What stays:** every existing call's numbers, registers, results and errors; the foreground program's end resets
 the region, the second screen and the cursor's shape with the colours, and hides the pointer.
 
+**The console group's interface 8, from 2.13** (an addition: oodos#140, the owner's decisions of 2026-12-18). Added:
+[`$010E CON_PTRSHAPE`](oodos2-programmers-guide/03-function-reference.md#os-010e), a program's own arrow for the
+pointer on a video card that draws the pointer itself (oo-2's `VIDEO_F_POINTER`), or the card's own arrow back
+(os.inc's `PSB_`, os.h's `struct con_ptrshape`), with its C wrapper `con_ptrshape`. On such a card, and on one that
+draws the text cursor (`VIDEO_F_CURSOR`), the terminal has the card draw them: `ESC [ n SP q`'s 0 and odd numbers then
+blink and its even ones are steady (oodos#125). **What stays:** every existing call's numbers, registers, results and
+errors; `CON_POINTER`'s shapes and place; the sprites on a card without the bits.
+
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program
 chooses one. Added: a meaning for [`VID_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1001)'s A,

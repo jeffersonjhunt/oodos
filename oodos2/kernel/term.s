@@ -62,9 +62,11 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_size              ; +44: (2.12, oodos issue 93)
         jml     f:te_cells             ; +48
         jml     f:te_ptr               ; +52: (2.12, oodos issue 94)
-        .res    OFH_SIZE - 56, 0       ; +56: reserved
+        jml     f:te_pshape            ; +56: (2.13, oodos issue 140)
+        .res    OFH_SIZE - 60, 0       ; +60: reserved
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
         .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32 && TE_PTR = 36, error, "TE_RESET"
+        .assert TE_PSHAPE = 40, error, "TE_PSHAPE"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
@@ -177,6 +179,15 @@ h_cur:          .res    1              ; (2.13, oodos issue 125) bit 7: the card
 h_ptr:          .res    1              ;   (oodos issue 140) bit 7: and the mouse pointer (VIDEO_F_POINTER)
 h_blk:          .res    1              ;   the cursor's blink (CURBLINK): H_BLINK, or 0 steady (ESC [ n SP q)
 h_made:         .res    1              ;   bit 7: the busy pointer's shape made (K_H_PBUSY)
+h_own:          .res    1              ;   bit 7: a program's own arrow loaded (K_H_PUSER, CON_PTRSHAPE)
+h_hx:           .res    1              ;   its hotspot,
+h_hy:           .res    1
+h_pal:          .res    1              ;   its PTRPAL
+h_err:          .res    2              ;   CON_PTRSHAPE's result, for console.s: 0 or E_
+hs_w:           .res    2              ;   hs_go's: the width, the height, the format,
+hs_h:           .res    2
+hs_f:           .res    1
+hs_n:           .res    2              ;   the bytes to copy
 
         .segment "TCODE"
         .a8
@@ -284,6 +295,7 @@ te_reset:
         jsr     p_hide
         jsr     p_free
         jsr     h_free
+        jsr     hs_free
         jsr     scr_hide
         jsr     t_altl
         jsr     t_reg0
@@ -313,6 +325,14 @@ te_cells:
         jsr     scr_hide
         jsr     tc_go
         jsr     scr_show
+        jmp     te_ret
+
+; te_pshape: (2.13, oodos issue 140; CON_PTRSHAPE) the block at [cw_p] (PSB_: console.s's con_ptrshape checked its
+; length, and that the screen is the console's): the program's own arrow loaded, or the card's back (hs_go); h_err the
+; result.
+te_pshape:
+        TENTER
+        jsr     hs_go
         jmp     te_ret
 
 ; te_ptr: (2.12, oodos issue 94; CON_POINTER) the block at [cw_p] (CPB_: console.s's con_pointer checked its length,
@@ -3452,14 +3472,34 @@ hp_go:
         jsr     h_set
         inx
         jsr     h_set
+        lda     #0
+        ldx     #HP_PAL
+        jsr     h_set
         A16
         lda     #K_H_PBUSY
         bra     @img
 @arrow: .a8
+        bit     h_own                  ; ((2.13) a program's own, CON_PTRSHAPE's)
+        bpl     @card
+        lda     h_hx
+        ldx     #HP_HOTX
+        jsr     h_set
+        lda     h_hy
+        inx
+        jsr     h_set
+        lda     h_pal
+        ldx     #HP_PAL
+        jsr     h_set
+        A16
+        lda     #K_H_PUSER
+        bra     @img
+@card:  .a8
         lda     #0                     ; (the card's arrow has its own hotspot, its tip)
         ldx     #HP_HOTX
         jsr     h_set
         inx
+        jsr     h_set
+        ldx     #HP_PAL
         jsr     h_set
         A16
         lda     #0
@@ -3477,9 +3517,6 @@ hp_go:
         ldx     #HP_Y
         jsr     h_set2
         .a8
-        lda     #0
-        ldx     #HP_PAL
-        jsr     h_set
         lda     #VIDEO_PTR_SHOW
         ldx     #HP_CTL
         jmp     h_set
@@ -3544,6 +3581,210 @@ h_free:
         lda     #DP_MEM_FREE
         KCALL   kt_vd_hcmd
         stz     h_made
+        jsr     sb_stop
+@ret:   rts
+
+; --- (2.13, oodos issue 140) a program's own arrow: CON_PTRSHAPE ------------------------------------------------------
+; The program's pixels copied into a surface of the console's (K_H_PUSER, of the block's size and format, held through
+; the aperture), named in PTRIMG with its hotspot and PTRPAL whenever the pointer is the arrow (hp_go), until the
+; program gives the card's arrow back (PSB_W 0) or ends (te_reset's hs_free). The hourglass stays the console's.
+
+; hs_go: te_pshape's work: the block at [cw_p] read and checked; h_err 0, or E_BADARG (a size past 64 or 0 high, a
+; format not I4, I8 or RGB444, a slice past 15), E_UNSUPP (no pointer of the card's), E_BUSY (the card's lock held by
+; another this moment), E_NOMEM (the card refused the surface). A8 XY16; A, X and Y changed.
+hs_go:
+        .a8
+        .i16
+        A16
+        stz     h_err
+        ldy     #PSB_W
+        lda     [cw_p],y
+        bne     :+
+        jsr     hs_free                ; (W 0: the card's arrow again)
+        .a8
+        jmp     hs_show
+:       .a16
+        cmp     #65
+        bcs     @bad
+        sta     hs_w
+        ldy     #PSB_H
+        lda     [cw_p],y
+        beq     @bad
+        cmp     #65
+        bcs     @bad
+        sta     hs_h
+        ldy     #PSB_PAL
+        lda     [cw_p],y
+        cmp     #16
+        bcs     @bad
+        A8
+        sta     h_pal
+        A16
+        ldy     #PSB_FMT
+        lda     [cw_p],y
+        cmp     #VFMT_I4
+        bcc     @bad
+        cmp     #VFMT_RGB444 + 1
+        bcs     @bad
+        A8
+        sta     hs_f
+        bra     @fmt
+@bad:   A16
+        lda     #E_BADARG
+        sta     h_err
+        A8
+        rts
+@fmt:   bit     h_ptr
+        bmi     :+
+        A16
+        lda     #E_UNSUPP
+        sta     h_err
+        A8
+        rts
+:       ;  The bytes: a row the width x the format's bits rounded up to 16 bits, times the height.
+        lda     hs_f
+        cmp     #VFMT_I8
+        beq     @i8
+        bcs     @rgb
+        A16                            ; I4: (w + 3) / 4 words
+        lda     hs_w
+        clc
+        adc     #3
+        lsr     a
+        lsr     a
+        asl     a
+        bra     @row
+@i8:    .a8
+        A16                            ; I8: (w + 1) / 2 words
+        lda     hs_w
+        inc     a
+        lsr     a
+        asl     a
+        bra     @row
+@rgb:   .a8
+        A16                            ; RGB444: w words
+        lda     hs_w
+        asl     a
+@row:   ldx     hs_h
+        jsr     hs_mul                 ; hs_n the bytes
+        A8
+        ldy     #PSB_HOTX
+        lda     [cw_p],y
+        sta     h_hx
+        iny
+        lda     [cw_p],y
+        sta     h_hy
+        ;  The card: the old shape let go of (the pointer naming the card's arrow meanwhile), the new one made.
+        jsr     sb_can
+        bcc     :+
+        A16
+        lda     #E_BUSY
+        sta     h_err
+        A8
+        rts
+:       jsr     hs_free
+        jsr     sb_go
+        ldx     #K_H_PUSER             ; (one left from a refusal freed first)
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        A16
+        lda     #K_H_PUSER
+        sta     f:dp_cmd + DP_CR_ARGS
+        lda     hs_w
+        sta     f:dp_cmd + DP_CR_ARGS + 2
+        lda     hs_h
+        sta     f:dp_cmd + DP_CR_ARGS + 4
+        A8
+        lda     hs_f                   ; (VFMT_ are the card's formats)
+        sta     f:dp_cmd + DP_CR_ARGS + 6
+        lda     #DP_MA_MAPPABLE
+        sta     f:dp_cmd + DP_CR_ARGS + 7
+        lda     #VIDEO_SURF_ALLOC
+        ldx     #8
+        KCALL   kt_dp_hdr
+        KCALL   kt_vd_do
+        bcs     @nomem
+        ldx     #K_H_PUSER
+        KCALL   kt_vd_host
+        bcs     @nomem
+        ldy     #PSB_BUF               ; the program's pixels (sc_cur a scratch pointer here: scr_at sets it afresh)
+        lda     [cw_p],y
+        sta     sc_cur
+        iny
+        lda     [cw_p],y
+        sta     sc_cur + 1
+        iny
+        lda     [cw_p],y
+        sta     sc_cur + 2
+        ldy     #0
+:       cpy     hs_n
+        bcs     :+
+        lda     [sc_cur],y
+        sta     [vd_ap],y
+        iny
+        bra     :-
+:       lda     #$80
+        sta     h_own
+        jsr     sb_stop
+        bra     hs_show
+@nomem: jsr     sb_stop
+        A16
+        lda     #E_NOMEM
+        sta     h_err
+        A8
+        rts
+        .assert VFMT_I4 = VIDEO_FMT_I4 && VFMT_I8 = VIDEO_FMT_I8 && VFMT_RGB444 = VIDEO_FMT_RGB444, error, "hs_go: formats"
+
+; hs_show: the arrow shown again in the shape now chosen, if it is the pointer's shape. A8 XY16; A, X and Y changed.
+hs_show:
+        .a8
+        lda     p_on
+        cmp     #CPS_ARROW
+        bne     :+
+        jmp     hp_go
+:       rts
+
+; hs_mul: hs_n (16 bits) A x X (16 bits each, X at most 64). A16 XY16 in, A16 out; A and X changed.
+hs_mul:
+        .a16
+        stz     hs_n
+:       cpx     #0
+        beq     :+
+        pha
+        clc
+        adc     hs_n
+        sta     hs_n
+        pla
+        dex
+        bra     :-
+:       rts
+
+; hs_free: the program's arrow let go of, if one is loaded and the card may be used now (else it stays, freed at a
+; later end or load): PTRIMG the card's arrow first if it names it. Any widths in, A8 out; A, X and Y changed.
+; (A shape the card can't let go of now stays on it, the pointer no longer naming it: the next load frees it first.)
+hs_free:
+        sep     #$20
+        .a8
+        .i16
+        bit     h_own
+        bpl     @ret
+        stz     h_own
+        A16
+        lda     f:vd_hw + HP_IMG
+        cmp     #K_H_PUSER
+        A8
+        bne     :+
+        A16
+        lda     #0
+        ldx     #HP_IMG
+        jsr     h_set2
+        .a8
+:       jsr     sb_can
+        bcs     @ret
+        jsr     sb_go
+        ldx     #K_H_PUSER
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
         jsr     sb_stop
 @ret:   rts
 

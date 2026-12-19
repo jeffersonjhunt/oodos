@@ -412,9 +412,10 @@ OODOS 2.10 (group `$00`'s interface 6)
 The console is COM1 and, when the video card's text layer is up, the screen, as the kernel's own messages are.
 Output goes to both. Input comes from COM1 and the USB keyboard, into one queue in the order the keys came; a
 program reads it with [`CON_IN`](#os-0101) and [`CON_STATUS`](#os-0102) and can't tell the two apart. Interface
-version 5 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
+version 8 (1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
 [`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107); 4 before OODOS
-2.10: no [`CON_FORGET`](#os-0108)).
+2.10: no [`CON_FORGET`](#os-0108); 5 before OODOS 2.12: no [`CON_SIZE`](#os-0109) to [`CON_SCREEN`](#os-010c); 6
+and 7 in OODOS 2.12, 7 with [`CON_POINTER`](#os-010d); 7 before OODOS 2.13: no [`CON_PTRSHAPE`](#os-010e)).
 
 **Looking back** (OODOS 2.10): the lines that scroll off the screen's top are kept on the video card, the last 1,000,
 and the user looks back at them with Shift and Page Up, Page Down, Up or Down on the USB keyboard (the User's Guide,
@@ -1094,6 +1095,57 @@ the terminal uses no sprite for either but the bar-shaped cursor.
 #### Since
 
 OODOS 2.12 (group `$01`'s interface 7)
+
+#### Status
+
+**built**
+
+<a id="os-010e"></a>
+### $010E CON_PTRSHAPE: the program's own arrow for the pointer
+
+#### Entry
+
+X `$010E`. A/Y a block:
+
+| Offset | Name | Bytes | Meaning |
+|---|---|---|---|
+| 0 | `PSB_LEN` | 2 | 16 |
+| 2 | `PSB_W` | 2 | the shape's width in pixels, 1-64; 0: the card's own arrow again, and the rest of the block isn't read |
+| 4 | `PSB_H` | 2 | its height, 1-64 |
+| 6 | `PSB_FMT` | 2 | its pixels' format: `VFMT_I4` (2), `VFMT_I8` (3) or `VFMT_RGB444` (4), as the video group's surfaces |
+| 8 | `PSB_HOTX` | 1 | the hotspot, the shape's pixel that is at the pointer's place: across, from its left |
+| 9 | `PSB_HOTY` | 1 | down, from its top |
+| 10 | `PSB_PAL` | 2 | for `VFMT_I4`, the palette's slice, 0-15: a pixel's colour is the slice x 16 + the pixel; else 0 |
+| 12 | `PSB_BUF` | 4 | the pixels, rows top first, each row the width x the format's bits rounded up to a whole 16 bits |
+| 16 | `PSB_SIZE` | | |
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG` (`PSB_LEN` under 16, a width past 64, a height of 0 or past 64, another format, or a slice past 15);
+`E_UNSUPP` (the video card doesn't draw the pointer itself, or the terminal has no screen: the caller's output stream
+is a file, or there is no video card); `E_NOMEM` (the card's memory refused the shape); `E_BUSY` (the card was
+another's at that moment: try again).
+
+#### Side effects
+
+On a video card that draws the mouse's pointer itself (its `VIDEO_F_POINTER`), the shape is copied to the card and is
+the pointer from then on wherever [`CON_POINTER`](#os-010d) shows the arrow (`CPS_ARROW`), its hotspot at the place;
+the hourglass (`CPS_BUSY`) stays the terminal's. A pixel of 0 (in `VFMT_I4` and `VFMT_I8`) or with bit 15 set (in
+`VFMT_RGB444`) is clear; the palette's colours are the console's. A width of 0 gives the card's own arrow back. A
+later call replaces the shape. The shape is the program's: when the foreground program ends, the card's arrow comes
+back and the shape's card memory is freed. Pixels the program changes after the call aren't seen: it calls again.
+
+#### C
+
+`unsigned con_ptrshape(struct con_ptrshape *b)`: `b->len` set for you; 0, or the error.
+
+#### Since
+
+OODOS 2.13 (group `$01`'s interface 8)
 
 #### Status
 

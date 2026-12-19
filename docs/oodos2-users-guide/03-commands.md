@@ -1382,7 +1382,7 @@ OOShell 15
 
 Interfaces:
   $00 System     6      $10 Video      4
-  $01 Console    7      $11 Sound      2
+  $01 Console    8      $11 Sound      2
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
   $04 Processes  3      $14 Serial     1

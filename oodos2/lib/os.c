@@ -166,6 +166,12 @@ unsigned con_pointer(unsigned x, unsigned y, unsigned shape)
     return osl_ptr(CON_POINTER, &b, 0);
 }
 
+unsigned con_ptrshape(struct con_ptrshape *b)
+{
+    b->len = sizeof *b;
+    return osl_ptr(CON_PTRSHAPE, b, 0);
+}
+
 unsigned con_mode(unsigned mode, unsigned *was)
 {
     struct os_regs r;

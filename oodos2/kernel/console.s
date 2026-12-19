@@ -118,7 +118,8 @@ tz_w:           .res    1              ; TE_SIZE's (font.s's fn_term): the cell 
 tz_h:           .res    1
 tz_font:        .res    2              ;   its font,
 tz_bad:         .res    1              ;   bit 7: refused; bit 6: the size changed
-cc_op:          .res    2              ; (2.12, oodos issue 94) con_cells's: bit 15, CON_POINTER's block
+cc_op:          .res    2              ; (2.12, oodos issue 94) con_cells's: bit 15, CON_POINTER's block; (2.13) bit 14
+                                       ;   alone, CON_PTRSHAPE's
 cz_seq:         .res    14             ; (CNM_SIZE) the size report, ESC [ 8 ; rows ; cols t, as it is given (con_in)
 cz_ans:         .res    CSB_SIZE       ; CON_SIZE's answer, before it is copied out
 
@@ -1187,10 +1188,18 @@ con_size:
 ; a program holding the display (sc_on). A 0.
 ; (2.12, oodos issue 94) CON_POINTER (interface 7) the same way, its block CPB_: TERM.BIN's TE_PTR shows the mouse's
 ; pointer or hides it; E_BADARG for a shorter block or a shape past CPS_BUSY.
+; (2.13, oodos issue 140) CON_PTRSHAPE (interface 8) the same way, its block PSB_: TERM.BIN's TE_PSHAPE loads the
+; program's arrow, or gives the card's back, and says how it went in h_err (0, E_BADARG, E_UNSUPP on a card without
+; its own pointer, E_NOMEM); E_BADARG for a shorter block.
 con_pointer:
         .a16
         .i16
         ldx     #$FFFF
+        bra     cc_go
+con_ptrshape:
+        .a16
+        .i16
+        ldx     #$4000
         bra     cc_go
 con_cells:
         .a16
@@ -1216,6 +1225,7 @@ cc_go:  stx     cc_op
         lda     [cw_p]
         bit     cc_op
         bmi     @ptr
+        bvs     @shape
         cmp     #CCB_SIZE
         bcc     @bad
         jsr     cc_scr
@@ -1232,6 +1242,13 @@ cc_go:  stx     cc_op
         bpl     @uns2
         jsl     TERM_BASE + OFH_ENTRY + TE_PTR
 @ok:    lda     #0
+        bra     @drop
+@shape: cmp     #PSB_SIZE
+        bcc     @bad
+        jsr     cc_scr
+        bpl     @uns2
+        jsl     TERM_BASE + OFH_ENTRY + TE_PSHAPE
+        lda     f:h_err
         bra     @drop
 @bad:   lda     #E_BADARG
         bra     @drop
