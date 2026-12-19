@@ -3,7 +3,11 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.13 (2026-12-19, tag `oodos-2.13`, build 80)
+
+Four terminals on the main screen with Ctrl+Alt+F1 to F4, and COM1 a terminal of its own; the video card's text cursor
+and mouse pointer; the card starting in 800 x 600 with the VGA font; EDIT quicker and keeping every key; help read when
+it is wanted; and 256 sound objects.
 
 - **Four terminals on the main screen** (oodos#158, the plan's T4b): Ctrl+Alt+F1 to Ctrl+Alt+F4 on the USB keyboard
   show terminal 1 to 4, each with its own screen, scrollback, shell, programs and keys. Terminals 2 to 4 start with a
@@ -26,6 +30,9 @@ release in Gitea; the cards are on the assets site.
   console calls act on the caller's terminal; on COM1's, `VID_OPEN`, `IN_OPEN`, `CON_CELLS`, `CON_FONT`,
   `CON_SCREEN`, `CON_POINTER` and `CON_PTRSHAPE` give `E_UNSUPP` and `CON_SIZE` says 80 x 24; the screen answers
   `ESC [ 5 n`, `ESC [ 6 n`, `ESC [ c` and `ESC [ 18 t` among the keys.
+- **The card starts in 800 x 600 with the VGA font** (oodos#151): the release card's `/System/Startup` sets the
+  console with `MODE 1` and `FONT VGA`; delete or change those lines to keep 640 x 480 and OO Term. A card made with
+  `make -C oodos2 card STARTUP=file` takes that file instead, as before.
 - **256 sound objects at once** (oodos#150): a program holding the sound card may have 256 loads and streams at once,
   handles `$0100`-`$01FF`, where it had 32 (`E_FULL` past them, with the card's store nearly empty). The limit was
   OODOS's table, not the card's 8 MB store. For programs: `SND_OBJECTS` is 256, and the sound group's interface is 3.
