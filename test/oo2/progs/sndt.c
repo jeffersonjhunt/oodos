@@ -31,6 +31,11 @@
  *                 the card); BIG.SMP loaded by SND_FLOAD, its error and the file's position said; a key; then the MOD
  *                 loaded from its file and played (a key)
  *
+ * (OODOS 2.13, oodos issue 150)
+ *
+ *   SNDT many     open; small samples loaded until SND_LOAD refuses one ("sndt: many loaded N", the first and last
+ *                 handles, and the refusal), then closed: SND_OBJECTS at once, E_FULL past them
+ *
  * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
 
@@ -658,6 +663,36 @@ static void events(void)
     say("events done");
 }
 
+/* (2.13) Samples of 64 bytes loaded until one is refused, then the card closed (its objects freed). */
+static void many(void)
+{
+    uint8_t a[18];
+    unsigned h, i, e, first = 0, last = 0;
+
+    for (i = 0; i < 64; i++)
+        pcm[i] = (uint8_t)((i & 16u) ? 0x40 : 0xC0);
+    for (i = 0; i < sizeof a; i++)
+        a[i] = 0;
+    a[6] = 1;                           /* signed */
+    a[8] = (uint8_t)8000u;              /* 8,000 Hz; no loop */
+    a[9] = (uint8_t)(8000u >> 8);
+    check("open", snd_open());
+    for (i = 0;; i++) {
+        e = snd_load(SOP_SAMPLE_LOAD, a, sizeof a, pcm, 64, &h, 0);
+        if (e)
+            break;
+        if (i == 0)
+            first = h;
+        last = h;
+    }
+    sayn("many loaded", i);
+    sayn("many first", first);
+    sayn("many last", last);
+    sayn("many refused", e);
+    check("close", snd_close());
+    say("many done");
+}
+
 static void child(void)
 {
     struct snd_info v;
@@ -695,6 +730,8 @@ int main(void)
         events();
     else if (same(a, "rderr"))
         rderr();
+    else if (same(a, "many"))
+        many();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         check("open", snd_open());
         check("input", in_open(INK_SOUND, 0)); /* (S12e) the card's events too */
@@ -714,6 +751,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("info, bell, play, checks, floads, ferrors, events, rderr, exit, fault or spin");
+        say("info, bell, play, checks, floads, ferrors, events, rderr, many, exit, fault or spin");
     return 0;
 }

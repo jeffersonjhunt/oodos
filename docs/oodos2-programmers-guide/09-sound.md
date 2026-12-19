@@ -45,8 +45,9 @@ the EQ off and flat, and each object the program loaded freed. A program that en
 ## Objects
 
 An **object** is a thing in the card's store that a program loaded: a tune, a sample, a table of effects, a note
-block, a MOD, or a stream's ring. It is named by its **handle**, `$0100`-`$011F` (`SND_OBJ_FIRST` up), which OODOS
-chooses and the card uses: 32 at once (`E_FULL` past them). An object is the program's that made it, and is freed by
+block, a MOD, or a stream's ring. It is named by its **handle**, `$0100`-`$01FF` (`SND_OBJ_FIRST` up), which OODOS
+chooses and the card uses: `SND_OBJECTS`, 256, at once (`E_FULL` past them; 32 to OODOS 2.12, the sound group's
+interface 2). An object is the program's that made it, and is freed by
 [`SND_FREE`](03-function-reference.md#os-1104) (the card stops it first if it plays), or at the close or the
 program's end. A command naming a handle that isn't one of the card's objects is `E_NOTFOUND`.
 
@@ -228,7 +229,7 @@ while (ev.kind != IEK_SOUND || ev.event != SEV_MOD_ENDED);
 ## Errors
 
 The sound group's: `E_NODEV` (no sound card, at `SND_OPEN` and the commands that read its state), `E_NOTFOUND` (no
-one holds the card, or an object not the caller's), `E_BUSY` (another holds it), `E_FULL` (32 objects), `E_BADARG`
+one holds the card, or an object not the caller's), `E_BUSY` (another holds it), `E_FULL` (256 objects), `E_BADARG`
 (a block's length, an operation not listed, arguments over 252 bytes, a load's length 0 or its bytes reaching
 `$F00000`). The card's own refusals become:
 

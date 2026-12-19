@@ -97,7 +97,8 @@ sn_h:           .res    2              ; a handle (0: none)
 sn_at:          .res    4              ; SND_LOAD: where its bytes are (+3 0),
 sn_left:        .res    4              ;   how many are still to go,
 sn_cnt:         .res    2              ;   and this piece's (0: 65,536)
-sh_used:        .res    SND_OBJECTS    ; each object slot: 1 the holder's, 0 free
+sh_used:        .res    SND_OBJECTS    ; each object slot: 1 the holder's, 0 free ((2.13, oodos issue 150) 256: the
+                                       ;   scans index it by a 16-bit X)
 sn_buf:         .res    SNI_SIZE       ; SND_INFO's answer, before it is copied out
 sn_file:        .res    2              ; (S12e) bit 15: the load is SND_FLOAD's, from a file
 sn_total:       .res    4              ;   its bytes

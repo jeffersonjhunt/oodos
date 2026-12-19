@@ -117,6 +117,7 @@ Raised by preparing the freeze. Each has a recommendation.
     *Recommendation:* frozen as minimums: a later OODOS may raise one, never lower it, and a program doesn't rely on
     the exact number (as os.inc already says of two). `PROC_ARGMAX`, `FS_NAME_MAX` and `FS_VOLNAME_MAX` are
     exact, since names and lines made under them must stay valid both ways.
+    *Raised since:* `SND_OBJECTS` to 256 in 2.13, handles `$0100`-`$01FF` (oodos#150; the sound group's interface 3).
 11. **When the tag waits for the test-only work** (`test/fload-read-error`, the test API 0.12.0). *Recommendation:*
     it doesn't: neither changes an interface; they merge when ready, before or after the tag.
 
@@ -815,7 +816,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 4 | the restore is the card's RESET | as built | **freezes** (the mix as at boot after a close) |
 | 5 | no load from a file | as built | superseded (S12e's `SND_FLOAD`) |
 | 6 | the card's DATA, STATE, KIND as `E_BADARG` | as built | **freezes** |
-| 7 | objects the card's handles, 32 | as built | **freezes** (32 a minimum) |
+| 7 | objects the card's handles, 32 | as built | **freezes** (32 a minimum; 256 from 2.13) |
 | 8 | `SND_CMD` an allow-list | as built | **freezes** (question 2) |
 | 9 | `dp.s` reads the rings' places each command | as built | internal |
 

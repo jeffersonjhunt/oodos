@@ -9,6 +9,9 @@ release in Gitea; the cards are on the assets site.
   editor draw on the terminal's second screen (2.12), their drawing codes reached COM1 and jumbled its text. COM1 is
   now sent what goes to the first screen alone, as before 2.12; a program's `ESC _` strings still reach it from
   either screen.
+- **256 sound objects at once** (oodos#150): a program holding the sound card may have 256 loads and streams at once,
+  handles `$0100`-`$01FF`, where it had 32 (`E_FULL` past them, with the card's store nearly empty). The limit was
+  OODOS's table, not the card's 8 MB store. For programs: `SND_OBJECTS` is 256, and the sound group's interface is 3.
 
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 

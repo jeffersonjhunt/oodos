@@ -3788,7 +3788,7 @@ clock, +5 SIDs and +6 flags; a MOD's +0 samples, +1 positions, +2 patterns and +
 
 `E_NOTFOUND` or `E_BUSY` (the card not the caller's); `E_BADARG` (the block's length, an operation not listed,
 arguments too long, a length of 0, bytes reaching `$F00000`, or the card's refusal: data that doesn't parse, a value
-out of range); `E_FULL` (32 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
+out of range); `E_FULL` (256 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
 card's); `E_IO` (the bytes stopped moving, or no answer).
 
 #### Side effects
@@ -3867,7 +3867,7 @@ status record, `SNR_` bytes) in `SNC_RES`, as many as its room holds.
 
 `E_BADARG` (the block's length, an operation not listed, arguments too long, or the card's refusal of a value, a
 state or a handle's kind); `E_NODEV` (no sound card, for a command that reads the card's state); `E_NOTFOUND` or
-`E_BUSY` (the card not the caller's, for the rest); `E_NOTFOUND` (a handle not the card's); `E_FULL` (32 objects, at
+`E_BUSY` (the card not the caller's, for the rest); `E_NOTFOUND` (a handle not the card's); `E_FULL` (256 objects, at
 `SOP_STREAM_OPEN`); `E_NOMEM`; `E_BUSY` (the chips a tune needs held by music); `E_UNSUPP`; `E_IO`.
 
 #### Side effects
