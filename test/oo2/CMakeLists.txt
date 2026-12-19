@@ -660,6 +660,12 @@ foreach(n RANGE 1 200) # (test_oo2_dflat's)
     string(APPEND DFLAT_LINES "Line ${n} of 200, for EDIT to save in one write, or a few.\n")
 endforeach() # (test_oo2_dflat's)
 file(WRITE "${DFLAT_BUILD}/lines.txt" "${DFLAT_LINES}") # (test_oo2_dflat's)
+# (oodos#147) 600 lines, some 40 KB, as the P6 profile's file (oocc#88): keys typed fast at its top (test_oo2_dflat's)
+set(DFLAT_LONG "") # (test_oo2_dflat's)
+foreach(n RANGE 1 600) # (test_oo2_dflat's)
+    string(APPEND DFLAT_LONG "Line ${n} of 600, a long file's, for keys typed fast at its top in EDIT.\n")
+endforeach() # (test_oo2_dflat's)
+file(WRITE "${DFLAT_BUILD}/long600.txt" "${DFLAT_LONG}") # (test_oo2_dflat's)
 # (oodos#11) EDIT's wrapping: the card's NOTICE.TXT, with long lines, and a copy with its second line changed and
 # longer, NOTICE.BAK, for Compare with soft wrap on. (test_oo2_dflat's)
 file(READ "${OODOS_ROOT}/oodos2/card/notice.txt" DFLAT_NOTICE) # (test_oo2_dflat's)
@@ -705,6 +711,7 @@ add_custom_command(
             --command "DFEDIT.816=${DFLAT_BUILD}/DFEDIT.816" --text "Docs/hello.txt=${DFLAT_BUILD}/hello.txt"
             --text "Docs/Notes/inner.txt=${DFLAT_BUILD}/inner.txt" --file "WORK.OOF=${DFLAT_BUILD}/WORK.OOF"
             --text "Docs/tabs.txt=${DFLAT_BUILD}/tabs.txt" --text "Docs/lines.txt=${DFLAT_BUILD}/lines.txt"
+            --text "Docs/long600.txt=${DFLAT_BUILD}/long600.txt"
             --text "Docs/NOTICE.TXT=${DFLAT_BUILD}/notice.txt" --text "Docs/NOTICE.BAK=${DFLAT_BUILD}/notice.bak"
             --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP" --command "ECHO.816=${PROGS_BUILD}/ECHO.816"
             ${DFLAT_CMPARGS} --size 4M # (test_oo2_dflat's: 4 MB, for Compare's and the size files)
@@ -713,7 +720,7 @@ add_custom_command(
             "${PROGS_BUILD}/ECHO.816"
             "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP" # (test_oo2_dflat's)
             "${DFLAT_BUILD}/hello.txt" "${DFLAT_BUILD}/inner.txt" "${DFLAT_BUILD}/tabs.txt" "${DFLAT_BUILD}/lines.txt"
-            "${DFLAT_BUILD}/notice.txt" "${DFLAT_BUILD}/notice.bak" # (test_oo2_dflat's)
+            "${DFLAT_BUILD}/long600.txt" "${DFLAT_BUILD}/notice.txt" "${DFLAT_BUILD}/notice.bak" # (test_oo2_dflat's)
             ${DFLAT_CMPOUT} # (test_oo2_dflat's)
     COMMENT "D-Flat's card: the shell, DFDEMO, DFEDIT, EDIT.APP and their files, test_oo2_dflat's"
     VERBATIM)

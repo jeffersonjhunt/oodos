@@ -30,6 +30,11 @@ release in Gitea; the cards are on the assets site.
 - **The video card's new feature bits are known** (oodos#125, oodos#140): the boot no longer says the card's firmware
   1.0 "features byte 2 $30 need a later OODOS". oo2/ refreshed from oo-2 for the cursor's and the pointer's registers.
 
+- **EDIT keeps every key typed fast into a long file** (oodos#147): keys typed quickly at the top of a long file (a
+  line at some 60 characters a second, in 600 lines of 40 KB) lost a few at the end, as OODOS's queue of input events
+  (64) filled while EDIT worked on each key. D-Flat's port now empties that queue into its own, of 128 events, at every
+  look for input, so OODOS's holds only what comes during one key's work.
+
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
 Screen modes and `MODE`, with 800 x 600; the screen's size following its font; EDIT, HELP and Basic's editor on the
