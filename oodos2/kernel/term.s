@@ -173,6 +173,10 @@ c_r:            .res    1              ;   the row being drawn,
 c_cx:           .res    1              ;   the column,
 c_on:           .res    1              ;   the row's in the shape (not 0)
 c_c:            .res    1              ; c_put's: the colour under the cursor
+h_cur:          .res    1              ; (2.13, oodos issue 125) bit 7: the card draws the text cursor (VIDEO_F_CURSOR)
+h_ptr:          .res    1              ;   (oodos issue 140) bit 7: and the mouse pointer (VIDEO_F_POINTER)
+h_blk:          .res    1              ;   the cursor's blink (CURBLINK): H_BLINK, or 0 steady (ESC [ n SP q)
+h_made:         .res    1              ;   bit 7: the busy pointer's shape made (K_H_PBUSY)
 
         .segment "TCODE"
         .a8
@@ -216,6 +220,7 @@ te_ret:
 ; te_init: the scrollback's handles made, (2.11) the default colours, then the cursor's cell shown.
 te_init:
         TENTER
+        jsr     h_init
         jsr     t_size0
         jsr     t_reg0
         jsr     t_dfc
@@ -278,6 +283,7 @@ te_reset:
         jsr     c_none
         jsr     p_hide
         jsr     p_free
+        jsr     h_free
         jsr     scr_hide
         jsr     t_altl
         jsr     t_reg0
@@ -1691,6 +1697,9 @@ scr_keep:
 ; (t_shown). A, X and Y kept.
 ; (2.12, the owner 2026-12-17) With a shape (t_cur, ESC [ n SP q) the cursor is a sprite instead (c_put): t_shown's
 ; bit 6 says so. It isn't taken off around a write, only moved after it (no flicker), or put off while hidden.
+; (2.13, oodos issue 125) On a card that draws the cursor itself (h_cur), the card's cursor instead (h_put), for the
+; default shape, the block and the underline: t_shown's bit 6 too. The bar, which the card has no shape for, is still
+; the sprite.
 scr_hide:
         pha
         bit     t_shown
@@ -1704,8 +1713,21 @@ scr_show:
         pha
         bit     t_shown
         bmi     scr_r
-        lda     t_cur
-        beq     @cell
+        jsr     c_spr
+        bcs     @spr
+        bit     h_cur
+        bpl     @cell
+        phx                            ; (2.13) the card's
+        phy
+        jsr     h_put
+        ply
+        plx
+        lda     t_hid
+        bmi     scr_r
+        lda     #$C0
+        sta     t_shown
+        bra     scr_r
+@spr:   jsr     h_off                  ; ((2.13) the card's cursor hidden for the bar's sprite)
         phx
         phy
         jsr     c_put
@@ -2394,7 +2416,8 @@ sb_wait:
 sb_look:
         .a16
         .i16
-        jsr     c_off                  ; ((2.12) the cursor's sprite, if it is one, off while looking back)
+        jsr     c_off                  ; ((2.12) the cursor's sprite, if it is one, off while looking back,
+        jsr     h_off                  ;   (2.13) or the card's)
         lda     #K_H_VIEW
         ldy     #VIDEO_L0_MAP - VIDEO
         sta     [vb],y                 ; (16 bits: low, then high, which takes it)
@@ -2678,7 +2701,10 @@ p_go:
         A8
         beq     p_hide
         sta     p_on
-        bit     p_made
+        bit     h_ptr                  ; (2.13, oodos issue 140) the card's own pointer
+        bpl     :+
+        jmp     hp_go
+:       bit     p_made
         bmi     :+
         jsr     p_make
         bcs     p_hide
@@ -2725,11 +2751,17 @@ t_ctl0:
         rts
 
 ; p_hide: the pointer hidden (its entry's depth 0), if it was made. A8 XY16; A and Y changed.
+; (2.13) And the card's pointer hidden (PTRCTL 0), on a card that has it.
 p_hide:
         .a8
         stz     p_on
         stz     p_ctl
-        bit     p_made
+        bit     h_ptr
+        bpl     :+
+        lda     #0
+        ldx     #VD_HW_PTR
+        jsr     h_set
+:       bit     p_made
         bpl     @ret
         jsr     p_at
         A16
@@ -2910,6 +2942,8 @@ C_BAR           = 3                    ;   5 or 6: a bar, a quarter of the cell'
 ; c_shape: ESC [ n SP q (t_p): the cursor's shape; 0 the cell's colours swapped, 1-6 the sprite's shapes (blinking or
 ; steady alike: a program blinks it), others dropped. Inside a write, so the cursor isn't shown: from a sprite to
 ; another or to the cell, the sprite off; the write's scr_show shows the new one. A8 XY16; A changed.
+; (2.13, oodos issue 125) And the card's cursor's blink: 0 and the odd shapes blink (H_BLINK), the even ones are steady,
+; as a terminal's are; the card blinks it (the sprite's shapes are still a program's to blink).
 c_shape:
         .a8
         lda     t_p + 1
@@ -2917,27 +2951,54 @@ c_shape:
         lda     t_p
         cmp     #7
         bcs     @ret
+        pha                            ; (2.13) the blink: 0 and odd, H_BLINK; even, steady
+        lsr     a
+        bcs     @blink
+        bne     @steady
+@blink: lda     #H_BLINK
+        bra     :+
+@steady:
+        lda     #0
+:       sta     h_blk
+        pla
         inc     a
         lsr     a                      ; 0 0, 1-2 1, 3-4 2, 5-6 3
         cmp     t_cur
         beq     @ret
         pha
-        lda     t_cur
-        beq     :+
+        jsr     c_spr
+        bcc     :+
         jsr     c_off
 :       pla
         sta     t_cur
 @ret:   rts
 
+; c_spr: (2.13) carry set if the cursor is a sprite: a shape set (t_cur) that the card can't draw (h_cur clear, or the
+; bar). A8; A changed.
+c_spr:
+        .a8
+        lda     t_cur
+        beq     @no
+        cmp     #C_BAR
+        beq     @yes
+        bit     h_cur
+        bmi     @no
+@yes:   sec
+        rts
+@no:    clc
+        rts
+
 ; c_none: the cursor its cell's colours again (ESC c, te_reset): the sprite off if it was one. Not shown when called.
 ; A8 XY16; A and Y changed.
 c_none:
         .a8
-        lda     t_cur
-        beq     :+
+        lda     #H_BLINK               ; ((2.13) the card's cursor blinking again)
+        sta     h_blk
+        jsr     c_spr
+        bcc     :+
         jsr     c_off
-        stz     t_cur
-:       rts
+:       stz     t_cur
+        rts
 
 ; c_off: the cursor's sprite (entry 1) off, its place kept, if the table is made. Any widths, kept; carry clear; A and
 ; Y changed.
@@ -2958,19 +3019,22 @@ c_off:
 
 ; c_back: (sb_live) the cursor's sprite shown again after looking back, if it is one and shown. Any widths; A, X, Y
 ; and the flags kept.
+; (2.13) Or the card's cursor, h_put.
 c_back:
         php
         sep     #$20
         .a8
         pha
-        lda     t_cur
-        beq     @r
         bit     t_shown
         bvc     @r
         phx
         phy
+        jsr     c_spr
+        bcc     :+
         jsr     c_put
-        ply
+        bra     :++
+:       jsr     h_put
+:       ply
         plx
 @r:     pla
         plp
@@ -3212,6 +3276,276 @@ c_mul:
         A8
         bra     @lp
 @done:  rts
+
+; --- (2.13, oodos issues 125 and 140) the card's own text cursor and mouse pointer --------------------------------------
+; A video card with VIDEO_F_CURSOR draws the text cursor itself (oo-2's hw/design.md, "The text cursor"), and one with
+; VIDEO_F_POINTER the mouse's pointer (its "The mouse pointer"); te_init asks DP_FEATURES (h_init). With the cursor,
+; the terminal gives the card its cell (CURX, and CURY the text surface's row, as scr_at's), its lines (CURTOP to CURBOT:
+; the whole cell for the default shape and the block, the cell's last two for the underline), its blink (H_BLINK
+; frames, or steady: ESC [ n SP q) and shown or hidden; the card draws it in the cell's colours swapped, follows the
+; layer's scroll and its cell, and blinks it, so a change of font or mode draws nothing here: the next scr_show gives
+; it the new cell's lines. The bar, which the card has no shape for, stays the sprite (c_put). With the pointer, the
+; terminal gives the card its place, shown or hidden, and its shape: the card's own arrow (PTRIMG 0), or for CPS_BUSY
+; the hourglass, an I8 surface of its own (K_H_PBUSY) in the console's colours, its middle at the place, made when it
+; is first wanted and freed at the foreground program's end. Every register is written through h_set, which keeps it
+; in video.s's vd_hw too: VID_OPEN hides both (oregs), and VID_CLOSE's con_regs puts them back as they were. On a card
+; without the bits, the sprites as before.
+H_BLINK         = 16                   ; the cursor's blink: shown 16 frames, hidden 16 (some 0.27 s each at 640 x 480)
+HC_CTL          = 0                    ; vd_hw's bytes (video.s's hw_regs): CURCTL,
+HC_BLINK        = 1                    ;   CURBLINK,
+HC_TOP          = 2                    ;   CURTOP,
+HC_BOT          = 3                    ;   CURBOT,
+HC_X            = 4                    ;   CURX (2),
+HC_Y            = 6                    ;   CURY (2), CURCOL at 8 (0: the cell's colours swapped)
+HP_CTL          = VD_HW_PTR            ;   PTRCTL,
+HP_PAL          = VD_HW_PTR + 1        ;   PTRPAL,
+HP_X            = VD_HW_PTR + 2        ;   PTRX (2),
+HP_Y            = VD_HW_PTR + 4        ;   PTRY (2),
+HP_HOTX         = VD_HW_PTR + 6        ;   PTRHOTX,
+HP_HOTY         = VD_HW_PTR + 7        ;   PTRHOTY,
+HP_IMG          = VD_HW_PTR + 8        ;   PTRIMG (2)
+P_HOUR_HOT      = 7                    ; the hourglass's middle, its hotspot each way
+
+; h_init: (te_init) h_cur and h_ptr from the card's DP_FEATURES byte 2; the cursor blinking, nothing made. A8 XY16; A
+; and Y changed.
+h_init:
+        .a8
+        .i16
+        stz     h_cur
+        stz     h_ptr
+        stz     h_made
+        lda     #H_BLINK
+        sta     h_blk
+        ldy     #DP_FEATURES + 2
+        lda     [vb],y
+        and     #VIDEO_F_CURSOR
+        beq     :+
+        lda     #$80
+        sta     h_cur
+:       lda     [vb],y
+        and     #VIDEO_F_POINTER
+        beq     :+
+        lda     #$80
+        sta     h_ptr
+:       rts
+
+; h_set: A (8 bits) into vd_hw's byte X, and the card's register for it (hw_regs's), unless a program holds the
+; display: con_regs writes it then. A8 XY16; A and X kept, Y changed.
+h_set:
+        .a8
+        .i16
+        sta     f:vd_hw,x
+        pha
+        lda     f:vd_owner
+        bne     @r
+        A16
+        lda     f:hw_regs,x
+        and     #$00FF
+        tay
+        A8
+        lda     1,s
+        sta     [vb],y
+@r:     pla
+        rts
+
+; h_set2: A (16 bits) into vd_hw's bytes X and X + 1 (h_set), the low byte first: a 16-bit register takes its value
+; when its high byte is written. A16 in, A8 out; X one more, Y changed.
+h_set2:
+        .a16
+        .i16
+        pha
+        A8
+        jsr     h_set
+        lda     2,s
+        inx
+        jsr     h_set
+        pla
+        pla
+        rts
+
+; h_put: (scr_show's, c_back's) the card's cursor at the cursor's cell, its shape's lines and blink, shown unless it
+; is hidden (t_hid) or the view looks back. A8 XY16; A, X and Y changed.
+h_put:
+        .a8
+        .i16
+        A16
+        lda     sc_col
+        and     #$00FF
+        ldx     #HC_X
+        jsr     h_set2
+        .a8
+        lda     sc_top                 ; (the surface's row, as scr_at's)
+        clc
+        adc     sc_row
+        cmp     t_nrow
+        bcc     :+
+        sbc     t_nrow
+:       A16
+        and     #$00FF
+        ldx     #HC_Y
+        jsr     h_set2
+        .a8
+        lda     f:sc_ch
+        dec     a
+        ldx     #HC_BOT
+        jsr     h_set
+        lda     t_cur
+        cmp     #C_UNDER
+        bne     :+
+        lda     f:sc_ch                ; the underline: the cell's last two lines
+        dec     a
+        dec     a
+        bra     :++
+:       lda     #0                     ; the default and the block: the whole cell
+:       ldx     #HC_TOP
+        jsr     h_set
+        lda     h_blk
+        ldx     #HC_BLINK
+        jsr     h_set
+        lda     t_hid
+        bmi     @off
+        lda     sb_back
+        ora     sb_back + 1
+        bne     @off
+        lda     #VIDEO_CUR_SHOW
+        bra     :+
+@off:   lda     #0
+:       ldx     #HC_CTL                ; (last: a write to it starts the blink shown)
+        jmp     h_set
+
+; h_off: the card's cursor hidden, if the card has it (looking back, the bar's sprite). Any widths; A, X, Y and the
+; flags kept.
+h_off:
+        php
+        sep     #$20
+        rep     #$10
+        .a8
+        .i16
+        bit     h_cur
+        bpl     :+
+        pha
+        phx
+        phy
+        lda     #0
+        ldx     #HC_CTL
+        jsr     h_set
+        ply
+        plx
+        pla
+:       plp
+        rts
+
+; hp_go: (p_go's, on a card with the pointer) the pointer shown at p_x, p_y in p_on's shape: the card's arrow, or the
+; hourglass (made first if it isn't: the arrow if the card refuses it or is another's). A8 XY16; A, X and Y changed.
+hp_go:
+        .a8
+        .i16
+        lda     p_on
+        cmp     #CPS_BUSY
+        bne     @arrow
+        bit     h_made
+        bmi     :+
+        jsr     hp_make
+        bcs     @arrow
+:       lda     #P_HOUR_HOT
+        ldx     #HP_HOTX
+        jsr     h_set
+        inx
+        jsr     h_set
+        A16
+        lda     #K_H_PBUSY
+        bra     @img
+@arrow: .a8
+        lda     #0                     ; (the card's arrow has its own hotspot, its tip)
+        ldx     #HP_HOTX
+        jsr     h_set
+        inx
+        jsr     h_set
+        A16
+        lda     #0
+@img:   .a16
+        ldx     #HP_IMG
+        jsr     h_set2
+        .a8
+        A16
+        lda     p_x
+        ldx     #HP_X
+        jsr     h_set2
+        .a8
+        A16
+        lda     p_y
+        ldx     #HP_Y
+        jsr     h_set2
+        .a8
+        lda     #0
+        ldx     #HP_PAL
+        jsr     h_set
+        lda     #VIDEO_PTR_SHOW
+        ldx     #HP_CTL
+        jmp     h_set
+
+; hp_make: the hourglass's surface (K_H_PBUSY, I8 16 x 16) made and held, its pixels copied in: h_made. Carry set if
+; the card was another's or refused (what was made stays, freed next time). A8 XY16; A, X and Y changed.
+hp_make:
+        .a8
+        .i16
+        jsr     sb_can
+        bcc     :+
+        rts
+:       jsr     sb_go
+        ldx     #K_H_PBUSY             ; (one left from a refusal freed first)
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        A16
+        lda     #16
+        sta     sb_w
+        A8
+        ldx     #K_H_PBUSY
+        ldy     #16
+        lda     #DP_MA_MAPPABLE | DP_MA_CLEAR
+        jsr     sb_salloc
+        bcs     @fail
+        ldx     #K_H_PBUSY
+        KCALL   kt_vd_host
+        bcs     @fail
+        ldy     #0
+:       lda     p_hour,y
+        sta     [vd_ap],y
+        iny
+        cpy     #P_HOUR_SIZE
+        bcc     :-
+        lda     #$80
+        sta     h_made
+        jsr     sb_stop
+        clc
+        rts
+@fail:  jsr     sb_stop
+        sec
+        rts
+        .assert P_HOUR_SIZE = 16 * 16, error, "hp_make: the hourglass, 16 x 16"
+
+; h_free: (te_reset: the foreground program's end) the hourglass's surface freed, the card's pointer naming its own
+; arrow first, if it was made and the card may be used now (else it stays, freed at a later end). A8 XY16; A, X and Y
+; changed.
+h_free:
+        .a8
+        .i16
+        bit     h_made
+        bpl     @ret
+        jsr     sb_can
+        bcs     @ret
+        A16
+        lda     #0
+        ldx     #HP_IMG
+        jsr     h_set2
+        .a8
+        jsr     sb_go
+        ldx     #K_H_PBUSY
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        stz     h_made
+        jsr     sb_stop
+@ret:   rts
 
 ; --- (2.12, oodos issue 93) the size, and the cell block ----------------------------------------------------------
 

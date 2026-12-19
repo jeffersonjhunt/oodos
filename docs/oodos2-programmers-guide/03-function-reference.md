@@ -479,7 +479,7 @@ as 1.
 | `ESC [` *n* `L`, `M` | (2.12) *n* blank rows put in at the cursor's row, those below moved down; *n* rows taken out there, those below moved up; within the region, and only when the cursor is in it; the cursor to its row's start |
 | `ESC [` *n* `@`, `P` | (2.12) *n* blanks put in at the cursor, the rest of the row moved right; *n* characters taken out there, the rest moved left |
 | `ESC [` *n* `X` | (2.12) *n* characters erased from the cursor on, in its row; nothing moves |
-| `ESC [` *n* ` q` | (2.12) the cursor's shape (a space before the `q`): 0 or none the cell's colours swapped, as at the start; 1 or 2 a block, 3 or 4 an underline, 5 or 6 a bar; others are dropped. Drawn as a sprite over the cell, in the colour of the text under it; it doesn't blink by itself, odd or even alike: a program blinks it with `ESC [ ? 25 l` and `h`. `ESC c` and the program's end give the default back |
+| `ESC [` *n* ` q` | (2.12) the cursor's shape (a space before the `q`): 0 or none the cell's colours swapped, as at the start; 1 or 2 a block, 3 or 4 an underline, 5 or 6 a bar; others are dropped. (2.13) On a video card that draws the cursor itself (its `VIDEO_F_CURSOR`), the card draws it in the cell's colours swapped, the whole cell for 0, 1 and 2 and the cell's last two lines for 3 and 4, and blinks it for 0 and the odd numbers (some 0.27 s shown, as long hidden) and not for the even ones; a change of font or screen mode keeps it, at the new cell's size. The bar, and every shape on a card without the feature, is drawn as before: a sprite over the cell, in the colour of the text under it, that doesn't blink by itself (a program blinks it with `ESC [ ? 25 l` and `h`). `ESC c` and the program's end give the default back |
 | `ESC [ ? 1049 h`, `l` | (2.12) the second screen: kept in place of the first (the cursor's place and the colours kept), blank, the lines it shows never kept for looking back; back to the first as it was |
 
 Erased cells are spaces in the background colour set (and the foreground set, neither brightened nor swapped), and
@@ -1078,6 +1078,14 @@ The terminal shows the pointer, in front of its text, where the program says, in
 otherwise. A program that reads the mouse ([`IN_OPEN`](#os-1200), its place in pixels) and draws its screen with
 [`CON_CELLS`](#os-010b) moves it there. The pointer is the terminal's, not the program's: the end of the foreground
 program hides it and frees the card memory its images took (some 1.3 KB), made again by the next call that shows it.
+
+From OODOS 2.13, on a video card that draws the mouse's pointer itself (its `VIDEO_F_POINTER`), the card draws it, in
+front of everything on the screen, and the terminal only tells it the place and the shape: the arrow is the card's
+own, black and white whatever the palette, and takes no card memory; the hourglass is a surface of 256 bytes, made at
+its first showing and freed at the foreground program's end, and its middle reaches the screen's very edges. A program
+that takes the display ([`VID_OPEN`](#os-1001)) doesn't see it; it comes back, as it was, when the display is given
+back. A card with the feature draws the terminal's text cursor too (`ESC [` *n* ` q`, above), so on the OO-2's card
+the terminal uses no sprite for either but the bar-shaped cursor.
 
 #### C
 
