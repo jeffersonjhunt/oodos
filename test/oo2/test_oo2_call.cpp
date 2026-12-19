@@ -408,6 +408,20 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     CHECK(y < ROWS);
 }
 
+TEST(com1_gets_the_first_screens_text_and_not_a_programs_drawing_on_the_second)
+{
+    // (2.13, oodos#132) COM1 is sent what goes to the terminal's first screen, not what a program draws on its second
+    // (ESC [ ? 1049 h: EDIT's, HELP's, Basic's), nor the sequences that move between them. TERMT 2 writes "first" on
+    // row 9, then "second" on the second screen, then back on the first "!"; it ends with the second screen up, which
+    // the console puts back, and the shell's prompt comes to COM1 after it.
+    Run m;
+    REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
+    REQUIRE(prompt(m));
+    CHECK(m.said("\x1b[10;1Hfirst!\x1b[25;1Htermt: done\r\n"));
+    CHECK(!m.said("second"));
+    CHECK(!m.said("1049"));
+}
+
 // ---- a program in assembly -----------------------------------------------------------------------------------
 
 TEST(an_assembly_program_calls_os_call_itself_and_ends_by_rtl_with_its_exit_code)
