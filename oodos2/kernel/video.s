@@ -112,6 +112,9 @@ vd_lkn:         .res    2              ;   (SL_N)
         .assert vd_lkn = vd_lk + SL_N && SL_SIZE = 4, error, "vd_lk: a sleep lock's layout"
 vd_x:           .res    2              ; (P6c) the card's block's offset from IO_BASE, for its handler
 vd_irec:        .res    IH_REC         ;   and the handler's record, for irq_register
+vd_hw:          .res    VD_HW_SIZE     ; (2.13, oodos issues 125 and 140) the card's text cursor's registers (CURCTL to
+                                       ;   CURCOL) and its mouse pointer's (PTRCTL to PTRIMG) as the terminal last set
+                                       ;   them (term.s's h_set), for con_regs to put back when the display comes back
 
         .code
         .a8
@@ -312,7 +315,9 @@ vid_init:
 
 ; con_regs: the console's screen on the card's registers: (2.12) its mode, its palette, the border black, layer 0 the
 ; console's text over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming
-; nothing, then CTRL last: the display and layer 0 on. A, X and Y changed.
+; nothing, (2.13) the card's text cursor and mouse pointer as the terminal last set them (vd_hw: all 0, hidden, until
+; it sets them, and on a card without them, whose reserved registers drop the writes), then CTRL last: the display and
+; layer 0 on. A, X and Y changed.
 con_regs:
         A16
         lda     vd_t0
@@ -356,6 +361,17 @@ con_regs:
         ldy     #VIDEO_L0_VSCROLL - VIDEO
         sta     [vb],y                 ; low byte, then the high one, which takes it
         A8
+        ldx     #0                     ; (2.13) the cursor's and the pointer's, each register's low byte first
+:       A16
+        lda     hw_regs,x
+        and     #$00FF
+        tay
+        A8
+        lda     vd_hw,x
+        sta     [vb],y
+        inx
+        cpx     #VD_HW_SIZE
+        bcc     :-
         ldy     #VIDEO_CTRL - VIDEO
         lda     #VIDEO_ON_L0
         sta     [vb],y
@@ -2006,9 +2022,21 @@ regs:           .byte   VIDEO_PAL - VIDEO, <K_H_PAL, VIDEO_PAL - VIDEO + 1, >K_H
                 .byte   VIDEO_L1_PALOFS - VIDEO, 0
 REGS_SIZE       = * - regs
 
+; (2.13, oodos issues 125 and 140) The card's text cursor's and mouse pointer's registers, in vd_hw's order (term.s's
+; h_set and h_regs): each an offset into the card's block, a 16-bit register's low byte, then its high.
+hw_regs:        .byte   VIDEO_CURCTL - VIDEO, VIDEO_CURBLINK - VIDEO, VIDEO_CURTOP - VIDEO, VIDEO_CURBOT - VIDEO
+                .byte   VIDEO_CURX - VIDEO, VIDEO_CURX - VIDEO + 1, VIDEO_CURY - VIDEO, VIDEO_CURY - VIDEO + 1
+                .byte   VIDEO_CURCOL - VIDEO
+                .byte   VIDEO_PTRCTL - VIDEO, VIDEO_PTRPAL - VIDEO, VIDEO_PTRX - VIDEO, VIDEO_PTRX - VIDEO + 1
+                .byte   VIDEO_PTRY - VIDEO, VIDEO_PTRY - VIDEO + 1, VIDEO_PTRHOTX - VIDEO, VIDEO_PTRHOTY - VIDEO
+                .byte   VIDEO_PTRIMG - VIDEO, VIDEO_PTRIMG - VIDEO + 1
+        .assert * - hw_regs = VD_HW_SIZE, error, "hw_regs: vd_hw's registers"
+
 ; The registers VID_OPEN writes 0, each byte (a 16-bit register's low, then its high): the border, the sprites'
-; images and FULL, both layers whole.
+; images and FULL, both layers whole, (2.13) and the card's text cursor and mouse pointer hidden (CURCTL, PTRCTL: a
+; reserved register's write dropped on a card without them).
 oregs:          .byte   VIDEO_BORDER - VIDEO, VIDEO_SPRIMG - VIDEO, VIDEO_SPRIMG - VIDEO + 1, VIDEO_SPRCTL - VIDEO
+                .byte   VIDEO_CURCTL - VIDEO, VIDEO_PTRCTL - VIDEO
                 .repeat 2, L
                 .byte   VIDEO_L0_CONFIG - VIDEO + L * $10
                 .byte   VIDEO_L0_MAP - VIDEO + L * $10, VIDEO_L0_MAP - VIDEO + L * $10 + 1

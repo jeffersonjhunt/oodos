@@ -207,6 +207,15 @@
   "status": "built"
  },
  {
+  "number": "$010E",
+  "name": "CON_PTRSHAPE",
+  "documented": true,
+  "anchor": "os-010e",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.13 (group `$01`'s interface 8)",
+  "status": "built"
+ },
+ {
   "number": "$0200",
   "name": "MEM_ALLOC",
   "documented": true,

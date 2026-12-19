@@ -12,6 +12,23 @@ release in Gitea; the cards are on the assets site.
 - **256 sound objects at once** (oodos#150): a program holding the sound card may have 256 loads and streams at once,
   handles `$0100`-`$01FF`, where it had 32 (`E_FULL` past them, with the card's store nearly empty). The limit was
   OODOS's table, not the card's 8 MB store. For programs: `SND_OBJECTS` is 256, and the sound group's interface is 3.
+- **The video card draws the text cursor** (oodos#125): on a card with its own cursor (oo-2's `VIDEO_F_CURSOR`, the
+  OO-2's from its firmware 1.0), the terminal gives the card the cursor's cell, shape and blink, and the card draws it
+  in the colours of the text under it swapped. The shell's cursor blinks now; EDIT's and Basic's editor's are a block
+  in insert and an underline in overtype, as before, and the character under the block stays readable. A change of
+  font or screen mode keeps it, at the new cell's size. `ESC [` *n* ` q` blinks for 0 and the odd numbers and is
+  steady for the even ones; the bar (5, 6), which the card has no shape for, and every shape on a card without the
+  feature, is the sprite as in 2.12.
+- **The video card draws the mouse's pointer** (oodos#140): on a card with its own pointer (`VIDEO_F_POINTER`), the
+  terminal's pointer (`CON_POINTER`) is the card's, in front of everything on the screen: the card's own arrow, black
+  and white whatever the palette, and the hourglass, whose middle now reaches the screen's edges. On a card without
+  it, the sprite as before.
+- **The console group's interface 8** (oodos#140, [docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_PTRSHAPE`
+  ($010E), a program's own arrow for the card's pointer (1-64 pixels each way, I4, I8 or RGB444, with its hotspot), or
+  the card's arrow back; the hourglass stays the terminal's, and the program's end gives the card's arrow back. Its C
+  wrapper is `con_ptrshape`.
+- **The video card's new feature bits are known** (oodos#125, oodos#140): the boot no longer says the card's firmware
+  1.0 "features byte 2 $30 need a later OODOS". oo2/ refreshed from oo-2 for the cursor's and the pointer's registers.
 
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
