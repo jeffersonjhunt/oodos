@@ -49,8 +49,11 @@ namespace
     constexpr unsigned PR_STATE = 3, PR_WAITQ = 58, K_TRACE_N = 64, K_TRACE_SIZE = 8, C1_RING = 512;
     constexpr uint8_t PS_SLEEP = 4;
     constexpr uint8_t WQ_CON = 6, WQ_C1TX = 7, WQ_INPUT = 8, WQ_SIORX = 9, WQ_SIOTX = 10;
-    constexpr uint8_t WQ_CONT = 17; // (2.13, oodos#95) COM1's terminal's console lock (terminal 0's is WQ_CON)
-    constexpr unsigned SL_SIZE = 4; // a sleep lock's bytes: COM1's console lock the second at cl_own
+    // (2.13, oodos#158) kernel.inc's K_VTS: the main screen's terminals, 0 to K_VTS - 1; COM1's is the next (T_COM1).
+    constexpr unsigned K_VTS = 4;
+    // (2.13, oodos#95) COM1's terminal's console lock: WQ_CONT (17) + T_COM1 - 1 (terminal 0's is WQ_CON).
+    constexpr uint8_t WQ_CONT = 17 + K_VTS - 1;
+    constexpr unsigned SL_SIZE = 4; // a sleep lock's bytes: COM1's console lock the (T_COM1 + 1)th at cl_own
     // (P6c) the cards' locks, the FLOAD lock, the cards' events, DMA's terminal counts; the SD card's and the file lock.
     constexpr uint8_t WQ_FILE = 4, WQ_SD = 5, WQ_VIDEO = 11, WQ_SOUND = 12, WQ_FLOAD = 13, WQ_DPV = 14, WQ_DPS = 15, WQ_DMA = 16;
     constexpr uint8_t VIDEO_MODULE = 9, SOUND_MODULE = 0xA;
@@ -168,7 +171,7 @@ namespace
             REQUIRE(screen_ready(*this));
         }
         /// COM1's terminal's console lock's holder.
-        uint16_t com1_lock() const { return word(label("cl_own") + SL_SIZE); }
+        uint16_t com1_lock() const { return word(label("cl_own") + K_VTS * SL_SIZE); }
         /// (2.13) The bytes in COM1's transmit ring not yet sent (console.s's c1_rb, from c1_tail to c1_head).
         std::string com1_ring() const
         {

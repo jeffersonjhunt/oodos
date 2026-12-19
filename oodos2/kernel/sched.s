@@ -82,6 +82,8 @@ ks_p:           .res    2              ;   and the one before it
 k_fg:           .res    2 * K_TERMS    ; (P3) the foreground: the record that has the console (proc_init: OODOS's own);
                                        ;   (2.13, oodos issue 95) one a terminal, terminal 0's first (k_fg itself: the
                                        ;   USB keyboard's and Break's), and PF_FG set in each record that is one
+k_fgv:          .res    2              ; (2.13, oodos issue 158) the shown terminal's (vt_show's) foreground: the USB
+                                       ;   keyboard's and Break's (k_fgsh keeps it)
 ks_old:         .res    2              ; k_setfg's: the foreground before
 k_dl:           .res    4              ; (P3) k_sleept's deadline, in the mirror's milliseconds (set by its caller)
 kd_timed:       .res    2              ;   k_sleep: 1 for k_sleept's
@@ -536,6 +538,7 @@ ksf_go: phy
         sta     ks_old
         txa
         sta     k_fg,y
+        jsr     k_fgsh                 ; ((2.13, oodos issue 158) k_fgv)
         jsr     k_fgbit
         phx
         ldx     ks_old
@@ -562,8 +565,24 @@ ksf_go: phy
         plp
         rts
 
-; k_fgbit: (2.13, oodos issue 95) record X's PF_FG set if it is a terminal's foreground, else cleared. A16 XY16. X and
-; Y kept; A changed.
+; k_fgsh: (2.13, oodos issue 158) k_fgv the shown terminal's foreground (k_fg's entry vt_show): after a change of
+; either. A16 XY16; A changed, X and Y kept.
+k_fgsh:
+        .a16
+        .i16
+        phy
+        lda     vt_show
+        and     #$00FF
+        asl     a
+        tay
+        lda     k_fg,y
+        sta     k_fgv
+        ply
+        rts
+
+; k_fgbit: (2.13, oodos issue 95) record X's PF_FG set if it is a terminal's foreground, else cleared; (2.13, oodos
+; issue 158) a closed terminal's (run.s's tr_cl: OODOS's own, kept there) not counted. A16 XY16. X and Y kept; A
+; changed.
 k_fgbit:
         .a16
         .i16
@@ -571,8 +590,18 @@ k_fgbit:
         ldy     #0
 :       txa
         cmp     k_fg,y
-        beq     @set
-        iny
+        bne     @nx
+        phy
+        tya
+        lsr     a
+        tay
+        A8
+        lda     tr_cl,y
+        asl     a                      ; (carry: closed)
+        A16
+        ply
+        bcc     @set
+@nx:    iny
         iny
         cpy     #2 * K_TERMS
         bcc     :-
@@ -613,7 +642,13 @@ k_keywake:
         .a16
         .i16
         pha
+        lda     vt_show                ; ((2.13, oodos issue 158) the shown terminal's)
+        and     #$00FF
+        bne     :+
         lda     #WQ_KEY
+        bra     kw_tag
+:       clc
+        adc     #WQ_KEYT - 1
         bra     kw_tag
 k_keywakt:
         php
@@ -731,6 +766,9 @@ k_ended:
         bcs     @orph
         bit     term_up                ; (2.11, oodos issue 91) the screen's colours and an unfinished escape code
         bpl     @orph                  ;   reset (TERM.BIN's)
+        A8
+        sta     vt_at                  ; ((2.13, oodos issue 158) that terminal's)
+        A16
         jsl     TERM_BASE + OFH_ENTRY + TE_RESET
 @orph:  ;  The orphans' new parent: the nearest living ancestor that takes them, else OODOS's own.
         ldx     ke_rec
@@ -1534,7 +1572,7 @@ k_brkgo:
         A8
         stz     K_BRKP
         A16
-        ldx     k_fg
+        ldx     k_fgv                  ; ((2.13, oodos issue 158) the shown terminal's)
         lda     a:PR_FLAGS,x
         and     #PF_KERNEL
         beq     @prog

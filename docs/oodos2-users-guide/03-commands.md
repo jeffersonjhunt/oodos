@@ -461,7 +461,7 @@ EXIT code
 
 #### Output
 
-Nothing. The shell ends with the exit code (0 if none is given, 0-65535). The shell OODOS started is started again, without Startup, in the same folder (on COM1, from OODOS 2.13, in the folder the main screen's shell last ended in, or the root of SYSTEM: if it hasn't); a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
+Nothing. The shell ends with the exit code (0 if none is given, 0-65535). On the main screen's terminals 2 to 4 (from OODOS 2.13, [chapter 1](01-starting.md#terminals)) the terminal closes and the screen goes back to terminal 1. Otherwise the shell OODOS started is started again, without Startup, in the same folder (on COM1, from OODOS 2.13, in the folder the main screen's shell last ended in, or the root of SYSTEM: if it hasn't); a shell run as a program (`SYSTEM:/System/SHELL.816`) goes back to the program that ran it, which says the code.
 
 #### Errors
 
@@ -1375,9 +1375,9 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.13 beta build 77
+OODOS 2.13 beta build 78
 ROM BIOS 0.12
-OOShell 15
+OOShell 16
 
 Interfaces:
   $00 System     6      $10 Video      4

@@ -49,6 +49,23 @@ as it starts and when something goes wrong, goes to both. EDIT, HELP's full scre
 screen: on COM1 they say so and don't start (HELP writes its pages as text there). To OODOS 2.12 COM1 showed what the
 screen showed, and a key from either went to the same program.
 
+### Terminals
+
+From OODOS 2.13 the main screen has four terminals, shown one at a time. **Ctrl+Alt+F1** to **Ctrl+Alt+F4** on the
+USB keyboard show terminal 1 to 4 (on a Mac, Ctrl+Option with the F keys, with Fn if the F keys are set to the Mac's
+own uses). Terminal 1 is the one the OO-2 starts on, and Startup runs there alone; terminals 2 to 4 start, each with
+a new shell in the root of `SYSTEM:`, the first time they are shown. Each keeps its own screen, its own lines to look
+back at, its own programs and its own keys: a program on a terminal not shown goes on running, what it prints goes on
+that terminal's screen for when you come back to it, and the keys go to the terminal shown alone. A font or a screen
+mode chosen on one ([`FONT`](03-commands.md#sh-font), [`MODE`](03-commands.md#sh-mode)) is every terminal's.
+
+[`EXIT`](03-commands.md#sh-exit), or **^D** on an empty line, closes terminal 2, 3 or 4: the screen goes back to
+terminal 1, and showing the terminal again starts it afresh with a new shell. (^D with text on the line does nothing.)
+On terminal 1, and on COM1, the shell starts again at once instead.
+
+While a program has the whole display for itself (a game drawing on the screen), Ctrl+Alt with an F key does nothing
+until it gives the display back. Alt+F4 alone is EDIT's and Basic's, as before.
+
 ## The prompt
 
 The prompt is the current folder, the volume's name, a colon and the folder's path, then `> `. `SYSTEM:/` is the
@@ -76,6 +93,7 @@ A line is 255 characters at most.
 | Page Up, Page Down | the oldest of the last 10 lines, or the newest |
 | ^L | clears the screen and the lines kept to look back at, then shows the prompt and the line again at its top (as [`CLEAR`](03-commands.md#sh-clear)) |
 | ^T | the status (as [`STATUS`](03-commands.md#sh-status) says it), then the prompt and the line again |
+| ^D | on an empty line, ends the shell: on the main screen's terminals 2 to 4 the terminal closes ([Terminals](#terminals)); elsewhere the shell starts again. With text on the line, nothing |
 | ^C | drops the line, and gives a new prompt |
 | Tab | completes the last word: a command's name, a volume's, a folder's or a file's (below) |
 | Return | runs the line, wherever the cursor is |

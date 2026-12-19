@@ -77,6 +77,7 @@ proc_init:
         dex                            ;   terminal's)
         dex
         bpl     :-
+        sta     k_fgv                  ; ((2.13, oodos issue 158) the shown terminal's, terminal 0's)
         sta     K_CUR                  ; the running process while the boot runs (P2: at its end the boot becomes
         A8                             ;   the idle context, which switches to the kernel's thread: boot.s)
         lda     #^k_main

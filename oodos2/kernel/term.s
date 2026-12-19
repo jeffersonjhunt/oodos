@@ -63,20 +63,19 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_cells             ; +48
         jml     f:te_ptr               ; +52: (2.12, oodos issue 94)
         jml     f:te_pshape            ; +56: (2.13, oodos issue 140)
-        .res    OFH_SIZE - 60, 0       ; +60: reserved
+        jml     f:te_show              ; +60: (2.13, oodos issue 158)
+        jml     f:te_open              ; +64
+        jml     f:te_close             ; +68
+        .res    OFH_SIZE - 72, 0       ; +72: reserved
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
         .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32 && TE_PTR = 36, error, "TE_RESET"
         .assert TE_PSHAPE = 40, error, "TE_PSHAPE"
+        .assert TE_SHOW = 44 && TE_OPEN = 48 && TE_CLOSE = 52, error, "TE_SHOW"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
 t_tmp:          .res    2              ; scr_at's
 t_n:            .res    2              ; te_write's count
-sb_head:        .res    2              ; (2.10) the scrollback: the ring's next row, 0 to SB_ROWS - 1
-sb_n:           .res    2              ;   the lines kept, 0 to SB_ROWS
-sb_back:        .res    2              ;   the lines the view is back from the screen, 0 at the end (the screen shown;
-                                       ;   kbd.s reads it, and video.s's sb_off clears it, by long addressing)
-sb_new:         .res    1              ;   bit 7: lines came below while looking back
 sb_k:           .res    1              ;   the card's replies to wait for (sb_copy's, sb_host's)
 sb_bad:         .res    1              ;   bit 7: a reply refused
 sb_sv:          .res    7              ;   dp.s's state while the console uses the card: dpb, dp_kind and dp_wq, k_t0
@@ -94,33 +93,11 @@ sb_z:           .res    1              ;   sb_num's: bit 7, a digit said
 sb_dry:         .res    1              ;   sb_draw's: bit 7, the bar measured, not written (sb_cell)
 sb_ex:          .res    1              ;   sb_draw's: the cells too many for the row, taken from the gaps
 sb_g:           .res    1              ;   sb_draw's: a gap's width
-t_st:           .res    1              ; (2.11, oodos issue 91) the parser's state (TS_)
-t_osc:          .res    1              ;   bit 7: the string is ESC ]'s, which BEL ends too
-t_prv:          .res    1              ;   ESC ['s private marker (< to ?), 0 none
-t_bad:          .res    1              ;   bit 7: an intermediate byte, or a marker out of place: dropped at the end
-t_any:          .res    1              ;   bit 7: a number or a separator read
-t_np:           .res    1              ;   the number being read, 0 to T_NUMS - 1; T_NUMS past the last kept
-t_end:          .res    2              ;   the numbers' bytes (2 a number), once the final byte has come
-t_p:            .res    T_NUMS * 2     ;   the numbers, 0 if missing
-t_fg:           .res    1              ; the colours: the foreground (the palette's 0-15),
-t_bg:           .res    1              ;   the background,
-t_sgr:          .res    1              ;   bit 0 bright (SGR 1), bit 1 swapped (SGR 7)
-t_attr:         .res    1              ;   the characters' attribute (t_mk)
-t_erase:        .res    1              ;   the erased cells'
-t_sv:           .res    5              ; ESC 7's: the cursor's row and column, t_fg, t_bg and t_sgr
-t_hid:          .res    1              ; bit 7: the cursor hidden (ESC [ ? 25 l)
-t_shown:        .res    1              ; bit 7: the cursor's cell is shown swapped
-t_wrap:         .res    1              ; bit 7: a character was written in the last column, the cursor left there
 t_k:            .res    1              ; a count
 t_c0:           .res    1              ; scr_erase's columns, from
 t_c1:           .res    1              ;   and to (not erased)
 t_r0:           .res    1              ; t_rows's rows, from
 t_r1:           .res    1              ;   and to (not cleared)
-t_ncol:         .res    2              ; (2.12, oodos issue 93) the screen's columns (16 bits: the high byte 0),
-t_nrow:         .res    2              ;   its rows,
-t_pitch:        .res    2              ;   a row's bytes, t_ncol x 2,
-t_cellh:        .res    2              ;   the cell's height in lines (VSCROLL's unit),
-t_th:           .res    2              ;   the text surface's handle (K_H_TEXT, or K_H_TEXT2 after a change of size)
 t_off:          .res    TZ_ROWS * 2    ;   each row of the surface's offset in it, row x t_pitch (scr_at)
 tz_c:           .res    2              ; te_size's: the new columns,
 tz_r:           .res    2              ;   rows,
@@ -133,38 +110,21 @@ cc_w:           .res    2
 cc_h:           .res    2
 cc_pit:         .res    2              ;   the buffer's pitch,
 cc_n:           .res    2              ;   the bytes a row written
-t_top:          .res    1              ; (2.12, oodos issue 94) the rows that scroll (ESC [ r): the first,
-t_bot:          .res    1              ;   and the last (t_nrow - 1: the whole screen)
 t_g0:           .res    1              ; t_scup's and t_scdn's rows, from
 t_g1:           .res    1              ;   and to (moved),
 t_gn:           .res    1              ;   and by how many
 t_s:            .res    1              ; t_cprow's rows: from,
 t_d:            .res    1              ;   to
-t_alt:          .res    1              ; bit 7: the second screen (ESC [ ? 1049 h); bit 6: its size changed meanwhile
-m_th:           .res    2              ; the first screen's, kept while the second is shown: its handle,
-m_top:          .res    1              ;   its top row on its surface,
-m_cells:        .res    3              ;   its cells' aperture address,
-m_ncol:         .res    2              ;   its size
-m_nrow:         .res    2
-t_asv:          .res    5              ;   and the cursor's place and colours (as ESC 7's t_sv)
 t_ix:           .res    2              ; (2.13, oodos issue 132) te_write's byte being fed, from 0,
 t_eix:          .res    2              ;   the last ESC's (0 if before the line: its start),
-t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say: COM1's),
 t_open:         .res    1              ;   bit 7: such a string has just begun (its ESC _ COM1's too),
 t_was:          .res    1              ;   bit 7: the byte being fed is inside such a string,
 t_c1x:          .res    CW_LINE        ;   and each of its bytes' flag, bit 7: (2.13, oodos issue 95) COM1's (cw_copy)
 t_ans:          .res    16             ; (2.13, oodos issue 95) an answer (group 3), for kbd.s's kq_ans, (its room kbd.s's
 t_ansn:         .res    2              ;   KB_SEQ) and its bytes
-p_on:           .res    1              ; (CON_POINTER) the pointer's shape (CPS_), 0 none
 p_made:         .res    1              ;   bit 7: its images and sprite table made
 p_tab:          .res    3              ;   the table's aperture address
-p_ctl:          .res    1              ;   CTRL's sprites bit while it is shown
-p_x:            .res    2              ;   its place in pixels
-p_y:            .res    2
 p_img:          .res    3              ;   (the cursor's) the images' aperture address
-t_cur:          .res    1              ; (2.12, the owner 2026-12-17) the cursor's shape (ESC [ n SP q): 0 its cell's
-                                       ;   colours swapped; C_BLOCK, C_UNDER, C_BAR the sprite (c_put)
-t_spc:          .res    1              ;   bit 7: ESC ['s intermediate a space (for ESC [ n SP q)
 c_ks:           .res    1              ;   the image drawn last: its shape ($FF: none, or its surface new),
 c_kc:           .res    1              ;   its colour,
 c_kw:           .res    1              ;   the cell it was drawn for
@@ -185,17 +145,81 @@ c_on:           .res    1              ;   the row's in the shape (not 0)
 c_c:            .res    1              ; c_put's: the colour under the cursor
 h_cur:          .res    1              ; (2.13, oodos issue 125) bit 7: the card draws the text cursor (VIDEO_F_CURSOR)
 h_ptr:          .res    1              ;   (oodos issue 140) bit 7: and the mouse pointer (VIDEO_F_POINTER)
-h_blk:          .res    1              ;   the cursor's blink (CURBLINK): H_BLINK, or 0 steady (ESC [ n SP q)
 h_made:         .res    1              ;   bit 7: the busy pointer's shape made (K_H_PBUSY)
-h_own:          .res    1              ;   bit 7: a program's own arrow loaded (K_H_PUSER, CON_PTRSHAPE)
-h_hx:           .res    1              ;   its hotspot,
-h_hy:           .res    1
-h_pal:          .res    1              ;   its PTRPAL
 h_err:          .res    2              ;   CON_PTRSHAPE's result, for console.s: 0 or E_
 hs_w:           .res    2              ;   hs_go's: the width, the height, the format,
 hs_h:           .res    2
 hs_f:           .res    1
 hs_n:           .res    2              ;   the bytes to copy
+; (2.13, oodos issue 158) What TERM.BIN keeps for TERM.BIN's own work, above, is the same whichever terminal it acts
+; on; what follows, to tv_end, is a terminal's own: the loaded one's (t_ld's), each terminal's kept in tv_sv while it
+; isn't loaded (t_load). The kernel's part of it, sc_cells to sc_top on the direct page and sc_ncol to sc_th in bank 1,
+; is copied in and out with it (tk_dp, tk_b1).
+tv_beg:
+sb_back:        .res    2              ;   the lines the view is back from the screen, 0 at the end (the screen shown;
+                                       ;   kbd.s reads it, and video.s's sb_off clears it, by long addressing)
+sb_new:         .res    1              ;   bit 7: lines came below while looking back
+sb_head:        .res    2              ; (2.10) the scrollback: the ring's next row, 0 to SB_ROWS - 1
+sb_n:           .res    2              ;   the lines kept, 0 to SB_ROWS
+t_st:           .res    1              ; (2.11, oodos issue 91) the parser's state (TS_)
+t_osc:          .res    1              ;   bit 7: the string is ESC ]'s, which BEL ends too
+t_prv:          .res    1              ;   ESC ['s private marker (< to ?), 0 none
+t_bad:          .res    1              ;   bit 7: an intermediate byte, or a marker out of place: dropped at the end
+t_any:          .res    1              ;   bit 7: a number or a separator read
+t_np:           .res    1              ;   the number being read, 0 to T_NUMS - 1; T_NUMS past the last kept
+t_end:          .res    2              ;   the numbers' bytes (2 a number), once the final byte has come
+t_p:            .res    T_NUMS * 2     ;   the numbers, 0 if missing
+t_fg:           .res    1              ; the colours: the foreground (the palette's 0-15),
+t_bg:           .res    1              ;   the background,
+t_sgr:          .res    1              ;   bit 0 bright (SGR 1), bit 1 swapped (SGR 7)
+t_attr:         .res    1              ;   the characters' attribute (t_mk)
+t_erase:        .res    1              ;   the erased cells'
+t_sv:           .res    5              ; ESC 7's: the cursor's row and column, t_fg, t_bg and t_sgr
+t_hid:          .res    1              ; bit 7: the cursor hidden (ESC [ ? 25 l)
+t_shown:        .res    1              ; bit 7: the cursor's cell is shown swapped
+t_wrap:         .res    1              ; bit 7: a character was written in the last column, the cursor left there
+t_ncol:         .res    2              ; (2.12, oodos issue 93) the screen's columns (16 bits: the high byte 0),
+t_nrow:         .res    2              ;   its rows,
+t_pitch:        .res    2              ;   a row's bytes, t_ncol x 2,
+t_cellh:        .res    2              ;   the cell's height in lines (VSCROLL's unit),
+t_th:           .res    2              ;   the text surface's handle (K_H_TEXT, or K_H_TEXT2 after a change of size)
+t_top:          .res    1              ; (2.12, oodos issue 94) the rows that scroll (ESC [ r): the first,
+t_bot:          .res    1              ;   and the last (t_nrow - 1: the whole screen)
+t_alt:          .res    1              ; bit 7: the second screen (ESC [ ? 1049 h); bit 6: its size changed meanwhile
+m_th:           .res    2              ; the first screen's, kept while the second is shown: its handle,
+m_top:          .res    1              ;   its top row on its surface,
+m_cells:        .res    3              ;   its cells' aperture address,
+m_ncol:         .res    2              ;   its size
+m_nrow:         .res    2
+t_asv:          .res    5              ;   and the cursor's place and colours (as ESC 7's t_sv)
+t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say: COM1's),
+p_on:           .res    1              ; (CON_POINTER) the pointer's shape (CPS_), 0 none
+p_ctl:          .res    1              ;   CTRL's sprites bit while it is shown
+p_x:            .res    2              ;   its place in pixels
+p_y:            .res    2
+t_cur:          .res    1              ; (2.12, the owner 2026-12-17) the cursor's shape (ESC [ n SP q): 0 its cell's
+                                       ;   colours swapped; C_BLOCK, C_UNDER, C_BAR the sprite (c_put)
+t_spc:          .res    1              ;   bit 7: ESC ['s intermediate a space (for ESC [ n SP q)
+h_blk:          .res    1              ;   the cursor's blink (CURBLINK): H_BLINK, or 0 steady (ESC [ n SP q)
+h_own:          .res    1              ;   bit 7: a program's own arrow loaded (K_H_PUSER, CON_PTRSHAPE)
+h_hx:           .res    1              ;   its hotspot,
+h_hy:           .res    1
+h_pal:          .res    1              ;   its PTRPAL
+t_ho:           .res    2              ; (2.13, oodos issue 158) the terminal's handles' offset: its number x K_H_VT
+tk_dp:          .res    9              ;   the kernel's sc_cells to sc_top, while another terminal is loaded
+tk_b1:          .res    8              ;   and its sc_ncol to sc_th
+tv_end:
+TV_SIZE         = tv_end - tv_beg
+tv_sv:          .res    TV_SIZE * K_VTS ; each terminal's, while it isn't loaded
+tv_open:        .res    K_VTS          ; bit 7: the terminal is open (its surfaces made: te_init's, te_open's)
+t_ld:           .res    1              ; the terminal loaded: the shown one's (vt_show), but inside an entry for another
+t_nw:           .res    1              ; t_load's: the terminal to load
+t_sw:           .res    1              ;   bit 7: the entry loaded its terminal (t_in), the shown one's again at its end
+t_hide:         .res    1              ;   bit 7: the terminal loaded isn't shown: the card's registers aren't its
+t_lk:           .res    1              ; bit 7: (te_show, te_open, te_close) the card's lock the caller's (sb_can)
+t_offp:         .res    2              ; t_off's pitch (t_mkoff): made again when a terminal of another is loaded
+tz_t:           .res    1              ; te_size's, te_open's: a terminal
+tz_sh:          .res    1              ;   and the shown one
 
         .segment "TCODE"
         .a8
@@ -205,7 +229,8 @@ hs_n:           .res    2              ;   the bytes to copy
 ; Each by the kernel's JSL, any widths, A, X, Y and the flags kept: on the kernel's direct page, the data bank this
 ; one's, A 8 bits and X and Y 16 (te_go), and back by te_ret.
 
-.macro TENTER
+; (2.13, oodos issue 158) TENTER: then terminal vt_at's state loaded (t_in), or, for a terminal not open, straight back.
+.macro TENTER0
         php
         rep     #$30
         .a16
@@ -222,9 +247,26 @@ hs_n:           .res    2              ;   the bytes to copy
         sep     #$20
         .a8
 .endmacro
+.macro TENTER
+        .local  ok
+        TENTER0
+        jsr     t_in
+        bcc     ok
+        jmp     te_ret
+ok:
+.endmacro
 
+; te_ret: (2.13, oodos issue 158) the shown terminal's state loaded again if the entry loaded another's.
 te_ret:
-        rep     #$30
+        sep     #$20
+        .a8
+        bit     t_sw
+        bpl     :+
+        stz     t_sw
+        stz     t_hide
+        lda     f:vt_show
+        jsr     t_load
+:       rep     #$30
         .a16
         .i16
         pld
@@ -236,9 +278,121 @@ te_ret:
         rtl
         .a8
 
+; t_in: (2.13, oodos issue 158) TENTER's: terminal vt_at's state loaded, if it isn't (t_sw, t_hide: it isn't the
+; shown one); carry set, nothing loaded, if it isn't open. A8 XY16; A, X and Y kept (the entry's arguments).
+t_in:
+        .a8
+        .i16
+        pha
+        lda     f:vt_at
+        cmp     t_ld
+        beq     @ok
+        cmp     #K_VTS
+        bcs     @no
+        phx
+        phy
+        A16
+        and     #$00FF
+        tax
+        A8
+        lda     tv_open,x
+        bpl     @no2
+        txa
+        jsr     t_load
+        lda     #$80
+        sta     t_sw
+        sta     t_hide
+        ply
+        plx
+@ok:    pla
+        clc
+        rts
+@no2:   ply
+        plx
+@no:    pla
+        sec
+        rts
+
+; t_load: terminal A's state (tv_beg to tv_end, and the kernel's part: tk_dp, tk_b1) loaded in place of t_ld's, which
+; is kept in its slot of tv_sv; then t_off made again if the row's bytes differ. A8 XY16; A, X and Y changed.
+t_load:
+        .a8
+        .i16
+        sta     t_nw
+        ldx     #8                     ; the kernel's part into the state
+:       lda     sc_cells,x
+        sta     tk_dp,x
+        dex
+        bpl     :-
+        ldx     #7
+:       lda     f:sc_ncol,x
+        sta     tk_b1,x
+        dex
+        bpl     :-
+        lda     t_ld
+        jsr     t_slot
+        A16
+        ldx     #.loword(tv_beg)
+        lda     #TV_SIZE - 1
+        mvn     #^TERM_BASE, #^TERM_BASE
+        A8
+        lda     t_nw
+        sta     t_ld
+        jsr     t_slot
+        A16
+        tyx
+        ldy     #.loword(tv_beg)
+        lda     #TV_SIZE - 1
+        mvn     #^TERM_BASE, #^TERM_BASE
+        A8
+        ldx     #8                     ; and the kernel's part out of it
+:       lda     tk_dp,x
+        sta     sc_cells,x
+        dex
+        bpl     :-
+        ldx     #7
+:       lda     tk_b1,x
+        sta     f:sc_ncol,x
+        dex
+        bpl     :-
+        A16
+        lda     t_pitch
+        cmp     t_offp
+        A8
+        beq     :+
+        jsr     t_mkoff
+:       rts
+        .assert sc_cur = sc_cells + 3 && sc_row = sc_cells + 6 && sc_col = sc_cells + 7, error, "t_load: sc_cells on"
+        .assert sc_top = sc_cells + 8, error, "t_load: to sc_top"
+        .assert sc_nrow = sc_ncol + 2 && sc_pitch = sc_ncol + 4 && sc_th = sc_ncol + 6, error, "t_load: sc_ncol on"
+
+; t_slot: Y terminal A's slot in tv_sv. A8 XY16; A and X changed.
+t_slot:
+        .a8
+        .i16
+        A16
+        and     #$00FF
+        tax
+        lda     #.loword(tv_sv)
+:       dex
+        bmi     :+
+        clc
+        adc     #TV_SIZE
+        bra     :-
+:       tay
+        A8
+        rts
+
 ; te_init: the scrollback's handles made, (2.11) the default colours, then the cursor's cell shown.
 te_init:
-        TENTER
+        TENTER0
+        stz     t_ld                   ; ((2.13, oodos issue 158) terminal 0's, shown, open)
+        stz     t_sw
+        stz     t_hide
+        lda     #$80
+        sta     tv_open
+        stz     t_ho
+        stz     t_ho + 1
         jsr     h_init
         jsr     t_size0
         jsr     t_reg0
@@ -347,10 +501,285 @@ te_reset:
 ; only the cell and the font change on the layer. Another: the screen laid out afresh in a new text surface (tz_go).
 ; tz_bad's bit 7 if the card refused it (nothing changed), its bit 6 if the size changed. Layer 0's registers are
 ; written only while no program holds the display (vd_owner): VID_CLOSE's con_regs writes them from the size then.
+; (2.13, oodos issue 158) Every open terminal's: the shown one's first (tz_bad its result), then each other's.
 te_size:
-        TENTER
+        TENTER0
         jsr     tz_go
+        lda     f:tz_bad
+        pha
+        jsr     t_each
+        pla
+        sta     f:tz_bad
         jmp     te_ret
+
+; t_each: (te_size's) tz_go for each open terminal other than the shown one (t_ld), each loaded in turn, hidden; then
+; the shown one's state loaded again. A8 XY16; A, X and Y changed.
+t_each:
+        .a8
+        .i16
+        lda     t_ld
+        sta     tz_sh
+        stz     tz_t
+@each:  lda     tz_t
+        cmp     tz_sh
+        beq     @next
+        A16
+        and     #$00FF
+        tax
+        A8
+        lda     tv_open,x
+        bpl     @next
+        txa
+        jsr     t_load
+        lda     #$80
+        sta     t_hide
+        jsr     tz_go
+@next:  inc     tz_t
+        lda     tz_t
+        cmp     #K_VTS
+        bcc     @each
+        stz     t_hide
+        lda     tz_sh
+        cmp     t_ld
+        beq     :+
+        jmp     t_load
+:       rts
+
+; te_show: (2.13, oodos issue 158) terminal vt_at shown in place of the one shown (vt_show, which it then is), if it
+; is open and isn't shown already. The kernel's caller holds the card's lock (t_lk), and has set tz_font, tz_w and
+; tz_h to the console's font and cell. The old one's: looking back ended, its cursor's cell, sprite or the card's
+; cursor off. The new one's: laid out at the font's size if it isn't (tz_go: its layout, the layer's registers, its
+; cursor), its pointer as it last asked, CTRL. With a program holding the display only the state is the new one's:
+; VID_CLOSE's con_regs writes the layer from it. tz_bad kept.
+te_show:
+        TENTER0
+        lda     f:vt_at
+        cmp     t_ld
+        beq     @ret
+        cmp     #K_VTS
+        bcs     @ret
+        A16
+        and     #$00FF
+        tax
+        A8
+        lda     tv_open,x
+        bpl     @ret
+        lda     #$80
+        sta     t_lk
+        A16
+        lda     sb_back
+        beq     :+
+        jsr     sb_live
+:       A8
+        jsr     scr_hide
+        jsr     c_off
+        jsr     h_off
+        php                            ; (what the scrollback's keys asked of the old one: nothing now)
+        sei
+        lda     #0
+        sta     f:sb_end
+        sta     f:sb_req
+        sta     f:sb_req + 1
+        plp
+        lda     f:vt_at
+        jsr     t_load
+        lda     t_ld
+        sta     f:vt_show
+        lda     f:tz_bad
+        pha
+        lda     p_on                   ; the pointer as the new one asked
+        bne     :+
+        jsr     p_hide
+        bra     :++
+:       jsr     p_redo
+:       jsr     tz_go                  ; the layout, the layer and the cursor
+        jsr     t_owned
+        bne     :+
+        jsr     t_ctl0
+        ldy     #VIDEO_CTRL - VIDEO
+        sta     [vb],y
+:       pla
+        sta     f:tz_bad
+        stz     t_lk
+@ret:   jmp     te_ret
+
+; te_open: (2.13, oodos issue 158) terminal vt_at (1 to K_VTS - 1, not open) opened, at the shown one's size: its
+; state cleared (the default colours, the cursor home), its text surface made (K_H_TEXT + its t_ho), blank, held
+; through the aperture, and its ring (K_H_HIST + t_ho) if the console has a scrollback. tz_bad bit 7 if the card
+; refused (nothing made, the terminal not open). The kernel's caller holds the card's lock (t_lk).
+te_open:
+        TENTER0
+        lda     #0
+        sta     f:tz_bad
+        lda     f:vt_at
+        beq     @r0
+        cmp     #K_VTS
+        bcs     @r0
+        sta     tz_t
+        A16
+        and     #$00FF
+        tax
+        A8
+        lda     tv_open,x
+        bpl     :+
+@r0:    jmp     te_ret
+:
+        lda     #$80
+        sta     t_lk
+        lda     t_ld
+        sta     tz_sh
+        lda     tz_t                   ; its slot cleared, then loaded (the shown one's kept)
+        jsr     t_slot
+        ldx     #TV_SIZE
+        lda     #0
+:       sta     a:0,y
+        iny
+        dex
+        bne     :-
+        lda     tz_t
+        jsr     t_load
+        lda     #$80
+        sta     t_hide
+        lda     tz_sh                  ; the shown one's size
+        jsr     t_slot
+        A16
+        lda     a:t_ncol - tv_beg,y
+        sta     t_ncol
+        sta     f:sc_ncol
+        lda     a:t_nrow - tv_beg,y
+        sta     t_nrow
+        sta     f:sc_nrow
+        lda     a:t_pitch - tv_beg,y
+        sta     t_pitch
+        sta     f:sc_pitch
+        lda     a:t_cellh - tv_beg,y
+        sta     t_cellh
+        lda     tz_t                   ; its handles
+        and     #$00FF
+        xba
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        sta     t_ho
+        clc
+        adc     #K_H_TEXT
+        sta     t_th
+        sta     f:sc_th
+        sta     tz_nh
+        lda     t_nrow
+        sta     tz_r
+        lda     t_pitch
+        sta     sb_w
+        A8
+        jsr     t_mkoff
+        jsr     sb_go
+        jsr     to_free                ; (any left from a refusal freed first)
+        ldx     tz_nh
+        ldy     t_nrow
+        lda     #DP_MA_MAPPABLE
+        jsr     sb_salloc
+        bcs     @fail
+        jsr     tz_blank
+        A16
+        lda     t_th
+        jsr     sb_hsend               ; (sc_cells)
+        bcs     @free
+        lda     f:sb_up
+        bpl     :+
+        A16
+        lda     #SB_PITCH
+        sta     sb_w
+        A8
+        ldx     #K_H_HIST
+        jsr     t_xho
+        ldy     #SB_ROWS
+        lda     #DP_MA_CLEAR
+        jsr     sb_salloc
+        bcs     @free
+:       jsr     sb_stop
+        jsr     t_dfc
+        jsr     t_unsave
+        jsr     t_reg0
+        lda     #H_BLINK
+        sta     h_blk
+        A16
+        lda     tz_t
+        and     #$00FF
+        tax
+        A8
+        lda     #$80
+        sta     tv_open,x
+        bra     @back
+@free:  jsr     to_free
+@fail:  jsr     sb_stop
+        lda     f:tz_bad
+        ora     #$80
+        sta     f:tz_bad
+@back:  stz     t_hide
+        stz     t_lk
+        lda     tz_sh
+        jsr     t_load
+@ret:   jmp     te_ret
+        .assert K_H_VT = $1000, error, "te_open: t_ho, the terminal's number x $1000"
+
+; te_close: (2.13, oodos issue 158) terminal vt_at (1 to K_VTS - 1, open, not shown) closed: its surfaces freed. The
+; kernel's caller holds the card's lock (t_lk).
+te_close:
+        TENTER0
+        lda     f:vt_at
+        beq     @ret
+        cmp     t_ld
+        beq     @ret
+        cmp     #K_VTS
+        bcs     @ret
+        sta     tz_t
+        A16
+        and     #$00FF
+        tax
+        A8
+        lda     tv_open,x
+        bpl     @ret
+        stz     tv_open,x
+        lda     t_ld
+        sta     tz_sh
+        lda     tz_t
+        jsr     t_load
+        lda     #$80
+        sta     t_hide
+        sta     t_lk
+        jsr     sb_go
+        jsr     to_free
+        jsr     sb_stop
+        stz     t_hide
+        stz     t_lk
+        lda     tz_sh
+        jsr     t_load
+@ret:   jmp     te_ret
+
+; to_free: (te_open's, te_close's) the loaded terminal's surfaces freed: its first and second screens' (both of each's
+; handles), its ring and its arrow. The card in use (sb_go). A8 XY16; A, X and Y changed.
+to_free:
+        .a8
+        .i16
+        ldy     #0
+:       A16
+        lda     to_hs,y
+        clc
+        adc     t_ho
+        tax
+        A8
+        phy
+        lda     #DP_MEM_FREE
+        KCALL   kt_vd_hcmd
+        ply
+        iny
+        iny
+        cpy     #to_hn * 2
+        bcc     :-
+        rts
+to_hs:  .word   K_H_TEXT, K_H_TEXT2, K_H_ALT, K_H_ALT2, K_H_HIST, K_H_PUSER
+to_hn   = (* - to_hs) / 2
 
 ; te_cells: (2.12, CON_CELLS) the block at [cw_p] (CCB_: console.s's con_cells checked its length, and that the screen
 ; is the console's): its rectangle of cells copied from its buffer to the screen, what falls past the screen's edges
@@ -411,6 +840,7 @@ sb_init:
         sta     sb_w
         A8
         ldx     #K_H_HIST
+        jsr     t_xho                  ; ((2.13, oodos issue 158) the terminal's)
         ldy     #SB_ROWS
         lda     #DP_MA_CLEAR
         jsr     sb_salloc
@@ -1322,7 +1752,7 @@ scr_lf:
         lda     #0
 :       sta     sc_top                 ;   the surface's next row at the top,
         jsr     scr_clear_row          ;   the old top row, now the bottom, cleared
-        lda     f:vd_owner             ;   ((2.13, oodos issue 95) a program holding the display: VID_CLOSE's
+        jsr     t_owned                ;   ((2.13, oodos issue 95) a program holding the display: VID_CLOSE's
         bne     @view                  ;   con_regs writes VSCROLL from sc_top then)
         A16
         lda     sb_back
@@ -1664,25 +2094,53 @@ c_ech:  stz     t_wrap
 t_other:
         .a16
         lda     t_th
+        sec                            ; ((2.13, oodos issue 158) the terminal's handles: terminal 0's + t_ho)
+        sbc     t_ho
         cmp     #K_H_TEXT
         bne     :+
         lda     #K_H_TEXT2
-        rts
+        bra     @ho
 :       cmp     #K_H_ALT
         bne     :+
         lda     #K_H_ALT2
-        rts
+        bra     @ho
 :       cmp     #K_H_ALT2
         bne     :+
         lda     #K_H_ALT
-        rts
+        bra     @ho
 :       lda     #K_H_TEXT
+@ho:    clc
+        adc     t_ho
         rts
         .a8
 
+; t_xho: (2.13, oodos issue 158) X (a handle of terminal 0's) the terminal's: X + t_ho. Any widths, XY16; A and the
+; flags kept.
+t_xho:
+        php
+        rep     #$20
+        .a16
+        pha
+        txa
+        clc
+        adc     t_ho
+        tax
+        pla
+        plp
+        rts
+        .a8
+
+; t_owned: (2.13, oodos issue 158) A (8 bits) not 0, and Z clear, if the card's registers aren't the terminal's to
+; write: a program holds the display (vd_owner), or the terminal loaded isn't the one shown (t_hide). A8.
+t_owned:
+        .a8
+        lda     f:vd_owner
+        ora     t_hide
+        rts
+
 ; t_show0: layer 0 shows the screen (t_th from its row sc_top), unless a program holds the display. A and Y changed.
 t_show0:
-        lda     f:vd_owner
+        jsr     t_owned
         bne     :+
         A16
         lda     t_th
@@ -1710,17 +2168,20 @@ t_alth:
 :       A8
         jsr     sb_go
         ldx     #K_H_ALT               ; (one a refused free left: freed now)
+        jsr     t_xho                  ; ((2.13, oodos issue 158) the terminal's)
         lda     #DP_MEM_FREE
         KCALL   kt_vd_hcmd
         A16
-        lda     #K_H_ALT
+        lda     #K_H_ALT               ; (vd_hcmd changes X)
+        clc
+        adc     t_ho
         sta     tz_nh
         lda     t_nrow
         sta     tz_r
         lda     t_pitch
         sta     sb_w
         A8
-        ldx     #K_H_ALT
+        ldx     tz_nh
         ldy     t_nrow
         lda     #DP_MA_MAPPABLE
         jsr     sb_salloc
@@ -1741,7 +2202,7 @@ t_alth:
         sta     sc_cells,x
         dex
         bpl     @back
-        ldx     #K_H_ALT
+        ldx     tz_nh
         lda     #DP_MEM_FREE
         KCALL   kt_vd_hcmd
         bra     @stop
@@ -1752,7 +2213,7 @@ t_alth:
         sta     m_ncol
         lda     t_nrow
         sta     m_nrow
-        lda     #K_H_ALT
+        lda     tz_nh
         sta     t_th
         sta     f:sc_th
         A8
@@ -1894,6 +2355,8 @@ scr_hide:
 scr_show:
         pha
         bit     t_shown
+        bmi     scr_r
+        bit     t_hide                 ; ((2.13, oodos issue 158) a terminal not shown: its cursor not either)
         bmi     scr_r
         jsr     c_spr
         bcs     @spr
@@ -2078,6 +2541,8 @@ t_size0:
 t_mkoff:
         phx
         A16
+        lda     t_pitch
+        sta     t_offp
         ldx     #0
         lda     #0
 :       sta     t_off,x
@@ -2213,10 +2678,12 @@ sb_can:
         bpl     @no
         bit     sc_on
         bpl     @no
+        bit     t_lk                   ; ((2.13, oodos issue 158) the card's lock the kernel's caller's)
+        bmi     @yes
         lda     f:vd_lk + SL_OWN
         ora     f:vd_lk + SL_OWN + 1
         bne     @no
-        plp
+@yes:   plp
         clc
         rts
 @no:    plp
@@ -2343,6 +2810,8 @@ sb_put:
         lda     sb_v
         sta     sb_sr
         lda     #K_H_HIST
+        clc
+        adc     t_ho
         sta     sb_dh
         lda     sb_head
         sta     sb_dr
@@ -2396,6 +2865,8 @@ sb_fill:
         .a16
         .i16
         lda     #K_H_HIST
+        clc
+        adc     t_ho
         sta     f:dp_cmd + DP_CR_ARGS    ; +0-1 the surface,
         lda     t_pitch
         sta     f:dp_cmd + DP_CR_ARGS + 2 ; +2-3 x,
@@ -2444,6 +2915,8 @@ sb_show:
         cmp     sb_n
         bcs     @scr
         lda     #K_H_HIST              ; a line kept: no further than the last kept,
+        clc
+        adc     t_ho
         sta     sb_sh
         lda     sb_n
         sec
@@ -2881,8 +3354,17 @@ p_go:
         ldy     #CPB_SHAPE
         lda     [cw_p],y
         A8
+        bit     t_hide                 ; ((2.13, oodos issue 158) a terminal not shown: its shape kept, for te_show)
+        bpl     :+
+        sta     p_on
+        stz     p_ctl
+        rts
+:       cmp     #0
         beq     p_hide
         sta     p_on
+; p_redo: (2.13, oodos issue 158; te_show's) the pointer shown in p_on's shape (not 0) at p_x, p_y. A8 XY16; A, X and
+; Y changed.
+p_redo: .a8
         bit     h_ptr                  ; (2.13, oodos issue 140) the card's own pointer
         bpl     :+
         jmp     hp_go
@@ -2900,7 +3382,7 @@ p_go:
 ; while looking back. A8 XY16; A and Y changed.
 p_regs:
         .a8
-        lda     f:vd_owner
+        jsr     t_owned
         bne     @ret
         bit     p_made
         bpl     @ret
@@ -2938,6 +3420,8 @@ p_hide:
         .a8
         stz     p_on
         stz     p_ctl
+        bit     t_hide                 ; ((2.13, oodos issue 158) a terminal not shown: nothing on the card)
+        bmi     @ret
         bit     h_ptr
         bpl     :+
         lda     #0
@@ -2958,6 +3442,8 @@ p_hide:
 ; it. A8 XY16; A, X and Y changed.
 p_free:
         .a8
+        bit     t_hide                 ; ((2.13, oodos issue 158) the shown terminal's to free)
+        bmi     @ret
         bit     p_made
         bpl     @ret
         jsr     sb_can
@@ -2972,7 +3458,7 @@ p_free:
         stz     p_made
         lda     #$FF
         sta     c_ks
-        lda     f:vd_owner
+        jsr     t_owned
         bne     :+
         jsr     t_ctl0
         ldy     #VIDEO_CTRL - VIDEO
@@ -3188,6 +3674,8 @@ c_off:
         php
         sep     #$20
         .a8
+        bit     t_hide                 ; ((2.13, oodos issue 158) the table the shown terminal's)
+        bmi     :+
         bit     p_made
         bpl     :+
         jsr     p_at
@@ -3516,9 +4004,11 @@ h_init:
 h_set:
         .a8
         .i16
+        bit     t_hide                 ; ((2.13, oodos issue 158) a terminal not shown: neither)
+        bmi     @h
         sta     f:vd_hw,x
         pha
-        lda     f:vd_owner
+        jsr     t_owned
         bne     @r
         A16
         lda     f:hw_regs,x
@@ -3528,7 +4018,7 @@ h_set:
         lda     1,s
         sta     [vb],y
 @r:     pla
-        rts
+@h:     rts
 
 ; h_set2: A (16 bits) into vd_hw's bytes X and X + 1 (h_set), the low byte first: a 16-bit register takes its value
 ; when its high byte is written. A16 in, A8 out; X one more, Y changed.
@@ -3654,6 +4144,8 @@ hp_go:
         jsr     h_set
         A16
         lda     #K_H_PUSER
+        clc
+        adc     t_ho
         bra     @img
 @card:  .a8
         lda     #0                     ; (the card's arrow has its own hotspot, its tip)
@@ -3729,6 +4221,8 @@ hp_make:
 h_free:
         .a8
         .i16
+        bit     t_hide                 ; ((2.13, oodos issue 158) the shown terminal's to free)
+        bmi     @ret
         bit     h_made
         bpl     @ret
         jsr     sb_can
@@ -3847,10 +4341,13 @@ hs_go:
 :       jsr     hs_free
         jsr     sb_go
         ldx     #K_H_PUSER             ; (one left from a refusal freed first)
+        jsr     t_xho
         lda     #DP_MEM_FREE
         KCALL   kt_vd_hcmd
         A16
         lda     #K_H_PUSER
+        clc
+        adc     t_ho
         sta     f:dp_cmd + DP_CR_ARGS
         lda     hs_w
         sta     f:dp_cmd + DP_CR_ARGS + 2
@@ -3867,6 +4364,7 @@ hs_go:
         KCALL   kt_vd_do
         bcs     @nomem
         ldx     #K_H_PUSER
+        jsr     t_xho
         KCALL   kt_vd_host
         bcs     @nomem
         ldy     #PSB_BUF               ; the program's pixels (sc_cur a scratch pointer here: scr_at sets it afresh)
@@ -3932,8 +4430,10 @@ hs_free:
         bpl     @ret
         stz     h_own
         A16
-        lda     f:vd_hw + HP_IMG
-        cmp     #K_H_PUSER
+        lda     #K_H_PUSER
+        clc
+        adc     t_ho
+        cmp     f:vd_hw + HP_IMG
         A8
         bne     :+
         A16
@@ -3945,6 +4445,7 @@ hs_free:
         bcs     @ret
         jsr     sb_go
         ldx     #K_H_PUSER
+        jsr     t_xho
         lda     #DP_MEM_FREE
         KCALL   kt_vd_hcmd
         jsr     sb_stop
@@ -4149,7 +4650,10 @@ tz_go:
         dec     a
         sta     t_sv + 1
 :       jsr     tz_cell
-        ;  The view again, at the new shape (the bar's row cleared: its old width's cells are gone).
+        ;  The view again, at the new shape (the bar's row cleared: its old width's cells are gone): (2.13, oodos
+        ;  issue 158) the shown terminal's, the view being its alone.
+        bit     t_hide
+        bmi     @show
         lda     f:sb_up
         bpl     @show
         ldx     #K_H_VIEW
@@ -4225,7 +4729,7 @@ tz_cell:
 tz_regs:
         .a8
         .i16
-        lda     f:vd_owner
+        jsr     t_owned
         bne     @ret
         ldy     #VIDEO_L0_CELLW - VIDEO
         jsr     t_cregs

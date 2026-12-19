@@ -213,6 +213,15 @@ screen's terminal puts among the foreground program's keys as a terminal sends t
 `CON_CELLS`, `CON_FONT`, `CON_SCREEN`, `CON_POINTER` and `CON_PTRSHAPE` are refused with `E_UNSUPP`, and `CON_SIZE`
 gives 80 x 24 with its cell and font 0, as with no video card. **What stays:** every call's numbers, registers,
 results and errors on the main screen's terminal; the kernel's own messages (the boot's, a fault's report) go to both.
+Extended in 2.13 by the main screen's virtual terminals (oodos#158, the owner's decisions of 2026-12-19), as interface
+9 still: the main screen has four terminals, shown one at a time (Ctrl+Alt+F1 to Ctrl+Alt+F4), each with its own
+cells, scrollback, shell, foreground program and input queue. A program's terminal is still the one it was started
+on, and the console and input calls act on it whether it is shown or not: what it prints goes to its own cells;
+`CON_SIZE` gives the shared size (a font or a mode is every main-screen terminal's); `IN_OPEN` and `IN_CONFIG` from a
+terminal not shown wait until it is shown, and its events come only while it is; `VID_OPEN` from one shows it, and the
+screen goes back to the terminal shown before when the display is given back; switching waits while a program holds
+the display. `CON_FORGET` from COM1's terminal does nothing. **What stays:** every call's numbers, registers, results
+and errors; terminal 1 is the main screen's terminal of before, the one OODOS starts and Startup runs on.
 
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program

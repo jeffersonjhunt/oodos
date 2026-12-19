@@ -783,6 +783,28 @@ kp_wait:
         lda     #WQ_FG
         jmp     os_wait
 
+; k_vtpark: (2.13, oodos issue 158) a call that sets the USB card for its owner (input.s's IN_OPEN, IN_CONFIG), from a
+; main-screen terminal that isn't the one shown: it waits until it is (console.s's vt_kern wakes WQ_FG at each
+; switch), then the call starts again (os_wait); a Break or a kill meanwhile ends it. Any other caller: straight back.
+; A, X and Y kept.
+k_vtpark:
+        .a16
+        .i16
+        pha
+        phx
+        ldx     K_CUR
+        lda     a:PR_TERM,x
+        and     #$00FF
+        cmp     #K_VTS
+        bcs     :+                     ; (COM1's: the calls refuse it)
+        A8
+        cmp     vt_show
+        A16
+        bne     kp_wait
+:       plx
+        pla
+        rts
+
 ; CON_STATUS: A 1 if a key is waiting, else 0. Doesn't wait. (P3) 0 from the background: the keys are the foreground's.
 con_status:
         .a16
@@ -1078,11 +1100,15 @@ prog_end:
         lda     K_PROG                 ; (P6b) a sleep lock still held (the file lock, the console lock; P6c, a card's,
         cmp     fk_own                 ;   the FLOAD lock): every one is dropped before a call returns, and an end is
         beq     @slock                 ;   acted on only there, so the kernel's own bug: said and halted (FK_LOCK)
-        cmp     cl_own                 ; ((2.13, oodos issue 95) each terminal's console lock)
+        ldx     #SL_SIZE * (K_TERMS - 1) ; ((2.13, oodos issues 95 and 158) each terminal's console lock)
+:       cmp     cl_own,x
         beq     @slock
-        cmp     cl_own + SL_SIZE * T_COM1
-        beq     @slock
-        .assert K_TERMS = 2, error, "prog_end: each terminal's console lock"
+        dex
+        dex
+        dex
+        dex
+        bpl     :-
+        .assert SL_SIZE = 4, error, "prog_end: a console lock's 4 bytes"
         cmp     vd_lk
         beq     @slock
         cmp     sn_lk
@@ -1266,7 +1292,7 @@ nmi_k:
         bcc     @later                 ; (the kernel's code, or the idle context's)
         lda     f:K_PROG
         beq     @later
-        cmp     f:k_fg
+        cmp     f:k_fgv                ; ((2.13, oodos issue 158) the shown terminal's)
         beq     @now                   ; (P3) the foreground, in its own code
         lda     3,s                    ; (P3) another program, in its own code with interrupts off: nothing else can
         and     #$0004                 ;   run while it spins so, so Break ends it (hw/future/sched.md, section 11:

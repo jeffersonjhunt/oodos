@@ -462,8 +462,9 @@ static int esc_seq(void)
 /* A line typed into line[]: its length. Backspace (or DEL) takes back the character before the cursor, Delete the one
  * under it; Left, Right, Home, End and Ctrl with Left and Right move; typing inserts, or with Insert overtypes; ^U, ^X
  * or Esc take back the line; ^P and ^N (or Up and Down, with no modifier held) step through the last 10 lines, Page
- * Up and Page Down to the oldest and the newest; ^L clears the screen; ^T says the status; ^C drops the line; Tab
- * completes the last word (tab.c; a second Tab in a row lists the matches). */
+ * Up and Page Down to the oldest and the newest; ^L clears the screen; ^T says the status; ^C drops the line; ^D on
+ * an empty line ends the shell, as EXIT does; Tab completes the last word (tab.c; a second Tab in a row lists the
+ * matches). */
 static unsigned read_line(void)
 {
     unsigned len = 0, pos = 0, back = 0, i, n, old;
@@ -569,6 +570,14 @@ static unsigned read_line(void)
             old = len;
             len = pos = 0;
             redraw(0, 0, old, 0);
+        } else if (c == 4) {                /* (OODOS 2.13, oodos issue 158) ^D on an empty line: the shell ends, as
+                                               EXIT; with anything on the line, nothing */
+            if (len)
+                continue;
+            outnl();
+            sh_exiting = 1;
+            line[0] = 0;
+            return 0;
         } else if (c == 3) {
             go(len, len);
             out("^C");
