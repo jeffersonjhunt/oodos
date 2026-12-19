@@ -106,13 +106,10 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     CHECK(k.find("Time: the tick every 10 ms, the millisecond mirror on\r\n") != std::string::npos);
     CHECK(m.rig.screen_text().find("Time: the tick every 10 ms") != std::string::npos);
 
-    // The process record: the kernel's own, (P3) asleep at its console until a key or the next tick (boot.s's
-    // kc_wait), or running.
+    // The process record: the kernel's own, its fixed fields. Whether it is asleep or running at this moment, and where
+    // its stack pointer is, depend on timing (the owner, 2026-12-18): not checked here.
     const uint32_t procs = label(m, "k_procs");
     const auto word = [&](uint32_t a) { return m.word(a); };
-    const bool asleep = m.rig.peek_physical(procs + PR_STATE) == 4;
-    CHECK((asleep || m.rig.peek_physical(procs + PR_STATE) == 1));
-    CHECK(word(label(m, "k_cur")) == (asleep ? 0 : (procs & 0xFFFF)));
     CHECK(word(procs + PR_LEN) >= PR_NAME + 16);
     CHECK(m.rig.peek_physical(procs + PR_ID) == OWN_KERNEL);
     CHECK(m.rig.peek_physical(procs + PR_FLAGS) & 1);
@@ -126,8 +123,6 @@ TEST(the_banner_says_the_memory_free_the_time_base_and_the_kernels_process)
     std::snprintf(line, sizeof line, "Process 1: OODOS, its stack $%04X-$%04X, its direct page $F900\r\n", stk,
                   stk + 0xFF);
     CHECK(k.find(line) != std::string::npos);
-    const uint16_t s = asleep ? word(procs + PR_SP) : m.rig.regs816().s; // the kernel's thread runs on it
-    CHECK(s >= stk && s < stk + 0x100);
     std::string name;
     for (uint32_t a = procs + PR_NAME; m.rig.peek_physical(a); ++a)
         name += static_cast<char>(m.rig.peek_physical(a));

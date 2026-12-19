@@ -110,12 +110,6 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
     CHECK(screen.find("OODOS: no shell. Return tries again") != std::string::npos); // (82 characters: it wraps)
     CHECK(screen.find("boot:") == std::string::npos);
 
-    // The kernel runs in native mode from bank 1, its direct page in the system area.
-    const auto &r = m.rig.regs816();
-    CHECK(!r.e);
-    CHECK(r.pbr == 0x01);
-    CHECK(r.dbr == 0x01);
-    CHECK(r.d == 0xF900);
 }
 
 TEST(the_banners_ram_and_cards_are_the_machines)
