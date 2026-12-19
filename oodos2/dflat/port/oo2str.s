@@ -1,7 +1,8 @@
 ; oo2str.s: D-Flat on the OO-2 (hw/future/dflat.md). A faster strlen and strncpy for D-Flat and the programs on it,
 ; two of D-Flat's own inner loops (a line's length less its colour codes, and its characters made into cells), and a
 ; text's lines with CR LF for a program writing them to a file (EDIT's save), and a line's hash and a line compared with
-; another, for comparing two texts (compare.c, hw/future/dflat-compare.md).
+; another, for comparing two texts (compare.c, hw/future/dflat-compare.md), and a run of words each moved by the same
+; amount (an edit box's line offsets).
 ;
 ; Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
 ;
@@ -21,7 +22,7 @@
         .i16
 
         .export _dfp_strlen, _dfp_strncpy, _dfp_linelength, _dfp_cells, _dfp_crlf
-        .export _dfp_linehash, _dfp_lineeq
+        .export _dfp_linehash, _dfp_lineeq, _dfp_addwords, _dfp_plainlen
         .forceimport __oocc_model_large ; 24-bit pointers: the large model's
 
 r0      = $00                   ; scratch, through D
@@ -106,42 +107,103 @@ _dfp_linelength:
         txa
         rtl
 
+; int dfp_plainlen(const char *s, unsigned max): s in A and X, max at 4,s; s's characters up to its LF, its 0 or max of
+; them, or -1 if a colour code (174 or 175) is among them. (oodos#142) A text box's line, to be painted straight from
+; the text when it is plain (textbox.c's WriteTextLine): some 27 cycles a character.
+_dfp_plainlen:
+        sta     r0
+        stx     r0+2
+        lda     4,s
+        sta     r1              ; max
+        ldy     #0
+        sep     #$20
+        .a8
+@next:  cpy     r1
+        beq     @end
+        lda     [r0],y
+        beq     @end
+        cmp     #10
+        beq     @end
+        cmp     #174
+        bcs     @high
+@ok:    iny
+        bra     @next
+@high:  cmp     #176
+        bcs     @ok
+        rep     #$20            ; a colour code
+        .a16
+        lda     #$FFFF
+        rtl
+@end:   rep     #$20
+        .a16
+        tya
+        rtl
+
 ; int dfp_cells(int *ln, const unsigned char *s, int attr): ln in A and X, s at 4,s, attr at 8,s; video.c's wputs's
 ; line: s's characters as cells at ln, each the character or'ed with attr (the colour, in the high byte), a 137 or 140
 ; (D-Flat's tab and form feed marks) as a space, up to s's 0 or a colour code (174 or 175), which is left for wputs. The
-; cells written returned.
+; cells written returned. (oodos#144) The four are all 137 or more, so a character below that (all of plain text) is
+; told from them by one compare, and the cell stored by its index: 42 cycles a cell, where four compares and the cells'
+; pointer moved by an add took 63.
 _dfp_cells:
         sta     r0              ; ln
         stx     r0+2
         lda     4,s
-        sta     r1              ; s
+        sta     r1              ; s, moved on a character at a time (a string never crosses a bank)
         lda     6,s
         sta     r1+2
         lda     8,s
         sta     r2              ; attr
-        ldy     #0
-@next:  lda     [r1],y
+        ldy     #0              ; the next cell's offset
+@next:  lda     [r1]
         and     #$00FF
         beq     @end
+        cmp     #137
+        bcs     @high
+@put:   ora     r2
+        sta     [r0],y
+        inc     r1
+        iny
+        iny
+        bra     @next
+@high:  beq     @space          ; 137
+        cmp     #140
+        beq     @space
         cmp     #174
         beq     @end
         cmp     #175
-        beq     @end
-        cmp     #137
-        beq     @space
-        cmp     #140
         bne     @put
-@space: lda     #' '
-@put:   ora     r2
-        sta     [r0]
-        lda     r0
-        clc
-        adc     #2
-        sta     r0
-        iny
-        bra     @next
 @end:   tya
+        lsr     a
         rtl
+@space: lda     #' '
+        bra     @put
+
+; void dfp_addwords(unsigned *p, unsigned n, int v): p in A and X, n at 4,s, v at 6,s; v added to each of the n words
+; at p. (oodos#146) editbox.c's ModTextPointers: every later line's offset moved by each key typed or taken away, 600
+; of them at the top of a 600-line file. 31 cycles a word, where its loop in C was some 90. Y runs over 64 KB into the
+; next bank, for an array of any length.
+_dfp_addwords:
+        sta     r0              ; p
+        stx     r0+2
+        lda     6,s
+        sta     r1              ; v
+        lda     4,s
+        beq     @end
+        tax                     ; the words left
+        ldy     #0
+@next:  lda     [r0],y
+        clc
+        adc     r1
+        sta     [r0],y
+        iny
+        iny
+        beq     @bank
+@more:  dex
+        bne     @next
+@end:   rtl
+@bank:  inc     r0+2            ; (past 64 KB: the next bank's)
+        bra     @more
 
 ; unsigned long dfp_crlf(char *dst, const char *src, unsigned room): dst in A and X, src at 4,s, room at 8,s (2 or
 ; more); a text's lines as a file holds them: src's characters copied to dst, each LF as CR LF, up to src's 0 or until

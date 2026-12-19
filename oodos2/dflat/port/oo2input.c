@@ -286,9 +286,32 @@ void set_mousetravel(int minx, int maxx, int miny, int maxy)
 
 /* ---- the events ---- */
 
-#define EVQ 16
+/* (oodos#147) The port's own queue of the input device's events, read from OODOS's at every pass, as many as there are
+ * and room for, and passed to D-Flat from here. OODOS's queue holds 64 events (IN_QUEUE), and D-Flat comes for more
+ * only between one event's work and the next: a key typed at the top of a long file takes EDIT some 70 ms, and keys
+ * typed faster than that (four events a shifted letter) once filled OODOS's queue and were lost. Now OODOS's holds only
+ * what comes during one key's work, and the rest wait here. ev_at (taken) and ev_n (put) count up; EVQ is a power of
+ * 2. */
+#define EVQ 128
 static struct in_event evq[EVQ];
 static unsigned ev_at, ev_n;
+
+/* OODOS's events read into the port's queue, as many as it has room for. */
+static void ev_fill(void)
+{
+    unsigned done, at, room;
+
+    while ((room = EVQ - (ev_n - ev_at)) != 0) {
+        at = ev_n % EVQ;
+        if (room > EVQ - at)
+            room = EVQ - at;                /* (up to the ring's end; the rest by the next read) */
+        if (in_read(&evq[at], room, 0, &done) || done == 0)
+            break;
+        ev_n += done;
+        if (done < room)
+            break;
+    }
+}
 
 /* The mouse's bounds the screen's pixels, the terminal's cells' (in_config). */
 static void mouse_bounds(void)
@@ -350,25 +373,26 @@ void dfp_input_close(void)
 
 /* The input device's events taken in, in order, up to and including the first that changes the mouse's buttons or
  * the modifiers: D-Flat looks at the buttons and the shift flags once a pass, so each change is seen in its own. The
- * rest wait for the next pass. */
+ * rest wait for the next pass, in the port's queue (OODOS's emptied into it first). */
 void dfp_poll(void)
 {
-    unsigned done;
-
     if (opened) {
+        ev_fill();
         for (;;) {
             const struct in_event *e;
 
             if (ev_at == ev_n) {
-                ev_at = ev_n = 0;
-                if (in_read(evq, EVQ, 0, &done) || done == 0)
+                ev_fill();
+                if (ev_at == ev_n)
                     break;
-                ev_n = done;
             }
-            e = &evq[ev_at];
+            e = &evq[ev_at % EVQ];
             /* Keys still queued go to D-Flat before a change of the modifiers is taken: D-Flat reads the modifiers
              * (getshift) with each key, so a key typed before Alt went down must not be read with Alt down. */
             if (e->kind == IEK_KEY && e->mods != mods && kq_in != kq_out)
+                break;
+            /* (oodos#147) nor a key past the room in the keys' queue: it waits for the next pass */
+            if (e->kind == IEK_KEY && kq_in - kq_out >= KEYQ)
                 break;
             ev_at++;
             if (e->kind == IEK_KEY) {

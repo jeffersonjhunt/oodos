@@ -83,6 +83,135 @@ void PutVideoChar(int x, int y, int c)
     }
 }
 
+#ifdef OODOS2
+/* (the OO-2's port, oodos#143) CharInView's rectangles kept for one window
+   while its frame is drawn a character at a time (window.c's RepaintBorder):
+   whether its ancestors are all shown, the client rectangles of those it is
+   clipped to, and the later windows' rectangles, each clipped as CharInView
+   clips it. They were found again for every character, some four
+   ClientRects each. Nothing moves or hides a window while a frame is drawn,
+   so each character's answer is the same. */
+#define VC_MAX 16
+static WINDOW vc_wnd;			/* the window kept for, or NULL */
+static BOOL vc_shown;			/* it and its ancestors (clipped to) shown */
+static BOOL vc_all;				/* and nothing hides any of the window */
+static int vc_l, vc_t, vc_r, vc_b;	/* its ancestors' client rectangles' common part */
+static int vc_n;				/* the later windows' rectangles: */
+static int vc_ol[VC_MAX], vc_ot[VC_MAX], vc_or[VC_MAX], vc_ob[VC_MAX];
+static int vc_wl, vc_wt, vc_wr, vc_wb;	/* the window and its shadow, */
+static unsigned vc_ww, vc_wh;	/* less 1 wide and high */
+
+/* Kept for wnd (TRUE), until EndView; FALSE if they are kept for another
+   already, or there are more than VC_MAX later windows: CharInView as
+   ever. */
+BOOL BeginView(WINDOW wnd)
+{
+	WINDOW nwnd, pwnd;
+	RECT rc;
+	int i;
+
+	if (vc_wnd != NULL)
+		return FALSE;
+	vc_n = 0;
+	vc_l = vc_t = -0x7fff;
+	vc_r = vc_b = 0x7fff;
+	vc_shown = TestAttribute(wnd, VISIBLE) != 0;
+    if (vc_shown && !TestAttribute(wnd, NOCLIP))    {
+        WINDOW wnd1 = GetParent(wnd);
+        while (wnd1 != NULL)    {
+			if (!TestAttribute(wnd1, VISIBLE))	{
+				vc_shown = FALSE;
+				break;
+			}
+			rc = ClientRect(wnd1);
+			if (RectLeft(rc) > vc_l)
+				vc_l = RectLeft(rc);
+			if (RectTop(rc) > vc_t)
+				vc_t = RectTop(rc);
+			if (RectRight(rc) < vc_r)
+				vc_r = RectRight(rc);
+			if (RectBottom(rc) < vc_b)
+				vc_b = RectBottom(rc);
+            wnd1 = GetParent(wnd1);
+        }
+    }
+	for (nwnd = NextWindow(wnd); vc_shown && nwnd != NULL;
+			nwnd = NextWindow(nwnd))	{
+		if (isHidden(nwnd))
+			continue;
+		rc = WindowRect(nwnd);
+		if (TestAttribute(nwnd, SHADOW))    {
+			RectBottom(rc)++;
+			RectRight(rc)++;
+		}
+		if (!TestAttribute(nwnd, NOCLIP))	{
+			pwnd = nwnd;
+			while (GetParent(pwnd))	{
+				pwnd = GetParent(pwnd);
+				rc = subRectangle(rc, ClientRect(pwnd));
+			}
+		}
+		if (vc_n == VC_MAX)
+			return FALSE;
+		vc_ol[vc_n] = RectLeft(rc);
+		vc_ot[vc_n] = RectTop(rc);
+		vc_or[vc_n] = RectRight(rc);
+		vc_ob[vc_n] = RectBottom(rc);
+		vc_n++;
+	}
+	/* the window with its shadow, a column and a row more: all of it in
+	   the common part and none of it under a later window, each of its
+	   characters is in view if it is on the screen */
+	vc_wl = GetLeft(wnd);
+	vc_wt = GetTop(wnd);
+	vc_wr = GetRight(wnd)+1;
+	vc_wb = GetBottom(wnd)+1;
+	vc_ww = vc_wr - vc_wl;
+	vc_wh = vc_wb - vc_wt;
+	vc_all = vc_shown && vc_wl >= vc_l && vc_wr <= vc_r &&
+				vc_wt >= vc_t && vc_wb <= vc_b;
+	for (i = 0; vc_all && i < vc_n; i++)
+		if (vc_ol[i] <= vc_wr && vc_or[i] >= vc_wl &&
+				vc_ot[i] <= vc_wb && vc_ob[i] >= vc_wt)
+			vc_all = FALSE;
+	vc_wnd = wnd;
+	return TRUE;
+}
+
+void EndView(void)
+{
+	vc_wnd = NULL;
+}
+
+/* CharInView: by what BeginView kept for the window, or as ever
+   (CharInView1, D-Flat's own) */
+static BOOL CharInView1(WINDOW wnd, int x, int y);
+
+BOOL CharInView(WINDOW wnd, int x, int y)
+{
+	int x1, y1, i;
+
+	if (wnd != vc_wnd)
+		return CharInView1(wnd, x, y);
+	if (!vc_shown)
+		return FALSE;
+	x1 = GetLeft(wnd)+x;
+	y1 = GetTop(wnd)+y;
+	if (!vc_all || (unsigned) (x1 - vc_wl) > vc_ww ||
+			(unsigned) (y1 - vc_wt) > vc_wh)	{
+		if (x1 < vc_l || x1 > vc_r || y1 < vc_t || y1 > vc_b)
+			return FALSE;
+		for (i = 0; i < vc_n; i++)
+			if (x1 >= vc_ol[i] && x1 <= vc_or[i] &&
+					y1 >= vc_ot[i] && y1 <= vc_ob[i])
+				return FALSE;
+	}
+	return (x1 < SCREENWIDTH && y1 < SCREENHEIGHT);
+}
+#define CharInView CharInView1
+static
+#endif
+
 BOOL CharInView(WINDOW wnd, int x, int y)
 {
 	WINDOW nwnd = NextWindow(wnd);
@@ -125,6 +254,9 @@ BOOL CharInView(WINDOW wnd, int x, int y)
 	}
     return (x1 < SCREENWIDTH && y1 < SCREENHEIGHT);
 }
+#ifdef OODOS2
+#undef CharInView
+#endif
 
 #ifdef OODOS2
 /* (the OO-2's port) CharInView for a run of n characters of one row at once:

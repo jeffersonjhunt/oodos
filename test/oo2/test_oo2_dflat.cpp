@@ -3612,6 +3612,32 @@ TEST(edit_loads_and_saves_back_whole_a_file_of_up_to_64000_bytes)
     }
 }
 
+// (oodos#147) Guards keys typed fast into a long file all arriving. At the top of a 600-line file of some 40 KB, each
+// key takes EDIT longer than the gap to the next at the test API's pace (a change every 8 ms, some 60 characters a
+// second): the P6 profile's line (oocc#88), 52 characters and Enter, typed at once, lost 4 of the 53. Typed so here,
+// the line and Enter all arrive, in order: the line is the file's first, the old first line under it.
+TEST(edit_takes_every_key_typed_fast_at_the_top_of_a_long_file)
+{
+    const std::string line = "Typed by the profile, a line at the top of the file.";
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/long600.txt", first, status, "Line 1 of 600,");
+    const unsigned long t = m.now();
+    REQUIRE(m.rig.type_usb(keys(line + "\r")));
+    const bool all = m.wait([&] {
+        return m.row(first + 1).find("Line 1 of 600,") != std::string::npos &&
+               m.row(status).find("Line:    2  Col:   1") != std::string::npos;
+    }, 20000);
+    m.rig.run_for(ms(500));
+    m.took("53 keys typed at once, to the last shown", t);
+    if (!all || m.row(first).find(line) == std::string::npos)
+        m.dump();
+    CHECK(all);
+    CHECK(m.row(first).find(line) != std::string::npos);
+    CHECK(m.row(first + 1).find("Line 1 of 600,") != std::string::npos);
+    edit_quit(m, true);
+}
+
 // Guards EDIT refusing, and saying so, a file it can't hold whole: one of 64,001 bytes, by its size; and one of
 // 43,000 bytes whose tabs, expanded, make it more than its window holds (65,000 bytes), which before OODOS 2.8 it cut
 // short or left empty, saying nothing. Neither is left open in a window to be saved over; the files stay as they were.

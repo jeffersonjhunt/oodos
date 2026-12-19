@@ -245,6 +245,10 @@ void ReFocus(WINDOW);
 void SkipApplicationControls(void);
 
 BOOL CharInView(WINDOW, int, int);
+#ifdef OODOS2
+BOOL BeginView(WINDOW);         /* (oodos#143, video.c) CharInView's rectangles kept for a window, */
+void EndView(void);             /* while its frame is drawn */
+#endif
 void CreatePath(char *, char *, int, int);
 #define SwapVideoBuffer(wnd, ish, fh) swapvideo(wnd, wnd->videosave, ish, fh)
 int LineLength(char *);
