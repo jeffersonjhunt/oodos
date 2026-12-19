@@ -284,6 +284,22 @@ TEST(the_card_is_exclusive_and_the_calls_refuse_what_they_should)
     m.card_back();
 }
 
+TEST(a_program_holds_snd_objects_at_once_and_the_next_load_is_e_full)
+{
+    // (2.13, oodos#150) The objects' table is OODOS's, not the card's store: SNDT many loads small samples until one is
+    // refused. SND_OBJECTS of them load, their handles SND_OBJ_FIRST up, and the next is E_FULL; the close frees them.
+    Apps m;
+    command(m, "SNDT many");
+    REQUIRE(m.until("sndt: many done\r\n", 60000));
+    const std::string &o = m.out;
+    CHECK(has(o, "sndt: many loaded " + n(SND_OBJECTS)));
+    CHECK(has(o, "sndt: many first " + n(SND_OBJ_FIRST)));
+    CHECK(has(o, "sndt: many last " + n(SND_OBJ_FIRST + SND_OBJECTS - 1)));
+    CHECK(has(o, "sndt: many refused " + n(E_FULL)));
+    REQUIRE(prompt(m));
+    m.card_back();
+}
+
 // ---- the card put back, however the program ends -------------------------------------------------------------------
 
 namespace

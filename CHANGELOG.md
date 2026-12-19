@@ -5,6 +5,10 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **256 sound objects at once** (oodos#150): a program holding the sound card may have 256 loads and streams at once,
+  handles `$0100`-`$01FF`, where it had 32 (`E_FULL` past them, with the card's store nearly empty). The limit was
+  OODOS's table, not the card's 8 MB store. For programs: `SND_OBJECTS` is 256, and the sound group's interface is 3.
+
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
 Screen modes and `MODE`, with 800 x 600; the screen's size following its font; EDIT, HELP and Basic's editor on the
