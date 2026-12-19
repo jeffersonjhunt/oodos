@@ -622,6 +622,21 @@ static char *GetTextLine(WINDOW wnd, int selection)
     return line;
 }
 
+#ifdef OODOS2
+/* (oodos#142) a marked block is on line y: WriteTextLine puts its colour
+   codes in the line */
+static BOOL BlockOnLine(WINDOW wnd, int y)
+{
+    int b = wnd->BlkBegLine, e = wnd->BlkEndLine;
+
+    if (!TextBlockMarked(wnd))
+        return FALSE;
+    if (b > e)
+        swap(b, e);
+    return y >= b && y <= e;
+}
+#endif
+
 /* ------- write a line of text to a textbox window ------- */
 void WriteTextLine(WINDOW wnd, RECT *rcc, int y, BOOL reverse)
 {
@@ -657,6 +672,43 @@ void WriteTextLine(WINDOW wnd, RECT *rcc, int y, BOOL reverse)
     if (y-wnd->wtop<RectTop(rc) || y-wnd->wtop>RectBottom(rc))
         return;
 
+#ifdef OODOS2
+    /* (the OO-2's port, oodos#142) a plain line painted straight from the
+       text: one with no colour code in it, not hidden (protect) and with no
+       marked block on it, which is nearly every line. What follows did it
+       by a copy in a new block of the heap (GetTextLine), its length
+       measured twice and the block freed again. The same cells: the line's
+       characters from its left margin and the rectangle's left, up to the
+       rectangle's width, padded with spaces. */
+    if (!wnd->protect && !BlockOnLine(wnd, y))    {
+        char *tp = TextLine(wnd, y);
+        int ll = dfp_plainlen(tp, wnd->SoftWrap ?
+                    (unsigned) SoftRowShown(wnd, y) : 0xffffu);
+        if (ll >= 0)    {
+            int start = wnd->wleft + RectLeft(rc);
+            int wd = RectWidth(rc);
+            len = ll > start ? min(ll - start, wd) : 0;
+            if (len > 0)
+                memcpy(line, tp + start, len);
+            while (len < wd)
+                line[len++] = ' ';
+            line[len] = '\0';
+            if (reverse)
+                SetReverseColor(wnd);
+            else    {
+                SetStandardColor(wnd);
+                if (CompareOn)
+                    CompareLineColor(wnd, y);
+            }
+            writeline(wnd, line,
+                        RectLeft(rc)+BorderAdj(wnd),
+                            y-wnd->wtop+TopBorderAdj(wnd), FALSE);
+            if (wnd->SoftWrap)
+                SoftMark(wnd, y);
+            return;
+        }
+    }
+#endif
     /* --- get the text and length of the text line --- */
     lp = svlp = GetTextLine(wnd, y);
     if (svlp == NULL)

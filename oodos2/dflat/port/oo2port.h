@@ -95,6 +95,8 @@ unsigned long dfp_crlf(char *dst, const char *src, unsigned room);
    (case left out): its 16-bit hash, and whether it is the same as another (compare.c) */
 unsigned dfp_linehash(const char *s, unsigned flags);
 int dfp_lineeq(const char *p, const char *q, unsigned flags);
+/* (oodos#142) s's characters up to its LF, its 0 or max of them, or -1 if a colour code (174, 175) is among them */
+int dfp_plainlen(const char *s, unsigned max);
 /* (oodos#146) v added to each of the n words at p (editbox.c's ModTextPointers: a text's line offsets moved) */
 void dfp_addwords(unsigned *p, unsigned n, int v);
 #define strlen(s)          dfp_strlen(s)

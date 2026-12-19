@@ -22,7 +22,7 @@
         .i16
 
         .export _dfp_strlen, _dfp_strncpy, _dfp_linelength, _dfp_cells, _dfp_crlf
-        .export _dfp_linehash, _dfp_lineeq, _dfp_addwords
+        .export _dfp_linehash, _dfp_lineeq, _dfp_addwords, _dfp_plainlen
         .forceimport __oocc_model_large ; 24-bit pointers: the large model's
 
 r0      = $00                   ; scratch, through D
@@ -105,6 +105,38 @@ _dfp_linelength:
 @end:   rep     #$20
         .a16
         txa
+        rtl
+
+; int dfp_plainlen(const char *s, unsigned max): s in A and X, max at 4,s; s's characters up to its LF, its 0 or max of
+; them, or -1 if a colour code (174 or 175) is among them. (oodos#142) A text box's line, to be painted straight from
+; the text when it is plain (textbox.c's WriteTextLine): some 27 cycles a character.
+_dfp_plainlen:
+        sta     r0
+        stx     r0+2
+        lda     4,s
+        sta     r1              ; max
+        ldy     #0
+        sep     #$20
+        .a8
+@next:  cpy     r1
+        beq     @end
+        lda     [r0],y
+        beq     @end
+        cmp     #10
+        beq     @end
+        cmp     #174
+        bcs     @high
+@ok:    iny
+        bra     @next
+@high:  cmp     #176
+        bcs     @ok
+        rep     #$20            ; a colour code
+        .a16
+        lda     #$FFFF
+        rtl
+@end:   rep     #$20
+        .a16
+        tya
         rtl
 
 ; int dfp_cells(int *ln, const unsigned char *s, int attr): ln in A and X, s at 4,s, attr at 8,s; video.c's wputs's
