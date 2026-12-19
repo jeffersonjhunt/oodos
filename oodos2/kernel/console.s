@@ -21,6 +21,12 @@
 ; waits, the calls, COM1's driver (every byte still goes there unchanged), the scrollback's asking (kbd.s), and the
 ; plain console (scr_putc below), which draws the boot's lines before TERM.BIN is loaded and a fault's report.
 ;
+; (2.13, oodos issue 132) COM1 is sent what goes to the terminal's first screen, the console's own text, and not what a
+; program draws on its second (ESC [ ? 1049 h, oodos issue 94: EDIT's, HELP's, Basic's): those bytes, and the
+; sequences that move between the screens, aren't COM1's. A console write's line goes to the screen first, TERM.BIN
+; flagging each byte (term.s's t_c1x), then to COM1 without the flagged; k_putc's byte isn't sent while the second
+; screen is shown. While the screen isn't the console's (sc_on) or before TERM.BIN, COM1 is sent everything, as before.
+;
 ; (P6b: hw/future/p6.md, sections 2 and 3) COM1's output goes through a transmit ring of C1_RING bytes in bank 2
 ; (FARBSS), emptied by the serial card's handler (kbd.s's ser_irq, ID 6, calling c1_tx) on COM1's THR-empty interrupt,
 ; which is on only while the ring holds bytes. k_putc has two ways: queued, from a process inside the kernel (the
@@ -94,8 +100,8 @@ c1_want:        .res    2              ;   the free bytes the console lock's hol
 cl_own:         .res    2              ; (P6b) the console lock (SL_OWN): a sleep lock, WQ_CON
 cl_n:           .res    2              ;   (SL_N)
 c_b:            .res    1              ; k_putc's byte for COM1
-c_inl:          .res    1              ; bit 7: a console write's line being copied: a BEL is counted, not rung
-c_bel:          .res    1              ;   the bells counted, rung once the lock is dropped
+c_bel:          .res    1              ; a console write's line's bells counted (cw_copy), rung once the lock is dropped
+c_skip:         .res    1              ; (2.13, oodos issue 132) bit 7: cw_copy's line went to TERM.BIN (its t_c1x)
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
 c_noscr:        .res    1              ; (2.8) bit 7: k_putc's bytes to COM1 alone (CON_CLEAR's sequence)
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
@@ -163,26 +169,19 @@ con_init:
         rts
 
 ; --- printing ------------------------------------------------------------------------------------------------------
-; k_putc: A to COM1 and, once it is up, the screen; BEL rings the sound card's bell (S12c; P6b: counted instead in a
-; console write's line, rung when its lock is dropped). (P6b) COM1 the queued way or the polled (above). A 8 bits; A,
-; X and Y kept.
+; k_putc: A to COM1 (but (2.13, oodos issue 132) not while the terminal shows its second screen: c_alt) and, once it
+; is up, the screen; BEL rings the sound card's bell (S12c). A 8 bits; A, X and Y kept.
 k_putc:
         pha
         phx
-        sta     c_b
-        jsr     c_canq
-        bcc     @poll
-        jsr     c_put
-        bra     @bel
-@poll:  jsr     c_poll
+        jsr     c_alt
+        bcs     @bel
+        lda     3,s
+        jsr     c_out
 @bel:   lda     3,s
         cmp     #$07                   ; (S12c) BEL: the sound card's bell too, as 1.x's (sound.s)
         bne     @scr
-        bit     c_inl
-        bpl     :+
-        inc     c_bel                  ; (P6b) in a line: rung after it
-        bra     @scr
-:       jsr     snd_bell
+        jsr     snd_bell
 @scr:   bit     sc_on
         bpl     :+
         bit     c_noscr
@@ -196,6 +195,28 @@ k_putc:
 :       plx
         pla
         rts
+
+; c_out: A to COM1, (P6b) the queued way or the polled (above). A 8 bits; A and X changed, Y kept.
+c_out:
+        .a8
+        sta     c_b
+        jsr     c_canq
+        bcc     :+
+        jmp     c_put
+:       jmp     c_poll
+
+; c_alt: (2.13, oodos issue 132) carry set if the screen is the console's and TERM.BIN shows its second screen. A
+; changed; X and Y kept.
+c_alt:
+        .a8
+        clc
+        bit     sc_on
+        bpl     :+
+        bit     term_up
+        bpl     :+
+        lda     f:t_alt
+        asl     a
+:       rts
 
 ; c_canq: (P6b) carry set if k_putc goes the queued way: the scheduler up, the kernel lock held by a process (K_CUR),
 ; interrupts on, the serial card's handler registered, and OODOS not leaving. A changed; X and Y kept.
@@ -759,39 +780,62 @@ cw_scan:
         sta     cw_n
 :       rts
 
-; cw_copy: cw_n characters from cw_p to COM1's ring (k_putc), the room for them there already: no waiting; then
-; (2.11, oodos issue 90) the screen, the whole line in one call of TERM.BIN's (TE_WRITE). A16 XY16. A, X and Y
-; changed.
-; (2.8) A write whose kind (cw_run's 5,s, here 7,s) has bit 15 is CON_CLEAR's: its bytes to COM1 alone, then the
-; screen cleared.
+; cw_copy: cw_n characters from cw_p: their bells counted (c_bel: P6b, rung when the lock is dropped); (2.11, oodos
+; issue 90) the screen, the whole line in one call of TERM.BIN's (TE_WRITE); then COM1's ring, the room for them there
+; already: no waiting ((2.13, oodos issue 132) but for those TERM.BIN flagged as the second screen's: cw_com). The
+; bells first: TERM.BIN takes back a string's. A16 XY16. A, X and Y changed.
+; (2.8) A write whose kind (cw_run's 5,s, here 7,s) has bit 15 is CON_CLEAR's: its bytes to COM1 alone ((2.13) not
+; while the second screen is shown), then the screen cleared.
 cw_copy:
         .a16
         .i16
         A8
-        lda     #$80
-        sta     c_inl
-        sta     c_noscr                ; (2.11) to COM1 first, byte by byte,
         ldy     #0
-:       cpy     cw_n
+@bel:   cpy     cw_n
         bcs     :+
         lda     [cw_p],y
-        jsr     k_putc
-        iny
-        bra     :-
-:       stz     c_inl
-        stz     c_noscr
+        cmp     #$07
+        bne     @nb
+        inc     c_bel
+@nb:    iny
+        bra     @bel
+:       stz     c_skip
         lda     8,s                    ; (the kind's high byte)
-        bpl     :+
-        jsr     scr_cls
+        bpl     @scr
+        jsr     c_alt
+        bcs     :+
+        jsr     cw_com
+:       jsr     scr_cls
         bra     @ret
-:       bit     sc_on                  ;   then the screen: the line handed to TERM.BIN whole, one call
-        bpl     @ret
+@scr:   bit     sc_on                  ; the screen: the line handed to TERM.BIN whole, one call
+        bpl     @com
         bit     term_up
-        bpl     @ret
+        bpl     @com
         ldx     cw_n
         jsl     TERM_BASE + OFH_ENTRY + TE_WRITE
+        lda     #$80
+        sta     c_skip
+@com:   jsr     cw_com
 @ret:   A16
         rts
+
+; cw_com: (2.13, oodos issue 132) cw_copy's line to COM1's ring, without the bytes TERM.BIN flagged (c_skip: its
+; t_c1x). A8 XY16. A, X and Y changed.
+cw_com:
+        .a8
+        ldy     #0
+@one:   cpy     cw_n
+        bcs     @ret
+        bit     c_skip
+        bpl     :+
+        tyx
+        lda     f:t_c1x,x
+        bmi     @next
+:       lda     [cw_p],y
+        jsr     c_out
+@next:  iny
+        bra     @one
+@ret:   rts
 
 ; c1_free: A COM1's ring's free bytes. A16. X and Y kept.
 c1_free:

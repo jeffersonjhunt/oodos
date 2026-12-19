@@ -5,6 +5,11 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **COM1 shows the shell's text again, not a full-screen program's drawing** (oodos#132): since EDIT, HELP and Basic's
+  editor draw on the terminal's second screen (2.12), their drawing codes reached COM1 and jumbled its text. COM1 is
+  now sent what goes to the first screen alone, as before 2.12; a program's `ESC _` strings still reach it from
+  either screen.
+
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
 Screen modes and `MODE`, with 800 x 600; the screen's size following its font; EDIT, HELP and Basic's editor on the

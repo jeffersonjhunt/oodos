@@ -145,6 +145,13 @@ m_cells:        .res    3              ;   its cells' aperture address,
 m_ncol:         .res    2              ;   its size
 m_nrow:         .res    2
 t_asv:          .res    5              ;   and the cursor's place and colours (as ESC 7's t_sv)
+t_ix:           .res    2              ; (2.13, oodos issue 132) te_write's byte being fed, from 0,
+t_eix:          .res    2              ;   the last ESC's (0 if before the line: its start),
+t_cut:          .res    1              ;   bit 7: the sequence ending moved between the screens (t_alth, t_altl),
+t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say: COM1's from either screen),
+t_open:         .res    1              ;   bit 7: such a string has just begun (its ESC _ COM1's too),
+t_was:          .res    1              ;   bit 7: the byte being fed is inside such a string,
+t_c1x:          .res    CW_LINE        ;   and each of its bytes' flag, bit 7: not COM1's (console.s's cw_copy)
 p_on:           .res    1              ; (CON_POINTER) the pointer's shape (CPS_), 0 none
 p_made:         .res    1              ;   bit 7: its images and sprite table made
 p_tab:          .res    3              ;   the table's aperture address
@@ -233,20 +240,56 @@ te_putc:
         jmp     te_ret
 
 ; te_write: X characters at [cw_p] (the kernel's direct page's: console.s's cw_copy) on the screen (t_feed), the
-; cursor's cell moving with them.
+; cursor's cell moving with them. (2.13, oodos issue 132) Each byte's flag in t_c1x, for cw_copy's COM1: bit 7 if it
+; went to the second screen (t_alt's bit 7 once it is fed), or is of a sequence that moved between the screens (from
+; its ESC to its last byte: ESC [ ? 1049 h and l, ESC c from the second), so COM1 gets the first screen's alone. An
+; ESC _ string, which neither screen shows, is COM1's from either: a program's word to the far end (D-Flat's dfp_say).
 te_write:
         TENTER
         stx     t_n
+        stz     t_cut
+        stz     t_open
+        stz     t_eix
+        stz     t_eix + 1
         jsr     scr_hide
         ldy     #0
-:       cpy     t_n
-        bcs     :+
-        lda     [cw_p],y
+@one:   cpy     t_n
+        bcs     @done
+        sty     t_ix
+        stz     t_was
+        lda     t_st
+        cmp     #TS_STR
+        bcc     :+
+        lda     t_apc                  ; (TS_STR or TS_STRE: inside a string)
+        sta     t_was
+:       lda     [cw_p],y
         jsr     t_feed
+        bit     t_cut
+        bmi     @cut
+        bit     t_open
+        bmi     @open
+        lda     #0
+        bit     t_was
+        bmi     :+
+        lda     t_alt
+        and     #$80
+:       sta     t_c1x,y
         iny
-        bra     :-
-:       jsr     scr_show
+        bra     @one
+@open:  stz     t_open                 ; an ESC _ string's start, from its ESC (or the line's start): COM1's
+        lda     #0
+        bra     @mark
+@cut:   stz     t_cut                  ; the sequence's bytes, from its ESC (or the line's start) to this one
+        lda     #$80
+@mark:  ldy     t_eix
+:       sta     t_c1x,y
+        cpy     t_ix
+        iny
+        bcc     :-
+        bra     @one
+@done:  jsr     scr_show
         jmp     te_ret
+        .assert CW_LINE <= 256, error, "te_write: t_c1x's flags, a line's at most"
 
 ; te_cls: CON_CLEAR's screen (scr_cls).
 te_cls:
@@ -454,6 +497,8 @@ t_do:
 :       jmp     t_ctl
 @esc:   lda     #TS_ESC                ; a sequence started, or an unfinished one ended and another started
         sta     t_st
+        ldx     t_ix                   ; ((2.13, oodos issue 132) where, for te_write's t_c1x)
+        stx     t_eix
         rts
 @seq:   lda     t_ch
         cmp     #$18                   ; CAN and SUB: an unfinished sequence ended
@@ -535,7 +580,7 @@ t_esc:
         cmp     #'^'
         beq     @dcs
         cmp     #'_'
-        beq     @dcs
+        beq     @apc
         ldx     #TS_CHS
         cmp     #'('
         bcc     :+
@@ -549,10 +594,16 @@ t_esc:
         bra     :+
 @dcs:   lda     #0
 :       sta     t_osc
-        ldx     #TS_STR
+        stz     t_apc
+@str:   ldx     #TS_STR
 @st:    txa
         sta     t_st
         rts
+@apc:   stz     t_osc                  ; ((2.13, oodos issue 132) ESC _: COM1's from either screen)
+        lda     #$80
+        sta     t_apc
+        sta     t_open
+        bra     @str
 @csi:   lda     #TS_CSI
         sta     t_st
         stz     t_prv
@@ -1510,6 +1561,8 @@ t_show0:
 ; t_altl. Already there, or the card another's or refusing (no memory): nothing changes, the first screen is written
 ; on. The cursor's cell not shown (te_write's, te_reset's). A, X and Y changed.
 t_alth:
+        lda     #$80                   ; ((2.13, oodos issue 132) the sequence not COM1's, whatever comes of it)
+        sta     t_cut
         bit     t_alt
         bmi     @r0
         jsr     sb_can
@@ -1596,7 +1649,9 @@ t_altl:
         bit     t_alt
         bmi     :+
         rts
-:       lda     t_alt
+:       lda     #$80                   ; ((2.13, oodos issue 132) the sequence that ended it not COM1's)
+        sta     t_cut
+        lda     t_alt
         stz     t_alt
         pha
         A16
