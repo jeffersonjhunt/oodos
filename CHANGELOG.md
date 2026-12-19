@@ -3,6 +3,8 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
 Screen modes and `MODE`, with 800 x 600; the screen's size following its font; EDIT, HELP and Basic's editor on the
