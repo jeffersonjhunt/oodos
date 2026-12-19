@@ -35,10 +35,11 @@ release in Gitea; the cards are on the assets site.
   (64) filled while EDIT worked on each key. D-Flat's port now empties that queue into its own, of 128 events, at every
   look for input, so OODOS's holds only what comes during one key's work.
 
-- **EDIT and Basic's editor quicker** (oodos#146, oodos#144, oodos#142): a key typed near the top of a long file moves every later line's
+- **EDIT and Basic's editor quicker** (oodos#146, oodos#144, oodos#142, oodos#143): a key typed near the top of a long file moves every later line's
   place in the text by a loop in D-Flat's port, some three times quicker than its C; a line's characters become cells
   in two thirds of the time (oodos#144); and a line of text is painted straight from the text, not from a copy of it
-  made for each line (oodos#142), so a page of a long file is drawn in some two thirds of the time.
+  made for each line (oodos#142), so a page of a long file is drawn in some two thirds of the time; a window's frame
+  is drawn with what may hide it found once, not for each of its characters (oodos#143).
 
 ## 2.12 (2026-12-18, tag `oodos-2.12`, build 72)
 
