@@ -31,13 +31,13 @@
 ; interrupts back to the key's alone and empties the queue.
 ;
 ; Caps Lock (interface 3, OODOS 2.1; hw/future/caps-lock.md): on a USB card whose firmware has Caps Lock (kb_usbcaps:
-; feature bit 0, USB_FW_CAPS, firmware 1.1 on), Caps Lock is LOCKS's bit 0, read and set there, and the card drives
+; feature bit 0, USB_FW_CAPS, firmware 1.1), Caps Lock is LOCKS's bit 0, read and set there, and the card drives
 ; its light. The open saves LOCKS beside KBCFG, and the close puts it back, so the owner's Caps Lock goes back with
 ; the rest (KBCFG is saved and put back whole, as 2.0 does: Caps Lock isn't in it). IN_CONFIG's ICW_CAPS sets it from
 ; ICB_CAPS (a block of 14 bytes), and the fill gives it (ICC_ON). ICB_LEDS stays 2.0's, what was last set: its bit 1
-; still goes to LEDS, which such a card ignores for the light. Without the feature (an unversioned card, or firmware
-; 1.0) the card neither reads nor sets Caps Lock: ICW_CAPS is refused with E_NODEV, nothing set, and the fill gives
-; ICC_NONE.
+; still goes to LEDS, which such a card ignores for the light. Without the feature (an unversioned card, firmware 1.0,
+; or firmware 1.2, kit oo2/0.14's, which keeps no Caps Lock) the card neither reads nor sets Caps Lock: ICW_CAPS is
+; refused with E_NODEV, nothing set, and the fill gives ICC_NONE.
 ;
 ; S12e (hw/future/s12e-loads-events.md): one more kind, INK_SOUND, the sound card's events (IEK_SOUND), for an owner
 ; that holds the sound card too. They come from sound.s (its handler, or the main line's dp_wait) by in_sound, into

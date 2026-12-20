@@ -182,7 +182,7 @@ SOUND, PLAY and BEEP play on the sound card's tone generator, one voice, as a PC
 On its own screen OOBASIC reads the USB keyboard as a PC's, with a US layout.
 
 - **^C** breaks a program; **^S** pauses its output until a key. **Pause** ends OOBASIC (above).
-- **Caps Lock** is on when OOBASIC starts. A key held repeats after half a second, 30 times a second.
+- **Letters** come as typed: lower case, and capitals with Shift. Caps Lock does nothing in OOBASIC (from 2.14). A key held repeats after half a second, 30 times a second.
 - **INKEY$** gives the PC's codes (D-6 to D-7), a character, or CHR$(0) and a scan code for a key with none. The keypad
   always gives digits; Alt with them doesn't type a character by its code.
 - **The function keys** F1 to F10 type their texts (pp. 142-147). F6's is still the PC's `,"LPT1:"`, though there is

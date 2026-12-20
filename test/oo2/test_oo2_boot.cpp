@@ -289,10 +289,18 @@ namespace
         return v;
     }
 
-    /// The kit booted to the kernel's console with `patch` applied to its image as cards_new is reached.
-    std::string booted_with(const std::function<void(Rig &)> &patch)
+    /// The kit booted to the kernel's console with `patch` applied to its image as cards_new is reached; on the kit's
+    /// ROM with `machine` (oodos_kit::machine_usb_fw's) if one is given.
+    std::string booted_with(const std::function<void(Rig &)> &patch, const std::string &machine = "")
     {
         Boot m;
+        if (!machine.empty())
+        {
+            REQUIRE(m.rig.load(machine, std::string(OODOS_OO2_KIT) + "/bios.rom",
+                               std::string(OODOS_OO2_KIT) + "/bios.rom.lbl"));
+            REQUIRE(m.rig.insert_sd(read_file(CARD)));
+            REQUIRE(m.rig.add_labels(LABELS));
+        }
         REQUIRE(m.until(CALLED)); // the ROM's last words: the kernel's boot is short from here
         REQUIRE(m.rig.break_at_long("cards_new", ms(5000)));
         patch(m.rig);
@@ -303,7 +311,8 @@ namespace
 
 TEST(no_line_for_cards_this_oodos_knows)
 {
-    // The kit's cards are each the revision 2.1 drives, and its USB firmware's features ($01, Caps Lock) are known.
+    // The kit's cards are each the revision 2.1 drives, and its USB firmware's features are known (none on 1.2, kit
+    // oo2/0.14's; $01, Caps Lock, on 1.1, kits oo2/0.11-0.13).
     Boot m;
     REQUIRE(m.until(IDLE));
     const std::vector<std::string> lines = newer_lines(m.kernel());
@@ -334,9 +343,12 @@ TEST(a_later_board_revision_is_said_once_and_the_card_still_driven)
 
 TEST(firmware_features_this_oodos_doesnt_know_are_said_by_their_bits)
 {
-    // cards_new's known USB features patched to 0: firmware 1.1's bit 0 (Caps Lock) then looks unknown.
+    // cards_new's known USB features patched to 0: firmware 1.1's bit 0 (Caps Lock) then looks unknown. Booted with
+    // fw=1.1, the firmware with a feature bit (kit oo2/0.14's 1.2 has none).
     if (!oodos_kit::usb_fw_at_least(1, 1, "the features line"))
         return;
+    const std::string machine = oodos_kit::machine_usb_fw("1.1", OODOS_SCRATCH);
+    REQUIRE(!machine.empty());
     const auto feat = [] {
         Boot probe;
         const auto at = probe.rig.label_long("cn_feat");
@@ -346,7 +358,7 @@ TEST(firmware_features_this_oodos_doesnt_know_are_said_by_their_bits)
     const std::string k = booted_with([feat](Rig &rig) {
         REQUIRE(rig.peek_physical(feat) == 0x01); // the USB card's: USB_FW_CAPS
         rig.poke_physical(feat, 0x00);
-    });
+    }, machine);
     const std::vector<std::string> lines = newer_lines(k);
     REQUIRE(lines.size() == 1);
     CHECK(lines[0] == "USB card firmware 1.1: features $01 need a later OODOS");

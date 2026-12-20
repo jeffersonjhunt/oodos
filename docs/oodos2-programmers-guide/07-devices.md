@@ -38,7 +38,7 @@ revision, and a later board revision keeps every register's meaning of the one b
 **A card's firmware** says what it can do, beside the ID byte: a register card with firmware (the USB card) reports
 its version and feature bits under its ID byte, and a protocol card in `DP_FWVER` and `DP_FEATURES`. OODOS uses an
 addition only when the firmware's feature bit says it is there, never by the revision or the version: **Caps Lock**
-is the USB card's firmware 1.1 feature (its feature bit 0). A card or firmware newer than OODOS knows is driven with
+is the USB card's firmware 1.1 feature (its feature bit 0), which firmware 1.2 doesn't have. A card or firmware newer than OODOS knows is driven with
 what OODOS knows, and the boot says so. The group is there all
 the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
 
@@ -90,10 +90,11 @@ the program as it always does.
 
 **The keyboard's settings** are the owner's while it holds the device: the repeat's delay and rate, the layout the
 card makes characters by, the lights, Caps Lock (interface 3), and the mouse's mode and limits (`IN_CONFIG`). They go
-back at the close. Caps Lock's state is the card's own, on from power-up and toggled by its key. On a USB card whose
-firmware has Caps Lock (firmware 1.1 or later: its feature bit 0) the card lights Caps Lock's light from that state,
-and `IN_CONFIG`'s `ICW_CAPS` reads and sets it (OODOS 2.1); on a card whose firmware hasn't (an unversioned card, or
-firmware 1.0) its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
+back at the close. Caps Lock is the keyboard's own key: the USB card's firmware 1.2 (the current card, kit
+`oo2/0.14`) keeps no Caps Lock, so letters come as typed, its light is only a light, and `IN_CONFIG`'s `ICW_CAPS` is
+refused with `E_NODEV`. Earlier firmware kept a Caps Lock of its own in the card, on from power-up and toggled by its
+key: firmware 1.1 (its feature bit 0) lit its light from that state, and `ICW_CAPS` reads and sets it there (OODOS
+2.1); on an unversioned card or firmware 1.0 its light is only a light, and `ICW_CAPS` is refused with `E_NODEV`.
 
 ## Timing
 

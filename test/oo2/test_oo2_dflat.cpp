@@ -58,7 +58,7 @@ namespace
     constexpr uint8_t APPLCHAR = 0xB0; // the application window's texture
 
     // Text typed on the USB keyboard (type_usb()) comes out exactly as written, whatever the card's Caps Lock is
-    // (ooe-6502#66); a key pressed by its usage (usb_key()) is the card's to cook, Caps Lock on from power-up.
+    // (ooe-6502#66); a key pressed by its usage (usb_key()) is the card's to cook, with no Caps Lock on firmware 1.2.
 
     struct Demo : Boot
     {
@@ -1354,7 +1354,7 @@ TEST(edit_shows_the_font_chosen_in_display_saves_it_in_options_txt_and_starts_in
     CHECK(m.find("Fixed 5x7", fy) == fx + 1);
     // Alt+F to the list, s to Spleen 8x16, Enter: chosen, the dialog closed by OK, the screen in Spleen at once.
     m.alt(U_F);
-    m.with(U_LSHIFT, U_S); // (Caps Lock is on: Shift gives 's', the list's jump)
+    m.key(U_S); // ('s', the list's jump: firmware 1.2 keeps no Caps Lock)
     REQUIRE(m.find("Spleen 8x16", fy) > fy);
     m.key(U_ENTER);
     REQUIRE(m.gone("Font:", 2));
@@ -1421,8 +1421,8 @@ TEST(edit_falls_back_to_the_consoles_font_without_a_word_when_its_saved_font_is_
     // Chosen in the list (Spleen 8x16, then Spoilt 8x16): refused, said, and the screen as it was.
     const unsigned fy = display_dialog(m);
     m.alt(U_F);
-    m.with(U_LSHIFT, U_S);
-    m.with(U_LSHIFT, U_S);
+    m.key(U_S);
+    m.key(U_S);
     CHECK(m.find("Spoilt 8x16", fy) > m.find("Spleen 8x16", fy));
     m.key(U_ENTER);
     m.find("can't be shown", 2);

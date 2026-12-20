@@ -5,6 +5,12 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **No Caps Lock anywhere** (oodos#183): on the USB card's firmware 1.2 (kit `oo2/0.14`) the card keeps no Caps Lock,
+  and neither does OODOS: letters come as typed, capitals with Shift, and Caps Lock is the keyboard's own key. The
+  guides no longer say Caps Lock starts on, and `CARDS` shows the card's firmware 1.2 with no features. For programs
+  nothing changes: on firmware 1.2 `IN_CONFIG`'s `ICW_CAPS` answers `E_NODEV` and `ICB_CAPS` reads back `ICC_NONE`,
+  as on any card whose firmware has no Caps Lock. The tests boot kit `oo2/0.14`; those about firmware 1.1's Caps Lock
+  boot it with that firmware.
 - **Pictures on the terminals** (oodos#96): the main screen's terminals draw sixel images, as tools such as
   `img2sixel` make them (`TYPE PICTURE.SIX` shows one): at the cursor, scrolled with the text, cleared where text is
   written over them and by `CLS`, and kept on a terminal while another is shown. The card memory for them is taken at

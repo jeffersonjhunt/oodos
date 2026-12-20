@@ -236,12 +236,12 @@ TEST(key_events_come_down_and_up_with_their_modifiers_characters_and_times_and_t
     m.release(1);
     const std::vector<Event> ev = m.events();
     REQUIRE(ev.size() == 4);
-    // Shift down, A down (Caps Lock on from power-up, so Shift makes it 'a': the card's character, in the press), A
-    // up, Shift up: each with the modifiers as they stood after it.
+    // Shift down, A down (Shift makes it 'A', the card keeping no Caps Lock on firmware 1.2: the card's character, in
+    // the press), A up, Shift up: each with the modifiers as they stood after it.
     const struct
     {
         unsigned code, flags, mods, ch;
-    } want[] = {{LEFT_SHIFT, 0, 0x02, 0}, {KEY_A, IEF_CHAR, 0x02, 'a'}, {KEY_A, IEF_UP, 0x02, 0},
+    } want[] = {{LEFT_SHIFT, 0, 0x02, 0}, {KEY_A, IEF_CHAR, 0x02, 'A'}, {KEY_A, IEF_UP, 0x02, 0},
                 {LEFT_SHIFT, IEF_UP, 0x00, 0}};
     for (size_t i = 0; i < 4; ++i)
     {
@@ -256,7 +256,7 @@ TEST(key_events_come_down_and_up_with_their_modifiers_characters_and_times_and_t
     }
     // Without INO_TAKE the console has the character too.
     CHECK(m.line("cs: ")["n"] != 0);
-    CHECK(m.line("cg: ")["c"] == 'a');
+    CHECK(m.line("cg: ")["c"] == 'A');
     CHECK(m.line("ic: ")["e"] == 0);
     m.end();
 }
@@ -275,10 +275,10 @@ TEST(a_key_held_repeats_and_ino_take_keeps_the_owners_keys_from_the_console_unti
     m.release(1);
     const std::vector<Event> ev = m.events();
     REQUIRE(ev.size() >= 3);
-    CHECK(ev.front().code == KEY_A && ev.front().flags == IEF_CHAR && ev.front().ch == 'A');
+    CHECK(ev.front().code == KEY_A && ev.front().flags == IEF_CHAR && ev.front().ch == 'a'); // unshifted: no Caps Lock
     for (size_t i = 1; i + 1 < ev.size(); ++i)
         CHECK(ev[i].kind == IEK_KEY && ev[i].code == KEY_A && ev[i].flags == (IEF_REPEAT | IEF_CHAR) &&
-              ev[i].ch == 'A');
+              ev[i].ch == 'a');
     CHECK(ev.back().code == KEY_A && ev.back().flags == IEF_UP);
     CHECK(m.line("cs: ")["n"] == 0); // taken: none of them reached the console
     CHECK(m.line("ic: ")["e"] == 0);
@@ -287,7 +287,7 @@ TEST(a_key_held_repeats_and_ino_take_keeps_the_owners_keys_from_the_console_unti
     m.rig.run_for(ms(50));
     m.release(2);
     CHECK(m.line("cs: ")["n"] != 0); // closed: the console has the keyboard again
-    CHECK(m.line("cg: ")["c"] == 'Z');
+    CHECK(m.line("cg: ")["c"] == 'z');
     m.end();
 }
 
@@ -301,13 +301,13 @@ TEST(ino_take_keeps_the_owners_keys_from_the_shell_while_it_sleeps)
     m.key(KEY_A); // in TM_SLEEP
     const std::vector<Event> a = m.events(), up = m.events();
     REQUIRE(a.size() == 1 && up.size() == 1);
-    CHECK(a[0].ch == 'A');
+    CHECK(a[0].ch == 'a'); // (unshifted, and no Caps Lock on firmware 1.2)
     CHECK(m.line("if: ")["e"] == 0);
     m.rig.run_for(ms(200));
     m.key(KEY_Z); // in IN_READ
     const std::vector<Event> z = m.events();
     REQUIRE(z.size() == 1);
-    CHECK(z[0].ch == 'Z');
+    CHECK(z[0].ch == 'z');
     CHECK(m.line("cs: ")["n"] == 0);
     m.end();
     m.rig.run_for(ms(300));
@@ -429,35 +429,20 @@ TEST(the_keyboards_settings_are_the_owners_and_go_back_at_its_close)
 }
 
 // ---- (interface 3) Caps Lock: the USB card's firmware 1.1 (feature bit 0, LOCKS) -------------------------------------
+//
+// Firmware 1.1 (kits oo2/0.11-0.13) kept Caps Lock in the card; firmware 1.2 (kit oo2/0.14 on, oo-2 issue 34) keeps
+// none. The cases about 1.1's Caps Lock boot the kit's ROM with fw=1.1 in its machine file; 1.2 is refused as 1.0 is.
 
 namespace
 {
     constexpr uint16_t U_LOCKS = 0x08; // firmware 1.1's Caps Lock: bit 0
 
-    /// The kit's machine file with the USB card's firmware `fw` ("" for the unversioned card, "1.0", "1.1").
+    /// The kit's machine file with the USB card's firmware `fw` ("" for the unversioned card, "1.0", "1.1", "1.2").
     std::string machine_usb_fw(const std::string &fw)
     {
-        namespace fs = std::filesystem;
-        const fs::path out = fs::path(OODOS_SCRATCH) / ("usbfw" + (fw.empty() ? std::string("none") : fw) + ".machine");
-        std::ifstream in(fs::path(OODOS_OO2_KIT) / "oo-2.machine");
-        std::ofstream o(out);
-        unsigned changed = 0;
-        for (std::string line; std::getline(in, line);)
-        {
-            if (line.rfind("usb ", 0) == 0)
-            {
-                if (const size_t f = line.find(" fw="); f != std::string::npos)
-                    line.erase(f, line.find(' ', f + 1) - f);
-                const size_t r = line.find("rev=2");
-                REQUIRE(r != std::string::npos);
-                if (!fw.empty())
-                    line.insert(r + 5, " fw=" + fw);
-                ++changed;
-            }
-            o << line << '\n';
-        }
-        REQUIRE(changed == 1);
-        return out.string();
+        const std::string machine = oodos_kit::machine_usb_fw(fw, OODOS_SCRATCH);
+        REQUIRE(!machine.empty());
+        return machine;
     }
 
     /// Dev booted on the kit's ROM with `machine` (machine_usb_fw's).
@@ -479,9 +464,10 @@ TEST(caps_lock_is_the_owners_to_set_and_read_and_goes_back_at_its_close)
     if (!oodos_kit::usb_fw_at_least(1, 1, "Caps Lock"))
         return;
     Dev m;
+    boot_on(m, machine_usb_fw("1.1"));
     const UsbCard *usb = m.rig.session().machine().find<UsbCard>();
     REQUIRE(usb != nullptr);
-    REQUIRE(usb->firmware() >= UsbCard::FW_1_1);
+    REQUIRE(usb->firmware() == UsbCard::FW_1_1);
     REQUIRE(usb->caps_lock()); // on from power-up, through the ROM's boot and OODOS's
     const Regs before(m);
     CHECK(m.io(USB + U_LOCKS) == 0x01);
@@ -526,6 +512,7 @@ TEST(a_programs_2_0_settings_leave_caps_lock_alone)
     if (!oodos_kit::usb_fw_at_least(1, 1, "Caps Lock"))
         return;
     Dev m;
+    boot_on(m, machine_usb_fw("1.1"));
     const UsbCard *usb = m.rig.session().machine().find<UsbCard>();
     REQUIRE(usb != nullptr);
     REQUIRE(usb->caps_lock());
@@ -541,22 +528,26 @@ TEST(a_programs_2_0_settings_leave_caps_lock_alone)
 
 TEST(without_the_firmwares_caps_lock_it_is_refused_and_filled_as_unknown)
 {
-    // An unversioned card (the kits before oo2/0.11, kit oo2/0.9's among them) and firmware 1.0: the card's Caps Lock
-    // can be neither read nor set; OODOS drives the card as before.
-    for (const char *fw : {"", "1.0"})
+    // An unversioned card (the kits before oo2/0.11, kit oo2/0.9's among them), firmware 1.0 and firmware 1.2 (kit
+    // oo2/0.14's, which keeps no Caps Lock): the card's Caps Lock can be neither read nor set; OODOS drives the card as
+    // before. (The unversioned card and 1.0 keep a Caps Lock of their own, on from power-up; 1.2's is always off.)
+    for (const std::string fw : {"", "1.0", "1.2"})
     {
         Dev m;
         boot_on(m, machine_usb_fw(fw));
         const UsbCard *usb = m.rig.session().machine().find<UsbCard>();
         REQUIRE(usb != nullptr);
-        REQUIRE(usb->firmware() == (*fw ? UsbCard::FW_1_0 : UsbCard::FW_NONE));
+        REQUIRE(usb->firmware() == (fw == "1.2"   ? UsbCard::FW_1_2
+                                    : fw == "1.0" ? UsbCard::FW_1_0
+                                                  : UsbCard::FW_NONE));
+        const bool caps = usb->caps_lock();
         m.start("io 1 0;kc 0 0;kc 16 0;kc 16 1;ic");
         CHECK(m.line("io: ")["e"] == 0); // the card is still OODOS's to drive
         const Line r = m.line("kc: ");
         CHECK(r["e"] == 0 && r["caps"] == ICC_NONE);
         CHECK(m.line("kc: ")["e"] == E_NODEV);
         CHECK(m.line("kc: ")["e"] == E_NODEV);
-        CHECK(usb->caps_lock()); // nothing set
+        CHECK(usb->caps_lock() == caps); // nothing set
         CHECK(m.line("ic: ")["e"] == 0);
         m.end();
     }
@@ -571,6 +562,7 @@ TEST(a_usb_card_of_a_later_revision_is_driven_as_the_one_it_extends)
     if (!oodos_kit::usb_fw_at_least(1, 1, "Caps Lock on a later revision"))
         return;
     Dev m;
+    boot_on(m, machine_usb_fw("1.1"));
     const auto at = m.rig.label_long("kb_usbid");
     REQUIRE(at.has_value());
     REQUIRE(m.rig.peek_physical(*at) == 0xAF); // lda long
