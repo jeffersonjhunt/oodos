@@ -83,7 +83,7 @@ namespace
         /// Text typed on the USB keyboard, as written.
         void type(const std::string &s)
         {
-            REQUIRE(rig.type_usb(usb_text(s)));
+            REQUIRE(rig.type_usb(s));
             rig.run_for(ms(100));
         }
         /// `line` typed and the prompt waited for again.

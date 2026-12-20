@@ -374,18 +374,8 @@ namespace oodos_rig
     // ---- (2.13, oodos#95) terminal 0, the main screen's, with the USB keyboard ----------------------------------
     // COM1 is a terminal of its own: what a program on the main screen prints is on the screen alone (its ESC _
     // lines, and (2.14) D-Flat's dfp_say's debug lines, reach COM1 too). These read its rows (console_text).
-
-    /// `text` as typed on the USB keyboard to come out as it is written: Caps Lock is on from power-up, so each
-    /// letter's case is swapped.
-    inline std::string usb_text(std::string text)
-    {
-        for (char &c : text)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        return text;
-    }
+    // Text typed on the USB keyboard (the test API's type_usb()) comes out exactly as written, whatever the card's
+    // Caps Lock is (ooe-6502#66).
 
     /// The screen's rows, the blank ones at its foot dropped.
     inline std::vector<std::string> screen_rows(const Rig &rig)
@@ -473,10 +463,10 @@ namespace oodos_rig
         if (m.screen_log)
         {
             screen_mark(m);
-            REQUIRE(m.rig.type_usb(usb_text(line + "\r")));
+            REQUIRE(m.rig.type_usb(line + "\r"));
             return;
         }
-        REQUIRE(m.rig.type_usb(usb_text("CLS\r")));
+        REQUIRE(m.rig.type_usb("CLS\r"));
         for (unsigned t = 0; t < 30000; t += 16)
         {
             const auto rows = screen_rows(m.rig);
@@ -490,7 +480,7 @@ namespace oodos_rig
         m.seen = 0;
         m.kept.clear();
         m.shown.clear();
-        REQUIRE(m.rig.type_usb(usb_text(line + "\r")));
+        REQUIRE(m.rig.type_usb(line + "\r"));
     }
 
     /// `line` (CLS, CLEAR) typed on the USB keyboard at the main screen's prompt, and the screen until it is cleared:
@@ -500,7 +490,7 @@ namespace oodos_rig
     {
         if (m.screen_log)
             screen_mark(m);
-        REQUIRE(m.rig.type_usb(usb_text(line)));
+        REQUIRE(m.rig.type_usb(line));
         if (!screen_until(m, "> " + line, limit_ms))
             return false;
         REQUIRE(m.rig.type_usb("\r"));

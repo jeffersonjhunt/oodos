@@ -256,7 +256,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     CHECK(screen.find("\nHello from C\n") != std::string::npos);
     CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
     CHECK(screen.find("\ncontrols: A     BD\n") != std::string::npos);
-    REQUIRE(m.rig.type_usb(usb_text("kz")));
+    REQUIRE(m.rig.type_usb("kz"));
     REQUIRE(screen_until(m, "CTEST: exit code 42"));
     CHECK(m.rig.screen_text().find("type two keys: got k then z") != std::string::npos);
     CHECK(!m.said("Hello from C")); // none of it on COM1
@@ -273,7 +273,7 @@ TEST(a_printed_tab_moves_the_screens_cursor_to_the_next_multiple_of_8_and_stops_
     Run m(true);
     REQUIRE(m.start("/System/Commands/ECHO.816", "echo: ready\r\n")); // (ECHO alone is the shell's)
     const std::string keys = "abcd\r\tb\tcdefghij\tk\t\t\t\t\tlmn\t\tZn";
-    REQUIRE(m.rig.type_usb(usb_text(keys + ".")));
+    REQUIRE(m.rig.type_usb(keys + "."));
     REQUIRE(m.until("echo: done\r\n"));
     CHECK(m.com1.find("echo:") == std::string::npos);
     const std::string row = "abcd" + std::string(4, ' ') + "b" + std::string(7, ' ') + "cdefghij" +
@@ -489,12 +489,12 @@ TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back
     REQUIRE(px.size() == 16);
     for (unsigned i = 0; i < 16; ++i)
         CHECK(px[i] == i + 1);
-    REQUIRE(m.rig.type_usb("x"));
+    REQUIRE(m.rig.type_usb("X"));
     REQUIRE(m.until("termt: arrow 0\r\n"));
     m.rig.run_for(ms(50));
     CHECK(img() == 0); // the card's own arrow
     CHECK((card->peek(0x30) & 1) == 1);
-    REQUIRE(m.rig.type_usb("x"));
+    REQUIRE(m.rig.type_usb("X"));
     REQUIRE(prompt(m));
     CHECK((card->peek(0x30) & 1) == 0); // hidden at the program's end
 }
@@ -557,7 +557,7 @@ TEST(break_ends_a_program_in_its_own_code_and_in_a_calls_wait)
         const Held after = held(m, PID);
         CHECK(after.pages == 0 && after.pool == 0);
         REQUIRE(prompt(m)); // the shell again
-        REQUIRE(m.rig.type_usb(usb_text("on\r")));
+        REQUIRE(m.rig.type_usb("on\r"));
         REQUIRE(m.until("on\r\n"));
     }
     {
@@ -702,7 +702,7 @@ TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_a
     REQUIRE(m.until("HELLO: ended by Break\r\n"));
     REQUIRE(prompt(m));
 
-    REQUIRE(m.rig.type_usb(usb_text("x"))); // the shell's CON_IN returns with it
+    REQUIRE(m.rig.type_usb("x")); // the shell's CON_IN returns with it
     REQUIRE(m.rig.break_at_long("os_back", ms(2000)));
     CHECK(m.word(lock) == 0); // dropped
     REQUIRE(m.until("x"));

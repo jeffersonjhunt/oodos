@@ -55,7 +55,7 @@ namespace
         /// The screen cleared, then `line` typed: until `text` shows.
         bool enter(const std::string &line, const std::string &text)
         {
-            REQUIRE(rig.type_usb("cls\r"));
+            REQUIRE(rig.type_usb("CLS\r"));
             REQUIRE(shows("Ok"));
             REQUIRE(rig.type_usb(line + "\r"));
             return shows(text);
@@ -98,15 +98,9 @@ namespace
             REQUIRE(rig.usb_key(usage, false));
             rig.run_for(ms(30));
         }
-        /// Text typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's case
-        /// is swapped.
-        void type(std::string text)
+        /// Text typed on the USB keyboard: it comes out exactly as written, whatever Caps Lock is (ooe-6502#66).
+        void type(const std::string &text)
         {
-            for (char &c : text)
-                if (c >= 'a' && c <= 'z')
-                    c = static_cast<char>(c - 32);
-                else if (c >= 'A' && c <= 'Z')
-                    c = static_cast<char>(c + 32);
             REQUIRE(rig.type_usb(text));
             rig.run_for(ms(100));
         }
@@ -149,21 +143,21 @@ TEST(oobasic_runs_a_program_saves_and_loads_it_and_system_returns_to_the_shell)
     command(m, "OOBASIC");
     REQUIRE(m.shows("Bytes free", 60000));
     REQUIRE(m.shows("Ok"));
-    REQUIRE(m.rig.type_usb("10 for i=1 to 3:t=t+i*7:next\r20 print \"total\";t\r"));
+    REQUIRE(m.rig.type_usb("10 FOR I=1 TO 3:T=T+I*7:NEXT\r20 PRINT \"TOTAL\";T\r"));
     REQUIRE(m.shows("20 PRINT"));
-    CHECK(m.enter("run", "TOTAL 42"));
-    CHECK(m.enter("save \"/try\":print 11*11", " 121"));
-    CHECK(m.enter("new", "NEW\nOk"));
-    CHECK(m.enter("load \"/try\"", "TRY\"\nOk"));
-    CHECK(m.enter("list", "20 PRINT \"TOTAL\";T"));
-    CHECK(m.enter("run", "TOTAL 42"));
+    CHECK(m.enter("RUN", "TOTAL 42"));
+    CHECK(m.enter("SAVE \"/TRY\":PRINT 11*11", " 121"));
+    CHECK(m.enter("NEW", "NEW\nOk"));
+    CHECK(m.enter("LOAD \"/TRY\"", "TRY\"\nOk"));
+    CHECK(m.enter("LIST", "20 PRINT \"TOTAL\";T"));
+    CHECK(m.enter("RUN", "TOTAL 42"));
     m.rig.take_output();
     m.out.clear();
     m.seen = 0;
-    REQUIRE(m.rig.type_usb("system\r"));
+    REQUIRE(m.rig.type_usb("SYSTEM\r"));
     REQUIRE(prompt(m));
     // the shell reads the USB keyboard again, and the file is there
-    REQUIRE(m.rig.type_usb("dir\r"));
+    REQUIRE(m.rig.type_usb("DIR\r"));
     CHECK(m.shows("TRY.BAS"));
     // a program named on the command line runs
     command(m, "OOBASIC /TRY.BAS");
@@ -207,15 +201,15 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
         CHECK(s.find("OOBASIC.816 (UNTIL FG)") != std::string::npos);
     }
     CHECK(m.rig.screen_text().find("Bytes free") == std::string::npos);
-    REQUIRE(m.rig.type_usb("fg\r"));
+    REQUIRE(m.rig.type_usb("FG\r"));
     REQUIRE(m.shows("Bytes free"));
     REQUIRE(m.shows("Ok"));
     CHECK(m.rig.screen_text().find("(until FG)") == std::string::npos); // its own screen
-    CHECK(m.enter("print 6*7", "42"));
+    CHECK(m.enter("PRINT 6*7", "42"));
     m.rig.take_output();
     m.out.clear();
     m.seen = 0;
-    REQUIRE(m.rig.type_usb("system\r"));
+    REQUIRE(m.rig.type_usb("SYSTEM\r"));
     REQUIRE(prompt(m));
     CHECK(m.shows("(until FG)")); // the shell's screen as it was,
     line("echo back");            // and the keys its own

@@ -45,17 +45,8 @@ namespace
     constexpr uint8_t SHADOW = 0x08; // a box's shadow: dark grey on black
     constexpr uint8_t DIM = 0x78;   // what is behind the pick list: dark grey on light grey
 
-    /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
-    /// case is swapped.
-    std::string keys(std::string text)
-    {
-        for (char &c : text)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        return text;
-    }
+    // Text typed on the USB keyboard (type_usb()) comes out exactly as written, whatever the card's Caps Lock is
+    // (ooe-6502#66); a key pressed by its usage (usb_key()) is the card's to cook, Caps Lock on from power-up.
 
     struct Help : Boot
     {
@@ -234,7 +225,7 @@ namespace
         void alt(uint8_t usage) { with(U_LALT, usage); }
         void type(const std::string &t)
         {
-            REQUIRE(rig.type_usb(keys(t)));
+            REQUIRE(rig.type_usb(t));
             rig.run_for(ms(100));
         }
         /// The mouse to cell (x, y), a little at a time; a click there.
@@ -600,11 +591,11 @@ TEST(the_find_line_lists_the_matches_as_a_word_is_typed_and_opens_one)
     CHECK(m.attr(1, 5, 29, HOT));
     CHECK(m.row_has(29, "Enter Go   Esc Cancel"));
     unsigned long t = m.now();
-    REQUIRE(m.rig.type_usb(keys("D")));
+    REQUIRE(m.rig.type_usb("D"));
     REQUIRE(m.row_has(20, " matches ", 15000));
     m.took("D typed to its matches listed", t);
     t = m.now();
-    REQUIRE(m.rig.type_usb(keys("E")));
+    REQUIRE(m.rig.type_usb("E"));
     REQUIRE(m.row_has(29, "Find: DE", 15000, 1));
     REQUIRE(m.wait([&] { return m.row(21).find("DATA ") == std::string::npos; }, 15000));
     m.took("E typed to the matches for DE", t);

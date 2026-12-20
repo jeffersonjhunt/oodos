@@ -524,7 +524,7 @@ TEST(edit_on_com1_killed_from_terminal_0_leaves_the_far_end_as_it_was)
     m.main_screen = true;
     REQUIRE(screen_ready(m));
     m.feed();
-    REQUIRE(m.rig.type_usb(usb_text("JOBS\r")));
+    REQUIRE(m.rig.type_usb("JOBS\r"));
     unsigned id = 0;
     REQUIRE(m.wait([&] {
         for (const auto &r : screen_rows(m.rig))
@@ -532,7 +532,7 @@ TEST(edit_on_com1_killed_from_terminal_0_leaves_the_far_end_as_it_was)
                 return true;
         return false;
     }));
-    REQUIRE(m.rig.type_usb(usb_text("KILL " + std::to_string(id) + "\r")));
+    REQUIRE(m.rig.type_usb("KILL " + std::to_string(id) + "\r"));
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 }

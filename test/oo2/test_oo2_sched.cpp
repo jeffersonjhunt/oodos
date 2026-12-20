@@ -281,7 +281,7 @@ namespace
             s.push_back(0);
             REQUIRE(s.size() <= 2048);
             rig.write_physical(at.at("script"), s);
-            REQUIRE(rig.type_usb("g"));
+            REQUIRE(rig.type_usb("G"));
             REQUIRE(until("launch: running\r\n"));
         }
         /// LAUNCH run with `script` to its end and the shell's prompt: what was said.
@@ -455,7 +455,7 @@ TEST(proc_fg_gives_the_console_and_a_background_con_in_waits_for_it)
     // LETTER (4) in the background, asleep in CON_IN until it is made the foreground: a key now is the launcher's.
     REQUIRE(m.until("list: name LAUNCH"));
     REQUIRE(m.until("fg: had 3\r\n"));
-    REQUIRE(m.rig.type_usb(usb_text("x")));
+    REQUIRE(m.rig.type_usb("x"));
     const std::string o = m.finish();
     CHECK(in_order(o, {"list: id 4 parent 3", "list: state 3 flags 16", // PLF_PARKED
                        "fg: had 3", "letter F: key x", "letter F: done", "wait: id 4 code 0",
@@ -520,7 +520,7 @@ TEST(an_orphan_goes_to_its_adopting_ancestor_and_is_collected)
     // orphan, given to LAUNCH (3), which asked for its descendants' orphans.
     m.begin("adopt 1\nrun " + CMD + "LAUNCH.816 start " + CMD + "LETTER.816 H 2 k\nlist\nfg 5\nwait 5\nadopt 0\n");
     REQUIRE(m.until("fg: had 3\r\n"));
-    REQUIRE(m.rig.type_usb(usb_text("y")));
+    REQUIRE(m.rig.type_usb("y"));
     const std::string o = m.finish();
     CHECK(in_order(o, {"adopt: was 0", "start: id 5", "launch: inner done", "run: code 0 how 0",
                        "list: id 5 parent 3", "fg: had 3", "letter H: key y", "letter H: done",
@@ -644,7 +644,7 @@ TEST(the_foreground_woken_during_a_background_programs_hold_runs_when_it_ends)
     REQUIRE(m.step_until([&] { return m.holding(4); }, 5000));
     const uint32_t end = m.hold_end(4), sw = m.switches();
     REQUIRE(m.state(5) == PS_SLEEP);
-    REQUIRE(m.rig.type_usb(usb_text("x")));
+    REQUIRE(m.rig.type_usb("x"));
     REQUIRE(m.step_until([&] { return m.state(5) != PS_SLEEP; }, 30));
     const uint32_t woken = m.now_ms();
     std::printf("  the key woke the foreground %u ms before the hold's time\n", static_cast<unsigned>(end - woken));
