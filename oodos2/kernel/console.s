@@ -799,7 +799,15 @@ cw_run:
         jsr     cw_copy
         jsr     cw_drop
         jmp     @next
-@com1:  lda     a:SL_OWN,x
+@com1:  A8                             ; ((2.14, oodos issue 96) the far end asked once first, if the line starts
+        bit     term_up                ;   a DCS and nothing has asked since the boot: TC_PRE)
+        A16
+        bpl     :+
+        phx
+        ldx     #TC_PRE
+        jsl     TERM_BASE + OFH_ENTRY + TE_C1
+        plx
+:       lda     a:SL_OWN,x
         beq     @take
         ldx     K_CUR                  ; held: the foreground's line at once if it fits, without the lock (its holder
         cpx     k_fg + 2 * T_COM1      ;   is asleep for room, or handed it and not yet run: its own line not begun)
@@ -1072,7 +1080,7 @@ cw_copy:
         stz     c_skip
         lda     cw_t
         cmp     #K_VTS
-        bcs     @com                   ; COM1's: every byte (CON_CLEAR's sequence too)
+        bcs     @c1                    ; COM1's: every byte (CON_CLEAR's sequence too)
         sta     vt_at                  ; ((2.13, oodos issue 158) the writer's terminal, for TERM.BIN)
         ldy     #0
 @bel:   cpy     cw_n
@@ -1096,6 +1104,11 @@ cw_copy:
         sta     c_skip
 @com:   jsr     cw_com
         bra     @ret
+@c1:    bit     term_up                ; ((2.14, oodos issue 96) but its sixel strings, if the far end has none:
+        bpl     @com                   ;   TERM.BIN's TC_SIXF flags them)
+        ldx     #TC_SIXF
+        jsl     TERM_BASE + OFH_ENTRY + TE_C1
+        bra     @com
 @plain: bit     sc_on
         bpl     @ret
         ldy     #0
@@ -1562,7 +1575,7 @@ con_size:
         tay
         stz     cz_ans + CSB_CELLW     ; (and CSB_CELLH)
         stz     cz_ans + CSB_FONT
-        stz     cz_ans + CSB_FLAGS     ; ((2.14) the main screen's: none)
+        stz     cz_ans + CSB_FLAGS     ; ((2.14) the main screen's: (oodos issue 96) sixel images, if it draws them)
         jsr     k_oncom
         bcc     @scr
         lda     #C1_COLS
@@ -1575,7 +1588,14 @@ con_size:
         ldx     #TC_SIZE
         jsl     TERM_BASE + OFH_ENTRY + TE_C1
         bra     :+
-@scr:   lda     sc_ncol
+@scr:   A8
+        lda     f:x_ok
+        and     term_up
+        A16
+        bpl     @flg
+        lda     #CSF_SIXEL
+        sta     cz_ans + CSB_FLAGS
+@flg:   lda     sc_ncol
         sta     cz_ans + CSB_COLS
         lda     sc_nrow
         sta     cz_ans + CSB_ROWS

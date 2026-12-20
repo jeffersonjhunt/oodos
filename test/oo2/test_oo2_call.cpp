@@ -298,7 +298,7 @@ TEST(the_screen_answers_the_escape_codes_that_ask_and_the_prompt_starts_a_row_of
     const std::string o = screen_prompt(m);
     CHECK(o.find("termt: 6n ^[[4;8R\r\n"
                  "termt: 5n ^[[0n\r\n"
-                 "termt: c ^[[?62;22c\r\n"
+                 "termt: c ^[[?62;4;22c\r\n"
                  "termt: 18t ^[[8;30;80t\r\n"
                  "termt: done\r\n"
                  "no end\r\n" +

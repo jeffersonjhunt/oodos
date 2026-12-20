@@ -24,6 +24,7 @@
 ; would take the same translation.
 
         .include "kernel.inc"
+        .macpack longbranch
 
 C1_OB           = 256                  ; c1_ob's room: the bytes made before they go to the ring
 C1_ASKMS        = 250                  ; the ask's longest wait, in TM_MS's milliseconds
@@ -49,6 +50,12 @@ c1_res:         .res    2              ; TC_CELLS's result, for console.s
 c1_cols:        .res    2              ; COM1's size, 0 until an ask found one (C1_COLS x C1_ROWS)
 c1_rows:        .res    2
 c1_fl:          .res    2              ; what the last ask found: CSF_UTF8, CSF_SIXEL, CSF_ANSWERED
+c1_asked:       .res    1              ; (2.14, oodos issue 96) bit 7: the far end has been asked since the boot
+f_st:           .res    1              ; (2.14, oodos issue 96) TC_SIXF's state (F_): COM1's sixel strings
+f_own:          .res    1              ;   the ID of the program whose string it is in
+f_beg:          .res    2              ;   the ESC P's place in the line (0: in an earlier line)
+f_b:            .res    1              ;   the byte looked at
+f_n:            .res    2              ;   the line's bytes
 c1_who:         .res    1              ; the ID of the program that last wrote cells on COM1, 0 none
 c1_own:         .res    1              ; the ID the copy was last used for, 0 none
 c1_cpg:         .res    2              ; the copy: its first page,
@@ -128,8 +135,9 @@ te_c1:
         plp
         rtl
         .a8
-c1_ops: .word   .loword(c1_cells), .loword(c1_size), .loword(c1_end)
-        .assert TC_CELLS = 0 && TC_SIZE = 2 && TC_END = 4, error, "c1_ops"
+c1_ops: .word   .loword(c1_cells), .loword(c1_size), .loword(c1_end), .loword(c1_pre), .loword(c1_sixf)
+        .word   .loword(c1_l1)
+        .assert TC_CELLS = 0 && TC_SIZE = 2 && TC_END = 4 && TC_PRE = 6 && TC_SIXF = 8 && TC_L1 = 10, error, "c1_ops"
 
 ; c1_me: A (8 bits) the caller's ID (K_CUR's record). A8 XY16; X changed.
 c1_me:
@@ -457,6 +465,7 @@ c1_found:
         .a8
         lda     #$80
         sta     c1_inv
+        sta     c1_asked               ; ((2.14, oodos issue 96) asked: TC_PRE's once is done)
         A16
         stz     c1_fl
         A8
@@ -1312,6 +1321,7 @@ c1_mem:
 ; lock (no one in the middle of using it), the copy freed.
 c1_end:
         .a8
+        jsr     x_pend                 ; ((2.14, oodos issue 96) a sixel image it left open on the main screen closed)
         A16
         lda     f:K_PROG
         tax
@@ -1442,3 +1452,161 @@ c1_as:
         .byte   $23, $61, $73, $47, $70, $53, $73, $75, $74, $46, $4F, $4F, $64, $38, $66, $65
         .byte   $6E, $3D, $2B, $3E, $3C, $7C, $7C, $2F, $7E, $6F, $6F, $6F, $76, $6E, $32, $23
         .byte   $20
+
+; --- (2.14, oodos issue 96) sixel images on COM1 (TC_PRE, TC_SIXF), and layer 1 (TC_L1) ----------------------------
+; A sixel string (ESC P ... q ... ESC \) a program writes on COM1 goes to the far end as it is when the far end's last
+; ask found it draws sixel images (its answer to ESC [ c had 4: CSF_SIXEL); otherwise it is not sent, from its ESC to
+; its ESC \, and the rest of the line is. If nothing has asked since the boot, the first line that starts a DCS asks
+; first (TC_PRE, before COM1's console lock is taken: c1_ask takes it), once: the answer is kept until COM1's next ask.
+; A DCS whose q comes in a later line than its ESC P has its start sent already. A string is the program's that began
+; it (f_own): another program's lines meanwhile go as they are. Without TERM.BIN every byte is sent, as before.
+
+F_GND           = 0                    ; f_st: plain,
+F_ESC           = 1                    ;   after ESC,
+F_DCS           = 2                    ;   ESC P's numbers,
+F_SIX           = 3                    ;   in a sixel string, dropped,
+F_SIXE          = 4                    ;   an ESC in it
+
+; c1_pre: TC_PRE. A8 XY16; A, X and Y changed.
+c1_pre:
+        .a8
+        bit     c1_asked
+        bmi     @ret
+        A16
+        lda     f:cw_n
+        sta     f_n
+        A8
+        ldy     #0
+@look:  iny
+        cpy     f_n
+        bcs     @ret
+        lda     [cw_p],y
+        cmp     #'P'
+        bne     @look
+        dey
+        lda     [cw_p],y
+        iny
+        cmp     #$1B
+        bne     @look
+        jsr     c1_keep
+        jsr     c1_ask
+        jmp     c1_back
+@ret:   rts
+
+; c1_sixf: TC_SIXF: each byte of the line (cw_n at [cw_p]) flagged in t_c1x, bit 7 sent, and c_skip's bit 7 set, if
+; any is dropped; nothing flagged (c_skip as it was, every byte sent) if none is. A8 XY16; A, X and Y changed.
+c1_sixf:
+        .a8
+        lda     c1_fl
+        and     #CSF_SIXEL
+        jne     @ret                   ; (the far end draws them: every byte as it is)
+        lda     f_st
+        cmp     #F_DCS
+        bcc     :+
+        jsr     c1_me                  ; (inside another's string: this line as it is)
+        cmp     f_own
+        jne     @ret
+:       A16
+        lda     f:cw_n
+        sta     f_n
+        A8
+        stz     c1_t                   ; (bit 7: a byte dropped)
+        ldy     #0
+@one:   cpy     f_n
+        jcs     @done
+        tyx
+        lda     #$80
+        sta     f:t_c1x,x              ; (sent, unless found otherwise)
+        lda     [cw_p],y
+        sta     f_b
+        lda     f_st
+        cmp     #F_SIX
+        bcs     @in
+        cmp     #F_DCS
+        beq     @dcs
+        cmp     #F_ESC
+        beq     @esc
+        lda     f_b                    ; plain
+        cmp     #$1B
+        jne     @next
+@esc1:  lda     #F_ESC
+        sta     f_st
+        sty     f_beg
+        jmp     @next
+@esc:   lda     f_b
+        cmp     #'P'
+        bne     :+
+        lda     #F_DCS
+        sta     f_st
+        bra     @next
+:       cmp     #$1B
+        beq     @esc1
+        stz     f_st
+        bra     @next
+@dcs:   lda     f_b
+        cmp     #'q'
+        beq     @six
+        cmp     #';'
+        beq     @next
+        cmp     #'0'
+        bcc     :+
+        cmp     #'9' + 1
+        bcc     @next
+:       stz     f_st                   ; (another DCS: sent as it is)
+        cmp     #$1B
+        beq     @esc1
+        bra     @next
+@six:   lda     #F_SIX                 ; a sixel string: dropped from its ESC (in this line) on
+        sta     f_st
+        jsr     c1_me
+        sta     f_own
+        ldx     f_beg
+        sty     c1_c
+:       cpx     c1_c
+        bcs     @drop
+        lda     #0
+        sta     f:t_c1x,x
+        inx
+        bra     :-
+@in:    cmp     #F_SIXE
+        beq     @inesc
+        lda     f_b
+        cmp     #$1B
+        bne     :+
+        lda     #F_SIXE
+        sta     f_st
+        bra     @drop
+:       cmp     #$18                   ; CAN and SUB end it
+        beq     @end
+        cmp     #$1A
+        beq     @end
+        bra     @drop
+@inesc: lda     f_b
+        cmp     #'\'
+        beq     @end
+        lda     #F_SIX                 ; (an ESC and another byte inside it: still the string's)
+        sta     f_st
+        bra     @drop
+@end:   stz     f_st
+@drop:  tyx
+        lda     #0
+        sta     f:t_c1x,x
+        lda     #$80
+        sta     c1_t
+@next:  iny
+        jmp     @one
+@done:  stz     f_beg                  ; (an ESC P begun in an earlier line: its start the line's)
+        stz     f_beg + 1
+        bit     c1_t
+        bpl     @ret
+        lda     #$80
+        sta     f:c_skip
+@ret:   rts
+
+; c1_l1: TC_L1: (video.s's con_regs, the display given back) layer 1 the shown terminal's image, CTRL with it. The
+; shown terminal is the one loaded (no entry is under way for another). A8 XY16; A and Y changed.
+c1_l1:
+        .a8
+        jsr     x_l1f
+        jsr     x_ctl
+        rts
