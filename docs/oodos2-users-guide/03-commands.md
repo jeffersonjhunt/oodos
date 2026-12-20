@@ -653,11 +653,12 @@ as a whole word.
 a video card, HELP takes the whole screen: the index in two panes, the books and the chosen one's pages; a page with
 its links, scrolled a screenful (the rows between the top and bottom lines) at a time; Back across books; a find line;
 the mouse. [Using help](01-starting.md#using-help) has its keys, and is the page `F1` shows. `Esc` leaves HELP, and
-the console is as it was. From OODOS 2.12 the screen is the terminal's, the size it is (80 x 30 at least): on a wider
+the console is as it was. From OODOS 2.14 it does the same on COM1, drawn by the terminal there (80 x 24 at least:
+[chapter 1](01-starting.md#the-boot)). From OODOS 2.12 the screen is the terminal's, the size it is (80 x 30 at least): on a wider
 one, a page's paragraphs are filled again to its width, its tables and examples left as they are; when the size
 changes while HELP is open, the page is laid out again.
 
-**As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; on COM1; or with `-T`), a page is its title, an empty line, then its text,
+**As text** (to a file, `HELP DIR > D.TXT`; in the background; with no video card; on COM1 before OODOS 2.14; or with `-T`), a page is its title, an empty line, then its text,
 a link as its words. `HELP` alone writes the system's book's first page, its contents, on one screen: its title,
 then the topics of chapters 1-4 by chapter and every command's name, in columns; then the books found, on one line
 (`Books: OODOS, BASIC, EDIT`, and how to look in them). A word in
@@ -891,7 +892,8 @@ The choice lasts until the machine restarts. To have it at every start, put the 
 `MODE: word? (MODE, MODE n or MODE WxH)` (more than one word); `MODE: no such device (its card isn't fitted)` (no video
 card); `MODE: n: not enough memory` (the card's memory couldn't hold the new screen: nothing changed); `MODE: COM1's
 terminal has no screen modes` (typed on COM1, from OODOS 2.14: the modes are the main screen's, so `MODE` there lists
-nothing and changes nothing).
+nothing and changes nothing). `MODE` alone on COM1 then asks the terminal there its size and says it on a line of its
+own, `COM1's terminal: 100 x 40, UTF-8` (or `ASCII`), or the size known before with `(it didn't answer)`.
 
 #### Since
 

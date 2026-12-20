@@ -28,7 +28,8 @@ SYSTEM:/Work> BASIC GAME.BAS TUNE.BAS
 
 The top line is the title, "Basic 2.0"; below it, the menu bar: **File**, **Edit**, **Search**, **Run**,
 **Utilities**, **Options**, **Window** and **Help**. A menu opens with **Alt** and its underlined letter, with **F10**
-and the arrow keys, or with a click, as in EDIT.
+and the arrow keys, or with a click, as in EDIT. From OODOS 2.14 Basic runs on COM1 too, drawn by the terminal
+there, as EDIT does ([chapter 1](01-starting.md#the-boot)).
 
 Each program is text, each line starting with its number, as OOBASIC's `LIST` shows it. Type it as you would in any
 editor; the lines needn't be in order while you work. A program is saved as plain text, each line ended by CR and LF,
