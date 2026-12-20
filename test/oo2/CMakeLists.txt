@@ -157,9 +157,10 @@ file(GLOB OSLIB_SOURCES CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/lib/*" "${OODOS_
 
 # S6: OOFS mounted. oofs at its pin, from its repository into the build tree. The pin is oofs's tag `format-1`, OOFS
 # format version 1, frozen for OODOS 2.0 (the owner, 2026-12-05), (build 40) its reads made fast, and OOFS_CRC_EXTERN,
-# which lets OOFS.BIN bring its own CRCs (oodos2/fs/crc.s); by hash, since oodos2/Makefile reads the line below as
-# lowercase hex.
-set(OOFS_PIN f92241bc78ed380ebab8f828192fc69f0e2e698d)
+# which lets OOFS.BIN bring its own CRCs (oodos2/fs/crc.s), and (OODOS 2.14, oodos issue 104; oofs#8) the host tools'
+# clock fixed by SOURCE_DATE_EPOCH, for cards that repeat, with liboofs's access dates written as the later of now and
+# modified; by hash, since oodos2/Makefile reads the line below as lowercase hex.
+set(OOFS_PIN 1941d66d2458dfdcb8fdad616173cbf3234b3872)
 # (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main (since oocc 1.0.0; for OODOS 2.5),
 # by hash (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that
 # commit's source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md,
@@ -852,6 +853,15 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
                            OODOS_FONT_LIST="${FONTS_DIR}/card.txt")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
+# (OODOS 2.14, oodos issue 104) The card repeats: defcard.img's own command (SYSCARD_ARGS) run twice, each into a fresh
+# folder, the first with no SOURCE_DATE_EPOCH and the second with mksyscard.py's own fixed time, and the two images'
+# sha256 compared (cardsum.py). Guards a file on the card stamped with the time it was written, which made every
+# build's checksum differ.
+# Its target, test_oo2_cardsum, builds what the card is made of, as each suite's test_ target does (check.sh builds them).
+add_custom_target(test_oo2_cardsum)
+add_dependencies(test_oo2_cardsum oo2_cards)
+add_test(NAME oo2_cardsum COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/cardsum.py"
+         "${Python3_EXECUTABLE}" "${MKSYSCARD}" ${SYSCARD_ARGS})
 # (OOShell 12, hw/future/command-output.md) STATUS's uptime, oodos2/shell/uptime.c, compiled for the host too: its
 # forms at the day's boundary, the plurals and the milliseconds' wrap, which no run on the emulator reaches. The test
 # gives it cmd.h's output.
