@@ -326,18 +326,18 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
 
 // ---- full-screen COM1 ------------------------------------------------------------------------------------------------
 
-// While COM1's terminal is full-screen (oodos issue 159's flag, dg_c1fs, set here by the test), a line goes inside
-// the APC string alone: marker, level, process and text, nothing a terminal shows.
+// While a program has written cells to COM1's terminal (CON_CELLS: full-screen, oodos issue 159; termc1.s sets
+// dg_c1fs), a line goes inside the APC string alone: marker, level, process and text, nothing a terminal shows; once
+// the program has ended (c1_end), lines are plain again.
 TEST(while_com1_is_full_screen_a_line_goes_inside_the_apc_string)
 {
     Shell m;
-    m.poke("dg_c1fs", 0x80);
-    const unsigned id = m.dbgt("colour");
+    const unsigned id = m.dbgt("cells");
+    REQUIRE(has(m.out, "dbgt: cells=0\r\n"));
     // Its escape codes taken out, the tab kept (a character an APC string may hold): nothing a terminal acts on.
     CHECK(has(m.out, ESC + "_d;I;" + std::to_string(id) + ";pink plain" + ST));
     CHECK(has(m.out, ESC + "_d;W;" + std::to_string(id) + ";tab\there" + ST));
     CHECK(!has(m.out, ST + "I "));
-    m.poke("dg_c1fs", 0);
     m.dbgt("multi");
     CHECK(has(m.out, line('I', m.id(), "m1")));
 }

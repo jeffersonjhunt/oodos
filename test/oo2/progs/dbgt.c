@@ -7,6 +7,8 @@
  *   one TEXT [MS]  MS milliseconds asleep (0 if none), then TEXT at info: "dbgt: r=A"
  *   vid          the display taken (VID_OPEN), "held" at info, the display given back: "dbgt: vid=E r=A"
  *   colour       "pink" in its own colour (ESC [ 35 m) and " plain" at info, "tab<TAB>here" at warning
+ *   cells        a cell written to its terminal (CON_CELLS: a full-screen program's), then colour's two lines:
+ *                "dbgt: cells=E", the call's result
  *   multi        "m1", "m2" and "m3" in one DBG_WRITE, their LFs (and a CR) between them
  *   long         a line of 200 characters, '0' to '9' over and over, at info
  *   printf       dbg_printf: "pf 42 x" at debug, and dbg_level: "dbgt: level=L"
@@ -160,6 +162,21 @@ int main(void)
         say(" r=", r);
         out("\r\n");
     } else if (is(w, "colour")) {
+        dbg_write(DBG_INFO, "\x1b[35mpink\x1b[0m plain");
+        dbg_write(DBG_WARN, "tab\there");
+    } else if (is(w, "cells")) {
+        static const unsigned char cell[2] = { 'X', 0x07 };
+        struct con_cells cb;
+
+        cb.len = sizeof cb;
+        cb.col = 0;
+        cb.row = 0;
+        cb.w = 1;
+        cb.h = 1;
+        cb.cells = cell;
+        cb.pitch = 0;
+        say("dbgt: cells=", con_cells(&cb));
+        out("\r\n");
         dbg_write(DBG_INFO, "\x1b[35mpink\x1b[0m plain");
         dbg_write(DBG_WARN, "tab\there");
     } else if (is(w, "multi")) {
