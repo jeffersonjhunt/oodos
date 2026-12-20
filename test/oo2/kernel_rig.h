@@ -49,7 +49,7 @@ namespace oodos_rig
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
     /// The kernel's version as kernel.inc says it (test/oo2/CMakeLists.txt reads it): "2.13", and the banner's title
-    /// line, "OODOS 2.13 beta build 73" (" beta" while OS_DEV is 1), which VER says too.
+    /// line, "OODOS 2.13 build 80" ("OODOS 2.13 beta build 79" while OS_DEV is 1), which VER says too.
     const std::string VERSION = std::to_string(OODOS_OS_MAJOR) + "." + std::to_string(OODOS_OS_MINOR);
     const std::string TITLE_LINE =
         std::string(OODOS_OS_TITLE) + (OODOS_OS_DEV ? " beta" : "") + " build " + std::to_string(OODOS_OS_BUILD);

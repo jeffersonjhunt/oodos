@@ -129,7 +129,7 @@ other: the OO-2 is still being designed.
 OODOS 1.0, tagged `v1.0` (and `oodos-1.0`, the release as it was made in the 6502 repository), runs on the OO-1: the
 interfaces programs use are frozen, and from 1.0 they only grow ([AGENTS.md](AGENTS.md)). OODOS 2.x, for the OO-2,
 is developed on main and released from it, each release tagged `oodos-2.N` and listed in
-[CHANGELOG.md](CHANGELOG.md); 2.12 is the current one. Its interfaces froze at 2.0 and only grow
+[CHANGELOG.md](CHANGELOG.md); 2.13 is the current one. Its interfaces froze at 2.0 and only grow
 ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)).
 
 ## Where the rest lives
