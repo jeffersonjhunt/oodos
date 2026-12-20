@@ -48,8 +48,9 @@ the character under a block stays readable, and the pointer in front of everythi
 
 From OODOS 2.12 EDIT's screen is the terminal's, the size the terminal is: 80 x 30 with an 8x16 font, more with a
 smaller one (106 x 43 with Gohufont 6x11, 80 x 36 with an 8x13). It needs 80 x 30 at least, and says so if the screen
-is smaller. EDIT draws on the terminal's second screen, so the lines at the prompt are there again as they were when
-it ends. When the size changes while EDIT runs (a font chosen in Options, Display), its windows are laid out again at
+is smaller. On COM1 (from OODOS 2.14, [chapter 1](01-starting.md#the-boot)) it is the size of the terminal there, 80
+x 24 at least, which it asks as it starts and again on Ctrl+L. EDIT draws on the terminal's second screen, so the
+lines at the prompt are there again as they were when it ends. When the size changes while EDIT runs (a font chosen in Options, Display), its windows are laid out again at
 the new size: a window that filled the screen fills it still, and one that would fall off it is moved back on.
 
 A menu opens with **Alt** and its underlined letter (Alt+F for File), with **F10** and the arrow keys, or with a click

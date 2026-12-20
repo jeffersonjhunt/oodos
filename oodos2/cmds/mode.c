@@ -11,7 +11,8 @@
  * longer than a narrower screen is cut off at its edge. The choice lasts until the machine restarts.
  *
  * (OODOS 2.14, oodos issue 168) COM1's terminal has no screen modes: CON_SCREEN's E_UNSUPP there is said as that, not
- * in the error's general words. */
+ * in the error's general words. (oodos issue 159) MODE alone there asks the terminal at the other end its size (as
+ * D-Flat's programs do, and the shell as it starts), and says it. */
 #include "cmd.h"
 
 static char line[SH_LINE + 1];
@@ -103,6 +104,21 @@ static void list(unsigned count, unsigned con)
     outnl();
 }
 
+/* (oodos issue 159) MODE alone on a remote terminal: the far end asked, and what it said (or the size known before). */
+static void far(const char *w)
+{
+    struct con_size z;
+
+    if (*w || con_ask(&z) || z.len < 12 || !(z.flags & CSF_REMOTE))
+        return;
+    out("COM1's terminal: ");
+    outu(z.cols);
+    out(" x ");
+    outu(z.rows);
+    out(z.flags & CSF_ANSWERED ? (z.flags & CSF_UTF8 ? ", UTF-8" : ", ASCII") : " (it didn't answer)");
+    outnl();
+}
+
 int main(void)
 {
     char *a = line;
@@ -117,8 +133,10 @@ int main(void)
         return 0;
     }
     if ((e = vid_mode(VSM_CURRENT, &vm)) != 0 || (e = con_screen(VSM_CURRENT, &con)) != 0) {
-        if (no_screen(e))
+        if (no_screen(e)) {
             say_bad("MODE: ", "", "COM1's terminal has no screen modes");
+            far(w);
+        }
         else
             say_err("MODE", 0, e);
         oflush();

@@ -74,9 +74,9 @@ oodos2/fs/cpm.*                  @core cpm fs basic
 oodos2/fs/ld.c                   @core run jobs sched redir basic
 oodos2/fs/                       @core crc run fs cpm io wait redir basic
 oodos2/shell/                    @core scrollback run jobs cpm redir vterm
-oodos2/cmds/help.c               shell basic helpview
+oodos2/cmds/help.c               shell basic helpview com1
 oodos2/cmds/help.h               shell basic helpview
-oodos2/cmds/helpview.c           helpview
+oodos2/cmds/helpview.c           helpview com1
 oodos2/cmds/pager.c              @core run jobs cpm redir basic
 oodos2/cmds/files.*              @core run jobs cpm redir basic
 oodos2/cmds/z*                   zip shell
@@ -86,13 +86,14 @@ oodos2/cmds/zip.c                zip shell
 oodos2/cmds/unzip.c              zip shell
 oodos2/cmds/font.c               shell font
 oodos2/cmds/fonts.c              font
-oodos2/cmds/mode.c               shell
+oodos2/cmds/mode.c               shell com1
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
 oodos2/dflat/mkhelp.py           help dflat basic shell helpview
+oodos2/dflat/port/               dflat basic helpview com1
 oodos2/dflat/                    dflat basic helpview
-oodos2/edit/                     dflat helpview
+oodos2/edit/                     dflat helpview com1
 oodos2/Makefile                  @core
 oodos2/card/                     none
 oodos2/fonts/                    fonts build @core video dflat font shell
@@ -109,6 +110,7 @@ test/oo2/host/zhost.c            zip
 test/oo2/zip_*.py                zip
 test/oo2/host/compare_host.h     dflat
 test/oo2/dflat_cmpfiles.py       dflat
+test/oo2/vt_model.h              com1
 test/oo2/host/                   fs cpm
 test/oo2/cpm/                    cpm
 test/oo2/progs/blkt.s            blk rtc

@@ -1161,6 +1161,11 @@ prog_end:
         lda     a:PR_ID,x
         jsr     k_owner_free
         jsr     k_flush                ; (S5) the cache's writes on the card
+        bit     term_up                ; (2.14, oodos issue 159) COM1's far end's screen given back, if it had its cells
+        bpl     :+
+        ldx     #TC_END
+        jsl     TERM_BASE + OFH_ENTRY + TE_C1
+:
         A16                            ; (P5) the fault's again: no sleep from here to the switch away
         pla
         sta     k_tkind

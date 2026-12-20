@@ -346,7 +346,8 @@ static void redraw(unsigned from, unsigned len, unsigned old, unsigned pos)
 
 enum { K_NONE, K_UP, K_DOWN, K_RIGHT, K_LEFT, K_HOME, K_END, K_INS, K_DEL, K_PGUP, K_PGDN, K_WLEFT, K_WRIGHT };
 
-#define ESC_MS 50u                          /* a lone Esc: nothing more in this long */
+#define ESC_MS 50u                          /* a lone Esc: nothing more in this long ((2.14) D-Flat's port's too:
+                                               dflat/port/oo2vt.h's VT_ESC_MS) */
 
 /* c given back: the next key read. */
 static void unget(int c)

@@ -223,6 +223,17 @@ screen goes back to the terminal shown before when the display is given back; sw
 the display. `CON_FORGET` from COM1's terminal does nothing. **What stays:** every call's numbers, registers, results
 and errors; terminal 1 is the main screen's terminal of before, the one OODOS starts and Startup runs on.
 
+**The console group's interface 10, from 2.14** (an addition: oodos#159, the design the owner accepted on 2026-12-19,
+the oocs wiki's "oodos-com1-fullscreen"). A full-screen program runs on COM1's terminal: [`CON_CELLS`](oodos2-programmers-guide/03-function-reference.md#os-010b)
+there sends the cells to the terminal at the other end as escape codes, only those that differ from what it was sent
+before, and the far end's screen is put back when the program that wrote them ends. [`CON_SIZE`](oodos2-programmers-guide/03-function-reference.md#os-0109)'s
+block grows at its end by `CSB_FLAGS` (`CSB_SIZE` 12): in, `CSF_ASK`, the remote terminal asked its size first (250 ms
+of `TM_MS` at most, its answers taken out of the keys); out, `CSF_REMOTE`, `CSF_UTF8`, `CSF_SIXEL` and
+`CSF_ANSWERED`. **What stays:** every call on the main screen; a 10-byte `CON_SIZE` block filled as before; COM1's
+size 80 x 24 until a program asks; `CON_FONT`, `CON_SCREEN`, `CON_POINTER` and `CON_PTRSHAPE` refused on COM1 as in
+2.13. The one change to a result: `CON_CELLS` on COM1 succeeds where 2.13 gave `E_UNSUPP`, which a program built for
+2.13 read as "no screen" and stopped; such a program still stops, at its own check of `CSB_CELLW`.
+
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program
 chooses one. Added: a meaning for [`VID_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1001)'s A,

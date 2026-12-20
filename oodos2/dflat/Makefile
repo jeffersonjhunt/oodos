@@ -14,8 +14,8 @@
 # places), by the groups below; the program's own code, the port's and fileopen.c's stay in CODE. CODE5 is undo.c's,
 # the edit box's undo and redo (hw/future/undo.md), arrange.c's, the Window menu's Tile and Cascade, compare.c's,
 # its Compare (hw/future/dflat-compare.md), new for OODOS: the banks before it were nearly full; and (OODOS 2.9)
-# fontlist.c's, the Display dialog's Font list. softwrap.c, the edit box's soft wrap (oodos#11), has CODE7 to itself:
-# CODE5 was nearly full too, and CODE6 is oobasic's IDE's.
+# fontlist.c's, the Display dialog's Font list. softwrap.c, the edit box's soft wrap (oodos#11), has CODE7 (with, from
+# OODOS 2.14, the port's oo2vt.c): CODE5 was nearly full too, and CODE6 is oobasic's IDE's.
 #
 # Warnings: the port's and the demo's fail the build, but pointer-sign's (D-Flat's own menu and dialog macros make
 # them). D-Flat's own files, written for 16-bit DOS compilers, make hundreds of pointer-sign warnings and some unused
@@ -44,6 +44,7 @@ DF_CODE4 := menubar.c popdown.c dialbox.c dialogs.c msgbox.c button.c checkbox.c
 DF_CODE5 := undo.c arrange.c compare.c fontlist.c
 DF_CODE7 := softwrap.c
 PORT     := port/oo2screen.c port/oo2input.c port/oo2dos.c port/oo2dir.c
+PORT7    := port/oo2vt.c
 PORTASM  := port/oo2str.s port/oo2cell.s
 DEMO     := demo/dfdemo.c demo/dfedit.c
 
@@ -53,7 +54,7 @@ obj = $(OUT)/obj/$(basename $(notdir $(1))).o
 cc = $(CL65) $(CFLAGS) $(3) -c -o $(2) $(1) 2> $(2).warn || { cat $(2).warn; exit 1; }; \
      if [ -s $(2).warn ]; then cat $(2).warn; exit 1; fi
 
-HEADERS := $(wildcard *.h) port/oo2port.h
+HEADERS := $(wildcard *.h) port/oo2port.h port/oo2vt.h
 
 all: $(OUT)/DFDEMO.816 $(OUT)/DFEDIT.816
 
@@ -78,6 +79,16 @@ $(call obj,$(1)): $(1) $(HEADERS) ../include/os.h
 endef
 $(foreach f,$(PORT) $(DEMO),$(eval $(call ownrule,$(f))))
 
+# (OODOS 2.14, oodos issue 159) oo2vt.c, a remote terminal's keys, in CODE7 beside softwrap.c: the programs' own CODE
+# (oobasic's IDE's above all) has no room for it.
+define own7rule
+$(call obj,$(1)): $(1) $(HEADERS) ../include/os.h
+	@mkdir -p $(OUT)/obj
+	@echo "cl65 --code-name CODE7 $(1)"
+	@$(call cc,$(1),$$@,--code-name CODE7 $(OWNWARN))
+endef
+$(foreach f,$(PORT7),$(eval $(call own7rule,$(f))))
+
 define asmrule
 $(call obj,$(1)): $(1)
 	@mkdir -p $(OUT)/obj
@@ -86,7 +97,7 @@ $(call obj,$(1)): $(1)
 endef
 $(foreach f,$(PORTASM),$(eval $(call asmrule,$(f))))
 
-LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(DF_CODE5) $(DF_CODE7) $(PORT) $(PORTASM),$(call obj,$(f)))
+LIBOBJ := $(foreach f,$(DF_CODE) $(DF_CODE2) $(DF_CODE3) $(DF_CODE4) $(DF_CODE5) $(DF_CODE7) $(PORT) $(PORT7) $(PORTASM),$(call obj,$(f)))
 
 $(OUT)/dflat.lib: $(LIBOBJ)
 	@rm -f $@

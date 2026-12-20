@@ -45,9 +45,18 @@ The screen and the USB keyboard are one terminal, the main screen. A terminal on
 bits, no parity and 1 stop bit, is another, with a shell of its own (from OODOS 2.13): each has its own prompt, its
 own current folder, its own programs and jobs, and its own keys, and what a program prints goes to the terminal it
 was started on alone. Two people can use the OO-2 at once, one at its screen and one on COM1. What OODOS itself says,
-as it starts and when something goes wrong, goes to both. EDIT, HELP's full screen and Basic's editor need the main
-screen: on COM1 they say so and don't start (HELP writes its pages as text there). To OODOS 2.12 COM1 showed what the
-screen showed, and a key from either went to the same program.
+as it starts and when something goes wrong, goes to both. To OODOS 2.12 COM1 showed what the screen showed, and a key
+from either went to the same program.
+
+From OODOS 2.14 EDIT, HELP's full screen and Basic's editor run on COM1 too, drawn by the terminal there, when it is
+one that xterm's escape codes work on (most are: xterm, a Mac's or Windows's terminal, PuTTY), 80 x 24 or larger.
+They ask the terminal its size as they start; after making its window larger or smaller, press **Ctrl+L** to have
+them ask again and draw the whole screen afresh. The keys, Alt (a terminal's Meta, or Esc then the key) and the
+function keys work as on the USB keyboard, and so does the mouse, where the terminal sends its clicks. A terminal
+that shows UTF-8 gets the frames' lines and the other characters as they are on the screen; another gets them in
+plain ASCII (`+ - |`). On a line at 19,200 baud a whole screen takes about a second and a half to draw; a key typed
+changes only what it changes. `MODE` on COM1 asks the terminal and says its size. When the program ends, however it
+ends, the terminal's screen is as it was before.
 
 ### Terminals
 

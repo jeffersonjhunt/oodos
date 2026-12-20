@@ -446,12 +446,12 @@ TEST(con_font_sets_a_font_of_any_cell_and_a_program_is_told_the_new_size)
     const std::string o = m.run("FNTT size");
     const unsigned cols = 640 / 6, rows = 480 / 11;
     const std::string now = std::to_string(cols) + " " + std::to_string(rows);
-    CHECK(has(o, "fntt: size 0 10 80 30 8 16 512"));
+    CHECK(has(o, "fntt: size 0 12 80 30 8 16 512"));
     CHECK(has(o, "fntt: mode 0"));
     CHECK(has(o, "fntt: open Gohufont 0 513 6 11 1"));
     CHECK(has(o, "fntt: con font 0 512"));
     CHECK(has(o, "fntt: report ^[8;" + std::to_string(rows) + ";" + std::to_string(cols) + "t"));
-    CHECK(has(o, "fntt: size now 0 10 " + now + " 6 11 513"));
+    CHECK(has(o, "fntt: size now 0 12 " + now + " 6 11 513"));
     CHECK(has(o, "fntt: console ask 0 512"));
     CHECK(has(o, "fntt: con font ask 0 513"));
     CHECK(has(o, "fntt: cells 0"));
