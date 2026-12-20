@@ -857,6 +857,9 @@ add_test(NAME oo2_shell COMMAND test_oo2_shell)
 # folder, the first with no SOURCE_DATE_EPOCH and the second with mksyscard.py's own fixed time, and the two images'
 # sha256 compared (cardsum.py). Guards a file on the card stamped with the time it was written, which made every
 # build's checksum differ.
+# Its target, test_oo2_cardsum, builds what the card is made of, as each suite's test_ target does (check.sh builds them).
+add_custom_target(test_oo2_cardsum)
+add_dependencies(test_oo2_cardsum oo2_cards)
 add_test(NAME oo2_cardsum COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/cardsum.py"
          "${Python3_EXECUTABLE}" "${MKSYSCARD}" ${SYSCARD_ARGS})
 # (OOShell 12, hw/future/command-output.md) STATUS's uptime, oodos2/shell/uptime.c, compiled for the host too: its
