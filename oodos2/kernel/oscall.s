@@ -315,7 +315,7 @@ os_version:
         lda     #OS_GROUPS
         sta     ov_buf + OSV_NGROUPS
         ldx     #0
-:       lda     grp_ver,x
+:       lda     f:grp_ver,x
         sta     ov_buf + OSV_GROUPS,x
         inx
         inx
@@ -857,13 +857,7 @@ grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(
                 .res    2 * ($10 - $06)
                 .word   .loword(g_vid), .loword(g_snd)
                 .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
-grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
-                .word   OS_IFACE_FNT
-                .res    2 * ($10 - $06)
-                .word   OS_IFACE_VID, OS_IFACE_SND
-                .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
-        .assert (grp_ver - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
-        .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
+        .assert (* - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
         .assert IN_OPEN = $1200 && TM_OPEN = $1300 && SIO_OPEN = $1400, error, "grp_n: S12a's groups at $12-$14"
         .assert VID_INFO = $1000, error, "grp_n: S12b's video at $10"
         .assert FNT_INFO = $0500, error, "grp_n: 2.9's fonts at $05"
@@ -933,12 +927,19 @@ k_oserr:
         and     #$00FF
         asl     a
         tax
-        lda     k_errmap,x
+        lda     f:k_errmap,x
         tax
         A8
         rts
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
+; (2.14) OS_VERSION's: each group's interface version (os_version's), FARRO's; the gate's tables above stay in bank 1.
+grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
+                .word   OS_IFACE_FNT
+                .res    2 * ($10 - $06)
+                .word   OS_IFACE_VID, OS_IFACE_SND
+                .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
+        .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
 k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
                 .word   E_IO, E_NOMEDIA, E_WPROT, E_CHANGED                     ; (S5)
                 .word   E_NOTIME                                                ; (the clock, rtc.s)
@@ -1185,18 +1186,18 @@ prog_end:
                                        ;   (P3) an orphan's, the kernel's now: its code thrown away, unsaid
 :       jsr     k_crlf
         ldx     #.loword(s_end_a)
-        jsr     k_puts
+        jsr     k_putf
         ldx     K_PROG
         lda     a:PR_ID,x
         jsr     dec8
         ldx     #.loword(s_end_b)
-        jsr     k_puts
+        jsr     k_putf
         ldx     K_PROG
         lda     a:PR_WHY,x
         cmp     #PW_BREAK
         bne     :+
         ldx     #.loword(s_by_break)
-        jsr     k_puts
+        jsr     k_putf
         bra     @code
 :       cmp     #PW_FAULT
         bne     @code
@@ -1204,13 +1205,13 @@ prog_end:
         cmp     #FK_GUARD
         bne     :+
         ldx     #.loword(s_by_guard)   ; (P2)
-        jsr     k_puts
+        jsr     k_putf
         bra     @code
 :       ldx     #.loword(s_by_brk)
         cmp     #FK_BRK
         beq     :+
         ldx     #.loword(s_by_cop)
-:       jsr     k_puts
+:       jsr     k_putf
         lda     k_tpbr
         jsr     k_hex
         lda     #':'
@@ -1220,7 +1221,7 @@ prog_end:
         lda     k_tpc
         jsr     k_hex
 @code:  ldx     #.loword(s_code)
-        jsr     k_puts
+        jsr     k_putf
         ldx     K_PROG
         lda     a:PR_EXIT,x
         sta     k_num
@@ -1253,7 +1254,7 @@ k_flush:
         jsr     k_oserr
         stx     k_num
         ldx     #.loword(s_flush)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_dec
         jsr     k_crlf
 @ret:   rts
@@ -1369,7 +1370,7 @@ brk_idle:
         ldx     #.loword(s_brk_mon)
         jmp     k_leave                ; (back only with a ROM older than BIOS 0.8, having said so)
 :       ldx     #.loword(s_brk_one)
-        jmp     k_puts
+        jmp     k_putf
 
 ; brk_note: (S8) a Break, its time noted (k_brk_t): k_brk2's bit 7 set if the last one came within BREAK_MS, and the
 ; pair spent (the next Break is a first again); else clear. The time is the one nmi_k read as the Break came (S9),
@@ -1408,8 +1409,8 @@ brk_note:
 
 ; k_leave: (S8) OODOS left for the ROM's monitor (BIOS_MONITOR), which BIOS 0.8 made safe after a take-over (oo-2's
 ; hw/bios.md, "Leaving to the ROM"): the volumes synced and the cache written to the card first, then the line at X
-; said and COM1 emptied. Never back, but with a ROM older than BIOS 0.8, which can't be left safely: then OODOS stays
-; and says so, and k_leave returns. A, X and Y changed.
+; ((2.14) in FARRO's bank, as k_putf takes it) said and COM1 emptied. Never back, but with a ROM older than BIOS 0.8,
+; which can't be left safely: then OODOS stays and says so, and k_leave returns. A, X and Y changed.
 k_leave:
         .a8
         .i16
@@ -1419,7 +1420,7 @@ k_leave:
         cmp     #8
         bcs     @new
         ldx     #.loword(s_brk_old)
-        jmp     k_puts
+        jmp     k_putf
 @new:   phx
         jsr     fk_take                ; (P5) the file lock taken, and never dropped: no file call starts after this
         lda     ofs_up                 ; (S6) every volume's changes into the cache
@@ -1435,7 +1436,7 @@ k_leave:
         lda     #1
         sta     c_leave                ; (P6b) the polled way from here: COM1's ring sent first (console.s)
         plx
-        jsr     k_puts
+        jsr     k_putf
 :       lda     f:COM1 + UART_LSR
         and     #UART_LSR_TEMT
         beq     :-                     ; said, before the ROM sets COM1 up again
@@ -1500,7 +1501,7 @@ k_reboot:
         lda     #1
         sta     c_leave                ; (P6b) the polled way from here: COM1's ring sent first (console.s)
         ldx     #.loword(s_cold)
-        jsr     k_puts
+        jsr     k_putf
 :       lda     f:COM1 + UART_LSR
         and     #UART_LSR_TEMT
         beq     :-                     ; said, before the ROM sets COM1 up again
@@ -1510,7 +1511,7 @@ k_reboot:
         XY16
         jmp     k_halt
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_end_a:        .byte   "OODOS: program ", 0
 s_end_b:        .byte   " ended", 0
 s_by_break:     .byte   " by Break", 0

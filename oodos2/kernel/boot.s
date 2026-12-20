@@ -5,12 +5,14 @@
 ; clear, A the boot record's address's low word and Y its bank, X 0, D 0, the data bank $01, interrupts on with the
 ; ROM's handlers live, its stack at $00FF7F (oo-2's hw/bios.md, "The call"). In order, the kernel:
 ;
-;   1. zeroes its BSS (bank 1 RAM the file didn't cover), with the ROM still in charge;
-;   2. checks the record through the pointer it was given: long enough for its header, a version K_RECVER or later
+;   1. checks the record through the pointer it was given: long enough for its header, a version K_RECVER or later
 ;      (">=", never "="), entries at least RC_SIZE long and a table that fits inside the record's length, and (P6a)
 ;      RAM past bank 2, the kernel's FARBSS (hw/future/p6.md, section 1). A record it refuses is said on the ROM's
 ;      console, and the kernel goes back to the ROM by RTL, which says "boot: BOOT.BIN came back" and starts the
 ;      monitor;
+;   2. (2.14, oodos issue 171) copies its FARRO, the read-only data that needn't be in bank 1, from its image in
+;      BOOT.BIN to bank 2 (kernel.cfg; the ROM leaves a booted system every bank but bank 0's system area), then
+;      zeroes its BSS, bank 1 RAM the file didn't cover and FARRO's image now, with the ROM still in charge;
 ;   3. copies what it needs of the record into bank 1: the header's first RB_TABLE bytes and each entry's first
 ;      RC_SIZE bytes, so a later version's longer header or entries are read the same way;
 ;   4. takes the machine: interrupts off; every card's interrupt enable off (the ROM's COM1 and USB key
@@ -43,6 +45,7 @@
 
         .export start
         .import __BSS_RUN__, __BSS_SIZE__
+        .import __FARRO_LOAD__, __FARRO_RUN__, __FARRO_SIZE__
         .import __FARBSS_RUN__, __FARBSS_SIZE__
 
         .zeropage
@@ -68,6 +71,7 @@ cn_b:           .res    2              ;   a DP_FEATURES byte's number (its high
 cn_blk:         .res    2              ;   the card's block's low word ($n000)
 cn_maj:         .res    1              ;   its firmware's version
 cn_min:         .res    1
+cn_kn:          .res    1              ;   (2.14) its revision this OODOS drives (cn_known's)
 kr_hdr:         .res    RB_TABLE       ; the record's header, as version 1 lays it out
 kr_cards:       .res    K_CARDS_MAX * RC_SIZE ; its card table, RC_SIZE bytes an entry
 kr_n:           .res    1              ; the entries
@@ -75,19 +79,14 @@ kr_n:           .res    1              ; the entries
         .code
 
 ; --- 1-3: the record, while the ROM is still in charge (D = 0: the pool's first page) -------------------------------
+; (2.14, oodos issue 171) Nothing before FARRO's copy (2) uses BSS, which lies over FARRO's image, nor FARRO: the
+; refusal's words (rec_refused's) are RODATA's, in bank 1.
 start:
         .a16
         .i16
         sta     kr_ptr
         sty     kr_ptr + 2             ; the bank, and a 0 above it
-        A8
-        ldx     #0
-:       stz     .loword(__BSS_RUN__),x
-        inx
-        cpx     #__BSS_SIZE__
-        bcc     :-
-        ; 2. The checks, 16 bits wide. Each failure leaves X the message, then rec_refused.
-        A16
+        ; 1. The checks, 16 bits wide. Each failure leaves X the message, then rec_refused.
         ldx     #.loword(s_short)
         ldy     #RB_LEN
         lda     [kr_ptr],y
@@ -133,7 +132,23 @@ start:
         bcs     @copy
 @bad:   jmp     rec_refused            ; (a check above failed)
         .assert ^__FARBSS_RUN__ = OS_FBANK, error, "start: FARBSS in bank OS_FBANK (kernel.cfg)"
-@copy:  ; 3. The header's first RB_TABLE bytes, then each entry's first RC_SIZE.
+        .assert ^__FARRO_RUN__ = OS_FBANK, error, "start: FARRO in bank OS_FBANK (kernel.cfg; k_putf's)"
+        .assert ^__FARRO_LOAD__ = OS_BANK, error, "start: FARRO's image in BOOT.BIN, in bank OS_BANK (kernel.cfg)"
+@copy:  ; 2. (2.14) FARRO from its image to bank 2, RAM there now; then BSS zeroed, the image with it.
+        ldx     #.loword(__FARRO_LOAD__)
+        ldy     #.loword(__FARRO_RUN__)
+        lda     #__FARRO_SIZE__ - 1
+        mvn     #OS_BANK, #OS_FBANK    ; (the data bank is FARRO's after it)
+        phk
+        plb                            ; the kernel's bank again
+        A8
+        ldx     #0
+:       stz     .loword(__BSS_RUN__),x
+        inx
+        cpx     #__BSS_SIZE__
+        bcc     :-
+        A16
+        ; 3. The header's first RB_TABLE bytes, then each entry's first RC_SIZE.
         ldy     #0
 :       lda     [kr_ptr],y
         sta     kr_hdr,y
@@ -340,13 +355,13 @@ banner:
         .a8
         .i16
         ldx     #.loword(s_title)
-        jsr     k_puts
+        jsr     k_putf
         ldx     #OS_BUILD
         stx     k_num
         jsr     k_dec
         jsr     k_crlf
         ldx     #.loword(s_rom)
-        jsr     k_puts
+        jsr     k_putf
         lda     kr_hdr + RB_ROMMAJ
         jsr     dec8
         lda     #'.'
@@ -354,14 +369,14 @@ banner:
         lda     kr_hdr + RB_ROMMIN
         jsr     dec8
         ldx     #.loword(s_recver)
-        jsr     k_puts
+        jsr     k_putf
         ldx     kr_hdr + RB_VER
         stx     k_num
         jsr     k_dec
         jsr     k_crlf
         ;  The RAM in KB: RB_RAM / 1024, from its bytes 1-3 (16 MB at most: 16,384 KB).
         ldx     #.loword(s_ram)
-        jsr     k_puts
+        jsr     k_putf
         A16
         lda     kr_hdr + RB_RAM + 1
         lsr     a
@@ -381,24 +396,24 @@ banner:
         A8
         jsr     k_dec
         ldx     #.loword(s_kb)
-        jsr     k_puts
+        jsr     k_putf
         ;  The cards.
         ldx     #.loword(s_cards)
-        jsr     k_puts
+        jsr     k_putf
         ldy     #0                     ; Y: the entry's offset in kr_cards
         lda     kr_n
         sta     kr_left
         beq     @end
 @card:  ldx     #.loword(s_module)
-        jsr     k_puts
+        jsr     k_putf
         lda     kr_cards + RC_MODULE,y
         jsr     hexdigit
         ldx     #.loword(s_id)
-        jsr     k_puts
+        jsr     k_putf
         lda     kr_cards + RC_ID,y
         jsr     k_hex
         ldx     #.loword(s_colon)
-        jsr     k_puts
+        jsr     k_putf
         A16
         tya
         clc
@@ -410,11 +425,11 @@ banner:
         and     #RCF_DP
         beq     @eol
         ldx     #.loword(s_class)
-        jsr     k_puts
+        jsr     k_putf
         lda     kr_cards + RC_CLASS,y
         jsr     dec8
         ldx     #.loword(s_fw)
-        jsr     k_puts
+        jsr     k_putf
         lda     kr_cards + RC_FWMAJ,y
         jsr     dec8
         lda     #'.'
@@ -422,12 +437,12 @@ banner:
         lda     kr_cards + RC_FWMIN,y
         jsr     dec8
         ldx     #.loword(s_mem)
-        jsr     k_puts
+        jsr     k_putf
         ldx     kr_cards + RC_MEM,y
         stx     k_num
         jsr     k_dec
         ldx     #.loword(s_mem2)
-        jsr     k_puts
+        jsr     k_putf
 @eol:   jsr     k_crlf
         A16
         tya
@@ -440,7 +455,7 @@ banner:
 @end:   ;  S3: the memory free, the time-base, the kernel's process.
         jsr     mem_line
         ldx     #.loword(s_time_a)
-        jsr     k_puts
+        jsr     k_putf
         ldx     #OS_TICK_MS
         stx     k_num
         jsr     k_dec
@@ -448,10 +463,10 @@ banner:
         bit     t_flags
         bmi     :+
         ldx     #.loword(s_time_c)
-:       jsr     k_puts
+:       jsr     k_putf
         ldx     K_CUR                  ; the running process: the kernel's own
         ldy     #.loword(s_proc_a)
-        jsr     k_puts_y
+        jsr     k_putf_y
         lda     a:PR_ID,x
         jsr     dec8
         lda     #':'
@@ -468,7 +483,7 @@ banner:
         jsr     k_puts
         plx
         ldy     #.loword(s_proc_b)
-        jsr     k_puts_y
+        jsr     k_putf_y
         lda     a:PR_STACK + 1,x
         jsr     k_hex
         lda     a:PR_STACK,x
@@ -489,21 +504,21 @@ banner:
         lda     k_num
         jsr     k_hex
         ldy     #.loword(s_proc_c)
-        jsr     k_puts_y
+        jsr     k_putf_y
         lda     a:PR_DP + 1,x
         jsr     k_hex
         lda     a:PR_DP,x
         jsr     k_hex
         jmp     k_crlf
 
-; k_puts_y: the string at Y, in this bank. A, X and Y kept.
-k_puts_y:
+; k_putf_y: the string at Y, in FARRO's bank ((2.14) k_putf's). A, X and Y kept.
+k_putf_y:
         .a8
         .i16
         phx
         phy
         plx
-        jsr     k_puts
+        jsr     k_putf
         plx
         rts
 
@@ -547,13 +562,13 @@ mem_line:
         .a8
         .i16
         ldx     #.loword(s_mem_a)
-        jsr     k_puts
+        jsr     k_putf
         jsr     mem_kb
         ldx     #.loword(s_mem_b)
-        jsr     k_puts
+        jsr     k_putf
         jsr     b0_bytes
         ldx     #.loword(s_mem_c)
-        jmp     k_puts
+        jmp     k_putf
 
 ; status: ^T's two lines: the milliseconds since the machine started (the mirror), the ticks and the interrupts
 ; counted (spurious, and unclaimed); then the memory free. A, X and Y changed.
@@ -561,38 +576,38 @@ status:
         .a8
         .i16
         ldx     #.loword(s_st_a)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_ms_read
         stx     k_n32
         sty     k_n32 + 2
         jsr     k_dec32
         ldx     #.loword(s_st_b)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_ticks_read           ; (P1: read twice until it agrees, not under SEI)
         stx     k_n32
         sty     k_n32 + 2
         jsr     k_dec32
         ldx     #.loword(s_st_c)
-        jsr     k_puts
+        jsr     k_putf
         A16
         lda     f:k_spurious
         sta     k_num
         A8
         jsr     k_dec
         ldx     #.loword(s_st_f)
-        jsr     k_puts
+        jsr     k_putf
         ldx     k_unc_total
         stx     k_num
         jsr     k_dec
         ldx     #.loword(s_st_g)
-        jsr     k_puts
+        jsr     k_putf
         ldx     #.loword(s_st_k)       ; (P9) keys the full queue dropped
-        jsr     k_puts
+        jsr     k_putf
         ldx     k_klost
         stx     k_num
         jsr     k_dec
         ldx     #.loword(s_st_l)
-        jsr     k_puts
+        jsr     k_putf
         jmp     mem_line
 
 ; --- (2.1) the cards newer than this OODOS knows -------------------------------------------------------------------
@@ -615,38 +630,38 @@ cards_new:
         .i16
         stz     cn_k
         stz     cn_k + 1
-@card:  ldy     cn_k
+@card:  ldx     cn_k                   ; ((2.14) FARRO's tables, by X)
+        lda     f:cn_known,x
+        sta     cn_kn
         A16
-        tya
+        txa
         asl     a
-        tay
-        lda     cn_block,y
+        tax
+        lda     f:cn_block,x
         sta     cn_blk
         tax
         A8
-        ldy     cn_k
         lda     f:IO_BASE + IO_ID,x
         cmp     #$FF
         jeq     @next                  ; not fitted
-        eor     cn_known,y
+        eor     cn_kn
         and     #$F0
         jne     @next                  ; another type
         lda     f:IO_BASE + IO_ID,x
-        cmp     cn_known,y
+        cmp     cn_kn
         jcc     @next                  ; earlier: its driver says so
         beq     @fw
         ;  A later board revision.
         jsr     cn_name
         ldx     #.loword(s_cn_rev)
-        jsr     k_puts
+        jsr     k_putf
         ldx     cn_blk
         lda     f:IO_BASE + IO_ID,x
         and     #$0F
         jsr     dec8
         ldx     #.loword(s_cn_drives)
-        jsr     k_puts
-        ldy     cn_k
-        lda     cn_known,y
+        jsr     k_putf
+        lda     cn_kn
         and     #$0F
         jsr     dec8
         jsr     k_crlf
@@ -667,12 +682,12 @@ cards_new:
         bcc     :+
         jsr     cn_name
         ldx     #.loword(s_cn_proto)
-        jsr     k_puts
+        jsr     k_putf
         ldx     cn_blk
         lda     f:IO_BASE + DP_VERSION,x
         jsr     dec8
         ldx     #.loword(s_cn_knows)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_crlf
 :       stz     cn_b
 @byte:  A16
@@ -681,14 +696,18 @@ cards_new:
         asl     a
         asl     a
         ora     cn_b                   ; (cn_b's high byte 0)
-        tay                            ; cn_feat's byte for this card and this byte
+        tax                            ; cn_feat's byte for this card and this byte
+        A8
+        lda     f:cn_feat,x
+        eor     #$FF
+        pha
+        A16
         lda     cn_blk
         clc
         adc     cn_b
         tax
         A8
-        lda     cn_feat,y
-        eor     #$FF
+        pla
         and     f:IO_BASE + DP_FEATURES,x
         beq     :+
         sec                            ; with its byte's number
@@ -705,14 +724,16 @@ cards_new:
         sta     cn_maj
         lda     f:IO_BASE + IO_FWMIN,x
         sta     cn_min
+        phx                            ; ((2.14) cn_feat's, by X: the card's block's kept)
         A16
         lda     cn_k
         asl     a
         asl     a
         asl     a
-        tay
+        tax
         A8
-        lda     cn_feat,y
+        lda     f:cn_feat,x
+        plx
         eor     #$FF
         and     f:IO_BASE + IO_FWFEAT,x
         beq     @next
@@ -730,7 +751,7 @@ cn_feats:
         pha
         jsr     cn_name
         ldx     #.loword(s_cn_fw)
-        jsr     k_puts
+        jsr     k_putf
         lda     cn_maj
         jsr     dec8
         lda     #'.'
@@ -738,12 +759,12 @@ cn_feats:
         lda     cn_min
         jsr     dec8
         ldx     #.loword(s_cn_feat)
-        jsr     k_puts
+        jsr     k_putf
         pla
         plp
         bcc     :+
         ldx     #.loword(s_cn_byte)
-        jsr     k_puts
+        jsr     k_putf
         pha
         lda     cn_b
         jsr     dec8
@@ -756,7 +777,7 @@ cn_feats:
         pla
         jsr     k_hex
         ldx     #.loword(s_cn_need)
-        jsr     k_puts
+        jsr     k_putf
         jmp     k_crlf
 
 ; cn_name: the card cn_k's name. A kept.
@@ -765,11 +786,11 @@ cn_name:
         A16
         lda     cn_k
         asl     a
-        tay
-        lda     cn_names,y
+        tax
+        lda     f:cn_names,x
         tax
         A8
-        jsr     k_puts
+        jsr     k_putf
         pla
         rts
 
@@ -962,7 +983,7 @@ k_halt:
         beq     :-
         stp
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 ; (2.1) cards_new's cards, in its order: each one's block, its ID at the revision this OODOS drives, its name, and the
 ; firmware's feature bits this OODOS knows (8 bytes a card: a register card's IO_FWFEAT is the first, a protocol card's
 ; DP_FEATURES all 8, bytes 0-1 the protocol's DP_F_ and 2-7 the class's). The tests patch cn_known and cn_feat.
@@ -995,6 +1016,7 @@ s_cn_fw:        .byte   " firmware ", 0
 s_cn_feat:      .byte   ": features ", 0
 s_cn_byte:      .byte   "byte ", 0
 s_cn_need:      .byte   " need a later OODOS", 0
+        .rodata                        ; (2.14) the record's refusal: in bank 1, said before FARRO is copied (start)
 s_refused:      .byte   $0D, $0A, "OODOS: the boot record is refused: ", 0
 s_short:        .byte   "it is shorter than its header", 0
 s_old:          .byte   "its version is older than 1", 0
@@ -1003,6 +1025,7 @@ s_small:        .byte   "its RAM ends in bank 2 or below", 0
 s_rec:          .byte   " (length $", 0
 s_rec2:         .byte   ", version $", 0
 s_eol:          .byte   ")", $0D, $0A, 0
+        .segment "FARRO"
 s_title:        .byte   $0D, $0A, OS_TITLE
 .if OS_DEV
                 .byte   " beta"                ; a pre-release (kernel.inc's OS_DEV)
@@ -1037,6 +1060,8 @@ s_st_f:         .byte   " spurious, ", 0
 s_st_g:         .byte   " unclaimed", $0D, $0A, 0
 s_st_k:         .byte   "Keys: ", 0
 s_st_l:         .byte   " lost to a full queue", $0D, $0A, 0
+        .rodata                        ; (2.14) a fault's report: in bank 1, on the interrupt path (fault), from as
+                                       ;   little as it can
 s_mod1:         .byte   " module ", 0
 s_stuck:        .byte   ": not silenced", 0
 s_fault:        .byte   "OODOS: ", 0

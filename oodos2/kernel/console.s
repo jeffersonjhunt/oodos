@@ -703,7 +703,7 @@ con_clear:
         jsr     scr_cls
         bra     @d8
 :       ldx     #.loword(s_clear)      ; COM1's
-:       lda     a:0,x
+:       lda     f:K_FARRO,x            ; ((2.14) FARRO's)
         beq     @d8
         phx
         jsr     c_out
@@ -1101,6 +1101,22 @@ k_puts:
         pla
         rts
 
+; k_putf: (2.14, oodos issue 171) the string at X, in FARRO's bank (OS_FBANK, kernel.cfg): the kernel's own messages.
+; A, X and Y kept.
+k_putf:
+        .a8
+        .i16
+        pha
+        phx
+:       lda     f:K_FARRO,x
+        beq     :+
+        jsr     k_putc
+        inx
+        bra     :-
+:       plx
+        pla
+        rts
+
 k_crlf:
         pha
         lda     #$0D
@@ -1150,18 +1166,18 @@ k_dec32:
 @power: stz     c_dig                  ; the digit
 @sub:   A16
         lda     k_n32 + 2              ; k_n32 >= the power?
-        cmp     tens + 2,x
+        cmp     f:tens + 2,x
         bcc     @less
         bne     :+
         lda     k_n32
-        cmp     tens,x
+        cmp     f:tens,x
         bcc     @less
 :       lda     k_n32
         sec
-        sbc     tens,x
+        sbc     f:tens,x
         sta     k_n32
         lda     k_n32 + 2
-        sbc     tens + 2,x
+        sbc     f:tens + 2,x
         sta     k_n32 + 2
         A8
         inc     c_dig
@@ -1707,7 +1723,7 @@ cz_make:
         phx
         ldy     #0
         ldx     #0
-:       lda     s_csz,x                ; ESC [ 8 ;
+:       lda     f:s_csz,x              ; ESC [ 8 ;
         sta     cz_seq,y
         iny
         inx
@@ -1761,7 +1777,7 @@ cz_dec:
         iny
         rts
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_clear:        .byte   $1B, "[H", $1B, "[2J", 0 ; (2.8) CON_CLEAR's, to COM1: home, then clear
 s_csz:          .byte   $1B, "[8;"     ; (2.12) the size report's start (cz_make)
 tens:           .dword  1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1

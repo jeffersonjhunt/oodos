@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.13, the release, with a build number -----------------------------------------------------
 .define OS_TITLE "OODOS 2.13"
-OS_BUILD        = 80                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78; 2.13 beta, card for the owner's try: 79; 2.13, the release: 80)
+OS_BUILD        = 81                   ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78; 2.13 beta, card for the owner's try: 79; 2.13, the release: 80; the kernel's fixed data out of bank 1: 81)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.13, the release (OSV_FLAGS 0: OSVF_DEV clear; a byte each: A $020D, not $0213)
 OS_MINOR        = 13
 OS_PATCH        = 0                    ; OSV_PATCH (2.3.1: 1; 2.5.1: 1; 2.6.1: 1)
@@ -38,13 +38,21 @@ OS_BANK         = $01                  ; the kernel's bank: BOOT.BIN's, where th
 OS_IMAGE        = $010004              ; the system area's image inside BOOT.BIN, after its first JML (kernel.cfg)
 OS_FBANK        = $02                  ; (P6a: hw/future/p6.md, section 1) the kernel's second bank, for data only: FARBSS
                                        ;   (kernel.cfg), reached by long addressing; held whole by mem_init, no code in it
+K_FARRO         = OS_FBANK << 16       ; (2.14, oodos issue 171) FARRO's bank's first byte: a read by X of a FARRO
+                                       ;   address handed on by its low word, `lda f:K_FARRO,x` (console.s's k_putf)
 K_FIXED_END     = $0300                ; (P6a) the fixed runs mem_init holds end at this page: banks 0, 1 and 2
 
 ; (P6a) FARBSS declared far here, in every module that includes this file, so a module's own `.segment "FARBSS"`
 ; is far whether or not it says so: a buffer there is always reached by the long forms, never silently by an
 ; absolute address in the data bank (ld65 doesn't range-check that: a module that alone left out `far` linked
 ; cleanly before this, reading and writing bank 1). Then back to CODE, where every module begins.
+; (2.14, oodos issue 171) FARRO the same: the kernel's read-only data in bank 2 (kernel.cfg; boot.s's start copies it
+; there), its messages and tables. A use before the label's line needs `f:` (else ca65 stops on its range), and an
+; instruction with no long form (a ,Y read) is refused. A string or table handed on by its address (`#.loword`, a
+; `.word` of addresses) gets no such check: its reader takes the bank as well, as k_putf does. RODATA stays in bank 1
+; for what must be there (kernel.cfg).
         .segment "FARBSS": far
+        .segment "FARRO": far
         .code
 
 ; Bank 0's system area, $00F800-$00FFFF (D3), as S2 lays it out (kernel.cfg holds each part to its room):
@@ -638,7 +646,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .endmacro
 
 ; --- what the files share ----------------------------------------------------------------------------------------
-.global k_putc, k_puts, k_crlf, k_hex, k_dec, k_dec32, k_halt, k_ms_start, k_ms_late, k_ms_read
+.global k_putc, k_puts, k_putf, k_crlf, k_hex, k_dec, k_dec32, k_halt, k_ms_start, k_ms_late, k_ms_read
 .global con_init, vid_init, vid_end, g_vid, vd_up, scr_clear
 .globalzp vb, sc_on, sc_cells, sc_top, sc_cur, sc_row, sc_col, cw_p, vd_ap
 .global term_load, term_up, kt_dp_hdr, kt_dp_send, kt_dp_wait, kt_vd_use, kt_vd_do  ; (2.11) TERM.BIN
@@ -669,7 +677,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used, b0_shr
 .global proc_init, k_procs, k_cur, k_prog, k_fstk, k_fstop, k_cpu, k_lock, k_lockheld, k_guardhalt
 .global k_fstkhalt                     ; (DS2) boot.s, for fs.s
-.global os_entry, os_ret, brk_idle, brk_note, k_kflush, k_brk2, sys_start, kc_key, s_console, nmi_k, trap_k, k_oserr, k_brk, oc_fn, k_flush
+.global os_entry, os_ret, brk_idle, brk_note, k_kflush, k_brk2, sys_start, kc_key, nmi_k, trap_k, k_oserr, k_brk, oc_fn, k_flush
 .global prog_start, prog_guard, prog_end, k_main, k_tkind                       ; (P2) oscall.s, boot.s
 .global k_start, k_first, k_sleep, k_wake, k_switch, k_switch_away, k_idle, k_collect, k_reap, k_runwait ; (P2) sched.s
 .global k_guard, k_rec, k_rqh, k_rqt, k_trace, k_tri, k_nsw, k_why, k_migrate
@@ -688,7 +696,8 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global fk_take, fk_drop, fk_own, fk_n                               ; (P5) fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_dbr, ofs_pages, ofs_enter, ofs_res
-.global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices, s_brk_one, s_brk_mon
+.global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices
+.global s_console: far, s_brk_one: far, s_brk_mon: far ; (2.14, oodos issue 171) FARRO's, bank 2's
 .global dm_init, dm_probe, dm_alloc, dm_free, dm_free_owner, dm_avail, dm_units, dm_own, dm_len, dm_used
 .global blk_init, blk_read, blk_write, blk_barrier, blk_flush, blk_info, blk_mount, blk_unmount, blk_idle
 .global blk_banner, bkf_read, bkf_write, bkf_barrier, bkf_flush, bkf_info, bkf_mount, bkf_unmount
@@ -707,7 +716,8 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global con_ptrshape, h_err                                             ; (2.13) console.s, term.s
 .global con_size, con_cells, con_pointer, cz_note, cz_byte, w_cfont, kt_vd_hcmd, cl_take, cl_drop, sc_mul, fn_con8 ; (2.12)
 .global vd_sw, vd_sh                                                     ; (2.12, oodos issue 92) video.s: the console's mode's size
-.global vd_hw, hw_regs                                                   ; (2.13) video.s: the card's cursor and pointer
+.global vd_hw                                                            ; (2.13) video.s: the card's cursor and pointer
+.global hw_regs: far                                                     ;   and their registers ((2.14) FARRO's)
 VD_HW_SIZE      = 19                   ; (2.13) vd_hw's bytes: CURCTL to CURCOL (9), then PTRCTL to PTRIMG's high (10)
 VD_HW_PTR       = 9                    ;   the pointer's first, PTRCTL
 .global w_cscr                                                           ; (2.12, oodos issue 121) video.s: CON_SCREEN

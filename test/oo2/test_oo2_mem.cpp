@@ -96,6 +96,10 @@ namespace
                 REQUIRE(false);
             }
             std::copy(img.begin(), img.end(), bus.m.begin() + 0x010000);
+            // (2.14, oodos issue 171) as the boot's start does: FARRO from its image in the file to bank 2, then
+            // BSS, which lies over that image, zeroed (k_oserr's table is FARRO's).
+            std::copy_n(bus.m.begin() + at("__FARRO_LOAD__"), at("__FARRO_SIZE__"), bus.m.begin() + at("__FARRO_RUN__"));
+            std::fill_n(bus.m.begin() + at("__BSS_RUN__"), at("__BSS_SIZE__"), uint8_t{0});
             STUB = at("__BSS_RUN__") + at("__BSS_SIZE__");
             REQUIRE(STUB >> 16 == 0x01 && (STUB + 3) >> 16 == 0x01); // (room for it in the kernel's bank)
             for (unsigned i = 0; i < 4; ++i)
