@@ -3089,16 +3089,29 @@ line has a **level**, and a filter sends only those at or above the level set (`
 | 4 | `DBG_DEBUG` | D | cyan (`ESC [ 36 m`) |
 | 5 | `DBG_TRACE` | T | dim (`ESC [ 2 m`) |
 
-**On COM1 and COM2** a line is a **marker**, `ESC _ d ; L ; pid ESC \` (an application program command: L the level's
-letter, pid the writer's process ID in decimal), which a terminal drops, then what a terminal shows: the letter and a
+**On COM1 and COM2** a line is a **marker**, `ESC _ d ; L ; pid ; name ESC \` (an application program command: L the
+level's letter, pid the writer's process ID in decimal, name its name), which a terminal drops, then what a terminal
+shows: the letter and a
 space, the level's colour, the text, `ESC [ 0 m` (but for `I`), and CR LF. The marker lets a program that reads
 COM1 (the emulator's Debug pane) take the debug lines out of the shell's. On COM1 a debug line goes between COM1's own
 lines, never inside one; one that would start part way along a line COM1 is writing starts on the next. While a
-full-screen program has COM1's terminal, a line goes **inside** the APC string, `ESC _ d ; L ; pid ; text ESC \`,
-with its escape codes and control characters but a tab taken out, so the program's screen is untouched. **In a
+full-screen program has COM1's terminal, a line goes **inside** the APC string, `ESC _ d ; L ; pid ; name ; text ESC
+\` (the text everything after the fourth `;`), with its escape codes and control characters but a tab taken out, so the program's screen is untouched. **In a
 file** a line is the letter, a space and the text, CR LF, with the same taken out (the program's own colour too);
 each line is appended. An escape code taken out is ESC and the character after it, or all of an `ESC [` sequence to
 its final character. A program's own escape codes otherwise go through as they are.
+
+The **name** is the program's as [`PROC_LIST`](#os-0407) gives it, its extension left out (from its first `.`), at
+most 8 characters: `EDIT.816` is `EDIT`, and OODOS's own lines (process 1) are `OODOS`'s. A space, a control
+character, a `;` or a byte above `~` in it is sent as `_`, so it never holds a `;` or an `ESC`; it may be empty.
+**The setting** goes to COM1 too, whatever the destination, as one more APC string, `ESC _ s ; dest ; L ESC \`: dest
+`OFF`, `COM1`, `COM2` or `FILE`, L the level filter's letter (for `OFF`, the level kept). OODOS sends it once as it
+starts, and again each time the setting is made: a [`DBG_CONFIG`](#os-0602) that sets (the shell's `DEBUG`; not one
+that only asks), and a file that can't be written sending the lines to COM1. It is made from the setting when it is
+sent, so the last one received is the setting now. It never comes inside a debug line; it may come part way along
+one of COM1's own lines, where a terminal drops it too. A program that reads the markers takes each APC string
+whole, by its first field: `d` a debug line, `s` the setting, anything else not the debug channel's. In an `s`
+marker, and a `d` marker of the first form, it skips any field after those it knows.
 
 The lines wait in a ring of 2,048 bytes for their place (COM1 at 19,200 baud sends about 1,900 bytes a second). **A
 line that doesn't fit is dropped, whole, and counted;** the program never waits. Before the next line that fits,

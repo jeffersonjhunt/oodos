@@ -281,7 +281,10 @@ sent at once to where the user chose; [`$0601 DBG_LEVEL`](oodos2-programmers-gui
 the level sent; and [`$0602 DBG_CONFIG`](oodos2-programmers-guide/03-function-reference.md#os-0602), where the lines go
 and the level (os.inc's `DCB_` block, os.h's `struct dbg_config`); the values `DBG_` (the levels, the destinations,
 `DBG_WRITE`'s answers, `DBG_LINE`, `DBG_ASK`, `DBG_PATH_MAX`); the C wrappers `dbg_write`, `dbg_level`, `dbg_printf`
-and `dbg_config`; and the shell's `DEBUG` (OOShell 18). **A meaning given to Y's high byte**, which the system call
+and `dbg_config`; and the shell's `DEBUG` (OOShell 18). The lines' format on COM1 and COM2 is the group's too: the
+marker `ESC _ d ; L ; pid ; name ESC \` (inside the string, `... ; name ; text ESC \`, while a full-screen program has
+COM1), and the setting marker `ESC _ s ; dest ; L ESC \` on COM1 at the start and at each setting (oodos#182).
+**A meaning given to Y's high byte**, which the system call
 left 0 (chapter 1): `DBG_WRITE`'s level. Every other function still has it 0. While the channel is `DEBUG COM2`,
 [`SIO_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1400) of COM2 is `E_BUSY`, as when another program
 has it. **What stays:** every existing call's numbers, registers, results and errors; an `ESC _` string a program

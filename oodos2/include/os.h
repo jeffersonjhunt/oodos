@@ -543,8 +543,9 @@ struct fnt_held {               /* FNT_HELD: len and index set first */
 
 /* Group $06, debug (OODOS 2.14, the debug channel). A program's lines, each with a level, sent where the shell's DEBUG
  * says (COM1, COM2, a file, or nowhere), whatever terminal the program has. A line is DBG_LINE characters at most (a
- * longer one cut, ~ at the cut). On COM1 and COM2 it is marked (ESC _ d ; L ; ID ESC \), then its level's letter and
- * colour; in a file, its letter and a space, with no escape codes. A line with no room is dropped, never waited
+ * longer one cut, ~ at the cut). On COM1 and COM2 it is marked (ESC _ d ; L ; ID ; NAME ESC \: NAME the program's,
+ * 8 characters at most, its extension left out), then its level's letter and colour; COM1 also gets the setting
+ * (ESC _ s ; DEST ; L ESC \) at the start and each time it is set; in a file, its letter and a space, with no escape codes. A line with no room is dropped, never waited
  * for, and counted. The block is os.inc's, byte for byte. */
 #define DBG_ERROR       1u      /* the levels: E, red */
 #define DBG_WARN        2u      /*   W, yellow */
