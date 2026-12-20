@@ -160,14 +160,14 @@ kbd_banner:
         pha
         phx
         ldx     #.loword(s_keys)
-        jsr     k_puts
+        jsr     k_putf
         lda     kb_have
         and     #KB_USB
         bne     :+
         ldx     #.loword(s_nousb)
         bra     :++
 :       ldx     #.loword(s_usb)
-:       jsr     k_puts
+:       jsr     k_putf
         plx
         pla
         rts
@@ -1001,6 +1001,7 @@ sb_ktab:        .byte   $4B
                 .word   .loword(-1)    ; Down
 SB_KEYS         = (* - sb_ktab) / 3
 sb_kdel         = sb_ktab + 1
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_keys:         .byte   "Keys: COM1", 0        ; (2.13: each its own terminal's)
 s_usb:          .byte   " and the USB keyboard, by their interrupts, each to its terminal", $0D, $0A, 0
 s_nousb:        .byte   " (no USB card: its ID isn't $B2 to $BF)", $0D, $0A, 0

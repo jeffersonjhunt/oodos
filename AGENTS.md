@@ -247,6 +247,21 @@ The above is OODOS 1.x's. **A native program for OODOS 2.x on the OO-2:**
 - **Test** on the emulator in [`test/oo2/`](test/oo2/), against ooe-6502's test API, as README.md's
   [The OO-2's tests](README.md#the-oo-2s-tests) says: `ctest -R` runs a suite by name and `OODOS_CASE` one case.
 
+## Where the 2.x kernel's code and data go
+
+Bank 1, `BOOT.BIN`'s, is the kernel's tightest room ([`oodos2/kernel/kernel.cfg`](oodos2/kernel/kernel.cfg) lays the
+banks out). The owner's rule (2026-12-19, oodos issue 171):
+
+- **New kernel code and data go in TERM.BIN's bank (bank 3) or bank 2,** unless they must be in bank 1: the interrupt
+  path (the handlers and what they call), the call gate (`os_entry` and the tables it reaches by `JSR (a,X)`, which
+  the CPU reads in the program bank), and what runs with the data bank on 1 in a hot loop. Fixed data (messages,
+  tables) goes in `.segment "FARRO"`, bank 2, read by long addresses: `f:` on each use, and a string handed on by its
+  address said by `k_putf`, not `k_puts`. Buffers go in `FARBSS`, bank 2. TERM.BIN is loaded only when there is a
+  screen, so only what the screen needs can live there. Bank 1's `.rodata` is for what must be in bank 1.
+- **A change that grows bank 1 says by how much in its pull request:** the end of `BSS` in `BOOT.map` before and
+  after (bank 1's free bytes are `$020000` less that end, less one). FARRO's image is carried in `BOOT.BIN` under
+  `BSS`, so it costs bank 1 nothing while it is no larger than `BSS`.
+
 ## Testing: in proportion to the change
 
 The owner's rule: the testing effort is what limits how fast work moves, so size it to what the change can break.

@@ -93,7 +93,7 @@ proc_init:
         lda     #PF_KERNEL | PF_FG
         sta     k_procs + PR_FLAGS
         ldx     #0
-:       lda     s_name,x
+:       lda     f:s_name,x
         sta     k_procs + PR_NAME,x
         beq     :+
         inx
@@ -101,7 +101,7 @@ proc_init:
 :       clc
         rts
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_name:         .byte   "OODOS", 0
         .assert * - s_name <= 16, error, "proc_init: the name is PR_NAME's 16 bytes at most"
 
