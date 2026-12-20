@@ -167,7 +167,7 @@
   "documented": true,
   "anchor": "os-0109",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.12 (group `$01`'s interface 6); `CSB_FLAGS` and the ask, OODOS 2.14 (interface 10)",
+  "since": "OODOS 2.12 (group `$01`'s interface 6); `CSB_FLAGS` and the ask, OODOS 2.14 (interface 10); `CSF_SIXEL` on the main screen, OODOS 2.14 (interface 11)",
   "status": "built"
  },
  {

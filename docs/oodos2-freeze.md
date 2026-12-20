@@ -208,7 +208,7 @@ screen's, with the USB keyboard, and COM1's, each with its own shell, foreground
 program's terminal is the one it was started on (its parent's), and the console group's calls act on it. Added: the
 [escape codes](oodos2-programmers-guide/03-function-reference.md#escape-codes)' answers (the plan's group 3), which the
 screen's terminal puts among the foreground program's keys as a terminal sends them back: `ESC [ 5 n` (`ESC [ 0 n`),
-`ESC [ 6 n` (the cursor's place, `ESC [ row ; column R`, from 1), `ESC [ c` (`ESC [ ? 62 ; 22 c`) and `ESC [ 18 t`
+`ESC [ 6 n` (the cursor's place, `ESC [ row ; column R`, from 1), `ESC [ c` (`ESC [ ? 62 ; 22 c`; from 2.14, `ESC [ ? 62 ; 4 ; 22 c` where the screen draws sixel images, interface 11 below) and `ESC [ 18 t`
 (the size, `ESC [ 8 ; rows ; cols t`). On COM1's terminal, whose cells are its own terminal's:
 `CON_CELLS`, `CON_FONT`, `CON_SCREEN`, `CON_POINTER` and `CON_PTRSHAPE` are refused with `E_UNSUPP`, and `CON_SIZE`
 gives 80 x 24 with its cell and font 0, as with no video card. **What stays:** every call's numbers, registers,
@@ -240,6 +240,15 @@ keys typed ahead thrown away), and at its prompt its shell is run again. No call
 program sees only the end it would see from Break or `PROC_KILL`. **What stays:** Break on the main screen, the
 USB keyboard's, and its second Break within a second for the ROM's monitor, which a break on COM1 neither makes nor
 counts toward; ^C is a key on both terminals.
+
+**The console group's interface 11, from 2.14** (an addition: oodos#96, the plan the owner approved on 2026-12-19,
+the oocs wiki's "oodos-terminals", T5). The main screen's terminals draw [sixel images](oodos2-programmers-guide/03-function-reference.md#sixel-images)
+(`ESC P` ... `q` ... `ESC \`) on a video card that draws (`VIDEO_F_DRAW`), on the card's layer 1; COM1's terminal
+sends them on to its far end only when that end's `ESC [ c` answer has 4. On such a card `ESC [ c`'s answer gains `;4`
+(`ESC [ ? 62 ; 4 ; 22 c`), and `CON_SIZE`'s `CSF_SIXEL` is set on the main screen's terminals too. **What stays:**
+every call's numbers, registers, results and errors; `ESC [ c`'s answer without a card that draws; the escape codes
+and text of before, on both terminals; a `ESC P` string was never shown before and still isn't, unless it is sixel.
+The one change to a result: `ESC [ c`'s answer, which a program that compared it whole to 2.13's no longer matches.
 
 **Group `$15`, the OO-AP, interface 1, from 2.15** (an addition: oodos#13, the plan the owner accepted on
 2026-12-19, the oocs wiki's "oodos-ooap-group15"). A new group in a number 2.0 left reserved: [`AP_INFO`](oodos2-programmers-guide/03-function-reference.md#os-1500),
