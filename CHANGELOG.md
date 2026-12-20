@@ -3,6 +3,16 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
+- **Cards that repeat** (oodos#104): every file on a card `make -C oodos2 card` makes (and the tests' cards) is dated
+  one fixed time, `SOURCE_DATE_EPOCH` when it is set, else 2026-12-04 12:00:00 UTC, never the time it was written, so
+  two builds from the same commit give the same card byte for byte and a release card's sha256 can be checked by
+  building it again. oofs's pin moves to its main (`1941d66`, oofs#8), whose tools follow `SOURCE_DATE_EPOCH`.
+- **OOFS.BIN's access dates** (oofs#8, with the pin): a file's access date is written as the later of the clock and
+  its modification date, so on a machine whose clock is behind a file's date, reading it no longer writes the volume
+  each time.
+
 ## 2.13 (2026-12-19, tag `oodos-2.13`, build 80)
 
 Four terminals on the main screen with Ctrl+Alt+F1 to F4, and COM1 a terminal of its own; the video card's text cursor
