@@ -23,6 +23,14 @@
  *   (CON_FONT) while the program has the screen, the console's given back when it gives the screen up.
  * - dfp_close gives everything back, and the end of the program does too, however it ends (the terminal's reset at
  *   the end of its foreground program), but for a font it chose, which stays if it ends without dfp_close.
+ * - (OODOS 2.14, oodos issue 159; the design: the oocs wiki's "oodos-com1-fullscreen") On a remote terminal, COM1's
+ *   (CON_SIZE's CSF_REMOTE), the far end draws: the same cells go by CON_CELLS, which OODOS sends as escape codes,
+ *   only those that differ from what the far end shows. Its size is asked of it (con_ask) once its second screen is
+ *   taken, and again on Ctrl+L, which sends the whole screen too (dfp_reask); 80 x 24 is enough there (DFP_MINRROWS).
+ *   The mouse is the terminal's reports (xterm's modes 1002 and 1006, on while the program has the screen), its
+ *   pointer the far end's own: no CON_POINTER, and no font. The cursor blinks by itself (a blinking shape), so the
+ *   port doesn't, and two runs of a row are kept apart unless they are closer than 4 cells, since there bytes cost,
+ *   not calls. The keys are oo2input.c's (oo2vt.c).
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
  *
@@ -37,6 +45,7 @@
 
 int dfp_input_open(void);
 void dfp_input_close(void);
+static int open_remote(void);
 void dfp_input_size(void);
 
 unsigned video_mode = 3;                /* (console.c's) colour text, 80 columns */
@@ -46,6 +55,7 @@ unsigned video_page;
 int dfp_cols = DFP_MINCOLS, dfp_rows = DFP_MINROWS, dfp_cellw = 8, dfp_cellh = 16;
 
 static int held;                        /* the terminal's second screen is the program's */
+int dfp_remote;                         /* (2.14) the terminal is remote (CSF_REMOTE): oo2input.c reads its bytes */
 /* (The cells and what has changed in them are port/oo2cell.s's too, which writes a cell and marks it, and so not
  * static.) */
 unsigned char *dfp_cellp;               /* D-Flat's cells: dfp_cols x dfp_rows, 2 bytes each, a block of pages */
@@ -86,6 +96,10 @@ static unsigned long blink_at;          /* when the cursor last started a blink,
 /* Two runs of a row closer than this many cells are kept as one: a rectangle of its own costs a call of CON_CELLS,
  * whose own work is about as long as sending this many cells. (oo2cell.s's too.) */
 #define NEAR        40
+#define NEAR_REMOTE 4                   /* (2.14) on a remote terminal: what costs is the bytes, which only differing
+                                           cells take (OODOS sends those alone), not the calls */
+unsigned dfp_near = NEAR;               /* (oo2cell.s's too) the one in use */
+#define DFP_MINRROWS 24                 /* (2.14) the rows a remote terminal needs at least */
 
 /* (port/oo2cell.s) Row y's columns x0 to x1 changed: added to the run they are in or near, or a second run to the right
  * of the first (or the first, the one there moved right); else the run nearest takes them, and the two become one if
@@ -171,12 +185,18 @@ static int resize(void)
     unsigned char *p;
     void *a;
 
-    if (con_size(&z) || !z.cellw)
+    if (con_size(&z))
+        return 0;
+    if (dfp_remote) {                   /* (2.14) a cell of 8 x 16 for D-Flat's mouse arithmetic */
+        z.cellw = 8;
+        z.cellh = 16;
+    } else if (!z.cellw)
         return 0;
     dfp_cellw = z.cellw;
     dfp_cellh = z.cellh;
+    r = dfp_remote ? DFP_MINRROWS : DFP_MINROWS;
     c = z.cols < DFP_MINCOLS ? DFP_MINCOLS : z.cols > DFP_MAXCOLS ? DFP_MAXCOLS : z.cols;    /* (smaller: the */
-    r = z.rows < DFP_MINROWS ? DFP_MINROWS : z.rows > DFP_MAXROWS ? DFP_MAXROWS : z.rows;    /*  rest cut off) */
+    r = z.rows < r ? r : z.rows > DFP_MAXROWS ? DFP_MAXROWS : z.rows;                        /*  rest cut off) */
     if (dfp_cellp != NULL && c == (unsigned)dfp_cols && r == (unsigned)dfp_rows)
         return 1;
     if (mem_alloc((c * r * 2 + MEM_PAGE - 1) / MEM_PAGE, 0, 0, &a))
@@ -220,7 +240,7 @@ void dfp_sizecheck(void)
 {
     unsigned n = 0;
 
-    if (!held || !con_status())
+    if (!held || dfp_remote || !con_status())   /* ((2.14) a remote terminal's input is its keys) */
         return;
     while (n++ < 64 && con_status())
         con_getc();
@@ -388,6 +408,10 @@ int dfp_open(void)
         return 1;
     if (con_size(&z))
         return 0;
+    dfp_remote = z.len >= 12 && (z.flags & CSF_REMOTE) != 0;
+    dfp_near = dfp_remote ? NEAR_REMOTE : NEAR;
+    if (dfp_remote)
+        return open_remote();
     if (!z.cellw) {
         con_puts("This needs the main screen and its video card: it can't run on COM1.\r\n");
         return 0;
@@ -417,12 +441,57 @@ int dfp_open(void)
     return 1;
 }
 
+/* (2.14) dfp_open on a remote terminal: its second screen taken, then its size asked (80 x 24 at least, else said and
+ * given back), the mouse's reports on (xterm's 1002, buttons and moves with one held, and 1006, their SGR form), the
+ * cells all sent, the keys from its bytes. */
+static int open_remote(void)
+{
+    struct con_size z;
+
+    con_puts("\x1b[?1049h\x1b[?25l");
+    if (con_ask(&z) || z.cols < DFP_MINCOLS || z.rows < DFP_MINRROWS) {
+        con_puts("\x1b[?25h\x1b[?1049lThe terminal is smaller than 80 x 24: it needs that at least.\r\n");
+        return 0;
+    }
+    con_puts("\x1b[?1002h\x1b[?1006h");
+    held = 1;
+    shown_cx = shown_cy = shown_chid = shown_px = shown_py = shown_pshape = shown_shape = shown_con = -1;
+    if (!resize()) {
+        dfp_close();
+        return 0;
+    }
+    mark_all();
+    if (!dfp_input_open()) {
+        dfp_close();
+        return 0;
+    }
+    dfp_sync();
+    return 1;
+}
+
+/* (2.14, oo2input.c's Ctrl+L) A remote terminal asked its size again (a window made larger or smaller: a serial line
+ * reports no change), and every cell sent again, since the ask leaves OODOS's copy of the far end unknown. */
+void dfp_reask(void)
+{
+    struct con_size z;
+
+    if (!held || !dfp_remote)
+        return;
+    con_ask(&z);
+    resize();
+    mark_all();
+    shown_cx = shown_cy = shown_chid = shown_shape = shown_con = -1;
+}
+
 /* The input device, the pointer, the font and the first screen given back; the cells kept, for the next dfp_open
- * (the program's end frees them). */
+ * (the program's end frees them). (2.14) On a remote terminal, its mouse's reports off. */
 void dfp_close(void)
 {
     dfp_input_close();
-    if (held) {
+    if (held && dfp_remote) {
+        con_puts("\x1b[?1006l\x1b[?1002l\x1b[0m\x1b[0 q\x1b[?25h\x1b[?1049l");
+        held = 0;
+    } else if (held) {
         con_pointer(0, 0, CPS_NONE);
         give_font();
         con_puts("\x1b[0 q\x1b[?25h\x1b[?1049l");
@@ -461,6 +530,12 @@ void dfp_sync(void)
 
     if (!held)
         return;
+    if (dfp_dlo <= dfp_dhi && dfp_remote) {
+        /* (2.14) The far end's cursor moves as its cells are written: hidden meanwhile, then put back. */
+        if (shown_con == 1)
+            con_puts("\x1b[?25l");
+        shown_con = shown_cx = shown_cy = -1;
+    }
     if (dfp_dlo <= dfp_dhi) {
         b.len = sizeof b;
         b.pitch = (uint16_t)(dfp_cols * 2);
@@ -489,7 +564,7 @@ void dfp_sync(void)
                         s1 = dfp_sx1[y];
                 }
             }
-            if (two && s0 <= x1 + NEAR) {   /* (the runs' rectangles meet: one) */
+            if (two && s0 <= x1 + dfp_near) {   /* (the runs' rectangles meet: one) */
                 if (s1 > x1)
                     x1 = s1;
                 two = 0;
@@ -517,10 +592,13 @@ void dfp_sync(void)
         blink_at = now;
     /* (now - blink_at) / BLINK_MS, even or odd: the 32-bit division only once the blink is past its second phase */
     on = now - blink_at < BLINK_MS ? 1 : now - blink_at < 2 * BLINK_MS ? 0 : ((now - blink_at) / BLINK_MS) % 2 == 0;
-    on = on && !hid;
+    on = (on || dfp_remote) && !hid;    /* ((2.14) a remote terminal blinks it itself: its blinking shapes, 1 and 3) */
     d = e;
     if (cur_shape != shown_shape) {
-        memcpy(d, cur_shape == 0x0106 ? "\x1b[2 q" : "\x1b[4 q", 5);
+        if (cur_shape == 0x0106)
+            memcpy(d, dfp_remote ? "\x1b[1 q" : "\x1b[2 q", 5);
+        else
+            memcpy(d, dfp_remote ? "\x1b[3 q" : "\x1b[4 q", 5);
         d += 5;
         shown_shape = cur_shape;
     }
@@ -545,6 +623,8 @@ void dfp_sync(void)
         con_puts(e);
     }
     shape = !ptr_shown ? CPS_NONE : ptr_busy ? CPS_BUSY : CPS_ARROW;
+    if (dfp_remote)                     /* ((2.14) the far end draws its own pointer) */
+        return;
     if (shape != shown_pshape || (shape && (ptr_x != shown_px || ptr_y != shown_py))) {
         con_pointer((unsigned)ptr_x, (unsigned)ptr_y, (unsigned)shape);
         shown_pshape = shape;
@@ -557,7 +637,7 @@ void dfp_sync(void)
  * oo2input.c's dfp_idle, which sleeps no longer. ~0 if it doesn't blink (hidden, off the screen, the screen not held). */
 unsigned long dfp_blink_ms(void)
 {
-    if (!held || shown_chid)
+    if (!held || shown_chid || dfp_remote)
         return ~0UL;
     return BLINK_MS - (tm_ms() - blink_at) % BLINK_MS;
 }

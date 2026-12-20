@@ -137,6 +137,14 @@ unsigned con_forget(void)
 unsigned con_size(struct con_size *b)
 {
     b->len = sizeof *b;
+    b->flags = 0;
+    return osl_ptr(CON_SIZE, b, 0);
+}
+
+unsigned con_ask(struct con_size *b)
+{
+    b->len = sizeof *b;
+    b->flags = CSF_ASK;
     return osl_ptr(CON_SIZE, b, 0);
 }
 

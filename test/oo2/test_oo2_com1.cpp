@@ -1,0 +1,586 @@
+/**
+ * @file test_oo2_com1.cpp
+ * @brief Full-screen programs on COM1 (OODOS 2.14, oodos issue 159; the design: the oocs wiki's
+ * "oodos-com1-fullscreen"): a terminal at COM1's far end, the host's model of one (vt_model.h), which reads what OODOS
+ * sends and answers what it asks. EDIT opens, edits and saves a file there at 80 x 24 and at a larger size; the keys,
+ * Alt, the function keys and the mouse come from the terminal's bytes; the far end's screen is put back however the
+ * program ends; HELP and Basic's IDE open there too. The keys' decoder (dflat/port/oo2vt.c) is compiled for the host
+ * as well and checked by itself.
+ * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
+ *
+ * Everything runs on the machine's time. The bytes a repaint and a keystroke send are said, a measurement, not a
+ * check.
+ */
+
+#include "kernel_rig.h"
+
+#include "fs_rig.h"
+#include "usb_card.h"
+#include "vt_model.h"
+
+extern "C"
+{
+#include "oo2vt.h"
+}
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <string>
+#include <vector>
+
+using namespace oodos_rig;
+using oodos_test::VtModel;
+
+namespace
+{
+    const std::string DFCARD = OODOS_DFCARD, HELPCARD = OODOS_HELPCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
+
+    // A terminal's keys, as it sends them
+    const std::string ESC = "\x1b", ALT_F = "\x1b" "f", ALT_X = "\x1bx", CTRL_END = "\x1b[1;5F", DOWN = "\x1b[B",
+                      F1 = "\x1bOP", CTRL_L = "\x0c";
+
+    /// The kit with `card`, its shell's prompt on COM1, and a terminal of `cols` x `rows` at COM1's far end that sees
+    /// every byte COM1 sends from the boot on.
+    struct Far : Boot
+    {
+        std::shared_ptr<ooe::emu::MemoryMedia> media;
+        VtModel vt;
+        size_t mark = 0; // until()'s place in `out`
+
+        Far(const std::string &card, unsigned cols = 80, unsigned rows = 24) : Far(card_media(card), cols, rows) {}
+        Far(std::shared_ptr<ooe::emu::MemoryMedia> m, unsigned cols, unsigned rows)
+            : Boot(m), media(std::move(m)), vt(cols, rows)
+        {
+            REQUIRE(at_prompt());
+        }
+
+        /// COM1's bytes since the last look given to the terminal, and what it answered typed back.
+        void feed()
+        {
+            const std::string o = rig.take_output();
+            out += o;
+            vt.feed(o);
+            if (!vt.replies.empty())
+            {
+                rig.type(vt.replies);
+                vt.replies.clear();
+            }
+        }
+        /// The machine run `ms_` of its milliseconds, 2 at a time, the terminal fed.
+        void run(unsigned ms_)
+        {
+            for (unsigned t = 0; t < ms_; t += 2)
+            {
+                rig.run_for(ms(2));
+                feed();
+            }
+        }
+        /// Run until COM1 has sent nothing for 200 ms of the machine's (`limit_ms` at most): the far end up to date.
+        bool settle(unsigned limit_ms = 15000)
+        {
+            unsigned quiet = 0;
+            for (unsigned t = 0; t < limit_ms && quiet < 200; t += 2)
+            {
+                const unsigned long b = vt.bytes;
+                rig.run_for(ms(2));
+                feed();
+                quiet = vt.bytes == b ? quiet + 2 : 0;
+            }
+            return quiet >= 200;
+        }
+        /// Run until `ok` (`limit_ms` of the machine's time at most).
+        bool wait(const std::function<bool()> &ok, unsigned limit_ms = 15000)
+        {
+            for (unsigned t = 0; t < limit_ms; t += 2)
+            {
+                if (ok())
+                    return true;
+                rig.run_for(ms(2));
+                feed();
+            }
+            return ok();
+        }
+        /// COM1 until it has said `text` past the last mark.
+        bool until(const std::string &text, unsigned limit_ms = 15000)
+        {
+            const bool ok = wait([&] { return out.find(text, mark) != std::string::npos; }, limit_ms);
+            if (!ok)
+                std::printf("  no \"%s\" from COM1 in:\n%s\n", text.c_str(), out.substr(mark).c_str());
+            else
+                mark = out.find(text, mark) + text.size();
+            return ok;
+        }
+        bool at_prompt(unsigned limit_ms = 30000) { return until(PROMPT, limit_ms); }
+        /// `line` typed on COM1 at the shell's prompt.
+        void command(const std::string &line)
+        {
+            feed();
+            mark = out.size();
+            rig.type(line + "\r");
+        }
+        /// Keys typed on the terminal, then 100 ms of the machine's: more than VT_ESC_MS, so a lone Esc is one.
+        void keys(const std::string &k)
+        {
+            rig.type(k);
+            run(100);
+        }
+        /// The first row of the terminal's screen that shows `text`, within `limit_ms` (rows if none).
+        unsigned find(const std::string &text, unsigned limit_ms = 15000)
+        {
+            unsigned y = vt.rows;
+            if (!wait([&] { return (y = vt.find(text)) < vt.rows; }, limit_ms))
+                dump(("no \"" + text + "\"").c_str());
+            return y;
+        }
+        bool shows(const std::string &text, unsigned limit_ms = 15000) { return find(text, limit_ms) < vt.rows; }
+        bool gone(const std::string &text, unsigned limit_ms = 15000)
+        {
+            const bool ok = wait([&] { return vt.find(text) >= vt.rows; }, limit_ms);
+            if (!ok)
+                dump(("still \"" + text + "\"").c_str());
+            return ok;
+        }
+        void dump(const char *why) const
+        {
+            std::printf("  %s on the terminal's screen (%ux%u):\n", why, vt.cols, vt.rows);
+            for (unsigned y = 0; y < vt.rows; ++y)
+                std::printf("  |%s\n", vt.row(y).c_str());
+        }
+        /// A file's bytes on SYSTEM.OOF, read by oofs from the card's bytes.
+        std::vector<uint8_t> system_file(const std::string &path) const
+        {
+            const std::vector<uint8_t> oof = fat_file(media->bytes(), "SYSTEM.OOF");
+            std::system(("mkdir -p '" + SCRATCH + "'").c_str());
+            const std::string img = SCRATCH + "/SYSTEM.OOF", got = SCRATCH + "/got";
+            {
+                std::ofstream f(img, std::ios::binary);
+                f.write(reinterpret_cast<const char *>(oof.data()), static_cast<std::streamsize>(oof.size()));
+            }
+            std::remove(got.c_str());
+            const std::string cmd = "'" + OOFS + "' '" + img + "' cp ':" + path + "' '" + got + "'";
+            if (std::system(cmd.c_str()) != 0)
+                std::printf("  %s failed\n", cmd.c_str());
+            std::ifstream f(got, std::ios::binary);
+            return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+        }
+        /// The mouse's left button pressed and let go at cell (x, y), as xterm's SGR reports (modes 1002 and 1006).
+        void click(unsigned x, unsigned y)
+        {
+            const std::string at = std::to_string(x + 1) + ";" + std::to_string(y + 1);
+            keys("\x1b[<0;" + at + "M");
+            keys("\x1b[<0;" + at + "m");
+        }
+        /// The far end as it was before the program: the first screen, the cursor shown, the mouse's reports off.
+        bool restored()
+        {
+            return wait([&] { return !vt.on_alt && vt.cursor_shown && !vt.mouse_buttons && !vt.mouse_sgr; }, 5000);
+        }
+    };
+
+    /// EDIT typed on COM1 with `file`, up with it shown: the row of `first_text`.
+    unsigned edit_up(Far &m, const std::string &file, const char *first_text)
+    {
+        m.command("EDIT " + file);
+        REQUIRE(m.wait([&] { return m.vt.on_alt; }));
+        REQUIRE(m.shows("Edit 1.0"));
+        REQUIRE(m.find("Search") == 1);
+        return m.find(first_text);
+    }
+
+    // ---- the keys' decoder, on the host --------------------------------------------------------------------------
+
+    struct Key
+    {
+        unsigned usage, mods;
+        int ch;
+    };
+    /// What the decoder makes of `bytes` sent together: the events, each its usage, its modifiers and its character.
+    std::vector<Key> decode(const std::string &bytes, unsigned long gap_ms = 0)
+    {
+        struct vt v;
+        vt_init(&v);
+        std::vector<Key> got;
+        in_event e[2];
+        unsigned long now = 1000;
+        for (unsigned char b : bytes)
+        {
+            const int n = vt_byte(&v, b, e, now);
+            for (int i = 0; i < n; ++i)
+                got.push_back({e[i].code, e[i].mods, (e[i].flags & IEF_CHAR) ? e[i].ch : -1});
+            now += gap_ms;
+        }
+        now += VT_ESC_MS;
+        const int n = vt_time(&v, e, now);
+        for (int i = 0; i < n; ++i)
+            got.push_back({e[i].code, e[i].mods, (e[i].flags & IEF_CHAR) ? e[i].ch : -1});
+        return got;
+    }
+    bool one(const std::string &bytes, unsigned usage, unsigned mods)
+    {
+        const auto k = decode(bytes);
+        const bool ok = k.size() == 1 && k[0].usage == usage && k[0].mods == mods;
+        if (!ok)
+        {
+            std::printf("  ");
+            for (unsigned char b : bytes)
+                std::printf(b < 0x20 ? "^%c" : "%c", b < 0x20 ? b + 64 : b);
+            std::printf(": %zu event(s)", k.size());
+            for (const auto &e : k)
+                std::printf(" (usage %02X mods %02X)", e.usage, e.mods);
+            std::printf(", not usage %02X mods %02X\n", usage, mods);
+        }
+        return ok;
+    }
+} // namespace
+
+// Guards a terminal's key read as another key, a modifier lost, or a key dropped: each sequence of the kinds the
+// decoder takes, made the USB keyboard's usage and modifiers, which oo2input.c turns into D-Flat's codes for both.
+TEST(the_decoder_makes_a_terminals_keys_the_usb_keyboards)
+{
+    constexpr unsigned CTRL = 0x01, SHIFT = 0x02, ALT = 0x04;
+    CHECK(one("\x1b[A", 0x52, 0));
+    CHECK(one("\x1bOB", 0x51, 0));
+    CHECK(one("\x1b[C", 0x4F, 0));
+    CHECK(one("\x1b[D", 0x50, 0));
+    CHECK(one("\x1b[H", 0x4A, 0));
+    CHECK(one("\x1bOF", 0x4D, 0));
+    CHECK(one("\x1b[1~", 0x4A, 0));
+    CHECK(one("\x1b[4~", 0x4D, 0));
+    CHECK(one("\x1b[2~", 0x49, 0));
+    CHECK(one("\x1b[3~", 0x4C, 0));
+    CHECK(one("\x1b[5~", 0x4B, 0));
+    CHECK(one("\x1b[6~", 0x4E, 0));
+    CHECK(one("\x1bOP", 0x3A, 0));
+    CHECK(one("\x1bOS", 0x3D, 0));
+    CHECK(one("\x1b[11~", 0x3A, 0));
+    CHECK(one("\x1b[15~", 0x3E, 0));
+    CHECK(one("\x1b[21~", 0x43, 0));
+    CHECK(one("\x1b[23~", 0x44, 0));
+    CHECK(one("\x1b[24~", 0x45, 0));
+    CHECK(one("\x1b[Z", 0x2B, SHIFT));
+    CHECK(one("\x1b[1;5C", 0x4F, CTRL));
+    CHECK(one("\x1b[1;2A", 0x52, SHIFT));
+    CHECK(one("\x1b[1;3D", 0x50, ALT));
+    CHECK(one("\x1b[3;5~", 0x4C, CTRL));
+    CHECK(one("\x1b[15;2~", 0x3E, SHIFT));
+    CHECK(one("\x1bx", 0x1B, ALT));
+    CHECK(one("\x1b" "5", 0x22, ALT));
+    CHECK(one("\x1b-", 0x2D, ALT));
+    CHECK(one("\x1b\x7f", 0x2A, ALT));
+    CHECK(one("\x1b", 0x29, 0));
+    CHECK(one("\r", 0x28, 0));
+    CHECK(one("\t", 0x2B, 0));
+    CHECK(one("\x7f", 0x2A, 0));
+    CHECK(one("\x08", 0x2A, 0));
+    CHECK(one("\x13", 0x16, CTRL));
+    CHECK(one("a", 0x04, 0));
+    CHECK(one("Z", 0x1D, SHIFT));
+    CHECK(one("0", 0x27, 0));
+
+    // Esc, then x after more than VT_ESC_MS: Esc, then x. Sent together: Alt+X.
+    auto k = decode("\x1bx", VT_ESC_MS + 10);
+    REQUIRE(k.size() == 2);
+    CHECK(k[0].usage == 0x29);
+    CHECK(k[1].usage == 0x1B && k[1].mods == 0 && k[1].ch == 'x');
+    // Esc twice, then an arrow: Esc, then the arrow.
+    k = decode("\x1b\x1b[A");
+    REQUIRE(k.size() == 2);
+    CHECK(k[0].usage == 0x29);
+    CHECK(k[1].usage == 0x52);
+
+    // The mouse, SGR: a press, a move with it held, the release; the wheel dropped. Its place a cell from 0.
+    struct vt v;
+    vt_init(&v);
+    in_event e[2];
+    int n = 0;
+    for (char c : std::string("\x1b[<0;10;5M"))
+        n += vt_byte(&v, c, e, 0);
+    REQUIRE(n == 1);
+    CHECK(e[0].kind == IEK_MOUSE);
+    CHECK(e[0].code == 1);
+    CHECK(e[0].x == 9);
+    CHECK(e[0].y == 4);
+    n = 0;
+    for (char c : std::string("\x1b[<32;12;6M"))
+        n += vt_byte(&v, c, e, 0);
+    REQUIRE(n == 1);
+    CHECK(e[0].code == 1);
+    CHECK(e[0].x == 11);
+    n = 0;
+    for (char c : std::string("\x1b[<0;12;6m"))
+        n += vt_byte(&v, c, e, 0);
+    REQUIRE(n == 1);
+    CHECK(e[0].code == 0);
+    n = 0;
+    for (char c : std::string("\x1b[<64;12;6M"))
+        n += vt_byte(&v, c, e, 0);
+    CHECK(n == 0);
+}
+
+// ---- the ask ---------------------------------------------------------------------------------------------------
+
+// Guards the size not asked, an answer misread or left in the keys, or a terminal that doesn't answer hanging MODE:
+// MODE alone on COM1 asks the far end; it answers 100 x 40 (all three answers), then the cursor's place only (its
+// size from the probe at 999;999), then nothing (the size known before, after the wait). Keys typed while it asks come
+// after, in order.
+TEST(mode_asks_com1s_terminal_its_size_and_keys_typed_meanwhile_come_after_in_order)
+{
+    Far m(DFCARD, 100, 40);
+    m.command("MODE");
+    REQUIRE(m.until("COM1's terminal: 100 x 40, UTF-8\r\n"));
+    REQUIRE(m.at_prompt());
+
+    m.vt.answers_size = false;
+    m.vt.resize(90, 33);
+    m.command("MODE");
+    REQUIRE(m.until("COM1's terminal: 90 x 33, UTF-8\r\n"));
+    REQUIRE(m.at_prompt());
+
+    m.vt.utf8 = false;
+    m.command("MODE");
+    REQUIRE(m.until("COM1's terminal: 90 x 33, ASCII\r\n"));
+    REQUIRE(m.at_prompt());
+
+    // Nothing answers: the size known before (the last asked), said as unanswered.
+    m.vt.answers_cursor = m.vt.answers_what = false;
+    m.command("MODE");
+    REQUIRE(m.until("\x1b[c")); // (the probe's last question)
+    m.rig.type("abc");
+    REQUIRE(m.until("COM1's terminal: 90 x 33 (it didn't answer)\r\n", 5000));
+    REQUIRE(m.until(PROMPT + "abc"));
+}
+
+// ---- EDIT, the done-when ---------------------------------------------------------------------------------------
+
+// The far end's screen after EDIT: its frame's corners, characters from Unicode's box drawing (UTF-8) or ASCII.
+static bool any_above(const VtModel &vt, uint32_t cp)
+{
+    for (unsigned y = 0; y < vt.rows; ++y)
+        for (unsigned x = 0; x < vt.cols; ++x)
+            if (vt.at(x, y).cp >= cp)
+                return true;
+    return false;
+}
+
+static void edit_saves(unsigned cols, unsigned rows)
+{
+    Far m(DFCARD, cols, rows);
+    const unsigned first = edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    REQUIRE(first < m.vt.rows);
+    REQUIRE(m.settle());
+    CHECK(m.vt.row(first + 1).find("D-Flat's editor read this.") != std::string::npos);
+    // The status line at the foot of the terminal's screen, whatever its size.
+    const unsigned status = m.find("Line:    1  Col:   1");
+    CHECK(status + 2 >= m.vt.rows);
+    CHECK(any_above(m.vt, 0x2500)); // (UTF-8: the frames' lines)
+    CHECK(m.vt.unknown == 0);
+    CHECK(m.vt.mouse_buttons && m.vt.mouse_sgr);
+
+    // Ctrl+End, a line typed; Alt+F, S: saved where it came from.
+    m.keys(CTRL_END);
+    m.keys("\rTyped on COM1.");
+    REQUIRE(m.find("Typed on COM1.") == first + 2);
+    REQUIRE(m.vt.row(status).find('*') != std::string::npos);
+    m.keys(ALT_F);
+    REQUIRE(m.shows("Save as"));
+    m.keys("s");
+    REQUIRE(m.gone("Save as"));
+    REQUIRE(m.wait([&] { return m.vt.row(status).find('*') == std::string::npos; }));
+
+    // Alt+X: EDIT ends, the far end as it was, the shell's prompt.
+    m.keys(ALT_X);
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+
+    const std::string want = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\nTyped on COM1.\r\n";
+    const std::vector<uint8_t> got = m.system_file("Docs/hello.txt");
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  hello.txt holds \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+// Guards EDIT not starting on COM1, its screen not the terminal's size, a key lost, the file not written, or the far
+// end left on the second screen with the mouse's reports on: the done-when, at 80 x 24.
+TEST(edit_on_com1_opens_edits_and_saves_a_file_at_80x24)
+{
+    edit_saves(80, 24);
+}
+
+// The same at a larger terminal, 132 x 43: EDIT's screen its size.
+TEST(edit_on_com1_opens_edits_and_saves_a_file_on_a_larger_terminal)
+{
+    edit_saves(132, 43);
+}
+
+// Guards the function keys, the arrows, a lone Esc, Alt and the mouse not reaching EDIT from the terminal: F1 opens
+// help, Down moves the cursor, Esc (alone, then 100 ms) closes a menu and a key after it is typed, a click on File
+// opens its menu, and Ctrl+L after the terminal is made larger asks again and redraws at the new size.
+TEST(edit_on_com1_takes_function_keys_arrows_esc_alt_the_mouse_and_ctrl_l)
+{
+    Far m(DFCARD);
+    const unsigned first = edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    const unsigned status = m.find("Line:    1  Col:   1");
+    m.keys(DOWN);
+    REQUIRE(m.wait([&] { return m.vt.row(status).find("Line:    2") != std::string::npos; }));
+
+    m.keys(F1);
+    REQUIRE(m.shows("The Edit Document Window"));
+    m.keys(ESC);
+    REQUIRE(m.gone("The Edit Document Window"));
+    REQUIRE(m.find("D-Flat's editor read this.") == first + 1);
+
+    // Alt+F, then Esc alone: the menu closed; x after it, typed into the text.
+    m.keys(ALT_F);
+    REQUIRE(m.shows("Save as"));
+    m.keys(ESC);
+    REQUIRE(m.gone("Save as"));
+    m.keys(ESC);
+    m.keys("x");
+    REQUIRE(m.wait([&] { return m.vt.row(first + 1).find("xD-Flat") != std::string::npos; }));
+
+    // The mouse: a click on the menu bar's File.
+    const unsigned file = m.vt.column(1, "File");
+    REQUIRE(file < m.vt.cols);
+    m.click(file + 1, 1);
+    REQUIRE(m.shows("Save as"));
+    m.keys(ESC);
+    REQUIRE(m.gone("Save as"));
+
+    // The terminal's window made 100 x 30; Ctrl+L: asked again, the whole screen sent at the new size.
+    m.vt.resize(100, 30);
+    m.keys(CTRL_L);
+    REQUIRE(m.shows("Edit 1.0"));
+    REQUIRE(m.wait([&] { return m.vt.find("Line:") + 2 >= m.vt.rows && m.vt.find("Line:") > 24; }));
+    CHECK(m.find("xD-Flat's editor read this.") == first + 1);
+
+    // Alt+X; changed: the question, N.
+    m.keys(ALT_X);
+    REQUIRE(m.shows("Save it now?"));
+    m.keys("n");
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+}
+
+// Guards a drag on the scroll bar not reaching EDIT: a file longer than the screen, its scroll bar's thumb dragged to
+// the foot, the text moved on.
+TEST(edit_on_com1_scrolls_by_a_drag_on_the_scroll_bar)
+{
+    Far m(DFCARD);
+    edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    for (int i = 0; i < 40; ++i)
+        m.keys("\rline " + std::to_string(i));
+    REQUIRE(m.shows("line 39"));
+    m.keys("\x1b[1;5H"); // Ctrl+Home: the top
+    REQUIRE(m.shows("Hello from the OO-2."));
+    // The scroll bar: the right frame's column, from below the title to above the foot; its thumb at the top.
+    const unsigned x = m.vt.cols - 1;
+    unsigned top = 3, foot = m.vt.rows - 3;
+    m.keys("\x1b[<0;" + std::to_string(x + 1) + ";" + std::to_string(top + 1) + "M");
+    m.keys("\x1b[<32;" + std::to_string(x + 1) + ";" + std::to_string(foot + 1) + "M");
+    m.keys("\x1b[<0;" + std::to_string(x + 1) + ";" + std::to_string(foot + 1) + "m");
+    REQUIRE(m.gone("Hello from the OO-2."));
+    m.keys(ALT_X);
+    REQUIRE(m.shows("Save it now?"));
+    m.keys("n");
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+}
+
+// Guards a terminal that reads no UTF-8 sent it: with the probe's character answered as three cells, EDIT's frames
+// come in ASCII, nothing past 0x7F.
+TEST(edit_on_an_ascii_terminal_draws_its_frames_in_ascii)
+{
+    Far m(DFCARD);
+    m.vt.utf8 = false;
+    edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    CHECK(!any_above(m.vt, 0x80));
+    CHECK(m.vt.unknown == 0);
+    m.keys(ALT_X);
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+}
+
+// Guards the far end left on the second screen, its mouse's reports on, when the program doesn't end by its menu:
+// EDIT on COM1 killed by KILL from the main screen's shell.
+TEST(edit_on_com1_killed_from_terminal_0_leaves_the_far_end_as_it_was)
+{
+    Far m(DFCARD);
+    edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    REQUIRE(m.vt.on_alt && m.vt.mouse_sgr);
+    m.main_screen = true;
+    REQUIRE(screen_ready(m));
+    m.feed();
+    REQUIRE(m.rig.type_usb(usb_text("JOBS\r")));
+    unsigned id = 0;
+    REQUIRE(m.wait([&] {
+        for (const auto &r : screen_rows(m.rig))
+            if (r.find("EDIT") != std::string::npos && std::sscanf(r.c_str(), "%u", &id) == 1)
+                return true;
+        return false;
+    }));
+    REQUIRE(m.rig.type_usb(usb_text("KILL " + std::to_string(id) + "\r")));
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+}
+
+// ---- what a repaint and a keystroke cost -------------------------------------------------------------------------
+
+// Guards OODOS sending the whole screen for each change, or sending on while nothing changes: a key typed sends far
+// less than the screen, and a second idle less again. The bytes are said, a measurement, not a check.
+TEST(edit_on_com1_sends_only_what_changed)
+{
+    Far m(DFCARD);
+    const unsigned first = edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    REQUIRE(m.settle());
+    unsigned long b = m.vt.bytes;
+    m.keys(CTRL_L);
+    REQUIRE(m.settle());
+    const unsigned long repaint = m.vt.bytes - b;
+    b = m.vt.bytes;
+    m.keys("y");
+    REQUIRE(m.wait([&] { return m.vt.row(first).find("yHello") != std::string::npos; }));
+    REQUIRE(m.settle());
+    const unsigned long key = m.vt.bytes - b;
+    std::printf("  80 x 24: a repaint (Ctrl+L, the ask with it) %lu bytes; a key typed %lu bytes\n", repaint, key);
+    CHECK(key * 10 < repaint);
+    b = m.vt.bytes;
+    m.run(1000);
+    CHECK((m.vt.bytes - b) * 10 < repaint); // (idle: next to nothing; the status line's clock may change meanwhile)
+    m.keys(ALT_X);
+    REQUIRE(m.shows("Save it now?"));
+    m.keys("n");
+    REQUIRE(m.restored());
+}
+
+// ---- HELP and Basic's IDE ----------------------------------------------------------------------------------------
+
+// Guards HELP's full screen and Basic's IDE not opening on COM1 (they link the same port): each opens on the
+// terminal's second screen, and Esc or Alt+X gives it back.
+TEST(help_and_basics_ide_open_on_com1)
+{
+    Far m(HELPCARD);
+    m.command("HELP");
+    REQUIRE(m.wait([&] { return m.vt.on_alt; }));
+    REQUIRE(m.shows("3 books"));
+    CHECK(m.shows("OODOS  the system"));
+    m.keys(ESC);
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+
+    m.command("BASIC");
+    REQUIRE(m.wait([&] { return m.vt.on_alt; }, 60000));
+    REQUIRE(m.shows("Basic 2.0", 60000));
+    m.keys(ALT_X);
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+}
+
+int main()
+{
+    std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());
+    return oodos_test::run_all();
+}

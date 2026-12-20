@@ -18,12 +18,12 @@
 
         .export _dfp_getcell, _dfp_putcell, _dfp_mark_row
         .import _dfp_cellp, _dfp_cellbytes, _dfp_rowoff, _dfp_rowat
-        .import _dfp_rx0, _dfp_rx1, _dfp_sx0, _dfp_sx1, _dfp_dlo, _dfp_dhi
+        .import _dfp_rx0, _dfp_rx1, _dfp_sx0, _dfp_sx1, _dfp_dlo, _dfp_dhi, _dfp_near
         .forceimport __oocc_model_large
 
 r0      = $00                   ; scratch, through D
 
-NEAR    = 40                    ; oo2screen.c's: two runs of a row this close are kept as one
+; oo2screen.c's dfp_near: two runs of a row this close are kept as one (NEAR, 40; (2.14) on a remote terminal 4)
 ; (the row of a byte offset: oo2screen.c's dfp_rowat, a byte for each 128 bytes, PIECE 7)
 
         .segment "CODE"
@@ -118,12 +118,12 @@ _dfp_mark_row:
         sta     a:_dfp_rx1,x
         rtl
 @some:  clc                     ; in or near the first run: x0 <= a1 + NEAR and x1 + NEAR >= a0
-        adc     #NEAR           ; (A is a1)
+        adc     a:_dfp_near     ; (A is a1)
         cmp     4,s
         bcc     @far
         lda     6,s
         clc
-        adc     #NEAR
+        adc     a:_dfp_near
         cmp     a:_dfp_rx0,x
         bcc     @far
         lda     4,s             ; the first takes them
@@ -174,7 +174,7 @@ _dfp_mark_row:
         bcc     @ret
         lda     a:_dfp_rx1,x
         clc
-        adc     #NEAR
+        adc     a:_dfp_near
         cmp     a:_dfp_sx0,x
         bcc     @ret
         lda     a:_dfp_sx1,x

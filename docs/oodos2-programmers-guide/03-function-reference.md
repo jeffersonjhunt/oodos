@@ -415,9 +415,11 @@ its own, with the keys and the text of whatever terminal is on the other end. Ea
 starts for it and starts again if it ends, its own foreground program, its own input queue and its own output: a
 program's output goes to its terminal alone, and it reads its terminal's keys alone. The kernel's own messages (the
 boot's lines, a fault's report) go to both. To OODOS 2.12 the console was COM1 and the screen together: output went
-to both and the keys of both came into one queue. A program that needs the screen itself (its cells:
-[`CON_CELLS`](#os-010b), the display: [`VID_OPEN`](#os-1001), the input device: [`IN_OPEN`](#os-1200)) is refused
-on COM1's terminal with `E_UNSUPP`, and says so. Interface version 9 (8 before OODOS 2.13's terminals: COM1 an echo
+to both and the keys of both came into one queue. A program that needs the screen itself (the display:
+[`VID_OPEN`](#os-1001), the input device: [`IN_OPEN`](#os-1200)) is refused on COM1's terminal with `E_UNSUPP`, and
+says so. From OODOS 2.14 a full-screen program runs there too: [`CON_CELLS`](#os-010b) sends its cells to the terminal
+at the other end as escape codes, and [`CON_SIZE`](#os-0109) asks that terminal its size. Interface version 10 (9
+before OODOS 2.14: `CON_CELLS` refused on COM1, and no `CSB_FLAGS`; 8 before OODOS 2.13's terminals: COM1 an echo
 of the screen, and no answers to the escape codes; 1 before OODOS 2.3: no [`CON_EWRITE`](#os-0104), and no streams; 2 before OODOS 2.4: no
 [`CON_FG`](#os-0105); 3 before OODOS 2.8: no [`CON_CLEAR`](#os-0106) or [`CON_MODE`](#os-0107); 4 before OODOS
 2.10: no [`CON_FORGET`](#os-0108); 5 before OODOS 2.12: no [`CON_SIZE`](#os-0109) to [`CON_SCREEN`](#os-010c); 6
@@ -915,11 +917,13 @@ X `$0109`. A/Y a block, its `CSB_LEN` set to the room it has (2 at least; `CSB_S
 | 6 | `CSB_CELLW` | 1 | a cell's width in pixels; 0 if the terminal has no screen |
 | 7 | `CSB_CELLH` | 1 | a cell's height |
 | 8 | `CSB_FONT` | 2 | the font the terminal draws in, a font number, of any cell; 0 for none |
-| 10 | `CSB_SIZE` | | |
+| 10 | `CSB_FLAGS` | 2 | (OODOS 2.14) in, `CSF_ASK` ($0001): a remote terminal asked first; out, what the terminal is: `CSF_REMOTE` ($0002), a terminal at the other end of a line (COM1's), which draws the cells itself; `CSF_UTF8` ($0004), it read the last ask's character as UTF-8; `CSF_SIXEL` ($0008), it said it draws sixel images; `CSF_ANSWERED` ($0010), it answered the last ask |
+| 12 | `CSB_SIZE` | | (10 before OODOS 2.14) |
 
 #### Exit
 
-Carry clear, A 0; the block filled with as much as fits.
+Carry clear, A 0; the block filled with as much as fits. A block of 10 bytes, a program's built before OODOS 2.14,
+gets what it got then.
 
 #### Errors
 
@@ -933,16 +937,29 @@ built-in 8 x 16 font, 106 x 43 in Gohufont 6 x 11, 80 x 36 in Fixed 8 x 13. Its 
 ([`CON_FONT`](#os-010a)) and its screen mode ([`CON_SCREEN`](#os-010c): 100 x 37 in 800 x 600 and the built-in
 font); in 640 x 480 it is never under 80 x 30, as the font manager's fonts are 8 x 16 at most. Without a video
 card it is 80 x 30, the cell and the font 0. While a program holds the display it is the size the console has when the
-display comes back. On COM1's terminal (OODOS 2.13) it is 80 x 24, a VT220's, the cell and the font 0: OODOS can't
-ask the terminal there its size.
+display comes back. The main screen's `CSB_FLAGS` are 0.
+
+On COM1's terminal (OODOS 2.13) the cell and the font are 0 and `CSB_FLAGS` has `CSF_REMOTE`; the size is the one
+last known, 80 x 24 (a VT220's) from the boot until the terminal is asked. With `CSF_ASK` in `CSB_FLAGS` (OODOS 2.14)
+it is asked first: OODOS sends `ESC [ 18 t` (xterm's size report), the cursor far down and right and `ESC [ 6 n`, its
+place asked again before and after one box-drawing character in UTF-8 at the line's start (one column apart: UTF-8),
+and `ESC [ c` (the device attributes, which nearly every terminal answers) last, then waits at most 250 ms of
+[`TM_MS`](#os-1302) for the answers, counted from when its bytes have gone out. The answers are taken out of COM1's
+input as they come; keys typed meanwhile stay in it in their order. The size is the one `18 t` gives, else the
+cursor's place at the bottom right, at most 200 x 100; it is kept as COM1's for every program. A terminal that answers
+nothing keeps the size known before, and `CSF_ANSWERED` clear. The ask writes nothing that stays on the terminal's
+screen: the line the cursor is on is cleared from its start, and the cursor put back. On the main screen `CSF_ASK` is
+ignored. Ask when the terminal is quiet (as a program starts, or when the user says the window changed): the
+terminal's answers come in the keys' way.
 
 #### C
 
 `unsigned con_size(struct con_size *b)`: 0, or the error; `b->len` set to `sizeof *b` for you.
+`unsigned con_ask(struct con_size *b)` (OODOS 2.14): the same, with `CSF_ASK`.
 
 #### Since
 
-OODOS 2.12 (group `$01`'s interface 6)
+OODOS 2.12 (group `$01`'s interface 6); `CSB_FLAGS` and the ask, OODOS 2.14 (interface 10)
 
 #### Status
 
@@ -1013,7 +1030,7 @@ Carry clear, A 0.
 #### Errors
 
 `E_BADARG` (`CCB_LEN` under 16); `E_UNSUPP` (the terminal has no screen to write to: the caller's output stream is a
-file, there is no video card, a program holds the display, or (OODOS 2.13) the caller is on COM1's terminal).
+file, there is no video card, or a program holds the display; in OODOS 2.13, the caller on COM1's terminal).
 
 #### Side effects
 
@@ -1022,13 +1039,22 @@ right or bottom edge isn't written. The cursor doesn't move. Only the screen is 
 the console, as [`CON_WRITE`](#os-0103) does, so it never lands inside another program's line. If the user is looking
 back, the view goes back to the end first.
 
+On COM1's terminal (OODOS 2.14) the cells go to the terminal at the other end, which draws them: OODOS keeps a copy of
+what it has sent there and sends only the cells that differ, as escape codes (the cursor moved, the colours as ANSI's
+16, each character as UTF-8 if the last ask found `CSF_UTF8`, else as the nearest ASCII: a frame's lines as `+ - |`).
+What it sends leaves the terminal's cursor where the last cell was written, and its colours set: a program shows its
+cursor afterwards with escape codes of its own. The call returns once the bytes are in COM1's transmit buffer; a large
+rectangle waits for room there, asleep. After an ask, every cell is sent again. When the program that last wrote cells
+there ends, however it ends, OODOS sends `ESC [ ? 1006 l ESC [ ? 1002 l ESC [ 0 m ESC [ 0 SP q ESC [ ? 25 h
+ESC [ ? 1049 l`: the mouse's reports off, the colours, the cursor shown in its own shape, the first screen.
+
 #### C
 
 `unsigned con_cells(const struct con_cells *b)`: 0, or the error.
 
 #### Since
 
-OODOS 2.12 (group `$01`'s interface 6)
+OODOS 2.12 (group `$01`'s interface 6); on COM1's terminal, OODOS 2.14 (interface 10)
 
 #### Status
 

@@ -5487,18 +5487,8 @@ MEASURE(edit_soft_wrap_redraw_time_said)
     edit_quit(m, false);
 }
 
-// (2.13, oodos#95) EDIT needs the main screen's cells (CON_CELLS) and display: on COM1's terminal, which has neither, it
-// says why and doesn't start; the main screen is left alone, and COM1's shell goes on.
-TEST(edit_refuses_to_start_on_com1_and_says_why)
-{
-    Demo m;
-    m.main_screen = false; // (COM1's shell)
-    command(m, "EDIT");
-    REQUIRE(m.until("This needs the main screen and its video card: it can't run on COM1.\r\n"));
-    REQUIRE(prompt(m));
-    CHECK(!m.second());
-    CHECK(m.card().handles() == m.kernel_handles);
-}
+// (2.13, oodos#95) EDIT on COM1 said it needed the main screen and didn't start. (2.14, oodos#159) It runs there now,
+// on the terminal at COM1's far end: test_oo2_com1.
 
 int main()
 {

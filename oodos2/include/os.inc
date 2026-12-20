@@ -171,11 +171,12 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($07-$0F)
 OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
-OS_IFACE_CON    = 9                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
+OS_IFACE_CON    = 10                   ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
                                        ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
                                        ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12; 7: CON_POINTER, OODOS 2.12;
                                        ; 8: CON_PTRSHAPE, OODOS 2.13; 9: COM1 a terminal of its own, the escape codes'
-                                       ; answers, OODOS 2.13)
+                                       ; answers, OODOS 2.13; 10: full-screen programs on COM1: CON_CELLS
+                                       ; there, CON_SIZE's CSB_FLAGS and its ask, OODOS 2.14)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
@@ -310,7 +311,13 @@ CSB_ROWS        = 4                    ; 2: the rows
 CSB_CELLW       = 6                    ; 1: a cell's width in pixels, 0 if the terminal has no screen
 CSB_CELLH       = 7                    ; 1: its height
 CSB_FONT        = 8                    ; 2: the font the terminal draws in (a font number, of any cell), 0 none
-CSB_SIZE        = 10
+CSB_FLAGS       = 10                   ; 2: (interface 10, OODOS 2.14) in, CSF_ASK; out, CSF_ the terminal's
+CSB_SIZE        = 12
+CSF_ASK         = $0001                ; in: (COM1) the far end asked its size, and what it draws, first (250 ms at most)
+CSF_REMOTE      = $0002                ; out: the far end draws: CON_CELLS go out as escape codes, keys come as sequences
+CSF_UTF8        = $0004                ;   it shows UTF-8: code page 437's frames and shades go as their own characters
+CSF_SIXEL       = $0008                ;   it has sixel images (its answer to ESC [ c has 4)
+CSF_ANSWERED    = $0010                ;   it answered the last ask
 ; CON_CELLS's
 CCB_LEN         = 0                    ; 2: 16
 CCB_COL         = 2                    ; 2: the rectangle's left column, from 0

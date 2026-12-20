@@ -24,6 +24,14 @@ release in Gitea; the cards are on the assets site.
 - **OOFS.BIN's access dates** (oofs#8, with the pin): a file's access date is written as the later of the clock and
   its modification date, so on a machine whose clock is behind a file's date, reading it no longer writes the volume
   each time.
+- **Full-screen programs on COM1** (oodos#159): EDIT, HELP's full screen and Basic's editor run on a terminal at
+  COM1's other end, 80 x 24 or larger, drawn by that terminal: they ask its size as they start and on Ctrl+L, take its
+  keys (Alt, the function keys) and its mouse, and leave its screen as it was however they end. Only the cells that
+  changed are sent: at 80 x 24, about 3,000 bytes for a whole screen and under 100 for a key typed. A terminal that
+  reads UTF-8 gets the frames' characters; another gets plain ASCII. `MODE` alone on COM1 says the terminal's size.
+  For programs, the console group's interface 10 ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_CELLS` works
+  on COM1, and `CON_SIZE`'s block grows by `CSB_FLAGS`, whose `CSF_ASK` asks the terminal there (`con_ask` in C).
+  D-Flat's programs must be rebuilt with this port to run there.
 
 ## 2.13 (2026-12-19, tag `oodos-2.13`, build 80)
 

@@ -371,8 +371,9 @@ oo2_c816(MOVE ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/deltree.c" "${CMDS_DIR}/self
 # (OODOS 2.9, milestone 2) HELP's full screen, helpview.c, on D-Flat's port layer alone: its screen and input files.
 oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.h" "${CMDS_DIR}/help.c" "${CMDS_DIR}/helpview.c"
          "${OODOS_ROOT}/oodos2/dflat/port/oo2screen.c" "${OODOS_ROOT}/oodos2/dflat/port/oo2input.c"
+         "${OODOS_ROOT}/oodos2/dflat/port/oo2vt.h"
          "${OODOS_ROOT}/oodos2/dflat/port/oo2cell.s" "${OODOS_ROOT}/oodos2/dflat/port/oo2port.h"
-         "${OODOS_ROOT}/oodos2/dflat/keys.h" -stack ${SHELL_STACK})
+         "${OODOS_ROOT}/oodos2/dflat/keys.h" -far "${OODOS_ROOT}/oodos2/dflat/port/oo2vt.c" -stack ${SHELL_STACK})
 # (milestone 3) DATE (TIME.816 the same file again), MOUNT, TYPE, INFO, SETTYPE, KILL and TREE.
 oo2_c816(DATE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/self.c" "${CMDS_DIR}/date.c" -stack ${SHELL_STACK})
 oo2_c816(MOUNT "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mount.c" -stack ${SHELL_STACK})
@@ -843,6 +844,16 @@ oo2_progtest(oo2_debug OODOS_DBGCARD="${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img")
 # keyboard, on progcard.img (LINES, VIDT) and dflatcard.img (EDIT, HELP).
 oo2_progtest(oo2_vterm OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img")
 add_dependencies(test_oo2_vterm oo2_dflatcard)
+
+# (OODOS 2.14, oodos issue 159) test_oo2_com1: full-screen programs on COM1, a terminal at its far end the host's
+# model of one (vt_model.h): EDIT on dflatcard.img, its file read back by oofs; HELP and Basic's IDE on helpcard.img;
+# and the port's decoder of a terminal's keys (dflat/port/oo2vt.c), compiled for the host too.
+oo2_progtest(oo2_com1 OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
+             OODOS_HELPCARD="${CMAKE_CURRENT_BINARY_DIR}/helpcard.img" OODOS_OOFS="$<TARGET_FILE:oofs.tool>"
+             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/com1scratch" SHARES 3)
+add_dependencies(test_oo2_com1 oo2_dflatcard oo2_helpcard oofs.tool)
+target_sources(test_oo2_com1 PRIVATE "${OODOS_ROOT}/oodos2/dflat/port/oo2vt.c")
+target_include_directories(test_oo2_com1 PRIVATE "${OODOS_ROOT}/oodos2/dflat/port")
 
 # S12c: the sound group and the kernel's own start of the card (hw/future/s12c-sound.md): SNDT.816 from the shell,
 # the card's output by the test API's tap, and a boot with no sound card (the kit's machine file less its line).

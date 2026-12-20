@@ -17,6 +17,11 @@
  * - D-Flat's timers count the PC's ticks, 18.2 a second: they are counted down here from TM_MS's milliseconds.
  * - Idle, it sleeps in IN_WAIT (OODOS 2.7, the input group's interface 4) until an event, D-Flat's next timer or the
  *   cursor's next blink (the port's change: hw/future/input-wait.md).
+ * - (OODOS 2.14, oodos issue 159) On a remote terminal (COM1's: oo2screen.c's dfp_remote) there is no input device:
+ *   the keys and the mouse are the bytes the terminal sends, read by CON_IN and made into the same events by oo2vt.c,
+ *   so D-Flat gets the same codes for them. The mouse's place is a cell, given to D-Flat as the middle of an 8 x 16
+ *   one. Idle, it sleeps by TM_SLEEP a few milliseconds at a time, as the shell waits for COM1's keys. Ctrl+L asks the
+ *   terminal its size again and sends the whole screen (dfp_reask).
  *
  * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain (NOTICE).
  *
@@ -28,6 +33,12 @@
 #endif
 #include "../dflat.h"
 #include "os.h"
+#include "oo2vt.h"
+
+extern int dfp_remote;                  /* (oo2screen.c) the terminal is remote: its bytes are the keys */
+void dfp_reask(void);
+static struct vt vt;
+#define REMOTE_MS 10                    /* (2.14) idle on a remote terminal: asleep this long at most a time */
 
 
 /* ---- the keys ---- */
@@ -296,10 +307,48 @@ void set_mousetravel(int minx, int maxx, int miny, int maxy)
 static struct in_event evq[EVQ];
 static unsigned ev_at, ev_n;
 
+/* (2.14) A remote terminal's bytes read into the port's queue as events (oo2vt.c), as many as there are and room for;
+ * Ctrl+L, the terminal asked again (dfp_reask). A mouse report's cell made pixels, the cell's middle. */
+static void ev_remote(void)
+{
+    struct in_event e[2];
+    unsigned long now = tm_ms();
+    int k, i, c;
+
+    while (EVQ - (ev_n - ev_at) >= 2) {
+        if (!con_status()) {
+            k = vt_time(&vt, e, now);
+            c = -1;
+        } else {
+            c = con_getc();
+            if (c == CTRL_L && vt.n == 0) {
+                dfp_reask();
+                continue;
+            }
+            k = vt_byte(&vt, c, e, now);
+        }
+        for (i = 0; i < k; i++) {
+            e[i].time = now;
+            if (e[i].kind == IEK_MOUSE) {
+                e[i].x = (int16_t)(e[i].x * dfp_cellw + dfp_cellw / 2);
+                e[i].y = (int16_t)(e[i].y * dfp_cellh + dfp_cellh / 2);
+            }
+            evq[ev_n++ % EVQ] = e[i];
+        }
+        if (c < 0)
+            break;
+    }
+}
+
 /* OODOS's events read into the port's queue, as many as it has room for. */
 static void ev_fill(void)
 {
     unsigned done, at, room;
+
+    if (dfp_remote) {
+        ev_remote();
+        return;
+    }
 
     while ((room = EVQ - (ev_n - ev_at)) != 0) {
         at = ev_n % EVQ;
@@ -318,6 +367,8 @@ static void mouse_bounds(void)
 {
     struct in_config c;
 
+    if (dfp_remote)
+        return;
     c.which = ICW_MOUSE;
     c.repeat = c.layout = c.leds = 0;
     c.mouse = 1;                        /* absolute: the place is the card's, in the screen's pixels */
@@ -346,7 +397,9 @@ int dfp_input_open(void)
 {
     if (opened)
         return 1;
-    if (in_open(INK_KEY | INK_MOUSE, INO_TAKE))
+    if (dfp_remote)
+        vt_init(&vt);                   /* (2.14) the terminal's bytes, no device */
+    else if (in_open(INK_KEY | INK_MOUSE, INO_TAKE))
         return 0;
     opened = 1;
     mouse_bounds();
@@ -366,7 +419,8 @@ int dfp_input_open(void)
 void dfp_input_close(void)
 {
     if (opened) {
-        in_close();
+        if (!dfp_remote)
+            in_close();
         opened = 0;
     }
 }
@@ -432,9 +486,15 @@ void dfp_waitmouse(void)
     struct in_status s;
 
     while (opened) {
-        s.len = sizeof s;
-        if (in_status(&s) || !(s.mbuttons & 3))
-            break;
+        if (dfp_remote) {               /* (2.14) the buttons as the terminal's reports left them */
+            ev_fill();
+            if (!(vt.buttons & 3))
+                break;
+        } else {
+            s.len = sizeof s;
+            if (in_status(&s) || !(s.mbuttons & 3))
+                break;
+        }
         dfp_idle();
     }
 }
@@ -478,7 +538,7 @@ void dfp_idle(void)
     int ticks;
 
     dfp_sync();
-    if (!opened || no_wait || ev_at != ev_n || kq_in != kq_out) {
+    if (!opened || no_wait || ev_at != ev_n || kq_in != kq_out || (dfp_remote && con_status())) {
         proc_yield();
         return;
     }
@@ -493,7 +553,15 @@ void dfp_idle(void)
     t = dfp_blink_ms();
     if (t < ms)
         ms = t;
-    if (ms == 0)
+    if (dfp_remote) {                   /* (2.14) no device to wait on: a short sleep, the keys looked at again */
+        t = vt_wait(&vt, tm_ms());
+        if (t < ms)
+            ms = t;
+        if (ms == 0)
+            proc_yield();
+        else
+            tm_sleep(ms < REMOTE_MS ? (unsigned)ms : REMOTE_MS);
+    } else if (ms == 0)
         proc_yield();
     else if (in_wait((unsigned)ms, 0) == E_NOFUNC) {
         no_wait = 1;
@@ -520,7 +588,10 @@ static void wait_input(void)
     dfp_sync();
     if (!opened || no_wait || ev_at != ev_n)
         proc_yield();
-    else if (in_wait((unsigned)ms, 0) == E_NOFUNC) {
+    else if (dfp_remote) {
+        if (!con_status())
+            tm_sleep(REMOTE_MS);
+    } else if (in_wait((unsigned)ms, 0) == E_NOFUNC) {
         no_wait = 1;
         proc_yield();
     }

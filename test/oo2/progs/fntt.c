@@ -31,7 +31,7 @@
 typedef char fni_size[sizeof(struct fnt_info) == 20 ? 1 : -1];
 typedef char fob_size[sizeof(struct fnt_open) == 14 ? 1 : -1];
 typedef char fhb_size[sizeof(struct fnt_held) == 42 ? 1 : -1];
-typedef char csb_size[sizeof(struct con_size) == 10 ? 1 : -1];
+typedef char csb_size[sizeof(struct con_size) == 12 ? 1 : -1]; /* ((2.14) CSB_FLAGS added) */
 typedef char ccb_size[sizeof(struct con_cells) == 16 ? 1 : -1];
 
 static char line[128];

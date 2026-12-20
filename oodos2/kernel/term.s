@@ -68,12 +68,13 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_open              ; +64
         jml     f:te_close             ; +68
         jml     f:te_dbg               ; +72: (2.14, oodos issue 169)
-        .res    OFH_SIZE - 76, 0       ; +76: reserved
+        jml     f:te_c1                ; +76: (2.14, oodos issue 159) termc1.s's; the header's last
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
         .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32 && TE_PTR = 36, error, "TE_RESET"
         .assert TE_PSHAPE = 40, error, "TE_PSHAPE"
         .assert TE_SHOW = 44 && TE_OPEN = 48 && TE_CLOSE = 52, error, "TE_SHOW"
         .assert TE_DBG = 56, error, "TE_DBG"
+        .assert TE_C1 = 60 && OFH_ENTRY + TE_C1 + 4 = OFH_SIZE, error, "TE_C1"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
@@ -4950,8 +4951,9 @@ P_HOUR_SIZE     = * - p_hour
 ;          the level's colour (ESC [ 31 m and the rest; none for info), the text, ESC [ 0 m (not for info), CR LF.
 ;          Into the debug ring (console.s's dr_rb, DR_RING bytes), its length first; COM1's handler sends it once
 ;          COM1's own ring is empty, whole once begun, and leaves out the CR LF if COM1 is at a line's start already
-;          (console.s's c1_fill). While a full-screen program has COM1's terminal (dg_c1fs, oodos issue 159's to set),
-;          the line goes all inside the APC string, ESC _ d ; L ; ID ; text ESC \, so the program's screen is kept.
+;          (console.s's c1_fill). While a full-screen program has COM1's terminal (dg_c1fs: termc1.s's c1_cells
+;          sets it, c1_end clears it), the line goes all inside the APC string, ESC _ d ; L ; ID ; text ESC \, so the
+;          program's screen is kept.
 ;   COM2:  as COM1's, without the CR LF in front, straight into COM2's transmit ring (serial.s's so_tb), which its
 ;          handler empties at 115,200 baud: COM2 is OODOS's meanwhile (so_own OWN_KERNEL, so SIO_OPEN is E_BUSY).
 ;   FILE:  L, a space, the text, CR LF; into the debug ring, which the kernel's thread empties into the file (df_),
@@ -4982,7 +4984,7 @@ dg_lvl:         .res    1              ; the level filter: the highest level sen
 dg_drop:        .res    2              ; the lines dropped since the setting (held at $FFFF)
 dg_pend:        .res    2              ;   those not yet said by a warning line
 dg_why:         .res    2              ; why the file stopped: 0, or the error
-dg_c1fs:        .res    1              ; bit 7: a full-screen program has COM1's terminal (oodos issue 159)
+dg_c1fs:        .res    1              ; bit 7: a full-screen program has COM1's terminal (termc1.s's)
 dg_path:        .res    DBG_PATH_MAX + 1 ; the file's path
 ; the caller's (DBG_WRITE, DBG_CONFIG)
 dg_a:           .res    2              ; the caller's A and Y
