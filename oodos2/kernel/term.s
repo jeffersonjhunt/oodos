@@ -66,13 +66,13 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_show              ; +60: (2.13, oodos issue 158)
         jml     f:te_open              ; +64
         jml     f:te_close             ; +68
-        jml     f:te_c1                ; +72: (2.14, oodos issue 159) termc1.s's
-        .res    OFH_SIZE - 76, 0       ; +76: reserved
+        .res    4, 0                   ; +72: (2.14) the debug channel's (oodos issue 169), until it merges
+        jml     f:te_c1                ; +76: (2.14, oodos issue 159) termc1.s's; the header's last
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
         .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32 && TE_PTR = 36, error, "TE_RESET"
         .assert TE_PSHAPE = 40, error, "TE_PSHAPE"
         .assert TE_SHOW = 44 && TE_OPEN = 48 && TE_CLOSE = 52, error, "TE_SHOW"
-        .assert TE_C1 = 56, error, "TE_C1"
+        .assert TE_C1 = 60 && OFH_ENTRY + TE_C1 + 4 = OFH_SIZE, error, "TE_C1"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
