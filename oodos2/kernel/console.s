@@ -116,6 +116,7 @@ c_bel:          .res    1              ; a console write's line's bells counted 
 c_skip:         .res    1              ; (2.13, oodos issues 132 and 95) bit 7: only the bytes TERM.BIN flagged (t_c1x)
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
+cw_h:           .res    2              ; (2.14, oodos issue 182) cw_com's: COM1's ring's head as the line is put
 cw_t:           .res    2              ; (2.13) the writer's terminal (cw_lk: worked out again after each wait)
 cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FSK_STREAM's block, and
 cf_b:           .res    1              ;   the byte read: under the file lock
@@ -1144,9 +1145,54 @@ cw_copy:
 
 ; cw_com: (2.13, oodos issues 132 and 95) cw_copy's line to COM1's ring: every byte, or with c_skip only those TERM.BIN
 ; flagged (t_c1x). A8 XY16. A, X and Y changed.
+; (2.14, oodos issue 182: a fix to the debug channel) The queued way, with room for the line: its bytes put past the
+; ring's head and the head moved once, at the end, so the line is in the ring whole when COM1's handler first sees
+; it: c1_fill, which starts a waiting debug line when the ring is empty, never finds it empty part way through the
+; line. (A byte at a time, the handler could empty the ring between two bytes and put a debug line there.) Without
+; the room (a screen line's ESC _ bytes, whose room isn't kept), or the polled way, a byte at a time as before.
 cw_com:
         .a8
+        jsr     c_canq
+        bcc     @slow
+        A16
+        jsr     c1_free
+        cmp     cw_n
+        A8
+        bcc     @slow
+        A16
+        lda     c1_head
+        sta     cw_h
+        A8
         ldy     #0
+@q:     cpy     cw_n
+        bcs     @pub
+        bit     c_skip
+        bpl     :+
+        tyx
+        lda     f:t_c1x,x
+        bpl     @qn
+:       A16
+        lda     cw_h
+        and     #C1_RING - 1
+        tax
+        inc     cw_h
+        A8
+        lda     [cw_p],y
+        sta     f:c1_rb,x
+@qn:    iny
+        bra     @q
+@pub:   ILOCK   com1                   ; the line in the ring, whole; THR-empty's interrupt on
+        A16
+        lda     cw_h
+        sta     c1_head
+        A8
+        lda     c1_ier
+        ora     #UART_IER_THRE
+        sta     c1_ier
+        sta     f:COM1 + UART_IER
+        IUNLOCK com1
+        rts
+@slow:  ldy     #0
 @one:   cpy     cw_n
         bcs     @ret
         bit     c_skip
