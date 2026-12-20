@@ -57,17 +57,8 @@ namespace
     constexpr uint8_t DIALOG = 0x17;   // light grey on blue
     constexpr uint8_t APPLCHAR = 0xB0; // the application window's texture
 
-    /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
-    /// case is swapped.
-    std::string keys(std::string text)
-    {
-        for (char &c : text)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        return text;
-    }
+    // Text typed on the USB keyboard (type_usb()) comes out exactly as written, whatever the card's Caps Lock is
+    // (ooe-6502#66); a key pressed by its usage (usb_key()) is the card's to cook, Caps Lock on from power-up.
 
     struct Demo : Boot
     {
@@ -275,7 +266,7 @@ namespace
         /// Text typed on the USB keyboard, as written.
         void type(const std::string &t)
         {
-            REQUIRE(rig.type_usb(keys(t)));
+            REQUIRE(rig.type_usb(t));
             rig.run_for(ms(100));
         }
         /// A dialog's name field emptied (End, then Backspace enough) and `name` typed in it, then Enter.
@@ -881,7 +872,7 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     REQUIRE(m.row_has(3, "New"));
     m.key(U_R);
     REQUIRE(screen_until(m, "echo: ready")); // ((2.13) the main screen's
-    REQUIRE(m.rig.type_usb(keys("hi.")));
+    REQUIRE(m.rig.type_usb("hi."));
     const double hz = static_cast<double>(m.rig.cpu_hz());
     const uint64_t c0 = m.rig.cycles(), limit = c0 + m.rig.cpu_hz() * 5;
     uint64_t opened = 0, back = 0;
@@ -3695,7 +3686,7 @@ TEST(edit_takes_every_key_typed_fast_at_the_top_of_a_long_file)
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/long600.txt", first, status, "Line 1 of 600,");
     const unsigned long t = m.now();
-    REQUIRE(m.rig.type_usb(keys(line + "\r")));
+    REQUIRE(m.rig.type_usb(line + "\r"));
     const bool all = m.wait([&] {
         return m.row(first + 1).find("Line 1 of 600,") != std::string::npos &&
                m.row(status).find("Line:    2  Col:   1") != std::string::npos;

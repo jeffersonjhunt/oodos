@@ -139,7 +139,7 @@ namespace
         {
             if (main_screen)
             {
-                REQUIRE(rig.type_usb("x"));
+                REQUIRE(rig.type_usb("X"));
             }
             else
                 rig.type("x");

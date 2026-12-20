@@ -129,7 +129,7 @@ namespace
         /// waited for again.
         void type(const std::string &line)
         {
-            REQUIRE(rig.type_usb(usb_text(line)));
+            REQUIRE(rig.type_usb(line));
             REQUIRE(screen_until(*this, PROMPT + line));
             REQUIRE(rig.type_usb("\r"));
             std::string bare = PROMPT;

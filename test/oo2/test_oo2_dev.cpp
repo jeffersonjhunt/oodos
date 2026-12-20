@@ -661,7 +661,7 @@ TEST(a_program_that_ends_by_a_fault_or_by_break_has_its_devices_put_back)
     REQUIRE(prompt(m));
     Regs(m).same_as(before);
     // The keyboard is the console's again: a key reaches the shell.
-    REQUIRE(m.rig.type_usb("ver\r"));
+    REQUIRE(m.rig.type_usb("VER\r"));
     REQUIRE(m.until("Interfaces:"));
     REQUIRE(prompt(m));
     // Break, in the program's own code.

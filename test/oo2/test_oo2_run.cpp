@@ -169,7 +169,7 @@ namespace
             REQUIRE(s.size() <= 2048);
             rig.write_physical(at.at("script"), s);
             if (main_screen)
-                REQUIRE(rig.type_usb("g"));
+                REQUIRE(rig.type_usb("G"));
             else
                 rig.type("g");
         }

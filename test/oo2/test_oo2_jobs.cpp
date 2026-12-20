@@ -28,17 +28,8 @@ namespace
     constexpr uint8_t WQ_FG = 2;
     constexpr uint8_t PS_FREE = 0, PS_SLEEP = 4, PS_ZOMBIE = 5;
 
-    /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
-    /// case is swapped.
-    std::string keys(std::string text)
-    {
-        for (char &c : text)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        return text;
-    }
+    // Text typed on the USB keyboard (type_usb()) comes out exactly as written, whatever the card's Caps Lock is
+    // (ooe-6502#66).
 
     bool has(const std::string &o, const std::string &text)
     {
@@ -94,7 +85,7 @@ namespace
             }
             else
             {
-                REQUIRE(rig.type_usb(keys(l)));
+                REQUIRE(rig.type_usb(l));
             }
             return until(text, limit_ms);
         }
@@ -198,7 +189,7 @@ TEST(a_job_reading_a_key_waits_in_the_background_until_fg_gives_it_the_typed_key
     // FG with no n: the last job. It has the console now; the key typed is its.
     REQUIRE(m.usb_until("FG\r", "FG\r\n"));
     m.rig.run_for(ms(100));
-    REQUIRE(m.rig.type_usb(keys("q")));
+    REQUIRE(m.rig.type_usb("q"));
     o = m.wait();
     CHECK(has(o, "letter F: key q\r\n"));
     CHECK(has(o, "letter F: done\r\n"));
@@ -264,7 +255,7 @@ TEST(a_script_in_the_background_parks_at_the_program_that_reads_a_key_and_fg_rea
     REQUIRE(m.parked(4));
     REQUIRE(m.usb_until("FG\r", "FG\r\n"));
     m.rig.run_for(ms(100));
-    REQUIRE(m.rig.type_usb(keys("z")));
+    REQUIRE(m.rig.type_usb("z"));
     std::string o = m.wait();
     CHECK(has(o, "letter S: key z\r\n"));
     o = m.usb("ECHO back");
@@ -326,7 +317,7 @@ TEST(a_parked_job_outlives_the_shell_and_the_next_shell_brings_it_forward)
     CHECK(has(o, "  3       1  waiting  LETTER.816 (until FG)\r\n"));
     REQUIRE(m.usb_until("FG 3\r", "FG 3\r\n"));
     m.rig.run_for(ms(100));
-    REQUIRE(m.rig.type_usb(keys("y")));
+    REQUIRE(m.rig.type_usb("y"));
     o = m.wait();
     CHECK(has(o, "letter X: key y\r\n"));
     o = m.usb("ECHO back");

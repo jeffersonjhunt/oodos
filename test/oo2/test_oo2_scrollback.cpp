@@ -261,11 +261,11 @@ TEST(esc_is_taken_and_any_other_key_goes_back_and_reaches_the_program)
     m.key(UP, true);                           // (the card's character for Up, $0B, taken with it)
     m.key(ESC);
     CHECK(m.at_end());
-    REQUIRE(m.rig.type_usb("a"));
+    REQUIRE(m.rig.type_usb("A"));
     REQUIRE(m.until("41")); // (a row's trailing spaces aren't read)
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
-    REQUIRE(m.rig.type_usb("b"));              // any other key: the end, and the key the program's
+    REQUIRE(m.rig.type_usb("B"));              // any other key: the end, and the key the program's
     REQUIRE(m.until(" 42"));
     m.frames();
     CHECK(m.at_end());

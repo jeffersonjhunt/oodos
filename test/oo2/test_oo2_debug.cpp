@@ -311,7 +311,7 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
     };
     to(2);
     REQUIRE(screen_ready(m));
-    REQUIRE(m.rig.type_usb(usb_text("DBGT one hidden 2000\r")));
+    REQUIRE(m.rig.type_usb("DBGT one hidden 2000\r"));
     for (unsigned t = 0; t < 200 && !has(m.rig.screen_text(), "dbgt: id="); ++t)
         m.idle(50);
     REQUIRE(has(m.rig.screen_text(), "dbgt: id=")); // started, asleep

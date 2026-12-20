@@ -82,14 +82,14 @@ namespace
 TEST(keys_on_the_usb_keyboard_reach_con_status_and_con_in)
 {
     Keys m(true);
-    // Its name typed on the USB keyboard runs it (Caps Lock: "keys" comes as KEYS), at the main screen's shell.
-    REQUIRE(m.rig.type_usb("keys\r"));
+    // Its name typed on the USB keyboard runs it, at the main screen's shell.
+    REQUIRE(m.rig.type_usb("KEYS\r"));
     REQUIRE(m.until("keys: ready\r\n"));
-    // Letters, a shifted one, a digit and a space, as the card cooks them: Caps Lock is on from power-up (oo-2's
-    // hw/design.md, "The USB card"), so a letter comes as a capital and Shift undoes it. Then ^C, which OODOS leaves
-    // to the program as COM1's is.
+    // Letters, a capital and a small one, a digit and a space, as the card cooks them: typed text comes out exactly
+    // as written, whatever the card's Caps Lock is (ooe-6502#66). Then ^C, which OODOS leaves to the program as
+    // COM1's is.
     // (Read from the screen: a row's trailing spaces aren't.)
-    REQUIRE(m.rig.type_usb("aZ9 "));
+    REQUIRE(m.rig.type_usb("Az9 "));
     REQUIRE(m.until("41 7A 39 20"));
     REQUIRE(ctrl(m, 'c'));
     REQUIRE(m.until(" 03"));
@@ -110,7 +110,7 @@ TEST(two_shells_at_once_each_terminal_with_its_own_keys_foreground_program_and_o
     REQUIRE(m.until("keys: ready\r\n"));
     usb_command(m, "KEYS");
     REQUIRE(screen_until(m, "keys: ready"));
-    REQUIRE(m.rig.type_usb("ab")); // (Caps Lock: A and B)
+    REQUIRE(m.rig.type_usb("AB"));
     m.rig.type("xy");
     REQUIRE(m.until("78 79 "));
     REQUIRE(screen_until(m, "41 42"));
@@ -147,7 +147,7 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
     unsigned typed = 0;
     while (m.word(klost) == 0 && typed < 300)
     {
-        REQUIRE(m.rig.type_usb("abcdefghijklmnopqrst"));
+        REQUIRE(m.rig.type_usb("ABCDEFGHIJKLMNOPQRST"));
         typed += 20;
         m.rig.run_for(ms(20 * 16 + 40)); // two key changes a key, 8 ms each
     }
@@ -233,8 +233,8 @@ TEST(the_usb_keyboard_at_the_kernels_console_echoes_and_gives_the_status)
     CHECK(m.said("Keys: COM1 and the USB keyboard, by their interrupts, each to its terminal\r\n")); // ((2.13))
     m.out.clear();
     m.rig.take_output();
-    REQUIRE(m.rig.type_usb("hello\r"));
-    REQUIRE(m.until("HELLO\r\n")); // (Caps Lock)
+    REQUIRE(m.rig.type_usb("HELLO\r"));
+    REQUIRE(m.until("HELLO\r\n"));
     CHECK(m.rig.screen_text().find("HELLO\n") != std::string::npos);
     REQUIRE(ctrl(m, 't'));
     REQUIRE(m.until(" bytes free\r\n"));
@@ -245,10 +245,10 @@ TEST(the_usb_keyboard_at_the_kernels_console_echoes_and_gives_the_status)
 TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
 {
     Keys m(true); // ((2.13) the USB keyboard's keys: the main screen's terminal's)
-    REQUIRE(m.rig.type_usb("keys\r"));
+    REQUIRE(m.rig.type_usb("KEYS\r"));
     REQUIRE(m.until("keys: ready\r\n"));
-    REQUIRE(m.rig.type_usb("q"));
-    REQUIRE(m.until("51")); // (Caps Lock)
+    REQUIRE(m.rig.type_usb("Q"));
+    REQUIRE(m.until("51"));
     m.rig.run_for(ms(50)); // waiting in CON_STATUS's loop and CON_IN
     REQUIRE(m.rig.usb_key(PAUSE, true)); // Pause/Break: the NMI, never a key in the queue
     m.rig.usb_key(PAUSE, false);
@@ -262,7 +262,7 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
     CHECK(between.find_first_not_of(" \r\n") == std::string::npos);
     // The keyboard still types at the shell's prompt after.
     REQUIRE(prompt(m));
-    REQUIRE(m.rig.type_usb("on\r"));
+    REQUIRE(m.rig.type_usb("ON\r"));
     REQUIRE(m.until("ON\r\n"));
     CHECK(!m.rig.stopped());
 }
@@ -281,7 +281,7 @@ TEST(a_program_that_asks_gets_the_editing_keys_as_a_terminals_sequences)
     REQUIRE(m.until("keys: ready\r\n"));
     for (const uint8_t k : {UP, DOWN, RIGHT, LEFT, HOME, END, INSERT, DELETE, PAGE_UP, PAGE_DOWN})
         REQUIRE(press(m, k));
-    REQUIRE(m.rig.type_usb("a"));
+    REQUIRE(m.rig.type_usb("A"));
     REQUIRE(press(m, LEFT, LEFT_CTRL));
     REQUIRE(press(m, RIGHT, LEFT_CTRL));
     REQUIRE(press(m, UP, LEFT_CTRL));
@@ -342,7 +342,7 @@ TEST(a_queue_without_room_for_a_whole_sequence_drops_all_of_it)
     unsigned typed = 0;
     while (m.word(klost) == 0 && typed < 300)
     {
-        REQUIRE(m.rig.type_usb("abcdefghijklmnopqrst"));
+        REQUIRE(m.rig.type_usb("ABCDEFGHIJKLMNOPQRST"));
         typed += 20;
         m.rig.run_for(ms(20 * 16 + 40));
     }
@@ -357,7 +357,7 @@ TEST(a_queue_without_room_for_a_whole_sequence_drops_all_of_it)
     CHECK(m.word(klost) == lost + 1);
     CHECK(m.rig.peek_physical(head) == h);
     // A plain key still fits.
-    REQUIRE(m.rig.type_usb("b"));
+    REQUIRE(m.rig.type_usb("B"));
     m.rig.run_for(ms(50));
     CHECK(m.word(klost) == lost + 1);
     CHECK(m.rig.peek_physical(head) == static_cast<uint8_t>(h + 1));
