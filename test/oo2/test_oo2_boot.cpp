@@ -154,23 +154,37 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 // and the system area's image are as the file has them once the kernel idles. Fails if: a buffer moved to bank 2 is
 // still written through the kernel's bank (a #OS_BANK where its ^label belongs: IDENTIFY's DMA into sd_id2, which lands
 // on the system area's image as the banks are laid out today, harmless to everything else the tests look at).
+// (2.14, oodos issue 171) The file's tail is FARRO's image, which the boot copies to bank 2 and then zeroes as BSS: so
+// bank 1 as the file has it up to that image, and FARRO in bank 2 as the image is. Fails too if: the copy is wrong or
+// short, or anything writes into FARRO.
 TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
 {
     const std::vector<uint8_t> file = read_file(OODOS_BOOT_BIN);
     REQUIRE(!file.empty());
     Boot m;
     REQUIRE(m.until(IDLE));
-    const std::vector<uint8_t> now = m.rig.read_physical(0x010000, file.size());
-    size_t diff = 0, first = file.size();
-    for (size_t i = 0; i < file.size(); ++i)
-        if (now[i] != file[i])
-        {
-            ++diff;
-            first = std::min(first, i);
-        }
-    if (diff)
-        std::printf("  %zu bytes changed, the first at %06zX\n", diff, 0x010000 + first);
-    CHECK(diff == 0);
+    const auto label = [&](const char *name) {
+        const auto a = m.rig.label_long(name);
+        REQUIRE(a.has_value());
+        return static_cast<size_t>(*a);
+    };
+    const size_t image = label("__FARRO_LOAD__") - 0x010000, size = label("__FARRO_SIZE__"), run = label("__FARRO_RUN__");
+    REQUIRE(image + size == file.size()); // (FARRO's image last in the file: kernel.cfg)
+    const auto compare = [&](uint32_t at, size_t from, size_t n, const char *what) {
+        const std::vector<uint8_t> now = m.rig.read_physical(at, n);
+        size_t diff = 0, first = n;
+        for (size_t i = 0; i < n; ++i)
+            if (now[i] != file[from + i])
+            {
+                ++diff;
+                first = std::min(first, i);
+            }
+        if (diff)
+            std::printf("  %s: %zu bytes changed, the first at %06zX\n", what, diff, at + first);
+        CHECK(diff == 0);
+    };
+    compare(0x010000, 0, image, "bank 1");
+    compare(static_cast<uint32_t>(run), image, size, "FARRO, in bank 2");
 }
 
 

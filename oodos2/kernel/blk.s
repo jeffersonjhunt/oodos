@@ -1442,7 +1442,7 @@ bi_go:  lda     sd_chg
         stx     bk_lost0
         jsr     bc_change
         ldx     #.loword(s_chg)
-        jsr     k_puts
+        jsr     k_putf
         A16
         lda     bc_lost
         sec
@@ -1451,10 +1451,10 @@ bi_go:  lda     sd_chg
         A8
         beq     :+
         ldx     #.loword(s_lost_a)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_dec
         ldx     #.loword(s_lost_b)
-        jsr     k_puts
+        jsr     k_putf
 :       jsr     k_crlf
 @ret:
 bi_ret: rts
@@ -1464,16 +1464,16 @@ blk_banner:
         .a8
         .i16
         ldx     #.loword(s_cache)
-        jsr     k_puts
+        jsr     k_putf
         ldx     bc_n
         bne     :+
         ldx     #.loword(s_nocache)
-        jsr     k_puts
+        jsr     k_putf
         bra     @sd
 :       stx     k_num
         jsr     k_dec
         ldx     #.loword(s_sectors)
-        jsr     k_puts
+        jsr     k_putf
         A16
         lda     bc_n
         lsr     a
@@ -1484,9 +1484,9 @@ blk_banner:
         lda     bc_space
         bne     :+
         ldx     #.loword(s_cpu)
-:       jsr     k_puts
+:       jsr     k_putf
 @sd:    ldx     #.loword(s_sd)
-        jsr     k_puts
+        jsr     k_putf
         ldx     #.loword(s_nomod)
         lda     sd_state
         beq     @say
@@ -1501,7 +1501,7 @@ blk_banner:
         A8
         jsr     k_dec32
         ldx     #.loword(s_units)
-        jsr     k_puts
+        jsr     k_putf
         ldy     #0
 @unit:  lda     sd_uf,y
         and     #SDU_UP
@@ -1521,7 +1521,7 @@ blk_banner:
         lda     sd_swapped
         beq     @say
         ldx     #.loword(s_swapped)
-@say:   jsr     k_puts
+@say:   jsr     k_putf
         jmp     k_crlf
 
 ; --- the far entries ------------------------------------------------------------------------------------------------
@@ -1652,6 +1652,7 @@ bd_sd:          .word   .loword(sd_read), .loword(sd_write), .loword(sd_flush), 
 bkf_tab:        .word   .loword(bkx_info), .loword(bkx_read), .loword(bkx_write), .loword(bkx_barrier)
                 .word   .loword(bkx_flush), .loword(bkx_mount), .loword(bkx_unmount)
 bk_bits:        .byte   $01, $02, $04, $08, $10, $20, $40, $80
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_cache:        .byte   "Cache: ", 0
 s_nocache:      .byte   "none (no memory for it)", $0D, $0A, 0
 s_sectors:      .byte   " sectors (", 0

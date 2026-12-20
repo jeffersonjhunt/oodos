@@ -95,7 +95,7 @@ fnt_init:
         sta     fn_kb
         A8
         ldx     #0
-:       lda     s_builtin,x
+:       lda     f:s_builtin,x
         sta     f:fn_tab + FR_NAME,x
         inx
         cpx     #S_BUILTIN_LEN
@@ -1389,7 +1389,7 @@ fn_mkpath:
         jsr     @name
         bra     @end
 :       ldy     #0
-:       lda     s_fonts,y
+:       lda     f:s_fonts,x            ; ((2.14) FARRO's, by X: X and Y both from 0 here)
         beq     :+
         sta     fn_path,x
         inx
@@ -1407,13 +1407,16 @@ fn_mkpath:
         inx
         lda     fn_h
         jsr     @dec
-        ldy     #0
-:       lda     s_psf,y
+        A16                            ; ((2.14) FARRO's, its four bytes)
+        lda     f:s_psf
         sta     fn_path,x
+        lda     f:s_psf + 2
+        sta     fn_path + 2,x
+        A8
         inx
-        iny
-        cpy     #4
-        bcc     :-
+        inx
+        inx
+        inx
 @end:   lda     #0
         sta     fn_path,x
         A16
@@ -1525,6 +1528,7 @@ g_fnt:
         .assert FN_OPS = (FNT_CACHE & $FF) + 1, error, "g_fnt: an entry for each operation"
         .assert FNT_BUILTIN = FNT_FIRST, error, "fnt_init: the built-in font is entry 0"
 
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 .ifdef CONSOLE_VGA
 s_builtin:      .byte   "VGA", 0       ; the built-in font's family, as /System/Fonts names it (CONSOLE_FONT=ibmvga)
 .else
