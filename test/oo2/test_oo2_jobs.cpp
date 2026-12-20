@@ -284,6 +284,9 @@ TEST(a_job_that_asks_for_the_keyboards_events_parks_and_one_that_asks_for_the_so
     m.usb("");
     REQUIRE(m.usb_until("DEVT io 1 256;ic &\r", "[3] DEVT"));
     REQUIRE(m.parked(3));
+    // (The shell's prompt after "[3] DEVT" drawn before the next line is typed: DEVT may park first, oodos#169.)
+    for (unsigned t = 0; t < 5000 && screen_rows(m.rig).back() != "SYSTEM:/>"; ++t)
+        m.rig.run_for(ms(1));
     m.usb("");
     std::string o = m.usb("ECHO typed"); // the keys still the shell's alone
     CHECK(has(o, "typed\r\n"));
