@@ -496,6 +496,15 @@ static void named(unsigned w, unsigned h)
     cell(tbuf + slen(tbuf), w, h);
 }
 
+/* (OODOS 2.14, oodos issue 168) E_UNSUPP from a terminal with no cells (CON_SIZE's cell 0, which a video card's screen
+ * never has): COM1's. The words are FONT's own; the error code is the same. */
+static int no_screen(unsigned e)
+{
+    struct con_size z;
+
+    return e == E_UNSUPP && !con_size(&z) && z.len >= 8 && !z.cellw;
+}
+
 /* FONT family [WxH] (console 1), or FONT -P family [WxH] (console 0). */
 static void choose(char *a, int console)
 {
@@ -522,6 +531,8 @@ static void choose(char *a, int console)
     if (console && (e = con_font(f, 0)) != 0) {     /* (OODOS 2.12) any cell: the screen's size follows it */
         if (e == E_BADARG)
             say_bad("FONT: ", tbuf, ": too small for the screen's cells, 4x4 at least");
+        else if (no_screen(e))                      /* (OODOS 2.14, oodos issue 168) */
+            say_bad("FONT: ", "", "COM1's terminal has no screen fonts");
         else
             say_err("FONT", tbuf, e);
     }

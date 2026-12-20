@@ -17,7 +17,7 @@
  * a size. (OOShell 12) STATUS's uptime arithmetic, oodos2/shell/uptime.c, is compiled into this test for the host too.
  * (OOShell 14, OODOS 2.10) CARDS: the cards and their firmware against the machine as the bus answers, and an unknown
  * feature bit (the kernel's read of it patched) shown by -v. (OOShell 15, OODOS 2.12) MODE: the card's screen modes,
- * and the console in another.
+ * and the console in another; (OODOS 2.14, oodos#168) on COM1, which has none, said so.
  */
 
 #include "kernel_rig.h"
@@ -2037,4 +2037,18 @@ TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
     o = m.usb("MODE " + n);
     CHECK(o.find("MODE: " + n) == std::string::npos);
     CHECK(reg(0x46) == std::stoul(n));
+}
+
+// (OODOS 2.14, oodos#168) COM1's terminal has no screen modes and no font of the card's: MODE there, in any form, and
+// FONT with a family say so, not the general words for E_UNSUPP ("the volume can't do that").
+TEST(mode_and_font_on_com1_say_com1s_terminal_has_no_screen_modes_or_fonts)
+{
+    Shell m;
+    std::string o = m.com1("MODE");
+    CHECK(has(o, "MODE: COM1's terminal has no screen modes\r\n"));
+    o = m.com1("MODE 800x600");
+    CHECK(has(o, "MODE: COM1's terminal has no screen modes\r\n"));
+    o = m.com1("FONT VGA");
+    CHECK(has(o, "FONT: COM1's terminal has no screen fonts\r\n"));
+    CHECK(o.find("can't do that") == std::string::npos);
 }
