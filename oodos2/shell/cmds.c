@@ -177,12 +177,13 @@ static int c_status(char *a)
 static struct os_version ver;
 
 static const char *const gname[] = { "System", "Console", "Memory", "Files", "Processes", "Fonts",
-                                     "Video", "Sound", "Input", "Timing", "Serial" };
+                                     "Video", "Sound", "Input", "Timing", "Serial", "OO-AP" };
 
 /* Group g's entry: "$gg Name      vv", 18 characters (more only for a version past 99). */
 static void group(unsigned g)
 {
-    unsigned n = g < 6u ? g : g >= 0x10u && g < 0x15u ? g - 0x10u + 6u : 99u; /* ($05, Fonts: OODOS 2.9) */
+    unsigned n = g < 6u ? g : g >= 0x10u && g < 0x16u ? g - 0x10u + 6u : 99u; /* ($05, Fonts: OODOS 2.9; $15, the
+                                                                                  OO-AP: OOShell 17, OODOS 2.15) */
 
     outc('$');
     outc("0123456789ABCDEF"[g >> 4 & 15]);

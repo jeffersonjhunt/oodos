@@ -5,9 +5,10 @@
 #   tools/check.sh                  # everything: before a release
 #
 # changed: the paths that differ from BASE's merge base (origin/main by default, fetched first), in the working tree,
-# choose the steps and test/oo2's suites; the quick steps (oo1, docs, clock, oo2, os-names) always run. If it chose a
-# step or suite that needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at once (half
-# the CPUs by default): each is an emulator of its own, the cards read into its memory, its files in names of its own.
+# choose the steps and test/oo2's suites; the quick steps (oo1, docs, clock, oo2, os-names, ooap) always run. If it
+# chose a step or suite that needs OOE_6502_BUILD and that isn't set, it fails. The suites run side by side, JOBS at
+# once (half the CPUs by default): each is an emulator of its own, the cards read into its memory, its files in names
+# of its own.
 #
 #   1. oo1/, the frozen register map, is what oo1/MANIFEST says;
 #   2. the programs through the 65C816 rules gate, ld65's warnings fatal: make -C oodos all utils (the utilities,
@@ -39,6 +40,9 @@
 #      code page 437's table, every glyph there, and PSF2 read back (tools/test_oo2font.py);
 #  11. (OODOS 2.8) the help's tools: oodos2/dflat/mkhelp.py's additions made and read back, and tools/ug2help.py's
 #      book from the User's Guide, a page for every command (tools/test_help.py);
+#  12. (OODOS 2.15, oodos issue 13) the OO-AP's pin: ooap (OOAP_REPO, default ~/workspace/ooap) cloned at
+#      oodos2/ooap.pin's release, and its tools/check_pin.py run on the pin and the vendored oodos2/ooap/; and the
+#      kernel's OO-AP names, backplane.inc's and ooap.s's, held to the vendored ooap.inc (tools/ooap_names.py);
 #
 # Needs cc65 (ca65, ld65, ar65) for OODOS 1.x's programs in step 2, Python 3, and oocc's repository (OOCC_REPO,
 # default ~/workspace/oocc; a C compiler and make to build it, no network) for the kernel in step 2 and from step 7;
@@ -98,6 +102,18 @@ manifest() {
     (cd "$root/oo1" && grep -v '^#' MANIFEST | sha256sum -c --quiet)
 }
 
+# (OODOS 2.15) ooap at the pin's release, a clone of OOAP_REPO checked out at its tag (check_pin.py wants a checkout),
+# then its check of the pin and the vendored folder, and the names.
+ooap_pin() {
+    repo=${OOAP_REPO:-$HOME/workspace/ooap}
+    release=$(sed -n 's/^release[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$root/oodos2/ooap.pin")
+    rm -rf "$build/ooap" &&
+        git -c safe.directory='*' clone -q --no-checkout "$repo" "$build/ooap" &&
+        git -c safe.directory='*' -c advice.detachedHead=false -C "$build/ooap" checkout -q "refs/tags/$release" &&
+        python3 -I "$build/ooap/tools/check_pin.py" "$root/oodos2/ooap.pin" "$build/ooap" "$root/oodos2/ooap" &&
+        python3 -I "$root/tools/ooap_names.py"
+}
+
 programs() {
     make -s -C "$root/oodos" BUILD="$build/oodos" all utils &&
         make -s -C "$root/oodos/sys" BUILD="$build/sys" &&
@@ -117,6 +133,7 @@ wants docs-tests && step docs-tests make -s -C "$root/docs" check-tests
 step clock python3 -I "$root/tools/clock_literals.py"
 step oo2 python3 -I "$root/tools/oo2_refresh.py" --check
 step os-names python3 -I "$root/tools/os_names.py"
+step ooap ooap_pin
 wants os-layout && step os-layout python3 -I "$root/tools/os_layout.py"
 wants read816 && step read816 python3 -I "$root/tools/test_read816.py"
 wants fonts && step fonts python3 -I "$root/tools/test_oo2font.py"

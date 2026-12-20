@@ -234,6 +234,17 @@ size 80 x 24 until a program asks; `CON_FONT`, `CON_SCREEN`, `CON_POINTER` and `
 2.13. The one change to a result: `CON_CELLS` on COM1 succeeds where 2.13 gave `E_UNSUPP`, which a program built for
 2.13 read as "no screen" and stopped; such a program still stops, at its own check of `CSB_CELLW`.
 
+**Group `$15`, the OO-AP, interface 1, from 2.15** (an addition: oodos#13, the plan the owner accepted on
+2026-12-19, the oocs wiki's "oodos-ooap-group15"). A new group in a number 2.0 left reserved: [`AP_INFO`](oodos2-programmers-guide/03-function-reference.md#os-1500),
+[`AP_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1501) and [`AP_CLOSE`](oodos2-programmers-guide/03-function-reference.md#os-1502),
+the block `APB_` (26 bytes), the modes `APM_ROUND` and `APM_SINGLE`, the flags `APF_CARD`, `APF_HELD` and
+`APF_MINE`, and `OS_IFACE_AP`. The card is exclusive, by the device groups' rules; there is no call per operation:
+the holder drives the card's scalar registers itself, as ooap's host contract, at the release `oodos2/ooap.pin` names,
+has them ([chapter 7](oodos2-programmers-guide/07-devices.md#the-oo-ap)). `OS_GROUPS` becomes `$16`, so
+`OS_VERSION`'s table grows at its end by one entry (`OSV_SIZE` 58). **What stays:** every other group, call and
+block; a program that sized its `OS_VERSION` block for `$00`-`$14` gets those 56 bytes as before; `$16` on stay
+reserved.
+
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program
 chooses one. Added: a meaning for [`VID_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1001)'s A,

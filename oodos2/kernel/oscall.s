@@ -852,11 +852,13 @@ grp_n:          .word   9, 15, MEM_OPS, FS_OPS, PROC_OPS                      ; 
                 .res    2 * ($10 - $06)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
+                .word   AP_OPS                                                ; (2.15) $15, the OO-AP
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(g_fs), .loword(g_proc)
                 .word   .loword(g_fnt)
                 .res    2 * ($10 - $06)
                 .word   .loword(g_vid), .loword(g_snd)
                 .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
+                .word   .loword(g_ap)
         .assert (* - grp_tab) / 2 = OS_GROUPS, error, "grp_tab: a table for each of OS_GROUPS"
         .assert IN_OPEN = $1200 && TM_OPEN = $1300 && SIO_OPEN = $1400, error, "grp_n: S12a's groups at $12-$14"
         .assert VID_INFO = $1000, error, "grp_n: S12b's video at $10"
@@ -903,6 +905,13 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
+; (2.15, oodos issue 13) group $15, the OO-AP: every operation to w_ap, the one stub in bank 1, which calls ooap.s's
+; ap_call in bank 2 (kernel.cfg's FARCODE).
+AP_OPS          = (AP_CLOSE & $FF) + 1
+g_ap:           .repeat AP_OPS
+                .word   .loword(w_ap)
+                .endrepeat
+        .assert AP_INFO = $1500, error, "grp_n: 2.15's OO-AP at $15"
 FNT_OPS         = (FNT_CACHE & $FF) + 1 ; (2.9) font.s's g_fnt
 VID_OPS         = (VID_SCREEN & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD; 2.12: VID_SCREEN)
 SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
@@ -913,6 +922,12 @@ g_fs:           .repeat FS_OPS
                 .endrepeat
         .assert FS_MOUNT = $0300 && FS_ANEXT = $0314, error, "g_fs: os.inc's group $03"
         .code
+
+; w_ap: (2.15, oodos issue 13) group $15's handler for each of its operations: ooap.s's ap_call, in bank 2 (kernel.cfg's
+; FARCODE), which takes the operation from oc_fn. As a handler: A and Y the caller's, back with carry, A and X.
+w_ap:
+        jsl     ap_call
+        rts
 
 ; --- the kernel's errors in D1's set ------------------------------------------------------------------------------
 ; k_oserr: A (8 bits) a K_E_ code, as mem.s and irq.s return them; X D1's E_ code for it (E_BADARG for a code it
@@ -939,6 +954,7 @@ grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, O
                 .res    2 * ($10 - $06)
                 .word   OS_IFACE_VID, OS_IFACE_SND
                 .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
+                .word   OS_IFACE_AP                                           ; (2.15) with or without the card
         .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
 k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
                 .word   E_IO, E_NOMEDIA, E_WPROT, E_CHANGED                     ; (S5)

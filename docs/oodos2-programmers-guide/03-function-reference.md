@@ -22,7 +22,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low, each a binary number, not decimal digits: `$020D` for 2.13 and its betas (not `$0213`; `$020C` for 2.12, `$020B` for 2.11, `$020A` for 2.10, `$0209` for 2.9, `$0208` for 2.8, `$0207` for 2.7, `$0206` for 2.6 and 2.6.1, `$0205` for 2.5 and 2.5.1, `$0204` for 2.4, `$0203` for 2.3 and 2.3.1). The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 56 bytes for the 21 groups `$00`-`$14`):
+`OSV_SIZE`, 58 bytes for the 22 groups `$00`-`$15`; 56 for `$00`-`$14` before OODOS 2.15):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -36,7 +36,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`, and (OODOS 2.15) `OS_IFACE_AP` for `$15`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -4805,6 +4805,126 @@ The line errors are cleared: each is reported once.
 #### Since
 
 OODOS 2.0
+
+#### Status
+
+**built**
+
+## Group $15: the OO-AP
+
+The OO-AP, the OO-2's math card, for one program at a time ([chapter 7](07-devices.md#the-oo-ap)). There is no call
+per operation: the program that holds the card drives its scalar registers itself, at the address `AP_OPEN` gives.
+Interface version 1 (OODOS 2.15).
+
+<a id="os-1500"></a>
+### $1500 AP_INFO: the card, its firmware and who holds it
+
+#### Entry
+
+X `$1500`. A/Y a pointer to a block (`APB_`) whose first word is its room, 2 bytes at least:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APB_LEN` | in: the room; out: the bytes filled |
+| 2 | 2 | `APB_FLAGS` | `APF_CARD` `$0001`: an OO-AP whose firmware this OODOS drives is fitted; `APF_HELD` `$0002`: a program holds it; `APF_MINE` `$0004`: the caller does |
+| 4 | 2 | `APB_OWNER` | the process ID of the program holding it, 0 none |
+| 6 | 1 | `APB_ID` | module 5's ID byte: `$51` for the OO-AP, `$FF` with no card |
+| 7 | 1 | `APB_STATUS` | the card's `STATUS` register now (0 with no OO-AP) |
+| 8 | 2 | `APB_FWVER` | its firmware's version, the host contract it implements: major, then minor (`DP_FWVER`; 0 with no OO-AP) |
+| 10 | 2 | `APB_FWBUILD` | its build (`DP_FWBUILD`) |
+| 12 | 8 | `APB_FEATURES` | `DP_FEATURES`: bytes 0-1 the protocol's, 2-7 the card's |
+| 20 | 4 | `APB_REGS` | its registers' address, as `AP_OPEN` gives it; 0 without `APF_CARD` |
+| 24 | 2 | `APB_HOST` | the host contract this OODOS drives, major then minor, card or none |
+
+#### Exit
+
+Carry clear, A 0. The block filled with as much as its room holds (at most `APB_SIZE`, 26 bytes). With an OO-AP
+fitted whose firmware OODOS doesn't drive, `APB_STATUS`, `APB_FWVER`, `APB_FWBUILD` and `APB_FEATURES` are filled and
+`APF_CARD` is clear.
+
+#### Errors
+
+`E_BADARG`: a room under 2.
+
+#### Side effects
+
+None. Any program may call it; no open is needed.
+
+#### C
+
+`unsigned ap_info(struct ap_info *b)`: `b->len` set first; 0, or the error.
+
+#### Since
+
+OODOS 2.15
+
+#### Status
+
+**built**
+
+<a id="os-1501"></a>
+### $1501 AP_OPEN: take the card
+
+#### Entry
+
+X `$1501`. A the mode: `APM_ROUND` `$10` for nearest-even rounding (clear: MBF's, GW-BASIC's arithmetic), and
+`APM_SINGLE` `$80` for every result rounded to 24 bits; the other bits 0.
+
+#### Exit
+
+Carry clear. A the low word of the card's registers' address, X its high byte (`$F85000`). The card is the caller's:
+its scalar unit reset, R0-R7, `OPBUF` and `TEXT` zero, `FMT` and `REGSEL` 0, `CONTROL` RUN and the mode.
+
+#### Errors
+
+`E_BADARG`: a bit that isn't a mode's. `E_BUSY`: a program holds the card, the caller included. `E_NODEV`: no OO-AP,
+or firmware whose `DP_FWVER` major isn't the host contract's this OODOS drives, or whose minor is less. `E_IO`: the
+card failed its check: its firmware never ready, its microcode not up, `OPBUF` not holding what was written, a known
+sum or divide by zero answered wrong, or a command that never finished.
+
+#### Side effects
+
+The card is checked and cleared before it is given. It stays the caller's until `AP_CLOSE` or its end.
+
+#### C
+
+`unsigned ap_open(unsigned mode, volatile unsigned char **regs)`: `*regs` the registers, or 0; 0, or the error.
+
+#### Since
+
+OODOS 2.15
+
+#### Status
+
+**built**
+
+<a id="os-1502"></a>
+### $1502 AP_CLOSE: give the card back
+
+#### Entry
+
+X `$1502`. A 0.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG`: A not 0. `E_NOTFOUND`: no program holds the card. `E_BUSY`: another does.
+
+#### Side effects
+
+The scalar unit reset, R0-R7, `OPBUF` and `TEXT` zeroed, `CONTROL` `$02` (RUN alone): nothing the program left
+reaches the next. OODOS does the same when the holder ends, however it ends.
+
+#### C
+
+`unsigned ap_close(void)`: 0, or the error.
+
+#### Since
+
+OODOS 2.15
 
 #### Status
 
