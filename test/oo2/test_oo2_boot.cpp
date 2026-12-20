@@ -156,7 +156,8 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 // on the system area's image as the banks are laid out today, harmless to everything else the tests look at).
 // (2.14, oodos issue 171) The file's tail is FARRO's image, which the boot copies to bank 2 and then zeroes as BSS: so
 // bank 1 as the file has it up to that image, and FARRO in bank 2 as the image is. Fails too if: the copy is wrong or
-// short, or anything writes into FARRO.
+// short, or anything writes into FARRO. (2.15, oodos issue 13) FARCODE's image, the code in bank 2 (ooap.s), follows
+// FARRO's in the file and in bank 2, copied with it: the same holds for it.
 TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
 {
     const std::vector<uint8_t> file = read_file(OODOS_BOOT_BIN);
@@ -169,7 +170,10 @@ TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
         return static_cast<size_t>(*a);
     };
     const size_t image = label("__FARRO_LOAD__") - 0x010000, size = label("__FARRO_SIZE__"), run = label("__FARRO_RUN__");
-    REQUIRE(image + size == file.size()); // (FARRO's image last in the file: kernel.cfg)
+    const size_t code = label("__FARCODE_SIZE__");
+    REQUIRE(label("__FARCODE_LOAD__") - 0x010000 == image + size); // (FARCODE's image after FARRO's: kernel.cfg)
+    REQUIRE(label("__FARCODE_RUN__") == run + size);
+    REQUIRE(image + size + code == file.size()); // (and last in the file)
     const auto compare = [&](uint32_t at, size_t from, size_t n, const char *what) {
         const std::vector<uint8_t> now = m.rig.read_physical(at, n);
         size_t diff = 0, first = n;
@@ -185,6 +189,7 @@ TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
     };
     compare(0x010000, 0, image, "bank 1");
     compare(static_cast<uint32_t>(run), image, size, "FARRO, in bank 2");
+    compare(static_cast<uint32_t>(run + size), image + size, code, "FARCODE, in bank 2");
 }
 
 

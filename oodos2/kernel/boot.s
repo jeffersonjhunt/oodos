@@ -10,8 +10,9 @@
 ;      RAM past bank 2, the kernel's FARBSS (hw/future/p6.md, section 1). A record it refuses is said on the ROM's
 ;      console, and the kernel goes back to the ROM by RTL, which says "boot: BOOT.BIN came back" and starts the
 ;      monitor;
-;   2. (2.14, oodos issue 171) copies its FARRO, the read-only data that needn't be in bank 1, from its image in
-;      BOOT.BIN to bank 2 (kernel.cfg; the ROM leaves a booted system every bank but bank 0's system area), then
+;   2. (2.14, oodos issue 171) copies its FARRO, the read-only data that needn't be in bank 1, and (2.15, oodos issue
+;      13) its FARCODE after it, the code that needn't be (ooap.s), from their images in BOOT.BIN to bank 2, in one
+;      copy (kernel.cfg; the ROM leaves a booted system every bank but bank 0's system area), then
 ;      zeroes its BSS, bank 1 RAM the file didn't cover and FARRO's image now, with the ROM still in charge;
 ;   3. copies what it needs of the record into bank 1: the header's first RB_TABLE bytes and each entry's first
 ;      RC_SIZE bytes, so a later version's longer header or entries are read the same way;
@@ -46,6 +47,7 @@
         .export start
         .import __BSS_RUN__, __BSS_SIZE__
         .import __FARRO_LOAD__, __FARRO_RUN__, __FARRO_SIZE__
+        .import __FARCODE_LOAD__, __FARCODE_RUN__, __FARCODE_SIZE__
         .import __FARBSS_RUN__, __FARBSS_SIZE__
 
         .zeropage
@@ -134,10 +136,13 @@ start:
         .assert ^__FARBSS_RUN__ = OS_FBANK, error, "start: FARBSS in bank OS_FBANK (kernel.cfg)"
         .assert ^__FARRO_RUN__ = OS_FBANK, error, "start: FARRO in bank OS_FBANK (kernel.cfg; k_putf's)"
         .assert ^__FARRO_LOAD__ = OS_BANK, error, "start: FARRO's image in BOOT.BIN, in bank OS_BANK (kernel.cfg)"
+        .assert ^__FARCODE_RUN__ = OS_FBANK, error, "start: FARCODE in bank OS_FBANK (kernel.cfg)"
+        .assert __FARCODE_LOAD__ = __FARRO_LOAD__ + __FARRO_SIZE__, error, "start: FARCODE's image after FARRO's"
+        .assert __FARCODE_RUN__ = __FARRO_RUN__ + __FARRO_SIZE__, error, "start: FARCODE after FARRO in bank 2"
 @copy:  ; 2. (2.14) FARRO from its image to bank 2, RAM there now; then BSS zeroed, the image with it.
         ldx     #.loword(__FARRO_LOAD__)
         ldy     #.loword(__FARRO_RUN__)
-        lda     #__FARRO_SIZE__ - 1
+        lda     #__FARRO_SIZE__ + __FARCODE_SIZE__ - 1 ; ((2.15) FARCODE's with it, after it in both: one copy)
         mvn     #OS_BANK, #OS_FBANK    ; (the data bank is FARRO's after it)
         phk
         plb                            ; the kernel's bank again
@@ -624,7 +629,7 @@ status:
 ; Nothing for a card not fitted, of another type, or earlier than OODOS knows (its driver's own lines say so), nor
 ; for an unversioned register card (IO_FWMAJ IO_FW_NONE). The card's type is its module here (ID $Bx at module B).
 ; Once, from the boot. A, X and Y changed.
-CN_KINDS        = 5                    ; the USB card, SD, serial, sound, video
+CN_KINDS        = 6                    ; the USB card, SD, serial, sound, video, (2.15) the OO-AP
 cards_new:
         .a8
         .i16
@@ -987,9 +992,10 @@ k_halt:
 ; (2.1) cards_new's cards, in its order: each one's block, its ID at the revision this OODOS drives, its name, and the
 ; firmware's feature bits this OODOS knows (8 bytes a card: a register card's IO_FWFEAT is the first, a protocol card's
 ; DP_FEATURES all 8, bytes 0-1 the protocol's DP_F_ and 2-7 the class's). The tests patch cn_known and cn_feat.
-cn_block:       .word   $B000, $7000, $6000, $A000, $9000
-cn_known:       .byte   USB_ID_V2, SD_ID_V2, SER_ID_V1, SOUND_ID_V3, VIDEO_ID_V3
+cn_block:       .word   $B000, $7000, $6000, $A000, $9000, $5000
+cn_known:       .byte   USB_ID_V2, SD_ID_V2, SER_ID_V1, SOUND_ID_V3, VIDEO_ID_V3, OOAP_ID_V1
 cn_names:       .word   .loword(s_cn_usb), .loword(s_cn_sd), .loword(s_cn_ser), .loword(s_cn_snd), .loword(s_cn_vid)
+                .word   .loword(s_cn_ap)
 cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the USB card: Caps Lock
                 .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; SD (no version registers yet)
                 .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; serial (no firmware)
@@ -1002,12 +1008,17 @@ cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the U
                 .byte   VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES | VIDEO_F_MODES | VIDEO_F_CURSOR | VIDEO_F_POINTER
                 .byte   0, 0, 0, 0, 0                                    ; video (2.12: modes; 2.13: the cursor and
                                                                          ;   the pointer, oodos issues 125 and 140)
+                .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
+                .byte   OOAP_F_JOBS | OOAP_F_OVERLAYS | OOAP_F_DOUBLE        ; (2.15) the OO-AP: byte 2, its class's
+                .byte   0, 0, 0, 0, 0                                    ;   (JOB and UCLOAD aren't driven yet; named
+                                                                         ;   so their bits aren't news at each boot)
         .assert * - cn_feat = CN_KINDS * 8, error, "cn_feat: 8 bytes a card"
 s_cn_usb:       .byte   "USB card", 0
 s_cn_sd:        .byte   "SD card", 0
 s_cn_ser:       .byte   "serial card", 0
 s_cn_snd:       .byte   "sound card", 0
 s_cn_vid:       .byte   "video card", 0
+s_cn_ap:        .byte   "OO-AP", 0
 s_cn_rev:       .byte   " revision ", 0
 s_cn_drives:    .byte   ": this OODOS drives revision ", 0
 s_cn_proto:     .byte   " protocol version ", 0

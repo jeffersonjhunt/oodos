@@ -83,6 +83,8 @@ TABLE = {
     "sio_config": ("SCB", "SCB_SIZE", {}),
     "sio_rw": ("SRB", "SRB_SIZE", {}),
     "sio_status": ("SSB", "SSB_SIZE", {}),
+    "ap_info": ("APB", "APB_SIZE", {"fw_major": "APB_FWVER", "fw_minor": "APB_FWVER+1", "fw_build": "APB_FWBUILD",
+                                    "host_major": "APB_HOST", "host_minor": "APB_HOST+1"}),
 }
 # A struct that is a second block's too: the second's prefix and size, the same field names.
 SECOND = {"vid_range": ("VSP", "VSP_SIZE")}

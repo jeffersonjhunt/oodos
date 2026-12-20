@@ -5,7 +5,7 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys model os-layout read816 fonts help docs-tests; the quick ones (oo1 docs clock oo2 os-names)
+#   steps   build sys model os-layout read816 fonts help docs-tests; the quick ones (oo1 docs clock oo2 os-names ooap)
 #           always run (docs: the drift check; docs-tests, its own tests, only when the check changes)
 #   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
@@ -38,6 +38,7 @@ tools/test_map.py                none
 tools/clock_literals.py          none
 tools/oo2_refresh.py             none
 tools/os_names.py                none
+tools/ooap_names.py              none
 
 # --- OODOS 1.x
 oodos/lib/                       build
@@ -67,6 +68,7 @@ oodos2/kernel/fs.s               build @core run fs cpm io wait redir basic debu
 oodos2/kernel/blk.s              build @core blk run fs cpm io wait
 oodos2/kernel/sd.s               build @core blk run fs cpm io wait
 oodos2/kernel/memgrp.s           build @core memory run basic
+oodos2/kernel/ooap.s             build @core ooap
 oodos2/kernel/                   build @all
 
 # --- OODOS 2.x's C: the file group, the loader, the shell, the wrappers
@@ -97,6 +99,8 @@ oodos2/dflat/                    dflat basic helpview
 oodos2/edit/                     dflat helpview com1
 oodos2/Makefile                  @core
 oodos2/card/                     none
+oodos2/ooap.pin                  ooap
+oodos2/ooap/                     none
 oodos2/fonts/                    fonts build @core video dflat font shell
 oo2/                             @all build
 
@@ -132,6 +136,7 @@ test/oo2/progs/vidt.c            video font
 test/oo2/progs/fntt.c            font
 test/oo2/progs/devt.c            dev wait scrollback
 test/oo2/progs/memt.c            memory
+test/oo2/progs/apt*              ooap
 test/oo2/progs/ctest.c           call
 test/oo2/progs/termt.c           call
 test/oo2/progs/dbgt.c            debug

@@ -1018,3 +1018,25 @@ unsigned sio_status(struct sio_status *s)
 {
     return osl_ptr(SIO_STATUS, s, 0);
 }
+
+/* ---- the OO-AP, group $15 (OODOS 2.15, oodos issue 13) ---- */
+
+unsigned ap_info(struct ap_info *b)
+{
+    return osl_ptr(AP_INFO, b, 0);
+}
+
+unsigned ap_open(unsigned mode, volatile unsigned char **regs)
+{
+    struct os_regs r;
+    unsigned e = os_call(AP_OPEN, mode, 0, &r);
+
+    if (regs)
+        *regs = e ? 0 : (volatile unsigned char *)((unsigned long)r.x << 16 | r.a);
+    return e;
+}
+
+unsigned ap_close(void)
+{
+    return os_call(AP_CLOSE, 0, 0, 0);
+}

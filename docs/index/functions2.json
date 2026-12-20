@@ -1042,5 +1042,32 @@
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.0",
   "status": "built"
+ },
+ {
+  "number": "$1500",
+  "name": "AP_INFO",
+  "documented": true,
+  "anchor": "os-1500",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.15",
+  "status": "built"
+ },
+ {
+  "number": "$1501",
+  "name": "AP_OPEN",
+  "documented": true,
+  "anchor": "os-1501",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.15",
+  "status": "built"
+ },
+ {
+  "number": "$1502",
+  "name": "AP_CLOSE",
+  "documented": true,
+  "anchor": "os-1502",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.15",
+  "status": "built"
  }
 ]
