@@ -493,7 +493,8 @@ as 1.
 | `ESC [ ? 1049 h`, `l` | (2.12) the second screen: kept in place of the first (the cursor's place and the colours kept), blank, the lines it shows never kept for looking back; back to the first as it was |
 | `ESC [ 5 n` | (2.13) the answer `ESC [ 0 n`: all is well |
 | `ESC [ 6 n` | (2.13) the answer `ESC [` *row* `;` *col* `R`: the cursor's place, from 1 |
-| `ESC [ c`, `ESC [ 0 c` | (2.13) the answer `ESC [ ? 62 ; 22 c`: a VT220 with colour |
+| `ESC [ c`, `ESC [ 0 c` | (2.13) the answer `ESC [ ? 62 ; 22 c`: a VT220 with colour; (2.14) on a video card that draws (its `VIDEO_F_DRAW`), `ESC [ ? 62 ; 4 ; 22 c`, the 4 saying the screen draws sixel images |
+| `ESC P` *p1* `;` *p2* `q` ... `ESC \` | (2.14) a sixel image, [below](#sixel-images) |
 | `ESC [ 18 t` | (2.13) the answer `ESC [ 8 ;` *rows* `;` *cols* `t`: the screen's size |
 
 **The answers** (from OODOS 2.13): the screen puts an answer among its terminal's keys whole, as a terminal sends it
@@ -506,6 +507,24 @@ Erased cells are spaces in the background colour set (and the foreground set, ne
 so is a row that comes in at the foot when the screen scrolls. `ESC [ 2 J` leaves the cursor where it is, and, as
 [`CON_CLEAR`](#os-0106) does, keeps the screen's lines down to the cursor's for looking back first; `ESC c` does the
 same and moves the cursor to the top left. The cursor's moves, the erases and `ESC 8` end the last column's wait.
+
+<a id="sixel-images"></a>
+**Sixel images** (from OODOS 2.14): a sixel string, `ESC P` *p1* `;` *p2* `q`, the image's data, then `ESC \`, as
+standard tools write it (libsixel's `img2sixel`, for one), is drawn on the main screen's terminals when the video card
+draws (`ESC [ c`'s answer has the 4, and [`CON_SIZE`](#os-0109)'s `CSB_FLAGS` has `CSF_SIXEL`). The image starts at
+the cursor's cell, one screen pixel for each of its pixels, and is cut at the screen's right edge; rows that go past
+the foot scroll the screen up (within a scrolling region, they are cut at its foot). After it the cursor is at the
+start of the row below the image. Its colours are taken as 4 bits each of red, green and blue; HLS colours are taken
+as grey of their lightness. *p2* 1 leaves the pixels the image doesn't set showing the text below; otherwise they are
+the background colour. The image scrolls with the text, rows put in or taken out (`ESC [ L`, `M`) move it, and text
+written over a cell, or a cell erased, clears the image there. Clearing the screen (`ESC [ 2 J`, `ESC c`, [`CON_CLEAR`](#os-0106))
+removes it, and so does a change of font or screen mode. Each terminal keeps its own image while another is shown;
+the second screen shows none, and a sixel string written there, or while a program holds the display, is read and
+dropped. The card memory for a terminal's images (an RGB444 surface the screen's size) is taken at its first image
+and given back when its screen is cleared. On COM1's terminal the string is sent to the terminal there when that
+terminal said it draws sixel images (its answer to `ESC [ c` has 4), and left out otherwise; if nothing has asked it
+since the start, OODOS asks it once (250 ms at most) before the first. Other strings that start `ESC P` are read and
+dropped.
 
 **The second screen** (from OODOS 2.12) is for a program that draws on the whole screen, as EDIT and HELP do: it
 writes `ESC [ ? 1049 h` as it starts and `ESC [ ? 1049 l` as it ends, and the lines at the prompt are there again as
@@ -917,7 +936,7 @@ X `$0109`. A/Y a block, its `CSB_LEN` set to the room it has (2 at least; `CSB_S
 | 6 | `CSB_CELLW` | 1 | a cell's width in pixels; 0 if the terminal has no screen |
 | 7 | `CSB_CELLH` | 1 | a cell's height |
 | 8 | `CSB_FONT` | 2 | the font the terminal draws in, a font number, of any cell; 0 for none |
-| 10 | `CSB_FLAGS` | 2 | (OODOS 2.14) in, `CSF_ASK` ($0001): a remote terminal asked first; out, what the terminal is: `CSF_REMOTE` ($0002), a terminal at the other end of a line (COM1's), which draws the cells itself; `CSF_UTF8` ($0004), it read the last ask's character as UTF-8; `CSF_SIXEL` ($0008), it said it draws sixel images; `CSF_ANSWERED` ($0010), it answered the last ask |
+| 10 | `CSB_FLAGS` | 2 | (OODOS 2.14) in, `CSF_ASK` ($0001): a remote terminal asked first; out, what the terminal is: `CSF_REMOTE` ($0002), a terminal at the other end of a line (COM1's), which draws the cells itself; `CSF_UTF8` ($0004), it read the last ask's character as UTF-8; `CSF_SIXEL` ($0008), it said it draws sixel images (from OODOS 2.14, interface 11, also the main screen's terminals when the video card draws them, [above](#sixel-images)); `CSF_ANSWERED` ($0010), it answered the last ask |
 | 12 | `CSB_SIZE` | | (10 before OODOS 2.14) |
 
 #### Exit
@@ -959,7 +978,7 @@ terminal's answers come in the keys' way.
 
 #### Since
 
-OODOS 2.12 (group `$01`'s interface 6); `CSB_FLAGS` and the ask, OODOS 2.14 (interface 10)
+OODOS 2.12 (group `$01`'s interface 6); `CSB_FLAGS` and the ask, OODOS 2.14 (interface 10); `CSF_SIXEL` on the main screen, OODOS 2.14 (interface 11)
 
 #### Status
 

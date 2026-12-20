@@ -262,7 +262,7 @@ namespace
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     6      $10 Video      4\r\n"
-               "  $01 Console   10      $11 Sound      3\r\n"
+               "  $01 Console   11      $11 Sound      3\r\n" // ((2.14, oodos#96) 11: sixel images)
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"

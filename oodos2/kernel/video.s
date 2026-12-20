@@ -380,7 +380,11 @@ con_regs:
         ldy     #VIDEO_CTRL - VIDEO
         lda     #VIDEO_ON_L0
         sta     [vb],y
-        rts
+        bit     term_up                ; ((2.14, oodos issue 96) layer 1 the shown terminal's sixel image, if any)
+        bpl     :+
+        ldx     #TC_L1
+        jsl     TERM_BASE + OFH_ENTRY + TE_C1
+:       rts
 
 ; --- (2.12, oodos issue 92) the card's list of modes -------------------------------------------------------------------
 ; vd_entry: entry X (16 bits, below vd_nm) of the card's list into vd_buf + VMB_WIDTH, its VIDEO_MI_SIZE bytes: MODESEL

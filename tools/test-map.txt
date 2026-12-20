@@ -115,7 +115,8 @@ test/oo2/host/zhost.c            zip
 test/oo2/zip_*.py                zip
 test/oo2/host/compare_host.h     dflat
 test/oo2/dflat_cmpfiles.py       dflat
-test/oo2/vt_model.h              com1
+test/oo2/vt_model.h              com1 sixel
+test/oo2/sixel/                  sixel
 test/oo2/host/                   fs cpm
 test/oo2/cpm/                    cpm
 test/oo2/progs/blkt.s            blk rtc

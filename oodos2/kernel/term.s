@@ -26,8 +26,15 @@
         .macpack longbranch
 
         .import __TBSS_RUN__, __TBSS_SIZE__
+        ; (2.14, oodos issue 96) the sixel images' (termsx.s's)
+        .import x_init, x_mine, x_wend, x_feed, x_start, x_free, x_stop, x_l1, x_scroll, x_tch, x_erase
+        .import x_cprow
+        .export sb_can, sb_go, sb_stop, sb_send, sb_wait, t_owned, t_ctl0, scr_lf, t_feed, t_full, t_ho, t_cellh
+        .export t_nrow, t_ncol, t_ld, t_bg, t_wrap, t_bot, sb_back, sb_bad, t_c0, t_c1, t_s, t_d, t_p2
+        .export i_has, i_top, i_nr, i_row
 
 ATTR_K          = $07                  ; the console's colours: light grey on black
+I_ROWS          = 160                  ; (2.14, oodos issue 96) the image ring's rows at most (termsx.s's)
 T_NUMS          = 16                   ; (2.11) the numbers an escape code keeps (t_p); each held to 9,999
 ; (2.12, oodos issue 93) The screen's size isn't fixed: t_ncol columns and t_nrow rows, each row t_pitch bytes (a
 ; character and its attribute a cell), from the font's cell (te_size); 80 x 30 at the start.
@@ -210,6 +217,12 @@ h_hx:           .res    1              ;   its hotspot,
 h_hy:           .res    1
 h_pal:          .res    1              ;   its PTRPAL
 t_ho:           .res    2              ; (2.13, oodos issue 158) the terminal's handles' offset: its number x K_H_VT
+t_dn:           .res    1              ; (2.14, oodos issue 96) ESC P's number being read (0, 1: P2, 2: past it),
+t_p2:           .res    2              ;   and its P2 (termsx.s's x_start)
+i_has:          .res    1              ;   the terminal's sixel images (termsx.s): bit 7, its image surface made,
+i_top:          .res    1              ;   the image ring's row at the screen's top,
+i_nr:           .res    1              ;   the ring's rows,
+i_row:          .res    I_ROWS         ;   and each ring row's flag, bit 7: image on it
 tk_dp:          .res    9              ;   the kernel's sc_cells to sc_top, while another terminal is loaded
 tk_b1:          .res    8              ;   and its sc_ncol to sc_th
 tv_end:
@@ -403,6 +416,7 @@ te_init:
         jsr     t_dfc
         jsr     t_unsave
         jsr     sb_init
+        jsr     x_init                 ; ((2.14, oodos issue 96) after the scrollback's: sixel images)
         jsr     scr_show
         lda     #DBG_COM1              ; (2.14, oodos issue 169) the debug channel's setting at the start: COM1, info
         sta     dg_dest
@@ -429,6 +443,7 @@ te_write:
         stz     t_open
         stz     t_eix
         stz     t_eix + 1
+        jsr     x_mine                 ; ((2.14, oodos issue 96) an image's bytes, if the line is its program's)
         jsr     scr_hide
         ldy     #0
 @one:   cpy     t_n
@@ -441,7 +456,7 @@ te_write:
         lda     t_apc                  ; (TS_STR or TS_STRE: inside a string)
         sta     t_was
 :       lda     [cw_p],y
-        jsr     t_feed
+        jsr     x_feed
         bit     t_open
         bmi     @open
         lda     t_was
@@ -457,7 +472,8 @@ te_write:
         iny
         bcc     :-
         bra     @one
-@done:  jsr     scr_show
+@done:  jsr     x_wend
+        jsr     scr_show
         jmp     te_ret
         .assert CW_LINE <= 256, error, "te_write: t_c1x's flags, a line's at most"
 
@@ -603,6 +619,7 @@ te_show:
 :       jsr     tz_go                  ; the layout, the layer and the cursor
         jsr     t_owned
         bne     :+
+        jsr     x_l1                   ; ((2.14, oodos issue 96) its image, on layer 1)
         jsr     t_ctl0
         ldy     #VIDEO_CTRL - VIDEO
         sta     [vb],y
@@ -786,7 +803,7 @@ to_free:
         cpy     #to_hn * 2
         bcc     :-
         rts
-to_hs:  .word   K_H_TEXT, K_H_TEXT2, K_H_ALT, K_H_ALT2, K_H_HIST, K_H_PUSER
+to_hs:  .word   K_H_TEXT, K_H_TEXT2, K_H_ALT, K_H_ALT2, K_H_HIST, K_H_PUSER, K_H_SIX
 to_hn   = (* - to_hs) / 2
 
 ; te_cells: (2.12, CON_CELLS) the block at [cw_p] (CCB_: console.s's con_cells checked its length, and that the screen
@@ -930,6 +947,7 @@ TS_CHS          = 3                    ;   ESC ( ) * or +: the byte after, dropp
 TS_CSI          = 4                    ;   ESC [: numbers to the final byte ($40-$7E),
 TS_STR          = 5                    ;   ESC P, ] ^ or _: a string, to ESC \ (ESC ]'s to BEL too), dropped,
 TS_STRE         = 6                    ;   an ESC in a string
+TS_DCS          = 7                    ;   (2.14, oodos issue 96) ESC P's numbers: q makes it a sixel image (t_dcs)
 
 ; t_feed: A (8 bits) through the parser, onto the screen. A8 XY16; A changed, X and Y kept.
 t_feed:
@@ -962,7 +980,10 @@ t_do:
         cmp     #$1A
         beq     @end
         lda     t_st
-        cmp     #TS_STR
+        cmp     #TS_DCS
+        bne     :+
+        jmp     t_dcs
+:       cmp     #TS_STR
         bcc     @act
         cmp     #TS_STRE
         bne     @str
@@ -1032,7 +1053,7 @@ t_esc:
 :       cmp     #']'
         beq     @osc
         cmp     #'P'
-        beq     @dcs
+        beq     @dcsp
         cmp     #'^'
         beq     @dcs
         cmp     #'_'
@@ -1055,6 +1076,14 @@ t_esc:
 @st:    txa
         sta     t_st
         rts
+@dcsp:  stz     t_osc                  ; ((2.14, oodos issue 96) ESC P: its numbers read, for a sixel image's q)
+        stz     t_apc
+        stz     t_dn
+        stz     t_p2
+        stz     t_p2 + 1
+        lda     #TS_DCS
+        sta     t_st
+        rts
 @apc:   stz     t_osc                  ; ((2.13, oodos issue 132) ESC _: COM1's)
         lda     #$80
         sta     t_apc
@@ -1071,6 +1100,55 @@ t_esc:
 :       stz     t_p,x
         dex
         bpl     :-
+        rts
+
+; t_dcs: (2.14, oodos issue 96) a byte of ESC P's numbers (t_ch): digits and ; (P2, the second, kept), then q, a
+; sixel image (termsx.s's x_start: its bytes go there from the next on), or, refused, or any other final byte, the
+; string read to its end and dropped as before. ESC: the string's end, or another sequence.
+t_dcs:
+        lda     t_ch
+        cmp     #'q'
+        beq     @q
+        cmp     #';'
+        beq     @sep
+        cmp     #$1B
+        beq     @esc
+        cmp     #'0'
+        bcc     @str
+        cmp     #'9' + 1
+        bcs     @str
+        lda     t_dn                   ; (only P2's digits kept)
+        cmp     #1
+        bne     @rt
+        A16
+        lda     t_p2
+        cmp     #1000
+        bcs     @r16
+        asl     a
+        sta     t_tmp
+        asl     a
+        asl     a
+        adc     t_tmp                  ; x 10
+        sta     t_tmp
+        lda     t_ch
+        and     #$000F
+        adc     t_tmp
+        sta     t_p2
+@r16:   A8
+@rt:    rts
+@sep:   lda     t_dn
+        cmp     #2
+        bcs     @rt
+        inc     t_dn
+        rts
+@esc:   lda     #TS_STRE
+        bra     :+
+@str:   lda     #TS_STR
+:       sta     t_st
+        rts
+@q:     jsr     x_start
+        bcs     @str
+        stz     t_st
         rts
 
 ; t_csi: a byte of ESC ['s (t_ch): a number's digit, ; or : between numbers, a private marker (< to ?) first, an
@@ -1252,12 +1330,16 @@ c_dsr:  A16
         bra     t_astr0
 @ret:   rts
 
-; c_da: ESC [ c (or ESC [ 0 c): ESC [ ? 62 ; 22 c, a VT220 with colour. Any other: dropped.
+; c_da: ESC [ c (or ESC [ 0 c): ESC [ ? 62 ; 22 c, a VT220 with colour; (2.14, oodos issue 96) ESC [ ? 62 ; 4 ; 22 c,
+; with sixel images, where the card draws them (termsx.s's x_ok). Any other: dropped.
 c_da:   A16
         lda     t_p
         A8
         bne     c_rts
         ldx     #.loword(s_da)
+        bit     x_ok
+        bpl     t_astr0
+        ldx     #.loword(s_das)
 t_astr0:
         jsr     t_a0
         jsr     t_astr
@@ -1413,6 +1495,7 @@ c_ed:   .a8
         beq     @all
         jmp     sb_forget
 @all:   jsr     scr_keep
+        jsr     x_free                 ; ((2.14, oodos issue 96) the images freed)
         stz     t_r0
         lda     t_nrow
         sta     t_r1
@@ -1710,6 +1793,9 @@ t_char: bit     t_wrap
         stz     t_wrap
         stz     sc_col
         jsr     scr_lf
+:       bit     i_has                  ; ((2.14, oodos issue 96) an image under it cleared)
+        bpl     :+
+        jsr     x_tch
 :       jsr     scr_at
         lda     t_ch
         sta     [sc_cur]
@@ -1759,6 +1845,7 @@ scr_lf:
         bcc     :+
         lda     #0
 :       sta     sc_top                 ;   the surface's next row at the top,
+        jsr     x_scroll               ;   ((2.14, oodos issue 96) the images' ring with it)
         jsr     scr_clear_row          ;   the old top row, now the bottom, cleared
         jsr     t_owned                ;   ((2.13, oodos issue 95) a program holding the display: VID_CLOSE's
         bne     @view                  ;   con_regs writes VSCROLL from sc_top then)
@@ -1889,7 +1976,10 @@ t_gfit:
 
 ; t_cprow: the screen's row t_s copied whole to its row t_d, by the CPU through the aperture. A changed; X and Y kept.
 t_cprow:
-        phy
+        bit     i_has                  ; ((2.14, oodos issue 96) the row's image moved with it)
+        bpl     :+
+        jsr     x_cprow
+:       phy
         lda     sc_row
         pha
         lda     sc_col
@@ -2241,6 +2331,7 @@ t_alth:
         sta     t_alt
         jsr     t_reg0
         jsr     sb_stop
+        jsr     x_ctl                  ; ((2.14, oodos issue 96) the first screen's image off)
         jmp     t_show0
 @stop:  jsr     sb_stop
 @ret:   rts
@@ -2290,6 +2381,8 @@ t_altl:
         sta     sc_col
         stz     t_wrap
         jsr     t_show0
+        jsr     x_l1                   ; ((2.14, oodos issue 96) the first screen's image back)
+        jsr     x_ctl
         jsr     sb_can
         pla
         bcs     @ret
@@ -2321,6 +2414,7 @@ scr_cls:
 ; they show. A changed.
 scr_home:
         jsr     scr_keep
+        jsr     x_free                 ; ((2.14, oodos issue 96) the images freed)
         stz     t_r0
         lda     t_nrow
         sta     t_r1
@@ -2435,7 +2529,10 @@ scr_clear_row:
 ; scr_erase: the cursor's row's cells from column t_c0 to t_c1 - 1, spaces in the erased cells' colours (t_erase).
 ; A, X and Y kept.
 scr_erase:
-        pha
+        bit     i_has                  ; ((2.14, oodos issue 96) an image on them cleared)
+        bpl     :+
+        jsr     x_erase
+:       pha
         phy
         lda     sc_col
         pha
@@ -3131,8 +3228,8 @@ sb_live:
         sta     [vb],y
         A8
         stz     sb_new
-        lda     #VIDEO_ON_L0
-        ora     p_ctl                  ; ((2.12) the pointer's sprite, if shown)
+        jsr     x_l1                   ; ((2.14, oodos issue 96) layer 1 the image's again, if there is one)
+        jsr     t_ctl0                 ; (the pointer's sprite, if shown)
         ldy     #VIDEO_CTRL - VIDEO
         sta     [vb],y
         jsr     c_back                 ; ((2.12) and the cursor's again)
@@ -3410,14 +3507,20 @@ p_regs:
         sta     [vb],y
 @ret:   rts
 
-; t_ctl0: A (8 bits) CTRL for the console's screen: the display and layer 0, layer 1 while looking back, the sprites
-; while the pointer is shown. A8.
+; t_ctl0: A (8 bits) CTRL for the console's screen: the display and layer 0, layer 1 while looking back (or, (2.14,
+; oodos issue 96) on the first screen, with an image: termsx.s's), the sprites while the pointer is shown. A8.
 t_ctl0:
         .a8
         lda     sb_back
         ora     sb_back + 1
-        beq     :+
-        lda     #$04                   ; (CTRL's bit 2: layer 1)
+        bne     @l1
+        bit     t_alt
+        bmi     :+
+        lda     i_has
+        bpl     :+
+@l1:    lda     #$04                   ; (CTRL's bit 2: layer 1)
+        bra     :++
+:       lda     #0
 :       ora     #VIDEO_ON_L0
         ora     p_ctl
         rts
@@ -4504,10 +4607,17 @@ tz_go:
         cmp     t_nrow
         bne     @lay
         A8                             ; the same size: the cell and the font alone
-        jsr     tz_cell
+        lda     f:tz_h                 ; ((2.14, oodos issue 96) a cell of another height: the images freed)
+        cmp     t_cellh
+        beq     :+
+        jsr     x_stop
+        jsr     x_free
+:       jsr     tz_cell
         jsr     tz_regs
         jmp     scr_show
 @lay:   A8
+        jsr     x_stop                 ; ((2.14, oodos issue 96) the images freed: the size changes)
+        jsr     x_free
         jsr     sb_go
         A16
         jsr     t_other                ; the other handle
@@ -4878,6 +4988,7 @@ t_jmp:          .word   .loword(c_up), .loword(c_down), .loword(c_right), .lowor
                 .word   .loword(c_dsr), .loword(c_da), .loword(c_win)
         .assert (* - t_jmp) / 2 = 20, error, "t_jmp: one for each of t_fin's"
 s_da:           .byte   "?62;22c", 0   ; (2.13) ESC [ c's answer's rest: a VT220 (62) with colour (22)
+s_das:          .byte   "?62;4;22c", 0 ;   (2.14, oodos issue 96) and with sixel images (4)
 s_ok:           .byte   "0n", 0        ;   ESC [ 5 n's: all is well
 ; The ANSI colours (0 black, 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white) as the palette's, the PC's
 ; (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 light grey): bits 0 and 2 swapped.

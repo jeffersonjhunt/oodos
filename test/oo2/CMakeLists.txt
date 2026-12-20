@@ -555,7 +555,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel, (2.11) TERM.BIN and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
 #                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT, (2.14) DBGT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
-#                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
+#                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files; (2.14, oodos
+#                 issue 96) in SYSTEM.OOF's root BLOCKS.SIX and OVER.TXT (sixel/)
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816, the bundle TOOL.APP (ASM.816 as its COMMAND.816) and
 #                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
 #                 in the FAT root) as APPS:
@@ -592,11 +593,15 @@ foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
     list(APPEND PROGCARD_ARGS --file "${i}.IMG=${FS_IMAGES}/${i}.IMG")
 endforeach()
 list(APPEND PROGCARD_ARGS --file "BLANKR.IMG=${CPM_IMAGES_BUILD}/BLANKR.IMG")
+# (2.14, oodos issue 96) test_oo2_sixel's image and text, in SYSTEM.OOF's root (sixel/README.md says how they were made)
+set(SIXEL_FILES "${CMAKE_CURRENT_SOURCE_DIR}/sixel/blocks.six" "${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt")
+list(APPEND PROGCARD_ARGS --data "BLOCKS.SIX=${CMAKE_CURRENT_SOURCE_DIR}/sixel/blocks.six"
+                          --data "OVER.TXT=${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${PROGCARD_ARGS}
             "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
-    DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG"
+    DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG" ${SIXEL_FILES}
     COMMENT "the earlier stages' card: the shell, their programs, their volumes"
     VERBATIM)
 add_custom_command(
@@ -888,6 +893,11 @@ oo2_progtest(oo2_debug OODOS_DBGCARD="${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img")
 # keyboard, on progcard.img (LINES, VIDT) and dflatcard.img (EDIT, HELP).
 oo2_progtest(oo2_vterm OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img")
 add_dependencies(test_oo2_vterm oo2_dflatcard)
+
+# (OODOS 2.14, oodos issue 96) test_oo2_sixel: sixel images on the main screen's terminals, by TYPE of a standard
+# tool's image (sixel/blocks.six on progcard.img), checked on the card's frames; and on COM1, passed through to a far
+# end (vt_model.h) that draws them.
+oo2_progtest(oo2_sixel)
 
 # (OODOS 2.14, oodos issue 159) test_oo2_com1: full-screen programs on COM1, a terminal at its far end the host's
 # model of one (vt_model.h): EDIT on dflatcard.img, its file read back by oofs; HELP and Basic's IDE on helpcard.img;
