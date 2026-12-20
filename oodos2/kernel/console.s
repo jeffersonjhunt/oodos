@@ -1181,7 +1181,12 @@ cw_com:
         sta     f:c1_rb,x
 @qn:    iny
         bra     @q
-@pub:   ILOCK   com1                   ; the line in the ring, whole; THR-empty's interrupt on
+@pub:   A16                            ; (none put, as for a screen line with no ESC _ string: nothing to do)
+        lda     cw_h
+        cmp     c1_head
+        A8
+        beq     @ret
+        ILOCK   com1                   ; the line in the ring, whole; THR-empty's interrupt on
         A16
         lda     cw_h
         sta     c1_head
