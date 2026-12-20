@@ -120,6 +120,9 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done)` | [`$1403 SIO_READ`](03-function-reference.md#os-1403) | 0, and the bytes read in `*done`, or the error |
 | `unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done)` | [`$1404 SIO_WRITE`](03-function-reference.md#os-1404) | 0, and the bytes written in `*done`, or the error |
 | `unsigned sio_status(struct sio_status *s)` | [`$1405 SIO_STATUS`](03-function-reference.md#os-1405) | 0, or the error; `s->len` and `s->port` set first |
+| `unsigned ap_info(struct ap_info *b)` | [`$1500 AP_INFO`](03-function-reference.md#os-1500) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
+| `unsigned ap_open(unsigned mode, volatile unsigned char **regs)` | [`$1501 AP_OPEN`](03-function-reference.md#os-1501) | 0, and the card's registers in `*regs` (0 on an error), or the error; `mode` `APM_` |
+| `unsigned ap_close(void)` | [`$1502 AP_CLOSE`](03-function-reference.md#os-1502) | 0, or the error |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns

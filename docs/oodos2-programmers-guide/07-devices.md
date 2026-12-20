@@ -1,8 +1,8 @@
 # 7. Devices
 
 The device groups give a program the machine's devices beyond the console and the card: the USB card's keyboard,
-mouse and gamepads and the game port as events (group `$12`), the clocks and the VIA's timer 1 (`$13`), and COM2
-(`$14`). Video (`$10`, [chapter 8](08-video.md)) and sound (`$11`, [chapter 9](09-sound.md)) follow the same rules,
+mouse and gamepads and the game port as events (group `$12`), the clocks and the VIA's timer 1 (`$13`), COM2
+(`$14`), and (OODOS 2.15) the OO-AP, the math card (`$15`). Video (`$10`, [chapter 8](08-video.md)) and sound (`$11`, [chapter 9](09-sound.md)) follow the same rules,
 and the sound card's events come through the input queue. Each call has its entry in
 [chapter 3](03-function-reference.md); the design records are
 [hw/future/s12a-devices.md](https://github.com/jeffersonjhunt/oodos/blob/4d45093b7e96757ea378687726bd7086a0085df6/hw/future/s12a-devices.md) and, for the sound card's events and loads from a file,
@@ -15,7 +15,7 @@ owner, by its process ID, the same ID its memory and its files carry. The device
 it or ends.
 
 **An exclusive device has one owner at a time.** Another open is `E_BUSY`, the owner's own second open included.
-Every device of groups `$12`-`$14` is exclusive: the input device, timer 1 and COM2. A group whose device can be shared says so in its
+Every device of groups `$12`-`$15` is exclusive: the input device, timer 1, COM2 and the OO-AP. A group whose device can be shared says so in its
 own section.
 
 **A call on a device the caller hasn't opened** is `E_NOTFOUND` if no program has it, `E_BUSY` if another has. A call
@@ -133,3 +133,36 @@ The close, or the owner's end, turns COM2's interrupt off, empties its FIFOs and
 lines back as the open found them.
 
 The serial card's printer port isn't a device in 2.0.
+
+## The OO-AP
+
+Group `$15` (OODOS 2.15). The OO-AP, the OO-2's math card in module 5, does floating-point and fixed-point arithmetic
+in MBF (GW-BASIC's and the 6502 BASICs' formats), IEEE single and the integers, and turns numbers to text and back.
+OODOS drives its **scalar unit**: one command at a time on eight registers, R0-R7. The card's other half, its jobs,
+isn't a device in 2.15.
+
+**One program holds the card at a time, and drives its registers itself.** `AP_OPEN` checks the card, clears it and
+gives the caller the address of its registers (`$F85000`); from there the program makes no system call per
+operation, which is what makes the card faster than the CPU's own arithmetic. `AP_CLOSE` gives it back. `AP_INFO`,
+open to any program, says whether a card OODOS drives is fitted, its firmware, and who holds it.
+
+**The mode** is the open's: `APM_ROUND` for nearest-even rounding (clear, MBF's, as GW-BASIC rounds), `APM_SINGLE`
+for every result rounded to 24 bits. OOBASIC, from the release that uses the card, takes it in `APM_SINGLE` and keeps it for its whole session; a C
+program takes it in `APM_ROUND | APM_SINGLE`. A program that finds it held (`E_BUSY`) says "OO-AP in use" and does
+its arithmetic itself or ends; one that finds none (`E_NODEV`) uses the CPU's.
+
+**What the holder may write**, as the card's host contract (ooap's `contracts/host.md`, at the release
+`oodos2/ooap.pin` names) has them: `CMD`, `REGSEL`, `FMT`, `OPBUF` (8 bytes), `TEXT` (32 bytes), and `CONTROL`'s
+`ROUND`, `SINGLE`, `IACK` and `RESET`, keeping `RUN` set and `IEN` and `STEP` clear: OODOS never turns the card's
+interrupt on, so the holder polls `STATUS`'s `BUSY`. It never writes `UBRK` or the protocol's registers, from `+$080`.
+An operation is the operand into `OPBUF` in `FMT`'s format, the command into `CMD`, `STATUS` read until `BUSY`
+clears, then `ERRCODE`, and for a result `FST` and `OPBUF`.
+
+**The open checks the card before it gives it**, and stops at the first failure: module 5's ID byte the OO-AP's
+(`$51` or a later revision, driven as `$51`) and its protocol registers an OO-AP's, and its firmware's `DP_FWVER` the
+host contract's major with at least its minor (else `E_NODEV`); then the firmware ready, its microcode up, `OPBUF`
+holding what is written to it, a known sum and a divide by zero answered as they should be, and every command done
+in time (else `E_IO`). A card that fails is never given to a program.
+
+**The close, and the holder's end** however it comes (its exit, a fault, Break), reset the scalar unit and zero R0-R7,
+`OPBUF` and `TEXT`, and leave `CONTROL` at `$02`: no number one program left reaches the next.

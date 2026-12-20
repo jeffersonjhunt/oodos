@@ -80,8 +80,8 @@ test API, which the OO-2's tests already use (below): it still includes ooe-6502
 
 OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md), D11 and S0) run on the
 emulator's OO-2 kit through ooe-6502's test API, which they take as a package from an ooe-6502 build tree. They want
-the API at **0.12.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); 0.12.0's
-`fault_sd_read(unit, lba)` fails a sector of a mounted volume; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.11` from that build's source tree (or
+the API at **0.14.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); 0.14.0's
+`set_ooap()` fits the OO-AP, which the kit leaves out by default; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.13` from that build's source tree (or
 `OO2_KIT`). They need CMake 3.18, a C++17 compiler and Python 3: the build makes the kernel's `BOOT.BIN` (by oocc's ca65 and
 ld65, below) and the card it boots from (`tools/mkcard.py`). Their programs, in C (the shell among them) and in ca65, are built by oocc
 (below), whose ld65 writes each `.816`. S6's file tests
@@ -89,7 +89,10 @@ take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git rep
 names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes), by `git archive` into the build tree, and build `OOFS.BIN` from it (by oocc, below): `OOFS_REPO` (a CMake
 cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
 oofs's `oofs` command from the same tree to put their `.816` programs on a volume, and S8's shell tests boot cards
-`tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. S9's CP/M tests make their
+`tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. (OODOS 2.15) The OO-AP's tests
+take ooap's test vectors the same way, at the commit [oodos2/ooap.pin](oodos2/ooap.pin) names: `OOAP_REPO`,
+`~/workspace/ooap` by default; `tools/check.sh` clones it at the pin's release to check the pin and the headers
+vendored in [oodos2/ooap/](oodos2/ooap/). S9's CP/M tests make their
 images with cpmtools and read back what the OO-2 wrote with it, in a container, `oodos-cpmtools:dev`
 (`tools/toolchain/cpmtools.Dockerfile`, Debian's cpmtools and mtools; `tools/toolchain/build.sh cpmtools-image`
 builds it, and the first run builds it if it isn't there, its apt the only network used). OODOS 2.x's kernel (by

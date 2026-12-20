@@ -20,6 +20,13 @@ release in Gitea; the cards are on the assets site.
   For programs, the console group's interface 10 ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `CON_CELLS` works
   on COM1, and `CON_SIZE`'s block grows by `CSB_FLAGS`, whose `CSF_ASK` asks the terminal there (`con_ask` in C).
   D-Flat's programs must be rebuilt with this port to run there.
+- **The OO-AP, the math card, for programs** (oodos#13; for 2.15, after 2.14 is cut): group `$15`, `AP_INFO`,
+  `AP_OPEN` and `AP_CLOSE` (`ap_info`, `ap_open` and `ap_close` in C). One program holds the card at a time and drives
+  its scalar registers itself, with no system call per operation; the open checks the card first and refuses one that
+  fails, and the close, or the holder's end however it ends, clears every register so nothing passes to the next
+  program. The boot knows the card and says nothing about it. `VER` lists `$15 OO-AP 1` (OOShell 17). The card's
+  headers come from ooap at a pin (`oodos2/ooap.pin`, ooap-0.5), checked by `tools/check.sh`. The tests' kit moves to
+  `oo2/0.13` and the test API to 0.14.0, which has the card's switch.
 
 ## 2.13 (2026-12-19, tag `oodos-2.13`, build 80)
 

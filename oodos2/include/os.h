@@ -131,9 +131,14 @@
 #define SIO_READ        0x1403u /* bytes received */
 #define SIO_WRITE       0x1404u /* bytes sent */
 #define SIO_STATUS      0x1405u /* bytes waiting, line errors, the modem lines */
+#define AP_INFO         0x1500u /* (OODOS 2.15) the OO-AP, its firmware, who holds it, into a struct ap_info */
+#define AP_OPEN         0x1501u /* take the OO-AP (exclusive: E_BUSY if it is held), in a mode (APM_); its registers'
+                                   address back */
+#define AP_CLOSE        0x1502u /* give it back, reset and cleared */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
-#define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
+#define OS_GROUPS       0x16u   /* groups $00-$15: those with no functions yet have version 0 ($06-$0F); ($15 from
+                                   OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
 #define OS_IFACE_CON    10u     /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
@@ -153,6 +158,7 @@
                                    4: IN_WAIT, 2.7) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
+#define OS_IFACE_AP     1u      /* group $15's, the OO-AP (OODOS 2.15), with or without the card */
 
 /* Errors: one set for every group. 0 is success, never an error. */
 #define E_NOFUNC        0x0001u /* no function has that number */
@@ -873,6 +879,24 @@ struct sio_status {             /* SIO_STATUS */
     uint8_t errors, msr, lsr, flags; /* SSE_; the UART's MSR and LSR; SSF_ */
 };
 
+/* Group $15, the OO-AP (OODOS 2.15): the OO-2's math card, held by one program at a time, which drives its scalar
+ * registers itself while it holds it (the Programmer's Guide, chapter 7, "The OO-AP"). */
+#define APM_ROUND       0x10u   /* ap_open's mode: nearest-even rounding (clear: MBF, GW-BASIC's arithmetic) */
+#define APM_SINGLE      0x80u   /*   every result rounded to 24 bits. Basic: APM_SINGLE; C: APM_ROUND | APM_SINGLE */
+#define APF_CARD        0x0001u /* ap_info's flags: an OO-AP whose firmware OODOS drives is fitted */
+#define APF_HELD        0x0002u /*   a program holds it (owner) */
+#define APF_MINE        0x0004u /*   the caller holds it */
+struct ap_info {                /* AP_INFO: len in, the room; out, the bytes filled */
+    uint16_t len, flags;        /* flags: APF_ */
+    uint16_t owner;             /* the process ID holding the card, 0 none */
+    uint8_t id, status;         /* module 5's ID byte ($51; $FF: no card); the card's STATUS now */
+    uint8_t fw_major, fw_minor; /* its firmware: the host contract it implements (0 with no OO-AP) */
+    uint16_t fw_build;
+    uint8_t features[8];        /* DP_FEATURES: bytes 0-1 the protocol's, 2-7 the card's */
+    void *regs;                 /* its registers (as ap_open gives them); 0 without APF_CARD */
+    uint8_t host_major, host_minor; /* the host contract this OODOS drives, card or none */
+};
+
 /* What the raw call gives back on success: A, and X for a 32-bit result. */
 struct os_regs {
     uint16_t a, x;
@@ -1028,5 +1052,10 @@ unsigned sio_config(struct sio_config *c);      /* c->len set to sizeof first */
 unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsigned *done);
 unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done);
 unsigned sio_status(struct sio_status *s);      /* s->len and s->port set first */
+
+/* Group $15, the OO-AP (OODOS 2.15). Each returns 0 or the error (E_). */
+unsigned ap_info(struct ap_info *b);            /* b->len set first */
+unsigned ap_open(unsigned mode, volatile unsigned char **regs); /* mode APM_; *regs the card's registers, or 0 */
+unsigned ap_close(void);
 
 #endif

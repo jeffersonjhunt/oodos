@@ -6,7 +6,7 @@
 #
 # The build is any of ooe-6502's with its tests on (EMU_BUILD_TESTS, the default), the target emu_test_api built;
 # README.md, "The OO-2's tests", says how to make one. The kit the tests boot is that build's source tree's
-# oo2/0.11, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
+# oo2/0.13, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
 #
 # S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
 # BOOT.BIN (make, with oocc's ca65 and ld65) and the card holding it alone (tools/mkcard.py, with Python 3), into this
@@ -41,7 +41,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # The test API's version these tests are written against. ooe-6502 reports it and never checks it, and its versions
 # only add (test_api.h), so a build at this version or later is taken; an earlier one is refused here.
-set(OODOS_TEST_API_PIN 0.12.0)
+set(OODOS_TEST_API_PIN 0.14.0)
 
 find_package(ooe-6502 REQUIRED COMPONENTS test_api)
 if(NOT OOE_TEST_API_VERSION OR OOE_TEST_API_VERSION VERSION_LESS OODOS_TEST_API_PIN)
@@ -50,13 +50,14 @@ if(NOT OOE_TEST_API_VERSION OR OOE_TEST_API_VERSION VERSION_LESS OODOS_TEST_API_
 endif()
 message(STATUS "ooe-6502's test API ${OOE_TEST_API_VERSION} (pinned ${OODOS_TEST_API_PIN}), from ${ooe-6502_DIR}")
 
-# The kit: oo2/0.11 (BIOS 0.11 and the USB card at $B2 with firmware 1.1, its Caps Lock in LOCKS; 0.9's IRQ handlers, 0.8's OS boot) in the source
+# The kit: oo2/0.13 (BIOS 0.13, 0.12's code, and the OO-AP's line, fitted only with the test API's set_ooap(); 0.11's USB
+# card at $B2 with firmware 1.1, its Caps Lock in LOCKS; 0.9's IRQ handlers, 0.8's OS boot) in the source
 # tree the ooe-6502 build was made from (its cache says where).
 if(NOT OO2_KIT)
     load_cache("${ooe-6502_DIR}" READ_WITH_PREFIX OOE_ CMAKE_HOME_DIRECTORY)
-    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.11")
+    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.13")
 endif()
-set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.11)")
+set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.13)")
 if(NOT EXISTS "${OO2_KIT}/MANIFEST")
     message(FATAL_ERROR "no OO-2 kit at ${OO2_KIT} (set OO2_KIT)")
 endif()
@@ -190,6 +191,32 @@ if(NOT EXISTS "${OOFS_SRC}/include/oofs.h")
     endif()
 endif()
 message(STATUS "oofs ${OOFS_PIN}, from ${OOFS_REPO}")
+
+# (OODOS 2.15, oodos issue 13) test_oo2_ooap takes ooap's test vectors from its git repository at the commit
+# oodos2/ooap.pin names (its first line), as liboofs is taken above: the vectors folder alone.
+file(STRINGS "${OODOS_ROOT}/oodos2/ooap.pin" OOAP_PIN LIMIT_COUNT 1)
+if(NOT OOAP_REPO)
+    if(DEFINED ENV{OOAP_REPO})
+        set(OOAP_REPO "$ENV{OOAP_REPO}")
+    else()
+        set(OOAP_REPO "$ENV{HOME}/workspace/ooap")
+    endif()
+endif()
+set(OOAP_REPO "${OOAP_REPO}" CACHE PATH "ooap's git repository (test_oo2_ooap takes its vectors at oodos2/ooap.pin)")
+set(OOAP_SRC "${CMAKE_CURRENT_BINARY_DIR}/ooap-${OOAP_PIN}")
+if(NOT EXISTS "${OOAP_SRC}/vectors/basic")
+    find_program(OODOS_GIT git REQUIRED)
+    file(MAKE_DIRECTORY "${OOAP_SRC}")
+    execute_process(COMMAND "${OODOS_GIT}" -c safe.directory=* -C "${OOAP_REPO}" archive --format=tar "${OOAP_PIN}"
+                            vectors
+                    COMMAND tar xf - -C "${OOAP_SRC}"
+                    RESULTS_VARIABLE OOAP_GOT)
+    if(NOT EXISTS "${OOAP_SRC}/vectors/basic")
+        file(REMOVE_RECURSE "${OOAP_SRC}")
+        message(FATAL_ERROR "no ooap ${OOAP_PIN} from ${OOAP_REPO} (${OOAP_GOT}): set OOAP_REPO")
+    endif()
+endif()
+message(STATUS "ooap ${OOAP_PIN}, from ${OOAP_REPO}")
 
 # The host's liboofs and its block devices, and the two tools the tests use.
 file(GLOB OOFS_LIB_SOURCES "${OOFS_SRC}/lib/*.c" "${OOFS_SRC}/host/*.c")
@@ -342,6 +369,9 @@ oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
 oo2_c816(ATTR "${PROGS_DIR}/attr.c")
 # (OODOS 2.9, the font manager) FNTT.816: group $05's calls from C, test_oo2_font's.
 oo2_c816(FNTT "${PROGS_DIR}/fntt.c")
+# (OODOS 2.15, oodos issue 13) APT.816: group $15 from C and the OO-AP's registers as a holder drives them, its timed
+# path in assembly (aptreg.s), test_oo2_ooap's.
+oo2_c816(APT "${PROGS_DIR}/apt.c" "${PROGS_DIR}/aptreg.s")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")
@@ -419,7 +449,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ATTR FNTT TERMT ${CMDS})
+          ECHO CARDW STDT ATTR FNTT TERMT APT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 # (OODOS 2.9, the font manager) /System/Fonts, as oodos2/Makefile's card has it: oodos2/fonts/card.txt's fonts, each
@@ -529,6 +559,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   nosys.img     BOOT.BIN, TERM.BIN and OOFS.BIN, no SYSTEM.OOF
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
+#   apcard.img    (OODOS 2.15) test_oo2_ooap's: the shell, the default Startup, APT in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
@@ -560,6 +591,13 @@ add_custom_command(
             "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
     DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG"
     COMMENT "the earlier stages' card: the shell, their programs, their volumes"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "APT.816=${PROGS_BUILD}/APT.816"
+            "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/APT.816"
+    COMMENT "2.15's card: the shell and APT"
     VERBATIM)
 set(IOCARD_ARGS --file "IO.IMG=${FS_IMAGES}/IO.IMG")
 foreach(p LAUNCH SPIN LETTER STRESS COPYT LINES CARDW)
@@ -610,7 +648,8 @@ add_custom_command(
     VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
-                  "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img")
+                  "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
@@ -765,6 +804,11 @@ oo2_progtest(oo2_run)
 # test_oo2_dev: (interface 3) Caps Lock's cases boot the kit's machine file with the USB card at revision 2 too, written
 # into the build folder.
 oo2_progtest(oo2_dev OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
+
+# (OODOS 2.15, oodos issue 13) the OO-AP's group, $15: the card switched on (the test API's set_ooap) and off, its
+# calls by APT.816 on apcard.img, a failing card refused, and ooap's vectors at oodos2/ooap.pin through the group.
+oo2_progtest(oo2_ooap OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
+             OODOS_OOAP_VECTORS="${OOAP_SRC}/vectors")
 
 # S12f: the memory group (hw/future/s12f-memory.md): MEMT.816 from the shell, its blocks and the allocator's owner
 # bytes read through the rig.

@@ -1,0 +1,11 @@
+3abaa432c76d4a6d6c7299b2ca9a4d0d8cc2bb17
+release   ooap-0.5
+host      0.1
+firmware  -
+vectors   0.1
+gwbasic   -
+# The ooap release OODOS uses (ooap's docs/plan.md, section 4; oodos issue 13, the plan's section 5): its headers
+# vendored in oodos2/ooap/ (make_vendor.py --parts headers), its test vectors taken at this commit by test/oo2's
+# build. host 0.1: the scalar unit OODOS drives hasn't changed since 0.1 (0.2 is JOB's); the kernel's ooap.s takes
+# a card whose DP_FWVER has its major and at least its minor (AP_HOSTMAJ, AP_HOSTMIN, held to this line by
+# tools/ooap_names.py). tools/check.sh runs ooap's tools/check_pin.py on it, and tools/ooap_names.py.

@@ -28,7 +28,9 @@ USB card firmware 1.2: features $02 need a later OODOS
 ```
 
 The first is a later board: everything this OODOS uses is on it. The second is firmware with something new (its
-feature bits, `$02` here) that a later OODOS would offer; the card works without it. Then:
+feature bits, `$02` here) that a later OODOS would offer; the card works without it. The OO-AP, the math card, is one
+of the cards OODOS knows from OODOS 2.15: fitted, it says nothing at the boot, and the programs that use it
+find it there. Then:
 
 ```
 System: SYSTEM.OOF mounted as SYSTEM:

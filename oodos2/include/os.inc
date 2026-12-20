@@ -158,10 +158,17 @@ SIO_CONFIG      = $1402                ; its speed, format and flow control (SCB
 SIO_READ        = $1403                ; bytes received (SRB_); A the bytes read
 SIO_WRITE       = $1404                ; bytes sent (SRB_); A the bytes written
 SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem lines (SSB_)
+; group $15, the OO-AP (OODOS 2.15, oodos issue 13): the OO-2's math card, held by one program at a time, which drives
+; its scalar registers itself while it holds it (APM_, APB_ below; the Programmer's Guide, chapter 7, "The OO-AP")
+AP_INFO         = $1500                ; the card, its firmware and who holds it, into a block (APB_); anyone may ask
+AP_OPEN         = $1501                ; take the card (exclusive: E_BUSY if it is held): A the mode (APM_); checked,
+                                       ;   reset and cleared; A (low) and X (high) its registers' address
+AP_CLOSE        = $1502                ; give it back, reset and cleared: A reserved, 0
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($06-$0F)
+OS_GROUPS       = $16                  ; groups $00-$15: those with no functions yet have version 0 ($06-$0F); ($15
+                                       ;   from OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14)
 OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
 OS_IFACE_CON    = 10                   ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
@@ -184,6 +191,7 @@ OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK
                                        ; 4: IN_WAIT, OODOS 2.7)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
+OS_IFACE_AP     = 1                    ; group $15's, the OO-AP (OODOS 2.15), with or without the card
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -751,6 +759,30 @@ SSE_FRAMING     = $08                  ;   a byte with no stop bit
 SSE_BREAK       = $10                  ;   a break on the line
 SSF_HELD        = $01                  ; SSB_FLAGS: OODOS's buffer is full: the UART holds the rest (and RTS is
                                        ;   dropped with SIO_FLOW_RTS) until the program reads
+
+; --- group $15, the OO-AP (OODOS 2.15): its mode, and AP_INFO's block (os.h's, byte for byte) -----------------------
+; AP_OPEN's mode: the card's CONTROL bits as the holder starts with them (the card's own names, OOAP_CT_ROUND and
+; OOAP_CT_SINGLE, in oo-2's backplane.inc). Basic: APM_SINGLE (MBF, GW-BASIC's steps); C: APM_ROUND | APM_SINGLE.
+APM_ROUND       = $10                  ; nearest-even rounding; clear: MBF, GW-BASIC's arithmetic
+APM_SINGLE      = $80                  ; every result rounded to 24 bits
+; AP_INFO's block
+APB_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+APB_FLAGS       = 2                    ; 2: APF_
+APB_OWNER       = 4                    ; 2: the process ID holding the card, 0 none
+APB_ID          = 6                    ; 1: module 5's ID byte: $51 the OO-AP's revision 1, $FF no card
+APB_STATUS      = 7                    ; 1: its STATUS register as it reads now
+; (APB_STATUS to APB_FEATURES: an OO-AP's, filled whether or not OODOS drives its firmware; 0 with no OO-AP)
+APB_FWVER       = 8                    ; 2: its firmware, major then minor: the host contract it implements
+APB_FWBUILD     = 10                   ; 2: the firmware's build
+APB_FEATURES    = 12                   ; 8: DP_FEATURES, bytes 0-1 the protocol's, 2-7 the card's (OOAP_F_)
+APB_REGS        = 20                   ; 4: its registers' address (as AP_OPEN gives it), +23 0; 0 without APF_CARD
+APB_HOST        = 24                   ; 2: the host contract this OODOS drives, major then minor, card or none: a
+                                       ;   card it takes has firmware of the same major and a minor at least this
+APB_SIZE        = 26
+APF_CARD        = $0001                ; APB_FLAGS: an OO-AP whose firmware OODOS drives is fitted (AP_OPEN may still
+                                       ;   find it failing: E_IO)
+APF_HELD        = $0002                ;   a program holds it (APB_OWNER)
+APF_MINE        = $0004                ;   the caller holds it
 
 ; --- group $10, video: values and the blocks (os.h's, byte for byte; S12b, hw/future/s12b-video.md) ---------------
 ; The card's own terms throughout: the surface formats, a layer's CONFIG byte, a sprite's 8-byte entry, the draw
