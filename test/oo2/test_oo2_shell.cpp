@@ -252,7 +252,7 @@ namespace
     };
 
     /// (OOShell 12) VER's lines, as the build and the kit's ROM say them ((2.13, oodos#95) the console group's
-    /// interface 9).
+    /// interface 9; (2.14, oodos#159) 10).
     std::string ver_lines()
     {
         return TITLE + "ROM BIOS " +
@@ -262,7 +262,7 @@ namespace
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     6      $10 Video      4\r\n"
-               "  $01 Console    9      $11 Sound      3\r\n"
+               "  $01 Console   10      $11 Sound      3\r\n"
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"

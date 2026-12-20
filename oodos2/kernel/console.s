@@ -1417,6 +1417,28 @@ kt_vd_hcmd:                            ; (2.12)
 kt_kq_ans:                             ; (2.13, oodos issue 95: group 3's answers)
         jsr     kq_ans
         rtl
+kt_sleepc:                             ; (2.14, oodos issue 159: termc1.s's)
+        jsr     k_sleepc
+        rtl
+kt_sleept:
+        jsr     k_sleept
+        rtl
+kt_c1lk:                               ;   the caller's terminal's console lock, taken (k_sltakei's carry and A)
+        jsr     cw_lk
+        jsr     k_sltakei
+        rtl
+kt_cwdrop:
+        jsr     cw_drop
+        rtl
+kt_msread:
+        jsr     k_ms_read
+        rtl
+kt_malloc:
+        jsr     mem_alloc
+        rtl
+kt_mfree:
+        jsr     mem_free
+        rtl
 
 ; --- (2.12, oodos issue 93) the terminal's size, its report, and the cell block ------------------------------------
 
@@ -1444,6 +1466,7 @@ con_size:
         tay
         stz     cz_ans + CSB_CELLW     ; (and CSB_CELLH)
         stz     cz_ans + CSB_FONT
+        stz     cz_ans + CSB_FLAGS     ; ((2.14) the main screen's: none)
         jsr     k_oncom
         bcc     @scr
         lda     #C1_COLS
@@ -1451,6 +1474,10 @@ con_size:
         lda     #C1_ROWS
         sta     cz_ans + CSB_ROWS
         A8
+        bit     term_up                ; ((2.14, oodos issue 159) TERM.BIN's: as last known, or asked first)
+        bpl     :+
+        ldx     #TC_SIZE
+        jsl     TERM_BASE + OFH_ENTRY + TE_C1
         bra     :+
 @scr:   lda     sc_ncol
         sta     cz_ans + CSB_COLS
@@ -1509,8 +1536,11 @@ cc_go:  stx     cc_op
         ldx     K_CUR
         lda     a:PR_STDOUT,x
         bne     @uns
-        jsr     k_oncom                ; (2.13, oodos issue 95) COM1's terminal has no cells here
-        bcs     @uns
+        jsr     k_oncom                ; (2.13, oodos issue 95) COM1's terminal has no cells here, (2.14, oodos issue
+        bcc     :+                     ;   159) but CON_CELLS's: TERM.BIN's escape codes for its far end (termc1.s)
+        lda     cc_op
+        bne     @uns
+:
         jsr     sb_run                 ; (what the scrollback's keys asked for, done first)
         jsr     cw_lk                  ; (2.13) the terminal's console lock
         jsr     k_sltakei
@@ -1526,6 +1556,8 @@ cc_go:  stx     cc_op
         bvs     @shape
         cmp     #CCB_SIZE
         bcc     @bad
+        jsr     k_oncom
+        bcs     @c1
         jsr     cc_scr
         bpl     @uns2
         jsl     TERM_BASE + OFH_ENTRY + TE_CELLS
@@ -1566,6 +1598,16 @@ cc_go:  stx     cc_op
         clc                            ; an end pending, the lock not taken: os_ret ends the program
         rts
 :       jmp     prog_guard
+@c1:    A8                             ; (2.14) COM1's
+        bit     term_up
+        A16
+        bpl     @uns2
+        ldx     #TC_CELLS
+        jsl     TERM_BASE + OFH_ENTRY + TE_C1
+        lda     f:c1_res
+        bpl     @drop
+        jsr     cw_drop                ; (a guard changed at a wait)
+        jmp     prog_guard
 
 ; cc_scr: (con_cells's) N set if the screen is the console's and TERM.BIN is there. A16 in and out; A changed.
 cc_scr:

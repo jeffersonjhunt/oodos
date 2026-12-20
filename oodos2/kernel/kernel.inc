@@ -108,7 +108,9 @@ K_H_VT          = $1000                ; (2.13, oodos issue 158) terminal n's ha
 T_COM1          = K_VTS                ; COM1's
 K_TERMS         = K_VTS + 1
 C1_COLS         = 80                   ; COM1's size as CON_SIZE gives it: its terminal's is unknown, a VT220's taken
-C1_ROWS         = 24
+C1_ROWS         = 24                   ;   ((2.14, oodos issue 159) until the far end is asked: termc1.s)
+C1_MAXC         = 200                  ; (2.14) the most columns and rows COM1's terminal is taken to have (an answer
+C1_MAXR         = 100                  ;   held to them): D-Flat's most
 KB_COM1         = $80                  ; kbd.s's kb_have, kb_on: COM1 (P6b: kb_on's bit says the serial card's handler,
 KB_USB          = $40                  ;   ID 6, is registered: COM1's and COM2's rings are served); the USB keyboard
 ; (P6b: hw/future/p6.md, section 2) the serial transmit rings, in FARBSS, each a power of 2, its head and tail words
@@ -247,6 +249,13 @@ TE_SHOW         = 44                   ;   (2.13, oodos issue 158) terminal vt_a
 TE_OPEN         = 48                   ;   terminal vt_at opened: its surfaces made, its screen blank; tz_bad bit 7
                                        ;     if the card refused them (nothing made)
 TE_CLOSE        = 52                   ;   terminal vt_at (not shown) closed: its surfaces freed
+TE_C1           = 56                   ;   (2.14, oodos issue 159) COM1's remote terminal (termc1.s), X the operation:
+TC_CELLS        = 0                    ;     CON_CELLS on COM1, the block at [cw_p], COM1's console lock held: as escape
+                                       ;     codes; c1_res 0, an E_, or bit 15 a guard changed at a wait
+TC_SIZE         = 2                    ;     CON_SIZE on COM1: cz_ans filled, the far end asked first if the caller's
+                                       ;     block asks (CSF_ASK)
+TC_END          = 4                    ;     a program's end (oscall.s's prog_end, K_PROG): the far end's screen reset
+                                       ;     if it had cells there
 ; Each entry acts on terminal vt_at (console.s's, set by the caller): its state is TERM.BIN's while the entry runs,
 ; and the shown terminal's (vt_show) again after. An entry for a terminal not open does nothing.
 ; The call's arguments (oodos2/fs/fs.h's struct fs_args), of_args in the kernel's bank:
@@ -703,6 +712,9 @@ VD_HW_SIZE      = 19                   ; (2.13) vd_hw's bytes: CURCTL to CURCOL 
 VD_HW_PTR       = 9                    ;   the pointer's first, PTRCTL
 .global w_cscr                                                           ; (2.12, oodos issue 121) video.s: CON_SCREEN
 .global t_alt, t_c1x, t_ans, t_ansn, kq_ans, kt_kq_ans                     ; (2.13, oodos#132, #95) term.s and kbd.s
+.global c1_head, c1_tail, c1_want, c1_ok, cz_ans, c1_res, te_c1              ; (2.14, oodos#159) console.s, termc1.s
+.global kt_sleepc, kt_sleept, kt_c1lk, kt_cwdrop, kt_msread, kt_malloc, kt_mfree
+.global c1_rb: far, kq_buf: far
 .global vt_show, vt_at, vt_req, vt_back, vt_sw, vt_open, vt_unback       ; (2.13, oodos#158) console.s: the terminals
 .global vd_lock                                                          ; (2.13, oodos#158) video.s, for run.s's vt_go
 .global tr_cl                                                            ; (2.13, oodos#158) run.s, for sched.s's k_fgbit

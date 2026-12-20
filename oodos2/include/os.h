@@ -136,10 +136,11 @@
 #define OS_GROUPS       0x15u   /* groups $00-$14: those with no functions yet have version 0 ($06-$0F) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
-#define OS_IFACE_CON    9u      /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
+#define OS_IFACE_CON    10u     /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
                                    5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12;
                                    7: CON_POINTER, 2.12; 8: CON_PTRSHAPE, 2.13; 9: COM1 a terminal of its own, the
-                                   escape codes' answers, 2.13 */
+                                   escape codes' answers, 2.13; 10: full-screen programs on COM1: CON_CELLS
+                                   there, CON_SIZE's flags and its ask, 2.14 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
@@ -260,7 +261,13 @@ struct con_size {               /* CON_SIZE: len set first; OODOS fills as much 
     uint16_t cols, rows;        /* the size, in cells */
     uint8_t cellw, cellh;       /* a cell, in pixels; 0 if the terminal has no screen */
     uint16_t font;              /* the font it draws in, of any cell; 0 none */
+    uint16_t flags;             /* (interface 10, OODOS 2.14) in: CSF_ASK; out: the CSF_ that are the terminal's */
 };
+#define CSF_ASK         0x0001u /* in: (COM1) the far end asked its size, and what it draws, first (250 ms at most) */
+#define CSF_REMOTE      0x0002u /* out: the far end draws: cells go out as escape codes, keys come as sequences */
+#define CSF_UTF8        0x0004u /*   it shows UTF-8: code page 437's frames and shades go as their own characters */
+#define CSF_SIXEL       0x0008u /*   it has sixel images (its answer to ESC [ c has 4) */
+#define CSF_ANSWERED    0x0010u /*   it answered the last ask */
 struct con_cells {              /* CON_CELLS */
     uint16_t len;               /* 16 */
     uint16_t col, row;          /* the rectangle's top left, from 0 */
@@ -896,7 +903,9 @@ unsigned con_eputs(const char *s);              /* (interface 2) to the errors s
 unsigned con_clear(void);                       /* (interface 4) 0, or E_NOFUNC before OODOS 2.8 */
 unsigned con_mode(unsigned mode, unsigned *was); /* (interface 4) mode CNM_ bits, 0xFFFF only to ask; 0 or the error */
 unsigned con_forget(void);                      /* (interface 5) 0, or E_NOFUNC before OODOS 2.10 */
-unsigned con_size(struct con_size *b);          /* (interface 6) b->len set for you; 0, or E_NOFUNC before 2.12 */
+unsigned con_size(struct con_size *b);          /* (interface 6) b->len set for you, (2.14) b->flags 0; 0, or E_NOFUNC
+                                                   before 2.12 */
+unsigned con_ask(struct con_size *b);           /* (interface 10) con_size with CSF_ASK: on COM1, the far end asked first */
 unsigned con_font(unsigned font, unsigned *was); /* (interface 6) font 0xFFFF only to ask; 0 or the error */
 unsigned con_cells(const struct con_cells *b);  /* (interface 6) 0 or the error */
 unsigned con_screen(unsigned mode, unsigned *was); /* (interface 6) mode VSM_CURRENT only to ask; 0 or the error */
