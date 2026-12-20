@@ -264,7 +264,7 @@ namespace
             REQUIRE(s.size() <= 2048);
             rig.write_physical(at.at("script"), s);
             if (main_screen)
-                REQUIRE(rig.type_usb("g"));
+                REQUIRE(rig.type_usb("G"));
             else
                 rig.type("g");
             REQUIRE(until("launch: running\r\n"));
@@ -704,7 +704,7 @@ TEST(an_end_while_a_writer_sleeps_for_room_leaves_its_lines_whole)
     command(m, "LINES C 100 g 50");
     REQUIRE(m.until(" 0055\r\n", 30000)); // into the long write
     REQUIRE(m.run_until([&] { return m.asleep_on(3, WQ_C1TX); }, 2000));
-    REQUIRE(m.rig.type_usb(usb_text("KILL 3\r")));
+    REQUIRE(m.rig.type_usb("KILL 3\r"));
     REQUIRE(m.until("LINES: ended by Break\r\n", 5000));
     REQUIRE(prompt(m));
     const std::string o = m.out;
@@ -801,7 +801,7 @@ TEST(sio_read_and_in_read_sleep_until_their_data_comes_and_break_ends_each)
     CHECK(m.asleep_on(5, WQ_INPUT));
     CHECK(m.switched(5, TR_WAIT));
     CHECK(!m.switched(5, TR_YIELD));
-    REQUIRE(m.rig.type_usb("q"));
+    REQUIRE(m.rig.type_usb("Q"));
     const std::string ir = m.line("ir: ");
     CHECK(ir.compare(0, 9, "ir: e=0 n") == 0 && ir != "ir: e=0 n=0");
     REQUIRE(m.until("run: code 0 how 0\r\n"));
@@ -1245,7 +1245,7 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     script += "kill 12\nwait 12\nsleep 5000\numount IO\n"; // (CARDW V's loads long done by then)
     m.begin(script);
     REQUIRE(m.until("all started\r\n", 60000));
-    REQUIRE(m.rig.type_usb(usb_text("CARDW V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\r")));
+    REQUIRE(m.rig.type_usb("CARDW V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\r"));
     bool room = false, lock = false;
     m.run_until(
         [&] {

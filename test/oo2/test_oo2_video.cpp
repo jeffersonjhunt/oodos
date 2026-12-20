@@ -94,7 +94,7 @@ namespace
         /// A key typed (the USB keyboard's: the program's terminal's), and `next` waited for.
         void key_then(const std::string &next)
         {
-            REQUIRE(rig.type_usb("x"));
+            REQUIRE(rig.type_usb("X"));
             REQUIRE(until(next));
         }
         /// The console's screen as the kernel left it at boot: its registers (layer 0 the text over the font, the

@@ -369,7 +369,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 
     command(m, "VIDT exit");
     REQUIRE(m.until("vidt: held "));
-    REQUIRE(m.rig.type_usb("x"));
+    REQUIRE(m.rig.type_usb("X"));
     REQUIRE(m.until("VIDT: exit code 5\r\n"));
     REQUIRE(prompt(m));
     m.frames();
@@ -494,7 +494,7 @@ TEST(an_open_font_draws_text_and_is_a_layers_tile_and_one_not_open_is_refused)
             wrong += px[x] != ((font['A' * 16 + y] & (0x80 >> x)) ? 1 : 0);
     }
     CHECK(wrong == 0);
-    REQUIRE(m.rig.type_usb("x"));
+    REQUIRE(m.rig.type_usb("X"));
     REQUIRE(m.until("fntt: done\r\n"));
     CHECK(has(m.out, "fntt: draw closed 4"));
     CHECK(has(m.out, "fntt: layer closed 4"));
@@ -571,7 +571,7 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
             const std::vector<uint8_t> below = m.card().handle_read(VID_SURF_FIRST, y * W, (480 - 24 - y) * W);
             CHECK(below == std::vector<uint8_t>(below.size(), 0));
         }
-        REQUIRE(m.rig.type_usb("x"));
+        REQUIRE(m.rig.type_usb("X"));
         back = !screen_prompt(m, 5000).empty();
         CHECK(back == (page == pages));
     }

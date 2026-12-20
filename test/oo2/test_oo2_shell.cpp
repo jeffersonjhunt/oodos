@@ -69,17 +69,8 @@ namespace
         return true;
     }
 
-    /// `text` as typed on the USB keyboard to come out as it is written: Caps Lock is on from power-up (oo-2's
-    /// hw/design.md, "The USB card"), so each letter's case is swapped.
-    std::string keys(std::string text)
-    {
-        for (char &c : text)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        return text;
-    }
+    // Text typed on the USB keyboard (type_usb()) comes out exactly as written, whatever the card's Caps Lock is
+    // (ooe-6502#66).
 
     /// The kit booted from a card to the shell's first prompt.
     struct Shell : Boot
@@ -123,7 +114,7 @@ namespace
             to_screen();
             screen_mark(*this);
             marked = true;
-            REQUIRE(rig.type_usb(keys(line + "\r")));
+            REQUIRE(rig.type_usb(line + "\r"));
             const std::string o = wait(prompt, limit_ms);
             screen = rig.screen_text();
             return o;
@@ -206,7 +197,7 @@ namespace
             if (!marked)
                 screen_mark(*this);
             marked = true;
-            REQUIRE(rig.type_usb(keys(text)));
+            REQUIRE(rig.type_usb(text));
         }
         bool marked = false; // (the main screen's shell) `out` begun at the line being typed
         /// `line` typed on the USB keyboard with Return, and the screen cleared by it: the prompt alone on its top row
@@ -215,7 +206,7 @@ namespace
         {
             to_screen();
             fresh();
-            REQUIRE(rig.type_usb(keys(line + "\r")));
+            REQUIRE(rig.type_usb(line + "\r"));
             std::string bare = ROOT;
             bare.erase(bare.find_last_not_of(' ') + 1);
             bool got = false;
@@ -701,7 +692,7 @@ TEST(exit_starts_the_shell_again_and_monitor_leaves)
     CHECK(o.find("OODOS:") == std::string::npos);
     m.rig.take_output();
     m.out.clear();
-    REQUIRE(m.rig.type_usb(keys("MONITOR\r")));
+    REQUIRE(m.rig.type_usb("MONITOR\r"));
     REQUIRE(m.until(MONITOR));
     CHECK(has(m.out, "OODOS: to the ROM's monitor\r\n"));
 }
@@ -1056,7 +1047,7 @@ TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
     CHECK(has(o, " bytes copied to KEEP/KEPT.TXT\r\n"));
     m.rig.take_output();
     m.out.clear();
-    REQUIRE(m.rig.type_usb(keys("REBOOT\r")));
+    REQUIRE(m.rig.type_usb("REBOOT\r"));
     // The kernel's last line, then the ROM from its start: its boot record called again, the kernel's banner, the
     // Startup, the prompt.
     REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
@@ -1977,7 +1968,7 @@ TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
     m.com1("ECHO ECHO after >> /System/Startup");
     m.rig.take_output();
     m.out.clear();
-    REQUIRE(m.rig.type_usb(keys("REBOOT\r")));
+    REQUIRE(m.rig.type_usb("REBOOT\r"));
     REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
     m.wait(ROOT, 60000);
     // ((2.13, oodos#95) Startup is the main screen's shell's, and MODE the main screen's: read and typed there.)
