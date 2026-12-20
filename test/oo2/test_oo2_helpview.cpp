@@ -46,7 +46,7 @@ namespace
     constexpr uint8_t DIM = 0x78;   // what is behind the pick list: dark grey on light grey
 
     // Text typed on the USB keyboard (type_usb()) comes out exactly as written, whatever the card's Caps Lock is
-    // (ooe-6502#66); a key pressed by its usage (usb_key()) is the card's to cook, Caps Lock on from power-up.
+    // (ooe-6502#66); a key pressed by its usage (usb_key()) is the card's to cook, with no Caps Lock on firmware 1.2.
 
     struct Help : Boot
     {
@@ -732,7 +732,7 @@ TEST(edit_s_pages_open_like_any_other_with_their_chain_definitions_and_back_acro
 TEST(edit_and_help_fill_the_terminal_at_its_size_and_follow_a_change_of_font)
 {
     Help m;
-    // The font list in EDIT's Options, Display, the entry starting with `letter` (with Shift: Caps Lock is on) chosen,
+    // The font list in EDIT's Options, Display, the entry starting with `letter` (unshifted: lower case) chosen,
     // or the first (the console's) with Home; OK.
     auto font = [&](uint8_t letter) {
         m.alt(U_O);
@@ -741,7 +741,7 @@ TEST(edit_and_help_fill_the_terminal_at_its_size_and_follow_a_change_of_font)
         m.find("Font:", 2);
         m.alt(U_F);
         if (letter)
-            m.with(U_LSHIFT, letter);
+            m.key(letter);
         else
             m.key(U_HOME);
         m.key(U_ENTER);
