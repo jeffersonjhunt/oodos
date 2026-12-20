@@ -7,3 +7,5 @@
 MODE 1
 ; Change the font to VGA
 FONT VGA
+; Send programs' debug lines to COM1, every level (DEBUG alone says where they go):
+;   DEBUG COM1 TRACE

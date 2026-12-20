@@ -5,6 +5,18 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A debug channel for programs** (oodos#169): a program sends lines for its developer, at a level (error, warning,
+  info, debug, trace), and they arrive at once on COM1, marked and coloured by level, from any terminal, in the
+  background, or while the program holds the display. The shell's new `DEBUG` (OOShell 18) sends them to COM1, COM2
+  or a file, or nowhere, and sets the level: info and above at the start, `DEBUG TRACE` for every line, and a `DEBUG`
+  line in `/System/Startup` for every start. Lines never slow a program: those that don't fit are dropped and
+  counted, and a line says how many. A file that fills or fails says so, and the lines go on to COM1. For programs:
+  group `$06`, `DBG_WRITE`, `DBG_LEVEL` and `DBG_CONFIG`, interface 1, and in `os.h` `dbg_write`, `dbg_level`,
+  `dbg_printf` and `dbg_config` ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)); the Programmer's Guide has a new
+  "Debugging a program" section. D-Flat's `dfp_say` now writes its lines to the debug channel, so they reach COM1 as
+  info lines. A terminal that shows COM1 raw shows the marker before each line until the emulator's Debug pane reads
+  it. The video chapter's two passages on where a display holder's output goes are corrected: it goes to its own
+  terminal's screen, as it has since 2.13.
 - **Cards that repeat** (oodos#104): every file on a card `make -C oodos2 card` makes (and the tests' cards) is dated
   one fixed time, `SOURCE_DATE_EPOCH` when it is set, else 2026-12-04 12:00:00 UTC, never the time it was written, so
   two builds from the same commit give the same card byte for byte and a release card's sha256 can be checked by

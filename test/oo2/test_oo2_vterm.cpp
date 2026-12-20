@@ -184,8 +184,9 @@ TEST(a_hidden_terminals_output_goes_to_its_own_cells_and_scrollback)
     REQUIRE(m.showing("BBBB"));
     m.to(1);
     REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    // (te_show marks it shown, then draws its cells: its text waited for, oodos#169.)
+    REQUIRE(m.wait([&] { return has(console_text(m.rig), "NOSUCH1"); }));
     const std::string one = console_text(m.rig);
-    REQUIRE(has(one, "NOSUCH1"));
     m.rig.run_for(ms(3000));
     CHECK(console_text(m.rig) == one);
     CHECK(one.find("BBBB") == std::string::npos);

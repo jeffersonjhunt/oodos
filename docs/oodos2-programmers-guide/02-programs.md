@@ -224,6 +224,58 @@ normally doesn't know or ask which: the shell's `>`, `<` and `2>` choose
   one.
 - **Messages for the person** (what failed, how it is used) go to the errors stream.
 
+## Debugging a program
+
+From OODOS 2.14 a program has a **debug channel** for lines meant for its developer, not its user: the debug group,
+[`$06`](03-function-reference.md#group-06-debug). A debug line is sent at once, apart from the program's own output,
+wherever the program runs: on a terminal that isn't shown, in the background, with its output sent to a file, or
+while it holds the display, when nothing it prints shows until it gives the display back
+([chapter 8](08-video.md#holding-the-display)). Where the lines go is the user's to choose, with the shell's
+[`DEBUG`](../oodos2-users-guide/03-commands.md#sh-debug): COM1 (the start), COM2, a file, or nowhere.
+
+In C, [`os.h`](04-c-wrappers.md) gives three calls:
+
+```c
+#include "os.h"
+
+dbg_printf(DBG_DEBUG, "loaded %u entries from %s", n, path);    /* formatted, like printf, one line */
+dbg_write(DBG_ERROR, "the table is full");                       /* a string as it is */
+if (dbg_level() >= DBG_TRACE)                                    /* a costly line only when it is wanted */
+    dump_table();
+```
+
+Each line has a **level**: `DBG_ERROR`, `DBG_WARN`, `DBG_INFO`, `DBG_DEBUG` or `DBG_TRACE`, from the most to the
+least important. OODOS sends only those at or above the level set, `DBG_INFO` at the start, so lines for a developer's
+eyes go at `DBG_DEBUG` or `DBG_TRACE` and cost a user nothing: `dbg_printf` asks the level first and doesn't format a
+line that won't be sent. The developer turns them on at the prompt, `DEBUG DEBUG` or `DEBUG TRACE`, or for every start
+with that line in `/System/Startup`. A line is at most 160 characters (more is cut, with a `~`); a string with LFs in
+it is a line each.
+
+On COM1 each line comes as the level's letter and the text, coloured by its level (errors red, warnings yellow, debug
+cyan, trace dim), on a line of its own between the shell's, never inside one. Before it, invisible on a terminal,
+is a marker with its level and the program's process ID, `ESC _ d ; L ; pid ESC \`, by which the emulator's Debug
+pane takes the debug lines out of COM1's. In a file each line is the letter, a space and the text, nothing else.
+
+**Debug lines never slow the program.** They wait in a ring of 2 KB for their place, and one that doesn't fit is
+dropped and counted: COM1 sends about 1,900 bytes a second, so a program that writes trace lines in a loop loses some,
+and a line `W -- N debug lines dropped` says how many before the next that fits. `DEBUG` alone says the total. A
+program that needs every line writes fewer of them, or pauses between bursts.
+
+In assembly, [`DBG_WRITE`](03-function-reference.md#os-0600) takes the string's pointer as any call does, and the
+level in Y's high byte:
+
+```asm
+        lda     #.loword(msg)
+        ldy     #(DBG_DEBUG << 8) | ^msg ; the level in Y's high byte, the bank in its low
+        ldx     #DBG_WRITE
+        jsl     OS_CALL                  ; A: DBG_SENT, DBG_FILTERED or DBG_DROPPED
+```
+
+A program that must also run on OODOS before 2.14 needs nothing more: there the calls are `E_NOFUNC`, which
+`dbg_write` and `dbg_level` take as filtered out and `dbg_printf` as nothing to do. Before 2.14 the only way was
+an `ESC _ ... ESC \` string written to the console; it still works as it did, but it is console output, not a debug
+line: it has no level, waits behind the program's other output, and `DEBUG` doesn't send it anywhere.
+
 ## While it runs
 
 The console's input is the program's: OODOS reads no control keys of its own while a program runs (the shell reads

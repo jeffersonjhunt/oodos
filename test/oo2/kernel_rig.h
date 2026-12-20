@@ -373,7 +373,7 @@ namespace oodos_rig
 
     // ---- (2.13, oodos#95) terminal 0, the main screen's, with the USB keyboard ----------------------------------
     // COM1 is a terminal of its own: what a program on the main screen prints is on the screen alone (its ESC _
-    // lines, D-Flat's dfp_say, reach COM1 too). These read its rows (console_text).
+    // lines, and (2.14) D-Flat's dfp_say's debug lines, reach COM1 too). These read its rows (console_text).
 
     /// `text` as typed on the USB keyboard to come out as it is written: Caps Lock is on from power-up, so each
     /// letter's case is swapped.

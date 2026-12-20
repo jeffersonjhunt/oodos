@@ -258,6 +258,19 @@ while the caller holds the display; the values `VSM_CURRENT`, `VMF_HPOS` and `VM
 screen. **What stays:** every existing call's numbers, registers, results and errors; `vid_open()` opens in mode 0,
 so a program that passes 0, as every program before 2.12 did, gets 640 x 480 as before.
 
+**The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
+2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:
+[`$0600 DBG_WRITE`](oodos2-programmers-guide/03-function-reference.md#os-0600), a line for a program's developer,
+sent at once to where the user chose; [`$0601 DBG_LEVEL`](oodos2-programmers-guide/03-function-reference.md#os-0601),
+the level sent; and [`$0602 DBG_CONFIG`](oodos2-programmers-guide/03-function-reference.md#os-0602), where the lines go
+and the level (os.inc's `DCB_` block, os.h's `struct dbg_config`); the values `DBG_` (the levels, the destinations,
+`DBG_WRITE`'s answers, `DBG_LINE`, `DBG_ASK`, `DBG_PATH_MAX`); the C wrappers `dbg_write`, `dbg_level`, `dbg_printf`
+and `dbg_config`; and the shell's `DEBUG` (OOShell 18). **A meaning given to Y's high byte**, which the system call
+left 0 (chapter 1): `DBG_WRITE`'s level. Every other function still has it 0. While the channel is `DEBUG COM2`,
+[`SIO_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1400) of COM2 is `E_BUSY`, as when another program
+has it. **What stays:** every existing call's numbers, registers, results and errors; an `ESC _` string a program
+writes to the console reaches COM1 as before.
+
 ### The errors ###
 
 [Chapter 1, "Errors"](oodos2-programmers-guide/01-the-system-call.md#errors). One set of 16-bit codes,

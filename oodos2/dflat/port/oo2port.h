@@ -70,7 +70,7 @@ void dfp_idle(void);                    /* nothing to do: asleep until input, a 
 unsigned long dfp_blink_ms(void);       /* the milliseconds until the cursor's blink changes, or ~0 if it doesn't */
 int dfp_timer_ticks(void);              /* (message.c) the ticks until D-Flat's soonest timer runs out, -1 none */
 unsigned dfp_text_surface(void);        /* (before 2.12 the text surface's number) 0: the terminal's isn't the program's */
-void dfp_say(const char *s);            /* a line for COM1 alone (ESC _ ... ESC \\, which the screen drops) */
+void dfp_say(const char *s);            /* a line for the debug channel (DBG_WRITE at DBG_INFO: COM1's by default) */
 void dfp_sync(void);                    /* (2.12) what changed sent to the terminal: once a pass (dfp_poll, dfp_idle) */
 int dfp_newsize(void);                  /* (2.12) 1 if the terminal's size changed since the last call: lay out again */
 void dfp_sizecheck(void);               /* (2.12) the terminal's report of a new size taken (dfp_poll calls it) */

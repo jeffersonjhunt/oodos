@@ -185,6 +185,14 @@ MODE 800x600
 FONT Gohufont
 ```
 
+And (OODOS 2.14) where programs' debug lines go, and which ([`DEBUG`](03-commands.md#sh-debug)): a developer's
+card might have
+
+```
+; Startup: every debug line, to COM1
+DEBUG COM1 TRACE
+```
+
 A line that fails says so and the next runs. `EXIT` in Startup ends the shell, which OODOS then starts again
 without Startup. Startup runs once a boot; when the shell is started again (after Break or `EXIT`), it doesn't.
 Change it with any program that writes files, or on a PC with the `oofs` tool ([chapter 4](04-making-a-card.md)).

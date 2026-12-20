@@ -1052,7 +1052,11 @@ sys_start:
         iny
         cpy     #K_TERMS
         bcc     @each
-        ;  Asleep until a child ends (k_ended wakes the thread on its own record), or, with a terminal down or a Break
+        bit     term_up                ; (2.14, oodos issue 169) the debug ring's lines for a file, written (TERM.BIN's,
+        bpl     :+                     ;   which may sleep; DBG_WRITE's lines for a file wake the thread: kt_wake)
+        ldx     #$FFFF
+        jsl     TERM_BASE + OFH_ENTRY + TE_DBG
+:       ;  Asleep until a child ends (k_ended wakes the thread on its own record), or, with a terminal down or a Break
         ;  for terminal 0 to say, the next tick (its notices said, the keys looked at).
         ldx     #K_TERMS - 1           ; ((2.13) any terminal down)
         lda     #0

@@ -846,16 +846,18 @@ c_term:
 
 ; --- the groups' tables --------------------------------------------------------------------------------------------
         .rodata
-; Each group's operations (0: none yet: $06-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
+; Each group's operations (0: none yet: $07-$0F), its table, and its interface version (OS_VERSION's; 0 for none).
 grp_n:          .word   9, 15, MEM_OPS, FS_OPS, PROC_OPS                      ; (S12f) $02; (2.10) $00's 9th; (2.12) $01's 12th-14th; (2.13) 15th
                 .word   FNT_OPS                                               ; (2.9) $05, fonts
-                .res    2 * ($10 - $06)
+                .word   DBG_OPS                                               ; (2.14) $06, debug
+                .res    2 * ($10 - $07)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
                 .word   AP_OPS                                                ; (2.15) $15, the OO-AP
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(g_fs), .loword(g_proc)
                 .word   .loword(g_fnt)
-                .res    2 * ($10 - $06)
+                .word   .loword(g_dbg)
+                .res    2 * ($10 - $07)
                 .word   .loword(g_vid), .loword(g_snd)
                 .word   .loword(g_in), .loword(g_tm), .loword(g_sio)
                 .word   .loword(g_ap)
@@ -863,6 +865,7 @@ grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(
         .assert IN_OPEN = $1200 && TM_OPEN = $1300 && SIO_OPEN = $1400, error, "grp_n: S12a's groups at $12-$14"
         .assert VID_INFO = $1000, error, "grp_n: S12b's video at $10"
         .assert FNT_INFO = $0500, error, "grp_n: 2.9's fonts at $05"
+        .assert DBG_WRITE = $0600, error, "grp_n: 2.14's debug at $06"
         .assert SND_INFO = $1100, error, "grp_n: S12c's sound at $11"
 g_sys:          .word   .loword(os_version), .loword(os_exit), .loword(os_time_get), .loword(os_time_set)
                 .word   .loword(os_status), .loword(os_notice), .loword(os_monitor) ; (S8)
@@ -913,6 +916,11 @@ g_ap:           .repeat AP_OPS
                 .endrepeat
         .assert AP_INFO = $1500, error, "grp_n: 2.15's OO-AP at $15"
 FNT_OPS         = (FNT_CACHE & $FF) + 1 ; (2.9) font.s's g_fnt
+DBG_OPS         = (DBG_CONFIG & $FF) + 1 ; (2.14, oodos issue 169) group $06: each operation console.s's dbg_h
+; (g_dbg is the call gate's, read by the dispatch with bank 1's data bank: bank 1's .rodata, by AGENTS.md's rule)
+g_dbg:          .repeat DBG_OPS
+                .word   .loword(dbg_h)
+                .endrepeat
 VID_OPS         = (VID_SCREEN & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD; 2.12: VID_SCREEN)
 SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
 MEM_OPS         = (MEM_INFO & $FF) + 1  ; (S12f) memgrp.s's g_mem
@@ -951,7 +959,8 @@ k_oserr:
 ; (2.14) OS_VERSION's: each group's interface version (os_version's), FARRO's; the gate's tables above stay in bank 1.
 grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, OS_IFACE_PROC ; (3's, 4's 0 without OOFS.BIN)
                 .word   OS_IFACE_FNT
-                .res    2 * ($10 - $06)
+                .word   OS_IFACE_DBG                                          ; (2.14) $06
+                .res    2 * ($10 - $07)
                 .word   OS_IFACE_VID, OS_IFACE_SND
                 .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
                 .word   OS_IFACE_AP                                           ; (2.15) with or without the card

@@ -74,6 +74,10 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned proc_killtree(unsigned id, unsigned *n)` | [`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) | 0, and how many were ended, or the error |
 | `unsigned proc_stdio(struct proc_stdio *b)` | [`$040D PROC_STDIO`](03-function-reference.md#os-040d) | 0, and the streams as they were, or the error; `b->flags` the streams to set |
 | `unsigned proc_outbuf(unsigned size, unsigned *was)` | [`$040E PROC_OUTBUF`](03-function-reference.md#os-040e) | 0, and the size as it was, or the error |
+| `unsigned dbg_write(unsigned level, const char *s)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | `DBG_SENT`, `DBG_FILTERED` or `DBG_DROPPED`; `DBG_FILTERED` for an error too (OODOS 2.14) |
+| `unsigned dbg_level(void)` | [`$0601 DBG_LEVEL`](03-function-reference.md#os-0601) | the highest level sent, or 0: the channel off (or the call refused) (OODOS 2.14) |
+| `void dbg_printf(unsigned level, const char *fmt, ...)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | nothing; formats into a static buffer of `DBG_LINE` + 2 bytes, as `vsnprintf` does, only if `level` passes `dbg_level()` (OODOS 2.14) |
+| `unsigned dbg_config(struct dbg_config *b)` | [`$0602 DBG_CONFIG`](03-function-reference.md#os-0602) | 0, or the error; `b->len` set for you (OODOS 2.14) |
 | `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error; the card's first screen mode |
 | `unsigned vid_openm(unsigned mode)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error; `mode` an index into the card's list, or `VSM_CURRENT` (OODOS 2.12) |

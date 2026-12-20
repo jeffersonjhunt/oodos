@@ -604,6 +604,51 @@ unsigned fnt_cache(unsigned kb, unsigned *was)
     return osl_a(FNT_CACHE, kb, was);
 }
 
+/* ---- group $06, debug (OODOS 2.14, the debug channel) ---- */
+
+/* DBG_WRITE's A; DBG_FILTERED for an error (a level out of range, or no group $06: E_NOFUNC), as nothing was sent. */
+unsigned dbg_write(unsigned level, const char *s)
+{
+    unsigned long p = (unsigned long)s;
+    struct os_regs r;
+
+    if (os_call(DBG_WRITE, (unsigned)p, ((unsigned)(p >> 16) & 0xFFu) | ((level & 0xFFu) << 8), &r))
+        return DBG_FILTERED;
+    return r.a;
+}
+
+unsigned dbg_level(void)
+{
+    struct os_regs r;
+
+    if (os_call(DBG_LEVEL, 0, 0, &r))
+        return 0;
+    return r.a;
+}
+
+/* Formatted only if the level passes the filter: a line filtered out costs one call. The line in a buffer of its own,
+ * not on the stack (a program's stack is small): DBG_LINE characters and one for the ~ DBG_WRITE puts at a cut. */
+#include <stdarg.h>
+#include <stdio.h>
+void dbg_printf(unsigned level, const char *fmt, ...)
+{
+    static char line[DBG_LINE + 2];
+    va_list ap;
+
+    if (level == 0 || level > dbg_level())
+        return;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    dbg_write(level, line);
+}
+
+unsigned dbg_config(struct dbg_config *b)
+{
+    b->len = sizeof *b;
+    return osl_ptr(DBG_CONFIG, b, 0);
+}
+
 unsigned vid_info(struct vid_info *b)
 {
     return osl_ptr(VID_INFO, b, 0);

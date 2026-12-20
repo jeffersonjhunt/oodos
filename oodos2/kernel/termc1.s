@@ -766,6 +766,8 @@ c1_cells:
         stz     c1_stop
         jsr     c1_me
         sta     c1_who
+        lda     #$80                   ; (2.14, oodos issue 169) the debug channel's lines on COM1 inside the APC string
+        tsb     dg_c1fs                ;   while a program's cells are COM1's (term.s's dg_c1fs; cleared by c1_end)
         A16
         ldy     #CCB_COL
         lda     [cw_p],y
@@ -1320,6 +1322,7 @@ c1_end:
         bne     @own
         stz     c1_who
         lda     #$80
+        trb     dg_c1fs                ; ((2.14, oodos issue 169) the debug channel's lines on COM1 plain again)
         sta     c1_inv
         ldy     #0
 @byte:  lda     s_reset,y

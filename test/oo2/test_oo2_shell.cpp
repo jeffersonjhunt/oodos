@@ -258,7 +258,7 @@ namespace
         return TITLE + "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 17\r\n"
+               "OOShell 18\r\n"
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     6      $10 Video      4\r\n"
@@ -266,7 +266,8 @@ namespace
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"
-               "  $05 Fonts      1      $15 OO-AP      1\r\n"; // ((2.15, oodos issue 13) $15: OOShell 17)
+               "  $05 Fonts      1      $15 OO-AP      1\r\n"
+               "  $06 Debug      1\r\n"; // ((2.15, oodos issue 13) $15: OOShell 17; (2.14, oodos#169) $06: OOShell 18)
     }
 
     /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".
@@ -1238,7 +1239,8 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
     Shell m;
     const std::string more = "-- more: a key goes on, ^C ends it --";
     // Alone, on the console (oodos#45): the contents, its title and straight on, the topics by chapter in two
-    // columns, the commands' names in four; then the books on one line. One screen: no stop.
+    // columns, the commands' names in five (oodos#169: four ran past COM1's 24 rows); then the books on one line. One
+    // screen: no stop.
     std::string o = m.com1("HELP -T");
     CHECK(o.find(more) == std::string::npos);
     CHECK(has(o, "\r\nOODOS: the topics and commands of the User's Guide\r\nTopics\r\n  1. Starting\r\n"));

@@ -9,8 +9,8 @@
  * The card is dflatcard.img: the shell, DFDEMO.816 and DFEDIT.816 in SYSTEM:/System/Commands, SYSTEM:/Docs/hello.txt,
  * SYSTEM:/Docs/tabs.txt (640 lines with tabs), SYSTEM:/Docs/lines.txt (200 lines), SYSTEM:/Docs/Notes/inner.txt,
  * Compare's files in SYSTEM:/Docs/Cmp and files at EDIT's size limit in SYSTEM:/Docs/Size, and WORK.OOF in the FAT
- * root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (inside ESC _ and
- * ESC \, which the screen drops). (OODOS 2.12, oodos#94) A D-Flat program's screen is the terminal's second screen
+ * root, a volume with away.txt. Each demo says "NAME: at text=N" on COM1 once its screen is up (to 2.13 inside
+ * ESC _ and ESC \, which the screen drops; from 2.14 a debug line, DBG_WRITE at DBG_INFO, which COM1 gets marked). (OODOS 2.12, oodos#94) A D-Flat program's screen is the terminal's second screen
  * (ESC [ ? 1049 h): the surface layer 0 shows then, its MAP the kernel's K_H_ALT or K_H_ALT2, whose bytes are the
  * cells (a character, then an attribute, the terminal's columns a row, layer 0's registers' size), read by the test API.
  */

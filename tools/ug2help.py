@@ -9,7 +9,7 @@ The pages (mkhelp.py's text: "<name>", "[=]" words, the title, the text; links "
 
   - contents, the book's first page, laid out as HELP's index (oodos#45): "Topics", then each chapter (a link if it
     has a page of its own) with its topics' short titles (before any ':') in two columns, as links; then
-    "Commands", every command's name in four columns, filled down, as text (HELP name shows one). Only the topics
+    "Commands", every command's name in five columns, filled down, as text (HELP name shows one). Only the topics
     are links, so the commands never count against a page's 50. A short title too long for its column puts its
     chapter's topics one a line.
   - A page for each command, each entry of chapter 3 ("### NAME: what"): named NAME, found by NAME, titled by its
@@ -399,8 +399,9 @@ class Book:
 
     def contents(self):
         """The book's first page, laid out as the viewer's index: the topics by chapter, two columns, as links (a
-        chapter with a page of its own a link too); then every command's name, four columns filled down, as text.
-        Only the topics are links, so the commands never count against a page's 50 (mkhelp.py's MAX_LINKS)."""
+        chapter with a page of its own a link too); then every command's name, five columns filled down (oodos#169:
+        four took a row past COM1's 24 with DEBUG), as text. Only the topics are links, so the commands never count
+        against a page's 50 (mkhelp.py's MAX_LINKS)."""
         body = ["Topics"]
         topics = [p for p in self.pages if not p.get("command")]
         for ch in sorted({p["name"].split("-")[0] for p in topics}, key=lambda c: int(c[1:])):
@@ -412,7 +413,7 @@ class Book:
             body += columns(cells, 5, 36, 2)
         body.append("")
         body.append("Commands (HELP name shows one)")
-        body += columns([(name, name) for name, _ in self.commands], 2, 13, 4)
+        body += columns([(name, name) for name, _ in self.commands], 2, 13, 5)
         return {"name": "contents", "title": "OODOS: the topics and commands of the User's Guide",
                 "words": ["CONTENTS"], "lines": body}
 

@@ -611,17 +611,20 @@ fh_go:  sta     of_args + OFA_A
 ; operation (the function's low byte), A the block's address in the kernel's bank (OS_BANK). Carry clear: done, A
 ; and X the call's results (of_args's OFA_RA, OFA_RX); carry set: A the error (E_NOTFOUND with no file calls: no
 ; handle can be open). A16 XY16 in and out; A, X and Y changed.
+; (2.14, oodos issue 169) kt_okc: the same for TERM.BIN, by JSL, its block in the bank Y names (its own).
 ofs_kcall:
         .a16
         .i16
-        jsr     fk_take                ; (P6c: under the FLOAD lock, for each read alone: fload.s)
+        ldy     #OS_BANK
+okc_y:  jsr     fk_take                ; (P6c: under the FLOAD lock, for each read alone: fload.s)
         jsr     okc_go
         jmp     fk_drop
+kt_okc: jsr     okc_y
+        rtl
 okc_go: sta     of_args + OFA_A
         sta     of_args + OFA_PTR
         stx     of_args + OFA_OP
-        lda     #OS_BANK
-        sta     of_args + OFA_PTR + 2
+        sty     of_args + OFA_PTR + 2
         lda     K_CUR
         sta     of_args + OFA_PROC
         lda     #^k_procs

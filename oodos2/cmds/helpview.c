@@ -1614,11 +1614,11 @@ static int capital(unsigned b, unsigned p)
 }
 
 /* The right pane's items for book b: its topics by their short titles, two columns; then the pages named by a word
- * in capitals, four columns. The system's book's first page, its contents, isn't one: the pane is its contents
- * (oodos#45); another book's is, as "Contents". */
+ * in capitals, four columns (the system's commands five, from OODOS 2.14). The system's book's first page, its
+ * contents, isn't one: the pane is its contents (oodos#45); another book's is, as "Contents". */
 static void build_book(unsigned b)
 {
-    unsigned p, n, nt = 0, ng = 0, rows, i = 0, v = 0, skip_p = is_sys(b) ? books[b].start : 0xFFFFu;
+    unsigned p, n, nt = 0, ng = 0, rows, cols, gap, i = 0, v = 0, skip_p = is_sys(b) ? books[b].start : 0xFFFFu;
     const char *t;
 
     if (!load(b))
@@ -1648,12 +1648,14 @@ static void build_book(unsigned b)
     if (ng) {
         head2 = v++;
         head2_text = is_sys(b) ? "Commands" : "Keywords";
-        rows = (ng + 3) / 4;
+        cols = is_sys(b) ? 5u : 4u;             /* (oodos#169: the commands five, 11 apart; four took 9 rows) */
+        gap = is_sys(b) ? 11u : 13u;
+        rows = (ng + cols - 1) / cols;
         for (p = 0, i = 0; p < books[b].pages; p++) {
             if (!capital(b, p))
                 continue;
             t = name_of(b, p, &n);
-            add_item(b, p, t, n, 12, 25 + 13 * (i / rows), v + i % rows);
+            add_item(b, p, t, n, gap - 1, 25 + gap * (i / rows), v + i % rows);
             i++;
         }
         v += rows + 1;

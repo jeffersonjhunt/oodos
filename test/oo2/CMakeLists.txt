@@ -358,6 +358,8 @@ oo2_c816(LINES "${PROGS_DIR}/lines.c")
 oo2_c816(ECHO "${PROGS_DIR}/echo.c")
 # (2.11, oodos issue 91) TERMT.816: the console's escape codes, test_oo2_call's.
 oo2_c816(TERMT "${PROGS_DIR}/termt.c")
+# (2.14, oodos issue 169) DBGT.816: the debug channel, test_oo2_debug's.
+oo2_c816(DBGT "${PROGS_DIR}/dbgt.c")
 # (P6c) CARDW.816: the video and sound cards' calls by a script (their locks, replies and loads asleep, the bell during
 # a load), test_oo2_wait's.
 oo2_c816(CARDW "${PROGS_DIR}/cardw.c")
@@ -425,7 +427,9 @@ oo2_c816(FONTS "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/fonts.c" -st
 oo2_c816(CARDS "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/cards.c" -stack ${SHELL_STACK})
 # (OODOS 2.12, oodos issue 121) MODE, the console's screen mode.
 oo2_c816(MODE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mode.c" -stack ${SHELL_STACK})
-set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE)
+# (OODOS 2.14, oodos issue 169) DEBUG, the debug channel's setting.
+oo2_c816(DEBUG "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/debug.c" -stack ${SHELL_STACK})
+set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG)
 # OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
 file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
 set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
@@ -449,7 +453,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ATTR FNTT TERMT APT ${CMDS})
+          ECHO CARDW STDT ATTR FNTT TERMT DBGT APT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 # (OODOS 2.9, the font manager) /System/Fonts, as oodos2/Makefile's card has it: oodos2/fonts/card.txt's fonts, each
@@ -550,7 +554,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel, (2.11) TERM.BIN and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT, (2.14) DBGT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816, the bundle TOOL.APP (ASM.816 as its COMMAND.816) and
 #                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
@@ -559,6 +563,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   nosys.img     BOOT.BIN, TERM.BIN and OOFS.BIN, no SYSTEM.OOF
 #   cpmcard.img   S9's: the shell, the default Startup, FSTEST in /System/Commands, and the CP/M images in the FAT
 #                 root
+#   dbgcard.img   (2.14, oodos issue 169) test_oo2_debug's: the shell, DBGT in /System/Commands, and progs/dbgstart.txt
+#                 as /System/Startup, which sets the debug channel to COM1 at trace
 #   apcard.img    (OODOS 2.15) test_oo2_ooap's: the shell, the default Startup, APT in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
@@ -578,7 +584,8 @@ list(APPEND SYSCARD_DEPS "${OODOS_HLP}")
 list(APPEND SYSCARD_ARGS --fonts "${FONTS_BUILD}")    # (every card's, as the card make -C oodos2 card makes)
 list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/fonts.made")
 set(PROGCARD_ARGS)
-foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT TERMT)
+foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT TERMT
+          DBGT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
@@ -646,9 +653,17 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/FSTEST.816" ${CPM_IMAGE_FILES}
     COMMENT "S9's card: the shell, FSTEST, the CP/M images"
     VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --startup "${PROGS_DIR}/dbgstart.txt"
+            --command "DBGT.816=${PROGS_BUILD}/DBGT.816" "${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/DBGT.816" "${PROGS_DIR}/dbgstart.txt"
+    COMMENT "(2.14) the debug channel's card: DEBUG COM1 TRACE in its Startup"
+    VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
@@ -864,6 +879,10 @@ set_source_files_properties("${DFLAT_DIR}/undo.c" PROPERTIES COMPILE_DEFINITIONS
 target_sources(test_oo2_dflat PRIVATE "${DFLAT_DIR}/compare.c")
 set_source_files_properties("${DFLAT_DIR}/compare.c" PROPERTIES COMPILE_DEFINITIONS COMPARE_HOST
                             INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host") # (test_oo2_dflat's)
+
+# (OODOS 2.14, oodos issue 169) test_oo2_debug: the debug channel, group $06: DBGT.816's lines on COM1, COM2 and in a
+# file, DEBUG's settings, drops counted, the marked form while COM1 is full-screen, and dbgcard.img's Startup.
+oo2_progtest(oo2_debug OODOS_DBGCARD="${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img")
 
 # (OODOS 2.13, oodos issue 158) test_oo2_vterm: the main screen's virtual terminals, Ctrl+Alt+F1 to F4 on the USB
 # keyboard, on progcard.img (LINES, VIDT) and dflatcard.img (EDIT, HELP).

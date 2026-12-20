@@ -86,6 +86,9 @@
 #define FNT_CONSOLE     0x0504u /*   the console's font, told and set */
 #define FNT_FORGET      0x0505u /*   drop a family's unused copies, so the next open reads its file */
 #define FNT_CACHE       0x0506u /*   the cache's budget in KB, told and set */
+#define DBG_WRITE       0x0600u /* (OODOS 2.14) a debug line, or lines, at a level; DBG_SENT, DBG_FILTERED, DBG_DROPPED */
+#define DBG_LEVEL       0x0601u /*   the level filter: 0 off, else the highest level sent */
+#define DBG_CONFIG      0x0602u /*   where the lines go, the level and the file, told and set, by a struct dbg_config */
 /* The device groups (S12, D10): each device opened, owned by its process, put back at its close or its end. */
 #define VID_INFO        0x1000u /* the card and who holds the display, into a struct vid_info */
 #define VID_OPEN        0x1001u /* take the display (exclusive: E_BUSY if it is held); (interface 4) A the screen mode */
@@ -137,7 +140,7 @@
 #define AP_CLOSE        0x1502u /* give it back, reset and cleared */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
-#define OS_GROUPS       0x16u   /* groups $00-$15: those with no functions yet have version 0 ($06-$0F); ($15 from
+#define OS_GROUPS       0x16u   /* groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15 from
                                    OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14) */
 #define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
                                    6: OS_CARDS, 2.10 */
@@ -150,6 +153,7 @@
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
+#define OS_IFACE_DBG    1u      /* group $06's, debug (OODOS 2.14) */
 #define OS_IFACE_VID    4u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
                                    VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12) */
 #define OS_IFACE_SND    3u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
@@ -534,6 +538,36 @@ struct fnt_held {               /* FNT_HELD: len and index set first */
     uint8_t width, height;      /* out: its cell */
     uint8_t users, flags;       /* out: the programs that have it open; FHF_ */
     char name[32];              /* out: its family or path, cut to 31 characters */
+};
+
+/* Group $06, debug (OODOS 2.14, the debug channel). A program's lines, each with a level, sent where the shell's DEBUG
+ * says (COM1, COM2, a file, or nowhere), whatever terminal the program has. A line is DBG_LINE characters at most (a
+ * longer one cut, ~ at the cut). On COM1 and COM2 it is marked (ESC _ d ; L ; ID ESC \), then its level's letter and
+ * colour; in a file, its letter and a space, with no escape codes. A line with no room is dropped, never waited
+ * for, and counted. The block is os.inc's, byte for byte. */
+#define DBG_ERROR       1u      /* the levels: E, red */
+#define DBG_WARN        2u      /*   W, yellow */
+#define DBG_INFO        3u      /*   I, the terminal's own colour (the level sent with nothing set) */
+#define DBG_DEBUG       4u      /*   D, cyan */
+#define DBG_TRACE       5u      /*   T, dim */
+#define DBG_LINE        160u    /* a line's characters at most */
+#define DBG_SENT        0u      /* DBG_WRITE's: every line sent */
+#define DBG_FILTERED    1u      /*   none: the level above the filter, or DEBUG OFF */
+#define DBG_DROPPED     2u      /*   a line or more dropped for want of room */
+#define DBG_OFF         0u      /* where the lines go: nowhere */
+#define DBG_COM1        1u      /*   COM1, marked (the setting at the start: COM1, DBG_INFO) */
+#define DBG_COM2        2u      /*   COM2, 115,200 baud 8-N-1, OODOS's meanwhile */
+#define DBG_FILE        3u      /*   appended to a file */
+#define DBG_ASK         0xFFFFu /*   only told */
+#define DBG_PATH_MAX    255u    /* the file's path's characters at most */
+struct dbg_config {             /* DBG_CONFIG */
+    uint16_t len;               /* 16 */
+    uint16_t dest;              /* in: DBG_ASK, or DBG_OFF to DBG_FILE; out: where the lines go */
+    uint16_t level;             /* in: 1-5 (not read for DBG_OFF); out: the level filter */
+    char *path;                 /* in, DBG_FILE: a full path (0: the one before); DBG_ASK: 0, or DBG_PATH_MAX + 1 bytes */
+    uint16_t dropped;           /* out: lines dropped since the setting (held at 0xFFFF) */
+    uint16_t why;               /* out: why the file stopped (its lines then go to COM1): 0, or the error */
+    uint16_t res;               /* reserved, 0 */
 };
 
 /* The device groups (S12): a device is opened by a program, which owns it until it closes it or ends; then OODOS puts
@@ -992,6 +1026,14 @@ unsigned fnt_held(struct fnt_held *b);          /* b->len and b->index set first
 unsigned fnt_console(unsigned font, unsigned *was); /* font 0xFFFF: only told */
 unsigned fnt_forget(const char *name);          /* E_BUSY: a copy is in use (it stays) */
 unsigned fnt_cache(unsigned kb, unsigned *was); /* kb 0xFFFF: only told */
+
+/* Group $06, debug (OODOS 2.14). dbg_printf formats only if the level passes the filter (dbg_level first), into a
+ * line of DBG_LINE characters at most. dbg_write returns DBG_WRITE's: DBG_SENT, DBG_FILTERED (also for a bad level,
+ * or an OODOS before 2.14) or DBG_DROPPED. */
+unsigned dbg_write(unsigned level, const char *s);
+unsigned dbg_level(void);                       /* 0: off (or an OODOS before 2.14) */
+void dbg_printf(unsigned level, const char *fmt, ...);
+unsigned dbg_config(struct dbg_config *b);      /* b->len set for you; dest DBG_ASK to be told */
 
 /* Group $10, video (S12b). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned vid_info(struct vid_info *b);          /* b->len set first */
