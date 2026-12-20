@@ -1,0 +1,2 @@
+; Startup: (OODOS 2.14, oodos issue 169) test_oo2_debug's card: the debug channel to COM1, every level sent.
+DEBUG COM1 TRACE

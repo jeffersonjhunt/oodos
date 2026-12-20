@@ -23,6 +23,7 @@
 ; from the page allocator.
 
         .include "kernel.inc"
+        .macpack longbranch
 
         .import __TBSS_RUN__, __TBSS_SIZE__
 
@@ -66,11 +67,13 @@ ATTR_KEY        = $34                  ;   second slice: 1 black, 3 cyan, 4 red)
         jml     f:te_show              ; +60: (2.13, oodos issue 158)
         jml     f:te_open              ; +64
         jml     f:te_close             ; +68
-        .res    OFH_SIZE - 72, 0       ; +72: reserved
+        jml     f:te_dbg               ; +72: (2.14, oodos issue 169)
+        .res    OFH_SIZE - 76, 0       ; +76: reserved
         .assert TE_INIT = 0 && TE_PUTC = 4 && TE_WRITE = 8 && TE_CLS = 12 && TE_RUN = 16 && TE_FORGET = 20, error, "TE_"
         .assert TE_RESET = 24 && TE_SIZE = 28 && TE_CELLS = 32 && TE_PTR = 36, error, "TE_RESET"
         .assert TE_PSHAPE = 40, error, "TE_PSHAPE"
         .assert TE_SHOW = 44 && TE_OPEN = 48 && TE_CLOSE = 52, error, "TE_SHOW"
+        .assert TE_DBG = 56, error, "TE_DBG"
 
         .segment "TBSS"
 t_ch:           .res    1              ; t_feed's byte
@@ -192,7 +195,7 @@ m_cells:        .res    3              ;   its cells' aperture address,
 m_ncol:         .res    2              ;   its size
 m_nrow:         .res    2
 t_asv:          .res    5              ;   and the cursor's place and colours (as ESC 7's t_sv)
-t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say: COM1's),
+t_apc:          .res    1              ;   bit 7: the string is ESC _'s (D-Flat's dfp_say to 2.13: COM1's),
 p_on:           .res    1              ; (CON_POINTER) the pointer's shape (CPS_), 0 none
 p_ctl:          .res    1              ;   CTRL's sprites bit while it is shown
 p_x:            .res    2              ;   its place in pixels
@@ -400,6 +403,10 @@ te_init:
         jsr     t_unsave
         jsr     sb_init
         jsr     scr_show
+        lda     #DBG_COM1              ; (2.14, oodos issue 169) the debug channel's setting at the start: COM1, info
+        sta     dg_dest
+        lda     #DBG_INFO
+        sta     dg_lvl
         jmp     te_ret
 
 ; te_putc: A (8 bits) on the screen (t_feed), the cursor's cell moving with it.
@@ -413,7 +420,7 @@ te_putc:
 ; te_write: X characters at [cw_p] (the kernel's direct page's: console.s's cw_copy) on the screen (t_feed), the
 ; cursor's cell moving with them. (2.13, oodos issue 132; oodos issue 95) Each byte's flag in t_c1x, for cw_copy:
 ; bit 7 if it is of an ESC _ string, which the screen reads and drops: a program's word to COM1, the debugging
-; terminal (D-Flat's dfp_say), sent there whole, from its ESC to its ESC \, while the rest of the line is the screen's
+; terminal (D-Flat's dfp_say to 2.13; from 2.14 it writes DBG_WRITE's lines), sent there whole, from its ESC to its ESC \, while the rest of the line is the screen's
 ; alone.
 te_write:
         TENTER
@@ -4932,3 +4939,1072 @@ p_hour:         .byte   PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, 
                 .byte   PK, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PW, PK
                 .byte   PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK, PK
 P_HOUR_SIZE     = * - p_hour
+
+; --- (2.14, oodos issue 169; the design: the oocs wiki's "oodos-debug-channel") the debug channel, group $06 ---------
+; DBG_WRITE's lines, DBG_LEVEL and DBG_CONFIG (console.s's dbg_h calls TE_DBG with X the function), and the kernel's
+; thread's writing of a file's (sys_start calls TE_DBG with X $FFFF). Where the lines go, and the level filter, are
+; the whole system's: dg_dest and dg_lvl, set by DBG_CONFIG (the shell's DEBUG), COM1 and DBG_INFO at the start.
+;
+; A line is made whole in dg_ob, in its destination's form (dg_form), then put whole or not at all:
+;   COM1:  CR LF, the marker ESC _ d ; L ; ID ESC \ (L the level's letter, ID the writer's process ID), L and a space,
+;          the level's colour (ESC [ 31 m and the rest; none for info), the text, ESC [ 0 m (not for info), CR LF.
+;          Into the debug ring (console.s's dr_rb, DR_RING bytes), its length first; COM1's handler sends it once
+;          COM1's own ring is empty, whole once begun, and leaves out the CR LF if COM1 is at a line's start already
+;          (console.s's c1_fill). While a full-screen program has COM1's terminal (dg_c1fs, oodos issue 159's to set),
+;          the line goes all inside the APC string, ESC _ d ; L ; ID ; text ESC \, so the program's screen is kept.
+;   COM2:  as COM1's, without the CR LF in front, straight into COM2's transmit ring (serial.s's so_tb), which its
+;          handler empties at 115,200 baud: COM2 is OODOS's meanwhile (so_own OWN_KERNEL, so SIO_OPEN is E_BUSY).
+;   FILE:  L, a space, the text, CR LF; into the debug ring, which the kernel's thread empties into the file (df_),
+;          opened to append, written and closed each time, so nothing is open across a card change; the program
+;          writing never waits for the card. A file that can't be written (a full volume, a card write-protected,
+;          taken out or changed): the lines go to COM1 from then on, the kernel says so on COM1 and the screen, and
+;          DBG_CONFIG's DCB_WHY says why.
+; In a file and inside an APC string the text's escape codes and control characters (a TAB kept) are left out; on a
+; terminal they are passed on. A line that doesn't fit is dropped, never waited for (the program being watched keeps
+; its timing): counted (dg_drop, since the setting; dg_pend, not yet said), and the next line that fits is preceded by
+; a warning line, W -- N debug lines dropped.
+;
+; DBG_WRITE and DBG_CONFIG run in the caller's call, the kernel lock held, never asleep; the file's writing runs in
+; the kernel's thread and sleeps, so the two keep their own variables (dg_, df_). The ring has one writer (dg_copy,
+; under the kernel lock) and one reader at a time (COM1's handler, or the thread), as dr_to says: a ring holding
+; lines for one destination takes no lines for another until it is empty.
+
+DF_COM1         = 0                    ; dg_form: COM1's, marked and coloured,
+DF_COM2         = 1                    ;   COM2's (no CR LF in front),
+DF_APC          = 2                    ;   COM1's while a full-screen program has it: all inside ESC _ ... ESC \,
+DF_FILE         = 3                    ;   a file's (DF_APC and up: the text's escape codes left out)
+DG_ROOM        = 192                  ; an entry's bytes at most: its length, then COM1's longest line (186)
+        .assert DG_ROOM < 256 && 1 + 2 + 11 + 2 + 5 + DBG_LINE + 4 + 2 <= DG_ROOM, error, "DG_ROOM"
+
+        .segment "TBSS"
+dg_dest:        .res    1              ; where the lines go: DBG_OFF, DBG_COM1, DBG_COM2 or DBG_FILE
+dg_lvl:         .res    1              ; the level filter: the highest level sent
+dg_drop:        .res    2              ; the lines dropped since the setting (held at $FFFF)
+dg_pend:        .res    2              ;   those not yet said by a warning line
+dg_why:         .res    2              ; why the file stopped: 0, or the error
+dg_c1fs:        .res    1              ; bit 7: a full-screen program has COM1's terminal (oodos issue 159)
+dg_path:        .res    DBG_PATH_MAX + 1 ; the file's path
+; the caller's (DBG_WRITE, DBG_CONFIG)
+dg_a:           .res    2              ; the caller's A and Y
+dg_y:           .res    2
+dg_lv:          .res    1              ; the line's level
+dg_form:        .res    1              ; DF_
+dg_strip:       .res    1              ; bit 7: the text's escape codes left out (DF_APC, DF_FILE)
+dg_res:         .res    2              ; DBG_WRITE's A
+dg_si:          .res    2              ; the string's next byte
+dg_last:        .res    1              ; bit 7: its last line read
+dg_any:         .res    1              ; bit 7: a line put
+dg_pid:         .res    1              ; the writer's process ID
+dg_tn:          .res    2              ; the line's text: its bytes,
+dg_txt:         .res    DBG_LINE       ;   and they
+dg_on:          .res    2              ; dg_ob's bytes,
+dg_k:           .res    2              ;   its entries (1, or 2 with the warning line),
+dg_e:           .res    2              ;   the entry being made's first byte
+dg_ob:          .res    2 * DG_ROOM   ; the entries: the warning line's, then the line's, each its length then its bytes
+dg_cl:          .res    1              ; dg_body's: the level,
+dg_cp:          .res    1              ;   the process ID,
+dg_isw:         .res    1              ;   bit 7: the warning line's text
+dg_n:           .res    2              ; dg_dec's number,
+dg_d:           .res    1              ;   its digit,
+dg_z:           .res    1              ;   bit 7: a digit said
+dg_h:           .res    2              ; dg_copy's: the ring's head
+dg_l:           .res    1              ;   an entry's bytes left
+dg_qry:         .res    2              ; DBG_CONFIG's: bit 15, only told (DBG_ASK),
+dg_nd:          .res    2              ;   the destination,
+dg_nl:          .res    2              ;   the level,
+dg_pp:          .res    4              ;   the path's pointer,
+dg_np:          .res    DBG_PATH_MAX + 1 ;  and the path
+; the kernel's thread's (the file)
+df_path:        .res    DBG_PATH_MAX + 1 ; the file's path, for this pass
+df_buf:         .res    DR_RING        ; the lines gathered, their length bytes left out
+df_n:           .res    2              ;   their bytes
+df_hd:          .res    2              ; the ring's head at the gathering
+df_t:           .res    2              ;   and its tail once they are written
+df_l:           .res    1              ; an entry's bytes left
+df_h:           .res    2              ; the file's handle
+df_err:         .res    2              ; the error
+df_op:          .res    OPB_SIZE       ; FS_OPEN's block
+df_rw:          .res    RWB_SIZE       ; FS_WRITE's
+
+        .segment "TCODE"
+        .a8
+        .i16
+
+; te_dbg: X a function of group $06: its handler (A and Y the caller's; A and the carry back, A16 XY16 in and out);
+; X $FFFF: the kernel's thread's (df_go: every register and the flags kept).
+te_dbg:
+        cpx     #$FFFF
+        bne     :+
+        jmp     df_go
+:       .a16
+        phb
+        phk
+        plb
+        sta     dg_a
+        sty     dg_y
+        txa
+        sep     #$20
+        .a8
+        cmp     #<DBG_LEVEL
+        beq     @lev
+        bcs     @cfg
+        jsr     dg_write
+        bra     @ret
+@lev:   jsr     dg_level
+        bra     @ret
+@cfg:   jsr     dg_config
+@ret:   .a16                           ; (each back A16: the result in A and the carry)
+        plb
+        rtl
+        .a8
+        .assert DBG_WRITE = $0600 && DBG_LEVEL = $0601 && DBG_CONFIG = $0602, error, "te_dbg: group $06's order"
+
+; dg_level: DBG_LEVEL: A the level filter, 0 if off. A8 in; A16 out, carry clear.
+dg_level:
+        .a8
+        lda     dg_dest
+        beq     :+
+        lda     dg_lvl
+:       rep     #$20
+        .a16
+        and     #$00FF
+        clc
+        rts
+        .a8
+
+; dg_write: DBG_WRITE: the string at dg_a, bank dg_y, a line a LF, at level dg_y's high byte. A8 in; A16 out: A
+; DBG_SENT, DBG_FILTERED or DBG_DROPPED, carry clear; or E_BADARG, carry set.
+dg_write:
+        .a8
+        lda     dg_y + 1
+        beq     @bad
+        cmp     #DBG_TRACE + 1
+        bcs     @bad
+        sta     dg_lv
+        lda     dg_dest
+        beq     @filt
+        lda     dg_lvl
+        cmp     dg_lv
+        bcc     @filt
+        jsr     dg_mkform
+        A16
+        lda     dg_a
+        sta     cw_p
+        lda     dg_y
+        and     #$00FF
+        sta     cw_p + 2
+        stz     dg_res
+        stz     dg_si
+        lda     f:K_CUR                ; the writer's process ID
+        tax
+        A8
+        lda     f:PR_ID + OS_BANK * $10000,x
+        sta     dg_pid
+        stz     dg_any
+        lda     [cw_p]
+        beq     @done                  ; (an empty string: nothing)
+@line:  jsr     dg_text
+        jsr     dg_put
+        bit     dg_last
+        bpl     @line
+        bit     dg_any
+        bpl     @done
+        jsr     dg_kick
+@done:  A16
+        lda     dg_res
+        clc
+        rts
+@filt:  A16
+        lda     #DBG_FILTERED
+        clc
+        rts
+@bad:   A16
+        lda     #E_BADARG
+        sec
+        rts
+        .a8
+
+; dg_mkform: dg_form and dg_strip, for dg_dest (not DBG_OFF). A8; A changed.
+dg_mkform:
+        .a8
+        lda     dg_dest
+        cmp     #DBG_FILE
+        beq     @set                   ; (DF_FILE)
+        cmp     #DBG_COM2
+        bne     @com1
+        lda     #DF_COM2
+        bra     @set
+@com1:  lda     #DF_COM1
+        bit     dg_c1fs
+        bpl     @set
+        lda     #DF_APC
+@set:   sta     dg_form
+        cmp     #DF_APC
+        ror     a                      ; (carry: DF_APC or DF_FILE, to bit 7)
+        sta     dg_strip
+        rts
+        .assert DF_FILE = DBG_FILE, error, "dg_mkform: DF_FILE"
+
+; dg_text: the string's next line, from dg_si, into dg_txt (dg_tn bytes): to its LF or its end, CRs left out, cut at
+; DBG_LINE with ~ at the cut; with dg_strip, escape codes and control characters but TAB left out. dg_si past it,
+; dg_last bit 7 if the string ends with it. A8 XY16; A, X and Y changed.
+dg_text:
+        .a8
+        ldy     dg_si
+        ldx     #0
+        stz     dg_last
+@c:     lda     [cw_p],y
+        beq     @z
+        iny
+        cmp     #$0A
+        beq     @lf
+        cmp     #$0D
+        beq     @c
+        cmp     #$20
+        bcs     @keep
+        cmp     #$09
+        beq     @keep
+        bit     dg_strip
+        bpl     @keep
+        cmp     #$1B
+        bne     @c                     ; another control character: left out
+        lda     [cw_p],y               ; ESC: it and the byte after left out; ESC [ to its final byte
+        beq     @c
+        cmp     #$0A
+        beq     @c
+        iny
+        cmp     #'['
+        bne     @c
+@csi:   lda     [cw_p],y
+        beq     @c
+        cmp     #$0A
+        beq     @c
+        iny
+        cmp     #$40
+        bcc     @csi
+        bra     @c
+@keep:  cpx     #DBG_LINE
+        bcs     @over
+        sta     dg_txt,x
+        inx
+        bra     @c
+@over:  lda     #'~'
+        sta     dg_txt + DBG_LINE - 1
+        bra     @c
+@lf:    lda     [cw_p],y
+        bne     @end
+@z:     lda     #$80
+        sta     dg_last
+@end:   stx     dg_tn
+        sty     dg_si
+        rts
+
+; dg_put: the line (dg_txt, at dg_lv, by dg_pid), preceded by the warning line if lines were dropped, made in dg_ob
+; and put where it goes, whole; or, with no room, dropped and counted (dg_res DBG_DROPPED). A8 XY16; A, X, Y changed.
+dg_put:
+        .a8
+        ldx     #0
+        A16
+        stz     dg_k
+        lda     dg_pend
+        A8
+        beq     :+
+        lda     #DBG_WARN              ; the warning line, OODOS's own (ID 1)
+        sta     dg_cl
+        lda     #OWN_KERNEL
+        sta     dg_cp
+        lda     #$80
+        sta     dg_isw
+        jsr     dg_entry
+:       lda     dg_lv
+        sta     dg_cl
+        lda     dg_pid
+        sta     dg_cp
+        stz     dg_isw
+        jsr     dg_entry
+        stx     dg_on
+        jsr     dg_room
+        bcc     @drop
+        jsr     dg_copy
+        A16
+        stz     dg_pend
+        A8
+        lda     #$80
+        sta     dg_any
+        rts
+@drop:  A16
+        inc     dg_pend
+        bne     :+
+        dec     dg_pend
+:       inc     dg_drop
+        bne     :+
+        dec     dg_drop
+:       lda     #DBG_DROPPED
+        sta     dg_res
+        A8
+        rts
+
+; dg_entry: an entry made at dg_ob + X (dg_body's line, its length byte first); X past it, dg_k counted. A8 XY16; A
+; and Y changed.
+dg_entry:
+        .a8
+        stx     dg_e
+        inx
+        jsr     dg_body
+        phx
+        A16
+        inc     dg_k
+        txa
+        clc
+        sbc     dg_e                   ; (X - dg_e - 1: the bytes after the length)
+        ldx     dg_e
+        A8
+        sta     dg_ob,x
+        plx
+        rts
+
+; dg_body: a line's bytes at dg_ob + X in dg_form's form: level dg_cl, process ID dg_cp, its text dg_txt's (dg_tn
+; bytes) or, with dg_isw, the warning's. X past them. A8 XY16; A and Y changed.
+dg_body:
+        .a8
+        lda     dg_form
+        cmp     #DF_FILE
+        beq     @file
+        cmp     #DF_COM1
+        bne     :+
+        ldy     #.loword(s_crlf)       ; COM1's: from a line's start
+        jsr     dg_s
+:       ldy     #.loword(s_mark)       ; ESC _ d ;
+        jsr     dg_s
+        jsr     dg_let
+        lda     #';'
+        jsr     dg_b
+        A16
+        lda     dg_cp
+        and     #$00FF
+        sta     dg_n
+        A8
+        jsr     dg_dec
+        lda     dg_form
+        cmp     #DF_APC
+        beq     @apc
+        ldy     #.loword(s_st)         ; ESC \ ends the marker
+        jsr     dg_s
+        jsr     dg_let
+        lda     #' '
+        jsr     dg_b
+        jsr     dg_col                 ; the level's colour
+        php
+        jsr     dg_tout
+        plp
+        bcc     @crlf
+        ldy     #.loword(s_sgr0)       ; and back, then CR LF (s_sgr0 runs on into s_crlf)
+        jmp     dg_s
+@crlf:  ldy     #.loword(s_crlf)
+        jmp     dg_s
+@apc:   lda     #';'
+        jsr     dg_b
+        jsr     dg_tout
+        ldy     #.loword(s_st)
+        jmp     dg_s
+@file:  jsr     dg_let
+        lda     #' '
+        jsr     dg_b
+        jsr     dg_tout
+        bra     @crlf
+
+; dg_let: dg_cl's letter at dg_ob + X. A8 XY16; A and Y changed; X past it.
+dg_let:
+        .a8
+        A16
+        lda     dg_cl
+        and     #$00FF
+        tay
+        A8
+        lda     dg_lets - 1,y
+        ; (on into dg_b)
+
+; dg_b: A at dg_ob + X, X past it. A8 XY16.
+dg_b:
+        .a8
+        sta     dg_ob,x
+        inx
+        rts
+
+; dg_s: the 0-ended string at Y (this bank) at dg_ob + X. A8 XY16; A and Y changed.
+dg_s:
+        .a8
+:       lda     a:0,y
+        beq     :+
+        jsr     dg_b
+        iny
+        bra     :-
+:       rts
+
+; dg_col: dg_cl's colour (ESC [ n m) at dg_ob + X; carry set if one was (not for DBG_INFO). A8 XY16; A, Y changed.
+dg_col:
+        .a8
+        A16
+        lda     dg_cl
+        and     #$00FF
+        asl     a
+        tay
+        lda     dg_cols - 2,y
+        tay
+        A8
+        beq     :+
+        jsr     dg_s
+        sec
+        rts
+:       clc
+        rts
+
+; dg_tout: the line's text at dg_ob + X: dg_txt's dg_tn bytes, or with dg_isw the warning's, "-- N debug lines
+; dropped" (N dg_pend). A8 XY16; A and Y changed.
+dg_tout:
+        .a8
+        bit     dg_isw
+        bmi     @w
+        ldy     #0
+@t:     cpy     dg_tn
+        bcs     @r
+        lda     dg_txt,y
+        jsr     dg_b
+        iny
+        bra     @t
+@r:     rts
+@w:     ldy     #.loword(s_dd)
+        jsr     dg_s
+        A16
+        lda     dg_pend
+        sta     dg_n
+        A8
+        jsr     dg_dec
+        ldy     #.loword(s_dds)
+        A16
+        lda     dg_pend
+        dec     a
+        A8
+        bne     :+
+        ldy     #.loword(s_dd1)
+:       jmp     dg_s
+
+; dg_dec: dg_n (16 bits) in decimal at dg_ob + X, no leading zeros. A8 XY16; A and Y changed.
+dg_dec:
+        .a8
+        stz     dg_z
+        ldy     #0
+@p:     lda     #'0'
+        sta     dg_d
+        A16
+@s:     lda     dg_n
+        cmp     dg_tens,y
+        bcc     @put
+        sbc     dg_tens,y
+        sta     dg_n
+        A8
+        inc     dg_d
+        A16
+        bra     @s
+@put:   A8
+        lda     dg_d
+        cpy     #8                     ; (the units: always said)
+        beq     @say
+        cmp     #'0'
+        bne     @say
+        bit     dg_z
+        bpl     @next
+@say:   jsr     dg_b
+        lda     #$80
+        sta     dg_z
+@next:  iny
+        iny
+        cpy     #10
+        bcc     @p
+        rts
+
+; dg_room: carry set if dg_ob's entries fit where they go: the debug ring (its lines dg_dest's, or empty: made so),
+; or COM2's ring (their bytes, their length bytes left out). A8 XY16; A changed.
+dg_room:
+        .a8
+        lda     dg_form
+        cmp     #DF_COM2
+        beq     @com2
+        A16
+        lda     f:dr_head
+        cmp     f:dr_tail
+        A8
+        bne     :+
+        lda     dg_dest                ; empty: its lines dg_dest's from now
+        sta     f:dr_to
+:       lda     f:dr_to
+        cmp     dg_dest
+        bne     @no
+        A16
+        lda     #DR_RING
+        clc
+        adc     f:dr_tail
+        sec
+        sbc     f:dr_head
+        cmp     dg_on
+        A8
+        rts
+@com2:  A16
+        lda     #SO_RING
+        clc
+        adc     f:so_tt
+        sec
+        sbc     f:so_th
+        clc
+        adc     dg_k
+        cmp     dg_on
+        A8
+        rts
+@no:    clc
+        rts
+
+; dg_copy: dg_ob's entries where they go (dg_room found room): into the debug ring whole, its head moved once; or
+; their bytes into COM2's ring. A8 XY16; A, X and Y changed.
+dg_copy:
+        .a8
+        ldy     #0
+        lda     dg_form
+        cmp     #DF_COM2
+        beq     @com2
+        A16
+        lda     f:dr_head
+        sta     dg_h
+@r:     cpy     dg_on
+        bcs     @rend
+        lda     dg_h
+        and     #DR_RING - 1
+        tax
+        A8
+        lda     dg_ob,y
+        sta     f:dr_rb,x
+        A16
+        inc     dg_h
+        iny
+        bra     @r
+@rend:  lda     dg_h
+        sta     f:dr_head              ; (one store: the lines there whole for the reader)
+        A8
+        rts
+@com2:  A16
+        lda     f:so_th
+        sta     dg_h
+        A8
+@e:     cpy     dg_on
+        bcs     @cend
+        lda     dg_ob,y                ; an entry's length
+        iny
+        sta     dg_l
+@b:     lda     dg_l
+        beq     @e
+        dec     dg_l
+        A16
+        lda     dg_h
+        and     #SO_RING - 1
+        tax
+        inc     dg_h
+        A8
+        lda     dg_ob,y
+        iny
+        sta     f:so_tb,x
+        bra     @b
+@cend:  A16
+        lda     dg_h
+        sta     f:so_th
+        A8
+        rts
+
+; dg_kick: lines put: COM1's THR-empty interrupt on (if the serial card's handler is there), or COM2's, or the
+; kernel's thread woken for the file. A8 XY16; A, X and Y changed.
+dg_kick:
+        .a8
+        lda     dg_form
+        cmp     #DF_FILE
+        beq     @file
+        cmp     #DF_COM2
+        beq     @com2
+        lda     f:kb_on
+        and     #KB_COM1
+        beq     @r
+        php
+        sei
+        lda     f:c1_ier
+        ora     #UART_IER_THRE
+        sta     f:c1_ier
+        sta     f:COM1 + UART_IER
+        plp
+@r:     rts
+@com2:  php
+        sei
+        lda     f:so_ier
+        ora     #UART_IER_THRE
+        sta     f:so_ier
+        sta     f:COM2 + UART_IER
+        plp
+        rts
+@file:  KCALL   kt_wake
+        rts
+
+; dg_config: DBG_CONFIG: the block (DCB_) at dg_a, bank dg_y. Each argument checked before anything changes. A8 in;
+; A16 out: A 0, carry clear; or the error, carry set.
+dg_config:
+        .a8
+        A16
+        jsr     dg_blk
+        lda     [cw_p]                 ; DCB_LEN
+        cmp     #DCB_SIZE
+        jcc     @bad
+        stz     dg_qry
+        ldy     #DCB_DEST
+        lda     [cw_p],y
+        cmp     #DBG_ASK
+        bne     :+
+        lda     #$8000
+        sta     dg_qry
+        jmp     @out
+:       cmp     #DBG_FILE + 1
+        jcs     @bad
+        sta     dg_nd
+        ldy     #DCB_LEVEL
+        lda     [cw_p],y
+        sta     dg_nl
+        lda     dg_nd
+        beq     @lok                   ; (DBG_OFF: the level isn't read)
+        lda     dg_nl
+        jeq     @bad
+        cmp     #DBG_TRACE + 1
+        jcs     @bad
+@lok:   lda     dg_nd
+        cmp     #DBG_FILE
+        bne     @c2
+        ldy     #DCB_PATH              ; a file: its path, or the one set before
+        lda     [cw_p],y
+        sta     dg_pp
+        iny
+        iny
+        lda     [cw_p],y
+        and     #$00FF
+        sta     dg_pp + 2
+        ora     dg_pp
+        bne     @path
+        A8
+        lda     dg_path
+        A16
+        jeq     @bad
+        lda     #0
+        sta     dg_np
+        bra     @ok
+@path:  lda     dg_pp                  ; copied to dg_np: 1 to DBG_PATH_MAX characters
+        sta     cw_p
+        lda     dg_pp + 2
+        sta     cw_p + 2
+        ldy     #0
+        A8
+:       lda     [cw_p],y
+        sta     dg_np,y
+        beq     :+
+        iny
+        cpy     #DBG_PATH_MAX + 1
+        bcc     :-
+        A16
+        bra     @bad
+:       A16
+        jsr     dg_blk
+        cpy     #0
+        jeq     @bad
+        bra     @ok
+@bad:   lda     #E_BADARG
+        sec
+        rts
+@c2:    cmp     #DBG_COM2              ; COM2: there, and no program's
+        bne     @ok
+        A8
+        lda     dg_dest
+        cmp     #DBG_COM2
+        beq     @ok8
+        lda     f:SER_ID
+        CARD_AT_LEAST SER_ID_V1
+        A16
+        bcc     :+
+        lda     #E_NODEV
+        sec
+        rts
+:       A8
+        lda     f:so_own
+        A16
+        beq     @ok
+        lda     #E_BUSY
+        sec
+        rts
+@ok8:   A16
+@ok:    A8                             ; all checked: the setting made
+        lda     dg_dest
+        cmp     #DBG_COM2
+        bne     :+
+        lda     dg_nd
+        cmp     #DBG_COM2
+        beq     :+
+        KCALL   kt_srel                ; COM2 given back
+:       lda     dg_nd
+        cmp     #DBG_COM2
+        bne     :+
+        cmp     dg_dest
+        beq     :+
+        jsr     dg_com2                ; COM2 taken
+:       lda     dg_nd
+        cmp     #DBG_FILE
+        bne     @set
+        lda     dg_np
+        beq     @set                   ; (the path set before)
+        ldx     #DBG_PATH_MAX
+:       lda     dg_np,x
+        sta     dg_path,x
+        dex
+        bpl     :-
+@set:   lda     dg_nd
+        sta     dg_dest
+        beq     :+
+        lda     dg_nl
+        sta     dg_lvl
+:       A16
+        stz     dg_drop
+        stz     dg_pend
+        stz     dg_why
+@out:   ldy     #DCB_DEST              ; (A16) the setting, told
+        lda     dg_dest
+        and     #$00FF
+        sta     [cw_p],y
+        ldy     #DCB_LEVEL
+        lda     dg_lvl
+        and     #$00FF
+        sta     [cw_p],y
+        ldy     #DCB_DROPPED
+        lda     dg_drop
+        sta     [cw_p],y
+        ldy     #DCB_WHY
+        lda     dg_why
+        sta     [cw_p],y
+        ldy     #DCB_RES
+        lda     #0
+        sta     [cw_p],y
+        lda     dg_qry                 ; only told: the path, if asked for, into the caller's room
+        bpl     :+
+        ldy     #DCB_PATH
+        lda     [cw_p],y
+        sta     dg_pp
+        iny
+        iny
+        lda     [cw_p],y
+        and     #$00FF
+        sta     dg_pp + 2
+        ora     dg_pp
+        beq     :+
+        lda     dg_pp
+        sta     cw_p
+        lda     dg_pp + 2
+        sta     cw_p + 2
+        ldy     #0
+        A8
+@cp:    lda     dg_path,y
+        sta     [cw_p],y
+        beq     @cpd
+        iny
+        bra     @cp
+@cpd:   A16
+:       lda     #0
+        clc
+        rts
+        .a8
+
+; dg_blk: cw_p the caller's block again (dg_a, bank dg_y). A16; A changed.
+dg_blk:
+        .a16
+        lda     dg_a
+        sta     cw_p
+        lda     dg_y
+        and     #$00FF
+        sta     cw_p + 2
+        rts
+        .a8
+
+; dg_com2: COM2 the debug channel's: its format, divisor and modem lines kept for serial.s's sio_release, then 115,200
+; baud, 8-N-1, the FIFOs on and emptied, no flow control, its receive interrupt off, its transmit ring empty, so_own
+; OODOS's own. A8 XY16; A changed.
+dg_com2:
+        .a8
+        php
+        sei
+        lda     f:COM2 + UART_LCR
+        sta     f:so_lcr
+        ora     #UART_LCR_DLAB
+        sta     f:COM2 + UART_LCR
+        lda     f:COM2 + UART_DLL
+        sta     f:so_dll
+        lda     f:COM2 + UART_DLM
+        sta     f:so_dlm
+        lda     f:COM2 + UART_MCR
+        sta     f:so_mcr
+        lda     #UART_LCR_DLAB
+        sta     f:COM2 + UART_LCR
+        lda     #DG_DIV115200
+        sta     f:COM2 + UART_DLL
+        lda     #0
+        sta     f:COM2 + UART_DLM
+        lda     #UART_LCR_8N1
+        sta     f:COM2 + UART_LCR
+        lda     #UART_FCR_ON | UART_FCR_RXRST | UART_FCR_TXRST
+        sta     f:COM2 + UART_FCR
+        lda     #UART_MCR_DTR | UART_MCR_RTS | UART_MCR_OUT2
+        sta     f:COM2 + UART_MCR
+        lda     #0
+        sta     f:so_flow
+        sta     f:so_held
+        sta     f:so_ier
+        sta     f:COM2 + UART_IER
+        A16
+        lda     f:so_th
+        sta     f:so_tt
+        lda     #0
+        sta     f:so_want
+        A8
+        lda     #OWN_KERNEL
+        sta     f:so_own
+        plp
+        rts
+DG_DIV115200    = 1                    ; 1,843,200 / 16 / 115,200
+
+; --- the kernel's thread's: the file ---------------------------------------------------------------------------------
+
+; df_go: (TE_DBG with X $FFFF, sys_start's) while the debug ring holds lines for a file: they are gathered, the file
+; opened to append (made if it isn't there), written and closed, and the ring's tail moved past them; it sleeps
+; meanwhile (the file lock, the card), while more lines may come. A file that can't be written: df_fall. Every
+; register and the flags kept.
+df_go:
+        TENTER0
+@go:    lda     f:dr_to
+        cmp     #DBG_FILE
+        bne     @done
+        A16
+        lda     f:dr_tail
+        cmp     f:dr_head
+        A8
+        beq     @done
+        jsr     df_gather
+        ldx     #DBG_PATH_MAX          ; (the path of now: DBG_CONFIG may change it meanwhile)
+:       lda     dg_path,x
+        sta     df_path,x
+        dex
+        bpl     :-
+        jsr     df_write
+        bcs     @fail
+        A16
+        lda     df_t
+        sta     f:dr_tail
+        A8
+        bra     @go
+@fail:  jsr     df_fall
+@done:  jmp     te_ret
+
+; df_gather: the ring's lines (from its tail to its head now, df_hd) into df_buf, their length bytes left out: df_n
+; bytes; df_t the tail past them. A8 XY16; A and X changed.
+df_gather:
+        .a8
+        A16
+        lda     f:dr_head
+        sta     df_hd
+        lda     f:dr_tail
+        sta     df_t
+        stz     df_n
+@e:     lda     df_t                   ; (A16)
+        cmp     df_hd
+        A8
+        beq     @r
+        jsr     df_byte                ; an entry's length
+        sta     df_l
+@b:     lda     df_l
+        beq     @next
+        dec     df_l
+        jsr     df_byte
+        ldx     df_n
+        sta     df_buf,x
+        inx
+        stx     df_n
+        bra     @b
+@next:  A16
+        bra     @e
+@r:     rts
+
+; df_byte: A the ring's byte at df_t, df_t past it. A8 XY16; X changed.
+df_byte:
+        .a8
+        A16
+        lda     df_t
+        and     #DR_RING - 1
+        tax
+        inc     df_t
+        A8
+        lda     f:dr_rb,x
+        rts
+
+; df_write: df_buf's df_n bytes appended to the file df_path names: opened (FSO_APPEND, made if it isn't there),
+; written, closed. Carry set: df_err the error (a short write: E_NOSPACE). A8 XY16; A, X and Y changed.
+df_write:
+        .a8
+        A16
+        lda     #OPB_SIZE
+        sta     df_op + OPB_LEN
+        lda     #FSO_WRITE | FSO_CREATE | FSO_APPEND
+        sta     df_op + OPB_MODE
+        lda     #.loword(df_path)
+        sta     df_op + OPB_PATH
+        lda     #^df_path
+        sta     df_op + OPB_PATH + 2
+        lda     #.loword(df_op)
+        ldx     #FS_OPEN & $FF
+        jsr     df_call
+        bcs     @err
+        sta     df_h
+        lda     #RWB_SIZE
+        sta     df_rw + RWB_LEN
+        lda     df_h
+        sta     df_rw + RWB_HANDLE
+        lda     #.loword(df_buf)
+        sta     df_rw + RWB_BUF
+        lda     #^df_buf
+        sta     df_rw + RWB_BUF + 2
+        lda     df_n
+        sta     df_rw + RWB_COUNT
+        stz     df_rw + RWB_DONE
+        lda     #.loword(df_rw)
+        ldx     #FS_WRITE & $FF
+        jsr     df_call
+        bcs     :+
+        cmp     df_n
+        beq     @ok
+        lda     #E_NOSPACE             ; (written short: the volume full)
+:       sta     df_err
+        jsr     df_close
+        A8
+        sec
+        rts
+@ok:    jsr     df_close
+        A8
+        clc
+        rts
+@err:   sta     df_err
+        A8
+        rts
+
+; df_close: (A16) the file closed. A, X and Y changed.
+df_close:
+        .a16
+        lda     df_h
+        ldx     #FS_CLOSE & $FF
+        ; (on into df_call)
+
+; df_call: (A16) a call of group $03, X its operation, A its block here (or its argument): fs.s's ofs_kcall by its
+; far stub, under the file lock, which may sleep. Carry clear: A the call's; carry set: A the error. A, X, Y changed.
+df_call:
+        .a16
+        ldy     #^TERM_BASE
+        KCALL   kt_okc
+        rts
+        .a8
+
+; df_fall: the file can't be written (df_err): its lines in the ring dropped and counted, the lines to COM1 from now,
+; DCB_WHY df_err, and the kernel's message on COM1 and the screen. A8 XY16; A, X and Y changed.
+df_fall:
+        .a8
+        A16
+        lda     df_err
+        sta     dg_why
+        lda     f:dr_head              ; the ring's lines counted: the gathered and any after
+        sta     df_hd
+        lda     f:dr_tail
+        sta     df_t
+@e:     lda     df_t
+        cmp     df_hd
+        beq     @emp
+        A8
+        jsr     df_byte
+        A16
+        and     #$00FF
+        clc
+        adc     df_t
+        sta     df_t
+        inc     dg_drop
+        bne     @e
+        dec     dg_drop
+        bra     @e
+@emp:   lda     df_hd
+        sta     f:dr_tail
+        A8
+        lda     #DBG_COM1
+        sta     dg_dest
+        sta     f:dr_to
+        ldy     #.loword(s_dfile)      ; "Debug file: WHY; debug lines go to COM1"
+        jsr     df_say
+        ldx     #0
+:       lda     df_errs,x              ; the error's words
+        beq     :+
+        cmp     df_err
+        beq     :+
+        inx
+        inx
+        inx
+        bra     :-
+:       A16
+        ldy     df_errs + 1,x
+        A8
+        jsr     df_say
+        ldy     #.loword(s_dfto)
+        ; (on into df_say)
+
+; df_say: the 0-ended string at Y (this bank) said by the kernel (k_putc: COM1 and the screen). A8 XY16; A, Y changed.
+df_say:
+        .a8
+:       lda     a:0,y
+        beq     :+
+        KCALL   kt_putc
+        iny
+        bra     :-
+:       rts
+
+        .segment "TRODATA"
+dg_lets:        .byte   "EWIDT"        ; the levels' letters, DBG_ERROR to DBG_TRACE
+dg_cols:        .word   .loword(s_red), .loword(s_yel), 0, .loword(s_cyan), .loword(s_dim)
+s_red:          .byte   $1B, "[31m", 0
+s_yel:          .byte   $1B, "[33m", 0
+s_cyan:         .byte   $1B, "[36m", 0
+s_dim:          .byte   $1B, "[2m", 0
+s_sgr0:         .byte   $1B, "[0m"
+s_crlf:         .byte   $0D, $0A, 0
+s_mark:         .byte   $1B, "_d;", 0
+s_st:           .byte   $1B, "\", 0
+s_dd:           .byte   "-- ", 0
+s_dds:          .byte   " debug lines dropped", 0
+s_dd1:          .byte   " debug line dropped", 0
+dg_tens:        .word   10000, 1000, 100, 10, 1
+s_dfile:        .byte   $0D, $0A, "Debug file: ", 0
+s_dfto:         .byte   "; debug lines go to COM1", $0D, $0A, 0
+; the errors' words: each its code's low byte, then its words' address; the last, 0, for any other
+df_errs:        .byte   <E_NOSPACE
+                .word   .loword(s_efull)
+                .byte   <E_WPROT
+                .word   .loword(s_ewp)
+                .byte   <E_NOMEDIA
+                .word   .loword(s_enocard)
+                .byte   <E_CHANGED
+                .word   .loword(s_echg)
+                .byte   0
+                .word   .loword(s_eother)
+s_efull:        .byte   "the volume is full", 0
+s_ewp:          .byte   "the volume is write-protected", 0
+s_enocard:      .byte   "the card was taken out", 0
+s_echg:         .byte   "the card was changed", 0
+s_eother:       .byte   "it can't be written", 0
+        .assert DBG_ERROR = 1 && DBG_TRACE = 5 && DBG_INFO = 3, error, "dg_lets, dg_cols: the levels 1-5"

@@ -258,7 +258,7 @@ namespace
         return TITLE + "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 16\r\n"
+               "OOShell 17\r\n"
                "\r\n"
                "Interfaces:\r\n"
                "  $00 System     6      $10 Video      4\r\n"
@@ -266,7 +266,8 @@ namespace
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"
-               "  $05 Fonts      1\r\n";
+               "  $05 Fonts      1\r\n"
+               "  $06 Debug      1\r\n"; // ((2.14, oodos#169) the debug group)
     }
 
     /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".

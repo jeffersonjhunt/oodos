@@ -99,6 +99,13 @@ FNT_HELD        = $0503                ; the nth font on the card, into a block 
 FNT_CONSOLE     = $0504                ; the console's font: A a font the caller has open, $FFFF to ask; A the one before
 FNT_FORGET      = $0505                ; drop the unused copies of the family or path at A/Y, so the next open reads it
 FNT_CACHE       = $0506                ; the cache's budget: A kilobytes, $FFFF to ask; A the budget before
+; group $06, debug (OODOS 2.14, interface 1: the debug channel). A program's lines, each with a level, sent where the
+; shell's DEBUG says (COM1, COM2, a file, or nowhere), whatever terminal the program has and whether or not it holds
+; the display
+DBG_WRITE       = $0600                ; the 0-ended string at A/Y, a line a LF; Y's high byte its level (DBG_ERROR to
+                                       ;   DBG_TRACE); A DBG_SENT, DBG_FILTERED or DBG_DROPPED
+DBG_LEVEL       = $0601                ; A the level filter: 0 off, else the highest level sent
+DBG_CONFIG      = $0602                ; where the lines go, the level and the file, told and set (DCB_)
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
 ; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO, VID_OPEN and VID_MODE
 ; need the display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by
@@ -161,7 +168,7 @@ SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem l
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($06-$0F)
+OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($07-$0F)
 OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
 OS_IFACE_CON    = 9                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
@@ -174,6 +181,7 @@ OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (e
 OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
+OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
 OS_IFACE_VID    = 4                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
                                        ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
                                        ;   VID_MODE and VID_SCREEN, OODOS 2.12)
@@ -582,6 +590,35 @@ FHB_USERS       = 8                    ; 1: out: the programs that have it open
 FHB_FLAGS       = 9                    ; 1: out: FHF_
 FHB_NAME        = 10                   ; 32: out: its family or path, 0-ended (cut to 31 characters)
 FHB_SIZE        = 42
+
+; --- group $06, debug: levels, values and the block (os.h's, byte for byte; OODOS 2.14, the debug channel) --------
+; A line is at most DBG_LINE characters (a longer one is cut, its last kept character made ~). On COM1 and COM2 it
+; is marked, ESC _ d ; L ; ID ESC \ (L its level's letter, ID the writer's process ID), then its letter and a space,
+; its level's colour, the text and CR LF; in a file, its letter, a space, the text and CR LF, with no escape codes.
+DBG_ERROR       = 1                    ; the levels: E, red
+DBG_WARN        = 2                    ;   W, yellow
+DBG_INFO        = 3                    ;   I, the terminal's own colour (the level sent with nothing set)
+DBG_DEBUG       = 4                    ;   D, cyan
+DBG_TRACE       = 5                    ;   T, dim
+DBG_LINE        = 160                  ; a line's characters at most
+DBG_SENT        = 0                    ; DBG_WRITE's A: every line sent,
+DBG_FILTERED    = 1                    ;   none: the level is above the filter, or DEBUG OFF,
+DBG_DROPPED     = 2                    ;   a line or more dropped, for want of room (counted, and said by a warning line)
+DBG_OFF         = 0                    ; DCB_DEST: nothing sent
+DBG_COM1        = 1                    ;   COM1, marked (the setting at the start: COM1, DBG_INFO)
+DBG_COM2        = 2                    ;   COM2 at 115,200 baud 8-N-1, OODOS's meanwhile (SIO_OPEN: E_BUSY)
+DBG_FILE        = 3                    ;   appended to a file, made if it isn't there
+DBG_ASK         = $FFFF                ;   in: only told
+DBG_PATH_MAX    = 255                  ; the file's path's characters at most
+DCB_LEN         = 0                    ; 2: DCB_SIZE, or more
+DCB_DEST        = 2                    ; 2: in: DBG_ASK, or where the lines go (DBG_OFF to DBG_FILE); out: where they go
+DCB_LEVEL       = 4                    ; 2: in: the level filter, 1-5 (not read for DBG_OFF); out: the level filter
+DCB_PATH        = 6                    ; 4: in, DBG_FILE: the file's full path, 0-ended (0: the one set before);
+                                       ;   DBG_ASK: 0, or room for DBG_PATH_MAX + 1 bytes, filled with the file's path
+DCB_DROPPED     = 10                   ; 2: out: the lines dropped since the setting (held at $FFFF)
+DCB_WHY         = 12                   ; 2: out: why the file stopped (its lines then go to COM1): 0, or the error
+DCB_RES         = 14                   ; 2: reserved, 0
+DCB_SIZE        = 16
 
 ; --- the device groups (S12): what every one shares ---------------------------------------------------------------
 ; A device is opened by a program, which owns it (its process ID) until it closes it or ends; then OODOS puts the

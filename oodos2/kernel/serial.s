@@ -178,6 +178,15 @@ sio_release:
         stz     so_own
         rts
 
+; kt_srel: (2.14, oodos issue 169) sio_release for TERM.BIN, by JSL: COM2 given back by the debug channel. A8 XY16;
+; A changed.
+kt_srel:
+        php
+        sei
+        jsr     sio_release
+        plp
+        rtl
+
 ; sio_end: (dev_end) A (8 bits) the ID of a program that has ended: COM2 given back if it held it, (P6b) once what
 ; its transmit ring holds has gone (so_drain, giving up after 1 s with nothing sent). A, X, Y changed.
 sio_end:

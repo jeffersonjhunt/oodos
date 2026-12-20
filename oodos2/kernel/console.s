@@ -27,7 +27,7 @@
 ; terminal is its parent's (PR_TERM), and the console group's calls act on it: a write goes to its terminal alone,
 ; the screen (TERM.BIN) or COM1's ring, so COM1 no longer echoes the screen. The kernel's own messages (k_putc, k_puts)
 ; still go to both. On the screen the line is written at once under terminal 0's lock, never waiting for COM1's ring;
-; but an ESC _ string in it (a program's word for COM1, the debugging terminal: D-Flat's dfp_say), which TERM.BIN flags
+; but an ESC _ string in it (a program's word for COM1, the debugging terminal: D-Flat's dfp_say to 2.13), which TERM.BIN flags
 ; (term.s's t_c1x), is sent to COM1 too. COM1's terminal has no cells (its own terminal keeps them): CON_CELLS,
 ; CON_POINTER and CON_PTRSHAPE are refused there (E_UNSUPP), CON_SIZE gives C1_COLS x C1_ROWS with no cell or font,
 ; and a BEL in its lines rings COM1's terminal alone. While a program holds the display (VID_OPEN), terminal 0's lines
@@ -103,6 +103,11 @@ c1_tail:        .res    2              ;   bytes sent to THR (the handler's; the
 c1_ier:         .res    1              ;   COM1's IER as last written (kbd.s's receive bit, the ring's THR-empty bit)
 c1_ok:          .res    1              ;   1: the room c1_want asked for came (k_sleepc's condition)
 c1_want:        .res    2              ;   the free bytes the console lock's holder waits for, 0 none
+c1_last:        .res    1              ;   (2.14) the last byte sent (c1_fill's, c_poll's): LF at a line's start
+dr_head:        .res    2              ; (2.14, oodos issue 169) the debug ring (dr_rb): bytes put (TERM.BIN's dg_copy),
+dr_tail:        .res    2              ;   bytes taken (c1_fill's, or the file's: TERM.BIN's df_ flush)
+dr_left:        .res    1              ;   a debug line's bytes still to send to COM1 (c1_fill), 0 between lines
+dr_to:          .res    1              ;   where the ring's lines go: DBG_COM1 or DBG_FILE (set by TERM.BIN when empty)
 cl_own:         .res    2              ; (P6b) the console lock (SL_OWN): a sleep lock, WQ_CON; (2.13) terminal 0's,
 cl_n:           .res    2              ;   (SL_N)
                 .res    SL_SIZE * (K_TERMS - 1) ; (2.13) then each other terminal's (cw_lk)
@@ -147,6 +152,8 @@ cz_ans:         .res    CSB_SIZE       ; CON_SIZE's answer, before it is copied 
 
         .segment "FARBSS": far
 c1_rb:          .res    C1_RING        ; (P6b) COM1's transmit ring
+dr_rb:          .res    DR_RING        ; (2.14, oodos issue 169) the debug ring
+        .assert (DR_RING & (DR_RING - 1)) = 0, error, "dr_rb: a power of 2"
         .assert (C1_RING & (C1_RING - 1)) = 0 && C1_FG < C1_RING && CW_LINE <= C1_RING - C1_FG, error, "c1_rb: sizes"
 
         .code
@@ -475,47 +482,94 @@ c_poll:
         beq     :-
         lda     c_b
         sta     f:COM1 + UART_THR
+        sta     c1_last
         IUNLOCK com1
         rts
 
-; c1_drain: (P6b) COM1's ring sent by polling THRE, interrupts off; then its THR-empty interrupt off. A and X changed.
+; c1_drain: (P6b) COM1's ring ((2.14) and the debug ring's lines for COM1) sent by polling THRE, interrupts off; then
+; its THR-empty interrupt off. A and X changed.
 c1_drain:
         .a8
-@more:  A16
-        lda     c1_tail
-        cmp     c1_head
-        A8
-        beq     @off
-:       lda     f:COM1 + UART_LSR
+@more:  lda     f:COM1 + UART_LSR
         and     #UART_LSR_THRE
-        beq     :-
+        beq     @more
         jsr     c1_fill
-        bra     @more
-@off:   lda     c1_ier
+        bcc     @more
+        lda     c1_ier
         and     #<~UART_IER_THRE
         sta     c1_ier
         sta     f:COM1 + UART_IER
         rts
 
-; c1_fill: (P6b) THR empty: up to UART_FIFO bytes of COM1's ring into it. Interrupts off. A and X changed; Y kept.
+; c1_fill: (P6b) THR empty: up to UART_FIFO bytes of COM1's ring into it; (2.14, oodos issue 169) once it is empty,
+; the debug ring's lines for COM1 (dr_to), each sent whole once begun (dr_left), so COM1's own lines and the debug
+; lines never cut into each other, its CR LF at the front (TERM.BIN's) left out if COM1 is at a line's start already.
+; Carry set: nothing more to send. Interrupts off. A and X changed; Y kept.
 c1_fill:
         .a8
         phy
         ldy     #UART_FIFO
-@one:   A16
+@one:   lda     dr_left
+        bne     @dbg
+        A16
         lda     c1_tail
         cmp     c1_head
-        beq     @done
+        beq     @dnew
         and     #C1_RING - 1
         tax
         inc     c1_tail
         A8
         lda     f:c1_rb,x
-        sta     f:COM1 + UART_THR
+@put:   sta     f:COM1 + UART_THR
+        sta     c1_last
         dey
         bne     @one
-@done:  A8
-        ply
+        clc                            ; (more may wait)
+        bra     @ret
+@dbg:   dec     dr_left
+        jsr     dr_byte
+        bra     @put
+@dnew:  lda     dr_tail                ; (A16) a debug line for COM1 begun, if one waits
+        cmp     dr_head
+        A8
+        beq     @none
+        lda     dr_to
+        cmp     #DBG_COM1
+        bne     @none
+        jsr     dr_byte                ; its length
+        sta     dr_left
+        lda     c1_last
+        cmp     #$0A
+        bne     @one
+        A16                            ; at a line's start: its CR LF left out
+        lda     dr_tail
+        and     #DR_RING - 1
+        tax
+        A8
+        lda     f:dr_rb,x
+        cmp     #$0D
+        bne     @one
+        A16
+        inc     dr_tail
+        inc     dr_tail
+        A8
+        dec     dr_left
+        dec     dr_left
+        bra     @one
+@none:  sec
+@ret:   ply
+        rts
+
+; dr_byte: (2.14) A the debug ring's next byte, taken. A8 XY16; X changed.
+dr_byte:
+        .a8
+        A16
+        lda     dr_tail
+        and     #DR_RING - 1
+        tax
+        inc     dr_tail
+        A8
+        lda     f:dr_rb,x
         rts
 
 ; c1_tx: (P6b) the serial card's handler's (kbd.s's ser_irq), interrupts off: while COM1's ring holds bytes and THR
@@ -534,11 +588,7 @@ c1_tx:
         and     #UART_LSR_THRE
         beq     @ret
         jsr     c1_fill
-        A16
-        lda     c1_tail
-        cmp     c1_head
-        A8
-        bne     @want
+        bcc     @want                  ; ((2.14) both rings' bytes for COM1 gone: carry set)
         lda     c1_ier
         and     #<~UART_IER_THRE
         sta     c1_ier
@@ -1417,6 +1467,36 @@ kt_vd_hcmd:                            ; (2.12)
 kt_kq_ans:                             ; (2.13, oodos issue 95: group 3's answers)
         jsr     kq_ans
         rtl
+kt_putc:                               ; (2.14, oodos issue 169: the debug file's message)
+        jsr     k_putc
+        rtl
+kt_wake:                               ; (2.14) the kernel's thread (OODOS's own record) woken if it waits for a child:
+        php                            ;   its sys_start, asleep, for the debug ring's lines for a file. Any widths.
+        sei
+        rep     #$30
+        ldx     #.loword(k_procs)
+        jsr     k_wchild
+        plp
+        rtl
+
+; dbg_h: (2.14, oodos issue 169) group $06, debug: each operation TERM.BIN's (TE_DBG, X the function); without it, as
+; with no debug channel: DBG_WRITE filtered out (1), DBG_LEVEL off (0), DBG_CONFIG E_NODEV. A16 XY16, as any handler.
+dbg_h:
+        .a16
+        .i16
+        ldx     oc_fn
+        bit     term_up
+        bpl     @no
+        jsl     TERM_BASE + OFH_ENTRY + TE_DBG
+        rts
+@no:    txa
+        and     #$00FF
+        cmp     #2
+        bcs     :+
+        eor     #1
+        rts
+:       lda     #E_NODEV
+        rts
 
 ; --- (2.12, oodos issue 93) the terminal's size, its report, and the cell block ------------------------------------
 

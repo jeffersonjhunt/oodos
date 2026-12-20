@@ -17,8 +17,9 @@ It makes three things of its own: the **console's palette** (its first 16 entrie
 black), the **console's font** (carried in `BOOT.BIN`: from OODOS 2.8 OO Term 8x16, derived from Terminus Font,
 under the SIL Open Font License 1.1, and before it IBM VGA 8x16, the ROM's font, under CC BY-SA 4.0, which a build
 may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md); from OODOS 2.9 the font manager's `$0200`, and the console may take
-another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells (from OODOS 2.12 as many as its font gives: [`CON_SIZE`](03-function-reference.md#os-0109)), on layer 0. The console
-writes both COM1 and the screen. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
+another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells (from OODOS 2.12 as many as its font gives: [`CON_SIZE`](03-function-reference.md#os-0109)), on layer 0. The screen
+is the main screen's terminal (from OODOS 2.13 there are four, each with its own cells); COM1 is a terminal of its
+own, and the kernel's own messages go to both. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
 console is COM1's alone; the video group's version stays as it is (4) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
@@ -34,9 +35,11 @@ can't take it either. Every call but `VID_INFO` and `VID_OPEN` needs the caller 
 
 At the open the screen goes to the program blank: both layers off and naming nothing, the sprites off, the border
 entry 0, the display on, so the screen shows palette entry 0. The program has a **palette of its own**, a copy of
-the console's to start with, and a **sprite table of its own**, every entry off. **The console is COM1's alone**
-while the program holds the display: what the program, or OODOS, writes to the console goes to COM1, and the
-console's text is left as it was.
+the console's to start with, and a **sprite table of its own**, every entry off. **The console's lines go on
+into the cells** of the program's terminal while it holds the display, and show when the display comes back; only
+the kernel's own messages also reach COM1, as they always do. Output a program needs to see *while* it holds the
+display goes to the debug channel ([`DBG_WRITE`](03-function-reference.md#os-0600), from OODOS 2.14: [Debugging a
+program](02-programs.md#debugging-a-program)), which COM1, COM2 or a file shows at once.
 
 [`VID_CLOSE`](03-function-reference.md#os-1002) gives it back: the console's palette, text and font, scrolled where
 they were, the border, layer 1 and the sprites off; the console's output is on the screen again. A program that

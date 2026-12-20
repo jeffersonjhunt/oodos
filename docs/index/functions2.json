@@ -630,6 +630,33 @@
   "status": "built"
  },
  {
+  "number": "$0600",
+  "name": "DBG_WRITE",
+  "documented": true,
+  "anchor": "os-0600",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
+  "number": "$0601",
+  "name": "DBG_LEVEL",
+  "documented": true,
+  "anchor": "os-0601",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
+  "number": "$0602",
+  "name": "DBG_CONFIG",
+  "documented": true,
+  "anchor": "os-0602",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
   "number": "$1000",
   "name": "VID_INFO",
   "documented": true,

@@ -585,26 +585,19 @@ unsigned dfp_text_surface(void)
     return 0;
 }
 
-/* A line for COM1 alone (a test's, which watches for it): sent inside ESC _ and ESC \ (an application program
- * command), which the screen reads and drops, as a terminal does, while COM1 gets every byte. A line said in pieces
- * (a word, a number, the rest) is gathered and sent whole, at its LF (or when it fills the room). */
+/* A line for the debug channel (a test's, which watches for it on COM1): (OODOS 2.14, oodos issue 169) DBG_WRITE at
+ * DBG_INFO, which goes to COM1, marked, with nothing set (before 2.14 it was sent inside ESC _ and ESC \). A line
+ * said in pieces (a word, a number, the rest) is gathered and sent whole, at its LF (or when it fills the room). */
 void dfp_say(const char *s)
 {
     static char line[128];
     static unsigned n;
 
     for (; *s; s++) {
-        if (n == 0) {
-            line[0] = 0x1b;
-            line[1] = '_';
-            n = 2;
-        }
         line[n++] = *s;
-        if (*s == '\n' || n >= sizeof line - 3) {
-            line[n++] = 0x1b;
-            line[n++] = '\\';
+        if (*s == '\n' || n >= sizeof line - 1) {
             line[n] = 0;
-            con_puts(line);
+            dbg_write(DBG_INFO, line);
             n = 0;
         }
     }

@@ -3027,6 +3027,162 @@ OODOS 2.9
 
 **built**
 
+## Group $06: debug
+
+The debug channel (OODOS 2.14; [chapter 2](02-programs.md#debugging-a-program) is the guide): a line a program sends
+for its developer, apart from its console. OODOS sends it **at once, wherever the program runs**, on any terminal,
+shown or not, while it holds the display, in the background, to one place the user chooses with the shell's
+[`DEBUG`](../oodos2-users-guide/03-commands.md#sh-debug): **COM1** (the start), **COM2**, a **file**, or nowhere. Each
+line has a **level**, and a filter sends only those at or above the level set (`DBG_INFO` at the start):
+
+| Level | Name | Letter | On COM1 or COM2 |
+|---|---|---|---|
+| 1 | `DBG_ERROR` | E | red (`ESC [ 31 m`) |
+| 2 | `DBG_WARN` | W | yellow (`ESC [ 33 m`) |
+| 3 | `DBG_INFO` | I | as it is, no colour set |
+| 4 | `DBG_DEBUG` | D | cyan (`ESC [ 36 m`) |
+| 5 | `DBG_TRACE` | T | dim (`ESC [ 2 m`) |
+
+**On COM1 and COM2** a line is a **marker**, `ESC _ d ; L ; pid ESC \` (an application program command: L the level's
+letter, pid the writer's process ID in decimal), which a terminal drops, then what a terminal shows: the letter and a
+space, the level's colour, the text, `ESC [ 0 m` (but for `I`), and CR LF. The marker lets a program that reads
+COM1 (the emulator's Debug pane) take the debug lines out of the shell's. On COM1 a debug line goes between COM1's own
+lines, never inside one; one that would start part way along a line COM1 is writing starts on the next. While a
+full-screen program has COM1's terminal, a line goes **inside** the APC string, `ESC _ d ; L ; pid ; text ESC \`,
+with its escape codes and control characters but a tab taken out, so the program's screen is untouched. **In a
+file** a line is the letter, a space and the text, CR LF, with the same taken out (the program's own colour too);
+each line is appended. An escape code taken out is ESC and the character after it, or all of an `ESC [` sequence to
+its final character. A program's own escape codes otherwise go through as they are.
+
+The lines wait in a ring of 2,048 bytes for their place (COM1 at 19,200 baud sends about 1,900 bytes a second). **A
+line that doesn't fit is dropped, whole, and counted;** the program never waits. Before the next line that fits,
+OODOS sends a warning line of its own (process 1), `W -- N debug lines dropped`, and [`DBG_CONFIG`](#os-0602) gives
+the count since the setting was last made. A file is written by OODOS's own thread, a little after the line: if a
+write fails (the volume is full, write-protected, or the card was taken out), OODOS says so on the console,
+`Debug file: the volume is full; debug lines go to COM1`, the lines waiting are dropped and counted, and the channel
+goes to COM1 (`DCB_WHY` keeps the error). `DEBUG COM2` holds COM2, at 115,200 baud 8-N-1, until the setting
+changes: meanwhile [`SIO_OPEN`](#os-1400) of COM2 is `E_BUSY`. The setting is the whole system's, and lasts until
+the next restart. Interface version 1; `OS_VERSION`'s version for the group is 0 before OODOS 2.14, when every call
+here is `E_NOFUNC`.
+
+<a id="os-0600"></a>
+### $0600 DBG_WRITE: send a debug line
+
+#### Entry
+
+X `$0600`. A/Y's low byte a pointer to a 0-ended string; **Y's high byte the level**, 1-5 (`DBG_ERROR` to
+`DBG_TRACE`).
+
+#### Exit
+
+Carry clear. A `DBG_SENT` (0): sent, or waiting its turn; `DBG_FILTERED` (1): its level is above the filter, or the
+channel is off, and nothing was done; `DBG_DROPPED` (2): no room, and it was counted (for a string of more than one
+line, if any of them was).
+
+#### Errors
+
+`E_BADARG`: a level of 0 or over 5.
+
+#### Side effects
+
+The string is a line for each LF in it (its CRs are left out; a last line with no LF is a line too, and an empty
+string none). A line longer than `DBG_LINE` (160) characters is cut to 159 and a `~`. A line filtered out costs
+the call and nothing more: it isn't read past its level. Any program may call it, from any terminal, holding the
+display or not; it never waits.
+
+#### C
+
+`unsigned dbg_write(unsigned level, const char *s)`: A, or `DBG_FILTERED` for an error. `void dbg_printf(unsigned
+level, const char *fmt, ...)` formats a line, `vsnprintf`'s way, and sends it, but first asks
+[`DBG_LEVEL`](#os-0601) and returns at once for a level filtered out, so such a call never formats.
+
+#### Since
+
+OODOS 2.14
+
+#### Status
+
+**built**
+
+<a id="os-0601"></a>
+### $0601 DBG_LEVEL: the level sent
+
+#### Entry
+
+X `$0601`.
+
+#### Exit
+
+Carry clear. A the highest level sent, 1-5, or 0 if the channel is off: a line at a level above it isn't sent.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned dbg_level(void)`: the level, or 0 (for an error too).
+
+#### Since
+
+OODOS 2.14
+
+#### Status
+
+**built**
+
+<a id="os-0602"></a>
+### $0602 DBG_CONFIG: where the lines go, and the level
+
+#### Entry
+
+X `$0602`. A/Y a pointer to a block, `DCB_SIZE` (16) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `DCB_LEN` | `DCB_SIZE` |
+| 2 | 2 | `DCB_DEST` | in, where the lines go: `DBG_OFF` (0), `DBG_COM1` (1), `DBG_COM2` (2), `DBG_FILE` (3), or `DBG_ASK` (`$FFFF`) to change nothing; out, where they go |
+| 4 | 2 | `DCB_LEVEL` | in, the highest level sent, 1-5 (not read for `DBG_OFF` and `DBG_ASK`); out, the level set (kept while the channel is off) |
+| 6 | 4 | `DCB_PATH` | in, for `DBG_FILE`, a pointer to the file's full path, 0-ended, `DBG_PATH_MAX` (255) characters at most, or 0 to keep the last one; with `DBG_ASK`, a buffer of `DBG_PATH_MAX` + 1 bytes for the path in use (0 for none) |
+| 10 | 2 | `DCB_DROPPED` | out, the lines dropped since the setting was made (to `$FFFF`) |
+| 12 | 2 | `DCB_WHY` | out, the error that last stopped a file, 0 for none |
+| 14 | 2 | `DCB_RES` | reserved, 0 |
+
+#### Exit
+
+Carry clear, A 0, and the block's out fields filled.
+
+#### Errors
+
+`E_BADARG`: a length under `DCB_SIZE`, a destination or level out of range, a path too long, or `DBG_FILE` with no
+path given and none before. `E_BUSY`: `DBG_COM2` while a program has COM2 open ([`SIO_OPEN`](#os-1400)). `E_NODEV`:
+`DBG_COM2` with no serial card.
+
+#### Side effects
+
+A setting (any but `DBG_ASK`) sets the count of dropped lines and `DCB_WHY` to 0; the lines still waiting go where
+they were going, but a change from COM2 drops those COM2 has not sent. `DBG_COM2` sets COM2 to 115,200 baud 8-N-1 and
+keeps it until the setting changes. `DBG_FILE` doesn't open the file: OODOS appends to it, making it if need be, when
+there are lines for it, from no folder of its own, so the path must be a full one (`VOLUME:/...`); the shell's
+`DEBUG FILE` makes a full path from the name typed and opens the file once first, so a name it can't write is said
+then. Lines meant for one destination never go to another, but for the fall back to COM1 when a file fails.
+
+#### C
+
+`unsigned dbg_config(struct dbg_config *b)`: 0 or the error; `b->len` set first.
+
+#### Since
+
+OODOS 2.14
+
+#### Status
+
+**built**
+
 ## Group $10: video
 
 The OO-2's video card, in its own terms ([chapter 8](08-video.md) is the guide; the card's book is oo-2's

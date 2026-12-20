@@ -50,7 +50,7 @@ static const struct cmd cmds[] = {
  * oodos2/cmds; HELP from milestone 1 of hw/future/help-system.md; the shell 10, its milestone 3: DATE, TIME, MOUNT,
  * TYPE, INFO, SETTYPE and KILL, which were built in, and TREE; the shell 11, its milestone 4: ZIP and UNZIP; OOShell
  * 12: FONT, hw/future/font-manager.md's milestone 1; OOShell 14: CARDS, OODOS 2.10, oodos issue 32; OOShell 15:
- * MODE, OODOS 2.12, oodos issue 121), looked for there first: each an entry of chapter 3 too, which check_docs.py
+ * MODE, OODOS 2.12, oodos issue 121; OOShell 17: DEBUG, OODOS 2.14, oodos issue 169), looked for there first: each an entry of chapter 3 too, which check_docs.py
  * holds to the lines between "programs:" and "(end of the programs)", one a program, in name order. (What each does is HELP's to say, from the User's Guide:
  * SYSTEM:/System/Help/OODOS.HLP.) */
 static const char *const progs[] = {
@@ -58,6 +58,7 @@ static const char *const progs[] = {
     "CARDS",
     "COPY",
     "DATE",
+    "DEBUG",
     "DELETE",
     "DIR",
     "FONT",
@@ -177,12 +178,13 @@ static int c_status(char *a)
 static struct os_version ver;
 
 static const char *const gname[] = { "System", "Console", "Memory", "Files", "Processes", "Fonts",
-                                     "Video", "Sound", "Input", "Timing", "Serial" };
+                                     "Debug", "Video", "Sound", "Input", "Timing", "Serial" };
 
 /* Group g's entry: "$gg Name      vv", 18 characters (more only for a version past 99). */
 static void group(unsigned g)
 {
-    unsigned n = g < 6u ? g : g >= 0x10u && g < 0x15u ? g - 0x10u + 6u : 99u; /* ($05, Fonts: OODOS 2.9) */
+    unsigned n = g < 7u ? g : g >= 0x10u && g < 0x15u ? g - 0x10u + 7u : 99u; /* ($05, Fonts: OODOS 2.9; $06, Debug:
+                                                                                 2.14) */
 
     outc('$');
     outc("0123456789ABCDEF"[g >> 4 & 15]);

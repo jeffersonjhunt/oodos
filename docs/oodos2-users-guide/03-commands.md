@@ -10,10 +10,10 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
-`DATE`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
+`DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and
 output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
-`FONT`, from OODOS 2.10 `CARDS`, and from OODOS 2.12 `MODE`): the
+`FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, and from OODOS 2.14 `DEBUG`): the
 shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
 again by itself at the next prompt), they can run in the background with `&` at the line's end
@@ -37,6 +37,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`CLS`](#sh-cls) | clear the screen |
 | [`COPY`](#sh-copy) | copy a file, a folder or a pattern's matches (a program) |
 | [`DATE`](#sh-date) | the date and time, or set them (a program) |
+| [`DEBUG`](#sh-debug) | where programs' debug lines go, and which (a program) |
 | [`DELETE`](#sh-delete) | delete a file, a folder or a pattern's matches (a program) |
 | [`DIR`](#sh-dir) | a folder's entries (a program) |
 | [`ECHO`](#sh-echo) | say the rest of the line |
@@ -336,6 +337,73 @@ OODOS 2.0; a program from OODOS 2.8 (`DATE.816`, and `TIME.816` the same program
 ```
 SYSTEM:/> DATE 2027-03-04 05:06
 2027-03-04 05:06:00 Thursday
+```
+
+<a id="sh-debug"></a>
+### DEBUG: where programs' debug lines go, and which
+
+#### Forms
+
+```
+DEBUG
+DEBUG COM1 [level]
+DEBUG COM2 [level]
+DEBUG FILE name [level]
+DEBUG OFF
+DEBUG level
+```
+
+#### Output
+
+`DEBUG` alone says where the debug lines go and the level, `Debug lines go to COM1, INFO and above`; then, if any were
+dropped, how many since the setting was made; then, if a file failed, why, the file's path, and that the lines went
+to COM1 instead. The other forms say nothing when they work.
+
+A program may send **debug lines**, meant for its developer, beside what it shows its user
+([the Programmer's Guide, chapter 2](../oodos2-programmers-guide/02-programs.md#debugging-a-program)). Each has a
+**level**: `ERROR`, `WARNING`, `INFO`, `DEBUG` or `TRACE`, from the most important to the least; a level is typed as
+its word or its first letter, in either case, and `WARN` for `WARNING`. Lines at the level set and above it are sent,
+the rest not: at the start, `INFO`, to COM1. `DEBUG COM1` sends them to COM1, `DEBUG COM2` to COM2 (at 115,200 baud,
+8 bits, no parity, 1 stop bit), and `DEBUG FILE name` adds them to the end of the file (made if it isn't there; a
+name with no volume is in the current folder). With a level, that level too; without one, the level stays. `DEBUG
+level` changes the level alone; `DEBUG OFF` sends nothing.
+
+On COM1 and COM2 a line is its level's letter, a space and the text, coloured by its level (errors red, warnings
+yellow, debug lines cyan, trace lines dim), on a line of its own. Before it is a short code that a terminal doesn't
+show, which the emulator's Debug pane reads. In a file a line is the letter, a space and the text, with no colour.
+A program that sends lines faster than they can go has some dropped, and a line says how many:
+`W -- 12 debug lines dropped`. While `DEBUG COM2` is set, COM2 is OODOS's: a program can't open it. If a file can't
+be written (its volume full, say), OODOS says so, `Debug file: the volume is full; debug lines go to COM1`, and
+the lines go to COM1 from then on.
+
+The setting lasts until the machine restarts. To have it at every start, put the line in `/System/Startup`
+([chapter 2](02-volumes-and-programs.md#startup)): `DEBUG COM1 TRACE`.
+
+#### Errors
+
+`DEBUG: word? (COM1, COM2, FILE name, OFF, or a level: ERROR, WARNING, INFO, DEBUG, TRACE)` (a word it doesn't know);
+`DEBUG: word? (a level: ERROR, WARNING, INFO, DEBUG or TRACE)` (not a level after the destination); `DEBUG: FILE
+needs a file's name`; `DEBUG: word? (DEBUG, DEBUG COM1, COM2 or FILE name, each with a level, DEBUG OFF, DEBUG level)`
+(a word too many); `DEBUG: name: error` (the file can't be made or written: nothing changed); `DEBUG: COM2 is in use
+by a program: nothing changed`; `DEBUG: no such device (its card isn't fitted)` (`DEBUG COM2` with no serial card).
+
+#### Since
+
+OODOS 2.14 (OOShell 17)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> DEBUG
+Debug lines go to COM1, INFO and above
+SYSTEM:/> DEBUG FILE WORK:/debug.txt trace
+SYSTEM:/> DEBUG
+Debug lines go to the file WORK:/debug.txt, TRACE and above
+SYSTEM:/> DEBUG OFF
 ```
 
 <a id="sh-delete"></a>
@@ -1380,7 +1448,7 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 SYSTEM:/> VER
 OODOS 2.13 build 80
 ROM BIOS 0.12
-OOShell 16
+OOShell 17
 
 Interfaces:
   $00 System     6      $10 Video      4
@@ -1389,6 +1457,7 @@ Interfaces:
   $03 Files      2      $13 Timing     1
   $04 Processes  3      $14 Serial     1
   $05 Fonts      1
+  $06 Debug      1
 ```
 
 <a id="sh-zip"></a>
