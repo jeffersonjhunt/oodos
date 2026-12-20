@@ -422,6 +422,8 @@ te_init:
         sta     dg_dest
         lda     #DBG_INFO
         sta     dg_lvl
+        lda     #$80                   ; ((2.14, oodos issue 182) the setting marker at the start: the kernel's thread's
+        sta     dg_boot                ;   first df_go sends it)
         jmp     te_ret
 
 ; te_putc: A (8 bits) on the screen (t_feed), the cursor's cell moving with it.
@@ -5058,13 +5060,14 @@ P_HOUR_SIZE     = * - p_hour
 ; the whole system's: dg_dest and dg_lvl, set by DBG_CONFIG (the shell's DEBUG), COM1 and DBG_INFO at the start.
 ;
 ; A line is made whole in dg_ob, in its destination's form (dg_form), then put whole or not at all:
-;   COM1:  CR LF, the marker ESC _ d ; L ; ID ESC \ (L the level's letter, ID the writer's process ID), L and a space,
-;          the level's colour (ESC [ 31 m and the rest; none for info), the text, ESC [ 0 m (not for info), CR LF.
+;   COM1:  CR LF, the marker ESC _ d ; L ; ID ; NAME ESC \ (L the level's letter, ID the writer's process ID, NAME
+;          its name: dg_name), L and a space, the level's colour (ESC [ 31 m and the rest; none for info), the text,
+;          ESC [ 0 m (not for info), CR LF.
 ;          Into the debug ring (console.s's dr_rb, DR_RING bytes), its length first; COM1's handler sends it once
 ;          COM1's own ring is empty, whole once begun, and leaves out the CR LF if COM1 is at a line's start already
 ;          (console.s's c1_fill). While a full-screen program has COM1's terminal (dg_c1fs: termc1.s's c1_cells
-;          sets it, c1_end clears it), the line goes all inside the APC string, ESC _ d ; L ; ID ; text ESC \, so the
-;          program's screen is kept.
+;          sets it, c1_end clears it), the line goes all inside the APC string, ESC _ d ; L ; ID ; NAME ; text ESC \, so
+;          the program's screen is kept.
 ;   COM2:  as COM1's, without the CR LF in front, straight into COM2's transmit ring (serial.s's so_tb), which its
 ;          handler empties at 115,200 baud: COM2 is OODOS's meanwhile (so_own OWN_KERNEL, so SIO_OPEN is E_BUSY).
 ;   FILE:  L, a space, the text, CR LF; into the debug ring, which the kernel's thread empties into the file (df_),
@@ -5077,6 +5080,12 @@ P_HOUR_SIZE     = * - p_hour
 ; its timing): counted (dg_drop, since the setting; dg_pend, not yet said), and the next line that fits is preceded by
 ; a warning line, W -- N debug lines dropped.
 ;
+; (2.14, oodos issue 182) The setting marker, ESC _ s ; DEST ; L ESC \ (DEST OFF, COM1, COM2 or FILE; L the level
+; filter's letter), goes on COM1 whatever the destination, so a program reading COM1 (the emulator's Debug window)
+; knows the setting: once at the start (the kernel's thread's first df_go), and each time it is made (DBG_CONFIG's, and
+; df_fall's). dg_smark makes it from the setting of now into console.s's ds_b, in place of one not yet sent, and
+; c1_fill sends it whole, between COM1's own lines and the debug lines.
+;
 ; DBG_WRITE and DBG_CONFIG run in the caller's call, the kernel lock held, never asleep; the file's writing runs in
 ; the kernel's thread and sleeps, so the two keep their own variables (dg_, df_). The ring has one writer (dg_copy,
 ; under the kernel lock) and one reader at a time (COM1's handler, or the thread), as dr_to says: a ring holding
@@ -5086,8 +5095,9 @@ DF_COM1         = 0                    ; dg_form: COM1's, marked and coloured,
 DF_COM2         = 1                    ;   COM2's (no CR LF in front),
 DF_APC          = 2                    ;   COM1's while a full-screen program has it: all inside ESC _ ... ESC \,
 DF_FILE         = 3                    ;   a file's (DF_APC and up: the text's escape codes left out)
-DG_ROOM        = 192                  ; an entry's bytes at most: its length, then COM1's longest line (186)
-        .assert DG_ROOM < 256 && 1 + 2 + 11 + 2 + 5 + DBG_LINE + 4 + 2 <= DG_ROOM, error, "DG_ROOM"
+DG_ROOM        = 200                  ; an entry's bytes at most: its length, then COM1's longest line (195)
+DG_NAME         = 8                    ; (2.14, oodos issue 182) a marker's name's characters at most
+        .assert DG_ROOM < 256 && 1 + 2 + 11 + 1 + DG_NAME + 2 + 5 + DBG_LINE + 4 + 2 <= DG_ROOM, error, "DG_ROOM"
 
         .segment "TBSS"
 dg_dest:        .res    1              ; where the lines go: DBG_OFF, DBG_COM1, DBG_COM2 or DBG_FILE
@@ -5108,6 +5118,7 @@ dg_si:          .res    2              ; the string's next byte
 dg_last:        .res    1              ; bit 7: its last line read
 dg_any:         .res    1              ; bit 7: a line put
 dg_pid:         .res    1              ; the writer's process ID
+dg_rec:         .res    2              ;   (2.14, oodos issue 182) and its record (k_procs's)
 dg_tn:          .res    2              ; the line's text: its bytes,
 dg_txt:         .res    DBG_LINE       ;   and they
 dg_on:          .res    2              ; dg_ob's bytes,
@@ -5116,12 +5127,18 @@ dg_e:           .res    2              ;   the entry being made's first byte
 dg_ob:          .res    2 * DG_ROOM   ; the entries: the warning line's, then the line's, each its length then its bytes
 dg_cl:          .res    1              ; dg_body's: the level,
 dg_cp:          .res    1              ;   the process ID,
+dg_cr:          .res    2              ;   (2.14, oodos issue 182) its record, for its name (dg_name),
+dg_nx:          .res    2              ;   dg_name's: dg_ob's next byte,
+dg_nn:          .res    1              ;   the name's characters left
 dg_isw:         .res    1              ;   bit 7: the warning line's text
 dg_n:           .res    2              ; dg_dec's number,
 dg_d:           .res    1              ;   its digit,
 dg_z:           .res    1              ;   bit 7: a digit said
 dg_h:           .res    2              ; dg_copy's: the ring's head
 dg_l:           .res    1              ;   an entry's bytes left
+dg_boot:        .res    1              ; (2.14, oodos issue 182) bit 7: the setting marker of the start not yet made
+dg_sm:          .res    DS_MAX         ;   dg_smark's: the marker, first byte first,
+dg_smn:         .res    2              ;   its bytes
 dg_qry:         .res    2              ; DBG_CONFIG's: bit 15, only told (DBG_ASK),
 dg_nd:          .res    2              ;   the destination,
 dg_nl:          .res    2              ;   the level,
@@ -5208,7 +5225,8 @@ dg_write:
         sta     cw_p + 2
         stz     dg_res
         stz     dg_si
-        lda     f:K_CUR                ; the writer's process ID
+        lda     f:K_CUR                ; the writer's process ID, and its record
+        sta     dg_rec
         tax
         A8
         lda     f:PR_ID + OS_BANK * $10000,x
@@ -5326,6 +5344,10 @@ dg_put:
         sta     dg_cl
         lda     #OWN_KERNEL
         sta     dg_cp
+        A16
+        lda     #.loword(k_procs)      ;   (its record the first, OODOS's: proc.s's proc_init)
+        sta     dg_cr
+        A8
         lda     #$80
         sta     dg_isw
         jsr     dg_entry
@@ -5333,6 +5355,10 @@ dg_put:
         sta     dg_cl
         lda     dg_pid
         sta     dg_cp
+        A16
+        lda     dg_rec
+        sta     dg_cr
+        A8
         stz     dg_isw
         jsr     dg_entry
         stx     dg_on
@@ -5376,8 +5402,9 @@ dg_entry:
         plx
         rts
 
-; dg_body: a line's bytes at dg_ob + X in dg_form's form: level dg_cl, process ID dg_cp, its text dg_txt's (dg_tn
-; bytes) or, with dg_isw, the warning's. X past them. A8 XY16; A and Y changed.
+; dg_body: a line's bytes at dg_ob + X in dg_form's form: level dg_cl, process ID dg_cp ((2.14, oodos issue 182) and
+; its name, from its record dg_cr), its text dg_txt's (dg_tn bytes) or, with dg_isw, the warning's. X past them. A8
+; XY16; A and Y changed.
 dg_body:
         .a8
         lda     dg_form
@@ -5398,6 +5425,9 @@ dg_body:
         sta     dg_n
         A8
         jsr     dg_dec
+        lda     #';'                   ; ((2.14, oodos issue 182) ; and the name)
+        jsr     dg_b
+        jsr     dg_name
         lda     dg_form
         cmp     #DF_APC
         beq     @apc
@@ -5425,6 +5455,38 @@ dg_body:
         jsr     dg_b
         jsr     dg_tout
         bra     @crlf
+
+; dg_name: (2.14, oodos issue 182) the name of the process whose record is dg_cr at dg_ob + X: its PR_NAME (PROC_LIST's
+; PLE_NAME, its file's name) to its first '.', at most DG_NAME characters, each that isn't a character from ! to ~, or
+; is a ;, sent as _ (so a marker's name never holds a ; or an ESC). X past it. A8 XY16; A and Y changed.
+dg_name:
+        .a8
+        stx     dg_nx
+        ldy     dg_cr
+        lda     #DG_NAME
+        sta     dg_nn
+@c:     tyx
+        lda     f:PR_NAME + OS_BANK * $10000,x
+        beq     @end
+        cmp     #'.'
+        beq     @end
+        cmp     #'!'
+        bcc     @sub
+        cmp     #'~' + 1
+        bcs     @sub
+        cmp     #';'
+        bne     @keep
+@sub:   lda     #'_'
+@keep:  ldx     dg_nx
+        sta     dg_ob,x
+        inx
+        stx     dg_nx
+        iny
+        dec     dg_nn
+        bne     @c
+@end:   ldx     dg_nx
+        rts
+        .assert DG_NAME < 16, error, "dg_name: within PR_NAME's 16 bytes"
 
 ; dg_let: dg_cl's letter at dg_ob + X. A8 XY16; A and Y changed; X past it.
 dg_let:
@@ -5640,6 +5702,22 @@ dg_kick:
         beq     @file
         cmp     #DF_COM2
         beq     @com2
+        jmp     dg_c1on
+@com2:  php
+        sei
+        lda     f:so_ier
+        ora     #UART_IER_THRE
+        sta     f:so_ier
+        sta     f:COM2 + UART_IER
+        plp
+        rts
+@file:  KCALL   kt_wake
+        rts
+
+; dg_c1on: COM1's THR-empty interrupt on, if the serial card's handler is there (else COM1 is polled, and its next
+; byte sends what waits first). A8; A changed.
+dg_c1on:
+        .a8
         lda     f:kb_on
         and     #KB_COM1
         beq     @r
@@ -5651,16 +5729,64 @@ dg_kick:
         sta     f:COM1 + UART_IER
         plp
 @r:     rts
-@com2:  php
+
+; dg_smark: (2.14, oodos issue 182) the setting marker, ESC _ s ; DEST ; L ESC \, made from the setting of now
+; (dg_dest, dg_lvl) into console.s's ds_b, last byte first, in place of one not yet sent (c1_fill sends one whole, so
+; none is part sent), and COM1 told. A8 XY16; A, X and Y changed.
+dg_smark:
+        .a8
+        ldy     #0
+        ldx     #.loword(s_smark)      ; ESC _ s ;
+        jsr     @s
+        A16
+        lda     dg_dest
+        and     #$00FF
+        asl     a
+        tax
+        lda     dg_dests,x
+        tax
+        A8
+        jsr     @s                     ; OFF, COM1, COM2 or FILE
+        lda     #';'
+        sta     dg_sm,y
+        iny
+        A16
+        lda     dg_lvl
+        and     #$00FF
+        tax
+        A8
+        lda     dg_lets - 1,x
+        sta     dg_sm,y
+        iny
+        ldx     #.loword(s_st)         ; ESC \
+        jsr     @s
+        sty     dg_smn
+        ldx     #0
+        php
         sei
-        lda     f:so_ier
-        ora     #UART_IER_THRE
-        sta     f:so_ier
-        sta     f:COM2 + UART_IER
+@cp:    lda     dg_sm,x                ; the ith byte to ds_b's (n - 1 - i)th
+        dey
+        phx
+        tyx
+        sta     f:ds_b,x
+        plx
+        inx
+        cpy     #0
+        bne     @cp
+        A16
+        lda     dg_smn
+        sta     f:ds_left
+        A8
         plp
-        rts
-@file:  KCALL   kt_wake
-        rts
+        jmp     dg_c1on
+@s:     lda     a:0,x                  ; the 0-ended string at X (this bank) at dg_sm + Y
+        beq     :+
+        sta     dg_sm,y
+        inx
+        iny
+        bra     @s
+:       rts
+        .assert 2 + 2 + 4 + 1 + 1 + 2 <= DS_MAX, error, "dg_smark: the longest marker fits ds_b"
 
 ; dg_config: DBG_CONFIG: the block (DCB_) at dg_a, bank dg_y. Each argument checked before anything changes. A8 in;
 ; A16 out: A 0, carry clear; or the error, carry set.
@@ -5783,7 +5909,8 @@ dg_config:
         beq     :+
         lda     dg_nl
         sta     dg_lvl
-:       A16
+:       jsr     dg_smark               ; ((2.14, oodos issue 182) the setting, said on COM1)
+        A16
         stz     dg_drop
         stz     dg_pend
         stz     dg_why
@@ -5892,12 +6019,17 @@ DG_DIV115200    = 1                    ; 1,843,200 / 16 / 115,200
 
 ; --- the kernel's thread's: the file ---------------------------------------------------------------------------------
 
-; df_go: (TE_DBG with X $FFFF, sys_start's) while the debug ring holds lines for a file: they are gathered, the file
+; df_go: (TE_DBG with X $FFFF, sys_start's) ((2.14, oodos issue 182) the first time, the setting marker of the start;)
+; while the debug ring holds lines for a file: they are gathered, the file
 ; opened to append (made if it isn't there), written and closed, and the ring's tail moved past them; it sleeps
 ; meanwhile (the file lock, the card), while more lines may come. A file that can't be written: df_fall. Every
 ; register and the flags kept.
 df_go:
         TENTER0
+        bit     dg_boot                ; ((2.14, oodos issue 182) the first: the setting marker of the start)
+        bpl     @go
+        stz     dg_boot
+        jsr     dg_smark
 @go:    lda     f:dr_to
         cmp     #DBG_FILE
         bne     @done
@@ -6069,6 +6201,7 @@ df_fall:
         lda     #DBG_COM1
         sta     dg_dest
         sta     f:dr_to
+        jsr     dg_smark               ; ((2.14, oodos issue 182) the setting, said on COM1)
         ldy     #.loword(s_dfile)      ; "Debug file: WHY; debug lines go to COM1"
         jsr     df_say
         ldx     #0
@@ -6107,6 +6240,13 @@ s_dim:          .byte   $1B, "[2m", 0
 s_sgr0:         .byte   $1B, "[0m"
 s_crlf:         .byte   $0D, $0A, 0
 s_mark:         .byte   $1B, "_d;", 0
+s_smark:        .byte   $1B, "_s;", 0   ; (2.14, oodos issue 182) the setting marker's start, and the destinations
+dg_dests:       .word   .loword(s_doff), .loword(s_dcom1), .loword(s_dcom2), .loword(s_dfile2)
+s_doff:         .byte   "OFF", 0
+s_dcom1:        .byte   "COM1", 0
+s_dcom2:        .byte   "COM2", 0
+s_dfile2:       .byte   "FILE", 0
+        .assert DBG_OFF = 0 && DBG_COM1 = 1 && DBG_COM2 = 2 && DBG_FILE = 3, error, "dg_dests: DBG_OFF to DBG_FILE"
 s_st:           .byte   $1B, "\", 0
 s_dd:           .byte   "-- ", 0
 s_dds:          .byte   " debug lines dropped", 0

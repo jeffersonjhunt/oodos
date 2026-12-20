@@ -153,6 +153,9 @@ cz_ans:         .res    CSB_SIZE       ; CON_SIZE's answer, before it is copied 
         .segment "FARBSS": far
 c1_rb:          .res    C1_RING        ; (P6b) COM1's transmit ring
 dr_rb:          .res    DR_RING        ; (2.14, oodos issue 169) the debug ring
+ds_left:        .res    2              ; (2.14, oodos issue 182) DEBUG's setting marker: its bytes not yet sent (c1_fill),
+ds_b:           .res    DS_MAX         ;   and they, last first (TERM.BIN's dg_smark)
+        .assert DS_MAX <= UART_FIFO, error, "ds_b: a setting marker goes in one pass of c1_fill"
         .assert (DR_RING & (DR_RING - 1)) = 0, error, "dr_rb: a power of 2"
         .assert (C1_RING & (C1_RING - 1)) = 0 && C1_FG < C1_RING && CW_LINE <= C1_RING - C1_FG, error, "c1_rb: sizes"
 
@@ -504,6 +507,8 @@ c1_drain:
 ; c1_fill: (P6b) THR empty: up to UART_FIFO bytes of COM1's ring into it; (2.14, oodos issue 169) once it is empty,
 ; the debug ring's lines for COM1 (dr_to), each sent whole once begun (dr_left), so COM1's own lines and the debug
 ; lines never cut into each other, its CR LF at the front (TERM.BIN's) left out if COM1 is at a line's start already.
+; (2.14, oodos issue 182) Before a debug line, DEBUG's setting marker if one waits (ds_left), whole, in a pass of its
+; own (THR's FIFO all its), so TERM.BIN may put a new one in its place at any time; c1_last isn't changed by it.
 ; Carry set: nothing more to send. Interrupts off. A and X changed; Y kept.
 c1_fill:
         .a8
@@ -529,7 +534,9 @@ c1_fill:
 @dbg:   dec     dr_left
         jsr     dr_byte
         bra     @put
-@dnew:  lda     dr_tail                ; (A16) a debug line for COM1 begun, if one waits
+@dnew:  lda     f:ds_left              ; (A16) ((2.14, oodos issue 182) the setting marker first, if one waits)
+        bne     @set
+        lda     dr_tail                ; a debug line for COM1 begun, if one waits
         cmp     dr_head
         A8
         beq     @none
@@ -559,6 +566,20 @@ c1_fill:
 @none:  sec
 @ret:   ply
         rts
+@set:   .a16
+        cpy     #UART_FIFO             ; (A16, A its bytes) THR's FIFO all its: sent, last byte of ds_b first
+        bne     @more                  ;   (some of COM1's ring's went in this pass: the next)
+        tax
+        lda     #0
+        sta     f:ds_left
+        A8
+:       lda     f:ds_b - 1,x
+        sta     f:COM1 + UART_THR
+        dex
+        bne     :-
+@more:  A8
+        clc
+        bra     @ret
 
 ; dr_byte: (2.14) A the debug ring's next byte, taken. A8 XY16; X changed.
 dr_byte:
