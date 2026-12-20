@@ -19,6 +19,10 @@ release in Gitea; the cards are on the assets site.
   console group's interface 11 ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)): `ESC [ c`'s answer is
   `ESC [ ? 62 ; 4 ; 22 c` where the screen draws them, and `CON_SIZE`'s `CSF_SIXEL` is set on the main screen too;
   the Programmer's Guide has a new "Sixel images" passage. The kernel's build is 87.
+- **A picture at the foot of the screen** (oodos#188): `TYPE PICTURE.SIX` with the prompt on the screen's last row
+  scrolls the screen until the whole picture shows, the prompt below it. Before, the screen's terminal stopped there
+  with no prompt, and on some builds any picture could halt the kernel with "OODOS: BRK at ...": the code that fits
+  each band of the picture on the screen was assembled for the wrong register width.
 - **Break on COM1** (oodos#174): a terminal on COM1 stops the program running there by sending a break (its "Send
   Break"; Command and period in the emulator's COM1 window, as for the main screen's Break), as Break stops the main screen's: "NAME:
   ended by Break", the keys typed ahead thrown away, and the prompt again; at the prompt, a new prompt. A stuck
