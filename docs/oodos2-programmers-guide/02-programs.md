@@ -98,7 +98,7 @@ The kernel says nothing when a program ends: its parent reports the end (the she
 |---|---|---|
 | [`$0001 OS_EXIT`](03-function-reference.md#os-0001) | A | `PW_EXIT` |
 | `RTL` from its entry, with the stack as it started | A | `PW_EXIT` |
-| Break (the USB keyboard's Pause), while it runs | `E_BREAK` (7) | `PW_BREAK` |
+| Break (the USB keyboard's Pause; on COM1, a break on the line), while it runs | `E_BREAK` (7) | `PW_BREAK` |
 | `BRK` or `COP` in its code | `E_FAULT` (8) | `PW_FAULT` |
 | its stack's guard changed (OODOS 2.3, below) | `E_FAULT` (8) | `PW_FAULT` |
 
@@ -126,6 +126,12 @@ program: the kernel says so ("OODOS: Break (another within a second: the ROM's m
 a ROM of BIOS 0.8 or later (older ones couldn't be left safely; OODOS then stays and says so). OODOS syncs its
 volumes first. [`$0006 OS_MONITOR`](03-function-reference.md#os-0006) does the same for a program (the shell's
 `MONITOR`).
+
+**Break on COM1** (OODOS 2.14): COM1's terminal has its own Break, a break received on its line (a terminal's "Send
+Break"). It ends COM1's foreground program as Break ends the main screen's, in its own code at once and in a call when
+the call returns or while it waits, and throws away COM1's keys typed ahead; at COM1's prompt the shell ends and the
+kernel runs it again, saying nothing. It is never counted toward the main screen's second Break: only the USB
+keyboard's leaves OODOS for the monitor. The program sees nothing of the break itself: no byte comes for it.
 
 **^C** isn't read by OODOS: it is a key like any other, for the program to read, from COM1 or the USB keyboard.
 

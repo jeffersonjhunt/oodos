@@ -77,6 +77,7 @@ kb_sn:          .res    2              ;   the sequence's length
 kb_seq:         .res    KB_SEQ         ;   the sequence: at most ESC [ 6 ; 1 6 ~; (2.13) or an answer (kq_ans)
 kb_t:           .res    1              ;   (2.13, oodos issue 158) kq_putnt's terminal
 kb_j:           .res    2              ;   and its place in the sequence
+c1_brec:        .res    2              ; (2.14, oodos issue 174) the record a break on COM1 marked to end, 0 none
 
         .segment "FARBSS": far
 kq_buf:         .res    KQ_SIZE * K_TERMS ; (2.13) the keys: each terminal's KQ_SIZE (kq_at)
@@ -239,10 +240,15 @@ kb_com1:
         cmp     #KQ_SIZE
         bcs     @full
         lda     f:COM1 + UART_LSR
+        bit     #UART_LSR_BI           ; (2.14, oodos issue 174) a break: its 0 byte read and dropped, Break for COM1
+        bne     @brk
         and     #UART_LSR_DR
         beq     @done
         lda     f:COM1 + UART_RBR
         jsr     kq_putt
+        bra     @next
+@brk:   lda     f:COM1 + UART_RBR
+        jsr     c1_brk
         bra     @next
 @full:  lda     c1_ier                 ; (P6b: the transmit ring's bit kept)
         and     #<~UART_IER_DATA
@@ -252,6 +258,54 @@ kb_com1:
         tsb     kb_held
 @done:  ply
         rts
+
+; c1_brk: (2.14, oodos issue 174) a break received on COM1 (a terminal's "Send Break"): Break for COM1's foreground
+; (k_fg's T_COM1 entry), which is marked to end as KILL marks it (SF_KILL alone: E_BREAK and PW_BREAK, "NAME: ended by
+; Break", but no Break's note, so never twice for the monitor, which stays the main screen's). The switch flag set, so
+; a program in its own code ends at this interrupt's exit (sched.s's k_iexit); in a call, at its return or wait. Its
+; record kept (c1_brec) for prog_end to throw away COM1's keys typed ahead (c1_kend). OODOS's own (no shell on COM1):
+; nothing. Interrupts off. A changed; X and Y kept.
+c1_brk:
+        .a8
+        .i16
+        phx
+        A16
+        ldx     k_fg + 2 * T_COM1
+        lda     a:PR_FLAGS,x
+        and     #PF_KERNEL
+        bne     @ret
+        stx     c1_brec
+        lda     #SF_KILL
+        jsr     k_mark
+        A8
+        lda     #1
+        sta     K_RESCHED
+@ret:   A8
+        plx
+        rts
+
+; c1_kend: (2.14, oodos issue 174) a program's end (prog_end, record X): if a break on COM1 marked it (c1_brec, and its
+; SF_KILL: not a record the break came too late for, used again since), COM1's keys typed ahead thrown away, as Break's
+; are on the main screen, so what was typed for it doesn't reach the shell. A8 XY16; A changed, X and Y kept.
+c1_kend:
+        .a8
+        .i16
+        cpx     c1_brec
+        bne     @ret
+        ILOCK   kbd
+        A16
+        stz     c1_brec
+        A8
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     @drop
+        lda     kq_head + T_COM1
+        sta     kq_tail + T_COM1
+@drop:  IUNLOCK kbd
+        lda     kb_held
+        beq     @ret
+        jsr     kb_resume              ; (room again: COM1's interrupt back on)
+@ret:   rts
 
 ; kb_usb: the card's pass: ISR cleared (1s written back, before anything is read: an event after it interrupts
 ; again); (2.10) the mouse's wheel for the scrollback, when no owner's events take the mouse (kb_mouse); (S12a) while

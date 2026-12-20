@@ -15,6 +15,7 @@
 #include "kernel_rig.h"
 
 #include "fs_rig.h"
+#include "serial_card.h"
 #include "usb_card.h"
 #include "vt_model.h"
 
@@ -37,7 +38,8 @@ using oodos_test::VtModel;
 
 namespace
 {
-    const std::string DFCARD = OODOS_DFCARD, HELPCARD = OODOS_HELPCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
+    const std::string DFCARD = OODOS_DFCARD, HELPCARD = OODOS_HELPCARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH,
+                      PROGCARD = OODOS_PROGCARD;
 
     // A terminal's keys, as it sends them
     const std::string ESC = "\x1b", ALT_F = "\x1b" "f", ALT_X = "\x1bx", CTRL_END = "\x1b[1;5F", DOWN = "\x1b[B",
@@ -173,6 +175,14 @@ namespace
             const std::string at = std::to_string(x + 1) + ";" + std::to_string(y + 1);
             keys("\x1b[<0;" + at + "M");
             keys("\x1b[<0;" + at + "m");
+        }
+        /// (2.14, oodos issue 174) A break condition on COM1's line, as a terminal's "Send Break" makes one: the UART
+        /// receives a 0 byte with LSR's break bit.
+        void send_break()
+        {
+            auto *card = dynamic_cast<ooe::emu::SerialCard *>(rig.session().device("serial"));
+            REQUIRE(card != nullptr);
+            REQUIRE(card->com(0).receive(0, ooe::emu::UartChannel::LSR_BI));
         }
         /// The far end as it was before the program: the first screen, the cursor shown, the mouse's reports off.
         bool restored()
@@ -524,6 +534,66 @@ TEST(edit_on_com1_killed_from_terminal_0_leaves_the_far_end_as_it_was)
     }));
     REQUIRE(m.rig.type_usb(usb_text("KILL " + std::to_string(id) + "\r")));
     REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+}
+
+// ---- Break on COM1 (OODOS 2.14, oodos issue 174) -------------------------------------------------------------------
+
+// Guards a break on COM1's line not reaching COM1's program (a stuck one there ended only by KILL from another
+// terminal), or the keys typed for it reaching the shell after: SPIN, in a loop in its own code on COM1, with a line
+// typed ahead, is ended by a break, the shell says so and gives its prompt, and the line typed ahead is gone.
+TEST(a_break_on_com1_ends_com1s_program_and_throws_away_the_keys_typed_ahead)
+{
+    Far m(PROGCARD);
+    m.command("SPIN");
+    REQUIRE(m.until("spin: going"));
+    m.rig.type("ECHO typed ahead\r");
+    m.run(100);
+    m.send_break();
+    REQUIRE(m.until("SPIN: ended by Break\r\n"));
+    REQUIRE(m.at_prompt());
+    m.run(300);
+    CHECK(m.out.find("typed ahead", m.mark) == std::string::npos);
+    m.command("ECHO after");
+    REQUIRE(m.until("after\r\n"));
+    CHECK(m.rig.screen_text().find("Break") == std::string::npos); // (the main screen told nothing)
+}
+
+// Guards a break at COM1's prompt doing nothing, running the line, or counting toward the main screen's Break twice for
+// the ROM's monitor: COM1's shell ends and starts again at once, its prompt on a new line, saying nothing, the line
+// typed dropped; a second break within a second leaves it at its prompt too.
+TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
+{
+    Far m(PROGCARD);
+    m.rig.type("ECHO not run");
+    m.run(100);
+    m.feed();
+    m.mark = m.out.size();
+    m.send_break();
+    m.run(200);
+    m.send_break();
+    REQUIRE(m.at_prompt());
+    m.run(1500);
+    const size_t typed = m.out.find("ECHO not run\r\n" + PROMPT); // (the new prompt on a line of its own)
+    REQUIRE(typed != std::string::npos);
+    CHECK(m.out.find("not run\r\n", typed + 6) == std::string::npos); // (the line not run)
+    CHECK(m.out.find("OODOS: Break") == std::string::npos);
+    CHECK(m.out.find(MONITOR) == std::string::npos);
+    m.command("ECHO after");
+    REQUIRE(m.until("after\r\n"));
+}
+
+// Guards ^C on COM1 taken for Break (it is EDIT's Copy and Basic's own break): KEYS on COM1 reads it as a key, 03, and
+// runs on.
+TEST(ctrl_c_on_com1_is_a_key_for_the_program)
+{
+    Far m(PROGCARD);
+    m.command("KEYS");
+    REQUIRE(m.until("keys: ready\r\n"));
+    m.rig.type("\x03");
+    REQUIRE(m.until("03 "));
+    m.rig.type(".");
+    REQUIRE(m.until("keys: end\r\n"));
     REQUIRE(m.at_prompt());
 }
 

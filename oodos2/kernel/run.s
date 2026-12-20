@@ -1339,7 +1339,13 @@ sy_end:
         jmp     sy_dn
 :       cmp     #PW_BREAK
         bne     @ret
-        bit     k_brk2
+        cpy     #T_COM1                ; (2.14, oodos issue 174) COM1's, by a break on its line or a KILL: started
+        bne     :+                     ;   again, its prompt on a line of its own, nothing said (Break twice for the
+        lda     #$0D                   ;   monitor is the main screen's)
+        jsr     c_out
+        lda     #$0A
+        jmp     c_out
+:       bit     k_brk2
         bpl     :+
         phy
         ldx     #.loword(s_brk_mon)
