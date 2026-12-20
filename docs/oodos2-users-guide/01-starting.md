@@ -122,9 +122,8 @@ Left and Right gives Ctrl+Left and Ctrl+Right, for a Mac keyboard without those 
 is wide goes on at the next row, and from OODOS 2.11 the line is edited right across the rows: Backspace and the
 cursor keys go back up to the row before, and the history, Esc and Tab take in every row of it.
 
-On the USB keyboard **Caps Lock is on from power-up**: letters come as capitals unless Shift is held, until the
-Caps Lock key turns it off (a program may set it too). On a USB card whose firmware has Caps Lock (firmware 1.1) its
-light shows it. Names are taken
+On the USB keyboard letters come as you type them, capitals with Shift: Caps Lock is the keyboard's own key, and
+OODOS keeps no Caps Lock of its own. Names are taken
 in either case.
 
 A word with spaces in it, a name, goes in double quotes: `TYPE "My notes"`. A `;` that starts a line, or follows a

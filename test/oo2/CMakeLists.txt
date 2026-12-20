@@ -6,7 +6,7 @@
 #
 # The build is any of ooe-6502's with its tests on (EMU_BUILD_TESTS, the default), the target emu_test_api built;
 # README.md, "The OO-2's tests", says how to make one. The kit the tests boot is that build's source tree's
-# oo2/0.13, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
+# oo2/0.14, or OO2_KIT if given. tools/check.sh runs it all when OOE_6502_BUILD names such a build.
 #
 # S2's test (test_oo2_boot) and S3's (test_oo2_irq) boot OODOS's kernel from a card: the build makes oodos2/kernel's
 # BOOT.BIN (make, with oocc's ca65 and ld65) and the card holding it alone (tools/mkcard.py, with Python 3), into this
@@ -50,14 +50,15 @@ if(NOT OOE_TEST_API_VERSION OR OOE_TEST_API_VERSION VERSION_LESS OODOS_TEST_API_
 endif()
 message(STATUS "ooe-6502's test API ${OOE_TEST_API_VERSION} (pinned ${OODOS_TEST_API_PIN}), from ${ooe-6502_DIR}")
 
-# The kit: oo2/0.13 (BIOS 0.13, 0.12's code, and the OO-AP's line, fitted only with the test API's set_ooap(); 0.11's USB
-# card at $B2 with firmware 1.1, its Caps Lock in LOCKS; 0.9's IRQ handlers, 0.8's OS boot) in the source
-# tree the ooe-6502 build was made from (its cache says where).
+# The kit: oo2/0.14 (BIOS 0.14, 0.12's code; the USB card at $B2 with firmware 1.2, which keeps no Caps Lock (oo-2
+# issue 34; firmware 1.1's, from kit oo2/0.11, kept it in LOCKS, and the tests about it say fw=1.1 themselves); 0.13's
+# OO-AP line, fitted only with the test API's set_ooap(); 0.9's IRQ handlers, 0.8's OS boot) in the source tree the
+# ooe-6502 build was made from (its cache says where).
 if(NOT OO2_KIT)
     load_cache("${ooe-6502_DIR}" READ_WITH_PREFIX OOE_ CMAKE_HOME_DIRECTORY)
-    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.13")
+    set(OO2_KIT "${OOE_CMAKE_HOME_DIRECTORY}/oo2/0.14")
 endif()
-set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.13)")
+set(OO2_KIT "${OO2_KIT}" CACHE PATH "the OO-2 kit the tests boot (ooe-6502's oo2/0.14)")
 if(NOT EXISTS "${OO2_KIT}/MANIFEST")
     message(FATAL_ERROR "no OO-2 kit at ${OO2_KIT} (set OO2_KIT)")
 endif()
@@ -127,7 +128,7 @@ add_dependencies(test_oo2_boot oo2_card)
 target_link_libraries(test_oo2_boot PRIVATE ooe::test_api)
 target_compile_options(test_oo2_boot PRIVATE -Wall -Wextra)
 target_compile_definitions(test_oo2_boot PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
-                           OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img"
+                           OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}" OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img"
                            OODOS_BOOT_BIN="${KERNEL_BUILD}/BOOT.BIN" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_boot COMMAND test_oo2_boot)
 

@@ -979,8 +979,8 @@ kb_usbid:
         rts
 
 ; kb_usbcaps: Z set if the USB card is one OODOS drives (kb_usbid) and its firmware has Caps Lock: USB_FWMAJ isn't
-; IO_FW_NONE and USB_FWFEAT has USB_FW_CAPS (firmware 1.1 on: oo-2's hw/design.md, "The USB card's firmware"). Caps
-; Lock is then LOCKS's bit 0, read and set, and the card lights it. A changed; X and Y kept.
+; IO_FW_NONE and USB_FWFEAT has USB_FW_CAPS (firmware 1.1; not 1.2, which keeps none: oo-2's hw/design.md, "The USB
+; card's firmware"). Caps Lock is then LOCKS's bit 0, read and set, and the card lights it. A changed; X and Y kept.
 kb_usbcaps:
         .a8
         jsr     kb_usbid

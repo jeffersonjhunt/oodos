@@ -440,8 +440,9 @@ by [`PROC_STDIO`](#os-040d) or by the program that ran it ([chapter 2](02-progra
 below say what each call does on the console, and then on a file.
 
 **Input:** COM1's terminal gives its bytes as they come. The USB keyboard, the main screen's, gives the card's cooked characters, `$00-$7F` (the
-card's layout, its key repeat and Caps Lock, which is on from power-up, so letters come as capitals unless Shift is
-held, until the Caps Lock key or, on a card whose firmware has Caps Lock, a program ([`IN_CONFIG`](#os-1206)) turns it off; Ctrl
+card's layout and its key repeat; letters come as typed, capitals with Shift, as the USB card's firmware 1.2 keeps no
+Caps Lock (an earlier card's own Caps Lock, on from power-up, made them capitals until its key, or on firmware 1.1 a
+program by [`IN_CONFIG`](#os-1206), turned it off); Ctrl
 with a letter gives `$01-$1A`; the arrows give the Apple's codes, up `$0B`, down `$0A`, right `$15`, left `$08`, and
 Home, End, Insert and the page keys nothing, unless the program asks for them as a terminal sends them, by
 [`CON_MODE`](#os-0107)). Neither source's control characters are acted on by OODOS while a program
@@ -4494,11 +4495,11 @@ Carry clear, A 0. What `ICB_WHICH` named is set, then every field filled with th
 
 #### Errors
 
-`E_BADARG`: the block's length, a bit outside the `ICW_` ones, `ICW_CAPS` in a block shorter than 14, or a field out of range (`ICB_CAPS`, when `ICW_CAPS` names it, with a bit but 0 and 7): nothing is set. `E_NODEV` (interface 3): `ICW_CAPS` on a USB card whose firmware has no Caps Lock: nothing is set. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
+`E_BADARG`: the block's length, a bit outside the `ICW_` ones, `ICW_CAPS` in a block shorter than 14, or a field out of range (`ICB_CAPS`, when `ICW_CAPS` names it, with a bit but 0 and 7): nothing is set. `E_NODEV` (interface 3): `ICW_CAPS` on a USB card whose firmware has no Caps Lock (firmware 1.2, the current card's, among them): nothing is set. `E_NOTFOUND`: no program has the device open; `E_BUSY`: another program has.
 
 #### Side effects
 
-The settings last until the close or the owner's end, when the open's are put back, Caps Lock among them. Caps Lock's state is the card's own, toggled by its key. On a USB card whose firmware has Caps Lock (firmware 1.1 or later, its feature bit 0; the card is `$B2`, kit `oo2/0.11`) the card drives Caps Lock's light from that state, and `ICW_CAPS` sets it (letters then come as capitals or not, to the console and in `IEF_CHAR`); on a card whose firmware hasn't (an unversioned card, or firmware 1.0) the lights are only lights and nothing sets it. A program finds the call by the input group's interface version, 3 or more in `OS_VERSION`'s table (`>=`), and the card's Caps Lock by `ICB_CAPS` read back (`ICC_NONE`: the firmware has none). Pause stays Break, its NMI untouched.
+The settings last until the close or the owner's end, when the open's are put back, Caps Lock among them. Caps Lock, where there is one, is the card's own, toggled by its key. On a USB card whose firmware has Caps Lock (firmware 1.1, its feature bit 0; the card is `$B2`, kits `oo2/0.11` to `oo2/0.13`) the card drives Caps Lock's light from that state, and `ICW_CAPS` sets it (letters then come as capitals or not, to the console and in `IEF_CHAR`); on a card whose firmware hasn't (an unversioned card, firmware 1.0, or firmware 1.2, the current card's, kit `oo2/0.14`, which keeps no Caps Lock: letters come as typed) the lights are only lights, nothing sets it, and `ICW_CAPS` answers `E_NODEV`. A program finds the call by the input group's interface version, 3 or more in `OS_VERSION`'s table (`>=`), and the card's Caps Lock by `ICB_CAPS` read back (`ICC_NONE`: the firmware has none). Pause stays Break, its NMI untouched.
 
 #### C
 

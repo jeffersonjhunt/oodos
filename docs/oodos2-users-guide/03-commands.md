@@ -114,7 +114,8 @@ A line for each card in the machine, in module order, under a heading: its modul
 its name; its board's revision; its firmware's version, or `none` for a card with no firmware of its own (the serial
 card, the Disk II, the Console card, and the CPU card's DMA controller and north bridge, which are the CPU card's
 logic); and what OODOS knows of its features by name: a protocol card's memory and protocol version (the video and
-sound cards: `8 MB, protocol 1`), and the USB card's `Caps Lock`. Then the count: `9 cards`.
+sound cards: `8 MB, protocol 1`), and the USB card's `Caps Lock` (its firmware 1.1's; the current card's firmware 1.2
+has none). Then the count: `9 cards`.
 
 `-v` adds, before the count, a line or two for each card with firmware: its ID byte in hex and its version as the card
 reports it, with a protocol card's build, protocol version and memory, then its feature bits as they are, in hex (64
@@ -148,7 +149,7 @@ Module  Card          Board  Firmware  Features
   $8    DMA           4      none
   $9    Video         3      1.0       8 MB, protocol 1
   $A    Sound         3      1.0       8 MB, protocol 1
-  $B    USB           2      1.1       Caps Lock
+  $B    USB           2      1.2
   $C    Disk II       1      none
   $D    North bridge  5      none
   $E    Console       2      none
@@ -160,7 +161,7 @@ Module  Card          Board  Firmware  Features
   $8    DMA           4      none
   $9    Video         3      1.0       8 MB, protocol 1
   $A    Sound         3      1.0       8 MB, protocol 1
-  $B    USB           2      1.1       Caps Lock
+  $B    USB           2      1.2
   $C    Disk II       1      none
   $D    North bridge  5      none
   $E    Console       2      none
@@ -170,7 +171,7 @@ $9 Video:  ID $93, firmware 1.0 build 1, protocol 1, 8 MB
            features $001F 0003 0000 0000
 $A Sound:  ID $A3, firmware 1.0 build 1, protocol 1, 8 MB
            features $0015 0FFF 0000 0000
-$B USB:    ID $B2, firmware 1.1, features $01 (bit 0 Caps Lock)
+$B USB:    ID $B2, firmware 1.2, features $00
 9 cards
 ```
 

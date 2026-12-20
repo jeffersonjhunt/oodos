@@ -81,7 +81,7 @@ test API, which the OO-2's tests already use (below): it still includes ooe-6502
 OODOS 2.x's tests ([test/oo2/](test/oo2/); [hw/future/oodos2.md](https://github.com/jeffersonjhunt/oodos/blob/4ac36893d4b4126351bb2aa6983ad13de7eb2b10/hw/future/oodos2.md), D11 and S0) run on the
 emulator's OO-2 kit through ooe-6502's test API, which they take as a package from an ooe-6502 build tree. They want
 the API at **0.14.0 or later** (`OODOS_TEST_API_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt); 0.14.0's
-`set_ooap()` fits the OO-AP, which the kit leaves out by default; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.13` from that build's source tree (or
+`set_ooap()` fits the OO-AP, which the kit leaves out by default; the API's versions only add, so a later one is taken), and boot the kit `oo2/0.14` from that build's source tree (or
 `OO2_KIT`). They need CMake 3.18, a C++17 compiler and Python 3: the build makes the kernel's `BOOT.BIN` (by oocc's ca65 and
 ld65, below) and the card it boots from (`tools/mkcard.py`). Their programs, in C (the shell among them) and in ca65, are built by oocc
 (below), whose ld65 writes each `.816`. S6's file tests

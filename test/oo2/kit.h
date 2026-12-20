@@ -5,14 +5,16 @@
  * @brief What the OO-2 kit the tests boot is: its ROM BIOS's version and its USB card's firmware.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The tests boot oo2/0.13 by default (test/oo2/CMakeLists.txt), and an earlier kit by OO2_KIT: a version line then
- * names that kit's ROM, and a case that needs the USB card's firmware 1.1 (Caps Lock, its feature bit 0) says it is
- * skipped. The including test defines OODOS_OO2_KIT. Kit oo2/N carries BIOS N (ooe-6502's oo2/N/MANIFEST), so the
- * version is the folder's name; the card's firmware is its `usb` line's `fw=` in the kit's oo-2.machine (none before
- * oo2/0.11: the unversioned card, whose firmware registers read $FF).
+ * The tests boot oo2/0.14 by default (test/oo2/CMakeLists.txt), and an earlier kit by OO2_KIT: a version line then
+ * names that kit's ROM, and a case that needs a versioned USB card says it is skipped. The including test defines
+ * OODOS_OO2_KIT. Kit oo2/N carries BIOS N (ooe-6502's oo2/N/MANIFEST), so the version is the folder's name; the card's
+ * firmware is its `usb` line's `fw=` in the kit's oo-2.machine (none before oo2/0.11: the unversioned card, whose
+ * firmware registers read $FF; 1.1, with Caps Lock in the card, in oo2/0.11-0.13; 1.2, with none, from oo2/0.14). A
+ * case about one firmware boots the kit's ROM with that firmware in the machine file (machine_usb_fw()).
  */
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <string>
 
@@ -53,5 +55,32 @@ namespace oodos_kit
                     usb_fw() ? (std::to_string(usb_fw() >> 8) + "." + std::to_string(usb_fw() & 0xFF)).c_str()
                              : "unversioned");
         return false;
+    }
+
+    /// The kit's machine file with the USB card's firmware `fw` ("" for the unversioned card, "1.0", "1.1", "1.2"),
+    /// written into the folder `dir`: its path, or "" if the kit's machine file hasn't one revision 2 `usb` line.
+    inline std::string machine_usb_fw(const std::string &fw, const std::string &dir)
+    {
+        namespace fs = std::filesystem;
+        const fs::path out = fs::path(dir) / ("usbfw" + (fw.empty() ? std::string("none") : fw) + ".machine");
+        std::ifstream in(fs::path(OODOS_OO2_KIT) / "oo-2.machine");
+        std::ofstream o(out);
+        unsigned changed = 0;
+        for (std::string line; std::getline(in, line);)
+        {
+            if (line.rfind("usb ", 0) == 0)
+            {
+                if (const size_t f = line.find(" fw="); f != std::string::npos)
+                    line.erase(f, line.find(' ', f + 1) - f);
+                const size_t r = line.find("rev=2");
+                if (r == std::string::npos)
+                    return "";
+                if (!fw.empty())
+                    line.insert(r + 5, " fw=" + fw);
+                ++changed;
+            }
+            o << line << '\n';
+        }
+        return changed == 1 && o.good() ? out.string() : "";
     }
 } // namespace oodos_kit

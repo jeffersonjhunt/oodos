@@ -142,12 +142,13 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
     const auto held = start_at(m, "KEYS H", "keys"); // holding: reading nothing until `go`
     REQUIRE(m.until("keys: holding\r\n"));
     // USB keys, a burst at a time at the keyboard's pace, until the kernel counts one lost (the queue's room isn't
-    // the test's to know; a byte-counted queue holds fewer than 300).
+    // the test's to know; a byte-counted queue holds fewer than 300). Lower case: two key changes a key, no Shift
+    // (firmware 1.2 keeps no Caps Lock, so a capital would take Shift's two more).
     const uint32_t klost = label(m, "k_klost");
     unsigned typed = 0;
     while (m.word(klost) == 0 && typed < 300)
     {
-        REQUIRE(m.rig.type_usb("ABCDEFGHIJKLMNOPQRST"));
+        REQUIRE(m.rig.type_usb("abcdefghijklmnopqrst"));
         typed += 20;
         m.rig.run_for(ms(20 * 16 + 40)); // two key changes a key, 8 ms each
     }
@@ -342,7 +343,7 @@ TEST(a_queue_without_room_for_a_whole_sequence_drops_all_of_it)
     unsigned typed = 0;
     while (m.word(klost) == 0 && typed < 300)
     {
-        REQUIRE(m.rig.type_usb("ABCDEFGHIJKLMNOPQRST"));
+        REQUIRE(m.rig.type_usb("abcdefghijklmnopqrst"));
         typed += 20;
         m.rig.run_for(ms(20 * 16 + 40));
     }

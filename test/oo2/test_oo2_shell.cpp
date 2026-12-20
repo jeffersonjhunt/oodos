@@ -1876,13 +1876,16 @@ TEST(cards_lists_each_card_its_board_and_firmware_and_v_its_id_build_and_feature
     std::string o = m.com1("CARDS");
     CHECK(o == "CARDS\r\n" + cards_said(cards, false) + ROOT);
     // What the emulator's cards report, said as the machine's: the SD card's firmware 0.2 (its IDENTIFY sector), the
-    // video and sound cards' 1.0 with 8 MB, and (kit oo2/0.11 on) the USB card's 1.1 with Caps Lock.
+    // video and sound cards' 1.0 with 8 MB, and the USB card's 1.1 with Caps Lock (kits oo2/0.11-0.13) or 1.2 with no
+    // feature (kit oo2/0.14 on).
     CHECK(has(o, "  $7    SD            2      0.2\r\n"));
     CHECK(has(o, "  $8    DMA           4      none\r\n"));
     CHECK(has(o, "  $9    Video         3      1.0       8 MB, protocol 1\r\n"));
     CHECK(has(o, "  $D    North bridge  5      none\r\n"));
-    if (oodos_kit::usb_fw_at_least(1, 1, "the USB card's Caps Lock"))
+    if (oodos_kit::usb_fw() == 0x0101)
         CHECK(has(o, "  $B    USB           2      1.1       Caps Lock\r\n"));
+    else if (oodos_kit::usb_fw() == 0x0102)
+        CHECK(has(o, "  $B    USB           2      1.2\r\n"));
     // -v, in either case; on the screen too, and into a file the same bytes.
     o = m.com1("CARDS -v");
     CHECK(o == "CARDS -v\r\n" + cards_said(cards, true) + ROOT);
@@ -1911,9 +1914,10 @@ TEST(a_feature_bit_oodos_doesnt_know_is_shown_by_cards_v_as_a_bit)
 {
     // The USB card's IO_FWFEAT read patched in the kernel's OS_CARDS (cd_fwfeat's `lda f:IO_BASE + IO_FWFEAT,x` made
     // `lda #$41` and two NOPs): bit 0, Caps Lock, and bit 6, which no firmware has yet. CARDS names Caps Lock alone in
-    // its line; -v shows both bits.
+    // its line; -v shows both bits. The version is the kit's card's (1.1, or 1.2 from kit oo2/0.14).
     if (!oodos_kit::usb_fw_at_least(1, 1, "the USB card's feature bits"))
         return;
+    const std::string fw = std::to_string(oodos_kit::usb_fw() >> 8) + "." + std::to_string(oodos_kit::usb_fw() & 0xFF);
     Shell m;
     const auto at = m.rig.label_long("cd_fwfeat");
     REQUIRE(at.has_value());
@@ -1923,9 +1927,9 @@ TEST(a_feature_bit_oodos_doesnt_know_is_shown_by_cards_v_as_a_bit)
     m.rig.poke_physical(*at + 2, 0xEA);
     m.rig.poke_physical(*at + 3, 0xEA);
     std::string o = m.com1("CARDS");
-    CHECK(has(o, "  $B    USB           2      1.1       Caps Lock\r\n"));
+    CHECK(has(o, "  $B    USB           2      " + fw + "       Caps Lock\r\n"));
     o = m.com1("CARDS -v");
-    CHECK(has(o, "$B USB:    ID $B2, firmware 1.1, features $41 (bit 0 Caps Lock, bit 6)\r\n"));
+    CHECK(has(o, "$B USB:    ID $B2, firmware " + fw + ", features $41 (bit 0 Caps Lock, bit 6)\r\n"));
 }
 
 // ---- (OOShell 15, OODOS 2.12, oodos#121) MODE: the console in another screen mode ------------------------------------
