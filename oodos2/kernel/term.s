@@ -5807,7 +5807,17 @@ df_go:
         A8
         bra     @go
 @fail:  jsr     df_fall
-@done:  jmp     te_ret
+@done:  rep     #$30                   ; TENTER0's registers back, not by te_ret: no terminal's state was loaded here,
+        .a16                           ;   and te_ret would load the shown one's under a TERM.BIN call asleep part way
+        .i16                           ;   through a hidden terminal's write (its t_sw set)
+        pld
+        plb
+        ply
+        plx
+        pla
+        plp
+        rtl
+        .a8
 
 ; df_gather: the ring's lines (from its tail to its head now, df_hd) into df_buf, their length bytes left out: df_n
 ; bytes; df_t the tail past them. A8 XY16; A and X changed.
