@@ -8,7 +8,10 @@
  * order: its number, its size and its refresh; "(console)" after the console's. Then how many, and the console's
  * columns and rows (CON_SIZE). A change is CON_SCREEN: the terminal's size follows the mode and its font, as FONT's
  * follows the font (oodos issue 93): 800x600 in the built-in 8x16 is 100 x 37. The lines on the screen stay; a line
- * longer than a narrower screen is cut off at its edge. The choice lasts until the machine restarts. */
+ * longer than a narrower screen is cut off at its edge. The choice lasts until the machine restarts.
+ *
+ * (OODOS 2.14, oodos issue 168) COM1's terminal has no screen modes: CON_SCREEN's E_UNSUPP there is said as that, not
+ * in the error's general words. */
 #include "cmd.h"
 
 static char line[SH_LINE + 1];
@@ -55,6 +58,15 @@ static unsigned find(const char *w, unsigned count)
         if (!vid_mode(i, &vm) && vm.width == n && vm.height == h)
             return i;
     return VSM_CURRENT;
+}
+
+/* (oodos issue 168) E_UNSUPP from a terminal with no cells (CON_SIZE's cell 0, which a video card's screen never has):
+ * COM1's. The words are MODE's own; the error code is the same. */
+static int no_screen(unsigned e)
+{
+    struct con_size z;
+
+    return e == E_UNSUPP && !con_size(&z) && z.len >= 8 && !z.cellw;
 }
 
 static void list(unsigned count, unsigned con)
@@ -105,7 +117,10 @@ int main(void)
         return 0;
     }
     if ((e = vid_mode(VSM_CURRENT, &vm)) != 0 || (e = con_screen(VSM_CURRENT, &con)) != 0) {
-        say_err("MODE", 0, e);
+        if (no_screen(e))
+            say_bad("MODE: ", "", "COM1's terminal has no screen modes");
+        else
+            say_err("MODE", 0, e);
         oflush();
         return 0;
     }

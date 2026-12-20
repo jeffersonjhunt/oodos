@@ -585,7 +585,8 @@ card isn't fitted)` (no video card); `FONT: -C takes a size in KB, 0-2048`; `FON
 licence-file)`; `FONT: name: not a family's name`, with `(a family's name is 1-31 characters, with no / or :)` on
 the line under it (a longer name, or one with a `/` or `:` given to `-I`; a name past 31 characters is said to its
 31st and `...`); `FONT: name...: not listed` and the same line under it (a family's folder named longer); `FONT: family WxH: in use`, with `(the console's, a program's or the built-in); not removed` (or
-`not replaced`) on the line under it; `FONT: word? (-L, -P, -C, -I or -R)`.
+`not replaced`) on the line under it; `FONT: COM1's terminal has no screen fonts` (`FONT family` typed on COM1, from
+OODOS 2.14: the console's font is the main screen's); `FONT: word? (-L, -P, -C, -I or -R)`.
 
 #### Since
 
@@ -888,7 +889,9 @@ The choice lasts until the machine restarts. To have it at every start, put the 
 
 `MODE: word: not one of the card's modes (MODE lists them)` (a number past the list, or a size the card hasn't);
 `MODE: word? (MODE, MODE n or MODE WxH)` (more than one word); `MODE: no such device (its card isn't fitted)` (no video
-card); `MODE: n: not enough memory` (the card's memory couldn't hold the new screen: nothing changed).
+card); `MODE: n: not enough memory` (the card's memory couldn't hold the new screen: nothing changed); `MODE: COM1's
+terminal has no screen modes` (typed on COM1, from OODOS 2.14: the modes are the main screen's, so `MODE` there lists
+nothing and changes nothing).
 
 #### Since
 
