@@ -291,7 +291,7 @@ irq_report:
         A8
         bcc     @next
         ldx     #.loword(s_unc)
-        jsr     k_puts
+        jsr     k_putf
         lda     ir_i
         ora     #'0'
         cmp     #'9' + 1
@@ -299,7 +299,7 @@ irq_report:
         adc     #'A' - '9' - 2         ; carry set: A-E
 :       jsr     k_putc
         ldx     #.loword(s_unc2)
-        jsr     k_puts
+        jsr     k_putf
 @next:  inc     ir_i
         lda     ir_i
         cmp     #K_IRQ_IDS
@@ -310,5 +310,6 @@ irq_report:
 bit8:           .byte   $01, $02, $04, $08, $10, $20, $40, $80
 id_bit:         .word   $0001, $0002, $0004, $0008, $0010, $0020, $0040, $0080
                 .word   $0100, $0200, $0400, $0800, $1000, $2000, $4000
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_unc:          .byte   "OODOS: an IRQ with no driver, from module ", 0
 s_unc2:         .byte   "; its card silenced", $0D, $0A, 0

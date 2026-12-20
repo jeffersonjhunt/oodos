@@ -307,7 +307,7 @@ rt_mdays:
         and     #$00FF
         tax
         A8
-        lda     rt_mtab - 1,x
+        lda     f:rt_mtab - 1,x
         sta     rt_dim
         cpx     #2
         bne     :+
@@ -535,7 +535,7 @@ rt_wday:
         and     #$00FF
         asl     a
         tax
-        lda     rt_cum - 2,x           ; the days before the month
+        lda     f:rt_cum - 2,x         ; the days before the month
         clc
         adc     rt_n
         sta     rt_n
@@ -594,7 +594,7 @@ rt_banner:
         .a8
         .i16
         ldx     #.loword(s_clock)
-        jsr     k_puts
+        jsr     k_putf
         jsr     rt_now
         bcc     @time
         ldx     #.loword(s_lost)
@@ -602,7 +602,7 @@ rt_banner:
         cmp     #RTW_DEAD
         bne     :+
         ldx     #.loword(s_dead)
-:       jmp     k_puts
+:       jmp     k_putf
 @time:  ldx     rt_rec + TMB_YEAR
         stx     k_num
         jsr     k_dec
@@ -630,7 +630,7 @@ rt_banner:
 rt_two: jsr     rt_bcd                 ; A (0-99) as two digits
         jmp     k_hex
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 rt_mtab:        .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 rt_cum:         .word   0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 ; days before each month (no 29 Feb)
 s_clock:        .byte   "Clock: ", 0

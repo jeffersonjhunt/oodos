@@ -515,10 +515,10 @@ sio_config:
         lda     [dv_p],y
         sta     so_t
         ldx     #0
-@find:  lda     so_rates,x
+@find:  lda     f:so_rates,x
         cmp     so_t
         bne     @next
-        lda     so_rates + 2,x
+        lda     f:so_rates + 2,x
         cmp     so_n
         beq     @rate
 @next:  txa
@@ -528,7 +528,7 @@ sio_config:
         cpx     #so_rates_end - so_rates
         bcc     @find
         jmp     @bad
-@rate:  lda     so_rates + 4,x
+@rate:  lda     f:so_rates + 4,x
         sta     so_n                   ; the divisor
         A8
         ldy     #SCB_BITS              ; the format: LCR's bits
@@ -554,7 +554,7 @@ sio_config:
         and     #$00FF
         tax
         A8
-        lda     so_parity,x
+        lda     f:so_parity,x
         tsb     so_blk
         ldy     #SCB_FLOW
         lda     [dv_p],y
@@ -831,7 +831,7 @@ sio_status:
         clc
 @ret:   rts
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 ; The rates SIO_CONFIG takes: each the baud rate (4 bytes) and its divisor (1,843,200 / 16 / rate).
 so_rates:       .dword  50
                 .word   2304

@@ -241,11 +241,11 @@ snd_init:
 @fail:  ldx     #.loword(s_failed)
 @say:   phx
         ldx     #.loword(s_sound)
-        jsr     k_puts
+        jsr     k_putf
         plx
-        jsr     k_puts
+        jsr     k_putf
         ldx     #.loword(s_none)
-        jmp     k_puts
+        jmp     k_putf
 
 ; sn_quiet: EVENTS 0: none of the class's events queued (the protocol's own always come). Carry set: refused.
 ; A, X and Y changed.
@@ -408,7 +408,7 @@ snd_info:
         sta     sn_buf + SNI_FWSLOT
         ldx     #0
 :       A16                            ; the protocol's registers it copies: FWVER, FWBUILD, MEMSIZE, the class's
-        lda     inf_regs,x             ;   two feature bytes (inf_regs's offsets, each a byte; TAY moves 16 bits)
+        lda     f:inf_regs,x           ;   two feature bytes (inf_regs's offsets, each a byte; TAY moves 16 bits)
         and     #$00FF
         tay
         A8
@@ -514,7 +514,7 @@ snd_command:
         lda     [sn_p],y
         sta     sn_op
         ldx     #0
-:       lda     ct_tab,x
+:       lda     f:ct_tab,x
         and     #$00FF
         cmp     sn_op
         beq     :+
@@ -524,7 +524,7 @@ snd_command:
         bcc     :-
         jmp     sn_badarg
 :       A8
-        lda     ct_tab + 1,x
+        lda     f:ct_tab + 1,x
         sta     sn_fl
         A16
         ldy     #SNC_ARGLEN
@@ -659,7 +659,7 @@ sn_load:
         lda     [sn_p],y
         sta     sn_op
         ldx     #0
-:       lda     lt_tab,x
+:       lda     f:lt_tab,x
         and     #$00FF
         cmp     sn_op
         beq     :+
@@ -677,7 +677,7 @@ sn_load:
         LCS     sn_badarg
         sta     sn_len
         A8
-        lda     lt_tab + 3,x
+        lda     f:lt_tab + 3,x
         sta     sn_fl
         and     #LT_OLD                ; a stream named: its word inside the given arguments
         A16
@@ -741,7 +741,7 @@ sn_load:
         jsr     sn_bufp
         jsr     sn_args
         ldx     sn_ent
-        lda     lt_tab + 1,x           ; the arguments' bytes the kernel fills up to
+        lda     f:lt_tab + 1,x         ; the arguments' bytes the kernel fills up to
         and     #$00FF
         cmp     sn_rec
         bcc     :+
@@ -758,7 +758,7 @@ sn_load:
         sta     sn_h
         sta     dp_cmd + DP_CR_ARGS
 :       ldx     sn_ent
-        lda     lt_tab + 2,x           ; the length's offset in the arguments
+        lda     f:lt_tab + 2,x         ; the length's offset in the arguments
         and     #$00FF
         tax
         lda     sn_left
@@ -1411,7 +1411,7 @@ sn_cerr:
         A8
         lda     dp_stat
         ldx     #0
-:       cmp     cerr_card,x
+:       cmp     f:cerr_card,x
         beq     :+
         inx
         cpx     #CERR_N
@@ -1420,7 +1420,7 @@ sn_cerr:
         txa
         asl     a
         tax
-        lda     cerr_os,x
+        lda     f:cerr_os,x
         sec
         rts
 
@@ -1441,6 +1441,7 @@ g_snd:
         .assert SND_INFO = $1100 && SND_OPEN = $1101 && SND_CLOSE = $1102 && SND_LOAD = $1103, error, "g_snd"
         .assert SND_FREE = $1104 && SND_CMD = $1105 && SND_FLOAD = $1106, error, "g_snd: os.inc's group $11"
 
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 ; SND_CMD's commands: the card's opcode, then CT_ flags. The loads are SND_LOAD's; the boot sound (BOOTSOUND,
 ; BOOT_LOAD) is the ROM's, BELL the console's, and the protocol's memory, firmware and event commands the kernel's:
 ; none of those is here. (MUSIC_THRESH, whose only use is an event, came in with S12e's events.)

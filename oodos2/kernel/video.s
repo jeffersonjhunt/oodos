@@ -213,7 +213,8 @@ vid_init:
         dex
         bpl     :-
         ldy     #0
-:       lda     palette,y
+:       tyx                            ; ((2.14) FARRO's, by X)
+        lda     f:palette,x
         sta     [vd_ap],y
         iny
         cpy     #K_CONPAL_BYTES        ; (2.10) and the scrollback's bar's slice
@@ -228,7 +229,8 @@ vid_init:
         jsr     vd_host
         LCS     @fail
         ldy     #0
-:       lda     font,y
+:       tyx                            ; ((2.14) FARRO's, by X)
+        lda     f:font,x
         sta     [vd_ap],y
         iny
         cpy     #K_FONT_SIZE
@@ -310,11 +312,11 @@ vid_init:
 @say:   ;  X: why not, on COM1.
         phx
         ldx     #.loword(s_video)
-        jsr     k_puts
+        jsr     k_putf
         plx
-        jsr     k_puts
+        jsr     k_putf
         ldx     #.loword(s_alone)
-        jmp     k_puts
+        jmp     k_putf
 
 ; con_regs: the console's screen on the card's registers: (2.12) its mode, its palette, the border black, layer 0 the
 ; console's text over its font, scrolled to the console's top row (sc_top), layer 1 and the sprites off and naming
@@ -328,11 +330,11 @@ con_regs:
         A8
         ldx     #0
 :       A16                            ; (TAY moves all 16 bits: the offset's high byte 0)
-        lda     regs,x                 ; an offset, then its value
+        lda     f:regs,x               ; an offset, then its value
         and     #$00FF
         tay
         A8
-        lda     regs + 1,x
+        lda     f:regs + 1,x
         sta     [vb],y
         inx
         inx
@@ -366,7 +368,7 @@ con_regs:
         A8
         ldx     #0                     ; (2.13) the cursor's and the pointer's, each register's low byte first
 :       A16
-        lda     hw_regs,x
+        lda     f:hw_regs,x
         and     #$00FF
         tay
         A8
@@ -404,7 +406,7 @@ vd_entry:
         rts
 @none:  A8
         ldx     #0
-:       lda     mi0,x
+:       lda     f:mi0,x
         sta     vd_buf + VMB_WIDTH,x
         inx
         cpx     #VIDEO_MI_SIZE
@@ -978,7 +980,7 @@ vid_open:
         sta     [vb],y
         ldx     #0
 :       A16
-        lda     oregs,x
+        lda     f:oregs,x
         and     #$00FF
         tay
         A8
@@ -1594,7 +1596,7 @@ vid_draw:
         ldy     #VWB_OP                ; the operation: its entry in dr_tab
         lda     [vd_p],y
         ldx     #0
-:       cmp     dr_tab,x
+:       cmp     f:dr_tab,x
         beq     :+
         inx
         inx
@@ -1610,10 +1612,10 @@ vid_draw:
         bcs     @bad
         sta     vd_n
         ;  The surfaces it names: each offset must be inside the arguments.
-        lda     dr_tab + 2,x           ; the first offset ($FF none)
+        lda     f:dr_tab + 2,x         ; the first offset ($FF none)
         jsr     @need
         bcs     @bad
-        lda     dr_tab + 3,x           ; the second
+        lda     f:dr_tab + 3,x         ; the second
         jsr     @need
         bcs     @bad
         ;  The arguments copied into the record.
@@ -1636,15 +1638,15 @@ vid_draw:
         bcc     :-
 @check: A16
         ldx     vd_slot
-        lda     dr_tab + 2,x
+        lda     f:dr_tab + 2,x
         jsr     @own
         bcs     @ret
         ldx     vd_slot
-        lda     dr_tab + 3,x
+        lda     f:dr_tab + 3,x
         jsr     @own
         bcs     @ret
         ldx     vd_slot
-        lda     dr_tab,x
+        lda     f:dr_tab,x
         A8
         ldx     vd_n
         jsr     dp_hdr
@@ -1949,7 +1951,7 @@ vd_cerr:
         A8
         lda     dp_stat
         ldx     #0
-:       cmp     cerr_card,x
+:       cmp     f:cerr_card,x
         beq     :+
         inx
         cpx     #CERR_N
@@ -1958,7 +1960,7 @@ vd_cerr:
         txa
         asl     a
         tax
-        lda     cerr_os,x
+        lda     f:cerr_os,x
         sec
         rts
 
@@ -2036,6 +2038,7 @@ g_vid:
         .assert VID_OPS = (VID_SCREEN & $FF) + 1, error, "g_vid: oscall.s's grp_n counts as many"
         .assert VSP_SIZE = VPB_SIZE && VSP_FIRST = VPB_FIRST && VSP_COUNT = VPB_COUNT && VSP_BUF = VPB_BUF, error, "vd_range"
 
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 ; VID_DRAW's operations: the opcode (a word), then the offsets of the surfaces its arguments name ($FF none; DR_FONT
 ; DRAWTEXT's font, which may be 0 for the console's).
 DR_FONT         = $FE

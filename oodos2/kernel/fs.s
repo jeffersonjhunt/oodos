@@ -31,6 +31,7 @@
 ; any call that doesn't need it.
 
         .include "kernel.inc"
+        .macpack longbranch
 
         .zeropage
 of_p:           .res    4              ; a 24-bit pointer (+3 0)
@@ -69,7 +70,7 @@ ofs_load:
         .a8
         .i16
         ldx     #.loword(s_files)
-        jsr     k_puts
+        jsr     k_putf
         ldx     #.loword(ofs_desc)
         jsr     bin_load
         bcc     :+
@@ -81,29 +82,25 @@ ofs_load:
         sta     ofs_dbr
         A8
         ;  The imports: each JML's operand, a far entry's address.
-        ldy     #0
-        ldx     #0
-:       lda     ofs_imports,y
+        ldx     #0                     ; ((2.14) ofs_imports's four bytes an entry: X for both)
+:       lda     f:ofs_imports,x
         sta     f:OFS_BASE + OFH_IMPORT + 1,x
-        lda     ofs_imports + 1,y
+        lda     f:ofs_imports + 1,x
         sta     f:OFS_BASE + OFH_IMPORT + 2,x
-        lda     ofs_imports + 2,y
+        lda     f:ofs_imports + 2,x
         sta     f:OFS_BASE + OFH_IMPORT + 3,x
-        iny
-        iny
-        iny
         inx
         inx
         inx
         inx
-        cpy     #ofs_imports_end - ofs_imports
+        cpx     #ofs_imports_end - ofs_imports
         bcc     :-
         lda     #OWN_KERNEL            ; its direct page
         ldx     #1
         jsr     b0_alloc
         bcc     :+
         ldx     #.loword(s_nodp)
-        jmp     k_puts
+        jmp     k_putf
 :       stx     ofs_dp
         ldx     #OFE_INIT
         jsr     ofs_enter
@@ -113,11 +110,11 @@ ofs_load:
         A8
         beq     :+
         ldx     #.loword(s_init)
-        jmp     k_puts
+        jmp     k_putf
 :       lda     #1
         sta     ofs_up
         ldx     #.loword(s_up_a)
-        jsr     k_puts
+        jsr     k_putf
         A16
         lda     ofs_pages
         lsr     a
@@ -126,7 +123,7 @@ ofs_load:
         A8
         jsr     k_dec
         ldx     #.loword(s_up_b)
-        jmp     k_puts
+        jmp     k_putf
 
 ; term_load: (2.11, oodos issue 90) at boot, after the banner and before OOFS.BIN: TERM.BIN from the card, if the
 ; screen is up, started (its TE_INIT: the scrollback's handles, the cursor), and from then the screen is its
@@ -164,11 +161,12 @@ bin_load:
         sta     of_req + BR_FLAGS
         ldx     bl_d
         A16
-        lda     a:BLD_PATH,x
+        lda     f:K_FARRO + BLD_PATH,x ; ((2.14) the descriptors are FARRO's: kernel.cfg)
         sta     of_req + BR_BUF
         A8
-        lda     #^ofs_desc             ; (the kernel's bank: its names')
+        lda     #^s_path               ; (FARRO's bank: its names')
         sta     of_req + BR_BUF + 2
+        .assert ^s_path = ^s_tpath && ^s_path = ^ofs_desc, error, "bin_load: the descriptors and names in one bank"
         ldx     #.loword(of_req)
         jsr     blk_mount
         bcc     @info
@@ -176,7 +174,7 @@ bin_load:
         beq     :+
         jmp     @err
 :       ldx     #.loword(s_no)         ; no such file
-        jsr     k_puts
+        jsr     k_putf
         jsr     bl_name
         ldx     #.loword(s_none)
         jmp     bl_tail
@@ -205,26 +203,25 @@ bin_load:
         jsr     blk_read
         bcc     :+
         jmp     @errun
-:       ldx     bl_d                   ; the magic: the name's first four characters
-        ldy     a:BLD_PATH,x
-        ldx     #0
-:       lda     of_sec + OFH_MAGIC,x
-        cmp     a:0,y
-        bne     @badun
-        iny
-        inx
-        cpx     #4
-        bcc     :-
-        ldx     bl_d
+:       ldx     bl_d                   ; the magic: the name's first four characters, ((2.14) FARRO's) two words
         A16
+        lda     f:K_FARRO + BLD_PATH,x
+        tax
+        lda     f:K_FARRO,x
+        cmp     of_sec + OFH_MAGIC
+        jne     @badun16
+        lda     f:K_FARRO + 2,x
+        cmp     of_sec + OFH_MAGIC + 2
+        bne     @badun16
+        ldx     bl_d
         lda     of_sec + OFH_LEN
         cmp     #OFH_SIZE
         bcc     @badun16
         lda     of_sec + OFH_VER
-        cmp     a:BLD_VER,x
+        cmp     f:K_FARRO + BLD_VER,x
         bne     @badun16
         lda     of_sec + OFH_BASE
-        cmp     a:BLD_BASE,x
+        cmp     f:K_FARRO + BLD_BASE,x
         bne     @badun16
         jsr     of_dbank               ; (DS1) its data bank, a bank of its pages
         bcs     @badun16
@@ -240,7 +237,7 @@ bin_load:
 :       lda     of_sec + OFH_PAGES
         sta     bl_pages
         ldx     bl_d                   ; its pages, where it is linked
-        lda     a:BLD_BASE,x
+        lda     f:K_FARRO + BLD_BASE,x
         tax
         A8
         lda     #OWN_KERNEL
@@ -249,12 +246,12 @@ bin_load:
         bcc     @read
         jsr     of_unmount
         ldx     #.loword(s_room)       ; no room
-        jsr     k_puts
+        jsr     k_putf
         jsr     bl_name
         ldx     #.loword(s_at)
-        jsr     k_puts
+        jsr     k_putf
         ldx     bl_d
-        lda     a:BLD_BASE + 1,x       ; (its bank)
+        lda     f:K_FARRO + BLD_BASE + 1,x ; (its bank)
         jsr     k_hex
         ldx     #.loword(s_page)
         jmp     bl_tail
@@ -271,13 +268,10 @@ bin_load:
         stx     k_num
         jsr     bl_name
         ldx     #.loword(s_err)
-        jsr     k_puts
-        ldx     bl_d
-        ldy     a:BLD_TAIL,x
-        tyx
-        jsr     k_puts
+        jsr     k_putf
+        jsr     bl_tl
         ldx     #.loword(s_errn)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_dec
         jsr     k_crlf
         sec
@@ -306,7 +300,7 @@ bin_load:
         and     #$00FF                 ; the bank: of_lba / 128 (of_lba is a multiple of 128)
         clc
         ldx     bl_d
-        adc     a:BLD_BASE + 1,x       ; (and the first bank: the low byte's sum, all that is stored)
+        adc     f:K_FARRO + BLD_BASE + 1,x ; (and the first bank: the low byte's sum, all that is stored)
         A8
         sta     of_req + BR_BUF + 2
         ldx     #.loword(of_req)
@@ -325,7 +319,7 @@ bin_load:
         jsr     of_unmount
         A16
         ldx     bl_d
-        lda     a:BLD_BASE,x
+        lda     f:K_FARRO + BLD_BASE,x
         tax
         A8
         lda     #OWN_KERNEL
@@ -339,31 +333,43 @@ bin_load:
         clc
         rts
 
-; bl_name: bin_load's file's name said. A and X kept; Y changed.
+; bl_name: bin_load's file's name said. A, X and Y kept.
 bl_name:
         .a8
         .i16
         phx
+        A16
+        pha
         ldx     bl_d
-        ldy     a:BLD_PATH,x
-        tyx
-        jsr     k_puts
+        lda     f:K_FARRO + BLD_PATH,x ; ((2.14) FARRO's, as its words are)
+        tax
+        A8
+        jsr     k_putf
+        A16
+        pla
+        A8
         plx
         rts
 
-; bl_tail: (bin_load's) the string at X said, then what the failure means (BLD_TAIL), then the line's end; carry set.
-; A, X and Y changed.
+; bl_tail: (bin_load's) the string at X ((2.14) FARRO's) said, then what the failure means (BLD_TAIL), then the line's
+; end; carry set. A, X and Y changed.
 bl_tail:
         .a8
         .i16
-        jsr     k_puts
-        ldx     bl_d
-        ldy     a:BLD_TAIL,x
-        tyx
-        jsr     k_puts
+        jsr     k_putf
+        jsr     bl_tl
         jsr     k_crlf
         sec
         rts
+
+; bl_tl: (2.14) what bin_load's failure means (its descriptor's BLD_TAIL, FARRO's) said. A8 XY16; A and X changed.
+bl_tl:
+        ldx     bl_d
+        A16
+        lda     f:K_FARRO + BLD_TAIL,x
+        tax
+        A8
+        jmp     k_putf
 
 ; of_rq: of_req zeroed, its unit OFS_UNIT. X changed.
 of_rq:
@@ -395,7 +401,7 @@ of_dbank:
         xba                            ; its first page
         sec
         ldx     bl_d
-        sbc     a:BLD_BASE,x
+        sbc     f:K_FARRO + BLD_BASE,x
         bcc     @below                 ; (below the image)
         cmp     of_sec + OFH_PAGES
         bcs     @no                    ; (past it)
@@ -416,7 +422,7 @@ of_zero:
         bcs     @done
         clc
         ldx     bl_d
-        adc     a:BLD_BASE,x           ; its number: its address / 256
+        adc     f:K_FARRO + BLD_BASE,x ; its number: its address / 256
         xba
         pha
         and     #$FF00
@@ -670,7 +676,7 @@ oen_go: ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
         beq     @ret
         stx     k_num
         ldx     #.loword(s_sync)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_dec
         jsr     k_crlf
 @ret:   ldx     of_args + OFA_RA
@@ -705,7 +711,7 @@ k_outerr:
         sep     #$20
         .a8
         ldx     #.loword(s_lost)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_dec
         jsr     k_crlf
         rep     #$20
@@ -808,12 +814,14 @@ kf_free:
         .rodata
 ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end), 0, .loword(oe_load)
         .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8 && OFE_LOAD = 12, error, "ofs_calls: X is the entry's offset"
-; The imports, in head.s's order (OFH_IMPORT + 4 x n): each a far entry's 24-bit address.
-ofs_imports:    .faraddr bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
-                .faraddr ktf_time      ; (the clock, rtc.s)
-                .faraddr kf_own        ; (S7: the loader's pages for a program's owner)
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
+; The imports, in head.s's order (OFH_IMPORT + 4 x n): each a far entry's 24-bit address, ((2.14) in 4 bytes, as
+; the header's slots are: ofs_load's loop indexes both by X).
+ofs_imports:    .dword  bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
+                .dword  ktf_time       ; (the clock, rtc.s)
+                .dword  kf_own         ; (S7: the loader's pages for a program's owner)
 ofs_imports_end:
-        .assert (ofs_imports_end - ofs_imports) / 3 * 4 = 40, error, "ofs_imports: head.s's ten, +32 to +71"
+        .assert ofs_imports_end - ofs_imports = 40, error, "ofs_imports: head.s's ten, +32 to +71"
         .assert OFH_IMPORT + 40 <= OFH_SIZE, error, "ofs_imports: within the header"
 ; (2.11) The loader's descriptors (BLD_) and words (bin_load's), and OOFS.BIN's own.
 ofs_desc:       .word   .loword(s_path), .loword(s_nofs), OFS_BASE >> 8, OFH_VERSION

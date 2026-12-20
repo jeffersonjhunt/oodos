@@ -23,9 +23,11 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
                                              them: each .PSF as it is, each other file (a licence, ABOUT.TXT) a text
     (--file)        anything else for the FAT root: further OOFS images for Startup to mount, say
 
-SYSTEM.OOF is made by oofs's own tools, as S7's volume was: mkfs.oofs (MKFS), its creation time fixed, then the oofs
-command (OOFS: cp, mkdir, settype, flags), which dates what it writes now: two cards from the same inputs differ in
-those dates only. A --command whose PATH is a folder goes in
+SYSTEM.OOF is made by oofs's own tools, as S7's volume was: mkfs.oofs (MKFS), then the oofs command (OOFS: cp, mkdir,
+settype, flags). (OODOS 2.14, oodos issue 104) Every date they write is one fixed time, so two cards from the same
+inputs are the same bytes: the environment's SOURCE_DATE_EPOCH when it is set (tools/gate.sh sets it), else EPOCH,
+2026-12-04 12:00:00 UTC, the date the cards' FAT files have (tools/mkcard.py); never the clock. The tools take it as
+SOURCE_DATE_EPOCH (oofs#8). A --command whose PATH is a folder goes in
 as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup is
 TEXT. A --text is an ASCII text file put on SYSTEM.OOF at TO (System/Commands/LICENSE.TXT), its folders made, its
 lines ended by CR and LF (as OOBASIC wants a program's), its type TEXT. A --data is copied byte for byte, its folders
@@ -43,7 +45,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STAMP = "2026-12-04T12:00:00"           # the volume's creation time, fixed (its files are dated as written)
+EPOCH = 1796385600                      # 2026-12-04 12:00:00 UTC: every date on SYSTEM.OOF, unless SOURCE_DATE_EPOCH
 
 STARTUP = """\
 ; Startup: the commands the shell runs at boot, one a line, before its first prompt.
@@ -77,9 +79,11 @@ def main(argv):
 
     with tempfile.TemporaryDirectory() as tmp:
         sysoof = os.path.join(tmp, "SYSTEM.OOF")
-        run = lambda *args: subprocess.run(args, check=True)
+        env = dict(os.environ)
+        env.setdefault("SOURCE_DATE_EPOCH", str(EPOCH))
+        run = lambda *args: subprocess.run(args, check=True, env=env)
         oofs = lambda *args: run(a.oofs, sysoof, *args)
-        run(a.mkfs, "-q", "-s", a.size, "-b", "1024", "-n", "2048", "-L", "System", "-T", STAMP, sysoof)
+        run(a.mkfs, "-q", "-s", a.size, "-b", "1024", "-n", "2048", "-L", "System", sysoof)
         oofs("mkdir", "-p", "System/Commands")
         oofs("cp", a.shell, ":System/SHELL.816")
         oofs("settype", "System/SHELL.816", "X816")

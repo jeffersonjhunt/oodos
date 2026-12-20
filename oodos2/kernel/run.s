@@ -1125,7 +1125,7 @@ vt_go:
         bit     tz_bad
         bpl     :+
         ldx     #.loword(s_novt)
-        jsr     k_puts
+        jsr     k_putf
         bra     @unl
 :       lda     #0
         sta     tr_cl,y
@@ -1191,7 +1191,7 @@ sy_go:
         lda     ofs_up
         bne     :+
         ldx     #.loword(s_nofs)
-        jsr     k_puts
+        jsr     k_putf
         jmp     sy_all
 :       phy
         jsr     sys_mount              ; (each time: a card change drops SYSTEM:, and it is mounted again)
@@ -1235,7 +1235,7 @@ sy_go:
         sta     k_num
         A8
         ldx     #.loword(s_noshell)
-        jsr     k_puts
+        jsr     k_putf
         jsr     k_dec
         jsr     k_crlf
         jmp     sy_all
@@ -1298,7 +1298,7 @@ sy_dn:
         lda     #$80
         sta     tr_dn,y
 sy_say: ldx     #.loword(s_console)
-        jmp     k_puts
+        jmp     k_putf
 
 ; sy_end: terminal Y's shell, record X, ended: collected; how it ended acted on. A8 XY16, Y kept; A and X changed.
 sy_end:
@@ -1335,7 +1335,7 @@ sy_end:
         cmp     #PW_FAULT
         bne     :+
         ldx     #.loword(s_shfault)    ; (prog_end has said where)
-        jsr     k_puts
+        jsr     k_putf
         jmp     sy_dn
 :       cmp     #PW_BREAK
         bne     @ret
@@ -1347,7 +1347,7 @@ sy_end:
         ply
         rts
 :       ldx     #.loword(s_brk_one)
-        jmp     k_puts
+        jmp     k_putf
 @ret:   rts
 
 ; sys_mount: the card's SYSTEM.OOF mounted as SYSTEM:, read-write, by the file group for the kernel (fs_h, its own
@@ -1386,7 +1386,7 @@ sys_mount:
         cmp     #E_NOTFOUND
         bne     :+
         ldx     #.loword(s_nosys2)
-:       jsr     k_puts
+:       jsr     k_putf
         jsr     k_dec
         jsr     k_crlf
         sec
@@ -1399,7 +1399,7 @@ sys_mount:
         jsr     fs_h
         A8
         ldx     #.loword(s_sysup)
-        jsr     k_puts
+        jsr     k_putf
 @ok:    A8
         clc
         rts
@@ -1411,7 +1411,7 @@ tr_dn:          .res    K_TERMS        ;   bit 7: the terminal down, its shell n
 tr_cl:          .res    K_TERMS        ;   (2.13, oodos issue 158) bit 7: the terminal closed (1 to K_VTS - 1 alone)
 vt_to:          .res    1              ; vt_go's: the terminal asked for
 
-        .rodata
+        .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_sysoof:       .byte   "SYSTEM.OOF", 0
 s_sysname:      .byte   "SYSTEM", 0
 s_sysroot:      .byte   "SYSTEM:/", 0
