@@ -234,6 +234,13 @@ size 80 x 24 until a program asks; `CON_FONT`, `CON_SCREEN`, `CON_POINTER` and `
 2.13. The one change to a result: `CON_CELLS` on COM1 succeeds where 2.13 gave `E_UNSUPP`, which a program built for
 2.13 read as "no screen" and stopped; such a program still stops, at its own check of `CSB_CELLW`.
 
+**Break on COM1, from 2.14** (an addition: oodos#174, the owner's word of 2026-12-19). A break condition received on
+COM1's line is Break for COM1's terminal: its foreground program ends as Break ends one (`E_BREAK`, `PW_BREAK`, its
+keys typed ahead thrown away), and at its prompt its shell is run again. No call, value or version changes: a
+program sees only the end it would see from Break or `PROC_KILL`. **What stays:** Break on the main screen, the
+USB keyboard's, and its second Break within a second for the ROM's monitor, which a break on COM1 neither makes nor
+counts toward; ^C is a key on both terminals.
+
 **Group `$15`, the OO-AP, interface 1, from 2.15** (an addition: oodos#13, the plan the owner accepted on
 2026-12-19, the oocs wiki's "oodos-ooap-group15"). A new group in a number 2.0 left reserved: [`AP_INFO`](oodos2-programmers-guide/03-function-reference.md#os-1500),
 [`AP_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1501) and [`AP_CLOSE`](oodos2-programmers-guide/03-function-reference.md#os-1502),

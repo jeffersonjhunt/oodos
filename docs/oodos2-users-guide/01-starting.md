@@ -235,6 +235,18 @@ Either way, the keys typed ahead are thrown away. **Break twice within a second 
 monitor**, with the volumes synced first: the same as the [`MONITOR`](03-commands.md#sh-monitor) command. From the
 monitor, a reset boots the card again.
 
+### COM1 and Break
+
+On COM1 (from OODOS 2.14), Break is the terminal's **break**: most terminal programs have a command that sends one,
+often called "Send Break"; the emulator's COM1 window sends it with Command and period, the same keys as the
+main screen's Break. It stops the program that has COM1's terminal, as Break does on the main screen: the shell says
+so ("`NAME: ended by Break`") and gives its prompt again, and the keys typed ahead on COM1 are thrown away. A
+full-screen program (EDIT, HELP, Basic's editor) leaves the terminal's screen as it was. At the prompt, the shell
+starts again at once, on a new line, saying nothing, as after [`EXIT`](03-commands.md#sh-exit) on COM1.
+
+Break on COM1 never leaves for the ROM's monitor, however often it comes: that is the main screen's alone. ^C on
+COM1 is a key like any other, for the program: EDIT's Copy, Basic's own break.
+
 ## When there is no shell
 
 If the kernel can't mount `SYSTEM.OOF` or can't run the shell, it says why, then waits at its own **console**:
