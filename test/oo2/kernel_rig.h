@@ -223,12 +223,58 @@ namespace oodos_rig
         {
             if (!screen_log)
             {
-                out += rig.take_output();
+                out += com1_text(rig.take_output());
                 return;
             }
-            com1 += rig.take_output();
+            com1 += com1_text(rig.take_output());
             screen_take();
         }
+
+        /// (2.14, oodos#182) COM1's bytes as a terminal shows them: each APC string, ESC _ ... ESC \ (the debug
+        /// channel's markers: its lines' and the setting's), hidden, so a test matches COM1's text as it reads on a
+        /// terminal, whatever marker OODOS sent between. A string cut between two takes is hidden whole (held here).
+        /// With com1_raw, the bytes as they came: the debug channel's own tests, which read the markers.
+        bool com1_raw = false;
+        std::string com1_text(const std::string &bytes)
+        {
+            if (com1_raw)
+                return bytes;
+            std::string t;
+            for (const char c : bytes)
+            {
+                switch (apc)
+                {
+                case 0: // ground
+                    if (c == '\x1b')
+                        apc = 1;
+                    else
+                        t += c;
+                    break;
+                case 1: // ESC: an APC string's start, or the ESC kept
+                    if (c == '_')
+                        apc = 2;
+                    else
+                    {
+                        t += '\x1b';
+                        if (c != '\x1b')
+                        {
+                            t += c;
+                            apc = 0;
+                        }
+                    }
+                    break;
+                case 2: // in the string
+                    if (c == '\x1b')
+                        apc = 3;
+                    break;
+                default: // in the string, after ESC: \ ends it
+                    apc = c == '\\' ? 0 : c == '\x1b' ? 3 : 2;
+                    break;
+                }
+            }
+            return t;
+        }
+        int apc = 0; // com1_text's state: 0 ground, 1 an ESC held, 2 in an APC string, 3 there after an ESC
 
         /// The screen's rows read into `out`: those that scrolled off or were cleared since the last read (`kept`),
         /// then the screen's own, down to its last row with text, each ended with CR LF as COM1's lines are. A row
@@ -449,7 +495,7 @@ namespace oodos_rig
     /// (screen_log) `out` from the cursor's row on: the screen's lines above it left out.
     inline void screen_mark(Boot &m)
     {
-        m.com1 += m.rig.take_output();
+        m.com1 += m.com1_text(m.rig.take_output());
         const auto rows = screen_rows(m.rig);
         m.kept.clear();
         m.shown.clear();

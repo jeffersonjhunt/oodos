@@ -9,7 +9,8 @@
  * (oodos issue 182: the program's name), then "L " (its level's letter), the level's colour, the text, ESC [ 0 m (none
  * for I, which sets no colour) and CR LF. The setting marker, ESC _ s ; dest ; L ESC \, comes on COM1 at the start and
  * each time DEBUG sets something.
- * The rig's `out` is COM1's, the shell's lines and the debug lines both: a debug line is found by its marker. Every
+ * The rig's `out` is COM1's raw bytes (com1_raw), the shell's lines and the debug lines both: a debug line is found
+ * by its marker. Every
  * count a test holds to is the test's own (the lines it asked for), never a size of the kernel's.
  */
 
@@ -35,7 +36,11 @@ namespace
 
     struct Shell : Boot
     {
-        explicit Shell(const std::string &card = PROGCARD) : Boot(card_media(card)) { REQUIRE(prompt(*this)); }
+        explicit Shell(const std::string &card = PROGCARD) : Boot(card_media(card))
+        {
+            com1_raw = true; // (oodos#182) COM1's bytes as they came: the markers are what these tests read
+            REQUIRE(prompt(*this));
+        }
 
         /// `line` at COM1's prompt, and until its prompt comes back; what came in `out`.
         void run(const std::string &line)
