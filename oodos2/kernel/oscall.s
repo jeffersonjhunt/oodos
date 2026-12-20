@@ -1186,6 +1186,8 @@ prog_end:
         lda     a:PR_ID,x
         jsr     k_owner_free
         jsr     k_flush                ; (S5) the cache's writes on the card
+        ldx     K_PROG                 ; (2.14, oodos issue 174) ended by a break on COM1: COM1's keys typed ahead
+        jsr     c1_kend                ;   thrown away
         bit     term_up                ; (2.14, oodos issue 159) COM1's far end's screen given back, if it had its cells
         bpl     :+
         ldx     #TC_END

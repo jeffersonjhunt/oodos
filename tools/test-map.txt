@@ -60,7 +60,7 @@ oodos2/kernel/console.s          build @core scrollback kbd dev video jobs sched
 oodos2/kernel/term.s             build @core scrollback kbd dev video jobs sched wait redir vterm debug
 oodos2/kernel/serial.s           build @core dev io wait basic debug
 oodos2/kernel/input.s            build @core scrollback kbd dev jobs wait basic vterm
-oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic vterm
+oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic vterm com1
 oodos2/kernel/dev.s              build @core dev wait basic
 oodos2/kernel/rtc.s              build @core irq rtc fs
 oodos2/kernel/time.s             build @core irq rtc dev sched wait basic

@@ -5,6 +5,11 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Break on COM1** (oodos#174): a terminal on COM1 stops the program running there by sending a break (its "Send
+  Break"; Command and period in the emulator's COM1 window, as for the main screen's Break), as Break stops the main screen's: "NAME:
+  ended by Break", the keys typed ahead thrown away, and the prompt again; at the prompt, a new prompt. A stuck
+  program on COM1 no longer needs KILL from another terminal. Break on COM1 never leaves for the ROM's monitor, and
+  ^C there stays a key. A KILL of COM1's shell no longer has the kernel say "OODOS: Break" on both terminals.
 - **A debug channel for programs** (oodos#169): a program sends lines for its developer, at a level (error, warning,
   info, debug, trace), and they arrive at once on COM1, marked and coloured by level, from any terminal, in the
   background, or while the program holds the display. The shell's new `DEBUG` (OOShell 18) sends them to COM1, COM2
