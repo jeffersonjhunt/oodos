@@ -5,6 +5,14 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A plate for each CPU at the boot** (oodos#186): as the boot ends, the shell draws a row of OO-2 plates at the top
+  left of the main screen, one for each CPU OODOS started (one today), and moves the boot's messages down below them.
+  The boot's first line ends with the count, `, 1 CPU`. The plates are a picture: they scroll with the text, and `CLS`
+  clears them. `LOGO OFF` in the Startup file gives the boot's messages alone, with no plates (`LOGO ON` puts them
+  back). COM1's shell draws the same plates on the terminal there only if it says it draws sixel. The plate is
+  `/System/LOGO.SIX` on the card: the livery's 48-pixel OO-2 plate, all rights reserved (TRADEMARKS.md). For
+  programs, `OS_STATUS`'s block grows by `STB_CPUS`, the CPUs started: the system group's interface 7
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)). The shell is OOShell 19 and the kernel's build is 93.
 - **Surfaces in one bank, and DOOM's screen** (oodos#192): `VID_ALLOC`'s new flag `VSF_BANK` asks for a surface that
   is mapped at the start of a 64 KB bank of the video aperture, so one of 64 KB or less (DOOM's 320×200 frame) lies in
   one bank and a C program reaches it by plain pointer sums. With no bank's start free, `VID_MAP` gives `E_APERTURE`

@@ -19,8 +19,9 @@ a program's parent is the one that ran it, [`PROC_SELF`](03-function-reference.m
 
 **The shell is a program too** ([hw/future/s8-shell.md](https://github.com/jeffersonjhunt/oodos/blob/a6404e9b7d788962a1b49dbe3af94ade737aaff6/hw/future/s8-shell.md)). At boot the
 kernel mounts the card's `SYSTEM.OOF` as `SYSTEM:` and runs `SYSTEM:/System/SHELL.816` as process 2, with the path
-of `SYSTEM:/System/Startup` as its command line; whenever the shell ends (`EXIT`, Break at its prompt), the kernel
-runs it again, with none, in the folder it was in. Every program typed at the prompt is the shell's child, through
+of `SYSTEM:/System/Startup` as its command line (from OODOS 2.15, COM1's shell the first time with `-BOOT`, so that
+it draws the boot's plates there: the User's Guide's [`LOGO`](../oodos2-users-guide/03-commands.md#sh-logo)); whenever
+the shell ends (`EXIT`, Break at its prompt), the kernel runs it again, with none, in the folder it was in. Every program typed at the prompt is the shell's child, through
 `PROC_RUN`, so it is process 3 or more, its parent 2, and the shell says how it ended. With no `SYSTEM.OOF` or no
 shell the kernel says why and waits at its **console**: Return tries again, ^T gives the status, Break twice leaves
 for the ROM's monitor ([the User's Guide](../oodos2-users-guide/01-starting.md#when-there-is-no-shell)).

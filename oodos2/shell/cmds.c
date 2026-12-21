@@ -20,6 +20,7 @@ static int c_echo(char *a);
 static int c_exit(char *a);
 static int c_fg(char *a);
 static int c_jobs(char *a);
+static int c_logo(char *a);
 static int c_monitor(char *a);
 static int c_reboot(char *a);
 
@@ -38,6 +39,7 @@ static const struct cmd cmds[] = {
     { "EXIT", c_exit },
     { "FG", c_fg },
     { "JOBS", c_jobs },
+    { "LOGO", c_logo },
     { "MONITOR", c_monitor },
     { "REBOOT", c_reboot },
     { "STATUS", c_status },
@@ -171,7 +173,8 @@ static int c_status(char *a)
     return 0;
 }
 
-/* VER (OOShell 12, OODOS 2.9: hw/future/command-output.md): OODOS's version (the banner's first line, word for word),
+/* VER (OOShell 12, OODOS 2.9: hw/future/command-output.md): OODOS's version (the banner's first line, word for word,
+ * but for its CPUs (OODOS 2.15)),
  * the ROM BIOS's and OOShell's on lines of their own; then the interface groups OS_VERSION says are there (version not
  * 0), each by number, name and version, in two columns: the core groups ($00-$0F) on the left, the device groups
  * ($10 on) on the right, a column left short when the other is longer. */
@@ -265,6 +268,33 @@ static int c_echo(char *a)
 {
     out(a);
     outnl();
+    return 0;
+}
+
+/* ---- LOGO (OOShell 19, OODOS 2.15, oodos issue 186) ----
+ * LOGO OFF: the shell draws no plates at boot (shell.c's sh_logo_draw), the boot's text alone; LOGO ON: it does (as
+ * when Startup says nothing). Meant for Startup: the plates are drawn once, after Startup's lines have run. LOGO alone
+ * says which it is. */
+int sh_logo_word(const char *w)
+{
+    if (same(w, "ON"))
+        sh_logo = 1;
+    else if (same(w, "OFF"))
+        sh_logo = 0;
+    else
+        return 0;
+    return 1;
+}
+
+static int c_logo(char *a)
+{
+    const char *w = word(&a);
+
+    if (!*w) {
+        out(sh_logo ? "LOGO ON" : "LOGO OFF");
+        outnl();
+    } else if (!sh_logo_word(w))
+        say_bad("LOGO: ON or OFF", "", "");
     return 0;
 }
 

@@ -41,7 +41,7 @@
   "documented": true,
   "anchor": "os-0004",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0",
+  "since": "OODOS 2.0; `STB_CPUS`, OODOS 2.15 (group `$00`'s interface 7)",
   "status": "built"
  },
  {

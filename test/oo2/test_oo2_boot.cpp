@@ -96,7 +96,7 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
     CHECK(m.said(CALLED));
     CHECK(!m.said("boot: BOOT.BIN came back"));
     const std::string k = m.kernel();
-    CHECK(k.find("\r\n" + TITLE) != std::string::npos);
+    CHECK(k.find("\r\n" + BANNER) != std::string::npos);
     CHECK(k.find("ROM: BIOS " + oodos_kit::bios() + ", boot record version 1\r\n") != std::string::npos);
     CHECK(k.find("Cards:\r\n") != std::string::npos);
     if (k.find("video: ") != std::string::npos)
@@ -105,7 +105,7 @@ TEST(the_rom_boots_the_kernel_and_its_banner_is_on_com1_and_the_screen)
 
     // The screen: the kernel's lines, and none of the ROM's (it cleared it).
     const std::string screen = m.rig.screen_text();
-    CHECK(screen.find(TITLE.substr(0, TITLE.size() - 2) + "\n") != std::string::npos);
+    CHECK(screen.find(BANNER.substr(0, BANNER.size() - 2) + "\n") != std::string::npos);
     CHECK(screen.find("ROM: BIOS " + oodos_kit::bios() + ", boot record version 1\n") != std::string::npos);
     CHECK(screen.find("OODOS: no shell. Return tries again") != std::string::npos); // (82 characters: it wraps)
     CHECK(screen.find("boot:") == std::string::npos);

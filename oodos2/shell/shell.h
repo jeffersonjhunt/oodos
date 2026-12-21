@@ -9,7 +9,7 @@
 
 #include "../cmds/cmd.h"         /* the output, errors, strings and dates, shared with the commands */
 
-#define SH_VERSION      18u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
+#define SH_VERSION      19u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
                                    5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; redirection, P8,
                                    build 36; BUFFER, build 38; all first released in 2.3; 6: MOUNT's -RO, -U:n, -F:format
                                    and -D, for 2.6: hw/future/freeze-2.0.md, Deprecations; 7: MOUNT's "/" forms
@@ -27,12 +27,16 @@
                                    for 2.10: oodos issue 28; 14: CARDS, a program, for 2.10: oodos issue 32; 15: MODE, a
                                    program, for 2.12: oodos issue 121; 16: ^D on an empty line ends the shell, for
                                    2.13: oodos issue 158; 17: VER names group $15, the OO-AP, for 2.15: oodos issue
-                                   13; 18: DEBUG, a program, for 2.14: oodos issue 169) */
+                                   13; 18: DEBUG, a program, for 2.14: oodos issue 169; 19: LOGO and the boot's
+                                   plates, for 2.15: oodos issue 186) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
+int sh_cpus(unsigned *n);                       /* (OOShell 19) OS_STATUS's cpus into *n: 1, or 0 if it can't say */
 /* ---- uptime.c (OOShell 12): OS_STATUS's milliseconds and ticks said as a time; with secs, its seconds too ---- */
 void sh_uptime(uint32_t ms, uint32_t ticks, unsigned tick_ms, int secs);
 unsigned sh_cols(void);                         /* (OODOS 2.12) the terminal's width, in columns */
+extern int sh_logo;                             /* (OOShell 19) 1: the boot's plates drawn (LOGO ON), 0: not (LOGO OFF) */
+int sh_logo_word(const char *w);                /* (OOShell 19) LOGO's ON or OFF taken: 1, or 0 for another word */
 extern int sh_exiting;                          /* EXIT was given: the shell ends, its code sh_exit_code */
 extern unsigned sh_exit_code;
 

@@ -3,7 +3,7 @@
 //
 // It takes what OODOS sends to a remote terminal (oodos2/kernel/termc1.s, dflat/port/oo2screen.c): UTF-8 or single
 // bytes (`utf8`), CUP, CUF and the other cursor moves, EL, ED, SGR's colours, the second screen (1049), the cursor
-// shown or hidden (25) and its shape (SP q), the mouse's modes (1002, 1006), ESC 7 and ESC 8; and it answers the
+// shown or hidden (25) and its shape (SP q), the mouse's modes (1002, 1006), ESC 7 and ESC 8, (2.15) IL (L); and it answers the
 // size's ask (18 t), the cursor's place (6 n) and what it is (c), each as the test chooses, into `replies`, which the
 // test types back on COM1. What it doesn't know it counts in `unknown`, so a test can check that nothing was sent that
 // a terminal wouldn't take.
@@ -11,6 +11,7 @@
 // Copyright (c) 2026 Jefferson J. Hunt (MIT).
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -333,6 +334,18 @@ namespace oodos_test
                 const unsigned a = m == 0 ? cx : 0, e = m == 1 ? cx + 1 : cols;
                 for (unsigned i = a; i < e; ++i)
                     grid()[cy * cols + i] = Cell{' ', 7, bg};
+                return;
+            }
+            case 'L': // ((2.15, oodos issue 186) the boot's plates) lines put in at the cursor's, those below moved down
+            {
+                auto &g = grid();
+                const unsigned k = std::min(static_cast<unsigned>(n(0, 1)), rows - cy);
+                for (unsigned y = rows; y-- > cy + k;)
+                    for (unsigned i = 0; i < cols; ++i)
+                        g[y * cols + i] = g[(y - k) * cols + i];
+                for (unsigned y = cy; y < cy + k; ++y)
+                    for (unsigned i = 0; i < cols; ++i)
+                        g[y * cols + i] = Cell{' ', 7, bg};
                 return;
             }
             case 'J':

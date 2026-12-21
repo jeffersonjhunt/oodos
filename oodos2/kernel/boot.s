@@ -355,7 +355,7 @@ rom_word:
         rts
 
 ; --- the banner (6) ------------------------------------------------------------------------------------------------
-; The title and build, the ROM's version and the record's, the RAM, and a line for each card in the record.
+; The title and build and (2.15, oodos issue 186) the CPUs brought up, the ROM's version and the record's, the RAM, and a line for each card in the record.
 banner:
         .a8
         .i16
@@ -364,7 +364,16 @@ banner:
         ldx     #OS_BUILD
         stx     k_num
         jsr     k_dec
-        jsr     k_crlf
+        ldx     #.loword(s_cpus)       ; ((2.15, oodos issue 186) ", 1 CPU": those brought up, k_ncpus)
+        jsr     k_putf
+        lda     f:k_ncpus
+        jsr     dec8
+        ldx     #.loword(s_cpu1)
+        lda     f:k_ncpus
+        cmp     #1
+        beq     :+
+        ldx     #.loword(s_cpun)
+:       jsr     k_putf
         ldx     #.loword(s_rom)
         jsr     k_putf
         lda     kr_hdr + RB_ROMMAJ
@@ -1046,6 +1055,9 @@ s_title:        .byte   $0D, $0A, OS_TITLE
                 .byte   " beta"                ; a pre-release (kernel.inc's OS_DEV)
 .endif
                 .byte   " build ", 0
+s_cpus:         .byte   ", ", 0
+s_cpu1:         .byte   " CPU", $0D, $0A, 0
+s_cpun:         .byte   " CPUs", $0D, $0A, 0
 s_rom:          .byte   "ROM: BIOS ", 0
 s_recver:       .byte   ", boot record version ", 0
 s_ram:          .byte   "RAM: ", 0

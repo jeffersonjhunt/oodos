@@ -78,6 +78,15 @@ void sh_status(int v)
     outnl();
 }
 
+/* (OOShell 19) The CPUs OODOS brought up into *n (OS_STATUS's cpus, interface 7): 1 if it said, else 0. */
+int sh_cpus(unsigned *n)
+{
+    if (os_status(&st) || st.len < sizeof st)
+        return 0;
+    *n = st.cpus;
+    return 1;
+}
+
 /* ---- the system volume, found again after a card change (PROPOSED: s8-shell.md) ---- */
 
 static struct fs_volinfo vi;
@@ -1121,9 +1130,180 @@ static void command(const char *s)
     run_prog(name, p, bg);
 }
 
-/* ---- a script: Startup, or any file named on the shell's command line ---- */
+/* ---- the boot's plates (OOShell 19, OODOS 2.15, oodos issue 186; the owner's pick, option C, 2026-12-20, and the
+ * shell's drawing, 2026-12-21) ----
+ * Once at boot, after Startup and before the first prompt, the shell draws a row of OO-2 plates at the screen's top
+ * left, one for each CPU OODOS brought up (OS_STATUS's cpus), 4 pixels apart, above the boot's text: the cursor kept
+ * (ESC 7), the top left (ESC [ H), lines put in there for the plates' height (ESC [ n L, which moves the text and any
+ * image down), the row as one sixel string, then the cursor back (ESC 8) and down those lines. The plate is
+ * SYSTEM:/System/LOGO.SIX, a sixel image (img2sixel's, from the livery's 48-pixel plate), kept once on the card; the
+ * row is made from it here, each band's runs written once for each plate with blank sixels between, so the terminal
+ * draws it as any image (the Programmer's Guide's "Sixel images"). Terminal 0's shell draws it after running Startup
+ * (its command line, the kernel's SH_STARTUP); COM1's (its first command line -BOOT) after reading Startup's LOGO lines,
+ * and only if its far end says it draws sixel. Nothing is drawn after LOGO OFF, on a terminal without sixel, or with no
+ * LOGO.SIX on the card (nothing said: the boot's text is all there is then). */
+#define SH_STARTUP      "SYSTEM:/System/Startup"
+#define LOGO_PATH       "SYSTEM:/System/LOGO.SIX"
+#define LOGO_GAP        4u                  /* the pixels between plates */
+#define LOGO_MAX        16u                 /* plates at most */
 
-static char sbuf[4096];
+int sh_logo = 1;
+
+static struct con_size lz;
+static char sbuf[4096];                     /* (Startup's lines, then the plate's image) */
+
+/* The number at *p (decimal), *p past it; 0 for none. */
+static unsigned lnum(const char **p)
+{
+    unsigned n = 0;
+
+    while (**p >= '0' && **p <= '9')
+        n = n * 10u + (unsigned)(*(*p)++ - '0');
+    return n;
+}
+
+/* The pixels the sixels from p to end cover, and *col the colour selected at end (as it was at p, if none is). */
+static unsigned run_width(const char *p, const char *end, unsigned *col)
+{
+    unsigned w = 0, rep = 1;
+
+    while (p < end) {
+        if (*p == '#') {
+            p++;
+            *col = lnum(&p);
+            while (p < end && (*p == ';' || (*p >= '0' && *p <= '9')))
+                p++;
+            continue;
+        }
+        if (*p == '!') {
+            p++;
+            rep = lnum(&p);
+            continue;
+        }
+        if (*p >= '?' && *p <= '~') {
+            w += rep;
+            rep = 1;
+        }
+        p++;
+    }
+    return w;
+}
+
+/* The bytes p to end written. */
+static void outn(const char *p, const char *end)
+{
+    while (p < end)
+        outc(*p++);
+}
+
+static void logo_draw(void)
+{
+    unsigned h, e, got = 0, n = 1, k, pan = 1, pad = 1, ph = 0, pv = 0, cellh, rows, col = 0, c0, w, pitch;
+    const char *p, *q, *end, *r;
+
+    if (fs_open(LOGO_PATH, FSO_READ, &h))     /* (first: with no plate on the card, COM1's far end isn't asked) */
+        return;
+    e = fs_read(h, sbuf, sizeof sbuf - 1, &got);
+    fs_close(h);
+    if (e || got == sizeof sbuf - 1)
+        return;
+    memset(&lz, 0, sizeof lz);
+    if (con_size(&lz))
+        return;
+    if ((lz.flags & CSF_REMOTE) && !(lz.flags & CSF_ANSWERED) && con_ask(&lz))
+        return;
+    if (!(lz.flags & CSF_SIXEL))
+        return;
+    sbuf[got] = 0;
+    end = sbuf + got;
+    for (q = sbuf; q < end && *q != 'q'; q++)    /* ESC P ... q: the image's start */
+        ;
+    if (q >= end || sbuf[0] != 0x1B || sbuf[1] != 'P')
+        return;
+    p = q + 1;
+    if (*p == '"') {                            /* its raster attributes: the plate's size */
+        p++;
+        pan = lnum(&p);
+        if (*p == ';')
+            p++, pad = lnum(&p);
+        if (*p == ';')
+            p++, ph = lnum(&p);
+        if (*p == ';')
+            p++, pv = lnum(&p);
+    }
+    for (r = p; r < end && *r != 0x1B && *r != 0x18 && *r != 0x1A; r++)   /* its end: ESC \ (or CAN or SUB) */
+        ;
+    end = r;
+    if (!ph || !pv)
+        return;
+    if (!sh_cpus(&n) || !n)
+        n = 1;
+    if (n > LOGO_MAX)
+        n = LOGO_MAX;
+    cellh = lz.cellh ? lz.cellh : 16u;          /* (a far end doesn't say its cell: a common one) */
+    rows = (pv + cellh - 1u) / cellh;
+    pitch = ph + LOGO_GAP;
+    out("\0337\033[H\033[");
+    outu(rows);
+    outc('L');
+    outn(sbuf, q + 1);                          /* ESC P ... q, as the plate's */
+    outc('"');
+    outu(pan);
+    outc(';');
+    outu(pad);
+    outc(';');
+    outu(n * pitch - LOGO_GAP);
+    outc(';');
+    outu(pv);
+    while (p < end) {                           /* each run (to $ or -), once a plate */
+        for (r = p; r < end && *r != '$' && *r != '-'; r++)
+            ;
+        c0 = col;
+        w = run_width(p, r, &col);
+        outn(p, r);
+        for (k = 1; k < n; k++) {
+            outc('!');
+            outu(pitch - w);
+            outc('?');
+            outc('#');
+            outu(c0);
+            outn(p, r);
+        }
+        if (r < end)
+            outc(*r++);
+        p = r;
+    }
+    out("\033\\\0338\033[");
+    outu(rows);
+    outc('B');
+    oflush();
+}
+
+/* Startup's LOGO lines, read and not run (COM1's shell: terminal 0's runs Startup). */
+static void logo_startup(void)
+{
+    unsigned h, e, got = 0, i, start;
+    char *p;
+    const char *w;
+
+    if (fs_open(SH_STARTUP, FSO_READ, &h))
+        return;
+    e = fs_read(h, sbuf, sizeof sbuf - 1, &got);
+    fs_close(h);
+    if (e)
+        return;
+    sbuf[got] = 0;
+    for (i = 0, start = 0; i <= got; i++)
+        if (sbuf[i] == '\r' || sbuf[i] == '\n' || sbuf[i] == 0) {
+            sbuf[i] = 0;
+            p = sbuf + start;
+            if (same(word(&p), "LOGO") && *(w = word(&p)))
+                sh_logo_word(w);
+            start = i + 1;
+        }
+}
+
+/* ---- a script: Startup, or any file named on the shell's command line ---- */
 
 static void script(const char *path)
 {
@@ -1165,13 +1345,21 @@ static void script(const char *path)
 int main(void)
 {
     const char *a = proc_args();
+    int boot = 0;
 
     con_mode(CNM_KEYS, 0);                  /* (the shell 8) the USB keyboard's editing keys as a terminal's; E_NOFUNC
                                                before OODOS 2.8, and the shell goes on without them */
     while (*a == ' ')
         a++;
-    if (*a)
+    if (same(a, "-BOOT")) {                 /* (OOShell 19) COM1's first run, at boot */
+        logo_startup();
+        boot = 1;
+    } else if (*a) {
+        boot = same(a, SH_STARTUP);         /* terminal 0's first run, at boot: Startup */
         script(a);
+    }
+    if (boot && sh_logo && !sh_exiting)
+        logo_draw();
     while (!sh_exiting) {
         prompt();
         if (read_line()) {
@@ -1184,5 +1372,5 @@ int main(void)
     return (int)sh_exit_code;
 }
 
-/* os.h's block for OS_STATUS is os.inc's STB_SIZE, 28 bytes (oocc packs structs). */
-typedef char sh_check_sizes[sizeof(struct os_status) == 28 ? 1 : -1];
+/* os.h's block for OS_STATUS is os.inc's STB_SIZE, 30 bytes (oocc packs structs). */
+typedef char sh_check_sizes[sizeof(struct os_status) == 30 ? 1 : -1];

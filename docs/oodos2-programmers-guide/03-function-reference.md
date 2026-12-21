@@ -195,7 +195,7 @@ more.
 
 #### Exit
 
-Carry clear, A 0. The block filled, as far as its room goes (`STB_SIZE`, 28 bytes, in this build), and `STB_LEN` set
+Carry clear, A 0. The block filled, as far as its room goes (`STB_SIZE`, 30 bytes, in this build), and `STB_LEN` set
 to the bytes filled:
 
 | Offset | Size | Name | What |
@@ -210,6 +210,7 @@ to the bytes filled:
 | 18 | 2 | `STB_PROCS` | programs there are: the caller, each program waiting for a child (the shell among them) and, from OODOS 2.3, those in the background and any ended that its parent has not collected |
 | 20 | 4 | `STB_FREE` | the memory free, in bytes: the page allocator's free pages times 256 |
 | 24 | 4 | `STB_POOL` | bank 0's pool free, in bytes (programs' stacks and direct pages come from it) |
+| 28 | 2 | `STB_CPUS` | (OODOS 2.15, group `$00`'s interface 7) the CPUs OODOS brought up, 1 on today's OO-2; the boot's first line says it too, and the shell draws a plate for each at the boot |
 
 A later OODOS may add to the end of the block, never otherwise.
 
@@ -228,7 +229,7 @@ None. The counts are a moment's: the ticks and the interrupts go on counting.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; `STB_CPUS`, OODOS 2.15 (group `$00`'s interface 7)
 
 #### Status
 

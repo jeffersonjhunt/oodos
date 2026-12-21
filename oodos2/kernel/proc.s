@@ -33,6 +33,11 @@ k_prog:         .res    2              ; (P2) its PC_PROG, labelled
                 .res    PC_SIZE - PC_PROG - 2
         .assert k_cur - k_cpu = PC_CUR && k_prog - k_cpu = PC_PROG, error, "proc.s: k_cur and k_prog in CPU 0's record"
 
+        .segment "FARBSS": far         ; (bank 2, by long addressing)
+k_ncpus:        .res    1              ; (2.15, oodos issue 186) the CPUs OODOS brought up: proc_init's 1, the boot's;
+                                       ;   a CPU started later adds one. The banner's version line and OS_STATUS's
+                                       ;   STB_CPUS say it, and the shell draws a plate for each at boot
+
         .code
         .a8
         .i16
@@ -48,6 +53,8 @@ proc_init:
         A8
         lda     #K_CPU
         sta     a:PC_ID,x
+        lda     #1                     ; ((2.15, oodos issue 186) this CPU, the boot's: brought up)
+        sta     f:k_ncpus
         ldx     #0
 :       stz     k_procs,x
         inx
