@@ -5,6 +5,16 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Surfaces in one bank, and DOOM's screen** (oodos#192): `VID_ALLOC`'s new flag `VSF_BANK` asks for a surface that
+  is mapped at the start of a 64 KB bank of the video aperture, so one of 64 KB or less (DOOM's 320×200 frame) lies in
+  one bank and a C program reaches it by plain pointer sums. With no bank's start free, `VID_MAP` gives `E_APERTURE`
+  and never places it elsewhere; on a video card without the feature (firmware 1.0) `VID_ALLOC` gives `E_UNSUPP`. A
+  bitmap 256 layer with `VCF_WIDE` shows 320 pixels across, doubled to the whole 640, where the card has it
+  (`VIN_FEATURES`' `VFE_WIDE256`). The pitch is now promised: a row is exactly the width times the format's bits,
+  rounded up to 16 bits, never padded. Both need the video card's firmware 1.1 (kit `oo2/0.15`), which the boot now
+  knows, so it no longer says that card's features need a later OODOS. For programs, the video group's interface 5
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)). The OO-2's register map is refreshed from oo-2 `0a2973f`. The
+  kernel's build is 92.
 - **A sample picture on the card**: `PICTURE.SIX` in the card's top folder, the OO-2's plate as a 128×128 sixel image,
   so `TYPE PICTURE.SIX` shows a picture on a fresh card. The kernel's build is 91.
 - **Debug lines name their program, and COM1 hears the setting** (oodos#182): each debug line's hidden marker on COM1

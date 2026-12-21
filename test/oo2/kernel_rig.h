@@ -168,10 +168,10 @@ namespace oodos_rig
                 REQUIRE(false);
             }
         }
-        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it).
-        explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media)
+        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it); (2.15) or another kit, `kit`.
+        explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media, const std::string &kit = KIT)
         {
-            if (!rig.load_kit(KIT) || !rig.insert_sd(std::move(media)) || !rig.add_labels(LABELS))
+            if (!rig.load_kit(kit) || !rig.insert_sd(std::move(media)) || !rig.add_labels(LABELS))
             {
                 std::printf("  %s\n", rig.error().c_str());
                 REQUIRE(false);

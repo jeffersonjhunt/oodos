@@ -12,12 +12,16 @@
  *
  * (S12e) A read error part way through VID_FLOAD: one of the file's sectors failed on the card by the test API's
  * fault_sd_read(unit, lba) (0.12.0).
+ *
+ * (2.15, oodos issue 192) VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (OODOS_OO2_KIT_15), whose video card has
+ * firmware 1.1; the rest, and VSF_BANK refused on firmware 1.0, the kit the others boot.
  */
 
 #include "kernel_rig.h"
 
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -57,7 +61,8 @@ namespace
     {
         /// (2.13, oodos#95) VIDT on the main screen's terminal, whose display it is: typed on the USB keyboard, what
         /// it says read from the terminal's cells (written there while it holds the display too).
-        Apps() : Boot(card_media(PROGCARD))
+        /// (2.15) Or on another kit, `kit`: oo2/0.15's, its video card's firmware 1.1 (WIDE256 and BANK).
+        explicit Apps(const std::string &kit = KIT) : Boot(card_media(PROGCARD), kit)
         {
             REQUIRE(prompt(*this));
             main_screen = screen_log = true;
@@ -338,6 +343,104 @@ TEST(the_display_is_exclusive_and_the_calls_refuse_what_they_should)
     CHECK(has(o, "vidt: fill 0"));
     CHECK(has(o, "vidt: free again " + std::to_string(E_NOTFOUND)));
     CHECK(has(o, "vidt: closed alloc " + std::to_string(E_NOTFOUND)));
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+// ---- (2.15, oodos issue 192) VSF_BANK, and DOOM's screen on bitmap 256's WIDE ------------------------------------------
+
+namespace
+{
+    const std::string KIT_15 = OODOS_OO2_KIT_15;
+
+    /// "vidt: WHAT BANK LOW"'s numbers: the aperture address VIDT said, its bank and its low 16 bits.
+    bool said_at(const std::string &o, const std::string &what, unsigned &bank, unsigned &low)
+    {
+        const std::string key = "vidt: " + what + " ";
+        const size_t at = o.find(key);
+        if (at == std::string::npos)
+        {
+            std::printf("  no \"%s\" in:\n%s\n", key.c_str(), o.c_str());
+            return false;
+        }
+        size_t used = 0;
+        bank = static_cast<unsigned>(std::stoul(o.substr(at + key.size()), &used));
+        low = static_cast<unsigned>(std::stoul(o.substr(at + key.size() + used + 1)));
+        return true;
+    }
+} // namespace
+
+TEST(a_bank_surface_starts_at_a_bank_stays_in_it_and_with_no_bank_free_is_refused)
+{
+    REQUIRE(std::filesystem::exists(KIT_15 + "/MANIFEST"));
+    Apps m(KIT_15);
+    command(m, "VIDT bank");
+    REQUIRE(m.until("vidt: bank written\r\n"));
+    const std::string &o = m.out;
+    CHECK(has(o, "vidt: bank alloc 0"));
+    CHECK(has(o, "vidt: bank pitch 320")); // the pitch promised: 320 x 8 bits, never padded
+    unsigned bank = 0, low = 1;
+    REQUIRE(said_at(o, "bank at", bank, low));
+    CHECK(bank >= 0xF0);
+    CHECK(bank <= 0xF7);
+    CHECK(low == 0); // at a bank's start: its 64,000 bytes in that bank
+    // Its first and last bytes, stored by a pointer's own sums from the address VID_MAP gave, are the surface's own.
+    const size_t sat = o.find("vidt: bank surface ");
+    REQUIRE(sat != std::string::npos);
+    const uint16_t s = static_cast<uint16_t>(std::stoul(o.substr(sat + 19)));
+    CHECK(m.card().handle_read(s, 0, 1) == std::vector<uint8_t>{0x5A});
+    CHECK(m.card().handle_read(s, 63999, 1) == std::vector<uint8_t>{0xA5});
+    m.key_then("vidt: closed\r\n");
+    REQUIRE(said_at(o, "bank again", bank, low)); // mapped again after an unmap: still at a bank's start
+    CHECK(low == 0);
+    CHECK(o.find("vidt: bank misplaced") == std::string::npos);
+    CHECK(has(o, "vidt: bank full " + std::to_string(E_APERTURE))); // no bank's start free: refused, not placed
+    CHECK(has(o, "vidt: bank plain 0")); // though a plain surface still finds room
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+TEST(a_bank_surface_on_a_card_without_bank_is_unsupported)
+{
+    Apps m; // the kit the other cases boot: its video card's firmware 1.0
+    command(m, "VIDT bank");
+    REQUIRE(m.until("vidt: closed\r\n"));
+    CHECK(has(m.out, "vidt: bank alloc " + std::to_string(E_UNSUPP)));
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+TEST(doom_s_screen_a_320_by_240_bank_surface_on_a_wide_bitmap_256_fills_the_screen)
+{
+    REQUIRE(std::filesystem::exists(KIT_15 + "/MANIFEST"));
+    Apps m(KIT_15);
+    command(m, "VIDT wide");
+    REQUIRE(m.until("vidt: wide\r\n"));
+    const std::string &o = m.out;
+    CHECK(has(o, "vidt: wide features " + std::to_string(VFE_WIDE256 | VFE_BANK)));
+    CHECK(has(o, "vidt: wide pitch 320")); // rows exactly 320 bytes apart
+    unsigned bank = 0, low = 1;
+    REQUIRE(said_at(o, "wide at", bank, low));
+    CHECK(low == 0);
+    m.frames();
+    // Each of the surface's pixels is 2 x 2 of the screen's, across all 640: x 0 at 0-1, 160 at 320-321, 319 at
+    // 638-639; the rows written (0-199) and those not (200-239, the fill's 4).
+    for (unsigned y : {0u, 200u, 398u})
+    {
+        CHECK(m.pixel(0, y, RED));
+        CHECK(m.pixel(1, y + 1, RED));
+        CHECK(m.pixel(2, y, YELLOW));
+        CHECK(m.pixel(318, y, YELLOW));
+        CHECK(m.pixel(320, y, GREEN));
+        CHECK(m.pixel(321, y + 1, GREEN));
+        CHECK(m.pixel(322, y, YELLOW));
+        CHECK(m.pixel(637, y, YELLOW));
+        CHECK(m.pixel(638, y, BLUE));
+        CHECK(m.pixel(639, y + 1, BLUE));
+    }
+    CHECK(m.pixel(0, 400, YELLOW));
+    CHECK(m.pixel(639, 479, YELLOW));
+    m.key_then("vidt: closed\r\n");
     REQUIRE(prompt(m));
     m.console_back();
 }

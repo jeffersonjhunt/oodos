@@ -862,7 +862,11 @@ oo2_progtest(oo2_redir)
 
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries: the one its build chose (CONSOLE_FONT), as the build copied it.
-oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt")
+# (2.15, oodos issue 192) its cases about VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (the video card's firmware
+# 1.1), beside the kit the rest boot, or OO2_KIT_15 if given.
+get_filename_component(OO2_KITS "${OO2_KIT}" DIRECTORY)
+set(OO2_KIT_15 "${OO2_KITS}/0.15" CACHE PATH "the OO-2 kit with the video card's firmware 1.1 (ooe-6502's oo2/0.15)")
+oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt" OODOS_OO2_KIT_15="${OO2_KIT_15}")
 # (OODOS 2.9) test_oo2_font: the font manager, group $05, by FNTT.816 and FONT on progcard.img; the fonts' PSF2 files
 # for their glyphs on the card.
 oo2_progtest(oo2_font OODOS_FONTS_BUILD="${FONTS_BUILD}")

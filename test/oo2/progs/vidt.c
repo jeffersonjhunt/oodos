@@ -22,6 +22,16 @@
  *                 opened in the 800 x 600 entry, a surface the mode's size filled with 1 on layer 0 and a rectangle of
  *                 2 at its bottom right (a key); the mode changed to the 640 x 480 entry, a rectangle of 3 at that
  *                 screen's bottom right (a key); then closed
+ *   VIDT bank     (2.15, oodos issue 192) a 320 x 200 I8 surface with VSF_BANK (64,000 bytes): VID_ALLOC's error said
+ *                 ("vidt: bank alloc E", E_UNSUPP on a card without BANK, then closed); its pitch, number and place
+ *                 in the aperture said ("vidt: bank at BANK LOW"); its first and last bytes written by a pointer's own
+ *                 sums (a key); unmapped and mapped again, its place said; then more VSF_BANK surfaces mapped until
+ *                 one isn't, each one's place said if not at a bank's start, the error said; a small plain surface
+ *                 mapped in the room left; then closed
+ *   VIDT wide     (2.15) DOOM's screen: the card's WIDE256 and BANK said; a 320 x 240 I8 surface with VSF_BANK filled
+ *                 with 4, on layer 0 as a bitmap 256 with VCF_WIDE, its pitch and place said; rows 0-199 (DOOM's
+ *                 320 x 200, in the bank) written by a pointer's own sums, entry 1 at x 0, 2 at 160 and 3 at 319 (a
+ *                 key); then closed
  *
  * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
@@ -398,6 +408,114 @@ static void modes(void)
     say("closed");
 }
 
+/* (2.15) "vidt: WHAT BANK LOW": an aperture address, its bank and its low 16 bits. */
+static void say_at(const char *what, void *ap)
+{
+    const unsigned long a = (unsigned long)ap;
+
+    con_puts("vidt: ");
+    con_puts(what);
+    con_putc(' ');
+    putn((unsigned)(a >> 16));
+    con_putc(' ');
+    putn((unsigned)(a & 0xFFFFu));
+    con_puts("\r\n");
+}
+
+/* (2.15, oodos issue 192) VSF_BANK: placed at a bank's start, kept there, and E_APERTURE with no bank's start free. */
+static void bank(void)
+{
+    struct vid_surface b;
+    unsigned s, t, e, i;
+    void *ap;
+    unsigned char *p;
+
+    check("open", vid_open());
+    b.width = 320;
+    b.height = 200;
+    b.format = VFMT_I8;
+    b.flags = VSF_BANK | VSF_CLEAR;
+    e = vid_alloc(&b, &s);
+    sayn("bank alloc", e);
+    if (!e) {
+        sayn("bank pitch", b.pitch);
+        sayn("bank surface", s);
+        check("map", vid_map(s, &ap));
+        say_at("bank at", ap);
+        p = (unsigned char *)ap;
+        p[0] = 0x5A;
+        p[63999u] = 0xA5;               /* its last byte, by a pointer's own sum: it never leaves the bank */
+        wait_key("bank written");
+
+        check("unmap", vid_unmap(s));
+        check("map", vid_map(s, &ap));
+        say_at("bank again", ap);
+
+        for (i = 0; i < 9; i++) {       /* 8 banks in the aperture: one of these won't map */
+            b.flags = VSF_BANK;
+            check("alloc", vid_alloc(&b, &t));
+            e = vid_map(t, &ap);
+            if (e)
+                break;
+            if ((unsigned long)ap & 0xFFFFul)
+                say_at("bank misplaced", ap);
+        }
+        sayn("bank full", e);
+        t = surface(16, 16, VFMT_I8, 0);
+        sayn("bank plain", vid_map(t, &ap)); /* the room left between them, at no bank's start */
+    }
+    check("close", vid_close());
+    say("closed");
+}
+
+/* (2.15) DOOM's screen: 320 x 240 at a byte a pixel, doubled to 640 x 480 by bitmap 256's WIDE, in one bank. */
+static void wide(void)
+{
+    struct vid_info v;
+    struct vid_surface b;
+    struct vid_layer l;
+    unsigned s, y;
+    void *ap;
+    unsigned char *row;
+
+    v.len = sizeof v;
+    check("info", vid_info(&v));
+    sayn("wide features", v.vfeatures & (VFE_WIDE256 | VFE_BANK));
+    check("open", vid_open());
+    check("palset", vid_palset(1, 4, colours));
+    b.width = 320;
+    b.height = 240;
+    b.format = VFMT_I8;
+    b.flags = VSF_BANK;
+    check("alloc", vid_alloc(&b, &s));
+    sayn("wide pitch", b.pitch);
+    check("fill", vid_fill(s, 0, 0, 320, 240, 4));
+    l.layer = 0;
+    l.which = VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS;
+    l.flags = VLF_ON;
+    l.config = VLT_BITMAP256 | VCF_WIDE;
+    l.map = s;
+    l.tile = 0;
+    l.hscroll = 0;
+    l.vscroll = 0;
+    l.palofs = 0;
+    check("layer", vid_layer(&l));
+    check("map", vid_map(s, &ap));
+    say_at("wide at", ap);
+    for (y = 0; y < 200; y++) {         /* rows exactly 320 bytes apart, by a pointer's own sums */
+        row = (unsigned char *)ap + y * 320u;
+        row[0] = 1;
+        row[160] = 2;
+        row[319] = 3;
+    }
+    check("vsync", vid_vsync());
+    check("vsync", vid_vsync());
+    wait_key("wide");
+
+    check("close", vid_close());
+    say("closed");
+}
+
 static void child(void)
 {
     sayn("child open", vid_open());
@@ -422,6 +540,10 @@ int main(void)
         rderr();
     else if (same(a, "modes"))
         modes();
+    else if (same(a, "bank"))
+        bank();
+    else if (same(a, "wide"))
+        wide();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         s = start();
         sayn("held", s);
@@ -436,6 +558,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("draw, checks, fload, rderr, modes, exit, fault or spin");
+        say("draw, checks, fload, rderr, modes, bank, wide, exit, fault or spin");
     return 0;
 }
