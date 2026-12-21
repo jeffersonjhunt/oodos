@@ -1,7 +1,7 @@
 # test_oo2_sixel's files
 
 These are data files for test_oo2_sixel.cpp (OODOS 2.14, oodos issue 96). They go on progcard.img's root as
-`BLOCKS.SIX`, `OVER.TXT` and `REPS.SIX`, and the shell's `TYPE` writes them to a terminal.
+`BLOCKS.SIX`, `OVER.TXT`, `REPS.SIX`, `HLS.SIX` and `HLSRGB.SIX`, and the shell's `TYPE` writes them to a terminal.
 
 ## blocks.six
 
@@ -83,5 +83,31 @@ for band in range(H // 6):
         passes.append(s)
     out += '$'.join(passes) + ('-' if band < H // 6 - 1 else '')
 out += '\x1b\\'
+sys.stdout.write(out)
+```
+
+## hls.six and hlsrgb.six
+
+(oodos issue 181) Two sixel images 192 x 12 pixels, written by the Python below (`python3 gen.py hls > hls.six`,
+`python3 gen.py rgb > hlsrgb.six`), for the case that checks colour registers given in HLS. Each is twelve blocks of
+16 x 12 side by side, a register each, P2 1. `hls.six` defines its registers in HLS (`#n;1;H;L;S`, the sixel
+standard's hue: 0 blue, 120 red, 240 green), `hlsrgb.six` the same colours in RGB percent (`#n;2;R;G;B`). Each
+register's HLS and RGB are the same colour exactly (red, green, blue, white, black, a grey, magenta-red, yellow,
+cyan, a dark and a light colour of part saturation, and a hue of 360, taken round again as blue), so the two images
+draw the same pixels.
+
+```python
+import sys
+# (H, L, S) in the sixel standard's HLS (hue 0 blue, 120 red, 240 green), and the same colour in RGB percent
+REGS = [((120, 50, 100), (100, 0, 0)), ((240, 50, 100), (0, 100, 0)), ((0, 50, 100), (0, 0, 100)),
+        ((0, 100, 0), (100, 100, 100)), ((0, 0, 0), (0, 0, 0)), ((200, 40, 0), (40, 40, 40)),
+        ((90, 50, 100), (100, 0, 50)), ((180, 50, 100), (100, 100, 0)), ((300, 50, 100), (0, 100, 100)),
+        ((120, 25, 60), (40, 10, 10)), ((240, 75, 60), (60, 90, 60)), ((360, 50, 100), (0, 0, 100))]
+hls = sys.argv[1] == 'hls'
+out = '\x1bP0;1;0q"1;1;%d;12' % (16 * len(REGS))
+for i, (h, r) in enumerate(REGS):
+    out += '#%d;%d;%d;%d;%d' % ((i + 1, 1) + h if hls else (i + 1, 2) + r)
+band = ''.join('#%d!16~' % (i + 1) for i in range(len(REGS)))
+out += band + '-' + band + '\x1b\\'
 sys.stdout.write(out)
 ```
