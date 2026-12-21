@@ -267,6 +267,23 @@ TEST(an_image_scrolls_with_the_text)
         CHECK(m.not_pixel(16, y, RED) && m.not_pixel(16, y, BLUE));
 }
 
+// (oodos issue 188) An image typed with the prompt on the screen's last row: the screen scrolls until each band fits,
+// so the whole image shows on the rows under the line typed, and the prompt comes on the row below it. Guards the
+// band's fit (x_flush), which went wrong: assembled for an 8-bit A where A is 16 bits, so the CPU ran the next
+// instruction's operand as code: here the terminal stopped with no prompt (and, the BSS laid out otherwise, the kernel
+// halted on a BRK for any image).
+TEST(an_image_at_the_foot_of_the_screen_scrolls_it_to_show_whole)
+{
+    Screen m;
+    m.type("LINES A 9"); // (27 rows, "done" and the prompt: the prompt on the screen's last row)
+    m.type("TYPE BLOCKS.SIX");
+    const int line = m.row_of(PROMPT + "TYPE BLOCKS.SIX");
+    REQUIRE(line >= 0);
+    m.frames();
+    CHECK(m.image_at(line + 1));
+    CHECK(static_cast<int>(screen_rows(m.rig).size()) - 1 > line + 3); // (the prompt below the image's three rows)
+}
+
 // Text erases the image: four characters on its first row clear the cells they are written in, and an erase to the
 // row's end on its second clears from its fifth column; the cells left alone keep their pixels. Guards an image that
 // covers what is written over it.

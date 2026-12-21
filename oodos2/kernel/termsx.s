@@ -752,7 +752,8 @@ x_flush:
         bne     :+
         A8
         rts
-:       stz     x_xm
+:       .a16                           ; (oodos issue 188: A is 16 bits here, as the branch left it, not the A8 above)
+        stz     x_xm
         ;  Its top on the screen: the screen scrolled until the band fits (the whole screen's scroll only).
 @fit:   lda     x_r0
         ldx     t_cellh
