@@ -5,6 +5,11 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **COM1's terminal is told which program has it** (oodos#189): when EDIT, HELP or Basic's editor takes COM1's
+  terminal, OODOS sends the terminal the program's name as its title (an xterm title, `ESC ] 2 ; EDIT BEL`), and the
+  shell's (`SHELL`) when the program ends. The Mac app's and the web page's COM1 Terminal show it in the status bar;
+  another terminal in its window's title, or not at all. The name is the one the debug lines' markers give. The
+  kernel's build is 96.
 - **A plate for each CPU at the boot** (oodos#186): as the boot ends, the shell draws a row of OO-2 plates at the top
   left of the main screen, one for each CPU OODOS started (one today), and moves the boot's messages down below them.
   The boot's first line ends with the count, `, 1 CPU`. The plates are a picture: they scroll with the text, and `CLS`
