@@ -3,7 +3,8 @@
  * @brief OODOS 2.14's sixel images (oodos issue 96; the plan: the oocs wiki's "oodos-terminals", T5): an image from a
  * standard sixel tool shown on the main screen's terminals, scrolled with the text and erased by it; kept on a terminal
  * while another is shown; on COM1, passed through to a far end that says it draws sixel and kept from one that
- * doesn't; ESC [ c's answer saying so; and the card memory an image takes, taken at the first and freed by a clear.
+ * doesn't; ESC [ c's answer saying so; the card memory an image takes, taken at the first and freed by a clear; and
+ * (oodos issue 195) every pixel of an image with repeats, empty sixels and transparent pixels.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * progcard.img carries BLOCKS.SIX, a 64 x 48 image made by libsixel's img2sixel (sixel/README.md says how): four
@@ -243,6 +244,50 @@ TEST(an_image_from_a_sixel_tool_shows_on_terminal_1)
     CHECK((m.card().peek(0x00) & 0x04) != 0); // CTRL: layer 1 on
     CHECK(screen_rows(m.rig).size() >= 5); // (the prompt below the image's three rows)
     CHECK(m.not_pixel(16 + 64, 16 + 12, RED)); // (nothing past its right edge)
+}
+
+// (oodos issue 195) Every pixel the decoder draws: REPS.SIX (sixel/README.md), with P2 1, its pixels in runs of 1 to 40
+// columns across six colours, written as an encoder writes them (a pass per colour with $, repeats, runs of empty
+// sixels), and one repeat that goes on past the screen's right edge. Each pixel of the image's rows, and of the row
+// below it, across the whole screen, is the colour REPS.SIX's own rule gives it, or the screen's background where no
+// sixel set it. Guards a decoder that draws a repeat's bits in the wrong columns or lines, draws a bit that isn't set,
+// skips one that is, or carries a repeat past the screen's edge onto the next line.
+TEST(a_picture_with_repeats_and_transparency_is_drawn_pixel_for_pixel)
+{
+    Screen m;
+    usb_command(m, "TYPE REPS.SIX");
+    REQUIRE(!screen_prompt(m).empty());
+    m.frames();
+    // sixel/README.md's rule: 0 transparent, else colour register 1-6
+    static const unsigned RUNS[] = {1, 2, 3, 4, 7, 16, 40, 1, 1, 5, 24, 2, 9};
+    static const uint16_t COLOURS[] = {0, RED, GREEN, BLUE, YELLOW, 0x0F0F, 0x00FF};
+    const auto colour = [](unsigned x, unsigned y) -> unsigned {
+        if (y >= 30 && x >= 200)
+            return x < 700 ? 1 : 0;
+        if (x >= 200)
+            return 0;
+        unsigned i = 0;
+        while (x >= RUNS[i % 13])
+            x -= RUNS[i % 13], ++i;
+        return (i * 3 + y / 2 + y / 6) % 7;
+    };
+    const uint32_t bg = m.at(W - 1, 8); // (row 0, past the line typed: the screen's background)
+    for (uint16_t c : COLOURS)
+        if (c)
+            REQUIRE(bg != rgba(c));
+    unsigned wrong = 0;
+    for (unsigned y = 0; y < 3 * CELL_H; ++y) // (the image's 36 lines on rows 1-3, and the rest of row 3)
+        for (unsigned x = 0; x < W; ++x)
+        {
+            const unsigned c = y < 36 ? colour(x, y) : 0;
+            const uint32_t want = c ? rgba(COLOURS[c]) : bg;
+            const uint32_t got = m.at(x, CELL_H + y);
+            if (got != want && ++wrong <= 8)
+                std::printf("  image pixel (%u, %u) is %08X, not %08X\n", x, y, got, want);
+        }
+    if (wrong)
+        std::printf("  %u pixels wrong\n", wrong);
+    CHECK(wrong == 0);
 }
 
 // The image scrolls with the text: lines printed below it until the screen scrolls, the image is found again a row
