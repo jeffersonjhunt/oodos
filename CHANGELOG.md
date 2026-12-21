@@ -11,7 +11,11 @@ release in Gitea; the cards are on the assets site.
   of its own colours. A BMP larger than the screen is scaled down to fit it, its shape kept. `VIEW PIC.BMP > PIC.SIX`
   writes the sixel image to a file instead, at the BMP's own size. VIEW knows a file's kind by its first bytes; PNG,
   JPEG and the rest are converted on another computer. On COM1, a terminal that doesn't draw sixel images is told so.
-  OODOS is built with oocc at its current main (97c77d72e), which brings the encoder. The shell is OOShell 20.
+  OODOS is built with oocc at its current main (97c77d72e), which brings the encoder. The shell is OOShell 20 and the kernel's build is 99.
+- **Sixel colours given in HLS show as colours** (oodos#181): a picture whose colour registers are given as hue,
+  lightness and saturation (`#n;1;H;L;S`, as older DEC-era files write them) now shows in its colours, not in greys
+  of their lightness. The hue follows the sixel standard's (0 blue, 120 red, 240 green). Pictures from `img2sixel` and
+  ImageMagick, which give their colours in RGB, look as before. The kernel's build is 98.
 - **Rectangles between a program's memory and the screen, by DMA** (oodos#198): `VID_WRITE` writes a rectangle of
   one of a program's surfaces from its own memory and `VID_READ` reads one into it, the bytes moved by DMA through the
   video card's data port (its RECT_WRITE and RECT_READ), not by the CPU. A 320×200 frame at a byte a pixel, drawn in a

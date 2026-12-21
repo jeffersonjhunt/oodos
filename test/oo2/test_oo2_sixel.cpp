@@ -4,7 +4,8 @@
  * standard sixel tool shown on the main screen's terminals, scrolled with the text and erased by it; kept on a terminal
  * while another is shown; on COM1, passed through to a far end that says it draws sixel and kept from one that
  * doesn't; ESC [ c's answer saying so; the card memory an image takes, taken at the first and freed by a clear; and
- * (oodos issue 195) every pixel of an image with repeats, empty sixels and transparent pixels.
+ * (oodos issue 195) every pixel of an image with repeats, empty sixels and transparent pixels; (oodos issue 181) colour
+ * registers given in HLS.
  * (OODOS 2.14, oodos issue 186) The boot's plates: the shell's row of OO-2 plates above the boot's text, on
  * logocard.img (the card's LOGO.SIX); none with LOGO OFF in Startup (logooff.img); on COM1 only to a sixel far end.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
@@ -21,9 +22,12 @@
 #include "usb_card.h"
 #include "vt_model.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 using namespace oodos_rig;
 using oodos_test::VtModel;
@@ -294,6 +298,74 @@ TEST(a_picture_with_repeats_and_transparency_is_drawn_pixel_for_pixel)
     if (wrong)
         std::printf("  %u pixels wrong\n", wrong);
     CHECK(wrong == 0);
+}
+
+// (oodos issue 181) Colour registers given in HLS draw as the colours they name: HLS.SIX's twelve blocks, each a
+// register defined in HLS, and HLSRGB.SIX's, the same colours defined in RGB percent (sixel/README.md), each typed on
+// a cleared screen; every pixel of the image's rows (rows 1 and 2, the screen's width) is the same in both. Guards
+// HLS registers drawn as greys, in the wrong hue, or rounded otherwise than RGB's.
+TEST(hls_colour_registers_draw_as_their_rgb_equivalents)
+{
+    Screen m;
+    const auto grab = [&m](const char *line) {
+        usb_command(m, line);
+        REQUIRE(!screen_prompt(m).empty());
+        m.frames();
+        std::vector<uint32_t> px;
+        for (unsigned y = CELL_H; y < 3 * CELL_H; ++y)
+            for (unsigned x = 0; x < W; ++x)
+                px.push_back(m.at(x, y));
+        return px;
+    };
+    const std::vector<uint32_t> hls = grab("TYPE HLS.SIX"), rgb = grab("TYPE HLSRGB.SIX");
+    REQUIRE(rgb.size() == hls.size());
+    unsigned wrong = 0;
+    for (size_t i = 0; i < hls.size(); ++i)
+        if (hls[i] != rgb[i] && ++wrong <= 8)
+            std::printf("  pixel (%u, %u) is %08X in HLS, %08X in RGB\n", static_cast<unsigned>(i % W),
+                        static_cast<unsigned>(CELL_H + i / W), hls[i], rgb[i]);
+    if (wrong)
+        std::printf("  %u pixels differ\n", wrong);
+    CHECK(wrong == 0);
+}
+
+// (oodos issue 181) Seven of HLS.SIX's registers checked against their colours worked out here, from the HLS numbers,
+// by the usual HSL's chroma formula with the sixel standard's hue (0 blue, 120 red, 240 green): red, green, blue,
+// white, black, a grey and a mid hue (90, red with half blue). Each of red, green and blue in the block's middle is
+// within one 4-bit step of that. Guards the hue's origin (red drawn as blue) and a conversion that HLSRGB.SIX's
+// own numbers would hide by being wrong the same way.
+TEST(hls_colour_registers_are_the_colours_their_numbers_name)
+{
+    Screen m;
+    usb_command(m, "TYPE HLS.SIX");
+    REQUIRE(!screen_prompt(m).empty());
+    m.frames();
+    const struct
+    {
+        unsigned block, h, l, s;
+    } regs[] = {{0, 120, 50, 100}, {1, 240, 50, 100}, {2, 0, 50, 100}, {3, 0, 100, 0},
+                {4, 0, 0, 0},      {5, 200, 40, 0},   {6, 90, 50, 100}};
+    for (const auto &r : regs)
+    {
+        const double l = r.l / 100.0, s = r.s / 100.0, hp = ((r.h + 240) % 360) / 60.0;
+        const double c = (1 - std::fabs(2 * l - 1)) * s, x = c * (1 - std::fabs(std::fmod(hp, 2.0) - 1));
+        double rgb[3] = {0, 0, 0};
+        const int sector = static_cast<int>(hp);
+        const int big[] = {0, 1, 1, 2, 2, 0}, mid[] = {1, 0, 2, 1, 0, 2};
+        rgb[big[sector]] = c;
+        rgb[mid[sector]] = x;
+        const uint32_t got = m.at(16 * r.block + 8, CELL_H + 6);
+        bool ok = true;
+        for (int k = 0; k < 3; ++k)
+        {
+            const int want = static_cast<int>((rgb[k] + l - c / 2) * 15 + 0.5);
+            const int have = static_cast<int>((got >> (8 * k)) & 0xFF) / 17;
+            ok = ok && std::abs(have - want) <= 1;
+        }
+        if (!ok)
+            std::printf("  HLS %u;%u;%u is %08X\n", r.h, r.l, r.s, got);
+        CHECK(ok);
+    }
 }
 
 // The image scrolls with the text: lines printed below it until the screen scrolls, the image is found again a row
