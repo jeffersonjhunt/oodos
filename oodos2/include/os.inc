@@ -128,6 +128,9 @@ VID_FLOAD       = $100D                ; (S12e, interface 2) a surface's bytes f
 VID_MODE        = $100E                ; (interface 4, OODOS 2.12) an entry of the card's list of screen modes (VMB_)
 VID_SCREEN      = $100F                ; (interface 4) the screen mode changed while the display is held: A the mode
                                        ;   (VSM_CURRENT only to ask); A the one before
+VID_WRITE       = $1010                ; (interface 6, OODOS 2.14) a rectangle of a surface from the caller's memory,
+                                       ;   by DMA (VRB_)
+VID_READ        = $1011                ; (interface 6) a rectangle of a surface into the caller's memory, by DMA (VRB_)
 ; group $11, sound (S12c: the OO-2's sound card, revision 3; hw/future/s12c-sound.md). SND_INFO, and SND_CMD's
 ; commands that read the card's state, are open to any program; the rest need the card held by the caller
 ; (E_NOTFOUND if no one holds it, E_BUSY if another does). An object (a load, a stream) is named by its handle,
@@ -193,9 +196,10 @@ OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (e
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
 OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
-OS_IFACE_VID    = 5                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
+OS_IFACE_VID    = 6                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
                                        ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
-                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.14)
+                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.14; 6: VID_WRITE
+                                       ;   and VID_READ, OODOS 2.14)
 OS_IFACE_SND    = 3                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
                                        ; 3: SND_OBJECTS 256, OODOS 2.13)
 OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
@@ -946,6 +950,17 @@ VFB_FLAGS       = 6                    ; 2: reserved, 0
 VFB_OFFSET      = 8                    ; 4: where in the surface the bytes go, from its first byte
 VFB_LENGTH      = 12                   ; 4: in, how many (0: to the file's end); out, the bytes loaded
 VFB_SIZE        = 16
+; VID_WRITE's and VID_READ's (interface 6, OODOS 2.14): a rectangle of a surface and the caller's memory, its rows one
+; after another there, each the rectangle's width in the surface's format (no gap between them)
+VRB_LEN         = 0                    ; 2: 18
+VRB_SURF        = 2                    ; 2: a surface of the caller's
+VRB_FLAGS       = 4                    ; 2: reserved, 0
+VRB_X           = 6                    ; 2: the rectangle's left, in pixels (I1: a multiple of 8; I4: of 2)
+VRB_Y           = 8                    ; 2: its top
+VRB_WIDTH       = 10                   ; 2: its width, 1 or more (I1: a multiple of 8; I4: of 2)
+VRB_HEIGHT      = 12                   ; 2: its height, 1 or more
+VRB_BUF         = 14                   ; 4: the caller's memory, below $F00000 (it may cross banks)
+VRB_SIZE        = 18
 ; VID_MODE's (interface 4): the list's size and the mode shown, then the card's entry, its MODEINFO, byte for byte
 VMB_LEN         = 0                    ; 2: in, its room (8 at least); out, the bytes filled
 VMB_INDEX       = 2                    ; 2: in, an entry, 0 to VMB_COUNT less 1, or VSM_CURRENT; out, the entry's

@@ -15,6 +15,10 @@
  *
  * (2.14, oodos issue 192) VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (OODOS_OO2_KIT_15), whose video card has
  * firmware 1.1; the rest, and VSF_BANK refused on firmware 1.0, the kit the others boot.
+ *
+ * (2.14, oodos issue 198) VID_WRITE and VID_READ, a rectangle between the program's memory and a surface by DMA: VIDT
+ * rect checks it through the aperture, and the test the card's memory (the test API's dp_read); VIDT rtime's frame
+ * times are a measurement, printed with OODOS_MEASURE=1.
  */
 
 #include "kernel_rig.h"
@@ -443,6 +447,67 @@ TEST(doom_s_screen_a_320_by_240_bank_surface_on_a_wide_bitmap_256_fills_the_scre
     m.key_then("vidt: closed\r\n");
     REQUIRE(prompt(m));
     m.console_back();
+}
+
+// ---- (2.14, oodos issue 198) rectangles between a program's memory and a surface, by DMA -------------------------
+
+TEST(a_rectangle_moves_between_the_programs_memory_and_a_surface_by_dma_and_the_refusals_are_said)
+{
+    Apps m;
+    command(m, "VIDT rect");
+    REQUIRE(m.until("vidt: rect done\r\n"));
+    const std::string &o = m.out;
+    CHECK(has(o, "vidt: rect write 0"));
+    CHECK(has(o, "vidt: rect aperture same")); // what VID_WRITE moved, as the program sees it through the aperture
+    // ... and as the card holds it: the pattern's rows at (100, 50), 640 bytes apart.
+    const size_t at = o.find("vidt: rect surface ");
+    REQUIRE(at != std::string::npos);
+    const auto surface = static_cast<uint16_t>(std::stoul(o.substr(at + 19)));
+    unsigned bad = 0;
+    for (unsigned r = 0; r < 32; r++)
+    {
+        const std::vector<uint8_t> row = m.rig.dp_read(VIDEO_MODULE, surface, (RECT_Y + r) * W + RECT_X, 64);
+        REQUIRE(row.size() == 64);
+        for (unsigned c = 0; c < 64; c++)
+            bad += row[c] != static_cast<uint8_t>(r * 37 + c * 5 + 1);
+    }
+    CHECK(bad == 0);
+    CHECK(has(o, "vidt: rect read 0"));
+    CHECK(has(o, "vidt: rect read same")); // what VID_READ moved into memory is what the aperture shows
+    CHECK(has(o, "vidt: rect edge 0"));    // the surface's bottom right corner, written and read back
+    CHECK(has(o, "vidt: rect edge read 0"));
+    CHECK(has(o, "vidt: rect edge same 1"));
+    CHECK(has(o, "vidt: rect past " + std::to_string(E_BADARG)));  // a column past the right edge
+    CHECK(has(o, "vidt: rect below " + std::to_string(E_BADARG))); // a row past the bottom
+    CHECK(has(o, "vidt: rect empty " + std::to_string(E_BADARG)));
+    CHECK(has(o, "vidt: rect not mine " + std::to_string(E_BADARG))); // the kernel's bank: never written
+    CHECK(has(o, "vidt: rect aperture end " + std::to_string(E_BADARG)));
+    m.key_then("vidt: closed\r\n");
+    REQUIRE(prompt(m));
+    m.console_back();
+}
+
+// The cycles to write a 320 x 200 I8 frame from a program's memory by VID_WRITE, and through the aperture by a C
+// loop of word stores: a measurement (OODOS_MEASURE=1), the figure DOOM's port and OOGS need.
+MEASURE(a_320_by_200_frame_by_vid_write_and_by_aperture_stores_measured)
+{
+    REQUIRE(std::filesystem::exists(KIT_15 + "/MANIFEST"));
+    Apps m(KIT_15);
+    command(m, "VIDT rtime");
+    REQUIRE(m.until("vidt: closed\r\n"));
+    for (const char *how : {"dma", "cpu"})
+    {
+        const std::string key = std::string("vidt: rtime ") + how + " ";
+        const size_t at = m.out.find(key);
+        REQUIRE(at != std::string::npos);
+        size_t used = 0;
+        const unsigned long n = std::stoul(m.out.substr(at + key.size()), &used);
+        const unsigned long ms_total = std::stoul(m.out.substr(at + key.size() + used + 4));
+        const double per = static_cast<double>(ms_total) / static_cast<double>(n);
+        std::printf("  a 320 x 200 I8 frame by %s: %lu frames in %lu ms, %.2f ms a frame, about %.0f cycles at %u Hz\n",
+                    how, n, ms_total, per, per * m.rig.cpu_hz() / 1000.0, static_cast<unsigned>(m.rig.cpu_hz()));
+    }
+    REQUIRE(prompt(m));
 }
 
 // ---- the console back, however the program ends --------------------------------------------------------------------

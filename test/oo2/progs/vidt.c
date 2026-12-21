@@ -32,6 +32,15 @@
  *                 with 4, on layer 0 as a bitmap 256 with VCF_WIDE, its pitch and place said; rows 0-199 (DOOM's
  *                 320 x 200, in the bank) written by a pointer's own sums, entry 1 at x 0, 2 at 160 and 3 at 319 (a
  *                 key); then closed
+ *   VIDT rect     (2.14, oodos issue 198) VID_WRITE and VID_READ: the shown 640 x 480 surface of 1; a 64 x 32
+ *                 rectangle of the pattern (byte r * 37 + c * 5 + 1) written from the program's memory at (100, 50),
+ *                 its result and whether the aperture shows the same said; a 48 x 16 rectangle of entry 3 written
+ *                 through the aperture at (300, 200), read back by VID_READ, the same said; the surface's bottom right
+ *                 16 x 8 written and read back; then the refusals: one past the surface's edge, one empty, memory not
+ *                 the program's (the kernel's bank 1) and memory reaching the aperture (a key); then closed
+ *   VIDT rtime    (2.14) a measurement: a 320 x 200 I8 frame (64,000 bytes, VSF_BANK) written RT_DMA times from the
+ *                 program's memory by VID_WRITE, and RT_CPU times through the aperture by a word loop, each total
+ *                 said in milliseconds ("vidt: rtime dma N ms M", "vidt: rtime cpu N ms M"); then closed
  *
  * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
@@ -56,6 +65,7 @@ typedef char vdb_size[sizeof(struct vid_display) == 10 ? 1 : -1];
 typedef char vwb_size[sizeof(struct vid_draw) == 10 ? 1 : -1];
 typedef char vfb_size[sizeof(struct vid_fload) == 16 ? 1 : -1];
 typedef char vmb_size[sizeof(struct vid_mode) == 40 ? 1 : -1];
+typedef char vrb_size[sizeof(struct vid_rect) == 18 ? 1 : -1];
 
 #define BAND (W * 120ul)                /* (S12e) BANDS.BIN: a band's bytes */
 #define PIECE 4096u
@@ -516,6 +526,136 @@ static void wide(void)
     say("closed");
 }
 
+/* (2.14, oodos issue 198) The rectangle's pattern: byte (r, c). */
+#define RW 64u
+#define RH 32u
+static uint8_t rbuf[RW * RH];
+static uint8_t rback[RW * RH];
+
+static uint8_t pattern(unsigned r, unsigned c)
+{
+    return (uint8_t)(r * 37u + c * 5u + 1u);
+}
+
+/* The w x h rectangle at (x, y) of a mapped 640-wide I8 surface the same as buf's rows: said as "vidt: WHAT same", or
+ * "vidt: WHAT differs at N" (the first byte that isn't). */
+static void same_as(const char *what, unsigned s, unsigned x, unsigned y, unsigned w, unsigned h, const uint8_t *buf)
+{
+    void *ap;
+    unsigned r, c;
+    unsigned long row;
+
+    check("map", vid_map(s, &ap));
+    for (r = 0; r < h; r++) {
+        row = (unsigned long)ap + (unsigned long)(y + r) * W + x;
+        for (c = 0; c < w; c++)
+            if (*(unsigned char *)(row + c) != buf[r * w + c]) {
+                con_puts("vidt: ");
+                con_puts(what);
+                con_puts(" differs at ");
+                putn(r * w + c);
+                con_puts("\r\n");
+                return;
+            }
+    }
+    con_puts("vidt: ");
+    con_puts(what);
+    con_puts(" same\r\n");
+}
+
+static void rect(void)
+{
+    unsigned s, r, c;
+    void *ap;
+    unsigned long row;
+
+    s = start();
+    sayn("rect surface", s);
+    for (r = 0; r < RH; r++)
+        for (c = 0; c < RW; c++)
+            rbuf[r * RW + c] = pattern(r, c);
+    sayn("rect write", vid_write(s, RECT_X, RECT_Y, RW, RH, rbuf));
+    same_as("rect aperture", s, RECT_X, RECT_Y, RW, RH, rbuf);
+
+    check("map", vid_map(s, &ap));      /* 48 x 16 of entry 3 through the aperture, then read back by the call */
+    for (r = 0; r < 16; r++) {
+        row = (unsigned long)ap + (unsigned long)(200u + r) * W + 300u;
+        for (c = 0; c < 48; c++)
+            *(unsigned char *)(row + c) = 3;
+    }
+    for (r = 0; r < 16 * 48; r++)
+        rback[r] = 0;
+    sayn("rect read", vid_read(s, 300, 200, 48, 16, rback));
+    same_as("rect read", s, 300, 200, 48, 16, rback);
+
+    for (r = 0; r < 16 * 8; r++)        /* the bottom right corner: written, then read back */
+        rbuf[r] = (uint8_t)(r + 2u);
+    sayn("rect edge", vid_write(s, W - 16u, H - 8u, 16, 8, rbuf));
+    for (r = 0; r < 16 * 8; r++)
+        rback[r] = 0;
+    sayn("rect edge read", vid_read(s, W - 16u, H - 8u, 16, 8, rback));
+    for (r = 0; r < 16 * 8 && rback[r] == rbuf[r]; r++)
+        ;
+    sayn("rect edge same", r == 16 * 8);
+
+    sayn("rect past", vid_write(s, W - 15u, H - 8u, 16, 8, rbuf));
+    sayn("rect below", vid_read(s, 0, H - 7u, 16, 8, rback));
+    sayn("rect empty", vid_write(s, 0, 0, 0, 8, rbuf));
+    sayn("rect not mine", vid_read(s, 0, 0, 16, 8, (void *)0x010800ul));
+    sayn("rect aperture end", vid_write(s, 0, 0, 16, 8, (void *)0xEFFFF8ul));
+    check("vsync", vid_vsync());
+    wait_key("rect done");
+    check("close", vid_close());
+    say("closed");
+}
+
+/* (2.14) The measurement: a 320 x 200 I8 frame from the program's memory, by VID_WRITE and by aperture stores. */
+#define RT_DMA 16u
+#define RT_CPU 2u
+static void rtime(void)
+{
+    struct vid_surface b;
+    unsigned s, i, k;
+    void *ap, *mem;
+    uint16_t *from, *to;
+    unsigned long t;
+
+    check("open", vid_open());
+    b.width = 320;
+    b.height = 200;
+    b.format = VFMT_I8;
+    b.flags = VSF_BANK;
+    check("alloc", vid_alloc(&b, &s));
+    check("memory", mem_alloc(250, 0, 0, &mem)); /* 64,000 bytes in one bank */
+    from = (uint16_t *)mem;
+    for (i = 0; i < 32000u; i++)
+        from[i] = (uint16_t)i;
+    t = tm_ms();
+    for (k = 0; k < RT_DMA; k++)
+        check("write", vid_write(s, 0, 0, 320, 200, mem));
+    t = tm_ms() - t;
+    con_puts("vidt: rtime dma ");
+    putn(RT_DMA);
+    con_puts(" ms ");
+    putn((unsigned)t);
+    con_puts("\r\n");
+    check("map", vid_map(s, &ap));
+    to = (uint16_t *)ap;
+    t = tm_ms();
+    for (k = 0; k < RT_CPU; k++)
+        for (i = 0; i < 32000u; i++)
+            to[i] = from[i];
+    t = tm_ms() - t;
+    con_puts("vidt: rtime cpu ");
+    putn(RT_CPU);
+    con_puts(" ms ");
+    putn((unsigned)t);
+    con_puts("\r\n");
+    check("free", mem_free(mem));
+    check("close", vid_close());
+    say("closed");
+}
+
 static void child(void)
 {
     sayn("child open", vid_open());
@@ -544,6 +684,10 @@ int main(void)
         bank();
     else if (same(a, "wide"))
         wide();
+    else if (same(a, "rect"))
+        rect();
+    else if (same(a, "rtime"))
+        rtime();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         s = start();
         sayn("held", s);
@@ -558,6 +702,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("draw, checks, fload, rderr, modes, bank, wide, exit, fault or spin");
+        say("draw, checks, fload, rderr, modes, bank, wide, rect, rtime, exit, fault or spin");
     return 0;
 }

@@ -106,6 +106,10 @@
 #define VID_FLOAD       0x100Du /* (S12e, interface 2) a surface's bytes from an open file, from a struct vid_fload */
 #define VID_MODE        0x100Eu /* (interface 4, 2.12) an entry of the card's list of screen modes, into a struct vid_mode */
 #define VID_SCREEN      0x100Fu /* (interface 4) the screen mode changed while the display is held; A the one before */
+#define VID_WRITE       0x1010u /* (interface 6, 2.14) a rectangle of a surface from the caller's memory, by DMA, from a
+                                   struct vid_rect */
+#define VID_READ        0x1011u /* (interface 6) a rectangle of a surface into the caller's memory, by DMA, from a struct
+                                   vid_rect */
 #define SND_INFO        0x1100u /* (S12c) the sound card, its firmware and store, who holds it, into a struct snd_info */
 #define SND_OPEN        0x1101u /* take the sound card (exclusive: E_BUSY if it is held) */
 #define SND_CLOSE       0x1102u /* give it back: every sound stopped, the mix as at boot, the caller's objects freed */
@@ -155,9 +159,9 @@
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
 #define OS_IFACE_DBG    1u      /* group $06's, debug (OODOS 2.14) */
-#define OS_IFACE_VID    5u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
+#define OS_IFACE_VID    6u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
                                    VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12;
-                                   5: VSF_BANK, 2.14) */
+                                   5: VSF_BANK, 2.14; 6: VID_WRITE and VID_READ, 2.14) */
 #define OS_IFACE_SND    3u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
                                    3: SND_OBJECTS 256, 2.13) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
@@ -683,6 +687,13 @@ struct vid_fload {              /* VID_FLOAD (S12e): a surface's bytes from an o
     uint32_t offset;            /* where in the surface */
     uint32_t length;            /* in, how many (0: to the file's end); out, the bytes loaded */
 };
+struct vid_rect {               /* VID_WRITE, VID_READ (interface 6, 2.14): a rectangle of a surface and memory */
+    uint16_t len, surf;         /* surf: a surface of the caller's */
+    uint16_t flags;             /* reserved, 0 */
+    uint16_t x, y;              /* the rectangle's top left (I1: x a multiple of 8; I4: of 2) */
+    uint16_t width, height;     /* 1 or more each (I1: width a multiple of 8; I4: of 2) */
+    void *buf;                  /* the caller's memory: the rows one after another, each width pixels in the format */
+};
 struct vid_mode {               /* VID_MODE (interface 4): len in, the room (8 at least); out, the bytes filled */
     uint16_t len, index;        /* index: in, an entry or VSM_CURRENT; out, the entry's */
     uint16_t count;             /* the entries in the card's list (1 at least) */
@@ -1067,6 +1078,10 @@ unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned 
 unsigned vid_openm(unsigned mode);              /* (interface 4) vid_open in a screen mode: an index, or VSM_CURRENT */
 unsigned vid_mode(unsigned index, struct vid_mode *b); /* (interface 4) b->len and b->index set for you */
 unsigned vid_screen(unsigned mode, unsigned *was); /* (interface 4) VSM_CURRENT: only told */
+unsigned vid_write(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h,
+                   const void *buf);            /* (interface 6, 2.14) the rectangle from buf, its rows one after another */
+unsigned vid_read(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h,
+                  void *buf);                   /* (interface 6) the rectangle into buf, the same */
 
 /* Group $11, sound (S12c). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned snd_info(struct snd_info *b);          /* b->len set first */

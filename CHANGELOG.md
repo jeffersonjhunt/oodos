@@ -5,6 +5,15 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Rectangles between a program's memory and the screen, by DMA** (oodos#198): `VID_WRITE` writes a rectangle of
+  one of a program's surfaces from its own memory and `VID_READ` reads one into it, the bytes moved by DMA through the
+  video card's data port (its RECT_WRITE and RECT_READ), not by the CPU. A 320×200 frame at a byte a pixel, drawn in a
+  program's own buffer, goes to the card in one call in about 4 ms (on the emulator 3.7 ms, against about half a
+  second for a C loop of stores through the aperture): DOOM's way of drawing, and OOGS's bulk path. The program waits
+  until every byte has moved. A rectangle past the surface's edge, an empty one, or memory that isn't the program's
+  own is refused before any byte moves. For programs, the video group's interface 6
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)), with `struct vid_rect` and the C wrappers `vid_write` and
+  `vid_read`. The kernel's build is 97.
 - **COM1's terminal is told which program has it** (oodos#189): when EDIT, HELP or Basic's editor takes COM1's
   terminal, OODOS sends the terminal the program's name as its title (an xterm title, `ESC ] 2 ; EDIT BEL`), and the
   shell's (`SHELL`) when the program ends. The Mac app's and the web page's COM1 Terminal show it in the status bar;
