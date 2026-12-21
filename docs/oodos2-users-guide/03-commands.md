@@ -11,9 +11,9 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
-`TIME`, `TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and
-output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
-`FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, and from OODOS 2.14 `DEBUG`): the
+`TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
+forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
+from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, and from OODOS 2.14 `DEBUG` and `VIEW`): the
 shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
 again by itself at the next prompt), they can run in the background with `&` at the line's end
@@ -63,6 +63,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`TYPE`](#sh-type) | show a text file (a program) |
 | [`UNZIP`](#sh-unzip) | expand a ZIP archive, or list it (a program) |
 | [`VER`](#sh-ver) | the versions |
+| [`VIEW`](#sh-view) | show a picture: a sixel image or a BMP (a program) |
 | [`ZIP`](#sh-zip) | make a ZIP archive of files and folders (a program) |
 
 <a id="sh-buffer"></a>
@@ -1506,6 +1507,66 @@ Interfaces:
   $04 Processes  3      $14 Serial     1
   $05 Fonts      1      $15 OO-AP      1
   $06 Debug      1
+```
+
+<a id="sh-view"></a>
+### VIEW: show a picture: a sixel image or a BMP
+
+#### Forms
+
+```
+VIEW path
+```
+
+#### Output
+
+The picture in the file, drawn at the cursor as a sixel image (chapter 1's [pictures](01-starting.md#terminals)), and
+the prompt below it. `VIEW` knows the file's kind by its first bytes, not its name:
+
+- **A sixel image** (a `.SIX`, as `img2sixel` writes one) is sent to the terminal as it is, as `TYPE` sends it.
+- **A BMP** is turned into a sixel image on the OO-2 and drawn: uncompressed, at 1, 4, 8, 24 or 32 bits a pixel, its
+  rows stored bottom-up or top-down (as Windows, a Mac's Preview and most programs save one). A picture of 1, 4 or 8
+  bits keeps its own colours; one of 24 or 32 bits is given up to 256, chosen from its own, so a picture of 256 colours
+  or fewer keeps them all. The screen shows each colour at 4 bits a channel (4,096 colours).
+
+A BMP larger than the terminal is **scaled down to fit** it: to the terminal's width, and its height less a row (for the
+prompt below), its shape kept, by leaving out rows and columns (nothing smoothed). On COM1, whose terminal says its
+size in characters, a character is taken as 8 by 16 pixels. A sixel image is drawn as it is, whatever its size: the
+screen cuts it at its right edge and scrolls for its height.
+
+`VIEW` doesn't read PNG, JPEG or other kinds: convert one on another computer, to a sixel image (`img2sixel`) or a BMP,
+and copy it to the card. ^C stops a picture between its bands of six rows (what was drawn stays); another key is
+ignored. Break ends it too, and not the shell.
+
+With its output sent to a file (`VIEW PIC.BMP > PIC.SIX`), `VIEW` writes the sixel image there instead, at the BMP's
+own size, whatever the terminal: a sixel image to keep, for `TYPE` or `VIEW` to show later.
+
+#### Errors
+
+`VIEW: this terminal doesn't draw sixel images` (on COM1, when the terminal there doesn't say it draws them: nothing is
+sent); `VIEW: path: not a picture VIEW shows (a sixel image or a BMP)`; `VIEW: path: a kind of BMP VIEW doesn't show (it
+shows 1, 4, 8, 24 and 32 bits a pixel, not compressed)` (a compressed BMP, or one of 16 bits a pixel); `VIEW: path: a
+damaged picture (it ends too soon)`, `VIEW: path: a damaged picture (its header)`; `VIEW: path: too large (65,535 pixels
+each way at most, a row at most 64 KB)`; `VIEW: path: too wide to convert (10,921 pixels at most)` (to a file: the BMP
+isn't scaled down there); `VIEW: path: not found`, `VIEW: path: a folder`, `VIEW: path: not enough memory`; `VIEW: what?
+(HELP says how)`; `VIEW: word? (VIEW path)` (more than one word).
+
+#### Since
+
+OODOS 2.14 (OOShell 20)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> VIEW PICTURE.SIX
+SYSTEM:/> VIEW WORK:/Photos/BOAT.BMP
+SYSTEM:/> VIEW WORK:/Photos/BOAT.BMP > WORK:/Photos/BOAT.SIX
+SYSTEM:/> VIEW NOTICE.TXT
+VIEW: NOTICE.TXT: not a picture VIEW shows (a sixel image or a BMP)
 ```
 
 <a id="sh-zip"></a>

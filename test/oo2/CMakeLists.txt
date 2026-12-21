@@ -430,7 +430,10 @@ oo2_c816(CARDS "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/cards.c" -st
 oo2_c816(MODE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mode.c" -stack ${SHELL_STACK})
 # (OODOS 2.14, oodos issue 169) DEBUG, the debug channel's setting.
 oo2_c816(DEBUG "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/debug.c" -stack ${SHELL_STACK})
-set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG)
+# (OODOS 2.14, oodos issue 179) VIEW, a picture shown as a sixel image.
+oo2_c816(VIEW ${CMD_FILES} "${CMDS_DIR}/view.c" -stack ${SHELL_STACK})
+set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG
+         VIEW)
 # OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
 file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
 set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
@@ -571,6 +574,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   logocard.img  (OODOS 2.14, oodos issue 186) test_oo2_sixel's boot plates: the shell, the default Startup, and
 #                 /System/LOGO.SIX, the card's plate (oodos2/card/logo.six), as `make -C oodos2 card` puts it
 #   logooff.img   the same with progs/logooff.txt as /System/Startup: LOGO OFF
+#   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
+#                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
@@ -688,12 +693,36 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} "${LOGO_SIX}" "${PROGS_DIR}/logooff.txt"
     COMMENT "(2.14) the boot plates' card with LOGO OFF in its Startup"
     VERBATIM)
+# (OODOS 2.14, oodos issue 179) test_oo2_view's pictures, made by view/mkview.py (it says what each is), each with its
+# NAME.REF beside it in VIEW_BUILD, which the test reads; the pictures go in viewcard.img's root.
+set(VIEW_BUILD "${PROGS_BUILD}/view")
+set(VIEW_FILES P1.BMP P4.BMP P8.BMP P24.BMP P24T.BMP P32.BMP OS2.BMP PIC.SIX WIDE.BMP NOTE.TXT RLE.BMP SHORT.BMP)
+set(VIEW_OUTPUTS)
+set(VIEWCARD_ARGS)
+foreach(f ${VIEW_FILES})
+    list(APPEND VIEW_OUTPUTS "${VIEW_BUILD}/${f}")
+    list(APPEND VIEWCARD_ARGS --data "${f}=${VIEW_BUILD}/${f}")
+endforeach()
+add_custom_command(
+    OUTPUT ${VIEW_OUTPUTS}
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/view/mkview.py" "${VIEW_BUILD}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/view/mkview.py"
+    COMMENT "(2.14) VIEW's pictures and their references, by view/mkview.py"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${VIEWCARD_ARGS}
+            "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img"
+    DEPENDS ${SYSCARD_DEPS} ${VIEW_OUTPUTS}
+    COMMENT "(2.14) VIEW's card: its pictures"
+    VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
-                  "${CMAKE_CURRENT_BINARY_DIR}/logocard.img" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img")
+                  "${CMAKE_CURRENT_BINARY_DIR}/logocard.img" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
@@ -927,6 +956,10 @@ add_dependencies(test_oo2_vterm oo2_dflatcard)
 # end (vt_model.h) that draws them; (OODOS 2.14, oodos issue 186) the boot's plates, on logocard.img and logooff.img.
 oo2_progtest(oo2_sixel OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
              OODOS_LOGOOFF="${CMAKE_CURRENT_BINARY_DIR}/logooff.img")
+
+# (OODOS 2.14, oodos issue 179) test_oo2_view: VIEW on terminal 0, view/mkview.py's pictures on viewcard.img, each
+# checked on the card's frames against its NAME.REF; and on COM1, to a far end (vt_model.h) with sixel or without.
+oo2_progtest(oo2_view OODOS_VIEWCARD="${CMAKE_CURRENT_BINARY_DIR}/viewcard.img" OODOS_VIEW_DIR="${VIEW_BUILD}")
 
 # (OODOS 2.14, oodos issue 159) test_oo2_com1: full-screen programs on COM1, a terminal at its far end the host's
 # model of one (vt_model.h): EDIT on dflatcard.img, its file read back by oofs; HELP and Basic's IDE on helpcard.img;
