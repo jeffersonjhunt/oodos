@@ -20,7 +20,7 @@ least.
 
 #### Exit
 
-Carry clear. A OODOS's version, its major in the high byte and its minor in the low, each a binary number, not decimal digits: `$020E` for 2.14 and its betas (not `$0214`; `$020D` for 2.13, `$020C` for 2.12, `$020B` for 2.11, `$020A` for 2.10, `$0209` for 2.9, `$0208` for 2.8, `$0207` for 2.7, `$0206` for 2.6 and 2.6.1, `$0205` for 2.5 and 2.5.1, `$0204` for 2.4, `$0203` for 2.3 and 2.3.1). The block
+Carry clear. A OODOS's version, its major in the high byte and its minor in the low, each a binary number, not decimal digits: `$020F` for 2.15 and its betas (not `$0215`; `$020E` for 2.14, `$020D` for 2.13, `$020C` for 2.12, `$020B` for 2.11, `$020A` for 2.10, `$0209` for 2.9, `$0208` for 2.8, `$0207` for 2.7, `$0206` for 2.6 and 2.6.1, `$0205` for 2.5 and 2.5.1, `$0204` for 2.4, `$0203` for 2.3 and 2.3.1). The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
 `OSV_SIZE`, 58 bytes for the 22 groups `$00`-`$15`; 56 for `$00`-`$14` before OODOS 2.15):
 
@@ -28,9 +28,9 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 |---|---|---|---|
 | 0 | 2 | `OSV_LEN` | in: the room; out: the bytes filled |
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
-| 3 | 1 | `OSV_MINOR` | its minor: 14 in 2.14 |
+| 3 | 1 | `OSV_MINOR` | its minor: 15 in 2.15 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.14 beta build 88). Clear in a release |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.15 beta build 95). Clear in a release |
 | 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1 and 2.6.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
