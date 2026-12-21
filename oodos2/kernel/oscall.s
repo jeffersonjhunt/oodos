@@ -352,7 +352,7 @@ os_exit:
 
 ; OS_STATUS: (S8) A/Y the caller's block, its STB_LEN the room it has (2 at least): the uptime, the ticks, the
 ; interrupts counted, the keys lost, the programs running and the memory free, what ^T says at the kernel's console;
-; (2.15, oodos issue 186: interface 7) the CPUs brought up, k_ncpus (proc.s). Filled with as much as fits, STB_LEN then the bytes filled. A 0.
+; (2.14, oodos issue 186: interface 7) the CPUs brought up, k_ncpus (proc.s). Filled with as much as fits, STB_LEN then the bytes filled. A 0.
 os_status:
         .a16
         .i16
@@ -419,7 +419,7 @@ os_status:
         pla
         and     #$00FF
         sta     st_buf + STB_POOL + 2
-        lda     f:k_ncpus              ; ((2.15, oodos issue 186) interface 7) the CPUs brought up
+        lda     f:k_ncpus              ; ((2.14, oodos issue 186) interface 7) the CPUs brought up
         and     #$00FF
         sta     st_buf + STB_CPUS
         A8
@@ -856,7 +856,7 @@ grp_n:          .word   9, 15, MEM_OPS, FS_OPS, PROC_OPS                      ; 
                 .res    2 * ($10 - $07)
                 .word   VID_OPS, SND_OPS                                      ; (S12b) $10, video; (S12c) $11, sound
                 .word   IN_OPS, TM_OPS, SIO_OPS                               ; (S12a) $12-$14
-                .word   AP_OPS                                                ; (2.15) $15, the OO-AP
+                .word   AP_OPS                                                ; (2.14) $15, the OO-AP
 grp_tab:        .word   .loword(g_sys), .loword(g_con), .loword(g_mem), .loword(g_fs), .loword(g_proc)
                 .word   .loword(g_fnt)
                 .word   .loword(g_dbg)
@@ -911,13 +911,13 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert TM_CLOSE = $1301 && TM_MS = $1302 && TM_TICKS = $1303 && TM_SLEEP = $1304 && TM_INFO = $1305, error, "g_tm"
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
-; (2.15, oodos issue 13) group $15, the OO-AP: every operation to w_ap, the one stub in bank 1, which calls ooap.s's
+; (2.14, oodos issue 13) group $15, the OO-AP: every operation to w_ap, the one stub in bank 1, which calls ooap.s's
 ; ap_call in bank 2 (kernel.cfg's FARCODE).
 AP_OPS          = (AP_CLOSE & $FF) + 1
 g_ap:           .repeat AP_OPS
                 .word   .loword(w_ap)
                 .endrepeat
-        .assert AP_INFO = $1500, error, "grp_n: 2.15's OO-AP at $15"
+        .assert AP_INFO = $1500, error, "grp_n: 2.14's OO-AP at $15"
 FNT_OPS         = (FNT_CACHE & $FF) + 1 ; (2.9) font.s's g_fnt
 DBG_OPS         = (DBG_CONFIG & $FF) + 1 ; (2.14, oodos issue 169) group $06: each operation console.s's dbg_h
 ; (g_dbg is the call gate's, read by the dispatch with bank 1's data bank: bank 1's .rodata, by AGENTS.md's rule)
@@ -934,7 +934,7 @@ g_fs:           .repeat FS_OPS
         .assert FS_MOUNT = $0300 && FS_ANEXT = $0314, error, "g_fs: os.inc's group $03"
         .code
 
-; w_ap: (2.15, oodos issue 13) group $15's handler for each of its operations: ooap.s's ap_call, in bank 2 (kernel.cfg's
+; w_ap: (2.14, oodos issue 13) group $15's handler for each of its operations: ooap.s's ap_call, in bank 2 (kernel.cfg's
 ; FARCODE), which takes the operation from oc_fn. As a handler: A and Y the caller's, back with carry, A and X.
 w_ap:
         jsl     ap_call
@@ -966,7 +966,7 @@ grp_ver:        .word   OS_IFACE_SYS, OS_IFACE_CON, OS_IFACE_MEM, OS_IFACE_FS, O
                 .res    2 * ($10 - $07)
                 .word   OS_IFACE_VID, OS_IFACE_SND
                 .word   OS_IFACE_IN, OS_IFACE_TM, OS_IFACE_SIO
-                .word   OS_IFACE_AP                                           ; (2.15) with or without the card
+                .word   OS_IFACE_AP                                           ; (2.14) with or without the card
         .assert (* - grp_ver) / 2 = OS_GROUPS, error, "grp_ver: a version for each of OS_GROUPS"
 k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
                 .word   E_IO, E_NOMEDIA, E_WPROT, E_CHANGED                     ; (S5)

@@ -193,7 +193,7 @@ if(NOT EXISTS "${OOFS_SRC}/include/oofs.h")
 endif()
 message(STATUS "oofs ${OOFS_PIN}, from ${OOFS_REPO}")
 
-# (OODOS 2.15, oodos issue 13) test_oo2_ooap takes ooap's test vectors from its git repository at the commit
+# (OODOS 2.14, oodos issue 13) test_oo2_ooap takes ooap's test vectors from its git repository at the commit
 # oodos2/ooap.pin names (its first line), as liboofs is taken above: the vectors folder alone.
 file(STRINGS "${OODOS_ROOT}/oodos2/ooap.pin" OOAP_PIN LIMIT_COUNT 1)
 if(NOT OOAP_REPO)
@@ -372,7 +372,7 @@ oo2_c816(COPYT "${PROGS_DIR}/copyt.c")
 oo2_c816(ATTR "${PROGS_DIR}/attr.c")
 # (OODOS 2.9, the font manager) FNTT.816: group $05's calls from C, test_oo2_font's.
 oo2_c816(FNTT "${PROGS_DIR}/fntt.c")
-# (OODOS 2.15, oodos issue 13) APT.816: group $15 from C and the OO-AP's registers as a holder drives them, its timed
+# (OODOS 2.14, oodos issue 13) APT.816: group $15 from C and the OO-AP's registers as a holder drives them, its timed
 # path in assembly (aptreg.s), test_oo2_ooap's.
 oo2_c816(APT "${PROGS_DIR}/apt.c" "${PROGS_DIR}/aptreg.s")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
@@ -567,8 +567,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #                 root
 #   dbgcard.img   (2.14, oodos issue 169) test_oo2_debug's: the shell, DBGT in /System/Commands, and progs/dbgstart.txt
 #                 as /System/Startup, which sets the debug channel to COM1 at trace
-#   apcard.img    (OODOS 2.15) test_oo2_ooap's: the shell, the default Startup, APT in /System/Commands
-#   logocard.img  (OODOS 2.15, oodos issue 186) test_oo2_sixel's boot plates: the shell, the default Startup, and
+#   apcard.img    (OODOS 2.14) test_oo2_ooap's: the shell, the default Startup, APT in /System/Commands
+#   logocard.img  (OODOS 2.14, oodos issue 186) test_oo2_sixel's boot plates: the shell, the default Startup, and
 #                 /System/LOGO.SIX, the card's plate (oodos2/card/logo.six), as `make -C oodos2 card` puts it
 #   logooff.img   the same with progs/logooff.txt as /System/Startup: LOGO OFF
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
@@ -615,7 +615,7 @@ add_custom_command(
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "APT.816=${PROGS_BUILD}/APT.816"
             "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/APT.816"
-    COMMENT "2.15's card: the shell and APT"
+    COMMENT "2.14's card: the shell and APT"
     VERBATIM)
 set(IOCARD_ARGS --file "IO.IMG=${FS_IMAGES}/IO.IMG")
 foreach(p LAUNCH SPIN LETTER STRESS COPYT LINES CARDW)
@@ -671,7 +671,7 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/DBGT.816" "${PROGS_DIR}/dbgstart.txt"
     COMMENT "(2.14) the debug channel's card: DEBUG COM1 TRACE in its Startup"
     VERBATIM)
-# (OODOS 2.15, oodos issue 186) the boot's plates: the card's plate as /System/LOGO.SIX, with the default Startup and
+# (OODOS 2.14, oodos issue 186) the boot's plates: the card's plate as /System/LOGO.SIX, with the default Startup and
 # with LOGO OFF in it.
 set(LOGO_SIX "${OODOS_ROOT}/oodos2/card/logo.six")
 add_custom_command(
@@ -679,14 +679,14 @@ add_custom_command(
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --data "System/LOGO.SIX=${LOGO_SIX}"
             "${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
     DEPENDS ${SYSCARD_DEPS} "${LOGO_SIX}"
-    COMMENT "(2.15) the boot plates' card: LOGO.SIX"
+    COMMENT "(2.14) the boot plates' card: LOGO.SIX"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --data "System/LOGO.SIX=${LOGO_SIX}"
             --startup "${PROGS_DIR}/logooff.txt" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
     DEPENDS ${SYSCARD_DEPS} "${LOGO_SIX}" "${PROGS_DIR}/logooff.txt"
-    COMMENT "(2.15) the boot plates' card with LOGO OFF in its Startup"
+    COMMENT "(2.14) the boot plates' card with LOGO OFF in its Startup"
     VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
@@ -849,7 +849,7 @@ oo2_progtest(oo2_run)
 # into the build folder.
 oo2_progtest(oo2_dev OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 
-# (OODOS 2.15, oodos issue 13) the OO-AP's group, $15: the card switched on (the test API's set_ooap) and off, its
+# (OODOS 2.14, oodos issue 13) the OO-AP's group, $15: the card switched on (the test API's set_ooap) and off, its
 # calls by APT.816 on apcard.img, a failing card refused, and ooap's vectors at oodos2/ooap.pin through the group.
 oo2_progtest(oo2_ooap OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
              OODOS_OOAP_VECTORS="${OOAP_SRC}/vectors")
@@ -885,7 +885,7 @@ oo2_progtest(oo2_redir)
 
 # S12b: the video group and the kernel's own start of the card (hw/future/s12b-video.md): VIDT.816 from the shell,
 # the frames' pixels, and the font the kernel carries: the one its build chose (CONSOLE_FONT), as the build copied it.
-# (2.15, oodos issue 192) its cases about VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (the video card's firmware
+# (2.14, oodos issue 192) its cases about VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (the video card's firmware
 # 1.1), beside the kit the rest boot, or OO2_KIT_15 if given.
 get_filename_component(OO2_KITS "${OO2_KIT}" DIRECTORY)
 set(OO2_KIT_15 "${OO2_KITS}/0.15" CACHE PATH "the OO-2 kit with the video card's firmware 1.1 (ooe-6502's oo2/0.15)")
@@ -924,7 +924,7 @@ add_dependencies(test_oo2_vterm oo2_dflatcard)
 
 # (OODOS 2.14, oodos issue 96) test_oo2_sixel: sixel images on the main screen's terminals, by TYPE of a standard
 # tool's image (sixel/blocks.six on progcard.img), checked on the card's frames; and on COM1, passed through to a far
-# end (vt_model.h) that draws them; (OODOS 2.15, oodos issue 186) the boot's plates, on logocard.img and logooff.img.
+# end (vt_model.h) that draws them; (OODOS 2.14, oodos issue 186) the boot's plates, on logocard.img and logooff.img.
 oo2_progtest(oo2_sixel OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
              OODOS_LOGOOFF="${CMAKE_CURRENT_BINARY_DIR}/logooff.img")
 

@@ -13,7 +13,7 @@
  * (S12e) A read error part way through VID_FLOAD: one of the file's sectors failed on the card by the test API's
  * fault_sd_read(unit, lba) (0.12.0).
  *
- * (2.15, oodos issue 192) VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (OODOS_OO2_KIT_15), whose video card has
+ * (2.14, oodos issue 192) VSF_BANK and bitmap 256's WIDE boot kit oo2/0.15 (OODOS_OO2_KIT_15), whose video card has
  * firmware 1.1; the rest, and VSF_BANK refused on firmware 1.0, the kit the others boot.
  */
 
@@ -61,7 +61,7 @@ namespace
     {
         /// (2.13, oodos#95) VIDT on the main screen's terminal, whose display it is: typed on the USB keyboard, what
         /// it says read from the terminal's cells (written there while it holds the display too).
-        /// (2.15) Or on another kit, `kit`: oo2/0.15's, its video card's firmware 1.1 (WIDE256 and BANK).
+        /// (2.14) Or on another kit, `kit`: oo2/0.15's, its video card's firmware 1.1 (WIDE256 and BANK).
         explicit Apps(const std::string &kit = KIT) : Boot(card_media(PROGCARD), kit)
         {
             REQUIRE(prompt(*this));
@@ -347,7 +347,7 @@ TEST(the_display_is_exclusive_and_the_calls_refuse_what_they_should)
     m.console_back();
 }
 
-// ---- (2.15, oodos issue 192) VSF_BANK, and DOOM's screen on bitmap 256's WIDE ------------------------------------------
+// ---- (2.14, oodos issue 192) VSF_BANK, and DOOM's screen on bitmap 256's WIDE ------------------------------------------
 
 namespace
 {

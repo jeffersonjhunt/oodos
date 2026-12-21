@@ -162,7 +162,7 @@ Each function's number, registers, block, results, errors and meaning are its en
 [chapter 3](oodos2-programmers-guide/03-function-reference.md). With each group: its values (os.inc's
 `FSM_`, `FSO_`, `FSS_`, `FSK_`, `FSF_`, `FSW_`, `FSV_`, `PW_`, `INK_`, `INO_`, `IEK_`, `IEF_`, `IRF_`, `ISF_`,
 `ICW_`, `TM_T1`, `SIO_`, `SRF_`, `SSE_`, `SSF_`, `VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`,
-`VIF_`, (from 2.15) `VFE_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`, `MAF_`, and the memory group's unit and bank,
+`VIF_`, (from 2.14) `VFE_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`, `MAF_`, and the memory group's unit and bank,
 `MEM_PAGE` and `MEM_BANK`), surfaces' and objects' numbering
 (`VID_SURF_FIRST`, `SND_OBJ_FIRST`), and the limits (question 10).
 
@@ -250,7 +250,7 @@ every call's numbers, registers, results and errors; `ESC [ c`'s answer without 
 and text of before, on both terminals; a `ESC P` string was never shown before and still isn't, unless it is sixel.
 The one change to a result: `ESC [ c`'s answer, which a program that compared it whole to 2.13's no longer matches.
 
-**Group `$15`, the OO-AP, interface 1, from 2.15** (an addition: oodos#13, the plan the owner accepted on
+**Group `$15`, the OO-AP, interface 1, from 2.14** (an addition: oodos#13, the plan the owner accepted on
 2026-12-19, the oocs wiki's "oodos-ooap-group15"). A new group in a number 2.0 left reserved: [`AP_INFO`](oodos2-programmers-guide/03-function-reference.md#os-1500),
 [`AP_OPEN`](oodos2-programmers-guide/03-function-reference.md#os-1501) and [`AP_CLOSE`](oodos2-programmers-guide/03-function-reference.md#os-1502),
 the block `APB_` (26 bytes), the modes `APM_ROUND` and `APM_SINGLE`, the flags `APF_CARD`, `APF_HELD` and
@@ -274,7 +274,7 @@ while the caller holds the display; the values `VSM_CURRENT`, `VMF_HPOS` and `VM
 screen. **What stays:** every existing call's numbers, registers, results and errors; `vid_open()` opens in mode 0,
 so a program that passes 0, as every program before 2.12 did, gets 640 x 480 as before.
 
-**The video group's interface 5, from 2.15** (an addition: oodos#192, the owner's decisions of 2026-12-20 and
+**The video group's interface 5, from 2.14** (an addition: oodos#192, the owner's decisions of 2026-12-20 and
 2026-12-21; the card's side is oo-2 issue 36, the video firmware 1.1's BANK and WIDE256). Added: the flag
 [`VID_ALLOC`](oodos2-programmers-guide/03-function-reference.md#os-1003)'s `VSF_BANK` (4), reserved until now (a flag
 OODOS didn't know was `E_BADARG`): the surface is mapped at a 64 KB bank's start of the aperture whenever its program
@@ -288,7 +288,7 @@ its width times its format's bits, rounded up to 16 bits, never padded, and its 
 was how OODOS and the card worked from 2.0, and is now a guarantee of both. **What stays:** every existing call's
 numbers, registers, results and errors; a surface without `VSF_BANK` is placed as before.
 
-**The system group's interface 7, from 2.15** (an addition: oodos#186, the owner's decision of 2026-12-21). Added:
+**The system group's interface 7, from 2.14** (an addition: oodos#186, the owner's decision of 2026-12-21). Added:
 [`OS_STATUS`](oodos2-programmers-guide/03-function-reference.md#os-0004)'s block grows by `STB_CPUS` at its end (os.inc's
 `STB_CPUS`, os.h's `struct os_status`'s `cpus`), the CPUs OODOS brought up, and `STB_SIZE` is 30; the banner's first
 line ends with the same count (`, 1 CPU`), after the title and build that `VER` says; and the shell's `LOGO`

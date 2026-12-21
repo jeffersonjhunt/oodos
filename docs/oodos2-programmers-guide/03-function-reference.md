@@ -22,7 +22,7 @@ least.
 
 Carry clear. A OODOS's version, its major in the high byte and its minor in the low, each a binary number, not decimal digits: `$020E` for 2.14 and its betas (not `$0214`; `$020D` for 2.13, `$020C` for 2.12, `$020B` for 2.11, `$020A` for 2.10, `$0209` for 2.9, `$0208` for 2.8, `$0207` for 2.7, `$0206` for 2.6 and 2.6.1, `$0205` for 2.5 and 2.5.1, `$0204` for 2.4, `$0203` for 2.3 and 2.3.1). The block
 filled with as much of the record below as its room holds, and its `OSV_LEN` set to the bytes filled (at most
-`OSV_SIZE`, 58 bytes for the 22 groups `$00`-`$15`; 56 for `$00`-`$14` before OODOS 2.15):
+`OSV_SIZE`, 58 bytes for the 22 groups `$00`-`$15`; 56 for `$00`-`$14` before OODOS 2.14):
 
 | Offset | Size | Name | What |
 |---|---|---|---|
@@ -30,13 +30,13 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 2 | 1 | `OSV_MAJOR` | OODOS's major version: 2 |
 | 3 | 1 | `OSV_MINOR` | its minor: 14 in 2.14 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
-| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.14 beta build 88). Clear in a release |
+| 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.14 beta build 95). Clear in a release |
 | 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1 and 2.6.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |
 | 12 | 2 | `OSV_NGROUPS` | the groups in the table that follows: `OS_GROUPS` |
-| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`, and (OODOS 2.15) `OS_IFACE_AP` for `$15`; 0 for a group that isn't there |
+| 14 | 2 each | `OSV_GROUPS` | each group's interface version, from group `$00`: `OS_IFACE_SYS`, `OS_IFACE_CON`, `OS_IFACE_MEM`, `OS_IFACE_FS` (0 without `OOFS.BIN`), `OS_IFACE_PROC` (0 without `OOFS.BIN`), 0 for `$05`-`$0F`, then `OS_IFACE_VID`, `OS_IFACE_SND`, `OS_IFACE_IN`, `OS_IFACE_TM` and `OS_IFACE_SIO` for `$10`-`$14`, and (OODOS 2.14) `OS_IFACE_AP` for `$15`; 0 for a group that isn't there |
 
 A later OODOS may add to the end of the record, never otherwise: a program sizes its block for what it reads, and
 reads `OSV_NGROUPS` before the table.
@@ -210,7 +210,7 @@ to the bytes filled:
 | 18 | 2 | `STB_PROCS` | programs there are: the caller, each program waiting for a child (the shell among them) and, from OODOS 2.3, those in the background and any ended that its parent has not collected |
 | 20 | 4 | `STB_FREE` | the memory free, in bytes: the page allocator's free pages times 256 |
 | 24 | 4 | `STB_POOL` | bank 0's pool free, in bytes (programs' stacks and direct pages come from it) |
-| 28 | 2 | `STB_CPUS` | (OODOS 2.15, group `$00`'s interface 7) the CPUs OODOS brought up, 1 on today's OO-2; the boot's first line says it too, and the shell draws a plate for each at the boot |
+| 28 | 2 | `STB_CPUS` | (OODOS 2.14, group `$00`'s interface 7) the CPUs OODOS brought up, 1 on today's OO-2; the boot's first line says it too, and the shell draws a plate for each at the boot |
 
 A later OODOS may add to the end of the block, never otherwise.
 
@@ -229,7 +229,7 @@ None. The counts are a moment's: the ticks and the interrupts go on counting.
 
 #### Since
 
-OODOS 2.0; `STB_CPUS`, OODOS 2.15 (group `$00`'s interface 7)
+OODOS 2.0; `STB_CPUS`, OODOS 2.14 (group `$00`'s interface 7)
 
 #### Status
 
@@ -3284,7 +3284,7 @@ the caller needn't hold the display.
 | 4 | 2 | `VIN_OWNER` | the process ID holding the display, 0 none |
 | 6 | 2 | `VIN_FWVER` | the card's firmware: its major, then its minor |
 | 8 | 2 | `VIN_MEMSIZE` | card memory, in 64 KB units |
-| 10 | 2 | `VIN_FEATURES` | the card's feature bytes: the protocol's, then the video class's (from OODOS 2.15 named in it: `VFE_WIDE256` `$40`, bitmap 256's `VCF_WIDE`; `VFE_BANK` `$80`, `VSF_BANK`) |
+| 10 | 2 | `VIN_FEATURES` | the card's feature bytes: the protocol's, then the video class's (from OODOS 2.14 named in it: `VFE_WIDE256` `$40`, bitmap 256's `VCF_WIDE`; `VFE_BANK` `$80`, `VSF_BANK`) |
 | 12 | 4 | `VIN_APERTURE` | the aperture's address: `$F00000` |
 | 16 | 4 | `VIN_APSIZE` | its bytes: 512 KB |
 | 20 | 4 | `VIN_FREE` | card memory free, in bytes |
@@ -3400,7 +3400,7 @@ X `$1003`. A/Y a pointer to a block, `VSB_BLOCK` (16) bytes:
 | 2 | 2 | `VSB_WIDTH` | 1-4,096 pixels |
 | 4 | 2 | `VSB_HEIGHT` | 1-4,096 |
 | 6 | 2 | `VSB_FORMAT` | `VFMT_I1` (1), `VFMT_I4` (2), `VFMT_I8` (3) or `VFMT_RGB444` (4) |
-| 8 | 2 | `VSB_FLAGS` | `VSF_CLEAR` (1) zeroed; `VSF_MAPPABLE` (2) placed where the aperture reaches from the start, so [`VID_MAP`](#os-1005) needn't move it; (OODOS 2.15, interface 5) `VSF_BANK` (4) mapped at a 64 KB bank's start of the aperture, so one of 64 KB or less is in one bank (it implies `VSF_MAPPABLE`; [chapter 8](08-video.md#the-aperture)) |
+| 8 | 2 | `VSB_FLAGS` | `VSF_CLEAR` (1) zeroed; `VSF_MAPPABLE` (2) placed where the aperture reaches from the start, so [`VID_MAP`](#os-1005) needn't move it; (OODOS 2.14, interface 5) `VSF_BANK` (4) mapped at a 64 KB bank's start of the aperture, so one of 64 KB or less is in one bank (it implies `VSF_MAPPABLE`; [chapter 8](08-video.md#the-aperture)) |
 | 10 | 2 | `VSB_PITCH` | out: a row's bytes |
 | 12 | 4 | `VSB_BYTES` | out: its bytes |
 
@@ -3472,7 +3472,7 @@ OODOS 2.0
 #### Entry
 
 X `$1005`. A a surface of the caller's. One made with `VSF_MAPPABLE` is already where the aperture reaches; the
-card moves another there first. (OODOS 2.15) One made with `VSF_BANK` is mapped at a 64 KB bank's start (its address's
+card moves another there first. (OODOS 2.14) One made with `VSF_BANK` is mapped at a 64 KB bank's start (its address's
 low 16 bits 0), kept there or moved to one, and never elsewhere.
 
 #### Exit
@@ -3627,7 +3627,7 @@ or not), and the call still returns 0: a map filled in without `VLW_MAP` leaves 
 
 The types: `VLT_TEXT80` 0, `VLT_TEXT40` 1, `VLT_TILE` 2, `VLT_BITMAP256` 3, `VLT_BITMAP512` 4, `VLT_MONO` 5,
 `VLT_BITMAP640` 6, `VLT_DIRECT640` 7. The bits: `VCF_TILE16` `$08`, `VCF_TILE8BPP` `$10`, `VCF_MAPW64` `$20`,
-`VCF_MAPH64` `$40`, `VCF_BLINK` `$80`, and (OODOS 2.15) on bitmap 256 `VCF_WIDE` `$08`, 320 across doubled to 640, where
+`VCF_MAPH64` `$40`, `VCF_BLINK` `$80`, and (OODOS 2.14) on bitmap 256 `VCF_WIDE` `$08`, 320 across doubled to 640, where
 the card has `VFE_WIDE256`. What MAP and TILE must name for each type is the card's
 ([chapter 8](08-video.md#layers)).
 
@@ -5008,7 +5008,7 @@ OODOS 2.0
 
 The OO-AP, the OO-2's math card, for one program at a time ([chapter 7](07-devices.md#the-oo-ap)). There is no call
 per operation: the program that holds the card drives its scalar registers itself, at the address `AP_OPEN` gives.
-Interface version 1 (OODOS 2.15).
+Interface version 1 (OODOS 2.14).
 
 <a id="os-1500"></a>
 ### $1500 AP_INFO: the card, its firmware and who holds it
@@ -5050,7 +5050,7 @@ None. Any program may call it; no open is needed.
 
 #### Since
 
-OODOS 2.15
+OODOS 2.14
 
 #### Status
 
@@ -5086,7 +5086,7 @@ The card is checked and cleared before it is given. It stays the caller's until 
 
 #### Since
 
-OODOS 2.15
+OODOS 2.14
 
 #### Status
 
@@ -5118,7 +5118,7 @@ reaches the next. OODOS does the same when the holder ends, however it ends.
 
 #### Since
 
-OODOS 2.15
+OODOS 2.14
 
 #### Status
 

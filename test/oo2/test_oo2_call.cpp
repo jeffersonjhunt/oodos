@@ -138,7 +138,7 @@ namespace
             case 0x12: v = OS_IFACE_IN; break;
             case 0x13: v = OS_IFACE_TM; break;
             case 0x14: v = OS_IFACE_SIO; break;
-            case 0x15: v = OS_IFACE_AP; break; // (OODOS 2.15, oodos issue 13: the OO-AP, card or none)
+            case 0x15: v = OS_IFACE_AP; break; // (OODOS 2.14, oodos issue 13: the OO-AP, card or none)
             default: break;
             }
             g += " " + std::to_string(i) + "=" + std::to_string(v);

@@ -9,7 +9,7 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.15), `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and
 output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
@@ -931,7 +931,7 @@ plates on the terminal there only if that terminal says it draws pictures (sixel
 
 #### Since
 
-OODOS 2.15 (OOShell 19)
+OODOS 2.14 (OOShell 19)
 
 #### Status
 
@@ -1472,7 +1472,7 @@ VER
 #### Output
 
 OODOS's version and build on the first line, as the banner says it at the boot (without the banner's count of CPUs,
-from OODOS 2.15; "beta" after the version in a build made for trying before that version's release); the ROM BIOS's version; OOShell's, the shell's own. Then, after a
+from OODOS 2.14; "beta" after the version in a build made for trying before that version's release); the ROM BIOS's version; OOShell's, the shell's own. Then, after a
 blank line, the interfaces: each group of the system's calls that is there, its number in hex, its name and its
 interface version (the Programmer's Guide's `OSV_GROUPS`), the core groups on the left and the device groups on the
 right. A group's version goes up each time it gains a call, a flag or a field; a group whose version is 0 isn't
@@ -1494,7 +1494,7 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.14 beta build 91
+OODOS 2.14 beta build 95
 ROM BIOS 0.13
 OOShell 18
 

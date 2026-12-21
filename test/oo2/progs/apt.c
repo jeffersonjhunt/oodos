@@ -1,4 +1,4 @@
-/* apt.c: (OODOS 2.15, oodos issue 13) group $15's test program: a .816 the shell runs as APT, which takes the OO-AP
+/* apt.c: (OODOS 2.14, oodos issue 13) group $15's test program: a .816 the shell runs as APT, which takes the OO-AP
  * through os.h's ap_ wrappers and drives its scalar registers as a holder does, for test_oo2_ooap.
  *
  * With no arguments it says where its mailbox is ("apt: at go=XXXXXX ...", each address in hex) and waits on `go`:

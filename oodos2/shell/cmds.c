@@ -174,7 +174,7 @@ static int c_status(char *a)
 }
 
 /* VER (OOShell 12, OODOS 2.9: hw/future/command-output.md): OODOS's version (the banner's first line, word for word,
- * but for its CPUs (OODOS 2.15)),
+ * but for its CPUs (OODOS 2.14)),
  * the ROM BIOS's and OOShell's on lines of their own; then the interface groups OS_VERSION says are there (version not
  * 0), each by number, name and version, in two columns: the core groups ($00-$0F) on the left, the device groups
  * ($10 on) on the right, a column left short when the other is longer. */
@@ -228,7 +228,7 @@ static int c_ver(char *a)
         outc('.');
         outu(ver.patch);
     }
-    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.14 beta build 91" */
+    if (ver.flags & OSVF_DEV)               /* a pre-release: "OODOS 2.14 beta build 95" */
         out(" beta");
     out(" build ");
     outu(ver.build);
@@ -271,7 +271,7 @@ static int c_echo(char *a)
     return 0;
 }
 
-/* ---- LOGO (OOShell 19, OODOS 2.15, oodos issue 186) ----
+/* ---- LOGO (OOShell 19, OODOS 2.14, oodos issue 186) ----
  * LOGO OFF: the shell draws no plates at boot (shell.c's sh_logo_draw), the boot's text alone; LOGO ON: it does (as
  * when Startup says nothing). Meant for Startup: the plates are drawn once, after Startup's lines have run. LOGO alone
  * says which it is. */

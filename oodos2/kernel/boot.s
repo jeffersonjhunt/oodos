@@ -10,7 +10,7 @@
 ;      RAM past bank 2, the kernel's FARBSS (hw/future/p6.md, section 1). A record it refuses is said on the ROM's
 ;      console, and the kernel goes back to the ROM by RTL, which says "boot: BOOT.BIN came back" and starts the
 ;      monitor;
-;   2. (2.14, oodos issue 171) copies its FARRO, the read-only data that needn't be in bank 1, and (2.15, oodos issue
+;   2. (2.14, oodos issue 171) copies its FARRO, the read-only data that needn't be in bank 1, and (2.14, oodos issue
 ;      13) its FARCODE after it, the code that needn't be (ooap.s), from their images in BOOT.BIN to bank 2, in one
 ;      copy (kernel.cfg; the ROM leaves a booted system every bank but bank 0's system area), then
 ;      zeroes its BSS, bank 1 RAM the file didn't cover and FARRO's image now, with the ROM still in charge;
@@ -142,7 +142,7 @@ start:
 @copy:  ; 2. (2.14) FARRO from its image to bank 2, RAM there now; then BSS zeroed, the image with it.
         ldx     #.loword(__FARRO_LOAD__)
         ldy     #.loword(__FARRO_RUN__)
-        lda     #__FARRO_SIZE__ + __FARCODE_SIZE__ - 1 ; ((2.15) FARCODE's with it, after it in both: one copy)
+        lda     #__FARRO_SIZE__ + __FARCODE_SIZE__ - 1 ; ((2.14) FARCODE's with it, after it in both: one copy)
         mvn     #OS_BANK, #OS_FBANK    ; (the data bank is FARRO's after it)
         phk
         plb                            ; the kernel's bank again
@@ -355,7 +355,7 @@ rom_word:
         rts
 
 ; --- the banner (6) ------------------------------------------------------------------------------------------------
-; The title and build and (2.15, oodos issue 186) the CPUs brought up, the ROM's version and the record's, the RAM, and a line for each card in the record.
+; The title and build and (2.14, oodos issue 186) the CPUs brought up, the ROM's version and the record's, the RAM, and a line for each card in the record.
 banner:
         .a8
         .i16
@@ -364,7 +364,7 @@ banner:
         ldx     #OS_BUILD
         stx     k_num
         jsr     k_dec
-        ldx     #.loword(s_cpus)       ; ((2.15, oodos issue 186) ", 1 CPU": those brought up, k_ncpus)
+        ldx     #.loword(s_cpus)       ; ((2.14, oodos issue 186) ", 1 CPU": those brought up, k_ncpus)
         jsr     k_putf
         lda     f:k_ncpus
         jsr     dec8
@@ -638,7 +638,7 @@ status:
 ; Nothing for a card not fitted, of another type, or earlier than OODOS knows (its driver's own lines say so), nor
 ; for an unversioned register card (IO_FWMAJ IO_FW_NONE). The card's type is its module here (ID $Bx at module B).
 ; Once, from the boot. A, X and Y changed.
-CN_KINDS        = 6                    ; the USB card, SD, serial, sound, video, (2.15) the OO-AP
+CN_KINDS        = 6                    ; the USB card, SD, serial, sound, video, (2.14) the OO-AP
 cards_new:
         .a8
         .i16
@@ -1006,7 +1006,7 @@ cn_known:       .byte   USB_ID_V2, SD_ID_V2, SER_ID_V1, SOUND_ID_V3, VIDEO_ID_V3
 cn_names:       .word   .loword(s_cn_usb), .loword(s_cn_sd), .loword(s_cn_ser), .loword(s_cn_snd), .loword(s_cn_vid)
                 .word   .loword(s_cn_ap)
 CN_VIDEO2       = VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES | VIDEO_F_MODES | VIDEO_F_CURSOR | VIDEO_F_POINTER
-CN_VIDEO2_15    = VIDEO_F_WIDE256 | VIDEO_F_BANK ; (2.15)
+CN_VIDEO2_14    = VIDEO_F_WIDE256 | VIDEO_F_BANK ; (2.14)
 cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the USB card: Caps Lock
                 .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; SD (no version registers yet)
                 .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; serial (no firmware)
@@ -1016,13 +1016,13 @@ cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the U
                 .byte   SOUND_FT2_TONE | SOUND_FT2_SIDMODEL | SOUND_FT2_FWUPDATE | SOUND_FT2_MOD | SOUND_FT2_SNES
                 .byte   0, 0, 0, 0                                       ; sound
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
-                .byte   CN_VIDEO2 | CN_VIDEO2_15
+                .byte   CN_VIDEO2 | CN_VIDEO2_14
                 .byte   0, 0, 0, 0, 0                                    ; video (2.12: modes; 2.13: the cursor and
                                                                          ;   the pointer, oodos issues 125 and 140;
-                                                                         ;   2.15: bitmap 256's WIDE, VID_LAYER's
+                                                                         ;   2.14: bitmap 256's WIDE, VID_LAYER's
                                                                          ;   CONFIG, and BANK, VSF_BANK, issue 192)
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
-                .byte   OOAP_F_JOBS | OOAP_F_OVERLAYS | OOAP_F_DOUBLE        ; (2.15) the OO-AP: byte 2, its class's
+                .byte   OOAP_F_JOBS | OOAP_F_OVERLAYS | OOAP_F_DOUBLE        ; (2.14) the OO-AP: byte 2, its class's
                 .byte   0, 0, 0, 0, 0                                    ;   (JOB and UCLOAD aren't driven yet; named
                                                                          ;   so their bits aren't news at each boot)
         .assert * - cn_feat = CN_KINDS * 8, error, "cn_feat: 8 bytes a card"

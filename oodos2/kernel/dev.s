@@ -8,7 +8,7 @@
 ; frees its memory (k_owner_free): each device is put back as it was before the open, as its close would.
 ;
 ; The groups: (S12b) video ($10, video.s), (S12c) sound ($11, sound.s), input ($12, input.s, over kbd.s's USB
-; driver), timing ($13, time.s), serial ($14, serial.s) and (2.15) the OO-AP ($15, ooap.s, in bank 2).
+; driver), timing ($13, time.s), serial ($14, serial.s) and (2.14) the OO-AP ($15, ooap.s, in bank 2).
 
         .include "kernel.inc"
 
@@ -37,7 +37,7 @@ dev_end:
         pha
         jsr     sio_end
         pla
-        jsl     ap_end                 ; (2.15) the OO-AP reset and cleared (ooap.s, bank 2's)
+        jsl     ap_end                 ; (2.14) the OO-AP reset and cleared (ooap.s, bank 2's)
         rts
 
 ; dv_id: A (8 bits) the caller's process ID (the running process's: k_cur's). X and Y kept.

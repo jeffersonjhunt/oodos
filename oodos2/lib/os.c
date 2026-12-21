@@ -1019,7 +1019,7 @@ unsigned sio_status(struct sio_status *s)
     return osl_ptr(SIO_STATUS, s, 0);
 }
 
-/* ---- the OO-AP, group $15 (OODOS 2.15, oodos issue 13) ---- */
+/* ---- the OO-AP, group $15 (OODOS 2.14, oodos issue 13) ---- */
 
 unsigned ap_info(struct ap_info *b)
 {

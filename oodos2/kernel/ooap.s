@@ -1,4 +1,4 @@
-; ooap.s: (OODOS 2.15, oodos issue 13) group $15, the OO-AP: the OO-2's math card, its scalar half (the plan the owner
+; ooap.s: (OODOS 2.14, oodos issue 13) group $15, the OO-AP: the OO-2's math card, its scalar half (the plan the owner
 ; accepted on 2026-12-19, the oocs wiki's "oodos-ooap-group15"; the card's host interface is ooap's contract (a),
 ; contracts/host.md, at oodos2/ooap.pin's release, vendored in oodos2/ooap/).
 ;

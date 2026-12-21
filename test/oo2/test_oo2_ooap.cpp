@@ -1,6 +1,6 @@
 /**
  * @file test_oo2_ooap.cpp
- * @brief (OODOS 2.15, oodos issue 13) group $15, the OO-AP: AP_INFO, AP_OPEN and AP_CLOSE with the card switched off
+ * @brief (OODOS 2.14, oodos issue 13) group $15, the OO-AP: AP_INFO, AP_OPEN and AP_CLOSE with the card switched off
  * and on (the test API's set_ooap), one holder at a time and the card given back at its end, a close that leaves
  * nothing behind, a failing card refused, the boot quiet about a card it knows, and ooap's test vectors (at
  * oodos2/ooap.pin) run through the group by a holder driving the registers.

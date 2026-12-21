@@ -1,2 +1,2 @@
-; test_oo2_sixel's Startup (OODOS 2.15, oodos issue 186): no plates at boot.
+; test_oo2_sixel's Startup (OODOS 2.14, oodos issue 186): no plates at boot.
 LOGO OFF
