@@ -288,6 +288,14 @@ its width times its format's bits, rounded up to 16 bits, never padded, and its 
 was how OODOS and the card worked from 2.0, and is now a guarantee of both. **What stays:** every existing call's
 numbers, registers, results and errors; a surface without `VSF_BANK` is placed as before.
 
+**The system group's interface 7, from 2.15** (an addition: oodos#186, the owner's decision of 2026-12-21). Added:
+[`OS_STATUS`](oodos2-programmers-guide/03-function-reference.md#os-0004)'s block grows by `STB_CPUS` at its end (os.inc's
+`STB_CPUS`, os.h's `struct os_status`'s `cpus`), the CPUs OODOS brought up, and `STB_SIZE` is 30; the banner's first
+line ends with the same count (`, 1 CPU`), after the title and build that `VER` says; and the shell's `LOGO`
+(OOShell 19), with `LOGO OFF` and `LOGO ON` for the Startup file, and its plates drawn at the boot from
+`SYSTEM:/System/LOGO.SIX`. **What stays:** every existing call's numbers, registers, results and errors; a block of
+28 bytes or less is filled as before; the banner's first line starts with the title and build as before.
+
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:
 [`$0600 DBG_WRITE`](oodos2-programmers-guide/03-function-reference.md#os-0600), a line for a program's developer,

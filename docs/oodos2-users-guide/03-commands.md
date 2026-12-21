@@ -9,7 +9,7 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.15), `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names, forms and
 output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new, from OODOS 2.9
@@ -48,6 +48,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`INFO`](#sh-info) | a file's or folder's details (a program) |
 | [`JOBS`](#sh-jobs) | the processes |
 | [`KILL`](#sh-kill) | end a process (a program) |
+| [`LOGO`](#sh-logo) | the plates at the boot, or none |
 | [`MKDIR`](#sh-mkdir) | make a folder (a program) |
 | [`MODE`](#sh-mode) | the screen modes, and the console's (a program) |
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
@@ -901,6 +902,50 @@ SYSTEM:/> KILL 3
 SYSTEM:/>
 ```
 
+<a id="sh-logo"></a>
+### LOGO: the plates at the boot, or none
+
+#### Forms
+
+```
+LOGO OFF
+LOGO ON
+LOGO
+```
+
+#### Output
+
+`LOGO OFF` and `LOGO ON` say nothing. At the boot, once the Startup file has run and before the first prompt, the
+shell draws a row of OO-2 plates at the top left of the screen, one for each CPU OODOS started, and moves the boot's
+messages down below them; the boot's first line ends with how many CPUs there are (`, 1 CPU`). The
+plates are a picture, as one [`TYPE`](#sh-type) shows: they scroll away with the text, and `CLS`, `MODE` and `FONT`
+clear them. `LOGO OFF` in the Startup file leaves the boot's messages alone, with no plates; `LOGO ON` puts them back
+(as when the Startup file says neither). The shell on COM1 reads the Startup file's `LOGO` line too, and draws the
+plates on the terminal there only if that terminal says it draws pictures (sixel images). The plates come from
+`SYSTEM:/System/LOGO.SIX` on the card: without it there are none. `LOGO` alone says which it is, `LOGO ON` or
+`LOGO OFF`; typed at the prompt, `LOGO OFF` and `LOGO ON` change nothing until the next boot.
+
+#### Errors
+
+`LOGO: ON or OFF` (another word).
+
+#### Since
+
+OODOS 2.15 (OOShell 19)
+
+#### Status
+
+**built**
+
+#### Examples
+
+In the Startup file (`SYSTEM:/System/Startup`):
+
+```
+; No plates at the boot
+LOGO OFF
+```
+
 <a id="sh-mkdir"></a>
 ### MKDIR: make a folder
 
@@ -1426,8 +1471,8 @@ VER
 
 #### Output
 
-OODOS's version and build on the first line, as the banner says it at the boot ("beta" after the version in a build
-made for trying before that version's release); the ROM BIOS's version; OOShell's, the shell's own. Then, after a
+OODOS's version and build on the first line, as the banner says it at the boot (without the banner's count of CPUs,
+from OODOS 2.15; "beta" after the version in a build made for trying before that version's release); the ROM BIOS's version; OOShell's, the shell's own. Then, after a
 blank line, the interfaces: each group of the system's calls that is there, its number in hex, its name and its
 interface version (the Programmer's Guide's `OSV_GROUPS`), the core groups on the left and the device groups on the
 right. A group's version goes up each time it gains a call, a flag or a field; a group whose version is 0 isn't

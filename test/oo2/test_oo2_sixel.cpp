@@ -5,6 +5,8 @@
  * while another is shown; on COM1, passed through to a far end that says it draws sixel and kept from one that
  * doesn't; ESC [ c's answer saying so; the card memory an image takes, taken at the first and freed by a clear; and
  * (oodos issue 195) every pixel of an image with repeats, empty sixels and transparent pixels.
+ * (OODOS 2.15, oodos issue 186) The boot's plates: the shell's row of OO-2 plates above the boot's text, on
+ * logocard.img (the card's LOGO.SIX); none with LOGO OFF in Startup (logooff.img); on COM1 only to a sixel far end.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * progcard.img carries BLOCKS.SIX, a 64 x 48 image made by libsixel's img2sixel (sixel/README.md says how): four
@@ -29,6 +31,10 @@ using oodos_test::VtModel;
 namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
+    const std::string LOGOCARD = OODOS_LOGOCARD, LOGOOFF = OODOS_LOGOOFF;
+    /// (2.15) Three of the plate's pixels (oodos2/card/logo.six, img2sixel's of the livery's 48-pixel OO-2 plate), in
+    /// the colours the decoder makes of its percents: the orange band, the red band under it, and the cream face.
+    constexpr uint16_t PLATE_ORANGE = 0x0E50, PLATE_RED = 0x0C12, PLATE_CREAM = 0x0FFE;
     constexpr uint8_t VIDEO_MODULE = 9;
     constexpr unsigned W = 640, CELL_H = 16;
     constexpr uint16_t K_H_SIX = 0x4F, K_H_SIXB = 0x50, K_H_VT = 0x1000; // kernel.inc's
@@ -47,7 +53,7 @@ namespace
     /// The kit booted from progcard.img, the main screen's shell at its prompt.
     struct Screen : Boot
     {
-        Screen() : Boot(card_media(PROGCARD))
+        explicit Screen(const std::string &card = PROGCARD) : Boot(card_media(card))
         {
             REQUIRE(prompt(*this));
             main_screen = true;
@@ -187,7 +193,7 @@ namespace
         VtModel vt;
         size_t mark = 0;
 
-        explicit Far(bool sixel) : Boot(card_media(PROGCARD)), vt(80, 24)
+        explicit Far(bool sixel, const std::string &card = PROGCARD) : Boot(card_media(card)), vt(80, 24)
         {
             vt.sixel = sixel;
             REQUIRE(until_far(PROMPT, 30000));
@@ -421,6 +427,69 @@ TEST(com1_keeps_an_image_from_a_far_end_without_sixel)
     CHECK(o.find("\x1bP") == std::string::npos);
     CHECK(o.find("#0;2;97") == std::string::npos);
     CHECK(o.find("!32~") == std::string::npos);
+    CHECK(m.vt.unknown == 0);
+}
+
+// ---- (OODOS 2.15, oodos issue 186) the boot's plates -------------------------------------------------------------
+
+// At boot, with LOGO.SIX on the card, the main screen's shell draws a plate for each CPU OODOS brought up (one) at the
+// top left once Startup has run, and the boot's text moves down under it: the plate's colours on layer 1 at its place,
+// and the version line (saying its one CPU) on a row below the plate's 48 lines. Guards plates not drawn, drawn over
+// the boot's text, or drawn somewhere else.
+TEST(at_boot_a_plate_shows_above_the_version_line)
+{
+    Screen m(LOGOCARD);
+    m.frames();
+    CHECK(m.pixel(24, 8, PLATE_ORANGE));
+    CHECK(m.pixel(24, 12, PLATE_RED));
+    CHECK(m.pixel(10, 24, PLATE_CREAM));
+    CHECK((m.card().peek(0x00) & 0x04) != 0); // CTRL: layer 1 on
+    const int v = m.row_of(TITLE_START);
+    if (v < 0 || v * static_cast<int>(CELL_H) < 48)
+        std::printf("  the version line's row: %d\n%s\n", v, console_text(m.rig).c_str());
+    CHECK(v >= 0 && v * static_cast<int>(CELL_H) >= 48);
+    CHECK(m.row_of(BANNER.substr(0, BANNER.size() - 2)) == v);
+}
+
+// LOGO OFF in Startup: no picture at boot (layer 1 off, no image's card memory taken) and the boot's text where it is
+// without one, the version line in the screen's top rows. Guards an off switch that doesn't hold, or that leaves the
+// plates' empty rows.
+TEST(logo_off_in_startup_gives_the_boot_text_alone)
+{
+    Screen m(LOGOOFF);
+    m.frames();
+    CHECK(m.card().handle(K_H_SIX) == nullptr);
+    CHECK((m.card().peek(0x00) & 0x04) == 0); // CTRL: layer 1 off
+    CHECK(m.not_pixel(24, 8, PLATE_ORANGE));
+    CHECK(m.not_pixel(24, 12, PLATE_RED));
+    const int v = m.row_of(TITLE_START);
+    if (v < 0 || v * static_cast<int>(CELL_H) >= 48)
+        std::printf("  the version line's row: %d\n%s\n", v, console_text(m.rig).c_str());
+    CHECK(v >= 0 && v * static_cast<int>(CELL_H) < 48);
+}
+
+// COM1's shell, at its first prompt, sends its far end the plates when it says it draws sixel: the cursor kept, the
+// top left, lines put in, the row's sixel string (as wide as one plate), and the cursor back. Guards a sixel terminal
+// on COM1 left without the plates.
+TEST(com1_gets_the_plates_from_a_far_end_that_draws_sixel)
+{
+    Far m(true, LOGOCARD);
+    const size_t at = m.out.find("\x1b" "7\x1b[H\x1b[");
+    if (at == std::string::npos)
+        std::printf("  COM1 said:\n%s\n", m.out.c_str());
+    REQUIRE(at != std::string::npos);
+    const size_t six = m.out.find("L\x1bPq\"1;1;48;48#", at);
+    CHECK(six != std::string::npos);
+    CHECK(m.out.find("\x1b\\\x1b" "8\x1b[", six) != std::string::npos);
+}
+
+// COM1's shell sends nothing of the plates to a far end that doesn't draw sixel: no sixel string, no lines put in.
+// Guards a far end sent bytes it would show as rubbish, or blank lines at its top.
+TEST(com1_sends_no_plates_to_a_far_end_without_sixel)
+{
+    Far m(false, LOGOCARD);
+    CHECK(m.out.find("\x1bP") == std::string::npos);
+    CHECK(m.out.find("\x1b[H\x1b[") == std::string::npos);
     CHECK(m.vt.unknown == 0);
 }
 

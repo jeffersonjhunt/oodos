@@ -10,8 +10,9 @@
 # MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS and CARDS, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (fonts/card.txt's fonts as PSF2, each family
-# in its folder with its licence and ABOUT.TXT: fonts/README.md), /Demos, the BASIC programs to try, and
-# /NOTICE.TXT
+# in its folder with its licence and ABOUT.TXT: fonts/README.md), (2.15, oodos issue 186) /System/LOGO.SIX (the OO-2
+# plate the shell draws at the boot, card/logo.six: the livery's, all rights reserved, TRADEMARKS.md), /Demos, the
+# BASIC programs to try, and /NOTICE.TXT
 # (card/notice.txt: third-party components under their own licences, the rest the repository's; the owner,
 # 2026-12-10); made by tools/mksyscard.py. CONSOLE_FONT, the font BOOT.BIN carries, goes down to kernel/Makefile
 # (ooterm, OO Term 8x16, by default; ibmvga, the ROM's IBM VGA 8x16).
@@ -164,7 +165,7 @@ $(FONTS): fonts/card.txt $(wildcard fonts/*/*) $(ROOT)/oo2/font/vga8x16.bin $(RO
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
                  $(patsubst %,$(O)/cmds/%.816,$(CMDS)) $(O)/help/OODOS.HLP \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT \
-                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt card/picture.six $(FONTS) $(STARTUP)
+                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt card/picture.six card/logo.six $(FONTS) $(STARTUP)
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --term $(O)/kernel/TERM.BIN --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
 	    $(foreach c,$(CMDS),--command $(c).816=$(O)/cmds/$(c).816) --command RENAME.816=$(O)/cmds/MOVE.816 \
@@ -174,6 +175,7 @@ $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS
 	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text NOTICE.TXT=card/notice.txt \
 	    --data PICTURE.SIX=card/picture.six \
+	    --data System/LOGO.SIX=card/logo.six \
 	    --data System/Help/OODOS.HLP=$(O)/help/OODOS.HLP \
 	    --fonts $(O)/fonts/System \
 	    $$(cd $(BASIC)/demos && for d in *.bas; do [ $$d = cpi.bas ] || \

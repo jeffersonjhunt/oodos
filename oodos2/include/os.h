@@ -142,8 +142,8 @@
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x16u   /* groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15 from
                                    OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14) */
-#define OS_IFACE_SYS    6u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
-                                   6: OS_CARDS, 2.10 */
+#define OS_IFACE_SYS    7u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
+                                   6: OS_CARDS, 2.10; 7: OS_STATUS's cpus, 2.15 */
 #define OS_IFACE_CON    11u     /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
                                    5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12;
                                    7: CON_POINTER, 2.12; 8: CON_PTRSHAPE, 2.13; 9: COM1 a terminal of its own, the
@@ -232,6 +232,7 @@ struct os_status {
     uint16_t procs;             /* programs running, the caller among them */
     uint32_t free;              /* the memory free, in bytes */
     uint32_t pool;              /* bank 0's pool free, in bytes */
+    uint16_t cpus;              /* (interface 7, OODOS 2.15) the CPUs OODOS brought up (1 today) */
 };
 
 /* OS_CARDS's block (interface 6, OODOS 2.10; os.inc's CDB_ and CDE_): an entry for each card, in module order. Set len

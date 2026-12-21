@@ -568,6 +568,9 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   dbgcard.img   (2.14, oodos issue 169) test_oo2_debug's: the shell, DBGT in /System/Commands, and progs/dbgstart.txt
 #                 as /System/Startup, which sets the debug channel to COM1 at trace
 #   apcard.img    (OODOS 2.15) test_oo2_ooap's: the shell, the default Startup, APT in /System/Commands
+#   logocard.img  (OODOS 2.15, oodos issue 186) test_oo2_sixel's boot plates: the shell, the default Startup, and
+#                 /System/LOGO.SIX, the card's plate (oodos2/card/logo.six), as `make -C oodos2 card` puts it
+#   logooff.img   the same with progs/logooff.txt as /System/Startup: LOGO OFF
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
@@ -668,11 +671,29 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/DBGT.816" "${PROGS_DIR}/dbgstart.txt"
     COMMENT "(2.14) the debug channel's card: DEBUG COM1 TRACE in its Startup"
     VERBATIM)
+# (OODOS 2.15, oodos issue 186) the boot's plates: the card's plate as /System/LOGO.SIX, with the default Startup and
+# with LOGO OFF in it.
+set(LOGO_SIX "${OODOS_ROOT}/oodos2/card/logo.six")
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --data "System/LOGO.SIX=${LOGO_SIX}"
+            "${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
+    DEPENDS ${SYSCARD_DEPS} "${LOGO_SIX}"
+    COMMENT "(2.15) the boot plates' card: LOGO.SIX"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --data "System/LOGO.SIX=${LOGO_SIX}"
+            --startup "${PROGS_DIR}/logooff.txt" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
+    DEPENDS ${SYSCARD_DEPS} "${LOGO_SIX}" "${PROGS_DIR}/logooff.txt"
+    COMMENT "(2.15) the boot plates' card with LOGO OFF in its Startup"
+    VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img"
-                  "${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
+                  "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/logocard.img" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
@@ -903,8 +924,9 @@ add_dependencies(test_oo2_vterm oo2_dflatcard)
 
 # (OODOS 2.14, oodos issue 96) test_oo2_sixel: sixel images on the main screen's terminals, by TYPE of a standard
 # tool's image (sixel/blocks.six on progcard.img), checked on the card's frames; and on COM1, passed through to a far
-# end (vt_model.h) that draws them.
-oo2_progtest(oo2_sixel)
+# end (vt_model.h) that draws them; (OODOS 2.15, oodos issue 186) the boot's plates, on logocard.img and logooff.img.
+oo2_progtest(oo2_sixel OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
+             OODOS_LOGOOFF="${CMAKE_CURRENT_BINARY_DIR}/logooff.img")
 
 # (OODOS 2.14, oodos issue 159) test_oo2_com1: full-screen programs on COM1, a terminal at its far end the host's
 # model of one (vt_model.h): EDIT on dflatcard.img, its file read back by oofs; HELP and Basic's IDE on helpcard.img;

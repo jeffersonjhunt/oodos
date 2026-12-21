@@ -176,8 +176,9 @@ AP_CLOSE        = $1502                ; give it back, reset and cleared: A rese
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = $16                  ; groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15
                                        ;   from OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14)
-OS_IFACE_SYS    = 6                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
-                                       ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10)
+OS_IFACE_SYS    = 7                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
+                                       ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10;
+                                       ; 7: OS_STATUS's STB_CPUS, OODOS 2.15, oodos issue 186)
 OS_IFACE_CON    = 11                   ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
                                        ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
                                        ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12; 7: CON_POINTER, OODOS 2.12;
@@ -275,7 +276,8 @@ STB_KLOST       = 16                   ; 2: keys a full queue dropped (stops at 
 STB_PROCS       = 18                   ; 2: programs there are, the caller among them (2.3: the background's and those not collected too)
 STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
 STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
-STB_SIZE        = 28
+STB_CPUS        = 28                   ; 2: (interface 7, OODOS 2.15) the CPUs OODOS brought up (1 today)
+STB_SIZE        = 30
 
 ; --- OS_CARDS's block (interface 6, OODOS 2.10): a header, then an entry for each card, in module order ----------
 ; An entry is CDB_ESIZE bytes: what the caller asked for, or OODOS's whole entry (CDE_SIZE now), whichever is less.

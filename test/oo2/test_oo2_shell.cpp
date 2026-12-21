@@ -260,16 +260,16 @@ namespace
         return TITLE + "ROM BIOS " +
                oodos_kit::bios() +
                "\r\n"
-               "OOShell 18\r\n"
+               "OOShell 19\r\n"
                "\r\n"
                "Interfaces:\r\n"
-               "  $00 System     6      $10 Video      5\r\n" // ((2.15, oodos#192) 5: VSF_BANK)
+               "  $00 System     7      $10 Video      5\r\n" // ((2.15, oodos#192) 5: VSF_BANK; oodos#186, $00 7: STB_CPUS)
                "  $01 Console   11      $11 Sound      3\r\n" // ((2.14, oodos#96) 11: sixel images)
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"
                "  $05 Fonts      1      $15 OO-AP      1\r\n"
-               "  $06 Debug      1\r\n"; // ((2.15, oodos issue 13) $15: OOShell 17; (2.14, oodos#169) $06: OOShell 18)
+               "  $06 Debug      1\r\n"; // ((2.15, oodos issue 13) $15: OOShell 17; (2.14, oodos#169) $06: OOShell 18; (2.15, oodos#186) OOShell 19: LOGO)
     }
 
     /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".
@@ -321,7 +321,7 @@ namespace
 TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
 {
     Shell m;
-    CHECK(in_order(m.kernel(), {TITLE, "Files: OOFS.BIN", "System: SYSTEM.OOF mounted as SYSTEM:\r\n", ROOT}));
+    CHECK(in_order(m.kernel(), {BANNER, "Files: OOFS.BIN", "System: SYSTEM.OOF mounted as SYSTEM:\r\n", ROOT}));
     CHECK(m.kernel().find("OODOS: no shell") == std::string::npos);
     // ((2.13, oodos#95) Startup is the main screen's shell's: what it says, on the screen, not on COM1.)
     REQUIRE(screen_ready(m));
@@ -1063,7 +1063,7 @@ TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
     // Startup, the prompt.
     REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
     m.wait_com1(ROOT, 60000); // ((2.14, oodos#182) COM1 as a terminal shows it)
-    CHECK(in_order(m.out, {"OODOS: to the ROM's cold boot\r\n", CALLED, TITLE, "System: SYSTEM.OOF mounted as SYSTEM:\r\n",
+    CHECK(in_order(m.out, {"OODOS: to the ROM's cold boot\r\n", CALLED, BANNER, "System: SYSTEM.OOF mounted as SYSTEM:\r\n",
                            ROOT}));
     // ((2.13, oodos#95) Startup, the main screen's shell's, on the screen.)
     REQUIRE(screen_ready(m));

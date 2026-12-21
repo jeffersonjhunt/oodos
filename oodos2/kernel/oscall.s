@@ -351,8 +351,8 @@ os_exit:
         rts
 
 ; OS_STATUS: (S8) A/Y the caller's block, its STB_LEN the room it has (2 at least): the uptime, the ticks, the
-; interrupts counted, the keys lost, the programs running and the memory free, what ^T says at the kernel's console.
-; Filled with as much as fits, STB_LEN then the bytes filled. A 0.
+; interrupts counted, the keys lost, the programs running and the memory free, what ^T says at the kernel's console;
+; (2.15, oodos issue 186: interface 7) the CPUs brought up, k_ncpus (proc.s). Filled with as much as fits, STB_LEN then the bytes filled. A 0.
 os_status:
         .a16
         .i16
@@ -419,6 +419,9 @@ os_status:
         pla
         and     #$00FF
         sta     st_buf + STB_POOL + 2
+        lda     f:k_ncpus              ; ((2.15, oodos issue 186) interface 7) the CPUs brought up
+        and     #$00FF
+        sta     st_buf + STB_CPUS
         A8
         ldy     #0
 :       lda     st_buf,y

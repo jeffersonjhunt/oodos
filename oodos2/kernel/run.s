@@ -993,7 +993,8 @@ run_name:
 
 ; sys_start: (the kernel's thread, never back) SYSTEM.OOF mounted as SYSTEM: (sys_mount), then (2.13, oodos issue 95)
 ; a shell run on each terminal (sy_go): terminal 0's, the main screen's, with SYSTEM:/System/Startup its command line
-; the first time, and COM1's in the last process record (its ID the last). A shell that ends is collected and run
+; the first time, and COM1's in the last process record (its ID the last), (2.15, oodos issue 186) with -BOOT its
+; command line the first time (the shell draws the boot's plates there, if its terminal draws sixel). A shell that ends is collected and run
 ; again (sy_end). A terminal whose shell can't be run, having said why (no file calls, no system volume, a shell the
 ; loader refuses, or one that faulted: PROPOSED, a shell that faults would fault again), is down (tr_dn): its keys the
 ; kernel's console's (boot.s's kc_key), whose Return tries again. The shell's Break: a second within a second (oscall.s's
@@ -1002,7 +1003,7 @@ run_name:
 sys_start:
         .a8
         .i16
-        lda     #1
+        lda     #$81                   ; (terminal 0's first run, and (2.15) COM1's)
         sta     sy_first
         ldx     #3 * K_TERMS - 1
 :       stz     tr_sh,x                ; (tr_sh, then tr_dn)
@@ -1210,7 +1211,7 @@ sy_go:
         lda     1,s
         bne     :+                     ; (terminal 0's alone,
         lda     sy_first               ;   the first time: SYSTEM:/System/Startup, its script)
-        and     #$00FF
+        and     #$0001
         beq     :+
         lda     #.loword(s_startup)
         sta     rn_args
@@ -1223,6 +1224,13 @@ sy_go:
         bne     :+
         lda     #$80                   ; COM1's: the last record
         sta     rn_last
+        bit     sy_first               ; ((2.15, oodos issue 186) its first run: -BOOT its command line, for the
+        bpl     :+                     ;   boot's plates: shell.c)
+        A16
+        lda     #.loword(s_c1boot)
+        sta     rn_args
+        lda     #^s_c1boot
+        sta     rn_args + 2
 :       A16
         jsr     run_load
         ldx     rn_rec
@@ -1253,10 +1261,19 @@ sy_go:
         txa
         sta     tr_sh,y
         ply
-        cpy     #0
+        cpy     #T_COM1                ; ((2.15) COM1's first run done)
+        bne     :+
+        A8
+        lda     sy_first
+        and     #$7F
+        sta     sy_first
+        A16
+:       cpy     #0
         bne     @start
         A8
-        stz     sy_first
+        lda     sy_first               ; (terminal 0's first run done)
+        and     #$80
+        sta     sy_first
         bit     k_brk                  ; a Break the kernel was given (no program had terminal 0's console): the
         A16                            ;   shell's (k_runwait did this before 2.13)
         bpl     @start
@@ -1411,7 +1428,8 @@ sys_mount:
         rts
 
         .bss
-sy_first:       .res    1              ; 1: terminal 0's shell's first run, Startup its command line
+sy_first:       .res    1              ; bit 0: terminal 0's shell's first run, Startup its command line; bit 7: (2.15,
+                                       ;   oodos issue 186) COM1's, -BOOT its command line
 tr_sh:          .res    2 * K_TERMS    ; (2.13, oodos issue 95) each terminal's shell's record, 0 none
 tr_dn:          .res    K_TERMS        ;   bit 7: the terminal down, its shell not run (its keys the kernel's console's)
 tr_cl:          .res    K_TERMS        ;   (2.13, oodos issue 158) bit 7: the terminal closed (1 to K_VTS - 1 alone)
@@ -1423,6 +1441,7 @@ s_sysname:      .byte   "SYSTEM", 0
 s_sysroot:      .byte   "SYSTEM:/", 0
 s_shell:        .byte   "SYSTEM:/System/SHELL.816", 0
 s_startup:      .byte   "SYSTEM:/System/Startup", 0
+s_c1boot:       .byte   "-BOOT", 0             ; (2.15, oodos issue 186) COM1's shell's first command line
 s_sysup:        .byte   "System: SYSTEM.OOF mounted as SYSTEM:", $0D, $0A, 0
 s_nofs:         .byte   "OODOS: no file calls (no OOFS.BIN): no system volume and no shell", $0D, $0A, 0
 s_nosys:        .byte   "OODOS: SYSTEM.OOF can't be mounted as SYSTEM:: error ", 0

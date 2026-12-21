@@ -5,6 +5,14 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A plate for each CPU at the boot** (oodos#186): as the boot ends, the shell draws a row of OO-2 plates at the top
+  left of the main screen, one for each CPU OODOS started (one today), and moves the boot's messages down below them.
+  The boot's first line ends with the count, `, 1 CPU`. The plates are a picture: they scroll with the text, and `CLS`
+  clears them. `LOGO OFF` in the Startup file gives the boot's messages alone, with no plates (`LOGO ON` puts them
+  back). COM1's shell draws the same plates on the terminal there only if it says it draws sixel. The plate is
+  `/System/LOGO.SIX` on the card: the livery's 48-pixel OO-2 plate, all rights reserved (TRADEMARKS.md). For
+  programs, `OS_STATUS`'s block grows by `STB_CPUS`, the CPUs started: the system group's interface 7
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)). The shell is OOShell 19 and the kernel's build is 94.
 - **Sixel pictures draw faster** (oodos#195): the decoder draws a whole repeat at once, each colour's bits in one run
   across its columns, and a repeat of empty sixels only moves on. `TYPE PICTURE.SIX` takes about a quarter less time,
   and a picture as wide as the screen about two fifths less. What is drawn is the same, pixel for pixel. The kernel's

@@ -54,6 +54,8 @@ namespace oodos_rig
     const std::string TITLE_LINE =
         std::string(OODOS_OS_TITLE) + (OODOS_OS_DEV ? " beta" : "") + " build " + std::to_string(OODOS_OS_BUILD);
     const std::string TITLE = TITLE_LINE + "\r\n";
+    /// (2.15, oodos issue 186) The banner's first line: the title line, then the CPUs OODOS brought up (one).
+    const std::string BANNER = TITLE_LINE + ", 1 CPU\r\n";
     /// The title before its build number: what a test looks for when the number doesn't matter.
     const std::string TITLE_START = TITLE_LINE.substr(0, TITLE_LINE.rfind(' ') + 1);
     /// (S8) The kernel's console, where a card with no SYSTEM.OOF (card.img: BOOT.BIN alone) ends its boot.
