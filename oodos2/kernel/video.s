@@ -109,7 +109,8 @@ vd_cur:         .res    2              ;   the mode shown now (the console's, or
 vd_om:          .res    2              ;   VID_OPEN's, checked
 vd_sw:          .res    2              ;   and the console's mode's width and height in pixels (term.s's te_size)
 vd_sh:          .res    2
-vd_tot:         .res    4              ; (S12e) VID_FLOAD's bytes
+vd_tot:         .res    4              ; (S12e) VID_FLOAD's bytes; (2.14) VID_WRITE's and VID_READ's, still to move
+vd_rw:          .res    2              ; (2.14) VID_WRITE's or VID_READ's command: RECT_WRITE or RECT_READ
 vd_lk:          .res    2              ; (P6c) the card's lock (SL_OWN): a sleep lock, WQ_VIDEO
 vd_lkn:         .res    2              ;   (SL_N)
         .assert vd_lkn = vd_lk + SL_N && SL_SIZE = 4, error, "vd_lk: a sleep lock's layout"
@@ -1871,6 +1872,203 @@ vid_fload:
         sta     [vd_p],y
         jmp     vd_ok
 
+; VID_WRITE, VID_READ: (2.14, interface 6; oodos issue 198) A/Y the caller's block (VRB_SIZE bytes at least): a
+; rectangle of the caller's surface VRB_SURF written from, or read into, the caller's memory at VRB_BUF, its rows one
+; after another there, by the card's RECT_WRITE or RECT_READ: the transfer opened (the card checks the rectangle: inside
+; the surface, whole bytes, not empty), its length read from DP_XLEFT, the memory checked to be the caller's (mem.s's
+; mem_mine: every page a run or a pool page of its own, below $F00000), then fed by DMA channel 1 (the card's, held
+; with the card's lock, as VID_FLOAD holds it) in demand mode, a piece of 64 KB at most at a time, and the card's
+; XFERDONE waited for. The caller waits until every byte has moved. A 0. A refusal leaves both sides as they were; a
+; piece the card never takes or gives ends the transfer (XABORT), E_IO.
+vid_write:
+        .a16
+        .i16
+        ldx     #VIDEO_RECT_WRITE
+        bra     vd_rect
+vid_read:
+        .a16
+        .i16
+        ldx     #VIDEO_RECT_READ
+vd_rect:
+        stx     vd_rw
+        jsr     vd_enter
+        jsr     vd_held
+        RETCS
+        jsr     vd_block
+        lda     [vd_p]
+        cmp     #VRB_SIZE
+        LCC     vd_badarg
+        ldy     #VRB_FLAGS
+        lda     [vd_p],y
+        LNE     vd_badarg
+        ldy     #VRB_SURF
+        lda     [vd_p],y
+        jsr     vd_surf
+        RETCS
+        ldy     #VRB_BUF               ; the memory: its address (+3 not read)
+        lda     [vd_p],y
+        sta     vd_q
+        iny
+        iny
+        lda     [vd_p],y
+        and     #$00FF
+        sta     vd_q + 2
+        lda     vd_w                   ; RECT_WRITE's and RECT_READ's: +0-1 the surface, +2-9 x, y, the width and height
+        sta     dp_cmd + DP_CR_ARGS
+        ldx     #0
+        ldy     #VRB_X
+:       lda     [vd_p],y
+        sta     dp_cmd + DP_CR_ARGS + 2,x
+        iny
+        iny
+        inx
+        inx
+        cpx     #8
+        bcc     :-
+        .assert VRB_Y = VRB_X + 2 && VRB_WIDTH = VRB_X + 4 && VRB_HEIGHT = VRB_X + 6, error, "vd_rect: the block's order"
+        A8
+        lda     vd_rw
+        ldx     #10
+        jsr     dp_hdr
+        jsr     vd_do                  ; the REPLY: the transfer open (the card's E_RANGE, E_PARAM)
+        bcc     :+
+        jmp     vd_cerr
+:       ldy     #DP_XLEFT              ; its bytes (reading +0 latches the rest)
+        ldx     #0
+:       lda     [vb],y
+        sta     vd_tot,x
+        iny
+        inx
+        cpx     #4
+        bcc     :-
+        A16
+        lda     vd_q                   ; the end, past the last byte: $F00000 at most
+        clc
+        adc     vd_tot
+        sta     vd_ap
+        lda     vd_q + 2
+        adc     vd_tot + 2
+        sta     vd_ap + 2
+        cmp     #^VIDEO_APERTURE
+        bcc     @below
+        bne     @notmine
+        lda     vd_ap
+        bne     @notmine
+@below: lda     vd_ap                  ; the last byte's page, and the first's: every one the caller's
+        bne     :+
+        dec     vd_ap + 2
+:       dec     vd_ap
+        lda     vd_ap + 1
+        tay
+        lda     vd_q + 1
+        tax
+        A8
+        lda     vd_owner               ; (the caller: it holds the display)
+        jsr     mem_mine
+        bcc     @feed
+@notmine:
+        A8
+        ldy     #DP_CTRL               ; refused before a byte moves: the transfer ended, its XFERDONE taken
+        lda     #DP_CTRL_XABORT
+        sta     [vb],y
+        jsr     vd_use
+        lda     #DP_EV_XFERDONE
+        jsr     dp_wait
+        jmp     vd_badarg
+@feed:  lda     #DMA_CH1               ; channel 1, the card's, in demand mode: to the card, or from it
+        sta     f:DMA_ABORT
+        sta     f:DMA_STATUS
+        ldy     #DP_FEATURES           ; words through DP_DATA, if the card takes them
+        lda     [vb],y
+        and     #DP_F_WIDE
+        beq     :+
+        lda     #DMA_WIDE
+:       ora     #DMA_MOD_VIDEO
+        sta     f:DMA_CARD + DMA_B1
+        lda     #DMA_DEMAND_OUT
+        ldx     vd_rw
+        cpx     #VIDEO_RECT_WRITE
+        beq     :+
+        lda     #DMA_DEMAND_IN
+:       sta     f:DMA_MODE + DMA_B1
+        lda     #0
+        sta     f:DMA_ASPACE + DMA_B1  ; the CPU's view
+        ldy     #DP_CTRL
+        lda     #DP_CTRL_DRQ
+        sta     [vb],y
+@piece: A16
+        lda     vd_tot + 2             ; 64 KB or more left: 65,536 (COUNT 0); else what is left
+        beq     :+
+        lda     #0
+        bra     :++
+:       lda     vd_tot
+:       sta     vd_n
+        A8
+        lda     vd_q
+        sta     f:DMA_ADDR + DMA_B1
+        lda     vd_q + 1
+        sta     f:DMA_ADDR + DMA_B1 + 1
+        lda     vd_q + 2
+        sta     f:DMA_ADDR + DMA_B1 + 2
+        lda     vd_n
+        sta     f:DMA_COUNT + DMA_B1
+        lda     vd_n + 1
+        sta     f:DMA_COUNT + DMA_B1 + 1
+        lda     #DMA_ENABLE
+        sta     f:DMA_CTRL + DMA_B1
+        lda     #DMA_CH1               ; asleep until its terminal count, or 1 s (dp.s's dm_wait)
+        jsr     dm_wait
+        bcc     @tc
+        lda     #DMA_CH1               ; stuck: the channel stopped, the card's transfer ended
+        sta     f:DMA_ABORT
+        sta     f:DMA_STATUS
+        ldy     #DP_CTRL
+        lda     #DP_CTRL_XABORT        ; (DRQ cleared with it)
+        sta     [vb],y
+        jsr     vd_use
+        lda     #DP_EV_XFERDONE
+        jsr     dp_wait
+        A16
+        lda     #E_IO
+        sec
+        rts
+        .a8
+@tc:    lda     #DMA_CH1
+        sta     f:DMA_STATUS
+        A16
+        lda     vd_n
+        bne     :+
+        inc     vd_q + 2               ; a whole 64 KB
+        dec     vd_tot + 2
+        bra     @more
+:       clc
+        adc     vd_q
+        sta     vd_q
+        lda     vd_q + 2
+        adc     #0
+        sta     vd_q + 2
+        lda     vd_tot
+        sec
+        sbc     vd_n
+        sta     vd_tot
+        lda     vd_tot + 2
+        sbc     #0
+        sta     vd_tot + 2
+@more:  lda     vd_tot
+        ora     vd_tot + 2
+        A8
+        beq     :+
+        jmp     @piece
+:       ldy     #DP_CTRL               ; DRQ off
+        lda     #0
+        sta     [vb],y
+        jsr     vd_use                 ; (the card's again: another's command may have changed dpb while it slept)
+        lda     #DP_EV_XFERDONE        ; the card's end of it
+        jsr     dp_wait
+        bcc     :+
+        jmp     vd_cerr
+:       jmp     vd_ok
+
 ; vd_surf0: the word at Y in the caller's block a surface of the caller's, or 0 (none). Carry set and A the error
 ; if not. A16 XY16; X changed.
 vd_surf0:
@@ -2042,6 +2240,7 @@ vd_tab:         .word   .loword(vid_info), .loword(vid_open), .loword(vid_close)
                 .word   .loword(vid_palget), .loword(vid_layer), .loword(vid_display), .loword(vid_sprites)
                 .word   .loword(vid_draw), .loword(w_vfl)     ; (P6c: under the FLOAD lock too)
                 .word   .loword(vid_mode), .loword(vid_screen) ; (2.12, interface 4)
+                .word   .loword(vid_write), .loword(vid_read)  ; (2.14, interface 6)
 VID_OPS         = (* - vd_tab) / 2
                 .word   .loword(con_screen)    ; (2.12) the console group's CON_SCREEN (w_cscr), past the group's
 g_vid:
@@ -2053,8 +2252,9 @@ g_vid:
         .assert VID_FREE = $1004 && VID_MAP = $1005 && VID_UNMAP = $1006 && VID_PALSET = $1007, error, "g_vid"
         .assert VID_PALGET = $1008 && VID_LAYER = $1009 && VID_DISPLAY = $100A, error, "g_vid"
         .assert VID_SPRITES = $100B && VID_DRAW = $100C && VID_FLOAD = $100D, error, "g_vid"
-        .assert VID_MODE = $100E && VID_SCREEN = $100F, error, "g_vid: os.inc's group $10"
-        .assert VID_OPS = (VID_SCREEN & $FF) + 1, error, "g_vid: oscall.s's grp_n counts as many"
+        .assert VID_MODE = $100E && VID_SCREEN = $100F, error, "g_vid"
+        .assert VID_WRITE = $1010 && VID_READ = $1011, error, "g_vid: os.inc's group $10"
+        .assert VID_OPS = (VID_READ & $FF) + 1, error, "g_vid: oscall.s's grp_n counts as many"
         .assert VSP_SIZE = VPB_SIZE && VSP_FIRST = VPB_FIRST && VSP_COUNT = VPB_COUNT && VSP_BUF = VPB_BUF, error, "vd_range"
 
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)

@@ -288,6 +288,15 @@ its width times its format's bits, rounded up to 16 bits, never padded, and its 
 was how OODOS and the card worked from 2.0, and is now a guarantee of both. **What stays:** every existing call's
 numbers, registers, results and errors; a surface without `VSF_BANK` is placed as before.
 
+**The video group's interface 6, from 2.14** (an addition: oodos#198, the owner's decisions of 2026-12-21 on the
+OOGS work packet, its O1). Added: [`$1010 VID_WRITE`](oodos2-programmers-guide/03-function-reference.md#os-1010) and
+[`$1011 VID_READ`](oodos2-programmers-guide/03-function-reference.md#os-1011), a rectangle of one of the caller's
+surfaces written from, or read into, the caller's own memory by DMA (the card's RECT_WRITE and RECT_READ through
+DP_DATA), the caller waiting until every byte has moved; their block (os.inc's `VRB_`, os.h's `struct vid_rect`, 18
+bytes: the surface, flags reserved and 0, x, y, the width and height, and the memory's address, the rows one after
+another there with no gap); and the C wrappers `vid_write` and `vid_read`. **What stays:** every existing call's
+numbers, registers, results and errors; `$1012` on stay unassigned (`E_NOFUNC`).
+
 **The system group's interface 7, from 2.14** (an addition: oodos#186, the owner's decision of 2026-12-21). Added:
 [`OS_STATUS`](oodos2-programmers-guide/03-function-reference.md#os-0004)'s block grows by `STB_CPUS` at its end (os.inc's
 `STB_CPUS`, os.h's `struct os_status`'s `cpus`), the CPUs OODOS brought up, and `STB_SIZE` is 30; the banner's first
@@ -697,7 +706,7 @@ library's row.)
 | built after 2.0 | **Setting Caps Lock:** OODOS 2.1, build 19 (2026-12-05): the input group's interface 3 (`IN_CONFIG`'s `ICW_CAPS` and `ICB_CAPS`). It is the USB card's firmware 1.1, found by `FWFEAT` bit 0 and set through `LOCKS`; the card stays `$B2` (kit `oo2/0.11`). The first build, 18, used a card revision `$B3` on kit `oo2/0.10`; it was never tagged, and the revision was withdrawn: a firmware feature never spends a card's ID revision ([release-2.1.md](https://github.com/jeffersonjhunt/oodos/blob/f0cb684165fe63b6c9e9ecfac0c997d1452ffba4/hw/future/release-2.1.md), [caps-lock.md](https://github.com/jeffersonjhunt/oodos/blob/6e3eec8605b8b838b2893f4bab1bff1af9c4cd31/hw/future/caps-lock.md)) | S12a P13 |
 | deferred | **A time zone or UTC** at `TMB_`'s end: not built | s-rtc P1 |
 | deferred | **Surfaces without the display held:** not built | S12b P3 |
-| deferred | **Video's `RECT_WRITE`, `RECT_READ` and `MEM_FILL`**, and a surface read back (`MEM_READ`) to a file: not built | S12b P9, S12e |
+| built after 2.0, in part | **Video's `RECT_WRITE`, `RECT_READ` and `MEM_FILL`**, and a surface read back (`MEM_READ`) to a file: OODOS 2.14 has `RECT_WRITE` and `RECT_READ` from and into a program's memory, `VID_WRITE` and `VID_READ` (the video group's interface 6, oodos#198); `MEM_FILL` and a surface read back to a file are still deferred | S12b P9, S12e |
 | deferred | **The video card's events** (vertical blank, the line, collisions) in the input queue: not built | S12b P11, S12e |
 | deferred | **Text on a program's surface beyond `VOP_TEXT`, and the video card's Apple II mode** for programs: not built | chapter 8 |
 | deferred | **Streams fed by OODOS from a file** at the card's `NEED`: not built (a program feeds them) | S12e |

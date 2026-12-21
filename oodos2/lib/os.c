@@ -12,6 +12,7 @@ unsigned osl_rw(unsigned fn, unsigned handle, const void *buf, unsigned count, u
 unsigned osl_a(unsigned fn, unsigned a, unsigned *out);
 unsigned osl_range(unsigned fn, unsigned first, unsigned count, const void *buf);
 unsigned osl_sio(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done);
+unsigned osl_rect(unsigned fn, unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf);
 
 /* ---- the functions ---- */
 
@@ -790,6 +791,32 @@ unsigned vid_fload(unsigned surf, unsigned file, unsigned long offset, unsigned 
     if (!e && loaded)
         *loaded = b.length;
     return e;
+}
+
+/* (2.14, interface 6) VID_WRITE and VID_READ: a rectangle of a surface and the caller's memory, by DMA. */
+unsigned osl_rect(unsigned fn, unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf)
+{
+    struct vid_rect b;
+
+    b.len = sizeof b;
+    b.surf = surf;
+    b.flags = 0;
+    b.x = x;
+    b.y = y;
+    b.width = w;
+    b.height = h;
+    b.buf = buf;
+    return osl_ptr(fn, &b, 0);
+}
+
+unsigned vid_write(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, const void *buf)
+{
+    return osl_rect(VID_WRITE, surf, x, y, w, h, (void *)buf);
+}
+
+unsigned vid_read(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf)
+{
+    return osl_rect(VID_READ, surf, x, y, w, h, buf);
 }
 
 /* Group $11, sound (S12c: hw/future/s12c-sound.md). */

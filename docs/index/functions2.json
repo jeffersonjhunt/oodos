@@ -801,6 +801,24 @@
   "status": "built"
  },
  {
+  "number": "$1010",
+  "name": "VID_WRITE",
+  "documented": true,
+  "anchor": "os-1010",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14 (group `$10`'s interface 6)",
+  "status": "built"
+ },
+ {
+  "number": "$1011",
+  "name": "VID_READ",
+  "documented": true,
+  "anchor": "os-1011",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14 (group `$10`'s interface 6)",
+  "status": "built"
+ },
+ {
   "number": "$1100",
   "name": "SND_INFO",
   "documented": true,

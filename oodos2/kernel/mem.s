@@ -68,6 +68,7 @@ dm_pat:         .res    8              ; dm_probe: what it wrote, and what came 
 mh_pages:       .res    2              ; (S12f) mem_held: the pages an owner holds,
 mh_blocks:      .res    2              ;   its runs allocated with MF_PROG,
 mh_bpages:      .res    2              ;   and their pages
+mm_last:        .res    2              ; (2.14) mem_mine: the range's last page
 
         .code
         .a8
@@ -564,6 +565,64 @@ mem_held:
         tax
         bra     @run
 @done:  A8
+        rts
+
+; mem_mine: (2.14, oodos issue 198) are pages X to Y (each its address / 256; X <= Y, Y below $F000: the CPU's RAM)
+; every one owner A's? Above bank 0 a page is the owner's if a run of the page allocator holds it with that owner; in
+; bank 0, if the pool's page is the owner's (a stack or a direct page). Carry clear: all of them; carry set: not. A,
+; X and Y changed.
+mem_mine:
+        .a8
+        .i16
+        sta     m_own
+        sty     mm_last
+        A16
+        jsr     ends
+@page:  txa                            ; X: the page looked at
+        cmp     mm_last
+        beq     :+
+        bcs     @yes                   ; past the last: every one was the owner's
+:       cmp     #$0100
+        bcs     @runs
+        cmp     #B0_PAGES              ; bank 0: the pool's page
+        bcs     @no
+        A8
+        lda     b0_own,x
+        cmp     m_own
+        A16
+        bne     @no
+        inx
+        bra     @page
+@runs:  ldy     #0                     ; the run holding it: its start at or below, its end past
+@run:   cpy     m_end
+        bcs     @no
+        txa
+        cmp     m_runs + RUN_START,y
+        bcc     @no                    ; (sorted: no run holds it)
+        sec
+        sbc     m_runs + RUN_START,y
+        cmp     m_runs + RUN_COUNT,y
+        bcc     @hit
+        tya
+        clc
+        adc     #RUN_SIZE
+        tay
+        bra     @run
+@hit:   A8
+        lda     m_runs + RUN_OWNER,y
+        cmp     m_own
+        A16
+        bne     @no
+        lda     m_runs + RUN_START,y   ; on past the run
+        clc
+        adc     m_runs + RUN_COUNT,y
+        tax
+        bra     @page
+@yes:   A8
+        clc
+        rts
+@no:    A8
+        sec
         rts
 
 ; own_ok: carry set, A K_E_BADARG, for owner A 0 or OWN_FIXED.

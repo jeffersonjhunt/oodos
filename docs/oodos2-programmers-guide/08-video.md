@@ -265,6 +265,33 @@ if (!fs_open("PICS:TITLE.I8", FSO_READ, &fh)) {
 A handle not open, no bytes from the position, a length past the file's end, or a range past the surface are
 refused before any byte moves. A read error part way leaves the bytes that came in the surface.
 
+## Rectangles from memory
+
+From OODOS 2.14 (the video group's interface 6) a program moves a rectangle of one of its surfaces to or from its own
+memory, the bytes moved by the machine's DMA through the card's data port, not by the CPU:
+[`VID_WRITE`](03-function-reference.md#os-1010) writes the rectangle from memory (the card's RECT_WRITE) and
+[`VID_READ`](03-function-reference.md#os-1011) reads it into memory (RECT_READ). In memory the rectangle's rows lie one
+after another, top first, with nothing between them, each its width in the surface's format: a 320 x 200 frame at a
+byte a pixel is 64,000 bytes, and a program that draws a frame in a buffer of its own (DOOM's way) sends it whole with
+one call. On the OO-2 that takes about 4 ms, the DMA moving words; through the aperture the CPU stores each byte
+itself.
+
+The memory must be the program's own (its segments, a [`MEM_ALLOC`](03-function-reference.md#os-0200) block, its
+stack) and below `$F00000`; it may cross banks. The rectangle must lie inside the surface, and on an I1 or I4 surface
+start and end on whole bytes. The program waits until every byte has moved; meanwhile other programs run. The surface
+is taken back from the aperture, as a draw command takes it.
+
+```c
+/* A 320 x 200 frame drawn in the program's own memory, then shown: surface s, 320 x 200 I8. */
+static unsigned char frame[64000];
+
+draw(frame);                            /* the program's renderer */
+vid_write(s, 0, 0, 320, 200, frame);
+vid_vsync();
+```
+
+A refusal (a rectangle past the surface's edge, an empty one, memory not the program's) moves no byte.
+
 ## Errors
 
 The video group's: `E_APERTURE` (no room in the aperture), `E_NODEV` (no video card, at `VID_OPEN`),
@@ -284,6 +311,6 @@ not the caller's), `E_BADARG` (a block's length or a value out of range). The ca
 ## Not in 2.0
 
 Deferred (after 2.0, an addition): text on a program's own surface beyond what the card draws itself (`VOP_TEXT`);
-transfers of a rectangle between a program's memory and a surface by the card's DMA (the card's RECT_WRITE and
-RECT_READ: a program reaches a surface through the aperture, or fills a whole one from a file by `VID_FLOAD`); the
-video card's interrupts (vertical blank, the line, collisions); and the card's Apple II mode.
+the video card's interrupts (vertical blank, the line, collisions); and the card's Apple II mode. (Transfers of a
+rectangle between a program's memory and a surface by DMA came in OODOS 2.14: [Rectangles from
+memory](#rectangles-from-memory).)

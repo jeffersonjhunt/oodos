@@ -924,7 +924,7 @@ DBG_OPS         = (DBG_CONFIG & $FF) + 1 ; (2.14, oodos issue 169) group $06: ea
 g_dbg:          .repeat DBG_OPS
                 .word   .loword(dbg_h)
                 .endrepeat
-VID_OPS         = (VID_SCREEN & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD; 2.12: VID_SCREEN)
+VID_OPS         = (VID_READ & $FF) + 1 ; (S12b) video.s's g_vid (S12e: VID_FLOAD; 2.12: VID_SCREEN; 2.14: VID_READ)
 SND_OPS         = (SND_FLOAD & $FF) + 1 ; (S12c) sound.s's g_snd (S12e: SND_FLOAD)
 MEM_OPS         = (MEM_INFO & $FF) + 1  ; (S12f) memgrp.s's g_mem
 ; (S6) group $03, files: every operation to fs_h (fs.s), which hands it to OOFS.BIN's C.

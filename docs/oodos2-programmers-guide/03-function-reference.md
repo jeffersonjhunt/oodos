@@ -3255,7 +3255,9 @@ program's that made it: another's, or one of OODOS's, is `E_NOTFOUND`. From OODO
 ([group $05](#group-05-fonts)) may also stand where a layer's TILE or DRAWTEXT's font is named. From OODOS 2.12 the
 **screen mode** is the program's to choose: the card lists its own modes ([`VID_MODE`](#os-100e)), and a program opens
 the display in any of them and changes between them while it holds it ([`VID_SCREEN`](#os-100f)); nothing in OODOS
-assumes a size. Interface version 4 (3 before OODOS 2.12: no screen modes; 2 before OODOS 2.9: no fonts; 1 before
+assumes a size. From OODOS 2.14 a program moves a **rectangle** of a surface to or from its own memory by DMA
+([`VID_WRITE`](#os-1010), [`VID_READ`](#os-1011)). Interface version 6 (5 before OODOS 2.14's `VID_WRITE` and
+`VID_READ`; 4 before 2.14's `VSF_BANK`; 3 before OODOS 2.12: no screen modes; 2 before OODOS 2.9: no fonts; 1 before
 S12e: no `VID_FLOAD`),
 whether or not the card is there: with no video card (OODOS didn't start one at boot), `VID_OPEN` returns `E_NODEV`, and every call
 but `VID_INFO` `E_NOTFOUND`, since no one holds the display. The card's own refusals come
@@ -3920,6 +3922,93 @@ program's. At [`VID_CLOSE`](#os-1002), or the program's end, the console's own m
 #### Since
 
 OODOS 2.12 (group `$10`'s interface 4)
+
+#### Status
+
+**built**
+
+<a id="os-1010"></a>
+### $1010 VID_WRITE: a rectangle of a surface from the program's memory
+
+#### Entry
+
+X `$1010`. A/Y a pointer to a block, `VRB_SIZE` (18) bytes:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `VRB_LEN` | 18 |
+| 2 | 2 | `VRB_SURF` | the surface, the caller's |
+| 4 | 2 | `VRB_FLAGS` | 0 (reserved) |
+| 6 | 2 | `VRB_X` | the rectangle's left, in pixels; on an I1 surface a multiple of 8, on an I4 one of 2 |
+| 8 | 2 | `VRB_Y` | its top |
+| 10 | 2 | `VRB_WIDTH` | its width, 1 or more; on I1 a multiple of 8, on I4 of 2 |
+| 12 | 2 | `VRB_HEIGHT` | its height, 1 or more |
+| 14 | 4 | `VRB_BUF` | the caller's memory: the rectangle's rows, top first, one after another with nothing between them, each its width in the surface's format (a byte a pixel for I8, two for RGB444) |
+
+The rectangle must lie inside the surface. The memory is the caller's own, every byte of it below `$F00000`: its
+segments, the blocks [`MEM_ALLOC`](#os-0200) gave it, or its stack; it may cross banks. OODOS opens the card's
+RECT_WRITE and moves the bytes by DMA through the card's data port, the program's memory read as the card takes it,
+in words where the card takes them ([chapter 8](08-video.md#rectangles-from-memory)).
+
+#### Exit
+
+Carry clear, A 0, once the card has every byte: the caller waits until then.
+
+#### Errors
+
+`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, `VRB_FLAGS` not 0, the
+memory not all the caller's or reaching `$F00000`, or the card's refusal: the rectangle past the surface, empty, or
+not whole bytes on I1 and I4); `E_NOTFOUND` (a surface not the caller's); `E_UNSUPP` (a card that has no rectangle
+transfers); `E_IO` (the card stopped taking the bytes, or no answer).
+
+#### Side effects
+
+The surface is taken back from the aperture: [`VID_MAP`](#os-1005) it again to reach it. A refusal moves no byte. A
+failure part way ends the transfer and leaves the surface with the bytes that came.
+
+#### C
+
+`unsigned vid_write(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, const void *buf)`: 0 or the
+error.
+
+#### Since
+
+OODOS 2.14 (group `$10`'s interface 6)
+
+#### Status
+
+**built**
+
+<a id="os-1011"></a>
+### $1011 VID_READ: a rectangle of a surface into the program's memory
+
+#### Entry
+
+X `$1011`. A/Y a pointer to a block, `VRB_SIZE` (18) bytes, [`VID_WRITE`](#os-1010)'s: the rectangle of the
+caller's surface, and the caller's memory it goes into, its rows one after another as `VID_WRITE` takes them.
+
+#### Exit
+
+Carry clear, A 0, once every byte is in the caller's memory: the caller waits until then. The card's RECT_READ,
+moved by DMA as `VID_WRITE`'s bytes are.
+
+#### Errors
+
+`VID_WRITE`'s.
+
+#### Side effects
+
+The surface is taken back from the aperture, as `VID_WRITE` takes it. A refusal writes no byte of the caller's
+memory, and nothing outside the rectangle's bytes is ever written. A failure part way leaves the memory with the bytes
+that came.
+
+#### C
+
+`unsigned vid_read(unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf)`: 0 or the error.
+
+#### Since
+
+OODOS 2.14 (group `$10`'s interface 6)
 
 #### Status
 
