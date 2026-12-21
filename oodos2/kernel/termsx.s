@@ -35,7 +35,7 @@
 ;     text is kept, as the scrollback drops its lines then.
 ;
 ; The decoder: the colour registers (# Pc, and # Pc ; Pu ; Px ; Py ; Pz to define one: Pu 2, RGB in percent, taken to
-; 4 bits each; Pu 1, HLS, taken as a grey of its lightness), a repeat (! Pn), back to the band's left ($), the next
+; 4 bits each; Pu 1, HLS, taken to the same 4 bits each by x_hls, oodos issue 181), a repeat (! Pn), back to the band's left ($), the next
 ; band (-), the raster attributes (" Pan ; Pad ; Ph ; Pv: Ph widens what a band covers) and the sixels themselves
 ; ('?' to '~', six pixels a column, the top one in bit 0). Pixels are square (P1 and the aspect ignored, as today's
 ; terminals do). P2 1: the pixels no sixel sets are transparent (the text shows through); else they are the terminal's
@@ -104,6 +104,10 @@ x_dg:           .res    2              ; x_dig's digit
 x_m:            .res    2              ; x_mul's
 x_dv:           .res    2              ; x_div's divisor
 x_pal:          .res    512            ; the colour registers, RGB444
+x_hh:           .res    2              ; x_hls's: the hue, 0-359,
+x_lo:           .res    2              ;   the least of the three in sixths of a percent,
+x_hd:           .res    2              ;   the most less the least,
+x_hc:           .res    2              ;   the colour made
 
         .segment "TRODATA"
 ; The colour registers at an image's start: the VT340's sixteen, then black.
@@ -432,19 +436,7 @@ x_apply:
         beq     @rgb
         cmp     #1
         bne     @sel16
-        lda     x_p + 6                ; HLS: its lightness, as a grey
-        jsr     x_pct
-        sta     x_t
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        ora     x_t
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        ora     x_t
+        jsr     x_hls                  ; HLS (oodos issue 181)
         bra     @set
 @rgb:   lda     x_p + 4                ; RGB: each percent to 4 bits
         jsr     x_pct
@@ -496,6 +488,132 @@ x_pct:
 :       txa
         plx
         rts
+        .a8
+
+; x_hls: (oodos issue 181) an HLS register's numbers (x_p + 4 the hue, 0-360, more taken round again; + 6 the
+; lightness and + 8 the saturation, 0-100, more taken as 100) as A, its RGB444 colour. The hue's origin is the sixel
+; standard's: 0 blue, 120 red, 240 green (the usual HSL's hue less 120). Integer only, the three in sixths of a percent
+; (the most 600): the most M = L x (100 + S) / 100 with L 50 or less, else L + S - L x S / 100, the least m = 2L - M;
+; each of red, green and blue by its own hue (red the hue itself, green the hue + 240, blue + 120, round again): under
+; 60, m rising to M across it; 60-179, M; 180-239, M falling to m; 240 on, m. Each to 4 bits as x_pct rounds a percent,
+; (v x 15 + 50) / 100, which in sixths is (v + 20) / 40. Once for each register defined, never for a pixel. A16 XY16; A
+; and X changed, Y kept.
+x_hls:
+        .a16
+        lda     x_p + 6
+        cmp     #101
+        bcc     :+
+        lda     #100
+        sta     x_p + 6
+:       lda     x_p + 8
+        cmp     #101
+        bcc     :+
+        lda     #100
+        sta     x_p + 8
+:       lda     x_p + 4
+:       cmp     #360
+        bcc     :+
+        sbc     #360
+        bra     :-
+:       sta     x_hh
+        lda     x_p + 6                ; M, in sixths: L 50 or less, (L x (100 + S) x 3 + 25) / 50
+        cmp     #51
+        bcs     @lhi
+        lda     x_p + 8
+        clc
+        adc     #100
+        ldx     x_p + 6
+        jsr     x_mul
+        jsr     @x3
+        bra     @most
+@lhi:   lda     x_p + 8                ; else 6 x (L + S) - (L x S x 3 + 25) / 50
+        ldx     x_p + 6
+        jsr     x_mul
+        jsr     @x3
+        sta     x_hc
+        lda     x_p + 6
+        clc
+        adc     x_p + 8
+        sta     x_t
+        asl     a
+        adc     x_t
+        asl     a
+        sec
+        sbc     x_hc
+@most:  sta     x_hd
+        lda     x_p + 6                ; m = 12 x L - M
+        asl     a
+        asl     a
+        sta     x_t
+        asl     a
+        adc     x_t
+        sec
+        sbc     x_hd
+        sta     x_lo
+        lda     x_hd                   ; M - m
+        sec
+        sbc     x_lo
+        sta     x_hd
+        lda     x_hh                   ; red
+        jsr     @one
+        xba
+        sta     x_hc
+        lda     x_hh                   ; green
+        clc
+        adc     #240
+        jsr     @one
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        ora     x_hc
+        sta     x_hc
+        lda     x_hh                   ; blue
+        clc
+        adc     #120
+        jsr     @one
+        ora     x_hc
+        rts
+; A (0-599) x 3, + 25, / 50.
+@x3:    sta     x_t
+        asl     a
+        adc     x_t
+        adc     #25
+        ldx     #50
+        jmp     x_div
+; A a channel's hue (0-719): its 4 bits.
+@one:   cmp     #360
+        bcc     :+
+        sbc     #360
+:       cmp     #60
+        bcc     @ramp
+        cmp     #180
+        bcc     @top
+        cmp     #240
+        bcs     @low
+        sta     x_t                    ; 180-239: 240 less the hue across the ramp
+        lda     #240
+        sec
+        sbc     x_t
+@ramp:  tax                            ; m + ((M - m) x t + 30) / 60
+        lda     x_hd
+        jsr     x_mul
+        clc
+        adc     #30
+        ldx     #60
+        jsr     x_div
+        clc
+        adc     x_lo
+        bra     @bits
+@top:   lda     x_lo
+        clc
+        adc     x_hd
+        bra     @bits
+@low:   lda     x_lo
+@bits:  clc
+        adc     #20
+        ldx     #40
+        jmp     x_div
         .a8
 
 ; x_six: A (8 bits) a sixel's six bits, drawn x_rep times from column x_x in the band's colour (the band surface's

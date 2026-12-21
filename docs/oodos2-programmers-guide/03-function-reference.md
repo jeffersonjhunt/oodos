@@ -516,8 +516,9 @@ standard tools write it (libsixel's `img2sixel`, for one), is drawn on the main 
 draws (`ESC [ c`'s answer has the 4, and [`CON_SIZE`](#os-0109)'s `CSB_FLAGS` has `CSF_SIXEL`). The image starts at
 the cursor's cell, one screen pixel for each of its pixels, and is cut at the screen's right edge; rows that go past
 the foot scroll the screen up (within a scrolling region, they are cut at its foot). After it the cursor is at the
-start of the row below the image. Its colours are taken as 4 bits each of red, green and blue; HLS colours are taken
-as grey of their lightness. *p2* 1 leaves the pixels the image doesn't set showing the text below; otherwise they are
+start of the row below the image. Its colours are taken as 4 bits each of red, green and blue; (2.14) a colour given in HLS
+(`#` *n* `; 1 ;` *hue* `;` *lightness* `;` *saturation*, the hue 0-360 with 0 blue, 120 red and 240 green, the others
+0-100) is taken to the same 4 bits as the red, green and blue it names. *p2* 1 leaves the pixels the image doesn't set showing the text below; otherwise they are
 the background colour. The image scrolls with the text, rows put in or taken out (`ESC [ L`, `M`) move it, and text
 written over a cell, or a cell erased, clears the image there. Clearing the screen (`ESC [ 2 J`, `ESC c`, [`CON_CLEAR`](#os-0106))
 removes it, and so does a change of font or screen mode. Each terminal keeps its own image while another is shown;
