@@ -162,7 +162,7 @@ Each function's number, registers, block, results, errors and meaning are its en
 [chapter 3](oodos2-programmers-guide/03-function-reference.md). With each group: its values (os.inc's
 `FSM_`, `FSO_`, `FSS_`, `FSK_`, `FSF_`, `FSW_`, `FSV_`, `PW_`, `INK_`, `INO_`, `IEK_`, `IEF_`, `IRF_`, `ISF_`,
 `ICW_`, `TM_T1`, `SIO_`, `SRF_`, `SSE_`, `SSF_`, `VFMT_`, `VSF_`, `VLT_`, `VCF_`, `VLW_`, `VLF_`, `VDW_`, `VDF_`,
-`VIF_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`, `MAF_`, and the memory group's unit and bank,
+`VIF_`, (from 2.15) `VFE_`, `VOP_`, `SNF_`, `SOP_`, `STF_`, `SMF_`, `SSRC_`, `SEV_`, `MAF_`, and the memory group's unit and bank,
 `MEM_PAGE` and `MEM_BANK`), surfaces' and objects' numbering
 (`VID_SURF_FIRST`, `SND_OBJ_FIRST`), and the limits (question 10).
 
@@ -273,6 +273,20 @@ while the caller holds the display; the values `VSM_CURRENT`, `VMF_HPOS` and `VM
 `vid_openm`, `vid_mode` and `vid_screen`. `VID_CLOSE` and a program's end put the console's own mode back with its
 screen. **What stays:** every existing call's numbers, registers, results and errors; `vid_open()` opens in mode 0,
 so a program that passes 0, as every program before 2.12 did, gets 640 x 480 as before.
+
+**The video group's interface 5, from 2.15** (an addition: oodos#192, the owner's decisions of 2026-12-20 and
+2026-12-21; the card's side is oo-2 issue 36, the video firmware 1.1's BANK and WIDE256). Added: the flag
+[`VID_ALLOC`](oodos2-programmers-guide/03-function-reference.md#os-1003)'s `VSF_BANK` (4), reserved until now (a flag
+OODOS didn't know was `E_BADARG`): the surface is mapped at a 64 KB bank's start of the aperture whenever its program
+holds it, so one of 64 KB or less lies in one bank; it implies `VSF_MAPPABLE`; with no bank's start free,
+[`VID_MAP`](oodos2-programmers-guide/03-function-reference.md#os-1005) is `E_APERTURE` and the surface is never placed
+elsewhere; on a card without the feature (the OO-2 video card's firmware 1.0) `VID_ALLOC` with it is `E_UNSUPP` and
+makes nothing. The values `VCF_WIDE` (`$08`, bitmap 256's CONFIG bit, the card's WIDE: 320 across doubled to 640,
+which `VID_LAYER` passes to the card as it passes the rest of CONFIG) and `VFE_WIDE256` and `VFE_BANK` (`$40` and
+`$80`, `VIN_FEATURES`' video byte, the card's own bits, named). **The pitch is promised:** a surface's row is exactly
+its width times its format's bits, rounded up to 16 bits, never padded, and its size the pitch times its height; this
+was how OODOS and the card worked from 2.0, and is now a guarantee of both. **What stays:** every existing call's
+numbers, registers, results and errors; a surface without `VSF_BANK` is placed as before.
 
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:

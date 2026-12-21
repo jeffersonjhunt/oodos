@@ -192,9 +192,9 @@ OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (e
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
 OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
-OS_IFACE_VID    = 4                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
+OS_IFACE_VID    = 5                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
                                        ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
-                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12)
+                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.15)
 OS_IFACE_SND    = 3                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
                                        ; 3: SND_OBJECTS 256, OODOS 2.13)
 OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
@@ -836,6 +836,9 @@ VFMT_I8         = 3                    ;   a byte, a palette index
 VFMT_RGB444     = 4                    ;   a word, $0RGB (bit 15 transparent)
 VSF_CLEAR       = $0001                ; VSB_FLAGS: zeroed
 VSF_MAPPABLE    = $0002                ;   placed in the aperture's run from the start (VID_MAP moves one that isn't)
+VSF_BANK        = $0004                ;   (interface 5, OODOS 2.15) mapped at a 64 KB bank's start, so one of 64 KB or
+                                       ;   less is in one bank (implies VSF_MAPPABLE); none free: VID_MAP E_APERTURE;
+                                       ;   a card without BANK (firmware 1.0): VID_ALLOC E_UNSUPP
 VLT_TEXT80      = $00                  ; a layer's CONFIG, bits 2-0 its type: text 80 x 30 (MAP the cells, TILE the font)
 VLT_TEXT40      = $01                  ;   text 40 x 30
 VLT_TILE        = $02                  ;   tiles (MAP the map, TILE the tiles)
@@ -845,6 +848,8 @@ VLT_MONO        = $05                  ;   an I1 surface, at least 640 x 480
 VLT_BITMAP640   = $06                  ;   an I8 surface, at least 640 x 480
 VLT_DIRECT640   = $07                  ;   an RGB444 surface, at least 640 x 480
 VCF_TILE16      = $08                  ; CONFIG: 16 x 16 tiles (else 8 x 8)
+VCF_WIDE        = $08                  ;   (OODOS 2.15) bitmap 256: 320 across, doubled to 640, from an I8 surface at
+                                       ;   least 320 x 240 (VIN_FEATURES's VFE_WIDE256; ignored without it)
 VCF_TILE8BPP    = $10                  ;   tiles at 8 bits a pixel (else 4)
 VCF_MAPW64      = $20                  ;   a map 64 entries wide (else 32)
 VCF_MAPH64      = $40                  ;   64 high (else 32)
@@ -863,6 +868,8 @@ VDF_SPRITES     = $0001                ; VDB_FLAGS: the sprites shown
 VDF_FULL        = $0002                ;   an entry's byte 3 bit 7 makes its sprite full resolution (SPRCTL's FULL)
 VIF_CARD        = $0001                ; VIN_FLAGS: the video card is up
 VIF_OPEN        = $0002                ;   a program holds the display (VIN_OWNER's)
+VFE_WIDE256     = $40                  ; (OODOS 2.15) VIN_FEATURES + 1, the video class's byte: bitmap 256's VCF_WIDE
+VFE_BANK        = $80                  ;   VSF_BANK surfaces (both the card's firmware 1.1 on)
 VOP_FILL        = $40                  ; VID_DRAW's operations, the card's opcodes: FILL,
 VOP_COPY        = $41                  ;   COPY,
 VOP_BLIT        = $42                  ;   BLIT,

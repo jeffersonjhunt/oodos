@@ -3283,7 +3283,7 @@ the caller needn't hold the display.
 | 4 | 2 | `VIN_OWNER` | the process ID holding the display, 0 none |
 | 6 | 2 | `VIN_FWVER` | the card's firmware: its major, then its minor |
 | 8 | 2 | `VIN_MEMSIZE` | card memory, in 64 KB units |
-| 10 | 2 | `VIN_FEATURES` | the card's feature bytes: the protocol's, then the video class's |
+| 10 | 2 | `VIN_FEATURES` | the card's feature bytes: the protocol's, then the video class's (from OODOS 2.15 named in it: `VFE_WIDE256` `$40`, bitmap 256's `VCF_WIDE`; `VFE_BANK` `$80`, `VSF_BANK`) |
 | 12 | 4 | `VIN_APERTURE` | the aperture's address: `$F00000` |
 | 16 | 4 | `VIN_APSIZE` | its bytes: 512 KB |
 | 20 | 4 | `VIN_FREE` | card memory free, in bytes |
@@ -3399,18 +3399,20 @@ X `$1003`. A/Y a pointer to a block, `VSB_BLOCK` (16) bytes:
 | 2 | 2 | `VSB_WIDTH` | 1-4,096 pixels |
 | 4 | 2 | `VSB_HEIGHT` | 1-4,096 |
 | 6 | 2 | `VSB_FORMAT` | `VFMT_I1` (1), `VFMT_I4` (2), `VFMT_I8` (3) or `VFMT_RGB444` (4) |
-| 8 | 2 | `VSB_FLAGS` | `VSF_CLEAR` (1) zeroed; `VSF_MAPPABLE` (2) placed where the aperture reaches from the start, so [`VID_MAP`](#os-1005) needn't move it |
+| 8 | 2 | `VSB_FLAGS` | `VSF_CLEAR` (1) zeroed; `VSF_MAPPABLE` (2) placed where the aperture reaches from the start, so [`VID_MAP`](#os-1005) needn't move it; (OODOS 2.15, interface 5) `VSF_BANK` (4) mapped at a 64 KB bank's start of the aperture, so one of 64 KB or less is in one bank (it implies `VSF_MAPPABLE`; [chapter 8](08-video.md#the-aperture)) |
 | 10 | 2 | `VSB_PITCH` | out: a row's bytes |
 | 12 | 4 | `VSB_BYTES` | out: its bytes |
 
 #### Exit
 
 Carry clear. A the surface's number, `$0100`-`$011F`; the block's pitch and size filled. A row's bytes are its
-width times the format's bits, rounded up to 16 bits.
+width times the format's bits, rounded up to 16 bits, exactly: never padded, a promise (so a 320-wide I8 surface's
+rows are 320 bytes apart), and its size is the pitch times its height.
 
 #### Errors
 
 `E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_BADARG` (the block's length, a flag OODOS doesn't know, a size or format the card refuses);
+`E_UNSUPP` (`VSF_BANK` on a card without BANK, the OO-2 video card's firmware 1.0: no surface is made);
 `E_FULL` (32 surfaces are made, every program's together); `E_NOMEM` (card memory); `E_IO`.
 
 #### Side effects
@@ -3469,7 +3471,8 @@ OODOS 2.0
 #### Entry
 
 X `$1005`. A a surface of the caller's. One made with `VSF_MAPPABLE` is already where the aperture reaches; the
-card moves another there first.
+card moves another there first. (OODOS 2.15) One made with `VSF_BANK` is mapped at a 64 KB bank's start (its address's
+low 16 bits 0), kept there or moved to one, and never elsewhere.
 
 #### Exit
 
@@ -3480,7 +3483,7 @@ takes it back: map it again after one), until [`VID_CLOSE`](#os-1002) or the pro
 
 #### Errors
 
-`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_NOTFOUND`; `E_APERTURE` (no room left in the aperture's 512 KB: unmap a surface first); `E_IO`.
+`E_NOTFOUND` or `E_BUSY` (the display not the caller's); `E_NOTFOUND`; `E_APERTURE` (no room left in the aperture's 512 KB, or for a `VSF_BANK` surface no bank's start with room: unmap a surface first); `E_IO`.
 
 #### Side effects
 
@@ -3623,7 +3626,8 @@ or not), and the call still returns 0: a map filled in without `VLW_MAP` leaves 
 
 The types: `VLT_TEXT80` 0, `VLT_TEXT40` 1, `VLT_TILE` 2, `VLT_BITMAP256` 3, `VLT_BITMAP512` 4, `VLT_MONO` 5,
 `VLT_BITMAP640` 6, `VLT_DIRECT640` 7. The bits: `VCF_TILE16` `$08`, `VCF_TILE8BPP` `$10`, `VCF_MAPW64` `$20`,
-`VCF_MAPH64` `$40`, `VCF_BLINK` `$80`. What MAP and TILE must name for each type is the card's
+`VCF_MAPH64` `$40`, `VCF_BLINK` `$80`, and (OODOS 2.15) on bitmap 256 `VCF_WIDE` `$08`, 320 across doubled to 640, where
+the card has `VFE_WIDE256`. What MAP and TILE must name for each type is the card's
 ([chapter 8](08-video.md#layers)).
 
 #### Exit

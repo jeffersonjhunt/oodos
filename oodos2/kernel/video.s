@@ -1109,7 +1109,9 @@ vid_screen:
         rts
 
 ; VID_ALLOC: A/Y the caller's block (VSB_BLOCK bytes at least). A surface made: SURF_ALLOC of its width, height,
-; format and flags; its pitch and size into the block. A its number.
+; format and flags; its pitch and size into the block. A its number. (2.15, oodos issue 192) VSF_BANK is the card's
+; flag bit 2, BANK (DP_MA_BANK: the surface held at a 64 KB bank's start of the aperture), only on a card whose
+; DP_FEATURES byte 2 has VIDEO_F_BANK (firmware 1.1); on one without, E_UNSUPP, never a surface placed anywhere.
 vid_alloc:
         .a16
         .i16
@@ -1126,11 +1128,24 @@ vid_alloc:
         bne     @bad
         ldy     #VSB_FLAGS
         lda     [vd_p],y
-        and     #.loword(~(VSF_CLEAR | VSF_MAPPABLE))
+        and     #.loword(~(VSF_CLEAR | VSF_MAPPABLE | VSF_BANK))
         beq     :+
 @bad:   jmp     vd_badarg
-:       A8
-        ldx     #0                     ; a free slot
+:       lda     [vd_p],y
+        and     #VSF_BANK
+        A8
+        beq     @slot
+        ldy     #DP_FEATURES + 2       ; (2.15) BANK only where the card has it
+        lda     [vb],y
+        and     #VIDEO_F_BANK
+        bne     @slot
+        A16
+        lda     #E_UNSUPP
+        sec
+        rts
+        .a8
+        .assert VSF_CLEAR = DP_MA_CLEAR && VSF_MAPPABLE = DP_MA_MAPPABLE && VSF_BANK = DP_MA_BANK, error, "VSF_"
+@slot:  ldx     #0                     ; a free slot
 :       lda     vs_own,x
         beq     :+
         inx

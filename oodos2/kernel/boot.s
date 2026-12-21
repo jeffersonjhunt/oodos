@@ -996,6 +996,8 @@ cn_block:       .word   $B000, $7000, $6000, $A000, $9000, $5000
 cn_known:       .byte   USB_ID_V2, SD_ID_V2, SER_ID_V1, SOUND_ID_V3, VIDEO_ID_V3, OOAP_ID_V1
 cn_names:       .word   .loword(s_cn_usb), .loword(s_cn_sd), .loword(s_cn_ser), .loword(s_cn_snd), .loword(s_cn_vid)
                 .word   .loword(s_cn_ap)
+CN_VIDEO2       = VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES | VIDEO_F_MODES | VIDEO_F_CURSOR | VIDEO_F_POINTER
+CN_VIDEO2_15    = VIDEO_F_WIDE256 | VIDEO_F_BANK ; (2.15)
 cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the USB card: Caps Lock
                 .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; SD (no version registers yet)
                 .byte   0, 0, 0, 0, 0, 0, 0, 0                           ; serial (no firmware)
@@ -1005,9 +1007,11 @@ cn_feat:        .byte   USB_FW_CAPS, 0, 0, 0, 0, 0, 0, 0                 ; the U
                 .byte   SOUND_FT2_TONE | SOUND_FT2_SIDMODEL | SOUND_FT2_FWUPDATE | SOUND_FT2_MOD | SOUND_FT2_SNES
                 .byte   0, 0, 0, 0                                       ; sound
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
-                .byte   VIDEO_F_DRAW | VIDEO_F_APPLE | VIDEO_F_SNES | VIDEO_F_MODES | VIDEO_F_CURSOR | VIDEO_F_POINTER
+                .byte   CN_VIDEO2 | CN_VIDEO2_15
                 .byte   0, 0, 0, 0, 0                                    ; video (2.12: modes; 2.13: the cursor and
-                                                                         ;   the pointer, oodos issues 125 and 140)
+                                                                         ;   the pointer, oodos issues 125 and 140;
+                                                                         ;   2.15: bitmap 256's WIDE, VID_LAYER's
+                                                                         ;   CONFIG, and BANK, VSF_BANK, issue 192)
                 .byte   DP_F_FWUPDATE | DP_F_READ | DP_F_WIDE | DP_F_APERTURE | DP_F_SELFTEST, 0
                 .byte   OOAP_F_JOBS | OOAP_F_OVERLAYS | OOAP_F_DOUBLE        ; (2.15) the OO-AP: byte 2, its class's
                 .byte   0, 0, 0, 0, 0                                    ;   (JOB and UCLOAD aren't driven yet; named

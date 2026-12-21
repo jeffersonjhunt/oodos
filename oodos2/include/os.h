@@ -155,8 +155,9 @@
 #define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
 #define OS_IFACE_DBG    1u      /* group $06's, debug (OODOS 2.14) */
-#define OS_IFACE_VID    4u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
-                                   VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12) */
+#define OS_IFACE_VID    5u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
+                                   VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12;
+                                   5: VSF_BANK, 2.15) */
 #define OS_IFACE_SND    3u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
                                    3: SND_OBJECTS 256, 2.13) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
@@ -589,6 +590,9 @@ struct dbg_config {             /* DBG_CONFIG */
 #define VFMT_RGB444     4u      /*   a word, 0x0RGB (bit 15 transparent) */
 #define VSF_CLEAR       0x0001u /* vid_surface's flags: zeroed */
 #define VSF_MAPPABLE    0x0002u /*   placed in the aperture's run from the start (vid_map moves one that isn't) */
+#define VSF_BANK        0x0004u /*   (interface 5, OODOS 2.15) mapped at a 64 KB bank's start, so one of 64 KB or less
+                                   is in one bank (implies VSF_MAPPABLE); none free: vid_map E_APERTURE; a card
+                                   without BANK (firmware 1.0): vid_alloc E_UNSUPP */
 #define VLT_TEXT80      0x00u   /* a layer's CONFIG, bits 2-0 its type: text 80 x 30 (map the cells, tile the font) */
 #define VLT_TEXT40      0x01u   /*   text 40 x 30 */
 #define VLT_TILE        0x02u   /*   tiles (map the map, tile the tiles) */
@@ -598,6 +602,8 @@ struct dbg_config {             /* DBG_CONFIG */
 #define VLT_BITMAP640   0x06u   /*   an I8 surface, at least 640 x 480 */
 #define VLT_DIRECT640   0x07u   /*   an RGB444 surface, at least 640 x 480 */
 #define VCF_TILE16      0x08u   /* CONFIG: 16 x 16 tiles (else 8 x 8) */
+#define VCF_WIDE        0x08u   /*   (OODOS 2.15) bitmap 256: 320 across, doubled to 640, from an I8 surface at least
+                                   320 x 240 (vid_info's VFE_WIDE256; ignored without it) */
 #define VCF_TILE8BPP    0x10u   /*   tiles at 8 bits a pixel (else 4) */
 #define VCF_MAPW64      0x20u   /*   a map 64 entries wide (else 32) */
 #define VCF_MAPH64      0x40u   /*   64 high (else 32) */
@@ -616,6 +622,8 @@ struct dbg_config {             /* DBG_CONFIG */
 #define VDF_FULL        0x0002u /*   an entry's byte 3 bit 7 makes its sprite full resolution */
 #define VIF_CARD        0x0001u /* vid_info's flags: the video card is up */
 #define VIF_OPEN        0x0002u /*   a program holds the display (owner's) */
+#define VFE_WIDE256     0x40u   /* (OODOS 2.15) vid_info's vfeatures, the video class's byte: bitmap 256's VCF_WIDE */
+#define VFE_BANK        0x80u   /*   VSF_BANK surfaces (both the card's firmware 1.1 on) */
 #define VOP_FILL        0x40u   /* vid_draw's operations, the card's opcodes: FILL, */
 #define VOP_COPY        0x41u   /*   COPY, */
 #define VOP_BLIT        0x42u   /*   BLIT, */

@@ -20,7 +20,7 @@ may still choose: [oodos2/fonts/README.md](../../oodos2/fonts/README.md); from O
 another installed font, [chapter 10](10-fonts.md)) and the **console's text**, 80 by 30 cells (from OODOS 2.12 as many as its font gives: [`CON_SIZE`](03-function-reference.md#os-0109)), on layer 0. The screen
 is the main screen's terminal (from OODOS 2.13 there are four, each with its own cells); COM1 is a terminal of its
 own, and the kernel's own messages go to both. With no video card, or one that doesn't answer, OODOS says so on COM1 and the
-console is COM1's alone; the video group's version stays as it is (4) (a device group's is there whether or not its card is),
+console is COM1's alone; the video group's version stays as it is (5) (a device group's is there whether or not its card is),
 `VID_OPEN` returns `E_NODEV`, and the other calls but `VID_INFO` `E_NOTFOUND`.
 
 [`VID_INFO`](03-function-reference.md#os-1000) says what there is: whether the card is up, who holds the display,
@@ -97,8 +97,10 @@ A **surface** is a block of card memory with a width, a height and a format, mad
 | 3 | `VFMT_I8` | a byte, a palette index |
 | 4 | `VFMT_RGB444` | a word, `$0RGB`, no palette (bit 15 transparent) |
 
-A row is the width times the format's bits, rounded up to 16 bits; `VID_ALLOC` gives it back (`VSB_PITCH`), with
-the size. `VSF_CLEAR` makes it zeroed. A surface is named by its number, `$0100`-`$011F`, which is the card's handle
+**The pitch is promised:** a row is exactly the width times the format's bits, rounded up to 16 bits, and never
+padded, so a 320-wide I8 surface's rows are 320 bytes apart and its bytes are its rows with nothing between them
+(pitch times height). The card promises it too (oo-2's video card, from firmware 1.1), so a program may count on it
+without asking; `VID_ALLOC` still gives it back (`VSB_PITCH`), with the size. `VSF_CLEAR` makes it zeroed. A surface is named by its number, `$0100`-`$011F`, which is the card's handle
 for it; there are 32 at once, every program's together (`E_FULL`). A surface is **the program's that made it**: it
 names its own surfaces only, and another's (or one of OODOS's) is `E_NOTFOUND`. It is freed by
 [`VID_FREE`](03-function-reference.md#os-1004) or at the program's end; `VID_CLOSE` keeps it, unmapped, for the
@@ -124,11 +126,32 @@ anything.
 | 0 | `VLT_TEXT80` | the cells: a character, then an attribute (foreground low 4 bits, background high 4), 80 a row | a font, 16 bytes a character | 640 x 480, 8 x 16 cells |
 | 1 | `VLT_TEXT40` | the same, 40 a row | a font | doubled across |
 | 2 | `VLT_TILE` | the map: a 2-byte entry for each tile | the tiles, 4 or 8 bits a pixel | 320 x 240, doubled |
-| 3 | `VLT_BITMAP256` | an I8 surface, at least 256 x 240 | | doubled, centred |
+| 3 | `VLT_BITMAP256` | an I8 surface, at least 256 x 240; with `VCF_WIDE`, at least 320 x 240 | | doubled, centred; with `VCF_WIDE`, 320 x 240 doubled to the whole 640 x 480 |
 | 4 | `VLT_BITMAP512` | an I4 surface, at least 512 x 480 | | centred |
 | 5 | `VLT_MONO` | an I1 surface, at least 640 x 480 | | 640 x 480 |
 | 6 | `VLT_BITMAP640` | an I8 surface, at least 640 x 480 | | 640 x 480 |
 | 7 | `VLT_DIRECT640` | an RGB444 surface, at least 640 x 480 | | 640 x 480 |
+
+**Bitmap 256's WIDE** (from OODOS 2.15, on a card whose `VIN_FEATURES` video byte has `VFE_WIDE256`, the OO-2 video
+card's firmware 1.1): `VCF_WIDE` (`$08`, the bit that is `VCF_TILE16` on a tile layer) in a bitmap 256 layer's CONFIG
+shows 320 pixels across, each doubled, so a 320 x 200 or 320 x 240 picture at a byte a pixel fills the screen across;
+everything else is bitmap 256's. Without the feature the bit is ignored, as before. DOOM's screen, in one bank of the
+aperture with `VSF_BANK` ([The aperture](#the-aperture)):
+
+```c
+struct vid_surface b = { 0, 320, 240, VFMT_I8, VSF_BANK };
+struct vid_layer l = { 0, 0, VLW_ON | VLW_CONFIG | VLW_MAP, VLF_ON, VLT_BITMAP256 | VCF_WIDE };
+unsigned s;
+void *ap;
+unsigned char *screen;
+
+vid_alloc(&b, &s);                       /* b.pitch is 320 */
+l.map = s;
+vid_layer(&l);
+vid_map(s, &ap);
+screen = ap;                             /* rows 0-199, 64,000 bytes, in one bank */
+screen[y * 320u + x] = colour;
+```
 
 A bitmap reads its surface row by row at the surface's pitch, and its scroll wraps at the surface's width and
 height, so a surface wider or taller than the screen scrolls across it. The surfaces and the scrolls take effect at
@@ -196,8 +219,16 @@ contract:
   fits; a direct 640 screen (600 KB) doesn't, and is drawn by commands. `VID_MAP` with no room left is `E_APERTURE`:
   unmap a surface first. `VSF_MAPPABLE` places a surface where the aperture reaches from the start; the card moves
   another there at its first `VID_MAP`.
-- **In C,** a surface may cross a bank, and a pointer's arithmetic doesn't carry into the bank (it wraps within it): reach a byte by
-  its address as an `unsigned long`, then a pointer.
+- **One bank: `VSF_BANK`** (from OODOS 2.15, the video group's interface 5, on a card whose `VIN_FEATURES` video byte
+  has `VFE_BANK`, the OO-2 video card's firmware 1.1). A surface made with it is mapped at the start of a 64 KB bank of
+  the aperture, `$F00000`, `$F10000` ... `$F70000`, whenever the program holds it, so one of 64 KB or less lies wholly
+  in that bank and a C pointer reaches all of it by its own arithmetic. It implies `VSF_MAPPABLE`. `VID_MAP` keeps it
+  at a bank's start or moves it to one; if no bank's start has room it is `E_APERTURE`, and the surface is never
+  placed anywhere else (unmap another surface to make room). On a card without the feature, `VID_ALLOC` with
+  `VSF_BANK` is `E_UNSUPP` and makes nothing. A surface larger than 64 KB starts at a bank's start and goes on into
+  the next.
+- **In C,** a surface without `VSF_BANK` may cross a bank, and a pointer's arithmetic doesn't carry into the bank (it
+  wraps within it): reach a byte by its address as an `unsigned long`, then a pointer.
 
 ```c
 void *ap;

@@ -3,7 +3,7 @@
 # (hw/future/oodos2.md, S0 and S2; hw/future/s12b-video.md).
 #
 # Source: the oo-2 repository (https://github.com/jeffersonjhunt/oo-2), commit
-# fddb89e (fddb89ee7aceb7e7f79f3034740f0edf8b472d53):
+# 0a2973f (0a2973f5f20422f1fa12e3424d55c79b11e316be):
 #   backplane/bios/backplane.inc                  ->  oo2/backplane.inc
 #   backplane/bios/bios.inc                       ->  oo2/bios.inc
 #   backplane/bios/font/vga8x16.bin               ->  oo2/font/vga8x16.bin
@@ -13,8 +13,8 @@
 # A change to the OO-2's registers is oo-2's.
 #
 # sha256                                                            file
-4ba0c0a8b33d28111c14a95cd63ba782e3abd6b925d6a8c061f1cb85bd7f3266  backplane.inc
-0d20695c9e361da347aaab01eea5726060d86829ffa08a3466e644f72d3e9710  bios.inc
+157977e2d92e12361ee937593ffc029151d738e215c53bb1002de47c2de6cb73  backplane.inc
+412acad0c9bd6e02e121981b0d4aa8df3306c0ba28208985f188e02e8e177f76  bios.inc
 a8bad6fd78475a6bc2a05438c19207a9bb8c0f4f4099f60384e158cdc3eba580  font/vga8x16.bin
 6d392130875c4460ee3202896739045241f20a286e0f7a7c8789a384ab6cc84c  font/README.md
 9348ddfd44da5a127c59141981954746a860ec8e03e0412cf3af7134af0f97e2  font/LICENSE-CC-BY-SA-4.0.txt
