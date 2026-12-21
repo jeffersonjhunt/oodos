@@ -253,25 +253,6 @@ namespace
         std::string screen;
     };
 
-    /// (OOShell 12) VER's lines, as the build and the kit's ROM say them ((2.13, oodos#95) the console group's
-    /// interface 9; (2.14, oodos#159) 10).
-    std::string ver_lines()
-    {
-        return TITLE + "ROM BIOS " +
-               oodos_kit::bios() +
-               "\r\n"
-               "OOShell 19\r\n"
-               "\r\n"
-               "Interfaces:\r\n"
-               "  $00 System     7      $10 Video      5\r\n" // ((2.14, oodos#192) 5: VSF_BANK; oodos#186, $00 7: STB_CPUS)
-               "  $01 Console   11      $11 Sound      3\r\n" // ((2.14, oodos#96) 11: sixel images)
-               "  $02 Memory     2      $12 Input      4\r\n"
-               "  $03 Files      2      $13 Timing     1\r\n"
-               "  $04 Processes  3      $14 Serial     1\r\n"
-               "  $05 Fonts      1      $15 OO-AP      1\r\n"
-               "  $06 Debug      1\r\n"; // ((2.14, oodos issue 13) $15: OOShell 17; (2.14, oodos#169) $06: OOShell 18; (2.14, oodos#186) OOShell 19: LOGO)
-    }
-
     /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".
     std::vector<std::string> lines_of(const std::string &text)
     {
@@ -1674,16 +1655,21 @@ TEST(ver_and_info_say_the_same_bytes_on_the_screen_on_com1_and_into_a_file)
     Shell m;
     m.com1("COPY /System/Startup NOTICE.TXT");
     m.com1("ATTR NOTICE.TXT");
-    // VER: typed on COM1, on the USB keyboard (the screen's lines), and redirected, the file then typed.
+    // VER: typed on COM1, on the USB keyboard (the screen's lines), and redirected, the file then typed. (2.14, the
+    // owner, oodos#198) Checked as INFO is: COM1's lines are what the screen and the file say; the interface versions
+    // they list are test_oo2_call's, against os.inc, not pinned here. Only its shape: the title first, the interfaces.
     std::string o = m.com1("VER");
-    CHECK(o == "VER\r\n" + ver_lines() + ROOT);
+    const std::string ver = o.substr(o.find("\r\n") + 2, o.size() - o.find("\r\n") - 2 - ROOT.size());
+    CHECK(o == "VER\r\n" + ver + ROOT);
+    CHECK(ver.compare(0, TITLE.size(), TITLE) == 0);
+    CHECK(has(ver, "Interfaces:\r\n"));
     o = m.usb("VER");
-    for (const std::string &l : lines_of(ver_lines()))
+    for (const std::string &l : lines_of(ver))
         CHECK(m.on_screen(l));
     o = m.com1("VER > V.TXT");
     CHECK(o == "VER > V.TXT\r\n" + ROOT);
     o = m.com1("TYPE V.TXT");
-    CHECK(o == "TYPE V.TXT\r\n" + ver_lines() + ROOT);
+    CHECK(o == "TYPE V.TXT\r\n" + ver + ROOT);
     // INFO of a file with attributes: COM1's bytes, the screen's lines and the file's bytes the same.
     const std::string com1 = m.com1("INFO NOTICE.TXT");
     const std::string said = com1.substr(com1.find("\r\n") + 2, com1.size() - com1.find("\r\n") - 2 - ROOT.size());
@@ -1696,7 +1682,7 @@ TEST(ver_and_info_say_the_same_bytes_on_the_screen_on_com1_and_into_a_file)
     o = m.com1("TYPE I.TXT");
     CHECK(o == "TYPE I.TXT\r\n" + said + ROOT);
     // Every line within 79 columns, and nothing in them but printable ASCII.
-    for (const std::string &l : lines_of(ver_lines() + said))
+    for (const std::string &l : lines_of(ver + said))
     {
         CHECK(l.size() < 80);
         for (char c : l)
