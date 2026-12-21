@@ -134,16 +134,16 @@
 #define SIO_READ        0x1403u /* bytes received */
 #define SIO_WRITE       0x1404u /* bytes sent */
 #define SIO_STATUS      0x1405u /* bytes waiting, line errors, the modem lines */
-#define AP_INFO         0x1500u /* (OODOS 2.15) the OO-AP, its firmware, who holds it, into a struct ap_info */
+#define AP_INFO         0x1500u /* (OODOS 2.14) the OO-AP, its firmware, who holds it, into a struct ap_info */
 #define AP_OPEN         0x1501u /* take the OO-AP (exclusive: E_BUSY if it is held), in a mode (APM_); its registers'
                                    address back */
 #define AP_CLOSE        0x1502u /* give it back, reset and cleared */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x16u   /* groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15 from
-                                   OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14) */
+                                   OODOS 2.14: a block of 2.0's length, 56 bytes, ends at $14) */
 #define OS_IFACE_SYS    7u      /* 2: OS_TIME_GET and OS_TIME_SET; 3: OS_STATUS, OS_NOTICE, OS_MONITOR (S8); 4: OS_REBOOT; 5: patch, 2.3.1;
-                                   6: OS_CARDS, 2.10; 7: OS_STATUS's cpus, 2.15 */
+                                   6: OS_CARDS, 2.10; 7: OS_STATUS's cpus, 2.14 */
 #define OS_IFACE_CON    11u     /* 2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, 2.4; 4: CON_CLEAR, CON_MODE, 2.8;
                                    5: CON_FORGET, 2.10; 6: CON_SIZE, CON_FONT, CON_CELLS, CON_SCREEN, CNM_SIZE, 2.12;
                                    7: CON_POINTER, 2.12; 8: CON_PTRSHAPE, 2.13; 9: COM1 a terminal of its own, the
@@ -157,14 +157,14 @@
 #define OS_IFACE_DBG    1u      /* group $06's, debug (OODOS 2.14) */
 #define OS_IFACE_VID    5u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
                                    VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12;
-                                   5: VSF_BANK, 2.15) */
+                                   5: VSF_BANK, 2.14) */
 #define OS_IFACE_SND    3u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
                                    3: SND_OBJECTS 256, 2.13) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
                                    4: IN_WAIT, 2.7) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
-#define OS_IFACE_AP     1u      /* group $15's, the OO-AP (OODOS 2.15), with or without the card */
+#define OS_IFACE_AP     1u      /* group $15's, the OO-AP (OODOS 2.14), with or without the card */
 
 /* Errors: one set for every group. 0 is success, never an error. */
 #define E_NOFUNC        0x0001u /* no function has that number */
@@ -232,7 +232,7 @@ struct os_status {
     uint16_t procs;             /* programs running, the caller among them */
     uint32_t free;              /* the memory free, in bytes */
     uint32_t pool;              /* bank 0's pool free, in bytes */
-    uint16_t cpus;              /* (interface 7, OODOS 2.15) the CPUs OODOS brought up (1 today) */
+    uint16_t cpus;              /* (interface 7, OODOS 2.14) the CPUs OODOS brought up (1 today) */
 };
 
 /* OS_CARDS's block (interface 6, OODOS 2.10; os.inc's CDB_ and CDE_): an entry for each card, in module order. Set len
@@ -591,7 +591,7 @@ struct dbg_config {             /* DBG_CONFIG */
 #define VFMT_RGB444     4u      /*   a word, 0x0RGB (bit 15 transparent) */
 #define VSF_CLEAR       0x0001u /* vid_surface's flags: zeroed */
 #define VSF_MAPPABLE    0x0002u /*   placed in the aperture's run from the start (vid_map moves one that isn't) */
-#define VSF_BANK        0x0004u /*   (interface 5, OODOS 2.15) mapped at a 64 KB bank's start, so one of 64 KB or less
+#define VSF_BANK        0x0004u /*   (interface 5, OODOS 2.14) mapped at a 64 KB bank's start, so one of 64 KB or less
                                    is in one bank (implies VSF_MAPPABLE); none free: vid_map E_APERTURE; a card
                                    without BANK (firmware 1.0): vid_alloc E_UNSUPP */
 #define VLT_TEXT80      0x00u   /* a layer's CONFIG, bits 2-0 its type: text 80 x 30 (map the cells, tile the font) */
@@ -603,7 +603,7 @@ struct dbg_config {             /* DBG_CONFIG */
 #define VLT_BITMAP640   0x06u   /*   an I8 surface, at least 640 x 480 */
 #define VLT_DIRECT640   0x07u   /*   an RGB444 surface, at least 640 x 480 */
 #define VCF_TILE16      0x08u   /* CONFIG: 16 x 16 tiles (else 8 x 8) */
-#define VCF_WIDE        0x08u   /*   (OODOS 2.15) bitmap 256: 320 across, doubled to 640, from an I8 surface at least
+#define VCF_WIDE        0x08u   /*   (OODOS 2.14) bitmap 256: 320 across, doubled to 640, from an I8 surface at least
                                    320 x 240 (vid_info's VFE_WIDE256; ignored without it) */
 #define VCF_TILE8BPP    0x10u   /*   tiles at 8 bits a pixel (else 4) */
 #define VCF_MAPW64      0x20u   /*   a map 64 entries wide (else 32) */
@@ -623,7 +623,7 @@ struct dbg_config {             /* DBG_CONFIG */
 #define VDF_FULL        0x0002u /*   an entry's byte 3 bit 7 makes its sprite full resolution */
 #define VIF_CARD        0x0001u /* vid_info's flags: the video card is up */
 #define VIF_OPEN        0x0002u /*   a program holds the display (owner's) */
-#define VFE_WIDE256     0x40u   /* (OODOS 2.15) vid_info's vfeatures, the video class's byte: bitmap 256's VCF_WIDE */
+#define VFE_WIDE256     0x40u   /* (OODOS 2.14) vid_info's vfeatures, the video class's byte: bitmap 256's VCF_WIDE */
 #define VFE_BANK        0x80u   /*   VSF_BANK surfaces (both the card's firmware 1.1 on) */
 #define VOP_FILL        0x40u   /* vid_draw's operations, the card's opcodes: FILL, */
 #define VOP_COPY        0x41u   /*   COPY, */
@@ -924,7 +924,7 @@ struct sio_status {             /* SIO_STATUS */
     uint8_t errors, msr, lsr, flags; /* SSE_; the UART's MSR and LSR; SSF_ */
 };
 
-/* Group $15, the OO-AP (OODOS 2.15): the OO-2's math card, held by one program at a time, which drives its scalar
+/* Group $15, the OO-AP (OODOS 2.14): the OO-2's math card, held by one program at a time, which drives its scalar
  * registers itself while it holds it (the Programmer's Guide, chapter 7, "The OO-AP"). */
 #define APM_ROUND       0x10u   /* ap_open's mode: nearest-even rounding (clear: MBF, GW-BASIC's arithmetic) */
 #define APM_SINGLE      0x80u   /*   every result rounded to 24 bits. Basic: APM_SINGLE; C: APM_ROUND | APM_SINGLE */
@@ -1106,7 +1106,7 @@ unsigned sio_read(unsigned port, void *buf, unsigned count, unsigned flags, unsi
 unsigned sio_write(unsigned port, const void *buf, unsigned count, unsigned *done);
 unsigned sio_status(struct sio_status *s);      /* s->len and s->port set first */
 
-/* Group $15, the OO-AP (OODOS 2.15). Each returns 0 or the error (E_). */
+/* Group $15, the OO-AP (OODOS 2.14). Each returns 0 or the error (E_). */
 unsigned ap_info(struct ap_info *b);            /* b->len set first */
 unsigned ap_open(unsigned mode, volatile unsigned char **regs); /* mode APM_; *regs the card's registers, or 0 */
 unsigned ap_close(void);

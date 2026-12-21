@@ -1109,7 +1109,7 @@ vid_screen:
         rts
 
 ; VID_ALLOC: A/Y the caller's block (VSB_BLOCK bytes at least). A surface made: SURF_ALLOC of its width, height,
-; format and flags; its pitch and size into the block. A its number. (2.15, oodos issue 192) VSF_BANK is the card's
+; format and flags; its pitch and size into the block. A its number. (2.14, oodos issue 192) VSF_BANK is the card's
 ; flag bit 2, BANK (DP_MA_BANK: the surface held at a 64 KB bank's start of the aperture), only on a card whose
 ; DP_FEATURES byte 2 has VIDEO_F_BANK (firmware 1.1); on one without, E_UNSUPP, never a surface placed anywhere.
 vid_alloc:
@@ -1135,7 +1135,7 @@ vid_alloc:
         and     #VSF_BANK
         A8
         beq     @slot
-        ldy     #DP_FEATURES + 2       ; (2.15) BANK only where the card has it
+        ldy     #DP_FEATURES + 2       ; (2.14) BANK only where the card has it
         lda     [vb],y
         and     #VIDEO_F_BANK
         bne     @slot

@@ -263,13 +263,13 @@ namespace
                "OOShell 19\r\n"
                "\r\n"
                "Interfaces:\r\n"
-               "  $00 System     7      $10 Video      5\r\n" // ((2.15, oodos#192) 5: VSF_BANK; oodos#186, $00 7: STB_CPUS)
+               "  $00 System     7      $10 Video      5\r\n" // ((2.14, oodos#192) 5: VSF_BANK; oodos#186, $00 7: STB_CPUS)
                "  $01 Console   11      $11 Sound      3\r\n" // ((2.14, oodos#96) 11: sixel images)
                "  $02 Memory     2      $12 Input      4\r\n"
                "  $03 Files      2      $13 Timing     1\r\n"
                "  $04 Processes  3      $14 Serial     1\r\n"
                "  $05 Fonts      1      $15 OO-AP      1\r\n"
-               "  $06 Debug      1\r\n"; // ((2.15, oodos issue 13) $15: OOShell 17; (2.14, oodos#169) $06: OOShell 18; (2.15, oodos#186) OOShell 19: LOGO)
+               "  $06 Debug      1\r\n"; // ((2.14, oodos issue 13) $15: OOShell 17; (2.14, oodos#169) $06: OOShell 18; (2.14, oodos#186) OOShell 19: LOGO)
     }
 
     /// The lines of `text` (each ended CR LF), without their ends; a blank one as "".

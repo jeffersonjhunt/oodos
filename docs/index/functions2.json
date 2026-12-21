@@ -41,7 +41,7 @@
   "documented": true,
   "anchor": "os-0004",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0; `STB_CPUS`, OODOS 2.15 (group `$00`'s interface 7)",
+  "since": "OODOS 2.0; `STB_CPUS`, OODOS 2.14 (group `$00`'s interface 7)",
   "status": "built"
  },
  {
@@ -1049,7 +1049,7 @@
   "documented": true,
   "anchor": "os-1500",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.15",
+  "since": "OODOS 2.14",
   "status": "built"
  },
  {
@@ -1058,7 +1058,7 @@
   "documented": true,
   "anchor": "os-1501",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.15",
+  "since": "OODOS 2.14",
   "status": "built"
  },
  {
@@ -1067,7 +1067,7 @@
   "documented": true,
   "anchor": "os-1502",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.15",
+  "since": "OODOS 2.14",
   "status": "built"
  }
 ]

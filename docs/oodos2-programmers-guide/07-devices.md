@@ -2,7 +2,7 @@
 
 The device groups give a program the machine's devices beyond the console and the card: the USB card's keyboard,
 mouse and gamepads and the game port as events (group `$12`), the clocks and the VIA's timer 1 (`$13`), COM2
-(`$14`), and (OODOS 2.15) the OO-AP, the math card (`$15`). Video (`$10`, [chapter 8](08-video.md)) and sound (`$11`, [chapter 9](09-sound.md)) follow the same rules,
+(`$14`), and (OODOS 2.14) the OO-AP, the math card (`$15`). Video (`$10`, [chapter 8](08-video.md)) and sound (`$11`, [chapter 9](09-sound.md)) follow the same rules,
 and the sound card's events come through the input queue. Each call has its entry in
 [chapter 3](03-function-reference.md); the design records are
 [hw/future/s12a-devices.md](https://github.com/jeffersonjhunt/oodos/blob/4d45093b7e96757ea378687726bd7086a0085df6/hw/future/s12a-devices.md) and, for the sound card's events and loads from a file,
@@ -137,10 +137,10 @@ The serial card's printer port isn't a device in 2.0.
 
 ## The OO-AP
 
-Group `$15` (OODOS 2.15). The OO-AP, the OO-2's math card in module 5, does floating-point and fixed-point arithmetic
+Group `$15` (OODOS 2.14). The OO-AP, the OO-2's math card in module 5, does floating-point and fixed-point arithmetic
 in MBF (GW-BASIC's and the 6502 BASICs' formats), IEEE single and the integers, and turns numbers to text and back.
 OODOS drives its **scalar unit**: one command at a time on eight registers, R0-R7. The card's other half, its jobs,
-isn't a device in 2.15.
+isn't a device in 2.14.
 
 **One program holds the card at a time, and drives its registers itself.** `AP_OPEN` checks the card, clears it and
 gives the caller the address of its registers (`$F85000`); from there the program makes no system call per

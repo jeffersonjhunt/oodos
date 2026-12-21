@@ -5,7 +5,7 @@
  * while another is shown; on COM1, passed through to a far end that says it draws sixel and kept from one that
  * doesn't; ESC [ c's answer saying so; the card memory an image takes, taken at the first and freed by a clear; and
  * (oodos issue 195) every pixel of an image with repeats, empty sixels and transparent pixels.
- * (OODOS 2.15, oodos issue 186) The boot's plates: the shell's row of OO-2 plates above the boot's text, on
+ * (OODOS 2.14, oodos issue 186) The boot's plates: the shell's row of OO-2 plates above the boot's text, on
  * logocard.img (the card's LOGO.SIX); none with LOGO OFF in Startup (logooff.img); on COM1 only to a sixel far end.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
@@ -32,7 +32,7 @@ namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string LOGOCARD = OODOS_LOGOCARD, LOGOOFF = OODOS_LOGOOFF;
-    /// (2.15) Three of the plate's pixels (oodos2/card/logo.six, img2sixel's of the livery's 48-pixel OO-2 plate), in
+    /// (2.14) Three of the plate's pixels (oodos2/card/logo.six, img2sixel's of the livery's 48-pixel OO-2 plate), in
     /// the colours the decoder makes of its percents: the orange band, the red band under it, and the cream face.
     constexpr uint16_t PLATE_ORANGE = 0x0E50, PLATE_RED = 0x0C12, PLATE_CREAM = 0x0FFE;
     constexpr uint8_t VIDEO_MODULE = 9;
@@ -430,7 +430,7 @@ TEST(com1_keeps_an_image_from_a_far_end_without_sixel)
     CHECK(m.vt.unknown == 0);
 }
 
-// ---- (OODOS 2.15, oodos issue 186) the boot's plates -------------------------------------------------------------
+// ---- (OODOS 2.14, oodos issue 186) the boot's plates -------------------------------------------------------------
 
 // At boot, with LOGO.SIX on the card, the main screen's shell draws a plate for each CPU OODOS brought up (one) at the
 // top left once Startup has run, and the boot's text moves down under it: the plate's colours on layer 1 at its place,

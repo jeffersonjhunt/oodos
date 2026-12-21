@@ -22,13 +22,13 @@
  *                 opened in the 800 x 600 entry, a surface the mode's size filled with 1 on layer 0 and a rectangle of
  *                 2 at its bottom right (a key); the mode changed to the 640 x 480 entry, a rectangle of 3 at that
  *                 screen's bottom right (a key); then closed
- *   VIDT bank     (2.15, oodos issue 192) a 320 x 200 I8 surface with VSF_BANK (64,000 bytes): VID_ALLOC's error said
+ *   VIDT bank     (2.14, oodos issue 192) a 320 x 200 I8 surface with VSF_BANK (64,000 bytes): VID_ALLOC's error said
  *                 ("vidt: bank alloc E", E_UNSUPP on a card without BANK, then closed); its pitch, number and place
  *                 in the aperture said ("vidt: bank at BANK LOW"); its first and last bytes written by a pointer's own
  *                 sums (a key); unmapped and mapped again, its place said; then more VSF_BANK surfaces mapped until
  *                 one isn't, each one's place said if not at a bank's start, the error said; a small plain surface
  *                 mapped in the room left; then closed
- *   VIDT wide     (2.15) DOOM's screen: the card's WIDE256 and BANK said; a 320 x 240 I8 surface with VSF_BANK filled
+ *   VIDT wide     (2.14) DOOM's screen: the card's WIDE256 and BANK said; a 320 x 240 I8 surface with VSF_BANK filled
  *                 with 4, on layer 0 as a bitmap 256 with VCF_WIDE, its pitch and place said; rows 0-199 (DOOM's
  *                 320 x 200, in the bank) written by a pointer's own sums, entry 1 at x 0, 2 at 160 and 3 at 319 (a
  *                 key); then closed
@@ -408,7 +408,7 @@ static void modes(void)
     say("closed");
 }
 
-/* (2.15) "vidt: WHAT BANK LOW": an aperture address, its bank and its low 16 bits. */
+/* (2.14) "vidt: WHAT BANK LOW": an aperture address, its bank and its low 16 bits. */
 static void say_at(const char *what, void *ap)
 {
     const unsigned long a = (unsigned long)ap;
@@ -422,7 +422,7 @@ static void say_at(const char *what, void *ap)
     con_puts("\r\n");
 }
 
-/* (2.15, oodos issue 192) VSF_BANK: placed at a bank's start, kept there, and E_APERTURE with no bank's start free. */
+/* (2.14, oodos issue 192) VSF_BANK: placed at a bank's start, kept there, and E_APERTURE with no bank's start free. */
 static void bank(void)
 {
     struct vid_surface b;
@@ -468,7 +468,7 @@ static void bank(void)
     say("closed");
 }
 
-/* (2.15) DOOM's screen: 320 x 240 at a byte a pixel, doubled to 640 x 480 by bitmap 256's WIDE, in one bank. */
+/* (2.14) DOOM's screen: 320 x 240 at a byte a pixel, doubled to 640 x 480 by bitmap 256's WIDE, in one bank. */
 static void wide(void)
 {
     struct vid_info v;

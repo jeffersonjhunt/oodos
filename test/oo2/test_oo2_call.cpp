@@ -138,7 +138,7 @@ namespace
             case 0x12: v = OS_IFACE_IN; break;
             case 0x13: v = OS_IFACE_TM; break;
             case 0x14: v = OS_IFACE_SIO; break;
-            case 0x15: v = OS_IFACE_AP; break; // (OODOS 2.15, oodos issue 13: the OO-AP, card or none)
+            case 0x15: v = OS_IFACE_AP; break; // (OODOS 2.14, oodos issue 13: the OO-AP, card or none)
             default: break;
             }
             g += " " + std::to_string(i) + "=" + std::to_string(v);
@@ -525,7 +525,7 @@ TEST(an_assembly_program_calls_os_call_itself_and_ends_by_rtl_with_its_exit_code
 {
     Run m;
     REQUIRE(m.start("HELLO", "HELLO: exit code 3\r\n"));
-    char version[8]; // OS_VERSION's A as the program prints it: the major and minor bytes in hex, "02.0F" for 2.15
+    char version[8]; // OS_VERSION's A as the program prints it: the major and minor bytes in hex, "02.0E" for 2.14
     std::snprintf(version, sizeof version, "%02X.%02X", OODOS_OS_MAJOR, OODOS_OS_MINOR);
     CHECK(m.said("Hello from assembly\r\nOS_VERSION: " + std::string(version) + "\r\nfunction $7F00: E_NOFUNC\r\n"));
     CHECK(!m.said("unexpected"));

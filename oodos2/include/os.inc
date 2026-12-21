@@ -165,7 +165,7 @@ SIO_CONFIG      = $1402                ; its speed, format and flow control (SCB
 SIO_READ        = $1403                ; bytes received (SRB_); A the bytes read
 SIO_WRITE       = $1404                ; bytes sent (SRB_); A the bytes written
 SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem lines (SSB_)
-; group $15, the OO-AP (OODOS 2.15, oodos issue 13): the OO-2's math card, held by one program at a time, which drives
+; group $15, the OO-AP (OODOS 2.14, oodos issue 13): the OO-2's math card, held by one program at a time, which drives
 ; its scalar registers itself while it holds it (APM_, APB_ below; the Programmer's Guide, chapter 7, "The OO-AP")
 AP_INFO         = $1500                ; the card, its firmware and who holds it, into a block (APB_); anyone may ask
 AP_OPEN         = $1501                ; take the card (exclusive: E_BUSY if it is held): A the mode (APM_); checked,
@@ -175,10 +175,10 @@ AP_CLOSE        = $1502                ; give it back, reset and cleared: A rese
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
 OS_GROUPS       = $16                  ; groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15
-                                       ;   from OODOS 2.15: a block of 2.0's length, 56 bytes, ends at $14)
+                                       ;   from OODOS 2.14: a block of 2.0's length, 56 bytes, ends at $14)
 OS_IFACE_SYS    = 7                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
                                        ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10;
-                                       ; 7: OS_STATUS's STB_CPUS, OODOS 2.15, oodos issue 186)
+                                       ; 7: OS_STATUS's STB_CPUS, OODOS 2.14, oodos issue 186)
 OS_IFACE_CON    = 11                   ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
                                        ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
                                        ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12; 7: CON_POINTER, OODOS 2.12;
@@ -195,14 +195,14 @@ OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
 OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
 OS_IFACE_VID    = 5                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
                                        ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
-                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.15)
+                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.14)
 OS_IFACE_SND    = 3                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
                                        ; 3: SND_OBJECTS 256, OODOS 2.13)
 OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
                                        ; 4: IN_WAIT, OODOS 2.7)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
-OS_IFACE_AP     = 1                    ; group $15's, the OO-AP (OODOS 2.15), with or without the card
+OS_IFACE_AP     = 1                    ; group $15's, the OO-AP (OODOS 2.14), with or without the card
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -276,7 +276,7 @@ STB_KLOST       = 16                   ; 2: keys a full queue dropped (stops at 
 STB_PROCS       = 18                   ; 2: programs there are, the caller among them (2.3: the background's and those not collected too)
 STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
 STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
-STB_CPUS        = 28                   ; 2: (interface 7, OODOS 2.15) the CPUs OODOS brought up (1 today)
+STB_CPUS        = 28                   ; 2: (interface 7, OODOS 2.14) the CPUs OODOS brought up (1 today)
 STB_SIZE        = 30
 
 ; --- OS_CARDS's block (interface 6, OODOS 2.10): a header, then an entry for each card, in module order ----------
@@ -803,7 +803,7 @@ SSE_BREAK       = $10                  ;   a break on the line
 SSF_HELD        = $01                  ; SSB_FLAGS: OODOS's buffer is full: the UART holds the rest (and RTS is
                                        ;   dropped with SIO_FLOW_RTS) until the program reads
 
-; --- group $15, the OO-AP (OODOS 2.15): its mode, and AP_INFO's block (os.h's, byte for byte) -----------------------
+; --- group $15, the OO-AP (OODOS 2.14): its mode, and AP_INFO's block (os.h's, byte for byte) -----------------------
 ; AP_OPEN's mode: the card's CONTROL bits as the holder starts with them (the card's own names, OOAP_CT_ROUND and
 ; OOAP_CT_SINGLE, in oo-2's backplane.inc). Basic: APM_SINGLE (MBF, GW-BASIC's steps); C: APM_ROUND | APM_SINGLE.
 APM_ROUND       = $10                  ; nearest-even rounding; clear: MBF, GW-BASIC's arithmetic
@@ -838,7 +838,7 @@ VFMT_I8         = 3                    ;   a byte, a palette index
 VFMT_RGB444     = 4                    ;   a word, $0RGB (bit 15 transparent)
 VSF_CLEAR       = $0001                ; VSB_FLAGS: zeroed
 VSF_MAPPABLE    = $0002                ;   placed in the aperture's run from the start (VID_MAP moves one that isn't)
-VSF_BANK        = $0004                ;   (interface 5, OODOS 2.15) mapped at a 64 KB bank's start, so one of 64 KB or
+VSF_BANK        = $0004                ;   (interface 5, OODOS 2.14) mapped at a 64 KB bank's start, so one of 64 KB or
                                        ;   less is in one bank (implies VSF_MAPPABLE); none free: VID_MAP E_APERTURE;
                                        ;   a card without BANK (firmware 1.0): VID_ALLOC E_UNSUPP
 VLT_TEXT80      = $00                  ; a layer's CONFIG, bits 2-0 its type: text 80 x 30 (MAP the cells, TILE the font)
@@ -850,7 +850,7 @@ VLT_MONO        = $05                  ;   an I1 surface, at least 640 x 480
 VLT_BITMAP640   = $06                  ;   an I8 surface, at least 640 x 480
 VLT_DIRECT640   = $07                  ;   an RGB444 surface, at least 640 x 480
 VCF_TILE16      = $08                  ; CONFIG: 16 x 16 tiles (else 8 x 8)
-VCF_WIDE        = $08                  ;   (OODOS 2.15) bitmap 256: 320 across, doubled to 640, from an I8 surface at
+VCF_WIDE        = $08                  ;   (OODOS 2.14) bitmap 256: 320 across, doubled to 640, from an I8 surface at
                                        ;   least 320 x 240 (VIN_FEATURES's VFE_WIDE256; ignored without it)
 VCF_TILE8BPP    = $10                  ;   tiles at 8 bits a pixel (else 4)
 VCF_MAPW64      = $20                  ;   a map 64 entries wide (else 32)
@@ -870,7 +870,7 @@ VDF_SPRITES     = $0001                ; VDB_FLAGS: the sprites shown
 VDF_FULL        = $0002                ;   an entry's byte 3 bit 7 makes its sprite full resolution (SPRCTL's FULL)
 VIF_CARD        = $0001                ; VIN_FLAGS: the video card is up
 VIF_OPEN        = $0002                ;   a program holds the display (VIN_OWNER's)
-VFE_WIDE256     = $40                  ; (OODOS 2.15) VIN_FEATURES + 1, the video class's byte: bitmap 256's VCF_WIDE
+VFE_WIDE256     = $40                  ; (OODOS 2.14) VIN_FEATURES + 1, the video class's byte: bitmap 256's VCF_WIDE
 VFE_BANK        = $80                  ;   VSF_BANK surfaces (both the card's firmware 1.1 on)
 VOP_FILL        = $40                  ; VID_DRAW's operations, the card's opcodes: FILL,
 VOP_COPY        = $41                  ;   COPY,

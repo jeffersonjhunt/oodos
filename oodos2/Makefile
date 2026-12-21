@@ -10,7 +10,7 @@
 # MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS and CARDS, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (fonts/card.txt's fonts as PSF2, each family
-# in its folder with its licence and ABOUT.TXT: fonts/README.md), (2.15, oodos issue 186) /System/LOGO.SIX (the OO-2
+# in its folder with its licence and ABOUT.TXT: fonts/README.md), (2.14, oodos issue 186) /System/LOGO.SIX (the OO-2
 # plate the shell draws at the boot, card/logo.six: the livery's, all rights reserved, TRADEMARKS.md), /Demos, the
 # BASIC programs to try, and /NOTICE.TXT
 # (card/notice.txt: third-party components under their own licences, the rest the repository's; the owner,

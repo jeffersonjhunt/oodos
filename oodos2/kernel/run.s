@@ -993,7 +993,7 @@ run_name:
 
 ; sys_start: (the kernel's thread, never back) SYSTEM.OOF mounted as SYSTEM: (sys_mount), then (2.13, oodos issue 95)
 ; a shell run on each terminal (sy_go): terminal 0's, the main screen's, with SYSTEM:/System/Startup its command line
-; the first time, and COM1's in the last process record (its ID the last), (2.15, oodos issue 186) with -BOOT its
+; the first time, and COM1's in the last process record (its ID the last), (2.14, oodos issue 186) with -BOOT its
 ; command line the first time (the shell draws the boot's plates there, if its terminal draws sixel). A shell that ends is collected and run
 ; again (sy_end). A terminal whose shell can't be run, having said why (no file calls, no system volume, a shell the
 ; loader refuses, or one that faulted: PROPOSED, a shell that faults would fault again), is down (tr_dn): its keys the
@@ -1003,7 +1003,7 @@ run_name:
 sys_start:
         .a8
         .i16
-        lda     #$81                   ; (terminal 0's first run, and (2.15) COM1's)
+        lda     #$81                   ; (terminal 0's first run, and (2.14) COM1's)
         sta     sy_first
         ldx     #3 * K_TERMS - 1
 :       stz     tr_sh,x                ; (tr_sh, then tr_dn)
@@ -1224,7 +1224,7 @@ sy_go:
         bne     :+
         lda     #$80                   ; COM1's: the last record
         sta     rn_last
-        bit     sy_first               ; ((2.15, oodos issue 186) its first run: -BOOT its command line, for the
+        bit     sy_first               ; ((2.14, oodos issue 186) its first run: -BOOT its command line, for the
         bpl     :+                     ;   boot's plates: shell.c)
         A16
         lda     #.loword(s_c1boot)
@@ -1261,7 +1261,7 @@ sy_go:
         txa
         sta     tr_sh,y
         ply
-        cpy     #T_COM1                ; ((2.15) COM1's first run done)
+        cpy     #T_COM1                ; ((2.14) COM1's first run done)
         bne     :+
         A8
         lda     sy_first
@@ -1428,7 +1428,7 @@ sys_mount:
         rts
 
         .bss
-sy_first:       .res    1              ; bit 0: terminal 0's shell's first run, Startup its command line; bit 7: (2.15,
+sy_first:       .res    1              ; bit 0: terminal 0's shell's first run, Startup its command line; bit 7: (2.14,
                                        ;   oodos issue 186) COM1's, -BOOT its command line
 tr_sh:          .res    2 * K_TERMS    ; (2.13, oodos issue 95) each terminal's shell's record, 0 none
 tr_dn:          .res    K_TERMS        ;   bit 7: the terminal down, its shell not run (its keys the kernel's console's)
@@ -1441,7 +1441,7 @@ s_sysname:      .byte   "SYSTEM", 0
 s_sysroot:      .byte   "SYSTEM:/", 0
 s_shell:        .byte   "SYSTEM:/System/SHELL.816", 0
 s_startup:      .byte   "SYSTEM:/System/Startup", 0
-s_c1boot:       .byte   "-BOOT", 0             ; (2.15, oodos issue 186) COM1's shell's first command line
+s_c1boot:       .byte   "-BOOT", 0             ; (2.14, oodos issue 186) COM1's shell's first command line
 s_sysup:        .byte   "System: SYSTEM.OOF mounted as SYSTEM:", $0D, $0A, 0
 s_nofs:         .byte   "OODOS: no file calls (no OOFS.BIN): no system volume and no shell", $0D, $0A, 0
 s_nosys:        .byte   "OODOS: SYSTEM.OOF can't be mounted as SYSTEM:: error ", 0

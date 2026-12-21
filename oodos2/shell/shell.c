@@ -1130,7 +1130,7 @@ static void command(const char *s)
     run_prog(name, p, bg);
 }
 
-/* ---- the boot's plates (OOShell 19, OODOS 2.15, oodos issue 186; the owner's pick, option C, 2026-12-20, and the
+/* ---- the boot's plates (OOShell 19, OODOS 2.14, oodos issue 186; the owner's pick, option C, 2026-12-20, and the
  * shell's drawing, 2026-12-21) ----
  * Once at boot, after Startup and before the first prompt, the shell draws a row of OO-2 plates at the screen's top
  * left, one for each CPU OODOS brought up (OS_STATUS's cpus), 4 pixels apart, above the boot's text: the cursor kept

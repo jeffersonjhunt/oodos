@@ -156,7 +156,7 @@ TEST(the_banners_ram_and_cards_are_the_machines)
 // on the system area's image as the banks are laid out today, harmless to everything else the tests look at).
 // (2.14, oodos issue 171) The file's tail is FARRO's image, which the boot copies to bank 2 and then zeroes as BSS: so
 // bank 1 as the file has it up to that image, and FARRO in bank 2 as the image is. Fails too if: the copy is wrong or
-// short, or anything writes into FARRO. (2.15, oodos issue 13) FARCODE's image, the code in bank 2 (ooap.s), follows
+// short, or anything writes into FARRO. (2.14, oodos issue 13) FARCODE's image, the code in bank 2 (ooap.s), follows
 // FARRO's in the file and in bank 2, copied with it: the same holds for it.
 TEST(the_kernels_image_in_bank_1_is_as_the_file_has_it_after_the_boot)
 {

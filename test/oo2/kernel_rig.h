@@ -48,13 +48,13 @@ namespace oodos_rig
     const std::string LABELS = OODOS_BOOT_LBL;
 
     const std::string CALLED = "boot: BOOT.BIN at 010000, called\r\n"; // the ROM's last words before the call
-    /// The kernel's version as kernel.inc says it (test/oo2/CMakeLists.txt reads it): "2.15", and the banner's title
-    /// line, "OODOS 2.15 beta build 95" (" beta" while OS_DEV is 1), which VER says too.
+    /// The kernel's version as kernel.inc says it (test/oo2/CMakeLists.txt reads it): "2.14", and the banner's title
+    /// line, "OODOS 2.14 beta build 95" (" beta" while OS_DEV is 1), which VER says too.
     const std::string VERSION = std::to_string(OODOS_OS_MAJOR) + "." + std::to_string(OODOS_OS_MINOR);
     const std::string TITLE_LINE =
         std::string(OODOS_OS_TITLE) + (OODOS_OS_DEV ? " beta" : "") + " build " + std::to_string(OODOS_OS_BUILD);
     const std::string TITLE = TITLE_LINE + "\r\n";
-    /// (2.15, oodos issue 186) The banner's first line: the title line, then the CPUs OODOS brought up (one).
+    /// (2.14, oodos issue 186) The banner's first line: the title line, then the CPUs OODOS brought up (one).
     const std::string BANNER = TITLE_LINE + ", 1 CPU\r\n";
     /// The title before its build number: what a test looks for when the number doesn't matter.
     const std::string TITLE_START = TITLE_LINE.substr(0, TITLE_LINE.rfind(' ') + 1);
@@ -170,7 +170,7 @@ namespace oodos_rig
                 REQUIRE(false);
             }
         }
-        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it); (2.15) or another kit, `kit`.
+        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it); (2.14) or another kit, `kit`.
         explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media, const std::string &kit = KIT)
         {
             if (!rig.load_kit(kit) || !rig.insert_sd(std::move(media)) || !rig.add_labels(LABELS))

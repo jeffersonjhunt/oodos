@@ -132,7 +132,7 @@ anything.
 | 6 | `VLT_BITMAP640` | an I8 surface, at least 640 x 480 | | 640 x 480 |
 | 7 | `VLT_DIRECT640` | an RGB444 surface, at least 640 x 480 | | 640 x 480 |
 
-**Bitmap 256's WIDE** (from OODOS 2.15, on a card whose `VIN_FEATURES` video byte has `VFE_WIDE256`, the OO-2 video
+**Bitmap 256's WIDE** (from OODOS 2.14, on a card whose `VIN_FEATURES` video byte has `VFE_WIDE256`, the OO-2 video
 card's firmware 1.1): `VCF_WIDE` (`$08`, the bit that is `VCF_TILE16` on a tile layer) in a bitmap 256 layer's CONFIG
 shows 320 pixels across, each doubled, so a 320 x 200 or 320 x 240 picture at a byte a pixel fills the screen across;
 everything else is bitmap 256's. Without the feature the bit is ignored, as before. DOOM's screen, in one bank of the
@@ -219,7 +219,7 @@ contract:
   fits; a direct 640 screen (600 KB) doesn't, and is drawn by commands. `VID_MAP` with no room left is `E_APERTURE`:
   unmap a surface first. `VSF_MAPPABLE` places a surface where the aperture reaches from the start; the card moves
   another there at its first `VID_MAP`.
-- **One bank: `VSF_BANK`** (from OODOS 2.15, the video group's interface 5, on a card whose `VIN_FEATURES` video byte
+- **One bank: `VSF_BANK`** (from OODOS 2.14, the video group's interface 5, on a card whose `VIN_FEATURES` video byte
   has `VFE_BANK`, the OO-2 video card's firmware 1.1). A surface made with it is mapped at the start of a 64 KB bank of
   the aperture, `$F00000`, `$F10000` ... `$F70000`, whenever the program holds it, so one of 64 KB or less lies wholly
   in that bank and a C pointer reaches all of it by its own arithmetic. It implies `VSF_MAPPABLE`. `VID_MAP` keeps it

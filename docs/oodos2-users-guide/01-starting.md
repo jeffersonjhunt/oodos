@@ -29,7 +29,7 @@ USB card firmware 1.2: features $02 need a later OODOS
 
 The first is a later board: everything this OODOS uses is on it. The second is firmware with something new (its
 feature bits, `$02` here) that a later OODOS would offer; the card works without it. The OO-AP, the math card, is one
-of the cards OODOS knows from OODOS 2.15: fitted, it says nothing at the boot, and the programs that use it
+of the cards OODOS knows from OODOS 2.14: fitted, it says nothing at the boot, and the programs that use it
 find it there. Then:
 
 ```
@@ -37,7 +37,7 @@ System: SYSTEM.OOF mounted as SYSTEM:
 ```
 
 and it runs the shell, `SYSTEM:/System/SHELL.816`. The shell runs the lines of `SYSTEM:/System/Startup` first. From
-OODOS 2.15 it then draws a row of OO-2 plates at the screen's top left, one for each CPU OODOS started (the version
+OODOS 2.14 it then draws a row of OO-2 plates at the screen's top left, one for each CPU OODOS started (the version
 line, the boot's first, ends with how many: `, 1 CPU`), and moves the boot's lines down below them; `LOGO OFF` in the
 Startup file leaves them out ([`LOGO`](03-commands.md#sh-logo)). Then it shows its prompt:
 

@@ -1,4 +1,4 @@
-; aptreg.s: (OODOS 2.15, oodos issue 13) APT's timed register path, for test_oo2_ooap's measurement of a scalar
+; aptreg.s: (OODOS 2.14, oodos issue 13) APT's timed register path, for test_oo2_ooap's measurement of a scalar
 ; operation by registers: the operand's 4 bytes (MBF32) into OPBUF, the command into CMD, and STATUS read until BUSY
 ; clears, between the labels apt_t0 and apt_t1, where the test breaks and reads the machine's cycles.
 ;

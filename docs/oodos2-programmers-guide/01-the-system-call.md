@@ -60,7 +60,7 @@ changing.
 | `$12` | input: the USB card's keys, mouse and gamepads and the game port, as events ([chapter 7](07-devices.md#input)) | [`$1200 IN_OPEN`](03-function-reference.md#os-1200), [`$1201 IN_CLOSE`](03-function-reference.md#os-1201), [`$1202 IN_READ`](03-function-reference.md#os-1202), [`$1203 IN_FLUSH`](03-function-reference.md#os-1203), [`$1204 IN_STATUS`](03-function-reference.md#os-1204), [`$1205 IN_ENABLE`](03-function-reference.md#os-1205), [`$1206 IN_CONFIG`](03-function-reference.md#os-1206), [`$1207 IN_WAIT`](03-function-reference.md#os-1207) | 4 |
 | `$13` | timing: the clocks, a sleep, the VIA's timer 1 ([chapter 7](07-devices.md#timing)) | [`$1300 TM_OPEN`](03-function-reference.md#os-1300), [`$1301 TM_CLOSE`](03-function-reference.md#os-1301), [`$1302 TM_MS`](03-function-reference.md#os-1302), [`$1303 TM_TICKS`](03-function-reference.md#os-1303), [`$1304 TM_SLEEP`](03-function-reference.md#os-1304), [`$1305 TM_INFO`](03-function-reference.md#os-1305) | 1 |
 | `$14` | serial: COM2 ([chapter 7](07-devices.md#serial)) | [`$1400 SIO_OPEN`](03-function-reference.md#os-1400), [`$1401 SIO_CLOSE`](03-function-reference.md#os-1401), [`$1402 SIO_CONFIG`](03-function-reference.md#os-1402), [`$1403 SIO_READ`](03-function-reference.md#os-1403), [`$1404 SIO_WRITE`](03-function-reference.md#os-1404), [`$1405 SIO_STATUS`](03-function-reference.md#os-1405) | 1 |
-| `$15` | the OO-AP, OODOS 2.15 ([chapter 7](07-devices.md#the-oo-ap)) | [`$1500 AP_INFO`](03-function-reference.md#os-1500), [`$1501 AP_OPEN`](03-function-reference.md#os-1501), [`$1502 AP_CLOSE`](03-function-reference.md#os-1502) | 1 |
+| `$15` | the OO-AP, OODOS 2.14 ([chapter 7](07-devices.md#the-oo-ap)) | [`$1500 AP_INFO`](03-function-reference.md#os-1500), [`$1501 AP_OPEN`](03-function-reference.md#os-1501), [`$1502 AP_CLOSE`](03-function-reference.md#os-1502) | 1 |
 | `$16` on | reserved: no functions (`OS_VERSION`'s table stops at `$15`) | | |
 
 **A number with no function**, whether its group is unknown or its operation past the group's last, returns carry
@@ -117,7 +117,7 @@ no one has opened. The video group has 25, `E_APERTURE`, and maps the video card
 
 ## Versions
 
-[`$0000 OS_VERSION`](03-function-reference.md#os-0000) gives OODOS's version (2.15, say, with a build number, and a
+[`$0000 OS_VERSION`](03-function-reference.md#os-0000) gives OODOS's version (2.14, say, with a build number, and a
 flag that is set in a beta, a build of the next version made before its release, and clear in the release), the ROM BIOS's, the boot record's, and **each group's interface version**. A program that
 needs a function a later version added tests that group's version with **`>=`, never `=`**: an interface version
 only goes up, and a later OODOS keeps every earlier function. A group that isn't there has version 0. A device
