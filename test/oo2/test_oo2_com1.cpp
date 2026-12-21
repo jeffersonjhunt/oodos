@@ -4,8 +4,8 @@
  * "oodos-com1-fullscreen"): a terminal at COM1's far end, the host's model of one (vt_model.h), which reads what OODOS
  * sends and answers what it asks. EDIT opens, edits and saves a file there at 80 x 24 and at a larger size; the keys,
  * Alt, the function keys and the mouse come from the terminal's bytes; the far end's screen is put back however the
- * program ends; HELP and Basic's IDE open there too. The keys' decoder (dflat/port/oo2vt.c) is compiled for the host
- * as well and checked by itself.
+ * program ends; HELP and Basic's IDE open there too; (2.14, oodos issue 189) the program's name is the terminal's
+ * title. The keys' decoder (dflat/port/oo2vt.c) is compiled for the host as well and checked by itself.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Everything runs on the machine's time. The bytes a repaint and a keystroke send are said, a measurement, not a
@@ -595,6 +595,26 @@ TEST(ctrl_c_on_com1_is_a_key_for_the_program)
     m.rig.type(".");
     REQUIRE(m.until("keys: end\r\n"));
     REQUIRE(m.at_prompt());
+}
+
+// ---- the far end's title (2.14, oodos issue 189) -----------------------------------------------------------------
+
+// Guards the far end not told which program has COM1 (the apps' COM1 Terminal says it in its status bar), or told the
+// wrong one after: EDIT's name as the terminal's title (OSC 2) once it has the screen, the shell's once it gives it
+// back, and neither drawn on the screen.
+TEST(edit_on_com1_names_itself_in_the_terminals_title_and_the_shell_after)
+{
+    Far m(DFCARD);
+    edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
+    REQUIRE(m.wait([&] { return m.vt.title == "EDIT"; }));
+    CHECK(m.vt.unknown == 0);
+    m.keys(ALT_X);
+    REQUIRE(m.restored());
+    REQUIRE(m.at_prompt());
+    CHECK(m.wait([&] { return m.vt.title == "SHELL"; }));
+    if (m.vt.title != "SHELL")
+        std::printf("  the title after EDIT: \"%s\"\n", m.vt.title.c_str());
+    CHECK(m.vt.find("]2;") == m.vt.rows);
 }
 
 // ---- what a repaint and a keystroke cost -------------------------------------------------------------------------

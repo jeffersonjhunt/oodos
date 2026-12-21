@@ -6,7 +6,8 @@
 // shown or hidden (25) and its shape (SP q), the mouse's modes (1002, 1006), ESC 7 and ESC 8, (2.14) IL (L); and it answers the
 // size's ask (18 t), the cursor's place (6 n) and what it is (c), each as the test chooses, into `replies`, which the
 // test types back on COM1. What it doesn't know it counts in `unknown`, so a test can check that nothing was sent that
-// a terminal wouldn't take.
+// a terminal wouldn't take. (2.14, oodos issue 189) An xterm title, OSC 0 or 2 (ESC ] 2 ; text BEL or ST), is kept in
+// `title`, as a terminal shows it above its screen, never on it; any other string (APC, DCS, OSC) is taken and dropped.
 //
 // Copyright (c) 2026 Jefferson J. Hunt (MIT).
 #pragma once
@@ -38,6 +39,7 @@ namespace oodos_test
         int fg = 7, bg = 0, shape = 0;
         bool mouse_buttons = false, mouse_sgr = false; // modes 1002 and 1006
         std::string replies; // what the terminal answered, for the test to type back
+        std::string title; // (2.14, oodos issue 189) the last xterm title (OSC 0 or 2) it was sent
         unsigned long bytes = 0, unknown = 0; // what came in; sequences it didn't know
 
         VtModel(unsigned c = 80, unsigned r = 24) : cols(c), rows(r), main(c * r), alt(c * r) {}
@@ -95,6 +97,14 @@ namespace oodos_test
     private:
         enum class St { ground, esc, csi, str, str_esc, utf } st = St::ground;
         std::string seq; // a CSI's bytes after ESC [
+        char str_kind = 0; // the string being taken: '_', 'P' or ']'
+        std::string str; // an OSC's bytes, for a title
+
+        void str_end()
+        {
+            if (str_kind == ']' && (str.rfind("0;", 0) == 0 || str.rfind("2;", 0) == 0))
+                title = str.substr(2);
+        }
         uint32_t ucp = 0;
         unsigned uleft = 0;
 
@@ -211,7 +221,11 @@ namespace oodos_test
                     st = St::csi;
                 }
                 else if (b == '_' || b == 'P' || b == ']')
-                    st = St::str; // (APC, DCS, OSC: taken and dropped)
+                {
+                    st = St::str; // (APC, DCS, OSC: taken; (2.14) an OSC 0 or 2 kept as the title)
+                    str_kind = static_cast<char>(b);
+                    str.clear();
+                }
                 else if (b == '7')
                 {
                     saved_x = cx;
@@ -226,10 +240,17 @@ namespace oodos_test
                 if (b == 0x1B)
                     st = St::str_esc;
                 else if (b == 0x07)
+                {
                     st = St::ground;
+                    str_end();
+                }
+                else if (str_kind == ']' && str.size() < 256)
+                    str += static_cast<char>(b);
                 return;
             case St::str_esc:
                 st = b == '\\' ? St::ground : St::str;
+                if (st == St::ground)
+                    str_end();
                 return;
             case St::csi:
                 if (b >= 0x40 && b <= 0x7E)

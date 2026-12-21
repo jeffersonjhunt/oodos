@@ -19,6 +19,10 @@
 ;   - A program's end (TC_END, oscall.s's prog_end), however it ends: if it was the last to write cells on COM1, the far
 ;     end's screen given back (the mouse's reports off, the colours, the cursor and its shape reset, the first screen),
 ;     and the copy freed if it was made for it.
+;   - (2.14, oodos issue 189) The far end's title: when a program other than the last starts writing cells on COM1, its
+;     name goes first as an xterm title, ESC ] 2 ; NAME BEL (c1_tname: PR_NAME as the debug markers give it, term.s's
+;     dg_name); when it ends having the cells, its parent's (the shell's, for a program the shell ran), after the
+;     screen is given back. A terminal shows it in its window's title or status bar, or ignores it.
 ;
 ; Nothing here is COM1's own but the ring and the key queue it reads and writes: a Telnet terminal (oodos issue 98)
 ; would take the same translation.
@@ -29,6 +33,7 @@
 C1_OB           = 256                  ; c1_ob's room: the bytes made before they go to the ring
 C1_ASKMS        = 250                  ; the ask's longest wait, in TM_MS's milliseconds
 C1_POLL         = 4                    ;   and how often it looks at the key queue meanwhile
+C1_NAME         = 8                    ; (2.14, oodos issue 189) a title's name's characters at most: term.s's DG_NAME's
 B1              = $010000              ; the kernel's bank: its process records (K_CUR's), by long addressing
 
 ; KCALL: as term.s's.
@@ -57,6 +62,9 @@ f_beg:          .res    2              ;   the ESC P's place in the line (0: in 
 f_b:            .res    1              ;   the byte looked at
 f_n:            .res    2              ;   the line's bytes
 c1_who:         .res    1              ; the ID of the program that last wrote cells on COM1, 0 none
+c1_tpend:       .res    1              ; (2.14, oodos issue 189) bit 7: c1_who changed, its title not yet sent
+c1_tn:          .res    1              ;   c1_tname's characters left
+c1_tb:          .res    4 + C1_NAME + 2 ;  the title, ESC ] 2 ; NAME BEL, 0-ended
 c1_own:         .res    1              ; the ID the copy was last used for, 0 none
 c1_cpg:         .res    2              ; the copy: its first page,
 c1_cn:          .res    2              ;   its pages, 0 none
@@ -774,8 +782,12 @@ c1_cells:
         stx     c1_on
         stz     c1_stop
         jsr     c1_me
+        cmp     c1_who                 ; ((2.14, oodos issue 189) another program's cells: its title due, sent before
+        beq     :+                     ;   its first cells that go)
         sta     c1_who
-        lda     #$80                   ; (2.14, oodos issue 169) the debug channel's lines on COM1 inside the APC string
+        lda     #$80
+        sta     c1_tpend
+:       lda     #$80                   ; (2.14, oodos issue 169) the debug channel's lines on COM1 inside the APC string
         tsb     dg_c1fs                ;   while a program's cells are COM1's (term.s's dg_c1fs; cleared by c1_end)
         A16
         ldy     #CCB_COL
@@ -836,7 +848,7 @@ c1_cells:
         bcs     :+
         sta     c1_w
 :       lda     c1_w
-        beq     @ret16
+        jeq     @ret16
         lda     c1_cpg                 ; the copy's row: its start + row x pitch + column x 2
         xba
         and     #$FF00
@@ -859,6 +871,18 @@ c1_cells:
         clc
         adc     c1_cp
         sta     c1_cp
+        A8
+        bit     c1_tpend               ; ((2.14, oodos issue 189) the title, if due: ahead of the cells, in c1_ob)
+        bpl     :+
+        stz     c1_tpend
+        A16
+        lda     f:K_CUR
+        tax
+        A8
+        jsr     c1_tname
+        ldx     #.loword(c1_tb)
+        jsr     c1_str
+:       A16
         lda     #$FFFF                 ; the far end's cursor and colours unknown: what a program writes itself between
         sta     c1_fa                  ;   isn't known here
         A8
@@ -1314,6 +1338,80 @@ c1_mem:
 @ok:    clc
         rts
 
+; c1_spin: (2.14, oodos issue 189: c1_end's loop made a routine) the 0-ended string at X (this bank) into COM1's
+; ring byte by byte as room comes, never asleep (a program is ending). A8 XY16; A, X and Y changed.
+c1_spin:
+        .a8
+        txy
+@byte:  lda     a:0,y
+        beq     @ret
+:       php
+        sei
+        A16
+        lda     #C1_RING
+        clc
+        adc     f:c1_tail
+        sec
+        sbc     f:c1_head
+        bne     :+
+        A8
+        plp                            ; (full: the handler empties it, interrupts on)
+        bra     :-
+:       .a16
+        lda     f:c1_head
+        and     #C1_RING - 1
+        tax
+        lda     f:c1_head
+        inc     a
+        sta     f:c1_head
+        A8
+        lda     a:0,y
+        sta     f:c1_rb,x
+        lda     f:c1_ier
+        ora     #UART_IER_THRE
+        sta     f:c1_ier
+        sta     f:COM1 + UART_IER
+        plp
+        iny
+        bra     @byte
+@ret:   rts
+
+; c1_tname: (2.14, oodos issue 189) c1_tb made the title of the process whose record is X (bank 1's): ESC ] 2 ; its
+; PR_NAME to its first '.', at most C1_NAME characters, each that isn't a character from ! to ~, or is a ;, as _ (as
+; term.s's dg_name gives a debug marker's name, so the two agree), then BEL, 0-ended. A8 XY16; A, X and Y changed.
+c1_tname:
+        .a8
+        ldy     #0
+:       lda     s_title,y
+        sta     c1_tb,y
+        iny
+        cpy     #4
+        bcc     :-
+        lda     #C1_NAME
+        sta     c1_tn
+@c:     lda     f:B1 + PR_NAME,x
+        beq     @end
+        cmp     #'.'
+        beq     @end
+        cmp     #'!'
+        bcc     @sub
+        cmp     #'~' + 1
+        bcs     @sub
+        cmp     #';'
+        bne     @keep
+@sub:   lda     #'_'
+@keep:  sta     c1_tb,y
+        iny
+        inx
+        dec     c1_tn
+        bne     @c
+@end:   lda     #$07
+        sta     c1_tb,y
+        lda     #0
+        sta     c1_tb + 1,y
+        rts
+        .assert C1_NAME < 16, error, "c1_tname: within PR_NAME's 16 bytes"
+
 ; --- a program's end (TC_END) ---------------------------------------------------------------------------------------
 
 ; c1_end: K_PROG, ending: if it wrote the cells COM1 shows, s_reset to the far end (byte by byte as room comes, never
@@ -1331,42 +1429,34 @@ c1_end:
         cmp     c1_who
         bne     @own
         stz     c1_who
+        stz     c1_tpend
         lda     #$80
         trb     dg_c1fs                ; ((2.14, oodos issue 169) the debug channel's lines on COM1 plain again)
         sta     c1_inv
-        ldy     #0
-@byte:  lda     s_reset,y
-        beq     @own
-:       php
-        sei
-        A16
-        lda     #C1_RING
-        clc
-        adc     f:c1_tail
-        sec
-        sbc     f:c1_head
-        bne     :+
-        A8
-        plp                            ; (full: the handler empties it, interrupts on)
-        bra     :-
-:       .a16
-        lda     f:c1_head
-        and     #C1_RING - 1
+        ldx     #.loword(s_reset)
+        jsr     c1_spin
+        A16                            ; ((2.14, oodos issue 189) then its parent's title: what COM1 goes back to,
+        lda     f:K_PROG               ;   the shell for a program it ran; none for a program of OODOS's own)
         tax
-        inc     a
-        lda     f:c1_head
-        inc     a
-        sta     f:c1_head
         A8
-        lda     s_reset,y
-        sta     f:c1_rb,x
-        lda     f:c1_ier
-        ora     #UART_IER_THRE
-        sta     f:c1_ier
-        sta     f:COM1 + UART_IER
-        plp
-        iny
-        bra     @byte
+        lda     f:B1 + PR_PARENT,x
+        cmp     #OWN_KERNEL + 1
+        bcc     @own
+        A16
+        and     #$00FF
+        tay
+        ldx     #.loword(k_procs)      ; (its record: ID n is the nth, as sched.s's k_rec finds it)
+:       dey
+        beq     :+
+        txa
+        clc
+        adc     #PR_SIZE
+        tax
+        bra     :-
+:       A8
+        jsr     c1_tname
+        ldx     #.loword(c1_tb)
+        jsr     c1_spin
 @own:   lda     c1_t
         cmp     c1_own
         bne     @ret
@@ -1395,6 +1485,7 @@ s_probe:        .byte   $1B, "[18t", $1B, "7", $1B, "[999;999H", $1B, "[6n", $1B
 ; screen.
 s_reset:        .byte   $1B, "[?1006l", $1B, "[?1002l", $1B, "[0m", $1B, "[0 q", $1B, "[?25h", $1B, "[?1049l", 0
 s_el:           .byte   $1B, "[K", 0
+s_title:        .byte   $1B, "]2;"    ; (2.14, oodos issue 189) an xterm title's start (c1_tname's 4 bytes)
 pc_ansi:        .byte   "04261537"     ; the PC's colours 0-7 as ANSI's (1 blue in the PC's, red in ANSI's)
 ; Code page 437's $00-$1F and $7F-$FF, in that order (161 entries): each as UTF-8 (3 bytes, 0s after a shorter one),
 ; and as the nearest ASCII (a frame's lines + - |, shades and blocks #, arrows < > ^ v, a letter without its accent).

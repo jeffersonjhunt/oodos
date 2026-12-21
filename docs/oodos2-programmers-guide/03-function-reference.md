@@ -1069,6 +1069,13 @@ rectangle waits for room there, asleep. After an ask, every cell is sent again. 
 there ends, however it ends, OODOS sends `ESC [ ? 1006 l ESC [ ? 1002 l ESC [ 0 m ESC [ 0 SP q ESC [ ? 25 h
 ESC [ ? 1049 l`: the mouse's reports off, the colours, the cursor shown in its own shape, the first screen.
 
+The far end is told which program has COM1 (from OODOS 2.14, oodos#189) by an xterm title, `ESC ] 2 ; NAME BEL`:
+before the first cells of a program other than the one that last wrote cells there, its name; and when the program
+that wrote them ends, after the screen is given back, its parent's (the shell's, for a program the shell ran; none
+for one OODOS ran itself). NAME is the program's name as `PROC_LIST` gives it, to its first `.`, at most 8 characters,
+each that isn't a character from `!` to `~`, or is a `;`, as `_`: as the debug channel's markers name it. A terminal
+shows it as its window's title, or ignores it.
+
 #### C
 
 `unsigned con_cells(const struct con_cells *b)`: 0, or the error.
