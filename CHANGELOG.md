@@ -5,6 +5,8 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A sample picture on the card**: `PICTURE.SIX` in the card's top folder, the OO-2's plate as a 128×128 sixel image,
+  so `TYPE PICTURE.SIX` shows a picture on a fresh card. The kernel's build is 91.
 - **Debug lines name their program, and COM1 hears the setting** (oodos#182): each debug line's hidden marker on COM1
   and COM2 carries the program's name beside its process ID, `ESC _ d ; L ; pid ; name ESC \` (the name without its
   extension, 8 characters at most), and COM1 gets a hidden setting marker, `ESC _ s ; dest ; L ESC \`, as OODOS
