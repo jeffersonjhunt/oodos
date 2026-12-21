@@ -226,7 +226,8 @@ and errors; terminal 1 is the main screen's terminal of before, the one OODOS st
 **The console group's interface 10, from 2.14** (an addition: oodos#159, the design the owner accepted on 2026-12-19,
 the oocs wiki's "oodos-com1-fullscreen"). A full-screen program runs on COM1's terminal: [`CON_CELLS`](oodos2-programmers-guide/03-function-reference.md#os-010b)
 there sends the cells to the terminal at the other end as escape codes, only those that differ from what it was sent
-before, and the far end's screen is put back when the program that wrote them ends. [`CON_SIZE`](oodos2-programmers-guide/03-function-reference.md#os-0109)'s
+before, and the far end's screen is put back when the program that wrote them ends; the far end is told the
+program's name as an xterm title (`ESC ] 2 ; NAME BEL`), and its parent's when it ends (oodos#189). [`CON_SIZE`](oodos2-programmers-guide/03-function-reference.md#os-0109)'s
 block grows at its end by `CSB_FLAGS` (`CSB_SIZE` 12): in, `CSF_ASK`, the remote terminal asked its size first (250 ms
 of `TM_MS` at most, its answers taken out of the keys); out, `CSF_REMOTE`, `CSF_UTF8`, `CSF_SIXEL` and
 `CSF_ANSWERED`. **What stays:** every call on the main screen; a 10-byte `CON_SIZE` block filled as before; COM1's

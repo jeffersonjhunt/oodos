@@ -60,7 +60,9 @@ function keys work as on the USB keyboard, and so does the mouse, where the term
 that shows UTF-8 gets the frames' lines and the other characters as they are on the screen; another gets them in
 plain ASCII (`+ - |`). On a line at 19,200 baud a whole screen takes about a second and a half to draw; a key typed
 changes only what it changes. `MODE` on COM1 asks the terminal and says its size. When the program ends, however it
-ends, the terminal's screen is as it was before.
+ends, the terminal's screen is as it was before. The terminal is told the program's name (`EDIT`) as its title, and
+the shell's (`SHELL`) when the program ends: most show it in the window's title bar, and the Mac app's and the web
+page's COM1 Terminal in its status bar.
 
 ### Terminals
 
