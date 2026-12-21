@@ -5,6 +5,14 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Debug lines name their program, and COM1 hears the setting** (oodos#182): each debug line's hidden marker on COM1
+  and COM2 carries the program's name beside its process ID, `ESC _ d ; L ; pid ; name ESC \` (the name without its
+  extension, 8 characters at most), and COM1 gets a hidden setting marker, `ESC _ s ; dest ; L ESC \`, as OODOS
+  starts and each time `DEBUG` sets where the lines go or the level, so the emulator's Debug window can show each
+  line's program and the setting in its footer. Nothing changes on a plain terminal. A fix to 2.14's debug channel
+  with it: a debug line could land inside one of COM1's own lines, as a line went into COM1's ring a byte at a time;
+  a line now goes in whole. Part of the debug group's interface 1 ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)).
+  The kernel's build is 89.
 - **No Caps Lock anywhere** (oodos#183): on the USB card's firmware 1.2 (kit `oo2/0.14`) the card keeps no Caps Lock,
   and neither does OODOS: letters come as typed, capitals with Shift, and Caps Lock is the keyboard's own key. The
   guides no longer say Caps Lock starts on, and `CARDS` shows the card's firmware 1.2 with no features. For programs

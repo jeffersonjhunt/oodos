@@ -138,8 +138,19 @@ namespace
         }
         std::string wait_com1(const std::string &prompt, unsigned limit_ms)
         {
-            const bool got = rig.wait_for("\r\n" + prompt, ms(limit_ms));
-            out += rig.take_output();
+            // (2.14, oodos#182) COM1 read as a terminal shows it (kernel_rig.h's com1_text: the debug channel's
+            // markers hidden), so not by the test API's wait_for, which matches its raw bytes: what comes from now on
+            // into `out`, the machine run 16 ms at a time until the prompt is in it.
+            const std::string want = "\r\n" + prompt;
+            const size_t from = out.size();
+            bool got = false;
+            for (unsigned t = 0;; t += 16)
+            {
+                out += com1_text(rig.take_output());
+                if ((got = out.find(want, from) != std::string::npos) || t >= limit_ms)
+                    break;
+                rig.run_for(ms(16));
+            }
             if (!got)
                 std::printf("  no prompt \"%s\" in:\n%s\n", prompt.c_str(), out.c_str());
             REQUIRE(got);
@@ -1051,11 +1062,7 @@ TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
     // The kernel's last line, then the ROM from its start: its boot record called again, the kernel's banner, the
     // Startup, the prompt.
     REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
-    const bool back = m.rig.wait_for("\r\n" + ROOT, ms(60000));
-    m.out += m.rig.take_output();
-    if (!back)
-        std::printf("  no prompt after REBOOT:\n%s\n", m.out.c_str());
-    REQUIRE(back);
+    m.wait_com1(ROOT, 60000); // ((2.14, oodos#182) COM1 as a terminal shows it)
     CHECK(in_order(m.out, {"OODOS: to the ROM's cold boot\r\n", CALLED, TITLE, "System: SYSTEM.OOF mounted as SYSTEM:\r\n",
                            ROOT}));
     // ((2.13, oodos#95) Startup, the main screen's shell's, on the screen.)

@@ -610,8 +610,10 @@ FHB_SIZE        = 42
 
 ; --- group $06, debug: levels, values and the block (os.h's, byte for byte; OODOS 2.14, the debug channel) --------
 ; A line is at most DBG_LINE characters (a longer one is cut, its last kept character made ~). On COM1 and COM2 it
-; is marked, ESC _ d ; L ; ID ESC \ (L its level's letter, ID the writer's process ID), then its letter and a space,
-; its level's colour, the text and CR LF; in a file, its letter, a space, the text and CR LF, with no escape codes.
+; is marked, ESC _ d ; L ; ID ; NAME ESC \ (L its level's letter, ID the writer's process ID, NAME its name, 8
+; characters at most, the extension left out), then its letter and a space, its level's colour, the text and CR LF;
+; in a file, its letter, a space, the text and CR LF, with no escape codes. COM1 also gets the setting, ESC _ s ; DEST
+; ; L ESC \ (DEST OFF, COM1, COM2 or FILE), at the start and each time it is set.
 DBG_ERROR       = 1                    ; the levels: E, red
 DBG_WARN        = 2                    ;   W, yellow
 DBG_INFO        = 3                    ;   I, the terminal's own colour (the level sent with nothing set)

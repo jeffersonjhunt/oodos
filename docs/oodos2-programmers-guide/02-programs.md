@@ -259,8 +259,11 @@ it is a line each.
 
 On COM1 each line comes as the level's letter and the text, coloured by its level (errors red, warnings yellow, debug
 cyan, trace dim), on a line of its own between the shell's, never inside one. Before it, invisible on a terminal,
-is a marker with its level and the program's process ID, `ESC _ d ; L ; pid ESC \`, by which the emulator's Debug
-pane takes the debug lines out of COM1's. In a file each line is the letter, a space and the text, nothing else.
+is a marker with its level, the program's process ID and its name, `ESC _ d ; L ; pid ; name ESC \`, by which the
+emulator's Debug window takes the debug lines out of COM1's and shows which program sent each. COM1 also gets the
+setting, `ESC _ s ; dest ; L ESC \`, as OODOS starts and each time `DEBUG` sets it, so the Debug window can show it
+([the function reference](03-function-reference.md#group-06-debug) has both formats). In a file each line is the
+letter, a space and the text, nothing else.
 
 **Debug lines never slow the program.** They wait in a ring of 2 KB for their place, and one that doesn't fit is
 dropped and counted: COM1 sends about 1,900 bytes a second, so a program that writes trace lines in a loop loses some,

@@ -5,9 +5,12 @@
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Booted to COM1's shell from progcard.img (DBGT.816, the test program, and the volumes in its FAT root), or
- * dbgcard.img, whose Startup is DEBUG COM1 TRACE. A debug line on COM1 is the marker ESC _ d ; L ; pid ESC \, then
- * "L " (its level's letter), the level's colour, the text, ESC [ 0 m (none for I, which sets no colour) and CR LF.
- * The rig's `out` is COM1's, the shell's lines and the debug lines both: a debug line is found by its marker. Every
+ * dbgcard.img, whose Startup is DEBUG COM1 TRACE. A debug line on COM1 is the marker ESC _ d ; L ; pid ; name ESC \
+ * (oodos issue 182: the program's name), then "L " (its level's letter), the level's colour, the text, ESC [ 0 m (none
+ * for I, which sets no colour) and CR LF. The setting marker, ESC _ s ; dest ; L ESC \, comes on COM1 at the start and
+ * each time DEBUG sets something.
+ * The rig's `out` is COM1's raw bytes (com1_raw), the shell's lines and the debug lines both: a debug line is found
+ * by its marker. Every
  * count a test holds to is the test's own (the lines it asked for), never a size of the kernel's.
  */
 
@@ -33,7 +36,11 @@ namespace
 
     struct Shell : Boot
     {
-        explicit Shell(const std::string &card = PROGCARD) : Boot(card_media(card)) { REQUIRE(prompt(*this)); }
+        explicit Shell(const std::string &card = PROGCARD) : Boot(card_media(card))
+        {
+            com1_raw = true; // (oodos#182) COM1's bytes as they came: the markers are what these tests read
+            REQUIRE(prompt(*this));
+        }
 
         /// `line` at COM1's prompt, and until its prompt comes back; what came in `out`.
         void run(const std::string &line)
@@ -100,9 +107,12 @@ namespace
         }
     };
 
-    /// A debug line on COM1 as the kernel sends it: marker, letter, colour, text, reset, CR LF.
-    std::string line(char letter, unsigned id, const std::string &text)
+    /// A debug line on COM1 as the kernel sends it: marker (with the program's name: DBGT's, or OODOS's own for its
+    /// warning, process 1), letter, colour, text, reset, CR LF.
+    std::string line(char letter, unsigned id, const std::string &text, std::string name = "")
     {
+        if (name.empty())
+            name = id == 1 ? "OODOS" : "DBGT";
         std::string colour, reset = SGR0;
         switch (letter)
         {
@@ -112,7 +122,21 @@ namespace
         case 'T': colour = ESC + "[2m"; break;
         default: reset = ""; break; // I: no colour set, none to undo
         }
-        return ESC + "_d;" + letter + ";" + std::to_string(id) + ST + letter + " " + colour + text + reset + "\r\n";
+        return ESC + "_d;" + letter + ";" + std::to_string(id) + ";" + name + ST + letter + " " + colour + text + reset +
+               "\r\n";
+    }
+
+    /// The setting markers in `s` (COM1's), each as "dest;L".
+    std::vector<std::string> settings(const std::string &s)
+    {
+        std::vector<std::string> v;
+        for (size_t i = s.find(ESC + "_s;"); i != std::string::npos; i = s.find(ESC + "_s;", i + 1))
+        {
+            const size_t e = s.find(ST, i);
+            REQUIRE(e != std::string::npos);
+            v.push_back(s.substr(i + 4, e - i - 4));
+        }
+        return v;
     }
 
     bool has(const std::string &s, const std::string &t) { return s.find(t) != std::string::npos; }
@@ -233,6 +257,22 @@ TEST(a_string_of_several_lines_is_a_line_each_and_a_long_one_is_cut)
     CHECK(d[0] == line('I', m.id(), text + "~"));
 }
 
+// (oodos issue 182) A dbg_printf line's marker names its program: its file's name, the extension left out, cut to 8.
+TEST(a_dbg_printf_line_is_marked_with_its_programs_name)
+{
+    Shell m;
+    m.run("MOUNT WORK: WORK.IMG");
+    m.run("COPY SYSTEM:/System/Commands/DBGT.816 WORK:/DEBUGTESTER.816");
+    m.run("DEBUG DEBUG");
+    command(m, "WORK:/DEBUGTESTER printf");
+    REQUIRE(m.until("dbgt: done\r\n", 60000));
+    REQUIRE(prompt(m));
+    m.settle();
+    const std::vector<std::string> d = debug_lines(m.out);
+    REQUIRE(d.size() == 1);
+    CHECK(d[0] == line('D', m.id(), "pf 42 x", "DEBUGTES"));
+}
+
 // ---- drop and count --------------------------------------------------------------------------------------------------
 
 // Trace lines in a loop with no wait, then one more: every line whole, in order; before the first line after each run
@@ -335,8 +375,8 @@ TEST(while_com1_is_full_screen_a_line_goes_inside_the_apc_string)
     const unsigned id = m.dbgt("cells");
     REQUIRE(has(m.out, "dbgt: cells=0\r\n"));
     // Its escape codes taken out, the tab kept (a character an APC string may hold): nothing a terminal acts on.
-    CHECK(has(m.out, ESC + "_d;I;" + std::to_string(id) + ";pink plain" + ST));
-    CHECK(has(m.out, ESC + "_d;W;" + std::to_string(id) + ";tab\there" + ST));
+    CHECK(has(m.out, ESC + "_d;I;" + std::to_string(id) + ";DBGT;pink plain" + ST));
+    CHECK(has(m.out, ESC + "_d;W;" + std::to_string(id) + ";DBGT;tab\there" + ST));
     CHECK(!has(m.out, ST + "I "));
     m.dbgt("multi");
     CHECK(has(m.out, line('I', m.id(), "m1")));
@@ -414,6 +454,35 @@ TEST(debug_com2_sends_the_lines_there_and_holds_com2_until_off)
     m.run("DEBUG OFF");
     m.dbgt("sio");
     CHECK(m.said("dbgt: sio=") == "0");
+}
+
+// ---- the setting marker (oodos issue 182) ----------------------------------------------------------------------------
+
+// DEBUG COM1 TRACE says the setting on COM1, unseen by a terminal: ESC _ s ; COM1 ; T ESC \. DEBUG alone, which only
+// asks, says none.
+TEST(debug_com1_trace_sends_a_setting_marker)
+{
+    Shell m;
+    m.run("DEBUG COM1 TRACE");
+    CHECK(settings(m.out) == std::vector<std::string>{"COM1;T"});
+    m.run("DEBUG");
+    CHECK(settings(m.out).empty());
+}
+
+// At the start, before anything sets it, COM1 gets the setting there is: COM1 at info. With Startup's DEBUG COM1
+// TRACE, the last marker is TRACE's, so a Debug window reading them in order ends with the setting of now.
+TEST(the_start_sends_the_setting_marker)
+{
+    {
+        Shell m;
+        CHECK(settings(m.out) == std::vector<std::string>{"COM1;I"});
+    }
+    Shell m(DBGCARD);
+    REQUIRE(screen_ready(m)); // (Startup done)
+    m.idle(200);
+    const std::vector<std::string> v = settings(m.out); // (COM1's, from the start)
+    REQUIRE(!v.empty());
+    CHECK(v.back() == "COM1;T");
 }
 
 // ---- Startup ---------------------------------------------------------------------------------------------------------

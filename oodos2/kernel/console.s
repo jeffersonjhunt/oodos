@@ -116,6 +116,7 @@ c_bel:          .res    1              ; a console write's line's bells counted 
 c_skip:         .res    1              ; (2.13, oodos issues 132 and 95) bit 7: only the bytes TERM.BIN flagged (t_c1x)
 c_leave:        .res    1              ; not 0: OODOS is leaving for the ROM (oscall.s's k_leave, k_reboot): polled
 cw_n:           .res    2              ; a console write's line: its characters (worked out again after each wait)
+cw_h:           .res    2              ; (2.14, oodos issue 182) cw_com's: COM1's ring's head as the line is put
 cw_t:           .res    2              ; (2.13) the writer's terminal (cw_lk: worked out again after each wait)
 cf_rw:          .res    RWB_SIZE       ; (P8) a stream's FS_READ's or FSK_STREAM's block, and
 cf_b:           .res    1              ;   the byte read: under the file lock
@@ -153,6 +154,9 @@ cz_ans:         .res    CSB_SIZE       ; CON_SIZE's answer, before it is copied 
         .segment "FARBSS": far
 c1_rb:          .res    C1_RING        ; (P6b) COM1's transmit ring
 dr_rb:          .res    DR_RING        ; (2.14, oodos issue 169) the debug ring
+ds_left:        .res    2              ; (2.14, oodos issue 182) DEBUG's setting marker: its bytes not yet sent (c1_fill),
+ds_b:           .res    DS_MAX         ;   and they, last first (TERM.BIN's dg_smark)
+        .assert DS_MAX <= UART_FIFO, error, "ds_b: a setting marker goes in one pass of c1_fill"
         .assert (DR_RING & (DR_RING - 1)) = 0, error, "dr_rb: a power of 2"
         .assert (C1_RING & (C1_RING - 1)) = 0 && C1_FG < C1_RING && CW_LINE <= C1_RING - C1_FG, error, "c1_rb: sizes"
 
@@ -504,6 +508,8 @@ c1_drain:
 ; c1_fill: (P6b) THR empty: up to UART_FIFO bytes of COM1's ring into it; (2.14, oodos issue 169) once it is empty,
 ; the debug ring's lines for COM1 (dr_to), each sent whole once begun (dr_left), so COM1's own lines and the debug
 ; lines never cut into each other, its CR LF at the front (TERM.BIN's) left out if COM1 is at a line's start already.
+; (2.14, oodos issue 182) Before a debug line, DEBUG's setting marker if one waits (ds_left), whole, in a pass of its
+; own (THR's FIFO all its), so TERM.BIN may put a new one in its place at any time; c1_last isn't changed by it.
 ; Carry set: nothing more to send. Interrupts off. A and X changed; Y kept.
 c1_fill:
         .a8
@@ -529,7 +535,9 @@ c1_fill:
 @dbg:   dec     dr_left
         jsr     dr_byte
         bra     @put
-@dnew:  lda     dr_tail                ; (A16) a debug line for COM1 begun, if one waits
+@dnew:  lda     f:ds_left              ; (A16) ((2.14, oodos issue 182) the setting marker first, if one waits)
+        bne     @set
+        lda     dr_tail                ; a debug line for COM1 begun, if one waits
         cmp     dr_head
         A8
         beq     @none
@@ -559,6 +567,20 @@ c1_fill:
 @none:  sec
 @ret:   ply
         rts
+@set:   .a16
+        cpy     #UART_FIFO             ; (A16, A its bytes) THR's FIFO all its: sent, last byte of ds_b first
+        bne     @more                  ;   (some of COM1's ring's went in this pass: the next)
+        tax
+        lda     #0
+        sta     f:ds_left
+        A8
+:       lda     f:ds_b - 1,x
+        sta     f:COM1 + UART_THR
+        dex
+        bne     :-
+@more:  A8
+        clc
+        bra     @ret
 
 ; dr_byte: (2.14) A the debug ring's next byte, taken. A8 XY16; X changed.
 dr_byte:
@@ -1123,9 +1145,59 @@ cw_copy:
 
 ; cw_com: (2.13, oodos issues 132 and 95) cw_copy's line to COM1's ring: every byte, or with c_skip only those TERM.BIN
 ; flagged (t_c1x). A8 XY16. A, X and Y changed.
+; (2.14, oodos issue 182: a fix to the debug channel) The queued way, with room for the line: its bytes put past the
+; ring's head and the head moved once, at the end, so the line is in the ring whole when COM1's handler first sees
+; it: c1_fill, which starts a waiting debug line when the ring is empty, never finds it empty part way through the
+; line. (A byte at a time, the handler could empty the ring between two bytes and put a debug line there.) Without
+; the room (a screen line's ESC _ bytes, whose room isn't kept), or the polled way, a byte at a time as before.
 cw_com:
         .a8
+        jsr     c_canq
+        bcc     @slow
+        A16
+        jsr     c1_free
+        cmp     cw_n
+        A8
+        bcc     @slow
+        A16
+        lda     c1_head
+        sta     cw_h
+        A8
         ldy     #0
+@q:     cpy     cw_n
+        bcs     @pub
+        bit     c_skip
+        bpl     :+
+        tyx
+        lda     f:t_c1x,x
+        bpl     @qn
+:       A16
+        lda     cw_h
+        and     #C1_RING - 1
+        tax
+        inc     cw_h
+        A8
+        lda     [cw_p],y
+        sta     f:c1_rb,x
+@qn:    iny
+        bra     @q
+@pub:   A16                            ; (none put, as for a screen line with no ESC _ string: nothing to do)
+        lda     cw_h
+        cmp     c1_head
+        A8
+        beq     @ret
+        ILOCK   com1                   ; the line in the ring, whole; THR-empty's interrupt on
+        A16
+        lda     cw_h
+        sta     c1_head
+        A8
+        lda     c1_ier
+        ora     #UART_IER_THRE
+        sta     c1_ier
+        sta     f:COM1 + UART_IER
+        IUNLOCK com1
+        rts
+@slow:  ldy     #0
 @one:   cpy     cw_n
         bcs     @ret
         bit     c_skip
