@@ -500,7 +500,9 @@ x_pct:
 
 ; x_six: A (8 bits) a sixel's six bits, drawn x_rep times from column x_x in the band's colour (the band surface's
 ; pixels, through the aperture), as far as the band's room (x_w); x_x on by x_rep, x_rep 1 again. A8 XY16; A, X and Y
-; changed.
+; changed. (oodos issue 195) A whole repeat at once: the columns it draws (x_u, those before the room's end) counted
+; first, then each set bit one store loop across them; an empty sixel draws nothing and only moves the column on. As
+; far as the sixels reached (x_xm) counts the empty columns too, as before.
 x_six:
         .a8
         sta     x_bits
@@ -510,7 +512,25 @@ x_six:
         lda     #1
         sta     x_rep
         bit     x_go - 1               ; (x_go's bit 7, in the high byte)
-        bpl     @skip
+        bpl     @on
+        lda     x_w                    ; the columns drawn: the repeat, as far as the band's room
+        sec
+        sbc     x_x
+        beq     @on
+        bcc     @on                    ; (past the band's room: counted, not drawn)
+        cmp     x_t
+        bcc     :+
+        lda     x_t
+:       sta     x_u
+        clc
+        adc     x_x                    ; as far as the sixels reached
+        cmp     x_xm
+        bcc     :+
+        sta     x_xm
+:       lda     x_bits
+        and     #$00FF
+        beq     @on                    ; (an empty sixel: nothing drawn)
+        sta     x_v                    ; (the bits not yet drawn)
         lda     x_x                    ; the pointer: the band's address plus 2 a column
         asl     a
         clc
@@ -521,40 +541,24 @@ x_six:
         adc     #0
         sta     vd_ap + 2
         A16
-@col:   lda     x_x
-        cmp     x_w
-        bcs     @skip                  ; (past the band's room: counted, not drawn)
-        ldx     #0
-        lda     x_bits
-@bit:   lsr     a
-        bcc     :+
-        pha
-        ldy     x_ro,x                 ; (X 2 a line: the line's offset in the band)
+        ldx     #0                     ; (X 2 a line: the line's offset in the band)
+@bit:   lsr     x_v
+        bcc     @nx
+        phx
+        ldy     x_ro,x
         lda     x_col
-        sta     [vd_ap],y
-        pla
-:       inx
+        ldx     x_u
+:       sta     [vd_ap],y
+        iny
+        iny
+        dex
+        bne     :-
+        plx
+@nx:    inx
         inx
-        cpx     #X_BAND * 2
-        bcc     @bit
-        inc     x_x
-        lda     vd_ap
-        clc
-        adc     #2
-        sta     vd_ap
-        bcc     :+
-        A8
-        inc     vd_ap + 2
-        A16
-:       lda     x_x
-        cmp     x_xm
-        bcc     :+
-        sta     x_xm
-:       dec     x_t
-        bne     @col
-        A8
-        rts
-@skip:  lda     x_x                    ; (not drawn: x_x on all the same)
+        lda     x_v
+        bne     @bit
+@on:    lda     x_x                    ; x_x on by the whole repeat, drawn or not
         clc
         adc     x_t
         sta     x_x

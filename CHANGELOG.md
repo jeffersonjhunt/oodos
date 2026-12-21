@@ -12,7 +12,11 @@ release in Gitea; the cards are on the assets site.
   back). COM1's shell draws the same plates on the terminal there only if it says it draws sixel. The plate is
   `/System/LOGO.SIX` on the card: the livery's 48-pixel OO-2 plate, all rights reserved (TRADEMARKS.md). For
   programs, `OS_STATUS`'s block grows by `STB_CPUS`, the CPUs started: the system group's interface 7
-  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)). The shell is OOShell 19 and the kernel's build is 93.
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)). The shell is OOShell 19 and the kernel's build is 94.
+- **Sixel pictures draw faster** (oodos#195): the decoder draws a whole repeat at once, each colour's bits in one run
+  across its columns, and a repeat of empty sixels only moves on. `TYPE PICTURE.SIX` takes about a quarter less time,
+  and a picture as wide as the screen about two fifths less. What is drawn is the same, pixel for pixel. The kernel's
+  build is 93.
 - **Surfaces in one bank, and DOOM's screen** (oodos#192): `VID_ALLOC`'s new flag `VSF_BANK` asks for a surface that
   is mapped at the start of a 64 KB bank of the video aperture, so one of 64 KB or less (DOOM's 320×200 frame) lies in
   one bank and a C program reaches it by plain pointer sums. With no bank's start free, `VID_MAP` gives `E_APERTURE`

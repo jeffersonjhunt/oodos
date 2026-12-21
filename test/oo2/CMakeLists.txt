@@ -557,7 +557,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
 #                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT, (2.14) DBGT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files; (2.14, oodos
-#                 issue 96) in SYSTEM.OOF's root BLOCKS.SIX and OVER.TXT (sixel/)
+#                 issue 96) in SYSTEM.OOF's root BLOCKS.SIX and OVER.TXT, and (oodos issue 195) REPS.SIX (sixel/)
 #   syscard.img   S8's: SYSTEM.OOF with the shell, ASM.816, the bundle TOOL.APP (ASM.816 as its COMMAND.816) and
 #                 (OOShell 12) ATTR.816 in /System/Commands, and progs/startup.txt as /System/Startup, which mounts APPS.OOF (S7's APPS.IMG,
 #                 in the FAT root) as APPS:
@@ -598,9 +598,11 @@ foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
 endforeach()
 list(APPEND PROGCARD_ARGS --file "BLANKR.IMG=${CPM_IMAGES_BUILD}/BLANKR.IMG")
 # (2.14, oodos issue 96) test_oo2_sixel's image and text, in SYSTEM.OOF's root (sixel/README.md says how they were made)
-set(SIXEL_FILES "${CMAKE_CURRENT_SOURCE_DIR}/sixel/blocks.six" "${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt")
+set(SIXEL_FILES "${CMAKE_CURRENT_SOURCE_DIR}/sixel/blocks.six" "${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt"
+                "${CMAKE_CURRENT_SOURCE_DIR}/sixel/reps.six")
 list(APPEND PROGCARD_ARGS --data "BLOCKS.SIX=${CMAKE_CURRENT_SOURCE_DIR}/sixel/blocks.six"
-                          --data "OVER.TXT=${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt")
+                          --data "OVER.TXT=${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt"
+                          --data "REPS.SIX=${CMAKE_CURRENT_SOURCE_DIR}/sixel/reps.six")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${PROGCARD_ARGS}
