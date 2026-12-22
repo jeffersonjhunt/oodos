@@ -3,7 +3,7 @@
 
     python3 -I tools/mksyscard.py --mkfs MKFS --oofs OOFS --boot BOOT.BIN [--term TERM.BIN] --oofsbin OOFS.BIN
                                   --shell SHELL.816
-                                  [--startup FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--size SIZE]
+                                  [--startup FILE] [--environment FILE] [--command NAME=PATH ...] [--text TO=PATH ...] [--size SIZE]
                                   [--data TO=PATH ...] [--fonts DIR]
                                   [--file NAME=PATH ...] [--sysoof OUT.OOF] OUT.IMG
 
@@ -16,6 +16,8 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
     SYSTEM.OOF      an OOFS volume, which the kernel mounts as SYSTEM:, holding
                       /System/SHELL.816      the shell, which the kernel runs
                       /System/Startup        the shell's script at boot (one command a line, ';' comments)
+                      /System/Environment    (OODOS 2.14) the variables every shell the kernel starts sets
+                                             (NAME=VALUE a line, ';' comments)
                       /System/Commands/      the commands beyond the built-ins (--command), each NAME there
                       (--text)               text files anywhere on it (OOBASIC's licences, the BASIC demos)
                       (--data)               other files anywhere on it, as they are
@@ -28,10 +30,10 @@ settype, flags). (OODOS 2.14, oodos issue 104) Every date they write is one fixe
 inputs are the same bytes: the environment's SOURCE_DATE_EPOCH when it is set (tools/gate.sh sets it), else EPOCH,
 2026-12-04 12:00:00 UTC, the date the cards' FAT files have (tools/mkcard.py); never the clock. The tools take it as
 SOURCE_DATE_EPOCH (oofs#8). A --command whose PATH is a folder goes in
-as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup is
-TEXT. A --text is an ASCII text file put on SYSTEM.OOF at TO (System/Commands/LICENSE.TXT), its folders made, its
-lines ended by CR and LF (as OOBASIC wants a program's), its type TEXT. A --data is copied byte for byte, its folders
-made, its type what oofs's cp gives it. --size is SYSTEM.OOF's (default 2M); --sysoof keeps a copy of it.
+as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup and
+Environment are TEXT. A --text is an ASCII text file put on SYSTEM.OOF at TO (System/Commands/LICENSE.TXT), its
+folders made, its lines ended by CR and LF (as OOBASIC wants a program's), its type TEXT. A --data is copied byte for
+byte, its folders made, its type what oofs's cp gives it. --size is SYSTEM.OOF's (default 2M); --sysoof keeps a copy of it.
 
 Making a card from the build: `make -C oodos2 card` (oodos2/Makefile) builds each piece and runs this. Write the
 image to an SD card with any raw writer (dd on Linux), or give it to the emulator's slot.
@@ -54,6 +56,15 @@ STARTUP = """\
 ;   MOUNT WORK: WORK.OOF
 """
 
+# (OODOS 2.14, oodos issue 212) /System/Environment by default: comments only.
+ENVIRONMENT = """\
+; Environment: the variables every shell OODOS starts sets, before Startup runs.
+; One NAME=VALUE a line: the value is the rest of the line after '='.
+; A line that starts with ';' is a comment, and so is the rest of a line after a ' ;'.
+; A name is letters, digits and _, at most 31, not starting with a digit. For example:
+;   WORK=WORK:/Projects
+"""
+
 
 def main(argv):
     ap = argparse.ArgumentParser(description="a bootable OODOS 2.x card image")
@@ -64,6 +75,7 @@ def main(argv):
     ap.add_argument("--oofsbin", required=True, help="OOFS.BIN")
     ap.add_argument("--shell", required=True, help="SHELL.816")
     ap.add_argument("--startup", help="/System/Startup's text (default: comments only)")
+    ap.add_argument("--environment", help="/System/Environment's text (default: comments only)")
     ap.add_argument("--command", action="append", default=[], metavar="NAME=PATH",
                     help="a command for /System/Commands: a .816 file, or a folder (a bundle)")
     ap.add_argument("--text", action="append", default=[], metavar="TO=PATH",
@@ -95,6 +107,14 @@ def main(argv):
                 f.write(STARTUP)
         oofs("cp", startup, ":System/Startup")
         oofs("settype", "System/Startup", "TEXT")
+        environment = os.path.join(tmp, "Environment")
+        if a.environment:
+            shutil.copyfile(a.environment, environment)
+        else:
+            with open(environment, "w", encoding="ascii", newline="\n") as f:
+                f.write(ENVIRONMENT)
+        oofs("cp", environment, ":System/Environment")
+        oofs("settype", "System/Environment", "TEXT")
         for c in a.command:
             name, path = c.split("=", 1)
             to = "System/Commands/" + name

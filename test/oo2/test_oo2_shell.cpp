@@ -317,7 +317,7 @@ TEST(the_default_card_boots_to_the_prompt_with_nothing_to_say)
     CHECK(k.substr(at) == "System: SYSTEM.OOF mounted as SYSTEM:\r\n" + ROOT);
     const std::string o = m.usb("DIR SYSTEM:/System");
     CHECK(m.on_screen("Commands/"));
-    CHECK(has(o, "2 files, ")); // the shell and Startup
+    CHECK(has(o, "3 files, ")); // the shell, Startup and (OOShell 21) Environment
 }
 
 TEST(no_system_oof_is_said_and_the_kernels_console_waits_for_return)
@@ -2036,4 +2036,127 @@ TEST(mode_and_font_on_com1_say_com1s_terminal_has_no_screen_modes_or_fonts)
     o = m.com1("FONT VGA");
     CHECK(has(o, "FONT: COM1's terminal has no screen fonts\r\n"));
     CHECK(o.find("can't do that") == std::string::npos);
+}
+
+// ---- (OOShell 21, OODOS 2.14, oodos#212) SET and SYSTEM:/System/Environment ----------------------------------------
+// envcard.img: progs/environment.txt as /System/Environment (HOME, Mixed_Case and LATER, with a bad name on line 4 and
+// a line with no '=' on line 5 between them), progs/envstart.txt as /System/Startup (SET HOME), and ENVT.816
+// (progs/envt.c, test_oo2_run's) in /System/Commands, which reads and sets its own environment by its command line.
+
+namespace
+{
+    const std::string ENVCARD = OODOS_ENVCARD;
+    const std::string ENVF = "shell: SYSTEM:/System/Environment: line ";
+    const std::string BAD4 = ENVF + "4: BAD-NAME: a name is letters, digits and _, at most 31, not starting with a digit\r\n";
+    const std::string BAD5 = ENVF + "5: not NAME=VALUE\r\n";
+    const std::string V_HOME = "HOME=SYSTEM:/Tools\r\n", MIXED = "Mixed_Case=as it was typed\r\n",
+                      LATER = "LATER=read after the lines that are wrong\r\n";
+
+    /// What a command said: its lines after the line typed (the echo), up to the prompt.
+    std::vector<std::string> said(const std::string &o)
+    {
+        std::vector<std::string> v = lines_of(o);
+        if (!v.empty())
+            v.erase(v.begin());
+        return v;
+    }
+} // namespace
+
+TEST(set_lists_says_sets_and_removes_variables_and_its_list_can_go_to_a_file)
+{
+    Shell m(ENVCARD);
+    // SET alone: every variable, in the order set; the file's lines that are wrong set nothing.
+    std::string o = m.com1("SET");
+    CHECK(said(o) == std::vector<std::string>({"HOME=SYSTEM:/Tools", "Mixed_Case=as it was typed",
+                                               "LATER=read after the lines that are wrong"}));
+    // SET NAME=VALUE: the value as typed, the spaces at the line's end dropped; SET NAME in any case says it as first
+    // set; set again in another case, it keeps its name and its place.
+    o = m.com1("SET Two=one  two  ");
+    CHECK(said(o).empty());
+    CHECK(has(m.com1("SET two"), "\r\nTwo=one  two\r\n"));
+    CHECK(has(m.com1("SET mixed_case"), "\r\n" + MIXED));
+    m.com1("SET TWO=2");
+    CHECK(said(m.com1("SET")) == std::vector<std::string>({"HOME=SYSTEM:/Tools", "Mixed_Case=as it was typed",
+                                                           "LATER=read after the lines that are wrong", "Two=2"}));
+    // A ';' after a space starts a comment, as on any line; one within a word is the value's.
+    m.com1("SET P=a;b ;the rest a comment");
+    CHECK(has(m.com1("SET P"), "\r\nP=a;b\r\n"));
+    // SET NAME= removes it; then SET NAME says so. Not a name: said, and nothing set.
+    CHECK(said(m.com1("SET TWO=")).empty());
+    CHECK(has(m.com1("SET Two"), "SET: Two: not set\r\n"));
+    CHECK(has(m.com1("SET 1X=y"), "SET: 1X: a name is letters, digits and _, at most 31, not starting with a digit\r\n"));
+    CHECK(has(m.com1("SET 1X"), "SET: 1X: a name is letters, digits and _"));
+    // Redirected, as any built-in: the list in the file, nothing on the terminal.
+    o = m.com1("SET > SYSTEM:/VARS.TXT");
+    CHECK(o.find("HOME=") == std::string::npos);
+    o = m.com1("TYPE SYSTEM:/VARS.TXT");
+    CHECK(in_order(o, {V_HOME, MIXED, LATER, "P=a;b\r\n"}));
+    CHECK(o.find("Two=") == std::string::npos);
+}
+
+TEST(a_program_gets_the_shells_variables_and_its_own_changes_never_reach_the_shell)
+{
+    Shell m(ENVCARD);
+    m.com1("SET X=1");
+    // ENVT (PROC_ENVGET, PROC_ENVSET) sees the file's and the prompt's, and sets X and Y in its own copy.
+    const std::string o = m.com1("ENVT |get HOME|get X|set X=9|set Y=2|get X|get Y");
+    CHECK(in_order(o, {"envt: get HOME=SYSTEM:/Tools", "envt: get X=1", "envt: set X error 0", "envt: set Y error 0",
+                       "envt: get X=9", "envt: get Y=2"}));
+    // Back at the shell: X as the shell set it, and no Y.
+    CHECK(has(m.com1("SET X"), "\r\nX=1\r\n"));
+    CHECK(has(m.com1("SET Y"), "SET: Y: not set\r\n"));
+}
+
+TEST(every_shell_the_kernel_starts_reads_the_environment_file_and_a_shell_a_program_runs_inherits)
+{
+    Shell m(ENVCARD);
+    // COM1's shell at boot: the two wrong lines said, with their numbers, and the rest read (LATER, after them).
+    CHECK(in_order(m.out, {BAD4, BAD5, ROOT}));
+    std::string o = m.com1("SET LATER");
+    CHECK(has(o, "\r\n" + LATER));
+    // The main screen's: the same, before Startup, whose SET HOME sees the file's.
+    CHECK(in_order(m.scr, {BAD4, BAD5, V_HOME, ROOT}));
+    // Run again after EXIT, each reads it again: the file's value back, the one set at the prompt gone with its shell.
+    o = m.usb("SET HOME=changed");
+    o = m.usb("EXIT");
+    CHECK(in_order(o, {BAD4, BAD5}));
+    o = m.usb("SET HOME");
+    CHECK(has(o, V_HOME));
+    m.to_com1();
+    m.com1("SET HOME=changed");
+    o = m.com1("EXIT");
+    CHECK(in_order(o, {BAD4, BAD5}));
+    CHECK(has(m.com1("SET HOME"), "\r\n" + V_HOME));
+    // A shell a program runs (here, the shell itself, by name) gets its parent's environment and doesn't read the
+    // file: HOME as its parent set it, nothing said.
+    m.com1("SET HOME=mine");
+    o = m.com1("SYSTEM:/System/SHELL.816");
+    CHECK(o.find(ENVF) == std::string::npos);
+    CHECK(has(m.com1("SET HOME"), "\r\nHOME=mine\r\n"));
+    o = m.com1("EXIT");
+    CHECK(o.find(ENVF) == std::string::npos);
+}
+
+TEST(set_past_env_max_says_the_environment_is_full_and_changes_nothing)
+{
+    Shell m(ENVCARD);
+    // Variables of 200 characters set until one doesn't fit in ENV_MAX: that one said, and the list as it was before.
+    std::string before, name, o;
+    bool full = false;
+    for (unsigned i = 0; i < 40 && !full; ++i)
+    {
+        before = m.com1("SET");
+        name = std::string("V") + static_cast<char>('A' + i / 26) + static_cast<char>('A' + i % 26);
+        o = m.com1("SET " + name + "=" + std::string(200, static_cast<char>('a' + i % 26)));
+        full = o.find("SET: " + name + ": the environment is full\r\n") != std::string::npos;
+        if (!full)
+            CHECK(said(o).empty());
+    }
+    REQUIRE(full);
+    CHECK(said(m.com1("SET")) == said(before));
+    CHECK(has(m.com1("SET " + name), "SET: " + name + ": not set\r\n"));
+    // Room made, it fits.
+    CHECK(said(m.com1("SET VAA=")).empty());
+    CHECK(said(m.com1("SET " + name + "=fits")).empty());
+    CHECK(has(m.com1("SET " + name), "\r\n" + name + "=fits\r\n"));
 }

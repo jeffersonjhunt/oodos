@@ -23,6 +23,7 @@ static int c_jobs(char *a);
 static int c_logo(char *a);
 static int c_monitor(char *a);
 static int c_reboot(char *a);
+static int c_set(char *a);
 
 struct cmd {
     const char *name;
@@ -42,6 +43,7 @@ static const struct cmd cmds[] = {
     { "LOGO", c_logo },
     { "MONITOR", c_monitor },
     { "REBOOT", c_reboot },
+    { "SET", c_set },
     { "STATUS", c_status },
     { "VER", c_ver },
     /* (end of the built-ins) */
@@ -297,6 +299,103 @@ static int c_logo(char *a)
         outnl();
     } else if (!sh_logo_word(w))
         say_bad("LOGO: ON or OFF", "", "");
+    return 0;
+}
+
+/* ---- SET (OOShell 21, OODOS 2.14, oodos issue 212; the design for oodos issue 40, "The shell: SET and
+ * SYSTEM:/System/Environment") ----
+ * The shell's environment (group $04's interface 4): a built-in, since a program changes only its own and a child's
+ * SET could never reach the shell. SET lists every variable as NAME=VALUE, in the order set (PROC_ENVLIST); SET NAME
+ * says NAME=VALUE, the name in the case it was first set in, or that it isn't set; SET NAME=VALUE sets it, the value
+ * the rest of the line after '=', as typed (command() has taken off a comment, the redirections and the spaces at its
+ * end); SET NAME= removes it. The variables aren't put into lines (no %NAME%). */
+static char env[ENV_MAX + 1];               /* PROC_ENVLIST's whole environment, or PROC_ENVGET's value */
+static char nm[ENV_NAME_MAX + 1];           /* a name of it, to compare */
+
+#define LONGVAL 0xFFFEu                     /* (env_err's: PROC_ENVSET's E_BADARG for a value too long) */
+
+/* The name's error said: "WHO: NAME: why" (e from PROC_ENVSET or PROC_ENVGET; value 0 for PROC_ENVGET's). */
+static void env_err(const char *who, const char *name, const char *value, unsigned e)
+{
+    if (e == E_BADARG && value && slen(value) > ENV_VALUE_MAX)
+        e = LONGVAL;
+    oerr(1);
+    out(who);
+    out(": ");
+    out(name);
+    out(": ");
+    if (e == E_BADARG)
+        out("a name is letters, digits and _, at most 31, not starting with a digit");
+    else if (e == LONGVAL)
+        out("a value is at most 511 characters");
+    else if (e == E_FULL)
+        out("the environment is full");
+    else if (e == E_NOTFOUND)
+        out("not set");
+    else
+        out(err_word(e));                   /* (not enough memory, say) */
+    outnl();
+    oerr(0);
+}
+
+/* NAME=VALUE (nv, changed) set, or with an empty VALUE removed; its error said as who's. 0, or the error. A line with
+ * no '=' is SET NAME's, not this. */
+unsigned sh_setvar(const char *who, char *nv)
+{
+    char *v = nv;
+    unsigned e;
+
+    while (*v && *v != '=')
+        v++;
+    if (*v)
+        *v++ = 0;
+    e = proc_envset(nv, *v ? v : 0);
+    if (e)
+        env_err(who, nv, v, e);
+    return e;
+}
+
+static int c_set(char *a)
+{
+    unsigned e, n;
+    const char *p, *q;
+
+    if (!*a) {                              /* SET: every variable */
+        if ((e = proc_envlist(env, sizeof env, &n)) != 0) {
+            say_err("SET", 0, e);
+            return 0;
+        }
+        for (p = env; *p; p += slen(p) + 1) {
+            out(p);
+            outnl();
+        }
+        return 0;
+    }
+    for (p = a; *p && *p != '='; p++)
+        ;
+    if (*p) {                               /* SET NAME=VALUE, SET NAME= */
+        sh_setvar("SET", a);
+        return 0;
+    }
+    if ((e = proc_envlist(env, sizeof env, &n)) != 0) {    /* SET NAME: as it was first set */
+        say_err("SET", 0, e);
+        return 0;
+    }
+    for (p = env; *p && slen(a) <= ENV_NAME_MAX; p += slen(p) + 1) {
+        for (q = p; *q && *q != '='; q++)
+            ;
+        if ((unsigned)(q - p) == slen(a)) {
+            memcpy(nm, p, (unsigned)(q - p));
+            nm[q - p] = 0;
+            if (same(nm, a)) {
+                out(p);
+                outnl();
+                return 0;
+            }
+        }
+    }
+    e = proc_envget(a, env, sizeof env, &n); /* not set, or not a name */
+    env_err("SET", a, 0, e ? e : E_NOTFOUND);
     return 0;
 }
 

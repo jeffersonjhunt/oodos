@@ -1340,17 +1340,102 @@ static void script(const char *path)
         }
 }
 
+/* ---- the environment's file (OOShell 21, OODOS 2.14, oodos issue 212; the owner's decision 1 on oodos issue 40) ----
+ * SYSTEM:/System/Environment: NAME=VALUE a line, each set in the shell's environment as SET NAME=VALUE sets it (a
+ * value the rest of the line after '='), with Startup's line rules: a line that starts with ';', or the rest of a
+ * line after a space and a ';', is a comment; blank lines are passed over; a line is 255 characters at most; only
+ * the first 4095 bytes are read. Read by every shell the kernel starts (its parent OODOS's own, 1), before Startup:
+ * terminal 0's, COM1's, each virtual terminal's, and each run again after EXIT or Break, for only terminal 0's first
+ * runs Startup. A shell a program runs gets its parent's environment instead, as any program does. A line that is
+ * wrong is said, with its number, and the rest are read. No file: nothing said (a card from before OODOS 2.14). */
+#define SH_ENVIRON      "SYSTEM:/System/Environment"
+
+static char ewho[48];                       /* "shell: SYSTEM:/System/Environment: line N" */
+
+static void environ_file(void)
+{
+    unsigned h, e, got = 0, i, start, n = 0, k, m;
+    int cr = 0;
+    char *p, *q, c, d[6];
+
+    if ((e = fs_open(SH_ENVIRON, FSO_READ, &h)) != 0) {
+        if (e != E_NOTFOUND)
+            say_err("shell", SH_ENVIRON, e);
+        return;
+    }
+    e = fs_read(h, sbuf, sizeof sbuf - 1, &got);
+    fs_close(h);
+    if (e) {
+        say_err("shell", SH_ENVIRON, e);
+        return;
+    }
+    if (got == sizeof sbuf - 1)
+        say_bad("shell: " SH_ENVIRON, ": only its first 4095 bytes are read", "");
+    sbuf[got] = 0;
+    for (i = 0, start = 0; i <= got; i++) {
+        c = sbuf[i];
+        if (c != '\r' && c != '\n' && c != 0) {
+            cr = 0;
+            continue;
+        }
+        if (c == '\n' && cr) {             /* (CR LF: one line's end) */
+            cr = 0;
+            start = i + 1;
+            continue;
+        }
+        cr = c == '\r';
+        sbuf[i] = 0;
+        p = sbuf + start;
+        start = i + 1;
+        scpy(ewho, "shell: " SH_ENVIRON ": line ", sizeof ewho);
+        k = 0;
+        m = ++n;
+        do {
+            d[k++] = (char)('0' + m % 10u);
+            m /= 10u;
+        } while (m);
+        for (m = slen(ewho); k; )
+            ewho[m++] = d[--k];
+        ewho[m] = 0;
+        if (slen(p) > SH_LINE) {
+            say_bad(ewho, ": too long", "");
+            continue;
+        }
+        for (q = p; *q; q++)                /* a comment: ';' at the start, or after a space */
+            if (*q == ';' && (q == p || q[-1] == ' ' || q[-1] == '\t')) {
+                *q = 0;
+                break;
+            }
+        while (q > p && (q[-1] == ' ' || q[-1] == '\t'))
+            *--q = 0;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p)
+            continue;
+        for (q = p; *q && *q != '='; q++)
+            ;
+        if (!*q) {
+            say_bad(ewho, ": ", "not NAME=VALUE");
+            continue;
+        }
+        sh_setvar(ewho, p);
+    }
+}
+
 /* ---- main ---- */
 
 int main(void)
 {
     const char *a = proc_args();
     int boot = 0;
+    unsigned parent;
 
     con_mode(CNM_KEYS, 0);                  /* (the shell 8) the USB keyboard's editing keys as a terminal's; E_NOFUNC
                                                before OODOS 2.8, and the shell goes on without them */
     while (*a == ' ')
         a++;
+    if (!proc_self(0, &parent) && parent == 1u)   /* (OOShell 21) a shell the kernel started: the environment's file */
+        environ_file();
     if (same(a, "-BOOT")) {                 /* (OOShell 19) COM1's first run, at boot */
         logo_startup();
         boot = 1;

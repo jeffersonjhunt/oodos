@@ -579,6 +579,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   logooff.img   the same with progs/logooff.txt as /System/Startup: LOGO OFF
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
+#   envcard.img   (OODOS 2.14, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
+#                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
@@ -658,6 +660,14 @@ add_custom_command(
     COMMENT "S8's card: the kernel, OOFS.BIN, SYSTEM.OOF (the shell, commands, Startup) and APPS.OOF"
     VERBATIM)
 add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/envcard.img" # (test_oo2_shell's)
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --environment "${PROGS_DIR}/environment.txt"
+            --startup "${PROGS_DIR}/envstart.txt" --command "ENVT.816=${PROGS_BUILD}/ENVT.816"
+            "${CMAKE_CURRENT_BINARY_DIR}/envcard.img"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/ENVT.816" "${PROGS_DIR}/environment.txt" "${PROGS_DIR}/envstart.txt"
+    COMMENT "(2.14) SET's card: an Environment file, and ENVT"
+    VERBATIM)
+add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
     DEPENDS ${SYSCARD_DEPS}
@@ -733,6 +743,7 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
                   "${CMAKE_CURRENT_BINARY_DIR}/dbgcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/logocard.img" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/envcard.img" # (test_oo2_shell's)
                   "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img")
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
@@ -1007,6 +1018,7 @@ target_compile_definitions(test_oo2_shell PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
                            OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/syscard.img"
                            OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl"
                            OODOS_DEFCARD="${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
+                           OODOS_ENVCARD="${CMAKE_CURRENT_BINARY_DIR}/envcard.img"
                            OODOS_NOSYS="${CMAKE_CURRENT_BINARY_DIR}/nosys.img"
                            OODOS_FONT_LIST="${FONTS_DIR}/card.txt")
 add_test(NAME oo2_shell COMMAND test_oo2_shell)
