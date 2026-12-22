@@ -556,15 +556,16 @@ TEST(two_programs_writing_long_lines_write_every_line_whole_on_com1_and_the_scre
 
 // ---- 2: the foreground's echo beside a background printer -----------------------------------------------------
 
-TEST(a_background_printer_doesnt_slow_the_foregrounds_echo)
+TEST(beside_a_background_printer_every_foreground_echo_comes_and_none_inside_a_line)
 {
-    // ECHO in the foreground echoes each key (CON_IN, CON_OUT) while LINES prints in the background without end. Each
-    // key's echo is out, 20 keys at seeded intervals: (2.13, oodos#95) on COM1's terminal, typed on COM1 and echoed
-    // there, the foreground's character going into its share of COM1's ring at once, without the console lock (in
-    // the ring is out: the line's pace, not the kernel's, sends it after the background's bytes before it); then on
-    // the main screen's, typed on the USB keyboard and echoed on the screen. (oodos#209) The time each echo took is
-    // measured and the slowest reported, not pinned (it was 50 ms, which P6a's kernel, build 30, where the echo waits
-    // behind each whole background CON_WRITE, failed). Fails if an echo never comes, or comes inside a line.
+    // ECHO in the foreground echoes each key (CON_IN, CON_OUT) while LINES prints in the background without end. Every
+    // key's echo comes, and none lands inside one of the printer's lines, 20 keys at seeded intervals: (2.13,
+    // oodos#95) on COM1's terminal, typed on COM1 and echoed there, the foreground's character going into its share of
+    // COM1's ring at once, without the console lock (in the ring is out: the line's pace, not the kernel's, sends it
+    // after the background's bytes before it); then on the main screen's, typed on the USB keyboard and echoed on the
+    // screen. (oodos#209) The time each echo took is measured and the slowest reported, not pinned (it was 50 ms,
+    // which P6a's kernel, build 30, where the echo waits behind each whole background CON_WRITE, failed). Fails if an
+    // echo never comes, or comes inside a line.
     const unsigned seed = seed_of();
     std::mt19937 g(seed);
     Wait m(seed);
