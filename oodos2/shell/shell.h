@@ -9,7 +9,7 @@
 
 #include "../cmds/cmd.h"         /* the output, errors, strings and dates, shared with the commands */
 
-#define SH_VERSION      20u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
+#define SH_VERSION      21u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
                                    5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; redirection, P8,
                                    build 36; BUFFER, build 38; all first released in 2.3; 6: MOUNT's -RO, -U:n, -F:format
                                    and -D, for 2.6: hw/future/freeze-2.0.md, Deprecations; 7: MOUNT's "/" forms
@@ -29,7 +29,7 @@
                                    2.13: oodos issue 158; 17: VER names group $15, the OO-AP, for 2.14: oodos issue
                                    13; 18: DEBUG, a program, for 2.14: oodos issue 169; 19: LOGO and the boot's
                                    plates, for 2.14: oodos issue 186; 20: VIEW, a program, for 2.14: oodos issue
-                                   179) */
+                                   179; 21: SET and SYSTEM:/System/Environment, for 2.15: oodos issue 212) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 int sh_cpus(unsigned *n);                       /* (OOShell 19) OS_STATUS's cpus into *n: 1, or 0 if it can't say */
@@ -44,6 +44,8 @@ extern unsigned sh_exit_code;
 /* ---- the built-ins (cmds.c) ---- */
 int builtin(const char *name, char *args);      /* 1 if name is a built-in (run with args), else 0 */
 const char *builtin_name(unsigned i);           /* the ith built-in's name, 0 past the last */
+unsigned sh_setvar(const char *who, char *nv);  /* (OOShell 21) NAME=VALUE set (an empty VALUE: removed), nv changed; an
+                                                   error said as "WHO: NAME: why": 0, or the error */
 int prog_cmd(const char *name);                 /* 1 if name is a command that is a program (cmds.c's table) */
 
 /* ---- jobs (shell.c, OODOS 2.3: hw/future/sched.md, P4): the programs this shell started with `&`, its children

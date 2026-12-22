@@ -197,6 +197,33 @@ A line that fails says so and the next runs. `EXIT` in Startup ends the shell, w
 without Startup. Startup runs once a boot; when the shell is started again (after Break or `EXIT`), it doesn't.
 Change it with any program that writes files, or on a PC with the `oofs` tool ([chapter 4](04-making-a-card.md)).
 
+### Environment
+
+From OODOS 2.15 the shell has variables, a name and a value each, which [`SET`](03-commands.md#sh-set) lists, sets
+and removes. Each program the shell runs gets a copy of them, its environment, and a program's children get a copy of
+its own, and reads it by the system's calls (the 2.x Programmer's Guide, `PROC_ENVGET`). A program's changes never reach the program that ran
+it, so a variable set inside a program is gone when it ends, and one set at the prompt lasts until that shell ends.
+
+The variables every shell should have go in **`SYSTEM:/System/Environment`**, a text file. Every shell OODOS starts
+reads it, before Startup: terminal 1's at the boot, COM1's, terminals 2 to 4's, and each shell OODOS starts again
+after `EXIT` or Break, though only terminal 1's first runs Startup. A shell run by a program, or typed by name at a
+prompt (`SYSTEM:/System/SHELL.816`), gets its parent's variables instead, as any program does. Its format:
+
+- `NAME=VALUE` a line: the value is the rest of the line after `=`, but for the spaces at its end; a name is letters,
+  digits and `_`, at most 31, not starting with a digit, the same name in either case;
+- a line that starts with `;`, or the rest of a line after a space and a `;`, is a comment;
+- blank lines are ignored; lines end with CR, LF or both; a line is 255 characters at most;
+- only the first 4095 bytes are read.
+
+```
+; Environment: where the work is
+WORK=WORK:/Projects
+```
+
+A line that is wrong is said, with its number, and the rest are read:
+`shell: SYSTEM:/System/Environment: line 4: not NAME=VALUE`, or the name and what is wrong with it, as `SET` says it.
+A card made by OODOS 2.15's tools has the file with comments only; a card without it starts as before.
+
 ## Before each prompt
 
 Before each prompt the shell:

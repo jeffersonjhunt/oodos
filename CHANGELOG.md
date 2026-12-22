@@ -3,6 +3,17 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
+- **SET, and variables for every shell** (oodos#212): the shell's new built-in `SET` lists its variables (`SET`),
+  says one (`SET NAME`), sets one (`SET NAME=VALUE`, the value the rest of the line as typed) or removes one
+  (`SET NAME=`). Every program the shell runs gets a copy of them, and nothing a program sets reaches the shell. The
+  variables every shell should have go in `SYSTEM:/System/Environment`, a new file on the card, `NAME=VALUE` a line
+  with `;` comments as in Startup: every shell OODOS starts reads it before Startup, on the main screen's terminals,
+  on COM1, and again each time a shell is started after `EXIT` or Break. A line that is wrong is said with its number,
+  and the rest are read. The card's file has comments only; a card without one starts as before. The shell doesn't
+  put a variable's value into a line. The shell is OOShell 21; the kernel is unchanged.
+
 ## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
 
 A program's own path and an environment of its own; pictures on the terminals as sixel images, VIEW to show them and a

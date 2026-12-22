@@ -1,0 +1,7 @@
+; The test card's Environment (test_oo2_shell.cpp): every shell OODOS starts sets these, before Startup.
+HOME=SYSTEM:/Tools   ; a comment after the value
+Mixed_Case=as it was typed
+BAD-NAME=1
+NO EQUALS SIGN
+
+LATER=read after the lines that are wrong

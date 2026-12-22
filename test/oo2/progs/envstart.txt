@@ -1,0 +1,2 @@
+; test_oo2_shell's SET card's Startup (OODOS 2.15, oodos issue 212): run once /System/Environment has been read.
+SET HOME

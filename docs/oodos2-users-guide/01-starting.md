@@ -36,7 +36,9 @@ find it there. Then:
 System: SYSTEM.OOF mounted as SYSTEM:
 ```
 
-and it runs the shell, `SYSTEM:/System/SHELL.816`. The shell runs the lines of `SYSTEM:/System/Startup` first. From
+and it runs the shell, `SYSTEM:/System/SHELL.816`. From OODOS 2.15 the shell first sets the variables in
+`SYSTEM:/System/Environment` ([chapter 2](02-volumes-and-programs.md#environment)). It runs the lines of
+`SYSTEM:/System/Startup` next. From
 OODOS 2.14 it then draws a row of OO-2 plates at the screen's top left, one for each CPU OODOS started (the version
 line, the boot's first, ends with how many: `, 1 CPU`), and moves the boot's lines down below them; `LOGO OFF` in the
 Startup file leaves them out ([`LOGO`](03-commands.md#sh-logo)). Then it shows its prompt:

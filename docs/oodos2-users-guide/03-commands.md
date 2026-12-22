@@ -9,7 +9,8 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `STATUS` and `VER`. The rest, `CARDS`, `COPY`,
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS` and
+`VER`. The rest, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
 forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
@@ -56,6 +57,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`MOVE`](#sh-move) | move or rename a file, a folder or a pattern's matches (a program) |
 | [`REBOOT`](#sh-reboot) | start the machine again |
 | [`RENAME`](#sh-rename) | rename or move: `MOVE`'s second name (a program) |
+| [`SET`](#sh-set) | the shell's variables: list, say, set or remove one |
 | [`SETTYPE`](#sh-settype) | a file's type and creator (a program) |
 | [`STATUS`](#sh-status) | the system's counts |
 | [`TIME`](#sh-time) | the time, or set it: `DATE`'s second name (a program) |
@@ -1208,6 +1210,67 @@ OODOS 2.0; a program, `MOVE`'s second name, from OODOS 2.8
 #### Status
 
 **built**
+
+<a id="sh-set"></a>
+### SET: the shell's variables
+
+#### Forms
+
+```
+SET
+SET NAME
+SET NAME=VALUE
+SET NAME=
+```
+
+#### Output
+
+`SET` alone lists every variable, `NAME=VALUE` a line, in the order they were set. `SET NAME` says that one,
+`NAME=VALUE`. `SET NAME=VALUE` sets it and says nothing: the value is the rest of the line after `=`, as typed,
+spaces and all, but for the spaces at the line's end. `SET NAME=`, with nothing after the `=`, removes it, and says
+nothing (nor when it wasn't set).
+
+A name is letters, digits and `_`, at most 31 characters, not starting with a digit. Names are the same in either
+case (`Work` and `WORK` are one variable), and a variable keeps the case it was first set in, and its place in the
+list. A value is at most 511 characters, and all the variables together, their names, values and an `=` and an end
+each, at most 4,096 bytes.
+
+The variables are the shell's environment: each program it runs gets a copy of them (from OODOS 2.14 a program asks
+for one by `PROC_ENVGET`, and oocc's C programs by `getenv`). A program's own changes stay its own and its children's,
+so `SET` is built in: a program can't change the shell's. The shell doesn't put a variable's value into a line
+(`%NAME%` is just those characters). As on any line, a `;` after a space starts a comment, and `>` and `<` redirect
+([chapter 2](02-volumes-and-programs.md#redirection)), so a value can't hold them; `SET > VARS.TXT` writes the list to
+a file. Variables set at the prompt last until the shell ends; for every shell from the boot, put them in
+`SYSTEM:/System/Environment` ([chapter 2](02-volumes-and-programs.md#environment)).
+
+#### Errors
+
+`SET: NAME: not set` (`SET NAME`, for one that isn't); `SET: NAME: a name is letters, digits and _, at most 31, not
+starting with a digit`; `SET: NAME: a value is at most 511 characters`; `SET: NAME: the environment is full` (it
+would pass 4,096 bytes: the variables are as they were); `SET: NAME: not enough memory`.
+
+#### Since
+
+OODOS 2.15 (OOShell 21)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> SET WORK=WORK:/Projects
+SYSTEM:/> SET Editor=EDIT
+SYSTEM:/> SET
+WORK=WORK:/Projects
+Editor=EDIT
+SYSTEM:/> SET editor
+Editor=EDIT
+SYSTEM:/> SET EDITOR=
+SYSTEM:/> SET EDITOR
+SET: EDITOR: not set
+```
 
 <a id="sh-settype"></a>
 ### SETTYPE: a file's type and creator
