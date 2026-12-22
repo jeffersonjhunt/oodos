@@ -97,9 +97,8 @@ namespace
             rig.type(line + "\r");
             return wait_com1(prompt, limit_ms);
         }
-        /// (2.13, oodos#95) The main screen's shell, the USB keyboard's: at its prompt, its lines read from the screen
-        /// (`out` the screen's lines from the row typed on, each ended CR LF; the last, the prompt, with its trailing
-        /// space cut, as the screen keeps it).
+        /// (2.13, oodos#95) The main screen's shell, the USB keyboard's: at its prompt, its output read as it is sent
+        /// to the screen (`out` from the line typed on: oodos#207's stream, kernel_rig.h's TermStream).
         void to_screen()
         {
             if (main_screen)
@@ -127,11 +126,6 @@ namespace
                 std::string o = screen_prompt(*this, limit_ms, prompt);
                 marked = false;
                 REQUIRE(!o.empty());
-                // The prompt last, as COM1's would end: its trailing space, which the screen's row doesn't keep.
-                std::string bare = prompt;
-                bare.erase(bare.find_last_not_of(' ') + 1);
-                if (o.size() >= bare.size() + 2 && o.compare(o.size() - bare.size() - 2, std::string::npos, "\r\n" + bare) == 0)
-                    o += prompt.substr(bare.size());
                 return o;
             }
             return wait_com1(prompt, limit_ms);
@@ -211,28 +205,23 @@ namespace
             REQUIRE(rig.type_usb(text));
         }
         bool marked = false; // (the main screen's shell) `out` begun at the line being typed
-        /// `line` typed on the USB keyboard with Return, and the screen cleared by it: the prompt alone on its top row
-        /// after. The screen then, in `screen`.
+        /// `line` typed on the USB keyboard with Return, its prompt sent after it, and the screen cleared by it: the
+        /// prompt alone on its top row. The screen then, in `screen`.
         std::string cleared(const std::string &line)
         {
             to_screen();
             fresh();
             REQUIRE(rig.type_usb(line + "\r"));
+            const std::string o = wait(ROOT, 10000);
             std::string bare = ROOT;
             bare.erase(bare.find_last_not_of(' ') + 1);
-            bool got = false;
-            for (unsigned t = 0; t < 10000 && !got; t += 16)
-            {
-                rig.run_for(ms(16));
-                const auto rows = screen_rows(rig);
-                got = rows.size() == 1 && rows[0] == bare;
-            }
+            const auto rows = screen_rows(rig);
+            const bool got = rows.size() == 1 && rows[0] == bare;
             if (!got)
                 std::printf("  no clear and prompt on the screen:\n%s\n", console_text(rig).c_str());
             REQUIRE(got);
-            take();
             screen = rig.screen_text();
-            return out;
+            return o;
         }
         /// Return on the USB keyboard, then the screen until the prompt; the screen then, in `screen`.
         std::string enter()
@@ -467,10 +456,10 @@ TEST(status_echo_and_ctrl_t)
                                 "Keys:      0 lost to a full queue\r\n";
     Shell m;
     std::string o = m.usb("STATUS");
-    CHECK(like(o, "STATUS\r\n" + plain + ROOT + "$"));
+    CHECK(like(o, "STATUS\r\n" + plain + "\x1b\\[6n" + ROOT + "$")); // ((oodos#207) ASK: the screen asked where its cursor is)
     CHECK(m.on_screen("Programs:  2 running"));
     o = m.usb("STATUS -v");
-    CHECK(like(o, "STATUS -v\r\n" + verbose + ROOT + "$"));
+    CHECK(like(o, "STATUS -v\r\n" + verbose + "\x1b\\[6n" + ROOT + "$"));
     CHECK(m.on_screen("Keys:      0 lost to a full queue"));
     // On COM1, and into a file, the same lines.
     o = m.com1("STATUS -V");
@@ -627,12 +616,11 @@ TEST(break_in_a_program_ends_it_and_throws_away_the_keys_typed_ahead)
     m.typed("ASM s\r");
     REQUIRE(screen_until(m, "asm: far 2 two", 10000)); // spinning in its own code
     m.typed("ECHO typed ahead\r");
-    m.rig.run_for(ms(100));
+    REQUIRE(keys_sent(m)); // ((oodos#207) the keys typed ahead all reported before Break)
     m.press_break();
     std::string o = m.wait(ROOT, 10000);
     CHECK(has(o, "ASM: ended by Break\r\n"));
-    m.rig.run_for(ms(300));
-    m.take();
+    REQUIRE(settle(m)); // (the keys read, nothing left to run: the line typed ahead would have run by now)
     CHECK(m.out.find("typed ahead\r\n") == std::string::npos);
     o = m.usb("ECHO after");
     CHECK(m.on_screen("after"));
@@ -714,15 +702,15 @@ TEST(tab_completes_a_built_in_and_a_program_on_the_search_path)
 {
     Shell m;
     // On the USB keyboard: DI is DIR alone of the built-ins (not DATE or DELETE), filled in with a space after it
-    // (the cursor after the space: (2.13) the screen's row doesn't keep a trailing space); Return runs it.
+    // (the cursor after the space); Return runs it. ((oodos#207) The screen is sent "DI" as typed, then "R ".)
     m.typed("DI\t");
-    REQUIRE(screen_until(m, ROOT + "DIR"));
-    m.rig.run_for(ms(100));
+    REQUIRE(screen_until(m, "DIR "));
+    REQUIRE(settle(m));
     const auto col = m.rig.label_long("sc_col");
     REQUIRE(col.has_value());
     CHECK(m.rig.peek_physical(0xF900 + (*col & 0xFF)) == (ROOT + "DIR ").size());
     std::string o = m.enter();
-    CHECK(has(o, ROOT + "DIR\r\n"));
+    CHECK(o.rfind("DIR \r\n", 0) == 0);
     CHECK(m.on_screen("System/"));
     CHECK(has(o, " bytes; 1 folder"));
     // A program in SYSTEM:/System/Commands, offered as the search finds it: ASM.816 as ASM.
@@ -842,14 +830,14 @@ TEST(ctrl_l_clears_the_screen_and_shows_the_line_again_at_its_top)
     m.fresh();
     m.typed("ECHO ab");
     m.key(0x0F, LEFT_CTRL); // ^L
-    bool again = false; // ((2.13, oodos#95) the main screen's: the line alone on it, at its top)
-    for (unsigned t = 0; t < 5000 && !again; t += 16)
-    {
-        m.rig.run_for(ms(16));
-        const auto rows = screen_rows(m.rig);
-        again = rows.size() == 1 && rows[0] == "SYSTEM:/> ECHO ab";
-    }
-    REQUIRE(again);
+    // ((oodos#207) The prompt and the line sent again, then the screen: (2.13, oodos#95) the main screen's, the line
+    // alone on it, at its top.)
+    REQUIRE(screen_until(m, "ECHO abSYSTEM:/> ECHO ab", 5000)); // (the clear itself is no byte of the stream)
+    REQUIRE(settle(m));
+    const auto rows = screen_rows(m.rig);
+    CHECK(rows.size() == 1);
+    REQUIRE(!rows.empty());
+    CHECK(rows[0] == "SYSTEM:/> ECHO ab");
     m.fresh();
     m.typed("c");
     o = m.enter();
@@ -899,8 +887,7 @@ TEST(the_usb_keyboards_arrows_step_through_ten_lines_and_down_never_runs_a_line)
     m.fresh();
     m.typed("ECHO x");
     m.key(DOWN);
-    m.rig.run_for(ms(300));
-    m.out += m.rig.take_output();
+    REQUIRE(settle(m)); // ((oodos#207) the key read, the shell waiting again)
     CHECK(m.out.find("\r\nx\r\n") == std::string::npos);
     o = m.enter();
     CHECK(has(o, "\r\nx\r\n"));
@@ -1010,7 +997,7 @@ TEST(esc_alone_takes_back_the_line_and_a_terminals_sequences_are_read_whole)
     m.fresh();
     m.typed("ECHO gone");
     m.key(ESCAPE);
-    m.rig.run_for(ms(200));
+    REQUIRE(settle(m, 15000, true)); // ((oodos#207) Esc read and its wait for a sequence run out: taken alone)
     m.fresh();
     m.typed("ECHO kept");
     std::string o = m.enter();
@@ -1037,6 +1024,7 @@ TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
     std::string o = m.com1("MKDIR KEEP");
     o = m.com1("COPY /System/Startup KEEP/KEPT.TXT");
     CHECK(has(o, " bytes copied to KEEP/KEPT.TXT\r\n"));
+    screen_mark(m); // ((oodos#207) the screen's output from here)
     m.rig.take_output();
     m.out.clear();
     REQUIRE(m.rig.type_usb("REBOOT\r"));
@@ -1048,7 +1036,7 @@ TEST(reboot_writes_the_volumes_and_comes_back_through_the_roms_cold_boot)
                            ROOT}));
     // ((2.13, oodos#95) Startup, the main screen's shell's, on the screen.)
     REQUIRE(screen_ready(m));
-    CHECK(console_text(m.rig).find("Startup ran\n") != std::string::npos);
+    CHECK(has(m.scr, "\r\nStartup ran\r\n"));
     // What was written is there.
     o = m.com1("DIR KEEP");
     CHECK(has(o, "KEPT.TXT"));
@@ -1483,8 +1471,7 @@ TEST(type_and_info_take_a_pattern_and_break_ends_type_not_the_shell)
         m.com1("TYPE C.TXT >> B.TXT");
     }
     m.typed("TYPE B.TXT\r");
-    REQUIRE(screen_until(m, "0123456789", 10000));
-    m.rig.run_for(ms(300));
+    REQUIRE(screen_until(m, "0123456789", 10000)); // ((oodos#207) TYPE showing it: Break now)
     m.press_break();
     o = m.wait(ROOT, 10000);
     CHECK(has(o, "TYPE: ended by Break\r\n"));
@@ -1963,6 +1950,7 @@ TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
     m.com1("ECHO MODE 1x1 > /System/Startup");
     m.com1("ECHO MODE 800x600 >> /System/Startup");
     m.com1("ECHO ECHO after >> /System/Startup");
+    screen_mark(m); // ((oodos#207) the screen's output from here)
     m.rig.take_output();
     m.out.clear();
     REQUIRE(m.rig.type_usb("REBOOT\r"));
@@ -1970,7 +1958,7 @@ TEST(mode_from_startup_puts_the_console_in_800x600_and_mode_0_brings_back_80x30)
     m.wait(ROOT, 60000);
     // ((2.13, oodos#95) Startup is the main screen's shell's, and MODE the main screen's: read and typed there.)
     REQUIRE(screen_ready(m, 60000));
-    CHECK(in_order(console_text(m.rig), {"MODE: 1x1: not one of the card's modes (MODE lists them)\n", "after\n"}));
+    CHECK(in_order(m.scr, {"MODE: 1x1: not one of the card's modes (MODE lists them)\r\n", "after\r\n"}));
     frames();
     CHECK(m.rig.session().video_width() == 800);
     CHECK(m.rig.session().video_height() == 600);
