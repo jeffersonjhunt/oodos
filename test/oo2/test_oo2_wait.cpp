@@ -582,8 +582,9 @@ TEST(a_background_printer_doesnt_slow_the_foregrounds_echo)
         else // the printer at work on the screen, none of the keys there yet
             REQUIRE(m.run_until(
                 [&] {
-                    const std::string t = m.rig.screen_text();
-                    return t.find(std::string(40, 'P')) != std::string::npos && t.find_first_of(keys) == std::string::npos;
+                    // ((oodos#207) as the screen is sent it)
+                    return m.scr.find(std::string(40, 'P')) != std::string::npos &&
+                           m.scr.find_first_of(keys) == std::string::npos;
                 },
                 10000));
         std::string com1; // (pass 0) what COM1 was sent since the keys began
@@ -594,7 +595,10 @@ TEST(a_background_printer_doesnt_slow_the_foregrounds_echo)
             const auto count = [c](const std::string &s) { return std::count(s.begin(), s.end(), c); };
             const auto echoed = [&] {
                 if (pass == 1)
-                    return count(m.rig.screen_text());
+                {
+                    m.take(); // ((oodos#207) the screen's output so far: a key's echo there once it is sent it)
+                    return count(m.scr);
+                }
                 com1 += m.rig.take_output();
                 return count(com1) + count(m.com1_ring());
             };
@@ -1089,8 +1093,8 @@ TEST(the_bell_during_a_long_load_waits_for_nothing_and_rings_after_it)
     std::printf("  the bell's loudest: %u before the load ended, %u after\n", before, after);
     CHECK(after > LOUD);
     const std::string o = m.finish();
-    for (unsigned k = 1; k <= 10; ++k) // (on the screen, which shows no BEL)
-        CHECK(said_line(o, "cw B: bell " + std::to_string(k)));
+    for (unsigned k = 1; k <= 10; ++k) // ((oodos#207) as the screen is sent them: the BEL before each CR LF)
+        CHECK(said_line(o, "cw B: bell " + std::to_string(k) + "\a"));
     CHECK(m.cards_free());
 }
 
@@ -1280,13 +1284,20 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     CHECK(o.find("start: error") == std::string::npos);
     // CARDW V's lines, on the main screen's terminal (kept in its cells while it held the display), and its end with
     // exit code 0 (the shell says nothing for it).
-    REQUIRE(screen_until(m, "cw V: vclose "));
-    m.rig.run_for(ms(500));
-    const std::string v = console_text(m.rig);
+    // ((oodos#207) as the screen's terminal was sent them, its last line whole.)
+    REQUIRE(screen_until(m, "cw V: vclose e=0\r\n"));
+    const std::string v = m.scr;
     for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0"})
         CHECK(v.find(l) != std::string::npos);
     CHECK(count_of(v, "cw V: vfl e=0 kb=300 ") == 2);
     CHECK(v.find("CARDW: ") == std::string::npos);
+    // And in the terminal's cells, once all is done (settle): written there while CARDW held the display.
+    REQUIRE(settle(m));
+    const std::string cells = console_text(m.rig);
+    for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0"})
+        CHECK(cells.find(l) != std::string::npos);
+    CHECK(count_of(cells, "cw V: vfl e=0 kb=300 ") == 2);
+    CHECK(cells.find("CARDW: ") == std::string::npos);
     for (const char *l : {"cw S: mk e=0", "cw S: sopen e=0", "cw S: sclose e=0"})
         CHECK(o.find(l) != std::string::npos);
     CHECK(count_of(o, "cw S: sfl e=0 kb=128 ") == 2);

@@ -403,7 +403,8 @@ TEST(every_block_is_freed_at_the_programs_end_by_exit_by_a_fault_and_by_break)
         if (k == 2)
         {
             REQUIRE(m.until("spin\r\n"));
-            m.rig.run_for(ms(50));
+            const uint8_t code = code_bank(m, "MEMT"); // (oodos#207: until spinning in its own code)
+            REQUIRE(run_until(m, [&] { return m.rig.regs816().pbr == code; }, 5000));
             REQUIRE(m.rig.usb_key(PAUSE, true));
             m.rig.usb_key(PAUSE, false);
         }

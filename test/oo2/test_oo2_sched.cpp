@@ -412,8 +412,10 @@ TEST(break_ends_the_foreground_asleep_in_con_in_and_not_the_background)
     m.begin("start " + CMD + "SPIN.816\ntrun " + CMD + "LETTER.816 D 5 k\nlist\nkill 4\nwait 4\n");
     REQUIRE(m.until("spin: going\r\n"));
     // LETTER is 5, the foreground (PROC_RUN gave it the console), asleep in CON_IN with SPIN running beside it.
-    REQUIRE(m.run_until([&] { return m.state(5) == PS_SLEEP; }));
-    m.rig.run_for(ms(30));
+    // ((oodos#207) asleep on its key queue: CON_IN's wait, not a step on the way to it.)
+    constexpr unsigned PR_WAITQ = 58;
+    constexpr uint8_t WQ_KEY = 1;
+    REQUIRE(m.run_until([&] { return m.state(5) == PS_SLEEP && m.word(record(m, 5) + PR_WAITQ) == WQ_KEY; }));
     CHECK(m.state(5) == PS_SLEEP);
     REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
     m.rig.usb_key(0x48, false);

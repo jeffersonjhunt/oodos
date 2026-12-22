@@ -100,6 +100,8 @@ namespace
         std::string wait(unsigned limit_ms = 15000)
         {
             const std::string o = screen_prompt(*this, limit_ms);
+            // ((oodos#207) the keys read and terminal 0's console call done, its cells drawn, while a job may run on)
+            REQUIRE(run_until(*this, [&] { return console_free(*this); }, limit_ms));
             screen = rig.screen_text();
             REQUIRE(!o.empty());
             return o;
@@ -181,14 +183,14 @@ TEST(a_job_reading_a_key_waits_in_the_background_until_fg_gives_it_the_typed_key
     // In the background its CON_IN waits for the console: what is typed now is the shell's.
     o = m.usb("ECHO typed");
     CHECK(has(o, "typed\r\n"));
-    m.rig.run_for(ms(100));
+    REQUIRE(m.parked(3)); // ((oodos#207) its CON_IN come to its wait for the console)
     CHECK(m.state(3) == PS_SLEEP);
     o = m.usb("JOBS");
     CHECK(has(o, "  3       2  waiting  LETTER.816 (until FG)\r\n"));
     CHECK(o.find("letter F") == std::string::npos);
     // FG with no n: the last job. It has the console now; the key typed is its.
     REQUIRE(m.usb_until("FG\r", "FG\r\n"));
-    m.rig.run_for(ms(100));
+    REQUIRE(settle(m)); // ((oodos#207) the job brought forward, waiting for its key)
     REQUIRE(m.rig.type_usb("q"));
     o = m.wait();
     CHECK(has(o, "letter F: key q\r\n"));
@@ -254,7 +256,7 @@ TEST(a_script_in_the_background_parks_at_the_program_that_reads_a_key_and_fg_rea
     m.usb("/System/SHELL.816 /S.TXT &");
     REQUIRE(m.parked(4));
     REQUIRE(m.usb_until("FG\r", "FG\r\n"));
-    m.rig.run_for(ms(100));
+    REQUIRE(settle(m)); // ((oodos#207) the job brought forward, waiting for its key)
     REQUIRE(m.rig.type_usb("z"));
     std::string o = m.wait();
     CHECK(has(o, "letter S: key z\r\n"));
@@ -276,8 +278,11 @@ TEST(a_job_that_asks_for_the_keyboards_events_parks_and_one_that_asks_for_the_so
     REQUIRE(m.usb_until("DEVT io 1 256;ic &\r", "[3] DEVT"));
     REQUIRE(m.parked(3));
     // (The shell's prompt after "[3] DEVT" drawn before the next line is typed: DEVT may park first, oodos#169.)
-    for (unsigned t = 0; t < 5000 && screen_rows(m.rig).back() != "SYSTEM:/>"; ++t)
-        m.rig.run_for(ms(1));
+    // ((oodos#207) the prompt sent after it.)
+    REQUIRE(run_until(m, [&] {
+        const size_t a = m.out.find("[3] DEVT");
+        return a != std::string::npos && m.out.find(PROMPT, a) != std::string::npos;
+    }, 5000));
     m.usb("");
     std::string o = m.usb("ECHO typed"); // the keys still the shell's alone
     CHECK(has(o, "typed\r\n"));
@@ -295,12 +300,13 @@ TEST(a_job_whose_input_is_a_file_or_that_only_looks_for_a_key_isnt_parked)
     std::string o = m.usb("LETTER R 1 k < /Q.TXT &");
     REQUIRE(m.said("letter R: done\r\n") || m.until("letter R: done\r\n"));
     CHECK(has(m.out, "letter R: key q\r\n"));
-    m.rig.run_for(ms(500));
+    // ((oodos#207) its end, past its last line: its record a zombie, or collected.)
+    REQUIRE(run_until(m, [&] { return m.state(3) == PS_ZOMBIE || m.state(3) == PS_FREE; }, 2000));
     m.usb("");
     m.usb("");
     // KEYS polls CON_STATUS for ever: it runs on, told there is no key.
     m.usb("KEYS &");
-    m.rig.run_for(ms(500));
+    REQUIRE(m.until("keys: ready\r\n")); // ((oodos#207) started, polling)
     o = m.usb("JOBS");
     CHECK(has(o, "  3       2  ready    KEYS.816\r\n"));
     m.usb("KILL 3");
@@ -316,7 +322,7 @@ TEST(a_parked_job_outlives_the_shell_and_the_next_shell_brings_it_forward)
     std::string o = m.usb("JOBS");
     CHECK(has(o, "  3       1  waiting  LETTER.816 (until FG)\r\n"));
     REQUIRE(m.usb_until("FG 3\r", "FG 3\r\n"));
-    m.rig.run_for(ms(100));
+    REQUIRE(settle(m)); // ((oodos#207) the job brought forward, waiting for its key)
     REQUIRE(m.rig.type_usb("y"));
     o = m.wait();
     CHECK(has(o, "letter X: key y\r\n"));

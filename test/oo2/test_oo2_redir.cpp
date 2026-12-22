@@ -285,7 +285,7 @@ TEST(output_gathers_in_a_buffer_and_reaches_the_file_whole_and_in_order)
     CHECK(m.holds("Y.TXT", "stdt: first\r\nstdt: second\r\nstdt: third\r\n"));
     // Break while the bytes wait (the writer the main screen's foreground).
     m.on_screen("STDT i 600 > W:/I.TXT", "I.TXT");
-    m.rig.run_for(ms(4000));
+    REQUIRE(settle(m)); // ((oodos#207) loaded, its line in its buffer, asleep until its deadline)
     m.press_break();
     m.back_to_com1("STDT: ended by Break");
     CHECK(m.holds("I.TXT", "stdt: before\r\n"));
@@ -330,7 +330,7 @@ TEST(output_is_lost_with_its_card_and_said_and_none_goes_to_the_card_put_in_its_
     const std::vector<uint8_t> work = fat_file(next->bytes(), "WORK.IMG");
     command(m, "STDT i 30 > W:/C.TXT");
     REQUIRE(m.until("C.TXT\r\n"));
-    m.rig.run_for(ms(2500)); // (loaded, its first line waiting)
+    REQUIRE(settle(m)); // (loaded, its first line waiting: (oodos#207) asleep until its deadline)
     m.rig.eject_sd();
     m.rig.run_for(ms(50));
     REQUIRE(m.rig.insert_sd(next));

@@ -173,6 +173,21 @@ namespace
                     ", entry 8, as the whole's 1\r\n",
                 "cards, entry 200: error 0, entry 56\r\n"};
     }
+    /// (oodos#207) Run until the CPU is in program bank `bank` (a program spinning in its own code), 50 us at a time,
+    /// 1 s at most: out of its last call and any handler.
+    void own_code(Boot &m, unsigned bank)
+    {
+        for (unsigned i = 0; i < 20000 && m.rig.regs816().pbr != bank; ++i)
+            m.rig.run_for(us(50));
+    }
+    /// (oodos#207) Run until the video card has begun a new frame: its registers latched at the vertical blank.
+    bool vblank(Boot &m)
+    {
+        const uint64_t f = m.rig.session().video_frames();
+        for (unsigned i = 0; i < 1000 && m.rig.session().video_frames() <= f; ++i)
+            m.rig.run_for(ms(1));
+        return m.rig.session().video_frames() > f;
+    }
 } // namespace
 
 // ---- a program in C --------------------------------------------------------------------------------------------
@@ -236,7 +251,7 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     REQUIRE(m.until("CTEST: exit code 42\r\n")); // the shell says it: its child
     CHECK(m.said("type two keys: got k then z\r\n"));
     REQUIRE(prompt(m));
-    CHECK(m.rig.screen_text().find("CTEST: exit code 42") == std::string::npos); // ((2.13) COM1's terminal's alone)
+    CHECK(m.scr.find("CTEST: exit code 42") == std::string::npos); // ((2.13) COM1's terminal's alone; oodos#207: never sent to the screen)
     CHECK(m.word(rec + PR_EXIT) == 42);
     CHECK(m.rig.peek_physical(rec + PR_STATE) == 0);
     CHECK(m.rig.peek_physical(record(m, 2) + PR_STATE) == 4); // the shell again, (P3) asleep in CON_IN
@@ -251,14 +266,15 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     m.main_screen = true;
     REQUIRE(screen_ready(m));
     command(m, "CTEST");
-    REQUIRE(screen_until(m, "type two keys:")); // (a row's trailing spaces aren't read)
+    REQUIRE(screen_until(m, "type two keys:")); // (its lines before it complete)
+    REQUIRE(settle(m)); // ((oodos#207) CTEST waiting for its keys: then the screen's cells read)
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("\nHello from C\n") != std::string::npos);
     CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
     CHECK(screen.find("\ncontrols: A     BD\n") != std::string::npos);
     REQUIRE(m.rig.type_usb("kz"));
     REQUIRE(screen_until(m, "CTEST: exit code 42"));
-    CHECK(m.rig.screen_text().find("type two keys: got k then z") != std::string::npos);
+    CHECK(m.scr.find("type two keys: got k then z\r\n") != std::string::npos); // (oodos#207: as sent to the screen)
     CHECK(!m.said("Hello from C")); // none of it on COM1
 }
 
@@ -296,15 +312,17 @@ TEST(the_screen_answers_the_escape_codes_that_ask_and_the_prompt_starts_a_row_of
     REQUIRE(screen_ready(m));
     usb_command(m, "/System/Commands/TERMT.816 4");
     const std::string o = screen_prompt(m);
+    // (oodos#207: read as the screen is sent it, the questions TERMT writes before each line among them, and the
+    // shell's ESC [ 6 n after "no end", whose answer puts the prompt on a row of its own.)
     CHECK(o.find("termt: 6n ^[[4;8R\r\n"
-                 "termt: 5n ^[[0n\r\n"
-                 "termt: c ^[[?62;4;22c\r\n"
-                 "termt: 18t ^[[8;30;80t\r\n"
+                 "\x1b[5ntermt: 5n ^[[0n\r\n"
+                 "\x1b[ctermt: c ^[[?62;4;22c\r\n"
+                 "\x1b[18ttermt: 18t ^[[8;30;80t\r\n"
                  "termt: done\r\n"
-                 "no end\r\n" +
-                 PROMPT.substr(0, PROMPT.size() - 1) + "\r\n") != std::string::npos);
-    if (o.find("no end\r\nSYSTEM") == std::string::npos)
-        std::printf("  the screen:\n%s\n", o.c_str());
+                 "no end" +
+                 ASK + "\r\n" + PROMPT) != std::string::npos);
+    if (o.find("no end" + ASK + "\r\nSYSTEM") == std::string::npos)
+        std::printf("  sent to the screen:\n%s\n", o.c_str());
 }
 
 TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xterm_does)
@@ -443,6 +461,7 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     // Group 2.
     REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the card read)
     CHECK((card->peek(0x11) | card->peek(0x12) << 8) == K_H_TEXT); // (the first screen shown again)
     top = m.rig.peek_physical(0xF900 + label(m, "sc_top"));
     text = card->handle_read(K_H_TEXT, 0, ROWS * COLS * 2);
@@ -479,7 +498,7 @@ TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back
     REQUIRE(card->peek(0x98 + 2) & 0x20); // DP_FEATURES byte 2: VIDEO_F_POINTER
     auto img = [&] { return static_cast<unsigned>(card->peek(0x38) | card->peek(0x39) << 8); };
     REQUIRE(m.start("/System/Commands/TERMT.816 3", "termt: shape 0\r\n"));
-    m.rig.run_for(ms(50)); // (the registers latch at the next vertical blank; the test reads what was written)
+    REQUIRE(vblank(m)); // (the registers latch at the next vertical blank; the test reads what was written)
     CHECK((card->peek(0x30) & 1) == 1);                             // PTRCTL: shown
     CHECK((card->peek(0x32) | card->peek(0x33) << 8) == 100);       // PTRX
     CHECK(img() == K_H_PUSER);                                      // PTRIMG: the program's
@@ -491,11 +510,12 @@ TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back
         CHECK(px[i] == i + 1);
     REQUIRE(m.rig.type_usb("X"));
     REQUIRE(m.until("termt: arrow 0\r\n"));
-    m.rig.run_for(ms(50));
+    REQUIRE(vblank(m));
     CHECK(img() == 0); // the card's own arrow
     CHECK((card->peek(0x30) & 1) == 1);
     REQUIRE(m.rig.type_usb("X"));
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the card read)
     CHECK((card->peek(0x30) & 1) == 0); // hidden at the program's end
 }
 
@@ -511,7 +531,7 @@ TEST(com1_gets_its_own_programs_text_and_none_of_the_screens)
     REQUIRE(prompt(m));
     m.main_screen = m.screen_log = true;
     REQUIRE(screen_ready(m));
-    CHECK(m.rig.screen_text().find("Hello from assembly") == std::string::npos);
+    CHECK(m.scr.find("Hello from assembly") == std::string::npos); // (oodos#207: never sent to the screen)
     REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
     REQUIRE(prompt(m));
     CHECK(m.com1.find("first") == std::string::npos);
@@ -546,9 +566,7 @@ TEST(break_ends_a_program_in_its_own_code_and_in_a_calls_wait)
     {
         Run m(true);
         const auto at = start_at(m, "HELLO s", "hello"); // spin
-        m.rig.run_for(ms(100));
-        for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != at.at("") >> 16; ++i)
-            m.rig.run_for(us(50)); // (P3: out of the tick's handler, which takes longer now)
+        own_code(m, at.at("") >> 16); // ((oodos#207) out of its line's call and the tick's handler)
         CHECK(m.rig.regs816().pbr == at.at("") >> 16); // spinning in its own code
         REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
         m.rig.usb_key(0x48, false);
@@ -562,7 +580,7 @@ TEST(break_ends_a_program_in_its_own_code_and_in_a_calls_wait)
     }
     {
         Run m(true);
-        REQUIRE(m.start("CTEST", "type two keys:")); // (the screen's row: its trailing spaces aren't read)
+        REQUIRE(m.start("CTEST", "type two keys:"));
         REQUIRE(m.rig.usb_key(0x48, true)); // in CON_IN's wait: the kernel's code, so noted, then acted on there
         m.rig.usb_key(0x48, false);
         REQUIRE(m.until("CTEST: ended by Break\r\n"));
@@ -667,7 +685,8 @@ TEST(a_file_call_that_overran_the_file_stacks_guard_is_said_and_the_machine_halt
     REQUIRE(m.until("; halted\r\n"));
     CHECK(m.said("\r\nOODOS: OOFS.BIN overran the file stack's guard at ")); // FK_FSTK's words
     CHECK(!m.said("Hello from assembly")); // the program never ran
-    m.rig.run_for(ms(10));
+    for (unsigned i = 0; i < 1000 && !m.rig.stopped(); ++i) // ((oodos#207) the halt after its words)
+        m.rig.run_for(us(10));
     CHECK(m.rig.stopped());
 }
 
@@ -691,10 +710,8 @@ TEST(the_kernel_lock_is_held_inside_a_call_and_free_in_a_programs_own_code_and_a
     REQUIRE(prompt(m));
 
     const auto at = start_at(m, "HELLO s", "hello"); // spin in its own code
-    m.rig.run_for(ms(100));
     // (P3) Stopped in its own code, not in the tick's handler or the dispatcher's exit, which take longer now.
-    for (unsigned i = 0; i < 100 && m.rig.regs816().pbr != at.at("") >> 16; ++i)
-        m.rig.run_for(us(50));
+    own_code(m, at.at("") >> 16);
     REQUIRE(m.rig.regs816().pbr == at.at("") >> 16);
     CHECK(m.word(lock) == 0); // free: no call under way
     REQUIRE(m.rig.usb_key(0x48, true)); // Break: the program ended from its own code, the lock taken again for it

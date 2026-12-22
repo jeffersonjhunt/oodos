@@ -274,7 +274,8 @@ TEST(break_during_a_command_gives_it_back)
     CHECK(m.run(OPEN, APM_SINGLE) == 0);
     m.rig.poke_physical(m.at["go"], FTOA);
     REQUIRE(m.until("apt: ftoa\r\n"));
-    m.rig.run_for(ms(50));
+    // (oodos#207) Until the command is under way on the card (BUSY), not a fixed time.
+    REQUIRE(run_until(m, [&] { return (m.reg(STATUS) & 0x80) != 0; }, 5000));
     CHECK(m.owner() != 0);
     REQUIRE(m.rig.usb_key(PAUSE, true));
     m.rig.usb_key(PAUSE, false);

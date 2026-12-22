@@ -245,29 +245,37 @@ namespace
             return got == a;
         }
 
-        /// A key on the USB keyboard, pressed and let go.
+        /// (oodos#207) Until what the keyboard and the mouse sent has been read and acted on: the machine quiet
+        /// (kernel_rig.h's quiet(), its usb_idle the USB card's side: the program waiting for its next event). In place of a fixed time after each key.
+        bool calm(unsigned limit_ms = 15000)
+        {
+            if (run_until(*this, [&] { return quiet(*this); }, limit_ms))
+                return true;
+            std::printf("  the machine not quiet in %u ms\n", limit_ms);
+            return false;
+        }
+        /// A key on the USB keyboard, pressed and let go (the card reports them a poll apart), and acted on.
         void key(uint8_t usage)
         {
             REQUIRE(rig.usb_key(usage, true));
-            rig.run_for(ms(30));
             REQUIRE(rig.usb_key(usage, false));
-            rig.run_for(ms(30));
+            REQUIRE(calm());
         }
         /// A modifier held with a key.
         void with(uint8_t mod, uint8_t usage)
         {
             REQUIRE(rig.usb_key(mod, true));
-            rig.run_for(ms(30));
-            key(usage);
+            REQUIRE(rig.usb_key(usage, true));
+            REQUIRE(rig.usb_key(usage, false));
             REQUIRE(rig.usb_key(mod, false));
-            rig.run_for(ms(30));
+            REQUIRE(calm());
         }
         void alt(uint8_t usage) { with(U_LALT, usage); }
-        /// Text typed on the USB keyboard, as written.
+        /// Text typed on the USB keyboard, as written, and acted on.
         void type(const std::string &t)
         {
             REQUIRE(rig.type_usb(t));
-            rig.run_for(ms(100));
+            REQUIRE(calm());
         }
         /// A dialog's name field emptied (End, then Backspace enough) and `name` typed in it, then Enter.
         void name(const std::string &n)
@@ -341,9 +349,9 @@ namespace
                 usb().mouse_move(sx, sy);
                 dx -= sx;
                 dy -= sy;
-                rig.run_for(ms(20));
+                rig.run_for(ms(20)); // (a hand's pace along the path)
             }
-            rig.run_for(ms(50));
+            REQUIRE(calm());
         }
         /// The mouse to the middle of cell (x, y), as the Mac app and the web page move it: the host's pointer given
         /// as a point on the screen (mouse_to) at each step of a hand's path from where it was (px, py, in pixels).
@@ -357,9 +365,9 @@ namespace
                 px += dx > 40 ? 40 : dx < -40 ? -40 : dx;
                 py += dy > 40 ? 40 : dy < -40 ? -40 : dy;
                 usb().mouse_to(px, py);
-                rig.run_for(ms(20));
+                rig.run_for(ms(20)); // (a hand's pace along the path)
             }
-            rig.run_for(ms(50));
+            REQUIRE(calm());
         }
         /// Sprite n's entry in the program's sprite table (the card's VIDEO_SPRTAB, $0C): its image, in 256-byte units
         /// of the image surface, its place in pixels, its depth (0 off) and its width in pixels.
@@ -494,15 +502,15 @@ namespace
         void button(bool down)
         {
             usb().mouse_buttons(down ? 1 : 0);
-            rig.run_for(ms(80));
+            REQUIRE(calm());
         }
         /// The left button clicked.
         void click()
         {
             usb().mouse_buttons(1);
-            rig.run_for(ms(80));
+            REQUIRE(calm());
             usb().mouse_buttons(0);
-            rig.run_for(ms(80));
+            REQUIRE(calm());
         }
     };
 } // namespace
@@ -575,7 +583,7 @@ TEST(the_demo_runs_its_menus_and_dialog_by_keys_and_the_mouse_and_gives_the_cons
     REQUIRE(prompt(m));
 
     // The console is back: the kernel's text over its font on layer 0, and only the kernel's handles left.
-    m.rig.run_for(ms(100));
+    REQUIRE(m.calm());
     ooe::emu::DpCard &c = m.card();
     CHECK(c.handles() == m.kernel_handles);
     CHECK((c.peek(0x11) | c.peek(0x12) << 8) == K_H_TEXT);
@@ -843,7 +851,7 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     REQUIRE(m.row_has(2, "Untitled"));
     m.type("Text on the screen before the child,\rand after it.");
     REQUIRE(m.row_has(4, "and after it."));
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     auto tile = [&] { return static_cast<uint16_t>(m.card().peek(0x13) | m.card().peek(0x14) << 8); };
     // The pointer's and the cursor's images: the sprites' (2.12), or (2.13) the card's shape registers and the
     // pointer's surface, if it names one.
@@ -914,7 +922,7 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     m.key(U_N);
     REQUIRE(m.until("dfedit: done\r\n"));
     REQUIRE(prompt(m));
-    m.rig.run_for(ms(100));
+    REQUIRE(m.calm());
     CHECK(m.card().handles() == m.kernel_handles);
 }
 
@@ -976,7 +984,7 @@ TEST(edit_opens_its_command_lines_file_searches_replaces_saves_shows_two_windows
     // Alt+X: nothing unsaved, so no question; EDIT ends, the console back.
     m.alt(U_X);
     REQUIRE(prompt(m));
-    m.rig.run_for(ms(100));
+    REQUIRE(m.calm());
     CHECK(m.card().handles() == m.kernel_handles);
     CHECK((m.card().peek(0x11) | m.card().peek(0x12) << 8) == K_H_TEXT);
 
@@ -1032,7 +1040,7 @@ static void at_once(Demo &m, std::initializer_list<std::pair<uint8_t, bool>> cha
 {
     for (const auto &c : changes)
         REQUIRE(m.rig.usb_key(c.first, c.second));
-    m.rig.run_for(ms(100));
+    REQUIRE(keys_sent(m)); // ((oodos#207) all sent, ahead of what the program does with them)
 }
 
 // Up and Enter typed straight after Window, More Windows, as the dialog opens and before its list of windows is filled:
@@ -1080,10 +1088,10 @@ TEST(edit_keeps_a_key_typed_while_it_loads_for_the_message_box_that_follows)
     Demo m;
     m.start_shown("EDIT Docs/Size/tabsover.txt");
     m.find("Tabs detected", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     at_once(m, {{U_ENTER, true}, {U_ENTER, false}, {U_ENTER, true}, {U_ENTER, false}}); // (Yes: expand them; OK)
     REQUIRE(m.wait([&] { return m.row(29).find("Loading...") == std::string::npos; }, 60000));
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     for (const char *line : {"Error", "too large for this version of Edit", "tabsover.txt"})
         CHECK(m.gone(line, 2, 0));
     m.alt(U_X);
@@ -1526,7 +1534,7 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     const unsigned q = m.find("Tabs detected", 2, 15000);
     const unsigned buttons = m.find("Yes", q);
     REQUIRE(m.row_has(buttons, " No ")); // (the dialog drawn, and its focus set, a moment later)
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     const unsigned no = m.col(buttons, " No ") + 1;
     const uint16_t no_cell = m.cell(no, buttons);
     CHECK(m.row_has(STATUS, "Loading..."));
@@ -1550,7 +1558,8 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     // Yes: the tabs expanded as the file loads. Meanwhile the pointer is the hourglass (16 x 16, its image white and
     // black, not the arrow's) and the status bar says it is loading.
     const unsigned long t = m.now();
-    m.key(U_ENTER);
+    REQUIRE(m.rig.usb_key(U_ENTER, true)); // ((oodos#207) not key(): the load watched while it runs, not after)
+    REQUIRE(m.rig.usb_key(U_ENTER, false));
     std::vector<uint8_t> glass; // the busy pointer's image, as first seen
     const bool loaded = m.wait([&] {
         const Demo::Pointer p = m.pointer();
@@ -1732,11 +1741,11 @@ static int status_col(Demo &m, unsigned status)
 /// not checked.
 static void key_time(Demo &m, const char *what, uint8_t usage, uint8_t mod, unsigned status)
 {
-    m.rig.run_for(ms(500)); // (the last key's drawing done)
+    REQUIRE(m.calm());
     if (mod)
     {
         REQUIRE(m.rig.usb_key(mod, true));
-        m.rig.run_for(ms(30));
+        REQUIRE(m.calm());
     }
     const std::string was = m.row(status);
     const uint64_t c0 = m.rig.cycles();
@@ -1749,11 +1758,11 @@ static void key_time(Demo &m, const char *what, uint8_t usage, uint8_t mod, unsi
     }
     const double t = static_cast<double>(m.rig.cycles() - c0) * 1000.0 / static_cast<double>(m.rig.cpu_hz());
     REQUIRE(m.rig.usb_key(usage, false));
-    m.rig.run_for(ms(30));
+    REQUIRE(m.calm());
     if (mod)
     {
         REQUIRE(m.rig.usb_key(mod, false));
-        m.rig.run_for(ms(30));
+        REQUIRE(m.calm());
     }
     REQUIRE(changed);
     std::printf("  %s, key down to the status line: %.1f ms of the machine's\n", what, t);
@@ -1776,7 +1785,7 @@ TEST(edit_keeps_the_keyboard_after_a_click_on_its_resize_corner)
     REQUIRE(m.row_lacks(first, "XHello"));
     m.to(79, 29);
     m.click();
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.alt(U_F);
     CHECK(m.find("Save as", 2) > 1);
     m.key(U_ESC);
@@ -1799,7 +1808,7 @@ TEST(edit_stops_typing_a_held_key_when_it_is_let_go)
     constexpr unsigned STATUS = 29;
     m.start_shown("EDIT Docs/tabs.txt");
     m.find("Tabs detected", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.key(U_ENTER);
     REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:") != std::string::npos; }, 30000));
     m.with(U_LCTRL, U_HOME);
@@ -1846,12 +1855,12 @@ TEST(edit_takes_ctrl_down_and_ctrl_del_as_keys_of_their_own)
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     m.with(U_LCTRL, 0x51);
-    m.rig.run_for(ms(800));
+    REQUIRE(m.calm());
     CHECK(m.gone("Close all", 2, 0)); // (a line of the Window menu)
     // (Ctrl with the Delete key is the USB card's Ctrl-Reset, which no program sees; the keypad's Delete, Num Lock
     // off, comes to the port as the same editing key.)
     m.with(U_LCTRL, 0x63);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(first, "Hello from the OO-2."));
     CHECK(m.row_has(status, "Line:    1  Col:   1"));
     m.type("Q");
@@ -1874,21 +1883,19 @@ namespace
     {
         REQUIRE(m.rig.usb_key(mod1, true));
         REQUIRE(m.rig.usb_key(mod2, true));
-        m.rig.run_for(ms(30));
         m.key(usage);
         REQUIRE(m.rig.usb_key(mod2, false));
         REQUIRE(m.rig.usb_key(mod1, false));
-        m.rig.run_for(ms(30));
+        REQUIRE(m.calm());
     }
     /// A key pressed n times with Shift held throughout (a block marked from the keyboard).
     void shifted(Demo &m, uint8_t usage, unsigned n)
     {
         REQUIRE(m.rig.usb_key(U_LSHIFT, true));
-        m.rig.run_for(ms(30));
         for (unsigned i = 0; i < n; ++i)
             m.key(usage);
         REQUIRE(m.rig.usb_key(U_LSHIFT, false));
-        m.rig.run_for(ms(30));
+        REQUIRE(m.calm());
     }
     void undo(Demo &m) { m.with(U_LCTRL, U_Z); }
     void redo(Demo &m) { m.with(U_LCTRL, U_Y); }
@@ -1957,7 +1964,7 @@ TEST(edit_s_all_help_runs_help_and_comes_back_and_a_link_to_another_book_is_plai
         CHECK(m.attr(x + i, y, page));
     m.key(U_TAB);
     m.key(U_ENTER);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(title, "The All Help Command"));
     for (unsigned i = 6; i < 10; ++i)
         CHECK(m.attr(x + i, y, page));
@@ -2096,7 +2103,7 @@ TEST(edit_undoes_and_redoes_typing_a_word_at_a_time_by_all_four_keys)
     CHECK(m.row_has(status, "Line:    3  Col:  14"));
     // Nothing more to redo: the text as it is.
     redo(m);
-    m.rig.run_for(ms(200));
+    REQUIRE(m.calm());
     CHECK(m.row_has(first + 2, "one two three"));
     edit_quit(m, true);
 }
@@ -2225,7 +2232,7 @@ TEST(edit_keeps_a_history_for_each_window_and_none_in_a_dialogs_text_box)
     m.type("abc");
     const unsigned field = m.find("abc", dlg);
     undo(m);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(field, "abc"));
     m.key(U_ESC);
     REQUIRE(m.gone("Search Text"));
@@ -2302,7 +2309,7 @@ TEST(edit_menu_shows_undo_and_redo_dim_or_enabled_and_the_viewer_has_neither)
     edit_up(m, "EDIT -R Docs/hello.txt", first, status, "Hello from the OO-2.");
     undo(m);
     m.alt(U_BS);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(first, "Hello from the OO-2."));
     m.alt(U_E);
     const unsigned r = m.find("Redo", 2), c = m.find("Cut", 2);
@@ -2322,7 +2329,7 @@ TEST(edit_drops_the_oldest_step_when_its_log_is_full)
     constexpr unsigned STATUS = 29;
     m.start_shown("EDIT Docs/tabs.txt");
     m.find("Tabs detected", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.key(U_ENTER);
     REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:") != std::string::npos; }, 30000));
     const unsigned first = m.find("A line with a tab in it,", 2);
@@ -2341,7 +2348,7 @@ TEST(edit_drops_the_oldest_step_when_its_log_is_full)
     undo(m); // the paste
     REQUIRE(m.gone("A line with a tab", 2, 15000));
     undo(m); // the first cut: dropped
-    m.rig.run_for(ms(1000));
+    REQUIRE(m.calm());
     CHECK(m.gone("A line with a tab", 2, 0));
     CHECK(m.row_has(STATUS, "Line:    1  Col:   1"));
     edit_quit(m, true);
@@ -2414,7 +2421,7 @@ TEST(edit_undoes_and_redoes_seeded_random_editing_byte_for_byte)
             m.with(U_LCTRL, r(2) ? U_HOME : U_END);
         ++events;
     }
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     auto save_as = [&](const std::string &name) {
         m.alt(U_F);
         m.find("Save as");
@@ -2427,11 +2434,11 @@ TEST(edit_undoes_and_redoes_seeded_random_editing_byte_for_byte)
     // Everything undone (Undo pressed more times than there were changes: the rest beep), saved; everything redone.
     for (int i = 0; i < events + 5; ++i)
         undo(m);
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     save_as("rnd0.txt");
     for (int i = 0; i < events + 5; ++i)
         redo(m);
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     save_as("rnd2.txt");
     edit_quit(m, false);
     const std::string was = "Hello from the OO-2.\r\nD-Flat's editor read this.\r\n";
@@ -2486,7 +2493,7 @@ namespace
         m.find("Minimize", 2);
         m.key(U_N);
         REQUIRE(m.gone("Minimize", 2));
-        m.rig.run_for(ms(300));
+        REQUIRE(m.calm());
     }
 } // namespace
 
@@ -2500,10 +2507,10 @@ TEST(edit_leaves_a_marked_block_alone_at_shift_with_a_function_key)
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
     shifted(m, U_RIGHT, 6); // "Hello " marked
     m.with(U_LSHIFT, U_F2);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(first, "Hello from the OO-2.", 0));
     m.with(U_LSHIFT, U_F4);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(first, "Hello from the OO-2.", 0));
     // The block is still marked: typing replaces it.
     m.type("Hi ");
@@ -2605,7 +2612,7 @@ namespace
         m.find("Tile side by side", 2);
         m.key(letter);
         REQUIRE(m.gone("Tile side by side", 2));
-        m.rig.run_for(ms(300));
+        REQUIRE(m.calm());
     }
     /// A window's title is in row y between columns x0 and x1, within 5 s.
     bool title_in(Demo &m, unsigned y, unsigned x0, unsigned x1, const std::string &name)
@@ -2661,7 +2668,7 @@ TEST(edit_tiles_three_windows_side_by_side_and_stacked_by_the_menu_and_shift_f4)
     m.took("Shift+F4 to three tiles drawn", t);
     side();
     m.with(U_LSHIFT, U_F4);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     stacked();
     // Maximize, then Restore (the window's system menu): back to its tile.
     m.alt(U_SPACE);
@@ -2673,7 +2680,7 @@ TEST(edit_tiles_three_windows_side_by_side_and_stacked_by_the_menu_and_shift_f4)
     m.find("Restore", 2);
     m.key(U_R);
     REQUIRE(m.gone("Restore", 2));
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     stacked();
     // A key typed goes into the active window, at its cursor.
     m.type("Q");
@@ -2715,7 +2722,7 @@ TEST(edit_tiles_two_and_four_windows_and_cascades_them)
         m.alt(U_F);
         m.find("Save as");
         m.key(U_N);
-        m.rig.run_for(ms(300));
+        REQUIRE(m.calm());
     }
     for (uint8_t how : {U_S, U_T})
     {
@@ -2785,7 +2792,7 @@ TEST(edit_dims_tile_and_cascade_with_one_window)
     };
     look(false);
     m.with(U_LSHIFT, U_F4);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     CHECK(m.row_has(first, "Hello from the OO-2.", 0));
     CHECK(static_cast<uint8_t>(m.cell(0, 2)) != C_FNW); // still maximized: its frame isn't drawn at the left
     m.alt(U_F);
@@ -3421,7 +3428,9 @@ TEST(edit_says_no_match_found_once_round_the_text_when_nothing_matches)
     replace_dialog(m, "zzz", "y");
     m.alt(U_E); // Replace Every Match
     m.key(U_ENTER);
-    REQUIRE(m.gone("Replace Text"));
+    // ((oodos#207) The dialog gone: its own field. Its title, "Replace Text", is in the message's box's title too,
+    // "Search/Replace Text", which is up by the time EDIT has acted on Enter.)
+    REQUIRE(m.gone("Wrap around:"));
     m.find("No match found");
     m.key(U_ENTER);
     REQUIRE(m.gone("No match found"));
@@ -3553,7 +3562,7 @@ MEASURE(edit_search_time_over_a_large_file_is_measured)
     constexpr unsigned STATUS = 29;
     m.start_shown("EDIT Docs/tabs.txt");
     m.find("Tabs detected", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.key(U_ENTER);
     REQUIRE(m.wait([&] { return m.row(STATUS).find("Line:    1") != std::string::npos; }, 30000));
 
@@ -3595,12 +3604,12 @@ TEST(edit_saves_a_200_line_file_in_one_write_and_soon)
     m.type("x");
     REQUIRE(m.row_has(first, "xLine 1 of 200,"));
     REQUIRE(m.row_has(status, "*"));
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
 
     const double hz = static_cast<double>(m.rig.cpu_hz());
     const uint64_t ms1 = m.rig.cpu_hz() / 1000;
     REQUIRE(m.rig.usb_key(U_LCTRL, true));
-    m.rig.run_for(ms(30));
+    REQUIRE(m.calm());
     REQUIRE(m.rig.usb_key(U_S, true));
     const uint64_t c0 = m.rig.cycles();
     uint64_t next = c0 + ms1;
@@ -3691,7 +3700,7 @@ TEST(edit_takes_every_key_typed_fast_at_the_top_of_a_long_file)
         return m.row(first + 1).find("Line 1 of 600,") != std::string::npos &&
                m.row(status).find("Line:    2  Col:   1") != std::string::npos;
     }, 20000);
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     m.took("53 keys typed at once, to the last shown", t);
     if (!all || m.row(first).find(line) == std::string::npos)
         m.dump();
@@ -3719,7 +3728,7 @@ TEST(edit_refuses_with_a_message_a_file_too_large_by_its_size_or_its_tabs_expand
     const std::vector<uint8_t> tabs = m.system_file("Docs/Size/tabsover.txt");
     m.start_shown("EDIT Docs/Size/tabsover.txt");
     m.find("Tabs detected", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.key(U_ENTER); // (Yes: expand them)
     // (Enter once the message is up, its OK shown, as a user would: Enter typed while the box was still being drawn
     // left it half shown and open, a key in a dialog's opening as oodos#47 has for a list's)
@@ -3741,7 +3750,7 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
     Demo m;
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     const auto cur = m.rig.label_long("k_cur");
     REQUIRE(cur.has_value());
     unsigned idle = 0, samples = 0, blinks = 0, ticks = 0;
@@ -3791,7 +3800,7 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
         const Demo::Cursor c = m.cursor();
         return c.shown && c.y == first * 16 ? static_cast<int>(c.x / 8) : -1;
     };
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
     const int x0 = cursor_col(), col0 = status_col(m, status); // the status line's column is 1 at the cursor's x0
 
@@ -3819,13 +3828,13 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     double worst = 0;
     for (int i = 1; i <= 3; ++i)
     {
-        m.rig.run_for(ms(500));
+        REQUIRE(m.calm());
         const auto r = press(x0 + i, 60);
         if (r.second)
         {
             REQUIRE(m.rig.usb_key(U_X, false));
         }
-        m.rig.run_for(ms(30));
+        REQUIRE(m.calm());
         std::printf("  X pressed 60 ms, key down to the cursor in the next cell: %.1f ms of the machine's\n", r.first);
         worst = std::max(worst, r.first);
     }
@@ -3833,7 +3842,7 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
 
     // A held key: down to the cursor in the next cell, then held on through some 20 repeats (the card's delay 500 ms,
     // then every 33), each column the status line shows timed to the cursor shown there.
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     REQUIRE(status_col(m, status) == col0 + 3);
     const auto held = press(x0 + 4, 0);
     std::printf("  X held, key down to the cursor in the next cell: %.1f ms of the machine's\n", held.first);
@@ -3865,7 +3874,7 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
         }
     }
     REQUIRE(m.rig.usb_key(U_X, false));
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     std::sort(lags.begin(), lags.end());
     std::printf("  X held 1,200 ms more: %zu columns, the status line's column to the cursor there: median %.1f ms, "
                 "at most %.1f%s\n", lags.size(), lags.empty() ? 0.0 : lags[lags.size() / 2], lag_worst,
@@ -3916,7 +3925,7 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
         }
         return now_ms();
     };
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     REQUIRE(m.wait([&] { return cursor_col() >= 0; }, 1000));
     const int x0 = cursor_col();
     next_tick();
@@ -3953,7 +3962,7 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
             worst = t;
             worst_at = before;
         }
-        m.rig.run_for(ms(60));
+        REQUIRE(m.calm());
         m.key(U_BS);
         REQUIRE(m.wait([&] { return cursor_col() == x0; }, 1000));
     }
@@ -3982,7 +3991,7 @@ TEST(edit_moves_and_sizes_a_window_by_every_arrow_typed_at_once)
     m.find("Restore", 2);
     m.key(U_R);
     REQUIRE(m.gone("Restore", 2));
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     // The window's frame: its top left corner (the focus's double line), its bottom left, and its top right.
     unsigned x = 0, y = 0, b = 0, r = 0;
     for (unsigned row = 2; row < m.rows && !x; ++row)
@@ -4005,7 +4014,7 @@ TEST(edit_moves_and_sizes_a_window_by_every_arrow_typed_at_once)
             REQUIRE(m.rig.usb_key(k, true));
             REQUIRE(m.rig.usb_key(k, false));
         }
-        m.rig.run_for(ms(500));
+        REQUIRE(m.calm());
         m.key(U_ENTER);
     };
     m.alt(U_SPACE);
@@ -4078,10 +4087,10 @@ TEST(edit_moves_a_160_column_wide_window_right_as_far_as_it_goes_and_ends_withou
             REQUIRE(m.rig.usb_key(U_RIGHT, true));
             REQUIRE(m.rig.usb_key(U_RIGHT, false));
         }
-        m.rig.run_for(ms(500));
+        REQUIRE(m.calm());
     }
     m.key(U_ENTER);
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     // The frame's top left corner, well to the right now, and its bottom left below it.
     unsigned x = 0;
     REQUIRE(m.wait([&] {
@@ -4621,7 +4630,7 @@ namespace
     {
         edit_up(m, "EDIT " + files, first, status, "Line ");
         m.find(front, 2, 15000);
-        m.rig.run_for(ms(300));
+        REQUIRE(m.calm());
         m.alt(U_W);
         m.find("Tile side by side", 2);
         m.key(U_M);
@@ -4646,7 +4655,7 @@ namespace
     void compare_ok(Demo &m, unsigned status, unsigned count, unsigned limit_ms = 5000)
     {
         m.find("Ignore case:", 2);
-        m.rig.run_for(ms(500)); // (the dialog's focus set)
+        REQUIRE(m.calm());
         m.key(U_ENTER);
         REQUIRE(count_is(m, status, count, limit_ms));
     }
@@ -4745,7 +4754,7 @@ TEST(edit_compare_steps_through_every_difference_and_scrolls_the_windows_togethe
         at(d, d == 3 ? t : 0);
     }
     m.alt(U_ALTDN); // past the last: it stays
-    m.rig.run_for(ms(1000));
+    REQUIRE(m.calm());
     at(3, 0);
     for (int d = 2; d >= 0; --d)
     {
@@ -4803,7 +4812,7 @@ TEST(edit_compare_marks_follow_edits_and_the_options_leave_case_and_blanks_out)
     m.find("Compare again...", 2);
     m.key(U_M);
     const unsigned blanks = m.find("Ignore blanks:", 2);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.alt(U_B);
     m.alt(U_A);
     CHECK(m.row_has(blanks, "[X]"));
@@ -4861,7 +4870,7 @@ TEST(edit_compare_file_opens_the_other_and_compares)
     unsigned first = 0, status = 0;
     const unsigned dlg = compare_dialog(m, "Docs/Cmp/cmpa.txt", "cmpa.txt", first, status);
     m.find("Ignore case:", dlg);
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     m.key(0x3A); // F1: the list's help, from EDIT.HLP
     const unsigned help = m.find("The List of Documents", 2);
     CHECK(m.find("Select the one to compare", help) > help);
@@ -4885,10 +4894,9 @@ namespace
     void alt_shift(Demo &m, uint8_t usage)
     {
         REQUIRE(m.rig.usb_key(U_LALT, true));
-        m.rig.run_for(ms(30));
         m.with(U_LSHIFT, usage);
         REQUIRE(m.rig.usb_key(U_LALT, false));
-        m.rig.run_for(ms(30));
+        REQUIRE(m.calm());
     }
     /// The screen's rows that have `s` at column `x`.
     unsigned rows_with(Demo &m, const std::string &s, unsigned x)
@@ -4923,7 +4931,7 @@ namespace
             if (!asks)
                 break;
             m.key(U_N);
-            m.rig.run_for(ms(300));
+            REQUIRE(m.calm());
         }
         REQUIRE(prompt(m));
     }
@@ -4948,11 +4956,11 @@ TEST(edit_compare_copies_a_difference_across_each_way_and_undo_takes_it_back)
     CHECK(m.row(l5).find("Line 5 was changed here.") == 2);
     // Undo in the left window: nothing of the copy's there
     undo(m);
-    m.rig.run_for(ms(1000));
+    REQUIRE(m.calm());
     CHECK(count_is(m, status, 3));
     // in the right one, the copy taken back whole
     m.alt(0x3F); // Alt+F6
-    m.rig.run_for(ms(500));
+    REQUIRE(m.calm());
     undo(m);
     CHECK(count_is(m, status, 4));
     CHECK(until(m, "line 5 changed again after Undo", [&] {
@@ -4976,7 +4984,7 @@ TEST(edit_compare_copies_a_difference_across_each_way_and_undo_takes_it_back)
     m.alt(U_W);
     m.find("Tile stacked", 2);
     m.key(U_T);
-    m.rig.run_for(ms(1000));
+    REQUIRE(m.calm());
     m.with(U_LCTRL, U_HOME);
     m.alt(U_ALTDN);
     CHECK(m.row_has(status, "Difference 1 of 2"));
@@ -4996,7 +5004,7 @@ TEST(edit_compare_copies_nothing_into_a_read_only_window)
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT -R Docs/Cmp/cmpa.txt Docs/Cmp/cmpb.txt", first, status, "Line ");
     m.find("cmpb.txt", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     m.alt(U_W);
     m.find("Tile side by side", 2);
     m.key(U_M);
@@ -5008,7 +5016,7 @@ TEST(edit_compare_copies_nothing_into_a_read_only_window)
     m.alt(U_W);
     m.find("Copy to the right", 2);
     m.key(U_R);
-    m.rig.run_for(ms(1500));
+    REQUIRE(m.calm());
     CHECK(count_is(m, status, 4));
     CHECK(m.row(l5).find("Line 5 of the first text.") == 41 && mark(m, 40, l5) == '*');
     edit_quit(m, false);
@@ -5031,7 +5039,7 @@ MEASURE(edit_compare_times_on_two_thousand_line_texts_said)
         const std::string one = c.other[0] == 'b' ? "big1.txt" : "base.txt";
         compare_dialog(m, "Docs/Cmp/" + std::string(c.other) + " Docs/Cmp/" + one, one, first, status);
         m.find("Ignore case:", 2);
-        m.rig.run_for(ms(500)); // (the dialog's focus set)
+        REQUIRE(m.calm());
         const unsigned long t = m.now();
         m.key(U_ENTER);
         REQUIRE(count_is(m, status, c.count, 120000));
@@ -5335,7 +5343,7 @@ TEST(edit_hard_wrap_breaks_lines_as_typed_and_save_options_keeps_the_wrap)
         (void) off;
         m.key(U_ESC);
         m.key(U_ESC);
-        m.rig.run_for(ms(500));
+        REQUIRE(m.calm());
     }
     edit_quit(m, false);
     const std::vector<std::string> L = lines_of(m.system_file("Docs/hello.txt"));
@@ -5359,7 +5367,7 @@ TEST(edit_compare_with_soft_wrap_pads_the_shorter_side_to_keep_lines_level)
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/NOTICE.BAK Docs/NOTICE.TXT", first, status, "Third-party");
     m.find("NOTICE.TXT", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     const std::vector<std::string> A = lines_of(m.system_file("Docs/NOTICE.TXT")),
                                    B = lines_of(m.system_file("Docs/NOTICE.BAK"));
     wrap(m, U_S);
@@ -5403,7 +5411,7 @@ TEST(edit_compare_with_soft_wrap_steps_and_scrolls_the_windows_level)
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/Cmp/wrapa.txt Docs/Cmp/wrapb.txt", first, status, "Line 1 is long");
     m.find("wrapb.txt", 2, 15000);
-    m.rig.run_for(ms(300));
+    REQUIRE(m.calm());
     wrap(m, U_S);
     m.alt(U_W);
     m.find("Tile side by side", 2);
@@ -5430,7 +5438,7 @@ TEST(edit_compare_with_soft_wrap_steps_and_scrolls_the_windows_level)
     for (int i = 0; i < 3; ++i)
     {
         m.key(U_PGDN);
-        m.rig.run_for(ms(500));
+        REQUIRE(m.calm());
     }
     // whatever line starts the left window's top row now, its partner beside it
     bool ok = false;
@@ -5467,7 +5475,7 @@ MEASURE(edit_soft_wrap_redraw_time_said)
             wrap(m, U_S);
         m.with(U_LCTRL, U_HOME);
         REQUIRE(m.row_has(status, pos(1, 1)));
-        m.rig.run_for(ms(500));
+        REQUIRE(m.calm());
         const unsigned long t = m.now();
         m.key(U_PGDN);
         REQUIRE(m.row_lacks(status, pos(1, 1)));

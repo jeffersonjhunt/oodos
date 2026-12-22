@@ -253,7 +253,7 @@ TEST(a_card_the_kernel_cant_silence_is_reported_and_the_machine_halts)
     CHECK(k.find("\r\nOODOS: an IRQ with no driver, from module 4 at 01:") != std::string::npos);
     CHECK(k.find(": not silenced; halted\r\n") != std::string::npos);
     CHECK(m.word(label(m, "k_unclaimed") + 4 * 2) == 1);
-    m.rig.run_for(ms(10));
+    run_until(m, [&] { return m.rig.stopped(); }, 1000); // (oodos#207: until it halts, not a fixed time)
     CHECK(m.rig.stopped());
     CHECK(m.rig.screen_text().find(": not silenced; halted") != std::string::npos);
 }

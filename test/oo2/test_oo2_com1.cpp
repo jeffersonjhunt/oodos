@@ -52,12 +52,21 @@ namespace
         std::shared_ptr<ooe::emu::MemoryMedia> media;
         VtModel vt;
         size_t mark = 0; // until()'s place in `out`
+        uint64_t sent = 0, base = 0; // (oodos#207) the bytes typed on COM1 (send), and COM1's taken before (com1_rx)
 
         Far(const std::string &card, unsigned cols = 80, unsigned rows = 24) : Far(card_media(card), cols, rows) {}
         Far(std::shared_ptr<ooe::emu::MemoryMedia> m, unsigned cols, unsigned rows)
             : Boot(m), media(std::move(m)), vt(cols, rows)
         {
             REQUIRE(at_prompt());
+            base = stream->com1_rx;
+        }
+
+        /// (oodos#207) Bytes typed on COM1, counted: settle() waits until the UART has given the CPU every one.
+        void send(const std::string &k)
+        {
+            rig.type(k);
+            sent += k.size();
         }
 
         /// COM1's bytes since the last look given to the terminal, and what it answered typed back.
@@ -68,7 +77,7 @@ namespace
             vt.feed(o);
             if (!vt.replies.empty())
             {
-                rig.type(vt.replies);
+                send(vt.replies);
                 vt.replies.clear();
             }
         }
@@ -81,18 +90,41 @@ namespace
                 feed();
             }
         }
-        /// Run until COM1 has sent nothing for 200 ms of the machine's (`limit_ms` at most): the far end up to date.
+        /// (oodos#207) Run until the far end is up to date (`limit_ms` at most), the terminal fed: every byte typed on
+        /// COM1 and every answer the far terminal sent (send) taken by the CPU from the UART (the rig's count of its
+        /// receive register's reads, com1_rx: at least as many as were sent; a break on the line the UART reports is read
+        /// too), the receive FIFO empty and COM1's key queue empty, nothing on the run queue, no one asleep on a
+        /// device, a lock or the console (kernel_rig.h's none_busy, quiet()'s), the CPU idle or in TM_SLEEP's wait
+        /// (time.s's tm_sleep: EDIT waits a few milliseconds at a time, yielding, between its looks at the keys), and
+        /// COM1's output all sent (its ring empty, console.s's c1_head and c1_tail, and the UART's transmitter empty):
+        /// not a time with nothing sent.
         bool settle(unsigned limit_ms = 15000)
         {
-            unsigned quiet = 0;
-            for (unsigned t = 0; t < limit_ms && quiet < 200; t += 2)
-            {
-                const unsigned long b = vt.bytes;
-                rig.run_for(ms(2));
-                feed();
-                quiet = vt.bytes == b ? quiet + 2 : 0;
-            }
-            return quiet >= 200;
+            const auto at = [&](const char *name) {
+                const auto a = rig.label_long(name);
+                REQUIRE(a.has_value());
+                return *a;
+            };
+            const uint32_t h = at("c1_head"), t = at("c1_tail"), rq = at("k_rqh"), idle = at("k_idle_loop"),
+                           sleep0 = at("tm_sleep"), sleep1 = at("tm_info");
+            constexpr uint16_t COM1_LSR = 0x6005; // (backplane.inc's SER + UART_LSR: DR $01, TEMT $40)
+            return wait([&] {
+                const auto &r = rig.regs816();
+                const uint32_t pc = uint32_t{r.pbr} << 16 | r.pc;
+                const uint8_t lsr = rig.session().peek_io(COM1_LSR);
+                return stream->com1_rx - base >= sent && com1_keys() == 0 && !(lsr & 0x01) && word(rq) == 0 &&
+                       none_busy(rig) &&
+                       ((pc >= idle && pc < idle + 0x20) || (pc >= sleep0 && pc < sleep1)) && word(h) == word(t) &&
+                       (lsr & 0x40);
+            }, limit_ms);
+        }
+        /// (oodos#207) The keys waiting in COM1's terminal's key queue (kbd.s's kq_head and kq_tail, terminal
+        /// T_COM1's: kernel.inc's K_VTS, 4).
+        unsigned com1_keys() const
+        {
+            const auto h = rig.label_long("kq_head"), t = rig.label_long("kq_tail");
+            REQUIRE(h.has_value() && t.has_value());
+            return static_cast<uint8_t>(rig.peek_physical(*h + 4) - rig.peek_physical(*t + 4));
         }
         /// Run until `ok` (`limit_ms` of the machine's time at most).
         bool wait(const std::function<bool()> &ok, unsigned limit_ms = 15000)
@@ -122,12 +154,12 @@ namespace
         {
             feed();
             mark = out.size();
-            rig.type(line + "\r");
+            send(line + "\r");
         }
         /// Keys typed on the terminal, then 100 ms of the machine's: more than VT_ESC_MS, so a lone Esc is one.
         void keys(const std::string &k)
         {
-            rig.type(k);
+            send(k);
             run(100);
         }
         /// The first row of the terminal's screen that shows `text`, within `limit_ms` (rows if none).
@@ -359,7 +391,7 @@ TEST(mode_asks_com1s_terminal_its_size_and_keys_typed_meanwhile_come_after_in_or
     m.vt.answers_cursor = m.vt.answers_what = false;
     m.command("MODE");
     REQUIRE(m.until("\x1b[c")); // (the probe's last question)
-    m.rig.type("abc");
+    m.send("abc");
     REQUIRE(m.until("COM1's terminal: 90 x 33 (it didn't answer)\r\n", 5000));
     REQUIRE(m.until(PROMPT + "abc"));
 }
@@ -524,14 +556,19 @@ TEST(edit_on_com1_killed_from_terminal_0_leaves_the_far_end_as_it_was)
     m.main_screen = true;
     REQUIRE(screen_ready(m));
     m.feed();
+    // (oodos#207) JOBS's lines as they are sent to the main screen (its output stream), its prompt after them.
+    const size_t from = m.stream->term[0].size();
     REQUIRE(m.rig.type_usb("JOBS\r"));
+    REQUIRE(m.wait([&] { return line_and_prompt(m.stream->term[0].substr(from), PROMPT); }));
+    const std::string jobs = m.stream->term[0].substr(from);
     unsigned id = 0;
-    REQUIRE(m.wait([&] {
-        for (const auto &r : screen_rows(m.rig))
-            if (r.find("EDIT") != std::string::npos && std::sscanf(r.c_str(), "%u", &id) == 1)
-                return true;
-        return false;
-    }));
+    for (size_t at = 0, e; (e = jobs.find("\r\n", at)) != std::string::npos && !id; at = e + 2)
+    {
+        const std::string r = jobs.substr(at, e - at);
+        if (r.find("EDIT") == std::string::npos || std::sscanf(r.c_str(), "%u", &id) != 1)
+            id = 0;
+    }
+    REQUIRE(id != 0);
     REQUIRE(m.rig.type_usb("KILL " + std::to_string(id) + "\r"));
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
@@ -547,16 +584,17 @@ TEST(a_break_on_com1_ends_com1s_program_and_throws_away_the_keys_typed_ahead)
     Far m(PROGCARD);
     m.command("SPIN");
     REQUIRE(m.until("spin: going"));
-    m.rig.type("ECHO typed ahead\r");
-    m.run(100);
+    const std::string ahead = "ECHO typed ahead\r";
+    m.send(ahead);
+    REQUIRE(m.wait([&] { return m.com1_keys() == ahead.size(); })); // (oodos#207: the line in the key queue)
     m.send_break();
     REQUIRE(m.until("SPIN: ended by Break\r\n"));
     REQUIRE(m.at_prompt());
-    m.run(300);
+    REQUIRE(m.settle()); // (oodos#207: every key read and acted on, in place of a fixed time)
     CHECK(m.out.find("typed ahead", m.mark) == std::string::npos);
     m.command("ECHO after");
     REQUIRE(m.until("after\r\n"));
-    CHECK(m.rig.screen_text().find("Break") == std::string::npos); // (the main screen told nothing)
+    CHECK(m.stream->term[0].find("Break") == std::string::npos); // (the main screen told nothing: its output)
 }
 
 // Guards a break at COM1's prompt doing nothing, running the line, or counting toward the main screen's Break twice for
@@ -565,8 +603,8 @@ TEST(a_break_on_com1_ends_com1s_program_and_throws_away_the_keys_typed_ahead)
 TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
 {
     Far m(PROGCARD);
-    m.rig.type("ECHO not run");
-    m.run(100);
+    m.send("ECHO not run");
+    REQUIRE(m.until("ECHO not run")); // (oodos#207: echoed, in place of a fixed time)
     m.feed();
     m.mark = m.out.size();
     m.send_break();
@@ -590,9 +628,9 @@ TEST(ctrl_c_on_com1_is_a_key_for_the_program)
     Far m(PROGCARD);
     m.command("KEYS");
     REQUIRE(m.until("keys: ready\r\n"));
-    m.rig.type("\x03");
+    m.send("\x03");
     REQUIRE(m.until("03 "));
-    m.rig.type(".");
+    m.send(".");
     REQUIRE(m.until("keys: end\r\n"));
     REQUIRE(m.at_prompt());
 }

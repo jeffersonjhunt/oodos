@@ -349,7 +349,8 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
         REQUIRE(screen_ready(m));
         m.begin("run APPS:/BIN/ASM.816 s\nsay after\n");
         REQUIRE(m.until("asm: far 2 two\r\n"));
-        m.rig.run_for(ms(50)); // spinning in its own code
+        const uint8_t code = code_bank(m, "ASM"); // (oodos#207: until spinning in its own code)
+        REQUIRE(run_until(m, [&] { return m.rig.regs816().pbr == code; }, 5000));
         REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
         m.rig.usb_key(0x48, false);
         REQUIRE(m.until(DONE));
