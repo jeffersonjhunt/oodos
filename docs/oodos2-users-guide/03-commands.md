@@ -1495,16 +1495,16 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 
 ```
 SYSTEM:/> VER
-OODOS 2.14 build 101
-ROM BIOS 0.13
-OOShell 18
+OODOS 2.15 beta build 102
+ROM BIOS 0.14
+OOShell 20
 
 Interfaces:
-  $00 System     6      $10 Video      4
-  $01 Console   10      $11 Sound      3
+  $00 System     7      $10 Video      6
+  $01 Console   11      $11 Sound      3
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
-  $04 Processes  3      $14 Serial     1
+  $04 Processes  4      $14 Serial     1
   $05 Fonts      1      $15 OO-AP      1
   $06 Debug      1
 ```
