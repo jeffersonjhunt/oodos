@@ -58,6 +58,26 @@ namespace
         std::vector<uint8_t> raw; // the block and the 4 bytes after it, as the call left them
     };
 
+    /// (oodos#207) The bank of the code of the live program named `name` (its record's PR_ENTRY, kernel.inc's): where
+    /// the CPU is while it runs its own code. (Its data, and so the addresses it says, may be in another bank.)
+    uint8_t code_bank(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_STATE = 3, PR_ENTRY = 20, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5;
+        for (unsigned id = 1; id <= 32; ++id)
+        {
+            const uint32_t r = record(m, id);
+            const unsigned st = m.rig.peek_physical(r + PR_STATE);
+            std::string n;
+            for (unsigned i = 0; i < name.size(); ++i)
+                n += static_cast<char>(m.rig.peek_physical(r + PR_NAME + i));
+            if (st != PS_FREE && st != PS_ZOMBIE && n == name)
+                return m.rig.peek_physical(r + PR_ENTRY + 2);
+        }
+        std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(false);
+        return 0;
+    }
+
     /// The kit booted to the shell's prompt, the clock set to `at` first (or LOST, with `at` null), CLK ready to
     /// start.
     struct Clk : Boot
@@ -83,7 +103,9 @@ namespace
         void start()
         {
             prog = start_at(*this, "CLK", "clk");
-            rig.run_for(ms(20));
+            // (oodos#207) Until CLK spins in its own code, waiting for `go`, not a fixed time.
+            const uint8_t code = code_bank(*this, "CLK");
+            REQUIRE(run_until(*this, [&] { return rig.regs816().pbr == code; }, 5000));
         }
         uint16_t pw(const std::string &name) const { return word(p(name)); }
         /// The call `op` with the block `in` (its length word as given), the block's 16 bytes first filled with $EE.

@@ -133,6 +133,26 @@ namespace
         }
     };
 
+    /// (oodos#207) The bank of the code of the live program named `name` (its record's PR_ENTRY, kernel.inc's): where
+    /// the CPU is while it runs its own code. (Its data, and so the addresses it says, may be in another bank.)
+    uint8_t code_bank(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_STATE = 3, PR_ENTRY = 20, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5;
+        for (unsigned id = 1; id <= 32; ++id)
+        {
+            const uint32_t r = record(m, id);
+            const unsigned st = m.rig.peek_physical(r + PR_STATE);
+            std::string n;
+            for (unsigned i = 0; i < name.size(); ++i)
+                n += static_cast<char>(m.rig.peek_physical(r + PR_NAME + i));
+            if (st != PS_FREE && st != PS_ZOMBIE && n == name)
+                return m.rig.peek_physical(r + PR_ENTRY + 2);
+        }
+        std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(false);
+        return 0;
+    }
+
     /// The kit booted with the logging card to the shell's prompt, BLKT started, the calls made through it.
     struct Blk : Card, Boot
     {
@@ -174,7 +194,11 @@ namespace
                                                         static_cast<uint8_t>(to >> 16), 0});
             }
             locked(true);
-            rig.run_for(ms(20));
+            // (oodos#207) Until BLKT spins in its own code, waiting for `go`, and the card is idle (not BUSY): what the
+            // boot, the shell and the load did all done, not a fixed time.
+            const uint8_t code = code_bank(*this, "BLKT");
+            REQUIRE(run_until(*this, [&] { return rig.regs816().pbr == code && !(rig.session().peek_io(SD_STATUS) & 0x80); },
+                              5000));
             media->log.clear();
             image = media->bytes(); // the card as the boot and the shell left it (SYSTEM.OOF mounted, synced)
         }
@@ -258,8 +282,14 @@ namespace
             rig.run_for(ms(5));
             REQUIRE(rig.insert_sd(next));
             media = std::move(next);
-            rig.run_for(ms(80));
+            started_up();
         }
+        /// (oodos#207) Until the card has started up (SD_STATUS's READY) and its interrupt is served, not a time.
+        void started_up()
+        {
+            REQUIRE(run_until(*this, [&] { return (rig.session().peek_io(SD_STATUS) & 0x40) && !rig.sd()->irq(); }, 5000));
+        }
+        static constexpr uint16_t SD_STATUS = 0x7001; // (backplane.inc's SD_STATUS: BUSY $80, READY $40)
     };
 
     /// A free region of the card for writing: its last 2,048 sectors, past every file.
@@ -444,7 +474,7 @@ TEST(a_card_that_doesnt_answer_is_e_io_after_a_second_by_interrupts_and_polled)
         std::printf("  %s: K_E_ %u after %u ms\n", locked ? "by interrupts" : "polled", b.pw("res"), took);
         CHECK(b.pw("resc") != 0 && b.pw("res") == K_E_IO);
         CHECK(took >= 1000 && took < 1200);
-        b.rig.run_for(ms(80)); // the card's start-up after the reset
+        b.started_up(); // the card's start-up after the reset
         REQUIRE(b.ok(b.call(READ, 0, r, 4), "read after the fault"));
         CHECK(b.buf(4) == b.img(r, 4));
     }

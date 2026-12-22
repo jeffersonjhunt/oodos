@@ -195,7 +195,9 @@ TEST(every_code_page_437_character_is_drawn_from_the_kernels_font)
             cells.push_back(0x07);
         }
         REQUIRE(c->handle_write(K_H_TEXT, at * ROW_BYTES, cells));
-        m.rig.run_for(ms(50));
+        // (oodos#207) Frames on until the cells written are in one: a few vertical blanks, not a time.
+        for (const uint64_t f0 = m.rig.session().video_frames(); m.rig.session().video_frames() < f0 + 3;)
+            m.rig.run_for(ms(5));
         const uint32_t *f = m.rig.session().video_frame();
         REQUIRE(f != nullptr);
         for (unsigned k = 0; k < 64; ++k)

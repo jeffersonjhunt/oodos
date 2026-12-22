@@ -137,28 +137,27 @@ namespace
             return -1;
         }
         /// `line` typed on the USB keyboard at the prompt as it is (the screen not cleared first), and the prompt
-        /// waited for again.
+        /// waited for again: the line sent to the screen, Return, then the prompt after it (oodos#207: the screen's
+        /// output stream); then the screen's layout, the line's row with the prompt alone on the last row below it.
         void type(const std::string &line)
         {
+            screen_mark(*this);
             REQUIRE(rig.type_usb(line));
-            REQUIRE(screen_until(*this, PROMPT + line));
+            REQUIRE(screen_until(*this, line));
             REQUIRE(rig.type_usb("\r"));
+            if (!run_until(*this, [&] { return line_and_prompt(scr, PROMPT); }, 30000))
+            {
+                std::printf("  no prompt after \"%s\" sent to the screen:\n%s\n", line.c_str(), scr.c_str());
+                REQUIRE(false);
+            }
             std::string bare = PROMPT;
             bare.erase(bare.find_last_not_of(' ') + 1);
-            for (unsigned t = 0; t <= 30000; t += 16)
-            {
-                const auto rows = screen_rows(rig);
-                for (size_t i = rows.size(); i-- > 0;)
-                    if (rows[i] == PROMPT + line)
-                    {
-                        if (rows.back() == bare && rows.size() - 1 > i)
-                            return;
-                        break;
-                    }
-                rig.run_for(ms(16));
-            }
-            std::printf("  no prompt after \"%s\":\n%s\n", line.c_str(), console_text(rig).c_str());
-            REQUIRE(false);
+            const auto rows = screen_rows(rig);
+            const int at = row_of(PROMPT + line);
+            const bool laid = at >= 0 && !rows.empty() && rows.back() == bare && rows.size() - 1 > static_cast<size_t>(at);
+            if (!laid)
+                std::printf("  no prompt below \"%s\" on the screen:\n%s\n", line.c_str(), console_text(rig).c_str());
+            REQUIRE(laid);
         }
         /// On a screen cleared first (usb_command's CLS), BLOCKS.SIX typed: the image on rows 1-3, under the line.
         void blocks()
@@ -185,7 +184,10 @@ namespace
                 rig.run_for(ms(10));
             }
             REQUIRE(shown);
-            REQUIRE(screen_ready(*this));
+            // (oodos#207) Its shell's prompt sent to it (a new terminal's first, or one from before), and the
+            // machine quiet: te_show's drawing of its cells done.
+            REQUIRE(run_until(*this, [&] { return stream->term[n - 1].find(PROMPT) != std::string::npos; }, 30000));
+            REQUIRE(settle(*this));
             frames();
         }
     };

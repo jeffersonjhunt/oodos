@@ -52,6 +52,26 @@ namespace
     }
 
     /// The kit booted from progcard.img to the shell's prompt.
+    /// (oodos#207) The bank of the code of the live program named `name` (its record's PR_ENTRY, kernel.inc's): where
+    /// the CPU is while it runs its own code. (Its data, and so the addresses it says, may be in another bank.)
+    uint8_t code_bank(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_STATE = 3, PR_ENTRY = 20, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5;
+        for (unsigned id = 1; id <= 32; ++id)
+        {
+            const uint32_t r = record(m, id);
+            const unsigned st = m.rig.peek_physical(r + PR_STATE);
+            std::string n;
+            for (unsigned i = 0; i < name.size(); ++i)
+                n += static_cast<char>(m.rig.peek_physical(r + PR_NAME + i));
+            if (st != PS_FREE && st != PS_ZOMBIE && n == name)
+                return m.rig.peek_physical(r + PR_ENTRY + 2);
+        }
+        std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(false);
+        return 0;
+    }
+
     struct Apps : Boot
     {
         Apps() : Boot(card_media(PROGCARD)) { REQUIRE(prompt(*this)); }
@@ -349,7 +369,8 @@ TEST(a_fault_or_break_in_a_child_ends_it_alone_and_frees_what_it_held)
         REQUIRE(screen_ready(m));
         m.begin("run APPS:/BIN/ASM.816 s\nsay after\n");
         REQUIRE(m.until("asm: far 2 two\r\n"));
-        m.rig.run_for(ms(50)); // spinning in its own code
+        const uint8_t code = code_bank(m, "ASM"); // (oodos#207: until spinning in its own code)
+        REQUIRE(run_until(m, [&] { return m.rig.regs816().pbr == code; }, 5000));
         REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI
         m.rig.usb_key(0x48, false);
         REQUIRE(m.until(DONE));

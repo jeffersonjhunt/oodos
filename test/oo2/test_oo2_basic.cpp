@@ -40,19 +40,18 @@ namespace
             REQUIRE(screen_ready(*this));
         }
 
-        /// Run until the screen shows `text`.
+        /// (oodos#207) The machine quiet (settle: the program waiting for keys), then the screen's text holds `text`:
+        /// OOBASIC and the IDE draw their screens in its cells, not through the terminal's stream, so what they show
+        /// is looked at once they are done, not sampled while they run.
         bool shows(const std::string &text, unsigned limit_ms = 10000)
         {
-            for (unsigned t = 0; t <= limit_ms; t += 16)
-            {
-                if (rig.screen_text().find(text) != std::string::npos)
-                    return true;
-                rig.run_for(ms(16));
-            }
-            std::printf("  never saw \"%s\" on the screen:\n%s\n", text.c_str(), rig.screen_text().c_str());
+            REQUIRE(settle(*this, limit_ms));
+            if (rig.screen_text().find(text) != std::string::npos)
+                return true;
+            std::printf("  no \"%s\" on the screen:\n%s\n", text.c_str(), rig.screen_text().c_str());
             return false;
         }
-        /// The screen cleared, then `line` typed: until `text` shows.
+        /// The screen cleared, then `line` typed: until `text` is sent to the screen.
         bool enter(const std::string &line, const std::string &text)
         {
             REQUIRE(rig.type_usb("CLS\r"));
@@ -61,18 +60,14 @@ namespace
             return shows(text);
         }
 
-        /// Row y of the screen, within `limit_ms`, holds `text` (without case: OOBASIC's Caps Lock is on).
+        /// Row y of the screen holds `text` (without case: OOBASIC's Caps Lock is on), once the machine is quiet
+        /// (oodos#207: settle, the IDE waiting for keys, not the screen polled): the IDE's cells, its layout.
         bool row_has(unsigned y, const std::string &text, unsigned limit_ms = 10000)
         {
-            const std::string u = upper(text);
-            for (unsigned t = 0; t <= limit_ms; t += 16)
-            {
-                if (upper(row(y)).find(u) != std::string::npos)
-                    return true;
-                rig.run_for(ms(16));
-                out += rig.take_output();
-            }
-            std::printf("  row %u never held \"%s\":\n%s\n", y, text.c_str(), rig.screen_text().c_str());
+            REQUIRE(settle(*this, limit_ms));
+            if (upper(row(y)).find(upper(text)) != std::string::npos)
+                return true;
+            std::printf("  row %u doesn't hold \"%s\":\n%s\n", y, text.c_str(), rig.screen_text().c_str());
             return false;
         }
         std::string row(unsigned y)
@@ -91,19 +86,15 @@ namespace
             return s;
         }
         /// A key on the USB keyboard, pressed and let go.
+        /// (oodos#207) No time after it: the card reports each change at its own pace, and what the key does is
+        /// waited for by what it does (an output, or settle).
         void key(uint8_t usage)
         {
             REQUIRE(rig.usb_key(usage, true));
-            rig.run_for(ms(30));
             REQUIRE(rig.usb_key(usage, false));
-            rig.run_for(ms(30));
         }
         /// Text typed on the USB keyboard: it comes out exactly as written, whatever Caps Lock is (ooe-6502#66).
-        void type(const std::string &text)
-        {
-            REQUIRE(rig.type_usb(text));
-            rig.run_for(ms(100));
-        }
+        void type(const std::string &text) { REQUIRE(rig.type_usb(text)); }
         /// COM1's text so far forgotten, so until() looks only at what comes next.
         void forget()
         {
@@ -157,8 +148,9 @@ TEST(oobasic_runs_a_program_saves_and_loads_it_and_system_returns_to_the_shell)
     REQUIRE(m.rig.type_usb("SYSTEM\r"));
     REQUIRE(prompt(m));
     // the shell reads the USB keyboard again, and the file is there
+    screen_mark(m);
     REQUIRE(m.rig.type_usb("DIR\r"));
-    CHECK(m.shows("TRY.BAS"));
+    CHECK(screen_until(m, "TRY.BAS")); // (the shell's DIR: its output as sent)
     // a program named on the command line runs
     command(m, "OOBASIC /TRY.BAS");
     CHECK(m.shows("TOTAL 42", 60000));
@@ -185,17 +177,19 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
         m.out.clear();
         m.seen = 0;
         usb_command(m, text);
-        REQUIRE(!screen_prompt(m, 15000).empty());
+        const std::string o = screen_prompt(m, 15000);
+        REQUIRE(!o.empty());
+        return o;
     };
     line("oobasic &");
     REQUIRE(parked());
     const unsigned ticks = m.word(record(m, 3) + PR_TICKS);
     m.rig.run_for(ms(1000));
     CHECK(m.word(record(m, 3) + PR_TICKS) == ticks);
-    line("jobs"); // typed and read at the shell's screen: nothing of OOBASIC's on it
+    const std::string jobs = line("jobs"); // typed and read at the shell's screen: nothing of OOBASIC's on it
     {
         // ((2.13) the name as typed: on the USB keyboard, in its own case)
-        std::string s = m.rig.screen_text();
+        std::string s = jobs;
         for (char &c : s)
             c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         CHECK(s.find("OOBASIC.816 (UNTIL FG)") != std::string::npos);
@@ -211,13 +205,12 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
     m.seen = 0;
     REQUIRE(m.rig.type_usb("SYSTEM\r"));
     REQUIRE(prompt(m));
-    CHECK(m.shows("(until FG)")); // the shell's screen as it was,
-    line("echo back");            // and the keys its own
-    CHECK(m.shows("\nback\n"));
+    CHECK(m.shows("(until FG)"));                       // the shell's screen as it was,
+    CHECK(line("echo back").find("\r\nback\r\n") != std::string::npos); // and the keys its own
     line("oobasic &");
     REQUIRE(parked());
     line("kill 3");
-    CHECK(m.shows("ended by Break"));
+    CHECK(screen_until(m, "ended by Break")); // (the shell's word: its output as sent)
 }
 
 namespace
@@ -239,10 +232,8 @@ namespace
     {
         m.forget();
         REQUIRE(m.rig.usb_key(U_LALT, true));
-        m.rig.run_for(ms(30));
         m.key(U_X);
         REQUIRE(m.rig.usb_key(U_LALT, false));
-        m.rig.run_for(ms(30));
         if (changed)
         {
             REQUIRE(m.shows("The program has changed."));
@@ -265,7 +256,6 @@ TEST(basic_starts_the_ide_runs_a_program_with_f5_and_comes_back)
     REQUIRE(m.row_has(EDIT_Y, "10 FOR I=1 TO 3"));
     m.type("20 PRINT \"FROM THE IDE\"");
     REQUIRE(m.row_has(EDIT_Y + 1, "20 PRINT \"FROM THE IDE\""));
-    m.rig.run_for(ms(200));
     m.frame("ide-program");
 
     m.forget();

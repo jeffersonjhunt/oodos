@@ -87,23 +87,26 @@ namespace
             REQUIRE(a.has_value());
             rig.poke_physical(*a, v);
         }
-        /// The machine run until COM1 has said nothing for 300 ms of its time (30 s at most): the debug lines, which
-        /// wait for COM1's own, all come.
+        /// (oodos#207) The machine run until every debug line has gone out (30 s at most): quiet (kernel_rig.h's), the
+        /// debug ring and COM1's and COM2's transmit rings empty, no line or setting marker part sent, and both UARTs'
+        /// transmitters empty: the lines, which wait for COM1's own, all come, whenever the test looks.
         void settle()
         {
-            size_t n = out.size();
-            for (unsigned quiet = 0, t = 0; quiet < 300 && t < 30000; t += 50)
-            {
-                idle(50);
-                quiet = out.size() == n ? quiet + 50 : 0;
-                n = out.size();
-            }
+            REQUIRE(run_until(*this, [&] { return quiet(rig) && lines_sent(); }, 30000));
         }
-        /// Let the machine run `ms_` of its own time, COM1's bytes into `out`.
-        void idle(unsigned ms_)
+        bool lines_sent() const
         {
-            rig.run_for(ms(ms_));
-            take();
+            const auto at = [&](const char *name) {
+                const auto a = rig.label_long(name);
+                REQUIRE(a.has_value());
+                return *a;
+            };
+            constexpr uint16_t COM1_LSR = 0x6005, COM2_LSR = 0x600D; // (backplane.inc's SER + UART_LSR)
+            constexpr uint8_t TEMT = 0x40;
+            return word(at("dr_head")) == word(at("dr_tail")) && rig.peek_physical(at("dr_left")) == 0 &&
+                   word(at("ds_left")) == 0 && word(at("c1_head")) == word(at("c1_tail")) &&
+                   word(at("so_th")) == word(at("so_tt")) && (rig.session().peek_io(COM1_LSR) & TEMT) &&
+                   (rig.session().peek_io(COM2_LSR) & TEMT);
         }
     };
 
@@ -332,7 +335,7 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
     command(m, "DBGT vid");
     REQUIRE(m.until("dbgt: done"));
     REQUIRE(prompt(m));
-    m.idle(200);
+    m.settle();
     CHECK(m.said("dbgt: vid=") == "0 r=0");
     CHECK(debug_lines(m.com1).size() == 1);
     CHECK(has(m.com1, ST + "I held\r\n"));
@@ -340,6 +343,8 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
 
     // Terminal 2 (Ctrl+Alt+F2), a line asleep a while; back to terminal 1 before it writes: hidden then.
     constexpr uint8_t U_LCTRL = 0xE0, U_LALT = 0xE2, U_F1 = 0x3A;
+    const auto shown = m.rig.label_long("vt_show");
+    REQUIRE(shown.has_value());
     auto to = [&](unsigned t) {
         REQUIRE(m.rig.usb_key(U_LCTRL, true));
         REQUIRE(m.rig.usb_key(U_LALT, true));
@@ -347,20 +352,22 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
         REQUIRE(m.rig.usb_key(static_cast<uint8_t>(U_F1 + t - 1), false));
         REQUIRE(m.rig.usb_key(U_LALT, false));
         REQUIRE(m.rig.usb_key(U_LCTRL, false));
-        m.idle(300);
+        // (oodos#207) until terminal t is shown, not a fixed time
+        REQUIRE(run_until(m, [&] { return m.rig.peek_physical(*shown) == t - 1; }, 5000));
     };
     to(2);
+    // (oodos#207) Terminal 2's output from its start: its shell's prompt, then DBGT's first line, as it is sent.
+    m.take();
+    m.vt = 1;
+    m.taken = 0;
+    m.sapc = 0;
+    m.scr.clear();
     REQUIRE(screen_ready(m));
     REQUIRE(m.rig.type_usb("DBGT one hidden 2000\r"));
-    for (unsigned t = 0; t < 200 && !has(m.rig.screen_text(), "dbgt: id="); ++t)
-        m.idle(50);
-    REQUIRE(has(m.rig.screen_text(), "dbgt: id=")); // started, asleep
+    REQUIRE(screen_until(m, "dbgt: id=", 10000)); // started, asleep
     to(1);
-    const auto shown = m.rig.label_long("vt_show");
-    REQUIRE(shown.has_value());
     CHECK(m.rig.peek_physical(*shown) == 0);
-    for (unsigned t = 0; t < 100 && !has(m.com1, "I hidden\r\n"); ++t)
-        m.idle(50);
+    run_until(m, [&] { return has(m.com1, "I hidden\r\n"); }, 5000);
     CHECK(has(m.com1, ST + "I hidden\r\n"));
 }
 
@@ -400,10 +407,10 @@ TEST(debug_file_appends_each_run_letter_first_without_escape_codes)
     CHECK(has(m.out, "Debug lines go to the file WORK:/dbg.txt, TRACE and above"));
     m.dbgt("colour");
     m.dbgt("multi");
-    m.idle(500);
+    m.settle();
     CHECK(debug_lines(m.out).empty()); // none on COM1
     m.dbgt("colour");
-    m.idle(500);
+    m.settle();
     m.run("DEBUG COM1");
     m.run("TYPE WORK:/dbg.txt");
     const std::string want = "I pink plain\r\nW tab\there\r\n";
@@ -423,7 +430,7 @@ TEST(a_full_volume_sends_the_lines_to_com1_after_saying_so)
     m.dbgt("fill SMALL:/fill");
     CHECK(m.said("dbgt: fill=") == std::to_string(E_NOSPACE));
     m.dbgt("one first");
-    m.idle(1000);
+    m.settle();
     CHECK(has(m.out, "Debug file: the volume is full; debug lines go to COM1\r\n"));
     const unsigned id = m.dbgt("one after");
     CHECK(has(m.out, line('I', id, "after")));
@@ -444,7 +451,7 @@ TEST(debug_com2_sends_the_lines_there_and_holds_com2_until_off)
     CHECK(m.com2().divisor() == 1);
     CHECK(m.com2().lcr() == 0x03);
     const unsigned id = m.dbgt("levels");
-    m.idle(200);
+    m.settle();
     CHECK(debug_lines(m.out).empty());
     CHECK(has(sent, line('E', id, "lvl 1")));
     CHECK(has(sent, line('D', id, "lvl 4")));
@@ -479,7 +486,7 @@ TEST(the_start_sends_the_setting_marker)
     }
     Shell m(DBGCARD);
     REQUIRE(screen_ready(m)); // (Startup done)
-    m.idle(200);
+    m.settle();
     const std::vector<std::string> v = settings(m.out); // (COM1's, from the start)
     REQUIRE(!v.empty());
     CHECK(v.back() == "COM1;T");

@@ -96,20 +96,10 @@ namespace
             still();
         }
 
-        /// Until the whole screen, characters and colours, is the same two reads 50 ms apart: HELP's screen copied
-        /// to the card a part at a time, a check made mid-copy would see the screen before.
-        void still()
-        {
-            std::vector<uint8_t> last;
-            REQUIRE(wait([&] {
-                std::vector<uint8_t> now = rig.dp_read(VIDEO_MODULE, text, 0, cols() * rows() * 2);
-                const bool same = now == last;
-                last = std::move(now);
-                if (!same)
-                    rig.run_for(ms(40));
-                return same;
-            }));
-        }
+        /// Until HELP's screen is whole: HELP's screen copied to the card a part at a time, a check made mid-copy
+        /// would see the screen before. (oodos#207) The copy done when HELP waits for its next key (calm()), not when
+        /// two reads 50 ms apart happen to agree.
+        void still() { REQUIRE(calm()); }
 
         uint16_t cell(unsigned x, unsigned y) const
         {
@@ -207,26 +197,36 @@ namespace
             return got == c;
         }
 
+        /// (oodos#207) Until what the keyboard and the mouse sent has been read and acted on: the USB card holding
+        /// nothing back (keys, button states, an interrupt not yet taken) and the machine quiet (kernel_rig.h's
+        /// quiet(): HELP waiting for its next event). In place of a fixed time after each key.
+        bool calm(unsigned limit_ms = 15000)
+        {
+            ooe::emu::UsbCard &u = usb();
+            if (run_until(*this, [&] { return !u.queued() && !u.buttons_queued() && !u.irq() && quiet(rig); }, limit_ms))
+                return true;
+            std::printf("  the machine not quiet in %u ms\n", limit_ms);
+            return false;
+        }
         void key(uint8_t usage)
         {
             REQUIRE(rig.usb_key(usage, true));
-            rig.run_for(ms(30));
             REQUIRE(rig.usb_key(usage, false));
-            rig.run_for(ms(30));
+            REQUIRE(calm());
         }
         void with(uint8_t mod, uint8_t usage)
         {
             REQUIRE(rig.usb_key(mod, true));
-            rig.run_for(ms(30));
-            key(usage);
+            REQUIRE(rig.usb_key(usage, true));
+            REQUIRE(rig.usb_key(usage, false));
             REQUIRE(rig.usb_key(mod, false));
-            rig.run_for(ms(30));
+            REQUIRE(calm());
         }
         void alt(uint8_t usage) { with(U_LALT, usage); }
         void type(const std::string &t)
         {
             REQUIRE(rig.type_usb(t));
-            rig.run_for(ms(100));
+            REQUIRE(calm());
         }
         /// The mouse to cell (x, y), a little at a time; a click there.
         void to(unsigned x, unsigned y)
@@ -238,17 +238,17 @@ namespace
                 px += dx > 40 ? 40 : dx < -40 ? -40 : dx;
                 py += dy > 40 ? 40 : dy < -40 ? -40 : dy;
                 usb().mouse_to(px, py);
-                rig.run_for(ms(20));
+                rig.run_for(ms(20)); // (a hand's pace along the path)
             }
-            rig.run_for(ms(50));
+            REQUIRE(calm());
         }
         void click(unsigned x, unsigned y)
         {
             to(x, y);
             usb().mouse_buttons(1);
-            rig.run_for(ms(80));
+            REQUIRE(calm());
             usb().mouse_buttons(0);
-            rig.run_for(ms(80));
+            REQUIRE(calm());
         }
 
         /// Esc: HELP ends, the prompt comes on COM1 and the console shows again (the kernel's surface on layer 0).
@@ -385,7 +385,7 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     // Esc: the prompt, the console's surface shown, and HELP's memory given back.
     m.leave();
     CHECK(m.rig.screen_text().find(PROMPT) != std::string::npos);
-    m.rig.run_for(ms(200));
+    REQUIRE(m.calm());
     CHECK(m.used() == before);
     // (For the measurements: the same program as text, to a file, from the line typed to the prompt again.)
     const unsigned long t = m.now();
