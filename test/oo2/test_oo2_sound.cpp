@@ -205,11 +205,19 @@ TEST(bel_rings_the_cards_bell)
     m.fw().set_tap(true, SRC_BEEP);
     command(m, "SNDT bell");
     REQUIRE(m.until("sndt: rang\r\n"));
-    m.rig.run_for(ms(50));
+    // (oodos#209) Until the bell is heard: the tap's loudest frame so far over LOUD (5 s at most, the failure's stop).
     unsigned peak = 0;
-    for (int16_t s : m.fw().take_tap())
-        peak = std::max<unsigned>(peak, s < 0 ? -s : s);
-    CHECK(peak > LOUD);
+    const bool heard = run_until(
+        m,
+        [&] {
+            for (int16_t s : m.fw().take_tap())
+                peak = std::max<unsigned>(peak, s < 0 ? -s : s);
+            return peak > LOUD;
+        },
+        5000);
+    if (!heard)
+        std::printf("  the bell not heard: the tap's loudest %u\n", peak);
+    CHECK(heard);
     REQUIRE(prompt(m));
 }
 

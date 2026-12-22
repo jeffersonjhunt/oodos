@@ -140,6 +140,29 @@ namespace
         return read_file(to);
     }
     std::string volume_info(const std::string &path) { return host(q(OOFS) + " " + q(IMG) + " info " + q(path)); }
+
+    /// (oodos#209) The live program `name` (ZIP or UNZIP) at its work: it holds its window, the 64 KB bank it asks
+    /// for (MEM_ALLOC with MAF_BANK, its only such block: a run of the allocator's table with its owner ID, MF_PROG
+    /// and MF_BANK) from before its first file to its last line, and the CPU is in its own code.
+    bool at_work(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_ID = 2, RUN_SIZE = 8; // kernel.inc's
+        constexpr uint8_t MF_BANK = 0x02, MF_PROG = 0x04;
+        const uint32_t r = program(m, name);
+        if (!r || m.rig.regs816().pbr != code_bank(m, name))
+            return false;
+        const uint8_t id = m.rig.peek_physical(r + PR_ID);
+        const auto runs = m.rig.label_long("m_runs"), n = m.rig.label_long("m_n");
+        REQUIRE(runs.has_value() && n.has_value());
+        for (unsigned i = 0, count = m.word(*n); i < count; ++i)
+        {
+            const uint32_t run = *runs + i * RUN_SIZE;
+            const uint8_t flags = m.rig.peek_physical(run + 5);
+            if (m.rig.peek_physical(run + 4) == id && (flags & (MF_PROG | MF_BANK)) == (MF_PROG | MF_BANK))
+                return true;
+        }
+        return false;
+    }
 }
 
 // Our DEFLATE against Python's zlib, both ways.
@@ -271,7 +294,7 @@ MEASURE(big_text_measured)
     const long before = m.kb_free();
     command(m, "ZIP Z:/BIGZ Z:/BIG.TXT &");
     REQUIRE(prompt(m));
-    m.rig.run_for(ms(1000)); // (well into its work)
+    REQUIRE(run_until(m, [&] { return at_work(m, "ZIP"); }, 60000)); // ((oodos#209) at its work)
     const long during = m.kb_free();
     REQUIRE(m.until("zipped into Z:/BIGZ.ZIP", 600000));
     double zs = 0, us = 0;
@@ -284,12 +307,16 @@ MEASURE(big_text_measured)
     CHECK(shows(o, "100000 bytes unzipped to Z:/BIGOUT/BIG.TXT"));
     command(m, "UNZIP Z:/BIGZ Z:/BIGOUT2 &");
     REQUIRE(prompt(m));
-    m.rig.run_for(ms(1000));
+    REQUIRE(run_until(m, [&] { return at_work(m, "UNZIP"); }, 60000)); // ((oodos#209) at its work)
     const long unzipping = m.kb_free();
     REQUIRE(m.until("bytes unzipped\r\n", 600000));
-    // Its end, after its last line: JOBS until it is gone, the shell's word that it ended said with one of them.
-    for (unsigned i = 0; i < 100 && m.cmd("JOBS").find("UNZIP.816") != std::string::npos; ++i)
-        m.rig.run_for(ms(100));
+    // Its end, after its last line: (oodos#209) its record no longer live, then JOBS until it isn't listed (an ended
+    // job is listed until the shell collects it, before its next prompt), the shell's word that it ended said then.
+    REQUIRE(run_until(m, [&] { return program(m, "UNZIP") == 0; }, 60000));
+    bool gone = false;
+    for (unsigned i = 0; i < 3 && !gone; ++i)
+        gone = m.cmd("JOBS").find("UNZIP.816") == std::string::npos;
+    REQUIRE(gone);
     m.image();
     const std::vector<uint8_t> a = volume_file(":/BIG.TXT"), b = volume_file(":/BIGOUT/BIG.TXT");
     CHECK(a.size() == 100000);
