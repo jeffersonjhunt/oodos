@@ -302,15 +302,34 @@ static int c_logo(char *a)
     return 0;
 }
 
-/* ---- SET (OOShell 21, OODOS 2.14, oodos issue 212; the design for oodos issue 40, "The shell: SET and
+/* ---- SET (OOShell 21, OODOS 2.15, oodos issue 212; the design for oodos issue 40, "The shell: SET and
  * SYSTEM:/System/Environment") ----
  * The shell's environment (group $04's interface 4): a built-in, since a program changes only its own and a child's
  * SET could never reach the shell. SET lists every variable as NAME=VALUE, in the order set (PROC_ENVLIST); SET NAME
  * says NAME=VALUE, the name in the case it was first set in, or that it isn't set; SET NAME=VALUE sets it, the value
  * the rest of the line after '=', as typed (command() has taken off a comment, the redirections and the spaces at its
  * end); SET NAME= removes it. The variables aren't put into lines (no %NAME%). */
-static char env[ENV_MAX + 1];               /* PROC_ENVLIST's whole environment, or PROC_ENVGET's value */
-static char nm[ENV_NAME_MAX + 1];           /* a name of it, to compare */
+static char nm[ENV_NAME_MAX + 1];           /* a name of the environment's, to compare */
+#define ENV_PAGES ((ENV_MAX + MEM_PAGE) / MEM_PAGE)    /* PROC_ENVLIST's room, ENV_MAX + 1, in whole pages */
+
+/* The whole environment (PROC_ENVLIST) in a block of its own (MEM_ALLOC: taken only while SET reads it, not held by
+ * every shell), which the caller gives back by mem_free; or 0, the error said. */
+static char *env_list(void)
+{
+    void *b;
+    unsigned e, n;
+
+    if ((e = mem_alloc(ENV_PAGES, 0, 0, &b)) != 0) {
+        say_err("SET", 0, e);
+        return 0;
+    }
+    if ((e = proc_envlist((char *)b, ENV_PAGES * MEM_PAGE, &n)) != 0) {
+        mem_free(b);
+        say_err("SET", 0, e);
+        return 0;
+    }
+    return (char *)b;
+}
 
 #define LONGVAL 0xFFFEu                     /* (env_err's: PROC_ENVSET's E_BADARG for a value too long) */
 
@@ -358,30 +377,26 @@ unsigned sh_setvar(const char *who, char *nv)
 static int c_set(char *a)
 {
     unsigned e, n;
+    char *env;
     const char *p, *q;
 
-    if (!*a) {                              /* SET: every variable */
-        if ((e = proc_envlist(env, sizeof env, &n)) != 0) {
-            say_err("SET", 0, e);
-            return 0;
-        }
-        for (p = env; *p; p += slen(p) + 1) {
-            out(p);
-            outnl();
-        }
-        return 0;
-    }
     for (p = a; *p && *p != '='; p++)
         ;
     if (*p) {                               /* SET NAME=VALUE, SET NAME= */
         sh_setvar("SET", a);
         return 0;
     }
-    if ((e = proc_envlist(env, sizeof env, &n)) != 0) {    /* SET NAME: as it was first set */
-        say_err("SET", 0, e);
+    if ((env = env_list()) == 0)
+        return 0;
+    if (!*a) {                              /* SET: every variable */
+        for (p = env; *p; p += slen(p) + 1) {
+            out(p);
+            outnl();
+        }
+        mem_free(env);
         return 0;
     }
-    for (p = env; *p && slen(a) <= ENV_NAME_MAX; p += slen(p) + 1) {
+    for (p = env; *p && slen(a) <= ENV_NAME_MAX; p += slen(p) + 1) {   /* SET NAME: as it was first set */
         for (q = p; *q && *q != '='; q++)
             ;
         if ((unsigned)(q - p) == slen(a)) {
@@ -390,11 +405,13 @@ static int c_set(char *a)
             if (same(nm, a)) {
                 out(p);
                 outnl();
+                mem_free(env);
                 return 0;
             }
         }
     }
-    e = proc_envget(a, env, sizeof env, &n); /* not set, or not a name */
+    e = proc_envget(a, env, ENV_PAGES * MEM_PAGE, &n);  /* not set, or not a name */
+    mem_free(env);
     env_err("SET", a, 0, e ? e : E_NOTFOUND);
     return 0;
 }
