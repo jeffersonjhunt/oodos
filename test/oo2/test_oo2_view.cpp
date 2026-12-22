@@ -8,8 +8,9 @@
  *
  * viewcard.img carries in SYSTEM.OOF's root the pictures view/mkview.py makes at the build (it says what each is), and
  * the build keeps beside them each one's NAME.REF: its size and its pixels as the host decodes it, 8 bits a channel.
- * What the screen shows is read from the card's last finished frame (640 x 480, R, G, B and A bytes a pixel), a few
- * frames after the prompt came back. The screen keeps 4 bits a channel, so a pixel is right when each channel is
+ * What a line is answered with is read from the terminal's output stream (kernel_rig.h's TermStream, oodos#207), up to
+ * the prompt after it; the screen's pixels from the card's last finished frame (640 x 480, R, G, B and A bytes a
+ * pixel), once the machine is quiet (settle) and a few frames have latched what it drew. The screen keeps 4 bits a channel, so a pixel is right when each channel is
  * within one of its 16 levels (17) of the reference's: the card's rounding. The pictures' colours differ from one
  * another by three levels or more, so a pixel from the wrong place never passes. Nothing here waits on the clock.
  */
@@ -71,13 +72,16 @@ namespace
             while (rig.session().video_frames() < f + 3)
                 rig.run_for(ms(5));
         }
-        /// On a screen cleared first, `line` typed, its prompt come back, and the frames after: the screen's rows.
-        std::vector<std::string> view(const std::string &line)
+        /// On a screen cleared first, `line` typed, its prompt sent after it, the machine quiet and the frames after:
+        /// what the terminal was sent from the line on (its output stream).
+        std::string view(const std::string &line)
         {
             usb_command(*this, line);
-            REQUIRE(!screen_prompt(*this, 120000).empty());
+            const std::string o = screen_prompt(*this, 120000);
+            REQUIRE(!o.empty());
+            REQUIRE(settle(*this));
             frames();
-            return screen_rows(rig);
+            return o;
         }
         /// The picture `p` on the screen with its top left at (0, `top`): each pixel within the card's rounding. Says
         /// the first few that aren't.
@@ -107,7 +111,8 @@ namespace
         /// pixel row 16 on, and the prompt below it.
         bool viewed(const std::string &line, const Picture &p)
         {
-            const auto rows = view(line);
+            view(line);
+            const auto rows = screen_rows(rig);
             const bool below = (rows.size() - 1) * CELL_H >= CELL_H + p.h;
             if (!below)
                 std::printf("  the prompt on row %zu, over the picture's %u lines\n", rows.size() - 1, p.h);
@@ -165,20 +170,12 @@ namespace
         }
     };
 
-    /// The screen's `rows` say `text`, a line of its own (taken on to the next row where it is longer than one).
-    bool said(const std::vector<std::string> &rows, const std::string &text)
+    /// The terminal's output `o` says `text` as a line of its own.
+    bool said(const std::string &o, const std::string &text)
     {
-        for (size_t i = 0; i < rows.size(); ++i)
-        {
-            std::string line = rows[i];
-            for (size_t j = i + 1; j < rows.size() && rows[j - 1].size() == 80; ++j)
-                line += rows[j];
-            if (line == text)
-                return true;
-        }
-        std::printf("  no line \"%s\" in:\n", text.c_str());
-        for (const auto &r : rows)
-            std::printf("    %s\n", r.c_str());
+        if (o.find("\r\n" + text + "\r\n") != std::string::npos)
+            return true;
+        std::printf("  no line \"%s\" in:\n%s\n", text.c_str(), o.c_str());
         return false;
     }
 } // namespace
@@ -232,8 +229,8 @@ TEST(a_bmp_wider_than_the_screen_is_scaled_down_to_fit)
 TEST(a_bmp_sent_to_a_file_is_a_sixel_image_of_it)
 {
     Screen m;
-    auto rows = m.view("VIEW P24T.BMP > OUT.SIX");
-    CHECK(rows.size() == 2); // (the line, and the prompt: nothing drawn, nothing said)
+    const std::string o = m.view("VIEW P24T.BMP > OUT.SIX");
+    CHECK(o.find("VIEW:") == std::string::npos); // (nothing said: the image went to the file, viewed below)
     CHECK(m.viewed("VIEW OUT.SIX", reference("P24T")));
 }
 
