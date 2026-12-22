@@ -199,8 +199,24 @@ namespace
             const uint8_t code = code_bank(*this, "BLKT");
             REQUIRE(run_until(*this, [&] { return rig.regs816().pbr == code && !(rig.session().peek_io(SD_STATUS) & 0x80); },
                               5000));
+            // (oodos#207, a test-method change) The card's copy only once the kernel's cache holds no unwritten
+            // sector: what the boot and the load left dirty (OOFS's access dates, which follow the clock) written by
+            // a FLUSH first, so the copy is the card as written whatever the date.
+            if (dirty() != 0)
+                REQUIRE(ok(call(FLUSH, 0), "flush before the copy"));
+            REQUIRE(dirty() == 0);
             media->log.clear();
             image = media->bytes(); // the card as the boot and the shell left it (SYSTEM.OOF mounted, synced)
+        }
+        /// (oodos#207) The cache's dirty slots (blk.s's bc_flg, BCF_DIRTY, over its bc_end / 2 slots).
+        unsigned dirty() const
+        {
+            constexpr unsigned BCF_DIRTY = 0x02; // kernel.inc's
+            const unsigned end = word(k("bc_end"));
+            unsigned n = 0;
+            for (unsigned x = 0; x < end; x += 2)
+                n += (word(k("bc_flg") + x) & BCF_DIRTY) != 0;
+            return n;
         }
         uint16_t pw(const std::string &name) const { return word(p(name)); }
         /// (P5) BLKT's calls under the locks (the C's way: the driver sleeps), or not (polled, as before P5).

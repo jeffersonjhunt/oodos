@@ -169,9 +169,21 @@ namespace oodos_rig
         std::string term[VTS];
         uint32_t ch = 0, vt = 0; // t_ch's and vt_at's addresses
         const Rig *rig = nullptr;
+        /// (oodos#207) The USB card's handler (kbd.s's usb_irq, its JSR to kb_usb then RTL): set at its first opcode
+        /// fetched, cleared at its RTL's, so a test knows the card's last report has been read and acted on.
+        uint32_t usb_in = 0, usb_out = 0;
+        bool in_usb = false;
 
         void on_cycle(const ooe::emu::BusCycle &c) override
         {
+            if (c.sync && !c.dma && !c.master)
+            {
+                const uint32_t a = uint32_t{c.bank} << 16 | c.addr;
+                if (a == usb_in)
+                    in_usb = true;
+                else if (a == usb_out)
+                    in_usb = false;
+            }
             if (c.write && !c.dma && !c.master && (uint32_t{c.bank} << 16 | c.addr) == ch)
             {
                 const unsigned t = rig->peek_physical(vt);
@@ -183,6 +195,7 @@ namespace oodos_rig
         {
             for (std::string &t : term)
                 t.clear();
+            in_usb = false;
         }
         void detach() override {}
     };
@@ -226,6 +239,10 @@ namespace oodos_rig
             REQUIRE(vt.has_value());
             stream->ch = *ch;
             stream->vt = *vt;
+            const auto usb = rig.label_long("usb_irq");
+            REQUIRE(usb.has_value());
+            stream->usb_in = *usb;
+            stream->usb_out = *usb + 3; // (after its JSR kb_usb: its RTL)
             stream->rig = &rig;
             rig.set_observer(stream.get());
         }
@@ -576,13 +593,16 @@ namespace oodos_rig
         return false;
     }
 
-    /// (oodos#207) Run until every key typed on the USB keyboard has been reported to the machine (its card's queue
-    /// empty; `limit_ms` at most): keys typed ahead, there before what comes next.
+    /// (oodos#207) Run until every key typed on the USB keyboard has been read by the kernel (`limit_ms` at most): the
+    /// card's queue empty, its interrupt not pending and its events taken, and its handler (usb_irq) not running:
+    /// the last report read and acted on (queued for the console, or taken by the console's own keys). Keys typed
+    /// ahead, there before what comes next.
     inline bool keys_sent(Boot &m, unsigned limit_ms = 15000)
     {
         auto *usb = m.rig.session().machine().find<ooe::emu::UsbCard>();
         REQUIRE(usb != nullptr);
-        if (run_until(m, [&] { return usb->queued() == 0; }, limit_ms))
+        REQUIRE(m.rig.peek_physical(m.stream->usb_out) == 0x6B); // (RTL: usb_irq is its JSR and its return)
+        if (run_until(m, [&] { return usb->queued() == 0 && !usb->irq() && !usb->drq() && !m.stream->in_usb; }, limit_ms))
             return true;
         std::printf("  the USB keyboard's keys not all sent in %u ms\n", limit_ms);
         return false;
