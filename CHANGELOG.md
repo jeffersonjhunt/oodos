@@ -3,7 +3,12 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
+
+A program's own path and an environment of its own; pictures on the terminals as sixel images, VIEW to show them and a
+plate for each CPU at the boot; rectangles to and from the screen by DMA and surfaces in one bank, for DOOM and OOGS;
+EDIT, HELP and Basic's editor on COM1's terminal, and Break there; a debug channel for programs; the OO-AP for
+programs; and cards that repeat byte for byte.
 
 - **A program can ask for its own path, and has an environment** (oodos#40, the kernel's part): `PROC_PATH` gives the
   file a program was loaded from as a full path, `SYSTEM:/System/Commands/DIR.816`, however it was run (a bare name the
