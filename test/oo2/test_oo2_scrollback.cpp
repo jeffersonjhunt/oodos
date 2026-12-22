@@ -92,8 +92,7 @@ namespace
                 REQUIRE(a.has_value());
                 return *a;
             };
-            return usb_idle(*this) && word(at("sb_req")) == 0 &&
-                   rig.peek_physical(at("sb_end")) == 0 && word(at("cl_own")) == 0 &&
+            return console_free(*this) && word(at("sb_req")) == 0 && rig.peek_physical(at("sb_end")) == 0 &&
                    rig.peek_physical(at("kq_head")) == rig.peek_physical(at("kq_tail"));
         }
         /// Until acted(), then a few frames so the frame shows it.

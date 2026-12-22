@@ -625,6 +625,16 @@ namespace oodos_rig
         return usb->queued() == 0 && usb->buttons_queued() == 0 && !usb->irq() && !usb->drq() && !m.stream->in_usb;
     }
 
+    /// (oodos#207) What the USB keyboard sent read (usb_idle) and no one inside a console call on terminal 0 (its
+    /// console lock, console.s's cl_own, free): what was written to the main screen's first terminal drawn in its
+    /// cells, whether or not other programs run on meanwhile.
+    inline bool console_free(const Boot &m)
+    {
+        const auto own = m.rig.label_long("cl_own");
+        REQUIRE(own.has_value());
+        return usb_idle(m) && (m.rig.peek_physical(*own) | m.rig.peek_physical(*own + 1)) == 0;
+    }
+
     /// (oodos#207) Run until every key typed on the USB keyboard has been read by the kernel (usb_idle, `limit_ms` at
     /// most). Keys typed ahead, there before what comes next.
     inline bool keys_sent(Boot &m, unsigned limit_ms = 15000)
@@ -789,12 +799,5 @@ namespace oodos_rig
             std::printf("  no live program %s\n", name.c_str());
         REQUIRE(r != 0);
         return m.rig.peek_physical(r + PR_ENTRY + 2);
-    }
-    /// (oodos#207) The live program named `name` asleep on the WQ_ tag `tag` (its PR_STATE PS_SLEEP, its PR_WAITQ).
-    inline bool asleep_on(const Boot &m, const std::string &name, unsigned tag)
-    {
-        constexpr unsigned PR_STATE = 3, PR_WAITQ = 58, PS_SLEEP = 4; // kernel.inc's
-        const uint32_t r = program(m, name);
-        return r && m.rig.peek_physical(r + PR_STATE) == PS_SLEEP && m.word(r + PR_WAITQ) == tag;
     }
 } // namespace oodos_rig

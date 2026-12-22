@@ -100,7 +100,8 @@ namespace
         std::string wait(unsigned limit_ms = 15000)
         {
             const std::string o = screen_prompt(*this, limit_ms);
-            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
+            // ((oodos#207) the keys read and terminal 0's console call done, its cells drawn, while a job may run on)
+            REQUIRE(run_until(*this, [&] { return console_free(*this); }, limit_ms));
             screen = rig.screen_text();
             REQUIRE(!o.empty());
             return o;
