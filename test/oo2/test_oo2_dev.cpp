@@ -108,6 +108,7 @@ namespace
             const auto a = start_at(*this, "DEVT " + script, "devt");
             REQUIRE(a.count("go"));
             go = a.at("go");
+            code = code_bank(*this, "DEVT");
         }
         /// "sync n" said: the program waits for it.
         void sync(unsigned n)
@@ -184,6 +185,40 @@ namespace
             REQUIRE(rig.usb_key(usage, true));
             REQUIRE(rig.usb_key(usage, false));
         }
+        /// (oodos#207) DEVT back in its own code (its bank, `go`'s): out of the kernel and its handlers.
+        bool in_own_code() const { return rig.regs816().pbr == code; }
+        uint8_t code = 0; // (oodos#207) DEVT's code's bank (its record's PR_ENTRY's)
+        /// (oodos#207) Run until what was done on the USB card has reached the kernel, in place of a fixed time: the
+        /// card idle (kernel_rig.h's usb_idle: its queues empty, its FIFO taken, its interrupt served, the kernel's
+        /// pass over it done), and DEVT, spinning at a sync, back in its own code.
+        void usb_taken(unsigned limit_ms = 15000)
+        {
+            REQUIRE(run_until(*this, [&] { return usb_idle(*this) && in_own_code(); }, limit_ms));
+        }
+        /// (oodos#207) The records asleep on WQ_ tag `tag` (sched.s's k_nslp).
+        unsigned sleepers(unsigned tag) const
+        {
+            const auto k = rig.label_long("k_nslp");
+            REQUIRE(k.has_value());
+            return word(*k + tag * 2);
+        }
+        /// (oodos#207) Run until a process sleeps on `tag` (WQ_TIME 3, WQ_INPUT 8): the program got to its wait.
+        void asleep_on(unsigned tag) { REQUIRE(run_until(*this, [&] { return sleepers(tag) != 0; }, 15000)); }
+        /// (oodos#207) COM2's transmit done: OODOS's ring empty (serial.s's so_th, so_tt) and the UART's transmitter
+        /// empty (LSR's TEMT).
+        void com2_sent()
+        {
+            const auto th = rig.label_long("so_th"), tt = rig.label_long("so_tt");
+            REQUIRE(th.has_value() && tt.has_value());
+            REQUIRE(run_until(*this, [&] { return word(*th) == word(*tt) && (io(COM2_LSR) & 0x40); }, 15000));
+        }
+        /// (oodos#207) What COM2 received taken by OODOS: the UART's receive FIFO empty (LSR's DR clear) and DEVT,
+        /// at a sync, back in its own code.
+        void com2_taken()
+        {
+            REQUIRE(run_until(*this, [&] { return !(io(COM2_LSR) & 0x01) && in_own_code(); }, 15000));
+        }
+        static constexpr uint16_t COM2_LSR = 0x600D; // (backplane.inc's SER + $08 + UART_LSR)
     };
 
     /// The registers the device groups' owners may change, as a snapshot.
@@ -231,7 +266,7 @@ TEST(key_events_come_down_and_up_with_their_modifiers_characters_and_times_and_t
     REQUIRE(m.rig.usb_key(LEFT_SHIFT, true));
     m.key(KEY_A);
     REQUIRE(m.rig.usb_key(LEFT_SHIFT, false));
-    m.rig.run_for(ms(100));
+    m.usb_taken();
     const uint32_t t1 = m.mirror();
     m.release(1);
     const std::vector<Event> ev = m.events();
@@ -271,7 +306,7 @@ TEST(a_key_held_repeats_and_ino_take_keeps_the_owners_keys_from_the_console_unti
     REQUIRE(m.rig.usb_key(KEY_A, true));
     m.rig.run_for(ms(800)); // past the card's delay (500 ms at its reset): repeats
     REQUIRE(m.rig.usb_key(KEY_A, false));
-    m.rig.run_for(ms(50));
+    m.usb_taken();
     m.release(1);
     const std::vector<Event> ev = m.events();
     REQUIRE(ev.size() >= 3);
@@ -284,7 +319,7 @@ TEST(a_key_held_repeats_and_ino_take_keeps_the_owners_keys_from_the_console_unti
     CHECK(m.line("ic: ")["e"] == 0);
     m.sync(2);
     m.key(KEY_Z);
-    m.rig.run_for(ms(50));
+    m.usb_taken();
     m.release(2);
     CHECK(m.line("cs: ")["n"] != 0); // closed: the console has the keyboard again
     CHECK(m.line("cg: ")["c"] == 'z');
@@ -297,20 +332,20 @@ TEST(ino_take_keeps_the_owners_keys_from_the_shell_while_it_sleeps)
     Dev m;
     m.start("io 1 256;sl 2000;ir 1 1;ir 1 1;if;ir 1 1;cs;ic");
     CHECK(m.line("io: ")["e"] == 0);
-    m.rig.run_for(ms(200));
+    m.asleep_on(3); // (WQ_TIME)
     m.key(KEY_A); // in TM_SLEEP
     const std::vector<Event> a = m.events(), up = m.events();
     REQUIRE(a.size() == 1 && up.size() == 1);
     CHECK(a[0].ch == 'a'); // (unshifted, and no Caps Lock on firmware 1.2)
     CHECK(m.line("if: ")["e"] == 0);
-    m.rig.run_for(ms(200));
+    m.asleep_on(8); // (WQ_INPUT)
     m.key(KEY_Z); // in IN_READ
     const std::vector<Event> z = m.events();
     REQUIRE(z.size() == 1);
     CHECK(z[0].ch == 'z');
     CHECK(m.line("cs: ")["n"] == 0);
     m.end();
-    m.rig.run_for(ms(300));
+    REQUIRE(settle(m)); // (every key read: a key the shell had would be echoed by now)
     CHECK(m.rig.take_output().empty()); // nothing echoed at the prompt
 }
 
@@ -321,14 +356,14 @@ TEST(the_mouse_a_gamepad_and_the_game_port_make_events_of_their_kinds)
     CHECK(m.line("io: ")["e"] == 0);
     m.sync(1);
     m.usb().mouse_move(5, -3);
-    m.rig.run_for(ms(20));
+    m.usb_taken();
     m.usb().mouse_buttons(1);
-    m.rig.run_for(ms(20));
+    m.usb_taken();
     REQUIRE(m.rig.pad(0, UsbCard::PAD_A)); // plugged in as pad 0, A held
-    m.rig.run_for(ms(20));
+    m.usb_taken();
     m.usb().set_paddle(0, 100);
     m.usb().set_game_buttons(2);
-    m.rig.run_for(ms(20));
+    m.usb_taken();
     m.release(1);
     const std::vector<Event> ev = m.events();
     int dx = 0, dy = 0;
@@ -377,7 +412,7 @@ TEST(a_full_queue_drops_the_newest_events_counts_them_and_marks_the_next)
     const unsigned keys = 40; // 80 events: more than IN_QUEUE
     for (unsigned i = 0; i < keys; ++i)
         m.key(static_cast<uint8_t>(KEY_A + i % 26));
-    m.rig.run_for(ms(2000));
+    m.usb_taken();
     m.release(1);
     const Line s = m.line("is: ");
     const std::vector<Event> ev = m.events();
@@ -389,7 +424,7 @@ TEST(a_full_queue_drops_the_newest_events_counts_them_and_marks_the_next)
     CHECK(m.line("is: ")["w"] == 0);
     m.sync(2);
     m.key(KEY_Z);
-    m.rig.run_for(ms(50));
+    m.usb_taken();
     m.release(2);
     const std::vector<Event> after = m.events();
     REQUIRE(after.size() == 2);
@@ -659,7 +694,7 @@ TEST(a_program_that_ends_by_a_fault_or_by_break_has_its_devices_put_back)
     // Break, in the program's own code.
     m.start("io 1 256;to 1;so 2;spin");
     REQUIRE(m.until("spin\r\n"));
-    m.rig.run_for(ms(50));
+    REQUIRE(run_until(m, [&] { return m.in_own_code(); }, 5000)); // (spinning in its own code)
     REQUIRE(m.rig.usb_key(PAUSE, true));
     m.rig.usb_key(PAUSE, false);
     REQUIRE(m.until("DEVT: ended by Break"));
@@ -704,7 +739,7 @@ TEST(break_ends_a_program_asleep)
 {
     Dev m;
     m.start("sl 60000;x 1");
-    m.rig.run_for(ms(100));
+    m.asleep_on(3); // (WQ_TIME: in its sleep)
     const uint64_t c0 = m.rig.cycles();
     REQUIRE(m.rig.usb_key(PAUSE, true));
     m.rig.usb_key(PAUSE, false);
@@ -756,12 +791,12 @@ TEST(com2_is_configured_written_and_read_and_put_back_at_its_close)
     CHECK(w["e"] == 0 && w["n"] == 5);
     m.sync(2);
     CHECK(m.com2().divisor() == 12 && m.com2().lcr() == 0x03); // 9,600 8-N-1
-    m.rig.run_for(ms(20));
+    m.com2_sent();
     CHECK(sent == "hello");
     m.com2().send_paced("world");
     for (unsigned t = 0; t < 100 && m.com2().paced_waiting(); ++t)
         m.rig.run_for(ms(5));
-    m.rig.run_for(ms(10));
+    m.com2_taken();
     m.release(2);
     const Line r = m.line("sr: ");
     CHECK(r["e"] == 0 && r["n"] == 5 && r.str("d") == "776F726C64");
@@ -792,7 +827,7 @@ TEST(com2s_line_errors_flow_control_and_a_full_buffer_lose_nothing)
     m.sync(1);
     REQUIRE(m.com2().receive('x', UartChannel::LSR_PE)); // a byte with its parity wrong
     m.com2().set_cts(false);
-    m.rig.run_for(ms(5));
+    m.com2_taken();
     m.release(1);
     const Line s1 = m.line("ss: ");
     CHECK(s1["w"] == 1 && s1["err"] == SSE_PARITY);
@@ -805,14 +840,14 @@ TEST(com2s_line_errors_flow_control_and_a_full_buffer_lose_nothing)
     m.com2().set_cts(true);
     CHECK(m.line("sw: ")["n"] == 3);
     m.sync(2);
-    m.rig.run_for(ms(20));
+    m.com2_sent();
     CHECK(sent == "abc");
     // More than OODOS's buffer and the UART's FIFO hold, from a sender that waits on RTS.
     std::string data;
     for (unsigned i = 0; i < 2 * SIO_BUFFER; ++i)
         data += static_cast<char>('0' + i % 43);
     m.com2().send_paced(data, 0, true);
-    m.rig.run_for(ms(400)); // (256 bytes at 9,600 baud: 270 ms, were nothing held)
+    REQUIRE(run_until(m, [&] { return !m.com2().rts(); }, 5000)); // (oodos#207: until RTS drops, not a fixed time)
     CHECK(!m.com2().rts()); // the buffer full: RTS dropped
     CHECK(m.com2().paced_waiting() > 0);
     m.release(2);
@@ -829,7 +864,7 @@ TEST(com2s_line_errors_flow_control_and_a_full_buffer_lose_nothing)
     m.sync(3);
     for (unsigned t = 0; t < 100 && m.com2().paced_waiting(); ++t)
         m.rig.run_for(ms(10));
-    m.rig.run_for(ms(20));
+    m.com2_taken();
     m.release(3);
     got += bytes(m.line("sr: ").str("d"));
     CHECK(got == data);

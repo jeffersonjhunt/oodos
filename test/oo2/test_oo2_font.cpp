@@ -421,10 +421,10 @@ TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
     const std::string font = "SYSTEM:/> FONT Fixed 8x13";
     CHECK(after[at - 1] == font + std::string(80 - font.size(), ' '));
     CHECK(after[at] == "SYSTEM:/> " + std::string(70, ' '));
-    for (unsigned i = 0; i < rows + 2; ++i) // ((2.13) Return on the screen, a prompt a row: a row like the last, not
-    {                                        // told apart from it on the screen, so each given its time)
-        REQUIRE(m.rig.type_usb("\r"));
-        m.rig.run_for(ms(300));
+    for (unsigned i = 0; i < rows + 2; ++i) // ((2.13) Return on the screen, a prompt a row; (oodos#207) each prompt
+    {                                        // waited for as it is sent to the screen)
+        usb_command(m, "");
+        REQUIRE(prompt(m));
     }
     m.frames();
     const std::vector<std::string> screen = m.screen();
@@ -565,14 +565,15 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
     bool back = false;
     for (unsigned page = 1; page <= pages + 1 && !back; ++page)
     {
-        m.rig.run_for(ms(3000));
+        REQUIRE(settle(m, 30000)); // (oodos#207: the page drawn, FONTS waiting for its key)
         if (page == pages)
         {
             const std::vector<uint8_t> below = m.card().handle_read(VID_SURF_FIRST, y * W, (480 - 24 - y) * W);
             CHECK(below == std::vector<uint8_t>(below.size(), 0));
         }
         REQUIRE(m.rig.type_usb("X"));
-        back = !screen_prompt(m, 5000).empty();
+        REQUIRE(settle(m, 30000)); // (the next page drawn, or FONTS ended and the shell at its prompt)
+        back = line_and_prompt(m.out, PROMPT);
         CHECK(back == (page == pages));
     }
     REQUIRE(back);

@@ -83,7 +83,9 @@ namespace
         void start()
         {
             prog = start_at(*this, "CLK", "clk");
-            rig.run_for(ms(20));
+            // (oodos#207) Until CLK spins in its own code, waiting for `go`, not a fixed time.
+            const uint8_t code = code_bank(*this, "CLK");
+            REQUIRE(run_until(*this, [&] { return rig.regs816().pbr == code; }, 5000));
         }
         uint16_t pw(const std::string &name) const { return word(p(name)); }
         /// The call `op` with the block `in` (its length word as given), the block's 16 bytes first filled with $EE.

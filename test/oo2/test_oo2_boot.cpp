@@ -204,19 +204,22 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
 
     m.rig.type("hello\r");
     REQUIRE(m.until("hello\r\n"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.rig.screen_text().find("\nhello\n") != std::string::npos);
 
     // One /IRQ that no card answers for (the test API's): the bridge's entry 15.
     REQUIRE(m.rig.spurious_irq());
-    m.rig.run_for(ms(20));
+    run_until(m, [&] { return !m.rig.irq_held(); }, 1000); // (oodos#207: until taken, not a fixed time)
     CHECK(!m.rig.irq_held()); // taken
     CHECK(m.word(*counter) == 1);
 
     // And on: still echoing, still in bank 1, not stopped.
     m.rig.type("again\r");
     REQUIRE(m.until("again\r\n"));
-    m.rig.run_for(ms(200)); // (S8: Return tries the system again, and says why not)
-    m.out += m.rig.take_output();
+    // (S8: Return tries the system again, and says why not.) (oodos#207) Until it has, and the machine is quiet
+    // again: all it said, whenever the test looks.
+    REQUIRE(m.until(NOFS + IDLE));
+    REQUIRE(settle(m));
     CHECK(m.said("again\r\n" + NOFS + IDLE));
     CHECK(!m.rig.stopped());
     CHECK(m.rig.regs816().pbr == 0x01);
@@ -235,7 +238,10 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
     for (int i = 0; i < 30; ++i)
         m.rig.type("line " + std::to_string(i) + "\r");
     REQUIRE(m.until("line 29\r\n"));
-    m.rig.run_for(ms(40)); // the scroll is latched at the next vertical blank
+    // The scroll is latched at the next vertical blank: (oodos#207) until a frame has begun and ended since, not a
+    // fixed time.
+    const uint64_t f = m.rig.session().video_frames();
+    REQUIRE(run_until(m, [&] { return m.rig.session().video_frames() >= f + 2; }, 1000));
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("line 29\n") != std::string::npos);
     CHECK(screen.find(TITLE_START) == std::string::npos);
@@ -254,6 +260,7 @@ TEST(break_at_idle_is_said_and_a_second_within_a_second_leaves_to_the_roms_monit
     const std::string once = "OODOS: Break (another within a second: the ROM's monitor)\r\n";
     pause();
     REQUIRE(m.until(once));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.rig.screen_text().find("OODOS: Break (another within a second") != std::string::npos);
     m.rig.run_for(ms(1500));
     pause(); // more than a second after: said again, and the kernel stays

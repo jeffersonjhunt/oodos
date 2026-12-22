@@ -24,6 +24,7 @@
 #include "ds3231.h"
 #include "oo2_bridge.h"
 #include "sd_card.h"
+#include "usb_card.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -155,6 +156,72 @@ namespace oodos_rig
         return out;
     }
 
+    /// (oodos#207) The main screen's terminals' output as a stream, as COM1's is its bytes: each byte TERM.BIN's parser
+    /// takes (term.s's t_do stores each one in t_ch, whoever sent it: a program's line, the kernel's own messages),
+    /// kept for the terminal it went to (vt_at as it is stored: console.s sets it before each call of TERM.BIN's), in
+    /// the order the CPU stored them. A sixel image's data (ESC P ... q) isn't in it: TERM.BIN's image reader takes
+    /// those bytes, not the parser; a test of an image reads its pixels. Read from the bus as a logic analyser would
+    /// (the test API's cycle observer), so OODOS runs as it does without it, and what a test reads doesn't depend on
+    /// when it looks: the screen's own rows (console_text) are its picture of the same bytes, read once the output is
+    /// complete. Empty again for each machine built (a power cycle's).
+    ///
+    /// It also watches, the same way: kbd.s's kb_usb, the USB card's pass, from its entry to its return (usb_idle),
+    /// and the bytes the CPU took from COM1's receive FIFO (its RBR read with LCR's DLAB clear: com1_rx).
+    struct TermStream : ooe::emu::MachineObserver
+    {
+        static constexpr unsigned VTS = 4; // kernel.inc's K_VTS: the main screen's terminals
+        std::string term[VTS];
+        uint32_t ch = 0, vt = 0; // t_ch's and vt_at's addresses
+        const Rig *rig = nullptr;
+        uint32_t kb_usb = 0; // kb_usb's address
+        bool in_usb = false; // in kb_usb: from its first opcode fetched to the fetch at its return address
+        uint32_t usb_ret = 0;
+        uint64_t com1_rx = 0; // COM1's received bytes the CPU took (RBR reads, DLAB clear)
+        static constexpr uint32_t COM1_RBR = 0xF86000; // backplane.inc's COM1 + UART_RBR
+        static constexpr uint16_t COM1_LCR = 0x6003;   // (its LCR, by peek_io: DLAB $80)
+        ReadCpu cpu;
+
+        void on_cycle(const ooe::emu::BusCycle &c) override
+        {
+            if (c.dma || c.master)
+                return;
+            const uint32_t a = uint32_t{c.bank} << 16 | c.addr;
+            if (c.sync)
+            {
+                if (a == kb_usb && !in_usb && cpu)
+                {
+                    // Its caller's return: the JSR's last byte's address, on the stack (bank 0), plus one.
+                    const uint16_t s = cpu().s;
+                    const uint16_t r = static_cast<uint16_t>(rig->peek_cpu(uint16_t(s + 1)) | rig->peek_cpu(uint16_t(s + 2)) << 8);
+                    usb_ret = (a & 0xFF0000) | static_cast<uint16_t>(r + 1);
+                    in_usb = true;
+                }
+                else if (in_usb && a == usb_ret)
+                    in_usb = false;
+            }
+            else if (c.write)
+            {
+                if (a == ch)
+                {
+                    const unsigned t = rig->peek_physical(vt);
+                    if (t < VTS)
+                        term[t] += static_cast<char>(c.data);
+                }
+            }
+            else if (a == COM1_RBR && !(rig->session().peek_io(COM1_LCR) & 0x80))
+                ++com1_rx;
+        }
+        void attach(const ooe::emu::Decoder &, const std::string &, ReadCpu read) override
+        {
+            for (std::string &t : term)
+                t.clear();
+            in_usb = false;
+            com1_rx = 0;
+            cpu = std::move(read);
+        }
+        void detach() override {}
+    };
+
     /// The kit with the test card in its slot. `out`: everything COM1 printed.
     struct Boot
     {
@@ -169,6 +236,7 @@ namespace oodos_rig
                 std::printf("  %s\n", card.empty() ? ("no card at " + CARD).c_str() : rig.error().c_str());
                 REQUIRE(false);
             }
+            watch();
         }
         /// The kit with `media` in its slot (S5's test: a card that logs what reaches it); (2.14) or another kit, `kit`.
         explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media, const std::string &kit = KIT)
@@ -178,6 +246,26 @@ namespace oodos_rig
                 std::printf("  %s\n", rig.error().c_str());
                 REQUIRE(false);
             }
+            watch();
+        }
+        ~Boot() { rig.set_observer(nullptr); }
+        Boot(const Boot &) = delete;
+        Boot &operator=(const Boot &) = delete;
+
+        /// (oodos#207) The main screen's terminals' output, a stream each (TermStream), from the machine's start.
+        std::unique_ptr<TermStream> stream = std::make_unique<TermStream>();
+        void watch()
+        {
+            const auto ch = rig.label_long("t_ch"), vt = rig.label_long("vt_at");
+            REQUIRE(ch.has_value());
+            REQUIRE(vt.has_value());
+            stream->ch = *ch;
+            stream->vt = *vt;
+            const auto usb = rig.label_long("kb_usb");
+            REQUIRE(usb.has_value());
+            stream->kb_usb = *usb;
+            stream->rig = &rig;
+            rig.set_observer(stream.get());
         }
         /// Run until COM1 has said `text` (15 s of the machine's at most: the ROM's window waits for its splash).
         /// COM1 until `text` (`limit_ms` of the machine's time), into `out`. Text already in `out` past what the last
@@ -211,25 +299,36 @@ namespace oodos_rig
         /// (2.13, oodos#95) Commands typed on the USB keyboard at the main screen's shell, and its prompt waited for
         /// on the screen (command(), prompt()), for a test of what needs the screen; else COM1's shell, typed on COM1.
         bool main_screen = false;
-        /// (2.13) With main_screen: `out` the main screen's lines as they come (screen_take), COM1's in `com1`, for a
-        /// test that reads what a program on the main screen prints.
+        /// (2.13) With main_screen: `out` the main screen's output as it comes, COM1's in `com1`, for a test that
+        /// reads what a program on the main screen prints. (oodos#207) The output is the terminal's stream
+        /// (TermStream), as `out` is COM1's bytes without it: what was sent to the screen, in its order, whatever the
+        /// screen showed when.
         bool screen_log = false;
         std::string com1;
-        std::vector<std::string> kept, shown; // screen_take's: the rows gone from the screen, and the screen
-        size_t old = 0; // screen_take's: the rows at the screen's top from before the last line typed (left out)
-        size_t cursor = 0; // screen_take's: the cursor's row when it last read the screen
+        /// (oodos#207) The main screen's terminal `vt`'s output since screen_mark() (or the machine's start), its ESC _
+        /// strings hidden as the screen drops them; take() adds to it. With screen_log, `out` gets the same.
+        std::string scr;
+        unsigned vt = 0;
+        size_t taken = 0; // take()'s: the bytes of terminal vt's stream already in `screen`
+        int sapc = 0;     // the screen's ESC _ strings' state (hide_apc)
 
-        /// What came since the last take: COM1's into `out`, or with screen_log, into `com1`, and the screen's lines
-        /// into `out`.
+        /// What came since the last take: COM1's into `out`, or with screen_log, into `com1`, and (oodos#207) the main
+        /// screen's terminal's into `scr`, and with screen_log into `out`.
         void take()
         {
+            const std::string &t = stream->term[vt];
+            if (taken > t.size())
+                taken = 0; // (a new machine)
+            const std::string s = hide_apc(t.substr(taken), sapc);
+            taken = t.size();
+            scr += s;
             if (!screen_log)
             {
                 out += com1_text(rig.take_output());
                 return;
             }
             com1 += com1_text(rig.take_output());
-            screen_take();
+            out += s;
         }
 
         /// (2.14, oodos#182) COM1's bytes as a terminal shows them: each APC string, ESC _ ... ESC \ (the debug
@@ -237,10 +336,12 @@ namespace oodos_rig
         /// terminal, whatever marker OODOS sent between. A string cut between two takes is hidden whole (held here).
         /// With com1_raw, the bytes as they came: the debug channel's own tests, which read the markers.
         bool com1_raw = false;
-        std::string com1_text(const std::string &bytes)
+        std::string com1_text(const std::string &bytes) { return com1_raw ? bytes : hide_apc(bytes, apc); }
+        int apc = 0; // com1_text's state
+        /// `bytes` with their APC strings hidden, `apc` the state between calls: 0 ground, 1 an ESC held, 2 in an APC
+        /// string, 3 there after an ESC.
+        static std::string hide_apc(const std::string &bytes, int &apc)
         {
-            if (com1_raw)
-                return bytes;
             std::string t;
             for (const char c : bytes)
             {
@@ -276,62 +377,7 @@ namespace oodos_rig
             }
             return t;
         }
-        int apc = 0; // com1_text's state: 0 ground, 1 an ESC held, 2 in an APC string, 3 there after an ESC
 
-        /// The screen's rows read into `out`: those that scrolled off or were cleared since the last read (`kept`),
-        /// then the screen's own, down to its last row with text, each ended with CR LF as COM1's lines are. A row
-        /// is taken as gone when the rows below it moved up into its place; the last row with text may still be
-        /// being written, so it isn't compared.
-        void screen_take()
-        {
-            std::vector<std::string> now;
-            const std::string s = console_text(rig);
-            for (size_t i = 0; i < s.size();)
-            {
-                const size_t j = s.find('\n', i);
-                now.push_back(s.substr(i, j == std::string::npos ? std::string::npos : j - i));
-                i = j == std::string::npos ? s.size() : j + 1;
-            }
-            static const auto row = rig.label_long("sc_row");
-            const size_t cur = row ? rig.peek_physical(0xF900 + (*row & 0xFF)) : now.size();
-            size_t last = shown.size();
-            while (last > 0 && shown[last - 1].empty())
-                --last;
-            if (last > 0 && now != shown)
-            {
-                // Unmoved (k 0): the rows above the line the cursor was on, and the row before that, as they were (a
-                // line being edited across the last column changes the row before the cursor's).
-                const size_t fixed = std::min(last - 1, cursor > 0 ? cursor - 1 : 0);
-                size_t k = 0;
-                for (; k < last; ++k)
-                {
-                    bool same = true;
-                    for (size_t i = 0; i + k + 1 < last && (k > 0 || i < fixed) && same; ++i)
-                        same = i < now.size() && now[i] == shown[i + k];
-                    if (same)
-                        break;
-                }
-                // k rows moved off the top; none matching: the screen was cleared, every row of it gone.
-                for (size_t i = old; i < (k < last ? k : last); ++i)
-                    kept.push_back(shown[i]);
-                old = old > k ? old - k : 0;
-            }
-            shown = now;
-            cursor = cur;
-            out.clear();
-            // A row as wide as the screen went on into the next (a line longer than a row, wrapped): no CR LF after it.
-            static const auto ncol = rig.label_long("sc_ncol");
-            const size_t cols = ncol ? word(*ncol) : 0;
-            const auto end = [&](const std::string &r) { return r.size() == cols ? "" : "\r\n"; };
-            for (const auto &r : kept)
-                out += r + end(r);
-            // The rows above the cursor's ended; the cursor's own row is still being written: no CR LF after it.
-            size_t n = now.size();
-            while (n > 0 && now[n - 1].empty())
-                --n;
-            for (size_t i = old; i < n; ++i)
-                out += now[i] + (i < cur ? end(now[i]) : "");
-        }
         bool said(const std::string &text) const { return out.find(text) != std::string::npos; }
         /// (S8) `text` said after `mark` (the console's line, IDLE): what the kernel said once it was up, past the
         /// boot's own "OODOS: " lines (no OOFS.BIN, no shell) on card.img.
@@ -353,6 +399,9 @@ namespace oodos_rig
 
     /// The shell's prompt in SYSTEM:/ (at a line's start: until() may already be past the CR LF before it).
     const std::string PROMPT = "SYSTEM:/> ";
+    /// (oodos#207) What the shell sends the main screen's terminal before each prompt: ESC [ 6 n, where is the cursor
+    /// (its answer says whether the prompt needs a row of its own), as the screen's output stream holds it.
+    const std::string ASK = "\x1b[6n";
 
     /// A card image's bytes in a card in memory, its bytes the test's to read.
     inline std::shared_ptr<ooe::emu::MemoryMedia> card_media(const std::string &path)
@@ -442,70 +491,77 @@ namespace oodos_rig
         return rows;
     }
 
-    /// Run until the screen shows `text` (`limit_ms` of the machine's time), COM1's output gathered into `out`.
-    inline bool screen_until(Boot &m, const std::string &text, unsigned limit_ms = 15000)
+    /// (oodos#207) The machine run until `done` holds (`limit_ms` of the machine's time at most, the failure's stop),
+    /// what came taken (Boot::take) before each look: a condition on what has arrived, never on when it is looked at.
+    template <typename Done> inline bool run_until(Boot &m, Done done, unsigned limit_ms)
     {
-        for (unsigned t = 0; t <= limit_ms; t += 16)
+        for (unsigned t = 0;; t += 16)
         {
             m.take();
-            if (console_text(m.rig).find(text) != std::string::npos)
+            if (done())
                 return true;
+            if (t >= limit_ms)
+                return false;
             m.rig.run_for(ms(16));
         }
-        std::printf("  no \"%s\" on the screen:\n%s\n", text.c_str(), console_text(m.rig).c_str());
+    }
+
+    /// (oodos#207) A line typed and its answer in `s`, a terminal's output from the line on: the line ended (its CR LF,
+    /// the first), then `prompt` (" > " alone: a prompt in any folder) after it: the shell back at its prompt.
+    inline bool line_and_prompt(const std::string &s, const std::string &prompt)
+    {
+        const size_t first = s.find("\r\n");
+        return first != std::string::npos && s.find(prompt, first + 2) != std::string::npos;
+    }
+
+    /// Run until the main screen's terminal has been sent `text` since the last screen_mark() (`limit_ms` of the
+    /// machine's time); COM1's output gathered into `out` (or with screen_log, `com1`).
+    inline bool screen_until(Boot &m, const std::string &text, unsigned limit_ms = 15000)
+    {
+        if (run_until(m, [&] { return m.scr.find(text) != std::string::npos; }, limit_ms))
+            return true;
+        std::printf("  no \"%s\" sent to the screen:\n%s\n", text.c_str(), m.scr.c_str());
         return false;
     }
 
-    /// The main screen's shell at its prompt again after a line typed there (usb_command): the screen's last row
-    /// `prompt` alone, with a row above it (the line's own). What the screen shows from the line's row on, its rows
-    /// each ended with CR LF as COM1's would be; empty if the prompt didn't come in `limit_ms`, said.
+    /// The main screen's shell at its prompt again after a line typed there (usb_command): the line ended, then
+    /// `prompt`, in the screen's output since the mark (line_and_prompt). (oodos#207) That output, the line's echo
+    /// on (with screen_log `out`, which the test may have cleared meanwhile); empty if the prompt didn't come in
+    /// `limit_ms`, said.
     inline std::string screen_prompt(Boot &m, unsigned limit_ms = 30000, const std::string &prompt = PROMPT);
     inline std::string screen_prompt(Boot &m, unsigned limit_ms, const std::string &prompt)
     {
-        std::string bare = prompt;
-        bare.erase(bare.find_last_not_of(' ') + 1);
-        for (unsigned t = 0; t <= limit_ms; t += 16)
-        {
-            m.take();
-            const auto rows = screen_rows(m.rig);
-            if (m.screen_log) // (the line's own row ended, and a prompt on a row after it: alone, or with what a
-            {                 // program in the background printed beside it, or typed after it)
-                const size_t first = m.out.find("\r\n");
-                if (first != std::string::npos)
-                {
-                    const std::string rest = "\r\n" + m.out.substr(first + 2) + "\r\n";
-                    if (rest.find("\r\n" + bare + "\r\n") != std::string::npos || rest.find(prompt) != std::string::npos)
-                        return m.out;
-                }
-            }
-            else if (rows.size() >= 2 && rows.back() == bare)
-            {
-                std::string o;
-                for (const auto &r : rows)
-                    o += r + "\r\n";
-                return o;
-            }
-            m.rig.run_for(ms(16));
-        }
-        std::printf("  no prompt again on the screen:\n%s\n", console_text(m.rig).c_str());
+        const std::string &o = m.screen_log ? m.out : m.scr;
+        if (run_until(m, [&] { return line_and_prompt(o, prompt); }, limit_ms))
+            return o;
+        std::printf("  no prompt again sent to the screen:\n%s\n", o.c_str());
         return {};
     }
 
-    /// `line` typed on the USB keyboard at the main screen's prompt, so that what the screen shows after is this
-    /// line's: with screen_log, `out` the screen's lines from the prompt's row on (the rows above it left out);
-    /// else the screen cleared first (CLS, its prompt then its only row), and COM1's output so far cleared from `out`.
-    /// (screen_log) `out` from the cursor's row on: the screen's lines above it left out.
+    /// (oodos#207) What the main screen's terminal is sent from now on, alone: `scr` (and with screen_log `out`)
+    /// begun afresh, what came before taken first (COM1's into `com1` with screen_log); the terminal read from now
+    /// the one shown (vt_show), the one the USB keyboard types to.
     inline void screen_mark(Boot &m)
     {
-        m.com1 += m.com1_text(m.rig.take_output());
-        const auto rows = screen_rows(m.rig);
-        m.kept.clear();
-        m.shown.clear();
-        m.old = rows.empty() ? 0 : rows.size() - 1;
-        m.screen_take();
+        m.take();
+        const auto shown = m.rig.label_long("vt_show"); // (the terminal the USB keyboard types to: its output from now)
+        REQUIRE(shown.has_value());
+        const unsigned vt = m.rig.peek_physical(*shown);
+        if (vt < TermStream::VTS && vt != m.vt)
+        {
+            m.vt = vt;
+            m.taken = m.stream->term[vt].size();
+            m.sapc = 0;
+        }
+        m.scr.clear();
+        if (m.screen_log)
+            m.out.clear();
         m.seen = 0;
     }
 
+    /// `line` typed on the USB keyboard at the main screen's prompt, so that what the screen is sent after is this
+    /// line's (screen_mark): with screen_log in `out`; else the screen cleared first (CLS, its prompt then its only
+    /// row), and COM1's output so far cleared from `out`.
     inline void usb_command(Boot &m, const std::string &line)
     {
         if (m.screen_log)
@@ -514,63 +570,137 @@ namespace oodos_rig
             REQUIRE(m.rig.type_usb(line + "\r"));
             return;
         }
+        screen_mark(m);
         REQUIRE(m.rig.type_usb("CLS\r"));
-        for (unsigned t = 0; t < 30000; t += 16)
-        {
-            const auto rows = screen_rows(m.rig);
-            if (rows.size() == 1 && !rows[0].empty() && rows[0].back() == '>') // (a prompt alone, in any folder)
-                break;
-            m.rig.run_for(ms(16));
-        }
+        if (!run_until(m, [&] { return line_and_prompt(m.scr, "> "); }, 30000))
+            std::printf("  no prompt after CLS sent to the screen:\n%s\n", m.scr.c_str());
+        screen_mark(m);
         m.rig.take_output();
         m.out.clear();
         m.com1.clear();
-        m.seen = 0;
-        m.kept.clear();
-        m.shown.clear();
         REQUIRE(m.rig.type_usb(line + "\r"));
     }
 
     /// `line` (CLS, CLEAR) typed on the USB keyboard at the main screen's prompt, and the screen until it is cleared:
-    /// the prompt alone on its top row (any folder's). The line shown first, then Return, so a screen with the prompt
-    /// alone before it isn't taken for the clear.
+    /// the line sent to the screen, Return, its prompt sent after it; then the screen's layout, the prompt alone on
+    /// its top row (any folder's). What came after is the screen's from then (screen_mark).
     inline bool usb_clear(Boot &m, const std::string &line, unsigned limit_ms = 15000)
     {
-        if (m.screen_log)
-            screen_mark(m);
+        screen_mark(m);
         REQUIRE(m.rig.type_usb(line));
-        if (!screen_until(m, "> " + line, limit_ms))
+        if (!screen_until(m, line, limit_ms))
             return false;
         REQUIRE(m.rig.type_usb("\r"));
-        for (unsigned t = 0; t <= limit_ms; t += 16)
+        if (!run_until(m, [&] { return line_and_prompt(m.scr, "> "); }, limit_ms))
         {
-            m.rig.run_for(ms(16));
-            const auto rows = screen_rows(m.rig);
-            if (rows.size() == 1 && !rows[0].empty() && rows[0].back() == '>')
-            {
-                if (m.screen_log)
-                    screen_mark(m);
-                return true;
-            }
+            std::printf("  no prompt after %s sent to the screen:\n%s\n", line.c_str(), m.scr.c_str());
+            return false;
         }
+        screen_mark(m);
+        const auto rows = screen_rows(m.rig);
+        if (rows.size() == 1 && !rows[0].empty() && rows[0].back() == '>')
+            return true;
         std::printf("  no clear on the screen:\n%s\n", console_text(m.rig).c_str());
         return false;
     }
 
-    /// The main screen's shell at its prompt: the screen until its last row is the prompt alone (after Startup, whose
-    /// lines are the screen's).
+    /// The main screen's shell at its prompt: its prompt sent to the screen since the last screen_mark() (or the
+    /// machine's start: the first prompt, after Startup, whose lines are the screen's).
     inline bool screen_ready(Boot &m, unsigned limit_ms = 30000)
     {
-        std::string bare = PROMPT;
-        bare.erase(bare.find_last_not_of(' ') + 1);
-        for (unsigned t = 0; t <= limit_ms; t += 16)
-        {
-            const auto rows = screen_rows(m.rig);
-            if (!rows.empty() && rows.back() == bare)
-                return true;
-            m.rig.run_for(ms(16));
-        }
-        std::printf("  no prompt on the screen:\n%s\n", console_text(m.rig).c_str());
+        if (run_until(m, [&] { return m.scr.find(PROMPT) != std::string::npos; }, limit_ms))
+            return true;
+        std::printf("  no prompt sent to the screen:\n%s\n", m.scr.c_str());
+        return false;
+    }
+
+    /// (oodos#207) The USB keyboard and mouse idle: the card's queues empty (keys and buttons), its interrupt and its
+    /// DMA request not pending, and kbd.s's kb_usb, the kernel's pass over the card, not running (from its entry to
+    /// its return, whichever path called it: the card's interrupt, usb_irq, or the poll): the last report read and
+    /// acted on (queued for the console, or taken by a program's events).
+    inline bool usb_idle(const Boot &m)
+    {
+        const auto *usb = const_cast<Rig &>(m.rig).session().machine().find<ooe::emu::UsbCard>();
+        REQUIRE(usb != nullptr);
+        return usb->queued() == 0 && usb->buttons_queued() == 0 && !usb->irq() && !usb->drq() && !m.stream->in_usb;
+    }
+
+    /// (oodos#207) What the USB keyboard sent read (usb_idle) and no one inside a console call on terminal 0 (its
+    /// console lock, console.s's cl_own, free): what was written to the main screen's first terminal drawn in its
+    /// cells, whether or not other programs run on meanwhile.
+    inline bool console_free(const Boot &m)
+    {
+        const auto own = m.rig.label_long("cl_own");
+        REQUIRE(own.has_value());
+        return usb_idle(m) && (m.rig.peek_physical(*own) | m.rig.peek_physical(*own + 1)) == 0;
+    }
+
+    /// (oodos#207) Run until every key typed on the USB keyboard has been read by the kernel (usb_idle, `limit_ms` at
+    /// most). Keys typed ahead, there before what comes next.
+    inline bool keys_sent(Boot &m, unsigned limit_ms = 15000)
+    {
+        if (run_until(m, [&] { return usb_idle(m); }, limit_ms))
+            return true;
+        std::printf("  the USB keyboard's keys not all sent in %u ms\n", limit_ms);
+        return false;
+    }
+
+    /// (oodos#207) No one asleep on a device, a lock or the console (sched.s's k_nslp, a word a WQ_ tag). The tags a
+    /// sleeper may wait on and still be quiet (kernel.inc's WQ_): WQ_KEY 1, WQ_FG 2, WQ_TIME 3, WQ_INPUT 8, WQ_SIORX
+    /// 9, WQ_SIOTX 10, and WQ_KEYT's, 21 on; the rest (a file, the SD card, the console, COM1's output, the video,
+    /// sound, DMA and the cards' events, the locks) busy.
+    inline bool none_busy(const Rig &rig)
+    {
+        const auto k = rig.label_long("k_nslp");
+        REQUIRE(k.has_value());
+        static const unsigned busy[] = {4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
+        for (unsigned tag : busy)
+            if (rig.peek_physical(*k + tag * 2) | rig.peek_physical(*k + tag * 2 + 1))
+                return false;
+        return true;
+    }
+
+    /// (oodos#207) The machine quiet: every key typed on the USB keyboard reported and read (usb_idle; each
+    /// terminal's key queue and input queue empty), nothing on the run queue and the CPU in the idle loop, and
+    /// no one asleep on a device, a lock or the console (only on a key, an input event, the foreground, a deadline or
+    /// COM2): what the keys asked for done, the programs waiting for more. The stable end state a test of keys checks
+    /// after, in place of a fixed time.
+    /// With `deadlines`, a sleeper on a deadline (WQ_TIME: a program's TM_SLEEP, a time-out it waits out) is busy
+    /// too: what the keys asked for done, the time-outs they started run out.
+    inline bool quiet(const Boot &m, bool deadlines = false)
+    {
+        const Rig &rig = m.rig;
+        constexpr unsigned TERMS = TermStream::VTS + 1; // kernel.inc's K_TERMS
+        const auto at = [&](const char *name) {
+            const auto a = rig.label_long(name);
+            REQUIRE(a.has_value());
+            return *a;
+        };
+        const auto word = [&](uint32_t a) { return static_cast<unsigned>(rig.peek_physical(a) | rig.peek_physical(a + 1) << 8); };
+        if (!usb_idle(m))
+            return false;
+        for (unsigned t = 0; t < TERMS; ++t)
+            if (rig.peek_physical(at("kq_head") + t) != rig.peek_physical(at("kq_tail") + t))
+                return false;
+        for (unsigned t = 0; t < TermStream::VTS; ++t)
+            if (rig.peek_physical(at("iq_head") + t) != rig.peek_physical(at("iq_tail") + t))
+                return false;
+        if (word(at("k_rqh")))
+            return false;
+        const auto &r = rig.regs816();
+        const uint32_t pc = uint32_t{r.pbr} << 16 | r.pc, idle = at("k_idle_loop");
+        if (pc < idle || pc >= idle + 0x20) // (the loop: the queue looked at, WAI)
+            return false;
+        if (!none_busy(rig))
+            return false;
+        return !deadlines || !word(at("k_nslp") + 3 * 2); // (WQ_TIME)
+    }
+    /// (oodos#207) Run until quiet() (`limit_ms` of the machine's time at most), what came taken meanwhile.
+    inline bool settle(Boot &m, unsigned limit_ms = 15000, bool deadlines = false)
+    {
+        if (run_until(m, [&] { return quiet(m, deadlines); }, limit_ms))
+            return true;
+        std::printf("  the machine not quiet in %u ms\n", limit_ms);
         return false;
     }
 
@@ -640,5 +770,34 @@ namespace oodos_rig
         const uint32_t size = m.word(*k); // (PR_LEN)
         REQUIRE(size != 0);
         return *k + (id - 1) * size;
+    }
+
+    /// (oodos#207) The record of the live program named `name` (its record's PR_NAME, 0-padded; a live state: not
+    /// free, not ended), or 0 if there is none.
+    inline uint32_t program(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_STATE = 3, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5; // kernel.inc's
+        for (unsigned id = 1; id <= 32; ++id)
+        {
+            const uint32_t r = record(m, id);
+            const unsigned st = m.rig.peek_physical(r + PR_STATE);
+            std::string n;
+            for (unsigned i = 0; i < name.size(); ++i)
+                n += static_cast<char>(m.rig.peek_physical(r + PR_NAME + i));
+            if (st != PS_FREE && st != PS_ZOMBIE && n == name)
+                return r;
+        }
+        return 0;
+    }
+    /// (oodos#207) The bank of the code of the live program named `name` (its record's PR_ENTRY, kernel.inc's): where
+    /// the CPU is while it runs its own code. (Its data, and so the addresses it says, may be in another bank.)
+    inline uint8_t code_bank(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_ENTRY = 20; // kernel.inc's
+        const uint32_t r = program(m, name);
+        if (!r)
+            std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(r != 0);
+        return m.rig.peek_physical(r + PR_ENTRY + 2);
     }
 } // namespace oodos_rig

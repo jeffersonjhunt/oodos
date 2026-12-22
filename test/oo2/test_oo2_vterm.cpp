@@ -59,7 +59,8 @@ namespace
         /// What layer 0 shows, a line a row.
         std::string text() const { return rig.screen_text(); }
 
-        /// `usage` pressed and let go with the modifiers in `mods` held round it, then time for the kernel to act.
+        /// `usage` pressed and let go with the modifiers in `mods` held round it, then until the USB card has
+        /// reported them (keys_sent) and its interrupt is served: the kernel's to act on, which the caller waits for.
         void chord(const std::vector<uint8_t> &mods, uint8_t usage)
         {
             for (uint8_t k : mods)
@@ -68,29 +69,48 @@ namespace
             REQUIRE(rig.usb_key(usage, false));
             for (auto k = mods.rbegin(); k != mods.rend(); ++k)
                 REQUIRE(rig.usb_key(*k, false));
-            rig.run_for(ms(100));
+            reported();
+        }
+        /// (oodos#207) Until every key change typed is reported and read by the kernel (keys_sent: kernel_rig.h's
+        /// usb_idle).
+        void reported() { REQUIRE(keys_sent(*this)); }
+        /// (oodos#207) Terminal n shown, the switch done: none asked for (vt_req), terminal n the one shown, and the
+        /// video card's lock (vd_lk), under which run.s's vt_go opens and shows it (TE_SHOW draws its cells), free.
+        bool switched(unsigned n) const
+        {
+            const auto req = rig.label_long("vt_req"), lk = rig.label_long("vd_lk");
+            REQUIRE(req.has_value() && lk.has_value());
+            return rig.peek_physical(*req) == 0 && shown() == n - 1 && word(*lk) == 0;
         }
         /// Ctrl+Alt+F`n`: terminal n asked for.
         void to(unsigned n) { chord({U_LCTRL, U_LALT}, static_cast<uint8_t>(U_F1 + n - 1)); }
-        /// Ctrl+Alt+F`n`, and until terminal n is shown with a prompt on its last row.
+        /// Ctrl+Alt+F`n`, and until terminal n is shown (switched) and the machine quiet (a new terminal's shell
+        /// started and at its prompt); then its prompt on its last row.
         void show(unsigned n)
         {
             to(n);
-            REQUIRE(wait([&] { return shown() == n - 1; }));
-            REQUIRE(screen_ready(*this));
+            REQUIRE(wait([&] { return switched(n); }));
+            REQUIRE(settle(*this));
+            std::string bare = PROMPT;
+            bare.erase(bare.find_last_not_of(' ') + 1);
+            if (last_row() != bare)
+                std::printf("  no prompt on terminal %u's last row:\n%s\n", n, console_text(rig).c_str());
+            REQUIRE(last_row() == bare);
         }
         void key(uint8_t usage) { chord({}, usage); }
-        /// Text typed on the USB keyboard, as written.
+        /// Text typed on the USB keyboard, as written, until it is all reported (reported): the caller waits for
+        /// what it asks.
         void type(const std::string &s)
         {
             REQUIRE(rig.type_usb(s));
-            rig.run_for(ms(100));
+            reported();
         }
         /// `line` typed and the prompt waited for again.
         void run(const std::string &line)
         {
             command(*this, line);
             REQUIRE(prompt(*this));
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
         }
 
         /// Run until `ok()` holds, within `limit_ms`, COM1 taken in meanwhile.
@@ -105,10 +125,12 @@ namespace
             }
             return false;
         }
-        /// Until layer 0 shows `s`; the screen said if it never does.
-        bool showing(const std::string &s, unsigned limit_ms = 15000)
+        /// (oodos#207) Until the machine is quiet (settle: the keys read, the programs waiting for more), then layer 0
+        /// shows `s` (what a program drew in its cells, as EDIT does); the screen said if it doesn't.
+        bool drawn(const std::string &s, unsigned limit_ms = 15000)
         {
-            const bool got = wait([&] { return text().find(s) != std::string::npos; }, limit_ms);
+            REQUIRE(settle(*this, limit_ms));
+            const bool got = text().find(s) != std::string::npos;
             if (!got)
                 std::printf("  no \"%s\" on the screen:\n%s\n", s.c_str(), text().c_str());
             return got;
@@ -148,26 +170,27 @@ TEST(two_shells_and_edit_each_keep_their_screen)
     CHECK(screen_rows(m.rig).size() == 1);
     CHECK(m.text().find("NOSUCH1") == std::string::npos);
     command(m, "EDIT Docs/hello.txt");
-    REQUIRE(m.showing("Hello from the OO-2."));
+    REQUIRE(m.drawn("Hello from the OO-2."));
     const uint16_t edit = m.map();
     CHECK(edit != K_H_TEXT + K_H_VT);
 
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     CHECK(m.map() == K_H_TEXT);
     CHECK(console_text(m.rig) == one);
 
     m.to(2);
-    REQUIRE(m.wait([&] { return m.shown() == 1; }));
+    REQUIRE(m.wait([&] { return m.switched(2); }));
     CHECK(m.map() == edit);
     CHECK(has(m.text(), "Hello from the OO-2."));
 
     m.chord({U_LALT}, 0x1B); // Alt+X: nothing changed, so EDIT ends
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.shown() == 1);
     CHECK(m.map() == K_H_TEXT + K_H_VT);
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     CHECK(console_text(m.rig) == one);
 }
 
@@ -181,14 +204,16 @@ TEST(a_hidden_terminals_output_goes_to_its_own_cells_and_scrollback)
     m.run("NOSUCH1");
     m.show(2);
     command(m, "LINES B 40");
-    REQUIRE(m.showing("BBBB"));
+    REQUIRE(screen_until(m, "BBBB")); // (terminal 2's output: LINES under way)
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
-    // (te_show marks it shown, then draws its cells: its text waited for, oodos#169.)
-    REQUIRE(m.wait([&] { return has(console_text(m.rig), "NOSUCH1"); }));
-    const std::string one = console_text(m.rig);
-    m.rig.run_for(ms(3000));
-    CHECK(console_text(m.rig) == one);
+    REQUIRE(m.wait([&] { return m.switched(1); })); // (te_show's cells drawn: oodos#169)
+    // (oodos#207) What layer 0 shows, terminal 1's surface: console_text reads the surface of the terminal last
+    // written (sc_th), terminal 2's while LINES writes there.
+    const std::string one = m.text();
+    REQUIRE(has(one, "NOSUCH1"));
+    REQUIRE(screen_until(m, "lines B: done", 30000)); // (oodos#207: terminal 2's output, hidden, to its end)
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
+    CHECK(m.text() == one);
     CHECK(one.find("BBBB") == std::string::npos);
 
     m.show(2);
@@ -196,15 +221,17 @@ TEST(a_hidden_terminals_output_goes_to_its_own_cells_and_scrollback)
     CHECK(has(m.text(), "0040"));
     m.chord({U_LSHIFT}, U_PAGE_UP);
     REQUIRE(m.wait([&] { return m.map() == K_H_VIEW; }));
+    REQUIRE(settle(m)); // (the view drawn)
     CHECK(has(m.text(), "BBBB"));
     CHECK(m.text().find("NOSUCH1") == std::string::npos);
     m.key(U_ESC);
     REQUIRE(m.wait([&] { return m.map() == K_H_TEXT + K_H_VT; }));
 
     m.to(1); // terminal 1's scrollback has none of terminal 2's lines
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     m.chord({U_LSHIFT}, U_PAGE_UP);
     REQUIRE(m.wait([&] { return m.map() == K_H_VIEW; }));
+    REQUIRE(settle(m)); // (the view drawn)
     CHECK(m.text().find("BBBB") == std::string::npos);
     m.key(U_ESC);
 }
@@ -217,20 +244,27 @@ TEST(keys_go_to_the_terminal_shown)
     Screen m(PROGCARD);
     m.show(2);
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
+    screen_mark(m); // (terminal 1's output from here)
     m.type("abc");
-    REQUIRE(m.wait([&] { return m.last_row() == PROMPT + "abc"; }));
+    REQUIRE(screen_until(m, "abc"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
+    REQUIRE(m.last_row() == PROMPT + "abc");
     m.to(2);
-    REQUIRE(m.wait([&] { return m.shown() == 1; }));
+    REQUIRE(m.wait([&] { return m.switched(2); }));
+    screen_mark(m); // (terminal 2's)
     m.type("xyz");
-    REQUIRE(m.wait([&] { return m.last_row() == PROMPT + "xyz"; }));
+    REQUIRE(screen_until(m, "xyz"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
+    REQUIRE(m.last_row() == PROMPT + "xyz");
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     CHECK(m.last_row() == PROMPT + "abc");
+    screen_mark(m); // (terminal 1's)
     m.type("\r");
-    REQUIRE(m.showing("abc: no such command")); // (the shell's word for the line: terminal 1's alone)
+    REQUIRE(screen_until(m, "abc: no such command")); // (the shell's word for the line: terminal 1's alone)
     m.to(2);
-    REQUIRE(m.wait([&] { return m.shown() == 1; }));
+    REQUIRE(m.wait([&] { return m.switched(2); }));
     CHECK(m.last_row() == PROMPT + "xyz");
 }
 
@@ -242,27 +276,29 @@ TEST(help_and_edit_read_keys_at_once_on_two_terminals)
     Screen m(DFCARD);
     command(m, "HELP");
     REQUIRE(m.wait([&] { return m.map() != K_H_TEXT; }, 15000));
+    REQUIRE(settle(m)); // (HELP drawn, waiting for a key)
     const std::string help = m.text();
     m.to(2);
-    REQUIRE(m.wait([&] { return m.shown() == 1; }));
-    REQUIRE(screen_ready(m));
+    REQUIRE(m.wait([&] { return m.switched(2); }));
+    REQUIRE(settle(m)); // (terminal 2's shell started, at its prompt)
     command(m, "EDIT Docs/hello.txt");
-    REQUIRE(m.showing("Hello from the OO-2."));
+    REQUIRE(m.drawn("Hello from the OO-2."));
     m.type("Typed in EDIT");
-    REQUIRE(m.showing("Typed in EDIT"));
+    REQUIRE(m.drawn("Typed in EDIT"));
 
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     CHECK(m.text() == help); // (the letters typed reached EDIT alone)
+    screen_mark(m); // (terminal 1's output from here: its shell's prompt after HELP)
     m.key(U_ESC);
     REQUIRE(m.wait([&] { return m.map() == K_H_TEXT; }));
     REQUIRE(screen_ready(m));
 
     m.to(2);
-    REQUIRE(m.wait([&] { return m.shown() == 1; }));
+    REQUIRE(m.wait([&] { return m.switched(2); }));
     CHECK(has(m.text(), "Typed in EDIT"));
     m.type(" too");
-    CHECK(m.showing("Typed in EDIT too"));
+    CHECK(m.drawn("Typed in EDIT too"));
 }
 
 // While a program holds the display (VIDT, by VID_OPEN), Ctrl+Alt+F2 does nothing: the screen is the program's until it
@@ -271,10 +307,11 @@ TEST(a_program_holding_the_display_keeps_it_through_ctrl_alt_f2)
 {
     Screen m(PROGCARD);
     command(m, "VIDT draw");
-    REQUIRE(m.wait([&] { return console_text(m.rig).find("vidt: filled") != std::string::npos; }, 15000));
+    REQUIRE(screen_until(m, "vidt: filled"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     const uint16_t map = m.map();
     m.to(2);
-    m.rig.run_for(ms(300));
+    REQUIRE(settle(m)); // (the switch asked for, and refused: VIDT waiting for a key)
     CHECK(m.shown() == 0);
     CHECK(m.map() == map);
     REQUIRE(m.rig.usb_key(U_PAUSE, true) && m.rig.usb_key(U_PAUSE, false)); // Break: the display given back
@@ -296,7 +333,7 @@ TEST(font_changes_every_terminals_size)
     const unsigned cols0 = m.word(*ncol), rows0 = m.word(*nrow);
     m.show(2);
     m.to(1);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     m.run("FONT Gohufont 6x11");
     const unsigned cols = m.word(*ncol), rows = m.word(*nrow);
     CHECK((cols != cols0 || rows != rows0));
@@ -318,9 +355,10 @@ TEST(alt_f4_in_edit_still_closes_edit)
     m.show(2);
     command(m, "EDIT");
     REQUIRE(m.wait([&] { return m.map() != K_H_TEXT + K_H_VT; }, 15000));
-    m.rig.run_for(ms(500));
+    REQUIRE(settle(m)); // (EDIT up, waiting for a key)
     m.chord({U_LALT}, U_F4);
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.shown() == 1);
     CHECK(m.map() == K_H_TEXT + K_H_VT);
 }
@@ -337,14 +375,15 @@ TEST(ctrl_d_on_an_empty_line_closes_terminal_2)
     m.run("NOSUCH2");
     m.type("ab");
     m.chord({U_LCTRL}, U_D);
-    m.rig.run_for(ms(300));
+    REQUIRE(settle(m)); // (the shell has taken both, waiting for the next key)
     CHECK(m.shown() == 1);
     CHECK(m.last_row() == PROMPT + "ab");
     m.key(0x2A); // Backspace twice: the line empty again
     m.key(0x2A);
-    REQUIRE(m.wait([&] { return m.last_row() == PROMPT.substr(0, PROMPT.size() - 1); }));
+    REQUIRE(settle(m));
+    REQUIRE(m.last_row() == PROMPT.substr(0, PROMPT.size() - 1));
     m.chord({U_LCTRL}, U_D);
-    REQUIRE(m.wait([&] { return m.shown() == 0; }));
+    REQUIRE(m.wait([&] { return m.switched(1); }));
     CHECK(m.map() == K_H_TEXT);
     CHECK(console_text(m.rig) == one);
 

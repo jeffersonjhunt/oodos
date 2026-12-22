@@ -81,14 +81,36 @@ namespace
             while (rig.session().video_frames() < f + 3)
                 rig.run_for(ms(5));
         }
-        /// A key pressed and let go on the USB keyboard, Shift held round it if `shift`, then time for the console
-        /// to act on it and a frame to show it.
+        /// (oodos#207) What the keyboard and the mouse sent acted on: every key change reported (the USB card's queue
+        /// empty, its interrupt served), terminal 0's key queue read, the scrollback's asking (kbd.s's sb_req and
+        /// sb_end) done, and no one inside a console call on terminal 0 (its lock, cl_own, free): the view drawn.
+        /// Whether or not a program goes on printing meanwhile.
+        bool acted() const
+        {
+            const auto at = [&](const char *name) {
+                const auto a = rig.label_long(name);
+                REQUIRE(a.has_value());
+                return *a;
+            };
+            return console_free(*this) && word(at("sb_req")) == 0 && rig.peek_physical(at("sb_end")) == 0 &&
+                   rig.peek_physical(at("kq_head")) == rig.peek_physical(at("kq_tail"));
+        }
+        /// Until acted(), then a few frames so the frame shows it.
+        void act()
+        {
+            const bool got = run_until(*this, [&] { return acted(); }, 5000);
+            if (!got)
+                std::printf("  the keys or the wheel not acted on\n");
+            REQUIRE(got);
+            frames();
+        }
+        /// A key pressed and let go on the USB keyboard, Shift held round it if `shift`, then the console until it
+        /// has acted on it (act) and a frame to show it.
         void key(uint8_t usage, bool shift = false)
         {
             REQUIRE((!shift || rig.usb_key(LEFT_SHIFT, true)) && rig.usb_key(usage, true) &&
                     rig.usb_key(usage, false) && (!shift || rig.usb_key(LEFT_SHIFT, false)));
-            rig.run_for(ms(50));
-            frames();
+            act();
         }
         /// The screen's rows as layer 0 shows them.
         std::vector<std::string> screen() const { return rows_of(rig.screen_text()); }
@@ -134,13 +156,28 @@ namespace
             }
             std::fclose(o);
         }
-        /// The mouse's wheel turned `steps` (less than 0 up), then time for the console to act and a frame.
+        /// The mouse's wheel turned `steps` (less than 0 up), then the console until it has acted (act) and a frame.
         void wheel(int steps)
         {
             REQUIRE(rig.session().usb() != nullptr);
             rig.session().usb()->mouse_wheel(steps);
-            rig.run_for(ms(50));
-            frames();
+            act();
+        }
+        /// The wheel turned `steps` for a program reading the mouse: until the card's report is served and its event
+        /// is in terminal 0's input queue, waiting for the program (whose next console call does the scrollback's
+        /// asking, if any).
+        void wheel_queued(int steps)
+        {
+            REQUIRE(rig.session().usb() != nullptr);
+            rig.session().usb()->mouse_wheel(steps);
+            const auto head = rig.label_long("iq_head"), tail = rig.label_long("iq_tail");
+            REQUIRE(head.has_value() && tail.has_value());
+            const bool got = run_until(*this, [&] {
+                return !rig.session().usb()->irq() && rig.peek_physical(*head) != rig.peek_physical(*tail);
+            }, 5000);
+            if (!got)
+                std::printf("  no wheel event queued\n");
+            REQUIRE(got);
         }
         /// DEVT run with `script`, its "sync 1" waited for: its `go` byte's address.
         uint32_t devt(const std::string &script)
@@ -180,6 +217,7 @@ namespace
         {
             command(*this, line);
             REQUIRE(prompt(*this));
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
             frames();
         }
     };
@@ -262,16 +300,16 @@ TEST(esc_is_taken_and_any_other_key_goes_back_and_reaches_the_program)
     m.key(ESC);
     CHECK(m.at_end());
     REQUIRE(m.rig.type_usb("A"));
-    REQUIRE(m.until("41")); // (a row's trailing spaces aren't read)
+    REQUIRE(m.until("41 "));
     m.key(PAGE_UP, true);
     REQUIRE(m.looking());
     REQUIRE(m.rig.type_usb("B"));              // any other key: the end, and the key the program's
-    REQUIRE(m.until(" 42"));
+    REQUIRE(m.until("42 "));
     m.frames();
     CHECK(m.at_end());
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("keys: ready\r\n41 42 2E\r\nkeys: end\r\n")); // no 1B, no 0B
+    CHECK(m.said("keys: ready\r\n41 42 2E \r\nkeys: end\r\n")); // no 1B, no 0B
 }
 
 // A program at the console that asked for CON_MODE's CNM_KEYS doesn't get Shift with Page Up, Page Down, Up or Down:
@@ -293,7 +331,7 @@ TEST(a_program_with_cnm_keys_at_the_console_doesnt_get_the_scrollbacks_keys)
     m.key(LEFT, true);                         // Shift+Left: the program's, ESC [ 1 ; 2 D
     REQUIRE(m.rig.type_usb("."));
     REQUIRE(m.until("keys: end\r\n"));
-    CHECK(m.said("keys: ready\r\n1B 5B 31 3B 32 44 2E\r\nkeys: end\r\n"));
+    CHECK(m.said("keys: ready\r\n1B 5B 31 3B 32 44 2E \r\nkeys: end\r\n"));
 }
 
 // A program that holds the display gets Shift's keys as it always did: VIDT, waiting for a key at each step, takes
@@ -351,7 +389,7 @@ TEST(cls_keeps_the_scrollback_and_clear_and_ctrl_l_empty_it)
     m.key(ESC);
     REQUIRE(m.rig.usb_key(0xE0, true) && m.rig.usb_key(0x0F, true) && m.rig.usb_key(0x0F, false) &&
             m.rig.usb_key(0xE0, false)); // ^L at the prompt: Left Ctrl and L's usage
-    m.rig.run_for(ms(200));
+    REQUIRE(settle(m)); // (the shell has taken it and is waiting for the next key)
     m.frames();
     m.key(PAGE_UP, true);
     CHECK(m.at_end());
@@ -454,7 +492,7 @@ TEST(a_program_reading_the_mouse_gets_the_wheel_and_ino_take_keeps_it)
     char script[64];
     std::snprintf(script, sizeof script, "io %u 0;sync 1;ir 64 0;ic", static_cast<unsigned>(INK_MOUSE));
     uint32_t go = m.devt(script);
-    m.wheel(-1);
+    m.wheel_queued(-1);
     m.rig.poke_physical(go, 1);
     CHECK(m.wheel_read() == -1);
     REQUIRE(m.until("devt: end\r\n"));
@@ -467,7 +505,7 @@ TEST(a_program_reading_the_mouse_gets_the_wheel_and_ino_take_keeps_it)
     std::snprintf(script, sizeof script, "io %u %u;sync 1;ir 64 0;ic", static_cast<unsigned>(INK_MOUSE),
                   static_cast<unsigned>(INO_TAKE));
     go = m.devt(script);
-    m.wheel(-1);
+    m.wheel_queued(-1);
     m.rig.poke_physical(go, 1);
     CHECK(m.wheel_read() == -1);
     REQUIRE(m.until("devt: end\r\n"));
