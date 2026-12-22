@@ -37,6 +37,9 @@
 #define MAXDIR       128
 #define MAXFILE      32
 #define MAXEXT       16
+/* (OODOS 2.15, oodos#213) a path built beside a program's own file: argv[0], PROC_PATH's answer, is at most 511
+   characters and its 0, and a file's name is put in place of its last part (BuildFileName, config.c) */
+#define DFP_PATHMAX  (512 + MAXFILE)
 
 /* ---- the screen: (OODOS 2.12) the terminal's cells, its size read at run time (CON_SIZE), 80 by 30 at least ---- */
 #define DFP_MINCOLS  80

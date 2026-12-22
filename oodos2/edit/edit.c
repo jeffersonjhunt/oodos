@@ -115,41 +115,40 @@ int classify_args(int argc, char *rawargs[], char *fileargs[], char *optargs[])
 
 #ifdef OODOS2
 /* (the OO-2's port) argv[0] a file in Edit's bundle (D-Flat's config.c and
-   decomp.c find Edit.cfg and Edit.hlp beside it): EDIT.APP in the current
-   folder if it is there, as the shell looks first, else in
-   SYSTEM:/System/Commands; the rest, the command line's words */
+   decomp.c find Edit.cfg and Edit.hlp beside it, and OPTIONS.TXT is read
+   beside it here). (OODOS 2.15, oodos#213) it is oocc's argv[0], the
+   program's own file by PROC_PATH: a bundle's COMMAND.816, however EDIT
+   was run and from wherever. Only when that is "" (an OODOS before 2.14,
+   with no PROC_PATH) is the bundle guessed, as before: EDIT.APP in the
+   current folder if it is there, as the shell looks first, else in
+   SYSTEM:/System/Commands. The command line's words are oocc's too; Edit
+   takes the first MAXARGS - 1 of them. */
 #define MAXARGS 16
-static char *argv0[MAXARGS + 1];
-static char bundle[64];
-static char line[256];
+static char guess[64];
 
-static int edit_args(void)
+static char *edit_bundle(char *argv0)
 {
-    struct fs_info *fi = DFcalloc(1, sizeof(struct fs_info));
-    char *cp;
-    int argc = 1;
+    struct fs_info *fi;
 
-    if (getcwd(bundle, 24) != NULL && strlen(bundle) < 24)	{
-        if (bundle[strlen(bundle)-1] != '/')
-            strcat(bundle, "/");
-        strcat(bundle, "EDIT.APP");
+    if (argv0 != NULL && *argv0 != '\0')
+        return argv0;
+    fi = DFcalloc(1, sizeof(struct fs_info));
+    if (getcwd(guess, 24) != NULL && strlen(guess) < 24)	{
+        if (guess[strlen(guess)-1] != '/')
+            strcat(guess, "/");
+        strcat(guess, "EDIT.APP");
         fi->len = sizeof(struct fs_info);
-        fi->path = bundle;
+        fi->path = guess;
         if (fs_info(fi) != 0 || fi->kind != FSK_FOLDER)
-            *bundle = '\0';
+            *guess = '\0';
     }
     else
-        *bundle = '\0';
+        *guess = '\0';
     free(fi);
-    if (*bundle == '\0')
-        strcpy(bundle, "SYSTEM:/System/Commands/EDIT.APP");
-    strcat(bundle, "/COMMAND.816");
-    argv0[0] = bundle;
-    strncpy(line, proc_args(), sizeof line - 1);
-    for (cp = strtok(line, " "); cp != NULL && argc < MAXARGS; cp = strtok(NULL, " "))
-        argv0[argc++] = cp;
-    argv0[argc] = NULL;
-    return argc;
+    if (*guess == '\0')
+        strcpy(guess, "SYSTEM:/System/Commands/EDIT.APP");
+    strcat(guess, "/COMMAND.816");
+    return guess;
 }
 
 /* (OODOS 2.9, the font manager) OPTIONS.TXT in the bundle, beside Edit.cfg
@@ -164,10 +163,10 @@ static int edit_args(void)
 
 static char *optpath(void)
 {
-    static char path[sizeof bundle];
+    static char path[DFP_PATHMAX];
     char *cp;
 
-    strcpy(path, bundle);
+    strcpy(path, Argv[0]);
     cp = strrchr(path, '/');
     strcpy(cp != NULL ? cp + 1 : path, "OPTIONS.TXT");
     return path;
@@ -216,15 +215,16 @@ static void SaveOptions(void)
     }
 }
 
-int main(void)
+int main(int argc, char *argv[])
 {
     WINDOW wnd;
     FILE *fp;
     static char *fileargs[MAXARGS], *optargs[MAXARGS];
     int n_options, n_files, index, help_flag=0;
-    int argc = edit_args();
-    char **argv = argv0;
 
+    if (argc > MAXARGS)
+        argc = MAXARGS;
+    argv[0] = edit_bundle(argv[0]);
     Argv = argv;
 #else
 void main(int argc, char *argv[])

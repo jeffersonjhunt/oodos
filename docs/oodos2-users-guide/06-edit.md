@@ -190,9 +190,10 @@ sets another).
 **Options, Save options** writes EDIT's settings (insert or overtype, wrap, tabs, the colours) to `Edit.cfg` in its
 bundle, and the font to `OPTIONS.TXT` beside it (a line `FONT=Spleen 8x16`, or `FONT=` for the console's), and EDIT
 reads them each time it starts. If the font saved has since been removed, or its file is spoilt, EDIT starts in the
-console's font. The bundle is `EDIT.APP` in the current folder if there is one there,
-otherwise `SYSTEM:/System/Commands/EDIT.APP`. A copy of the bundle in a folder of your own therefore keeps settings
-of its own.
+console's font. The bundle is the one EDIT was run from, however it was named and whatever the current folder
+(from OODOS 2.15): `SYSTEM:/System/Commands/EDIT.APP` for `EDIT` typed in a folder with no `EDIT.APP` of its own. A
+copy of the bundle in a folder of your own therefore keeps settings of its own, whether it is run by name from that
+folder or by its path from anywhere.
 
 ## What isn't there
 

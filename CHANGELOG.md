@@ -13,6 +13,15 @@ release in Gitea; the cards are on the assets site.
   on COM1, and again each time a shell is started after `EXIT` or Break. A line that is wrong is said with its number,
   and the rest are read. The card's file has comments only; a card without one starts as before. The shell doesn't
   put a variable's value into a line. The shell is OOShell 21; the kernel is unchanged.
+- **EDIT finds its own bundle wherever it is run from** (oodos#213): EDIT keeps its settings (`Edit.cfg`,
+  `OPTIONS.TXT`) and its help in its bundle, and finds the bundle by its own path now, as OODOS 2.14's `PROC_PATH`
+  gives it. Before, it guessed: the current folder's `EDIT.APP`, else the system's. So the system's EDIT run by its
+  path from a folder holding another copy used that copy's settings, and a copy run by its path from elsewhere used
+  the system's. A bundle may now sit at any depth: D-Flat's paths beside a program's file take a full path, not 64
+  characters. EDIT's command line is split into words as other oocc programs' are (double quotes
+  keep a word's spaces). OODOS is built with oocc at its current main (6646b3ca6, after oocc 1.11.0), which brings
+  `argv[0]`, `getenv` and `setenv` to C programs; the programs on the card are a few bytes smaller (oocc 1.11's dead
+  loads dropped). The kernel's build is 103.
 
 ## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
 
