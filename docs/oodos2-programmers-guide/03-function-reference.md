@@ -2184,9 +2184,20 @@ A program that runs another by [`PROC_RUN`](#os-0400) waits until it ends, then 
 OODOS 2.3 a program can also **start another beside it** ([`PROC_START`](#os-0404)) and collect its end later
 ([`PROC_WAIT`](#os-0405)): the programs running share the CPU, each given it for a slice of ticks in turn
 ([chapter 2](02-programs.md#programs-side-by-side)). Each has a **process ID**, which owns everything it is given: 1
-is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 3 (1 before OODOS
-2.3: `PROC_RUN` to `PROC_CWD`; 2 before OODOS 2.4: no `PRF_PARK` or `PLF_PARKED`); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START` and `PROC_CWD` return
-`E_NOFUNC`.
+is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 4 (1 before OODOS
+2.3: `PROC_RUN` to `PROC_CWD`; 2 before OODOS 2.4: no `PRF_PARK` or `PLF_PARKED`; 3 before OODOS 2.14: no
+`PROC_PATH` or environment); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START`, `PROC_CWD` and the calls from
+`PROC_PATH` on return `E_NOFUNC`.
+
+**A program's environment** (OODOS 2.14) is a list of variables, each a name and a value, that it gets as a copy of its
+caller's when it starts, by `PROC_RUN` or `PROC_START` alike, as it gets its current folder. A program changes only its
+own ([`PROC_ENVSET`](#os-0411)); a program it starts later gets a copy of them as they are then, and nothing it changes
+reaches its caller. A name is letters, digits and `_`, not starting with a digit, at most `ENV_NAME_MAX` (31)
+characters, and names are compared without case: `oocc_home` and `OOCC_HOME` are one variable, which keeps the case it
+was first set in. A value is at most `ENV_VALUE_MAX` (511) characters, any but 0, and may be empty. The whole
+environment, each variable as `NAME=VALUE` and a 0, is at most `ENV_MAX` (4,096) bytes. The limits may rise. The
+variables are kept in the program's own memory, from the system's free memory: a program whose caller has none takes
+none, and they are freed at its end.
 
 **The console belongs to one process at a time, the foreground**: it gets the keys ([`CON_IN`](#os-0101)), and Break
 ends it. A program run by `PROC_RUN` from the foreground is the foreground until it ends; one started by
@@ -2781,6 +2792,175 @@ slow.
 #### Since
 
 OODOS 2.3
+
+#### Status
+
+**built**
+
+<a id="os-040f"></a>
+### $040F PROC_PATH: a program's file, as a full path
+
+#### Entry
+
+X `$040F`. A/Y a pointer to a block (`os.inc`'s `PPB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `PPB_LEN` | the block's length: `PPB_SIZE` (10) or more |
+| 2 | 2 | `PPB_CAP` | the buffer's room, its 0 included |
+| 4 | 4 | `PPB_BUF` | the buffer, within one bank |
+| 8 | 2 | `PPB_ID` | the process: 0 for the caller |
+
+#### Exit
+
+Carry clear. The buffer holds the file the process was loaded from as a full path, `NAME:/a/b/PROG.816`, 0-ended; A
+its length, the 0 not counted. However the program was named when it was run (a bare name the shell found, a relative
+path, a path from another folder), the path is the same: the volume's and the folders' names as they are on the volume.
+A bundle's is its `COMMAND.816`'s (`SYSTEM:/System/Commands/EDIT.APP/COMMAND.816`), so a program's own files are
+always in its path's folder. If the file has been moved since, the path is where it is now. 512 bytes of buffer always
+hold it.
+
+#### Errors
+
+`E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND`: no such process (an ID not taken), OODOS's own (1, which has no file),
+or the file deleted, or its volume unmounted, since the program was loaded (another volume mounted in its place
+doesn't count as the same); `E_BADARG` (the block's length, or a buffer too small or crossing a bank); `E_CHANGED`.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned proc_path(unsigned id, char *buf, unsigned cap, unsigned *len)`: 0 and the path's length (`len` may be 0),
+or the error.
+
+#### Since
+
+OODOS 2.14
+
+#### Status
+
+**built**
+
+<a id="os-0410"></a>
+### $0410 PROC_ENVGET: a variable of the program's environment
+
+#### Entry
+
+X `$0410`. A/Y a pointer to a block (`os.inc`'s `EVB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `EVB_LEN` | the block's length: `EVB_SIZE` (12) or more |
+| 2 | 2 | `EVB_CAP` | the buffer's room, its 0 included |
+| 4 | 4 | `EVB_NAME` | the variable's name, 0-ended, in any case |
+| 8 | 4 | `EVB_BUF` | the buffer, within one bank |
+
+#### Exit
+
+Carry clear. The buffer holds the variable's value, 0-ended; A its length, the 0 not counted. 512 bytes of buffer
+always hold it.
+
+#### Errors
+
+`E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND`: the variable isn't set; `E_BADARG`: the block's length, a name that isn't
+one (empty, too long, or a character other than letters, digits and `_`, or a digit first), or a buffer too small or
+crossing a bank.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned proc_envget(const char *name, char *buf, unsigned cap, unsigned *len)`: 0 and the value's length (`len` may
+be 0), or the error.
+
+#### Since
+
+OODOS 2.14
+
+#### Status
+
+**built**
+
+<a id="os-0411"></a>
+### $0411 PROC_ENVSET: set a variable of the program's environment, or remove it
+
+#### Entry
+
+X `$0411`. A/Y a pointer to a block (`os.inc`'s `EVB_`), as [`PROC_ENVGET`](#os-0410)'s:
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `EVB_LEN` | the block's length: `EVB_SIZE` (12) or more |
+| 2 | 2 | `EVB_CAP` | not used: 0 |
+| 4 | 4 | `EVB_NAME` | the variable's name, 0-ended |
+| 8 | 4 | `EVB_BUF` | its value, 0-ended (it may be empty); or 0, to remove the variable |
+
+#### Exit
+
+Carry clear, A 0. The caller's variable is set, or removed. A variable set again keeps its place in the list and the
+case its name was first set in. Removing one that isn't set is not an error.
+
+#### Errors
+
+`E_NOFUNC` without `OOFS.BIN`; `E_BADARG`: the block's length, a name that isn't one, or a value over
+`ENV_VALUE_MAX` (511) characters or crossing a bank; `E_FULL`: the environment would pass `ENV_MAX` (4,096 bytes, each
+variable counted as `NAME=VALUE` and a 0); `E_NOMEM`: no memory for it. On an error the environment is as it was.
+
+#### Side effects
+
+Only the caller's environment changes: the programs it starts from then on get a copy of it, and its caller's is as it
+was. The variables take memory from the system's free memory, a page of 256 bytes at a time, given back as they
+shrink and at the program's end.
+
+#### C
+
+`unsigned proc_envset(const char *name, const char *value)`: 0, or the error; `value` 0 removes the variable.
+
+#### Since
+
+OODOS 2.14
+
+#### Status
+
+**built**
+
+<a id="os-0412"></a>
+### $0412 PROC_ENVLIST: the program's whole environment
+
+#### Entry
+
+X `$0412`. A/Y a pointer to a block, as [`PROC_CWD`](#os-0403)'s (`os.inc`'s `CWB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `CWB_LEN` | the block's length: `CWB_SIZE` (8) or more |
+| 2 | 2 | `CWB_CAP` | the buffer's room, the final 0 included |
+| 4 | 4 | `CWB_BUF` | the buffer, within one bank |
+
+#### Exit
+
+Carry clear. The buffer holds each variable as `NAME=VALUE` and a 0, in the order they were first set, then a final 0
+(so with none, a 0 alone); A their length, the final 0 not counted. `ENV_MAX` + 1 bytes of buffer always hold it.
+
+#### Errors
+
+`E_NOFUNC` without `OOFS.BIN`; `E_BADARG`: the block's length, or a buffer too small or crossing a bank.
+
+#### Side effects
+
+None.
+
+#### C
+
+`unsigned proc_envlist(char *buf, unsigned cap, unsigned *len)`: 0 and the length (`len` may be 0), or the error.
+
+#### Since
+
+OODOS 2.14
 
 #### Status
 

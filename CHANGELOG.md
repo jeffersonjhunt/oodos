@@ -5,6 +5,17 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A program can ask for its own path, and has an environment** (oodos#40, the kernel's part): `PROC_PATH` gives the
+  file a program was loaded from as a full path, `SYSTEM:/System/Commands/DIR.816`, however it was run (a bare name the
+  shell found, a relative path, a bundle, whose path is its `COMMAND.816`); it can ask for another process's too. Each
+  program also has an environment, variables with a name and a value, which it gets as a copy of its caller's when it
+  starts: `PROC_ENVGET` reads one, `PROC_ENVSET` sets or removes one of its own, and `PROC_ENVLIST` reads them all. A
+  child's changes never reach its parent. Names are letters, digits and `_`, at most 31, compared without case; a
+  value is at most 511 characters, and the whole at most 4,096 bytes (`ENV_MAX`). A program whose caller has none
+  takes no memory for them. Nothing changes for an existing program. This is the kernel's part: the shell's `SET`
+  (oodos#212) and oocc's `argv[0]` and `getenv` (oocc#158) come next. For programs, the processes group's interface 4
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md)), with `struct proc_path`, `struct proc_env` and the C wrappers
+  `proc_path`, `proc_envget`, `proc_envset` and `proc_envlist`. The kernel's build is 100.
 - **VIEW shows a picture** (oodos#179): `VIEW path` draws a picture at the cursor on the terminal, as a sixel image. A
   sixel file (`.SIX`) goes to the terminal as it is; a BMP (uncompressed, at 1, 4, 8, 24 or 32 bits a pixel, its rows
   stored either way up) is converted on the OO-2 by oocc's sixel encoder, a picture of 24 or 32 bits given up to 256

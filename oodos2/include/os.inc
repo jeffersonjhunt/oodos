@@ -89,6 +89,11 @@ PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's d
 PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
 PROC_STDIO      = $040D                ; the caller's input, output and errors streams, told and set (SIB_)
 PROC_OUTBUF     = $040E                ; A the bytes of a redirected output's buffer, $FFFF only told; A as it was
+; (OODOS 2.14, interface 4: oodos issue 40) a program's own path, and its environment
+PROC_PATH       = $040F                ; a process's program file as a full path (PPB_); A its length
+PROC_ENVGET     = $0410                ; a variable of the caller's environment, by its name (EVB_); A its value's length
+PROC_ENVSET     = $0411                ; set a variable of the caller's environment, or remove it (EVB_)
+PROC_ENVLIST    = $0412                ; the caller's whole environment (CWB_); A its length
 ; group $05, fonts (OODOS 2.9, interface 1: the font manager). Fonts installed in SYSTEM:/System/Fonts, loaded into
 ; the video card's memory when a program first opens one and kept there for the next; a font is named by its number,
 ; the card's handle (FNT_FIRST up), and is the caller's to use while it has it open. None of them needs the display
@@ -192,8 +197,9 @@ OS_IFACE_CON    = 11                   ; group $01's (2: CON_EWRITE, and the str
                                        ; there, OODOS 2.14)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
-OS_IFACE_PROC   = 3                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
-                                       ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4
+OS_IFACE_PROC   = 4                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
+                                       ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4; 4: PROC_PATH
+                                       ; and the environment, PROC_ENVGET to PROC_ENVLIST, OODOS 2.14
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
 OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
 OS_IFACE_VID    = 6                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
@@ -568,6 +574,24 @@ CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
 CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
 CWB_SIZE        = 8
+; (interface 4) PROC_PATH's
+PPB_LEN         = 0                    ; 2: its length, 10
+PPB_CAP         = 2                    ; 2: the buffer's room, its 0 included
+PPB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
+PPB_ID          = 8                    ; 2: the process, 0 the caller
+PPB_SIZE        = 10
+; (interface 4) PROC_ENVGET's and PROC_ENVSET's (PROC_ENVLIST's is CWB_'s)
+EVB_LEN         = 0                    ; 2: its length, 12
+EVB_CAP         = 2                    ; 2: PROC_ENVGET's buffer's room, its 0 included; 0 for PROC_ENVSET
+EVB_NAME        = 4                    ; 4: the name, 0-ended
+EVB_BUF         = 8                    ; 4: PROC_ENVGET's buffer (not crossing a bank); PROC_ENVSET's value, 0-ended,
+                                       ;   or 0 to remove the variable
+EVB_SIZE        = 12
+ENV_MAX         = 4096                 ; (interface 4) the whole environment's bytes, its names, '=', values and 0s
+                                       ;   (may rise)
+ENV_NAME_MAX    = 31                   ; a name's characters: letters, digits and '_', not starting with a digit,
+                                       ;   compared without case (may rise)
+ENV_VALUE_MAX   = 511                  ; a value's characters (may rise)
 
 ; --- group $05, fonts: limits, values and the blocks (os.h's, byte for byte; OODOS 2.9, the font manager) --------
 ; A font is a PSF2 file, SYSTEM:/System/Fonts/<family>/<W>x<H>.PSF, its glyphs in code page 437's order: a cell 1-8

@@ -31,6 +31,7 @@ rn_p:           .res    4              ; a caller's block (+3 0)
 rn_path:        .res    4              ; the program's path (+3 0)
 rn_args:        .res    4              ; its command line, 0 for none (+3 0)
 rn_q:           .res    4              ; where its command line goes (P3: beyond bank 0) (+3 0)
+rn_e:           .res    4              ; (2.14, oodos issue 40) the caller's environment, copied for the new program
 
         .bss
 ld_args:        .res    LDA_SIZE       ; the loader's argument: fs.h's struct ld_args
@@ -49,6 +50,7 @@ rn_fl:          .res    1              ;   PROC_LIST's flags, a counter; PROC_AD
 rn_kstk:        .res    2              ;   (P2) its kernel stack
 rn_prf:         .res    2              ;   (build 42) prb_load: the PRF_ flags refused, then those given
 rn_last:        .res    1              ;   (2.13, oodos issue 95) bit 7: the last record, COM1's shell's (sys_start)
+rn_en:          .res    2              ;   (2.14, oodos issue 40) run_env: the bytes of the caller's environment's pages
 sy_mtb:         .res    MTB_SIZE       ; (S8) sys_mount's FS_MOUNT block
 
         .code
@@ -214,6 +216,31 @@ proc_stdio:
         .a16
         .i16
         ldx     #LD_STDIO
+        bra     pcw
+; PROC_PATH: (2.14, oodos issue 40) A/Y a block (PPB_): a process's program file as a full path, by the C (fs.c's
+; fs_path). A the path's length; E_NOFUNC without OOFS.BIN, and fs_path's errors.
+proc_path:
+        .a16
+        .i16
+        ldx     #LD_PATH
+        bra     pcw
+; PROC_ENVGET, PROC_ENVSET, PROC_ENVLIST: (2.14, oodos issue 40) A/Y a block (EVB_; PROC_ENVLIST's CWB_): a variable
+; of the caller's environment read, set or removed, or the whole of it read, by the C (ld.c's env_call). A the value's
+; length, 0, or the whole's length; E_NOFUNC without OOFS.BIN, and env_call's errors.
+proc_envget:
+        .a16
+        .i16
+        ldx     #LD_ENVGET
+        bra     pcw
+proc_envset:
+        .a16
+        .i16
+        ldx     #LD_ENVSET
+        bra     pcw
+proc_envlist:
+        .a16
+        .i16
+        ldx     #LD_ENVLIST
         bra     pcw
 ; PROC_OUTBUF: (hw/future/redir-buffer.md) A the bytes a redirected output's buffer is made with from here on, $FFFF for
 ; no change, by the C (fs.c's fs_outbuf). A as it was; E_BADARG, a size out of range; E_NOFUNC without OOFS.BIN.
@@ -717,10 +744,12 @@ g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self
                 .word   .loword(proc_start), .loword(proc_wait), .loword(proc_kill), .loword(proc_list) ; (P3)
                 .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_hold), .loword(proc_adopt)
                 .word   .loword(proc_killtree), .loword(proc_stdio), .loword(proc_outbuf)
+                .word   .loword(proc_path), .loword(proc_envget), .loword(proc_envset), .loword(proc_envlist) ; (2.14)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
         .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
         .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_HOLD = $040A && PROC_ADOPT = $040B, error, "g_proc"
         .assert PROC_KILLTREE = $040C && PROC_STDIO = $040D && PROC_OUTBUF = $040E, error, "g_proc"
+        .assert PROC_PATH = $040F && PROC_ENVGET = $0410 && PROC_ENVSET = $0411 && PROC_ENVLIST = $0412, error, "g_proc"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code
 
@@ -728,7 +757,8 @@ g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self
 
 ; run_load: the program at rn_path (the caller's string), with the command line at rn_args (0 none), loaded for the
 ; running process (K_CUR), ld_args's LDA_FLAGS as the caller set them: a free record taken, its ID's memory given,
-; (P2) its kernel stack taken and the guards written, the record filled. Carry clear: rn_rec the record, ready for
+; ((2.14, oodos issue 40) a copy of the caller's environment among it: run_env), (P2) its kernel stack taken and the
+; guards written, the record filled. Carry clear: rn_rec the record, ready for
 ; k_runwait. Carry set: A the error, everything freed.
 ; A, X and Y 16 bits in and out, the kernel's D and data bank.
 run_load:
@@ -864,7 +894,10 @@ run_load:
         bcc     :+
         jmp     run_nomem
 :       stx     rn_cmd                 ; (its page: the bank in the high byte)
-        lda     #OWN_KERNEL            ; (P2) its kernel stack: the kernel's, so that its own end (k_owner_free)
+        jsr     run_env                ; (2.14, oodos issue 40) its environment: a copy of the caller's
+        bcc     :+
+        jmp     run_nomem
+:       lda     #OWN_KERNEL            ; (P2) its kernel stack: the kernel's, so that its own end (k_owner_free)
         ldx     #K_KSTK_PAGES          ;   doesn't free what it runs on, but private, its alone. Taken last, so a
         jsr     b0_alloc_priv          ;   failure has nothing of the kernel's to give back
         bcc     :+
@@ -933,6 +966,60 @@ run_load:
         jsr     ofs_enter
 :       clc
         rts
+
+; run_env: (2.14, oodos issue 40) the caller's environment (K_CUR's PR_ENVN pages from PR_ENV) copied into as many
+; pages of the new program's ID (rn_id), within a bank as the caller's are, and named in its record (rn_rec): a child
+; starts with its parent's variables, and what it sets reaches no one else. Nothing if the caller has none. Carry set:
+; no pages. A8 XY16 in and out; A, X, Y, rn_e, rn_en and rn_q changed.
+run_env:
+        .a8
+        .i16
+        ldy     K_CUR
+        lda     a:PR_ENVN,y
+        bne     :+
+        clc
+        rts
+:       stz     rn_en
+        sta     rn_en + 1              ; its bytes: its pages x 256
+        A16
+        and     #$00FF
+        tax                            ; its pages
+        lda     a:PR_ENV,y             ; the caller's first page, as a pointer
+        xba
+        pha
+        and     #$FF00
+        sta     rn_e
+        pla
+        and     #$00FF
+        sta     rn_e + 2
+        A8
+        lda     rn_id
+        ldy     #MF_NOCROSS
+        jsr     mem_alloc
+        bcs     @ret
+        ldy     rn_rec
+        lda     rn_en + 1
+        sta     a:PR_ENVN,y
+        A16
+        txa
+        sta     a:PR_ENV,y             ; the child's first page, as a pointer
+        xba
+        pha
+        and     #$FF00
+        sta     rn_q
+        pla
+        and     #$00FF
+        sta     rn_q + 2
+        ldy     #0
+:       lda     [rn_e],y
+        sta     [rn_q],y
+        iny
+        iny
+        cpy     rn_en
+        bcc     :-
+        A8
+        clc
+@ret:   rts
 
 ; run_nomem, run_fail: the load's end when it went wrong: everything the ID holds freed, its record free again. A
 ; (16 bits) the error (run_fail), E_NOMEM (run_nomem); carry set. Either width in.

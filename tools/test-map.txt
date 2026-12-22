@@ -149,6 +149,7 @@ test/oo2/progs/logooff.txt       sixel
 test/oo2/progs/fstest.c          fs cpm io
 test/oo2/progs/asm816.s          run
 test/oo2/progs/two*.c            run
+test/oo2/progs/envt.c            run
 test/oo2/progs/startup.txt       shell jobs
 test/oo2/progs/mkzips.py         zip
 test/oo2/progs/                  @all
