@@ -851,7 +851,7 @@ ofs_imports:    .dword  bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, b
                 .dword  kf_ofree       ; ((2.14, oodos issue 40) an owner's run given up: an environment's pages)
 ofs_imports_end:
         .assert ofs_imports_end - ofs_imports = 44, error, "ofs_imports: head.s's eleven, +32 to +75"
-        .assert OFH_IMPORT + 40 <= OFH_SIZE, error, "ofs_imports: within the header"
+        .assert OFH_IMPORT + (ofs_imports_end - ofs_imports) <= OFH_SIZE, error, "ofs_imports: within the header"
 ; (2.11) The loader's descriptors (BLD_) and words (bin_load's), and OOFS.BIN's own.
 ofs_desc:       .word   .loword(s_path), .loword(s_nofs), OFS_BASE >> 8, OFH_VERSION
 tm_desc:        .word   .loword(s_tpath), .loword(s_alone), TERM_BASE >> 8

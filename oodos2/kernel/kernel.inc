@@ -220,8 +220,10 @@ OFH_DBANK       = 14                   ; 2: (4) the data bank, a bank of its pag
 OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
 OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +76 on 0
 OFH_SIZE        = 80
-OFH_VERSION     = 4                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
-                                       ;  4: the data bank at +14, for oocc's C, hw/future/d2-switch.md's DS1)
+OFH_VERSION     = 5                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
+                                       ;  4: the data bank at +14, for oocc's C, hw/future/d2-switch.md's DS1;
+                                       ;  5: (2.14, oodos issue 40) kf_ofree at +72, and the record's 94 bytes
+                                       ;  (PR_PVOL on) written by the loader: an older kernel refuses it)
 OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced

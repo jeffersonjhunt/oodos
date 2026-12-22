@@ -515,6 +515,16 @@ TEST(the_environment_s_limits_are_kept_and_a_failed_set_changes_nothing)
                        "envt: set A-B error 2", "envt: set  error 2", "envt: big L error 0", "envt: big M error 2",
                        "envt: get M error 4", "envt: get NOPE error 4", "envt: unset NOPE error 0"}));
     CHECK(vars(b) == std::vector<std::string>({"envt: var " + n31 + "=a", "envt: var L=" + std::string(511, 'l')}));
+    // (the review's R215-3) A buffer that just fits and one a byte short, for a value (PROC_ENVGET: 'abc' and its 0,
+    // 4 bytes) and for the whole (PROC_ENVLIST: "A=abc", "E=" and their 0s, then a 0: 10 bytes); short is E_BADARG
+    // and nothing is written past it. An empty value is set and listed; a value of 0 removes the variable.
+    const std::string c = at_prompt(m, "ENVT |set A=abc|set E=|getn A 4|getn A 3|getn E 1|listn 10|listn 9|list|"
+                                       "unset E|get E|list");
+    CHECK(in_order(c, {"envt: set A error 0", "envt: set E error 0", "envt: getn A error 0 len 3 past ok",
+                       "envt: getn A error 2 len 0 past ok", "envt: getn E error 0 len 0 past ok",
+                       "envt: listn error 0 len 9 past ok", "envt: listn error 2 len 0 past ok",
+                       "envt: var A=abc", "envt: var E=", "envt: list 9", "envt: unset E error 0",
+                       "envt: get E error 4", "envt: var A=abc", "envt: list 6"}));
 }
 
 TEST(an_environment_s_pages_are_all_given_back_as_it_grows_shrinks_and_ends)

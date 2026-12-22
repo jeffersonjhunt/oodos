@@ -9,6 +9,9 @@
  *   unset NAME           PROC_ENVSET with no value, the variable removed: "envt: unset NAME error E"
  *   big NAME N C         NAME set to N characters C: "envt: big NAME error E"
  *   list                 PROC_ENVLIST: "envt: var NAME=VALUE" for each, then "envt: list N" (its length)
+ *   getn NAME CAP        PROC_ENVGET into a buffer of CAP bytes, the bytes after it marked first:
+ *                        "envt: getn NAME error E len L past ok" (past: "bad" if a byte past CAP was written)
+ *   listn CAP            PROC_ENVLIST into CAP bytes, likewise: "envt: listn error E len L past ok"
  *   fill                 V00, V01 and on set to 200 characters each ('a' for V00, 'b' for V01, ...) until one
  *                        fails: "envt: fill N error E", N the variables set
  *   churn N              N times: eight variables set, each grown past a page, the first removed and set again,
@@ -24,7 +27,7 @@
 
 static char ob[ENV_VALUE_MAX + 80];
 static unsigned on;
-static char vb[ENV_VALUE_MAX + 1];
+static char vb[ENV_VALUE_MAX + 1 + 16];  /* (16 more: getn's and listn's marks past the cap) */
 static char lb[ENV_MAX + 1];
 static char pb[512];
 static char nb[ENV_NAME_MAX + 1];
@@ -153,6 +156,35 @@ static unsigned churn(unsigned times)
     return 0;
 }
 
+/* (the review's R215-3) "past ok", or "past bad" if the call wrote any of the 16 bytes after its cap in vb (marked). */
+static void cap_said(const char *what, const char *name, unsigned e, unsigned len, unsigned cap)
+{
+    unsigned i, bad = 0;
+
+    for (i = cap; i < cap + 16u; i++)
+        bad |= (unsigned char)vb[i] != 0xA5u;
+    adds("envt: ");
+    adds(what);
+    if (name) {
+        adds(" ");
+        adds(name);
+    }
+    adds(" error ");
+    addn(e);
+    adds(" len ");
+    addn(e ? 0 : len);
+    adds(bad ? " past bad" : " past ok");
+    eol();
+}
+
+static void mark(void)
+{
+    unsigned i;
+
+    for (i = 0; i < sizeof vb; i++)
+        vb[i] = (char)0xA5;
+}
+
 static void step(char *p)
 {
     char *c = word(&p), *a1, *q;
@@ -194,6 +226,19 @@ static void step(char *p)
             sb[len] = *p;
         sb[len] = 0;
         err("big", a1, proc_envset(a1, sb));
+    } else if (same(c, "getn")) {
+        a1 = word(&p);
+        n = num(p);
+        mark();
+        len = 0;
+        e = proc_envget(a1, vb, n, &len);
+        cap_said("getn", a1, e, len, n);
+    } else if (same(c, "listn")) {
+        n = num(p);
+        mark();
+        len = 0;
+        e = proc_envlist(vb, n, &len);
+        cap_said("listn", 0, e, len, n);
     } else if (same(c, "list")) {
         e = proc_envlist(lb, sizeof lb, &len);
         if (e) {

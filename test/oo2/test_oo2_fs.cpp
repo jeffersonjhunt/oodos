@@ -197,10 +197,10 @@ TEST(the_kernel_loads_oofs_bin_or_says_it_isnt_there_and_the_file_calls_are_e_no
     }
 }
 
-// (DS1, hw/future/d2-switch.md) The header's version is 4, its data bank (+14, DBR for the C) a bank of its pages;
-// the kernel loads that and nothing else. Each wrong header on the card in place of the built one's: refused, and
+// (DS1, hw/future/d2-switch.md) The header's version is 5 ((2.14, oodos#40) 4 until kf_ofree and the record's 94
+// bytes), its data bank (+14, DBR for the C) a bank of its pages; the kernel loads that and nothing else. Each wrong header on the card in place of the built one's: refused, and
 // said, and the boot goes on with no file calls.
-TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_any_other)
+TEST(oofs_bin_s_header_is_version_5_with_its_data_bank_and_the_kernel_refuses_any_other)
 {
     const std::vector<uint8_t> card = read_file(CARD3);
     REQUIRE(!card.empty());
@@ -208,7 +208,7 @@ TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_an
     REQUIRE(bin.size() >= 512);
     auto u16 = [](const uint8_t *p) { return static_cast<unsigned>(p[0] | p[1] << 8); };
     CHECK(std::memcmp(bin.data(), "OOFS", 4) == 0);
-    CHECK(u16(&bin[6]) == 4);                                                // the version
+    CHECK(u16(&bin[6]) == 5);                                                // the version
     CHECK(u16(&bin[14]) >= 4 && (u16(&bin[14]) - 4) * 256 < u16(&bin[10])); // the data bank, within its pages (bank 4 up)
     // The image's first sector on the card (mkcard.py puts each file on a sector's start).
     size_t at = 0;
@@ -223,7 +223,8 @@ TEST(oofs_bin_s_header_is_version_4_with_its_data_bank_and_the_kernel_refuses_an
         const char *what;
     } bad[] = {
         {6, 3, "a version 3 header (before the data bank)"},
-        {6, 5, "a later version"},
+        {6, 4, "a version 4 header (before kf_ofree and the record's 94 bytes)"},
+        {6, 6, "a later version"},
         {14, 3, "a data bank below the image (TERM.BIN's bank, from 2.11)"},
         {14, 4 + (pages + 255) / 256, "a data bank past its pages"},
         {14, 0x0103, "a data bank's high byte not 0"},
