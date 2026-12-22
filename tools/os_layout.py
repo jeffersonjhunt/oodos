@@ -53,6 +53,8 @@ TABLE = {
     "proc_list": ("PLB", "PLB_ENTRY+PLE_SIZE", {"e": "PLB_ENTRY"}),         # (one entry declared)
     "proc_stdio": ("SIB", "SIB_SIZE", {}),
     "proc_cwd": ("CWB", "CWB_SIZE", {}),
+    "proc_path": ("PPB", "PPB_SIZE", {}),
+    "proc_env": ("EVB", "EVB_SIZE", {}),
     "con_size": ("CSB", "CSB_SIZE", {}),
     "con_cells": ("CCB", "CCB_SIZE", {"cells": "CCB_BUF"}),
     "con_pointer": ("CPB", "CPB_SIZE", {}),

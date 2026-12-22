@@ -811,6 +811,34 @@ kf_free:
         plp
         rtl
 
+; kf_ofree: (2.14, oodos issue 40) A a run's first page, Y's low byte the owner whose run it is (fs.c's: a program's
+; environment, given up when it grows or shrinks). A 0, or K_E_NOTFOUND: no run of that owner's starts there.
+kf_ofree:
+        php
+        rep     #$38
+        .a16
+        .i16
+        phb
+        phd
+        pea     OS_DP
+        pld
+        phk
+        plb
+        tax
+        tya
+        sep     #$20
+        .a8
+        jsr     mem_free
+        rep     #$20
+        .a16
+        and     #$00FF
+        bcs     :+
+        lda     #0
+:       pld
+        plb
+        plp
+        rtl
+
         .rodata
 ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end), 0, .loword(oe_load)
         .assert OFE_INIT = 0 && OFE_CALL = 4 && OFE_END = 8 && OFE_LOAD = 12, error, "ofs_calls: X is the entry's offset"
@@ -820,8 +848,9 @@ ofs_calls:      .word   .loword(oe_init), 0, .loword(oe_call), 0, .loword(oe_end
 ofs_imports:    .dword  bkf_info, bkf_read, bkf_write, bkf_barrier, bkf_mount, bkf_unmount, kf_alloc, kf_free
                 .dword  ktf_time       ; (the clock, rtc.s)
                 .dword  kf_own         ; (S7: the loader's pages for a program's owner)
+                .dword  kf_ofree       ; ((2.14, oodos issue 40) an owner's run given up: an environment's pages)
 ofs_imports_end:
-        .assert ofs_imports_end - ofs_imports = 40, error, "ofs_imports: head.s's ten, +32 to +71"
+        .assert ofs_imports_end - ofs_imports = 44, error, "ofs_imports: head.s's eleven, +32 to +75"
         .assert OFH_IMPORT + 40 <= OFH_SIZE, error, "ofs_imports: within the header"
 ; (2.11) The loader's descriptors (BLD_) and words (bin_load's), and OOFS.BIN's own.
 ofs_desc:       .word   .loword(s_path), .loword(s_nofs), OFS_BASE >> 8, OFH_VERSION

@@ -306,6 +306,19 @@ line ends with the same count (`, 1 CPU`), after the title and build that `VER` 
 `SYSTEM:/System/LOGO.SIX`. **What stays:** every existing call's numbers, registers, results and errors; a block of
 28 bytes or less is filled as before; the banner's first line starts with the title and build as before.
 
+**The processes group's interface 4, from 2.14** (an addition: oodos#40, the design the owner accepted on
+2026-12-22, with `ENV_MAX` 4,096). Added: [`$040F PROC_PATH`](oodos2-programmers-guide/03-function-reference.md#os-040f),
+a process's program file as a full path (a bundle's `COMMAND.816`), and a program's environment, inherited as a copy
+by `PROC_RUN` and `PROC_START`, with [`$0410 PROC_ENVGET`](oodos2-programmers-guide/03-function-reference.md#os-0410),
+[`$0411 PROC_ENVSET`](oodos2-programmers-guide/03-function-reference.md#os-0411) and
+[`$0412 PROC_ENVLIST`](oodos2-programmers-guide/03-function-reference.md#os-0412); their blocks (os.inc's `PPB_` and
+`EVB_`, os.h's `struct proc_path` and `struct proc_env`; `PROC_ENVLIST` takes `PROC_CWD`'s `CWB_`); the limits
+`ENV_MAX` (4,096), `ENV_NAME_MAX` (31) and `ENV_VALUE_MAX` (511), which may rise; names compared without case; and the
+C wrappers `proc_path`, `proc_envget`, `proc_envset` and `proc_envlist`. The environment's format in memory is the
+kernel's own, not part of the interface. **What stays:** every existing call's numbers, registers, results and errors;
+the command line and a program's start (its registers) are as they were, so a program that doesn't ask notices
+nothing; `$0413` on stay unassigned (`E_NOFUNC`).
+
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:
 [`$0600 DBG_WRITE`](oodos2-programmers-guide/03-function-reference.md#os-0600), a line for a program's developer,

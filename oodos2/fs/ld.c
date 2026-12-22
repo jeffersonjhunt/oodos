@@ -212,6 +212,205 @@ static unsigned load(struct ld_args *a)
     a->dp = dp ? dp : (uint16_t)LD_DP_MAX;
     /* The child's current volume and folder: its caller's (D6). */
     memcpy(a->child + FS_PR_VOLUME, proc + FS_PR_VOLUME, 6);
+    /* (2.14, oodos issue 40) Its file, for PROC_PATH. */
+    fs_lwhere(a->child);
+    return 0;
+}
+
+/* ---- (2.14, oodos issue 40) the environment: PROC_ENVGET, PROC_ENVSET and PROC_ENVLIST ----
+ *
+ * A process's variables are a run of pages its ID owns, within a bank: its record's FS_PR_ENV, the first page, and
+ * FS_PR_ENVN, how many (0 for none). The kernel copies its parent's into new pages at its load (kernel/run.s's
+ * run_env), and frees them with all else it holds at its end. In them, in the order they were first set, each
+ * variable as NAME=VALUE and a 0; then a 0, unless they fill the pages to the last byte. The format is the kernel's
+ * own: programs reach it only through the calls. A set that changes how many pages it needs builds it afresh in a new
+ * run and then gives the old one up, so on an error it is as it was. */
+
+static uint8_t nm[ENV_NAME_MAX + 1];    /* the call's name */
+static uint8_t val[ENV_VALUE_MAX + 1];  /* PROC_ENVSET's value */
+
+/* 1 if n bytes at p would cross a bank (fs.c's). */
+static int crosses(const void *p, uint32_t n)
+{
+#if defined(__OOCC_LARGE__)
+    uint32_t a = (uint32_t)p;
+    return n != 0 && (uint32_t)(uint16_t)a + n > 0x10000UL;
+#else
+    (void)p;
+    (void)n;
+    return 0;
+#endif
+}
+
+/* The caller's block at p: 1 if it is there, of min bytes at least by its length word, within a bank. */
+static int block_ok(const void *p, uint16_t min)
+{
+    return p && !crosses(p, min) && get16((const uint8_t *)p) >= min;
+}
+
+static uint8_t upper(uint8_t c)
+{
+    return c >= 'a' && c <= 'z' ? (uint8_t)(c - 32) : c;
+}
+
+/* The caller's name at s into nm: its length, 1 to ENV_NAME_MAX; 0 if it isn't a name (letters, digits and '_', not
+ * starting with a digit). */
+static uint16_t env_name(const char *s)
+{
+    const uint8_t *p = (const uint8_t *)s;
+    uint16_t i;
+    uint8_t c;
+
+    if (!p)
+        return 0;
+    for (i = 0; ; i++) {
+        if (crosses(p, (uint32_t)i + 1))
+            return 0;
+        c = p[i];
+        if (!c)
+            return i;
+        if (i >= ENV_NAME_MAX)
+            return 0;
+        if (!((upper(c) >= 'A' && upper(c) <= 'Z') || c == '_' || (i && c >= '0' && c <= '9')))
+            return 0;
+        nm[i] = c;
+    }
+}
+
+/* proc's variables: their first byte, 0 for none; *room the pages' bytes and *used those before the end. */
+static uint8_t *env_of(const uint8_t *proc, uint16_t *room, uint16_t *used)
+{
+    uint8_t *e;
+    uint16_t i = 0, n = proc[FS_PR_ENVN];
+
+    *room = (uint16_t)(n << 8);
+    *used = 0;
+    if (!n)
+        return 0;
+    e = (uint8_t *)((uint32_t)get16(proc + FS_PR_ENV) << 8);
+    while (i < *room && e[i]) {
+        while (e[i])
+            i++;
+        i++;
+    }
+    *used = i;
+    return e;
+}
+
+/* The variable named nm (n characters, compared without case) among e's used bytes: its offset, and *elen its bytes
+ * with its 0; or used, *elen 0, if it isn't set. */
+static uint16_t env_find(const uint8_t *e, uint16_t used, uint16_t n, uint16_t *elen)
+{
+    uint16_t at = 0, k, i;
+
+    while (at < used) {
+        for (k = at; e[k]; k++)
+            ;
+        if (k - at > n && e[at + n] == '=') {
+            for (i = 0; i < n && upper(e[at + i]) == upper(nm[i]); i++)
+                ;
+            if (i == n) {
+                *elen = (uint16_t)(k + 1 - at);
+                return at;
+            }
+        }
+        at = (uint16_t)(k + 1);
+    }
+    *elen = 0;
+    return used;
+}
+
+/* PROC_ENVSET's change made: the variable at at (elen bytes, 0 if it isn't set) replaced by NAME=VALUE (nlen bytes;
+ * 0 to remove it), from e (used bytes) into d, which may be e. The name keeps the case it was first set in. */
+static void env_put(uint8_t *d, const uint8_t *e, uint16_t used, uint16_t at, uint16_t elen, uint16_t n,
+                    uint16_t nlen, uint16_t vlen)
+{
+    if (d != e && at)
+        memcpy(d, e, at);
+    if (used > at + elen)
+        memmove(d + at + nlen, e + at + elen, (size_t)(used - at - elen));
+    if (!nlen)
+        return;
+    if (elen) {
+        if (d != e)
+            memcpy(d + at, e + at, n);
+    } else
+        memcpy(d + at, nm, n);
+    d[at + n] = '=';
+    memcpy(d + at + n + 1, val, vlen);
+    d[at + n + 1 + vlen] = 0;
+}
+
+/* PROC_ENVGET (op LD_ENVGET), PROC_ENVSET and PROC_ENVLIST, for proc, its block at ptr. *len: A. */
+static unsigned env_call(uint16_t op, uint8_t *proc, void *ptr, uint16_t *len)
+{
+    struct proc_env *b = (struct proc_env *)ptr;
+    struct proc_cwd *l = (struct proc_cwd *)ptr;
+    uint8_t *e, *d;
+    uint16_t room, used, n, at, elen, vlen = 0, nlen = 0, size, pages;
+    uint32_t got;
+    const uint8_t *v;
+
+    e = env_of(proc, &room, &used);
+    if (op == LD_ENVLIST) {
+        if (!block_ok(ptr, sizeof *l) || !l->buf || used + 1u > l->cap || crosses(l->buf, (uint32_t)used + 1))
+            return E_BADARG;
+        if (used)
+            memcpy(l->buf, e, used);
+        l->buf[used] = 0;
+        *len = used;
+        return 0;
+    }
+    if (!block_ok(ptr, sizeof *b) || (n = env_name(b->name)) == 0)
+        return E_BADARG;
+    at = env_find(e, used, n, &elen);
+    if (op == LD_ENVGET) {
+        if (!elen)
+            return E_NOTFOUND;
+        vlen = (uint16_t)(elen - n - 2);
+        if (!b->buf || vlen + 1u > b->cap || crosses(b->buf, (uint32_t)vlen + 1))
+            return E_BADARG;
+        memcpy(b->buf, e + at + n + 1, (size_t)vlen + 1);
+        *len = vlen;
+        return 0;
+    }
+    /* PROC_ENVSET */
+    *len = 0;
+    if (b->buf) {
+        v = (const uint8_t *)b->buf;
+        for (vlen = 0; ; vlen++) {
+            if (vlen > ENV_VALUE_MAX || crosses(v, (uint32_t)vlen + 1))
+                return E_BADARG;
+            if ((val[vlen] = v[vlen]) == 0)
+                break;
+        }
+        nlen = (uint16_t)(n + vlen + 2);
+    } else if (!elen)
+        return 0;                       /* removing a name that isn't set */
+    size = (uint16_t)(used - elen + nlen);
+    if (size > ENV_MAX)
+        return E_FULL;
+    pages = (uint16_t)((size + 255u) >> 8);
+    d = e;
+    if (pages != room >> 8) {
+        got = pages ? kp_own(pages, proc[FS_PR_ID] | KP_NOCROSS) : 0;
+        if (!got && pages > room >> 8)
+            return E_NOMEM;
+        if (got || !pages)
+            d = (uint8_t *)got;         /* (a smaller run that can't be had: the change made where it is) */
+    }
+    if (d)
+        env_put(d, e, used, at, elen, n, nlen, vlen);
+    if (d != e) {
+        if (e)
+            kp_ofree(e, proc[FS_PR_ID]);
+        proc[FS_PR_ENVN] = (uint8_t)pages;
+        proc[FS_PR_ENV] = (uint8_t)(got >> 8);
+        proc[FS_PR_ENV + 1] = (uint8_t)(got >> 16);
+        room = (uint16_t)(pages << 8);
+    }
+    if (size < room)
+        d[size] = 0;
     return 0;
 }
 
@@ -240,6 +439,16 @@ unsigned ld_call(struct ld_args *a)
     case LD_INHERIT:
         fs_inherit(a->proc, a->child);
         return 0;
+    case LD_PATH:
+        e = fs_path(a->proc, a->ptr, &len);
+        a->ra = len;
+        return e;
+    case LD_ENVGET:
+    case LD_ENVSET:
+    case LD_ENVLIST:
+        e = env_call(a->op, a->proc, a->ptr, &len);
+        a->ra = len;
+        return e;
     default:
         return E_NOFUNC;
     }
@@ -248,5 +457,6 @@ unsigned ld_call(struct ld_args *a)
 #if defined(__OOCC_LARGE__)
 /* The kernel's LDA_ layout (kernel.inc), byte for byte: oocc packs structs (not checked on the host). */
 typedef char ld_check_sizes[(sizeof(struct ld_args) == 28 && sizeof(struct proc_cwd) == 8 &&
-                             sizeof(struct proc_stdio) == 10) ? 1 : -1];
+                             sizeof(struct proc_stdio) == 10 && sizeof(struct proc_env) == 12 &&
+                             sizeof(struct proc_path) == 10) ? 1 : -1];
 #endif

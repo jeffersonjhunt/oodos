@@ -375,6 +375,8 @@ oo2_c816(FNTT "${PROGS_DIR}/fntt.c")
 # (OODOS 2.14, oodos issue 13) APT.816: group $15 from C and the OO-AP's registers as a holder drives them, its timed
 # path in assembly (aptreg.s), test_oo2_ooap's.
 oo2_c816(APT "${PROGS_DIR}/apt.c" "${PROGS_DIR}/aptreg.s")
+# (OODOS 2.14, oodos issue 40) ENVT.816: a program's path and its environment (group $04's interface 4), test_oo2_run's.
+oo2_c816(ENVT "${PROGS_DIR}/envt.c")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")
@@ -457,7 +459,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ATTR FNTT TERMT DBGT APT ${CMDS})
+          ECHO CARDW STDT ATTR FNTT TERMT DBGT APT ENVT ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 # (OODOS 2.9, the font manager) /System/Fonts, as oodos2/Makefile's card has it: oodos2/fonts/card.txt's fonts, each
@@ -558,7 +560,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 # ---- the cards ---------------------------------------------------------------------------------------------------
 # Each by tools/mksyscard.py (but nosys.img, by mkcard.py), with the kernel, (2.11) TERM.BIN and OOFS.BIN:
 #   progcard.img  the earlier stages' card: the shell, the default Startup, and in /System/Commands HELLO, CTEST, KEYS,
-#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT, (2.14) DBGT; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
+#                 CLK, BLKT, FSTEST, LAUNCH, (S12a) DEVT, (S12b) VIDT, (S12c) SNDT, (S12f) MEMT and (P3) SPIN, LETTER and STRESS, (P6b) LINES and ECHO, (P6c) CARDW, (2.9) FNTT, (2.11) TERMT, (2.14) DBGT and (oodos issue 40) ENVT, the bundle ENVB.APP (ENVT as its COMMAND.816) and ENVT again in SYSTEM:/Tools; in the FAT root DISK.IMG, S6's volumes (V0.IMG among them)
 #                 and APPS.IMG, and (S12e) S9's BLANKR.IMG, a CP/M volume for SNDT's loads from files; (2.14, oodos
 #                 issue 96) in SYSTEM.OOF's root BLOCKS.SIX and OVER.TXT, (oodos issue 195) REPS.SIX, and (oodos
 #                 issue 181) HLS.SIX and HLSRGB.SIX (sixel/)
@@ -596,13 +598,16 @@ list(APPEND SYSCARD_ARGS --fonts "${FONTS_BUILD}")    # (every card's, as the ca
 list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/fonts.made")
 set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT TERMT
-          DBGT)
+          DBGT ENVT)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
     list(APPEND PROGCARD_ARGS --file "${i}.IMG=${FS_IMAGES}/${i}.IMG")
 endforeach()
 list(APPEND PROGCARD_ARGS --file "BLANKR.IMG=${CPM_IMAGES_BUILD}/BLANKR.IMG")
+# (2.14, oodos issue 40) test_oo2_run's paths: ENVT.816 in SYSTEM:/Tools too, and as the bundle ENVB.APP's COMMAND.816
+# in /System/Commands
+list(APPEND PROGCARD_ARGS --data "Tools/ENVT.816=${PROGS_BUILD}/ENVT.816" --command "ENVB.APP=${PROGS_BUILD}/ENVB.APP")
 # (2.14, oodos issue 96) test_oo2_sixel's image and text, in SYSTEM.OOF's root (sixel/README.md says how they were made)
 set(SIXEL_FILES "${CMAKE_CURRENT_SOURCE_DIR}/sixel/blocks.six" "${CMAKE_CURRENT_SOURCE_DIR}/sixel/over.txt"
                 "${CMAKE_CURRENT_SOURCE_DIR}/sixel/reps.six" "${CMAKE_CURRENT_SOURCE_DIR}/sixel/hls.six"
@@ -614,6 +619,8 @@ list(APPEND PROGCARD_ARGS --data "BLOCKS.SIX=${CMAKE_CURRENT_SOURCE_DIR}/sixel/b
                           --data "HLSRGB.SIX=${CMAKE_CURRENT_SOURCE_DIR}/sixel/hlsrgb.six")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/ENVB.APP"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/ENVT.816" "${PROGS_BUILD}/ENVB.APP/COMMAND.816"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${PROGCARD_ARGS}
             "${CMAKE_CURRENT_BINARY_DIR}/progcard.img"
     DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG" ${SIXEL_FILES}

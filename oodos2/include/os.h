@@ -79,6 +79,10 @@
 #define PROC_KILLTREE   0x040Cu /*   end a process and its descendants (0: the caller's); how many */
 #define PROC_STDIO      0x040Du /*   the caller's input, output and errors streams, told and set */
 #define PROC_OUTBUF     0x040Eu /*   the bytes of a redirected output's buffer, told and set */
+#define PROC_PATH       0x040Fu /* (interface 4) a process's program file as a full path */
+#define PROC_ENVGET     0x0410u /*   a variable of the caller's environment, by its name */
+#define PROC_ENVSET     0x0411u /*   set a variable of the caller's environment, or remove it */
+#define PROC_ENVLIST    0x0412u /*   the caller's whole environment */
 #define FNT_INFO        0x0500u /* (OODOS 2.9) the font manager's state, into a struct fnt_info */
 #define FNT_OPEN        0x0501u /*   open a font by family and size, or path, by a struct fnt_open */
 #define FNT_CLOSE       0x0502u /*   close a font (it stays on the card, unused, until its room is wanted) */
@@ -156,7 +160,8 @@
                                    main screen's terminals, CSF_SIXEL there, 2.14 */
 #define OS_IFACE_MEM    2u      /* group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3) */
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
-#define OS_IFACE_PROC   3u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4 */
+#define OS_IFACE_PROC   4u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4;
+                                   4: PROC_PATH and the environment, PROC_ENVGET to PROC_ENVLIST, 2.14 */
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
 #define OS_IFACE_DBG    1u      /* group $06's, debug (OODOS 2.14) */
 #define OS_IFACE_VID    6u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
@@ -503,10 +508,24 @@ struct proc_stdio {             /* PROC_STDIO (interface 2): each stream a file'
 #define PROC_OUTBUF_MIN 512u    /* proc_outbuf's sizes: 0 (no buffer), or these and between */
 #define PROC_OUTBUF_MAX 16384u
 #define PROC_CONSOLE    0xFFFFu /* a stream that is the console */
-struct proc_cwd {               /* PROC_CWD: A the path's length */
+struct proc_cwd {               /* PROC_CWD: A the path's length; (interface 4) PROC_ENVLIST's too */
     uint16_t len, cap;          /* cap: buf's room, its 0 included */
     char *buf;
 };
+struct proc_path {              /* (interface 4) PROC_PATH: A the path's length */
+    uint16_t len, cap;          /* cap: buf's room, its 0 included */
+    char *buf;
+    uint16_t id;                /* the process, 0 the caller */
+};
+struct proc_env {               /* (interface 4) PROC_ENVGET (A the value's length) and PROC_ENVSET */
+    uint16_t len, cap;          /* cap: PROC_ENVGET's buf's room, its 0 included; 0 for PROC_ENVSET */
+    const char *name;           /* the variable's name, 0-ended */
+    char *buf;                  /* PROC_ENVGET's buffer; PROC_ENVSET's value, 0-ended, or 0 to remove it */
+};
+#define ENV_MAX         4096u   /* (interface 4) the whole environment's bytes, its names, '=', values and 0s (may rise) */
+#define ENV_NAME_MAX    31u     /* a name's characters: letters, digits and '_', not starting with a digit, compared
+                                   without case (may rise) */
+#define ENV_VALUE_MAX   511u    /* a value's characters (may rise) */
 
 /* Group $05, fonts (OODOS 2.9, the font manager). A font is a PSF2 file, SYSTEM:/System/Fonts/<family>/<W>x<H>.PSF,
  * its glyphs in code page 437's order, a cell 1-8 pixels wide and 1-16 high. FNT_OPEN loads it into the video card's
@@ -1038,6 +1057,10 @@ unsigned proc_adopt(unsigned on, unsigned *was);
 unsigned proc_killtree(unsigned id, unsigned *n);       /* id 0: the caller's descendants */
 unsigned proc_stdio(struct proc_stdio *b);              /* b->flags the streams to set (SIF_), b->len set for you */
 unsigned proc_outbuf(unsigned size, unsigned *was);     /* 0xFFFF: only told */
+unsigned proc_path(unsigned id, char *buf, unsigned cap, unsigned *len);   /* (interface 4) id 0: the caller */
+unsigned proc_envget(const char *name, char *buf, unsigned cap, unsigned *len);
+unsigned proc_envset(const char *name, const char *value);     /* value 0: the variable removed */
+unsigned proc_envlist(char *buf, unsigned cap, unsigned *len); /* each NAME=VALUE 0-ended, then a 0 */
 
 /* Group $05, fonts (OODOS 2.9). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned fnt_info(struct fnt_info *b);          /* b->len set first */

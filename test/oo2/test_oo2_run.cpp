@@ -400,6 +400,142 @@ TEST(the_trace_ring_shows_a_parent_switched_out_to_its_child_and_back)
     CHECK(m.memory_line() == before);
 }
 
+// ---- (OODOS 2.14, oodos#40) a program's path and its environment --------------------------------------------------
+// ENVT.816 (progs/envt.c) in SYSTEM:/Tools and in /System/Commands, and as the bundle ENVB.APP there: PROC_PATH,
+// PROC_ENVGET, PROC_ENVSET and PROC_ENVLIST from C, by the script on its command line, run at COM1's shell. (Its
+// steps are between '|'s, a child's between '!'s and a grandchild's between ','s: the shell takes a ';' after a space
+// as a comment.)
+
+namespace
+{
+    /// `line` typed at the shell, and what was said until its prompt, `pr`, came again.
+    std::string at_prompt(Apps &m, const std::string &line, const std::string &pr = PROMPT)
+    {
+        command(m, line);
+        REQUIRE(m.until(pr));
+        return m.out;
+    }
+
+    /// The lines "envt: var ..." of `o`, in order: the environment PROC_ENVLIST gave.
+    std::vector<std::string> vars(const std::string &o)
+    {
+        std::vector<std::string> v;
+        for (size_t at = o.find("envt: var "); at != std::string::npos; at = o.find("envt: var ", at + 1))
+            v.push_back(o.substr(at, o.find("\r\n", at) - at));
+        return v;
+    }
+} // namespace
+
+TEST(a_program_s_path_is_its_file_however_it_was_named)
+{
+    Apps m;
+    // The loader records the file it opened, not the path typed or the folder searched first; a bundle is its
+    // COMMAND.816; the names are the volume's, whatever case they were typed in.
+    const std::string tools = "SYSTEM:/Tools> ", system = "SYSTEM:/System> ";
+    at_prompt(m, "CD SYSTEM:/Tools", tools);
+    CHECK(has(at_prompt(m, "ENVT |path", tools), "envt: path SYSTEM:/Tools/ENVT.816")); // a bare name, found here
+    at_prompt(m, "CD SYSTEM:/System", system);
+    CHECK(has(at_prompt(m, "../Tools/ENVT.816 |path", system), "envt: path SYSTEM:/Tools/ENVT.816")); // relative
+    CHECK(has(at_prompt(m, "SYSTEM:../Tools/ENVT |path", system), "envt: path SYSTEM:/Tools/ENVT.816")); // the volume's
+    at_prompt(m, "CD SYSTEM:/");
+    CHECK(has(at_prompt(m, "system:/tools/envt.816 |path"), "envt: path SYSTEM:/Tools/ENVT.816")); // a full path
+    CHECK(has(at_prompt(m, "ENVT |path"), "envt: path SYSTEM:/System/Commands/ENVT.816")); // the commands' folder
+    CHECK(has(at_prompt(m, "ENVB |path"), "envt: path SYSTEM:/System/Commands/ENVB.APP/COMMAND.816")); // a bundle
+    // Another process's: the main screen's shell (ID 2) and COM1's (the last, 64); none for OODOS's own (1) or an ID
+    // not taken.
+    const std::string o = at_prompt(m, "ENVT |path 2|path 64|path 1|path 40|path 65");
+    CHECK(in_order(o, {"envt: path SYSTEM:/System/SHELL.816", "envt: path SYSTEM:/System/SHELL.816",
+                       "envt: path error 4", "envt: path error 4", "envt: path error 4"}));
+}
+
+TEST(a_program_s_path_is_not_found_once_its_volume_is_unmounted_and_another_takes_its_place)
+{
+    Apps m;
+    const std::string mo = at_prompt(m, "ENVT |mount APPS APPS.IMG");
+    const size_t at = mo.find("envt: mount vol ");
+    REQUIRE(at != std::string::npos);
+    const std::string vol = mo.substr(at, mo.find(" error ", at) - at);
+    REQUIRE(has(mo, vol + " error 0"));
+    command(m, "COPY SYSTEM:/Tools/ENVT.816 APPS:/ENVT.816");
+    REQUIRE(m.until(" bytes copied to "));
+    REQUIRE(prompt(m));
+    // APPS.IMG again, as AGAIN: in APPS's place (the same volume number), its files the same IDs. The record names
+    // the file by its ID and its volume's generation, so the program's path is gone, not AGAIN's file of that ID.
+    const std::string o = at_prompt(m, "APPS:/ENVT.816 |path|umount APPS|mount AGAIN APPS.IMG|path|"
+                                       "run AGAIN:/ENVT.816 !path|umount AGAIN");
+    CHECK(in_order(o, {"envt: path APPS:/ENVT.816", "envt: umount error 0", vol + " error 0", "envt: path error 4",
+                       "envt: path AGAIN:/ENVT.816", "envt: run code 0 how 0", "envt: umount error 0"}));
+}
+
+TEST(a_child_gets_a_copy_of_its_parent_s_environment_and_changes_only_its_own)
+{
+    Apps m;
+    // The parent sets X and Path; its child (PROC_RUN) sees them, sets X and Y, and starts a grandchild (PROC_START),
+    // which sees the child's; back in the parent, X is its own and Y isn't set; a name is the same name in any case
+    // and keeps its first case and place; and the shell, the parent's parent, has none of them.
+    const std::string o = at_prompt(m, "ENVT |set X=1|set Path=a|run SYSTEM:/Tools/ENVT.816 !get X!get PATH!set X=2!"
+                                       "set Y=3!start SYSTEM:/Tools/ENVT.816 ,get X,get Y|get X|get Y|set PATH=b|list");
+    CHECK(in_order(o, {"envt: set X error 0", "envt: set Path error 0",
+                       "envt: get X=1", "envt: get PATH=a", "envt: set X error 0", "envt: set Y error 0",
+                       "envt: get X=2", "envt: get Y=3", "envt: start code 0 how 0",
+                       "envt: run code 0 how 0",
+                       "envt: get X=1", "envt: get Y error 4", "envt: set PATH error 0",
+                       "envt: var X=1", "envt: var Path=b", "envt: list 11"}));
+    CHECK(vars(o) == std::vector<std::string>({"envt: var X=1", "envt: var Path=b"}));
+    CHECK(has(at_prompt(m, "ENVT |list"), "envt: list 0"));
+    CHECK(m.none_held());
+}
+
+TEST(the_environment_s_limits_are_kept_and_a_failed_set_changes_nothing)
+{
+    Apps m;
+    // ENV_MAX (4,096 bytes, names, '=', values and 0s): V00 to V18, 205 bytes each (3,895), fit and V19 is E_FULL;
+    // then Z with 198 characters fills it to its last byte, and one byte more is E_FULL again. What was set stays.
+    const std::string o = at_prompt(m, "ENVT |fill|list|big Z 198 z|big Y 1 y|list|get Z|unset V00|big Y 1 y|get Y");
+    const size_t first = o.find("envt: list "), second = o.find("envt: list ", first + 1);
+    REQUIRE(second != std::string::npos);
+    CHECK(in_order(o, {"envt: fill 19 error 5", "envt: list 3895", "envt: big Z error 0", "envt: big Y error 5",
+                       "envt: list 4096", "envt: get Z=" + std::string(198, 'z'), "envt: unset V00 error 0",
+                       "envt: big Y error 0", "envt: get Y=y"}));
+    std::vector<std::string> before = vars(o.substr(0, first)), after = vars(o.substr(first, second - first));
+    CHECK(before.size() == 19);
+    for (unsigned i = 0; i < before.size(); ++i)
+    {
+        char name[8];
+        std::snprintf(name, sizeof name, "V%02u=", i);
+        CHECK(before[i] == "envt: var " + std::string(name) + std::string(200, static_cast<char>('a' + i)));
+    }
+    before.push_back("envt: var Z=" + std::string(198, 'z'));
+    CHECK(after == before);
+    // ENV_NAME_MAX (31) and ENV_VALUE_MAX (511), and what isn't a name.
+    const std::string n31 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123", n32 = n31 + "4";
+    const std::string b = at_prompt(m, "ENVT |big " + n31 + " 1 a|big " + n32 + " 1 a|set 1X=a|set A-B=a|set =a|"
+                                       "big L 511 l|big M 512 m|get M|get NOPE|unset NOPE|list");
+    CHECK(in_order(b, {"envt: big " + n31 + " error 0", "envt: big " + n32 + " error 2", "envt: set 1X error 2",
+                       "envt: set A-B error 2", "envt: set  error 2", "envt: big L error 0", "envt: big M error 2",
+                       "envt: get M error 4", "envt: get NOPE error 4", "envt: unset NOPE error 0"}));
+    CHECK(vars(b) == std::vector<std::string>({"envt: var " + n31 + "=a", "envt: var L=" + std::string(511, 'l')}));
+}
+
+TEST(an_environment_s_pages_are_all_given_back_as_it_grows_shrinks_and_ends)
+{
+    Apps m;
+    const std::string before = m.memory_line();
+    REQUIRE(!before.empty());
+    // Grown past a page and back, removed, set again, given to a child that does the same; run three times. What the
+    // memory says after is what it said before (compared, not a figure), and no program's ID holds a page.
+    for (int i = 0; i < 3; ++i)
+    {
+        const std::string o = at_prompt(m, "ENVT |churn 10|big A 500 a|big B 500 b|"
+                                           "run SYSTEM:/Tools/ENVT.816 !churn 5!big C 500 c|churn 5");
+        CHECK(in_order(o, {"envt: churn error 0", "envt: big A error 0", "envt: big B error 0",
+                           "envt: churn error 0", "envt: big C error 0", "envt: run code 0 how 0",
+                           "envt: churn error 0"}));
+    }
+    CHECK(m.none_held());
+    CHECK(m.memory_line() == before);
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT.c_str());

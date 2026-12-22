@@ -553,6 +553,50 @@ unsigned proc_cwd(char *buf, unsigned cap, unsigned *len)
     return osl_ptr(PROC_CWD, &b, len);
 }
 
+/* (interface 4, OODOS 2.14) a program's path and its environment */
+unsigned proc_path(unsigned id, char *buf, unsigned cap, unsigned *len)
+{
+    struct proc_path b;
+
+    b.len = sizeof b;
+    b.cap = cap;
+    b.buf = buf;
+    b.id = id;
+    return osl_ptr(PROC_PATH, &b, len);
+}
+
+unsigned proc_envget(const char *name, char *buf, unsigned cap, unsigned *len)
+{
+    struct proc_env b;
+
+    b.len = sizeof b;
+    b.cap = cap;
+    b.name = name;
+    b.buf = buf;
+    return osl_ptr(PROC_ENVGET, &b, len);
+}
+
+unsigned proc_envset(const char *name, const char *value)
+{
+    struct proc_env b;
+
+    b.len = sizeof b;
+    b.cap = 0;
+    b.name = name;
+    b.buf = (char *)value;
+    return osl_ptr(PROC_ENVSET, &b, 0);
+}
+
+unsigned proc_envlist(char *buf, unsigned cap, unsigned *len)
+{
+    struct proc_cwd b;
+
+    b.len = sizeof b;
+    b.cap = cap;
+    b.buf = buf;
+    return osl_ptr(PROC_ENVLIST, &b, len);
+}
+
 /* ---- video, group $10 (S12b, hw/future/s12b-video.md) ---- */
 
 unsigned fnt_info(struct fnt_info *b)

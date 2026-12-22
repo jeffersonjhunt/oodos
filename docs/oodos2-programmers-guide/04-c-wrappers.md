@@ -74,6 +74,10 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned proc_killtree(unsigned id, unsigned *n)` | [`$040C PROC_KILLTREE`](03-function-reference.md#os-040c) | 0, and how many were ended, or the error |
 | `unsigned proc_stdio(struct proc_stdio *b)` | [`$040D PROC_STDIO`](03-function-reference.md#os-040d) | 0, and the streams as they were, or the error; `b->flags` the streams to set |
 | `unsigned proc_outbuf(unsigned size, unsigned *was)` | [`$040E PROC_OUTBUF`](03-function-reference.md#os-040e) | 0, and the size as it was, or the error |
+| `unsigned proc_path(unsigned id, char *buf, unsigned cap, unsigned *len)` | [`$040F PROC_PATH`](03-function-reference.md#os-040f) | 0, and the path's length, or the error; `id` 0 for the caller (OODOS 2.14) |
+| `unsigned proc_envget(const char *name, char *buf, unsigned cap, unsigned *len)` | [`$0410 PROC_ENVGET`](03-function-reference.md#os-0410) | 0, and the value's length, or the error (OODOS 2.14) |
+| `unsigned proc_envset(const char *name, const char *value)` | [`$0411 PROC_ENVSET`](03-function-reference.md#os-0411) | 0, or the error; `value` 0 removes the variable (OODOS 2.14) |
+| `unsigned proc_envlist(char *buf, unsigned cap, unsigned *len)` | [`$0412 PROC_ENVLIST`](03-function-reference.md#os-0412) | 0, and the length, the final 0 not counted, or the error (OODOS 2.14) |
 | `unsigned dbg_write(unsigned level, const char *s)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | `DBG_SENT`, `DBG_FILTERED` or `DBG_DROPPED`; `DBG_FILTERED` for an error too (OODOS 2.14) |
 | `unsigned dbg_level(void)` | [`$0601 DBG_LEVEL`](03-function-reference.md#os-0601) | the highest level sent, or 0: the channel off (or the call refused) (OODOS 2.14) |
 | `void dbg_printf(unsigned level, const char *fmt, ...)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | nothing; formats into a static buffer of `DBG_LINE` + 2 bytes, as `vsnprintf` does, only if `level` passes `dbg_level()` (OODOS 2.14) |

@@ -567,6 +567,42 @@
   "status": "built"
  },
  {
+  "number": "$040F",
+  "name": "PROC_PATH",
+  "documented": true,
+  "anchor": "os-040f",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
+  "number": "$0410",
+  "name": "PROC_ENVGET",
+  "documented": true,
+  "anchor": "os-0410",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
+  "number": "$0411",
+  "name": "PROC_ENVSET",
+  "documented": true,
+  "anchor": "os-0411",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
+  "number": "$0412",
+  "name": "PROC_ENVLIST",
+  "documented": true,
+  "anchor": "os-0412",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.14",
+  "status": "built"
+ },
+ {
   "number": "$0500",
   "name": "FNT_INFO",
   "documented": true,

@@ -33,7 +33,7 @@
         .import _fs_init, _fs_call, _fs_end, _ld_call
         .import __RODATA_RUN__, __BSS_RUN__, __BSS_SIZE__
         .export imp_info, imp_read, imp_write, imp_barrier, imp_mount, imp_unmount, imp_alloc, imp_free
-        .export imp_time, imp_own
+        .export imp_time, imp_own, imp_ofree
 
 OFS_BASE = $040000                     ; (bank 4 from 2.11: TERM.BIN has bank 3, oodos issue 90)
 
@@ -59,7 +59,8 @@ imp_alloc:      jml     f:0             ; +56: kf_alloc: A pages, MF_NOCROSS, th
 imp_free:       jml     f:0             ; +60: kf_free: A the first page
 imp_time:       jml     f:0             ; +64: ktf_time: A/Y a TMB_ block; A 0 or K_E_NOTIME (no time)
 imp_own:        jml     f:0             ; +68: kf_own: A pages, Y the owner and (high byte) MF_ flags; A the first page, 0 none
-        .res    8, 0                    ; +72: reserved
+imp_ofree:      jml     f:0             ; +72: (2.14, oodos issue 40) kf_ofree: A a run's first page, Y its owner; A 0 or K_E_
+        .res    4, 0                    ; +76: reserved
 
 ; The thunks: oocc's large model passes a pointer in A (the low 16 bits) and X (the bank), and the far entries
 ; take it in A/Y; they keep P, D and DBR (the data bank), and change Y, which oocc's code allows.
@@ -126,6 +127,24 @@ _kp_free:
         sta     1,s
         pla
         jsl     imp_free
+        rtl
+
+; unsigned kp_ofree(void *p, unsigned owner): (2.14, oodos issue 40) p in A/X, its page given up by owner (at 4,s), whose
+; run it is (kf_ofree). A 0 or its K_E_ code.
+        .export _kp_ofree
+_kp_ofree:
+        xba
+        and     #$00FF
+        pha
+        txa
+        xba
+        and     #$FF00
+        ora     1,s
+        sta     1,s
+        lda     6,s                     ; the owner (4,s before the push)
+        tay
+        pla
+        jsl     imp_ofree
         rtl
 
 ; uint32_t kp_own(unsigned pages, unsigned owner): pages in A, owner (and KP_ flags in its high byte) at 4,s; back

@@ -113,6 +113,7 @@ static union {
     struct fs_rename rn;
     struct fs_attr at;
     struct proc_stdio si;
+    struct proc_path pp;
 } blk;
 
 /* A path walked: its volume, the folder its last name is in, that name, and the entry if it is there. */
@@ -1804,6 +1805,7 @@ static unsigned op_attr(uint16_t op)
 static struct fs_args lca;              /* the loader's calls: the caller's record for its paths */
 static struct vol *lvol;                /* the program's file: its volume, generation and stream */
 static uint8_t lgen;
+static uint32_t lid;                    /* (2.14, oodos issue 40) the file's ID, for fs_lwhere */
 static struct oofs_file lfile;
 static const uint8_t command816[] = "COMMAND.816";
 
@@ -1839,8 +1841,24 @@ unsigned fs_lopen(uint8_t *proc, const char *path, uint32_t *length)
         return fs_err(w1.vl, err);
     lvol = w1.vl;
     lgen = w1.vl->gen;
+    lid = ent.id;
     *length = lfile.length;
     return 0;
+}
+
+/* (2.14, oodos issue 40) The file fs_lopen opened (a bundle's COMMAND.816) recorded in child's record for PROC_PATH:
+ * its volume as FS_PR_VOLUME encodes it (the slot + 1, the generation), and its ID. OOFS never gives an ID again, and
+ * the generation changes when the volume is unmounted, so the record never names another file. */
+void fs_lwhere(uint8_t *child)
+{
+    uint8_t *p = child + FS_PR_PVOL;
+
+    p[0] = (uint8_t)(lvol->slot + 1u);
+    p[1] = lgen;
+    p[2] = (uint8_t)lid;
+    p[3] = (uint8_t)(lid >> 8);
+    p[4] = (uint8_t)(lid >> 16);
+    p[5] = (uint8_t)(lid >> 24);
 }
 
 /* n bytes of the program's file at pos into buf (one bank): 0, or E_BADPROG if the file ends first. */
@@ -1858,25 +1876,14 @@ unsigned fs_lread(uint32_t pos, void *buf, uint16_t n)
     return got == n ? 0 : E_BADPROG;
 }
 
-/* PROC_CWD: proc's current volume and folder as "NAME:/a/b" into the caller's buf (cap bytes, its 0 included); its
- * length in *len. E_NOTFOUND with no current volume, E_BADARG if it doesn't fit. Built from the folder up, by
- * each folder's parent, into pbuf2 from its end. */
-unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
+/* Entry id of volume vl as a full path, "NAME:/a/b" ("NAME:/" for the root), into the caller's buf (cap bytes, its 0
+ * included); its length in *len. Built from the entry up, by each one's parent, into pbuf2 from its end. E_BADARG if
+ * it doesn't fit; liboofs's error for an entry that isn't there (E_NOTFOUND). */
+static unsigned path_of(struct vol *vl, uint32_t id, char *buf, uint16_t cap, uint16_t *len)
 {
-    uint8_t slot;
-    uint32_t id = 0;
-    struct vol *vl;
     uint16_t at = PATH_MAX_, n, k;
-    unsigned e;
     int err;
 
-    lca.proc = proc;
-    ca = &lca;
-    vl = cur_vol(&slot, &id);
-    if (!vl)
-        return E_NOTFOUND;
-    if ((e = vol_here(vl)) != 0)
-        return e;
     pbuf2[at] = 0;
     while (id != OOFS_ID_ROOT) {
         vl->kp->kerr = 0;
@@ -1904,6 +1911,62 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
     memcpy(buf, pbuf2 + at, (size_t)k + 1);
     *len = k;
     return 0;
+}
+
+/* PROC_CWD: proc's current volume and folder as "NAME:/a/b" into the caller's buf (cap bytes, its 0 included); its
+ * length in *len. E_NOTFOUND with no current volume, E_BADARG if it doesn't fit. */
+unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len)
+{
+    uint8_t slot;
+    uint32_t id = 0;
+    struct vol *vl;
+    unsigned e;
+
+    lca.proc = proc;
+    ca = &lca;
+    vl = cur_vol(&slot, &id);
+    if (!vl)
+        return E_NOTFOUND;
+    if ((e = vol_here(vl)) != 0)
+        return e;
+    return path_of(vl, id, buf, cap, len);
+}
+
+/* PROC_PATH: (2.14, oodos issue 40) the program file of the process the caller's block (PPB_) names, 0 the caller, as
+ * "NAME:/a/b/PROG.816" into its buffer; its length in *len. A process's ID is its record's place in the kernel's
+ * table, so its record is found from the caller's. E_NOTFOUND: no such process (an ID not taken, or one loading), the
+ * kernel's own (no file), or its file deleted or its volume unmounted since (the generation another's); E_BADARG: the
+ * block, or a buffer too small or crossing a bank. */
+unsigned fs_path(uint8_t *proc, void *block, uint16_t *len)
+{
+    struct proc_path *b = &blk.pp;
+    uint8_t *r = proc, *p;
+    uint8_t s;
+    uint32_t id;
+    unsigned e;
+
+    memset(&lca, 0, sizeof lca);
+    lca.proc = proc;
+    lca.ptr = block;
+    ca = &lca;
+    if ((e = get_block(b, sizeof *b, sizeof *b)) != 0)
+        return e;
+    if (b->id) {
+        if (b->id > FS_PROCS)
+            return E_NOTFOUND;
+        r = proc - (unsigned)(proc[FS_PR_ID] - 1u) * FS_PR_SIZE;
+        r += (unsigned)(b->id - 1u) * FS_PR_SIZE;
+        if (r[FS_PR_STATE] == FS_PS_FREE || r[FS_PR_STATE] == FS_PS_LOADING)
+            return E_NOTFOUND;
+    }
+    p = r + FS_PR_PVOL;
+    s = p[0];
+    if (s == 0 || s > FS_VOLUMES || !vols[s - 1].used || vols[s - 1].gen != p[1])
+        return E_NOTFOUND;
+    id = (uint32_t)p[2] | (uint32_t)p[3] << 8 | (uint32_t)p[4] << 16 | (uint32_t)p[5] << 24;
+    if ((e = vol_here(&vols[s - 1])) != 0)
+        return e;
+    return path_of(&vols[s - 1], id, b->buf, b->cap, len);
 }
 
 /* ---- the streams (P8: hw/future/sched.md, section 7) ---- */

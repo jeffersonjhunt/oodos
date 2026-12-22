@@ -38,6 +38,14 @@ unsigned fs_end(struct fs_args *a);             /* a->a the owner whose program 
 #define FS_PR_FOLDER    26      /* 4: the current folder's ID */
 #define FS_PR_STDIO     76      /* 2 each: (P8) the input, output and errors streams: a handle, 0 the console */
 #define FS_PROCS        64      /* (P8) the owner IDs there are, 1 to this (kernel.inc's K_PROCS) */
+#define FS_PR_STATE     3       /* 1: (2.14, oodos issue 40) the record's state: */
+#define FS_PS_FREE      0       /*   free (PS_FREE), */
+#define FS_PS_LOADING   2       /*   taken by the loader, not yet started (PS_LOADING) */
+#define FS_PR_PVOL      85      /* 2: (2.14) the program's file's volume, as FS_PR_VOLUME encodes it; 0 none */
+#define FS_PR_PFILE     87      /* 4: (2.14) its ID */
+#define FS_PR_ENV       91      /* 2: (2.14) the environment's first page ($bbpp) */
+#define FS_PR_ENVN      93      /* 1: (2.14) its pages, 0 for none */
+#define FS_PR_SIZE      94      /* (2.14) a record's bytes (kernel.inc's PR_SIZE): ID n's is the table's nth */
 
 /* The block layer's request (kernel.inc's BR_), and its errors (K_E_), as the far entries take and give them. */
 struct kio_req {
@@ -76,6 +84,8 @@ unsigned kt_time(struct os_time *t);            /* the time now, as OS_TIME_GET 
 uint32_t kp_own(unsigned pages, unsigned owner);
 #define KP_NOCROSS      0x0100u /* MF_NOCROSS: within one bank */
 #define KP_BANK         0x0200u /* MF_BANK: from a bank's start */
+/* (2.14, oodos issue 40) the run at p, owner's (kp_own's), given up: 0 or a K_E_ code. */
+unsigned kp_ofree(void *p, unsigned owner);
 
 /* ---- the loader (stage S7, hw/future/s7-loader.md): ld.c, the image's fourth entry ---- */
 
@@ -96,6 +106,10 @@ struct ld_args {
 #define LD_STDIO        2       /* (P8) PROC_STDIO: ptr the caller's block */
 #define LD_OUTBUF       4       /* PROC_OUTBUF: ptr the caller's A, the size */
 #define LD_INHERIT      3       /* (P8) proc's streams given to child, a user of their handles from here */
+#define LD_PATH         5       /* (2.14, oodos issue 40) PROC_PATH: ptr the caller's block */
+#define LD_ENVGET       6       /*   PROC_ENVGET: ptr the caller's block */
+#define LD_ENVSET       7       /*   PROC_ENVSET */
+#define LD_ENVLIST      8       /*   PROC_ENVLIST */
 unsigned ld_call(struct ld_args *a);            /* 0 or D1's error */
 
 /* What fs.c gives the loader: one file open at a time, the program's. */
@@ -105,5 +119,7 @@ unsigned fs_cwd(uint8_t *proc, char *buf, uint16_t cap, uint16_t *len);
 unsigned fs_stdio(uint8_t *proc, void *block);                          /* (P8) */
 unsigned fs_outbuf(uint16_t size, uint16_t *was);                       /* a redirected output's buffer */
 void fs_inherit(const uint8_t *proc, uint8_t *child);                   /* (P8) */
+void fs_lwhere(uint8_t *child);                         /* (2.14) the file fs_lopen opened, in child's record */
+unsigned fs_path(uint8_t *proc, void *block, uint16_t *len);            /* (2.14) PROC_PATH */
 
 #endif
