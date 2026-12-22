@@ -197,9 +197,9 @@ A line that fails says so and the next runs. `EXIT` in Startup ends the shell, w
 without Startup. Startup runs once a boot; when the shell is started again (after Break or `EXIT`), it doesn't.
 Change it with any program that writes files, or on a PC with the `oofs` tool ([chapter 4](04-making-a-card.md)).
 
-## Environment
+### Environment
 
-From OODOS 2.14 the shell has variables, a name and a value each, which [`SET`](03-commands.md#sh-set) lists, sets
+From OODOS 2.15 the shell has variables, a name and a value each, which [`SET`](03-commands.md#sh-set) lists, sets
 and removes. Each program the shell runs gets a copy of them, its environment, and a program's children get a copy of
 its own, and reads it by the system's calls (the 2.x Programmer's Guide, `PROC_ENVGET`). A program's changes never reach the program that ran
 it, so a variable set inside a program is gone when it ends, and one set at the prompt lasts until that shell ends.
@@ -222,7 +222,7 @@ WORK=WORK:/Projects
 
 A line that is wrong is said, with its number, and the rest are read:
 `shell: SYSTEM:/System/Environment: line 4: not NAME=VALUE`, or the name and what is wrong with it, as `SET` says it.
-A card made by OODOS 2.14's tools has the file with comments only; a card without it starts as before.
+A card made by OODOS 2.15's tools has the file with comments only; a card without it starts as before.
 
 ## Before each prompt
 
