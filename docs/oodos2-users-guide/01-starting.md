@@ -74,11 +74,12 @@ back at, its own programs and its own keys: a program on a terminal not shown go
 that terminal's screen for when you come back to it, and the keys go to the terminal shown alone. A font or a screen
 mode chosen on one ([`FONT`](03-commands.md#sh-font), [`MODE`](03-commands.md#sh-mode)) is every terminal's.
 
-**Pictures** (from OODOS 2.14): a terminal on the main screen shows sixel images, the pictures a terminal draws
-from text that tools such as `img2sixel` write. `TYPE PICTURE.SIX` shows one at the cursor, and the prompt comes back
-below it. It scrolls with the text, text written over it clears it there, and `CLS` takes it away. Each terminal keeps
-its own while you look at another. On COM1, a picture is sent on only if the terminal there draws them (it says so
-when asked); otherwise it is left out, and the text around it still comes.
+**Pictures** (from OODOS 2.14): a terminal on the main screen shows sixel images, the pictures a terminal draws from
+text that tools such as `img2sixel` write. `TYPE PICTURE.SIX` shows one at the cursor, and the prompt comes back below
+it; [`VIEW`](03-commands.md#sh-view) does the same, and shows a BMP too. It scrolls with the text, text written over it
+clears it there, and `CLS` takes it away. Each terminal keeps its own while you look at another. On COM1, a picture is
+sent on only if the terminal there draws them (it says so when asked); otherwise it is left out, and the text around it
+still comes.
 
 [`EXIT`](03-commands.md#sh-exit), or **^D** on an empty line, closes terminal 2, 3 or 4: the screen goes back to
 terminal 1, and showing the terminal again starts it afresh with a new shell. (^D with text on the line does nothing.)

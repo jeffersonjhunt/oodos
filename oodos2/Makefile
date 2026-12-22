@@ -80,8 +80,10 @@ $(O)/shell/SHELL.816: FORCE
 # loops in assembly (zcrc.s, zdef.s, zinf.s); and (OODOS 2.9, hw/future/font-manager.md, milestones 1 and 2) FONT, and
 # FONTS, the fonts' demonstration (a program there, not one of the shell's commands); and (OODOS 2.10, oodos issue
 # 32) CARDS, the cards and their firmware; and (OODOS 2.12, oodos issue 121) MODE, the console's screen mode; and
-# (OODOS 2.14, oodos issue 169) DEBUG, the debug channel's setting.
-CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG
+# (OODOS 2.14, oodos issue 169) DEBUG, the debug channel's setting; and (OODOS 2.14, oodos issue 179) VIEW, a picture
+# shown as a sixel image, a BMP converted by oocc's <sixel.h>.
+CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE \
+            DEBUG VIEW
 CMD_DIR  := cmds/cmd.h cmds/files.h cmds/cmd.c cmds/files.c
 CMD_COPY := cmds/tree.h cmds/tree.c
 CMD_DEL  := cmds/tree.h cmds/deltree.c
@@ -108,6 +110,7 @@ CMD_SRC_FONTS  := cmds/cmd.h cmds/cmd.c cmds/fonts.c
 CMD_SRC_CARDS  := cmds/cmd.h cmds/cmd.c cmds/cards.c
 CMD_SRC_MODE   := cmds/cmd.h cmds/cmd.c cmds/mode.c
 CMD_SRC_DEBUG  := cmds/cmd.h cmds/cmd.c cmds/debug.c
+CMD_SRC_VIEW   := $(CMD_DIR) cmds/view.c
 
 $(O)/cmds/%.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/cmds/$* $* $(CMD_SRC_$*) -stack $(SHELL_STACK)

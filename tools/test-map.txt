@@ -90,6 +90,7 @@ oodos2/cmds/font.c               shell font
 oodos2/cmds/fonts.c              font
 oodos2/cmds/mode.c               shell com1
 oodos2/cmds/debug.c              shell debug
+oodos2/cmds/view.c               view
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout
@@ -116,8 +117,9 @@ test/oo2/host/zhost.c            zip
 test/oo2/zip_*.py                zip
 test/oo2/host/compare_host.h     dflat
 test/oo2/dflat_cmpfiles.py       dflat
-test/oo2/vt_model.h              com1 sixel
+test/oo2/vt_model.h              com1 sixel view
 test/oo2/sixel/                  sixel
+test/oo2/view/                   view
 test/oo2/host/                   fs cpm
 test/oo2/cpm/                    cpm
 test/oo2/progs/blkt.s            blk rtc

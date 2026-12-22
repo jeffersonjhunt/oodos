@@ -5,6 +5,13 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **VIEW shows a picture** (oodos#179): `VIEW path` draws a picture at the cursor on the terminal, as a sixel image. A
+  sixel file (`.SIX`) goes to the terminal as it is; a BMP (uncompressed, at 1, 4, 8, 24 or 32 bits a pixel, its rows
+  stored either way up) is converted on the OO-2 by oocc's sixel encoder, a picture of 24 or 32 bits given up to 256
+  of its own colours. A BMP larger than the screen is scaled down to fit it, its shape kept. `VIEW PIC.BMP > PIC.SIX`
+  writes the sixel image to a file instead, at the BMP's own size. VIEW knows a file's kind by its first bytes; PNG,
+  JPEG and the rest are converted on another computer. On COM1, a terminal that doesn't draw sixel images is told so.
+  OODOS is built with oocc at its current main (97c77d72e), which brings the encoder. The shell is OOShell 20 and the kernel's build is 99.
 - **Sixel colours given in HLS show as colours** (oodos#181): a picture whose colour registers are given as hue,
   lightness and saturation (`#n;1;H;L;S`, as older DEC-era files write them) now shows in its colours, not in greys
   of their lightness. The hue follows the sixel standard's (0 blue, 120 red, 240 green). Pictures from `img2sixel` and
