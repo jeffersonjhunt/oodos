@@ -1560,7 +1560,7 @@ OODOS 2.0; its lines as they are now, and the shell named OOShell, from OODOS 2.
 SYSTEM:/> VER
 OODOS 2.15 beta build 102
 ROM BIOS 0.14
-OOShell 20
+OOShell 21
 
 Interfaces:
   $00 System     7      $10 Video      6
