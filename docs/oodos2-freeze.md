@@ -319,7 +319,7 @@ kernel's own, not part of the interface. **What stays:** every existing call's n
 the command line and a program's start (its registers) are as they were, so a program that doesn't ask notices
 nothing; `$0413` on stay unassigned (`E_NOFUNC`).
 
-**The shell's `SET` and `SYSTEM:/System/Environment`, from 2.14** (an addition: oodos#212, step 2 of the design for
+**The shell's `SET` and `SYSTEM:/System/Environment`, from 2.15** (an addition: oodos#212, step 2 of the design for
 oodos#40). Added: the built-in [`SET`](oodos2-users-guide/03-commands.md#sh-set) (OOShell 21), which lists, says, sets
 and removes the shell's variables; and the card's `SYSTEM:/System/Environment`, `NAME=VALUE` a line with Startup's line
 rules, read by every shell OODOS starts, before Startup

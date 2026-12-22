@@ -9,7 +9,7 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.14), `STATUS` and
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS` and
 `VER`. The rest, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
@@ -1251,7 +1251,7 @@ would pass 4,096 bytes: the variables are as they were); `SET: NAME: not enough 
 
 #### Since
 
-OODOS 2.14 (OOShell 21)
+OODOS 2.15 (OOShell 21)
 
 #### Status
 

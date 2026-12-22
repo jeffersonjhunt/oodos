@@ -3,12 +3,7 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
-
-A program's own path and an environment of its own; pictures on the terminals as sixel images, VIEW to show them and a
-plate for each CPU at the boot; rectangles to and from the screen by DMA and surfaces in one bank, for DOOM and OOGS;
-EDIT, HELP and Basic's editor on COM1's terminal, and Break there; a debug channel for programs; the OO-AP for
-programs; and cards that repeat byte for byte.
+## Unreleased
 
 - **SET, and variables for every shell** (oodos#212): the shell's new built-in `SET` lists its variables (`SET`),
   says one (`SET NAME`), sets one (`SET NAME=VALUE`, the value the rest of the line as typed) or removes one
@@ -18,6 +13,14 @@ programs; and cards that repeat byte for byte.
   on COM1, and again each time a shell is started after `EXIT` or Break. A line that is wrong is said with its number,
   and the rest are read. The card's file has comments only; a card without one starts as before. The shell doesn't
   put a variable's value into a line. The shell is OOShell 21; the kernel is unchanged.
+
+## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
+
+A program's own path and an environment of its own; pictures on the terminals as sixel images, VIEW to show them and a
+plate for each CPU at the boot; rectangles to and from the screen by DMA and surfaces in one bank, for DOOM and OOGS;
+EDIT, HELP and Basic's editor on COM1's terminal, and Break there; a debug channel for programs; the OO-AP for
+programs; and cards that repeat byte for byte.
+
 - **A program can ask for its own path, and has an environment** (oodos#40, the kernel's part): `PROC_PATH` gives the
   file a program was loaded from as a full path, `SYSTEM:/System/Commands/DIR.816`, however it was run (a bare name the
   shell found, a relative path, a bundle, whose path is its `COMMAND.816`); it can ask for another process's too. Each

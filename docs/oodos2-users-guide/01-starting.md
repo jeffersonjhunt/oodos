@@ -36,7 +36,7 @@ find it there. Then:
 System: SYSTEM.OOF mounted as SYSTEM:
 ```
 
-and it runs the shell, `SYSTEM:/System/SHELL.816`. From OODOS 2.14 the shell first sets the variables in
+and it runs the shell, `SYSTEM:/System/SHELL.816`. From OODOS 2.15 the shell first sets the variables in
 `SYSTEM:/System/Environment` ([chapter 2](02-volumes-and-programs.md#environment)). It runs the lines of
 `SYSTEM:/System/Startup` next. From
 OODOS 2.14 it then draws a row of OO-2 plates at the screen's top left, one for each CPU OODOS started (the version

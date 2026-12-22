@@ -29,7 +29,7 @@
                                    2.13: oodos issue 158; 17: VER names group $15, the OO-AP, for 2.14: oodos issue
                                    13; 18: DEBUG, a program, for 2.14: oodos issue 169; 19: LOGO and the boot's
                                    plates, for 2.14: oodos issue 186; 20: VIEW, a program, for 2.14: oodos issue
-                                   179; 21: SET and SYSTEM:/System/Environment, for 2.14: oodos issue 212) */
+                                   179; 21: SET and SYSTEM:/System/Environment, for 2.15: oodos issue 212) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 int sh_cpus(unsigned *n);                       /* (OOShell 19) OS_STATUS's cpus into *n: 1, or 0 if it can't say */

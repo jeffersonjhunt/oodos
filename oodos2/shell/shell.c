@@ -1340,14 +1340,14 @@ static void script(const char *path)
         }
 }
 
-/* ---- the environment's file (OOShell 21, OODOS 2.14, oodos issue 212; the owner's decision 1 on oodos issue 40) ----
+/* ---- the environment's file (OOShell 21, OODOS 2.15, oodos issue 212; the owner's decision 1 on oodos issue 40) ----
  * SYSTEM:/System/Environment: NAME=VALUE a line, each set in the shell's environment as SET NAME=VALUE sets it (a
  * value the rest of the line after '='), with Startup's line rules: a line that starts with ';', or the rest of a
  * line after a space and a ';', is a comment; blank lines are passed over; a line is 255 characters at most; only
  * the first 4095 bytes are read. Read by every shell the kernel starts (its parent OODOS's own, 1), before Startup:
  * terminal 0's, COM1's, each virtual terminal's, and each run again after EXIT or Break, for only terminal 0's first
  * runs Startup. A shell a program runs gets its parent's environment instead, as any program does. A line that is
- * wrong is said, with its number, and the rest are read. No file: nothing said (a card from before OODOS 2.14). */
+ * wrong is said, with its number, and the rest are read. No file: nothing said (a card from before OODOS 2.15). */
 #define SH_ENVIRON      "SYSTEM:/System/Environment"
 
 static char ewho[48];                       /* "shell: SYSTEM:/System/Environment: line N" */

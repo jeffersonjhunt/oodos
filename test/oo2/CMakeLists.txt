@@ -579,7 +579,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   logooff.img   the same with progs/logooff.txt as /System/Startup: LOGO OFF
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
-#   envcard.img   (OODOS 2.14, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
+#   envcard.img   (OODOS 2.15, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
 #                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
@@ -665,7 +665,7 @@ add_custom_command(
             --startup "${PROGS_DIR}/envstart.txt" --command "ENVT.816=${PROGS_BUILD}/ENVT.816"
             "${CMAKE_CURRENT_BINARY_DIR}/envcard.img"
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/ENVT.816" "${PROGS_DIR}/environment.txt" "${PROGS_DIR}/envstart.txt"
-    COMMENT "(2.14) SET's card: an Environment file, and ENVT"
+    COMMENT "(2.15) SET's card: an Environment file, and ENVT"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"

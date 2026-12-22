@@ -16,7 +16,7 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
     SYSTEM.OOF      an OOFS volume, which the kernel mounts as SYSTEM:, holding
                       /System/SHELL.816      the shell, which the kernel runs
                       /System/Startup        the shell's script at boot (one command a line, ';' comments)
-                      /System/Environment    (OODOS 2.14) the variables every shell the kernel starts sets
+                      /System/Environment    (OODOS 2.15) the variables every shell the kernel starts sets
                                              (NAME=VALUE a line, ';' comments)
                       /System/Commands/      the commands beyond the built-ins (--command), each NAME there
                       (--text)               text files anywhere on it (OOBASIC's licences, the BASIC demos)
@@ -56,7 +56,7 @@ STARTUP = """\
 ;   MOUNT WORK: WORK.OOF
 """
 
-# (OODOS 2.14, oodos issue 212) /System/Environment by default: comments only.
+# (OODOS 2.15, oodos issue 212) /System/Environment by default: comments only.
 ENVIRONMENT = """\
 ; Environment: the variables every shell OODOS starts sets, before Startup runs.
 ; One NAME=VALUE a line: the value is the rest of the line after '='.
