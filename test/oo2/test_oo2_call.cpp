@@ -266,7 +266,8 @@ TEST(a_c_program_runs_through_the_call_and_the_console_and_its_memory_is_freed_w
     m.main_screen = true;
     REQUIRE(screen_ready(m));
     command(m, "CTEST");
-    REQUIRE(screen_until(m, "type two keys:")); // (its lines before it complete: the screen's cells read)
+    REQUIRE(screen_until(m, "type two keys:")); // (its lines before it complete)
+    REQUIRE(settle(m)); // ((oodos#207) CTEST waiting for its keys: then the screen's cells read)
     const std::string screen = m.rig.screen_text();
     CHECK(screen.find("\nHello from C\n") != std::string::npos);
     CHECK(screen.find("\nthrough a pointer: 42\n") != std::string::npos);
@@ -460,6 +461,7 @@ TEST(the_escape_codes_move_the_cursor_erase_and_set_the_colours_as_a_vt220_or_xt
     // Group 2.
     REQUIRE(m.start("/System/Commands/TERMT.816 2", "termt: done\r\n"));
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the card read)
     CHECK((card->peek(0x11) | card->peek(0x12) << 8) == K_H_TEXT); // (the first screen shown again)
     top = m.rig.peek_physical(0xF900 + label(m, "sc_top"));
     text = card->handle_read(K_H_TEXT, 0, ROWS * COLS * 2);
@@ -513,6 +515,7 @@ TEST(a_program_loads_its_own_arrow_for_the_cards_pointer_and_gets_the_cards_back
     CHECK((card->peek(0x30) & 1) == 1);
     REQUIRE(m.rig.type_usb("X"));
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the card read)
     CHECK((card->peek(0x30) & 1) == 0); // hidden at the program's end
 }
 

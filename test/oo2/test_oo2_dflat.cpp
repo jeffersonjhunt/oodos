@@ -245,13 +245,11 @@ namespace
             return got == a;
         }
 
-        /// (oodos#207) Until what the keyboard and the mouse sent has been read and acted on: the USB card holding
-        /// nothing back (keys, button states, an interrupt not yet taken) and the machine quiet (kernel_rig.h's
-        /// quiet(): the program waiting for its next event). In place of a fixed time after each key.
+        /// (oodos#207) Until what the keyboard and the mouse sent has been read and acted on: the machine quiet
+        /// (kernel_rig.h's quiet(), its usb_idle the USB card's side: the program waiting for its next event). In place of a fixed time after each key.
         bool calm(unsigned limit_ms = 15000)
         {
-            ooe::emu::UsbCard &u = usb();
-            if (run_until(*this, [&] { return !u.queued() && !u.buttons_queued() && !u.irq() && quiet(rig); }, limit_ms))
+            if (run_until(*this, [&] { return quiet(*this); }, limit_ms))
                 return true;
             std::printf("  the machine not quiet in %u ms\n", limit_ms);
             return false;

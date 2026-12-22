@@ -204,6 +204,7 @@ TEST(com1_is_echoed_and_a_spurious_irq_is_counted_and_the_kernel_carries_on)
 
     m.rig.type("hello\r");
     REQUIRE(m.until("hello\r\n"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.rig.screen_text().find("\nhello\n") != std::string::npos);
 
     // One /IRQ that no card answers for (the test API's): the bridge's entry 15.
@@ -259,6 +260,7 @@ TEST(break_at_idle_is_said_and_a_second_within_a_second_leaves_to_the_roms_monit
     const std::string once = "OODOS: Break (another within a second: the ROM's monitor)\r\n";
     pause();
     REQUIRE(m.until(once));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.rig.screen_text().find("OODOS: Break (another within a second") != std::string::npos);
     m.rig.run_for(ms(1500));
     pause(); // more than a second after: said again, and the kernel stays

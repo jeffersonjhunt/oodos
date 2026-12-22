@@ -258,7 +258,9 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
     REQUIRE(m.rig.type_usb("KEYS\r"));
     REQUIRE(m.until("keys: ready\r\n"));
     REQUIRE(m.rig.type_usb("Q"));
-    REQUIRE(m.until("51 ")); // (oodos#207: its line written, back in CON_STATUS's loop and CON_IN)
+    REQUIRE(m.until("51 "));
+    // (oodos#207) Its line written and KEYS back in CON_IN, asleep for the next key (WQ_KEY: terminal 0's queue).
+    REQUIRE(run_until(m, [&] { return asleep_on(m, "KEYS", 1); }, 5000));
     REQUIRE(m.rig.usb_key(PAUSE, true)); // Pause/Break: the NMI, never a key in the queue
     m.rig.usb_key(PAUSE, false);
     REQUIRE(m.until("KEYS: ended by Break\r\n"));

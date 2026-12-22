@@ -71,12 +71,9 @@ namespace
                 REQUIRE(rig.usb_key(*k, false));
             reported();
         }
-        /// (oodos#207) Until every key change typed is reported and the USB card's interrupt served.
-        void reported()
-        {
-            REQUIRE(keys_sent(*this));
-            REQUIRE(wait([&] { return !rig.session().usb()->irq(); }));
-        }
+        /// (oodos#207) Until every key change typed is reported and read by the kernel (keys_sent: kernel_rig.h's
+        /// usb_idle).
+        void reported() { REQUIRE(keys_sent(*this)); }
         /// (oodos#207) Terminal n shown, the switch done: none asked for (vt_req), terminal n the one shown, and the
         /// video card's lock (vd_lk), under which run.s's vt_go opens and shows it (TE_SHOW draws its cells), free.
         bool switched(unsigned n) const
@@ -113,6 +110,7 @@ namespace
         {
             command(*this, line);
             REQUIRE(prompt(*this));
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
         }
 
         /// Run until `ok()` holds, within `limit_ms`, COM1 taken in meanwhile.
@@ -188,6 +186,7 @@ TEST(two_shells_and_edit_each_keep_their_screen)
 
     m.chord({U_LALT}, 0x1B); // Alt+X: nothing changed, so EDIT ends
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.shown() == 1);
     CHECK(m.map() == K_H_TEXT + K_H_VT);
     m.to(1);
@@ -213,6 +212,7 @@ TEST(a_hidden_terminals_output_goes_to_its_own_cells_and_scrollback)
     const std::string one = m.text();
     REQUIRE(has(one, "NOSUCH1"));
     REQUIRE(screen_until(m, "lines B: done", 30000)); // (oodos#207: terminal 2's output, hidden, to its end)
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.text() == one);
     CHECK(one.find("BBBB") == std::string::npos);
 
@@ -248,12 +248,14 @@ TEST(keys_go_to_the_terminal_shown)
     screen_mark(m); // (terminal 1's output from here)
     m.type("abc");
     REQUIRE(screen_until(m, "abc"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     REQUIRE(m.last_row() == PROMPT + "abc");
     m.to(2);
     REQUIRE(m.wait([&] { return m.switched(2); }));
     screen_mark(m); // (terminal 2's)
     m.type("xyz");
     REQUIRE(screen_until(m, "xyz"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     REQUIRE(m.last_row() == PROMPT + "xyz");
     m.to(1);
     REQUIRE(m.wait([&] { return m.switched(1); }));
@@ -306,6 +308,7 @@ TEST(a_program_holding_the_display_keeps_it_through_ctrl_alt_f2)
     Screen m(PROGCARD);
     command(m, "VIDT draw");
     REQUIRE(screen_until(m, "vidt: filled"));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     const uint16_t map = m.map();
     m.to(2);
     REQUIRE(settle(m)); // (the switch asked for, and refused: VIDT waiting for a key)
@@ -355,6 +358,7 @@ TEST(alt_f4_in_edit_still_closes_edit)
     REQUIRE(settle(m)); // (EDIT up, waiting for a key)
     m.chord({U_LALT}, U_F4);
     REQUIRE(prompt(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(m.shown() == 1);
     CHECK(m.map() == K_H_TEXT + K_H_VT);
 }

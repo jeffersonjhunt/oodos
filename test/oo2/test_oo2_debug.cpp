@@ -92,7 +92,7 @@ namespace
         /// transmitters empty: the lines, which wait for COM1's own, all come, whenever the test looks.
         void settle()
         {
-            REQUIRE(run_until(*this, [&] { return quiet(rig) && lines_sent(); }, 30000));
+            REQUIRE(run_until(*this, [&] { return quiet(*this) && lines_sent(); }, 30000));
         }
         bool lines_sent() const
         {

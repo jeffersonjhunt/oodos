@@ -276,6 +276,7 @@ TEST(a_program_lists_the_modes_draws_at_800x600_changes_to_640x480_and_the_conso
     Apps m;
     command(m, "VIDT modes");
     REQUIRE(m.until("vidt: big\r\n"));
+    REQUIRE(settle(m)); // ((oodos#207) VIDT waiting for its key: then the screen read)
     const std::string before = console_text(m.rig); // ((2.13) the terminal's cells, the display held)
     CHECK(has(m.out, "vidt: mode 0 640x480")); // entry 0, the card's default; the others in the card's order
     const size_t big = m.out.find(" 800x600\r\n");
@@ -309,6 +310,7 @@ TEST(a_program_lists_the_modes_draws_at_800x600_changes_to_640x480_and_the_conso
     m.key_then("vidt: closed\r\n");
     REQUIRE(prompt(m));
     m.console_back();
+    REQUIRE(settle(m)); // ((oodos#207) then the card read)
     CHECK((m.card().peek(0x46) | m.card().peek(0x47) << 8) == 0); // SCREEN: the console's entry 0
     CHECK(m.rig.session().video_width() == 640);
     CHECK(m.rig.session().video_height() == 480);

@@ -159,43 +159,65 @@ namespace oodos_rig
     /// (oodos#207) The main screen's terminals' output as a stream, as COM1's is its bytes: each byte TERM.BIN's parser
     /// takes (term.s's t_do stores each one in t_ch, whoever sent it: a program's line, the kernel's own messages),
     /// kept for the terminal it went to (vt_at as it is stored: console.s sets it before each call of TERM.BIN's), in
-    /// the order the CPU stored them. Read from the bus as a logic analyser would (the test API's cycle observer), so
-    /// OODOS runs as it does without it, and what a test reads doesn't depend on when it looks: the screen's own
-    /// rows (console_text) are its picture of the same bytes, read once the output is complete. Empty again for each
-    /// machine built (a power cycle's).
+    /// the order the CPU stored them. A sixel image's data (ESC P ... q) isn't in it: TERM.BIN's image reader takes
+    /// those bytes, not the parser; a test of an image reads its pixels. Read from the bus as a logic analyser would
+    /// (the test API's cycle observer), so OODOS runs as it does without it, and what a test reads doesn't depend on
+    /// when it looks: the screen's own rows (console_text) are its picture of the same bytes, read once the output is
+    /// complete. Empty again for each machine built (a power cycle's).
+    ///
+    /// It also watches, the same way: kbd.s's kb_usb, the USB card's pass, from its entry to its return (usb_idle),
+    /// and the bytes the CPU took from COM1's receive FIFO (its RBR read with LCR's DLAB clear: com1_rx).
     struct TermStream : ooe::emu::MachineObserver
     {
         static constexpr unsigned VTS = 4; // kernel.inc's K_VTS: the main screen's terminals
         std::string term[VTS];
         uint32_t ch = 0, vt = 0; // t_ch's and vt_at's addresses
         const Rig *rig = nullptr;
-        /// (oodos#207) The USB card's handler (kbd.s's usb_irq, its JSR to kb_usb then RTL): set at its first opcode
-        /// fetched, cleared at its RTL's, so a test knows the card's last report has been read and acted on.
-        uint32_t usb_in = 0, usb_out = 0;
-        bool in_usb = false;
+        uint32_t kb_usb = 0; // kb_usb's address
+        bool in_usb = false; // in kb_usb: from its first opcode fetched to the fetch at its return address
+        uint32_t usb_ret = 0;
+        uint64_t com1_rx = 0; // COM1's received bytes the CPU took (RBR reads, DLAB clear)
+        static constexpr uint32_t COM1_RBR = 0xF86000; // backplane.inc's COM1 + UART_RBR
+        static constexpr uint16_t COM1_LCR = 0x6003;   // (its LCR, by peek_io: DLAB $80)
+        ReadCpu cpu;
 
         void on_cycle(const ooe::emu::BusCycle &c) override
         {
-            if (c.sync && !c.dma && !c.master)
+            if (c.dma || c.master)
+                return;
+            const uint32_t a = uint32_t{c.bank} << 16 | c.addr;
+            if (c.sync)
             {
-                const uint32_t a = uint32_t{c.bank} << 16 | c.addr;
-                if (a == usb_in)
+                if (a == kb_usb && !in_usb && cpu)
+                {
+                    // Its caller's return: the JSR's last byte's address, on the stack (bank 0), plus one.
+                    const uint16_t s = cpu().s;
+                    const uint16_t r = static_cast<uint16_t>(rig->peek_cpu(uint16_t(s + 1)) | rig->peek_cpu(uint16_t(s + 2)) << 8);
+                    usb_ret = (a & 0xFF0000) | static_cast<uint16_t>(r + 1);
                     in_usb = true;
-                else if (a == usb_out)
+                }
+                else if (in_usb && a == usb_ret)
                     in_usb = false;
             }
-            if (c.write && !c.dma && !c.master && (uint32_t{c.bank} << 16 | c.addr) == ch)
+            else if (c.write)
             {
-                const unsigned t = rig->peek_physical(vt);
-                if (t < VTS)
-                    term[t] += static_cast<char>(c.data);
+                if (a == ch)
+                {
+                    const unsigned t = rig->peek_physical(vt);
+                    if (t < VTS)
+                        term[t] += static_cast<char>(c.data);
+                }
             }
+            else if (a == COM1_RBR && !(rig->session().peek_io(COM1_LCR) & 0x80))
+                ++com1_rx;
         }
-        void attach(const ooe::emu::Decoder &, const std::string &, ReadCpu) override
+        void attach(const ooe::emu::Decoder &, const std::string &, ReadCpu read) override
         {
             for (std::string &t : term)
                 t.clear();
             in_usb = false;
+            com1_rx = 0;
+            cpu = std::move(read);
         }
         void detach() override {}
     };
@@ -239,10 +261,9 @@ namespace oodos_rig
             REQUIRE(vt.has_value());
             stream->ch = *ch;
             stream->vt = *vt;
-            const auto usb = rig.label_long("usb_irq");
+            const auto usb = rig.label_long("kb_usb");
             REQUIRE(usb.has_value());
-            stream->usb_in = *usb;
-            stream->usb_out = *usb + 3; // (after its JSR kb_usb: its RTL)
+            stream->kb_usb = *usb;
             stream->rig = &rig;
             rig.set_observer(stream.get());
         }
@@ -593,30 +614,52 @@ namespace oodos_rig
         return false;
     }
 
-    /// (oodos#207) Run until every key typed on the USB keyboard has been read by the kernel (`limit_ms` at most): the
-    /// card's queue empty, its interrupt not pending and its events taken, and its handler (usb_irq) not running:
-    /// the last report read and acted on (queued for the console, or taken by the console's own keys). Keys typed
-    /// ahead, there before what comes next.
+    /// (oodos#207) The USB keyboard and mouse idle: the card's queues empty (keys and buttons), its interrupt and its
+    /// DMA request not pending, and kbd.s's kb_usb, the kernel's pass over the card, not running (from its entry to
+    /// its return, whichever path called it: the card's interrupt, usb_irq, or the poll): the last report read and
+    /// acted on (queued for the console, or taken by a program's events).
+    inline bool usb_idle(const Boot &m)
+    {
+        const auto *usb = const_cast<Rig &>(m.rig).session().machine().find<ooe::emu::UsbCard>();
+        REQUIRE(usb != nullptr);
+        return usb->queued() == 0 && usb->buttons_queued() == 0 && !usb->irq() && !usb->drq() && !m.stream->in_usb;
+    }
+
+    /// (oodos#207) Run until every key typed on the USB keyboard has been read by the kernel (usb_idle, `limit_ms` at
+    /// most). Keys typed ahead, there before what comes next.
     inline bool keys_sent(Boot &m, unsigned limit_ms = 15000)
     {
-        auto *usb = m.rig.session().machine().find<ooe::emu::UsbCard>();
-        REQUIRE(usb != nullptr);
-        REQUIRE(m.rig.peek_physical(m.stream->usb_out) == 0x6B); // (RTL: usb_irq is its JSR and its return)
-        if (run_until(m, [&] { return usb->queued() == 0 && !usb->irq() && !usb->drq() && !m.stream->in_usb; }, limit_ms))
+        if (run_until(m, [&] { return usb_idle(m); }, limit_ms))
             return true;
         std::printf("  the USB keyboard's keys not all sent in %u ms\n", limit_ms);
         return false;
     }
 
-    /// (oodos#207) The machine quiet: every key typed on the USB keyboard reported (its card's queue empty) and read
-    /// (each terminal's key queue and input queue empty), nothing on the run queue and the CPU in the idle loop, and
+    /// (oodos#207) No one asleep on a device, a lock or the console (sched.s's k_nslp, a word a WQ_ tag). The tags a
+    /// sleeper may wait on and still be quiet (kernel.inc's WQ_): WQ_KEY 1, WQ_FG 2, WQ_TIME 3, WQ_INPUT 8, WQ_SIORX
+    /// 9, WQ_SIOTX 10, and WQ_KEYT's, 21 on; the rest (a file, the SD card, the console, COM1's output, the video,
+    /// sound, DMA and the cards' events, the locks) busy.
+    inline bool none_busy(const Rig &rig)
+    {
+        const auto k = rig.label_long("k_nslp");
+        REQUIRE(k.has_value());
+        static const unsigned busy[] = {4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
+        for (unsigned tag : busy)
+            if (rig.peek_physical(*k + tag * 2) | rig.peek_physical(*k + tag * 2 + 1))
+                return false;
+        return true;
+    }
+
+    /// (oodos#207) The machine quiet: every key typed on the USB keyboard reported and read (usb_idle; each
+    /// terminal's key queue and input queue empty), nothing on the run queue and the CPU in the idle loop, and
     /// no one asleep on a device, a lock or the console (only on a key, an input event, the foreground, a deadline or
     /// COM2): what the keys asked for done, the programs waiting for more. The stable end state a test of keys checks
     /// after, in place of a fixed time.
     /// With `deadlines`, a sleeper on a deadline (WQ_TIME: a program's TM_SLEEP, a time-out it waits out) is busy
     /// too: what the keys asked for done, the time-outs they started run out.
-    inline bool quiet(const Rig &rig, bool deadlines = false)
+    inline bool quiet(const Boot &m, bool deadlines = false)
     {
+        const Rig &rig = m.rig;
         constexpr unsigned TERMS = TermStream::VTS + 1; // kernel.inc's K_TERMS
         const auto at = [&](const char *name) {
             const auto a = rig.label_long(name);
@@ -624,8 +667,7 @@ namespace oodos_rig
             return *a;
         };
         const auto word = [&](uint32_t a) { return static_cast<unsigned>(rig.peek_physical(a) | rig.peek_physical(a + 1) << 8); };
-        const auto *usb = const_cast<Rig &>(rig).session().machine().find<ooe::emu::UsbCard>();
-        if (usb && usb->queued())
+        if (!usb_idle(m))
             return false;
         for (unsigned t = 0; t < TERMS; ++t)
             if (rig.peek_physical(at("kq_head") + t) != rig.peek_physical(at("kq_tail") + t))
@@ -639,18 +681,14 @@ namespace oodos_rig
         const uint32_t pc = uint32_t{r.pbr} << 16 | r.pc, idle = at("k_idle_loop");
         if (pc < idle || pc >= idle + 0x20) // (the loop: the queue looked at, WAI)
             return false;
-        // The tags a sleeper may wait on, quiet (kernel.inc's WQ_): WQ_KEY 1, WQ_FG 2, WQ_TIME 3, WQ_INPUT 8, WQ_SIORX
-        // 9, WQ_SIOTX 10, and WQ_KEYT's, 21 on; the rest (the SD card, DMA, the cards' events, the locks) busy.
-        static const unsigned busy[] = {4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
-        for (unsigned tag : busy)
-            if (word(at("k_nslp") + tag * 2))
-                return false;
+        if (!none_busy(rig))
+            return false;
         return !deadlines || !word(at("k_nslp") + 3 * 2); // (WQ_TIME)
     }
     /// (oodos#207) Run until quiet() (`limit_ms` of the machine's time at most), what came taken meanwhile.
     inline bool settle(Boot &m, unsigned limit_ms = 15000, bool deadlines = false)
     {
-        if (run_until(m, [&] { return quiet(m.rig, deadlines); }, limit_ms))
+        if (run_until(m, [&] { return quiet(m, deadlines); }, limit_ms))
             return true;
         std::printf("  the machine not quiet in %u ms\n", limit_ms);
         return false;
@@ -722,5 +760,41 @@ namespace oodos_rig
         const uint32_t size = m.word(*k); // (PR_LEN)
         REQUIRE(size != 0);
         return *k + (id - 1) * size;
+    }
+
+    /// (oodos#207) The record of the live program named `name` (its record's PR_NAME, 0-padded; a live state: not
+    /// free, not ended), or 0 if there is none.
+    inline uint32_t program(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_STATE = 3, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5; // kernel.inc's
+        for (unsigned id = 1; id <= 32; ++id)
+        {
+            const uint32_t r = record(m, id);
+            const unsigned st = m.rig.peek_physical(r + PR_STATE);
+            std::string n;
+            for (unsigned i = 0; i < name.size(); ++i)
+                n += static_cast<char>(m.rig.peek_physical(r + PR_NAME + i));
+            if (st != PS_FREE && st != PS_ZOMBIE && n == name)
+                return r;
+        }
+        return 0;
+    }
+    /// (oodos#207) The bank of the code of the live program named `name` (its record's PR_ENTRY, kernel.inc's): where
+    /// the CPU is while it runs its own code. (Its data, and so the addresses it says, may be in another bank.)
+    inline uint8_t code_bank(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_ENTRY = 20; // kernel.inc's
+        const uint32_t r = program(m, name);
+        if (!r)
+            std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(r != 0);
+        return m.rig.peek_physical(r + PR_ENTRY + 2);
+    }
+    /// (oodos#207) The live program named `name` asleep on the WQ_ tag `tag` (its PR_STATE PS_SLEEP, its PR_WAITQ).
+    inline bool asleep_on(const Boot &m, const std::string &name, unsigned tag)
+    {
+        constexpr unsigned PR_STATE = 3, PR_WAITQ = 58, PS_SLEEP = 4; // kernel.inc's
+        const uint32_t r = program(m, name);
+        return r && m.rig.peek_physical(r + PR_STATE) == PS_SLEEP && m.word(r + PR_WAITQ) == tag;
     }
 } // namespace oodos_rig

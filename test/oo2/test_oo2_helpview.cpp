@@ -197,13 +197,11 @@ namespace
             return got == c;
         }
 
-        /// (oodos#207) Until what the keyboard and the mouse sent has been read and acted on: the USB card holding
-        /// nothing back (keys, button states, an interrupt not yet taken) and the machine quiet (kernel_rig.h's
-        /// quiet(): HELP waiting for its next event). In place of a fixed time after each key.
+        /// (oodos#207) Until what the keyboard and the mouse sent has been read and acted on: the machine quiet
+        /// (kernel_rig.h's quiet(), its usb_idle the USB card's side: HELP waiting for its next event). In place of a fixed time after each key.
         bool calm(unsigned limit_ms = 15000)
         {
-            ooe::emu::UsbCard &u = usb();
-            if (run_until(*this, [&] { return !u.queued() && !u.buttons_queued() && !u.irq() && quiet(rig); }, limit_ms))
+            if (run_until(*this, [&] { return quiet(*this); }, limit_ms))
                 return true;
             std::printf("  the machine not quiet in %u ms\n", limit_ms);
             return false;
@@ -787,6 +785,7 @@ TEST(edit_and_help_fill_the_terminal_at_its_size_and_follow_a_change_of_font)
     command(m, "FONT Gohufont 6x11");
     REQUIRE(prompt(m));
     m.start("HELP DIR", "DIR");
+    REQUIRE(m.calm()); // ((oodos#207) then the card read)
     CHECK(m.cols() == 106);
     CHECK(m.rows() == 43);
     CHECK(m.row_has(42, "Tab Link"));

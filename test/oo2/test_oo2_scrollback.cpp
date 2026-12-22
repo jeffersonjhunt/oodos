@@ -92,9 +92,7 @@ namespace
                 REQUIRE(a.has_value());
                 return *a;
             };
-            const auto *usb = const_cast<Rig &>(rig).session().machine().find<ooe::emu::UsbCard>();
-            REQUIRE(usb != nullptr);
-            return usb->queued() == 0 && !usb->irq() && word(at("sb_req")) == 0 &&
+            return usb_idle(*this) && word(at("sb_req")) == 0 &&
                    rig.peek_physical(at("sb_end")) == 0 && word(at("cl_own")) == 0 &&
                    rig.peek_physical(at("kq_head")) == rig.peek_physical(at("kq_tail"));
         }
@@ -220,6 +218,7 @@ namespace
         {
             command(*this, line);
             REQUIRE(prompt(*this));
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
             frames();
         }
     };

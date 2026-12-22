@@ -100,6 +100,7 @@ namespace
         std::string wait(unsigned limit_ms = 15000)
         {
             const std::string o = screen_prompt(*this, limit_ms);
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
             screen = rig.screen_text();
             REQUIRE(!o.empty());
             return o;
@@ -299,8 +300,7 @@ TEST(a_job_whose_input_is_a_file_or_that_only_looks_for_a_key_isnt_parked)
     REQUIRE(m.said("letter R: done\r\n") || m.until("letter R: done\r\n"));
     CHECK(has(m.out, "letter R: key q\r\n"));
     // ((oodos#207) its end, past its last line: its record a zombie, or collected.)
-    for (unsigned t = 0; t < 2000 && m.state(3) != PS_ZOMBIE && m.state(3) != PS_FREE; ++t)
-        m.rig.run_for(ms(1));
+    REQUIRE(run_until(m, [&] { return m.state(3) == PS_ZOMBIE || m.state(3) == PS_FREE; }, 2000));
     m.usb("");
     m.usb("");
     // KEYS polls CON_STATUS for ever: it runs on, told there is no key.

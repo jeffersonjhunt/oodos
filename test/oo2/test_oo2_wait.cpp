@@ -1291,6 +1291,13 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
         CHECK(v.find(l) != std::string::npos);
     CHECK(count_of(v, "cw V: vfl e=0 kb=300 ") == 2);
     CHECK(v.find("CARDW: ") == std::string::npos);
+    // And in the terminal's cells, once all is done (settle): written there while CARDW held the display.
+    REQUIRE(settle(m));
+    const std::string cells = console_text(m.rig);
+    for (const char *l : {"cw V: mk e=0", "cw V: vopen e=0", "cw V: vsync e=0 n=60", "cw V: vclose e=0"})
+        CHECK(cells.find(l) != std::string::npos);
+    CHECK(count_of(cells, "cw V: vfl e=0 kb=300 ") == 2);
+    CHECK(cells.find("CARDW: ") == std::string::npos);
     for (const char *l : {"cw S: mk e=0", "cw S: sopen e=0", "cw S: sclose e=0"})
         CHECK(o.find(l) != std::string::npos);
     CHECK(count_of(o, "cw S: sfl e=0 kb=128 ") == 2);

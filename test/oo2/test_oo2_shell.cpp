@@ -115,6 +115,7 @@ namespace
             marked = true;
             REQUIRE(rig.type_usb(line + "\r"));
             const std::string o = wait(prompt, limit_ms);
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
             screen = rig.screen_text();
             return o;
         }
@@ -213,6 +214,7 @@ namespace
             fresh();
             REQUIRE(rig.type_usb(line + "\r"));
             const std::string o = wait(ROOT, 10000);
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
             std::string bare = ROOT;
             bare.erase(bare.find_last_not_of(' ') + 1);
             const auto rows = screen_rows(rig);
@@ -231,6 +233,7 @@ namespace
                 screen_mark(*this);
             REQUIRE(rig.type_usb("\r"));
             const std::string o = wait(ROOT, 30000);
+            REQUIRE(settle(*this)); // ((oodos#207) the output complete and the machine quiet: then the screen read)
             screen = rig.screen_text();
             return o;
         }
@@ -295,6 +298,7 @@ TEST(the_kernel_mounts_system_oof_runs_startup_and_comes_to_the_prompt)
     CHECK(m.kernel().find("OODOS: no shell") == std::string::npos);
     // ((2.13, oodos#95) Startup is the main screen's shell's: what it says, on the screen, not on COM1.)
     REQUIRE(screen_ready(m));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     m.screen = m.rig.screen_text();
     CHECK(in_order(m.screen, {"APPS: mounted (APPS.OOF)\n", "Startup ran\n"}));
     CHECK(m.kernel().find("Startup ran") == std::string::npos);
@@ -322,6 +326,7 @@ TEST(no_system_oof_is_said_and_the_kernels_console_waits_for_return)
     const std::string why = "OODOS: no SYSTEM.OOF on the card: no system volume and no shell; error 4\r\n";
     const std::string console = "OODOS: no shell. Return tries again, ^T gives the status, Break twice the monitor.\r\n";
     REQUIRE(m.until(console));
+    REQUIRE(settle(m)); // ((oodos#207) then the screen read)
     CHECK(in_order(m.kernel(), {"Files: OOFS.BIN", why, console}));
     CHECK(m.rig.screen_text().find("OODOS: no SYSTEM.OOF on the card") != std::string::npos);
     // Return tries again; ^T still gives the status there.
@@ -614,9 +619,11 @@ TEST(break_in_a_program_ends_it_and_throws_away_the_keys_typed_ahead)
     Shell m;
     // ((2.13, oodos#95) the main screen's: Break is its USB keyboard's, and so are the keys typed ahead.)
     m.typed("ASM s\r");
-    REQUIRE(screen_until(m, "asm: far 2 two", 10000)); // spinning in its own code
+    REQUIRE(screen_until(m, "asm: far 2 two", 10000));
     m.typed("ECHO typed ahead\r");
-    REQUIRE(keys_sent(m)); // ((oodos#207) the keys typed ahead all reported before Break)
+    REQUIRE(keys_sent(m)); // ((oodos#207) the keys typed ahead all read before Break)
+    const uint8_t code = code_bank(m, "ASM"); // ((oodos#207) spinning in its own code when Break comes)
+    REQUIRE(run_until(m, [&] { return m.rig.regs816().pbr == code; }, 5000));
     m.press_break();
     std::string o = m.wait(ROOT, 10000);
     CHECK(has(o, "ASM: ended by Break\r\n"));

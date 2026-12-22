@@ -133,26 +133,6 @@ namespace
         }
     };
 
-    /// (oodos#207) The bank of the code of the live program named `name` (its record's PR_ENTRY, kernel.inc's): where
-    /// the CPU is while it runs its own code. (Its data, and so the addresses it says, may be in another bank.)
-    uint8_t code_bank(const Boot &m, const std::string &name)
-    {
-        constexpr unsigned PR_STATE = 3, PR_ENTRY = 20, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5;
-        for (unsigned id = 1; id <= 32; ++id)
-        {
-            const uint32_t r = record(m, id);
-            const unsigned st = m.rig.peek_physical(r + PR_STATE);
-            std::string n;
-            for (unsigned i = 0; i < name.size(); ++i)
-                n += static_cast<char>(m.rig.peek_physical(r + PR_NAME + i));
-            if (st != PS_FREE && st != PS_ZOMBIE && n == name)
-                return m.rig.peek_physical(r + PR_ENTRY + 2);
-        }
-        std::printf("  no live program %s\n", name.c_str());
-        REQUIRE(false);
-        return 0;
-    }
-
     /// The kit booted with the logging card to the shell's prompt, BLKT started, the calls made through it.
     struct Blk : Card, Boot
     {
@@ -201,9 +181,8 @@ namespace
                               5000));
             // (oodos#207, a test-method change) The card's copy only once the kernel's cache holds no unwritten
             // sector: what the boot and the load left dirty (OOFS's access dates, which follow the clock) written by
-            // a FLUSH first, so the copy is the card as written whatever the date.
-            if (dirty() != 0)
-                REQUIRE(ok(call(FLUSH, 0), "flush before the copy"));
+            // a FLUSH first, always, so the copy is the card as written whatever the date.
+            REQUIRE(ok(call(FLUSH, 0), "flush before the copy"));
             REQUIRE(dirty() == 0);
             media->log.clear();
             image = media->bytes(); // the card as the boot and the shell left it (SYSTEM.OOF mounted, synced)
