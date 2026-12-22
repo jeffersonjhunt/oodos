@@ -485,9 +485,19 @@ void BuildFileName(char *path, const char *fn, const char *ext)
 	strcat(cp, ext);
 }
 
+#ifdef OODOS2
+/* (OODOS 2.15, oodos#213) beside argv[0], a full path of up to 511
+   characters; one buffer, kept out of the stack */
+static char cfgpath[DFP_PATHMAX];
+#endif
+
 FILE *OpenConfig(char *mode)
 {
+#ifdef OODOS2
+	char *path = cfgpath;
+#else
 	char path[64];
+#endif
 	BuildFileName(path, DFlatApplication, ".cfg");
 	return fopen(path, mode);
 }
@@ -506,7 +516,11 @@ BOOL LoadConfig(void)
  		       	fclose(fp);
         	}
         	else	{
+#ifdef OODOS2
+				char *path = cfgpath;
+#else
 				char path[64];
+#endif
 				BuildFileName(path, DFlatApplication, ".cfg");
 	        	fclose(fp);
 				unlink(path);

@@ -22,7 +22,11 @@ FILE *OpenHelpFile(const char *fn, const char *md)
 {
     char *cp;
     int treect, i;
+#ifdef OODOS2
+    static char helpname[DFP_PATHMAX];  /* (oodos#213) beside argv[0], up to 511 characters */
+#else
     char helpname[65];
+#endif
 
     /* -------- get the name of the help file ---------- */
     BuildFileName(helpname, fn, ".hlp");

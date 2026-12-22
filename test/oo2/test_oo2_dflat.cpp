@@ -1302,6 +1302,59 @@ TEST(edit_saves_its_options_in_its_bundle_and_reads_them_back_next_time)
     REQUIRE(prompt(m));
 }
 
+/// Options, Insert (overtype), then Options, Save options, and EDIT ended, the shell's prompt (`at`) again: Edit.cfg
+/// written in the bundle EDIT took as its own.
+static void edit_saves_overtype(Demo &m, unsigned status, const std::string &at)
+{
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_I);
+    REQUIRE(m.row_has(status, "OVER"));
+    m.alt(U_O);
+    m.find("Save options", 3);
+    m.key(U_S);
+    REQUIRE(m.gone("Save options", 3));
+    m.alt(U_X);
+    REQUIRE(!screen_prompt(m, 30000, at).empty());
+}
+
+// (OODOS 2.15, oodos#213) EDIT's bundle is the one it was run from, by argv[0] (PROC_PATH: a bundle's COMMAND.816),
+// wherever the current folder is. Guards EDIT guessing it (the current folder's EDIT.APP, else the system's), which goes
+// wrong both ways: the system's EDIT run by its path from a folder holding another EDIT.APP, and a copy run by its path
+// from a folder holding none.
+TEST(edit_finds_its_own_bundle_when_run_by_a_path_from_another_folder)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    const std::string DOCS = "SYSTEM:/Docs> ";
+    command(m, "COPY SYSTEM:/System/Commands/EDIT.APP SYSTEM:/Docs/EDIT.APP");
+    REQUIRE(prompt(m));
+    command(m, "CD SYSTEM:/Docs");
+    REQUIRE(!screen_prompt(m, 30000, DOCS).empty());
+
+    // The system's EDIT by its full path, from Docs, which holds the copy: its options saved in the system's bundle.
+    edit_up(m, "SYSTEM:/System/Commands/EDIT.APP hello.txt", first, status, "Hello from the OO-2.");
+    REQUIRE(m.row_has(status, "INS"));
+    edit_saves_overtype(m, status, DOCS);
+    CHECK(!m.system_file("System/Commands/EDIT.APP/Edit.cfg").empty());
+    CHECK(m.system_file("Docs/EDIT.APP/Edit.cfg").empty());
+
+    // The copy by its path, from the root, which holds no EDIT.APP: its own bundle, with no Edit.cfg (insert, not the
+    // system's overtype), its own help, and its options saved there.
+    command(m, "CD SYSTEM:/");
+    REQUIRE(prompt(m));
+    edit_up(m, "Docs/EDIT.APP Docs/hello.txt", first, status, "Hello from the OO-2.");
+    CHECK(m.row_has(status, "INS"));
+    m.alt(U_H);
+    m.find("About...");
+    m.key(U_H);
+    const unsigned help = m.find("Help for Help");
+    CHECK(m.find("There are three ways to get into the Help system:", help) > help);
+    m.key(U_ESC);
+    edit_saves_overtype(m, status, PROMPT);
+    CHECK(!m.system_file("Docs/EDIT.APP/Edit.cfg").empty());
+}
+
 // ---- (OODOS 2.9, the font manager's milestone 3) the screen's font: Options, Display's Font list, OPTIONS.TXT ----
 
 /// A PSF2 file of the card's fonts (the build's) as a text layer's font: 256 glyphs of 16 bytes.
