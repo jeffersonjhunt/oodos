@@ -253,6 +253,20 @@ namespace oodos_test
                     str_end();
                 return;
             case St::csi:
+                // (oodos#214) A sequence cut off, as a program ended in the middle of one leaves it: ESC drops it and
+                // starts a new escape, CAN and SUB drop it and go back to text, as a real terminal (a VT500-series
+                // parser, xterm's) does. So the kernel's reset after such a program (termc1.s's s_reset) is read
+                // whole, not taken as the cut sequence's end.
+                if (b == 0x1B)
+                {
+                    st = St::esc;
+                    return;
+                }
+                if (b == 0x18 || b == 0x1A)
+                {
+                    st = St::ground;
+                    return;
+                }
                 if (b >= 0x40 && b <= 0x7E)
                 {
                     st = St::ground;
