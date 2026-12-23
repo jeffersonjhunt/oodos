@@ -6,8 +6,9 @@
  * The value is split at each ';'; the spaces at either end of an entry are dropped, and an empty entry is passed over
  * by its reader. An entry names a folder, as any path does, read when it is used: so a relative one (`.`, `BIN`,
  * `../BIN`, `/BIN`, `TOOLS:BIN`) is read from the current folder at that moment. `.` joined with a name is the bare
- * name. An entry too long for a path with the name and `.APP` is never cut short: the join refuses it. The value is
- * read in place, never copied: the shell holds nothing of it between commands. */
+ * name. A path the join builds may be as long as OODOS's own, 511 characters (PATH_BUF); an entry too long for one
+ * with the name and `.APP` is never cut short: the join refuses it. The value is read in place, never copied: the
+ * shell holds nothing of it between commands. */
 #include <string.h>
 #include "cmd.h"
 
@@ -67,13 +68,13 @@ int path_join(char *d, const char *s, unsigned m, const char *name, const char *
 
     if (m == 1 && s[0] == '.')
         m = 0;                              /* the current folder: the bare name */
-    if (m + 1 + k + 4 >= SH_PATH)           /* with a '/' and ".APP": too long, never cut short */
+    n = m + (m && s[m - 1] != '/' && s[m - 1] != ':');     /* the entry and its '/', if it needs one */
+    if (n + k + 4 >= PATH_BUF)              /* with ".APP": too long, never cut short */
         return 0;
     memcpy(d, s, m);
-    n = m;
-    if (m && s[m - 1] != '/' && s[m - 1] != ':')
-        d[n++] = '/';
+    if (n > m)
+        d[m] = '/';
     memcpy(d + n, name, k);
-    scpy(d + n + k, tail, SH_PATH - n - k);
+    scpy(d + n + k, tail, PATH_BUF - n - k);
     return 1;
 }

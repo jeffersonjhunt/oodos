@@ -713,10 +713,11 @@ HELP book/word [-T]
 
 The help is in **books**, each a `.HLP` file: the system's, `SYSTEM:/System/Help/OODOS.HLP`, made from this book's
 chapters 1-4 when the card is made, so the two never differ; any other `.HLP` in `SYSTEM:/System/Help`; and each
-bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in the folders
-`PATH` names, in its order, where the shell finds programs (from OODOS 2.15; on the card, the current folder and
-`SYSTEM:/System/Commands`: [chapter 2](02-volumes-and-programs.md#path)). A folder named twice is read once, and so is
-the current folder when `PATH` names it in full as well as by `.`. HELP looks for them each time it runs.
+bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in the folders `PATH`
+names, in its order, where the shell finds programs (from OODOS 2.15; on the card, the current folder and
+`SYSTEM:/System/Commands`: [chapter 2](02-volumes-and-programs.md#path)). An entry written twice is read once, and so is
+`.` when `PATH` also writes the current folder in full; one folder written two ways (`BIN` and `APPS:/BIN`) is read for
+each. HELP looks for them each time it runs.
 
 `HELP` alone shows the index of every book. `HELP word` shows the page the word finds, in any book, in either case: a
 command's name (`HELP DIR`), a topic's (`HELP PATTERNS`, `HELP REDIRECTION`), a Basic keyword (`HELP PRINT`), or a
@@ -1653,8 +1654,9 @@ WHICH
 #### Output
 
 `WHICH NAME` says what the shell would run for `NAME`, by the shell's own search
-([chapter 2](02-volumes-and-programs.md#path)), so the two always agree: `NAME: built in` for a built-in; the
-program's path, in full, for a program (a bundle as the bundle, `EDIT.APP`), its name as the volume keeps it, and a
+([chapter 2](02-volumes-and-programs.md#path)), so the two always agree: `NAME: built in` for a built-in;
+`NAME:: a change of volume` for a volume's name alone (`WHICH APPS:`), which the shell takes as a change to that volume;
+the program's path, in full, for a program (a bundle as the bundle, `EDIT.APP`), its name as the volume keeps it, and a
 path found through a relative entry of `PATH` from the root, its `.` and `..` worked out; or, when there is none, the
 line the shell would say.
 
@@ -1665,8 +1667,10 @@ does: `(empty)`, `(not found)` (a folder that isn't there, or a volume that isn'
 
 #### Errors
 
-`NAME: no such command or program`, with ` (PATH is empty)` or ` (SYSTEM: isn't mounted)` when that is why, as the
-shell says it; `WHICH: one name, or none` (more than one word); `WHICH: not enough memory`.
+`NAME: no such command or program`, with ` (PATH is empty)` or ` (SYSTEM: isn't mounted)` when that is why, as the shell
+says it, and `NAME: not enough memory` when there was no room to read `PATH`, as the shell says that too;
+`WHICH: one name, or none` (more than one word); `WHICH: not enough memory` (no room for WHICH's own work, or, for
+`WHICH` alone, to read `PATH`).
 
 #### Since
 

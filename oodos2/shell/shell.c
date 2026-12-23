@@ -134,7 +134,6 @@ static void sys_again(void)
 /* ---- the prompt and the line editor ---- */
 
 static char line[SH_LINE + 1];
-char *const sh_scratch = line;              /* (OOShell 22) WHICH's path in full: line is free while a command runs */
 static char cwd[SH_PATH];
 #define HIST 10u
 static char hist[HIST][SH_LINE + 1];
@@ -652,7 +651,7 @@ static void remember(void)
 /* ---- programs ---- */
 
 static struct fs_info fi;
-char ppath[SH_PATH];
+char ppath[PATH_BUF];
 unsigned sh_miss;
 
 /* 1 if ppath is a program to run: a bundle, or a file named .816 or of type X816 (the loader trusts the header:
@@ -705,9 +704,9 @@ int sh_find(const char *name)
     for (p = name; *p; p++)
         if (*p == ':' || *p == '/') {
             for (t = 0; t < 3; t++)
-                if (slen(name) + slen(tails[t]) < SH_PATH) {   /* (never cut short) */
-                    scpy(ppath, name, SH_PATH);
-                    scat(ppath, tails[t], SH_PATH);
+                if (slen(name) + slen(tails[t]) < PATH_BUF) {  /* (never cut short) */
+                    scpy(ppath, name, PATH_BUF);
+                    scat(ppath, tails[t], PATH_BUF);
                     if (runnable())
                         return 1;
                 }

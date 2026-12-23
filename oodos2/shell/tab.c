@@ -121,22 +121,24 @@ static void scan(const char *path, int how)
     fs_close(h);
 }
 
-/* (OOShell 22) The programs in each of PATH's folders, in order: a relative one's from the current folder. */
+/* (OOShell 22) The programs in each of PATH's folders, in order: a relative one's from the current folder. Each entry
+ * is read where it is, in PATH's own block, 0-ended there (what follows it is read already), so that an entry as long
+ * as a path may be (PATH_BUF) needs no copy. */
 static void path_scan(void)
 {
-    char *b;
+    char *b, *d;
     const char *v, *s;
     unsigned n, e;
 
     b = path_get(&e);
     for (v = b; path_next(&v, &s, &n); ) {
-        if (!n || n >= SH_PATH)
+        if (!n)
             continue;
-        memcpy(dir, s, n);
-        if (n > 1 && dir[n - 1] == '/' && dir[n - 2] != ':' && dir[n - 2] != '/')
+        d = (char *)s;
+        if (n > 1 && d[n - 1] == '/' && d[n - 2] != ':' && d[n - 2] != '/')
             n--;                            /* (a folder named with a '/' at its end: as below) */
-        dir[n] = 0;
-        scan(dir, 1);
+        d[n] = 0;
+        scan(d, 1);
     }
     if (b)
         mem_free(b);

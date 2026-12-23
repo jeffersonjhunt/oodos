@@ -472,8 +472,9 @@ TEST(a_child_gets_a_copy_of_its_parent_s_environment_and_changes_only_its_own)
     Apps m;
     // The parent sets X and Path; its child (PROC_RUN) sees them, sets X and Y, and starts a grandchild (PROC_START),
     // which sees the child's; back in the parent, X is its own and Y isn't set; a name is the same name in any case
-    // and keeps its first case and place; and the shell, the parent's parent, has none of them. (oodos#214) Each
-    // script first removes its own copy of the card's PATH, so it starts from an empty environment.
+    // and keeps its first case and place; and the shell, the parent's parent, has none of them: its only variable is
+    // the card's PATH. (oodos#214) Each script first removes its own copy of the card's PATH, so it starts from an
+    // empty environment.
     const std::string o = at_prompt(m, "ENVT |unset PATH|set X=1|set Path=a|run SYSTEM:/Tools/ENVT.816 !get X!get PATH!set X=2!"
                                        "set Y=3!start SYSTEM:/Tools/ENVT.816 ,get X,get Y|get X|get Y|set PATH=b|list");
     CHECK(in_order(o, {"envt: unset PATH error 0", "envt: set X error 0", "envt: set Path error 0",
@@ -483,7 +484,9 @@ TEST(a_child_gets_a_copy_of_its_parent_s_environment_and_changes_only_its_own)
                        "envt: get X=1", "envt: get Y error 4", "envt: set PATH error 0",
                        "envt: var X=1", "envt: var Path=b", "envt: list 11"}));
     CHECK(vars(o) == std::vector<std::string>({"envt: var X=1", "envt: var Path=b"}));
-    CHECK(has(at_prompt(m, "ENVT |unset PATH|list"), "envt: list 0"));
+    // The shell's own, listed as a child of it gets it, unchanged: the card's PATH alone (a child's PATH set in it, or
+    // anything else, would show).
+    CHECK(vars(at_prompt(m, "ENVT |list")) == std::vector<std::string>({"envt: var PATH=.;SYSTEM:/System/Commands"}));
     CHECK(m.none_held());
 }
 

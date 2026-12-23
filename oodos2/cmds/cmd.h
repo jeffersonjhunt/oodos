@@ -10,6 +10,8 @@
 
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path built, its 0 included */
+#define PATH_BUF        512u    /* (OOShell 22) a path the PATH search builds, its 0 included: OODOS's own limit, 511
+                                   characters (fs.c's PATH_MAX_); the shell's search, WHICH, Tab and HELP use it */
 
 /* ---- output: a buffer, written by CON_WRITE when full, at a line's end, or before a wait ---- */
 void out(const char *s);
@@ -46,7 +48,7 @@ int path_next(const char **p, const char **s, unsigned *n);     /* the entry at 
                                    out: its first character in *s and its length in *n (0: an empty one), and *p past
                                    it (0 after the last); 1, or 0 with none left (p 0: none at all) */
 int path_empty(const char *v);  /* 1 if the value v (0: not set) has no entry that isn't empty */
-int path_join(char *d, const char *s, unsigned n, const char *name, const char *tail);  /* into d (SH_PATH bytes) the
+int path_join(char *d, const char *s, unsigned n, const char *name, const char *tail);  /* into d (PATH_BUF bytes) the
                                    entry (s, n), a '/' unless it ends in '/' or ':', the name and tail (".": the bare
                                    name): 1, or 0 if it wouldn't fit with ".APP" as the tail (never cut short) */
 

@@ -650,11 +650,13 @@ static int c_reboot(char *a)
 
 /* ---- WHICH (OOShell 22, OODOS 2.15, oodos issue 214; the design, the oocs wiki's "oodos-path", section 5) ----
  * WHICH NAME: what the shell runs for NAME, by its own search (shell.c's sh_find), so it can't say otherwise: "NAME:
- * built in"; the program's path, in full (a relative entry's read from the current folder, its "." and ".." folded),
- * its name as the volume keeps it; or the shell's own line for a name it doesn't find. WHICH alone: PATH's entries in
- * order, one a line, each with " is " and the folder it names now when that isn't its text, and why it is passed
- * over: (empty), (not found), (not a folder) or (too long); "PATH is empty" when it has no entry that isn't. */
-#define full sh_scratch                      /* (the line editor's line: free while a command runs) */
+ * built in"; "NAME:: a change of volume" for a volume's name alone; the program's path, in full (a relative entry's
+ * read from the current folder, its "." and ".." folded), its name as the volume keeps it; or the shell's own line for
+ * a name it doesn't find. WHICH alone: PATH's entries in order, one a line, each with " is " and the folder it names
+ * now when that isn't its text, and why it is passed over: (empty), (not found), (not a folder) or (too long); "PATH
+ * is empty" when it has no entry that isn't. */
+static char *full, *here;                   /* PATH_BUF bytes each, of a block WHICH takes while it runs: the path in
+                                               full, and the current folder */
 
 /* The volume's part of the path p (its name and ':'), its length; 0 if p has none. */
 static unsigned vol_part(const char *p)
@@ -679,23 +681,23 @@ static int in_full(const char *p)
     unsigned n, v = vol_part(p), k, i;
     const char *c, *e;
 
-    if (proc_cwd(buf, SH_PATH, &n))
+    if (proc_cwd(here, PATH_BUF, &n))
         return 0;
-    k = vol_part(buf);
+    k = vol_part(here);
     if (!v && p[0] == '/') {                /* /a: from the current volume's root */
-        memcpy(full, buf, k);
+        memcpy(full, here, k);
         full[k] = 0;
     } else if (v) {                         /* NAME:/a, or NAME:a on another volume: from NAME:'s root; NAME:a on */
-        for (i = 0; i < v && v == k && up(p[i]) == up(buf[i]); i++)  /* the current one: its current folder */
+        for (i = 0; i < v && v == k && up(p[i]) == up(here[i]); i++) /* the current one: its current folder */
             ;
         if (p[v] != '/' && i == v)
-            scpy(full, buf, SH_PATH);
+            scpy(full, here, PATH_BUF);
         else {
             memcpy(full, p, v);
             full[v] = 0;
         }
     } else
-        scpy(full, buf, SH_PATH);       /* a: from the current folder */
+        scpy(full, here, PATH_BUF);         /* a: from the current folder */
     for (c = p + v; ; c = e + 1) {
         for (e = c; *e && *e != '/'; e++)
             ;
@@ -713,7 +715,7 @@ static int in_full(const char *p)
         } else if (e > c && !(e - c == 1 && *c == '.')) {
             if (full[n - 1] != '/')
                 full[n++] = '/';
-            if (n + (unsigned)(e - c) >= SH_PATH)
+            if (n + (unsigned)(e - c) >= PATH_BUF)
                 return 0;
             memcpy(full + n, c, (unsigned)(e - c));
             full[n + (unsigned)(e - c)] = 0;
@@ -727,6 +729,7 @@ static int c_which(char *a)
 {
     const char *w = word(&a), *v, *s, *b;
     char *pv;
+    void *m;
     unsigned i, n, e;
 
     if (*a) {
@@ -741,51 +744,65 @@ static int c_which(char *a)
                 outnl();
                 return 0;
             }
-        if (!sh_find(w)) {
-            sh_notfound(w);
+        i = slen(w);
+        if (i > 1 && w[i - 1] == ':') {    /* a volume's name alone: the shell changes to it (shell.c's command) */
+            out(w);
+            out(": a change of volume");
+            outnl();
             return 0;
         }
-        for (n = slen(ppath); n && ppath[n - 1] != '/' && ppath[n - 1] != ':'; n--)
-            ;
-        scpy(ppath + n, sh_found(), SH_PATH - n);   /* its name as the volume keeps it */
-        out(in_full(ppath) ? full : ppath);
-        outnl();
-        return 0;
     }
-    if ((pv = path_get(&e)) == 0 && e) {
+    if ((e = mem_alloc(2 * PATH_BUF / MEM_PAGE, 0, 0, &m)) != 0) {
         say_err("WHICH", 0, e);
         return 0;
     }
-    if (path_empty(pv)) {
-        out("PATH is empty");
-        outnl();
-    } else
-        for (v = pv; path_next(&v, &s, &n); outnl()) {
-            if (!n) {
-                out("(empty)");
-                continue;
-            }
-            for (i = 0; i < n; i++)
-                outc(s[i]);
-            if (n + 6 >= SH_PATH) {         /* (path.c's path_join: no name fits with it) */
-                out(" (too long)");
-                continue;
-            }
-            memcpy(ppath, s, n);
-            ppath[n] = 0;
-            if (n > 1 && ppath[n - 1] == '/' && ppath[n - 2] != ':' && ppath[n - 2] != '/')
-                ppath[n - 1] = 0;           /* (a folder named with a '/' at its end, as Tab lists one) */
-            if (in_full(ppath) && !same(full, ppath)) {
-                out(" is ");
-                out(full);
-            }
-            e = sh_folder(ppath);
-            if (e == E_NOTDIR)
-                out(" (not a folder)");
-            else if (e)
-                out(" (not found)");
+    full = (char *)m;
+    here = full + PATH_BUF;
+    if (*w) {
+        if (!sh_find(w))
+            sh_notfound(w);
+        else {
+            for (n = slen(ppath); n && ppath[n - 1] != '/' && ppath[n - 1] != ':'; n--)
+                ;
+            scpy(ppath + n, sh_found(), PATH_BUF - n);  /* its name as the volume keeps it */
+            out(in_full(ppath) ? full : ppath);
+            outnl();
         }
-    if (pv)
-        mem_free(pv);
+    } else if ((pv = path_get(&e)) == 0 && e)
+        say_err("WHICH", 0, e);
+    else {
+        if (path_empty(pv)) {
+            out("PATH is empty");
+            outnl();
+        } else
+            for (v = pv; path_next(&v, &s, &n); outnl()) {
+                if (!n) {
+                    out("(empty)");
+                    continue;
+                }
+                for (i = 0; i < n; i++)
+                    outc(s[i]);
+                if (n + 6 >= PATH_BUF) {    /* (path.c's path_join: no name fits with it) */
+                    out(" (too long)");
+                    continue;
+                }
+                memcpy(ppath, s, n);
+                ppath[n] = 0;
+                if (n > 1 && ppath[n - 1] == '/' && ppath[n - 2] != ':' && ppath[n - 2] != '/')
+                    ppath[n - 1] = 0;       /* (a folder named with a '/' at its end, as Tab lists one) */
+                if (in_full(ppath) && !same(full, ppath)) {
+                    out(" is ");
+                    out(full);
+                }
+                e = sh_folder(ppath);
+                if (e == E_NOTDIR)
+                    out(" (not a folder)");
+                else if (e)
+                    out(" (not found)");
+            }
+        if (pv)
+            mem_free(pv);
+    }
+    mem_free(m);
     return 0;
 }

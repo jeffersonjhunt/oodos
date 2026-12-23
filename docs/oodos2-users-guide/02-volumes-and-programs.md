@@ -64,10 +64,10 @@ looks:
 | `TOOLS:BIN`, `TOOLS:` | `TOOLS:BIN/FOO`, `TOOLS:FOO`: from `TOOLS:`'s root, or its current folder if `TOOLS:` is the current volume |
 | `TOOLS:/BIN`, `TOOLS:/BIN/` | `TOOLS:/BIN/FOO` |
 
-An entry the shell can't use is passed over without a word, and the next is tried: an empty one (`;;`, or a `;` at
-the start or the end), a folder that isn't there or a volume that isn't mounted (Startup may mount it later), a
-file, a folder that can't be read, and one so long that a name won't fit after it (it is never cut short).
-`WHICH` alone shows each entry and why one is passed over.
+An entry the shell can't use is passed over without a word, and the next is tried: an empty one (`;;`, or a `;` at the
+start or the end), a folder that isn't there or a volume that isn't mounted (Startup may mount it later), a file, a
+folder that can't be read, and one so long that a name won't fit after it in a path of 511 characters, OODOS's longest
+(it is never cut short). `WHICH` alone shows each entry and why one is passed over.
 
 Write `PATH` with no spaces: a `;` after a space starts a comment, so `SET PATH=A:/BIN ;B:/BIN` sets only `A:/BIN`.
 Its order is the only order: with `.` first, a `DIR.816` in the current folder runs in place of the system's `DIR`,

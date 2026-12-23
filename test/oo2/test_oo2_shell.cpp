@@ -22,6 +22,7 @@
 
 #include "kernel_rig.h"
 #include "kit.h"
+#include "serial_card.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -2164,11 +2165,12 @@ TEST(the_cards_path_finds_names_as_before_which_says_what_runs_and_with_path_emp
 {
     Shell m;
     CHECK(has(m.com1("SET PATH"), "\r\nPATH=.;SYSTEM:/System/Commands\r\n"));
-    // WHICH: a built-in; a program in full, its name as the volume keeps it; a bundle as the bundle; none, as the
-    // shell says it; alone, PATH's entries, "." with the folder it names now.
+    // WHICH: a built-in; a volume's name alone; a program in full, its name as the volume keeps it; a bundle as the
+    // bundle; none, as the shell says it; alone, PATH's entries, "." with the folder it names now.
     CHECK(has(m.com1("WHICH ECHO"), "\r\nECHO: built in\r\n"));
     CHECK(has(m.com1("which dir"), "\r\nSYSTEM:/System/Commands/DIR.816\r\n"));
     CHECK(has(m.com1("WHICH TOOL"), "\r\nSYSTEM:/System/Commands/TOOL.APP\r\n"));
+    CHECK(has(m.com1("WHICH APPS:"), "\r\nAPPS:: a change of volume\r\n")); // (as the shell takes "APPS:" alone)
     CHECK(has(m.com1("WHICH FROB"), "\r\nFROB: no such command or program\r\n"));
     CHECK(said(m.com1("WHICH")) == std::vector<std::string>({". is SYSTEM:/", "SYSTEM:/System/Commands"}));
     CHECK(has(m.com1("WHICH A B"), "WHICH: one name, or none\r\n"));
@@ -2241,30 +2243,55 @@ TEST(path_s_entries_are_looked_in_in_order_and_a_relative_one_is_read_from_the_c
                                     "SYSTEM:/B"}));
 }
 
-TEST(an_entry_too_long_for_the_name_is_passed_over_never_cut_short_to_another_file)
+TEST(an_entry_as_long_as_a_path_may_be_is_followed_and_one_too_long_for_the_name_is_passed_over_never_cut_short)
 {
-    Shell m;
-    // The entry SYSTEM:/B/../B/... (234 characters, SYSTEM:/B) with a name of 22 makes a path of 257: cut short at 255
-    // it would be the entry and the name's first 20, which is a program here (ASM.816's copy, says "asm: args"). The
-    // next entry, SYSTEM:/C, has the whole name (TWO.816's copy): that one runs.
+    // PATH is SYSTEM:/B by way of /../B 97 times (494 characters), then SYSTEM:/C: longer than a command line (or a
+    // line of the Environment file) can hold, so ENVT builds it (its "add") and runs a shell, which gets it. A path
+    // built from it may be as long as OODOS's own, 511 characters (cmd.h's PATH_BUF), so the search, WHICH, Tab and
+    // HELP follow it. With the 22-character name it would be 517: cut short at 511 it would be the entry and the name's
+    // first 16, which is a program here (ASM.816's copy, says "asm: args"). It is passed over, and SYSTEM:/C's whole
+    // name (ENVT.816's copy, says its path) runs.
+    Shell m(ENVCARD);
     std::string entry = "SYSTEM:/B";
-    for (unsigned i = 0; i < 45; ++i)
+    for (unsigned i = 0; i < 97; ++i)
         entry += "/../B";
-    REQUIRE(entry.size() == 234);
-    const std::string name = "LONGPROGRAMNAMEFORPATH", cut = entry + "/" + name.substr(0, 20);
-    REQUIRE(cut.size() == 255);
+    REQUIRE(entry.size() == 494);
+    const std::string name = "LONGPROGRAMNAMEFORPATH", cut = entry + "/" + name.substr(0, 16);
+    REQUIRE(cut.size() == 511);
     m.com1("MKDIR SYSTEM:/B");
     m.com1("MKDIR SYSTEM:/C");
-    m.com1("COPY SYSTEM:/System/Commands/ASM.816 SYSTEM:/B/" + name.substr(0, 20));
-    m.com1("COPY APPS:/BIN/TWO.816 SYSTEM:/C/" + name + ".816");
-    CHECK(has(m.com1(cut), "asm: args []\r\n")); // (the cut path is a program)
-    m.com1("SET PATH=" + entry + ";SYSTEM:/C");
-    std::string o = m.com1(name + " exit 0");
-    CHECK(has(o, "two: args [exit 0]\r\n"));
+    m.com1("COPY SYSTEM:/System/Commands/ASM.816 SYSTEM:/B/" + name.substr(0, 16));
+    m.com1("COPY SYSTEM:/System/Commands/ASM.816 SYSTEM:/B/SHORTONE.816");
+    m.com1("COPY SYSTEM:/System/Commands/ENVT.816 SYSTEM:/C/" + name + ".816");
+    m.com1("COPY /System/Commands/TOOL.APP SYSTEM:/B/B.APP");
+    m.com1("COPY /System/Help/OODOS.HLP SYSTEM:/B/B.APP/B.HLP");
+    m.com1("ENVT |set PATH=SYSTEM:/B|add PATH 96 /../B|add PATH 1 /../B;SYSTEM:/C|run SYSTEM:/System/SHELL.816");
+    REQUIRE(has(m.com1("SET PATH"), "\r\nPATH=" + entry + ";SYSTEM:/C\r\n"));
+    CHECK(has(m.com1("SYSTEM:/B/" + name.substr(0, 16)), "asm: args []\r\n")); // (what the cut path names)
+    std::string o = m.com1(name + " |path");
+    CHECK(has(o, "envt: path SYSTEM:/C/" + name + ".816\r\n"));
     CHECK(o.find("asm: args") == std::string::npos);
+    CHECK(has(m.com1("WHICH " + name), "\r\nSYSTEM:/C/" + name + ".816\r\n"));
+    // A name that fits after the long entry (a path of 507) runs from it; WHICH says it, and the entry, in full.
+    o = m.com1("SHORTONE x1");
+    CHECK(in_order(o, {"asm: args [x1]\r\n", "SHORTONE: exit code 1\r\n"}));
+    CHECK(has(m.com1("WHICH SHORTONE"), "\r\nSYSTEM:/B/SHORTONE.816\r\n"));
+    CHECK(said(m.com1("WHICH")) == std::vector<std::string>({entry + " is SYSTEM:/B", "SYSTEM:/C"}));
+    // Tab offers it; HELP (by its path: the system's commands aren't on PATH) reads a bundle's book there (a path of
+    // 507): MKDIR's page in two books.
+    o = m.com1("SHORTO\tx2");
+    CHECK(has(o, "SHORTONE x2\r\n"));
+    CHECK(has(o, "asm: args [x2]\r\n"));
+    o = m.com1("SYSTEM:/System/Commands/HELP -T MKDIR");
+    CHECK(has(o, "MKDIR: several pages; HELP book/word for one:\r\n"));
+    const std::string pick = "  OODOS/MKDIR  MKDIR: make a folder\r\n"; // (B.HLP is OODOS.HLP's copy)
+    const size_t first = o.find(pick);
+    REQUIRE(first != std::string::npos);
+    CHECK(o.find(pick, first + 1) != std::string::npos);
+    CHECK(has(m.com1("EXIT"), "envt: run code 0 how 0\r\n")); // (back to ENVT, then the shell)
 }
 
-TEST(tab_and_help_follow_path_and_help_reads_a_folder_named_twice_once)
+TEST(tab_and_help_follow_path_and_help_reads_an_entry_written_twice_once)
 {
     Shell m;
     // Tab: a program in a PATH folder, here APPS:/BIN's TWO.816, offered as TWO from SYSTEM:/.
@@ -2286,7 +2313,7 @@ TEST(tab_and_help_follow_path_and_help_reads_a_folder_named_twice_once)
         return n;
     };
     CHECK(has(m.com1("HELP -T MKDIR"), one));
-    // On PATH, its book is found too: two pages to pick from. Named twice, and as "." from inside it: read once.
+    // On PATH, its book is found too: two pages to pick from. Written twice, and as "." from inside it: read once.
     m.com1("SET PATH=SYSTEM:/H;SYSTEM:/System/Commands");
     o = m.com1("HELP -T MKDIR");
     CHECK(has(o, "MKDIR: several pages; HELP book/word for one:\r\n"));
@@ -2314,6 +2341,25 @@ TEST(a_card_with_no_environment_file_says_path_is_empty_and_set_path_puts_it_rig
     CHECK(in_order(m.out, {BANNER, none, ROOT}));
     REQUIRE(screen_ready(m));
     CHECK(in_order(m.scr, {none, "MOUNT: no such command or program (PATH is empty)\r\n", "Startup ran\r\n"}));
+    // Once each time a shell starts: at boot; COM1's again after EXIT, and after a Break at its prompt (its shell
+    // ended and started again); the main screen's after EXIT.
+    const auto times = [&](const std::string &o) {
+        unsigned n = 0;
+        for (size_t at = o.find(none); at != std::string::npos; at = o.find(none, at + 1))
+            ++n;
+        return n;
+    };
+    CHECK(times(m.out) == 1);
+    CHECK(times(m.scr) == 1);
+    CHECK(times(m.com1("EXIT")) == 1);
+    m.rig.take_output();
+    m.out.clear();
+    auto *serial = dynamic_cast<ooe::emu::SerialCard *>(m.rig.session().device("serial"));
+    REQUIRE(serial != nullptr);
+    REQUIRE(serial->com(0).receive(0, ooe::emu::UartChannel::LSR_BI)); // (a Break on COM1's line)
+    CHECK(times(m.wait_com1(ROOT, 30000)) == 1);
+    CHECK(times(m.usb("EXIT")) == 1);
+    m.to_com1();
     // Only paths and the built-ins run, until SET PATH.
     CHECK(has(m.com1("DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
     CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 1 folder\r\n"));

@@ -580,7 +580,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
 #   envcard.img   (OODOS 2.15, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
-#                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT in /System/Commands
+#                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT, (oodos#214) ASM and TOOL.APP
+#                 in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
@@ -663,9 +664,11 @@ add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/envcard.img" # (test_oo2_shell's)
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --environment "${PROGS_DIR}/environment.txt"
             --startup "${PROGS_DIR}/envstart.txt" --command "ENVT.816=${PROGS_BUILD}/ENVT.816"
+            --command "ASM.816=${PROGS_BUILD}/ASM.816" --command "TOOL.APP=${PROGS_BUILD}/TOOL.APP"
             "${CMAKE_CURRENT_BINARY_DIR}/envcard.img"
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/ENVT.816" "${PROGS_DIR}/environment.txt" "${PROGS_DIR}/envstart.txt"
-    COMMENT "(2.15) SET's card: an Environment file, and ENVT"
+            "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" # (TOOL.APP, made by syscard.img's command)
+    COMMENT "(2.15) SET's card: an Environment file, ENVT, and (oodos#214) ASM and TOOL.APP"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
@@ -986,9 +989,17 @@ oo2_progtest(oo2_view OODOS_VIEWCARD="${CMAKE_CURRENT_BINARY_DIR}/viewcard.img" 
 # (OODOS 2.14, oodos issue 159) test_oo2_com1: full-screen programs on COM1, a terminal at its far end the host's
 # model of one (vt_model.h): EDIT on dflatcard.img, its file read back by oofs; HELP and Basic's IDE on helpcard.img;
 # and the port's decoder of a terminal's keys (dflat/port/oo2vt.c), compiled for the host too.
+# (oodos issue 214) BREAK_MS, the kernel's window for a second Break (oscall.s), read from its source: the double-Break
+# test's own condition, that its two Breaks came within it.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/kernel/oscall.s")
+file(STRINGS "${OODOS_ROOT}/oodos2/kernel/oscall.s" BREAK_MS_LINE REGEX "^BREAK_MS +=  *[0-9]+")
+string(REGEX REPLACE "^BREAK_MS +=  *([0-9]+).*" "\\1" OODOS_BREAK_MS "${BREAK_MS_LINE}")
+if(NOT OODOS_BREAK_MS)
+    message(FATAL_ERROR "no BREAK_MS in oodos2/kernel/oscall.s")
+endif()
 oo2_progtest(oo2_com1 OODOS_DFCARD="${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img"
              OODOS_HELPCARD="${CMAKE_CURRENT_BINARY_DIR}/helpcard.img" OODOS_OOFS="$<TARGET_FILE:oofs.tool>"
-             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/com1scratch" SHARES 3)
+             OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/com1scratch" OODOS_BREAK_MS=${OODOS_BREAK_MS} SHARES 3)
 add_dependencies(test_oo2_com1 oo2_dflatcard oo2_helpcard oofs.tool)
 target_sources(test_oo2_com1 PRIVATE "${OODOS_ROOT}/oodos2/dflat/port/oo2vt.c")
 target_include_directories(test_oo2_com1 PRIVATE "${OODOS_ROOT}/oodos2/dflat/port")

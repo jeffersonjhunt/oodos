@@ -8,6 +8,8 @@
  *   set NAME=VALUE       PROC_ENVSET (VALUE may be empty): "envt: set NAME error E"
  *   unset NAME           PROC_ENVSET with no value, the variable removed: "envt: unset NAME error E"
  *   big NAME N C         NAME set to N characters C: "envt: big NAME error E"
+ *   add NAME N TEXT      (oodos issue 214) TEXT put N times after NAME's value (none if it isn't set), so a value
+ *                        longer than a command line can be built: "envt: add NAME error E"
  *   list                 PROC_ENVLIST: "envt: var NAME=VALUE" for each, then "envt: list N" (its length)
  *   getn NAME CAP        PROC_ENVGET into a buffer of CAP bytes, the bytes after it marked first:
  *                        "envt: getn NAME error E len L past ok" (past: "bad" if a byte past CAP was written)
@@ -226,6 +228,16 @@ static void step(char *p)
             sb[len] = *p;
         sb[len] = 0;
         err("big", a1, proc_envset(a1, sb));
+    } else if (same(c, "add")) {
+        a1 = word(&p);
+        n = num(word(&p));
+        if (proc_envget(a1, sb, sizeof sb, &len))
+            len = 0;
+        for (; n; n--)
+            for (q = p; *q && len < sizeof sb - 1; q++)
+                sb[len++] = *q;
+        sb[len] = 0;
+        err("add", a1, proc_envset(a1, sb));
     } else if (same(c, "getn")) {
         a1 = word(&p);
         n = num(p);

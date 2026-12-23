@@ -328,25 +328,27 @@ variable's value into a line. **What stays:** every existing command, its forms 
 when it runs. (From 2.15's `PATH`, below: a card with no Environment file boots with `PATH` empty, and its shells say
 so.)
 
-**`PATH` alone finds programs, from 2.15** (the owner, 2026-12-22, oodos#214: the design, the oocs wiki's
-"oodos-path"). Added: the variable `PATH`, the folders the shell looks in for a program typed by name, in order,
-separated by `;`, each a path to a folder, a relative one read from the current folder when the shell looks
+**`PATH` alone finds programs, from 2.15** (the owner, 2026-12-22, oodos#214: the design, the oocs wiki's "oodos-path").
+Added: the variable `PATH`, the folders the shell looks in for a program typed by name, in order, separated by `;`, each
+a path to a folder, a relative one read from the current folder when the shell looks
 ([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#path)); the card's
 `SYSTEM:/System/Environment` sets `PATH=.;SYSTEM:/System/Commands`; the built-in
 [`WHICH`](oodos2-users-guide/03-commands.md#sh-which) (OOShell 22), which says what a name runs and lists `PATH`'s
-entries; and Tab's command names and HELP's bundles' books following `PATH`. A change to what 2.0 froze, the shell's
-search path (S8's choice 4, below), and to 2.8's rule that the commands that are programs are looked for in
-`SYSTEM:/System/Commands` first (the owner, 2026-12-12), chosen as an exception to "only grow" above. **What
-changed:** no folder is built into the search: the shell looks only in `PATH`'s entries, in order, and with `PATH`
-unset or empty only a path runs, the shell saying `NAME: no such command or program (PATH is empty)`; the
-commands-first rule is gone, so `PATH`'s order alone decides (with the card's `PATH`, a `DIR.816` in the current folder
-runs for `DIR`); a shell OODOS starts with no Environment file says
-`shell: SYSTEM:/System/Environment: not found, so PATH is empty` and goes on. **What didn't:** with the card's `PATH` a
-name is found where it was before, in the same three tries in each folder (as typed, with `.816`, with `.APP`); a name
-with a `:` or a `/` is a path, as before; the built-ins run whatever `PATH` holds; the kernel doesn't search
-(`PROC_RUN` and `PROC_START` load the path they are given). Why: where programs are found is the user's to say, in one
-place, not a folder the shell knows; and the card's `PATH` keeps every card working as it did. 2.15 is the release
-that brought the Environment file, so no released card has one without `PATH`.
+entries. A change to what 2.0 froze, the shell's search path (S8's choice 4, below), and to 2.8's rule that the commands
+that are programs are looked for in `SYSTEM:/System/Commands` first (the owner, 2026-12-12), chosen as an exception to
+"only grow" above. **What changed:** no folder is built into the search: the shell looks only in `PATH`'s entries, in
+order, and with `PATH` unset or empty only a path runs, the shell saying
+`NAME: no such command or program (PATH is empty)`; the commands-first rule is gone, so `PATH`'s order alone decides
+(with the card's `PATH`, a `DIR.816` in the current folder runs for `DIR`); Tab's command names and HELP's bundles'
+books have no folders of their own either (they were the current folder and `SYSTEM:/System/Commands`): they follow
+`PATH`, so with `PATH` empty Tab offers no program's name and HELP finds no bundle's book; a shell OODOS starts with no
+Environment file says `shell: SYSTEM:/System/Environment: not found, so PATH is empty` and goes on. **What didn't:**
+with the card's `PATH` a name is found where it was before, in the same three tries in each folder (as typed, with
+`.816`, with `.APP`), and Tab and HELP read the same folders as before; a name with a `:` or a `/` is a path, as before;
+the built-ins run whatever `PATH` holds; the kernel doesn't search (`PROC_RUN` and `PROC_START` load the path they are
+given). Why: where programs are found is the user's to say, in one place, not a folder the shell knows; and the card's
+`PATH` keeps every card working as it did. 2.15 is the release that brought the Environment file, so no released card
+has one without `PATH`.
 
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:

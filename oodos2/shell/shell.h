@@ -42,14 +42,12 @@ int sh_logo_word(const char *w);                /* (OOShell 19) LOGO's ON or OFF
 extern int sh_exiting;                          /* EXIT was given: the shell ends, its code sh_exit_code */
 extern unsigned sh_exit_code;
 /* (OOShell 22) the search: PATH's folders (shell.c, with ../cmds/path.c) */
-extern char ppath[SH_PATH];                     /* the program sh_find found */
+extern char ppath[PATH_BUF];                    /* the program sh_find found */
 extern unsigned sh_miss;                        /* why it found none: 0, SH_NOPATH, or an error */
 #define SH_NOPATH       0xFFFFu                 /*   PATH has no entry that isn't empty */
 int sh_find(const char *name);                  /* the program a command names, into ppath: 1, or 0 */
 const char *sh_found(void);                     /* its entry's name, as the volume keeps it */
 void sh_notfound(const char *name);             /* "NAME: no such command or program", and why */
-extern char *const sh_scratch;                  /* SH_PATH bytes a built-in may use: the line editor's line, which
-                                                   isn't used while a command runs */
 unsigned sh_folder(const char *p);              /* 0 if p is a folder; E_NOTDIR, or the error FS_INFO gave */
 
 /* ---- the built-ins (cmds.c) ---- */
