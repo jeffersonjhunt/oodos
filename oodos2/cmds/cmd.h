@@ -9,7 +9,9 @@
 #include "os.h"
 
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
-#define SH_PATH         256u    /* a path built, its 0 included */
+#define SH_PATH         512u    /* a path built, its 0 included: (OODOS 2.15, oodos issue 224) OODOS's own limit, 511
+                                   characters (fs.c's PATH_MAX_), as PATH_BUF; a path that wouldn't fit is refused
+                                   (files.c's addname: E_BADNAME), never cut short */
 #define PATH_BUF        512u    /* (OOShell 22) a path the PATH search builds, its 0 included: OODOS's own limit, 511
                                    characters (fs.c's PATH_MAX_); the shell's search, WHICH, Tab and HELP use it */
 

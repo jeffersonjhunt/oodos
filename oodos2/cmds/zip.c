@@ -27,7 +27,7 @@
 #define CD_MAX   16u                    /* blocks at most */
 
 static int store;                       /* -0 */
-static char arch[SH_PATH];              /* the archive's path */
+static char arch[SH_PATH];              /* the archive's path: a word of the line, perhaps and ".ZIP" (never cut) */
 static unsigned ha;                     /* its handle */
 static unsigned long arch_id;           /* its entry, not put in itself */
 static unsigned long apos;              /* its length so far */

@@ -28,7 +28,7 @@
 #include "zipfmt.h"
 
 static int list, yes;                   /* -L, -Y */
-static char arch[SH_PATH];
+static char arch[SH_PATH];              /* a word of the line, perhaps and ".ZIP" (never cut) */
 static char dest[SH_PATH];              /* the folder expanded into ("" the current one) */
 static unsigned hc, hd;                 /* the archive's two handles: the directory, an entry's data */
 static unsigned long cdat, skew;        /* the directory's place; bytes before the archive (a self-extractor's) */

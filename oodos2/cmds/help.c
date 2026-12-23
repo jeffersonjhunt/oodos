@@ -254,7 +254,7 @@ static void bundles(const char *d)
         if (de.kind != FSK_FOLDER || !(de.flags & FSF_BUNDLE))
             continue;
         n = slen(d);                        /* (OODOS 2.15) d, '/', NAME.APP, '/', NAME, ".HLP": within PATH_BUF, */
-        k = n && d[n - 1] != '/' && d[n - 1] != ':';    /* not files.c's addname, whose limit is SH_PATH's */
+        k = n && d[n - 1] != '/' && d[n - 1] != ':';    /* (not files.c's addname: the whole is checked first) */
         if (n + k + 2 * slen(de.name) + 6 >= sizeof path)
             continue;
         scpy(path, d, sizeof path);

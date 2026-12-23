@@ -12,11 +12,12 @@
  * file's name is made a full path here (the kernel writes it later, from no folder of its own), and the file is
  * opened once to append, so a name that can't be written is said now. The setting lasts until the machine restarts:
  * a DEBUG line in /System/Startup sets it at each start. */
+#include <string.h>
 #include "cmd.h"
 
 static char line[SH_LINE + 1];
 static char path[DBG_PATH_MAX + 1];
-static char full[SH_PATH];
+static char full[SH_PATH];              /* (the current folder's path, then the file's) */
 static struct dbg_config dc;
 
 static const char *const levels[] = {"", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE"};
@@ -34,32 +35,32 @@ static unsigned level_of(const char *w)
     return 0;
 }
 
-/* `name` as a full path in `full`: as it is if it names its volume, else from the current folder (PROC_CWD). 0, or
- * the error. */
+/* `name` as a full path in `full`: as it is if it names its volume, else from the current folder (PROC_CWD, up to
+ * OODOS's 511 characters). 0, or the error: (OODOS 2.15, oodos issue 224) E_BADNAME if the whole would be longer than
+ * the debug channel's file takes (DBG_PATH_MAX), checked before it is built, never cut short. */
 static unsigned full_path(const char *name)
 {
     const char *c = name;
-    unsigned n, e;
+    unsigned n = 0, k = 0, e;
 
     while (*c && *c != ':' && *c != '/')
         c++;
-    if (*c == ':') {
-        scpy(full, name, sizeof full);
-        return slen(name) < sizeof full ? 0 : E_BADNAME;
+    if (*c != ':') {
+        if ((e = proc_cwd(full, sizeof full, &n)) != 0)
+            return e;
+        if (*name == '/') {                     /* from the current volume's root */
+            for (n = 0; full[n] && full[n] != ':'; n++)
+                ;
+            if (full[n] == ':')
+                n++;
+        } else
+            k = n && full[n - 1] != '/';
     }
-    if ((e = proc_cwd(full, sizeof full, &n)) != 0)
-        return e;
-    if (*name == '/') {                         /* from the current volume's root */
-        for (n = 0; full[n] && full[n] != ':'; n++)
-            ;
-        if (full[n] == ':')
-            n++;
-        full[n] = 0;
-    } else if (n && full[n - 1] != '/')
-        scat(full, "/", sizeof full);
-    if (slen(full) + slen(name) >= sizeof full)
+    if (n + k + slen(name) > DBG_PATH_MAX)
         return E_BADNAME;
-    scat(full, name, sizeof full);
+    if (k)
+        full[n++] = '/';
+    memcpy(full + n, name, slen(name) + 1);
     return 0;
 }
 

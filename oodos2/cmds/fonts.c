@@ -21,7 +21,7 @@
 #define LEFT      16u
 
 static struct fs_info fe;
-static char path[SH_PATH];
+static char path[SH_PATH];              /* FONTS, '/' and a family (31): never cut */
 static char fam[MAXFAM][NAMECAP];
 static uint16_t sz[MAXFAM][MAXSIZE];    /* width high, height low */
 static uint8_t nsz[MAXFAM];

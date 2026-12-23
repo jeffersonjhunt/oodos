@@ -322,7 +322,8 @@ nothing; `$0413` on stay unassigned (`E_NOFUNC`).
 **The shell's `SET` and `SYSTEM:/System/Environment`, from 2.15** (an addition: oodos#212, step 2 of the design for
 oodos#40). Added: the built-in [`SET`](oodos2-users-guide/03-commands.md#sh-set) (OOShell 21), which lists, says, sets
 and removes the shell's variables; and the card's `SYSTEM:/System/Environment`, `NAME=VALUE` a line with Startup's line
-rules, read by every shell OODOS starts, before Startup
+rules but for a line's length, which may be a variable's (a name, `=` and a value: 543 characters, oodos#224), read by
+every shell OODOS starts, before Startup
 ([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#environment)). The shell doesn't put a
 variable's value into a line. **What stays:** every existing command, its forms and its output; Startup's format and
 when it runs. (From 2.15's `PATH`, below: a card with no Environment file boots with `PATH` empty, and its shells say
