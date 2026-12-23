@@ -5,8 +5,9 @@
 # path (* crosses /). Every tracked path must match a rule: a path with none fails the check, never "nothing to run".
 #
 # A rule chooses check.sh's steps and test/oo2's suites, by name (a suite without its oo2_):
-#   steps   build sys model os-layout read816 fonts help docs-tests; the quick ones (oo1 docs clock oo2 os-names ooap)
-#           always run (docs: the drift check; docs-tests, its own tests, only when the check changes)
+#   steps   build sys model os-layout read816 fonts help docs-tests oo1-tests; the quick ones (oo1 docs clock oo2
+#           os-names ooap) always run (docs: the drift check; docs-tests, its own tests, only when the check changes;
+#           oo1-tests, OODOS 1.x's tests on the emulator, test/CMakeLists.txt's)
 #   @all    every suite       @core  boot, call, shell
 #   self    the suite the file is named for (test/oo2/test_oo2_NAME.cpp)
 #   none    only the quick steps
@@ -18,7 +19,7 @@
 # --- prose, and what no check runs
 hw/                              none
 .gitea/                          none
-docs/examples/                   build
+docs/examples/                   build oo1-tests
 docs/tools/check_docs.py         docs-tests
 docs/tools/test_check_docs.py    docs-tests
 docs/oodos2-users-guide/0[1-4]-* help shell helpview
@@ -26,9 +27,7 @@ docs/                            none
 *.md                             none
 split/                           none
 split                            none
-test/sd/                         model
-test/test_docs_examples.cpp      none
-test/oodos_rig.h                 none
+test/sd/                         model oo1-tests
 LICENSE                          none
 .gitignore                       none
 .gitattributes                   none
@@ -41,13 +40,18 @@ tools/os_names.py                none
 tools/ooap_names.py              none
 
 # --- OODOS 1.x
-oodos/lib/                       build
-oodos/include/                   build sys model
-oodos/tools/                     build sys
+oodos/lib/                       build oo1-tests
+oodos/include/                   build sys model oo1-tests
+oodos/tools/                     build sys oo1-tests
 oodos/test/                      build model
-oodos/sys/                       build sys model
-oodos/                           build sys model
-oo1/                             build sys model
+oodos/sys/                       build sys model oo1-tests
+oodos/                           build sys model oo1-tests
+oo1/                             build sys model oo1-tests
+
+# --- OODOS 1.x's tests on the emulator
+test/test_docs_examples.cpp      oo1-tests
+test/oodos_rig.h                 oo1-tests
+test/CMakeLists.txt              oo1-tests
 
 # --- OODOS 2.x's kernel: a driver its own suites, what every program runs on everything
 oodos2/kernel/kernel.inc         lines build
@@ -109,6 +113,7 @@ oo2/                             @all build
 
 # --- OODOS 2.x's tests
 test/oo2/test_oo2_*.cpp          self
+test/oo2/check.h                 @all oo1-tests
 test/oo2/CMakeLists.txt          lines os-layout
 test/oo2/cardsum.py              cardsum
 test/oo2/kernel_rig.h            lines

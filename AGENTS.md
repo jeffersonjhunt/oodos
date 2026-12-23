@@ -229,9 +229,11 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
 - **Test** on the emulator with the rig in [`test/oodos_rig.h`](test/oodos_rig.h): `CcpRig` boots OODOS.SYS,
   `put_m()` puts a `.COM` on `M:`, and `cmd("m:name")` types it at the prompt and returns what it printed.
   [`test/test_docs_examples.cpp`](test/test_docs_examples.cpp) is the smallest suite that does this. The emulator
-  is the ooe-6502 repository's now, and these build against its test API: until oodos takes that, they aren't
-  built or run here (nor `make -C oodos check`'s `run6502` case). The rig boots
-  [`test/sd/oodos.sparse`](test/sd/), OODOS's own test card, with `oodos/diskdefs`.
+  is the ooe-6502 repository's: these build against its test API, as the OO-2's tests do
+  ([`test/CMakeLists.txt`](test/CMakeLists.txt), the OO-1 1.0 kit's machine), and `tools/check.sh` runs them (its
+  step 13, `oo1-tests`) when `OOE_6502_BUILD` is set (`make -C oodos check`'s `run6502` case still isn't run here).
+  The rig boots [`test/sd/oodos.sparse`](test/sd/), OODOS's own test card, with `oodos/diskdefs`, and waits on
+  conditions, never a time: each key until it is echoed, the card until its STATUS says so.
 - **Check** as "Testing: in proportion to the change" says, below.
 - **A program in a book** goes in [docs/examples/](docs/examples/) with its expected output, and the book shows it
   with a listing marker; `make -C docs check` holds the two together ([docs/README.md](docs/README.md#examples)).
