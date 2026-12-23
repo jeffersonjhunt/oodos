@@ -1,30 +1,27 @@
 /**
  * @file oodos_rig.h
- * @brief OODOS.SYS booted on backplane.machine for a test: the Rig and its helpers.
+ * @brief OODOS.SYS booted on the OO-1 for a test: the Rig and its helpers.
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
- * test_oodos_sys.cpp's machinery, shared with test_oodos_ccp.cpp: the ROM BIOS
- * booted to its monitor, a card in the slot and its units mounted as OOLDR
- * would, OODOS.SYS's segments loaded from its header and its cold boot
- * started; then keys on the serial line or the USB keyboard, GO with a
- * .COM, the card's sectors, M:'s directory and physical memory read behind
- * OODOS's back. The includer includes harness.h first and has the
- * EMU_OODOS_* definitions CMakeLists.txt gives test_oodos_sys. For phase 4,
- * oodos_rig::ccp's CcpRig: command lines typed at the CCP, files put on M:
- * before it is logged in (past 16 KB too), a utility put there (put_util,
- * with EMU_OODOS_UTILS_DIR), the SCB and its search chain set, for
- * test_oodos_ccp and test_oodos_utils.
+ * The machinery of OODOS 1.x's tests on the emulator, built on ooe-6502's test API (ooe/test_api.h): the OO-1 1.0
+ * kit's backplane.machine booted to its ROM BIOS's monitor, a card in the slot and its units mounted as OOLDR
+ * would, OODOS.SYS's segments loaded from its header and its cold boot started; then keys on the serial line or the
+ * USB keyboard, GO with a .COM, the card's sectors, M:'s directory and physical memory read behind OODOS's back.
+ * The includer includes test/oo2/check.h first and has the OODOS_* definitions test/CMakeLists.txt gives
+ * test_docs_examples. oodos_rig::ccp's CcpRig: command lines typed at the CCP, files put on M: before it is logged
+ * in (past 16 KB too), a utility put there (put_util, with OODOS_UTILS_DIR), the SCB and its search chain set.
+ *
+ * Every wait is on a condition, never a fixed time (oodos issue 222): a key until the machine echoes it, the card
+ * until its STATUS says it is ready or done, a USB key until the card has reported it. Each condition is checked
+ * between short steps, with a limit that only ends a run that never gets there.
  */
 
 #pragma once
 
-#include "sd_images.h"
-#include "test_support.h"
+#include "ooe/test_api.h"
 
-#include "acia6551.h"
 #include "backplane_bridge.h"
-#include "console.h"
-#include "machine.h"
+#include "ds3231.h"
 #include "sd_card.h"
 #include "sd_media.h"
 #include "usb_card.h"
@@ -48,8 +45,6 @@ namespace oodos_rig
 {
     using namespace ooe::test;
     using namespace ooe::emu;
-    constexpr uint64_t HZ = clock::NATIVE_HZ; ///< oo1_clock.h's
-    constexpr uint64_t ms(uint64_t n) { return HZ * n / 1000; }
     constexpr size_t SECTOR = 512, RECORD = 128;
     constexpr uint32_t BLOCK = 0x4000;
     constexpr uint32_t COMMON_PHYS = 62 * BLOCK + 0x3800; ///< $F800 in block 62
@@ -62,7 +57,7 @@ namespace oodos_rig
     constexpr uint8_t ROM_BLOCK_RO = 0x40 | 63;
     /// oodos/sys's build: the build tree's, or OODOS_SYS_DIR's (a build of a changed copy, to see a
     /// test fail on a fault put in on purpose).
-    inline const std::string SYS = std::getenv("OODOS_SYS_DIR") ? std::getenv("OODOS_SYS_DIR") : EMU_OODOS_SYS_DIR;
+    inline const std::string SYS = std::getenv("OODOS_SYS_DIR") ? std::getenv("OODOS_SYS_DIR") : OODOS_SYS_BUILD;
     /// What HELLO (oodos/examples/hello.s) prints before its command tail: a line whole by
     /// C_WRITESTR, one a character at a time by C_WRITE, and the tail's label.
     inline const std::string HELLO_SAYS = "Hello from OODOS, a whole line by C_WRITESTR\r\nHello from OODOS, a character at a time by C_WRITE\r\nThe command tail:";
@@ -171,7 +166,7 @@ namespace oodos_rig
     /// A diskdef's CP/M 3 DPB, worked out from oodos/diskdefs, as the 17 bytes the BIOS should have.
     inline std::string dpb_hex(const std::string &name)
     {
-        std::istringstream in(read_text(EMU_OODOS_DISKDEFS));
+        std::istringstream in(read_text(OODOS_DISKDEFS));
         std::string line;
         bool on = false;
         std::map<std::string, unsigned> v;
@@ -264,140 +259,103 @@ namespace oodos_rig
         return card;
     }
 
-    /// backplane.machine's text with its sound card's store `memsize_mb` MB (2, 4 or 8) on its line.
-    inline std::string machine_with_memsize(unsigned memsize_mb)
-    {
-        std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine");
-        const std::string line = "sound     500-57F  space=io  name=sound  irq  drq";
-        const size_t at = text.find(line);
-        if (at != std::string::npos) // the line's own options replaced
-            text.replace(at + line.size(), text.find('\n', at) - at - line.size(), "  memsize=" + std::to_string(memsize_mb));
-        return text;
-    }
-    /// backplane.machine without its video card (the card's line and its aperture's).
-    inline std::string no_video_machine()
-    {
-        std::string text = read_text(EMU_MACHINE_DIR "/backplane.machine");
-        for (const char *line : {"\nvideo ", "\naperture "})
-        {
-            const size_t at = text.find(line);
-            if (at == std::string::npos)
-                return {};
-            text.erase(at + 1, text.find('\n', at + 1) - at);
-        }
-        return text;
-    }
     /// Block 61's byte at its CPU address `addr` ($8000-$BFFF: OODOS's BIOS block, sound.s's variables).
     constexpr uint32_t BIOS_BLOCK_PHYS = 61 * BLOCK;
     /// The media block's byte at its CPU address `addr` ($8000-$BFFF: sound.s's and video.s's code and variables,
     /// subsystems S3).
     constexpr uint32_t MEDIA_PHYS = 58 * BLOCK;
 
-    /// backplane.machine with the ROM BIOS at its monitor, a card in the slot, and OODOS.SYS to boot.
+    /// A card image of test/sd, from its sparse dump ("oo1-sparse 1", "sectors N", then "LBA hex" for each sector
+    /// that isn't all zeros). Empty if the dump is missing or malformed.
+    inline std::vector<uint8_t> sd_image(const std::string &name)
+    {
+        std::ifstream in(std::string(OODOS_SD_DIR) + "/" + name);
+        std::string magic, word;
+        uint64_t sectors = 0;
+        std::getline(in, magic);
+        in >> word >> sectors;
+        if (magic != "oo1-sparse 1" || word != "sectors" || sectors == 0)
+            return {};
+        std::vector<uint8_t> bytes(static_cast<size_t>(sectors) * SECTOR);
+        uint64_t lba = 0;
+        std::string hex;
+        while (in >> lba >> hex)
+        {
+            if (lba >= sectors || hex.size() != 2 * SECTOR)
+                return {};
+            for (size_t i = 0; i < SECTOR; ++i)
+                bytes[static_cast<size_t>(lba) * SECTOR + i] =
+                    static_cast<uint8_t>(std::stoul(hex.substr(2 * i, 2), nullptr, 16));
+        }
+        return bytes;
+    }
+
+    /// The OO-1 1.0 kit's backplane.machine with the ROM BIOS at its monitor, a card in the slot, and OODOS.SYS to
+    /// boot: an ooe-6502 test API Rig (`api`), and the serial line's output kept whole.
     struct Rig
     {
-        std::unique_ptr<Machine> machine;
-        std::unique_ptr<Console> console;
-        std::unique_ptr<Cpu6502> cpu;
-        /// The cycle count at the console's last service: run() serves it once 64 cycles have passed since,
-        /// whatever the count's phase. 64 back from 0 (modulo 2^64), so the first instruction serves it.
-        uint64_t last_service{~uint64_t{63}};
-        std::shared_ptr<MemoryMedia> media;
-        std::string out;                                           ///< the serial line, everything so far
-        std::function<void(uint16_t pc)> watch;                    ///< before each instruction, if set
+        ooe::test_api::Rig api;
+        std::string out; ///< the serial line, everything so far
         bool ok{false};
 
-        /// `apple_rom`: a IIe ROM image's path for ROM A's image 0 (none by default), as MachineOptions takes it;
-        /// `images`: a 16 KB IIe ROM file for image n, any of 0-3 (MachineOptions::apple_roms).
-        /// `machine_text`: a machine description in place of backplane.machine's (fewer cards, say).
-        /// `disk2_sequencer`: the Disk II's sequencer PROM, the owner's, from the fixtures (none by default).
-        explicit Rig(std::vector<uint8_t> card = sd_image("oodos.sparse"), std::vector<std::string> apple_rom = {},
-                     const std::string &machine_text = {}, const std::string &disk2_sequencer = {},
-                     const std::array<std::string, 4> &images = {})
+        explicit Rig(std::vector<uint8_t> card = sd_image("oodos.sparse"))
         {
-            MachineOptions opt;
-            opt.rom_override = EMU_BIOS_ROM;
-            opt.apple_rom = std::move(apple_rom);
-            for (unsigned n = 0; n < 4; ++n)
-                if (!images[n].empty())
-                    opt.apple_roms[n] = {images[n]};
-            opt.disk2_sequencer = disk2_sequencer;
-            // A fixed time, on a second (review r1's C2): with the host's, the chip's first edge, and so the bridge's
-            // SYNC before CcpRig's set_time, fell where the host's clock put it.
-            opt.rtc_time = Ds3231::Time{2026, 10, 30, 12, 0, 0, (days(2026, 10, 30) - 1) % 7 + 1};
-            std::string error;
-            machine = Machine::build(!machine_text.empty() ? machine_text : read_text(EMU_MACHINE_DIR "/backplane.machine"),
-                                     "backplane.machine", opt, error);
-            if (machine)
-                console = make_console(*machine, error);
-            if (!console)
+            if (!api.load(OODOS_OO1_KIT "/backplane.machine", OODOS_OO1_KIT "/bios.rom"))
             {
-                std::printf("  %s\n", error.c_str());
+                std::printf("  %s\n", api.error().c_str());
                 return;
             }
-            cpu = std::make_unique<Cpu6502>(machine->bus(), Cpu6502::Model::W65C02S);
-            machine->bus().reset();
-            cpu->reset();
+            // A fixed time, on a second, before the first cycle (review r1's C2): the chip's first edge, and so the
+            // bridge's SYNC before CcpRig's set_time, where this puts it, whatever the host's clock says.
+            set_time(2026, 10, 30, 12, 0, 0);
             if (!until("BACKPLANE BIOS 0.26\r\\\r", ms(2000)))
             {
                 std::printf("  the ROM BIOS didn't reach its monitor\n");
                 return;
             }
-            media = std::make_shared<MemoryMedia>(std::move(card), "card");
-            machine->sd_card()->insert(media, false);
-            run(ms(SdCard::INIT_MS + 10));
+            if (card.empty() || !api.insert_sd(std::move(card)))
+            {
+                std::printf("  no card: %s\n", api.error().c_str());
+                return;
+            }
+            if (!run_until([&] { return sd_ready(); }, ms(1000)))
+            {
+                std::printf("  the card never came ready\n");
+                return;
+            }
             ok = true;
         }
 
-        BackplaneBridge &bridge() { return *machine->backplane_bridge(); }
-        /// The serial card's COM1 (0, the terminal) or COM2 (1): its paced line (UartChannel::send_paced: one
-        /// byte a period, 3,729 cycles at 19,200, whatever the FIFO holds, so a byte not taken in time is lost to
-        /// an overrun), where type() is the waiting sender, each key offered until taken.
-        UartChannel &com(unsigned n = 0) { return machine->serial_card()->com(n); }
-        SdCard &sd() { return *machine->sd_card(); }
-        uint8_t nb(unsigned reg) { return machine->bus().peek(static_cast<uint16_t>(NB + reg)); }
-        uint8_t phys(uint32_t a) const { return machine->bus().peek_physical(a); }
-        void poke(uint32_t a, uint8_t v) { machine->bus().write_physical(a, v); }
-        void poke(uint32_t a, const std::vector<uint8_t> &bytes)
-        {
-            for (size_t i = 0; i < bytes.size(); ++i)
-                poke(a + static_cast<uint32_t>(i), bytes[i]);
-        }
+        const BackplaneBridge &bridge() const { return *api.session().bridge(); }
+        /// The card's registers at $C380, read and written through the bus, the card brought up to the moment first.
+        static constexpr uint16_t SD_REGS = 0xC380;
+        uint8_t sdr(unsigned reg) { return api.session().machine().bus().read(static_cast<uint16_t>(SD_REGS + reg)); }
+        void sdw(unsigned reg, uint8_t v) { api.session().machine().bus().write(static_cast<uint16_t>(SD_REGS + reg), v); }
+        uint8_t nb(unsigned reg) const { return api.peek(static_cast<uint16_t>(NB + reg)); }
+        uint8_t phys(uint32_t a) const { return api.peek_physical(a); }
+        void poke(uint32_t a, uint8_t v) { api.poke_physical(a, v); }
+        void poke(uint32_t a, const std::vector<uint8_t> &bytes) { api.write_physical(a, bytes); }
+        /// The cycles in `d` at the machine's rate.
+        uint64_t cycles(const Duration &d) const { return d.at(api.cpu_hz()); }
 
-        /// Run `cycles`: IRQ and Pause/Break's NMI as the run loop takes them, the console served.
-        void run(uint64_t cycles)
+        /// Run `n` cycles, the serial line's output kept.
+        void run(uint64_t n)
         {
-            const uint64_t end = cpu->cycles() + cycles;
-            while (cpu->cycles() < end)
-            {
-                if (watch)
-                    watch(cpu->regs().pc);
-                cpu->step();
-                if (machine->bus().take_reset()) // Apple II mode's /RESET, as Session's run loop takes it
-                {
-                    machine->bus().pulse_reset();
-                    cpu->reset();
-                }
-                if (machine->bus().irq())
-                    cpu->irq();
-                if (UsbCard *usb = machine->usb_card(); usb && usb->take_nmi()) // a machine may have none
-                    cpu->nmi();
-                if (cpu->cycles() - last_service < 64)
-                    continue; // service the console about once every 64 cycles, by elapsed cycles
-                last_service = cpu->cycles();
-                console->service();
-                uint8_t ch = 0;
-                while (console->output(ch))
-                    out += static_cast<char>(ch);
-            }
+            api.run(n);
+            out += api.take_output();
+        }
+        /// Run, a step of `step` cycles at a time, until `cond` holds, `limit` at most. @return whether it does
+        bool run_until(const std::function<bool()> &cond, const Duration &limit, uint64_t step = 1'000)
+        {
+            const uint64_t end = api.cycles() + cycles(limit);
+            while (!cond() && api.cycles() < end)
+                run(step);
+            return cond();
         }
         /// Run until the output since `from` holds `text`. @return whether it did
-        bool until(const std::string &text, uint64_t budget = ms(3000), size_t from = 0)
+        bool until(const std::string &text, const Duration &budget = ms(3000), size_t from = 0)
         {
-            const uint64_t end = cpu->cycles() + budget;
-            while (out.find(text, from) == std::string::npos && cpu->cycles() < end)
-                run(20'000);
-            return out.find(text, from) != std::string::npos;
+            return run_until([&] { return out.find(text, from) != std::string::npos; }, budget, 20'000);
         }
         /// The serial line's last `n` characters, control characters shown, for a failure.
         void tail(size_t n = 300) const
@@ -408,24 +366,59 @@ namespace oodos_rig
                      : static_cast<unsigned char>(c) < 32 ? "^" + std::string(1, static_cast<char>(c + 64)) : std::string(1, c);
             std::printf("  the serial line's end:\n       %s\n", t.c_str());
         }
+
+        // ---- the conditions waited on ----------------------------------------------------------------------
+
+        /// The card in the slot started up: STATUS has READY.
+        bool sd_ready() { return (sdr(SdCard::STATUS) & SdCard::READY) != 0; }
+        /// The card's command done: STATUS not BUSY.
+        bool sd_done() { return (sdr(SdCard::STATUS) & SdCard::BUSY) == 0; }
+        /// A sector waiting in the card's buffer: STATUS has DATA_READY (or the command failed: ERR).
+        bool sd_data_ready() { return (sdr(SdCard::STATUS) & (SdCard::DATA_READY | SdCard::ERR)) != 0; }
+        /// What key `k` echoes, as OODOS's console echoes what it reads: a control character other than CR as ^
+        /// and its letter, anything else as itself.
+        static std::string echo_of(char k)
+        {
+            const auto u = static_cast<unsigned char>(k);
+            return u < 0x20 && k != '\r' ? "^" + std::string(1, static_cast<char>(u + 64)) : std::string(1, k);
+        }
+        /// Key `k`'s echo is in the output since `from`.
+        bool echoed(char k, size_t from) const { return out.find(echo_of(k), from) != std::string::npos; }
+        /// Every key change the USB keyboard was given reported: the card's queue empty.
+        bool usb_taken() const
+        {
+            const UsbCard *usb = api.session().usb();
+            return usb && usb->queued() == 0;
+        }
+
         /// Where the serial line's output stood when type() last began: what came after it answers those keys.
         size_t typed_at{0};
-        /// Keys on the serial line, each offered until taken and echoed.
-        void type(const std::string &keys)
+        /// Keys on the serial line, each offered until taken and echoed. @return whether every key was echoed
+        bool type(const std::string &keys)
         {
             typed_at = out.size();
+            bool all = true;
             for (const char k : keys)
             {
-                for (int i = 0; i < 2000 && !console->key(static_cast<uint8_t>(k)); ++i)
-                    run(1'000);
-                run(30'000);
+                const size_t from = out.size();
+                api.type(std::string(1, k));
+                if (!run_until([&] { return echoed(k, from); }, ms(1000)))
+                {
+                    std::printf("  the key '%s' never echoed\n", echo_of(k).c_str());
+                    all = false;
+                }
             }
+            return all;
         }
-        /// Keys on the USB keyboard: down, a gap, up, a gap. Letters (Caps Lock is on: capitals),
-        /// digits, space, CR, DEL, and the control characters $01-$1A as Ctrl and a letter.
+        /// Keys on the USB keyboard: down, then up, each change reported before the next. Letters (Caps Lock is on:
+        /// capitals), digits, space, CR, DEL, and the control characters $01-$1A as Ctrl and a letter.
         void type_usb(const std::string &text)
         {
-            UsbCard *usb = machine->usb_card();
+            auto key = [&](uint8_t usage, bool down) {
+                CHECK(api.usb_key(usage, down));
+                if (!run_until([&] { return usb_taken(); }, ms(1000)))
+                    std::printf("  the USB card never reported key $%02X\n", usage);
+            };
             for (const char ch : text)
             {
                 uint8_t usage = 0;
@@ -447,48 +440,42 @@ namespace oodos_rig
                 else if (ch == '\r')
                     usage = 0x28;
                 if (ctrl)
-                {
-                    usb->key(UsbCard::LEFT_CTRL, true);
-                    run(ms(20));
-                }
-                usb->key(usage, true);
-                run(ms(20));
-                usb->key(usage, false);
-                run(ms(20));
+                    key(UsbCard::LEFT_CTRL, true);
+                key(usage, true);
+                key(usage, false);
                 if (ctrl)
-                {
-                    usb->key(UsbCard::LEFT_CTRL, false);
-                    run(ms(20));
-                }
+                    key(UsbCard::LEFT_CTRL, false);
             }
         }
 
         /// MOUNT `path` as `unit` through the card's registers, as OOLDR will. @return ERROR, 0 mounted
         uint8_t mount(unsigned unit, const std::string &path, bool read_only = false)
         {
-            sd().write(SdCard::UNIT, 0);
-            sd().write(SdCard::CMD, SdCard::MOUNT);
+            sdw(SdCard::UNIT, 0);
+            sdw(SdCard::CMD, SdCard::MOUNT);
             std::vector<uint8_t> p = {static_cast<uint8_t>(unit), static_cast<uint8_t>(read_only ? 1 : 0)};
             p.insert(p.end(), path.begin(), path.end());
             for (size_t i = 0; i < SECTOR; ++i)
-                sd().write(SdCard::DATA, i < p.size() ? p[i] : 0);
-            run(ms(2));
-            return sd().read(SdCard::STATUS) & SdCard::ERR ? sd().read(SdCard::ERROR) : 0;
+                sdw(SdCard::DATA, i < p.size() ? p[i] : 0);
+            if (!run_until([&] { return sd_done(); }, ms(1000)))
+                std::printf("  MOUNT %s: the card still busy\n", path.c_str());
+            return sdr(SdCard::STATUS) & SdCard::ERR ? sdr(SdCard::ERROR) : 0;
         }
         /// A unit's sector, read through the card's registers while OODOS waits at its prompt.
         std::vector<uint8_t> read_unit(unsigned unit, uint32_t lba)
         {
-            sd().write(SdCard::UNIT, static_cast<uint8_t>(unit));
+            sdw(SdCard::UNIT, static_cast<uint8_t>(unit));
             for (unsigned i = 0; i < 4; ++i)
-                sd().write(static_cast<uint8_t>(SdCard::LBA + i), static_cast<uint8_t>(lba >> (8 * i)));
-            sd().write(SdCard::COUNT, 1);
-            sd().write(SdCard::COUNT + 1, 0);
-            sd().write(SdCard::CMD, SdCard::READ);
-            run(ms(1));
+                sdw(static_cast<uint8_t>(SdCard::LBA + i), static_cast<uint8_t>(lba >> (8 * i)));
+            sdw(SdCard::COUNT, 1);
+            sdw(SdCard::COUNT + 1, 0);
+            sdw(SdCard::CMD, SdCard::READ);
+            if (!run_until([&] { return sd_data_ready(); }, ms(1000)))
+                std::printf("  unit %u's sector %u never ready\n", unit, lba);
             std::vector<uint8_t> s(SECTOR);
             for (auto &b : s)
-                b = sd().read(SdCard::DATA);
-            sd().write(SdCard::UNIT, 0);
+                b = sdr(SdCard::DATA);
+            sdw(SdCard::UNIT, 0);
             return s;
         }
 
@@ -497,10 +484,12 @@ namespace oodos_rig
             Ds3231::Time t;
             t.year = y, t.month = mo, t.date = d, t.hour = h, t.minute = mi, t.second = s;
             t.day = (days(y, mo, d) - 1) % 7 + 1;
-            bridge().set_rtc_time(t);
+            api.session().set_rtc_time(t);
         }
 
-        /// OODOS.SYS into memory and its cold boot started, as OOLDR leaves things. @return A> came
+        /// OODOS.SYS into memory and its cold boot started, as OOLDR leaves things: the windows as OOLDR leaves
+        /// them and a jump to the entry, by a few instructions put in RAM under the monitor and run there with its
+        /// R command. @return A> came
         bool boot()
         {
             const SysFile f = SysFile::parse(read_bytes(SYS + "/OODOS.SYS"));
@@ -511,18 +500,33 @@ namespace oodos_rig
             }
             for (const auto &[phys, bytes] : f.segments)
                 poke(phys, bytes);
-            // WIN0H-WIN3H and VECH 0 first, as the ROM's NBSET leaves them before it hands over: a boot from
-            // the monitor may come while the ROM has a window borrowed (VPUTC's W2 on the aperture).
+            // SEI, CLD; WIN0H-WIN3H and VECH 0, as the ROM's NBSET leaves them before it hands over (a boot from the
+            // monitor may come while the ROM has a window borrowed: VPUTC's W2 on the aperture); W1-W3 and VEC the
+            // system's blocks (W0 stays the monitor's block 0, where these instructions are); JMP to the entry.
+            constexpr uint16_t AT = 0x0300;
+            std::vector<uint8_t> code = {0x78, 0xD8, 0xA9, 0x00};
+            auto sta = [&](unsigned reg) {
+                const uint16_t a = static_cast<uint16_t>(NB + reg);
+                code.insert(code.end(), {0x8D, static_cast<uint8_t>(a), static_cast<uint8_t>(a >> 8)});
+            };
             for (unsigned i = 0; i < 5; ++i)
-                machine->bus().write(static_cast<uint16_t>(NB + 0x20 + i), 0);
-            const uint8_t windows[] = {0, 60, 61, 62, 62};
-            for (unsigned i = 0; i < 5; ++i)
-                machine->bus().write(static_cast<uint16_t>(NB + i), windows[i]);
-            Registers r = cpu->regs();
-            r.pc = f.entry;
-            r.p = Cpu6502::FLAG_U | Cpu6502::FLAG_I;
-            cpu->set_regs(r);
-            return until("A>", ms(3000), out.size());
+                sta(0x20 + i);
+            const uint8_t windows[] = {60, 61, 62, 62};
+            for (unsigned i = 0; i < 4; ++i)
+            {
+                code.insert(code.end(), {0xA9, windows[i]});
+                sta(1 + i);
+            }
+            code.insert(code.end(), {0x4C, static_cast<uint8_t>(f.entry), static_cast<uint8_t>(f.entry >> 8)});
+            if (nb(0) != 0)
+            {
+                std::printf("  the monitor's W0 is block %u, not 0\n", nb(0));
+                return false;
+            }
+            poke(AT, code);
+            const size_t from = out.size();
+            api.type(hex(AT, 4) + "R\r");
+            return until("A>", ms(3000), from);
         }
 
         /// A .COM as a loader leaves it: its first record at $0280, its image at $0300.
@@ -533,7 +537,7 @@ namespace oodos_rig
                 poke(0x0300, std::vector<uint8_t>(com.begin() + 16, com.end()));
         }
         /// GO with this .COM and `tail`. @return what it printed, to the next prompt
-        std::string go(const std::string &com, const std::string &tail = "", uint64_t budget = ms(4000))
+        std::string go(const std::string &com, const std::string &tail = "", const Duration &budget = ms(4000))
         {
             poke_com(read_bytes(SYS + "/" + com));
             const size_t from = out.size();
@@ -688,7 +692,7 @@ namespace oodos_rig
         return count_in(m, what);
     }
     /// How many times these bytes are on the card.
-    inline size_t on_card(Rig &r, const std::vector<uint8_t> &what) { return count_in(r.media->bytes(), what); }
+    inline size_t on_card(Rig &r, const std::vector<uint8_t> &what) { return count_in(r.api.session().sd_image()->bytes(), what); }
 
     /// Run a test program by GO with `tail`, without waiting for the prompt.
     inline size_t start(Rig &r, const std::string &com, const std::string &tail = "")
@@ -821,9 +825,7 @@ namespace oodos_rig
         {
             unsigned entry = 0, block = M_DIRBLOCKS; ///< M:'s last entry and next block put_m() used
 
-            explicit CcpRig(std::vector<std::string> apple_rom = {}, const std::string &machine_text = {},
-                            const std::string &disk2_sequencer = {}, const std::array<std::string, 4> &images = {})
-                : Rig(sd_image("oodos.sparse"), std::move(apple_rom), machine_text, disk2_sequencer, images)
+            CcpRig() : Rig(sd_image("oodos.sparse"))
             {
                 if (!ok)
                     return;
@@ -881,11 +883,11 @@ namespace oodos_rig
                 for (unsigned i = 0; i < 4; ++i)
                     scb(0x4C + i, i < drives.size() ? drives[i] : 0xFF);
             }
-    #ifdef EMU_OODOS_UTILS_DIR
+    #ifdef OODOS_UTILS_DIR
             /// A built utility (oodos/utils/NAME.s, `make -C oodos utils`) on M: as user 0's SYS file
             /// NAME.COM, as make_card.sh puts it on A:; before M: is logged in, as put_m(). `dir` is
             /// another build's (a test program's, or a fault put in on purpose).
-            void put_util(const std::string &name, const std::string &dir = EMU_OODOS_UTILS_DIR)
+            void put_util(const std::string &name, const std::string &dir = OODOS_UTILS_DIR)
             {
                 const std::vector<uint8_t> com = read_bytes(dir + "/" + name + ".com");
                 REQUIRE(!com.empty() && name.size() <= 8);
@@ -901,31 +903,30 @@ namespace oodos_rig
             /// Run until the BDOS is entered for function `fn`, or is in it (a program, or the CCP, waiting
             /// in it), so a test types its answer when it is asked for, not after a fixed time. @return
             /// whether it was
-            bool calls(unsigned fn, uint64_t budget = ms(3000))
+            bool calls(unsigned fn, const Duration &budget = ms(3000))
             {
-                bool hit = false;
                 const uint16_t bdosent = sym("BDOSENT");
-                auto before = watch;
-                watch = [&](uint16_t pc) {
-                    if (before)
-                        before(pc);
-                    if (pc == bdosent && nb(1) == 60 && cpu->regs().y == fn) // (W1 on the BDOS, block 60)
-                        hit = true;
-                };
                 // Or in it already (a wait at the keyboard makes no new entry): the system's windows in,
                 // the BDOS's FUNC that function.
                 const uint16_t func = sym("FUNC");
                 auto inside = [&] { return nb(1) == 60 && phys(SYS_BLOCK_PHYS + func) == fn; };
-                const uint64_t end = cpu->cycles() + budget;
-                while (!hit && !inside() && cpu->cycles() < end)
-                    run(1000);
-                watch = before;
-                return hit || inside();
+                auto entered = [&](const ooe::test_api::Rig &m) { // (W1 on the BDOS, block 60)
+                    return m.peek(static_cast<uint16_t>(NB + 1)) == 60 && m.regs().y == fn;
+                };
+                const uint64_t end = api.cycles() + cycles(budget);
+                while (!inside() && api.cycles() < end)
+                {
+                    const bool hit = api.break_at(bdosent, cpu_cycles(1000), entered);
+                    out += api.take_output();
+                    if (hit)
+                        return true;
+                }
+                return inside();
             }
             /// After a ^C at the prompt (a warm boot): wait for the next prompt, after where the output stood when
             /// the ^C was typed (it can be out before type() returns: since OODOS 0.23 the console's output doesn't
             /// hold the CPU a character time each, so a test-method change from "after type() returned").
-            bool reprompt(const std::string &prompt = "A>", uint64_t budget = ms(3000))
+            bool reprompt(const std::string &prompt = "A>", const Duration &budget = ms(3000))
             {
                 return until(prompt, budget, typed_at);
             }
@@ -936,7 +937,7 @@ namespace oodos_rig
                 return to(line, "\r\n" + prompt);
             }
             /// Type `line` and wait for `end` after its echo. @return all from the echo on
-            std::string to(const std::string &line, const std::string &end, uint64_t budget = ms(8000))
+            std::string to(const std::string &line, const std::string &end, const Duration &budget = ms(8000))
             {
                 const size_t from = out.size();
                 type(line + "\r");
@@ -957,26 +958,26 @@ namespace oodos_rig
         inline void unit_write(Rig &r, unsigned unit, uint32_t lba, const std::vector<uint8_t> &data)
         {
             const unsigned count = static_cast<unsigned>((data.size() + SECTOR - 1) / SECTOR);
-            r.sd().write(SdCard::UNIT, static_cast<uint8_t>(unit));
+            r.sdw(SdCard::UNIT, static_cast<uint8_t>(unit));
             for (unsigned i = 0; i < 4; ++i)
-                r.sd().write(static_cast<uint8_t>(SdCard::LBA + i), static_cast<uint8_t>(lba >> (8 * i)));
-            r.sd().write(SdCard::COUNT, static_cast<uint8_t>(count));
-            r.sd().write(SdCard::COUNT + 1, static_cast<uint8_t>(count >> 8));
-            r.sd().write(SdCard::CMD, SdCard::WRITE);
+                r.sdw(static_cast<uint8_t>(SdCard::LBA + i), static_cast<uint8_t>(lba >> (8 * i)));
+            r.sdw(SdCard::COUNT, static_cast<uint8_t>(count));
+            r.sdw(SdCard::COUNT + 1, static_cast<uint8_t>(count >> 8));
+            r.sdw(SdCard::CMD, SdCard::WRITE);
             for (unsigned s = 0; s < count; ++s)
             {
-                for (int i = 0; i < 1000 && !(r.sd().read(SdCard::STATUS) & SdCard::DATA_READY); ++i)
+                for (int i = 0; i < 1000 && !(r.sdr(SdCard::STATUS) & SdCard::DATA_READY); ++i)
                     r.run(200);
                 for (size_t i = 0; i < SECTOR; ++i)
                 {
                     const size_t at = s * SECTOR + i;
-                    r.sd().write(SdCard::DATA, at < data.size() ? data[at] : 0x1A);
+                    r.sdw(SdCard::DATA, at < data.size() ? data[at] : 0x1A);
                 }
             }
-            for (int i = 0; i < 1000 && (r.sd().read(SdCard::STATUS) & SdCard::BUSY); ++i)
+            for (int i = 0; i < 1000 && (r.sdr(SdCard::STATUS) & SdCard::BUSY); ++i)
                 r.run(200);
-            CHECK_EQ(r.sd().read(SdCard::STATUS) & SdCard::ERR, 0);
-            r.sd().write(SdCard::UNIT, 0);
+            CHECK((r.sdr(SdCard::STATUS) & SdCard::ERR) == 0);
+            r.sdw(SdCard::UNIT, 0);
         }
         /// `data` as B:'s user-0 file `name83` (8 + 3), on an empty B: (its label alone): blocks from the
         /// first after the directory, entries of 8 blocks (EXM 1) in the free slots that aren't the date

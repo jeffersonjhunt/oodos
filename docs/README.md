@@ -139,7 +139,8 @@ gate). `NAME` is 8 characters at most, as it goes on `M:` as `NAME.COM`, and isn
 oodos/Makefile would build instead. `NAME.out` beside it is what it prints when typed at the CCP.
 [`test_docs_examples`](../test/test_docs_examples.cpp), with the rig [`test/oodos_rig.h`](../test/oodos_rig.h),
 puts each one on `M:`, runs it from the prompt and compares what it prints with its `.out`. It runs on the
-emulator, the ooe-6502 repository's since the split: until oodos takes ooe-6502's test API it isn't built here.
+emulator, the ooe-6502 repository's since the split, through its test API: `tools/check.sh` runs it when
+`OOE_6502_BUILD` names an ooe-6502 build.
 
 A book shows a file with a listing marker, then a fenced block:
 

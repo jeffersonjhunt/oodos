@@ -43,13 +43,16 @@
 #  12. (OODOS 2.15, oodos issue 13) the OO-AP's pin: ooap (OOAP_REPO, default ~/workspace/ooap) cloned at
 #      oodos2/ooap.pin's release, and its tools/check_pin.py run on the pin and the vendored oodos2/ooap/; and the
 #      kernel's OO-AP names, backplane.inc's and ooap.s's, held to the vendored ooap.inc (tools/ooap_names.py);
+#  13. (oodos issue 222) OODOS 1.x's tests on the emulator (test/CMakeLists.txt), built against ooe-6502's test API
+#      as step 9's are: the books' examples (docs/examples) run from the CCP of OODOS.SYS on the OO-1 1.0 kit's
+#      machine, booted from test/sd/oodos.sparse (test/test_docs_examples.cpp, with test/oodos_rig.h); only when
+#      OOE_6502_BUILD names an ooe-6502 build tree with emu_test_api built; else said, and skipped;
 #
 # Needs cc65 (ca65, ld65, ar65) for OODOS 1.x's programs in step 2, Python 3, and oocc's repository (OOCC_REPO,
 # default ~/workspace/oocc; a C compiler and make to build it, no network) for the kernel in step 2 and from step 7;
 # step 9 CMake, a C++17 compiler, and Docker for oodos-cpmtools:dev, which build.sh cpmtools builds the first time
-# (its apt the only network used). Not here yet, as they need the emulator's sources (the ooe-6502 repository's since
-# the split): make -C oodos check (its run6502 case) and the books' examples on the emulator
-# (test/test_docs_examples.cpp with test/oodos_rig.h).
+# (its apt the only network used); step 13 CMake, a C++17 compiler and cc65. Not here yet, as it needs the
+# emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case).
 set -u
 mode=all
 case ${1:-} in
@@ -168,6 +171,17 @@ emulator() {
 }
 
 if [ "$mode" = all ] || [ -n "$suites" ]; then emulator oo2-tests oo2_tests; fi
+
+# (oodos issue 222) OODOS 1.x's tests on the emulator: OODOS.SYS and the examples built by cc65 into the build tree.
+oo1_tests() {
+    cmake -S "$root/test" -B "$build/oo1" -Dooe-6502_DIR="$OOE_6502_BUILD" >"$build/oo1-configure.log" 2>&1 ||
+        { cat "$build/oo1-configure.log"; return 1; }
+    grep -E "test API|OO-1 kit" "$build/oo1-configure.log"
+    cmake --build "$build/oo1" -j "$jobs" >"$build/oo1-build.log" 2>&1 || { cat "$build/oo1-build.log"; return 1; }
+    ctest --test-dir "$build/oo1" --no-tests=error --output-on-failure
+}
+
+if wants oo1-tests; then emulator oo1-tests oo1_tests; fi
 
 if [ -n "$failed" ]; then
     echo "check: failed:$failed"

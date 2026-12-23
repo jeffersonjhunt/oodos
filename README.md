@@ -71,10 +71,11 @@ tool and the rest); [tools/check.sh](tools/check.sh)'s header lists every step. 
 the OO-2's tests too (below); without it, it says it skipped
 them.
 
-Some checks need the emulator's sources, which are now the ooe-6502 repository's, and aren't run here yet: `make
--C oodos check` (its `run6502` case), and the books' examples on the emulator
-(`test/test_docs_examples.cpp`, with `test/oodos_rig.h`). They come back when the 1.x rig is moved onto ooe-6502's
-test API, which the OO-2's tests already use (below): it still includes ooe-6502's own test sources and models.
+The books' examples run on the emulator too, from OODOS 1.x's CCP on the OO-1 (`test/test_docs_examples.cpp`, with
+`test/oodos_rig.h`; [test/CMakeLists.txt](test/CMakeLists.txt)): built against ooe-6502's test API as the OO-2's tests
+are (below), on the OO-1 1.0 kit (`oo1/1.0` in that build's source tree, or `OO1_KIT`), and run by `tools/check.sh`
+with `OOE_6502_BUILD` set (its step 13). One check needs the emulator's sources and isn't run here yet: `make -C oodos
+check` (its `run6502` case).
 
 ## The OO-2's tests
 

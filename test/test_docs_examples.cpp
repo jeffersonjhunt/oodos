@@ -1,10 +1,10 @@
 /**
  * @file test_docs_examples.cpp
- * @brief The books' examples (docs/examples), run from OODOS's CCP on backplane.machine.
+ * @brief The books' examples (docs/examples), run from OODOS's CCP on the OO-1 (the 1.0 kit's backplane.machine).
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
  * Each docs/examples/NAME.s is built as a .COM by docs/examples/Makefile
- * into the build tree. OODOS.SYS is booted as test_oodos_ccp boots it
+ * into the build tree. OODOS.SYS is booted from the test card
  * (oodos_rig.h's CcpRig), every example put on M: behind OODOS's back, and
  * each one run by typing M:NAME at the prompt. What it prints, from after
  * the command's echo to the CCP's next prompt, with CR LF as a newline, must
@@ -16,7 +16,7 @@
  * a wrong expectation put in on purpose.
  */
 
-#include "harness.h"
+#include "oo2/check.h"
 #include "oodos_rig.h"
 
 #include <algorithm>
@@ -26,14 +26,13 @@
 #include <string>
 #include <vector>
 
-using namespace ooe::test;
 using namespace oodos_rig;
 using namespace oodos_rig::ccp;
 
 namespace
 {
-    const std::string SRC = std::getenv("DOCS_EXAMPLES_DIR") ? std::getenv("DOCS_EXAMPLES_DIR") : EMU_DOCS_EXAMPLES_SRC;
-    const std::string BUILD = std::getenv("DOCS_EXAMPLES_BUILD") ? std::getenv("DOCS_EXAMPLES_BUILD") : EMU_DOCS_EXAMPLES_BUILD;
+    const std::string SRC = std::getenv("DOCS_EXAMPLES_DIR") ? std::getenv("DOCS_EXAMPLES_DIR") : OODOS_DOCS_EXAMPLES_SRC;
+    const std::string BUILD = std::getenv("DOCS_EXAMPLES_BUILD") ? std::getenv("DOCS_EXAMPLES_BUILD") : OODOS_DOCS_EXAMPLES_BUILD;
 
     /// The examples: each NAME with a NAME.out in SRC, sorted.
     std::vector<std::string> examples()
@@ -114,5 +113,5 @@ TEST(each_example_prints_what_its_out_file_says)
 
 int main()
 {
-    return run_all();
+    return oodos_test::run_all();
 }
