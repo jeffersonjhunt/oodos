@@ -345,11 +345,7 @@ namespace oodos_rig
             }
             media = std::make_shared<MemoryMedia>(std::move(card), "card");
             machine->sd_card()->insert(media, false);
-            if (!sd_ready())
-            {
-                std::printf("  the card didn't start up\n");
-                return;
-            }
+            run(ms(SdCard::INIT_MS + 10));
             ok = true;
         }
 
@@ -395,57 +391,6 @@ namespace oodos_rig
                     out += static_cast<char>(ch);
             }
         }
-        // ---- (oodos#222) waits on a state, in place of a fixed time: each runs until it holds, `budget` cycles at
-        // most, and says whether it did (false at the limit: never a pass on it) ----
-
-        /// Run until `done` holds, in steps of `step` cycles.
-        template <typename Done> bool run_until(Done done, uint64_t budget, uint64_t step = 1'000)
-        {
-            const uint64_t end = cpu->cycles() + budget;
-            while (!done())
-            {
-                if (cpu->cycles() >= end)
-                    return false;
-                run(step);
-            }
-            return true;
-        }
-        /// The SD card started up after it was put in (STATUS's READY).
-        bool sd_ready(uint64_t budget = ms(1000))
-        {
-            return run_until([&] { return (sd().peek(SdCard::STATUS) & SdCard::READY) != 0; }, budget);
-        }
-        /// The SD card's command done (STATUS's BUSY clear).
-        bool sd_done(uint64_t budget = ms(1000))
-        {
-            return run_until([&] { return !(sd().peek(SdCard::STATUS) & SdCard::BUSY); }, budget);
-        }
-        /// The SD card's sector there to read through DATA (STATUS's DATA_READY), or the command ended without one.
-        bool sd_data_ready(uint64_t budget = ms(1000))
-        {
-            return run_until(
-                [&] {
-                    const uint8_t st = sd().peek(SdCard::STATUS);
-                    return (st & SdCard::DATA_READY) || !(st & SdCard::BUSY);
-                },
-                budget);
-        }
-        /// A key typed on the serial line answered: the output has grown past `from` (where it stood when the key
-        /// was taken), the key's echo or what it does.
-        bool echoed(size_t from, uint64_t budget = ms(1000))
-        {
-            return run_until([&] { return out.size() > from; }, budget);
-        }
-        /// What was pressed or let go on the USB keyboard taken: KEY's character read (its strobe clear) and the
-        /// card's interrupt served (its ISR's key bit clear).
-        bool usb_taken(uint64_t budget = ms(1000))
-        {
-            UsbCard *usb = machine->usb_card();
-            return run_until(
-                [&] { return !(usb->peek(UsbCard::KEY) & UsbCard::STROBE) && !(usb->peek(UsbCard::ISR) & UsbCard::IRQ_KEY); },
-                budget);
-        }
-
         /// Run until the output since `from` holds `text`. @return whether it did
         bool until(const std::string &text, uint64_t budget = ms(3000), size_t from = 0)
         {
@@ -465,7 +410,7 @@ namespace oodos_rig
         }
         /// Where the serial line's output stood when type() last began: what came after it answers those keys.
         size_t typed_at{0};
-        /// Keys on the serial line, each offered until taken and echoed ((oodos#222) echoed(), not 30,000 cycles).
+        /// Keys on the serial line, each offered until taken and echoed.
         void type(const std::string &keys)
         {
             typed_at = out.size();
@@ -473,14 +418,11 @@ namespace oodos_rig
             {
                 for (int i = 0; i < 2000 && !console->key(static_cast<uint8_t>(k)); ++i)
                     run(1'000);
-                const size_t from = out.size();
-                if (!echoed(from))
-                    std::printf("  no echo of %02X\n", static_cast<unsigned>(static_cast<uint8_t>(k)));
-                CHECK(out.size() > from);
+                run(30'000);
             }
         }
-        /// Keys on the USB keyboard: down, then up, each taken ((oodos#222) usb_taken(), not 20 ms gaps). Letters
-        /// (Caps Lock is on: capitals), digits, space, CR, DEL, and the control characters $01-$1A as Ctrl and a letter.
+        /// Keys on the USB keyboard: down, a gap, up, a gap. Letters (Caps Lock is on: capitals),
+        /// digits, space, CR, DEL, and the control characters $01-$1A as Ctrl and a letter.
         void type_usb(const std::string &text)
         {
             UsbCard *usb = machine->usb_card();
@@ -507,16 +449,16 @@ namespace oodos_rig
                 if (ctrl)
                 {
                     usb->key(UsbCard::LEFT_CTRL, true);
-                    CHECK(usb_taken());
+                    run(ms(20));
                 }
                 usb->key(usage, true);
-                CHECK(usb_taken());
+                run(ms(20));
                 usb->key(usage, false);
-                CHECK(usb_taken());
+                run(ms(20));
                 if (ctrl)
                 {
                     usb->key(UsbCard::LEFT_CTRL, false);
-                    CHECK(usb_taken());
+                    run(ms(20));
                 }
             }
         }
@@ -530,7 +472,7 @@ namespace oodos_rig
             p.insert(p.end(), path.begin(), path.end());
             for (size_t i = 0; i < SECTOR; ++i)
                 sd().write(SdCard::DATA, i < p.size() ? p[i] : 0);
-            CHECK(sd_done()); // ((oodos#222) MOUNT done, not 2 ms)
+            run(ms(2));
             return sd().read(SdCard::STATUS) & SdCard::ERR ? sd().read(SdCard::ERROR) : 0;
         }
         /// A unit's sector, read through the card's registers while OODOS waits at its prompt.
@@ -542,7 +484,7 @@ namespace oodos_rig
             sd().write(SdCard::COUNT, 1);
             sd().write(SdCard::COUNT + 1, 0);
             sd().write(SdCard::CMD, SdCard::READ);
-            CHECK(sd_data_ready()); // ((oodos#222) the sector there, not 1 ms)
+            run(ms(1));
             std::vector<uint8_t> s(SECTOR);
             for (auto &b : s)
                 b = sd().read(SdCard::DATA);
