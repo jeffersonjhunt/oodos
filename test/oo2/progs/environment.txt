@@ -5,3 +5,5 @@ BAD-NAME=1
 NO EQUALS SIGN
 
 LATER=read after the lines that are wrong
+; (oodos issue 214) where the shell looks for a program typed by name, as every card's default
+PATH=.;SYSTEM:/System/Commands

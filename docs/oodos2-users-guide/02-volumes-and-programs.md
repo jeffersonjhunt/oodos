@@ -31,24 +31,65 @@ there (`MOUNT WORK: WORK.OOF`).
 A command that isn't a built-in is a **program**: a `.816` file, or a **bundle** (a folder flagged as one, holding
 its program as `COMMAND.816`). Most of the commands of [chapter 3](03-commands.md) are programs too, in
 `SYSTEM:/System/Commands` (from OODOS 2.8: `COPY`, `DATE`, `DELETE`, `DIR`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`, `TIME`, `TREE`, `TYPE`, `UNZIP`, `ZIP`; from 2.9, `FONT`; from 2.10, `CARDS`). A built-in is always
-the shell's own, whatever programs there are, and so is one of these: the shell looks for it in
-`SYSTEM:/System/Commands` first (`DIR` as `DIR.816` there), so a `DIR.816` in the current folder doesn't take its
-place, and only if it isn't there does it look as for any other name. The shell looks for any other program:
+the shell's own, whatever programs there are.
 
-1. in the **current folder**, then
+<a id="path"></a>
+From OODOS 2.15 the shell looks for a program only in the folders the variable **`PATH`** names
+([Environment](#environment), [`SET`](03-commands.md#sh-set)), in the order it names them, separated by `;`. The
+card's `SYSTEM:/System/Environment` sets
+
+```
+PATH=.;SYSTEM:/System/Commands
+```
+
+so the shell looks
+
+1. in the **current folder** (`.`), then
 2. in **`SYSTEM:/System/Commands`**,
 
 and in each, as the name typed, then with `.816` added, then with `.APP` added; the first that is a program is run.
 `ASM` finds `ASM.816`; `TOOL` finds the bundle `TOOL.APP`, or a bundle named `TOOL`. A file is a program if its name
 ends in `.816` or its type is `X816`; a folder, only if it is a bundle. A name with a `:` or a `/` in it is a path,
 and is run as it is (with `.816` or `.APP` tried after it), not searched for: `APPS:/BIN/TWO.816`, `/BIN/TWO`.
+[`WHICH`](03-commands.md#sh-which) says what a name runs, and where the shell looks.
+
+**An entry of `PATH`** names a folder, as any path does, and is read from the current folder each time the shell
+looks:
+
+| Entry | For `FOO`, the shell tries |
+|---|---|
+| `.` | `FOO`: the current folder |
+| `BIN`, `../BIN` | `BIN/FOO`, `../BIN/FOO`: from the current folder |
+| `/BIN` | `/BIN/FOO`: from the current volume's root |
+| `TOOLS:BIN`, `TOOLS:` | `TOOLS:BIN/FOO`, `TOOLS:FOO`: from `TOOLS:`'s root, or its current folder if `TOOLS:` is the current volume |
+| `TOOLS:/BIN`, `TOOLS:/BIN/` | `TOOLS:/BIN/FOO` |
+
+An entry the shell can't use is passed over without a word, and the next is tried: an empty one (`;;`, or a `;` at the
+start or the end), a folder that isn't there or a volume that isn't mounted (Startup may mount it later), a file, a
+folder that can't be read, and one so long that a name won't fit after it in a path of 511 characters, OODOS's longest
+(it is never cut short). `WHICH` alone shows each entry and why one is passed over.
+
+Write `PATH` with no spaces: a `;` after a space starts a comment, so `SET PATH=A:/BIN ;B:/BIN` sets only `A:/BIN`.
+Its order is the only order: with `.` first, a `DIR.816` in the current folder runs in place of the system's `DIR`,
+as any name does. To have the system's commands found first (and found a little sooner), put `.` after them:
+`SET PATH=SYSTEM:/System/Commands;.`.
+
+With **`PATH` empty** (not set, or with no entry that isn't empty) only a path runs: `DIR` says
+`DIR: no such command or program (PATH is empty)`, and `SYSTEM:/System/Commands/DIR` still runs. The built-ins
+work whatever `PATH` holds, so `SET PATH=.;SYSTEM:/System/Commands` at the prompt puts it right. (Until OODOS 2.14
+the shell looked in the current folder and `SYSTEM:/System/Commands`, with no `PATH`, and from 2.8 looked for its
+own commands in `SYSTEM:/System/Commands` first.)
+
+A program found through a relative entry runs with its full path as its own (the 2.x Programmer's Guide,
+`PROC_PATH`), as any program does.
 
 The rest of the line, after the name and its spaces, is the program's **command line**: `ASM x4 and more` gives
 `ASM.816` the line `x4 and more`. The shell waits for the program to end before its next prompt; the program has
 the keyboard, and Break ends it. It may run others in turn.
 
-A program not found is said: `FROB: no such command or program`. One found that OODOS won't run is said with the
-reason, in words: `MAGIC.816: not a program OODOS runs`.
+A program not found is said: `FROB: no such command or program`, with ` (PATH is empty)` after it when `PATH` has no
+entry to look in. One found that OODOS won't run is said with the reason, in words:
+`MAGIC.816: not a program OODOS runs`.
 
 ## How a program ended
 
@@ -222,7 +263,19 @@ WORK=WORK:/Projects
 
 A line that is wrong is said, with its number, and the rest are read:
 `shell: SYSTEM:/System/Environment: line 4: not NAME=VALUE`, or the name and what is wrong with it, as `SET` says it.
-A card made by OODOS 2.15's tools has the file with comments only; a card without it starts as before.
+
+A card made by OODOS 2.15's tools has the file, with comments and one line, the folders the shell looks in for a
+program ([Programs](#path)):
+
+```
+; Where the shell looks for a program typed by name, in order: the current folder, then the system's commands.
+PATH=.;SYSTEM:/System/Commands
+```
+
+A card without the file still starts, and each shell OODOS starts says so, before Startup:
+`shell: SYSTEM:/System/Environment: not found, so PATH is empty`. Then only paths and the built-ins run, so a
+program in Startup fails (`MODE: no such command or program (PATH is empty)`) until `SET PATH=...` is typed, or the
+file is put back. A file with no `PATH` line says nothing at the start; each program not found says `(PATH is empty)`.
 
 ## Before each prompt
 

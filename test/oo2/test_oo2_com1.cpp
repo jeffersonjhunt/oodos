@@ -599,7 +599,10 @@ TEST(a_break_on_com1_ends_com1s_program_and_throws_away_the_keys_typed_ahead)
 
 // Guards a break at COM1's prompt doing nothing, running the line, or counting toward the main screen's Break twice for
 // the ROM's monitor: COM1's shell ends and starts again at once, its prompt on a new line, saying nothing, the line
-// typed dropped; a second break within a second leaves it at its prompt too.
+// typed dropped; a second break, sent once the new prompt has come (waited on, not a fixed time: oodos#214), leaves it
+// at its prompt too. Time is this test's subject: a second Break counts toward the monitor only within the kernel's
+// window (oscall.s's BREAK_MS, read from it by CMakeLists.txt), so the machine's own time between the two, by its
+// cycles, is checked to be inside it; past it the test would pass without testing what it names.
 TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
 {
     Far m(PROGCARD);
@@ -607,9 +610,12 @@ TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
     REQUIRE(m.until("ECHO not run")); // (oodos#207: echoed, in place of a fixed time)
     m.feed();
     m.mark = m.out.size();
+    const uint64_t first = m.rig.cycles();
     m.send_break();
-    m.run(200);
+    REQUIRE(m.at_prompt()); // (the new prompt, then the second break)
+    const uint64_t gap = m.rig.cycles() - first;
     m.send_break();
+    CHECK(gap * 1000u < static_cast<uint64_t>(OODOS_BREAK_MS) * m.rig.cpu_hz()); // (within the window: see above)
     REQUIRE(m.at_prompt());
     m.run(1500);
     const size_t typed = m.out.find("ECHO not run\r\n" + PROMPT); // (the new prompt on a line of its own)

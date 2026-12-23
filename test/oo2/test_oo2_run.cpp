@@ -472,17 +472,21 @@ TEST(a_child_gets_a_copy_of_its_parent_s_environment_and_changes_only_its_own)
     Apps m;
     // The parent sets X and Path; its child (PROC_RUN) sees them, sets X and Y, and starts a grandchild (PROC_START),
     // which sees the child's; back in the parent, X is its own and Y isn't set; a name is the same name in any case
-    // and keeps its first case and place; and the shell, the parent's parent, has none of them.
-    const std::string o = at_prompt(m, "ENVT |set X=1|set Path=a|run SYSTEM:/Tools/ENVT.816 !get X!get PATH!set X=2!"
+    // and keeps its first case and place; and the shell, the parent's parent, has none of them: its only variable is
+    // the card's PATH. (oodos#214) Each script first removes its own copy of the card's PATH, so it starts from an
+    // empty environment.
+    const std::string o = at_prompt(m, "ENVT |unset PATH|set X=1|set Path=a|run SYSTEM:/Tools/ENVT.816 !get X!get PATH!set X=2!"
                                        "set Y=3!start SYSTEM:/Tools/ENVT.816 ,get X,get Y|get X|get Y|set PATH=b|list");
-    CHECK(in_order(o, {"envt: set X error 0", "envt: set Path error 0",
+    CHECK(in_order(o, {"envt: unset PATH error 0", "envt: set X error 0", "envt: set Path error 0",
                        "envt: get X=1", "envt: get PATH=a", "envt: set X error 0", "envt: set Y error 0",
                        "envt: get X=2", "envt: get Y=3", "envt: start code 0 how 0",
                        "envt: run code 0 how 0",
                        "envt: get X=1", "envt: get Y error 4", "envt: set PATH error 0",
                        "envt: var X=1", "envt: var Path=b", "envt: list 11"}));
     CHECK(vars(o) == std::vector<std::string>({"envt: var X=1", "envt: var Path=b"}));
-    CHECK(has(at_prompt(m, "ENVT |list"), "envt: list 0"));
+    // The shell's own, listed as a child of it gets it, unchanged: the card's PATH alone (a child's PATH set in it, or
+    // anything else, would show).
+    CHECK(vars(at_prompt(m, "ENVT |list")) == std::vector<std::string>({"envt: var PATH=.;SYSTEM:/System/Commands"}));
     CHECK(m.none_held());
 }
 
@@ -491,10 +495,11 @@ TEST(the_environment_s_limits_are_kept_and_a_failed_set_changes_nothing)
     Apps m;
     // ENV_MAX (4,096 bytes, names, '=', values and 0s): V00 to V18, 205 bytes each (3,895), fit and V19 is E_FULL;
     // then Z with 198 characters fills it to its last byte, and one byte more is E_FULL again. What was set stays.
-    const std::string o = at_prompt(m, "ENVT |fill|list|big Z 198 z|big Y 1 y|list|get Z|unset V00|big Y 1 y|get Y");
+    // (oodos#214) Each script first removes its own copy of the card's PATH, so it starts from an empty environment.
+    const std::string o = at_prompt(m, "ENVT |unset PATH|fill|list|big Z 198 z|big Y 1 y|list|get Z|unset V00|big Y 1 y|get Y");
     const size_t first = o.find("envt: list "), second = o.find("envt: list ", first + 1);
     REQUIRE(second != std::string::npos);
-    CHECK(in_order(o, {"envt: fill 19 error 5", "envt: list 3895", "envt: big Z error 0", "envt: big Y error 5",
+    CHECK(in_order(o, {"envt: unset PATH error 0", "envt: fill 19 error 5", "envt: list 3895", "envt: big Z error 0", "envt: big Y error 5",
                        "envt: list 4096", "envt: get Z=" + std::string(198, 'z'), "envt: unset V00 error 0",
                        "envt: big Y error 0", "envt: get Y=y"}));
     std::vector<std::string> before = vars(o.substr(0, first)), after = vars(o.substr(first, second - first));
@@ -509,18 +514,18 @@ TEST(the_environment_s_limits_are_kept_and_a_failed_set_changes_nothing)
     CHECK(after == before);
     // ENV_NAME_MAX (31) and ENV_VALUE_MAX (511), and what isn't a name.
     const std::string n31 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123", n32 = n31 + "4";
-    const std::string b = at_prompt(m, "ENVT |big " + n31 + " 1 a|big " + n32 + " 1 a|set 1X=a|set A-B=a|set =a|"
+    const std::string b = at_prompt(m, "ENVT |unset PATH|big " + n31 + " 1 a|big " + n32 + " 1 a|set 1X=a|set A-B=a|set =a|"
                                        "big L 511 l|big M 512 m|get M|get NOPE|unset NOPE|list");
-    CHECK(in_order(b, {"envt: big " + n31 + " error 0", "envt: big " + n32 + " error 2", "envt: set 1X error 2",
+    CHECK(in_order(b, {"envt: unset PATH error 0", "envt: big " + n31 + " error 0", "envt: big " + n32 + " error 2", "envt: set 1X error 2",
                        "envt: set A-B error 2", "envt: set  error 2", "envt: big L error 0", "envt: big M error 2",
                        "envt: get M error 4", "envt: get NOPE error 4", "envt: unset NOPE error 0"}));
     CHECK(vars(b) == std::vector<std::string>({"envt: var " + n31 + "=a", "envt: var L=" + std::string(511, 'l')}));
     // (the review's R215-3) A buffer that just fits and one a byte short, for a value (PROC_ENVGET: 'abc' and its 0,
     // 4 bytes) and for the whole (PROC_ENVLIST: "A=abc", "E=" and their 0s, then a 0: 10 bytes); short is E_BADARG
     // and nothing is written past it. An empty value is set and listed; a value of 0 removes the variable.
-    const std::string c = at_prompt(m, "ENVT |set A=abc|set E=|getn A 4|getn A 3|getn E 1|listn 10|listn 9|list|"
+    const std::string c = at_prompt(m, "ENVT |unset PATH|set A=abc|set E=|getn A 4|getn A 3|getn E 1|listn 10|listn 9|list|"
                                        "unset E|get E|list");
-    CHECK(in_order(c, {"envt: set A error 0", "envt: set E error 0", "envt: getn A error 0 len 3 past ok",
+    CHECK(in_order(c, {"envt: unset PATH error 0", "envt: set A error 0", "envt: set E error 0", "envt: getn A error 0 len 3 past ok",
                        "envt: getn A error 2 len 0 past ok", "envt: getn E error 0 len 0 past ok",
                        "envt: listn error 0 len 9 past ok", "envt: listn error 2 len 0 past ok",
                        "envt: var A=abc", "envt: var E=", "envt: list 9", "envt: unset E error 0",

@@ -10,6 +10,8 @@
 
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
 #define SH_PATH         256u    /* a path built, its 0 included */
+#define PATH_BUF        512u    /* (OOShell 22) a path the PATH search builds, its 0 included: OODOS's own limit, 511
+                                   characters (fs.c's PATH_MAX_); the shell's search, WHICH, Tab and HELP use it */
 
 /* ---- output: a buffer, written by CON_WRITE when full, at a line's end, or before a wait ---- */
 void out(const char *s);
@@ -38,6 +40,17 @@ char *wordq(char **p, int *quoted);             /* the same; *quoted 1 if it was
 /* ---- dates ---- */
 void sh_date(const struct os_time *t);          /* yyyy-mm-dd hh:mm:ss */
 void sh_fatdate(unsigned long d);               /* FAT's packed date, as sh_date; "none" for 0 */
+
+/* ---- PATH (path.c, OOShell 22, OODOS 2.15, oodos issue 214: only the shell and HELP link it) ---- */
+char *path_get(unsigned *e);    /* PATH's value in a block of its own (MEM_ALLOC), for mem_free; 0 if it isn't set,
+                                   or (*e not 0) no memory for it */
+int path_next(const char **p, const char **s, unsigned *n);     /* the entry at *p, its spaces at either end left
+                                   out: its first character in *s and its length in *n (0: an empty one), and *p past
+                                   it (0 after the last); 1, or 0 with none left (p 0: none at all) */
+int path_empty(const char *v);  /* 1 if the value v (0: not set) has no entry that isn't empty */
+int path_join(char *d, const char *s, unsigned n, const char *name, const char *tail);  /* into d (PATH_BUF bytes) the
+                                   entry (s, n), a '/' unless it ends in '/' or ':', the name and tail (".": the bare
+                                   name): 1, or 0 if it wouldn't fit with ".APP" as the tail (never cut short) */
 
 /* ---- a program's own name (self.c: only the programs on the card under two names link it) ---- */
 int started_as(const char *name);               /* 1 if its file's name starts with name (either case) */

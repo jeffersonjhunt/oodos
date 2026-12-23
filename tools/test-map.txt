@@ -76,6 +76,7 @@ oodos2/fs/cpm.*                  @core cpm fs basic
 oodos2/fs/ld.c                   @core run jobs sched redir basic
 oodos2/fs/                       @core crc run fs cpm io wait redir basic
 oodos2/shell/                    @core scrollback run jobs cpm redir vterm sixel
+oodos2/cmds/path.c               @core scrollback run jobs cpm redir vterm sixel basic helpview com1
 oodos2/cmds/help.c               shell basic helpview com1
 oodos2/cmds/help.h               shell basic helpview
 oodos2/cmds/helpview.c           helpview com1

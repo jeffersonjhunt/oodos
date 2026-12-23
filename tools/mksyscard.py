@@ -17,7 +17,9 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
                       /System/SHELL.816      the shell, which the kernel runs
                       /System/Startup        the shell's script at boot (one command a line, ';' comments)
                       /System/Environment    (OODOS 2.15) the variables every shell the kernel starts sets
-                                             (NAME=VALUE a line, ';' comments)
+                                             (NAME=VALUE a line, ';' comments); (oodos issue 214) by
+                                             default it sets PATH=.;SYSTEM:/System/Commands, where the shell
+                                             looks for a program typed by name
                       /System/Commands/      the commands beyond the built-ins (--command), each NAME there
                       (--text)               text files anywhere on it (OOBASIC's licences, the BASIC demos)
                       (--data)               other files anywhere on it, as they are
@@ -56,13 +58,16 @@ STARTUP = """\
 ;   MOUNT WORK: WORK.OOF
 """
 
-# (OODOS 2.15, oodos issue 212) /System/Environment by default: comments only.
+# (OODOS 2.15, oodos issue 212) /System/Environment by default: (oodos issue 214) PATH, and comments.
 ENVIRONMENT = """\
 ; Environment: the variables every shell OODOS starts sets, before Startup runs.
 ; One NAME=VALUE a line: the value is the rest of the line after '='.
 ; A line that starts with ';' is a comment, and so is the rest of a line after a ' ;'.
 ; A name is letters, digits and _, at most 31, not starting with a digit. For example:
 ;   WORK=WORK:/Projects
+
+; Where the shell looks for a program typed by name, in order: the current folder, then the system's commands.
+PATH=.;SYSTEM:/System/Commands
 """
 
 
@@ -75,7 +80,7 @@ def main(argv):
     ap.add_argument("--oofsbin", required=True, help="OOFS.BIN")
     ap.add_argument("--shell", required=True, help="SHELL.816")
     ap.add_argument("--startup", help="/System/Startup's text (default: comments only)")
-    ap.add_argument("--environment", help="/System/Environment's text (default: comments only)")
+    ap.add_argument("--environment", help="/System/Environment's text (default: PATH, and comments)")
     ap.add_argument("--command", action="append", default=[], metavar="NAME=PATH",
                     help="a command for /System/Commands: a .816 file, or a folder (a bundle)")
     ap.add_argument("--text", action="append", default=[], metavar="TO=PATH",
