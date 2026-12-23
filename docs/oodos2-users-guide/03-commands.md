@@ -197,7 +197,9 @@ With no path, the current folder, as the prompt shows it, on a line. With a path
 
 #### Errors
 
-`CD: path: not found` (no such folder), `CD: path: not a folder`, and the other errors of [chapter 2](02-volumes-and-programs.md#errors).
+`CD: path: not found` (no such folder), `CD: path: not a folder`, (OODOS 2.15) `CD: path: the folder's path would be
+longer than 511 characters` (the current folder kept), and the other errors of
+[chapter 2](02-volumes-and-programs.md#errors).
 
 #### Since
 

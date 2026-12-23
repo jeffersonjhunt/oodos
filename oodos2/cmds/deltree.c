@@ -75,6 +75,8 @@ static void count_in(unsigned long *files, unsigned long *folders)
             (*folders)++;
             if (!addname(sp, te.name))
                 count_in(files, folders);
+            else                        /* (OODOS 2.15) said, not passed over quietly: what is in it isn't counted */
+                say_why(te.name, "its path would be longer than 511 characters: what is in it isn't counted");
             sp[sl] = 0;
         } else
             (*files)++;

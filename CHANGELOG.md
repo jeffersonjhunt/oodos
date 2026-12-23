@@ -28,12 +28,16 @@ release in Gitea; the cards are on the assets site.
 - **Paths up to 511 characters in the commands** (oodos#224): the shell and its commands that are programs take paths
   as long as OODOS does, 511 characters, where they stopped at 255. A folder whose path is longer than a line is
   reached a level at a time with `CD`, and the prompt says its whole path (before, the shell took such a folder for
-  none and went back to `SYSTEM:/`); `DIR -S`, `TREE`, `COPY`, `MOVE`, `DELETE`, `ZIP` and `UNZIP` follow folders down
-  to 511. A path a command would make longer is refused by name (`a name the rules refuse`), never cut short to name
-  another file. `DEBUG FILE`'s whole path is 255 at most, the debug channel's own limit, and is refused past it. A line
-  of `SYSTEM:/System/Environment` may be as long as a variable, 543 characters (a name of 31, `=` and a value of 511),
-  so a long `PATH` can be set there; a line typed, and Startup's, stay at 255. The commands' data grows by 256 to
-  2,304 bytes each; the kernel is unchanged.
+  none and went back to `SYSTEM:/`); `DIR -S`, `TREE`, `COPY`, `MOVE`, `DELETE`, `ZIP` and `UNZIP` follow folders
+  down to 511, and UNZIP reads every name ZIP writes, accented letters and all. A path a command would make
+  longer is refused by name (`a name the rules refuse`), never cut short to name another file, and DELETE's count says
+  a folder it can't count for that. `CD` won't go into a folder whose path would pass 511, and a current folder that
+  has grown past it (a folder above renamed) is said in the prompt, not left for `SYSTEM:/`. EDIT and Basic can't yet
+  read a current folder past 127 characters. `DEBUG FILE`'s whole path is 255 at most, the debug channel's own limit,
+  and is refused past it. A line of `SYSTEM:/System/Environment` may be as long as a variable, 543 characters (a name
+  of 31, `=` and a value of 511), its comment and spaces counted, so a long `PATH` can be set there; a line typed, and
+  Startup's, stay at 255. The commands' data grows by 256 to 2,304 bytes each (UNZIP's by 2,561), the shell's by
+  1,399 and its code by 236; the kernel is unchanged.
 - **EDIT finds its own bundle wherever it is run from** (oodos#213): EDIT keeps its settings (`Edit.cfg`,
   `OPTIONS.TXT`) and its help in its bundle, and finds the bundle by its own path now, as OODOS 2.14's `PROC_PATH`
   gives it. Before, it guessed: the current folder's `EDIT.APP`, else the system's. So the system's EDIT run by its

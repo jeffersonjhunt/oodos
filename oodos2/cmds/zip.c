@@ -335,7 +335,8 @@ static unsigned add_folder(const struct fs_info *f)
         te.handle = (uint16_t)h;
         if ((e = fs_readdir(&te)) != 0)
             break;
-        if (addname(sp, te.name) || (al && slen(an) + 1u + slen(te.name) >= SH_PATH)) {
+        /* (OODOS 2.15) its name in the archive within SH_PATH, a folder's with room for its entry's '/' */
+        if (addname(sp, te.name) || al + (al ? 1u : 0u) + slen(te.name) + (te.kind == FSK_FOLDER) >= SH_PATH) {
             say_err(me, te.name, E_BADNAME);
             sp[sl] = 0;
             continue;

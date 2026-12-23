@@ -149,13 +149,16 @@ static int raw_within(unsigned ms);
 
 static void prompt(void)
 {
-    unsigned n;
+    unsigned n, e;
 
     con_fg();                               /* (build 42) a job, with &: no prompt until it can be typed at */
     os_notice();
     jobs_collect();                         /* (P4) the jobs that ended, said */
     fs_sync();
-    if (proc_cwd(cwd, sizeof cwd, &n)) {    /* no current folder: its volume dropped by a card change */
+    if ((e = proc_cwd(cwd, sizeof cwd, &n)) == E_BADARG)    /* (OODOS 2.15) a folder past 511 characters (made so
+                                               by a folder above it renamed, say): kept, and the prompt says why */
+        scpy(cwd, "(the current folder's path is longer than 511 characters)", sizeof cwd);
+    else if (e) {                           /* no current folder: its volume dropped by a card change */
         sys_again();
         if (fs_chdir("SYSTEM:/") || proc_cwd(cwd, sizeof cwd, &n))
             scpy(cwd, "(no volume)", sizeof cwd);
