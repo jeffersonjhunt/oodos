@@ -22,6 +22,9 @@ release in Gitea; the cards are on the assets site.
   keep a word's spaces). OODOS is built with oocc at its current main (6646b3ca6, after oocc 1.11.0), which brings
   `argv[0]`, `getenv` and `setenv` to C programs; the programs on the card are a few bytes smaller (oocc 1.11's dead
   loads dropped). The kernel's build is 103.
+- **Basic finds its own bundle too** (oobasic#35, step 5 of oodos#40): Basic keeps its options, its help and
+  `RUN.BAS` in the `BASIC.APP` it was run from, and finds it by its own path now, as EDIT does, instead of guessing the
+  current folder's, else the system's. OODOS is built with oobasic at its current main (792d3d91).
 
 ## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
 
