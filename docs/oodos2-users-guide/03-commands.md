@@ -197,7 +197,9 @@ With no path, the current folder, as the prompt shows it, on a line. With a path
 
 #### Errors
 
-`CD: path: not found` (no such folder), `CD: path: not a folder`, and the other errors of [chapter 2](02-volumes-and-programs.md#errors).
+`CD: path: not found` (no such folder), `CD: path: not a folder`, (OODOS 2.15) `CD: path: the folder's path would be
+longer than 511 characters` (the current folder kept), and the other errors of
+[chapter 2](02-volumes-and-programs.md#errors).
 
 #### Since
 
@@ -372,7 +374,7 @@ A program may send **debug lines**, meant for its developer, beside what it show
 its word or its first letter, in either case, and `WARN` for `WARNING`. Lines at the level set and above it are sent,
 the rest not: at the start, `INFO`, to COM1. `DEBUG COM1` sends them to COM1, `DEBUG COM2` to COM2 (at 115,200 baud,
 8 bits, no parity, 1 stop bit), and `DEBUG FILE name` adds them to the end of the file (made if it isn't there; a
-name with no volume is in the current folder). With a level, that level too; without one, the level stays. `DEBUG
+name with no volume is in the current folder; its whole path, from the volume, 255 characters at most). With a level, that level too; without one, the level stays. `DEBUG
 level` changes the level alone; `DEBUG OFF` sends nothing.
 
 On COM1 and COM2 a line is its level's letter, a space and the text, coloured by its level (errors red, warnings
@@ -391,7 +393,8 @@ The setting lasts until the machine restarts. To have it at every start, put the
 `DEBUG: word? (COM1, COM2, FILE name, OFF, or a level: ERROR, WARNING, INFO, DEBUG, TRACE)` (a word it doesn't know);
 `DEBUG: word? (a level: ERROR, WARNING, INFO, DEBUG or TRACE)` (not a level after the destination); `DEBUG: FILE
 needs a file's name`; `DEBUG: word? (DEBUG, DEBUG COM1, COM2 or FILE name, each with a level, DEBUG OFF, DEBUG level)`
-(a word too many); `DEBUG: name: error` (the file can't be made or written: nothing changed); `DEBUG: COM2 is in use
+(a word too many); `DEBUG: name: error` (the file can't be made or written, or (OODOS 2.15) its whole path would be
+longer than 255 characters, `a name the rules refuse`: nothing changed); `DEBUG: COM2 is in use
 by a program: nothing changed`; `DEBUG: no such device (its card isn't fitted)` (`DEBUG COM2` with no serial card).
 
 #### Since

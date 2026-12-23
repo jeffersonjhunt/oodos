@@ -149,13 +149,16 @@ static int raw_within(unsigned ms);
 
 static void prompt(void)
 {
-    unsigned n;
+    unsigned n, e;
 
     con_fg();                               /* (build 42) a job, with &: no prompt until it can be typed at */
     os_notice();
     jobs_collect();                         /* (P4) the jobs that ended, said */
     fs_sync();
-    if (proc_cwd(cwd, sizeof cwd, &n)) {    /* no current folder: its volume dropped by a card change */
+    if ((e = proc_cwd(cwd, sizeof cwd, &n)) == E_BADARG)    /* (OODOS 2.15) a folder past 511 characters (made so
+                                               by a folder above it renamed, say): kept, and the prompt says why */
+        scpy(cwd, "(the current folder's path is longer than 511 characters)", sizeof cwd);
+    else if (e) {                           /* no current folder: its volume dropped by a card change */
         sys_again();
         if (fs_chdir("SYSTEM:/") || proc_cwd(cwd, sizeof cwd, &n))
             scpy(cwd, "(no volume)", sizeof cwd);
@@ -1375,13 +1378,16 @@ static void script(const char *path)
 /* ---- the environment's file (OOShell 21, OODOS 2.15, oodos issue 212; the owner's decision 1 on oodos issue 40) ----
  * SYSTEM:/System/Environment: NAME=VALUE a line, each set in the shell's environment as SET NAME=VALUE sets it (a
  * value the rest of the line after '='), with Startup's line rules: a line that starts with ';', or the rest of a
- * line after a space and a ';', is a comment; blank lines are passed over; a line is 255 characters at most; only
- * the first 4095 bytes are read. Read by every shell the kernel starts (its parent OODOS's own, 1), before Startup:
+ * line after a space and a ';', is a comment; blank lines are passed over; only the first 4095 bytes are read. (OODOS
+ * 2.15, oodos issue 224) A line may be as long as a variable: a name (ENV_NAME_MAX), '=' and a value (ENV_VALUE_MAX),
+ * 543 characters, its comment and spaces counted; a line typed, or one of Startup's, which are commands, stays at 255
+ * (SH_LINE, PROC_ARGMAX). Read by every shell the kernel starts (its parent OODOS's own, 1), before Startup:
  * terminal 0's, COM1's, each virtual terminal's, and each run again after EXIT or Break, for only terminal 0's first
  * runs Startup. A shell a program runs gets its parent's environment instead, as any program does. A line that is
  * wrong is said, with its number, and the rest are read. (OOShell 22, oodos issue 214) No file: said in a line, and
  * the shell goes on with PATH not set, so that only a path runs until SET PATH sets it. */
 #define SH_ENVIRON      "SYSTEM:/System/Environment"
+#define ENV_LINE        (ENV_NAME_MAX + 1u + ENV_VALUE_MAX)   /* a line's characters at most */
 
 static char ewho[48];                       /* "shell: SYSTEM:/System/Environment: line N" */
 
@@ -1432,7 +1438,7 @@ static void environ_file(void)
         for (m = slen(ewho); k; )
             ewho[m++] = d[--k];
         ewho[m] = 0;
-        if (slen(p) > SH_LINE) {
+        if (slen(p) > ENV_LINE) {
             say_bad(ewho, ": too long", "");
             continue;
         }

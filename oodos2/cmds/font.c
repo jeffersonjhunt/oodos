@@ -41,7 +41,8 @@
 #define LICCAP    40u                   /* a licence's words */
 
 static char line[SH_LINE + 1];
-static char path[SH_PATH];
+static char path[SH_PATH];              /* (OODOS 2.15, oodos issue 224) a file named on the line (255 characters), or
+                                           FONTS, '/', a family (31), '/' and a name (255): 309 at most, never cut */
 static struct fs_info fe;               /* an entry of the fonts' folder */
 static struct fs_info ff;               /* an entry of a family's folder */
 static uint8_t head[32];                /* a PSF2 header; ABOUT.TXT read into tbuf */

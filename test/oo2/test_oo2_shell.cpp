@@ -2382,3 +2382,203 @@ TEST(a_program_found_by_a_relative_entry_has_its_full_path)
     m.com1("SET PATH=../BIN", "SYSTEM:/W/S> ");
     CHECK(has(m.com1("ENVT |path", "SYSTEM:/W/S> "), "envt: path SYSTEM:/W/BIN/ENVT.816\r\n"));
 }
+
+// ---- (OODOS 2.15, oodos#224) the command programs' paths up to OODOS's 511 characters; the Environment file's lines as
+// long as a variable ----------------------------------------------------------------------------------------------------
+
+namespace
+{
+    /// The 60-character name of level i (1 on) of a deep folder, `fill` after its number.
+    std::string level(unsigned i, char fill = 'x')
+    {
+        const std::string n = "Level" + std::to_string(i) + "_";
+        return n + std::string(60 - n.size(), fill);
+    }
+
+    /// SYSTEM:/`top` and `levels` levels below it gone into a level at a time from SYSTEM:/, each made first if `make`
+    /// (so no line is long): the current folder's path then, which the prompt says.
+    std::string dig(Shell &m, const std::string &top, unsigned levels, bool make = true, char fill = 'x')
+    {
+        std::string at = "SYSTEM:/" + top;
+        if (make)
+            m.com1("MKDIR " + at);
+        m.com1("CD " + at, at + "> ");
+        for (unsigned i = 1; i <= levels; ++i)
+        {
+            const std::string up = at;
+            at += "/" + level(i, fill);
+            if (make)
+                m.com1("MKDIR " + level(i, fill), up + "> ");
+            m.com1("CD " + level(i, fill), at + "> ");
+        }
+        return at;
+    }
+} // namespace
+
+TEST(the_file_commands_work_in_a_folder_whose_path_passes_255_characters)
+{
+    Shell m;
+    // SYSTEM:/T and five levels of 60-character names: a path of 314 characters, longer than a command line, gone into
+    // a level at a time. The shell keeps it as its current folder and says it whole. MKDIR makes a folder there.
+    const std::string deep = dig(m, "T", 5), P = deep + "> ", rel = deep.substr(8);
+    REQUIRE(deep.size() > 255);
+    m.com1("MKDIR SUB", P);
+    m.com1("ECHO deep text > A.TXT", P);
+    CHECK(has(m.com1("CD", P), "\r\n" + deep + "\r\n"));
+    // DIR -S: each folder under its path, down to the deepest, with its file; TREE draws it all, its file too.
+    m.com1("CD /");
+    std::string o = m.com1("DIR T -S");
+    CHECK(in_order(o, {"\r\n" + rel + "\r\n", "A.TXT", "SUB/", "\r\n1 file, 11 bytes; 6 folders\r\n"}));
+    CHECK(o.find("refuse") == std::string::npos);
+    o = m.com1("TREE T -F");
+    CHECK(has(o, "A.TXT (11 bytes)\r\n"));
+    CHECK(o.find("refuse") == std::string::npos);
+    // COPY: the folder whole, out of the deep one and into another as deep; MOVE it to APPS: (copied, then deleted).
+    o = m.com1("COPY T SYSTEM:/U");
+    CHECK(has(o, "11 bytes copied to SYSTEM:/U/" + rel.substr(2) + "/A.TXT\r\n"));
+    CHECK(has(o, "\r\n1 file, 11 bytes copied\r\n"));
+    o = m.com1("MOVE SYSTEM:/U APPS:/U");
+    CHECK(has(o, "11 bytes moved to APPS:/U\r\n"));
+    CHECK(has(m.com1("INFO SYSTEM:/U"), "INFO: SYSTEM:/U: not found\r\n"));
+    CHECK(has(m.com1("TREE APPS:/U -F"), "A.TXT (11 bytes)\r\n"));
+    // DELETE counts all of it (the five levels and SUB), and deletes it all.
+    o = asked(m, "DELETE APPS:/U", "Delete 1 file and 6 folders in APPS:/U?" + Q);
+    answer(m, 'n');
+    o = m.com1("DELETE APPS:/U -Y");
+    CHECK(o == "DELETE APPS:/U -Y\r\n" + ROOT);
+    CHECK(has(m.com1("INFO APPS:/U"), "INFO: APPS:/U: not found\r\n"));
+    // ZIP names the deep file in the archive by its whole path; UNZIP puts it back as deep elsewhere.
+    o = m.com1("ZIP SYSTEM:/T.ZIP T");
+    CHECK(has(o, rel + "/A.TXT: 11 bytes, "));
+    o = m.com1("UNZIP SYSTEM:/T.ZIP SYSTEM:/V");
+    CHECK(has(o, "11 bytes unzipped to SYSTEM:/V/" + rel + "/A.TXT\r\n"));
+    // In the deep folder, what reads the current folder's path: DIR -S with no folder (its heading the whole path),
+    // DELETE's question for a pattern, INFO /, MOVE to another volume; then MOVE and DELETE by pattern.
+    dig(m, "T", 5, false);
+    m.com1("ECHO two > B.TXT", P);
+    o = m.com1("DIR -S", P);
+    CHECK(in_order(o, {"\r\n" + deep + "\r\n", "A.TXT", "B.TXT", "\r\n2 files, "}));
+    asked(m, "DELETE *.TXT", "Delete 2 files in " + deep + "?" + Q);
+    m.rig.type("n");
+    m.wait_com1(P, 60000);
+    CHECK(has(m.com1("INFO /", P), "\r\nSYSTEM:/"));
+    CHECK(has(m.com1("MOVE A.TXT APPS:/", P), "11 bytes moved to APPS:/A.TXT\r\n"));
+    o = m.com1("MOVE *.TXT SUB", P);
+    CHECK(o == "MOVE *.TXT SUB\r\n" + P);
+    CHECK(has(m.com1("DIR SUB", P), "B.TXT"));
+    o = m.com1("DELETE SUB/*.TXT", P);
+    CHECK(o == "DELETE SUB/*.TXT\r\n" + P);
+    CHECK(has(m.com1("DIR SUB", P), "0 files, "));
+    // DEBUG's file is a path the debug channel takes to 255 characters (DBG_PATH_MAX): refused, the setting kept.
+    o = m.com1("DEBUG FILE LOG.TXT", P);
+    CHECK(has(o, "DEBUG: LOG.TXT: a name the rules refuse\r\n"));
+    CHECK(has(m.com1("DEBUG", P), "Debug lines go to COM1"));
+    CHECK(has(m.com1("INFO LOG.TXT", P), "INFO: LOG.TXT: not found\r\n"));
+}
+
+TEST(a_path_that_would_pass_511_characters_is_refused_never_cut_short)
+{
+    Shell m;
+    // A file of a 100-character name six levels below SYSTEM:/S (a path of 476), copied from there into
+    // SYSTEM:/<100 characters>'s six levels (474): its copy's path would be 575. Cut short at 511 it would be the
+    // name's first 36 characters there, a trap file: refused by name, and the trap is as it was.
+    const std::string name = "Name_" + std::string(95, 'n'), top = "Top_" + std::string(96, 't');
+    const std::string src = dig(m, "S", 6);
+    REQUIRE(src.size() + 1 + name.size() <= 511);
+    m.com1("ECHO source > " + name, src + "> ");
+    m.com1("CD /");
+    const std::string dst = dig(m, top, 6), trap = name.substr(0, 511 - dst.size() - 1);
+    REQUIRE((dst + "/" + name).substr(0, 511) == dst + "/" + trap);
+    m.com1("ECHO trap > " + trap, dst + "> ");
+    // A folder past 511 characters can be made there, but CD refuses it: the current folder stays.
+    m.com1("MKDIR " + level(7), dst + "> ");
+    CHECK(has(m.com1("CD " + level(7), dst + "> "),
+              "CD: " + level(7) + ": the folder's path would be longer than 511 characters\r\n"));
+    m.com1("CD /");
+    std::string o = m.com1("COPY SYSTEM:/S/" + level(1) + " SYSTEM:/" + top);
+    CHECK(has(o, "COPY: " + name + ": a name the rules refuse\r\n"));
+    CHECK(o.find("bytes copied") == std::string::npos);
+    dig(m, top, 6, false);
+    o = m.com1("TYPE " + trap, dst + "> ");
+    CHECK(has(o, "\r\ntrap\r\n"));
+    CHECK(o.find("source") == std::string::npos);
+    CHECK(has(m.com1("DIR", dst + "> "), "\r\n1 file, "));
+    // DELETE's count says the folder past 511 whose contents it can't count, then asks.
+    m.com1("CD /");
+    std::string q = asked(m, "DELETE SYSTEM:/" + top, "Delete 1 file and 7 folders in SYSTEM:/" + top + "?" + Q);
+    CHECK(has(q, "DELETE: " + level(7) + ": its path would be longer than 511 characters: what is in it isn't counted\r\n"));
+    answer(m, 'n');
+    dig(m, top, 6, false);
+    // The folder at the top renamed 40 characters longer from in there: the current folder, now past 511, is kept and
+    // the prompt says why; CD / goes on as ever.
+    const std::string longer = "(the current folder's path is longer than 511 characters)> ";
+    m.com1("MOVE /" + top + " /" + top + std::string(40, 'l'), longer);
+    CHECK(has(m.com1("CD", longer), "CD: "));
+    m.com1("CD /");
+}
+
+TEST(zip_and_unzip_keep_a_deep_name_of_accented_letters_and_one_of_511_characters)
+{
+    Shell m;
+    // Five levels of names that are mostly e acute: in UTF-8, as ZIP writes them, the file's name in the archive is
+    // 577 bytes (312 characters); UNZIP reads it back, the whole of it.
+    const std::string deep = dig(m, "A", 5, true, '\xE9'), rel = deep.substr(8);
+    m.com1("ECHO e > F.TXT", deep + "> ");
+    m.com1("CD /");
+    std::string o = m.com1("ZIP SYSTEM:/A.ZIP A");
+    CHECK(has(o, rel + "/F.TXT: 3 bytes, "));
+    o = m.com1("UNZIP SYSTEM:/A.ZIP SYSTEM:/B");
+    CHECK(has(o, "3 bytes unzipped to SYSTEM:/B/" + rel + "/F.TXT\r\n"));
+    CHECK(o.find("refuse") == std::string::npos);
+    // From SYSTEM:/, Z and eight levels (489 characters), then a file and a folder of 21: in the archive the file's
+    // name is 511 characters, kept; the folder's would be 512 with its '/', refused. UNZIP into APPS:'s root, from
+    // there, takes the 511.
+    const std::string z = dig(m, "Z", 8), name21 = "F" + std::string(16, 'f') + ".TXT", rel21 = z.substr(8) + "/" + name21;
+    REQUIRE(rel21.size() == 511);
+    m.com1("ECHO z > " + name21, z + "> ");
+    m.com1("MKDIR D" + std::string(20, 'd'), z + "> ");
+    m.com1("CD /");
+    o = m.com1("ZIP SYSTEM:/Z.ZIP Z");
+    CHECK(has(o, rel21 + ": 3 bytes, "));
+    CHECK(has(o, "ZIP: D" + std::string(20, 'd') + ": a name the rules refuse\r\n"));
+    m.com1("CD APPS:/", "APPS:/> ");
+    o = m.com1("UNZIP SYSTEM:/Z.ZIP", "APPS:/> ");
+    CHECK(has(o, "3 bytes unzipped to " + rel21 + "\r\n"));
+    CHECK(o.find("refuse") == std::string::npos);
+}
+
+TEST(an_environment_file_line_may_be_as_long_as_a_variable_and_one_longer_is_said_by_its_number)
+{
+    Shell m(ENVCARD);
+    // ENVT builds PATH, 303 characters (SYSTEM:/System/Commands by way of /../System 28 times), and a 31-character name
+    // with 511 characters, and runs a shell with them, which writes the Environment file: line 1 PATH (308 characters),
+    // line 2 ENVT's "get" of the long variable (553: longer than any variable), line 3 the variable (543: as long as
+    // one can be).
+    const std::string name = "A_NAME_OF_THIRTY_ONE_CHARACTERS", value(511, 'v');
+    REQUIRE(name.size() == 31);
+    std::string path = "SYSTEM:/System";
+    for (unsigned i = 0; i < 28; ++i)
+        path += "/../System";
+    path += "/Commands";
+    REQUIRE(path.size() == 303);
+    const std::string F = "SYSTEM:/System/Environment";
+    m.com1("ENVT |set PATH=SYSTEM:/System|add PATH 28 /../System|add PATH 1 /Commands|big " + name +
+           " 511 v|run SYSTEM:/System/SHELL.816");
+    m.com1("SET PATH > " + F);
+    m.com1("ENVT |get " + name + " >> " + F);
+    m.com1("SET " + name + " >> " + F);
+    std::string o = m.com1("TYPE " + F);
+    CHECK(said(o) == std::vector<std::string>({"PATH=" + path, "envt: get " + name + "=" + value, name + "=" + value}));
+    CHECK(has(m.com1("EXIT"), "envt: run code 0 how 0\r\n"));
+    // COM1's shell run again reads it: line 2 said by its number, too long, and lines 1 and 3 read.
+    o = m.com1("EXIT");
+    CHECK(has(o, ENVF + "2: too long\r\n"));
+    CHECK(o.find(ENVF + "1:") == std::string::npos);
+    CHECK(o.find(ENVF + "3:") == std::string::npos);
+    CHECK(has(m.com1("SET " + name), "\r\n" + name + "=" + value + "\r\n"));
+    // PATH, as long as it is, is the one the shell searches.
+    CHECK(has(m.com1("SET PATH"), "\r\nPATH=" + path + "\r\n"));
+    CHECK(said(m.com1("WHICH")) == std::vector<std::string>({path + " is SYSTEM:/System/Commands"}));
+    CHECK(has(m.com1("WHICH DIR"), "\r\nSYSTEM:/System/Commands/DIR.816\r\n"));
+    CHECK(has(m.com1("DIR"), " bytes; "));
+}
