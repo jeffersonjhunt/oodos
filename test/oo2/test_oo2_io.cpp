@@ -247,6 +247,19 @@ namespace
             REQUIRE(prompt(*this));
             return out;
         }
+        /// (oodos#222) Run until `cond` holds, sampling the records each `step` us as finish() does (`limit_ms` at most).
+        template <typename F> bool run_until(F cond, unsigned limit_ms, unsigned step = 50)
+        {
+            for (unsigned t = 0; t < limit_ms * 1000 / step; ++t)
+            {
+                if (cond())
+                    return true;
+                rig.run_for(us(step));
+                out += rig.take_output();
+                sample();
+            }
+            return cond();
+        }
         std::string launch(const std::string &script, unsigned limit_ms = 300000)
         {
             begin(script);
@@ -356,10 +369,19 @@ TEST(a_foreground_program_keeps_its_share_while_a_background_program_reads_a_lar
     Io m;
     const std::string before = m.settled();
     const std::string letter = "trun " + CMD + "LETTER.816 C 300\n";
-    const std::string o = m.launch("mount IO IO.IMG\n"
-                                   "run " + copyt("read IO:/SRC2.BIN 1") + "\n" +
-                                   letter + "start " + copyt("read IO:/SRC1.BIN 12") + "\nsleep 20\n" + letter +
-                                   "wait 4\numount IO\n");
+    // ((oodos#222) The second LETTER once the reader is under way, asleep on the card for a read of its: the launcher
+    // waits at its sync for the test, which sees that, where it slept 20 ms.)
+    m.begin("mount IO IO.IMG\n"
+            "run " + copyt("read IO:/SRC2.BIN 1") + "\n" +
+            letter + "start " + copyt("read IO:/SRC1.BIN 12") + "\nsync 1\n" + letter + "wait 4\numount IO\n");
+    REQUIRE(m.run_until(
+        [&] {
+            return addresses(m.out, "launch").count("go") && m.state(4) == PS_SLEEP &&
+                   m.word(record(m, 4) + PR_WAITQ) == WQ_SD;
+        },
+        120000));
+    m.rig.poke_physical(addresses(m.out, "launch").at("go"), 1);
+    const std::string o = m.finish();
     const size_t second = o.find("start: id 4");
     REQUIRE(second != std::string::npos);
     const long alone = number_after(o, "trun: took "),
@@ -392,7 +414,7 @@ TEST(the_kernel_lock_stress_with_files_holds_every_check_and_leaves_a_clean_volu
     std::string script = "mount IO IO.IMG\n";
     for (unsigned i = 1; i <= 4; ++i)
         script += "start " + copyt("stress " + std::to_string(i) + " " + std::to_string(g() % 100000u)) + "\nsleep " +
-                  std::to_string(g() % 5) + "\n";
+                  std::to_string(g() % 5) + "\n"; // (a seeded stagger between the starts: the time is the point)
     for (unsigned i = 5; i <= 6; ++i)
         script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " + std::to_string(g() % 100000u) + "\n";
     script += "start " + copyt("read IO:/SRC2.BIN 3") + "\nstart " + CMD + "SPIN.816\n";

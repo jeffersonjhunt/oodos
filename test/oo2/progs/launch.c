@@ -32,6 +32,18 @@
  *   vid 0|1                  VID_CLOSE or VID_OPEN: "vid: error E"
  *   snd 0|1                  SND_CLOSE or SND_OPEN: "snd: error E"
  *
+ * (oodos#222) And waits on what the other programs are doing, so that a test's script goes on when a state holds, not
+ * after a time. Each looks at PROC_LIST, asleep (TM_SLEEP 10) between its looks, until:
+ *
+ *   parked ID                ID parked: asleep until it is the foreground (PLF_PARKED: CON_IN in the background)
+ *   asleep ID                ID there and asleep (PLS_WAITING), whatever it waits for
+ *   running ID               ID there, ready or on the CPU, and has run 3 ticks (a scheduler's round): a program that
+ *                            only computes (SPIN) is past its start, in its own code (a call is never preempted)
+ *   gone ID                  ID no longer there: ended and collected
+ *   idle                     no other process (but OODOS's own) ready or on the CPU
+ *   sync N                   "launch: at go=XXXXXX sync=N" (where its `go` byte is, in hex), then asleep until the test
+ *                            has written N there: a state only the test can see
+ *
  * Given a command line, it runs that as its script instead, ';' between the lines, without waiting for a key, and
  * ends with "launch: inner done" (an inner launcher, for the orphans' tests).
  *
@@ -41,10 +53,15 @@
 /* The test writes the script here, once the program has said where. */
 char ln_script[2048] = { '#' };
 
+/* (oodos#222) sync's: the test writes N here. */
+volatile unsigned char go;
+
 static struct fs_mount fm;
+/* list's eight entries; (oodos#222) the waits' look at every process (K_PROCS, 64). */
+#define LIST_ROOM (4 + 8 * sizeof(struct proc_entry))
 static union {
     struct proc_list b;
-    char room[4 + 8 * sizeof(struct proc_entry)];
+    char room[4 + 64 * sizeof(struct proc_entry)];
 } pl;
 
 /* (P3) Each line is put together here and written by one CON_WRITE, so that a program running beside it can't
@@ -69,6 +86,15 @@ static void addn(unsigned n)
     } while (n);
     while (i && on < sizeof ob - 3)
         ob[on++] = b[--i];
+}
+
+static void addhex(unsigned long v)
+{
+    int i;
+
+    for (i = 20; i >= 0; i -= 4)
+        if (on < sizeof ob - 3)
+            ob[on++] = "0123456789ABCDEF"[(unsigned)(v >> i) & 15u];
 }
 
 static void eol(void)
@@ -135,6 +161,47 @@ static void busy(unsigned ms)
             ;
 }
 
+/* (oodos#222) The waits: what each looks for in PROC_LIST's entries. */
+enum { W_PARKED, W_ASLEEP, W_RUNNING, W_GONE, W_IDLE };
+static unsigned self;
+
+/* 1 if `what` holds of process `id` (W_IDLE: of every other process) now. */
+static int seen(int what, unsigned id)
+{
+    struct proc_entry *q = 0;
+    unsigned k, n;
+
+    pl.b.len = sizeof pl;
+    if (proc_list(&pl.b, &n))
+        return 0;
+    for (k = 0; k < pl.b.count; k++) {
+        struct proc_entry *e = &pl.b.e[k];
+
+        if (what == W_IDLE) {
+            if (e->id != self && !(e->flags & PLF_KERNEL) && (e->state == PLS_READY || e->state == PLS_RUNNING))
+                return 0;
+        } else if (e->id == id)
+            q = e;
+    }
+    switch (what) {
+    case W_PARKED:
+        return q && (q->flags & PLF_PARKED);
+    case W_ASLEEP:
+        return q && q->state == PLS_WAITING;
+    case W_RUNNING:
+        return q && (q->state == PLS_READY || q->state == PLS_RUNNING) && q->ticks >= 3ul;
+    case W_GONE:
+        return !q;
+    }
+    return 1; /* W_IDLE: none ready */
+}
+
+static void until(int what, unsigned id)
+{
+    while (!seen(what, id))
+        tm_sleep(10);
+}
+
 int main(void)
 {
     char *line = ln_script, *next, *p, *c, *a1;
@@ -144,16 +211,16 @@ int main(void)
     int i, inner = *args != 0;
     char sep = '\n';
 
+    proc_self(&self, &n);
     if (inner) {
         for (i = 0; args[i] && i < (int)sizeof ln_script - 1; i++)
             ln_script[i] = args[i];
         ln_script[i] = 0;
         sep = ';';
     } else {
-        con_puts("launch: at script=");
-        for (i = 20; i >= 0; i -= 4)
-            con_putc("0123456789ABCDEF"[(unsigned)(at >> i) & 15u]);
-        con_puts("\r\n");
+        adds("launch: at script=");
+        addhex(at);
+        eol();
         con_getc();                     /* the script written meanwhile */
         con_puts("launch: running\r\n");
     }
@@ -223,7 +290,7 @@ int main(void)
             else
                 say2("adopt: was ", n, 0, 0);
         } else if (same(c, "list")) {
-            pl.b.len = sizeof pl;
+            pl.b.len = LIST_ROOM;
             e = proc_list(&pl.b, &n);
             if (e)
                 say2("list: error ", e, 0, 0);
@@ -292,6 +359,25 @@ int main(void)
                 }
             }
             say2("frames: error ", e, 0, 0);
+        } else if (same(c, "parked")) {
+            until(W_PARKED, num(word(&p)));
+        } else if (same(c, "asleep")) {
+            until(W_ASLEEP, num(word(&p)));
+        } else if (same(c, "running")) {
+            until(W_RUNNING, num(word(&p)));
+        } else if (same(c, "gone")) {
+            until(W_GONE, num(word(&p)));
+        } else if (same(c, "idle")) {
+            until(W_IDLE, 0);
+        } else if (same(c, "sync")) {
+            n = num(word(&p));
+            adds("launch: at go=");
+            addhex((unsigned long)&go);
+            adds(" sync=");
+            addn(n);
+            eol();
+            while (go != (unsigned char)n)
+                tm_sleep(10);
         } else if (same(c, "vid")) {
             if (num(word(&p)))
                 e = vid_open();

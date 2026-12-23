@@ -2,9 +2,10 @@
  * says on its console "dbgt: id=N" (its process ID) first, then what it found, and last "dbgt: done":
  *   levels       a line at each level, "lvl 1" to "lvl 5", one DBG_WRITE each: "dbgt: r=A B C D E", each's A
  *   mix N        N pairs: "out I" to the console (CON_WRITE), "dbg I" to the debug channel, at info
- *   flood N      N lines at trace, "f I", one after the other with no wait; then 2 s asleep and "flood end" at
- *                error: "dbgt: dropped=K end=A", K the calls that returned DBG_DROPPED
- *   one TEXT [MS]  MS milliseconds asleep (0 if none), then TEXT at info: "dbgt: r=A"
+ *   flood N      N lines at trace, "f I", one after the other with no wait; then (oodos#222) waits on its go byte
+ *                (below), the test writing it once the lines before have all gone out, and "flood end" at error:
+ *                "dbgt: dropped=K end=A", K the calls that returned DBG_DROPPED
+ *   one TEXT [go]  (with go, oodos#222) waits on its go byte first; then TEXT at info: "dbgt: r=A"
  *   vid          the display taken (VID_OPEN), "held" at info, the display given back: "dbgt: vid=E r=A"
  *   colour       "pink" in its own colour (ESC [ 35 m) and " plain" at info, "tab<TAB>here" at warning
  *   cells        a cell written to its terminal (CON_CELLS: a full-screen program's), then colour's two lines:
@@ -15,7 +16,8 @@
  *   bad          DBG_WRITE at levels 0 and 6: "dbgt: bad=E F", the calls' errors (os_call's)
  *   sio          COM2 opened (SIO_OPEN): "dbgt: sio=E", and closed again if it opened
  *   fill PATH    PATH made and written 512 bytes at a time until a write fails: "dbgt: fill=E"
- * Its own lines go to the console whole, each in one CON_WRITE (out()).
+ * Its own lines go to the console whole, each in one CON_WRITE (out()). (oodos#222) Its waits on its go byte say where
+ * it is, "dbgt: at go=XXXXXX" (in hex), and sleep (TM_SLEEP 10 at a time) until the test has written 1 there.
  */
 #include "os.h"
 
@@ -23,6 +25,7 @@ static char line[256];
 static char buf[512];
 static char said[128];
 static unsigned saidn;
+volatile unsigned char go;
 
 /* The console's lines gathered and written whole, at their LF: a debug line comes between COM1's lines, never inside
  * one (a line written in pieces could have one put between its pieces, each on a line of its own). */
@@ -92,6 +95,23 @@ static int is(const char *a, const char *b)
     return *a == *b;
 }
 
+/* (oodos#222) Where go is said, then asleep until the test has written 1 there. */
+static void wait_go(void)
+{
+    unsigned long at = (unsigned long)&go;
+    char b[7];
+    int i;
+
+    for (i = 0; i < 6; i++)
+        b[i] = "0123456789ABCDEF"[(unsigned)(at >> (20 - 4 * i)) & 15u];
+    b[6] = 0;
+    out("dbgt: at go=");
+    out(b);
+    out("\r\n");
+    while (go != 1)
+        tm_sleep(10);
+}
+
 /* "PREFIX" then n, into line. */
 static void numbered(const char *prefix, unsigned n)
 {
@@ -140,7 +160,7 @@ int main(void)
             if (dbg_write(DBG_TRACE, line) == DBG_DROPPED)
                 k++;
         }
-        tm_sleep(2000);
+        wait_go();
         r = dbg_write(DBG_ERROR, "flood end");
         say("dbgt: dropped=", k);
         say(" end=", r);
@@ -148,9 +168,8 @@ int main(void)
     } else if (is(w, "one")) {
         char *t = word(&a);
 
-        n = num(word(&a));
-        if (n)
-            tm_sleep(n);
+        if (is(word(&a), "go"))
+            wait_go();
         say("dbgt: r=", dbg_write(DBG_INFO, t));
         out("\r\n");
     } else if (is(w, "vid")) {
