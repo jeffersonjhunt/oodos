@@ -2060,7 +2060,8 @@ TEST(set_lists_says_sets_and_removes_variables_and_its_list_can_go_to_a_file)
     // SET alone: every variable, in the order set; the file's lines that are wrong set nothing.
     std::string o = m.com1("SET");
     CHECK(said(o) == std::vector<std::string>({"HOME=SYSTEM:/Tools", "Mixed_Case=as it was typed",
-                                               "LATER=read after the lines that are wrong"}));
+                                               "LATER=read after the lines that are wrong",
+                                               "PATH=.;SYSTEM:/System/Commands"}));
     // SET NAME=VALUE: the value as typed, the spaces at the line's end dropped; SET NAME in any case says it as first
     // set; set again in another case, it keeps its name and its place.
     o = m.com1("SET Two=one  two  ");
@@ -2069,7 +2070,8 @@ TEST(set_lists_says_sets_and_removes_variables_and_its_list_can_go_to_a_file)
     CHECK(has(m.com1("SET mixed_case"), "\r\n" + MIXED));
     m.com1("SET TWO=2");
     CHECK(said(m.com1("SET")) == std::vector<std::string>({"HOME=SYSTEM:/Tools", "Mixed_Case=as it was typed",
-                                                           "LATER=read after the lines that are wrong", "Two=2"}));
+                                                           "LATER=read after the lines that are wrong",
+                                                           "PATH=.;SYSTEM:/System/Commands", "Two=2"}));
     // A ';' after a space starts a comment, as on any line; one within a word is the value's.
     m.com1("SET P=a;b ;the rest a comment");
     CHECK(has(m.com1("SET P"), "\r\nP=a;b\r\n"));

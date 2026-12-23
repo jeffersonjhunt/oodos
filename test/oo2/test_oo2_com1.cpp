@@ -599,7 +599,8 @@ TEST(a_break_on_com1_ends_com1s_program_and_throws_away_the_keys_typed_ahead)
 
 // Guards a break at COM1's prompt doing nothing, running the line, or counting toward the main screen's Break twice for
 // the ROM's monitor: COM1's shell ends and starts again at once, its prompt on a new line, saying nothing, the line
-// typed dropped; a second break within a second leaves it at its prompt too.
+// typed dropped; a second break, sent once the new prompt has come (waited on, not a fixed time: oodos#214), leaves it
+// at its prompt too.
 TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
 {
     Far m(PROGCARD);
@@ -608,7 +609,7 @@ TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
     m.feed();
     m.mark = m.out.size();
     m.send_break();
-    m.run(200);
+    REQUIRE(m.at_prompt()); // (the new prompt, then the second break)
     m.send_break();
     REQUIRE(m.at_prompt());
     m.run(1500);
