@@ -684,7 +684,7 @@ TEST(a_reset_during_writes_leaves_a_volume_fsck_accepts)
     while (taken < 6)
     {
         const unsigned step = 50 + g() % 400;
-        m.rig.run_for(ms(step));
+        m.rig.run_for(ms(step)); // (time is the subject: seeded random instants)
         at += step;
         const std::vector<uint8_t> img = m.image("WORK.IMG");
         const std::string said = m.rig.take_output();

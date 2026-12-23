@@ -185,11 +185,15 @@ TEST(a_full_queue_drops_the_usb_keyboards_newest_keys_and_counts_them_and_holds_
     REQUIRE(m.until("keys: holding\r\n"));
     constexpr uint8_t KB_COM1 = 0x80; // kernel.inc's
     unsigned sent = 0;
-    while (!(m.rig.peek_physical(label(m, "kb_held")) & KB_COM1) && sent < 300)
+    const auto com1_held = [&] { return (m.rig.peek_physical(label(m, "kb_held")) & KB_COM1) != 0; };
+    while (!com1_held() && sent < 300)
     {
+        const uint64_t took = m.stream->com1_rx;
         m.rig.type("1");
         ++sent;
-        m.rig.run_for(ms(2)); // (a byte's time at 9,600 baud, and a little)
+        // ((oodos#222) Until the CPU has taken it from the UART, or the kernel holds COM1 and leaves it in the FIFO;
+        // not a byte's time guessed.)
+        REQUIRE(com1_took(m, took, 1, com1_held));
     }
     REQUIRE((m.rig.peek_physical(label(m, "kb_held")) & KB_COM1) != 0);
     const unsigned fifo = card1(m).com(0).rx_count();
@@ -227,7 +231,17 @@ TEST(a_byte_that_comes_while_com1s_handler_runs_is_a_key_like_another)
     {
         REQUIRE(m.rig.break_at_long("k_polled", ms(1000)));
         REQUIRE(card->com(0).receive(static_cast<uint8_t>(c)));
-        m.rig.run_for(us(2)); // (past the break)
+        // (Past the break: (oodos#222) an instruction at a time until the CPU has left k_polled's first, so the
+        // next break_at_long catches its next entry; not 2 us.)
+        const auto polled = m.rig.label_long("k_polled");
+        REQUIRE(polled.has_value());
+        const auto at_polled = [&] {
+            const auto &r = m.rig.regs816();
+            return (uint32_t{r.pbr} << 16 | r.pc) == *polled;
+        };
+        for (unsigned i = 0; i < 100 && at_polled(); ++i)
+            m.rig.run(1);
+        REQUIRE(!at_polled());
     }
     REQUIRE(m.until("31 32 33 "));
     CHECK(m.word(label(m, "k_unc_total")) == 0);

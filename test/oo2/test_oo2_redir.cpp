@@ -332,7 +332,7 @@ TEST(output_is_lost_with_its_card_and_said_and_none_goes_to_the_card_put_in_its_
     REQUIRE(m.until("C.TXT\r\n"));
     REQUIRE(settle(m)); // (loaded, its first line waiting: (oodos#207) asleep until its deadline)
     m.rig.eject_sd();
-    m.rig.run_for(ms(50));
+    REQUIRE(card_out_seen(m)); // ((oodos#222) the removal served by the kernel, not 50 ms)
     REQUIRE(m.rig.insert_sd(next));
     CHECK(m.until("STDT: not all of its output was written: "));
     REQUIRE(prompt(m));

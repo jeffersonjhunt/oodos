@@ -270,11 +270,12 @@ namespace
             return {media->bytes().begin() + static_cast<std::ptrdiff_t>(lba * SECTOR),
                     media->bytes().begin() + static_cast<std::ptrdiff_t>((lba + n) * SECTOR)};
         }
-        /// The card out and `next` in, its start-up (50 ms) let pass.
+        /// The card out (its removal served by the kernel: (oodos#222) kernel_rig.h's card_out_seen, not 5 ms) and
+        /// `next` in, until it has started up.
         void change(std::shared_ptr<LogMedia> next)
         {
             rig.eject_sd();
-            rig.run_for(ms(5));
+            REQUIRE(card_out_seen(*this));
             REQUIRE(rig.insert_sd(next));
             media = std::move(next);
             started_up();

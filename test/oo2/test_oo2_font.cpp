@@ -188,13 +188,6 @@ namespace
             return o;
         }
         bool ready = false;
-        /// A few frames on, so the frame shows what the last vertical blank latched.
-        void frames()
-        {
-            const uint64_t f = rig.session().video_frames();
-            while (rig.session().video_frames() < f + 3)
-                rig.run_for(ms(5));
-        }
         uint16_t tile(unsigned layer) const
         {
             const unsigned r = 0x13 + layer * 0x10;
@@ -342,7 +335,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
     Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
     std::string o = m.run("FONT Gohufont"); // its tallest 8 wide: 8x14
     CHECK(lacks(o, "FONT: "));
-    m.frames();
+    REQUIRE(shown_frame(m)); // ((oodos#222) drawn, and shown: not a few frames guessed)
     CHECK(m.tile(0) == 0x201);
     const std::vector<uint8_t> font = card_font("Gohufont/8x14.PSF");
     CHECK(m.card().handle_read(0x201, 0, 4096) == font);
@@ -372,7 +365,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
     REQUIRE(m.rig.type_usb("X"));
     REQUIRE(m.until("VIDT: exit code 5\r\n"));
     REQUIRE(prompt(m));
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.tile(0) == 0x201);
 
     // A program's own font made the console's: kept when it ends.
@@ -380,13 +373,13 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
     CHECK(has(o, "fntt: console 0"));
     CHECK(has(o, "fntt: console was 513"));
     CHECK(has(o, "fntt: console now 514"));
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.tile(0) == 0x202);
     o = m.run("FONT -L");
     CHECK(has(o, listed(0x202, "Spleen", "8x16", 0) + " console"));
 
     o = m.run("FONT OO Term");
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.tile(0) == 0x200);
     o = m.run("FONT -L");
     CHECK(has(o, listed(0x200, "OO Term", "8x16", 0) + " console built-in"));
@@ -400,7 +393,7 @@ TEST(font_sets_the_consoles_font_and_a_programs_end_restores_it)
 TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
 {
     Apps m(true); // ((2.13) the main screen's terminal: its font and its display)
-    m.frames();
+    REQUIRE(shown_frame(m));
     const std::vector<std::string> before = m.screen();
     size_t at = before.size(); // the prompt's row, FONT's line once it is typed
     while (at > 0 && before[at - 1].compare(0, 10, "SYSTEM:/> ") != 0)
@@ -408,7 +401,7 @@ TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
     REQUIRE(at > 0);
     std::string o = m.run("FONT Fixed 8x13");
     CHECK(lacks(o, "FONT: "));
-    m.frames();
+    REQUIRE(shown_frame(m));
     const unsigned rows = 480 / 13;
     CHECK(m.cellw() == 8);
     CHECK(m.cellh() == 13);
@@ -426,7 +419,7 @@ TEST(font_with_a_smaller_font_gives_the_screen_more_rows_at_the_prompt)
         usb_command(m, "");
         REQUIRE(prompt(m));
     }
-    m.frames();
+    REQUIRE(shown_frame(m));
     const std::vector<std::string> screen = m.screen();
     REQUIRE(screen.size() == rows);
     unsigned prompts = 0;
@@ -456,7 +449,7 @@ TEST(con_font_sets_a_font_of_any_cell_and_a_program_is_told_the_new_size)
     CHECK(has(o, "fntt: con font ask 0 513"));
     CHECK(has(o, "fntt: cells 0"));
     CHECK(has(o, "fntt: done"));
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.tile(0) == 0x201);
     CHECK(m.cellw() == 6);
     CHECK(m.cellh() == 11);
@@ -533,7 +526,7 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
     command(m, "FONTS");
     for (int i = 0; i < 400 && m.card().peek(0x10) != VLT_BITMAP640; ++i)
         m.rig.run_for(ms(10));
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.card().peek(0x10) == VLT_BITMAP640);
     // FONTS's pages, laid out as it lays them (a family's sizes narrowest first, the families in name order): each
     // font its label's 16 rows, its own height and 6 more, from row 40 until the next would reach row 456.
@@ -578,7 +571,7 @@ TEST(fonts_draws_every_installed_font_and_gives_the_display_back)
     }
     REQUIRE(back);
     CHECK(lacks(m.out, "FONTS: "));
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.tile(0) == 0x200);
     const std::string o = m.run("FONT -L");
     unsigned fonts = 0;
@@ -670,7 +663,7 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     CHECK(o.find("My Font   8x16") != std::string::npos);
     o = m.screen_run("FONT My Font");
     CHECK(lacks(o, "FONT: "));
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.tile(0) == 0x201);
     CHECK(m.card().handle_read(0x201, 0, 4096) == card_font("Spleen/8x16.PSF"));
 
@@ -694,7 +687,7 @@ TEST(font_i_installs_a_font_and_font_r_removes_it_but_not_the_consoles_or_a_bad_
     o = m.run("FONT -I SYSTEM:/System/Fonts/VGA/8x16.PSF My Font");
     CHECK(has(o, "Installed My Font 8x16"));
     o = m.screen_run("FONT My Font");
-    m.frames();
+    REQUIRE(shown_frame(m));
     CHECK(m.card().handle_read(m.tile(0), 0, 4096) == card_font("VGA/8x16.PSF"));
     o = m.screen_run("FONT OO Term");
     o = m.run("FONT -R My Font 8x16");
@@ -807,7 +800,7 @@ TEST(font_r_never_removes_a_font_in_use_whatever_its_names_length)
         o = m.run("COPY SYSTEM:/System/Fonts/Spleen/8x16.PSF " + dir);
         o = m.run("FNTT console " + fam);
         CHECK(has(o, "fntt: console 0"));
-        m.frames();
+        REQUIRE(shown_frame(m));
         const unsigned tile = m.tile(0);
         CHECK(tile != 0x200);
         o = m.run("FONT -R " + fam);
@@ -822,7 +815,7 @@ TEST(font_r_never_removes_a_font_in_use_whatever_its_names_length)
         CHECK(has(o, "Removed " + stem));
         o = m.run("DIR " + dir);
         CHECK(o.find("8x16") != std::string::npos);
-        m.frames();
+        REQUIRE(shown_frame(m));
         CHECK(m.tile(0) == tile);
 
         o = m.run("FONT OO Term");

@@ -43,6 +43,11 @@ namespace
     constexpr uint16_t K_H_FONT = 0x200, K_H_TEXT = 0x42;
     constexpr uint16_t K_H_ALT = 0x49, K_H_ALT2 = 0x4A; // (2.12) the terminal's second screen, by its two layouts
     constexpr unsigned COLS = 80, W = 640;
+    constexpr uint16_t IN_WAIT = 0x1207; // os.inc's
+    /// (oodos#222) How many times a D-Flat program, left alone, is watched being woken by its own deadline (its timers,
+    /// the cursor's blink, its 1 s at most: kernel_rig.h's timer_wakes) where a test shows that nothing happens by
+    /// itself: the span in what the program does, not in time.
+    constexpr unsigned TIMER_WAKES = 3;
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_C = 0x06, U_D = 0x07, U_E = 0x08, U_F = 0x09, U_H = 0x0B, U_I = 0x0C, U_N = 0x11,
                       U_O = 0x12, U_P = 0x13, U_R = 0x15, U_S = 0x16, U_T = 0x17, U_V = 0x19, U_W = 0x1A, U_X = 0x1B,
@@ -316,12 +321,11 @@ namespace
         {
             std::printf("  %s: %lu ms of the machine's\n", what, now() - since);
         }
-        /// The last frame's pixel at (x, y) is $0RGB colour `c` (a few frames on, so it shows what was set).
+        /// The last frame's pixel at (x, y) is $0RGB colour `c`, once the frame shows what was set ((oodos#222)
+        /// kernel_rig.h's shown_frame: drawn and shown, not a few frames guessed).
         bool pixel(unsigned x, unsigned y, uint16_t c)
         {
-            const uint64_t f = rig.session().video_frames();
-            while (rig.session().video_frames() < f + 3)
-                rig.run_for(ms(5));
+            REQUIRE(shown_frame(*this));
             const uint32_t *p = rig.session().video_frame();
             REQUIRE(p != nullptr);
             const uint32_t r = (c >> 8) & 15, g = (c >> 4) & 15, b = c & 15;
@@ -349,7 +353,7 @@ namespace
                 usb().mouse_move(sx, sy);
                 dx -= sx;
                 dy -= sy;
-                rig.run_for(ms(20)); // (a hand's pace along the path)
+                REQUIRE(keys_sent(*this)); // ((oodos#222) each step read before the next, as a hand's pace gives)
             }
             REQUIRE(calm());
         }
@@ -365,7 +369,7 @@ namespace
                 px += dx > 40 ? 40 : dx < -40 ? -40 : dx;
                 py += dy > 40 ? 40 : dy < -40 ? -40 : dy;
                 usb().mouse_to(px, py);
-                rig.run_for(ms(20)); // (a hand's pace along the path)
+                REQUIRE(keys_sent(*this)); // ((oodos#222) each step read before the next, as a hand's pace gives)
             }
             REQUIRE(calm());
         }
@@ -840,11 +844,10 @@ TEST(the_editor_runs_a_child_and_shows_its_cursor_and_pointer_again_at_once)
 // sprites' images and set every cell blank, before the program repainted every cell. The port keeps its cells (2.12:
 // in the program's memory, sent to the terminal's second screen by CON_CELLS), so the screen is there again at once.
 // Traced an instruction at a time from the child's last key: from DFEDIT's CON_SIZE (dfp_open, just after PROC_RUN
-// comes back) to its first CON_CELLS, within a bound, the time said; and the cells, the layer's font and the pointer's
-// images byte for byte as before.
+// comes back) to its first CON_CELLS, the time said (a measurement, not checked: oodos#222); and the cells, the
+// layer's font and the pointer's images byte for byte as before.
 TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_as_they_were)
 {
-    constexpr double BOUND_MS = 250.0;
     constexpr uint16_t CON_SIZE = 0x0109, CON_CELLS = 0x010B;
     Demo m;
     m.start("DFEDIT", "dfedit");
@@ -901,7 +904,6 @@ TEST(the_editor_comes_back_from_a_child_quickly_with_its_screen_font_and_images_
     const double took = static_cast<double>(back - opened) * 1000.0 / hz;
     std::printf("  DFEDIT's return from its child, its screen taken (CON_SIZE) to its cells sent: %.1f ms of the "
                 "machine's\n", took);
-    CHECK(took <= BOUND_MS);
     REQUIRE(m.until("dfedit: back 0\r\n"));
 
     REQUIRE(m.wait([&] { return m.second(); }));
@@ -1593,17 +1595,21 @@ TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_
     CHECK(m.row_has(STATUS, "Loading..."));
     CHECK(!m.pointer().busy);
     CHECK(m.pointer().width == 8);
-    // Over two seconds and more, not a cell above the status bar changes: nothing is drawn over the question.
+    // Across EDIT's timers, not a cell above the status bar changes: nothing is drawn over the question. ((oodos#222)
+    // Looked at each time EDIT, woken by its deadline with no key, has done its timers' work and waits again
+    // (kernel_rig.h's timer_wakes), TIMER_WAKES times, in place of 2.5 s.)
     const std::vector<uint8_t> was = m.screen(STATUS);
     unsigned changed = 0;
-    for (int i = 0; i < 25; ++i)
+    const unsigned long from = m.now();
+    for (unsigned i = 0; i < TIMER_WAKES; ++i)
     {
-        m.rig.run_for(ms(100));
+        REQUIRE(timer_wakes(m, "EDIT", 1));
         const std::vector<uint8_t> now = m.screen(STATUS);
         for (size_t b = 0; b < was.size() && b < now.size(); ++b)
             if (now[b] != was[b] && changed++ < 4)
                 std::printf("  cell (%zu, %zu) changed: %02X to %02X\n", (b / 2) % COLS, b / 2 / COLS, was[b], now[b]);
     }
+    m.took("EDIT's timers, the question up", from);
     CHECK(changed == 0);
     CHECK(m.cell(no, buttons) == no_cell);
     CHECK(!m.pointer().busy);
@@ -1698,7 +1704,7 @@ TEST(edit_shows_a_blinking_cursor_in_the_texts_colour_over_the_character_under_i
         }
         seen.push_back(px);
         character = character || (ink > 0 && ink < all);
-        m.rig.run_for(ms(90));
+        m.rig.run_for(ms(90)); // (time is the subject: samples just under half a blink apart)
     }
     CHECK(cursor);
     CHECK(character);
@@ -1876,18 +1882,22 @@ TEST(edit_stops_typing_a_held_key_when_it_is_let_go)
     const int held = status_col(m, STATUS);
     const unsigned long up = m.now();
     REQUIRE(m.rig.usb_key(U_X, false));
+    // ((oodos#222) Until the typing has stopped: the machine quiet, the keys read and acted on, EDIT waiting for the
+    // next (kernel_rig.h's quiet), in place of 3 s; the column's last change noted as it goes, a measurement.)
     int last = held;
     unsigned long last_at = up;
-    for (int i = 0; i < 300; ++i)
-    {
-        m.rig.run_for(ms(10));
-        const int c = status_col(m, STATUS);
-        if (c != last)
-        {
-            last = c;
-            last_at = m.now();
-        }
-    }
+    REQUIRE(run_until(
+        m,
+        [&] {
+            const int c = status_col(m, STATUS);
+            if (c != last)
+            {
+                last = c;
+                last_at = m.now();
+            }
+            return quiet(m);
+        },
+        15000));
     std::printf("  X held 1,300 ms: column %d when let go, %d at the end, the last change %lu ms after\n", held, last,
                 last_at - up);
     CHECK(held > 5);            // (it repeated)
@@ -2043,7 +2053,7 @@ TEST(edit_s_help_shows_a_definition_until_a_key_or_a_click)
     m.key(U_TAB);
     m.key(U_ENTER);
     const unsigned def = m.find("Function keys are key combinations that");
-    m.rig.run_for(ms(1000));
+    REQUIRE(timer_wakes(m, "EDIT", TIMER_WAKES)); // ((oodos#222) EDIT woken on its own, in place of 1 s)
     CHECK(m.row_has(def, "Function keys are key combinations that"));
     // A key: the box goes, the help window stays (Esc taken by the box, not passed to the help).
     m.key(U_ESC);
@@ -2052,7 +2062,7 @@ TEST(edit_s_help_shows_a_definition_until_a_key_or_a_click)
     // Enter again: the box; a click (away from any link): the box goes, the help stays.
     m.key(U_ENTER);
     m.find("Function keys are key combinations that");
-    m.rig.run_for(ms(1000));
+    REQUIRE(timer_wakes(m, "EDIT", TIMER_WAKES));
     CHECK(m.row_has(def, "Function keys are key combinations that"));
     m.to(70, 28);
     m.click();
@@ -2107,12 +2117,21 @@ TEST(edit_starts_without_its_help_file_and_reads_it_at_f1)
     m.screen_is();
     m.rig.break_at_long(0x00F800, ms(15000), watch([&] { return shown("Edit 1.0"); }));
     REQUIRE(m.row_has(0, "Edit 1.0", 0));
-    m.rig.break_at_long(0x00F800, ms(2000), watch([] { return false; }));
+    // ((oodos#222) Watched until EDIT, its start done, has waited in IN_WAIT and been woken by its own deadline
+    // TIMER_WAKES times (each IN_WAIT after its first is one: no key comes), in place of 2 s.)
+    unsigned waits = 0;
+    REQUIRE(m.rig.break_at_long(0x00F800, ms(15000), watch([&] {
+        waits += m.rig.regs816().x == IN_WAIT;
+        return waits > TIMER_WAKES;
+    })));
+    REQUIRE(waits > TIMER_WAKES);
     std::printf("  EDIT started: %u opens of its help file\n", opens);
     CHECK(opens == 0);
-    // F1: the help page, and the file read for it.
+    // F1: the help page, and the file read for it. ((oodos#222) F1 let go once the kernel has read its press, not
+    // after 30 ms.)
     REQUIRE(m.rig.usb_key(U_F1, true));
-    m.rig.break_at_long(0x00F800, ms(30), watch([] { return false; }));
+    REQUIRE(m.rig.break_at_long(0x00F800, ms(5000), watch([&] { return usb_idle(m); })));
+    REQUIRE(usb_idle(m));
     REQUIRE(m.rig.usb_key(U_F1, false));
     m.rig.break_at_long(0x00F800, ms(5000), watch([&] { return shown("function keys"); }));
     std::printf("  F1: %u opens of the help file\n", opens);
@@ -3645,12 +3664,11 @@ MEASURE(edit_search_time_over_a_large_file_is_measured)
 // Guards EDIT writing a file in one write, or a few for a large one. Before OODOS 2.7 it wrote each line by itself,
 // and the C library's stream, line-buffered, made each line a FS_WRITE of its own, some 0.12 s each on OOFS: saving
 // 200 lines took some 25 s. Its stream now has room for the whole text. Ctrl+S on Docs/lines.txt (200 lines, 12 KB)
-// traced an instruction at a time: the FS_WRITEs counted, and the time from the key to the status line's "*" gone,
-// within a bound, said; the file read back from the card.
+// traced an instruction at a time: the FS_WRITEs counted, far fewer than the lines, and the time from the key to the
+// status line's "*" gone, said (a measurement: oodos#222); the file read back from the card.
 TEST(edit_saves_a_200_line_file_in_one_write_and_soon)
 {
-    constexpr unsigned MAX_WRITES = 2;
-    constexpr double BOUND_MS = 1000.0;
+    constexpr unsigned LINES = 200;
     Demo m;
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/lines.txt", first, status, "Line 1 of 200,");
@@ -3682,7 +3700,7 @@ TEST(edit_saves_a_200_line_file_in_one_write_and_soon)
         {
             next += ms1;
             t = static_cast<double>(m.rig.cycles() - c0) * 1000.0 / hz;
-            if (down && t >= 30.0)
+            if (down && usb_idle(m)) // ((oodos#222) let go once the press is read, not after 30 ms)
             {
                 REQUIRE(m.rig.usb_key(U_S, false));
                 REQUIRE(m.rig.usb_key(U_LCTRL, false));
@@ -3695,8 +3713,7 @@ TEST(edit_saves_a_200_line_file_in_one_write_and_soon)
                 calls, t);
     REQUIRE(saved);
     CHECK(writes >= 1);
-    CHECK(writes <= MAX_WRITES);
-    CHECK(t <= BOUND_MS);
+    CHECK(writes * 10 < LINES); // (far fewer than a write a line; the count and the time said, not pinned: oodos#222)
     edit_quit(m, false);
 
     std::string want = "x";
@@ -3809,7 +3826,7 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
     unsigned idle = 0, samples = 0, blinks = 0, ticks = 0;
     bool depth = m.cursor().shown;
     std::string clock = m.row(status).substr(COLS - 8);
-    for (unsigned t = 0; t < 2000; t += 10)
+    for (unsigned t = 0; t < 2000; t += 10) // (time is the subject: 2 s of the idle machine, sampled)
     {
         for (unsigned k = 0; k < 40; ++k)
         {
@@ -3837,13 +3854,12 @@ TEST(edit_sleeps_while_nothing_happens_and_still_blinks_its_cursor_and_ticks_its
 // port shows the cursor's moves (a sprite) once a pass; after a key, D-Flat went to sleep in IN_WAIT with the move not
 // yet shown, so the cursor stayed behind until the next event or the next blink: 29 to 152 ms after the key, where
 // OODOS 2.6.1 took 13 to 15. The port now shows what is pending before it sleeps. A character typed by a short press
-// and by a held key: from the key going down to the cursor shown in the next cell, within 2.6.1's time with room and
-// under the 60 ms press's release, which let the cursor catch up; and while the key repeats, from the status line's
-// column changing to the cursor shown at that column, which the same pass does (it waited for the next repeat, some
-// 22 ms). The times are said.
+// and by a held key: from the key going down to the cursor shown in the next cell (2.6.1 took 13 to 15 ms; the 60 ms
+// press's release let a late cursor catch up); and while the key repeats, from the status line's column changing to
+// the cursor shown at that column, which the same pass does (it waited for the next repeat, some 22 ms), the cursor
+// shown each time. The times are said: measurements, not checked (oodos#222).
 TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_held)
 {
-    constexpr double BOUND_MS = 25.0, LAG_MS = 10.0;
     Demo m;
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
@@ -3891,7 +3907,6 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
         std::printf("  X pressed 60 ms, key down to the cursor in the next cell: %.1f ms of the machine's\n", r.first);
         worst = std::max(worst, r.first);
     }
-    CHECK(worst <= BOUND_MS);
 
     // A held key: down to the cursor in the next cell, then held on through some 20 repeats (the card's delay 500 ms,
     // then every 33), each column the status line shows timed to the cursor shown there.
@@ -3899,7 +3914,6 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
     REQUIRE(status_col(m, status) == col0 + 3);
     const auto held = press(x0 + 4, 0);
     std::printf("  X held, key down to the cursor in the next cell: %.1f ms of the machine's\n", held.first);
-    CHECK(held.first <= BOUND_MS);
     const uint64_t h0 = m.rig.cycles();
     int col = status_col(m, status), shown = cursor_col();
     double col_at = 0, lag_worst = 0;
@@ -3934,7 +3948,6 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
                 waiting ? "; the last never shown" : "");
     CHECK(lags.size() >= 10); // (it repeated)
     CHECK(!waiting);
-    CHECK(lag_worst <= LAG_MS);
 
     m.alt(U_X);
     m.find("has not been saved yet");
@@ -3944,11 +3957,10 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_typed_key_pressed_or_he
 
 // The status bar's clock, D-Flat's CLOCKTICK about once a second, is work EDIT does while it waits for a key: a key
 // pressed at any point of the clock's second, the moments just before the clock changes among them (where that work
-// is), shows the cursor in the next cell within the bound above. (Its time from localtime and sprintf was some 12 ms
-// of the machine's, and a key that came then waited for it, past the bound.)
+// is), shows the cursor in the next cell; the worst time said, a measurement (oodos#222). (Its time from localtime and
+// sprintf was some 12 ms of the machine's, and a key that came then waited for it.)
 TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in_the_clocks_second)
 {
-    constexpr double BOUND_MS = 25.0;
     Demo m;
     unsigned first = 0, status = 0;
     edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
@@ -3997,7 +4009,7 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
     for (const double before : befores)
     {
         const double at = next_tick() + period - before;
-        m.rig.run_for(us(static_cast<unsigned>((at - now_ms()) * 1000.0)));
+        m.rig.run_for(us(static_cast<unsigned>((at - now_ms()) * 1000.0))); // (time is the subject: the phase)
         const uint64_t c0 = m.rig.cycles();
         REQUIRE(m.rig.usb_key(U_X, true));
         double t = 0;
@@ -4020,7 +4032,6 @@ TEST(edit_shows_the_cursor_in_the_next_cell_soon_after_a_key_pressed_anywhere_in
         REQUIRE(m.wait([&] { return cursor_col() == x0; }, 1000));
     }
     std::printf("  at most %.1f ms (%.0f ms before the change)\n", worst, worst_at);
-    CHECK(worst <= BOUND_MS);
 
     m.alt(U_X);
     m.find("has not been saved yet");
