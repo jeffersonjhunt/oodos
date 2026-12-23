@@ -9,7 +9,8 @@
  *   z        lines of 100 characters, one to a CON_WRITE, without end (but a short count)
  *   f        1,000 characters to a CON_WRITE until one is cut short, said on the errors stream
  *   o N      N characters (9,000 at most), one to a CON_OUT
- *   i N      a line, N tenths of a second asleep, another line
+ *   g        (oodos#222) a line; then, on the errors stream, where its `go` byte is, "stdt: at go=XXXXXX" (in hex),
+ *            and asleep (TM_SLEEP 100 at a time) until the test has written 1 there; then another line
  *   y PATH   a line to the output, which is PATH's file; then, on the errors stream, its length by FS_INFO, and by
  *            FS_READDIR of the root, and what is read of it; then another line
  *   v NAME   the volume NAME's change count (FS_VOLINFO)
@@ -19,6 +20,7 @@
 #include "os.h"
 
 static char buf[9001];
+volatile unsigned char go; /* g's: the test writes 1 here */
 
 static char *dec(char *b, unsigned n)
 {
@@ -285,14 +287,26 @@ int main(void)
         for (q = buf; *q; q++)
             con_putc(*q);
         break;
-    case 'i':
-        while (*p >= '0' && *p <= '9')
-            n = n * 10u + (unsigned)(*p++ - '0');
+    case 'g': {
+        unsigned long at = (unsigned long)&go;
+
         con_puts("stdt: before\r\n");
-        while (n--)
+        q = buf;
+        for (p = "stdt: at go="; *p; )
+            *q++ = *p++;
+        for (i = 24; i; ) {
+            i -= 4;
+            *q++ = "0123456789ABCDEF"[(unsigned)(at >> i) & 15u];
+        }
+        *q++ = '\r';
+        *q++ = '\n';
+        *q = 0;
+        con_eputs(buf);
+        while (go != 1)
             tm_sleep(100);
         con_puts("stdt: after\r\n");
         break;
+    }
     case 'y':
         y(p);
         break;

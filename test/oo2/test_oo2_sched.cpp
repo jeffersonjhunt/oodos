@@ -299,6 +299,13 @@ namespace
             REQUIRE(prompt(*this));
             return out;
         }
+        /// (oodos#222) Where the last launcher to say "launch: at go=" (its sync) has its go byte, once that line has
+        /// come whole; 0 until then.
+        uint32_t go() const
+        {
+            const auto a = addresses(out, "launch");
+            return a.count("go") ? a.at("go") : 0;
+        }
         /// A launcher that says only a line, and ^T's memory line then: what each later run must leave.
         std::string settled()
         {
@@ -453,7 +460,8 @@ TEST(proc_fg_gives_the_console_and_a_background_con_in_waits_for_it)
 {
     Sched m;
     const std::string before = m.settled();
-    m.begin("start " + CMD + "LETTER.816 F 3 k\nsleep 50\nlist\nfg 4\nwait 4\nfg 4\nfg 1\nfg 3\n");
+    // ((oodos#222) "parked 4": the list once LETTER is parked, where the launcher slept 50 ms.)
+    m.begin("start " + CMD + "LETTER.816 F 3 k\nparked 4\nlist\nfg 4\nwait 4\nfg 4\nfg 1\nfg 3\n");
     // LETTER (4) in the background, asleep in CON_IN until it is made the foreground: a key now is the launcher's.
     REQUIRE(m.until("list: name LAUNCH"));
     REQUIRE(m.until("fg: had 3\r\n"));
@@ -536,8 +544,9 @@ TEST(an_orphan_with_no_adopting_ancestor_is_collected_by_the_kernel)
 {
     Sched m;
     const std::string before = m.settled();
+    // ((oodos#222) "gone 5": the last list once the kernel has collected LETTER, where the launcher slept 1 s.)
     const std::string o = m.launch("run " + CMD + "LAUNCH.816 start " + CMD + "LETTER.816 J 100\n"
-                                   "list\nsleep 1000\nwait 5\nwait 0\nlist\n");
+                                   "list\ngone 5\nwait 5\nwait 0\nlist\n");
     // (LETTER's letters come in among LAUNCH's lines: each line is one CON_WRITE, so whole.)
     CHECK(in_order(o, {"start: id 5", "launch: inner done", "run: code 0 how 0",
                        "list: id 5 parent 1", // the kernel's now
@@ -556,12 +565,13 @@ TEST(proc_killtree_ends_a_process_and_all_below_it)
 {
     Sched m;
     const std::string before = m.settled();
-    // (P6a) The inner launcher's two SPINs are given 1 s to start, not 200 ms, the launcher having no way to wait
-    // for them but time: with the first spinning beside it, the second came after the list on P6a's layout (the
-    // sleep took 280 ms), and on build 29's only because the sleep woke late (467 ms).
+    // (P6a) The list once the inner launcher's two SPINs are running: ((oodos#222) "running 5" and "running 6", where
+    // the launcher slept 1 s, having had no way to wait for them but time: at 200 ms, with the first spinning beside
+    // it, the second came after the list on P6a's layout.) And the last list once the kernel has collected the two
+    // orphaned SPINs ("gone"), where it slept 100 ms.
     const std::string o = m.launch("start " + CMD + "LAUNCH.816 start " + CMD + "SPIN.816;start " + CMD +
                                    "SPIN.816;wait 0;wait 0\n"
-                                   "sleep 1000\nlist\nkilltree 4\nwait 4\nsleep 100\nlist\n"
+                                   "running 5\nrunning 6\nlist\nkilltree 4\nwait 4\ngone 5\ngone 6\nlist\n"
                                    "start " + CMD + "SPIN.816\nstart " + CMD + "SPIN.816\nkilltree 0\n"
                                    "wait 0\nwait 0\nwait 0\n");
     CHECK(in_order(o, {"start: id 4", "list: id 6 parent 4", "killtree: n 3",
@@ -581,9 +591,14 @@ TEST(proc_hold_is_the_foregrounds_and_the_devices_holders_and_is_cut_to_its_most
     // sound card is refused, a hold is granted past PROC_HOLD_MAX, or PROC_HOLD 0 is refused or leaves the hold.
     Sched m;
     const std::string before = m.settled();
-    const std::string o = m.launch("hold 1000\nhold 0\nhold 50\nhold 51\nhold 7\nhold 50 10\nlist\nhold 50 10\nhold 0\nlist\n"
-                                   "start " + CMD + "LAUNCH.816 sleep 100;hold 50;hold 0;vid 1;hold 50;vid 0;hold 50;snd 1;"
-                                   "hold 1000;snd 0;hold 50\nwait 4\n");
+    // ((oodos#222) The inner launcher's lines after the outer's "start: id 4": it waits at its sync for the test,
+    // which sees that line, where it slept 100 ms.)
+    m.begin("hold 1000\nhold 0\nhold 50\nhold 51\nhold 7\nhold 50 10\nlist\nhold 50 10\nhold 0\nlist\n"
+            "start " + CMD + "LAUNCH.816 sync 1;hold 50;hold 0;vid 1;hold 50;vid 0;hold 50;snd 1;"
+            "hold 1000;snd 0;hold 50\nwait 4\n");
+    REQUIRE(m.run_until([&] { return m.go() != 0 && m.out.find("start: id 4\r\n") != std::string::npos; }, 10000));
+    m.rig.poke_physical(m.go(), 1);
+    const std::string o = m.finish();
     const std::string busy = "hold: error " + std::to_string(E_BUSY);
     CHECK(in_order(o, {"hold: granted 50", "hold: granted 0", "hold: granted 50", "hold: granted 50", "hold: granted 7",
                        "hold: granted 50", "list: id 3 parent 2", "list: state 2 flags 3", // PLF_FG, PLF_HOLD
@@ -603,7 +618,10 @@ TEST(a_spinner_beside_a_holder_runs_after_the_hold_and_not_during_it)
     // Fails if: the tick preempts the holder, or a hold outlives its time or PROC_HOLD 0.
     Sched m;
     const std::string before = m.settled();
-    m.begin("start " + CMD + "SPIN.816\nsleep 500\nhold 50 40\nhold 0\nbusy 60\nsleep 100\nhold 50 80\n"
+    // ((oodos#222) "running 4": SPIN in its loop before the first hold, where the launcher slept 500 ms. The sleep
+    // between the holds is kept, a time that is the point: asleep at least as long as the first hold lasted, the
+    // second owes no round (sched.s's SF_HOLDOFF).)
+    m.begin("start " + CMD + "SPIN.816\nrunning 4\nhold 50 40\nhold 0\nbusy 60\nsleep 100\nhold 50 80\n"
             "kill 4\nwait 4\n");
     for (const bool by_time : {false, true})
     {
@@ -642,10 +660,14 @@ TEST(the_foreground_woken_during_a_background_programs_hold_runs_when_it_ends)
     // foreground while it holds it.)
     Sched m;
     const std::string before = m.settled();
-    m.begin("start " + CMD + "LAUNCH.816 sleep 1000;snd 1;hold 50 80;snd 0\ntrun " + CMD + "LETTER.816 K 2 k\nwait 4\n");
+    // ((oodos#222) "asleep 5": the inner launcher's hold once LETTER is asleep, where it slept 1 s first.)
+    m.begin("start " + CMD + "LAUNCH.816 asleep 5;snd 1;hold 50 80;snd 0\ntrun " + CMD + "LETTER.816 K 2 k\nwait 4\n");
     REQUIRE(m.step_until([&] { return m.holding(4); }, 5000));
     const uint32_t end = m.hold_end(4), sw = m.switches();
     REQUIRE(m.state(5) == PS_SLEEP);
+    constexpr unsigned PR_WAITQ = 58;
+    constexpr uint8_t WQ_KEY = 1;
+    REQUIRE(m.word(record(m, 5) + PR_WAITQ) == WQ_KEY); // (in CON_IN, the wait a key ends)
     REQUIRE(m.rig.type_usb("x"));
     REQUIRE(m.step_until([&] { return m.state(5) != PS_SLEEP; }, 30));
     const uint32_t woken = m.now_ms();
@@ -675,7 +697,8 @@ TEST(a_hold_asked_for_again_waits_for_the_other_programs)
     const std::string before = m.settled();
     for (const std::string again : {"hold 50 5\n", "hold 0\nhold 50 5\n"})
     {
-        m.begin("start " + CMD + "SPIN.816\nsleep 500\nhold 50 5\n" + again + "kill 4\nwait 4\n");
+        // ((oodos#222) "running 4": SPIN in its loop before the hold, where the launcher slept 500 ms.)
+        m.begin("start " + CMD + "SPIN.816\nrunning 4\nhold 50 5\n" + again + "kill 4\nwait 4\n");
         REQUIRE(m.step_until([&] { return m.holding(3); }, 3000));
         const uint32_t first = m.hold_end(3), sw = m.switches();
         REQUIRE(m.step_until([&] { return m.holding(3) && m.hold_end(3) != first; }, 200));
@@ -710,7 +733,8 @@ TEST(a_hold_waited_off_owes_no_round_and_a_hog_still_owes_it)
     for (const auto &c : cases)
     {
         // ("frames 1 0 0": no hold, the next vertical blank waited for, so the first hold starts at a frame's start.)
-        m.begin("vid 1\nstart " + CMD + "SPIN.816\nsleep 500\nframes 1 0 0\n" + std::string(c.script) +
+        // ((oodos#222) "running 4": SPIN in its loop first, where the launcher slept 500 ms.)
+        m.begin("vid 1\nstart " + CMD + "SPIN.816\nrunning 4\nframes 1 0 0\n" + std::string(c.script) +
                 "vid 0\nkill 4\nwait 4\n");
         REQUIRE(m.step_until([&] { return m.holding(3); }, 5000));
         for (unsigned i = 1; i < 6; ++i)
@@ -744,7 +768,8 @@ TEST(a_wait_ends_a_hold)
     const std::string before = m.settled();
     for (const std::string wait : {"sleep 1", "sleep 30"})
     {
-        m.begin("start " + CMD + "SPIN.816\nsleep 500\nhold 50\n" + wait + "\nlist\nkill 4\nwait 4\n");
+        // ((oodos#222) "running 4": SPIN in its loop before the hold, where the launcher slept 500 ms.)
+        m.begin("start " + CMD + "SPIN.816\nrunning 4\nhold 50\n" + wait + "\nlist\nkill 4\nwait 4\n");
         REQUIRE(m.step_until([&] { return m.holding(3); }, 3000));
         const uint32_t end = m.hold_end(3), sw = m.switches();
         REQUIRE(m.step_until([&] { return !m.holding(3); }, 200));
@@ -757,8 +782,9 @@ TEST(a_wait_ends_a_hold)
         const std::string o = m.finish();
         CHECK(in_order(o, {"hold: granted 50", "list: id 3 parent 2", "list: state 2 flags 1"}));
     }
-    // With no other program ready, the yield gives the CPU to no one, and ends the hold all the same.
-    const std::string o = m.launch("sleep 100\nhold 50\nyield\nlist\n");
+    // With no other program ready, the yield gives the CPU to no one, and ends the hold all the same. ((oodos#222)
+    // "idle": none ready, where the launcher slept 100 ms.)
+    const std::string o = m.launch("idle\nhold 50\nyield\nlist\n");
     CHECK(in_order(o, {"hold: granted 50", "yield: error 0", "list: id 3 parent 2", "list: state 2 flags 1"}));
     CHECK(m.sound());
     CHECK(m.memory_line() == before);
@@ -769,7 +795,8 @@ TEST(break_ends_a_holder_at_once)
     // The inner launcher (5, the foreground) in a hold with SPIN beside it. Fails if: a hold keeps Break off.
     Sched m;
     const std::string before = m.settled();
-    m.begin("start " + CMD + "SPIN.816\nsleep 500\ntrun " + CMD + "LAUNCH.816 hold 50 2000\nkill 4\nwait 4\n");
+    // ((oodos#222) "running 4": SPIN in its loop before the hold, where the launcher slept 500 ms.)
+    m.begin("start " + CMD + "SPIN.816\nrunning 4\ntrun " + CMD + "LAUNCH.816 hold 50 2000\nkill 4\nwait 4\n");
     REQUIRE(m.step_until([&] { return m.holding(5); }, 5000));
     const uint32_t end = m.hold_end(5);
     REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break: the USB card's NMI

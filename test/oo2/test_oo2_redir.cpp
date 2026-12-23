@@ -84,6 +84,28 @@ namespace
             }
             return false;
         }
+        /// (oodos#222) Where STDT g's `go` byte is, from its "stdt: at go=" line in `o` (its errors stream's), once
+        /// that line has come whole.
+        uint32_t stdt_go(const std::string &o)
+        {
+            REQUIRE(run_until(*this, [&] { return addresses(o, "stdt").count("go") != 0; }, 15000));
+            return addresses(o, "stdt").at("go");
+        }
+        /// (oodos#222) `line`, STDT g in the background, typed at the prompt: what was said from the end of its echo to
+        /// the next prompt (cmd()'s), but for STDT's "stdt: at go=" line, which its errors stream sends to the console
+        /// as the shell says the job's number and its prompt, before or after them; and where its go byte is.
+        std::string cmd_go(const std::string &line, uint32_t &go)
+        {
+            command(*this, line);
+            REQUIRE(until(line + "\r\n"));
+            const size_t from = seen - 2; // (its CR LF, so a prompt straight after is found)
+            go = stdt_go(out);
+            REQUIRE(until("\r\n" + PROMPT));
+            std::string o = out.substr(from);
+            const size_t at = o.find("stdt: at go=");
+            o.erase(at, o.find("\r\n", at) + 2 - at);
+            return o.substr(2, o.find("\r\n" + PROMPT)); // (the CR LF before the prompt kept, as cmd() does)
+        }
         /// How many changes W: has had.
         unsigned long changes()
         {
@@ -283,8 +305,10 @@ TEST(output_gathers_in_a_buffer_and_reaches_the_file_whole_and_in_order)
     CHECK(m.says("STDT y W:/Y.TXT > W:/Y.TXT",
                  "length 13, read stdt: first\r\nthen stdt: second\r\nlisted 40\r\n"));
     CHECK(m.holds("Y.TXT", "stdt: first\r\nstdt: second\r\nstdt: third\r\n"));
-    // Break while the bytes wait (the writer the main screen's foreground).
-    m.on_screen("STDT i 600 > W:/I.TXT", "I.TXT");
+    // Break while the bytes wait (the writer the main screen's foreground). ((oodos#222) STDT g waits for a go byte
+    // that is never written, where it slept 60 s: Break ends it.)
+    m.on_screen("STDT g > W:/I.TXT", "I.TXT");
+    m.stdt_go(m.scr);
     REQUIRE(settle(m)); // ((oodos#207) loaded, its line in its buffer, asleep until its deadline)
     m.press_break();
     m.back_to_com1("STDT: ended by Break");
@@ -328,12 +352,16 @@ TEST(output_is_lost_with_its_card_and_said_and_none_goes_to_the_card_put_in_its_
     Redir m;
     const auto next = card_media(OODOS_PROGCARD);
     const std::vector<uint8_t> work = fat_file(next->bytes(), "WORK.IMG");
-    command(m, "STDT i 30 > W:/C.TXT");
+    // ((oodos#222) STDT g goes on to its second line and its end when the test writes its go byte, once the card is
+    // changed, where it slept 3 s and the card had to be changed sooner.)
+    command(m, "STDT g > W:/C.TXT");
     REQUIRE(m.until("C.TXT\r\n"));
+    const uint32_t go = m.stdt_go(m.out);
     REQUIRE(settle(m)); // (loaded, its first line waiting: (oodos#207) asleep until its deadline)
     m.rig.eject_sd();
     REQUIRE(card_out_seen(m)); // ((oodos#222) the removal served by the kernel, not 50 ms)
     REQUIRE(m.rig.insert_sd(next));
+    m.rig.poke_physical(go, 1);
     CHECK(m.until("STDT: not all of its output was written: "));
     REQUIRE(prompt(m));
     CHECK(fat_file(next->bytes(), "WORK.IMG") == work);
@@ -351,7 +379,15 @@ TEST(a_full_volume_is_a_short_count_and_said)
     // A little output: all of it waits for its program's end, and is lost there.
     const std::string lost = "STDT: not all of its output was written: the volume is full\r\n";
     CHECK(m.says("STDT n 3 > S:/F.TXT", lost));
-    CHECK(m.says("STDT i 20 > S:/F.TXT &", "[3] STDT\r\n")); // (in the background, still running at the prompt)
+    // In the background, still running at the prompt: ((oodos#222) until the test writes its go byte, where it slept
+    // 2 s and a slower prompt would have found it ended.)
+    uint32_t go = 0;
+    const std::string bg = m.cmd_go("STDT g > S:/F.TXT &", go);
+    if (bg != "[3] STDT\r\n")
+        std::printf("  STDT g > S:/F.TXT & said:\n%s\n", bg.c_str());
+    CHECK(bg == "[3] STDT\r\n");
+    CHECK(m.state(3) != PS_FREE && m.state(3) != PS_ZOMBIE);
+    m.rig.poke_physical(go, 1);
     CHECK(m.ended(3));
     CHECK(m.says("", "[3] STDT: done\r\n[3] " + lost));
     CHECK(m.says("DELETE S:/B.TXT", ""));

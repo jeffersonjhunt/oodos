@@ -286,7 +286,18 @@ TEST(a_flood_drops_whole_lines_counts_them_and_says_so)
     Shell m;
     m.run("DEBUG TRACE");
     const unsigned n = 400;
-    const unsigned id = m.dbgt("flood " + std::to_string(n));
+    // (oodos#222) "flood end" written once every line before it has gone out (the debug ring and the UARTs empty:
+    // lines_sent()), which DBGT waits for on its go byte; it waited 2 s, and a slower drain would have dropped it.
+    command(m, "DBGT flood " + std::to_string(n));
+    REQUIRE(m.until("dbgt: at go="));
+    REQUIRE(run_until(m, [&] { return addresses(m.out, "dbgt").count("go") != 0; }, 5000));
+    const uint32_t go = addresses(m.out, "dbgt").at("go");
+    REQUIRE(run_until(m, [&] { return m.lines_sent(); }, 30000));
+    m.rig.poke_physical(go, 1);
+    REQUIRE(m.until("dbgt: done\r\n", 60000));
+    REQUIRE(prompt(m));
+    m.settle();
+    const unsigned id = m.id();
     const unsigned dropped = static_cast<unsigned>(std::stoul(m.said("dbgt: dropped=")));
     CHECK(has(m.said("dbgt: dropped="), " end=0"));
     const std::vector<std::string> d = debug_lines(m.out);
@@ -341,7 +352,8 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
     CHECK(has(m.com1, ST + "I held\r\n"));
     CHECK(!has(m.out, "held")); // and not on the screen
 
-    // Terminal 2 (Ctrl+Alt+F2), a line asleep a while; back to terminal 1 before it writes: hidden then.
+    // Terminal 2 (Ctrl+Alt+F2), a line waiting; back to terminal 1 before it writes: hidden then. ((oodos#222) DBGT
+    // waits on its go byte, written once terminal 1 is shown, where it slept 2 s and the switch back had to be sooner.)
     constexpr uint8_t U_LCTRL = 0xE0, U_LALT = 0xE2, U_F1 = 0x3A;
     const auto shown = m.rig.label_long("vt_show");
     REQUIRE(shown.has_value());
@@ -363,10 +375,13 @@ TEST(a_programs_lines_reach_com1_from_any_terminal_and_while_it_holds_the_displa
     m.sapc = 0;
     m.scr.clear();
     REQUIRE(screen_ready(m));
-    REQUIRE(m.rig.type_usb("DBGT one hidden 2000\r"));
-    REQUIRE(screen_until(m, "dbgt: id=", 10000)); // started, asleep
+    REQUIRE(m.rig.type_usb("DBGT one hidden go\r"));
+    REQUIRE(screen_until(m, "dbgt: id=", 10000)); // started
+    REQUIRE(run_until(m, [&] { return addresses(m.scr, "dbgt").count("go") != 0; }, 10000)); // waiting on go
+    const uint32_t go = addresses(m.scr, "dbgt").at("go");
     to(1);
     CHECK(m.rig.peek_physical(*shown) == 0);
+    m.rig.poke_physical(go, 1);
     run_until(m, [&] { return has(m.com1, "I hidden\r\n"); }, 5000);
     CHECK(has(m.com1, ST + "I hidden\r\n"));
 }

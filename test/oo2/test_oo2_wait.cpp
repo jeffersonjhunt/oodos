@@ -848,14 +848,15 @@ TEST(in_wait_returns_on_a_key_a_mouse_move_a_button_or_its_time_asleep_meanwhile
 {
     // DEVT (ID 5) beside SPIN (4): IN_WAIT before the open (E_NOTFOUND); with 0 (no wait); with 300 and 50 ms and
     // nothing coming (0 events, at least that long, the time it took said); then with 5 s, ended by a key, a mouse
-    // move and a mouse button, each time with the event still queued for IN_READ (read 50 ms on, so that the key's
-    // release, which may come in a later pass, is read with it); asleep on the input queue
+    // move and a mouse button, each time with the event still queued for IN_READ (read once the USB card's reports
+    // have all been read, keys_sent: (oodos#222) at DEVT's sync, where it slept 50 ms, so that the key's release,
+    // which may come in a later pass, is read with it); asleep on the input queue
     // meanwhile, switched out by a wait and not a yield. Then Break while it waits. Fails if the call polls, returns
     // early, misses the mouse's interrupt or the key's, or takes the events.
     Wait m(0, PROGCARD, true); // ((2.13, oodos#95) the main screen's terminal: its devices, its Break)
     m.begin("start " + CMD + "SPIN.816\nrun " + CMD +
-            "DEVT.816 iw 5;io 3 0;iw 0;sync 1;iw 300;iw 50;sync 2;iw 5000;sl 50;ir 8 0;sync 3;iw 5000;sl 50;ir 8 0;"
-            "sync 4;iw 5000;sl 50;ir 8 0;iw 60000;ic\nkill 4\nwait 4\n");
+            "DEVT.816 iw 5;io 3 0;iw 0;sync 1;iw 300;iw 50;sync 2;iw 5000;sync 5;ir 8 0;sync 3;iw 5000;sync 6;ir 8 0;"
+            "sync 4;iw 5000;sync 7;ir 8 0;iw 60000;ic\nkill 4\nwait 4\n");
     const uint32_t go = m.devt_go();
     CHECK(hexf(m.line("iw: "), "e=") == 4); // E_NOTFOUND: not open
     CHECK(m.line("io: ") == "io: e=0");
@@ -910,6 +911,9 @@ TEST(in_wait_returns_on_a_key_a_mouse_move_a_button_or_its_time_asleep_meanwhile
         CHECK(hexf(l, "ms=") < 5000);
         std::printf("  IN_WAIT 5,000 ms, %s after about 200: back after %u ms, %u waiting\n", wakes[i].what,
                     hexf(l, "ms="), hexf(l, "n="));
+        m.sync(5 + i);
+        REQUIRE(keys_sent(m)); // (the key's release read too)
+        m.rig.poke_physical(go, static_cast<uint8_t>(5 + i));
         const std::string r = m.line("ir: ");
         CHECK(hexf(r, "n=") >= 1);
         CHECK(hexf(m.line("ev "), "ev ") == wakes[i].kind);
@@ -1251,7 +1255,7 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     std::string script = "mount IO IO.IMG\n";
     for (unsigned i = 1; i <= 2; ++i)
         script += "start " + copyt("stress " + std::to_string(i) + " " + std::to_string(g() % 100000u)) + "\nsleep " +
-                  std::to_string(g() % 5) + "\n";
+                  std::to_string(g() % 5) + "\n"; // (a seeded stagger between the starts: the time is the point)
     for (unsigned i = 5; i <= 8; ++i)
         script += "start " + CMD + "STRESS.816 " + std::to_string(i) + " " + std::to_string(g() % 100000u) + " l\n";
     script += "start " + CMD + "LINES.816 S 60 b 3\nstart " + copyt("read IO:/SRC2.BIN 2") + "\nstart " + CMD +
@@ -1261,7 +1265,9 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     for (unsigned id = 4; id <= 13; ++id)
         if (id != 12)
             script += "wait " + std::to_string(id) + "\n";
-    script += "kill 12\nwait 12\nsleep 5000\numount IO\n"; // (CARDW V's loads long done by then)
+    // ((oodos#222) IO unmounted once CARDW V has ended, its loads done: the launcher waits at its sync for the test,
+    // which sees that, where it slept 5 s.)
+    script += "kill 12\nwait 12\nsync 1\numount IO\n";
     m.begin(script);
     REQUIRE(m.until("all started\r\n", 60000));
     REQUIRE(m.rig.type_usb("CARDW V mk IO:/P6V.BIN 300;vopen;vfl IO:/P6V.BIN;vsync 60;vfl IO:/P6V.BIN;vclose\r"));
@@ -1277,6 +1283,13 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
         },
         20000);
     CHECK(room && lock);
+    REQUIRE(m.run_until(
+        [&] {
+            return addresses(m.out, "launch").count("go") && m.scr.find("cw V: vclose e=0\r\n") != std::string::npos &&
+                   program(m, "CARDW") == 0;
+        },
+        240000)); // (the ring sampled)
+    m.rig.poke_physical(addresses(m.out, "launch").at("go"), 1);
     m.run_until([&] { return m.out.find(DONE, m.seen) != std::string::npos; }, 240000); // (the ring sampled to the end)
     const std::string o = m.finish(240000);
     CHECK(m.switched_for(TR_TICK));
@@ -1297,6 +1310,7 @@ TEST(the_stress_with_long_lines_and_bells_holds_every_check)
     // (P6c) the cards' programs: every call right, both loads whole each time; and every start made.
     CHECK(said_line(o, "wait: id 13 code 0"));
     CHECK(o.find("start: error") == std::string::npos);
+    CHECK(said_line(o, "umount: error 0")); // ((oodos#222) once CARDW V had ended)
     // CARDW V's lines, on the main screen's terminal (kept in its cells while it held the display), and its end with
     // exit code 0 (the shell says nothing for it).
     // ((oodos#207) as the screen's terminal was sent them, its last line whole.)
