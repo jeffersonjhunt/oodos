@@ -519,6 +519,11 @@ TEST(edit_on_com1_scrolls_by_a_drag_on_the_scroll_bar)
     edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
     for (int i = 0; i < 40; ++i)
         m.send("\rline " + std::to_string(i));
+    // (oodos#222) Until every key is read and acted on and COM1 has sent all EDIT wrote (settle: its ring empty, the
+    // UART's transmitter empty), then the screen read. The limit is a failure bound only: EDIT writes some 40 KB to
+    // the terminal for these 40 lines, about 42 s of the machine's at 9,600 baud (EDIT's output volume is an oodos
+    // issue of its own).
+    REQUIRE(m.settle(120000));
     REQUIRE(m.shows("line 39"));
     m.send("\x1b[1;5H"); // Ctrl+Home: the top
     REQUIRE(m.shows("Hello from the OO-2."));
