@@ -161,30 +161,18 @@ namespace oodos_rig
         }
         std::vector<uint8_t> image(const std::string &name) const { return fat_file(media->bytes(), name); }
         /// The card out, and the same bytes back in as a new card (a card change: what the card held is kept).
-        /// (oodos#209) Then run until the card has started up (its STATUS's READY) and the kernel has noticed the
-        /// change: the card's interrupt served, its handler (sd_irq) noting it in sd_chg, or the note already taken
-        /// (bc_chg), in place of a fixed 80 ms. The next block call takes it (blk_enter), which the test then checks.
+        /// (oodos#209, oodos#222) Each waited on: the removal served by the kernel (kernel_rig.h's card_out_seen, in
+        /// place of 5 ms out of the slot), then the new card started up and the change noticed (card_noticed: the
+        /// card's interrupt served, its handler noting it in sd_chg, or the note already taken, bc_chg), in place of a
+        /// fixed 80 ms. The next block call takes it (blk_enter), which the test then checks.
         void change()
         {
             auto next = std::make_shared<ooe::emu::MemoryMedia>(media->bytes(), "card");
             rig.eject_sd();
-            rig.run_for(ms(5)); // (the card out of its slot a moment)
+            REQUIRE(card_out_seen(*this));
             REQUIRE(rig.insert_sd(next));
             media = std::move(next);
-            const auto chg = rig.label_long("sd_chg"), told = rig.label_long("bc_chg");
-            REQUIRE(chg.has_value() && told.has_value());
-            ooe::emu::SdCard *sd = rig.sd();
-            REQUIRE(sd != nullptr);
-            const bool noticed = run_until(
-                *this,
-                [&] {
-                    return (sd->peek(ooe::emu::SdCard::STATUS) & ooe::emu::SdCard::READY) && !sd->irq() &&
-                           ((rig.peek_physical(*chg) & 0x80) || rig.peek_physical(*told) != 0);
-                },
-                5000);
-            if (!noticed)
-                std::printf("  the card change not noticed by the kernel\n");
-            REQUIRE(noticed);
+            REQUIRE(card_noticed(*this));
         }
     };
 

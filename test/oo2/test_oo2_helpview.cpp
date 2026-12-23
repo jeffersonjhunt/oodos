@@ -236,7 +236,7 @@ namespace
                 px += dx > 40 ? 40 : dx < -40 ? -40 : dx;
                 py += dy > 40 ? 40 : dy < -40 ? -40 : dy;
                 usb().mouse_to(px, py);
-                rig.run_for(ms(20)); // (a hand's pace along the path)
+                REQUIRE(keys_sent(*this)); // ((oodos#222) each step read before the next, as a hand's pace gives)
             }
             REQUIRE(calm());
         }

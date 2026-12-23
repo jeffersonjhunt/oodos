@@ -330,6 +330,7 @@ TEST(a_key_held_repeats_and_ino_take_keeps_the_owners_keys_from_the_console_unti
 TEST(ino_take_keeps_the_owners_keys_from_the_shell_while_it_sleeps)
 {
     Dev m;
+    // (sl 2000: the sleep the key is typed in, a window; its start is waited on, asleep_on below.)
     m.start("io 1 256;sl 2000;ir 1 1;ir 1 1;if;ir 1 1;cs;ic");
     CHECK(m.line("io: ")["e"] == 0);
     m.asleep_on(3); // (WQ_TIME)
@@ -834,12 +835,27 @@ TEST(com2s_line_errors_flow_control_and_a_full_buffer_lose_nothing)
     CHECK(m.line("sr: ").str("d") == "78");
     CHECK(m.line("ss: ")["err"] == 0); // said once, then cleared
     // Flow control: nothing sent while CTS is low. (P6b, the owner's answer 8: SIO_WRITE returns once its bytes are
-    // queued, so its "sw:" line may come before they go.)
-    m.rig.run_for(ms(100));
-    CHECK(sent.empty());
-    m.com2().set_cts(true);
+    // queued, so its "sw:" line comes before they go.) ((oodos#222) Watched until SIO_WRITE has returned (its line),
+    // DEVT is at its next sync, and the bytes are held in OODOS's transmit ring (serial.s's so_th and so_tt) with the
+    // UART's transmitter empty and its interrupt served: the handler has looked at CTS and kept them, in place of
+    // 100 ms.)
     CHECK(m.line("sw: ")["n"] == 3);
     m.sync(2);
+    {
+        const auto th = m.rig.label_long("so_th"), tt = m.rig.label_long("so_tt");
+        REQUIRE(th.has_value() && tt.has_value());
+        auto *card = dynamic_cast<ooe::emu::SerialCard *>(m.rig.session().device("serial"));
+        REQUIRE(card != nullptr);
+        REQUIRE(run_until(
+            m,
+            [&] {
+                return static_cast<uint16_t>(m.word(*th) - m.word(*tt)) == 3 && (m.io(Dev::COM2_LSR) & 0x40) &&
+                       !card->irq();
+            },
+            5000));
+    }
+    CHECK(sent.empty());
+    m.com2().set_cts(true);
     m.com2_sent();
     CHECK(sent == "abc");
     // More than OODOS's buffer and the UART's FIFO hold, from a sender that waits on RTS.

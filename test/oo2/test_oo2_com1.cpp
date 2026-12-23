@@ -156,11 +156,15 @@ namespace
             mark = out.size();
             send(line + "\r");
         }
-        /// Keys typed on the terminal, then 100 ms of the machine's: more than VT_ESC_MS, so a lone Esc is one.
-        void keys(const std::string &k)
+        /// (oodos#222) A lone Esc typed on the terminal, and then nothing for ESC_GAP_MS of the machine's: more than
+        /// D-Flat's VT_ESC_MS (oo2vt.h, 50), counted from when the program reads it, after which a lone Esc is a key.
+        /// Time is the subject: nothing else tells a lone Esc from the start of a sequence. Other keys are sent with
+        /// send(), back to back as a terminal sends them, and the test waits on what they do.
+        static constexpr unsigned ESC_GAP_MS = 100;
+        void esc()
         {
-            send(k);
-            run(100);
+            send("\x1b");
+            run(ESC_GAP_MS);
         }
         /// The first row of the terminal's screen that shows `text`, within `limit_ms` (rows if none).
         unsigned find(const std::string &text, unsigned limit_ms = 15000)
@@ -205,8 +209,8 @@ namespace
         void click(unsigned x, unsigned y)
         {
             const std::string at = std::to_string(x + 1) + ";" + std::to_string(y + 1);
-            keys("\x1b[<0;" + at + "M");
-            keys("\x1b[<0;" + at + "m");
+            send("\x1b[<0;" + at + "M");
+            send("\x1b[<0;" + at + "m");
         }
         /// (2.14, oodos issue 174) A break condition on COM1's line, as a terminal's "Send Break" makes one: the UART
         /// receives a 0 byte with LSR's break bit.
@@ -423,18 +427,18 @@ static void edit_saves(unsigned cols, unsigned rows)
     CHECK(m.vt.mouse_buttons && m.vt.mouse_sgr);
 
     // Ctrl+End, a line typed; Alt+F, S: saved where it came from.
-    m.keys(CTRL_END);
-    m.keys("\rTyped on COM1.");
+    m.send(CTRL_END);
+    m.send("\rTyped on COM1.");
     REQUIRE(m.find("Typed on COM1.") == first + 2);
     REQUIRE(m.vt.row(status).find('*') != std::string::npos);
-    m.keys(ALT_F);
+    m.send(ALT_F);
     REQUIRE(m.shows("Save as"));
-    m.keys("s");
+    m.send("s");
     REQUIRE(m.gone("Save as"));
     REQUIRE(m.wait([&] { return m.vt.row(status).find('*') == std::string::npos; }));
 
     // Alt+X: EDIT ends, the far end as it was, the shell's prompt.
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 
@@ -466,22 +470,22 @@ TEST(edit_on_com1_takes_function_keys_arrows_esc_alt_the_mouse_and_ctrl_l)
     Far m(DFCARD);
     const unsigned first = edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
     const unsigned status = m.find("Line:    1  Col:   1");
-    m.keys(DOWN);
+    m.send(DOWN);
     REQUIRE(m.wait([&] { return m.vt.row(status).find("Line:    2") != std::string::npos; }));
 
-    m.keys(F1);
+    m.send(F1);
     REQUIRE(m.shows("The Edit Document Window"));
-    m.keys(ESC);
+    m.esc();
     REQUIRE(m.gone("The Edit Document Window"));
     REQUIRE(m.find("D-Flat's editor read this.") == first + 1);
 
     // Alt+F, then Esc alone: the menu closed; x after it, typed into the text.
-    m.keys(ALT_F);
+    m.send(ALT_F);
     REQUIRE(m.shows("Save as"));
-    m.keys(ESC);
+    m.esc();
     REQUIRE(m.gone("Save as"));
-    m.keys(ESC);
-    m.keys("x");
+    m.esc();
+    m.send("x");
     REQUIRE(m.wait([&] { return m.vt.row(first + 1).find("xD-Flat") != std::string::npos; }));
 
     // The mouse: a click on the menu bar's File.
@@ -489,20 +493,20 @@ TEST(edit_on_com1_takes_function_keys_arrows_esc_alt_the_mouse_and_ctrl_l)
     REQUIRE(file < m.vt.cols);
     m.click(file + 1, 1);
     REQUIRE(m.shows("Save as"));
-    m.keys(ESC);
+    m.esc();
     REQUIRE(m.gone("Save as"));
 
     // The terminal's window made 100 x 30; Ctrl+L: asked again, the whole screen sent at the new size.
     m.vt.resize(100, 30);
-    m.keys(CTRL_L);
+    m.send(CTRL_L);
     REQUIRE(m.shows("Edit 1.0"));
     REQUIRE(m.wait([&] { return m.vt.find("Line:") + 2 >= m.vt.rows && m.vt.find("Line:") > 24; }));
     CHECK(m.find("xD-Flat's editor read this.") == first + 1);
 
     // Alt+X; changed: the question, N.
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.shows("Save it now?"));
-    m.keys("n");
+    m.send("n");
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 }
@@ -514,20 +518,20 @@ TEST(edit_on_com1_scrolls_by_a_drag_on_the_scroll_bar)
     Far m(DFCARD);
     edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
     for (int i = 0; i < 40; ++i)
-        m.keys("\rline " + std::to_string(i));
+        m.send("\rline " + std::to_string(i));
     REQUIRE(m.shows("line 39"));
-    m.keys("\x1b[1;5H"); // Ctrl+Home: the top
+    m.send("\x1b[1;5H"); // Ctrl+Home: the top
     REQUIRE(m.shows("Hello from the OO-2."));
     // The scroll bar: the right frame's column, from below the title to above the foot; its thumb at the top.
     const unsigned x = m.vt.cols - 1;
     unsigned top = 3, foot = m.vt.rows - 3;
-    m.keys("\x1b[<0;" + std::to_string(x + 1) + ";" + std::to_string(top + 1) + "M");
-    m.keys("\x1b[<32;" + std::to_string(x + 1) + ";" + std::to_string(foot + 1) + "M");
-    m.keys("\x1b[<0;" + std::to_string(x + 1) + ";" + std::to_string(foot + 1) + "m");
+    m.send("\x1b[<0;" + std::to_string(x + 1) + ";" + std::to_string(top + 1) + "M");
+    m.send("\x1b[<32;" + std::to_string(x + 1) + ";" + std::to_string(foot + 1) + "M");
+    m.send("\x1b[<0;" + std::to_string(x + 1) + ";" + std::to_string(foot + 1) + "m");
     REQUIRE(m.gone("Hello from the OO-2."));
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.shows("Save it now?"));
-    m.keys("n");
+    m.send("n");
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 }
@@ -541,7 +545,7 @@ TEST(edit_on_an_ascii_terminal_draws_its_frames_in_ascii)
     edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
     CHECK(!any_above(m.vt, 0x80));
     CHECK(m.vt.unknown == 0);
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 }
@@ -617,7 +621,7 @@ TEST(a_break_at_com1s_prompt_gives_a_new_prompt_and_twice_never_the_monitor)
     m.send_break();
     CHECK(gap * 1000u < static_cast<uint64_t>(OODOS_BREAK_MS) * m.rig.cpu_hz()); // (within the window: see above)
     REQUIRE(m.at_prompt());
-    m.run(1500);
+    REQUIRE(m.settle()); // ((oodos#222) every byte read and acted on, the machine idle: in place of 1.5 s)
     const size_t typed = m.out.find("ECHO not run\r\n" + PROMPT); // (the new prompt on a line of its own)
     REQUIRE(typed != std::string::npos);
     CHECK(m.out.find("not run\r\n", typed + 6) == std::string::npos); // (the line not run)
@@ -652,7 +656,7 @@ TEST(edit_on_com1_names_itself_in_the_terminals_title_and_the_shell_after)
     edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
     REQUIRE(m.wait([&] { return m.vt.title == "EDIT"; }));
     CHECK(m.vt.unknown == 0);
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
     CHECK(m.wait([&] { return m.vt.title == "SHELL"; }));
@@ -671,22 +675,26 @@ TEST(edit_on_com1_sends_only_what_changed)
     const unsigned first = edit_up(m, "Docs/hello.txt", "Hello from the OO-2.");
     REQUIRE(m.settle());
     unsigned long b = m.vt.bytes;
-    m.keys(CTRL_L);
+    m.send(CTRL_L);
     REQUIRE(m.settle());
     const unsigned long repaint = m.vt.bytes - b;
     b = m.vt.bytes;
-    m.keys("y");
+    m.send("y");
     REQUIRE(m.wait([&] { return m.vt.row(first).find("yHello") != std::string::npos; }));
     REQUIRE(m.settle());
     const unsigned long key = m.vt.bytes - b;
     std::printf("  80 x 24: a repaint (Ctrl+L, the ask with it) %lu bytes; a key typed %lu bytes\n", repaint, key);
     CHECK(key * 10 < repaint);
     b = m.vt.bytes;
-    m.run(1000);
+    // (oodos#222) Kept as a span: what EDIT sends while idle, over IDLE_MS of the machine's (its status line's clock
+    // may change meanwhile). The bytes over a time are the measure, so no condition ends it; settle() above has
+    // already seen the key's answer all sent.
+    constexpr unsigned IDLE_MS = 1000;
+    m.run(IDLE_MS);
     CHECK((m.vt.bytes - b) * 10 < repaint); // (idle: next to nothing; the status line's clock may change meanwhile)
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.shows("Save it now?"));
-    m.keys("n");
+    m.send("n");
     REQUIRE(m.restored());
 }
 
@@ -701,14 +709,14 @@ TEST(help_and_basics_ide_open_on_com1)
     REQUIRE(m.wait([&] { return m.vt.on_alt; }));
     REQUIRE(m.shows("3 books"));
     CHECK(m.shows("OODOS  the system"));
-    m.keys(ESC);
+    m.esc();
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 
     m.command("BASIC");
     REQUIRE(m.wait([&] { return m.vt.on_alt; }, 60000));
     REQUIRE(m.shows("Basic 2.0", 60000));
-    m.keys(ALT_X);
+    m.send(ALT_X);
     REQUIRE(m.restored());
     REQUIRE(m.at_prompt());
 }

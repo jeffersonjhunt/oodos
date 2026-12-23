@@ -183,8 +183,15 @@ TEST(oobasic_started_in_the_background_parks_until_fg_then_works_normally)
     };
     line("oobasic &");
     REQUIRE(parked());
+    // ((oodos#222) The machine quiet (OOBASIC asleep on WQ_FG, nothing on the run queue: settle), then a round of the
+    // scheduler's ticks (kernel_rig.h's SCHED_ROUND, by the kernel's count, k_ticks), over which a program on the run
+    // queue would have run: in place of 1 s.)
+    REQUIRE(settle(m));
     const unsigned ticks = m.word(record(m, 3) + PR_TICKS);
-    m.rig.run_for(ms(1000));
+    const auto k_ticks = m.rig.label_long("k_ticks");
+    REQUIRE(k_ticks.has_value());
+    const unsigned t0 = m.word(*k_ticks);
+    REQUIRE(run_until(m, [&] { return static_cast<uint16_t>(m.word(*k_ticks) - t0) >= SCHED_ROUND; }, 5000));
     CHECK(m.word(record(m, 3) + PR_TICKS) == ticks);
     const std::string jobs = line("jobs"); // typed and read at the shell's screen: nothing of OOBASIC's on it
     {

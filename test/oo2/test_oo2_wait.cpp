@@ -232,9 +232,17 @@ namespace
             }
             return cond();
         }
-        void run_ms(unsigned n)
+        /// (oodos#222) SPIN (ID 4) has run a round of the scheduler's ticks from now (kernel_rig.h's spun and
+        /// SCHED_ROUND), the trace ring sampled as it goes: the span over which a program asleep beside it is watched
+        /// staying asleep, in the scheduler's count, not a fixed time. Were the sleeper on the run queue, it would have
+        /// had its turn.
+        bool spun()
         {
-            run_until([] { return false; }, n);
+            const uint32_t t0 = cpu_ticks(*this, "SPIN");
+            if (run_until([&] { return cpu_ticks(*this, "SPIN") - t0 >= SCHED_ROUND; }))
+                return true;
+            std::printf("  SPIN not run %u ticks\n", SCHED_ROUND);
+            return false;
         }
 
         /// ^T's memory line.
@@ -755,7 +763,7 @@ TEST(sio_write_of_4_kb_goes_through_the_ring_asleep_and_close_waits_for_it)
     m.seen_sw.clear();
     m.rig.poke_physical(go, 3);
     REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_SIOTX); }, 2000));
-    m.run_ms(100);
+    REQUIRE(m.spun());
     CHECK(m.asleep_on(5, WQ_SIOTX));
     CHECK(!m.said("sb: e=0 n=3E8"));
     std::printf("  %zu bytes sent with CTS off\n", sent.size());
@@ -792,7 +800,7 @@ TEST(sio_read_and_in_read_sleep_until_their_data_comes_and_break_ends_each)
     m.seen_sw.clear();
     m.rig.poke_physical(go, 1);
     REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_SIORX); }, 2000));
-    m.run_ms(50);
+    REQUIRE(m.spun());
     CHECK(m.asleep_on(5, WQ_SIORX));
     CHECK(m.switched(5, TR_WAIT));
     CHECK(!m.switched(5, TR_YIELD));
@@ -803,7 +811,7 @@ TEST(sio_read_and_in_read_sleep_until_their_data_comes_and_break_ends_each)
     m.seen_sw.clear();
     m.rig.poke_physical(go, 2);
     REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_INPUT); }, 2000));
-    m.run_ms(50);
+    REQUIRE(m.spun());
     CHECK(m.asleep_on(5, WQ_INPUT));
     CHECK(m.switched(5, TR_WAIT));
     CHECK(!m.switched(5, TR_YIELD));
@@ -859,7 +867,7 @@ TEST(in_wait_returns_on_a_key_a_mouse_move_a_button_or_its_time_asleep_meanwhile
     m.seen_sw.clear();
     m.rig.poke_physical(go, 1);
     REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_INPUT); }, 2000));
-    m.run_ms(100);
+    REQUIRE(m.spun());
     CHECK(m.asleep_on(5, WQ_INPUT));
     for (const unsigned want : {300u, 50u})
     {
@@ -885,7 +893,7 @@ TEST(in_wait_returns_on_a_key_a_mouse_move_a_button_or_its_time_asleep_meanwhile
         m.sync(2 + i);
         m.rig.poke_physical(go, static_cast<uint8_t>(2 + i));
         REQUIRE(m.run_until([&] { return m.asleep_on(5, WQ_INPUT); }, 2000));
-        m.run_ms(200);
+        REQUIRE(m.spun());
         CHECK(m.asleep_on(5, WQ_INPUT));
         if (i == 0)
         {

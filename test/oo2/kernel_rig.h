@@ -21,6 +21,7 @@
 #include "ooe/test_api.h"
 
 #include "dma_controller.h"
+#include "dp_card.h"
 #include "ds3231.h"
 #include "oo2_bridge.h"
 #include "sd_card.h"
@@ -799,5 +800,160 @@ namespace oodos_rig
             std::printf("  no live program %s\n", name.c_str());
         REQUIRE(r != 0);
         return m.rig.peek_physical(r + PR_ENTRY + 2);
+    }
+
+    // ---- (oodos#222) waits on a state, in place of a fixed time ---------------------------------------------------
+    // Each runs until what it names holds, and fails (false, said) if it doesn't within its limit of the machine's
+    // time: never a hang, and never a pass on the limit.
+
+    /// The video card: its commands all taken and carried out (DP_CMDTAIL up to DP_CMDHEAD) and no transfer under way
+    /// (DP_STATUS's XFER): what the kernel and the programs sent it is in its registers and memory. (The low bytes
+    /// alone: DP_CMDTAIL's high byte reads what the CPU's last read of its low byte latched, not the tail now. The
+    /// ring is 1 KB, so a backlog of a multiple of 256 bytes would read as none: shown_frame looks only once the
+    /// machine is quiet, when the kernel isn't feeding the card.)
+    inline bool video_card_idle(const Rig &rig)
+    {
+        constexpr uint8_t VIDEO = 9; // the OO-2's video card's module
+        const ooe::emu::DpCard *c = rig.dp_card(VIDEO);
+        REQUIRE(c != nullptr);
+        namespace dp = ooe::emu::dp;
+        return c->peek(dp::CMDHEAD) == c->peek(dp::CMDTAIL) && !(c->peek(dp::STATUS) & dp::ST_XFER);
+    }
+
+    /// (oodos#222) The screen showing what was drawn: the machine quiet (settle(): the programs and the kernel done
+    /// drawing), the video card idle (video_card_idle: every command carried out), then two frames on: a vertical
+    /// blank that latched the registers as they now are, and a frame drawn whole from them. The card's registers
+    /// read back as written and its memory as the commands left it (the test API's peek and handle_read), so a test
+    /// of those needs no frame; one of the frame's pixels needs this. `limit_ms` of the machine's time at most.
+    inline bool shown_frame(Boot &m, unsigned limit_ms = 15000)
+    {
+        if (!settle(m, limit_ms))
+            return false;
+        if (!run_until(m, [&] { return video_card_idle(m.rig); }, limit_ms))
+        {
+            std::printf("  the video card not idle in %u ms\n", limit_ms);
+            return false;
+        }
+        const uint64_t f = m.rig.session().video_frames();
+        if (run_until(m, [&] { return m.rig.session().video_frames() >= f + 2; }, limit_ms))
+            return true;
+        std::printf("  no two frames drawn in %u ms\n", limit_ms);
+        return false;
+    }
+
+    /// (oodos#222) The SD card taken out (the test API's eject_sd()) and the kernel has served it: the card's "put in
+    /// or taken out" cause cleared, which only sd.s's sd_irq does, noting the change in sd_chg for the block layer.
+    /// The eject sets the cause at once, so this is the kernel's own doing, not a time.
+    inline bool card_out_seen(Boot &m, unsigned limit_ms = 5000)
+    {
+        ooe::emu::SdCard *sd = m.rig.sd();
+        REQUIRE(sd != nullptr);
+        if (run_until(m, [&] { return !(sd->peek(ooe::emu::SdCard::ISR) & ooe::emu::SdCard::IRQ_CARD); }, limit_ms))
+            return true;
+        std::printf("  the card's removal not served in %u ms\n", limit_ms);
+        return false;
+    }
+
+    /// (oodos#222, factored from fs_rig.h's change(), oodos#209) A card put in: it has started up (STATUS's READY),
+    /// its "put in" cause served (sd_irq), and the kernel holds the change: noted in sd_chg, or already taken by the
+    /// block layer for each unit's next call (blk.s's bc_chg).
+    inline bool card_noticed(Boot &m, unsigned limit_ms = 5000)
+    {
+        ooe::emu::SdCard *sd = m.rig.sd();
+        REQUIRE(sd != nullptr);
+        const auto chg = m.rig.label_long("sd_chg"), told = m.rig.label_long("bc_chg");
+        REQUIRE(chg.has_value() && told.has_value());
+        if (run_until(
+                m,
+                [&] {
+                    return (sd->peek(ooe::emu::SdCard::STATUS) & ooe::emu::SdCard::READY) && !sd->irq() &&
+                           !(sd->peek(ooe::emu::SdCard::ISR) & ooe::emu::SdCard::IRQ_CARD) &&
+                           ((m.rig.peek_physical(*chg) & 0x80) || m.rig.peek_physical(*told) != 0);
+                },
+                limit_ms))
+            return true;
+        std::printf("  the card change not noticed in %u ms\n", limit_ms);
+        return false;
+    }
+
+    /// (oodos#222) The bytes the CPU has taken from COM1's receiver (TermStream's com1_rx: its RBR read) since `since`
+    /// (a count read from m.stream->com1_rx before they were typed), `n` at least, or `stop` holding (a state in which
+    /// the next byte is rightly left in the FIFO).
+    template <typename Stop>
+    inline bool com1_took(Boot &m, uint64_t since, uint64_t n, Stop stop, unsigned limit_ms = 1000)
+    {
+        if (run_until(m, [&] { return m.stream->com1_rx - since >= n || stop(); }, limit_ms))
+            return true;
+        std::printf("  COM1's %llu bytes not taken in %u ms\n", static_cast<unsigned long long>(n), limit_ms);
+        return false;
+    }
+    inline bool com1_took(Boot &m, uint64_t since, uint64_t n, unsigned limit_ms = 1000)
+    {
+        return com1_took(m, since, n, [] { return false; }, limit_ms);
+    }
+
+    /// The ticks the live program `name` has run (its record's PR_TICKS, kernel.inc's), REQUIREd live.
+    inline uint32_t cpu_ticks(const Boot &m, const std::string &name)
+    {
+        constexpr unsigned PR_TICKS = 68; // kernel.inc's
+        const uint32_t r = program(m, name);
+        if (!r)
+            std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(r != 0);
+        return static_cast<uint32_t>(m.word(r + PR_TICKS) | uint32_t{m.word(r + PR_TICKS + 2)} << 16);
+    }
+    /// (oodos#222) A round of the scheduler's: more ticks than a slice (kernel.inc's K_SLICE_FG, 2; a background
+    /// program's is 1). A program on the run queue beside one that runs this long has had the CPU meanwhile.
+    constexpr unsigned SCHED_ROUND = 2 + 1;
+    /// (oodos#222) SPIN (or `name`), a program that only computes, has run `ticks` ticks on the CPU (PR_TICKS) from
+    /// now: with another program asleep, the span a sleeper is watched over, in the scheduler's own count. With
+    /// `ticks` SCHED_ROUND, a program that should sleep but were on the run queue would have had its turn.
+    inline bool spun(Boot &m, const std::string &name = "SPIN", unsigned ticks = SCHED_ROUND, unsigned limit_ms = 5000)
+    {
+        const uint32_t t0 = cpu_ticks(m, name);
+        if (run_until(m, [&] { return cpu_ticks(m, name) - t0 >= ticks; }, limit_ms))
+            return true;
+        std::printf("  %s not run %u ticks in %u ms\n", name.c_str(), ticks, limit_ms);
+        return false;
+    }
+
+    /// (oodos#222) The live program `name` asleep on a deadline in IN_WAIT (WQ_INPUT, SF_TIMED), woken by it and
+    /// asleep again on a new one, `n` times: its record's PR_WAKE seen to change while it sleeps so. A D-Flat program
+    /// (EDIT, Basic's IDE) waits so between its timers' ticks, so this is the span over which it has done what its
+    /// timers do, `n` times over, with no key or event: what bounds a check that nothing is drawn meanwhile.
+    inline bool timer_wakes(Boot &m, const std::string &name, unsigned n, unsigned limit_ms = 15000)
+    {
+        constexpr unsigned PR_STATE = 3, PR_WAITQ = 58, PR_WAKE = 60, PR_SFLAGS = 64; // kernel.inc's
+        constexpr unsigned PS_SLEEP = 4, WQ_INPUT = 8, SF_TIMED = 0x10;
+        const uint32_t r = program(m, name);
+        if (!r)
+            std::printf("  no live program %s\n", name.c_str());
+        REQUIRE(r != 0);
+        const auto waiting = [&](uint32_t &wake) {
+            if (m.rig.peek_physical(r + PR_STATE) != PS_SLEEP || m.word(r + PR_WAITQ) != WQ_INPUT ||
+                !(m.rig.peek_physical(r + PR_SFLAGS) & SF_TIMED))
+                return false;
+            wake = static_cast<uint32_t>(m.word(r + PR_WAKE) | uint32_t{m.word(r + PR_WAKE + 2)} << 16);
+            return true;
+        };
+        bool have = false;
+        uint32_t last = 0;
+        unsigned wakes = 0;
+        if (run_until(
+                m,
+                [&] {
+                    uint32_t w = 0;
+                    if (waiting(w))
+                    {
+                        wakes += have && w != last;
+                        have = true;
+                        last = w;
+                    }
+                    return wakes >= n;
+                },
+                limit_ms))
+            return true;
+        std::printf("  %s woken by its deadline %u times of %u in %u ms\n", name.c_str(), wakes, n, limit_ms);
+        return false;
     }
 } // namespace oodos_rig
