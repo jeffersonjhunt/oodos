@@ -8,9 +8,10 @@
  *   -T                     text, whatever the console (a terminal on COM1)
  *
  * A book is a .HLP file (oodos2/dflat/mkhelp.py has the format): SYSTEM:/System/Help/OODOS.HLP, the system's, made
- * from the User's Guide; any other .HLP there; and each bundle's NAME.HLP (EDIT.APP/EDIT.HLP), in
- * SYSTEM:/System/Commands and in the current folder, where the shell finds programs. They are looked for each time
- * HELP runs: no index to go stale. A book's extension block gives its name, its first page, its pages' titles and
+ * from the User's Guide; any other .HLP there; and each bundle's NAME.HLP (EDIT.APP/EDIT.HLP), in the folders PATH
+ * names, in order, where the shell finds programs (OODOS 2.15, oodos issue 214: path.c; a folder named twice read
+ * once, `.` too when the current folder is named in full before it). They are looked for each time HELP runs: no
+ * index to go stale. A book's extension block gives its name, its first page, its pages' titles and
  * the words that find them; a book made without one is still read, its name the file's and each page found by its
  * name.
  *
@@ -26,7 +27,6 @@
 #include "help.h"
 
 #define POOL    1536u                   /* the books' paths */
-#define CMDDIR  "SYSTEM:/System/Commands"
 
 struct book books[BOOKS];
 unsigned nbooks;
@@ -36,7 +36,7 @@ struct pick picks[PICKS];
 unsigned npicks;
 char text[TEXT];
 static char lookfor[SH_LINE + 1];       /* the word asked for */
-static char dir[SH_PATH], path[SH_PATH];
+static char dir[SH_PATH], path[SH_PATH], from[SH_PATH];
 static struct fs_info de;
 static union {
     struct proc_list b;
@@ -269,10 +269,32 @@ static void bundles(const char *d)
     fs_close(h);
 }
 
-/* Every book: the help area's (OODOS.HLP first), then the bundles' in /System/Commands, then the current folder's. */
+/* (OODOS 2.15) PATH's entry (s, n) as HELP reads it, into t: the current folder's path (dir) for `.`, else its text,
+ * without a '/' at its end. 0 if it is empty, or too long. */
+static int entry_as(const char *s, unsigned n, char *t)
+{
+    if (!n || n >= SH_PATH)
+        return 0;
+    if (n == 1 && s[0] == '.') {
+        if (!dir[0])
+            return 0;
+        scpy(t, dir, SH_PATH);
+        return 1;
+    }
+    memcpy(t, s, n);
+    if (n > 1 && t[n - 1] == '/' && t[n - 2] != ':' && t[n - 2] != '/')
+        n--;
+    t[n] = 0;
+    return 1;
+}
+
+/* Every book: the help area's (OODOS.HLP first), then the bundles' in each of PATH's folders, in order, a folder
+ * named twice (by its text, `.` as the current folder's path) read once. */
 static void find_books(void)
 {
-    unsigned h, n;
+    unsigned h, n, e, k;
+    char *pv;
+    const char *v, *s, *u, *t;
 
     add_book(HELPDIR "/OODOS.HLP");
     if (!fs_open(HELPDIR, FSO_READ, &h)) {
@@ -290,14 +312,24 @@ static void find_books(void)
         }
         fs_close(h);
     }
-    bundles(CMDDIR);
     if (proc_cwd(dir, sizeof dir, &n) == 0) {
         n = slen(dir);
         if (n > 1 && dir[n - 1] == '/' && dir[n - 2] != ':')
             dir[n - 1] = 0;
-        if (!same(dir, CMDDIR))
-            bundles(dir);
+    } else
+        dir[0] = 0;
+    if ((pv = path_get(&e)) == 0)
+        return;
+    for (v = pv; path_next(&v, &s, &n); ) {
+        if (!entry_as(s, n, from))
+            continue;
+        for (u = pv; path_next(&u, &t, &k) && t != s; )   /* an entry before it, the same folder: read already */
+            if (entry_as(t, k, path) && same(path, from))
+                break;
+        if (t == s)
+            bundles(from);
     }
+    mem_free(pv);
 }
 
 /* ---- finding pages ---- */

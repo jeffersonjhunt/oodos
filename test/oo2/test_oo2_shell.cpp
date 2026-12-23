@@ -572,34 +572,26 @@ TEST(programs_and_bundles_run_by_name_from_the_commands_folder_and_the_current_o
     CHECK(has(o, "PLAIN: no such command or program\r\n"));
 }
 
-TEST(the_commands_that_are_programs_are_the_systems_first_whatever_the_current_folder_holds)
+TEST(path_s_order_alone_decides_and_a_name_in_the_current_folder_runs_before_the_systems)
 {
     Shell m;
-    // A DIR.816 and a RENAME.816 in the current folder (ASM.816's copies, which say "asm: args"): DIR and RENAME are
-    // still the system's, found in SYSTEM:/System/Commands first; the copy runs by its own name.
+    // (OOShell 22, oodos#214: the owner's decision 3, 2026-12-22, the commands-first rule of 2026-12-12 dropped) A
+    // DIR.816 in the current folder (ASM.816's copy, which says "asm: args"): with the card's PATH, ".;SYSTEM:/System/
+    // Commands", it runs for DIR, as any name in the current folder does.
     std::string o = m.com1("CD APPS:/", "APPS:/> ");
     o = m.com1("COPY SYSTEM:/System/Commands/ASM.816 DIR.816", "APPS:/> ");
-    o = m.com1("COPY SYSTEM:/System/Commands/ASM.816 RENAME.816", "APPS:/> ");
-    o = m.com1("dir", "APPS:/> ");
-    CHECK(has(o, "DIR.816"));
-    CHECK(has(o, "RENAME.816"));
-    CHECK(o.find("asm: args") == std::string::npos);
-    o = m.com1("MKDIR R1", "APPS:/> ");
-    o = m.com1("RENAME R1 R2", "APPS:/> ");
-    CHECK(o.find("asm: args") == std::string::npos);
-    o = m.com1("DIR R*", "APPS:/> ");
-    CHECK(has(o, "R2/"));
-    CHECK(o.find("R1/") == std::string::npos);
-    o = m.com1("DIR.816 x0", "APPS:/> ");
-    CHECK(has(o, "asm: args [x0]\r\n"));
-    // Without the system's DIR.816 the search is as for any name: the current folder's DIR.816 runs.
-    o = m.com1("MOVE SYSTEM:/System/Commands/DIR.816 SYSTEM:/D.816", "APPS:/> ");
     o = m.com1("DIR x5", "APPS:/> ");
     CHECK(in_order(o, {"asm: args [x5]\r\n", "DIR: exit code 5\r\n"}));
-    // And with none anywhere, it isn't found.
-    o = m.com1("DELETE DIR.816", "APPS:/> ");
-    o = m.com1("DIR", "APPS:/> ");
-    CHECK(has(o, "DIR: no such command or program\r\n"));
+    CHECK(has(m.com1("WHICH DIR", "APPS:/> "), "\r\nAPPS:/DIR.816\r\n"));
+    // The same name in two entries: the earlier runs. The system's first: its DIR lists the copy, which doesn't run.
+    o = m.com1("SET PATH=SYSTEM:/System/Commands;.", "APPS:/> ");
+    o = m.com1("dir", "APPS:/> ");
+    CHECK(has(o, "DIR.816"));
+    CHECK(o.find("asm: args") == std::string::npos);
+    CHECK(has(m.com1("WHICH DIR", "APPS:/> "), "\r\nSYSTEM:/System/Commands/DIR.816\r\n"));
+    // The copy still runs by its path.
+    o = m.com1("./DIR x0", "APPS:/> ");
+    CHECK(has(o, "asm: args [x0]\r\n"));
 }
 
 TEST(a_program_that_faults_is_said_and_the_shell_goes_on)
@@ -2159,4 +2151,186 @@ TEST(set_past_env_max_says_the_environment_is_full_and_changes_nothing)
     CHECK(said(m.com1("SET VAA=")).empty());
     CHECK(said(m.com1("SET " + name + "=fits")).empty());
     CHECK(has(m.com1("SET " + name), "\r\n" + name + "=fits\r\n"));
+}
+
+// ---- (OOShell 22, OODOS 2.15, oodos#214) PATH alone finds programs; WHICH ------------------------------------------
+// The design: the oocs wiki's "oodos-path", the owner's decisions of 2026-12-22. Every card mksyscard.py makes sets
+// PATH=.;SYSTEM:/System/Commands in its /System/Environment; these change it with SET, and see what runs by WHICH and by
+// what a program says (ASM.816's copies say "asm: args", TWO.816's "two: args" and "two: cwd").
+
+TEST(the_cards_path_finds_names_as_before_which_says_what_runs_and_with_path_empty_only_a_path_runs)
+{
+    Shell m;
+    CHECK(has(m.com1("SET PATH"), "\r\nPATH=.;SYSTEM:/System/Commands\r\n"));
+    // WHICH: a built-in; a program in full, its name as the volume keeps it; a bundle as the bundle; none, as the
+    // shell says it; alone, PATH's entries, "." with the folder it names now.
+    CHECK(has(m.com1("WHICH ECHO"), "\r\nECHO: built in\r\n"));
+    CHECK(has(m.com1("which dir"), "\r\nSYSTEM:/System/Commands/DIR.816\r\n"));
+    CHECK(has(m.com1("WHICH TOOL"), "\r\nSYSTEM:/System/Commands/TOOL.APP\r\n"));
+    CHECK(has(m.com1("WHICH FROB"), "\r\nFROB: no such command or program\r\n"));
+    CHECK(said(m.com1("WHICH")) == std::vector<std::string>({". is SYSTEM:/", "SYSTEM:/System/Commands"}));
+    CHECK(has(m.com1("WHICH A B"), "WHICH: one name, or none\r\n"));
+    // Redirected, as any built-in.
+    std::string o = m.com1("WHICH DIR > W.TXT");
+    CHECK(o.find("DIR.816") == std::string::npos);
+    CHECK(has(m.com1("TYPE W.TXT"), "SYSTEM:/System/Commands/DIR.816\r\n"));
+    // PATH not set: no folder is looked in, the miss says why; a path still runs; the built-ins work, and SET puts it
+    // back. An entry list with only empty entries is empty too.
+    CHECK(said(m.com1("SET PATH=")).empty());
+    CHECK(has(m.com1("DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
+    CHECK(has(m.com1("WHICH DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
+    CHECK(said(m.com1("WHICH")) == std::vector<std::string>({"PATH is empty"}));
+    CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 1 folder\r\n"));
+    m.com1("SET PATH=;;");
+    CHECK(has(m.com1("ASM"), "ASM: no such command or program (PATH is empty)\r\n"));
+    m.com1("SET PATH=.;SYSTEM:/System/Commands");
+    CHECK(has(m.com1("DIR"), " bytes; 1 folder\r\n"));
+}
+
+TEST(path_s_entries_are_looked_in_in_order_and_a_relative_one_is_read_from_the_current_folder_each_time)
+{
+    Shell m;
+    // Two full entries, run from a folder that is neither: FOO.816 in the second, the bundle TOOL in the first.
+    m.com1("MKDIR SYSTEM:/B");
+    m.com1("COPY SYSTEM:/System/Commands/ASM.816 SYSTEM:/B/FOO.816");
+    m.com1("SET PATH=APPS:/BIN;SYSTEM:/B");
+    std::string o = m.com1("FOO x1");
+    CHECK(in_order(o, {"asm: args [x1]\r\n", "FOO: exit code 1\r\n"}));
+    o = m.com1("TOOL x2");
+    CHECK(in_order(o, {"asm: args [x2]\r\n", "TOOL: exit code 2\r\n"}));
+    CHECK(has(m.com1("WHICH TOOL"), "\r\nAPPS:/BIN/TOOL\r\n"));
+    CHECK(has(m.com1("WHICH FOO"), "\r\nSYSTEM:/B/FOO.816\r\n"));
+    CHECK(has(m.com1("DIR"), "DIR: no such command or program\r\n")); // (the system's commands aren't on it)
+    // BIN, relative: from APPS:/ it is APPS:/BIN; from APPS:/BIN, which has no BIN, nothing.
+    m.com1("SET PATH=BIN;SYSTEM:/System/Commands");
+    o = m.com1("CD APPS:/", "APPS:/> ");
+    o = m.com1("TWO exit 0", "APPS:/> ");
+    CHECK(in_order(o, {"two: args [exit 0]", "two: cwd APPS:/\r\n"}));
+    CHECK(has(m.com1("WHICH TWO", "APPS:/> "), "\r\nAPPS:/BIN/TWO.816\r\n"));
+    o = m.com1("CD BIN", "APPS:/BIN> ");
+    CHECK(has(m.com1("TWO", "APPS:/BIN> "), "TWO: no such command or program\r\n"));
+    // From APPS:/BIN/PLAIN: .. and ../../BIN; /BIN from the current volume's root; APPS:BIN from APPS:'s root, from
+    // SYSTEM:. WHICH says each in full.
+    o = m.com1("CD PLAIN", "APPS:/BIN/PLAIN> ");
+    m.com1("SET PATH=..", "APPS:/BIN/PLAIN> ");
+    o = m.com1("TWO exit 0", "APPS:/BIN/PLAIN> ");
+    CHECK(in_order(o, {"two: args [exit 0]", "two: cwd APPS:/BIN/PLAIN\r\n"}));
+    CHECK(has(m.com1("WHICH TWO", "APPS:/BIN/PLAIN> "), "\r\nAPPS:/BIN/TWO.816\r\n"));
+    m.com1("SET PATH=../../BIN", "APPS:/BIN/PLAIN> ");
+    CHECK(has(m.com1("WHICH TWO", "APPS:/BIN/PLAIN> "), "\r\nAPPS:/BIN/TWO.816\r\n"));
+    CHECK(said(m.com1("WHICH", "APPS:/BIN/PLAIN> ")) == std::vector<std::string>({"../../BIN is APPS:/BIN"}));
+    m.com1("SET PATH=/BIN", "APPS:/BIN/PLAIN> ");
+    CHECK(has(m.com1("WHICH TWO", "APPS:/BIN/PLAIN> "), "\r\nAPPS:/BIN/TWO.816\r\n"));
+    m.com1("CD SYSTEM:/");
+    CHECK(has(m.com1("TWO"), "TWO: no such command or program\r\n"));
+    m.com1("SET PATH=APPS:BIN");
+    o = m.com1("TWO exit 0");
+    CHECK(in_order(o, {"two: args [exit 0]", "two: cwd SYSTEM:/\r\n"}));
+    // Entries that can't be used are passed over, quietly, and the next tried: an empty one, a volume not mounted, a
+    // folder that isn't there, a file; WHICH alone says each, and why.
+    m.com1("SET PATH=;NOPE:/X;SYSTEM:/NONE;SYSTEM:/System/Startup;BIN;;SYSTEM:/B");
+    o = m.com1("FOO x3");
+    CHECK(in_order(o, {"asm: args [x3]\r\n", "FOO: exit code 3\r\n"}));
+    REQUIRE(!said(o).empty());
+    CHECK(said(o)[0] == "asm: args [x3]"); // (nothing said of the entries passed over)
+    CHECK(said(m.com1("WHICH")) ==
+          std::vector<std::string>({"(empty)", "NOPE:/X (not found)", "SYSTEM:/NONE (not found)",
+                                    "SYSTEM:/System/Startup (not a folder)", "BIN is SYSTEM:/BIN (not found)", "(empty)",
+                                    "SYSTEM:/B"}));
+}
+
+TEST(an_entry_too_long_for_the_name_is_passed_over_never_cut_short_to_another_file)
+{
+    Shell m;
+    // The entry SYSTEM:/B/../B/... (234 characters, SYSTEM:/B) with a name of 22 makes a path of 257: cut short at 255
+    // it would be the entry and the name's first 20, which is a program here (ASM.816's copy, says "asm: args"). The
+    // next entry, SYSTEM:/C, has the whole name (TWO.816's copy): that one runs.
+    std::string entry = "SYSTEM:/B";
+    for (unsigned i = 0; i < 45; ++i)
+        entry += "/../B";
+    REQUIRE(entry.size() == 234);
+    const std::string name = "LONGPROGRAMNAMEFORPATH", cut = entry + "/" + name.substr(0, 20);
+    REQUIRE(cut.size() == 255);
+    m.com1("MKDIR SYSTEM:/B");
+    m.com1("MKDIR SYSTEM:/C");
+    m.com1("COPY SYSTEM:/System/Commands/ASM.816 SYSTEM:/B/" + name.substr(0, 20));
+    m.com1("COPY APPS:/BIN/TWO.816 SYSTEM:/C/" + name + ".816");
+    CHECK(has(m.com1(cut), "asm: args []\r\n")); // (the cut path is a program)
+    m.com1("SET PATH=" + entry + ";SYSTEM:/C");
+    std::string o = m.com1(name + " exit 0");
+    CHECK(has(o, "two: args [exit 0]\r\n"));
+    CHECK(o.find("asm: args") == std::string::npos);
+}
+
+TEST(tab_and_help_follow_path_and_help_reads_a_folder_named_twice_once)
+{
+    Shell m;
+    // Tab: a program in a PATH folder, here APPS:/BIN's TWO.816, offered as TWO from SYSTEM:/.
+    m.com1("SET PATH=APPS:/BIN;SYSTEM:/System/Commands");
+    std::string o = m.com1("TW\texit 0");
+    CHECK(has(o, "TWO exit 0\r\n"));
+    CHECK(has(o, "two: args [exit 0]\r\n"));
+    // HELP: a bundle with a book (TOOL.APP's copy with OODOS.HLP as its B.HLP) in SYSTEM:/H, which the default PATH
+    // doesn't name from SYSTEM:/: MKDIR is the system's book's alone, its page.
+    m.com1("SET PATH=.;SYSTEM:/System/Commands");
+    m.com1("MKDIR SYSTEM:/H");
+    m.com1("COPY /System/Commands/TOOL.APP SYSTEM:/H/B.APP");
+    m.com1("COPY /System/Help/OODOS.HLP SYSTEM:/H/B.APP/B.HLP");
+    const std::string one = "\r\nMKDIR: make a folder\r\n\r\nForms\r\n", pick = "  OODOS/MKDIR  MKDIR: make a folder\r\n";
+    const auto picks = [&](const std::string &s) {
+        unsigned n = 0;
+        for (size_t at = s.find(pick); at != std::string::npos; at = s.find(pick, at + 1))
+            ++n;
+        return n;
+    };
+    CHECK(has(m.com1("HELP -T MKDIR"), one));
+    // On PATH, its book is found too: two pages to pick from. Named twice, and as "." from inside it: read once.
+    m.com1("SET PATH=SYSTEM:/H;SYSTEM:/System/Commands");
+    o = m.com1("HELP -T MKDIR");
+    CHECK(has(o, "MKDIR: several pages; HELP book/word for one:\r\n"));
+    CHECK(picks(o) == 2);
+    m.com1("SET PATH=SYSTEM:/H;SYSTEM:/System/Commands;SYSTEM:/H");
+    CHECK(picks(m.com1("HELP -T MKDIR")) == 2);
+    m.com1("CD SYSTEM:/H", "SYSTEM:/H> ");
+    m.com1("SET PATH=SYSTEM:/H;.;SYSTEM:/System/Commands", "SYSTEM:/H> ");
+    CHECK(picks(m.com1("HELP -T MKDIR", "SYSTEM:/H> ")) == 2);
+}
+
+TEST(a_card_with_no_environment_file_says_path_is_empty_and_set_path_puts_it_right)
+{
+    Shell m;
+    m.com1("DELETE /System/Environment");
+    screen_mark(m); // ((oodos#207) the screen's output from here)
+    m.rig.take_output();
+    m.out.clear();
+    REQUIRE(m.rig.type_usb("REBOOT\r"));
+    REQUIRE(m.until("OODOS: to the ROM's cold boot\r\n"));
+    m.wait_com1(ROOT, 60000);
+    // Each shell OODOS starts says it once, before Startup, and goes on: COM1's; the main screen's, whose Startup's
+    // MOUNT, a program, then isn't found, and its ECHO, a built-in, runs.
+    const std::string none = "shell: SYSTEM:/System/Environment: not found, so PATH is empty\r\n";
+    CHECK(in_order(m.out, {BANNER, none, ROOT}));
+    REQUIRE(screen_ready(m));
+    CHECK(in_order(m.scr, {none, "MOUNT: no such command or program (PATH is empty)\r\n", "Startup ran\r\n"}));
+    // Only paths and the built-ins run, until SET PATH.
+    CHECK(has(m.com1("DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
+    CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 1 folder\r\n"));
+    m.com1("SET PATH=.;SYSTEM:/System/Commands");
+    CHECK(has(m.com1("DIR"), " bytes; 1 folder\r\n"));
+}
+
+TEST(a_program_found_by_a_relative_entry_has_its_full_path)
+{
+    Shell m(ENVCARD);
+    // ENVT (PROC_PATH) copied to SYSTEM:/W/BIN, found by PATH's BIN from SYSTEM:/W and by ../BIN from SYSTEM:/W/S.
+    m.com1("MKDIR SYSTEM:/W");
+    m.com1("MKDIR SYSTEM:/W/BIN");
+    m.com1("MKDIR SYSTEM:/W/S");
+    m.com1("COPY SYSTEM:/System/Commands/ENVT.816 SYSTEM:/W/BIN/ENVT.816");
+    m.com1("CD SYSTEM:/W", "SYSTEM:/W> ");
+    m.com1("SET PATH=BIN", "SYSTEM:/W> ");
+    CHECK(has(m.com1("ENVT |path", "SYSTEM:/W> "), "envt: path SYSTEM:/W/BIN/ENVT.816\r\n"));
+    m.com1("CD S", "SYSTEM:/W/S> ");
+    m.com1("SET PATH=../BIN", "SYSTEM:/W/S> ");
+    CHECK(has(m.com1("ENVT |path", "SYSTEM:/W/S> "), "envt: path SYSTEM:/W/BIN/ENVT.816\r\n"));
 }

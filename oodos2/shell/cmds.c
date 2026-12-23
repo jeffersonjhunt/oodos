@@ -24,6 +24,7 @@ static int c_logo(char *a);
 static int c_monitor(char *a);
 static int c_reboot(char *a);
 static int c_set(char *a);
+static int c_which(char *a);
 
 struct cmd {
     const char *name;
@@ -46,6 +47,7 @@ static const struct cmd cmds[] = {
     { "SET", c_set },
     { "STATUS", c_status },
     { "VER", c_ver },
+    { "WHICH", c_which },
     /* (end of the built-ins) */
 };
 #define NCMDS (sizeof cmds / sizeof cmds[0])
@@ -55,9 +57,12 @@ static const struct cmd cmds[] = {
  * TYPE, INFO, SETTYPE and KILL, which were built in, and TREE; the shell 11, its milestone 4: ZIP and UNZIP; OOShell
  * 12: FONT, hw/future/font-manager.md's milestone 1; OOShell 14: CARDS, OODOS 2.10, oodos issue 32; OOShell 15:
  * MODE, OODOS 2.12, oodos issue 121; OOShell 18: DEBUG, OODOS 2.14, oodos issue 169; OOShell 20: VIEW, OODOS 2.14,
- * oodos issue 179), looked for there first: each an entry of chapter 3 too, which check_docs.py
- * holds to the lines between "programs:" and "(end of the programs)", one a program, in name order. (What each does is HELP's to say, from the User's Guide:
- * SYSTEM:/System/Help/OODOS.HLP.) */
+ * oodos issue 179): each an entry of chapter 3 too, which check_docs.py holds to the lines between "programs:" and
+ * "(end of the programs)", one a program, in name order. (What each does is HELP's to say, from the User's Guide:
+ * SYSTEM:/System/Help/OODOS.HLP.) From OOShell 22 (OODOS 2.15, oodos issue 214: the owner, 2026-12-22) the shell
+ * finds them as it finds any program, by PATH alone, with no look in SYSTEM:/System/Commands first: so the table is
+ * the books' list only, not built. */
+#if 0
 static const char *const progs[] = {
     /* programs: */
     "CARDS",
@@ -84,19 +89,7 @@ static const char *const progs[] = {
     "ZIP",
     /* (end of the programs) */
 };
-#define NPROGS (sizeof progs / sizeof progs[0])
-
-/* 1 if name is one of the commands that are programs: the shell looks for it in SYSTEM:/System/Commands first (the
- * owner, 2026-12-12: hw/future/shell-programs.md, "Commands first"). */
-int prog_cmd(const char *name)
-{
-    unsigned i;
-
-    for (i = 0; i < NPROGS; i++)
-        if (same(name, progs[i]))
-            return 1;
-    return 0;
-}
+#endif
 
 int builtin(const char *name, char *args)
 {
@@ -652,5 +645,147 @@ static int c_reboot(char *a)
     a = a;
     oflush();
     os_reboot();
+    return 0;
+}
+
+/* ---- WHICH (OOShell 22, OODOS 2.15, oodos issue 214; the design, the oocs wiki's "oodos-path", section 5) ----
+ * WHICH NAME: what the shell runs for NAME, by its own search (shell.c's sh_find), so it can't say otherwise: "NAME:
+ * built in"; the program's path, in full (a relative entry's read from the current folder, its "." and ".." folded),
+ * its name as the volume keeps it; or the shell's own line for a name it doesn't find. WHICH alone: PATH's entries in
+ * order, one a line, each with " is " and the folder it names now when that isn't its text, and why it is passed
+ * over: (empty), (not found), (not a folder) or (too long); "PATH is empty" when it has no entry that isn't. */
+#define full sh_scratch                      /* (the line editor's line: free while a command runs) */
+
+/* The volume's part of the path p (its name and ':'), its length; 0 if p has none. */
+static unsigned vol_part(const char *p)
+{
+    unsigned i;
+
+    for (i = 0; p[i] && p[i] != '/'; i++)
+        if (p[i] == ':')
+            return i + 1;
+    return 0;
+}
+
+static int up(int c)
+{
+    return c >= 'a' && c <= 'z' ? c - 32 : c;
+}
+
+/* p, a path, in full into `full` ("NAME:/a/b"), as the files' calls read it from the current folder: 1, or 0 if it
+ * can't be (no current folder, or too long). */
+static int in_full(const char *p)
+{
+    unsigned n, v = vol_part(p), k, i;
+    const char *c, *e;
+
+    if (proc_cwd(buf, SH_PATH, &n))
+        return 0;
+    k = vol_part(buf);
+    if (!v && p[0] == '/') {                /* /a: from the current volume's root */
+        memcpy(full, buf, k);
+        full[k] = 0;
+    } else if (v) {                         /* NAME:/a, or NAME:a on another volume: from NAME:'s root; NAME:a on */
+        for (i = 0; i < v && v == k && up(p[i]) == up(buf[i]); i++)  /* the current one: its current folder */
+            ;
+        if (p[v] != '/' && i == v)
+            scpy(full, buf, SH_PATH);
+        else {
+            memcpy(full, p, v);
+            full[v] = 0;
+        }
+    } else
+        scpy(full, buf, SH_PATH);       /* a: from the current folder */
+    for (c = p + v; ; c = e + 1) {
+        for (e = c; *e && *e != '/'; e++)
+            ;
+        n = slen(full);
+        if (full[n - 1] == ':') {
+            full[n++] = '/';                /* (the root: "NAME:/") */
+            full[n] = 0;
+        }
+        if (e - c == 2 && c[0] == '.' && c[1] == '.') {
+            if (full[n - 2] != ':') {       /* up one, never past the root */
+                while (full[n - 1] != '/')
+                    n--;
+                full[full[n - 2] == ':' ? n : n - 1] = 0;
+            }
+        } else if (e > c && !(e - c == 1 && *c == '.')) {
+            if (full[n - 1] != '/')
+                full[n++] = '/';
+            if (n + (unsigned)(e - c) >= SH_PATH)
+                return 0;
+            memcpy(full + n, c, (unsigned)(e - c));
+            full[n + (unsigned)(e - c)] = 0;
+        }
+        if (!*e)
+            return 1;
+    }
+}
+
+static int c_which(char *a)
+{
+    const char *w = word(&a), *v, *s, *b;
+    char *pv;
+    unsigned i, n, e;
+
+    if (*a) {
+        say_bad("WHICH: one name, or none", "", "");
+        return 0;
+    }
+    if (*w) {
+        for (i = 0; (b = builtin_name(i)) != 0; i++)
+            if (same(w, b)) {
+                out(w);
+                out(": built in");
+                outnl();
+                return 0;
+            }
+        if (!sh_find(w)) {
+            sh_notfound(w);
+            return 0;
+        }
+        for (n = slen(ppath); n && ppath[n - 1] != '/' && ppath[n - 1] != ':'; n--)
+            ;
+        scpy(ppath + n, sh_found(), SH_PATH - n);   /* its name as the volume keeps it */
+        out(in_full(ppath) ? full : ppath);
+        outnl();
+        return 0;
+    }
+    if ((pv = path_get(&e)) == 0 && e) {
+        say_err("WHICH", 0, e);
+        return 0;
+    }
+    if (path_empty(pv)) {
+        out("PATH is empty");
+        outnl();
+    } else
+        for (v = pv; path_next(&v, &s, &n); outnl()) {
+            if (!n) {
+                out("(empty)");
+                continue;
+            }
+            for (i = 0; i < n; i++)
+                outc(s[i]);
+            if (n + 6 >= SH_PATH) {         /* (path.c's path_join: no name fits with it) */
+                out(" (too long)");
+                continue;
+            }
+            memcpy(ppath, s, n);
+            ppath[n] = 0;
+            if (n > 1 && ppath[n - 1] == '/' && ppath[n - 2] != ':' && ppath[n - 2] != '/')
+                ppath[n - 1] = 0;           /* (a folder named with a '/' at its end, as Tab lists one) */
+            if (in_full(ppath) && !same(full, ppath)) {
+                out(" is ");
+                out(full);
+            }
+            e = sh_folder(ppath);
+            if (e == E_NOTDIR)
+                out(" (not a folder)");
+            else if (e)
+                out(" (not found)");
+        }
+    if (pv)
+        mem_free(pv);
     return 0;
 }

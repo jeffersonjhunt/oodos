@@ -9,13 +9,14 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS` and
-`VER`. The rest, `CARDS`, `COPY`,
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS`,
+`VER` and `WHICH` (from OODOS 2.15). The rest, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
 forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
 from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, and from OODOS 2.14 `DEBUG` and `VIEW`): the
-shell looks for them there first ([chapter 2](02-volumes-and-programs.md#programs)), so they need `SYSTEM:` (without
+shell finds them as it finds any program, in the folders `PATH` names, which on the card are the current folder,
+then `SYSTEM:/System/Commands` ([chapter 2](02-volumes-and-programs.md#path)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
 again by itself at the next prompt), they can run in the background with `&` at the line's end
 ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them, not the shell. A built-in can't run in
@@ -66,6 +67,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`UNZIP`](#sh-unzip) | expand a ZIP archive, or list it (a program) |
 | [`VER`](#sh-ver) | the versions |
 | [`VIEW`](#sh-view) | show a picture: a sixel image or a BMP (a program) |
+| [`WHICH`](#sh-which) | what a name runs, and where the shell looks for programs |
 | [`ZIP`](#sh-zip) | make a ZIP archive of files and folders (a program) |
 
 <a id="sh-buffer"></a>
@@ -711,9 +713,10 @@ HELP book/word [-T]
 
 The help is in **books**, each a `.HLP` file: the system's, `SYSTEM:/System/Help/OODOS.HLP`, made from this book's
 chapters 1-4 when the card is made, so the two never differ; any other `.HLP` in `SYSTEM:/System/Help`; and each
-bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in
-`SYSTEM:/System/Commands` and in the current folder, where the shell finds programs. HELP looks for them each time it
-runs.
+bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in the folders
+`PATH` names, in its order, where the shell finds programs (from OODOS 2.15; on the card, the current folder and
+`SYSTEM:/System/Commands`: [chapter 2](02-volumes-and-programs.md#path)). A folder named twice is read once, and so is
+the current folder when `PATH` names it in full as well as by `.`. HELP looks for them each time it runs.
 
 `HELP` alone shows the index of every book. `HELP word` shows the page the word finds, in any book, in either case: a
 command's name (`HELP DIR`), a topic's (`HELP PATTERNS`, `HELP REDIRECTION`), a Basic keyword (`HELP PRINT`), or a
@@ -1243,6 +1246,11 @@ so `SET` is built in: a program can't change the shell's. The shell doesn't put 
 a file. Variables set at the prompt last until the shell ends; for every shell from the boot, put them in
 `SYSTEM:/System/Environment` ([chapter 2](02-volumes-and-programs.md#environment)).
 
+One variable is the shell's own: **`PATH`**, the folders it looks in for a program typed by name, in order, separated
+by `;` ([chapter 2](02-volumes-and-programs.md#path)). The card sets `PATH=.;SYSTEM:/System/Commands`. A change takes
+effect from the next command: `SET PATH=SYSTEM:/System/Commands;.` has the system's commands found before the current
+folder's programs, and `SET PATH=` leaves only paths and the built-ins to run.
+
 #### Errors
 
 `SET: NAME: not set` (`SET NAME`, for one that isn't); `SET: NAME: a name is letters, digits and _, at most 31, not
@@ -1630,6 +1638,59 @@ SYSTEM:/> VIEW WORK:/Photos/BOAT.BMP
 SYSTEM:/> VIEW WORK:/Photos/BOAT.BMP > WORK:/Photos/BOAT.SIX
 SYSTEM:/> VIEW NOTICE.TXT
 VIEW: NOTICE.TXT: not a picture VIEW shows (a sixel image or a BMP)
+```
+
+<a id="sh-which"></a>
+### WHICH: what a name runs, and where the shell looks
+
+#### Forms
+
+```
+WHICH NAME
+WHICH
+```
+
+#### Output
+
+`WHICH NAME` says what the shell would run for `NAME`, by the shell's own search
+([chapter 2](02-volumes-and-programs.md#path)), so the two always agree: `NAME: built in` for a built-in; the
+program's path, in full, for a program (a bundle as the bundle, `EDIT.APP`), its name as the volume keeps it, and a
+path found through a relative entry of `PATH` from the root, its `.` and `..` worked out; or, when there is none, the
+line the shell would say.
+
+`WHICH` alone lists `PATH`'s entries in order, one a line: each as written, then ` is ` and the folder it names now
+when that isn't the same (a relative entry, read from the current folder), then why the shell passes it over, if it
+does: `(empty)`, `(not found)` (a folder that isn't there, or a volume that isn't mounted), `(not a folder)` or
+`(too long)`. With no entry to look in, it says `PATH is empty`.
+
+#### Errors
+
+`NAME: no such command or program`, with ` (PATH is empty)` or ` (SYSTEM: isn't mounted)` when that is why, as the
+shell says it; `WHICH: one name, or none` (more than one word); `WHICH: not enough memory`.
+
+#### Since
+
+OODOS 2.15 (OOShell 22)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+APPS:/> WHICH DIR
+SYSTEM:/System/Commands/DIR.816
+APPS:/> WHICH ECHO
+ECHO: built in
+APPS:/> SET PATH=.;BIN;TOOLS:/OOCC/BIN;SYSTEM:/System/Commands
+APPS:/> WHICH TWO
+APPS:/BIN/TWO.816
+APPS:/> WHICH
+. is APPS:/
+BIN is APPS:/BIN
+TOOLS:/OOCC/BIN (not found)
+SYSTEM:/System/Commands
 ```
 
 <a id="sh-zip"></a>

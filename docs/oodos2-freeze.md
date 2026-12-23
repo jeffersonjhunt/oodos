@@ -324,8 +324,29 @@ oodos#40). Added: the built-in [`SET`](oodos2-users-guide/03-commands.md#sh-set)
 and removes the shell's variables; and the card's `SYSTEM:/System/Environment`, `NAME=VALUE` a line with Startup's line
 rules, read by every shell OODOS starts, before Startup
 ([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#environment)). The shell doesn't put a
-variable's value into a line. **What stays:** every existing command, its forms and its output; the search path;
-Startup's format and when it runs; a card with no Environment file boots as before.
+variable's value into a line. **What stays:** every existing command, its forms and its output; Startup's format and
+when it runs. (From 2.15's `PATH`, below: a card with no Environment file boots with `PATH` empty, and its shells say
+so.)
+
+**`PATH` alone finds programs, from 2.15** (the owner, 2026-12-22, oodos#214: the design, the oocs wiki's
+"oodos-path"). Added: the variable `PATH`, the folders the shell looks in for a program typed by name, in order,
+separated by `;`, each a path to a folder, a relative one read from the current folder when the shell looks
+([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#path)); the card's
+`SYSTEM:/System/Environment` sets `PATH=.;SYSTEM:/System/Commands`; the built-in
+[`WHICH`](oodos2-users-guide/03-commands.md#sh-which) (OOShell 22), which says what a name runs and lists `PATH`'s
+entries; and Tab's command names and HELP's bundles' books following `PATH`. A change to what 2.0 froze, the shell's
+search path (S8's choice 4, below), and to 2.8's rule that the commands that are programs are looked for in
+`SYSTEM:/System/Commands` first (the owner, 2026-12-12), chosen as an exception to "only grow" above. **What
+changed:** no folder is built into the search: the shell looks only in `PATH`'s entries, in order, and with `PATH`
+unset or empty only a path runs, the shell saying `NAME: no such command or program (PATH is empty)`; the
+commands-first rule is gone, so `PATH`'s order alone decides (with the card's `PATH`, a `DIR.816` in the current folder
+runs for `DIR`); a shell OODOS starts with no Environment file says
+`shell: SYSTEM:/System/Environment: not found, so PATH is empty` and goes on. **What didn't:** with the card's `PATH` a
+name is found where it was before, in the same three tries in each folder (as typed, with `.816`, with `.APP`); a name
+with a `:` or a `/` is a path, as before; the built-ins run whatever `PATH` holds; the kernel doesn't search
+(`PROC_RUN` and `PROC_START` load the path they are given). Why: where programs are found is the user's to say, in one
+place, not a folder the shell knows; and the card's `PATH` keeps every card working as it did. 2.15 is the release
+that brought the Environment file, so no released card has one without `PATH`.
 
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:
@@ -468,7 +489,7 @@ OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups
 card** any PC formats, holding in its root `BOOT.BIN` (the kernel the ROM loads), `OOFS.BIN` and `SYSTEM.OOF`, an
 OOFS volume in a file, mounted at boot as **`SYSTEM:`**; further OOFS (and CP/M) image files beside them are volumes
 for Startup or `MOUNT`. On `SYSTEM:`: `/System/SHELL.816`, the shell; `/System/Startup`, its first command line;
-`/System/Commands`, the search path's second place. The names a user sees: volumes by name (`NAME:`, a single letter
+`/System/Commands`, the system's commands, the second entry of the card's `PATH` (from 2.15). The names a user sees: volumes by name (`NAME:`, a single letter
 a name too, 1-31 characters), paths `VOLUME:/folder/name`, `folder/name` and `..`; programs as `.816` files or files
 of type `X816`; **bundles** as folders flagged `FSF_BUNDLE`, run by their `COMMAND.816`, found with `.APP` after the
 name. What the ROM does to reach `BOOT.BIN`, and the boot record it passes, are oo-2's (question 4).
@@ -490,8 +511,9 @@ calls changed, nor what the screen shows.
 `EXIT [code]`, `HELP`, `INFO path`, `MKDIR path`, `MONITOR`, `MOUNT` (alone the list; `NAME: FILE` with `/RO`,
 `/U:n`, `/F:format` in any order; `NAME: /D`), `REBOOT`, `RENAME from to`, `SETTYPE path TYPE [CREATOR]`,
 `STATUS`, `TIME [hh:mm[:ss]]`, `TYPE path`, `VER`. A command's name in either case; a word with spaces in double
-quotes; `;` at a line's start or after a space a comment. The search: the current folder, then
-`SYSTEM:/System/Commands`, each as typed, with `.816`, with `.APP`; a name with `:` or `/` a path. A program's
+quotes; `;` at a line's start or after a space a comment. The search (from 2.15): `PATH`'s entries in order,
+relative ones from the current folder; in each, as typed, with `.816`, with `.APP`; a name with `:` or `/` a path;
+with `PATH` empty, only paths. The card's Environment sets `PATH=.;SYSTEM:/System/Commands`. A program's
 command line: the rest of the line. **Startup's format:** one command a line as typed, `;` comments, blank lines
 ignored, CR, LF or both, 255 characters a line, the first 4095 bytes read, run once a boot. The line editor's keys
 (Backspace, ^U/^X, ^P/^N and the arrows over 8 lines, ^T, ^C, Return) and Break's. The prompt's form
@@ -888,7 +910,7 @@ Counts: 192 choices; 161 that were open, now decided (111 **freeze**, 50 interna
 | 1 | with no system, the kernel's console (Return, ^T, Break twice) | keep | **freezes** |
 | 2 | ^R and OO2P in a debugging kernel | until 2.0 | done (dropped, build 9) |
 | 3 | the shell an ordinary program, run again; Startup its first command line | keep | **freezes** |
-| 4 | the search path | keep | decided (the owner, 2026-12-04) |
+| 4 | the search path | keep | changed: `PATH` alone (the owner, 2026-12-22, oodos#214) |
 | 5 | Break throws away type-ahead | keep | **freezes** |
 | 6 | Break at the prompt ends the shell; twice the monitor | keep | **freezes** |
 | 7 | the kernel speaks for the shell only on Break and a fault | keep | **freezes** |

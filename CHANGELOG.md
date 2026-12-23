@@ -11,8 +11,20 @@ release in Gitea; the cards are on the assets site.
   variables every shell should have go in `SYSTEM:/System/Environment`, a new file on the card, `NAME=VALUE` a line
   with `;` comments as in Startup: every shell OODOS starts reads it before Startup, on the main screen's terminals,
   on COM1, and again each time a shell is started after `EXIT` or Break. A line that is wrong is said with its number,
-  and the rest are read. The card's file has comments only; a card without one starts as before. The shell doesn't
+  and the rest are read. The card's file has comments and `PATH` (below); a card without one starts, and says so. The shell doesn't
   put a variable's value into a line. The shell is OOShell 21; the kernel is unchanged.
+- **PATH alone says where programs are found** (oodos#214, step 1): the shell looks for a program typed by name only
+  in the folders the variable `PATH` names, in order, separated by `;`. The card's `SYSTEM:/System/Environment` now
+  sets `PATH=.;SYSTEM:/System/Commands`, so names are found where they were. An entry may be relative (`.`, `BIN`,
+  `../BIN`, `/BIN`, `TOOLS:BIN`), read from the current folder each time; an entry that is empty, missing, not
+  mounted, a file or too long is passed over quietly. The shell no longer looks for its own commands in
+  `SYSTEM:/System/Commands` first: `PATH`'s order alone decides, so with the card's `PATH` a `DIR.816` in the current
+  folder runs for `DIR`, and `SET PATH=SYSTEM:/System/Commands;.` puts the system's first. With `PATH` unset or empty
+  only a path runs, and a name not found says `(PATH is empty)`; a card with no Environment file says so once as each
+  shell starts. The new built-in `WHICH NAME` says what a name runs, and `WHICH` alone lists `PATH`'s entries and why
+  one is passed over. Tab's command names and HELP's bundles' books follow `PATH` too. A system command typed by name
+  takes about four more looks than before, with `.` first (an estimate: 35-40 ms). The shell is OOShell 22; the kernel
+  is unchanged.
 - **EDIT finds its own bundle wherever it is run from** (oodos#213): EDIT keeps its settings (`Edit.cfg`,
   `OPTIONS.TXT`) and its help in its bundle, and finds the bundle by its own path now, as OODOS 2.14's `PROC_PATH`
   gives it. Before, it guessed: the current folder's `EDIT.APP`, else the system's. So the system's EDIT run by its

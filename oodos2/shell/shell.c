@@ -4,11 +4,11 @@
  *
  * The kernel runs it (SYSTEM:/System/SHELL.816) at boot with SYSTEM:/System/Startup as its command line, and with
  * none whenever it ends. Its command line, if any, names a script: each of its lines is run as if typed, then the
- * prompt comes. A command is a built-in, or a program: a name with no ':' or '/' is looked for in the current folder,
- * then in SYSTEM:/System/Commands, as NAME, NAME.816 or NAME.APP (a bundle); a path is taken as it is (or with
- * .816). The commands that are programs (cmds.c's table: DIR, COPY...) are looked for as SYSTEM:/System/Commands/
- * NAME.816 first, then as any other name. The program gets the rest of the line as its command line, and the shell says how it ended unless it ended
- * with exit code 0 (the kernel says nothing for a child: s7-loader.md).
+ * prompt comes. A command is a built-in, or a program: (OOShell 22, OODOS 2.15) a name with no ':' or '/' is looked
+ * for in the folders PATH names, in order, as NAME, NAME.816 or NAME.APP (a bundle); a path is taken as it is (or
+ * with .816 or .APP). No folder is built into the search: the card's SYSTEM:/System/Environment sets
+ * PATH=.;SYSTEM:/System/Commands. The program gets the rest of the line as its command line, and the shell says how
+ * it ended unless it ended with exit code 0 (the kernel says nothing for a child: s7-loader.md).
  *
  * Tab completes the line's last word: tab.c (OODOS 2.2, hw/future/s-tab.md).
  *
@@ -134,6 +134,7 @@ static void sys_again(void)
 /* ---- the prompt and the line editor ---- */
 
 static char line[SH_LINE + 1];
+char *const sh_scratch = line;              /* (OOShell 22) WHICH's path in full: line is free while a command runs */
 static char cwd[SH_PATH];
 #define HIST 10u
 static char hist[HIST][SH_LINE + 1];
@@ -651,10 +652,11 @@ static void remember(void)
 /* ---- programs ---- */
 
 static struct fs_info fi;
-static char ppath[SH_PATH];
+char ppath[SH_PATH];
+unsigned sh_miss;
 
 /* 1 if ppath is a program to run: a bundle, or a file named .816 or of type X816 (the loader trusts the header:
- * s7-loader.md's P7; this is only how the shell tells a program from a document). */
+ * s7-loader.md's P7; this is only how the shell tells a program from a document). fi then holds its entry. */
 static int runnable(void)
 {
     memset(&fi, 0, sizeof fi);
@@ -667,40 +669,71 @@ static int runnable(void)
     return ends_with(ppath, ".816") || memcmp(fi.type, "X816", 4) == 0;
 }
 
-/* Into ppath, dir then name then tail: 1 if it is runnable. */
-static int try_path(const char *dir, const char *name, const char *tail)
+const char *sh_found(void)
 {
-    scpy(ppath, dir, sizeof ppath);
-    scat(ppath, name, sizeof ppath);
-    scat(ppath, tail, sizeof ppath);
-    return runnable();
+    return fi.name;
+}
+
+unsigned sh_folder(const char *p)
+{
+    unsigned e;
+
+    memset(&fi, 0, sizeof fi);
+    fi.len = sizeof fi;
+    fi.path = p;
+    if ((e = fs_info(&fi)) != 0)
+        return e;
+    return fi.kind == FSK_FOLDER ? 0 : E_NOTDIR;
 }
 
 static const char *const tails[] = { "", ".816", ".APP" };
-static const char *const dirs[] = { "", "SYSTEM:/System/Commands/" };
 
-/* The program a command names, into ppath: 1, or 0 if there is none. */
-static int find(const char *name)
+/* (OOShell 22, OODOS 2.15, oodos issue 214: the owner's decisions of 2026-12-22) The program a command names, into
+ * ppath: 1; or 0 if there is none, sh_miss saying why (0: none found; SH_NOPATH: PATH has no entry to look in; or an
+ * error). A name with a ':' or a '/' is a path, taken as it is. Any other is looked for in PATH's entries alone, in
+ * order (cmds/path.c: a relative one from the current folder, now), and in each as NAME, NAME.816 and NAME.APP; an
+ * empty entry, and one too long for the name, are passed over, and one that isn't there, or can't be read, finds
+ * nothing. No folder is looked in but PATH's: with PATH empty, only a path runs. */
+int sh_find(const char *name)
 {
-    unsigned d, t, nd = 2;
-    const char *dir, *tail;
-    const char *p;
+    const char *p, *v, *s;
+    char *b;
+    unsigned t, n;
+    int found = 0;
 
+    sh_miss = 0;
     for (p = name; *p; p++)
-        if (*p == ':' || *p == '/')
-            nd = 1;                         /* a path: as it is, not on the search path */
-    /* (the owner, 2026-12-12) a command that is a program (DIR, COPY...): the system's NAME.816 first, one look
-     * instead of five, and never one of the current folder's; if it isn't there, the search as for any name */
-    if (nd == 2 && prog_cmd(name) && try_path(dirs[1], name, tails[1]))
-        return 1;
-    for (d = 0; d < nd; d++)
-        for (t = 0; t < 3; t++) {
-            dir = dirs[d];
-            tail = tails[t];
-            if (try_path(nd == 1 ? "" : dir, name, tail))
-                return 1;
+        if (*p == ':' || *p == '/') {
+            for (t = 0; t < 3; t++)
+                if (slen(name) + slen(tails[t]) < SH_PATH) {   /* (never cut short) */
+                    scpy(ppath, name, SH_PATH);
+                    scat(ppath, tails[t], SH_PATH);
+                    if (runnable())
+                        return 1;
+                }
+            return 0;
         }
-    return 0;
+    b = path_get(&sh_miss);
+    if (sh_miss)
+        return 0;
+    if (path_empty(b))
+        sh_miss = SH_NOPATH;
+    for (v = b; !found && path_next(&v, &s, &n); )
+        for (t = 0; n && t < 3 && !found; t++)
+            found = path_join(ppath, s, n, name, tails[t]) && runnable();
+    if (b)
+        mem_free(b);
+    return found;
+}
+
+/* A program not found, said: "NAME: no such command or program", and why if the shell can say it. */
+void sh_notfound(const char *name)
+{
+    if (sh_miss && sh_miss != SH_NOPATH)
+        say_err(name, 0, sh_miss);
+    else                                    /* (the shell 9) the commands that are programs need SYSTEM: */
+        say_bad(name, ": no such command or program", sh_miss ? " (PATH is empty)" :
+                sys_there() ? "" : " (SYSTEM: isn't mounted)");
 }
 
 /* How a program ended, said as chapter 2's table has it: "NAME: ended by Break" and the rest; nothing for exit code
@@ -917,8 +950,8 @@ static void run_prog(const char *name, const char *args, int bg)
 {
     unsigned e, id, code = 0, how = 0;
 
-    if (!find(name)) {                      /* (the shell 9) the commands that are programs need SYSTEM: */
-        say_bad(name, ": no such command or program", sys_there() ? "" : " (SYSTEM: isn't mounted)");
+    if (!sh_find(name)) {
+        sh_notfound(name);
         return;
     }
     oflush();
@@ -1347,7 +1380,8 @@ static void script(const char *path)
  * the first 4095 bytes are read. Read by every shell the kernel starts (its parent OODOS's own, 1), before Startup:
  * terminal 0's, COM1's, each virtual terminal's, and each run again after EXIT or Break, for only terminal 0's first
  * runs Startup. A shell a program runs gets its parent's environment instead, as any program does. A line that is
- * wrong is said, with its number, and the rest are read. No file: nothing said (a card from before OODOS 2.15). */
+ * wrong is said, with its number, and the rest are read. (OOShell 22, oodos issue 214) No file: said in a line, and
+ * the shell goes on with PATH not set, so that only a path runs until SET PATH sets it. */
 #define SH_ENVIRON      "SYSTEM:/System/Environment"
 
 static char ewho[48];                       /* "shell: SYSTEM:/System/Environment: line N" */
@@ -1361,6 +1395,8 @@ static void environ_file(void)
     if ((e = fs_open(SH_ENVIRON, FSO_READ, &h)) != 0) {
         if (e != E_NOTFOUND)
             say_err("shell", SH_ENVIRON, e);
+        else
+            say_bad("shell: " SH_ENVIRON, ": not found, so PATH is empty", "");
         return;
     }
     e = fs_read(h, sbuf, sizeof sbuf - 1, &got);

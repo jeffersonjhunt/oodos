@@ -2,8 +2,9 @@
  * editor has no cursor movement (S8's P16), so the word is always the last one. The User's Guide, chapter 1,
  * "Typing a line", is the user's account.
  *
- * The first word is a command: a built-in, a volume's name, or a program the search would find in the current
- * folder or SYSTEM:/System/Commands, offered without its .816 or .APP unless what is typed reaches into it. A first
+ * The first word is a command: a built-in, a volume's name, or a program the search would find in one of PATH's
+ * folders (OOShell 22, OODOS 2.15: oodos issue 214), in PATH's order, offered without its .816 or .APP unless what is
+ * typed reaches into it. A first
  * word with a ':' or '/' is a path to a program, so its folders are offered too. A later word is a path: the
  * volumes' names (when no folder is typed), then the entries of the folder named so far, by FS_READDIR. Names match
  * in either case and are filled in as stored. One match is filled in whole, then a '/' for a folder, nothing more
@@ -120,6 +121,27 @@ static void scan(const char *path, int how)
     fs_close(h);
 }
 
+/* (OOShell 22) The programs in each of PATH's folders, in order: a relative one's from the current folder. */
+static void path_scan(void)
+{
+    char *b;
+    const char *v, *s;
+    unsigned n, e;
+
+    b = path_get(&e);
+    for (v = b; path_next(&v, &s, &n); ) {
+        if (!n || n >= SH_PATH)
+            continue;
+        memcpy(dir, s, n);
+        if (n > 1 && dir[n - 1] == '/' && dir[n - 2] != ':' && dir[n - 2] != '/')
+            n--;                            /* (a folder named with a '/' at its end: as below) */
+        dir[n] = 0;
+        scan(dir, 1);
+    }
+    if (b)
+        mem_free(b);
+}
+
 static void volumes(void)
 {
     unsigned i;
@@ -212,8 +234,7 @@ unsigned sh_tab(char *line, unsigned len, int again, int *listed, unsigned *kept
 
             for (i = 0; (b = builtin_name(i)) != 0; i++)
                 offer(b, slen(b), 0);
-            scan(".", 1);
-            scan("SYSTEM:/System/Commands", 1);
+            path_scan();
         } else
             scan(".", 0);
         volumes();

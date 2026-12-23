@@ -141,7 +141,8 @@ space, starts a comment: the rest of the line is ignored.
 **Tab** finishes the word the line ends with, from what is there to choose:
 
 - **the first word**, the command: the built-ins, the volumes' names, and the programs the shell would find in the
-  current folder and in `SYSTEM:/System/Commands`, named as you may type them, without `.816` or `.APP` (type the
+  folders `PATH` names (from OODOS 2.15; on the card, the current folder and `SYSTEM:/System/Commands`:
+  [chapter 2](02-volumes-and-programs.md#path)), named as you may type them, without `.816` or `.APP` (type the
   dot and Tab offers the whole name);
 - **any later word**, a path: the volumes' names, and the files and folders in the current folder, or in the folder
   the word names so far (`SYSTEM:/System/`, `../`, `APPS:`).

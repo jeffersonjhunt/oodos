@@ -387,7 +387,7 @@ if(NOT SHELL_STACK)
 endif()
 set(CMDS_DIR "${OODOS_ROOT}/oodos2/cmds")
 oo2_c816(SHELL "${SHELL_DIR}/shell.h" "${CMDS_DIR}/cmd.h" "${SHELL_DIR}/shell.c" "${SHELL_DIR}/cmds.c"
-         "${SHELL_DIR}/tab.c" "${SHELL_DIR}/uptime.c" "${CMDS_DIR}/cmd.c" -stack ${SHELL_STACK})
+         "${SHELL_DIR}/tab.c" "${SHELL_DIR}/uptime.c" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/path.c" -stack ${SHELL_STACK})
 # (OODOS 2.8, hw/future/shell-programs.md, milestone 2) The shell's commands that are programs, oodos2/cmds, with the
 # shell's stack (1 KB): every card mksyscard.py makes here carries them in /System/Commands (SYSCARD_ARGS, below), as
 # `make -C oodos2 card` does, RENAME.816 as MOVE.816 again; and HELP (hw/future/help-system.md, milestone 1), with
@@ -402,7 +402,7 @@ oo2_c816(DELETE ${CMD_FILES} ${CMD_DEL} "${CMDS_DIR}/delete.c" -stack ${SHELL_ST
 oo2_c816(MOVE ${CMD_FILES} ${CMD_COPY} "${CMDS_DIR}/deltree.c" "${CMDS_DIR}/self.c" "${CMDS_DIR}/move.c"
          -stack ${SHELL_STACK})
 # (OODOS 2.9, milestone 2) HELP's full screen, helpview.c, on D-Flat's port layer alone: its screen and input files.
-oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.h" "${CMDS_DIR}/help.c" "${CMDS_DIR}/helpview.c"
+oo2_c816(HELP ${CMD_FILES} "${CMDS_DIR}/path.c" "${CMDS_DIR}/pager.c" "${CMDS_DIR}/help.h" "${CMDS_DIR}/help.c" "${CMDS_DIR}/helpview.c"
          "${OODOS_ROOT}/oodos2/dflat/port/oo2screen.c" "${OODOS_ROOT}/oodos2/dflat/port/oo2input.c"
          "${OODOS_ROOT}/oodos2/dflat/port/oo2vt.h"
          "${OODOS_ROOT}/oodos2/dflat/port/oo2cell.s" "${OODOS_ROOT}/oodos2/dflat/port/oo2port.h"
