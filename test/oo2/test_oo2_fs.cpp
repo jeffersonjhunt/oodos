@@ -431,6 +431,51 @@ vols
     CHECK(has(log, "umount WORK: e=0"));
 }
 
+TEST(a_folder_whose_whole_path_would_pass_511_characters_is_refused_by_mkdir_cd_and_a_folders_rename)
+{
+    // (OODOS 2.15, oodos#228) WORK:/D and seven levels of 60-character names below it, each made and gone into by a
+    // relative path: a current folder of 434 characters. A folder of a 76-character name there has a whole path of
+    // 511, OODOS's limit; one of 77 would be 512.
+    auto name = [](const std::string &head, size_t n) { return head + std::string(n - head.size(), 'x'); };
+    const std::string a = name("A", 76), b = name("B", 77), c = name("C", 77), c2 = name("C", 76), f = name("F", 77);
+    std::string script = "mount WORK WORK.IMG\nmkdir WORK:/D\nmkdir WORK:/R\n"
+                         "open 1 wc WORK:/F.TXT\nclose 1\ncd WORK:/D\n";
+    size_t at = std::string("WORK:/D").size();
+    std::string last;
+    for (unsigned i = 1; i <= 7; ++i)
+    {
+        last = name("Level" + std::to_string(i) + "_", 60);
+        script += "mkdir " + last + "\ncd " + last + "\n";
+        at += 1 + last.size();
+    }
+    REQUIRE(at + 1 + a.size() == 511);
+    script += "mkdir " + a + "\nmkdir " + b + "\ncd " + a + "\ninfo .\ncd ..\n";
+    // A folder renamed into a whole path past 511 is refused as MKDIR is; one of 511 is not. A file's is not checked.
+    script += "mv WORK:/R " + c + "\nmv WORK:/R " + c2 + "\nmv WORK:/F.TXT " + f + "\n";
+    // A folder above renamed longer is not refused for what is in it: the folder of 511 is 512 now, and CD refuses
+    // it, the current folder kept.
+    script += "mv WORK:/D WORK:/DD\ncd " + a + "\ninfo .\ncd WORK:/\numount WORK\n";
+    Fs m;
+    const std::string log = both(m, script, {"WORK.IMG"}, "deep");
+    CHECK(has(log, "mkdir " + a + ": e=0"));
+    CHECK(has(log, "mkdir " + b + ": " + e(E_BADNAME)));
+    // The line after each cd is its "info .": the current folder, the one gone into, then the one kept.
+    auto after = [&log](const std::string &line) {
+        const size_t p = log.find(line), q = p == std::string::npos ? p : log.find('\n', p);
+        return q == std::string::npos ? std::string() : log.substr(q + 1, log.find('\n', q + 1) - q - 1);
+    };
+    const std::string gone = after("cd " + a + ": e=0"), kept = after("cd " + a + ": " + e(E_BADNAME));
+    CHECK(gone.rfind("info .: e=0 ", 0) == 0);
+    CHECK(has(gone, "name=" + a));
+    CHECK(kept.rfind("info .: e=0 ", 0) == 0);
+    CHECK(has(kept, "name=" + last));
+    CHECK(has(log, "mv WORK:/R " + c + ": " + e(E_BADNAME)));
+    CHECK(has(log, "mv WORK:/R " + c2 + ": e=0"));
+    CHECK(has(log, "mv WORK:/F.TXT " + f + ": e=0"));
+    CHECK(has(log, "mv WORK:/D WORK:/DD: e=0"));
+    CHECK(has(log, "umount WORK: e=0"));
+}
+
 TEST(a_seeded_sequence_of_the_model_tests_operations_gives_the_same_results_and_volume_as_the_host)
 {
     const unsigned seed = oodos_test::seed(20261218u);

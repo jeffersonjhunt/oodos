@@ -1596,7 +1596,43 @@ static unsigned op_readdir(void)
     return 0;
 }
 
-/* FS_MKDIR: the folder at the path at A/Y. */
+/* (OODOS 2.15, oodos issue 228) The length of folder id's whole path as path_of says it, "NAME:/a/b" ("NAME:/" the
+ * root), in *len: counted from the folder up, by each one's parent, into ent2. It stops counting once past PATH_MAX_,
+ * since any length past it is too long. liboofs's error for an entry that isn't there. */
+static unsigned path_len(struct vol *vl, uint32_t id, uint16_t *len)
+{
+    uint16_t n = (uint16_t)(strlen(vl->name) + 1u);         /* "NAME:" */
+    int err;
+
+    if (id == OOFS_ID_ROOT)
+        n++;                                                /* "/" */
+    while (id != OOFS_ID_ROOT && n <= PATH_MAX_) {
+        vl->kp->kerr = 0;
+        err = vget(vl, id, &ent2);
+        if (err)
+            return fs_err(vl, err);
+        n = (uint16_t)(n + 1u + ent2.name_length);          /* "/name" */
+        id = ent2.parent;
+    }
+    *len = n;
+    return 0;
+}
+
+/* (OODOS 2.15, oodos issue 228) E_BADNAME if a folder of a leaf_len-byte name in folder `in` of volume vl would have a
+ * whole path past OODOS's limit, PATH_MAX_ (FS_OPEN's OPB_PATH): a folder no path could name, nor PROC_CWD say. */
+static unsigned folder_fits(struct vol *vl, uint32_t in, uint16_t leaf_len)
+{
+    uint16_t n;
+    unsigned e;
+
+    if ((e = path_len(vl, in, &n)) != 0)
+        return e;
+    if (in != OOFS_ID_ROOT)
+        n++;                                                /* the "/" before the name */
+    return (uint32_t)n + leaf_len > PATH_MAX_ ? E_BADNAME : 0;
+}
+
+/* FS_MKDIR: the folder at the path at A/Y. (2.15, oodos issue 228) E_BADNAME if its whole path would pass 511. */
 static unsigned op_mkdir(void)
 {
     unsigned e;
@@ -1611,6 +1647,8 @@ static unsigned op_mkdir(void)
         return E_BADNAME;
     if (w1.vl->flags & FSV_RDONLY)
         return E_WPROT;
+    if ((e = folder_fits(w1.vl, w1.folder, w1.leaf_len)) != 0)
+        return e;
     return fs_err(w1.vl, oofs_create(w1.vl->v, w1.folder, w1.leaf, w1.leaf_len, OOFS_KIND_FOLDER, 0));
 }
 
@@ -1645,7 +1683,11 @@ static unsigned op_delete(void)
     return fs_err(w1.vl, oofs_remove(w1.vl->v, ent.parent, ent.name, ent.name_length));
 }
 
-/* FS_RENAME: within one volume; a file or folder renamed, moved, or both. */
+/* FS_RENAME: within one volume; a file or folder renamed, moved, or both. (2.15, oodos issue 228) A folder whose own
+ * whole path would pass 511 is E_BADNAME, as FS_MKDIR's. The folders inside one aren't walked for theirs: finding the
+ * deepest would mean reading the whole subtree within the call, and a volume mounted under a longer name lengthens
+ * every path on it the same way. A folder left past 511 so is still reached by a relative path; FS_CHDIR refuses it
+ * and PROC_CWD is E_BADARG in one. */
 static unsigned op_rename(void)
 {
     struct fs_rename *b = &blk.rn;
@@ -1666,6 +1708,8 @@ static unsigned op_rename(void)
         return E_WPROT;
     if (w2.found && ent2.id != ent.id)
         return E_EXISTS;
+    if (!w1.vl->ci && ent.kind == OOFS_KIND_FOLDER && (e = folder_fits(w1.vl, w2.folder, w2.leaf_len)) != 0)
+        return e;
     if (w1.vl->ci)
         return fs_err(w1.vl, cpm_rename(w1.vl->ci->c, w1.vl->user, ent.id, w2.leaf, w2.leaf_len));
     err = oofs_begin(w1.vl->v);
@@ -1678,10 +1722,12 @@ static unsigned op_rename(void)
     return fs_err(w1.vl, err);
 }
 
-/* FS_CHDIR: the program's current volume and folder, the folder at the path at A/Y. */
+/* FS_CHDIR: the program's current volume and folder, the folder at the path at A/Y. (2.15, oodos issue 228) E_BADNAME,
+ * the current folder kept, if the folder's whole path passes 511. */
 static unsigned op_chdir(void)
 {
     uint8_t *p = proc_volume(), *f = ca->proc + FS_PR_FOLDER;
+    uint16_t n;
     unsigned e;
 
     if ((e = walk_path((const char *)ca->ptr, pbuf, &w1, &ent)) != 0)
@@ -1690,6 +1736,10 @@ static unsigned op_chdir(void)
         return E_NOTFOUND;
     if (ent.kind != OOFS_KIND_FOLDER)
         return E_NOTDIR;
+    if ((e = path_len(w1.vl, ent.id, &n)) != 0)
+        return e;
+    if (n > PATH_MAX_)
+        return E_BADNAME;
     p[0] = (uint8_t)(w1.slot + 1);
     p[1] = w1.vl->gen;
     f[0] = (uint8_t)ent.id;
