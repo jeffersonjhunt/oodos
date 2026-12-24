@@ -1634,7 +1634,8 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     m.type("l");
     m.key(U_ENTER);
     REQUIRE(m.gone("Open File"));
-    REQUIRE(m.row_has(2, "Long_"));
+    // (The title as wide as the window: D-Flat's control box is written over its second character.)
+    REQUIRE(m.row_has(2, longname.substr(2, 40)));
     // A line typed; File, Save as, B.TXT: written there, beside A.TXT.
     m.with(U_LCTRL, U_END);
     m.type("\rSaved there.");
