@@ -32,8 +32,7 @@ those that go down through folders follow them to paths of 511. A path a command
 whose contents it can't count for that. `CD` won't go into a folder whose path would be longer than 511
 (`CD: NAME: the folder's path would be longer than 511 characters`), from 2.15 `MKDIR` won't make one
 (`MKDIR: NAME: the folder's path would be longer than 511 characters`), and if the current folder's path grows past 511
-(a folder above it renamed longer), the prompt says so in place of the path, and `CD` to another folder goes on. EDIT
-and Basic can't yet read a current folder whose path is longer than 127 characters: start them from a shorter one.
+(a folder above it renamed longer), the prompt says so in place of the path, and `CD` to another folder goes on.
 (Until 2.15 the commands stopped at 255, and the shell took a current folder longer than that for none, and went back
 to `SYSTEM:/`.)
 

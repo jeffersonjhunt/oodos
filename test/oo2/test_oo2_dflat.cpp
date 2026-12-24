@@ -1578,6 +1578,91 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     CHECK(std::string(got.begin(), got.end()) == "Made by EDIT.\r\n");
 }
 
+// (OODOS 2.15, oodos#229) D-Flat's paths are as long as OODOS's, 511 characters: EDIT in a folder deeper than 255
+// opens a file there by its name, lists the folder in its dialog and saves as another name there. To 2.14 (MAXPATH 128)
+// it lost the current folder there. A whole path that would pass 511 is refused with a message, never cut short.
+TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and_refuses_one_past_511)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    // SYSTEM:/T and five levels of 60-character names below it, each made and gone into: a path of 314 characters.
+    auto level = [](unsigned i) {
+        const std::string n = "Level" + std::to_string(i) + "_";
+        return n + std::string(60 - n.size(), 'x');
+    };
+    std::string at = "SYSTEM:/T";
+    command(m, "MKDIR T");
+    REQUIRE(prompt(m));
+    command(m, "CD T");
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    for (unsigned i = 1; i <= 5; ++i)
+    {
+        command(m, "MKDIR " + level(i));
+        REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+        at += "/" + level(i);
+        command(m, "CD " + level(i));
+        REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    }
+    REQUIRE(at.size() > 255);
+    const std::string rel = at.substr(8);
+    command(m, "ECHO Deep in the folders. > A.TXT");
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+
+    // EDIT A.TXT: the file there, by its name.
+    edit_up(m, "EDIT A.TXT", first, status, "Deep in the folders.");
+    // File, Open: the dialog lists the folder's files (A.TXT) and its folder above (".."); Esc.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_O);
+    const unsigned top = m.find("Open File"), lists = m.find("Volumes:", top) + 1;
+    CHECK(m.find("A.TXT", lists) >= lists);
+    CHECK(m.find("..", lists) >= lists);
+    m.key(U_ESC);
+    REQUIRE(m.gone("Open File"));
+    // A line typed; File, Save as, B.TXT: written there, beside A.TXT.
+    m.with(U_LCTRL, U_END);
+    m.type("\rSaved there.");
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name("B.TXT");
+    REQUIRE(m.gone("Save As", 3));
+    m.find("B.TXT", 2);
+    m.alt(U_X);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+
+    // A folder of a 180-character name there (a path of 495): Save as a name of 21 there would be 517 characters.
+    const std::string big = "Big_" + std::string(176, 'b'), name21 = "C" + std::string(16, 'c') + ".TXT";
+    command(m, "MKDIR " + big);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    command(m, "COPY A.TXT " + big);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    at += "/" + big;
+    command(m, "CD " + big);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    REQUIRE(at.size() + 1 + name21.size() > 511);
+    edit_up(m, "EDIT A.TXT", first, status, "Deep in the folders.");
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name(name21);
+    m.find("The path would be longer than", 3);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("The path would be longer than", 3));
+    m.alt(U_X);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+
+    const std::vector<uint8_t> b = m.system_file(rel + "/B.TXT");
+    const std::string bt(b.begin(), b.end());
+    CHECK(bt.rfind("Deep in the folders.", 0) == 0);
+    CHECK(bt.find("\nSaved there.\r\n") != std::string::npos);
+    CHECK(m.system_file(rel + "/" + big + "/" + name21).empty());
+    // Not cut short to its first characters (a name of 16 would just fit).
+    CHECK(m.system_file(rel + "/" + big + "/" + name21.substr(0, 511 - at.size() - 1)).empty());
+}
+
 // Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
 // the "Tabs detected" question's No button), and the busy state left on after a load.
 TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_question)
