@@ -1924,8 +1924,9 @@ Carry clear. A and X not kept.
 
 #### Errors
 
-`E_EXISTS`; `E_NOTFOUND` (a folder on the way isn't there); `E_NOTDIR`; `E_BADNAME`; `E_WPROT`; `E_NOSPACE`;
-`E_CHANGED`.
+`E_EXISTS`; `E_NOTFOUND` (a folder on the way isn't there); `E_NOTDIR`; `E_BADNAME` (a name the rules refuse, or,
+from 2.15, a folder whose whole path, `NAME:/a/b`, would be longer than 511 characters, as a relative path from a deep
+current folder can make it); `E_WPROT`; `E_NOSPACE`; `E_CHANGED`.
 
 #### Side effects
 
@@ -1990,12 +1991,16 @@ Carry clear. A and X not kept.
 #### Errors
 
 `E_NOTFOUND`; `E_EXISTS` (another entry has the new name); `E_BADARG` (two volumes, a root, or a folder moved
-into itself); `E_WPROT` (read-only, or LOCKED); `E_BADNAME`; `E_CHANGED`.
+into itself); `E_WPROT` (read-only, or LOCKED); `E_BADNAME` (a name the rules refuse, or, from 2.15, a folder whose
+own whole path would be longer than 511 characters, as `FS_MKDIR`'s); `E_CHANGED`.
 
 #### Side effects
 
 A file's type is set again from its new name, as when it was made. An open handle on it keeps working: a handle
-holds the entry, not its path. A rename that changes only the case of a name is allowed.
+holds the entry, not its path. A rename that changes only the case of a name is allowed. The folders inside a folder
+renamed or moved aren't checked: one of them may then have a whole path longer than 511 characters, reached only by
+a relative path; `FS_CHDIR` refuses it, and [`PROC_CWD`](#os-0403) is `E_BADARG` in it. (Mounting a volume under a
+longer name lengthens its paths the same way.)
 
 #### C
 
@@ -2022,7 +2027,8 @@ Carry clear. A and X not kept.
 
 #### Errors
 
-`E_NOTFOUND`; `E_NOTDIR`; `E_BADNAME`; `E_CHANGED`.
+`E_NOTFOUND`; `E_NOTDIR`; `E_BADNAME` (a name the rules refuse, or, from 2.15, a folder whose whole path,
+`NAME:/a/b`, is longer than 511 characters: the current folder is kept); `E_CHANGED`.
 
 #### Side effects
 
@@ -2348,8 +2354,8 @@ for a volume's root), 0-ended; A its length, the 0 not counted.
 #### Errors
 
 `E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND` with no current volume (a program starts with its caller's; OODOS's own
-call); `E_BADARG` (the block's length, or a buffer too small or crossing a bank);
-`E_CHANGED`.
+call); `E_BADARG` (the block's length, or a buffer too small or crossing a bank, or a current folder whose path is
+longer than 511 characters, as a folder above it renamed longer leaves it); `E_CHANGED`.
 
 #### Side effects
 

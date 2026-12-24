@@ -38,6 +38,14 @@ release in Gitea; the cards are on the assets site.
   of 31, `=` and a value of 511), its comment and spaces counted, so a long `PATH` can be set there; a line typed, and
   Startup's, stay at 255. The commands' data grows by 256 to 2,304 bytes each (UNZIP's by 2,561), the shell's by
   1,399 and its code by 236; the kernel is unchanged.
+- **The kernel keeps a folder's whole path within 511 characters** (oodos#228): `FS_MKDIR` and `FS_CHDIR` refuse, with
+  `E_BADNAME`, a folder whose whole path (`NAME:/a/b`) would be longer than 511 characters, OODOS's limit for a path,
+  as a relative name from a deep current folder could make it; so does `FS_RENAME` for a folder whose own new path
+  would be. Before, such a folder could be made and gone into, and then no path could name it. A folder renamed or
+  moved isn't checked for the folders inside it, which may then pass 511 (as a volume mounted under a longer name
+  can): `CD` refuses them, as before, now in the kernel too. At the prompt, `MKDIR` and `CD` say the folder's path would be longer
+  than 511 characters. A change to what 2.0 froze, by the owner's decision
+  ([docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)).
 - **EDIT finds its own bundle wherever it is run from** (oodos#213): EDIT keeps its settings (`Edit.cfg`,
   `OPTIONS.TXT`) and its help in its bundle, and finds the bundle by its own path now, as OODOS 2.14's `PROC_PATH`
   gives it. Before, it guessed: the current folder's `EDIT.APP`, else the system's. So the system's EDIT run by its

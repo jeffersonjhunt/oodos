@@ -971,7 +971,7 @@ Nothing.
 
 #### Errors
 
-`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`.
+`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`, (OODOS 2.15) `MKDIR: path: the folder's path would be longer than 511 characters`.
 
 #### Since
 

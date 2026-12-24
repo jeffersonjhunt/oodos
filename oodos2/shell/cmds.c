@@ -158,9 +158,12 @@ static int c_cd(char *a)
     }
     if (proc_cwd(buf, SH_PATH, &n))
         buf[0] = 0;                         /* (none to go back to) */
-    if ((e = fs_chdir(path)) != 0)
-        say_err("CD", path, e);
-    else if (proc_cwd(ppath, PATH_BUF, &n) == E_BADARG) {
+    if ((e = fs_chdir(path)) != 0) {
+        if (e == E_BADNAME && !sh_folder(path))     /* (2.15, oodos issue 228) a folder there, past OODOS's 511 */
+            say_bad("CD: ", path, ": the folder's path would be longer than 511 characters");
+        else
+            say_err("CD", path, e);
+    } else if (proc_cwd(ppath, PATH_BUF, &n) == E_BADARG) {
         if (buf[0])                         /* (OODOS 2.15) a path past OODOS's 511: back where it was, and said */
             fs_chdir(buf);
         say_bad("CD: ", path, ": the folder's path would be longer than 511 characters");
