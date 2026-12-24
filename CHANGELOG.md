@@ -45,14 +45,14 @@ release in Gitea; the cards are on the assets site.
   can): `CD` refuses them, as before, now in the kernel too. At the prompt, `MKDIR` and `CD` say the folder's path would be longer
   than 511 characters. A change to what 2.0 froze, by the owner's decision
   ([docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)).
-- **EDIT and Basic in deep folders** (oodos#229): D-Flat's paths are as long as OODOS's, 511 characters (its
-  `MAXPATH` was 128), so EDIT and Basic work in any folder OODOS allows: their file dialogs go into it and list it, a
-  file is opened and saved there by its name, and Basic runs a program in its folder. A file whose whole path would
-  be longer than 511 characters is refused, `The path would be longer than 511 characters`, never cut short to name
-  another; so is a name typed in the dialog no longer cut to 31 characters. Before, in a folder deeper than 127
-  characters they lost the current folder. EDIT's data grows by 3,633 bytes (8,950 left in its bank); Basic keeps its
-  path buffers on the heap while it uses them, and its data grows by 1,514 bytes (1,612 left). OODOS is built with
-  oobasic at its current main (the pin, raised).
+- **EDIT and Basic in deep folders** (oodos#229): D-Flat's paths are as long as OODOS's, 511 characters (its `MAXPATH`
+  was 128), so EDIT and Basic work in any folder OODOS allows: their file dialogs go into it and list it, a file is
+  opened and saved there by its name, and Basic runs a program in its folder. A file whose whole path would be longer
+  than 511 characters is refused, `The path would be longer than 511 characters`, never cut short to name another, and
+  a name typed in the dialog is no longer cut to 31 characters; one chosen from its list may be as long as a name can
+  be (it stopped at 64). Before, in a folder deeper than 127 characters they lost the current folder. EDIT's data
+  grows by 3,634 bytes (8,949 left in its bank); Basic keeps its path buffers on the heap while it uses them, and its
+  data grows by 1,515 bytes (1,611 left). OODOS is built with oobasic at its current main (the pin, raised).
 - **EDIT finds its own bundle wherever it is run from** (oodos#213): EDIT keeps its settings (`Edit.cfg`,
   `OPTIONS.TXT`) and its help in its bundle, and finds the bundle by its own path now, as OODOS 2.14's `PROC_PATH`
   gives it. Before, it guessed: the current folder's `EDIT.APP`, else the system's. So the system's EDIT run by its

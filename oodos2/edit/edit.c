@@ -638,8 +638,8 @@ static void TooLong(char *name)
 {
     static char msg[180];
 
-    strcpy(msg, "The path would be longer than\n511 characters:\n");
-    strcat(msg, strlen(name) > 120 ? "(this file)" : name);
+    sprintf(msg, "The path would be longer than\n%u characters:\n%s",
+        MAXPATH - 1u, strlen(name) > 120 ? "(this file)" : name);
     ErrorMessage(msg);
 }
 #endif

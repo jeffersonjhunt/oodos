@@ -81,8 +81,9 @@ static void here(char *buf)
 
 /* direct.c's CreatePath: spath (if not NULL) the whole path fspec names, its folder made whole from the current one,
  * with fspec's name (or "*") if InclName; the current folder moved to fspec's folder if Change, else left. spath is
- * MAXPATH + 1 bytes; (OODOS 2.15, oodos#229) a whole path that would be longer than 511 characters, or a folder that
- * can't be said, gives "": the caller refuses it, never cut short. */
+ * MAXPATH + 1 bytes; (OODOS 2.15, oodos#229) "" if fspec's last name would take the whole path past 511 characters,
+ * or the current folder can't be said (here's ""): the caller refuses it, never cut short. A folder of fspec's that
+ * chdir can't go into isn't seen here: the path is then the current folder's (oodos issue 238). */
 void CreatePath(char *spath, char *fspec, int InclName, int Change)
 {
     static char dir[MAXPATH + 1];

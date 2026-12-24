@@ -62,7 +62,14 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
             int rtn = DefaultWndProc(wnd, msg, p1, p2);
             DBOX *db = wnd->extension;
             WINDOW cwnd = ControlWindow(db, ID_FILENAME);
+#ifdef OODOS2
+            /* (OODOS 2.15, oodos#229, R229-1) any name the lists give, up to
+               OODOS's 255 (fn below is FNLEN): one the field refused kept the
+               name before it, which OK then opened */
+            SendMessage(cwnd, SETTEXTLENGTH, FNLEN-1, 0);
+#else
             SendMessage(cwnd, SETTEXTLENGTH, 64, 0);
+#endif
             return rtn;
         }
         case INITIATE_DIALOG:
@@ -74,9 +81,9 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 				{
                     if ((int)p2 == 0)	{
 #ifdef OODOS2
-						/* (OODOS 2.15, oodos#229) the name typed (64 characters at
-						   most, the field's length), kept out of the stack; its last
-						   name taken whole, not cut to dir.h's MAXFILE */
+						/* (OODOS 2.15, oodos#229) the name typed or chosen (FNLEN - 1
+						   characters at most, the field's length), kept out of the
+						   stack; its last name taken whole, not cut to dir.h's MAXFILE */
 						static char fn[FNLEN];
 						const char *nm = fn, *cp;
                     	GetItemText(wnd, ID_FILENAME, fn, FNLEN-1);

@@ -1607,6 +1607,10 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     const std::string rel = at.substr(8);
     command(m, "ECHO Deep in the folders. > A.TXT");
     REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    // A copy of it by a name of 80 characters, longer than the dialog's field was (64).
+    const std::string longname = "Long_" + std::string(71, 'l') + ".TXT";
+    command(m, "COPY A.TXT " + longname);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
 
     // EDIT A.TXT: the file there, by its name.
     edit_up(m, "EDIT A.TXT", first, status, "Deep in the folders.");
@@ -1619,6 +1623,18 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     CHECK(m.find("..", lists) >= lists);
     m.key(U_ESC);
     REQUIRE(m.gone("Open File"));
+    // (R229-1) File, Open: A.TXT highlighted in the list of files, then the long name chosen from it (by its first
+    // letter, then Enter): that file opens, in a window of its own, not A.TXT again.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_O);
+    m.find("Open File");
+    m.alt(U_I);
+    m.type("a");
+    m.type("l");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Open File"));
+    REQUIRE(m.row_has(2, "Long_"));
     // A line typed; File, Save as, B.TXT: written there, beside A.TXT.
     m.with(U_LCTRL, U_END);
     m.type("\rSaved there.");
@@ -1632,8 +1648,10 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     m.alt(U_X);
     REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
 
-    // A folder of a 180-character name there (a path of 495): Save as a name of 21 there would be 517 characters.
-    const std::string big = "Big_" + std::string(176, 'b'), name21 = "C" + std::string(16, 'c') + ".TXT";
+    // (R229-4) A folder of a 180-character name there (a path of 495): Save as a name of 16 there would make 512
+    // characters, refused; one of 15 makes 511, written.
+    const std::string big = "Big_" + std::string(176, 'b'), name16 = "C" + std::string(11, 'c') + ".TXT",
+                      name15 = "D" + std::string(10, 'd') + ".TXT";
     command(m, "MKDIR " + big);
     REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
     command(m, "COPY A.TXT " + big);
@@ -1641,16 +1659,24 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     at += "/" + big;
     command(m, "CD " + big);
     REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
-    REQUIRE(at.size() + 1 + name21.size() > 511);
+    REQUIRE(at.size() + 1 + name16.size() == 512);
+    REQUIRE(at.size() + 1 + name15.size() == 511);
     edit_up(m, "EDIT A.TXT", first, status, "Deep in the folders.");
     m.alt(U_F);
     m.find("Save as");
     m.key(U_A);
     m.find("Save As", 3);
-    m.name(name21);
+    m.name(name16);
     m.find("The path would be longer than", 3);
     m.key(U_ENTER);
     REQUIRE(m.gone("The path would be longer than", 3));
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name(name15);
+    REQUIRE(m.gone("Save As", 3));
+    m.find(name15, 2);
     m.alt(U_X);
     REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
 
@@ -1658,9 +1684,9 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     const std::string bt(b.begin(), b.end());
     CHECK(bt.rfind("Deep in the folders.", 0) == 0);
     CHECK(bt.find("\nSaved there.\r\n") != std::string::npos);
-    CHECK(m.system_file(rel + "/" + big + "/" + name21).empty());
-    // Not cut short to its first characters (a name of 16 would just fit).
-    CHECK(m.system_file(rel + "/" + big + "/" + name21.substr(0, 511 - at.size() - 1)).empty());
+    CHECK(m.system_file(rel + "/" + big + "/" + name16).empty());
+    const std::vector<uint8_t> d = m.system_file(rel + "/" + big + "/" + name15);
+    CHECK(std::string(d.begin(), d.end()).rfind("Deep in the folders.", 0) == 0);
 }
 
 // Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
