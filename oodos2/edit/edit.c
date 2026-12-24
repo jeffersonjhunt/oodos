@@ -55,6 +55,9 @@ static int wndpos, /* LineStartsAt, StartLine, */ LineCtr, CharCtr;
 int classify_args(int, char *[], char *[], char *[]);
 static int MemoPadProc(WINDOW, MESSAGE, PARAM, PARAM);
 static void NewFile(WINDOW,char *);
+#ifdef OODOS2
+static void TooLong(char *);
+#endif
 static void SelectFile(WINDOW);
 static void PadWindow(WINDOW, char *);
 static void OpenPadWindow(WINDOW, char *,char *);
@@ -365,7 +368,10 @@ void main(int argc, char *argv[])
             /* (the OO-2's port) a new file by its whole path */
             static char path[MAXPATH+1];
             CreatePath(path, fileargs[index], TRUE, FALSE);
-            NewFile(wnd,path);
+            if (*path)
+                NewFile(wnd,path);
+            else
+                TooLong(fileargs[index]);
 #else
             NewFile(wnd,fileargs[index]);
 #endif
@@ -395,7 +401,10 @@ static void PadWindow(WINDOW wnd, char *FileName)
     static char path[MAXPATH+1];
 
     CreatePath(path, FileName, TRUE, FALSE);
-    OpenPadWindow(wnd, path, NULL);
+    if (*path)
+        OpenPadWindow(wnd, path, NULL);
+    else
+        TooLong(FileName);
 }
 #else
 static void PadWindow(WINDOW wnd, char *FileName)
@@ -621,11 +630,27 @@ static void NewFile(WINDOW wnd, char *FileName)
     OpenPadWindow(wnd, Untitled,FileName);
 }
 
+#ifdef OODOS2
+/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's
+   511 characters (or in a folder whose own path is): said, and not opened or
+   saved, never cut short to name another */
+static void TooLong(char *name)
+{
+    static char msg[180];
+
+    sprintf(msg, "The path would be longer than\n%u characters:\n%s",
+        MAXPATH - 1u, strlen(name) > 120 ? "(this file)" : name);
+    ErrorMessage(msg);
+}
+#endif
+
 /* --- The Open... command. Select a file  --- */
 #ifdef OODOS2
 /* (the OO-2's port) a name the dialogs gave made whole, the current folder's
-   (where the dialog left it): a window's file is kept by its whole path */
-static void WholePath(char *path, char *name)
+   (where the dialog left it): a window's file is kept by its whole path.
+   (OODOS 2.15, oodos#229) FALSE, and said, if that would be longer than 511
+   characters, or the current folder can't be said: never cut short. */
+static BOOL WholePath(char *path, char *name)
 {
     unsigned n;
 
@@ -633,8 +658,14 @@ static void WholePath(char *path, char *name)
         *path = '\0';
     n = strlen(path);
     if (n && path[n-1] != '/')
-        strcat(path, "/");
-    strncat(path, name, MAXPATH - strlen(path));
+        path[n++] = '/';
+    if (n == 0 || n + strlen(name) > MAXPATH - 1u)
+        {
+        TooLong(name);
+        return FALSE;
+        }
+    strcpy(path + n, name);
+    return TRUE;
 }
 #endif
 
@@ -643,7 +674,7 @@ static void SelectFile(WINDOW wnd)
 #ifdef OODOS2
     static char FileName[MAXPATH+1], name[256];
 
-    if (OpenFileDialogBox("*", name) && (WholePath(FileName, name), TRUE))
+    if (OpenFileDialogBox("*", name) && WholePath(FileName, name))
         {
 #else
     char FileName[64];
@@ -1258,7 +1289,8 @@ static void SaveFile(WINDOW wnd, int Saveas)
 
         if (SaveAsDialogBox("*", NULL, name))
             {
-            WholePath(FileName, name);
+            if (!WholePath(FileName, name))
+                return;
 #else
         char FileName[64];
 

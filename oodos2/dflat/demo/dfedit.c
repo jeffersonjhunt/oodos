@@ -81,7 +81,8 @@ static void entitle(void)
     SendMessage(editor, BORDER, 0, 0);
 }
 
-/* The dialog's name made whole: the current folder (where the dialog left it) and the name. */
+/* The dialog's name made whole: the current folder (where the dialog left it) and the name. (OODOS 2.15, oodos#229)
+ * "" if that would be longer than 511 characters: refused, never cut short. */
 static void whole(void)
 {
     unsigned n;
@@ -90,8 +91,11 @@ static void whole(void)
         *file = '\0';
     n = strlen(file);
     if (n && file[n - 1] != '/')
-        strcat(file, "/");
-    strncat(file, chosen, MAXPATH - strlen(file));
+        file[n++] = '/';
+    if (n == 0 || n + strlen(chosen) > MAXPATH - 1u)
+        *file = '\0';
+    else
+        strcpy(file + n, chosen);
 }
 
 static BOOL load(void)

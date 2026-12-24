@@ -1578,6 +1578,118 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     CHECK(std::string(got.begin(), got.end()) == "Made by EDIT.\r\n");
 }
 
+// (OODOS 2.15, oodos#229) D-Flat's paths are as long as OODOS's, 511 characters: EDIT in a folder deeper than 255
+// opens a file there by its name, lists the folder in its dialog and saves as another name there. To 2.14 (MAXPATH 128)
+// it lost the current folder there. A whole path that would pass 511 is refused with a message, never cut short.
+TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and_refuses_one_past_511)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    // SYSTEM:/T and five levels of 60-character names below it, each made and gone into: a path of 314 characters.
+    auto level = [](unsigned i) {
+        const std::string n = "Level" + std::to_string(i) + "_";
+        return n + std::string(60 - n.size(), 'x');
+    };
+    std::string at = "SYSTEM:/T";
+    command(m, "MKDIR T");
+    REQUIRE(prompt(m));
+    command(m, "CD T");
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    for (unsigned i = 1; i <= 5; ++i)
+    {
+        command(m, "MKDIR " + level(i));
+        REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+        at += "/" + level(i);
+        command(m, "CD " + level(i));
+        REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    }
+    REQUIRE(at.size() > 255);
+    const std::string rel = at.substr(8);
+    command(m, "ECHO Deep in the folders. > A.TXT");
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    // A copy of it by a name of 80 characters, longer than the dialog's field was (64).
+    const std::string longname = "Long_" + std::string(71, 'l') + ".TXT";
+    command(m, "COPY A.TXT " + longname);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+
+    // EDIT A.TXT: the file there, by its name.
+    edit_up(m, "EDIT A.TXT", first, status, "Deep in the folders.");
+    // File, Open: the dialog lists the folder's files (A.TXT) and its folder above (".."); Esc.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_O);
+    const unsigned top = m.find("Open File"), lists = m.find("Volumes:", top) + 1;
+    CHECK(m.find("A.TXT", lists) >= lists);
+    CHECK(m.find("..", lists) >= lists);
+    m.key(U_ESC);
+    REQUIRE(m.gone("Open File"));
+    // (R229-1) File, Open: A.TXT highlighted in the list of files, then the long name chosen from it (by its first
+    // letter, then Enter): that file opens, in a window of its own, not A.TXT again.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_O);
+    m.find("Open File");
+    m.alt(U_I);
+    m.type("a");
+    m.type("l");
+    m.key(U_ENTER);
+    REQUIRE(m.gone("Open File"));
+    // (The title as wide as the window: D-Flat's control box is written over its second character.)
+    REQUIRE(m.row_has(2, longname.substr(2, 40)));
+    // A line typed; File, Save as, B.TXT: written there, beside A.TXT.
+    m.with(U_LCTRL, U_END);
+    m.type("\rSaved there.");
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name("B.TXT");
+    REQUIRE(m.gone("Save As", 3));
+    m.find("B.TXT", 2);
+    m.alt(U_X);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+
+    // (R229-4) A folder of a 180-character name there (a path of 495): Save as a name of 16 there would make 512
+    // characters, refused; one of 15 makes 511, written.
+    const std::string big = "Big_" + std::string(176, 'b'), name16 = "C" + std::string(11, 'c') + ".TXT",
+                      name15 = "D" + std::string(10, 'd') + ".TXT";
+    command(m, "MKDIR " + big);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    command(m, "COPY A.TXT " + big);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    at += "/" + big;
+    command(m, "CD " + big);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+    REQUIRE(at.size() + 1 + name16.size() == 512);
+    REQUIRE(at.size() + 1 + name15.size() == 511);
+    edit_up(m, "EDIT A.TXT", first, status, "Deep in the folders.");
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name(name16);
+    m.find("The path would be longer than", 3);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("The path would be longer than", 3));
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name(name15);
+    REQUIRE(m.gone("Save As", 3));
+    m.find(name15, 2);
+    m.alt(U_X);
+    REQUIRE(!screen_prompt(m, 30000, at + "> ").empty());
+
+    const std::vector<uint8_t> b = m.system_file(rel + "/B.TXT");
+    const std::string bt(b.begin(), b.end());
+    CHECK(bt.rfind("Deep in the folders.", 0) == 0);
+    CHECK(bt.find("\nSaved there.\r\n") != std::string::npos);
+    CHECK(m.system_file(rel + "/" + big + "/" + name16).empty());
+    const std::vector<uint8_t> d = m.system_file(rel + "/" + big + "/" + name15);
+    CHECK(std::string(d.begin(), d.end()).rfind("Deep in the folders.", 0) == 0);
+}
+
 // Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
 // the "Tabs detected" question's No button), and the busy state left on after a load.
 TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_question)
