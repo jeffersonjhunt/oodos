@@ -2490,8 +2490,9 @@ TEST(a_path_that_would_pass_511_characters_is_refused_never_cut_short)
     const std::string dst = dig(m, top, 6), trap = name.substr(0, 511 - dst.size() - 1);
     REQUIRE((dst + "/" + name).substr(0, 511) == dst + "/" + trap);
     m.com1("ECHO trap > " + trap, dst + "> ");
-    // (oodos#228) A folder past 511 characters can't be made there: the kernel refuses it.
-    CHECK(has(m.com1("MKDIR " + level(7), dst + "> "), "MKDIR: " + level(7) + ": a name the rules refuse\r\n"));
+    // (oodos#228) A folder past 511 characters can't be made there: the kernel refuses it, and MKDIR says why.
+    CHECK(has(m.com1("MKDIR " + level(7), dst + "> "),
+              "MKDIR: " + level(7) + ": the folder's path would be longer than 511 characters\r\n"));
     // One made where it fits, its top then renamed to the long name, is past 511 (a rename doesn't walk what is in
     // the folder): CD refuses it and says why; the current folder stays.
     m.com1("CD /");
@@ -2545,8 +2546,20 @@ TEST(zip_and_unzip_keep_a_deep_name_of_accented_letters_and_one_of_511_character
     const std::string z = dig(m, "Z", 8), name21 = "F" + std::string(16, 'f') + ".TXT", rel21 = z.substr(8) + "/" + name21;
     REQUIRE(rel21.size() == 511);
     m.com1("ECHO z > " + name21, z + "> ");
-    m.com1("MKDIR D" + std::string(20, 'd'), z + "> ");
+    // (oodos#228) MKDIR won't make the folder there, past 511: it is made with the first level renamed short, which is
+    // then renamed back (a rename doesn't walk what is in the folder).
     m.com1("CD /");
+    m.com1("MOVE SYSTEM:/Z/" + level(1) + " SYSTEM:/Z/L");
+    std::string at = "SYSTEM:/Z/L";
+    m.com1("CD " + at, at + "> ");
+    for (unsigned i = 2; i <= 8; ++i)
+    {
+        at += "/" + level(i);
+        m.com1("CD " + level(i), at + "> ");
+    }
+    m.com1("MKDIR D" + std::string(20, 'd'), at + "> ");
+    m.com1("CD /");
+    m.com1("MOVE SYSTEM:/Z/L SYSTEM:/Z/" + level(1));
     o = m.com1("ZIP SYSTEM:/Z.ZIP Z");
     CHECK(has(o, rel21 + ": 3 bytes, "));
     CHECK(has(o, "ZIP: D" + std::string(20, 'd') + ": a name the rules refuse\r\n"));

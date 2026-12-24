@@ -43,8 +43,8 @@ release in Gitea; the cards are on the assets site.
   as a relative name from a deep current folder could make it; so does `FS_RENAME` for a folder whose own new path
   would be. Before, such a folder could be made and gone into, and then no path could name it. A folder renamed or
   moved isn't checked for the folders inside it, which may then pass 511 (as a volume mounted under a longer name
-  can): `CD` refuses them, as before, now in the kernel too. At the prompt, `MKDIR` says `a name the rules refuse`, and
-  `CD` says the folder's path would be longer than 511 characters. A change to what 2.0 froze, by the owner's decision
+  can): `CD` refuses them, as before, now in the kernel too. At the prompt, `MKDIR` and `CD` say the folder's path would be longer
+  than 511 characters. A change to what 2.0 froze, by the owner's decision
   ([docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)).
 - **EDIT finds its own bundle wherever it is run from** (oodos#213): EDIT keeps its settings (`Edit.cfg`,
   `OPTIONS.TXT`) and its help in its bundle, and finds the bundle by its own path now, as OODOS 2.14's `PROC_PATH`
