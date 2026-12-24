@@ -2493,6 +2493,13 @@ TEST(a_path_that_would_pass_511_characters_is_refused_never_cut_short)
     // (oodos#228) A folder past 511 characters can't be made there: the kernel refuses it, and MKDIR says why.
     CHECK(has(m.com1("MKDIR " + level(7), dst + "> "),
               "MKDIR: " + level(7) + ": the folder's path would be longer than 511 characters\r\n"));
+    // The same with a '/' after the name, and through a folder in front, from the folder above.
+    CHECK(has(m.com1("MKDIR " + level(7) + "/", dst + "> "),
+              "MKDIR: " + level(7) + "/: the folder's path would be longer than 511 characters\r\n"));
+    const std::string above = dst.substr(0, dst.size() - 1 - level(6).size());
+    m.com1("CD ..", above + "> ");
+    CHECK(has(m.com1("MKDIR " + level(6) + "/" + level(7), above + "> "),
+              "MKDIR: " + level(6) + "/" + level(7) + ": the folder's path would be longer than 511 characters\r\n"));
     // One made where it fits, its top then renamed to the long name, is past 511 (a rename doesn't walk what is in
     // the folder): CD refuses it and says why; the current folder stays.
     m.com1("CD /");

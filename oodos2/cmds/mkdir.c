@@ -5,6 +5,7 @@
 
 static char line[SH_LINE + 1];
 static char dir[SH_LINE + 1];
+static char name[SH_LINE + 1];           /* the path, its trailing '/'s taken off */
 static char cwd[SH_PATH];
 static struct fs_info fi;
 
@@ -13,18 +14,22 @@ static struct fs_info fi;
  * than 511 (or that folder's own path is). Found by going into that folder: MKDIR's current folder is its own. */
 static int too_long(const char *path)
 {
-    const char *leaf = path, *p;
+    const char *leaf, *p;
     unsigned n, len;
     unsigned e;
 
-    for (p = path; *p; p++)
+    scpy(name, path, sizeof name);
+    n = slen(name);
+    while (n > 1 && name[n - 1] == '/' && name[n - 2] != ':')
+        name[--n] = 0;                      /* "name/" as "name" (the kernel takes it so); "/" and "V:/" as they are */
+    for (leaf = p = name; *p; p++)
         if (*p == '/' || *p == ':')
             leaf = p + 1;
     if (!*leaf)
         return 0;
-    n = (unsigned)(leaf - path);
+    n = (unsigned)(leaf - name);
     if (n) {
-        memcpy(dir, path, n);
+        memcpy(dir, name, n);
         dir[n] = 0;
         if (n > 1 && dir[n - 1] == '/' && dir[n - 2] != ':')
             dir[n - 1] = 0;                 /* "a/b/" to "a/b"; "/" and "V:/" as they are */
