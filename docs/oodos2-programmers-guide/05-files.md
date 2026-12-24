@@ -77,6 +77,41 @@ A read moves at most 65,535 bytes a call, into a buffer that doesn't cross a ban
 A handle holds the entry itself, not its path: the file can be renamed or moved while it is open, and the handle
 goes on reading and writing it. An open file can't be deleted (`E_BUSY`).
 
+## How a read and a write move
+
+A file's bytes move by DMA, both ways, between the card and the program's buffer. Every one goes through OODOS's
+sector cache, which holds the card's sectors of 512 bytes, and two DMA channels carry it:
+
+- **Between the card and the cache:** channel 0. Sectors a read needs that aren't in the cache are read from the card
+  into it, several in one command; a write's sectors go out to the card the same way, later
+  ([below](#when-data-reaches-the-card)). While the card works, the call sleeps and other programs run.
+- **Between the cache and the program's buffer:** channel 3, memory to memory, a sector at a time. The CPU waits for
+  each copy but moves none of its bytes.
+
+**A sector in part is the exception.** Where a read or a write starts part way into one of the file's 512-byte
+sectors, or ends part way into one, OOFS takes that sector into a buffer of its own (by DMA, as above) and the CPU
+copies the bytes between that buffer and the program's; for a write the sector then goes back by DMA. That is two
+sectors a call at most, the first and the last, whatever the count: every whole sector between them moves by DMA. A
+CP/M volume does the same, except in an image whose sectors are skewed (`apple-do`), where the CPU copies every
+sector.
+
+What this means for a program:
+
+- **The buffer can be anywhere in the program's RAM:** its own segments or a [`MEM_ALLOC`](03-function-reference.md#os-0200)
+  block, all of it below `$F00000`, as long as it doesn't cross a bank. It needs no special memory.
+- **A big read is one call,** up to 65,535 bytes, and no loop of the program's moves its bytes.
+- **Whole sectors are the quickest:** a position and a count that are multiples of 512, into a buffer at an even
+  address. Channel 3 moves words when the buffer's address and the cache's are both even, and bytes when one is odd.
+
+Measured on the emulator (SDK 0.4.0's OODOS 2.14 card): a 65,024-byte `FS_READ` (127 whole sectors, into an even
+address) took 36 ms of the machine's time with its sectors coming from the card, and 32 ms with them in the cache;
+into an odd address, 47 ms. That is one build's measurement, not a promise.
+
+**To put a file straight onto a card,** don't read it into memory first: [`VID_FLOAD`](03-function-reference.md#os-100d)
+loads it into a surface ([chapter 8](08-video.md#loading-from-a-file)) and [`SND_FLOAD`](03-function-reference.md#os-1106)
+into one of the sound card's loads ([chapter 9](09-sound.md#loading-from-a-file)). OODOS reads it a piece at a time
+into a buffer of its own and moves each piece to the card by DMA, so the program needs no room for it.
+
 ## When data reaches the card
 
 Every write is in OODOS's sector cache when the call returns, and OOFS writes its own structures in transactions,

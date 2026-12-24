@@ -1654,7 +1654,8 @@ X `$0306`. A/Y a pointer to a block, `struct fs_rw`, 12 bytes:
 #### Exit
 
 Carry clear. A the bytes read: fewer than asked at the file's end, 0 there. The position moved on by as many. X not
-kept.
+kept. The bytes come by DMA, from the card through the sector cache into the buffer; the CPU copies only a sector the
+read starts or ends part way into ([chapter 5](05-files.md#how-a-read-and-a-write-move)).
 
 #### Errors
 
@@ -1687,7 +1688,9 @@ opened with `FSO_WRITE`.
 
 #### Exit
 
-Carry clear. A the bytes written, all of them. The position moved on by as many. X not kept.
+Carry clear. A the bytes written, all of them. The position moved on by as many. X not kept. The bytes go by DMA,
+from the buffer into the sector cache and from there to the card; the CPU copies only a sector the write starts or
+ends part way into ([chapter 5](05-files.md#how-a-read-and-a-write-move)).
 
 #### Errors
 
