@@ -706,6 +706,21 @@ as before; a terminal on COM1 shows a shell, as it always did, but its own. Why:
 two people, or a person and a script, use the machine at once, and the screen's full-screen programs no longer jumble
 COM1's text.
 
+**A folder's whole path stays within 511 characters, from 2.15** (the owner, 2026-12-23, oodos#228: the issue filed, its
+check recorded here as a change). A change to what 2.0 froze,
+[`FS_MKDIR`](oodos2-programmers-guide/03-function-reference.md#os-030d),
+[`FS_CHDIR`](oodos2-programmers-guide/03-function-reference.md#os-0310) and
+[`FS_RENAME`](oodos2-programmers-guide/03-function-reference.md#os-030f), chosen as an exception to "only grow" above:
+each now refuses what it used to accept. **What changed:** `FS_MKDIR` and `FS_CHDIR` return `E_BADNAME` for a folder
+whose whole path, `NAME:/a/b` as `PROC_CWD` says it, would be longer than 511 characters, OODOS's limit for a path
+(`OPB_PATH`); a relative path from a deep current folder could make one. `FS_RENAME` does the same for a folder whose
+own new path would be. To 2.14 such a folder was made, or became the current folder, and then no path could name it and
+`PROC_CWD` was `E_BADARG` there. **What didn't:** `E_BADNAME`'s number and meaning (a name or path the rules refuse);
+every path of 511 or less; a file's path, made by `FS_OPEN` or `FS_RENAME`, which isn't checked; and the folders inside
+a folder renamed or moved, or on a volume mounted under a longer name, which aren't walked for their paths and may pass
+511, reached only by relative paths, as before. Why: a folder that no path can name can't be gone back to, listed by its
+path, or said by `PROC_CWD`, and the commands had each to guard against it.
+
 ## (d) Deferred and dropped ##
 
 **Deferred** means after 2.0, as an addition under (c); **dropped** means not planned, with why. One list, by
