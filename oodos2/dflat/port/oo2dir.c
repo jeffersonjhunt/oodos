@@ -12,8 +12,8 @@
 #include "dflat.h"
 #include "os.h"
 
-static char path[MAXPATH + 1];
-static char cwd[MAXPATH + 1];
+static char path[MAXPATH + 2];         /* (here's: the current folder, 511 at most, its '/' and the 0) */
+static char cwd[MAXPATH + 2];
 static struct fs_info info;             /* 340 bytes: not on the stack */
 static struct fs_volinfo vol;
 
@@ -66,7 +66,8 @@ void fnmerge(char *p, const char *drive, const char *dir, const char *name, cons
         strcat(p, ext);
 }
 
-/* The current volume and folder ("" with none), the folder ended by '/'. */
+/* The current volume and folder ("" with none, or (oodos#229) one whose path is past 511, a folder above it renamed
+ * longer), the folder ended by '/', into buf: MAXPATH + 1 bytes or more, for 511 characters, the '/' and the 0. */
 static void here(char *buf)
 {
     unsigned n;
@@ -74,12 +75,14 @@ static void here(char *buf)
     if (getcwd(buf, MAXPATH) == NULL)
         *buf = '\0';
     n = strlen(buf);
-    if (n && buf[n - 1] != '/' && n < MAXPATH)
+    if (n && buf[n - 1] != '/')
         strcat(buf, "/");
 }
 
 /* direct.c's CreatePath: spath (if not NULL) the whole path fspec names, its folder made whole from the current one,
- * with fspec's name (or "*") if InclName; the current folder moved to fspec's folder if Change, else left. */
+ * with fspec's name (or "*") if InclName; the current folder moved to fspec's folder if Change, else left. spath is
+ * MAXPATH + 1 bytes; (OODOS 2.15, oodos#229) a whole path that would be longer than 511 characters, or a folder that
+ * can't be said, gives "": the caller refuses it, never cut short. */
 void CreatePath(char *spath, char *fspec, int InclName, int Change)
 {
     static char dir[MAXPATH + 1];
@@ -101,8 +104,13 @@ void CreatePath(char *spath, char *fspec, int InclName, int Change)
     }
     if (spath != NULL) {
         here(spath);
-        if (InclName)
-            strcat(spath, *nm ? nm : "*");
+        if (*spath && InclName) {
+            const char *t = *nm ? nm : "*";
+            if (strlen(spath) + strlen(t) > MAXPATH - 1u)
+                *spath = '\0';                 /* past 511: refused */
+            else
+                strcat(spath, t);
+        }
     }
     if (!Change && *cwd)
         chdir(cwd);

@@ -31,10 +31,13 @@
 #define max(a,b)     (((a) > (b)) ? (a) : (b))
 #endif
 
-/* ---- dir.h's sizes (an OODOS path is longer than a DOS one: OODOS's own limit is os.h's) ---- */
-#define MAXPATH      128
+/* ---- dir.h's sizes (an OODOS path is longer than a DOS one) ---- */
+/* (OODOS 2.15, oodos#229) a path as OODOS takes one: 511 characters at most (FS_OPEN's OPB_PATH), so a buffer of
+   MAXPATH + 1 holds any; a path that would be longer is refused (oo2dir.c's CreatePath gives ""), never cut short.
+   To 2.14 MAXPATH was 128, and EDIT and Basic lost the current folder in a deeper one. */
+#define MAXPATH      512
 #define MAXDRIVE     33              /* a volume's name, 31 at most, its ':' and the 0 */
-#define MAXDIR       128
+#define MAXDIR       512
 #define MAXFILE      32
 #define MAXEXT       16
 /* (OODOS 2.15, oodos#213) a path built beside a program's own file: argv[0], PROC_PATH's answer, is at most 511

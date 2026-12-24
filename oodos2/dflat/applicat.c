@@ -56,7 +56,11 @@ static char *Menus[9] = {
 };
 #endif
 
+#ifdef OODOS2
+static char Cwd[MAXPATH + 1];   /* (OODOS 2.15, oodos#229) the folder to go back to: up to 511 characters */
+#else
 static char Cwd[65];
+#endif
 
 char **Argv;
 
@@ -66,7 +70,12 @@ static int CreateWindowMsg(WINDOW wnd)
     int rtn;
 	ApplicationWindow = wnd;
     ScreenHeight = SCREENHEIGHT;
+#ifdef OODOS2
+	if (getcwd(Cwd, sizeof Cwd) == NULL)
+		*Cwd = '\0';
+#else
 	getcwd(Cwd, 64);
+#endif
 #ifdef OODOS2
     /* (the OO-2's port) the Display dialog is laid out for the OO-2 already
        (dialogs.c): nothing to take out of it */
@@ -398,7 +407,8 @@ static int CloseWindowMsg(WINDOW wnd)
 	ApplicationWindow = NULL;
 #ifdef OODOS2
 	/* (the OO-2's port) an OODOS path names its volume: no drive letter */
-	chdir(Cwd);
+	if (*Cwd)
+		chdir(Cwd);
 #else
 	setdisk(toupper(*Cwd) - 'A');
 	chdir(Cwd+2);

@@ -73,6 +73,18 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
                 case ID_OK:
 				{
                     if ((int)p2 == 0)	{
+#ifdef OODOS2
+						/* (OODOS 2.15, oodos#229) the name typed (64 characters at
+						   most, the field's length), kept out of the stack; its last
+						   name taken whole, not cut to dir.h's MAXFILE */
+						static char fn[FNLEN];
+						const char *nm = fn, *cp;
+                    	GetItemText(wnd, ID_FILENAME, fn, FNLEN-1);
+						for (cp = fn; *cp; cp++)
+							if (*cp == '/' || *cp == ':')
+								nm = cp + 1;
+						strcpy(FileName, nm);
+#else
 						char fn[MAXPATH+1];
 						char nm[MAXFILE];
 						char ext[MAXEXT];
@@ -80,6 +92,7 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 						fnsplit(fn, NULL, NULL, nm, ext);
 						strcpy(FileName, nm);
 						strcat(FileName, ext);
+#endif
 						CreatePath(NULL, fn, FALSE, TRUE);
 #ifdef OODOS2
 						/* (the OO-2's port) a folder's name: into it */
