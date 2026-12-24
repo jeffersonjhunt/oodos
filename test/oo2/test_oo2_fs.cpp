@@ -466,9 +466,9 @@ TEST(a_folder_whose_whole_path_would_pass_511_characters_is_refused_by_mkdir_cd_
     };
     const std::string gone = after("cd " + a + ": e=0"), kept = after("cd " + a + ": " + e(E_BADNAME));
     CHECK(gone.rfind("info .: e=0 ", 0) == 0);
-    CHECK(has(gone, "name=" + a));
+    CHECK(has(gone + "\n", "name=" + a));
     CHECK(kept.rfind("info .: e=0 ", 0) == 0);
-    CHECK(has(kept, "name=" + last));
+    CHECK(has(kept + "\n", "name=" + last));
     CHECK(has(log, "mv WORK:/R " + c + ": " + e(E_BADNAME)));
     CHECK(has(log, "mv WORK:/R " + c2 + ": e=0"));
     CHECK(has(log, "mv WORK:/F.TXT " + f + ": e=0"));
