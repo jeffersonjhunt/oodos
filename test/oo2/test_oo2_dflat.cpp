@@ -1728,6 +1728,10 @@ TEST(edit_says_a_folder_that_cant_be_found_in_its_dialogs_and_from_its_command_l
     refused("Save As", "Nosuch/Gone_B.TXT");
     m.key(U_ESC);
     REQUIRE(m.gone("Save As", 3));
+    // EDIT's own box for a Save As cancelled (oodos issue 240, to go): OK.
+    m.find("No name given - not saved.", 3);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No name given - not saved.", 3));
     CHECK(m.row_has(2, "hello.txt"));
     m.alt(U_X);
     REQUIRE(prompt(m));
