@@ -1728,10 +1728,6 @@ TEST(edit_says_a_folder_that_cant_be_found_in_its_dialogs_and_from_its_command_l
     refused("Save As", "Nosuch/Gone_B.TXT");
     m.key(U_ESC);
     REQUIRE(m.gone("Save As", 3));
-    // EDIT's own box for a Save As cancelled (oodos issue 240, to go): OK.
-    m.find("No name given - not saved.", 3);
-    m.key(U_ENTER);
-    REQUIRE(m.gone("No name given - not saved.", 3));
     CHECK(m.row_has(2, "hello.txt"));
     m.alt(U_X);
     REQUIRE(prompt(m));
@@ -1751,6 +1747,46 @@ TEST(edit_says_a_folder_that_cant_be_found_in_its_dialogs_and_from_its_command_l
         CHECK(m.system_file(n).empty());
         CHECK(m.system_file(std::string("Docs/") + n).empty());
     }
+}
+
+// (OODOS 2.15, oodos#240) Save As cancelled (Esc) goes back to the document quietly: no box ("No name given - not
+// saved." was one, and took the next key), the name as it was, the next key the document's. So for Save (Ctrl+S) of an
+// untitled document, whose Save As is cancelled.
+TEST(edit_goes_back_to_the_document_quietly_when_save_as_is_cancelled)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // File, Save as; Esc: hello.txt's still, and End goes to its line's end (column 21).
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save As", 3));
+    CHECK(m.row_has(2, "hello.txt"));
+    m.key(U_END);
+    CHECK(m.row_has(status, "Col:  21"));
+    // File, New, a line typed; Ctrl+S, its Save As; Esc: Untitled still, and Home goes to the line's start.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_N);
+    m.find("Untitled", 2);
+    m.type("Not kept.");
+    m.with(U_LCTRL, U_S);
+    m.find("Save As", 3);
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save As", 3));
+    CHECK(m.row_has(2, "Untitled"));
+    m.key(U_HOME);
+    CHECK(m.row_has(status, "Col:   1"));
+    CHECK(m.row_has(first, "Not kept."));
+    // Alt+X: the question for Untitled (hello.txt unchanged); No: EDIT ends.
+    m.alt(U_X);
+    m.find("has not been saved yet");
+    m.key(U_N);
+    REQUIRE(prompt(m));
+    CHECK(m.card().handles() == m.kernel_handles);
 }
 
 // Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
