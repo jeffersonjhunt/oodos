@@ -32,6 +32,7 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
   setup.roles: coordinated
   setup.hub: oocs
   setup.model: none
+  setup.accepted: 2026-12-25
   <!-- sdlc:end -->
 
   `setup.hub: oocs`: what OOCS is, how its work reaches the owner and what it uses of the machine are in the
