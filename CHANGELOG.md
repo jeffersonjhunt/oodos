@@ -45,6 +45,9 @@ release in Gitea; the cards are on the assets site.
   can): `CD` refuses them, as before, now in the kernel too. At the prompt, `MKDIR` and `CD` say the folder's path would be longer
   than 511 characters. A change to what 2.0 froze, by the owner's decision
   ([docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)).
+- **EDIT's Save As cancelled is quiet** (oodos#240): Esc or Cancel in Save As goes back to the document as it was, its
+  name unchanged and nothing written, with no box; so does Save of an untitled document whose Save As is cancelled.
+  Before, EDIT said `No name given - not saved.`, and that box took the next key.
 - **A folder that isn't there is said** (oodos#238): a name whose folder can't be found, or is a file, was taken as a
   name in the current folder, so EDIT's Save As wrote `Nosuch/B.TXT` as `B.TXT` where it was, with no message. Now
   D-Flat's file dialogs say `That folder can't be found:` and the folder as typed, and stay open with the name in

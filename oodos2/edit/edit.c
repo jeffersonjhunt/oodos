@@ -1309,8 +1309,14 @@ static void SaveFile(WINDOW wnd, int Saveas)
             }
         else
             {
+#ifdef OODOS2
+            /* (OODOS 2.15, oodos#240) cancelled: back to the document as it
+               was, quietly; the user chose it, and a box ate the next key */
+            return;
+#else
             ErrorMessage("No name given - not saved.");
             return; /* abort if no name provided by user */
+#endif
             }
         }
 
