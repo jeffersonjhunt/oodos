@@ -366,12 +366,14 @@ void main(int argc, char *argv[])
             {
 #ifdef OODOS2
             /* (the OO-2's port) a new file by its whole path */
+            /* (OODOS 2.15, oodos#238) a folder of it that isn't there
+               (or is a file) said, as past 511 is, and no window opened */
             static char path[MAXPATH+1];
-            CreatePath(path, fileargs[index], TRUE, FALSE);
-            if (*path)
+            int why = CreatePath(path, fileargs[index], TRUE, FALSE);
+            if (!why)
                 NewFile(wnd,path);
             else
-                TooLong(fileargs[index]);
+                dfp_pathsaid(why, fileargs[index]);
 #else
             NewFile(wnd,fileargs[index]);
 #endif
@@ -400,11 +402,12 @@ static void PadWindow(WINDOW wnd, char *FileName)
 {
     static char path[MAXPATH+1];
 
-    CreatePath(path, FileName, TRUE, FALSE);
-    if (*path)
+    int why = CreatePath(path, FileName, TRUE, FALSE);
+
+    if (!why)
         OpenPadWindow(wnd, path, NULL);
     else
-        TooLong(FileName);
+        dfp_pathsaid(why, FileName);    /* (oodos#238) */
 }
 #else
 static void PadWindow(WINDOW wnd, char *FileName)
@@ -636,11 +639,7 @@ static void NewFile(WINDOW wnd, char *FileName)
    saved, never cut short to name another */
 static void TooLong(char *name)
 {
-    static char msg[180];
-
-    sprintf(msg, "The path would be longer than\n%u characters:\n%s",
-        MAXPATH - 1u, strlen(name) > 120 ? "(this file)" : name);
-    ErrorMessage(msg);
+    dfp_pathsaid(CP_TOOLONG, name);     /* (oodos#238) D-Flat's port says it, as its dialog does */
 }
 #endif
 

@@ -81,17 +81,19 @@ static void here(char *buf)
 
 /* direct.c's CreatePath: spath (if not NULL) the whole path fspec names, its folder made whole from the current one,
  * with fspec's name (or "*") if InclName; the current folder moved to fspec's folder if Change, else left. spath is
- * MAXPATH + 1 bytes; (OODOS 2.15, oodos#229) "" if fspec's last name would take the whole path past 511 characters,
- * or the current folder can't be said (here's ""): the caller refuses it, never cut short. A folder of fspec's that
- * chdir can't go into isn't seen here: the path is then the current folder's (oodos issue 238). */
-void CreatePath(char *spath, char *fspec, int InclName, int Change)
+ * MAXPATH + 1 bytes. 0, or (OODOS 2.15) why not, spath then "", the caller refusing it, never cut short:
+ * - CP_TOOLONG (oodos#229): fspec's last name would take the whole path past 511 characters, or the current folder
+ *   can't be said (here's ""), or (oodos#238) fspec's folder is there but going into it would pass 511;
+ * - CP_NOFOLDER (oodos#238): fspec's folder can't be gone into, not there or a file. The current folder stays where
+ *   it was, Change or not: the name isn't taken as the current folder's. */
+int CreatePath(char *spath, char *fspec, int InclName, int Change)
 {
     static char dir[MAXPATH + 1];
     const char *nm;
-    unsigned n;
+    unsigned n, e;
+    int why = 0;
 
-    if (!Change)
-        here(cwd);
+    here(cwd);                                 /* (oodos#238: kept, Change or not, for the length below) */
     nm = strrchr(fspec, '/');
     if (nm == NULL)
         nm = strchr(fspec, ':');
@@ -101,20 +103,57 @@ void CreatePath(char *spath, char *fspec, int InclName, int Change)
         put(dir, fspec, n, sizeof dir);
         if (n > 1 && dir[n - 1] == '/' && dir[n - 2] != ':')
             dir[n - 1] = '\0';                  /* "a/b/" to "a/b"; "/" and "V:/" as they are */
-        chdir(dir);
+        if ((e = fs_chdir(dir)) != 0) {
+            /* E_BADNAME for a folder whose whole path would pass 511 (oodos#228): the current one's and dir's
+               lengths together (an upper bound) tell it from a name OODOS's rules refuse, which is "not there" */
+            why = e == E_BADNAME && (strchr(dir, ':') ? 0u : strlen(cwd)) + strlen(dir) > MAXPATH - 1u
+                ? CP_TOOLONG : CP_NOFOLDER;
+            if (spath != NULL)
+                *spath = '\0';
+            return why;                        /* nothing moved: the current folder is where it was */
+        }
     }
     if (spath != NULL) {
         here(spath);
-        if (*spath && InclName) {
+        if (!*spath)
+            why = CP_TOOLONG;
+        else if (InclName) {
             const char *t = *nm ? nm : "*";
-            if (strlen(spath) + strlen(t) > MAXPATH - 1u)
+            if (strlen(spath) + strlen(t) > MAXPATH - 1u) {
                 *spath = '\0';                 /* past 511: refused */
-            else
+                why = CP_TOOLONG;
+            } else
                 strcat(spath, t);
         }
     }
     if (!Change && *cwd)
         chdir(cwd);
+    return why;
+}
+
+/* (OODOS 2.15, oodos#238) CreatePath's why for name, as typed, said in an error box: the folder, the name up to its
+ * last '/' or ':' (the '/' left off but a root's), or the path past 511 characters. Past 120 characters the box says
+ * "(this folder)" or "(this file)" for it. */
+void dfp_pathsaid(int why, const char *name)
+{
+    static char msg[180];
+    const char *e = strrchr(name, '/'), *c = strchr(name, ':');
+    unsigned n;
+
+    if (why == CP_NOFOLDER) {
+        if (e == NULL)
+            n = c ? (unsigned)(c + 1 - name) : (unsigned)strlen(name);
+        else
+            n = (unsigned)(e - name) + (e == name || e[-1] == ':' ? 1u : 0u);
+        strcpy(msg, "That folder can't be found:\n");
+        if (n > 120)
+            strcat(msg, "(this folder)");
+        else
+            strncat(msg, name, n);
+    } else
+        sprintf(msg, "The path would be longer than\n%u characters:\n%s", MAXPATH - 1u,
+                strlen(name) > 120 ? "(this file)" : name);
+    ErrorMessage(msg);
 }
 
 /* ---- the lists ---- */
