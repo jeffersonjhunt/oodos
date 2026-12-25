@@ -21,14 +21,21 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
 ## How work is run
 
 - This repository follows the rules across the OOCS repositories in the oocs repository's `AGENTS.md`, and the
-  **sdlc skill** (code-monkeys, 1.4.1 or later) with these settings:
+  **sdlc skill** (code-monkeys, 1.6.0 or later) with these settings:
 
   <!-- sdlc:begin -->
   tracker: gitea
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
+  skill.min_version: 1.6.0
+  setup.roles: coordinated
+  setup.hub: oocs
+  setup.model: none
   <!-- sdlc:end -->
+
+  `setup.hub: oocs`: what OOCS is, how its work reaches the owner and what it uses of the machine are in the
+  oocs repository's `AGENTS.md`, and are not repeated here.
 
 - **Work is tracked on the OOCS project board in Gitea:** each piece of work is an issue in the repository whose
   code it changes, a long design is a page in the oocs wiki, and the owner's decisions are quoted on the issue.
@@ -271,6 +278,9 @@ The owner's rule: the testing effort is what limits how fast work moves, so size
 - **While building:** only the suites the change touches, run by name (`ctest -R`; `OODOS_CASE` picks one case).
 - **A branch, once, at its end:** `tools/check.sh changed`. Not per commit, and not again after a merge of main unless
   what landed chooses the same suites, or a conflict was settled by hand in code.
+- **What the gate takes today:** `tools/check.sh changed` took 9 minutes at the median of its 12 recent passing runs
+  in the gate logs on 2026-12-25 (under 1 to 34, lock waits included), and oobasic's `make test-oo2` beside it 9 more.
+  Reported, not pinned. The release check has not been measured.
 - **A release:** `tools/check.sh`, everything.
 - **Main after a merge:** nothing, if the branch's check ran on that main.
 - **Content** (a doc line, a demo, a plan): the docs check (`make -C docs check`), or nothing. No check.sh.
