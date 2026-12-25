@@ -100,7 +100,23 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 						strcpy(FileName, nm);
 						strcat(FileName, ext);
 #endif
+#ifdef OODOS2
+						/* (OODOS 2.15, oodos#238) a folder of the name's that can't
+						   be gone into, or would pass 511: said, and the dialog
+						   stays, the name typed in its field, which has the focus;
+						   the name isn't taken alone, as the current folder's */
+						{
+							int why = CreatePath(NULL, fn, FALSE, TRUE);
+							if (why)	{
+								DBOX *db = wnd->extension;
+								dfp_pathsaid(why, fn);
+								SendMessage(ControlWindow(db, ID_FILENAME), SETFOCUS, TRUE, 0);
+								return TRUE;
+							}
+						}
+#else
 						CreatePath(NULL, fn, FALSE, TRUE);
+#endif
 #ifdef OODOS2
 						/* (the OO-2's port) a folder's name: into it */
 						if (*FileName && dfp_isfolder(FileName))	{

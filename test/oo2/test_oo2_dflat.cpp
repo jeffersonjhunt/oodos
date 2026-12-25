@@ -1690,6 +1690,69 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     CHECK(std::string(d.begin(), d.end()).rfind("Deep in the folders.", 0) == 0);
 }
 
+// (OODOS 2.15, oodos#238) A name whose folder isn't there: refused and said ("That folder can't be found:", the folder
+// as typed), never taken as the current folder's name. In EDIT's Open and Save As dialogs, which stay open with the
+// name in their field; and from EDIT's command line, which opens no window for it. No file is written, there or here.
+TEST(edit_says_a_folder_that_cant_be_found_in_its_dialogs_and_from_its_command_line_and_writes_nothing)
+{
+    Demo m;
+    unsigned first = 0, status = 0;
+    edit_up(m, "EDIT Docs/hello.txt", first, status, "Hello from the OO-2.");
+    // The box over a dialog: its message, the folder on its next row; OK (Enter), and the dialog still there, the
+    // name typed still in its field.
+    const auto refused = [&](const char *dialog, const std::string &typed) {
+        const unsigned y = m.find("That folder can't be found:", 3);
+        CHECK(m.row_has(y + 1, "Nosuch"));
+        m.key(U_ENTER);
+        REQUIRE(m.gone("That folder can't be found:", 3));
+        const unsigned top = m.find(dialog, 3);
+        CHECK(m.row_has(m.find("Filename:", top), typed));
+    };
+
+    // File, Open: Nosuch/Gone_A.TXT.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_O);
+    m.find("Open File");
+    m.name("Nosuch/Gone_A.TXT");
+    refused("Open File", "Nosuch/Gone_A.TXT");
+    m.key(U_ESC);
+    REQUIRE(m.gone("Open File"));
+    CHECK(m.row_has(2, "hello.txt"));
+    // File, Save as: Nosuch/Gone_B.TXT.
+    m.alt(U_F);
+    m.find("Save as");
+    m.key(U_A);
+    m.find("Save As", 3);
+    m.name("Nosuch/Gone_B.TXT");
+    refused("Save As", "Nosuch/Gone_B.TXT");
+    m.key(U_ESC);
+    REQUIRE(m.gone("Save As", 3));
+    // EDIT's own box for a Save As cancelled (oodos issue 240, to go): OK.
+    m.find("No name given - not saved.", 3);
+    m.key(U_ENTER);
+    REQUIRE(m.gone("No name given - not saved.", 3));
+    CHECK(m.row_has(2, "hello.txt"));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+
+    // EDIT Nosuch/Gone_C.TXT: said as EDIT starts; OK, and no window for it.
+    m.start_shown("EDIT Nosuch/Gone_C.TXT");
+    const unsigned y = m.find("That folder can't be found:", 3);
+    CHECK(m.row_has(y + 1, "Nosuch"));
+    m.key(U_ENTER);
+    REQUIRE(m.gone("That folder can't be found:", 3));
+    CHECK(m.gone("Gone_C.TXT"));
+    m.alt(U_X);
+    REQUIRE(prompt(m));
+
+    for (const char *n : {"Gone_A.TXT", "Gone_B.TXT", "Gone_C.TXT"})
+    {
+        CHECK(m.system_file(n).empty());
+        CHECK(m.system_file(std::string("Docs/") + n).empty());
+    }
+}
+
 // Guards D-Flat's watch box drawn over a dialog (it wrote its turning hand straight to the screen each clock tick, over
 // the "Tabs detected" question's No button), and the busy state left on after a load.
 TEST(edit_is_busy_with_an_hourglass_and_says_loading_and_draws_nothing_over_its_question)

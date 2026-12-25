@@ -45,6 +45,13 @@ release in Gitea; the cards are on the assets site.
   can): `CD` refuses them, as before, now in the kernel too. At the prompt, `MKDIR` and `CD` say the folder's path would be longer
   than 511 characters. A change to what 2.0 froze, by the owner's decision
   ([docs/oodos2-freeze.md](docs/oodos2-freeze.md#deprecations)).
+- **A folder that isn't there is said** (oodos#238): a name whose folder can't be found, or is a file, was taken as a
+  name in the current folder, so EDIT's Save As wrote `Nosuch/B.TXT` as `B.TXT` where it was, with no message. Now
+  D-Flat's file dialogs say `That folder can't be found:` and the folder as typed, and stay open with the name in
+  their field; `EDIT Nosuch/A.TXT` says it as EDIT starts and opens no window for it; and `BASIC Nosuch/A.BAS` says it
+  in place of `That file can't be opened`. Nothing is written. A folder there whose path would pass 511 characters is
+  said as such (`The path would be longer than 511 characters`). EDIT's data grows by 58 bytes (8,891 left in its
+  bank), Basic's by 298 (1,313 left).
 - **EDIT and Basic in deep folders** (oodos#229): D-Flat's paths are as long as OODOS's, 511 characters (its `MAXPATH`
   was 128), so EDIT and Basic work in any folder OODOS allows: their file dialogs go into it and list it, a file is
   opened and saved there by its name, and Basic runs a program in its folder. A file whose whole path would be longer
