@@ -51,7 +51,7 @@ release in Gitea; the cards are on the assets site.
   their field; `EDIT Nosuch/A.TXT` says it as EDIT starts and opens no window for it; and `BASIC Nosuch/A.BAS` says it
   in place of `That file can't be opened`. Nothing is written. A folder there whose path would pass 511 characters is
   said as such (`The path would be longer than 511 characters`). EDIT's data grows by 58 bytes (8,891 left in its
-  bank), Basic's by 298 (1,313 left).
+  bank), Basic's by 58 (1,553 left).
 - **EDIT and Basic in deep folders** (oodos#229): D-Flat's paths are as long as OODOS's, 511 characters (its `MAXPATH`
   was 128), so EDIT and Basic work in any folder OODOS allows: their file dialogs go into it and list it, a file is
   opened and saved there by its name, and Basic runs a program in its folder. A file whose whole path would be longer
