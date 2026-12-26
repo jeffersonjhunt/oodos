@@ -6,6 +6,7 @@
  *
  * The cases: the banner's memory, time-base and process lines, and the record and handler table behind them; the
  * tick's count and the millisecond mirror against the machine's own clock, and ^T's status line agreeing; a
+ * (oodos issue 251) the kernel's time from the bridge's latched MS0-MS3 on the north bridge's revision 6; a
  * spurious IRQ counted while the tick has its handler; an IRQ from a card no driver claimed (the VIA's timer 1,
  * turned on behind the kernel's back) counted, its card silenced and said, the kernel carrying on; and a card the
  * kernel can't silence (ID 4's poll line stuck low, a fault a real board can have) reported and the machine halted.
@@ -20,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 
 using namespace oodos_rig;
@@ -190,6 +192,63 @@ TEST(the_tick_and_the_mirror_keep_the_machines_time)
     CHECK(dsm >= 500);
     CHECK(std::abs(dst - dsm / TICK_MS) <= 1.0);
     CHECK(a.irqs == "IRQs: 0 spurious, 0 unclaimed\r\n");
+}
+
+/// (oodos issue 251) The kit's machine file with its north bridge revision 6, the dual-816 card's (`rev=6` on its
+/// `northbridge` line), written to the scratch folder: its path, or "" if the kit's file hasn't one such line.
+static std::string rev6_machine()
+{
+    const std::string out = std::string(OODOS_SCRATCH) + "/nbrev6.machine";
+    std::ifstream in(std::string(OODOS_OO2_KIT) + "/oo-2.machine");
+    std::ofstream o(out);
+    unsigned changed = 0;
+    for (std::string line; std::getline(in, line);)
+    {
+        if (line.rfind("northbridge ", 0) == 0)
+        {
+            const size_t at = line.find(" oo2");
+            if (at == std::string::npos || line.find(" rev=") != std::string::npos)
+                return "";
+            line.insert(at + 4, " rev=6");
+            ++changed;
+        }
+        o << line << '\n';
+    }
+    return changed == 1 && o.good() ? out : "";
+}
+
+// (oodos issue 251) On the north bridge's revision 6 the kernel's time is the bridge's own MS0-MS3, not channel 7's
+// mirror, and one read is one moment's even across a carry into the high word: MS0's read latches MS1-MS3. The count
+// is put just below the carry as k_ms_read starts, then, once MS0 has been read, moved past the next carry into the
+// high word; what k_ms_read returns must be the count as MS0 was read. Fails if: the kernel takes the mirror on
+// revision 6 (t_flags' bit 6 clear, or k_ms_read never reaching its bridge path); or it reads MS1-MS3 live, not as
+// latched, so the carry tears the value.
+TEST(ms_read_rev6_latched)
+{
+    Boot m;
+    const std::string machine = rev6_machine();
+    REQUIRE(!machine.empty());
+    REQUIRE(m.rig.load(machine, std::string(OODOS_OO2_KIT) + "/bios.rom",
+                       std::string(OODOS_OO2_KIT) + "/bios.rom.lbl"));
+    REQUIRE(m.rig.insert_sd(read_file(CARD)));
+    REQUIRE(m.rig.add_labels(LABELS));
+    REQUIRE(m.until(IDLE));
+    CHECK(m.rig.peek_physical(label(m, "t_flags")) & 0x40); // revision 6 seen: the bridge's count, not the mirror
+    auto *b = m.rig.session().machine().find<ooe::emu::Oo2Bridge>();
+    REQUIRE(b != nullptr);
+
+    REQUIRE(m.rig.break_at_long("k_ms_read", ms(1000)));
+    const uint16_t s = m.rig.regs816().s;
+    b->clock().set_ms(0x0000FFFF); // a millisecond below the carry into the high word
+    // The same call (its PHP the one byte on the stack), at its bridge path, MS0 read.
+    REQUIRE(m.rig.break_at_long("k_ms_latched", ms(1), [&](const Rig &r) { return r.regs816().s == s - 1; }));
+    b->clock().catch_up();
+    const uint32_t at = b->clock().ms(); // the count as MS0 was read, or a millisecond on
+    b->clock().set_ms((at & 0xFFFF0000u) + 0x10000u + 0x10u); // past the next carry before MS1-MS3 are read
+    REQUIRE(m.rig.break_at_long("k_ms_got", ms(1)));
+    const uint32_t got = m.rig.regs816().x | uint32_t{m.rig.regs816().y} << 16;
+    std::printf("  the count %08X as MS0 was read, moved to %08X; k_ms_read gave %08X\n", at, b->clock().ms(), got);
+    CHECK((got == at || got + 1 == at));
 }
 
 // ---- interrupts ---------------------------------------------------------------------------------------------------

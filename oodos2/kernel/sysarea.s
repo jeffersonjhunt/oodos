@@ -114,16 +114,21 @@ irq_disp:
         .assert IH_SIZE = 8, error, "irq_disp: the ID is X / 8"
         .assert ^k_cpu = OS_BANK, error, "irq_disp: k_cpu in the kernel's bank"
 
-; The spurious entry: counted, and back. A kept (pushed 16 bits wide); RTI puts back P, and with it the widths.
+; The spurious entry: counted, and back. (oodos issue 251) By one INC, a read-modify-write, which the dual-816
+; card's memory lock makes whole against the other CPU's; the data bank 0 for it (this code's bank), then the
+; interrupted one's again. Registers kept; RTI puts back P, and with it the widths.
 irq_spurious:
+        phb
+        php
         A16
-        pha
-        lda     f:k_spurious
-        inc     a
-        sta     f:k_spurious
-        pla
+        phk
+        plb
+        inc     a:.loword(k_spurious)
+        plp
+        plb
         rti
         .a8
+        .assert ^k_spurious = 0 && ^irq_spurious = 0, error, "irq_spurious: k_spurious in this code's bank, 0" 
 
 ; Each fault's entry: its kind in A, then the report (boot.s's fault, in bank 1). The stack still holds what the
 ; CPU pushed: P, then the return address, then (native mode) the program bank.
