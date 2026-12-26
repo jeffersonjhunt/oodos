@@ -577,6 +577,7 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   logocard.img  (OODOS 2.14, oodos issue 186) test_oo2_sixel's boot plates: the shell, the default Startup, and
 #                 /System/LOGO.SIX, the card's plate (oodos2/card/logo.six), as `make -C oodos2 card` puts it
 #   logooff.img   the same with progs/logooff.txt as /System/Startup: LOGO OFF
+#   logoapps.img  (OODOS 2.14.1, oodos issue 246) logocard.img's with VIDT and EDIT.APP in /System/Commands
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
@@ -852,6 +853,19 @@ add_custom_command(
 add_custom_target(oo2_dflatcard DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dflatcard.img") # test_oo2_dflat's
 add_dependencies(oo2_dflatcard oo2_card oo2_oofsbin oo2_progs) # (test_oo2_dflat's: the kernel, OOFS.BIN, the shell, os.lib)
 add_dependencies(oo2_dflatcard oo2_dflat oo2_edit) # (D-Flat's demos and EDIT.APP, made once: oodos issue 100)
+# (OODOS 2.14.1, oodos issue 246) test_oo2_sixel's pictures after a full-screen program: logocard.img's plate at boot,
+# with VIDT.816 (which holds the display and gives it back) and EDIT.APP (the second screen) in /System/Commands.
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/logoapps.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --data "System/LOGO.SIX=${LOGO_SIX}"
+            --command "VIDT.816=${PROGS_BUILD}/VIDT.816" --command "EDIT.APP=${DFLAT_BUILD}/edit/EDIT.APP"
+            "${CMAKE_CURRENT_BINARY_DIR}/logoapps.img"
+    DEPENDS ${SYSCARD_DEPS} "${LOGO_SIX}" "${PROGS_BUILD}/VIDT.816"
+            "${DFLAT_BUILD}/edit/EDIT.APP/COMMAND.816" "${DFLAT_BUILD}/edit/EDIT.APP/EDIT.HLP"
+    COMMENT "(2.14.1) the boot plates' card with VIDT and EDIT.APP"
+    VERBATIM)
+add_custom_target(oo2_logoapps DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/logoapps.img") # test_oo2_sixel's
+add_dependencies(oo2_logoapps oo2_card oo2_oofsbin oo2_progs oo2_edit)
 
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [SHARES n] [SOURCE file] [DEFS...]): test_NAME.cpp (or SOURCE), booting progcard.img (and card.img for the kernel's
@@ -966,7 +980,9 @@ add_dependencies(test_oo2_vterm oo2_dflatcard)
 # tool's image (sixel/blocks.six on progcard.img), checked on the card's frames; and on COM1, passed through to a far
 # end (vt_model.h) that draws them; (OODOS 2.14, oodos issue 186) the boot's plates, on logocard.img and logooff.img.
 oo2_progtest(oo2_sixel OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
-             OODOS_LOGOOFF="${CMAKE_CURRENT_BINARY_DIR}/logooff.img")
+             OODOS_LOGOOFF="${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
+             OODOS_LOGOAPPS="${CMAKE_CURRENT_BINARY_DIR}/logoapps.img") # ((2.14.1, oodos issue 246) after a program)
+add_dependencies(test_oo2_sixel oo2_logoapps)
 
 # (OODOS 2.14, oodos issue 179) test_oo2_view: VIEW on terminal 0, view/mkview.py's pictures on viewcard.img, each
 # checked on the card's frames against its NAME.REF; and on COM1, to a far end (vt_model.h) with sixel or without.

@@ -2383,8 +2383,8 @@ t_altl:
         sta     sc_col
         stz     t_wrap
         jsr     t_show0
-        jsr     x_l1                   ; ((2.14, oodos issue 96) the first screen's image back)
-        jsr     x_ctl
+        jsr     x_free                 ; ((2.14.1, oodos issue 246) the first screen's image dropped, as a clear
+        jsr     x_ctl                  ;   drops it: the next picture made afresh, under the cursor)
         jsr     sb_can
         pla
         bcs     @ret

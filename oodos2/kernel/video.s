@@ -649,11 +649,18 @@ vid_end:
 
 ; vd_close: the display given back: the console's registers (its palette, its text where it was, CTRL last), the
 ; holder's surfaces unmapped, the display's palette and sprite table freed, and the console's output on the screen
-; again. A, X and Y changed.
+; again. (2.14.1, oodos issue 246) vd_owner is clear while con_regs runs, so that the terminal's CTRL write (TC_L1's
+; x_ctl, which writes nothing while a program holds the display) is made; the holder is put back for the rest, which
+; names it. A, X and Y changed.
 vd_close:
         .a8
         .i16
+        lda     vd_owner
+        pha
+        stz     vd_owner
         jsr     con_regs
+        pla
+        sta     vd_owner
         lda     #VIDEO_VSYNC           ; the console's registers taken (at the vertical blank) before anything the
         ldx     #0                     ;   display named is let go of
         jsr     dp_hdr
