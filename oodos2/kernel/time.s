@@ -173,6 +173,7 @@ k_ms_read:
 @nb:    sei
         A8
         lda     f:NB_MS0
+k_ms_latched:                          ; ((oodos issue 251) MS1-MS3 latched: test_oo2_irq's ms_read_rev6_latched)
         xba
         lda     f:NB_MS1
         xba
@@ -185,6 +186,7 @@ k_ms_read:
         xba
         A16
         tay
+k_ms_got:                              ; ((oodos issue 251) X and Y the bridge's count, as latched)
         plp
         rts
 
