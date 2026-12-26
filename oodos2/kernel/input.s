@@ -1131,8 +1131,9 @@ in_wait:
         tax
         lda     #WQ_INPUT
         jsr     k_sleepct
-        bcc     @loop
-        pla
+        bcs     :+
+        jmp     @loop
+:       pla
         pla
         jmp     prog_guard             ; the guard changed at the switch: a fault
 @came:  IUNLOCK input

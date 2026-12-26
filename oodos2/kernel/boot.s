@@ -46,6 +46,7 @@
 
         .export start
         .import __BSS_RUN__, __BSS_SIZE__
+        .import __PRIVATE_RUN__, __PRIVATE_SIZE__
         .import __FARRO_LOAD__, __FARRO_RUN__, __FARRO_SIZE__
         .import __FARCODE_LOAD__, __FARCODE_RUN__, __FARCODE_SIZE__
         .import __FARBSS_RUN__, __FARBSS_SIZE__
@@ -152,7 +153,13 @@ start:
         inx
         cpx     #__BSS_SIZE__
         bcc     :-
+        ldx     #0                     ; (oodos issue 251) and the private page, both CPUs' records
+:       stz     .loword(__PRIVATE_RUN__),x
+        inx
+        cpx     #__PRIVATE_SIZE__
+        bcc     :-
         A16
+        .assert ^__PRIVATE_RUN__ = OS_BANK, error, "start: the private page in the kernel's bank"
         ; 3. The header's first RB_TABLE bytes, then each entry's first RC_SIZE.
         ldy     #0
 :       lda     [kr_ptr],y
@@ -878,8 +885,8 @@ fault_say:
         bne     :+
         bit     f_slk                  ; (P6b) a sleep lock's: no CPU to name
         bmi     @where
-        lda     k_lock                 ; (P1) the holder: its CPU's number + 1
-        dec     a
+        lda     k_lock                 ; (P1) the holder: (oodos issue 251) its CPU's bit, 1 or 2 (3: both, one
+        dec     a                      ;   spinning), said as its number
         jsr     hexdigit
         bra     @where
 :       cmp     #FK_STUCK
@@ -940,7 +947,8 @@ fault_stuck:
         lda     f:$00000D,x            ; the program bank (S + 13)
         sta     f_pbr
         A16
-        lda     #OS_ISTACK_TOP
+        KCPU                           ; (oodos issue 251) this CPU's interrupt stack, from its top
+        lda     f:PC_ISTACK + OS_BANK * $10000,x
         tcs
         jmp     fault_say
 
@@ -953,6 +961,35 @@ k_lockheld:
         .i16
         lda     #FK_LOCK
         jmp     fault
+
+; k_lockwait: (oodos issue 251) a KLOCK's TSB (kernel.inc's, by JSL) found the kernel lock held, and set this CPU's
+; bit in it too. Held by this CPU already (the other's bit not in it): the kernel's bug, a drop lost, carry set. Held
+; by the other CPU: spun on until its drop clears the word, then taken; carry clear, this CPU's. (On one CPU it is
+; always the first.) A16 XY16, the kernel's data bank. A changed.
+k_lockwait:
+        .a16
+        .i16
+@look:  lda     k_lock
+        beq     @take                  ; dropped since the TSB: take it afresh
+        and     K_LOCKO
+        bne     @spin                  ; the other CPU's
+        sec                            ; only this CPU's bits: it held it already
+        rtl
+@spin:  lda     k_lock                 ; (read until it is free, then the TSB: a locked cycle only then)
+        bne     @spin
+@take:  lda     K_LOCKV
+        tsb     k_lock
+        bne     @look
+        clc
+        rtl
+; k_lockspin: (oodos issue 251) as k_lockwait, for a KLOCK with no `held`: a drop lost is k_lockheld's fault, said
+; at the KLOCK (the JSL's return, still on the stack).
+k_lockspin:
+        .a16
+        .i16
+        jsl     k_lockwait
+        bcs     k_lockheld
+        rtl
 
 ; k_slockheld: (P6b) a program ends holding a sleep lock (oscall.s's prog_end, by JSL): every one is dropped before
 ; a call returns, so the kernel's own bug. Reported as a fault, FK_LOCK, at the JSL's return, and halted.

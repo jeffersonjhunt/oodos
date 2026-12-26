@@ -1320,8 +1320,8 @@ nmi_k:
         plb
         ply
         plx
-@timed: lda     f:k_lock               ; (P3) the kernel holds it (OOFS.BIN's C among it): later
-        bne     @later
+@timed: KHELD                          ; (P3) the kernel holds it (OOFS.BIN's C among it): later ((oodos issue 251)
+        bne     @later                 ;   this CPU's kernel: another's hold is waited for at the KLOCK below)
         lda     6,s
         and     #$00FF
         cmp     #K_PROGBANK
@@ -1351,8 +1351,9 @@ trap_k:
         .a16
         .i16
         tax
-        lda     f:k_lock               ; (P5) the kernel lock held: the kernel's own fault, OOFS.BIN's C among it (not
-        bne     @halt                  ;   ofs_busy, which another's file call asleep in the C leaves set)
+        KHELD                          ; (P5) the kernel lock held ((oodos issue 251) by this CPU): the kernel's own
+        bne     @halt                  ;   fault, OOFS.BIN's C among it (not ofs_busy, which another's file call asleep
+                                       ;   in the C leaves set)
         lda     6,s
         and     #$00FF
         cmp     #K_PROGBANK

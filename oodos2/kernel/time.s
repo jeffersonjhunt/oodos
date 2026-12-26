@@ -11,6 +11,13 @@
 ;
 ; If the mirror doesn't move within a few milliseconds of being turned on (the DMA controller not answering), the
 ; kernel says so in its banner and k_ms_read reads the bridge's MS0-MS3 instead (t_flags's bit 7 clear).
+;
+; (oodos issue 251) On the dual-816 card's north bridge, revision 6 or later (proc.s's k_nbrev), k_ms_read reads the
+; bridge's MS0-MS3 whatever the mirror does (t_flags's bit 6): there the mirror is two word writes that needn't land
+; together (oo-2's hw/design.md, the DMA controller's revision 5), and each CPU has a latch of its own behind MS0, so
+; one CPU's read never spoils the other's. The mirror still runs, as on revision 5 (the banner's line, k_ms). Each
+; CPU has its own tick there too (TBCTL's flags are each CPU's): the tick's handler acknowledges its CPU's, and counts
+; k_ticks on CPU 0 alone, so k_ticks stays the time's count however many CPUs tick.
 
         .include "kernel.inc"
 
@@ -18,7 +25,8 @@
 t_ms0:          .res    2              ; time_init's start, by MS0-MS1
 
         .bss
-t_flags:        .res    1              ; bit 7: the mirror moves (k_ms_read reads it); else the bridge is read
+t_flags:        .res    1              ; bit 7: the mirror moves (k_ms_read reads it, unless bit 6); else the bridge is
+                                       ;   read; (oodos issue 251) bit 6: the bridge is revision 6 or later: read it
 k_tick_late:    .res    2              ; ticks that found the last one not yet served (TBCTL's OVR)
 t_rec:          .res    IH_REC         ; the tick handler's record, for irq_register
 
@@ -58,6 +66,12 @@ time_init:
         sta     f:NB_MIRCTL            ; each tick from here
         ;  Does it move? Up to 3 ms by the bridge's own count.
         stz     t_flags
+        lda     k_nbrev                ; ((oodos issue 251) revision 6: the bridge's MS0-MS3 read, the mirror or not)
+        cmp     #6
+        bcc     :+
+        lda     #$40
+        sta     t_flags
+:
         lda     f:NB_MS0               ; (MS0 first: it latches MS1)
         sta     t_ms0
         lda     f:NB_MS1
@@ -68,7 +82,7 @@ time_init:
         A8
         beq     :+
         lda     #$80
-        sta     t_flags                ; it does
+        tsb     t_flags                ; it does
         bra     @tick
 :       lda     f:NB_MS0
         sta     k_tmp
@@ -105,7 +119,8 @@ time_init:
         rts
 
 ; tick: the bridge's handler (ID $D): MSF (and OVR, counted) cleared with MSIE kept, k_ticks counted, and (P3) the
-; scheduler's (sched.s's k_tick: the slice, the timed sleepers).
+; scheduler's (sched.s's k_tick: the slice, the timed sleepers). (oodos issue 251) On the dual-816 card each CPU's
+; own flags (its tick), k_tick_late counted by one INC (whole against the other CPU's), and k_ticks by CPU 0 alone.
 tick:
         .a8
         .i16
@@ -118,6 +133,8 @@ tick:
 :       lda     #NB_TB_MSF | NB_TB_OVR | NB_TB_MSIE
         sta     f:NB_TBCTL
         A16
+        lda     K_CPUN                 ; (oodos issue 251) CPU 0's tick alone counts the time
+        bne     :+
         lda     f:k_ticks
         inc     a
         sta     f:k_ticks
@@ -131,13 +148,16 @@ tick:
 
 ; k_ms_read: the milliseconds since the machine started, X the low word and Y the high. The mirror is read whole: DMA
 ; may write it between a load's two bytes, and any write changes the low word, so the low word read again the same
-; means the pair is one moment's. Without the mirror, the bridge's MS0-MS3 (MS0 first). A, X, Y changed; flags
-; and widths kept.
+; means the pair is one moment's. Without the mirror, or (oodos issue 251) on the bridge's revision 6 or later, the
+; bridge's MS0-MS3: MS0 first, which latches MS1-MS3 (this CPU's own latch), with interrupts off, so that a handler's
+; read on this CPU can't take the latch again between MS0 and MS3. A, X, Y changed; flags and widths kept. The kernel's
+; data bank.
 k_ms_read:
         .a8
         .i16
         php
         bit     t_flags
+        bvs     @nb                    ; (revision 6)
         bpl     @nb
         A16
 :       lda     f:k_ms
@@ -149,7 +169,8 @@ k_ms_read:
         bne     :-
         plp
         rts
-@nb:    A8
+@nb:    sei
+        A8
         lda     f:NB_MS0
         xba
         lda     f:NB_MS1

@@ -301,7 +301,7 @@ dp_cansleep:
         A16
         lda     k_up
         beq     @no
-        lda     k_lock
+        KHELD                          ; ((oodos issue 251) by this CPU)
         beq     @no
         lda     K_CUR
         beq     @no

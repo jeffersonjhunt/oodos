@@ -11,8 +11,21 @@
 ; OS_DP; boot.s starts it as a thread (sched.s's k_start) that runs the shell. S4's OS_CALL saves a caller's S, D and data bank in the current record (PR_SAVES-PR_SAVEB);
 ; S7's loader makes a program's record, and its end frees what its ID holds (k_owner_free).
 ;
-; (P1: hw/future/sched.md, section 3) k_cpu: a record for each CPU (kernel.inc's PC_ names), CPU 0's the only one,
-; found by kernel.inc's KCPU. proc_init fills its number and its interrupt stack's top, which the dispatcher reads.
+; (P1: hw/future/sched.md, section 3) k_cpu: a record for each CPU (kernel.inc's PC_ names), found by kernel.inc's
+; KCPU. proc_init fills CPU 0's: its number, its interrupt stack's top, which the dispatcher reads, and (oodos issue
+; 251) its lock values, its run queues and its idle stack's top. (oodos issue 251, the owner's Q1 (a)) The record is
+; in the private page (kernel.cfg's PRIV, $01FE00): on the dual-816 card's north bridge (revision 6) proc_init turns
+; PRIVPG on for that page, so CPU 1's cycles to it go to the next one, where cpu1_init fills CPU 1's record (k_cpu1,
+; its real address) with an interrupt stack and an idle stack from the pool, for CPU 1's start (oodos issue 252,
+; K2: nothing calls it yet). With one CPU PRIVPG changes nothing (CPU 0's cycles are never moved), and on revision 5
+; the page is ordinary memory.
+;
+; (oodos issue 251) The interrupt-safe locks' helpers (kernel.inc's ILOCK, IUNLOCK, ITAKE, IDROP and IFREE), used
+; only while a second CPU runs (k_smp): each lock's word is in the system area (k_ilk, OS_ILK + 4 x its ILK_
+; number), reached by the direct page so that a TSB can take it whatever the caller's data bank: +0 the holders' bits
+; (K_LOCKED and the holder's PC_LOCKB, as k_lock's; a CPU spinning for it adds its own until the holder's drop clears
+; the word), +2 how deeply the holder nests. The memory is the dual-816 card's one coherent store (MEMMODEL 1), so no
+; barrier.
 ;
 ; (P2: sched.md, sections 1 and 8) k_cur and k_prog are CPU 0's PC_CUR and PC_PROG, labelled: the kernel reads them as
 ; K_CUR and K_PROG. Each process has a kernel stack of its own (PR_KSTK, K_KSTK_PAGES of the pool, OWN_KERNEL's but
@@ -26,12 +39,28 @@
 k_procs:        .res    K_PROCS * PR_SIZE
 k_fstk:         .res    2              ; (P2) the file stack: its lowest address (boot.s sets it before proc_init),
 k_fstop:        .res    2              ;   and its top, S's start there
-k_cpu:          .res    PC_CUR         ; (P1) the per-CPU records: CPU 0's (BSS: zeroed at the start)
+k_smp:          .res    2              ; (oodos issue 251) $8080 while a second CPU runs, else 0: the ILOCKs' look (a
+                                       ;   BIT, so each byte's bit 7, for either width). Changed only by CPU 0, outside
+                                       ;   every interrupt-safe lock's section, with CPU 1 stopped (K2)
+k_nbrev:        .res    1              ; (oodos issue 251) the north bridge's revision, NB_ID's low digit (5; 6 on the
+                                       ;   dual-816 card): proc_init's
+
+        .segment "PRIVATE"             ; (oodos issue 251) the private page (kernel.cfg's PRIV), zeroed at the start
+k_cpu:          .res    PC_CUR         ; (P1) this CPU's record, at one address for each CPU (CPU 0's real one)
 k_cur:          .res    2              ; (P2) its PC_CUR, labelled
                 .res    PC_PROG - PC_CUR - 2
 k_prog:         .res    2              ; (P2) its PC_PROG, labelled
                 .res    PC_SIZE - PC_PROG - 2
+                .res    $100 - PC_SIZE
+k_cpu1:         .res    PC_SIZE        ; CPU 1's record at its real address: CPU 0 fills it (cpu1_init)
+                .res    $100 - PC_SIZE
         .assert k_cur - k_cpu = PC_CUR && k_prog - k_cpu = PC_PROG, error, "proc.s: k_cur and k_prog in CPU 0's record"
+        .assert (k_cpu & $1FF) = 0 && k_cpu1 = k_cpu + $100, error, "proc.s: the private page an even page, CPU 1's next"
+        .assert ^k_cpu = OS_BANK, error, "proc.s: the private page in the kernel's bank"
+
+        .segment "ILKS"                ; (oodos issue 251) the interrupt-safe locks' words, OS_ILK (kernel.cfg's S_ILK)
+k_ilk:          .res    4 * ILK_N
+        .assert k_ilk = .loword(OS_ILK), error, "proc.s: k_ilk at OS_ILK"
 
         .segment "FARBSS": far         ; (bank 2, by long addressing)
 k_ncpus:        .res    1              ; (2.14, oodos issue 186) the CPUs OODOS brought up: proc_init's 1, the boot's;
@@ -46,13 +75,24 @@ k_ncpus:        .res    1              ; (2.14, oodos issue 186) the CPUs OODOS 
 ; process's kernel stack, its guard written. Carry set: no pool for it (it can't be: the pool is all but empty). A, X
 ; and Y changed.
 proc_init:
-        KCPU
+        lda     f:NB_ID                ; (oodos issue 251) the bridge's revision
+        and     #$0F
+        sta     k_nbrev
+        cmp     #6
+        bcc     :+
+        lda     #>.loword(k_cpu) | NB_PRIVPG_ON ; revision 6: the private page on (CPU 1's cycles to the next page)
+        sta     f:NB_PRIVPGL
+        lda     #^k_cpu
+        sta     f:NB_PRIVPGH
+:       KCPU
         A16
-        lda     #OS_ISTACK_TOP         ; (one CPU: the interrupt stack in the system area; a second's from the pool)
+        lda     #OS_ISTACK_TOP         ; (CPU 0: the interrupt stack in the system area; CPU 1's from the pool)
         sta     a:PC_ISTACK,x
+        lda     #OS_KSTACK_TOP         ; (oodos issue 251) its idle context's stack: the boot's
+        sta     a:PC_IDLE_TOP,x
+        lda     #0
+        jsr     pc_fill                ; its number, lock values and run queues
         A8
-        lda     #K_CPU
-        sta     a:PC_ID,x
         lda     #1                     ; ((2.14, oodos issue 186) this CPU, the boot's: brought up)
         sta     f:k_ncpus
         ldx     #0
@@ -91,7 +131,7 @@ proc_init:
         sta     k_procs + PR_ENTRY + 2
         lda     #$FF
         sta     k_procs + PR_CPU       ; (P2) not on a CPU until the switch puts it there
-        lda     #K_CPU
+        lda     K_CPUN
         sta     k_procs + PR_AFFIN     ;   which prefers this one
         lda     #OWN_KERNEL
         sta     k_procs + PR_ID
@@ -107,6 +147,149 @@ proc_init:
         bra     :-
 :       clc
         rts
+
+; pc_fill: (oodos issue 251) the record at X (this bank) filled for CPU A (16 bits, 0 or 1): its number, its lock
+; values (PC_LOCKV, PC_LOCKB, PC_LOCKO) and its run queues (PC_RQ, PC_RQO). A16 XY16. X kept; A and Y changed.
+pc_fill:
+        .a16
+        .i16
+        sta     a:PC_ID,x              ; (and the reserved byte above it, 0)
+        tay
+        asl     a
+        asl     a                      ; (RQ_SIZE 4)
+        sta     a:PC_RQ,x
+        eor     #RQ_SIZE
+        sta     a:PC_RQO,x
+        lda     #1
+        cpy     #0
+        beq     :+
+        asl     a
+:       sta     a:PC_LOCKB,x           ; 1 << its number
+        ora     #K_LOCKED
+        sta     a:PC_LOCKV,x
+        lda     a:PC_LOCKB,x
+        eor     #$0003
+        sta     a:PC_LOCKO,x           ; the other's
+        rts
+        .assert RQ_SIZE = 4 && K_CPUS = 2, error, "pc_fill: two CPUs, a run queue 4 bytes"
+
+; cpu1_init: (oodos issue 251) CPU 1's record, at its real address (k_cpu1: CPU 0's cycles are never moved), made
+; for its start (oodos issue 252, K2): its number, lock values and run queues, and from the pool its interrupt stack
+; (K_ISTK1_PAGES, private: only CPU 1 uses it) and its idle context's stack (a page). Carry set: no pool for them
+; (any taken freed again). CPU 0, the kernel lock held, CPU 1 stopped. A8 XY16; A, X and Y changed.
+K_ISTK1_PAGES   = 4                    ; CPU 1's interrupt stack: 1 KB (CPU 0's, the system area's, is 896 bytes)
+cpu1_init:
+        .a8
+        .i16
+        lda     #OWN_KERNEL
+        ldx     #K_ISTK1_PAGES
+        jsr     b0_alloc_priv
+        bcs     @ret
+        A16
+        txa
+        clc
+        adc     #K_ISTK1_PAGES * $100 - 1
+        sta     k_cpu1 + PC_ISTACK
+        A8
+        lda     #OWN_KERNEL
+        ldx     #1
+        jsr     b0_alloc_priv
+        bcc     :+
+        A16
+        lda     k_cpu1 + PC_ISTACK     ; no page for the idle stack: the interrupt stack given back
+        sec
+        sbc     #K_ISTK1_PAGES * $100 - 1
+        tax
+        A8
+        lda     #OWN_KERNEL
+        jsr     b0_free
+        sec
+        rts
+:       A16
+        txa
+        clc
+        adc     #$100 - 1
+        sta     k_cpu1 + PC_IDLE_TOP
+        ldx     #.loword(k_cpu1)
+        lda     #1
+        jsr     pc_fill
+        stz     k_cpu1 + PC_CUR        ; (idle until its idle context takes a process)
+        stz     k_cpu1 + PC_PROG
+        stz     k_cpu1 + PC_RESCHED    ; (and PC_BRK)
+        A8
+        clc
+@ret:   rts
+
+; --- (oodos issue 251) the interrupt-safe locks' helpers, while a second CPU runs ---------------------------------
+; ilt_name takes lock name's word for this CPU (or nests in it), ilu_name drops it a level, ilf_name lets go of it
+; whole (the scheduler's alone: at a switch). JSL'd by kernel.inc's macros with interrupts off: any widths, any data
+; bank and direct page; registers, widths and flags kept. Each stub keeps P, A and D, and points D at the word.
+.macro ILK_STUB kind, name, body
+.ident(.concat(kind, .string(name))):
+        php
+        rep     #$30
+        pha
+        phd
+        pea     .loword(OS_ILK) + 4 * .ident(.concat("ILK_", .string(name)))
+        pld
+        jmp     body
+.endmacro
+.macro ILK_PAIR name
+        ILK_STUB "ilt_", name, ilk_take
+        ILK_STUB "ilu_", name, ilk_drop
+.endmacro
+        ILK_PAIR irq
+        ILK_PAIR kbd
+        ILK_PAIR input
+        ILK_PAIR time
+        ILK_PAIR rtc
+        ILK_PAIR sd
+        ILK_PAIR sound
+        ILK_PAIR serial
+        ILK_PAIR com1
+        ILK_PAIR dma
+        ILK_PAIR sched
+        ILK_STUB "ilf_", sched, ilk_free
+        .assert ILK_N * 4 <= $40, error, "proc.s: the locks' words fit OS_ILK's room"
+
+; The helpers' bodies: A16 XY16, D the lock's word (+0 the holders' bits, +2 the depth); then P, A and D put back.
+ilk_take:
+        .a16
+        .i16
+        lda     $00
+        and     f:K_LOCKB
+        bne     @nest                  ; this CPU holds it already: deeper
+@try:   lda     f:K_LOCKV
+        tsb     $00
+        beq     @nest                  ; K_LOCKED was clear: ours now
+@spin:  lda     $00                    ; the other CPU's (this one's bit set too now): until its drop clears it
+        bne     @spin
+        bra     @try
+@nest:  inc     $02
+ilk_ret:
+        pld
+        pla
+        plp
+        rtl
+ilk_drop:
+        .a16
+        .i16
+        lda     $00
+        and     f:K_LOCKB
+        beq     ilk_ret                ; not this CPU's (let go of whole at a switch): nothing
+        dec     $02
+        bne     ilk_ret
+        stz     $00                    ; the last level: free
+        bra     ilk_ret
+ilk_free:
+        .a16
+        .i16
+        lda     $00
+        and     f:K_LOCKB
+        beq     ilk_ret
+        stz     $02
+        stz     $00
+        bra     ilk_ret
 
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_name:         .byte   "OODOS", 0

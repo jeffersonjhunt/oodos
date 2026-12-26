@@ -14,8 +14,8 @@
 ; (P3) The scheduler (sched.md, section 4): one run queue, round robin, no priorities. A slice is a count of ticks,
 ; K_SLICE_FG (2, 20 ms) for the foreground, K_SLICE_BG (1) for the rest, set at each switch in; the tick (k_tick)
 ; counts it down and at 0 sets the CPU's switch flag (PC_RESCHED). The dispatcher's exit takes the flag if the
-; interrupted context holds no lock (k_lock free: on one CPU, the kernel lock is held only by the context on the CPU,
-; from its call's entry to its return); else os_ret or the next wait takes it (oscall.s). A process made ready goes to
+; interrupted context holds no lock (k_lock not held by this CPU, KHELD: the kernel lock is held only by the context
+; on the CPU, from its call's entry to its return); else os_ret or the next wait takes it (oscall.s). A process made ready goes to
 ; the queue's tail; one woken by its event (k_wake: a key, its time, its child's end, a kill) to its head, and the
 ; foreground woken wants the CPU at once (the flag set). The kernel is never preempted: a call runs to its return or
 ; its wait.
@@ -62,12 +62,24 @@
 ; which CPU has a record, cleared only after its S is kept; PR_AFFIN is set at each switch in, and a process whose
 ; last CPU isn't this one passes k_migrate (empty: never called on one CPU) before its frame is read. The switch flag
 ; and Break's are per CPU (K_RESCHED, K_BRKP); wakes from handlers take the scheduler's lock (k_keywake, k_tick).
+; (oodos issue 251, the dual-816 card) A run queue for each CPU (k_rqh's table, a pair a CPU): a process made ready
+; goes to the queue of its affinity's CPU (k_rqof), and a CPU takes from its own; only when its own is empty and it
+; would idle does it take from the other's, at its tail (k_rqsteal), so a process stays on its CPU while that CPU
+; has time for it. On one CPU the other queue is never used. "The interrupted context holds the kernel lock" is
+; this CPU's hold (KHELD), and the scheduler's lock is a word too while a second CPU runs (kernel.inc's ILOCK, ITAKE
+; and IFREE): the dispatcher's exit and the tick take it, every frame's resume lets it go (K_RESUME), and a context
+; that takes the kernel lock with interrupts off lets it go first (IFREE), so no CPU spins on the kernel lock
+; holding the scheduler's. Starting CPU 1, and the IPI that tells an idle CPU of a wake for its queue, are K2's
+; (oodos issue 252).
 
         .include "kernel.inc"
+        .macpack longbranch
 
         .bss
-k_rqh:          .res    2              ; the run queue's head record, 0 empty (PR_LINK onward)
+k_rqh:          .res    2              ; the run queue's head record, 0 empty (PR_LINK onward): CPU 0's
 k_rqt:          .res    2              ;   and its tail
+                .res    RQ_SIZE * (K_CPUS - 1) ; (oodos issue 251) CPU 1's: a pair a CPU, at k_rqh + its PC_RQ
+ks_rq:          .res    2              ; (oodos issue 251) k_unready: the queue walked (its PC_RQ)
 k_why:          .res    2              ; the switch's reason (TR_), set by whoever switches, under the scheduler's lock
 k_tri:          .res    2              ; the trace ring's next entry, 0 to K_TRACE_N - 1
 k_nsw:          .res    4              ; the switches since the boot
@@ -124,7 +136,7 @@ k_start:
         tya
         tcs                            ; this stack again
         A8
-        lda     #K_CPU
+        lda     K_CPUN
         sta     a:PR_AFFIN,x
         lda     #$FF
         sta     a:PR_CPU,x
@@ -192,7 +204,7 @@ k_runwait:
         lda     a:PR_STATE,x
         and     #$00FF
         cmp     #PS_ZOMBIE
-        beq     @done
+        jeq     @done
         ldx     K_CUR
         lda     a:PR_SFLAGS,x          ; (P3) to end: the caller's caller acts on it
         and     #SF_KILL
@@ -401,34 +413,43 @@ k_guard:
 
 ; --- the run queue (the scheduler's lock held) --------------------------------------------------------------------
 
-; k_ready: record X ready, at the run queue's tail. A16 XY16. X kept; A and Y changed.
+; k_ready: record X ready, at the tail of its CPU's run queue (k_rqof). A16 XY16. X kept; A and Y changed.
 k_ready:
         .a16
         .i16
         stz     a:PR_LINK,x
-        ldy     k_rqt
+        jsr     k_rqof                 ; Y: its queue
+        lda     k_rqt,y
         beq     @empty
+        phy
+        tay
         txa
         sta     a:PR_LINK,y
+        ply
         bra     @tail
-@empty: stx     k_rqh
-@tail:  stx     k_rqt
+@empty: txa
+        sta     k_rqh,y
+@tail:  txa
+        sta     k_rqt,y
         A8
         lda     #PS_READY
         sta     a:PR_STATE,x
         A16
         rts
 
-; k_wake: record X, if it sleeps, woken: ready at the run queue's head (sched.md, section 4: one woken by its event
-; goes first), its wait's tag and deadline gone. (P3) The foreground woken wants the CPU at once (the switch flag), and
-; so does any woken while the CPU idles. A16 XY16. X and Y kept; A changed.
+; k_wake: record X, if it sleeps, woken: ready at the head of its CPU's run queue (sched.md, section 4: one woken by
+; its event goes first; (oodos issue 251) section 13: its CPU's, k_rqof), its wait's tag and deadline gone. (P3) The
+; foreground woken wants the CPU at once (the switch flag), and so does any woken while the CPU idles; (oodos issue
+; 251) this CPU's flag, for one on its own queue or while it idles (an idle CPU takes from the other's: k_switch_away).
+; One for the other CPU's queue while that CPU idles is K2's to tell it (oodos issue 252: the IPI). A16 XY16. X and
+; Y kept; A changed.
 k_wake:
         .a16
         .i16
         lda     a:PR_STATE,x
         and     #$00FF
         cmp     #PS_SLEEP
-        bne     @ret
+        jne     @ret
         lda     a:PR_WAITQ,x           ; (P6b) its tag's sleepers counted down (a child's wait, its own record, isn't
         cmp     #WQ_N                  ;   counted)
         bcs     :+
@@ -460,33 +481,61 @@ k_wake:
         and     #<~SF_TIMED
         sta     a:PR_SFLAGS,x
         A16
-        lda     k_rqh
+        phy
+        jsr     k_rqof                 ; (oodos issue 251) Y: its CPU's queue
+        lda     k_rqh,y
         sta     a:PR_LINK,x
         bne     :+
-        stx     k_rqt
-:       stx     k_rqh
+        txa
+        sta     k_rqt,y
+:       txa
+        sta     k_rqh,y
         A8
         lda     #PS_READY
         sta     a:PR_STATE,x
+        A16
+        lda     K_CUR
+        beq     @want8                 ; this CPU idles: it wants it, whichever queue
+        cpy     K_RQ
+        bne     @ply                   ; (another CPU's queue: K2's IPI)
+        A8
         lda     a:PR_FLAGS,x           ; ((2.13) a terminal's foreground)
         and     #PF_FG
-        A16
-        bne     @want
-        lda     K_CUR
-        bne     @ret
-@want:  A8
+        beq     @ply8
+@want8: A8
         lda     #1
         sta     K_RESCHED
-        A16
+@ply8:  A16
+@ply:   ply
 @ret:   rts
 
-; k_unready: record X taken off the run queue, if it is on it. A16 XY16. X kept; A and Y changed.
+; k_rqof: (oodos issue 251) Y the run queue of record X's CPU, its offset in k_rqh's table: its affinity's
+; (PR_AFFIN: the CPU it last ran on, or for one never run the one that loaded it), or this CPU's if it has none. A16
+; XY16. X kept; A changed.
+k_rqof:
+        .a16
+        .i16
+        lda     a:PR_AFFIN,x
+        and     #$00FF
+        cmp     #K_CPUS
+        bcc     :+
+        lda     K_CPUN                 ; ($FF: none)
+:       asl     a
+        asl     a
+        tay
+        rts
+        .assert RQ_SIZE = 4, error, "k_rqof: a run queue 4 bytes"
+
+; k_unready: record X taken off its CPU's run queue (k_rqof), if it is on it. A16 XY16. X kept; A and Y changed.
 k_unready:
         .a16
         .i16
         stx     ks_t
         stz     ks_p
-        ldy     k_rqh
+        jsr     k_rqof
+        sty     ks_rq
+        lda     k_rqh,y
+        tay
 @walk:  cpy     #0
         beq     @ret
         cpy     ks_t
@@ -496,14 +545,23 @@ k_unready:
         tay
         bra     @walk
 @found: lda     a:PR_LINK,y            ; the one after it
-        ldx     ks_p
-        beq     @head
-        sta     a:PR_LINK,x
+        ldx     ks_rq
+        pha
+        lda     ks_p
+        bne     @mid
+        pla
+        sta     k_rqh,x
         bra     @tail
-@head:  sta     k_rqh
-@tail:  cpy     k_rqt
+@mid:   txy                            ; Y: the queue (ks_t is the one taken off)
+        tax
+        pla
+        sta     a:PR_LINK,x
+        tyx
+@tail:  lda     ks_t
+        cmp     k_rqt,x
         bne     @ret
-        stx     k_rqt                  ; (the one before it, 0 if none)
+        lda     ks_p
+        sta     k_rqt,x                ; (the one before it, 0 if none)
 @ret:   ldx     ks_t
         rts
 
@@ -1207,7 +1265,8 @@ k_giveup:
 k_yield:
         .a16
         .i16
-        lda     k_rqh
+        ldy     K_RQ                   ; (oodos issue 251) another on this CPU's queue
+        lda     k_rqh,y
         bne     :+
         ILOCK   sched
         ldy     K_CUR
@@ -1261,26 +1320,25 @@ k_switch_away:
         lda     #$FF
         sta     a:PR_CPU,y             ; (after its S is kept: on two CPUs another may resume it from here)
         A16
-@next:  ldy     k_rqh                  ; Y: the next, the queue's head, or 0 (idle)
-        beq     :+
-        lda     a:PR_LINK,y
-        sta     k_rqh
-        bne     :+
-        stz     k_rqt
+@next:  ldx     K_RQ                   ; Y: the next, this CPU's queue's head, or (oodos issue 251) about to idle,
+        jsr     k_rqtake               ;   the other CPU's tail (sched.md, section 13: stealing only when idle),
+        bne     :+                     ;   or 0 (idle)
+        ldx     K_RQO
+        jsr     k_rqsteal
 :       jsr     k_tr
         A8
         stz     K_RESCHED              ; (P3) a switch is made: what was wanted is done
         A16
         cpy     #0
-        beq     @idle
+        jeq     @idle
         A8
         lda     a:PR_AFFIN,y           ; the migration hook's test: last on another CPU?
         cmp     #$FF
         beq     :+
-        cmp     #K_CPU
+        cmp     K_CPUN
         beq     :+
         jsr     k_migrate              ; (never, on one CPU)
-:       lda     #K_CPU
+:       lda     K_CPUN
         sta     a:PR_CPU,y
         sta     a:PR_AFFIN,y
         lda     #PS_RUNNING
@@ -1312,6 +1370,7 @@ k_switch_away:
         A16                            ; to end: its frame dropped (prog_end moves to its kernel stack)
         lda     #OS_DP
         tcd
+        IFREE   sched                  ; ((oodos issue 251) no spin on the kernel lock holding the scheduler's)
         KLOCK
         jmp     prog_killed
 @resume:
@@ -1325,8 +1384,68 @@ k_switch_away:
 
 ; k_migrate: (sched.md, sections 3 and 13) the migration hook: a process whose last CPU was another passes here before
 ; its frame is read, for a bridge's cache to write back the old CPU's lines of its private pages. Empty: on one CPU
-; it is never called, and no bridge has asked for anything.
+; it is never called, and (oodos issue 251) the dual-816 card's memory is one coherent store with no cache (its
+; MEMMODEL 1), which needs nothing here, nor the pages' shared marks (MF_SHARED, b0_shr) given to it, nor a DMA_SYNC
+; where a channel is armed.
 k_migrate:
+        rts
+
+; k_rqtake: (oodos issue 251) Y the head of the run queue at X (its offset in k_rqh's table), taken off it; Z set
+; and Y 0 if it is empty. A16 XY16. X kept; A changed.
+k_rqtake:
+        .a16
+        .i16
+        ldy     k_rqh,x
+        beq     @ret
+        lda     a:PR_LINK,y
+        sta     k_rqh,x
+        bne     @ret
+        stz     k_rqt,x
+@ret:   cpy     #0
+        rts
+
+; k_rqsteal: (oodos issue 251) Y the tail of the run queue at X, the one that has waited there longest, taken off it
+; (sched.md, section 13: an idle CPU takes from the other's queue, from its tail); Z set and Y 0 if it is empty. On
+; one CPU the other queue is always empty. A16 XY16. X kept; A changed.
+k_rqsteal:
+        .a16
+        .i16
+        lda     k_rqt,x
+        beq     @none
+        pha                            ; the tail: what is taken
+        cmp     k_rqh,x
+        bne     @walk
+        stz     k_rqh,x                ; the only one
+        stz     k_rqt,x
+        bra     @ret
+@walk:  lda     k_rqh,x
+@w:     tay
+        lda     a:PR_LINK,y
+        cmp     1,s
+        bne     @w
+        lda     #0
+        sta     a:PR_LINK,y            ; Y: the one before it, the tail now
+        tya
+        sta     k_rqt,x
+@ret:   ply
+        rts
+@none:  ldy     #0
+        rts
+
+; k_anyrdy: (oodos issue 251) A not 0 (Z clear) if a process is ready for this CPU: on its own run queue, or, when it
+; idles (K_CUR 0), on the other's, which it takes from then. A16 XY16. X kept; A and Y changed.
+k_anyrdy:
+        .a16
+        .i16
+        ldy     K_RQ
+        lda     k_rqh,y
+        bne     @ret
+        lda     K_CUR
+        bne     @no
+        ldy     K_RQO
+        lda     k_rqh,y
+@ret:   rts
+@no:    lda     #0
         rts
 
 ; k_tr: the switch told to the trace ring: from K_CUR's ID (0 the idle context), to Y's (0 idle), k_why, this CPU,
@@ -1354,7 +1473,7 @@ k_tr:
 :       sta     k_trace + 1,x
         lda     k_why
         sta     k_trace + 2,x
-        lda     #K_CPU
+        lda     K_CPUN
         sta     k_trace + 3,x
         A16
         phy
@@ -1392,6 +1511,7 @@ k_tick:
         pha
         phx
         phy
+        ITAKE   sched                  ; ((oodos issue 251) its word, while a second CPU runs)
         KCPU
         inc     a:PC_TICKS,x
         bne     :+
@@ -1438,7 +1558,8 @@ k_tick:
         sbc     k_tnext + 2
         bmi     @done
         jsr     k_twake
-@done:  ply
+@done:  IDROP   sched
+        ply
         plx
         pla
         plp
@@ -1491,10 +1612,11 @@ k_twake:
         rts
 
 ; k_iexit: the dispatcher's exit when its CPU's switch flag or Break's is set (sysarea.s's irq_disp, by JML): A16 XY16,
-; S on the interrupt stack with the interrupted S on its top, interrupts off (the scheduler's lock), any D and data
-; bank. In order:
+; S on the interrupt stack with the interrupted S on its top, interrupts off (the scheduler's lock: (oodos issue 251)
+; its word taken here while a second CPU runs, let go at the RTI, K_RESUME), any D and data bank. In order:
 ;   - a Break pending (K_BRKP, nmi_k's) given to the foreground (k_brkgo), whatever the interrupted context holds;
-;   - if the interrupted context holds the kernel lock, it is resumed as it was: os_ret or its next wait takes the flag;
+;   - if the interrupted context holds the kernel lock (KHELD: this CPU's hold, not another's), it is resumed as it
+;     was: os_ret or its next wait takes the flag;
 ;   - the running process with an end pending (SF_KILL) ends now, its frame dropped: it holds no lock, so nothing it
 ;     shares is half done;
 ;   - (P6d) the running process in a hold (SF_HOLD) is resumed as it was;
@@ -1508,12 +1630,13 @@ k_iexit:
         plb
         pla
         tcs                            ; the interrupted stack: its frame (K_FRAME's shape) at S
+        ITAKE   sched
         A8
         lda     K_BRKP
         A16
         bpl     :+
         jsr     k_brkgo
-:       lda     k_lock
+:       KHELD
         bne     @resume                ; in the kernel: the flag waits for os_ret or the next wait
         ldy     K_CUR
         beq     @sw
@@ -1525,13 +1648,14 @@ k_iexit:
         bra     @sw
 @kill:  lda     #OS_DP                 ; to end, now: from here as from its own code (the kernel's own process never
         tcd                            ;   has SF_KILL)
+        IFREE   sched                  ; ((oodos issue 251) no spin on the kernel lock holding the scheduler's)
         KLOCK
         jmp     prog_killed
 @sw:    A8
         lda     K_RESCHED
         A16
         beq     @resume
-        lda     k_rqh
+        jsr     k_anyrdy               ; ((oodos issue 251) on this CPU's queue, or the other's if it idles)
         beq     @again                 ; no other is ready
         lda     #TR_IDLE
         ldy     K_CUR
@@ -1590,16 +1714,19 @@ k_brkgo:
 
 ; --- the idle context ----------------------------------------------------------------------------------------------
 
-; k_idle: the boot's end (boot.s), CPU 0's idle context from here, on the boot's stack from its top: no process, no
-; lock held. While the run queue is empty it waits for an interrupt (WAI, with interrupts off, so one that comes
-; between the check and the WAI still ends it, and is taken at the IUNLOCK); when a process is ready it switches to
-; it, its own frame kept (PC_IDLE_SP), coming back here when the queue is empty again. (P3) The dispatcher's exit may
-; switch away from it too, at an interrupt that made a process ready. Any widths in.
+; k_idle: the boot's end (boot.s), CPU 0's idle context from here, on the boot's stack from its top ((oodos issue 251)
+; its record's PC_IDLE_TOP: CPU 1's start comes here too, on its own, K2): no process, no lock held. While no process
+; is ready for it (k_anyrdy: its own run queue, or the other CPU's) it waits for an interrupt (WAI, with interrupts
+; off, so one that comes between the check and the WAI still ends it, and is taken at the PLP; (oodos issue 251) the
+; scheduler's word is dropped before the WAI, so the other CPU never waits on an idle one, and its wake reaches this
+; one by an IPI, K2's, which stays pending until taken); when a process is ready it switches to it, its own frame kept
+; (PC_IDLE_SP), coming back here when the queue is empty again. (P3) The dispatcher's exit may switch away from it
+; too, at an interrupt that made a process ready. Any widths in; the kernel's data bank.
 k_idle:
         rep     #$30
         .a16
         .i16
-        lda     #OS_KSTACK_TOP
+        lda     K_IDLETOP
         tcs
         lda     #1                     ; (P5) the scheduler runs: a wait may sleep from here (sd.s's sd_cansleep)
         sta     k_up
@@ -1608,10 +1735,11 @@ k_idle_loop:
         .a16
         .i16
         ILOCK   sched
-        lda     k_rqh
+        jsr     k_anyrdy
         bne     @go
+        IDROP   sched
         wai
-        IUNLOCK sched
+        plp                            ; (ILOCK's P: the interrupt taken here)
         bra     k_idle_loop
 @go:    IUNLOCK sched
         K_FRAME k_idle_loop, sched
