@@ -55,13 +55,13 @@ test/CMakeLists.txt              oo1-tests
 
 # --- OODOS 2.x's kernel: a driver its own suites, what every program runs on everything
 oodos2/kernel/kernel.inc         lines build
-oodos2/kernel/video.s            build @core scrollback video font wait basic dflat vterm
+oodos2/kernel/video.s            build @core scrollback video font wait basic dflat vterm sixel
 oodos2/kernel/font.s             build @core video font wait basic
 oodos2/kernel/sound.s            build @core sound wait basic
 oodos2/kernel/dp.s               build @core scrollback video sound wait basic
 oodos2/kernel/fload.s            build @core video sound wait
 oodos2/kernel/console.s          build @core scrollback kbd dev video jobs sched wait redir vterm debug
-oodos2/kernel/term.s             build @core scrollback kbd dev video jobs sched wait redir vterm debug
+oodos2/kernel/term.s             build @core scrollback kbd dev video jobs sched wait redir vterm debug sixel
 oodos2/kernel/serial.s           build @core dev io wait basic debug
 oodos2/kernel/input.s            build @core scrollback kbd dev jobs wait basic vterm
 oodos2/kernel/kbd.s              build @core scrollback kbd dev jobs wait basic vterm com1
@@ -102,7 +102,7 @@ oodos2/include/                  @all build os-layout
 oodos2/dflat/mkhelp.py           help dflat basic shell helpview
 oodos2/dflat/port/               dflat basic helpview com1
 oodos2/dflat/                    dflat basic helpview
-oodos2/edit/                     dflat helpview com1
+oodos2/edit/                     dflat helpview com1 sixel
 oodos2/Makefile                  @core
 oodos2/card/logo.six             sixel
 oodos2/card/                     none
@@ -142,7 +142,7 @@ test/oo2/progs/letter.c          jobs sched io wait
 test/oo2/progs/echo.c            jobs wait shell
 test/oo2/progs/attr.c            shell
 test/oo2/progs/sndt.c            sound
-test/oo2/progs/vidt.c            video font
+test/oo2/progs/vidt.c            video font sixel
 test/oo2/progs/fntt.c            font
 test/oo2/progs/devt.c            dev wait scrollback
 test/oo2/progs/memt.c            memory

@@ -29,6 +29,7 @@
 
         .include "kernel.inc"
         .macpack longbranch
+        .import x_free                 ; ((2.14.1, oodos issue 246) termsx.s's, for TC_L1)
 
 C1_OB           = 256                  ; c1_ob's room: the bytes made before they go to the ring
 C1_ASKMS        = 250                  ; the ask's longest wait, in TM_MS's milliseconds
@@ -1695,9 +1696,12 @@ c1_sixf:
 @ret:   rts
 
 ; c1_l1: TC_L1: (video.s's con_regs, the display given back) layer 1 the shown terminal's image, CTRL with it. The
-; shown terminal is the one loaded (no entry is under way for another). A8 XY16; A and Y changed.
+; shown terminal is the one loaded (no entry is under way for another). (2.14.1, oodos issue 246) The image kept from
+; before the program is dropped first, as a clear drops it (x_free): kept, the next picture went on from its rows and
+; scrolled the screen away. A8 XY16; A and Y changed.
 c1_l1:
         .a8
+        jsr     x_free
         jsr     x_l1f
         jsr     x_ctl
         rts
