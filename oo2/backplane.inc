@@ -26,6 +26,10 @@
 ;     them is in hw/design.md's text, but the OO-AP's register and command names, which are ooap's contract (a).
 ;     IIE_CHARS_BLOCK, SD_ZP and the OO-1's USB_ID_V1, SD_ID_V1 and CONSOLE_ID_V1 are deleted. No part of this file
 ;     is still the OO-1's.
+;   - OO-2 (the dual-816 CPU card, 2026-12-26, oo-2 issue 55): the north bridge's revision 6 (NB_ID_V6, the
+;     registers at NB + $40-$4F and their values) and the DMA controller's revision 5 (DMA_ID_V5), in the same part,
+;     beside revision 5's and 4's, which the frozen kits oo2/0.1 to 0.15 keep. Every name in it is in hw/design.md's
+;     text. Nothing is deleted.
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; OO-2 (batch 1): the memory map (hw/design.md, "Memory"). One flat 24-bit map: the CPU's address is the physical
@@ -133,6 +137,40 @@ NB_TB_SYNC      = $10                  ; TBCTL: MSS is in step with the DS3231's
 NB_MIR_MIRE     = $80                  ; MIRCTL: each tick requests the mirror (channel 7, CARD $0D)
 NB_MIR_MLATE    = $40                  ; MIRCTL: a tick came while the last request still waited; write 1 to clear
 
+; OO-2 (the dual-816 CPU card, 2026-12-26): the north bridge's revision 6 (hw/design.md, "Revision 6: the dual-816
+; card's registers"). Revision 5 reads $FF at $40-$4F. On revision 6 the bridge's own registers take no wait state and
+; never reach the backplane. LOCK0-LOCK3 take their lock when read: read each with an 8-bit load, never a
+; read-modify-write or a 16-bit read. IVBASE, TBCTL's MSF, OVR and MSIE, and the latches behind MS0 and SEC have a
+; copy for each CPU at the same address.
+NB_CPUID        = NB + $40             ; read: the reading CPU's number, 0 or 1; no side effect
+NB_CPUCTL       = NB + $41             ; PARKED SEEN . . . . PARK1 RUN1; reset $00
+NB_START1L      = NB + $42             ; CPU 1's start address in bank 0, given as its reset vector: low byte
+NB_START1H      = NB + $43             ;   and high; reset $0000
+NB_IPI          = NB + $44             ; write: bit n interrupts CPU n; read: bit 0 the reader's own pending IPI
+NB_IPIACK       = NB + $45             ; write: any value clears the reader's own IPI
+NB_ROUTEL       = NB + $46             ; bit n: module ID n's interrupt to CPU 1, not CPU 0; IDs 0-7
+NB_ROUTEH       = NB + $47             ;   IDs 8-F; ROUTEL bit 0 (ID 0), ROUTEH bit 5 (ID D) do nothing; reset 0
+NB_LOCK0        = NB + $48             ; read: take the lock, $00 the reader has it, $01 it was held; write: drop it
+NB_LOCK1        = NB + $49
+NB_LOCK2        = NB + $4A
+NB_LOCK3        = NB + $4B
+NB_MEMMODEL     = NB + $4C             ; read: the memory model (NB_MEMMODEL_COHERENT)
+NB_MONSEL       = NB + $4D             ; whose RAM and flash cycles the backplane shows as exact copies
+NB_PRIVPGL      = NB + $4E             ; the private page: bit 0 NB_PRIVPG_ON, bits 7-1 A9-A15 of an even page
+NB_PRIVPGH      = NB + $4F             ;   and A16-A23; CPU 1's cycles to it go to the next page; reset $0000, off
+NB_ID_V6        = $D6                  ; module D, revision 6: the dual-816 CPU card's north bridge
+NB_CPU_RUN1     = $01                  ; CPUCTL: CPU 1 out of reset
+NB_CPU_PARK1    = $02                  ; CPUCTL: stop CPU 1 at a cycle boundary, outside a lock
+NB_CPU_SEEN     = $40                  ; CPUCTL read: CPU 1 has fetched its reset vector since RUN1 was set
+NB_CPU_PARKED   = $80                  ; CPUCTL read: CPU 1 has stopped
+NB_LOCK_TAKEN   = $00                  ; LOCK0-LOCK3 read: the reader now holds the lock
+NB_LOCK_HELD    = $01                  ; LOCK0-LOCK3 read: it was held already
+NB_MEMMODEL_COHERENT = $01             ; MEMMODEL: one uncached store, coherent; no flush or barrier
+NB_MONSEL_NONE  = $00                  ; MONSEL: no copies; both CPUs at full speed
+NB_MONSEL_CPU0  = $01                  ; MONSEL: exact copies of CPU 0's RAM and flash cycles, CPU 0 waiting for each
+NB_MONSEL_CPU1  = $02                  ; MONSEL: the same, of CPU 1's
+NB_PRIVPG_ON    = $01                  ; PRIVPGL: the private page is on
+
 ; OO-2 (batch 2, decided 2026-12-02): the interrupt poll's bits (hw/design.md, "Interrupts"). Each card answers on D(ID):
 ; IRQL bit n is ID n, IRQH bit n ID 8 + n; 0 = interrupting. The same bits as the OO-1's.
 NB_IRQ_VIA      = $40                  ; IRQL bit 6, ID 6: the serial card (its UARTs, LPT or VIA)
@@ -141,6 +179,7 @@ NB_IRQ_VIDEO    = $02                  ; IRQH bit 1, ID 9: the video card
 NB_IRQ_SOUND    = $04                  ; IRQH bit 2, ID A: the sound card
 NB_IRQ_USB      = $08                  ; IRQH bit 3, ID B: the USB card
 NB_IRQ_NB       = $20                  ; IRQH bit 5, ID D: the north bridge (TBCTL's MSF)
+NB_IRQ_IPI      = $01                  ; IRQL bit 0, ID 0: the reader's own IPI (north bridge revision 6, 2026-12-26)
 
 ; OO-2 (batch 2, decided 2026-12-02): the DMA controller (module 8), on the CPU card, its block at IO_BASE + $8000
 ; (hw/design.md, "DMA"). Revision 3's map: channel n's registers at DMA + $10 n, so channel n's register is
@@ -163,6 +202,7 @@ DMA_ACTIVE      = DMA + $1E            ; bit n: channel n's ENABLE (read only)
 DMA_CONTROL     = DMA + $7E            ; master enable (bit 0), BURST (bits 4-6)
 DMA_ID          = DMA + $7F
 DMA_ID_V4       = $84                  ; module 8, revision 4: the OO-2's controller
+DMA_ID_V5       = $85                  ; module 8, revision 5: the dual-816 card's, alongside the CPUs (2026-12-26)
 DMA_BLOCK       = $10                  ; a channel's block
 DMA_B0          = $00                  ; + a register's name: channel n's
 DMA_B1          = $10
