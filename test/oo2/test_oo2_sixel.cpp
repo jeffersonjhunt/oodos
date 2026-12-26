@@ -35,7 +35,7 @@ using oodos_test::VtModel;
 namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
-    const std::string LOGOCARD = OODOS_LOGOCARD, LOGOOFF = OODOS_LOGOOFF;
+    const std::string LOGOCARD = OODOS_LOGOCARD, LOGOOFF = OODOS_LOGOOFF, LOGOAPPS = OODOS_LOGOAPPS;
     /// (2.14) Three of the plate's pixels (oodos2/card/logo.six, img2sixel's of the livery's 48-pixel OO-2 plate), in
     /// the colours the decoder makes of its percents: the orange band, the red band under it, and the cream face.
     constexpr uint16_t PLATE_ORANGE = 0x0E50, PLATE_RED = 0x0C12, PLATE_CREAM = 0x0FFE;
@@ -43,7 +43,7 @@ namespace
     constexpr unsigned W = 640, CELL_H = 16;
     constexpr uint16_t K_H_SIX = 0x4F, K_H_SIXB = 0x50, K_H_VT = 0x1000; // kernel.inc's
     constexpr uint16_t RED = 0x0F00, GREEN = 0x00F0, BLUE = 0x000F, YELLOW = 0x0FF0;
-    constexpr uint8_t U_LCTRL = 0xE0, U_LALT = 0xE2, U_F1 = 0x3A;
+    constexpr uint8_t U_LCTRL = 0xE0, U_LALT = 0xE2, U_F1 = 0x3A, U_F4 = 0x3D;
     /// The image's bytes as img2sixel wrote them: its start (ESC P q and the raster attributes) and its end.
     const std::string SIX_START = "\x1bPq\"1;1;64;48#0;2;97;0;0", SIX_END = "#3!32~\x1b\\";
 
@@ -165,6 +165,48 @@ namespace
             usb_command(*this, "TYPE BLOCKS.SIX");
             REQUIRE(!screen_prompt(*this).empty());
             frames();
+        }
+        /// (2.14.1, oodos issue 246) `line` typed at the prompt as it is, with no CLS before it (a clear drops the
+        /// terminal's picture state, as the issue's fault needs it kept), what the screen is sent from it on marked.
+        void start(const std::string &line)
+        {
+            screen_mark(*this);
+            REQUIRE(rig.type_usb(line + "\r"));
+        }
+        /// (2.14.1) The shell at its prompt again after start()'s line, and the machine quiet.
+        void back()
+        {
+            if (!run_until(*this, [&] { return line_and_prompt(scr, PROMPT); }, 30000))
+            {
+                std::printf("  no prompt again sent to the screen:\n%s\n", scr.c_str());
+                REQUIRE(false);
+            }
+            REQUIRE(settle(*this));
+        }
+        /// (2.14.1) The card's plate (LOGO.SIX) viewed at the prompt as it is: its three colours on layer 1 at its
+        /// place, column 0 of the row under the line, and the prompt on a row below its 48 lines.
+        bool plate_viewed()
+        {
+            const std::string line = "VIEW /System/LOGO.SIX";
+            type(line);
+            frames();
+            const int r = row_of(PROMPT + line);
+            REQUIRE(r >= 0);
+            const unsigned top = static_cast<unsigned>(r + 1) * CELL_H;
+            bool ok = (card().peek(0x00) & 0x04) != 0; // CTRL: layer 1 on
+            if (!ok)
+                std::printf("  CTRL is $%02X: layer 1 off\n", card().peek(0x00));
+            ok = pixel(24, top + 8, PLATE_ORANGE) && ok;
+            ok = pixel(24, top + 12, PLATE_RED) && ok;
+            ok = pixel(10, top + 24, PLATE_CREAM) && ok;
+            const auto rows = screen_rows(rig);
+            if ((rows.size() - 1) * CELL_H < top + 48)
+            {
+                std::printf("  the prompt on row %zu, over the plate's lines from %u:\n%s\n", rows.size() - 1, top,
+                            console_text(rig).c_str());
+                ok = false;
+            }
+            return ok;
         }
         /// Ctrl+Alt+F`n`, and until terminal n is shown with a prompt on its last row.
         void show(unsigned n)
@@ -540,6 +582,43 @@ TEST(logo_off_in_startup_gives_the_boot_text_alone)
     if (v < 0 || v * static_cast<int>(CELL_H) >= 48)
         std::printf("  the version line's row: %d\n%s\n", v, console_text(m.rig).c_str());
     CHECK(v >= 0 && v * static_cast<int>(CELL_H) < 48);
+}
+
+// ---- (OODOS 2.14.1, oodos issue 246) a picture after a full-screen program ----------------------------------------
+
+// The boot's plate on the screen, then VIDT holds the display and gives it back by VID_CLOSE; VIEW of the plate then
+// draws it: layer 1 on, its colours under the line, and the prompt below it. Guards VID_CLOSE leaving layer 1 off (its
+// CTRL write skipped while the display was still the program's), and the picture state kept from before the program
+// scrolling the screen away at the next picture.
+TEST(a_picture_shows_after_a_program_gives_the_display_back)
+{
+    Screen m(LOGOAPPS);
+    m.start("VIDT draw");
+    REQUIRE(screen_until(m, "vidt: filled"));
+    for (const char *next : {"vidt: palette", "vidt: aperture", "vidt: scrolled", "vidt: sprite", "vidt: closed"})
+    {
+        REQUIRE(settle(m)); // (VIDT waiting for its key)
+        REQUIRE(m.rig.type_usb("X"));
+        REQUIRE(screen_until(m, next));
+    }
+    m.back();
+    CHECK(m.plate_viewed());
+}
+
+// The same after EDIT, which runs on the terminal's second screen (ESC [ ? 1049 h) and leaves it (ESC [ ? 1049 l) as it
+// ends. Guards the picture state kept from before the second screen scrolling the screen away at the next picture.
+TEST(a_picture_shows_after_edit)
+{
+    Screen m(LOGOAPPS);
+    m.start("EDIT");
+    REQUIRE(screen_until(m, "\x1b[?1049h"));
+    REQUIRE(settle(m)); // (EDIT up, waiting for a key)
+    REQUIRE(m.rig.usb_key(U_LALT, true));
+    REQUIRE(m.rig.usb_key(U_F4, true));
+    REQUIRE(m.rig.usb_key(U_F4, false));
+    REQUIRE(m.rig.usb_key(U_LALT, false));
+    m.back();
+    CHECK(m.plate_viewed());
 }
 
 // COM1's shell, at its first prompt, sends its far end the plates when it says it draws sixel: the cursor kept, the

@@ -3,6 +3,15 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## 2.14.1 (2026-12-25, tag `oodos-2.14.1`, build 105)
+
+2.14 with one fix: a sixel picture on the main screen after a full-screen program shows again.
+
+- **Sixel pictures after a full-screen program** (oodos#246): after a program that holds the display (Basic running a
+  graphics program, a game) or EDIT, the next picture on the main screen (VIEW, TYPE of a `.SIX`) showed as black
+  lines and the text scrolled away, until CLS or a reboot. Now it shows. A picture on the screen before the program is
+  dropped when the program gives the screen back, as CLS drops it. Programs and cards from 2.14 are unchanged.
+
 ## 2.14 (2026-12-22, tag `oodos-2.14`, build 101)
 
 A program's own path and an environment of its own; pictures on the terminals as sixel images, VIEW to show them and a
