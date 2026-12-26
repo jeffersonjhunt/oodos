@@ -494,8 +494,8 @@ PC_TICKS        = 10                   ; 4: the ticks it has served (P3)
 PC_PROG         = 14                   ; 2: (P2) its current process's record if a program's, else 0 (the kernel's
                                        ;   process, or idle): what k_prog was, set by the switch with PC_CUR
 ; (oodos issue 251) the rest, set when the CPU is brought up (proc_init's CPU 0, cpu1_init's CPU 1):
-PC_LOCKV        = 16                   ; 2: what its take sets in a lock's byte: $80 (held) and its bit (CPU 0 $81, CPU 1
-                                       ;   $82), the high byte 0
+PC_LOCKV        = 16                   ; 2: what its take sets in a lock's byte: $80 (held) and its bit
+                                       ;   (CPU 0 $81, CPU 1 $82), the high byte 0
 PC_LOCKB        = 18                   ; 2: its bit, 1 << its number, in both bytes (CPU 0 $0101, CPU 1 $0202): the low
                                        ;   byte its holder's mark
 PC_ILKN         = 20                   ; 2: how many of the interrupt-safe locks it holds (proc.s's ilk_take; 0 where it
@@ -534,11 +534,14 @@ RQ_SIZE         = 4                    ; a run queue in k_rqh's table: its head,
 ; lock's byte: Z set means neither was set, so the lock was free and is the taker's now. One byte is read and
 ; written, so the take rests on the 65C816's MLB covering an 8-bit read-modify-write (the dual-816 card's memory
 ; lock), not a 16-bit one, which oo-2's spec still lists as assumed. The taker then writes its mark in the holder
-; byte and clears its own bit from the lock's byte (a TRB), in that order: from the TSB on, one of the two names this
-; CPU, so KHELD (below) sees the hold at every step, an interrupt's look included. A take that finds the lock held
-; (boot.s's k_lockwait) reads the holder byte, apart from the bits: this CPU's mark there is a drop lost, the fault
-; FK_LOCK, on one CPU or two, whatever the other is doing; else it spins (its bit in the lock's byte meanwhile, until
-; the holder's drop clears the word) and takes it once free. Taken at OS_CALL's entry, dropped at its return
+; byte and clears its own bit from the lock's byte (a TRB), in that order: from a TSB that takes it on, one of the
+; two names this CPU, so KHELD (below) sees the hold at every step, an interrupt's look included, and the context
+; stays on this CPU. (Review RK1b-2) Each load of a value that is this CPU's (PC_LOCKV, PC_LOCKB, or the holder byte
+; compared with it) and its use are one piece with interrupts off (PHP, SEI, PLP), so a context that moves to the
+; other CPU between them can't use the old CPU's value. A take that finds the lock held (boot.s's k_lockwait) reads
+; the holder byte, apart from the bits: this CPU's mark there is a drop lost, the fault FK_LOCK, on one CPU or two,
+; whatever the other is doing; else it spins, interrupts as they were, and takes it once free, every value read
+; afresh. Taken at OS_CALL's entry, dropped at its return
 ; (os_ret); dropped while a program runs its own code (prog_start) and taken again at its end (prog_end); held by the
 ; kernel's own process from the boot; (P2) dropped by whoever switches away and taken by whoever is resumed. Never
 ; taken by an interrupt handler. On one CPU a take never spins.
@@ -560,19 +563,26 @@ K_CALLFR        = 6
         .endif
         sep     #$20
         .a8
+        php                            ; (review RK1b-2) this CPU's value and the TSB in one piece
+        sei
         lda     K_LOCKV
         tsb     k_lock + 1             ; the lock's byte: Z set, it was free
         .ifblank held
-        beq     * + 2 + 4
+        beq     * + 2 + 1 + 4 + 2
+        plp
         jsl     k_lockspin             ; (ours once it returns)
+        bra     * + 2 + 1
         .else
-        beq     * + 2 + 4 + 2 + 2 + 3
+        beq     * + 2 + 1 + 4 + 2 + 2 + 3
+        plp
         jsl     k_lockwait             ; (carry set: this CPU held it already)
-        bcc     * + 2 + 2 + 3
+        bcc     * + 2 + 2 + 3 + 1
         rep     #$20
         jmp     held
         .endif
-        lda     K_LOCKB                ; this CPU's mark in the holder byte, then its bit out of the lock's
+        plp
+        lda     K_LOCKB                ; this CPU's mark in the holder byte, then its bit out of the lock's (its bit
+                                       ;   set, KHELD holds the context on this CPU)
         sta     k_lock
         trb     k_lock + 1
         rep     #$20
@@ -585,10 +595,13 @@ K_CALLFR        = 6
         .endif
         stz     k_lock
 .endmacro
-; KHELD: (oodos issue 251) Z clear (BNE) if this CPU holds the kernel lock, or is inside a KLOCK of its own: its
-; bit in the lock's byte or its mark in the holder byte (KLOCK's order keeps one of them there from the TSB on, so
-; an interrupt's look never finds a take half done unheld). Z set (BEQ) if not: "this context holds the lock", which
-; on two CPUs is no longer "the lock is held". Either width, any data bank (long loads). A changed.
+; KHELD: (oodos issue 251) Z clear (BNE) if this CPU holds the kernel lock, or has its bit in the lock's byte: its
+; mark in the holder byte or its bit (KLOCK's order keeps one of them there from a TSB that takes it on, so an
+; interrupt's look never finds a take half done unheld). Z set (BEQ) if not: "this context holds the lock", which
+; on two CPUs is no longer "the lock is held". (Review RK1b-2) A context spinning in a KLOCK can be either: the
+; holder's drop clears its bit with the word, and if the holder takes it again first the spinner has nothing of its
+; own there, so k_iexit may preempt it and the other CPU take it up. That is safe because the spin reads every value
+; afresh (boot.s's k_lockwait). Either width, any data bank (long loads). A changed.
 .macro KHELD
         lda     f:k_lock
         .if .asize = 8
@@ -596,18 +609,18 @@ K_CALLFR        = 6
         .endif
         and     f:K_LOCKB
 .endmacro
-; ILOCK name / IUNLOCK name: an interrupt-safe lock round a section the main line shares with an interrupt handler
-; (a queue, a card's registers). On one CPU PHP and SEI, then PLP, so the section is as it was, and a look at k_smp
-; (BIT: N, V and Z changed, the carry kept), which is clear. (oodos issue 251) While a second CPU runs (k_smp set by
-; CPU 0, outside every section, before it starts CPU 1), each also takes that lock's word (proc.s's ilt_ and ilu_
-; helpers in bank 2: an 8-bit TSB spin on each name's lock byte, with a holder byte apart, as k_lock's, in the
-; system area's OS_ILK, by the direct page), which the handler on the other CPU takes too; a CPU that holds a lock
-; already (its mark in the holder byte) nests in it (a count), so a section that calls another of the same lock is
-; as it was. (Review RK1-2) A CPU holds none of them but the scheduler's where it resumes a frame (K_RESUME): the
-; helper that lets the scheduler's go there (ilf_sched) checks this CPU's count (PC_ILKN), so a drop lost is the
-; fault FK_LOCK at the CPU's next resume, not the other CPU's spin for ever. ILOCK pushes one byte (the P) and
-; IUNLOCK pulls it, as before: a section that reads the stack under it counts it. Registers and widths kept, but as the section changes them; the kernel's
-; data bank (k_smp is read by an absolute address).
+; ILOCK name / IUNLOCK name: an interrupt-safe lock round a section the main line shares with an interrupt handler (a
+; queue, a card's registers). On one CPU PHP and SEI, then PLP, so the section is as it was, and a look at k_smp (BIT:
+; N, V and Z changed, the carry kept), which is clear. (oodos issue 251) While a second CPU runs (k_smp set by CPU 0,
+; outside every section, before it starts CPU 1), each also takes that lock's word (proc.s's ilt_ and ilu_ helpers in
+; bank 2: an 8-bit TSB spin on each name's lock byte, with a holder byte apart, as k_lock's, in the system area's
+; OS_ILK, by the direct page), which the handler on the other CPU takes too; a CPU that holds a lock already (its mark
+; in the holder byte) nests in it (a count), so a section that calls another of the same lock is as it was. (Review
+; RK1-2) A CPU holds none of them but the scheduler's where it resumes a frame (K_RESUME): the helper that lets the
+; scheduler's go there (ilf_sched) checks this CPU's count (PC_ILKN), so a drop lost is the fault FK_LOCK at the CPU's
+; next resume, not the other CPU's spin for ever. ILOCK pushes one byte (the P) and IUNLOCK pulls it, as before: a
+; section that reads the stack under it counts it. Registers and widths kept, but as the section changes them; the
+; kernel's data bank (k_smp is read by an absolute address).
 ;   The locks: irq (the handler table, the unclaimed IDs), kbd (the key queue, COM1's receive interrupt, the polled
 ;   keys), input (the input group's queue and the USB card's settings), time (timer 1 given and taken back), rtc (the
 ;   clock's latch read with the mirror), sd (the card's change flag), sound (the card's event ring), serial (COM2 and

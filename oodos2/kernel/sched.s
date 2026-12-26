@@ -14,10 +14,10 @@
 ; (P3) The scheduler (sched.md, section 4): one run queue, round robin, no priorities. A slice is a count of ticks,
 ; K_SLICE_FG (2, 20 ms) for the foreground, K_SLICE_BG (1) for the rest, set at each switch in; the tick (k_tick)
 ; counts it down and at 0 sets the CPU's switch flag (PC_RESCHED). The dispatcher's exit takes the flag if the
-; interrupted context holds no lock (k_lock not held by this CPU, KHELD: the kernel lock is held only by the context
-; on the CPU, from its call's entry to its return); else os_ret or the next wait takes it (oscall.s). A process made ready goes to
-; the queue's tail; one woken by its event (k_wake: a key, its time, its child's end, a kill) to its head, and the
-; foreground woken wants the CPU at once (the flag set). The kernel is never preempted: a call runs to its return or
+; interrupted context holds no lock (k_lock not held by this CPU, KHELD: the kernel lock is held only by the context on
+; the CPU, from its call's entry to its return); else os_ret or the next wait takes it (oscall.s). A process made ready
+; goes to the queue's tail; one woken by its event (k_wake: a key, its time, its child's end, a kill) to its head, and
+; the foreground woken wants the CPU at once (the flag set). The kernel is never preempted: a call runs to its return or
 ; its wait.
 ;
 ; (P3) The waits (section 5): k_sleep on a tag (kernel.inc's WQ_, or the record's own address for "a child ended"),
@@ -62,15 +62,15 @@
 ; which CPU has a record, cleared only after its S is kept; PR_AFFIN is set at each switch in, and a process whose
 ; last CPU isn't this one passes k_migrate (empty: never called on one CPU) before its frame is read. The switch flag
 ; and Break's are per CPU (K_RESCHED, K_BRKP); wakes from handlers take the scheduler's lock (k_keywake, k_tick).
-; (oodos issue 251, the dual-816 card) A run queue for each CPU (k_rqh's table, a pair a CPU): a process made ready
-; goes to the queue of its affinity's CPU (k_rqof), and a CPU takes from its own; only when its own is empty and it
-; would idle does it take from the other's, at its head, the one that has waited longest (k_rqtake; review RK1-5),
-; so a process stays on its CPU while that CPU has time for it. On one CPU the other queue is never used. "The interrupted context holds the kernel lock" is
-; this CPU's hold (KHELD), and the scheduler's lock is a word too while a second CPU runs (kernel.inc's ILOCK, ITAKE
-; and IFREE): the dispatcher's exit and the tick take it, every frame's resume lets it go (K_RESUME), and a context
-; that takes the kernel lock with interrupts off lets it go first (IFREE), so no CPU spins on the kernel lock
-; holding the scheduler's. Starting CPU 1, and the IPI that tells an idle CPU of a wake for its queue, are K2's
-; (oodos issue 252).
+; (oodos issue 251, the dual-816 card) A run queue for each CPU (k_rqh's table, a pair a CPU): a process made ready goes
+; to the queue of its affinity's CPU (k_rqof), and a CPU takes from its own; only when its own is empty and it would
+; idle does it take from the other's, at its head, the one that has waited longest (k_rqtake; review RK1-5), so a
+; process stays on its CPU while that CPU has time for it. On one CPU the other queue is never used. "The interrupted
+; context holds the kernel lock" is this CPU's hold (KHELD), and the scheduler's lock is a word too while a second CPU
+; runs (kernel.inc's ILOCK, ITAKE and IFREE): the dispatcher's exit and the tick take it, every frame's resume lets it
+; go (K_RESUME), and a context that takes the kernel lock with interrupts off lets it go first (IFREE), so no CPU spins
+; on the kernel lock holding the scheduler's. Starting CPU 1, and the IPI that tells an idle CPU of a wake for its
+; queue, are K2's (oodos issue 252).
 
         .include "kernel.inc"
         .macpack longbranch

@@ -1300,7 +1300,8 @@ dec8:
 ; --- Break, BRK and COP ---------------------------------------------------------------------------------------------
 ; nmi_k: Break (NMI), from sysarea.s's stub: A, X and Y 16 bits, the interrupted A on the stack, then what the CPU
 ; pushed (P, the return address, the program bank); D and the data bank the interrupted code's. In a program's own
-; code (bank 2 up) the program ends now; anywhere else (the kernel, its interrupt entries) it is noted for later.
+; code (bank 2 up, (oodos issue 251) but the kernel's own FARCODE bank, which mem_init holds whole) the program
+; ends now; anywhere else (the kernel, its interrupt entries, its lock helpers) it is noted for later.
 nmi_k:
         .a16
         .i16
@@ -1326,6 +1327,8 @@ nmi_k:
         and     #$00FF
         cmp     #K_PROGBANK
         bcc     @later                 ; (the kernel's code, or the idle context's)
+        cmp     #^k_lockwait           ; ((oodos issue 251, review RK1b-1) the kernel's FARCODE bank, its lock helpers
+        beq     @later                 ;   among it, which run without the kernel lock: no program's code is there)
         lda     f:K_PROG
         beq     @later
         cmp     f:k_fgv                ; ((2.13, oodos issue 158) the shown terminal's)
@@ -1358,6 +1361,8 @@ trap_k:
         and     #$00FF
         cmp     #K_PROGBANK
         bcc     @halt
+        cmp     #^k_lockwait           ; ((oodos issue 251, review RK1b-1) the kernel's FARCODE bank: its code, not a
+        beq     @halt                  ;   program's)
         lda     f:K_PROG
         beq     @halt
         pea     OS_DP

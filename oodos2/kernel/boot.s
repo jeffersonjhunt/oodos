@@ -1144,22 +1144,34 @@ n_fstk:         .byte   "OOFS.BIN overran the file stack's guard", 0      ; (DS2
 ; CPU's bit in it too. (Review RK1-2) This CPU's mark in the holder byte: it held it already, the kernel's bug (a
 ; drop lost), whatever the other CPU's bit says; its own bit taken out again, carry set. Else another CPU's (or one
 ; between its TSB and its mark): spun on until its drop clears the word, then taken; carry clear, the lock's byte
-; ours, the mark left to the KLOCK. (On one CPU it is always the first.) A8 XY16, the kernel's data bank. A changed.
+; ours, the mark left to the KLOCK. (On one CPU it is always the first.) (Review RK1b-2) The look at the holder byte
+; and the TSB each read this CPU's value and use it with interrupts off, so a context moved to the other CPU between
+; them can't use the old one's; the spin between them is interruptible, and each look reads everything afresh. A8
+; XY16, the kernel's data bank, interrupts as the caller's. A changed.
 k_lockwait:
         .a8
         .i16
-@look:  lda     k_lock                 ; the holder byte
+@look:  php
+        sei
+        lda     k_lock                 ; the holder byte
         cmp     K_LOCKB
         beq     @mine
+        plp
 @spin:  lda     k_lock + 1             ; (read until the lock's byte is free, then the TSB: a locked cycle only then)
         bmi     @spin
+        php
+        sei
         lda     K_LOCKV
         tsb     k_lock + 1
-        bne     @look
+        beq     @got
+        plp
+        bra     @look
+@got:   plp
         clc
         rtl
 @mine:  lda     K_LOCKB
         trb     k_lock + 1
+        plp
         sec
         rtl
 

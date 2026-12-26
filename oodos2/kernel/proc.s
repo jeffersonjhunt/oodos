@@ -57,7 +57,7 @@ k_prog:         .res    2              ; (P2) its PC_PROG, labelled
 k_cpu1:         .res    PC_SIZE        ; CPU 1's record at its real address: CPU 0 fills it (cpu1_init)
                 .res    $100 - PC_SIZE
         .assert k_cur - k_cpu = PC_CUR && k_prog - k_cpu = PC_PROG, error, "proc.s: k_cur and k_prog in CPU 0's record"
-        .assert (k_cpu & $1FF) = 0 && k_cpu1 = k_cpu + $100, error, "proc.s: the private page an even page, CPU 1's next"
+        .assert (k_cpu & $1FF) = 0 && k_cpu1 = k_cpu + $100, error, "proc.s: the private page even, CPU 1's next"
         .assert ^k_cpu = OS_BANK, error, "proc.s: the private page in the kernel's bank"
 
         .segment "ILKS"                ; (oodos issue 251) the interrupt-safe locks' words, OS_ILK (kernel.cfg's S_ILK)
