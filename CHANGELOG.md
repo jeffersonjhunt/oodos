@@ -5,6 +5,10 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Sixel pictures after a full-screen program** (oodos#246; also OODOS 2.14.1): after a program that holds the
+  display (Basic running a graphics program, a game) or EDIT, the next picture on the main screen (VIEW, TYPE of a
+  `.SIX`) showed as black lines and the text scrolled away. Now it shows. A picture on the screen before the program
+  is dropped when the program gives the screen back, as CLS drops it. Kernel build 106.
 - **SET, and variables for every shell** (oodos#212): the shell's new built-in `SET` lists its variables (`SET`),
   says one (`SET NAME`), sets one (`SET NAME=VALUE`, the value the rest of the line as typed) or removes one
   (`SET NAME=`). Every program the shell runs gets a copy of them, and nothing a program sets reaches the shell. The
