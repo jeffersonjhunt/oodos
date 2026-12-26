@@ -64,8 +64,8 @@
 ; and Break's are per CPU (K_RESCHED, K_BRKP); wakes from handlers take the scheduler's lock (k_keywake, k_tick).
 ; (oodos issue 251, the dual-816 card) A run queue for each CPU (k_rqh's table, a pair a CPU): a process made ready
 ; goes to the queue of its affinity's CPU (k_rqof), and a CPU takes from its own; only when its own is empty and it
-; would idle does it take from the other's, at its tail (k_rqsteal), so a process stays on its CPU while that CPU
-; has time for it. On one CPU the other queue is never used. "The interrupted context holds the kernel lock" is
+; would idle does it take from the other's, at its head, the one that has waited longest (k_rqtake; review RK1-5),
+; so a process stays on its CPU while that CPU has time for it. On one CPU the other queue is never used. "The interrupted context holds the kernel lock" is
 ; this CPU's hold (KHELD), and the scheduler's lock is a word too while a second CPU runs (kernel.inc's ILOCK, ITAKE
 ; and IFREE): the dispatcher's exit and the tick take it, every frame's resume lets it go (K_RESUME), and a context
 ; that takes the kernel lock with interrupts off lets it go first (IFREE), so no CPU spins on the kernel lock
@@ -1321,10 +1321,10 @@ k_switch_away:
         sta     a:PR_CPU,y             ; (after its S is kept: on two CPUs another may resume it from here)
         A16
 @next:  ldx     K_RQ                   ; Y: the next, this CPU's queue's head, or (oodos issue 251) about to idle,
-        jsr     k_rqtake               ;   the other CPU's tail (sched.md, section 13: stealing only when idle),
-        bne     :+                     ;   or 0 (idle)
+        jsr     k_rqtake               ;   the other CPU's head, its longest waiter (stealing only when idle; review
+        bne     :+                     ;   RK1-5), or 0 (idle)
         ldx     K_RQO
-        jsr     k_rqsteal
+        jsr     k_rqtake
 :       jsr     k_tr
         A8
         stz     K_RESCHED              ; (P3) a switch is made: what was wanted is done
@@ -1402,34 +1402,6 @@ k_rqtake:
         bne     @ret
         stz     k_rqt,x
 @ret:   cpy     #0
-        rts
-
-; k_rqsteal: (oodos issue 251) Y the tail of the run queue at X, the one that has waited there longest, taken off it
-; (sched.md, section 13: an idle CPU takes from the other's queue, from its tail); Z set and Y 0 if it is empty. On
-; one CPU the other queue is always empty. A16 XY16. X kept; A changed.
-k_rqsteal:
-        .a16
-        .i16
-        lda     k_rqt,x
-        beq     @none
-        pha                            ; the tail: what is taken
-        cmp     k_rqh,x
-        bne     @walk
-        stz     k_rqh,x                ; the only one
-        stz     k_rqt,x
-        bra     @ret
-@walk:  lda     k_rqh,x
-@w:     tay
-        lda     a:PR_LINK,y
-        cmp     1,s
-        bne     @w
-        lda     #0
-        sta     a:PR_LINK,y            ; Y: the one before it, the tail now
-        tya
-        sta     k_rqt,x
-@ret:   ply
-        rts
-@none:  ldy     #0
         rts
 
 ; k_anyrdy: (oodos issue 251) A not 0 (Z clear) if a process is ready for this CPU: on its own run queue, or, when it
@@ -1637,7 +1609,7 @@ k_iexit:
         bpl     :+
         jsr     k_brkgo
 :       KHELD
-        bne     @resume                ; in the kernel: the flag waits for os_ret or the next wait
+        jne     @resume                ; in the kernel: the flag waits for os_ret or the next wait
         ldy     K_CUR
         beq     @sw
         lda     a:PR_SFLAGS,y

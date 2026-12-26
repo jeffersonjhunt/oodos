@@ -21,10 +21,12 @@
 ; the page is ordinary memory.
 ;
 ; (oodos issue 251) The interrupt-safe locks' helpers (kernel.inc's ILOCK, IUNLOCK, ITAKE, IDROP and IFREE), used
-; only while a second CPU runs (k_smp): each lock's word is in the system area (k_ilk, OS_ILK + 4 x its ILK_
-; number), reached by the direct page so that a TSB can take it whatever the caller's data bank: +0 the holders' bits
-; (K_LOCKED and the holder's PC_LOCKB, as k_lock's; a CPU spinning for it adds its own until the holder's drop clears
-; the word), +2 how deeply the holder nests. The memory is the dual-816 card's one coherent store (MEMMODEL 1), so no
+; only while a second CPU runs (k_smp): each lock's 4 bytes are in the system area (k_ilk, OS_ILK + 4 x its ILK_
+; number), reached by the direct page so that a TSB can take it whatever the caller's data bank. As k_lock's
+; (kernel.inc, review RK1-1 and RK1-2): +0 the holder byte (its CPU's mark, PC_LOCKB's low byte), +1 the lock's
+; byte (taken by an 8-bit TSB of PC_LOCKV; a CPU spinning for it has its bit there until the holder's drop clears
+; the word), +2 how deeply the holder nests (a word). Each CPU counts the locks it holds (PC_ILKN), which ilf_sched
+; checks where the CPU resumes a frame. The memory is the dual-816 card's one coherent store (MEMMODEL 1), so no
 ; barrier.
 ;
 ; (P2: sched.md, sections 1 and 8) k_cur and k_prog are CPU 0's PC_CUR and PC_PROG, labelled: the kernel reads them as
@@ -149,7 +151,8 @@ proc_init:
         rts
 
 ; pc_fill: (oodos issue 251) the record at X (this bank) filled for CPU A (16 bits, 0 or 1): its number, its lock
-; values (PC_LOCKV, PC_LOCKB, PC_LOCKO) and its run queues (PC_RQ, PC_RQO). A16 XY16. X kept; A and Y changed.
+; values (PC_LOCKV, PC_LOCKB), no interrupt-safe lock held (PC_ILKN) and its run queues (PC_RQ, PC_RQO). A16 XY16.
+; X kept; A and Y changed.
 pc_fill:
         .a16
         .i16
@@ -160,16 +163,18 @@ pc_fill:
         sta     a:PC_RQ,x
         eor     #RQ_SIZE
         sta     a:PC_RQO,x
+        stz     a:PC_ILKN,x
         lda     #1
         cpy     #0
         beq     :+
         asl     a
-:       sta     a:PC_LOCKB,x           ; 1 << its number
-        ora     #K_LOCKED
+:       ora     #>K_LOCKED             ; $80 and 1 << its number: the take's
         sta     a:PC_LOCKV,x
-        lda     a:PC_LOCKB,x
-        eor     #$0003
-        sta     a:PC_LOCKO,x           ; the other's
+        and     #$0003
+        sta     a:PC_LOCKB,x
+        xba
+        ora     a:PC_LOCKB,x           ; its bit in both bytes
+        sta     a:PC_LOCKB,x
         rts
         .assert RQ_SIZE = 4 && K_CPUS = 2, error, "pc_fill: two CPUs, a run queue 4 bytes"
 
@@ -221,9 +226,11 @@ cpu1_init:
 @ret:   rts
 
 ; --- (oodos issue 251) the interrupt-safe locks' helpers, while a second CPU runs ---------------------------------
-; ilt_name takes lock name's word for this CPU (or nests in it), ilu_name drops it a level, ilf_name lets go of it
-; whole (the scheduler's alone: at a switch). JSL'd by kernel.inc's macros with interrupts off: any widths, any data
-; bank and direct page; registers, widths and flags kept. Each stub keeps P, A and D, and points D at the word.
+; ilt_name takes lock name for this CPU (or nests in it), ilu_name drops it a level, ilf_name lets go of it whole
+; (the scheduler's alone: at a resume or a switch) and checks this CPU holds no other. JSL'd by kernel.inc's macros
+; with interrupts off: any widths, any data bank and direct page; registers, widths and flags kept. Each stub keeps
+; P, A and D, and points D at the lock. (Review RK1-6) In bank 2: they are reached only by JSL.
+        .segment "FARCODE"
 .macro ILK_STUB kind, name, body
 .ident(.concat(kind, .string(name))):
         php
@@ -252,20 +259,32 @@ cpu1_init:
         ILK_STUB "ilf_", sched, ilk_free
         .assert ILK_N * 4 <= $40, error, "proc.s: the locks' words fit OS_ILK's room"
 
-; The helpers' bodies: A16 XY16, D the lock's word (+0 the holders' bits, +2 the depth); then P, A and D put back.
+; The helpers' bodies: A16 XY16, D the lock (+0 the holder byte, +1 the lock's byte, +2 the depth); then P, A and D
+; put back. (SEP and REP leave Z as it was.)
 ilk_take:
         .a16
         .i16
+        sep     #$20
+        .a8
         lda     $00
-        and     f:K_LOCKB
-        bne     @nest                  ; this CPU holds it already: deeper
+        cmp     f:K_LOCKB
+        beq     @nest                  ; this CPU's mark: it holds it already, deeper
 @try:   lda     f:K_LOCKV
-        tsb     $00
-        beq     @nest                  ; K_LOCKED was clear: ours now
-@spin:  lda     $00                    ; the other CPU's (this one's bit set too now): until its drop clears it
-        bne     @spin
+        tsb     $01
+        beq     @got                   ; the lock's byte was clear: ours now
+@spin:  lda     $01                    ; another CPU's (this one's bit set too now): until its drop clears the word
+        bmi     @spin
         bra     @try
-@nest:  inc     $02
+@got:   lda     f:K_LOCKB              ; the mark, then this CPU's bit out of the lock's byte
+        sta     $00
+        trb     $01
+        rep     #$20
+        .a16
+        lda     f:K_ILKN               ; one more held
+        inc     a
+        sta     f:K_ILKN
+@nest:  rep     #$20
+        inc     $02
 ilk_ret:
         pld
         pla
@@ -274,22 +293,41 @@ ilk_ret:
 ilk_drop:
         .a16
         .i16
+        sep     #$20
+        .a8
         lda     $00
-        and     f:K_LOCKB
-        beq     ilk_ret                ; not this CPU's (let go of whole at a switch): nothing
+        cmp     f:K_LOCKB
+        rep     #$20
+        .a16
+        bne     ilk_ret                ; not this CPU's (let go of whole at a switch): nothing
         dec     $02
         bne     ilk_ret
         stz     $00                    ; the last level: free
+        lda     f:K_ILKN               ; one fewer held
+        dec     a
+        sta     f:K_ILKN
         bra     ilk_ret
 ilk_free:
         .a16
         .i16
+        sep     #$20
+        .a8
         lda     $00
-        and     f:K_LOCKB
-        beq     ilk_ret
+        cmp     f:K_LOCKB
+        rep     #$20
+        .a16
+        bne     @look
         stz     $02
         stz     $00
-        bra     ilk_ret
+        lda     f:K_ILKN
+        dec     a
+        sta     f:K_ILKN
+@look:  lda     f:K_ILKN               ; (review RK1-2) none held now: else a drop lost, the fault at this JSL
+        beq     ilk_ret
+        pld
+        pla
+        plp
+        jml     k_ilkheld
 
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_name:         .byte   "OODOS", 0

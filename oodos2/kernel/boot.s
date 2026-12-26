@@ -66,7 +66,8 @@ f_p:            .res    1
 f_pc:           .res    2
 f_pbr:          .res    1
 f_who:          .res    1              ;   the ID, for FK_STUCK
-f_slk:          .res    2              ;   (P6b) bit 15: FK_LOCK's is a sleep lock's (k_slockheld)
+f_slk:          .res    2              ;   (P6b) FK_LOCK's own name, 0 the kernel lock's: a sleep lock's
+                                       ;   (k_slockheld), (oodos issue 251) an interrupt-safe lock's (k_ilkheld)
 
         .bss
 cn_k:           .res    2              ; (2.1) cards_new: the card's kind, 0 to CN_KINDS - 1 (its high byte 0)
@@ -78,6 +79,15 @@ cn_kn:          .res    1              ;   (2.14) its revision this OODOS drives
 kr_hdr:         .res    RB_TABLE       ; the record's header, as version 1 lays it out
 kr_cards:       .res    K_CARDS_MAX * RC_SIZE ; its card table, RC_SIZE bytes an entry
 kr_n:           .res    1              ; the entries
+
+; F_ISTK: (oodos issue 251, review RK1-4) this CPU's interrupt stack's top in A, from its record, or OS_ISTACK_TOP
+; while the record's is 0 (a fault before proc_init fills it). A16 XY16; X this CPU's record.
+.macro F_ISTK
+        KCPU
+        lda     f:PC_ISTACK + OS_BANK * $10000,x
+        bne     * + 2 + 3
+        lda     #OS_ISTACK_TOP
+.endmacro
 
         .code
 
@@ -850,9 +860,8 @@ fault:
         lda     4,s
         sta     f_pbr
         A16
-        KCPU                           ; this CPU's interrupt stack ((oodos issue 251) its record's): the old one may
-        lda     f:PC_ISTACK + OS_BANK * $10000,x ;   be anything
-        tcs
+        F_ISTK                         ; this CPU's interrupt stack ((oodos issue 251) its record's): the old one may
+        tcs                            ;   be anything
 fault_say:
         stz     term_up                ; (2.11) the report by the plain console (console.s's scr_putc), not TERM.BIN's
         lda     f_kind
@@ -869,9 +878,9 @@ fault_say:
         tax
         lda     fault_names,x
         tax
-        bit     f_slk                  ; (P6b) FK_LOCK's for a sleep lock: its own words
-        bpl     :+
-        ldx     #.loword(n_slock)
+        ldy     f_slk                  ; (P6b) FK_LOCK's for a sleep lock ((oodos issue 251) or an interrupt-safe
+        beq     :+                     ;   lock): its own words
+        tyx
 :       A8
         jsr     k_crlf
         phx
@@ -884,11 +893,11 @@ fault_say:
         beq     @halt                  ; emulation mode pushed no program bank: no address said
         cmp     #FK_LOCK
         bne     :+
-        bit     f_slk                  ; (P6b) a sleep lock's: no CPU to name
-        bmi     @where
-        lda     k_lock                 ; (P1) the holder: (oodos issue 251) its CPU's bit, 1 or 2 (3: both, one
-        dec     a                      ;   spinning), said as its number
-        jsr     hexdigit
+        ldy     f_slk                  ; (P6b) a sleep lock's ((oodos issue 251) or an interrupt-safe lock's): no
+        bne     @where                 ;   CPU to name
+        lda     k_lock                 ; (P1) the holder: (oodos issue 251, review RK1-9) the holder byte, its CPU's
+        dec     a                      ;   mark (1 for CPU 0, 2 for CPU 1, never both), less 1: the CPU's number,
+        jsr     hexdigit               ;   0 or 1
         bra     @where
 :       cmp     #FK_STUCK
         bne     @where
@@ -934,8 +943,7 @@ fault_stuck:
         A16
         lda     #FK_STUCK
         sta     f_kind
-        KCPU
-        lda     f:PC_ISTACK + OS_BANK * $10000,x
+        F_ISTK
         tax
         dex                            ; the interrupted S, the word at the top of this CPU's interrupt stack (P1: the
         lda     f:$000000,x            ;   top its record's)
@@ -948,8 +956,7 @@ fault_stuck:
         lda     f:$00000D,x            ; the program bank (S + 13)
         sta     f_pbr
         A16
-        KCPU                           ; (oodos issue 251) this CPU's interrupt stack, from its top
-        lda     f:PC_ISTACK + OS_BANK * $10000,x
+        F_ISTK                         ; (oodos issue 251) this CPU's interrupt stack, from its top
         tcs
         jmp     fault_say
 
@@ -963,35 +970,6 @@ k_lockheld:
         lda     #FK_LOCK
         jmp     fault
 
-; k_lockwait: (oodos issue 251) a KLOCK's TSB (kernel.inc's, by JSL) found the kernel lock held, and set this CPU's
-; bit in it too. Held by this CPU already (the other's bit not in it): the kernel's bug, a drop lost, carry set. Held
-; by the other CPU: spun on until its drop clears the word, then taken; carry clear, this CPU's. (On one CPU it is
-; always the first.) A16 XY16, the kernel's data bank. A changed.
-k_lockwait:
-        .a16
-        .i16
-@look:  lda     k_lock
-        beq     @take                  ; dropped since the TSB: take it afresh
-        and     K_LOCKO
-        bne     @spin                  ; the other CPU's
-        sec                            ; only this CPU's bits: it held it already
-        rtl
-@spin:  lda     k_lock                 ; (read until it is free, then the TSB: a locked cycle only then)
-        bne     @spin
-@take:  lda     K_LOCKV
-        tsb     k_lock
-        bne     @look
-        clc
-        rtl
-; k_lockspin: (oodos issue 251) as k_lockwait, for a KLOCK with no `held`: a drop lost is k_lockheld's fault, said
-; at the KLOCK (the JSL's return, still on the stack).
-k_lockspin:
-        .a16
-        .i16
-        jsl     k_lockwait
-        bcs     k_lockheld
-        rtl
-
 ; k_slockheld: (P6b) a program ends holding a sleep lock (oscall.s's prog_end, by JSL): every one is dropped before
 ; a call returns, so the kernel's own bug. Reported as a fault, FK_LOCK, at the JSL's return, and halted.
 k_slockheld:
@@ -999,7 +977,20 @@ k_slockheld:
         rep     #$30
         .a16
         .i16
-        lda     #$FFFF
+        lda     #.loword(n_slock)
+        sta     f_slk
+        lda     #FK_LOCK
+        jmp     fault
+
+; k_ilkheld: (oodos issue 251, review RK1-2) a CPU resumes a frame holding an interrupt-safe lock other than the
+; scheduler's (proc.s's ilf_sched, by JML from K_RESUME's JSL): a drop lost, the kernel's own bug. Reported as a
+; fault, FK_LOCK, at that JSL's return, and halted.
+k_ilkheld:
+        php
+        rep     #$30
+        .a16
+        .i16
+        lda     #.loword(n_ilock)
         sta     f_slk
         lda     #FK_LOCK
         jmp     fault
@@ -1142,5 +1133,42 @@ n_stuck:        .byte   "an IRQ with no driver, from", 0
 n_emu:          .byte   "an interrupt in emulation mode", 0
 n_lock:         .byte   "the kernel lock held, by CPU ", 0                ; (P1) then its number
 n_slock:        .byte   "a sleep lock held at a program's end", 0       ; (P6b) k_slockheld's
+n_ilock:        .byte   "an interrupt-safe lock held at a resume", 0    ; (oodos issue 251) k_ilkheld's
 n_guard:        .byte   "the kernel's process overran its stack's guard", 0 ; (P2)
 n_fstk:         .byte   "OOFS.BIN overran the file stack's guard", 0      ; (DS2)
+
+; --- (oodos issue 251) the kernel lock's slow path, in bank 2 (review RK1-6: reached only by JSL) ---------------
+        .segment "FARCODE"
+
+; k_lockwait: (oodos issue 251) a KLOCK's TSB (kernel.inc's, by JSL) found the kernel lock's byte held, and set this
+; CPU's bit in it too. (Review RK1-2) This CPU's mark in the holder byte: it held it already, the kernel's bug (a
+; drop lost), whatever the other CPU's bit says; its own bit taken out again, carry set. Else another CPU's (or one
+; between its TSB and its mark): spun on until its drop clears the word, then taken; carry clear, the lock's byte
+; ours, the mark left to the KLOCK. (On one CPU it is always the first.) A8 XY16, the kernel's data bank. A changed.
+k_lockwait:
+        .a8
+        .i16
+@look:  lda     k_lock                 ; the holder byte
+        cmp     K_LOCKB
+        beq     @mine
+@spin:  lda     k_lock + 1             ; (read until the lock's byte is free, then the TSB: a locked cycle only then)
+        bmi     @spin
+        lda     K_LOCKV
+        tsb     k_lock + 1
+        bne     @look
+        clc
+        rtl
+@mine:  lda     K_LOCKB
+        trb     k_lock + 1
+        sec
+        rtl
+
+; k_lockspin: (oodos issue 251) as k_lockwait, for a KLOCK with no `held`: a drop lost is k_lockheld's fault, said
+; at the KLOCK (the JSL's return, still on the stack).
+k_lockspin:
+        .a8
+        .i16
+        jsl     k_lockwait
+        bcc     :+
+        jml     k_lockheld
+:       rtl

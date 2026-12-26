@@ -150,12 +150,13 @@ tick:
 ; may write it between a load's two bytes, and any write changes the low word, so the low word read again the same
 ; means the pair is one moment's. Without the mirror, or (oodos issue 251) on the bridge's revision 6 or later, the
 ; bridge's MS0-MS3: MS0 first, which latches MS1-MS3 (this CPU's own latch), with interrupts off, so that a handler's
-; read on this CPU can't take the latch again between MS0 and MS3. A, X, Y changed; flags and widths kept. The kernel's
-; data bank.
+; read on this CPU can't take the latch again between MS0 and MS3. Either A width (review RK1-3: os_status calls it
+; with 16), XY16. A, X, Y changed; flags and widths kept. The kernel's data bank.
 k_ms_read:
         .a8
         .i16
         php
+        A8                             ; (t_flags a byte: N its bit 7, V its bit 6)
         bit     t_flags
         bvs     @nb                    ; (revision 6)
         bpl     @nb
