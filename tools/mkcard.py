@@ -10,6 +10,12 @@ table, a "superfloppy"), 512-byte sectors, 4 KB clusters, two FATs, a 512-entry 
 then each file, in one run of clusters, under its 8.3 name. Nothing else: no folders, no long names. The image is
 the same bytes for the same files (the time stamps are fixed), so a test's card doesn't change from build to build.
 
+(OODOS 2.15, oodos issue 254) A card is at least 128 MB of clusters, 32,768 of 4 KB (it was 4,200, about 16 MB, which
+a test that adds a volume to the card soon filled: the owner, 2026-12-26, "just make them 128mb"); a card whose files
+need more grows past it, to FAT16's last, 65,524 clusters. Its total sectors are over 65,535, so they go in the
+boot sector's 32-bit field (+32), the 16-bit one (+19) 0. The empty clusters are zeros: the file is written sparse
+where the system allows (its zero runs skipped, not written), and a card's .img.gz stays small.
+
 It is the successor, for OODOS 2.x, of the card ooe-6502's tests make in C++ (their sd_images.h, fat_card), which
 isn't part of the test API; this one is oodos's own, written from FAT's published layout.
 """
@@ -24,7 +30,8 @@ CLUSTER = SPC * SECTOR
 ROOT_ENTRIES = 512
 FATS = 2
 RESERVED = 1                 # the boot sector
-MIN_CLUSTERS = 4200          # FAT16 is 4,085 clusters or more; a margin over it
+MIN_CLUSTERS = 32768         # (oodos issue 254) 128 MB of 4 KB clusters
+MAX_CLUSTERS = 65524         # FAT16's last: 4,085 to 65,524 clusters (fewer is FAT12, more FAT32)
 LABEL = b"OODOS      "
 STAMP_DATE = ((2026 - 1980) << 9) | (12 << 5) | 4   # 2026-12-04, FAT's packed date
 STAMP_TIME = 0
@@ -43,6 +50,8 @@ def make_card(files):
     """files: [(name, bytes)] -> the card image's bytes."""
     clusters_of = [(len(data) + CLUSTER - 1) // CLUSTER for _, data in files]
     clusters = max(sum(clusters_of) + 16, MIN_CLUSTERS)
+    if clusters > MAX_CLUSTERS:
+        raise ValueError(f"the files need {clusters} clusters, more than FAT16's {MAX_CLUSTERS}")
     fat_sectors = ((clusters + 2) * 2 + SECTOR - 1) // SECTOR
     root = RESERVED + FATS * fat_sectors
     data = root + ROOT_ENTRIES * 32 // SECTOR
@@ -100,9 +109,29 @@ def main(argv):
         return 2
     out = argv[0]
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    with open(out, "wb") as f:
-        f.write(make_card(files))
+    try:
+        card = make_card(files)
+    except ValueError as e:
+        sys.stderr.write(f"mkcard: {e}\n")
+        return 2
+    write_sparse(out, card)
     return 0
+
+
+def write_sparse(path, card):
+    """The card to path: its runs of zero clusters skipped (a hole where the system makes one), its length set at the
+    end. The same bytes read back as written whole."""
+    zero = bytes(CLUSTER)
+    with open(path, "wb") as f:
+        at = 0
+        while at < len(card):
+            piece = card[at:at + CLUSTER]
+            if piece == zero[:len(piece)]:
+                f.seek(len(piece), os.SEEK_CUR)
+            else:
+                f.write(piece)
+            at += len(piece)
+        f.truncate(len(card))
 
 
 if __name__ == "__main__":

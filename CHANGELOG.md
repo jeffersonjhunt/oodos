@@ -5,6 +5,13 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **Cards of 128 MB** (oodos#254): a card `make -C oodos2 card` makes, and every test card, is at least 128 MB,
+  32,768 clusters of 4 KB, still FAT16 (it was about 16 MB, 4,200 clusters, which a test that adds a volume to the
+  card soon filled). A card whose files need more grows past it, up to FAT16's 65,524 clusters; past that
+  `tools/mkcard.py` refuses, and says so. The card's sectors are in the boot sector's 32-bit field. The empty
+  clusters are zeros: the image is written sparse, and its `.img.gz` grows only from 839 KB to 951 KB. The kernel
+  and the card's firmware read it as they did: nothing in OODOS assumed a small card. Write it to an SD card of
+  128 MB or more. The kernel is unchanged.
 - **Sixel pictures after a full-screen program** (oodos#246; also OODOS 2.14.1): after a program that holds the
   display (Basic running a graphics program, a game) or EDIT, the next picture on the main screen (VIEW, TYPE of a
   `.SIX`) showed as black lines and the text scrolled away. Now it shows. A picture on the screen before the program

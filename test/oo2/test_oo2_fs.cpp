@@ -20,7 +20,8 @@
  * (a fixed seed; OODOS_SEED picks another); (DS2) a read into a buffer that crosses a bank refused; handles closed and volumes
  * synced at a program's end; a card change (E_CHANGED, then
  * a remount); write-protect (a read-only mount, and the card's switch); and a reset during writes, the volume as the
- * card holds it then accepted by fsck. Nothing incidental is pinned: the codes are os.h's, the numbers the script's.
+ * card holds it then accepted by fsck; (oodos#254) card_128mb, the card of 128 MB mkcard.py makes, booted, its free
+ * clusters counted, and a file written near its end read back. Nothing incidental is pinned: the codes are os.h's, the numbers the script's.
  */
 
 #include "kernel_rig.h"
@@ -611,6 +612,111 @@ TEST(a_handle_reads_what_another_wrote_or_cut_between_its_reads)
                           "read 2 10: e=0 done=0 hash=0", "check 2 3001 3: e=0 done=3000 bad=0", "umount WORK: e=0"})
         CHECK(has(log, l));
     CHECK(fsck(m.image("WORK.IMG"), "two") == 0);
+}
+
+// ---- (OODOS 2.15, oodos issue 254) a card of 128 MB ----------------------------------------------------------------
+
+namespace
+{
+    /// What a FAT16 card's boot sector and FAT say (tools/mkcard.py's card: a superfloppy, one FAT16 volume).
+    struct FatCard
+    {
+        uint32_t total = 0, data = 0, clusters = 0, free = 0, used = 0; // sectors; clusters; the root's files' clusters
+        unsigned total16 = 0, fat_sectors = 0, spc = 0;
+        bool fats_same = false, fat16 = false;
+        std::map<std::string, unsigned> first; // each root file's first cluster, by its 11-byte name
+
+        explicit FatCard(const std::vector<uint8_t> &c)
+        {
+            auto u16 = [&](size_t at) { return static_cast<unsigned>(c[at] | c[at + 1] << 8); };
+            auto u32 = [&](size_t at) { return static_cast<uint32_t>(u16(at) | u16(at + 2) << 16); };
+            REQUIRE(c.size() >= 512 && u16(11) == 512 && c[510] == 0x55 && c[511] == 0xAA);
+            spc = c[13];
+            total16 = u16(19);
+            total = total16 ? total16 : u32(32);
+            fat_sectors = u16(22);
+            const unsigned reserved = u16(14), fats = c[16], roots = u16(17);
+            fat16 = std::memcmp(&c[54], "FAT16   ", 8) == 0;
+            const size_t fat = static_cast<size_t>(reserved) * 512, root = fat + static_cast<size_t>(fats) * fat_sectors * 512;
+            data = static_cast<uint32_t>(root / 512 + roots * 32 / 512);
+            REQUIRE(spc > 0 && total > data);
+            clusters = (total - data) / spc;
+            REQUIRE(c.size() >= static_cast<size_t>(total) * 512 && fats == 2);
+            fats_same = std::equal(c.begin() + static_cast<std::ptrdiff_t>(fat),
+                                   c.begin() + static_cast<std::ptrdiff_t>(fat + fat_sectors * 512),
+                                   c.begin() + static_cast<std::ptrdiff_t>(fat + fat_sectors * 512));
+            for (uint32_t k = 2; k < clusters + 2; ++k)
+                free += u16(fat + k * 2) == 0;
+            for (unsigned i = 0; i < roots; ++i)
+            {
+                const size_t e = root + i * 32;
+                if (c[e] == 0)
+                    break;
+                if (c[e] == 0xE5 || c[e + 11] & 0x08) // deleted, the volume's label
+                    continue;
+                first[std::string(reinterpret_cast<const char *>(&c[e]), 11)] = u16(e + 26);
+                used += (u32(e + 28) + spc * 512 - 1) / (spc * 512);
+            }
+        }
+    };
+} // namespace
+
+// (oodos issue 254) The card mkcard.py makes is 128 MB, 32,768 clusters of 4 KB, still FAT16, its sectors in the boot
+// sector's 32-bit field: it boots to the shell; the kernel says the card's sectors as the boot sector has them; the
+// free clusters are what mkcard leaves (the card's less its files'), and stay so; and a file written in WORK.IMG,
+// which lies past cluster 28,000 (its sectors past 65,535: PAD.BIN before it), reads back the same after a card
+// change, on the OO-2 and on the host from the card's bytes. Guards a FAT16 path that assumes a small card: a 16-bit
+// sector count, the FAT's size, the free count, a cluster's or a sector's number past 16 bits.
+TEST(card_128mb)
+{
+    const std::string CARD128 = OODOS_CARD128;
+    const std::vector<uint8_t> image = read_file(CARD128);
+    REQUIRE(!image.empty());
+    const FatCard before(image);
+    CHECK(before.fat16);
+    CHECK(before.spc == 8);
+    CHECK(before.clusters >= 32768);
+    CHECK(before.clusters <= 65524);                           // FAT16's last
+    CHECK(before.total16 == 0);                                // over 65,535 sectors: the 32-bit field
+    CHECK(static_cast<uint64_t>(before.total) * 512 == image.size());
+    CHECK(before.fat_sectors == (before.clusters + 2 + 255) / 256); // two bytes a cluster, two entries reserved
+    CHECK(before.fats_same);
+    CHECK(before.free == before.clusters - before.used);       // what mkcard leaves: the card's clusters less the files'
+    std::printf("  the card: %u sectors, %u clusters, a FAT of %u sectors, %u clusters (%u KB) free\n", before.total,
+                before.clusters, before.fat_sectors, before.free, before.free * 4);
+    const auto work = before.first.find("WORK    IMG");
+    REQUIRE(work != before.first.end());
+    const uint64_t work_sector = before.data + static_cast<uint64_t>(work->second - 2) * before.spc;
+    CHECK(work->second > 4200);
+    CHECK(work_sector > 65535);
+    std::printf("  WORK.IMG from cluster %u, sector %llu\n", work->second, static_cast<unsigned long long>(work_sector));
+
+    Fs m(CARD128);
+    std::printf("  at the shell's prompt after %llu cycles (at %u Hz)\n", static_cast<unsigned long long>(m.rig.cycles()),
+                m.rig.cpu_hz());
+    char line[80];
+    std::snprintf(line, sizeof line, "SD card: %u sectors; units 0", before.total);
+    CHECK(m.out.find(line) != std::string::npos);
+    m.start("mount W WORK.IMG\nopen 1 rwc W:/far\nwrite 1 65536 3\nclose 1\numount W\nkey\nmount W WORK.IMG\n"
+            "open 1 r W:/far\ncheck 1 65536 3\nclose 1\numount W\n");
+    REQUIRE(m.rig.wait_for("fstest: key\r\n", ms(600000)));
+    m.change(); // (what is read next comes from the card, not the cache)
+    m.rig.type("k");
+    const std::string log = m.finish();
+    CHECK(has(log, "write 1 65536 3: e=0 done=65536"));
+    CHECK(has(log, "umount W: e=0"));
+    CHECK(log.find("mount W WORK.IMG: e=0 vol=") != std::string::npos);
+    CHECK(has(log, "check 1 65536 3: e=0 done=65536 bad=0"));
+
+    // The card's bytes: the FAT as mkcard left it (the card writes a file's own clusters, never the FAT), and WORK.IMG
+    // where the FAT says, holding the file.
+    const FatCard after(m.media->bytes());
+    CHECK(after.free == before.free);
+    CHECK(after.fats_same);
+    const std::vector<uint8_t> w = m.image("WORK.IMG");
+    CHECK(fsck(w, "card128") == 0);
+    const Host h("mount WORK WORK.IMG\nopen 1 r WORK:/far\ncheck 1 65536 3\nclose 1\numount WORK\n", {{"WORK.IMG", w}});
+    CHECK(has(h.log, "check 1 65536 3: e=0 done=65536 bad=0"));
 }
 
 TEST(write_protect_a_read_only_mount_and_the_cards_switch_refuse_writes_with_e_wprot)

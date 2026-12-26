@@ -173,7 +173,7 @@ tools/test_read816.py            read816
 tools/ug2help.py                 help shell basic helpview
 tools/test_help.py               help
 tools/os_layout.py               os-layout
-tools/mkcard.py                  @core blk
+tools/mkcard.py                  @all
 tools/termstamp.py               build @all
 tools/mksyscard.py               @core run basic cardsum
 tools/toolchain/oocc.sh          @all os-layout
