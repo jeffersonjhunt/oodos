@@ -38,6 +38,8 @@
  *                 through the aperture at (300, 200), read back by VID_READ, the same said; the surface's bottom right
  *                 16 x 8 written and read back; then the refusals: one past the surface's edge, one empty, memory not
  *                 the program's (the kernel's bank 1) and memory reaching the aperture (a key); then closed
+ *   VIDT pointer  (2.14.1, oodos issue 246) the terminal's pointer shown (CON_POINTER, the arrow at 100, 100), the
+ *                 display opened and closed at once, then a key ("vidt: pointer back"): the test looks at CTRL meanwhile
  *   VIDT rtime    (2.14) a measurement: a 320 x 200 I8 frame (64,000 bytes, VSF_BANK) written RT_DMA times from the
  *                 program's memory by VID_WRITE, and RT_CPU times through the aperture by a word loop, each total
  *                 said in milliseconds ("vidt: rtime dma N ms M", "vidt: rtime cpu N ms M"); then closed
@@ -688,6 +690,12 @@ int main(void)
         rect();
     else if (same(a, "rtime"))
         rtime();
+    else if (same(a, "pointer")) {
+        check("pointer", con_pointer(100, 100, CPS_ARROW));
+        check("open", vid_open());
+        check("close", vid_close());
+        wait_key("pointer back");
+    }
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         s = start();
         sayn("held", s);
@@ -702,6 +710,6 @@ int main(void)
         for (;;)
             ;
     } else
-        say("draw, checks, fload, rderr, modes, bank, wide, rect, rtime, exit, fault or spin");
+        say("draw, checks, fload, rderr, modes, bank, wide, rect, rtime, pointer, exit, fault or spin");
     return 0;
 }
