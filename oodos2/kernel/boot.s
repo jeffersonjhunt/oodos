@@ -850,7 +850,8 @@ fault:
         lda     4,s
         sta     f_pbr
         A16
-        lda     #OS_ISTACK_TOP         ; the interrupt stack: the old one may be anything
+        KCPU                           ; this CPU's interrupt stack ((oodos issue 251) its record's): the old one may
+        lda     f:PC_ISTACK + OS_BANK * $10000,x ;   be anything
         tcs
 fault_say:
         stz     term_up                ; (2.11) the report by the plain console (console.s's scr_putc), not TERM.BIN's
