@@ -57,8 +57,21 @@ namespace
     /// The kit booted from progcard.img, the main screen's shell at its prompt.
     struct Screen : Boot
     {
-        explicit Screen(const std::string &card = PROGCARD) : Boot(card_media(card))
+        /// (2.14.1) `sprites`: the card's text cursor and pointer left unused, as on a card without their feature
+        /// bits: TERM.BIN's h_cur and h_ptr cleared as its start has just set them (te_init, at t_size0), as
+        /// test_oo2_dflat's Demo does, so that the terminal draws its pointer as a sprite (CTRL's bit 3, p_ctl).
+        explicit Screen(const std::string &card = PROGCARD, bool sprites = false) : Boot(card_media(card))
         {
+            if (sprites)
+            {
+                REQUIRE(rig.break_at_long("t_size0", ms(20000)));
+                for (const char *f : {"h_cur", "h_ptr"})
+                {
+                    const auto at = rig.label_long(f);
+                    REQUIRE(at.has_value());
+                    rig.poke_physical(*at, 0);
+                }
+            }
             REQUIRE(prompt(*this));
             main_screen = true;
             REQUIRE(screen_ready(*this));
@@ -587,9 +600,8 @@ TEST(logo_off_in_startup_gives_the_boot_text_alone)
 // ---- (OODOS 2.14.1, oodos issue 246) a picture after a full-screen program ----------------------------------------
 
 // The boot's plate on the screen, then VIDT holds the display and gives it back by VID_CLOSE; VIEW of the plate then
-// draws it: layer 1 on, its colours under the line, and the prompt below it. Guards VID_CLOSE leaving layer 1 off (its
-// CTRL write skipped while the display was still the program's), and the picture state kept from before the program
-// scrolling the screen away at the next picture.
+// draws it: layer 1 on, its colours under the line, and the prompt below it. Guards the picture state kept from before
+// the program, which the next picture went on from: layer 1's rows left black and the screen scrolled away.
 TEST(a_picture_shows_after_a_program_gives_the_display_back)
 {
     Screen m(LOGOAPPS);
@@ -603,6 +615,26 @@ TEST(a_picture_shows_after_a_program_gives_the_display_back)
     }
     m.back();
     CHECK(m.plate_viewed());
+}
+
+// On a card whose pointer is a sprite, VIDT shows the terminal's pointer, opens the display and closes it at once:
+// while it waits for its key, CTRL is the terminal's again, $03 with the sprites bit (P_CTL) and layer 1 off. Guards
+// VID_CLOSE leaving the pointer off: its CTRL write (TC_L1's x_ctl) skipped while vd_owner still named the program,
+// CTRL left the console's bare $03.
+TEST(the_pointer_is_back_after_a_program_gives_the_display_back)
+{
+    Screen m(LOGOAPPS, true);
+    m.start("VIDT pointer");
+    REQUIRE(screen_until(m, "vidt: pointer back"));
+    REQUIRE(settle(m)); // (VIDT waiting for its key)
+    m.frames();
+    constexpr uint8_t P_CTL = 0x08; // (term.s's: CTRL's bit 3, the sprites)
+    const uint8_t ctrl = m.card().peek(0x00);
+    if (ctrl != (0x03 | P_CTL))
+        std::printf("  CTRL is $%02X, not $%02X: the display and layer 0, and the sprites\n", ctrl, 0x03 | P_CTL);
+    CHECK(ctrl == (0x03 | P_CTL));
+    REQUIRE(m.rig.type_usb("X"));
+    m.back();
 }
 
 // The same after EDIT, which runs on the terminal's second screen (ESC [ ? 1049 h) and leaves it (ESC [ ? 1049 l) as it
