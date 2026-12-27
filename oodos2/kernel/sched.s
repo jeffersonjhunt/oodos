@@ -316,7 +316,7 @@ k_reap:
         cmp     #OWN_KERNEL
         bne     @next
         lda     a:PR_FLAGS,x
-        and     #PF_SHELL
+        and     #PF_SHELL | PF_THREAD  ; ((2.17) a thread is its program's to collect)
         bne     @next
         jsr     k_outsay               ; (its redirected output's bytes lost: no program is left to be told)
         jsr     k_collect
@@ -914,6 +914,9 @@ k_ended:
 @each:  lda     a:PR_STATE,y
         and     #$00FF
         beq     @nx                    ; (free)
+        lda     a:PR_FLAGS,y           ; ((2.17) a thread is no one's child)
+        and     #PF_THREAD
+        bne     @nx
         A8
         lda     a:PR_PARENT,y
         cmp     ke_id
@@ -933,11 +936,15 @@ k_ended:
         tay
         cpy     #.loword(k_procs) + K_PROCS * PR_SIZE
         bcc     @each
-        ;  Its parent, to collect it.
+        ;  Its parent, to collect it: (2.17, review RT-2) every record of the parent program asleep on its own record,
+        ;  so a thread's PROC_RUN or PROC_WAIT sees the end too (its list from the leader, the thread records).
         ldx     ke_rec
         lda     a:PR_PARENT,x
         jsr     k_rec
-        jsr     k_wchild
+:       jsr     k_wchild
+        lda     a:PR_TNEXT,x
+        tax
+        bne     :-
         ldx     ke_rec
         rts
 

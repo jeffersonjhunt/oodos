@@ -317,7 +317,7 @@ LD_PATH         = 5                    ; (2.14, oodos issue 40) PROC_PATH: LDA_P
 LD_ENVGET       = 6                    ;   PROC_ENVGET: LDA_PTR the caller's block
 LD_ENVSET       = 7                    ;   PROC_ENVSET: LDA_PTR the caller's block
 LD_ENVLIST      = 8                    ;   PROC_ENVLIST: LDA_PTR the caller's block
-PROC_OPS        = (PROC_ENVLIST & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO;
+PROC_OPS        = (TH_SELF & $FF) + 1 ; group $04's operations ((2.17) to TH_SELF; P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO;
                                        ;   (2.14) to PROC_ENVLIST)
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
@@ -404,7 +404,25 @@ PR_PFILE        = 87                   ; 4: the file's ID on that volume
 ; its ID, copied from its parent's at its load (run.s's run_env), freed with all else it holds at its end
 PR_ENV          = 91                   ; 2: the run's first page ($bbpp: the bank high, the page low)
 PR_ENVN         = 93                   ; 1: its pages, 0 for none (then PR_ENV means nothing)
-PR_SIZE         = 94
+; (OODOS 2.17, oodos issue 264: the wiki's "OODOS threads and OOGS jobs", section 2) the threads' fields. A thread is
+; a record flagged PF_THREAD, its PR_ID its program's, its PR_PARENT 0; the program's main record is its leader. The
+; program's own state (its streams, current volume and folder, environment, console mode, command line, its file,
+; SF_ADOPT and SF_PARK) is in the leader alone: a site that reads it for the caller goes through its leader (K_LEAD).
+PR_LEAD         = 94                   ; 2: its program's main record; in a main record, itself (run.s's run_load,
+                                       ;   proc.s's proc_init, thread.s's th_start)
+PR_TNEXT        = 96                   ; 2: the program's next thread record, 0 the end: the list starts at the leader;
+                                       ;   changed under the kernel lock and the scheduler's (ILOCK sched) both
+PR_WADDR        = 98                   ; 3: (step T3) TH_WAIT's address while it sleeps on it
+PR_WVAL         = 101                  ; 2: (T3) TH_WAIT's value
+PR_WFL          = 103                  ; 1: (T3) TH_WAIT's width and a "woken" bit
+PR_WSEQ         = 104                  ; 2: (T3) the order it went to sleep on an address
+PR_TFLAGS       = 106                  ; 1: TF_ bits
+PR_NTHR         = 107                  ; 1: in a main record: its thread records, living or not yet collected (the
+                                       ;   main one not counted)
+PR_FKIND        = 108                  ; 2: in a main record: a thread's fault's kind (FK_), copied from k_tkind
+PR_FPC          = 110                  ; 3:   its address and bank (k_tpc, k_tpbr)
+PR_FTHR         = 113                  ; 1:   the thread whose end was the program's (its ID), 0 the main thread
+PR_SIZE         = 114
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
 PS_LOADING      = 2                    ; (S7) taken by the loader, not yet started
@@ -414,6 +432,25 @@ PS_ZOMBIE       = 5                    ; (P2) ended, its PR_EXIT and PR_WHY kept
 PF_KERNEL       = $01                  ; the kernel's own record
 PF_SHELL        = $02                  ; (S8) the shell the kernel started: its end is the kernel's to act on, not to say
 PF_FG           = $04                  ; (2.13, oodos issue 95) a terminal's foreground (sched.s's k_setfg keeps it)
+PF_THREAD       = $08                  ; (2.17, oodos issue 264) a thread record, not a program's main one: no walk
+                                       ;   that finds programs counts it (thread.s's header lists them)
+; (2.17, oodos issue 264) PR_TFLAGS's bits
+TF_DETACH       = $01                  ; a thread nobody joins: it frees its own stacks at its end (thread.s's th_end)
+TF_WHY          = $02                  ; in a main record: its end's cause is recorded (the first one wins)
+TF_ENDING       = $04                  ;   in its end's wait for its threads (oscall.s's prog_end)
+TH_MAX          = 8                    ; a program's records at most, the main one counted, zombies not yet collected too
+TH_STACK        = 1024                 ; a thread's stack's bytes when THB_STACK is 0 (256 to TH_STACKMAX)
+TH_STACKMAX     = 16384
+; K_LEAD: Y the leader of record X (16 bits): the program's main record, X itself in a main record. One load, no
+; branch (the design's section 2, rule 4). X kept.
+.macro K_LEAD
+        ldy     a:PR_LEAD,x
+.endmacro
+; K_LEADX: X the leader of the running process (K_CUR), Y K_CUR: for a site that reads the program's state from X.
+.macro K_LEADX
+        ldy     K_CUR
+        ldx     a:PR_LEAD,y
+.endmacro
 K_PROGBANK      = $02                  ; (build 9) a program's code is in bank 2 or above: 0 and 1 are the kernel's
                                        ;   (P6a: bank 2 the kernel's data, no code in it, so the test stays 2)
 K_PROCS         = 64                   ; the table's records: the kernel's, and programs (P3, sched.md's question 7:
@@ -858,6 +895,8 @@ K_C1WAIT        = 5                    ; (review R259-1) CPU 0's ticks CPU 1 has
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s
 .global fk_take, fk_drop, fk_own, fk_n                               ; (P5) fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
+.global th_start_h, th_exit_h, th_join_h, th_self_h, th_exit2, th_endp, th_lend, th_ticks, th_sum ; (2.17) thread.s
+.global th_ret, k_cause, k_tpc, k_tpbr                                                     ; (2.17) oscall.s
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_dbr, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices
 .global s_console: far, s_brk_one: far, s_brk_mon: far ; (2.14, oodos issue 171) FARRO's, bank 2's

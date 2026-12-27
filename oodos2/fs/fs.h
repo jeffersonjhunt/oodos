@@ -45,7 +45,7 @@ unsigned fs_end(struct fs_args *a);             /* a->a the owner whose program 
 #define FS_PR_PFILE     87      /* 4: (2.14) its ID */
 #define FS_PR_ENV       91      /* 2: (2.14) the environment's first page ($bbpp) */
 #define FS_PR_ENVN      93      /* 1: (2.14) its pages, 0 for none */
-#define FS_PR_SIZE      94      /* (2.14) a record's bytes (kernel.inc's PR_SIZE): ID n's is the table's nth */
+#define FS_PR_SIZE      114     /* ((2.17) 114; 2.14) a record's bytes (kernel.inc's PR_SIZE): ID n's is the table's nth */
 
 /* The block layer's request (kernel.inc's BR_), and its errors (K_E_), as the far entries take and give them. */
 struct kio_req {

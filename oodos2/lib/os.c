@@ -10,6 +10,7 @@
 unsigned osl_ptr(unsigned fn, const void *p, unsigned *ra);
 unsigned osl_rw(unsigned fn, unsigned handle, const void *buf, unsigned count, unsigned *done);
 unsigned osl_a(unsigned fn, unsigned a, unsigned *out);
+unsigned osl_a2(unsigned fn, unsigned a, unsigned y, unsigned *out);
 unsigned osl_range(unsigned fn, unsigned first, unsigned count, const void *buf);
 unsigned osl_sio(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done);
 unsigned osl_rect(unsigned fn, unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf);
@@ -469,6 +470,15 @@ unsigned osl_a(unsigned fn, unsigned a, unsigned *out)
     return e;
 }
 
+unsigned osl_a2(unsigned fn, unsigned a, unsigned y, unsigned *out)
+{
+    struct os_regs r;
+    unsigned e = os_call(fn, a, y, &r);
+    if (!e && out)
+        *out = r.a;
+    return e;
+}
+
 unsigned proc_kill(unsigned id)
 {
     return osl_a(PROC_KILL, id, 0);
@@ -595,6 +605,50 @@ unsigned proc_envlist(char *buf, unsigned cap, unsigned *len)
     b.cap = cap;
     b.buf = buf;
     return osl_ptr(PROC_ENVLIST, &b, len);
+}
+
+/* ---- (OODOS 2.17, interface 5: oodos issue 264) threads ---- */
+
+unsigned th_startb(struct th_start *b, unsigned *id)
+{
+    b->len = sizeof *b;
+    return osl_ptr(TH_START, b, id);
+}
+
+unsigned th_start(unsigned (*fn)(void *), void *arg, unsigned stack, unsigned *id)
+{
+    struct th_start b;
+
+    b.flags = 0;
+    b.entry = (unsigned long)fn;
+    b.arg = (unsigned long)arg;
+    b.stack = stack;
+    b.dp = 0;
+    return th_startb(&b, id);
+}
+
+void th_exit(unsigned code)
+{
+    os_call(TH_EXIT, code, 0, 0);
+}
+
+unsigned th_join(unsigned id, unsigned flags, unsigned *code)
+{
+    return osl_a2(TH_JOIN, id, flags, code);
+}
+
+unsigned th_self(unsigned *id, unsigned *count)
+{
+    struct os_regs r;
+    unsigned e = os_call(TH_SELF, 0, 0, &r);
+
+    if (!e) {
+        if (id)
+            *id = r.a;
+        if (count)
+            *count = r.x;
+    }
+    return e;
 }
 
 /* ---- video, group $10 (S12b, hw/future/s12b-video.md) ---- */

@@ -154,7 +154,7 @@ prb_load:
         stz     ld_args + LDA_DBR      ; (and LDA_FLAGS: none)
         jsr     run_load
         bcs     @ret
-        ldx     K_CUR                  ; (build 42) does it park?
+        K_LEADX                        ; (build 42) does it park? ((2.17) its program: the leader's)
         lda     a:PR_SFLAGS,x
         ldx     rn_rec
         and     #SF_PARK
@@ -178,6 +178,8 @@ proc_args:
         .i16
         ldx     K_PROG
         beq     :+
+        K_LEAD                         ; ((2.17) the program's: its leader's)
+        tyx
         lda     a:PR_ARGS + 2,x
         and     #$00FF
         pha
@@ -189,11 +191,12 @@ proc_args:
         sec
         rts
 
-; PROC_SELF: A the caller's process ID, X its parent's (the kernel's own call: 1 and 0).
+; PROC_SELF: A the caller's process ID, X its parent's (the kernel's own call: 1 and 0). (2.17) From a thread, its
+; program's: the leader's parent (a thread's own PR_PARENT is 0).
 proc_self:
         .a16
         .i16
-        ldx     K_CUR
+        K_LEADX
         lda     a:PR_PARENT,x
         and     #$00FF
         pha
@@ -262,7 +265,8 @@ pcw_go: sta     ld_args + LDA_PTR
         lda     #E_NOFUNC
         sec
         rts
-:       lda     K_CUR
+:       ldx     K_CUR                  ; ((2.17) the program's record, its leader: its folder, streams, environment)
+        lda     a:PR_LEAD,x
         sta     ld_args + LDA_PROC
         lda     #^k_procs
         sta     ld_args + LDA_PROC + 2
@@ -373,6 +377,9 @@ rn_child:
         beq     @no
         cmp     #PS_LOADING
         beq     @no
+        lda     a:PR_FLAGS,x           ; ((2.17) a thread is no one's child: its PR_PARENT 0, and skipped)
+        and     #PF_THREAD
+        bne     @no
         phy
         ldy     K_CUR
         lda     a:PR_PARENT,x
@@ -397,6 +404,9 @@ rn_live:
         jsr     k_rec
         jsr     k_live
         bcc     @nf
+        lda     a:PR_FLAGS,x           ; ((2.17) a thread's ID names no process: PROC_KILL, PROC_FG, PROC_KILLTREE)
+        and     #PF_THREAD
+        bne     @nf
         clc
         rts
 @nf:    lda     #E_NOTFOUND
@@ -413,7 +423,9 @@ proc_kill:
         beq     @bad
         jsr     rn_live
         bcs     @ret
-        cpx     K_CUR
+        txa                            ; ((2.17, review RT-21) its own program, from any of its threads)
+        ldy     K_CUR
+        cmp     a:PR_LEAD,y
         beq     @bad
         lda     #SF_KILL
         jsr     k_mark
@@ -453,6 +465,9 @@ proc_list:
         jeq     @nx                    ; (free)
         cmp     #PS_LOADING
         jeq     @nx
+        lda     a:PR_FLAGS,x           ; ((2.17) a thread isn't a process: counted in its program's PLE_TICKS)
+        and     #PF_THREAD
+        jne     @nx
         inc     rn_root
         lda     rn_n
         cmp     #PLE_SIZE
@@ -526,11 +541,12 @@ proc_list:
         bne     :-
         plx
         A16
-        lda     a:PR_TICKS,x
+        jsl     th_ticks               ; ((2.17, review RT-11) th_sum: its ticks and its threads')
+        lda     th_sum
         sta     [rn_p],y
         iny
         iny
-        lda     a:PR_TICKS + 2,x
+        lda     th_sum + 2
         sta     [rn_p],y
         lda     rn_off
         clc
@@ -609,8 +625,9 @@ proc_adopt:
         lda     #E_BADARG
         sec
         rts
-:       tay
-        ldx     K_CUR
+:       pha
+        K_LEADX                        ; ((2.17) the program's setting: its leader's)
+        ply
         ILOCK   sched                  ; (PR_SFLAGS: a Break's mark may come at an interrupt's exit)
         A8
         lda     a:PR_SFLAGS,x
@@ -646,13 +663,15 @@ proc_killtree:
         jsr     rn_live
         bcs     @ret
         stx     rn_root
-        txy
-        ldx     K_CUR
-        jsr     k_desc                 ; the caller in the tree?
+        ldy     K_CUR                  ; the caller in the tree? ((2.17, review RT2-4) its program, its leader)
+        ldx     a:PR_LEAD,y
+        ldy     rn_root
+        jsr     k_desc
         bcs     @bad
         lda     #1                     ; the root marked too
         bra     @go
-@mine:  lda     K_CUR
+@mine:  ldx     K_CUR                  ; ((2.17) the program's descendants: its leader's)
+        lda     a:PR_LEAD,x
         sta     rn_root
         lda     #0
 @go:    sta     rn_cnt
@@ -660,6 +679,9 @@ proc_killtree:
         ldx     #.loword(k_procs) + PR_SIZE
 @rec:   jsr     k_live
         bcc     @nx
+        lda     a:PR_FLAGS,x           ; ((2.17) a thread: ended by its program's end, not marked here)
+        and     #PF_THREAD
+        bne     @nx
         cpx     rn_root
         bne     :+
         lda     rn_cnt
@@ -745,11 +767,13 @@ g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self
                 .word   .loword(proc_yield), .loword(proc_fg), .loword(proc_hold), .loword(proc_adopt)
                 .word   .loword(proc_killtree), .loword(proc_stdio), .loword(proc_outbuf)
                 .word   .loword(proc_path), .loword(proc_envget), .loword(proc_envset), .loword(proc_envlist) ; (2.14)
+                .word   .loword(th_start_h), .loword(th_exit_h), .loword(th_join_h), .loword(th_self_h) ; (2.17)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
         .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
         .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_HOLD = $040A && PROC_ADOPT = $040B, error, "g_proc"
         .assert PROC_KILLTREE = $040C && PROC_STDIO = $040D && PROC_OUTBUF = $040E, error, "g_proc"
         .assert PROC_PATH = $040F && PROC_ENVGET = $0410 && PROC_ENVSET = $0411 && PROC_ENVLIST = $0412, error, "g_proc"
+        .assert TH_START = $0413 && TH_EXIT = $0414 && TH_JOIN = $0415 && TH_SELF = $0416, error, "g_proc: (2.17)"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code
 
@@ -823,6 +847,8 @@ run_load:
         A16
         lda     #PR_SIZE
         sta     a:PR_LEN,x
+        txa                            ; ((2.17) a program's main record: its own leader)
+        sta     a:PR_LEAD,x
         A8
         lda     rn_id
         sta     a:PR_ID,x
@@ -845,7 +871,8 @@ run_load:
         sta     ld_args + LDA_PTR
         lda     rn_path + 2
         sta     ld_args + LDA_PTR + 2
-        lda     K_CUR
+        ldx     K_CUR                  ; ((2.17) the caller's program, its leader: the child's folder and streams)
+        lda     a:PR_LEAD,x
         sta     ld_args + LDA_PROC
         lda     #^k_procs
         sta     ld_args + LDA_PROC + 2
@@ -955,8 +982,9 @@ run_load:
         sta     a:PR_CPU,x             ; (P2) on no CPU; its affinity k_start's
         sta     a:PR_AFFIN,x
         A16
-        ldy     K_CUR                  ; (P8) the caller's streams, if one is a file: the child's too. Last, so a load
-        lda     a:PR_STDIN,y           ;   that fails leaves no handle in use by its ID
+        ldx     K_CUR                  ; (P8) the caller's streams, if one is a file: the child's too. Last, so a load
+        K_LEAD                         ;   that fails leaves no handle in use by its ID ((2.17) its program's)
+        lda     a:PR_STDIN,y
         ora     a:PR_STDOUT,y
         ora     a:PR_STDERR,y
         beq     :+
@@ -974,7 +1002,8 @@ run_load:
 run_env:
         .a8
         .i16
-        ldy     K_CUR
+        ldx     K_CUR                  ; ((2.17) the caller's program's: its leader's)
+        K_LEAD
         lda     a:PR_ENVN,y
         bne     :+
         clc
