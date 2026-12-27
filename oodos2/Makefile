@@ -1,6 +1,6 @@
 # OODOS 2.x: a bootable card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
 #
-#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M]
+#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=16M]
 #                  [OOBASIC_REPO=~/workspace/oobasic] [OOBASIC_SRC=<an oobasic working tree, instead of the pin>]
 #                  [CONSOLE_FONT=ooterm|ibmvga]
 #
@@ -34,7 +34,7 @@ OOFS_REPO ?= $(HOME)/workspace/oofs
 OOFS_PIN  := $(shell sed -n 's/^set(OOFS_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
 OOBASIC_REPO ?= $(HOME)/workspace/oobasic
 OOBASIC_PIN  := $(shell sed -n 's/^set(OOBASIC_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
-SIZE      ?= 2M
+SIZE      ?= 16M
 # /System/Startup: the card's (2.13: the console in 800x600 and the VGA font); STARTUP=file for another
 STARTUP   ?= card/startup.txt
 # The shell's stack, its header's (OODOS 2.6, the owner, 2026-12-10; hw/future/sched.md, section 8): 1 KB, 4 pages of

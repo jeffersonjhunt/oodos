@@ -35,7 +35,7 @@ SOURCE_DATE_EPOCH (oofs#8). A --command whose PATH is a folder goes in
 as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup and
 Environment are TEXT. A --text is an ASCII text file put on SYSTEM.OOF at TO (System/Commands/LICENSE.TXT), its
 folders made, its lines ended by CR and LF (as OOBASIC wants a program's), its type TEXT. A --data is copied byte for
-byte, its folders made, its type what oofs's cp gives it. --size is SYSTEM.OOF's (default 2M); --sysoof keeps a copy of it.
+byte, its folders made, its type what oofs's cp gives it. --size is SYSTEM.OOF's (default 16M); --sysoof keeps a copy of it.
 
 Making a card from the build: `make -C oodos2 card` (oodos2/Makefile) builds each piece and runs this. Write the
 image to an SD card with any raw writer (dd on Linux), or give it to the emulator's slot.
@@ -88,7 +88,7 @@ def main(argv):
     ap.add_argument("--data", action="append", default=[], metavar="TO=PATH",
                     help="a file for SYSTEM.OOF, at TO, as it is")
     ap.add_argument("--fonts", metavar="DIR", help="/System/Fonts's families, a folder each (tools/mkfonts.py)")
-    ap.add_argument("--size", default="2M", help="SYSTEM.OOF's size (default 2M)")
+    ap.add_argument("--size", default="16M", help="SYSTEM.OOF's size (default 16M)")
     ap.add_argument("--file", action="append", default=[], metavar="NAME=PATH", help="another file for the FAT root")
     ap.add_argument("--sysoof", help="keep SYSTEM.OOF here too")
     ap.add_argument("out", help="the card image")

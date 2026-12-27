@@ -14,6 +14,8 @@ release in Gitea; the cards are on the assets site.
   core, and says which CPU each copy ran on (both on one is said plainly); with one OO-AP, one copy uses it and the
   other runs in software. The whole run is about 30 seconds on one CPU, 70 on two. OOShell 23; the kernel is
   unchanged.
+- **A card's `SYSTEM.OOF` is 16 MB** (it was 2 MB): `tools/mksyscard.py --size` and the card's `SIZE` default to
+  `16M`, room for Basic's IDE copied beside the system's with every command on the card (oodos#261).
 - **Two CPUs running programs** (oodos#252, the dual-816 CPU card's K2): with the card's second CPU fitted (in the
   emulator, its CPU 1 switch on), OODOS starts it at boot and two programs run at the same time, one on each CPU. The
   boot says `2 CPUs`, its logo has two plates, and STATUS (and ^T) has a new line, `CPUs:`, the CPUs running (1 on

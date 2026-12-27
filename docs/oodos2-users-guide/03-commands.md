@@ -99,6 +99,9 @@ one's answer. Each stands for a kind of work programs on the OO-2 do:
 | `float` | sums, products, square roots and sines of single-precision numbers | science, Basic's arithmetic |
 | `frame` | a game's frame: walls turned in fixed point, their spans sorted by depth and drawn into a bitmap | a whole game frame |
 
+In BENCH 1.0 `mem` is the CPU's alone: it has no DMA half, since OODOS has no DMA call that copies a program's memory
+to its own memory (the video card's DMA needs the display held).
+
 A line for each kernel says its score and its time. **The score is 100 for one CPU of the OO-2 revision 5 without the
 OO-AP**: twice as fast is 200, 5% slower is 95. It is the kernel's time on that machine over its time now, so a
 fixed amount of work is measured, not instructions. The times on that machine are BENCH's own, kept in it: BENCH 1.0's
