@@ -21,8 +21,10 @@
  *   runwait               a worker's PROC_RUN of "hold" (a child held at its hold 1, "THC: at ...", then OS_EXIT 3);
  *                         meanwhile another's PROC_WAIT for any child and for that one: "thtest: runwait wait any E
  *                         by id E"; then "thtest: runwait run E code C".
- *   mfault                "THB: at brk=XXXXXX" (thtrap.s's th_brk); holds 1; a worker turns interrupts off and spins
- *                         until go is 3; holds 2; then the main thread's BRK at th_brk.
+ *   mfault                "THB: at brk=XXXXXX" (thtrap.s's th_brk); holds 1; a filler worker (on the other CPU, until
+ *                         the spinner's start), then a worker that turns interrupts off and spins until go is 3 (on
+ *                         the main thread's first CPU); holds 2 (the main thread on the other CPU now); then the main
+ *                         thread's BRK at th_brk.
  *   wfault                "THB: at ..."; holds 1; a detached worker's BRK at th_brk once go is 2; the main thread,
  *                         interrupts off, at stage 2 until go is 3, then TH_SELF (its record swept) and the end.
  *   bg [park]             run in the background: a worker's CON_IN ("thtest: bg key K"), or with park its VID_OPEN
@@ -554,7 +556,18 @@ static unsigned breaker(void *arg)
     return 0;
 }
 
-/* The main thread's fault while a worker spins with interrupts off: the end waits for it (th_lend). */
+static unsigned filler(void *arg)
+{
+    (void)arg;
+    while (!wsei)
+        ;
+    return 0;
+}
+
+/* The main thread's fault while a worker spins with interrupts off on the main thread's first CPU: the end waits for
+ * it (th_lend). The places by the scheduler's own rule (smp.s's k_place: a tie keeps a new thread on its starter's
+ * CPU): a filler first, on the other CPU, then the spinner, beside the main thread; the filler's end leaves the other
+ * CPU idle, and it takes the main thread from the spinner's queue. The test checks each place. */
 static void c_mfault(void)
 {
     unsigned id;
@@ -562,6 +575,7 @@ static void c_mfault(void)
     at();
     brk_at();
     hold(1);                            /* (its lines out on COM1 before any CPU's interrupts are off) */
+    th_start(filler, 0, 0, &id);
     th_start(sei_spinner, 0, 0, &id);
     while (!wsei)
         ;

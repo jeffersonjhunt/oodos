@@ -30,7 +30,7 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string KIT_16 = OODOS_OO2_KIT_16;
     // kernel.inc's: a record's fields, its states, its flags; the bank 0 pool's pages.
-    constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_WAITQ = 58, PR_CPU = 66, PR_TICKS = 68,
+    constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_NAME = 30, PR_WAITQ = 58, PR_CPU = 66, PR_TICKS = 68,
                        PR_TFLAGS = 106, K_PROCS = 64, B0_PAGES = 0xF8, T_COM1 = 4;
     constexpr uint8_t PS_RUNNING = 1, PS_LOADING = 2, PS_SLEEP = 4, PS_ZOMBIE = 5, PF_THREAD = 0x08,
                       TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0;
@@ -375,7 +375,10 @@ TEST(proc_run_child_not_taken_by_other_thread)
 // fault (here the test's writes to k_tkind, k_tpc and k_tpbr) changed the globals meanwhile: (a) the main thread's
 // BRK while a worker, interrupts off, holds the end in its wait (th_lend); (b) a detached worker's BRK, its record
 // swept before the main thread's end (no wait). After each, the globals hold th_brk's address. Fails if: the place is
-// read from the globals after a sleep (RT-12 for the main thread), or only from inside th_lend.
+// read from the globals after a sleep (RT-12 for the main thread), or only from inside th_lend. (Review R266-13) Each
+// case requires the places it means: a thread spinning with interrupts off is a hold only on CPU 0 (on CPU 1,
+// c1_watch resets it after K_C1WAIT ticks), so (a)'s spinner, and (b)'s main thread, are on CPU 0, and the other
+// thread on CPU 1; and (a)'s main record is still asleep in its end's wait after the writes.
 TEST(fault_place_with_threads)
 {
     for (const std::string c : {"mfault", "wfault"})
@@ -386,22 +389,46 @@ TEST(fault_place_with_threads)
         const auto a = m.where();
         const uint32_t brk = m.where("THB", "brk").at("brk");
         m.reach(a, 1);
+        unsigned prog = 0;
+        for (unsigned i = 2; i < K_PROCS && !prog; ++i)
+            if (const uint32_t r = record(m, i); m.at8(r + PR_STATE) && !(m.at8(r + PR_FLAGS) & PF_THREAD) &&
+                                                 m.at8(r + PR_NAME) == 'T' && m.at8(r + PR_NAME + 1) == 'H' &&
+                                                 m.at8(r + PR_NAME + 2) == 'T')
+                prog = i; // (THTEST's main record)
+        REQUIRE(prog != 0);
+        const uint32_t lead = record(m, prog);
+        auto thread_on = [&](uint8_t st, unsigned cpu) {
+            for (uint32_t r : m.records_of(prog))
+                if ((m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == st && m.at8(r + PR_CPU) == cpu)
+                    return r;
+            return uint32_t{0};
+        };
         m.release(a, 1);
         m.reach(a, 2);
         if (c == "mfault")
         {
-            m.release(a, 2); // (the main thread's BRK; its end waits for the worker)
-            REQUIRE(m.find_record([&](uint32_t r) {
-                return !(m.at8(r + PR_FLAGS) & PF_THREAD) && (m.at8(r + PR_TFLAGS) & TF_ENDING) &&
-                       m.at8(r + PR_STATE) == PS_SLEEP;
-            }) != 0);
+            // The spinner on CPU 0, interrupts off; the main thread on CPU 1, in its own code at its hold.
+            REQUIRE(thread_on(PS_RUNNING, 0) != 0);
+            REQUIRE(m.at8(lead + PR_STATE) == PS_RUNNING);
+            REQUIRE(m.at8(lead + PR_CPU) == 1);
+            m.release(a, 2); // (the main thread's BRK; its end waits for the spinner)
+            REQUIRE(run_until(m, [&] {
+                return (m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP;
+            }, 30000));
         }
         else
         {
+            // The main thread on CPU 0, interrupts off; the worker on CPU 1, to fault there.
+            REQUIRE(m.at8(lead + PR_STATE) == PS_RUNNING);
+            REQUIRE(m.at8(lead + PR_CPU) == 0);
+            REQUIRE(thread_on(PS_RUNNING, 1) != 0);
             m.release(a, 2); // (the worker's BRK)
-            REQUIRE(m.find_record([&](uint32_t r) {
-                return (m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_ZOMBIE;
-            }) != 0);
+            REQUIRE(run_until(m, [&] {
+                for (uint32_t r : m.records_of(prog))
+                    if ((m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_ZOMBIE)
+                        return true;
+                return false;
+            }, 30000));
         }
         const uint32_t kind = m.label("k_tkind"), pc = m.label("k_tpc"), pbr = m.label("k_tpbr");
         m.rig.poke_physical(kind, 1); // (another program's COP at 77:1234)
@@ -409,6 +436,10 @@ TEST(fault_place_with_threads)
         m.rig.poke_physical(pc, 0x34);
         m.rig.poke_physical(pc + 1, 0x12);
         m.rig.poke_physical(pbr, 0x77);
+        if (c == "mfault") // (the writes made while the end still waits: its restore comes after them)
+            REQUIRE(((m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP));
+        else // (the main thread not yet ended: still on CPU 0 at its stage, its record unswept)
+            REQUIRE((m.at8(lead + PR_STATE) == PS_RUNNING && m.at8(lead + PR_CPU) == 0 && !(m.at8(lead + PR_TFLAGS) & TF_ENDING)));
         m.release(a, 3);
         REQUIRE(m.until(PROMPT, 30000));
         CHECK(m.out.find("wfault not ended") == std::string::npos);
