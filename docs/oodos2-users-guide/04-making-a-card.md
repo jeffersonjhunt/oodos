@@ -36,7 +36,9 @@ in place of OO Term 8x16.
 bigger than its 2 MB; `OUT=dir` writes elsewhere.
 
 Write the image to a card with any raw writer (on Linux, `dd if=oodos2.img of=/dev/sdX bs=1M`, the card's device),
-or give it to the emulator's SD slot. The card is then an ordinary FAT card: a PC can add files to it.
+or give it to the emulator's SD slot. The card is then an ordinary FAT card: a PC can add files to it. The image is
+at least 128 MB (from OODOS 2.15), FAT16 with 4 KB clusters, most of it free, so write it to a card of 128 MB or
+more; a card larger than the image keeps only the image's 128 MB for its FAT volume.
 
 ## Adding commands and volumes
 

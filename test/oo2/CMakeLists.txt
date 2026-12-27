@@ -585,6 +585,10 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #                 in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
+#   card128.img   (OODOS 2.15, oodos issue 254) test_oo2_fs's card_128mb: FSTEST in /System/Commands, and in the FAT
+#                 root PAD.BIN (112 MB of zeros) and WORK.IMG after it, near the 128 MB card's end
+# (oodos issue 254) Every card is at least 128 MB, 32,768 clusters of 4 KB (tools/mkcard.py), written sparse: on the
+# disk each takes about what its files do, and a test that reads one into memory (fs_rig.h's Fs) holds 128 MB.
 set(MKSYSCARD "${OODOS_ROOT}/tools/mksyscard.py")
 set(CARD_SHELL "${PROGS_BUILD}/SHELL.816")
 set(SYSCARD_DEPS mkfs.oofs oofs.tool "${MKSYSCARD}" "${OODOS_ROOT}/tools/mkcard.py" "${KERNEL_BUILD}/BOOT.BIN"
@@ -741,6 +745,19 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} ${VIEW_OUTPUTS}
     COMMENT "(2.14) VIEW's card: its pictures"
     VERBATIM)
+# (OODOS 2.15, oodos issue 254) test_oo2_fs's card_128mb: the shell, FSTEST in /System/Commands, and in the FAT root
+# PAD.BIN, 112 MB of zeros (a sparse file), then S6's WORK.IMG, which so lies past cluster 28,000, its sectors past
+# 65,535 and 131,071: what a card of 128 MB holds near its end. mkcard.py keeps the card at 32,768 clusters.
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/card128.img"
+    COMMAND "${Python3_EXECUTABLE}" -I -c "import sys; open(sys.argv[1], 'wb').truncate(int(sys.argv[2]))"
+            "${CMAKE_CURRENT_BINARY_DIR}/PAD.BIN" 117440512
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "FSTEST.816=${PROGS_BUILD}/FSTEST.816"
+            --file "PAD.BIN=${CMAKE_CURRENT_BINARY_DIR}/PAD.BIN" --file "WORK.IMG=${FS_IMAGES}/WORK.IMG"
+            "${CMAKE_CURRENT_BINARY_DIR}/card128.img"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/FSTEST.816" "${FS_IMAGES}/WORK.IMG"
+    COMMENT "(2.15) the 128 MB card's test: FSTEST, PAD.BIN, then WORK.IMG near the card's end"
+    VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/nosys.img" "${CMAKE_CURRENT_BINARY_DIR}/iocard.img"
@@ -748,7 +765,8 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
                   "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/logocard.img" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/envcard.img" # (test_oo2_shell's)
-                  "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img")
+                  "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/card128.img") # (test_oo2_fs's card_128mb)
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
 
@@ -1026,6 +1044,7 @@ oo2_progtest(oo2_sound OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 
 # S6's: the OO-2's logs and volumes against the host's (oo2_fs_host), and fsck.oofs on what the OO-2 wrote.
 oo2_progtest(oo2_fs OODOS_FS_IMAGES="${FS_IMAGES}" OODOS_OOFS_SYM="${CARD_OOFSSYM}"
+             OODOS_CARD128="${CMAKE_CURRENT_BINARY_DIR}/card128.img"
              OODOS_FSCK="$<TARGET_FILE:fsck.oofs>" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}/fsscratch")
 target_link_libraries(test_oo2_fs PRIVATE oo2_fs_host)
 add_dependencies(test_oo2_fs fsck.oofs)

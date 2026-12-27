@@ -67,8 +67,14 @@ namespace oodos_rig
 
     std::vector<uint8_t> read_file(const std::string &path)
     {
-        std::ifstream f(path, std::ios::binary);
-        return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+        // (oodos#254) One sized read: a card is 128 MB, too slow a character at a time in an unoptimised build.
+        std::ifstream f(path, std::ios::binary | std::ios::ate);
+        if (!f)
+            return {};
+        std::vector<uint8_t> bytes(static_cast<size_t>(f.tellg()));
+        f.seekg(0);
+        f.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        return f ? bytes : std::vector<uint8_t>{};
     }
 
     using ooe::emu::RtcTime;
