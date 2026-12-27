@@ -43,10 +43,12 @@
 ; the machine file (fitted only with the emulator's OO-AP switch on; ooap's plan, APO2), is oo2/0.13; BIOS 0.14's,
 ; the same code with the USB card's firmware 1.2 in the machine file (no Caps Lock in the card; the owner,
 ; 2026-12-20, oo-2 issue 34), is oo2/0.14; BIOS 0.15's, the same code with the video card's firmware 1.1 in the
-; machine file (bitmap 256's WIDE and BANK surfaces; the owner, 2026-12-20 and 21, oo-2 issue 36), is oo2/0.15.
+; machine file (bitmap 256's WIDE and BANK surfaces; the owner, 2026-12-20 and 21, oo-2 issue 36), is oo2/0.15;
+; BIOS 0.16's, for the dual-816 CPU card (north bridge revision 6, DMA revision 5, CPU 1 optional: the diagnostics'
+; NB9, CPU 1 stopped on the way to the monitor and at a cold start; oo-2 issue 56, R1), is oo2/0.16.
 BIOS_MAJOR      = 0
-BIOS_MINOR      = 15
-.define BIOS_TITLE "OO-2 BIOS 0.15"
+BIOS_MINOR      = 16
+.define BIOS_TITLE "OO-2 BIOS 0.16"
 
 ; --- bank 0's system area, as the BIOS uses it (hw/design.md, "Bank 0"; BANK0_SYS) --------------------------------
 ; The ROM's page 0 holds the whole 2 KB image at $FFF800-$FFFFFF, at the same offsets (bios.cfg), and the boot copies
@@ -195,6 +197,17 @@ DG_BP_ADDR      = $EF5A10
         sec
         sbc     #id
         cmp     #$10 - ((id) & $0F)
+.endmacro
+
+; CPU1_STOP: on north bridge revision 6 or later (the dual-816 card), CPU 1 held in reset: CPUCTL 0, RUN1 cleared,
+; which takes effect at CPU 1's next cycle boundary and frees any lock it holds (hw/design.md, "CPU 1's stop and the
+; locks"). Nothing on revision 5, which has no CPUCTL. A 8 bits, changed, with the flags; no RAM, no stack.
+.macro CPU1_STOP
+        lda     f:NB_ID
+        CARD_AT_LEAST NB_ID_V6
+        bcs     * + 2 + 6              ; (over the LDA # and the long STA)
+        lda     #0
+        sta     f:NB_CPUCTL
 .endmacro
 
 ; Widths, with ca65 told.
