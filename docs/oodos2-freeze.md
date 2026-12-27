@@ -351,6 +351,15 @@ given). Why: where programs are found is the user's to say, in one place, not a 
 `PATH` keeps every card working as it did. 2.15 is the release that brought the Environment file, so no released card
 has one without `PATH`.
 
+**The shell's `BENCH`, from 2.16** (an addition: oodos#261, the plan the owner agreed on 2026-12-27, the oocs wiki's
+"OODOS BENCH (benchmark command)"). Added: [`BENCH`](oodos2-users-guide/03-commands.md#sh-bench) (OOShell 23), a
+program in `SYSTEM:/System/Commands` that runs seven kernels, checks each one's answer and scores each against one CPU
+of the OO-2 revision 5 as 100, and with two CPUs in two copies at once, with its switches `-1`, `-AP` and `-K=`, and
+its exit code (0, or 1 after a `WRONG` or an error). `-W=` is BENCH's own internal switch, by which its first copy
+starts its second: it is not part of the interface and may change with any BENCH. Its kernels, their answers and their reference
+times are BENCH's own, versioned with it (BENCH 1.0): a change to them is a new BENCH version, not a change to the
+shell. **What stays:** every other command, its forms and its output; no system call is added.
+
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:
 [`$0600 DBG_WRITE`](oodos2-programmers-guide/03-function-reference.md#os-0600), a line for a program's developer,

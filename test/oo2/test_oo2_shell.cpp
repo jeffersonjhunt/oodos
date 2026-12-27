@@ -348,7 +348,7 @@ TEST(dir_cd_type_and_mount_on_the_usb_keyboard)
     Shell m;
     // MOUNT alone: the volumes, SYSTEM: and the one Startup mounted.
     std::string o = m.usb("MOUNT");
-    CHECK(has(o, "SYSTEM:   2048 KB, "));
+    CHECK(has(o, "SYSTEM:   16384 KB, "));
     CHECK(has(o, "\"System\""));
     CHECK(has(o, "APPS:     512 KB, "));
     CHECK(has(o, "\"Apps\""));
@@ -1214,7 +1214,7 @@ TEST(help_shows_the_system_books_pages_found_by_their_words_and_stops_after_each
     CHECK(o.find(more) == std::string::npos);
     CHECK(has(o, "\r\nOODOS: the topics and commands of the User's Guide\r\nTopics\r\n  1. Starting\r\n"));
     CHECK(has(o, "\r\n     Jobs" + std::string(32, ' ') + "Errors\r\n"));
-    CHECK(has(o, "\r\nCommands (HELP name shows one)\r\n  BUFFER       "));
+    CHECK(has(o, "\r\nCommands (HELP name shows one)\r\n  BENCH        "));
     CHECK(has(o, "\r\n\r\nBooks: OODOS (HELP word looks in each; HELP book/word in one)\r\n"));
     CHECK(o.find("[..") == std::string::npos);
     // To a file, the whole of it, no stop: the contents, then the books.

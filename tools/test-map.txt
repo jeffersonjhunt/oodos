@@ -38,6 +38,7 @@ tools/clock_literals.py          none
 tools/oo2_refresh.py             none
 tools/os_names.py                none
 tools/ooap_names.py              none
+tools/bench_sums.c               bench
 
 # --- OODOS 1.x
 oodos/lib/                       build oo1-tests
@@ -96,6 +97,7 @@ oodos2/cmds/fonts.c              font
 oodos2/cmds/mode.c               shell com1
 oodos2/cmds/debug.c              shell debug
 oodos2/cmds/view.c               view
+oodos2/cmds/bench*               bench
 oodos2/cmds/                     @core run jobs cpm redir
 oodos2/lib/                      @all os-layout
 oodos2/include/                  @all build os-layout

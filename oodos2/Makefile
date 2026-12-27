@@ -1,13 +1,13 @@
 # OODOS 2.x: a bootable card (stage S8, hw/future/s8-shell.md; the owner's decision of 2026-12-04, D6).
 #
-#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=2M]
+#   make -C oodos2 card [OOFS_REPO=~/workspace/oofs] [OUT=build/card] [STARTUP=file] [SIZE=16M]
 #                  [OOBASIC_REPO=~/workspace/oobasic] [OOBASIC_SRC=<an oobasic working tree, instead of the pin>]
 #                  [CONSOLE_FONT=ooterm|ibmvga]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), (2.11) TERM.BIN (the screen's terminal,
 # made by the kernel's link), OOFS.BIN and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP: card/startup.txt by default),
 # /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR, DATE, TIME,
-# MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS and CARDS, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
+# MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS, CARDS and the rest, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
 # (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
 # (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (fonts/card.txt's fonts as PSF2, each family
 # in its folder with its licence and ABOUT.TXT: fonts/README.md), (2.14, oodos issue 186) /System/LOGO.SIX (the OO-2
@@ -34,7 +34,7 @@ OOFS_REPO ?= $(HOME)/workspace/oofs
 OOFS_PIN  := $(shell sed -n 's/^set(OOFS_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
 OOBASIC_REPO ?= $(HOME)/workspace/oobasic
 OOBASIC_PIN  := $(shell sed -n 's/^set(OOBASIC_PIN \([0-9a-f]*\))$$/\1/p' $(ROOT)/test/oo2/CMakeLists.txt)
-SIZE      ?= 2M
+SIZE      ?= 16M
 # /System/Startup: the card's (2.13: the console in 800x600 and the VGA font); STARTUP=file for another
 STARTUP   ?= card/startup.txt
 # The shell's stack, its header's (OODOS 2.6, the owner, 2026-12-10; hw/future/sched.md, section 8): 1 KB, 4 pages of
@@ -81,9 +81,10 @@ $(O)/shell/SHELL.816: FORCE
 # FONTS, the fonts' demonstration (a program there, not one of the shell's commands); and (OODOS 2.10, oodos issue
 # 32) CARDS, the cards and their firmware; and (OODOS 2.12, oodos issue 121) MODE, the console's screen mode; and
 # (OODOS 2.14, oodos issue 169) DEBUG, the debug channel's setting; and (OODOS 2.14, oodos issue 179) VIEW, a picture
-# shown as a sixel image, a BMP converted by oocc's <sixel.h>.
+# shown as a sixel image, a BMP converted by oocc's <sixel.h>; and (OODOS 2.16, oodos issue 261) BENCH, the benchmark,
+# its kernels in cmds/benchk.c.
 CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE \
-            DEBUG VIEW
+            DEBUG VIEW BENCH
 CMD_DIR  := cmds/cmd.h cmds/files.h cmds/cmd.c cmds/files.c
 CMD_COPY := cmds/tree.h cmds/tree.c
 CMD_DEL  := cmds/tree.h cmds/deltree.c
@@ -111,6 +112,7 @@ CMD_SRC_CARDS  := cmds/cmd.h cmds/cmd.c cmds/cards.c
 CMD_SRC_MODE   := cmds/cmd.h cmds/cmd.c cmds/mode.c
 CMD_SRC_DEBUG  := cmds/cmd.h cmds/cmd.c cmds/debug.c
 CMD_SRC_VIEW   := $(CMD_DIR) cmds/view.c
+CMD_SRC_BENCH  := cmds/cmd.h cmds/cmd.c cmds/benchk.h cmds/benchk.c cmds/bench.c
 
 $(O)/cmds/%.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/cmds/$* $* $(CMD_SRC_$*) -stack $(SHELL_STACK)

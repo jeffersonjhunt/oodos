@@ -10,11 +10,12 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS`,
-`VER` and `WHICH` (from OODOS 2.15). The rest, `CARDS`, `COPY`,
+`VER` and `WHICH` (from OODOS 2.15). The rest, `BENCH`, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
 forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
-from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, and from OODOS 2.14 `DEBUG` and `VIEW`): the
+from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, from OODOS 2.14 `DEBUG` and `VIEW`, and from
+OODOS 2.16 `BENCH`): the
 shell finds them as it finds any program, in the folders `PATH` names, which on the card are the current folder,
 then `SYSTEM:/System/Commands` ([chapter 2](02-volumes-and-programs.md#path)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
@@ -32,6 +33,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 
 | Command | What |
 |---|---|
+| [`BENCH`](#sh-bench) | measure the whole machine, against one CPU of the OO-2 (a program) |
 | [`BUFFER`](#sh-buffer) | the buffer for output sent to a file |
 | [`CARDS`](#sh-cards) | the cards fitted, and their firmware (a program) |
 | [`CD`](#sh-cd) | the current folder |
@@ -69,6 +71,134 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`VIEW`](#sh-view) | show a picture: a sixel image or a BMP (a program) |
 | [`WHICH`](#sh-which) | what a name runs, and where the shell looks for programs |
 | [`ZIP`](#sh-zip) | make a ZIP archive of files and folders (a program) |
+
+<a id="sh-bench"></a>
+### BENCH: measure the whole machine, against one CPU of the OO-2
+
+#### Forms
+
+```
+BENCH
+BENCH -1
+BENCH -AP
+BENCH -K=kernel[,kernel...]
+```
+
+#### Output
+
+BENCH runs seven pieces of work, its kernels, one after another, times each by the machine's own clock and checks each
+one's answer. Each stands for a kind of work programs on the OO-2 do:
+
+| Kernel | What it does | Stands for |
+|---|---|---|
+| `int` | a small interpreter running a program of loops, calls and branches on 16-bit numbers | general programs, the shell, Basic |
+| `mem` | fills and copies of 4 KB to 32 KB, by the CPU | loading, buffers, screens |
+| `sort` | 4,000 records sorted by their 16-bit keys | handling data |
+| `str` | a text of made-up words searched, compared and built from | text tools, the editor |
+| `fix` | turns and projections in 16.16 fixed point, with tables | games |
+| `float` | sums, products, square roots and sines of single-precision numbers | science, Basic's arithmetic |
+| `frame` | a game's frame: walls turned in fixed point, their spans sorted by depth and drawn into a bitmap | a whole game frame |
+
+In BENCH 1.0 `mem` is the CPU's alone: it has no DMA half, since OODOS has no DMA call that copies a program's memory
+to its own memory (the video card's DMA needs the display held).
+
+A line for each kernel says its score and its time. **The score is 100 for one CPU of the OO-2 revision 5 without the
+OO-AP**: twice as fast is 200, 5% slower is 95. It is the kernel's time on that machine over its time now, so a
+fixed amount of work is measured, not instructions. The times on that machine are BENCH's own, kept in it: BENCH 1.0's
+were measured on the emulator's OO-2 (kit `oo2/0.15`), whose clock is the machine's, whatever the computer running it.
+Then the **BENCH score**: the kernels' times on that machine together over their times now, again 100 for it.
+
+**Every kernel checks its answer** against the one known in advance. A wrong answer shows `WRONG` in place of the
+score, and then there is no BENCH score (`none: a kernel's answer was WRONG`): a machine that is fast but wrong (a part
+failing, a fault in OODOS) fails the benchmark rather than scoring well. `mem` and `frame` check every byte of their
+memory and their bitmap after each pass, not a sample, outside the time they are scored by. BENCH's exit code is then 1 (the shell says `BENCH: exit code 1`), so a script
+can tell.
+
+**The OO-AP:** with the math card fitted, `float` and `frame` run again on it, as `float (OO-AP)` and `frame (OO-AP)`:
+`float` with its arithmetic on the card, `frame` with its fixed-point multiplies there. Their scores are against the
+same kernels' times without the card, so they say how much faster the card makes that work, and `BENCH (OO-AP)` is the
+BENCH score with them in place of the two. Without the card the line `float, frame    no OO-AP` says so.
+
+**Two cores:** on a machine with two CPUs (the dual-816 CPU card), BENCH then runs each kernel in two copies at once:
+for each row it starts a second copy of itself beside the first, each with its own memory and its own work, and the
+two start the kernel together (the second within 20 ms of the first). A row's score is the two copies' own scores
+added, against the same reference, which counts their work at once because they run at the same time: two CPUs that
+each keep up score 200 (on one CPU the two share it and score about 100 together); its `Scaling` is that
+over the 1-core score (2.00 is twice the work). The last line says which CPU each copy ran on, `Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both
+ran on one CPU is said plainly, `Both copies ran on CPU 0 alone: the 2-core scores are one CPU's`. The OO-AP is held by
+one program at a time, so with two cores the first copy runs `float (OO-AP)` and `frame (OO-AP)` on the card and the
+second in software, as BENCH says. On a machine with one CPU the `2 cores:` line says so.
+
+BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
+it would in real use. The whole run takes about 50 seconds on one CPU and about 2 minutes with two; the last line says
+how long it took, `Run:`.
+
+`-1` runs on one CPU only (one copy). `-AP` runs only the kernels that use the OO-AP, on the card. `-K=` runs only the kernels
+named, separated by commas, in either case (`-K=int,fix`), with their OO-AP lines too if they are `float` or `frame`;
+the BENCH score is then over those alone. Break stops BENCH; a second copy then running ends within one kernel's time
+(a few seconds) and writes nothing. (`-W=` is BENCH's own, not for use: the first copy starts the second with it.)
+
+#### Errors
+
+`BENCH: word? (BENCH, BENCH -1, BENCH -AP or BENCH -K=kernel,...)` (a word it doesn't take); `BENCH: name: no such kernel
+(int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work, and its
+second copy as much again); `BENCH: its second copy ended: why` (the second copy of a 2-core run ended before it was
+done, and how); `BENCH: its second copy: its time was 32 s or more, past what its exit code holds` (a second copy
+too slow for its time to be reported: no 2-core score). Each of these, and a `WRONG`, gives exit code 1. A kernel on the OO-AP whose card is held by another
+program shows `not run: in use` in place of its score. `BENCH -AP` with no OO-AP says so and stops.
+
+#### Since
+
+OODOS 2.16 (OOShell 23)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> BENCH
+BENCH 1.0  OO-2, 1 CPU, OO-AP fitted
+100 is one CPU of the OO-2 revision 5 without the OO-AP
+1 core: one copy
+                   Score      Time
+int                  100      3933 ms
+mem                  100      4019 ms
+sort                 100      3319 ms
+str                  100      4021 ms
+fix                  100      3929 ms
+float                100      4016 ms
+frame                100      3928 ms
+float (OO-AP)       1445       278 ms
+frame (OO-AP)        109      3608 ms
+BENCH score          100
+BENCH (OO-AP)        118
+Ran on CPU 0
+2 cores: this machine has 1 CPU
+Run: 54 s
+```
+
+On the dual-816 card, two CPUs:
+
+```
+SYSTEM:/> BENCH -K=int,str
+BENCH 1.0  OO-2, 2 CPUs, no OO-AP
+100 is one CPU of the OO-2 revision 5 without the OO-AP
+1 core: one copy
+                   Score      Time
+int                   99      3953 ms
+str                   99      4042 ms
+BENCH score           99
+Ran on CPU 0
+2 cores: two copies at once
+                   Score   Scaling
+int                  199      2.00
+str                  199      2.00
+BENCH score          199      2.00
+Copy 1 ran on CPU 0, copy 2 on CPU 1
+Run: 16 s
+```
 
 <a id="sh-buffer"></a>
 ### BUFFER: the buffer for output sent to a file
@@ -1119,7 +1249,7 @@ once `SYSTEM:` is)
 SYSTEM:/> MOUNT APPS: APPS.OOF
 APPS: mounted (APPS.OOF)
 SYSTEM:/> MOUNT
-SYSTEM:   2048 KB, 1931 KB free; 4 files, 3 folders; "System"
+SYSTEM:   16384 KB, 16267 KB free; 4 files, 3 folders; "System"
 APPS:     512 KB, 408 KB free; 8 files, 4 folders; "Apps"
 SYSTEM:/> MOUNT OLD: A.IMG
 OLD: mounted (A.IMG, CP/M user 0, oodos-8m)

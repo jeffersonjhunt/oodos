@@ -434,8 +434,11 @@ oo2_c816(MODE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mode.c" -stac
 oo2_c816(DEBUG "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/debug.c" -stack ${SHELL_STACK})
 # (OODOS 2.14, oodos issue 179) VIEW, a picture shown as a sixel image.
 oo2_c816(VIEW ${CMD_FILES} "${CMDS_DIR}/view.c" -stack ${SHELL_STACK})
+# (OODOS 2.16, oodos issue 261) BENCH, the benchmark: its kernels in benchk.c.
+oo2_c816(BENCH "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/benchk.h" "${CMDS_DIR}/benchk.c"
+         "${CMDS_DIR}/bench.c" -stack ${SHELL_STACK})
 set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG
-         VIEW)
+         VIEW BENCH)
 # OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
 file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
 set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
@@ -1022,6 +1025,12 @@ add_dependencies(test_oo2_sixel oo2_logoapps)
 set(OO2_KIT_16 "${OO2_KITS}/0.16" CACHE PATH "the OO-2 kit with the dual-816 CPU card (ooe-6502's oo2/0.16)")
 oo2_progtest(oo2_smp OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img")
 add_dependencies(test_oo2_smp oo2_logoapps)
+
+# (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
+# commands are every card's): every kernel run and checked, an answer altered in memory WRONG, the OO-AP's rows with the
+# card and without it; and its two copies on kit oo2/0.16 (OO2_KIT_16) with CPU 1 on.
+oo2_progtest(oo2_bench OODOS_OO2_KIT_15="${OO2_KIT_15}" OODOS_OO2_KIT_16="${OO2_KIT_16}"
+             OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
 
 # (OODOS 2.14, oodos issue 179) test_oo2_view: VIEW on terminal 0, view/mkview.py's pictures on viewcard.img, each
 # checked on the card's frames against its NAME.REF; and on COM1, to a far end (vt_model.h) with sixel or without.
