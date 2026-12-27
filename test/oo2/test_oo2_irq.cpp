@@ -194,27 +194,47 @@ TEST(the_tick_and_the_mirror_keep_the_machines_time)
     CHECK(a.irqs == "IRQs: 0 spurious, 0 unclaimed\r\n");
 }
 
-/// (oodos issue 251) The kit's machine file with its north bridge revision 6, the dual-816 card's (`rev=6` on its
-/// `northbridge` line), written to the scratch folder: its path, or "" if the kit's file hasn't one such line.
+/// (oodos issue 251) The kit's machine file as the dual-816 card is: its north bridge revision 6 (`rev=6` on its
+/// `northbridge` line) and (oodos issue 256) its DMA controller revision 5 (the `dma` line's `rev=4` made `rev=5`),
+/// written to the scratch folder: its path, or "" (said) if the kit's file hasn't exactly one of each such line.
 static std::string rev6_machine()
 {
     const std::string out = std::string(OODOS_SCRATCH) + "/nbrev6.machine";
     std::ifstream in(std::string(OODOS_OO2_KIT) + "/oo-2.machine");
     std::ofstream o(out);
-    unsigned changed = 0;
+    unsigned nb = 0, dma = 0;
     for (std::string line; std::getline(in, line);)
     {
         if (line.rfind("northbridge ", 0) == 0)
         {
             const size_t at = line.find(" oo2");
             if (at == std::string::npos || line.find(" rev=") != std::string::npos)
+            {
+                std::printf("  the kit's northbridge line isn't `northbridge oo2` with no rev=: %s\n", line.c_str());
                 return "";
+            }
             line.insert(at + 4, " rev=6");
-            ++changed;
+            ++nb;
+        }
+        else if (line.rfind("dma ", 0) == 0)
+        {
+            const size_t at = line.find(" rev=4");
+            if (at == std::string::npos || (at + 6 < line.size() && line[at + 6] != ' '))
+            {
+                std::printf("  the kit's dma line hasn't rev=4: %s\n", line.c_str());
+                return "";
+            }
+            line.replace(at, 6, " rev=5");
+            ++dma;
         }
         o << line << '\n';
     }
-    return changed == 1 && o.good() ? out : "";
+    if (nb != 1 || dma != 1)
+    {
+        std::printf("  the kit's machine file: %u northbridge and %u dma lines changed, not one of each\n", nb, dma);
+        return "";
+    }
+    return o.good() ? out : "";
 }
 
 // (oodos issue 251) On the north bridge's revision 6 the kernel's time is the bridge's own MS0-MS3, not channel 7's
