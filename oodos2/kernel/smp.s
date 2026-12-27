@@ -162,3 +162,31 @@ ipi_h:
         jsl     ROM_MONITOR            ; never back
 :       jsl     ROM_COLD               ; never back
         stp
+
+; k_romgo: (oodos issue 252) the ROM's monitor (A IPQ_MON) or its cold start (IPQ_COLD), never back. Interrupts off,
+; A 8 bits. The ROM's entries don't look at CPUID (oo-2's R1 review, R59-6), so only CPU 0 makes the jump: on CPU 0,
+; CPU 1 is held in reset first (CPUCTL 0; nothing on one CPU); on CPU 1, CPU 0 is asked by the IPI (k_ipireq: smp.s's
+; ipi_h holds CPU 1 in reset, then jumps), and CPU 1 stops here until it does. Bank 2's: by JML from oscall.s's
+; k_leave and k_reboot.
+k_romgo:
+        .a8
+        tax                            ; (the request, while CPUID is read)
+        lda     f:k_smp
+        bpl     @go
+        lda     f:NB_CPUID
+        bne     @ask
+        lda     #0
+        sta     f:NB_CPUCTL
+@go:    txa
+        AXY8
+        cmp     #IPQ_MON
+        bne     :+
+        jsl     ROM_MONITOR            ; never back
+:       jsl     ROM_COLD               ; never back
+        XY16
+        jml     k_halt
+@ask:   txa
+        sta     f:k_ipireq
+        lda     #NB_IPI_CPU0
+        sta     f:NB_IPI
+        stp
