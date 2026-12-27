@@ -783,8 +783,9 @@ th_ticks:
 @done:  ply
         rtl
 
-; th_slot: a free record, as run.s's run_load takes one (records 2 to K_PROCS, the lowest free): carry clear, X the
-; record and th_id its place; carry set, none. A16 XY16. A changed.
+; th_slot: a free record, as run.s's run_load takes one, the lowest free, but from records 2 to K_PROCS - 1: the last
+; is left for COM1's shell (run.s's rn_last), so a program's threads never keep it from starting (the wiki's design,
+; test 9). Carry clear, X the record and th_id its place; carry set, none. A16 XY16. A changed.
 th_slot:
         .a16
         .i16
@@ -799,7 +800,7 @@ th_slot:
         clc
         adc     #PR_SIZE
         tax
-        cpx     #.loword(k_procs) + K_PROCS * PR_SIZE
+        cpx     #.loword(k_procs) + (K_PROCS - 1) * PR_SIZE
         bcc     :-
         sec
         rts

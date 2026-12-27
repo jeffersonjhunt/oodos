@@ -603,6 +603,42 @@
   "status": "built"
  },
  {
+  "number": "$0413",
+  "name": "TH_START",
+  "documented": true,
+  "anchor": "os-0413",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.17",
+  "status": "built"
+ },
+ {
+  "number": "$0414",
+  "name": "TH_EXIT",
+  "documented": true,
+  "anchor": "os-0414",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.17",
+  "status": "built"
+ },
+ {
+  "number": "$0415",
+  "name": "TH_JOIN",
+  "documented": true,
+  "anchor": "os-0415",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.17",
+  "status": "built"
+ },
+ {
+  "number": "$0416",
+  "name": "TH_SELF",
+  "documented": true,
+  "anchor": "os-0416",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.17",
+  "status": "built"
+ },
+ {
   "number": "$0500",
   "name": "FNT_INFO",
   "documented": true,

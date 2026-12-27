@@ -3,6 +3,22 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## 2.17 (not yet released)
+
+- **Threads in one program** (oodos#264, step T1 of the oocs wiki's "OODOS threads and OOGS jobs"): a program can run
+  up to eight threads of its own, the main one counted, which share its memory, files, devices, folder, environment,
+  streams and console, and run on either CPU. Four new calls in group $04, whose interface version is now 5:
+  `TH_START` ($0413) starts one at a function with an argument and a stack of its own; `TH_EXIT` ($0414) ends the
+  calling thread; `TH_JOIN` ($0415) waits for one to end and gives its exit code (0: until no other is left);
+  `TH_SELF` ($0416) gives the caller's thread ID and the program's thread count. A thread started detached is freed by
+  itself. The program still ends as a whole: `OS_EXIT` from any thread, a fault in any thread, Break or a kill ends
+  every thread first, then frees the program's memory. Threads are not processes: `PROC_LIST`, `STATUS`, `PROC_KILL`
+  and `PROC_FG` don't see them, though their IDs take places in the process table (the last is kept for COM1's
+  shell), and a program's ticks include its threads'. A fault's line names its thread: `program 5 (thread 9) ended
+  by ...`. The C wrappers are `th_start`, `th_startb`, `th_exit`, `th_join` and `th_self`. A process record is 114
+  bytes (it was 94), and OOFS.BIN is built for it. Kernel build 110. Programs that start no thread pay a few cycles
+  where the kernel reads the program's state.
+
 ## Unreleased
 
 - **BENCH, a benchmark of the whole machine** (oodos#261): the new command `BENCH` runs seven pieces of work (an
