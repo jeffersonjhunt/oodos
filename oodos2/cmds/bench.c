@@ -272,7 +272,8 @@ struct twin {                           /* the page (MAF_SHARED): this copy's al
 static struct twin *tw;
 
 /* The second copy's exit code: TW_DONE, TW_OK if its answer was right, the CPUs its work ran on (TW_CPU0 a bit each),
- * and its time in TW_UNIT ms (at most TW_TIME). Any code without TW_DONE is an error's (E_*), said by this copy. */
+ * and its time in TW_UNIT ms (TW_TIME, the most it holds, 32.8 s, says it took that long or longer: an error, said as
+ * the reason, not a score). Any code without TW_DONE is an error's (E_*), said by this copy. */
 #define TW_DONE  0x8000u
 #define TW_OK    0x4000u
 #define TW_CPU0  0x1000u
@@ -351,7 +352,8 @@ static void twin_ended(unsigned code, unsigned how)
 
 /* Wait, without a time, for the second copy to be waiting for go (PROC_LIST's PLS_WAITING: its start done, its memory
  * taken): 1, or 0 if it has ended */
-static struct { uint16_t len, count; struct proc_entry e[16]; } pl;
+#define K_PROCS 64u                     /* (kernel.inc's: OODOS's process records, so PROC_LIST's most) */
+static struct { uint16_t len, count; struct proc_entry e[K_PROCS]; } pl;
 
 static int waiting(unsigned id)
 {
@@ -375,7 +377,9 @@ static char path[SH_PATH], args[24];
 
 /* Kernel k (on the OO-AP in this copy if ap, in software in the other) in both copies at once: its row, the two's score
  * (each copy's own, added: the work of both over their own times) and its scaling over one core's, or WRONG. 0 if the
- * second copy couldn't be had. */
+ * second copy couldn't be had. The sum is the two's work at once only because the copies overlap: the second starts
+ * within one of its 20 ms sleeps of go, and two copies sharing one CPU each take the longer, the other's share in its
+ * time, so they score about 100 together. Nothing here checks the overlap; it holds by how they are started. */
 static int pair(unsigned k, int ap)
 {
     uint32_t one, mine, theirs, sc;
@@ -413,6 +417,12 @@ static int pair(unsigned k, int ap)
     if (how != PW_EXIT || !(code & TW_DONE)) {
         outnl();
         twin_ended(code, how);
+        return 0;
+    }
+    if ((code & TW_TIME) == TW_TIME) {   /* (its time past what the code holds: no score from it) */
+        outnl();
+        say_bad("BENCH: ", "its second copy", ": its time was 32 s or more, past what its exit code holds");
+        failed = 1;
         return 0;
     }
     seen2 |= (uint8_t)((code / TW_CPU0) & 3u);

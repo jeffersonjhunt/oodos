@@ -121,8 +121,9 @@ BENCH score with them in place of the two. Without the card the line `float, fra
 
 **Two cores:** on a machine with two CPUs (the dual-816 CPU card), BENCH then runs each kernel in two copies at once:
 for each row it starts a second copy of itself beside the first, each with its own memory and its own work, and the
-two start the kernel together. A row's score is the two copies' own scores added, against the same reference, so two
-CPUs that each keep up score 200 (on one CPU the two share it and score about 100 together); its `Scaling` is that
+two start the kernel together (the second within 20 ms of the first). A row's score is the two copies' own scores
+added, against the same reference, which counts their work at once because they run at the same time: two CPUs that
+each keep up score 200 (on one CPU the two share it and score about 100 together); its `Scaling` is that
 over the 1-core score (2.00 is twice the work). The last line says which CPU each copy ran on, `Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both
 ran on one CPU is said plainly, `Both copies ran on CPU 0 alone: the 2-core scores are one CPU's`. The OO-AP is held by
 one program at a time, so with two cores the first copy runs `float (OO-AP)` and `frame (OO-AP)` on the card and the
@@ -142,7 +143,8 @@ the BENCH score is then over those alone. Break stops BENCH; a second copy then 
 `BENCH: word? (BENCH, BENCH -1, BENCH -AP or BENCH -K=kernel,...)` (a word it doesn't take); `BENCH: name: no such kernel
 (int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work, and its
 second copy as much again); `BENCH: its second copy ended: why` (the second copy of a 2-core run ended before it was
-done, and how). Each of these, and a `WRONG`, gives exit code 1. A kernel on the OO-AP whose card is held by another
+done, and how); `BENCH: its second copy: its time was 32 s or more, past what its exit code holds` (a second copy
+too slow for its time to be reported: no 2-core score). Each of these, and a `WRONG`, gives exit code 1. A kernel on the OO-AP whose card is held by another
 program shows `not run: in use` in place of its score. `BENCH -AP` with no OO-AP says so and stops.
 
 #### Since
