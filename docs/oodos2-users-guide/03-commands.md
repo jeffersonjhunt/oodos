@@ -1244,7 +1244,7 @@ once `SYSTEM:` is)
 SYSTEM:/> MOUNT APPS: APPS.OOF
 APPS: mounted (APPS.OOF)
 SYSTEM:/> MOUNT
-SYSTEM:   2048 KB, 1931 KB free; 4 files, 3 folders; "System"
+SYSTEM:   16384 KB, 16267 KB free; 4 files, 3 folders; "System"
 APPS:     512 KB, 408 KB free; 8 files, 4 folders; "Apps"
 SYSTEM:/> MOUNT OLD: A.IMG
 OLD: mounted (A.IMG, CP/M user 0, oodos-8m)

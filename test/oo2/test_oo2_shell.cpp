@@ -348,7 +348,7 @@ TEST(dir_cd_type_and_mount_on_the_usb_keyboard)
     Shell m;
     // MOUNT alone: the volumes, SYSTEM: and the one Startup mounted.
     std::string o = m.usb("MOUNT");
-    CHECK(has(o, "SYSTEM:   2048 KB, "));
+    CHECK(has(o, "SYSTEM:   16384 KB, "));
     CHECK(has(o, "\"System\""));
     CHECK(has(o, "APPS:     512 KB, "));
     CHECK(has(o, "\"Apps\""));
