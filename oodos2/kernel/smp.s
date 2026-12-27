@@ -283,8 +283,14 @@ c1_watch:
 ; affinity, so on an even load a process stays where it was (and a new one on the CPU that loaded it). Stealing when
 ; idle is k_switch_away's still (review RK1-5). On one CPU (k_ncpus 1) nothing is counted. A process moved this way
 ; doesn't pass the migration hook at its switch-in (PR_AFFIN its new CPU already), which needs nothing on the dual-816
-; card's one coherent store (sched.s's k_migrate). The scheduler's lock held; the kernel's data bank. A16 XY16. X and Y
-; kept; A changed.
+; card's one coherent store (sched.s's k_migrate). (Review R262-5) Both queues are walked under the scheduler's lock,
+; interrupts off and the other CPU spinning on it, up to K_PROCS records (64; a few today): if that is ever measured to
+; matter, a count a queue kept by k_ready, k_wake, k_rqtake and k_unready replaces the walk. (Review R262-6) The
+; caller's CPU counts the caller as running even when it is about to sleep, so a hand-off pair (the shell and its
+; foreground program, a pipe's two ends) is split across the CPUs with the other idle: a hand-off is an IPI and a wake
+; from WAI rather than a local switch. Accepted: the card's IPI is cheap and there is no cache to lose; the pair then
+; stays put (on the way back the first CPU is idle, so it wins). The scheduler's lock held; the kernel's data bank.
+; A16 XY16. X and Y kept; A changed.
 k_place:
         .a16
         .i16

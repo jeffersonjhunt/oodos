@@ -874,6 +874,44 @@ TEST(smp_new_programs_spread)
     CHECK(on[0] <= 3 && on[1] <= 3);
 }
 
+// (oodos issue 260, review R262-2) Three SPINs from COM1 (IDs 3 to 5: two on one CPU, one on the other), then LETTER
+// on the main screen, asleep on its key (k). While it sleeps its CPU is made the busier one (its PR_AFFIN, as if it
+// had last run there); the key wakes it (k_wake), and it is put on the other CPU, the one with fewer ready and
+// running, which neither idles to take it. Read from its record when it is seen awake, no timing. Guards k_wake
+// placing a woken process on its old CPU whatever the load.
+TEST(smp_woken_program_goes_to_the_less_loaded_cpu)
+{
+    constexpr uint8_t PS_SLEEP = 4;
+    Smp m;
+    busy(m, 3, false);
+    unsigned on[2] = {0, 0};
+    for (unsigned id = 3; id <= 5; ++id)
+    {
+        const uint32_t r = m.rec(id);
+        REQUIRE(run_until(m, [&] { return m.rig.peek_physical(r + PR_STATE) == PS_RUNNING; }, 15000));
+        const unsigned cpu = m.rig.peek_physical(r + PR_CPU);
+        REQUIRE(cpu < 2);
+        ++on[cpu];
+    }
+    std::printf("  SPINs: %u on CPU 0, %u on CPU 1\n", on[0], on[1]);
+    REQUIRE(((on[0] == 2 && on[1] == 1) || (on[0] == 1 && on[1] == 2)));
+    const unsigned busier = on[0] == 2 ? 0 : 1, other = 1 - busier;
+    m.main_screen = true;
+    REQUIRE(screen_ready(m));
+    screen_mark(m);
+    REQUIRE(m.rig.type_usb("LETTER A 3 k\r"));
+    REQUIRE(run_until(m, [&] { return m.fg_is("LETTER"); }, 15000));
+    const uint32_t l = m.rec(6);
+    REQUIRE(run_until(m, [&] { return m.rig.peek_physical(l + PR_STATE) == PS_SLEEP; }, 15000));
+    m.rig.poke_physical(l + PR_AFFIN, static_cast<uint8_t>(busier));
+    REQUIRE(m.rig.type_usb("x"));
+    REQUIRE(run_until(m, [&] { return m.rig.peek_physical(l + PR_STATE) != PS_SLEEP; }, 15000));
+    const unsigned to = m.rig.peek_physical(l + PR_AFFIN);
+    std::printf("  LETTER woken onto CPU %u (its CPU was %u, the busier)\n", to, busier);
+    CHECK(to == other);
+    CHECK(screen_until(m, "letter A: done"));
+}
+
 int main()
 {
     std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT_16.c_str());

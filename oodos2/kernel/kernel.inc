@@ -381,7 +381,8 @@ PR_WAKE         = 60                   ; 4: (P3) a timed wait's deadline, in the
 PR_SFLAGS       = 64                   ; 1: (P3) SF_ bits
 PR_SLICE        = 65                   ; 1: (P3) ticks left in its slice (K_SLICE_FG or K_SLICE_BG at each switch in)
 PR_CPU          = 66                   ; 1: the CPU it is on, $FF none (two CPUs must never resume it at once)
-PR_AFFIN        = 67                   ; 1: the CPU it last ran on (never run: the one that loaded it), $FF none
+PR_AFFIN        = 67                   ; 1: its CPU: the one it last ran on, or (oodos issue 260) the one smp.s's
+                                       ;   k_place gave it when it was started or woken; $FF none
 PR_TICKS        = 68                   ; 4: (P3) ticks it has run
 PR_HOLD         = 72                   ; 2: (P6d) in a hold (SF_HOLD), the milliseconds granted; after it (SF_HOLDOFF), those it
                                        ;   has still to wait asleep before its next hold owes no round (sched.s's k_wake)
