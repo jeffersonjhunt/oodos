@@ -5,6 +5,13 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **BENCH, a benchmark of the whole machine** (oodos#261): the new command `BENCH` runs seven pieces of work (an
+  interpreter, memory fills and copies, a sort, text, fixed point, floating point and a game's frame), times each by
+  the machine's own clock, checks each one's answer, and scores each against one CPU of the OO-2 revision 5 as 100,
+  with a BENCH score for them all. A wrong answer shows `WRONG` and there is no score. With the OO-AP fitted, the
+  floating-point and frame work run again on the card. `BENCH -1`, `BENCH -AP` and `BENCH -K=int,fix` run part of it.
+  The whole run is about 30 seconds. The two-core run comes with the dual-816 card's second CPU (oodos#252). OOShell
+  23; the kernel is unchanged.
 - **Cards of 128 MB** (oodos#254): the card `make -C oodos2 card` makes is at least 128 MB, 32,768 clusters of
   4 KB, still FAT16 (it was about 16 MB, 4,200 clusters, which a test that adds a volume to the card soon filled). A
   card whose files need more grows past it, up to FAT16's 65,524 clusters; past that `tools/mkcard.py` refuses, and

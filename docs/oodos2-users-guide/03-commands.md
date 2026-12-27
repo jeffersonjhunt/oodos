@@ -10,11 +10,12 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS`,
-`VER` and `WHICH` (from OODOS 2.15). The rest, `CARDS`, `COPY`,
+`VER` and `WHICH` (from OODOS 2.15). The rest, `BENCH`, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
 forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
-from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, and from OODOS 2.14 `DEBUG` and `VIEW`): the
+from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, from OODOS 2.14 `DEBUG` and `VIEW`, and from
+OODOS 2.16 `BENCH`): the
 shell finds them as it finds any program, in the folders `PATH` names, which on the card are the current folder,
 then `SYSTEM:/System/Commands` ([chapter 2](02-volumes-and-programs.md#path)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
@@ -32,6 +33,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 
 | Command | What |
 |---|---|
+| [`BENCH`](#sh-bench) | measure the whole machine, against one CPU of the OO-2 (a program) |
 | [`BUFFER`](#sh-buffer) | the buffer for output sent to a file |
 | [`CARDS`](#sh-cards) | the cards fitted, and their firmware (a program) |
 | [`CD`](#sh-cd) | the current folder |
@@ -69,6 +71,94 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`VIEW`](#sh-view) | show a picture: a sixel image or a BMP (a program) |
 | [`WHICH`](#sh-which) | what a name runs, and where the shell looks for programs |
 | [`ZIP`](#sh-zip) | make a ZIP archive of files and folders (a program) |
+
+<a id="sh-bench"></a>
+### BENCH: measure the whole machine, against one CPU of the OO-2
+
+#### Forms
+
+```
+BENCH
+BENCH -1
+BENCH -AP
+BENCH -K=kernel[,kernel...]
+```
+
+#### Output
+
+BENCH runs seven pieces of work, its kernels, one after another, times each by the machine's own clock and checks each
+one's answer. Each stands for a kind of work programs on the OO-2 do:
+
+| Kernel | What it does | Stands for |
+|---|---|---|
+| `int` | a small interpreter running a program of loops, calls and branches on 16-bit numbers | general programs, the shell, Basic |
+| `mem` | fills and copies of 4 KB to 32 KB, by the CPU | loading, buffers, screens |
+| `sort` | 4,000 records sorted by their 16-bit keys | handling data |
+| `str` | a text of made-up words searched, compared and built from | text tools, the editor |
+| `fix` | turns and projections in 16.16 fixed point, with tables | games |
+| `float` | sums, products, square roots and sines of single-precision numbers | science, Basic's arithmetic |
+| `frame` | a game's frame: walls turned in fixed point, their spans sorted by depth and drawn into a bitmap | a whole game frame |
+
+A line for each kernel says its score and its time. **The score is 100 for one CPU of the OO-2 revision 5 without the
+OO-AP**: twice as fast is 200, 5% slower is 95. It is the kernel's time on that machine over its time now, so a
+fixed amount of work is measured, not instructions. The times on that machine are BENCH's own, kept in it: BENCH 1.0's
+were measured on the emulator's OO-2 (kit `oo2/0.15`), whose clock is the machine's, whatever the computer running it.
+Then the **BENCH score**: the kernels' times on that machine together over their times now, again 100 for it.
+
+**Every kernel checks its answer** against the one known in advance. A wrong answer shows `WRONG` in place of the
+score, and then there is no BENCH score (`none: a kernel's answer was WRONG`): a machine that is fast but wrong (a part
+failing, a fault in OODOS) fails the benchmark rather than scoring well.
+
+**The OO-AP:** with the math card fitted, `float` and `frame` run again on it, as `float (OO-AP)` and `frame (OO-AP)`:
+`float` with its arithmetic on the card, `frame` with its fixed-point multiplies there. Their scores are against the
+same kernels' times without the card, so they say how much faster the card makes that work, and `BENCH (OO-AP)` is the
+BENCH score with them in place of the two. Without the card the line `float, frame    no OO-AP` says so.
+
+BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
+it would in real use. The whole run takes about 30 seconds on the OO-2; the last line says how long it took, `Run:`.
+A machine with two CPUs will also run the kernels on both at once, two copies of BENCH each on its own work, and say
+how much more the two do: BENCH 1.0 runs on one CPU, and its `2 cores:` line says so.
+
+`-1` runs on one CPU only. `-AP` runs only the kernels that use the OO-AP, on the card. `-K=` runs only the kernels
+named, separated by commas, in either case (`-K=int,fix`), with their OO-AP lines too if they are `float` or `frame`;
+the BENCH score is then over those alone. Break stops BENCH.
+
+#### Errors
+
+`BENCH: word? (BENCH, BENCH -1, BENCH -AP or BENCH -K=kernel,...)` (a word it doesn't take); `BENCH: name: no such kernel
+(int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work). A kernel on
+the OO-AP whose card is held by another program shows `not run: in use` in place of its score.
+
+#### Since
+
+OODOS 2.16 (OOShell 23)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> BENCH
+BENCH 1.0  OO-2, 1 CPU, OO-AP fitted
+100 is one CPU of the OO-2 revision 5 without the OO-AP
+1 core, on CPU 0
+Kernel             Score      Time
+int                  100      3932 ms
+mem                  100      3924 ms
+sort                 100      3319 ms
+str                  100      4021 ms
+fix                  100      3929 ms
+float                100      4016 ms
+frame                100      4001 ms
+float (OO-AP)       1439       279 ms
+frame (OO-AP)        109      3682 ms
+BENCH score          100
+BENCH (OO-AP)        118
+2 cores: this machine has 1 CPU
+Run: 31 s
+```
 
 <a id="sh-buffer"></a>
 ### BUFFER: the buffer for output sent to a file

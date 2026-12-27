@@ -1,0 +1,166 @@
+/**
+ * @file test_oo2_bench.cpp
+ * @brief (OODOS 2.16, oodos issue 261) BENCH, the benchmark: every kernel runs and passes its own check on kit
+ * oo2/0.15, BENCH 1.0's reference; an answer altered in memory is WRONG, with no score; and the OO-AP's rows with the
+ * card fitted, "no OO-AP" without it.
+ * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
+ *
+ * Booted to the shell on apcard.img (every test card carries the commands, BENCH among them), BENCH typed on COM1.
+ * No figure is checked: not a score, a time or a count. BENCH times itself by the machine's own clock (TM_MS); the
+ * cases check only that the checks pass and the rows are there, and print what BENCH said.
+ */
+
+#include "kernel_rig.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+using namespace oodos_rig;
+
+namespace
+{
+    const std::string APCARD = OODOS_APCARD;
+    const std::string KIT_15 = OODOS_OO2_KIT_15;
+    const char *const KERNELS[] = {"int", "mem", "sort", "str", "fix", "float", "frame"};
+    // BENCH's whole run is about 30 s of the machine's time on the reference; a limit well past it, never a pass.
+    constexpr unsigned RUN_MS = 300000;
+
+    /// Kit oo2/0.15 with apcard.img in its slot, the OO-AP fitted if `ap`, at the shell's prompt on COM1.
+    struct Bench : Boot
+    {
+        explicit Bench(bool ap) : Boot(card_media(APCARD), KIT_15)
+        {
+            if (ap)
+            {
+                rig.set_ooap(true);
+                if (!rig.load_kit(KIT_15) || !rig.insert_sd(card_media(APCARD)) || !rig.add_labels(LABELS))
+                {
+                    std::printf("  %s\n", rig.error().c_str());
+                    REQUIRE(false);
+                }
+            }
+            REQUIRE(prompt(*this));
+        }
+        /// `line` typed, and what it printed up to the prompt again.
+        std::string run(const std::string &line)
+        {
+            command(*this, line);
+            REQUIRE(until(PROMPT, RUN_MS));
+            std::printf("%s\n", out.c_str());
+            return out;
+        }
+    };
+
+    /// The rest of the line in `o` that starts with `label` (after a CR LF), or nothing.
+    bool row(const std::string &o, const std::string &label, std::string &rest)
+    {
+        const size_t at = o.find("\r\n" + label);
+        if (at == std::string::npos)
+            return false;
+        const size_t from = at + 2 + label.size(), end = o.find("\r\n", from);
+        rest = o.substr(from, end == std::string::npos ? std::string::npos : end - from);
+        return true;
+    }
+
+    /// The kernel row `label` is there with a score and a time: a number, then a number of milliseconds.
+    bool scored(const std::string &o, const std::string &label, bool say = true)
+    {
+        std::string r;
+        if (!row(o, label + " ", r))
+        {
+            if (say)
+                std::printf("  no row \"%s\"\n", label.c_str());
+            return false;
+        }
+        unsigned score = 0, ms = 0;
+        char tail[4] = {};
+        const bool ok = std::sscanf(r.c_str(), " %u %u %3s", &score, &ms, tail) == 3 && std::string(tail) == "ms";
+        if (!ok && say)
+            std::printf("  row \"%s\" is \"%s\"\n", label.c_str(), r.c_str());
+        return ok;
+    }
+
+    /// The total row `label` is there with a score.
+    bool total(const std::string &o, const std::string &label)
+    {
+        std::string r;
+        unsigned score = 0;
+        return row(o, label, r) && std::sscanf(r.c_str(), " %u", &score) == 1;
+    }
+} // namespace
+
+TEST(bench_runs_and_checks)
+{
+    Bench m(false);
+    const std::string o = m.run("BENCH");
+    for (const char *k : KERNELS)
+        CHECK(scored(o, k));
+    CHECK(o.find("WRONG") == std::string::npos);
+    CHECK(total(o, "BENCH score"));
+    CHECK(o.find("\r\nfloat, frame    no OO-AP\r\n") != std::string::npos);
+}
+
+TEST(bench_catches_a_wrong_answer)
+{
+    Bench m(false);
+    command(m, "BENCH -K=int");
+    // BENCH's own record, once the shell has started it; then its first TM_MS (main's, before any kernel runs): there
+    // the int kernel's program is loaded and not yet run, and its first literal, just past the marker, is altered.
+    uint32_t rec = 0;
+    REQUIRE(run_until(m, [&] { return (rec = program(m, "BENCH")) != 0; }, 15000));
+    const auto cur = m.rig.label_long("k_cur");
+    REQUIRE(cur.has_value());
+    REQUIRE(m.rig.break_at_long("tm_getms", ms(15000), [&](const Rig &) { return m.word(*cur) == (rec & 0xFFFF); }));
+    constexpr unsigned PR_ENTRY = 20, PR_DBR = 51; // kernel.inc's
+    const std::string mark = "BnchInt1";            // benchk.h's BK_INT_MARK
+    uint32_t found = 0;
+    for (const uint8_t bank : {m.rig.peek_physical(rec + PR_DBR), m.rig.peek_physical(rec + PR_ENTRY + 2)})
+        for (uint32_t a = static_cast<uint32_t>(bank) << 16; !found && a < (static_cast<uint32_t>(bank) + 1) << 16; ++a)
+        {
+            size_t i = 0;
+            while (i < mark.size() && m.rig.peek_physical(a + i) == static_cast<uint8_t>(mark[i]))
+                ++i;
+            if (i == mark.size())
+                found = a;
+        }
+    REQUIRE(found != 0);
+    // The marker, then the program's LIT (one byte) and its value's low byte: one bit of it changed.
+    const uint32_t lit = found + static_cast<uint32_t>(mark.size()) + 1;
+    m.rig.poke_physical(lit, m.rig.peek_physical(lit) ^ 0x01);
+    REQUIRE(m.until(PROMPT, RUN_MS));
+    std::printf("%s\n", m.out.c_str());
+    std::string r;
+    REQUIRE(row(m.out, "int ", r));
+    CHECK(r.find("WRONG") != std::string::npos);
+    CHECK(!scored(m.out, "int", false));
+    REQUIRE(row(m.out, "BENCH score", r));
+    CHECK(r.find("none") != std::string::npos);
+    CHECK(!total(m.out, "BENCH score"));
+}
+
+TEST(bench_ooap)
+{
+    {
+        Bench m(true);
+        const std::string o = m.run("BENCH -AP");
+        CHECK(scored(o, "float (OO-AP)"));
+        CHECK(scored(o, "frame (OO-AP)"));
+        CHECK(o.find("WRONG") == std::string::npos);
+        CHECK(o.find("\r\nfloat, frame    no OO-AP\r\n") == std::string::npos);
+    }
+    {
+        Bench m(false);
+        const std::string o = m.run("BENCH -AP");
+        CHECK(o.find("\r\nfloat, frame    no OO-AP\r\n") != std::string::npos);
+        CHECK(o.find("(OO-AP) ") == std::string::npos);
+        CHECK(o.find("WRONG") == std::string::npos);
+    }
+}
+
+int main()
+{
+    std::printf("the test API %s, kit %s\n", ooe::test_api::version_string().c_str(), KIT_15.c_str());
+    return oodos_test::run_all();
+}

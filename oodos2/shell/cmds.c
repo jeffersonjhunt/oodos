@@ -57,14 +57,15 @@ static const struct cmd cmds[] = {
  * TYPE, INFO, SETTYPE and KILL, which were built in, and TREE; the shell 11, its milestone 4: ZIP and UNZIP; OOShell
  * 12: FONT, hw/future/font-manager.md's milestone 1; OOShell 14: CARDS, OODOS 2.10, oodos issue 32; OOShell 15:
  * MODE, OODOS 2.12, oodos issue 121; OOShell 18: DEBUG, OODOS 2.14, oodos issue 169; OOShell 20: VIEW, OODOS 2.14,
- * oodos issue 179): each an entry of chapter 3 too, which check_docs.py holds to the lines between "programs:" and
- * "(end of the programs)", one a program, in name order. (What each does is HELP's to say, from the User's Guide:
- * SYSTEM:/System/Help/OODOS.HLP.) From OOShell 22 (OODOS 2.15, oodos issue 214: the owner, 2026-12-22) the shell
+ * oodos issue 179; OOShell 23: BENCH, OODOS 2.16, oodos issue 261): each an entry of chapter 3 too, which
+ * check_docs.py holds to the lines between "programs:" and "(end of the programs)", one a program, in name order.
+ * (What each does is HELP's to say, from the User's Guide: SYSTEM:/System/Help/OODOS.HLP.) From OOShell 22 (OODOS 2.15, oodos issue 214: the owner, 2026-12-22) the shell
  * finds them as it finds any program, by PATH alone, with no look in SYSTEM:/System/Commands first: so the table is
  * the books' list only, not built. */
 #if 0
 static const char *const progs[] = {
     /* programs: */
+    "BENCH",
     "CARDS",
     "COPY",
     "DATE",
