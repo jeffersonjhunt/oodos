@@ -8,7 +8,8 @@
  *
  * The card is progcard.img (logocard.img for the plates): the shells of the main screen and of COM1, and in
  * SYSTEM:/System/Commands LETTER.816 (progs/letter.c: with c it says the CPUs it ran on, the north bridge's CPUID read
- * after each letter), SPIN.816 (BRA * for ever, no call) and HELLO.816 (with s it says where it spins, then spins).
+ * after each letter), SPIN.816 (BRA * for ever, no call), HELLO.816 (with s it says where it spins, then spins) and
+ * (oodos issue 265) DEVT.816 (progs/devt.c: its script's sync and sleep).
  * Each line is typed on COM1, and its shell's output read there. No case uses time: each waits for what the machine
  * says, or for a CPU to reach a label (the test API's break on one CPU), with a bound only so that a fault ends it.
  */
@@ -910,6 +911,51 @@ TEST(smp_woken_program_goes_to_the_less_loaded_cpu)
     std::printf("  LETTER woken onto CPU %u (its CPU was %u, the busier)\n", to, busier);
     CHECK(to == other);
     CHECK(screen_until(m, "letter A: done"));
+}
+
+// (oodos issue 265) DEVT from COM1 (ID 3), held in its own code at `sync 1` on one CPU; then DEVT sl 10 from the main
+// screen (ID 4) on the other, caught as it enters TM_SLEEP's last tick (its first k_yield from tm_sleep, its deadline
+// read from its kernel stack, within a tick of the mirror's time). The first DEVT is let go, and its next call, TM_MS,
+// must come back (os_back) before that deadline, with the sleeper still on its CPU. Guards TM_SLEEP holding the
+// kernel lock through its last tick, so the other CPU's call waits in k_lockwait until the sleep ends. No timing:
+// each step waits for a CPU at a label, and the times compared are the machine's own.
+TEST(sleep_lets_the_other_cpu_into_the_kernel)
+{
+    constexpr uint16_t TM_MS = 0x1302;
+    constexpr int32_t OS_TICK_MS = 10;
+    Smp m;
+    const auto at = start_at(m, "DEVT sync 1;ms", "devt");
+    REQUIRE(at.count("go"));
+    const uint32_t go = at.at("go"), p = m.rec(3), s = m.rec(4);
+    REQUIRE(m.until("sync 1\r\n"));
+    REQUIRE(run_until(m, [&] { return m.rig.peek_physical(p + PR_STATE) == PS_RUNNING; }, 15000));
+    const unsigned b = m.rig.peek_physical(p + PR_CPU), a = 1 - b;
+    REQUIRE(b < 2);
+    const uint32_t from = m.label("tm_sleep"), to = m.label("tm_info"), k_ms = m.label("k_ms");
+    const auto now = [&] { return uint32_t{m.at16(k_ms)} | uint32_t{m.at16(k_ms + 2)} << 16; };
+    m.main_screen = true;
+    REQUIRE(screen_ready(m));
+    screen_mark(m);
+    REQUIRE(m.rig.type_usb("DEVT sl 10\r"));
+    REQUIRE(m.at(a, "k_yield", 20000, [&](const Rig &) {
+        const uint32_t back = m.rts_to(a, OS_BANK);
+        return m.cur_rec(a) == s && back > from && back < to;
+    }));
+    const uint32_t sp = m.rig.regs816(a).s; // (k_yield's return, then tm_sleep's deadline: its low word, its high)
+    const uint32_t deadline = uint32_t{m.at16(sp + 3)} | uint32_t{m.at16(sp + 5)} << 16;
+    const int32_t left = static_cast<int32_t>(deadline - now());
+    std::printf("  the sleeper on CPU %u, %d ms left; the other DEVT on CPU %u\n", a, left, b);
+    REQUIRE(left > 0);
+    REQUIRE(left <= OS_TICK_MS);
+    m.rig.poke_physical(go, 1);
+    REQUIRE(m.at(b, "os_entry", 5000, [&](const Rig &r) { return m.cur_rec(b) == p && r.regs816(b).x == TM_MS; }));
+    REQUIRE(m.at(b, "os_back", 5000, [&](const Rig &) { return m.cur_rec(b) == p; }));
+    const int32_t after = static_cast<int32_t>(deadline - now());
+    std::printf("  TM_MS on CPU %u back with %d ms of the sleep left\n", b, after);
+    CHECK(after > 0);
+    CHECK(m.cur_rec(a) == s);
+    CHECK(m.until(PROMPT));
+    CHECK(screen_until(m, "sl: e="));
 }
 
 int main()

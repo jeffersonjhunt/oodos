@@ -5,6 +5,11 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A sleep no longer holds up the other CPU** (oodos#265): in the last 10 ms of each TM_SLEEP the kernel waited with
+  its lock held, so with two CPUs the other CPU's system calls waited until the sleep ended (a program pacing itself
+  with 20 ms sleeps held the kernel about half the time). That last tick is now waited out without the lock. What
+  TM_SLEEP does for its caller is unchanged: it still ends within about a millisecond of its time. On one CPU
+  nothing changes. Kernel build 110.
 - **Programs shared between the two CPUs** (oodos#260, the dual-816 CPU card's K2b): a program started, or one that
   wakes, goes to the CPU with fewer programs ready and running, not always to the shell's. Five busy programs now run
   three on one CPU and two on the other (they ran four and one). A CPU with nothing to run still takes work from the
