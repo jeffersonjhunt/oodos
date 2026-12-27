@@ -32,8 +32,8 @@ OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and wri
 refused). It takes OOBASIC the same way, from `OOBASIC_REPO` (`~/workspace/oobasic`); `OOBASIC_SRC=dir` builds a working
 tree of it instead. `CONSOLE_FONT=ibmvga` gives the console the ROM's font, IBM VGA 8x16, as before OODOS 2.8,
 in place of OO Term 8x16.
-`STARTUP=file` puts that file as `/System/Startup` (the default, `oodos2/card/startup.txt`, from OODOS 2.13 sets the console to 800x600 with `MODE 1` and the VGA font with `FONT VGA`; delete or change those lines to keep 640x480 and OO Term); `SIZE=4M` makes `SYSTEM.OOF`
-bigger than its 2 MB; `OUT=dir` writes elsewhere.
+`STARTUP=file` puts that file as `/System/Startup` (the default, `oodos2/card/startup.txt`, from OODOS 2.13 sets the console to 800x600 with `MODE 1` and the VGA font with `FONT VGA`; delete or change those lines to keep 640x480 and OO Term); `SIZE=32M` makes `SYSTEM.OOF`
+bigger than its 16 MB (2 MB before OODOS 2.16); `OUT=dir` writes elsewhere.
 
 Write the image to a card with any raw writer (on Linux, `dd if=oodos2.img of=/dev/sdX bs=1M`, the card's device),
 or give it to the emulator's SD slot. The card is then an ordinary FAT card: a PC can add files to it. The image is
