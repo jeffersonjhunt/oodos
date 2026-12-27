@@ -662,7 +662,8 @@ namespace
 } // namespace
 
 // (oodos issue 254) The card mkcard.py makes is 128 MB, 32,768 clusters of 4 KB, still FAT16, its sectors in the boot
-// sector's 32-bit field: it boots to the shell; the kernel says the card's sectors as the boot sector has them; the
+// sector's 32-bit field, its data area on a 4 KB boundary: it boots to the shell; the kernel says the card's sectors
+// (its 32-bit count from the card's IDENTIFY, sd.s's sd_ident), the same as the boot sector's 32-bit total; the
 // free clusters are what mkcard leaves (the card's less its files'), and stay so; and a file written in WORK.IMG,
 // which lies past cluster 28,000 (its sectors past 65,535: PAD.BIN before it), reads back the same after a card
 // change, on the OO-2 and on the host from the card's bytes. Guards a FAT16 path that assumes a small card: a 16-bit
@@ -681,9 +682,10 @@ TEST(card_128mb)
     CHECK(static_cast<uint64_t>(before.total) * 512 == image.size());
     CHECK(before.fat_sectors == (before.clusters + 2 + 255) / 256); // two bytes a cluster, two entries reserved
     CHECK(before.fats_same);
+    CHECK(before.data % 8 == 0);                               // the data area on a 4 KB boundary
     CHECK(before.free == before.clusters - before.used);       // what mkcard leaves: the card's clusters less the files'
-    std::printf("  the card: %u sectors, %u clusters, a FAT of %u sectors, %u clusters (%u KB) free\n", before.total,
-                before.clusters, before.fat_sectors, before.free, before.free * 4);
+    std::printf("  the card: %u sectors, %u clusters, a FAT of %u sectors, data from sector %u, %u clusters (%u KB) free\n",
+                before.total, before.clusters, before.fat_sectors, before.data, before.free, before.free * 4);
     const auto work = before.first.find("WORK    IMG");
     REQUIRE(work != before.first.end());
     const uint64_t work_sector = before.data + static_cast<uint64_t>(work->second - 2) * before.spc;
