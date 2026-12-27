@@ -10,6 +10,17 @@ release in Gitea; the cards are on the assets site.
   with 20 ms sleeps held the kernel about half the time). That last tick is now waited out without the lock. What
   TM_SLEEP does for its caller is unchanged: it still ends within about a millisecond of its time. On one CPU
   nothing changes. Kernel build 110.
+- **BENCH, a benchmark of the whole machine** (oodos#261): the new command `BENCH` runs seven pieces of work (an
+  interpreter, memory fills and copies, a sort, text, fixed point, floating point and a game's frame), times each by
+  the machine's own clock, checks each one's answer, and scores each against one CPU of the OO-2 revision 5 as 100,
+  with a BENCH score for them all. A wrong answer shows `WRONG` and there is no score. With the OO-AP fitted, the
+  floating-point and frame work run again on the card. `BENCH -1`, `BENCH -AP` and `BENCH -K=int,fix` run part of it.
+  With two CPUs it runs each kernel again in two copies at once, scores the two together and their scaling over one
+  core, and says which CPU each copy ran on (both on one is said plainly); with one OO-AP, one copy uses it and the
+  other runs in software. The whole run is about 50 seconds on one CPU, 2 minutes on two. OOShell 23; the kernel is
+  unchanged.
+- **A card's `SYSTEM.OOF` is 16 MB** (it was 2 MB): `tools/mksyscard.py --size` and the card's `SIZE` default to
+  `16M`, room for Basic's IDE copied beside the system's with every command on the card (oodos#261).
 - **Programs shared between the two CPUs** (oodos#260, the dual-816 CPU card's K2b): a program started, or one that
   wakes, goes to the CPU with fewer programs ready and running, not always to the shell's. Five busy programs now run
   three on one CPU and two on the other (they ran four and one). A CPU with nothing to run still takes work from the
