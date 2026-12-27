@@ -1477,10 +1477,8 @@ k_leave:
         and     #UART_LSR_TEMT
         beq     :-                     ; said, before the ROM sets COM1 up again
         sei
-        AXY8
-        jsl     ROM_MONITOR            ; never back
-        XY16
-        jmp     k_halt
+        lda     #IPQ_MON               ; (oodos issue 252) by CPU 0, CPU 1 stopped first (smp.s's k_romgo)
+        jml     k_romgo
 
 ; k_reboot: (build 9) OODOS ended and the machine started again by the ROM's BIOS_COLD, which is safe after a
 ; take-over (oo-2's hw/bios.md, "Leaving to the ROM": it copies the system area afresh, then boots, the card's
@@ -1542,10 +1540,8 @@ k_reboot:
         and     #UART_LSR_TEMT
         beq     :-                     ; said, before the ROM sets COM1 up again
         sei
-        AXY8
-        jsl     ROM_COLD               ; never back
-        XY16
-        jmp     k_halt
+        lda     #IPQ_COLD              ; (oodos issue 252) by CPU 0, CPU 1 stopped first (smp.s's k_romgo)
+        jml     k_romgo
 
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_end_a:        .byte   "OODOS: program ", 0

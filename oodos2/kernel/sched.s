@@ -273,8 +273,9 @@ k_runwait:
 k_collect:
         .a16
         .i16
-        phx
-        lda     a:PR_KSTK,x
+        ILOCK   sched                  ; (review R259-3) a zombie's CPU holds this from its end until it has left the
+        phx                            ;   zombie's kernel stack (its next context's RTI): the stack and record
+        lda     a:PR_KSTK,x            ;   freed only after
         beq     :+
         tax
         A8
@@ -287,6 +288,7 @@ k_collect:
         lda     #PS_FREE
         sta     a:PR_STATE,x
         A16
+        IUNLOCK sched
         rts
 
 ; k_reap: the reaper, the kernel's thread's (k_runwait's wait for the shell, boot.s's console loop): (P3) each zombie
@@ -413,7 +415,8 @@ k_guard:
 
 ; --- the run queue (the scheduler's lock held) --------------------------------------------------------------------
 
-; k_ready: record X ready, at the tail of its CPU's run queue (k_rqof). A16 XY16. X kept; A and Y changed.
+; k_ready: record X ready, at the tail of its CPU's run queue (k_rqof); (oodos issue 252) the other CPU, if it idles,
+; told by the IPI (k_kick), so it takes it. A16 XY16. X kept; A and Y changed.
 k_ready:
         .a16
         .i16
@@ -435,14 +438,14 @@ k_ready:
         lda     #PS_READY
         sta     a:PR_STATE,x
         A16
-        rts
+        jmp     k_kick                 ; (oodos issue 252) the other CPU told, if it idles
 
 ; k_wake: record X, if it sleeps, woken: ready at the head of its CPU's run queue (sched.md, section 4: one woken by
 ; its event goes first; (oodos issue 251) section 13: its CPU's, k_rqof), its wait's tag and deadline gone. (P3) The
 ; foreground woken wants the CPU at once (the switch flag), and so does any woken while the CPU idles; (oodos issue
 ; 251) this CPU's flag, for one on its own queue or while it idles (an idle CPU takes from the other's: k_switch_away).
-; One for the other CPU's queue while that CPU idles is K2's to tell it (oodos issue 252: the IPI). A16 XY16. X and
-; Y kept; A changed.
+; (oodos issue 252) The other CPU told by the IPI while it idles (k_kick), and, for the foreground on its queue, while
+; it is busy too (k_ipicpu): its flag, set by the IPI's handler. A16 XY16. X and Y kept; A changed.
 k_wake:
         .a16
         .i16
@@ -494,14 +497,20 @@ k_wake:
         lda     #PS_READY
         sta     a:PR_STATE,x
         A16
+        jsr     k_kick                 ; (oodos issue 252) the other CPU, if it idles
         lda     K_CUR
         beq     @want8                 ; this CPU idles: it wants it, whichever queue
-        cpy     K_RQ
-        bne     @ply                   ; (another CPU's queue: K2's IPI)
         A8
         lda     a:PR_FLAGS,x           ; ((2.13) a terminal's foreground)
         and     #PF_FG
         beq     @ply8
+        cpy     K_RQ
+        beq     @want8
+        tya                            ; (oodos issue 252) the other CPU's queue: it wants it, by the IPI
+        lsr     a
+        lsr     a                      ; (RQ_SIZE 4: its number)
+        jsr     k_ipicpu
+        bra     @ply8
 @want8: A8
         lda     #1
         sta     K_RESCHED
@@ -688,7 +697,55 @@ k_mark:
         sta     a:PR_SFLAGS,x
         A16
         jsr     k_wake
+        A8                             ; (oodos issue 252) running on the other CPU: told by the IPI, so its
+        lda     a:PR_STATE,x           ;   dispatcher's exit ends it if it is in its own code (k_iexit)
+        cmp     #PS_RUNNING
+        bne     :+
+        lda     a:PR_CPU,x
+        cmp     K_CPUN
+        beq     :+
+        cmp     #K_CPUS
+        bcs     :+
+        cmp     #1                     ; (review R259-1) to CPU 1: watched on CPU 0's tick until it takes the IPI
+        bne     @ipi                   ;   (smp.s's c1_watch)
+        A16
+        stx     k_c1kr
+        A8
+        lda     #1
+        sta     k_c1ipi
+        lda     #K_C1WAIT
+        sta     k_c1kw
+        lda     #1
+@ipi:   jsr     k_ipicpu
+:       A16
         IUNLOCK sched
+        rts
+
+; k_kick: (oodos issue 252) the other CPU, if it idles (k_idlemask), told by the IPI that a process is ready: it
+; looks again, and takes it from either queue. Nothing on one CPU (only this CPU's bit is ever set). The scheduler's
+; lock held. A16 XY16. A changed.
+k_kick:
+        .a16
+        .i16
+        A8
+        lda     K_LOCKB
+        eor     #$FF
+        and     k_idlemask
+        beq     :+
+        sta     f:NB_IPI
+:       A16
+        rts
+
+; k_ipicpu: (oodos issue 252) CPU A (8 bits, 0 or 1; another than this one) interrupted by the IPI: its handler
+; (smp.s's ipi_h) sets its switch flag. A8 at the call; A changed, the widths kept.
+k_ipicpu:
+        .a8
+        cmp     #0
+        beq     :+
+        lda     #NB_IPI_CPU1
+        bra     :++
+:       lda     #NB_IPI_CPU0
+:       sta     f:NB_IPI
         rts
 
 ; k_keywake: (P3) kbd.s's kq_put, a key put: every record asleep on WQ_KEY woken (the foreground's CON_IN, the kernel's
@@ -1332,6 +1389,8 @@ k_switch_away:
         cpy     #0
         jeq     @idle
         A8
+        lda     K_LOCKB                ; (oodos issue 252) this CPU no longer idles (k_kick's)
+        trb     k_idlemask
         lda     a:PR_AFFIN,y           ; the migration hook's test: last on another CPU?
         cmp     #$FF
         beq     :+
@@ -1405,7 +1464,8 @@ k_rqtake:
         rts
 
 ; k_anyrdy: (oodos issue 251) A not 0 (Z clear) if a process is ready for this CPU: on its own run queue, or, when it
-; idles (K_CUR 0), on the other's, which it takes from then. A16 XY16. X kept; A and Y changed.
+; idles (K_CUR 0), on the other's, which it takes from then; (oodos issue 252) the idle context finding none marks
+; this CPU idle (k_idlemask). The scheduler's lock held. A16 XY16. X kept; A and Y changed.
 k_anyrdy:
         .a16
         .i16
@@ -1416,6 +1476,12 @@ k_anyrdy:
         bne     @no
         ldy     K_RQO
         lda     k_rqh,y
+        bne     @ret
+        A8                             ; (oodos issue 252) the idle context with nothing ready: this CPU idles, so a
+        lda     K_LOCKB                ;   process made ready on the other is told to it by the IPI (k_kick), which
+        tsb     k_idlemask             ;   ends its WAI (k_switch_away clears it)
+        A16
+        lda     #0
 @ret:   rts
 @no:    lda     #0
         rts

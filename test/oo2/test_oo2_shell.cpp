@@ -453,9 +453,11 @@ TEST(status_echo_and_ctrl_t)
     // main screen and of COM1.)
     const std::string plain = "Status:    up \\d+:\\d\\d\r\n"
                               "Programs:  2 running\r\n"
+                              "CPUs:      1 running\r\n"
                               "Memory:    \\d+ KB free; bank 0's pool \\d+ bytes free\r\n",
                       verbose = "Status:    up \\d+:\\d\\d:\\d\\d\r\n"
                                 "Programs:  2 running\r\n"
+                                "CPUs:      1 running\r\n"
                                 "Memory:    \\d+ KB free; bank 0's pool \\d+ bytes free\r\n"
                                 "\r\n"
                                 "IRQs:      \\d+ spurious, \\d+ unclaimed\r\n"

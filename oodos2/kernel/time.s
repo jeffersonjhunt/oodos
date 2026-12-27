@@ -143,7 +143,12 @@ tick:
         inc     a
         sta     f:k_ticks + 2
 :       A8
-        jsr     k_tick                 ; (P3)
+        lda     K_CPUN                 ; (review R259-1) CPU 0's: a process on CPU 1 to end, if it isn't taking the IPI
+        bne     :+
+        lda     k_c1kw
+        beq     :+
+        jsl     c1_watch
+:       jsr     k_tick                 ; (P3)
         rtl
 
 ; k_ms_read: the milliseconds since the machine started, X the low word and Y the high. The mirror is read whole: DMA

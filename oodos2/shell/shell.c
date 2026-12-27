@@ -57,6 +57,12 @@ void sh_status(int v)
     outu(st.procs);
     out(" running");
     outnl();
+    if (st.len >= sizeof st) {                  /* (oodos issue 252) the CPUs OODOS brought up (interface 7's cpus) */
+        outpad("CPUs:", ST_COL);
+        outu(st.cpus);
+        out(" running");
+        outnl();
+    }
     outpad("Memory:", ST_COL);
     outu(st.free / 1024UL);
     out(" KB free; bank 0's pool ");
