@@ -46,6 +46,12 @@ k_smp:          .res    2              ; (oodos issue 251) $8080 while a second 
                                        ;   every interrupt-safe lock's section, with CPU 1 stopped (K2)
 k_nbrev:        .res    1              ; (oodos issue 251) the north bridge's revision, NB_ID's low digit (5; 6 on the
                                        ;   dual-816 card): proc_init's
+k_idlemask:     .res    1              ; (oodos issue 252) bit n (PC_LOCKB's, NB_IPI's) set while CPU n runs its idle
+                                       ;   context: set and cleared under the scheduler's lock (sched.s), so a CPU that
+                                       ;   makes a process ready knows to send the other the IPI (k_kick)
+k_ipireq:       .res    1              ; (oodos issue 252) CPU 1's request of CPU 0 (IPQ_), with the IPI (smp.s)
+k_c1up:         .res    1              ; (oodos issue 252) CPU 1 says it runs (smp.s's cpu1_main, for cpu1_start)
+k_c0halt:       .res    1              ; (oodos issue 252) CPU 0 has stopped at CPU 1's IPQ_HALT (for f_solo)
 
         .segment "PRIVATE"             ; (oodos issue 251) the private page (kernel.cfg's PRIV), zeroed at the start
 k_cpu:          .res    PC_CUR         ; (P1) this CPU's record, at one address for each CPU (CPU 0's real one)
@@ -224,6 +230,44 @@ cpu1_init:
         A8
         clc
 @ret:   rts
+
+; cpu1_free: (oodos issue 252) cpu1_init's stacks given back (CPU 1 not fitted: smp.s's cpu1_start). A8 XY16; A, X
+; and Y changed.
+cpu1_free:
+        .a8
+        .i16
+        A16
+        lda     k_cpu1 + PC_ISTACK
+        sec
+        sbc     #K_ISTK1_PAGES * $100 - 1
+        tax
+        A8
+        lda     #OWN_KERNEL
+        jsr     b0_free
+        A16
+        lda     k_cpu1 + PC_IDLE_TOP
+        sec
+        sbc     #$100 - 1
+        tax
+        stz     k_cpu1 + PC_ISTACK
+        stz     k_cpu1 + PC_IDLE_TOP
+        A8
+        lda     #OWN_KERNEL
+        jmp     b0_free
+
+; (oodos issue 252) smp.s's ways into bank 1's routines, by JSL: each as its routine's comment says.
+k_c1init_l:
+        jsr     cpu1_init
+        rtl
+k_c1free_l:
+        jsr     cpu1_free
+        rtl
+k_irqreg_l:
+        jsr     irq_register
+        rtl
+k_msread_l:
+        jsr     k_ms_read
+        rtl
 
 ; --- (oodos issue 251) the interrupt-safe locks' helpers, while a second CPU runs ---------------------------------
 ; ilt_name takes lock name for this CPU (or nests in it), ilu_name drops it a level, ilf_name lets go of it whole

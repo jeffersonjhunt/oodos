@@ -1477,10 +1477,8 @@ k_leave:
         and     #UART_LSR_TEMT
         beq     :-                     ; said, before the ROM sets COM1 up again
         sei
-        AXY8
-        jsl     ROM_MONITOR            ; never back
-        XY16
-        jmp     k_halt
+        lda     #IPQ_MON               ; (oodos issue 252) by CPU 0, CPU 1 stopped first (k_romgo)
+        jmp     k_romgo
 
 ; k_reboot: (build 9) OODOS ended and the machine started again by the ROM's BIOS_COLD, which is safe after a
 ; take-over (oo-2's hw/bios.md, "Leaving to the ROM": it copies the system area afresh, then boots, the card's
@@ -1542,10 +1540,35 @@ k_reboot:
         and     #UART_LSR_TEMT
         beq     :-                     ; said, before the ROM sets COM1 up again
         sei
+        lda     #IPQ_COLD              ; (oodos issue 252) by CPU 0, CPU 1 stopped first (k_romgo)
+        jmp     k_romgo
+
+; k_romgo: (oodos issue 252) the ROM's monitor (A IPQ_MON) or its cold start (IPQ_COLD), never back. Interrupts off,
+; A 8 bits. The ROM's entries don't look at CPUID (oo-2's R1 review, R59-6), so only CPU 0 makes the jump: on CPU 0,
+; CPU 1 is held in reset first (CPUCTL 0; nothing on one CPU); on CPU 1, CPU 0 is asked by the IPI (k_ipireq: smp.s's
+; ipi_h holds CPU 1 in reset, then jumps), and CPU 1 stops here until it does.
+k_romgo:
+        .a8
+        tax                            ; (the request, while CPUID is read)
+        lda     f:k_smp
+        bpl     @go
+        lda     f:NB_CPUID
+        bne     @ask
+        lda     #0
+        sta     f:NB_CPUCTL
+@go:    txa
         AXY8
-        jsl     ROM_COLD               ; never back
+        cmp     #IPQ_MON
+        bne     :+
+        jsl     ROM_MONITOR            ; never back
+:       jsl     ROM_COLD               ; never back
         XY16
         jmp     k_halt
+@ask:   txa
+        sta     f:k_ipireq
+        lda     #NB_IPI_CPU0
+        sta     f:NB_IPI
+        stp
 
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_end_a:        .byte   "OODOS: program ", 0

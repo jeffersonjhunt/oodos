@@ -267,6 +267,7 @@ start:
         jsr     kbd_init               ; (S4's P9) the keys: COM1's and the USB keyboard's interrupts, one queue
         jsr     vid_init               ; the screen, or why not (said on COM1)
         jsr     snd_init               ; (S12c) the sound card, or why not (said)
+        jsl     cpu1_start             ; (oodos issue 252) CPU 1, if the dual-816 card has one fitted (smp.s)
         jsr     banner
         jsr     rt_banner              ; the clock's line: the date and time, or why there is none
         jsr     blk_banner             ; (S5) the cache's line and the SD card's
@@ -601,8 +602,8 @@ mem_line:
         ldx     #.loword(s_mem_c)
         jmp     k_putf
 
-; status: ^T's two lines: the milliseconds since the machine started (the mirror), the ticks and the interrupts
-; counted (spurious, and unclaimed); then the memory free. A, X and Y changed.
+; status: ^T's lines: the milliseconds since the machine started (the mirror), the ticks and the interrupts
+; counted (spurious, and unclaimed); the keys lost; (oodos issue 252) the CPUs running; then the memory free. A, X and Y changed.
 status:
         .a8
         .i16
@@ -638,6 +639,12 @@ status:
         stx     k_num
         jsr     k_dec
         ldx     #.loword(s_st_l)
+        jsr     k_putf
+        ldx     #.loword(s_st_n)       ; (oodos issue 252) the CPUs running: CPU 1's start's (k_ncpus)
+        jsr     k_putf
+        lda     f:k_ncpus
+        jsr     dec8
+        ldx     #.loword(s_st_r)
         jsr     k_putf
         jmp     mem_line
 
@@ -847,6 +854,9 @@ fault:
         .a16
         .i16
         sei
+        pha                            ; (oodos issue 252) one CPU says a fault, the other stopped (f_solo)
+        jsr     f_solo
+        pla
         pea     OS_DP
         pld
         sta     f_kind
@@ -933,6 +943,9 @@ fault_say:
 fault_stuck:
         .a8
         .i16
+        pha                            ; (oodos issue 252) one CPU says a fault, the other stopped (f_solo)
+        jsr     f_solo
+        pla
         pha
         pea     OS_DP
         pld
@@ -959,6 +972,43 @@ fault_stuck:
         F_ISTK                         ; (oodos issue 251) this CPU's interrupt stack, from its top
         tcs
         jmp     fault_say
+
+; f_solo: (oodos issue 252) a fault in the kernel while two CPUs run: whichever takes the bridge's LOCK3 first (never
+; dropped) says it, and the other is stopped first. CPU 0 holds CPU 1 in reset (CPUCTL 0, which frees any lock it
+; holds); CPU 1 asks CPU 0 by the IPI (IPQ_HALT: smp.s's ipi_h), and waits a little for it to say it stopped
+; (k_c0halt: under a tenth of a second, by a count, should CPU 0 spin with interrupts off). A CPU that finds LOCK3 taken
+; stops at once: the other is saying its fault. Nothing on one CPU. Interrupts off; any widths, any D and data bank
+; (long addressing). A changed; X, Y and the widths kept.
+f_solo:
+        php
+        sep     #$20
+        .a8
+        lda     f:k_smp
+        bpl     @ret
+        lda     f:NB_LOCK3
+        beq     :+
+        stp                            ; (taken: the other CPU's report)
+:       lda     f:NB_CPUID
+        bne     @cpu1
+        lda     #0
+        sta     f:NB_CPUCTL
+@ret:   plp
+        rts
+@cpu1:  lda     #IPQ_HALT
+        sta     f:k_ipireq
+        lda     #NB_IPI_CPU0
+        sta     f:NB_IPI
+        phx
+        rep     #$10
+        .i16
+        ldx     #$FFFF
+:       lda     f:k_c0halt
+        bne     :+
+        dex
+        bne     :-
+:       plx
+        plp
+        rts
 
 ; k_lockheld: (P1) the kernel lock found held where it must be free (kernel.inc's KLOCK, by JSL): the kernel's own
 ; bug, a drop lost. Reported as a fault, FK_LOCK, at the KLOCK that found it (the JSL's return), and halted.
@@ -1116,6 +1166,8 @@ s_st_f:         .byte   " spurious, ", 0
 s_st_g:         .byte   " unclaimed", $0D, $0A, 0
 s_st_k:         .byte   "Keys: ", 0
 s_st_l:         .byte   " lost to a full queue", $0D, $0A, 0
+s_st_n:         .byte   "CPUs: ", 0    ; (oodos issue 252)
+s_st_r:         .byte   " running", $0D, $0A, 0
         .rodata                        ; (2.14) a fault's report: in bank 1, on the interrupt path (fault), from as
                                        ;   little as it can
 s_mod1:         .byte   " module ", 0
