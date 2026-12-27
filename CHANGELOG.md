@@ -12,7 +12,7 @@ release in Gitea; the cards are on the assets site.
   floating-point and frame work run again on the card. `BENCH -1`, `BENCH -AP` and `BENCH -K=int,fix` run part of it.
   With two CPUs it runs each kernel again in two copies at once, scores the two together and their scaling over one
   core, and says which CPU each copy ran on (both on one is said plainly); with one OO-AP, one copy uses it and the
-  other runs in software. The whole run is about 30 seconds on one CPU, 70 on two. OOShell 23; the kernel is
+  other runs in software. The whole run is about 50 seconds on one CPU, 2 minutes on two. OOShell 23; the kernel is
   unchanged.
 - **A card's `SYSTEM.OOF` is 16 MB** (it was 2 MB): `tools/mksyscard.py --size` and the card's `SIZE` default to
   `16M`, room for Basic's IDE copied beside the system's with every command on the card (oodos#261).

@@ -100,8 +100,7 @@ one's answer. Each stands for a kind of work programs on the OO-2 do:
 | `frame` | a game's frame: walls turned in fixed point, their spans sorted by depth and drawn into a bitmap | a whole game frame |
 
 In BENCH 1.0 `mem` is the CPU's alone: it has no DMA half, since OODOS has no DMA call that copies a program's memory
-to its own memory (the video card's DMA needs the display held). Its check reads every byte it filled and copied, so
-reading memory is part of its time.
+to its own memory (the video card's DMA needs the display held).
 
 A line for each kernel says its score and its time. **The score is 100 for one CPU of the OO-2 revision 5 without the
 OO-AP**: twice as fast is 200, 5% slower is 95. It is the kernel's time on that machine over its time now, so a
@@ -112,7 +111,7 @@ Then the **BENCH score**: the kernels' times on that machine together over their
 **Every kernel checks its answer** against the one known in advance. A wrong answer shows `WRONG` in place of the
 score, and then there is no BENCH score (`none: a kernel's answer was WRONG`): a machine that is fast but wrong (a part
 failing, a fault in OODOS) fails the benchmark rather than scoring well. `mem` and `frame` check every byte of their
-memory and their bitmap, not a sample. BENCH's exit code is then 1 (the shell says `BENCH: exit code 1`), so a script
+memory and their bitmap after each pass, not a sample, outside the time they are scored by. BENCH's exit code is then 1 (the shell says `BENCH: exit code 1`), so a script
 can tell.
 
 **The OO-AP:** with the math card fitted, `float` and `frame` run again on it, as `float (OO-AP)` and `frame (OO-AP)`:
@@ -121,23 +120,22 @@ same kernels' times without the card, so they say how much faster the card makes
 BENCH score with them in place of the two. Without the card the line `float, frame    no OO-AP` says so.
 
 **Two cores:** on a machine with two CPUs (the dual-816 CPU card), BENCH then runs each kernel in two copies at once:
-it starts a second copy of itself beside the first, each with its own memory and its own work, and the two start each
-kernel together. A row's score is the work the two did together over their time together, against the same
-reference, so two CPUs that each keep up score 200; its `Scaling` is that over the 1-core score (2.00 is twice the
-work). The last line says which CPU each copy ran on, `Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both
+for each row it starts a second copy of itself beside the first, each with its own memory and its own work, and the
+two start the kernel together. A row's score is the two copies' own scores added, against the same reference, so two
+CPUs that each keep up score 200 (on one CPU the two share it and score about 100 together); its `Scaling` is that
+over the 1-core score (2.00 is twice the work). The last line says which CPU each copy ran on, `Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both
 ran on one CPU is said plainly, `Both copies ran on CPU 0 alone: the 2-core scores are one CPU's`. The OO-AP is held by
 one program at a time, so with two cores the first copy runs `float (OO-AP)` and `frame (OO-AP)` on the card and the
-second in software, as BENCH says; those two rows add the copies' own scores, since their time together is the slower
-copy's. On a machine with one CPU the `2 cores:` line says so.
+second in software, as BENCH says. On a machine with one CPU the `2 cores:` line says so.
 
 BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
-it would in real use. The whole run takes about 30 seconds on one CPU and about 70 with two; the last line says how
-long it took, `Run:`.
+it would in real use. The whole run takes about 50 seconds on one CPU and about 2 minutes with two; the last line says
+how long it took, `Run:`.
 
 `-1` runs on one CPU only (one copy). `-AP` runs only the kernels that use the OO-AP, on the card. `-K=` runs only the kernels
 named, separated by commas, in either case (`-K=int,fix`), with their OO-AP lines too if they are `float` or `frame`;
-the BENCH score is then over those alone. Break stops BENCH, and its second copy with it. (`-W=` is BENCH's own: the
-first copy starts the second with it.)
+the BENCH score is then over those alone. Break stops BENCH; a second copy then running ends within one kernel's time
+(a few seconds) and writes nothing. (`-W=` is BENCH's own, not for use: the first copy starts the second with it.)
 
 #### Errors
 
@@ -164,19 +162,19 @@ BENCH 1.0  OO-2, 1 CPU, OO-AP fitted
 1 core: one copy
                    Score      Time
 int                  100      3933 ms
-mem                  100      3091 ms
+mem                  100      4019 ms
 sort                 100      3319 ms
 str                  100      4021 ms
 fix                  100      3929 ms
 float                100      4016 ms
-frame                100      3513 ms
-float (OO-AP)       1439       279 ms
-frame (OO-AP)        109      3234 ms
+frame                100      3928 ms
+float (OO-AP)       1445       278 ms
+frame (OO-AP)        109      3608 ms
 BENCH score          100
 BENCH (OO-AP)        118
 Ran on CPU 0
 2 cores: this machine has 1 CPU
-Run: 29 s
+Run: 54 s
 ```
 
 On the dual-816 card, two CPUs:

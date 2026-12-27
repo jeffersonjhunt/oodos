@@ -173,29 +173,47 @@ static uint32_t block(uint32_t sum, const uint8_t *p)
     return every(sum, p, BK_BLOCK);
 }
 
+void (*bk_untimed)(int on);
+
+/* The check after a pass, outside the timed work: bk_untimed told before and after */
+static uint32_t checked(uint32_t sum, const uint8_t *p, unsigned n)
+{
+    if (bk_untimed)
+        bk_untimed(1);
+    sum = every(sum, p, n);
+    if (bk_untimed)
+        bk_untimed(0);
+    return sum;
+}
+
 uint32_t bk_mem(const struct bk_mem *m)
 {
     uint32_t sum = 0;
-    unsigned p, k, r;
+    unsigned q, p, k, r;
     uint8_t v;
 
-    for (p = 0; p < BK_MEM_PASSES; p++)
-        for (r = 0; r < 4u; r++) {
-            v = (uint8_t)(p * 37u + r * 5u + 11u);
-            memset(m->a0, v, BK_BLOCK);
-            memset(m->a1, (uint8_t)(v ^ 0x5Au), BK_BLOCK);
-            for (k = 0; k < 8u; k++) {
-                m->a0[k * 4096u + (p & 0xFFFu)] = (uint8_t)(k ^ p);
-                m->a1[k * 4096u + ((p * 3u) & 0xFFFu)] = (uint8_t)(k + p);
-            }
-            memcpy(m->b0, m->a0 + 4096u, 4096u);
-            memcpy(m->b0 + 8192u, m->a1 + ((p & 0xFFu) << 4), 16384u);
-            memcpy(m->b1, m->a0, BK_BLOCK);
-            memcpy(m->a0, m->b0 + 4096u, 16384u);
-            memcpy(m->a1, m->b1, BK_BLOCK);
-            memset(m->b1 + 1024u * r, (uint8_t)(v + 1u), 8192u);
-            sum = block(block(block(block(sum, m->a0), m->a1), m->b0), m->b1);
+    for (q = 0; q < BK_MEM_PASSES; q++) {      /* a pass: round r of the 4 of p, each p's offsets */
+        p = q >> 2;
+        r = q & 3u;
+        v = (uint8_t)(p * 37u + r * 5u + 11u);
+        memset(m->a0, v, BK_BLOCK);
+        memset(m->a1, (uint8_t)(v ^ 0x5Au), BK_BLOCK);
+        for (k = 0; k < 8u; k++) {
+            m->a0[k * 4096u + (p & 0xFFFu)] = (uint8_t)(k ^ p);
+            m->a1[k * 4096u + ((p * 3u) & 0xFFFu)] = (uint8_t)(k + p);
         }
+        memcpy(m->b0, m->a0 + 4096u, 4096u);
+        memcpy(m->b0 + 8192u, m->a1 + ((p & 0xFFu) << 4), 16384u);
+        memcpy(m->b1, m->a0, BK_BLOCK);
+        memcpy(m->a0, m->b0 + 4096u, 16384u);
+        memcpy(m->a1, m->b1, BK_BLOCK);
+        memset(m->b1 + 1024u * r, (uint8_t)(v + 1u), 8192u);
+        if (bk_untimed)
+            bk_untimed(1);
+        sum = block(block(block(block(sum, m->a0), m->a1), m->b0), m->b1);
+        if (bk_untimed)
+            bk_untimed(0);
+    }
     return sum;
 }
 
@@ -686,7 +704,7 @@ uint32_t bk_frame(const struct bk_mem *m, const struct bk_ops *o)
             for (y = 100u - (unsigned)spans[i].h; y <= 100u + (unsigned)spans[i].h; y++)
                 memset(fb + y * BK_FB_W + (unsigned)spans[i].x0, (uint8_t)(spans[i].colour + (y & 3u)),
                        (unsigned)(spans[i].x1 - spans[i].x0) + 1u);
-        sum = every(sum, fb, BK_FB_W * BK_FB_H);
+        sum = checked(sum, fb, BK_FB_W * BK_FB_H);
         sum = fold(sum, n);
     }
     return sum;
