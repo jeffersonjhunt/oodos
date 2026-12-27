@@ -15,8 +15,21 @@
  *                         with PWF_NOHANG: "thtest: parent again E". Holds 2.
  *   limits                test 9's checks, a line each (below), with holds 1 (seven quick workers' records zombies),
  *                         2 (a worker's ticks counted: asleep, TM_SLEEP, between its looks at go).
- *   full                  holds 1 (the test fills the table); TH_START: "thtest: full start E"; PROC_KILL of COM1's
- *                         shell (ID 64): "thtest: full kill E"; holds 2 (the test empties the table again).
+ *   full                  holds 1 (the test fills the table and holds COM1's shell's start); PROC_KILL of COM1's
+ *                         shell (ID 64): "thtest: full kill E"; once ID 64 is gone, TH_START: "thtest: full start
+ *                         E"; holds 2 (the test empties the table again and lets the shell start).
+ *   runwait               a worker's PROC_RUN of "hold" (a child held at its hold 1, "THC: at ...", then OS_EXIT 3);
+ *                         meanwhile another's PROC_WAIT for any child and for that one: "thtest: runwait wait any E
+ *                         by id E"; then "thtest: runwait run E code C".
+ *   mfault                "THB: at brk=XXXXXX" (thtrap.s's th_brk); holds 1; a worker turns interrupts off and spins
+ *                         until go is 3; holds 2; then the main thread's BRK at th_brk.
+ *   wfault                "THB: at ..."; holds 1; a detached worker's BRK at th_brk once go is 2; the main thread,
+ *                         interrupts off, at stage 2 until go is 3, then TH_SELF (its record swept) and the end.
+ *   bg [park]             run in the background: a worker's CON_IN ("thtest: bg key K"), or with park its VID_OPEN
+ *                         ("thtest: bg park open E"), each once the program is the foreground.
+ *   joins                 TH_JOIN's cases, a line each (TJF_NOHANG, TJF_DETACH, a join of itself or the main thread's
+ *                         ID, a second join, the detached sweeps), holds 1-5 for the test to look at the records.
+ *   hold                  "THC: at ..." and hold 1, then OS_EXIT 3.
  *   state DIR             test 11's: a worker's printf (to the program's output stream) and FS_CHDIR DIR and
  *                         PROC_ENVGET THV; the main thread's PROC_CWD; a worker's PROC_RUN of "code 9"; another's
  *                         PROC_START of "code 5" and PROC_WAIT for it.
@@ -421,15 +434,288 @@ static void c_limits(void)
 }
 
 /* ---- full ---- */
+static int has_id(unsigned id)
+{
+    static struct {
+        uint16_t len, count;
+        struct proc_entry e[64];
+    } b;
+    unsigned i, n;
+
+    b.len = sizeof b;
+    proc_list((struct proc_list *)&b, &n);
+    for (i = 0; i < b.count; i++)
+        if (b.e[i].id == id)
+            return 1;
+    return 0;
+}
+
+/* (review R266-5) COM1's shell ended, its record free (the test holds its start again), then TH_START. */
 static void c_full(void)
 {
     unsigned x;
 
     at();
     hold(1);
-    say2("full start", th_start(spinner_n, 0, 0, &x), 0, 0);
     say2("full kill", proc_kill(64), 0, 0);
+    while (has_id(64))
+        tm_sleep(10);
+    say2("full start", th_start(spinner_n, 0, 0, &x), 0, 0);
     hold(2);
+}
+
+/* ---- runwait (review R266-1) ---- */
+static volatile unsigned rw_run, rw_code, rw_any, rw_byid;
+static unsigned rw_child;
+
+static unsigned rw_runner(void *arg)
+{
+    unsigned code, how;
+
+    (void)arg;
+    rw_run = proc_run(SELF, "hold", &code, &how);
+    rw_code = code;
+    return 0;
+}
+
+static unsigned rw_waiter(void *arg)
+{
+    unsigned got, code, how;
+
+    (void)arg;
+    rw_any = proc_wait(0, 0, &got, &code, &how);
+    rw_byid = proc_wait(rw_child, 0, &got, &code, &how);
+    return 0;
+}
+
+static unsigned child_of(unsigned parent)
+{
+    static struct {
+        uint16_t len, count;
+        struct proc_entry e[64];
+    } b;
+    unsigned i, n;
+
+    b.len = sizeof b;
+    proc_list((struct proc_list *)&b, &n);
+    for (i = 0; i < b.count; i++)
+        if (b.e[i].parent == parent)
+            return b.e[i].id;
+    return 0;
+}
+
+static void c_runwait(void)
+{
+    unsigned a, w, code, par;
+
+    proc_self(&self_id, &par);
+    th_start(rw_runner, 0, 0, &a);
+    while (!(rw_child = child_of(self_id)))
+        tm_sleep(10);
+    th_start(rw_waiter, 0, 0, &w);
+    th_join(w, 0, &code);
+    say2("runwait wait any", rw_any, "by id", rw_byid);
+    th_join(a, 0, &code);
+    say2("runwait run", rw_run, "code", rw_code);
+}
+
+/* ---- fault places (review R266-2) ---- */
+void th_brk(void);
+void th_sei(void);
+void th_cli(void);
+static volatile unsigned wsei;
+
+static void brk_at(void)
+{
+    adds("THB: at brk=");
+    addh((unsigned long)th_brk);
+    eol();
+}
+
+static unsigned sei_spinner(void *arg)
+{
+    (void)arg;
+    th_sei();
+    wsei = 1;
+    while (go < 3)
+        ;
+    th_cli();
+    for (;;)
+        spun += go;
+}
+
+
+static unsigned breaker(void *arg)
+{
+    (void)arg;
+    while (go < 2)
+        ;
+    th_brk();
+    return 0;
+}
+
+/* The main thread's fault while a worker spins with interrupts off: the end waits for it (th_lend). */
+static void c_mfault(void)
+{
+    unsigned id;
+
+    at();
+    brk_at();
+    hold(1);                            /* (its lines out on COM1 before any CPU's interrupts are off) */
+    th_start(sei_spinner, 0, 0, &id);
+    while (!wsei)
+        ;
+    hold(2);
+    th_brk();
+}
+
+/* A detached worker's fault, its record swept (TH_SELF) before the main thread ends: the main thread with interrupts
+ * off meanwhile, so it ends only at that call's return. */
+static void c_wfault(void)
+{
+    struct th_start b;
+    unsigned id, me, n;
+
+    at();
+    brk_at();
+    b.flags = THF_DETACH;
+    b.entry = (unsigned long)breaker;
+    b.arg = 0;
+    b.stack = 0;
+    b.dp = 0;
+    th_startb(&b, &id);
+    hold(1);                            /* (its lines out on COM1 before its interrupts are off) */
+    th_sei();
+    stage = 2;
+    while (go < 3)
+        ;
+    th_self(&me, &n);
+    th_cli();
+    con_puts("thtest: wfault not ended\r\n");
+}
+
+/* ---- the foreground (review R266-3) ---- */
+static volatile unsigned bg_key, bg_open;
+
+static unsigned keyer(void *arg)
+{
+    (void)arg;
+    bg_key = con_getc();
+    return 0;
+}
+
+static unsigned opener(void *arg)
+{
+    (void)arg;
+    bg_open = 1000u + vid_open();
+    if (bg_open == 1000u)
+        vid_close();
+    return 0;
+}
+
+static void c_bg(const char *p)
+{
+    char w[8];
+    unsigned id, code;
+
+    word(&p, w, sizeof w);
+    if (is(w, "park")) {
+        th_start(opener, 0, 0, &id);
+        th_join(id, 0, &code);
+        say2("bg park open", bg_open - 1000u, 0, 0);
+    } else {
+        th_start(keyer, 0, 0, &id);
+        th_join(id, 0, &code);
+        adds("thtest: bg key ");
+        ob[on++] = (char)bg_key;
+        eol();
+    }
+}
+
+/* ---- joins (review R266-7) ---- */
+static volatile unsigned stop1, stop3;
+static volatile unsigned j_self, j_main;
+
+static unsigned spin1(void *arg)
+{
+    (void)arg;
+    while (!stop1)
+        ;
+    return 1;
+}
+
+static unsigned spin3(void *arg)
+{
+    (void)arg;
+    while (!stop3)
+        ;
+    return 3;
+}
+
+static unsigned selfjoin(void *arg)
+{
+    unsigned me, n, c;
+
+    (void)arg;
+    th_self(&me, &n);
+    j_self = th_join(me, 0, &c);
+    j_main = th_join(self_id, 0, &c);
+    return 0;
+}
+
+static unsigned start_detached(unsigned (*fn)(void *), void *arg)
+{
+    struct th_start b;
+    unsigned id = 0;
+
+    b.flags = THF_DETACH;
+    b.entry = (unsigned long)fn;
+    b.arg = (unsigned long)arg;
+    b.stack = 0;
+    b.dp = 0;
+    th_startb(&b, &id);
+    return id;
+}
+
+static void c_joins(void)
+{
+    unsigned s1, s3, q, q2, d1, d2, w, x, code, par, e;
+
+    proc_self(&self_id, &par);
+    at();
+    th_start(spin1, 0, 0, &s1);
+    say2("joins nohang", th_join(s1, TJF_NOHANG, &code), 0, 0);
+    say2("joins main's own", th_join(self_id, 0, &code), "bad flag", th_join(s1, 4, &code));
+    th_start(selfjoin, 0, 0, &w);
+    th_join(w, 0, &code);
+    say2("joins worker itself", j_self, "worker main", j_main);
+    say2("joins detach running", th_join(s1, TJF_DETACH, &code), "then join", th_join(s1, 0, &code));
+    stop1 = 1;
+    th_start(quick, (void *)9, 0, &q);
+    e = th_join(q, 0, &code);
+    say2("joins first", e, "code", code);
+    say2("joins second", th_join(q, 0, &code), 0, 0);
+    /* A zombie detached: collected at once. */
+    th_start(quick, (void *)8, 0, &q2);
+    say2("joins zombie id", q2, 0, 0);
+    hold(1);
+    say2("joins detach zombie", th_join(q2, TJF_DETACH, &code), 0, 0);
+    hold(2);
+    /* The sweeps: a detached zombie collected by TH_START (its place then free for the new one), and by TH_JOIN. */
+    d1 = start_detached(quick, (void *)7);
+    say2("joins detached id", d1, 0, 0);
+    hold(3);
+    th_start(spin3, 0, 0, &s3);
+    say2("joins start took", s3, "swept's place", s3 == d1);
+    d2 = start_detached(quick, (void *)6);
+    say2("joins detached id", d2, 0, 0);
+    hold(4);
+    say2("joins nohang again", th_join(s3, TJF_NOHANG, &code), 0, 0);
+    hold(5);
+    stop3 = 1;
+    e = th_join(s3, 0, &code);
+    say2("joins last", e, "code", code);
+    (void)x;
 }
 
 /* ---- state ---- */
@@ -550,6 +836,22 @@ int main(void)
         c_state(p);
     else if (is(w, "detach"))
         c_detach();
+    else if (is(w, "runwait"))
+        c_runwait();
+    else if (is(w, "mfault"))
+        c_mfault();
+    else if (is(w, "wfault"))
+        c_wfault();
+    else if (is(w, "bg"))
+        c_bg(p);
+    else if (is(w, "joins"))
+        c_joins();
+    else if (is(w, "hold")) {
+        tag = "THC";
+        at();
+        hold(1);
+        os_exit(3);
+    }
     else if (is(w, "code")) {
         while (*p == ' ')
             p++;

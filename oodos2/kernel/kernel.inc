@@ -221,10 +221,12 @@ OFH_DBANK       = 14                   ; 2: (4) the data bank, a bank of its pag
 OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
 OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +76 on 0
 OFH_SIZE        = 80
-OFH_VERSION     = 5                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
+OFH_VERSION     = 6                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
                                        ;  4: the data bank at +14, for oocc's C, hw/future/d2-switch.md's DS1;
                                        ;  5: (2.14, oodos issue 40) kf_ofree at +72, and the record's 94 bytes
-                                       ;  (PR_PVOL on) written by the loader: an older kernel refuses it)
+                                       ;  (PR_PVOL on) written by the loader: an older kernel refuses it;
+                                       ;  6: (2.17, oodos issue 264) the record's 114 bytes, threads' fields on, so
+                                       ;  OOFS.BIN's FS_PR_SIZE stride is the kernel's: either side's older refused)
 OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
@@ -419,7 +421,7 @@ PR_WSEQ         = 104                  ; 2: (T3) the order it went to sleep on a
 PR_TFLAGS       = 106                  ; 1: TF_ bits
 PR_NTHR         = 107                  ; 1: in a main record: its thread records, living or not yet collected (the
                                        ;   main one not counted)
-PR_FKIND        = 108                  ; 2: in a main record: a thread's fault's kind (FK_), copied from k_tkind
+PR_FKIND        = 108                  ; 2: (review R266-2) a fault's kind (FK_), k_tkind kept by k_cause; a main record's, a thread's copied
 PR_FPC          = 110                  ; 3:   its address and bank (k_tpc, k_tpbr)
 PR_FTHR         = 113                  ; 1:   the thread whose end was the program's (its ID), 0 the main thread
 PR_SIZE         = 114
@@ -438,6 +440,8 @@ PF_THREAD       = $08                  ; (2.17, oodos issue 264) a thread record
 TF_DETACH       = $01                  ; a thread nobody joins: it frees its own stacks at its end (thread.s's th_end)
 TF_WHY          = $02                  ; in a main record: its end's cause is recorded (the first one wins)
 TF_ENDING       = $04                  ;   in its end's wait for its threads (oscall.s's prog_end)
+TF_RUNW         = $08                  ; (review R266-1) a PROC_RUN's child, its runner waiting in k_runwait: only it
+                                       ;   collects it (run.s's rn_child skips it for PROC_WAIT, from any thread)
 TH_MAX          = 8                    ; a program's records at most, the main one counted, zombies not yet collected too
 TH_STACK        = 1024                 ; a thread's stack's bytes when THB_STACK is 0 (256 to TH_STACKMAX)
 TH_STACKMAX     = 16384

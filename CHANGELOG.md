@@ -16,8 +16,8 @@ release in Gitea; the cards are on the assets site.
   and `PROC_FG` don't see them, though their IDs take places in the process table (the last is kept for COM1's
   shell), and a program's ticks include its threads'. A fault's line names its thread: `program 5 (thread 9) ended
   by ...`. The C wrappers are `th_start`, `th_startb`, `th_exit`, `th_join` and `th_self`. A process record is 114
-  bytes (it was 94), and OOFS.BIN is built for it. Kernel build 111. Programs that start no thread pay a few cycles
-  where the kernel reads the program's state.
+  bytes (it was 94), so OOFS.BIN's header is version 6 (the kernel refuses another). Kernel build 111. Programs that
+  start no thread pay a few cycles where the kernel reads the program's state.
 
 ## Unreleased
 

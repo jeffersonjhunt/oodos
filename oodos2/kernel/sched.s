@@ -182,6 +182,11 @@ k_runwait:
         .a16
         .i16
         phx                            ; 3,s: the child
+        A8                             ; ((2.17, review R266-1) its runner's alone: no PROC_WAIT of another thread of
+        lda     a:PR_TFLAGS,x          ;   the program takes it)
+        ora     #TF_RUNW
+        sta     a:PR_TFLAGS,x
+        A16
         jsr     k_start
         ldx     K_CUR                  ; (P3) the console passed, if the caller had it ((2.13) its terminal's)
         lda     a:PR_FLAGS,x
@@ -214,7 +219,7 @@ k_runwait:
         ldx     K_CUR
         lda     a:PR_SFLAGS,x          ; (P3) to end: the caller's caller acts on it
         and     #SF_KILL
-        bne     @killed
+        jne     @killed
         lda     a:PR_FLAGS,x           ; (build 42) a job brought to the foreground while the program it runs parks, or
         and     #PF_FG                 ;   may: that one the foreground
         beq     @mine
@@ -238,7 +243,10 @@ k_runwait:
 @guard: pla
         plx
         cmp     #0
-        beq     @gret                  ; (not the first wait: the child has run, and runs on)
+        bne     :+
+        jsr     kr_free                ; (not the first wait: the child has run, and runs on, anyone's to collect)
+        bra     @gret
+:
         ILOCK   sched
         jsr     k_unready
         IUNLOCK sched
@@ -265,6 +273,7 @@ k_runwait:
 @killed:
         pla
         plx
+        jsr     kr_free                ; (the child runs on, anyone's to collect)
         lda     #1
         sec
         rts
@@ -272,6 +281,18 @@ k_runwait:
         plx
         jsr     k_collect
         clc
+        rts
+
+; kr_free: (2.17, review R266-1) child X's runner no longer waits for it: TF_RUNW cleared, so PROC_WAIT (its
+; adopter's, after the runner's end) collects it. A16 XY16. X and Y kept; A changed.
+kr_free:
+        .a16
+        .i16
+        A8
+        lda     a:PR_TFLAGS,x
+        and     #<~TF_RUNW
+        sta     a:PR_TFLAGS,x
+        A16
         rts
 
 ; k_collect: X a zombie's record (or one never run): its kernel stack freed, the record free, its PR_EXIT and PR_WHY
@@ -633,7 +654,21 @@ ksf_go: phy
         cmp     #WQ_FG
         bne     :+
         jsr     k_wake
-:       IUNLOCK sched
+:       phx                            ; ((2.17, review R266-3) its program's threads too: a worker's CON_IN or CON_FG
+@thr:   lda     a:PR_TNEXT,x           ;   from the background, or its call that parks (k_park reads the leader's
+        beq     @thd                   ;   SF_PARK), asleep on WQ_FG)
+        tax
+        lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     @thr
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_FG
+        bne     @thr
+        jsr     k_wake
+        bra     @thr
+@thd:   plx
+        IUNLOCK sched
         ply
         pla
         plp

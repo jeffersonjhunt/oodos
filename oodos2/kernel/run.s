@@ -122,11 +122,16 @@ prb_load:
         lda     #E_NOFUNC
         sec
         rts
-:       ldx     K_CUR
+:       ldx     K_CUR                  ; ((2.17, review R266-9) the caller's program to end, from another thread's
+        K_LEAD                         ;   fault or exit, or its end begun: no child to outlive it)
         lda     a:PR_SFLAGS,x
+        ora     a:PR_SFLAGS,y
         and     #SF_KILL
-        beq     :+
-        lda     #E_BREAK
+        bne     :+
+        lda     a:PR_TFLAGS,y
+        and     #TF_ENDING
+        beq     :++
+:       lda     #E_BREAK
         sec
         rts
 :       lda     [rn_p]                 ; PRB_LEN
@@ -379,6 +384,9 @@ rn_child:
         beq     @no
         lda     a:PR_FLAGS,x           ; ((2.17) a thread is no one's child: its PR_PARENT 0, and skipped)
         and     #PF_THREAD
+        bne     @no
+        lda     a:PR_TFLAGS,x          ; ((2.17, review R266-1) a PROC_RUN's child, its runner's alone)
+        and     #TF_RUNW
         bne     @no
         phy
         ldy     K_CUR

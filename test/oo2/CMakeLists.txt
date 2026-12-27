@@ -378,7 +378,7 @@ oo2_c816(APT "${PROGS_DIR}/apt.c" "${PROGS_DIR}/aptreg.s")
 # (OODOS 2.14, oodos issue 40) ENVT.816: a program's path and its environment (group $04's interface 4), test_oo2_run's.
 oo2_c816(ENVT "${PROGS_DIR}/envt.c")
 # (OODOS 2.17, oodos issue 264) THTEST.816: threads in one program (group $04's interface 5), test_oo2_threads's.
-oo2_c816(THTEST "${PROGS_DIR}/thtest.c")
+oo2_c816(THTEST "${PROGS_DIR}/thtest.c" "${PROGS_DIR}/thtrap.s")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")

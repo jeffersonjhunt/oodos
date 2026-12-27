@@ -3,7 +3,9 @@
  * @brief (OODOS 2.17, oodos issue 264, step T1) threads in one program: TH_START, TH_EXIT, TH_JOIN and TH_SELF (group
  * $04's interface 5), the program's end ending every thread, the process calls with threads beside them, a thread's
  * children and the program's state, and a detached thread freed: the oocs wiki's "OODOS threads and OOGS jobs",
- * section 10's tests 2, 5 (its kill and exit cases), 9, 11 and 12.
+ * section 10's tests 2, 5 (its kill and exit cases), 9, 11 and 12; and the review of pull request 266's cases (R266-1,
+ * R266-2, R266-3, R266-7): a PROC_RUN child kept for its runner, a fault's place with threads, a background worker
+ * woken by FG, and TH_JOIN's cases.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Kit oo2/0.16 with CPU 1 on, booted from progcard.img to COM1's shell, which runs THTEST.816 (progs/thtest.c), a case
@@ -28,10 +30,11 @@ namespace
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string KIT_16 = OODOS_OO2_KIT_16;
     // kernel.inc's: a record's fields, its states, its flags; the bank 0 pool's pages.
-    constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_CPU = 66, PR_TICKS = 68, K_PROCS = 64,
-                       B0_PAGES = 0xF8;
-    constexpr uint8_t PS_LOADING = 2, PS_ZOMBIE = 5, PF_THREAD = 0x08;
-    constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_FULL = 5, E_BREAK = 7;
+    constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_WAITQ = 58, PR_CPU = 66, PR_TICKS = 68,
+                       PR_TFLAGS = 106, K_PROCS = 64, B0_PAGES = 0xF8, T_COM1 = 4;
+    constexpr uint8_t PS_RUNNING = 1, PS_LOADING = 2, PS_SLEEP = 4, PS_ZOMBIE = 5, PF_THREAD = 0x08,
+                      TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0;
+    constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_FULL = 5, E_BUSY = 6, E_BREAK = 7;
 
     bool has(const std::string &o, const std::string &text)
     {
@@ -64,9 +67,9 @@ namespace
             return out;
         }
         /// The program's stage and go words (its "NAME: at stage=... go=..." line), once it has said them.
-        std::map<std::string, uint32_t> where(const std::string &name = "THTEST")
+        std::map<std::string, uint32_t> where(const std::string &name = "THTEST", const std::string &key = "go")
         {
-            const bool got = run_until(*this, [&] { return addresses(out, name).count("go") != 0; }, 30000);
+            const bool got = run_until(*this, [&] { return addresses(out, name).count(key) != 0; }, 30000);
             if (!got)
                 std::printf("  no \"%s: at\" line in:\n%s\n", name.c_str(), out.c_str());
             REQUIRE(got);
@@ -119,6 +122,27 @@ namespace
                     v.push_back(r);
             }
             return v;
+        }
+
+        /// The first record taken that `pick` takes, 0 if none (within `limit_ms`).
+        template <typename F> uint32_t find_record(F pick, unsigned limit_ms = 30000)
+        {
+            uint32_t got = 0;
+            run_until(*this, [&] {
+                for (unsigned i = 2; i <= K_PROCS && !got; ++i)
+                    if (const uint32_t r = record(*this, i); at8(r + PR_STATE) && pick(r))
+                        got = r;
+                return got != 0;
+            }, limit_ms);
+            return got;
+        }
+        /// Record `id` in state `st` within `limit_ms`.
+        bool state_is(unsigned id, uint8_t st, unsigned limit_ms = 30000)
+        {
+            const bool ok = run_until(*this, [&] { return at8(record(*this, id) + PR_STATE) == st; }, limit_ms);
+            if (!ok)
+                std::printf("  record %u never in state %u (it is %u)\n", id, st, at8(record(*this, id) + PR_STATE));
+            return ok;
         }
 
         /// ^T's memory line (the line alone).
@@ -176,6 +200,13 @@ TEST(the_end_of_a_program_ends_every_thread_then_frees)
         const auto v = m.where("THV");
         const long child = m.number("thtest: parent child ");
         REQUIRE(child > 0);
+        // ((review R266-8) the end lands with one of its threads running on CPU 1: the cross-CPU end exercised)
+        REQUIRE(run_until(m, [&] {
+            for (uint32_t r : m.records_of(static_cast<unsigned>(child)))
+                if ((m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_RUNNING && m.at8(r + PR_CPU) == 1)
+                    return true;
+            return false;
+        }, 30000));
         const auto recs = m.records_of(static_cast<unsigned>(child));
         CHECK(recs.size() == 4);
         for (uint32_t r : recs)
@@ -253,7 +284,9 @@ TEST(thread_limits_and_the_process_calls)
     CHECK(has(o, "thtest: limits killtree parent " + std::to_string(E_BADARG) + "\r\n"));
     CHECK(o.find(" kept 1\r\n") != std::string::npos);
 
-    // The table full but for COM1's shell's record: TH_START E_FULL, and that shell, ended, starts again in it.
+    // (review R266-5) The table full but for COM1's shell's record, that record free at the call (the shell ended,
+    // its start held by its terminal marked closed, run.s's tr_cl): TH_START is E_FULL, and the shell starts again in
+    // it once let go.
     command(m, "THTEST full &");
     const auto f = m.where();
     REQUIRE(m.until(PROMPT));
@@ -266,13 +299,19 @@ TEST(thread_limits_and_the_process_calls)
             faked.push_back(r);
         }
     std::printf("  %zu records marked taken\n", faked.size());
+    const uint32_t closed = m.label("tr_cl") + T_COM1;
+    m.rig.poke_physical(closed, 0x80);
     m.release(f, 1);
-    REQUIRE(m.until("thtest: full start " + std::to_string(E_FULL) + "\r\n"));
     REQUIRE(m.until("thtest: full kill 0\r\n"));
-    REQUIRE(m.until(PROMPT, 30000)); // (COM1's shell again, in record 64)
+    CHECK(m.number("thtest: full start ") == E_FULL);
+    m.reach(f, 2);
+    CHECK(m.at8(record(m, K_PROCS) + PR_STATE) == 0); // (COM1's shell's record still free: no thread took it)
     for (uint32_t r : faked)
         m.rig.poke_physical(r + PR_STATE, 0);
+    m.rig.poke_physical(closed, 0);
     m.release(f, 2);
+    REQUIRE(m.until(PROMPT, 30000)); // (COM1's shell again, in record 64, once the program's end woke the kernel)
+    CHECK(m.at8(record(m, K_PROCS) + PR_STATE) != 0);
     CHECK(has(m.com1("STATUS"), "running"));
 }
 
@@ -314,6 +353,141 @@ TEST(a_detached_thread_is_freed)
     CHECK(m.pool_free() == before);
     m.release(a, 2);
     REQUIRE(m.until(PROMPT));
+}
+
+// (Review R266-1) A worker's PROC_RUN child, held running, while another thread of the program waits for any child
+// and for it by ID: neither takes it (E_NOTFOUND: it is the runner's alone), and the runner gets its code. Fails if:
+// another thread's PROC_WAIT collects the child a k_runwait waits for, leaving the runner asleep for ever.
+TEST(proc_run_child_not_taken_by_other_thread)
+{
+    Th m;
+    command(m, "THTEST runwait");
+    const auto c = m.where("THC");
+    CHECK(m.number("thtest: runwait wait any ") == E_NOTFOUND);
+    CHECK(has(m.out, "by id " + std::to_string(E_NOTFOUND) + "\r\n"));
+    m.reach(c, 1);
+    m.release(c, 1);
+    REQUIRE(m.until("thtest: runwait run 0 code 3\r\n", 30000));
+    REQUIRE(m.until(PROMPT));
+}
+
+// (Review R266-2) A fault's kind and place are the program's own when its end is said, though another program's
+// fault (here the test's writes to k_tkind, k_tpc and k_tpbr) changed the globals meanwhile: (a) the main thread's
+// BRK while a worker, interrupts off, holds the end in its wait (th_lend); (b) a detached worker's BRK, its record
+// swept before the main thread's end (no wait). After each, the globals hold th_brk's address. Fails if: the place is
+// read from the globals after a sleep (RT-12 for the main thread), or only from inside th_lend.
+TEST(fault_place_with_threads)
+{
+    for (const std::string c : {"mfault", "wfault"})
+    {
+        std::printf("  %s\n", c.c_str());
+        Th m;
+        command(m, "THTEST " + c);
+        const auto a = m.where();
+        const uint32_t brk = m.where("THB", "brk").at("brk");
+        m.reach(a, 1);
+        m.release(a, 1);
+        m.reach(a, 2);
+        if (c == "mfault")
+        {
+            m.release(a, 2); // (the main thread's BRK; its end waits for the worker)
+            REQUIRE(m.find_record([&](uint32_t r) {
+                return !(m.at8(r + PR_FLAGS) & PF_THREAD) && (m.at8(r + PR_TFLAGS) & TF_ENDING) &&
+                       m.at8(r + PR_STATE) == PS_SLEEP;
+            }) != 0);
+        }
+        else
+        {
+            m.release(a, 2); // (the worker's BRK)
+            REQUIRE(m.find_record([&](uint32_t r) {
+                return (m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_ZOMBIE;
+            }) != 0);
+        }
+        const uint32_t kind = m.label("k_tkind"), pc = m.label("k_tpc"), pbr = m.label("k_tpbr");
+        m.rig.poke_physical(kind, 1); // (another program's COP at 77:1234)
+        m.rig.poke_physical(kind + 1, 0);
+        m.rig.poke_physical(pc, 0x34);
+        m.rig.poke_physical(pc + 1, 0x12);
+        m.rig.poke_physical(pbr, 0x77);
+        m.release(a, 3);
+        REQUIRE(m.until(PROMPT, 30000));
+        CHECK(m.out.find("wfault not ended") == std::string::npos);
+        CHECK(m.word(kind) == FK_BRK);
+        CHECK(m.word(pc) == (brk & 0xFFFF));
+        CHECK(m.at8(pbr) == (brk >> 16));
+    }
+}
+
+// (Review R266-3) A worker of a background program asleep on WQ_FG, in CON_IN or (parked, PRF_PARK) in VID_OPEN,
+// wakes when FG brings its program forward. Fails if: bringing a program forward wakes only its main record.
+TEST(background_worker_wakes_on_fg)
+{
+    Th m;
+    for (const std::string c : {"bg", "bg park"})
+    {
+        std::printf("  %s\n", c.c_str());
+        command(m, "THTEST " + c + " &");
+        REQUIRE(m.until(PROMPT));
+        const uint32_t w = m.find_record([&](uint32_t r) {
+            return (m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_SLEEP && m.word(r + PR_WAITQ) == WQ_FG;
+        });
+        REQUIRE(w != 0);
+        command(m, "FG");
+        if (c == "bg")
+        {
+            REQUIRE(run_until(m, [&] { return m.word(w + PR_WAITQ) != WQ_FG; }, 30000));
+            m.rig.type("x");
+            REQUIRE(m.until("thtest: bg key x\r\n", 30000));
+        }
+        else
+            REQUIRE(m.until("thtest: bg park open ", 30000));
+        REQUIRE(m.until(PROMPT, 30000));
+    }
+}
+
+// (Review R266-7) TH_JOIN's cases: TJF_NOHANG's E_BUSY; a join of the main thread's ID, of the caller's own, or with a
+// flag not listed, E_BADARG; TJF_DETACH on a running thread (then E_NOTFOUND to a join) and on a zombie (collected at
+// once); a second join E_NOTFOUND; a detached zombie collected by TH_START (its place the new thread's) and by
+// TH_JOIN. Fails if: a join's flag or ID check is wrong, or a detached zombie stays until the program's end.
+TEST(th_join_cases)
+{
+    Th m;
+    command(m, "THTEST joins");
+    const auto a = m.where();
+    m.reach(a, 1);
+    const unsigned q2 = static_cast<unsigned>(m.number("thtest: joins zombie id "));
+    REQUIRE(m.state_is(q2, PS_ZOMBIE));
+    m.release(a, 1);
+    m.reach(a, 2);
+    CHECK(m.at8(record(m, q2) + PR_STATE) == 0);
+    m.release(a, 2);
+    m.reach(a, 3);
+    REQUIRE(m.until("thtest: joins detached id "));
+    const unsigned d1 = static_cast<unsigned>(m.number("thtest: joins detached id "));
+    REQUIRE(m.state_is(d1, PS_ZOMBIE));
+    m.release(a, 3);
+    m.reach(a, 4);
+    REQUIRE(m.until("thtest: joins start took "));
+    REQUIRE(m.until("thtest: joins detached id "));
+    const unsigned d2 = static_cast<unsigned>(m.number("thtest: joins detached id "));
+    REQUIRE(m.state_is(d2, PS_ZOMBIE));
+    m.release(a, 4);
+    m.reach(a, 5);
+    CHECK(m.at8(record(m, d2) + PR_STATE) == 0);
+    m.release(a, 5);
+    REQUIRE(m.until("thtest: joins last 0 code 3\r\n", 30000));
+    REQUIRE(m.until(PROMPT));
+    const std::string &o = m.out;
+    const std::string bad = std::to_string(E_BADARG), nf = std::to_string(E_NOTFOUND), busy = std::to_string(E_BUSY);
+    CHECK(has(o, "thtest: joins nohang " + busy + "\r\n"));
+    CHECK(has(o, "thtest: joins main's own " + bad + " bad flag " + bad + "\r\n"));
+    CHECK(has(o, "thtest: joins worker itself " + bad + " worker main " + bad + "\r\n"));
+    CHECK(has(o, "thtest: joins detach running 0 then join " + nf + "\r\n"));
+    CHECK(has(o, "thtest: joins first 0 code 9\r\n"));
+    CHECK(has(o, "thtest: joins second " + nf + "\r\n"));
+    CHECK(has(o, "thtest: joins detach zombie 0\r\n"));
+    CHECK(has(o, "swept's place 1\r\n"));
+    CHECK(has(o, "thtest: joins nohang again " + busy + "\r\n"));
 }
 
 int main()

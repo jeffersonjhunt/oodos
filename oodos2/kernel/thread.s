@@ -51,6 +51,7 @@ th_stk:         .res    2              ;   its stack's lowest address
 th_kstk:        .res    2              ;   its kernel stack
 th_t:           .res    2              ; a count, a thread ID, a record
 th_jf:          .res    2              ; TH_JOIN's flags
+th_jid:         .res    2              ;   and its ID (th_t is th_sweep's and th_reap's)
 th_p:           .res    2              ; a list's walk: the record before
 th_o:           .res    1              ; an owner ID, for b0_free
 th_sum:         .res    4              ; th_ticks's sum, for PROC_LIST
@@ -358,7 +359,7 @@ th_exit2:
 th_join_f:
         .a16
         .i16
-        sta     th_t
+        sta     th_jid
         tya
         bit     #.loword(~(TJF_NOHANG | TJF_DETACH))
         jne     @bad
@@ -368,7 +369,7 @@ th_join_f:
         sty     th_lead
         tyx
         jsr     th_sweep
-        lda     th_t
+        lda     th_jid
         bne     @one
         ldx     K_CUR                  ; 0: the main thread's
         lda     a:PR_FLAGS,x
@@ -397,9 +398,9 @@ th_join_f:
         ldx     th_lead
         lda     a:PR_ID,x              ; the main thread's ID: its program's
         and     #$00FF
-        cmp     th_t
+        cmp     th_jid
         jeq     @bad
-        lda     th_t
+        lda     th_jid
         jsr     th_rec
         cpx     K_CUR
         jeq     @bad
@@ -515,7 +516,12 @@ th_end:
         sta     a:PR_EXIT,x
         lda     #FK_GUARD
         sta     k_tkind
+        sta     a:PR_FKIND,x
+        lda     k_tpc
+        sta     a:PR_FPC,x
         A8
+        lda     k_tpbr
+        sta     a:PR_FPC + 2,x
         lda     #PW_FAULT
         sta     a:PR_WHY,x
         A16
@@ -569,9 +575,9 @@ th_end:
         KUNLOCK
         jml     k_switch_away
 
-; th_cause: record X, a thread, has its end's cause in PR_EXIT and PR_WHY (and a fault's in k_tkind, k_tpc and
-; k_tpbr): made its program's, if no cause is recorded in the leader yet (TF_WHY): PR_EXIT, PR_WHY, PR_FKIND, PR_FPC
-; and PR_FTHR (copied now, review RT-12: another program's fault may change the globals later), and the leader
+; th_cause: record X, a thread, has its end's cause in PR_EXIT and PR_WHY (and a fault's in its PR_FKIND and PR_FPC,
+; oscall.s's k_cause's): made its program's, if no cause is recorded in the leader yet (TF_WHY): PR_EXIT, PR_WHY,
+; PR_FKIND, PR_FPC and PR_FTHR (copied now, reviews RT-12 and R266-2: the globals may change later), and the leader
 ; marked to end (SF_KILL, not SF_BRK: a Break's note was said where it was taken). A16 XY16. X kept; A and Y changed.
 th_cause:
         .a16
@@ -593,12 +599,12 @@ th_cause:
         and     #$00FF
         cmp     #PW_EXIT
         beq     :+
-        lda     k_tkind
+        lda     a:PR_FKIND,x           ; (review R266-2: the thread's, which k_cause kept in its record)
         sta     a:PR_FKIND,y
-        lda     k_tpc
+        lda     a:PR_FPC,x
         sta     a:PR_FPC,y
         A8
-        lda     k_tpbr
+        lda     a:PR_FPC + 2,x
         sta     a:PR_FPC + 2,y
         A16
         jsr     th_place
@@ -616,8 +622,8 @@ th_cause:
 ; th_lend: (oscall.s's prog_end, by JSL, for a main record with threads) the running program's threads ended and
 ; collected before its own end goes on: each that isn't a zombie marked to end (k_mark: a sleeper woken, one running
 ; on the other CPU told by the IPI); then the leader waits, uninterruptibly (k_sleepu on its own record, TF_ENDING),
-; until every one is a zombie (each th_end wakes it); then each is collected (th_reap). A thread's fault that ended
-; the program: its kind and place back in k_tkind, k_tpc and k_tpbr for prog_end's line. A16 XY16, the kernel lock
+; until every one is a zombie (each th_end wakes it); then each is collected (th_reap). The fault's kind and place, if
+; the cause is one, are in the main record (k_cause's, or th_cause's copy), and prog_end takes them from there. A16 XY16, the kernel lock
 ; held. A, X and Y changed.
 th_lend:
         .a16
@@ -659,19 +665,7 @@ th_lend:
         lda     a:PR_TFLAGS,x
         and     #<~TF_ENDING
         sta     a:PR_TFLAGS,x
-        lda     a:PR_FTHR,x
-        beq     :+
-        lda     a:PR_WHY,x
-        cmp     #PW_FAULT
-        bne     :+
-        lda     a:PR_FPC + 2,x
-        sta     k_tpbr
         A16
-        lda     a:PR_FKIND,x
-        sta     k_tkind
-        lda     a:PR_FPC,x
-        sta     k_tpc
-:       A16
 @reap:  ldx     K_PROG
         lda     a:PR_TNEXT,x
         beq     @done

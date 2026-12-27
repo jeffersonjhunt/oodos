@@ -2454,6 +2454,10 @@ Carry clear once a child of the caller's (the one `PWB_ID` names, or any) has en
 already. `E_BUSY`: with `PWF_NOHANG`, the child (or every child) is still running. `E_BADARG`: the block's length, or
 a flag bit not listed. Break or [`PROC_KILL`](#os-0406) while it waits ends the caller.
 
+(OODOS 2.17) A child is the program's, so any of its threads may collect it, except a child that a thread's
+[`PROC_RUN`](#os-0400) is waiting for: that one is the runner's alone, and to the others it is no such child
+(`E_NOTFOUND` by its ID, and not counted for 0).
+
 #### Side effects
 
 The child's ID is free again.
@@ -3010,10 +3014,10 @@ exit code.
 
 #### Errors
 
-`E_NOFUNC` without `OOFS.BIN`; `E_BADARG`: the block's length, a flag bit not listed, a size out of range, an entry in
-bank 0 or 1; `E_FULL`: the program has 8 threads (the main one and ended ones not yet joined counted), or the process
+`E_BADARG`: the block's length, a flag bit not listed, a size out of range, an entry in bank 0 or 1; `E_FULL`: the program has 8 threads (the main one and ended ones not yet joined counted), or the process
 table is full (its last place is kept for COM1's shell); `E_NOMEM`: bank 0's pool can't give its stacks; `E_BREAK`:
-the program is being ended.
+the program is being ended. The thread calls never return `E_NOFUNC`: without `OOFS.BIN` no program is loaded to make
+them, and `OS_VERSION` gives group `$04`'s version as 0.
 
 #### Side effects
 
@@ -3085,9 +3089,13 @@ by its ID. The caller sleeps until then.
 
 #### Errors
 
-`E_NOFUNC` without `OOFS.BIN`; `E_NOTFOUND`: not a thread of the program, detached, or collected already;
+`E_NOTFOUND`: not a thread of the program, detached, or collected already;
 `E_BADARG`: the caller's own ID or the main thread's, 0 from a thread other than the main one, or a flag bit not
 listed; `E_BUSY`: with `TJF_NOHANG`, it hasn't ended. The program's end meanwhile ends the caller.
+
+Two threads that join one ID: the first collects the thread. If a `TH_START` of the program then takes the same place,
+the second joiner, whose wait looks the ID up again each time it is woken, waits for and collects that new thread. As
+in C11, join each thread once.
 
 #### Side effects
 
@@ -3119,7 +3127,7 @@ counted. Detached threads that have ended are collected first.
 
 #### Errors
 
-`E_NOFUNC` without `OOFS.BIN`.
+None.
 
 #### Side effects
 

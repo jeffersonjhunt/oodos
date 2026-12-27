@@ -1104,7 +1104,17 @@ k_cause:
         A8
         sta     a:PR_WHY,x
         A16
-        rts
+        cpy     #PW_FAULT              ; ((review R266-2) a fault's kind and place in the record at once: prog_end
+        bne     :+                     ;   takes them from there, after any sleep, and thread.s's th_cause copies a
+        lda     k_tkind                ;   thread's into its leader)
+        sta     a:PR_FKIND,x
+        lda     k_tpc
+        sta     a:PR_FPC,x
+        A8
+        lda     k_tpbr
+        sta     a:PR_FPC + 2,x
+        A16
+:       rts
 @had:   pla
         rts
 
@@ -1229,8 +1239,25 @@ prog_end:
         sta     a:PR_EXIT,x
         lda     #FK_GUARD
         sta     k_tkind
+        sta     a:PR_FKIND,x           ; ((review R266-2) in the record, as k_cause keeps one; its own, no thread's)
+        lda     k_tpc
+        sta     a:PR_FPC,x
         A8
-@kept:  lda     k_tpbr                 ; (P5) a fault's kind and place, kept on its own stack: ofs_end and k_flush
+        lda     k_tpbr
+        sta     a:PR_FPC + 2,x
+        stz     a:PR_FTHR,x
+@kept:  lda     a:PR_WHY,x             ; ((2.17, review R266-2) a fault's kind and place from the record: k_cause's,
+        cmp     #PW_FAULT              ;   or a thread's that thread.s's th_cause copied, since th_lend may have slept
+        bne     :+                     ;   and another program's fault changed the globals meanwhile)
+        lda     a:PR_FPC + 2,x
+        sta     k_tpbr
+        A16
+        lda     a:PR_FKIND,x
+        sta     k_tkind
+        lda     a:PR_FPC,x
+        sta     k_tpc
+        A8
+:       lda     k_tpbr                 ; (P5) a fault's kind and place, kept on its own stack: ofs_end and k_flush
         pha                            ;   may sleep (the file lock, the SD card), and another program's fault
         A16                            ;   meanwhile would change k_tkind, k_tpc and k_tpbr
         lda     k_tpc
