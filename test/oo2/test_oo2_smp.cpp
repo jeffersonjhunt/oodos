@@ -117,6 +117,15 @@ namespace
                     return false;
             return rig.peek_physical(r + PR_NAME + name.size()) == 0 || rig.peek_physical(r + PR_NAME + name.size()) == '.';
         }
+        /// (review R259-10) Both CPUs stopped (STP) within `limit_ms`.
+        bool both_stopped(unsigned limit_ms = 1000)
+        {
+            if (run_until(*this, [&] { return rig.stopped() && rig.session().stopped(1); }, limit_ms))
+                return true;
+            std::printf("  CPU 0 %s, CPU 1 %s\n", rig.stopped() ? "stopped" : "running",
+                        rig.session().stopped(1) ? "stopped" : "running");
+            return false;
+        }
         /// The live record of the program with ID `id` (kernel_rig.h's record()).
         uint32_t rec(unsigned id) const { return record(*this, id); }
         /// The run queue of CPU `q` (k_rqh's), head first, by PR_LINK.
@@ -308,9 +317,7 @@ TEST(smp_klock_spins_then_takes_and_a_lost_drop_faults)
     }
     REQUIRE(fault);
     REQUIRE(m.until("; halted\r\n"));
-    m.rig.run_for(ms(20));
-    CHECK(m.rig.stopped());
-    CHECK(m.rig.session().stopped(1));
+    CHECK(m.both_stopped());
     const size_t first = m.out.find("OODOS: the kernel lock held");
     CHECK(m.out.find("OODOS: ", first + 1) == std::string::npos); // (said once: CPU 0 stopped, saying nothing)
 }
@@ -370,9 +377,7 @@ TEST(smp_ilock_helpers_take_nest_drop_and_free)
     m.rig.poke_physical(m.pc(1) + PC_ILKN, static_cast<uint8_t>(m.ilkn(1) + 1));
     REQUIRE(m.until("OODOS: an interrupt-safe lock held at a resume at ", 2000));
     REQUIRE(m.until("; halted\r\n"));
-    m.rig.run_for(ms(20));
-    CHECK(m.rig.stopped());
-    CHECK(m.rig.session().stopped(1));
+    CHECK(m.both_stopped());
 }
 
 // (RK1-8) Five SPINs on two CPUs, one CPU's queue two deep or more (new programs go to the shell's CPU, and only an
@@ -762,6 +767,83 @@ TEST(smp_klock_moved_to_the_other_cpu_mid_take)
     CHECK(m.out.find("OODOS: the kernel lock held") == std::string::npos);
     CHECK(!m.rig.stopped());
     CHECK(!m.rig.session().stopped(1));
+}
+
+// ---- (the K2 review's cases, oodos issue 252's comment 9849) ---------------------------------------------------------
+
+// (R259-1) SPIN i, the main screen's foreground, spins on CPU 1 with interrupts off (a SPIN in the background keeps
+// CPU 0 busy). Break comes to CPU 0 (NMI is CPU 0's alone), and the IPI it sends CPU 1 is masked there: CPU 0's tick
+// sees it not taken, holds CPU 1 in reset, ends SPIN i, and starts CPU 1 again. SPIN i ends by Break, the prompt comes
+// back, and CPU 1 runs again (its idle loop, then a LETTER on it). Guards a program on CPU 1 with interrupts off that
+// can't be ended.
+TEST(smp_break_ends_cpu1_program_with_interrupts_off)
+{
+    Smp m;
+    m.com1("SPIN &"); // (ID 3)
+    m.main_screen = true;
+    REQUIRE(screen_ready(m));
+    screen_mark(m);
+    REQUIRE(m.rig.type_usb("SPIN i\r"));
+    REQUIRE(screen_until(m, "spin: going"));
+    REQUIRE(run_until(m, [&] { return m.fg_is("SPIN"); }, 15000));
+    const uint32_t r = uint32_t{OS_BANK} << 16 | m.word(m.label("k_fgv"));
+    REQUIRE(run_until(m, [&] { return m.rig.peek_physical(r + PR_STATE) == PS_RUNNING; }, 5000));
+    const unsigned cpu = m.rig.peek_physical(r + PR_CPU);
+    std::printf("  SPIN i on CPU %u\n", cpu);
+    REQUIRE(cpu == 1);
+    REQUIRE(run_until(m, [&] { return (m.rig.regs816(1).p & 0x04) != 0 && m.rig.regs816(1).pbr >= 3; }, 5000));
+    REQUIRE(m.rig.usb_key(0x48, true)); // Pause/Break
+    REQUIRE(m.at(1, "cpu1_main", 5000)); // (started again, from START1)
+    REQUIRE(screen_until(m, "SPIN: ended by Break"));
+    REQUIRE(m.rig.usb_key(0x48, false));
+    REQUIRE(screen_until(m, PROMPT));
+    CHECK(m.rig.cpu1_started());
+    CHECK(m.at(1, "k_idle_loop", 5000));
+    CHECK(m.byte("k_c1up") == 1);
+    m.main_screen = false;
+    std::string o = m.com1("KILL 3");
+    CHECK(has(o, "SPIN: ended by Break\r\n"));
+    o = m.com1("LETTER A 40 c");
+    CHECK(has(o, "letter A: CPUs "));
+    CHECK(!m.rig.stopped());
+    CHECK(!m.rig.session().stopped(1));
+}
+
+// (R259-5) MONITOR, then (on a new boot) REBOOT, from COM1's shell running on CPU 1 (CPU 0 kept busy by a SPIN, the
+// shell's next run CPU 1's by its affinity): CPU 1 comes to k_romgo, hands the jump to CPU 0 by the IPI (k_ipireq),
+// and CPU 0 holds CPU 1 in reset and enters the ROM: the monitor's prompt, or the boot again with two CPUs. Guards the
+// R59-6 handover hanging, or CPU 1 running the ROM.
+TEST(smp_reboot_from_cpu1_goes_by_cpu0)
+{
+    constexpr uint8_t IPQ_MON = 2, IPQ_COLD = 3; // kernel.inc's
+    for (const bool reboot : {false, true})
+    {
+        Smp m;
+        m.com1("SPIN &"); // (ID 3)
+        const uint32_t spin = m.rec(3), shell = m.rec(64); // (COM1's shell's record: K_PROCS's)
+        REQUIRE(run_until(m, [&] { return m.rig.peek_physical(spin + PR_STATE) == PS_RUNNING; }, 5000));
+        std::printf("  SPIN on CPU %u\n", m.rig.peek_physical(spin + PR_CPU));
+        REQUIRE(m.rig.peek_physical(spin + PR_CPU) == 0);
+        m.rig.poke_physical(shell + PR_AFFIN, 1); // (asleep on its key: woken onto CPU 1's queue)
+        m.out.clear();
+        m.seen = 0;
+        m.rig.take_output();
+        m.rig.type(reboot ? "REBOOT\r" : "MONITOR\r");
+        REQUIRE(m.at(1, "k_romgo", 20000));
+        REQUIRE(m.at(0, "ipi_h", 5000, [&](const Rig &) { return m.byte("k_ipireq") == (reboot ? IPQ_COLD : IPQ_MON); }));
+        if (!reboot)
+        {
+            REQUIRE(m.until(MONITOR, 15000));
+            CHECK(!m.rig.cpu1_started()); // (held in reset)
+        }
+        else
+        {
+            REQUIRE(m.until(CALLED, 30000));
+            CHECK(m.until(BANNER_2, 30000));
+            CHECK(m.until(PROMPT, 30000));
+            CHECK(m.rig.cpu1_started());
+        }
+    }
 }
 
 int main()

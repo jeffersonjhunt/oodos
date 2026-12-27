@@ -17,7 +17,7 @@
 ; in the private page (kernel.cfg's PRIV, $01FE00): on the dual-816 card's north bridge (revision 6) proc_init turns
 ; PRIVPG on for that page, so CPU 1's cycles to it go to the next one, where cpu1_init fills CPU 1's record (k_cpu1,
 ; its real address) with an interrupt stack and an idle stack from the pool, for CPU 1's start (oodos issue 252,
-; K2: nothing calls it yet). With one CPU PRIVPG changes nothing (CPU 0's cycles are never moved), and on revision 5
+; K2: smp.s's cpu1_start). With one CPU PRIVPG changes nothing (CPU 0's cycles are never moved), and on revision 5
 ; the page is ordinary memory.
 ;
 ; (oodos issue 251) The interrupt-safe locks' helpers (kernel.inc's ILOCK, IUNLOCK, ITAKE, IDROP and IFREE), used
@@ -52,6 +52,10 @@ k_idlemask:     .res    1              ; (oodos issue 252) bit n (PC_LOCKB's, NB
 k_ipireq:       .res    1              ; (oodos issue 252) CPU 1's request of CPU 0 (IPQ_), with the IPI (smp.s)
 k_c1up:         .res    1              ; (oodos issue 252) CPU 1 says it runs (smp.s's cpu1_main, for cpu1_start)
 k_c0halt:       .res    1              ; (oodos issue 252) CPU 0 has stopped at CPU 1's IPQ_HALT (for f_solo)
+k_freport:      .res    1              ; (review R259-2) the CPU saying a fault, its number + 1 (f_solo), else 0
+k_c1kr:         .res    2              ; (review R259-1) the process k_mark sent CPU 1 the IPI to end (smp.s's c1_watch)
+k_c1kw:         .res    1              ;   CPU 0's ticks left for CPU 1 to take it, 0 none
+k_c1ipi:        .res    1              ;   1 until CPU 1 takes the IPI (ipi_h)
 
         .segment "PRIVATE"             ; (oodos issue 251) the private page (kernel.cfg's PRIV), zeroed at the start
 k_cpu:          .res    PC_CUR         ; (P1) this CPU's record, at one address for each CPU (CPU 0's real one)
@@ -264,6 +268,12 @@ k_c1free_l:
         rtl
 k_irqreg_l:
         jsr     irq_register
+        rtl
+k_irqrem_l:
+        jsr     irq_remove
+        rtl
+k_ready_l:
+        jsr     k_ready                ; (A16 XY16, as k_ready's)
         rtl
 k_msread_l:
         jsr     k_ms_read

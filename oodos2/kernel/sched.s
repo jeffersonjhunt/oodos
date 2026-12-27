@@ -273,8 +273,9 @@ k_runwait:
 k_collect:
         .a16
         .i16
-        phx
-        lda     a:PR_KSTK,x
+        ILOCK   sched                  ; (review R259-3) a zombie's CPU holds this from its end until it has left the
+        phx                            ;   zombie's kernel stack (its next context's RTI): the stack and record
+        lda     a:PR_KSTK,x            ;   freed only after
         beq     :+
         tax
         A8
@@ -287,6 +288,7 @@ k_collect:
         lda     #PS_FREE
         sta     a:PR_STATE,x
         A16
+        IUNLOCK sched
         rts
 
 ; k_reap: the reaper, the kernel's thread's (k_runwait's wait for the shell, boot.s's console loop): (P3) each zombie
@@ -704,7 +706,17 @@ k_mark:
         beq     :+
         cmp     #K_CPUS
         bcs     :+
-        jsr     k_ipicpu
+        cmp     #1                     ; (review R259-1) to CPU 1: watched on CPU 0's tick until it takes the IPI
+        bne     @ipi                   ;   (smp.s's c1_watch)
+        A16
+        stx     k_c1kr
+        A8
+        lda     #1
+        sta     k_c1ipi
+        lda     #K_C1WAIT
+        sta     k_c1kw
+        lda     #1
+@ipi:   jsr     k_ipicpu
 :       A16
         IUNLOCK sched
         rts

@@ -977,8 +977,10 @@ fault_stuck:
 ; dropped) says it, and the other is stopped first. CPU 0 holds CPU 1 in reset (CPUCTL 0, which frees any lock it
 ; holds); CPU 1 asks CPU 0 by the IPI (IPQ_HALT: smp.s's ipi_h), and waits a little for it to say it stopped
 ; (k_c0halt: under a tenth of a second, by a count, should CPU 0 spin with interrupts off). A CPU that finds LOCK3 taken
-; stops at once: the other is saying its fault. Nothing on one CPU. Interrupts off; any widths, any D and data bank
-; (long addressing). A changed; X, Y and the widths kept.
+; stops at once: the other is saying its fault, unless it is this one (k_freport: a second fault in its report,
+; said too). (Review R259-2) Once the other is stopped, k_smp cleared: the report's ILOCKs (the console's, COM1's)
+; are a plain SEI, as on one CPU, never a spin on a lock the stopped CPU held. Nothing on one CPU. Interrupts off; any
+; widths, any D and data bank (long addressing). A changed; X, Y and the widths kept.
 f_solo:
         php
         sep     #$20
@@ -987,11 +989,21 @@ f_solo:
         bpl     @ret
         lda     f:NB_LOCK3
         beq     :+
-        stp                            ; (taken: the other CPU's report)
+        lda     f:NB_CPUID             ; (taken: this CPU's report, a fault in it, said; else the other CPU's)
+        inc     a
+        cmp     f:k_freport
+        beq     @ret
+        stp
 :       lda     f:NB_CPUID
+        inc     a
+        sta     f:k_freport
+        dec     a
         bne     @cpu1
         lda     #0
         sta     f:NB_CPUCTL
+@solo:  lda     #0
+        sta     f:k_smp
+        sta     f:k_smp + 1
 @ret:   plp
         rts
 @cpu1:  lda     #IPQ_HALT
@@ -1007,8 +1019,7 @@ f_solo:
         dex
         bne     :-
 :       plx
-        plp
-        rts
+        bra     @solo
 
 ; k_lockheld: (P1) the kernel lock found held where it must be free (kernel.inc's KLOCK, by JSL): the kernel's own
 ; bug, a drop lost. Reported as a fault, FK_LOCK, at the KLOCK that found it (the JSL's return), and halted.

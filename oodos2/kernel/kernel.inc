@@ -832,10 +832,12 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global ilf_sched, k_ilk
 .global cpu1_start, cpu1_main, cpu1_entry, cpu1_free, k_idlemask, k_ipireq, k_c1up, k_c0halt ; (oodos issue 252) smp.s,
 .global k_c1init_l, k_c1free_l, k_irqreg_l, k_msread_l, k_kick, k_ipicpu, k_romgo, f_solo     ;   proc.s, sched.s, boot.s
+.global k_freport, k_c1kr, k_c1kw, k_c1ipi, c1_watch, k_irqrem_l, k_ready_l ; (reviews R259-1, R259-2)
 ; (oodos issue 252) CPU 1's requests of CPU 0, by the IPI (k_ipireq; smp.s's ipi_h)
 IPQ_HALT        = 1                    ; a fault in the kernel on CPU 1: CPU 0 stops (boot.s's f_solo)
 IPQ_MON         = 2                    ; leaving to the ROM's monitor from CPU 1 (oscall.s's k_romgo): CPU 0 makes it
 IPQ_COLD        = 3                    ;   or its cold start
+K_C1WAIT        = 5                    ; (review R259-1) CPU 0's ticks CPU 1 has to take an IPI to end a process
 .global k_fstkhalt                     ; (DS2) boot.s, for fs.s
 .global os_entry, os_ret, brk_idle, brk_note, k_kflush, k_brk2, sys_start, kc_key, nmi_k, trap_k, k_oserr, k_brk, oc_fn, k_flush
 .global prog_start, prog_guard, prog_end, k_main, k_tkind                       ; (P2) oscall.s, boot.s

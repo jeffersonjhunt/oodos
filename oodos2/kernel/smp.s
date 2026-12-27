@@ -1,14 +1,15 @@
 ; smp.s: (oodos issue 252, the dual-816 CPU card's K2) CPU 1 started, and the IPI between the two CPUs.
 ;
 ; On the north bridge's revision 6 (proc.s's k_nbrev) the boot starts CPU 1 (cpu1_start, before the banner) as the
-; design page's section 7 says: its record and stacks made (proc.s's cpu1_init), every card's interrupt sent to CPU 0
-; (ROUTE 0), the ILOCKs' helpers on (k_smp), then START1 (sysarea.s's cpu1_entry) and RUN1. If SEEN stays 0 for a millisecond, no CPU 1 is fitted (an empty socket and the emulator's switch off look the
-; same): RUN1 cleared, k_smp 0 again, its record's stacks given back, and OODOS runs on one CPU as before. Once
-; started, CPU 1 (cpu1_main) sets its own IVBASE, acknowledges an IPI the BIOS may have left pending (oo-2's R1
-; review, R59-4) before it takes interrupts, turns on its own tick, says it runs (k_c1up) and becomes its idle
-; context (sched.s's k_idle), which takes processes from either run queue. The boot waits for that word (10 ms at
-; most, else CPU 1 is held in reset again), then gives the IPI its handler and counts two CPUs (k_ncpus: the banner, OS_STATUS's STB_CPUS, the
-; boot's plates, ^T's line).
+; design page's section 7 says: its record and stacks made (proc.s's cpu1_init), the IPI's handler in ID 0 (review
+; R259-8: before CPU 1 runs), every card's interrupt sent to CPU 0 (ROUTE 0), the ILOCKs' helpers on (k_smp), then
+; START1 (sysarea.s's cpu1_entry) and RUN1. If SEEN stays 0 for a millisecond, no CPU 1 is fitted (an empty socket
+; and the emulator's switch off look the same): RUN1 cleared, k_smp 0 again, the handler taken off, its record's
+; stacks given back, and OODOS runs on one CPU as before. Once started, CPU 1 (cpu1_main) sets its own IVBASE,
+; acknowledges an IPI the BIOS may have left pending (oo-2's R1 review, R59-4) before it takes interrupts, turns on
+; its own tick, says it runs (k_c1up) and becomes its idle context (sched.s's k_idle), which takes processes from
+; either run queue. The boot waits for that word (10 ms at most, else CPU 1 is held in reset again, as above) and
+; counts two CPUs (k_ncpus: the banner, OS_STATUS's STB_CPUS, the boot's plates, ^T's line).
 ;
 ; The IPI (ID 0, the highest priority; it stays pending until IPIACK): sched.s sends it when it makes a process ready
 ; while the other CPU idles (k_kick), when the foreground is woken on the other CPU's queue, and when it marks a
@@ -43,7 +44,20 @@ cpu1_start:
 :       jsl     k_c1init_l             ; its record and stacks
         bcc     :+
         rtl                            ; (no pool for them: one CPU)
-:       lda     #0
+:       A16                            ; (review R259-8) the IPI's handler (ID 0) before CPU 1 runs: an IPI sent it
+        lda     #.loword(ipi_h)        ;   from its first WAI on finds its handler
+        sta     s_rec + IH_CODE
+        lda     #^ipi_h
+        sta     s_rec + IH_CODE + 2
+        lda     k_idp
+        sta     s_rec + IH_DP
+        A8
+        lda     #OS_BANK
+        sta     s_rec + IH_DBR
+        lda     #0
+        ldx     #.loword(s_rec)
+        jsl     k_irqreg_l
+        lda     #0
         sta     f:NB_ROUTEL            ; every card's interrupt to CPU 0
         sta     f:NB_ROUTEH
         lda     #<cpu1_entry
@@ -83,22 +97,11 @@ cpu1_start:
         stz     k_smp
         A8
         plp
-@free:  jsl     k_c1free_l
+        lda     #0                     ; the IPI's handler off again
+        jsl     k_irqrem_l
+        jsl     k_c1free_l
         rtl
-@done:  A16                            ; its IPI handler (ID 0), before anything is made ready for it
-        lda     #.loword(ipi_h)
-        sta     s_rec + IH_CODE
-        lda     #^ipi_h
-        sta     s_rec + IH_CODE + 2
-        lda     k_idp
-        sta     s_rec + IH_DP
-        A8
-        lda     #OS_BANK
-        sta     s_rec + IH_DBR
-        lda     #0
-        ldx     #.loword(s_rec)
-        jsl     k_irqreg_l
-        lda     #2
+@done:  lda     #2
         sta     f:k_ncpus
         rtl
 ; @gone: A (8 bits, the low byte; carry as a compare's) the milliseconds since s_t0, at most 255. X and Y changed.
@@ -141,9 +144,12 @@ ipi_h:
         .i16
         sta     f:NB_IPIACK
         lda     K_CPUN
-        bne     @flag
+        bne     @c1
         lda     k_ipireq
         bne     @req
+        bra     @flag
+@c1:    lda     #0                     ; (review R259-1) CPU 1 took it: c1_watch has nothing to do
+        sta     k_c1ipi
 @flag:  lda     #1
         sta     K_RESCHED
         rtl
@@ -185,8 +191,88 @@ k_romgo:
 :       jsl     ROM_COLD               ; never back
         XY16
         jml     k_halt
-@ask:   txa
+@ask:   lda     #0                     ; (review R259-4) the kernel lock dropped first (the file lock kept), so a CPU 0
+        sta     f:k_lock               ;   spinning on it with interrupts off gets it, turns them on and takes the IPI
+        sta     f:k_lock + 1
+        txa
         sta     f:k_ipireq
         lda     #NB_IPI_CPU0
         sta     f:NB_IPI
         stp
+
+; c1_watch: (review R259-1) CPU 0's tick, while k_c1kw counts down (k_mark set it, sending CPU 1 the IPI to end a
+; process running there: Break, ^C, KILL). NMI goes to CPU 0 alone and the IPI can be masked, so a program on CPU 1
+; spinning in its own code with interrupts off never takes it. At the count's end, if CPU 1 still hasn't (k_c1ipi),
+; the process still runs there, and CPU 1 holds no lock (no interrupt-safe lock, PC_ILKN 0; neither its mark nor its
+; bit in the kernel lock: a lock it holds or waits for it gets to and drops soon, and is waited for, a tick at a
+; time): CPU 1 is held in reset, which frees the bridge's LOCKn and memory lock; the process is made ready on CPU 0's
+; queue to end at its switch-in, its frame dropped (SF_PREEMPT and SF_KILL, as sched.s's k_switch_away ends one
+; preempted with an end pending); CPU 1's record is idle again; and CPU 1 is started again from START1 into its idle
+; context, as at the boot. CPU 0's switch flag is set, so its dispatcher's exit ends the process at once. The tick
+; handler's (time.s, by JSL): A8 XY16, the kernel's data bank, interrupts off. A, X and Y changed.
+c1_watch:
+        .a8
+        .i16
+        dec     k_c1kw
+        beq     :+
+        rtl
+:       lda     k_c1ipi
+        bne     :+
+        rtl                            ; (taken: CPU 1 ends it itself)
+:       ITAKE   sched
+        A16
+        ldx     k_c1kr
+        A8
+        lda     a:PR_STATE,x
+        cmp     #PS_RUNNING
+        bne     @gone
+        lda     a:PR_CPU,x
+        cmp     #1
+        bne     @gone
+        lda     f:k_cpu1 + PC_ILKN
+        ora     f:k_cpu1 + PC_ILKN + 1
+        bne     @later
+        lda     k_lock
+        cmp     f:k_cpu1 + PC_LOCKB
+        beq     @later
+        lda     k_lock + 1
+        and     f:k_cpu1 + PC_LOCKB
+        bne     @later
+        lda     #0
+        sta     f:NB_CPUCTL            ; CPU 1 held in reset
+        sta     k_c1up
+        sta     k_c1ipi
+        lda     f:k_cpu1 + PC_LOCKB
+        trb     k_idlemask
+        lda     a:PR_SFLAGS,x          ; the process: to end at its switch-in
+        ora     #SF_PREEMPT | SF_KILL
+        sta     a:PR_SFLAGS,x
+        lda     #$FF
+        sta     a:PR_CPU,x
+        lda     #0
+        sta     a:PR_AFFIN,x           ; (CPU 0's queue)
+        A16
+        lda     a:PR_KSTK,x
+        clc
+        adc     #K_KSTK_SIZE - 1
+        sta     a:PR_SP,x              ; (any stack will do: prog_end moves to its kernel stack)
+        lda     #0
+        sta     f:k_cpu1 + PC_CUR      ; CPU 1's record idle again
+        sta     f:k_cpu1 + PC_PROG
+        sta     f:k_cpu1 + PC_RESCHED  ; (and PC_BRK)
+        sta     f:k_cpu1 + PC_ILKN
+        jsl     k_ready_l
+        A8
+        lda     #NB_CPU_RUN1
+        sta     f:NB_CPUCTL            ; started again: sysarea.s's cpu1_entry, its idle context
+        lda     #1
+        sta     K_RESCHED              ; CPU 0 ends the process now
+@gone:  lda     #0
+        sta     k_c1ipi
+@drop:  IDROP   sched
+        rtl
+@later: lda     #1                     ; a tick on
+        sta     k_c1kw
+        bra     @drop
+        .assert PC_BRK = PC_RESCHED + 1, error, "c1_watch: the two flags one word"
+
