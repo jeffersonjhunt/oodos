@@ -1034,14 +1034,16 @@ k_slockheld:
 
 ; k_ilkheld: (oodos issue 251, review RK1-2) a CPU resumes a frame holding an interrupt-safe lock other than the
 ; scheduler's (proc.s's ilf_sched, by JML from K_RESUME's JSL): a drop lost, the kernel's own bug. Reported as a
-; fault, FK_LOCK, at that JSL's return, and halted.
+; fault, FK_LOCK, at that JSL's return, and halted. (oodos issue 252) Its name put in the kernel's direct page by a
+; long address: a resume's direct page is the interrupted code's, not the kernel's (test_oo2_smp found the name lost,
+; the report the kernel lock's).
 k_ilkheld:
         php
         rep     #$30
         .a16
         .i16
         lda     #.loword(n_ilock)
-        sta     f_slk
+        sta     f:OS_DP + f_slk
         lda     #FK_LOCK
         jmp     fault
 

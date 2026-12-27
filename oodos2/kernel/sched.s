@@ -1452,7 +1452,8 @@ k_rqtake:
         rts
 
 ; k_anyrdy: (oodos issue 251) A not 0 (Z clear) if a process is ready for this CPU: on its own run queue, or, when it
-; idles (K_CUR 0), on the other's, which it takes from then. A16 XY16. X kept; A and Y changed.
+; idles (K_CUR 0), on the other's, which it takes from then; (oodos issue 252) the idle context finding none marks
+; this CPU idle (k_idlemask). The scheduler's lock held. A16 XY16. X kept; A and Y changed.
 k_anyrdy:
         .a16
         .i16
@@ -1463,6 +1464,12 @@ k_anyrdy:
         bne     @no
         ldy     K_RQO
         lda     k_rqh,y
+        bne     @ret
+        A8                             ; (oodos issue 252) the idle context with nothing ready: this CPU idles, so a
+        lda     K_LOCKB                ;   process made ready on the other is told to it by the IPI (k_kick), which
+        tsb     k_idlemask             ;   ends its WAI (k_switch_away clears it)
+        A16
+        lda     #0
 @ret:   rts
 @no:    lda     #0
         rts
@@ -1756,10 +1763,6 @@ k_idle_loop:
         ILOCK   sched
         jsr     k_anyrdy
         bne     @go
-        A8                             ; (oodos issue 252) this CPU idles: a process made ready on the other is told
-        lda     K_LOCKB                ;   to it by the IPI (k_kick), which ends the WAI
-        tsb     k_idlemask
-        A16
         IDROP   sched
         wai
         plp                            ; (ILOCK's P: the interrupt taken here)
