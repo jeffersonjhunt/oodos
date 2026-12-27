@@ -60,10 +60,13 @@
 ;
 ; SMP (sched.md, section 13): the context is on the process's own stack, so it resumes on either CPU; PR_CPU says
 ; which CPU has a record, cleared only after its S is kept; PR_AFFIN is set at each switch in, and a process whose
-; last CPU isn't this one passes k_migrate (empty: never called on one CPU) before its frame is read. The switch flag
+; PR_AFFIN isn't this CPU passes k_migrate (empty: never called on one CPU) before its frame is read. (oodos issue 260)
+; PR_AFFIN is also set by k_place, so a process it moved to another CPU doesn't pass the hook there (k_migrate's
+; comment). The switch flag
 ; and Break's are per CPU (K_RESCHED, K_BRKP); wakes from handlers take the scheduler's lock (k_keywake, k_tick).
 ; (oodos issue 251, the dual-816 card) A run queue for each CPU (k_rqh's table, a pair a CPU): a process made ready goes
-; to the queue of its affinity's CPU (k_rqof), and a CPU takes from its own; only when its own is empty and it would
+; to the queue of its affinity's CPU (k_rqof), a new or woken one placed first on the less loaded CPU (oodos issue
+; 260: smp.s's k_place), and a CPU takes from its own; only when its own is empty and it would
 ; idle does it take from the other's, at its head, the one that has waited longest (k_rqtake; review RK1-5), so a
 ; process stays on its CPU while that CPU has time for it. On one CPU the other queue is never used. "The interrupted
 ; context holds the kernel lock" is this CPU's hold (KHELD), and the scheduler's lock is a word too while a second CPU
@@ -79,6 +82,8 @@
 k_rqh:          .res    2              ; the run queue's head record, 0 empty (PR_LINK onward): CPU 0's
 k_rqt:          .res    2              ;   and its tail
                 .res    RQ_SIZE * (K_CPUS - 1) ; (oodos issue 251) CPU 1's: a pair a CPU, at k_rqh + its PC_RQ
+k_rqcur:        .res    RQ_SIZE * K_CPUS ; (oodos issue 260) the record each CPU runs, 0 idle, at its PC_RQ (its first
+                                       ;   word; the CPU's PC_CUR, where the other CPU can read it: smp.s's k_place)
 ks_rq:          .res    2              ; (oodos issue 251) k_unready: the queue walked (its PC_RQ)
 k_why:          .res    2              ; the switch's reason (TR_), set by whoever switches, under the scheduler's lock
 k_tri:          .res    2              ; the trace ring's next entry, 0 to K_TRACE_N - 1
@@ -142,6 +147,7 @@ k_start:
         sta     a:PR_CPU,x
         A16
         ILOCK   sched
+        jsl     k_place                ; (oodos issue 260) or the other CPU, if it has fewer
         jsr     k_ready
         IUNLOCK sched
         rts
@@ -485,6 +491,7 @@ k_wake:
         sta     a:PR_SFLAGS,x
         A16
         phy
+        jsl     k_place                ; (oodos issue 260) its CPU's, or the other if it has fewer
         jsr     k_rqof                 ; (oodos issue 251) Y: its CPU's queue
         lda     k_rqh,y
         sta     a:PR_LINK,x
@@ -519,7 +526,7 @@ k_wake:
 @ret:   rts
 
 ; k_rqof: (oodos issue 251) Y the run queue of record X's CPU, its offset in k_rqh's table: its affinity's
-; (PR_AFFIN: the CPU it last ran on, or for one never run the one that loaded it), or this CPU's if it has none. A16
+; (PR_AFFIN: the CPU it last ran on, or the one k_place gave it), or this CPU's if it has none. A16
 ; XY16. X kept; A changed.
 k_rqof:
         .a16
@@ -1412,6 +1419,9 @@ k_switch_away:
         A16
         sty     K_CUR
         sty     K_PROG
+        tya
+        ldx     K_RQ                   ; (oodos issue 260) for the other CPU's k_place
+        sta     k_rqcur,x
         lda     a:PR_FLAGS,y
         and     #PF_KERNEL
         beq     :+
@@ -1436,6 +1446,8 @@ k_switch_away:
         K_RESUME
 @idle:  stz     K_CUR
         stz     K_PROG
+        ldx     K_RQ                   ; (oodos issue 260)
+        stz     k_rqcur,x
         KCPU
         lda     a:PC_IDLE_SP,x
         tcs
@@ -1445,7 +1457,9 @@ k_switch_away:
 ; its frame is read, for a bridge's cache to write back the old CPU's lines of its private pages. Empty: on one CPU
 ; it is never called, and (oodos issue 251) the dual-816 card's memory is one coherent store with no cache (its
 ; MEMMODEL 1), which needs nothing here, nor the pages' shared marks (MF_SHARED, b0_shr) given to it, nor a DMA_SYNC
-; where a channel is armed.
+; where a channel is armed. (oodos issue 260, review R262-1) A process smp.s's k_place moved to the other CPU when it
+; was started or woken doesn't pass here (its PR_AFFIN is that CPU already): a bridge with a cache would need its last
+; CPU kept apart from the one it goes to (a byte set at the switch in, tested here).
 k_migrate:
         rts
 

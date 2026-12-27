@@ -16,6 +16,10 @@ release in Gitea; the cards are on the assets site.
   unchanged.
 - **A card's `SYSTEM.OOF` is 16 MB** (it was 2 MB): `tools/mksyscard.py --size` and the card's `SIZE` default to
   `16M`, room for Basic's IDE copied beside the system's with every command on the card (oodos#261).
+- **Programs shared between the two CPUs** (oodos#260, the dual-816 CPU card's K2b): a program started, or one that
+  wakes, goes to the CPU with fewer programs ready and running, not always to the shell's. Five busy programs now run
+  three on one CPU and two on the other (they ran four and one). A CPU with nothing to run still takes work from the
+  other, and every card's interrupt is still taken by CPU 0. On one CPU nothing changes. Kernel build 109.
 - **Two CPUs running programs** (oodos#252, the dual-816 CPU card's K2): with the card's second CPU fitted (in the
   emulator, its CPU 1 switch on), OODOS starts it at boot and two programs run at the same time, one on each CPU. The
   boot says `2 CPUs`, its logo has two plates, and STATUS (and ^T) has a new line, `CPUs:`, the CPUs running (1 on

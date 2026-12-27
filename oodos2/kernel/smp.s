@@ -258,6 +258,7 @@ c1_watch:
         sta     a:PR_SP,x              ; (any stack will do: prog_end moves to its kernel stack)
         lda     #0
         sta     f:k_cpu1 + PC_CUR      ; CPU 1's record idle again
+        sta     k_rqcur + RQ_SIZE      ; (oodos issue 260: k_place's)
         sta     f:k_cpu1 + PC_PROG
         sta     f:k_cpu1 + PC_RESCHED  ; (and PC_BRK)
         sta     f:k_cpu1 + PC_ILKN
@@ -275,4 +276,71 @@ c1_watch:
         sta     k_c1kw
         bra     @drop
         .assert PC_BRK = PC_RESCHED + 1, error, "c1_watch: the two flags one word"
+
+; k_place: (oodos issue 260) record X, new (sched.s's k_start) or woken (k_wake), given to the less loaded CPU: its
+; affinity (PR_AFFIN; none, this CPU) kept unless the other CPU has fewer processes ready and running, its run queue's
+; length and 1 if it runs one (k_rqcur), when PR_AFFIN is made the other's, so k_rqof gives its queue. A tie keeps the
+; affinity, so on an even load a process stays where it was (and a new one on the CPU that loaded it). Stealing when
+; idle is k_switch_away's still (review RK1-5). On one CPU (k_ncpus 1) nothing is counted. A process moved this way
+; doesn't pass the migration hook at its switch-in (PR_AFFIN its new CPU already), which needs nothing on the dual-816
+; card's one coherent store (sched.s's k_migrate). (Review R262-5) Both queues are walked under the scheduler's lock,
+; interrupts off and the other CPU spinning on it, up to K_PROCS records (64; a few today): if that is ever measured to
+; matter, a count a queue kept by k_ready, k_wake, k_rqtake and k_unready replaces the walk. (Review R262-6) The
+; caller's CPU counts the caller as running even when it is about to sleep, so a hand-off pair (the shell and its
+; foreground program, a pipe's two ends) is split across the CPUs with the other idle: a hand-off is an IPI and a wake
+; from WAI rather than a local switch. Accepted: the card's IPI is cheap and there is no cache to lose; the pair then
+; stays put (on the way back the first CPU is idle, so it wins). The scheduler's lock held; the kernel's data bank.
+; A16 XY16. X and Y kept; A changed.
+k_place:
+        .a16
+        .i16
+        lda     f:k_ncpus
+        and     #$00FF
+        cmp     #2
+        bcc     @ret
+        phy
+        lda     a:PR_AFFIN,x
+        and     #$00FF
+        cmp     #K_CPUS
+        bcc     :+
+        lda     K_CPUN                 ; ($FF: none)
+:       asl     a
+        asl     a
+        pha                            ; 3,s: its queue's offset
+        tay
+        jsr     @load
+        pha                            ; 1,s: its CPU's load
+        lda     3,s
+        eor     #RQ_SIZE               ; (two CPUs: the other's)
+        tay
+        jsr     @load
+        cmp     1,s
+        bcs     @keep                  ; not fewer
+        lda     3,s
+        eor     #RQ_SIZE
+        lsr     a
+        lsr     a
+        A8
+        sta     a:PR_AFFIN,x
+        A16
+@keep:  pla
+        pla
+        ply
+@ret:   rtl
+; A: the processes ready on the queue at Y and running on its CPU. X kept; Y changed.
+@load:  phx
+        ldx     #0
+        lda     k_rqcur,y
+        beq     :+
+        inx
+:       lda     k_rqh,y
+@walk:  beq     @n
+        inx
+        tay
+        lda     a:PR_LINK,y
+        bra     @walk
+@n:     txa
+        plx
+        rts
+        .assert K_CPUS = 2 && RQ_SIZE = 4, error, "k_place: two CPUs, a run queue 4 bytes"
 
