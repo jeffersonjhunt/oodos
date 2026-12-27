@@ -373,8 +373,9 @@ tm_ticks:
 ; TM_SLEEP: A the milliseconds to wait, with interrupts on; Break ends the program. A 0. (P3: hw/future/sched.md,
 ; section 5) A real wait: its deadline, on its own kernel stack (so no global holds it across the wait), is now + A;
 ; it sleeps until a tick before it (sched.s's k_sleept: the tick wakes it), then yields (k_yield) until the mirror
-; passes it, so it ends within about a millisecond of the time when the CPU is free, as before. Woken by a Break or a
-; kill, the program ends.
+; passes it, so it ends within about a millisecond of the time when the CPU is free, as before. (oodos issue 265) That
+; last tick is waited out with the kernel lock dropped, so on the dual-816 card the other CPU's calls go on meanwhile.
+; Woken by a Break or a kill, the program ends.
 tm_sleep:
         .a16
         .i16
@@ -420,7 +421,7 @@ tm_sleep:
         cmp     #OS_TICK_MS + 1
         bcs     @long
         jsr     k_yield                ; within a tick of it: on CPU, giving way to any other ready
-        bra     @loop
+        bra     @last0                 ; (oodos issue 265) then the rest of the tick, without the kernel lock
 @long:  lda     1,s                    ; asleep until a tick before it
         sec
         sbc     #OS_TICK_MS
@@ -439,6 +440,38 @@ tm_sleep:
         lda     #0
         clc
         rts
+        ;  (oodos issue 265) After the yield, the rest of the last tick waited out without the kernel lock, so the other
+        ;  CPU's calls and switches aren't held up meanwhile: until the deadline, an end pending, or another process
+        ;  ready on this CPU's queue (back to the loop, which yields to it). It holds nothing else, so the dispatcher's
+        ;  exit may preempt it here or end it (SF_KILL), as a program in its own code; on two CPUs it may resume on the
+        ;  other, which needs nothing: what it reads is the clock, its record (K_CUR is the running process on either
+        ;  CPU) and its deadline, on its own kernel stack. In bank 1, beside tm_sleep: moved to bank 2's FARCODE, the
+        ;  boot on two CPUs stopped before any TM_SLEEP, both CPUs spinning on the scheduler's lock with no holder (a
+        ;  fault the move uncovered, not this code's), so it stays here until that is found.
+@last0: KUNLOCK
+@last:  ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        bne     @relock
+        php                            ; (this CPU's queue: its offset and the load in one piece)
+        sei
+        ldy     K_RQ
+        lda     k_rqh,y
+        plp
+        cmp     #0
+        bne     @relock                ; (a look only: the loop's yield looks again under the scheduler's lock)
+        A8
+        jsr     k_ms_read
+        A16
+        txa                            ; now less the deadline: still before it while negative
+        sec
+        sbc     1,s
+        tya
+        sbc     3,s
+        bmi     @last
+@relock:
+        KLOCK
+        jmp     @loop
 
 ; TM_INFO: A/Y a block (TIB_), its length the room (2 at least): the tick's period, the VIA's clock, timer 1's
 ; owner. Filled with as much as fits. A 0.
