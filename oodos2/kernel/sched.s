@@ -79,6 +79,8 @@
 k_rqh:          .res    2              ; the run queue's head record, 0 empty (PR_LINK onward): CPU 0's
 k_rqt:          .res    2              ;   and its tail
                 .res    RQ_SIZE * (K_CPUS - 1) ; (oodos issue 251) CPU 1's: a pair a CPU, at k_rqh + its PC_RQ
+k_rqcur:        .res    RQ_SIZE * K_CPUS ; (oodos issue 260) the record each CPU runs, 0 idle, at its PC_RQ (its first
+                                       ;   word; the CPU's PC_CUR, where the other CPU can read it: smp.s's k_place)
 ks_rq:          .res    2              ; (oodos issue 251) k_unready: the queue walked (its PC_RQ)
 k_why:          .res    2              ; the switch's reason (TR_), set by whoever switches, under the scheduler's lock
 k_tri:          .res    2              ; the trace ring's next entry, 0 to K_TRACE_N - 1
@@ -142,6 +144,7 @@ k_start:
         sta     a:PR_CPU,x
         A16
         ILOCK   sched
+        jsl     k_place                ; (oodos issue 260) or the other CPU, if it has fewer
         jsr     k_ready
         IUNLOCK sched
         rts
@@ -485,6 +488,7 @@ k_wake:
         sta     a:PR_SFLAGS,x
         A16
         phy
+        jsl     k_place                ; (oodos issue 260) its CPU's, or the other if it has fewer
         jsr     k_rqof                 ; (oodos issue 251) Y: its CPU's queue
         lda     k_rqh,y
         sta     a:PR_LINK,x
@@ -1412,6 +1416,9 @@ k_switch_away:
         A16
         sty     K_CUR
         sty     K_PROG
+        tya
+        ldx     K_RQ                   ; (oodos issue 260) for the other CPU's k_place
+        sta     k_rqcur,x
         lda     a:PR_FLAGS,y
         and     #PF_KERNEL
         beq     :+
@@ -1436,6 +1443,8 @@ k_switch_away:
         K_RESUME
 @idle:  stz     K_CUR
         stz     K_PROG
+        ldx     K_RQ                   ; (oodos issue 260)
+        stz     k_rqcur,x
         KCPU
         lda     a:PC_IDLE_SP,x
         tcs

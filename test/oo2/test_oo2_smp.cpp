@@ -380,8 +380,8 @@ TEST(smp_ilock_helpers_take_nest_drop_and_free)
     CHECK(m.both_stopped());
 }
 
-// (RK1-8) Five SPINs on two CPUs, one CPU's queue two deep or more (new programs go to the shell's CPU, and only an
-// idle CPU takes from the other's, so one CPU holds most); then the other CPU's programs all marked to end (SF_KILL,
+// (RK1-8) Five SPINs on two CPUs, one CPU's queue two deep or more (three on one CPU: oodos issue 260's k_place
+// splits them, and only an idle CPU takes from the other's); then the other CPU's programs all marked to end (SF_KILL,
 // its switch flag set): it ends them, finds its own queue empty, and takes from the deep one (k_rqtake at its
 // PC_RQO): the head, the rest left in order, the tail as it was. Guards k_rqsteal taking the wrong end, nothing, or
 // breaking the links.
@@ -690,17 +690,23 @@ TEST(smp_klock_moved_to_the_other_cpu_mid_take)
     REQUIRE(m.rig.peek_physical(wait + 14) == 0x30);
     REQUIRE(m.rig.peek_physical(gap) == 0x08);
     const uint32_t l = m.rec(5);
-    // (New programs go to the shell's CPU, and only an idle CPU takes from the other's: so LETTER is put on CPU 0's
-    // queue, as if CPU 0's shell had started it, at a moment the queues hold still: a CPU resuming a process.)
+    // (LETTER wants to be on CPU 0's queue. oodos issue 260's k_place puts it on the CPU with fewer, CPU 0's with the
+    // shell running on CPU 1; if it is on CPU 1's, it is moved to CPU 0's, as if placed there, at a moment the queues
+    // hold still: a CPU resuming a process.)
     const uint32_t rqh = m.label("k_rqh");
     const auto put = [&](uint32_t a, uint32_t v) {
         m.rig.poke_physical(a, static_cast<uint8_t>(v));
         m.rig.poke_physical(a + 1, static_cast<uint8_t>(v >> 8));
     };
+    const auto on = [&](unsigned cpu) {
+        const auto q = m.queue(cpu);
+        return std::find(q.begin(), q.end(), l) != q.end();
+    };
     REQUIRE(m.at(1, "ilf_sched", 20000, [&](const Rig &) {
-        const auto q = m.queue(1);
-        return m.rig.peek_physical(l + PR_STATE) == PS_READY && q.size() >= 1 && std::find(q.begin(), q.end(), l) != q.end();
+        return m.rig.peek_physical(l + PR_STATE) == PS_READY && (on(0) || on(1));
     }));
+    std::printf("  LETTER on CPU %u's queue\n", on(1) ? 1 : 0);
+    if (on(1))
     {
         const auto q = m.queue(1);
         const size_t k = static_cast<size_t>(std::find(q.begin(), q.end(), l) - q.begin());
@@ -844,6 +850,28 @@ TEST(smp_reboot_from_cpu1_goes_by_cpu0)
             CHECK(m.rig.cpu1_started());
         }
     }
+}
+
+// (oodos issue 260) Five SPINs started from COM1's shell (IDs 3 to 7): each placed on the CPU with fewer processes
+// ready and running (sched.s's k_start, smp.s's k_place), so each CPU runs two or three. Where each ran is read from
+// its record (PR_CPU) when it is seen running; with both CPUs busy neither idles, so none is taken by the other.
+// Guards placement always choosing one CPU (the shell's: before K2b one CPU ran 1 and the other 4).
+TEST(smp_new_programs_spread)
+{
+    Smp m;
+    busy(m, 5, false);
+    unsigned on[2] = {0, 0};
+    for (unsigned id = 3; id <= 7; ++id)
+    {
+        const uint32_t r = m.rec(id);
+        REQUIRE(run_until(m, [&] { return m.rig.peek_physical(r + PR_STATE) == PS_RUNNING; }, 15000));
+        const unsigned cpu = m.rig.peek_physical(r + PR_CPU);
+        std::printf("  SPIN %u on CPU %u\n", id, cpu);
+        REQUIRE(cpu < 2);
+        ++on[cpu];
+    }
+    std::printf("  CPU 0 ran %u, CPU 1 ran %u\n", on[0], on[1]);
+    CHECK(on[0] <= 3 && on[1] <= 3);
 }
 
 int main()
