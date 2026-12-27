@@ -1024,6 +1024,13 @@ oo2_progtest(oo2_sixel OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img"
              OODOS_LOGOAPPS="${CMAKE_CURRENT_BINARY_DIR}/logoapps.img") # ((2.14.1, oodos issue 246) after a program)
 add_dependencies(test_oo2_sixel oo2_logoapps)
 
+# (oodos issue 252, the dual-816 CPU card's K2) test_oo2_smp: OODOS on two CPUs, kit oo2/0.16 (or OO2_KIT_16) with the
+# emulator's CPU 1 switch on (and off where a case says): CPU 1 started, LETTER.816 on both, the IPI, a fault on CPU 1,
+# the boot's plates, and the locks with two CPUs (the K1 reviews' cases). The other suites stay on their kits.
+set(OO2_KIT_16 "${OO2_KITS}/0.16" CACHE PATH "the OO-2 kit with the dual-816 CPU card (ooe-6502's oo2/0.16)")
+oo2_progtest(oo2_smp OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img")
+add_dependencies(test_oo2_smp oo2_logoapps)
+
 # (OODOS 2.14, oodos issue 179) test_oo2_view: VIEW on terminal 0, view/mkview.py's pictures on viewcard.img, each
 # checked on the card's frames against its NAME.REF; and on COM1, to a far end (vt_model.h) with sixel or without.
 oo2_progtest(oo2_view OODOS_VIEWCARD="${CMAKE_CURRENT_BINARY_DIR}/viewcard.img" OODOS_VIEW_DIR="${VIEW_BUILD}")

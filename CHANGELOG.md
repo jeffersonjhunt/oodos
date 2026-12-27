@@ -12,6 +12,14 @@ release in Gitea; the cards are on the assets site.
   floating-point and frame work run again on the card. `BENCH -1`, `BENCH -AP` and `BENCH -K=int,fix` run part of it.
   The whole run is about 30 seconds. The two-core run comes with the dual-816 card's second CPU (oodos#252). OOShell
   23; the kernel is unchanged.
+- **Two CPUs running programs** (oodos#252, the dual-816 CPU card's K2): with the card's second CPU fitted (in the
+  emulator, its CPU 1 switch on), OODOS starts it at boot and two programs run at the same time, one on each CPU. The
+  boot says `2 CPUs`, its logo has two plates, and STATUS (and ^T) has a new line, `CPUs:`, the CPUs running (1 on
+  one CPU). With no second CPU OODOS runs on one, as before. A CPU with nothing to run waits, and the other wakes it
+  when a program is ready; a program on either CPU can be ended by Break or KILL. Every card's interrupt is still
+  taken by CPU 0. A fault in a program on either CPU ends that program only; a fault in the kernel stops both CPUs
+  and says it once; leaving to the ROM's monitor or rebooting holds the second CPU in reset first. LETTER.816, a test
+  program, says the CPUs it ran on with `c`. `oo2/` refreshed from oo-2 for BIOS 0.16. Kernel build 108.
 - **Cards of 128 MB** (oodos#254): the card `make -C oodos2 card` makes is at least 128 MB, 32,768 clusters of
   4 KB, still FAT16 (it was about 16 MB, 4,200 clusters, which a test that adds a volume to the card soon filled). A
   card whose files need more grows past it, up to FAT16's 65,524 clusters; past that `tools/mkcard.py` refuses, and

@@ -1412,10 +1412,11 @@ STATUS -v
 
 #### Output
 
-Three lines, a label and its value, the values lined up: `Status:` how long OODOS has been up, as hours and minutes
+Four lines, a label and its value, the values lined up: `Status:` how long OODOS has been up, as hours and minutes
 (`up 0:05`), and from a day the days before them (`up 1 day, 13:14`, `up 12 days, 4:05`); `Programs:` the programs
-running (the shell counts as one); `Memory:` the memory free, in KB, and bank 0's pool free, in bytes. ^T at the
-prompt says the same three lines.
+running (the shell counts as one); `CPUs:` the CPUs running programs (2 with the dual-816 card's second CPU fitted and
+switched on, else 1); `Memory:` the memory free, in KB, and bank 0's pool free, in bytes. ^T at the prompt says the
+same four lines.
 
 `-v` adds the uptime's seconds (`up 1 day, 13:14:07`), then, after a blank line, the counts for finding a fault:
 `IRQs:` the interrupts that came with no cause (spurious) and from a card with no driver (unclaimed), and `Keys:`
@@ -1427,7 +1428,7 @@ None.
 
 #### Since
 
-OODOS 2.0; `-v`, and its lines as they are now, from OODOS 2.9 (OOShell 12)
+OODOS 2.0; `-v`, and its lines as they are now, from OODOS 2.9 (OOShell 12); `CPUs:` from OODOS 2.15
 
 #### Status
 

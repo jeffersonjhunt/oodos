@@ -245,9 +245,12 @@ namespace oodos_rig
             }
             watch();
         }
-        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it); (2.14) or another kit, `kit`.
-        explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media, const std::string &kit = KIT)
+        /// The kit with `media` in its slot (S5's test: a card that logs what reaches it); (2.14) or another kit, `kit`;
+        /// (oodos issue 252) with the emulator's CPU 1 switch `cpu1` (the dual-816 card's kit, oo2/0.16: its second CPU
+        /// fitted only with it on).
+        explicit Boot(std::shared_ptr<ooe::emu::SdMedia> media, const std::string &kit = KIT, bool cpu1 = false)
         {
+            rig.set_cpu1(cpu1);
             if (!rig.load_kit(kit) || !rig.insert_sd(std::move(media)) || !rig.add_labels(LABELS))
             {
                 std::printf("  %s\n", rig.error().c_str());

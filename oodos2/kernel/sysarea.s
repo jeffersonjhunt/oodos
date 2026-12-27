@@ -130,6 +130,28 @@ irq_spurious:
         .a8
         .assert ^k_spurious = 0 && ^irq_spurious = 0, error, "irq_spurious: k_spurious in this code's bank, 0" 
 
+; cpu1_entry: (oodos issue 252) CPU 1's start, START1 (smp.s's cpu1_start): from its reset vector, in emulation mode,
+; bank 0, interrupts off. Native mode, its idle context's stack (its record's PC_IDLE_TOP: the private page gives it
+; its own), the kernel's direct page and data bank, then smp.s's cpu1_main.
+cpu1_entry:
+        .a8
+        .i8
+        clc
+        xce
+        rep     #$30
+        .a16
+        .i16
+        lda     f:K_IDLETOP
+        tcs
+        lda     #OS_DP
+        tcd
+        pea     OS_BANK * $0101
+        plb
+        plb
+        jml     cpu1_main
+        .a8
+        .i8
+
 ; Each fault's entry: its kind in A, then the report (boot.s's fault, in bank 1). The stack still holds what the
 ; CPU pushed: P, then the return address, then (native mode) the program bank.
 .macro FAULT kind
