@@ -916,9 +916,10 @@ TEST(smp_woken_program_goes_to_the_less_loaded_cpu)
 // (oodos issue 265) DEVT from COM1 (ID 3), held in its own code at `sync 1` on one CPU; then DEVT sl 10 from the main
 // screen (ID 4) on the other, caught as it enters TM_SLEEP's last tick (its first k_yield from tm_sleep, its deadline
 // read from its kernel stack, within a tick of the mirror's time). The first DEVT is let go, and its next call, TM_MS,
-// must come back (os_back) before that deadline, with the sleeper still on its CPU. Guards TM_SLEEP holding the
-// kernel lock through its last tick, so the other CPU's call waits in k_lockwait until the sleep ends. No timing:
-// each step waits for a CPU at a label, and the times compared are the machine's own.
+// must come back (os_back) while the sleeper is still in TM_SLEEP: its CPU in tm_sleep's code (or the clock read it
+// makes there), the deadline's frame still on its stack. Guards TM_SLEEP holding the kernel lock through its last
+// tick, so the other CPU's call waits in k_lockwait until the sleep ends. No timing: each step waits for a CPU at a
+// label, and what is checked is where the sleeper's CPU is; the milliseconds left are only said.
 TEST(sleep_lets_the_other_cpu_into_the_kernel)
 {
     constexpr uint16_t TM_MS = 0x1302;
@@ -950,10 +951,17 @@ TEST(sleep_lets_the_other_cpu_into_the_kernel)
     m.rig.poke_physical(go, 1);
     REQUIRE(m.at(b, "os_entry", 5000, [&](const Rig &r) { return m.cur_rec(b) == p && r.regs816(b).x == TM_MS; }));
     REQUIRE(m.at(b, "os_back", 5000, [&](const Rig &) { return m.cur_rec(b) == p; }));
-    const int32_t after = static_cast<int32_t>(deadline - now());
-    std::printf("  TM_MS on CPU %u back with %d ms of the sleep left\n", b, after);
-    CHECK(after > 0);
-    CHECK(m.cur_rec(a) == s);
+    // (review R267-1) The sleeper still in TM_SLEEP: CPU a in tm_sleep's code, or in the k_ms_read it calls there (the
+    // last tick's clock), and its S still at or below the deadline's frame. Once the sleep has ended it is neither.
+    const auto &r = m.rig.regs816(a);
+    const uint32_t pc = uint32_t{r.pbr} << 16 | r.pc, ms_read = m.label("k_ms_read"), ms_end = m.label("k_ticks_read");
+    const bool in_sleep = r.pbr == OS_BANK && pc >= from && pc < to;
+    const bool in_clock = r.pbr == OS_BANK && pc >= ms_read && pc < ms_end;
+    const uint32_t back = in_clock ? m.rts_to(a, OS_BANK) : 0;
+    std::printf("  TM_MS on CPU %u back with CPU %u at %06X (S %04X), %d ms of the sleep left by the mirror\n", b, a, pc,
+                r.s, static_cast<int32_t>(deadline - now()));
+    CHECK((in_sleep || (in_clock && back > from && back < to)));
+    CHECK(r.s <= sp + 2); // (the deadline's frame still on its kernel stack)
     CHECK(m.until(PROMPT));
     CHECK(screen_until(m, "sl: e="));
 }

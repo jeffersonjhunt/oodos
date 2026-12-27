@@ -8,8 +8,9 @@ release in Gitea; the cards are on the assets site.
 - **A sleep no longer holds up the other CPU** (oodos#265): in the last 10 ms of each TM_SLEEP the kernel waited with
   its lock held, so with two CPUs the other CPU's system calls waited until the sleep ended (a program pacing itself
   with 20 ms sleeps held the kernel about half the time). That last tick is now waited out without the lock. What
-  TM_SLEEP does for its caller is unchanged: it still ends within about a millisecond of its time. On one CPU
-  nothing changes. Kernel build 110.
+  TM_SLEEP does for its caller is unchanged: it still ends within about a millisecond of its time. On one CPU it
+  behaves as before for its caller, though a tick in that last tick may now switch the sleeper out for another
+  program, or end it there if it has been killed or Break pressed (it was ended at its next look). Kernel build 110.
 - **BENCH, a benchmark of the whole machine** (oodos#261): the new command `BENCH` runs seven pieces of work (an
   interpreter, memory fills and copies, a sort, text, fixed point, floating point and a game's frame), times each by
   the machine's own clock, checks each one's answer, and scores each against one CPU of the OO-2 revision 5 as 100,
