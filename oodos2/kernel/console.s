@@ -429,7 +429,7 @@ c_canq:
         bne     @no
         lda     k_up
         beq     @no
-        lda     k_lock + 1             ; (K_LOCKED's bit)
+        KHELD                          ; ((oodos issue 251) by this CPU)
         beq     @no
         lda     kb_on
         and     #KB_COM1

@@ -417,7 +417,7 @@ sio_open:
         rts
 :       ldx     #.loword(so_own)
         jsr     dv_claim
-        bcs     @ret
+        jcs     @ret
         ILOCK   serial
         A8
         lda     f:COM2 + UART_LCR
@@ -536,7 +536,7 @@ sio_config:
         sec
         sbc     #5
         cmp     #4
-        bcs     @bad8                  ; (5-8)
+        jcs     @bad8                  ; (5-8)
         sta     so_blk
         ldy     #SCB_STOP
         lda     [dv_p],y
@@ -701,7 +701,7 @@ sio_write:
         tay
         txa
         jsr     so_rw
-        bcs     @err
+        jcs     @err
         ldx     K_CUR
         lda     a:PR_SFLAGS,x
         and     #SF_KILL

@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.15 beta, the next release while it is made, with a build number --------------------------
 .define OS_TITLE "OODOS 2.15"
-OS_BUILD        = 106                  ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78; 2.13 beta, card for the owner's try: 79; 2.13, the release: 80; the kernel's fixed data out of bank 1: 81; (82 the debug channel's, oodos issue 169) full-screen programs on COM1: 83; the OO-AP's group $15, oodos issue 13: 84; the debug channel, group $06, oodos issue 169: 85; a serial break on COM1 is Break, oodos issue 174: 86; sixel images, oodos issue 96: 87; 2.14 beta, its first card: 88; the debug lines' program names and the setting marker, oodos issue 182: 89; 2.14 beta, card for the owner's try: 90; 2.14 beta, the card with a sample picture: 91; VSF_BANK and bitmap 256's WIDE known, oodos issue 192: 92; sixel repeats drawn at once, oodos issue 195: 93; the CPUs counted and said, and Startup's first run for COM1's shell, oodos issue 186: 94; 2.14 beta, the card for the owner's try with the week's work: 95; COM1's far end told the program's name as its title, oodos issue 189: 96; VID_WRITE and VID_READ, rectangles by DMA, oodos issue 198: 97; sixel HLS colours as colours, oodos issue 181: 98; VIEW and the oocc pin's raise, oodos issue 179: 99; a program's path and its environment, oodos issue 40: 100; 2.14, the release: 101; 2.15 beta, its first card: 102; the oocc pin with argv[0], and EDIT's bundle by it, oodos issue 213: 103; 2.15 beta, card for the owner's try: 104; 2.14.1, the release from maint/2.14, oodos issue 246: 105; a sixel picture after a full-screen program, oodos issue 246: 106)
+OS_BUILD        = 107                  ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78; 2.13 beta, card for the owner's try: 79; 2.13, the release: 80; the kernel's fixed data out of bank 1: 81; (82 the debug channel's, oodos issue 169) full-screen programs on COM1: 83; the OO-AP's group $15, oodos issue 13: 84; the debug channel, group $06, oodos issue 169: 85; a serial break on COM1 is Break, oodos issue 174: 86; sixel images, oodos issue 96: 87; 2.14 beta, its first card: 88; the debug lines' program names and the setting marker, oodos issue 182: 89; 2.14 beta, card for the owner's try: 90; 2.14 beta, the card with a sample picture: 91; VSF_BANK and bitmap 256's WIDE known, oodos issue 192: 92; sixel repeats drawn at once, oodos issue 195: 93; the CPUs counted and said, and Startup's first run for COM1's shell, oodos issue 186: 94; 2.14 beta, the card for the owner's try with the week's work: 95; COM1's far end told the program's name as its title, oodos issue 189: 96; VID_WRITE and VID_READ, rectangles by DMA, oodos issue 198: 97; sixel HLS colours as colours, oodos issue 181: 98; VIEW and the oocc pin's raise, oodos issue 179: 99; a program's path and its environment, oodos issue 40: 100; 2.14, the release: 101; 2.15 beta, its first card: 102; the oocc pin with argv[0], and EDIT's bundle by it, oodos issue 213: 103; 2.15 beta, card for the owner's try: 104; 2.14.1, the release from maint/2.14, oodos issue 246: 105; a sixel picture after a full-screen program, oodos issue 246: 106; the kernel ready for two CPUs, oodos issue 251: 107)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.15, its beta (a byte each: A $020F, not $0215)
 OS_MINOR        = 15
 OS_PATCH        = 0                    ; OSV_PATCH (2.3.1: 1; 2.5.1: 1; 2.6.1: 1)
@@ -58,7 +58,8 @@ K_FIXED_END     = $0300                ; (P6a) the fixed runs mem_init holds end
 ; Bank 0's system area, $00F800-$00FFFF (D3), as S2 lays it out (kernel.cfg holds each part to its room):
                                        ; $F800-$F8FF: OS_CALL (D1, os.inc), a JML to oscall.s's os_entry
 OS_DP           = $F900                ; $F900-$F9FF: the kernel's direct page
-OS_SYSCODE      = $00FA00              ; $FA00-$FBFF: the interrupt entries (code that must be in bank 0)
+OS_SYSCODE      = $00FA00              ; $FA00-$FBBF: the interrupt entries (code that must be in bank 0)
+OS_ILK          = $00FBC0              ; $FBC0-$FBFF: (oodos issue 251) the interrupt-safe locks' words (ILOCK, below)
 OS_ISTACK_TOP   = $FF7F                ; $FC00-$FF7F: the interrupt stack, from its top down
 OS_IVT          = $FF80                ; $FF80-$FFBF: the IRQ vector table at IVBASE, 16 JMLs
 OS_COUNTERS     = $00FFC0              ; $FFC0-$FFDF: the kernel's bank 0 words: counters, the mirror, a pointer
@@ -474,11 +475,16 @@ ROM_MONITOR     = $FF0004              ; BIOS_MONITOR: the monitor, afresh (BIOS
 ROM_COLD        = $FF0000              ; BIOS_COLD: start again as at reset (safe after a take-over: hw/bios.md, BIOS 0.8)
 
 ; --- the per-CPU record and the locks (P1: hw/future/sched.md, sections 2 and 3) ------------------------------------
-; A record for each CPU, k_cpu (proc.s), CPU 0's the only one: what is each CPU's own. The kernel finds its CPU's by
-; KCPU alone, never by k_cpu's name: on one CPU a constant, on two a read of the card's CPU ID register (sched.md's
-; ask 1). (P2) PC_CUR and PC_PROG are the running process, which k_cur and k_prog were: read and written through K_CUR
-; and K_PROG below, never by name. (P3) PC_RESCHED and PC_BRK as K_RESCHED and K_BRKP likewise.
-PC_ID           = 0                    ; 1: the CPU's number (+1 reserved, 0)
+; A record for each CPU, k_cpu (proc.s): what is each CPU's own. (oodos issue 251, the owner's Q1 (a)) It is in the
+; private page, $01FE00 (kernel.cfg's PRIV): on the dual-816 card the north bridge (revision 6, its PRIVPG) sends
+; CPU 1's cycles there to the next page, so each CPU finds its own record at k_cpu's one address, and every use stays
+; a plain address: KCPU is a constant and K_CUR, K_PROG, K_RESCHED, K_BRKP and K_CPUN fixed places, on one CPU or
+; two. CPU 0 fills CPU 1's at its real address, k_cpu1 ($01FF00; proc.s's cpu1_init). On revision 5 the page is
+; ordinary memory and the record CPU 0's alone. Nothing another CPU must read goes in it (CPU 1 can't reach CPU 0's):
+; the run queues are in sched.s's k_rqh table for that reason. (P2) PC_CUR and PC_PROG are the running process,
+; which k_cur and k_prog were: read and written through K_CUR and K_PROG below, never by name. (P3) PC_RESCHED and
+; PC_BRK as K_RESCHED and K_BRKP likewise.
+PC_ID           = 0                    ; 1: the CPU's number (+1 reserved, 0: a 16-bit load gives the number)
 PC_CUR          = 2                    ; 2: its current process's record, 0 its idle context (P2)
 PC_RESCHED      = 4                    ; 1: (P3) the switch flag: the tick found the slice used, or a wake wants the CPU
 PC_BRK          = 5                    ; 1: (P3) bit 7: a Break came (nmi_k) and isn't yet given to the foreground
@@ -487,50 +493,100 @@ PC_IDLE_SP      = 8                    ; 2: its idle context's saved S (P2)
 PC_TICKS        = 10                   ; 4: the ticks it has served (P3)
 PC_PROG         = 14                   ; 2: (P2) its current process's record if a program's, else 0 (the kernel's
                                        ;   process, or idle): what k_prog was, set by the switch with PC_CUR
-PC_SIZE         = 16
-K_CPU           = 0                    ; the CPU this kernel runs on: one CPU, so 0 (on two, the CPU ID register)
+; (oodos issue 251) the rest, set when the CPU is brought up (proc_init's CPU 0, cpu1_init's CPU 1):
+PC_LOCKV        = 16                   ; 2: what its take sets in a lock's byte: $80 (held) and its bit
+                                       ;   (CPU 0 $81, CPU 1 $82), the high byte 0
+PC_LOCKB        = 18                   ; 2: its bit, 1 << its number, in both bytes (CPU 0 $0101, CPU 1 $0202): the low
+                                       ;   byte its holder's mark
+PC_ILKN         = 20                   ; 2: how many of the interrupt-safe locks it holds (proc.s's ilk_take; 0 where it
+                                       ;   resumes a frame but the scheduler's, which K_RESUME lets go of)
+PC_RQ           = 22                   ; 2: its run queue: the offset of its pair in k_rqh's table, its number x RQ_SIZE
+PC_RQO          = 24                   ; 2: the other CPU's (the queue it takes from when idle)
+PC_IDLE_TOP     = 26                   ; 2: its idle context's stack's top (CPU 0's the boot's, OS_KSTACK_TOP)
+PC_SIZE         = 28
+K_CPUS          = 2                    ; the CPUs OODOS can drive: CPU 0, and CPU 1 on the dual-816 card
+RQ_SIZE         = 4                    ; a run queue in k_rqh's table: its head, then its tail
 
 ; KCPU: X this CPU's record, its address in the kernel's bank. A and Y kept.
 .macro KCPU
-        ldx     #.loword(k_cpu) + K_CPU * PC_SIZE
+        ldx     #.loword(k_cpu)
 .endmacro
-; K_CUR and K_PROG: (P2) this CPU's PC_CUR and PC_PROG, as operands (`ldx K_CUR`, `lda f:K_PROG`): on one CPU a fixed
-; place ("a load from a fixed place", sched.md, section 1); on two, KCPU and an index. k_cur and k_prog are their
-; labels in CPU 0's record (proc.s), for the tests and the front panel; no kernel code names them.
-.define K_CUR   k_cpu + K_CPU * PC_SIZE + PC_CUR
-.define K_PROG  k_cpu + K_CPU * PC_SIZE + PC_PROG
-.define K_RESCHED k_cpu + K_CPU * PC_SIZE + PC_RESCHED
-.define K_BRKP  k_cpu + K_CPU * PC_SIZE + PC_BRK
+; K_CUR, K_PROG, K_RESCHED, K_BRKP: (P2, P3) this CPU's PC_CUR, PC_PROG, PC_RESCHED and PC_BRK, as operands (`ldx
+; K_CUR`, `lda f:K_PROG`): fixed places in the private page. k_cur and k_prog are their labels (proc.s), for the
+; tests and the front panel; no kernel code names them. (oodos issue 251) K_CPUN this CPU's number (a 16-bit load
+; gives it too), K_LOCKV and K_LOCKB its lock values, K_ILKN its count of interrupt-safe locks, K_RQ and K_RQO the
+; run queues', K_IDLETOP its idle stack's top.
+.define K_CUR   k_cpu + PC_CUR
+.define K_PROG  k_cpu + PC_PROG
+.define K_RESCHED k_cpu + PC_RESCHED
+.define K_BRKP  k_cpu + PC_BRK
+.define K_CPUN  k_cpu + PC_ID
+.define K_LOCKV k_cpu + PC_LOCKV
+.define K_LOCKB k_cpu + PC_LOCKB
+.define K_ILKN k_cpu + PC_ILKN
+.define K_RQ    k_cpu + PC_RQ
+.define K_RQO   k_cpu + PC_RQO
+.define K_IDLETOP k_cpu + PC_IDLE_TOP
 
-; The kernel lock, k_lock (oscall.s): one word, 0 free; held, K_LOCKED with the holder's CPU number + 1 in its low
-; byte. Taken by TSB, which on two CPUs is atomic across them (the 65C816's MLB through its read-modify-write): the
-; one bit every CPU sets is what tells a take that another holds it. Taken at OS_CALL's entry, dropped at its return
+; The kernel lock, k_lock (oscall.s): one word, 0 free; held, K_LOCKED in its high byte, the lock's byte, and the
+; holder's mark (PC_LOCKB: CPU 0's $01, CPU 1's $02) in its low byte, the holder byte: $8001 held by CPU 0.
+; (oodos issue 251, review RK1-1 and RK1-2) A take is an 8-bit TSB of the taker's PC_LOCKV, $80 and its bit, on the
+; lock's byte: Z set means neither was set, so the lock was free and is the taker's now. One byte is read and
+; written, so the take rests on the 65C816's MLB covering an 8-bit read-modify-write (the dual-816 card's memory
+; lock), not a 16-bit one, which oo-2's spec still lists as assumed. The taker then writes its mark in the holder
+; byte and clears its own bit from the lock's byte (a TRB), in that order: from a TSB that takes it on, one of the
+; two names this CPU, so KHELD (below) sees the hold at every step, an interrupt's look included, and the context
+; stays on this CPU. (Review RK1b-2) Each load of a value that is this CPU's (PC_LOCKV, PC_LOCKB, or the holder byte
+; compared with it) and its use are one piece with interrupts off (PHP, SEI, PLP), so a context that moves to the
+; other CPU between them can't use the old CPU's value. A take that finds the lock held (boot.s's k_lockwait) reads
+; the holder byte, apart from the bits: this CPU's mark there is a drop lost, the fault FK_LOCK, on one CPU or two,
+; whatever the other is doing; else it spins, interrupts as they were, and takes it once free, every value read
+; afresh. Taken at OS_CALL's entry, dropped at its return
 ; (os_ret); dropped while a program runs its own code (prog_start) and taken again at its end (prog_end); held by the
-; kernel's own process from the boot; (P2) dropped by whoever switches away and taken by whoever is resumed. Never taken by an interrupt handler. On one CPU a take never finds it held: if
-; it does, the kernel has lost a drop, and that is a fault (FK_LOCK), said and halted.
+; kernel's own process from the boot; (P2) dropped by whoever switches away and taken by whoever is resumed. Never
+; taken by an interrupt handler. On one CPU a take never spins.
 K_LOCKED        = $8000
 ; (P3) What os_entry keeps on a program's kernel stack under its handler's return: the caller's A, the caller's Y and
 ; the handler's entry in its group's table, for a wait that starts the call again (oscall.s's os_wait, os_yagain).
 K_CALLFR        = 6
 
-; Every lock is taken and dropped through these four macros, and nowhere else: so a barrier or a cache's flush, if a
-; bridge's cache ever needs one at a lock (sched.md, section 2), goes in them alone. On one CPU and a coherent bridge
-; they hold none.
+; Every lock is taken and dropped through these macros, and nowhere else: so a barrier or a cache's flush, if a
+; bridge's cache ever needs one at a lock (sched.md, section 2), goes in them alone. The dual-816 card's memory is
+; one coherent store (its MEMMODEL 1: no flush, no barrier), so they hold none.
 ;
-; KLOCK [held]: the kernel lock taken. A 16 bits, the kernel's data bank; A changed. Found held: to `held`, else a
-; JSL to k_lockheld, the fault said where the take was. (Two CPUs: a spin on the TSB in place of the fault.)
+; KLOCK [held]: the kernel lock taken. A 16 bits, the kernel's data bank; A changed. Found held by another CPU, a
+; spin until it is ours (boot.s's k_lockwait, in bank 2); found held by this one, to `held` (A 16 bits), else a JSL
+; to k_lockheld's fault (by k_lockspin), said where the take was.
 .macro KLOCK held
         .if .asize <> 16
         .error "KLOCK: A 16 bits"
         .endif
-        lda     #K_LOCKED | (K_CPU + 1)
-        tsb     k_lock
+        sep     #$20
+        .a8
+        php                            ; (review RK1b-2) this CPU's value and the TSB in one piece
+        sei
+        lda     K_LOCKV
+        tsb     k_lock + 1             ; the lock's byte: Z set, it was free
         .ifblank held
-        beq     * + 2 + 4              ; it was free: ours now
-        jsl     k_lockheld
+        beq     * + 2 + 1 + 4 + 2
+        plp
+        jsl     k_lockspin             ; (ours once it returns)
+        bra     * + 2 + 1
         .else
-        bne     held
+        beq     * + 2 + 1 + 4 + 2 + 2 + 3
+        plp
+        jsl     k_lockwait             ; (carry set: this CPU held it already)
+        bcc     * + 2 + 2 + 3 + 1
+        rep     #$20
+        jmp     held
         .endif
+        plp
+        lda     K_LOCKB                ; this CPU's mark in the holder byte, then its bit out of the lock's (its bit
+                                       ;   set, KHELD holds the context on this CPU)
+        sta     k_lock
+        trb     k_lock + 1
+        rep     #$20
+        .a16
 .endmacro
 ; KUNLOCK: the kernel lock dropped. A 16 bits, the kernel's data bank. Registers and flags kept.
 .macro KUNLOCK
@@ -539,28 +595,85 @@ K_CALLFR        = 6
         .endif
         stz     k_lock
 .endmacro
-; ILOCK name / IUNLOCK: an interrupt-safe lock round a section the main line shares with an interrupt handler (a
-; queue, a card's registers): on one CPU exactly PHP and SEI, then PLP, so the section is as it was. `name` says which
-; lock: on two CPUs ILOCK becomes PHP, SEI and a TSB spin on that lock's word, which the handler on the other CPU takes
-; too, and IUNLOCK its STZ and PLP. ILOCK pushes one byte (the P) and IUNLOCK pulls it, as before: a section that
-; reads the stack under it counts it. Widths kept, but as the section changes them.
+; KHELD: (oodos issue 251) Z clear (BNE) if this CPU holds the kernel lock, or has its bit in the lock's byte: its
+; mark in the holder byte or its bit (KLOCK's order keeps one of them there from a TSB that takes it on, so an
+; interrupt's look never finds a take half done unheld). Z set (BEQ) if not: "this context holds the lock", which
+; on two CPUs is no longer "the lock is held". (Review RK1b-2) A context spinning in a KLOCK can be either: the
+; holder's drop clears its bit with the word, and if the holder takes it again first the spinner has nothing of its
+; own there, so k_iexit may preempt it and the other CPU take it up. That is safe because the spin reads every value
+; afresh (boot.s's k_lockwait). Either width, any data bank (long loads). A changed.
+.macro KHELD
+        lda     f:k_lock
+        .if .asize = 8
+        ora     f:k_lock + 1           ; (the two bytes in one: the AND below takes only this CPU's bit)
+        .endif
+        and     f:K_LOCKB
+.endmacro
+; ILOCK name / IUNLOCK name: an interrupt-safe lock round a section the main line shares with an interrupt handler (a
+; queue, a card's registers). On one CPU PHP and SEI, then PLP, so the section is as it was, and a look at k_smp (BIT:
+; N, V and Z changed, the carry kept), which is clear. (oodos issue 251) While a second CPU runs (k_smp set by CPU 0,
+; outside every section, before it starts CPU 1), each also takes that lock's word (proc.s's ilt_ and ilu_ helpers in
+; bank 2: an 8-bit TSB spin on each name's lock byte, with a holder byte apart, as k_lock's, in the system area's
+; OS_ILK, by the direct page), which the handler on the other CPU takes too; a CPU that holds a lock already (its mark
+; in the holder byte) nests in it (a count), so a section that calls another of the same lock is as it was. (Review
+; RK1-2) A CPU holds none of them but the scheduler's where it resumes a frame (K_RESUME): the helper that lets the
+; scheduler's go there (ilf_sched) checks this CPU's count (PC_ILKN), so a drop lost is the fault FK_LOCK at the CPU's
+; next resume, not the other CPU's spin for ever. ILOCK pushes one byte (the P) and IUNLOCK pulls it, as before: a
+; section that reads the stack under it counts it. Registers and widths kept, but as the section changes them; the
+; kernel's data bank (k_smp is read by an absolute address).
 ;   The locks: irq (the handler table, the unclaimed IDs), kbd (the key queue, COM1's receive interrupt, the polled
 ;   keys), input (the input group's queue and the USB card's settings), time (timer 1 given and taken back), rtc (the
 ;   clock's latch read with the mirror), sd (the card's change flag), sound (the card's event ring), serial (COM2 and
 ;   its rings), (P6b) com1 (COM1's transmit ring and its IER), (P6c) dma (DMA_IEN, which the SD card's channel 0 and
-;   the cards' channels 1 and 2 share).
+;   the cards' channels 1 and 2 share), and sched, the scheduler's (the run queues, the records' states, the wait
+;   counts), which a switch hands on: taken by the outgoing context, let go at the incoming frame's RTI (K_RESUME).
+;   Each has its 4 bytes at OS_ILK + 4 x its ILK_ number (proc.s).
+ILK_irq         = 0
+ILK_kbd         = 1
+ILK_input       = 2
+ILK_time        = 3
+ILK_rtc         = 4
+ILK_sd          = 5
+ILK_sound       = 6
+ILK_serial      = 7
+ILK_com1        = 8
+ILK_dma         = 9
+ILK_sched       = 10
+ILK_N           = 11
 .macro ILOCK name
         .ifblank name
         .error "ILOCK: which lock"
         .endif
         php
         sei
+        ITAKE   name
 .endmacro
 .macro IUNLOCK name
         .ifblank name
         .error "IUNLOCK: which lock"
         .endif
+        IDROP   name
         plp
+.endmacro
+; ITAKE name / IDROP name: (oodos issue 251) the lock's word alone, taken and dropped (as ILOCK and IUNLOCK do while
+; a second CPU runs), where interrupts are off already (a handler, the dispatcher's exit). IFREE name: the word let
+; go whole by this CPU, however deeply it nests: at a switch (K_RESUME), and before a KLOCK with interrupts off (so
+; no CPU spins on the kernel lock holding the scheduler's). Each a BIT of k_smp, then, while a second CPU runs, a JSL
+; to the lock's helper: N, V and Z changed; registers, widths and the carry kept.
+.macro ITAKE name
+        bit     k_smp
+        bpl     * + 2 + 4
+        jsl     .ident(.concat("ilt_", .string(name)))
+.endmacro
+.macro IDROP name
+        bit     k_smp
+        bpl     * + 2 + 4
+        jsl     .ident(.concat("ilu_", .string(name)))
+.endmacro
+.macro IFREE name
+        bit     k_smp
+        bpl     * + 2 + 4
+        jsl     .ident(.concat("ilf_", .string(name)))
 .endmacro
 
 ; --- the record as the kernel keeps it -----------------------------------------------------------------------------
@@ -609,7 +722,10 @@ K_FRAME_SIZE    = 13
         phd
 .endmacro
 ; K_RESUME: the frame at S taken up: its D, data bank, Y, X and A, then P, the PC and the program bank by RTI.
+; (oodos issue 251) The scheduler's lock, held by whoever resumes a frame (sched.s), is let go first: its word, while
+; a second CPU runs (IFREE), and its interrupts off by the RTI, as before. The kernel's data bank.
 .macro K_RESUME
+        IFREE   sched
         rep     #$30
         .a16
         .i16
@@ -710,6 +826,10 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used, b0_shr
 .global k_ncpus: far                   ; (2.14, oodos issue 186) the CPUs brought up, in FARBSS (proc.s)
 .global proc_init, k_procs, k_cur, k_prog, k_fstk, k_fstop, k_cpu, k_lock, k_lockheld, k_guardhalt
+.global k_cpu1, k_smp, k_nbrev, cpu1_init, k_lockwait, k_lockspin, k_ilkheld ; (oodos issue 251) proc.s, boot.s
+.global ilt_irq, ilt_kbd, ilt_input, ilt_time, ilt_rtc, ilt_sd, ilt_sound, ilt_serial, ilt_com1, ilt_dma, ilt_sched
+.global ilu_irq, ilu_kbd, ilu_input, ilu_time, ilu_rtc, ilu_sd, ilu_sound, ilu_serial, ilu_com1, ilu_dma, ilu_sched
+.global ilf_sched, k_ilk
 .global k_fstkhalt                     ; (DS2) boot.s, for fs.s
 .global os_entry, os_ret, brk_idle, brk_note, k_kflush, k_brk2, sys_start, kc_key, nmi_k, trap_k, k_oserr, k_brk, oc_fn, k_flush
 .global prog_start, prog_guard, prog_end, k_main, k_tkind                       ; (P2) oscall.s, boot.s

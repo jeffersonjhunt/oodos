@@ -137,7 +137,7 @@ add_executable(test_oo2_irq test_oo2_irq.cpp)
 add_dependencies(test_oo2_irq oo2_card)
 target_link_libraries(test_oo2_irq PRIVATE ooe::test_api)
 target_compile_options(test_oo2_irq PRIVATE -Wall -Wextra)
-target_compile_definitions(test_oo2_irq PRIVATE OODOS_OO2_KIT="${OO2_KIT}"
+target_compile_definitions(test_oo2_irq PRIVATE OODOS_OO2_KIT="${OO2_KIT}" OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}"
                            OODOS_CARD="${CMAKE_CURRENT_BINARY_DIR}/card.img" OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_irq COMMAND test_oo2_irq)
 

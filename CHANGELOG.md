@@ -12,6 +12,13 @@ release in Gitea; the cards are on the assets site.
   clusters are zeros: the image is written sparse, and its `.img.gz` grows only from 839 KB to 951 KB. The kernel
   and the card's firmware read it as they did: nothing in OODOS assumed a small card. Write it to an SD card of
   128 MB or more. The kernel is unchanged.
+- **The kernel ready for two CPUs** (oodos#251, the dual-816 CPU card's K1): nothing a user sees changes, and OODOS
+  runs on one CPU as before, on the north bridge's revision 5 and on the dual-816 card's revision 6. Each CPU's own
+  record (its running process, its switch and Break flags) is in a private page the card's bridge gives each CPU, so
+  the kernel reads it at one address on either; the kernel lock and the interrupt-safe locks can be taken across two
+  CPUs; each CPU has its own run queue, and an idle CPU takes work from the other's; CPU 1's record, interrupt stack and
+  idle context can be made for it; on revision 6 the kernel's time comes from the bridge's own counter. Starting CPU 1
+  is the next step (oodos#252). `oo2/` refreshed from oo-2 for revision 6's names. Kernel build 107.
 - **Sixel pictures after a full-screen program** (oodos#246; also OODOS 2.14.1): after a program that holds the
   display (Basic running a graphics program, a game) or EDIT, the next picture on the main screen (VIEW, TYPE of a
   `.SIX`) showed as black lines and the text scrolled away. Now it shows. A picture on the screen before the program
