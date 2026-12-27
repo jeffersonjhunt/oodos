@@ -505,8 +505,8 @@ struct proc_list {              /* PROC_LIST (interface 2): A how many processes
 #define PLF_PARKED      0x10u   /*   (interface 3) it waits until it is the foreground (proc_fg) */
 struct th_start {               /* TH_START (interface 5, OODOS 2.17): A the thread's ID */
     uint16_t len, flags;        /* flags: THF_ */
-    unsigned long entry;        /* where it starts: the program's code, 24 bits */
-    unsigned long arg;          /* its argument: A the low word, X the high at its entry */
+    uint32_t entry;             /* where it starts: the program's code, 24 bits */
+    uint32_t arg;               /* its argument: A the low word, X the high at its entry */
     uint16_t stack;             /* its stack's bytes: 0 for 1,024; 256 to 16,384 */
     uint16_t dp;                /* its direct page's bytes: 0 for 256; 64 to 256 */
 };
