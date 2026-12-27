@@ -10,8 +10,10 @@ release in Gitea; the cards are on the assets site.
   the machine's own clock, checks each one's answer, and scores each against one CPU of the OO-2 revision 5 as 100,
   with a BENCH score for them all. A wrong answer shows `WRONG` and there is no score. With the OO-AP fitted, the
   floating-point and frame work run again on the card. `BENCH -1`, `BENCH -AP` and `BENCH -K=int,fix` run part of it.
-  The whole run is about 30 seconds. The two-core run comes with the dual-816 card's second CPU (oodos#252). OOShell
-  23; the kernel is unchanged.
+  With two CPUs it runs each kernel again in two copies at once, scores the two together and their scaling over one
+  core, and says which CPU each copy ran on (both on one is said plainly); with one OO-AP, one copy uses it and the
+  other runs in software. The whole run is about 30 seconds on one CPU, 70 on two. OOShell 23; the kernel is
+  unchanged.
 - **Two CPUs running programs** (oodos#252, the dual-816 CPU card's K2): with the card's second CPU fitted (in the
   emulator, its CPU 1 switch on), OODOS starts it at boot and two programs run at the same time, one on each CPU. The
   boot says `2 CPUs`, its logo has two plates, and STATUS (and ^T) has a new line, `CPUs:`, the CPUs running (1 on

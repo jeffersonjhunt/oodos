@@ -114,14 +114,24 @@ failing, a fault in OODOS) fails the benchmark rather than scoring well.
 same kernels' times without the card, so they say how much faster the card makes that work, and `BENCH (OO-AP)` is the
 BENCH score with them in place of the two. Without the card the line `float, frame    no OO-AP` says so.
 
-BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
-it would in real use. The whole run takes about 30 seconds on the OO-2; the last line says how long it took, `Run:`.
-A machine with two CPUs will also run the kernels on both at once, two copies of BENCH each on its own work, and say
-how much more the two do: BENCH 1.0 runs on one CPU, and its `2 cores:` line says so.
+**Two cores:** on a machine with two CPUs (the dual-816 CPU card), BENCH then runs each kernel in two copies at once:
+it starts a second copy of itself beside the first, each with its own memory and its own work, and the two start each
+kernel together. A row's score is the work the two did together over their time together, against the same
+reference, so two CPUs that each keep up score 200; its `Scaling` is that over the 1-core score (2.00 is twice the
+work). The last line says which CPU each copy ran on, `Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both
+ran on one CPU is said plainly, `Both copies ran on CPU 0 alone: the 2-core scores are one CPU's`. The OO-AP is held by
+one program at a time, so with two cores the first copy runs `float (OO-AP)` and `frame (OO-AP)` on the card and the
+second in software, as BENCH says; those two rows add the copies' own scores, since their time together is the slower
+copy's. On a machine with one CPU the `2 cores:` line says so.
 
-`-1` runs on one CPU only. `-AP` runs only the kernels that use the OO-AP, on the card. `-K=` runs only the kernels
+BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
+it would in real use. The whole run takes about 30 seconds on one CPU and about 70 with two; the last line says how
+long it took, `Run:`.
+
+`-1` runs on one CPU only (one copy). `-AP` runs only the kernels that use the OO-AP, on the card. `-K=` runs only the kernels
 named, separated by commas, in either case (`-K=int,fix`), with their OO-AP lines too if they are `float` or `frame`;
-the BENCH score is then over those alone. Break stops BENCH.
+the BENCH score is then over those alone. Break stops BENCH, and its second copy with it. (`-W=` is BENCH's own: the
+first copy starts the second with it.)
 
 #### Errors
 
@@ -143,8 +153,8 @@ OODOS 2.16 (OOShell 23)
 SYSTEM:/> BENCH
 BENCH 1.0  OO-2, 1 CPU, OO-AP fitted
 100 is one CPU of the OO-2 revision 5 without the OO-AP
-1 core, on CPU 0
-Kernel             Score      Time
+1 core: one copy
+                   Score      Time
 int                  100      3932 ms
 mem                  100      3924 ms
 sort                 100      3319 ms
@@ -156,8 +166,30 @@ float (OO-AP)       1439       279 ms
 frame (OO-AP)        109      3682 ms
 BENCH score          100
 BENCH (OO-AP)        118
+Ran on CPU 0
 2 cores: this machine has 1 CPU
 Run: 31 s
+```
+
+On the dual-816 card, two CPUs:
+
+```
+SYSTEM:/> BENCH -K=int,str
+BENCH 1.0  OO-2, 2 CPUs, no OO-AP
+100 is one CPU of the OO-2 revision 5 without the OO-AP
+1 core: one copy
+                   Score      Time
+int                   99      3953 ms
+str                   99      4042 ms
+BENCH score           99
+Ran on CPU 0
+2 cores: two copies at once
+                   Score   Scaling
+int                  199      2.00
+str                  199      2.00
+BENCH score          199      2.00
+Copy 1 ran on CPU 0, copy 2 on CPU 1
+Run: 16 s
 ```
 
 <a id="sh-buffer"></a>

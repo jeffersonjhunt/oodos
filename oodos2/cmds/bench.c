@@ -5,12 +5,18 @@
  *   BENCH -1               one core only (the OO-AP's rows too)
  *   BENCH -AP              only the kernels that use the OO-AP: float and frame, on the card
  *   BENCH -K=int,fix       only the kernels named
+ *   BENCH -W=XXXXXX        (BENCH's own) the second copy, the shared page at XXXXXX
  *
  * Each kernel (benchk.c) does a fixed amount of work and checks its own answer against the one known in advance
  * (benchk.h's BK_SUM_*): a wrong answer prints WRONG and no score, however fast it came. Its time is the machine's own
  * clock, TM_MS, so in the emulator a score is what the card would do, whatever the host's speed. A kernel's score is
  * 100 times its reference time (ref_ms, below) over its time now: 100 is one CPU of the OO-2 revision 5 with no OO-AP.
  * The BENCH score is 100 times the kernels' reference times together over their times together.
+ *
+ * With two CPUs (OS_STATUS's cpus), every kernel then runs in two copies at once: a second BENCH started beside this one
+ * (PROC_START, BENCH -W=page), each with its own memory and data, the two told when to start each kernel by a page they
+ * share (struct twin). Each copy says which CPU it ran on (the north bridge's CPUID). With one OO-AP, held by one program
+ * at a time, this copy runs the card's rows on it and the second in software (the owner, 2026-12-27, oodos issue 261).
  *
  * BENCH prints between kernels only, never while one is timed, and leaves the interrupts and the screen as they are,
  * as in real use. */
@@ -38,6 +44,7 @@ static struct bk_mem mem;
 static char line[SH_LINE + 1];         /* the command line, a copy: words are cut out of it */
 static unsigned want_k;                 /* the kernels asked for, a bit each */
 static int only1, only_ap;              /* -1, -AP */
+static const char *twin;                /* -W='s address: this is the second copy (two cores) */
 static volatile unsigned char *apr;     /* the OO-AP's registers, while frame holds it */
 
 /* ---- the OO-AP ---- */
@@ -86,30 +93,38 @@ static void rjust(unsigned long n, unsigned w)
     outu(n);
 }
 
+/* ---- where a copy runs: the north bridge's CPUID (oo2/backplane.inc's NB_CPUID, the dual-816 card's revision 6, no
+ * side effect), read only on a machine whose OODOS brought up two CPUs: with one, it is CPU 0 ---- */
+
+#define NB_CPUID (*(volatile unsigned char *)0xF8D040UL)
+static unsigned cpus = 1;
+static unsigned char seen;              /* the CPUs this copy has run on, a bit each */
+
+static void where(void)
+{
+    seen |= (unsigned char)(cpus > 1u ? 1u << (NB_CPUID & 1u) : 1u);
+}
+
 /* ---- running a kernel ---- */
 
-static uint32_t soft_ms[NK], ap_ms[NK];   /* each kernel's time, 0 if it didn't run (or was WRONG) */
-static unsigned wrong;
+static uint32_t soft_ms[NK], ap_ms[NK];   /* each kernel's time on 1 core, 0 if it didn't run (or was WRONG) */
+static uint32_t soft2[NK];                /* the two copies' time together, likewise */
+static unsigned wrong, wrong2;
 
-/* Kernel k (its OO-AP version if ap): its row, its score or WRONG */
-static void kernel(unsigned k, int ap)
+/* Kernel k's work, on the OO-AP if ap: 1 if its answer is right, 0 if not; its time in *t. *e the error, and 0 back, if
+ * the card couldn't be had. */
+static int work(unsigned k, int ap, uint32_t *t, unsigned *e)
 {
-    uint32_t t0, t, sum, want = ksum[k], score;
-    unsigned e = 0;
+    uint32_t t0, sum, want = ksum[k];
 
-    out(kname[k]);
-    outpad(ap ? " (OO-AP)" : "", 16u - slen(kname[k]));
-    oflush();                           /* (the row's name shown before the work, nothing while it is timed) */
+    *e = 0;
     if (ap && k == K_FLOAT)
-        e = ooap_open();
+        *e = ooap_open();
     else if (ap)
-        e = ap_open(APM_ROUND | APM_SINGLE, &apr);
-    if (e) {
-        out("not run: ");
-        out(err_word(e));
-        outnl();
-        return;
-    }
+        *e = ap_open(APM_ROUND | APM_SINGLE, &apr);
+    if (*e)
+        return 0;
+    where();
     t0 = tm_ms();
     switch (k) {
     case 0: sum = bk_int(); break;
@@ -120,57 +135,300 @@ static void kernel(unsigned k, int ap)
     case K_FLOAT: sum = bk_float(ap ? &ap_float : &bk_soft); break;
     default: sum = bk_frame(&mem, ap ? &ap_frame : &bk_soft); break;
     }
-    t = tm_ms() - t0;
+    *t = tm_ms() - t0;
+    where();
     if (ap && k == K_FLOAT)
         ooap_close();
     else if (ap)
         ap_close();
     if (ap && k == K_FLOAT)
         want = BK_SUM_FLOAT_AP;
-    if (sum != want) {
+    if (!*t)
+        *t = 1;
+    return sum == want;
+}
+
+static void label(unsigned k, int ap)
+{
+    out(kname[k]);
+    outpad(ap ? " (OO-AP)" : "", 16u - slen(kname[k]));
+    oflush();                           /* (the row's name shown before the work, nothing while it is timed) */
+}
+
+static uint32_t score(uint32_t ref, uint32_t ms)
+{
+    return (100UL * ref + ms / 2u) / ms;
+}
+
+static uint32_t score100(uint32_t ref, uint32_t ms)    /* the same in hundredths, for a scaling */
+{
+    return (10000UL * ref + ms / 2u) / ms;
+}
+
+/* Kernel k (its OO-AP version if ap) on one core: its row, its score or WRONG */
+static void kernel(unsigned k, int ap)
+{
+    uint32_t t;
+    unsigned e;
+    int ok;
+
+    label(k, ap);
+    ok = work(k, ap, &t, &e);
+    if (e) {
+        out("not run: ");
+        out(err_word(e));
+        outnl();
+        return;
+    }
+    if (!ok) {
         out("   WRONG");
         outnl();
         wrong++;
         return;
     }
-    if (!t)
-        t = 1;
-    score = (100UL * ref_ms[k] + t / 2u) / t;
-    rjust(score, 8);
+    rjust(score(ref_ms[k], t), 8);
     rjust(t, 10);
     out(" ms");
     outnl();
     (ap ? ap_ms : soft_ms)[k] = t;
 }
 
-/* A total's row: 100 times the reference times of the kernels that ran over their times, the OO-AP's where it ran if
- * ap; none if a kernel was WRONG. Nothing if no kernel of its kind ran. */
-static void total(const char *name, int ap)
+/* A total's row from times[] (1 core's or 2's, n copies), the OO-AP's (ap[]) in place of the software's where there
+ * are any if ap is not 0: 100 times n times the reference times of the kernels that ran over their times; none if a
+ * kernel was WRONG (bad). Nothing if no kernel of its kind ran. Its score, 0 for none. */
+static uint32_t over(const uint32_t *times, const uint32_t *ap, unsigned n, int hundredths)
 {
     uint32_t ref = 0, ms = 0, t;
     unsigned k, any = 0;
 
     for (k = 0; k < NK; k++) {
-        t = ap && ap_ms[k] ? ap_ms[k] : soft_ms[k];
-        if (ap && only_ap && !ap_ms[k])
+        t = ap && ap[k] ? ap[k] : times[k];
+        if (ap && only_ap && !ap[k])
             t = 0;
         if (t) {
             ref += ref_ms[k];
             ms += t;
         }
-        if (ap && ap_ms[k])
+        if (ap && ap[k])
             any = 1;
     }
-    if ((ap && !any) || (!wrong && !ms))
-        return;
+    return (ap && !any) || !ms ? 0 : hundredths ? score100(n * ref, ms) : score(n * ref, ms);
+}
+
+static uint32_t total(const char *name, const uint32_t *times, const uint32_t *ap, unsigned n, unsigned bad)
+{
+    uint32_t s = over(times, ap, n, 0);
+    unsigned k, any = !ap;
+
+    for (k = 0; k < NK && ap; k++)
+        if (ap[k])
+            any = 1;                    /* (the OO-AP's total only where its rows ran) */
+    if (!any || (!bad && !s))
+        return 0;
     outpad(name, 16);
-    if (wrong) {
+    if (bad) {
         out("    none: a kernel's answer was WRONG");
         outnl();
+        return 0;
+    }
+    rjust(s, 8);
+    return s;
+}
+
+/* "   1.95": two over one (each a score in hundredths), in hundredths */
+static void scaling(uint32_t two, uint32_t one)
+{
+    uint32_t h;
+
+    if (!one || !two)
+        return;
+    h = (100UL * two + one / 2u) / one;
+    rjust(h / 100u, 7);
+    outc('.');
+    outu2((unsigned)(h % 100u));
+}
+
+/* ---- two cores: a second copy of BENCH, started beside this one (PROC_START), its own memory and data, doing each
+ * kernel as this copy does it, the two told when to start by a page they share ---- */
+
+struct twin {                           /* the shared page (MAF_SHARED); bytes, each written whole */
+    volatile uint8_t seq;               /* the parent's: a kernel to do, each new one the next number */
+    volatile uint8_t k;                 /*   its kernel */
+    volatile uint8_t quit;              /*   end, at the next seq */
+    volatile uint8_t ready;             /* the second copy's: up, its memory taken */
+    volatile uint8_t done;              /*   the seq it has done */
+    volatile uint8_t ok;                /*   its answer was right */
+    volatile uint8_t seen;              /*   the CPUs it has run on, a bit each */
+    volatile uint8_t t[4];              /*   its own time for the kernel, little-endian */
+};
+static struct twin *tw;
+
+/* The second copy (BENCH -W=address, the page's, in hex: BENCH's own switch, for its first copy to give): it prints
+ * nothing, does each kernel it is told in software, and ends at quit, or when its first copy has ended. */
+static int second(const char *hex)
+{
+    unsigned long a = 0;
+    unsigned id, parent, i, p, e;
+    uint8_t last = 0;
+    uint32_t t;
+
+    for (; *hex; hex++)
+        a = a << 4 | (unsigned)(*hex <= '9' ? *hex - '0' : (*hex | 0x20) - 'a' + 10);
+    tw = (struct twin *)a;
+    proc_self(&id, &parent);
+    tw->ready = 1;
+    for (;;) {
+        while (tw->seq == last) {
+            where();
+            proc_self(&i, &p);
+            if (p != parent)            /* (its first copy has ended: Break) */
+                return 0;
+            proc_yield();
+        }
+        last = tw->seq;
+        if (tw->quit)
+            return 0;
+        tw->ok = (uint8_t)work(tw->k, 0, &t, &e);
+        tw->t[0] = (uint8_t)t;
+        tw->t[1] = (uint8_t)(t >> 8);
+        tw->t[2] = (uint8_t)(t >> 16);
+        tw->t[3] = (uint8_t)(t >> 24);
+        tw->seen = seen;
+        tw->done = last;
+    }
+}
+
+static unsigned twin_id;
+static uint8_t seq;
+
+/* Wait for the second copy to say `done` is seq (ready, for seq 0): 1, or 0 if it has ended */
+static int await(void)
+{
+    unsigned got, code, how;
+
+    while (seq ? tw->done != seq : !tw->ready) {
+        if (proc_wait(twin_id, PWF_NOHANG, &got, &code, &how) != E_BUSY)
+            return 0;
+        proc_yield();
+    }
+    return 1;
+}
+
+/* Kernel k (on the OO-AP in this copy if ap, in software in the other) in both copies at once: its row, the two's
+ * score and its scaling over one core's, or WRONG. 0 if the second copy has ended. The score is the work the two did
+ * together over their time together, against the reference; on the OO-AP, where one copy has the card and the other
+ * not, the two copies' own scores added, since the time together is the slower one's. */
+static int pair(unsigned k, int ap)
+{
+    uint32_t t0, t, one, mine, theirs, sc;
+    unsigned e;
+    int ok;
+
+    label(k, ap);
+    t0 = tm_ms();
+    tw->k = (uint8_t)k;
+    tw->seq = ++seq;
+    ok = work(k, ap, &mine, &e);
+    if (!await())
+        return 0;
+    t = tm_ms() - t0;
+    theirs = tw->t[0] | (unsigned)tw->t[1] << 8 | (uint32_t)tw->t[2] << 16 | (uint32_t)tw->t[3] << 24;
+    if (e) {
+        out("not run: ");
+        out(err_word(e));
+        outnl();
+        return 1;
+    }
+    if (!ok || !tw->ok) {
+        out("   WRONG");
+        outnl();
+        wrong2++;
+        return 1;
+    }
+    one = (ap ? ap_ms : soft_ms)[k];
+    if (!theirs)
+        theirs = 1;
+    sc = ap ? score100(ref_ms[k], mine) + score100(ref_ms[k], theirs) : score100(2u * ref_ms[k], t);
+    rjust((sc + 50u) / 100u, 8);
+    if (one)
+        scaling(sc, score100(ref_ms[k], one));
+    outnl();
+    if (!ap)
+        soft2[k] = t;
+    return 1;
+}
+
+static void cpu_names(uint8_t m)
+{
+    out(m == 3u ? "CPUs 0 and 1" : m == 2u ? "CPU 1" : "CPU 0");
+}
+
+static char path[SH_PATH], args[16];
+
+static void two(int card)
+{
+    unsigned e, n, k, got, code, how;
+    unsigned long a;
+    uint32_t s1, s2;
+    void *page;
+    int up = 1;
+
+    if ((e = proc_path(0, path, sizeof path, &n)) || (e = mem_alloc(1, MAF_SHARED, 0, &page))) {
+        say_err("BENCH", "2 cores", e);
         return;
     }
-    rjust((100UL * ref + ms / 2u) / ms, 8);
+    tw = (struct twin *)page;
+    memset(page, 0, sizeof *tw);
+    a = (unsigned long)page;
+    scpy(args, "-W=", sizeof args);
+    for (n = 0; n < 6u; n++)
+        args[3u + n] = "0123456789ABCDEF"[(unsigned)(a >> (20u - 4u * n)) & 15u];
+    args[9] = 0;
+    seen = 0;
+    if ((e = proc_start(path, args, &twin_id)) || !await()) {
+        say_err("BENCH", "its second copy", e ? e : E_IO);
+        return;
+    }
+    out("2 cores: two copies at once");
     outnl();
+    out("                   Score   Scaling");
+    outnl();
+    if (!only_ap)
+        for (k = 0; k < NK && up; k++)
+            if (want_k & 1u << k)
+                up = pair(k, 0);
+    if (up && card && (want_k & (1u << K_FLOAT | 1u << K_FRAME))) {
+        out("(OO-AP): the first copy on the card, the second in software");
+        outnl();
+        for (k = K_FLOAT; k <= K_FRAME && up; k++)
+            if (want_k & 1u << k)
+                up = pair(k, 1);
+    }
+    if (!up) {
+        say_err("BENCH", "its second copy", E_BREAK);
+        return;
+    }
+    tw->quit = 1;
+    tw->seq = ++seq;
+    proc_wait(twin_id, 0, &got, &code, &how);
+    if (!only_ap && total("BENCH score", soft2, 0, 2, wrong2)) {
+        s1 = wrong ? 0 : over(soft_ms, 0, 1, 1);
+        s2 = over(soft2, 0, 2, 1);
+        scaling(s2, s1);
+        outnl();
+    }
+
+    out("Copy 1 ran on ");
+    cpu_names(seen);
+    out(", copy 2 on ");
+    cpu_names(tw->seen);
+    outnl();
+    if (seen == tw->seen && seen != 3u) {
+        out("Both copies ran on ");
+        cpu_names(seen);
+        out(" alone: the 2-core scores are one CPU's");
+        outnl();
+    }
 }
 
 /* ---- the command line ---- */
@@ -210,6 +468,8 @@ static int options(void)
             only1 = 1;
         else if (same(w, "-AP"))
             only_ap = 1;
+        else if (w[0] == '-' && (w[1] == 'W' || w[1] == 'w') && w[2] == '=' && w[3])
+            twin = w + 3;
         else if ((w[0] == '-' && (w[1] == 'K' || w[1] == 'k') && w[2] == '=')) {
             if (!kernels(w + 3))
                 return 0;
@@ -247,7 +507,7 @@ static struct ap_info ai;
 
 int main(void)
 {
-    unsigned k, e, cpus = 1;
+    unsigned k, e;
     int card;
     uint32_t start;
 
@@ -261,12 +521,15 @@ int main(void)
     ai.len = sizeof ai;
     card = !ap_info(&ai) && (ai.flags & APF_CARD);
     if ((e = memory()) != 0) {
-        say_err("BENCH", 0, e);
+        if (!twin)
+            say_err("BENCH", 0, e);
         oflush();
         return 0;
     }
     ap_frame = bk_soft;
     ap_frame.fxmul = ap_fxmul;
+    if (twin)
+        return second(twin);
 
     start = tm_ms();
     out("BENCH " BENCH_VERSION "  OO-2, ");
@@ -276,9 +539,9 @@ int main(void)
     outnl();
     out("100 is one CPU of the OO-2 revision 5 without the OO-AP");
     outnl();
-    out("1 core, on CPU 0");
+    out("1 core: one copy");
     outnl();
-    out("Kernel             Score      Time");
+    out("                   Score      Time");
     outnl();
     if (!only_ap)
         for (k = 0; k < NK; k++)
@@ -293,13 +556,21 @@ int main(void)
                 if (want_k & 1u << k)
                     kernel(k, 1);
     }
-    if (!only_ap)
-        total("BENCH score", 0);
-    total("BENCH (OO-AP)", 1);
-    (void)only1;                        /* (one core is all BENCH 1.0 runs until the 2-core mode: oodos issue 252) */
-    out("2 cores: ");
-    out(cpus < 2u ? "this machine has 1 CPU" : "not in BENCH " BENCH_VERSION " yet");
+    if (!only_ap && total("BENCH score", soft_ms, 0, 1, wrong))
+        outnl();
+    if (total("BENCH (OO-AP)", soft_ms, ap_ms, 1, wrong))
+        outnl();
+    out("Ran on ");
+    cpu_names(seen);
     outnl();
+    if (cpus < 2u) {
+        out("2 cores: this machine has 1 CPU");
+        outnl();
+    } else if (only1) {
+        out("2 cores: not run (-1)");
+        outnl();
+    } else
+        two(card);
     out("Run: ");
     outu((tm_ms() - start + 500u) / 1000u);
     out(" s");

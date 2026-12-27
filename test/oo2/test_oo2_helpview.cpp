@@ -329,7 +329,7 @@ TEST(help_alone_opens_the_index_two_panes_the_books_and_the_chosen_ones_pages)
     CHECK(m.attr(24, 31, cmds, HEAD));
     const unsigned dir = m.find(" DIR ", cmds);
     CHECK(m.attr(m.col(dir, " DIR ") + 1, m.col(dir, " DIR ") + 3, dir, LINK));
-    CHECK(m.row_has(cmds + 1, "BUFFER", 5000, 25));
+    CHECK(m.row_has(cmds + 1, "BENCH", 5000, 25));
     m.find("Made from the User's Guide, chapters 1-4.", cmds);
     // A title longer than its column, cut with "..." at the column's edge, clear of the frame.
     const unsigned add = m.find("Adding commands and vol...");
@@ -502,7 +502,7 @@ TEST(the_systems_contents_lists_the_topics_as_links_and_the_commands_as_names_on
     const unsigned cmds = m.find("Commands (HELP name shows one)", c3 + 1);
     CHECK(m.row_has(cmds, "Commands (HELP name shows one)", 5000, 1));
     CHECK(m.attr(1, 30, cmds, HEAD));
-    CHECK(m.row_has(cmds + 1, "BUFFER", 5000, 3));
+    CHECK(m.row_has(cmds + 1, "BENCH", 5000, 3));
     CHECK(m.attr(1, 78, cmds + 1, PAGE));
     const unsigned dir = m.find(" DIR ", cmds);
     CHECK(m.attr(1, 78, dir, PAGE));

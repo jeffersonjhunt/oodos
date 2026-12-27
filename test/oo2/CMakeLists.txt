@@ -979,11 +979,6 @@ oo2_progtest(oo2_redir)
 get_filename_component(OO2_KITS "${OO2_KIT}" DIRECTORY)
 set(OO2_KIT_15 "${OO2_KITS}/0.15" CACHE PATH "the OO-2 kit with the video card's firmware 1.1 (ooe-6502's oo2/0.15)")
 oo2_progtest(oo2_video OODOS_FONT="${KERNEL_BUILD}/console.fnt" OODOS_OO2_KIT_15="${OO2_KIT_15}")
-
-# (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
-# commands are every card's): every kernel run and checked, an answer altered in memory WRONG, the OO-AP's rows with the
-# card and without it.
-oo2_progtest(oo2_bench OODOS_OO2_KIT_15="${OO2_KIT_15}" OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
 # (OODOS 2.9) test_oo2_font: the font manager, group $05, by FNTT.816 and FONT on progcard.img; the fonts' PSF2 files
 # for their glyphs on the card.
 oo2_progtest(oo2_font OODOS_FONTS_BUILD="${FONTS_BUILD}")
@@ -1030,6 +1025,12 @@ add_dependencies(test_oo2_sixel oo2_logoapps)
 set(OO2_KIT_16 "${OO2_KITS}/0.16" CACHE PATH "the OO-2 kit with the dual-816 CPU card (ooe-6502's oo2/0.16)")
 oo2_progtest(oo2_smp OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img")
 add_dependencies(test_oo2_smp oo2_logoapps)
+
+# (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
+# commands are every card's): every kernel run and checked, an answer altered in memory WRONG, the OO-AP's rows with the
+# card and without it; and its two copies on kit oo2/0.16 (OO2_KIT_16) with CPU 1 on.
+oo2_progtest(oo2_bench OODOS_OO2_KIT_15="${OO2_KIT_15}" OODOS_OO2_KIT_16="${OO2_KIT_16}"
+             OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
 
 # (OODOS 2.14, oodos issue 179) test_oo2_view: VIEW on terminal 0, view/mkview.py's pictures on viewcard.img, each
 # checked on the card's frames against its NAME.REF; and on COM1, to a far end (vt_model.h) with sixel or without.

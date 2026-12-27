@@ -1,8 +1,8 @@
 /**
  * @file test_oo2_bench.cpp
  * @brief (OODOS 2.16, oodos issue 261) BENCH, the benchmark: every kernel runs and passes its own check on kit
- * oo2/0.15, BENCH 1.0's reference; an answer altered in memory is WRONG, with no score; and the OO-AP's rows with the
- * card fitted, "no OO-AP" without it.
+ * oo2/0.15, BENCH 1.0's reference; an answer altered in memory is WRONG, with no score; the OO-AP's rows with the
+ * card fitted, "no OO-AP" without it; and on kit oo2/0.16 with CPU 1 on, its two copies on CPUs 0 and 1.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Booted to the shell on apcard.img (every test card carries the commands, BENCH among them), BENCH typed on COM1.
@@ -23,19 +23,22 @@ namespace
 {
     const std::string APCARD = OODOS_APCARD;
     const std::string KIT_15 = OODOS_OO2_KIT_15;
+    const std::string KIT_16 = OODOS_OO2_KIT_16;
     const char *const KERNELS[] = {"int", "mem", "sort", "str", "fix", "float", "frame"};
     // BENCH's whole run is about 30 s of the machine's time on the reference; a limit well past it, never a pass.
     constexpr unsigned RUN_MS = 300000;
 
-    /// Kit oo2/0.15 with apcard.img in its slot, the OO-AP fitted if `ap`, at the shell's prompt on COM1.
+    /// `kit` (oo2/0.15, or 0.16 with CPU 1's switch `cpu1`) with apcard.img in its slot, the OO-AP fitted if `ap`,
+    /// at the shell's prompt on COM1.
     struct Bench : Boot
     {
-        explicit Bench(bool ap) : Boot(card_media(APCARD), KIT_15)
+        explicit Bench(bool ap, const std::string &kit = KIT_15, bool cpu1 = false)
+            : Boot(card_media(APCARD), kit, cpu1)
         {
             if (ap)
             {
                 rig.set_ooap(true);
-                if (!rig.load_kit(KIT_15) || !rig.insert_sd(card_media(APCARD)) || !rig.add_labels(LABELS))
+                if (!rig.load_kit(kit) || !rig.insert_sd(card_media(APCARD)) || !rig.add_labels(LABELS))
                 {
                     std::printf("  %s\n", rig.error().c_str());
                     REQUIRE(false);
@@ -157,6 +160,30 @@ TEST(bench_ooap)
         CHECK(o.find("(OO-AP) ") == std::string::npos);
         CHECK(o.find("WRONG") == std::string::npos);
     }
+}
+
+TEST(bench_two_cores)
+{
+    Bench m(false, KIT_16, true);
+    const std::string o = m.run("BENCH -K=int,str");
+    CHECK(o.find("OO-2, 2 CPUs,") != std::string::npos);
+    CHECK(o.find("WRONG") == std::string::npos);
+    const size_t two = o.find("\r\n2 cores: two copies at once\r\n");
+    REQUIRE(two != std::string::npos);
+    const std::string t = o.substr(two);
+    for (const char *k : {"int", "str"})
+    {
+        std::string r;
+        unsigned score = 0, whole = 0, part = 0;
+        CHECK(row(t, std::string(k) + " ", r) && std::sscanf(r.c_str(), " %u %u.%u", &score, &whole, &part) == 3);
+    }
+    CHECK(total(t, "BENCH score"));
+    // Where each copy ran: between them, CPU 0 and CPU 1, and not both on one.
+    std::string where;
+    REQUIRE(row(t, "Copy 1 ran on ", where));
+    CHECK(where.find('0') != std::string::npos);
+    CHECK(where.find('1') != std::string::npos);
+    CHECK(t.find("Both copies ran on") == std::string::npos);
 }
 
 int main()

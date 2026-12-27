@@ -354,7 +354,8 @@ has one without `PATH`.
 **The shell's `BENCH`, from 2.16** (an addition: oodos#261, the plan the owner agreed on 2026-12-27, the oocs wiki's
 "OODOS BENCH (benchmark command)"). Added: [`BENCH`](oodos2-users-guide/03-commands.md#sh-bench) (OOShell 23), a
 program in `SYSTEM:/System/Commands` that runs seven kernels, checks each one's answer and scores each against one CPU
-of the OO-2 revision 5 as 100, with its switches `-1`, `-AP` and `-K=`. Its kernels, their answers and their reference
+of the OO-2 revision 5 as 100, and with two CPUs in two copies at once, with its switches `-1`, `-AP` and `-K=` (and
+`-W=`, its own, by which its first copy starts its second). Its kernels, their answers and their reference
 times are BENCH's own, versioned with it (BENCH 1.0): a change to them is a new BENCH version, not a change to the
 shell. **What stays:** every other command, its forms and its output; no system call is added.
 
