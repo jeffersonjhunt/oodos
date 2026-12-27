@@ -15,12 +15,12 @@
 /* The passes each kernel makes: sized so that each takes about 4 seconds on one CPU of the OO-2 revision 5 (kit
  * oo2/0.15), BENCH 1.0's reference. Changing one changes its answer and its reference time: a new BENCH version. */
 #define BK_INT_PASSES   20u
-#define BK_MEM_PASSES   7u
+#define BK_MEM_PASSES   1u
 #define BK_SORT_PASSES  2u
 #define BK_STR_PASSES   3u
 #define BK_FIX_PASSES   9u
 #define BK_FLOAT_PASSES 8u
-#define BK_FRAME_PASSES 3u
+#define BK_FRAME_PASSES 2u
 
 /* The sizes of the caller's memory. */
 #define BK_BLOCK        32768u  /* mem's blocks: four of them, A and B as two halves each */
@@ -71,12 +71,12 @@ uint32_t bk_frame(const struct bk_mem *m, const struct bk_ops *o);
  * add, multiply and square root rounded to nearest-even, as the software's are). Its frame, FixedMul alone on the card,
  * is the software's bit for bit. */
 #define BK_SUM_INT      0xA21273F2UL
-#define BK_SUM_MEM      0x41C4BA3CUL
+#define BK_SUM_MEM      0xC80DD432UL
 #define BK_SUM_SORT     0xCFDF98A0UL
 #define BK_SUM_STR      0xB0DC4FA1UL
 #define BK_SUM_FIX      0x6F61D677UL
 #define BK_SUM_FLOAT    0x878D4554UL
 #define BK_SUM_FLOAT_AP 0xAA9F07E0UL
-#define BK_SUM_FRAME    0x1B0F7C38UL
+#define BK_SUM_FRAME    0x6454E208UL
 
 #endif

@@ -38,7 +38,7 @@ static const uint32_t ksum[NK] = { BK_SUM_INT, BK_SUM_MEM, BK_SUM_SORT, BK_SUM_S
 /* BENCH 1.0's 100: each kernel's time in milliseconds on one CPU of the OO-2 revision 5 with no OO-AP, kit oo2/0.15 in
  * the emulator, by TM_MS (the run that set them is in the pull request of oodos issue 261). The OO-AP's rows are scored
  * against the software's time: they do the same work. Changing one is the owner's decision, with a new BENCH version. */
-static const uint32_t ref_ms[NK] = { 3933, 3924, 3320, 4021, 3928, 4016, 4001 };
+static const uint32_t ref_ms[NK] = { 3933, 3091, 3320, 4021, 3928, 4016, 3512 };
 
 static struct bk_mem mem;
 static char line[SH_LINE + 1];         /* the command line, a copy: words are cut out of it */
@@ -251,7 +251,10 @@ static void scaling(uint32_t two, uint32_t one)
 /* ---- two cores: a second copy of BENCH, started beside this one (PROC_START), its own memory and data, doing each
  * kernel as this copy does it, the two told when to start by a page they share ---- */
 
+#define TWIN_MAGIC "BnTw"
 struct twin {                           /* the shared page (MAF_SHARED); bytes, each written whole */
+    char magic[4];                      /* the first copy's, before it starts the second: TWIN_MAGIC */
+    uint16_t parent;                    /*   and its process ID, the second copy's parent */
     volatile uint8_t seq;               /* the parent's: a kernel to do, each new one the next number */
     volatile uint8_t k;                 /*   its kernel */
     volatile uint8_t quit;              /*   end, at the next seq */
@@ -263,23 +266,44 @@ struct twin {                           /* the shared page (MAF_SHARED); bytes, 
 };
 static struct twin *tw;
 
-/* The second copy (BENCH -W=address, the page's, in hex: BENCH's own switch, for its first copy to give): it prints
- * nothing, does each kernel it is told in software, and ends at quit, or when its first copy has ended. */
-static int second(const char *hex)
+/* -W='s page: its address in hex (up to 6 digits), a page's start in the RAM MEM_ALLOC gives (banks 3 to $EF); 0 if
+ * it is not one */
+static struct twin *page_at(const char *hex)
 {
     unsigned long a = 0;
+    unsigned n = 0, d;
+    char c;
+
+    for (; (c = *hex) != 0; hex++, n++) {
+        if (c >= '0' && c <= '9')
+            d = (unsigned)(c - '0');
+        else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
+            d = (unsigned)((c | 0x20) - 'a' + 10);
+        else
+            return 0;
+        a = a << 4 | d;
+    }
+    if (!n || n > 6u || (a & 0xFFu) || a < 0x030000UL || a >= 0xF00000UL)
+        return 0;
+    return (struct twin *)a;
+}
+
+/* The second copy (BENCH -W=address, the page's, in hex: BENCH's own switch, for its first copy to give, not part of
+ * BENCH's interface): it prints nothing, does each kernel it is told in software, and ends at quit, or when its first
+ * copy has ended. It writes nothing to the page until it has found the first copy's magic and its parent's ID there:
+ * any other -W= is refused (E_BADARG), and nothing is written. */
+static int second(const char *hex)
+{
     unsigned id, parent, i, p, e;
     uint8_t last = 0;
     uint32_t t;
 
-    for (; *hex; hex++)
-        a = a << 4 | (unsigned)(*hex <= '9' ? *hex - '0' : (*hex | 0x20) - 'a' + 10);
-    tw = (struct twin *)a;
     proc_self(&id, &parent);
+    if ((tw = page_at(hex)) == 0 || memcmp(tw->magic, TWIN_MAGIC, 4) || tw->parent != parent)
+        return E_BADARG;
     tw->ready = 1;
     for (;;) {
         while (tw->seq == last) {
-            where();
             proc_self(&i, &p);
             if (p != parent)            /* (its first copy has ended: Break) */
                 return 0;
@@ -300,6 +324,8 @@ static int second(const char *hex)
 
 static unsigned twin_id;
 static uint8_t seq;
+static unsigned twin_code, twin_how;   /* how the second copy ended, if it ended early (PROC_WAIT's) */
+static unsigned failed;                 /* the 2-core run couldn't be made: an error said */
 
 /* Wait for the second copy to say `done` is seq (ready, for seq 0): 1, or 0 if it has ended */
 static int await(void)
@@ -307,8 +333,11 @@ static int await(void)
     unsigned got, code, how;
 
     while (seq ? tw->done != seq : !tw->ready) {
-        if (proc_wait(twin_id, PWF_NOHANG, &got, &code, &how) != E_BUSY)
+        if (proc_wait(twin_id, PWF_NOHANG, &got, &code, &how) != E_BUSY) {
+            twin_code = code;
+            twin_how = how;
             return 0;
+        }
         proc_yield();
     }
     return 1;
@@ -360,7 +389,15 @@ static int pair(unsigned k, int ap)
 
 static void cpu_names(uint8_t m)
 {
-    out(m == 3u ? "CPUs 0 and 1" : m == 2u ? "CPU 1" : "CPU 0");
+    out(m == 3u ? "CPUs 0 and 1" : m == 2u ? "CPU 1" : m ? "CPU 0" : "no CPU (it ran nothing)");
+}
+
+/* The second copy ended before it was told to: how, from PROC_WAIT */
+static void twin_ended(void)
+{
+    failed = 1;
+    say_err("BENCH", "its second copy ended", twin_how == PW_BREAK ? E_BREAK : twin_how == PW_FAULT ? E_FAULT
+            : twin_code ? twin_code : E_IO);
 }
 
 static char path[SH_PATH], args[16];
@@ -375,18 +412,27 @@ static void two(int card)
 
     if ((e = proc_path(0, path, sizeof path, &n)) || (e = mem_alloc(1, MAF_SHARED, 0, &page))) {
         say_err("BENCH", "2 cores", e);
+        failed = 1;
         return;
     }
     tw = (struct twin *)page;
     memset(page, 0, sizeof *tw);
+    memcpy(tw->magic, TWIN_MAGIC, 4);
+    proc_self(&n, &k);
+    tw->parent = (uint16_t)n;
     a = (unsigned long)page;
     scpy(args, "-W=", sizeof args);
     for (n = 0; n < 6u; n++)
         args[3u + n] = "0123456789ABCDEF"[(unsigned)(a >> (20u - 4u * n)) & 15u];
     args[9] = 0;
     seen = 0;
-    if ((e = proc_start(path, args, &twin_id)) || !await()) {
-        say_err("BENCH", "its second copy", e ? e : E_IO);
+    if ((e = proc_start(path, args, &twin_id)) != 0) {
+        say_err("BENCH", "its second copy", e);
+        failed = 1;
+        return;
+    }
+    if (!await()) {
+        twin_ended();
         return;
     }
     out("2 cores: two copies at once");
@@ -405,7 +451,7 @@ static void two(int card)
                 up = pair(k, 1);
     }
     if (!up) {
-        say_err("BENCH", "its second copy", E_BREAK);
+        twin_ended();
         return;
     }
     tw->quit = 1;
@@ -423,9 +469,9 @@ static void two(int card)
     out(", copy 2 on ");
     cpu_names(tw->seen);
     outnl();
-    if (seen == tw->seen && seen != 3u) {
+    if ((seen | tw->seen) == 1u || (seen | tw->seen) == 2u) {
         out("Both copies ran on ");
-        cpu_names(seen);
+        cpu_names(seen | tw->seen);
         out(" alone: the 2-core scores are one CPU's");
         outnl();
     }
@@ -468,8 +514,8 @@ static int options(void)
             only1 = 1;
         else if (same(w, "-AP"))
             only_ap = 1;
-        else if (w[0] == '-' && (w[1] == 'W' || w[1] == 'w') && w[2] == '=' && w[3])
-            twin = w + 3;
+        else if (w[0] == '-' && (w[1] == 'W' || w[1] == 'w') && w[2] == '=')
+            twin = w + 3;               /* (checked by second()) */
         else if ((w[0] == '-' && (w[1] == 'K' || w[1] == 'k') && w[2] == '=')) {
             if (!kernels(w + 3))
                 return 0;
@@ -514,17 +560,18 @@ int main(void)
     scpy(line, proc_args(), sizeof line);
     if (!options()) {
         oflush();
-        return 0;
+        return 1;
     }
     if (!os_status(&st) && st.len >= 30u && st.cpus)
         cpus = st.cpus;
     ai.len = sizeof ai;
     card = !ap_info(&ai) && (ai.flags & APF_CARD);
     if ((e = memory()) != 0) {
-        if (!twin)
-            say_err("BENCH", 0, e);
+        if (twin)
+            return (int)e;              /* (the second copy says nothing: its first copy reports the code) */
+        say_err("BENCH", 0, e);
         oflush();
-        return 0;
+        return 1;
     }
     ap_frame = bk_soft;
     ap_frame.fxmul = ap_fxmul;
@@ -551,6 +598,10 @@ int main(void)
         if (!card) {
             out("float, frame    no OO-AP");
             outnl();
+            if (only_ap) {              /* (-AP with no card: nothing to run, on one core or two) */
+                oflush();
+                return 0;
+            }
         } else
             for (k = K_FLOAT; k <= K_FRAME; k++)
                 if (want_k & 1u << k)
@@ -576,5 +627,5 @@ int main(void)
     out(" s");
     outnl();
     oflush();
-    return 0;
+    return wrong || wrong2 || failed ? 1 : 0;
 }

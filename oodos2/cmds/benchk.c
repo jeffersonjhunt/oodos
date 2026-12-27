@@ -152,13 +152,25 @@ uint32_t bk_int(void)
 
 /* ---- mem: fills and copies of 4 KB to 32 KB, over two 64 KB areas (A and B, two blocks each) ---- */
 
-static uint32_t sample(uint32_t sum, const uint8_t *p)
+/* Every byte of n (even) folded in, a 16-bit word at a time (little-endian, as the 65816 and the host read it) by two
+ * running 16-bit sums (Fletcher's, without the modulus): the first the words', the second the first's after each word,
+ * so a byte wrong, missing or in the wrong place changes it. The memory is the caller's, read as words: the host's
+ * (tools/bench_sums.c) is uint16_t arrays for it. */
+static uint32_t every(uint32_t sum, const uint8_t *p, unsigned n)
 {
-    unsigned j;
+    const uint16_t *w = (const uint16_t *)(const void *)p;
+    uint16_t s1 = 0, s2 = 0;
 
-    for (j = 0; j < BK_BLOCK; j += 251u)
-        sum = fold(sum, p[j]);
-    return sum;
+    for (n /= 2u; n; n--) {
+        s1 += *w++;
+        s2 += s1;
+    }
+    return fold(sum, (uint32_t)s2 << 16 | s1);
+}
+
+static uint32_t block(uint32_t sum, const uint8_t *p)
+{
+    return every(sum, p, BK_BLOCK);
 }
 
 uint32_t bk_mem(const struct bk_mem *m)
@@ -182,7 +194,7 @@ uint32_t bk_mem(const struct bk_mem *m)
             memcpy(m->a0, m->b0 + 4096u, 16384u);
             memcpy(m->a1, m->b1, BK_BLOCK);
             memset(m->b1 + 1024u * r, (uint8_t)(v + 1u), 8192u);
-            sum = sample(sample(sample(sample(sum, m->a0), m->a1), m->b0), m->b1);
+            sum = block(block(block(block(sum, m->a0), m->a1), m->b0), m->b1);
         }
     return sum;
 }
@@ -674,8 +686,7 @@ uint32_t bk_frame(const struct bk_mem *m, const struct bk_ops *o)
             for (y = 100u - (unsigned)spans[i].h; y <= 100u + (unsigned)spans[i].h; y++)
                 memset(fb + y * BK_FB_W + (unsigned)spans[i].x0, (uint8_t)(spans[i].colour + (y & 3u)),
                        (unsigned)(spans[i].x1 - spans[i].x0) + 1u);
-        for (i = 0; i < BK_FB_W * BK_FB_H; i += 97u)
-            sum = fold(sum, fb[i]);
+        sum = every(sum, fb, BK_FB_W * BK_FB_H);
         sum = fold(sum, n);
     }
     return sum;

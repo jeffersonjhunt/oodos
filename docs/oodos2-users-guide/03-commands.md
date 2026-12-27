@@ -100,7 +100,8 @@ one's answer. Each stands for a kind of work programs on the OO-2 do:
 | `frame` | a game's frame: walls turned in fixed point, their spans sorted by depth and drawn into a bitmap | a whole game frame |
 
 In BENCH 1.0 `mem` is the CPU's alone: it has no DMA half, since OODOS has no DMA call that copies a program's memory
-to its own memory (the video card's DMA needs the display held).
+to its own memory (the video card's DMA needs the display held). Its check reads every byte it filled and copied, so
+reading memory is part of its time.
 
 A line for each kernel says its score and its time. **The score is 100 for one CPU of the OO-2 revision 5 without the
 OO-AP**: twice as fast is 200, 5% slower is 95. It is the kernel's time on that machine over its time now, so a
@@ -110,7 +111,9 @@ Then the **BENCH score**: the kernels' times on that machine together over their
 
 **Every kernel checks its answer** against the one known in advance. A wrong answer shows `WRONG` in place of the
 score, and then there is no BENCH score (`none: a kernel's answer was WRONG`): a machine that is fast but wrong (a part
-failing, a fault in OODOS) fails the benchmark rather than scoring well.
+failing, a fault in OODOS) fails the benchmark rather than scoring well. `mem` and `frame` check every byte of their
+memory and their bitmap, not a sample. BENCH's exit code is then 1 (the shell says `BENCH: exit code 1`), so a script
+can tell.
 
 **The OO-AP:** with the math card fitted, `float` and `frame` run again on it, as `float (OO-AP)` and `frame (OO-AP)`:
 `float` with its arithmetic on the card, `frame` with its fixed-point multiplies there. Their scores are against the
@@ -139,8 +142,10 @@ first copy starts the second with it.)
 #### Errors
 
 `BENCH: word? (BENCH, BENCH -1, BENCH -AP or BENCH -K=kernel,...)` (a word it doesn't take); `BENCH: name: no such kernel
-(int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work). A kernel on
-the OO-AP whose card is held by another program shows `not run: in use` in place of its score.
+(int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work, and its
+second copy as much again); `BENCH: its second copy ended: why` (the second copy of a 2-core run ended before it was
+done, and how). Each of these, and a `WRONG`, gives exit code 1. A kernel on the OO-AP whose card is held by another
+program shows `not run: in use` in place of its score. `BENCH -AP` with no OO-AP says so and stops.
 
 #### Since
 
@@ -158,20 +163,20 @@ BENCH 1.0  OO-2, 1 CPU, OO-AP fitted
 100 is one CPU of the OO-2 revision 5 without the OO-AP
 1 core: one copy
                    Score      Time
-int                  100      3932 ms
-mem                  100      3924 ms
+int                  100      3933 ms
+mem                  100      3091 ms
 sort                 100      3319 ms
 str                  100      4021 ms
 fix                  100      3929 ms
 float                100      4016 ms
-frame                100      4001 ms
+frame                100      3513 ms
 float (OO-AP)       1439       279 ms
-frame (OO-AP)        109      3682 ms
+frame (OO-AP)        109      3234 ms
 BENCH score          100
 BENCH (OO-AP)        118
 Ran on CPU 0
 2 cores: this machine has 1 CPU
-Run: 31 s
+Run: 29 s
 ```
 
 On the dual-816 card, two CPUs:

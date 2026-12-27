@@ -36,10 +36,11 @@ static const struct bk_ops host = { h_add, h_sub, h_mul, h_sqrt, h_sin, h_from, 
 
 int main(void)
 {
-    static uint8_t a0[BK_BLOCK], a1[BK_BLOCK], b0[BK_BLOCK], b1[BK_BLOCK], fb[BK_FB_W * BK_FB_H];
+    /* (uint16_t, for mem's and frame's sums read them as words; the kernels write them as bytes) */
+    static uint16_t a0[BK_BLOCK / 2], a1[BK_BLOCK / 2], b0[BK_BLOCK / 2], b1[BK_BLOCK / 2], fb[BK_FB_W * BK_FB_H / 2];
     static struct bk_rec recs[BK_RECS];
     static char text[BK_TEXT];
-    struct bk_mem m = { a0, a1, b0, b1, recs, text, fb };
+    struct bk_mem m = { (uint8_t *)a0, (uint8_t *)a1, (uint8_t *)b0, (uint8_t *)b1, recs, text, (uint8_t *)fb };
 
     printf("#define BK_SUM_INT      0x%08lXUL\n", (unsigned long)bk_int());
     printf("#define BK_SUM_MEM      0x%08lXUL\n", (unsigned long)bk_mem(&m));

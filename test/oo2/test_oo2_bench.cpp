@@ -141,6 +141,8 @@ TEST(bench_catches_a_wrong_answer)
     REQUIRE(row(m.out, "BENCH score", r));
     CHECK(r.find("none") != std::string::npos);
     CHECK(!total(m.out, "BENCH score"));
+    // And its exit code says so, for a script: the shell's line for it.
+    CHECK(m.out.find("\r\nBENCH: exit code 1\r\n") != std::string::npos);
 }
 
 TEST(bench_ooap)
@@ -178,11 +180,9 @@ TEST(bench_two_cores)
         CHECK(row(t, std::string(k) + " ", r) && std::sscanf(r.c_str(), " %u %u.%u", &score, &whole, &part) == 3);
     }
     CHECK(total(t, "BENCH score"));
-    // Where each copy ran: between them, CPU 0 and CPU 1, and not both on one.
-    std::string where;
-    REQUIRE(row(t, "Copy 1 ran on ", where));
-    CHECK(where.find('0') != std::string::npos);
-    CHECK(where.find('1') != std::string::npos);
+    // Where each copy's work ran: one on CPU 0, the other on CPU 1, the whole line.
+    CHECK(t.find("\r\nCopy 1 ran on CPU 0, copy 2 on CPU 1\r\n") != std::string::npos ||
+          t.find("\r\nCopy 1 ran on CPU 1, copy 2 on CPU 0\r\n") != std::string::npos);
     CHECK(t.find("Both copies ran on") == std::string::npos);
 }
 
