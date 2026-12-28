@@ -49,6 +49,7 @@ TABLE = {
     "fs_attr": ("ATB", "ATB_SIZE", {}),
     "proc_run": ("PRB", "PRB_SIZE", {}),
     "proc_wait": ("PWB", "PWB_SIZE", {"code": "PWB_EXIT"}),
+    "th_start": ("THB", "THB_SIZE", {}),
     "proc_entry": ("PLE", "PLE_SIZE", {}),
     "proc_list": ("PLB", "PLB_ENTRY+PLE_SIZE", {"e": "PLB_ENTRY"}),         # (one entry declared)
     "proc_stdio": ("SIB", "SIB_SIZE", {}),

@@ -126,6 +126,8 @@ proc_init:
         sta     k_procs + PR_STKSZ
         lda     #PR_SIZE
         sta     k_procs + PR_LEN
+        lda     #.loword(k_procs)      ; ((2.17) its own leader)
+        sta     k_procs + PR_LEAD
         lda     #OS_DP
         sta     k_procs + PR_DP
         lda     #.loword(k_main)       ; (P2) its thread's start

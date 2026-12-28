@@ -78,6 +78,11 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned proc_envget(const char *name, char *buf, unsigned cap, unsigned *len)` | [`$0410 PROC_ENVGET`](03-function-reference.md#os-0410) | 0, and the value's length, or the error (OODOS 2.14) |
 | `unsigned proc_envset(const char *name, const char *value)` | [`$0411 PROC_ENVSET`](03-function-reference.md#os-0411) | 0, or the error; `value` 0 removes the variable (OODOS 2.14) |
 | `unsigned proc_envlist(char *buf, unsigned cap, unsigned *len)` | [`$0412 PROC_ENVLIST`](03-function-reference.md#os-0412) | 0, and the length, the final 0 not counted, or the error (OODOS 2.14) |
+| `unsigned th_start(unsigned (*fn)(void *), void *arg, unsigned stack, unsigned *id)` | [`$0413 TH_START`](03-function-reference.md#os-0413) | 0 and the thread's ID (`id` may be 0); `stack` 0 for 1 KB (OODOS 2.17) |
+| `unsigned th_startb(struct th_start *b, unsigned *id)` | [`$0413 TH_START`](03-function-reference.md#os-0413) | the same by its block, `b->len` set for you, the flags, entry, argument and sizes set first (OODOS 2.17) |
+| `void th_exit(unsigned code)` | [`$0414 TH_EXIT`](03-function-reference.md#os-0414) | never back from a thread; from the main thread it returns (OODOS 2.17) |
+| `unsigned th_join(unsigned id, unsigned flags, unsigned *code)` | [`$0415 TH_JOIN`](03-function-reference.md#os-0415) | 0 and its exit code, or the error; `id` 0 (the main thread only) until no other thread is alive; `flags` `TJF_NOHANG`, `TJF_DETACH` or 0 (OODOS 2.17) |
+| `unsigned th_self(unsigned *id, unsigned *count)` | [`$0416 TH_SELF`](03-function-reference.md#os-0416) | 0, the caller's ID and the program's threads, the main one counted (OODOS 2.17) |
 | `unsigned dbg_write(unsigned level, const char *s)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | `DBG_SENT`, `DBG_FILTERED` or `DBG_DROPPED`; `DBG_FILTERED` for an error too (OODOS 2.14) |
 | `unsigned dbg_level(void)` | [`$0601 DBG_LEVEL`](03-function-reference.md#os-0601) | the highest level sent, or 0: the channel off (or the call refused) (OODOS 2.14) |
 | `void dbg_printf(unsigned level, const char *fmt, ...)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | nothing; formats into a static buffer of `DBG_LINE` + 2 bytes, as `vsnprintf` does, only if `level` passes `dbg_level()` (OODOS 2.14) |

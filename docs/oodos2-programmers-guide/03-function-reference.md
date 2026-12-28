@@ -2193,10 +2193,20 @@ A program that runs another by [`PROC_RUN`](#os-0400) waits until it ends, then 
 OODOS 2.3 a program can also **start another beside it** ([`PROC_START`](#os-0404)) and collect its end later
 ([`PROC_WAIT`](#os-0405)): the programs running share the CPU, each given it for a slice of ticks in turn
 ([chapter 2](02-programs.md#programs-side-by-side)). Each has a **process ID**, which owns everything it is given: 1
-is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 4 (1 before OODOS
+is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64. Interface version 5 (1 before OODOS
 2.3: `PROC_RUN` to `PROC_CWD`; 2 before OODOS 2.4: no `PRF_PARK` or `PLF_PARKED`; 3 before OODOS 2.14: no
-`PROC_PATH` or environment); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START`, `PROC_CWD` and the calls from
-`PROC_PATH` on return `E_NOFUNC`.
+`PROC_PATH` or environment; 4 before OODOS 2.17: no threads); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START`,
+`PROC_CWD` and the calls from `PROC_PATH` to `PROC_ENVLIST` return `E_NOFUNC`.
+
+**Threads** (OODOS 2.17, [`TH_START`](#os-0413) to [`TH_SELF`](#os-0416)): a program can run up to 8 threads of
+control, its main one counted (`TH_MAX`), side by side on either CPU. They share everything the program has: its
+memory, files, devices, current folder, environment, streams and console; each has only its own registers, stack and
+direct page, in bank 0. A thread is not a process: it has no process ID of its own (its calls are its program's, and
+what it allocates is the program's), `PROC_LIST`, `STATUS` and `OS_STATUS` don't count it, and `PROC_KILL` and
+`PROC_FG` don't know its ID. Its **thread ID** is its place in the process table, so the next program's ID may skip
+it; the main thread's is the program's ID. The program ends as a whole: `OS_EXIT` from any thread, the main thread's
+return from its entry, a fault in any thread, Break or a kill ends every thread first, then frees the program's
+memory. A thread ends alone only by returning from its entry or by [`TH_EXIT`](#os-0414).
 
 **A program's environment** (OODOS 2.14) is a list of variables, each a name and a value, that it gets as a copy of its
 caller's when it starts, by `PROC_RUN` or `PROC_START` alike, as it gets its current folder. A program changes only its
@@ -2443,6 +2453,10 @@ Carry clear once a child of the caller's (the one `PWB_ID` names, or any) has en
 `E_NOTFOUND`: no such child (the ID isn't a child of the caller's, or for 0, the caller has none), or it was collected
 already. `E_BUSY`: with `PWF_NOHANG`, the child (or every child) is still running. `E_BADARG`: the block's length, or
 a flag bit not listed. Break or [`PROC_KILL`](#os-0406) while it waits ends the caller.
+
+(OODOS 2.17) A child is the program's, so any of its threads may collect it, except a child that a thread's
+[`PROC_RUN`](#os-0400) is waiting for: that one is the runner's alone, and to the others it is no such child
+(`E_NOTFOUND` by its ID, and not counted for 0).
 
 #### Side effects
 
@@ -2970,6 +2984,162 @@ None.
 #### Since
 
 OODOS 2.14
+
+#### Status
+
+**built**
+
+<a id="os-0413"></a>
+### $0413 TH_START: start a thread in the program
+
+#### Entry
+
+X `$0413`. A/Y a pointer to a block (`os.inc`'s `THB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `THB_LEN` | the block's length: `THB_SIZE` (16) or more |
+| 2 | 2 | `THB_FLAGS` | `THF_DETACH` (`$0001`): nobody joins it, and it is freed after its end. The other bits reserved, 0 |
+| 4 | 4 | `THB_ENTRY` | where it starts, 24 bits, in the program's code (bank 2 or above) |
+| 8 | 4 | `THB_ARG` | its argument: A the low word and X the high at its entry |
+| 12 | 2 | `THB_STACK` | its stack's bytes: 0 for 1,024; 256 to 16,384, rounded up to pages |
+| 14 | 2 | `THB_DP` | its direct page's bytes: 0 for 256; 64 to 256 (a page either way) |
+
+#### Exit
+
+Carry clear, A the thread's ID. It runs beside the caller from now, on either CPU. At its entry A and X are its
+argument, D its own direct page (cleared), S its stack's top with a return address on it, the data bank the
+program's, interrupts on, and A, X and Y 16 bits. An `RTL` from its entry ends it as [`TH_EXIT`](#os-0414) does, A its
+exit code.
+
+#### Errors
+
+`E_BADARG`: the block's length, a flag bit not listed, a size out of range, an entry in bank 0 or 1; `E_FULL`: the program has 8 threads (the main one and ended ones not yet joined counted), or the process
+table is full (its last place is kept for COM1's shell); `E_NOMEM`: bank 0's pool can't give its stacks; `E_BREAK`:
+the program is being ended. The thread calls never return `E_NOFUNC`: without `OOFS.BIN` no program is loaded to make
+them, and `OS_VERSION` gives group `$04`'s version as 0.
+
+#### Side effects
+
+Its stack and direct page are the program's, and its kernel stack the kernel's, in bank 0's pool, given back when it
+is joined (or, detached, at its end). Its thread ID takes a place in the process table. A detached thread's ended
+records are collected at the program's next `TH_START`, `TH_JOIN` or `TH_SELF`, or at its end.
+
+#### C
+
+`unsigned th_start(unsigned (*fn)(void *), void *arg, unsigned stack, unsigned *id)`: 0 and the thread's ID (`id` may
+be 0), `stack` 0 for 1 KB. `unsigned th_startb(struct th_start *b, unsigned *id)`: the same by its block, the flags,
+entry, argument and sizes set first.
+
+#### Since
+
+OODOS 2.17
+
+#### Status
+
+**built**
+
+<a id="os-0414"></a>
+### $0414 TH_EXIT: end the calling thread
+
+#### Entry
+
+X `$0414`. A the thread's exit code.
+
+#### Exit
+
+None: the thread ends, and its code is kept for [`TH_JOIN`](#os-0415). From the main thread, carry set and
+`E_BADARG`: [`OS_EXIT`](#os-0001) ends the program, from any thread.
+
+#### Errors
+
+`E_BADARG`: called from the main thread.
+
+#### Side effects
+
+The thread's stack and direct page stay until it is joined, unless it is detached, when they are freed now.
+
+#### C
+
+`void th_exit(unsigned code)`: never back from a thread; from the main thread it returns.
+
+#### Since
+
+OODOS 2.17
+
+#### Status
+
+**built**
+
+<a id="os-0415"></a>
+### $0415 TH_JOIN: wait for a thread's end and collect it
+
+#### Entry
+
+X `$0415`. A a thread ID of the caller's program, or 0. Y the flags: `TJF_NOHANG` (`$0001`), don't wait;
+`TJF_DETACH` (`$0002`), don't wait or collect but mark it detached. The other bits reserved, 0.
+
+#### Exit
+
+Carry clear. With an ID: once the thread has ended, it is collected (its stacks, direct page and place given back),
+A its exit code and X how it ended (`PW_EXIT`; `PW_BREAK` when its program's end ended it). With `TJF_DETACH`, A 0:
+the thread is freed after its end, or now if it has ended. With 0, from the main thread only: once no other thread
+of the program is alive, A 0; only detached threads are collected, so a thread that can be joined stays for a join
+by its ID. The caller sleeps until then.
+
+#### Errors
+
+`E_NOTFOUND`: not a thread of the program, detached, or collected already;
+`E_BADARG`: the caller's own ID or the main thread's, 0 from a thread other than the main one, or a flag bit not
+listed; `E_BUSY`: with `TJF_NOHANG`, it hasn't ended. The program's end meanwhile ends the caller.
+
+Two threads that join one ID: the first collects the thread. If a `TH_START` of the program then takes the same place,
+the second joiner, whose wait looks the ID up again each time it is woken, waits for and collects that new thread. As
+in C11, join each thread once.
+
+#### Side effects
+
+The thread's ticks are added to its program's (`PROC_LIST`'s `PLE_TICKS` never goes down).
+
+#### C
+
+`unsigned th_join(unsigned id, unsigned flags, unsigned *code)`: 0 and its exit code, or the error.
+
+#### Since
+
+OODOS 2.17
+
+#### Status
+
+**built**
+
+<a id="os-0416"></a>
+### $0416 TH_SELF: the caller's thread
+
+#### Entry
+
+X `$0416`.
+
+#### Exit
+
+Carry clear. A the caller's thread ID (the main thread's is the program's ID), X the program's threads, the main one
+counted. Detached threads that have ended are collected first.
+
+#### Errors
+
+None.
+
+#### Side effects
+
+None but the collection.
+
+#### C
+
+`unsigned th_self(unsigned *id, unsigned *count)`: 0, the caller's ID and the program's threads.
+
+#### Since
+
+OODOS 2.17
 
 #### Status
 
