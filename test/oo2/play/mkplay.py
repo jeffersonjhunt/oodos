@@ -12,6 +12,8 @@
 #              "data" and a "junk" chunk after it, which isn't sound and mustn't be played.
 #   TONE.PCM   (not on the card) TONE.WAV's data chunk alone: the frames the card should play, for the test.
 #   DEEP.WAV   24-bit PCM, mono, 8,000 Hz: a format the card can't play.
+#   BAD.WAV    a damaged WAV: after its "fmt ", a chunk whose size (0xFFFFFFF8) runs past the file's end, which, added
+#              to where it starts, would wrap back to it: a reader that steps over it without the check loops for ever.
 #   SILENT.MP3 an ID3v2 tag, then MP3_FRAMES frames of MPEG-1 Layer III, 320 kbit/s, 32,000 Hz, stereo, each with
 #              valid headers and zero side information and main data: silence, 1,152 frames of sound each.
 #   TUNE.SID   a PSID (version 2) of three songs, start song 1, whose 6510 player is our own few bytes at $1000:
@@ -64,6 +66,12 @@ def deep():
         v = tri(i, 40, 3000000)
         pcm += struct.pack('<i', v)[:3]
     return wav(1, 8000, 24, bytes(pcm))
+
+
+def bad():
+    fmt = struct.pack('<HHIIHH', 1, 1, 8000, 16000, 2, 16)
+    body = b'WAVE' + chunk(b'fmt ', fmt) + b'junk' + struct.pack('<I', 0xFFFFFFF8) + bytes(16)
+    return b'RIFF' + struct.pack('<I', len(body)) + body
 
 
 def mp3():
@@ -124,6 +132,7 @@ def main():
                         after=chunk(b'junk', bytes(range(1, 101)))),
         'TONE.PCM': pcm,
         'DEEP.WAV': deep(),
+        'BAD.WAV': bad(),
         'SILENT.MP3': mp3(),
         'TUNE.SID': psid(),
         'SHORT.MOD': mod(),

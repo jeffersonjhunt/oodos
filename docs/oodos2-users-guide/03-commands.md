@@ -1320,22 +1320,29 @@ The time is how much has played, as the card counts it. `PLAY` knows the file's 
   may hold several songs: `-s song` plays that one (from 1), else the one the file names as its first. The line says
   the tune's title and author, as the file has them. A tune plays until it is stopped.
 - **A WAV** of PCM, 8 or 16 bits, mono or stereo, at 8,000 to 48,000 Hz, plays to its end.
-- **An MP3** plays to its end.
+- **An MP3** (MPEG audio, Layer III, after an ID3 tag if it has one) plays to its end.
 - **A MOD** (an Amiga tracker's four-channel module: `M.K.` and its kin) plays its song once, to its end.
 
 The keys, while `PLAY` runs in the foreground: **Space** pauses and plays on (`paused` takes the time's place), and
 **Esc** stops. Break ends it too, and not the shell. At the end the line stays, with `ended` (the file played out) or
 `stopped` (Esc) in place of the keys. However `PLAY` ends, the sound card is free again for any program.
 
-`PLAY path &` plays in the background ([chapter 2](02-volumes-and-programs.md#jobs)), with no keys: the line is said
-when it starts and when it ends, and `KILL` or `FG` then Esc stops it. With its output sent to a file, the line goes
-there, once at the start and once at the end. On COM1 it plays the same; the keys are COM1's.
+`PLAY path &` plays in the background ([chapter 2](02-volumes-and-programs.md#jobs)), with no keys, and leaves the
+keyboard and mouse to the programs that need them, so `EDIT`, `HELP` or a game can run while the music plays: the line
+is said when it starts and when it ends, and `KILL`, or `FG` then Esc, stops it. With its output sent to a file, the
+line goes there, once at the start and once at the end; with its input from a file, no keys are read. On COM1 it plays
+the same; the keys are COM1's.
+
+A title too long for the line is cut short, marked `...`. A control character in a tune's or a MOD's title shows as
+`?`.
 
 #### Errors
 
 `PLAY: not a sound file PLAY knows: path`; `PLAY: path: WAV format the sound card can't play (24-bit)` (and `32-bit`,
 `compressed`, a number of `channels` past 2, or a rate in `Hz` outside 8,000 to 48,000); `PLAY: path: a damaged WAV
-(no data chunk)` (and `(its format)`, `(its data before its format)`); `PLAY: path: no song n (it has 1 to n)`;
+(no data chunk)` (and `(its format)`, `(its data before its format)`, `(a chunk runs past its end)`); `PLAY: path: a
+damaged SID tune (the sound card can't read it)`, and the same for `a damaged MOD`; `PLAY: path: no song n (it has 1 to
+n)`;
 `PLAY: path: -s is a SID tune's song` (with a file that isn't one); `PLAY: path: the tune stopped (its 6510 met a JAM)`;
 `PLAY: path: the sound card can't decode it (no MP3 frames it plays)`; `PLAY: the sound card: in use` (another program
 holds it); `PLAY: path: not found` and the rest of the file errors; `PLAY: what? (HELP says how)`; `PLAY: word? (PLAY

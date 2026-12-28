@@ -745,10 +745,13 @@ void sh_notfound(const char *name)
 }
 
 /* How a program ended, said as chapter 2's table has it: "NAME: ended by Break" and the rest; nothing for exit code
- * 0, unless `done` (a job's end, said before the prompt: "NAME: done"). */
+ * 0, unless `done` (a job's end, said before the prompt: "NAME: done"). (OOShell 24, oodos#269) Break's on a row of its
+ * own: a new line begun first if the terminal's cursor isn't at a line's start (new_row), as when the program was
+ * rewriting a line in place. */
 static void say_how(const char *name, unsigned code, unsigned how, int done)
 {
     if (how == PW_BREAK) {
+        new_row();
         out(name);
         out(": ended by Break");
     } else if (how == PW_FAULT) {

@@ -13,9 +13,11 @@
  *
  * The keys, read without waiting, and only by the foreground (CON_STATUS says no key to a job): Space pauses and
  * resumes, Esc (or ^C) stops. Break is the kernel's, which ends PLAY and puts the card back. The card's events come
- * by IN_OPEN's INK_SOUND alone, which doesn't park a job (PLAY FILE & plays on with no keys); on COM1's terminal,
- * which has no input device, PLAY looks at the card's status instead, a few times a second, and feeds a stream while
- * it holds under three seconds.
+ * by IN_OPEN's INK_SOUND alone, and only for a PLAY that starts in the foreground: the input device is one program's
+ * at a time, so a PLAY started with & leaves it to the programs that need it (EDIT, HELP, a game) and plays on with no
+ * keys. Without the events (a job, or COM1's terminal, which has no input device) PLAY looks at the card's status
+ * instead, a few times a second, and feeds a stream while it holds under three seconds, or until its ring is full.
+ * With the input a file, no keys are read.
  *
  * One status line, rewritten in place, its time from the card's own count (a stream's frames played, a tune's or a
  * MOD's milliseconds), never a clock; "paused" in place of the time while paused, and at the end "ended" (the file
@@ -28,7 +30,7 @@
 
 #define CHUNK           16384u  /* a stream's chunk: what PLAY sends at each NEED */
 #define RING            262144ul /* the ring the card is asked for: 16 chunks */
-#define POLL_MS         3000ul  /* COM1: a stream fed while it holds less than this */
+#define POLL_MS         3000ul  /* no events: a stream fed while it holds less than this, or until its ring is full */
 #define WAIT_MS         100u    /* the most a pass waits for the card's events (the keys looked at between) */
 #define POLL_SLEEP      50u     /* COM1: a pass's sleep */
 #define E_SHORT         0xFFFFu /* (get's: the file ends too soon) */
@@ -57,7 +59,8 @@ static unsigned err;                    /* an error that ended it */
 static const char *card_why;            /* the card's reason, said at the end */
 static unsigned long secs;              /* the time played, in seconds */
 static unsigned long shown = 0xFFFFFFFFul; /* the seconds on the line, so it's rewritten as they change */
-static int fg, live, to_file;           /* the foreground; the line rewritten in place; the output a file */
+static int fg, live, to_file, keyed;    /* the foreground; the line rewritten in place; the output a file; keys read
+                                           (not with the input a file) */
 static unsigned cols = 80;
 static unsigned prev_len;               /* the line's length as last written */
 static char ln[160];
@@ -122,12 +125,35 @@ static unsigned get(unsigned long at, void *b, unsigned n)
 
 /* ---- what the file is ---- */
 
-/* An MPEG audio frame's header: 11 bits of sync; a version not reserved (01); a layer (not 00); a bitrate not 1111;
- * a rate not reserved (11). */
+/* An MP3 frame's header: 11 bits of sync; a version not reserved (01); Layer III (01); a bitrate neither free (0000)
+ * nor bad (1111); a rate not reserved (11). */
 static int is_mpeg(const unsigned char *h)
 {
-    return h[0] == 0xFF && (h[1] & 0xE0) == 0xE0 && (h[1] & 0x18) != 0x08 && (h[1] & 0x06) != 0 &&
-           (h[2] & 0xF0) != 0xF0 && (h[2] & 0x0C) != 0x0C;
+    return h[0] == 0xFF && (h[1] & 0xE0) == 0xE0 && (h[1] & 0x18) != 0x08 && (h[1] & 0x06) == 0x02 &&
+           (h[2] & 0xF0) != 0xF0 && (h[2] & 0xF0) != 0 && (h[2] & 0x0C) != 0x0C;
+}
+
+static const unsigned mp3_rates[3] = { 44100u, 48000u, 32000u };
+static const unsigned mp3_kbps[2][15] = {      /* Layer III's: MPEG-1's, then MPEG-2's and 2.5's, by the index */
+    { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 },
+    { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 },
+};
+
+/* An MP3 header's rate, in Hz. */
+static unsigned long mp3_rate(const unsigned char *h)
+{
+    unsigned v = (h[1] >> 3) & 3u;      /* 3 MPEG-1, 2 MPEG-2, 0 MPEG-2.5 */
+
+    return (unsigned long)mp3_rates[(h[2] >> 2) & 3u] >> (v == 3 ? 0 : v == 2 ? 1 : 2);
+}
+
+/* An MP3 frame's length in bytes, from its header. */
+static unsigned long mp3_len(const unsigned char *h)
+{
+    int one = ((h[1] >> 3) & 3u) == 3;
+    unsigned long kbps = mp3_kbps[!one][h[2] >> 4];
+
+    return (one ? 144000ul : 72000ul) * kbps / mp3_rate(h) + ((h[2] >> 1) & 1u);
 }
 
 static int is_mod_tag(const unsigned char *t)
@@ -141,8 +167,8 @@ static enum kind kind_of(void)
         return K_SID;
     if (hgot >= 12 && !memcmp(hd, "RIFF", 4) && !memcmp(hd + 8, "WAVE", 4))
         return K_WAV;
-    if (hgot >= 10 && !memcmp(hd, "ID3", 3))
-        return K_MP3;
+    if (hgot >= 10 && !memcmp(hd, "ID3", 3) && hd[3] <= 4 && !((hd[6] | hd[7] | hd[8] | hd[9]) & 0x80))
+        return K_MP3;           /* (an ID3v2 tag: its frame header after it checked by mp3_head) */
     if (hgot >= 4 && is_mpeg(hd))
         return K_MP3;
     if (hgot >= 1084 && is_mod_tag(hd + 1080))
@@ -164,7 +190,7 @@ static int wav_head(void)
         return 1;
     }
     for (;;) {
-        if (at + 8u > end || get(at, c, 8)) {
+        if (at > end || end - at < 8u || get(at, c, 8)) {
             why("a damaged WAV (no data chunk)");
             return 1;
         }
@@ -191,6 +217,10 @@ static int wav_head(void)
             if (data_left > end - data_at)      /* (a header that says more than the file has: what there is) */
                 data_left = end - data_at;
             break;
+        }
+        if (size > end - at - 8u) {     /* (a chunk past the file's end: never stepped over, so `at` can't wrap) */
+            why("a damaged WAV (a chunk runs past its end)");
+            return 1;
         }
         at += 8u + size + (size & 1u);
     }
@@ -225,30 +255,32 @@ static int wav_head(void)
     return 0;
 }
 
-/* An MP3's first frame, after its ID3v2 tag if it has one: its rate and channels, if it's there (else the card's
- * status says them once it decodes). The whole file is sent: the card skips a tag itself. */
-static void mp3_head(void)
+/* An MP3's first frame, after its ID3v2 tag if it has one: its rate and channels. It must be an MP3 frame's header,
+ * and, unless the file ends with that frame, the next frame's must follow it, of the same version and rate: else 1,
+ * not an MP3 (a text file that starts FF FE, say), and the card isn't taken. The whole file is sent: the card skips a
+ * tag itself. */
+static int mp3_head(void)
 {
-    static const unsigned rates[3] = { 44100u, 48000u, 32000u };
-    unsigned long at = 0, end;
-    unsigned char h[4];
-    unsigned v;
+    unsigned long at = 0, end, next;
+    unsigned char h[4], n[4];
 
     codec = 1;
-    rate = 0;
-    fmt = 3;
     if (fs_seek(fh, 0, FSS_END, &end))
-        end = 0;
+        return 1;
     if (!memcmp(hd, "ID3", 3))
-        at = 10ul + ((unsigned long)(hd[6] & 0x7F) << 21 | (unsigned long)(hd[7] & 0x7F) << 14 |
-                     (unsigned)(hd[8] & 0x7F) << 7 | (hd[9] & 0x7F)) + (hd[5] & 0x10 ? 10u : 0u);
-    if (!get(at, h, 4) && is_mpeg(h)) {
-        v = (h[1] >> 3) & 3u;           /* 3 MPEG-1, 2 MPEG-2, 0 MPEG-2.5 */
-        rate = rates[(h[2] >> 2) & 3u] >> (v == 3 ? 0 : v == 2 ? 1 : 2);
-        fmt = 2u | ((h[3] & 0xC0) != 0xC0 ? 1u : 0u);
-    }
+        at = 10ul + ((unsigned long)hd[6] << 21 | (unsigned long)hd[7] << 14 | (unsigned)hd[8] << 7 | hd[9]) +
+             (hd[5] & 0x10 ? 10u : 0u);
+    if (at > end || end - at < 4 || get(at, h, 4) || !is_mpeg(h))
+        return 1;
+    next = at + mp3_len(h);
+    if (next <= end && end - next >= 4 &&
+        (get(next, n, 4) || !is_mpeg(n) || (n[1] & 0xFE) != (h[1] & 0xFE) || (n[2] & 0x0C) != (h[2] & 0x0C)))
+        return 1;
+    rate = mp3_rate(h);
+    fmt = 2u | ((h[3] & 0xC0) != 0xC0 ? 1u : 0u);
     data_at = 0;
     data_left = end;
+    return 0;
 }
 
 /* ---- the status line ---- */
@@ -346,8 +378,10 @@ static void line_out(int final)
     if (room > sizeof ln - 1u)
         room = sizeof ln - 1u;
     n = slen(tail);
-    if (slen(ln) + n > room)            /* (what is playing cut short to fit, then the rest if it must be) */
-        ln[n < room ? room - n : 0] = 0;
+    if (slen(ln) + n > room) {          /* (what is playing cut short, marked "...", then the rest if it must) */
+        ln[n + 3u < room ? room - n - 3u : 0] = 0;
+        scat(ln, "...", room + 1u);
+    }
     scat(ln, tail, room + 1u);
     n = slen(ln);
     if (live)
@@ -361,6 +395,17 @@ static void line_out(int final)
         outnl();
     else
         oflush();
+}
+
+/* n bytes of a header's text field into d (n + 1 bytes), ended at its first 0, a control byte ($00-$1F, $7F) shown
+ * as '?' so the line's escape codes and its width aren't upset by it. */
+static void field(char *d, const unsigned char *f, unsigned n)
+{
+    unsigned i;
+
+    for (i = 0; i < n && f[i]; i++)
+        d[i] = f[i] < 0x20 || f[i] == 0x7F ? '?' : (char)f[i];
+    d[i] = 0;
 }
 
 /* ---- the card ---- */
@@ -442,11 +487,20 @@ static unsigned tune_start(unsigned want)
     unsigned e;
 
     if ((e = fs_seek(fh, 0, FSS_SET, 0)) != 0 ||
-        (e = snd_fload(SOP_TUNE_LOAD, a, 0, fh, 0, &obj, r, 0)) != 0)
+        (e = snd_fload(SOP_TUNE_LOAD, a, 0, fh, 0, &obj, r, 0)) != 0) {
+        if (e == E_BADARG) {
+            why("a damaged SID tune (the sound card can't read it)");
+            return 0xFFFEu;             /* (said) */
+        }
         return e;
+    }
     songs = u16(r);
-    song = want ? want : u16(r + 2);
-    if (want > songs) {
+    song = u16(r + 2);
+    if (!song || song > songs)          /* (a start song the header doesn't have: the first, as players take it) */
+        song = 1;
+    if (want)
+        song = want;
+    if (want > songs || want > 255u) {  /* (TUNE_PLAY's song is a byte) */
         oerr(1);
         out(me);
         out(": ");
@@ -454,16 +508,15 @@ static unsigned tune_start(unsigned want)
         out(": no song ");
         outu(want);
         out(" (it has 1 to ");
-        outu(songs);
-        out(")");
+        outu(songs > 255u ? 255u : songs);
+        out(songs > 255u ? ", as PLAY counts them)" : ")");
         outnl();
         oerr(0);
         return 0xFFFEu;                 /* (said) */
     }
     if (!cmd_obj(SOP_TUNE_INFO, st, SNR_TINFO)) {
-        memcpy(title, st + 8, 32);
-        memcpy(author, st + 40, 32);
-        title[32] = author[32] = 0;
+        field(title, st + 8, 32);
+        field(author, st + 40, 32);
     }
     memset(a, 0, sizeof a);
     put16(a, obj);
@@ -477,11 +530,15 @@ static unsigned mod_start(void)
     unsigned e;
 
     if ((e = fs_seek(fh, 0, FSS_SET, 0)) != 0 ||
-        (e = snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &obj, 0, 0)) != 0)
+        (e = snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &obj, 0, 0)) != 0) {
+        if (e == E_BADARG) {
+            why("a damaged MOD (the sound card can't read it)");
+            return 0xFFFEu;             /* (said) */
+        }
         return e;
+    }
     if (!cmd_obj(SOP_MOD_INFO, st, SNR_MODINFO)) {
-        memcpy(title, st + 8, 20);
-        title[20] = 0;
+        field(title, st + 8, 20);
     }
     memset(a, 0, sizeof a);
     put16(a, obj);
@@ -623,7 +680,8 @@ static void run(void)
         read_status();
         if (done || err)
             break;
-        keys();
+        if (keyed)
+            keys();
         if (done)
             break;
         if (secs != shown) {
@@ -706,20 +764,25 @@ int main(void)
         e = E_BADARG;
     } else if (kind == K_WAV && wav_head())
         e = E_UNSUPP;
+    else if (kind == K_MP3 && mp3_head()) {
+        say_bad("PLAY: not a sound file PLAY knows: ", path, "");
+        e = E_UNSUPP;
+    }
     if (e) {
         fs_close(fh);
         return e;
     }
-    if (kind == K_MP3)
-        mp3_head();
 
-    /* The card taken, and its events asked for (not on COM1's terminal: its status looked at instead). */
+    /* The card taken, and its events asked for, by a PLAY in the foreground only: a job leaves the input device to
+     * the programs that need it (and COM1's terminal has none). Without them, its status is looked at instead. */
     if ((e = snd_open()) != 0) {
         say_err(me, "the sound card", e);
         fs_close(fh);
         return e;
     }
-    events = !in_open(INK_SOUND, 0);
+    fg = foreground();
+    events = fg && !in_open(INK_SOUND, 0);
+    keyed = !in_file();
     memset(&z, 0, sizeof z);
     if (!con_size(&z) && z.cols)
         cols = z.cols;

@@ -208,8 +208,9 @@ TEST(play_sid_starts_the_chosen_song)
 }
 
 // The issue's 4: after a normal end (the MOD played out), Esc (an MP3 while it plays) and Break (a tune), no program
-// holds the card, and it is as the kernel left it. Guards: the card left held, which blocks every other program's
-// sound.
+// holds the card, and it is as the kernel left it. Guards: PLAY not ending at one of the three (at the file's end, or
+// at Esc), and the card not free afterwards for every other program's sound. (The card is given back at any
+// program's end by the kernel too, so this doesn't tell PLAY's own SND_CLOSE from the kernel's.)
 TEST(play_gives_the_card_back)
 {
     Screen m;
@@ -235,11 +236,11 @@ TEST(play_gives_the_card_back)
     m.rig.usb_key(PAUSE, false);
     const std::string b = screen_prompt(m, 30000);
     REQUIRE(!b.empty());
-    CHECK(says(b, "PLAY: ended by Break"));
+    CHECK(says(b, "\r\nPLAY: ended by Break\r\n")); // (on a row of its own: the shell, R273-5)
     CHECK(m.given_back());
 }
 
-// The issue's 5: a file that isn't sound and a 24-bit WAV each get their line and an error code (E_UNSUPP, 23, which
+// The issue's 5: a file that isn't sound, a 24-bit WAV and a damaged one (a chunk whose size wraps back to it) each get their line and an error code (E_UNSUPP, 23, which
 // the shell says), and SND_OPEN is never reached: the machine run an instruction at a time until the prompt comes
 // back, stopping if the CPU reaches the kernel's snd_open. Guards: a file PLAY can't play taking the card anyway.
 TEST(play_refuses_what_it_cannot_play)
@@ -269,6 +270,23 @@ TEST(play_refuses_what_it_cannot_play)
     };
     refused("PLAY NOTE.TXT", "PLAY: not a sound file PLAY knows: NOTE.TXT");
     refused("PLAY DEEP.WAV", "PLAY: DEEP.WAV: WAV format the sound card can't play (24-bit)");
+    refused("PLAY BAD.WAV", "PLAY: BAD.WAV: a damaged WAV (a chunk runs past its end)");
+}
+
+// (R273-1, review of pull request 273) While `PLAY SILENT.MP3 &` plays in the background, another program on the
+// same terminal opens the input device (DEVT's IN_OPEN, with the keys and INO_TAKE, as EDIT, HELP and a game do) and
+// closes it again; then the MP3 plays to its end. Guards: a PLAY in the background holding the input device for the
+// card's events, so that every program that needs the keyboard is refused (E_BUSY) for as long as the music plays.
+TEST(play_in_background_leaves_the_input_device)
+{
+    Screen m;
+    usb_command(m, "PLAY SILENT.MP3 &");
+    REQUIRE(run_until(m, [&] { return m.playing_stream() >= 0; }, 30000));
+    const std::string o = m.play("DEVT io 1 256;ic");
+    CHECK(says(o, "io: e=0\r\n"));
+    CHECK(says(o, "ic: e=0\r\n"));
+    REQUIRE(run_until(m, [&] { return m.scr.find("   ended") != std::string::npos; }, 60000));
+    REQUIRE(run_until(m, [&] { return m.given_back(); }, 30000));
 }
 
 int main()

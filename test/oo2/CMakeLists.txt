@@ -588,7 +588,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
 #   playcard.img  (OODOS 2.17, oodos issue 269) test_oo2_play's: the shell, the default Startup, and in SYSTEM.OOF's
-#                 root the sound files play/mkplay.py makes (a WAV, an MP3, a SID tune, a MOD, and files PLAY refuses)
+#                 root the sound files play/mkplay.py makes (a WAV, an MP3, a SID tune, a MOD, and files PLAY refuses),
+#                 and DEVT in /System/Commands, to open the input device beside a PLAY in the background
 #   envcard.img   (OODOS 2.16, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
 #                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT, (oodos#214) ASM and TOOL.APP
 #                 in /System/Commands
@@ -757,7 +758,7 @@ add_custom_command(
 # (OODOS 2.17, oodos issue 269) test_oo2_play's sound files, made by play/mkplay.py (it says what each is), in PLAY_BUILD,
 # which the test reads too (TONE.PCM, TONE.WAV's frames, isn't on the card); the rest go in playcard.img's root.
 set(PLAY_BUILD "${PROGS_BUILD}/play")
-set(PLAY_FILES TONE.WAV DEEP.WAV SILENT.MP3 TUNE.SID SHORT.MOD NOTE.TXT)
+set(PLAY_FILES TONE.WAV DEEP.WAV BAD.WAV SILENT.MP3 TUNE.SID SHORT.MOD NOTE.TXT)
 set(PLAY_OUTPUTS "${PLAY_BUILD}/TONE.PCM")
 set(PLAYCARD_ARGS)
 foreach(f ${PLAY_FILES})
@@ -773,8 +774,8 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/playcard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${PLAYCARD_ARGS}
-            "${CMAKE_CURRENT_BINARY_DIR}/playcard.img"
-    DEPENDS ${SYSCARD_DEPS} ${PLAY_OUTPUTS}
+            --command "DEVT.816=${PROGS_BUILD}/DEVT.816" "${CMAKE_CURRENT_BINARY_DIR}/playcard.img"
+    DEPENDS ${SYSCARD_DEPS} ${PLAY_OUTPUTS} "${PROGS_BUILD}/DEVT.816"
     COMMENT "(2.17) PLAY's card: its sound files"
     VERBATIM)
 # (OODOS 2.16, oodos issue 254) test_oo2_fs's card_128mb: the shell, FSTEST in /System/Commands, and in the FAT root

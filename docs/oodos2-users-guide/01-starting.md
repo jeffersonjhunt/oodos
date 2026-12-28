@@ -238,7 +238,8 @@ its full screen needs the main screen.
 **Break** (Pause/Break on the USB keyboard) stops the program that has the console, at once; jobs in the background
 ([chapter 2](02-volumes-and-programs.md#jobs-programs-in-the-background)) go on:
 
-- in a program, the program ends, the shell says so ("`NAME: ended by Break`") and gives its prompt again;
+- in a program, the program ends, the shell says so ("`NAME: ended by Break`", on a line of its own on the main
+  screen, from OODOS 2.17, even when the program had left one unfinished) and gives its prompt again;
 - at the prompt, or in a built-in command (not one of the commands that are programs, such as `DIR`), the shell
   itself ends: OODOS says
   "`OODOS: Break (another within a second: the ROM's monitor)`" and starts the shell again, in the folder it was in,

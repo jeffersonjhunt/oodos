@@ -31,8 +31,8 @@
                                    plates, for 2.14: oodos issue 186; 20: VIEW, a program, for 2.14: oodos issue
                                    179; 21: SET and SYSTEM:/System/Environment, for 2.16: oodos issue 212; 22: PATH alone finds
                                    programs, and WHICH, for 2.16: oodos issue 214; 23: BENCH, a
-                                   program, for 2.16: oodos issue 261; 24: PLAY, a program, for 2.17: oodos
-                                   issue 269) */
+                                   program, for 2.16: oodos issue 261; 24: PLAY, a program, and Break's
+                                   line on a row of its own, for 2.17: oodos issue 269) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 int sh_cpus(unsigned *n);                       /* (OOShell 19) OS_STATUS's cpus into *n: 1, or 0 if it can't say */
