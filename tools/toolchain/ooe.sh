@@ -7,7 +7,7 @@
 # tools/check.sh calls it when OOE_6502_BUILD is not set. Moving the pin: AGENTS.md, "Testing".
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-pin=$(sed -n '1s/[[:space:]].*//p' "$here/ooe-6502.pin")
+pin=$(sed -n '1{s/[[:space:]].*//;p;}' "$here/ooe-6502.pin")
 [ -n "$pin" ] || { echo "ooe.sh: no commit in tools/toolchain/ooe-6502.pin" >&2; exit 1; }
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/oodos
 dir=$cache/ooe-6502-$pin
