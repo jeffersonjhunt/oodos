@@ -9,8 +9,8 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 
 **Built in, or a program.** Until OODOS 2.7 every command here was built into the shell. From OODOS 2.8 only those
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
-`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.15), `STATUS`,
-`VER` and `WHICH` (from OODOS 2.15). The rest, `BENCH`, `CARDS`, `COPY`,
+`CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.16), `STATUS`,
+`VER` and `WHICH` (from OODOS 2.16). The rest, `BENCH`, `CARDS`, `COPY`,
 `DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
 forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
@@ -327,7 +327,7 @@ With no path, the current folder, as the prompt shows it, on a line. With a path
 
 #### Errors
 
-`CD: path: not found` (no such folder), `CD: path: not a folder`, (OODOS 2.15) `CD: path: the folder's path would be
+`CD: path: not found` (no such folder), `CD: path: not a folder`, (OODOS 2.16) `CD: path: the folder's path would be
 longer than 511 characters` (the current folder kept), and the other errors of
 [chapter 2](02-volumes-and-programs.md#errors).
 
@@ -523,7 +523,7 @@ The setting lasts until the machine restarts. To have it at every start, put the
 `DEBUG: word? (COM1, COM2, FILE name, OFF, or a level: ERROR, WARNING, INFO, DEBUG, TRACE)` (a word it doesn't know);
 `DEBUG: word? (a level: ERROR, WARNING, INFO, DEBUG or TRACE)` (not a level after the destination); `DEBUG: FILE
 needs a file's name`; `DEBUG: word? (DEBUG, DEBUG COM1, COM2 or FILE name, each with a level, DEBUG OFF, DEBUG level)`
-(a word too many); `DEBUG: name: error` (the file can't be made or written, or (OODOS 2.15) its whole path would be
+(a word too many); `DEBUG: name: error` (the file can't be made or written, or (OODOS 2.16) its whole path would be
 longer than 255 characters, `a name the rules refuse`: nothing changed); `DEBUG: COM2 is in use
 by a program: nothing changed`; `DEBUG: no such device (its card isn't fitted)` (`DEBUG COM2` with no serial card).
 
@@ -847,7 +847,7 @@ HELP book/word [-T]
 The help is in **books**, each a `.HLP` file: the system's, `SYSTEM:/System/Help/OODOS.HLP`, made from this book's
 chapters 1-4 when the card is made, so the two never differ; any other `.HLP` in `SYSTEM:/System/Help`; and each
 bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in the folders `PATH`
-names, in its order, where the shell finds programs (from OODOS 2.15; on the card, the current folder and
+names, in its order, where the shell finds programs (from OODOS 2.16; on the card, the current folder and
 `SYSTEM:/System/Commands`: [chapter 2](02-volumes-and-programs.md#path)). An entry written twice is read once, and so is
 `.` when `PATH` also writes the current folder in full; one folder written two ways (`BIN` and `APPS:/BIN`) is read for
 each. HELP looks for them each time it runs.
@@ -1101,7 +1101,7 @@ Nothing.
 
 #### Errors
 
-`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`, (OODOS 2.15) `MKDIR: path: the folder's path would be longer than 511 characters`.
+`MKDIR: path: the name is taken`, `MKDIR: path: not found` (the folder above isn't there), `MKDIR: path: write-protected or read-only`, `MKDIR: path: a name the rules refuse`, (OODOS 2.16) `MKDIR: path: the folder's path would be longer than 511 characters`.
 
 #### Since
 
@@ -1393,7 +1393,7 @@ would pass 4,096 bytes: the variables are as they were); `SET: NAME: not enough 
 
 #### Since
 
-OODOS 2.15 (OOShell 21)
+OODOS 2.16 (OOShell 21)
 
 #### Status
 
@@ -1468,7 +1468,7 @@ None.
 
 #### Since
 
-OODOS 2.0; `-v`, and its lines as they are now, from OODOS 2.9 (OOShell 12); `CPUs:` from OODOS 2.15
+OODOS 2.0; `-v`, and its lines as they are now, from OODOS 2.9 (OOShell 12); `CPUs:` from OODOS 2.16
 
 #### Status
 
@@ -1808,7 +1808,7 @@ says it, and `NAME: not enough memory` when there was no room to read `PATH`, as
 
 #### Since
 
-OODOS 2.15 (OOShell 22)
+OODOS 2.16 (OOShell 22)
 
 #### Status
 

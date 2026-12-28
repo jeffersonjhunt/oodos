@@ -59,7 +59,7 @@ static const struct cmd cmds[] = {
  * MODE, OODOS 2.12, oodos issue 121; OOShell 18: DEBUG, OODOS 2.14, oodos issue 169; OOShell 20: VIEW, OODOS 2.14,
  * oodos issue 179; OOShell 23: BENCH, OODOS 2.16, oodos issue 261): each an entry of chapter 3 too, which
  * check_docs.py holds to the lines between "programs:" and "(end of the programs)", one a program, in name order.
- * (What each does is HELP's to say, from the User's Guide: SYSTEM:/System/Help/OODOS.HLP.) From OOShell 22 (OODOS 2.15, oodos issue 214: the owner, 2026-12-22) the shell
+ * (What each does is HELP's to say, from the User's Guide: SYSTEM:/System/Help/OODOS.HLP.) From OOShell 22 (OODOS 2.16, oodos issue 214: the owner, 2026-12-22) the shell
  * finds them as it finds any program, by PATH alone, with no look in SYSTEM:/System/Commands first: so the table is
  * the books' list only, not built. */
 #if 0
@@ -160,12 +160,12 @@ static int c_cd(char *a)
     if (proc_cwd(buf, SH_PATH, &n))
         buf[0] = 0;                         /* (none to go back to) */
     if ((e = fs_chdir(path)) != 0) {
-        if (e == E_BADNAME && !sh_folder(path))     /* (2.15, oodos issue 228) a folder there, past OODOS's 511 */
+        if (e == E_BADNAME && !sh_folder(path))     /* (2.16, oodos issue 228) a folder there, past OODOS's 511 */
             say_bad("CD: ", path, ": the folder's path would be longer than 511 characters");
         else
             say_err("CD", path, e);
     } else if (proc_cwd(ppath, PATH_BUF, &n) == E_BADARG) {
-        if (buf[0])                         /* (OODOS 2.15) a path past OODOS's 511: back where it was, and said */
+        if (buf[0])                         /* (OODOS 2.16) a path past OODOS's 511: back where it was, and said */
             fs_chdir(buf);
         say_bad("CD: ", path, ": the folder's path would be longer than 511 characters");
     }
@@ -306,7 +306,7 @@ static int c_logo(char *a)
     return 0;
 }
 
-/* ---- SET (OOShell 21, OODOS 2.15, oodos issue 212; the design for oodos issue 40, "The shell: SET and
+/* ---- SET (OOShell 21, OODOS 2.16, oodos issue 212; the design for oodos issue 40, "The shell: SET and
  * SYSTEM:/System/Environment") ----
  * The shell's environment (group $04's interface 4): a built-in, since a program changes only its own and a child's
  * SET could never reach the shell. SET lists every variable as NAME=VALUE, in the order set (PROC_ENVLIST); SET NAME
@@ -659,7 +659,7 @@ static int c_reboot(char *a)
     return 0;
 }
 
-/* ---- WHICH (OOShell 22, OODOS 2.15, oodos issue 214; the design, the oocs wiki's "oodos-path", section 5) ----
+/* ---- WHICH (OOShell 22, OODOS 2.16, oodos issue 214; the design, the oocs wiki's "oodos-path", section 5) ----
  * WHICH NAME: what the shell runs for NAME, by its own search (shell.c's sh_find), so it can't say otherwise: "NAME:
  * built in"; "NAME:: a change of volume" for a volume's name alone; the program's path, in full (a relative entry's
  * read from the current folder, its "." and ".." folded), its name as the volume keeps it; or the shell's own line for

@@ -40,7 +40,7 @@
 #      code page 437's table, every glyph there, and PSF2 read back (tools/test_oo2font.py);
 #  11. (OODOS 2.8) the help's tools: oodos2/dflat/mkhelp.py's additions made and read back, and tools/ug2help.py's
 #      book from the User's Guide, a page for every command (tools/test_help.py);
-#  12. (OODOS 2.15, oodos issue 13) the OO-AP's pin: ooap (OOAP_REPO, default ~/workspace/ooap) cloned at
+#  12. (OODOS 2.16, oodos issue 13) the OO-AP's pin: ooap (OOAP_REPO, default ~/workspace/ooap) cloned at
 #      oodos2/ooap.pin's release, and its tools/check_pin.py run on the pin and the vendored oodos2/ooap/; and the
 #      kernel's OO-AP names, backplane.inc's and ooap.s's, held to the vendored ooap.inc (tools/ooap_names.py);
 #  13. (oodos issue 222) OODOS 1.x's tests on the emulator (test/CMakeLists.txt), built against ooe-6502's test API
@@ -105,7 +105,7 @@ manifest() {
     (cd "$root/oo1" && grep -v '^#' MANIFEST | sha256sum -c --quiet)
 }
 
-# (OODOS 2.15) ooap at the pin's release, a clone of OOAP_REPO checked out at its tag (check_pin.py wants a checkout),
+# (OODOS 2.16) ooap at the pin's release, a clone of OOAP_REPO checked out at its tag (check_pin.py wants a checkout),
 # then its check of the pin and the vendored folder, and the names.
 ooap_pin() {
     repo=${OOAP_REPO:-$HOME/workspace/ooap}

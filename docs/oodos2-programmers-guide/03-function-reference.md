@@ -1925,7 +1925,7 @@ Carry clear. A and X not kept.
 #### Errors
 
 `E_EXISTS`; `E_NOTFOUND` (a folder on the way isn't there); `E_NOTDIR`; `E_BADNAME` (a name the rules refuse, or,
-from 2.15, a folder whose whole path, `NAME:/a/b`, would be longer than 511 characters, as a relative path from a deep
+from 2.16, a folder whose whole path, `NAME:/a/b`, would be longer than 511 characters, as a relative path from a deep
 current folder can make it); `E_WPROT`; `E_NOSPACE`; `E_CHANGED`.
 
 #### Side effects
@@ -1991,7 +1991,7 @@ Carry clear. A and X not kept.
 #### Errors
 
 `E_NOTFOUND`; `E_EXISTS` (another entry has the new name); `E_BADARG` (two volumes, a root, or a folder moved
-into itself); `E_WPROT` (read-only, or LOCKED); `E_BADNAME` (a name the rules refuse, or, from 2.15, a folder whose
+into itself); `E_WPROT` (read-only, or LOCKED); `E_BADNAME` (a name the rules refuse, or, from 2.16, a folder whose
 own whole path would be longer than 511 characters, as `FS_MKDIR`'s); `E_CHANGED`.
 
 #### Side effects
@@ -2027,7 +2027,7 @@ Carry clear. A and X not kept.
 
 #### Errors
 
-`E_NOTFOUND`; `E_NOTDIR`; `E_BADNAME` (a name the rules refuse, or, from 2.15, a folder whose whole path,
+`E_NOTFOUND`; `E_NOTDIR`; `E_BADNAME` (a name the rules refuse, or, from 2.16, a folder whose whole path,
 `NAME:/a/b`, is longer than 511 characters: the current folder is kept); `E_CHANGED`.
 
 #### Side effects

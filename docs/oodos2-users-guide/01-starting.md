@@ -36,7 +36,7 @@ find it there. Then:
 System: SYSTEM.OOF mounted as SYSTEM:
 ```
 
-and it runs the shell, `SYSTEM:/System/SHELL.816`. From OODOS 2.15 the shell first sets the variables in
+and it runs the shell, `SYSTEM:/System/SHELL.816`. From OODOS 2.16 the shell first sets the variables in
 `SYSTEM:/System/Environment` ([chapter 2](02-volumes-and-programs.md#environment)). It runs the lines of
 `SYSTEM:/System/Startup` next. From
 OODOS 2.14 it then draws a row of OO-2 plates at the screen's top left, one for each CPU OODOS started (the version
@@ -141,7 +141,7 @@ space, starts a comment: the rest of the line is ignored.
 **Tab** finishes the word the line ends with, from what is there to choose:
 
 - **the first word**, the command: the built-ins, the volumes' names, and the programs the shell would find in the
-  folders `PATH` names (from OODOS 2.15; on the card, the current folder and `SYSTEM:/System/Commands`:
+  folders `PATH` names (from OODOS 2.16; on the card, the current folder and `SYSTEM:/System/Commands`:
   [chapter 2](02-volumes-and-programs.md#path)), named as you may type them, without `.816` or `.APP` (type the
   dot and Tab offers the whole name);
 - **any later word**, a path: the volumes' names, and the files and folders in the current folder, or in the folder

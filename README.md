@@ -90,7 +90,7 @@ take oofs (liboofs, mkfs.oofs, fsck.oofs and its golden images) from its git rep
 names (OOFS format version 1, oofs's tag `format-1`, the format OODOS 2.0 reads and writes), by `git archive` into the build tree, and build `OOFS.BIN` from it (by oocc, below): `OOFS_REPO` (a CMake
 cache entry, or the environment's) names the repository, `~/workspace/oofs` by default. S7's loader tests build
 oofs's `oofs` command from the same tree to put their `.816` programs on a volume, and S8's shell tests boot cards
-`tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. (OODOS 2.15) The OO-AP's tests
+`tools/mksyscard.py` makes with it. Nothing of oofs is copied into this repository. (OODOS 2.16) The OO-AP's tests
 take ooap's test vectors the same way, at the commit [oodos2/ooap.pin](oodos2/ooap.pin) names: `OOAP_REPO`,
 `~/workspace/ooap` by default; `tools/check.sh` clones it at the pin's release to check the pin and the headers
 vendored in [oodos2/ooap/](oodos2/ooap/). S9's CP/M tests make their

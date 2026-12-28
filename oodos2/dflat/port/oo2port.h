@@ -32,7 +32,7 @@
 #endif
 
 /* ---- dir.h's sizes (an OODOS path is longer than a DOS one) ---- */
-/* (OODOS 2.15, oodos#229) a path as OODOS takes one: 511 characters at most (FS_OPEN's OPB_PATH), so a buffer of
+/* (OODOS 2.16, oodos#229) a path as OODOS takes one: 511 characters at most (FS_OPEN's OPB_PATH), so a buffer of
    MAXPATH + 1 holds any; a path that would be longer is refused (oo2dir.c's CreatePath gives ""), never cut short.
    To 2.14 MAXPATH was 128, and EDIT and Basic lost the current folder in a deeper one. */
 #define MAXPATH      512
@@ -40,7 +40,7 @@
 #define MAXDIR       512
 #define MAXFILE      32
 #define MAXEXT       16
-/* (OODOS 2.15, oodos#213) a path built beside a program's own file: argv[0], PROC_PATH's answer, is at most 511
+/* (OODOS 2.16, oodos#213) a path built beside a program's own file: argv[0], PROC_PATH's answer, is at most 511
    characters and its 0, and a file's name is put in place of its last part (BuildFileName, config.c) */
 #define DFP_PATHMAX  (512 + MAXFILE)
 

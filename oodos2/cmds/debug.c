@@ -36,7 +36,7 @@ static unsigned level_of(const char *w)
 }
 
 /* `name` as a full path in `full`: as it is if it names its volume, else from the current folder (PROC_CWD, up to
- * OODOS's 511 characters). 0, or the error: (OODOS 2.15, oodos issue 224) E_BADNAME if the whole would be longer than
+ * OODOS's 511 characters). 0, or the error: (OODOS 2.16, oodos issue 224) E_BADNAME if the whole would be longer than
  * the debug channel's file takes (DBG_PATH_MAX), checked before it is built, never cut short. */
 static unsigned full_path(const char *name)
 {
