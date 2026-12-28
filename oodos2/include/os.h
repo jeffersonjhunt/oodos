@@ -512,6 +512,7 @@ struct th_start {               /* TH_START (interface 5, OODOS 2.17): A the thr
     uint16_t stack;             /* its stack's bytes: 0 for 1,024; 256 to 16,384 */
     uint16_t dp;                /* its direct page's bytes: 0 for 256; 64 to 256 */
 };
+#define TH_MAX          8u      /* (OODOS 2.17) a program's threads at most, the main one and those ended not yet joined counted */
 #define THF_DETACH      0x0001u /* th_start's flags: nobody joins it; it is freed after its end */
 #define TJF_NOHANG      0x0001u /* th_join's flags: don't wait: E_BUSY if it still runs */
 #define TJF_DETACH      0x0002u /*   don't wait or collect: mark it detached (collected now if it has ended) */
@@ -1102,7 +1103,7 @@ unsigned th_join(unsigned id, unsigned flags, unsigned *code); /* id 0 (the main
 unsigned th_self(unsigned *id, unsigned *count);        /* the caller's ID; the program's threads, the main one counted */
 unsigned th_wait(volatile void *addr, unsigned value, unsigned flags, unsigned ms, unsigned *how); /* TH_WAIT */
 unsigned th_wake(volatile void *addr, unsigned count, unsigned *n);                /* 0 for all; n those woken */
-void th_lock(struct th_lock *l);                 /* (oscall.s) no call unless it must sleep */
+void th_lock(struct th_lock *l);                 /* (thlock.s) no call unless it must sleep */
 unsigned th_trylock(struct th_lock *l);          /*   1 if taken, else 0 */
 unsigned th_timedlock(struct th_lock *l, unsigned ms); /* 1 if taken, 0 if ms passed first */
 void th_unlock(struct th_lock *l);               /*   no call unless a thread waits */

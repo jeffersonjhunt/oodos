@@ -437,17 +437,17 @@ PF_FG           = $04                  ; (2.13, oodos issue 95) a terminal's for
 PF_THREAD       = $08                  ; (2.17, oodos issue 264) a thread record, not a program's main one: no walk
                                        ;   that finds programs counts it (thread.s's header lists them)
 ; (2.17, oodos issue 264) PR_TFLAGS's bits
-; (2.17, step T3) PR_WFL's bits
-TWL_BYTE        = $01                  ; the byte at PR_WADDR compared, not the word (TWF_BYTE)
-TWL_WOKEN       = $02                  ; a TH_WAKE woke it
-TWL_CHG         = $04                  ; the value differed at sched.s's ks_body's look: not slept
-TWL_TIMED       = $08                  ; a deadline given (TWB_MS)
 TF_DETACH       = $01                  ; a thread nobody joins: it frees its own stacks at its end (thread.s's th_end)
 TF_WHY          = $02                  ; in a main record: its end's cause is recorded (the first one wins)
 TF_ENDING       = $04                  ;   in its end's wait for its threads (oscall.s's prog_end)
 TF_RUNW         = $08                  ; (review R266-1) a PROC_RUN's child, its runner waiting in k_runwait: only it
                                        ;   collects it (run.s's rn_child skips it for PROC_WAIT, from any thread)
-TH_MAX          = 8                    ; a program's records at most, the main one counted, zombies not yet collected too
+; (2.17, step T3) PR_WFL's bits
+TWL_BYTE        = $01                  ; the byte at PR_WADDR compared, not the word (TWF_BYTE)
+TWL_WOKEN       = $02                  ; a TH_WAKE woke it
+TWL_CHG         = $04                  ; the value differed at sched.s's ks_body's look: not slept
+TWL_TIMED       = $08                  ; a deadline given (TWB_MS)
+; (TH_MAX is os.inc's: review R274-4)
 TH_STACK        = 1024                 ; a thread's stack's bytes when THB_STACK is 0 (256 to TH_STACKMAX)
 TH_STACKMAX     = 16384
 ; K_LEAD: Y the leader of record X (16 bits): the program's main record, X itself in a main record. One load, no

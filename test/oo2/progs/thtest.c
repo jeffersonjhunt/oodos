@@ -64,6 +64,13 @@
  *   look                  (T3, test 4) a worker reads a word, then is held (its own hold: stage 1, go 1); the main
  *                         thread changes the word and TH_WAKEs it: "thtest: look wake E n N"; let go, the worker's
  *                         TH_WAIT on the value it read: "thtest: look wait E how H".
+ *   how                   (T3, review R274-1) a TH_WAIT of 1 ms that nobody wakes: "thtest: how time E how H"; a
+ *                         worker's TH_WAIT of 60,000 ms, holds 1 (asleep between looks) while it sleeps, then
+ *                         TH_WAKE of all: "thtest: how woken E n N how H".
+ *   order                 (T3, R274-1) three workers TH_WAIT on one word, each started after the one before sleeps
+ *                         (holds 1, 2 and 3, asleep between looks); TH_WAKE of 1, then once one has woken: "thtest:
+ *                         order first n N woke D0 D1 D2" (1 for each worker woken), holds 4; TH_WAKE of all, each
+ *                         joined: "thtest: order all n N how H0 H1 H2".
  *   code N                OS_EXIT N.
  *   sleep                 TM_SLEEP for ever (a child to be ended). */
 #include "os.h"
@@ -1195,6 +1202,84 @@ static void c_look(void)
     eol();
 }
 
+/* ---- (step T3, review R274-1) how and order ---- */
+static volatile unsigned hw, hw_e, hw_how = 99;
+
+static unsigned hwaiter(void *arg)
+{
+    (void)arg;
+    hw_e = th_wait(&hw, 0, 0, 60000u, (unsigned *)&hw_how);
+    return 0;
+}
+
+static void c_how(void)
+{
+    unsigned id, e, how = 99, n = 99, code;
+
+    at();
+    e = th_wait(&hw, 0, 0, 1, &how);
+    say2("how time", e, "how", how);
+    th_start(hwaiter, 0, 0, &id);
+    hold_asleep(1);
+    e = th_wake(&hw, 0, &n);
+    th_join(id, 0, &code);
+    adds("thtest: how woken ");
+    addn(e ? e : hw_e);
+    adds(" n ");
+    addn(n);
+    adds(" how ");
+    addn(hw_how);
+    eol();
+}
+
+static volatile unsigned ow, ow_how[3];
+static volatile unsigned char ow_done[3];
+
+static unsigned owaiter(void *arg)
+{
+    unsigned me = *(unsigned *)arg, how = 99;
+
+    th_wait(&ow, 0, 0, 0, &how);
+    ow_how[me] = how;
+    ow_done[me] = 1;
+    return 0;
+}
+
+static void c_order(void)
+{
+    unsigned id[3], arg[3], i, n = 99, code;
+
+    at();
+    for (i = 0; i < 3; i++) {
+        arg[i] = i;
+        th_start(owaiter, &arg[i], 0, &id[i]);
+        hold_asleep(i + 1);             /* (the test sees it asleep on the word before the next starts) */
+    }
+    th_wake(&ow, 1, &n);
+    while (!ow_done[0] && !ow_done[1] && !ow_done[2])
+        proc_yield();
+    adds("thtest: order first n ");
+    addn(n);
+    adds(" woke");
+    for (i = 0; i < 3; i++) {
+        adds(" ");
+        addn(ow_done[i]);
+    }
+    eol();
+    hold_asleep(4);
+    th_wake(&ow, 0, &n);
+    for (i = 0; i < 3; i++)
+        th_join(id[i], 0, &code);
+    adds("thtest: order all n ");
+    addn(n);
+    adds(" how");
+    for (i = 0; i < 3; i++) {
+        adds(" ");
+        addn(ow_how[i]);
+    }
+    eol();
+}
+
 int main(void)
 {
     const char *p = proc_args();
@@ -1244,6 +1329,10 @@ int main(void)
         c_lock();
     else if (is(w, "look"))
         c_look();
+    else if (is(w, "how"))
+        c_how();
+    else if (is(w, "order"))
+        c_order();
     else if (is(w, "hold")) {
         tag = "THC";
         at();

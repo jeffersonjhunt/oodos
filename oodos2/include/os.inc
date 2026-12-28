@@ -574,6 +574,8 @@ THB_ARG         = 8                    ; 4: its argument: A the low word and X t
 THB_STACK       = 12                   ; 2: its stack's bytes: 0 for 1,024; 256 to 16,384, rounded up to pages
 THB_DP          = 14                   ; 2: its direct page's bytes: 0 for 256; 64 to 256 (a page either way)
 THB_SIZE        = 16
+TH_MAX          = 8                    ; (OODOS 2.17) a program's threads at most, the main one and those ended not yet
+                                       ;   joined counted (TH_START's E_FULL)
 THF_DETACH      = $0001                ; THB_FLAGS: nobody joins it; it is freed after its end
 TJF_NOHANG      = $0001                ; TH_JOIN's Y: don't wait: E_BUSY if it still runs
 TJF_DETACH      = $0002                ;   don't wait or collect: it is marked detached (collected now if it has ended)

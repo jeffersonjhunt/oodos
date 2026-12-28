@@ -631,8 +631,8 @@ th_wait_f:
 
 ; TH_WAKE: A/Y's low byte an address (24 bits): the caller's program's threads asleep in TH_WAIT on it woken (their
 ; TWL_WOKEN set), at most Y's high byte of them (0: all), the longest asleep first (PR_WSEQ, the order of their
-; sleeps), so no thread waits for ever behind the main record, the first on the list. A how many. E_BADARG: an address
-; not the program's.
+; sleeps, by their age from now), so no thread waits for ever behind the main record, the first on the list. A how many.
+; E_BADARG: an address not the program's.
 th_wake_f:
         .a16
         .i16
@@ -668,12 +668,17 @@ th_wake_f:
         and     #$00FF
         cmp     th_wa + 2
         bne     @next
+        lda     th_wseq                ; its age: the sleeps taken since its own (review R274-3: an age from now,
+        sec                            ;   unsigned, right up to 65,535 sleeps on the machine since)
+        sbc     a:PR_WSEQ,x
         ldy     th_wb
         beq     @take
-        lda     a:PR_WSEQ,x            ; (its sleep before the one found: the difference, wrapping, below 0)
+        sta     th_t
+        lda     th_wseq                ; the one found's
         sec
         sbc     a:PR_WSEQ,y
-        bpl     @next
+        cmp     th_t
+        bcs     @next                  ; (as old or older: it stays)
 @take:  stx     th_wb
 @next:  lda     a:PR_TNEXT,x
         tax

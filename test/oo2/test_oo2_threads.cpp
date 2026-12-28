@@ -9,7 +9,7 @@
  * CPUs, Break, a worker's fault, a worker spinning with interrupts off on CPU 1, and a foreground program's worker;
  * and step T3's tests 3, 4 and 8 and test 5's thread asleep in TH_WAIT: th_lock's count exact and a timed waiter that
  * leaves, TH_WAIT's look under the kernel's lock, and the same answers on one CPU (kit oo2/0.16 with CPU 1 off, and
- * oo2/0.15).
+ * oo2/0.15); and review R274-1's two: how a TH_WAIT ended, and TH_WAKE's count and oldest-first order.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Kit oo2/0.16 with CPU 1 on unless said, booted from progcard.img to COM1's shell, which runs THTEST.816 (progs/thtest.c), a case
@@ -285,7 +285,8 @@ void look_case(Th &m)
 // on both CPUs: the total is exactly 8,000. Then a holder keeps the lock while two plain waiters sleep on it (asleep
 // in TH_WAIT) and a th_timedlock of 1 ms gives up; the holder's drop lets every waiter finish, each taking it once.
 // Fails if: a lock isn't atomic across the CPUs (a count lost), a wake is lost and a thread sleeps for ever, or a timed
-// waiter that leaves uses up the drop's one wake (the waiting bit cleared as it goes).
+// waiter clears the waiting bit as it leaves, so the drop wakes nobody (review R274-2: the timed waiter gives up at its
+// own deadline, before any drop; that a waiter woken by TH_WAKE tries before it looks at the time is kept by review).
 TEST(thread_lock_keeps_a_count_exact)
 {
     Th m;
@@ -300,6 +301,49 @@ TEST(thread_wait_sees_a_change_after_its_own_look)
 {
     Th m;
     look_case(m);
+}
+
+// (Review R274-1) A TH_WAIT of 1 ms that nobody wakes ends TWH_TIME; a worker's TH_WAIT of 60,000 ms, woken by
+// TH_WAKE once it is asleep on WQ_ADDR, ends TWH_WOKEN (1 woken). Fails if: TH_WAIT says the wrong way it ended (a
+// deadline as a wake, or a wake as a deadline: the woken bit never set).
+TEST(thread_wait_says_how_it_ended)
+{
+    Th m;
+    command(m, "THTEST how");
+    const auto a = m.where();
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    REQUIRE(m.until("thtest: how time 0 how 2\r\n", 30000)); // (TWH_TIME)
+    m.reach(a, 1);
+    REQUIRE(m.asleep_on_addr(id, 1));
+    m.release(a, 1);
+    REQUIRE(m.until("thtest: how woken 0 n 1 how 0\r\n", 30000)); // (TWH_WOKEN)
+    REQUIRE(m.until(PROMPT, 30000));
+}
+
+// (Review R274-1) Three workers asleep in TH_WAIT on one word, put to sleep in a known order (each asleep on WQ_ADDR
+// before the next starts). A TH_WAKE of 1 wakes the first to sleep alone, and the other two stay asleep; a TH_WAKE of
+// all wakes those two, each TWH_WOKEN. Fails if: a count wakes every sleeper, or the newest is woken first (the
+// starvation PR_WSEQ's order is there to prevent).
+TEST(thread_wake_counts_oldest_first)
+{
+    Th m;
+    command(m, "THTEST order");
+    const auto a = m.where();
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    for (unsigned i = 1; i <= 3; ++i)
+    {
+        m.reach(a, i);
+        REQUIRE(m.asleep_on_addr(id, i));
+        m.release(a, i);
+    }
+    REQUIRE(m.until("thtest: order first n 1 woke 1 0 0\r\n", 30000));
+    m.reach(a, 4);
+    REQUIRE(m.asleep_on_addr(id, 2));
+    m.release(a, 4);
+    REQUIRE(m.until("thtest: order all n 2 how 0 0 0\r\n", 30000));
+    REQUIRE(m.until(PROMPT, 30000));
 }
 
 // Test 8. Tests 2, 3 and 4's cases on one CPU: kit oo2/0.16 with CPU 1 off, and revision 5 (kit oo2/0.15). The same

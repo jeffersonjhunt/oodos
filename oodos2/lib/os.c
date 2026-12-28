@@ -671,6 +671,8 @@ unsigned th_wake(volatile void *addr, unsigned count, unsigned *n)
 {
     unsigned long a = (unsigned long)addr;
 
+    if (count > 255u)                   /* (Y's high byte: 255 the most a count can say) */
+        count = 255u;
     return osl_a2(TH_WAKE, (unsigned)a, (unsigned)(a >> 16) | (count << 8), n);
 }
 
