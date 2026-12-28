@@ -3,7 +3,7 @@
  * "Typing a line", is the user's account.
  *
  * The first word is a command: a built-in, a volume's name, or a program the search would find in one of PATH's
- * folders (OOShell 22, OODOS 2.15: oodos issue 214), in PATH's order, offered without its .816 or .APP unless what is
+ * folders (OOShell 22, OODOS 2.16: oodos issue 214), in PATH's order, offered without its .816 or .APP unless what is
  * typed reaches into it. A first
  * word with a ':' or '/' is a path to a program, so its folders are offered too. A later word is a path: the
  * volumes' names (when no folder is typed), then the entries of the folder named so far, by FS_READDIR. Names match

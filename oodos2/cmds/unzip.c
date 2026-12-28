@@ -35,7 +35,7 @@ static unsigned long cdat, skew;        /* the directory's place; bytes before t
 static unsigned total;                  /* entries */
 static uint8_t *win;                    /* inflate's window */
 static uint8_t rec[ZC_SIZE];            /* a central record */
-static uint8_t raw[2u * SH_PATH];       /* its name as stored: (OODOS 2.15) UTF-8 of up to 511 characters, as ZIP
+static uint8_t raw[2u * SH_PATH];       /* its name as stored: (OODOS 2.16) UTF-8 of up to 511 characters, as ZIP
                                            writes it */
 static uint8_t xf[256];                 /* its extra fields (the first 256 bytes of them) */
 static unsigned nlen, xlen;

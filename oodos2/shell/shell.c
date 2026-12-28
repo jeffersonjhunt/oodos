@@ -4,7 +4,7 @@
  *
  * The kernel runs it (SYSTEM:/System/SHELL.816) at boot with SYSTEM:/System/Startup as its command line, and with
  * none whenever it ends. Its command line, if any, names a script: each of its lines is run as if typed, then the
- * prompt comes. A command is a built-in, or a program: (OOShell 22, OODOS 2.15) a name with no ':' or '/' is looked
+ * prompt comes. A command is a built-in, or a program: (OOShell 22, OODOS 2.16) a name with no ':' or '/' is looked
  * for in the folders PATH names, in order, as NAME, NAME.816 or NAME.APP (a bundle); a path is taken as it is (or
  * with .816 or .APP). No folder is built into the search: the card's SYSTEM:/System/Environment sets
  * PATH=.;SYSTEM:/System/Commands. The program gets the rest of the line as its command line, and the shell says how
@@ -161,7 +161,7 @@ static void prompt(void)
     os_notice();
     jobs_collect();                         /* (P4) the jobs that ended, said */
     fs_sync();
-    if ((e = proc_cwd(cwd, sizeof cwd, &n)) == E_BADARG)    /* (OODOS 2.15) a folder past 511 characters (made so
+    if ((e = proc_cwd(cwd, sizeof cwd, &n)) == E_BADARG)    /* (OODOS 2.16) a folder past 511 characters (made so
                                                by a folder above it renamed, say): kept, and the prompt says why */
         scpy(cwd, "(the current folder's path is longer than 511 characters)", sizeof cwd);
     else if (e) {                           /* no current folder: its volume dropped by a card change */
@@ -696,7 +696,7 @@ unsigned sh_folder(const char *p)
 
 static const char *const tails[] = { "", ".816", ".APP" };
 
-/* (OOShell 22, OODOS 2.15, oodos issue 214: the owner's decisions of 2026-12-22) The program a command names, into
+/* (OOShell 22, OODOS 2.16, oodos issue 214: the owner's decisions of 2026-12-22) The program a command names, into
  * ppath: 1; or 0 if there is none, sh_miss saying why (0: none found; SH_NOPATH: PATH has no entry to look in; or an
  * error). A name with a ':' or a '/' is a path, taken as it is. Any other is looked for in PATH's entries alone, in
  * order (cmds/path.c: a relative one from the current folder, now), and in each as NAME, NAME.816 and NAME.APP; an
@@ -1381,11 +1381,11 @@ static void script(const char *path)
         }
 }
 
-/* ---- the environment's file (OOShell 21, OODOS 2.15, oodos issue 212; the owner's decision 1 on oodos issue 40) ----
+/* ---- the environment's file (OOShell 21, OODOS 2.16, oodos issue 212; the owner's decision 1 on oodos issue 40) ----
  * SYSTEM:/System/Environment: NAME=VALUE a line, each set in the shell's environment as SET NAME=VALUE sets it (a
  * value the rest of the line after '='), with Startup's line rules: a line that starts with ';', or the rest of a
  * line after a space and a ';', is a comment; blank lines are passed over; only the first 4095 bytes are read. (OODOS
- * 2.15, oodos issue 224) A line may be as long as a variable: a name (ENV_NAME_MAX), '=' and a value (ENV_VALUE_MAX),
+ * 2.16, oodos issue 224) A line may be as long as a variable: a name (ENV_NAME_MAX), '=' and a value (ENV_VALUE_MAX),
  * 543 characters, its comment and spaces counted; a line typed, or one of Startup's, which are commands, stays at 255
  * (SH_LINE, PROC_ARGMAX). Read by every shell the kernel starts (its parent OODOS's own, 1), before Startup:
  * terminal 0's, COM1's, each virtual terminal's, and each run again after EXIT or Break, for only terminal 0's first

@@ -3,7 +3,7 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## 2.17 (not yet released)
+## Unreleased
 
 - **Threads in one program** (oodos#264, step T1 of the oocs wiki's "OODOS threads and OOGS jobs"): a program can run
   up to eight threads of its own, the main one counted, which share its memory, files, devices, folder, environment,
@@ -16,7 +16,7 @@ release in Gitea; the cards are on the assets site.
   and `PROC_FG` don't see them, though their IDs take places in the process table (the last is kept for COM1's
   shell), and a program's ticks include its threads'. A fault's line names its thread: `program 5 (thread 9) ended
   by ...`. The C wrappers are `th_start`, `th_startb`, `th_exit`, `th_join` and `th_self`. A process record is 114
-  bytes (it was 94), so OOFS.BIN's header is version 6 (the kernel refuses another). Kernel build 111. Programs that
+  bytes (it was 94), so OOFS.BIN's header is version 6 (the kernel refuses another). Kernel build 113. Programs that
   start no thread pay a few cycles where the kernel reads the program's state.
 - **Threads and the foreground, Break and CPU 1** (oodos#264, step T2): the console belongs to the program, never to
   one of its threads. A thread's `VID_OPEN`, or the console coming back at the end of its `PROC_RUN`, makes its program
@@ -25,9 +25,15 @@ release in Gitea; the cards are on the assets site.
   park, and its `PROC_FG` and `PROC_HOLD` are the foreground's. Break ends the program whichever of its threads is
   running. A thread spinning with interrupts off on CPU 1 doesn't keep its program from ending: OODOS resets CPU 1 and
   starts it again, as it does for a program (it now watches whatever CPU 1 runs that is to end, not one record named
-  when the end began). Kernel build 112.
+  when the end began). Kernel build 114.
 
-## Unreleased
+## 2.16 (2026-12-27, tag `oodos-2.16`, build 111)
+
+Two CPUs: the kernel ready for the dual-816 CPU card, programs running on both, and new and woken programs sent to the
+less loaded one; BENCH, a benchmark of the whole machine; and paths and the environment: PATH alone saying where
+programs are found, SET and the Environment file, paths up to 511 characters, and EDIT and Basic finding their own
+bundles. Cards of 128 MB, and fixes to EDIT and to sixel pictures after a full-screen program. 2.15 was not released:
+its work is here, in 2.16.
 
 - **A sleep no longer holds up the other CPU** (oodos#265): in the last 10 ms of each TM_SLEEP the kernel waited with
   its lock held, so with two CPUs the other CPU's system calls waited until the sleep ended (a program pacing itself
