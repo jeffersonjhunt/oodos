@@ -370,6 +370,13 @@ given). Why: where programs are found is the user's to say, in one place, not a 
 `PATH` keeps every card working as it did. 2.16 is the release that brought the Environment file, so no released card
 has one without `PATH`.
 
+**The shell's `PLAY`, from 2.17** (an addition: oodos#269, the owner, 2026-12-27: "yes file and start PLAY"). Added:
+[`PLAY`](oodos2-users-guide/03-commands.md#sh-play) (OOShell 24), a program in `SYSTEM:/System/Commands` that plays a
+SID tune, a WAV, an MP3 or a MOD on the sound card through group `$11`'s calls, with its switch `-s`. Changed, on the
+owner's word (the review of pull request 273, 2026-12-27): on the main screen, the shell's "`NAME: ended by Break`"
+starts a new line first when the terminal's cursor isn't at a line's start, for any program. **What stays:** every
+other command, its forms and its output; no system call is added.
+
 **The shell's `BENCH`, from 2.16** (an addition: oodos#261, the plan the owner agreed on 2026-12-27, the oocs wiki's
 "OODOS BENCH (benchmark command)"). Added: [`BENCH`](oodos2-users-guide/03-commands.md#sh-bench) (OOShell 23), a
 program in `SYSTEM:/System/Commands` that runs seven kernels, checks each one's answer and scores each against one CPU

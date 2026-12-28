@@ -11,11 +11,11 @@ the error in words ([chapter 2](02-volumes-and-programs.md#errors)).
 that change or report the shell's own state, or must work with no program to load, are: `BUFFER`, `CD`, `CLS` (and
 `CLEAR`), `ECHO`, `EXIT`, `FG`, `JOBS`, `LOGO` (from OODOS 2.14), `MONITOR`, `REBOOT`, `SET` (from OODOS 2.16), `STATUS`,
 `VER` and `WHICH` (from OODOS 2.16). The rest, `BENCH`, `CARDS`, `COPY`,
-`DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `RENAME`, `SETTYPE`,
+`DATE`, `DEBUG`, `DELETE`, `DIR`, `FONT`, `HELP`, `INFO`, `KILL`, `MKDIR`, `MODE`, `MOUNT`, `MOVE`, `PLAY`, `RENAME`, `SETTYPE`,
 `TIME`, `TREE`, `TYPE`, `UNZIP`, `VIEW` and `ZIP`, are programs in `SYSTEM:/System/Commands`, with the same names,
 forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `TREE`, `UNZIP` and `ZIP` are new,
 from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, from OODOS 2.14 `DEBUG` and `VIEW`, and from
-OODOS 2.16 `BENCH`): the
+OODOS 2.16 `BENCH`, and from OODOS 2.17 `PLAY`): the
 shell finds them as it finds any program, in the folders `PATH` names, which on the card are the current folder,
 then `SYSTEM:/System/Commands` ([chapter 2](02-volumes-and-programs.md#path)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
@@ -58,6 +58,7 @@ only if no entry has exactly that name, and a word in double quotes is never one
 | [`MONITOR`](#sh-monitor) | leave OODOS for the ROM's monitor |
 | [`MOUNT`](#sh-mount) | the volumes, and mount or unmount one (a program) |
 | [`MOVE`](#sh-move) | move or rename a file, a folder or a pattern's matches (a program) |
+| [`PLAY`](#sh-play) | play a sound file: a SID tune, a WAV, an MP3 or a MOD (a program) |
 | [`REBOOT`](#sh-reboot) | start the machine again |
 | [`RENAME`](#sh-rename) | rename or move: `MOVE`'s second name (a program) |
 | [`SET`](#sh-set) | the shell's variables: list, say, set or remove one |
@@ -1293,6 +1294,78 @@ OODOS 2.8
 SYSTEM:/> MOVE WORK:/Notes SYSTEM:/Notes
 2187 bytes moved to SYSTEM:/Notes
 SYSTEM:/> MOVE Notes/A.TXT Notes/B.TXT
+```
+
+<a id="sh-play"></a>
+### PLAY: play a sound file: a SID tune, a WAV, an MP3 or a MOD
+
+#### Forms
+
+```
+PLAY [-s song] path
+```
+
+#### Output
+
+The file played on the sound card, and one line that says what is playing, rewritten in place as it plays:
+
+```
+PLAY: SONG.MP3, MP3, 44100 Hz stereo   1:23   Space pause, Esc stop
+PLAY: TUNE.SID, "Title" by Author, song 2 of 3   0:41   Space pause, Esc stop
+```
+
+The time is how much has played, as the card counts it. `PLAY` knows the file's kind by its contents, not its name:
+
+- **A SID tune** (a `.SID`, PSID or RSID: a Commodore 64's music) plays on the card's own 6510 and two SIDs. A tune
+  may hold several songs: `-s song` plays that one (from 1), else the one the file names as its first. The line says
+  the tune's title and author, as the file has them. A tune plays until it is stopped.
+- **A WAV** of PCM, 8 or 16 bits, mono or stereo, at 8,000 to 48,000 Hz, plays to its end.
+- **An MP3** (MPEG audio, Layer III, after an ID3 tag if it has one) plays to its end.
+- **A MOD** (an Amiga tracker's four-channel module: `M.K.` and its kin) plays its song once, to its end.
+
+The keys, while `PLAY` runs in the foreground: **Space** pauses and plays on (`paused` takes the time's place), and
+**Esc** stops. Break ends it too, and not the shell. At the end the line stays, with `ended` (the file played out) or
+`stopped` (Esc) in place of the keys. However `PLAY` ends, the sound card is free again for any program.
+
+`PLAY path &` plays in the background ([chapter 2](02-volumes-and-programs.md#jobs)), with no keys, and leaves the
+keyboard and mouse to the programs that need them, so `EDIT`, `HELP` or a game can run while the music plays: the line
+is said when it starts and when it ends, and `KILL`, or `FG` then Esc, stops it. With its output sent to a file, the
+line goes there, once at the start and once at the end; with its input from a file, no keys are read. On COM1 it plays
+the same; the keys are COM1's.
+
+A title too long for the line is cut short, marked `...`. A control character in a tune's or a MOD's title shows as
+`?`.
+
+#### Errors
+
+`PLAY: not a sound file PLAY knows: path`; `PLAY: path: WAV format the sound card can't play (24-bit)` (and `32-bit`,
+`compressed`, a number of `channels` past 2, or a rate in `Hz` outside 8,000 to 48,000); `PLAY: path: a damaged WAV
+(no data chunk)` (and `(its format)`, `(its data before its format)`, `(a chunk runs past its end)`); `PLAY: path: a
+damaged SID tune (the sound card can't read it)`, and the same for `a damaged MOD`; `PLAY: path: no song n (it has 1 to
+n)`;
+`PLAY: path: -s is a SID tune's song` (with a file that isn't one); `PLAY: path: the tune stopped (its 6510 met a JAM)`;
+`PLAY: path: the sound card can't decode it (no MP3 frames it plays)`; `PLAY: the sound card: in use` (another program
+holds it); `PLAY: path: not found` and the rest of the file errors; `PLAY: what? (HELP says how)`; `PLAY: word? (PLAY
+[-s song] path)`. After any of them the shell says `PLAY: exit code n`: 23 for a file `PLAY` doesn't play, else the
+error's own code.
+
+#### Since
+
+OODOS 2.17 (OOShell 24)
+
+#### Status
+
+**built**
+
+#### Examples
+
+```
+SYSTEM:/> PLAY WORK:/Music/SONG.MP3
+SYSTEM:/> PLAY -s 3 WORK:/Music/TUNE.SID
+SYSTEM:/> PLAY WORK:/Music/SPACE.MOD &
+SYSTEM:/> PLAY NOTICE.TXT
+PLAY: not a sound file PLAY knows: NOTICE.TXT
+PLAY: exit code 23
 ```
 
 <a id="sh-reboot"></a>

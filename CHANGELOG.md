@@ -5,6 +5,14 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **PLAY, sound files from the shell** (oodos#269): the new command `PLAY path` plays a SID tune, a WAV, an MP3 or a
+  MOD on the sound card, knowing the file by its contents, with one line that says what is playing and for how long,
+  rewritten as it plays. Space pauses and plays on, Esc stops; `PLAY -s 2 TUNE.SID` plays a tune's second song.
+  `PLAY path &` plays in the background. A file it can't play is said, with an error code, and the card is left
+  alone: WAVs of 24 or 32 bits, or compressed, are among them. However it ends, the card is free again. A PLAY in the
+  background leaves the keyboard and mouse to other programs, so EDIT or a game runs beside the music. On the main
+  screen, the shell's "NAME: ended by Break" now starts a line of its own when a program left one unfinished.
+  OOShell 24; the kernel is unchanged.
 - **Threads in one program** (oodos#264, step T1 of the oocs wiki's "OODOS threads and OOGS jobs"): a program can run
   up to eight threads of its own, the main one counted, which share its memory, files, devices, folder, environment,
   streams and console, and run on either CPU. Four new calls in group $04, whose interface version is now 5:

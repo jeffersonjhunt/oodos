@@ -9,7 +9,7 @@
 
 #include "../cmds/cmd.h"         /* the output, errors, strings and dates, shared with the commands */
 
-#define SH_VERSION      23u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
+#define SH_VERSION      24u      /* the shell's own version, VER's (2: REBOOT, build 9; 3: MOUNT's CP/M, build 10; 4: Tab, build 20;
                                    5: jobs, &, JOBS, FG and KILL, build 24: hw/future/sched.md, P4; redirection, P8,
                                    build 36; BUFFER, build 38; all first released in 2.3; 6: MOUNT's -RO, -U:n, -F:format
                                    and -D, for 2.6: hw/future/freeze-2.0.md, Deprecations; 7: MOUNT's "/" forms
@@ -31,7 +31,8 @@
                                    plates, for 2.14: oodos issue 186; 20: VIEW, a program, for 2.14: oodos issue
                                    179; 21: SET and SYSTEM:/System/Environment, for 2.16: oodos issue 212; 22: PATH alone finds
                                    programs, and WHICH, for 2.16: oodos issue 214; 23: BENCH, a
-                                   program, for 2.16: oodos issue 261) */
+                                   program, for 2.16: oodos issue 261; 24: PLAY, a program, and Break's
+                                   line on a row of its own, for 2.17: oodos issue 269) */
 /* ---- the shell (shell.c) ---- */
 void sh_status(int v);                          /* STATUS's lines (v: STATUS -v's), ^T's too (v 0) */
 int sh_cpus(unsigned *n);                       /* (OOShell 19) OS_STATUS's cpus into *n: 1, or 0 if it can't say */
