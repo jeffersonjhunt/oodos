@@ -939,13 +939,18 @@ add_dependencies(oo2_logoapps oo2_card oo2_oofsbin oo2_progs oo2_edit)
 # ---- the tests that boot progcard.img ------------------------------------------------------------------------------
 # oo2_progtest(NAME [SHARES n] [SOURCE file] [DEFS...]): test_NAME.cpp (or SOURCE), booting progcard.img (and card.img for the kernel's
 # console). SHARES: a slow suite as n tests, NAME_1ofn to NAME_nofn, each case in one of them (check.h's OODOS_SHARE).
+# CARDS "target;target": the targets it waits for in place of oo2_cards, every card of this rig's (the CP/M images
+# among them, which need cpmtools): for another repository's test that boots a card of its own (OODOS_OUTSIDE).
 function(oo2_progtest name)
-    cmake_parse_arguments(PARSE_ARGV 1 P "" "SHARES;SOURCE" "")
+    cmake_parse_arguments(PARSE_ARGV 1 P "" "SHARES;SOURCE;CARDS" "")
+    if(NOT P_CARDS)
+        set(P_CARDS oo2_cards)
+    endif()
     if(NOT P_SOURCE)
         set(P_SOURCE test_${name}.cpp)
     endif()
     add_executable(test_${name} "${P_SOURCE}")
-    add_dependencies(test_${name} oo2_cards)
+    add_dependencies(test_${name} ${P_CARDS})
     target_link_libraries(test_${name} PRIVATE ooe::test_api)
     target_include_directories(test_${name} PRIVATE "${OODOS_ROOT}/oodos2/include" "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(test_${name} PRIVATE -Wall -Wextra)
