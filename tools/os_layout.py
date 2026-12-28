@@ -50,6 +50,7 @@ TABLE = {
     "proc_run": ("PRB", "PRB_SIZE", {}),
     "proc_wait": ("PWB", "PWB_SIZE", {"code": "PWB_EXIT"}),
     "th_start": ("THB", "THB_SIZE", {}),
+    "th_wait": ("TWB", "TWB_SIZE", {}),
     "proc_entry": ("PLE", "PLE_SIZE", {}),
     "proc_list": ("PLB", "PLB_ENTRY+PLE_SIZE", {"e": "PLB_ENTRY"}),         # (one entry declared)
     "proc_stdio": ("SIB", "SIB_SIZE", {}),
@@ -92,8 +93,8 @@ TABLE = {
 }
 # A struct that is a second block's too: the second's prefix and size, the same field names.
 SECOND = {"vid_range": ("VSP", "VSP_SIZE")}
-# os_call's result (A and X), not a block of OODOS's: no os.inc layout.
-NOT_BLOCKS = {"os_regs"}
+# os_call's result (A and X), and (2.17) th_lock, os.lib's own lock: not blocks of OODOS's, so no os.inc layout.
+NOT_BLOCKS = {"os_regs", "th_lock"}
 
 
 def inc_values():

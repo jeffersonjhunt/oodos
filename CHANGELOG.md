@@ -26,6 +26,16 @@ release in Gitea; the cards are on the assets site.
   running. A thread spinning with interrupts off on CPU 1 doesn't keep its program from ending: OODOS resets CPU 1 and
   starts it again, as it does for a program (it now watches whatever CPU 1 runs that is to end, not one record named
   when the end began). Kernel build 114.
+- **Locks and waits between threads** (oodos#264, step T3): two new calls in group $04 (interface 5). `TH_WAIT`
+  ($0417) sleeps while a byte or word in the program's memory is a given value, for at most so many milliseconds if
+  asked; OODOS looks at the value again as it takes the sleep, so a wake that comes between a thread's own look and
+  its call is never lost. `TH_WAKE` ($0418) wakes the program's threads asleep on an address, all or a number of them,
+  the longest asleep first. The address may be anywhere in the program's memory, or a local on one of its threads'
+  stacks. On them `os.lib` builds locks in the program's own code, by the card's locked instructions, so a free lock
+  costs no call: `th_lock`, `th_trylock`, `th_timedlock` and `th_unlock` (`struct th_lock`, 2 bytes, 0 to start), and
+  `th_claim` and `th_count_down` for work shared out in parts; the C wrappers `th_wait` and `th_wake`; and
+  `dbg_printf` under a lock of its own, so threads may call it. The Programmer's Guide has threads in chapters 2 to 4.
+  Kernel build 115.
 
 ## 2.16 (2026-12-27, tag `oodos-2.16`, build 111)
 

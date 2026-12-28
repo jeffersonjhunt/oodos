@@ -202,6 +202,33 @@ then fit: at 2 KB a program takes 10 pages, and 22 fit; at 1 KB 6 pages, and 37 
 that finds no room gets `E_NOMEM`. These figures are OODOS 2.6's, not a promise:
 [`OS_STATUS`](03-function-reference.md#os-0004)'s `STB_POOL`, and `STATUS` at the prompt, say what is free.
 
+## Threads
+
+From OODOS 2.17 a program can run more than one **thread** of control, up to 8, its main one counted, by
+[`$0413 TH_START`](03-function-reference.md#os-0413); on a card with two CPUs they run side by side, and on one they
+share its slices as programs do. The threads share everything the program has: its memory, files, devices, current
+folder, environment, streams and console. Each has only its own registers, stack and direct page, from bank 0's
+pool (1 KB of stack unless it asks). A thread ends by returning from its entry or by
+[`$0414 TH_EXIT`](03-function-reference.md#os-0414), and the main thread collects it, with its exit code, by
+[`$0415 TH_JOIN`](03-function-reference.md#os-0415), or starts it detached, freed at its end.
+
+**A thread is not a process.** It has no process ID of its own: its calls are its program's, what it allocates is
+the program's, `PROC_LIST`, `STATUS` and `OS_STATUS` count programs, not threads, and `PROC_KILL` and `PROC_FG` don't
+know a thread's ID. A thread's ID is its place in the process table, so the next program's ID may skip it.
+
+**The program ends as a whole.** `OS_EXIT` from any thread, the main thread's return from `main`, a fault in any
+thread, Break or a kill ends every thread first and only then frees the program's memory, so no thread runs on in
+memory given back. Its parent's `PROC_WAIT` sees one end.
+
+**Taking turns.** Threads that change the same memory take a lock first. The locks are in the program's own code
+(`th_lock` and the rest, [chapter 4](04-c-wrappers.md#locks-between-threads)) and call OODOS only to sleep: a thread
+that finds a lock held sleeps in [`$0417 TH_WAIT`](03-function-reference.md#os-0417), and the holder's drop wakes it by
+[`$0418 TH_WAKE`](03-function-reference.md#os-0418). The two calls serve any wait of your own on a value in the
+program's memory too: `TH_WAIT` sleeps while the value is what the caller saw, and OODOS looks at it again as it
+takes the sleep, so a wake that comes between the caller's look and its call is never lost. A woken thread looks
+again, since another may have come first. Shared values one thread reads while another writes should be bytes, or
+be read and written under a lock.
+
 ## Standard streams
 
 From OODOS 2.3 a program has three **streams**: its **input**, which [`CON_IN`](03-function-reference.md#os-0101) and

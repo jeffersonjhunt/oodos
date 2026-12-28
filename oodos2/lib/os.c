@@ -14,6 +14,8 @@ unsigned osl_a2(unsigned fn, unsigned a, unsigned y, unsigned *out);
 unsigned osl_range(unsigned fn, unsigned first, unsigned count, const void *buf);
 unsigned osl_sio(unsigned fn, unsigned port, const void *buf, unsigned count, unsigned flags, unsigned *done);
 unsigned osl_rect(unsigned fn, unsigned surf, unsigned x, unsigned y, unsigned w, unsigned h, void *buf);
+unsigned osl_lockw(struct th_lock *l, unsigned ms, unsigned timed);
+unsigned osl_tsb(volatile void *b, unsigned mask);  /* (thlock.s) the locked TSB: 1 if any of mask's bits was set */
 
 /* ---- the functions ---- */
 
@@ -651,6 +653,78 @@ unsigned th_self(unsigned *id, unsigned *count)
     return e;
 }
 
+/* (step T3) TH_WAIT: the block built here; how the wait ended in *how (TWH_). */
+unsigned th_wait(volatile void *addr, unsigned value, unsigned flags, unsigned ms, unsigned *how)
+{
+    struct th_wait b;
+
+    b.len = sizeof b;
+    b.flags = flags;
+    b.addr = (unsigned long)addr;
+    b.value = value;
+    b.ms = ms;
+    return osl_ptr(TH_WAIT, &b, how);
+}
+
+/* TH_WAKE: A the address's low 16 bits, Y its bank and the most to wake. */
+unsigned th_wake(volatile void *addr, unsigned count, unsigned *n)
+{
+    unsigned long a = (unsigned long)addr;
+
+    if (count > 255u)                   /* (Y's high byte: 255 the most a count can say) */
+        count = 255u;
+    return osl_a2(TH_WAKE, (unsigned)a, (unsigned)(a >> 16) | (count << 8), n);
+}
+
+/* th_lock's and th_timedlock's wait (the design's section 4, steps 2 and 3), once the take has failed: on two CPUs,
+ * up to TH_SPIN plain reads while it is held, then a take; then the waiting bit set and a take, and if that fails
+ * TH_WAIT while the byte is 3 (held, waiting), again after each wake. A woken waiter always sets the bit and tries
+ * before it looks at the time, so one that gives up leaves the bit for the next drop to wake the next. 1 taken, 0 the
+ * milliseconds passed (timed). The CPUs are read once (OS_STATUS's cpus). A TH_WAIT refused (a lock outside the
+ * program's memory) gives way (PROC_YIELD) instead, so the lock is still only ever taken. */
+#define TH_SPIN 200u
+unsigned osl_lockw(struct th_lock *l, unsigned ms, unsigned timed)
+{
+    static unsigned cpus;
+    unsigned long end = 0;
+    unsigned i, how;
+    long left;
+
+    if (!cpus) {
+        struct os_status st;
+
+        cpus = os_status(&st) == 0 && st.len >= sizeof st && st.cpus > 1 ? 2 : 1;
+    }
+    if (cpus > 1)
+        for (i = 0; i < TH_SPIN; ++i)
+            if (!(l->state & 1) && !osl_tsb(l, 1))
+                return 1;
+    if (timed)
+        end = tm_ms() + ms;
+    for (;;) {
+        osl_tsb(l, 2);
+        if (!osl_tsb(l, 1))
+            return 1;
+        if (timed) {
+            left = (long)(end - tm_ms());
+            if (left <= 0)
+                return 0;
+            ms = left > 0xFFFFL ? 0xFFFFu : (unsigned)left;
+        } else
+            ms = 0;
+        if (th_wait(&l->state, 3, TWF_BYTE, ms, &how))
+            proc_yield();
+    }
+}
+
+/* th_timedlock: taken at once if free; else the wait, with ms milliseconds at most. */
+unsigned th_timedlock(struct th_lock *l, unsigned ms)
+{
+    if (!osl_tsb(l, 1))
+        return 1;
+    return osl_lockw(l, ms, 1);
+}
+
 /* ---- video, group $10 (S12b, hw/future/s12b-video.md) ---- */
 
 unsigned fnt_info(struct fnt_info *b)
@@ -726,20 +800,24 @@ unsigned dbg_level(void)
 }
 
 /* Formatted only if the level passes the filter: a line filtered out costs one call. The line in a buffer of its own,
- * not on the stack (a program's stack is small): DBG_LINE characters and one for the ~ DBG_WRITE puts at a cut. */
+ * not on the stack (a program's stack is small): DBG_LINE characters and one for the ~ DBG_WRITE puts at a cut; (2.17)
+ * under a lock of its own, so threads take turns with it. */
 #include <stdarg.h>
 #include <stdio.h>
 void dbg_printf(unsigned level, const char *fmt, ...)
 {
     static char line[DBG_LINE + 2];
+    static struct th_lock lock;             /* (2.17, step T3) the line is one thread's at a time */
     va_list ap;
 
     if (level == 0 || level > dbg_level())
         return;
+    th_lock(&lock);
     va_start(ap, fmt);
     vsnprintf(line, sizeof line, fmt, ap);
     va_end(ap);
     dbg_write(level, line);
+    th_unlock(&lock);
 }
 
 unsigned dbg_config(struct dbg_config *b)

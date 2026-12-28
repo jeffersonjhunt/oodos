@@ -1,15 +1,18 @@
 /**
  * @file test_oo2_threads.cpp
- * @brief (OODOS 2.17, oodos issue 264, steps T1 and T2) threads in one program: TH_START, TH_EXIT, TH_JOIN and
+ * @brief (OODOS 2.17, oodos issue 264, steps T1 to T3) threads in one program: TH_START, TH_EXIT, TH_JOIN and
  * TH_SELF (group $04's interface 5), the program's end ending every thread, the process calls with threads beside them,
  * a thread's children and the program's state, and a detached thread freed: the oocs wiki's "OODOS threads and OOGS
  * jobs", section 10's tests 2, 5 (its kill and exit cases), 9, 11 and 12; the review of pull request 266's cases
  * (R266-1, R266-2, R266-3, R266-7): a PROC_RUN child kept for its runner, a fault's place with threads, a background
  * worker woken by FG, and TH_JOIN's cases; and step T2's tests 1, 5 (its Break case), 6, 7 and 10: threads on both
- * CPUs, Break, a worker's fault, a worker spinning with interrupts off on CPU 1, and a foreground program's worker.
+ * CPUs, Break, a worker's fault, a worker spinning with interrupts off on CPU 1, and a foreground program's worker;
+ * and step T3's tests 3, 4 and 8 and test 5's thread asleep in TH_WAIT: th_lock's count exact and a timed waiter that
+ * leaves, TH_WAIT's look under the kernel's lock, and the same answers on one CPU (kit oo2/0.16 with CPU 1 off, and
+ * oo2/0.15); and review R274-1's two: how a TH_WAIT ended, and TH_WAKE's count and oldest-first order.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * Kit oo2/0.16 with CPU 1 on, booted from progcard.img to COM1's shell, which runs THTEST.816 (progs/thtest.c), a case
+ * Kit oo2/0.16 with CPU 1 on unless said, booted from progcard.img to COM1's shell, which runs THTEST.816 (progs/thtest.c), a case
  * a line. No case uses time: where the test must hold the program, the program's main thread spins on its go word
  * (a hold) until the test writes it, and the test waits on what the program says or on its stage word, both read
  * through the emulator's memory interface, with a bound only so that a fault ends it.
@@ -30,11 +33,14 @@ namespace
 {
     const std::string PROGCARD = OODOS_PROGCARD;
     const std::string KIT_16 = OODOS_OO2_KIT_16;
+    const std::string KIT_15 = OODOS_OO2_KIT_15; // (step T3, test 8) revision 5: one CPU
     // kernel.inc's: a record's fields, its states, its flags; the bank 0 pool's pages.
     constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_NAME = 30, PR_WAITQ = 58, PR_CPU = 66, PR_TICKS = 68,
                        PR_TFLAGS = 106, PR_SIZE = 114, K_PROCS = 64, B0_PAGES = 0xF8, T_COM1 = 4;
     constexpr uint8_t PS_RUNNING = 1, PS_LOADING = 2, PS_SLEEP = 4, PS_ZOMBIE = 5, PF_THREAD = 0x08,
-                      TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0, PF_FG = 0x04;
+                      TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0, PF_FG = 0x04,
+                      WQ_ADDR = 25; // (step T3) TH_WAIT's tag: WQ_N, WQ_KEYT + K_TERMS - 1
+    constexpr unsigned TWH_CHANGED = 1;
     constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_FULL = 5, E_BUSY = 6, E_BREAK = 7;
     constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break: its NMI (test_oo2_shell's)
 
@@ -46,10 +52,14 @@ namespace
         return got;
     }
 
-    /// Kit oo2/0.16 with CPU 1 on, booted from progcard.img to COM1's shell's prompt.
+    /// Kit oo2/0.16 with CPU 1 on (or `kit`, with CPU 1 as `cpu1` says), booted from progcard.img to COM1's shell's
+    /// prompt.
     struct Th : Boot
     {
-        Th() : Boot(card_media(PROGCARD), KIT_16, true) { REQUIRE(prompt(*this)); }
+        explicit Th(const std::string &kit = KIT_16, bool cpu1 = true) : Boot(card_media(PROGCARD), kit, cpu1)
+        {
+            REQUIRE(prompt(*this));
+        }
 
         uint32_t label(const std::string &name) const
         {
@@ -179,6 +189,23 @@ namespace
             return 0;
         }
 
+        /// (Step T3) Program `id`'s thread records asleep in TH_WAIT (on WQ_ADDR), at least `n` of them, within the
+        /// bound.
+        bool asleep_on_addr(unsigned id, unsigned n)
+        {
+            unsigned got = 0;
+            const bool ok = run_until(*this, [&] {
+                got = 0;
+                for (uint32_t r : records_of(id))
+                    got += (at8(r + PR_FLAGS) & PF_THREAD) && at8(r + PR_STATE) == PS_SLEEP &&
+                           word(r + PR_WAITQ) == WQ_ADDR;
+                return got >= n;
+            }, 30000);
+            if (!ok)
+                std::printf("  %u of program %u's threads asleep in TH_WAIT, not %u\n", got, id, n);
+            return ok;
+        }
+
         /// ^T's memory line (the line alone).
         std::string memory_line()
         {
@@ -199,9 +226,8 @@ namespace
 // pool (its stack, direct page and kernel stack) is back to its count before the start, as the program's OS_STATUS
 // and the pool's pages both say. Fails if: a thread is entered with the wrong D, S or data bank (the sum lands
 // elsewhere or the RTL goes astray), the join returns before the end, or the stacks are never given back.
-TEST(thread_join_gives_its_code_and_frees_it)
+void join_case(Th &m)
 {
-    Th m;
     command(m, "THTEST join");
     const auto a = m.where();
     m.reach(a, 1);
@@ -214,8 +240,128 @@ TEST(thread_join_gives_its_code_and_frees_it)
     CHECK(has(m.out, "thtest: join code 7 sum 5050 pool same\r\n"));
 }
 
-// Test 5. A program with three workers (one spinning in its own code, one asleep in TH_JOIN of the spinner (TH_WAIT,
-// which the design names, is step T3's), one writing with CON_OUT) is ended by its parent's PROC_KILL, then by OS_EXIT
+TEST(thread_join_gives_its_code_and_frees_it)
+{
+    Th m;
+    join_case(m);
+}
+
+// (Step T3) Test 3's case on `m`; with `two`, its four adders must have run on both CPUs (the CPUs' bits 3), so that
+// the count is shared across them. (On one CPU there is no placement to need: revision 5 has no NB_CPUID to read.)
+void lock_case(Th &m, bool two)
+{
+    command(m, "THTEST lock");
+    const auto a = m.where();
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    const long n = m.number("thtest: lock count ");
+    CHECK(n == 8000);
+    if (two)
+        REQUIRE(has(m.out, "thtest: lock count " + std::to_string(n) + " cpus 3\r\n"));
+    // the holder holds it; both plain waiters asleep in TH_WAIT on it before the timed one comes
+    m.reach(a, 1);
+    REQUIRE(m.asleep_on_addr(id, 2));
+    m.release(a, 1);
+    REQUIRE(m.until("thtest: lock timed 0\r\n", 30000));
+    m.reach(a, 2);
+    m.release(a, 2); // (the holder's drop: one wake, for a plain waiter, whose drop wakes the other)
+    REQUIRE(m.until("thtest: lock after 3\r\n", 30000));
+    REQUIRE(m.until(PROMPT, 30000));
+}
+
+// (Step T3) Test 4's case on `m`.
+void look_case(Th &m)
+{
+    command(m, "THTEST look");
+    const auto a = m.where();
+    m.reach(a, 1); // the worker has read the word and is held before its TH_WAIT
+    REQUIRE(m.until("thtest: look wake 0 n 0\r\n", 30000));
+    m.release(a, 1);
+    REQUIRE(m.until("thtest: look wait 0 how " + std::to_string(TWH_CHANGED) + "\r\n", 30000));
+    REQUIRE(m.until(PROMPT, 30000));
+}
+
+// Test 3. Four threads each add 1 to a shared 32-bit count 2,000 times under th_lock, by a load, an add and a store,
+// on both CPUs: the total is exactly 8,000. Then a holder keeps the lock while two plain waiters sleep on it (asleep
+// in TH_WAIT) and a th_timedlock of 1 ms gives up; the holder's drop lets every waiter finish, each taking it once.
+// Fails if: a lock isn't atomic across the CPUs (a count lost), a wake is lost and a thread sleeps for ever, or a timed
+// waiter clears the waiting bit as it leaves, so the drop wakes nobody (review R274-2: the timed waiter gives up at its
+// own deadline, before any drop; that a waiter woken by TH_WAKE tries before it looks at the time is kept by review).
+TEST(thread_lock_keeps_a_count_exact)
+{
+    Th m;
+    lock_case(m, true);
+}
+
+// Test 4. A worker reads a word, then is held before its TH_WAIT on the value it read; meanwhile the main thread
+// changes the word and calls TH_WAKE (no thread asleep: 0 woken). Let go, the worker's TH_WAIT comes back TWH_CHANGED
+// at once. Fails if: the kernel trusts the caller's look instead of looking again as it takes the sleep, so the wake
+// that came between is lost and the worker sleeps for ever.
+TEST(thread_wait_sees_a_change_after_its_own_look)
+{
+    Th m;
+    look_case(m);
+}
+
+// (Review R274-1) A TH_WAIT of 1 ms that nobody wakes ends TWH_TIME; a worker's TH_WAIT of 60,000 ms, woken by
+// TH_WAKE once it is asleep on WQ_ADDR, ends TWH_WOKEN (1 woken). Fails if: TH_WAIT says the wrong way it ended (a
+// deadline as a wake, or a wake as a deadline: the woken bit never set).
+TEST(thread_wait_says_how_it_ended)
+{
+    Th m;
+    command(m, "THTEST how");
+    const auto a = m.where();
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    REQUIRE(m.until("thtest: how time 0 how 2\r\n", 30000)); // (TWH_TIME)
+    m.reach(a, 1);
+    REQUIRE(m.asleep_on_addr(id, 1));
+    m.release(a, 1);
+    REQUIRE(m.until("thtest: how woken 0 n 1 how 0\r\n", 30000)); // (TWH_WOKEN)
+    REQUIRE(m.until(PROMPT, 30000));
+}
+
+// (Review R274-1) Three workers asleep in TH_WAIT on one word, put to sleep in a known order (each asleep on WQ_ADDR
+// before the next starts). A TH_WAKE of 1 wakes the first to sleep alone, and the other two stay asleep; a TH_WAKE of
+// all wakes those two, each TWH_WOKEN. Fails if: a count wakes every sleeper, or the newest is woken first (the
+// starvation PR_WSEQ's order is there to prevent).
+TEST(thread_wake_counts_oldest_first)
+{
+    Th m;
+    command(m, "THTEST order");
+    const auto a = m.where();
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    for (unsigned i = 1; i <= 3; ++i)
+    {
+        m.reach(a, i);
+        REQUIRE(m.asleep_on_addr(id, i));
+        m.release(a, i);
+    }
+    REQUIRE(m.until("thtest: order first n 1 woke 1 0 0\r\n", 30000));
+    m.reach(a, 4);
+    REQUIRE(m.asleep_on_addr(id, 2));
+    m.release(a, 4);
+    REQUIRE(m.until("thtest: order all n 2 how 0 0 0\r\n", 30000));
+    REQUIRE(m.until(PROMPT, 30000));
+}
+
+// Test 8. Tests 2, 3 and 4's cases on one CPU: kit oo2/0.16 with CPU 1 off, and revision 5 (kit oo2/0.15). The same
+// answers. Fails if: a lock spins on one CPU and hangs (or gives the slice away to no one), or a call needs CPU 1.
+TEST(threads_on_one_cpu_give_the_same_answers)
+{
+    for (const std::string &kit : {KIT_16, KIT_15})
+    {
+        std::printf("  kit %s, one CPU\n", kit.c_str());
+        Th m(kit, false);
+        join_case(m);
+        lock_case(m, false);
+        look_case(m);
+    }
+}
+
+// Test 5. A program with four workers (one spinning in its own code, one asleep in TH_JOIN of the spinner, (step T3)
+// one asleep in TH_WAIT, one writing with CON_OUT) is ended by its parent's PROC_KILL, then by OS_EXIT
 // from a worker, then (step T2) by Break, the main screen's foreground given it by its parent (PROC_FG). Each time
 // every record of it is free, bank 0's pool and the page allocator are back to their counts before it ran, its
 // parent's PROC_WAIT gets one end (the kill's or Break's, or the worker's exit code), and the shell answers. Fails if: memory is freed under a running thread (R263-1), a thread
@@ -243,8 +389,9 @@ TEST(the_end_of_a_program_ends_every_thread_then_frees)
                     return true;
             return false;
         }, 30000));
+        REQUIRE(m.asleep_on_addr(static_cast<unsigned>(child), 1)); // ((step T3) the end lands on a TH_WAIT too)
         const auto recs = m.records_of(static_cast<unsigned>(child));
-        CHECK(recs.size() == 4);
+        CHECK(recs.size() == 5);
         for (uint32_t r : recs)
             std::printf("    record %06X: state %u, CPU %u%s\n", r, m.at8(r + PR_STATE), m.at8(r + PR_CPU),
                         m.at8(r + PR_FLAGS) & PF_THREAD ? ", a thread" : "");

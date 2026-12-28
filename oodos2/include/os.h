@@ -87,6 +87,8 @@
 #define TH_EXIT         0x0414u /*   end the calling thread (not the main one) */
 #define TH_JOIN         0x0415u /*   wait for a thread's end and collect it; its exit code and how it ended */
 #define TH_SELF         0x0416u /*   the caller's thread ID, and the program's threads */
+#define TH_WAIT         0x0417u /*   wait while a value in the program's memory is unchanged; how (TWH_) */
+#define TH_WAKE         0x0418u /*   wake the program's threads waiting on an address; how many */
 #define FNT_INFO        0x0500u /* (OODOS 2.9) the font manager's state, into a struct fnt_info */
 #define FNT_OPEN        0x0501u /*   open a font by family and size, or path, by a struct fnt_open */
 #define FNT_CLOSE       0x0502u /*   close a font (it stays on the card, unused, until its room is wanted) */
@@ -166,7 +168,7 @@
 #define OS_IFACE_FS     2u      /* group $03's, when OOFS.BIN is loaded (else 0); 2: CP/M volumes (S9) */
 #define OS_IFACE_PROC   5u      /* group $04's, when OOFS.BIN is loaded (else 0); 2: PROC_START to PROC_OUTBUF, 2.3; 3: PRF_PARK, 2.4;
                                    4: PROC_PATH and the environment, PROC_ENVGET to PROC_ENVLIST, 2.14;
-                                   5: threads, TH_START to TH_SELF, 2.17 */
+                                   5: threads, TH_START to TH_WAKE, 2.17 */
 #define OS_IFACE_FNT    1u      /* group $05's, fonts (OODOS 2.9) */
 #define OS_IFACE_DBG    1u      /* group $06's, debug (OODOS 2.14) */
 #define OS_IFACE_VID    6u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
@@ -510,9 +512,24 @@ struct th_start {               /* TH_START (interface 5, OODOS 2.17): A the thr
     uint16_t stack;             /* its stack's bytes: 0 for 1,024; 256 to 16,384 */
     uint16_t dp;                /* its direct page's bytes: 0 for 256; 64 to 256 */
 };
+#define TH_MAX          8u      /* (OODOS 2.17) a program's threads at most, the main one and those ended not yet joined counted */
 #define THF_DETACH      0x0001u /* th_start's flags: nobody joins it; it is freed after its end */
 #define TJF_NOHANG      0x0001u /* th_join's flags: don't wait: E_BUSY if it still runs */
 #define TJF_DETACH      0x0002u /*   don't wait or collect: mark it detached (collected now if it has ended) */
+struct th_wait {                /* TH_WAIT (interface 5, OODOS 2.17): A how (TWH_) */
+    uint16_t len, flags;        /* flags: TWF_ */
+    uint32_t addr;              /* the address: the program's memory, or its own pages of bank 0 (a local), 24 bits */
+    uint16_t value;             /* the value it waits while it stays */
+    uint16_t ms;                /* the most milliseconds to wait; 0 for no limit */
+};
+#define TWF_BYTE        0x0001u /* th_wait's flags: compare the byte at the address, not the word */
+#define TWH_WOKEN       0u      /* th_wait's how: a TH_WAKE on the address woke it */
+#define TWH_CHANGED     1u      /*   the value differed when OODOS looked: it didn't sleep */
+#define TWH_TIME        2u      /*   the milliseconds passed */
+struct th_lock {                /* (OODOS 2.17) a lock in the program's memory, 0 to start (th_lock) */
+    volatile uint8_t state;     /* bit 0 held, bit 1 a thread may wait */
+    uint8_t spare;
+};
 struct proc_stdio {             /* PROC_STDIO (interface 2): each stream a file's handle, or PROC_CONSOLE */
     uint16_t len, flags;        /* flags: SIF_, the streams to set (0: only told) */
     uint16_t in, out, err;      /* in: those set; out: all three, as they were before the call */
@@ -1084,6 +1101,14 @@ unsigned th_startb(struct th_start *b, unsigned *id);  /* the same by its block:
 void th_exit(unsigned code);                            /* never back from a thread; from the main one it returns */
 unsigned th_join(unsigned id, unsigned flags, unsigned *code); /* id 0 (the main thread's): until no other lives */
 unsigned th_self(unsigned *id, unsigned *count);        /* the caller's ID; the program's threads, the main one counted */
+unsigned th_wait(volatile void *addr, unsigned value, unsigned flags, unsigned ms, unsigned *how); /* TH_WAIT */
+unsigned th_wake(volatile void *addr, unsigned count, unsigned *n);                /* 0 for all; n those woken */
+void th_lock(struct th_lock *l);                 /* (thlock.s) no call unless it must sleep */
+unsigned th_trylock(struct th_lock *l);          /*   1 if taken, else 0 */
+unsigned th_timedlock(struct th_lock *l, unsigned ms); /* 1 if taken, 0 if ms passed first */
+void th_unlock(struct th_lock *l);               /*   no call unless a thread waits */
+unsigned th_claim(volatile unsigned char *flag); /*   1 for the one caller that set it */
+unsigned th_count_down(volatile unsigned char *n); /* 1 for the one caller that brought it to 0 */
 
 /* Group $05, fonts (OODOS 2.9). Each returns 0 or the error (E_); a result goes where its comment says. */
 unsigned fnt_info(struct fnt_info *b);          /* b->len set first */
