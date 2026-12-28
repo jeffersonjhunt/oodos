@@ -1068,7 +1068,34 @@ ks_body:
         beq     :+
 @met0:  jmp     @met
 :       lda     ks_q
-        cmp     #WQ_KEY
+        cmp     #WQ_ADDR               ; ((2.17, oodos issue 264, step T3) TH_WAIT's: the value at its address looked at
+        bne     @key                   ;   again under this lock, so a TH_WAKE after the caller's own look is never lost)
+        ldy     a:PR_WADDR,x
+        phb
+        A8
+        lda     a:PR_WADDR + 2,x       ; (the program's bank, or bank 0)
+        pha
+        plb
+        A16
+        lda     a:0,y
+        plb
+        tay
+        lda     a:PR_WFL,x
+        and     #TWL_BYTE
+        beq     :+
+        tya
+        and     #$00FF
+        tay
+:       tya
+        cmp     a:PR_WVAL,x
+        beq     @sleep
+        A8                             ; changed: no sleep
+        lda     a:PR_WFL,x
+        ora     #TWL_CHG
+        sta     a:PR_WFL,x
+        A16
+        jmp     @met
+@key:   cmp     #WQ_KEY
         beq     :+
         cmp     #WQ_KEYT               ; ((2.13) or another terminal's key queue)
         bcc     @sleep

@@ -42,7 +42,7 @@ $(OUT)/obj/%.o: %.c edit.h $(wildcard ../dflat/*.h) ../dflat/port/oo2port.h ../i
 $(DFLAT): FORCE
 	$(MAKE) -C ../dflat OOCC=$(OOCC) OUT=$(abspath $(dir $(DFLAT))) OSLIB=$(abspath $(OSLIB)) $(abspath $(DFLAT))
 
-$(OUT)/os.lib: ../lib/os.c ../lib/oscall.s ../include/os.h
+$(OUT)/os.lib: ../lib/os.c ../lib/oscall.s ../lib/thlock.s ../include/os.h
 	$(MAKE) -C ../lib oslib OOCC=$(OOCC) LIBOUT=$(abspath $(OUT))
 
 $(APP)/COMMAND.816: $(OBJ) $(DFLAT) $(OSLIB)

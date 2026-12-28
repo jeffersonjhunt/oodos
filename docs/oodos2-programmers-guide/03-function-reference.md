@@ -2198,7 +2198,7 @@ is OODOS's own, 2 the first program, and a new one the lowest ID free, up to 64.
 `PROC_PATH` or environment; 4 before OODOS 2.17: no threads); 0 without `OOFS.BIN`, when `PROC_RUN`, `PROC_START`,
 `PROC_CWD` and the calls from `PROC_PATH` to `PROC_ENVLIST` return `E_NOFUNC`.
 
-**Threads** (OODOS 2.17, [`TH_START`](#os-0413) to [`TH_SELF`](#os-0416)): a program can run up to 8 threads of
+**Threads** (OODOS 2.17, [`TH_START`](#os-0413) to [`TH_WAKE`](#os-0418); [chapter 2](02-programs.md#threads) is the guide): a program can run up to 8 threads of
 control, its main one counted (`TH_MAX`), side by side on either CPU. They share everything the program has: its
 memory, files, devices, current folder, environment, streams and console; each has only its own registers, stack and
 direct page, in bank 0. A thread is not a process: it has no process ID of its own (its calls are its program's, and
@@ -2211,7 +2211,10 @@ program's, never one thread's: while the program has the console, each of its th
 `CON_OUT` doesn't park, `CON_IN` reads the keys, `PROC_FG` and `PROC_HOLD` are allowed it), and a thread's
 `VID_OPEN`, or its `PROC_RUN`'s return of the console, makes the program the foreground. Break ends the program
 whichever of its threads runs, in its own code or in a call. A thread spinning with interrupts off on CPU 1 doesn't
-keep the program from ending: OODOS resets that CPU and starts it again, as it does for a program.
+keep the program from ending: OODOS resets that CPU and starts it again, as it does for a program. Threads take
+turns with what they share by locks in their own code (`os.h`'s `th_lock` and the rest, [chapter
+4](04-c-wrappers.md)), which call OODOS only to sleep, by [`TH_WAIT`](#os-0417), and to wake a sleeper, by
+[`TH_WAKE`](#os-0418).
 
 **A program's environment** (OODOS 2.14) is a list of variables, each a name and a value, that it gets as a copy of its
 caller's when it starts, by `PROC_RUN` or `PROC_START` alike, as it gets its current folder. A program changes only its
@@ -3143,6 +3146,89 @@ None but the collection.
 #### C
 
 `unsigned th_self(unsigned *id, unsigned *count)`: 0, the caller's ID and the program's threads.
+
+#### Since
+
+OODOS 2.17
+
+#### Status
+
+**built**
+
+<a id="os-0417"></a>
+### $0417 TH_WAIT: wait while a value is unchanged
+
+#### Entry
+
+X `$0417`. A/Y a pointer to a block (`os.inc`'s `TWB_`):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `TWB_LEN` | the block's length: `TWB_SIZE` (12) or more |
+| 2 | 2 | `TWB_FLAGS` | `TWF_BYTE` (`$0001`): compare the byte at the address, not the word. The other bits reserved, 0 |
+| 4 | 4 | `TWB_ADDR` | the address, 24 bits (+7 0): the program's memory in bank 2 or above, or its own pages of bank 0's pool (a local on one of its threads' stacks) |
+| 8 | 2 | `TWB_VALUE` | the value it waits while it stays (its low byte, with `TWF_BYTE`) |
+| 10 | 2 | `TWB_MS` | the most milliseconds to wait; 0 for no limit |
+
+#### Exit
+
+Carry clear, A how the wait ended (`os.inc`'s `TWH_`):
+
+- `TWH_WOKEN` (0): a [`TH_WAKE`](#os-0418) on the address woke it;
+- `TWH_CHANGED` (1): the value differed when OODOS looked, so it didn't sleep;
+- `TWH_TIME` (2): the milliseconds passed.
+
+OODOS looks at the value and puts the caller to sleep in one step, so a `TH_WAKE` that comes after the caller's own
+look, and before its call, is never lost: the call sees the change and comes back `TWH_CHANGED`. The call comes back
+once, after one wake; a woken caller looks again at what it waits for, since another thread may have come first.
+
+#### Errors
+
+`E_BADARG`: the block's length, a flag bit not listed, or an address that isn't the program's (a word must be the
+program's in both its bytes). Break, a kill or the program's end meanwhile ends the caller, as it ends the program.
+
+#### Side effects
+
+None: the value isn't read again or changed.
+
+#### C
+
+`unsigned th_wait(volatile void *addr, unsigned value, unsigned flags, unsigned ms, unsigned *how)`: 0 and how it ended
+(`how` may be 0), or the error.
+
+#### Since
+
+OODOS 2.17
+
+#### Status
+
+**built**
+
+<a id="os-0418"></a>
+### $0418 TH_WAKE: wake the threads waiting on an address
+
+#### Entry
+
+X `$0418`. A the address's low 16 bits; Y's low byte its bank, and Y's high byte the most threads to wake (0 for all).
+
+#### Exit
+
+Carry clear, A the threads woken: those of the caller's program asleep in [`TH_WAIT`](#os-0417) on that address, the
+longest asleep first, up to the count. 0 if none waited. A thread of another program is never woken: an address
+means nothing across programs.
+
+#### Errors
+
+`E_BADARG`: an address that isn't the program's, as for `TH_WAIT`.
+
+#### Side effects
+
+None but the wakes: the value isn't read or changed.
+
+#### C
+
+`unsigned th_wake(volatile void *addr, unsigned count, unsigned *n)`: 0 and the threads woken (`n` may be 0), or the
+error; `count` 0 for all.
 
 #### Since
 

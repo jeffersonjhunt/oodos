@@ -1030,7 +1030,7 @@ add_dependencies(test_oo2_smp oo2_logoapps)
 # (OODOS 2.17, oodos issue 264, step T1) test_oo2_threads: threads in one program (THTEST.816), on kit oo2/0.16 with
 # CPU 1 on: a join, the program's end ending every thread, the limits and the process calls, a thread's children and
 # the program's state, a detached thread freed.
-oo2_progtest(oo2_threads OODOS_OO2_KIT_16="${OO2_KIT_16}")
+oo2_progtest(oo2_threads OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_OO2_KIT_15="${OO2_KIT_15}")
 
 # (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
 # commands are every card's): every kernel run and checked, an answer altered in memory WRONG, the OO-AP's rows with the

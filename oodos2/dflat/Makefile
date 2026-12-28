@@ -103,7 +103,7 @@ $(OUT)/dflat.lib: $(LIBOBJ)
 	@rm -f $@
 	$(AR65) r $@ $(LIBOBJ)
 
-$(OUT)/os.lib: ../lib/os.c ../lib/oscall.s ../include/os.h
+$(OUT)/os.lib: ../lib/os.c ../lib/oscall.s ../lib/thlock.s ../include/os.h
 	$(MAKE) -C ../lib oslib OOCC=$(OOCC) LIBOUT=$(abspath $(OUT))
 
 # A demo, NAME.816 from demo/name.c: $(call link,NAME,demo/name.c)

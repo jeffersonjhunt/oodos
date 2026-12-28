@@ -1,4 +1,4 @@
-/* thtest.c: (OODOS 2.17, oodos issue 264, steps T1 and T2) threads in one program, from C: test_oo2_threads's. Its command line
+/* thtest.c: (OODOS 2.17, oodos issue 264, steps T1 to T3) threads in one program, from C: test_oo2_threads's. Its command line
  * names a case, then the case's words. Each line it says starts "thtest: ", by one CON_WRITE. Where the test must
  * hold it, it says "THTEST: at stage=XXXXXX go=XXXXXX" first (a victim "THV: at ..."), its main thread's; a hold n is the main thread setting stage to n and
  * spinning in its own code until the test writes n or more into go (the test reads and writes them through the
@@ -7,9 +7,10 @@
  *   join                  a worker sums 1-100 into a global and returns 7; joined: "thtest: join code 7 sum 5050
  *                         pool same" (os_status's bank 0 pool, before the start and after the join; "pool differs A B"
  *                         if not). Holds 1 (before the start) and 2 (after the join).
- *   victim kill|exit      three workers: one spinning in its own code on go, one asleep in TH_JOIN of the spinner, and
- *                         one writing with CON_OUT (with exit: until go is 1, then OS_EXIT 42). The main thread
- *                         waits in TH_JOIN 0. Says "thtest: victim ready" once all three are started (its stage 1).
+ *   victim kill|exit      four workers: one spinning in its own code on go, one asleep in TH_JOIN of the spinner, (step
+ *                         T3) one asleep in TH_WAIT (a word nobody changes), and one writing with CON_OUT (with exit:
+ *                         until go is 1, then OS_EXIT 42). The main thread waits in TH_JOIN 0. Says "thtest: victim
+ *                         ready" once all four are started (its stage 1).
  *   parent kill|exit|break starts "victim kill|exit|break" (PROC_START), with break gives it the console
  *                         (PROC_FG), says "thtest: parent child N", holds 1; with kill, PROC_KILL of it; then
  *                         PROC_WAIT for it: "thtest: parent wait N code C how H", and again with PWF_NOHANG:
@@ -54,6 +55,15 @@
  *                         PROC_START of "code 5" and PROC_WAIT for it.
  *   detach                a detached worker returns; TH_SELF until it is collected (the count 1): "thtest: detach
  *                         id N count 1 pool same". Holds 1 (before the start) and 2 (after the line).
+ *   lock                  (step T3, test 3) four workers each add 1 to a 32-bit count 2,000 times under th_lock:
+ *                         "thtest: lock count N cpus M" (M the CPUs they ran on, a bit each, by
+ *                         NB_CPUID: on revision 5, which has none, not a CPU's). Then a holder takes the
+ *                         lock and spins on go; two plain waiters queue on it; holds 1 (asleep between looks); a
+ *                         th_timedlock of 1 ms: "thtest: lock timed R" (1 taken, 0 not); holds 2, which lets the
+ *                         holder go too; each joined: "thtest: lock after N" (the three that took it).
+ *   look                  (T3, test 4) a worker reads a word, then is held (its own hold: stage 1, go 1); the main
+ *                         thread changes the word and TH_WAKEs it: "thtest: look wake E n N"; let go, the worker's
+ *                         TH_WAIT on the value it read: "thtest: look wait E how H".
  *   code N                OS_EXIT N.
  *   sleep                 TM_SLEEP for ever (a child to be ended). */
 #include "os.h"
@@ -258,6 +268,17 @@ static unsigned writer(void *arg)
     }
 }
 
+static volatile unsigned still;          /* (step T3) TH_WAIT's word: nobody changes it */
+
+static unsigned waiter(void *arg)
+{
+    unsigned how;
+
+    (void)arg;
+    for (;;)
+        th_wait(&still, 0, 0, 0, &how);
+}
+
 static void c_victim(const char *p)
 {
     char w[8];
@@ -270,6 +291,7 @@ static void c_victim(const char *p)
     th_start(spin, 0, 0, &id);
     spinner = id;
     th_start(joiner, 0, 0, &id);
+    th_start(waiter, 0, 0, &id);
     th_start(writer, 0, 0, &id);
     stage = 1;
     con_puts("thtest: victim ready\r\n");
@@ -1053,6 +1075,126 @@ static unsigned c_detach(void)
     return 0;
 }
 
+/* ---- (step T3) lock and look ---- */
+static struct th_lock lk;
+static volatile unsigned long count;
+static volatile unsigned char ran[4];
+static volatile unsigned lk_held, lk_after;
+
+static unsigned adder(void *arg)
+{
+    unsigned i, me = *(unsigned *)arg;
+
+    for (i = 0; i < 2000u; i++) {
+        th_lock(&lk);
+        count = count + 1;              /* (a load, an add and a store: exact only under the lock) */
+        th_unlock(&lk);
+        ran[me] |= (unsigned char)(1u << CPUID);
+    }
+    return 0;
+}
+
+static unsigned holder(void *arg)
+{
+    (void)arg;
+    th_lock(&lk);
+    lk_held = 1;
+    while (go < 2)
+        ;
+    lk_after++;
+    th_unlock(&lk);
+    return 0;
+}
+
+static unsigned plain(void *arg)
+{
+    (void)arg;
+    th_lock(&lk);
+    lk_after++;
+    th_unlock(&lk);
+    return 0;
+}
+
+static unsigned timed(void *arg)
+{
+    unsigned r;
+
+    (void)arg;
+    r = th_timedlock(&lk, 1);
+    if (r) {
+        lk_after++;
+        th_unlock(&lk);
+    }
+    return r;
+}
+
+static void c_lock(void)
+{
+    unsigned id[4], arg[4], i, code, m = 0, h, w1, w2, t;
+
+    at();
+    for (i = 0; i < 4; i++) {
+        arg[i] = i;
+        th_start(adder, &arg[i], 0, &id[i]);
+    }
+    for (i = 0; i < 4; i++) {
+        th_join(id[i], 0, &code);
+        m |= ran[i];
+    }
+    say2("lock count", count, "cpus", m);
+    th_start(holder, 0, 0, &h);
+    while (!lk_held)
+        ;
+    th_start(plain, 0, 0, &w1);
+    th_start(plain, 0, 0, &w2);
+    hold_asleep(1);
+    th_start(timed, 0, 0, &t);
+    th_join(t, 0, &code);
+    say2("lock timed", code, 0, 0);
+    hold(2);
+    th_join(h, 0, &code);
+    th_join(w1, 0, &code);
+    th_join(w2, 0, &code);
+    say2("lock after", lk_after, 0, 0);
+}
+
+static volatile unsigned lv = 5, l_e, l_how;
+
+static unsigned looker(void *arg)
+{
+    unsigned seen = lv;
+
+    (void)arg;
+    stage = 1;
+    while (go < 1)
+        ;
+    l_e = th_wait(&lv, seen, 0, 0, (unsigned *)&l_how);
+    return 0;
+}
+
+static void c_look(void)
+{
+    unsigned id, n = 99, e, code;
+
+    at();
+    th_start(looker, 0, 0, &id);
+    while (stage < 1)
+        ;
+    lv = 6;
+    e = th_wake(&lv, 0, &n);
+    adds("thtest: look wake ");
+    addn(e);
+    adds(" n ");
+    addn(n);
+    eol();
+    th_join(id, 0, &code);
+    adds("thtest: look wait ");
+    addn(l_e);
+    adds(" how ");
+    addn(l_how);
+    eol();
+}
+
 int main(void)
 {
     const char *p = proc_args();
@@ -1098,6 +1240,10 @@ int main(void)
         c_bg(p);
     else if (is(w, "joins"))
         c_joins();
+    else if (is(w, "lock"))
+        c_lock();
+    else if (is(w, "look"))
+        c_look();
     else if (is(w, "hold")) {
         tag = "THC";
         at();

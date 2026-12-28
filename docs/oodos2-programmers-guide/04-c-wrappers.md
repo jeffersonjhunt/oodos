@@ -83,9 +83,17 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `void th_exit(unsigned code)` | [`$0414 TH_EXIT`](03-function-reference.md#os-0414) | never back from a thread; from the main thread it returns (OODOS 2.17) |
 | `unsigned th_join(unsigned id, unsigned flags, unsigned *code)` | [`$0415 TH_JOIN`](03-function-reference.md#os-0415) | 0 and its exit code, or the error; `id` 0 (the main thread only) until no other thread is alive; `flags` `TJF_NOHANG`, `TJF_DETACH` or 0 (OODOS 2.17) |
 | `unsigned th_self(unsigned *id, unsigned *count)` | [`$0416 TH_SELF`](03-function-reference.md#os-0416) | 0, the caller's ID and the program's threads, the main one counted (OODOS 2.17) |
+| `unsigned th_wait(volatile void *addr, unsigned value, unsigned flags, unsigned ms, unsigned *how)` | [`$0417 TH_WAIT`](03-function-reference.md#os-0417) | 0, and `TWH_WOKEN`, `TWH_CHANGED` or `TWH_TIME` (`how` may be 0), or the error; `flags` `TWF_BYTE` or 0, `ms` 0 for no limit (OODOS 2.17) |
+| `unsigned th_wake(volatile void *addr, unsigned count, unsigned *n)` | [`$0418 TH_WAKE`](03-function-reference.md#os-0418) | 0, and the threads woken, or the error; `count` 0 for all (OODOS 2.17) |
+| `void th_lock(struct th_lock *l)` | no call unless it must sleep ([`TH_WAIT`](03-function-reference.md#os-0417)) | once the caller holds the lock (OODOS 2.17) |
+| `unsigned th_trylock(struct th_lock *l)` | no call | 1 if taken, else 0 (OODOS 2.17) |
+| `unsigned th_timedlock(struct th_lock *l, unsigned ms)` | as `th_lock`, each `TH_WAIT` given what is left of `ms` | 1 if taken, 0 if `ms` milliseconds passed first (OODOS 2.17) |
+| `void th_unlock(struct th_lock *l)` | no call unless a thread may wait ([`TH_WAKE`](03-function-reference.md#os-0418)) | (OODOS 2.17) |
+| `unsigned th_claim(volatile unsigned char *flag)` | no call | 1 for the one caller that set the flag (OODOS 2.17) |
+| `unsigned th_count_down(volatile unsigned char *n)` | no call | 1 for the one caller that brought the count to 0 (OODOS 2.17) |
 | `unsigned dbg_write(unsigned level, const char *s)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | `DBG_SENT`, `DBG_FILTERED` or `DBG_DROPPED`; `DBG_FILTERED` for an error too (OODOS 2.14) |
 | `unsigned dbg_level(void)` | [`$0601 DBG_LEVEL`](03-function-reference.md#os-0601) | the highest level sent, or 0: the channel off (or the call refused) (OODOS 2.14) |
-| `void dbg_printf(unsigned level, const char *fmt, ...)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | nothing; formats into a static buffer of `DBG_LINE` + 2 bytes, as `vsnprintf` does, only if `level` passes `dbg_level()` (OODOS 2.14) |
+| `void dbg_printf(unsigned level, const char *fmt, ...)` | [`$0600 DBG_WRITE`](03-function-reference.md#os-0600) | nothing; formats into a static buffer of `DBG_LINE` + 2 bytes, as `vsnprintf` does, only if `level` passes `dbg_level()` (OODOS 2.14); one thread at a time, under a lock of its own (OODOS 2.17) |
 | `unsigned dbg_config(struct dbg_config *b)` | [`$0602 DBG_CONFIG`](03-function-reference.md#os-0602) | 0, or the error; `b->len` set for you (OODOS 2.14) |
 | `unsigned vid_info(struct vid_info *b)` | [`$1000 VID_INFO`](03-function-reference.md#os-1000) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned vid_open(void)` | [`$1001 VID_OPEN`](03-function-reference.md#os-1001) | 0, or the error; the card's first screen mode |
@@ -164,6 +172,46 @@ int main(void)
 
 Its `main` returns its exit code: the C runtime's start gives it to `exit()`, which ends the program by `OS_EXIT`
 with it.
+
+## Locks between threads
+
+A program's threads ([chapter 2](02-programs.md#threads)) take turns with what they share by the locks `os.h` gives
+(OODOS 2.17). They are in the program's own code, in `os.lib`, and use the card's locked `TSB`, `TRB` and `DEC`,
+which no other CPU can come between, so a lock that is free costs no call to OODOS:
+
+- **`struct th_lock`**, 2 bytes, 0 to start. `th_lock` takes it, `th_unlock` drops it, `th_trylock` takes it only if
+  it is free, and `th_timedlock` waits for it at most so many milliseconds. A thread that finds it held tries again
+  for a moment on two CPUs (not on one, where the holder can't run meanwhile), then sleeps in
+  [`TH_WAIT`](03-function-reference.md#os-0417) until the holder's `th_unlock` wakes it by
+  [`TH_WAKE`](03-function-reference.md#os-0418). A lock is not a count: take it once, and drop it from the thread
+  that took it.
+- **`th_claim(&flag)`** sets a byte's top bit and is 1 for exactly one of the threads that call it: a part of the work
+  taken by one.
+- **`th_count_down(&n)`** takes 1 from a byte and is 1 for exactly the caller that brought it to 0: the last part
+  done.
+
+A lock, a flag or a count may be anywhere in the program's memory, a global or one from `malloc`, or a local on one
+of its threads' stacks, in bank 0. A value that one thread reads while another writes it should be a byte, or be
+read and written only under a lock: a 16-bit store can be read half done from the other CPU.
+
+```c
+static struct th_lock lock;
+static unsigned long total;
+
+static unsigned add(void *arg)
+{
+    unsigned i;
+
+    for (i = 0; i < 1000; i++) {
+        th_lock(&lock);
+        total = total + 1;
+        th_unlock(&lock);
+    }
+    return 0;
+}
+```
+
+`dbg_printf` is under a lock of its own, so threads may call it; the rest of `os.h` keeps no state between calls.
 
 ## How a C program is built
 

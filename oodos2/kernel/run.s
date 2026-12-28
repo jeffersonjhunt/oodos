@@ -776,12 +776,14 @@ g_proc:         .word   .loword(proc_run), .loword(proc_args), .loword(proc_self
                 .word   .loword(proc_killtree), .loword(proc_stdio), .loword(proc_outbuf)
                 .word   .loword(proc_path), .loword(proc_envget), .loword(proc_envset), .loword(proc_envlist) ; (2.14)
                 .word   .loword(th_start_h), .loword(th_exit_h), .loword(th_join_h), .loword(th_self_h) ; (2.17)
+                .word   .loword(th_wait_h), .loword(th_wake_h) ; (2.17, step T3)
         .assert PROC_RUN = $0400 && PROC_ARGS = $0401 && PROC_SELF = $0402 && PROC_CWD = $0403, error, "g_proc"
         .assert PROC_START = $0404 && PROC_WAIT = $0405 && PROC_KILL = $0406 && PROC_LIST = $0407, error, "g_proc"
         .assert PROC_YIELD = $0408 && PROC_FG = $0409 && PROC_HOLD = $040A && PROC_ADOPT = $040B, error, "g_proc"
         .assert PROC_KILLTREE = $040C && PROC_STDIO = $040D && PROC_OUTBUF = $040E, error, "g_proc"
         .assert PROC_PATH = $040F && PROC_ENVGET = $0410 && PROC_ENVSET = $0411 && PROC_ENVLIST = $0412, error, "g_proc"
         .assert TH_START = $0413 && TH_EXIT = $0414 && TH_JOIN = $0415 && TH_SELF = $0416, error, "g_proc: (2.17)"
+        .assert TH_WAIT = $0417 && TH_WAKE = $0418, error, "g_proc: (2.17, step T3)"
         .assert (* - g_proc) / 2 = PROC_OPS, error, "g_proc: PROC_OPS"
         .code
 

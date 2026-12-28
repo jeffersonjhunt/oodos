@@ -100,6 +100,9 @@ TH_EXIT         = $0414                ; end the calling thread, A its exit code
 TH_JOIN         = $0415                ; wait for thread A's end (0: the main thread's, until no other is alive) and
                                        ;   collect it, Y the flags (TJF_); A its exit code, X how it ended (PW_)
 TH_SELF         = $0416                ; A the caller's thread ID, X the program's threads (the main one counted)
+TH_WAIT         = $0417                ; wait while a value in the program's memory is unchanged (TWB_); A how (TWH_)
+TH_WAKE         = $0418                ; wake the program's threads waiting on A/Y's low byte (24 bits), at most Y's
+                                       ;   high byte of them (0: all), the longest waiting first; A how many
 ; group $05, fonts (OODOS 2.9, interface 1: the font manager). Fonts installed in SYSTEM:/System/Fonts, loaded into
 ; the video card's memory when a program first opens one and kept there for the next; a font is named by its number,
 ; the card's handle (FNT_FIRST up), and is the caller's to use while it has it open. None of them needs the display
@@ -206,7 +209,7 @@ OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (e
 OS_IFACE_PROC   = 5                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4; 4: PROC_PATH
                                        ; and the environment, PROC_ENVGET to PROC_ENVLIST, OODOS 2.14; 5: threads,
-                                       ; TH_START to TH_SELF, OODOS 2.17
+                                       ; TH_START to TH_WAKE, OODOS 2.17
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
 OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
 OS_IFACE_VID    = 6                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
@@ -574,6 +577,17 @@ THB_SIZE        = 16
 THF_DETACH      = $0001                ; THB_FLAGS: nobody joins it; it is freed after its end
 TJF_NOHANG      = $0001                ; TH_JOIN's Y: don't wait: E_BUSY if it still runs
 TJF_DETACH      = $0002                ;   don't wait or collect: it is marked detached (collected now if it has ended)
+; TH_WAIT's block (A/Y)
+TWB_LEN         = 0                    ; 2: its length, TWB_SIZE or more
+TWB_FLAGS       = 2                    ; 2: TWF_ bits; the others reserved, 0
+TWB_ADDR        = 4                    ; 4: the address, 24 bits (+7 0): the program's memory, or its pages of bank 0
+TWB_VALUE       = 8                    ; 2: the value it waits while it stays
+TWB_MS          = 10                   ; 2: the most milliseconds to wait; 0 for no limit
+TWB_SIZE        = 12
+TWF_BYTE        = $0001                ; TWB_FLAGS: compare the byte at the address, not the word
+TWH_WOKEN       = 0                    ; TH_WAIT's A: a TH_WAKE on the address woke it
+TWH_CHANGED     = 1                    ;   the value differed when OODOS looked: it didn't sleep
+TWH_TIME        = 2                    ;   the milliseconds passed
 ; (interface 2) PROC_STDIO's block: each stream a file's handle, or PROC_CONSOLE
 SIB_LEN         = 0                    ; 2: its length, 10
 SIB_FLAGS       = 2                    ; 2: SIF_ bits, the streams to set (0: none, only told); the others reserved, 0

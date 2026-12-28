@@ -319,6 +319,25 @@ kernel's own, not part of the interface. **What stays:** every existing call's n
 the command line and a program's start (its registers) are as they were, so a program that doesn't ask notices
 nothing; `$0413` on stay unassigned (`E_NOFUNC`).
 
+**The processes group's interface 5, from 2.17** (an addition: oodos#264, the oocs wiki's "OODOS threads and OOGS
+jobs", which the owner accepted). Added: threads in one program, [`$0413 TH_START`](oodos2-programmers-guide/03-function-reference.md#os-0413),
+[`$0414 TH_EXIT`](oodos2-programmers-guide/03-function-reference.md#os-0414),
+[`$0415 TH_JOIN`](oodos2-programmers-guide/03-function-reference.md#os-0415),
+[`$0416 TH_SELF`](oodos2-programmers-guide/03-function-reference.md#os-0416),
+[`$0417 TH_WAIT`](oodos2-programmers-guide/03-function-reference.md#os-0417) and
+[`$0418 TH_WAKE`](oodos2-programmers-guide/03-function-reference.md#os-0418); their blocks and values (os.inc's
+`THB_`, `THF_`, `TJF_`, `TWB_`, `TWF_` and `TWH_`, os.h's `struct th_start` and `struct th_wait`); the limit
+`TH_MAX` (8 threads a program, the main one counted); and the C wrappers `th_start`, `th_startb`, `th_exit`,
+`th_join`, `th_self`, `th_wait` and `th_wake`, with the locks in os.lib's own code, `th_lock`, `th_trylock`,
+`th_timedlock`, `th_unlock`, `th_claim` and `th_count_down` (`struct th_lock`, 2 bytes, 0 to start). **What it
+means for what was there:** a thread's record takes a place in the process table, so a new program's ID may skip one
+and `E_FULL` counts threads (the table's last place stays COM1's shell's); `PROC_LIST`, `OS_STATUS`'s `STB_PROCS`,
+`STATUS` and the `PROC_` calls see programs, not threads (`PROC_KILL` and `PROC_FG` of a thread's ID are
+`E_NOTFOUND`, and a program's `PLE_TICKS` includes its threads'); `OS_EXIT` from any thread ends the program, as a
+fault in any thread, Break or a kill does; and the foreground is the program's. **What stays:** every existing call's
+numbers, registers, results and errors; a program that starts no thread notices nothing; `$0419` on stay unassigned
+(`E_NOFUNC`).
+
 **The shell's `SET` and `SYSTEM:/System/Environment`, from 2.16** (an addition: oodos#212, step 2 of the design for
 oodos#40). Added: the built-in [`SET`](oodos2-users-guide/03-commands.md#sh-set) (OOShell 21), which lists, says, sets
 and removes the shell's variables; and the card's `SYSTEM:/System/Environment`, `NAME=VALUE` a line with Startup's line

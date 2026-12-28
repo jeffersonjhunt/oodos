@@ -639,6 +639,24 @@
   "status": "built"
  },
  {
+  "number": "$0417",
+  "name": "TH_WAIT",
+  "documented": true,
+  "anchor": "os-0417",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.17",
+  "status": "built"
+ },
+ {
+  "number": "$0418",
+  "name": "TH_WAKE",
+  "documented": true,
+  "anchor": "os-0418",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.17",
+  "status": "built"
+ },
+ {
   "number": "$0500",
   "name": "FNT_INFO",
   "documented": true,

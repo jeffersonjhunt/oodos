@@ -55,6 +55,15 @@ th_jid:         .res    2              ;   and its ID (th_t is th_sweep's and th
 th_p:           .res    2              ; a list's walk: the record before
 th_o:           .res    1              ; an owner ID, for b0_free
 th_sum:         .res    4              ; th_ticks's sum, for PROC_LIST
+th_wa:          .res    4              ; (step T3) TH_WAIT's and TH_WAKE's address (24 bits)
+th_wl:          .res    2              ;   its last byte's (th_mine)
+th_wv:          .res    2              ;   TH_WAIT's value
+th_wf:          .res    2              ;   its flags (TWL_)
+th_wms:         .res    2              ;   its milliseconds
+th_wseq:        .res    2              ;   the order of its sleeps (PR_WSEQ), under the kernel lock
+th_wn:          .res    2              ;   TH_WAKE's most to wake (0 all)
+th_wc:          .res    2              ;   and those woken
+th_wb:          .res    2              ;   the longest asleep found
 
         .code
 
@@ -71,6 +80,24 @@ th_join_h:
 th_self_h:
         jsl     th_self_f
         rts
+th_wait_h:
+        jsl     th_wait_f
+        rts
+th_wake_h:
+        jsl     th_wake_f
+        rts
+k_sleepc_l:
+        jsr     k_sleepc
+        rtl
+k_sleepct_l:
+        jsr     k_sleepct
+        rtl
+mem_mine_l:
+        jsr     mem_mine
+        rtl
+k_ms_read_l:
+        jsr     k_ms_read
+        rtl
 k_start_l:
         jsr     k_start
         rtl
@@ -484,6 +511,229 @@ th_self_f:
         pla
         clc
         rtl
+
+; --- waits on an address (step T3) ---------------------------------------------------------------------------
+
+; TH_WAIT: A/Y a block (TWB_): the caller asleep while the byte or word at TWB_ADDR is TWB_VALUE, until a TH_WAKE on
+; that address, or TWB_MS milliseconds (0 none). Not a restarted wait (os_wait): its handler sleeps once, on WQ_ADDR,
+; its address, value and width in its record, and sched.s's ks_body compares them under the scheduler's lock, as it
+; takes the sleep, so a TH_WAKE that comes after the caller's own look is never lost. A how: TWH_WOKEN (TWL_WOKEN,
+; TH_WAKE's), TWH_CHANGED (TWL_CHG: never slept), TWH_TIME (the deadline, or any other wake of a timed wait; an untimed
+; wait woken otherwise says TWH_WOKEN, and the caller looks again). A kill or Break ends the caller. E_BADARG: the
+; block, or an address not the program's (mem_mine: its pages above bank 0, its pool pages in bank 0).
+th_wait_f:
+        .a16
+        .i16
+        sta     dv_p
+        tya
+        and     #$00FF
+        sta     dv_p + 2
+        lda     [dv_p]                 ; TWB_LEN
+        cmp     #TWB_SIZE
+        jcc     @bad
+        ldy     #TWB_FLAGS
+        lda     [dv_p],y
+        bit     #.loword(~TWF_BYTE)
+        jne     @bad
+        and     #TWF_BYTE
+        sta     th_wf
+        .assert TWF_BYTE = TWL_BYTE, error, "th_wait: TWF_BYTE as TWL_BYTE"
+        ldy     #TWB_ADDR + 2
+        lda     [dv_p],y
+        cmp     #$0100
+        jcs     @bad
+        sta     th_wa + 2
+        ldy     #TWB_ADDR
+        lda     [dv_p],y
+        sta     th_wa
+        lda     th_wf                  ; its last byte: the word's second unless a byte
+        eor     #TWL_BYTE
+        and     #TWL_BYTE
+        jsr     th_mine
+        jcs     @bad
+        ldy     #TWB_VALUE
+        lda     [dv_p],y
+        ldx     th_wf
+        beq     :+
+        and     #$00FF
+:       sta     th_wv
+        ldy     #TWB_MS
+        lda     [dv_p],y
+        sta     th_wms
+        ldx     K_CUR                  ; into the record: what ks_body compares, the order it sleeps in
+        lda     th_wa
+        sta     a:PR_WADDR,x
+        lda     th_wv
+        sta     a:PR_WVAL,x
+        inc     th_wseq
+        lda     th_wseq
+        sta     a:PR_WSEQ,x
+        A8
+        lda     th_wa + 2
+        sta     a:PR_WADDR + 2,x
+        lda     th_wf
+        sta     a:PR_WFL,x
+        A16
+        lda     th_wms
+        beq     @untimed
+        A8
+        lda     a:PR_WFL,x
+        ora     #TWL_TIMED
+        sta     a:PR_WFL,x
+        jsl     k_ms_read_l            ; X, Y: now
+        A16
+        txa
+        clc
+        adc     th_wms
+        sta     k_dl
+        tya
+        adc     #0
+        sta     k_dl + 2
+        lda     #WQ_ADDR
+        ldx     #0
+        jsl     k_sleepct_l
+        bra     @back
+@untimed:
+        lda     #WQ_ADDR
+        ldx     #0
+        jsl     k_sleepc_l
+@back:  bcc     :+
+        jml     prog_guard             ; (P2) a guard changed: a fault
+:       ldx     K_CUR
+        stz     a:PR_WADDR,x           ; (no TH_WAKE matches it from here)
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+        jml     prog_killed            ; (a kill, Break, or its program's end)
+:       lda     a:PR_WFL,x
+        tay
+        A8
+        stz     a:PR_WFL,x
+        stz     a:PR_WADDR + 2,x
+        A16
+        tya
+        ldy     #TWH_WOKEN
+        bit     #TWL_WOKEN
+        bne     @how
+        ldy     #TWH_CHANGED
+        bit     #TWL_CHG
+        bne     @how
+        ldy     #TWH_WOKEN
+        bit     #TWL_TIMED
+        beq     @how
+        ldy     #TWH_TIME
+@how:   tya
+        clc
+        rtl
+@bad:   lda     #E_BADARG
+        sec
+        rtl
+
+; TH_WAKE: A/Y's low byte an address (24 bits): the caller's program's threads asleep in TH_WAIT on it woken (their
+; TWL_WOKEN set), at most Y's high byte of them (0: all), the longest asleep first (PR_WSEQ, the order of their
+; sleeps), so no thread waits for ever behind the main record, the first on the list. A how many. E_BADARG: an address
+; not the program's.
+th_wake_f:
+        .a16
+        .i16
+        sta     th_wa
+        tya
+        and     #$00FF
+        sta     th_wa + 2
+        tya
+        xba
+        and     #$00FF
+        sta     th_wn
+        lda     #0                     ; (one byte's)
+        jsr     th_mine
+        jcs     @bad
+        stz     th_wc
+        ldx     K_CUR
+        K_LEAD
+        sty     th_lead
+        ILOCK   sched
+@pick:  stz     th_wb                  ; the longest asleep on the address, not yet woken
+        ldx     th_lead
+@rec:   lda     a:PR_STATE,x
+        and     #$00FF
+        cmp     #PS_SLEEP
+        bne     @next
+        lda     a:PR_WAITQ,x
+        cmp     #WQ_ADDR
+        bne     @next
+        lda     a:PR_WADDR,x
+        cmp     th_wa
+        bne     @next
+        lda     a:PR_WADDR + 2,x
+        and     #$00FF
+        cmp     th_wa + 2
+        bne     @next
+        ldy     th_wb
+        beq     @take
+        lda     a:PR_WSEQ,x            ; (its sleep before the one found: the difference, wrapping, below 0)
+        sec
+        sbc     a:PR_WSEQ,y
+        bpl     @next
+@take:  stx     th_wb
+@next:  lda     a:PR_TNEXT,x
+        tax
+        bne     @rec
+        ldx     th_wb
+        beq     @done
+        A8
+        lda     a:PR_WFL,x
+        ora     #TWL_WOKEN
+        sta     a:PR_WFL,x
+        A16
+        jsl     k_wake_l               ; (PS_READY now: the next look passes it)
+        inc     th_wc
+        lda     th_wn
+        beq     @pick
+        cmp     th_wc
+        bne     @pick
+@done:  IUNLOCK sched
+        lda     th_wc
+        clc
+        rtl
+@bad:   lda     #E_BADARG
+        sec
+        rtl
+
+; th_mine: carry clear if th_wa's byte, and with A 1 the next too, is the running program's memory: its pages above
+; bank 0 (runs of the page allocator it owns) or its own pages of bank 0's pool (mem.s's mem_mine). A16 XY16. A, X
+; and Y changed.
+th_mine:
+        .a16
+        .i16
+        clc
+        adc     th_wa
+        sta     th_wl                  ; the last byte's address in the bank
+        bcs     @no                    ; (past the bank's end)
+        lda     th_wa + 2
+        xba
+        sta     th_t                   ; the bank as a page's high byte
+        lda     th_wa
+        xba
+        and     #$00FF
+        ora     th_t
+        tax                            ; X: the first page
+        lda     th_wl
+        xba
+        and     #$00FF
+        ora     th_t
+        cmp     #$F000
+        bcs     @no
+        tay                            ; Y: the last
+        phx
+        ldx     K_CUR
+        lda     a:PR_ID,x
+        plx
+        A8
+        jsl     mem_mine_l
+        A16
+        rts
+@no:    sec
+        rts
 
 ; --- the ends ------------------------------------------------------------------------------------------------------
 
