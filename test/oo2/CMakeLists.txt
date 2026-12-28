@@ -1027,9 +1027,10 @@ add_dependencies(test_oo2_sixel oo2_logoapps)
 set(OO2_KIT_16 "${OO2_KITS}/0.16" CACHE PATH "the OO-2 kit with the dual-816 CPU card (ooe-6502's oo2/0.16)")
 oo2_progtest(oo2_smp OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img")
 add_dependencies(test_oo2_smp oo2_logoapps)
-# (OODOS 2.17, oodos issue 264, step T1) test_oo2_threads: threads in one program (THTEST.816), on kit oo2/0.16 with
-# CPU 1 on: a join, the program's end ending every thread, the limits and the process calls, a thread's children and
-# the program's state, a detached thread freed.
+# (OODOS 2.17, oodos issue 264, steps T1 to T3) test_oo2_threads: threads in one program (THTEST.816), on kit oo2/0.16
+# with CPU 1 on (and, for test 8, with it off and on kit oo2/0.15): a join, the program's end ending every thread, the
+# limits and the process calls, a thread's children and the program's state, a detached thread freed, and (T3) the
+# locks and TH_WAIT.
 oo2_progtest(oo2_threads OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_OO2_KIT_15="${OO2_KIT_15}")
 
 # (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
