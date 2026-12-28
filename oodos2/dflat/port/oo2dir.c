@@ -81,7 +81,7 @@ static void here(char *buf)
 
 /* direct.c's CreatePath: spath (if not NULL) the whole path fspec names, its folder made whole from the current one,
  * with fspec's name (or "*") if InclName; the current folder moved to fspec's folder if Change, else left. spath is
- * MAXPATH + 1 bytes. 0, or (OODOS 2.15) why not, spath then "", the caller refusing it, never cut short:
+ * MAXPATH + 1 bytes. 0, or (OODOS 2.16) why not, spath then "", the caller refusing it, never cut short:
  * - CP_TOOLONG (oodos#229): fspec's last name would take the whole path past 511 characters, or the current folder
  *   can't be said (here's ""), or (oodos#238) fspec's folder is there but going into it would pass 511;
  * - CP_NOFOLDER (oodos#238): fspec's folder can't be gone into, not there or a file. The current folder stays where
@@ -131,7 +131,7 @@ int CreatePath(char *spath, char *fspec, int InclName, int Change)
     return why;
 }
 
-/* (OODOS 2.15, oodos#238) CreatePath's why for name, as typed, said in an error box: the folder, the name up to its
+/* (OODOS 2.16, oodos#238) CreatePath's why for name, as typed, said in an error box: the folder, the name up to its
  * last '/' or ':' (the '/' left off but a root's), or the path past 511 characters. Past 120 characters the box says
  * "(this folder)" or "(this file)" for it. */
 void dfp_pathsaid(int why, const char *name)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ooap_names.py: (OODOS 2.15, oodos issue 13) the OO-AP's names the kernel builds with, held to the vendored ooap.inc.
+"""ooap_names.py: (OODOS 2.16, oodos issue 13) the OO-AP's names the kernel builds with, held to the vendored ooap.inc.
 
     python3 -I tools/ooap_names.py
 

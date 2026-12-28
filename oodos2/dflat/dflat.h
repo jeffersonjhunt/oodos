@@ -250,7 +250,7 @@ BOOL BeginView(WINDOW);         /* (oodos#143, video.c) CharInView's rectangles 
 void EndView(void);             /* while its frame is drawn */
 #endif
 #ifdef OODOS2
-/* (OODOS 2.15, oodos#238) port/oo2dir.c's CreatePath: 0, or why it can't be (spath then ""), said by dfp_pathsaid */
+/* (OODOS 2.16, oodos#238) port/oo2dir.c's CreatePath: 0, or why it can't be (spath then ""), said by dfp_pathsaid */
 #define CP_TOOLONG  1               /* the whole path would be longer than 511 characters */
 #define CP_NOFOLDER 2               /* a folder of the name's can't be gone into: not there, or a file */
 int CreatePath(char *, char *, int, int);

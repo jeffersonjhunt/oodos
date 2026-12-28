@@ -81,7 +81,7 @@ static void entitle(void)
     SendMessage(editor, BORDER, 0, 0);
 }
 
-/* The dialog's name made whole: the current folder (where the dialog left it) and the name. (OODOS 2.15, oodos#229)
+/* The dialog's name made whole: the current folder (where the dialog left it) and the name. (OODOS 2.16, oodos#229)
  * "" if that would be longer than 511 characters: refused, never cut short. */
 static void whole(void)
 {

@@ -29,8 +29,8 @@
                                    2.13: oodos issue 158; 17: VER names group $15, the OO-AP, for 2.14: oodos issue
                                    13; 18: DEBUG, a program, for 2.14: oodos issue 169; 19: LOGO and the boot's
                                    plates, for 2.14: oodos issue 186; 20: VIEW, a program, for 2.14: oodos issue
-                                   179; 21: SET and SYSTEM:/System/Environment, for 2.15: oodos issue 212; 22: PATH alone finds
-                                   programs, and WHICH, for 2.15: oodos issue 214; 23: BENCH, a
+                                   179; 21: SET and SYSTEM:/System/Environment, for 2.16: oodos issue 212; 22: PATH alone finds
+                                   programs, and WHICH, for 2.16: oodos issue 214; 23: BENCH, a
                                    program, for 2.16: oodos issue 261; 24: PLAY, a program, for 2.17: oodos
                                    issue 269) */
 /* ---- the shell (shell.c) ---- */

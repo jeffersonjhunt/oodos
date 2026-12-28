@@ -1320,7 +1320,7 @@ static void edit_saves_overtype(Demo &m, unsigned status, const std::string &at)
     REQUIRE(!screen_prompt(m, 30000, at).empty());
 }
 
-// (OODOS 2.15, oodos#213) EDIT's bundle is the one it was run from, by argv[0] (PROC_PATH: a bundle's COMMAND.816),
+// (OODOS 2.16, oodos#213) EDIT's bundle is the one it was run from, by argv[0] (PROC_PATH: a bundle's COMMAND.816),
 // wherever the current folder is. Guards EDIT guessing it (the current folder's EDIT.APP, else the system's), which goes
 // wrong both ways: the system's EDIT run by its path from a folder holding another EDIT.APP, and a copy run by its path
 // from a folder holding none.
@@ -1578,7 +1578,7 @@ TEST(edit_takes_a_name_in_the_current_folder_a_path_from_the_root_and_dash_switc
     CHECK(std::string(got.begin(), got.end()) == "Made by EDIT.\r\n");
 }
 
-// (OODOS 2.15, oodos#229) D-Flat's paths are as long as OODOS's, 511 characters: EDIT in a folder deeper than 255
+// (OODOS 2.16, oodos#229) D-Flat's paths are as long as OODOS's, 511 characters: EDIT in a folder deeper than 255
 // opens a file there by its name, lists the folder in its dialog and saves as another name there. To 2.14 (MAXPATH 128)
 // it lost the current folder there. A whole path that would pass 511 is refused with a message, never cut short.
 TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and_refuses_one_past_511)
@@ -1690,7 +1690,7 @@ TEST(edit_opens_lists_and_saves_in_a_folder_whose_path_passes_255_characters_and
     CHECK(std::string(d.begin(), d.end()).rfind("Deep in the folders.", 0) == 0);
 }
 
-// (OODOS 2.15, oodos#238) A name whose folder isn't there: refused and said ("That folder can't be found:", the folder
+// (OODOS 2.16, oodos#238) A name whose folder isn't there: refused and said ("That folder can't be found:", the folder
 // as typed), never taken as the current folder's name. In EDIT's Open and Save As dialogs, which stay open with the
 // name in their field; and from EDIT's command line, which opens no window for it. No file is written, there or here.
 TEST(edit_says_a_folder_that_cant_be_found_in_its_dialogs_and_from_its_command_line_and_writes_nothing)
@@ -1749,7 +1749,7 @@ TEST(edit_says_a_folder_that_cant_be_found_in_its_dialogs_and_from_its_command_l
     }
 }
 
-// (OODOS 2.15, oodos#240) Save As cancelled (Esc) goes back to the document quietly: no box ("No name given - not
+// (OODOS 2.16, oodos#240) Save As cancelled (Esc) goes back to the document quietly: no box ("No name given - not
 // saved." was one, and took the next key), the name as it was, the next key the document's. So for Save (Ctrl+S) of an
 // untitled document, whose Save As is cancelled.
 TEST(edit_goes_back_to_the_document_quietly_when_save_as_is_cancelled)

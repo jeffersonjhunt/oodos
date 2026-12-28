@@ -169,7 +169,7 @@ The Options menu holds what is set for BASIC as a whole, for every window:
 An option changed holds until BASIC ends. **Save options** writes them, with Auto numbers and Renumber's step from
 the Run menu, to `OPTIONS.TXT` in BASIC's bundle, and BASIC reads it each time it starts; the status bar says "Options
 saved". The bundle is the one BASIC was run from, however it was named and whatever the current folder (from OODOS
-2.15): `SYSTEM:/System/Commands/BASIC.APP` for `BASIC` typed in a folder with no `BASIC.APP` of its own. A copy of the
+2.16): `SYSTEM:/System/Commands/BASIC.APP` for `BASIC` typed in a folder with no `BASIC.APP` of its own. A copy of the
 bundle in a folder of your own therefore keeps options of its own, whether it is run by name from that folder or by its
 path from anywhere. `OPTIONS.TXT` is plain text, one `NAME=value` a line (`FONT=` is the console's
 font, `FONT=Spleen 8x16` another):

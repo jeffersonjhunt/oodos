@@ -25,15 +25,15 @@ typed as a command: `APPS:` is `CD APPS:`. A program the shell runs starts in th
 
 A path is **511 characters at most**, its volume's name and every folder's counted; a name is 255 at most. A line is
 255 (as [chapter 1](01-starting.md#typing-a-line) says), so a folder whose path is longer than a line is reached a
-level at a time, with `CD` and names from the current folder. From OODOS 2.15 the prompt says the whole path there,
+level at a time, with `CD` and names from the current folder. From OODOS 2.16 the prompt says the whole path there,
 and these commands work there as anywhere: `DIR`, `TREE`, `COPY`, `MOVE`, `DELETE`, `INFO`, `ZIP` and `UNZIP`, and
 those that go down through folders follow them to paths of 511. A path a command would make longer than that is refused by name,
 `COPY: NAME: a name the rules refuse`, and never cut short to name something else; `DELETE`'s count says a folder
 whose contents it can't count for that. `CD` won't go into a folder whose path would be longer than 511
-(`CD: NAME: the folder's path would be longer than 511 characters`), from 2.15 `MKDIR` won't make one
+(`CD: NAME: the folder's path would be longer than 511 characters`), from 2.16 `MKDIR` won't make one
 (`MKDIR: NAME: the folder's path would be longer than 511 characters`), and if the current folder's path grows past 511
 (a folder above it renamed longer), the prompt says so in place of the path, and `CD` to another folder goes on.
-(Until 2.15 the commands stopped at 255, and the shell took a current folder longer than that for none, and went back
+(Until 2.16 the commands stopped at 255, and the shell took a current folder longer than that for none, and went back
 to `SYSTEM:/`.)
 
 The FAT side of the card isn't a volume: its files are named only by `MOUNT`, which takes the name of an image file
@@ -47,7 +47,7 @@ its program as `COMMAND.816`). Most of the commands of [chapter 3](03-commands.m
 the shell's own, whatever programs there are.
 
 <a id="path"></a>
-From OODOS 2.15 the shell looks for a program only in the folders the variable **`PATH`** names
+From OODOS 2.16 the shell looks for a program only in the folders the variable **`PATH`** names
 ([Environment](#environment), [`SET`](03-commands.md#sh-set)), in the order it names them, separated by `;`. The
 card's `SYSTEM:/System/Environment` sets
 
@@ -253,7 +253,7 @@ Change it with any program that writes files, or on a PC with the `oofs` tool ([
 
 ### Environment
 
-From OODOS 2.15 the shell has variables, a name and a value each, which [`SET`](03-commands.md#sh-set) lists, sets
+From OODOS 2.16 the shell has variables, a name and a value each, which [`SET`](03-commands.md#sh-set) lists, sets
 and removes. Each program the shell runs gets a copy of them, its environment, and a program's children get a copy of
 its own, and reads it by the system's calls (the 2.x Programmer's Guide, `PROC_ENVGET`). A program's changes never reach the program that ran
 it, so a variable set inside a program is gone when it ends, and one set at the prompt lasts until that shell ends.
@@ -267,7 +267,7 @@ prompt (`SYSTEM:/System/SHELL.816`), gets its parent's variables instead, as any
   digits and `_`, at most 31, not starting with a digit, the same name in either case;
 - a line that starts with `;`, or the rest of a line after a space and a `;`, is a comment;
 - blank lines are ignored; lines end with CR, LF or both;
-- (OODOS 2.15) a line may be as long as a variable can be: a name of 31 characters, `=` and a value of 511, 543 in
+- (OODOS 2.16) a line may be as long as a variable can be: a name of 31 characters, `=` and a value of 511, 543 in
   all, counted as the line is in the file, its comment and its spaces too, so a value of 511 leaves no room for a
   comment on its line. So a long `PATH` can be set here, though not typed: a line typed, and a line of
   Startup, which are commands, are 255 at most;
@@ -282,7 +282,7 @@ A line that is wrong is said, with its number, and the rest are read:
 `shell: SYSTEM:/System/Environment: line 4: not NAME=VALUE`, or the name and what is wrong with it, as `SET` says it,
 or `line 4: too long`.
 
-A card made by OODOS 2.15's tools has the file, with comments and one line, the folders the shell looks in for a
+A card made by OODOS 2.16's tools has the file, with comments and one line, the folders the shell looks in for a
 program ([Programs](#path)):
 
 ```

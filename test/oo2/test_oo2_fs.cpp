@@ -434,7 +434,7 @@ vols
 
 TEST(a_folder_whose_whole_path_would_pass_511_characters_is_refused_by_mkdir_cd_and_a_folders_rename)
 {
-    // (OODOS 2.15, oodos#228) WORK:/D and seven levels of 60-character names below it, each made and gone into by a
+    // (OODOS 2.16, oodos#228) WORK:/D and seven levels of 60-character names below it, each made and gone into by a
     // relative path: a current folder of 434 characters. A folder of a 76-character name there has a whole path of
     // 511, OODOS's limit; one of 77 would be 512.
     auto name = [](const std::string &head, size_t n) { return head + std::string(n - head.size(), 'x'); };
@@ -614,7 +614,7 @@ TEST(a_handle_reads_what_another_wrote_or_cut_between_its_reads)
     CHECK(fsck(m.image("WORK.IMG"), "two") == 0);
 }
 
-// ---- (OODOS 2.15, oodos issue 254) a card of 128 MB ----------------------------------------------------------------
+// ---- (OODOS 2.16, oodos issue 254) a card of 128 MB ----------------------------------------------------------------
 
 namespace
 {

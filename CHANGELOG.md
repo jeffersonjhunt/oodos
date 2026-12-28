@@ -11,6 +11,15 @@ release in Gitea; the cards are on the assets site.
   `PLAY path &` plays in the background. A file it can't play is said, with an error code, and the card is left
   alone: WAVs of 24 or 32 bits, or compressed, are among them. However it ends, the card is free again. OOShell 24;
   the kernel is unchanged.
+
+## 2.16 (2026-12-27, tag `oodos-2.16`, build 111)
+
+Two CPUs: the kernel ready for the dual-816 CPU card, programs running on both, and new and woken programs sent to the
+less loaded one; BENCH, a benchmark of the whole machine; and paths and the environment: PATH alone saying where
+programs are found, SET and the Environment file, paths up to 511 characters, and EDIT and Basic finding their own
+bundles. Cards of 128 MB, and fixes to EDIT and to sixel pictures after a full-screen program. 2.15 was not released:
+its work is here, in 2.16.
+
 - **A sleep no longer holds up the other CPU** (oodos#265): in the last 10 ms of each TM_SLEEP the kernel waited with
   its lock held, so with two CPUs the other CPU's system calls waited until the sleep ended (a program pacing itself
   with 20 ms sleeps held the kernel about half the time). That last tick is now waited out without the lock. What

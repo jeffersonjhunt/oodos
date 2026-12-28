@@ -319,17 +319,17 @@ kernel's own, not part of the interface. **What stays:** every existing call's n
 the command line and a program's start (its registers) are as they were, so a program that doesn't ask notices
 nothing; `$0413` on stay unassigned (`E_NOFUNC`).
 
-**The shell's `SET` and `SYSTEM:/System/Environment`, from 2.15** (an addition: oodos#212, step 2 of the design for
+**The shell's `SET` and `SYSTEM:/System/Environment`, from 2.16** (an addition: oodos#212, step 2 of the design for
 oodos#40). Added: the built-in [`SET`](oodos2-users-guide/03-commands.md#sh-set) (OOShell 21), which lists, says, sets
 and removes the shell's variables; and the card's `SYSTEM:/System/Environment`, `NAME=VALUE` a line with Startup's line
 rules but for a line's length, which may be a variable's (a name, `=` and a value: 543 characters, oodos#224), read by
 every shell OODOS starts, before Startup
 ([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#environment)). The shell doesn't put a
 variable's value into a line. **What stays:** every existing command, its forms and its output; Startup's format and
-when it runs. (From 2.15's `PATH`, below: a card with no Environment file boots with `PATH` empty, and its shells say
+when it runs. (From 2.16's `PATH`, below: a card with no Environment file boots with `PATH` empty, and its shells say
 so.)
 
-**`PATH` alone finds programs, from 2.15** (the owner, 2026-12-22, oodos#214: the design, the oocs wiki's "oodos-path").
+**`PATH` alone finds programs, from 2.16** (the owner, 2026-12-22, oodos#214: the design, the oocs wiki's "oodos-path").
 Added: the variable `PATH`, the folders the shell looks in for a program typed by name, in order, separated by `;`, each
 a path to a folder, a relative one read from the current folder when the shell looks
 ([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#path)); the card's
@@ -348,7 +348,7 @@ with the card's `PATH` a name is found where it was before, in the same three tr
 `.816`, with `.APP`), and Tab and HELP read the same folders as before; a name with a `:` or a `/` is a path, as before;
 the built-ins run whatever `PATH` holds; the kernel doesn't search (`PROC_RUN` and `PROC_START` load the path they are
 given). Why: where programs are found is the user's to say, in one place, not a folder the shell knows; and the card's
-`PATH` keeps every card working as it did. 2.15 is the release that brought the Environment file, so no released card
+`PATH` keeps every card working as it did. 2.16 is the release that brought the Environment file, so no released card
 has one without `PATH`.
 
 **The shell's `PLAY`, from 2.17** (an addition: oodos#269, the owner, 2026-12-27: "yes file and start PLAY"). Added:
@@ -506,7 +506,7 @@ OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups
 card** any PC formats, holding in its root `BOOT.BIN` (the kernel the ROM loads), `OOFS.BIN` and `SYSTEM.OOF`, an
 OOFS volume in a file, mounted at boot as **`SYSTEM:`**; further OOFS (and CP/M) image files beside them are volumes
 for Startup or `MOUNT`. On `SYSTEM:`: `/System/SHELL.816`, the shell; `/System/Startup`, its first command line;
-`/System/Commands`, the system's commands, the second entry of the card's `PATH` (from 2.15). The names a user sees: volumes by name (`NAME:`, a single letter
+`/System/Commands`, the system's commands, the second entry of the card's `PATH` (from 2.16). The names a user sees: volumes by name (`NAME:`, a single letter
 a name too, 1-31 characters), paths `VOLUME:/folder/name`, `folder/name` and `..`; programs as `.816` files or files
 of type `X816`; **bundles** as folders flagged `FSF_BUNDLE`, run by their `COMMAND.816`, found with `.APP` after the
 name. What the ROM does to reach `BOOT.BIN`, and the boot record it passes, are oo-2's (question 4).
@@ -528,7 +528,7 @@ calls changed, nor what the screen shows.
 `EXIT [code]`, `HELP`, `INFO path`, `MKDIR path`, `MONITOR`, `MOUNT` (alone the list; `NAME: FILE` with `/RO`,
 `/U:n`, `/F:format` in any order; `NAME: /D`), `REBOOT`, `RENAME from to`, `SETTYPE path TYPE [CREATOR]`,
 `STATUS`, `TIME [hh:mm[:ss]]`, `TYPE path`, `VER`. A command's name in either case; a word with spaces in double
-quotes; `;` at a line's start or after a space a comment. The search (from 2.15): `PATH`'s entries in order,
+quotes; `;` at a line's start or after a space a comment. The search (from 2.16): `PATH`'s entries in order,
 relative ones from the current folder; in each, as typed, with `.816`, with `.APP`; a name with `:` or `/` a path;
 with `PATH` empty, only paths. The card's Environment sets `PATH=.;SYSTEM:/System/Commands`. A program's
 command line: the rest of the line. **Startup's format:** one command a line as typed, `;` comments, blank lines
@@ -720,7 +720,7 @@ as before; a terminal on COM1 shows a shell, as it always did, but its own. Why:
 two people, or a person and a script, use the machine at once, and the screen's full-screen programs no longer jumble
 COM1's text.
 
-**A folder's whole path stays within 511 characters, from 2.15** (the owner, 2026-12-23, oodos#228: the issue filed, its
+**A folder's whole path stays within 511 characters, from 2.16** (the owner, 2026-12-23, oodos#228: the issue filed, its
 check recorded here as a change). A change to what 2.0 froze,
 [`FS_MKDIR`](oodos2-programmers-guide/03-function-reference.md#os-030d),
 [`FS_CHDIR`](oodos2-programmers-guide/03-function-reference.md#os-0310) and

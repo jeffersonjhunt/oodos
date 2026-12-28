@@ -1,4 +1,4 @@
-/* path.c: PATH, the folders the shell looks in for a program typed by name (OOShell 22, OODOS 2.15, oodos issue 214;
+/* path.c: PATH, the folders the shell looks in for a program typed by name (OOShell 22, OODOS 2.16, oodos issue 214;
  * the design, the oocs wiki's "oodos-path", section 2): its value read, split into its entries and an entry joined
  * with a name, as the shell's search, its Tab and WHICH, and HELP's books all read it, so that its rules are written
  * once. In a file of its own, beside cmd.c, so that only the programs that read PATH (the shell and HELP) carry it.

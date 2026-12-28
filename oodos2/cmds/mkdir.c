@@ -9,7 +9,7 @@ static char name[SH_LINE + 1];           /* the path, its trailing '/'s taken of
 static char cwd[SH_PATH];
 static struct fs_info fi;
 
-/* (OODOS 2.15, oodos issue 228) 1 if the kernel's E_BADNAME for path was the folder's whole path passing 511
+/* (OODOS 2.16, oodos issue 228) 1 if the kernel's E_BADNAME for path was the folder's whole path passing 511
  * characters, not its name: the folder it would be in is there, and that folder's path, a '/' and the name are longer
  * than 511 (or that folder's own path is). Found by going into that folder: MKDIR's current folder is its own. */
 static int too_long(const char *path)
