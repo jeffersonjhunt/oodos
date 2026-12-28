@@ -284,8 +284,10 @@ TEST(break_on_the_usb_keyboard_still_ends_a_program_waiting_in_con_in)
     const size_t q = m.out.find("ready\r\n51"), end = m.out.find("KEYS: ended by Break");
     REQUIRE(q != std::string::npos && end > q);
     const std::string between = m.out.substr(q + 9, end - q - 9);
-    // (KEYS's space after "51", and the line's end. A key read would show as its two digits.)
-    CHECK(between.find_first_not_of(" \r\n") == std::string::npos);
+    // (KEYS's space after "51"; then, from 2.17 (oodos issue 269), the shell's question of where the cursor is
+    // (ESC [ 6 n) and the new line it starts before the Break message, the cursor not being at a line's start. A key
+    // read would show as its two digits.)
+    CHECK(between == " \x1b[6n\r\n");
     // The keyboard still types at the shell's prompt after.
     REQUIRE(prompt(m));
     REQUIRE(m.rig.type_usb("ON\r"));
