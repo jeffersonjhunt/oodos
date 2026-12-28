@@ -213,9 +213,7 @@ th_start_f:
         sta     a:PR_ID,x
         lda     #PS_LOADING
         sta     a:PR_STATE,x
-        lda     a:PR_FLAGS,y           ; (the console's PF_FG as its program's)
-        and     #PF_FG
-        ora     #PF_THREAD
+        lda     #PF_THREAD             ; (PF_FG: its program's, set where it joins the list)
         sta     a:PR_FLAGS,x
         lda     a:PR_DBR,y
         sta     a:PR_DBR,x
@@ -290,6 +288,10 @@ th_start_f:
         txa
         sta     a:PR_TNEXT,y
         A8
+        lda     a:PR_FLAGS,y           ; (2.17, review R266-6) the console's PF_FG as its program's, under the lock
+        and     #PF_FG                 ;   sched.s's k_fgbit keeps the list's copies in step under: never stale
+        ora     a:PR_FLAGS,x
+        sta     a:PR_FLAGS,x
         lda     a:PR_NTHR,y
         inc     a
         sta     a:PR_NTHR,y

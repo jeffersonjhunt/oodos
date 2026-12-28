@@ -2206,7 +2206,12 @@ what it allocates is the program's), `PROC_LIST`, `STATUS` and `OS_STATUS` don't
 `PROC_FG` don't know its ID. Its **thread ID** is its place in the process table, so the next program's ID may skip
 it; the main thread's is the program's ID. The program ends as a whole: `OS_EXIT` from any thread, the main thread's
 return from its entry, a fault in any thread, Break or a kill ends every thread first, then frees the program's
-memory. A thread ends alone only by returning from its entry or by [`TH_EXIT`](#os-0414).
+memory. A thread ends alone only by returning from its entry or by [`TH_EXIT`](#os-0414). The **foreground** is the
+program's, never one thread's: while the program has the console, each of its threads is the foreground (its
+`CON_OUT` doesn't park, `CON_IN` reads the keys, `PROC_FG` and `PROC_HOLD` are allowed it), and a thread's
+`VID_OPEN`, or its `PROC_RUN`'s return of the console, makes the program the foreground. Break ends the program
+whichever of its threads runs, in its own code or in a call. A thread spinning with interrupts off on CPU 1 doesn't
+keep the program from ending: OODOS resets that CPU and starts it again, as it does for a program.
 
 **A program's environment** (OODOS 2.14) is a list of variables, each a name and a value, that it gets as a copy of its
 caller's when it starts, by `PROC_RUN` or `PROC_START` alike, as it gets its current folder. A program changes only its
@@ -2613,7 +2618,9 @@ running. `E_BADARG`: ID 1 (OODOS's own).
 
 #### Side effects
 
-When the foreground ends, the console goes back to its parent (or, if that is OODOS, to the shell).
+When the foreground ends, the console goes back to its parent (or, if that is OODOS, to the shell). (OODOS 2.17) Any
+thread of the foreground program may give the console, and the console given is the program's (a thread ID is
+`E_NOTFOUND`).
 
 #### C
 
@@ -3693,7 +3700,8 @@ Carry clear, A 0. The display is the caller's, in that mode: a palette of its ow
 with), a sprite table of its own (every entry off), both layers off and naming nothing, the sprites off, the border
 entry 0, the display on: the screen shows palette entry 0. The keys are the caller's too (OODOS 2.13): if it was
 in the background it is made terminal 0's foreground until it gives the display back or ends, and the foreground
-before it has the keys back then. A program that passes 0, as every program before OODOS 2.12 did, gets the card's first mode, 640 x 480.
+before it has the keys back then. (OODOS 2.17) From a thread, its program is made the foreground, and a thread of the
+program that is the foreground already changes nothing. A program that passes 0, as every program before OODOS 2.12 did, gets the card's first mode, 640 x 480.
 
 #### Errors
 
