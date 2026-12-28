@@ -149,9 +149,12 @@ target_compile_definitions(test_oo2_mem PRIVATE OODOS_BOOT_BIN="${KERNEL_BUILD}/
                            OODOS_BOOT_LBL="${KERNEL_BUILD}/BOOT.lbl")
 add_test(NAME oo2_mem COMMAND test_oo2_mem)
 
-# The tools: Docker for cpmtools' image, and read816.py, the loader's checks in Python, for S7's bad programs. (The
+# The tools: Docker for cpmtools' image (but where OODOS_CPMTOOLS=here says the machine has cpmtools itself: the gate's
+# builder image, tools/toolchain/build.sh), and read816.py, the loader's checks in Python, for S7's bad programs. (The
 # programs, in ca65 and in C, are all oocc's, below.)
-find_program(OODOS_DOCKER docker REQUIRED)
+if(NOT "$ENV{OODOS_CPMTOOLS}" STREQUAL "here")
+    find_program(OODOS_DOCKER docker REQUIRED)
+endif()
 set(PROGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/progs")
 set(PROGS_BUILD "${CMAKE_CURRENT_BINARY_DIR}/progs")
 set(READ816 "${OODOS_ROOT}/tools/read816.py")

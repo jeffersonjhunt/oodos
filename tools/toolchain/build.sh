@@ -2,6 +2,12 @@
 # build.sh: what runs in Docker: cpmtools, for the CP/M tests. (OODOS's own C is built by oocc, without Docker:
 # oocc.sh. Stage S1's toolchain trial, Calypsi's half with test/s1, is in git's history: the trial is over.)
 #
+# Where there is no Docker, in a gate job on the fleet's runner, the builder image (tools/builder/Dockerfile) holds
+# what oodos-cpmtools:dev holds, and says so with OODOS_CPMTOOLS=here: `build.sh cpmtools` then runs SCRIPT on the
+# machine itself, in a folder of its own laid out as the container's /work is. The image has Debian's cpmtools and
+# the package's source; fsck.cpm is built from that source with oodos/test/cpmtools-fsck-stamps.patch, once per
+# patch, into ${XDG_CACHE_HOME:-~/.cache}/oodos, and put first on SCRIPT's PATH.
+#
 #   build.sh cpmtools-image                  (stage S9, hw/future/s9-cpm.md) build oodos-cpmtools:dev, cpmtools and
 #                                            mtools (cpmtools.Dockerfile; apt's network is used here only)
 #   build.sh cpmtools OUT SCRIPT [FILE...]   SCRIPT (sh, or python3 for a .py) run in oodos-cpmtools:dev, built first if
@@ -29,22 +35,53 @@ if [ "${1:-}" = cpmtools-image ]; then
     exit 0
 fi
 
+# fsck.cpm with the patch, built from the source the builder image keeps (CPMTOOLS_SRC, the image's), once per patch;
+# its folder is printed.
+fsck_here() {
+    patch=$root/oodos/test/cpmtools-fsck-stamps.patch
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/oodos
+    dir=$cache/fsck-cpm-$(sha256sum "$patch" | cut -c1-16)
+    if [ ! -x "$dir/fsck.cpm" ]; then
+        [ -d "${CPMTOOLS_SRC:-}" ] || { echo "build.sh: CPMTOOLS_SRC names no cpmtools source" >&2; return 1; }
+        mkdir -p "$cache"
+        work=$(mktemp -d "$cache/fsck-cpm.XXXXXX")
+        if ! { cp -R "$CPMTOOLS_SRC/." "$work/" && cd "$work" && patch -s -p1 < "$patch" && ./configure &&
+               make fsck.cpm; } > "$work/build.log" 2>&1; then
+            cat "$work/build.log" >&2
+            echo "build.sh: fsck.cpm didn't build with the patch" >&2
+            return 1
+        fi
+        cd "$here"
+        mv -T "$work" "$dir" 2>/dev/null || rm -rf "$work"       # (another build put it there first)
+        [ -x "$dir/fsck.cpm" ] || { echo "build.sh: can't put fsck.cpm at $dir" >&2; return 1; }
+    fi
+    echo "$dir"
+}
+
 if [ "${1:-}" = cpmtools ] && [ $# -ge 3 ]; then
     out=$2
     script=$3
     shift 3
-    docker image inspect oodos-cpmtools:dev > /dev/null 2>&1 || cpmtools_image
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     mkdir -p "$tmp/in" "$out"
     cp "$script" "$root/oodos/diskdefs" "$tmp/in/"
     for f in "$@"; do cp "$f" "$tmp/in/"; done
     case "$script" in *.py) run="python3 -I in/$(basename "$script")" ;; *) run="sh in/$(basename "$script")" ;; esac
-    tar cf - -C "$tmp" in | docker run --rm -i --network none oodos-cpmtools:dev sh -c "
-        mkdir -p /work/out && cd /work && tar xf - &&
-        cat /etc/cpmtools/diskdefs in/diskdefs > diskdefs &&
-        { $run > out/run.log 2>&1; echo \"exit \$?\" >> out/run.log; } &&
-        tar cf - -C /work/out ." | tar xf - -C "$out"
+    if [ "${OODOS_CPMTOOLS:-}" = here ]; then
+        fsck=$(fsck_here)
+        out=$(cd "$out" && pwd)
+        (cd "$tmp" && mkdir out && cat /etc/cpmtools/diskdefs in/diskdefs > diskdefs &&
+            { PATH="$fsck:$PATH" $run > out/run.log 2>&1; echo "exit $?" >> out/run.log; } &&
+            cp -R out/. "$out/")
+    else
+        docker image inspect oodos-cpmtools:dev > /dev/null 2>&1 || cpmtools_image
+        tar cf - -C "$tmp" in | docker run --rm -i --network none oodos-cpmtools:dev sh -c "
+            mkdir -p /work/out && cd /work && tar xf - &&
+            cat /etc/cpmtools/diskdefs in/diskdefs > diskdefs &&
+            { $run > out/run.log 2>&1; echo \"exit \$?\" >> out/run.log; } &&
+            tar cf - -C /work/out ." | tar xf - -C "$out"
+    fi
     if ! tail -1 "$out/run.log" | grep -q '^exit 0$'; then
         cat "$out/run.log" >&2
         exit 1

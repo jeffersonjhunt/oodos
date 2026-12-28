@@ -1,11 +1,17 @@
 """What a branch's changes choose to run, by tools/test-map.txt (`tools/check.sh changed` runs it).
 
     python3 -I tools/test_map.py select [BASE]   # the choice for what differs from BASE's merge base (origin/main)
+    python3 -I tools/test_map.py names NAME...   # the choice these names make (`tools/check.sh NAME...`)
     python3 -I tools/test_map.py check           # every tracked path has a rule, and every rule's names exist
 
-select prints each changed path and its choice on stderr, and on stdout two lines, `steps ...` and `suites ...`
-(test/oo2's suites, by their ctest names; a suite in shares, NAME_1of4 and so on, by NAME). It compares the working
-tree, untracked files too, with the merge base. Exits 1 on a changed path with no rule.
+select prints each changed path and its choice on stderr, and on stdout three lines: `steps ...`, `suites ...`
+(test/oo2's suites, by their ctest names; a suite in shares, NAME_1of4 and so on, by NAME) and `names ...`, the same
+choice as the words `names` takes. It compares the working tree, untracked files too, with the merge base. Exits 1
+on a changed path with no rule.
+
+names takes a step (STEPS, below), a suite without its oo2_, `core` (the map's @core), `all` (every suite: its @all)
+and `none`, and prints the first two lines. It reads no history. A name it does not know is an error, exit 1: nothing
+is printed on stdout.
 """
 import fnmatch
 import os
@@ -17,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP, CMAKE = "tools/test-map.txt", "test/oo2/CMakeLists.txt"
 STEPS = {"build", "sys", "model", "os-layout", "read816", "fonts", "help", "docs-tests", "oo1-tests"}
 SUITE = re.compile(r"^(?:oo2_progtest\(|add_test\(NAME )(oo2_\w+)", re.M)
+CORE = {"oo2_boot", "oo2_call", "oo2_shell"}
 # The lines every kernel branch changes: a change to these alone is a new build number.
 BUILD_LINE = {"oodos2/kernel/kernel.inc": r"OS_BUILD\s*=", "test/oo2/kernel_rig.h": r'\s*const std::string TITLE = "OODOS '}
 
@@ -91,7 +98,7 @@ def expand(names, path, base):
         elif n == "@all":
             chosen.update(every)
         elif n == "@core":
-            chosen |= {"oo2_boot", "oo2_call", "oo2_shell"}
+            chosen |= CORE
         else:
             s = re.match(r"test_(oo2_\w+)\.cpp$", os.path.basename(path)).group(1) if n == "self" else "oo2_" + n
             if s in every:
@@ -128,6 +135,29 @@ def select(base):
         sys.exit("test_map: nothing differs from the base")
     print("steps", *sorted(steps))
     print("suites", *sorted(chosen))
+    words = sorted(steps) + (["all"] if chosen == set(suites()) else sorted(x[4:] for x in chosen))
+    print("names", *(words or ["none"]))
+
+
+def names(words):
+    every = suites()
+    steps, chosen, bad = set(), set(), []
+    for w in words:
+        if w in STEPS:
+            steps.add(w)
+        elif w == "all":
+            chosen.update(every)
+        elif w == "core":
+            chosen |= CORE
+        elif "oo2_" + w in every:
+            chosen.add("oo2_" + w)
+        elif w != "none":
+            bad.append(w)
+    if bad:
+        sys.exit(f"test_map: no step or suite is named: {' '.join(bad)} (the steps: {' '.join(sorted(STEPS))}; "
+                 f"the suites: {' '.join(x[4:] for x in every)}; and core, all, none)")
+    print("steps", *sorted(steps))
+    print("suites", *sorted(chosen))
 
 
 def check():
@@ -147,6 +177,8 @@ def check():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["select"] and len(sys.argv) <= 3:
         select(sys.argv[2] if len(sys.argv) == 3 else "origin/main")
+    elif sys.argv[1:2] == ["names"] and len(sys.argv) > 2:
+        names(sys.argv[2:])
     elif sys.argv[1:] == ["check"]:
         check()
     else:

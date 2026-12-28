@@ -21,14 +21,14 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
 ## How work is run
 
 - This repository follows the rules across the OOCS repositories in the oocs repository's `AGENTS.md`, and the
-  **sdlc skill** (code-monkeys, 1.6.0 or later) with these settings:
+  **sdlc skill** (code-monkeys, 1.10.0 or later) with these settings:
 
   <!-- sdlc:begin -->
   tracker: gitea
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
-  skill.min_version: 1.6.0
+  skill.min_version: 1.10.0
   setup.roles: coordinated
   setup.hub: oocs
   setup.model: none
@@ -239,7 +239,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   [`test/test_docs_examples.cpp`](test/test_docs_examples.cpp) is the smallest suite that does this. The emulator
   is the ooe-6502 repository's: these build against its test API, as the OO-2's tests do
   ([`test/CMakeLists.txt`](test/CMakeLists.txt), the OO-1 1.0 kit's machine), and `tools/check.sh` runs them (its
-  step 13, `oo1-tests`) when `OOE_6502_BUILD` is set (`make -C oodos check`'s `run6502` case still isn't run here).
+  step 13, `oo1-tests`; `make -C oodos check`'s `run6502` case still isn't run here).
   The rig boots [`test/sd/oodos.sparse`](test/sd/), OODOS's own test card, with `oodos/diskdefs`, and waits on
   conditions, never a time: each key until it is echoed, the card until its STATUS says so.
 - **Check** as "Testing: in proportion to the change" says, below.
@@ -277,11 +277,47 @@ banks out). The owner's rule (2026-12-19, oodos issue 171):
 The owner's rule: the testing effort is what limits how fast work moves, so size it to what the change can break.
 
 - **While building:** only the suites the change touches, run by name (`ctest -R`; `OODOS_CASE` picks one case).
-- **A branch, once, at its end:** `tools/check.sh changed`. Not per commit, and not again after a merge of main unless
-  what landed chooses the same suites, or a conflict was settled by hand in code.
+- **A branch, once, at its end, the gate:** what `tools/check.sh changed` chooses. Not per commit, and not again
+  after a merge of main unless what landed chooses the same suites, or a conflict was settled by hand in code.
+- **The gate of record is a run on the fleet's Actions runner** (oodos issue 275): `tools/check.sh` with those
+  names, on a fresh clone of the pushed commit, in this repository's own builder image
+  ([tools/builder/](tools/builder/README.md): its Dockerfile is where a tool the gate needs goes), on a build host.
+  **The job does not work out what changed; whoever starts the run names what it tests** (the owner, 2026-12-28).
+  At a desk, with everything committed and pushed, then with the sdlc skill's `forge.py`:
+
+      tools/check.sh changed --list     # its `chosen:` line is the names; it runs nothing
+      forge.py gate start oodos --ref BRANCH --sha "$(git rev-parse HEAD)" --args "NAME..."    # prints the run
+      forge.py gate wait oodos RUN --limit 1500     # 0 passed, 1 ended and did not pass, 4 still going: wait again
+
+  `--args` is what follows `sh tools/check.sh` in the job: the names of the `chosen:` line (a step, a suite
+  without its `oo2_`, `core`, `all` for every suite; `none` when it chose none: the quick steps alone); with no
+  `--args`, everything runs. A name that is no step or suite fails the run. The mark `gate` on the commit, with
+  the arguments in it, and the run's page are the record. A run can wait many minutes for the build host's lock
+  before it starts.
+  - **Not run in a job,** and the run's output says so: working out what changed (a job's clone is one commit),
+    and **oobasic's `make test-oo2` on this commit**, which a change to D-Flat, its port or the shell also owes
+    (the oocs repository's `AGENTS.md`). That one is oobasic's own suites from oobasic's `main`, not a step of this
+    check: it is run from an oobasic checkout on the fleet's gate tool, as before.
+  - **Every step of the check runs there,** the suite `cpm` too: a job has no Docker, so cpmtools is the image's
+    own (`OODOS_CPMTOOLS=here`, [tools/toolchain/build.sh](tools/toolchain/build.sh)), where a desk runs it in a
+    container.
+  - **The fallback, when the runner is out of reach:** `gate.sh --host any LOG sh tools/check.sh changed` (the
+    fleet's gate tool), or `tools/check.sh changed` at a desk (it needs Docker, for cpmtools). On a host with no
+    login for the forge, send the other repositories with `--sync` and name their folder: `SIBLING_URL=<it>`.
+  - **What else stays off the runner:** the full check for a release (`tools/check.sh`, no names: it can run
+    there, and has not been measured there), and anything timed, which needs a quiet named host.
+- **The other repositories come at pins, fetched from the forge** ([tools/toolchain/sibling.sh](tools/toolchain/sibling.sh):
+  nothing is read from a checkout beside this one unless the environment names it): oocc, oofs and oobasic at
+  `OOCC_PIN`, `OOFS_PIN` and `OOBASIC_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt), ooap at
+  [oodos2/ooap.pin](oodos2/ooap.pin), and **the emulator, ooe-6502, at the commit
+  [tools/toolchain/ooe-6502.pin](tools/toolchain/ooe-6502.pin) names** (it was ooe-6502's `main`). **To move the
+  emulator's pin:** put the new commit of ooe-6502's `main` (its whole id) on that file's first line, in a pull
+  request of its own or with the change that needs it; the map chooses every suite and `oo1-tests` for it. To try
+  an ooe-6502 commit before it merges there, give the check that build: `OOE_6502_BUILD=<its build tree>`.
 - **What the gate takes today:** `tools/check.sh changed` took 9 minutes at the median of its 12 recent passing runs
   in the gate logs on 2026-12-25 (under 1 to 34, lock waits included), and oobasic's `make test-oo2` beside it 9 more.
-  Reported, not pinned. The release check has not been measured.
+  Reported, not pinned. Those were on the fleet's gate tool, with oocc and the emulator already built on the host; a
+  job on the runner builds both each time. The release check has not been measured.
 - **A release:** `tools/check.sh`, everything.
 - **Main after a merge:** nothing, if the branch's check ran on that main.
 - **Content** (a doc line, a demo, a plan): the docs check (`make -C docs check`), or nothing. No check.sh.
