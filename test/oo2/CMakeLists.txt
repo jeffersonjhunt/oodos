@@ -583,12 +583,12 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   logoapps.img  (OODOS 2.14.1, oodos issue 246) logocard.img's with VIDT and EDIT.APP in /System/Commands
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
-#   envcard.img   (OODOS 2.15, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
+#   envcard.img   (OODOS 2.16, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
 #                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT, (oodos#214) ASM and TOOL.APP
 #                 in /System/Commands
 #   iocard.img    (P5) test_oo2_io's: the shell, the default Startup, LAUNCH, SPIN, LETTER, STRESS, COPYT and (P6b,
 #                 test_oo2_wait's stress) LINES and (P6c) CARDW in /System/Commands, and IO.IMG in the FAT root
-#   card128.img   (OODOS 2.15, oodos issue 254) test_oo2_fs's card_128mb: FSTEST in /System/Commands, and in the FAT
+#   card128.img   (OODOS 2.16, oodos issue 254) test_oo2_fs's card_128mb: FSTEST in /System/Commands, and in the FAT
 #                 root PAD.BIN (112 MB of zeros) and WORK.IMG after it, near the 128 MB card's end
 # (oodos issue 254) Every card is at least 128 MB, 32,768 clusters of 4 KB (tools/mkcard.py), written sparse: on the
 # disk each takes about what its files do, and a test that reads one into memory (fs_rig.h's Fs) holds 128 MB.
@@ -676,7 +676,7 @@ add_custom_command(
             "${CMAKE_CURRENT_BINARY_DIR}/envcard.img"
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/ENVT.816" "${PROGS_DIR}/environment.txt" "${PROGS_DIR}/envstart.txt"
             "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" # (TOOL.APP, made by syscard.img's command)
-    COMMENT "(2.15) SET's card: an Environment file, ENVT, and (oodos#214) ASM and TOOL.APP"
+    COMMENT "(2.16) SET's card: an Environment file, ENVT, and (oodos#214) ASM and TOOL.APP"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"
@@ -748,7 +748,7 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} ${VIEW_OUTPUTS}
     COMMENT "(2.14) VIEW's card: its pictures"
     VERBATIM)
-# (OODOS 2.15, oodos issue 254) test_oo2_fs's card_128mb: the shell, FSTEST in /System/Commands, and in the FAT root
+# (OODOS 2.16, oodos issue 254) test_oo2_fs's card_128mb: the shell, FSTEST in /System/Commands, and in the FAT root
 # PAD.BIN, 112 MB of zeros (a sparse file), then S6's WORK.IMG, which so lies past cluster 28,000, its sectors past
 # 65,535 and 131,071: what a card of 128 MB holds near its end. mkcard.py keeps the card at 32,768 clusters.
 add_custom_command(
@@ -759,7 +759,7 @@ add_custom_command(
             --file "PAD.BIN=${CMAKE_CURRENT_BINARY_DIR}/PAD.BIN" --file "WORK.IMG=${FS_IMAGES}/WORK.IMG"
             "${CMAKE_CURRENT_BINARY_DIR}/card128.img"
     DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/FSTEST.816" "${FS_IMAGES}/WORK.IMG"
-    COMMENT "(2.15) the 128 MB card's test: FSTEST, PAD.BIN, then WORK.IMG near the card's end"
+    COMMENT "(2.16) the 128 MB card's test: FSTEST, PAD.BIN, then WORK.IMG near the card's end"
     VERBATIM)
 add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.img" "${CMAKE_CURRENT_BINARY_DIR}/cpmcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/syscard.img" "${CMAKE_CURRENT_BINARY_DIR}/defcard.img"

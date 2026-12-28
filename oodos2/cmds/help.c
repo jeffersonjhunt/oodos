@@ -9,7 +9,7 @@
  *
  * A book is a .HLP file (oodos2/dflat/mkhelp.py has the format): SYSTEM:/System/Help/OODOS.HLP, the system's, made
  * from the User's Guide; any other .HLP there; and each bundle's NAME.HLP (EDIT.APP/EDIT.HLP), in the folders PATH
- * names, in order, where the shell finds programs (OODOS 2.15, oodos issue 214: path.c; an entry written twice read
+ * names, in order, where the shell finds programs (OODOS 2.16, oodos issue 214: path.c; an entry written twice read
  * once, `.` too when the current folder is written in full before it). They are looked for each time HELP runs: no
  * index to go stale. A book's extension block gives its name, its first page, its pages' titles and
  * the words that find them; a book made without one is still read, its name the file's and each page found by its
@@ -36,7 +36,7 @@ struct pick picks[PICKS];
 unsigned npicks;
 char text[TEXT];
 static char lookfor[SH_LINE + 1];       /* the word asked for */
-static char dir[PATH_BUF], path[PATH_BUF];     /* (OODOS 2.15) as long as a path may be */
+static char dir[PATH_BUF], path[PATH_BUF];     /* (OODOS 2.16) as long as a path may be */
 static struct fs_info de;
 static union {
     struct proc_list b;
@@ -253,7 +253,7 @@ static void bundles(const char *d)
             break;
         if (de.kind != FSK_FOLDER || !(de.flags & FSF_BUNDLE))
             continue;
-        n = slen(d);                        /* (OODOS 2.15) d, '/', NAME.APP, '/', NAME, ".HLP": within PATH_BUF, */
+        n = slen(d);                        /* (OODOS 2.16) d, '/', NAME.APP, '/', NAME, ".HLP": within PATH_BUF, */
         k = n && d[n - 1] != '/' && d[n - 1] != ':';    /* (not files.c's addname: the whole is checked first) */
         if (n + k + 2 * slen(de.name) + 6 >= sizeof path)
             continue;
@@ -272,7 +272,7 @@ static void bundles(const char *d)
     fs_close(h);
 }
 
-/* (OODOS 2.15) PATH's entry (*s, *n) as HELP reads it: the current folder's path (dir) for `.`, else its text without
+/* (OODOS 2.16) PATH's entry (*s, *n) as HELP reads it: the current folder's path (dir) for `.`, else its text without
  * a '/' at its end, its length in *n. 0 if it is empty (or `.` with no current folder). */
 static int entry_as(const char **s, unsigned *n)
 {

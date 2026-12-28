@@ -1596,7 +1596,7 @@ static unsigned op_readdir(void)
     return 0;
 }
 
-/* (OODOS 2.15, oodos issue 228) The length of folder id's whole path as path_of says it, "NAME:/a/b" ("NAME:/" the
+/* (OODOS 2.16, oodos issue 228) The length of folder id's whole path as path_of says it, "NAME:/a/b" ("NAME:/" the
  * root), in *len: counted from the folder up, by each one's parent, into ent2. It stops counting once past PATH_MAX_,
  * since any length past it is too long. liboofs's error for an entry that isn't there. */
 static unsigned path_len(struct vol *vl, uint32_t id, uint16_t *len)
@@ -1618,7 +1618,7 @@ static unsigned path_len(struct vol *vl, uint32_t id, uint16_t *len)
     return 0;
 }
 
-/* (OODOS 2.15, oodos issue 228) E_BADNAME if a folder of a leaf_len-byte name in folder `in` of volume vl would have a
+/* (OODOS 2.16, oodos issue 228) E_BADNAME if a folder of a leaf_len-byte name in folder `in` of volume vl would have a
  * whole path past OODOS's limit, PATH_MAX_ (FS_OPEN's OPB_PATH): a folder no path could name, nor PROC_CWD say. */
 static unsigned folder_fits(struct vol *vl, uint32_t in, uint16_t leaf_len)
 {
@@ -1632,7 +1632,7 @@ static unsigned folder_fits(struct vol *vl, uint32_t in, uint16_t leaf_len)
     return (uint32_t)n + leaf_len > PATH_MAX_ ? E_BADNAME : 0;
 }
 
-/* FS_MKDIR: the folder at the path at A/Y. (2.15, oodos issue 228) E_BADNAME if its whole path would pass 511. */
+/* FS_MKDIR: the folder at the path at A/Y. (2.16, oodos issue 228) E_BADNAME if its whole path would pass 511. */
 static unsigned op_mkdir(void)
 {
     unsigned e;
@@ -1683,7 +1683,7 @@ static unsigned op_delete(void)
     return fs_err(w1.vl, oofs_remove(w1.vl->v, ent.parent, ent.name, ent.name_length));
 }
 
-/* FS_RENAME: within one volume; a file or folder renamed, moved, or both. (2.15, oodos issue 228) A folder whose own
+/* FS_RENAME: within one volume; a file or folder renamed, moved, or both. (2.16, oodos issue 228) A folder whose own
  * whole path would pass 511 is E_BADNAME, as FS_MKDIR's. The folders inside one aren't walked for theirs: finding the
  * deepest would mean reading the whole subtree within the call, and a volume mounted under a longer name lengthens
  * every path on it the same way. A folder left past 511 so is still reached by a relative path; FS_CHDIR refuses it
@@ -1722,7 +1722,7 @@ static unsigned op_rename(void)
     return fs_err(w1.vl, err);
 }
 
-/* FS_CHDIR: the program's current volume and folder, the folder at the path at A/Y. (2.15, oodos issue 228) E_BADNAME,
+/* FS_CHDIR: the program's current volume and folder, the folder at the path at A/Y. (2.16, oodos issue 228) E_BADNAME,
  * the current folder kept, if the folder's whole path passes 511. */
 static unsigned op_chdir(void)
 {

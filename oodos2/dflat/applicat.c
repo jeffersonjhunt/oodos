@@ -57,7 +57,7 @@ static char *Menus[9] = {
 #endif
 
 #ifdef OODOS2
-static char Cwd[MAXPATH + 1];   /* (OODOS 2.15, oodos#229) the folder to go back to: up to 511 characters */
+static char Cwd[MAXPATH + 1];   /* (OODOS 2.16, oodos#229) the folder to go back to: up to 511 characters */
 #else
 static char Cwd[65];
 #endif

@@ -119,7 +119,7 @@ int classify_args(int argc, char *rawargs[], char *fileargs[], char *optargs[])
 #ifdef OODOS2
 /* (the OO-2's port) argv[0] a file in Edit's bundle (D-Flat's config.c and
    decomp.c find Edit.cfg and Edit.hlp beside it, and OPTIONS.TXT is read
-   beside it here). (OODOS 2.15, oodos#213) it is oocc's argv[0], the
+   beside it here). (OODOS 2.16, oodos#213) it is oocc's argv[0], the
    program's own file by PROC_PATH: a bundle's COMMAND.816, however EDIT
    was run and from wherever. Only when that is "" (an OODOS before 2.14,
    with no PROC_PATH) is the bundle guessed, as before: EDIT.APP in the
@@ -366,7 +366,7 @@ void main(int argc, char *argv[])
             {
 #ifdef OODOS2
             /* (the OO-2's port) a new file by its whole path */
-            /* (OODOS 2.15, oodos#238) a folder of it that isn't there
+            /* (OODOS 2.16, oodos#238) a folder of it that isn't there
                (or is a file) said, as past 511 is, and no window opened */
             static char path[MAXPATH+1];
             int why = CreatePath(path, fileargs[index], TRUE, FALSE);
@@ -634,7 +634,7 @@ static void NewFile(WINDOW wnd, char *FileName)
 }
 
 #ifdef OODOS2
-/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's
+/* (OODOS 2.16, oodos#229) a file whose whole path would be longer than OODOS's
    511 characters (or in a folder whose own path is): said, and not opened or
    saved, never cut short to name another */
 static void TooLong(char *name)
@@ -647,7 +647,7 @@ static void TooLong(char *name)
 #ifdef OODOS2
 /* (the OO-2's port) a name the dialogs gave made whole, the current folder's
    (where the dialog left it): a window's file is kept by its whole path.
-   (OODOS 2.15, oodos#229) FALSE, and said, if that would be longer than 511
+   (OODOS 2.16, oodos#229) FALSE, and said, if that would be longer than 511
    characters, or the current folder can't be said: never cut short. */
 static BOOL WholePath(char *path, char *name)
 {
@@ -1310,7 +1310,7 @@ static void SaveFile(WINDOW wnd, int Saveas)
         else
             {
 #ifdef OODOS2
-            /* (OODOS 2.15, oodos#240) cancelled: back to the document as it
+            /* (OODOS 2.16, oodos#240) cancelled: back to the document as it
                was, quietly; the user chose it, and a box ate the next key */
             return;
 #else

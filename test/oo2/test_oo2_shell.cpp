@@ -2033,7 +2033,7 @@ TEST(mode_and_font_on_com1_say_com1s_terminal_has_no_screen_modes_or_fonts)
     CHECK(o.find("can't do that") == std::string::npos);
 }
 
-// ---- (OOShell 21, OODOS 2.15, oodos#212) SET and SYSTEM:/System/Environment ----------------------------------------
+// ---- (OOShell 21, OODOS 2.16, oodos#212) SET and SYSTEM:/System/Environment ----------------------------------------
 // envcard.img: progs/environment.txt as /System/Environment (HOME, Mixed_Case and LATER, with a bad name on line 4 and
 // a line with no '=' on line 5 between them), progs/envstart.txt as /System/Startup (SET HOME), and ENVT.816
 // (progs/envt.c, test_oo2_run's) in /System/Commands, which reads and sets its own environment by its command line.
@@ -2158,7 +2158,7 @@ TEST(set_past_env_max_says_the_environment_is_full_and_changes_nothing)
     CHECK(has(m.com1("SET " + name), "\r\n" + name + "=fits\r\n"));
 }
 
-// ---- (OOShell 22, OODOS 2.15, oodos#214) PATH alone finds programs; WHICH ------------------------------------------
+// ---- (OOShell 22, OODOS 2.16, oodos#214) PATH alone finds programs; WHICH ------------------------------------------
 // The design: the oocs wiki's "oodos-path", the owner's decisions of 2026-12-22. Every card mksyscard.py makes sets
 // PATH=.;SYSTEM:/System/Commands in its /System/Environment; these change it with SET, and see what runs by WHICH and by
 // what a program says (ASM.816's copies say "asm: args", TWO.816's "two: args" and "two: cwd").
@@ -2385,7 +2385,7 @@ TEST(a_program_found_by_a_relative_entry_has_its_full_path)
     CHECK(has(m.com1("ENVT |path", "SYSTEM:/W/S> "), "envt: path SYSTEM:/W/BIN/ENVT.816\r\n"));
 }
 
-// ---- (OODOS 2.15, oodos#224) the command programs' paths up to OODOS's 511 characters; the Environment file's lines as
+// ---- (OODOS 2.16, oodos#224) the command programs' paths up to OODOS's 511 characters; the Environment file's lines as
 // long as a variable ----------------------------------------------------------------------------------------------------
 
 namespace
