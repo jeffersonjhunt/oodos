@@ -1432,6 +1432,20 @@ nmi_k:
         beq     @later                 ;   among it, which run without the kernel lock: no program's code is there)
         lda     f:K_PROG
         beq     @later
+        phx                            ; ((2.17, oodos issue 264, review RT-4) its program's: the leader, which k_fgv
+        tax                            ;   holds, so Break in a worker's own code ends the program at once; (review
+        lda     f:OS_BANK * $10000 + PR_SFLAGS,x ; R270-4) not if it, or its program, is ending already: that end,
+        and     #SF_KILL               ;   and its first cause, left to finish, though interrupts off still end it)
+        bne     @kd
+        lda     f:OS_BANK * $10000 + PR_LEAD,x
+        tax
+        lda     f:OS_BANK * $10000 + PR_SFLAGS,x
+        and     #SF_KILL
+        bne     @kd
+        txa
+        bra     @kc
+@kd:    lda     #0                     ; (never k_fgv's)
+@kc:    plx
         cmp     f:k_fgv                ; ((2.13, oodos issue 158) the shown terminal's)
         beq     @now                   ; (P3) the foreground, in its own code
         lda     3,s                    ; (P3) another program, in its own code with interrupts off: nothing else can

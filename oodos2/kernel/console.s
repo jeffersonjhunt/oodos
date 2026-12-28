@@ -835,8 +835,9 @@ cw_run:
         plx
 :       lda     a:SL_OWN,x
         beq     @take
-        ldx     K_CUR                  ; held: the foreground's line at once if it fits, without the lock (its holder
-        cpx     k_fg + 2 * T_COM1      ;   is asleep for room, or handed it and not yet run: its own line not begun)
+        K_LEADX                        ; held: the foreground's line at once if it fits, without the lock (its holder
+        cpx     k_fg + 2 * T_COM1      ;   is asleep for room, or handed it and not yet run: its own line not begun;
+                                       ;   (2.17, review R266-6) the caller's program's, its leader: a worker's too)
         bne     @take
         jsr     c1_free
         cmp     cw_n
@@ -850,7 +851,7 @@ cw_run:
 @room:  jsr     cw_scan                ; (again: a wait may have come between)
         ILOCK   com1
         jsr     c1_free
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17, review R266-6) the caller's program's: its leader)
         cpx     k_fg + 2 * T_COM1
         beq     :+
         sec                            ; a background line: the foreground's share not its

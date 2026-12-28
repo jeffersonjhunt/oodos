@@ -1,4 +1,4 @@
-/* thtest.c: (OODOS 2.17, oodos issue 264, step T1) threads in one program, from C: test_oo2_threads's. Its command line
+/* thtest.c: (OODOS 2.17, oodos issue 264, steps T1 and T2) threads in one program, from C: test_oo2_threads's. Its command line
  * names a case, then the case's words. Each line it says starts "thtest: ", by one CON_WRITE. Where the test must
  * hold it, it says "THTEST: at stage=XXXXXX go=XXXXXX" first (a victim "THV: at ..."), its main thread's; a hold n is the main thread setting stage to n and
  * spinning in its own code until the test writes n or more into go (the test reads and writes them through the
@@ -10,9 +10,10 @@
  *   victim kill|exit      three workers: one spinning in its own code on go, one asleep in TH_JOIN of the spinner, and
  *                         one writing with CON_OUT (with exit: until go is 1, then OS_EXIT 42). The main thread
  *                         waits in TH_JOIN 0. Says "thtest: victim ready" once all three are started (its stage 1).
- *   parent kill|exit      starts "victim kill|exit" (PROC_START), says "thtest: parent child N", holds 1; with kill,
- *                         PROC_KILL of it; then PROC_WAIT for it: "thtest: parent wait N code C how H", and again
- *                         with PWF_NOHANG: "thtest: parent again E". Holds 2.
+ *   parent kill|exit|break starts "victim kill|exit|break" (PROC_START), with break gives it the console
+ *                         (PROC_FG), says "thtest: parent child N", holds 1; with kill, PROC_KILL of it; then
+ *                         PROC_WAIT for it: "thtest: parent wait N code C how H", and again with PWF_NOHANG:
+ *                         "thtest: parent again E". Holds 2.
  *   limits                test 9's checks, a line each (below), with holds 1 (seven quick workers' records zombies),
  *                         2 (a worker's ticks counted: asleep, TM_SLEEP, between its looks at go).
  *   full                  holds 1 (the test fills the table and holds COM1's shell's start); PROC_KILL of COM1's
@@ -27,6 +28,22 @@
  *                         thread's BRK at th_brk.
  *   wfault                "THB: at ..."; holds 1; a detached worker's BRK at th_brk once go is 2; the main thread,
  *                         interrupts off, at stage 2 until go is 3, then TH_SELF (its record swept) and the end.
+ *   tfl                   (step T2, test 6) starts "tfb" and "tfa" (PROC_START), says "thtest: tfl a A b B" and
+ *                         ends: both the kernel's then, so it says their ends.
+ *   tfa                   "THA: at ...", "THB: at brk=..." and "THR: at held=... armed=..."; holds 1; then two
+ *                         workers take their parts by their CPUs: on CPU 0, interrupts off until go is 3 (held set);
+ *                         on CPU 1 (detached), a BRK at th_brk once go is 2 (armed set); the main thread waits in
+ *                         TH_JOIN 0.
+ *   tfb                   "THD: at ..." and "THE: at brk=..."; holds 1 asleep (TM_SLEEP between looks), then BRK.
+ *   cpus                  (T2, test 1) a worker and the main thread each write their NB_CPUID, then spin on plain
+ *                         reads until the other has: "thtest: cpus main M worker W".
+ *   c1spin                (T2, test 7) two workers, one on each CPU: the one on CPU 1 turns interrupts off, sets
+ *                         stage to 1 and spins for ever; the main thread waits in TH_JOIN 0.
+ *   fgw                   (T2, test 10) a worker held at its stage 1 (go), then CON_OUT ("thtest: fgw worker out"),
+ *                         PROC_HOLD and its end, PROC_FG of 1, PROC_RUN of "fgis", VID_OPEN and VID_CLOSE, and
+ *                         returns 5; joined, the main thread says what each gave and its PROC_LIST entry's PLF_FG,
+ *                         then holds 2.
+ *   fgis                  OS_EXIT 1 if its PROC_LIST entry has PLF_FG, else 0.
  *   bg [park]             run in the background: a worker's CON_IN ("thtest: bg key K"), or with park its VID_OPEN
  *                         ("thtest: bg park open E"), each once the program is the foreground.
  *   joins                 TH_JOIN's cases, a line each (TJF_NOHANG, TJF_DETACH, a join of itself or the main thread's
@@ -43,6 +60,7 @@
 #include <stdio.h>
 
 #define SELF "SYSTEM:/System/Commands/THTEST.816"
+#define CPUID (*(volatile unsigned char *)0xF8D040UL) /* (oodos issue 252) backplane.inc's NB_CPUID: 0 or 1 */
 
 volatile unsigned stage, go;
 static char ob[160];
@@ -274,6 +292,8 @@ static void c_parent(const char *p)
         say2("parent start error", e, 0, 0);
         return;
     }
+    if (is(w, "break"))
+        proc_fg(id, &got);
     say2("parent child", id, 0, 0);
     hold(1);
     if (is(w, "kill"))
@@ -527,9 +547,10 @@ void th_sei(void);
 void th_cli(void);
 static volatile unsigned wsei;
 
-static void brk_at(void)
+static void brk_at(const char *t)
 {
-    adds("THB: at brk=");
+    adds(t);
+    adds(": at brk=");
     addh((unsigned long)th_brk);
     eol();
 }
@@ -546,15 +567,6 @@ static unsigned sei_spinner(void *arg)
         spun += go;
 }
 
-
-static unsigned breaker(void *arg)
-{
-    (void)arg;
-    while (go < 2)
-        ;
-    th_brk();
-    return 0;
-}
 
 static unsigned filler(void *arg)
 {
@@ -573,7 +585,7 @@ static void c_mfault(void)
     unsigned id;
 
     at();
-    brk_at();
+    brk_at("THB");
     hold(1);                            /* (its lines out on COM1 before any CPU's interrupts are off) */
     th_start(filler, 0, 0, &id);
     th_start(sei_spinner, 0, 0, &id);
@@ -583,15 +595,24 @@ static void c_mfault(void)
     th_brk();
 }
 
+static unsigned breaker(void *arg)
+{
+    (void)arg;
+    while (go < 2)
+        ;
+    th_brk();
+    return 0;
+}
+
 /* A detached worker's fault, its record swept (TH_SELF) before the main thread ends: the main thread with interrupts
- * off meanwhile, so it ends only at that call's return. */
+ * off meanwhile, so it ends only at that call's return (no thread left: th_lend doesn't run). */
 static void c_wfault(void)
 {
     struct th_start b;
     unsigned id, me, n;
 
     at();
-    brk_at();
+    brk_at("THB");
     b.flags = THF_DETACH;
     b.entry = (unsigned long)breaker;
     b.arg = 0;
@@ -606,6 +627,209 @@ static void c_wfault(void)
     th_self(&me, &n);
     th_cli();
     con_puts("thtest: wfault not ended\r\n");
+}
+
+/* (Step T2, test 6) Two workers that take their parts by the CPU each finds itself on: the one on CPU 0 turns
+ * interrupts off there and spins until go is 3 (held, the hold of the program's end), the one on CPU 1 BRKs at th_brk
+ * once go is 2 (armed; detached). Each part is claimed with interrupts off on its CPU, so once; a thread that finds
+ * its CPU's part taken yields, and the other CPU, idle, takes it. */
+static volatile unsigned held, armed;
+
+static unsigned part(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        th_sei();
+        if (CPUID == 0 && !held) {
+            held = 1;
+            while (go < 3)
+                ;
+            th_cli();
+            for (;;)
+                spun += go;
+        }
+        if (CPUID == 1 && !armed) {
+            armed = 1;
+            th_cli();
+            while (go < 2)
+                ;
+            th_brk();
+        }
+        th_cli();
+        proc_yield();
+    }
+}
+
+/* The program whose worker faults: its main thread asleep in TH_JOIN 0, woken by the fault's mark to end the
+ * program, its end then waiting (th_lend) for the worker held on CPU 0, while another program ("tfb") faults. */
+static void c_tfa(void)
+{
+    struct th_start b;
+    unsigned id, code;
+
+    tag = "THA";
+    at();
+    brk_at("THB");
+    adds("THR: at held=");
+    addh((unsigned long)&held);
+    adds(" armed=");
+    addh((unsigned long)&armed);
+    eol();
+    hold(1);                            /* (its lines out on COM1 before any CPU's interrupts are off) */
+    b.flags = THF_DETACH;
+    b.entry = (unsigned long)part;
+    b.arg = 0;
+    b.stack = 0;
+    b.dp = 0;
+    th_startb(&b, &id);
+    b.flags = 0;
+    th_startb(&b, &id);
+    th_join(0, 0, &code);
+    con_puts("thtest: tfa not ended\r\n");
+}
+
+static void c_tfb(void)
+{
+    tag = "THD";
+    at();
+    brk_at("THE");
+    hold_asleep(1);
+    th_brk();
+}
+
+static void c_tfl(void)
+{
+    unsigned a = 0, b = 0;
+
+    proc_start(SELF, "tfb", &b);
+    proc_start(SELF, "tfa", &a);
+    say2("tfl a", a, "b", b);
+}
+
+/* ---- both CPUs (step T2, test 1) ---- */
+static volatile unsigned char c_main = 0xFF, c_work = 0xFF;
+
+static unsigned cpuw(void *arg)
+{
+    (void)arg;
+    c_work = CPUID;
+    while (c_main == 0xFF)
+        ;
+    return 0;
+}
+
+static void c_cpus(void)
+{
+    unsigned id, code;
+
+    if (th_start(cpuw, 0, 0, &id)) {
+        con_puts("thtest: cpus start error\r\n");
+        return;
+    }
+    c_main = CPUID;
+    while (c_work == 0xFF)
+        ;
+    th_join(id, 0, &code);
+    say2("cpus main", c_main, "worker", c_work);
+}
+
+/* ---- interrupts off on CPU 1 (step T2, test 7) ---- */
+/* Two workers, so that with the main thread asleep one runs on each CPU, neither having to move (smp.s's k_place: the
+ * first to the other CPU, the second beside the main thread, which then sleeps): the one on CPU 1 turns interrupts
+ * off there, sets stage to 1 and spins for ever (claimed with interrupts off, so once); the other then sleeps, so
+ * that CPU 0, idle, takes what waits in CPU 1's queue (COM1's shell among it). */
+static volatile unsigned c1_claimed;
+
+static unsigned c1spinner(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        if (CPUID == 1) {
+            th_sei();
+            if (CPUID == 1 && !c1_claimed) {
+                c1_claimed = 1;
+                stage = 1;
+                for (;;)
+                    ;
+            }
+            th_cli();
+        }
+        if (c1_claimed)                 /* (the other: asleep, so CPU 0 is free for the rest, CPU 1's queue too) */
+            for (;;)
+                tm_sleep(1000);
+    }
+}
+
+static void c_c1spin(void)
+{
+    unsigned id, code;
+
+    at();
+    th_start(c1spinner, 0, 0, &id);
+    th_start(c1spinner, 0, 0, &id);
+    th_join(0, 0, &code);
+    con_puts("thtest: c1spin joined\r\n");
+}
+
+/* ---- a foreground program's worker (step T2, test 10) ---- */
+static unsigned list_flags(unsigned id)
+{
+    static struct {
+        uint16_t len, count;
+        struct proc_entry e[64];
+    } b;
+    unsigned i, n;
+
+    b.len = sizeof b;
+    proc_list((struct proc_list *)&b, &n);
+    for (i = 0; i < b.count; i++)
+        if (b.e[i].id == id)
+            return b.e[i].flags;
+    return 0x100u;
+}
+
+static volatile unsigned f_hold, f_fg, f_run, f_code, f_open;
+
+static unsigned fgworker(void *arg)
+{
+    unsigned g, had, how;
+
+    (void)arg;
+    stage = 1;
+    while (go < 1)
+        ;
+    con_puts("thtest: fgw worker out\r\n");
+    f_hold = proc_hold(10, &g);
+    proc_hold(0, &g);
+    f_fg = proc_fg(1, &had);
+    f_run = proc_run(SELF, "fgis", (unsigned *)&f_code, &how);
+    f_open = vid_open();
+    if (!f_open)
+        vid_close();
+    return 5;
+}
+
+static void c_fgw(void)
+{
+    unsigned id, code, e;
+
+    proc_self(&self_id, &self_parent);
+    at();
+    th_start(fgworker, 0, 0, &id);
+    e = th_join(id, 0, &code);
+    say2("fgw hold", f_hold, "fg", f_fg);
+    say2("fgw run", f_run, "code", f_code);
+    say2("fgw open", f_open, "joined", e ? 1000u + e : code);
+    say2("fgw listfg", list_flags(self_id) & PLF_FG, 0, 0);
+    hold(2);
+}
+
+static void c_fgis(void)
+{
+    unsigned me, par;
+
+    proc_self(&me, &par);
+    os_exit(list_flags(me) & PLF_FG ? 1u : 0u);
 }
 
 /* ---- the foreground (review R266-3) ---- */
@@ -856,6 +1080,20 @@ int main(void)
         c_mfault();
     else if (is(w, "wfault"))
         c_wfault();
+    else if (is(w, "tfl"))
+        c_tfl();
+    else if (is(w, "tfa"))
+        c_tfa();
+    else if (is(w, "tfb"))
+        c_tfb();
+    else if (is(w, "cpus"))
+        c_cpus();
+    else if (is(w, "c1spin"))
+        c_c1spin();
+    else if (is(w, "fgw"))
+        c_fgw();
+    else if (is(w, "fgis"))
+        c_fgis();
     else if (is(w, "bg"))
         c_bg(p);
     else if (is(w, "joins"))

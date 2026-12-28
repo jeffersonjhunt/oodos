@@ -1025,8 +1025,8 @@ vid_open:
         asl     a
         sta     vd_ht
         tay
-        txa
-        cmp     k_fg,y
+        lda     a:PR_LEAD,x            ; ((2.17, review R266-6) the caller's program's, its leader: a worker's open
+        cmp     k_fg,y                 ;   in the foreground program changes nothing; k_setfg takes the leader)
         beq     :+
         lda     k_fg,y
         sta     vd_pfg

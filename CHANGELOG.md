@@ -18,6 +18,14 @@ release in Gitea; the cards are on the assets site.
   by ...`. The C wrappers are `th_start`, `th_startb`, `th_exit`, `th_join` and `th_self`. A process record is 114
   bytes (it was 94), so OOFS.BIN's header is version 6 (the kernel refuses another). Kernel build 113. Programs that
   start no thread pay a few cycles where the kernel reads the program's state.
+- **Threads and the foreground, Break and CPU 1** (oodos#264, step T2): the console belongs to the program, never to
+  one of its threads. A thread's `VID_OPEN`, or the console coming back at the end of its `PROC_RUN`, makes its program
+  the foreground, so a thread that is joined later never leaves the console naming a freed place. While the program
+  has the console, every one of its threads has it too, at once and after each change: a thread's `CON_OUT` doesn't
+  park, and its `PROC_FG` and `PROC_HOLD` are the foreground's. Break ends the program whichever of its threads is
+  running. A thread spinning with interrupts off on CPU 1 doesn't keep its program from ending: OODOS resets CPU 1 and
+  starts it again, as it does for a program (it now watches whatever CPU 1 runs that is to end, not one record named
+  when the end began). Kernel build 114.
 
 ## 2.16 (2026-12-27, tag `oodos-2.16`, build 111)
 

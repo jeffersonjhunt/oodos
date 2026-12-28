@@ -609,7 +609,9 @@ k_unready:
 ; PROC_RUN's wait to pass the console on (k_runwait). Any widths, X and Y 16 bits. A, X and Y kept.
 ; (2.13, oodos issue 95) The foreground of its terminal (PR_TERM); k_setft: of terminal A (16 bits) instead (OODOS's
 ; own, for a terminal whose shell has ended). PF_FG kept (k_fgbit): set in the new, cleared in the old unless it is
-; another terminal's still.
+; another terminal's still. (2.17, oodos issue 264, review RT-4) X's leader is what is made the foreground, never a
+; thread record (VID_OPEN and k_runwait pass K_CUR, a worker's among them): k_fg and k_fgv hold only main records, so
+; a worker collected later leaves neither naming a free record; X is given back as it came.
 k_setfg:
         php
         rep     #$30
@@ -626,6 +628,11 @@ k_setft:
         .i16
         pha
 ksf_go: phy
+        phx
+        tay
+        lda     a:PR_LEAD,x            ; ((2.17, review R266-14) the program's: its leader)
+        tax
+        tya
         asl     a
         tay
         ILOCK   sched
@@ -669,6 +676,7 @@ ksf_go: phy
         bra     @thr
 @thd:   plx
         IUNLOCK sched
+        plx
         ply
         pla
         plp
@@ -691,7 +699,9 @@ k_fgsh:
 
 ; k_fgbit: (2.13, oodos issue 95) record X's PF_FG set if it is a terminal's foreground, else cleared; (2.13, oodos
 ; issue 158) a closed terminal's (run.s's tr_cl: OODOS's own, kept there) not counted. A16 XY16. X and Y kept; A
-; changed.
+; changed. (2.17, oodos issue 264) X a main record: the same bit then set or cleared in every thread record of its
+; program (PR_TNEXT's list, the scheduler's lock held), so a thread's PF_FG is never a stale copy, and the sites that
+; test the running record's (k_switch_away's slice, k_park, PROC_FG, PROC_HOLD, k_runwait) need no leader read.
 k_fgbit:
         .a16
         .i16
@@ -723,6 +733,22 @@ k_fgbit:
         ora     #PF_FG
 @put:   sta     a:PR_FLAGS,x
         A16
+        and     #PF_FG
+        tay                            ; (Y: the bit, 0 or PF_FG)
+        phx
+@thr:   lda     a:PR_TNEXT,x
+        beq     @thd
+        tax
+        A8
+        lda     a:PR_FLAGS,x
+        and     #<~PF_FG
+        sta     a:PR_FLAGS,x
+        tya
+        ora     a:PR_FLAGS,x
+        sta     a:PR_FLAGS,x
+        A16
+        bra     @thr
+@thd:   plx
         ply
         rts
 
@@ -750,10 +776,7 @@ k_mark:
         bcs     :+
         cmp     #1                     ; (review R259-1) to CPU 1: watched on CPU 0's tick until it takes the IPI
         bne     @ipi                   ;   (smp.s's c1_watch)
-        A16
-        stx     k_c1kr
-        A8
-        lda     #1
+        lda     #1                     ; ((2.17) c1_watch watches whatever CPU 1 runs that is marked)
         sta     k_c1ipi
         lda     #K_C1WAIT
         sta     k_c1kw
