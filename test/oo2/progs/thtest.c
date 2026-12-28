@@ -35,8 +35,8 @@
  *   tfb                   "THD: at ..." and "THE: at brk=..."; holds 1 asleep (TM_SLEEP between looks), then BRK.
  *   cpus                  (T2, test 1) a worker and the main thread each write their NB_CPUID, then spin on plain
  *                         reads until the other has: "thtest: cpus main M worker W".
- *   c1spin                (T2, test 7) a worker that, once on CPU 1, turns interrupts off, sets stage to 1 and spins
- *                         for ever; the main thread waits in TH_JOIN of it.
+ *   c1spin                (T2, test 7) two workers, one on each CPU: the one on CPU 1 turns interrupts off, sets
+ *                         stage to 1 and spins for ever; the main thread waits in TH_JOIN 0.
  *   fgw                   (T2, test 10) a worker held at its stage 1 (go), then CON_OUT ("thtest: fgw worker out"),
  *                         PROC_HOLD and its end, PROC_FG of 1, PROC_RUN of "fgis", VID_OPEN and VID_CLOSE, and
  *                         returns 5; joined, the main thread says what each gave and its PROC_LIST entry's PLF_FG,
@@ -698,20 +698,29 @@ static void c_cpus(void)
 }
 
 /* ---- interrupts off on CPU 1 (step T2, test 7) ---- */
+/* Two workers, so that with the main thread asleep one runs on each CPU, neither having to move (smp.s's k_place: the
+ * first to the other CPU, the second beside the main thread, which then sleeps): the one on CPU 1 turns interrupts
+ * off there, sets stage to 1 and spins for ever (claimed with interrupts off, so once); the other then sleeps, so
+ * that CPU 0, idle, takes what waits in CPU 1's queue (COM1's shell among it). */
+static volatile unsigned c1_claimed;
+
 static unsigned c1spinner(void *arg)
 {
     (void)arg;
     for (;;) {
         if (CPUID == 1) {
             th_sei();
-            if (CPUID == 1) {
+            if (CPUID == 1 && !c1_claimed) {
+                c1_claimed = 1;
                 stage = 1;
                 for (;;)
                     ;
             }
             th_cli();
         }
-        proc_yield();
+        if (c1_claimed)                 /* (the other: asleep, so CPU 0 is free for the rest, CPU 1's queue too) */
+            for (;;)
+                tm_sleep(1000);
     }
 }
 
@@ -721,7 +730,8 @@ static void c_c1spin(void)
 
     at();
     th_start(c1spinner, 0, 0, &id);
-    th_join(id, 0, &code);
+    th_start(c1spinner, 0, 0, &id);
+    th_join(0, 0, &code);
     con_puts("thtest: c1spin joined\r\n");
 }
 
