@@ -415,19 +415,22 @@ TEST(proc_run_child_not_taken_by_other_thread)
 }
 
 // (Review R266-2) A fault's kind and place are the program's own when its end is said, though another program's
-// fault (here the test's writes to k_tkind, k_tpc and k_tpbr) changed the globals meanwhile: the main thread's BRK
-// while a worker, interrupts off, holds the end in its wait (th_lend). After it, the globals hold th_brk's address.
-// Fails if: the place is read from the globals after a sleep (RT-12 for the main thread). (Review R266-13) It requires
-// the places it means: a thread spinning with interrupts off is a hold only on CPU 0 (on CPU 1, c1_watch resets it
-// after K_C1WAIT ticks), so the spinner is on CPU 0 and the main thread on CPU 1; and the main record is still asleep
-// in its end's wait after the writes. (Step T2) A worker's fault, its record swept before the main thread's end (T1's
-// second case here, "wfault"), is test 6's now, with another program's real fault between and the line the kernel
-// says read: a_fault_in_a_thread_ends_its_program.
+// fault (here the test's writes to k_tkind, k_tpc and k_tpbr) changed the globals meanwhile: (a) the main thread's
+// BRK while a worker, interrupts off, holds the end in its wait (th_lend); (b) a detached worker's BRK, its record
+// swept before the main thread's end (no wait). After each, the globals hold th_brk's address. Fails if: the place is
+// read from the globals after a sleep (RT-12 for the main thread), or only from inside th_lend. (Review R266-13) Each
+// case requires the places it means: a thread spinning with interrupts off is a hold only on CPU 0 (on CPU 1,
+// c1_watch resets it after K_C1WAIT ticks), so (a)'s spinner, and (b)'s main thread, are on CPU 0, and the other
+// thread on CPU 1; and (a)'s main record is still asleep in its end's wait after the writes. (b) is the one case
+// that ends the program with no thread left (PR_NTHR 0), so th_lend doesn't run (review R270-1); test 6 is the
+// case with a real second program's fault, and th_lend's wait.
 TEST(fault_place_with_threads)
 {
+    for (const std::string c : {"mfault", "wfault"})
     {
+        std::printf("  %s\n", c.c_str());
         Th m;
-        command(m, "THTEST mfault");
+        command(m, "THTEST " + c);
         const auto a = m.where();
         const uint32_t brk = m.where("THB", "brk").at("brk");
         m.reach(a, 1);
@@ -447,6 +450,7 @@ TEST(fault_place_with_threads)
         };
         m.release(a, 1);
         m.reach(a, 2);
+        if (c == "mfault")
         {
             // The spinner on CPU 0, interrupts off; the main thread on CPU 1, in its own code at its hold.
             REQUIRE(thread_on(PS_RUNNING, 0) != 0);
@@ -457,16 +461,33 @@ TEST(fault_place_with_threads)
                 return (m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP;
             }, 30000));
         }
+        else
+        {
+            // The main thread on CPU 0, interrupts off; the worker on CPU 1, to fault there.
+            REQUIRE(m.at8(lead + PR_STATE) == PS_RUNNING);
+            REQUIRE(m.at8(lead + PR_CPU) == 0);
+            REQUIRE(thread_on(PS_RUNNING, 1) != 0);
+            m.release(a, 2); // (the worker's BRK)
+            REQUIRE(run_until(m, [&] {
+                for (uint32_t r : m.records_of(prog))
+                    if ((m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_ZOMBIE)
+                        return true;
+                return false;
+            }, 30000));
+        }
         const uint32_t kind = m.label("k_tkind"), pc = m.label("k_tpc"), pbr = m.label("k_tpbr");
         m.rig.poke_physical(kind, 1); // (another program's COP at 77:1234)
         m.rig.poke_physical(kind + 1, 0);
         m.rig.poke_physical(pc, 0x34);
         m.rig.poke_physical(pc + 1, 0x12);
         m.rig.poke_physical(pbr, 0x77);
-        // (the writes made while the end still waits: its restore comes after them)
-        REQUIRE(((m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP));
+        if (c == "mfault") // (the writes made while the end still waits: its restore comes after them)
+            REQUIRE(((m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP));
+        else // (the main thread not yet ended: still on CPU 0 at its stage, its record unswept)
+            REQUIRE((m.at8(lead + PR_STATE) == PS_RUNNING && m.at8(lead + PR_CPU) == 0 && !(m.at8(lead + PR_TFLAGS) & TF_ENDING)));
         m.release(a, 3);
         REQUIRE(m.until(PROMPT, 30000));
+        CHECK(m.out.find("wfault not ended") == std::string::npos);
         CHECK(m.word(kind) == FK_BRK);
         CHECK(m.word(pc) == (brk & 0xFFFF));
         CHECK(m.at8(pbr) == (brk >> 16));
@@ -569,8 +590,8 @@ TEST(threads_run_on_both_cpus)
 // Fails if: a fault ends only the thread, ends the wrong program, stops the machine, or reports another program's
 // fault place (RT-12). It requires the places it means: the faulting worker on CPU 1, the held one on CPU 0 (a hold
 // only there: on CPU 1 c1_watch resets it), and the first's end asleep in its wait while the second faults.
-// (Reconciled with T1's fault_place_with_threads: its worker case, "wfault", the test's writes standing for another
-// program's fault, is this test's now, with the real fault and the kernel's line.)
+// (Beside fault_place_with_threads, whose cases poke the globals, (b) with no th_lend: here a real second fault and
+// the kernel's line, with th_lend's wait.)
 TEST(a_fault_in_a_thread_ends_its_program)
 {
     Th m;
@@ -627,9 +648,10 @@ TEST(a_fault_in_a_thread_ends_its_program)
 }
 
 // Test 7 (step T2). A worker spins on CPU 1 with interrupts off, and its program is killed (KILL, from COM1's shell):
-// CPU 1 is reset and started again (smp.s's c1_watch, watching whatever CPU 1 runs that is marked to end), the program
-// ends and every record of it is freed, and CPU 1 runs a program's thread afterwards (test 1's case). Fails if:
-// c1_watch watches only the program's record, so that a thread on CPU 1 keeps its program from ending.
+// CPU 1 is reset and started again (smp.s's c1_watch), the program ends and every record of it is freed, and CPU 1
+// runs a program's thread afterwards (test 1's case). Fails if: a thread spinning with interrupts off on CPU 1 keeps
+// its program from ending, or CPU 1 doesn't run threads afterwards. (Review R270-3: T1 passes it too, its k_mark of
+// the thread naming it to c1_watch; it guards the end and the reset working together, not T2's change to c1_watch.)
 TEST(a_thread_spinning_with_interrupts_off_on_cpu1_is_ended)
 {
     Th m;

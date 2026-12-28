@@ -26,6 +26,8 @@
  *                         the spinner's start), then a worker that turns interrupts off and spins until go is 3 (on
  *                         the main thread's first CPU); holds 2 (the main thread on the other CPU now); then the main
  *                         thread's BRK at th_brk.
+ *   wfault                "THB: at ..."; holds 1; a detached worker's BRK at th_brk once go is 2; the main thread,
+ *                         interrupts off, at stage 2 until go is 3, then TH_SELF (its record swept) and the end.
  *   tfl                   (step T2, test 6) starts "tfb" and "tfa" (PROC_START), says "thtest: tfl a A b B" and
  *                         ends: both the kernel's then, so it says their ends.
  *   tfa                   "THA: at ...", "THB: at brk=..." and "THR: at held=... armed=..."; holds 1; then two
@@ -593,6 +595,40 @@ static void c_mfault(void)
     th_brk();
 }
 
+static unsigned breaker(void *arg)
+{
+    (void)arg;
+    while (go < 2)
+        ;
+    th_brk();
+    return 0;
+}
+
+/* A detached worker's fault, its record swept (TH_SELF) before the main thread ends: the main thread with interrupts
+ * off meanwhile, so it ends only at that call's return (no thread left: th_lend doesn't run). */
+static void c_wfault(void)
+{
+    struct th_start b;
+    unsigned id, me, n;
+
+    at();
+    brk_at("THB");
+    b.flags = THF_DETACH;
+    b.entry = (unsigned long)breaker;
+    b.arg = 0;
+    b.stack = 0;
+    b.dp = 0;
+    th_startb(&b, &id);
+    hold(1);                            /* (its lines out on COM1 before its interrupts are off) */
+    th_sei();
+    stage = 2;
+    while (go < 3)
+        ;
+    th_self(&me, &n);
+    th_cli();
+    con_puts("thtest: wfault not ended\r\n");
+}
+
 /* (Step T2, test 6) Two workers that take their parts by the CPU each finds itself on: the one on CPU 0 turns
  * interrupts off there and spins until go is 3 (held, the hold of the program's end), the one on CPU 1 BRKs at th_brk
  * once go is 2 (armed; detached). Each part is claimed with interrupts off on its CPU, so once; a thread that finds
@@ -1042,6 +1078,8 @@ int main(void)
         c_runwait();
     else if (is(w, "mfault"))
         c_mfault();
+    else if (is(w, "wfault"))
+        c_wfault();
     else if (is(w, "tfl"))
         c_tfl();
     else if (is(w, "tfa"))
