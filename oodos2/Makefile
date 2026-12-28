@@ -82,9 +82,9 @@ $(O)/shell/SHELL.816: FORCE
 # 32) CARDS, the cards and their firmware; and (OODOS 2.12, oodos issue 121) MODE, the console's screen mode; and
 # (OODOS 2.14, oodos issue 169) DEBUG, the debug channel's setting; and (OODOS 2.14, oodos issue 179) VIEW, a picture
 # shown as a sixel image, a BMP converted by oocc's <sixel.h>; and (OODOS 2.16, oodos issue 261) BENCH, the benchmark,
-# its kernels in cmds/benchk.c.
+# its kernels in cmds/benchk.c; and (OODOS 2.17, oodos issue 269) PLAY, a SID, WAV, MP3 or MOD file on the sound card.
 CMDS     := DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE \
-            DEBUG VIEW BENCH
+            DEBUG VIEW BENCH PLAY
 CMD_DIR  := cmds/cmd.h cmds/files.h cmds/cmd.c cmds/files.c
 CMD_COPY := cmds/tree.h cmds/tree.c
 CMD_DEL  := cmds/tree.h cmds/deltree.c
@@ -113,6 +113,7 @@ CMD_SRC_MODE   := cmds/cmd.h cmds/cmd.c cmds/mode.c
 CMD_SRC_DEBUG  := cmds/cmd.h cmds/cmd.c cmds/debug.c
 CMD_SRC_VIEW   := $(CMD_DIR) cmds/view.c
 CMD_SRC_BENCH  := cmds/cmd.h cmds/cmd.c cmds/benchk.h cmds/benchk.c cmds/bench.c
+CMD_SRC_PLAY   := $(CMD_DIR) cmds/play.c
 
 $(O)/cmds/%.816: FORCE
 	sh $(ROOT)/tools/toolchain/oocc.sh prog816 $(O)/cmds/$* $* $(CMD_SRC_$*) -stack $(SHELL_STACK)

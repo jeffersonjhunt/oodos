@@ -5,6 +5,12 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **PLAY, sound files from the shell** (oodos#269): the new command `PLAY path` plays a SID tune, a WAV, an MP3 or a
+  MOD on the sound card, knowing the file by its contents, with one line that says what is playing and for how long,
+  rewritten as it plays. Space pauses and plays on, Esc stops; `PLAY -s 2 TUNE.SID` plays a tune's second song.
+  `PLAY path &` plays in the background. A file it can't play is said, with an error code, and the card is left
+  alone: WAVs of 24 or 32 bits, or compressed, are among them. However it ends, the card is free again. OOShell 24;
+  the kernel is unchanged.
 - **A sleep no longer holds up the other CPU** (oodos#265): in the last 10 ms of each TM_SLEEP the kernel waited with
   its lock held, so with two CPUs the other CPU's system calls waited until the sleep ended (a program pacing itself
   with 20 ms sleeps held the kernel about half the time). That last tick is now waited out without the lock. What

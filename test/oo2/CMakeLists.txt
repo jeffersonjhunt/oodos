@@ -437,8 +437,10 @@ oo2_c816(VIEW ${CMD_FILES} "${CMDS_DIR}/view.c" -stack ${SHELL_STACK})
 # (OODOS 2.16, oodos issue 261) BENCH, the benchmark: its kernels in benchk.c.
 oo2_c816(BENCH "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/benchk.h" "${CMDS_DIR}/benchk.c"
          "${CMDS_DIR}/bench.c" -stack ${SHELL_STACK})
+# (OODOS 2.17, oodos issue 269) PLAY, a sound file played on the sound card.
+oo2_c816(PLAY ${CMD_FILES} "${CMDS_DIR}/play.c" -stack ${SHELL_STACK})
 set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG
-         VIEW BENCH)
+         VIEW BENCH PLAY)
 # OODOS.HLP, as oodos2/Makefile makes it: the User's Guide's chapters 1-4 by tools/ug2help.py, then mkhelp.py.
 file(GLOB UG2_HELP_MD CONFIGURE_DEPENDS "${OODOS_ROOT}/docs/oodos2-users-guide/0[1-4]-*.md")
 set(OODOS_HLP "${PROGS_BUILD}/help/OODOS.HLP")
@@ -583,6 +585,8 @@ add_custom_target(oo2_cpmimages ALL DEPENDS ${CPM_IMAGE_FILES})
 #   logoapps.img  (OODOS 2.14.1, oodos issue 246) logocard.img's with VIDT and EDIT.APP in /System/Commands
 #   viewcard.img  (OODOS 2.14, oodos issue 179) test_oo2_view's: the shell, the default Startup, and in SYSTEM.OOF's
 #                 root the pictures view/mkview.py makes (BMPs, a sixel image, and files VIEW refuses)
+#   playcard.img  (OODOS 2.17, oodos issue 269) test_oo2_play's: the shell, the default Startup, and in SYSTEM.OOF's
+#                 root the sound files play/mkplay.py makes (a WAV, an MP3, a SID tune, a MOD, and files PLAY refuses)
 #   envcard.img   (OODOS 2.15, oodos issue 212) test_oo2_shell's SET: the shell, progs/environment.txt as
 #                 /System/Environment, progs/envstart.txt as /System/Startup, and ENVT, (oodos#214) ASM and TOOL.APP
 #                 in /System/Commands
@@ -748,6 +752,29 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} ${VIEW_OUTPUTS}
     COMMENT "(2.14) VIEW's card: its pictures"
     VERBATIM)
+# (OODOS 2.17, oodos issue 269) test_oo2_play's sound files, made by play/mkplay.py (it says what each is), in PLAY_BUILD,
+# which the test reads too (TONE.PCM, TONE.WAV's frames, isn't on the card); the rest go in playcard.img's root.
+set(PLAY_BUILD "${PROGS_BUILD}/play")
+set(PLAY_FILES TONE.WAV DEEP.WAV SILENT.MP3 TUNE.SID SHORT.MOD NOTE.TXT)
+set(PLAY_OUTPUTS "${PLAY_BUILD}/TONE.PCM")
+set(PLAYCARD_ARGS)
+foreach(f ${PLAY_FILES})
+    list(APPEND PLAY_OUTPUTS "${PLAY_BUILD}/${f}")
+    list(APPEND PLAYCARD_ARGS --data "${f}=${PLAY_BUILD}/${f}")
+endforeach()
+add_custom_command(
+    OUTPUT ${PLAY_OUTPUTS}
+    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/play/mkplay.py" "${PLAY_BUILD}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/play/mkplay.py"
+    COMMENT "(2.17) PLAY's sound files, by play/mkplay.py"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/playcard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} ${PLAYCARD_ARGS}
+            "${CMAKE_CURRENT_BINARY_DIR}/playcard.img"
+    DEPENDS ${SYSCARD_DEPS} ${PLAY_OUTPUTS}
+    COMMENT "(2.17) PLAY's card: its sound files"
+    VERBATIM)
 # (OODOS 2.15, oodos issue 254) test_oo2_fs's card_128mb: the shell, FSTEST in /System/Commands, and in the FAT root
 # PAD.BIN, 112 MB of zeros (a sparse file), then S6's WORK.IMG, which so lies past cluster 28,000, its sectors past
 # 65,535 and 131,071: what a card of 128 MB holds near its end. mkcard.py keeps the card at 32,768 clusters.
@@ -769,6 +796,7 @@ add_custom_target(oo2_cards ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/progcard.im
                   "${CMAKE_CURRENT_BINARY_DIR}/logocard.img" "${CMAKE_CURRENT_BINARY_DIR}/logooff.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/envcard.img" # (test_oo2_shell's)
                   "${CMAKE_CURRENT_BINARY_DIR}/viewcard.img"
+                  "${CMAKE_CURRENT_BINARY_DIR}/playcard.img"
                   "${CMAKE_CURRENT_BINARY_DIR}/card128.img") # (test_oo2_fs's card_128mb)
 # The kernel is oo2_card's, OOFS.BIN oo2_oofsbin's, the programs oo2_progs's, the images oo2_images's: each made once.
 add_dependencies(oo2_cards oo2_card oo2_oofsbin oo2_progs oo2_images oo2_cpmimages)
@@ -1035,6 +1063,10 @@ oo2_progtest(oo2_bench OODOS_OO2_KIT_15="${OO2_KIT_15}" OODOS_OO2_KIT_16="${OO2_
 # (OODOS 2.14, oodos issue 179) test_oo2_view: VIEW on terminal 0, view/mkview.py's pictures on viewcard.img, each
 # checked on the card's frames against its NAME.REF; and on COM1, to a far end (vt_model.h) with sixel or without.
 oo2_progtest(oo2_view OODOS_VIEWCARD="${CMAKE_CURRENT_BINARY_DIR}/viewcard.img" OODOS_VIEW_DIR="${VIEW_BUILD}")
+
+# (OODOS 2.17, oodos issue 269) test_oo2_play: PLAY on terminal 0, play/mkplay.py's files on playcard.img, each waited
+# on by the card's own state: a WAV's frames against TONE.PCM, an MP3 played out, a tune's song, the card given back.
+oo2_progtest(oo2_play OODOS_PLAYCARD="${CMAKE_CURRENT_BINARY_DIR}/playcard.img" OODOS_PLAY_DIR="${PLAY_BUILD}")
 
 # (OODOS 2.14, oodos issue 159) test_oo2_com1: full-screen programs on COM1, a terminal at its far end the host's
 # model of one (vt_model.h): EDIT on dflatcard.img, its file read back by oofs; HELP and Basic's IDE on helpcard.img;
