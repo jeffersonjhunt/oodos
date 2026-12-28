@@ -59,6 +59,7 @@ your own builds as [AGENTS.md](AGENTS.md#building-and-testing-a-program) says.
 
 ```sh
 tools/check.sh changed      # a branch, once, at its end: what its changes choose (tools/test-map.txt)
+tools/check.sh NAME...      # the quick steps and the steps and suites named (what `changed --list` prints)
 tools/check.sh              # a release: everything
 ```
 
@@ -67,14 +68,18 @@ tools/check.sh              # a release: everything
 and OODOS 2.x's kernel, `make -C oodos/sys check`, the BDOS model's own tests with its RAM card
 (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, `oo2/` held to its
 MANIFEST, and the tools' own checks and tests (the test map, os.inc's names and layouts, the `.816` reader, the font
-tool and the rest); [tools/check.sh](tools/check.sh)'s header lists every step. With `OOE_6502_BUILD` set it runs
-the OO-2's tests too (below); without it, it says it skipped
-them.
+tool and the rest); [tools/check.sh](tools/check.sh)'s header lists every step. It runs the OO-2's tests too
+(below), on the ooe-6502 build `OOE_6502_BUILD` names or, without it, on ooe-6502 at the commit
+[tools/toolchain/ooe-6502.pin](tools/toolchain/ooe-6502.pin) names, which it fetches and builds once per pin. The
+other repositories it reads (oocc, oofs, oobasic, ooap) it fetches the same way, each at its pin, from the forge
+this checkout came from ([tools/toolchain/sibling.sh](tools/toolchain/sibling.sh)); one that `OOCC_REPO`,
+`OOFS_REPO`, `OOBASIC_REPO` or `OOAP_REPO` names is taken as it is. The same script is the gate on the fleet's
+Actions runner ([tools/builder/README.md](tools/builder/README.md)), with the names given to it.
 
 The books' examples run on the emulator too, from OODOS 1.x's CCP on the OO-1 (`test/test_docs_examples.cpp`, with
 `test/oodos_rig.h`; [test/CMakeLists.txt](test/CMakeLists.txt)): built against ooe-6502's test API as the OO-2's tests
 are (below), on the OO-1 1.0 kit (`oo1/1.0` in that build's source tree, or `OO1_KIT`), and run by `tools/check.sh`
-with `OOE_6502_BUILD` set (its step 13). One check needs the emulator's sources and isn't run here yet: `make -C oodos
+(its step 13). One check needs the emulator's sources and isn't run here yet: `make -C oodos
 check` (its `run6502` case).
 
 ## The OO-2's tests
@@ -107,8 +112,8 @@ OOBASIC comes likewise, at `OOBASIC_PIN`, with its IDE, and one quick suite (`oo
 tests are oobasic's (`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's
 tests to this build, and `-DOOBASIC_SRC=<a working tree>` builds that instead of the pin.
 
-An ooe-6502 build to point at, made from a commit of its main without touching a checkout (only the test API's
-library is built):
+`tools/check.sh` makes its own ooe-6502 build, at the pin (`sh tools/toolchain/ooe.sh` prints its folder). Another
+to point at, made from a commit of its main without touching a checkout (only the test API's library is built):
 
 ```sh
 mkdir ooe-src && git -C ~/workspace/ooe-6502 archive main | tar -x -C ooe-src
