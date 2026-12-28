@@ -1,11 +1,12 @@
 /**
  * @file test_oo2_threads.cpp
- * @brief (OODOS 2.17, oodos issue 264, step T1) threads in one program: TH_START, TH_EXIT, TH_JOIN and TH_SELF (group
- * $04's interface 5), the program's end ending every thread, the process calls with threads beside them, a thread's
- * children and the program's state, and a detached thread freed: the oocs wiki's "OODOS threads and OOGS jobs",
- * section 10's tests 2, 5 (its kill and exit cases), 9, 11 and 12; and the review of pull request 266's cases (R266-1,
- * R266-2, R266-3, R266-7): a PROC_RUN child kept for its runner, a fault's place with threads, a background worker
- * woken by FG, and TH_JOIN's cases.
+ * @brief (OODOS 2.17, oodos issue 264, steps T1 and T2) threads in one program: TH_START, TH_EXIT, TH_JOIN and
+ * TH_SELF (group $04's interface 5), the program's end ending every thread, the process calls with threads beside them,
+ * a thread's children and the program's state, and a detached thread freed: the oocs wiki's "OODOS threads and OOGS
+ * jobs", section 10's tests 2, 5 (its kill and exit cases), 9, 11 and 12; the review of pull request 266's cases
+ * (R266-1, R266-2, R266-3, R266-7): a PROC_RUN child kept for its runner, a fault's place with threads, a background
+ * worker woken by FG, and TH_JOIN's cases; and step T2's tests 1, 5 (its Break case), 6, 7 and 10: threads on both
+ * CPUs, Break, a worker's fault, a worker spinning with interrupts off on CPU 1, and a foreground program's worker.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Kit oo2/0.16 with CPU 1 on, booted from progcard.img to COM1's shell, which runs THTEST.816 (progs/thtest.c), a case
@@ -31,10 +32,11 @@ namespace
     const std::string KIT_16 = OODOS_OO2_KIT_16;
     // kernel.inc's: a record's fields, its states, its flags; the bank 0 pool's pages.
     constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_NAME = 30, PR_WAITQ = 58, PR_CPU = 66, PR_TICKS = 68,
-                       PR_TFLAGS = 106, K_PROCS = 64, B0_PAGES = 0xF8, T_COM1 = 4;
+                       PR_TFLAGS = 106, PR_SIZE = 114, K_PROCS = 64, B0_PAGES = 0xF8, T_COM1 = 4;
     constexpr uint8_t PS_RUNNING = 1, PS_LOADING = 2, PS_SLEEP = 4, PS_ZOMBIE = 5, PF_THREAD = 0x08,
-                      TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0;
+                      TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0, PF_FG = 0x04;
     constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_FULL = 5, E_BUSY = 6, E_BREAK = 7;
+    constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break: its NMI (test_oo2_shell's)
 
     bool has(const std::string &o, const std::string &text)
     {
@@ -145,6 +147,38 @@ namespace
             return ok;
         }
 
+        /// (Step T2) The main screen's shell from here (Boot's main_screen and screen_log): lines typed on the USB
+        /// keyboard, `out` what the screen is sent, COM1's in `com1`. Break is the USB keyboard's, for the screen's
+        /// foreground (k_fgv).
+        void to_screen()
+        {
+            main_screen = screen_log = true;
+            REQUIRE(screen_ready(*this));
+        }
+        void press_break()
+        {
+            REQUIRE(rig.usb_key(PAUSE, true));
+            rig.usb_key(PAUSE, false);
+        }
+        /// The main record THTEST's (its name's first letters, not a thread), 0 if none.
+        unsigned thtest_id(unsigned skip = 0) const
+        {
+            for (unsigned i = 2; i <= K_PROCS; ++i)
+                if (const uint32_t r = record(*this, i); at8(r + PR_STATE) && !(at8(r + PR_FLAGS) & PF_THREAD) &&
+                                                         at8(r + PR_NAME) == 'T' && at8(r + PR_NAME + 1) == 'H' &&
+                                                         at8(r + PR_NAME + 2) == 'T' && i != skip)
+                    return i;
+            return 0;
+        }
+        /// The thread records of program `id` in state `st` on CPU `cpu`.
+        uint32_t thread_on(unsigned id, uint8_t st, unsigned cpu) const
+        {
+            for (uint32_t r : records_of(id))
+                if ((at8(r + PR_FLAGS) & PF_THREAD) && at8(r + PR_STATE) == st && at8(r + PR_CPU) == cpu)
+                    return r;
+            return 0;
+        }
+
         /// ^T's memory line (the line alone).
         std::string memory_line()
         {
@@ -180,18 +214,20 @@ TEST(thread_join_gives_its_code_and_frees_it)
     CHECK(has(m.out, "thtest: join code 7 sum 5050 pool same\r\n"));
 }
 
-// Test 5 (its kill and exit cases; Break's is step T2's). A program with three workers (one spinning in its own code,
-// one asleep in TH_JOIN of the spinner (TH_WAIT, which the design names, is step T3's), one writing with CON_OUT) is
-// ended by its parent's PROC_KILL, then by OS_EXIT from a worker. Each time every record of it is free, bank 0's pool
-// and the page allocator are back to their counts before it ran, its parent's PROC_WAIT gets one end (the kill's, or
-// the worker's exit code), and the shell answers. Fails if: memory is freed under a running thread (R263-1), a thread
+// Test 5. A program with three workers (one spinning in its own code, one asleep in TH_JOIN of the spinner (TH_WAIT,
+// which the design names, is step T3's), one writing with CON_OUT) is ended by its parent's PROC_KILL, then by OS_EXIT
+// from a worker, then (step T2) by Break, the main screen's foreground given it by its parent (PROC_FG). Each time
+// every record of it is free, bank 0's pool and the page allocator are back to their counts before it ran, its
+// parent's PROC_WAIT gets one end (the kill's or Break's, or the worker's exit code), and the shell answers. Fails if: memory is freed under a running thread (R263-1), a thread
 // is left running, or a worker's OS_EXIT ends only the worker.
 TEST(the_end_of_a_program_ends_every_thread_then_frees)
 {
     Th m;
-    for (const std::string how : {"kill", "exit"})
+    for (const std::string how : {"kill", "exit", "break"})
     {
-        std::printf("  ended by %s\n", how == "kill" ? "PROC_KILL" : "a worker's OS_EXIT");
+        std::printf("  ended by %s\n", how == "kill" ? "PROC_KILL" : how == "exit" ? "a worker's OS_EXIT" : "Break");
+        if (how == "break")
+            m.to_screen(); // (Break is the main screen's USB keyboard's)
         const std::string before = m.memory_line();
         REQUIRE(!before.empty());
         command(m, "THTEST parent " + how);
@@ -215,9 +251,16 @@ TEST(the_end_of_a_program_ends_every_thread_then_frees)
         m.reach(p, 1);
         if (how == "exit")
             m.release(v, 1);
+        if (how == "break")
+        {
+            // (Step T2) Break for the screen's foreground: the program, its leader (k_fgv holds only main records).
+            REQUIRE(m.word(m.label("k_fgv")) == (record(m, static_cast<unsigned>(child)) & 0xFFFF));
+            m.press_break();
+            REQUIRE(m.state_is(static_cast<unsigned>(child), PS_ZOMBIE));
+        }
         m.release(p, 1);
         const std::string ends = "thtest: parent wait " + std::to_string(child) + " code " +
-                                 (how == "kill" ? std::to_string(E_BREAK) + " how 1" : std::string("42 how 0"));
+                                 (how != "exit" ? std::to_string(E_BREAK) + " how 1" : std::string("42 how 0"));
         REQUIRE(m.until(ends + "\r\n", 30000));
         CHECK(m.number("thtest: parent again ") != 0); // (no second end to collect)
         m.reach(p, 2);
@@ -372,20 +415,19 @@ TEST(proc_run_child_not_taken_by_other_thread)
 }
 
 // (Review R266-2) A fault's kind and place are the program's own when its end is said, though another program's
-// fault (here the test's writes to k_tkind, k_tpc and k_tpbr) changed the globals meanwhile: (a) the main thread's
-// BRK while a worker, interrupts off, holds the end in its wait (th_lend); (b) a detached worker's BRK, its record
-// swept before the main thread's end (no wait). After each, the globals hold th_brk's address. Fails if: the place is
-// read from the globals after a sleep (RT-12 for the main thread), or only from inside th_lend. (Review R266-13) Each
-// case requires the places it means: a thread spinning with interrupts off is a hold only on CPU 0 (on CPU 1,
-// c1_watch resets it after K_C1WAIT ticks), so (a)'s spinner, and (b)'s main thread, are on CPU 0, and the other
-// thread on CPU 1; and (a)'s main record is still asleep in its end's wait after the writes.
+// fault (here the test's writes to k_tkind, k_tpc and k_tpbr) changed the globals meanwhile: the main thread's BRK
+// while a worker, interrupts off, holds the end in its wait (th_lend). After it, the globals hold th_brk's address.
+// Fails if: the place is read from the globals after a sleep (RT-12 for the main thread). (Review R266-13) It requires
+// the places it means: a thread spinning with interrupts off is a hold only on CPU 0 (on CPU 1, c1_watch resets it
+// after K_C1WAIT ticks), so the spinner is on CPU 0 and the main thread on CPU 1; and the main record is still asleep
+// in its end's wait after the writes. (Step T2) A worker's fault, its record swept before the main thread's end (T1's
+// second case here, "wfault"), is test 6's now, with another program's real fault between and the line the kernel
+// says read: a_fault_in_a_thread_ends_its_program.
 TEST(fault_place_with_threads)
 {
-    for (const std::string c : {"mfault", "wfault"})
     {
-        std::printf("  %s\n", c.c_str());
         Th m;
-        command(m, "THTEST " + c);
+        command(m, "THTEST mfault");
         const auto a = m.where();
         const uint32_t brk = m.where("THB", "brk").at("brk");
         m.reach(a, 1);
@@ -405,7 +447,6 @@ TEST(fault_place_with_threads)
         };
         m.release(a, 1);
         m.reach(a, 2);
-        if (c == "mfault")
         {
             // The spinner on CPU 0, interrupts off; the main thread on CPU 1, in its own code at its hold.
             REQUIRE(thread_on(PS_RUNNING, 0) != 0);
@@ -416,33 +457,16 @@ TEST(fault_place_with_threads)
                 return (m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP;
             }, 30000));
         }
-        else
-        {
-            // The main thread on CPU 0, interrupts off; the worker on CPU 1, to fault there.
-            REQUIRE(m.at8(lead + PR_STATE) == PS_RUNNING);
-            REQUIRE(m.at8(lead + PR_CPU) == 0);
-            REQUIRE(thread_on(PS_RUNNING, 1) != 0);
-            m.release(a, 2); // (the worker's BRK)
-            REQUIRE(run_until(m, [&] {
-                for (uint32_t r : m.records_of(prog))
-                    if ((m.at8(r + PR_FLAGS) & PF_THREAD) && m.at8(r + PR_STATE) == PS_ZOMBIE)
-                        return true;
-                return false;
-            }, 30000));
-        }
         const uint32_t kind = m.label("k_tkind"), pc = m.label("k_tpc"), pbr = m.label("k_tpbr");
         m.rig.poke_physical(kind, 1); // (another program's COP at 77:1234)
         m.rig.poke_physical(kind + 1, 0);
         m.rig.poke_physical(pc, 0x34);
         m.rig.poke_physical(pc + 1, 0x12);
         m.rig.poke_physical(pbr, 0x77);
-        if (c == "mfault") // (the writes made while the end still waits: its restore comes after them)
-            REQUIRE(((m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP));
-        else // (the main thread not yet ended: still on CPU 0 at its stage, its record unswept)
-            REQUIRE((m.at8(lead + PR_STATE) == PS_RUNNING && m.at8(lead + PR_CPU) == 0 && !(m.at8(lead + PR_TFLAGS) & TF_ENDING)));
+        // (the writes made while the end still waits: its restore comes after them)
+        REQUIRE(((m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP));
         m.release(a, 3);
         REQUIRE(m.until(PROMPT, 30000));
-        CHECK(m.out.find("wfault not ended") == std::string::npos);
         CHECK(m.word(kind) == FK_BRK);
         CHECK(m.word(pc) == (brk & 0xFFFF));
         CHECK(m.at8(pbr) == (brk >> 16));
@@ -519,6 +543,148 @@ TEST(th_join_cases)
     CHECK(has(o, "thtest: joins detach zombie 0\r\n"));
     CHECK(has(o, "swept's place 1\r\n"));
     CHECK(has(o, "thtest: joins nohang again " + busy + "\r\n"));
+}
+
+// Test 1 (step T2). A worker and the main thread each write their NB_CPUID into a shared byte, then spin on plain reads
+// until the other has written: CPUs 0 and 1 both appear. Fails if: a thread is never placed on CPU 1 (the two would
+// name one CPU: the second only runs once the first's slice ends), or a thread doesn't share the program's memory
+// (each would spin for ever on its own copy).
+TEST(threads_run_on_both_cpus)
+{
+    Th m;
+    const std::string o = m.com1("THTEST cpus");
+    const bool one = o.find("thtest: cpus main 0 worker 1\r\n") != std::string::npos;
+    const bool other = o.find("thtest: cpus main 1 worker 0\r\n") != std::string::npos;
+    if (!one && !other)
+        std::printf("  no line naming both CPUs in:\n%s\n", o.c_str());
+    CHECK((one || other));
+}
+
+// Test 6 (step T2). A detached worker on CPU 1 runs a BRK while another worker spins on CPU 0 with interrupts off, so
+// the program's end, which its main thread runs (woken from TH_JOIN by the fault's mark), waits for it (th_lend);
+// meanwhile another program, held asleep until then, faults too, on CPU 1. Both are the kernel's (their launcher
+// ended), so the kernel says each end. The first is said once, with its thread's number and the worker's BRK's own
+// address, though the other's fault changed the globals between and the worker's record was collected before the line;
+// its other worker is ended with it, and every record of it freed. The second's line names its own BRK's address.
+// Fails if: a fault ends only the thread, ends the wrong program, stops the machine, or reports another program's
+// fault place (RT-12). It requires the places it means: the faulting worker on CPU 1, the held one on CPU 0 (a hold
+// only there: on CPU 1 c1_watch resets it), and the first's end asleep in its wait while the second faults.
+// (Reconciled with T1's fault_place_with_threads: its worker case, "wfault", the test's writes standing for another
+// program's fault, is this test's now, with the real fault and the kernel's line.)
+TEST(a_fault_in_a_thread_ends_its_program)
+{
+    Th m;
+    command(m, "THTEST tfl");
+    const auto a = m.where("THA");
+    const auto r = m.where("THR", "armed");
+    const auto b = m.where("THD");
+    const uint32_t abrk = m.where("THB", "brk").at("brk"), bbrk = m.where("THE", "brk").at("brk");
+    REQUIRE(m.until(PROMPT));
+    long aid = 0, bid = 0;
+    const size_t tl = m.out.find("thtest: tfl a ");
+    REQUIRE(tl != std::string::npos);
+    REQUIRE(std::sscanf(m.out.c_str() + tl, "thtest: tfl a %ld b %ld", &aid, &bid) == 2);
+    REQUIRE(aid > 1);
+    REQUIRE(bid > 1);
+    const uint32_t lead = record(m, static_cast<unsigned>(aid));
+    m.reach(a, 1);
+    m.reach(b, 1);
+    m.release(a, 1);
+    REQUIRE(run_until(m, [&] { return m.word(r.at("held")) == 1 && m.word(r.at("armed")) == 1; }, 30000));
+    // The places it means: the held worker on CPU 0 with interrupts off, the one to fault on CPU 1.
+    const uint32_t held = m.thread_on(static_cast<unsigned>(aid), PS_RUNNING, 0);
+    const uint32_t armed = m.thread_on(static_cast<unsigned>(aid), PS_RUNNING, 1);
+    REQUIRE(held != 0);
+    REQUIRE(armed != 0);
+    const unsigned worker = (armed - record(m, 1)) / PR_SIZE + 1; // (a thread's ID: its record's place)
+    m.release(a, 2); // (the worker's BRK)
+    REQUIRE(run_until(m, [&] {
+        return (m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP;
+    }, 30000));
+    m.release(b, 1); // (the other program's BRK, on CPU 1)
+    REQUIRE(run_until(m, [&] { return m.records_of(static_cast<unsigned>(bid)).empty(); }, 30000));
+    // (the first's end still waiting. Its line, and the other's, are said on COM1 once CPU 0 takes interrupts again:
+    // COM1's sending is CPU 0's)
+    REQUIRE(((m.at8(lead + PR_TFLAGS) & TF_ENDING) && m.at8(lead + PR_STATE) == PS_SLEEP));
+    m.release(a, 3);
+    char place[16];
+    std::snprintf(place, sizeof place, "%02X:%04X", static_cast<unsigned>(abrk >> 16),
+                  static_cast<unsigned>(abrk & 0xFFFF));
+    const std::string line = "OODOS: program " + std::to_string(aid) + " (thread " + std::to_string(worker) +
+                             ") ended by BRK at " + place;
+    REQUIRE(m.until(line, 30000));
+    std::snprintf(place, sizeof place, "%02X:%04X", static_cast<unsigned>(bbrk >> 16),
+                  static_cast<unsigned>(bbrk & 0xFFFF));
+    CHECK(has(m.out, "OODOS: program " + std::to_string(bid) + " ended by BRK at " + place));
+    REQUIRE(run_until(m, [&] { return m.records_of(static_cast<unsigned>(aid)).empty(); }, 30000));
+    const std::string said = "OODOS: program " + std::to_string(aid) + " ";
+    size_t n = 0;
+    for (size_t at = m.out.find(said); at != std::string::npos; at = m.out.find(said, at + 1))
+        ++n;
+    CHECK(n == 1);
+    CHECK(m.out.find("thtest: tfa not ended") == std::string::npos);
+    CHECK(has(m.com1("STATUS"), "running"));
+}
+
+// Test 7 (step T2). A worker spins on CPU 1 with interrupts off, and its program is killed (KILL, from COM1's shell):
+// CPU 1 is reset and started again (smp.s's c1_watch, watching whatever CPU 1 runs that is marked to end), the program
+// ends and every record of it is freed, and CPU 1 runs a program's thread afterwards (test 1's case). Fails if:
+// c1_watch watches only the program's record, so that a thread on CPU 1 keeps its program from ending.
+TEST(a_thread_spinning_with_interrupts_off_on_cpu1_is_ended)
+{
+    Th m;
+    command(m, "THTEST c1spin &");
+    const auto a = m.where();
+    REQUIRE(m.until(PROMPT));
+    m.reach(a, 1); // (the worker's: on CPU 1, interrupts off)
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    REQUIRE(m.thread_on(id, PS_RUNNING, 1) != 0);
+    m.com1("KILL " + std::to_string(id));
+    REQUIRE(run_until(m, [&] { return m.records_of(id).empty(); }, 30000));
+    CHECK(m.out.find("thtest: c1spin joined") == std::string::npos);
+    const std::string o = m.com1("THTEST cpus");
+    CHECK((o.find("thtest: cpus main 0 worker 1\r\n") != std::string::npos ||
+           o.find("thtest: cpus main 1 worker 0\r\n") != std::string::npos));
+}
+
+// Test 10 (step T2). A program started in the background, its worker started then, is brought to the main screen's
+// foreground (FG); the worker, let go, writes with CON_OUT (it doesn't park), and as the foreground's: PROC_HOLD
+// granted, PROC_FG of 1 E_BADARG (not E_BUSY), its PROC_RUN child given the console (the child's PROC_LIST entry has
+// PLF_FG), and VID_OPEN; it is joined. Then the screen's foreground (k_fg's and k_fgv) is the program's main record,
+// PROC_LIST's foreground flag is on the program's ID, and Break ends the program. Fails if: a worker is made the
+// foreground and then collected, leaving k_fg naming a free record (RT-4: VID_OPEN's k_setfg of K_CUR), or a thread's
+// PF_FG is a stale copy of its program's (review R266-6: PROC_FG, PROC_HOLD and k_runwait read the running record's).
+TEST(a_foreground_programs_thread_is_the_program)
+{
+    Th m;
+    m.to_screen();
+    command(m, "THTEST fgw &");
+    const auto a = m.where();
+    REQUIRE(m.until(PROMPT));
+    m.reach(a, 1); // (the worker's, started in the background)
+    const unsigned id = m.thtest_id();
+    REQUIRE(id != 0);
+    const uint32_t lead = record(m, id);
+    REQUIRE(!(m.at8(lead + PR_FLAGS) & PF_FG)); // (not yet the foreground)
+    command(m, "FG");
+    REQUIRE(run_until(m, [&] { return m.word(m.label("k_fgv")) == (lead & 0xFFFF); }, 30000));
+    m.release(a, 1);
+    m.reach(a, 2);
+    REQUIRE(m.until("thtest: fgw listfg ", 30000));
+    CHECK(m.word(m.label("k_fg")) == (lead & 0xFFFF)); // (terminal 0's)
+    CHECK(m.word(m.label("k_fgv")) == (lead & 0xFFFF));
+    for (uint32_t r : m.records_of(id))
+        CHECK(!(m.at8(r + PR_FLAGS) & PF_THREAD)); // (the worker collected)
+    const std::string &o = m.out;
+    CHECK(has(o, "thtest: fgw worker out\r\n"));
+    CHECK(has(o, "thtest: fgw hold 0 fg " + std::to_string(E_BADARG) + "\r\n"));
+    CHECK(has(o, "thtest: fgw run 0 code 1\r\n"));
+    CHECK(has(o, "thtest: fgw open 0 joined 5\r\n"));
+    CHECK(has(o, "thtest: fgw listfg 1\r\n"));
+    m.press_break();
+    REQUIRE(m.until("ended by Break", 30000));
+    REQUIRE(run_until(m, [&] { return m.records_of(id).empty(); }, 30000));
 }
 
 int main()

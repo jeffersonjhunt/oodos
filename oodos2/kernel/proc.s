@@ -53,8 +53,8 @@ k_ipireq:       .res    1              ; (oodos issue 252) CPU 1's request of CP
 k_c1up:         .res    1              ; (oodos issue 252) CPU 1 says it runs (smp.s's cpu1_main, for cpu1_start)
 k_c0halt:       .res    1              ; (oodos issue 252) CPU 0 has stopped at CPU 1's IPQ_HALT (for f_solo)
 k_freport:      .res    1              ; (review R259-2) the CPU saying a fault, its number + 1 (f_solo), else 0
-k_c1kr:         .res    2              ; (review R259-1) the process k_mark sent CPU 1 the IPI to end (smp.s's c1_watch)
-k_c1kw:         .res    1              ;   CPU 0's ticks left for CPU 1 to take it, 0 none
+k_c1kw:         .res    1              ; (review R259-1) CPU 0's ticks left for CPU 1 to take the IPI to end what it
+                                       ;   runs (k_mark; smp.s's c1_watch), 0 none
 k_c1ipi:        .res    1              ;   1 until CPU 1 takes the IPI (ipi_h)
 
         .segment "PRIVATE"             ; (oodos issue 251) the private page (kernel.cfg's PRIV), zeroed at the start

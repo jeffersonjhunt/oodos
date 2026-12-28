@@ -25,6 +25,7 @@
 ; k_ms_read are bank 1's, reached by the JSL stubs in proc.s.
 
         .include "kernel.inc"
+        .macpack longbranch
 
         .bss
 s_rec:          .res    IH_REC         ; the IPI handler's record, for irq_register
@@ -209,7 +210,9 @@ k_romgo:
 ; queue to end at its switch-in, its frame dropped (SF_PREEMPT and SF_KILL, as sched.s's k_switch_away ends one
 ; preempted with an end pending); CPU 1's record is idle again; and CPU 1 is started again from START1 into its idle
 ; context, as at the boot. CPU 0's switch flag is set, so its dispatcher's exit ends the process at once. The tick
-; handler's (time.s, by JSL): A8 XY16, the kernel's data bank, interrupts off. A, X and Y changed.
+; handler's (time.s, by JSL): A8 XY16, the kernel's data bank, interrupts off. A, X and Y changed. (2.17, oodos issue
+; 264) "The process" is whatever record CPU 1 runs then (PC_CUR) if it is marked to end (SF_KILL): a thread of a
+; program that is ending is watched as the program itself is.
 c1_watch:
         .a8
         .i16
@@ -221,14 +224,19 @@ c1_watch:
         rtl                            ; (taken: CPU 1 ends it itself)
 :       ITAKE   sched
         A16
-        ldx     k_c1kr
+        lda     f:k_cpu1 + PC_CUR      ; ((2.17, oodos issue 264) whatever record CPU 1 runs, if it is marked to end:
+        tax                            ;   a program's thread as much as the program, not only the one k_mark named)
+        jeq     @gone0
         A8
         lda     a:PR_STATE,x
         cmp     #PS_RUNNING
-        bne     @gone
+        jne     @gone
         lda     a:PR_CPU,x
         cmp     #1
-        bne     @gone
+        jne     @gone
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        jeq     @gone
         lda     f:k_cpu1 + PC_ILKN
         ora     f:k_cpu1 + PC_ILKN + 1
         bne     @later
@@ -268,6 +276,7 @@ c1_watch:
         sta     f:NB_CPUCTL            ; started again: sysarea.s's cpu1_entry, its idle context
         lda     #1
         sta     K_RESCHED              ; CPU 0 ends the process now
+@gone0: A8
 @gone:  lda     #0
         sta     k_c1ipi
 @drop:  IDROP   sched
