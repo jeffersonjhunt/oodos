@@ -9,7 +9,7 @@
 #include "os.h"
 
 #define SH_LINE         255u    /* a command line's characters at most (PROC_ARGMAX) */
-#define SH_PATH         512u    /* a path built, its 0 included: (OODOS 2.15, oodos issue 224) OODOS's own limit, 511
+#define SH_PATH         512u    /* a path built, its 0 included: (OODOS 2.16, oodos issue 224) OODOS's own limit, 511
                                    characters (fs.c's PATH_MAX_), as PATH_BUF; a path that wouldn't fit is refused
                                    (files.c's addname: E_BADNAME), never cut short */
 #define PATH_BUF        512u    /* (OOShell 22) a path the PATH search builds, its 0 included: OODOS's own limit, 511
@@ -43,7 +43,7 @@ char *wordq(char **p, int *quoted);             /* the same; *quoted 1 if it was
 void sh_date(const struct os_time *t);          /* yyyy-mm-dd hh:mm:ss */
 void sh_fatdate(unsigned long d);               /* FAT's packed date, as sh_date; "none" for 0 */
 
-/* ---- PATH (path.c, OOShell 22, OODOS 2.15, oodos issue 214: only the shell and HELP link it) ---- */
+/* ---- PATH (path.c, OOShell 22, OODOS 2.16, oodos issue 214: only the shell and HELP link it) ---- */
 char *path_get(unsigned *e);    /* PATH's value in a block of its own (MEM_ALLOC), for mem_free; 0 if it isn't set,
                                    or (*e not 0) no memory for it */
 int path_next(const char **p, const char **s, unsigned *n);     /* the entry at *p, its spaces at either end left

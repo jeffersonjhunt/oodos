@@ -10,7 +10,7 @@ table, a "superfloppy"), 512-byte sectors, 4 KB clusters, two FATs, a 512-entry 
 then each file, in one run of clusters, under its 8.3 name. Nothing else: no folders, no long names. The image is
 the same bytes for the same files (the time stamps are fixed), so a test's card doesn't change from build to build.
 
-(OODOS 2.15, oodos issue 254) A card is at least 128 MB of clusters, 32,768 of 4 KB (it was 4,200, about 16 MB, which
+(OODOS 2.16, oodos issue 254) A card is at least 128 MB of clusters, 32,768 of 4 KB (it was 4,200, about 16 MB, which
 a test that adds a volume to the card soon filled: the owner, 2026-12-26, "just make them 128mb"); a card whose files
 need more grows past it, to FAT16's last, 65,524 clusters. Its total sectors are over 65,535, so they go in the
 boot sector's 32-bit field (+32), the 16-bit one (+19) 0. The reserved sectors are as many (1 to 8) as start the data

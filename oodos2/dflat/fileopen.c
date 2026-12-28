@@ -63,7 +63,7 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
             DBOX *db = wnd->extension;
             WINDOW cwnd = ControlWindow(db, ID_FILENAME);
 #ifdef OODOS2
-            /* (OODOS 2.15, oodos#229, R229-1) any name the lists give, up to
+            /* (OODOS 2.16, oodos#229, R229-1) any name the lists give, up to
                OODOS's 255 (fn below is FNLEN): one the field refused kept the
                name before it, which OK then opened */
             SendMessage(cwnd, SETTEXTLENGTH, FNLEN-1, 0);
@@ -81,7 +81,7 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 				{
                     if ((int)p2 == 0)	{
 #ifdef OODOS2
-						/* (OODOS 2.15, oodos#229) the name typed or chosen (FNLEN - 1
+						/* (OODOS 2.16, oodos#229) the name typed or chosen (FNLEN - 1
 						   characters at most, the field's length), kept out of the
 						   stack; its last name taken whole, not cut to dir.h's MAXFILE */
 						static char fn[FNLEN];
@@ -101,7 +101,7 @@ static int DlgFnOpen(WINDOW wnd,MESSAGE msg,PARAM p1,PARAM p2)
 						strcat(FileName, ext);
 #endif
 #ifdef OODOS2
-						/* (OODOS 2.15, oodos#238) a folder of the name's that can't
+						/* (OODOS 2.16, oodos#238) a folder of the name's that can't
 						   be gone into, or would pass 511: said, and the dialog
 						   stays, the name typed in its field, which has the focus;
 						   the name isn't taken alone, as the current folder's */
