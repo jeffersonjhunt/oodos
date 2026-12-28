@@ -24,7 +24,7 @@
 
 ; --- the version (D12): 2.17 beta, the next release while it is made, with a build number --------------------------
 .define OS_TITLE "OODOS 2.17"
-OS_BUILD        = 112                  ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78; 2.13 beta, card for the owner's try: 79; 2.13, the release: 80; the kernel's fixed data out of bank 1: 81; (82 the debug channel's, oodos issue 169) full-screen programs on COM1: 83; the OO-AP's group $15, oodos issue 13: 84; the debug channel, group $06, oodos issue 169: 85; a serial break on COM1 is Break, oodos issue 174: 86; sixel images, oodos issue 96: 87; 2.14 beta, its first card: 88; the debug lines' program names and the setting marker, oodos issue 182: 89; 2.14 beta, card for the owner's try: 90; 2.14 beta, the card with a sample picture: 91; VSF_BANK and bitmap 256's WIDE known, oodos issue 192: 92; sixel repeats drawn at once, oodos issue 195: 93; the CPUs counted and said, and Startup's first run for COM1's shell, oodos issue 186: 94; 2.14 beta, the card for the owner's try with the week's work: 95; COM1's far end told the program's name as its title, oodos issue 189: 96; VID_WRITE and VID_READ, rectangles by DMA, oodos issue 198: 97; sixel HLS colours as colours, oodos issue 181: 98; VIEW and the oocc pin's raise, oodos issue 179: 99; a program's path and its environment, oodos issue 40: 100; 2.14, the release: 101; 2.15 beta, its first card: 102; the oocc pin with argv[0], and EDIT's bundle by it, oodos issue 213: 103; 2.15 beta, card for the owner's try: 104; 2.14.1, the release from maint/2.14, oodos issue 246: 105; a sixel picture after a full-screen program, oodos issue 246: 106; the kernel ready for two CPUs, oodos issue 251: 107; CPU 1 running processes, oodos issue 252: 108; new and woken processes to the less loaded CPU, oodos issue 260: 109; TM_SLEEP's last tick without the kernel lock, oodos issue 265: 110; 2.16, the release: 111; 2.17 beta, its first card: 112)
+OS_BUILD        = 113                  ; raised by each merged change to the kernel's image (S2: 1; S3: 2; S4: 3; S5: 4; S6 and the keyboard: 5; the clock: 6; S7: 7; S8: 8; S8's follow-up, REBOOT: 9; S9, CP/M: 10; S12a, the devices: 11; S12b, video: 12; S12c, sound: 13; S12e, loads from files and the sound card's events: 14; S12f, the memory group: 15; 2.0, the release: 16; the input group's Caps Lock, interface 3: 17; 2.1, the release: 18, built on the USB card's revision 3 and withdrawn before release; 2.1 reshaped, the release: 19; the shell's Tab, the shell 4: 20; 2.2, the release: 21; the scheduler's P1, the kernel lock and the per-CPU record: 22; P2, the kernel stacks and the switch: 23; P3, preemption and the process calls: 24; DS1, OOFS.BIN's header 4 and its data bank: 25; DS2, OOFS.BIN by oocc and the file stack's guard: 26; DS2b, oocc 6be65386 and its freestanding library: 27; P5, the file lock and the SD card's waits by interrupts: 28; DS3, the shell and the C programs by oocc: 29; P6a, the kernel's data in bank 2: 30; P6b, the console and serial asleep: 31; DS2c, oocc abff4c2a: 32; P6c, the cards' locks and waits asleep: 33; DS2d, oocc 225b0ca4: 34; P6d, PROC_HOLD: 35; P8, redirection: 36; INO_TAKE's foreground and the serial card's handler: 37; redirected output buffered: 38; 2.3, the release: 39; programs loaded faster: 40; 2.3.1, the release: 41; a job that needs the keyboard or the screen parked until FG: 42; 2.4, the release: 43; 2.5, the release: 44; 2.5.1, the release: 45; 2.6, the release: 46; 2.6.1, the release: 47; 2.7 beta, its first card: 48; 2.7, the release: 49; 2.8 beta, its first card: 50; 2.8 beta, card for the owner's try: 51; 2.8 beta, card for the owner's try: 52; 2.8 beta, card for the owner's try: 53; 2.8 beta, card for the owner's try: 54; 2.8 beta, card for the owner's try: 55; 2.8, the release: 56; 2.9 beta, its first card: 57; the font manager, group $05: 58; 2.9 beta, card for the owner's try: 59; 2.9 beta, card for the owner's try after the fixes: 60; 2.9, the release: 61; 2.10 beta, its first card: 62; the console's scrollback: 63; the scrollback's wheel: 64; 2.10 beta, card for the owner's try: 65; 2.10, the release: 66; 2.11 beta, its first card: 67; 2.11 beta, card for the owner's try: 68; 2.11, the release: 69; 2.12 beta, its first card: 70; 2.12 beta, card for the owner's try: 71; 2.12, the release: 72; 2.13 beta, its first card: 73; COM1 without the second screen: 74; 256 sound objects: 75; the card's cursor and pointer: 76; more than one terminal, COM1 its own: 77; virtual terminals on the main screen: 78; 2.13 beta, card for the owner's try: 79; 2.13, the release: 80; the kernel's fixed data out of bank 1: 81; (82 the debug channel's, oodos issue 169) full-screen programs on COM1: 83; the OO-AP's group $15, oodos issue 13: 84; the debug channel, group $06, oodos issue 169: 85; a serial break on COM1 is Break, oodos issue 174: 86; sixel images, oodos issue 96: 87; 2.14 beta, its first card: 88; the debug lines' program names and the setting marker, oodos issue 182: 89; 2.14 beta, card for the owner's try: 90; 2.14 beta, the card with a sample picture: 91; VSF_BANK and bitmap 256's WIDE known, oodos issue 192: 92; sixel repeats drawn at once, oodos issue 195: 93; the CPUs counted and said, and Startup's first run for COM1's shell, oodos issue 186: 94; 2.14 beta, the card for the owner's try with the week's work: 95; COM1's far end told the program's name as its title, oodos issue 189: 96; VID_WRITE and VID_READ, rectangles by DMA, oodos issue 198: 97; sixel HLS colours as colours, oodos issue 181: 98; VIEW and the oocc pin's raise, oodos issue 179: 99; a program's path and its environment, oodos issue 40: 100; 2.14, the release: 101; 2.15 beta, its first card: 102; the oocc pin with argv[0], and EDIT's bundle by it, oodos issue 213: 103; 2.15 beta, card for the owner's try: 104; 2.14.1, the release from maint/2.14, oodos issue 246: 105; a sixel picture after a full-screen program, oodos issue 246: 106; the kernel ready for two CPUs, oodos issue 251: 107; CPU 1 running processes, oodos issue 252: 108; new and woken processes to the less loaded CPU, oodos issue 260: 109; TM_SLEEP's last tick without the kernel lock, oodos issue 265: 110; 2.16, the release: 111; 2.17 beta, its first card: 112; threads T1: 113)
 OS_MAJOR        = 2                    ; OS_VERSION's (D1): 2.17, its beta (a byte each: A $0211, not $0217)
 OS_MINOR        = 17
 OS_PATCH        = 0                    ; OSV_PATCH (2.3.1: 1; 2.5.1: 1; 2.6.1: 1; 2.14.1: 1)
@@ -221,10 +221,12 @@ OFH_DBANK       = 14                   ; 2: (4) the data bank, a bank of its pag
 OFH_ENTRY       = 16                   ; 4 each: JMLs to its entries, called by JSL (OFE_)
 OFH_IMPORT      = 32                   ; 4 each: JMLs the kernel fills with its far entries (ofs_imports); +76 on 0
 OFH_SIZE        = 80
-OFH_VERSION     = 5                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
+OFH_VERSION     = 6                    ; (3: the clock's import at +64, S7's loader entry at +28 and kf_own at +68;
                                        ;  4: the data bank at +14, for oocc's C, hw/future/d2-switch.md's DS1;
                                        ;  5: (2.14, oodos issue 40) kf_ofree at +72, and the record's 94 bytes
-                                       ;  (PR_PVOL on) written by the loader: an older kernel refuses it)
+                                       ;  (PR_PVOL on) written by the loader: an older kernel refuses it;
+                                       ;  6: (2.17, oodos issue 264) the record's 114 bytes, threads' fields on, so
+                                       ;  OOFS.BIN's FS_PR_SIZE stride is the kernel's: either side's older refused)
 OFE_INIT        = 0                    ; the entries, each's offset from OFH_ENTRY: fs_init, the tables emptied
 OFE_CALL        = 4                    ;   fs_call, a call of group $03
 OFE_END         = 8                    ;   fs_end, a program's end: its handles closed, the volumes synced
@@ -317,7 +319,7 @@ LD_PATH         = 5                    ; (2.14, oodos issue 40) PROC_PATH: LDA_P
 LD_ENVGET       = 6                    ;   PROC_ENVGET: LDA_PTR the caller's block
 LD_ENVSET       = 7                    ;   PROC_ENVSET: LDA_PTR the caller's block
 LD_ENVLIST      = 8                    ;   PROC_ENVLIST: LDA_PTR the caller's block
-PROC_OPS        = (PROC_ENVLIST & $FF) + 1 ; group $04's operations (P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO;
+PROC_OPS        = (TH_SELF & $FF) + 1 ; group $04's operations ((2.17) to TH_SELF; P3: to PROC_KILLTREE; P6d: $040A, PROC_HOLD; P8: PROC_STDIO;
                                        ;   (2.14) to PROC_ENVLIST)
 
 ; --- the SD card's names backplane.inc doesn't have (oo-2's hw/design.md, "Mass storage registers") ---------------
@@ -404,7 +406,25 @@ PR_PFILE        = 87                   ; 4: the file's ID on that volume
 ; its ID, copied from its parent's at its load (run.s's run_env), freed with all else it holds at its end
 PR_ENV          = 91                   ; 2: the run's first page ($bbpp: the bank high, the page low)
 PR_ENVN         = 93                   ; 1: its pages, 0 for none (then PR_ENV means nothing)
-PR_SIZE         = 94
+; (OODOS 2.17, oodos issue 264: the wiki's "OODOS threads and OOGS jobs", section 2) the threads' fields. A thread is
+; a record flagged PF_THREAD, its PR_ID its program's, its PR_PARENT 0; the program's main record is its leader. The
+; program's own state (its streams, current volume and folder, environment, console mode, command line, its file,
+; SF_ADOPT and SF_PARK) is in the leader alone: a site that reads it for the caller goes through its leader (K_LEAD).
+PR_LEAD         = 94                   ; 2: its program's main record; in a main record, itself (run.s's run_load,
+                                       ;   proc.s's proc_init, thread.s's th_start)
+PR_TNEXT        = 96                   ; 2: the program's next thread record, 0 the end: the list starts at the leader;
+                                       ;   changed under the kernel lock and the scheduler's (ILOCK sched) both
+PR_WADDR        = 98                   ; 3: (step T3) TH_WAIT's address while it sleeps on it
+PR_WVAL         = 101                  ; 2: (T3) TH_WAIT's value
+PR_WFL          = 103                  ; 1: (T3) TH_WAIT's width and a "woken" bit
+PR_WSEQ         = 104                  ; 2: (T3) the order it went to sleep on an address
+PR_TFLAGS       = 106                  ; 1: TF_ bits
+PR_NTHR         = 107                  ; 1: in a main record: its thread records, living or not yet collected (the
+                                       ;   main one not counted)
+PR_FKIND        = 108                  ; 2: (review R266-2) a fault's kind (FK_), k_tkind kept by k_cause; a main record's, a thread's copied
+PR_FPC          = 110                  ; 3:   its address and bank (k_tpc, k_tpbr)
+PR_FTHR         = 113                  ; 1:   the thread whose end was the program's (its ID), 0 the main thread
+PR_SIZE         = 114
 PS_FREE         = 0
 PS_RUNNING      = 1                    ; (P2) on a CPU
 PS_LOADING      = 2                    ; (S7) taken by the loader, not yet started
@@ -414,6 +434,27 @@ PS_ZOMBIE       = 5                    ; (P2) ended, its PR_EXIT and PR_WHY kept
 PF_KERNEL       = $01                  ; the kernel's own record
 PF_SHELL        = $02                  ; (S8) the shell the kernel started: its end is the kernel's to act on, not to say
 PF_FG           = $04                  ; (2.13, oodos issue 95) a terminal's foreground (sched.s's k_setfg keeps it)
+PF_THREAD       = $08                  ; (2.17, oodos issue 264) a thread record, not a program's main one: no walk
+                                       ;   that finds programs counts it (thread.s's header lists them)
+; (2.17, oodos issue 264) PR_TFLAGS's bits
+TF_DETACH       = $01                  ; a thread nobody joins: it frees its own stacks at its end (thread.s's th_end)
+TF_WHY          = $02                  ; in a main record: its end's cause is recorded (the first one wins)
+TF_ENDING       = $04                  ;   in its end's wait for its threads (oscall.s's prog_end)
+TF_RUNW         = $08                  ; (review R266-1) a PROC_RUN's child, its runner waiting in k_runwait: only it
+                                       ;   collects it (run.s's rn_child skips it for PROC_WAIT, from any thread)
+TH_MAX          = 8                    ; a program's records at most, the main one counted, zombies not yet collected too
+TH_STACK        = 1024                 ; a thread's stack's bytes when THB_STACK is 0 (256 to TH_STACKMAX)
+TH_STACKMAX     = 16384
+; K_LEAD: Y the leader of record X (16 bits): the program's main record, X itself in a main record. One load, no
+; branch (the design's section 2, rule 4). X kept.
+.macro K_LEAD
+        ldy     a:PR_LEAD,x
+.endmacro
+; K_LEADX: X the leader of the running process (K_CUR), Y K_CUR: for a site that reads the program's state from X.
+.macro K_LEADX
+        ldy     K_CUR
+        ldx     a:PR_LEAD,y
+.endmacro
 K_PROGBANK      = $02                  ; (build 9) a program's code is in bank 2 or above: 0 and 1 are the kernel's
                                        ;   (P6a: bank 2 the kernel's data, no code in it, so the test stays 2)
 K_PROCS         = 64                   ; the table's records: the kernel's, and programs (P3, sched.md's question 7:
@@ -858,6 +899,8 @@ K_C1WAIT        = 5                    ; (review R259-1) CPU 0's ticks CPU 1 has
 .global kb_on, kb_have, os_waitc                                                       ; (P6b) kbd.s, oscall.s
 .global fk_take, fk_drop, fk_own, fk_n                               ; (P5) fs.s
 .global os_wait, os_yagain, prog_killed, kq_head, kq_tail                  ; (P3) oscall.s, kbd.s
+.global th_start_h, th_exit_h, th_join_h, th_self_h, th_exit2, th_endp, th_lend, th_ticks, th_sum ; (2.17) thread.s
+.global th_ret, k_cause, k_tpc, k_tpbr                                                     ; (2.17) oscall.s
 .global ofs_load, fs_h, ofs_end, kf_alloc, kf_free, kf_own, ofs_up, ofs_busy, ofs_dp, ofs_dbr, ofs_pages, ofs_enter, ofs_res
 .global g_proc, ld_args, os_status, os_notice, os_monitor, os_reboot, k_leave, k_notices
 .global s_console: far, s_brk_one: far, s_brk_mon: far ; (2.14, oodos issue 171) FARRO's, bank 2's

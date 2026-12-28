@@ -377,6 +377,8 @@ oo2_c816(FNTT "${PROGS_DIR}/fntt.c")
 oo2_c816(APT "${PROGS_DIR}/apt.c" "${PROGS_DIR}/aptreg.s")
 # (OODOS 2.14, oodos issue 40) ENVT.816: a program's path and its environment (group $04's interface 4), test_oo2_run's.
 oo2_c816(ENVT "${PROGS_DIR}/envt.c")
+# (OODOS 2.17, oodos issue 264) THTEST.816: threads in one program (group $04's interface 5), test_oo2_threads's.
+oo2_c816(THTEST "${PROGS_DIR}/thtest.c" "${PROGS_DIR}/thtrap.s")
 # The shell, with its stack as the card's (oodos2/Makefile's SHELL_STACK: 1 KB from OODOS 2.6).
 set(SHELL_DIR "${OODOS_ROOT}/oodos2/shell")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OODOS_ROOT}/oodos2/Makefile")
@@ -462,7 +464,7 @@ add_custom_command(
     COMMENT "ASM.816, S7's program in ca65 (oocc's ca65 and ld65)"
     VERBATIM)
 set(PROGS HELLO KEYS CLK BLKT CTEST FSTEST LAUNCH TWO SHELL ASM DEVT VIDT SNDT MEMT SPIN LETTER STRESS COPYT LINES
-          ECHO CARDW STDT ATTR FNTT TERMT DBGT APT ENVT ${CMDS})
+          ECHO CARDW STDT ATTR FNTT TERMT DBGT APT ENVT THTEST ${CMDS})
 list(TRANSFORM PROGS PREPEND "${PROGS_BUILD}/")
 list(TRANSFORM PROGS APPEND ".816")
 # (OODOS 2.9, the font manager) /System/Fonts, as oodos2/Makefile's card has it: oodos2/fonts/card.txt's fonts, each
@@ -609,7 +611,7 @@ list(APPEND SYSCARD_ARGS --fonts "${FONTS_BUILD}")    # (every card's, as the ca
 list(APPEND SYSCARD_DEPS "${PROGS_BUILD}/fonts.made")
 set(PROGCARD_ARGS)
 foreach(p HELLO CTEST KEYS CLK BLKT FSTEST LAUNCH DEVT VIDT SNDT MEMT SPIN LETTER STRESS LINES ECHO CARDW STDT FNTT TERMT
-          DBGT ENVT)
+          DBGT ENVT THTEST)
     list(APPEND PROGCARD_ARGS --command "${p}.816=${PROGS_BUILD}/${p}.816")
 endforeach()
 foreach(i DISK CAT FILES EMPTY V0 WORK SMALL APPS)
@@ -1025,6 +1027,10 @@ add_dependencies(test_oo2_sixel oo2_logoapps)
 set(OO2_KIT_16 "${OO2_KITS}/0.16" CACHE PATH "the OO-2 kit with the dual-816 CPU card (ooe-6502's oo2/0.16)")
 oo2_progtest(oo2_smp OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_LOGOCARD="${CMAKE_CURRENT_BINARY_DIR}/logocard.img")
 add_dependencies(test_oo2_smp oo2_logoapps)
+# (OODOS 2.17, oodos issue 264, step T1) test_oo2_threads: threads in one program (THTEST.816), on kit oo2/0.16 with
+# CPU 1 on: a join, the program's end ending every thread, the limits and the process calls, a thread's children and
+# the program's state, a detached thread freed.
+oo2_progtest(oo2_threads OODOS_OO2_KIT_16="${OO2_KIT_16}")
 
 # (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
 # commands are every card's): every kernel run and checked, an answer altered in memory WRONG, the OO-AP's rows with the

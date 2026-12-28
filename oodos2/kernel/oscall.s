@@ -384,11 +384,14 @@ os_status:
         sta     st_buf + STB_UNCLAIMED
         lda     k_klost
         sta     st_buf + STB_KLOST
-        ldy     #0                     ; the programs: every record taken but the kernel's
+        ldy     #0                     ; the programs: every record taken but the kernel's ((2.17) and threads')
         ldx     #.loword(k_procs) + PR_SIZE
 :       lda     a:PR_STATE,x
         and     #$00FF
         beq     :+
+        lda     a:PR_FLAGS,x
+        and     #PF_THREAD
+        bne     :+
         iny
 :       txa
         clc
@@ -686,7 +689,7 @@ cd_end:
 con_in:
         .a16
         .i16
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17) the program's: its streams, console mode and foreground, its leader's)
         ldy     a:PR_STDIN,x           ; (P8) from a file: its next byte, in the background too (console.s)
         beq     :+
         jmp     cf_get
@@ -723,7 +726,7 @@ con_in:
 con_fg:
         .a16
         .i16
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17) its leader's)
         lda     a:PR_STDIN,x
         bne     :+
         lda     a:PR_FLAGS,x           ; ((2.13) its terminal's foreground)
@@ -741,7 +744,9 @@ con_fg:
 con_mode:
         .a16
         .i16
-        ldx     K_CUR
+        ldx     K_CUR                  ; ((2.17) the program's mode: its leader's)
+        ldy     a:PR_LEAD,x
+        tyx
         cmp     #$FFFF
         beq     @ask
         bit     #$FFFF ^ (CNM_KEYS | CNM_SIZE)
@@ -774,7 +779,9 @@ k_park:
         .i16
         pha
         phx
-        ldx     K_CUR
+        ldx     K_CUR                  ; ((2.17) the program parks: its leader's)
+        lda     a:PR_LEAD,x
+        tax
         lda     a:PR_SFLAGS,x
         and     #SF_PARK
         bne     kp_wait
@@ -812,7 +819,7 @@ k_vtpark:
 con_status:
         .a16
         .i16
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17) its leader's)
         lda     a:PR_STDIN,x
         beq     @con
         lda     #1                     ; (P8) from a file: a byte, or $1A at its end, is always there
@@ -998,6 +1005,9 @@ prog_start:
         dec     a
         tcs                            ; its stack's top
         phk
+        lda     a:PR_FLAGS,x           ; ((2.17, oodos issue 264) a thread (thread.s's th_start): its RTL ends it
+        and     #PF_THREAD             ;   alone, th_ret; A and X its argument, PR_ARGS)
+        bne     ps_thr
         pea     .loword(prog_ret - 1)  ; its RTL ends it
         A8
         lda     a:PR_ENTRY + 2,x
@@ -1020,13 +1030,48 @@ prog_start:
         tay                            ; Y: its command line's bank
         lda     a:PR_ARGS,x
         tax                            ; X: its address
-        KUNLOCK                        ; (P1) the kernel lock dropped: the program's own code runs without it, and its
+ps_go:  KUNLOCK                        ; (P1) the kernel lock dropped: the program's own code runs without it, and its
                                        ;   kernel stack is empty: its calls start at its top
         pla
         pld
         plb                            ; the kernel's variables are out of reach from here
         cli
         rtl
+ps_thr: pea     .loword(th_ret - 1)
+        A8
+        lda     a:PR_ENTRY + 2,x
+        pha
+        A16
+        lda     a:PR_ENTRY,x
+        dec     a
+        pha                            ; its entry
+        A8
+        lda     a:PR_DBR,x
+        pha                            ; its program's data bank (th_start copied it)
+        A16
+        lda     a:PR_DP,x
+        pha                            ; its own direct page, cleared
+        lda     a:PR_ARGS,x
+        pha                            ; A: its argument's low word
+        lda     a:PR_ARGS + 2,x
+        tax                            ; X: its high word
+        bra     ps_go
+
+; th_ret: (2.17, oodos issue 264) a thread returned by RTL from its entry (prog_start's @thr): A its exit code. It
+; ends alone (thread.s's th_exit2), as TH_EXIT ends it. Any D and data bank.
+th_ret:
+        rep     #$30
+        .a16
+        .i16
+        pea     OS_DP
+        pld
+        phk
+        plb
+        pha
+        KLOCK                          ; (from its own code: the kernel lock taken again)
+        pla
+        ldx     K_PROG
+        jml     th_exit2
 
 ; --- a program: ended -----------------------------------------------------------------------------------------------
 ; prog_guard: (P2) a stack's guard found changed at a switch (sched.s's k_runwait) or a call's return (os_ret): the
@@ -1035,16 +1080,43 @@ prog_start:
 prog_guard:
         .a16
         .i16
-        ldx     K_PROG
-        lda     #E_FAULT
-        sta     a:PR_EXIT,x
         lda     #FK_GUARD
         sta     k_tkind
+        lda     #E_FAULT
+        ldy     #PW_FAULT
+        jsr     k_cause
+        jmp     prog_end
+
+; k_cause: (2.17, oodos issue 264) the running program's end's cause (K_PROG's PR_EXIT A, PR_WHY Y's low byte),
+; unless one is recorded already (TF_WHY: a thread's, which thread.s's th_cause put in its leader, or its end has
+; begun): the first cause wins. A16 XY16. X K_PROG; A and Y changed.
+k_cause:
+        .a16
+        .i16
+        ldx     K_PROG
+        pha
+        lda     a:PR_TFLAGS,x
+        and     #TF_WHY
+        bne     @had
+        pla
+        sta     a:PR_EXIT,x
+        tya
         A8
-        lda     #PW_FAULT
         sta     a:PR_WHY,x
         A16
-        jmp     prog_end
+        cpy     #PW_FAULT              ; ((review R266-2) a fault's kind and place in the record at once: prog_end
+        bne     :+                     ;   takes them from there, after any sleep, and thread.s's th_cause copies a
+        lda     k_tkind                ;   thread's into its leader)
+        sta     a:PR_FKIND,x
+        lda     k_tpc
+        sta     a:PR_FPC,x
+        A8
+        lda     k_tpbr
+        sta     a:PR_FPC + 2,x
+        A16
+:       rts
+@had:   pla
+        rts
 
 ; prog_ret: the program returned by RTL (to the address prog_start left on its stack). A its exit code, 16 bits by
 ; the convention; any D and data bank.
@@ -1065,12 +1137,8 @@ prog_ret:
 prog_exit:
         .a16
         .i16
-        ldx     K_PROG
-        sta     a:PR_EXIT,x
-        A8
-        lda     #PW_EXIT
-        sta     a:PR_WHY,x
-        A16
+        ldy     #PW_EXIT
+        jsr     k_cause
         bra     prog_end
 
 ; prog_killed: (P3) the program's end that was pending (SF_KILL): Break's (SF_BRK) as prog_break, a kill's (PROC_KILL,
@@ -1084,11 +1152,8 @@ prog_killed:
         and     #SF_BRK
         bne     prog_break
         lda     #E_BREAK
-        sta     a:PR_EXIT,x
-        A8
-        lda     #PW_BREAK
-        sta     a:PR_WHY,x
-        A16
+        ldy     #PW_BREAK
+        jsr     k_cause
         bra     prog_end
 
 ; prog_break: Break ends the program. Any widths, D, data bank and stack: from nmi_k (the program's own code), or
@@ -1106,12 +1171,8 @@ prog_break:
         jsr     k_kflush               ; (S8) the keys typed ahead thrown away
         A16
         lda     #E_BREAK
-        ldx     K_PROG
-        sta     a:PR_EXIT,x
-        A8
-        lda     #PW_BREAK
-        sta     a:PR_WHY,x
-        A16
+        ldy     #PW_BREAK
+        jsr     k_cause
         ; (on into prog_end)
 
 ; prog_end: the program is over: (P2) its own kernel stack from its top, its guards checked as it leaves (a changed
@@ -1152,7 +1213,20 @@ prog_end:
         adc     #K_KSTK_SIZE - 1
         tcs                            ; (P2) its kernel stack, afresh
         cli                            ; (the program ran with interrupts on: prog_start)
-        jsr     k_guard                ; (P2) as it leaves: carry set if a guard changed (X kept)
+        lda     a:PR_FLAGS,x           ; ((2.17, oodos issue 264) a thread's: its cause the program's, if it is the
+        and     #PF_THREAD             ;   first; the thread ends (thread.s's th_endp), and its program after it)
+        beq     :+
+        jml     th_endp
+:       A8
+        lda     a:PR_TFLAGS,x          ; ((2.17) the end begun: a cause later than this one is not kept)
+        ora     #TF_WHY
+        sta     a:PR_TFLAGS,x
+        lda     a:PR_NTHR,x            ; ((2.17) its threads ended and collected first (thread.s's th_lend), so its
+        A16                            ;   memory is freed after the last one stops: the wiki's design, section 5)
+        beq     :+
+        jsl     th_lend
+        ldx     K_PROG
+:       jsr     k_guard                ; (P2) as it leaves: carry set if a guard changed (X kept)
         A8
         bcc     @kept
         lda     a:PR_WHY,x
@@ -1165,8 +1239,25 @@ prog_end:
         sta     a:PR_EXIT,x
         lda     #FK_GUARD
         sta     k_tkind
+        sta     a:PR_FKIND,x           ; ((review R266-2) in the record, as k_cause keeps one; its own, no thread's)
+        lda     k_tpc
+        sta     a:PR_FPC,x
         A8
-@kept:  lda     k_tpbr                 ; (P5) a fault's kind and place, kept on its own stack: ofs_end and k_flush
+        lda     k_tpbr
+        sta     a:PR_FPC + 2,x
+        stz     a:PR_FTHR,x
+@kept:  lda     a:PR_WHY,x             ; ((2.17, review R266-2) a fault's kind and place from the record: k_cause's,
+        cmp     #PW_FAULT              ;   or a thread's that thread.s's th_cause copied, since th_lend may have slept
+        bne     :+                     ;   and another program's fault changed the globals meanwhile)
+        lda     a:PR_FPC + 2,x
+        sta     k_tpbr
+        A16
+        lda     a:PR_FKIND,x
+        sta     k_tkind
+        lda     a:PR_FPC,x
+        sta     k_tpc
+        A8
+:       lda     k_tpbr                 ; (P5) a fault's kind and place, kept on its own stack: ofs_end and k_flush
         pha                            ;   may sleep (the file lock, the SD card), and another program's fault
         A16                            ;   meanwhile would change k_tkind, k_tpc and k_tpbr
         lda     k_tpc
@@ -1220,7 +1311,17 @@ prog_end:
         ldx     K_PROG
         lda     a:PR_ID,x
         jsr     dec8
-        ldx     #.loword(s_end_b)
+        ldx     K_PROG                 ; ((2.17) its end a thread's: "(thread n)")
+        lda     a:PR_FTHR,x
+        beq     :+
+        ldx     #.loword(s_end_t)
+        jsr     k_putf
+        ldx     K_PROG
+        lda     a:PR_FTHR,x
+        jsr     dec8
+        lda     #')'
+        jsr     k_putc
+:       ldx     #.loword(s_end_b)
         jsr     k_putf
         ldx     K_PROG
         lda     a:PR_WHY,x
@@ -1381,12 +1482,8 @@ trap_k:
         sta     k_tpbr
         A16
         lda     #E_FAULT
-        ldx     K_PROG
-        sta     a:PR_EXIT,x
-        A8
-        lda     #PW_FAULT
-        sta     a:PR_WHY,x
-        A16
+        ldy     #PW_FAULT
+        jsr     k_cause
         jmp     prog_end
 @halt:  pla                            ; the stack as the CPU left it, for fault
         txa
@@ -1499,6 +1596,9 @@ k_reboot:
 @close: stx     rb_rec
         lda     a:PR_STATE,x
         beq     :+                     ; (PS_FREE)
+        lda     a:PR_FLAGS,x           ; ((2.17) a thread: its program's files are its leader's)
+        and     #PF_THREAD
+        bne     :+
         lda     a:PR_ID,x
         jsr     ofs_end                ; its handles closed, every volume synced
         jsr     k_outerr
@@ -1546,6 +1646,7 @@ k_reboot:
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 s_end_a:        .byte   "OODOS: program ", 0
 s_end_b:        .byte   " ended", 0
+s_end_t:        .byte   " (thread ", 0          ; (2.17)
 s_by_break:     .byte   " by Break", 0
 s_by_brk:       .byte   " by BRK at ", 0
 s_by_cop:       .byte   " by COP at ", 0

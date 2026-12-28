@@ -74,6 +74,7 @@ oodos2/kernel/blk.s              build @core blk run fs cpm io wait smp
 oodos2/kernel/sd.s               build @core blk run fs cpm io wait smp
 oodos2/kernel/memgrp.s           build @core memory run basic smp
 oodos2/kernel/ooap.s             build @core ooap smp
+oodos2/kernel/thread.s           build @core run sched smp threads
 oodos2/kernel/                   build @all
 
 # --- OODOS 2.x's C: the file group, the loader, the shell, the wrappers
@@ -141,6 +142,8 @@ test/oo2/progs/stress.c          io wait
 test/oo2/progs/mkio.py           io wait
 test/oo2/progs/launch.c          run sched io wait
 test/oo2/progs/letter.c          jobs sched io wait smp
+test/oo2/progs/thtest.c          threads
+test/oo2/progs/thtrap.s          threads
 test/oo2/progs/echo.c            jobs wait shell
 test/oo2/progs/attr.c            shell
 test/oo2/progs/sndt.c            sound

@@ -585,7 +585,8 @@ fh_go:  sta     of_args + OFA_A
         tya
         and     #$00FF
         sta     of_args + OFA_PTR + 2
-        lda     K_CUR
+        ldx     K_CUR                  ; ((2.17) the program's record, its leader: OOFS.BIN reads its folder and streams)
+        lda     a:PR_LEAD,x
         sta     of_args + OFA_PROC
         lda     #^k_procs
         sta     of_args + OFA_PROC + 2
@@ -625,7 +626,8 @@ okc_go: sta     of_args + OFA_A
         sta     of_args + OFA_PTR
         stx     of_args + OFA_OP
         sty     of_args + OFA_PTR + 2
-        lda     K_CUR
+        ldx     K_CUR                  ; ((2.17) the program's record, its leader: OOFS.BIN reads its folder and streams)
+        lda     a:PR_LEAD,x
         sta     of_args + OFA_PROC
         lda     #^k_procs
         sta     of_args + OFA_PROC + 2
@@ -665,7 +667,8 @@ oen_go: ldx     ofs_up - 1             ; (a word: ofs_up in the high byte)
 :       sta     of_args + OFA_A
         stz     of_args + OFA_A + 1
         A16
-        lda     K_CUR
+        ldx     K_CUR                  ; ((2.17) the program's record, its leader: OOFS.BIN reads its folder and streams)
+        lda     a:PR_LEAD,x
         sta     of_args + OFA_PROC
         lda     #^k_procs
         sta     of_args + OFA_PROC + 2

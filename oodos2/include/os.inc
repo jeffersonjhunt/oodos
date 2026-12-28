@@ -94,6 +94,12 @@ PROC_PATH       = $040F                ; a process's program file as a full path
 PROC_ENVGET     = $0410                ; a variable of the caller's environment, by its name (EVB_); A its value's length
 PROC_ENVSET     = $0411                ; set a variable of the caller's environment, or remove it (EVB_)
 PROC_ENVLIST    = $0412                ; the caller's whole environment (CWB_); A its length
+; (OODOS 2.17, interface 5: oodos issue 264) threads: more than one thread in one program, sharing its memory
+TH_START        = $0413                ; start a thread in the program (THB_); A its ID
+TH_EXIT         = $0414                ; end the calling thread, A its exit code (E_BADARG from the main thread)
+TH_JOIN         = $0415                ; wait for thread A's end (0: the main thread's, until no other is alive) and
+                                       ;   collect it, Y the flags (TJF_); A its exit code, X how it ended (PW_)
+TH_SELF         = $0416                ; A the caller's thread ID, X the program's threads (the main one counted)
 ; group $05, fonts (OODOS 2.9, interface 1: the font manager). Fonts installed in SYSTEM:/System/Fonts, loaded into
 ; the video card's memory when a program first opens one and kept there for the next; a font is named by its number,
 ; the card's handle (FNT_FIRST up), and is the caller's to use while it has it open. None of them needs the display
@@ -197,9 +203,10 @@ OS_IFACE_CON    = 11                   ; group $01's (2: CON_EWRITE, and the str
                                        ; there, OODOS 2.14)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
-OS_IFACE_PROC   = 4                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
+OS_IFACE_PROC   = 5                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
                                        ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4; 4: PROC_PATH
-                                       ; and the environment, PROC_ENVGET to PROC_ENVLIST, OODOS 2.14
+                                       ; and the environment, PROC_ENVGET to PROC_ENVLIST, OODOS 2.14; 5: threads,
+                                       ; TH_START to TH_SELF, OODOS 2.17
 OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
 OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
 OS_IFACE_VID    = 6                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
@@ -556,6 +563,17 @@ PLF_HOLD        = $02                  ;   it is in a hold (PROC_HOLD)
 PLF_KERNEL      = $04                  ;   OODOS's own process
 PLF_ADOPT       = $08                  ;   it takes its descendants' orphans (PROC_ADOPT)
 PLF_PARKED      = $10                  ;   (interface 3) it waits until it is the foreground (PROC_FG)
+; (interface 5) TH_START's block
+THB_LEN         = 0                    ; 2: its length, THB_SIZE or more
+THB_FLAGS       = 2                    ; 2: THF_ bits; the others reserved, 0
+THB_ENTRY       = 4                    ; 4: where the thread starts, 24 bits (+7 0): the program's code, bank 2 or above
+THB_ARG         = 8                    ; 4: its argument: A the low word and X the high at its entry
+THB_STACK       = 12                   ; 2: its stack's bytes: 0 for 1,024; 256 to 16,384, rounded up to pages
+THB_DP          = 14                   ; 2: its direct page's bytes: 0 for 256; 64 to 256 (a page either way)
+THB_SIZE        = 16
+THF_DETACH      = $0001                ; THB_FLAGS: nobody joins it; it is freed after its end
+TJF_NOHANG      = $0001                ; TH_JOIN's Y: don't wait: E_BUSY if it still runs
+TJF_DETACH      = $0002                ;   don't wait or collect: it is marked detached (collected now if it has ended)
 ; (interface 2) PROC_STDIO's block: each stream a file's handle, or PROC_CONSOLE
 SIB_LEN         = 0                    ; 2: its length, 10
 SIB_FLAGS       = 2                    ; 2: SIF_ bits, the streams to set (0: none, only told); the others reserved, 0

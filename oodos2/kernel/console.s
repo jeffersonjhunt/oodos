@@ -641,7 +641,7 @@ c1_tx:
 con_out:
         .a16
         .i16
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17) the program's streams: its leader's)
         ldy     a:PR_STDOUT,x          ; (P8) to a file?
         beq     :+
         pha                            ; the character, on the kernel stack
@@ -693,14 +693,18 @@ con_ewrite:
         .a16
         .i16
         pha
-        ldx     K_CUR
+        ldx     K_CUR                  ; ((2.17) the program's streams: its leader's; Y the string's bank)
+        lda     a:PR_LEAD,x
+        tax
         lda     a:PR_STDERR,x
         bra     cw_to
 con_write:
         .a16
         .i16
         pha
-        ldx     K_CUR
+        ldx     K_CUR                  ; ((2.17) its leader's)
+        lda     a:PR_LEAD,x
+        tax
         lda     a:PR_STDOUT,x
 cw_to:  tax
         pla
@@ -760,7 +764,7 @@ cw_to:  tax
 con_clear:
         .a16
         .i16
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17) its leader's)
         lda     a:PR_STDOUT,x
         bne     @done                  ; a file can't be cleared
         jsr     sb_run                 ; (2.10) what the scrollback's keys asked for, done first
@@ -1721,7 +1725,7 @@ cc_go:  stx     cc_op
         tya
         and     #$00FF
         pha
-        ldx     K_CUR
+        K_LEADX                        ; ((2.17) its leader's)
         lda     a:PR_STDOUT,x
         bne     @uns
         jsr     k_oncom                ; (2.13, oodos issue 95) COM1's terminal has no cells here, (2.14, oodos issue
