@@ -194,8 +194,8 @@ TEST(bench_catches_a_wrong_answer_in_the_second_copy)
 TEST(bench_says_when_the_halves_did_not_overlap)
 {
     // (oodos#287) A 2-core row whose two halves didn't run at once is said so, not scored. The rig makes it so: when
-    // BENCH's main thread joins the second (its own half done, its start and end kept), its start and end are moved
-    // past any time the second half can have, as if it had started only after the second had ended.
+    // BENCH's main thread joins the second (its own half done, its start and end kept), its start and end are moved a
+    // quarter of the clock's range past its end, as if it had started only after the second had ended.
     Bench m(false, KIT_16, true);
     command(m, "BENCH -K=int");
     const uint32_t rec = at_bench_start(m);
@@ -204,10 +204,14 @@ TEST(bench_says_when_the_halves_did_not_overlap)
     const auto cur = m.rig.label_long("k_cur");
     REQUIRE(cur.has_value());
     REQUIRE(m.rig.break_at_long("th_join_h", ms(RUN_MS), [&](const Rig &) { return m.word(*cur) == (rec & 0xFFFF); }));
+    uint32_t m1 = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        m1 |= static_cast<uint32_t>(m.rig.peek_physical(mate + 12 + i)) << (8 * i);
+    const uint32_t late = m1 + 0x40000000u; // (BENCH compares by signed difference)
     for (unsigned i = 0; i < 4; ++i)
     {
-        m.rig.poke_physical(mate + 8 + i, i ? 0xFF : 0xF0); // m0 = 0xFFFFFFF0
-        m.rig.poke_physical(mate + 12 + i, 0xFF);           // m1 = 0xFFFFFFFF
+        m.rig.poke_physical(mate + 8 + i, static_cast<uint8_t>(late >> (8 * i)));  // m0
+        m.rig.poke_physical(mate + 12 + i, static_cast<uint8_t>(late >> (8 * i))); // m1
     }
     REQUIRE(m.until(PROMPT, RUN_MS));
     std::printf("%s\n", m.out.c_str());

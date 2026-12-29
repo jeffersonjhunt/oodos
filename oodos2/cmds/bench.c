@@ -387,7 +387,7 @@ static int pair(unsigned k, int ap)
         wrong2++;
         return 1;
     }
-    if (mt.t0 > mt.m1 || mt.m0 > mt.t1) {  /* one half started only after the other had ended */
+    if ((int32_t)(mt.t0 - mt.m1) > 0 || (int32_t)(mt.m0 - mt.t1) > 0) { /* one half started after the other ended */
         out("   not at once");
         outnl();
         apart++;
@@ -416,7 +416,7 @@ static unsigned memory(struct bk_mem *m);
 static void two(int card)
 {
     unsigned e, k;
-    uint32_t s1, s2;
+    uint32_t s1, s2, one2[NK];
     int up = 1;
 
     if ((e = memory(&mem2)) != 0) {     /* (the second thread's, once: each row's second thread works in it) */
@@ -451,7 +451,9 @@ static void two(int card)
             outnl();
         } else if (s2) {                /* (none if no row was scored: each was not at once) */
             outpad("BENCH score", 16);
-            s1 = wrong ? 0 : over(soft_ms, 0, 1, 1);
+            for (k = 0; k < NK; k++)    /* the 1-core total over the same rows: those scored here */
+                one2[k] = mine2[k] ? soft_ms[k] : 0;
+            s1 = wrong ? 0 : over(one2, 0, 1, 1);
             rjust((s2 + 50u) / 100u, 8);
             scaling(s2, s1);
             outnl();
