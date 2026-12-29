@@ -19,6 +19,13 @@
 # `tools/check.sh NAME...` takes the same names, a suite's and a step's as here, with core and all for @core and @all
 # (a job on the fleet's runner takes no `@` in its words); `tools/check.sh changed --list` prints a choice that way.
 
+# --- the gate's own image, workflow and scripts: every step and every suite, as the check with no names runs, so
+#     a change to them is never marked by the quick steps alone in an image no suite has run in (oodos issue 277)
+.gitea/workflows/gate.yaml       build sys model os-layout read816 fonts help docs-tests oo1-tests @all
+tools/builder/                   build sys model os-layout read816 fonts help docs-tests oo1-tests @all
+tools/check.sh                   build sys model os-layout read816 fonts help docs-tests oo1-tests @all
+tools/test_map.py                build sys model os-layout read816 fonts help docs-tests oo1-tests @all
+
 # --- prose, and what no check runs
 hw/                              none
 .gitea/                          none
@@ -34,11 +41,8 @@ test/sd/                         model oo1-tests
 LICENSE                          none
 .gitignore                       none
 .gitattributes                   none
-tools/check.sh                   none
 tools/test-map.txt               none
-tools/test_map.py                none
 tools/test_gate.py               none
-tools/builder/                   none
 tools/clock_literals.py          none
 tools/oo2_refresh.py             none
 tools/os_names.py                none
