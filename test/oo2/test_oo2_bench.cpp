@@ -2,7 +2,8 @@
  * @file test_oo2_bench.cpp
  * @brief (OODOS 2.16, oodos issue 261) BENCH, the benchmark: every kernel runs and passes its own check on kit
  * oo2/0.15, BENCH 1.0's reference; an answer altered in memory is WRONG, with no score; the OO-AP's rows with the
- * card fitted, "no OO-AP" without it; and on kit oo2/0.16 with CPU 1 on, its two copies on CPUs 0 and 1.
+ * card fitted, "no OO-AP" without it; and on kit oo2/0.16 with CPU 1 on, its two threads on CPUs 0 and 1 (OODOS
+ * 2.18, oodos issue 264, step B1: one program, its second thread, not a second copy of BENCH).
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * Booted to the shell on apcard.img (every test card carries the commands, BENCH among them), BENCH typed on COM1.
@@ -167,7 +168,46 @@ TEST(bench_ooap)
 TEST(bench_two_cores)
 {
     Bench m(false, KIT_16, true);
-    const std::string o = m.run("BENCH -K=int,str");
+    // (B1) The two-core rows are run by a second thread of the one BENCH, never by a second program: looked at in the
+    // process table at each step of the run, BENCH's main records (live, not threads) are never more than one, and a
+    // live thread record of BENCH's program (PF_THREAD, its PR_ID BENCH's) is seen.
+    constexpr unsigned PR_ID = 2, PR_STATE = 3, PR_FLAGS = 5, PR_NAME = 30, PS_FREE = 0, PS_ZOMBIE = 5,
+                       PF_THREAD = 0x08, K_PROCS = 64; // kernel.inc's
+    unsigned most = 0;
+    bool thread = false;
+    auto look = [&] {
+        unsigned mains = 0, id = 0;
+        std::vector<uint32_t> threads;
+        for (unsigned i = 1; i <= K_PROCS; ++i)
+        {
+            const uint32_t r = record(m, i);
+            const unsigned st = m.rig.peek_physical(r + PR_STATE);
+            if (st == PS_FREE || st == PS_ZOMBIE)
+                continue;
+            if (m.rig.peek_physical(r + PR_FLAGS) & PF_THREAD)
+                threads.push_back(r);
+            else if (m.rig.peek_physical(r + PR_NAME) == 'B' && m.rig.peek_physical(r + PR_NAME + 1) == 'E' &&
+                     m.rig.peek_physical(r + PR_NAME + 2) == 'N' && m.rig.peek_physical(r + PR_NAME + 3) == 'C' &&
+                     m.rig.peek_physical(r + PR_NAME + 4) == 'H') // (its name's first letters, as program()'s)
+            {
+                ++mains;
+                id = m.rig.peek_physical(r + PR_ID);
+            }
+        }
+        for (const uint32_t r : threads)
+            if (mains && m.rig.peek_physical(r + PR_ID) == id)
+                thread = true;
+        if (mains > most)
+            most = mains;
+    };
+    command(m, "BENCH -K=int,str");
+    REQUIRE(run_until(m, [&] { look(); return line_and_prompt(m.out, PROMPT); }, RUN_MS));
+    const std::string o = m.out;
+    std::printf("%s\n", o.c_str());
+    std::printf("  BENCH's main records at most %u at once; a thread of BENCH's seen: %s\n", most,
+                thread ? "yes" : "no");
+    CHECK(most == 1);
+    CHECK(thread);
     CHECK(o.find("OO-2, 2 CPUs,") != std::string::npos);
     CHECK(o.find("WRONG") == std::string::npos);
     const size_t two = o.find("\r\n2 cores: two copies at once\r\n");
@@ -180,7 +220,7 @@ TEST(bench_two_cores)
         CHECK(row(t, std::string(k) + " ", r) && std::sscanf(r.c_str(), " %u %u.%u", &score, &whole, &part) == 3);
     }
     CHECK(total(t, "BENCH score"));
-    // Where each copy's work ran: one on CPU 0, the other on CPU 1, the whole line.
+    // Where each copy's work ran (copy 1 the main thread, copy 2 the second): one on CPU 0, the other on CPU 1.
     CHECK(t.find("\r\nCopy 1 ran on CPU 0, copy 2 on CPU 1\r\n") != std::string::npos ||
           t.find("\r\nCopy 1 ran on CPU 1, copy 2 on CPU 0\r\n") != std::string::npos);
     CHECK(t.find("Both copies ran on") == std::string::npos);

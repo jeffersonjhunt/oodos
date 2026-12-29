@@ -121,14 +121,16 @@ same kernels' times without the card, so they say how much faster the card makes
 BENCH score with them in place of the two. Without the card the line `float, frame    no OO-AP` says so.
 
 **Two cores:** on a machine with two CPUs (the dual-816 CPU card), BENCH then runs each kernel in two copies at once:
-for each row it starts a second copy of itself beside the first, each with its own memory and its own work, and the
-two start the kernel together (the second within 20 ms of the first). A row's score is the two copies' own scores
-added, against the same reference, which counts their work at once because they run at the same time: two CPUs that
-each keep up score 200 (on one CPU the two share it and score about 100 together); its `Scaling` is that
-over the 1-core score (2.00 is twice the work). The last line says which CPU each copy ran on, `Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both
-ran on one CPU is said plainly, `Both copies ran on CPU 0 alone: the 2-core scores are one CPU's`. The OO-AP is held by
-one program at a time, so with two cores the first copy runs `float (OO-AP)` and `frame (OO-AP)` on the card and the
-second in software, as BENCH says. On a machine with one CPU the `2 cores:` line says so.
+for each row it starts a second copy of the kernel beside the first, each with its own memory and its own work, and
+the two start the kernel together (the second waits, started, for the first to say go). From OODOS 2.18 the two
+copies are two threads of the one BENCH program; in 2.16 and 2.17 they were two BENCH programs. A row's score is the
+two copies' own scores added, against the same reference, which counts their work at once because they run at the
+same time: two CPUs that each keep up score 200 (on one CPU the two share it and score about 100 together); its
+`Scaling` is that over the 1-core score (2.00 is twice the work). The last line says which CPU each copy ran on,
+`Copy 1 ran on CPU 0, copy 2 on CPU 1`, and a run where both ran on one CPU is said plainly, `Both copies ran on CPU 0
+alone: the 2-core scores are one CPU's`. The OO-AP is held by one program at a time, so with two cores the first copy
+runs `float (OO-AP)` and `frame (OO-AP)` on the card and the second in software, as BENCH says. On a machine with one
+CPU the `2 cores:` line says so.
 
 BENCH prints only between its kernels, never while one is timed, and leaves the screen and everything else running as
 it would in real use. The whole run takes about 50 seconds on one CPU and about 2 minutes with two; the last line says
@@ -136,21 +138,19 @@ how long it took, `Run:`.
 
 `-1` runs on one CPU only (one copy). `-AP` runs only the kernels that use the OO-AP, on the card. `-K=` runs only the kernels
 named, separated by commas, in either case (`-K=int,fix`), with their OO-AP lines too if they are `float` or `frame`;
-the BENCH score is then over those alone. Break stops BENCH; a second copy then running ends within one kernel's time
-(a few seconds) and writes nothing. (`-W=` is BENCH's own, not for use: the first copy starts the second with it.)
+the BENCH score is then over those alone. Break stops BENCH, both its copies at once.
 
 #### Errors
 
 `BENCH: word? (BENCH, BENCH -1, BENCH -AP or BENCH -K=kernel,...)` (a word it doesn't take); `BENCH: name: no such kernel
 (int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work, and its
-second copy as much again); `BENCH: its second copy ended: why` (the second copy of a 2-core run ended before it was
-done, and how); `BENCH: its second copy: its time was 32 s or more, past what its exit code holds` (a second copy
-too slow for its time to be reported: no 2-core score). Each of these, and a `WRONG`, gives exit code 1. A kernel on the OO-AP whose card is held by another
+second copy as much again); `BENCH: 2 cores: not enough memory` (the second copy's memory, after the 1-core rows);
+`BENCH: its second copy: why` (the second copy of a 2-core run couldn't be started, or ended in error). Each of these, and a `WRONG`, gives exit code 1. A kernel on the OO-AP whose card is held by another
 program shows `not run: in use` in place of its score. `BENCH -AP` with no OO-AP says so and stops.
 
 #### Since
 
-OODOS 2.16 (OOShell 23)
+OODOS 2.16 (OOShell 23); its two copies are two threads of one program from OODOS 2.18
 
 #### Status
 

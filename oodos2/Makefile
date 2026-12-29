@@ -112,7 +112,7 @@ CMD_SRC_CARDS  := cmds/cmd.h cmds/cmd.c cmds/cards.c
 CMD_SRC_MODE   := cmds/cmd.h cmds/cmd.c cmds/mode.c
 CMD_SRC_DEBUG  := cmds/cmd.h cmds/cmd.c cmds/debug.c
 CMD_SRC_VIEW   := $(CMD_DIR) cmds/view.c
-CMD_SRC_BENCH  := cmds/cmd.h cmds/cmd.c cmds/benchk.h cmds/benchk.c cmds/bench.c
+CMD_SRC_BENCH  := cmds/cmd.h cmds/cmd.c cmds/benchk.h cmds/benchk.c cmds/benchk2.c cmds/bench.c
 CMD_SRC_PLAY   := $(CMD_DIR) cmds/play.c
 
 $(O)/cmds/%.816: FORCE

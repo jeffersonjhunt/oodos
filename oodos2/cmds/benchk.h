@@ -70,6 +70,18 @@ uint32_t bk_fix(void);
 uint32_t bk_float(const struct bk_ops *o);
 uint32_t bk_frame(const struct bk_mem *m, const struct bk_ops *o);
 
+/* (OODOS 2.18, oodos issue 264, step B1) the same kernels again, benchk2.c's: their own statics, for BENCH's second
+ * thread, which runs a kernel while the first runs it too. */
+extern const struct bk_ops bk2_soft;
+extern void (*bk2_untimed)(int on);
+uint32_t bk2_int(void);
+uint32_t bk2_mem(const struct bk_mem *m);
+uint32_t bk2_sort(const struct bk_mem *m);
+uint32_t bk2_str(const struct bk_mem *m);
+uint32_t bk2_fix(void);
+uint32_t bk2_float(const struct bk_ops *o);
+uint32_t bk2_frame(const struct bk_mem *m, const struct bk_ops *o);
+
 /* The answers, as tools/bench_sums.c prints them: it runs these very kernels on the host. The OO-AP's float has its
  * own, for the card's sin is correctly rounded where the software's series is within a few units of the last place:
  * the host works it out with its own IEEE single arithmetic and sin rounded once, which is what the card does (its
