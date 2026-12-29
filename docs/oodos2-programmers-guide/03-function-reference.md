@@ -31,7 +31,7 @@ filled with as much of the record below as its room holds, and its `OSV_LEN` set
 | 3 | 1 | `OSV_MINOR` | its minor: 17 in 2.17 |
 | 4 | 2 | `OSV_BUILD` | the build number, as the banner says it |
 | 6 | 1 | `OSV_FLAGS` | bit 0, `OSVF_DEV`: a development build, its interface not yet frozen; set in a beta, a build of the next version made for trying before it is released, whose banner and `VER` say "beta" (2.17 beta build 112). Clear in a release |
-| 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1, 2.6.1 and 2.14.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, 2.14, 2.16, and every one before 2.3.1 |
+| 7 | 1 | `OSV_PATCH` | its patch, from interface 5: 1 in 2.3.1, 2.5.1, 2.6.1 and 2.14.1. 0 in a release with none: 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, 2.14, 2.16, 2.17, and every one before 2.3.1 |
 | 8 | 1 | `OSV_ROMMAJ` | the ROM BIOS's major version |
 | 9 | 1 | `OSV_ROMMIN` | its minor |
 | 10 | 2 | `OSV_RECVER` | the boot record's version |

@@ -3,7 +3,11 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.17 (2026-12-29, tag `oodos-2.17`, build 116)
+
+Threads in one program: up to eight, the main one counted, sharing its memory, files and console and running on either
+CPU, with locks and waits between them (`TH_START` to `TH_WAKE`, interface 5 of group $04), and C11's threads for C
+programs, as OODOS is now built with oocc 1.15.0. PLAY plays SID, WAV, MP3 and MOD files from the shell.
 
 - **PLAY, sound files from the shell** (oodos#269): the new command `PLAY path` plays a SID tune, a WAV, an MP3 or a
   MOD on the sound card, knowing the file by its contents, with one line that says what is playing and for how long,
