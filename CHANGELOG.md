@@ -5,6 +5,10 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **BENCH checks that its two cores ran at once** (oodos#287, the follow-ups of pull request 286): each half of a 2-core
+  row keeps when it started and ended, and a row whose halves didn't overlap says `not at once` in place of its score,
+  isn't in the 2-core BENCH score, and gives exit code 1. Every other line is as it was. The second thread's copy of
+  the int kernel has a marker of its own (`BnchInt2`), so BENCH's tests can alter either copy whatever the link order.
 - **BENCH's two cores on threads** (oodos#264, step B1 of the oocs wiki's "OODOS threads and OOGS jobs"): with two
   CPUs, each kernel's 2-core row is run by a second thread of the one BENCH (`TH_START`, `TH_WAIT`, `TH_WAKE`,
   `TH_JOIN`), not by a second copy of BENCH sharing a page, so nothing of it can outlive its memory: Break ends both

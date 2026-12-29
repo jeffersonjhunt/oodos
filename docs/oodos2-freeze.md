@@ -387,7 +387,9 @@ times are BENCH's own, versioned with it (BENCH 1.0): a change to them is a new 
 shell. **What stays:** every other command, its forms and its output; no system call is added. (2.18, oodos#264,
 step B1 of the oocs wiki's "OODOS threads and OOGS jobs") BENCH's output is unchanged; only its way of running two
 cores changed: its two copies are two threads of the one program, not two programs, and `-W=` (never part of the
-interface) is gone. Its kernels, answers, reference times and switches are unchanged: BENCH 1.0 still.
+interface) is gone. Its kernels, answers, reference times and switches are unchanged: BENCH 1.0 still. (2.18,
+oodos#287, an addition) A 2-core row whose two halves didn't overlap says `not at once` in place of its score, isn't in
+the 2-core BENCH score, and gives exit code 1; every line it had before is as it was.
 
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:

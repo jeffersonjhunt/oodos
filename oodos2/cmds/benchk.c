@@ -36,8 +36,11 @@ enum { HALT, SKIP, LIT, LD, ST, ADD, SUB, XOR, AND, OR, SHL, SHR, MUL, DUP, DROP
 #define P_LOOP 23
 #define P_F 32
 #define P_ODD 81
+#ifndef BK_INT_COPY
+#define BK_INT_COPY '1'                 /* the marker's last byte: benchk2.c's copy is '2' */
+#endif
 static const uint8_t prog[] = {
-    /*  0 */ SKIP, 8, 'B', 'n', 'c', 'h', 'I', 'n', 't', '1',     /* BK_INT_MARK */
+    /*  0 */ SKIP, 8, 'B', 'n', 'c', 'h', 'I', 'n', 't', BK_INT_COPY, /* BK_INT_MARK, BK_INT_MARK2 */
     /* 10 */ LIT, 0x34, 0x12, LD, V_A, ADD, ST, V_A,
     /* 18 */ LIT, 200, 0, ST, V_I,
     /* 23 */ CALL, P_F, 0, DEC, V_I, JNZ, P_LOOP, 0,
