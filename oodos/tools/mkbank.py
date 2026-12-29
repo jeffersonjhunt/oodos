@@ -62,6 +62,8 @@ FORMAT = 2
 MAXBLK = 4                                           # the header's block slots (ui_load's UB_MAXBLK)
 ENTRIES = 10 + 8 * MAXBLK                            # +42: the entry table
 CODE0, CODE_END = 0xC800, 0xF800
+# The linker: oocc's, by its full path, from the Makefile (--ld65; oodos issue 279), or ld65 from PATH.
+LD65 = ["ld65"]
 STEP = {"page": 0x0100, "zp": 5, "word": 0x0302, "block": 0x40}
 L0 = {"uis": 0x1000, "uiz": 0x10, "blocks": (1, 2, 3, 4)}
 L1 = {"uis": 0x1100, "uiz": 0x15, "blocks": (0x41, 0x42, 0x43, 0x44)}
@@ -127,7 +129,7 @@ def link(cfg, objs, imports, v, ucomsz, work, name, debug=False, sizing=False):
         defs += ["-D", "%s=$%04X" % (n, val)]
     for b, val in zip(ALLBLOCKS, v["blocks"]):
         defs += ["-D", "BLK_%s=$%02X" % (b, val)]
-    cmd = ["ld65", "-C", os.path.abspath(cfg), "-o", "image.out", "-m", "map", "-Ln", "lbl"] + defs
+    cmd = LD65 + ["-C", os.path.abspath(cfg), "-o", "image.out", "-m", "map", "-Ln", "lbl"] + defs
     if debug:
         cmd += ["--dbgfile", "dbg"]
     cmd += [os.path.abspath(o) for o in objs]
@@ -425,6 +427,7 @@ def main(argv):
     ap = argparse.ArgumentParser(description="Make OOUI.BNK from the bank's objects.")
     ap.add_argument("--cfg")
     ap.add_argument("--iface", help="ui/uiimp.inc: the calls and the imports")
+    ap.add_argument("--ld65", default="ld65", help="the linker: oocc's ld65, by its full path")
     ap.add_argument("--work")
     ap.add_argument("-o", "--out")
     ap.add_argument("--version", type=int, default=1)
@@ -434,6 +437,7 @@ def main(argv):
     ap.add_argument("--show")
     ap.add_argument("objs", nargs="*")
     a = ap.parse_args(argv)
+    LD65[:] = [a.ld65]
     try:
         if a.show:
             show(a.show)

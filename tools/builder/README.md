@@ -2,10 +2,10 @@
 
 This repository can run its gate as a job on the fleet's Actions runner: `sh tools/check.sh` on a fresh clone of
 the dispatched commit, in the builder image this folder's Dockerfile describes, under the build host's gate lock.
-The files were written by the sdlc skill's `forge.py gate init` (gate scaffold 2).
+The files were written by the sdlc skill's `forge.py gate init` (gate scaffold 3).
 
-**`AGENTS.md` names a run here as this repository's gate of record** (oodos issue 275), with the same command on
-the fleet's gate tool as the fallback. "Moving the gate of record", below, is how that was done and how it is
+**`AGENTS.md` names a run here as this repository's gate of record** (oodos issue 275), with no fallback: when the
+runner is out of reach, the owner is told. "Moving the gate of record", below, is how that was done and how it is
 undone.
 
 Addresses and names are not written here: they are "the registry" and "the build host", and the fleet's

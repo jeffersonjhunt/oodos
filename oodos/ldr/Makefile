@@ -1,5 +1,5 @@
 # OOLDR, /BOOT.BIN on an OODOS card, and the test OODOS.SYS (hw/oodos.md,
-# "The system, phase 2"). Needs cc65 (ca65, ld65).
+# "The system, phase 2"). Needs oocc's ca65 and ld65 (../oocc.mk).
 #
 #   make            # build/BOOT.BIN (OOLDR) and build/OODOS.SYS (testsys.s)
 #
@@ -11,7 +11,9 @@ BUILD  ?= build
 AFLAGS = -g -I ../include -I ../../oo1
 INCS   = ../include/system.inc ../../oo1/backplane.inc
 
-LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
+include ../oocc.mk
+
+LD65 = @echo ld65 $(1); $(LD65BIN) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
 all: $(BUILD)/BOOT.BIN $(BUILD)/OODOS.SYS
@@ -20,10 +22,10 @@ $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/cpmread.o: ../sys/cpmread.s $(INCS) | $(BUILD)
-	ca65 $(AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $< -o $@
 
 $(BUILD)/%.o: %.s $(INCS) | $(BUILD)
-	ca65 $(AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $< -o $@
 
 $(BUILD)/BOOT.BIN: $(BUILD)/ooldr.o $(BUILD)/cpmread.o ldr.cfg
 	$(call LD65,-C ldr.cfg $(BUILD)/ooldr.o $(BUILD)/cpmread.o -o $@ -m $(BUILD)/ooldr.map -Ln $(BUILD)/ooldr.lbl,$@)

@@ -24,7 +24,7 @@ directory holds the work.
 
 ## Building a program ##
 
-Needs cc65 (ca65 and ld65) and python3. An OODOS program is a `.COM`, linked to run at `$0300`, or a `.PRL`,
+Needs oocc's ca65 and ld65 ([oocc.mk](oocc.mk): at `OOCC_PIN`, built the first time) and python3. An OODOS program is a `.COM`, linked to run at `$0300`, or a `.PRL`,
 relocatable by page and zero page; both start with OODOS's 16-byte header ([hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#the-program-header)).
 Write it in ca65 with `oodos.inc`, which has the header macro, the base page and the BDOS's function numbers:
 
@@ -73,7 +73,9 @@ addresses, in `CODE` or the data segments, rely on the author.
 cc65 and linked with `cfg/c.cfg`, `build/oodosc.lib` (`c/*.s`: the start, the console's `read` and `write`, `argc`
 and `argv`, `bdos()`, cc65's `_printf.s` altered for rule 2) and cc65's `none.lib`, through the same gate over
 `STARTUP`, `ONCE` and `CODE`; a cc65 warning fails the build. `include/oodos.h` has the names, written from
-`oodos.inc` by `tools/oodosh.py` and checked by the build. The Programmer's Guide, appendix F, "A program in C";
+`oodos.inc` by `tools/oodosh.py` and checked by the build. The C target alone needs a stock cc65 (2.19) on PATH, for
+the compiler, `oodosc.lib` and `none.lib` (oocc's compiler is the 65C816's only), and no check builds it since oodos
+issue 279. The Programmer's Guide, appendix F, "A program in C";
 [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md#programs-in-c-plan-c1).
 
 **What a `.PRL` may contain:** addresses and their high and low bytes, and zero page addresses. mkprl.py refuses
@@ -456,7 +458,7 @@ make -C ldr clean
 | [`sys/cpmread.s`](sys/cpmread.s) | the read-only CP/M reader: CR_INIT, CR_FIND, CR_SEEK, CR_READ; its zero page and buffers are the `CRZP` and `CRBSS` segments, placed by whoever links it (OOLDR; OODOS.SYS's CCP loads through the BDOS since phase 3a) |
 | [`ldr/testsys.s`](ldr/testsys.s), [`ldr/testsys.cfg`](ldr/testsys.cfg) | the test OODOS.SYS: eight segments in blocks 30–31 and 58–62, one from block 60 into 61, two at the ranges' first bytes (blocks 30 and 58), a cold boot that writes the windows and P it found to `$7FF00` and stops |
 
-It builds with the host's cc65 as with the container's (Debian's 2.19 both), byte for byte. To try it: `make -C ldr`,
+It builds with oocc's ca65 and ld65 at a desk as in the container, byte for byte, and as the stock cc65 2.19 did (oodos issue 279). To try it: `make -C ldr`,
 `tools/make_card.sh`, then in the emulator with the card in the slot, `C80CR` from the monitor. Each refusal says
 what, DRIVES.TXT's with the line's number, and goes back to the monitor.
 

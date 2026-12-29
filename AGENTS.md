@@ -28,7 +28,7 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
-  skill.min_version: 1.10.0
+  skill.min_version: 1.11.0
   setup.roles: coordinated
   setup.hub: oocs
   setup.model: none
@@ -301,9 +301,8 @@ The owner's rule: the testing effort is what limits how fast work moves, so size
   - **Every step of the check runs there,** the suite `cpm` too: a job has no Docker, so cpmtools is the image's
     own (`OODOS_CPMTOOLS=here`, [tools/toolchain/build.sh](tools/toolchain/build.sh)), where a desk runs it in a
     container.
-  - **The fallback, when the runner is out of reach:** `gate.sh --host any LOG sh tools/check.sh changed` (the
-    fleet's gate tool), or `tools/check.sh changed` at a desk (it needs Docker, for cpmtools). On a host with no
-    login for the forge, send the other repositories with `--sync` and name their folder: `SIBLING_URL=<it>`.
+  - **There is no fallback:** when the runner is out of reach, the owner is told, and the branch waits. A desk
+    run of `tools/check.sh changed` (it needs Docker, for cpmtools) is a quick check, not the gate.
   - **What else stays off the runner:** the full check for a release (`tools/check.sh`, no names: it can run
     there, and has not been measured there), and anything timed, which needs a quiet named host.
 - **The other repositories come at pins, fetched from the forge** ([tools/toolchain/sibling.sh](tools/toolchain/sibling.sh):

@@ -62,7 +62,9 @@
 ; after. A = X = $FF for an operation that isn't one, a block needed and
 ; not given, or what it can't do.
 
-.setcpu "65C02"
+; W65C02: the 65C02 with WDC's WAI, which oocc's ca65 takes only so (cc65 2.19's 65C02 had it; the
+; same bytes, oodos issue 279).
+.setcpu "W65C02"
 .include "sys.inc"
 .include "oodos.inc"
 .import NMI

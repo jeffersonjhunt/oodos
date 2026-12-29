@@ -1,4 +1,4 @@
-# OODOS's programs (README.md). Needs cc65 (ca65, ld65) and python3.
+# OODOS's programs (README.md). Needs oocc's ca65, ld65 and ar65 (oocc.mk) and python3.
 #
 #   make            # build/NAME.com and build/NAME.prl for each of PROGRAMS,
 #                   # and the utilities
@@ -26,10 +26,11 @@ BUILD    ?= build
 PROGRAMS ?= hello
 AFLAGS   = -g -I include
 PYTHON   = python3 -I
+include oocc.mk
 
 # ld65 $(1), failing on a warning as on an error: an initialized zero page
 # byte, for one, which ld65 drops with only a warning (the zero page is BSS).
-LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
+LD65 = @echo ld65 $(1); $(LD65BIN) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
 COMS = $(PROGRAMS:%=$(BUILD)/%.com)
@@ -52,13 +53,13 @@ $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/%.o: $(SRC)/%.s $(wildcard include/*.inc) | $(BUILD)
-	ca65 $(AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $< -o $@
 
 $(UTILS:%=$(BUILD)/%.o): $(BUILD)/%.o: utils/%.s $(UTIL_INCS) | $(BUILD)
-	ca65 $(AFLAGS) $(UTIL_AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $(UTIL_AFLAGS) $< -o $@
 
 $(RSXS:%=$(BUILD)/%.o): $(BUILD)/%.o: rsx/%.s include/oodos.inc include/biosfn.inc include/rsx.inc include/rxfile.inc | $(BUILD)
-	ca65 $(AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $< -o $@
 
 $(BUILD)/%.rsx: $(BUILD)/%.o cfg/rsx.cfg tools/rules.py tools/mkprl.py
 	$(call LD65,-C cfg/rsx.cfg $< -o $(BUILD)/$*.ra -m $(BUILD)/$*.ra.map -Ln $(BUILD)/$*.ra.lbl,$@)
@@ -93,13 +94,13 @@ $(if $(filter-out $(LIBS),$(LIBSRC)),$(error lib/: zero page modules without the
 OOLIB_USERS = playsid view
 
 $(LIBS:%=$(BUILD)/lib-%.o): $(BUILD)/lib-%.o: lib/%.s $(wildcard lib/*.inc) include/oodos.inc include/biosfn.inc include/oolib.inc | $(BUILD)
-	ca65 $(AFLAGS) -I lib --bin-include-dir $(BUILD) $< -o $@
+	$(CA65) $(AFLAGS) -I lib --bin-include-dir $(BUILD) $< -o $@
 
 # Every module's zero page in a lib/zp*.s of its own (tools/libzp.py), so an overlay can link the library.
 $(BUILD)/oolib.lib: $(LIBS:%=$(BUILD)/lib-%.o) tools/libzp.py
 	$(PYTHON) tools/libzp.py check $(LIBS:%=$(BUILD)/lib-%.o)
 	rm -f $@
-	ar65 a $@ $(LIBS:%=$(BUILD)/lib-%.o)
+	$(AR65) a $@ $(LIBS:%=$(BUILD)/lib-%.o)
 
 $(OOLIB_USERS:%=$(BUILD)/%.o): include/oolib.inc
 
@@ -115,11 +116,11 @@ OOHW_AFLAGS = -I ../oo1 -I $(OOHW_DIR)
 OOHW_USERS = sysinfo
 
 $(OOHW_SRC:%=$(BUILD)/hw-%.o): $(BUILD)/hw-%.o: $(OOHW_DIR)/%.s $(OOHW_INCS) | $(BUILD)
-	ca65 -g $(OOHW_AFLAGS) -D OOHW_OS $< -o $@
+	$(CA65) -g $(OOHW_AFLAGS) -D OOHW_OS $< -o $@
 
 $(BUILD)/oohw.lib: $(OOHW_SRC:%=$(BUILD)/hw-%.o)
 	rm -f $@
-	ar65 a $@ $^
+	$(AR65) a $@ $^
 
 $(OOHW_USERS:%=$(BUILD)/%.o): UTIL_AFLAGS = $(OOHW_AFLAGS)
 $(OOHW_USERS:%=$(BUILD)/%.o): $(OOHW_INCS)
@@ -162,25 +163,25 @@ OOUI_CFG = test/ui/uiprog.cfg
 UI_INCS = $(wildcard ui/*.inc) include/oodos.inc include/biosfn.inc include/oolib.inc include/vmem.inc include/ooui.inc
 
 $(BANKMODS:%=$(BUILD)/bnk-%.o): $(BUILD)/bnk-%.o: ui/%.s $(UI_INCS) | $(BUILD)
-	ca65 $(AFLAGS) -I ui -D UIBANK=1 $< -o $@
+	$(CA65) $(AFLAGS) -I ui -D UIBANK=1 $< -o $@
 
 # The header's interface version is ooui.inc's UI_IFACE.
 UI_IFACE := $(shell sed -n 's/^UI_IFACE *= *\([0-9][0-9]*\).*/\1/p' include/ooui.inc)
 $(if $(UI_IFACE),,$(error no UI_IFACE in include/ooui.inc))
 
 $(BUILD)/OOUI.BNK: $(BANKMODS:%=$(BUILD)/bnk-%.o) cfg/ooui-bnk.cfg ui/uiimp.inc include/ooui.inc tools/mkbank.py tools/rules.py Makefile
-	$(PYTHON) tools/mkbank.py --cfg cfg/ooui-bnk.cfg --iface ui/uiimp.inc --work $(BUILD)/bnk -o $@ --version $(UI_IFACE) \
+	$(PYTHON) tools/mkbank.py --cfg cfg/ooui-bnk.cfg --iface ui/uiimp.inc --ld65 $(LD65BIN) --work $(BUILD)/bnk -o $@ --version $(UI_IFACE) \
 		--lbl $(BUILD)/ooui-bnk.lbl --src $(BANKMODS:%=ui/%.s) -- $(BANKMODS:%=$(BUILD)/bnk-%.o)
 
 $(UIPROG:%=$(BUILD)/lib-%.o): $(BUILD)/lib-%.o: uiprog/%.s $(UI_INCS) | $(BUILD)
-	ca65 $(AFLAGS) -I ui $< -o $@
+	$(CA65) $(AFLAGS) -I ui $< -o $@
 $(BUILD)/lib-uitheme.o $(BUILD)/lib-uiturbo.o: $(BUILD)/lib-%.o: ui/%.s $(UI_INCS) | $(BUILD)
-	ca65 $(AFLAGS) -I ui $< -o $@
+	$(CA65) $(AFLAGS) -I ui $< -o $@
 
 $(BUILD)/ooui.lib: $(UILIBS:%=$(BUILD)/lib-%.o) tools/libzp.py
 	$(PYTHON) tools/libzp.py check $(UILIBS:%=$(BUILD)/lib-%.o)
 	rm -f $@
-	ar65 a $@ $(UILIBS:%=$(BUILD)/lib-%.o)
+	$(AR65) a $@ $(UILIBS:%=$(BUILD)/lib-%.o)
 
 ooui: $(BUILD)/ooui.lib $(BUILD)/OOUI.BNK
 
@@ -200,11 +201,17 @@ $(OOUI_USERS:%=$(BUILD)/%.com): $(BUILD)/%.com: $(BUILD)/%.o $(BUILD)/ooui.lib $
 # (crt0.s), the console's read and write, argc and argv, bdos(), and cc65's _printf.s altered for rule
 # 2; ld65 takes its modules ahead of none.lib's. include/oodos.h's names are oodos.inc's (oodosh.py).
 # CLDFLAGS goes to the link: -D __STACKSIZE__=N for another C stack's room than c.cfg's 2 KB.
+# The C target alone needs a stock cc65 (2.19), on PATH: oocc's compiler is the 65C816's only, so a C
+# program is compiled, assembled and linked by the stock cc65, ca65 and ld65, and none.lib is theirs
+# (oodos issue 279: the gate builds no C program for OODOS 1.x). oodosc.lib is theirs too: it is cc65's
+# runtime's (crt0.s and _printf.s take its zeropage.inc), not one of OODOS's own libraries.
 CPROGRAMS =
 CLDFLAGS =
 CSRC = $(patsubst c/%.s,%,$(wildcard c/*.s))
 CFLAGS = -t none --cpu 65c02 -O -I include
 CC65 = @echo cc65 $(1); cc65 $(1) 2>$(2).cc; s=$$?; w=$$(cat $(2).cc); rm -f $(2).cc; \
+	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
+CLD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
 $(CSRC:%=$(BUILD)/c-%.o): $(BUILD)/c-%.o: c/%.s include/oodos.inc include/biosfn.inc | $(BUILD)
@@ -223,7 +230,7 @@ $(CPROGRAMS:%=$(BUILD)/%.o): $(BUILD)/%.o: $(SRC)/%.c include/oodos.h $(BUILD)/o
 	ca65 --cpu 65c02 -g $(BUILD)/$*.cs -o $@
 
 $(CPROGRAMS:%=$(BUILD)/%.com): $(BUILD)/%.com: $(BUILD)/%.o $(BUILD)/oodosc.lib cfg/c.cfg tools/rules.py
-	$(call LD65,-C cfg/c.cfg $(CLDFLAGS) $< --start-group $(BUILD)/oodosc.lib none.lib --end-group -o $@.tmp -m $(BUILD)/$*.map -Ln $(BUILD)/$*.lbl,$@)
+	$(call CLD65,-C cfg/c.cfg $(CLDFLAGS) $< --start-group $(BUILD)/oodosc.lib none.lib --end-group -o $@.tmp -m $(BUILD)/$*.map -Ln $(BUILD)/$*.lbl,$@)
 	$(PYTHON) tools/rules.py $@.tmp --map $(BUILD)/$*.map --code STARTUP,ONCE,CODE
 	mv $@.tmp $@
 
@@ -239,7 +246,7 @@ OVLZPO     = $(if $(OVL_ZP),$(BUILD)/$*.zp.o)
 $(OVL_LIB:%=$(BUILD)/%.prl): $(BUILD)/%.prl: $(BUILD)/%.o $(BUILD)/oolib.lib $(BUILD)/$(OVL_CALLER).com cfg/prl.cfg \
 		tools/rules.py tools/mkprl.py tools/libzp.py
 	$(if $(OVL_ZP),$(PYTHON) tools/libzp.py names $(BUILD)/$(OVL_CALLER).map $(OVL_ZP) -o $(BUILD)/$*.zp.s)
-	$(if $(OVL_ZP),ca65 $(AFLAGS) $(BUILD)/$*.zp.s -o $(BUILD)/$*.zp.o)
+	$(if $(OVL_ZP),$(CA65) $(AFLAGS) $(BUILD)/$*.zp.s -o $(BUILD)/$*.zp.o)
 	$(call LD65,-C cfg/prl.cfg $< $(OVLZPO) $(BUILD)/oolib.lib -o $(BUILD)/$*.a -m $(BUILD)/$*.a.map,$@)
 	$(call LD65,-C cfg/prl.cfg -D __OODOS_PAGE__=4 -D __OODOS_ZP__=2 $< $(OVLZPO) $(BUILD)/oolib.lib -o $(BUILD)/$*.b,$@)
 	$(call LD65,-C cfg/prl.cfg -D __OODOS_PAGE__=5 -D __OODOS_ZP__=5 $< $(OVLZPO) $(BUILD)/oolib.lib -o $(BUILD)/$*.c,$@)
