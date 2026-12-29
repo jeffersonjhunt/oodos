@@ -346,7 +346,7 @@ static int pair(unsigned k, int ap)
     label(k, ap);
     if ((e = th_start(mate, 0, 0, &id)) != 0) {
         outnl();
-        say_err("BENCH", "its second thread", e);
+        say_err("BENCH", "its second copy", e);
         failed = 1;
         return 0;
     }
@@ -357,7 +357,7 @@ static int pair(unsigned k, int ap)
     ok = work(k, ap, &mine, &e);
     if ((code = th_join(id, 0, &how)) != 0) {
         outnl();
-        say_err("BENCH", "its second thread", code);
+        say_err("BENCH", "its second copy", code);
         failed = 1;
         return 0;
     }
@@ -408,7 +408,7 @@ static void two(int card)
     }
     bk2_untimed = untimed2;
     seen = seen2 = 0;
-    out("2 cores: two threads at once");
+    out("2 cores: two copies at once");
     outnl();
     out("                   Score   Scaling");
     outnl();
@@ -417,7 +417,7 @@ static void two(int card)
             if (want_k & 1u << k)
                 up = pair(k, 0);
     if (up && card && (want_k & (1u << K_FLOAT | 1u << K_FRAME))) {
-        out("(OO-AP): the first thread on the card, the second in software");
+        out("(OO-AP): the first copy on the card, the second in software");
         outnl();
         for (k = K_FLOAT; k <= K_FRAME && up; k++)
             if (want_k & 1u << k)
@@ -438,13 +438,13 @@ static void two(int card)
             outnl();
         }
     }
-    out("Thread 1 ran on ");
+    out("Copy 1 ran on ");
     cpu_names(seen);
-    out(", thread 2 on ");
+    out(", copy 2 on ");
     cpu_names(seen2);
     outnl();
     if ((seen | seen2) == 1u || (seen | seen2) == 2u) {
-        out("Both threads ran on ");
+        out("Both copies ran on ");
         cpu_names(seen | seen2);
         out(" alone: the 2-core scores are one CPU's");
         outnl();
@@ -555,7 +555,7 @@ int main(void)
     outnl();
     out("100 is one CPU of the OO-2 revision 5 without the OO-AP");
     outnl();
-    out("1 core: one thread");
+    out("1 core: one copy");
     outnl();
     out("                   Score      Time");
     outnl();

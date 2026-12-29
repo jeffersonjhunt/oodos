@@ -210,7 +210,7 @@ TEST(bench_two_cores)
     CHECK(thread);
     CHECK(o.find("OO-2, 2 CPUs,") != std::string::npos);
     CHECK(o.find("WRONG") == std::string::npos);
-    const size_t two = o.find("\r\n2 cores: two threads at once\r\n");
+    const size_t two = o.find("\r\n2 cores: two copies at once\r\n");
     REQUIRE(two != std::string::npos);
     const std::string t = o.substr(two);
     for (const char *k : {"int", "str"})
@@ -220,10 +220,10 @@ TEST(bench_two_cores)
         CHECK(row(t, std::string(k) + " ", r) && std::sscanf(r.c_str(), " %u %u.%u", &score, &whole, &part) == 3);
     }
     CHECK(total(t, "BENCH score"));
-    // Where each thread's work ran: one on CPU 0, the other on CPU 1, the whole line.
-    CHECK(t.find("\r\nThread 1 ran on CPU 0, thread 2 on CPU 1\r\n") != std::string::npos ||
-          t.find("\r\nThread 1 ran on CPU 1, thread 2 on CPU 0\r\n") != std::string::npos);
-    CHECK(t.find("Both threads ran on") == std::string::npos);
+    // Where each copy's work ran (copy 1 the main thread, copy 2 the second): one on CPU 0, the other on CPU 1.
+    CHECK(t.find("\r\nCopy 1 ran on CPU 0, copy 2 on CPU 1\r\n") != std::string::npos ||
+          t.find("\r\nCopy 1 ran on CPU 1, copy 2 on CPU 0\r\n") != std::string::npos);
+    CHECK(t.find("Both copies ran on") == std::string::npos);
 }
 
 int main()
