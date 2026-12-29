@@ -44,6 +44,13 @@ release in Gitea; the cards are on the assets site.
   `th_claim` and `th_count_down` for work shared out in parts; the C wrappers `th_wait` and `th_wake`; and
   `dbg_printf` under a lock of its own, so threads may call it. The Programmer's Guide has threads in chapters 2 to 4.
   Kernel build 115.
+- **OODOS is built with oocc 1.15.0** (oodos#264, step T4; tag `oocc-1.15.0`, from 6646b3ca6 after oocc 1.11.0):
+  C programs get C11's threads (`<threads.h>`) and a library threads may share, and the C library of oocc 1.12 to
+  1.15: `long long`, large `fread` and `fwrite` straight to the file system, stdio's error paths, and output to a full
+  file reported. The kernel, TERM.BIN, OOFS.BIN and OOBASIC are byte-identical; os.lib's, D-Flat's, the shell's, the
+  commands' and EDIT's own code is unchanged. Each program on the card is larger by oocc's library only: 104 bytes
+  (the thread hooks, a program that starts no thread links no lock) for most commands and the shell, up to 4,649 for
+  EDIT.APP and BASIC.APP.
 
 ## 2.16 (2026-12-27, tag `oodos-2.16`, build 111)
 
