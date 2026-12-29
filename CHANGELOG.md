@@ -3,6 +3,8 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
 ## 2.17 (2026-12-29, tag `oodos-2.17`, build 116)
 
 Threads in one program: up to eight, the main one counted, sharing its memory, files and console and running on either
