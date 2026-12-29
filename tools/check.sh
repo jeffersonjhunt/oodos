@@ -65,8 +65,9 @@
 #  14. (oodos issue 275) the gate's workflow on the fleet's runner is the sdlc gate scaffold's text, and it, the
 #      builder image's Dockerfile and the runbook name nothing private (tools/test_gate.py).
 #
-# Needs cc65 (ca65, ld65, ar65) for OODOS 1.x's programs in step 2, Python 3, git, and a C compiler and make to build
-# oocc for the kernel in step 2 and from step 7; steps 9 and 13 CMake and a C++17 compiler; step 9 cpmtools: Docker
+# Needs Python 3, git, and a C compiler and make to build oocc (tools/toolchain/oocc.sh), whose ca65, ld65 and ar65
+# assemble and link OODOS 1.x's programs and the kernel in steps 2, 3 and 13 (oodos issue 279: no stock cc65), and
+# whose tools steps 7 and 8 use; steps 9 and 13 CMake and a C++17 compiler; step 9 cpmtools: Docker
 # for oodos-cpmtools:dev, which build.sh cpmtools builds the first time, or, where OODOS_CPMTOOLS=here says so (the
 # builder image, tools/builder/Dockerfile, which has no Docker), the machine's own. Not here yet, as it needs the
 # emulator's sources (the ooe-6502 repository's since the split): make -C oodos check (its run6502 case).
@@ -158,13 +159,24 @@ ooap_pin() {
         python3 -I "$root/tools/ooap_names.py"
 }
 
+# (oodos issue 279) oocc at its pin, built first (once per machine: its cache) and given to every make as OOCC: OODOS
+# 1.x's programs are oocc's ca65, ld65 and ar65's (oodos/oocc.mk), as the kernel is.
+oocc_first() {
+    OOCC=$(sh "$root/tools/toolchain/oocc.sh") || return 1
+    export OOCC
+}
+
+sys_check() {
+    oocc_first && make -s -C "$root/oodos/sys" BUILD="$build/sys" check
+}
+
 programs() {
-    make -s -C "$root/oodos" BUILD="$build/oodos" all utils &&
+    oocc_first &&
+        make -s -C "$root/oodos" BUILD="$build/oodos" all utils &&
         make -s -C "$root/oodos/sys" BUILD="$build/sys" &&
         make -s -C "$root/oodos/ldr" BUILD="$build/ldr" &&
         make -s -C "$root/docs/examples" BUILD="$build/examples" &&
-        oocc=$(sh "$root/tools/toolchain/oocc.sh") &&             # (the kernel: oocc's ca65 and ld65)
-        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel" OOCC="$oocc"
+        make -s -C "$root/oodos2/kernel" BUILD="$build/kernel" OOCC="$OOCC"
 }
 
 # The other repositories, each at its pin (tools/toolchain/sibling.sh), but one the environment already names. oocc
@@ -185,12 +197,15 @@ siblings() {
             OOBASIC_REPO=$(sh "$root/tools/toolchain/sibling.sh" oobasic "$(pin OOBASIC_PIN)") || return 1
         export OOFS_REPO OOBASIC_REPO
     fi
+    # (oodos issue 277) the one input not at a pin: the environment's OOE_6502_BUILD, said so in the output
+    emu_from=" (the environment's OOE_6502_BUILD, not tools/toolchain/ooe-6502.pin's)"
     if [ -z "${OOE_6502_BUILD:-}" ] && { [ "$mode" = all ] || [ -n "$suites" ] || wants oo1-tests; }; then
+        emu_from=
         OOE_6502_BUILD=$(sh "$root/tools/toolchain/ooe.sh") || return 1
         export OOE_6502_BUILD
     fi
     echo "oocc: $OOCC_REPO; ooap: $OOAP_REPO; oofs: ${OOFS_REPO:-not needed}; oobasic: ${OOBASIC_REPO:-not needed};" \
-        "the emulator: ${OOE_6502_BUILD:-not needed}"
+        "the emulator: ${OOE_6502_BUILD:-not needed}${OOE_6502_BUILD:+$emu_from}"
 }
 step siblings siblings
 [ -z "$failed" ] || { echo "check: failed:$failed"; exit 1; }
@@ -199,7 +214,7 @@ step test-map python3 -I "$root/tools/test_map.py" check
 step gate python3 -I "$root/tools/test_gate.py"
 step oo1 manifest
 wants build && step build programs
-wants sys && step sys make -s -C "$root/oodos/sys" BUILD="$build/sys" check
+wants sys && step sys sys_check
 wants model && step model python3 -I "$root/oodos/test/test_model.py"
 step docs make -s -C "$root/docs" check
 wants docs-tests && step docs-tests make -s -C "$root/docs" check-tests
@@ -233,8 +248,10 @@ oo2_tests() {
 # The steps on the emulator, on OOE_6502_BUILD's build (the environment's, or the pin's: siblings, above).
 if [ "$mode" = all ] || [ -n "$suites" ]; then step oo2-tests oo2_tests; fi
 
-# (oodos issue 222) OODOS 1.x's tests on the emulator: OODOS.SYS and the examples built by cc65 into the build tree.
+# (oodos issue 222) OODOS 1.x's tests on the emulator: OODOS.SYS and the examples built by oocc's ca65 and ld65 (OOCC)
+# into the build tree.
 oo1_tests() {
+    oocc_first || return 1
     cmake -S "$root/test" -B "$build/oo1" -Dooe-6502_DIR="$OOE_6502_BUILD" >"$build/oo1-configure.log" 2>&1 ||
         { cat "$build/oo1-configure.log"; return 1; }
     grep -E "test API|OO-1 kit" "$build/oo1-configure.log"

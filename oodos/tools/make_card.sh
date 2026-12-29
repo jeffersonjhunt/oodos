@@ -4,7 +4,10 @@
 # emulator's tests read what Linux writes (hw/oodos.md, "Testing"). Needs
 # Docker; everything runs in a throwaway debian:bookworm, pinned by digest,
 # under faketime, so the same sources make the same card; it prints the
-# packages' versions it used. Writes test/sd/oodos.sparse, oodos's test card
+# packages' versions it used. The programs are assembled and linked by
+# oocc's ca65 and ld65 at test/oo2/CMakeLists.txt's OOCC_PIN (oodos issue
+# 279; oodos/oocc.mk), built from its source in the container; no stock
+# cc65. Writes test/sd/oodos.sparse, oodos's test card
 # (the rig's sd_images.h reads it), and the demo card beside it, demo.sparse:
 #
 #   oodos/tools/make_card.sh
@@ -100,7 +103,7 @@ while [ $# -gt 0 ]; do
 done
 # What the container copies in (below), and so what's on the cards: a commit
 # elsewhere in oodos/ (its tests, its README) leaves the stamp as it was.
-src="oodos/Makefile oodos/include oodos/sys oodos/ldr oodos/examples oodos/cfg oodos/tools
+src="oodos/Makefile oodos/oocc.mk oodos/include oodos/sys oodos/ldr oodos/examples oodos/cfg oodos/tools
      oodos/utils oodos/rsx oodos/lib oodos/ui oodos/uiprog oodos/demo oodos/card oodos/diskdefs oo1/backplane.inc
      oo1/oohw"
 # shellcheck disable=SC2086 # src is a list of paths
@@ -123,14 +126,30 @@ if [ ! -e "$gw/Makefile" ]; then
     mkdir -p "$gw"
     git -c safe.directory='*' -C "${OOBASIC_REPO:-$HOME/workspace/oobasic}" archive --format=tar "$oobasic" | tar xf - -C "$gw"
 fi
-docker run --rm -i -e DEMO_STAMP="$stamp" -v "$(hostpath "$root/oodos"):/o:ro" \
+# oocc at its pin, its source in build/ as GW-BASIC's is (from the forge, by
+# tools/toolchain/sibling.sh), built in the container: its ca65 and ld65 are
+# the programs' (and GW-BASIC's, which takes them from PATH).
+oocc=$(sed -n 's/^set(OOCC_PIN \([0-9a-f]*\))$/\1/p' "$root/test/oo2/CMakeLists.txt")
+[ -n "$oocc" ] || { echo "make_card: no OOCC_PIN in test/oo2/CMakeLists.txt" >&2; exit 1; }
+oc="$root/oodos/build/oocc-$oocc"
+if [ ! -e "$oc/Makefile" ]; then
+    ocrepo=${OOCC_REPO:-$(sh "$root/tools/toolchain/sibling.sh" oocc "$oocc")}
+    mkdir -p "$oc"
+    git -c safe.directory='*' -C "$ocrepo" archive --format=tar "$oocc" | tar xf - -C "$oc"
+fi
+docker run --rm -i -e DEMO_STAMP="$stamp" -e OOCC_PIN="$oocc" -v "$(hostpath "$root/oodos"):/o:ro" \
     -v "$(hostpath "$root/oo1"):/b:ro" -v "$(hostpath "$root/oo1/oohw"):/h:ro" \
-    -v "$(hostpath "$gw"):/gw:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
+    -v "$(hostpath "$gw"):/gw:ro" -v "$(hostpath "$oc"):/oc:ro" -v "$(hostpath "$out"):/out" "$image" sh -eu <<'INNER'
 apt-get -qq update >/dev/null
-apt-get -qq install -y dosfstools mtools fdisk cpmtools cc65 make python3 faketime >/dev/null
+apt-get -qq install -y dosfstools mtools fdisk cpmtools gcc libc6-dev make python3 faketime >/dev/null
 echo "debian $(cat /etc/debian_version); the packages:"
-dpkg-query -W -f '  ${Package} ${Version}\n' dosfstools mtools fdisk cpmtools cc65 make python3 faketime
+dpkg-query -W -f '  ${Package} ${Version}\n' dosfstools mtools fdisk cpmtools gcc libc6-dev make python3 faketime
 cd /tmp
+# oocc's tools, at its pin.
+cp -r /oc oocc
+make -s -C oocc -j"$(nproc)" bin >oocc.log 2>&1 || { tail -30 oocc.log; exit 1; }
+echo "oocc $OOCC_PIN: $(oocc/bin/ca65 --version 2>&1)"
+export OOCC=/tmp/oocc PATH=/tmp/oocc/bin:$PATH
 export MTOOLS_SKIP_CHECK=1 TZ=UTC
 # Every stamp, FAT and CP/M, is this moment.
 at() { faketime '2026-10-26 12:00:00' "$@"; }
@@ -184,7 +203,7 @@ PY
 # utilities, from their sources, in a copy laid out as the repo is (/o and /b
 # are read-only).
 mkdir -p src/oodos src/oo1/oohw
-cp -r /o/Makefile /o/include /o/sys /o/ldr /o/examples /o/cfg /o/tools /o/utils /o/rsx /o/lib /o/ui /o/uiprog /o/demo src/oodos/
+cp -r /o/Makefile /o/oocc.mk /o/include /o/sys /o/ldr /o/examples /o/cfg /o/tools /o/utils /o/rsx /o/lib /o/ui /o/uiprog /o/demo src/oodos/
 cp /b/backplane.inc src/oo1/
 cp /h/* src/oo1/oohw/
 rm -rf src/oodos/ldr/build src/oodos/sys/build src/oodos/build

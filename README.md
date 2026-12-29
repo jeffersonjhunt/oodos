@@ -42,8 +42,11 @@ names ([test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt)), the OO-1's at its ta
 
 ## Building
 
-Needs cc65 (ca65, ld65, ar65; 1.0 was built with ca65 V2.18) and Python 3. That is OODOS 1.x's build; OODOS 2.x's,
-the kernel among it, is oocc's ([below](#the-oo-2s-tests)).
+Needs oocc's ca65, ld65 and ar65, at `OOCC_PIN` ([tools/toolchain/oocc.sh](tools/toolchain/oocc.sh) builds them the
+first time, from the forge: a C compiler and make), and Python 3. OODOS 1.x's programs were built by the stock cc65
+until oodos issue 279 (1.0 by ca65 V2.18), and oocc's tools make the same bytes; OODOS 2.x's build, the kernel among
+it, is oocc's too ([below](#the-oo-2s-tests)). A C program for OODOS 1.x alone still needs a stock cc65
+([oodos/README.md](oodos/README.md#building-a-program)): no check builds one.
 
 ```sh
 make -C oodos all utils     # the utilities, the RSXs, OOLIB, OOUI and the examples, through the 65C816 rules gate
@@ -64,7 +67,7 @@ tools/check.sh              # a release: everything
 ```
 
 `changed` picks the steps and the OO-2 suites from the paths the branch changed; a path with no rule in
-[`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but cc65, oocc and Python, and fails if any fails: the builds above
+[`tools/test-map.txt`](tools/test-map.txt) fails it. The whole check runs the checks that need nothing but oocc and Python, and fails if any fails: the builds above
 and OODOS 2.x's kernel, `make -C oodos/sys check`, the BDOS model's own tests with its RAM card
 (`oodos/test/test_model.py`), the Guides' check (`make -C docs check`), `tools/clock_literals.py`, `oo2/` held to its
 MANIFEST, and the tools' own checks and tests (the test map, os.inc's names and layouts, the `.816` reader, the font

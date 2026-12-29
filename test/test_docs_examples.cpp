@@ -4,6 +4,8 @@
  * @copyright Copyright (c) 2024-2026 Jefferson J. Hunt (MIT)
  *
  * Each docs/examples/NAME.s is built as a .COM by docs/examples/Makefile
+ * (a NAME.c, a C program, is not: it needs a stock cc65, which the gate has
+ * not had since oodos issue 279, so it is not run here)
  * into the build tree. OODOS.SYS is booted from the test card
  * (oodos_rig.h's CcpRig), every example put on M: behind OODOS's back, and
  * each one run by typing M:NAME at the prompt. What it prints, from after
@@ -34,12 +36,13 @@ namespace
     const std::string SRC = std::getenv("DOCS_EXAMPLES_DIR") ? std::getenv("DOCS_EXAMPLES_DIR") : OODOS_DOCS_EXAMPLES_SRC;
     const std::string BUILD = std::getenv("DOCS_EXAMPLES_BUILD") ? std::getenv("DOCS_EXAMPLES_BUILD") : OODOS_DOCS_EXAMPLES_BUILD;
 
-    /// The examples: each NAME with a NAME.out in SRC, sorted.
+    /// The examples: each NAME with a NAME.out in SRC, sorted; but a C program's (a NAME.c in docs/examples).
     std::vector<std::string> examples()
     {
         std::vector<std::string> out;
         for (const auto &f : std::filesystem::directory_iterator(SRC))
-            if (f.path().extension() == ".out")
+            if (f.path().extension() == ".out" &&
+                !std::filesystem::exists(std::string(OODOS_DOCS_EXAMPLES_SRC) + "/" + f.path().stem().string() + ".c"))
                 out.push_back(f.path().stem().string());
         std::sort(out.begin(), out.end());
         return out;

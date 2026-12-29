@@ -7,10 +7,13 @@ forge: the files are read as text.
 What is held:
 - the workflow is the sdlc gate scaffold's text at the version its first line names. Only this project's own
   values may differ: the default command (twice, one text), the builder Dockerfile's path, the image's name,
-  this test's path. Each is held to what `gate init` takes for it. A step edited by hand fails here. The steps
+  this test's path, the image files (twice, one text), the gate job's time limit, and whether the gate job has
+  the Docker socket. Each is held to what `gate init` takes for it. A step edited by hand fails here. The steps
   themselves are the forge repository's, tested there;
-- the Dockerfile: its base by digest through one `ARG BASE=` line that the workflow's build reads, one FROM,
-  nothing copied or mounted in (the image's tag is the file's SHA-256, so nothing else may reach the image);
+- the Dockerfile: its base by digest through one `ARG BASE=` line that the workflow's build reads, one FROM;
+  nothing copied in or bind-mounted unless the workflow names image files (they are the build's whole context,
+  and the image's tag covers them), each of which is a file here and no link; no mount but those and the three data
+  secrets, which are never an ARG or an ENV;
 - nothing private is named in the workflow, the Dockerfile or the runbook beside it.
 
     python3 -I <this file>        as a script: prints each failure, exit 1 when there is one
@@ -26,21 +29,25 @@ import os
 import re
 import sys
 
-SCAFFOLD = 2
+SCAFFOLD = 3
 # the SHA-256 of the scaffold's workflow at that version, with this project's own values taken out again
-PINNED = "c4d546886c307b1d644cb0eacb7f68a6cd9c7ec2197cfd148c3bac4142b3127a"
+PINNED = "2ba5c5d8dbdb5be3001a3351e78e62dcf0f3ecd8ba3e563e0373ec96f940e414"
 
 # ---- this project's own: `gate init --check` does not read between these two lines ----
 # Dotted words the Dockerfile and the runbook say that are no host (a file, a library), and public URLs they may
 # name. A new dotted word or URL fails test_nothing_private until someone has looked at it and put it here.
 SAYABLE_HERE = {"oocc.sh", "ooe.sh", "build.sh", "sibling.sh", "check.sh", "fsck.cpm", "1.x", "cpmtools.dockerfile",
-                "cpmtools-fsck-stamps.patch", "c.utf-8", "safe.directory", "agents.md", "ooe-6502.pin"}
+                "cpmtools-fsck-stamps.patch", "c.utf-8", "safe.directory", "agents.md", "ooe-6502.pin", "oocc.mk"}
 URLS_HERE = ()
 # ---- end of this project's own ----
 
 WORKFLOW = os.path.join(".gitea", "workflows", "gate.yaml")
 VERSION_LINE = re.compile(r"# sdlc gate scaffold: (\d+)\n")
-TOKENS = {"command": "@@COMMAND@@", "dockerfile": "@@DOCKERFILE@@", "name": "@@NAME@@", "test": "@@TEST@@"}
+TOKENS = {"command": "@@COMMAND@@", "dockerfile": "@@DOCKERFILE@@", "name": "@@NAME@@", "test": "@@TEST@@",
+          "image_files": "@@IMAGE_FILES@@", "timeout": "@@TIMEOUT@@", "docker": "@@DOCKER@@"}
+TIMEOUT_DEFAULT, TIMEOUT_MOST = 90, 180        # minutes; the most is the runner's own limit for a job, 3 hours
+SOCKET = "      volumes:\n        - /var/run/docker.sock:/var/run/docker.sock\n"
+DATA_SECRETS = ("CI_DATA_KEY_ID", "CI_DATA_KEY", "GATE_DATA")
 
 # This project's own values, each by the places the scaffold writes it: (which, a pattern whose second group is
 # the value, how many times). Everything outside these places is the scaffold's text. The command's two places
@@ -52,12 +59,24 @@ COMMAND_SLOTS = (
 SLOTS = (
     ("test", r"(\A# sdlc gate scaffold: \d+\n# sdlc gate test: )([^\n]*)(\n)", 1),
     ("dockerfile", r"(tag=\$\(sha256sum src/)(\S+)( \| cut -c1-64\)\n)", 1),
-    ("dockerfile", r"(tag=\$\(sha256sum )(?!src/)(\S+)( \| cut -c1-64\)\n)", 1),
     ("dockerfile", r"(base=\$\(sed -n 's/\^ARG BASE=//p' )(\S+)(\)\n)", 1),
     ("dockerfile", r"( - < )(\S+)(\n)", 1),
     ("name", r"(/ci/)(\S+?)(-builder:)", 4),
     ("name", r"( ci/)(\S+?)(-builder:)", 3),
 )
+# The places only scaffolds 1 and 2 have, and those scaffold 3 added. An older workflow is read so that
+# `gate init --check` can print the line that moves it; what it has no place for is the default.
+SLOTS_BEFORE_3 = (
+    ("dockerfile", r"(tag=\$\(sha256sum )(?!src/)(\S+)( \| cut -c1-64\)\n)", 1),
+)
+SLOTS_FROM_3 = (
+    ("dockerfile", r'(docker build "\$@" -f )(\S+)( "\$cfg/context"\n)', 1),
+    ("image_files", r'(\n          IMAGE_FILES: ")([^"\n]*)("\n)', 2),
+    ("timeout", r"(This line is the gate job's time limit:\n    timeout-minutes: )([^\n]*)(\n)", 1),
+    ("docker", r"(Without\n      # the two lines the job has no socket\.\n)((?:" + re.escape(SOCKET) + r")?)(      # Labels on )", 1),
+)
+OLDER = {"image_files": "", "timeout": str(TIMEOUT_DEFAULT), "docker": ""}
+SAID = {"image_files": "image files", "timeout": "time limit", "docker": "Docker socket's lines"}
 
 
 # What `forge.py gate init` takes for each value. A value read back from the workflow is held to the same: a
@@ -89,30 +108,55 @@ def bad_name(text):
     return None
 
 
-BAD = {"dockerfile": bad_path, "test": bad_path, "name": bad_name}
+def bad_image_files(text):
+    """Why TEXT cannot be the image files as the workflow writes them (paths, sorted, one space between), or None."""
+    files = text.split(" ") if text else []
+    for f in files:
+        if bad_path(f):
+            return f"{f!r}: {bad_path(f)}"
+    if files != sorted(set(files)):
+        return "the image files are written sorted, each once, with one space between them"
+    return None
+
+
+def bad_timeout(text):
+    """Why TEXT cannot be the gate job's time limit in minutes, or None."""
+    if not re.fullmatch(r"[1-9][0-9]{0,2}", text) or int(text) > TIMEOUT_MOST:
+        return (f"the gate job's time limit is whole minutes, 1 to {TIMEOUT_MOST}: the runner stops any job at "
+                "3 hours, whatever the workflow says")
+    return None
+
+
+BAD = {"dockerfile": bad_path, "test": bad_path, "name": bad_name, "image_files": bad_image_files,
+       "timeout": bad_timeout}
 
 
 def taken_apart(text):
     """The workflow's TEXT as (this project's own values, the text with them taken out). The values: the command
-    as the file writes it (a quoted scalar), the Dockerfile's path, the image's name, the test's path.
+    as the file writes it (a quoted scalar), the Dockerfile's path, the image's name, the test's path, the image
+    files (paths with a space between, or ""), the gate job's minutes, and the Docker socket's two lines or "".
     ValueError when a place is missing, two places differ, or a value is one `gate init` would not write."""
+    older = (version(text) or SCAFFOLD) < 3
     found = {}
 
     def take(which, pattern, times, text):
         values = [m.group(2) for m in re.finditer(pattern, text)]
         if len(values) != times:
-            raise ValueError(f"the {which} is written {len(values)} times in a place where the scaffold writes it {times}")
+            raise ValueError(f"the {SAID.get(which, which)} is written {len(values)} times in a place where the "
+                             f"scaffold writes it {times}")
         found.setdefault(which, set()).update(values)
         return re.sub(pattern, lambda m: m.group(1) + TOKENS[which] + m.group(3), text)
 
     for pattern, times in COMMAND_SLOTS:
         text = take("command", pattern, times, text)
-    for which, pattern, times in SLOTS:
+    for which, pattern, times in SLOTS + (SLOTS_BEFORE_3 if older else SLOTS_FROM_3):
         text = take(which, pattern, times, text)
     for which, values in found.items():
         if len(values) != 1:
-            raise ValueError(f"the {which} is not one text everywhere: {sorted(values)}")
+            raise ValueError(f"the {SAID.get(which, which)} is not one text everywhere: {sorted(values)}")
     own = {which: values.pop() for which, values in found.items()}
+    if older:
+        own.update(OLDER)
     try:
         command = json.loads(own["command"])
         if not isinstance(command, str) or json.dumps(command, ensure_ascii=False) != own["command"]:
@@ -124,7 +168,8 @@ def taken_apart(text):
         raise ValueError(f"the command {command!r} is not one `gate init` would write: {why}")
     for which, bad in BAD.items():
         if bad(own[which]):
-            raise ValueError(f"the {which} {own[which]!r} is not one `gate init` would write: {bad(own[which])}")
+            raise ValueError(f"the {SAID.get(which, which)} {own[which]!r} is not one `gate init` would write: "
+                             f"{bad(own[which])}")
     return own, text
 
 
@@ -150,7 +195,7 @@ SAYABLE = {
     "needs.image.outputs.tag", "job.status", "urllib.error", "urllib.request", "os.environ", "sys.exit",
     "re.fullmatch", "json.dumps", "urllib.request.request", "urllib.request.urlopen", "urllib.error.httperror",
     "err.code", "r.status", "ran.group", "gate.project", "gate.branch", "gate.who", "gate.from", "gate.sha",
-    "gate.run", "gate.started", "snapshot.debian.org", "mirror-image.sh",
+    "gate.run", "gate.started", "snapshot.debian.org", "mirror-image.sh", "steps.tag.outputs.tag",
 }
 URLS = ("http://snapshot.debian.org/",)
 
@@ -181,6 +226,20 @@ def dotted_words(text):
     return set(re.findall(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+", text))
 
 
+def linked(top, paths):
+    """Those of PATHS (inside the folder TOP) that are a link or are under a folder that is one, each with the
+    part that is the link: `path (part)`. `forge.py gate init` asks this too."""
+    found = []
+    for path in paths:
+        parts = path.split("/")
+        for n in range(1, len(parts) + 1):
+            part = "/".join(parts[:n])
+            if os.path.islink(os.path.join(top, part)):
+                found.append(f"{path} ({part})")
+                break
+    return found
+
+
 def root():
     """The repository's root: the nearest folder above this file that holds the workflow."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -203,8 +262,9 @@ def test_the_workflow_is_the_scaffolds_text():
         "written together by `forge.py gate init`")
     assert hashlib.sha256(normalise(text).encode()).hexdigest() == PINNED, (
         f"the workflow is not the sdlc gate scaffold's text at version {SCAFFOLD}: something besides the default "
-        "command, the Dockerfile's path, the image's name and the test's path was changed by hand. The steps are the forge "
-        "repository's and are changed there first (`forge.py gate init --check` says the same)")
+        "command, the Dockerfile's path, the image's name, the test's path, the image files, the gate job's time "
+        "limit and the Docker socket's two lines was changed by hand. The steps are the forge repository's and are "
+        "changed there first (`forge.py gate init --check` says the same)")
 
 
 def test_this_projects_own_values_are_ones_gate_init_would_write():
@@ -213,7 +273,8 @@ def test_this_projects_own_values_are_ones_gate_init_would_write():
 
 
 def test_the_dockerfile_is_the_whole_image():
-    path = parameters(read(WORKFLOW))["dockerfile"]
+    own = parameters(read(WORKFLOW))
+    path, image_files = own["dockerfile"], own["image_files"].split()
     lines = [ln.strip() for ln in read(path).split("\n") if ln.strip() and not ln.strip().startswith("#")]
     base = re.findall(r"(?m)^ARG BASE=(.*)$", read(path))
     assert len(base) == 1 and re.fullmatch(r"[A-Za-z0-9._/-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}", base[0]), (
@@ -222,10 +283,34 @@ def test_the_dockerfile_is_the_whole_image():
     assert len([ln for ln in lines if re.match(r"ARG\s+BASE\b", ln)]) == 1, f"{path}: BASE is declared once"
     froms = [ln for ln in lines if ln.upper().startswith("FROM")]
     assert froms in (["FROM $BASE"], ["FROM ${BASE}"]), f"{path}: one FROM, the BASE argument: {froms}"
-    brought = [ln for ln in lines if re.match(r"(COPY|ADD)\b", ln, re.I) or "--mount" in ln]
-    assert not brought, (
-        f"{path}: the image's tag is this file's SHA-256 and it is built with no build context, so nothing is "
-        f"copied or mounted in: {brought}")
+    # the instructions, with their continued lines joined
+    whole = re.sub(r"\\\n", " ", "\n".join(ln for ln in read(path).split("\n") if not ln.strip().startswith("#")))
+    lines = [ln.strip() for ln in whole.split("\n") if ln.strip()]
+    mounts = [m for ln in lines for m in re.findall(r"--mount=(\S+)", ln)]
+    secret = [m for m in mounts if re.fullmatch(r"type=secret,id=(%s)(,[a-z]+(=[^,]+)?)*" % "|".join(DATA_SECRETS), m)]
+    bind = [m for m in mounts if re.match(r"type=bind\b", m) and "from=" not in m]
+    other = [m for m in mounts if m not in secret and m not in bind]
+    assert not other, (
+        f"{path}: a mount is `--mount=type=secret,id=<one of {', '.join(DATA_SECRETS)}>` or, with image files, "
+        f"`--mount=type=bind,...` of the build's context; nothing else is mounted into the build: {other}")
+    # from the build's context: a COPY that names no other image, an ADD of anything but a URL, a bind mount
+    brought = [ln for ln in lines if re.match(r"COPY\b(?!.*\s--from=)", ln, re.I)
+               or (re.match(r"ADD\b", ln, re.I) and not re.match(r"ADD(\s+--\S+)*\s+[a-z+]+://", ln, re.I))] + bind
+    assert image_files or not brought, (
+        f"{path}: the workflow names no image files, so the image's tag is this file's SHA-256 and it is built "
+        f"with no build context: nothing can be copied or bind-mounted in ({brought}). A file of the repository "
+        "the build reads is named with `gate init --image-file`: the tag then covers it")
+    links = linked(root(), image_files)
+    assert not links, (
+        f"an image file is a file of the repository itself, not a link and not under a folder that is one (a link "
+        f"can lead out of the checkout, and the workflow's image job refuses it): {links}")
+    missing = [f for f in image_files if not os.path.isfile(os.path.join(root(), f))]
+    assert not missing, f"the workflow's image files are not all files in this repository: {missing}"
+    assert path not in image_files, f"{path} is the Dockerfile: the tag covers it already, and it is no image file"
+    named = [ln for ln in lines if re.match(r"(ARG|ENV)\b", ln, re.I) and any(s in ln for s in DATA_SECRETS)]
+    assert not named, (
+        f"{path}: the data settings reach the build only as secrets (`RUN --mount=type=secret,id=...`), never as "
+        f"a build argument or in the image's environment: {named}")
 
 
 def test_nothing_private():
@@ -234,7 +319,8 @@ def test_nothing_private():
     path = own["dockerfile"]
     # this project's own values are sayable: the words of its command and paths, the image's name
     words = dotted_words(json.loads(own["command"])) | dotted_words(path) | {
-        own["name"], own["name"] + "-builder", os.path.basename(__file__)} | dotted_words(own["test"])
+        own["name"], own["name"] + "-builder", os.path.basename(__file__)} | dotted_words(own["test"]) \
+        | dotted_words(own["image_files"])
     files = {WORKFLOW: text, path: read(path)}
     runbook = os.path.join(os.path.dirname(path), "README.md")
     if os.path.isfile(os.path.join(root(), runbook)):

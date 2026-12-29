@@ -5,8 +5,8 @@
 #
 # WHAT OODOS'S GATE NEEDS, and which step needs it:
 #   make, gcc, libc6-dev             oocc at its pin, built from source (tools/toolchain/oocc.sh): the kernel, the
-#                                    programs, the quick step oo2; and fsck.cpm (below)
-#   cc65                             OODOS 1.x's programs (ca65, ld65, ar65 from PATH): the steps build, sys, oo1-tests
+#                                    programs, OODOS 1.x's too (its ca65, ld65 and ar65: oodos/oocc.mk; no stock
+#                                    cc65 since oodos issue 279), the quick step oo2; and fsck.cpm (below)
 #   g++, cmake                       the emulator's test API (tools/toolchain/ooe.sh: ooe-6502 at its pin) and the
 #                                    tests built against it (test/oo2, test/); oofs's host tools
 #   cpmtools, mtools                 the suite cpm, with no Docker (OODOS_CPMTOOLS, below): what
@@ -20,7 +20,7 @@
 # git's system-wide safe.directory: a job's clone is root's and the job is root, but a clone made by another user
 # must still be readable.
 #
-# WHAT A GATE IMAGE MUST CONTAIN, whatever else a project adds (the starter's list):
+# WHAT A GATE IMAGE MUST CONTAIN, whatever else the project adds:
 #   git and CA certificates          the checkout
 #   python3                          the mark on the commit (standard library only)
 #   sh, coreutils, and util-linux's  the gate step: `flock -w` is the wait in the host's lock's own queue.
@@ -28,13 +28,26 @@
 #                                    job still runs but waits by tries, which queued gate.sh runs can starve.
 # Then add what the gate's command needs (a compiler, an assembler, a test runner, a browser's libraries), in
 # the one RUN below, and say here what and why. THIS FILE IS WHERE A PROJECT'S TOOLS GO: nothing is added to the
-# fleet's gate tool, its image or a build host for one project's needs. No credential goes into this image or
-# its container, and no Docker: the gate job is given no socket.
+# fleet's gate tool, its image or a build host for one project's needs. Everything the gate needs is in this
+# image: a job gets nothing else but the repository.
+#
+# AN OUTSIDE DOWNLOAD IS PINNED AND MADE HERE, when the image is built, not in each run: a version, a commit or
+# a checksum that the RUN checks. No source is banned; an unpinned one is. (The gate's test asks someone to look
+# at each new URL or dotted name in this file: URLS_HERE and SAYABLE_HERE in it.)
 #
 # THE IMAGE'S TAG IS THIS FILE'S SHA-256, all 64 hex digits, and the workflow builds it from this file alone, on
 # docker's input, with no build context. So any change here, a comment too, makes a new tag and one build; and
-# this file has one FROM, and no COPY, ADD or mount (the gate's test holds that). If it ever must, the tag has to
-# cover what comes in.
+# this file has one FROM, and no COPY, no ADD of a file and no bind mount (the gate's test holds that). The tag
+# covers what comes in, so more comes in only in the two ways the workflow knows (the runbook has both):
+# - files of the repository (a lock file, a pin file): named with `gate init --image-file`, they are the build's
+#   whole context, and the tag covers each of them. Then COPY and a bind mount of the context are allowed;
+# - private data (never a secret: those stay in the sealed store): with the variable GATE_DATA set, the build is
+#   given it and a read-only key as BuildKit secrets, and a RUN here fetches the data, quietly:
+#   `RUN --mount=type=secret,id=CI_DATA_KEY_ID --mount=type=secret,id=CI_DATA_KEY --mount=type=secret,id=GATE_DATA ...`.
+#   The three are files under /run/secrets for that one RUN, are never an ARG or an ENV, and the RUN prints none of
+#   them. The tag covers GATE_DATA's text.
+# With `gate init --docker` the gate job has the build host's Docker socket: the docker command it then needs
+# is installed here.
 #
 # How far it is pinned:
 # - the base, by digest, through the build argument BASE. Its default is the public reference (Debian 13, trixie,
@@ -67,7 +80,7 @@ RUN rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list \
     && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
     && apt-get install -y --no-install-recommends \
         git ca-certificates python3 \
-        make gcc g++ libc6-dev cmake cc65 cpmtools mtools patch dpkg-dev \
+        make gcc g++ libc6-dev cmake cpmtools mtools patch dpkg-dev \
     && mkdir /tmp/src && cd /tmp/src && apt-get source -qq cpmtools \
     && mv cpmtools-*/ /usr/local/src/cpmtools && cd / && rm -rf /tmp/src \
     && apt-get purge -y dpkg-dev && apt-get autoremove -y \

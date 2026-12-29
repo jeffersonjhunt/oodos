@@ -1,6 +1,6 @@
 # DRIVER.COM, the model test's driver (hw/oodos.md, "The BDOS, phase 3";
-# ../modelscript.py has the script and result formats). Needs cc65 (ca65,
-# ld65) and python3.
+# ../modelscript.py has the script and result formats). Needs oocc's ca65
+# and ld65 (../../oocc.mk) and python3.
 #
 #   make            # build/driver.com
 #   make check      # the model's own tests (../test_model.py)
@@ -14,7 +14,9 @@ BUILD    ?= build
 PYTHON   = python3 -I
 AFLAGS   = -g -I ../../include
 
-LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
+include ../../oocc.mk
+
+LD65 = @echo ld65 $(1); $(LD65BIN) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
 all: $(BUILD)/driver.com
@@ -23,7 +25,7 @@ $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/driver.o: driver.s ../../include/oodos.inc ../../include/biosfn.inc | $(BUILD)
-	ca65 $(AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $< -o $@
 
 $(BUILD)/driver.com: $(BUILD)/driver.o ../../cfg/com.cfg ../../tools/rules.py
 	$(call LD65,-C ../../cfg/com.cfg $< -o $@.tmp -m $(BUILD)/driver.map -Ln $(BUILD)/driver.lbl,$@)

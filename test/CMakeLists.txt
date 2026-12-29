@@ -7,7 +7,8 @@
 #
 # The machine is the OO-1 1.0 kit (ooe-6502's oo1/1.0: backplane.machine and its ROM BIOS 0.26) in the source tree
 # the ooe-6502 build was made from, or OO1_KIT if given. The card is test/sd/oodos.sparse, OODOS's own test card.
-# OODOS.SYS (make -C oodos/sys) and the examples (make -C docs/examples) are built with cc65 into this build tree.
+# OODOS.SYS (make -C oodos/sys) and the examples (make -C docs/examples) are built with oocc's ca65 and ld65
+# (oodos/oocc.mk; OOCC, or tools/toolchain/oocc.sh) into this build tree. A C example (NAME.c) is not built or run.
 # tools/check.sh runs it all when OOE_6502_BUILD names such a build (its step oo1-tests).
 
 cmake_minimum_required(VERSION 3.18)

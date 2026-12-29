@@ -25,7 +25,9 @@ import sys
 def segsizes(obj):
     """{segment: size} from od65, or None if od65 failed."""
     try:
-        out = subprocess.run(['od65', '--dump-segsize', obj], capture_output=True, text=True, check=True).stdout
+        # od65: oocc's, by its full path, from the environment's OD65 (oodos/oocc.mk; oodos issue 279), or PATH's
+        out = subprocess.run([os.environ.get('OD65', 'od65'), '--dump-segsize', obj], capture_output=True, text=True,
+                             check=True).stdout
     except (OSError, subprocess.CalledProcessError) as e:
         print(f'libzp: od65 on {obj}: {e}', file=sys.stderr)
         return None

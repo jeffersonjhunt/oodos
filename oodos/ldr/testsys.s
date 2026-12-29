@@ -33,7 +33,9 @@
 ;
 ; then stops (STP), so a test can look.
 
-.setcpu "65C02"
+; W65C02: the 65C02 with WDC's STP, which oocc's ca65 takes only so (cc65 2.19's 65C02 had it; the
+; same bytes, oodos issue 279).
+.setcpu "W65C02"
 .include "backplane.inc"
 .include "system.inc"
 .import __S1_FILEOFFS__, __S2_FILEOFFS__, __S3_FILEOFFS__, __S4_FILEOFFS__

@@ -1,5 +1,5 @@
 # OODOS.SYS (hw/oodos.md, "The system, phase 2") and its test programs.
-# Needs cc65 (ca65, ld65) and python3.
+# Needs oocc's ca65 and ld65 (../oocc.mk) and python3.
 #
 #   make            # build/OODOS.SYS, and build/NAME.com for each of PROGRAMS
 #   make sizes      # each segment and how full its block is
@@ -37,7 +37,9 @@ PARTS = 0xF0000:$(BUILD)/oodos.bdos 0xF4000:$(BUILD)/oodos.bios \
         0x78000:$(BUILD)/oodos.disk2 0xE8000:$(BUILD)/oodos.media \
         0xEC800:$(BUILD)/oodos.ccp
 
-LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
+include ../oocc.mk
+
+LD65 = @echo ld65 $(1); $(LD65BIN) $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
 	[ -z "$$w" ] || echo "$$w" >&2; [ $$s = 0 ] && [ -z "$$w" ]
 
 INCS = sys.inc bdos.inc disk2.inc ../include/cmd.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../../oo1/backplane.inc
@@ -49,17 +51,17 @@ $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/%.o: %.s $(INCS) | $(BUILD)
-	ca65 $(AFLAGS) $< -o $@
+	$(CA65) $(AFLAGS) $< -o $@
 
 $(BUILD)/OODOS.SYS: $(SYSOBJS:%=$(BUILD)/%.o) sys.cfg mksys.py ../include/system.inc ../include/biosfn.inc
 	$(call LD65,-C sys.cfg $(SYSOBJS:%=$(BUILD)/%.o) -o $(BUILD)/oodos -m $(BUILD)/oodos.map -Ln $(BUILD)/oodos.lbl,$@)
 	$(PYTHON) mksys.py -o $@ --entry COLD0 --labels $(BUILD)/oodos.lbl $(PARTS)
 
 $(BUILD)/hello.p.o: ../examples/hello.s ../include/oodos.inc ../include/biosfn.inc | $(BUILD)
-	ca65 $(PFLAGS) $< -o $@
+	$(CA65) $(PFLAGS) $< -o $@
 
 $(BUILD)/%.p.o: test/%.s test/print.inc test/printzp.inc test/fs.inc test/fszp.inc test/trsx.inc ../include/oodos.inc ../include/biosfn.inc ../include/system.inc ../include/cmd.inc ../include/util.inc | $(BUILD)
-	ca65 $(PFLAGS) $< -o $@
+	$(CA65) $(PFLAGS) $< -o $@
 
 $(BUILD)/%.com: $(BUILD)/%.p.o ../cfg/com.cfg ../tools/rules.py
 	$(call LD65,-C ../cfg/com.cfg $< -o $@.tmp -m $(BUILD)/$*.map -Ln $(BUILD)/$*.lbl,$@)
