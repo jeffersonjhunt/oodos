@@ -5,6 +5,14 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **BENCH's two cores on threads** (oodos#264, step B1 of the oocs wiki's "OODOS threads and OOGS jobs"): with two
+  CPUs, each kernel's 2-core row is run by a second thread of the one BENCH (`TH_START`, `TH_WAIT`, `TH_WAKE`,
+  `TH_JOIN`), not by a second copy of BENCH sharing a page, so nothing of it can outlive its memory: Break ends both
+  threads at once, and the program's memory is freed only after both have stopped. Its lines say `threads` for
+  `copies` (`2 cores: two threads at once`, `Thread 1 ran on CPU 0, thread 2 on CPU 1`); BENCH's own `-W=` is gone.
+  The kernels, their answers, reference times and switches are BENCH 1.0's still: the second thread runs the same
+  kernels, compiled again with statics of their own (`cmds/benchk2.c`).
+
 ## 2.17 (2026-12-29, tag `oodos-2.17`, build 116)
 
 Threads in one program: up to eight, the main one counted, sharing its memory, files and console and running on either

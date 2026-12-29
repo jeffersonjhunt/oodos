@@ -384,7 +384,10 @@ of the OO-2 revision 5 as 100, and with two CPUs in two copies at once, with its
 its exit code (0, or 1 after a `WRONG` or an error). `-W=` is BENCH's own internal switch, by which its first copy
 starts its second: it is not part of the interface and may change with any BENCH. Its kernels, their answers and their reference
 times are BENCH's own, versioned with it (BENCH 1.0): a change to them is a new BENCH version, not a change to the
-shell. **What stays:** every other command, its forms and its output; no system call is added.
+shell. **What stays:** every other command, its forms and its output; no system call is added. (2.18, oodos#264,
+step B1 of the oocs wiki's "OODOS threads and OOGS jobs") BENCH's two cores run in two threads of the one program, not
+two copies: its 2-core lines say `threads` for `copies`, and `-W=` is gone. Its kernels, answers, reference times and
+switches are unchanged: BENCH 1.0 still.
 
 **The debug group, `$06`, interface 1, from 2.14** (an addition: oodos#169, the design the owner accepted on
 2026-12-19). A group 2.0 left reserved (version 0 before 2.14) now has three functions:

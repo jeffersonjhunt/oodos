@@ -439,9 +439,10 @@ oo2_c816(MODE "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/mode.c" -stac
 oo2_c816(DEBUG "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/debug.c" -stack ${SHELL_STACK})
 # (OODOS 2.14, oodos issue 179) VIEW, a picture shown as a sixel image.
 oo2_c816(VIEW ${CMD_FILES} "${CMDS_DIR}/view.c" -stack ${SHELL_STACK})
-# (OODOS 2.16, oodos issue 261) BENCH, the benchmark: its kernels in benchk.c.
+# (OODOS 2.16, oodos issue 261) BENCH, the benchmark: its kernels in benchk.c, and (2.18, oodos issue 264) again in
+# benchk2.c for its second thread.
 oo2_c816(BENCH "${CMDS_DIR}/cmd.h" "${CMDS_DIR}/cmd.c" "${CMDS_DIR}/benchk.h" "${CMDS_DIR}/benchk.c"
-         "${CMDS_DIR}/bench.c" -stack ${SHELL_STACK})
+         "${CMDS_DIR}/benchk2.c" "${CMDS_DIR}/bench.c" -stack ${SHELL_STACK})
 # (OODOS 2.17, oodos issue 269) PLAY, a sound file played on the sound card.
 oo2_c816(PLAY ${CMD_FILES} "${CMDS_DIR}/play.c" -stack ${SHELL_STACK})
 set(CMDS DIR COPY DELETE MOVE MKDIR HELP DATE MOUNT TYPE INFO SETTYPE KILL TREE ZIP UNZIP FONT FONTS CARDS MODE DEBUG
@@ -1072,7 +1073,7 @@ oo2_progtest(oo2_threads OODOS_OO2_KIT_16="${OO2_KIT_16}" OODOS_OO2_KIT_15="${OO
 
 # (OODOS 2.16, oodos issue 261) test_oo2_bench: BENCH on kit oo2/0.15 (OO2_KIT_15), its reference, from apcard.img (whose
 # commands are every card's): every kernel run and checked, an answer altered in memory WRONG, the OO-AP's rows with the
-# card and without it; and its two copies on kit oo2/0.16 (OO2_KIT_16) with CPU 1 on.
+# card and without it; and its two threads on kit oo2/0.16 (OO2_KIT_16) with CPU 1 on.
 oo2_progtest(oo2_bench OODOS_OO2_KIT_15="${OO2_KIT_15}" OODOS_OO2_KIT_16="${OO2_KIT_16}"
              OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img")
 
