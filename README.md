@@ -113,7 +113,9 @@ built by oocc
 
 (OODOS 2.18) Two suites, `oo2_syscard_layout` and `oo2_shell`, read the system card itself, as `make -C oodos2 card`
 makes it (`oo2_realcard`), and that card's sample MP3 is encoded by LAME: a desk running them, or making the card,
-needs `lame` (Debian's package; the gate's image, [tools/builder/Dockerfile](tools/builder/Dockerfile), has it).
+needs `lame` (Debian's package; the gate's image, [tools/builder/Dockerfile](tools/builder/Dockerfile), has it), and
+the card's build needs GNU make 4.3 or later (its music rule makes three files at once, a grouped target, `&:`; an
+older make, as macOS's 3.81, could run that rule twice under `-j`).
 
 OOBASIC comes likewise, at `OOBASIC_PIN`, with its IDE, and one quick suite (`oo2_basic`) runs both. The rest of their
 tests are oobasic's (`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's

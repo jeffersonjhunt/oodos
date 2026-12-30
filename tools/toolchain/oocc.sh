@@ -44,6 +44,11 @@
 set -eu
 # (oocc's own variables would send its tools to another oocc's headers, libraries and configurations)
 unset OOCC_HOME OOCC_INC OOCC_ASMINC OOCC_LIB OOCC_OBJ OOCC_CFG
+# (oodos issue 293) and what oocc's make and src/oodos-tools.sh take from the environment into the tools' bytes, which
+# the cache then keeps for every later build at the pin: BUILD_ID, the host tools' banner (src/Makefile), which
+# oodos-tools.sh copies into CC65.816's, CA65.816's and LD65.816's; PREFIX, the search paths built into the host
+# tools (its share/oocc/include and the rest, which would come before the tree's own headers)
+unset BUILD_ID PREFIX
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -170,7 +175,10 @@ fi
 if [ "$1" = systools ] && [ $# -eq 2 ]; then
     if [ ! -f "$dir/.systools" ]; then
         # (in the shared tree, which oocc's scripts write in: one build at a time, the others wait and find the stamp)
-        if ! flock "$dir/.systools.lock" sh -c '
+        # (oodos issue 293: ccopts, cfg and stack are oodos-tools.sh's own, read unset for CA65.816 and LD65.816, so
+        # one in the environment would change their bytes; and the order it packs and links the modules in is sort's,
+        # ls's and the shell's, which follow the locale's collation: C, the same on every machine)
+        if ! env -u ccopts -u cfg -u stack LC_ALL=C flock "$dir/.systools.lock" sh -c '
             [ -f "$1/.systools" ] && exit 0
             { make -C "$1" oodos-tools && make -C "$1" oodos-library; } > "$1/systools.log" 2>&1 &&
                 touch "$1/.systools"' sh "$dir"

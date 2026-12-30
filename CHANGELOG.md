@@ -18,7 +18,7 @@ release in Gitea; the cards are on the assets site.
   `PLAY` in `/Documents/Music`, our own, made for the card from its source in `oodos2/card/music/`: `SAMPLE.MOD`,
   `SAMPLE.SID` (the same song) and `SAMPLE.MP3` (the MOD played and encoded). `tools/mksyscard.py` makes
   `/Applications` on every card and takes `--app NAME=DIR` and `--folder TO=DIR`. Making the card at a desk now needs
-  LAME (`lame`), for the MP3.
+  LAME (`lame`), for the MP3, and GNU make 4.3 or later.
 - **BENCH checks that its two cores ran at once** (oodos#287, the follow-ups of pull request 286): each half of a 2-core
   row keeps when it started and ended, and a row whose halves didn't overlap says `not at once` in place of its score,
   isn't in the 2-core BENCH score, and gives exit code 1. Every other line is as it was. The second thread's copy of
