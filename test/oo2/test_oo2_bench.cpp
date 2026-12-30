@@ -201,9 +201,29 @@ TEST(bench_says_when_the_halves_did_not_overlap)
     const uint32_t rec = at_bench_start(m);
     const uint32_t mate = find_mark(m, rec, "BnchMate"); // bench.c's struct mate: the marker, then m0 and m1
     REQUIRE(mate != 0);
-    const auto cur = m.rig.label_long("k_cur");
+    // (oodos#289) The join on either CPU: BENCH's main thread joins on whichever CPU it is on then, and each CPU's
+    // PC_CUR is its own, CPU 0's at k_cur, CPU 1's in its private page at k_cpu1 (kernel.inc's PC_CUR, 2). A break
+    // watches one CPU, so the run goes an instruction at a time (Session::run_one(), of either core) and after each
+    // both CPUs are asked as break_at_long(cpu, ...) asks, with no limit: about to fetch at th_join_h, between
+    // instructions, running BENCH.
+    const auto cur = m.rig.label_long("k_cur"), cpu1 = m.rig.label_long("k_cpu1"),
+               join = m.rig.label_long("th_join_h");
     REQUIRE(cur.has_value());
-    REQUIRE(m.rig.break_at_long("th_join_h", ms(RUN_MS), [&](const Rig &) { return m.word(*cur) == (rec & 0xFFFF); }));
+    REQUIRE(cpu1.has_value());
+    REQUIRE(join.has_value());
+    const uint32_t curs[2] = {*cur, *cpu1 + 2};
+    auto joined = [&] {
+        for (unsigned c = 0; c < 2; ++c)
+            if ((c == 1 || m.rig.session().at_boundary(0)) &&
+                m.rig.break_at_long(c, *join, ms(0), [&](const Rig &) { return m.word(curs[c]) == (rec & 0xFFFF); }))
+                return true;
+        return false;
+    };
+    const uint64_t end = m.rig.cycles() + ms(RUN_MS).at(m.rig.cpu_hz());
+    while (m.rig.cycles() < end && !joined())
+        if (m.rig.session().run_one().why != ooe::emu::Session::Stop::Budget)
+            break;
+    REQUIRE(joined());
     uint32_t m1 = 0;
     for (unsigned i = 0; i < 4; ++i)
         m1 |= static_cast<uint32_t>(m.rig.peek_physical(mate + 12 + i)) << (8 * i);
