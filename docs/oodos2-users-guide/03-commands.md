@@ -147,9 +147,10 @@ the BENCH score is then over those alone. Break stops BENCH, both its copies at 
 (int, mem, sort, str, fix, float, frame)`; `BENCH: not enough memory` (it needs about 200 KB for its work, and its
 second copy as much again); `BENCH: 2 cores: not enough memory` (the second copy's memory, after the 1-core rows);
 `BENCH: its second copy: why` (the second copy of a 2-core run couldn't be started, or ended in error); a 2-core
-row's `not at once` (its two copies didn't overlap: no score for it, and it isn't in the 2-core BENCH score). Each of
-these, a `WRONG` and a `not at once` give exit code 1. A kernel on the OO-AP whose card is held by another
-program shows `not run: in use` in place of its score. `BENCH -AP` with no OO-AP says so and stops.
+row's `not at once` (its two copies didn't overlap: no score for it, and it isn't in the 2-core BENCH score; with no
+2-core row scored, there's no 2-core BENCH score line). Each of these, and a `WRONG`, gives exit code 1. A kernel on
+the OO-AP whose card is held by another program shows `not run: in use` in place of its score. `BENCH -AP` with no
+OO-AP says so and stops.
 
 #### Since
 
