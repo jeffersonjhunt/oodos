@@ -5,7 +5,7 @@ each into a fresh folder of its own, and compares the two images by sha256: equa
     python3 -I test/oo2/cardsum.py PYTHON MKSYSCARD ARG...      # ARG: mksyscard.py's, without OUT.IMG
 
 The first run has no SOURCE_DATE_EPOCH (the caller's taken out), as a card made by hand with `make -C oodos2 card`;
-the second has it set to mksyscard.py's own EPOCH, read from the script, as tools/gate.sh's runs have it. A card dated
+the second has it set to mksyscard.py's own EPOCH, read from the script, as the gate's runs have it. A card dated
 by the clock can't match: two runs a moment apart could fall in one of OOFS's two-second steps and match by chance,
 but not a run on the clock and one on a fixed date. Only the images' bytes are compared, never a date.
 """
