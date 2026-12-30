@@ -34,7 +34,7 @@ The card is FAT, as a PC formats it (tools/mkcard.py), holding:
 
 SYSTEM.OOF is made by oofs's own tools, as S7's volume was: mkfs.oofs (MKFS), then the oofs command (OOFS: cp, mkdir,
 settype, flags). (OODOS 2.14, oodos issue 104) Every date they write is one fixed time, so two cards from the same
-inputs are the same bytes: the environment's SOURCE_DATE_EPOCH when it is set (tools/gate.sh sets it), else EPOCH,
+inputs are the same bytes: the environment's SOURCE_DATE_EPOCH when it is set (the gate's workflow sets it), else EPOCH,
 2026-12-04 12:00:00 UTC, the date the cards' FAT files have (tools/mkcard.py); never the clock. The tools take it as
 SOURCE_DATE_EPOCH (oofs#8). A --command whose PATH is a folder goes in
 as a bundle (copied with all in it, flagged bundle); a file gets the type X816. The shell is X816 too; Startup and

@@ -28,7 +28,7 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
-  skill.min_version: 1.11.0
+  skill.min_version: 1.14.0
   setup.roles: coordinated
   setup.hub: oocs
   setup.model: none
@@ -292,19 +292,24 @@ The owner's rule: the testing effort is what limits how fast work moves, so size
   `--args` is what follows `sh tools/check.sh` in the job: the names of the `chosen:` line (a step, a suite
   without its `oo2_`, `core`, `all` for every suite; `none` when it chose none: the quick steps alone); with no
   `--args`, everything runs. A name that is no step or suite fails the run. The mark `gate` on the commit, with
-  the arguments in it, and the run's page are the record. A run can wait many minutes for the build host's lock
-  before it starts.
+  the arguments in it, and the run's page are the record. The job holds the build host's gate lock shared, beside
+  one other job (gate scaffold 4); it can wait many minutes before it starts, for a free runner or while a step has
+  the host quiet.
   - **Not run in a job,** and the run's output says so: working out what changed (a job's clone is one commit),
     and **oobasic's `make test-oo2` on this commit**, which a change to D-Flat, its port or the shell also owes
     (the oocs repository's `AGENTS.md`). That one is oobasic's own suites from oobasic's `main`, not a step of this
-    check: it is run from an oobasic checkout on the fleet's gate tool, as before.
+    check: push an oobasic branch whose `OODOS_PIN` names this commit and gate that branch on the runner (the
+    oocs repository's `AGENTS.md`).
   - **Every step of the check runs there,** the suite `cpm` too: a job has no Docker, so cpmtools is the image's
     own (`OODOS_CPMTOOLS=here`, [tools/toolchain/build.sh](tools/toolchain/build.sh)), where a desk runs it in a
     container.
   - **There is no fallback:** when the runner is out of reach, the owner is told, and the branch waits. A desk
     run of `tools/check.sh changed` (it needs Docker, for cpmtools) is a quick check, not the gate.
   - **What else stays off the runner:** the full check for a release (`tools/check.sh`, no names: it can run
-    there, and has not been measured there), and anything timed, which needs a quiet named host.
+    there, and has not been measured there), and anything timed by the host's clock, which asks for a quiet host
+    (`--cmd '<the measuring command>' --quiet-host`, or `/gate/gate-quiet` around the timed step:
+    [tools/builder/README.md](tools/builder/README.md#a-quiet-host-for-a-timed-step)). BENCH and every suite here
+    time by the emulated machine's own clock, not the host's, and need no quiet host.
 - **The other repositories come at pins, fetched from the forge** ([tools/toolchain/sibling.sh](tools/toolchain/sibling.sh):
   nothing is read from a checkout beside this one unless the environment names it): oocc, oofs and oobasic at
   `OOCC_PIN`, `OOFS_PIN` and `OOBASIC_PIN` in [test/oo2/CMakeLists.txt](test/oo2/CMakeLists.txt), ooap at
