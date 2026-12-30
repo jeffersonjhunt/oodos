@@ -116,8 +116,10 @@ oodos2/dflat/mkhelp.py           help dflat basic shell helpview
 oodos2/dflat/port/               dflat basic helpview com1
 oodos2/dflat/                    dflat basic helpview
 oodos2/edit/                     dflat helpview com1 sixel
-oodos2/Makefile                  @core
+oodos2/Makefile                  @core syscard_layout
 oodos2/card/logo.six             sixel
+oodos2/card/music/               syscard_layout
+oodos2/card/license.txt          syscard_layout
 oodos2/card/                     none
 oodos2/ooap.pin                  ooap
 oodos2/ooap/                     none
@@ -129,6 +131,7 @@ test/oo2/test_oo2_*.cpp          self
 test/oo2/check.h                 @all oo1-tests
 test/oo2/CMakeLists.txt          lines os-layout
 test/oo2/cardsum.py              cardsum
+test/oo2/syscard_layout.py       syscard_layout
 test/oo2/kernel_rig.h            lines
 test/oo2/fs_rig.h                fs cpm io
 test/oo2/host/undo_host.h        dflat
@@ -191,7 +194,7 @@ tools/test_help.py               help
 tools/os_layout.py               os-layout
 tools/mkcard.py                  @all
 tools/termstamp.py               build @all
-tools/mksyscard.py               @core run basic cardsum
+tools/mksyscard.py               @core run basic cardsum syscard_layout
 tools/toolchain/oocc.sh          @all os-layout
 tools/toolchain/sibling.sh       @all build os-layout oo1-tests
 tools/toolchain/ooe.sh           @all oo1-tests

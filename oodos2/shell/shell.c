@@ -7,8 +7,9 @@
  * prompt comes. A command is a built-in, or a program: (OOShell 22, OODOS 2.16) a name with no ':' or '/' is looked
  * for in the folders PATH names, in order, as NAME, NAME.816 or NAME.APP (a bundle); a path is taken as it is (or
  * with .816 or .APP). No folder is built into the search: the card's SYSTEM:/System/Environment sets
- * PATH=.;SYSTEM:/System/Commands. The program gets the rest of the line as its command line, and the shell says how
- * it ended unless it ended with exit code 0 (the kernel says nothing for a child: s7-loader.md).
+ * PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications (OODOS 2.18). The program gets the rest of the line as its
+ * command line, and the shell says how it ended unless it ended with exit code 0 (the kernel says nothing for a
+ * child: s7-loader.md).
  *
  * Tab completes the line's last word: tab.c (OODOS 2.2, hw/future/s-tab.md).
  *

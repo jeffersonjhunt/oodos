@@ -5,16 +5,27 @@
 #                  [CONSOLE_FONT=ooterm|ibmvga]
 #
 # OUT/oodos2.img: a FAT card image (tools/mkcard.py) with BOOT.BIN (the kernel), (2.11) TERM.BIN (the screen's terminal,
-# made by the kernel's link), OOFS.BIN and SYSTEM.OOF, an OOFS volume holding /System/SHELL.816, /System/Startup (STARTUP: card/startup.txt by default),
-# /System/Commands with the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR, DATE, TIME,
-# MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS, CARDS and the rest, from cmds/), /System/Help/OODOS.HLP (the system's help, from the User's Guide's chapters 1-4), OOBASIC (OOBASIC.816 and its licence, LICENSE.TXT), BASIC.APP
-# (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/) and EDIT.APP
-# (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE), /System/Fonts (fonts/card.txt's fonts as PSF2, each family
-# in its folder with its licence and ABOUT.TXT: fonts/README.md), (2.14, oodos issue 186) /System/LOGO.SIX (the OO-2
-# plate the shell draws at the boot, card/logo.six: the livery's, all rights reserved, TRADEMARKS.md), /Demos, the
-# BASIC programs to try, and /NOTICE.TXT
-# (card/notice.txt: third-party components under their own licences, the rest the repository's; the owner,
-# 2026-12-10); made by tools/mksyscard.py. CONSOLE_FONT, the font BOOT.BIN carries, goes down to kernel/Makefile
+# made by the kernel's link), OOFS.BIN and SYSTEM.OOF, an OOFS volume holding (its folders from OODOS 2.18, oodos
+# issue 291, the owner's layout of 2026-12-30):
+#   /NOTICE.TXT              card/notice.txt: third-party components under their own licences, the rest the
+#                            repository's (the owner, 2026-12-10)
+#   /System/                 SHELL.816, Startup (STARTUP: card/startup.txt by default), Environment (mksyscard.py's
+#                            default) and (2.14, oodos issue 186) LOGO.SIX, the OO-2 plate the shell draws at the boot
+#                            (card/logo.six: the livery's, all rights reserved, TRADEMARKS.md)
+#   /System/Commands/        the shell's commands that are programs (DIR, COPY, DELETE, MOVE, RENAME, MKDIR, DATE, TIME,
+#                            MOUNT, TYPE, INFO, SETTYPE, KILL, TREE, HELP, ZIP, UNZIP, FONT, FONTS, CARDS and the rest,
+#                            from cmds/), OOBASIC.816, and (2.18) oocc's CC65.816, CA65.816 and LD65.816
+#   /System/Fonts/           fonts/card.txt's fonts as PSF2, each family in its folder with its licence and ABOUT.TXT
+#                            (fonts/README.md)
+#   /System/Help/OODOS.HLP   the system's help, from the User's Guide's chapters 1-4
+#   /System/Library/         (2.18) oocc's headers, libraries and link configs, where its three tools look by default
+#   /Applications/           (2.18) EDIT.APP (FreeDOS Edit on D-Flat, a bundle, GPL v2: edit/NOTICE) and BASIC.APP
+#                            (OOBASIC's IDE, Basic, on D-Flat, a bundle with its help and licences, from oobasic's ide/;
+#                            and OOBASIC.TXT, OOBASIC's licence for a reader with only the card)
+#   /Documents/Demos/        the BASIC programs to try
+#   /Documents/Pictures/     PICTURE.SIX
+#   /Documents/Music/        (2.18) SAMPLE.MP3, SAMPLE.SID and SAMPLE.MOD, our own (card/music/)
+# made by tools/mksyscard.py. CONSOLE_FONT, the font BOOT.BIN carries, goes down to kernel/Makefile
 # (ooterm, OO Term 8x16, by default; ibmvga, the ROM's IBM VGA 8x16).
 # Write it to an SD card with any raw writer (dd on Linux), or give it to
 # the emulator's slot.
@@ -26,7 +37,8 @@
 # the pin the tests use (test/oo2/CMakeLists.txt's OOFS_PIN), taken from OOFS_REPO by git archive; OOBASIC
 # likewise, at OOBASIC_PIN from OOBASIC_REPO. EDIT.APP: oocc, by edit/Makefile (with dflat/'s), and python3. BASIC.APP
 # likewise, by OOBASIC's ide/Makefile on this tree's D-Flat and os.lib, with oocc at the pin (its Makefile asks
-# tools/toolchain/oocc.sh), and python3.
+# tools/toolchain/oocc.sh), and python3. (2.18) The music: python3, oocc's ca65 and ld65, and LAME (`lame`, Debian's
+# package), which a desk making the card needs installed.
 
 ROOT      := $(abspath ..)
 OUT       ?= build/card
@@ -128,9 +140,10 @@ $(O)/help/OODOS.HLP: $(wildcard $(UG2)/0[1-4]-*.md) $(ROOT)/tools/ug2help.py dfl
 	python3 -I $(ROOT)/tools/ug2help.py --book $(UG2) $(O)/help/OODOS.TXT
 	python3 -I dflat/mkhelp.py --book OODOS --start contents $(O)/help/OODOS.TXT $@
 
-# OOBASIC: the program, its licences' texts, and the BASIC programs for /Demos (not cpi.bas, three points on a circle: a
-# test, not a demo). LICENSE.TXT is for a reader with only the card: card/license.txt, then the notices of OOBASIC's
-# LICENSE. OOBASIC carries no font (it draws with the console's), so it has no font licence of its own.
+# OOBASIC: the program, its licences' texts, and the BASIC programs for /Documents/Demos (not cpi.bas, three points on a
+# circle: a test, not a demo). LICENSE.TXT is for a reader with only the card: card/license.txt, then the notices of
+# OOBASIC's LICENSE; (2.18, the owner, 2026-12-30) it goes in BASIC.APP as OOBASIC.TXT, beside the bundle's own
+# LICENSE.TXT. OOBASIC carries no font (it draws with the console's), so it has no font licence of its own.
 ifeq ($(OOBASIC_SRC),)
 $(BASIC)/Makefile:
 	@test -n "$(OOBASIC_PIN)" || { echo "no OOBASIC_PIN in test/oo2/CMakeLists.txt" >&2; exit 1; }
@@ -155,6 +168,34 @@ $(O)/basic-ide/BASIC.APP/COMMAND.816: $(BASIC)/Makefile FORCE
 $(O)/edit/EDIT.APP/COMMAND.816: FORCE
 	$(MAKE) -C edit OUT=$(O)/edit
 
+# (OODOS 2.18, oodos issue 291) /System/Commands's CC65.816, CA65.816 and LD65.816, oocc's OODOS tools at the pin, and
+# /System/Library, what they find there by default (their headers, libraries and link configs: oocc#276, oocc's
+# doc/oodos.md), both from tools/toolchain/oocc.sh systools.
+$(O)/systools/made: FORCE
+	sh $(ROOT)/tools/toolchain/oocc.sh systools $(O)/systools
+	@touch $@
+
+# (OODOS 2.18, oodos issue 291) /Documents/Music: our own sample music, made here from its source in card/music/ (its
+# copyright and the MIT License in each file): SAMPLE.MOD, by card/music/mkmusic.py, which writes the same song as
+# tune.inc for SAMPLE.SID's player (card/music/sample.s, assembled for the 6502 by oocc's ca65 and linked by its ld65
+# with card/music/sid.cfg) and plays the MOD into SAMPLE.WAV, which LAME encodes as SAMPLE.MP3 (64 kbit/s, mono,
+# with an ID3v2 tag of its title, author and licence, and no date). A desk making the card needs lame (Debian's
+# package; tools/builder/Dockerfile has it for the gate). The same sources make the same bytes.
+MUSIC := $(O)/music/SAMPLE.MP3 $(O)/music/SAMPLE.SID $(O)/music/SAMPLE.MOD
+LAME  ?= lame
+
+$(O)/music/SAMPLE.MOD $(O)/music/SAMPLE.WAV $(O)/music/tune.inc &: card/music/mkmusic.py
+	python3 -I card/music/mkmusic.py $(O)/music
+
+$(O)/music/SAMPLE.MP3: $(O)/music/SAMPLE.WAV
+	$(LAME) --quiet --nohist -m m -b 64 --id3v2-only --tt "OODOS 2.18 sample" --ta "Jefferson J. Hunt" \
+	    --tc "(c) 2026 Jefferson J. Hunt, MIT License" $< $@
+
+$(O)/music/SAMPLE.SID: card/music/sample.s card/music/sid.cfg $(O)/music/tune.inc
+	occ=$$(sh $(ROOT)/tools/toolchain/oocc.sh) && \
+	    $$occ/bin/ca65 --cpu 6502 --warnings-as-errors -I $(O)/music -o $(O)/music/sample.o card/music/sample.s && \
+	    $$occ/bin/ld65 --warnings-as-errors -C card/music/sid.cfg -o $@ $(O)/music/sample.o
+
 # /System/Fonts (hw/future/font-manager.md, section 3): a folder for each family, a PSF2 file for each cell size, the
 # family's licence and our ABOUT.TXT beside them (fonts/README.md), as fonts/card.txt lists them: tools/mkfonts.py
 # makes each font by tools/oo2font.py (OO Term's 8x16 from the very bytes BOOT.BIN may carry, VGA's from oo2's) and
@@ -171,21 +212,25 @@ $(FONTS): fonts/card.txt $(wildcard fonts/*/*) $(ROOT)/oo2/font/vga8x16.bin $(RO
 $(O)/oodos2.img: $(O)/mkfs.oofs $(O)/oofs $(O)/kernel/BOOT.BIN $(O)/oofsbin/OOFS.BIN $(O)/shell/SHELL.816 \
                  $(patsubst %,$(O)/cmds/%.816,$(CMDS)) $(O)/help/OODOS.HLP \
                  $(O)/oobasic/OOBASIC.816 $(O)/oobasic/LICENSE.TXT \
-                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 card/notice.txt card/picture.six card/logo.six $(FONTS) $(STARTUP)
+                 $(O)/basic-ide/BASIC.APP/COMMAND.816 $(O)/edit/EDIT.APP/COMMAND.816 $(O)/systools/made \
+                 $(MUSIC) card/notice.txt card/picture.six card/logo.six $(FONTS) $(STARTUP)
 	python3 -I $(ROOT)/tools/mksyscard.py --mkfs $(O)/mkfs.oofs --oofs $(O)/oofs --boot $(O)/kernel/BOOT.BIN \
 	    --term $(O)/kernel/TERM.BIN --oofsbin $(O)/oofsbin/OOFS.BIN --shell $(O)/shell/SHELL.816 --size $(SIZE) \
 	    $(foreach c,$(CMDS),--command $(c).816=$(O)/cmds/$(c).816) --command RENAME.816=$(O)/cmds/MOVE.816 \
 	    --command TIME.816=$(O)/cmds/DATE.816 \
-	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 --command BASIC.APP=$(O)/basic-ide/BASIC.APP \
-	    --command EDIT.APP=$(O)/edit/EDIT.APP \
-	    --text System/Commands/LICENSE.TXT=$(O)/oobasic/LICENSE.TXT \
+	    --command OOBASIC.816=$(O)/oobasic/OOBASIC.816 \
+	    $(foreach t,CC65 CA65 LD65,--command $(t).816=$(O)/systools/$(t).816) \
+	    --folder System/Library=$(O)/systools/Library \
+	    --app BASIC.APP=$(O)/basic-ide/BASIC.APP --app EDIT.APP=$(O)/edit/EDIT.APP \
+	    --text Applications/BASIC.APP/OOBASIC.TXT=$(O)/oobasic/LICENSE.TXT \
 	    --text NOTICE.TXT=card/notice.txt \
-	    --data PICTURE.SIX=card/picture.six \
+	    --data Documents/Pictures/PICTURE.SIX=card/picture.six \
+	    $(foreach m,$(MUSIC),--data Documents/Music/$(notdir $(m))=$(m)) \
 	    --data System/LOGO.SIX=card/logo.six \
 	    --data System/Help/OODOS.HLP=$(O)/help/OODOS.HLP \
 	    --fonts $(O)/fonts/System \
 	    $$(cd $(BASIC)/demos && for d in *.bas; do [ $$d = cpi.bas ] || \
-	        echo "--text Demos/$$(echo $$d | tr a-z A-Z)=$(BASIC)/demos/$$d"; done) \
+	        echo "--text Documents/Demos/$$(echo $$d | tr a-z A-Z)=$(BASIC)/demos/$$d"; done) \
 	    $(if $(STARTUP),--startup $(STARTUP)) --sysoof $(O)/SYSTEM.OOF $@
 	@echo "card: $@"
 

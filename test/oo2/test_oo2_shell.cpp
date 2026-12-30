@@ -31,6 +31,7 @@
 #include <regex>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace oodos_rig;
@@ -38,6 +39,7 @@ using namespace oodos_rig;
 namespace
 {
     const std::string DEFCARD = OODOS_DEFCARD, NOSYS = OODOS_NOSYS;
+    const std::string REALCARD = OODOS_REALCARD; // ((2.18, oodos#291) the card make -C oodos2 card makes, itself)
     const std::string ROOT = "SYSTEM:/> ";
     constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break: its NMI
     // (the shell 8) the editing keys' HID usages, Escape, Backspace and the modifiers
@@ -76,9 +78,11 @@ namespace
     /// The kit booted from a card to the shell's first prompt.
     struct Shell : Boot
     {
-        explicit Shell(const std::string &card = CARD) : Boot(make(card))
+        /// `first`: what COM1 says last before the first prompt ((2.18) the real card's, ROOT alone: with its plate,
+        /// LOGO.SIX, COM1's shell asks its far end about sixel first, and the prompt comes after the question).
+        explicit Shell(const std::string &card = CARD, const std::string &first = "\r\n" + ROOT) : Boot(make(card))
         {
-            REQUIRE(until("\r\n" + ROOT));
+            REQUIRE(until(first));
             // ((2.13, oodos#95) and the main screen's shell at its prompt: Startup, which mounts APPS, is its.)
             REQUIRE(screen_ready(*this));
         }
@@ -575,6 +579,36 @@ TEST(programs_and_bundles_run_by_name_from_the_commands_folder_and_the_current_o
     CHECK(has(o, "PLAIN: no such command or program\r\n"));
 }
 
+// (OODOS 2.18, oodos#291) The card make -C oodos2 card makes, itself (CMakeLists.txt's oo2_realcard): EDIT.APP and
+// BASIC.APP are in SYSTEM:/Applications, no longer in /System/Commands, and the default PATH, as the card's
+// Environment sets it, finds each by its name: WHICH says where, and each, typed at the main screen's shell, starts on
+// its second screen (ESC [ ? 1049 h), waits for a key, and ends by its key (EDIT Alt+F4, Basic Alt+X) back at the
+// prompt. Guards EDIT or BASIC not found by name once they left /System/Commands, through the default PATH (a string
+// in mksyscard.py), or put somewhere else by the card's rule.
+TEST(shell_runs_an_application_by_name)
+{
+    Shell m(REALCARD, ROOT);
+    CHECK(has(m.com1("SET PATH"), "\r\nPATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications\r\n"));
+    CHECK(has(m.com1("WHICH EDIT"), "\r\nSYSTEM:/Applications/EDIT.APP\r\n"));
+    CHECK(has(m.com1("WHICH BASIC"), "\r\nSYSTEM:/Applications/BASIC.APP\r\n"));
+    constexpr uint8_t F4 = 0x3D, X = 0x1B;
+    m.to_screen();
+    for (const auto &[name, key, title] :
+         {std::make_tuple("EDIT", F4, "Edit 1.0"), std::make_tuple("BASIC", X, "Basic 2.0")})
+    {
+        screen_mark(m);
+        REQUIRE(m.rig.type_usb(std::string(name) + "\r"));
+        REQUIRE(screen_until(m, "\x1b[?1049h", 60000));
+        REQUIRE(settle(m, 60000)); // (up, waiting for a key)
+        CHECK(has(m.rig.screen_text(), title));
+        REQUIRE(m.rig.usb_key(LEFT_ALT, true));
+        REQUIRE(m.rig.usb_key(key, true));
+        REQUIRE(m.rig.usb_key(key, false));
+        REQUIRE(m.rig.usb_key(LEFT_ALT, false));
+        REQUIRE(run_until(m, [&] { return line_and_prompt(m.scr, ROOT); }, 30000));
+    }
+}
+
 TEST(path_s_order_alone_decides_and_a_name_in_the_current_folder_runs_before_the_systems)
 {
     Shell m;
@@ -714,7 +748,7 @@ TEST(tab_completes_a_built_in_and_a_program_on_the_search_path)
     std::string o = m.enter();
     CHECK(o.rfind("DIR \r\n", 0) == 0);
     CHECK(m.on_screen("System/"));
-    CHECK(has(o, " bytes; 1 folder"));
+    CHECK(has(o, " bytes; 2 folders"));
     // A program in SYSTEM:/System/Commands, offered as the search finds it: ASM.816 as ASM.
     o = m.com1("AS\tx4");
     CHECK(has(o, "ASM x4\r\n"));
@@ -1511,7 +1545,7 @@ TEST(the_commands_that_are_programs_need_system_and_say_so_without_it)
         CHECK(has(o, std::string(c) + ": no such command or program (SYSTEM: isn't mounted)\r\n"));
     CHECK(has(o, "shell: SYSTEM.OOF mounted again as SYSTEM:\r\n"));
     o = m.com1("DIR");
-    CHECK(has(o, " bytes; 1 folder\r\n"));
+    CHECK(has(o, " bytes; 2 folders\r\n"));
 }
 
 // ---- (OOShell 12, OODOS 2.9: hw/future/font-manager.md, milestones 1 and 2) FONT: the fonts in /System/Fonts listed
@@ -2160,13 +2194,14 @@ TEST(set_past_env_max_says_the_environment_is_full_and_changes_nothing)
 
 // ---- (OOShell 22, OODOS 2.16, oodos#214) PATH alone finds programs; WHICH ------------------------------------------
 // The design: the oocs wiki's "oodos-path", the owner's decisions of 2026-12-22. Every card mksyscard.py makes sets
-// PATH=.;SYSTEM:/System/Commands in its /System/Environment; these change it with SET, and see what runs by WHICH and by
+// PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications in its /System/Environment ((OODOS 2.18, oodos#291) the
+// applications' folder added, which every card has); these change it with SET, and see what runs by WHICH and by
 // what a program says (ASM.816's copies say "asm: args", TWO.816's "two: args" and "two: cwd").
 
 TEST(the_cards_path_finds_names_as_before_which_says_what_runs_and_with_path_empty_only_a_path_runs)
 {
     Shell m;
-    CHECK(has(m.com1("SET PATH"), "\r\nPATH=.;SYSTEM:/System/Commands\r\n"));
+    CHECK(has(m.com1("SET PATH"), "\r\nPATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications\r\n"));
     // WHICH: a built-in; a volume's name alone; a program in full, its name as the volume keeps it; a bundle as the
     // bundle; none, as the shell says it; alone, PATH's entries, "." with the folder it names now.
     CHECK(has(m.com1("WHICH ECHO"), "\r\nECHO: built in\r\n"));
@@ -2174,7 +2209,8 @@ TEST(the_cards_path_finds_names_as_before_which_says_what_runs_and_with_path_emp
     CHECK(has(m.com1("WHICH TOOL"), "\r\nSYSTEM:/System/Commands/TOOL.APP\r\n"));
     CHECK(has(m.com1("WHICH APPS:"), "\r\nAPPS:: a change of volume\r\n")); // (as the shell takes "APPS:" alone)
     CHECK(has(m.com1("WHICH FROB"), "\r\nFROB: no such command or program\r\n"));
-    CHECK(said(m.com1("WHICH")) == std::vector<std::string>({". is SYSTEM:/", "SYSTEM:/System/Commands"}));
+    CHECK(said(m.com1("WHICH")) ==
+          std::vector<std::string>({". is SYSTEM:/", "SYSTEM:/System/Commands", "SYSTEM:/Applications"}));
     CHECK(has(m.com1("WHICH A B"), "WHICH: one name, or none\r\n"));
     // Redirected, as any built-in.
     std::string o = m.com1("WHICH DIR > W.TXT");
@@ -2186,11 +2222,11 @@ TEST(the_cards_path_finds_names_as_before_which_says_what_runs_and_with_path_emp
     CHECK(has(m.com1("DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
     CHECK(has(m.com1("WHICH DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
     CHECK(said(m.com1("WHICH")) == std::vector<std::string>({"PATH is empty"}));
-    CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 1 folder\r\n"));
+    CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 2 folders\r\n"));
     m.com1("SET PATH=;;");
     CHECK(has(m.com1("ASM"), "ASM: no such command or program (PATH is empty)\r\n"));
-    m.com1("SET PATH=.;SYSTEM:/System/Commands");
-    CHECK(has(m.com1("DIR"), " bytes; 1 folder\r\n"));
+    m.com1("SET PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications");
+    CHECK(has(m.com1("DIR"), " bytes; 2 folders\r\n"));
 }
 
 TEST(path_s_entries_are_looked_in_in_order_and_a_relative_one_is_read_from_the_current_folder_each_time)
@@ -2364,9 +2400,9 @@ TEST(a_card_with_no_environment_file_says_path_is_empty_and_set_path_puts_it_rig
     m.to_com1();
     // Only paths and the built-ins run, until SET PATH.
     CHECK(has(m.com1("DIR"), "DIR: no such command or program (PATH is empty)\r\n"));
-    CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 1 folder\r\n"));
-    m.com1("SET PATH=.;SYSTEM:/System/Commands");
-    CHECK(has(m.com1("DIR"), " bytes; 1 folder\r\n"));
+    CHECK(has(m.com1("SYSTEM:/System/Commands/DIR"), " bytes; 2 folders\r\n"));
+    m.com1("SET PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications");
+    CHECK(has(m.com1("DIR"), " bytes; 2 folders\r\n"));
 }
 
 TEST(a_program_found_by_a_relative_entry_has_its_full_path)

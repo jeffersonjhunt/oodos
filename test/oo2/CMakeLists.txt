@@ -1257,6 +1257,32 @@ add_custom_command(
 add_custom_target(oo2_basiccard ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
 add_dependencies(oo2_basiccard oo2_card oo2_oofsbin oo2_progs oo2_oobasic)
 add_dependencies(oo2_basiccard oo2_basicapp) # (BASIC.APP, made once: oodos issue 100)
+
+# (OODOS 2.18, oodos issue 291) The system card itself, as `make -C oodos2 card` makes it (oodos2/Makefile's rule, every
+# file's place written there by hand), into realcard/: its own build of each piece, with oofs, OOBASIC and oocc at this
+# rig's pins (OOFS_REPO, OOBASIC_REPO or OOBASIC_SRC, OOCC_REPO), and oocc's OODOS tools and Library
+# (tools/toolchain/oocc.sh systools). Its music needs lame (tools/builder/Dockerfile). Made each time it is asked for:
+# make decides what is out of date, and the card is written again. Two tests read it: oo2_syscard_layout
+# (syscard_layout.py: each file in its folder, by oofs's tool) and test_oo2_shell's shell_runs_an_application_by_name
+# (OODOS_REALCARD), which boots it.
+set(REALCARD_DIR "${CMAKE_CURRENT_BINARY_DIR}/realcard")
+if(OOBASIC_SRC)
+    set(REALCARD_BASIC "OOBASIC_SRC=${OOBASIC_SRC}")
+else()
+    set(REALCARD_BASIC "OOBASIC_REPO=${OOBASIC_REPO}")
+endif()
+add_custom_target(oo2_realcard
+    COMMAND ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS} "${OODOS_MAKE}" -s -C "${OODOS_ROOT}/oodos2" card
+            "OUT=${REALCARD_DIR}" "OOFS_REPO=${OOFS_REPO}" "${REALCARD_BASIC}"
+    BYPRODUCTS "${REALCARD_DIR}/oodos2.img" "${REALCARD_DIR}/SYSTEM.OOF"
+    COMMENT "the system card, as make -C oodos2 card makes it (oo2_syscard_layout's, test_oo2_shell's)"
+    VERBATIM)
+add_custom_target(test_oo2_syscard_layout)
+add_dependencies(test_oo2_syscard_layout oo2_realcard oofs.tool)
+add_test(NAME oo2_syscard_layout COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/syscard_layout.py"
+         $<TARGET_FILE:oofs.tool> "${REALCARD_DIR}/SYSTEM.OOF")
+add_dependencies(test_oo2_shell oo2_realcard)
+target_compile_definitions(test_oo2_shell PRIVATE OODOS_REALCARD="${REALCARD_DIR}/oodos2.img")
 # OOBASIC started, a program run, saved and loaded, and back to the shell; BASIC, the IDE, started, a program typed and
 # run by F5. The rest of their tests are oobasic's own (BASIC NAME opening a file among them).
 oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")
