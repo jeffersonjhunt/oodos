@@ -54,8 +54,11 @@ struct bk_ops {
 extern const struct bk_ops bk_soft;     /* the CPU's own, benchk.c's */
 
 /* The int kernel's program starts with this marker (in a SKIP), its first instruction a literal after it: BENCH's
- * test (test_oo2_bench's bench_catches_a_wrong_answer) finds the marker in memory and alters that literal. */
+ * tests (test_oo2_bench's bench_catches_a_wrong_answer and ..._in_the_second_copy) find the marker in memory and alter
+ * that literal. The second thread's copy (benchk2.c) has a marker of its own, so each test alters the copy it means
+ * whatever the order the two are linked in. */
 #define BK_INT_MARK     "BnchInt1"
+#define BK_INT_MARK2    "BnchInt2"
 
 /* mem's and frame's checks, every byte after each pass, are not part of the work timed: when bk_untimed is set (BENCH
  * sets it; the host tool doesn't), each kernel calls it with 1 before a check and 0 after it, for the caller to stop its

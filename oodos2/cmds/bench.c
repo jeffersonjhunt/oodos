@@ -277,15 +277,20 @@ static void untimed2(int on)            /* (untimed's, for the second thread's k
 }
 
 /* The two threads' meeting place, in this program's memory: the first writes k and go, the second ready and its
- * results. Each byte waited on is written by one thread and woken by it (TH_WAIT, TH_WAKE). */
+ * results. Each byte waited on is written by one thread and woken by it (TH_WAIT, TH_WAKE). It starts with a marker,
+ * and the first thread's start and end just after it, for BENCH's test (test_oo2_bench's
+ * bench_says_when_the_halves_did_not_overlap), which finds the marker in memory. */
 static struct mate {
+    char mark[8];                       /* "BnchMate" */
+    uint32_t m0, m1;                    /* the first: when its half started and ended (TM_MS) */
+    uint32_t t0, t1;                    /* the second: when its half started and ended */
     volatile uint8_t ready;             /* the second: started, waiting for go */
     volatile uint8_t go;                /* the first: start the kernel */
     uint8_t k;                          /* the first: the kernel */
     uint8_t seen;                       /* the second: the CPUs its work ran on, a bit each */
     uint8_t ok;                         /* the second: 1 if its answer was right */
     uint32_t ms;                        /* the second: its time */
-} mt;
+} mt = {{'B', 'n', 'c', 'h', 'M', 'a', 't', 'e'}};
 
 static void where2(void)
 {
@@ -317,7 +322,9 @@ static unsigned mate(void *arg)
     case K_FLOAT: sum = bk2_float(&bk2_soft); break;
     default: sum = bk2_frame(&mem2, &bk2_soft); break;
     }
-    mt.ms = tm_ms() - t0 - untimed2_ms;
+    mt.t1 = tm_ms();
+    mt.t0 = t0;
+    mt.ms = mt.t1 - t0 - untimed2_ms;
     where2();
     if (!mt.ms)
         mt.ms = 1;
@@ -326,6 +333,7 @@ static unsigned mate(void *arg)
 }
 
 static unsigned failed;                 /* the 2-core run couldn't be made: an error said */
+static unsigned apart;                  /* 2-core rows whose two halves didn't overlap: not at once */
 static uint8_t seen2;                   /* the CPUs the second threads' work ran on */
 static uint32_t mine2[NK], theirs2[NK]; /* each thread's time for a row in software, 0 if it didn't run (or WRONG) */
 
@@ -333,15 +341,17 @@ static uint32_t mine2[NK], theirs2[NK]; /* each thread's time for a row in softw
  * score (each thread's own, added: the work of both over their own times) and its scaling over one core's, or WRONG.
  * 0 if the second thread couldn't be had. The sum is the two's work at once only because the threads overlap: the
  * second is started and waiting before go, and two threads sharing one CPU each take the longer, the other's share in
- * its time, so they score about 100 together. Nothing here checks the overlap; it holds by how they are started. */
+ * its time, so they score about 100 together. That holds by how they are started, and is checked: each half's start
+ * and end are kept (TM_MS), and a row whose halves didn't overlap, one starting only after the other had ended, says
+ * "not at once" in place of its score, isn't in the 2-core BENCH score, and makes the exit code 1. */
 static int pair(unsigned k, int ap)
 {
     uint32_t one, mine, theirs, sc;
-    unsigned e, id, code, how, n;
+    unsigned e, e2, id, code, how, n;
     int ok;
 
     mt.ready = mt.go = mt.seen = mt.ok = 0;
-    mt.ms = 0;
+    mt.ms = mt.m0 = mt.m1 = mt.t0 = mt.t1 = 0;
     mt.k = (uint8_t)k;
     label(k, ap);
     if ((e = th_start(mate, 0, 0, &id)) != 0) {
@@ -354,10 +364,12 @@ static int pair(unsigned k, int ap)
         th_wait(&mt.ready, 0, TWF_BYTE, 0, &how);
     mt.go = 1;
     th_wake(&mt.go, 0, &n);
+    mt.m0 = tm_ms();
     ok = work(k, ap, &mine, &e);
-    if ((code = th_join(id, 0, &how)) != 0) {
+    mt.m1 = tm_ms();
+    if ((e2 = th_join(id, 0, &code)) != 0) {
         outnl();
-        say_err("BENCH", "its second copy", code);
+        say_err("BENCH", "its second copy", e2);
         failed = 1;
         return 0;
     }
@@ -373,6 +385,12 @@ static int pair(unsigned k, int ap)
         out("   WRONG");
         outnl();
         wrong2++;
+        return 1;
+    }
+    if ((int32_t)(mt.t0 - mt.m1) > 0 || (int32_t)(mt.m0 - mt.t1) > 0) { /* one half started after the other ended */
+        out("   not at once");
+        outnl();
+        apart++;
         return 1;
     }
     one = (ap ? ap_ms : soft_ms)[k];
@@ -398,7 +416,7 @@ static unsigned memory(struct bk_mem *m);
 static void two(int card)
 {
     unsigned e, k;
-    uint32_t s1, s2;
+    uint32_t s1, s2, one2[NK];
     int up = 1;
 
     if ((e = memory(&mem2)) != 0) {     /* (the second thread's, once: each row's second thread works in it) */
@@ -426,13 +444,16 @@ static void two(int card)
     if (!up)
         return;
     if (!only_ap && (want_k & ((1u << NK) - 1u))) {
-        outpad("BENCH score", 16);
+        s2 = over(mine2, 0, 1, 1) + over(theirs2, 0, 1, 1);
         if (wrong2) {
+            outpad("BENCH score", 16);
             out("    none: a kernel's answer was WRONG");
             outnl();
-        } else {
-            s2 = over(mine2, 0, 1, 1) + over(theirs2, 0, 1, 1);
-            s1 = wrong ? 0 : over(soft_ms, 0, 1, 1);
+        } else if (s2) {                /* (none if no row was scored: each was not at once) */
+            outpad("BENCH score", 16);
+            for (k = 0; k < NK; k++)    /* the 1-core total over the same rows: those scored here */
+                one2[k] = mine2[k] ? soft_ms[k] : 0;
+            s1 = wrong ? 0 : over(one2, 0, 1, 1);
             rjust((s2 + 50u) / 100u, 8);
             scaling(s2, s1);
             outnl();
@@ -596,5 +617,5 @@ int main(void)
     out(" s");
     outnl();
     oflush();
-    return wrong || wrong2 || failed ? 1 : 0;
+    return wrong || wrong2 || failed || apart ? 1 : 0;
 }

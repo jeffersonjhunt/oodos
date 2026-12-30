@@ -12,4 +12,5 @@
 #define bk_fix      bk2_fix
 #define bk_float    bk2_float
 #define bk_frame    bk2_frame
+#define BK_INT_COPY '2'                 /* its int program's marker: BK_INT_MARK2 */
 #include "benchk.c"

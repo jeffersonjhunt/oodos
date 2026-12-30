@@ -106,33 +106,56 @@ TEST(bench_runs_and_checks)
     CHECK(o.find("\r\nfloat, frame    no OO-AP\r\n") != std::string::npos);
 }
 
+namespace
+{
+    /// BENCH's own record, once the shell has started the `command` already typed; then its first TM_MS (main's,
+    /// before any kernel runs): there its program is loaded and no kernel has run yet.
+    uint32_t at_bench_start(Bench &m)
+    {
+        uint32_t rec = 0;
+        REQUIRE(run_until(m, [&] { return (rec = program(m, "BENCH")) != 0; }, 15000));
+        const auto cur = m.rig.label_long("k_cur");
+        REQUIRE(cur.has_value());
+        REQUIRE(m.rig.break_at_long("tm_getms", ms(15000),
+                                    [&](const Rig &) { return m.word(*cur) == (rec & 0xFFFF); }));
+        return rec;
+    }
+
+    /// Where `mark` is in BENCH's memory (its data bank, then its code bank), or 0.
+    uint32_t find_mark(Bench &m, uint32_t rec, const std::string &mark)
+    {
+        constexpr unsigned PR_ENTRY = 20, PR_DBR = 51; // kernel.inc's
+        uint32_t found = 0;
+        for (const uint8_t bank : {m.rig.peek_physical(rec + PR_DBR), m.rig.peek_physical(rec + PR_ENTRY + 2)})
+            for (uint32_t a = static_cast<uint32_t>(bank) << 16; !found && a < (static_cast<uint32_t>(bank) + 1) << 16;
+                 ++a)
+            {
+                size_t i = 0;
+                while (i < mark.size() && m.rig.peek_physical(a + i) == static_cast<uint8_t>(mark[i]))
+                    ++i;
+                if (i == mark.size())
+                    found = a;
+            }
+        return found;
+    }
+
+    /// The int kernel's copy marked `mark` gives a wrong answer: the marker, then the program's LIT (one byte) and its
+    /// value's low byte, one bit of it changed.
+    void break_int(Bench &m, uint32_t rec, const std::string &mark)
+    {
+        const uint32_t found = find_mark(m, rec, mark);
+        REQUIRE(found != 0);
+        const uint32_t lit = found + static_cast<uint32_t>(mark.size()) + 1;
+        m.rig.poke_physical(lit, m.rig.peek_physical(lit) ^ 0x01);
+    }
+} // namespace
+
 TEST(bench_catches_a_wrong_answer)
 {
     Bench m(false);
     command(m, "BENCH -K=int");
-    // BENCH's own record, once the shell has started it; then its first TM_MS (main's, before any kernel runs): there
-    // the int kernel's program is loaded and not yet run, and its first literal, just past the marker, is altered.
-    uint32_t rec = 0;
-    REQUIRE(run_until(m, [&] { return (rec = program(m, "BENCH")) != 0; }, 15000));
-    const auto cur = m.rig.label_long("k_cur");
-    REQUIRE(cur.has_value());
-    REQUIRE(m.rig.break_at_long("tm_getms", ms(15000), [&](const Rig &) { return m.word(*cur) == (rec & 0xFFFF); }));
-    constexpr unsigned PR_ENTRY = 20, PR_DBR = 51; // kernel.inc's
-    const std::string mark = "BnchInt1";            // benchk.h's BK_INT_MARK
-    uint32_t found = 0;
-    for (const uint8_t bank : {m.rig.peek_physical(rec + PR_DBR), m.rig.peek_physical(rec + PR_ENTRY + 2)})
-        for (uint32_t a = static_cast<uint32_t>(bank) << 16; !found && a < (static_cast<uint32_t>(bank) + 1) << 16; ++a)
-        {
-            size_t i = 0;
-            while (i < mark.size() && m.rig.peek_physical(a + i) == static_cast<uint8_t>(mark[i]))
-                ++i;
-            if (i == mark.size())
-                found = a;
-        }
-    REQUIRE(found != 0);
-    // The marker, then the program's LIT (one byte) and its value's low byte: one bit of it changed.
-    const uint32_t lit = found + static_cast<uint32_t>(mark.size()) + 1;
-    m.rig.poke_physical(lit, m.rig.peek_physical(lit) ^ 0x01);
+    // The first thread's copy of the int kernel (benchk.c's, its own marker), whatever the order the copies are linked.
+    break_int(m, at_bench_start(m), "BnchInt1"); // benchk.h's BK_INT_MARK
     REQUIRE(m.until(PROMPT, RUN_MS));
     std::printf("%s\n", m.out.c_str());
     std::string r;
@@ -143,6 +166,65 @@ TEST(bench_catches_a_wrong_answer)
     CHECK(r.find("none") != std::string::npos);
     CHECK(!total(m.out, "BENCH score"));
     // And its exit code says so, for a script: the shell's line for it.
+    CHECK(m.out.find("\r\nBENCH: exit code 1\r\n") != std::string::npos);
+}
+
+TEST(bench_catches_a_wrong_answer_in_the_second_copy)
+{
+    // (oodos#287) The second thread's own answer is checked: its copy of the int kernel (benchk2.c's, BnchInt2) alone
+    // made wrong, the 1-core row is scored and the 2-core row is WRONG, with no 2-core score.
+    Bench m(false, KIT_16, true);
+    command(m, "BENCH -K=int");
+    break_int(m, at_bench_start(m), "BnchInt2"); // benchk.h's BK_INT_MARK2
+    REQUIRE(m.until(PROMPT, RUN_MS));
+    std::printf("%s\n", m.out.c_str());
+    const size_t two = m.out.find("\r\n2 cores: two copies at once\r\n");
+    REQUIRE(two != std::string::npos);
+    const std::string one = m.out.substr(0, two), t = m.out.substr(two);
+    CHECK(scored(one, "int"));
+    CHECK(total(one, "BENCH score"));
+    std::string r;
+    REQUIRE(row(t, "int ", r));
+    CHECK(r.find("WRONG") != std::string::npos);
+    REQUIRE(row(t, "BENCH score", r));
+    CHECK(r.find("none: a kernel's answer was WRONG") != std::string::npos);
+    CHECK(m.out.find("\r\nBENCH: exit code 1\r\n") != std::string::npos);
+}
+
+TEST(bench_says_when_the_halves_did_not_overlap)
+{
+    // (oodos#287) A 2-core row whose two halves didn't run at once is said so, not scored. The rig makes it so: when
+    // BENCH's main thread joins the second (its own half done, its start and end kept), its start and end are moved a
+    // quarter of the clock's range past its end, as if it had started only after the second had ended.
+    Bench m(false, KIT_16, true);
+    command(m, "BENCH -K=int");
+    const uint32_t rec = at_bench_start(m);
+    const uint32_t mate = find_mark(m, rec, "BnchMate"); // bench.c's struct mate: the marker, then m0 and m1
+    REQUIRE(mate != 0);
+    const auto cur = m.rig.label_long("k_cur");
+    REQUIRE(cur.has_value());
+    REQUIRE(m.rig.break_at_long("th_join_h", ms(RUN_MS), [&](const Rig &) { return m.word(*cur) == (rec & 0xFFFF); }));
+    uint32_t m1 = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        m1 |= static_cast<uint32_t>(m.rig.peek_physical(mate + 12 + i)) << (8 * i);
+    const uint32_t late = m1 + 0x40000000u; // (BENCH compares by signed difference)
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        m.rig.poke_physical(mate + 8 + i, static_cast<uint8_t>(late >> (8 * i)));  // m0
+        m.rig.poke_physical(mate + 12 + i, static_cast<uint8_t>(late >> (8 * i))); // m1
+    }
+    REQUIRE(m.until(PROMPT, RUN_MS));
+    std::printf("%s\n", m.out.c_str());
+    const size_t two = m.out.find("\r\n2 cores: two copies at once\r\n");
+    REQUIRE(two != std::string::npos);
+    const std::string one = m.out.substr(0, two), t = m.out.substr(two);
+    CHECK(scored(one, "int"));
+    std::string r;
+    REQUIRE(row(t, "int ", r));
+    CHECK(r.find_first_not_of(' ') != std::string::npos && r.substr(r.find_first_not_of(' ')) == "not at once");
+    CHECK(t.find("WRONG") == std::string::npos);
+    CHECK(!row(t, "BENCH score", r)); // the row isn't in the 2-core total, and it was the only one
+    CHECK(t.find("\r\nCopy 1 ran on ") != std::string::npos);
     CHECK(m.out.find("\r\nBENCH: exit code 1\r\n") != std::string::npos);
 }
 
