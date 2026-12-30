@@ -77,7 +77,7 @@ that terminal's screen for when you come back to it, and the keys go to the term
 mode chosen on one ([`FONT`](03-commands.md#sh-font), [`MODE`](03-commands.md#sh-mode)) is every terminal's.
 
 **Pictures** (from OODOS 2.14): a terminal on the main screen shows sixel images, the pictures a terminal draws from
-text that tools such as `img2sixel` write. `TYPE PICTURE.SIX` shows one at the cursor, and the prompt comes back below
+text that tools such as `img2sixel` write. `TYPE /Documents/Pictures/PICTURE.SIX` shows one at the cursor, and the prompt comes back below
 it; [`VIEW`](03-commands.md#sh-view) does the same, and shows a BMP too. It scrolls with the text, text written over it
 clears it there, and `CLS` takes it away. Each terminal keeps its own while you look at another. On COM1, a picture is
 sent on only if the terminal there draws them (it says so when asked); otherwise it is left out, and the text around it
@@ -141,8 +141,8 @@ space, starts a comment: the rest of the line is ignored.
 **Tab** finishes the word the line ends with, from what is there to choose:
 
 - **the first word**, the command: the built-ins, the volumes' names, and the programs the shell would find in the
-  folders `PATH` names (from OODOS 2.16; on the card, the current folder and `SYSTEM:/System/Commands`:
-  [chapter 2](02-volumes-and-programs.md#path)), named as you may type them, without `.816` or `.APP` (type the
+  folders `PATH` names (from OODOS 2.16; on the card, the current folder, `SYSTEM:/System/Commands` and, from
+  2.18, `SYSTEM:/Applications`: [chapter 2](02-volumes-and-programs.md#path)), named as you may type them, without `.816` or `.APP` (type the
   dot and Tab offers the whole name);
 - **any later word**, a path: the volumes' names, and the files and folders in the current folder, or in the folder
   the word names so far (`SYSTEM:/System/`, `../`, `APPS:`).

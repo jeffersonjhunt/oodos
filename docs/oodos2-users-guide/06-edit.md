@@ -7,7 +7,8 @@ and where its source is. The port's design record is [hw/future/edit.md](https:/
 
 ## Starting and leaving it
 
-EDIT is a bundle, `EDIT.APP`, in `SYSTEM:/System/Commands`, so it runs by name from any folder:
+EDIT is a bundle, `EDIT.APP`, in `SYSTEM:/Applications` (from OODOS 2.18; `SYSTEM:/System/Commands` until then),
+which the card's `PATH` names, so it runs by name from any folder:
 
 ```
 SYSTEM:/> EDIT
@@ -191,7 +192,7 @@ sets another).
 bundle, and the font to `OPTIONS.TXT` beside it (a line `FONT=Spleen 8x16`, or `FONT=` for the console's), and EDIT
 reads them each time it starts. If the font saved has since been removed, or its file is spoilt, EDIT starts in the
 console's font. The bundle is the one EDIT was run from, however it was named and whatever the current folder
-(from OODOS 2.16): `SYSTEM:/System/Commands/EDIT.APP` for `EDIT` typed in a folder with no `EDIT.APP` of its own. A
+(from OODOS 2.16): `SYSTEM:/Applications/EDIT.APP` for `EDIT` typed in a folder with no `EDIT.APP` of its own. A
 copy of the bundle in a folder of your own therefore keeps settings of its own, whether it is run by name from that
 folder or by its path from anywhere.
 

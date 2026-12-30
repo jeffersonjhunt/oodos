@@ -352,7 +352,8 @@ so.)
 Added: the variable `PATH`, the folders the shell looks in for a program typed by name, in order, separated by `;`, each
 a path to a folder, a relative one read from the current folder when the shell looks
 ([the User's Guide, chapter 2](oodos2-users-guide/02-volumes-and-programs.md#path)); the card's
-`SYSTEM:/System/Environment` sets `PATH=.;SYSTEM:/System/Commands`; the built-in
+`SYSTEM:/System/Environment` sets `PATH=.;SYSTEM:/System/Commands` (from 2.18 with `;SYSTEM:/Applications` after
+it, below); the built-in
 [`WHICH`](oodos2-users-guide/03-commands.md#sh-which) (OOShell 22), which says what a name runs and lists `PATH`'s
 entries. A change to what 2.0 froze, the shell's search path (S8's choice 4, below), and to 2.8's rule that the commands
 that are programs are looked for in `SYSTEM:/System/Commands` first (the owner, 2026-12-12), chosen as an exception to
@@ -369,6 +370,19 @@ the built-ins run whatever `PATH` holds; the kernel doesn't search (`PROC_RUN` a
 given). Why: where programs are found is the user's to say, in one place, not a folder the shell knows; and the card's
 `PATH` keeps every card working as it did. 2.16 is the release that brought the Environment file, so no released card
 has one without `PATH`.
+
+**The card's folders, from 2.18** (the owner, 2026-12-30, oodos#291). **Added:** the card's default `PATH` gains a
+third entry, `PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications`; `SYSTEM:/Applications`, the applications'
+folder, on every card `tools/mksyscard.py` makes (its `--app NAME=DIR`); `/System/Library`, oocc's headers, libraries
+and link configs, and oocc's `CC65.816`, `CA65.816` and `LD65.816` in `/System/Commands`; `/Documents/Music`, sample
+music. **Changed** (the card's contents, by the owner's word): `EDIT.APP` and `BASIC.APP` move from `/System/Commands`
+to `/Applications`; OOBASIC's licence, `LICENSE.TXT` beside `OOBASIC.816`, goes into `BASIC.APP` as `OOBASIC.TXT`,
+beside the bundle's own `LICENSE.TXT`; the BASIC demos move from `/Demos` to `/Documents/Demos`, and `PICTURE.SIX`
+from the root to `/Documents/Pictures`. **What didn't:** `OOBASIC.816` and the commands stay in `/System/Commands`,
+`NOTICE.TXT` at the root; `EDIT` and `BASIC` still run by name from any folder, through the new entry; a program
+that finds its bundle by its own path (`PROC_PATH`, as EDIT and Basic do from 2.16) finds it where it is. A card made
+before 2.18 keeps its own Environment, and its `EDIT.APP` and `BASIC.APP` where they were, and works as it did. A
+script or BASIC program that names `/Demos` or `/System/Commands/EDIT.APP` by its path has to say the new one.
 
 **The shell's `PLAY`, from 2.17** (an addition: oodos#269, the owner, 2026-12-27: "yes file and start PLAY"). Added:
 [`PLAY`](oodos2-users-guide/03-commands.md#sh-play) (OOShell 24), a program in `SYSTEM:/System/Commands` that plays a
@@ -532,7 +546,8 @@ OOFS.BIN on the card: no file calls"; with no loader, no program runs, so groups
 card** any PC formats, holding in its root `BOOT.BIN` (the kernel the ROM loads), `OOFS.BIN` and `SYSTEM.OOF`, an
 OOFS volume in a file, mounted at boot as **`SYSTEM:`**; further OOFS (and CP/M) image files beside them are volumes
 for Startup or `MOUNT`. On `SYSTEM:`: `/System/SHELL.816`, the shell; `/System/Startup`, its first command line;
-`/System/Commands`, the system's commands, the second entry of the card's `PATH` (from 2.16). The names a user sees: volumes by name (`NAME:`, a single letter
+`/System/Commands`, the system's commands, the second entry of the card's `PATH` (from 2.16); (from 2.18)
+`/Applications`, the applications, its third. The names a user sees: volumes by name (`NAME:`, a single letter
 a name too, 1-31 characters), paths `VOLUME:/folder/name`, `folder/name` and `..`; programs as `.816` files or files
 of type `X816`; **bundles** as folders flagged `FSF_BUNDLE`, run by their `COMMAND.816`, found with `.APP` after the
 name. What the ROM does to reach `BOOT.BIN`, and the boot record it passes, are oo-2's (question 4).
@@ -556,7 +571,8 @@ calls changed, nor what the screen shows.
 `STATUS`, `TIME [hh:mm[:ss]]`, `TYPE path`, `VER`. A command's name in either case; a word with spaces in double
 quotes; `;` at a line's start or after a space a comment. The search (from 2.16): `PATH`'s entries in order,
 relative ones from the current folder; in each, as typed, with `.816`, with `.APP`; a name with `:` or `/` a path;
-with `PATH` empty, only paths. The card's Environment sets `PATH=.;SYSTEM:/System/Commands`. A program's
+with `PATH` empty, only paths. The card's Environment sets `PATH=.;SYSTEM:/System/Commands` (from 2.18,
+`PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications`). A program's
 command line: the rest of the line. **Startup's format:** one command a line as typed, `;` comments, blank lines
 ignored, CR, LF or both, 255 characters a line, the first 4095 bytes read, run once a boot. The line editor's keys
 (Backspace, ^U/^X, ^P/^N and the arrows over 8 lines, ^T, ^C, Return) and Break's. The prompt's form

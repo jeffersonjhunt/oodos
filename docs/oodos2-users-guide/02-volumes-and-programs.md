@@ -52,13 +52,15 @@ From OODOS 2.16 the shell looks for a program only in the folders the variable *
 card's `SYSTEM:/System/Environment` sets
 
 ```
-PATH=.;SYSTEM:/System/Commands
+PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications
 ```
 
 so the shell looks
 
 1. in the **current folder** (`.`), then
-2. in **`SYSTEM:/System/Commands`**,
+2. in **`SYSTEM:/System/Commands`**, the commands, then
+3. in **`SYSTEM:/Applications`**, the applications, `EDIT.APP` and `BASIC.APP` (from OODOS 2.18; until then they
+   were in `SYSTEM:/System/Commands`, and `PATH` had no third entry),
 
 and in each, as the name typed, then with `.816` added, then with `.APP` added; the first that is a program is run.
 `ASM` finds `ASM.816`; `TOOL` finds the bundle `TOOL.APP`, or a bundle named `TOOL`. A file is a program if its name
@@ -85,11 +87,11 @@ folder that can't be read, and one so long that a name won't fit after it in a p
 Write `PATH` with no spaces: a `;` after a space starts a comment, so `SET PATH=A:/BIN ;B:/BIN` sets only `A:/BIN`.
 Its order is the only order: with `.` first, a `DIR.816` in the current folder runs in place of the system's `DIR`,
 as any name does. To have the system's commands found first (and found a little sooner), put `.` after them:
-`SET PATH=SYSTEM:/System/Commands;.`.
+`SET PATH=SYSTEM:/System/Commands;SYSTEM:/Applications;.`.
 
 With **`PATH` empty** (not set, or with no entry that isn't empty) only a path runs: `DIR` says
 `DIR: no such command or program (PATH is empty)`, and `SYSTEM:/System/Commands/DIR` still runs. The built-ins
-work whatever `PATH` holds, so `SET PATH=.;SYSTEM:/System/Commands` at the prompt puts it right. (Until OODOS 2.14
+work whatever `PATH` holds, so `SET PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications` at the prompt puts it right. (Until OODOS 2.14
 the shell looked in the current folder and `SYSTEM:/System/Commands`, with no `PATH`, and from 2.8 looked for its
 own commands in `SYSTEM:/System/Commands` first.)
 
@@ -283,11 +285,12 @@ A line that is wrong is said, with its number, and the rest are read:
 or `line 4: too long`.
 
 A card made by OODOS 2.16's tools has the file, with comments and one line, the folders the shell looks in for a
-program ([Programs](#path)):
+program ([Programs](#path)); from 2.18, with the applications' folder after the commands':
 
 ```
-; Where the shell looks for a program typed by name, in order: the current folder, then the system's commands.
-PATH=.;SYSTEM:/System/Commands
+; Where the shell looks for a program typed by name, in order: the current folder, the system's commands, then
+; the applications.
+PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications
 ```
 
 A card without the file still starts, and each shell OODOS starts says so, before Startup:
