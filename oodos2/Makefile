@@ -180,7 +180,8 @@ $(O)/systools/made: FORCE
 # tune.inc for SAMPLE.SID's player (card/music/sample.s, assembled for the 6502 by oocc's ca65 and linked by its ld65
 # with card/music/sid.cfg) and plays the MOD into SAMPLE.WAV, which LAME encodes as SAMPLE.MP3 (64 kbit/s, mono,
 # with an ID3v2 tag of its title, author and licence, and no date). A desk making the card needs lame (Debian's
-# package; tools/builder/Dockerfile has it for the gate). The same sources make the same bytes.
+# package; tools/builder/Dockerfile has it for the gate). The same sources make the same bytes with the same LAME build:
+# the gate's is lame 3.100, Debian trixie's package at the image's snapshot.
 MUSIC := $(O)/music/SAMPLE.MP3 $(O)/music/SAMPLE.SID $(O)/music/SAMPLE.MOD
 LAME  ?= lame
 
