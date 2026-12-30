@@ -30,6 +30,11 @@
 #                                either is an error
 #   oocc.sh oobasic SRC OUT      OUT/OOBASIC.816 by OOBASIC's own Makefile, from SRC, its source, which is given this
 #                                oocc as OOCC (an OOBASIC from before oocc 1.0 takes no notice of it)
+#   oocc.sh systools OUT         (OODOS 2.18, oodos issue 291) the system card's compiler, assembler and linker as
+#                                OODOS programs, OUT/CC65.816, CA65.816 and LD65.816 (oocc's `make oodos-tools`), and
+#                                OUT/Library, what they find in SYSTEM:/System/Library (its `make oodos-library`;
+#                                oocc#276, oocc's doc/oodos.md). Built once per pin in the cache's tree, under a lock
+#                                (a stamp, .systools, when both pass), then copied: OUT is made again from nothing
 #
 # The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
 # repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
@@ -162,7 +167,30 @@ if [ "$1" = oobasic ] && [ $# -eq 3 ]; then
     exec make -s -C "$2" BUILD="$out" OOCC="$dir" "$out/OOBASIC.816"
 fi
 
+if [ "$1" = systools ] && [ $# -eq 2 ]; then
+    if [ ! -f "$dir/.systools" ]; then
+        # (in the shared tree, which oocc's scripts write in: one build at a time, the others wait and find the stamp)
+        if ! flock "$dir/.systools.lock" sh -c '
+            [ -f "$1/.systools" ] && exit 0
+            { make -C "$1" oodos-tools && make -C "$1" oodos-library; } > "$1/systools.log" 2>&1 &&
+                touch "$1/.systools"' sh "$dir"
+        then
+            tail -30 "$dir/systools.log" >&2
+            echo "oocc.sh: oocc $pin's OODOS tools didn't build (the log: $dir/systools.log)" >&2
+            exit 1
+        fi
+    fi
+    for f in CC65.816 CA65.816 LD65.816 Library/lib/oodos.lib; do
+        [ -f "$dir/oodos/$f" ] || { echo "oocc.sh: oocc $pin made no oodos/$f (oocc#276 or later is needed)" >&2; exit 1; }
+    done
+    rm -rf "$2"
+    mkdir -p "$2"
+    cp "$dir/oodos/CC65.816" "$dir/oodos/CA65.816" "$dir/oodos/LD65.816" "$2/"
+    cp -R "$dir/oodos/Library" "$2/Library"
+    exit 0
+fi
+
 echo "usage: oocc.sh | oocc.sh oofs OOFS OUT | oocc.sh oslib OUT |" \
      "oocc.sh prog816 OUT NAME SOURCE.c... [-far FAR.c...] [-stack BYTES] |" \
-     "oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...] | oocc.sh oobasic SRC OUT" >&2
+     "oocc.sh asm816 OUT.816 CFG SOURCE.s [CA65 OPTION...] | oocc.sh oobasic SRC OUT | oocc.sh systools OUT" >&2
 exit 2
