@@ -1,11 +1,12 @@
-OOBASIC, the program OOBASIC.816 in this folder, is an altered version of
-Microsoft GW-BASIC. It translates the source Microsoft released, GW-BASIC as
-of 1983, from the 8086 to the 65C816. It isn't the original, and Microsoft
-neither made it nor supports it.
+OOBASIC, the program SYSTEM:/System/Commands/OOBASIC.816, is an altered
+version of Microsoft GW-BASIC. It translates the source Microsoft released,
+GW-BASIC as of 1983, from the 8086 to the 65C816. It isn't the original, and
+Microsoft neither made it nor supports it. Basic, its IDE, is this bundle,
+SYSTEM:/Applications/BASIC.APP, whose own LICENSE.TXT is beside this file.
 
 Two licences apply to OOBASIC, both MIT, and both are below: Microsoft's, to
 what is derived from GW-BASIC, and the OOBASIC project's, to the rest of the
-program and to the BASIC programs in /Demos.
+program and to the BASIC programs in SYSTEM:/Documents/Demos.
 
 OOBASIC carries no font: it draws with OODOS's console font, the one in
 BOOT.BIN (from OODOS 2.8, OO Term: its licence is in /System/Fonts/OO Term).

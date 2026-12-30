@@ -111,6 +111,10 @@ built by oocc
 (default `~/workspace/oocc`, read by `git archive` only) into `~/.cache/oodos/oocc-<pin>` once per machine by
 `tools/toolchain/oocc.sh`; its tools are called by full path, never put on `PATH`.
 
+(OODOS 2.18) Two suites, `oo2_syscard_layout` and `oo2_shell`, read the system card itself, as `make -C oodos2 card`
+makes it (`oo2_realcard`), and that card's sample MP3 is encoded by LAME: a desk running them, or making the card,
+needs `lame` (Debian's package; the gate's image, [tools/builder/Dockerfile](tools/builder/Dockerfile), has it).
+
 OOBASIC comes likewise, at `OOBASIC_PIN`, with its IDE, and one quick suite (`oo2_basic`) runs both. The rest of their
 tests are oobasic's (`make test-oo2` there), on this rig: `-DOODOS_OUTSIDE=<a CMake file>` adds another repository's
 tests to this build, and `-DOOBASIC_SRC=<a working tree>` builds that instead of the pin.

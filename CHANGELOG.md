@@ -5,6 +5,20 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **The system card's folders** (oodos#291, the owner's layout of 2026-12-30), for 2.18: the card's `SYSTEM:` now has
+  `System`, `Applications` and `Documents` at its root, with `NOTICE.TXT`. **EDIT and Basic moved**: `EDIT.APP` and
+  `BASIC.APP` are in `SYSTEM:/Applications`, not `SYSTEM:/System/Commands`, and the card's `PATH` is
+  `.;SYSTEM:/System/Commands;SYSTEM:/Applications`, so `EDIT` and `BASIC` still run by name. **`/Demos` is now
+  `/Documents/Demos`**, and `PICTURE.SIX` is in `/Documents/Pictures`: a BASIC program or a script that names
+  `/Demos` needs the new path. OOBASIC's licence, `LICENSE.TXT` beside `OOBASIC.816`, is now `OOBASIC.TXT` in
+  `BASIC.APP`, beside the bundle's own `LICENSE.TXT`; `OOBASIC.816` stays in `/System/Commands`. **New on the card:**
+  oocc's compiler, assembler and linker, `CC65`, `CA65` and `LD65`, in `/System/Commands`, with their headers,
+  libraries and link configs in `/System/Library`, where they look by default, so a C program can be built on the
+  OO-2 itself in three steps (oocc's `doc/oodos.md`; oocc moves to its commit with oocc#276); and sample music for
+  `PLAY` in `/Documents/Music`, our own, made for the card from its source in `oodos2/card/music/`: `SAMPLE.MOD`,
+  `SAMPLE.SID` (the same song) and `SAMPLE.MP3` (the MOD played and encoded). `tools/mksyscard.py` makes
+  `/Applications` on every card and takes `--app NAME=DIR` and `--folder TO=DIR`. Making the card at a desk now needs
+  LAME (`lame`), for the MP3.
 - **BENCH checks that its two cores ran at once** (oodos#287, the follow-ups of pull request 286): each half of a 2-core
   row keeps when it started and ended, and a row whose halves didn't overlap says `not at once` in place of its score,
   isn't in the 2-core BENCH score, and gives exit code 1. Every other line is as it was. The second thread's copy of

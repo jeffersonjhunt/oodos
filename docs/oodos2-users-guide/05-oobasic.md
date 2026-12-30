@@ -6,8 +6,9 @@ BASIC 3.0): what that manual says, OOBASIC does, but for what this chapter lists
 appendix's page) is that manual's printed page.
 
 OOBASIC is an altered version of Microsoft's GW-BASIC, whose 1983 source Microsoft released under the MIT licence; it
-isn't the original, and Microsoft isn't responsible for it. `LICENSE.TXT`, beside it on the card, has its licences (from
-OODOS 2.8 it draws with the console's font and carries none). It came to OODOS 2.x in 2.3. Its source and tests
+isn't the original, and Microsoft isn't responsible for it. `SYSTEM:/Applications/BASIC.APP/OOBASIC.TXT` on the card
+has its licences (from OODOS 2.18; until then `LICENSE.TXT`, beside it in `SYSTEM:/System/Commands`; from OODOS 2.8
+it draws with the console's font and carries none). It came to OODOS 2.x in 2.3. Its source and tests
 are the oobasic repository's; the port's design record is [hw/future/gwbasic2.md](https://github.com/jeffersonjhunt/oodos/blob/8029a99b0b9814687c6a024a46f9597677a0aab5/hw/future/gwbasic2.md).
 
 ## Starting and leaving it
@@ -38,7 +39,7 @@ OOBASIC [name] [-F:n] [-S:n] [-C:n] [-M:n]
 ```
 
 - **name** is a program to load and run at once, as `RUN "name"` would; the heading isn't shown then. It may be a path
-  ([below](#files-and-folders)), as the shell's Tab completes one: `OOBASIC TUNE`, `OOBASIC /Demos/TUNE.BAS`,
+  ([below](#files-and-folders)), as the shell's Tab completes one: `OOBASIC TUNE`, `OOBASIC /Documents/Demos/TUNE.BAS`,
   `OOBASIC "My program.BAS"`. If it can't be loaded, OOBASIC says why and ends.
 - **The switches** follow, in any order. A `-` starts one if it begins a word and a letter and a `:` come after it,
   so a name may hold a `-` (`MY-GAME.BAS`); a `/` is always part of the name or its path.
@@ -83,9 +84,9 @@ path:
 
 ```
 LOAD "TUNE"
-LOAD "SYSTEM:/Demos/TUNE"
+LOAD "SYSTEM:/Documents/Demos/TUNE"
 SAVE "WORK:\Games\My first game"
-CHDIR "/Demos"
+CHDIR "/Documents/Demos"
 FILES "F*.BAS"
 ```
 
@@ -311,11 +312,12 @@ Cassette BASIC's statements (MOTOR, CAS1:) aren't there, as they aren't in Advan
 
 ## Programs to try
 
-They are on the card, in `SYSTEM:/Demos`. Run one from the shell, `OOBASIC /Demos/TUNE`, or go there first:
+They are on the card, in `SYSTEM:/Documents/Demos` (from OODOS 2.18; `SYSTEM:/Demos` until then). Run one from the
+shell, `OOBASIC /Documents/Demos/TUNE`, or go there first:
 
 ```
-SYSTEM:/> CD /Demos
-SYSTEM:/Demos> OOBASIC
+SYSTEM:/> CD /Documents/Demos
+SYSTEM:/Documents/Demos> OOBASIC
 ```
 
 then `FILES`, and `RUN "SUNSET13"`.

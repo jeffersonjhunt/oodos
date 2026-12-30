@@ -486,7 +486,8 @@ TEST(a_child_gets_a_copy_of_its_parent_s_environment_and_changes_only_its_own)
     CHECK(vars(o) == std::vector<std::string>({"envt: var X=1", "envt: var Path=b"}));
     // The shell's own, listed as a child of it gets it, unchanged: the card's PATH alone (a child's PATH set in it, or
     // anything else, would show).
-    CHECK(vars(at_prompt(m, "ENVT |list")) == std::vector<std::string>({"envt: var PATH=.;SYSTEM:/System/Commands"}));
+    CHECK(vars(at_prompt(m, "ENVT |list")) ==
+          std::vector<std::string>({"envt: var PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications"}));
     CHECK(m.none_held());
 }
 

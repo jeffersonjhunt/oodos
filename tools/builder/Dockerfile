@@ -11,6 +11,10 @@
 #                                    tests built against it (test/oo2, test/); oofs's host tools
 #   cpmtools, mtools                 the suite cpm, with no Docker (OODOS_CPMTOOLS, below): what
 #                                    tools/toolchain/cpmtools.Dockerfile's image holds at a desk
+#   lame                             (OODOS 2.18, oodos issue 291) the system card's sample MP3, encoded from the WAV
+#                                    its sample MOD is played into (oodos2/Makefile, oodos2/card/music): the card
+#                                    `make -C oodos2 card` makes, which test/oo2's oo2_realcard builds for the suites
+#                                    oo2_syscard_layout and oo2_shell
 #   patch, and cpmtools's source     fsck.cpm with oodos/test/cpmtools-fsck-stamps.patch: the package's source as
 #   in /usr/local/src/cpmtools       Debian has it, unpacked and not built. tools/toolchain/build.sh applies the
 #                                    repository's patch and builds it in the job, so the patch stays one file, in
@@ -80,7 +84,7 @@ RUN rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list \
     && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update \
     && apt-get install -y --no-install-recommends \
         git ca-certificates python3 \
-        make gcc g++ libc6-dev cmake cpmtools mtools patch dpkg-dev \
+        make gcc g++ libc6-dev cmake cpmtools mtools patch dpkg-dev lame \
     && mkdir /tmp/src && cd /tmp/src && apt-get source -qq cpmtools \
     && mv cpmtools-*/ /usr/local/src/cpmtools && cd / && rm -rf /tmp/src \
     && apt-get purge -y dpkg-dev && apt-get autoremove -y \

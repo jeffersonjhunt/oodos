@@ -2849,7 +2849,7 @@ X `$040F`. A/Y a pointer to a block (`os.inc`'s `PPB_`):
 Carry clear. The buffer holds the file the process was loaded from as a full path, `NAME:/a/b/PROG.816`, 0-ended; A
 its length, the 0 not counted. However the program was named when it was run (a bare name the shell found, a relative
 path, a path from another folder), the path is the same: the volume's and the folders' names as they are on the volume.
-A bundle's is its `COMMAND.816`'s (`SYSTEM:/System/Commands/EDIT.APP/COMMAND.816`), so a program's own files are
+A bundle's is its `COMMAND.816`'s (`SYSTEM:/Applications/EDIT.APP/COMMAND.816`), so a program's own files are
 always in its path's folder. If the file has been moved since, the path is where it is now. 512 bytes of buffer always
 hold it.
 

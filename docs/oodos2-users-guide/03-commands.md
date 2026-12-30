@@ -17,7 +17,7 @@ forms and output as when they were built in (HELP's grew: [`HELP`](#sh-help); `T
 from OODOS 2.9 `FONT`, from OODOS 2.10 `CARDS`, from OODOS 2.12 `MODE`, from OODOS 2.14 `DEBUG` and `VIEW`, and from
 OODOS 2.16 `BENCH`, and from OODOS 2.17 `PLAY`): the
 shell finds them as it finds any program, in the folders `PATH` names, which on the card are the current folder,
-then `SYSTEM:/System/Commands` ([chapter 2](02-volumes-and-programs.md#path)), so they need `SYSTEM:` (without
+then `SYSTEM:/System/Commands`, then (from OODOS 2.18) `SYSTEM:/Applications` ([chapter 2](02-volumes-and-programs.md#path)), so they need `SYSTEM:` (without
 it, the shell says `DIR: no such command or program (SYSTEM: isn't mounted)` until the card is back, which it mounts
 again by itself at the next prompt), they can run in the background with `&` at the line's end
 ([chapter 2](02-volumes-and-programs.md#jobs)), and Break ends one of them, not the shell. A built-in can't run in
@@ -852,8 +852,8 @@ HELP book/word [-T]
 The help is in **books**, each a `.HLP` file: the system's, `SYSTEM:/System/Help/OODOS.HLP`, made from this book's
 chapters 1-4 when the card is made, so the two never differ; any other `.HLP` in `SYSTEM:/System/Help`; and each
 bundle's own (`EDIT.APP/EDIT.HLP`, `BASIC.APP/BASIC.HLP`, the ones `F1` opens in EDIT and Basic), in the folders `PATH`
-names, in its order, where the shell finds programs (from OODOS 2.16; on the card, the current folder and
-`SYSTEM:/System/Commands`: [chapter 2](02-volumes-and-programs.md#path)). An entry written twice is read once, and so is
+names, in its order, where the shell finds programs (from OODOS 2.16; on the card, the current folder,
+`SYSTEM:/System/Commands` and, from 2.18, `SYSTEM:/Applications`, where `EDIT.APP` and `BASIC.APP` are: [chapter 2](02-volumes-and-programs.md#path)). An entry written twice is read once, and so is
 `.` when `PATH` also writes the current folder in full; one folder written two ways (`BIN` and `APPS:/BIN`) is read for
 each. HELP looks for them each time it runs.
 
@@ -1458,8 +1458,9 @@ a file. Variables set at the prompt last until the shell ends; for every shell f
 `SYSTEM:/System/Environment` ([chapter 2](02-volumes-and-programs.md#environment)).
 
 One variable is the shell's own: **`PATH`**, the folders it looks in for a program typed by name, in order, separated
-by `;` ([chapter 2](02-volumes-and-programs.md#path)). The card sets `PATH=.;SYSTEM:/System/Commands`. A change takes
-effect from the next command: `SET PATH=SYSTEM:/System/Commands;.` has the system's commands found before the current
+by `;` ([chapter 2](02-volumes-and-programs.md#path)). The card sets `PATH=.;SYSTEM:/System/Commands;SYSTEM:/Applications` (from
+OODOS 2.18; until then without `SYSTEM:/Applications`). A change takes effect from the next command:
+`SET PATH=SYSTEM:/System/Commands;SYSTEM:/Applications;.` has the system's commands found before the current
 folder's programs, and `SET PATH=` leaves only paths and the built-ins to run.
 
 #### Errors
@@ -1630,11 +1631,15 @@ OODOS 2.8
 ```
 SYSTEM:/> TREE
 SYSTEM:/
-+-- Demos/
++-- Applications/
+|   +-- BASIC.APP/
+|   \-- EDIT.APP/
++-- Documents/
+|   +-- Demos/
+|   +-- Music/
+|   \-- Pictures/
 \-- System/
     +-- Commands/
-    |   +-- BASIC.APP/
-    |   \-- EDIT.APP/
     +-- Fonts/
     |   +-- Cozette/
     |   +-- Fixed/
@@ -1643,7 +1648,19 @@ SYSTEM:/
     |   +-- Spleen/
     |   +-- Unifont/
     |   \-- VGA/
-    \-- Help/
+    +-- Help/
+    \-- Library/
+        +-- asminc/
+        +-- cfg/
+        +-- include/
+        |   +-- arpa/
+        |   +-- Foundation/
+        |   +-- objc/
+        |   +-- ooap/
+        |   +-- oocc/
+        |   +-- ooclib/
+        |   \-- sys/
+        \-- lib/
 SYSTEM:/> TREE APPS:/Notes -F
 APPS:/Notes/
 +-- A.TXT (211 bytes)
@@ -1845,7 +1862,7 @@ OODOS 2.14 (OOShell 20)
 #### Examples
 
 ```
-SYSTEM:/> VIEW PICTURE.SIX
+SYSTEM:/> VIEW /Documents/Pictures/PICTURE.SIX
 SYSTEM:/> VIEW WORK:/Photos/BOAT.BMP
 SYSTEM:/> VIEW WORK:/Photos/BOAT.BMP > WORK:/Photos/BOAT.SIX
 SYSTEM:/> VIEW NOTICE.TXT
