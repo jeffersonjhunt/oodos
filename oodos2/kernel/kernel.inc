@@ -147,6 +147,12 @@ MF_BANK         = $02                  ; the run starts on a bank boundary
 MF_PROG         = $04                  ; (S12f) the memory group's (MEM_ALLOC): only such a run is MEM_FREE's to free
 MF_SHARED       = $08                  ; (P2) shared, not one process's alone: mem_alloc sets it for the kernel's
                                        ;   (OWN_KERNEL), or when asked (hw/future/sched.md, section 8)
+MF_HELD         = $10                  ; (2.18, oodos issue 303) freed while a DMA transfer names it (mem_pin): held
+                                       ;   back, no one's to use or free again, until the transfer ends (mem_unpin)
+; (2.18, oodos issue 303) mem_pin's slots, one a DMA channel that moves a program's memory: X's offset
+MP_AP           = 0                    ; the OO-AP's (channel 4: ooap.s's ap_dma)
+MP_VID          = 2                    ; the video card's (channel 1: video.s's VID_WRITE and VID_READ)
+MP_SLOTS        = 2
 ; The bank 0 pool's pages: $0000-$F7FF, the system area above it.
 B0_PAGES        = $F8
 ; The page allocator's runs: a table sorted by start, RUN_SIZE bytes a run.
@@ -871,6 +877,7 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global mem_init, mem_alloc, mem_take, mem_free, mem_free_owner, mem_avail
 .global mem_alloc_in, mem_free_prog, mem_largest, mem_held, mh_pages, mh_blocks, mh_bpages    ; (S12f) mem.s
 .global mem_mine                                                                         ; (2.14) mem.s
+.global mem_pin, mem_unpin                                                               ; (2.18) mem.s
 .global g_mem                                                                ; (S12f) memgrp.s: group $02
 .global b0_alloc, b0_alloc_priv, b0_free, b0_free_owner, b0_avail, k_owner_free
 .global m_pages, m_used, m_n, m_runs, b0_own, b0_len, b0_used, b0_shr
@@ -922,7 +929,7 @@ K_C1WAIT        = 5                    ; (review R259-1) CPU 0's ticks CPU 1 has
 ; (S12a) the device groups: dev.s's shared code, input.s's, time.s's and serial.s's
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .global ap_call, ap_end                                                  ; (2.14, oodos issue 13) ooap.s: group $15
-.global w_apend, ap_lk, ap_dmw, ap_fll, ap_flf, ap_mml, ap_msr, ap_gvu    ; (2.18, oodos issue 272) oscall.s's, for it
+.global w_apend, ap_lk, ap_dmw, ap_fll, ap_flf, ap_mml, ap_msr, ap_gvu, ap_mpn    ; (2.18, oodos issue 272) oscall.s's, for it
 .globalzp dv_p, dv_q
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
 .global kb_event, con_clear                                              ; (2.8) kbd.s, console.s

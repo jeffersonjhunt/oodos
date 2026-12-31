@@ -5,6 +5,13 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A buffer freed under DMA is held back** (oodos#303, the review of pull request 302), for 2.18: memory another
+  thread of the program frees (`MEM_FREE`, or a thread's stack at its end) while `AP_WRITE`, `AP_READ`,
+  `AP_UCLOAD`, `VID_WRITE` or `VID_READ` still moves it by DMA is now freed when that call ends, not at once, so its
+  pages can't go to another program while the transfer still writes them. `VID_READ` had the gap since 2.14. Group
+  `$15`'s memory check also refuses a length of 16 MB or more, whose end could wrap past 32 bits and skip the check;
+  a program's end checks the OO-AP's lock is dropped, as it does the other cards'; and `AP_JOB`'s entry says how long
+  a batch's results are kept for a poll.
 - **The OO-AP's jobs and direct mode** (oodos#272, the oocs wiki's OO-AP design pass, section 4), for 2.18: group
   `$15`'s interface 2, `AP_ALLOC` to `AP_DIRECT` (`$1503`-`$150D`), for the program holding the card. Vector memory
   by handles (`AP_ALLOC`, `AP_FREE`), moved by DMA on channel 4 (`AP_WRITE`, `AP_READ`) or straight from an open

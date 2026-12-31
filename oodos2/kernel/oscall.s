@@ -990,7 +990,8 @@ w_ap:
         tay
         lda     3,s
         jsl     ap_call
-        rts
+        ldy     #MP_AP                 ; (2.18, oodos issue 303) the caller's memory the call named (ooap.s's ap_mem)
+        jmp     mem_unpin              ;   no longer: a free held back for it done (A, X and carry kept)
 
 ; w_apend: (2.18) dev.s's dev_end's OO-AP: ooap.s's ap_end (A 8 bits the ID of a program that has ended) under the
 ; OO-AP's lock, taken uninterruptibly (k_sltake), as the video card's is at a program's end. A, X and Y changed.
@@ -1013,8 +1014,8 @@ w_apend:
         rts
 
 ; (2.18) the bank-1 routines ooap.s calls from bank 2, by JSL, each as the routine itself is (its widths, its
-; registers in and out): dp.s's dm_wait, fload.s's fl_length and fl_feed, mem.s's mem_mine, time.s's k_ms_read and
-; sched.s's k_giveup.
+; registers in and out): dp.s's dm_wait, fload.s's fl_length and fl_feed, mem.s's mem_mine (and, oodos issue 303,
+; mem_pin), time.s's k_ms_read and sched.s's k_giveup.
 ap_dmw: jsr     dm_wait
         rtl
 ap_fll: jsr     fl_length
@@ -1022,6 +1023,8 @@ ap_fll: jsr     fl_length
 ap_flf: jsr     fl_feed
         rtl
 ap_mml: jsr     mem_mine
+        rtl
+ap_mpn: jsr     mem_pin                ; (oodos issue 303)
         rtl
 ap_msr: jsr     k_ms_read
         rtl
@@ -1286,6 +1289,8 @@ prog_end:
         cmp     vd_lk
         beq     @slock
         cmp     sn_lk
+        beq     @slock
+        cmp     ap_lk                  ; ((2.18, oodos issue 303) the OO-AP's)
         beq     @slock
         cmp     fl_own
         bne     :+

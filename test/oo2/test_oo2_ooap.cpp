@@ -61,7 +61,9 @@ namespace
         DIRECT,
         RING_TIME,
         DIRECT_TIME,
-        CHILD_N
+        CHILD_N,
+        BACKGROUND, // (2.18, oodos issue 303) a second thread's call, and its join
+        JOIN
     };
     constexpr unsigned RECS = 160, REC = 96, ANS = 64, HEADER = 128;
 
@@ -665,6 +667,69 @@ namespace
 
     /// The kernel's record of a batch (ooap.s's ap_pend: 0 none) and of the holder's handles (ap_hm).
     uint8_t pending(const Ap &m) { return m.rig.peek_physical(m.label("ap_pend")); }
+
+    // (2.18, oodos issue 303) the protocol's registers a test holds a transfer still by, and the video card's module.
+    constexpr uint32_t DP_CTRL = 0x0A0, DP_CMDHEAD = 0x0B0;
+    constexpr uint8_t DP_CTRL_DRQ = 0x01, VIDEO_MODULE = 9;
+
+    /// MEM_ALLOC of `pages` in one bank: APT's e; `addr` the block's address.
+    unsigned mem_alloc(Ap &m, unsigned pages, uint32_t &addr)
+    {
+        std::vector<uint8_t> b(8, 0);
+        put16(b, 0, 8);
+        put16(b, 4, pages);
+        const unsigned e = m.call(MEM_ALLOC, b);
+        addr = e ? 0 : m.ra() | uint32_t{m.rx()} << 16;
+        return e;
+    }
+    /// MEM_FREE of the block at `addr`: APT's e.
+    unsigned mem_free(Ap &m, uint32_t addr)
+    {
+        m.rig.poke_physical(m.at["ay"], static_cast<uint8_t>(addr >> 16));
+        m.rig.poke_physical(m.at["ay"] + 1, 0);
+        return m.calla(MEM_FREE, addr & 0xFFFF);
+    }
+
+    /// `fn` by APT's second thread, from the block `blk`, whose memory (at `buf_at` in it) is a block of `pages` it
+    /// allocates first. Its DMA is held still through the test API (the card's DRQ cleared as soon as the kernel has
+    /// set it: no byte moves after), while the main thread frees the block, allocates as many pages again and fills
+    /// them with a mark; then let go. Whatever the transfer still had to move must go where it was asked, not into
+    /// the new block, and the block freed under it must be freed once it ends.
+    void freed_under_dma(Ap &m, uint8_t module, unsigned fn, std::vector<uint8_t> blk, size_t buf_at, unsigned pages)
+    {
+        ooe::emu::DpCard *card = m.rig.dp_card(module);
+        REQUIRE(card != nullptr);
+        const unsigned used = m.word(m.label("m_used"));
+        const uint32_t bytes = pages * 256u;
+        uint32_t buf = 0, again = 0;
+        REQUIRE(mem_alloc(m, pages, buf) == 0);
+        put32(blk, buf_at, buf);
+        m.rig.write_physical(m.at["bblk"], blk);
+        m.rig.poke_physical(m.at["fnum"], static_cast<uint8_t>(fn));
+        m.rig.poke_physical(m.at["fnum"] + 1, static_cast<uint8_t>(fn >> 8));
+        m.rig.poke_physical(m.at["go"], BACKGROUND);
+        REQUIRE(m.rig.run_until([&](const Rig &) { return (card->peek(DP_CTRL) & DP_CTRL_DRQ) != 0; }, ms(10000),
+                                us(1)));
+        card->write(DP_CTRL, 0); // the DMA held still: the card asks for no byte
+        REQUIRE(run_until(m, [&] { return m.rig.peek_physical(m.at["go"]) == 0; }, 5000));
+        REQUIRE(m.word(m.at["e"]) == 0);
+        REQUIRE(m.word(m.at["bd"]) == 0);
+        CHECK(mem_free(m, buf) == 0); // done, as far as the program can tell
+        REQUIRE(mem_alloc(m, pages, again) == 0);
+        if (again < buf + bytes && buf < again + bytes)
+            std::printf("  the block freed under the DMA at %06X given again at %06X\n", buf, again);
+        CHECK((again >= buf + bytes || buf >= again + bytes));
+        const std::vector<uint8_t> mark(bytes, 0x5A);
+        m.rig.write_physical(again, mark);
+        REQUIRE(m.word(m.at["bd"]) == 0); // (still under way: its wait for the piece didn't run out)
+        card->write(DP_CTRL, DP_CTRL_DRQ); // let go
+        REQUIRE(run_until(m, [&] { return m.word(m.at["bd"]) != 0; }, 30000));
+        CHECK(m.word(m.at["be"]) == 0);
+        CHECK(m.rig.read_physical(again, bytes) == mark);
+        CHECK(m.run(JOIN) == 0);
+        CHECK(mem_free(m, again) == 0);
+        CHECK(m.word(m.label("m_used")) == used); // the block held back freed when its transfer ended
+    }
     bool no_handles(const Ap &m)
     {
         const auto hm = m.rig.read_physical(m.label("ap_hm"), 32);
@@ -764,7 +829,8 @@ TEST(ap_job_vectors)
 TEST(ap_write_read_roundtrip)
 {
     // The failure it guards: AP_WRITE's or AP_READ's bytes not arriving whole and at the offset asked, on either
-    // side: the DMA's direction, its pieces, the command's offset or length.
+    // side: the DMA's direction, its pieces, the command's offset or length; (oodos issue 303, R302-5) and a
+    // transfer of more than one 64 KB piece, from memory off a bank's start, its pieces crossing banks.
     Ap m(true);
     m.start();
     REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
@@ -781,6 +847,87 @@ TEST(ap_write_read_roundtrip)
     m.rig.write_physical(m.at["ans"], std::vector<uint8_t>(8000, 0));
     CHECK(xfer(m, AP_READ, h, m.at["ans"], 100, 8000) == 0);
     CHECK(m.rig.read_physical(m.at["ans"], 8000) == pat);
+    // 200,000 bytes (four pieces) from $123 into a block of 800 pages that may cross banks, to offset 7 of a handle.
+    constexpr uint32_t BIG = 200000;
+    unsigned g = 0;
+    REQUIRE(alloc(m, BIG + 64, g) == 0);
+    std::vector<uint8_t> mb(8, 0);
+    put16(mb, 0, 8);
+    put16(mb, 2, MAF_CROSS);
+    put16(mb, 4, 800);
+    REQUIRE(m.call(MEM_ALLOC, mb) == 0);
+    const uint32_t buf = (m.ra() | uint32_t{m.rx()} << 16) + 0x123;
+    REQUIRE((buf & 0xFFFF) != 0 && (buf >> 16) != ((buf + BIG - 1) >> 16));
+    std::vector<uint8_t> big(BIG);
+    for (size_t i = 0; i < big.size(); ++i)
+        big[i] = static_cast<uint8_t>(i * 13 + (i >> 9) + (i >> 16) * 101 + 3);
+    m.rig.write_physical(buf, big);
+    CHECK(xfer(m, AP_WRITE, g, buf, 7, BIG) == 0);
+    CHECK(m.rig.dp_read(MODULE, g, 7, BIG) == big);
+    m.rig.write_physical(buf, std::vector<uint8_t>(BIG, 0));
+    CHECK(xfer(m, AP_READ, g, buf, 7, BIG) == 0);
+    CHECK(m.rig.read_physical(buf, BIG) == big);
+    CHECK(m.run(CLOSE) == 0);
+}
+
+TEST(dma_buffer_not_freed)
+{
+    // The failure it guards (the review of pull request 302, R302-2): a buffer freed by another thread of the program
+    // while the card's or the video card's DMA copies into it (AP_READ, VID_READ), then given to another and
+    // overwritten by what the transfer still had to move. Each call by APT's second thread, its DMA held still
+    // through the test API while the main thread frees the buffer and allocates again (freed_under_dma). APT on the
+    // main screen's terminal, whose display it may take (COM1's is refused it: E_UNSUPP).
+    Ap m(true);
+    m.main_screen = m.screen_log = true;
+    REQUIRE(screen_ready(m));
+    m.start();
+    REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
+    constexpr unsigned PAGES = 64; // 16 KB
+    unsigned h = 0;
+    REQUIRE(alloc(m, PAGES * 256, h) == 0); // (its bytes 0)
+    freed_under_dma(m, MODULE, AP_READ, xblock(h, 0, 0, PAGES * 256), 4, PAGES);
+    CHECK(m.run(CLOSE) == 0);
+    // VID_READ: a 128 x 128 I8 surface, cleared, into the buffer.
+    const unsigned vo = m.calla(VID_OPEN, 0);
+    if (vo)
+        std::printf("  VID_OPEN: %u\n", vo);
+    REQUIRE(vo == 0);
+    std::vector<uint8_t> v(16, 0);
+    put16(v, 0, 16);
+    put16(v, 2, 128);
+    put16(v, 4, 128);
+    put16(v, 6, VFMT_I8);
+    put16(v, 8, VSF_CLEAR);
+    REQUIRE(m.call(VID_ALLOC, v) == 0);
+    const unsigned surf = m.ra();
+    std::vector<uint8_t> r(18, 0);
+    put16(r, 0, 18);
+    put16(r, 2, surf);
+    put16(r, 10, 128);
+    put16(r, 12, 128);
+    freed_under_dma(m, VIDEO_MODULE, VID_READ, r, 14, PAGES);
+    CHECK(m.calla(VID_CLOSE, 0) == 0);
+}
+
+TEST(ap_length_wrap_refused)
+{
+    // The failure it guards (R302-3): a length near 4 GB passing the memory check without any page being checked, its
+    // end wrapping in 32 bits to before its start. Refused by the memory check, before any command reaches the card
+    // (its ring's head as it was), though the card would refuse such a length too.
+    Ap m(true);
+    m.start();
+    REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
+    unsigned h = 0;
+    REQUIRE(alloc(m, 64, h) == 0);
+    ooe::emu::DpCard *card = m.rig.dp_card(MODULE);
+    REQUIRE(card != nullptr);
+    auto head = [&] { return unsigned{card->peek(DP_CMDHEAD)} | unsigned{card->peek(DP_CMDHEAD + 1)} << 8; };
+    for (uint32_t len : {0xFFFFFFFFu, 0xFFFFFF00u})
+    {
+        const unsigned before = head();
+        CHECK(xfer(m, AP_READ, h, 0x010800, 0, len) == E_BADARG); // into the kernel's bank 1, never the program's
+        CHECK(head() == before);
+    }
     CHECK(m.run(CLOSE) == 0);
 }
 
@@ -939,10 +1086,13 @@ TEST(ap_close_leaves_nothing)
     CHECK(m.run(CLOSE) == 0);
 }
 
-TEST(ap_end_mid_transfer)
+TEST(ap_end_mid_batch)
 {
-    // The failure it guards: a holder that ends with a batch under way (an overlay's long job running, its read
-    // after still to do) leaving the card, or OODOS's record of the batch, to the next holder.
+    // The failure it guards: a holder that ends with a batch under way (an overlay's job running, its read after
+    // still to do) leaving the card, or OODOS's record of the batch, to the next holder. The card is held from
+    // answering through the test API from before the batch is sent (its CONTROL's RUN cleared on the model, as in
+    // ap_timeout_resyncs), so the batch is still under way when the program ends, whatever the time; the end puts
+    // the card back as OODOS starts it. (A program ends only at a call's return, so never in the middle of a DMA.)
     Ap m(true);
     m.start();
     REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
@@ -956,6 +1106,7 @@ TEST(ap_end_mid_transfer)
     std::vector<uint8_t> recs = jobrec(IADD, N, h, 0, h, N, h, 2 * N, 0);
     recs.insert(recs.end(), recs.begin(), recs.end());
     m.rig.write_physical(m.at["rec"], recs);
+    m.rig.dp_card(MODULE)->write(CONTROL, 0x00); // RUN clear: the card holds its answers
     const Res r = batch(m, 2, m.at["rec"], {}, xblock(h, m.at["ans"], 0, 64), APJF_NOWAIT);
     REQUIRE(r.e == 0);
     REQUIRE(batch(m, 0, 0, {}, {}, APJF_POLL).a == 1); // (still under way when it ends)
@@ -1023,7 +1174,7 @@ TEST(ap_threads_one_ring)
     CHECK(m.run(CLOSE) == 0);
 }
 
-TEST(ap_direct_vfxmul)
+TEST(ap_direct_vmul_fixed)
 {
     // The failure it guards: a program holding the card failing to get VMUL-on-FIXED's exact answer through the
     // direct path AP_DIRECT gives it.

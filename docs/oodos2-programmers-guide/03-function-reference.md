@@ -1309,7 +1309,10 @@ freed.
 
 #### Side effects
 
-None but the block's.
+None but the block's. (OODOS 2.18) A block that another of the caller's threads is moving by DMA at the time (in
+[`AP_WRITE`](#os-1505), [`AP_READ`](#os-1506) or [`AP_UCLOAD`](#os-1507), [`VID_WRITE`](#os-1010) or
+[`VID_READ`](#os-1011)) is freed when that call ends, not at once: until then no program is given its pages, and the
+caller's own calls take it as freed.
 
 #### C
 
@@ -5931,8 +5934,8 @@ kept), so nothing late of the job's counts as the next call's. A job the card re
 
 #### Side effects
 
-A job or batch still running from `APJF_NOWAIT` is waited for first (any call but a poll does so), and its results are
-then gone.
+A job or batch still running from `APJF_NOWAIT` is waited for first (any call but a poll does so). Its results are
+kept for `APJF_POLL` until a poll takes them, the next `AP_JOB` or `AP_BATCH` that isn't a poll, or `AP_CLOSE`.
 
 #### C
 
