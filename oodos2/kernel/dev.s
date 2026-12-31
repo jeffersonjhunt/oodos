@@ -37,7 +37,7 @@ dev_end:
         pha
         jsr     sio_end
         pla
-        jsl     ap_end                 ; (2.14) the OO-AP reset and cleared (ooap.s, bank 2's)
+        jsr     w_apend                ; (2.14) the OO-AP reset and cleared (ooap.s, bank 2's; 2.18: under its lock)
         rts
 
 ; dv_id: A (8 bits) the caller's process ID (the running process's: k_cur's). X and Y kept.

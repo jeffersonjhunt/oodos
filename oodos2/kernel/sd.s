@@ -39,7 +39,7 @@
 ; millisecond mirror (k_ms_start, k_ms_late), and watches ERR. (P6c) fload.s's loads read their files as any file
 ; call does now, asleep: the cards' locks and the FLOAD lock cover what they keep (hw/future/p6.md, section 5).
 ;
-; (P6c) DMA's handler (sd_dirq, ID 8) serves the cards' feeds too: channel 1's or 2's terminal count, while its
+; (P6c) DMA's handler (sd_dirq, ID 8) serves the cards' feeds too: channel 1's, 2's or (2.18) 4's terminal count, while its
 ; waiter sleeps for it (dp.s's dm_wait), turns that channel's DMA_IEN bit off, sets its flag (dm_f) and wakes WQ_DMA.
 ; DMA_IEN is shared, so each bit is turned on and off by itself (dm_ien_on, dm_ien_off), never the register whole.
 ;
@@ -194,10 +194,10 @@ sd_dirq:
         .i16
         lda     f:DMA_STATUS
         and     f:DMA_IEN
-        bit     #DMA_CH1 | DMA_CH2
+        bit     #DMA_CH1 | DMA_CH2 | DMA_CH4
         beq     @sd
         pha                            ; (1,s: the counts come whose interrupts are on)
-        and     #DMA_CH1 | DMA_CH2
+        and     #DMA_CH1 | DMA_CH2 | DMA_CH4
         eor     #$FF
         and     f:DMA_IEN
         sta     f:DMA_IEN              ; (interrupts off here: no other writer meanwhile)
@@ -209,6 +209,10 @@ sd_dirq:
         and     #DMA_CH2
         beq     :+
         sta     dm_f + DMA_CH2
+:       lda     1,s                    ; (2.18) the OO-AP's, ooap.s's ap_feed
+        and     #DMA_CH4
+        beq     :+
+        sta     dm_f + DMA_CH4
 :       lda     #WQ_DMA
         jsr     k_wakeq
         pla

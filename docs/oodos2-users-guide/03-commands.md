@@ -1805,7 +1805,7 @@ Interfaces:
   $02 Memory     2      $12 Input      4
   $03 Files      2      $13 Timing     1
   $04 Processes  5      $14 Serial     1
-  $05 Fonts      1      $15 OO-AP      1
+  $05 Fonts      1      $15 OO-AP      2
   $06 Debug      1
 ```
 

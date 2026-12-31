@@ -648,12 +648,22 @@ add_custom_command(
     DEPENDS ${SYSCARD_DEPS} ${PROGS} ${IMAGES} "${CPM_IMAGES_BUILD}/BLANKR.IMG" ${SIXEL_FILES}
     COMMENT "the earlier stages' card: the shell, their programs, their volumes"
     VERBATIM)
+# (OODOS 2.18, oodos issue 272) beside APT: APTB.APP, APT as a bundle with an overlay inside it (the emulator's copy of
+# ooap's example overlay, at its pin), and a level's data for AP_FLOAD (any file of some pieces: the OO-AP's bank 0
+# image as the emulator vendors it).
+load_cache("${ooe-6502_DIR}" READ_WITH_PREFIX OOE_ CMAKE_HOME_DIRECTORY) # (the emulator's source, as for the kit)
+set(OOAP_EXAMPLE_MC "${OOE_CMAKE_HOME_DIRECTORY}/test/host/ooap_traces/example.mc")
+set(OOAP_LEVEL "${OOE_CMAKE_HOME_DIRECTORY}/ooap/0.7/ap.mc")
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${PROGS_BUILD}/APTB.APP"
+    COMMAND ${CMAKE_COMMAND} -E copy "${PROGS_BUILD}/APT.816" "${PROGS_BUILD}/APTB.APP/COMMAND.816"
+    COMMAND ${CMAKE_COMMAND} -E copy "${OOAP_EXAMPLE_MC}" "${PROGS_BUILD}/APTB.APP/EXAMPLE.MC"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "APT.816=${PROGS_BUILD}/APT.816"
+            --command "APTB.APP=${PROGS_BUILD}/APTB.APP" --data "Ooap/LEVEL.BIN=${OOAP_LEVEL}"
             "${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
-    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/APT.816"
-    COMMENT "2.14's card: the shell and APT"
+    DEPENDS ${SYSCARD_DEPS} "${PROGS_BUILD}/APT.816" "${OOAP_EXAMPLE_MC}" "${OOAP_LEVEL}"
+    COMMENT "2.14's card: the shell and APT (2.18: APTB.APP and a level)"
     VERBATIM)
 set(IOCARD_ARGS --file "IO.IMG=${FS_IMAGES}/IO.IMG")
 foreach(p LAUNCH SPIN LETTER STRESS COPYT LINES CARDW)
@@ -981,7 +991,8 @@ oo2_progtest(oo2_dev OODOS_SCRATCH="${CMAKE_CURRENT_BINARY_DIR}")
 # (OODOS 2.14, oodos issue 13) the OO-AP's group, $15: the card switched on (the test API's set_ooap) and off, its
 # calls by APT.816 on apcard.img, a failing card refused, and ooap's vectors at oodos2/ooap.pin through the group.
 oo2_progtest(oo2_ooap OODOS_APCARD="${CMAKE_CURRENT_BINARY_DIR}/apcard.img"
-             OODOS_OOAP_VECTORS="${OOAP_SRC}/vectors")
+             OODOS_OOAP_VECTORS="${OOAP_SRC}/vectors" OODOS_OOAP_EXAMPLE="${OOAP_EXAMPLE_MC}"
+             OODOS_OOAP_LEVEL="${OOAP_LEVEL}")
 
 # S12f: the memory group (hw/future/s12f-memory.md): MEMT.816 from the shell, its blocks and the allocator's owner
 # bytes read through the rig.

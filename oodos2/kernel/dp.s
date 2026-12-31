@@ -47,11 +47,12 @@ dp_cmd:         .res    DP_REC_MAX     ; the command: its header, then its argum
 dp_ev:          .res    DP_EV_ROOM     ; the event waited for: its header, then its payload
 dp_stat:        .res    1              ; the last command's status (DP_TIMEOUT: no answer)
 dp_kind:        .res    1              ; the event kind dp_wait waits for
-dp_wq:          .res    1              ;   (P6c) and its card's tag (WQ_DPV, WQ_DPS: vd_use's, sn_use's): one word with it
+dp_wq:          .res    1              ;   (P6c) and its card's tag (WQ_DPV, WQ_DPS: vd_use's, sn_use's; 0 polled: the
+                                       ;   OO-AP's, ooap.s): one word with it
 dp_spin:        .res    2              ; (P6c) dp_wait's looks left before it sleeps
 dp_flg:         .res    2              ; (P6c) a card's event came (k_sleepio's condition): +0 video's, +1 sound's
 dp_ok:          .res    2              ; (P6c) bit 7: the card's handler is registered, its waits may sleep (as dp_flg)
-dm_f:           .res    DMA_CH2 + 1    ; (P6c) channel n's terminal count came (sd_dirq's), at dm_f + DMA_CHn
+dm_f:           .res    DMA_CH4 + 1    ; (P6c) channel n's terminal count came (sd_dirq's), at dm_f + DMA_CHn (1, 2, 4)
 dp_nosl:        .res    1              ; (2.10) bit 7: the waits poll, never asleep (console.s's scrollback, inside a line)
         .assert dp_wq = dp_kind + 1, error, "dp_kind, dp_wq: one word, kept together across a sleep"
         .assert WQ_DPS = WQ_DPV + 1, error, "dp_flg, dp_ok: by the tag"
@@ -138,8 +139,10 @@ dp_wait:
         and     #$00FF
         sec
         sbc     #WQ_DPV
+        cmp     #WQ_DPS - WQ_DPV + 1   ; (2.18) a card with no handler of its own (the OO-AP's, dp_wq 0): polled
         tax
         A8
+        bcs     @late
         bit     dp_ok,x
         bpl     @late
         jsr     dp_nap
@@ -395,8 +398,8 @@ dp_zz:
         plx
         rts
 
-; dm_wait: (P6c) DMA channel A's terminal count (A its bit, DMA_CH1 or DMA_CH2: a card's transfer fed by fload.s's
-; fl_feed or sound.s's sn_feed) waited for, 1 s at most: asleep (k_sleepio on WQ_DMA, its flag dm_f + the bit the
+; dm_wait: (P6c) DMA channel A's terminal count (A its bit, DMA_CH1, DMA_CH2 or (2.18) DMA_CH4: a card's transfer fed
+; by fload.s's fl_feed, sound.s's sn_feed or ooap.s's ap_feed) waited for, 1 s at most: asleep (k_sleepio on WQ_DMA, its flag dm_f + the bit the
 ; condition) with the channel's DMA_IEN bit on, if the caller may sleep and DMA's handler is registered (sd.s's
 ; sd_dirq, which turns the bit off, sets the flag and wakes it); else polled. DMA_STATUS's bit is left for the
 ; caller to clear. Carry clear: it came; carry set: not within the second. Nothing of dp.s's is kept across it: the

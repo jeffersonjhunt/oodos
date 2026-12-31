@@ -1243,3 +1243,63 @@ unsigned ap_close(void)
 {
     return os_call(AP_CLOSE, 0, 0, 0);
 }
+
+unsigned ap_alloc(struct ap_alloc *b, unsigned *handle)
+{
+    return osl_ptr(AP_ALLOC, b, handle);
+}
+
+unsigned ap_free(unsigned handle)
+{
+    return os_call(AP_FREE, handle, 0, 0);
+}
+
+unsigned ap_write(struct ap_xfer *b)
+{
+    return osl_ptr(AP_WRITE, b, 0);
+}
+
+unsigned ap_read(struct ap_xfer *b)
+{
+    return osl_ptr(AP_READ, b, 0);
+}
+
+unsigned ap_ucload(struct ap_ucload *b)
+{
+    return osl_ptr(AP_UCLOAD, b, 0);
+}
+
+unsigned ap_ucfload(struct ap_ucload *b)
+{
+    return osl_ptr(AP_UCFLOAD, b, 0);
+}
+
+unsigned ap_job(struct ap_job *b, unsigned *running)
+{
+    return osl_ptr(AP_JOB, b, running);
+}
+
+unsigned ap_batch(struct ap_batch *b, unsigned *running)
+{
+    return osl_ptr(AP_BATCH, b, running);
+}
+
+unsigned ap_fload(struct ap_fload *b)
+{
+    return osl_ptr(AP_FLOAD, b, 0);
+}
+
+unsigned ap_prog(struct ap_prog *b)
+{
+    return osl_ptr(AP_PROG, b, 0);
+}
+
+unsigned ap_direct(volatile unsigned char **regs)
+{
+    struct os_regs r;
+    unsigned e = os_call(AP_DIRECT, 0, 0, &r);
+
+    if (regs)
+        *regs = e ? 0 : (volatile unsigned char *)((unsigned long)r.x << 16 | r.a);
+    return e;
+}

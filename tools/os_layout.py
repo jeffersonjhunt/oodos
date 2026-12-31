@@ -90,6 +90,13 @@ TABLE = {
     "sio_status": ("SSB", "SSB_SIZE", {}),
     "ap_info": ("APB", "APB_SIZE", {"fw_major": "APB_FWVER", "fw_minor": "APB_FWVER+1", "fw_build": "APB_FWBUILD",
                                     "host_major": "APB_HOST", "host_minor": "APB_HOST+1"}),
+    "ap_alloc": ("APA", "APA_SIZE", {}),                                  # (2.18) group $15's jobs
+    "ap_xfer": ("APX", "APX_SIZE", {}),
+    "ap_ucload": ("APU", "APU_SIZE", {}),
+    "ap_job": ("APJ", "APJ_SIZE", {}),
+    "ap_batch": ("APQ", "APQ_SIZE", {}),
+    "ap_fload": ("APL", "APL_SIZE", {}),
+    "ap_prog": ("APP", "APP_SIZE", {}),
 }
 # A struct that is a second block's too: the second's prefix and size, the same field names.
 SECOND = {"vid_range": ("VSP", "VSP_SIZE")}

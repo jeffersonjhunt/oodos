@@ -19,8 +19,27 @@
  *   9 peek           the card's R0-R7 read through its registers without taking it (FMT MBF40, FST of each, REGSEL
  *                    put back to 0), into `ans`, 8 bytes each: what a close left
  *  10 load           R0-R7, OPBUF and TEXT given values (a holder's leftovers, for a close to clear): e 0
+ * (OODOS 2.18, oodos issue 272: the jobs and the direct mode)
+ *  11 call           os_call(fnum, &blk): e, and ra and rx its A and X (the test lays out the block)
+ *  12 calla          os_call(fnum, arg): e, ra, rx
+ *  13 jobs           the `n` job records packed in `rec` (ooap's job vectors, each its own length) run through
+ *                    ap_alloc, ap_write, ap_job and ap_read, the card taken in each one's mode, the JOB's handle
+ *                    names mapped to OODOS's (a name the record doesn't list to one no handle has); each one's
+ *                    answer packed in `ans`: its status, done, first and the first call's error (2 bytes each), R0-R7
+ *                    after it (MBF40, 5 bytes each), then each handle's bytes after it; e the first error
+ *  14 threads        a second thread and the main one each `arg` rounds of ap_write, an IADD job and ap_read on a
+ *                    handle of its own, each round's bytes checked: e the first error, ra the rounds whose bytes
+ *                    came back wrong
+ *  15 direct         ap_direct, then the script in `rec` run on the registers it gives (each step 4 bytes: 'w' a
+ *                    byte written at an offset, 'r' a byte read into `ans`, 'p' DSTAT polled until BUSY clears,
+ *                    0 the end): e ap_direct's error, ra the bytes read
+ *  16 ring time      aptreg.s's apt_jt: AP_JOB of the block in `blk`, between the labels t2 and t3: e its error
+ *  17 direct time    aptreg.s's apt_dt: the DOP in `b` issued and DSTAT polled, between t4 and t5
+ *  18 child n        APT run as a child with "n": e proc_run's
  *
  * With "o" (a child's): ap_open(APM_ROUND | APM_SINGLE) and ap_close, each said: "apt: o e=E c e=E"; then ends.
+ * With "n" (2.18): each of AP_ALLOC to AP_DIRECT called once, a block of 64 zeros its len 64 (A 0 for AP_FREE and
+ * AP_DIRECT), and each error said in turn: "apt: n E E ..."; then ends.
  * No printf (the C library kept out): numbers by hand, as memt.c's. */
 #include "os.h"
 
@@ -63,12 +82,22 @@ struct ap_info info;
 unsigned char rec[RECS * REC];
 unsigned char ans[RECS * ANS];
 unsigned char b[4];
+volatile unsigned fnum;
+volatile unsigned ra, rx;
+unsigned char blk[64];
 
 volatile unsigned char *apt_regs; /* aptreg.s's: the card's registers */
 unsigned char apt_b[4];           /* aptreg.s's: the operand it writes */
 unsigned apt_time(unsigned cmd);  /* aptreg.s */
 void apt_t0(void);                /* aptreg.s's labels, only their addresses taken */
 void apt_t1(void);
+unsigned apt_jt(void);            /* aptreg.s: AP_JOB of apt_jb's block, timed (t2, t3) */
+void apt_dt(void);                /* aptreg.s: the DOP in apt_b issued at apt_regs, BUSY waited for (t4, t5) */
+void apt_t2(void);
+void apt_t3(void);
+void apt_t4(void);
+void apt_t5(void);
+unsigned char *apt_jb;            /* aptreg.s's: the block apt_jt calls with */
 
 static volatile unsigned char *r;
 static int held;
@@ -193,6 +222,238 @@ static void records(void)
     }
 }
 
+/* ---- (2.18) the jobs and the direct mode ---- */
+
+#define R_DSTAT 0x6Du
+#define DS_BUSY 0x80u
+#define J_A 12u
+#define J_B 22u
+#define J_D 32u
+
+static struct ap_alloc al;
+static struct ap_xfer xf;
+static struct ap_job jbk;
+
+static unsigned w16(const unsigned char *p)
+{
+    return p[0] | (unsigned)p[1] << 8;
+}
+
+static void put16(unsigned char *p, unsigned v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+}
+
+static unsigned xfer(unsigned rd, unsigned h, void *buf, unsigned long len)
+{
+    xf.len = sizeof xf;
+    xf.handle = h;
+    xf.buf = buf;
+    xf.offset = 0;
+    xf.length = len;
+    return rd ? ap_read(&xf) : ap_write(&xf);
+}
+
+/* One job record (ooap's contracts/vectors.md, "What a build does with a record"), its answer at a; the answer's
+ * length back. */
+static unsigned jobrec(const unsigned char *p, unsigned char *a)
+{
+    unsigned names[4], mine[4], slots[4], k, nh, x, err = 0, run, at, j, nm;
+    const unsigned char *q;
+
+    x = take(p[2]);
+    if (x)
+        err = x;
+    r[R_FMT] = F_MBF40;
+    for (k = 0; k < 8; k++) {
+        for (j = 0; j < 8; j++)
+            r[R_OPBUF + j] = j < 5 ? p[56 + 5 * k + j] : 0;
+        r[R_REGSEL] = (unsigned char)(k << 4);
+        cmd(C_FLD);
+    }
+    r[R_REGSEL] = 0;
+    nh = p[137];
+    q = p + 152;
+    for (k = 0; k < nh && k < 4; k++) {
+        names[k] = w16(q);
+        slots[k] = w16(q + 2);
+        al.len = sizeof al;
+        al.bytes = (unsigned long)slots[k] * 8u;
+        al.flags = 0;
+        mine[k] = 0;
+        x = ap_alloc(&al, &mine[k]);
+        if (x && !err)
+            err = x;
+        x = xfer(0, mine[k], (void *)(q + 8), (unsigned long)slots[k] * 8u);
+        if (x && !err)
+            err = x;
+        q += 8 + 16u * slots[k];
+    }
+    jbk.len = sizeof jbk;
+    jbk.flags = 0;
+    for (j = 0; j < AP_JOBLEN; j++)
+        jbk.rec[j] = p[8 + j];
+    for (j = J_A; j <= J_D; j += 10) {
+        nm = w16(jbk.rec + j);
+        if (!nm)
+            continue;
+        x = 0xFF00u | nm;               /* a name no handle has */
+        for (k = 0; k < nh && k < 4; k++)
+            if (names[k] == nm)
+                x = mine[k];
+        put16(jbk.rec + j, x);
+    }
+    x = ap_job(&jbk, &run);
+    if (x && !err)
+        err = x;
+    put16(a, jbk.status);
+    put16(a + 2, jbk.done);
+    put16(a + 4, jbk.first);
+    put16(a + 6, err);
+    r[R_FMT] = F_MBF40;
+    for (k = 0; k < 8; k++) {
+        r[R_REGSEL] = (unsigned char)k;
+        cmd(C_FST);
+        for (j = 0; j < 5; j++)
+            a[8 + 5 * k + j] = r[R_OPBUF + j];
+    }
+    r[R_REGSEL] = 0;
+    at = 48;
+    for (k = 0; k < nh && k < 4; k++) {
+        x = xfer(1, mine[k], a + at, (unsigned long)slots[k] * 8u);
+        if (x && !err)
+            put16(a + 6, err = x);
+        at += 8u * slots[k];
+        ap_free(mine[k]);
+    }
+    return at;
+}
+
+static void jobs(void)
+{
+    unsigned i;
+    unsigned char *p = rec, *a = ans;
+
+    e = 0;
+    for (i = 0; i < n; i++) {
+        unsigned char *a0 = a;
+
+        a += jobrec(p, a);
+        if (!e)
+            e = w16(a0 + 6);
+        p += w16(p + 4);
+    }
+}
+
+/* One thread's rounds (command 14, the example overlay loaded): its own handle of 16384 slots, each round's first 32
+ * written (a word in each), doubled by the overlay's IADD over 8192 (A + A into D, D from slot 8192: long enough that
+ * the call waits, and the other thread runs), D's first 32 read back and checked. Back: the rounds that came back
+ * wrong; thr_e its first error. */
+static unsigned thr_e[2];
+static unsigned thr_bad[2];
+static unsigned char thr_buf[2][256];
+static unsigned thr_rounds;
+
+static unsigned rounds(void *who)
+{
+    unsigned t = (unsigned)(unsigned long)who, h = 0, i, k, x, run, bad = 0;
+    unsigned char *buf = thr_buf[t];
+    struct ap_alloc a;
+    struct ap_xfer w;
+    struct ap_job j;
+
+    a.len = sizeof a;
+    a.bytes = 16384ul * 8;
+    a.flags = 0;
+    x = ap_alloc(&a, &h);
+    if (x) {
+        thr_e[t] = x;
+        return 0;
+    }
+    for (i = 0; i < thr_rounds; i++) {
+        for (k = 0; k < 256; k++)
+            buf[k] = 0;
+        for (k = 0; k < 32; k++)
+            put16(buf + 8 * k, (t << 12) + (i << 5) + k);
+        w.len = sizeof w;
+        w.handle = h;
+        w.buf = buf;
+        w.offset = 0;
+        w.length = 256;
+        x = ap_write(&w);
+        for (k = 0; k < sizeof j; k++)
+            ((unsigned char *)&j)[k] = 0;
+        j.len = sizeof j;
+        j.rec[0] = 0x81;                /* the overlay's IADD, INT32, 8192 elements: D (from slot 8192) = A + A */
+        j.rec[2] = 0;                   /* the widths: slots */
+        j.rec[3] = 4;
+        put16(j.rec + 4, 8192);
+        put16(j.rec + J_A, h);
+        put16(j.rec + J_B, h);
+        put16(j.rec + J_D, h);
+        put16(j.rec + J_D + 2, 8192);
+        j.rec[J_A + 5] = j.rec[J_B + 5] = j.rec[J_D + 5] = 1;
+        if (!x)
+            x = ap_job(&j, &run);
+        if (!x && j.status)
+            x = 0x100u | j.status;
+        for (k = 0; k < 256; k++)
+            buf[k] = 0;
+        w.offset = 8192ul * 8;
+        if (!x)
+            x = ap_read(&w);
+        if (x && !thr_e[t])
+            thr_e[t] = x;
+        for (k = 0; k < 32; k++)
+            if (w16(buf + 8 * k) != 2u * ((t << 12) + (i << 5) + k)) {
+                bad++;
+                break;
+            }
+    }
+    ap_free(h);
+    thr_bad[t] = bad;
+    return 0;
+}
+
+static void threads(void)
+{
+    unsigned id = 0, code;
+
+    thr_rounds = arg;
+    thr_e[0] = thr_e[1] = thr_bad[0] = thr_bad[1] = 0;
+    e = th_start(rounds, (void *)1ul, 0, &id);
+    if (e)
+        return;
+    rounds((void *)0ul);
+    th_join(id, 0, &code);
+    e = thr_e[0] ? thr_e[0] : thr_e[1];
+    ra = thr_bad[0] + thr_bad[1];
+}
+
+/* Command 15: the script in rec, on the registers ap_direct gives. */
+static void direct(void)
+{
+    volatile unsigned char *d;
+    const unsigned char *p = rec;
+    unsigned k = 0;
+
+    e = ap_direct(&d);
+    ra = 0;
+    if (e)
+        return;
+    for (; p[0]; p += 4) {
+        if (p[0] == 'w')
+            d[p[1]] = p[2];
+        else if (p[0] == 'r')
+            ans[k++] = d[p[1]];
+        else if (p[0] == 'p')
+            while (d[R_DSTAT] & DS_BUSY)
+                ;
+    }
+    ra = k;
+}
+
 /* The card's registers, from AP_INFO, whether or not anyone holds it. */
 static volatile unsigned char *card(void)
 {
@@ -288,6 +549,44 @@ static void one(unsigned c)
             r[R_OPBUF + i] = (unsigned char)(0xA5 ^ i);
         e = 0;
         break;
+    case 11: {
+        struct os_regs q;
+        unsigned long p = (unsigned long)blk;
+
+        e = os_call(fnum, (unsigned)p, (unsigned)(p >> 16), &q);
+        ra = e ? 0 : q.a;
+        rx = e ? 0 : q.x;
+        break;
+    }
+    case 12: {
+        struct os_regs q;
+
+        e = os_call(fnum, arg, 0, &q);
+        ra = e ? 0 : q.a;
+        rx = e ? 0 : q.x;
+        break;
+    }
+    case 13:
+        jobs();
+        break;
+    case 14:
+        threads();
+        break;
+    case 15:
+        direct();
+        break;
+    case 16:
+        apt_jb = blk;
+        e = apt_jt();
+        break;
+    case 17:
+        apt_regs = r;
+        apt_dt();
+        e = 0;
+        break;
+    case 18:
+        e = proc_run("SYSTEM:/System/Commands/APT.816", "n", &code, &how);
+        break;
     default:
         e = 0xFFFFu;
     }
@@ -298,6 +597,21 @@ int main(void)
     const char *a = proc_args();
     unsigned c;
 
+    if (a[0] == 'n') {
+        con_puts("apt: n");
+        for (c = AP_ALLOC; c <= AP_DIRECT; c++) {
+            unsigned long p = (unsigned long)blk;
+            unsigned k;
+
+            for (k = 0; k < sizeof blk; k++)
+                blk[k] = 0;
+            blk[0] = sizeof blk;
+            kv(" ", c == AP_FREE || c == AP_DIRECT ? os_call(c, 0, 0, 0)
+                                                   : os_call(c, (unsigned)p, (unsigned)(p >> 16), 0));
+        }
+        con_puts("\r\n");
+        return 0;
+    }
     if (a[0] == 'o') {
         c = ap_open(APM_ROUND | APM_SINGLE, (volatile unsigned char **)&r);
         kv("apt: o e=", c);
@@ -316,6 +630,14 @@ int main(void)
     kv(" b=", (unsigned long)b);
     kv(" t0=", (unsigned long)apt_t0);
     kv(" t1=", (unsigned long)apt_t1);
+    kv(" fnum=", (unsigned long)&fnum);
+    kv(" ra=", (unsigned long)&ra);
+    kv(" rx=", (unsigned long)&rx);
+    kv(" blk=", (unsigned long)blk);
+    kv(" t2=", (unsigned long)apt_t2);
+    kv(" t3=", (unsigned long)apt_t3);
+    kv(" t4=", (unsigned long)apt_t4);
+    kv(" t5=", (unsigned long)apt_t5);
     con_puts("\r\n");
     for (;;) {
         while (!go)
