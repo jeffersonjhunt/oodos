@@ -5558,7 +5558,15 @@ OODOS 2.0
 
 The OO-AP, the OO-2's math card, for one program at a time ([chapter 7](07-devices.md#the-oo-ap)). There is no call
 per operation: the program that holds the card drives its scalar registers itself, at the address `AP_OPEN` gives.
-Interface version 1 (OODOS 2.14).
+Interface version 1 (OODOS 2.14); 2 (OODOS 2.18) adds `AP_ALLOC` to `AP_DIRECT`, the card's jobs and its direct mode
+([chapter 7](07-devices.md#the-oo-aps-jobs-and-direct-mode)).
+
+Every call from `AP_ALLOC` on is the holder's alone: from a program that doesn't hold the card, `E_NOTFOUND` if no
+one does, `E_BUSY` if another does. A block too short for its call (its first word, its length) is `E_BADARG`. A
+program's threads take turns in these calls: one waits while another's runs. A refusal of the card's (a status in
+its reply) is `E_BADARG` unless the entry says otherwise, with the card's status in the block where it has a place;
+the card's memory full is `E_NOMEM`, and the card not answering, or its protocol failing, `E_IO`. Memory the caller
+names (a buffer, records, an overlay) must be its own and below `$F00000`, else `E_BADARG`.
 
 <a id="os-1500"></a>
 ### $1500 AP_INFO: the card, its firmware and who holds it
@@ -5669,6 +5677,427 @@ reaches the next. OODOS does the same when the holder ends, however it ends.
 #### Since
 
 OODOS 2.14
+
+#### Status
+
+**built**
+<a id="os-1503"></a>
+### $1503 AP_ALLOC: vector memory for a handle
+
+#### Entry
+
+X `$1503`. A/Y a pointer to a block (`APA_`, 8 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APA_LEN` | 8 |
+| 2 | 4 | `APA_BYTES` | in: the bytes wanted, 1 on; out: the bytes given, rounded up to the card's slot (8 bytes) |
+| 6 | 2 | `APA_FLAGS` | reserved, 0 |
+
+#### Exit
+
+Carry clear. A the handle, 1-255: the card's own number for it, as a job's record names it. Its bytes are zero.
+
+#### Errors
+
+`E_BADARG`: a flag set, 0 bytes, or the card's refusal. `E_FULL`: the holder has `AP_HANDLES` (255) already.
+`E_NOMEM`: the card's memory hasn't the room.
+
+#### Side effects
+
+The handle is the holder's until `AP_FREE`, `AP_CLOSE` or its end.
+
+#### C
+
+`unsigned ap_alloc(struct ap_alloc *b, unsigned *handle)`: `b->len` 8; 0 and the handle, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-1504"></a>
+### $1504 AP_FREE: free a handle
+
+#### Entry
+
+X `$1504`. A a handle of the holder's.
+
+#### Exit
+
+Carry clear, A 0.
+
+#### Errors
+
+`E_BADARG`: not a handle of the holder's. `E_BUSY`: a direct-mode program names it (free the program first).
+
+#### Side effects
+
+Its memory is the card's again.
+
+#### C
+
+`unsigned ap_free(unsigned handle)`: 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-1505"></a>
+### $1505 AP_WRITE: bytes into a handle
+
+#### Entry
+
+X `$1505`. A/Y a pointer to a block (`APX_`, 16 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APX_LEN` | 16 |
+| 2 | 2 | `APX_HANDLE` | a handle of the holder's |
+| 4 | 4 | `APX_BUF` | the caller's memory (24 bits; +7 0) |
+| 8 | 4 | `APX_OFFSET` | where in the handle, in bytes |
+| 12 | 4 | `APX_LENGTH` | how many bytes, 1 on |
+
+#### Exit
+
+Carry clear, A 0: the bytes are in the handle.
+
+#### Errors
+
+`E_BADARG`: not a handle of the holder's, memory not the caller's, 0 bytes, or past the handle's end (the card's
+refusal). `E_IO`: the transfer stalled or the card failed it.
+
+#### Side effects
+
+By DMA on channel 4, in pieces of up to 64 KB; the caller waits, and other programs run meanwhile.
+
+#### C
+
+`unsigned ap_write(const struct ap_xfer *b)`: `b->len` 16; 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-1506"></a>
+### $1506 AP_READ: a handle's bytes into memory
+
+#### Entry
+
+X `$1506`. A/Y a pointer to an `APX_` block, as [`AP_WRITE`](#os-1505)'s: `APX_BUF` where the bytes go.
+
+#### Exit
+
+Carry clear, A 0: the bytes are in the caller's memory.
+
+#### Errors
+
+As `AP_WRITE`'s.
+
+#### Side effects
+
+As `AP_WRITE`'s.
+
+#### C
+
+`unsigned ap_read(const struct ap_xfer *b)`: `b->len` 16; 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-1507"></a>
+### $1507 AP_UCLOAD: a microcode overlay from memory
+
+#### Entry
+
+X `$1507`. A/Y a pointer to a block (`APU_`, 16 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APU_LEN` | 16 |
+| 2 | 2 | `APU_FLAGS` | `APU_EMPTY` `$0001`: no file, the overlay bank emptied; the rest 0 |
+| 4 | 4 | `APU_DATA` | the `.MC` file in the caller's memory (24 bits; +7 0); `AP_UCFLOAD`: a file handle |
+| 8 | 4 | `APU_LENGTH` | in: its bytes (`AP_UCFLOAD`: 0 to the file's end); out: the bytes the transfer moved |
+| 12 | 1 | `APU_STATUS` | out: the card's status, 0 or why it refused the overlay |
+| 13 | 1 | `APU_REASON` | out: the card's reason with `E_DATA` or `E_UCNEED` (the host contract's `OOAP_UR_`), else 0 |
+| 14 | 2 | `APU_RES` | reserved, 0 |
+
+#### Exit
+
+Carry clear, A 0: the overlay is the card's, its operations (`$80` on) ready for jobs; `APU_STATUS` and `APU_REASON`
+0.
+
+#### Errors
+
+`E_BADARG`: a flag not `APU_EMPTY`, memory not the caller's, or the card refused the overlay, its status and reason
+in the block (a damaged file is `E_DATA` with its reason, a CRC's 5). `E_IO`: the transfer stalled.
+
+#### Side effects
+
+The overlay bank is emptied first, and stays empty if the overlay is refused. It is the holder's until `AP_CLOSE`
+or its end, or the next load.
+
+#### C
+
+`unsigned ap_ucload(struct ap_ucload *b)`: `b->len` 16; 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-1508"></a>
+### $1508 AP_UCFLOAD: a microcode overlay from a file
+
+#### Entry
+
+X `$1508`. A/Y a pointer to an `APU_` block, as [`AP_UCLOAD`](#os-1507)'s, `APU_DATA` a file handle of the caller's
+open for reading: its bytes from its position, `APU_LENGTH` of them (0: to its end). The file may be one inside the
+program's own bundle (`NAME.APP/OVERLAY.MC`).
+
+#### Exit
+
+As `AP_UCLOAD`'s. The file's position is after the bytes read.
+
+#### Errors
+
+As `AP_UCLOAD`'s; and the file's: not the caller's, not open for reading, or fewer bytes than `APU_LENGTH` there
+(`E_BADARG`), a read error (`E_IO`).
+
+#### Side effects
+
+As `AP_UCLOAD`'s. The file's bytes go straight to the card, through no buffer of the caller's.
+
+#### C
+
+`unsigned ap_ucfload(struct ap_ucload *b)`: `b->len` 16; 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-1509"></a>
+### $1509 AP_JOB: one job
+
+#### Entry
+
+X `$1509`. A/Y a pointer to a block (`APJ_`, 60 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APJ_LEN` | 60 |
+| 2 | 2 | `APJ_FLAGS` | `APJF_NOWAIT` `$0001`: back once it is sent; `APJF_POLL` `$0002`: send nothing, the results of the job or batch sent with `APJF_NOWAIT`, if it is done |
+| 4 | 2 | `APJ_STATUS` | out: the card's status: 0, an exception (`OOAP_E_OVF` to `OOAP_E_OPERR`), or a refusal (`OOAP_E_BADJOB`, `OOAP_E_NOUCODE`, `DP_E_HANDLE`, `DP_E_RANGE`) |
+| 6 | 2 | `APJ_DONE` | out: the elements done |
+| 8 | 2 | `APJ_FIRST` | out: the first exception's element, `$FFFF` none |
+| 10 | 2 | `APJ_INDEX` | out: the record the results are from; `AP_JOB`'s 0 |
+| 12 | 4 | `APJ_RES` | reserved, 0 |
+| 16 | 44 | `APJ_REC` | the `JOB` record (the host contract's, `AP_JOBLEN` bytes), its handles the holder's |
+
+#### Exit
+
+Carry clear. A 0: the job is done and its results are in the block. With `APJF_NOWAIT`, A 0 and nothing filled yet.
+With `APJF_POLL`, A 1 while it still runs; 0 and the results once it is done.
+
+#### Errors
+
+`E_BADARG`: without `APJF_POLL`, a flag other than `APJF_NOWAIT` (with `APJF_POLL` the others are not looked at).
+`E_NOTFOUND`: `APJF_POLL` with nothing sent, or its results already taken. `E_IO`: no reply in 10
+seconds (`APJ_STATUS` `$FF`). A job the card refuses is not an error: its status says why.
+
+#### Side effects
+
+A job or batch still running from `APJF_NOWAIT` is waited for first (any call but a poll does so), and its results are
+then gone.
+
+#### C
+
+`unsigned ap_job(struct ap_job *b, unsigned *running)`: `b->len` 60; 0 and `*running` (1 while a poll finds it
+running), or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-150a"></a>
+### $150A AP_BATCH: jobs in order, with a write before and a read after
+
+#### Entry
+
+X `$150A`. A/Y a pointer to a block (`APQ_`, 52 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APQ_LEN` | 52 |
+| 2 | 2 | `APQ_FLAGS` | `APJF_NOWAIT`, `APJF_POLL`, as `AP_JOB`'s |
+| 4 | 8 | `APQ_STATUS`, `APQ_DONE`, `APQ_FIRST`, `APQ_INDEX` | out: as `AP_JOB`'s, from the first record whose status isn't 0, or the last; `APQ_INDEX` which (0 on) |
+| 12 | 2 | `APQ_N` | the records, 1-`AP_BATCH_MAX` (16) |
+| 14 | 2 | `APQ_RES` | reserved, 0 |
+| 16 | 4 | `APQ_RECS` | the records, `AP_JOBLEN` (44) bytes each, in the caller's memory (24 bits; +19 0) |
+| 20 | 16 | `APQ_IN` | an `APX_` block, written before the jobs (its `APX_LEN` 0: none) |
+| 36 | 16 | `APQ_OUT` | an `APX_` block, read after the last (its `APX_LEN` 0: none) |
+
+#### Exit
+
+As `AP_JOB`'s. The jobs run in order, each seeing the one before; the read is done after the last has replied.
+
+#### Errors
+
+As `AP_JOB`'s; and `E_BADARG` for `APQ_N` 0 or over 16, or records not the caller's memory. A write or read refused
+is its error, as `AP_WRITE`'s and `AP_READ`'s, with the jobs' results in the block.
+
+#### Side effects
+
+As `AP_JOB`'s.
+
+#### C
+
+`unsigned ap_batch(struct ap_batch *b, unsigned *running)`: `b->len` 52; as `ap_job`.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-150b"></a>
+### $150B AP_FLOAD: a file's bytes into a handle
+
+#### Entry
+
+X `$150B`. A/Y a pointer to a block (`APL_`, 16 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APL_LEN` | 16 |
+| 2 | 2 | `APL_HANDLE` | a handle of the holder's |
+| 4 | 2 | `APL_FILE` | a file handle of the caller's, open for reading: its bytes from its position |
+| 6 | 2 | `APL_FLAGS` | reserved, 0 |
+| 8 | 4 | `APL_OFFSET` | where in the handle, in bytes |
+| 12 | 4 | `APL_LENGTH` | in: how many bytes (0: to the file's end); out: the bytes loaded |
+
+#### Exit
+
+Carry clear, A 0: the bytes are in the handle. The file's position is after them.
+
+#### Errors
+
+`E_BADARG`: a flag set, not a handle of the holder's, past the handle's end, or the file's checks (as
+[`VID_FLOAD`](#os-100d)'s). `E_IO`: a read error, or the transfer stalled.
+
+#### Side effects
+
+The file's bytes go straight to the card by DMA, through no buffer of the caller's.
+
+#### C
+
+`unsigned ap_fload(struct ap_fload *b)`: `b->len` 16; 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-150c"></a>
+### $150C AP_PROG: define or free a direct-mode program
+
+#### Entry
+
+X `$150C`. A/Y a pointer to a block (`APP_`, 14 bytes):
+
+| Offset | Size | Name | What |
+|---|---|---|---|
+| 0 | 2 | `APP_LEN` | 14 |
+| 2 | 2 | `APP_FLAGS` | `APPF_FREE` `$0001`: free `APP_PROG`, not define; the rest 0 |
+| 4 | 2 | `APP_PROG` | with `APPF_FREE`: the program, 1-31, or 0 for all |
+| 6 | 4 | `APP_REC` | a definition: the card's `PROG_DEF` arguments (its program at +0, its steps from +4), in the caller's memory (24 bits; +9 0) |
+| 10 | 2 | `APP_RECLEN` | their bytes, 4-252 |
+| 12 | 2 | `APP_STATUS` | out: the card's status, 0 or why it refused |
+
+#### Exit
+
+Carry clear, A 0: the program is the card's, for `DRUN` (or gone, with `APPF_FREE`).
+
+#### Errors
+
+`E_BADARG`: a flag not `APPF_FREE`, a length out of range, memory not the caller's, or the card's refusal, its status
+in `APP_STATUS`.
+
+#### Side effects
+
+The holder's programs are freed by `AP_CLOSE` and its end.
+
+#### C
+
+`unsigned ap_prog(struct ap_prog *b)`: `b->len` 14; 0, or the error.
+
+#### Since
+
+OODOS 2.18
+
+#### Status
+
+**built**
+
+<a id="os-150d"></a>
+### $150D AP_DIRECT: the direct registers the holder's
+
+#### Entry
+
+X `$150D`. A 0.
+
+#### Exit
+
+Carry clear. A the low word of the card's registers' address, X its high byte (`$F85000`, as `AP_OPEN` gives). The
+direct mode's registers (`DWIN` to `VL`, `+$30`-`+$6F`) are the holder's to drive until `AP_CLOSE`.
+
+#### Errors
+
+`E_BADARG`: A not 0.
+
+#### Side effects
+
+None on the card. Its threads take turns on the registers ([chapter 7](07-devices.md#the-oo-aps-jobs-and-direct-mode)).
+
+#### C
+
+`unsigned ap_direct(volatile unsigned char **regs)`: `*regs` the registers, or 0; 0, or the error.
+
+#### Since
+
+OODOS 2.18
 
 #### Status
 

@@ -5,6 +5,17 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **The OO-AP's jobs and direct mode** (oodos#272, the oocs wiki's OO-AP design pass, section 4), for 2.18: group
+  `$15`'s interface 2, `AP_ALLOC` to `AP_DIRECT` (`$1503`-`$150D`), for the program holding the card. Vector memory
+  by handles (`AP_ALLOC`, `AP_FREE`), moved by DMA on channel 4 (`AP_WRITE`, `AP_READ`) or straight from an open
+  file (`AP_FLOAD`, as `VID_FLOAD`); microcode overlays from memory or a file, one inside the program's bundle too
+  (`AP_UCLOAD`, `AP_UCFLOAD`); the card's jobs, one or a batch of up to 16 with a write before and a read after,
+  waited for or polled (`AP_JOB`, `AP_BATCH`); direct-mode programs (`AP_PROG`); and the direct registers given to
+  the holder until its close (`AP_DIRECT`). OODOS keeps the card's rings and protocol registers, and a program's
+  threads take turns in the calls. `AP_CLOSE`, and the holder's end, now also stop what it left running and free its
+  handles, programs and overlay, and clear the vector registers. The programmer's guide's chapter 7 has the
+  measured cost of a small job each way on the emulator: 340 µs through the ring, 4 µs direct. oocc's C wrappers
+  beside `ooap.h` come later.
 - **The OO-AP at 0.7** (oodos#300, oo-2#72), for 2.18: `oodos2/ooap.pin` names `ooap-0.7` and `oodos2/ooap/` is its
   headers; the emulator's pin moves to ooe-6502 33b4fa33, which has the 0.7 card; and `oo2/` is oo-2 dceffd1, whose
   `backplane.inc` has 0.7's job names (`OOAP_J_*` renumbered, the offsets, strides and `OOAP_JF_PACKED` gone,
