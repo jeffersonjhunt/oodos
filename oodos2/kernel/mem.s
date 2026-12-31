@@ -30,7 +30,7 @@
 ; VID_READ) checks the memory is the caller's (mem_mine), then sleeps while each piece moves. Another thread of the
 ; caller can free it meanwhile (MEM_FREE, or a thread's stack and direct page at its end), and the pages could go to
 ; another program while the DMA still writes them. So each such call names its pages for as long as its DMA runs
-; (mem_pin, a slot a channel: MP_AP, MP_VID; mem_unpin at its end), and a free of a run that meets them (mem_free, or
+; (mem_pin, a slot a channel: MP_AP, MP_VID, MP_SND; mem_unpin at its end), and a free of a run that meets them (mem_free, or
 ; b0_free in the pool) is held back: it returns as done, but the run stays in the table, marked MF_HELD (in the pool,
 ; its pages' bits in b0_hold), no one's to use (mem_mine refuses it) or free again, until mem_unpin frees it. A
 ; program's end frees all it holds as before: its devices are put back first (dev_end, under each card's lock), so no
@@ -676,7 +676,7 @@ mem_mine:
         sec
         rts
 
-; mem_pin: (2.18, oodos issue 303) pages A to Y (A <= Y) named by the DMA transfer of slot X (MP_AP, MP_VID), from
+; mem_pin: (2.18, oodos issue 303) pages A to Y (A <= Y) named by the DMA transfer of slot X (MP_AP, MP_VID, MP_SND), from
 ; once mem_mine has found them the caller's until mem_unpin: a free of a run that meets them is held back. A16 XY16
 ; in; A changed. A slot named again (the OO-AP's call checking more memory) names only the new pages.
 mem_pin:

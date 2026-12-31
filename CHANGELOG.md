@@ -5,6 +5,12 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **`SND_LOAD` from memory checked and held** (oodos#307, the review of pull request 306), for 2.18: its bytes must
+  be the program's own memory, as `VID_WRITE`'s are (another program's, or OODOS's, is `E_BADARG`; any RAM below
+  `$F00000` was taken before), and memory another thread frees while the load still moves it by DMA is freed when
+  the load ends, as for groups `$10`'s and `$15`'s transfers. `MEM_INFO`'s `MIB_POOL` no longer counts a thread's
+  stack held back so as the program's, agreeing with `MIB_HELD`; and `MEM_FREE`'s entry names every call that
+  holds a block back.
 - **A buffer freed under DMA is held back** (oodos#303, the review of pull request 302), for 2.18: memory another
   thread of the program frees (`MEM_FREE`, or a thread's stack at its end) while `AP_WRITE`, `AP_READ`,
   `AP_UCLOAD`, `VID_WRITE` or `VID_READ` still moves it by DMA is now freed when that call ends, not at once, so its

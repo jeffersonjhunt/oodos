@@ -63,7 +63,9 @@ namespace
         DIRECT_TIME,
         CHILD_N,
         BACKGROUND, // (2.18, oodos issue 303) a second thread's call, and its join
-        JOIN
+        JOIN,
+        IDLE_THREAD, // (2.18, oodos issue 307) a detached thread that waits, and its end
+        WAKE
     };
     constexpr unsigned RECS = 160, REC = 96, ANS = 64, HEADER = 128;
 
@@ -690,20 +692,10 @@ namespace
         return m.calla(MEM_FREE, addr & 0xFFFF);
     }
 
-    /// `fn` by APT's second thread, from the block `blk`, whose memory (at `buf_at` in it) is a block of `pages` it
-    /// allocates first. Its DMA is held still through the test API (the card's DRQ cleared as soon as the kernel has
-    /// set it: no byte moves after), while the main thread frees the block, allocates as many pages again and fills
-    /// them with a mark; then let go. Whatever the transfer still had to move must go where it was asked, not into
-    /// the new block, and the block freed under it must be freed once it ends.
-    void freed_under_dma(Ap &m, uint8_t module, unsigned fn, std::vector<uint8_t> blk, size_t buf_at, unsigned pages)
+    /// `fn` by APT's second thread, from the block `blk`, its DMA held still through the test API (the card's DRQ
+    /// cleared as soon as the kernel has set it: no byte moves after) once APT's main thread is free again.
+    void call_held(Ap &m, ooe::emu::DpCard *card, unsigned fn, const std::vector<uint8_t> &blk)
     {
-        ooe::emu::DpCard *card = m.rig.dp_card(module);
-        REQUIRE(card != nullptr);
-        const unsigned used = m.word(m.label("m_used"));
-        const uint32_t bytes = pages * 256u;
-        uint32_t buf = 0, again = 0;
-        REQUIRE(mem_alloc(m, pages, buf) == 0);
-        put32(blk, buf_at, buf);
         m.rig.write_physical(m.at["bblk"], blk);
         m.rig.poke_physical(m.at["fnum"], static_cast<uint8_t>(fn));
         m.rig.poke_physical(m.at["fnum"] + 1, static_cast<uint8_t>(fn >> 8));
@@ -714,6 +706,30 @@ namespace
         REQUIRE(run_until(m, [&] { return m.rig.peek_physical(m.at["go"]) == 0; }, 5000));
         REQUIRE(m.word(m.at["e"]) == 0);
         REQUIRE(m.word(m.at["bd"]) == 0);
+    }
+    /// call_held's transfer let go and waited for: its error.
+    unsigned let_go(Ap &m, ooe::emu::DpCard *card)
+    {
+        REQUIRE(m.word(m.at["bd"]) == 0); // (still under way: its wait for the piece didn't run out)
+        card->write(DP_CTRL, DP_CTRL_DRQ);
+        REQUIRE(run_until(m, [&] { return m.word(m.at["bd"]) != 0; }, 30000));
+        return m.word(m.at["be"]);
+    }
+
+    /// `fn` by APT's second thread, from the block `blk`, whose memory (at `buf_at` in it) is a block of `pages` it
+    /// allocates first, held still (call_held) while the main thread frees the block, allocates as many pages again
+    /// and fills them with a mark; then let go. Whatever the transfer still had to move must go where it was asked,
+    /// not into the new block, and the block freed under it must be freed once it ends.
+    void freed_under_dma(Ap &m, uint8_t module, unsigned fn, std::vector<uint8_t> blk, size_t buf_at, unsigned pages)
+    {
+        ooe::emu::DpCard *card = m.rig.dp_card(module);
+        REQUIRE(card != nullptr);
+        const unsigned used = m.word(m.label("m_used"));
+        const uint32_t bytes = pages * 256u;
+        uint32_t buf = 0, again = 0;
+        REQUIRE(mem_alloc(m, pages, buf) == 0);
+        put32(blk, buf_at, buf);
+        call_held(m, card, fn, blk);
         CHECK(mem_free(m, buf) == 0); // done, as far as the program can tell
         REQUIRE(mem_alloc(m, pages, again) == 0);
         if (again < buf + bytes && buf < again + bytes)
@@ -721,15 +737,53 @@ namespace
         CHECK((again >= buf + bytes || buf >= again + bytes));
         const std::vector<uint8_t> mark(bytes, 0x5A);
         m.rig.write_physical(again, mark);
-        REQUIRE(m.word(m.at["bd"]) == 0); // (still under way: its wait for the piece didn't run out)
-        card->write(DP_CTRL, DP_CTRL_DRQ); // let go
-        REQUIRE(run_until(m, [&] { return m.word(m.at["bd"]) != 0; }, 30000));
-        CHECK(m.word(m.at["be"]) == 0);
+        CHECK(let_go(m, card) == 0);
         CHECK(m.rig.read_physical(again, bytes) == mark);
         CHECK(m.run(JOIN) == 0);
         CHECK(mem_free(m, again) == 0);
         CHECK(m.word(m.label("m_used")) == used); // the block held back freed when its transfer ended
     }
+
+    // (2.18, oodos issue 307) the sound card's module, and SND_LOAD's block (os.inc's SNL_), a sample's arguments
+    // after it in APT's block (sndt.c's: signed, 8,000 Hz, no loop).
+    constexpr uint8_t SOUND_MODULE = 0xA;
+    constexpr size_t SNL_SIZE = 26, SNL_DATA = 10, SNL_LENGTH = 14, SNL_ARGS_AT = 32, SAMPLE_ARGS = 18;
+    /// SND_LOAD of a sample, `len` bytes at `data`, its block as APT's `blk_at` (blk or bblk) holds it.
+    std::vector<uint8_t> sample_block(uint32_t blk_at, uint32_t data, uint32_t len)
+    {
+        std::vector<uint8_t> b(64, 0);
+        put16(b, 0, SNL_SIZE);
+        put16(b, 2, SOP_SAMPLE_LOAD);
+        put16(b, 4, SAMPLE_ARGS);
+        put32(b, 6, blk_at + SNL_ARGS_AT);
+        put32(b, SNL_DATA, data);
+        put32(b, SNL_LENGTH, len);
+        b[SNL_ARGS_AT + 6] = 1;
+        put16(b, SNL_ARGS_AT + 8, 8000);
+        return b;
+    }
+    /// MEM_INFO's MIB_POOL for APT: the pool's pages it holds.
+    unsigned pool_pages(Ap &m)
+    {
+        std::vector<uint8_t> b(18, 0);
+        put16(b, 0, 18);
+        REQUIRE(m.call(MEM_INFO, b) == 0);
+        return w16(b, 16);
+    }
+    /// The pool's run holding bank 0 page `p` (b0_len on its first page): its first page, `n` its pages.
+    unsigned pool_run(const Ap &m, unsigned p, unsigned &n)
+    {
+        const uint32_t len = m.label("b0_len");
+        for (unsigned s = p + 1; s-- > 0;)
+        {
+            n = m.rig.peek_physical(len + s);
+            if (n)
+                return s + n > p ? s : (n = 0, 0);
+        }
+        n = 0;
+        return 0;
+    }
+
     bool no_handles(const Ap &m)
     {
         const auto hm = m.rig.read_physical(m.label("ap_hm"), 32);
@@ -874,9 +928,11 @@ TEST(dma_buffer_not_freed)
 {
     // The failure it guards (the review of pull request 302, R302-2): a buffer freed by another thread of the program
     // while the card's or the video card's DMA copies into it (AP_READ, VID_READ), then given to another and
-    // overwritten by what the transfer still had to move. Each call by APT's second thread, its DMA held still
-    // through the test API while the main thread frees the buffer and allocates again (freed_under_dma). APT on the
-    // main screen's terminal, whose display it may take (COM1's is refused it: E_UNSUPP).
+    // overwritten by what the transfer still had to move; (oodos issue 307, R306-1) and the memory a sound object is
+    // loaded from (SND_LOAD) freed so mid-load and given to another, whose bytes the load then reads. Each call by
+    // APT's second thread, its DMA held still through the test API while the main thread frees the buffer and
+    // allocates again (freed_under_dma). APT on the main screen's terminal, whose display it may take (COM1's is
+    // refused it: E_UNSUPP).
     Ap m(true);
     m.main_screen = m.screen_log = true;
     REQUIRE(screen_ready(m));
@@ -907,6 +963,98 @@ TEST(dma_buffer_not_freed)
     put16(r, 12, 128);
     freed_under_dma(m, VIDEO_MODULE, VID_READ, r, 14, PAGES);
     CHECK(m.calla(VID_CLOSE, 0) == 0);
+    // (oodos issue 307) SND_LOAD from memory: a sample of the buffer's bytes, into a sound object.
+    REQUIRE(m.calla(SND_OPEN, 0) == 0);
+    freed_under_dma(m, SOUND_MODULE, SND_LOAD, sample_block(m.at["bblk"], 0, PAGES * 256), SNL_DATA, PAGES);
+    CHECK(m.calla(SND_CLOSE, 0) == 0);
+}
+
+TEST(snd_load_refuses_others_memory)
+{
+    // The failure it guards (oodos issue 307, R306-1): a program loading the kernel's memory, or another program's,
+    // into a sound object, and so reading it back by the card. Refused before the card is sent the load (its ring's
+    // head as it was); a load of the program's own memory goes through.
+    Ap m(true);
+    m.start();
+    ooe::emu::DpCard *card = m.rig.dp_card(SOUND_MODULE);
+    REQUIRE(card != nullptr);
+    auto head = [&] { return unsigned{card->peek(DP_CMDHEAD)} | unsigned{card->peek(DP_CMDHEAD + 1)} << 8; };
+    REQUIRE(m.calla(SND_OPEN, 0) == 0);
+    uint32_t own = 0;
+    REQUIRE(mem_alloc(m, 1, own) == 0);
+    auto b = sample_block(m.at["blk"], own, 256);
+    REQUIRE(m.call(SND_LOAD, b) == 0); // its own
+    CHECK(m.calla(SND_FREE, m.ra()) == 0);
+    // Another program's: the shell's, a run of the page allocator neither APT's nor the kernel's.
+    const uint32_t t = m.label("m_runs");
+    uint8_t me = 0;
+    uint32_t other = 0;
+    for (unsigned i = 0, n = m.word(m.label("m_n")); i < n; ++i)
+        if (m.word(t + i * 8) == own >> 8)
+            me = m.rig.peek_physical(t + i * 8 + 4);
+    REQUIRE(me != 0);
+    for (unsigned i = 0, n = m.word(m.label("m_n")); i < n && !other; ++i)
+    {
+        const uint32_t r = t + i * 8;
+        const uint8_t o = m.rig.peek_physical(r + 4);
+        if (o != me && o != 1 && o != 0xFF && m.word(r) < 0xF000)
+            other = uint32_t{m.word(r)} << 8;
+    }
+    REQUIRE(other != 0);
+    for (uint32_t at : {0x010800u, other})
+    {
+        const unsigned before = head();
+        b = sample_block(m.at["blk"], at, 256);
+        CHECK(m.call(SND_LOAD, b) == E_BADARG);
+        CHECK(head() == before);
+    }
+    CHECK(m.calla(SND_CLOSE, 0) == 0);
+}
+
+TEST(thread_stack_held_under_dma)
+{
+    // The failure it guards (oodos issue 307, R306-4 and R306-2): a thread's stack, freed when the thread ends while
+    // another thread's AP_WRITE reads it, handed out again (here to the next thread's stack) before the transfer has
+    // ended; and MEM_INFO's pool figure counting the stack held back as the program's. A detached thread
+    // (IDLE_THREAD) says where its stack is; APT's second thread's AP_WRITE of that stack's pages is held still
+    // through the test API while it ends, another starts, and the pool figure is read; then let go.
+    Ap m(true);
+    m.start();
+    REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
+    ooe::emu::DpCard *card = m.rig.dp_card(MODULE);
+    REQUIRE(card != nullptr);
+    unsigned h = 0;
+    REQUIRE(alloc(m, 16384, h) == 0);
+    auto local = [&](unsigned i) {
+        return m.word(m.at["ts"] + 4 * i) | uint32_t{m.word(m.at["ts"] + 4 * i + 2)} << 16;
+    };
+    REQUIRE(m.run(IDLE_THREAD, 0) == 0);
+    REQUIRE(run_until(m, [&] { return local(0) != 0; }, 5000));
+    REQUIRE(local(0) < 0x10000); // (in bank 0's pool)
+    unsigned n = 0;
+    const unsigned s = pool_run(m, local(0) >> 8, n);
+    REQUIRE(n != 0);
+    REQUIRE(n * 256 <= 16384);
+    const uint32_t own = m.label("b0_own"), hold = m.label("b0_hold");
+    auto held = [&](unsigned p) { return (m.rig.peek_physical(hold + p / 8) >> (p % 8) & 1) != 0; };
+    call_held(m, card, AP_WRITE, xblock(h, s * 256, 0, n * 256));
+    REQUIRE(m.run(WAKE, 0) == 0);
+    REQUIRE(run_until(m, [&] { return held(s) || m.rig.peek_physical(own + s) == 0; }, 5000)); // its end
+    const unsigned during = pool_pages(m);
+    REQUIRE(m.run(IDLE_THREAD, 1) == 0);
+    REQUIRE(run_until(m, [&] { return local(1) != 0; }, 5000));
+    const unsigned q = local(1) >> 8;
+    if (q >= s && q < s + n)
+        std::printf("  the stack at pages %02X-%02X held under the DMA given again (page %02X)\n", s, s + n - 1, q);
+    CHECK((q < s || q >= s + n));
+    CHECK(let_go(m, card) == 0);
+    for (unsigned p = s; p < s + n; ++p)
+        CHECK(m.rig.peek_physical(own + p) == 0); // freed when the transfer ended
+    REQUIRE(m.run(WAKE, 1) == 0);
+    REQUIRE(run_until(m, [&] { return m.rig.peek_physical(own + q) == 0; }, 5000)); // the second's end
+    CHECK(pool_pages(m) == during); // the stack held back was not counted as APT's
+    CHECK(m.run(JOIN) == 0);
+    CHECK(m.run(CLOSE) == 0);
 }
 
 TEST(ap_length_wrap_refused)
