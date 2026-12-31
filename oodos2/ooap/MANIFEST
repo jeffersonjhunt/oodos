@@ -1,9 +1,9 @@
 # an ooap release, vendored: made by ooap's tools/make_vendor.py; check it with its tools/check_pin.py
-commit    3abaa432c76d4a6d6c7299b2ca9a4d0d8cc2bb17
-release   ooap-0.5
-host      0.2
-firmware  0.1
-vectors   0.2
+commit    49970beae15289715542318380eb6c4b3d22e786
+release   ooap-0.7
+host      0.4
+firmware  0.3
+vectors   0.3
 gwbasic   0.1
-sha256 5f8a030092cb91221a861eb41e9da58a8d4650bbd3954e8933495e6ba738eae6  ooap.h
-sha256 90964ad93c42dad905d430765357b5dc89201a25cfa886bcf00db24ff117bae5  ooap.inc
+sha256 6b6de3bfbb5d85d2e8e3970d25df49e0e40296b0d8eb697f5faec23441826ad7  ooap.h
+sha256 beeca39051b6cbb9c5121048eafb8a900efcd8332c866e65e7b61c205d0253bf  ooap.inc

@@ -5,6 +5,10 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **The OO-AP at 0.7** (oodos#300, oo-2#72), for 2.18: `oodos2/ooap.pin` names `ooap-0.7` and `oodos2/ooap/` is its
+  headers; the emulator's pin moves to ooe-6502 33b4fa33, which has the 0.7 card; and `oo2/` is oo-2 dceffd1, whose
+  `backplane.inc` has 0.7's job names (`OOAP_J_*` renumbered, the offsets, strides and `OOAP_JF_PACKED` gone,
+  `OOAP_MEMSIZE` 16). The kernel uses none of the names that changed, and still takes a card at host 0.1 or later.
 - **The system card's folders** (oodos#291, the owner's layout of 2026-12-30), for 2.18: the card's `SYSTEM:` now has
   `System`, `Applications` and `Documents` at its root, with `NOTICE.TXT`. **EDIT and Basic moved**: `EDIT.APP` and
   `BASIC.APP` are in `SYSTEM:/Applications`, not `SYSTEM:/System/Commands`, and the card's `PATH` is
