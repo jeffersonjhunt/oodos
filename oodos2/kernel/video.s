@@ -1886,7 +1886,9 @@ vid_fload:
 ; mem_mine: every page a run or a pool page of its own, below $F00000), then fed by DMA channel 1 (the card's, held
 ; with the card's lock, as VID_FLOAD holds it) in demand mode, a piece of 64 KB at most at a time, and the card's
 ; XFERDONE waited for. The caller waits until every byte has moved. A 0. A refusal leaves both sides as they were; a
-; piece the card never takes or gives ends the transfer (XABORT), E_IO.
+; piece the card never takes or gives ends the transfer (XABORT), E_IO. (2.18, oodos issue 303) The memory's pages
+; are named while the DMA runs (mem.s's mem_pin, slot MP_VID): a free of them by another thread meanwhile is held
+; back until it ends.
 vid_write:
         .a16
         .i16
@@ -1972,7 +1974,7 @@ vd_rect:
         A8
         lda     vd_owner               ; (the caller: it holds the display)
         jsr     mem_mine
-        bcc     @feed
+        bcc     @pin
 @notmine:
         A8
         ldy     #DP_CTRL               ; refused before a byte moves: the transfer ended, its XFERDONE taken
@@ -1982,7 +1984,14 @@ vd_rect:
         lda     #DP_EV_XFERDONE
         jsr     dp_wait
         jmp     vd_badarg
-@feed:  lda     #DMA_CH1               ; channel 1, the card's, in demand mode: to the card, or from it
+@pin:   A16                            ; (2.18) named until the DMA ends
+        lda     vd_ap + 1
+        tay
+        lda     vd_q + 1
+        ldx     #MP_VID
+        jsr     mem_pin
+        A8
+        lda     #DMA_CH1               ; channel 1, the card's, in demand mode: to the card, or from it
         sta     f:DMA_ABORT
         sta     f:DMA_STATUS
         ldy     #DP_FEATURES           ; words through DP_DATA, if the card takes them
@@ -2035,6 +2044,8 @@ vd_rect:
         jsr     vd_use
         lda     #DP_EV_XFERDONE
         jsr     dp_wait
+        ldy     #MP_VID                ; (2.18)
+        jsr     mem_unpin
         A16
         lda     #E_IO
         sec
@@ -2072,6 +2083,8 @@ vd_rect:
         jsr     vd_use                 ; (the card's again: another's command may have changed dpb while it slept)
         lda     #DP_EV_XFERDONE        ; the card's end of it
         jsr     dp_wait
+        ldy     #MP_VID                ; (2.18; A and carry kept)
+        jsr     mem_unpin
         bcc     :+
         jmp     vd_cerr
 :       jmp     vd_ok

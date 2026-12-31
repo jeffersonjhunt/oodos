@@ -25,6 +25,17 @@
 ; (P6a) bank 2 (the kernel's data by long addressing, FARBSS: hw/future/p6.md, section 1) in the page allocator; the kernel's stack, $F000-$F7FF, in the pool. The RAM's size is the boot record's (RB_RAM),
 ; 15 MB at most.
 ;
+; (2.18, oodos issue 303) **Memory a DMA transfer names is held back from a free.** A call that moves a program's
+; memory by DMA (the OO-AP's AP_READ, AP_WRITE and AP_UCLOAD, ooap.s's ap_dma; the video card's VID_WRITE and
+; VID_READ) checks the memory is the caller's (mem_mine), then sleeps while each piece moves. Another thread of the
+; caller can free it meanwhile (MEM_FREE, or a thread's stack and direct page at its end), and the pages could go to
+; another program while the DMA still writes them. So each such call names its pages for as long as its DMA runs
+; (mem_pin, a slot a channel: MP_AP, MP_VID; mem_unpin at its end), and a free of a run that meets them (mem_free, or
+; b0_free in the pool) is held back: it returns as done, but the run stays in the table, marked MF_HELD (in the pool,
+; its pages' bits in b0_hold), no one's to use (mem_mine refuses it) or free again, until mem_unpin frees it. A
+; program's end frees all it holds as before: its devices are put back first (dev_end, under each card's lock), so no
+; transfer of its own is still running then.
+;
 ; Every call is the kernel's main line (never an interrupt handler's), by JSR from bank 1, A 8 bits and X and Y 16,
 ; D the kernel's (OS_DP) and the data bank the kernel's; each returns carry clear, or carry set with the error in A
 ; (K_E_). An owner is a byte: 1-254 (OWN_KERNEL or a process's ID); 0 and OWN_FIXED are refused.
@@ -69,6 +80,13 @@ mh_pages:       .res    2              ; (S12f) mem_held: the pages an owner hol
 mh_blocks:      .res    2              ;   its runs allocated with MF_PROG,
 mh_bpages:      .res    2              ;   and their pages
 mm_last:        .res    2              ; (2.14) mem_mine: the range's last page
+mp_lo:          .res    2 * MP_SLOTS   ; (2.18, oodos issue 303) mem_pin: each slot's first page,
+mp_hi:          .res    2 * MP_SLOTS   ;   its last,
+mp_on:          .res    2 * MP_SLOTS   ;   and not 0 while a transfer names them
+mp_any:         .res    1              ;   not 0: a free may be held back (mp_sweep looks)
+mo_f:           .res    2              ;   mp_over: the first page,
+mo_l:           .res    2              ;   and the last
+b0_hold:        .res    B0_SHR_SIZE    ;   a bit a pool page, as b0_shr's: 1 held back from a free
 
         .code
         .a8
@@ -334,7 +352,9 @@ fit:
 
 ; mem_free: the run that starts at page X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED),
 ; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed. (S12f) mem_free_prog: the same, but only a run
-; allocated with MF_PROG (the memory group's: a program's segments and the kernel's are K_E_NOTFOUND to it).
+; allocated with MF_PROG (the memory group's: a program's segments and the kernel's are K_E_NOTFOUND to it). (2.18,
+; oodos issue 303) A run a DMA transfer names (mem_pin) is held back, MF_HELD, and freed at mem_unpin; carry clear as
+; for a free. One held back already is K_E_NOTFOUND: it was freed once.
 mem_free_prog:
         .a8
         .i16
@@ -374,7 +394,34 @@ mf_go:  sta     m_need
         and     m_need
         cmp     m_need
         bne     @none8
+        lda     m_runs + RUN_FLAGS,x   ; (2.18) held back already: freed once
+        and     #MF_HELD
+        bne     @none8
         A16
+        lda     m_runs + RUN_START,x   ; (2.18) its pages a DMA transfer's: held back
+        clc
+        adc     m_runs + RUN_COUNT,x
+        dec     a
+        tay
+        lda     m_runs + RUN_START,x
+        jsr     mp_over
+        bcc     mf_drop
+        A8
+        lda     m_runs + RUN_FLAGS,x
+        ora     #MF_HELD
+        sta     m_runs + RUN_FLAGS,x
+        lda     #1
+        sta     mp_any
+        clc
+@ret:   rts
+@none:  A8
+@none8: lda     #K_E_NOTFOUND
+        sec
+        rts
+
+; mf_drop: (A16) the run at offset X out of the table: mem_free's, and mp_sweep's. Carry clear, A 8 bits; X kept.
+mf_drop:
+        .a16
         lda     m_used
         sec
         sbc     m_runs + RUN_COUNT,x
@@ -383,10 +430,6 @@ mf_go:  sta     m_need
         dec     m_n
         A8
         clc
-@ret:   rts
-@none:  A8
-@none8: lda     #K_E_NOTFOUND
-        sec
         rts
 
 ; mem_free_owner: every run owner A holds. X the pages freed. Carry set, A K_E_BADARG: owner 0 or OWN_FIXED. A, X
@@ -526,7 +569,7 @@ mem_largest:
 :       rts
 
 ; mem_held (S12f): what owner A holds of the page allocator: mh_pages its pages, mh_blocks its runs allocated with
-; MF_PROG and mh_bpages their pages. A, X and Y changed.
+; MF_PROG and mh_bpages their pages; (2.18) not a run it freed that is held back (MF_HELD). A, X and Y changed.
 mem_held:
         .a8
         .i16
@@ -542,6 +585,9 @@ mem_held:
         A8
         lda     m_runs + RUN_OWNER,x
         cmp     m_own
+        bne     @next
+        lda     m_runs + RUN_FLAGS,x   ; (2.18) freed, held back: not its
+        and     #MF_HELD
         bne     @next
         A16
         lda     m_runs + RUN_COUNT,x
@@ -569,8 +615,8 @@ mem_held:
 
 ; mem_mine: (2.14, oodos issue 198) are pages X to Y (each its address / 256; X <= Y, Y below $F000: the CPU's RAM)
 ; every one owner A's? Above bank 0 a page is the owner's if a run of the page allocator holds it with that owner; in
-; bank 0, if the pool's page is the owner's (a stack or a direct page). Carry clear: all of them; carry set: not. A,
-; X and Y changed.
+; bank 0, if the pool's page is the owner's (a stack or a direct page); (2.18) not if it was freed and is held back
+; (MF_HELD, b0_hold). Carry clear: all of them; carry set: not. A, X and Y changed.
 mem_mine:
         .a8
         .i16
@@ -589,8 +635,10 @@ mem_mine:
         A8
         lda     b0_own,x
         cmp     m_own
-        A16
         bne     @no
+        jsr     b0_held                ; (2.18)
+        A16
+        bcs     @no
         inx
         bra     @page
 @runs:  ldy     #0                     ; the run holding it: its start at or below, its end past
@@ -611,6 +659,9 @@ mem_mine:
 @hit:   A8
         lda     m_runs + RUN_OWNER,y
         cmp     m_own
+        bne     @no
+        lda     m_runs + RUN_FLAGS,y   ; (2.18)
+        and     #MF_HELD
         A16
         bne     @no
         lda     m_runs + RUN_START,y   ; on past the run
@@ -623,6 +674,135 @@ mem_mine:
         rts
 @no:    A8
         sec
+        rts
+
+; mem_pin: (2.18, oodos issue 303) pages A to Y (A <= Y) named by the DMA transfer of slot X (MP_AP, MP_VID), from
+; once mem_mine has found them the caller's until mem_unpin: a free of a run that meets them is held back. A16 XY16
+; in; A changed. A slot named again (the OO-AP's call checking more memory) names only the new pages.
+mem_pin:
+        .a16
+        .i16
+        sta     mp_lo,x
+        tya
+        sta     mp_hi,x
+        lda     #1
+        sta     mp_on,x
+        rts
+
+; mem_unpin: (2.18) slot Y's transfer over: its pages no longer named, and each free held back for them (and for no
+; other slot's) done now (mp_sweep). Any widths in; A, X and the flags kept, Y changed.
+mem_unpin:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        tyx
+        stz     mp_on,x
+        A8
+        lda     mp_any
+        beq     :+
+        jsr     mp_sweep
+:       A16
+        plx
+        pla
+        plp
+        rts
+
+; mp_over: (2.18) carry set if pages A to Y (A <= Y) meet a slot's pages (mem_pin). A16 XY16 in; A changed, X and Y
+; kept.
+mp_over:
+        .a16
+        .i16
+        sta     mo_f
+        sty     mo_l
+        phx
+        ldx     #2 * (MP_SLOTS - 1)
+@slot:  lda     mp_on,x
+        beq     @next
+        lda     mp_hi,x                ; its last page before the first: clear of it
+        cmp     mo_f
+        bcc     @next
+        lda     mo_l                   ; the last before its first: clear of it
+        cmp     mp_lo,x
+        bcc     @next
+        plx
+        sec
+        rts
+@next:  dex
+        dex
+        bpl     @slot
+        plx
+        clc
+        rts
+
+; mp_sweep: (2.18) each free held back (mp_any) done, if its pages meet no slot's now: a run of the page allocator
+; marked MF_HELD taken out of the table (mf_drop), a run of the pool with its pages' bits in b0_hold freed (b0_drop);
+; mp_any 0 if none is left. A 8 bits; A, X and Y changed.
+mp_sweep:
+        .a8
+        .i16
+        stz     mp_any
+        A16
+        jsr     ends
+        ldx     #0
+@run:   cpx     m_end
+        bcs     @pool
+        A8
+        lda     m_runs + RUN_FLAGS,x
+        and     #MF_HELD
+        A16
+        beq     @next
+        lda     m_runs + RUN_START,x
+        clc
+        adc     m_runs + RUN_COUNT,x
+        dec     a
+        tay
+        lda     m_runs + RUN_START,x
+        jsr     mp_over
+        bcs     @keep
+        jsr     mf_drop                ; (A 8 bits back; X kept: the next run is there now)
+        A16
+        jsr     ends
+        bra     @run
+@keep:  A8
+        lda     #1
+        sta     mp_any
+        A16
+@next:  txa
+        clc
+        adc     #RUN_SIZE
+        tax
+        bra     @run
+@pool:  A8
+        ldx     #0
+@page:  lda     b0_len,x               ; a run's first page, held back
+        beq     @pnext
+        jsr     b0_held
+        bcc     @pnext
+        A16
+        lda     b0_len,x
+        and     #$00FF
+        sta     m_cnt
+        txa
+        clc
+        adc     m_cnt
+        dec     a
+        tay
+        txa
+        jsr     mp_over
+        A8
+        bcs     @pkeep
+        phx
+        jsr     b0_drop
+        plx
+        bra     @pnext
+@pkeep: lda     #1
+        sta     mp_any
+@pnext: inx
+        cpx     #B0_PAGES
+        bcc     @page
         rts
 
 ; own_ok: carry set, A K_E_BADARG, for owner A 0 or OWN_FIXED.
@@ -808,19 +988,7 @@ b0_take:
 b0_mark:
         .a8
         .i16
-        A16
-        txa
-        lsr     a
-        lsr     a
-        lsr     a
-        tay                            ; Y: its byte
-        txa
-        and     #7
-        phx
-        tax
-        A8
-        lda     b0_bits,x              ; A: its bit
-        plx
+        jsr     b0_hb
         pha
         lda     m_shr
         beq     @clear
@@ -834,12 +1002,53 @@ b0_mark:
         sta     b0_shr,y
         rts
 
+; b0_hb: pool page X's bit in a map of a bit a page (b0_shr, b0_hold): Y its byte, A (8 bits) its bit. X kept.
+b0_hb:
+        .a8
+        .i16
+        A16
+        txa
+        lsr     a
+        lsr     a
+        lsr     a
+        tay                            ; Y: its byte
+        txa
+        and     #7
+        phx
+        tax
+        A8
+        lda     b0_bits,x              ; A: its bit
+        plx
+        rts
+
+; b0_held: (2.18, oodos issue 303) carry set if pool page X is held back from a free (b0_hold). X kept; A and Y
+; changed.
+b0_held:
+        .a8
+        .i16
+        jsr     b0_hb
+        and     b0_hold,y
+        cmp     #1                     ; (carry set: its bit)
+        rts
+
+; b0_unhold: (2.18) pool page X's bit in b0_hold cleared. X kept; A and Y changed.
+b0_unhold:
+        .a8
+        .i16
+        jsr     b0_hb
+        eor     #$FF
+        and     b0_hold,y
+        sta     b0_hold,y
+        rts
+
         .rodata
 b0_bits:        .byte   $01, $02, $04, $08, $10, $20, $40, $80
         .code
 
 ; b0_free: the pool's run at address X, owner A's. Carry set, A the error: K_E_BADARG (owner 0 or OWN_FIXED),
-; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed.
+; K_E_NOTFOUND (no run starts there, or not A's). A, X and Y changed. (2.18, oodos issue 303) A run a DMA transfer
+; names (mem_pin) is held back, its pages' bits set in b0_hold, and freed at mem_unpin; carry clear as for a free. One
+; held back already is K_E_NOTFOUND: it was freed once.
 b0_free:
         .a8
         .i16
@@ -861,6 +1070,40 @@ b0_free:
         lda     b0_own,x
         cmp     m_own
         bne     @none
+        jsr     b0_held                ; (2.18) held back already: freed once
+        bcs     @none
+        A16
+        lda     b0_len,x               ; (2.18) its pages a DMA transfer's: held back
+        and     #$00FF
+        sta     m_cnt
+        txa
+        clc
+        adc     m_cnt
+        dec     a
+        sta     m_cnt                  ; (its last page)
+        tay
+        txa
+        jsr     mp_over
+        A8
+        bcc     b0_drop
+        lda     #1
+        sta     mp_any
+:       jsr     b0_hb                  ; each page's bit in b0_hold
+        ora     b0_hold,y
+        sta     b0_hold,y
+        cpx     m_cnt
+        inx
+        bcc     :-
+        clc
+@ret:   rts
+@none:  lda     #K_E_NOTFOUND
+        sec
+        rts
+
+; b0_drop: the pool's run at page X freed: b0_free's, and mp_sweep's. Carry clear; A, X and Y changed.
+b0_drop:
+        .a8
+        .i16
         lda     b0_len,x
         stz     b0_len,x
         A16
@@ -875,14 +1118,12 @@ b0_free:
 :       stz     b0_own,x
         phy
         jsr     b0_mark
+        jsr     b0_unhold              ; (2.18)
         ply
         inx
         dey
         bne     :-
         clc
-@ret:   rts
-@none:  lda     #K_E_NOTFOUND
-        sec
         rts
 
 ; b0_free_owner: every pool page owner A holds. X the pages freed. Carry set, A K_E_BADARG: owner 0 or
@@ -903,6 +1144,7 @@ b0_free_owner:
         stz     b0_len,x
         phy
         jsr     b0_mark
+        jsr     b0_unhold              ; (2.18) a held one too
         ply
         iny
 :       inx

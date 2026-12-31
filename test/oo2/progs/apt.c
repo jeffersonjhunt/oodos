@@ -21,7 +21,7 @@
  *  10 load           R0-R7, OPBUF and TEXT given values (a holder's leftovers, for a close to clear): e 0
  * (OODOS 2.18, oodos issue 272: the jobs and the direct mode)
  *  11 call           os_call(fnum, &blk): e, and ra and rx its A and X (the test lays out the block)
- *  12 calla          os_call(fnum, arg): e, ra, rx
+ *  12 calla          os_call(fnum, arg, ay): e, ra, rx; ay back to 0 (2.18, oodos issue 303: a bank for MEM_FREE)
  *  13 jobs           the `n` job records packed in `rec` (ooap's job vectors, each its own length) run through
  *                    ap_alloc, ap_write, ap_job and ap_read, the card taken in each one's mode, the JOB's handle
  *                    names mapped to OODOS's (a name the record doesn't list to one no handle has); each one's
@@ -36,6 +36,10 @@
  *  16 ring time      aptreg.s's apt_jt: AP_JOB of the block in `blk`, between the labels t2 and t3: e its error
  *  17 direct time    aptreg.s's apt_dt: the DOP in `b` issued and DSTAT polled, between t4 and t5
  *  18 child n        APT run as a child with "n": e proc_run's
+ * (OODOS 2.18, oodos issue 303)
+ *  19 background     a second thread calls os_call(fnum, &bblk), its error into be and then bd 1 (bd 0 until it has),
+ *                    while this one goes on taking commands: e th_start's
+ *  20 join           the second thread joined: e th_join's
  *
  * With "o" (a child's): ap_open(APM_ROUND | APM_SINGLE) and ap_close, each said: "apt: o e=E c e=E"; then ends.
  * With "n" (2.18): each of AP_ALLOC to AP_DIRECT called once, a block of 64 zeros its len 64 (A 0 for AP_FREE and
@@ -85,6 +89,10 @@ unsigned char b[4];
 volatile unsigned fnum;
 volatile unsigned ra, rx;
 unsigned char blk[64];
+volatile unsigned ay;                   /* (2.18) calla's Y */
+unsigned char bblk[64];                 /* (2.18) the second thread's block, */
+volatile unsigned be, bd;               /*   its error, and 1 once it has it */
+static unsigned bfn, bid;
 
 volatile unsigned char *apt_regs; /* aptreg.s's: the card's registers */
 unsigned char apt_b[4];           /* aptreg.s's: the operand it writes */
@@ -454,6 +462,17 @@ static void direct(void)
     ra = k;
 }
 
+/* Command 19's thread: os_call(bfn, &bblk). */
+static unsigned bcall(void *a)
+{
+    unsigned long p = (unsigned long)bblk;
+
+    (void)a;
+    be = os_call(bfn, (unsigned)p, (unsigned)(p >> 16), 0);
+    bd = 1;
+    return 0;
+}
+
 /* The card's registers, from AP_INFO, whether or not anyone holds it. */
 static volatile unsigned char *card(void)
 {
@@ -561,7 +580,8 @@ static void one(unsigned c)
     case 12: {
         struct os_regs q;
 
-        e = os_call(fnum, arg, 0, &q);
+        e = os_call(fnum, arg, ay, &q);
+        ay = 0;
         ra = e ? 0 : q.a;
         rx = e ? 0 : q.x;
         break;
@@ -586,6 +606,15 @@ static void one(unsigned c)
         break;
     case 18:
         e = proc_run("SYSTEM:/System/Commands/APT.816", "n", &code, &how);
+        break;
+    case 19:
+        bfn = fnum;
+        be = 0;
+        bd = 0;
+        e = th_start(bcall, 0, 0, &bid);
+        break;
+    case 20:
+        e = th_join(bid, 0, &code);
         break;
     default:
         e = 0xFFFFu;
@@ -638,6 +667,10 @@ int main(void)
     kv(" t3=", (unsigned long)apt_t3);
     kv(" t4=", (unsigned long)apt_t4);
     kv(" t5=", (unsigned long)apt_t5);
+    kv(" ay=", (unsigned long)&ay);
+    kv(" bblk=", (unsigned long)bblk);
+    kv(" be=", (unsigned long)&be);
+    kv(" bd=", (unsigned long)&bd);
     con_puts("\r\n");
     for (;;) {
         while (!go)

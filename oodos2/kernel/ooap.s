@@ -1575,15 +1575,20 @@ ap_ldx:
         sta     f:ap_xa + 2
         rts
 
-; ap_mem: carry clear if the caller's memory at ap_xa, ap_xl bytes (1 on), is the holder's: below $F00000 and every
-; page a run or a pool page of its own (mem.s's mem_mine), as VID_WRITE asks. Else carry set, A E_BADARG. A16; A, X
-; and Y changed.
+; ap_mem: carry clear if the caller's memory at ap_xa, ap_xl bytes (1 on, under 16 MB), is the holder's: below
+; $F00000 and every page a run or a pool page of its own (mem.s's mem_mine), as VID_WRITE asks. (2.18, oodos issue
+; 303) Its pages then named until the call ends (mem.s's mem_pin, slot MP_AP; oscall.s's w_ap unpins them): a free
+; of them by another thread while the call sleeps, before its DMA or during it, is held back until then. Else carry
+; set, A E_BADARG. A16; A, X and Y changed.
 ap_mem:
         .a16
         .i16
         lda     f:ap_xl
         ora     f:ap_xl + 2
         beq     @bad
+        lda     f:ap_xl + 2            ; (2.18) 16 MB or more: refused, before the sum below could pass 32 bits
+        and     #$FF00
+        bne     @bad
         lda     f:ap_xa                ; its last byte: ap_xa + ap_xl - 1
         clc
         adc     f:ap_xl
@@ -1612,6 +1617,12 @@ ap_mem:
         jsl     ap_mml
         A16
         bcs     @bad
+        lda     f:ap_end4 + 1          ; (2.18) named, the call's until it ends
+        tay
+        lda     f:ap_xa + 1
+        ldx     #MP_AP
+        jsl     ap_mpn
+        clc
         rts
 @bad:   lda     #E_BADARG
         sec
@@ -1673,7 +1684,8 @@ ap_mcmd:
 ; memory at ap_xa and the card, ap_xl bytes, a piece of 64 KB at most at a time (COUNT is 16 bits), each piece's
 ; terminal count waited for (dp.s's dm_wait, 1 s at most); then DRQ off and its XFERDONE waited for (ap_ws, ap_wr,
 ; ap_wm). Carry set, A the error: E_IO for a piece never taken or given (the transfer ended: XABORT), else the
-; XFERDONE's status mapped (ap_cerr). The caller's block put back. A16 out; A, X and Y changed.
+; XFERDONE's status mapped (ap_cerr). The caller's block put back. (2.18, oodos issue 303) The memory ap_mem
+; checked, whose pages it named (mem_pin) for the rest of the call. A16 out; A, X and Y changed.
 ap_dma:
         .a8
         .i16
