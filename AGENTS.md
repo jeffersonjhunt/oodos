@@ -211,7 +211,7 @@ cycle timing), go to hw/ and the code (oo-1's for the hardware), and trust the c
   (oo-2's).
 
   The lists above are 2.0's, as frozen. What later releases added grows them: from 2.9 group `$05` (fonts) is taken
-  and error 26 (`E_BADFONT`) is used, so a new error code is now the next after 26; os.inc and the Programmer's
+  and error 26 (`E_BADFONT`) is used, and from 2.18 error 27 (`E_NOJOB`), so a new error code is now the next after 27; os.inc and the Programmer's
   Guide's [chapter 1](docs/oodos2-programmers-guide/01-the-system-call.md) have the groups and codes as they are.
 - **The sound card is revision 3 (`$A3`)**: the card OODOS 1.0 drives, and the ROM, OODOS, OOLIB and the emulator
   drive no other. A program reaches the card through function 82 alone, and writes none of its registers. (The rule

@@ -139,8 +139,10 @@ The serial card's printer port isn't a device in 2.0.
 
 Group `$15` (OODOS 2.14). The OO-AP, the OO-2's math card in module 5, does floating-point and fixed-point arithmetic
 in MBF (GW-BASIC's and the 6502 BASICs' formats), IEEE single and the integers, and turns numbers to text and back.
-OODOS drives its **scalar unit**: one command at a time on eight registers, R0-R7. The card's other half, its jobs,
-isn't a device in 2.14.
+OODOS drives its **scalar unit**: one command at a time on eight registers, R0-R7. From 2.18 (interface 2) it drives
+the card's other halves too, for the program holding it: its **jobs**, an operation over many elements of vector
+memory sent through the card's command ring, and its **direct mode**, sixteen vector registers the program drives
+itself ([the jobs and the direct mode](#the-oo-aps-jobs-and-direct-mode), below).
 
 **One program holds the card at a time, and drives its registers itself.** `AP_OPEN` checks the card, clears it and
 gives the caller the address of its registers (`$F85000`); from there the program makes no system call per
@@ -166,4 +168,66 @@ holding what is written to it, a known sum and a divide by zero answered as they
 in time (else `E_IO`). A card that fails is never given to a program.
 
 **The close, and the holder's end** however it comes (its exit, a fault, Break), reset the scalar unit and zero R0-R7,
-`OPBUF` and `TEXT`, and leave `CONTROL` at `$02`: no number one program left reaches the next.
+`OPBUF` and `TEXT`, and leave `CONTROL` at `$02`: no number one program left reaches the next. From 2.18 they also
+stop what the holder left running (a transfer, a batch, a direct-mode run), and free its vector memory, its
+direct-mode programs and its overlay, and clear the vector registers, as the card's reset table has it for a close.
+
+### The OO-AP's jobs and direct mode
+
+From OODOS 2.18 (group `$15`'s interface 2). Every call here is the holder's alone: one from a program that doesn't
+hold the card is `E_NOTFOUND` if no one does, `E_BUSY` if another does. The card's own words for what each does are
+its host contract (ooap's `contracts/host.md`, at the release `oodos2/ooap.pin` names); OODOS passes the card's
+records and statuses on as they are.
+
+**Vector memory** is the card's 1 MB, in **handles**. `AP_ALLOC` gives one, zeroed, and its number (1-255);
+`AP_FREE` frees it. `AP_WRITE` and `AP_READ` move bytes between the program's memory and a handle by DMA (the
+controller's channel 4); `AP_FLOAD` moves an open file's bytes straight into a handle, as `VID_FLOAD` does into a
+surface, so a level's data never passes through the program's memory. The numbers OODOS gives are the card's own,
+so a job's record names them as they are.
+
+**A job** is the card's `JOB` record, 44 bytes: an operation, its format and widths, a count, and three operands, each
+a handle, its first element and its strides. `AP_JOB` sends one; `AP_BATCH` sends up to 16 in order, with a write
+before them and a read after, as one call. Either waits for the result, or with `APJF_NOWAIT` comes back at once
+and is asked again with `APJF_POLL` (A 1 while it still runs; `E_NOJOB` with nothing to poll). The results are the card's: the status (0, an
+exception, or a refusal), the elements done, the first exception's element, and for a batch which record they are
+from. An overlay of the card's microcode (a `.MC` file) gives jobs of its own, operations `$80` on: `AP_UCLOAD`
+loads one from memory, `AP_UCFLOAD` from an open file, which may be one inside the program's own bundle
+(`NAME.APP/OVERLAY.MC`). A refused overlay says why in the block: the card's status and reason.
+
+**The direct mode** is the card's sixteen vector registers of 64 bytes, its SIMD instructions on them, and
+prepared programs. `AP_PROG` defines and frees the programs; `AP_DIRECT` gives the holder the direct registers
+until `AP_CLOSE`, as `AP_OPEN` gives it the scalar unit, at the same address. From there a question is the
+operands written through `DIN`, an instruction issued by `DOP`'s last byte or a program by `DRUN`, `DSTAT` read
+until `BUSY` clears, and the answer read through the window `DWIN`: no system call, so a small question costs a few
+microseconds.
+
+**What OODOS keeps** while a program holds the card: the **command ring**, the **event ring** and the **protocol's
+registers** (from `+$080`: `DP_CTRL`, the rings' heads and tails, the doorbell). The holder never writes them; its
+jobs, transfers and overlays go through the calls above, and OODOS keeps their order. The holder may write the
+scalar unit's registers (above) and the direct mode's: `DIN`, `DWPTR`, `DRPTR`, `DOP`, `DRUN`, `VL` and the rest
+of `$30`-`$6F` as the host contract has them.
+
+**Threads.** OODOS's calls take turns: one of a program's threads in a group `$15` call holds the card's calls
+until it returns, so two threads' commands never mix in the ring, and each gets its own results. The direct
+registers are one set, and the card can't tell two threads apart, so **the program's threads take turns on them
+too**: a question (the writes through `DIN`, the run, and the reads of its answer) is one thread's, with nothing
+from another between. A program whose threads both ask takes a lock of its own around each question (oocc's
+wrappers, when they come, take one); assembly that drives the registers itself keeps them to one thread, or takes
+the same lock.
+
+**The two paths share the card.** A direct instruction runs beside a ring job; a job a direct program names waits
+for a ring job to end. A direct question sees a ring command's effects only once that command has ended: a program
+that loads its data through the ring has it once the call returns.
+
+**What a small job costs**, measured on the emulator (`test_oo2_ooap`'s `a_small_job_each_way_measured`, run with
+`OODOS_MEASURE=1`; the OO-2's CPU at 10.23 MHz, ooe-6502 at oodos's pin, which runs a built-in job at once, so the
+ring's figure is OODOS's own work and the card's ring), a `VADD` of 16 32-bit integers:
+
+| Path | CPU cycles | Time |
+| --- | --- | --- |
+| Through the ring: `AP_JOB`, waited for (the call alone) | 3,481 | 340 µs |
+| Direct: `DOP` written, `DSTAT` read until `BUSY` clears | 41 | 4.0 µs |
+
+These are a measurement, reported and not a promise: the card's own time for a job isn't modelled yet, and the
+figure moves with OODOS's code. The ring is for work over many elements, where its fixed cost is spread; the direct
+mode is for small questions asked often.

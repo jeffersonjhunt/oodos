@@ -39,7 +39,7 @@ namespace
                        PR_TFLAGS = 106, PR_SIZE = 114, K_PROCS = 64, B0_PAGES = 0xF8, T_COM1 = 4;
     constexpr uint8_t PS_RUNNING = 1, PS_LOADING = 2, PS_SLEEP = 4, PS_ZOMBIE = 5, PF_THREAD = 0x08,
                       TF_ENDING = 0x04, WQ_FG = 2, FK_BRK = 0, PF_FG = 0x04,
-                      WQ_ADDR = 25; // (step T3) TH_WAIT's tag: WQ_N, WQ_KEYT + K_TERMS - 1
+                      WQ_ADDR = 26; // (step T3) TH_WAIT's tag: WQ_N, (2.18) WQ_AP + 1
     constexpr unsigned TWH_CHANGED = 1;
     constexpr unsigned E_BADARG = 2, E_NOTFOUND = 4, E_FULL = 5, E_BUSY = 6, E_BREAK = 7;
     constexpr uint8_t PAUSE = 0x48; // the USB keyboard's Pause/Break: its NMI (test_oo2_shell's)

@@ -344,7 +344,8 @@ them (the kernel's console says the number):
 | 24 | no such device (its card isn't fitted) |
 | 25 | no room in the video card's aperture |
 | 26 | not a font OODOS loads |
+| 27 | no OO-AP job to poll |
 
-24 and 25 are the device groups' and come only from programs; 26 is the font manager's (`FONT`'s, and programs'). A number past these is said as `error n`. The
+24 and 25 are the device groups' and come only from programs; 26 is the font manager's (`FONT`'s, and programs'); 27 the OO-AP's, from programs (OODOS 2.18). A number past these is said as `error n`. The
 Programmer's Guide names each: `E_NOTFOUND` is 4
 ([chapter 1](../oodos2-programmers-guide/01-the-system-call.md#errors)).

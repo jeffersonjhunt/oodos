@@ -1177,5 +1177,104 @@
   "file": "oodos2-programmers-guide/03-function-reference.md",
   "since": "OODOS 2.14",
   "status": "built"
+ },
+ {
+  "number": "$1503",
+  "name": "AP_ALLOC",
+  "documented": true,
+  "anchor": "os-1503",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$1504",
+  "name": "AP_FREE",
+  "documented": true,
+  "anchor": "os-1504",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$1505",
+  "name": "AP_WRITE",
+  "documented": true,
+  "anchor": "os-1505",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$1506",
+  "name": "AP_READ",
+  "documented": true,
+  "anchor": "os-1506",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$1507",
+  "name": "AP_UCLOAD",
+  "documented": true,
+  "anchor": "os-1507",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$1508",
+  "name": "AP_UCFLOAD",
+  "documented": true,
+  "anchor": "os-1508",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$1509",
+  "name": "AP_JOB",
+  "documented": true,
+  "anchor": "os-1509",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$150A",
+  "name": "AP_BATCH",
+  "documented": true,
+  "anchor": "os-150a",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$150B",
+  "name": "AP_FLOAD",
+  "documented": true,
+  "anchor": "os-150b",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$150C",
+  "name": "AP_PROG",
+  "documented": true,
+  "anchor": "os-150c",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
+ },
+ {
+  "number": "$150D",
+  "name": "AP_DIRECT",
+  "documented": true,
+  "anchor": "os-150d",
+  "file": "oodos2-programmers-guide/03-function-reference.md",
+  "since": "OODOS 2.18",
+  "status": "built"
  }
 ]

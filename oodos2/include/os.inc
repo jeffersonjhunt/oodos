@@ -188,6 +188,22 @@ AP_INFO         = $1500                ; the card, its firmware and who holds it
 AP_OPEN         = $1501                ; take the card (exclusive: E_BUSY if it is held): A the mode (APM_); checked,
                                        ;   reset and cleared; A (low) and X (high) its registers' address
 AP_CLOSE        = $1502                ; give it back, reset and cleared: A reserved, 0
+; (OODOS 2.18, interface 2: oodos issue 272) the card's jobs and its direct mode, for the holder alone (E_NOTFOUND if
+; no one holds it, E_BUSY if another does): vector memory by handles, which OODOS names, moved by DMA (channel 4);
+; jobs and overlays sent through the card's command ring, which OODOS keeps; and the direct registers given over
+AP_ALLOC        = $1503                ; vector memory, zeroed (APA_); A its handle
+AP_FREE         = $1504                ; free the handle in A
+AP_WRITE        = $1505                ; bytes from the caller's memory into a handle, by DMA (APX_)
+AP_READ         = $1506                ; a handle's bytes into the caller's memory, by DMA (APX_)
+AP_UCLOAD       = $1507                ; a microcode overlay from the caller's memory, by DMA (APU_)
+AP_UCFLOAD      = $1508                ; an overlay from an open file (APU_, its APU_DATA the file's handle)
+AP_JOB          = $1509                ; one job, waited for or polled (APJ_); A 0, or 1 polled and still running
+AP_BATCH        = $150A                ; up to AP_BATCH_MAX jobs in order, with a write before and a read after, waited
+                                       ;   for or polled (APQ_); A as AP_JOB's
+AP_FLOAD        = $150B                ; a handle's bytes from an open file, by DMA (APL_)
+AP_PROG         = $150C                ; define or free a direct-mode program (APP_)
+AP_DIRECT       = $150D                ; the direct registers the caller's until AP_CLOSE: A reserved, 0; A (low) and X
+                                       ;   (high) the card's registers' address
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
@@ -222,7 +238,8 @@ OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK
                                        ; 4: IN_WAIT, OODOS 2.7)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
-OS_IFACE_AP     = 1                    ; group $15's, the OO-AP (OODOS 2.14), with or without the card
+OS_IFACE_AP     = 2                    ; group $15's, the OO-AP (OODOS 2.14), with or without the card; 2: the jobs
+                                       ; and the direct mode, AP_ALLOC to AP_DIRECT, OODOS 2.18
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -257,6 +274,7 @@ E_UNSUPP        = $0017                ; the volume can't do that: a folder or a
 E_NODEV         = $0018                ; no such device: its card isn't fitted, or isn't a revision OODOS drives
 E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first (S12b)
 E_BADFONT       = $001A                ; (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses
+E_NOJOB         = $001B                ; (OODOS 2.18) the OO-AP's: a poll with no job to poll (none sent, or taken)
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
@@ -888,6 +906,80 @@ APF_CARD        = $0001                ; APB_FLAGS: an OO-AP whose firmware OODO
                                        ;   find it failing: E_IO)
 APF_HELD        = $0002                ;   a program holds it (APB_OWNER)
 APF_MINE        = $0004                ;   the caller holds it
+; (OODOS 2.18, interface 2) The calls of the jobs and the direct mode. A handle is OODOS's name for a block of vector
+; memory, 1-AP_HANDLES; the card's own terms (the JOB record, PROG_DEF's arguments, its statuses) are ooap's
+; contracts/host.md at oodos2/ooap.pin's release, and a status is the card's, passed on as it is.
+AP_HANDLES      = 255                  ; the handles the holder may have at once
+AP_BATCH_MAX    = 16                   ; AP_BATCH's records at most
+AP_JOBLEN       = 44                   ; a JOB record's bytes (the card's OOAP_J_LEN)
+; AP_ALLOC's block
+APA_LEN         = 0                    ; 2: 8
+APA_BYTES       = 2                    ; 4: in, the bytes wanted, 1 on; out, the bytes given (rounded up to a slot)
+APA_FLAGS       = 6                    ; 2: reserved, 0
+APA_SIZE        = 8
+; AP_WRITE's and AP_READ's block (and AP_BATCH's APQ_IN and APQ_OUT)
+APX_LEN         = 0                    ; 2: 16 (in AP_BATCH: 0, no transfer)
+APX_HANDLE      = 2                    ; 2: a handle of the caller's
+APX_BUF         = 4                    ; 4: the caller's memory (24 bits, +7 0), below the top megabyte
+APX_OFFSET      = 8                    ; 4: where in the handle, in bytes
+APX_LENGTH      = 12                   ; 4: how many bytes, 1 on
+APX_SIZE        = 16
+; AP_UCLOAD's and AP_UCFLOAD's block
+APU_LEN         = 0                    ; 2: 16
+APU_FLAGS       = 2                    ; 2: APU_EMPTY; the rest 0
+APU_DATA        = 4                    ; 4: the .MC file in the caller's memory (24 bits, +7 0); AP_UCFLOAD: a file
+                                       ;   handle of the caller's, open for reading, from its position (+6-7 0)
+APU_LENGTH      = 8                    ; 4: in, its bytes (AP_UCFLOAD: 0 to the file's end); out, the bytes loaded
+APU_STATUS      = 12                   ; 1: out, the card's status: 0, or why it refused the overlay (OOAP_E_, DP_E_)
+APU_REASON      = 13                   ; 1: out, the card's reason with E_DATA or E_UCNEED (OOAP_UR_), else 0
+APU_RES         = 14                   ; 2: reserved, 0
+APU_SIZE        = 16
+APU_EMPTY       = $0001                ; APU_FLAGS: no file: the overlay bank emptied (APU_DATA, APU_LENGTH 0)
+; AP_JOB's block, and AP_BATCH's first 12 bytes
+APJ_LEN         = 0                    ; 2: 60
+APJ_FLAGS       = 2                    ; 2: APJF_
+APJ_STATUS      = 4                    ; 2: out, the REPLY's status: 0, an exception (OOAP_E_OVF-OOAP_E_OPERR) or a
+                                       ;   refusal (OOAP_E_BADJOB, OOAP_E_NOUCODE, DP_E_HANDLE, DP_E_RANGE), the card's
+APJ_DONE        = 6                    ; 2: out, the elements done (the REPLY's +0-1)
+APJ_FIRST       = 8                    ; 2: out, the first exception's element, $FFFF none (the REPLY's +2-3)
+APJ_INDEX       = 10                   ; 2: out, the record the results are from (AP_BATCH's: the first not 0, or the
+                                       ;   last); AP_JOB's 0
+APJ_RES         = 12                   ; 4: reserved, 0
+APJ_REC         = 16                   ; 44: the JOB record, as the card's command ring takes it after its header
+APJ_SIZE        = 60
+APJF_NOWAIT     = $0001                ; APJ_FLAGS: back once the jobs are sent; their results by APJF_POLL
+APJF_POLL       = $0002                ;   send nothing: the results of the jobs sent with APJF_NOWAIT, if they are done
+; AP_BATCH's block: APJ_'s results, then the records and the transfers
+APQ_LEN         = 0                    ; 2: 52
+APQ_FLAGS       = 2                    ; 2: APJF_
+APQ_STATUS      = 4                    ; 2, APQ_DONE 2, APQ_FIRST 2, APQ_INDEX 2: out, as APJ_'s
+APQ_DONE        = 6
+APQ_FIRST       = 8
+APQ_INDEX       = 10                   ;   (a transfer refused, before or after: its error back, these the jobs')
+APQ_N           = 12                   ; 2: the records, 1-AP_BATCH_MAX
+APQ_RES         = 14                   ; 2: reserved, 0
+APQ_RECS        = 16                   ; 4: the records, AP_JOBLEN bytes each, in the caller's memory (24 bits, +19 0)
+APQ_IN          = 20                   ; 16: an APX_ block, written before the jobs (its APX_LEN 0: none)
+APQ_OUT         = 36                   ; 16: an APX_ block, read after them (its APX_LEN 0: none)
+APQ_SIZE        = 52
+; AP_FLOAD's block (VID_FLOAD's layout)
+APL_LEN         = 0                    ; 2: 16
+APL_HANDLE      = 2                    ; 2: a handle of the caller's
+APL_FILE        = 4                    ; 2: a file handle of the caller's, open for reading: its bytes from its position
+APL_FLAGS       = 6                    ; 2: reserved, 0
+APL_OFFSET      = 8                    ; 4: where in the handle, in bytes
+APL_LENGTH      = 12                   ; 4: in, how many (0: to the file's end); out, the bytes loaded
+APL_SIZE        = 16
+; AP_PROG's block
+APP_LEN         = 0                    ; 2: 14
+APP_FLAGS       = 2                    ; 2: APPF_FREE; the rest 0
+APP_PROG        = 4                    ; 2: APPF_FREE's program, 1-31, or 0 for all
+APP_REC         = 6                    ; 4: a definition: PROG_DEF's arguments (its program at +0, its steps from +4)
+                                       ;   in the caller's memory (24 bits, +9 0)
+APP_RECLEN      = 10                   ; 2: their bytes, 4-252
+APP_STATUS      = 12                   ; 2: out, the card's status: 0, or why it refused (DP_E_PARAM, OOAP_E_BADJOB...)
+APP_SIZE        = 14
+APPF_FREE       = $0001                ; APP_FLAGS: free APP_PROG (PROG_FREE), not define
 
 ; --- group $10, video: values and the blocks (os.h's, byte for byte; S12b, hw/future/s12b-video.md) ---------------
 ; The card's own terms throughout: the surface formats, a layer's CONFIG byte, a sprite's 8-byte entry, the draw

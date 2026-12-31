@@ -152,6 +152,17 @@
 #define AP_OPEN         0x1501u /* take the OO-AP (exclusive: E_BUSY if it is held), in a mode (APM_); its registers'
                                    address back */
 #define AP_CLOSE        0x1502u /* give it back, reset and cleared */
+#define AP_ALLOC        0x1503u /* (OODOS 2.18) vector memory, zeroed, into a struct ap_alloc; its handle back */
+#define AP_FREE         0x1504u /* free a handle */
+#define AP_WRITE        0x1505u /* bytes into a handle, by DMA (struct ap_xfer) */
+#define AP_READ         0x1506u /* a handle's bytes out, by DMA (struct ap_xfer) */
+#define AP_UCLOAD       0x1507u /* a microcode overlay from memory (struct ap_ucload) */
+#define AP_UCFLOAD      0x1508u /* an overlay from an open file (struct ap_ucload) */
+#define AP_JOB          0x1509u /* one job, waited for or polled (struct ap_job) */
+#define AP_BATCH        0x150Au /* jobs in order, with a write before and a read after (struct ap_batch) */
+#define AP_FLOAD        0x150Bu /* a handle's bytes from an open file, by DMA (struct ap_fload) */
+#define AP_PROG         0x150Cu /* define or free a direct-mode program (struct ap_prog) */
+#define AP_DIRECT       0x150Du /* the direct registers the caller's until ap_close; the registers' address back */
 
 /* The groups and their interface versions, as OS_VERSION's table gives them. */
 #define OS_GROUPS       0x16u   /* groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15 from
@@ -180,7 +191,8 @@
                                    4: IN_WAIT, 2.7) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
 #define OS_IFACE_SIO    1u      /* group $14's, serial (S12a) */
-#define OS_IFACE_AP     1u      /* group $15's, the OO-AP (OODOS 2.14), with or without the card */
+#define OS_IFACE_AP     2u      /* group $15's, the OO-AP (OODOS 2.14), with or without the card; 2: the jobs and the
+                                   direct mode, AP_ALLOC to AP_DIRECT, 2.18 */
 
 /* Errors: one set for every group. 0 is success, never an error. */
 #define E_NOFUNC        0x0001u /* no function has that number */
@@ -209,6 +221,7 @@
 #define E_NODEV         0x0018u /* no such device: its card isn't fitted, or isn't a revision OODOS drives (S12) */
 #define E_APERTURE      0x0019u /* no room in the video aperture: unmap a surface first (S12b) */
 #define E_BADFONT       0x001Au /* (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses */
+#define E_NOJOB         0x001Bu /* (OODOS 2.18) the OO-AP's: a poll with no job to poll (none sent, or taken) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */
@@ -1003,6 +1016,56 @@ struct ap_info {                /* AP_INFO: len in, the room; out, the bytes fil
     void *regs;                 /* its registers (as ap_open gives them); 0 without APF_CARD */
     uint8_t host_major, host_minor; /* the host contract this OODOS drives, card or none */
 };
+/* (OODOS 2.18, interface 2) The jobs and the direct mode, for the holder alone. A handle is OODOS's name for a block
+ * of the card's vector memory; the card's own terms (the JOB record, PROG_DEF's arguments, its statuses) are ooap's
+ * contracts/host.md, at oodos2/ooap.pin's release. The Programmer's Guide, chapter 7, "The OO-AP's jobs". */
+#define AP_HANDLES      255u    /* the handles the holder may have at once */
+#define AP_BATCH_MAX    16u     /* ap_batch's records at most */
+#define AP_JOBLEN       44u     /* a JOB record's bytes */
+#define APU_EMPTY       0x0001u /* ap_ucload's flags: no file, the overlay bank emptied */
+#define APJF_NOWAIT     0x0001u /* ap_job's and ap_batch's flags: back once the jobs are sent */
+#define APJF_POLL       0x0002u /*   send nothing: the results of those sent with APJF_NOWAIT, if they are done */
+#define APPF_FREE       0x0001u /* ap_prog's flags: free prog (0 all), not define */
+struct ap_alloc {               /* AP_ALLOC: len 8 */
+    uint16_t len;
+    uint32_t bytes;             /* in, the bytes wanted; out, the bytes given */
+    uint16_t flags;             /* reserved, 0 */
+};
+struct ap_xfer {                /* AP_WRITE, AP_READ, and ap_batch's in and out: len 16 (0 in ap_batch: none) */
+    uint16_t len, handle;
+    void *buf;                  /* the caller's memory */
+    uint32_t offset, length;    /* in the handle, in bytes; how many, 1 on */
+};
+struct ap_ucload {              /* AP_UCLOAD, AP_UCFLOAD: len 16 */
+    uint16_t len, flags;        /* flags: APU_EMPTY */
+    const void *data;           /* the .MC file in memory; AP_UCFLOAD: a file handle, open for reading */
+    uint32_t length;            /* in, its bytes (AP_UCFLOAD: 0 to the file's end); out, the bytes loaded */
+    uint8_t status, reason;     /* out: the card's status, and its reason with E_DATA or E_UCNEED */
+    uint16_t res;               /* reserved, 0 */
+};
+struct ap_job {                 /* AP_JOB: len 60 */
+    uint16_t len, flags;        /* flags: APJF_ */
+    uint16_t status, done, first, index; /* out: the REPLY's status, elements done, first exception ($FFFF none) */
+    uint16_t res[2];            /* reserved, 0 */
+    uint8_t rec[AP_JOBLEN];     /* the JOB record */
+};
+struct ap_batch {               /* AP_BATCH: len 52 */
+    uint16_t len, flags;
+    uint16_t status, done, first, index; /* out, as ap_job's; index the record they are from */
+    uint16_t n, res;            /* the records, 1-AP_BATCH_MAX; reserved, 0 */
+    const void *recs;           /* n records of AP_JOBLEN bytes */
+    struct ap_xfer in, out;     /* written before the jobs, read after them (len 0: none) */
+};
+struct ap_fload {               /* AP_FLOAD: len 16 */
+    uint16_t len, handle, file, flags; /* file: a file handle, open for reading; flags reserved, 0 */
+    uint32_t offset, length;    /* in the handle; in, the bytes (0: to the file's end), out, the bytes loaded */
+};
+struct ap_prog {                /* AP_PROG: len 14 */
+    uint16_t len, flags;        /* flags: APPF_FREE */
+    uint16_t prog;              /* APPF_FREE's program, 1-31, 0 for all */
+    const void *rec;            /* a definition: PROG_DEF's arguments */
+    uint16_t reclen, status;    /* their bytes, 4-252; out, the card's status */
+};
 
 /* What the raw call gives back on success: A, and X for a 32-bit result. */
 struct os_regs {
@@ -1196,5 +1259,16 @@ unsigned sio_status(struct sio_status *s);      /* s->len and s->port set first 
 unsigned ap_info(struct ap_info *b);            /* b->len set first */
 unsigned ap_open(unsigned mode, volatile unsigned char **regs); /* mode APM_; *regs the card's registers, or 0 */
 unsigned ap_close(void);
+unsigned ap_alloc(struct ap_alloc *b, unsigned *handle); /* (2.18) b->len, b->bytes set first */
+unsigned ap_free(unsigned handle);
+unsigned ap_write(struct ap_xfer *b);
+unsigned ap_read(struct ap_xfer *b);
+unsigned ap_ucload(struct ap_ucload *b);
+unsigned ap_ucfload(struct ap_ucload *b);
+unsigned ap_job(struct ap_job *b, unsigned *running); /* *running: 1 if polled and still running, else 0 */
+unsigned ap_batch(struct ap_batch *b, unsigned *running);
+unsigned ap_fload(struct ap_fload *b);
+unsigned ap_prog(struct ap_prog *b);
+unsigned ap_direct(volatile unsigned char **regs); /* *regs the card's registers, or 0 */
 
 #endif

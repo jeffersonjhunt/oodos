@@ -657,13 +657,13 @@ namespace oodos_rig
 
     /// (oodos#207) No one asleep on a device, a lock or the console (sched.s's k_nslp, a word a WQ_ tag). The tags a
     /// sleeper may wait on and still be quiet (kernel.inc's WQ_): WQ_KEY 1, WQ_FG 2, WQ_TIME 3, WQ_INPUT 8, WQ_SIORX
-    /// 9, WQ_SIOTX 10, and WQ_KEYT's, 21 on; the rest (a file, the SD card, the console, COM1's output, the video,
-    /// sound, DMA and the cards' events, the locks) busy.
+    /// 9, WQ_SIOTX 10, and WQ_KEYT's, 21-24; the rest (a file, the SD card, the console, COM1's output, the video,
+    /// sound, DMA and the cards' events, the locks, (2.18) the OO-AP's WQ_AP 25) busy.
     inline bool none_busy(const Rig &rig)
     {
         const auto k = rig.label_long("k_nslp");
         REQUIRE(k.has_value());
-        static const unsigned busy[] = {4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
+        static const unsigned busy[] = {4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25};
         for (unsigned tag : busy)
             if (rig.peek_physical(*k + tag * 2) | rig.peek_physical(*k + tag * 2 + 1))
                 return false;

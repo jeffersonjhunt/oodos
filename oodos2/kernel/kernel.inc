@@ -492,12 +492,13 @@ WQ_SOUND        = 12                   ;   (P6c) the sound card's lock (sound.s'
 WQ_FLOAD        = 13                   ;   (P6c) the FLOAD lock (fload.s's fl_own): its drop
 WQ_DPV          = 14                   ;   (P6c) the video card's event, dp_wait's (its handler, vd_irq, wakes it)
 WQ_DPS          = 15                   ;   (P6c) the sound card's event, dp_wait's (its handler, snd_irq, wakes it)
-WQ_DMA          = 16                   ;   (P6c) DMA channel 1's or 2's terminal count (dp.s's dm_wait: sd.s's sd_dirq)
+WQ_DMA          = 16                   ;   (P6c) DMA channel 1's, 2's or (2.18) 4's terminal count (dp.s's dm_wait: sd.s's sd_dirq)
 WQ_CONT         = 17                   ; (2.13, oodos issue 95) terminal 1's console lock, and on: WQ_CONT + n - 1 terminal
                                        ;   n's (terminal 0's is WQ_CON: console.s's tr_ctag)
 WQ_KEYT         = WQ_CONT + K_TERMS - 1 ; (2.13) terminal 1's key queue, and on: WQ_KEYT + n - 1 terminal n's (terminal
                                        ;   0's is WQ_KEY): a key put wakes its own terminal's readers alone (k_keywakt)
-WQ_N            = WQ_KEYT + K_TERMS - 1 ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
+WQ_AP           = WQ_KEYT + K_TERMS - 1 ; (OODOS 2.18, oodos issue 272) the OO-AP's lock (oscall.s's ap_lk): its drop
+WQ_N            = WQ_AP + 1            ; (P6b) the tags k_nslp counts the sleepers of (sched.s): 1 to WQ_N - 1
 WQ_ADDR         = WQ_N                 ; (2.17, oodos issue 264, step T3) TH_WAIT's: a value at an address (PR_WADDR,
                                        ;   PR_WVAL, PR_WFL) unchanged; TH_WAKE wakes it (thread.s). Not counted
 ; (P6b) A sleep lock (sched.s's k_sltake, k_sltakei, k_sldrop: the file lock, the console lock; P6c, the video card's,
@@ -505,9 +506,9 @@ WQ_ADDR         = WQ_N                 ; (2.17, oodos issue 264, step T3) TH_WAI
 ; held, its waiters asleep on its WQ_ tag. (oodos issue 75) Dropped while some wait, it is handed to the first of them
 ; (sched.s's k_sldrop), so a holder that drops it between calls can't take it again before they have had it.
 ;   (P6c: hw/future/p6.md, section 5) The order they are taken in, never the other way: a card's lock (video's
-; vd_lk, sound's sn_lk), then the FLOAD lock (fl_own), then the file lock (fk_own), which is always the last; and a
+; vd_lk, sound's sn_lk, (2.18) the OO-AP's ap_lk), then the FLOAD lock (fl_own), then the file lock (fk_own), which is always the last; and a
 ; card's lock (video's, at VID_OPEN's and VID_CLOSE's handover of the screen), then the console lock (cl_own), which
-; takes no other (the bell is rung after it is dropped, and the bell never waits for the sound card's lock). The two
+; takes no other (the bell is rung after it is dropped, and the bell never waits for the sound card's lock). The
 ; cards' locks are never held together, and nothing holding the FLOAD lock, the file lock or the console lock waits
 ; for a card's.
 SL_OWN          = 0                    ; 2: the holder's record, 0 free
@@ -921,6 +922,7 @@ K_C1WAIT        = 5                    ; (review R259-1) CPU 0's ticks CPU 1 has
 ; (S12a) the device groups: dev.s's shared code, input.s's, time.s's and serial.s's
 .global dev_end, dv_id, dv_claim, dv_mine, dv_block, dv_buf
 .global ap_call, ap_end                                                  ; (2.14, oodos issue 13) ooap.s: group $15
+.global w_apend, ap_lk, ap_dmw, ap_fll, ap_flf, ap_mml, ap_msr, ap_gvu    ; (2.18, oodos issue 272) oscall.s's, for it
 .globalzp dv_p, dv_q
 .global in_open, in_close, in_read, in_flush, in_status, in_enable, in_config, in_end, in_service, in_char, in_own
 .global kb_event, con_clear                                              ; (2.8) kbd.s, console.s

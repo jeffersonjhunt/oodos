@@ -919,8 +919,8 @@ g_sio:          .word   .loword(sio_open), .loword(sio_close), .loword(sio_confi
         .assert SIO_CLOSE = $1401 && SIO_CONFIG = $1402 && SIO_READ = $1403 && SIO_WRITE = $1404, error, "g_sio"
         .assert SIO_STATUS = $1405, error, "g_sio"
 ; (2.14, oodos issue 13) group $15, the OO-AP: every operation to w_ap, the one stub in bank 1, which calls ooap.s's
-; ap_call in bank 2 (kernel.cfg's FARCODE).
-AP_OPS          = (AP_CLOSE & $FF) + 1
+; ap_call in bank 2 (kernel.cfg's FARCODE). (2.18, oodos issue 272: AP_ALLOC to AP_DIRECT.)
+AP_OPS          = (AP_DIRECT & $FF) + 1
 g_ap:           .repeat AP_OPS
                 .word   .loword(w_ap)
                 .endrepeat
@@ -941,11 +941,92 @@ g_fs:           .repeat FS_OPS
         .assert FS_MOUNT = $0300 && FS_ANEXT = $0314, error, "g_fs: os.inc's group $03"
         .code
 
-; w_ap: (2.14, oodos issue 13) group $15's handler for each of its operations: ooap.s's ap_call, in bank 2 (kernel.cfg's
-; FARCODE), which takes the operation from oc_fn. As a handler: A and Y the caller's, back with carry, A and X.
+; w_ap: (2.14, oodos issue 13) group $15's handler for each of its operations (X its entry in g_ap): ooap.s's ap_call,
+; in bank 2 (kernel.cfg's FARCODE). (2.18, oodos issue 272) Under the OO-AP's lock (ap_lk, a
+; sleep lock, WQ_AP), taken interruptibly (dp.s's lk_call), since a call may sleep on its DMA (dp.s's dm_wait) or its
+; file's reads, and for AP_UCFLOAD and AP_FLOAD the FLOAD lock after it (fload.s's fl_take: a card's lock, then it).
+; Not taken: E_BREAK back (os_ret acts on it), or the caller's guard changed (the locks dropped, prog_guard). As a
+; handler: A and Y the caller's, back with carry, A and X.
 w_ap:
+        .a16
+        .i16
+        phx                            ; 5,s: the entry
+        phy                            ; 3,s: the caller's Y
+        pha                            ; 1,s: its A
+        ldx     #.loword(ap_lk)
+        lda     #WQ_AP
+        jsr     lk_call
+        bcs     @out
+        lda     5,s
+        cmp     #.loword(g_ap) + 2 * (AP_UCFLOAD & $FF)
+        beq     :+
+        cmp     #.loword(g_ap) + 2 * (AP_FLOAD & $FF)
+        bne     @go
+:       jsr     fl_take                ; (A and Y kept)
+        bcs     @drop
+        jsr     @call
+        jsr     fl_drop                ; (A, X, Y and the flags kept)
+        bra     @drop
+@go:    jsr     @call
+@drop:  php                            ; the OO-AP's lock dropped, A, X and carry kept
+        pha
+        phx
+        ldx     #.loword(ap_lk)
+        lda     #WQ_AP
+        jsr     k_sldrop
+        plx
+        pla
+        plp
+@out:   ply                            ; (the frame dropped: PLY keeps carry)
+        ply
+        ply
+        bcc     :+
+        cmp     #LK_GUARD
+        beq     @guard
+        sec
+:       rts
+@guard: jmp     prog_guard
+@call:  lda     5,s                    ; (under this return address: ooap.s's ap_call takes the operation from oc_fn)
+        tay
+        lda     3,s
         jsl     ap_call
         rts
+
+; w_apend: (2.18) dev.s's dev_end's OO-AP: ooap.s's ap_end (A 8 bits the ID of a program that has ended) under the
+; OO-AP's lock, taken uninterruptibly (k_sltake), as the video card's is at a program's end. A, X and Y changed.
+w_apend:
+        .a8
+        .i16
+        A16
+        pha
+        ldx     #.loword(ap_lk)
+        lda     #WQ_AP
+        jsr     k_sltake
+        pla
+        A8
+        jsl     ap_end
+        A16
+        ldx     #.loword(ap_lk)
+        lda     #WQ_AP
+        jsr     k_sldrop
+        A8
+        rts
+
+; (2.18) the bank-1 routines ooap.s calls from bank 2, by JSL, each as the routine itself is (its widths, its
+; registers in and out): dp.s's dm_wait, fload.s's fl_length and fl_feed, mem.s's mem_mine, time.s's k_ms_read and
+; sched.s's k_giveup.
+ap_dmw: jsr     dm_wait
+        rtl
+ap_fll: jsr     fl_length
+        rtl
+ap_flf: jsr     fl_feed
+        rtl
+ap_mml: jsr     mem_mine
+        rtl
+ap_msr: jsr     k_ms_read
+        rtl
+ap_gvu: jsr     k_giveup
+        rtl
 
 ; --- the kernel's errors in D1's set ------------------------------------------------------------------------------
 ; k_oserr: A (8 bits) a K_E_ code, as mem.s and irq.s return them; X D1's E_ code for it (E_BADARG for a code it
@@ -964,6 +1045,9 @@ k_oserr:
         tax
         A8
         rts
+
+        .bss
+ap_lk:          .res    SL_SIZE        ; (2.18) the OO-AP's lock (a sleep lock, WQ_AP): w_ap's, w_apend's
 
         .segment "FARRO"                ; (2.14, oodos issue 171) bank 2's (kernel.cfg)
 ; (2.14) OS_VERSION's: each group's interface version (os_version's), FARRO's; the gate's tables above stay in bank 1.

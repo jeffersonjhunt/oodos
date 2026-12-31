@@ -144,6 +144,17 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned ap_info(struct ap_info *b)` | [`$1500 AP_INFO`](03-function-reference.md#os-1500) | 0, or the error; `b->len` set to `sizeof *b` (or less) first |
 | `unsigned ap_open(unsigned mode, volatile unsigned char **regs)` | [`$1501 AP_OPEN`](03-function-reference.md#os-1501) | 0, and the card's registers in `*regs` (0 on an error), or the error; `mode` `APM_` |
 | `unsigned ap_close(void)` | [`$1502 AP_CLOSE`](03-function-reference.md#os-1502) | 0, or the error |
+| `unsigned ap_alloc(struct ap_alloc *b, unsigned *handle)` | [`$1503 AP_ALLOC`](03-function-reference.md#os-1503) | 0 and the handle in `*handle`, or the error; `b->len` set to `sizeof *b` first |
+| `unsigned ap_free(unsigned handle)` | [`$1504 AP_FREE`](03-function-reference.md#os-1504) | 0, or the error |
+| `unsigned ap_write(const struct ap_xfer *b)` | [`$1505 AP_WRITE`](03-function-reference.md#os-1505) | 0, or the error; `b->len` set to `sizeof *b` first |
+| `unsigned ap_read(const struct ap_xfer *b)` | [`$1506 AP_READ`](03-function-reference.md#os-1506) | 0, or the error; `b->len` set to `sizeof *b` first |
+| `unsigned ap_ucload(struct ap_ucload *b)` | [`$1507 AP_UCLOAD`](03-function-reference.md#os-1507) | 0, or the error, the card's status and reason in `*b`; `b->len` set first |
+| `unsigned ap_ucfload(struct ap_ucload *b)` | [`$1508 AP_UCFLOAD`](03-function-reference.md#os-1508) | as `ap_ucload`, `b->data` a file handle |
+| `unsigned ap_job(struct ap_job *b, unsigned *running)` | [`$1509 AP_JOB`](03-function-reference.md#os-1509) | 0 and `*running` (1 while a poll finds it running), or the error; the results in `*b` |
+| `unsigned ap_batch(struct ap_batch *b, unsigned *running)` | [`$150A AP_BATCH`](03-function-reference.md#os-150a) | as `ap_job` |
+| `unsigned ap_fload(struct ap_fload *b)` | [`$150B AP_FLOAD`](03-function-reference.md#os-150b) | 0, or the error; `b->length` the bytes loaded |
+| `unsigned ap_prog(struct ap_prog *b)` | [`$150C AP_PROG`](03-function-reference.md#os-150c) | 0, or the error; `b->status` the card's |
+| `unsigned ap_direct(volatile unsigned char **regs)` | [`$150D AP_DIRECT`](03-function-reference.md#os-150d) | 0, and the card's registers in `*regs` (0 on an error), or the error |
 | `unsigned os_call(unsigned fn, unsigned a, unsigned y, struct os_regs *r)` | any | 0 and `r->a`, `r->x` filled (if `r` isn't 0), or the error |
 
 `os_call` is the raw call, for a function with no wrapper yet and for testing: `os_call(0x7F00u, 0, 0, 0)` returns

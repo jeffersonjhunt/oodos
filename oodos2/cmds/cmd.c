@@ -188,6 +188,7 @@ static const char *const errs[] = {
     "no such device (its card isn't fitted)", /* E_NODEV (S12a) */
     "no room in the video card's aperture", /* E_APERTURE (S12b) */
     "not a font OODOS loads",               /* E_BADFONT (OODOS 2.9) */
+    "no OO-AP job to poll",                 /* E_NOJOB (OODOS 2.18) */
 };
 
 const char *err_word(unsigned e)
