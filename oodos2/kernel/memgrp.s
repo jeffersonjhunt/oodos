@@ -215,15 +215,7 @@ mem_info_h:
         ldx     mh_bpages
         stx     mi_buf + MIB_BPAGES
         pla                            ; the pool's pages the caller holds
-        ldx     #0
-        ldy     #0
-:       cmp     b0_own,x
-        bne     :+
-        iny
-:       inx
-        cpx     #B0_PAGES
-        bcc     :--
-        sty     mi_buf + MIB_POOL
+        jsl     mi_pool                ;   ((2.18, oodos issue 307) bank 2's)
         ldy     #0                     ; the record, as much as fits
 :       lda     mi_buf,y
         sta     [mg_p],y
@@ -235,7 +227,43 @@ mem_info_h:
         clc
         rts
 
+; mi_bhd: (2.18, oodos issue 307) mem.s's b0_held for mi_pool, by JSL from bank 2, as b0_held is.
+mi_bhd: jsr     b0_held
+        rtl
+
         .rodata
 ; The group's table, os.inc's order (oscall.s's grp_tab points here; its grp_n is MEM_OPS).
 g_mem:          .word   .loword(mem_alloc_h), .loword(mem_free_h), .loword(mem_info_h)
         .assert MEM_ALLOC = $0200 && MEM_FREE = $0201 && MEM_INFO = $0202, error, "g_mem: os.inc's group $02"
+
+        .segment "FARBSS": far          ; (2.18, oodos issue 307)
+mi_n:           .res    1              ; mi_pool: its count
+
+        .segment "FARCODE"              ;   bank 2's: run from bank 1 by JSL
+
+; mi_pool: (2.18, oodos issue 307) MEM_INFO's MIB_POOL, the pool's pages owner A holds, but not those it freed that
+; are held back for a DMA transfer (mem.s's b0_hold), as mem_held leaves out its runs: into mi_buf. A8 XY16, by JSL;
+; A, X and Y changed.
+mi_pool:
+        .a8
+        .i16
+        pha                            ; 1,s: the owner
+        lda     #0
+        sta     f:mi_n
+        ldx     #0
+@page:  lda     b0_own,x
+        cmp     1,s
+        bne     @next
+        jsl     mi_bhd                 ; held back: not its
+        bcs     @next
+        lda     f:mi_n
+        inc     a
+        sta     f:mi_n
+@next:  inx
+        cpx     #B0_PAGES
+        bcc     @page
+        pla
+        lda     f:mi_n                 ; (B0_PAGES at most)
+        sta     mi_buf + MIB_POOL
+        stz     mi_buf + MIB_POOL + 1
+        rtl

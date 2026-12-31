@@ -40,6 +40,10 @@
  *  19 background     a second thread calls os_call(fnum, &bblk), its error into be and then bd 1 (bd 0 until it has),
  *                    while this one goes on taking commands: e th_start's
  *  20 join           the second thread joined: e th_join's
+ * (OODOS 2.18, oodos issue 307)
+ *  21 idle thread    a detached thread, `arg` 0 or 1 its slot: its local's address into ts[arg] (0 until it has),
+ *                    then it waits (TH_WAIT) until tq[arg] is not 0 and ends: e th_startb's
+ *  22 wake           tq[arg] set and its thread woken (TH_WAKE), which then ends: e th_wake's
  *
  * With "o" (a child's): ap_open(APM_ROUND | APM_SINGLE) and ap_close, each said: "apt: o e=E c e=E"; then ends.
  * With "n" (2.18): each of AP_ALLOC to AP_DIRECT called once, a block of 64 zeros its len 64 (A 0 for AP_FREE and
@@ -93,6 +97,8 @@ volatile unsigned ay;                   /* (2.18) calla's Y */
 unsigned char bblk[64];                 /* (2.18) the second thread's block, */
 volatile unsigned be, bd;               /*   its error, and 1 once it has it */
 static unsigned bfn, bid;
+volatile unsigned long ts[2];           /* (2.18, oodos issue 307) each idle thread's local's address, */
+volatile unsigned tq[2];                /*   and not 0: it ends */
 
 volatile unsigned char *apt_regs; /* aptreg.s's: the card's registers */
 unsigned char apt_b[4];           /* aptreg.s's: the operand it writes */
@@ -473,6 +479,18 @@ static unsigned bcall(void *a)
     return 0;
 }
 
+/* Command 21's thread: its local's address said, then asleep until its tq is set. */
+static unsigned idle(void *a)
+{
+    unsigned i = (unsigned)(unsigned long)a;
+    volatile unsigned char here = 0;
+
+    ts[i] = (unsigned long)&here;
+    while (!tq[i])
+        th_wait(&tq[i], 0, 0, 0, 0);
+    return here;
+}
+
 /* The card's registers, from AP_INFO, whether or not anyone holds it. */
 static volatile unsigned char *card(void)
 {
@@ -616,6 +634,25 @@ static void one(unsigned c)
     case 20:
         e = th_join(bid, 0, &code);
         break;
+    case 21: {
+        struct th_start t;
+        unsigned id;
+
+        ts[arg & 1] = 0;
+        tq[arg & 1] = 0;
+        t.len = sizeof t;
+        t.flags = THF_DETACH;
+        t.entry = (unsigned long)idle;
+        t.arg = arg & 1;
+        t.stack = 0;
+        t.dp = 0;
+        e = th_startb(&t, &id);
+        break;
+    }
+    case 22:
+        tq[arg & 1] = 1;
+        e = th_wake(&tq[arg & 1], 0, 0);
+        break;
     default:
         e = 0xFFFFu;
     }
@@ -671,6 +708,8 @@ int main(void)
     kv(" bblk=", (unsigned long)bblk);
     kv(" be=", (unsigned long)&be);
     kv(" bd=", (unsigned long)&bd);
+    kv(" ts=", (unsigned long)ts);
+    kv(" tq=", (unsigned long)tq);
     con_puts("\r\n");
     for (;;) {
         while (!go)

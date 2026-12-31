@@ -62,9 +62,10 @@ from the program's memory. The loads are the card's: `SOP_TUNE_LOAD` (a `.sid` f
 sample), `SOP_EFFECT_LOAD` (a table of effect definitions), `SOP_MUSIC_LOAD` (a note block), `SOP_MOD_LOAD` (a
 `.mod` file, whole) and `SOP_STREAM_DATA` (a chunk into an open stream). Their arguments are the card's, but for the
 handle at +0 of a new object, which OODOS chooses, and the length, which OODOS puts in from the block's. The bytes
-may be anywhere in RAM below `$F00000`, across banks; OODOS moves them by DMA and waits for the card's check of
-what came. What the card reports of the load (a tune's songs and clock, a MOD's samples, positions, patterns and
-restart) comes back in the block's `SNL_RESULT`. A load the card can't parse is `E_BADARG`; the object isn't made.
+may be anywhere in the program's own memory below `$F00000`, across banks (OODOS 2.18: another program's, or
+OODOS's, is `E_BADARG`); OODOS moves them by DMA and waits for the card's check of what came. What the card reports
+of the load (a tune's songs and clock, a MOD's samples, positions, patterns and restart) comes back in the block's
+`SNL_RESULT`. A load the card can't parse is `E_BADARG`; the object isn't made.
 
 ```c
 /* A MOD file already read into `buf`, `len` bytes: loaded, then played from its first position, looping. */

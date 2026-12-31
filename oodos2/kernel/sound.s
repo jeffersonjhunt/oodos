@@ -633,12 +633,17 @@ snd_command:
 ; into SNL_RESULT. A the new object (0 for EFFECT_LOAD and STREAM_DATA).
 ; SND_FLOAD (S12e): the same, its bytes from the caller's file SNL_FILE (its +2-3 reserved, 0), from the file's
 ; position: SNL_LENGTH of them, or with 0 the rest of the file; read a piece at a time into the kernel's buffer and
-; moved by the same channel (fload.s). SNL_LENGTH the bytes loaded, on success.
+; moved by the same channel (fload.s). SNL_LENGTH the bytes loaded, on success. (2.18, oodos issue 307) SND_LOAD's
+; memory is the caller's own (mem.s's mem_mine, as VID_WRITE's), its pages named from that check to the call's end
+; (mem_pin, slot MP_SND; sn_mchk), so a free of them by another thread while the call sleeps (for the REPLY, or a
+; piece of sn_feed's DMA) is held back until then.
 snd_load:
         .a16
         .i16
         ldx     #0
-        bra     sn_load
+        jsr     sn_load
+        ldy     #MP_SND                ; (2.18) the memory sn_mchk named no longer: a free held back for it done
+        jmp     mem_unpin              ;   (A, X and carry kept), however the load ended
 snd_fload:
         .a16
         .i16
@@ -732,10 +737,12 @@ sn_load:
         sta     sn_at + 2
         adc     sn_left + 2
         cmp     #^VIDEO_APERTURE       ; the end, at most $F00000
-        bcc     @rec
+        bcc     @mine
         LNE     sn_badarg
         lda     sn_n
         LNE     sn_badarg
+@mine:  jsl     sn_mchk                ; (2.18) every page the caller's, and named until the call ends
+        RETCS
 @rec:   ;  The record: the given arguments, 0 to the fields the kernel fills, then its handle and the length.
         ldy     #SNL_ARGS
         jsr     sn_bufp
@@ -1499,3 +1506,48 @@ s_rev:          .byte   "the card is earlier than revision 3, the one OODOS driv
 s_gone:         .byte   "the card isn't the one the boot record names", 0
 s_notready:     .byte   "the card's firmware isn't up", 0
 s_failed:       .byte   "the card refused the kernel's start", 0
+
+        .segment "FARBSS": far          ; (2.18, oodos issue 307)
+sn_lb:          .res    4              ; sn_mchk: the memory's last byte
+
+        .segment "FARCODE"              ;   bank 2's: run from bank 1 by JSL
+
+; sn_mchk: SND_LOAD's memory, sn_left bytes (1 on) from sn_at, its end at most $F00000: every page the holder's own
+; (mem.s's mem_mine, by oscall.s's ap_mml), else carry set and A E_BADARG; then its pages named until snd_load ends
+; (mem_pin, slot MP_SND, by ap_mpn; snd_load's mem_unpin lets them go). A16 XY16, by JSL; A, X and Y changed.
+sn_mchk:
+        .a16
+        .i16
+        lda     sn_left                ; its last byte: sn_at + sn_left - 1, into sn_lb
+        sec
+        sbc     #1
+        sta     f:sn_lb
+        lda     sn_left + 2
+        sbc     #0
+        sta     f:sn_lb + 2
+        lda     f:sn_lb
+        clc
+        adc     sn_at
+        sta     f:sn_lb
+        lda     f:sn_lb + 2
+        adc     sn_at + 2
+        sta     f:sn_lb + 2
+        lda     f:sn_lb + 1            ; pages sn_at / 256 to sn_lb / 256
+        tay
+        lda     sn_at + 1
+        tax
+        A8
+        lda     sn_owner               ; (the caller: dv_mine found it the card's holder)
+        jsl     ap_mml
+        A16
+        bcs     @bad
+        lda     f:sn_lb + 1
+        tay
+        lda     sn_at + 1
+        ldx     #MP_SND
+        jsl     ap_mpn
+        clc
+        rtl
+@bad:   lda     #E_BADARG
+        sec
+        rtl

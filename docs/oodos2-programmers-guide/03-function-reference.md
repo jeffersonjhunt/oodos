@@ -1309,10 +1309,10 @@ freed.
 
 #### Side effects
 
-None but the block's. (OODOS 2.18) A block that another of the caller's threads is moving by DMA at the time (in
-[`AP_WRITE`](#os-1505), [`AP_READ`](#os-1506) or [`AP_UCLOAD`](#os-1507), [`VID_WRITE`](#os-1010) or
-[`VID_READ`](#os-1011)) is freed when that call ends, not at once: until then no program is given its pages, and the
-caller's own calls take it as freed.
+None but the block's. (OODOS 2.18) A block that another of the caller's threads is reading or writing at the time
+(in any group `$15` call that reads or writes the caller's memory, [`VID_WRITE`](#os-1010), [`VID_READ`](#os-1011)
+and [`SND_LOAD`](#os-1103) from memory) is freed when that call ends, not at once: until then no program is given
+its pages, and the caller's own calls take it as freed.
 
 #### C
 
@@ -4622,7 +4622,7 @@ X `$1103`. A/Y a pointer to a block, `SNL_SIZE` (26) bytes:
 | 2 | 2 | `SNL_OP` | `SOP_TUNE_LOAD` `$20`, `SOP_SAMPLE_LOAD` `$30`, `SOP_EFFECT_LOAD` `$32`, `SOP_MUSIC_LOAD` `$40`, `SOP_STREAM_DATA` `$51` or `SOP_MOD_LOAD` `$80` |
 | 4 | 2 | `SNL_ARGLEN` | the arguments' bytes, 0-252 |
 | 6 | 4 | `SNL_ARGS` | the arguments, as the card's load takes them, within one bank |
-| 10 | 4 | `SNL_DATA` | the bytes to load, in RAM below `$F00000` (they may cross banks) |
+| 10 | 4 | `SNL_DATA` | the bytes to load, the caller's own memory below `$F00000` (they may cross banks) |
 | 14 | 4 | `SNL_LENGTH` | how many, 1 on |
 | 18 | 8 | `SNL_RESULT` | out: the card's results of the load, 0 past them |
 
@@ -4641,8 +4641,8 @@ clock, +5 SIDs and +6 flags; a MOD's +0 samples, +1 positions, +2 patterns and +
 #### Errors
 
 `E_NOTFOUND` or `E_BUSY` (the card not the caller's); `E_BADARG` (the block's length, an operation not listed,
-arguments too long, a length of 0, bytes reaching `$F00000`, or the card's refusal: data that doesn't parse, a value
-out of range); `E_FULL` (256 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
+arguments too long, a length of 0, bytes reaching `$F00000`, (OODOS 2.18) bytes not all the caller's own memory, or
+the card's refusal: data that doesn't parse, a value out of range); `E_FULL` (256 objects); `E_NOMEM` (the store full, or a stream's ring); `E_NOTFOUND` (a stream not the
 card's); `E_IO` (the bytes stopped moving, or no answer).
 
 #### Side effects
