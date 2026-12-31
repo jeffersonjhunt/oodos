@@ -5925,8 +5925,9 @@ With `APJF_POLL`, A 1 while it still runs; 0 and the results once it is done.
 #### Errors
 
 `E_BADARG`: without `APJF_POLL`, a flag other than `APJF_NOWAIT` (with `APJF_POLL` the others are not looked at).
-`E_NOTFOUND`: `APJF_POLL` with nothing sent, or its results already taken. `E_IO`: no reply in 10
-seconds (`APJ_STATUS` `$FF`). A job the card refuses is not an error: its status says why.
+`E_NOJOB`: `APJF_POLL` with nothing sent, or its results already taken. `E_IO`: no reply in 10
+seconds (`APJ_STATUS` `$FF`); the card is then reset (its rings emptied, its memory, handles, programs and overlay
+kept), so nothing late of the job's counts as the next call's. A job the card refuses is not an error: its status says why.
 
 #### Side effects
 

@@ -106,6 +106,7 @@ One set of 16-bit codes for every group, returned in A with carry set. 0 is neve
 | `$0018` | `E_NODEV` | no such device: its card isn't fitted, or isn't a revision OODOS drives ([chapter 7](07-devices.md#the-rules-every-device-group-shares)) |
 | `$0019` | `E_APERTURE` | no room left in the video card's aperture: unmap a surface first ([chapter 8](08-video.md#the-aperture)) |
 | `$001A` | `E_BADFONT` | (OODOS 2.9) not a font OODOS loads: a PSF2 header, or a file's size, the font manager refuses ([chapter 10](10-fonts.md#the-font-files)) |
+| `$001B` | `E_NOJOB` | (OODOS 2.18) a poll of the OO-AP's jobs with none to poll: none sent with `APJF_NOWAIT`, or its results already taken ([chapter 7](07-devices.md#the-oo-aps-jobs-and-direct-mode)) |
 
 The kernel's own routines have codes of their own inside OODOS; a call that wraps one maps them into this set, so a
 program only ever sees these. The device codes, 9 to 12, are the block devices'; the file group returns them, and
@@ -113,7 +114,7 @@ its own from 13, OOFS's codes mapped into this set once ([chapter 5](05-files.md
 clock's; 22, `E_BADPROG`, the loader's; 23, `E_UNSUPP`, a CP/M volume's or a card's. The device groups have 24,
 `E_NODEV`, and otherwise use the set as it is: `E_BUSY` for a device another program holds, `E_NOTFOUND` for one
 no one has opened. The video group has 25, `E_APERTURE`, and maps the video card's own refusals into the set
-([chapter 8](08-video.md#errors)). The font group (OODOS 2.9) has 26, `E_BADFONT`.
+([chapter 8](08-video.md#errors)). The font group (OODOS 2.9) has 26, `E_BADFONT`, and the OO-AP's group (OODOS 2.18) 27, `E_NOJOB`.
 
 ## Versions
 

@@ -65,7 +65,7 @@ OOAP_EC_DZ      = $04                  ; ERRCODE: a divide by 0
 ; The host contract this OODOS drives: oodos2/ooap.pin's `host` line (tools/ooap_names.py holds them to it). A card
 ; is taken whose DP_FWVER has this major and at least this minor (">=", never "="; the ID's revision never counts).
 AP_HOSTMAJ      = 0
-AP_HOSTMIN      = 1
+AP_HOSTMIN      = 4
 
 AP_READY        = $FFFF                ; READY's polls at the open, at most (each about 20 cycles: 0.13 s at 10 MHz)
 AP_BUSY         = 4096                 ; a command's BUSY polls, at most (the card's longest, FTOA, is under 500)
@@ -1070,7 +1070,7 @@ ap_card:
 ; AP_JOB: the JOB record at APJ_REC run (its handles the card's, as the holder named them), waited for, or with
 ; APJF_NOWAIT left running; with APJF_POLL, nothing sent: a batch's results if it is done. APJ_STATUS, APJ_DONE,
 ; APJ_FIRST and APJ_INDEX its REPLY's (ap_fill). A 0; with APJF_NOWAIT 0, the results to come; with APJF_POLL 1 while
-; the batch still runs, E_NOTFOUND if there is none.
+; the batch still runs, E_NOJOB if there is none.
 ap_job:
         .a16
         .i16
@@ -1223,7 +1223,7 @@ ap_flags:
         lda     f:ap_pend
         bne     :+
         A16
-        lda     #E_NOTFOUND            ; no batch sent
+        lda     #E_NOJOB               ; no batch sent, or its results taken
         sec
         rts
 :       .a8
@@ -1888,7 +1888,43 @@ ap_wait:
         clc
         rts
 @late:  plx
+        jsr     ap_resync
         sec
+        rts
+
+; ap_resync: (A8) a wait timed out (oodos#302's review, R302-1): the card put back in step with OODOS, so nothing late
+; of its counts as the next call's. A transfer's DMA stopped; DP_CTRL's RESET (both rings emptied, a transfer
+; abandoned, a ring job or a direct run stopped; card memory, the handles, the programs and the overlay kept: the
+; host contract's reset table and the protocol's RESET); READY waited for; a batch still running marked ended with
+; DP_TIMEOUT (E_IO), its results kept for a poll; the waits' flags clear. A and X changed.
+ap_resync:
+        .a8
+        .i16
+        lda     #DMA_CH4
+        sta     f:DMA_ABORT
+        sta     f:DMA_STATUS
+        lda     #DP_CTRL_RESET
+        sta     f:OOAP + DP_CTRL
+        ldx     #AP_READY
+:       lda     f:OOAP + DP_STATUS
+        and     #DP_ST_READY
+        bne     :+
+        dex
+        bne     :-
+:       lda     f:ap_pend
+        bpl     :+
+        lda     #DP_TIMEOUT
+        sta     f:ap_res
+        lda     #0
+        sta     f:ap_res + 1
+        sta     f:ap_rerr + 1
+        lda     #E_IO
+        sta     f:ap_rerr
+        lda     #$40                   ; (ended: its results for a poll)
+        sta     f:ap_pend
+:       lda     #0
+        sta     f:ap_wq
+        sta     f:ap_jl
         rts
 
 ; ap_take: (A8) every event in the card's event ring read (ap_ev1) and its room given back: a batch's job's REPLY

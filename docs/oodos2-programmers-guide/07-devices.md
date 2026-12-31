@@ -188,7 +188,7 @@ so a job's record names them as they are.
 **A job** is the card's `JOB` record, 44 bytes: an operation, its format and widths, a count, and three operands, each
 a handle, its first element and its strides. `AP_JOB` sends one; `AP_BATCH` sends up to 16 in order, with a write
 before them and a read after, as one call. Either waits for the result, or with `APJF_NOWAIT` comes back at once
-and is asked again with `APJF_POLL` (A 1 while it still runs). The results are the card's: the status (0, an
+and is asked again with `APJF_POLL` (A 1 while it still runs; `E_NOJOB` with nothing to poll). The results are the card's: the status (0, an
 exception, or a refusal), the elements done, the first exception's element, and for a batch which record they are
 from. An overlay of the card's microcode (a `.MC` file) gives jobs of its own, operations `$80` on: `AP_UCLOAD`
 loads one from memory, `AP_UCFLOAD` from an open file, which may be one inside the program's own bundle

@@ -172,7 +172,7 @@ TEST(with_no_card_open_is_enodev_and_info_says_not_fitted)
     CHECK(b[APB_ID] != OOAP_ID_V1);
     CHECK(b[APB_FWVER] == 0 && b[APB_FWVER + 1] == 0);
     CHECK(w16(b, APB_REGS) == 0 && w16(b, APB_REGS + 2) == 0);
-    CHECK(b[APB_HOST] == 0 && b[APB_HOST + 1] == 1); // the host contract this OODOS drives (oodos2/ooap.pin's)
+    CHECK(b[APB_HOST] == 0 && b[APB_HOST + 1] == 4); // the host contract this OODOS drives (oodos2/ooap.pin's)
     CHECK(m.run(OPEN, APM_ROUND | APM_SINGLE) == E_NODEV);
     CHECK(m.regs() == 0);
     CHECK(m.run(CLOSE) == E_NOTFOUND);
@@ -204,7 +204,7 @@ TEST(info_reports_the_card_as_it_reads)
     for (unsigned i = 0; i < 8; ++i)
         CHECK(b[APB_FEATURES + i] == m.reg(DP_FEATURES + i));
     CHECK((w16(b, APB_REGS) | static_cast<uint32_t>(w16(b, APB_REGS + 2)) << 16) == OOAP);
-    CHECK(b[APB_HOST] == 0 && b[APB_HOST + 1] == 1);
+    CHECK(b[APB_HOST] == 0 && b[APB_HOST + 1] == 4);
 }
 
 TEST(open_sets_the_mode_and_returns_the_registers)
@@ -858,7 +858,7 @@ TEST(ap_job_batch_order)
         }
         CHECK(r.e == 0 && r.a == 0 && r.status == 0 && r.index == 2 && r.done == 4);
         CHECK(m.rig.read_physical(dst, 64) == words(want));
-        CHECK(batch(m, 0, 0, {}, {}, APJF_POLL).e == E_NOTFOUND); // (nothing left to poll)
+        CHECK(batch(m, 0, 0, {}, {}, APJF_POLL).e == E_NOJOB); // (nothing left to poll)
     }
     CHECK(m.run(CLOSE) == 0);
 }
@@ -970,7 +970,7 @@ TEST(ap_end_mid_transfer)
     CHECK(m.rig.dp_card(MODULE)->handles() == 0);
     m.start();
     REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
-    CHECK(batch(m, 0, 0, {}, {}, APJF_POLL).e == E_NOTFOUND); // nothing of the last one's to poll
+    CHECK(batch(m, 0, 0, {}, {}, APJF_POLL).e == E_NOJOB); // nothing of the last one's to poll
     unsigned g = 0;
     REQUIRE(alloc(m, 64, g) == 0);
     m.rig.write_physical(m.at["rec"], words({1, 2, 3, 4, 10, 20, 30, 40}));
@@ -1141,6 +1141,50 @@ MEASURE(the_register_path_measured)
     CHECK(m.run(CLOSE) == 0);
 }
 
+
+TEST(ap_timeout_resyncs)
+{
+    // The failure it guards: a timed-out batch's late answers counted as the next batch's (the review of pull request
+    // 302, R302-1). The card is held from answering through the test API (its CONTROL's RUN cleared on the model,
+    // dp_card(): the overlay's job halted between microcycles, no REPLY), so the next call's wait for it runs out (the
+    // kernel's 10 s, the emulated machine's); then let go, so a card OODOS
+    // didn't put back in step would finish the old job and answer it as the new one's.
+    Ap m(true);
+    m.start();
+    REQUIRE(m.run(OPEN, APM_ROUND | APM_SINGLE) == 0);
+    std::vector<uint8_t> u;
+    REQUIRE(ucload(m, file_bytes(EXAMPLE_MC), u) == 0);
+    constexpr unsigned N = 40000;
+    unsigned h = 0, g = 0;
+    REQUIRE(alloc(m, 3u * N * 8, h) == 0);
+    REQUIRE(alloc(m, 64, g) == 0);
+    m.rig.write_physical(m.at["rec"], words({1, 2, 3, 4, 10, 20, 30, 40}));
+    REQUIRE(xfer(m, AP_WRITE, g, m.at["rec"], 0, 32) == 0);
+    m.rig.write_physical(m.at["rec"], jobrec(IADD, N, h, 0, h, N, h, 2 * N, 0));
+    REQUIRE(batch(m, 1, m.at["rec"], {}, {}, APJF_NOWAIT).e == 0);
+    m.rig.dp_card(MODULE)->write(CONTROL, 0x00); // RUN clear: the card holds its answer
+    REQUIRE(pending(m) & 0x80);
+    // A waited VADD on g: its call first waits for the batch, which doesn't answer.
+    std::vector<uint8_t> b(60, 0);
+    put16(b, 0, 60);
+    const auto rec = jobrec(VADD, 4, g, 0, g, 4, g, 8);
+    std::copy(rec.begin(), rec.end(), b.begin() + 16);
+    m.rig.write_physical(m.at["blk"], b);
+    m.rig.poke_physical(m.at["fnum"], AP_JOB & 0xFF);
+    m.rig.poke_physical(m.at["fnum"] + 1, AP_JOB >> 8);
+    m.rig.poke_physical(m.at["go"], CALL);
+    REQUIRE(run_until(m, [&] { return (pending(m) & 0x80) == 0; }, 30000)); // (its wait ran out)
+    m.rig.dp_card(MODULE)->write(CONTROL, 0x02); // let go: RUN again
+    REQUIRE(run_until(m, [&] { return m.rig.peek_physical(m.at["go"]) == 0; }, 30000));
+    b = m.rig.read_physical(m.at["blk"], 60);
+    CHECK(m.word(m.at["e"]) == 0);
+    CHECK(w16(b, 4) == 0 && w16(b, 6) == 4); // the VADD's own answer: 4 elements, not the old job's
+    m.rig.write_physical(m.at["ans"], std::vector<uint8_t>(16, 0));
+    CHECK(xfer(m, AP_READ, g, m.at["ans"], 32, 16) == 0);
+    CHECK(m.rig.read_physical(m.at["ans"], 16) == words({11, 22, 33, 44}));
+    CHECK(batch(m, 0, 0, {}, {}, APJF_POLL).e == E_NOJOB);
+    CHECK(m.run(CLOSE) == 0);
+}
 
 // (2.18, oodos issue 272) A small job each way: a VADD of 16 INT32 elements by AP_JOB through the ring (the system
 // call alone), and the same as one SIMD instruction on the direct registers (DOP written, BUSY waited for). Printed,

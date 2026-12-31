@@ -221,6 +221,7 @@
 #define E_NODEV         0x0018u /* no such device: its card isn't fitted, or isn't a revision OODOS drives (S12) */
 #define E_APERTURE      0x0019u /* no room in the video aperture: unmap a surface first (S12b) */
 #define E_BADFONT       0x001Au /* (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses */
+#define E_NOJOB         0x001Bu /* (OODOS 2.18) the OO-AP's: a poll with no job to poll (none sent, or taken) */
 
 /* OS_VERSION's block. Set len to its size before the call; OODOS fills as much as fits and sets len to the bytes it
  * filled. A later OODOS may make the block longer at its end, never otherwise. */

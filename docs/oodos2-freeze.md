@@ -266,11 +266,12 @@ reserved.
 Added: [`AP_ALLOC`](oodos2-programmers-guide/03-function-reference.md#os-1503) to
 [`AP_DIRECT`](oodos2-programmers-guide/03-function-reference.md#os-150d), `$1503`-`$150D`, the card's jobs and its
 direct mode for the program holding it; the blocks `APA_`, `APX_`, `APU_`, `APJ_`, `APQ_`, `APL_` and `APP_`, the flags
-`APU_EMPTY`, `APJF_NOWAIT`, `APJF_POLL` and `APPF_FREE`, `AP_HANDLES`, `AP_BATCH_MAX` and `AP_JOBLEN`. `OS_IFACE_AP`
-becomes 2. **One change to what a call does:** `AP_CLOSE`, and the holder's end, now also free the holder's vector
+`APU_EMPTY`, `APJF_NOWAIT`, `APJF_POLL` and `APPF_FREE`, `AP_HANDLES`, `AP_BATCH_MAX` and `AP_JOBLEN`, and error 27,
+`E_NOJOB` (a poll with nothing to poll; `E_NOTFOUND` stays "no one holds the card"). `OS_IFACE_AP` becomes 2.
+`AP_INFO`'s `APB_HOST` says 0.4, the host contract the OO-AP 0.7 card speaks, and `AP_OPEN` takes a card at 0.4 or later. **One change to what a call does:** `AP_CLOSE`, and the holder's end, now also free the holder's vector
 memory, its direct-mode programs and its overlay, and clear the vector registers (the card's reset table); a
 program of 2.14's that used none of them sees nothing different. **What stays:** `AP_INFO`, `AP_OPEN` and their
-blocks and results; every other group.
+blocks, but `APB_HOST`'s value; every other group.
 
 **The video group's interface 4, from 2.12** (an addition: oodos#92, the plan's V2; the card's side is oo-2 issue 17,
 the owner's "software never assumes a resolution", 2026-12-17). The card lists its own screen modes and a program

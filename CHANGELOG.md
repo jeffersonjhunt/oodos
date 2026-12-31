@@ -14,8 +14,10 @@ release in Gitea; the cards are on the assets site.
   the holder until its close (`AP_DIRECT`). OODOS keeps the card's rings and protocol registers, and a program's
   threads take turns in the calls. `AP_CLOSE`, and the holder's end, now also stop what it left running and free its
   handles, programs and overlay, and clear the vector registers. The programmer's guide's chapter 7 has the
-  measured cost of a small job each way on the emulator: 340 µs through the ring, 4 µs direct. oocc's C wrappers
-  beside `ooap.h` come later.
+  measured cost of a small job each way on the emulator: 340 µs through the ring, 4 µs direct. A wait that runs out
+  resets the card's rings (its memory, handles, programs and overlay kept), so nothing late counts as the next
+  call's. A poll with nothing to poll is the new error 27, `E_NOJOB`. `AP_INFO` says host 0.4, and `AP_OPEN` takes
+  a card at 0.4 or later (`oodos2/ooap.pin`'s host line). oocc's C wrappers beside `ooap.h` come later.
 - **The OO-AP at 0.7** (oodos#300, oo-2#72), for 2.18: `oodos2/ooap.pin` names `ooap-0.7` and `oodos2/ooap/` is its
   headers; the emulator's pin moves to ooe-6502 33b4fa33, which has the 0.7 card; and `oo2/` is oo-2 dceffd1, whose
   `backplane.inc` has 0.7's job names (`OOAP_J_*` renumbered, the offsets, strides and `OOAP_JF_PACKED` gone,

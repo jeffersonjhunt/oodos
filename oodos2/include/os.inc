@@ -274,6 +274,7 @@ E_UNSUPP        = $0017                ; the volume can't do that: a folder or a
 E_NODEV         = $0018                ; no such device: its card isn't fitted, or isn't a revision OODOS drives
 E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first (S12b)
 E_BADFONT       = $001A                ; (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses
+E_NOJOB         = $001B                ; (OODOS 2.18) the OO-AP's: a poll with no job to poll (none sent, or taken)
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
