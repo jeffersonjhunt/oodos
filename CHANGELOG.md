@@ -5,6 +5,12 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **OODOS is built with oocc 1.17.0** (oodos#284, the 2.18 scope; tag `oocc-1.17.0`, from e4be3e6e after oocc
+  1.15.0): the build's compiler, and the card's `CC65`, `CA65` and `LD65` with their headers and libraries in
+  `/System/Library`, are oocc 1.17.0's, which brings `-muldiv`, multiply and divide on the NorthBridge's unit
+  (chipset revision 7, kit oo2/0.17). `/System/Library/lib` now holds `muldiv.lib` beside `oodos.lib`, so a program
+  built on the card with `CC65 -muldiv` links with `LD65 -t oodos ... muldiv.lib oodos.lib`. OODOS's own programs are
+  built without it, and run on every chipset as before; the kernel is byte for byte the same.
 - **A sound load that returns at once, and STREAM_OPEN's handle in C** (oodos#285, oodos#284, oodos#309, for One
   Off Doom's music), for 2.18: the sound group's interface 4. `SND_FLOAD` with `SNL_FLAGS`'s `SLF_NOWAIT` (C:
   `snd_fstart`) returns once the card has taken the load, the object in A and the bytes it will load in
