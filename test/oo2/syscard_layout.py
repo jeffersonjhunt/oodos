@@ -28,7 +28,7 @@ EXACT = {
     "System/Help": ["OODOS.HLP"],
     "System/Library": ["asminc/", "cfg/", "include/", "lib/"],
     "System/Library/cfg": ["oodos-bank.cfg", "oodos.cfg"],
-    "System/Library/lib": ["oodos.lib"],
+    "System/Library/lib": ["muldiv.lib", "oodos.lib"],
 }
 # Folders that must hold at least these (the rest is the build's to choose).
 SOME = {
