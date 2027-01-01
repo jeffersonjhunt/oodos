@@ -113,6 +113,44 @@ if (!e) {
 }
 ```
 
+### A load that returns at once
+
+(OODOS 2.18, the group's interface 4) `SND_FLOAD` waits until the card has every byte, which for a song of 128 KB is
+a long while in a game's frame. With `SNL_FLAGS`'s `SLF_NOWAIT` (the C wrapper `snd_fstart`) it returns as soon as
+the card has taken the load: A the object, `SNL_LENGTH` the bytes it will load. OODOS moves the bytes while the
+program goes on, and says when they have all come, or why not, by a `SEV_LOADED` event ([Events](#events)): status 0
+or the error `SND_FLOAD` would have given, +0-1 the object, +2-5 the bytes loaded, +6-7 the first two bytes of the
+card's results (a MOD's samples and positions). On a failure the object is already freed when the event comes. The
+event comes only if the program listens for the card's events; the load runs all the same.
+
+One such load moves at a time: another with the flag is `E_BUSY` until its event. While it moves, the program's
+other calls of the group run at once (a frame's effects play, volumes change, another stream is fed), but for the
+ones that would meet the load, which wait for its end and then go on: another load, `SND_FREE` of the loading
+object, a command naming it (a stream's `STREAM_NEXT` by either handle), `SOP_PLAY` while a sample is loading (its
+effect may use it), and `FS_CLOSE` of the file. The program's own reads and seeks of the file go through and don't
+change what is loaded (the load keeps its own place), though they leave the file's position to it. The load counts
+as one of the program's threads while it moves (`TH_MAX`; `E_FULL` with all taken). `SND_CLOSE` and the program's
+end stop it within a piece of the file, free its object and send no event.
+
+```c
+/* A song's MOD, 128 KB, loaded while the game runs; played when it has come. */
+unsigned fh, h, e;
+unsigned long n;
+struct in_sound ev;
+unsigned got;
+
+in_open(INK_SOUND, 0);
+e = fs_open("GAME:MUSIC.MOD", FSO_READ, &fh);
+if (!e)
+    e = snd_fstart(SOP_MOD_LOAD, 0, 0, fh, 0, &h, &n);
+/* ... frames, each with its effects, reading the input queue ... */
+in_read((struct in_event *)&ev, 1, 0, &got);
+if (got && ev.kind == IEK_SOUND && ev.event == SEV_LOADED && !ev.status) {
+    fs_close(fh);
+    /* ... the MOD played ... */
+}
+```
+
 ## Commands
 
 [`SND_CMD`](03-function-reference.md#os-1105) sends one of the card's commands, its arguments as the card takes them,
@@ -206,6 +244,7 @@ and the mouse, in the order they came:
 | `MOD_POSITION` | `$80` | +0-1 the MOD, +2 the position, +3 its pattern |
 | `MOD_ENDED` | `$81` | +0-1 the MOD, +2-5 ms played |
 | `LOST` | `$12` | the card dropped events to a full ring: +0-1 how many |
+| `LOADED` | `$10` | (OODOS 2.18) OODOS's, not the card's: [a load that returned at once](#a-load-that-returns-at-once) has ended; `IES_STATUS` 0 or OODOS's error (`E_`), +0-1 the object, +2-5 the bytes loaded, +6-7 the card's results' first two bytes |
 
 A payload longer than 8 bytes keeps its +6-9 at +6-7, `$FFFF` if it doesn't fit (`NEED`'s ms buffered;
 `UNDERRUN`'s counts). A kind not listed is a later card's: a program ignores it, as it ignores any event kind it

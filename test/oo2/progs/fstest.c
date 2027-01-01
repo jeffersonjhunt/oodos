@@ -75,7 +75,7 @@ static void out(const char *s)
 
 static void outu(unsigned long v)
 {
-    char b[11];
+    char b[3 * sizeof v + 1];           /* (oodos issue 309) the digits of any unsigned long, whatever its size */
     int i = 0;
 
     do {

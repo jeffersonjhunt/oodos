@@ -443,6 +443,9 @@ PF_SHELL        = $02                  ; (S8) the shell the kernel started: its 
 PF_FG           = $04                  ; (2.13, oodos issue 95) a terminal's foreground (sched.s's k_setfg keeps it)
 PF_THREAD       = $08                  ; (2.17, oodos issue 264) a thread record, not a program's main one: no walk
                                        ;   that finds programs counts it (thread.s's header lists them)
+PF_KWORK        = $10                  ; (2.18, oodos issue 285) with PF_THREAD: a kernel-only thread (thread.s's
+                                       ;   th_kmake), started at its kernel entry (oscall.s's prog_start), never in
+                                       ;   the program's code: sound.s's loader
 ; (2.17, oodos issue 264) PR_TFLAGS's bits
 TF_DETACH       = $01                  ; a thread nobody joins: it frees its own stacks at its end (thread.s's th_end)
 TF_WHY          = $02                  ; in a main record: its end's cause is recorded (the first one wins)
@@ -862,6 +865,8 @@ UART_IER_MODEM  = $08                  ; (P6b) IER: a modem line changed (MSR's 
 .global dp_wq, dp_flg, dp_ok, dp_cansleep, dm_wait, dm_ien_on, dm_ien_off, dm_f, lk_call    ; (P6c) dp.s
 .global vd_lk, sn_lk, fl_own, fl_take, fl_drop, sn_bells                     ; (P6c) video.s, sound.s, fload.s
 .global fl_length, fl_feed, fl_fh, fl_left, fl_reg, fl_ch, fl_card, ofs_kcall  ; (S12e) fload.s, fs.s
+.global fl_pos, fl_bg, fl_at, fl_stop                                        ; (2.18, oodos issue 285) fload.s
+.global sn_fclose, th_kmake                                                  ; (2.18) sound.s, thread.s
 .global k_outsay, k_outerr                                                  ; fs.s
 .globalzp dpb
 .global snd_init, snd_end, snd_bell, g_snd, sn_up                           ; (S12c) sound.s

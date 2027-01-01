@@ -968,7 +968,7 @@
   "documented": true,
   "anchor": "os-1106",
   "file": "oodos2-programmers-guide/03-function-reference.md",
-  "since": "OODOS 2.0",
+  "since": "OODOS 2.0; `SLF_NOWAIT` 2.18",
   "status": "built"
  },
  {

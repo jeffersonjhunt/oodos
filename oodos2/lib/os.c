@@ -1074,6 +1074,39 @@ unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file
     return e;
 }
 
+/* (interface 4, 2.18, oodos issue 285) SND_FLOAD with SLF_NOWAIT: back once the load has begun; its end SEV_LOADED. */
+unsigned snd_fstart(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length,
+                    unsigned *obj, unsigned long *bytes)
+{
+    struct snd_load b;
+    unsigned e;
+
+    b.len = sizeof b;
+    b.op = op;
+    b.arglen = arglen;
+    b.args = args;
+    b.data = (const void *)((unsigned long)file | (unsigned long)SLF_NOWAIT << 16);
+    b.length = length;
+    e = osl_ptr(SND_FLOAD, &b, obj);
+    if (!e && bytes)
+        *bytes = b.length;
+    return e;
+}
+
+/* (2.18, oodos issue 284) SND_CMD's STREAM_OPEN, its new stream (A) given back. */
+unsigned snd_stream_open(const void *args, unsigned arglen, unsigned *stream)
+{
+    struct snd_cmd b;
+
+    b.len = sizeof b;
+    b.op = SOP_STREAM_OPEN;
+    b.arglen = arglen;
+    b.args = args;
+    b.res = 0;
+    b.reslen = 0;
+    return osl_ptr(SND_CMD, &b, stream);
+}
+
 /* ---- the device groups (S12a: hw/future/s12a-devices.md) ---- */
 
 /* Group $12, input. */

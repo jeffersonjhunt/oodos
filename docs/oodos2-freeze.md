@@ -349,6 +349,17 @@ fault in any thread, Break or a kill does; and the foreground is the program's. 
 numbers, registers, results and errors; a program that starts no thread notices nothing; `$0419` on stay unassigned
 (`E_NOFUNC`).
 
+**The sound group's interface 4, from 2.18** (an addition: oodos#285 and oodos#284, the design the owner accepted on
+2026-12-31, for One Off Doom's music). Added: [`SND_FLOAD`](oodos2-programmers-guide/03-function-reference.md#os-1106)'s
+`SNL_FLAGS` (its +12-13, reserved and 0 to 2.17) with `SLF_NOWAIT`, a load that returns once it has begun, its end
+an `IEK_SOUND` event of OODOS's own, `SEV_LOADED` (`$10`, the protocol's XFERDONE number, which no card event uses),
+whose status is OODOS's error; and the C wrappers `snd_fstart` (that load) and `snd_stream_open` (`SOP_STREAM_OPEN`
+with its handle given back). **What it means for what was there:** while such a load moves, a call of the holder's
+that would meet it (another load, `SND_FREE` of its object, a command naming it, `SOP_PLAY` during a sample's load,
+`SND_CLOSE`, `FS_CLOSE` of its file) waits for its end, and the load counts as one of the program's threads
+(`TH_MAX`). **What stays:** every existing call's numbers, registers, results and errors; a program that doesn't set
+the flag notices nothing; `$1107` on stay unassigned (`E_NOFUNC`).
+
 **The shell's `SET` and `SYSTEM:/System/Environment`, from 2.16** (an addition: oodos#212, step 2 of the design for
 oodos#40). Added: the built-in [`SET`](oodos2-users-guide/03-commands.md#sh-set) (OOShell 21), which lists, says, sets
 and removes the shell's variables; and the card's `SYSTEM:/System/Environment`, `NAME=VALUE` a line with Startup's line

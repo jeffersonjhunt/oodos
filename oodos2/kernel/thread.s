@@ -64,6 +64,7 @@ th_wseq:        .res    2              ;   the order of its sleeps (PR_WSEQ), un
 th_wn:          .res    2              ;   TH_WAKE's most to wake (0 all)
 th_wc:          .res    2              ;   and those woken
 th_wb:          .res    2              ;   the longest asleep found
+th_kb:          .res    THB_SIZE       ; (2.18) th_kmake's block for TH_START
 
         .code
 
@@ -352,6 +353,43 @@ th_start_f:
         sec
         rtl
 
+; th_kmake: (OODOS 2.18, oodos issue 285) a kernel-only thread of the running program made (PF_KWORK): TH_START's
+; record, kernel stack, count and checks (so E_FULL at TH_MAX, E_NOMEM, E_BREAK as TH_START's), detached, with the
+; least stack (its code is the kernel's, on its kernel stack: oscall.s's prog_start enters it by RTL, the kernel lock
+; held), its entry A (a FARCODE address's low word) in bank Y. Carry clear, X its record; carry set, A the error. A
+; program can't name it: TH_JOIN's E_NOTFOUND (detached), and TH_JOIN 0 doesn't wait for it. A16 XY16, by JSL; A, X
+; and Y changed.
+th_kmake:
+        .a16
+        .i16
+        sta     th_kb + THB_ENTRY
+        tya
+        and     #$00FF
+        sta     th_kb + THB_ENTRY + 2
+        lda     #THB_SIZE
+        sta     th_kb + THB_LEN
+        lda     #THF_DETACH
+        sta     th_kb + THB_FLAGS
+        stz     th_kb + THB_ARG
+        stz     th_kb + THB_ARG + 2
+        lda     #256
+        sta     th_kb + THB_STACK
+        stz     th_kb + THB_DP
+        lda     #.loword(th_kb)
+        ldy     #^th_kb
+        jsl     th_start_f
+        bcs     @ret
+        ldx     th_new
+        ILOCK   sched                  ; (PR_FLAGS: under the scheduler's lock, as th_start's PF_FG; the kernel lock
+        A8                             ;   held, so it can't start before this)
+        lda     a:PR_FLAGS,x
+        ora     #PF_KWORK
+        sta     a:PR_FLAGS,x
+        A16
+        IUNLOCK sched
+        clc
+@ret:   rtl
+
 ; TH_EXIT: A the calling thread's exit code: it ends (th_end), and nothing comes back. From the main thread,
 ; E_BADARG: OS_EXIT ends the program, from any thread.
 th_exit_f:
@@ -410,9 +448,12 @@ th_join_f:
         lda     a:PR_STATE,x
         and     #$00FF
         cmp     #PS_ZOMBIE
-        bne     @live
-        lda     a:PR_TNEXT,x
-        bra     :-
+        beq     :+
+        lda     a:PR_FLAGS,x           ; ((2.18, oodos issue 285) the kernel's loader isn't waited for: not the
+        and     #PF_KWORK              ;   program's thread)
+        beq     @live
+:       lda     a:PR_TNEXT,x
+        bra     :--
 @none:  lda     #0
         tax
         clc
