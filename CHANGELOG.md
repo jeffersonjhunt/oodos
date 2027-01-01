@@ -3,7 +3,12 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
-## Unreleased
+## 2.18 (2026-12-31, tag `oodos-2.18`, build 119)
+
+The OO-AP's jobs and direct mode for programs, at OO-AP 0.7 (group `$15`'s interface 2), and a sound load that returns
+at once, its end given as an event (the sound group's interface 4). The system card has `Applications` and
+`Documents` folders, sample music for PLAY, and oocc 1.17.0's compiler, assembler and linker, so a C program can be
+built on the OO-2 itself, with `-muldiv` for kit 0.17's multiply and divide unit.
 
 - **OODOS is built with oocc 1.17.0** (oodos#284, the 2.18 scope; tag `oocc-1.17.0`, from e4be3e6e after oocc
   1.15.0): the build's compiler, and the card's `CC65`, `CA65` and `LD65` with their headers and libraries in
