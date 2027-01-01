@@ -3,8 +3,9 @@
 How to build a program: oodos.inc, the link configs, the rules gate, a program in C, and running it in the emulator.
 The tested starting point is [docs/examples](../examples/).
 
-OODOS programs are written in ca65, cc65's assembler, and linked with ld65. Nothing more is needed but python3, for the
-rules gate and mkprl.py. A program can also be written in C and compiled by cc65 ([A program in C](#a-program-in-c)). The design record:
+OODOS programs are written in ca65 and linked with ld65: oocc's, which oodos's Makefile takes at `OOCC_PIN` and builds
+the first time ([`oodos/oocc.mk`](../../oodos/oocc.mk); oodos issue 279), with python3 for the rules gate and mkprl.py.
+A program can also be written in C and compiled by a stock cc65 ([A program in C](#a-program-in-c)). The design record:
 [oodos/README.md, "Building a program"](../../oodos/README.md#building-a-program).
 
 ## A program
@@ -118,7 +119,9 @@ Build it as `CPROGRAMS`, not `PROGRAMS`, for `myprog/name.c`:
 make -C oodos SRC=$PWD/myprog CPROGRAMS=name BUILD=$PWD/build $PWD/build/name.com
 ```
 
-The Makefile compiles it (`cc65 -t none --cpu 65c02 -O`), assembles cc65's output, and links it with
+The C target alone needs a stock cc65 on `PATH`, for its compiler, assembler, linker and `none.lib` (oocc's compiler is
+the 65C816's only), and since oodos issue 279 no check builds or runs a C program: `test_docs_examples` passes over a
+`NAME.c` example. The Makefile compiles it (`cc65 -t none --cpu 65c02 -O`), assembles cc65's output, and links it with
 [`cfg/c.cfg`](../../oodos/cfg/c.cfg), `oodosc.lib` (OODOS's part, built from
 [`oodos/c/`](../../oodos/c/)) and cc65's `none.lib`. The rules gate reads the program's code and the library's.
 A cc65 warning fails the build, as an ld65 warning does.
@@ -165,12 +168,14 @@ refuses it.
 boots OODOS.SYS from the test card. `put_m()` puts a `.COM` on `M:`, the RAM disk, before it is logged in, and
 `cmd("m:name")` types the command at the prompt and returns what it printed, up to the next `A>`.
 [`test_docs_examples.cpp`](../../test/test_docs_examples.cpp) is the smallest suite that does this. The emulator is
-the ooe-6502 repository's now, and these suites build against its test API: `tools/check.sh` runs them when
-`OOE_6502_BUILD` names an ooe-6502 build.
+the ooe-6502 repository's now, and these suites build against its test API: `tools/check.sh` runs them (its step
+`oo1-tests`), on the ooe-6502 build `OOE_6502_BUILD` names or, without it, on one it makes at the commit
+`tools/toolchain/ooe-6502.pin` names.
 
 **A book's example** goes in [docs/examples/](../examples/) as `NAME.s`, or `NAME.c` in C, with `NAME.out`, what it prints. Its
-[Makefile](../examples/Makefile) builds each through oodos's rules, `test_docs_examples` runs each from the CCP
-and compares, and the book shows it with a listing marker, which
+[Makefile](../examples/Makefile) builds each `NAME.s` through oodos's rules (a `NAME.c` only when asked,
+`make CPROGRAMS=NAME`), `test_docs_examples` runs each from the CCP and compares (but a `NAME.c`'s), and the book
+shows it with a listing marker, which
 `make -C docs check` holds to the file ([docs/README.md, "Examples"](../README.md#examples)).
 
 **On a card.** An OODOS drive is a CP/M 3 file system in an image file on the SD card's FAT partition, so cpmtools
