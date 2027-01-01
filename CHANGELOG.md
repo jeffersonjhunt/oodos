@@ -12,9 +12,9 @@ release in Gitea; the cards are on the assets site.
   `SEV_LOADED` event (`$10`: status 0 or OODOS's error, the object, the bytes loaded, the results' first two bytes).
   While it moves, the program's other sound calls run, a frame's effects among them; those that would meet the load
   (another load, `SND_FREE` of its object, a command naming it, `SOP_PLAY` during a sample's load, `SND_CLOSE`, and
-  `FS_CLOSE` of its file) wait for its end; a second such load is `E_BUSY`. The load keeps its own place in the file,
-  counts as one of the program's threads while it moves, and `SND_CLOSE` or the program's end stops it within a
-  piece. `snd_stream_open` is `SOP_STREAM_OPEN` with the new stream's handle given back, which `snd_cmd` can't. Also
+  `FS_CLOSE` of its file) wait for its end; a second such load is `E_BUSY`. The load keeps its own place in the
+  file (the handle's position stays the program's), counts as one of the program's threads while it moves, and
+  `SND_CLOSE` or the program's end stops it within a piece. `snd_stream_open` is `SOP_STREAM_OPEN` with the new stream's handle given back, which `snd_cmd` can't. Also
   (oodos#309) `snd_load_refuses_others_memory` tests the memory check's ends and a buffer on the caller's stack, a
   comment names sound.s among the bank-2 routines' callers, and fstest.c's number buffer fits a 64-bit `long`.
 - **`SND_LOAD` from memory checked and held** (oodos#307, the review of pull request 306), for 2.18: its bytes must

@@ -52,6 +52,7 @@ fl_wq:          .res    1              ;   and dp_wq
 fl_bg:          .res    2              ; (2.18) bit 7: fl_feed is the loader's (sound.s's sn_bgrun), in its mode above
 fl_at:          .res    4              ;   where its next piece is read from
 fl_stop:        .res    2              ;   bit 7: stop it between pieces (sound.s: SND_CLOSE's)
+fl_pp:          .res    4              ;   (R311-2) the handle's own position, kept while a piece is read
 
         .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
 fl_buf:         .res    FL_BUF         ; (in bank OS_FBANK, which it can't cross: FAR is one bank, kernel.cfg)
@@ -238,6 +239,13 @@ fl_feed:
         and     #$0080                 ;   hold of the file lock
         beq     @rd
         jsr     fk_take
+        stz     fl_sk + SKB_OFFSET     ; (R311-2) the program's position first, put back after the read (fl_fkd)
+        stz     fl_sk + SKB_OFFSET + 2
+        lda     #FSS_CUR
+        jsr     fl_seek
+        bcs     @sf
+        sta     fl_pp
+        stx     fl_pp + 2
         lda     fl_at
         clc
         adc     fl_got
@@ -248,7 +256,9 @@ fl_feed:
         lda     #FSS_SET
         jsr     fl_seek
         bcc     @rd
-        jsr     fk_drop                ; (A and carry kept)
+        jsr     fl_fkd                 ; (the position put back, the file lock dropped: A and carry kept)
+        jmp     @fail
+@sf:    jsr     fk_drop                ; (A and carry kept)
         jmp     @fail
 @rd:    lda     #RWB_SIZE              ; the rest of the piece into fl_buf, from fl_got
         sta     fl_rw + RWB_LEN
@@ -278,7 +288,7 @@ fl_feed:
         adc     fl_got
         sta     fl_got
         cmp     fl_n
-        bcc     @read                  ; a part: the rest read again
+        jcc     @read                  ; a part: the rest read again
         A8
         ldx     fl_reg                 ; the piece to the card
         lda     #<fl_buf
@@ -352,18 +362,29 @@ fl_feed:
         sec
         rts
 
-; fl_fkd: (2.18) fl_feed's read done: in fl_bg's mode, the hold of the file lock its seek took dropped. Any widths;
-; A, X, Y and the flags kept.
+; fl_fkd: (2.18) fl_feed's read done: in fl_bg's mode, (R311-2) the handle's position put back where the program had
+; it (fl_pp: a seek back to a place it was at can't fail; were it to, the read's result stands), then the hold of the
+; file lock its seek took dropped. Any widths; A, X, Y and the flags kept.
 fl_fkd:
         php
         rep     #$30
         .a16
         .i16
         pha
+        phx
+        phy
         lda     fl_bg
         and     #$0080
         beq     :+
+        lda     fl_pp
+        sta     fl_sk + SKB_OFFSET
+        lda     fl_pp + 2
+        sta     fl_sk + SKB_OFFSET + 2
+        lda     #FSS_SET
+        jsr     fl_seek
         jsr     fk_drop
-:       pla
+:       ply
+        plx
+        pla
         plp
         rts

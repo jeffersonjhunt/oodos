@@ -52,6 +52,9 @@
  *   SNDT nwrderr  SND.MOD and BIG.SMP, LW: unmounted and mounted again; a key (the test fails a sector); the load
  *                 started, its SEV_LOADED (status, object, kb), SND_FREE of its object after it; a key; the MOD loaded
  *                 from its file and played (a key)
+ *   SNDT nwseek   the load started; a key; FS_SEEK of its file to 1,000; a key (the test lets the load run to its
+ *                 end meanwhile); FS_READ of 16 bytes, whether they are BIG.SMP's from 1,000, and the position after
+ *                 (kb's bytes: "seek position N"); its SEV_LOADED
  *   SNDT nwclose  the load started; a key; SND_CLOSE while it moves, its answer, the file's position after it, and
  *                 whether a SEV_LOADED came
  *   SNDT nwexit   the load started; a key; the program's end (exit code 5) while it moves
@@ -821,6 +824,36 @@ static void nwplace(void)
     nw_end("nwplace");
 }
 
+static void nwseek(void)
+{
+    struct in_sound ev;
+    uint8_t b[16];
+    unsigned fh, h = 0, others = 0, done, i, own = 1;
+    unsigned long pos;
+
+    fh = nw_setup("nwseek", 0);
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwseek held");
+    sayn("seek during", fs_seek(fh, 1000, FSS_SET, &pos));
+    wait_key("nwseek seeked");
+    sayn("read after", fs_read(fh, b, sizeof b, &done));
+    if (done != sizeof b)
+        own = 0;
+    for (i = 0; i < done; i++)
+        if (b[i] != big(1000ul + i))
+            own = 0;
+    sayn("own bytes", own);
+    check("seek", fs_seek(fh, 0, FSS_CUR, &pos));
+    sayn("seek position", (unsigned)pos);
+    if (next_ev(SEV_LOADED, &ev, 5000, &others))
+        sayn("loaded status", ev.status);
+    else
+        say("no loaded");
+    check("free", snd_free(h));
+    check("close file", fs_close(fh));
+    nw_end("nwseek");
+}
+
 static void nwrderr(void)
 {
     struct in_sound ev;
@@ -956,6 +989,8 @@ int main(void)
         nwsecond();
     else if (same(a, "nwplace"))
         nwplace();
+    else if (same(a, "nwseek"))
+        nwseek();
     else if (same(a, "nwrderr"))
         nwrderr();
     else if (same(a, "nwclose"))
@@ -982,6 +1017,6 @@ int main(void)
             ;
     } else
         say("info, bell, play, checks, floads, ferrors, events, rderr, many, nowait, nwcmd, nwsecond, nwplace, "
-            "nwrderr, nwclose, nwexit, exit, fault or spin");
+            "nwseek, nwrderr, nwclose, nwexit, exit, fault or spin");
     return 0;
 }

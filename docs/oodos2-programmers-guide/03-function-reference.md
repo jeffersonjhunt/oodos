@@ -4784,7 +4784,10 @@ then moves the bytes itself while the program runs, and the load's end comes to 
 the arguments are the program's again at once. Meanwhile the program's calls of the group run, but for those that
 would meet the load, which wait for its end: another load (`SND_LOAD`, `SND_FLOAD`), `SND_FREE` of the object,
 `SND_CMD` naming it, `SOP_PLAY` while a sample loads, `SND_CLOSE` (which stops the load first) and
-[`FS_CLOSE`](#os-0305) of the file. The program's own reads and seeks of the file don't change what is loaded.
+[`FS_CLOSE`](#os-0305) of the file. The load keeps its own place in the file and the handle's position stays the
+program's: its reads and seeks of the file meanwhile are its own and don't change what is loaded, and when the load
+has ended the position is where the program left it (where the load began, if it didn't move it), not past the
+bytes loaded.
 
 #### Errors
 

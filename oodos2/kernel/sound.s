@@ -1193,11 +1193,18 @@ sn_drop:
 
 ; snd_irq: (the dispatcher's, on the card's ID: A the ID, D k_idp, the data bank the kernel's, interrupts off) the
 ; card's EVT: its events delivered (sn_drain); or, while the main line holds the card (sn_hold), its interrupt off,
-; for sn_give to turn on again, (P6c) and dp_wait's sleeper woken: the event is the main line's to read.
+; for sn_give to turn on again, (P6c) and dp_wait's sleeper woken: the event is the main line's to read. (2.18,
+; R311-1) Under the sound lock's word, sn_hold read and the drain made inside it, so a CPU that raised sn_hold and then
+; takes the lock (the loader's sn_l_take) knows no drain it didn't see is half done: an event read off the ring is
+; kept (sn_keep) by then.
 snd_irq:
         .a8
         .i16
-        lda     sn_hold
+        ITAKE   sound
+        jsr     @in
+        IDROP   sound
+        rtl
+@in:    lda     sn_hold
         beq     :+
         ldx     sn_x
         lda     #0
@@ -1206,9 +1213,8 @@ snd_irq:
         sta     dp_flg + 1
         lda     #WQ_DPS
         jsr     k_wakeq
-        rtl
-:       jsr     sn_drain
-        rtl
+        rts
+:       jmp     sn_drain
 
 ; sn_drain: (interrupts off; any D: absolute and long addresses only) the card's event ring read from DP_EVTTAIL to
 ; DP_EVTHEAD: each event's header and its payload's first bytes into sd_ev, its room given back, then delivered
@@ -1393,7 +1399,9 @@ sn_l_use:
         plp
         rtl
 sn_l_take:
-        jsr     sn_take
+        jsr     sn_take                ; (R311-1) then the sound lock taken and dropped: a drain the handler began
+        ILOCK   sound                  ;   before sn_hold rose has ended, its XFERDONE kept (sn_bgx); after it, the
+        IUNLOCK sound                  ;   handler leaves the ring to dp_wait
         rtl
 sn_l_give:
         jsr     sn_give
@@ -1939,7 +1947,12 @@ sn_bgrun:
         bmi     @kept
         lda     #DP_EV_XFERDONE
         jsl     sn_l_wait              ; (dp_stat: its status, or DP_TIMEOUT)
-        ldx     #DP_ER_HDR + 8 - 1
+        lda     dp_stat                ; (R311-1) none in time: kept meanwhile, after all?
+        cmp     #DP_TIMEOUT
+        bne     :+
+        bit     sn_bgx
+        bmi     @kept
+:       ldx     #DP_ER_HDR + 8 - 1
 :       lda     dp_ev,x
         sta     sn_bgev,x
         dex

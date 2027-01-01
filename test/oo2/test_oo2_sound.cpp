@@ -666,6 +666,31 @@ TEST(a_nowait_load_reads_at_its_own_place_and_fs_close_of_its_file_waits)
     m.card_back();
 }
 
+TEST(a_programs_seek_and_read_of_the_loading_file_stay_its_own)
+{
+    // The failure it guards (R311-2): the loader's seek to its own place moving the handle the program shares, so a
+    // program that seeks its loading file and then reads it, in two calls, reads at the loader's place, and after the
+    // load its position is the loader's. The program seeks to 1,000 while the load is held; the load is let go and
+    // runs to its end (the loader seeking and reading every piece) before the program reads: its 16 bytes are the
+    // file's from 1,000, its position then 1,016, and the load itself whole.
+    Apps m(true, true);
+    nw_begin(m, "nwseek");
+    REQUIRE(m.until("sndt: nwseek held\r\n", 5000));
+    REQUIRE(m.rig.type_usb("X"));
+    REQUIRE(m.until("sndt: nwseek seeked\r\n", 5000));
+    CHECK(has(m.out, "sndt: seek during 0"));
+    m.let_go();
+    REQUIRE(run_until(m, [&] { return m.word(m.lbl("sn_bg")) == 0; }, 30000));
+    m.key_then("sndt: nwseek done\r\n", 30000);
+    REQUIRE(prompt(m));
+    const std::string &o = m.out;
+    CHECK(has(o, "sndt: read after 0"));
+    CHECK(has(o, "sndt: own bytes 1"));
+    CHECK(has(o, "sndt: seek position 1016"));
+    CHECK(has(o, "sndt: loaded status 0"));
+    m.card_back();
+}
+
 TEST(a_read_error_in_a_nowait_load_comes_in_sev_loaded_and_frees_its_object)
 {
     // The failure it guards: the loader's failure path, on a record with no caller to return to: the channel left

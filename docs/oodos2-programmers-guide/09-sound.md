@@ -128,7 +128,9 @@ other calls of the group run at once (a frame's effects play, volumes change, an
 ones that would meet the load, which wait for its end and then go on: another load, `SND_FREE` of the loading
 object, a command naming it (a stream's `STREAM_NEXT` by either handle), `SOP_PLAY` while a sample is loading (its
 effect may use it), and `FS_CLOSE` of the file. The program's own reads and seeks of the file go through and don't
-change what is loaded (the load keeps its own place), though they leave the file's position to it. The load counts
+change what is loaded: the load keeps its own place, and the position stays the program's, so a seek then a read
+in two calls reads where the program sought, and after the load the position is where the program left it (where
+the load began, if it didn't move it), not past the bytes loaded. The load counts
 as one of the program's threads while it moves (`TH_MAX`; `E_FULL` with all taken). `SND_CLOSE` and the program's
 end stop it within a piece of the file, free its object and send no event.
 
