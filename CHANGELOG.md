@@ -3,6 +3,8 @@
 OODOS's releases, newest first. 2.x is for the OO-2, 1.x for the OO-1. Each release's full notes are on its tag's
 release in Gitea; the cards are on the assets site.
 
+## Unreleased
+
 ## 2.18 (2026-12-31, tag `oodos-2.18`, build 119)
 
 The OO-AP's jobs and direct mode for programs, at OO-AP 0.7 (group `$15`'s interface 2), and a sound load that returns
