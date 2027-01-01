@@ -21,7 +21,7 @@ register map from oo-2, as [`oo2/`](oo2/MANIFEST) (a copy refreshed by `tools/oo
 ## How work is run
 
 - This repository follows the rules across the OOCS repositories in the oocs repository's `AGENTS.md`, and the
-  **sdlc skill** (code-monkeys, 1.10.0 or later) with these settings:
+  **sdlc skill** (code-monkeys, 1.14.0 or later) with these settings:
 
   <!-- sdlc:begin -->
   tracker: gitea
