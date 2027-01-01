@@ -34,7 +34,8 @@
 #                                OODOS programs, OUT/CC65.816, CA65.816 and LD65.816 (oocc's `make oodos-tools`), and
 #                                OUT/Library, what they find in SYSTEM:/System/Library (its `make oodos-library`;
 #                                oocc#276, oocc's doc/oodos.md). Built once per pin in the cache's tree, under a lock
-#                                (a stamp, .systools, when both pass), then copied: OUT is made again from nothing
+#                                (a stamp, .systools, when both pass), then copied: OUT is made again from nothing;
+#                                and (oocc 1.17.0) the build's lib/muldiv.lib in OUT/Library/lib, for CC65 -muldiv
 #
 # The pin is test/oo2/CMakeLists.txt's OOCC_PIN (or the environment's OOCC_PIN), a commit on oocc's main; oocc's
 # repository is OOCC_REPO (default ~/workspace/oocc), read by `git archive` only, never changed. The build is
@@ -195,6 +196,12 @@ if [ "$1" = systools ] && [ $# -eq 2 ]; then
     mkdir -p "$2"
     cp "$dir/oodos/CC65.816" "$dir/oodos/CA65.816" "$dir/oodos/LD65.816" "$2/"
     cp -R "$dir/oodos/Library" "$2/Library"
+    # (OODOS 2.18, oocc 1.17.0's -muldiv) lib/muldiv.lib, which a program compiled with CC65 -muldiv links before
+    # oodos.lib (LD65 ... HELLO.O muldiv.lib oodos.lib: oocc's doc/guide/cc65.md); oocc 1.17.0's oodos-library.sh
+    # leaves it out, so it is copied from the same build's lib/
+    [ -f "$dir/lib/muldiv.lib" ] ||
+        { echo "oocc.sh: oocc $pin made no lib/muldiv.lib (oocc 1.17.0 or later is needed)" >&2; exit 1; }
+    cp "$dir/lib/muldiv.lib" "$2/Library/lib/"
     exit 0
 fi
 

@@ -169,8 +169,8 @@ set(OOFS_PIN 1941d66d2458dfdcb8fdad616173cbf3234b3872)
 # (hw/future/d2-switch.md) oocc, OODOS 2.x's C compiler, at a commit on oocc's main (since oocc 1.0.0; for OODOS 2.5),
 # by hash (oodos2/Makefile and tools/toolchain/oocc.sh read the line below as lowercase hex). It is built from that
 # commit's source on each machine and cached per pin (oocc.sh); it moves only on a branch of its own (d2-switch.md,
-# section 4).
-set(OOCC_PIN e4be3e6edbf1ff284c9a2e4235e32aa8b8406d8c)
+# section 4). (OODOS 2.18) oocc 1.17.0, tag `oocc-1.17.0`: `-muldiv`, for the card's compiler and the build's.
+set(OOCC_PIN 33494f91b2e624f8ea87c884cdeb20942c3f1959)
 # OOBASIC, the BASIC on the card, at a commit of its repository's main, by hash (oodos2/Makefile reads the line below as
 # lowercase hex). To move it: the new hash here, then test_oo2_basic.
 set(OOBASIC_PIN 24210c3945a1dd2be6ee58550af3419dba4f77dd)
