@@ -576,7 +576,10 @@ fs_h:
         and     #$00FF
         tax
         pla
-        jsr     fk_take
+        cpx     #FS_CLOSE & $FF        ; ((2.18, oodos issue 285) a close of the file sound.s's loader reads: waits
+        bne     :+                     ;   for the load's end, sound.s's sn_fclose; A and X kept)
+        jsl     sn_fclose
+:       jsr     fk_take
         stx     of_args + OFA_OP
         jsr     fh_go
         jmp     fk_drop

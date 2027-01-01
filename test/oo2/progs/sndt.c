@@ -36,6 +36,29 @@
  *   SNDT many     open; small samples loaded until SND_LOAD refuses one ("sndt: many loaded N", the first and last
  *                 handles, and the refusal), then closed: SND_OBJECTS at once, E_FULL past them
  *
+ * (OODOS 2.18, oodos issues 284 and 285) STREAM_OPEN's stream by snd_stream_open (checks, events); and SND_FLOAD that
+ * returns at once (snd_fstart), each step with the card, the input device for its events, and BIG.SMP on LW:, then
+ * a key ("sndt: NAME ready") before the load, whose transfer the test holds still (the card's DRQ) where it says:
+ *
+ *   SNDT nowait   the load started ("fstart E", its handle, its kb); a key; its SEV_LOADED (its object, status and
+ *                 kb); the sample played (a key), freed, closed
+ *   SNDT nwcmd    the load started; a key; VOLUME 90 while it moves; SND_FREE of its object, then whether its
+ *                 SEV_LOADED came before the free's answer, and the answer
+ *   SNDT nwsecond the load started; a key; a second no-wait load (E_BUSY), then a sample of 4 KB from memory by
+ *                 SND_LOAD, its answer and handle; a key (the test reads both objects); freed, closed
+ *   SNDT nwplace  the load started; a key; FS_SEEK to 0 and FS_READ of 16 bytes on its handle meanwhile; its
+ *                 SEV_LOADED; a key (the test reads the object); then the file loaded again from 0, a key, and
+ *                 FS_CLOSE of it while that load moves, whether its SEV_LOADED came before the close's answer
+ *   SNDT nwrderr  SND.MOD and BIG.SMP, LW: unmounted and mounted again; a key (the test fails a sector); the load
+ *                 started, its SEV_LOADED (status, object, kb), SND_FREE of its object after it; a key; the MOD loaded
+ *                 from its file and played (a key)
+ *   SNDT nwseek   the load started; a key; FS_SEEK of its file to 1,000; a key (the test lets the load run to its
+ *                 end meanwhile); FS_READ of 16 bytes, whether they are BIG.SMP's from 1,000, and the position after
+ *                 (kb's bytes: "seek position N"); its SEV_LOADED
+ *   SNDT nwclose  the load started; a key; SND_CLOSE while it moves, its answer, the file's position after it, and
+ *                 whether a SEV_LOADED came
+ *   SNDT nwexit   the load started; a key; the program's end (exit code 5) while it moves
+ *
  * No printf (the C library kept out): numbers by hand. */
 #include "os.h"
 
@@ -297,20 +320,8 @@ static void checks(void)
     a[11] = (uint8_t)(STREAM_CHUNK >> 8);
     for (i = 0; i < STREAM_CHUNK; i++)
         pcm[i] = (uint8_t)((i & 16u) ? 0x40 : 0xC0);
-    {
-        struct snd_cmd b;               /* (os_call itself: A, the new stream, back) */
-        struct os_regs r;
-        unsigned long p = (unsigned long)&b;
-
-        b.len = sizeof b;
-        b.op = SOP_STREAM_OPEN;
-        b.arglen = sizeof a;
-        b.args = a;
-        b.res = 0;
-        b.reslen = 0;
-        sayn("stream open", os_call(SND_CMD, (unsigned)p, (unsigned)(p >> 16), &r));
-        s = r.a;
-    }
+    s = 0;
+    sayn("stream open", snd_stream_open(a, sizeof a, &s)); /* (2.18, oodos issue 284) its stream back */
     sayn("stream handle", s);
     a[0] = (uint8_t)s;
     a[1] = (uint8_t)(s >> 8);
@@ -577,10 +588,7 @@ static unsigned word(const uint8_t *d)
 static unsigned events_stream(void)
 {
     uint8_t a[15];
-    struct snd_cmd b;
-    struct os_regs r;
-    unsigned long p = (unsigned long)&b;
-    unsigned i;
+    unsigned i, s = 0;
 
     for (i = 0; i < sizeof a; i++)
         a[i] = 0;
@@ -589,14 +597,8 @@ static unsigned events_stream(void)
     a[6] = (uint8_t)STREAM_RING;
     a[7] = (uint8_t)(STREAM_RING >> 8);
     a[11] = (uint8_t)(STREAM_CHUNK >> 8);
-    b.len = sizeof b;
-    b.op = SOP_STREAM_OPEN;
-    b.arglen = sizeof a;
-    b.args = a;
-    b.res = 0;
-    b.reslen = 0;
-    check("stream open", os_call(SND_CMD, (unsigned)p, (unsigned)(p >> 16), &r));
-    return r.a;
+    check("stream open", snd_stream_open(a, sizeof a, &s)); /* (2.18) */
+    return s;
 }
 
 static void events(void)
@@ -661,6 +663,253 @@ static void events(void)
     check("input close", in_close());
     check("close", snd_close());
     say("events done");
+}
+
+/* ---- (OODOS 2.18, oodos issue 285) SND_FLOAD that returns at once ---- */
+
+/* The card, the input device for its events, BIG.SMP on LW: (and, with mod, SND.MOD, then LW: unmounted and mounted
+ * again, so BIG.SMP's sectors are read from the card), BIG.SMP open; then "sndt: NAME ready" and a key. */
+static unsigned nw_setup(const char *name, int mod_too)
+{
+    unsigned fh;
+
+    check("open", snd_open());
+    check("input", in_open(INK_SOUND, 0));
+    check("mount", mount("LW", "WORK.IMG", 0));
+    put_file(at("LW", "BIG.SMP"), 0, BIG);
+    if (mod_too) {
+        make_mod();
+        put_file(at("LW", "SND.MOD"), mod, MOD_BYTES);
+        check("unmount", fs_unmount("LW"));
+        check("mount again", mount("LW", "WORK.IMG", 0));
+    }
+    fh = fopen_r(at("LW", "BIG.SMP"));
+    con_puts("sndt: ");
+    con_puts(name);
+    con_puts(" ready\r\n");
+    con_getc();
+    return fh;
+}
+
+/* BIG.SMP's sample from fh's position by snd_fstart (its arguments on the stack, gone when it returns): said
+ * ("fstart E", "fstart kb N"); its answer. */
+static unsigned nw_start(unsigned fh, unsigned *h)
+{
+    uint8_t a[18];
+    unsigned long n = 0;
+    unsigned e;
+
+    sample_args(a);
+    e = snd_fstart(SOP_SAMPLE_LOAD, a, sizeof a, fh, 0, h, &n);
+    sayn("fstart", e);
+    sayn("fstart kb", (unsigned)(n >> 10));
+    return e;
+}
+
+static unsigned long ev_bytes(const struct in_sound *ev)
+{
+    return word(ev->data + 2) | (unsigned long)word(ev->data + 4) << 16;
+}
+
+static void nw_end(const char *name)
+{
+    check("input close", in_close());
+    check("close", snd_close());
+    check("unmount", fs_unmount("LW"));
+    con_puts("sndt: ");
+    con_puts(name);
+    con_puts(" done\r\n");
+}
+
+static void nowait(void)
+{
+    struct in_sound ev;
+    uint8_t a[1];
+    unsigned fh, h = 0, others = 0;
+
+    fh = nw_setup("nowait", 0);
+    check("fstart", nw_start(fh, &h));
+    sayn("fstart handle", h);
+    wait_key("nowait returned");
+    if (next_ev(SEV_LOADED, &ev, 5000, &others)) {
+        sayn("loaded object", word(ev.data) == h);
+        sayn("loaded status", ev.status);
+        sayn("loaded kb", (unsigned)(ev_bytes(&ev) >> 10));
+    } else
+        say("no loaded");
+    check("close file", fs_close(fh));
+    play_sample(h);
+    wait_key("nowait playing");
+    a[0] = 0;
+    check("voices", snd_cmd(SOP_VOICE_STOP, a, 1, 0, 0)); /* (0: every voice) */
+    check("free", snd_free(h));
+    nw_end("nowait");
+}
+
+static void nwcmd(void)
+{
+    struct in_sound ev;
+    unsigned fh, h = 0, others = 0, e;
+
+    fh = nw_setup("nwcmd", 0);
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwcmd held");
+    sayn("volume during", two(SOP_VOLUME, 90, 90));
+    say("free next");
+    e = snd_free(h);
+    sayn("loaded before free", next_ev(SEV_LOADED, &ev, 0, &others));
+    sayn("free", e);
+    check("close file", fs_close(fh));
+    nw_end("nwcmd");
+}
+
+static void nwsecond(void)
+{
+    uint8_t a[18];
+    unsigned fh, fh2, h = 0, h2 = 0, i;
+
+    fh = nw_setup("nwsecond", 0);
+    fh2 = fopen_r(at("LW", "BIG.SMP"));
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwsecond held");
+    sample_args(a);
+    sayn("second fstart", snd_fstart(SOP_SAMPLE_LOAD, a, sizeof a, fh2, 0, &h2, 0));
+    for (i = 0; i < STREAM_CHUNK; i++)
+        pcm[i] = (uint8_t)(i * 7u + 3u);
+    for (i = 0; i < sizeof a; i++)
+        a[i] = 0;
+    a[6] = 1;                           /* signed */
+    a[8] = (uint8_t)8000u;              /* 8,000 Hz; no loop */
+    a[9] = (uint8_t)(8000u >> 8);
+    say("load next");
+    sayn("memory load", snd_load(SOP_SAMPLE_LOAD, a, sizeof a, pcm, STREAM_CHUNK, &h2, 0));
+    sayn("memory handle", h2);
+    sayn("file handle", h);
+    wait_key("nwsecond loaded");
+    check("free", snd_free(h));
+    check("free", snd_free(h2));
+    check("close file", fs_close(fh));
+    check("close file", fs_close(fh2));
+    nw_end("nwsecond");
+}
+
+static void nwplace(void)
+{
+    struct in_sound ev;
+    uint8_t b[16];
+    unsigned fh, h = 0, h2 = 0, others = 0, done, e;
+    unsigned long pos;
+
+    fh = nw_setup("nwplace", 0);
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwplace held");
+    sayn("seek during", fs_seek(fh, 0, FSS_SET, &pos));
+    sayn("read during", fs_read(fh, b, sizeof b, &done));
+    say("reads done");
+    if (next_ev(SEV_LOADED, &ev, 5000, &others))
+        sayn("loaded status", ev.status);
+    else
+        say("no loaded");
+    sayn("place handle", h);
+    wait_key("nwplace loaded");
+    check("free", snd_free(h));
+    check("seek", fs_seek(fh, 0, FSS_SET, &pos));
+    check("fstart", nw_start(fh, &h2));
+    wait_key("nwplace held again");
+    say("close next");
+    e = fs_close(fh);
+    sayn("loaded before close", next_ev(SEV_LOADED, &ev, 0, &others));
+    sayn("file close", e);
+    check("free", snd_free(h2));
+    nw_end("nwplace");
+}
+
+static void nwseek(void)
+{
+    struct in_sound ev;
+    uint8_t b[16];
+    unsigned fh, h = 0, others = 0, done, i, own = 1;
+    unsigned long pos;
+
+    fh = nw_setup("nwseek", 0);
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwseek held");
+    sayn("seek during", fs_seek(fh, 1000, FSS_SET, &pos));
+    wait_key("nwseek seeked");
+    sayn("read after", fs_read(fh, b, sizeof b, &done));
+    if (done != sizeof b)
+        own = 0;
+    for (i = 0; i < done; i++)
+        if (b[i] != big(1000ul + i))
+            own = 0;
+    sayn("own bytes", own);
+    check("seek", fs_seek(fh, 0, FSS_CUR, &pos));
+    sayn("seek position", (unsigned)pos);
+    if (next_ev(SEV_LOADED, &ev, 5000, &others))
+        sayn("loaded status", ev.status);
+    else
+        say("no loaded");
+    check("free", snd_free(h));
+    check("close file", fs_close(fh));
+    nw_end("nwseek");
+}
+
+static void nwrderr(void)
+{
+    struct in_sound ev;
+    uint8_t a[1];
+    unsigned fh, h = 0, others = 0;
+    unsigned long n;
+
+    fh = nw_setup("nwrderr", 1);
+    check("fstart", nw_start(fh, &h));
+    if (next_ev(SEV_LOADED, &ev, 5000, &others)) {
+        sayn("loaded status", ev.status);
+        sayn("loaded object", word(ev.data) == h);
+        sayn("loaded kb", (unsigned)(ev_bytes(&ev) >> 10));
+    } else
+        say("no loaded");
+    sayn("free after", snd_free(h));
+    check("close file", fs_close(fh));
+    wait_key("nwrderr failed");
+    fh = fopen_r(at("LW", "SND.MOD"));
+    a[0] = 0;
+    sayn("nwrderr after", snd_fload(SOP_MOD_LOAD, a, 0, fh, 0, &h, 0, &n));
+    check("close file", fs_close(fh));
+    check("play", mod_play(h));
+    wait_key("nwrderr playing");
+    nw_end("nwrderr");
+}
+
+static void nwclose(void)
+{
+    struct in_sound ev;
+    unsigned fh, h = 0, others = 0, e;
+    unsigned long pos;
+
+    fh = nw_setup("nwclose", 0);
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwclose held");
+    say("close next");
+    e = snd_close();
+    sayn("close", e);
+    check("seek", fs_seek(fh, 0, FSS_CUR, &pos));
+    sayn("close position kb", (unsigned)(pos >> 10));
+    sayn("loaded after close", next_ev(SEV_LOADED, &ev, 0, &others));
+    check("close file", fs_close(fh));
+    check("input close", in_close());
+    check("unmount", fs_unmount("LW"));
+    say("nwclose done");
+}
+
+static void nwexit(void)
+{
+    unsigned fh, h = 0;
+
+    fh = nw_setup("nwexit", 0);
+    check("fstart", nw_start(fh, &h));
+    wait_key("nwexit held");
+    os_exit(5);
 }
 
 /* (2.13) Samples of 64 bytes loaded until one is refused, then the card closed (its objects freed). */
@@ -732,6 +981,22 @@ int main(void)
         rderr();
     else if (same(a, "many"))
         many();
+    else if (same(a, "nowait"))
+        nowait();
+    else if (same(a, "nwcmd"))
+        nwcmd();
+    else if (same(a, "nwsecond"))
+        nwsecond();
+    else if (same(a, "nwplace"))
+        nwplace();
+    else if (same(a, "nwseek"))
+        nwseek();
+    else if (same(a, "nwrderr"))
+        nwrderr();
+    else if (same(a, "nwclose"))
+        nwclose();
+    else if (same(a, "nwexit"))
+        nwexit();
     else if (same(a, "exit") || same(a, "fault") || same(a, "spin")) {
         check("open", snd_open());
         check("input", in_open(INK_SOUND, 0)); /* (S12e) the card's events too */
@@ -751,6 +1016,7 @@ int main(void)
         for (;;)
             ;
     } else
-        say("info, bell, play, checks, floads, ferrors, events, rderr, many, exit, fault or spin");
+        say("info, bell, play, checks, floads, ferrors, events, rderr, many, nowait, nwcmd, nwsecond, nwplace, "
+            "nwseek, nwrderr, nwclose, nwexit, exit, fault or spin");
     return 0;
 }

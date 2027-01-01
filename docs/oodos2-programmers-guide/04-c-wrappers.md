@@ -121,6 +121,8 @@ program's contract with OODOS ([hw/future/oodos2.md, D1](https://github.com/jeff
 | `unsigned snd_free(unsigned obj)` | [`$1104 SND_FREE`](03-function-reference.md#os-1104) | 0, or the error |
 | `unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsigned *reslen)` | [`$1105 SND_CMD`](03-function-reference.md#os-1105) | 0, and the reply's bytes in `res`, `*reslen` of them |
 | `unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length, unsigned *obj, void *result, unsigned long *loaded)` | [`$1106 SND_FLOAD`](03-function-reference.md#os-1106) | 0, the new object, the load's 8 bytes of results (if `result` isn't 0) and the bytes loaded (if `loaded` isn't 0) |
+| `unsigned snd_fstart(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length, unsigned *obj, unsigned long *bytes)` | [`$1106 SND_FLOAD`](03-function-reference.md#os-1106) with `SLF_NOWAIT` (2.18) | 0, the new object and the bytes it will load (if `bytes` isn't 0); its end a `SEV_LOADED` event |
+| `unsigned snd_stream_open(const void *args, unsigned arglen, unsigned *stream)` | [`$1105 SND_CMD`](03-function-reference.md#os-1105)'s `SOP_STREAM_OPEN` (2.18) | 0, and the new stream's handle in `*stream` |
 | `unsigned in_open(unsigned kinds, unsigned flags)` | [`$1200 IN_OPEN`](03-function-reference.md#os-1200) | 0, or the error; `kinds` `INK_` bits, `flags` `INO_` bits |
 | `unsigned in_close(void)` | [`$1201 IN_CLOSE`](03-function-reference.md#os-1201) | 0, or the error |
 | `unsigned in_read(struct in_event *buf, unsigned max, unsigned flags, unsigned *done)` | [`$1202 IN_READ`](03-function-reference.md#os-1202) | 0, and the events read in `*done`, or the error |

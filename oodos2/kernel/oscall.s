@@ -1015,7 +1015,8 @@ w_apend:
 
 ; (2.18) the bank-1 routines ooap.s calls from bank 2, by JSL, each as the routine itself is (its widths, its
 ; registers in and out): dp.s's dm_wait, fload.s's fl_length and fl_feed, mem.s's mem_mine (and, oodos issue 303,
-; mem_pin), time.s's k_ms_read and sched.s's k_giveup.
+; mem_pin), time.s's k_ms_read and sched.s's k_giveup. (Oodos issue 309) sound.s's sn_mchk, in bank 2 too, calls
+; ap_mml and ap_mpn; (oodos issue 285) its loader, sn_bgrun, calls ap_flf.
 ap_dmw: jsr     dm_wait
         rtl
 ap_fll: jsr     fl_length
@@ -1082,7 +1083,18 @@ k_errmap:       .word   E_BADARG, E_BADARG, E_NOMEM, E_NOTFOUND, E_FULL, E_BUSY
 prog_start:
         .a16
         .i16
-        lda     a:PR_SFLAGS,x          ; (P3) an end that came before its first instruction: it never runs
+        lda     a:PR_FLAGS,x           ; ((2.18, oodos issue 285) a kernel-only thread, thread.s's th_kmake: its kernel
+        and     #PF_KWORK              ;   entry by RTL, the kernel lock held, on its kernel stack, even with an end
+        beq     :+                     ;   pending, which its entry looks at: sound.s's loader undoes what it holds)
+        A8
+        lda     a:PR_ENTRY + 2,x
+        pha
+        A16
+        lda     a:PR_ENTRY,x
+        dec     a
+        pha
+        rtl
+:       lda     a:PR_SFLAGS,x          ; (P3) an end that came before its first instruction: it never runs
         and     #SF_KILL
         beq     :+
         jmp     prog_killed

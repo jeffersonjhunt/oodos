@@ -5,6 +5,18 @@ release in Gitea; the cards are on the assets site.
 
 ## Unreleased
 
+- **A sound load that returns at once, and STREAM_OPEN's handle in C** (oodos#285, oodos#284, oodos#309, for One
+  Off Doom's music), for 2.18: the sound group's interface 4. `SND_FLOAD` with `SNL_FLAGS`'s `SLF_NOWAIT` (C:
+  `snd_fstart`) returns once the card has taken the load, the object in A and the bytes it will load in
+  `SNL_LENGTH`; OODOS moves the file to the card meanwhile and gives the load's end to the holder's input queue as a
+  `SEV_LOADED` event (`$10`: status 0 or OODOS's error, the object, the bytes loaded, the results' first two bytes).
+  While it moves, the program's other sound calls run, a frame's effects among them; those that would meet the load
+  (another load, `SND_FREE` of its object, a command naming it, `SOP_PLAY` during a sample's load, `SND_CLOSE`, and
+  `FS_CLOSE` of its file) wait for its end; a second such load is `E_BUSY`. The load keeps its own place in the
+  file (the handle's position stays the program's), counts as one of the program's threads while it moves, and
+  `SND_CLOSE` or the program's end stops it within a piece. `snd_stream_open` is `SOP_STREAM_OPEN` with the new stream's handle given back, which `snd_cmd` can't. Also
+  (oodos#309) `snd_load_refuses_others_memory` tests the memory check's ends and a buffer on the caller's stack, a
+  comment names sound.s among the bank-2 routines' callers, and fstest.c's number buffer fits a 64-bit `long`.
 - **`SND_LOAD` from memory checked and held** (oodos#307, the review of pull request 306), for 2.18: its bytes must
   be the program's own memory, as `VID_WRITE`'s are (another program's, or OODOS's, is `E_BADARG`; any RAM below
   `$F00000` was taken before), and memory another thread frees while the load still moves it by DMA is freed when

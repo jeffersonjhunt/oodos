@@ -38,6 +38,22 @@
 ; the driver's own, not dev.s's, which another group's call may change while this one sleeps) are the lock's. The
 ; bell never waits for it: rung at once when the lock is free, else counted (sn_bells) and rung by the lock's
 ; holder as it drops it (sn_give).
+;
+; (OODOS 2.18, oodos issue 285) SND_FLOAD with SNL_FLAGS's SLF_NOWAIT returns once the load has begun: the call makes
+; every check, makes the loader (thread.s's th_kmake: a kernel-only thread of the caller's program, sn_bgrun), sends
+; the load's command and takes its REPLY, and returns A the object and SNL_LENGTH the bytes it will load; a failure
+; before the transfer opens is the call's. The loader then takes the FLOAD lock and feeds the open transfer (fload.s's
+; fl_feed, in fl_bg's mode: each piece at the load's own place in the file), without the card's lock, so the program's
+; other calls of the group run meanwhile; it takes the card's lock at the end, for the load's XFERDONE, frees a new
+; object the load failed to make, and gives its end to the holder's input queue as an IEK_SOUND event of OODOS's,
+; SEV_LOADED. While it moves (sn_bg), an XFERDONE the main line's waits pass over, or the handler reads, is the
+; loader's: kept for it (sn_keep), since only one transfer is open on the card at a time. A call of the holder's
+; program that would meet it waits, asleep on the loader's record, until it has ended (th_end wakes it), then is made
+; again from its top (sn_bgchk, by w_snd; and fs.s's FS_CLOSE of its file, sn_fclose): another load (SND_LOAD, or
+; SND_FLOAD without the flag; with it, E_BUSY at once), SND_FREE of the loading object, a command naming it at +0-1
+; (or STREAM_NEXT's +2-3), PLAY while the load is a sample's, and SND_CLOSE, which asks the loader to stop first
+; (fl_stop: at its next piece, XABORT, the object freed, no event). The program's end stops it the same way (th_lend
+; marks it).
 
         .include "kernel.inc"
 
@@ -650,6 +666,7 @@ snd_fload:
         ldx     #$8000
 sn_load:
         stx     sn_file
+        stz     sn_nw                  ; (2.18) SLF_NOWAIT: not yet
         sta     sn_a
         sty     sn_y
         ldx     #.loword(sn_owner)
@@ -700,9 +717,14 @@ sn_load:
         bit     sn_file
         bpl     @mem
         ;  (S12e) The data in a file: the caller's handle, its bytes there (fload.s's fl_length: 0 is to its end).
-        ldy     #SNL_FILE + 2
+        ldy     #SNL_FLAGS             ; (2.18) its flags: SLF_NOWAIT alone (to 2.17, reserved: 0)
         lda     [sn_p],y
+        beq     :+
+        cmp     #SLF_NOWAIT
         LNE     sn_badarg
+        lda     #$0080
+        sta     sn_nw
+:
         ldy     #SNL_FILE
         lda     [sn_p],y
         sta     fl_fh
@@ -718,6 +740,14 @@ sn_load:
         lda     fl_left + 2
         sta     sn_left + 2
         sta     sn_total + 2
+        lda     sn_nw                  ; (2.18) no wait: its loader made before anything is sent (E_FULL, E_NOMEM:
+        and     #$0080                 ;   the card not asked)
+        beq     @rec
+        lda     #.loword(sn_bgrun)
+        ldy     #^sn_bgrun
+        jsl     th_kmake
+        RETCS
+        stx     sn_mk
         bra     @rec
 @mem:   ;  The data in memory: 1 byte at least, below the top megabyte (the aperture, the I/O and the ROM), not past it.
         lda     sn_left
@@ -779,6 +809,10 @@ sn_load:
         jsr     sn_do                  ; the REPLY: the transfer open
         bcc     :+
         jmp     sn_cerr
+:       bit     sn_nw                  ; (2.18) no wait: the load the loader's from here
+        bpl     :+
+        jsl     sn_go
+        rts
 :       bit     sn_file + 1
         bmi     @file
         jsr     sn_feed
@@ -975,7 +1009,25 @@ w_snd:
         jsr     lk_call
         bcs     @out
         jsr     sn_hon
-        lda     1,s
+        lda     1,s                    ; (2.18) a call that would meet the loader's load waits for its end
+        sec
+        sbc     #.loword(g_snd)
+        lsr     a
+        tax                            ; (the function's number)
+        lda     7,s
+        tay
+        lda     9,s
+        jsl     sn_bgchk
+        bcc     @call
+        cmp     #$FFFF
+        bne     @err
+        jsr     sn_give                ; asleep on the loader's record (X) until it ends (thread.s's th_end wakes
+        txa                            ;   it), the call made again from its top (oscall.s's os_wait)
+        jmp     os_wait
+@err:   jsr     sn_give
+        sec
+        bra     @out
+@call:  lda     1,s
         sec
         sbc     #.loword(g_snd)
         clc
@@ -1141,11 +1193,18 @@ sn_drop:
 
 ; snd_irq: (the dispatcher's, on the card's ID: A the ID, D k_idp, the data bank the kernel's, interrupts off) the
 ; card's EVT: its events delivered (sn_drain); or, while the main line holds the card (sn_hold), its interrupt off,
-; for sn_give to turn on again, (P6c) and dp_wait's sleeper woken: the event is the main line's to read.
+; for sn_give to turn on again, (P6c) and dp_wait's sleeper woken: the event is the main line's to read. (2.18,
+; R311-1) Under the sound lock's word, sn_hold read and the drain made inside it, so a CPU that raised sn_hold and then
+; takes the lock (the loader's sn_l_take) knows no drain it didn't see is half done: an event read off the ring is
+; kept (sn_keep) by then.
 snd_irq:
         .a8
         .i16
-        lda     sn_hold
+        ITAKE   sound
+        jsr     @in
+        IDROP   sound
+        rtl
+@in:    lda     sn_hold
         beq     :+
         ldx     sn_x
         lda     #0
@@ -1154,9 +1213,8 @@ snd_irq:
         sta     dp_flg + 1
         lda     #WQ_DPS
         jsr     k_wakeq
-        rtl
-:       jsr     sn_drain
-        rtl
+        rts
+:       jmp     sn_drain
 
 ; sn_drain: (interrupts off; any D: absolute and long addresses only) the card's event ring read from DP_EVTTAIL to
 ; DP_EVTHEAD: each event's header and its payload's first bytes into sd_ev, its room given back, then delivered
@@ -1238,7 +1296,14 @@ sn_pass:
         lda     dpb + 1
         cmp     sb + 1
         bne     :+
-        ILOCK   sound
+        lda     dp_ev + DP_ER_KIND     ; (2.18) the loader's XFERDONE: kept for it
+        cmp     #DP_EV_XFERDONE
+        bne     @dl
+        bit     sn_bg
+        bpl     @dl
+        ldx     #.loword(dp_ev)
+        jmp     sn_keep
+@dl:    ILOCK   sound
         ldx     #.loword(dp_ev)
         jsr     sn_deliver
         IUNLOCK sound
@@ -1251,7 +1316,13 @@ sn_pass:
 sn_deliver:
         .a8
         .i16
-        bit     sn_lis
+        lda     a:DP_ER_KIND,x         ; (2.18) the loader's XFERDONE: kept for it
+        cmp     #DP_EV_XFERDONE
+        bne     :+
+        bit     sn_bg
+        bpl     :+
+        jmp     sn_keep
+:       bit     sn_lis
         bpl     @drop
         lda     a:DP_ER_KIND,x
         cmp     #DP_EV_LOST
@@ -1292,6 +1363,67 @@ sn_deliver:
         A8
         jmp     in_sound
 @drop:  rts
+
+; sn_keep: (2.18; sn_pass, sn_deliver: any D, the kernel's data bank) the event at X (in this bank), the loader's
+; XFERDONE, kept for it: its header and its payload's first 8 bytes into sn_bgev, sn_bgx set. A8 XY16; A, X and Y
+; changed.
+sn_keep:
+        .a8
+        .i16
+        ldy     #0
+:       lda     a:0,x
+        sta     sn_bgev,y
+        inx
+        iny
+        cpy     #DP_ER_HDR + 8
+        bcc     :-
+        lda     #$80
+        sta     sn_bgx
+        rts
+
+; (2.18) the bank-1 routines the loader (sn_bgrun, bank 2) calls, by JSL, each as the routine itself is.
+sn_l_flt:
+        .a16                           ; the FLOAD lock taken uninterruptibly (A16 XY16)
+        ldx     #.loword(fl_own)
+        lda     #WQ_FLOAD
+        jsr     k_sltake
+        rtl
+sn_l_fld:
+        jsr     fl_drop
+        rtl
+sn_l_use:
+        php                            ; (sn_use is A8: any widths here, kept)
+        sep     #$20
+        .a8
+        jsr     sn_use
+        plp
+        rtl
+sn_l_take:
+        jsr     sn_take                ; (R311-1) then the sound lock taken and dropped: a drain the handler began
+        ILOCK   sound                  ;   before sn_hold rose has ended, its XFERDONE kept (sn_bgx); after it, the
+        IUNLOCK sound                  ;   handler leaves the ring to dp_wait
+        rtl
+sn_l_give:
+        jsr     sn_give
+        rtl
+sn_l_wait:
+        .a8
+        jsr     sn_wait
+        rtl
+sn_l_cerr:
+        jsr     sn_cerr
+        rtl
+sn_l_unmk:
+        .a8
+        jsr     sn_unmake
+        rtl
+sn_l_isnd:
+        .a8                            ; sn_bgev to the holder's input queue (input.s's in_sound): A8 XY16
+        ILOCK   sound
+        ldx     #.loword(sn_bgev)
+        jsr     in_sound
+        IUNLOCK sound
+        rtl
 
 ; --- the calls' helpers ---------------------------------------------------------------------------------------------
 
@@ -1433,6 +1565,21 @@ sn_cerr:
 
         .bss
 sn_w:           .res    2              ; sn_mine's handle
+sn_nw:          .res    2              ; (2.18, oodos issue 285) bit 7: this SND_FLOAD's SLF_NOWAIT
+sn_mk:          .res    2              ;   its loader's record, made for it
+sn_bg:          .res    2              ; bit 7: the loader's load moves (its record sn_bgrec); these its own:
+sn_bgrec:       .res    2              ;   the loader's record (0 at its end: a loader not named here stops at once)
+sn_bglead:      .res    2              ;   its program's leader
+sn_bgfh:        .res    2              ;   the file's handle
+sn_bgh:         .res    2              ;   the object: a new one's handle, STREAM_DATA's stream, or 0
+sn_bgslot:      .res    2              ;   a new one's slot
+sn_bgop:        .res    2              ;   the load's opcode
+sn_bgfl:        .res    2              ;   its lt_tab flags
+sn_bgtot:       .res    4              ;   its bytes
+sn_bgpos:       .res    4              ;   where in the file they start
+sn_bgerr:       .res    2              ;   0, or the error it ended with
+sn_bgx:         .res    2              ;   bit 7: its XFERDONE kept (sn_keep), in sn_bgev
+sn_bgev:        .res    DP_ER_HDR + 8  ;   its XFERDONE, then its event (SEV_LOADED)
 
         .rodata
 ; The group's table (oscall.s's grp_tab names it): its operations in os.inc's order.
@@ -1551,3 +1698,342 @@ sn_mchk:
 @bad:   lda     #E_BADARG
         sec
         rtl
+
+; --- (OODOS 2.18, oodos issue 285) SND_FLOAD that returns at once: its call's end, the hold-back, the loader -------
+
+; sn_go: (sn_load, for SLF_NOWAIT, the load's REPLY taken: its transfer open) the load given to its loader (sn_mk):
+; a new object's slot taken now (the load may end after other calls), the load's own record filled (sn_bg*), the
+; loader named (sn_bgrec) and the load moving (sn_bg); SNL_LENGTH the bytes it will load. Carry clear, A the object.
+; A8 XY16 in, by JSL; A16 out; A, X and Y changed.
+sn_go:
+        .a8
+        .i16
+        lda     sn_fl
+        and     #LT_NEW
+        beq     :+
+        ldx     sn_slot
+        lda     #1
+        sta     sh_used,x
+:       A16
+        lda     sn_h
+        sta     sn_bgh
+        A8
+        lda     sn_fl
+        and     #LT_OLD
+        A16
+        beq     :+
+        lda     dp_cmd + DP_CR_ARGS    ; STREAM_DATA's stream, as the caller gave it
+        sta     sn_bgh
+:       lda     sn_slot
+        sta     sn_bgslot
+        lda     sn_op
+        and     #$00FF
+        sta     sn_bgop
+        lda     sn_fl
+        and     #$00FF
+        sta     sn_bgfl
+        lda     fl_fh
+        sta     sn_bgfh
+        lda     sn_total
+        sta     sn_bgtot
+        lda     sn_total + 2
+        sta     sn_bgtot + 2
+        lda     fl_pos                 ; (fl_length's: the file's position)
+        sta     sn_bgpos
+        lda     fl_pos + 2
+        sta     sn_bgpos + 2
+        ldx     K_CUR
+        lda     a:PR_LEAD,x
+        sta     sn_bglead
+        stz     sn_bgx
+        stz     fl_stop
+        lda     sn_mk
+        sta     sn_bgrec
+        lda     #$0080
+        sta     sn_bg
+        ldy     #SNL_LENGTH            ; the bytes it will load
+        lda     sn_total
+        sta     [sn_p],y
+        iny
+        iny
+        lda     sn_total + 2
+        sta     [sn_p],y
+        lda     sn_h
+        clc
+        rtl
+
+; sn_bgchk: (w_snd, under the card's lock, before the call) X the function's number (0-6), A and Y the caller's:
+; while the loader's load moves, a call of its program that would meet it. Carry clear: made now. Carry set: A
+; $FFFF, X the loader's record to wait on (the call made again after its end); or A an error (E_BUSY: SND_FLOAD with
+; SLF_NOWAIT). SND_CLOSE asks the loader to stop (fl_stop) before it waits. Another program's call is made now: it
+; names none of the holder's objects (its commands are those that read the card's state) and its loads are refused.
+; A16 XY16, by JSL; A, X and Y changed.
+sn_bgchk:
+        .a16
+        .i16
+        sta     sn_a
+        sty     sn_y
+        lda     sn_bg
+        and     #$0080
+        beq     @go
+        phx
+        ldx     K_CUR
+        lda     a:PR_LEAD,x
+        plx
+        cmp     sn_bglead
+        bne     @go
+        txa
+        cmp     #SND_CLOSE & $FF
+        beq     @close
+        cmp     #SND_LOAD & $FF
+        beq     @wait
+        cmp     #SND_FREE & $FF
+        beq     @free
+        cmp     #SND_CMD & $FF
+        beq     @cmd
+        cmp     #SND_FLOAD & $FF
+        beq     @fload
+@go:    clc
+        rtl
+@close: lda     #$0080
+        sta     fl_stop
+        bra     @wait
+@free:  lda     sn_bgh
+        beq     @go
+        cmp     sn_a
+        bne     @go
+@wait:  ldx     sn_bgrec
+        lda     #$FFFF
+        sec
+        rtl
+@fload: jsr     @blk
+        lda     [sn_p]
+        cmp     #SNL_SIZE
+        bcc     @wait                  ; (refused by the call, once it is made)
+        ldy     #SNL_FLAGS
+        lda     [sn_p],y
+        and     #SLF_NOWAIT
+        beq     @wait
+        lda     #E_BUSY
+        sec
+        rtl
+@cmd:   jsr     @blk
+        lda     [sn_p]
+        cmp     #SNC_SIZE
+        bcc     @go                    ; (refused by the call)
+        ldy     #SNC_OP
+        lda     [sn_p],y
+        cmp     #SOP_PLAY              ; an effect played while a sample loads: its sample may be the one
+        bne     :+
+        lda     sn_bgop
+        cmp     #SOP_SAMPLE_LOAD
+        beq     @wait
+:       lda     sn_bgh
+        beq     @no
+        ldy     #SNC_ARGLEN
+        lda     [sn_p],y
+        cmp     #2
+        bcc     @no
+        sta     sn_n
+        ldy     #SNC_ARGS              ; its arguments: +0-1 the object?
+        lda     [sn_p],y
+        sta     sn_q
+        iny
+        iny
+        lda     [sn_p],y
+        and     #$00FF
+        sta     sn_q + 2
+        lda     [sn_q]
+        cmp     sn_bgh
+        beq     @yes
+        ldy     #SNC_OP                ; STREAM_NEXT's +2-3 too
+        lda     [sn_p],y
+        cmp     #SOP_STREAM_NEXT
+        bne     @no
+        lda     sn_n
+        cmp     #4
+        bcc     @no
+        ldy     #2
+        lda     [sn_q],y
+        cmp     sn_bgh
+        beq     @yes
+@no:    clc
+        rtl
+@yes:   ldx     sn_bgrec
+        lda     #$FFFF
+        sec
+        rtl
+@blk:   lda     sn_a                   ; sn_p: the caller's block
+        sta     sn_p
+        lda     sn_y
+        and     #$00FF
+        sta     sn_p + 2
+        rts
+
+; sn_fclose: (fs.s's fs_h, for FS_CLOSE: A the handle) while the loader's load moves, a close of its file by its
+; program waits for its end (asleep on the loader's record; the call made again then: oscall.s's os_wait), so the
+; handle isn't another file's by the next open while the load reads it. Else back, A and X kept. A16 XY16, by JSL.
+sn_fclose:
+        .a16
+        .i16
+        pha
+        lda     sn_bg
+        and     #$0080
+        beq     @no
+        lda     1,s
+        cmp     sn_bgfh
+        bne     @no
+        phx
+        ldx     K_CUR
+        lda     a:PR_LEAD,x
+        plx
+        cmp     sn_bglead
+        bne     @no
+        pla
+        lda     sn_bgrec
+        jml     os_wait
+@no:    pla
+        rtl
+
+; sn_bgrun: the loader (thread.s's th_kmake; oscall.s's prog_start enters it, the kernel lock held, on its kernel
+; stack): the FLOAD lock taken; if it isn't the loader sn_go named (its call failed after making it), it ends. Else
+; the load's bytes fed (fload.s's fl_feed in fl_bg's mode, at the load's own place, from sn_bg*), the FLOAD lock
+; dropped, the card's taken (sn_take), and the load's XFERDONE taken (kept by sn_keep, or waited for). A failure (the
+; feed's error, or the card's refusal as OODOS's error) frees a new object (sn_unmake, its slot). Unless it was
+; stopped (fl_stop, or its program's end), its end given to the holder's input queue, if it listens: SEV_LOADED, its
+; status the error, +0-1 the object, +2-5 the bytes XFERDONE says moved, +6-7 its first two results. Then the load
+; no longer moving (sn_bg, sn_bgrec 0), the card's lock dropped, and the loader's end (th_exit2: th_end wakes any call
+; of its program asleep on its record). A16 XY16; never back.
+sn_bgrun:
+        .a16
+        .i16
+        jsl     sn_l_flt
+        lda     sn_bgrec
+        cmp     K_CUR
+        beq     :+
+        jsl     sn_l_fld
+        jmp     @exit
+:       lda     sn_bgfh
+        sta     fl_fh
+        lda     sn_bgtot
+        sta     fl_left
+        lda     sn_bgtot + 2
+        sta     fl_left + 2
+        lda     sn_bgpos
+        sta     fl_at
+        lda     sn_bgpos + 2
+        sta     fl_at + 2
+        lda     #<DMA_B2
+        sta     fl_reg
+        lda     #$0080
+        sta     fl_bg
+        A8
+        lda     #DMA_CH2
+        sta     fl_ch
+        lda     sn_wide
+        ora     #DMA_MOD_SOUND
+        sta     fl_card
+        A16
+        jsl     sn_l_use               ; (dpb the card's, for fl_feed)
+        jsl     ap_flf                 ; (oscall.s's: fload.s's fl_feed)
+        bcs     :+
+        lda     #0
+:       sta     sn_bgerr
+        stz     fl_bg
+        jsl     sn_l_fld               ; the FLOAD lock dropped, then the card's taken: the locks' order
+        jsl     sn_l_take
+        A8
+        bit     sn_bgx
+        bmi     @kept
+        lda     #DP_EV_XFERDONE
+        jsl     sn_l_wait              ; (dp_stat: its status, or DP_TIMEOUT)
+        lda     dp_stat                ; (R311-1) none in time: kept meanwhile, after all?
+        cmp     #DP_TIMEOUT
+        bne     :+
+        bit     sn_bgx
+        bmi     @kept
+:       ldx     #DP_ER_HDR + 8 - 1
+:       lda     dp_ev,x
+        sta     sn_bgev,x
+        dex
+        bpl     :-
+        lda     dp_stat
+        cmp     #DP_TIMEOUT
+        bne     @st
+        stz     sn_bgev + DP_ER_LEN    ; (none came: no bytes said)
+        bra     @st
+@kept:  lda     sn_bgev + DP_ER_STATUS
+        sta     dp_stat
+@st:    A16
+        lda     sn_bgerr
+        bne     @fail
+        A8
+        lda     dp_stat
+        A16
+        beq     @ev
+        jsl     sn_l_cerr              ; the card's refusal (E_DATA, E_ABORTED), or none in time: OODOS's error
+        sta     sn_bgerr
+@fail:  A8
+        lda     sn_bgfl
+        sta     sn_fl
+        A16
+        lda     sn_bgh
+        sta     sn_h
+        A8
+        lda     sn_bgfl
+        and     #LT_NEW
+        beq     @ev
+        jsl     sn_l_unmk              ; the new object freed, whatever the card says, and its slot
+        ldx     sn_bgslot
+        stz     sh_used,x
+@ev:    A8
+        bit     fl_stop                ; stopped (SND_CLOSE, the program's end): no event
+        bmi     @end
+        A16
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        A8
+        bne     @end
+        bit     sn_lis
+        bpl     @end
+        ldx     #0                     ; the payload past XFERDONE's, 0
+        lda     sn_bgev + DP_ER_LEN
+        cmp     #8
+        bcc     :+
+        lda     #8
+:       tax
+:       cpx     #8
+        bcs     :+
+        stz     sn_bgev + DP_ER_DATA,x
+        inx
+        bra     :-
+:       ldx     #5                     ; its +0-5 (the bytes moved, the first two results) to +2-7
+:       lda     sn_bgev + DP_ER_DATA,x
+        sta     sn_bgev + DP_ER_DATA + 2,x
+        dex
+        bpl     :-
+        lda     sn_bgh
+        sta     sn_bgev + DP_ER_DATA
+        lda     sn_bgh + 1
+        sta     sn_bgev + DP_ER_DATA + 1
+        lda     #SEV_LOADED
+        sta     sn_bgev + DP_ER_KIND
+        lda     #8
+        sta     sn_bgev + DP_ER_LEN
+        stz     sn_bgev + DP_ER_TAG
+        lda     sn_bgerr
+        sta     sn_bgev + DP_ER_STATUS
+        jsl     ap_msr                 ; its time: the kernel's clock now
+        stx     sn_when
+        sty     sn_when + 2
+        jsl     sn_l_isnd
+@end:   A16
+        stz     sn_bg
+        stz     sn_bgrec
+        stz     sn_bgx
+        jsl     sn_l_give
+@exit:  A16
+        ldx     K_CUR
+        lda     #0
+        jml     th_exit2

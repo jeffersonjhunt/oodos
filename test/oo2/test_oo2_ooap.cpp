@@ -1008,6 +1008,34 @@ TEST(snd_load_refuses_others_memory)
         CHECK(m.call(SND_LOAD, b) == E_BADARG);
         CHECK(head() == before);
     }
+    // (2.18, oodos issue 309) The check's ends: a load ending at the last byte of the caller's run passes, one a byte
+    // longer is refused before the card is sent it; the caller's own stack, a page of the bank 0 pool, passes.
+    uint32_t end = 0;
+    for (unsigned i = 0, n = m.word(m.label("m_n")); i < n && !end; ++i)
+    {
+        const uint32_t r = t + i * 8;
+        const unsigned s0 = m.word(r), c = m.word(r + 2);
+        if (s0 <= own >> 8 && own >> 8 < s0 + c)
+            end = (s0 + c) << 8;
+    }
+    REQUIRE(end != 0);
+    b = sample_block(m.at["blk"], end - 256, 256);
+    CHECK(m.call(SND_LOAD, b) == 0);
+    CHECK(m.calla(SND_FREE, m.ra()) == 0);
+    {
+        const unsigned before = head();
+        b = sample_block(m.at["blk"], end - 256, 257);
+        CHECK(m.call(SND_LOAD, b) == E_BADARG);
+        CHECK(head() == before);
+    }
+    constexpr unsigned PR_ID = 2, PR_STACK = 6; // kernel.inc's
+    const uint32_t apt = program(m, "APT");
+    REQUIRE(apt != 0);
+    const uint32_t stack = m.word(apt + PR_STACK);
+    REQUIRE(m.rig.peek_physical(m.label("b0_own") + (stack >> 8)) == m.rig.peek_physical(apt + PR_ID)); // the pool's
+    b = sample_block(m.at["blk"], stack, 256);
+    CHECK(m.call(SND_LOAD, b) == 0);
+    CHECK(m.calla(SND_FREE, m.ra()) == 0);
     CHECK(m.calla(SND_CLOSE, 0) == 0);
 }
 

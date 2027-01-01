@@ -127,7 +127,8 @@
 #define SND_FREE        0x1104u /* free an object (stopped first if it plays) */
 #define SND_CMD         0x1105u /* one of the card's commands, from a struct snd_cmd */
 #define SND_FLOAD       0x1106u /* (S12e, interface 2) one of the card's loads, its data from an open file, from a
-                                   struct snd_load (its data the file's handle); A the object */
+                                   struct snd_load (its data the file's handle); A the object; (interface 4, 2.18)
+                                   with SLF_NOWAIT, back once the load has begun, its end SEV_LOADED */
 #define IN_OPEN         0x1200u /* (S12a) own the input device: the kinds of event, INO_ flags */
 #define IN_CLOSE        0x1201u /* give it back */
 #define IN_READ         0x1202u /* events into a buffer */
@@ -185,8 +186,8 @@
 #define OS_IFACE_VID    6u      /* group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's tile and
                                    VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's mode, VID_MODE, VID_SCREEN, 2.12;
                                    5: VSF_BANK, 2.14; 6: VID_WRITE and VID_READ, 2.14) */
-#define OS_IFACE_SND    3u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
-                                   3: SND_OBJECTS 256, 2.13) */
+#define OS_IFACE_SND    4u      /* group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
+                                   3: SND_OBJECTS 256, 2.13; 4: SND_FLOAD's SLF_NOWAIT and SEV_LOADED, 2.18) */
 #define OS_IFACE_IN     4u      /* group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, 2.1;
                                    4: IN_WAIT, 2.7) */
 #define OS_IFACE_TM     1u      /* group $13's, timing (S12a) */
@@ -860,10 +861,13 @@ struct snd_info {               /* SND_INFO: len in, the room; out, the bytes fi
     uint32_t free, store;       /* the store's bytes free, and in all */
     uint8_t cls[8];             /* the card's INFO, +0-7 */
 };
+#define SLF_NOWAIT      0x0001u /* (interface 4, 2.18) SND_FLOAD's flag, in data's bits 16-31 (os.inc's SNL_FLAGS): back
+                                   once the load has begun, its end an IEK_SOUND event, SEV_LOADED */
 struct snd_load {               /* SND_LOAD, SND_FLOAD: A the new object (0 for EFFECT_LOAD and STREAM_DATA) */
     uint16_t len, op, arglen;   /* op: SOP_ (a load); arglen: 0-252 */
     const void *args;           /* the card's arguments (not crossing a bank); its handle and length OODOS's */
-    const void *data;           /* the bytes, below 0xF00000; SND_FLOAD: the file's handle, as an integer */
+    const void *data;           /* the bytes, below 0xF00000; SND_FLOAD: the file's handle, as an integer, and
+                                   (interface 4) its flags, SLF_, in bits 16-31 */
     uint32_t length;            /* how many, 1 on; SND_FLOAD: 0 to the file's end, and out the bytes loaded */
     uint8_t result[8];          /* out: the load's results (XFERDONE's after its count) */
 };
@@ -919,6 +923,9 @@ struct in_sound {               /* an IEK_SOUND event, 16 bytes (os.inc's IES_):
     uint32_t time;              /* milliseconds since the machine started (TM_MS's), when the card had it */
     uint8_t data[8];            /* the card's payload, +0-7; past 8 bytes, its +6-9 as +6-7, held at 0xFFFF */
 };
+#define SEV_LOADED      0x10u   /* (interface 4, 2.18) OODOS's: an SLF_NOWAIT load ended: status 0 or OODOS's error (E_,
+                                   the object then freed); +0-1 the object (STREAM_DATA's stream, 0 for EFFECT_LOAD),
+                                   +2-5 the bytes loaded, +6-7 the load's first two results */
 #define SEV_LOST        0x12u   /* the card dropped events to a full ring: data +0-1 how many */
 #define SEV_TUNE_STARTED 0x20u  /* a tune's: +0-1 the tune, +2-3 the song */
 #define SEV_TUNE_STALL  0x21u   /* +0-1 the tune, +2-5 ms since the last play call */
@@ -1228,6 +1235,12 @@ unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res,
                  unsigned *reslen);             /* *reslen: res's room in, the bytes written out */
 unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length,
                    unsigned *obj, void *result, unsigned long *loaded); /* (S12e) length 0: to the file's end */
+unsigned snd_fstart(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length,
+                    unsigned *obj, unsigned long *bytes); /* (interface 4, 2.18) SND_FLOAD with SLF_NOWAIT: back once
+                                                             the load has begun, *obj as snd_fload's, *bytes those it
+                                                             will load; its end SEV_LOADED */
+unsigned snd_stream_open(const void *args, unsigned arglen,
+                         unsigned *stream);     /* (2.18) SOP_STREAM_OPEN: *stream the new stream */
 
 /* Group $12, input. Each returns 0 or the error (E_). */
 unsigned in_open(unsigned kinds, unsigned flags);       /* kinds INK_, flags INO_ */

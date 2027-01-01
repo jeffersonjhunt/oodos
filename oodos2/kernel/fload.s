@@ -19,6 +19,13 @@
 ; each piece's terminal count (dp.s's dm_wait, on DMA's interrupt). What it keeps of dp.s's across those sleeps (dpb
 ; and dp_wq: the other card's commands change them meanwhile) it keeps here and puts back (fl_use). Break and a kill
 ; wait for the call's end, as for any call (the waits are uninterruptible); waiting for the lock is interruptible.
+;
+; (OODOS 2.18, oodos issue 285) A load that returns at once (SND_FLOAD's SLF_NOWAIT) is fed by sound.s's loader, a
+; kernel-only thread of the program (sn_bgrun), in fl_bg's mode: each piece read at the load's own place in the file
+; (fl_at: FS_SEEK then FS_READ under one hold of the file lock), so the program's own seeks and reads on the handle
+; meanwhile don't change what is loaded; the load stopped between pieces (E_BREAK) when fl_stop asks it (SND_CLOSE)
+; or the loader is marked to end (its program's end, SF_KILL); and after a failure its XFERDONE left on the ring for
+; the loader to take under the card's lock, which it doesn't hold while it feeds.
 
         .include "kernel.inc"
         .macpack longbranch
@@ -42,6 +49,10 @@ fl_lkn:         .res    2              ;   (SL_N)
         .assert fl_lkn = fl_own + SL_N && SL_SIZE = 4, error, "fl_own: a sleep lock's layout"
 fl_dpb:         .res    3              ; (P6c) fl_feed: dpb, the card's, kept across its sleeps
 fl_wq:          .res    1              ;   and dp_wq
+fl_bg:          .res    2              ; (2.18) bit 7: fl_feed is the loader's (sound.s's sn_bgrun), in its mode above
+fl_at:          .res    4              ;   where its next piece is read from
+fl_stop:        .res    2              ;   bit 7: stop it between pieces (sound.s: SND_CLOSE's)
+fl_pp:          .res    4              ;   (R311-2) the handle's own position, kept while a piece is read
 
         .segment "FARBSS": far         ; (P6a) bank 2, by long addressing: hw/future/p6.md, section 1
 fl_buf:         .res    FL_BUF         ; (in bank OS_FBANK, which it can't cross: FAR is one bank, kernel.cfg)
@@ -204,7 +215,19 @@ fl_feed:
         lda     #DP_CTRL_DRQ
         sta     [dpb],y
 @piece: A16
-        lda     fl_left + 2            ; this piece: FL_BUF bytes, or what is left
+        lda     fl_bg                  ; (2.18) the loader's: stopped between pieces, when asked or marked to end
+        and     #$0080
+        beq     :+
+        lda     fl_stop
+        and     #$0080
+        bne     @stop
+        ldx     K_CUR
+        lda     a:PR_SFLAGS,x
+        and     #SF_KILL
+        beq     :+
+@stop:  lda     #E_BREAK
+        jmp     @fail
+:       lda     fl_left + 2            ; this piece: FL_BUF bytes, or what is left
         bne     :+
         lda     fl_left
         cmp     #FL_BUF
@@ -212,7 +235,32 @@ fl_feed:
 :       lda     #FL_BUF
 :       sta     fl_n
         stz     fl_got
-@read:  lda     #RWB_SIZE              ; the rest of the piece into fl_buf, from fl_got
+@read:  lda     fl_bg                  ; (2.18) the loader's: read at its own place, the seek and the read under one
+        and     #$0080                 ;   hold of the file lock
+        beq     @rd
+        jsr     fk_take
+        stz     fl_sk + SKB_OFFSET     ; (R311-2) the program's position first, put back after the read (fl_fkd)
+        stz     fl_sk + SKB_OFFSET + 2
+        lda     #FSS_CUR
+        jsr     fl_seek
+        bcs     @sf
+        sta     fl_pp
+        stx     fl_pp + 2
+        lda     fl_at
+        clc
+        adc     fl_got
+        sta     fl_sk + SKB_OFFSET
+        lda     fl_at + 2
+        adc     #0
+        sta     fl_sk + SKB_OFFSET + 2
+        lda     #FSS_SET
+        jsr     fl_seek
+        bcc     @rd
+        jsr     fl_fkd                 ; (the position put back, the file lock dropped: A and carry kept)
+        jmp     @fail
+@sf:    jsr     fk_drop                ; (A and carry kept)
+        jmp     @fail
+@rd:    lda     #RWB_SIZE              ; the rest of the piece into fl_buf, from fl_got
         sta     fl_rw + RWB_LEN
         lda     fl_fh
         sta     fl_rw + RWB_HANDLE
@@ -232,6 +280,7 @@ fl_feed:
         lda     #.loword(fl_rw)
         ldx     #FS_READ & $FF
         jsr     ofs_kcall
+        jsr     fl_fkd                 ; (2.18) the loader's hold of the file lock dropped
         jcs     @fail                  ; (the file group's error)
         lda     fl_rw + RWB_DONE
         jeq     @short                 ; the file ended first
@@ -239,7 +288,7 @@ fl_feed:
         adc     fl_got
         sta     fl_got
         cmp     fl_n
-        bcc     @read                  ; a part: the rest read again
+        jcc     @read                  ; a part: the rest read again
         A8
         ldx     fl_reg                 ; the piece to the card
         lda     #<fl_buf
@@ -264,6 +313,13 @@ fl_feed:
 @tc:    lda     fl_ch
         sta     f:DMA_STATUS
         A16
+        lda     fl_at                  ; (2.18) the loader's place: past the piece
+        clc
+        adc     fl_n
+        sta     fl_at
+        lda     fl_at + 2
+        adc     #0
+        sta     fl_at + 2
         lda     fl_left
         sec
         sbc     fl_n
@@ -297,9 +353,38 @@ fl_feed:
         ldy     #DP_CTRL
         lda     #DP_CTRL_XABORT        ; (DRQ cleared with it)
         sta     [dpb],y
+        bit     fl_bg                  ; (2.18) the loader's: its XFERDONE taken under the card's lock, by it
+        bmi     :+
         lda     #DP_EV_XFERDONE
         jsr     dp_wait
-        A16
+:       A16
         pla
         sec
+        rts
+
+; fl_fkd: (2.18) fl_feed's read done: in fl_bg's mode, (R311-2) the handle's position put back where the program had
+; it (fl_pp: a seek back to a place it was at can't fail; were it to, the read's result stands), then the hold of the
+; file lock its seek took dropped. Any widths; A, X, Y and the flags kept.
+fl_fkd:
+        php
+        rep     #$30
+        .a16
+        .i16
+        pha
+        phx
+        phy
+        lda     fl_bg
+        and     #$0080
+        beq     :+
+        lda     fl_pp
+        sta     fl_sk + SKB_OFFSET
+        lda     fl_pp + 2
+        sta     fl_sk + SKB_OFFSET + 2
+        lda     #FSS_SET
+        jsr     fl_seek
+        jsr     fk_drop
+:       ply
+        plx
+        pla
+        plp
         rts

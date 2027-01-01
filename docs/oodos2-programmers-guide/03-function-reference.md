@@ -1627,6 +1627,9 @@ None else on the volume: every write is in the cache from its call on, and on th
 ([`FS_SYNC`](#os-0303), the program's end, or OOFS's own). A handle answering `E_CHANGED` is closed without error, unless
 printed output was lost with it.
 
+(OODOS 2.18) The handle of a sound load that returned at once ([`SND_FLOAD`](#os-1106)'s `SLF_NOWAIT`) is closed
+when the load has ended: the call waits for it.
+
 #### C
 
 `unsigned fs_close(unsigned handle)`.
@@ -4731,7 +4734,9 @@ state or a handle's kind); `E_NODEV` (no sound card, for a command that reads th
 #### C
 
 `unsigned snd_cmd(unsigned op, const void *args, unsigned arglen, void *res, unsigned *reslen)`: 0 or the error;
-`*reslen` `res`'s room in, the bytes written out. A stream's handle needs `os_call` itself (A).
+`*reslen` `res`'s room in, the bytes written out. (OODOS 2.18) `unsigned snd_stream_open(const void *args, unsigned
+arglen, unsigned *stream)`: `SOP_STREAM_OPEN`, 0 or the error, `*stream` the new stream's handle (A), which
+`snd_cmd` doesn't give back; before 2.18 it needed `os_call` itself.
 
 #### Since
 
@@ -4756,8 +4761,8 @@ X `$1106`. A/Y a pointer to a block, `SNL_SIZE` (26) bytes, [`SND_LOAD`](#os-110
 | 4 | 2 | `SNL_ARGLEN` | the arguments' bytes, 0-252 |
 | 6 | 4 | `SNL_ARGS` | the arguments, as the card's load takes them, within one bank |
 | 10 | 2 | `SNL_FILE` | a file handle of the caller's, open for reading ([`FS_OPEN`](#os-0304)) |
-| 12 | 2 | | 0 (reserved) |
-| 14 | 4 | `SNL_LENGTH` | in: how many bytes, from the file's position, or 0 for the rest of the file; out: the bytes loaded |
+| 12 | 2 | `SNL_FLAGS` | (OODOS 2.18, the group's interface 4) `SLF_NOWAIT` (`$0001`): return once the load has begun, its end an event (below); else 0 (to 2.17, reserved: 0) |
+| 14 | 4 | `SNL_LENGTH` | in: how many bytes, from the file's position, or 0 for the rest of the file; out: the bytes loaded (with `SLF_NOWAIT`, those it will load) |
 | 18 | 8 | `SNL_RESULT` | out: the card's results of the load, 0 past them |
 
 The arguments, and the fields OODOS fills in them, are `SND_LOAD`'s. The file may be on any volume, OOFS or CP/M,
@@ -4771,27 +4776,46 @@ As `SND_LOAD`'s: carry clear, A the new object's handle (0 for `SOP_EFFECT_LOAD`
 card has every byte and has checked them; `SNL_RESULT` the card's report. `SNL_LENGTH` the bytes loaded; the file's
 position past them.
 
+(OODOS 2.18) **With `SLF_NOWAIT`**, the call returns once the card has taken the load's command and its transfer is
+open: carry clear, A the object as above, `SNL_LENGTH` the bytes it will load; `SNL_RESULT` isn't written. OODOS
+then moves the bytes itself while the program runs, and the load's end comes to the holder's input queue as a
+`SEV_LOADED` event: its status 0 or the error this call would have given, +0-1 the object, +2-5 the bytes loaded,
++6-7 the first two bytes of the card's results ([chapter 9](09-sound.md#a-load-that-returns-at-once)). The block and
+the arguments are the program's again at once. Meanwhile the program's calls of the group run, but for those that
+would meet the load, which wait for its end: another load (`SND_LOAD`, `SND_FLOAD`), `SND_FREE` of the object,
+`SND_CMD` naming it, `SOP_PLAY` while a sample loads, `SND_CLOSE` (which stops the load first) and
+[`FS_CLOSE`](#os-0305) of the file. The load keeps its own place in the file and the handle's position stays the
+program's: its reads and seeks of the file meanwhile are its own and don't change what is loaded, and when the load
+has ended the position is where the program left it (where the load began, if it didn't move it), not past the
+bytes loaded.
+
 #### Errors
 
-`SND_LOAD`'s, but for its length and address checks; and `E_BADARG` (the reserved word not 0, no bytes from the
-file's position, or a length past the file's end: all refused before the card is asked, so nothing is made);
+`SND_LOAD`'s, but for its length and address checks; and `E_BADARG` (`SNL_FLAGS` with a bit but `SLF_NOWAIT`, no
+bytes from the file's position, or a length past the file's end: all refused before the card is asked, so nothing
+is made); (2.18, `SLF_NOWAIT`) `E_BUSY` (a load of the caller's that returned at once still moving), `E_FULL` (the
+program's threads at `TH_MAX`: the load counts as one while it moves);
 `E_NOTFOUND` (a handle not open by the caller); `E_ISDIR` (a folder's handle); the file group's errors for a read
 (`E_IO` for a read error).
 
 #### Side effects
 
 A new object is the caller's, as `SND_LOAD`'s. A failure part way (a read error, the card's refusal of what came)
-frees the object the load would have made, and leaves the file's position wherever the reads stopped.
+frees the object the load would have made, and leaves the file's position wherever the reads stopped. (2.18) With
+`SLF_NOWAIT` the same, before its `SEV_LOADED`; a program's end, or `SND_CLOSE`, stops a load still moving within a
+piece of the file and frees its object, with no event.
 
 #### C
 
 `unsigned snd_fload(unsigned op, const void *args, unsigned arglen, unsigned file, unsigned long length, unsigned
 *obj, void *result, unsigned long *loaded)`: 0 or the error; `*obj` the new object, `result` 8 bytes or 0,
-`*loaded` (may be 0) the bytes loaded.
+`*loaded` (may be 0) the bytes loaded. (OODOS 2.18) `unsigned snd_fstart(unsigned op, const void *args, unsigned
+arglen, unsigned file, unsigned long length, unsigned *obj, unsigned long *bytes)`: the same with `SLF_NOWAIT`;
+`*bytes` (may be 0) the bytes it will load.
 
 #### Since
 
-OODOS 2.0
+OODOS 2.0; `SLF_NOWAIT` 2.18
 
 #### Status
 

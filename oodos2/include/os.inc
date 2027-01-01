@@ -156,7 +156,9 @@ SND_LOAD        = $1103                ; one of the card's loads, its data from 
 SND_FREE        = $1104                ; free the object in A (stopped first if it plays)
 SND_CMD         = $1105                ; one of the card's commands, its arguments and results as the card has them (SNC_)
 SND_FLOAD       = $1106                ; (S12e, interface 2) one of the card's loads, its data from an open file by DMA
-                                       ;   (SNL_, its SNL_FILE the file); A the new object
+                                       ;   (SNL_, its SNL_FILE the file); A the new object; (interface 4, OODOS 2.18)
+                                       ;   with SNL_FLAGS's SLF_NOWAIT, back once the load has begun, its end an
+                                       ;   IEK_SOUND event, SEV_LOADED
 ; group $12, input (S12a): the USB card's raw events, the mouse, the gamepads and the game port, as IE_ records;
 ; (S12e, interface 2) and the sound card's events, for the program that holds it (INK_SOUND, IEK_SOUND)
 IN_OPEN         = $1200                ; own the input device: A's low byte the kinds (INK_), its high byte INO_ flags
@@ -232,8 +234,9 @@ OS_IFACE_VID    = 6                    ; group $10's, video (S12b; 2: S12e's VID
                                        ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
                                        ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.14; 6: VID_WRITE
                                        ;   and VID_READ, OODOS 2.14)
-OS_IFACE_SND    = 3                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
-                                       ; 3: SND_OBJECTS 256, OODOS 2.13)
+OS_IFACE_SND    = 4                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
+                                       ; 3: SND_OBJECTS 256, OODOS 2.13; 4: SND_FLOAD's SLF_NOWAIT and SEV_LOADED,
+                                       ; OODOS 2.18)
 OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
                                        ; 4: IN_WAIT, OODOS 2.7)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
@@ -767,6 +770,10 @@ IES_EVENT       = 2                    ; 1: the card's event kind (SEV_)
 IES_STATUS      = 3                    ; 1: the card's status: 0, or its error (TUNE_JAM's E_JAM)
 IES_DATA        = 8                    ; 8: the card's payload, +0-7 (0 past it); a payload longer than 8 bytes has
                                        ;   its +6-9 as +6-7, held at $FFFF (NEED's ms buffered, UNDERRUN_END's frames)
+SEV_LOADED      = $10                  ; IES_EVENT: (interface 4, OODOS 2.18) OODOS's: a load SND_FLOAD began with
+                                       ;   SLF_NOWAIT has ended; IES_STATUS 0 or OODOS's error (E_, the low byte: the
+                                       ;   object then freed); +0-1 the object (STREAM_DATA's stream, 0 for
+                                       ;   EFFECT_LOAD), +2-5 the bytes loaded, +6-7 the load's first two results
 SEV_LOST        = $12                  ; IES_EVENT: the card dropped events to a full ring: +0-1 how many
 SEV_TUNE_STARTED = $20                 ;   a tune's: +0-1 the tune, +2-3 the song
 SEV_TUNE_STALL  = $21                  ;   +0-1 the tune, +2-5 ms since the last play call
@@ -1231,10 +1238,14 @@ SNL_ARGS        = 6                    ; 4: the arguments, as the card's load ta
                                        ;   handle (a new object's) and its length are OODOS's, put in by it
 SNL_DATA        = 10                   ; 4: the bytes to load, in RAM below $F00000 (they may cross banks)
 SNL_FILE        = 10                   ; 2: SND_FLOAD's in SNL_DATA's place: a file handle of the caller's, open for
-                                       ;   reading, its bytes from its position (+12-13 reserved, 0)
+                                       ;   reading, its bytes from its position
+SNL_FLAGS       = 12                   ; 2: (interface 4, OODOS 2.18) SND_FLOAD's flags (SLF_), the rest reserved, 0
+                                       ;   (reserved to 2.17, when SND_FLOAD refuses any but 0 with E_BADARG)
 SNL_LENGTH      = 14                   ; 4: how many, 1 on (SND_FLOAD: 0, to the file's end; out, the bytes loaded)
 SNL_RESULT      = 18                   ; 8: out: the load's results (XFERDONE's after its count), 0 past them
 SNL_SIZE        = 26
+SLF_NOWAIT      = $0001                ; SNL_FLAGS: back as soon as the load has begun (A the object, SNL_LENGTH the
+                                       ;   bytes it will load, SNL_RESULT not written); its end SEV_LOADED
 ; SND_CMD's
 SNC_LEN         = 0                    ; 2: 16
 SNC_OP          = 2                    ; 2: SOP_
