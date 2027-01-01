@@ -1294,6 +1294,26 @@ add_test(NAME oo2_syscard_layout COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CUR
          $<TARGET_FILE:oofs.tool> "${REALCARD_DIR}/SYSTEM.OOF")
 add_dependencies(test_oo2_shell oo2_realcard)
 target_compile_definitions(test_oo2_shell PRIVATE OODOS_REALCARD="${REALCARD_DIR}/oodos2.img")
+# (OODOS 2.18, oocc 1.17.0's -muldiv) muldivcard.img: the system card above with one file more, progs/mdcard.c as
+# /Documents/MD.C, for test_oo2_shell's a_muldiv_program_built_on_the_card_runs_on_kit_0_17, which builds it there by
+# the card's own CC65 -muldiv, CA65 and LD65 and runs it on kit oo2/0.17 (OO2_KIT_17), the NorthBridge's revision 7.
+set(MULDIVCARD_DIR "${CMAKE_CURRENT_BINARY_DIR}/muldivcard")
+add_custom_target(oo2_muldivcard
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${MULDIVCARD_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy "${REALCARD_DIR}/SYSTEM.OOF" "${MULDIVCARD_DIR}/SYSTEM.OOF"
+    COMMAND $<TARGET_FILE:oofs.tool> "${MULDIVCARD_DIR}/SYSTEM.OOF" cp "${PROGS_DIR}/mdcard.c" ":Documents/MD.C"
+    COMMAND $<TARGET_FILE:oofs.tool> "${MULDIVCARD_DIR}/SYSTEM.OOF" settype "Documents/MD.C" TEXT
+    COMMAND "${Python3_EXECUTABLE}" -I "${OODOS_ROOT}/tools/mkcard.py" "${MULDIVCARD_DIR}/muldivcard.img"
+            "BOOT.BIN=${REALCARD_DIR}/kernel/BOOT.BIN" "TERM.BIN=${REALCARD_DIR}/kernel/TERM.BIN"
+            "OOFS.BIN=${REALCARD_DIR}/oofsbin/OOFS.BIN" "SYSTEM.OOF=${MULDIVCARD_DIR}/SYSTEM.OOF"
+    BYPRODUCTS "${MULDIVCARD_DIR}/muldivcard.img"
+    COMMENT "the system card with MD.C (test_oo2_shell's)"
+    VERBATIM)
+add_dependencies(oo2_muldivcard oo2_realcard oofs.tool)
+add_dependencies(test_oo2_shell oo2_muldivcard)
+set(OO2_KIT_17 "${OO2_KITS}/0.17" CACHE PATH "the OO-2 kit with the NorthBridge's multiplier (ooe-6502's oo2/0.17)")
+target_compile_definitions(test_oo2_shell PRIVATE OODOS_MULDIVCARD="${MULDIVCARD_DIR}/muldivcard.img"
+                           OODOS_OO2_KIT_17="${OO2_KIT_17}")
 # OOBASIC started, a program run, saved and loaded, and back to the shell; BASIC, the IDE, started, a program typed and
 # run by F5. The rest of their tests are oobasic's own (BASIC NAME opening a file among them).
 oo2_progtest(oo2_basic OODOS_BASICCARD="${CMAKE_CURRENT_BINARY_DIR}/basiccard.img")

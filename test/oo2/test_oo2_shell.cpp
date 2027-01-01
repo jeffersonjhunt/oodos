@@ -80,7 +80,10 @@ namespace
     {
         /// `first`: what COM1 says last before the first prompt ((2.18) the real card's, ROOT alone: with its plate,
         /// LOGO.SIX, COM1's shell asks its far end about sixel first, and the prompt comes after the question).
-        explicit Shell(const std::string &card = CARD, const std::string &first = "\r\n" + ROOT) : Boot(make(card))
+        /// (2.18) On another kit, `kit`.
+        explicit Shell(const std::string &card = CARD, const std::string &first = "\r\n" + ROOT,
+                       const std::string &kit = KIT)
+            : Boot(make(card), kit)
         {
             REQUIRE(until(first));
             // ((2.13, oodos#95) and the main screen's shell at its prompt: Startup, which mounts APPS, is its.)
@@ -2648,4 +2651,49 @@ TEST(an_environment_file_line_may_be_as_long_as_a_variable_and_one_longer_is_sai
     CHECK(said(m.com1("WHICH")) == std::vector<std::string>({path + " is SYSTEM:/System/Commands"}));
     CHECK(has(m.com1("WHICH DIR"), "\r\nSYSTEM:/System/Commands/DIR.816\r\n"));
     CHECK(has(m.com1("DIR"), " bytes; "));
+}
+
+// (OODOS 2.18, oocc 1.17.0's -muldiv) The system card's own compiler, assembler and linker build a C program with
+// -muldiv, the way the User's Guide's chapter 4 says (muldiv.lib before oodos.lib), and it runs on kit oo2/0.17, whose
+// NorthBridge (revision 7) has the multiply and divide unit. The card is the system card with MD.C in /Documents
+// (CMakeLists.txt's muldivcard.img, progs/mdcard.c); its numbers come from the command line, so nothing is folded by
+// the compiler, and each answer is worked out here: C's, and for a divisor of 0 oocc's own (a quotient of all ones,
+// made negative with a negative dividend, and the dividend as the remainder: oocc's doc/guide/cc65.md). Guards
+// /System/Library without muldiv.lib, or CC65, CA65 or LD65 on the card at an oocc without -muldiv, and a
+// multiply or divide on the unit that gives a wrong answer.
+TEST(a_muldiv_program_built_on_the_card_runs_on_kit_0_17)
+{
+    Shell m(OODOS_MULDIVCARD, ROOT, OODOS_OO2_KIT_17);
+    const std::string DOCS = "SYSTEM:/Documents> ";
+    m.com1("CD Documents", DOCS);
+    constexpr unsigned BUILD_MS = 1200000; // (the machine's own milliseconds, not the host's)
+    // Each step says nothing, and the shell says no exit code, when it works.
+    for (const std::string step : {"CC65 -t oodos -O -muldiv -o MD.S MD.C", "CA65 -t oodos -o MD.O MD.S",
+                                   "LD65 -t oodos -o MD.816 MD.O muldiv.lib oodos.lib"})
+    {
+        const std::string o = m.com1(step, DOCS, BUILD_MS);
+        CHECK(o.find("exit code") == std::string::npos);
+        std::printf("  %s:\n%s\n", step.c_str(), o.c_str());
+    }
+    const int32_t a = -123456789, b = 4321;
+    const uint32_t ua = static_cast<uint32_t>(a), ub = static_cast<uint32_t>(b);
+    const int16_t ia = static_cast<int16_t>(a), ib = static_cast<int16_t>(b);
+    const std::string o = m.com1("MD " + std::to_string(a) + " " + std::to_string(b) + " 0", DOCS, BUILD_MS);
+    const auto line = [](const std::string &what, const std::string &value)
+    { return "md: " + what + " " + value + "\r\n"; };
+    const uint16_t imul = static_cast<uint16_t>(static_cast<uint16_t>(ia) * static_cast<uint16_t>(ib));
+    CHECK(in_order(o, {"md: muldiv\r\n",
+                       line("mul", std::to_string(static_cast<int32_t>(ua * ub))),
+                       line("div", std::to_string(a / b)),
+                       line("mod", std::to_string(a % b)),
+                       line("umul", std::to_string(ua * ub)),
+                       line("udiv", std::to_string(ua / ub)),
+                       line("umod", std::to_string(ua % ub)),
+                       line("imul", std::to_string(static_cast<int16_t>(imul))),
+                       line("idiv", std::to_string(ia / ib)),
+                       line("imod", std::to_string(ia % ib)),
+                       line("div0", std::to_string(a < 0 ? 1 : -1)),
+                       line("mod0", std::to_string(a)),
+                       line("udiv0", std::to_string(UINT32_MAX)),
+                       line("umod0", std::to_string(ua))}));
 }
