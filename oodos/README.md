@@ -3,6 +3,13 @@
 The One Off DOS: CP/M 3 for the OO-1. The plan and the decisions are in [hw/oodos.md](https://github.com/jeffersonjhunt/oodos/blob/36bb1093899a2d28f4acb20d1d5f072784475411/hw/oodos.md); this
 directory holds the work.
 
+**Since the split of 2026-12-01 the emulator is the ooe-6502 repository's,** and there is no `emulator/` folder
+here. The `ctest` suites this page names (`test_oodos_sys`, `test_oodos_ccp`, `test_oodos_utils`,
+`test_oodos_model`, `test_oodos_boot`, `test_oodos_card`) and the paths under `emulator/` are not in this
+repository, so the commands that use them do not run from this tree. What runs here is `tools/check.sh` (the
+repository's [README](../README.md#checking-it)): the builds, `make -C sys check`, `test/test_model.py` and the
+books' examples on the emulator. The test cards are in `test/sd/`, at the repository's root.
+
 - [`diskdefs`](diskdefs): OODOS's disk formats for cpmtools.
 - [`test/check_diskdefs.sh`](test/check_diskdefs.sh): checks them against cpmtools.
 - [`Makefile`](Makefile), [`cfg/`](cfg/), [`include/oodos.inc`](include/oodos.inc), [`tools/`](tools/): building
@@ -157,7 +164,7 @@ Function = 48`), and the buffer of a closed file's record is kept for the next t
 prompt resets the disk system (function 13, as CP/M 3's CCP does): it writes what it can, drops what it can't and
 says so (`BDOS Function = 13`), makes every drive read-write, and gives a fresh prompt on the same drive.
 
-M:'s format is checked against what cpmtools makes, kept as `emulator/test/host/sd/oodos-ram.sparse`; it was made,
+M:'s format is checked against what cpmtools makes, kept as `test/sd/oodos-ram.sparse` (at the repository's root); it was made,
 and is made again, with Docker:
 
 ```
@@ -340,8 +347,8 @@ It ends `PASS 18`; `fsck.cpm` must print no Error or Warning line. Checked with 
 
 ## The test card ##
 
-`tools/make_card.sh` makes the card the emulator's tests use, `emulator/test/host/sd/oodos.sparse` (committed,
-502 KB; `sd_images.h` expands it): a 32 MB card with an MBR and FAT16 in partition 1, holding
+`tools/make_card.sh` makes the card the emulator's tests use, `test/sd/oodos.sparse` at the repository's root
+(committed, a sparse text form of the image): a 32 MB card with an MBR and FAT16 in partition 1, holding
 
 | On the card | What |
 |---|---|
