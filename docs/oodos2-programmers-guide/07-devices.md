@@ -43,7 +43,7 @@ what OODOS knows, and the boot says so. The group is there all
 the same: its version in `OS_VERSION`'s table says what the calls are, not what cards the machine has.
 
 **Each group has its own interface version** in `OS_VERSION`'s table (`OS_IFACE_IN` 2 at 2.0, 3 at 2.1, 4 at 2.7;
-`OS_IFACE_TM` and `OS_IFACE_SIO` 1). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
+`OS_IFACE_TM` and `OS_IFACE_SIO` 1; `OS_IFACE_AP` 1 at 2.14, 2 at 2.18). A program tests it with `>=`, as every version ([chapter 1](01-the-system-call.md#versions)).
 
 **The calls are the other groups' kind:** a byte or word in A, a block by a pointer in A and Y with its length word
 first, the result in A with carry clear, or carry set and an error from chapter 1's one set. A block that OODOS fills
